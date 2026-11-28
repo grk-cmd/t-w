@@ -6,7 +6,7 @@ import { ApiError, isPortError, WIRE_SHAPE_CODE, type Db } from '@/shared/api';
 import { fakeApiOf } from '../shared/fakeApi';
 
 const caught = (promise: Promise<unknown>) => promise.catch((e: unknown) => e);
-const PATH = 'GET /v2/admin/invites/personal-signups';
+const PATH = 'GET /v2/admin/invite-quotas/personal-signups';
 
 describe('개인 초대 가입 수 — 응답 읽기', () => {
   it('count · max 를 그대로 읽는다', () => {

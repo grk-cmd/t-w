@@ -1,7 +1,7 @@
 // API 판 — 여러 명 코드는 `GET /v2/admin/invites?group=true&cursor&limit`(여러 명 코드만 · 최근 만든 것부터 키셋), 한 사람의 남은 초대권은 사용자 상세 `GET /v2/admin/users/{userCode}` 의 `invite.invitesLeft`.
 // 코드마다 가입한 사람은 `GET /v2/admin/invites/{code}/uses?cursor&limit`(먼저 들어온 사람부터 키셋 · 첫 쪽 `total` · 이름 함께) — 없는 코드 404 `INVITE_NOT_FOUND` · 모양이 틀린 코드 400 · 안 쓴 코드 200 빈 목록.
 // 코드 하나는 `GET /v2/admin/invites/{code}`(외부인 · 개인 모두 · 개인이면 만든 사람) — 같은 404 · 400.
-// 개인 초대 가입 수는 `GET /v2/admin/invites/personal-signups` → `{ count, max }`(둘 다 늘 숫자 · max 는 운영 설정 `invite.personalSignupMax`).
+// 개인 초대 가입 수는 `GET /v2/admin/invite-quotas/personal-signups` → `{ count, max }`(count · max 모두 늘 숫자 · max 는 운영 설정 `invite.personalSignupMax`). `/invites/{code}` 와 겹치지 않게 따로 둔 길이라 낮은 서버는 404 NOT_FOUND 를 준다.
 // 화면은 쪽으로 이어 받고(`useKeysetPaging`), 전체 수는 첫 쪽 `total` 을 쓴다.
 import {
   adminPath,
@@ -93,7 +93,7 @@ function build(api: Api | null): InvitePort {
     personalSignups: () =>
       portCall(
         api,
-        async (a) => toPersonalSignups(await a.get<unknown>(adminPath('/invites/personal-signups'))),
+        async (a) => toPersonalSignups(await a.get<unknown>(adminPath('/invite-quotas/personal-signups'))),
         '개인 초대 가입 수를 불러오지 못했어요',
       ),
 
