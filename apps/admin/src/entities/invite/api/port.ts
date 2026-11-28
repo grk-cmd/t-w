@@ -1,6 +1,7 @@
 import type { KeysetPage } from '@/shared/lib';
 import type { GroupInvite, GroupInviteUse } from '../model/groupInvite';
 import type { InviteFound } from '../model/inviteFound';
+import type { PersonalSignups } from '../model/personalSignups';
 
 /** ✉️ 초대장 읽기 — 여러 명 코드 목록 · 코드마다 가입한 사람 · 한 사람의 남은 초대권. 쓰기는 features/user/grant-invites 의 포트가 한다. */
 export interface InvitePort {
@@ -12,6 +13,8 @@ export interface InvitePort {
   invitesLeft(uid: string): Promise<number | null>;
   /** 코드 하나(외부인 · 개인 모두). 없는 코드는 PortError `notFound`. `features.find` 가 거짓인 판은 부르지 않는다. */
   find(code: string): Promise<InviteFound>;
-  /** 이 판이 할 수 있는 것 — `find`: 코드 하나 찾기 · 이름 검색(API 판만). */
-  readonly features: { find: boolean };
+  /** 개인 초대 코드로 가입한 수 · 상한. `features.personalSignups` 가 거짓인 판은 부르지 않는다. */
+  personalSignups(): Promise<PersonalSignups>;
+  /** 이 판이 할 수 있는 것 — `find`: 코드 하나 찾기 · 이름 검색, `personalSignups`: 개인 초대 가입 수(둘 다 API 판만). */
+  readonly features: { find: boolean; personalSignups: boolean };
 }

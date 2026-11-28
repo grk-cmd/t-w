@@ -6,6 +6,7 @@ import {
   groupInviteUsesKey,
   inviteFoundKey,
   invitesLeftKey,
+  PERSONAL_SIGNUPS_KEY,
   USER_INVITE,
   userInviteKey,
 } from './keys';
@@ -46,6 +47,21 @@ export function useInviteFound(code: string | null) {
     staleTime: 0,
     retry: false,
   });
+}
+
+/** 개인 초대 가입 수 · 상한 — 판이 못 하는 일이면(`features.personalSignups` 거짓) 읽지 않는다. */
+export function usePersonalSignups() {
+  const port = useInvitePort();
+  return useQuery({
+    queryKey: PERSONAL_SIGNUPS_KEY,
+    queryFn: () => port.personalSignups(),
+    enabled: port.features.personalSignups,
+  });
+}
+
+/** 이 판에서 개인 초대 가입 수를 읽을 수 있나. */
+export function usePersonalSignupsReadable() {
+  return useInvitePort().features.personalSignups;
 }
 
 /** 이 판에서 코드 찾기 · 이름 검색을 할 수 있나. */

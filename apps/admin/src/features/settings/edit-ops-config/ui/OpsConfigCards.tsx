@@ -195,7 +195,7 @@ export function RoomServerTuningCard() {
   );
 }
 
-/** 하루 한도 — 가입 · 웹박수 · 선물. 서버 설정 키가 있는 API 판에만 보인다(Firebase 판은 묶음이 null). */
+/** 하루 한도 — 가입 · 웹박수 · 선물, 그리고 개인 초대 가입 상한(전체 수). 서버 설정 키가 있는 API 판에만 보인다(Firebase 판은 묶음이 null). */
 export function DailyLimitsCard() {
   const { groups } = useOpsConfigPort();
   if (!groups.dailyLimits) return null;
@@ -215,6 +215,20 @@ export function DailyLimitsCard() {
           apply="다음 요청부터"
         />
       ))}
+      {groups.personalSignupMax && (
+        <>
+          <p className="soft">
+            개인 초대 가입 상한은 하루가 아니라 전체 수예요. 다 차면 개인 초대장 만들기와 그 초대장으로 가입이
+            막혀요(지금 수는 ✉️ 초대장 화면).
+          </p>
+          <IntGroupForm
+            title={groups.personalSignupMax.fields[0].label}
+            group={groups.personalSignupMax}
+            action="settings.apiCache" // API 판은 서버가 기록을 남겨 이 값을 쓰지 않는다
+            apply="다음 요청부터"
+          />
+        </>
+      )}
     </section>
   );
 }

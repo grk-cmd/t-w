@@ -47,6 +47,7 @@ const DEFAULTS: Record<string, unknown> = {
   'guestbook.clapDailyMax': 5,
   'gift.dailySendMax': 10,
   'bug.dailyMax': 5,
+  'invite.personalSignupMax': 3000,
 };
 
 /** 설정 목록 · 한 키 쓰기 · 배너 · 카탈로그를 흉내 내는 가짜 서버. */
@@ -402,6 +403,22 @@ describe('서버 운영 설정', () => {
       .catch((e: unknown) => e);
     expect(isPortError(error, 'conflict')).toBe(true);
     expect(s.rows.get('gift.dailySendMax')!.value).toBe(30);
+  });
+
+  it('개인 초대 가입 상한: 키 invite.personalSignupMax 하나(1~1,000,000 · 기본 3000)를 읽고 그 키로 쓴다', async () => {
+    const s = fakeServer();
+    const ops = createServerOpsConfigPort(s.api);
+    const group = ops.groups.personalSignupMax!;
+    expect(group.path).toBe('invite.personalSignupMax');
+    expect(group.fields.map((f) => [f.key, f.min, f.max, f.def])).toEqual([['value', 1, 1_000_000, 3000]]);
+    const read = await ops.getIntGroup(group);
+    expect(read).toMatchObject({ value: { value: 3000 }, version: 0 });
+    await ops.saveIntGroup(group, 'settings.apiCache', 't', read, { 'invite.personalSignupMax/value': 5000 });
+    expect(lastPut(s)).toMatchObject({
+      method: 'PUT',
+      path: '/v2/admin/config/invite.personalSignupMax',
+      body: { version: 0, value: 5000 },
+    });
   });
 
   it('버그 제보 하루 상한: 키 bug.dailyMax 하나를 읽고 PUT /v2/admin/config/bug.dailyMax 로 쓴다(RTDB 안 씀)', async () => {

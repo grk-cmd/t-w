@@ -51,8 +51,18 @@ const DAILY_LIMITS: readonly IntGroup[] = [
 // 버그 제보 하루 상한 — 서버 설정 키 `bug.dailyMax`(1~100 · 기본 5 · 관리자 글은 세지 않음). 화면은 버그 제보 상한 카드.
 const BUG_DAILY_MAX = dailyLimit('bug.dailyMax', '버그 제보 하루 상한', 1, 100, 5, '건');
 
+// 개인 초대 가입 상한 — 서버 설정 키 `invite.personalSignupMax`(1~1,000,000 · 기본 3000). 하루가 아니라 전체 수다.
+const PERSONAL_SIGNUP_MAX = dailyLimit(
+  'invite.personalSignupMax',
+  '개인 초대 가입 상한',
+  1,
+  1_000_000,
+  3000,
+  '명',
+);
+
 /** 키 하나가 숫자 하나인 묶음 — 칸 이름 `value` 로 읽고, 키마다 한 번씩 저장한다. */
-const SINGLE_VALUE: readonly IntGroup[] = [...DAILY_LIMITS, BUG_DAILY_MAX];
+const SINGLE_VALUE: readonly IntGroup[] = [...DAILY_LIMITS, BUG_DAILY_MAX, PERSONAL_SIGNUP_MAX];
 
 /** 서버 칸 이름이 길 이름이다 — 묶음의 `path` 에 키 이름을 적어 두고 `<키>/<칸>` 으로 쓴다. */
 const SERVER_GROUPS: OpsGroups = {
@@ -68,6 +78,7 @@ const SERVER_GROUPS: OpsGroups = {
   roomTiming: { ...ROOM_TIMING, path: 'room.timing' },
   dailyLimits: DAILY_LIMITS,
   bugDailyMax: BUG_DAILY_MAX,
+  personalSignupMax: PERSONAL_SIGNUP_MAX,
 };
 
 type Raw = NonNullable<Versioned<unknown>['raw']>;
