@@ -14,7 +14,7 @@
 
 const IMG_CACHE_KEY = 'xmasimg:';   // GLB 영구 캐시(IndexedDB) 키 머리 — 'xmasimg:{트리}/{자리}@{판}' (판이 키에 있어 옛 판은 안 쓰이고 45일 뒤 치워진다)
 const IMG_DATA_MAX = 15000;     // 서버 상한(16000)보다 조금 아래 — 넘으면 더 작게 줄인다
-const FETCH_PAR = 6;
+const FETCH_POOL = 12;   // 동시에 받는 그림 수 — 묶음마다 가장 느린 그림을 기다리지 않게, 하나가 끝나면 다음을 띄운다
 const TIMER_MAX_MS = 2147483647;   // setTimeout 이 받는 가장 긴 기다림(약 24.8일) — 바뀔 때가 더 멀면 여기까지 기다렸다 다시 잰다
 
 /**
@@ -150,17 +150,20 @@ const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 맨 앞에 붙
   /* 고르는 줄을 지금 걸린 내 장식에 맞춘다 — 창을 다시 열 때 별로 돌아가 «한마디만 고쳐 걸기» 가 그림을 별로 바꾸던 것.
      내 그림은 IndexedDB 사본(트리 그림과 같은 것)으로 «내 그림» 칸 하나를 다시 붙인다. 그림을 못 받았으면 고른 것을 건드리지 않는다(별로 덮어 걸지 않게). */
   let minePick = null, minePickImg = null;   // 다시 붙인 «내 그림» 칸 · 그 안 그림 — 불러올 때마다 새로 만들지 않고 그림만 바꾼다
-  function syncPickToMine(imgData){
+  /** 한마디 칸 · 기본 장식 단추 — 목록이 오면 바로. 내 그림은 그림이 온 뒤 syncPickToMineImg */
+  function syncPickToMine(){
     if (!mine || mine.t !== treeNo || !mine.k) return;
     $('xmasWord').value = typeof mine.w === 'string' ? mine.w : '';   // 지금 걸린 한마디 — 고쳐 걸기 쉽게
-    if (mine.k === 'img'){
-      const d = TwSafeHtml.safeUrl(imgData, 'image');
-      if (!d) return;
-      if (minePick) minePickImg.src = d;
-      else { minePick = addPick('img', d, '내 그림', d); minePickImg = minePick.children[0]; }
-      minePick.onclick = () => choose(minePick, 'img', d);
-      choose(minePick, 'img', d);
-    } else if (basePick[mine.k]) choose(basePick[mine.k], mine.k, null);
+    if (mine.k !== 'img' && basePick[mine.k]) choose(basePick[mine.k], mine.k, null);
+  }
+  function syncPickToMineImg(imgData){
+    if (!mine || mine.t !== treeNo || mine.k !== 'img') return;
+    const d = TwSafeHtml.safeUrl(imgData, 'image');
+    if (!d) return;
+    if (minePick) minePickImg.src = d;
+    else { minePick = addPick('img', d, '내 그림', d); minePickImg = minePick.children[0]; }
+    minePick.onclick = () => choose(minePick, 'img', d);
+    choose(minePick, 'img', d);
   }
   /** 올린 그림 → 64px(넘치면 48 · 32) PNG data URL. 정사각형 가운데를 자른다 */
   function shrink(img){
@@ -225,34 +228,53 @@ const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 맨 앞에 붙
     if (my !== seq || !ov.classList.contains('on')) return;
     if (!tr.ok){ setState('트리를 불러오지 못했어요.'); notifyError('E-XMAS-01', tr.err); return; }
     overlayMine(tr.o);
-    // 지금 판의 사본이 있는 자리는 받지 않는다 — 판이 «다른» 자리만(rules.changedImgSlots)
-    const cache = {}, have = {};
-    const imgSlots = Object.keys(tr.o).filter(s => tr.o[s] && tr.o[s].k === 'img');
-    await Promise.all(imgSlots.map(s => Promise.resolve(idbGet(imgKey(treeNo, s, tr.o[s].v))).then(d => { if (d){ cache[s] = d; have[s] = tr.o[s].v; } }, () => {})));
-    const need = rules.changedImgSlots(tr.o, have).filter(s => tr.o[s].id);
-    for (let i = 0; i < need.length; i += FETCH_PAR){
-      const got = await Promise.all(need.slice(i, i + FETCH_PAR).map(s => n.img(tr.o[s].id).then(r => [s, r])));
-      for (const [s, r] of got){
-        if (!r.ok || !r.d) continue;
-        cache[s] = r.d;
-        idbPut(imgKey(treeNo, s, tr.o[s].v), r.d);   // 그림 id 는 판마다 새것이라 목록의 판 그대로의 키로
-      }
-    }
-    const list = [];
-    for (const s of Object.keys(tr.o)){
-      const e = tr.o[s]; if (!e) continue;
-      const slot = Number(s);
-      const isMine = !!(mine && mine.s === slot);
-      const img = e.k === 'img' && cache[s] ? await loadImage(cache[s]) : null;
-      list.push({ slot, k: e.k, img, word: typeof e.w === 'string' ? e.w : '', mine: isMine, blink: isMine && !!blinkMine });
-    }
-    if (my !== seq || !ov.classList.contains('on')) return;
-    ornList = list;
-    tree.setOrnaments(list);
+    /* 목록이 오면 바로 그린다 — 기본 장식 · 한마디는 지금, 그림 장식은 그림이 풀리는 대로 하나씩 붙인다(putOrnament).
+       크기는 그림을 기다리는 장식까지 센 수로 정한다(붙을 때마다 크기가 바뀌지 않게) */
+    const live = () => my === seq && ov.classList.contains('on');
+    const t = treeNo;   // 다시 부르면 treeNo 가 바뀐다 — 이번 목록의 트리로 사본 키를 만든다
+    const slots = Object.keys(tr.o).filter(s => tr.o[s]);
+    const entry = (s, img) => {
+      const e = tr.o[s], slot = Number(s), isMine = !!(mine && mine.s === slot);
+      return { slot, k: e.k, img, word: typeof e.w === 'string' ? e.w : '', mine: isMine, blink: isMine && !!blinkMine };
+    };
+    const imgSlots = slots.filter(s => tr.o[s].k === 'img');
+    ornList = slots.filter(s => tr.o[s].k !== 'img').map(s => entry(s, null));
+    tree.setOrnaments(ornList, slots.length);
     setCount(rules.countOf(tr.o));
-    setState(list.length ? '' : '아직 장식이 없어요. 첫 장식을 달아 보세요!');
+    setState(slots.length ? '' : '아직 장식이 없어요. 첫 장식을 달아 보세요!');
     $('xmasHang').textContent = mine ? '내 장식 바꾸기' : '내 장식 달기';
-    syncPickToMine(mine ? cache[String(mine.s)] : null);
+    syncPickToMine();
+    /** 그림 하나를 풀어 붙인다 — d 가 없거나 못 풀면 그림 없이(지금과 같다). 창이 닫혔거나 다시 불렀으면 버린다 */
+    const put = async (s, d) => {
+      const img = d ? await loadImage(d) : null;
+      if (!live()) return;
+      const o = entry(s, img);
+      ornList.push(o);
+      tree.putOrnament(o);
+      if (o.mine && d) syncPickToMineImg(d);
+    };
+    // 지금 판의 사본이 있는 자리는 받지 않는다 — 판이 «다른» 자리만(rules.changedImgSlots)
+    const have = {}, hits = [];
+    await Promise.all(imgSlots.map(s => Promise.resolve(idbGet(imgKey(t, s, tr.o[s].v))).then(d => {
+      if (!d) return;
+      have[s] = tr.o[s].v;
+      hits.push(put(s, d));   // 사본은 읽히는 대로 바로 풀기 시작한다(하나씩 기다리지 않음)
+    }, () => {})));
+    if (!live()) return;
+    const need = rules.changedImgSlots(tr.o, have);
+    need.filter(s => !tr.o[s].id).forEach(s => { hits.push(put(s, null)); });   // 그림 id 가 없는 자리 — 받을 것이 없다
+    const queue = need.filter(s => tr.o[s].id);
+    /* 받기는 FETCH_POOL 개까지 동시에 — 하나가 끝나면 다음. 닫히거나 다시 부르면 새로 띄우지 않는다 */
+    const worker = async () => {
+      while (queue.length && live()){
+        const s = queue.shift();
+        const r = await n.img(tr.o[s].id);
+        const d = r.ok && r.d ? r.d : null;
+        if (d) idbPut(imgKey(t, s, tr.o[s].v), d);   // 그림 id 는 판마다 새것이라 목록의 판 그대로의 키로 · 창이 닫혀도 사본은 넣는다(다음에 안 받게)
+        await put(s, d);
+      }
+    };
+    await Promise.all([...hits, ...Array.from({ length: Math.min(FETCH_POOL, queue.length) }, worker)]);
   }
 
   /** 목록(서버 캐시 — 몇 초 늦을 수 있음)에 내 장식이 없거나 옛 판이면 내 몫(GET /v2/me/xmas 의 mine — 캐시 없음)으로 덮는다.
