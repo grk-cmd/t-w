@@ -17,9 +17,17 @@ export {
   useInviteFindable,
   useInviteFound,
   useInvitesLeft,
+  usePersonalSignups,
+  usePersonalSignupsReadable,
   useSetInvitesLeftCache,
 } from './api/hooks';
 export type { InviteFound } from './model/inviteFound';
+export {
+  isPersonalSignupsFull,
+  PERSONAL_SIGNUPS_FULL_TEXT,
+  personalSignupsText,
+  type PersonalSignups,
+} from './model/personalSignups';
 export { useInvitePort, type InvitePort } from './api/index';
 export { listAllGroupInviteUses } from './api/uses';
 export {

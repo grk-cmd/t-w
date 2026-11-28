@@ -82,6 +82,7 @@ export function createFirebaseOpsConfigPort(db: Db): OpsConfigPort {
       roomTiming: ROOM_TIMING,
       dailyLimits: null,
       bugDailyMax: null,
+      personalSignupMax: null,
     },
     maintenance: null,
     getIntGroup: async (group) => unversioned(await getIntGroup(db, group)),

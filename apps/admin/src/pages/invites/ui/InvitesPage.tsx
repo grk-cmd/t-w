@@ -12,6 +12,7 @@ import { errorMessage } from '@/shared/lib';
 import { useToast } from '@/shared/ui';
 import { UserDetail } from '@/widgets/user-detail';
 import { InviteSearchCard } from '@/widgets/invite-search';
+import { PersonalSignupsLine } from './PersonalSignupsLine';
 
 // ✉️ 초대장 — 관리자가 초대를 나눠 주는 일을 한곳에. 고른 사람에게 지급 · 회수는 표에서 사람을 골라야 해서 👥 사용자 화면에 둔다.
 export function InvitesPage() {
@@ -54,6 +55,7 @@ export function InvitesPage() {
           <p className="soft">
             가입한 모든 사람의 초대권(앱에서 한 장씩 만드는 초대장)을 한 번에 늘리거나 거둬요.
           </p>
+          <PersonalSignupsLine />
           <div className="field">
             <GrantInvitesAllButton />
             <RevokeInvitesAllButton />

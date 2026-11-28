@@ -6,3 +6,4 @@ export const groupInviteUsesKey = (code: string) => ['groupInviteUses', code];
 export const invitesLeftKey = (uid: string) => ['invitesLeft', uid];
 export const USER_INVITE = 'userInvite';
 export const userInviteKey = (uid: string) => [USER_INVITE, uid];
+export const PERSONAL_SIGNUPS_KEY = ['invitePersonalSignups'];
