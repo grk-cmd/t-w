@@ -168,7 +168,7 @@ function createXmasTree(deps){
     const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post));
     return { canvas, renderer, scene, cam, tree, top, rt, post, postScene, postCam, snap, snowGeo, sp, SN, ray: new THREE.Raycaster(),
-      orns: new Map(), texes: [], falling: [], yaw: 0.4, vel: 0.004, drag: null, zoom: 1, lookY: LOOK_Y0, sel: null,
+      orns: new Map(), texes: [], ornSize: ORN_SIZE, falling: [], yaw: 0.4, vel: 0.004, drag: null, zoom: 1, lookY: LOOK_Y0, sel: null,
       taps: rules.createTaps(), shake: rules.createShake(), raf: 0, ro: null, off: [] };
   }
 
@@ -338,17 +338,34 @@ function createXmasTree(deps){
     S = null;
     if (onSay) onSay(null);
   }
-  /** 장식 목록 바꾸기 — [{ slot, k, img(Image|Canvas)|null, word, mine, blink }] */
-  function setOrnaments(list){
+  /** 장식 목록 바꾸기 — [{ slot, k, img(Image|Canvas)|null, word, mine, blink }].
+      total — 크기를 정할 장식 수(그림을 아직 받는 장식까지 · 없으면 list 길이). 뒤에 putOrnament 로 붙는 장식도 같은 크기로 그린다 */
+  function setOrnaments(list, total){
     if (!S) return;
     clearOrnaments();
     const all = list || [];
-    const size = ORN_SIZE * ornScale(all.length, rules.TREE_MAX);   // 수가 많을 때만 작게(모두 같은 목록이라 모든 화면에서 같다)
-    for (const o of all) addOrnament(o, size);
+    const n = Number.isFinite(total) ? total : all.length;
+    S.ornSize = ORN_SIZE * ornScale(n, rules.TREE_MAX);   // 수가 많을 때만 작게(모두 같은 목록이라 모든 화면에서 같다)
+    for (const o of all) addOrnament(o, S.ornSize);
+  }
+  /** 장식 하나 더하기 · 바꾸기 — 그림이 늦게 온 장식. 장면 전체를 다시 만들지 않고 그 자리 스프라이트 · 텍스처만 바꾼다 */
+  function putOrnament(o){
+    if (!S || !o) return;
+    const old = S.orns.get(o.slot);
+    if (old){
+      if (old === S.sel) hideSay();
+      if (old.parent) old.parent.remove(old);
+      S.falling = S.falling.filter(f => f.s !== old);
+      const map = old.material.map;
+      old.material.dispose();
+      if (map){ map.dispose(); S.texes = S.texes.filter(t => t !== map); }
+      S.orns.delete(o.slot);
+    }
+    addOrnament(o, S.ornSize);
   }
 
   return {
-    open, close, setOrnaments,
+    open, close, setOrnaments, putOrnament,
     isOpen: () => !!S,
     onReport: (fn) => { onReport = fn; },
     onSay: (fn) => { onSay = fn; },

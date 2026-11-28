@@ -55,20 +55,28 @@ function world(opts){
   const timers = [], all = [], cleared = [];
   class Img { set src(v){ this._src = v; Promise.resolve().then(() => (this.onload && this.onload())); } get src(){ return this._src; } }
   const win = { localStorage: { getItem(){ throw new Error('localStorage 를 쓰면 안 된다'); }, setItem(){ throw new Error('localStorage 를 쓰면 안 된다'); } }, Image: Img, setInterval: (fn, ms) => timers.push([fn, ms]), setTimeout: (fn, ms) => { all.push([fn, ms, all.length + 1]); return all.length; }, clearTimeout: (id) => { cleared.push(id); }, innerWidth: 1000, innerHeight: 800, addEventListener: (ty, fn) => { if (ty === 'resize') S.onResize = fn; }, URL: {}, FileReader: function(){} };
-  const T = { opened: 0, closed: 0, lists: [], onSay: null, onReport: null };
+  /* 가짜 트리 — setOrnaments 가 새 장면(lists 끝)을 열고, putOrnament 는 그 장면의 한 자리를 더하거나 바꾼다 */
+  const T = { opened: 0, closed: 0, lists: [], totals: [], puts: 0, onSay: null, onReport: null };
   const treeMod = { baseCanvas: () => null, createXmasTree: () => ({
-    open: () => { T.opened++; }, close: () => { T.closed++; }, setOrnaments: (l) => { T.lists.push(l); },
+    open: () => { T.opened++; T.on = true; }, close: () => { T.closed++; T.on = false; },
+    setOrnaments: (l, total) => { T.cur = l.slice(); T.lists.push(T.cur); T.totals.push(total); },
+    putOrnament: (o) => { T.puts++; if (!T.on) T.putClosed = (T.putClosed || 0) + 1; const i = T.cur.findIndex(x => x.slot === o.slot); if (i >= 0) T.cur[i] = o; else T.cur.push(o); },
     onSay: (f) => { T.onSay = f; }, onReport: (f) => { T.onReport = f; }, isOpen: () => false }) };
   const S = { now: o.now === undefined ? R.LETTER_DEADLINE_MS - 86400000 : o.now, toasts: [], errs: [], size: 0, escs: [], clockFns: [], started: false };
   /* 서버 시계 알림(TwRtHub.store.onClock) 흉내 — clock() 이 건 함수를 부른다 · ready() 는 세션 시작(startXmas 가 부르는 start)과 같다 */
   const offOf = (a, fn) => () => { const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); };
   S.clock = () => S.clockFns.slice().forEach(f => f());
   S.ready = () => { if (!S.started){ S.started = true; api.start(); } else S.clock(); };
-  const N = { calls: [], data: o.data || { cur: 1, mine: null, trees: { 1: {} }, imgs: {} }, fail: o.fail || {}, hangRet: o.hangRet || null, hangGate: null, schedFns: [] };
+  const N = { calls: [], data: o.data || { cur: 1, mine: null, trees: { 1: {} }, imgs: {} }, fail: o.fail || {}, hangRet: o.hangRet || null, hangGate: null, schedFns: [],
+    hold: false, held: [], inflight: 0, maxInflight: 0 };   // hold — 그림 받기를 붙잡아 둔다(held 의 함수를 부르면 풀린다)
   const net = {
     where: async () => { N.calls.push('where'); return N.fail.where ? { ok: false, code: N.fail.where === 'auth' ? 'auth' : 'read' } : { ok: true, cur: N.data.cur, mine: N.data.mine }; },
     tree: async (t) => { N.calls.push('tree:' + t); if (N.hangGate) await N.hangGate; return N.fail.tree ? { ok: false, code: 'read' } : { ok: true, o: N.data.trees[t] || {} }; },
-    img: async (id) => { N.calls.push('img:' + id); const d = N.data.imgs[id]; return d ? { ok: true, d } : { ok: false, code: 'read' }; },
+    img: async (id) => {
+      N.calls.push('img:' + id); N.inflight++; N.maxInflight = Math.max(N.maxInflight, N.inflight);
+      if (N.hold) await new Promise(r => N.held.push(r)); else if (N.delay) await new Promise(r => setTimeout(r, N.delay()));
+      N.inflight--;
+      const d = N.data.imgs[id]; return d ? { ok: true, d } : { ok: false, code: 'read' }; },
     hang: async (d) => { N.calls.push('hang'); N.lastHang = d; if (N.hangHold) await N.hangHold; return N.hangRet || { ok: true, tree: N.data.cur, slot: 0, version: 1, moved: false, changed: false, imageId: null }; },
     schedule: () => N.sched || null,
     scheduleNow: () => N.sched || R.SCHEDULE,
@@ -199,6 +207,55 @@ say('── 2절 열기 · 불러오기');
   chk(w2.N.calls.join() === 'where,tree:5' && w2.els.xmasHang.textContent === '내 장식 달기' && /첫 장식/.test(w2.els.xmasState.textContent), '아직 안 걸었으면 지금 트리(5) 미리 보기 · 빈 트리 안내');
 }
 
+say('── 2-2절 목록이 오면 먼저 그리고 그림은 뒤에서 붙인다(받기는 12개까지 동시에 · 늦은 답은 버림)');
+{
+  const mk = (n) => { const o = { 0: { k: 'star', v: 1, w: '메리' } }, imgs = {};
+    for (let i = 1; i <= n; i++){ o[i] = { k: 'img', v: 1, id: 'g' + i }; imgs['g' + i] = PNG('g' + i); }
+    return { cur: 1, mine: { t: 1, s: 1, v: 1, k: 'img', w: '내 그림', id: 'g1' }, trees: { 1: o }, imgs }; };
+  /* 받기를 붙잡은 채로 — 트리 · 걸린 수 · 한마디는 이미 그려져 있다 */
+  const w = world({ data: mk(3) }); w.N.hold = true; w.S.ready();
+  w.store['xmasimg:1/3@1'] = PNG('g3');   // 3번은 사본이 있다
+  w.api.open(); await settle();
+  const L = w.T.lists[w.T.lists.length - 1];
+  chk(w.T.lists.length === 1 && w.N.held.length === 2 && L.find(x => x.slot === 0 && x.word === '메리'), '★ 그림 받기가 끝나기 전에 트리를 그린다(기본 장식 · 한마디 먼저)');
+  chk(w.els.xmasState.hidden === true && w.els.xmasCount.textContent === '트리 #1 · 4/300' && w.T.totals[0] === 4, '  ↳ «불러오는 중» 을 걷고 · 걸린 수 · 크기는 그림을 기다리는 장식까지 센 수로');
+  chk(L.find(x => x.slot === 3 && x.img) && !L.find(x => x.slot === 1 || x.slot === 2), '  ↳ 사본이 있는 그림은 받기를 기다리지 않고 풀리는 대로 붙는다 · 받는 중인 그림은 아직 없다');
+  chk(w.els.xmasWord.value === '내 그림' && !w.els.xmasPick.children.some(b => b.title === '내 그림'), '  ↳ 한마디 칸은 바로 · «내 그림» 칸은 그림이 온 뒤에');
+  w.N.held.splice(0).forEach(r => r()); await settle();
+  chk(L.length === 4 && L.find(x => x.slot === 1 && x.img && x.mine) && L.find(x => x.slot === 2 && x.img) && w.T.lists.length === 1, '★ 받은 그림은 하나씩 그 장면에 붙는다(장면을 다시 만들지 않음)');
+  chk(w.store['xmasimg:1/1@1'] === PNG('g1') && w.store['xmasimg:1/2@1'] === PNG('g2'), '  ↳ 받은 그림은 같은 «트리/자리@판» 키로 사본');
+  chk(w.els.xmasPick.children.filter(b => b.title === '내 그림').length === 1, '  ↳ 내 그림이 오면 «내 그림» 칸이 붙는다');
+  /* 못 받은 그림 — 그림 없이 그린다(지금과 같다 · 가짜 그림 없음) */
+  const wf = world({ data: { cur: 1, mine: null, trees: { 1: { 5: { k: 'img', v: 1, id: 'none' } } }, imgs: {} } }); wf.S.ready(); wf.api.open(); await settle();
+  const Lf = wf.T.lists[0];
+  chk(Lf.length === 1 && Lf[0].slot === 5 && Lf[0].img === null && !wf.S.errs.length && !Object.keys(wf.store).length, '못 받은 그림은 그림 없이 그 자리에 · 사본도 안 넣는다');
+  /* 닫은 뒤 늦게 온 그림은 버린다 · 닫으면 새 받기를 띄우지 않는다 */
+  const wc = world({ data: mk(20) }); wc.N.hold = true; wc.S.ready(); wc.api.open(); await settle();
+  const startedC = wc.N.held.length;
+  wc.api.close(); wc.N.held.splice(0).forEach(r => r()); await settle();
+  chk(startedC === 12 && !wc.T.puts && wc.N.calls.filter(c => c.startsWith('img:')).length === 12, '★ 닫은 뒤 늦게 온 그림은 붙이지 않고 · 남은 8개는 받지 않는다');
+  /* 다시 열면(새 불러오기) 앞 불러오기의 그림은 새 장면에 붙지 않는다 */
+  const wr = world({ data: mk(2) }); wr.N.hold = true; wr.S.ready(); wr.api.open(); await settle();
+  const first = wr.N.held.splice(0);
+  wr.api.close(); wr.api.open(); await settle();
+  first.forEach(r => r()); await settle();
+  const putsAfterOld = wr.T.puts;
+  wr.N.held.splice(0).forEach(r => r()); await settle();
+  chk(first.length === 2 && putsAfterOld === 0 && wr.T.puts === 2 && wr.T.lists.length === 2 && wr.T.lists[1].length === 3, '★ 다시 열면 앞 불러오기의 늦은 그림은 버리고 새 불러오기 것만 붙인다');
+  /* 받기 수 — 40개를 제각각 늦게 받아도 동시에 12개를 넘지 않고, 하나가 끝나면 바로 다음(묶음 기다림 없음) */
+  const wp = world({ data: mk(40) }); let k = 0; wp.N.delay = () => [1, 6, 2, 9, 3][k++ % 5]; wp.S.ready(); wp.api.open();
+  for (let i = 0; i < 80 && wp.T.puts < 40; i++) await new Promise(r => setTimeout(r, 2));
+  chk(wp.N.maxInflight === 12 && wp.T.puts === 40 && wp.T.lists[0].length === 41, '★ 40개 받기 — 동시에 최대 ' + wp.N.maxInflight + '개(12 넘지 않음) · 모두 붙음 ' + wp.T.puts);
+  /* mutation test */
+  const mut = (from, to) => { const src = SRC.split(from).join(to); if (src === SRC) return null; const m = { exports: {} }; new Function('module', 'window', 'TwSafeHtml', src)(m, undefined, global.TwSafeHtml); return m.exports; };
+  const big = mut('const FETCH_POOL = 12;', 'const FETCH_POOL = 30;');
+  { const x = big && world({ data: mk(40), mod: big }); if (x){ x.N.hold = true; x.S.ready(); x.api.open(); await settle(); }
+    chk(x && x.N.maxInflight > 12, 'mutation test — 받기 수를 늘리면 위 «12 넘지 않음» 이 빨강'); }
+  const noLive = mut('      if (!live()) return;\n      const o = entry(s, img);', '      const o = entry(s, img);');
+  { const x = noLive && world({ data: mk(2), mod: noLive }); if (x){ x.N.hold = true; x.S.ready(); x.api.open(); await settle(); x.api.close(); x.N.held.splice(0).forEach(r => r()); await settle(); }
+    chk(x && x.T.puts > 0, 'mutation test — 붙이기 전 «닫힘 · 다시 부름» 검사를 빼면 위 «늦은 그림은 버린다» 가 빨강'); }
+}
+
 say('── 3절 장식 달기');
 {
   const w = world({ data: { cur: 1, mine: null, trees: { 1: {} }, imgs: {} }, hangRet: { ok: true, tree: 2, slot: 0, moved: true, changed: false } });
@@ -251,7 +308,9 @@ say('── 3-3절 고르는 줄 · 한마디 칸을 지금 걸린 내 장식에
   chk(!mineBtns().length && w.els.xmasWord.value === '' && pressed(w)[0].title === '별', 'reset 하면 «내 그림» 칸 · 한마디를 비우고 별로');
   /* mutation test — 맞추기를 빼면 위 판정이 빨강 */
   const mutW =  (from, to) => { const src = SRC.split(from).join(to); if (src === SRC) return null; const m = { exports: {} }; new Function('module', 'window', 'TwSafeHtml', src)(m, undefined, global.TwSafeHtml); return m.exports; };
-  const noSync = mutW('    syncPickToMine(mine ? cache[String(mine.s)] : null);\n', '');
+  const noSync = (() => { const a = '    syncPickToMine();\n', b = '      if (o.mine && d) syncPickToMineImg(d);\n';
+    if (!SRC.includes(a) || !SRC.includes(b)) return null;
+    const m = { exports: {} }; new Function('module', 'window', 'TwSafeHtml', SRC.split(a).join('').split(b).join(''))(m, undefined, global.TwSafeHtml); return m.exports; })();
   if (noSync){
     const wm = world({ data: { cur: 2, mine: { t: 2, s: 4, v: 2, k: 'img', w: '메리', id: 'id4' }, trees: { 2: { 4: { k: 'img', v: 2, id: 'id4' } } }, imgs: { id4: PNG('A') } }, mod: noSync, hangRet: { ok: true, tree: 2, slot: 4, version: 3, moved: false, changed: true } });
     wm.S.ready(); wm.api.open(); await settle(); await wm.els.xmasHang.onclick(); await settle();

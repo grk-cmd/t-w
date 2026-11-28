@@ -80,7 +80,10 @@ chk(/function open\(canvas\)\{\s*if \(S\) return;/.test(SRC), '이미 열려 있
   let mono = true; for (let n = 1; n <= M; n++) if (sc(n) > sc(n - 1)) mono = false;
   chk(mono && sc(180) < 1 && sc(180) > 0.7, '  ↳ 늘수록 조금씩 작아진다(커지지 않음)');
   chk(X.ornScale(NaN, M) === 1 && X.ornScale(100, 60) === 0.7, '  ↳ 이상한 값 · 상한이 작을 때');
-  chk(/const size = ORN_SIZE \* ornScale\(all\.length, rules\.TREE_MAX\);/.test(SRC) && /s\.scale\.setScalar\(size\);/.test(SRC), '트리가 걸린 수로 크기를 정해 모든 장식에 같은 크기');
+  chk(/const n = Number\.isFinite\(total\) \? total : all\.length;\s*S\.ornSize = ORN_SIZE \* ornScale\(n, rules\.TREE_MAX\);/.test(SRC) && /s\.scale\.setScalar\(size\);/.test(SRC), '트리가 걸린 수(그림을 기다리는 장식까지 · total)로 크기를 정해 모든 장식에 같은 크기');
+  const put = (SRC.match(/function putOrnament\(o\)\{[\s\S]*?\n  \}/) || [''])[0];
+  chk(/addOrnament\(o, S\.ornSize\)/.test(put) && !/clearOrnaments\(\)/.test(put), '★ putOrnament — 늦게 온 그림 하나만 같은 크기로 붙인다(장면을 다시 만들지 않음)');
+  chk(/old\.material\.dispose\(\)/.test(put) && /map\.dispose\(\); S\.texes = S\.texes\.filter/.test(put) && /S\.orns\.delete\(o\.slot\)/.test(put) && /if \(!S \|\| !o\) return;/.test(put), '  ↳ 같은 자리에 있던 것은 재질 · 텍스처를 버리고 바꾼다 · 닫힌 뒤엔 아무것도 안 한다');
 }
 { // 뒤로 넘어간 남의 장식은 숨긴다 — 깊이 당김(popOut) 때문에 옆 · 뒤 장식이 잎 위로 비쳐 보였다
   const f = X.faceZ, near = (a, b) => Math.abs(a - b) < 1e-9;
