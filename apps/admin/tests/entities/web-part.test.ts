@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AssetUploadBusyError,
   createWebPart,
   draftProblem,
   emptyDraft,
@@ -242,6 +243,21 @@ describe('웹 생성기 파츠 — API(/v2/admin/catalog 경로 · 본문)', () 
     await expect(uploadPartFile(fakeApi({}).api, PNG)).rejects.toThrow('모양');
   });
 
+  it('같은 파일을 다른 곳이 올리는 중이면(409 CONCURRENT_UPDATE) «올리는 중» 오류 · 다른 실패는 그대로', async () => {
+    const failing = (err: unknown): Api => ({
+      ...fakeApi().api,
+      upload: async () => {
+        throw err;
+      },
+    });
+    const busy = new ApiError('request', 409, 'CONCURRENT_UPDATE', '다른 곳에서 먼저 바꿨어요');
+    await expect(uploadPartFile(failing(busy), PNG)).rejects.toBeInstanceOf(AssetUploadBusyError);
+    const other409 = new ApiError('request', 409, 'CATALOG_IN_USE', '쓰는 상품이 있어요');
+    await expect(uploadPartFile(failing(other409), PNG)).rejects.toBe(other409);
+    const down = new ApiError('unavailable', 0, '', 'API 에 연결하지 못했어요');
+    await expect(uploadPartFile(failing(down), PNG)).rejects.toBe(down);
+  });
+
   it('새 파츠 = 조각 하나짜리 상품 — requestId · target · names · thumb(그 그림) · 조각(해시) · 상태 · 순서는 안 보냄', async () => {
     const { api, calls } = fakeApi();
     await createWebPart(api, draft(), 'h2i');
@@ -382,5 +398,8 @@ describe('웹 생성기 파츠 — 쓰기 실패 글', () => {
     expect(webPartErrorMessage(new ApiError('unavailable', 0, '', 'API 에 연결하지 못했어요'), f)).toBe(f);
     expect(webPartErrorMessage(new ApiError('unavailable', 502, '', 'API 오류 (502)'), f)).toBe(f);
     expect(webPartErrorMessage(new Error('x'), f)).toBe(f);
+    expect(webPartErrorMessage(new AssetUploadBusyError(), f)).toBe(
+      `${f} — 같은 파일을 올리는 중이에요. 잠시 뒤 다시 해 주세요`,
+    );
   });
 });
