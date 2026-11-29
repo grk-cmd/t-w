@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>5-7. 태블릿 · 폰 연결 — 투게더워킹 도움말</title>
+<title>5-7. 태블릿 · 폰 연결 · 투게더워킹 도움말</title>
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/fonts/nanum-gothic.css">
 <link rel="stylesheet" href="/help.css">
@@ -34,36 +34,36 @@
 <h2 id="s2">2. 폰에 자동화 앱 받기</h2>
 <table class="kv">
   <tr><th>iPhone · iPad</th><td>기본 앱 <b>단축어</b>를 써요. 지웠다면 App Store 에서 «단축어» 를 다시 받아요.</td></tr>
-  <tr><th>안드로이드</th><td>갤럭시 · 갤럭시 탭 등 — Play 스토어에서 <b>MacroDroid</b> 를 받아요(무료로 충분해요).</td></tr>
+  <tr><th>안드로이드</th><td>갤럭시 · 갤럭시 탭 등은 Play 스토어에서 <b>MacroDroid</b> 를 받아요(무료로 충분해요).</td></tr>
 </table>
 
 <h2 id="s3">3. 자동화 만들기</h2>
 <p class="warn"><b>⚠️ 예전 안내대로 만든 자동화는 지금 신호가 가지 않아요.</b> 예전 안내의 방법 <b>PUT</b> 을 지금 서버가 받지 않아요. 방법을 <b>POST</b> 로 바꾸고 헤더 <b>X-Mobile-Key</b> 를 넣어 아래처럼 다시 만들어요. iPhone · iPad 단축어는 «텍스트» 동작을 지우고 본문을 «JSON» 으로 바꿔요.</p>
 <p>안내 페이지의 <b>[주소 복사] · [키 복사]</b>로 하나씩 복사해 붙여 넣어요. 그림 앱 이름(예: Procreate · 클립 스튜디오)은 <b>PC 에 보이는 이름</b>이에요.</p>
 <ul>
-  <li><b>iPhone · iPad</b> — 앱 이름은 아래 4번의 JSON 필드 <b>app</b> 값으로 직접 적어요.</li>
-  <li><b>안드로이드</b> — 안내 페이지의 <b>앱 이름</b> 칸에 적으면 <b>[열림 본문 복사] · [닫힘 본문 복사]</b>에 들어가요. 앱 이름을 바꾸면 다시 복사해 주세요.</li>
+  <li><b>iPhone · iPad</b>: 앱 이름은 아래 4번의 JSON 필드 <b>app</b> 값으로 직접 적어요.</li>
+  <li><b>안드로이드</b>: 안내 페이지의 <b>앱 이름</b> 칸에 적으면 <b>[열림 본문 복사] · [닫힘 본문 복사]</b>에 들어가요. 앱 이름을 바꾸면 다시 복사해 주세요.</li>
 </ul>
 
 <p class="os"><b>iPhone · iPad (단축어)</b></p>
 <ol class="steps">
   <li><span class="path">단축어 › 자동화 › ＋ › 앱</span>
-    <span class="do">그림 앱 고르기 → <b>«열릴 때»</b>만 체크 → <b>즉시 실행</b> · <b>«실행 시 알림»</b> 끄기</span>
-    <figure class="narrow shot" hidden data-img="img/5-7/02.webp" data-shot="iPhone 단축어 › 자동화 › ＋ › 앱 — 그림 앱을 고르고 «열릴 때»만 체크 · «즉시 실행» · «실행 시 알림» 끈 화면"></figure></li>
+    <span class="do">그림 앱 고르기 → <b>«열릴 때»</b>만 체크 → <b>«즉시 실행»</b> 체크 · <b>«실행되면 알리기»</b> 끄기</span>
+    <figure class="narrow shot" hidden data-img="img/5-7/02.webp" data-shot="iPhone 단축어 › 자동화 › ＋ › 앱: 그림 앱을 고르고 «열릴 때»만 체크 · «즉시 실행» 체크 · «실행되면 알리기» 끈 화면"></figure></li>
   <li><span class="path">새로운 빈 자동화</span>
     <span class="do">동작 <b>«URL 콘텐츠 가져오기»</b> 추가</span>
     <table class="kv"><tr><th>URL</th><td>[주소 복사] 한 것</td></tr><tr><th>방법</th><td><code>POST</code></td></tr></table>
-    <figure class="narrow shot" hidden data-img="img/5-7/03.webp" data-shot="iPhone «URL 콘텐츠 가져오기» 동작 — URL 칸에 주소가 들어가고 방법이 POST 인 화면"></figure></li>
+    <figure class="narrow shot" hidden data-img="img/5-7/03.webp" data-shot="iPhone «URL 콘텐츠 가져오기» 동작: URL 칸에 주소가 들어가고 방법이 POST 인 화면"></figure></li>
   <li><span class="path">같은 동작 › «표시» › «헤더»</span>
     <span class="do"><b>헤더 추가</b> 두 개</span>
     <table class="kv"><tr><th>«키» 칸</th><th>«텍스트» 칸</th></tr><tr><td><code>X-Mobile-Key</code></td><td>[키 복사] 한 것</td></tr><tr><td><code>Content-Type</code></td><td><code>application/json</code></td></tr></table>
-    <span class="sub">iOS 판에 따라 «키 · 텍스트» 가 «이름 · 값» 으로 보여요 — 왼쪽 칸이 이름, 오른쪽 칸이 값이에요.</span>
+    <span class="sub">iOS 판에 따라 «키 · 텍스트» 가 «이름 · 값» 으로 보여요. 왼쪽 칸이 이름, 오른쪽 칸이 값이에요.</span>
     <figure class="narrow shot" hidden data-img="img/5-7/04.webp" data-shot="iPhone «표시» › «헤더»를 펼쳐 X-Mobile-Key · Content-Type 두 줄을 넣은 화면(키 값은 가려서)"></figure></li>
   <li><span class="path">같은 동작 › «요청 본문» › JSON</span>
     <span class="do"><b>«새로운 필드 추가»</b> 두 개</span>
     <table class="kv"><tr><th>종류</th><th>키</th><th>값</th></tr><tr><td><b>불리언</b></td><td><code>on</code></td><td><b>참</b></td></tr><tr><td><b>텍스트</b></td><td><code>app</code></td><td>그림 앱 이름</td></tr></table>
     <span class="sub">on 은 종류를 꼭 «불리언» 으로 골라요(«텍스트» 로 «참» · «true» 를 적지 않아요).</span>
-    <figure class="narrow shot" hidden data-img="img/5-7/05.webp" data-shot="iPhone «요청 본문» JSON — on(불리언 · 참) · app(텍스트 · 앱 이름) 두 필드가 보이는 화면"></figure></li>
+    <figure class="narrow shot" hidden data-img="img/5-7/05.webp" data-shot="iPhone «요청 본문» JSON: on(불리언 · 참) · app(텍스트 · 앱 이름) 두 필드가 보이는 화면"></figure></li>
   <li>같은 방법으로 <b>«닫힐 때»</b> 자동화를 하나 더
     <span class="do">이번엔 <code>on</code> 값만 <b>거짓</b></span></li>
 </ol>
@@ -73,16 +73,16 @@
 <ol class="steps">
   <li><span class="path">매크로 추가(«새 매크로») › 트리거 › 애플리케이션 › 앱 실행/종료</span>
     <span class="do"><b>실행됨</b> → 그림 앱 고르기</span>
-    <figure class="narrow shot" hidden data-img="img/5-7/06.webp" data-shot="MacroDroid 트리거 › 애플리케이션 › 앱 실행/종료 — «실행됨»을 고르고 그림 앱을 체크한 화면"></figure></li>
+    <figure class="narrow shot" hidden data-img="img/5-7/06.webp" data-shot="MacroDroid 트리거 › 애플리케이션 › 앱 실행/종료: «실행됨»을 고르고 그림 앱을 체크한 화면"></figure></li>
   <li><span class="path">액션 › 연결(웹 접속) › HTTP 요청</span>
     <table class="kv"><tr><th>방법</th><td><code>POST</code></td></tr><tr><th>URL</th><td>[주소 복사] 한 것</td></tr></table>
-    <figure class="narrow shot" hidden data-img="img/5-7/07.webp" data-shot="MacroDroid HTTP 요청 «설정» 탭 — 요청 종류 POST · URL 칸에 주소가 들어간 화면"></figure></li>
+    <figure class="narrow shot" hidden data-img="img/5-7/07.webp" data-shot="MacroDroid HTTP 요청 «설정» 탭: 요청 종류 POST · URL 칸에 주소가 들어간 화면"></figure></li>
   <li><span class="path">헤더</span>
     <table class="kv"><tr><th>이름</th><th>값</th></tr><tr><td><code>X-Mobile-Key</code></td><td>[키 복사] 한 것</td></tr></table>
-    <figure class="narrow shot" hidden data-img="img/5-7/08.webp" data-shot="MacroDroid HTTP 요청 헤더 — 이름 X-Mobile-Key 를 넣은 화면(키 값은 가려서)"></figure></li>
+    <figure class="narrow shot" hidden data-img="img/5-7/08.webp" data-shot="MacroDroid HTTP 요청 헤더: 이름 X-Mobile-Key 를 넣은 화면(키 값은 가려서)"></figure></li>
   <li><span class="path">본문</span>
     <table class="kv"><tr><th>콘텐츠 유형</th><td><code>application/json</code></td></tr><tr><th>본문</th><td>[열림 본문 복사] 한 것</td></tr></table>
-    <figure class="narrow shot" hidden data-img="img/5-7/09.webp" data-shot="MacroDroid «Body 내용» 탭 — 컨텐츠 타입 application/json · 본문에 열림 본문을 붙여 넣은 화면"></figure></li>
+    <figure class="narrow shot" hidden data-img="img/5-7/09.webp" data-shot="MacroDroid «Body 내용» 탭: 컨텐츠 타입 application/json · 본문에 열림 본문을 붙여 넣은 화면"></figure></li>
   <li><b>새 매크로</b>를 하나 더
     <span class="do">트리거 <b>종료됨</b> · 본문은 [닫힘 본문 복사]</span></li>
 </ol>
@@ -91,11 +91,11 @@
   <summary>한 매크로에 같이 넣으면 왜 안 되나요?</summary>
   <p>한 매크로에 <b>실행됨</b> · <b>종료됨</b> 트리거와 열림 · 닫힘 HTTP 요청을 함께 넣으면, 트리거가 하나만 일어나도 그 매크로의 액션이 <b>모두</b> 실행돼요. 그러면 앱을 열 때도 닫을 때도 «열림» 과 «닫힘» 이 함께 가서 기록이 뒤죽박죽이 돼요.</p>
 </details>
-<p class="tip">MacroDroid 는 판에 따라 메뉴 이름이 조금 달라요 — 안내 페이지의 괄호 안이 한국어 화면의 이름이에요.</p>
+<p class="tip">MacroDroid 는 판에 따라 메뉴 이름이 조금 달라요. 안내 페이지의 괄호 안이 한국어 화면의 이름이에요.</p>
 
 <h2 id="s4">4. 연결 확인</h2>
 <p>PC 프로그램을 켠 채로 안내 페이지의 <b>[신호 보내 보기]</b>를 눌러요. PC 의 📱 태블릿·폰 칸이 3초 동안 초록으로 바뀌면 PC 연결은 된 거예요.</p>
-<div class="note"><b>이 버튼은 PC 연결만 확인해요.</b> 만든 자동화가 맞는지는 <b>그림 앱을 직접 열어서</b> PC 칸이 <b>«📱 (앱 이름) 사용 중»</b> 으로 바뀌는지로 확인해요. 테스트는 초록인데 앱을 열면 «쉬는 중» 이면, 자동화가 신호를 안 보냈거나 모양이 틀린 거예요 — 3번을 다시 봐 주세요.</div>
+<div class="note"><b>이 버튼은 PC 연결만 확인해요.</b> 만든 자동화가 맞는지는 <b>그림 앱을 직접 열어서</b> PC 칸이 <b>«📱 (앱 이름) 사용 중»</b> 으로 바뀌는지로 확인해요. 테스트는 초록인데 앱을 열면 «쉬는 중» 이면, 자동화가 신호를 안 보냈거나 모양이 틀린 거예요. 3번을 다시 봐 주세요.</div>
 <figure class="narrow shot" hidden data-img="img/5-7/10.webp" data-shot="PC 설정 › 포커싱 📱 태블릿·폰 칸이 «📱 Procreate 사용 중»(초록)으로 바뀐 화면"></figure>
 <p>📱 태블릿·폰 칸에는 지금 상태가 보여요.</p>
 <table class="kv">
@@ -113,7 +113,7 @@
 <h2 id="s5">손으로 누르면 되는데 자동으로는 안 될 때</h2>
 <p class="os"><b>iPhone · iPad</b></p>
 <ul>
-  <li>자동화 편집 화면에서 <b>«즉시 실행»</b>이 켜져 있는지 확인해요(iOS 16 이하는 <b>«실행 전에 묻기»</b>를 꺼요).</li>
+  <li>자동화 편집 화면에서 <b>«즉시 실행»</b>이 체크돼 있는지 확인해요. <b>«확인 후 실행»</b>이면 자동으로 돌지 않아요(iOS 16 이하는 <b>«실행 전에 묻기»</b>를 꺼요).</li>
   <li>단축어 안에는 <b>«URL 콘텐츠 가져오기»</b> 동작 하나만 둬요. «메뉴에서 선택» · «입력 요청» · «결과 보기»처럼 눌러야 하는 동작이 있으면 자동으로는 멈춰요.</li>
   <li>«닫힐 때» 자동화가 «열릴 때»와 같은 앱인지 확인해요. 다른 앱을 고르면 열자마자 «닫힘»이 가서 꺼진 것처럼 보여요.</li>
 </ul>
@@ -123,7 +123,7 @@
   <li>신호가 가끔 안 가면 <span class="path">설정 › 애플리케이션 › MacroDroid › 배터리</span> 에서 <b>«제한 없음»</b>으로 바꿔요.</li>
   <li>여러 앱을 한 트리거에 고를 수 있지만, PC 에 앱 이름이 보이게 하려면 앱마다 매크로를 따로 만들어요.</li>
 </ul>
-<p><a class="xref" href="/faq#f20">🔗 FAQ — 태블릿 · 폰 연결이 풀려요</a></p>
+<p><a class="xref" href="/faq#f20">🔗 FAQ: 태블릿 · 폰 연결이 풀려요</a></p>
 <nav class="pn"><a class="prev" href="/5-6">‹ 5-6. 라이선스로 쓸 수 있는 것</a><a class="toc" href="/">목차</a><a class="next" href="/6-1">6-1. 꾸미기 열기 · 파츠 입기 ›</a></nav>
 </main>
 </body>

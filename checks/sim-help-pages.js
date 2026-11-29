@@ -8,7 +8,7 @@
    ・5절: embed.js — 칸 안에서만 지금 편 · 목차(toc.json)를 앱에 알린다 · toc.json 은 목차 페이지와 같다(1절)
    ・1절 끝: 옛 편 주소 넘기기(firebase.json help 칸 redirects) — 넘겨 갈 편이 있다 · 지금 있는 편을 가리지 않는다 · 사라진 옛 편(OLD_SLUGS)은 빠짐없이 넘긴다
    ・2절 끝: 폰 연결 안내 — 모든 페이지(처방 · 폰 연결 · FAQ 포함)에 예전(0.12) 단계(방법 PUT · 요청 본문 파일 · 텍스트 동작)가 «예전 …» 문장 밖에 없고,
-          5-7 편 · /link 의 iOS · 안드로이드 묶음이 각각 X-Mobile-Key 헤더를 안내하고, 두 페이지의 OS 별 단계(<ol>)가 태그 · 괄호 안 화면 이름 · 빈칸을 빼면 같다
+          5-7 편 · /link 의 iOS · 안드로이드 묶음이 각각 X-Mobile-Key 헤더를 안내하고, iOS 묶음은 지금 단축어 화면 이름(«즉시 실행» · «실행되면 알리기»)을 쓰고 옛 «실행 시 알림» 은 어느 페이지에도 없고, 두 페이지의 OS 별 단계(<ol>)가 태그 · 괄호 안 화면 이름 · 빈칸을 빼면 같다
           (5-7 이 /link 와 따로 놀아 예전 단계로 만든 자동화가 401 을 받던 일) */
 'use strict';
 const fs = require('fs');
@@ -100,6 +100,9 @@ chk(errs.length === 0, '도움말 페이지 ' + Object.keys(real.pages).length +
 say('── 2-1. 폰 연결 안내 — 예전(PUT) 단계가 «예전 …» 문장 밖에 없다 · X-Mobile-Key 를 안내한다');
 // 0.12 단계(PUT 으로 Firebase 에 쓰던 때)의 글 — 지금 서버는 POST · X-Mobile-Key 헤더 · JSON 만 받는다
 const OLD_LINK_STEPS = ['방법 <b>PUT</b>', '요청 본문 <b>파일</b>', '«텍스트» · «URL 콘텐츠 가져오기»'];
+// iOS 17 부터 단축어 자동화 화면 이름 — 옛 이름(«실행 시 알림»)은 지금 화면에 없어 사용자가 못 찾는다. iOS 16 이하 «실행 전에 묻기» 는 괄호 안 옛 판 안내로만 둔다
+const IOS_LABELS = ['«즉시 실행»', '«실행되면 알리기»'];
+const OLD_IOS_LABELS = ['실행 시 알림'];
 /* OS 묶음 — 5-7 은 소제목 문단으로, /link 는 data-os 블록으로 나뉜다. [시작, 끝] 글자 */
 const OS_BLOCKS = {
   '5-7.html': { ios: ['<p class="os"><b>iPhone · iPad (단축어)</b></p>', '<p class="os"><b>안드로이드 (MacroDroid)</b></p>'], and: ['<p class="os"><b>안드로이드 (MacroDroid)</b></p>', '<h2 id="s4">'] },
@@ -121,6 +124,7 @@ function linkDrift(all){
         if (!head.slice(from).includes('예전')) errs.push(f + ' — 예전 폰 연결 단계 «' + w + '» 가 지금 안내로 남았다(/link 와 같게 POST · X-Mobile-Key · JSON)');
       }
     }
+    for (const w of OLD_IOS_LABELS) if (body.includes(w)) errs.push(f + ' — 옛 iOS 단축어 화면 이름 «' + w + '» 가 남았다(지금은 «실행되면 알리기»)');
   }
   const steps = {};
   for (const [f, osMap] of Object.entries(OS_BLOCKS)){
@@ -128,6 +132,7 @@ function linkDrift(all){
       const b = osBlock(noComment(all[f] || ''), cut);
       if (b == null){ errs.push(f + ' — ' + os + ' 묶음을 못 찾았다'); continue; }
       if (!/X-Mobile-Key/.test(b)) errs.push(f + ' — ' + os + ' 묶음에 X-Mobile-Key 헤더 안내가 없다');
+      if (os === 'ios') for (const w of IOS_LABELS) if (!b.replace(/<[^>]+>/g, '').includes(w)) errs.push(f + ' — iOS 묶음에 지금 단축어 화면 이름 ' + w + ' 가 없다');
       steps[f + ' ' + os] = stepsOf(b);
     }
   }
@@ -154,6 +159,8 @@ const driftBreaks = [
   ['5-7 iOS 에 «텍스트» 동작이 되살아남', (a) => { a['5-7.html'] = a['5-7.html'].replace('<li><span class="path">새로운 빈 자동화</span>', '<li>동작 «텍스트» 추가 → [열림 본문 복사] 한 것</li>\n  <li><span class="path">새로운 빈 자동화</span>'); }],
   ['5-7 iOS 에서 불리언 안내가 빠짐', (a) => { a['5-7.html'] = a['5-7.html'].replace('<td><b>불리언</b></td><td><code>on</code></td>', '<td><b>텍스트</b></td><td><code>on</code></td>'); }],
   ['5-7 iOS 헤더 표에서 Content-Type 줄이 빠짐', (a) => { a['5-7.html'] = a['5-7.html'].replace(/<tr><td><code>Content-Type<\/code><\/td><td><code>application\/json<\/code><\/td><\/tr>/, ''); }],
+  ['5-7 iOS 단계가 옛 «실행 시 알림» 으로', (a) => { a['5-7.html'] = a['5-7.html'].replace('<b>«실행되면 알리기»</b> 끄기', '<b>«실행 시 알림»</b> 끄기'); }],
+  ['/link iOS 단계에서 «즉시 실행» 이 빠짐', (a) => { a['link.html'] = a['link.html'].replace(/«즉시 실행»/g, '«바로 실행»'); }],
   ['/link 안드로이드 본문 칸이 닫힘 본문', (a) => { const s = a['link.html'], i = s.indexOf('<div data-os="and" class="hide">'); a['link.html'] = s.slice(0, i) + s.slice(i).replace('<td>[열림 본문 복사] 한 것</td>', '<td>[닫힘 본문 복사] 한 것</td>'); }],
 ];
 /* 고친 글이 실제로 바뀌었는가 — 마크업이 바뀌어 replace 가 헛돌면 mutation test 가 «잡았다» 가 아니라 «아무것도 안 바꿨다» 가 된다 */
