@@ -7,6 +7,9 @@ test('광고 배너 — 이미지가 있는 칸만 배열로 통째로 저장한
     catalog: { adBanner: [{ img: 'https://ads.example/old.png', link: 'https://old.example' }] },
   });
   await openMenu(page, 'settings');
+  // 광고 배너는 설정 화면의 따로 된 탭이다 — 처음엔 설정 탭이 열려 있다.
+  await expect(card(page, '광고 배너')).toHaveCount(0);
+  await page.getByRole('tab', { name: '광고 배너' }).click();
   const banner = card(page, '광고 배너');
   const imgs = banner.getByPlaceholder('이미지 주소 (https)');
   const links = banner.getByPlaceholder('링크 (선택)');

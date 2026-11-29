@@ -1,0 +1,38 @@
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs button {
+  padding: 8px 14px;
+  font: inherit;
+  color: var(--soft);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.tabs button:hover {
+  color: var(--ink);
+}
+
+.tabs .on {
+  font-weight: bold;
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+/* 한 칸이 420px 보다 좁아지면 1열. 위아래 간격은 카드의 margin-bottom 이 맡는다(빈 칸이 생겨도 틈이 안 벌어진다). */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  column-gap: 14px;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}

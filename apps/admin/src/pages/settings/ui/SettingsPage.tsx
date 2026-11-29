@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { AdBannerCard } from '@/features/settings/edit-ad-banner';
 import { MinVersionCard } from '@/features/settings/set-min-version';
 import { WebDownloadCard } from '@/features/settings/set-web-download';
@@ -11,30 +12,68 @@ import { MaintenanceCard } from '@/features/settings/edit-maintenance';
 import { ApiOpsCard, DailyLimitsCard, RoomServerTuningCard } from '@/features/settings/edit-ops-config';
 import { SignupFlagsCard } from '@/features/settings/toggle-signup-flags';
 import { StorageOwnersCard, useStorageOwnersPort } from '@/features/settings/check-storage-owners';
+import styles from './SettingsPage.module.css';
 
-export function SettingsPage() {
+type Tab = 'settings' | 'adBanner';
+
+// 넓은 화면은 카드를 2열로 — 대부분 짧다. 긴 글을 쓰는 카드(textarea)만 두 열을 다 쓴다(styles.wide).
+function SettingsCards() {
   // API 판에만 있는 카드는 포트가 내놓는 것만 보인다(Firebase 판의 포트는 null)
   const { maintenance } = useOpsConfigPort();
   const storageOwners = useStorageOwnersPort();
   return (
-    <>
-      {maintenance && <MaintenanceCard />}
-      <AdBannerCard />
+    <div className={styles.grid}>
+      {maintenance && (
+        <div className={styles.wide}>
+          <MaintenanceCard />
+        </div>
+      )}
       <WebDownloadCard />
       <GameConfigCard />
       <BugDailyMaxCard />
       <ChatKeepDaysCard />
       <RoomConfigCard />
-      <BannedWordsCard />
       <SignupFlagsCard />
+      <div className={styles.wide}>
+        <BannedWordsCard />
+      </div>
       <RoomServerTuningCard />
       <DailyLimitsCard />
-      <ApiOpsCard />
-      <div className="grid2">
-        <MinVersionCard kind="room" />
-        <MinVersionCard kind="app" />
+      <div className={styles.wide}>
+        <ApiOpsCard />
       </div>
+      <MinVersionCard kind="room" />
+      <MinVersionCard kind="app" />
       {storageOwners && <StorageOwnersCard port={storageOwners} />}
+    </div>
+  );
+}
+
+export function SettingsPage() {
+  const [tab, setTab] = useState<Tab>('settings');
+  return (
+    <>
+      <div className={styles.tabs} role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'settings'}
+          className={tab === 'settings' ? styles.on : undefined}
+          onClick={() => setTab('settings')}
+        >
+          설정
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'adBanner'}
+          className={tab === 'adBanner' ? styles.on : undefined}
+          onClick={() => setTab('adBanner')}
+        >
+          광고 배너
+        </button>
+      </div>
+      <div role="tabpanel">{tab === 'settings' ? <SettingsCards /> : <AdBannerCard />}</div>
     </>
   );
 }
