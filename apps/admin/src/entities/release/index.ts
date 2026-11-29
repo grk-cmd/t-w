@@ -6,8 +6,6 @@ export {
   useReleaseDownloads,
 } from './api/releases';
 export {
-  assetKind,
-  formatAge,
   latestDownloads,
   parseReleases,
   RELEASE_REPO,

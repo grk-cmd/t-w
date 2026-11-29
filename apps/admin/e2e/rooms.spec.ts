@@ -35,7 +35,10 @@ const roomRow = (page: Page, code: string) => page.locator('tbody tr').filter({ 
 const roomKeys = async () => Object.keys((await dbGet<Record<string, unknown>>('rooms')) ?? {}).sort();
 const indexKeys = async () => Object.keys((await dbGet<Record<string, unknown>>('roomIndex')) ?? {}).sort();
 
-test('열린 방 목록 — 인원 수, roomIndex 에 없는 고아 · 시크릿룸도 따로 표시', async ({ page, seed }) => {
+test('열린 방 목록 — 인원 수, roomIndex 에 없는 빈 방은 유령 · 시크릿룸은 따로 표시', async ({
+  page,
+  seed,
+}) => {
   await seed(roomData());
   await openMenu(page, 'rooms');
 
@@ -47,9 +50,10 @@ test('열린 방 목록 — 인원 수, roomIndex 에 없는 고아 · 시크릿
   await expect(roomRow(page, 'PLAY-BBBB')).toContainText('1명');
   await expect(roomRow(page, 'WORK-GHST')).toContainText('👻 유령');
   await expect(roomRow(page, 'WORK-GHST')).toContainText('0명');
-  await expect(roomRow(page, 'WORK-ORPH')).toContainText('👻 고아');
-  // 옛 앱이 연 방 — roomIndex 에 없어도 멤버 신호가 살아 있으면 살아 있는 방이다.
-  await expect(roomRow(page, 'WORK-OLDC')).toContainText('🟢 살아 있음');
+  // roomIndex 에 없는 빈 방(고아)도 유령과 같이 청소 대상이라 «👻 유령» 으로 보인다.
+  await expect(roomRow(page, 'WORK-ORPH')).toContainText('👻 유령');
+  // 옛 앱이 연 방 — 멤버 신호는 살아 있지만 roomIndex 에 없어 방 개수 · 랜덤 입장에 안 잡힌다(손볼 방).
+  await expect(roomRow(page, 'WORK-OLDC')).toContainText('⚠️ 목록에 없음');
   await expect(roomRow(page, 'SCRT-ZZ99')).toContainText('🔒 시크릿룸');
   await expect(roomRow(page, 'SCRT-ZZ99')).toContainText('2명');
   await expect(page.locator('tbody tr').last()).toContainText('SCRT-ZZ99');
