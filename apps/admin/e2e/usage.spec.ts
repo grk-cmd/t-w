@@ -51,7 +51,8 @@ test('사용량은 «성능 · 비용» 묶음에서 지표 바로 뒤 메뉴이
   await expect(page.getByText('금액은 추정')).toBeVisible();
   const month = page.locator('section[aria-label="이번 달 예상 청구액"]');
   await expect(month).toContainText('추정 $');
-  await expect(month.locator('tr')).toHaveCount(6);
+  // 항목 6줄 — DB 다운로드 · DB 저장 · Storage 다운로드 · Storage 저장 · Hosting 다운로드 · 함수 호출(머리 줄 빼고).
+  await expect(month.locator('tbody tr')).toHaveCount(6);
   await expect(stat(page, DB, '오늘')).toContainText('0.5GB');
   await expect(stat(page, DB, '어제')).toContainText('3GB');
   await expect(stat(page, DB, '어제')).toContainText('추정 $3.00');
