@@ -53,7 +53,7 @@ function faqPage(faq, pages, chunks){
   }).join('\n\n');
   return ['<!doctype html>', '<html lang="ko">', '<head>', '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="referrer" content="no-referrer">',
-    '<title>자주 묻는 질문 — 투게더워킹 도움말</title>',
+    '<title>자주 묻는 질문 · 투게더워킹 도움말</title>',
     '<link rel="stylesheet" href="/tokens.css">', '<link rel="stylesheet" href="/fonts/nanum-gothic.css">', '<link rel="stylesheet" href="/help.css">',
     '<script src="/theme.js"></script>', '<script src="/embed.js" defer></script>', '<script src="/search.js" defer></script>',
     '</head>', '<body>', header('faq'), '<main>', '<h1>자주 묻는 질문</h1>',
