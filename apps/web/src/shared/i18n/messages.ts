@@ -150,7 +150,7 @@ export interface Messages {
 
 export const ko: Messages = {
   siteName: '투게더워킹',
-  metaTitle: '투게더워킹 — 책상 위의 작은 친구',
+  metaTitle: '투게더워킹 · 책상 위의 작은 친구',
   metaDescription:
     '내가 만든 캐릭터와 함께 작업하는 Windows · macOS 데스크톱 컴패니언. 집중한 시간만큼 레벨이 오르고, 친구와 같은 방에서 일해요.',
   skipToContent: '본문으로 건너뛰기',
@@ -194,7 +194,7 @@ export const ko: Messages = {
     loadFailed: '캐릭터를 불러오지 못했어요. 잠시 뒤 다시 해 주세요.',
     retry: '다시 시도',
     noWebgl: '이 브라우저에서는 3D 미리보기를 열 수 없어요.',
-    previewLabel: '만든 캐릭터 3D 미리보기 — 끌어서 돌려 보세요',
+    previewLabel: '만든 캐릭터의 3D 미리보기예요. 끌어서 돌려 보세요.',
     exprOpen: '기본',
     exprClosed: '감은눈',
     texLabel: '얼굴 텍스처',
@@ -336,7 +336,7 @@ export const ko: Messages = {
 
 export const en: Messages = {
   siteName: 'Together Working',
-  metaTitle: 'Together Working — a little friend on your desk',
+  metaTitle: 'Together Working: a little friend on your desk',
   metaDescription:
     'A desktop companion for Windows and macOS: work alongside a character you made. Level up as you focus, and work in the same room with friends.',
   skipToContent: 'Skip to content',
@@ -346,7 +346,7 @@ export const en: Messages = {
   navDownload: 'Download',
   langLabel: 'Language',
   heroEyebrow: 'Desktop companion for Windows · macOS',
-  heroTitleA: 'Never alone at your desk —',
+  heroTitleA: 'Never alone at your desk,',
   heroTitleB: 'Together Working!',
   heroLead1: 'Work alongside a character you made yourself.',
   heroLead2: 'Focus longer to level up and unlock new rewards.',
@@ -383,7 +383,7 @@ export const en: Messages = {
     loadFailed: "Couldn't load the character. Please try again in a moment.",
     retry: 'Try again',
     noWebgl: "This browser can't show the 3D preview.",
-    previewLabel: 'Your character in 3D — drag to turn it',
+    previewLabel: 'Your character in 3D. Drag to turn it.',
     exprOpen: 'Default',
     exprClosed: 'Eyes closed',
     texLabel: 'Face texture',
@@ -462,7 +462,7 @@ export const en: Messages = {
     exportSave: 'Save as .txt',
     exportSaved: 'Saved',
     exportHow:
-      'In the app, go to Character › “Enter code”, paste it or pick the .txt file with “📂 Load file”, then type the password — the character arrives in a new slot.',
+      'In the app, go to Character › “Enter code”, paste it or pick the .txt file with “📂 Load file”, then type the password. The character arrives in a new slot.',
     close: 'Close',
   },
   aboutTitle: 'About Together Working',
@@ -526,7 +526,7 @@ export const en: Messages = {
 
 export const ja: Messages = {
   siteName: 'トゥゲザーワーキング',
-  metaTitle: 'トゥゲザーワーキング — デスクの上の小さな友だち',
+  metaTitle: 'トゥゲザーワーキング｜デスクの上の小さな友だち',
   metaDescription:
     '自分で作ったキャラクターと一緒に作業する Windows・macOS 対応デスクトップコンパニオン。集中した時間だけレベルが上がり、友だちと同じ部屋で作業できます。',
   skipToContent: '本文へスキップ',
@@ -570,7 +570,7 @@ export const ja: Messages = {
     loadFailed: 'キャラクターを読み込めませんでした。少ししてからもう一度お試しください。',
     retry: 'もう一度',
     noWebgl: 'このブラウザでは 3D プレビューを表示できません。',
-    previewLabel: '作ったキャラクターの 3D プレビュー — ドラッグで回せます',
+    previewLabel: '作ったキャラクターの 3D プレビュー。ドラッグで回せます。',
     exprOpen: '通常',
     exprClosed: '目閉じ',
     texLabel: '顔テクスチャ',
