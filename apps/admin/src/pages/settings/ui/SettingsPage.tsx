@@ -73,7 +73,13 @@ export function SettingsPage() {
           광고 배너
         </button>
       </div>
-      <div role="tabpanel">{tab === 'settings' ? <SettingsCards /> : <AdBannerCard />}</div>
+      {/* 두 탭을 다 그려 두고 하나만 숨긴다 — 탭을 오가도 쓰던 칸(저장 전 값)이 남는다(한 화면이던 때처럼). */}
+      <div role="tabpanel" hidden={tab !== 'settings'}>
+        <SettingsCards />
+      </div>
+      <div role="tabpanel" hidden={tab !== 'adBanner'}>
+        <AdBannerCard />
+      </div>
     </>
   );
 }

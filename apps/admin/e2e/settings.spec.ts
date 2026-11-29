@@ -8,14 +8,19 @@ test('광고 배너 — 이미지가 있는 칸만 배열로 통째로 저장한
   });
   await openMenu(page, 'settings');
   // 광고 배너는 설정 화면의 따로 된 탭이다 — 처음엔 설정 탭이 열려 있다.
-  await expect(card(page, '광고 배너')).toHaveCount(0);
-  await page.getByRole('tab', { name: '광고 배너' }).click();
   const banner = card(page, '광고 배너');
+  await expect(page.locator('section.card', { hasText: '광고 배너' })).toBeHidden();
+  await page.getByRole('tab', { name: '광고 배너' }).click();
   const imgs = banner.getByPlaceholder('이미지 주소 (https)');
   const links = banner.getByPlaceholder('링크 (선택)');
   await expect(imgs.nth(0)).toHaveValue('https://ads.example/old.png');
 
   await imgs.nth(2).fill('http://ads.example/plain.png');
+  // 탭을 오가도 저장 전 값이 남는다.
+  await page.getByRole('tab', { name: '설정' }).click();
+  await expect(banner).toBeHidden();
+  await page.getByRole('tab', { name: '광고 배너' }).click();
+  await expect(imgs.nth(2)).toHaveValue('http://ads.example/plain.png');
   await banner.getByRole('button', { name: '게시' }).click();
   await expect(banner.getByText('이미지 주소는 https:// 로 시작해야 해요')).toBeVisible();
   expect(await dbGet('catalog/adBanner')).toEqual([
