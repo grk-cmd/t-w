@@ -20,18 +20,24 @@ function strings(v: unknown, at: string): [string, string][] {
 const SRC = fileURLToPath(new URL('../src', import.meta.url));
 const files = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.tsx') ? [join(dir, e.name)] : [],
+    e.isDirectory()
+      ? files(join(dir, e.name))
+      : /\.tsx?$/.test(e.name) && !e.name.endsWith('.d.ts')
+        ? [join(dir, e.name)]
+        : [],
   );
 
-/** console.* 에 넘기는 글은 화면에 나오지 않는다 */
-function inConsole(n: ts.Node): boolean {
-  for (let p = n.parent; p; p = p.parent)
+/** console.* 에 넘기는 글 · new Error(...) 글은 화면에 나오지 않는다(개발 기록 · 빌드 실패) */
+function notShown(n: ts.Node): boolean {
+  for (let p = n.parent; p; p = p.parent) {
     if (
       ts.isCallExpression(p) &&
       ts.isPropertyAccessExpression(p.expression) &&
       p.expression.expression.getText() === 'console'
     )
       return true;
+    if (ts.isNewExpression(p) && p.expression.getText() === 'Error') return true;
+  }
   return false;
 }
 
@@ -54,7 +60,7 @@ describe('화면 글에 줄표가 없다', () => {
     }
   });
 
-  it('화면 코드(.tsx)의 글 · JSX 글 — 주석은 빼고', () => {
+  it('화면 코드(.ts · .tsx)의 글 · JSX 글 — 주석은 빼고', () => {
     const bad: string[] = [];
     for (const f of files(SRC)) {
       const sf = ts.createSourceFile(
@@ -62,7 +68,7 @@ describe('화면 글에 줄표가 없다', () => {
         readFileSync(f, 'utf8'),
         ts.ScriptTarget.Latest,
         true,
-        ts.ScriptKind.TSX,
+        f.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
       );
       const visit = (n: ts.Node): void => {
         const text =
@@ -72,7 +78,7 @@ describe('화면 글에 줄표가 없다', () => {
           ts.isJsxText(n)
             ? n.text
             : null;
-        if (text !== null && DASH.test(text) && !inConsole(n))
+        if (text !== null && DASH.test(text) && !notShown(n))
           bad.push(
             `${f.slice(SRC.length + 1)}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1} ${text}`,
           );
