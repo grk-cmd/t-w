@@ -1,8 +1,8 @@
 /* sim-help-nodash.js — 📘 도움말 사이트(help.together-working.com) 화면 글에 줄표(— U+2014 · – U+2013)가 없다
    주인 규격: 화면 글에는 줄표를 쓰지 않는다(홈페이지는 apps/web/tests/no-dash.test.ts · #1263). 문장을 나누거나 « · » · 쌍점으로 쓴다.
-   ・1절: 페이지(firebase/hosting/help/*.html) — 글 · 속성 · head(제목). HTML 주석 · <script> · <style> 은 보지 않는다
+   ・1절: 페이지(firebase/hosting/help/*.html) — 글 · 속성 · head(제목). 엔티티(&mdash; · &#8212; …)도 줄표로 본다. HTML 주석 · <style> 은 보지 않는다
    ・2절: 화면에 나오는 자료 — search.json(검색 결과 글) · toc.json(앱 왼쪽 목차) · docs/help-search/faq.json(FAQ 원본)의 모든 글
-   ・3절: 페이지 스크립트(*.js)의 문자열 — 검색창 · 결과 글을 스크립트가 그린다. 주석은 보지 않는다
+   ・3절: 페이지 스크립트(*.js · 페이지 안 <script>)의 문자열 — 검색창 · 결과 · /link 안내 글을 스크립트가 그린다. 주석은 보지 않는다 · \u2014 같은 이스케이프도 줄표로 본다
    ・4절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -18,6 +18,9 @@ const chk = (ok, msg) => { if (ok){ pass++; say('  ✓ ' + msg); } else { fail++
 if (!fs.existsSync(path.join(DIR, 'index.html')) || !fs.existsSync(FAQ)){ say('  ? 원본 못 찾음 — firebase/hosting/help/index.html · docs/help-search/faq.json'); process.exit(2); }
 
 const DASH = /[—–]/;
+// 브라우저가 줄표로 그리는 엔티티 · JS 이스케이프
+const HTML_DASH = /[—–]|&(?:mdash|ndash);|&#(?:8212|8211|x201[34]);/gi;
+const JS_DASH = /[—–]|\\u201[34]|\\u\{201[34]\}/i;
 const around = (s, i) => s.slice(Math.max(0, i - 30), i + 30).replace(/\s+/g, ' ').trim();
 
 /* 화면에 나오는 HTML — 주석 · 스크립트 · 스타일을 빈칸으로(줄 번호가 그대로 남게 줄바꿈은 둔다) */
@@ -68,14 +71,19 @@ function judge({ html, js, data }){
   const bad = [];
   for (const [f, s] of Object.entries(html)){
     const shown = shownHtml(s);
-    for (const m of shown.matchAll(/[—–]/g)) bad.push(f + ':' + shown.slice(0, m.index).split('\n').length + ' ' + around(shown, m.index));
+    for (const m of shown.matchAll(HTML_DASH)) bad.push(f + ':' + shown.slice(0, m.index).split('\n').length + ' ' + around(shown, m.index));
+    // 페이지 안 <script> 는 문자열만(화면에 그리는 글) — 주석은 jsStrings 가 건너뛴다
+    for (const m of s.matchAll(/<script\b[^>]*>([^]*?)<\/script>/g)){
+      const at = s.slice(0, m.index).split('\n').length - 1;
+      for (const [line, t] of jsStrings(m[1])) if (JS_DASH.test(t)) bad.push(f + ':' + (at + line) + ' ' + around(t, t.search(JS_DASH)));
+    }
   }
   for (const [f, s] of Object.entries(data)){
     let v;
     try { v = JSON.parse(s); } catch (e){ bad.push(f + ' — JSON 을 못 읽음: ' + e.message); continue; }
     for (const [at, t] of strings(v, '')) if (DASH.test(t)) bad.push(f + at + ' ' + around(t, t.search(DASH)));
   }
-  for (const [f, s] of Object.entries(js)) for (const [line, t] of jsStrings(s)) if (DASH.test(t)) bad.push(f + ':' + line + ' ' + around(t, t.search(DASH)));
+  for (const [f, s] of Object.entries(js)) for (const [line, t] of jsStrings(s)) if (JS_DASH.test(t)) bad.push(f + ':' + line + ' ' + around(t, t.search(JS_DASH)));
   return bad;
 }
 
@@ -97,6 +105,10 @@ const jsFile = Object.keys(real.js).sort()[0];
 const red = [
   ['페이지 글에 «—»', withHtml(s => s.replace(/<p\b([^>]*)>/, '<p$1>앞 — 뒤 '))],
   ['페이지 글에 «–»', withHtml(s => s.replace(/<p\b([^>]*)>/, '<p$1>1–2 '))],
+  ['페이지 글에 엔티티 &mdash;', withHtml(s => s.replace(/<p\b([^>]*)>/, '<p$1>앞 &mdash; 뒤 '))],
+  ['페이지 글에 엔티티 &#8211;', withHtml(s => s.replace(/<p\b([^>]*)>/, '<p$1>1&#8211;2 '))],
+  ['페이지 안 <script> 문자열에 «—»', withHtml(s => s.replace(/<\/head>/, '<script>say("앞 — 뒤");</script></head>'))],
+  ['스크립트 문자열에 \\u2014', withJs(jsFile, s => s + "\nvar mutated2 = '앞 \\u2014 뒤';\n")],
   ['페이지 제목(head)에 «—»', withHtml(s => s.replace(/<title>/, '<title>앞 — '))],
   ['속성(alt · aria-label)에 «—»', withHtml(s => s.replace(/<p\b/, '<p aria-label="앞 — 뒤"'))],
   ['search.json 글에 «—»', withData('search.json', s => s.replace(/"t":"/, '"t":"앞 — '))],
@@ -110,7 +122,7 @@ for (const [name, v] of red){
 }
 const green = [
   ['HTML 주석에 «—»', withHtml(s => s.replace(/<body>/, '<body><!-- 앞 — 뒤 -->'))],
-  ['<script> 안에 «—»', withHtml(s => s.replace(/<\/head>/, '<script>var a = "앞 — 뒤";</script></head>'))],
+  ['<script> 안 주석에 «—»', withHtml(s => s.replace(/<\/head>/, '<script>/* 앞 — 뒤 */ // 앞 — 뒤\nvar a = 1;</script></head>'))],
   ['<style> 안에 «—»', withHtml(s => s.replace(/<\/head>/, '<style>/* 앞 — 뒤 */</style></head>'))],
   ['스크립트 주석에 «—»', withJs(jsFile, s => '/* 앞 — 뒤 */\n// 앞 — 뒤\n' + s)],
 ];
