@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ApiError, useApi, type Api } from '@/shared/api';
+import { ApiError, isApiConflict, useApi, type Api } from '@/shared/api';
 import { createPayloadRequestId, errorMessage } from '@/shared/lib';
 import {
   parseAdminParts,
@@ -28,11 +28,20 @@ export class NoApiError extends Error {
   }
 }
 
+/** 같은 파일을 다른 곳이 올리는 중이다 — 파일 올리기의 409 `CONCURRENT_UPDATE`. 상품 409(남이 먼저 고침)와 코드가 같아 올리기 자리에서 가른다 */
+export class AssetUploadBusyError extends Error {
+  constructor() {
+    super('같은 파일을 올리는 중이에요. 잠시 뒤 다시 해 주세요');
+    this.name = 'AssetUploadBusyError';
+  }
+}
+
 /** 쓰기 실패 글 — 서버가 400 · 404 로 까닭(«PNG 가 아니에요» · «없는 상품이에요» · 409 «쓰는 상품이 있어요»)을 보내면 그 글을 붙인다.
     공용 errorMessage 는 서버 글을 버려 다른 화면에 영향 없게 여기서만 붙인다. */
 export function webPartErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof AssetUploadBusyError) return `${fallback}. ${err.message}`;
   if (err instanceof ApiError && (err.kind === 'request' || err.status === 404) && err.message)
-    return `${fallback} — ${err.message}`;
+    return `${fallback}. ${err.message}`;
   return errorMessage(err, fallback);
 }
 
@@ -55,7 +64,11 @@ export async function listWebParts(api: Api | null, archived = false): Promise<W
 
 /** 파일 한 장 올리기 → 해시. 상품은 이 해시만 가리킨다(같은 파일은 서버에 한 벌) */
 export async function uploadPartFile(api: Api | null, bytes: Uint8Array): Promise<string> {
-  const data = await need(api).upload<unknown>(ASSETS, bytes, 'image/png');
+  const data = await need(api)
+    .upload<unknown>(ASSETS, bytes, 'image/png')
+    .catch((err: unknown) => {
+      throw isApiConflict(err) ? new AssetUploadBusyError() : err;
+    });
   const hash = typeof data === 'object' && data !== null ? (data as { hash?: unknown }).hash : null;
   if (typeof hash !== 'string' || !hash) throw new Error('그림을 올렸지만 서버 응답 모양이 달라요');
   return hash;

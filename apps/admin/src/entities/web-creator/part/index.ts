@@ -1,4 +1,5 @@
 export {
+  AssetUploadBusyError,
   createWebPart,
   listWebParts,
   NoApiError,

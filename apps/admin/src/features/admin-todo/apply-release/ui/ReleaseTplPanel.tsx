@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useReleaseDownloads } from '@/entities/release';
+import { useLatestReleases } from '@/entities/release';
 import { useEnv, withProdMark, type Versioned } from '@/shared/api';
 import { errorMessage } from '@/shared/lib';
 import { useToast } from '@/shared/ui';
@@ -15,7 +15,7 @@ function Editor({ template }: { template: Versioned<ReleaseTemplate> }) {
   const save = useSaveReleaseTpl();
   const port = useApplyReleasePort();
   const { saved, fallback } = template.value;
-  const latest = useReleaseDownloads().data?.[0]?.version ?? '0.11.3';
+  const latest = useLatestReleases().data?.[0]?.version ?? '0.11.3';
   const [tpl, setTpl] = useState(saved ?? fallback);
   const bad = port.check(tpl);
   const current = saved ?? fallback;
