@@ -28,7 +28,7 @@ export class NoApiError extends Error {
   }
 }
 
-/** 같은 파일을 다른 곳이 올리는 중이다 — 파일 올리기의 409 `CONCURRENT_UPDATE`(서버 #407). 상품 409(남이 먼저 고침)와 코드가 같아 올리기 자리에서 가른다 */
+/** 같은 파일을 다른 곳이 올리는 중이다 — 파일 올리기의 409 `CONCURRENT_UPDATE`. 상품 409(남이 먼저 고침)와 코드가 같아 올리기 자리에서 가른다 */
 export class AssetUploadBusyError extends Error {
   constructor() {
     super('같은 파일을 올리는 중이에요. 잠시 뒤 다시 해 주세요');
