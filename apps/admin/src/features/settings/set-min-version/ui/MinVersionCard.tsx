@@ -6,7 +6,7 @@ import {
   useMinVersion,
   type MinVersionKind,
 } from '@/entities/min-version';
-import { useReleaseDownloads } from '@/entities/release';
+import { useLatestReleases } from '@/entities/release';
 import { useEnv, withProdMark } from '@/shared/api';
 import { errorMessage, toVersionParts, type VersionParts } from '@/shared/lib';
 import { VersionInput } from '@/shared/ui';
@@ -26,7 +26,7 @@ export function MinVersionCard({ kind }: { kind: MinVersionKind }) {
   const env = useEnv();
   const meta = MIN_VERSIONS[kind];
   const { data: from, error, isPending } = useMinVersion(kind);
-  const releases = useReleaseDownloads();
+  const releases = useLatestReleases();
   const latest = releases.data?.[0]?.version ?? null;
   const save = useSaveMinVersion(kind);
   const before = from?.value ?? null;

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { isRateLimited, useReleaseDownloads } from '@/entities/release';
+import { isRateLimited, useLatestReleases } from '@/entities/release';
 import {
   checkDownload,
   downloadConfirmText,
@@ -19,7 +19,7 @@ const FILE_LABEL = { win: 'Windows', macArm64: 'macOS(Apple 실리콘)', macX64:
 export function WebDownloadCard() {
   const env = useEnv();
   const { data: saved, error, isPending } = useSiteDownload();
-  const releases = useReleaseDownloads();
+  const releases = useLatestReleases();
   // 고를 수 있는 판 = 정식 릴리스(초안 · 베타 제외) 최근 순. 목록을 못 받았으면 null — 판을 바꿀 수 없다(서버가 다시 확인한다)
   const versions = releases.data?.map((r) => r.version) ?? null;
   const save = useSaveWebDownload();

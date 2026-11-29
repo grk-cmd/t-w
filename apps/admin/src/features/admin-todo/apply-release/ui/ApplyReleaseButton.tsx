@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BugNoText, useBugNo } from '@/entities/bug-board';
-import { useReleaseDownloads } from '@/entities/release';
+import { useLatestReleases } from '@/entities/release';
 import { useEnv, withProdMark, type Versioned } from '@/shared/api';
 import { errorMessage } from '@/shared/lib';
 import { useModalDialog, useToast } from '@/shared/ui';
@@ -130,7 +130,7 @@ function Body({
 /** 🏷 릴리스 반영 — GitHub 최신 공개 릴리스(다운로드 · 배지와 같은 캐시)를 기준으로. 모르면 못 누른다. */
 export function ApplyReleaseButton() {
   const toast = useToast();
-  const releases = useReleaseDownloads();
+  const releases = useLatestReleases();
   const latest = releases.data?.[0]?.version;
   const preview = usePreviewRelease();
   const [open, setOpen] = useState<{

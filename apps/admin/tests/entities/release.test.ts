@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchReleaseDownloads, isRateLimited, latestDownloads, parseReleases } from '@/entities/release';
+import { fetchLatestReleases, isRateLimited, latestReleases, parseReleases } from '@/entities/release';
 
 const gh = (tag: string, publishedAt: string, extra: object = {}) => ({
   tag_name: tag,
@@ -19,7 +19,7 @@ describe('GitHub 릴리스', () => {
       ...['0.9.0', '0.9.1', '0.9.2', '0.9.3'].map((v, i) => gh(`v${v}`, `2026-0${i + 1}-01T00:00:00Z`)),
       gh('v0.10.2', '2026-10-01T00:00:00Z'),
     ];
-    const rows = latestDownloads(parseReleases(raw));
+    const rows = latestReleases(parseReleases(raw));
     expect(rows.map((r) => r.version)).toEqual(['0.10.2', '0.9.3', '0.9.2', '0.9.1', '0.9.0']);
     expect(rows[0]).toEqual({ version: '0.10.2', publishedAt: Date.parse('2026-10-01T00:00:00Z') });
   });
@@ -34,10 +34,10 @@ describe('GitHub 릴리스', () => {
   it('403 · 429 는 요청 한도로, 그 밖의 실패는 그냥 실패로 본다', async () => {
     const reply = (status: number, body: unknown = []) =>
       (async () => new Response(JSON.stringify(body), { status })) as typeof fetch;
-    const failed = async (status: number) => fetchReleaseDownloads(reply(status)).catch((e: unknown) => e);
+    const failed = async (status: number) => fetchLatestReleases(reply(status)).catch((e: unknown) => e);
     expect(isRateLimited(await failed(403))).toBe(true);
     expect(isRateLimited(await failed(429))).toBe(true);
     expect(isRateLimited(await failed(500))).toBe(false);
-    expect(await fetchReleaseDownloads(reply(200, [gh('v1.0.0', '2026-01-01T00:00:00Z')]))).toHaveLength(1);
+    expect(await fetchLatestReleases(reply(200, [gh('v1.0.0', '2026-01-01T00:00:00Z')]))).toHaveLength(1);
   });
 });

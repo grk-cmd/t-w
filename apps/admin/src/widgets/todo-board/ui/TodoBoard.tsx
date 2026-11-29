@@ -22,7 +22,7 @@ import {
   type TodoType,
 } from '@/entities/admin/todo';
 import { BugNoText, useBugItem, useBugNo, useBugNos, type BugItem } from '@/entities/bug-board';
-import { useReleaseDownloads } from '@/entities/release';
+import { useLatestReleases } from '@/entities/release';
 import { ApplyReleaseButton, ReleaseTplPanel } from '@/features/admin-todo/apply-release';
 import { TodoNotePanel } from '@/features/admin-todo/edit-note';
 import { DeleteTodoButton, TodoForm } from '@/features/admin-todo/edit-todo';
@@ -145,7 +145,7 @@ export function TodoBoard() {
   const [query, setQuery] = useHashParam('q');
   const searching = searchWords(query).length > 0;
   // 출시 여부 배지용 — 화면을 열 때 한 번(자동 재조회 없음 · 다운로드 화면과 같은 캐시). 실패하면 버전만.
-  const latest = useReleaseDownloads().data?.[0]?.version;
+  const latest = useLatestReleases().data?.[0]?.version;
   const versions = releasesOf(todos.data ?? []);
   // 고르고 있던 버전이 목록에서 사라져도(고쳐서) 칸에서 빠지지 않게.
   if (filter.release !== 'all' && filter.release !== 'none' && !versions.includes(filter.release))

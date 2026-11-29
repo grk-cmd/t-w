@@ -1,10 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
-  latestDownloads,
+  latestReleases,
   parseReleases,
   RELEASES_FETCHED,
   RELEASES_URL,
-  type ReleaseDownloads,
+  type PublishedRelease,
 } from '../model/release';
 
 const RELEASES_KEY = ['github', 'releases'];
@@ -21,20 +21,15 @@ export class GithubHttpError extends Error {
 export const isRateLimited = (error: unknown) =>
   error instanceof GithubHttpError && (error.status === 403 || error.status === 429);
 
-export async function fetchReleaseDownloads(fetcher: typeof fetch = fetch): Promise<ReleaseDownloads[]> {
+export async function fetchLatestReleases(fetcher: typeof fetch = fetch): Promise<PublishedRelease[]> {
   const res = await fetcher(`${RELEASES_URL}?per_page=${RELEASES_FETCHED}`, {
     headers: { Accept: 'application/vnd.github+json' },
     credentials: 'omit',
   });
   if (!res.ok) throw new GithubHttpError(res.status);
-  return latestDownloads(parseReleases(await res.json()));
+  return latestReleases(parseReleases(await res.json()));
 }
 
-export function useReleaseDownloads() {
-  return useQuery({ queryKey: RELEASES_KEY, queryFn: () => fetchReleaseDownloads() });
-}
-
-export function useRefreshReleaseDownloads() {
-  const client = useQueryClient();
-  return () => client.invalidateQueries({ queryKey: RELEASES_KEY });
+export function useLatestReleases() {
+  return useQuery({ queryKey: RELEASES_KEY, queryFn: () => fetchLatestReleases() });
 }

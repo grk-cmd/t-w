@@ -19,7 +19,7 @@ import {
   type TodoStatus,
   type TodoType,
 } from '@/entities/admin/todo';
-import { useReleaseDownloads } from '@/entities/release';
+import { useLatestReleases } from '@/entities/release';
 import { useMyUid } from '@/shared/api';
 import { errorMessage, toVersionParts, versionPartsFilled, type VersionParts } from '@/shared/lib';
 import { useToast, VersionInput } from '@/shared/ui';
@@ -57,7 +57,7 @@ export function TodoForm({ todo, initial, onDone }: Props) {
   };
   const set = <K extends keyof TodoDraft>(k: K, v: TodoDraft[K]) => setDraft({ ...draft, [k]: v });
   // 다음 버전 제안 — 최신 공개 릴리스의 다음 patch. 조회 실패 · 아직이면 ''.
-  const suggest = nextRelease(useReleaseDownloads().data?.[0]?.version);
+  const suggest = nextRelease(useLatestReleases().data?.[0]?.version);
   // 완료로 바꿀 때 버전이 비어 있으면 제안값을 세 칸에 채워 둔다(고쳐 쓸 수 있다).
   const setStatus = (status: TodoStatus) => {
     setDraft({ ...draft, status });
