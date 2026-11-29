@@ -39,9 +39,9 @@ export class AssetUploadBusyError extends Error {
 /** 쓰기 실패 글 — 서버가 400 · 404 로 까닭(«PNG 가 아니에요» · «없는 상품이에요» · 409 «쓰는 상품이 있어요»)을 보내면 그 글을 붙인다.
     공용 errorMessage 는 서버 글을 버려 다른 화면에 영향 없게 여기서만 붙인다. */
 export function webPartErrorMessage(err: unknown, fallback: string): string {
-  if (err instanceof AssetUploadBusyError) return `${fallback} — ${err.message}`;
+  if (err instanceof AssetUploadBusyError) return `${fallback}. ${err.message}`;
   if (err instanceof ApiError && (err.kind === 'request' || err.status === 404) && err.message)
-    return `${fallback} — ${err.message}`;
+    return `${fallback}. ${err.message}`;
   return errorMessage(err, fallback);
 }
 

@@ -386,10 +386,10 @@ describe('웹 생성기 파츠 — 쓰기 실패 글', () => {
   it('서버가 400 · 404 로 보낸 까닭은 붙이고, 권한 · 닿지 못함은 기존 글', () => {
     const f = '저장하지 못했어요';
     expect(webPartErrorMessage(new ApiError('request', 400, 'BAD', 'PNG 가 아니에요'), f)).toBe(
-      `${f} — PNG 가 아니에요`,
+      `${f}. PNG 가 아니에요`,
     );
     expect(webPartErrorMessage(new ApiError('unavailable', 404, '', '이미 지운 파츠예요'), f)).toBe(
-      `${f} — 이미 지운 파츠예요`,
+      `${f}. 이미 지운 파츠예요`,
     );
     expect(webPartErrorMessage(new ApiError('auth', 401, 'AUTH_REQUIRED', ''), f)).toContain('다시 로그인');
     expect(webPartErrorMessage(new ApiError('auth', 403, 'ACCESS_DENIED', '거절'), f)).toContain(
@@ -399,7 +399,7 @@ describe('웹 생성기 파츠 — 쓰기 실패 글', () => {
     expect(webPartErrorMessage(new ApiError('unavailable', 502, '', 'API 오류 (502)'), f)).toBe(f);
     expect(webPartErrorMessage(new Error('x'), f)).toBe(f);
     expect(webPartErrorMessage(new AssetUploadBusyError(), f)).toBe(
-      `${f} — 같은 파일을 올리는 중이에요. 잠시 뒤 다시 해 주세요`,
+      `${f}. 같은 파일을 올리는 중이에요. 잠시 뒤 다시 해 주세요`,
     );
   });
 });
