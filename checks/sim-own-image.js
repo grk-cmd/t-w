@@ -4,7 +4,7 @@
      이름이 어긋나면 규칙이나 서버가 거절해 그림이 안 올라가므로 실제로 불러서 경로 · 실패를 본다.
    ・1절: pathOf — 쓰임마다 이름 머리 · 형식마다 확장자 · 모르는 쓰임 · 형식 · 코드 · id 는 null
    ・2절: upload — 내 코드 · 새 id · 바이트 그대로 put · 주소를 돌려줌 · 코드 없음 NO_USER · put 실패 · 빈 주소 IMAGE_UPLOAD · 10초 안에 안 끝나면 cancel · IMAGE_UPLOAD(TIMEOUT)
-   ・3절: 배선 — html 에서 provider · app.js 보다 먼저 · smoke PRELOAD · 네 provider 가 서버 그림 endpoint 를 안 부른다 · app.js 가 넘긴다 · firebase-init putOwnFile
+   (3절 배선 글자 찾기는 #1221 에서 걷었다, html 순서는 sim-firebase-left · smoke, provider 의 올리기는 각 provider 검사가 돌린다)
    ・4절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -17,18 +17,9 @@ const pick = (names) => names.map(read).find(Boolean);
 const at = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f];
 const SRC0 = {
   OWN: pick(at('own-image.js', 'shared')),
-  MH: pick(at('myhome-api.js', 'myhome')),
-  GIFT: pick(at('gift-api.js', 'myhome')),
-  SCH: pick(at('schedule-api.js', 'myhome')),
-  GB: pick(at('guestbook-api.js', 'myhome')),
-  FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwOwnImage; };
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const rej = async (p) => { try{ await p; return null; }catch(e){ return e || {}; } };
 // 끝나지 않는 약속을 기다리다 검사가 조용히 멈추지 않게 — ms 안에 안 끝나면 'HANG'
 const within = (p, ms) => Promise.race([p, new Promise((r) => { setTimeout(() => r('HANG'), ms); })]);
@@ -94,22 +85,6 @@ async function judge(S){
     const real = await within(rej(M.createOwnImage({ myCode: () => 'u1abc', newId: () => 'n', put: () => ({ done: new Promise(() => {}), cancel: () => {} }), later: (fn) => M.later(fn, 50) }).upload('dday', { type: 'image/png', bytes })), 2000);
     chk(real && real.code === 'IMAGE_UPLOAD' && Date.now() - t0 < 2000, '  진짜 타이머로도 상한에서 끝난다(50ms 로 줄여 봄)');
   }
-
-  say('── 3. 배선');
-  const tag = (f) => S.HTML.indexOf('<script src="parts/' + f + '"></script>');
-  const iOwn = tag('shared/own-image.js');
-  chk(iOwn > 0 && ['myhome/myhome-api.js', 'myhome/gift-api.js', 'myhome/schedule-api.js', 'myhome/guestbook-api.js', 'app.js'].every((f) => tag(f) < 0 || iOwn < tag(f)), 'html — own-image.js 가 네 provider · app.js 보다 먼저');
-  chk(/PRELOAD\.push\([^)]*'own-image\.js'/.test(S.SMOKE), 'smoke PRELOAD 에 있다');
-  for(const [k, kind] of [['MH', 'myhome'], ['GIFT', 'mallang'], ['SCH', 'dday'], ['GB', 'clap']]){
-    const src = strip(S[k]);
-    const call = new RegExp("ownImage\\.upload\\('" + kind + "', img, (o|\\{ expectOwner: owner \\})\\)");
-    chk(!/\/v2\/me\/images/.test(src) && call.test(src), k + ' — 서버 그림 endpoint 를 안 부르고 own-image 의 ' + kind + ' 로 · 읽은 토큰 주인을 실어 올린다');
-  }
-  const app = strip(S.APP);
-  chk(/const ownImageMod = TwOwnImage\.createOwnImage\(\{ myCode: \(\)=>getMyUserId\(\)/.test(app) && /owner: \(\)=>firebaseAPI\.authCurrentUid\(\) \}\);/.test(app) && /later: TwOwnImage\.later, owner:/.test(app) && (app.match(/ownImage: ownImageMod/g) || []).length === 5, 'app.js 가 내 코드 · 시계로 만들어 다섯 provider 에 넘긴다');
-  chk(/putOwnFile\(path, bytes, contentType\)\{\s*const r = sref\(storage, path\);\s*const task = uploadBytesResumable\(r, bytes, \{ cacheControl: STORAGE_CACHE, contentType \}\);\s*return \{ done: task\.then\(\(\) => getDownloadURL\(r\)\), cancel: \(\) => task\.cancel\(\) \};/.test(S.FI),
-    'firebase-init putOwnFile — 그 경로(빈 uid 안전망 sref)에 resumable 로 올리고 { done(주소까지), cancel } 을 돌려준다');
-  chk(!/maxUploadRetryTime|maxOperationRetryTime/.test(strip(S.FI)), '  공용 Storage 다시 하기 시간은 안 바꾼다(방 얼굴 · GLB 도 쓴다)');
 }
 
 async function runAll(){

@@ -5,7 +5,7 @@
    ・1절: 읽기 — 경로 · 소식 맞춤(고정 + 최신을 id 로 합침 · 같은 id 한 번) · 업데이트 공지(시각 ms · 없으면 null) · 배너(그림 없는 칸은 뺌) · 더 있음 표시 · 모양 틀림은 던짐 · 못 읽으면 던짐(빈 값으로 숨기지 않음)
    ・2절: 관리자 쓰기 — 올리기 본문(대문자 tag · 상한 깎기 · 요청 번호) · 같은 글을 닿지 못해 다시 보내면 같은 번호 · 서버가 답했으면 번호를 버림 · 고정은 올린 글의 판으로 이어서 · 고정만 실패하면 'pinFailed' ·
         고정 · 내리기는 읽은 판을 실음 · 409 는 'conflict' · 실패는 'failed'
-   ・3절: 배선 — firebase-init 에 옛 공지 읽기 · 구독이 없음 · 부르는 곳이 firebaseAPI 로 소식을 안 부름 · html · smoke
+   (3절 배선 글자 찾기는 #1221 에서 걷었다, firebase-init 허용 이름 · html 순서는 sim-firebase-left · smoke 가 본다)
    ・4절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -17,19 +17,9 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   API: pick(['notice-api.js', 'parts/launcher/notice-api.js', 'app/parts/launcher/notice-api.js']),
-  FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
-  INBOX: pick(['myhome-inbox.js', 'parts/myhome/myhome-inbox.js', 'app/parts/myhome/myhome-inbox.js']),
-  UI: pick(['myhome-ui.js', 'parts/myhome/myhome-ui.js', 'app/parts/myhome/myhome-ui.js']),
-  INIT: pick(['myhome-init.js', 'parts/myhome/myhome-init.js', 'app/parts/myhome/myhome-init.js']),
-  BANNER: pick(['ad-banner.js', 'parts/launcher/ad-banner.js', 'app/parts/launcher/ad-banner.js']),
-  OVER: pick(['overhead.js', 'parts/room/overhead.js', 'app/parts/room/overhead.js']),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwNoticeApi; };
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 
 const apiErr = (status, code) => Object.assign(new Error(code || String(status)), { status, code: code || '' });
 const bc = (id, tag, o) => Object.assign({ id, tag, title: 'T' + id, body: 'B' + id, pinned: false, publishedAt: '2026-10-30T01:00:00Z', version: 3 }, o || {});
@@ -114,18 +104,6 @@ async function judge(S){
     chk(await c.m.setPinned('q', 5, true) === 'conflict' && await c.m.remove('q', 5) === 'conflict' && c.warns.length === 0, '409 는 conflict — 덮어쓰지 않고 진단 로그도 안 남긴다');
     const f = mk(LIB, { patch: apiErr(403, 'ACCESS_DENIED') });
     chk(await f.m.setPinned('q', 5, false) === 'failed' && f.warns.length === 1, '그 밖 실패는 failed + 진단 한 줄');
-  }
-
-  say('── 3. 배선');
-  {
-    const FI = strip(S.FI);
-    chk(!/\b(subscribeAnnounce|subscribeAdBanner|subscribeInboxBroadcast|sendInboxBroadcast|setInboxBroadcastPinned|deleteInboxBroadcast)\s*\(/.test(FI) && !/_subscribeBroadcast|_broadcastUpdate/.test(FI), 'firebase-init 에 옛 소식 · 확성기 · 배너 읽기와 소식 쓰기가 없다(서버가 원본)');
-    const callers = [S.INBOX, S.UI, S.INIT, S.BANNER, S.OVER].map(strip).join('\n');
-    chk(!/firebaseAPI\.(subscribeAnnounce|subscribeAdBanner|subscribeInboxBroadcast|sendInboxBroadcast|setInboxBroadcastPinned|deleteInboxBroadcast|getUpdateNotice)\b/.test(callers), '부르는 곳이 firebaseAPI 로 소식 · 확성기 · 배너를 안 부른다');
-    const h = S.HTML, tag = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-    chk(tag('launcher/notice-api.js') > 0 && tag('launcher/notice-feed.js') > tag('launcher/notice-api.js') && tag('app.js') > tag('launcher/notice-feed.js'), 'html — notice-api.js → notice-feed.js → app.js 순서');
-    chk(/PRELOAD\.push\('notice-api\.js'\)/.test(S.SMOKE) && /PRELOAD\.push\('notice-feed\.js'\)/.test(S.SMOKE), 'smoke PRELOAD');
-    chk(/TwNoticeApi\.createNoticeApi\(\{ get: \(path\)=>TwApi\.authed\.get\(path\), write: TwApi\.authed/.test(strip(S.APP)), 'app.js — 로그인 없는 읽기(get)와 관리자 쓰기 통로(authed)를 넘겨 만든다');
   }
 }
 

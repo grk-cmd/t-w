@@ -2,7 +2,7 @@
    ・1절: 이동 모드 — 꺼져 있으면 무시 · 첫 mousemove 는 시작점만 · 이어서 픽셀 ÷ 창 크기 비율로 pan(부호 · 한계) · 배치 · 상태칩 즉시 갱신 · 클릭(capture)으로 확정(저장 · 안내 · 우클릭이면 contextmenu 1회 억제)
    ・2절: _charProjSane — 투영 결과가 쓸 만한가(경계값)
    ・3절: 읽는 · 쓰는 함수(여섯 값)
-   ・4절: 연결 — 깃발 읽는 자리 · 쓰는 자리 · deps 모양
+   (4절 연결 글자 찾기는 #1221 에서 걷었다, html 순서는 sim-firebase-left · smoke, 옛 let 은 sim-app-wiring 이 본다)
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -10,10 +10,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const stripC = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-const depPairs = (APP, mod, glob, create) => { const m = APP.match(new RegExp('const ' + mod + ' = ' + glob + '\\.' + create + '\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')); return m ? m[1].split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(x => [x[1], x[2]]) : null; };
-const SRC = read('launcher/move-mode.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음'); process.exit(2); }
+const SRC = read('launcher/move-mode.js');
+if(!SRC){ say('  ? 원본 못 찾음'); process.exit(2); }
 function mkEl(){ const cl = new Set(); return { style: {}, textContent: '', classList: { add: (c) => cl.add(c), remove: (c) => cl.delete(c), contains: (c) => cl.has(c) } }; }
 function build(src, o){
   o = o || {};
@@ -69,20 +67,6 @@ say('§3 읽는 · 쓰는 함수');
   chk(b.mod._charBoundsLatest() === null && b.mod._charBadWhy() === null && b.mod._twMoveSeenAt() === 0 && b.mod.moveMode() === false && b.mod._suppressNextContextMenu() === false && b.mod._moveModeJustToggled() === false, '처음 값');
   b.mod.setCharBoundsLatest({ x: 1 }); b.mod.setCharBadWhy('why'); b.mod.setTwMoveSeenAt(9); b.mod.setSuppressNextContextMenu(true);
   chk(b.mod._charBoundsLatest().x === 1 && b.mod._charBadWhy() === 'why' && b.mod._twMoveSeenAt() === 9 && b.mod._suppressNextContextMenu() === true, '쓰는 함수로 바꾼 값을 읽는 함수가 읽는다');
-}
-say('§4 연결');
-{
-  const iM = HTML.indexOf('<script src="parts/launcher/move-mode.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-  chk(iM > 0 && iA > iM, 'html — move-mode.js 를 app.js 보다 먼저 싣는다');
-  const code = stripC(APP);
-  const pairs = depPairs(APP, 'moveModeMod', 'TwMoveMode', 'createMoveMode');
-  const FN = ['layoutSeats', 'toast'];
-  const shape = (n, v) => FN.includes(n) ? v === '(...a)=>' + n + '(...a)' : v === n;
-  chk(!!pairs && pairs.length === 6 && pairs.every(([n, v]) => shape(n, v)), '★ deps 6개 모양 — 함수 둘은 (...a)=>이름(...a) · 값 넷은 이름 그대로');
-  const bad = pairs ? pairs.map(([n, v]) => n === 'toast' ? [n, 'toast'] : [n, v]) : [];
-  chk(!bad.every(([n, v]) => shape(n, v)), '  mutation test: 함수를 값으로 넘기면 빨강');
-  chk(/^const _charProjSane = moveModeMod\._charProjSane;/m.test(code) && !/^let (moveMode|_charBoundsLatest|_charBadWhy|_twMoveSeenAt|_suppressNextContextMenu|_moveModeJustToggled)\b/m.test(code), '옛 이름 const · let 이 app.js 에 안 남음');
-  chk(/setMoveMode: \(v\)=>\{ moveModeMod\.setMoveMode\(v\); \}/.test(code) && (code.match(/moveModeMod\.moveMode\(\)/g) || []).length >= 3, '쓰는 자리 · 읽는 자리가 moveModeMod 를 부른다');
 }
 say('§5 mutation test');
 {

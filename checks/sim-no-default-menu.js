@@ -1,7 +1,7 @@
 /* ═══ ⌨️ sim-no-default-menu.js — 일렉트론 기본 메뉴 단축키를 막는다 (개정 256 신설) ═══════════════════════
    [제보] 방명록 창에서 Ctrl+- 가 일렉트론 기본 메뉴의 Zoom Out 으로 들어가 방명록만 작아졌다. 기본 메뉴가 살아 있어
      Ctrl+R · Ctrl+Shift+I · F11 · Ctrl+W 도 모든 창에서 먹었다.
-   ・1절: 자리 — 앱 시작 때 메뉴를 정하고(창보다 먼저 · 한 곳) · 자식 창마다 줌을 묶는다 · 메인 창 F12(devtools-gate) · applyUiZoom 은 그대로
+   ・1절: 메뉴를 거는 자리, 창보다 먼저 · 한 곳(나머지 자리 글자 찾기는 #1221 에서 걷었다, 메인 창 F12 는 sim-devtools-gate · 창마다 붙는 것은 sim-mac-reopen, 메인 창 줌은 sim-ui-zoom)
    ・2절: main.js 원문(APP_MENU_TEMPLATE · _applyAppMenu)을 가짜 Menu 위에서 돌린다 — win32/linux 는 null ·
           darwin 은 앱 메뉴(quit) + editMenu 둘뿐
    ・3절: 원문(_zoomKeyOp · _lockChildZoom)을 가짜 webContents 에 걸고 가짜 입력을 넣는다 — 줌 키 · 휠은 막고 100% 로 되돌림 ·
@@ -16,22 +16,15 @@ let MAIN = null; for(const p of ['main.js', path.join(__dirname, 'main.js')]){ t
 if(!MAIN){ say('  ? 원본 못 찾음 — main.js'); process.exit(2); }
 const grab = (name) => { const i = MAIN.indexOf('function ' + name + '('); if(i < 0) return ''; let k = MAIN.indexOf('{', i), d = 0;
   for(; k < MAIN.length; k++){ if(MAIN[k] === '{') d++; else if(MAIN[k] === '}' && --d === 0) return MAIN.slice(i, k + 1); } return ''; };
-const count = (re) => (MAIN.match(re) || []).length;
 
-say('── 1. 자리');
-chk(/const \{ app, BrowserWindow, BrowserView, Menu, /.test(MAIN), 'electron 에서 Menu 를 받는다');
-chk(count(/Menu\.setApplicationMenu\(/g) === 1, 'Menu.setApplicationMenu 는 한 곳(지금 ' + count(/Menu\.setApplicationMenu\(/g) + ')');
-const ready = (MAIN.match(/app\.whenReady\(\)\.then\((?:async )?\(\) => \{[\s\S]*?\n  \}\);/) || [''])[0];   // async — 창 전에 웹 캐시 비우기를 기다린다(http-cache-reset.js)
-const iMenu = ready.indexOf('_applyAppMenu();'), iWin = ready.indexOf('createWindow();');
-chk(iMenu > 0 && iWin > iMenu, 'whenReady 안에서 createWindow 보다 먼저 _applyAppMenu()');
-chk(count(/_applyAppMenu\(\)/g) === 2, '  _applyAppMenu 는 정의 + 부름 한 번(지금 ' + count(/_applyAppMenu\(\)/g) + ')');
-const dcw = (MAIN.match(/mainWindow\.webContents\.on\('did-create-window', \(win, details\)=>\{\n([^\n]*)/) || [, ''])[1];
-chk(/^\s*_lockChildZoom\(win\);/.test(dcw), 'did-create-window 첫 줄에서 모든 자식 창에 _lockChildZoom(win)');
-chk(count(/_lockChildZoom\(win\)/g) === 2, '  _lockChildZoom 은 정의 + 부름 한 번(지금 ' + count(/_lockChildZoom\(win\)/g) + ')');
-const mainKey = (MAIN.match(/mainWindow\.webContents\.on\('before-input-event', \(event, input\) => \{[\s\S]*?\n  \}\);/) || [''])[0];
-chk(/devtoolsGate\.attach\(mainWindow\.webContents\);/.test(MAIN), '메인 창 F12 개발자 도구 토글은 devtools-gate.js 가 맡는다(설치본은 관리자 모드만 — sim-devtools-gate.js)');
-chk(/const zop = _zoomKeyOp\(input\);\s*if\(zop\)\{ event\.preventDefault\(\); applyUiZoom\(zop, 'key'\); \}/.test(mainKey), '메인 창 줌 키 → applyUiZoom 그대로');
-chk(/mainWindow\.webContents\.on\('zoom-changed', \(event, dir\) => \{\s*event\.preventDefault\(\);\s*applyUiZoom\(dir === 'in' \? 'in' : 'out', 'wheel'\);/.test(MAIN), '메인 창 Ctrl+휠 → applyUiZoom 그대로');
+say('── 1. 메뉴를 거는 자리');
+/* 이 부름이 빠지면 일렉트론 기본 메뉴가 살아 모든 창에서 Ctrl+Shift+I(개발자 도구) · Ctrl+R 이 먹는다, 2절 실행은 부름 자리를 못 본다 */
+{
+  const count = (re) => (MAIN.match(re) || []).length;
+  const ready = (MAIN.match(/app\.whenReady\(\)\.then\((?:async )?\(\) => \{[\s\S]*?\n  \}\);/) || [''])[0];
+  const iMenu = ready.indexOf('_applyAppMenu();'), iWin = ready.indexOf('createWindow();');
+  chk(iMenu > 0 && iWin > iMenu && count(/Menu\.setApplicationMenu\(/g) === 1, 'whenReady 안에서 createWindow 보다 먼저 _applyAppMenu() · setApplicationMenu 는 한 곳');
+}
 
 say('── 2. 메뉴 — 가짜 Menu 에서 돌린다');
 const tplSrc = (MAIN.match(/const APP_MENU_TEMPLATE = ([\s\S]*?);\n/) || [, ''])[1];

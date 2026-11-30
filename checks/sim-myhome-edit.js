@@ -11,23 +11,21 @@
    ・6절: 🎵 BGM — 등록 · 재생 · 일시정지 · 재개 · 지우기 · 창 주인 아닐 때 안 닫음 · 플레이리스트로 넘어감
    ・7절: 바깥 배경 · 테마 · [✎ 마이홈 수정] 분기(라이선스 → 디자인 스튜디오 · 아니면 메뉴) · 초기화
    ・8절: 👑 디자인 스튜디오 · 프리셋 — 창 열기(테마 주입) · 항목 · 프리셋 저장(색 · 그림) · 불러오기(두 번 · 색 · 그림 통째로) · 이름 · 칸별 그림 파일 · 전체 초기화 · 닫기
-   ・9절: app.js 배선 — 정의는 모듈에만 · 만드는 곳 한 곳 · 원래 자리 · deps 모양 · window 고리 이름 · 빈 껍데기 · html 순서 · 전역 이름
-   [실행] myhome-edit.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. 판정 줄은 맨 끝. */
+   (9절 app.js 배선 글자 찾기는 #1221 에서 걷었다, html 순서는 sim-firebase-left · smoke, 남은 정의는 sim-app-wiring, 고리판은 sim-myhome-hooks 가 본다)
+   [실행] node checks/run.js sim-myhome-edit, 판정 줄은 맨 끝. */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기 — 진짜 파일
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const vm = require('vm');
 let pass = 0, fail = 0, done = false;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['myhome-edit.js', 'app.js', 'desk-companion-prototype.html', 'myhome-hooks.js', 'myhome-preset.js', 'myhome-sticker-rules.js', 'mh-bg-url.js'];
+const need = ['myhome-edit.js', 'myhome-hooks.js', 'myhome-preset.js', 'myhome-sticker-rules.js', 'mh-bg-url.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['myhome-edit.js'];
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+const MOD = SRC['myhome-edit.js'];
 
 /* DOM 칸 — classList · style · 이벤트 · 자식 · 지우기는 진짜. querySelector 는 선택자마다 칸 하나(그 칸 안의 버튼 · 입력칸) */
 function mkEl(env, tag, id){
@@ -336,6 +334,10 @@ await sec('── 4. 새 스티커 · 스티커 끌기 · 삭제 저장', async 
   zone.fire('mousedown', { target: tgt, clientX: 120, clientY: 120 });
   e.ctx._mhPreviewMode = true; e.viewing = null; zone.fire('mousedown', { target: tgt, clientX: 120, clientY: 120 }); e.ctx._mhPreviewMode = false;
   chk(!e.dragSets.length, '관람 · 미리보기 중에는 못 끈다');
+  e.data.stickers.a.locked = true; e.dragSets.length = 0;
+  zone.fire('mousedown', { target: tgt, clientX: 120, clientY: 120 });
+  chk(!e.dragSets.length, '★ 잠긴 스티커는 편집모드 밖 끌기로도 안 잡힌다(규칙 mhStickerRules.isLocked)');
+  delete e.data.stickers.a.locked;
   /* [+ 스티커] 버튼을 가린 스티커 — 버튼 자리 왼쪽 클릭은 버튼으로(끌지 않음 · 스티커 링크 안 엶) */
   { const e = mkEnv({ data: { stickers: { a: { x: 10, y: 10 } } } }); e.mk();
   e.els.mhStickerAddBtn._rect = { left: 300, top: 300, width: 60, height: 20 };
@@ -378,6 +380,18 @@ await sec('── 4. 새 스티커 · 스티커 끌기 · 삭제 저장', async 
   };
   const brokeSrc = MOD.replace('if(e.button || !go || !passToAdd(e)) return;', 'if(e.button || !passToAdd(e)) return;');
   chk(await dropOnBtn() === 0 && brokeSrc !== MOD && await dropOnBtn(brokeSrc) === 1, '  mutation test — 누른 자리를 안 보면 놓기만으로 관리 창이 열린다(빨강)');
+  /* mutation test, 끌기가 잠금을 안 보면 잠긴 스티커가 잡힌다 */
+  const grabLocked = (src) => {
+    const e = mkEnv({ src, data: { stickers: { a: { x: 10, y: 10, locked: true } } } }); e.mk();
+    e.els.mhStickerAddBtn._rect = { left: 600, top: 480, width: 60, height: 20 };
+    const s4 = mkEl(e, 'div'); s4.dataset.sid = 'a'; s4._rect = { left: 110, top: 110 };
+    e.els.mhStickerZone._rect = { left: 100, top: 100, width: 600, height: 400 };
+    e.els.mhStickerZone.fire('mousedown', { target: { closest: (q) => q === '.mh-sticker' ? s4 : null }, clientX: 120, clientY: 120 });
+    return e.dragSets.length;
+  };
+  const LOCK_LINE = '      if(mhStickerRules.isLocked((_myHomeData().stickers||{})[el.dataset.sid])) return;';
+  const noLock = MOD.replace(LOCK_LINE, '');
+  chk(grabLocked() === 0 && noLock !== MOD && grabLocked(noLock) > 0, '  mutation test, 끌기에서 잠금 판정을 빼면 잠긴 스티커가 잡힌다(빨강)');
 });
 
 await sec('── 5. 닉네임 · 게시글 제목', async () => {
@@ -574,49 +588,6 @@ await sec('── 8. 👑 디자인 스튜디오 · 프리셋', async () => {
   chk(e.opened.length === 2 && e.child.closed === true, '_mhDsClose — 마이홈을 닫을 때 같이 닫힌다');
   const f = mkEnv({ noWin: true }); f.mk().openDesignStudio();
   chk(f.toasts.join() === '디자인 창을 열 수 없어요', '창을 못 열면 안내');
-});
-
-await sec('── 9. app.js 배선', () => {
-  const code = strip(APP);
-  const defs = /function (commitMyHomePage|_mhOpenColorPopup|_mhBeginNameEdit|_mhBeginPostTitleEdit|_bgmLabelRefresh|_bgmDestroy|_bgmStart|applyMyHomeBg|applyMyHomeTheme|_mhPresets|_mhPresetSave|_mhPresetApply|_mhDsRender|_mhOpenDesignStudio)\(|\bconst (DS_HTML|_MH_DS_ROWS|_MH_PALETTE|MH_PRESET_MAX)\b/;
-  chk(!defs.test(code) && defs.test(MOD), '편집 묶음 · 디자인 스튜디오 정의는 모듈에만');
-  chk(!/bindMyHomePage\s*\(/.test(code) && !/renderMyHomeStickers = function/.test(code), '  app.js 에 옛 묶음(bindMyHomePage)이 없다');
-  chk(/window\.TwMyHomeEdit = api/.test(MOD) && (code.match(/TwMyHomeEdit\.createMyHomeEdit\(/g) || []).length === 1, '모듈은 window.TwMyHomeEdit · 만드는 곳은 한 곳');
-  const iMk = APP.indexOf('TwMyHomeEdit.createMyHomeEdit('), iLinks = APP.indexOf('(function bindMyHomeExternalLinks(){'), iGb = APP.indexOf('const guestbook = TwGuestbook.');
-  const iSt = APP.indexOf('TwMyHomeSticker.createMyHomeSticker(');
-  chk(iSt > 0 && iLinks > iSt && iMk > iLinks && iGb > iMk, '원래 자리 — 🎨 스티커 관리 창 연결 · 🔗 마이홈 본문 링크 뒤 · 📖 방명록 연결 앞');
-  const call = (APP.match(/TwMyHomeEdit\.createMyHomeEdit\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = call.split('\n').map(s => s.trim()).filter(Boolean);
-  const fnDeps = deps.filter(l => /^\w+: \(\.\.\.a\)=>[\w$.]+\(\.\.\.a\),$/.test(l));   // [\w$.] — ytVideoId 는 playlist.js 의 plMod.ytVideoId(앱 FSD 16번)
-  const getters = ['myHomeData: ()=>_myHomeData(),', 'mhViewingUserId: ()=>_mhViewingUserId(),',
-    'mhStickerDragDist: ()=>_mhStickerDragDist,', 'isPremium: ()=>isPremium,', 'isAdmin: ()=>isAdmin,', 'userNameMax: ()=>USER_NAME_MAX,'];
-  const setters = ['setMhStickerDragDist: (v)=>{ _mhStickerDragDist = v; },'];
-  const vals = ['myhomeEditAccountStore: accountStoreMod,', 'myhomeStore: myhomeStoreMod,', 'myHomeSticker,', 'stickerMax: STICKER_MAX,', 'stickerImgMaxW: STICKER_IMG_MAX_W,', 'dsImgMaxBgW: DS_IMG_MAX_BG_W,', 'dsImgMaxBgH: DS_IMG_MAX_BG_H,', 'dsImgMaxPanel: DS_IMG_MAX_PANEL,', 'dsImgQuality: DS_IMG_QUALITY,'];
-  chk(deps.includes('installMacTip: (...a)=>TwMacTooltip.installChild(...a),'), '맥 말풍선은 shared/mac-tooltip.js 의 installChild 로 잇는다');
-  chk(deps.length === 34 && fnDeps.length === 18 && deps.some(l => /^premiumBlocked: \(\.\.\.a\)=>(acctStateMod\.)?premiumBlocked\(\.\.\.a\),$/.test(l)) && getters.every(g => deps.includes(g)) && setters.every(s => deps.includes(s)) && vals.every(v => deps.includes(v)),
-      'deps 34개 — 함수 18은 화살표(🔓 premiumBlocked 포함) · 읽는 함수 6 · 쓰는 함수 1 · 앞에 선언된 const 9는 값(상태 주인 · 계정 칸 포함) (' + deps.length + ' · 화살표 ' + fnDeps.length + ')');
-  const before = (n) => { const i = APP.search(new RegExp('^const ' + n + '\\s*=', 'm')); return i > 0 && i < iMk; };
-  chk(['myhomeStoreMod', 'myHomeSticker', 'STICKER_MAX', 'STICKER_IMG_MAX_W', 'DS_IMG_MAX_BG_W', 'DS_IMG_MAX_BG_H', 'DS_IMG_MAX_PANEL', 'DS_IMG_QUALITY'].every(before), '  값으로 넘기는 것은 만드는 줄보다 앞에 선언된 const');
-  chk(!before('USER_NAME_MAX') && APP.search(/^const USER_NAME_MAX\s*=/m) > iMk, '  ★ USER_NAME_MAX 는 만드는 줄보다 뒤 — 그래서 읽는 함수');
-  const m = strip(MOD);
-  chk(!/[^.\w$](_myHomeData|_mhViewingUserId|_myHomeLoaded|_myHomeUid|_mhStickerDragDist|isPremium|isAdmin|USER_NAME_MAX|renderMyHomeStickers)\s*=[^=]/.test(m.replace(/const (_myHomeData|_mhViewingUserId|_myHomeLoaded|_myHomeUid|_mhStickerDragDist|isPremium|isAdmin|USER_NAME_MAX|renderMyHomeStickers) = deps\.\w+;/g, '')), '모듈은 app.js 의 let 에 직접 쓰지 않는다(쓰는 함수로)');
-  chk(!/[^.\w$](_myHomeData|_mhViewingUserId|_myHomeLoaded|_myHomeUid|isPremium|isAdmin|USER_NAME_MAX)(?!\s*\()(?![\w$])/.test(m.replace(/const (_myHomeData|_mhViewingUserId|_myHomeLoaded|_myHomeUid|isPremium|isAdmin|USER_NAME_MAX) = deps\.\w+;/g, '')), '  읽을 때는 늘 함수로 부른다(값을 붙들지 않는다)');
-  chk(!/_getRenderMyHomeStickers|_setRenderMyHomeStickers/.test(MOD) && !/getRenderMyHomeStickers|setRenderMyHomeStickers/.test(APP), '★ renderMyHomeStickers 를 감싸 다시 대입하지 않는다(삭제 저장은 상태 주인 removeSticker — 감싸기 위험이 없다)');
-  const off = (APP.match(/const MYHOME_EDIT_OFF = \{([\s\S]*?)\};/) || [])[1] || '';
-  chk(!/\bMYHOME_EDIT_OFF\b/.test(APP), '빈 껍데기 MYHOME_EDIT_OFF 없음 — 모듈은 늘 싣는다(가드 걷기 3차)');
-  chk(HOOKS.every(n => new RegExp('window\\.' + n + '\\s*=').test(m)), 'window 고리는 모듈이 예전 이름으로 건다(' + HOOKS.length + '개)');
-  const used = HOOKS.filter(n => new RegExp('\\b' + n + '\\b').test(code));
-  const wantUsed = ['commitMyHomePage', '_bgmDestroy', '_mhDsClose'];
-  chk(wantUsed.every(n => used.includes(n)), '  app.js 는 그 이름으로 부른다(' + used.join(' · ') + ' — 다른 마이홈 파일 · 스티커사진은 고리판으로)');
-  chk(BOARD.concat('CANCEL_NAME_EDIT').every(k => new RegExp('mhHooks\\.on\\(mhHooks\\.HOOK\\.' + k + '\\b').test(m)) && /^const mhHooks = TwMyHomeHooks;/m.test(MOD), '  고리판에는 mhHooks.on(mhHooks.HOOK.이름, …) 으로 건다');
-  const iS = HTML.indexOf('<script src="parts/myhome/myhome-sticker.js"></script>'), iE = HTML.indexOf('<script src="parts/myhome/myhome-edit.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iS > 0 && iE > iS && iA > iE, 'html — myhome-edit.js 를 myhome-sticker.js 뒤 · app.js 앞에 싣는다');
-  chk(/^Tw[A-Z]/.test('TwMyHomeEdit') && !/window\.MyHomeEdit\s*=/.test(MOD), '전역 이름은 Tw 접두사(#103 — 크로미움 내장 전역과 겹치지 않게)');
-  /* 모듈이 없을 때 — 빈 껍데기 줄만 떼어 굴린다 */
-  const wire = (APP.match(/const MYHOME_EDIT_OFF = [\s\S]*?\n\}\);/) || [''])[0];
-  const box = { myHomeSticker: {}, STICKER_MAX: 1, STICKER_IMG_MAX_W: 1, DS_IMG_MAX_BG_W: 1, DS_IMG_MAX_BG_H: 1, DS_IMG_MAX_PANEL: 1, DS_IMG_QUALITY: 1 };
-  let got = null; try{ got = vm.runInNewContext(wire + '\nmyHomeEdit;', box); }catch(_){}
-  chk(/^const myHomeEdit = TwMyHomeEdit\.createMyHomeEdit\(\{/m.test(APP), '만드는 줄에 «없으면 빈 껍데기» 가드가 없다 — 모듈이 안 실리면 그 줄에서 멈춘다(가드 걷기 3차)');
 });
 
 say('');
