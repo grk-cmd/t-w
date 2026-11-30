@@ -91,7 +91,7 @@ const ROOM_LOST_MSG = Object.freeze({
 });
 const ROOM_LOST_QUIET = Object.freeze(['off', 'maintenance', 'accountGone', 'hubClosed', 'sessionLost']);   // sessionLost — 기기 안내 화면이 따로 뜬다(login-flow)
 const ROOM_REPLACED_TEXT = '다른 PC에서 이 방에 들어왔어요';
-const DEVICE_BLOCKED_TEXT = '이 PC가 지금 서버에 연결돼 있지 않아요 — 안내 창의 버튼을 눌러 주세요';
+const DEVICE_BLOCKED_TEXT = '이 PC가 지금 서버에 연결돼 있지 않아요. 안내 창의 버튼을 눌러 주세요';
 function makeRoomProvider(create){
   return roomRt.makeProvider({
     serializeDef: serializeDefForNetwork,
@@ -678,7 +678,7 @@ function roomLimitOf(channel){ return _rcStore().roomLimitOf(channel); }
 /* 꽉 찼을 때 문구 — 서버 channelFull(방 만들기 · 빈 방 열기)이 쓴다. */
 function _channelFullMsg(channel){
   const limit = roomLimitOf(channel), name = CHANNEL_NAMES[channel] || '방';
-  return `${name}이 지금 꽉 찼어요${limit != null ? `(${limit}/${limit})` : ''} — 잠시 후 다시 시도해 주세요`;   // 상한을 모르면 숫자 없이(판정은 서버 channelFull)
+  return `${name}이 지금 꽉 찼어요${limit != null ? `(${limit}/${limit})` : ''}. 잠시 후 다시 시도해 주세요`;   // 상한을 모르면 숫자 없이(판정은 서버 channelFull)
 }
 /* 설정이 바뀌면 «(최대 N명)» 자리만 고친다(읽기 없음). 정원을 모르면 비운다(«최대 10명» 으로 짐작하지 않는다). */
 function _paintMaxPeople(){
@@ -734,7 +734,7 @@ async function doHopRandomRoom(){
     const cands = await _randomRooms(12);
     if(cands === null){ TwErrorCodes.notify('E-ROOM-01'); return; }
     const target = cands.find(c => c !== cur);
-    if(!target){ toast('지금은 옮겨갈 다른 방이 없어요 — 조금 뒤에 다시 눌러보세요 🎲'); return; }
+    if(!target){ toast('지금은 옮겨갈 다른 방이 없어요. 조금 뒤에 다시 눌러보세요 🎲'); return; }
     await doLeaveRoom({ wipeChat: true });
     await startRoom(target);
     if(!Presence.active()) TwErrorCodes.notify('E-ROOM-02');   // 입장이 막혀 방 밖에 남았다 — 나갔다는 사실만이라도 알린다
@@ -753,7 +753,7 @@ async function doHopRandomRoom(){
    연결을 기다리는 몇 초 사이 다른 것을 또 누르면 startRoom 이 겹쳐 돈다.
    ⚠️ startRoom 안에서 다시 부르는 startRoom(빈 방 접두어 옮김)은 이 막기를 거치지 않는다 — 막으면 스스로 막힌다. */
 let _joiningRoom = false;
-const JOINING_MSG = '방에 들어가는 중이에요 — 잠시만 기다려 주세요';
+const JOINING_MSG = '방에 들어가는 중이에요. 잠시만 기다려 주세요';
 /* 입장 중이면 안내하고 true — 막힌 누름이 아무 일 없이 넘어가 «눌렀는데 반응이 없다» 로 보이지 않게 */
 function _joinBusy(){
   if(!_joiningRoom) return false;

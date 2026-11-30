@@ -118,7 +118,7 @@ function _miRenderHead(){
     lv.style.display = ready ? '' : 'none';   // 서버 답 전 · 실패면 레벨 배지를 숨긴다(깜빡이는 레벨 1 을 그리지 않는다)
     if(ready){ let n = null, st = null; try{ n = getFocusLevel(); st = myFocusShow(); }catch(_){} plMod.fillLv(lv, n, st); }   // 모르면 배지를 채우지 않는다
   }
-  const code = $e('miCode'); if(code){ let c = null; try{ c = localStorage.getItem(MY_FRIEND_CODE_KEY); }catch(_){} code.textContent = c || '—'; }
+  const code = $e('miCode'); if(code){ let c = null; try{ c = localStorage.getItem(MY_FRIEND_CODE_KEY); }catch(_){} code.textContent = c || '-'; }
   const p = _miRenderAvatar(); if(p && p.catch) p.catch(()=>{});
   _miRenderStar();                                  // 🌟 별 색 구획 — 이름표 미리보기에 닉네임이 들어간다(개정 69)
 }
@@ -229,7 +229,7 @@ function _miRenderBox(){
       empty.textContent = '';
       if(!items){
         const failed = closetMod().state() === 'failed';
-        empty.textContent = failed ? '보관함을 못 불러왔어요 — ' : '보관함을 불러오는 중이에요.';
+        empty.textContent = failed ? '보관함을 못 불러왔어요. ' : '보관함을 불러오는 중이에요.';
         if(failed){
           const rb = document.createElement('button');
           rb.type = 'button'; rb.className = 'lc-btn'; rb.id = 'miBoxRetry'; rb.textContent = '다시 시도';
@@ -381,7 +381,7 @@ function _miRenderTrash(){
     if(empty){
       empty.style.display = 'block';
       empty.textContent = _miTrashRows === null ? '휴지통을 읽는 중이에요.'
-        : _miTrashErr ? '휴지통을 읽지 못했어요 — 네트워크를 확인하고 탭을 다시 눌러 주세요.'
+        : _miTrashErr ? '휴지통을 읽지 못했어요. 네트워크를 확인하고 탭을 다시 눌러 주세요.'
         : '휴지통이 비어 있어요. 옮긴 캐릭터는 3일, 연동 교체로 바뀐 이전 모습은 10일 동안 여기 남아요.';
     }
     return;
@@ -501,13 +501,13 @@ function _miCodeLoad(){
       const kind = (r && r.kind) || 'denied';
       const items = (r && r.items && r.items.length) ? r.items.map(i => i.label).join(' · ') : '캐릭터 · 뽑은 파츠 · 누적 시간';
       if(!second){
-        if(kind === 'offline') return '⚠️ 네트워크 연결이 필요해요 — 연결한 뒤 다시 눌러 주세요.';
-        if(kind === 'timeout') return '⏳ 아직 서버에 올리는 중이에요. 캐릭터 사진이 크면 시간이 걸려요 — 잠시 후 다시 눌러 주세요.';
+        if(kind === 'offline') return '⚠️ 네트워크 연결이 필요해요. 연결한 뒤 다시 눌러 주세요.';
+        if(kind === 'timeout') return '⏳ 아직 서버에 올리는 중이에요. 캐릭터 사진이 크면 시간이 걸려요. 잠시 후 다시 눌러 주세요.';
         if(kind === 'unknown') return '❓ 서버에 올라갔는지 확인하지 못했어요. 네트워크를 확인한 뒤 다시 눌러 주세요.';
         return '⚠️ ' + ((r && r.reason) || '서버에 올리지 못했어요') + '. 네트워크와 로그인 상태를 확인한 뒤 다시 눌러 주세요.';
       }
-      return '⚠️ 두 번 다 서버에 올리지 못했어요. 계정과 데이터는 서버에 그대로 있어요. 이 컴퓨터에만 있는 것: ' + items + ' — [그래도 로그아웃]을 누르면 이것만 사라져요.'
-        + (kind === 'timeout' ? ' 아직 올리는 중일 수 있어요 — 그래도 나가면 마지막 몇 분이 사라질 수 있어요.' : '');
+      return '⚠️ 두 번 다 서버에 올리지 못했어요. 계정과 데이터는 서버에 그대로 있어요. 이 컴퓨터에만 있는 것: ' + items + '. [그래도 로그아웃]을 누르면 이것만 사라져요.'
+        + (kind === 'timeout' ? ' 아직 올리는 중일 수 있어요. 그래도 나가면 마지막 몇 분이 사라질 수 있어요.' : '');
     };
     const lBtn = $('acctLogoutBtn');
     const yes = $('acctLogoutYes');
@@ -604,7 +604,7 @@ function _miCodeLoad(){
       _delBusy = true; delSync(); dSay('');
       if(dCancel) dCancel.disabled = true;
       dYes.textContent = '지우는 중…';
-      let r; try{ r = await _loginDoDeleteAccount(dWord.value); }catch(_){ r = { ok:false, reason:'탈퇴 중 오류가 났어요 — 다시 눌러 주세요' }; }
+      let r; try{ r = await _loginDoDeleteAccount(dWord.value); }catch(_){ r = { ok:false, reason:'탈퇴 중 오류가 났어요. 다시 눌러 주세요' }; }
       _delBusy = false;
       if(dCancel) dCancel.disabled = false;
       if(!r || !r.ok){

@@ -272,7 +272,7 @@
       }catch(e){
         const c = String((e && e.code) || e || '');
         if(c.includes('operation-not-allowed')) return { ok:false, reason:'Firebase 콘솔에서 [Google] 로그인을 켜주세요' };
-        if(c.includes('network')) return { ok:false, reason:'네트워크 오류 — 연결을 확인해주세요' };
+        if(c.includes('network')) return { ok:false, reason:'네트워크 오류: 연결을 확인해주세요' };
         return { ok:false, reason:'구글 계정 확인에 실패했어요 (' + (c || '알 수 없음') + ')' };
       }
     },
@@ -288,8 +288,8 @@
       }catch(e){
         const k = String((e && e.code) || e || '');
         if(k.includes('operation-not-allowed')) return { ok:false, reason:'Firebase 콘솔에서 [이메일/비밀번호] 로그인을 켜주세요' };
-        if(k.includes('too-many-requests')) return { ok:false, reason:'시도가 너무 많았어요 — 잠시 뒤 다시 해 주세요' };
-        if(k.includes('network')) return { ok:false, reason:'네트워크 오류 — 연결을 확인해주세요' };
+        if(k.includes('too-many-requests')) return { ok:false, reason:'시도가 너무 많았어요. 잠시 뒤 다시 해 주세요' };
+        if(k.includes('network')) return { ok:false, reason:'네트워크 오류: 연결을 확인해주세요' };
         if(k.includes('invalid-credential') || k.includes('wrong-password') || k.includes('user-not-found') || k.includes('invalid-email') || k.includes('invalid-login'))
           return { ok:false, reason:'친구 코드나 비밀번호가 맞지 않아요' };
         return { ok:false, reason:'로그인에 실패했어요 (' + (k || '알 수 없음') + ')' };
@@ -298,9 +298,9 @@
     /* 🔄 서버가 로그인 수단을 바꾼 뒤(구글 붙이기 · 바꾸기 — /v2/me/google) 이 세션의 providerData 를 새로 받는다 — 계정 탭이 다시 그린다.
        붙이기 · 바꾸기는 서버가 한다(앱이 Firebase 에 직접 붙이면 서버가 «남의 계정 구글» 을 가르지 못한다). → { ok } | { ok:false, reason } */
     async authReload(){
-      if(!auth || !auth.currentUser) return { ok:false, reason:'로그인 상태가 아니에요 — 다시 시도해 주세요' };
+      if(!auth || !auth.currentUser) return { ok:false, reason:'로그인 상태가 아니에요. 다시 시도해 주세요' };
       try{ await auth.currentUser.reload(); return { ok:true }; }
-      catch(_){ return { ok:false, reason:'로그인 정보를 새로 받지 못했어요 — 앱을 다시 시작하면 보여요' }; }
+      catch(_){ return { ok:false, reason:'로그인 정보를 새로 받지 못했어요. 앱을 다시 시작하면 보여요' }; }
     },
     async authSignOut(){ if(auth){ try{ await fbSignOut(auth); }catch(_){} } },
     /* 방금 만든 구글 로그인(서버 계정 없음)의 Auth 사용자를 지운다 — 지금 로그인이 그 uid 일 때만. 지우면 로그인도 풀린다 → { ok } */
@@ -316,7 +316,7 @@
        이메일은 이 세션이 가진 비밀번호 로그인의 것(authProviders().passwordEmail — 친구 코드 로그인이 만드는 모양과 같다).
        → { ok:true } | { ok:false, wrong:true }(비밀번호가 다름 — 창에서 다시 입력) | { ok:false, reason } */
     async authReauthPassword(password){
-      if(!auth || !auth.currentUser) return { ok:false, reason:'로그인이 풀려 있어요 — 앱을 다시 시작해 주세요' };
+      if(!auth || !auth.currentUser) return { ok:false, reason:'로그인이 풀려 있어요. 앱을 다시 시작해 주세요' };
       const pv = _providersOf(auth.currentUser);
       if(!pv || !pv.passwordEmail || !password) return { ok:false, reason:'비밀번호로 확인할 수 없는 계정이에요' };
       try{
@@ -325,22 +325,22 @@
       }catch(e){
         const k = String((e && e.code) || e || '');
         if(k.includes('wrong-password') || k.includes('invalid-credential') || k.includes('invalid-login')) return { ok:false, wrong:true };
-        if(k.includes('too-many-requests')) return { ok:false, reason:'시도가 너무 많았어요 — 잠시 뒤 다시 해 주세요' };
-        if(k.includes('network')) return { ok:false, reason:'네트워크 오류 — 연결을 확인해주세요' };
+        if(k.includes('too-many-requests')) return { ok:false, reason:'시도가 너무 많았어요. 잠시 뒤 다시 해 주세요' };
+        if(k.includes('network')) return { ok:false, reason:'네트워크 오류: 연결을 확인해주세요' };
         return { ok:false, reason:'비밀번호 확인에 실패했어요 (' + (k || '알 수 없음') + ')' };
       }
     },
     /* 구글로 다시 확인(5분 안 로그인이 필요한 일 — 비밀번호 붙이기 · 바꾸기 · 탈퇴) — 지금 세션을 **바꾸지 않고** 최근 로그인만 새로 한다.
        다른 구글을 고르면 user-mismatch */
     async authReauthGoogle(idToken){
-      if(!auth || !auth.currentUser) return { ok:false, reason:'로그인이 풀려 있어요 — 앱을 다시 시작해 주세요' };
+      if(!auth || !auth.currentUser) return { ok:false, reason:'로그인이 풀려 있어요. 앱을 다시 시작해 주세요' };
       try{
         await reauthenticateWithCredential(auth.currentUser, GoogleAuthProvider.credential(idToken));
         return { ok:true };
       }catch(e){
         const k = String((e && e.code) || e || '');
         if(k.includes('user-mismatch')) return { ok:false, reason:'이 계정에 연결된 구글 계정으로 골라 주세요' };
-        if(k.includes('network')) return { ok:false, reason:'네트워크 오류 — 연결을 확인해주세요' };
+        if(k.includes('network')) return { ok:false, reason:'네트워크 오류: 연결을 확인해주세요' };
         return { ok:false, reason:'구글 확인에 실패했어요 (' + (k || '알 수 없음') + ')' };
       }
     },

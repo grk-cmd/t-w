@@ -29,12 +29,12 @@ const START_REFUSED = Object.freeze({ ROOM_PHOTO_QUOTA_EXHAUSTED: 'closed', ROOM
   ROOM_PHOTO_NOT_HOST: 'not-host', notInRoom: 'notInRoom' });
 /* 촬영 시작이 안 됐을 때 사용자에게 보이는 까닭 — 'closed' 는 날짜가 들어가서 closedMessage 로 만든다 */
 const START_MESSAGES = Object.freeze({
-  unavailable: '지금은 정원을 확인할 수 없어요 — 잠시 뒤에 다시 눌러 주세요',
-  'not-host': '지금은 시작 권한이 없어요 — 방장이 바뀌었을 수 있어요',
-  notInRoom: '방 밖에서는 시작할 수 없어요 — 창을 닫았다 다시 열어 주세요',
+  unavailable: '지금은 정원을 확인할 수 없어요. 잠시 뒤에 다시 눌러 주세요',
+  'not-host': '지금은 시작 권한이 없어요. 방장이 바뀌었을 수 있어요',
+  notInRoom: '방 밖에서는 시작할 수 없어요. 창을 닫았다 다시 열어 주세요',
   notReady: '서버에 연결된 뒤 시작할 수 있어요',
-  timeout: '지금은 시작할 수 없어요 — 잠시 뒤에 다시 눌러 주세요',
-  error: '지금은 시작할 수 없어요 — 잠시 뒤에 다시 눌러 주세요',
+  timeout: '지금은 시작할 수 없어요. 잠시 뒤에 다시 눌러 주세요',
+  error: '지금은 시작할 수 없어요. 잠시 뒤에 다시 눌러 주세요',
 });
 
 /* 서버 자리 배열 (userCode, name, fx | null)[4] → 화면 모양 { 번호: { uid, name, fx } } — uid 는 userCode */

@@ -84,7 +84,7 @@ sec('── 3. app.js 배선', () => {
 
 sec('── 4. html', () => {
   chk(/<button id="cpFlat" type="button" aria-pressed="false" aria-label="조명 끄고 원색 보기"/.test(HTML), '💡 버튼 — 미리보기 안 · 접근성 이름');
-  chk(/<div id="cpFlatBadge" style="display:none;">원색 보기 — 칠한 색 그대로<\/div>/.test(HTML), '켜졌을 때 글 표시');
+  chk(/<div id="cpFlatBadge" style="display:none;">원색 보기: 칠한 색 그대로<\/div>/.test(HTML), '켜졌을 때 글 표시');
   const css = (HTML.match(/#cpFlat,#anpFlat\{[^}]*\}/) || [''])[0];
   chk(/right:8px;bottom:8px/.test(css), '오른쪽 아래 — ↺(카메라 초기화)의 반대편');
   chk(/<b>L<\/b> 원색 보기/.test(HTML), '단축키 안내 줄에 L');
@@ -98,7 +98,7 @@ sec('── 4. html', () => {
 sec('── 5. animal.js 배선(동물 생성기)', () => {
   const N = strip(ANI);
   chk(/\+'<button id="anpFlat" type="button" aria-pressed="false" aria-label="조명 끄고 원색 보기"[^']*style="display:none;">💡<\/button>'/.test(ANI)
-    && /\+'<div id="anpFlatBadge" style="display:none;">원색 보기 — 칠한 색 그대로<\/div>'/.test(ANI), '동물 미리보기 안에 💡 버튼 · 켜졌을 때 글 표시');
+    && /\+'<div id="anpFlatBadge" style="display:none;">원색 보기: 칠한 색 그대로<\/div>'/.test(ANI), '동물 미리보기 안에 💡 버튼 · 켜졌을 때 글 표시');
   const iBtn = ANI.indexOf('id="anpFlat"'), iCv = ANI.indexOf('id="anpCv"'), iLeft = ANI.indexOf('class="decor-left"');
   chk(iLeft > 0 && iLeft < iBtn && iBtn < iCv, '…미리보기(decor-left) 칸 안');
   chk(/aFlat = \(typeof CreatorFlatView === 'undefined'\) \? null : CreatorFlatView\.createCreatorFlatView\(/.test(N), '같은 모듈의 두 번째 인스턴스 · 모듈이 없어도 동물 생성기는 켜진다');

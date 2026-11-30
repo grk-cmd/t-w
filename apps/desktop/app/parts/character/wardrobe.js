@@ -963,7 +963,7 @@ async function _commitWdDraftNow(silent){
   saveSlots();   // 적용 중 def 가 정리됐으면(옷 겹침 등) 한 번 더 — 그대로면 아무 일 없다
   if(mySeat.isMe && typeof Presence()!=='undefined' && Presence().active()){
     Presence().updateDef(def);
-    if(!silent) toast('저장했어요 — 같은 방 친구에게 바로 반영돼요');
+    if(!silent) toast('저장했어요. 같은 방 친구에게 바로 반영돼요');
   } else if(!silent){
     toast('저장했어요');
   }
@@ -1088,7 +1088,7 @@ function refreshWdPreviewColorSection(){
     const gp = document.createElement('div'); gp.className='wd-color-locked';
     if(have == null){ gp.textContent = gachaMod().ownedUnknownText(); container.appendChild(gp); _finish(); return; }
     gp.textContent = '●'.repeat(have) + '○'.repeat(Math.max(0, gachaMod().DUPES_FOR_COLOR-have))
-      + '  ' + have + '/' + gachaMod().DUPES_FOR_COLOR + ' — '
+      + '  ' + have + '/' + gachaMod().DUPES_FOR_COLOR + ' · '
       + (gachaMod().DUPES_FOR_COLOR - have) + '개 더 모으면 색상 변경이 열려요';
     container.appendChild(gp);
     _finish(); return;
@@ -1878,7 +1878,7 @@ function renderWardrobe(){
     if(gcnt){
       const note=document.createElement('div');
       note.style.cssText='font-size:10px;color:var(--ink-soft);opacity:.85;margin:-2px 2px 6px;';
-      note.textContent='🎰 가챠 파츠 '+gcnt+'개 — 여기엔 뽑은 것만 보여요 · 등록 · 수정은 «📚 도감» 탭에서';
+      note.textContent='🎰 가챠 파츠 '+gcnt+'개. 여기엔 뽑은 것만 보여요 · 등록 · 수정은 «📚 도감» 탭에서';
       sec.appendChild(note);
     }
   }
@@ -1922,7 +1922,7 @@ function renderWardrobe(){
       const gBadge = document.createElement('div');
       gBadge.className = 'wd-card-stack-badge wd-card-gacha';
       gBadge.textContent = '🎰';
-      gBadge.title = '가챠에서 뽑은 파츠 — 도감에서도 입을 수 있어요';
+      gBadge.title = '가챠에서 뽑은 파츠예요. 도감에서도 입을 수 있어요';
       card.appendChild(gBadge);
     }
     // 🔗 다른 파츠와 함께 착용 가능한 파츠는 우상단에 뱃지 표시

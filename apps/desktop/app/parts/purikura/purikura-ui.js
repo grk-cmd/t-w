@@ -194,7 +194,7 @@ function _pkNow(){
 }
 /* 자리 잡기가 안 된 까닭(세션 포트 reason) → 안내. 이 셋은 «실패» 가 아니라 지금 상태라 번호 없이 알린다. 그 밖(timeout · notReady · error)은 E-PK-02 */
 const PK_OPEN_REFUSED = Object.freeze({
-  busy: '📷 지금 촬영 중이에요 — 끝나면 들어갈 수 있어요',
+  busy: '📷 지금 촬영 중이에요. 끝나면 들어갈 수 있어요',
   full: '자리가 다 찼어요 (4명까지)',
   notInRoom: '방에 들어간 뒤에 쓸 수 있어요',
 });
@@ -300,7 +300,7 @@ function closePurikura(force){
        같은 버튼을 4초 안에 한 번 더 누르면 닫힌다. */
   if(!force && PK.state === 'deco' && _pkdDirty() && !(PKD.closeArm && Date.now()-PKD.closeArm < 4000)){
     PKD.closeArm = Date.now();
-    toast('저장하지 않은 꾸미기가 사라져요 — 한 번 더 누르면 닫혀요');
+    toast('저장하지 않은 꾸미기가 사라져요. 한 번 더 누르면 닫혀요');
     return false;
   }
   _pkCloseDeco();
@@ -322,7 +322,7 @@ function closePurikura(force){
 
 function _pkSetQuota(q){
   PK.quota = q;
-  const el = _pkEl('pkQuota'); if(el) el.textContent = '오늘 ' + (q ? q.label : '—');
+  const el = _pkEl('pkQuota'); if(el) el.textContent = '오늘 ' + (q ? q.label : '-');
   const sb = _pkEl('pkStartBtn');
   if(sb && PK.state === 'lobby') sb.disabled = !PK.host || !(q && q.ok);
 }
@@ -353,7 +353,7 @@ function _pkPaintOrient(){
       if(had){ if(!confirm('방향을 바꾸면 프레임 규격의 가로세로가 뒤집혀서 다시 올려야 해요. 바꿀까요?')){ window.focus(); return; } window.focus(); }
       const next = P.fallbackCut(k, PK.cuts);
       /* ★ 세로형에는 2컷이 없다. 말없이 바뀌면 "내가 고른 게 아닌데"가 된다 — 먼저 알린다. */
-      if(next !== PK.cuts) toast('세로형에는 2컷이 없어요 — ' + next + '컷으로 바꿨어요');
+      if(next !== PK.cuts) toast('세로형에는 2컷이 없어요. ' + next + '컷으로 바꿨어요');
       PK.orient = k; PK.cuts = next; _pkClearUp(); if(had) _pkWipeFrames();
       _pkPushConfig(); _pkPaintAll(); _pkSizeStage();
     };
@@ -386,7 +386,7 @@ function _pkPaintCuts(){
   });
   const note = _pkEl('pkCutNote');
   if(note) note.textContent = (PK.orient === 'p')
-    ? '세로형에 2컷은 없어요 — 무대가 좁아 네 명이 서로 가려져요'
+    ? '세로형에 2컷은 없어요. 무대가 좁아 네 명이 서로 가려져요'
     : '가로형은 세로형을 90도 돌린 배치예요';
 }
 
@@ -466,8 +466,8 @@ function _pkPaintBg(){
     const nm = PK.bgSel.map(id=>P.bgOf(id).name).join(' · ');
     note.textContent = !PK.host ? ''
       : (PK.bgSel.length === 1
-          ? '«' + nm + '» — 같이 찍는 분들도 이 배경으로 찍혀요.'
-          : '«' + nm + '» ' + PK.bgSel.length + '개 — 컷마다 골고루 섞여요. 넷 다 같은 순서로 나옵니다.');
+          ? '«' + nm + '». 같이 찍는 분들도 이 배경으로 찍혀요.'
+          : '«' + nm + '» ' + PK.bgSel.length + '개. 컷마다 골고루 섞여요. 넷 다 같은 순서로 나옵니다.');
   }
 }
 
@@ -519,11 +519,11 @@ function _pkPaintFilterNote(){
   const lag = (PK.host && P.filterLaggards) ? P.filterLaggards(PK.members, PK.filter, myCode()) : [];
   const lagMsg = lag.length ? lag.map((n) => TwPersonName.shown(n)).join(' · ') + '님은 업데이트가 필요해서 필터 없이 찍혀요' : '';
   const msg = _pkEl('pkFilterMsg');
-  if(msg) msg.textContent = locked ? '곧 찍어요 — 이번 컷은 이대로'
+  if(msg) msg.textContent = locked ? '곧 찍어요. 이번 컷은 이대로'
                           : (PK.host ? lagMsg : '방장이 고른 필터예요');
   const note = _pkEl('pkFilterNote');
   if(note) note.textContent = PK.host
-    ? (lagMsg || '«' + P.filterOf(PK.filter).name + '» — 사진에 그대로 구워져서 꾸미기에서는 못 되돌려요.')
+    ? (lagMsg || '«' + P.filterOf(PK.filter).name + '». 사진에 그대로 구워져서 꾸미기에서는 못 되돌려요.')
     : '방장이 고른 필터로 함께 찍혀요.';
 }
 /* 필터를 고른 순간. ★ 촬영 중과 로비가 **다른 길로 나간다.**
@@ -532,7 +532,7 @@ function _pkPaintFilterNote(){
 function _pkSetFilter(id){
   const P = _pkP(), pk = _purikura();
   if(!PK.host || !P.filterAllowed(id)) return;
-  if(_pkFilterLocked()){ toast('곧 찍어요 — 이번 컷이 끝나면 바꿀 수 있어요'); return; }
+  if(_pkFilterLocked()){ toast('곧 찍어요. 이번 컷이 끝나면 바꿀 수 있어요'); return; }
   PK.filter = id;
   _pkPaintFilter(); _pkFxSync();
   if(PK.state === 'shooting'){
@@ -634,7 +634,7 @@ function _pkPaintUp(){
   PK.up.length = PK.cuts;
   for(let i=0;i<PK.cuts;i++) if(PK.up[i] === undefined) PK.up[i] = null;
   const spec = _pkEl('pkUpSpec');
-  if(spec) spec.textContent = '— 장당 ' + W + ' × ' + H + ' PNG · ' + PK.cuts + '장';
+  if(spec) spec.textContent = '장당 ' + W + ' × ' + H + ' PNG · ' + PK.cuts + '장';
   grid.style.gridTemplateColumns = 'repeat(' + Math.min(PK.cuts,4) + ',1fr)';
   grid.innerHTML = '';
   /* 미리보기 «높이»에 상한을 둔다.
@@ -686,8 +686,8 @@ function _pkPaintUp(){
   const n = PK.up.filter(Boolean).length;
   const note = _pkEl('pkLockNote');
   if(note) note.textContent = n
-    ? ('올린 프레임 ' + n + '/' + PK.cuts + '장 — 안 올린 칸은 «' + PK_BASICS[PK.basic].name + '» 으로 찍혀요. 같이 들어온 분도 이대로 찍어요.')
-    : ('아직 올린 프레임이 없어요 — 전부 «' + PK_BASICS[PK.basic].name + '» 으로 찍혀요.');
+    ? ('올린 프레임 ' + n + '/' + PK.cuts + '장. 안 올린 칸은 «' + PK_BASICS[PK.basic].name + '» 으로 찍혀요. 같이 들어온 분도 이대로 찍어요.')
+    : ('아직 올린 프레임이 없어요. 전부 «' + PK_BASICS[PK.basic].name + '» 으로 찍혀요.');
   const ko = _pkEl('pkKoBlack'); if(ko) ko.disabled = !PK.host;
 }
 
@@ -757,11 +757,11 @@ function _pkPickFrame(i){
           /* ⚠️ 여기서 dataURL 로 폴백하지 말 것 — 그 값이 RTDB 로 가면 다운로드 단가가 40배다.
              (firebase-init.js 의 pkUploadFrame 주석 참고) 못 올렸으면 나만 보고 넘어간다. */
           console.warn('[스티커사진] 프레임 업로드 실패', e);
-          toast('프레임을 올리지 못했어요 — 나한테만 보여요');
+          toast('프레임을 올리지 못했어요. 나한테만 보여요');
         }
       }, 'image/webp', 0.9);
     };
-    img.onerror = ()=>{ URL.revokeObjectURL(url); toast('이 파일은 읽지 못했어요 — PNG 나 JPG 를 올려주세요'); };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); toast('이 파일은 읽지 못했어요. PNG 나 JPG 를 올려주세요'); };
     img.src = url;
   };
   inp.click();
@@ -839,7 +839,7 @@ function _pkPaintSlots(){
      좌표를 계속 써서 무대에서 두 사람이 겹쳤다). 한 번만 알리고 판단은 유저에게 맡긴다. */
   if(pk3 && pk3.mySlot() < 0 && !PK.lostWarned){
     PK.lostWarned = true;
-    toast('자리를 잃었어요 — 창을 닫았다 다시 열어 주세요');
+    toast('자리를 잃었어요. 창을 닫았다 다시 열어 주세요');
   }
   _pkSyncChars();
 }
@@ -1923,8 +1923,8 @@ function _pkWaitCut(i){
   const ce = _pkEl('pkCount'); if(ce){ ce.textContent = String(PK_COUNT_SEC); ce.classList.remove('hot'); }
   const lb = _pkEl('pkLockbar');
   if(lb) lb.textContent = PK.host
-    ? '📷 를 누르면 ' + PK_COUNT_SEC + '초를 셉니다 — 남은 컷 ' + (PK.cuts - i) + '장'
-    : '방장이 📷 를 누르면 ' + PK_COUNT_SEC + '초를 셉니다 — 남은 컷 ' + (PK.cuts - i) + '장';
+    ? '📷 를 누르면 ' + PK_COUNT_SEC + '초를 셉니다. 남은 컷 ' + (PK.cuts - i) + '장'
+    : '방장이 📷 를 누르면 ' + PK_COUNT_SEC + '초를 셉니다. 남은 컷 ' + (PK.cuts - i) + '장';
 }
 function _pkNextCut(i){                       // 방장 전용 — 다음 컷을 «연다»
   if(i >= PK.cuts){ _pkFinish(); return; }
@@ -1947,7 +1947,7 @@ function _pkRunCountdown(i, at){
   PK.waitCut = -1;
   _pkSyncCam();                  // 📷 버튼이 «세는 중»으로 바뀐다 (다시 그리지 않는다)
   const lb = _pkEl('pkLockbar');
-  if(lb) lb.textContent = '🔒 세는 중에는 창을 닫을 수 없어요 — 남은 컷 ' + (PK.cuts - i) + '장';
+  if(lb) lb.textContent = '🔒 세는 중에는 창을 닫을 수 없어요. 남은 컷 ' + (PK.cuts - i) + '장';
   clearInterval(PK.timer);
   PK.timer = setInterval(()=>{
     const now = _pkNow();
@@ -2141,13 +2141,13 @@ async function _pkFinish(){
   if(PK.host && pk) pk.setDone();
   const ce = _pkEl('pkCount'); if(ce){ ce.textContent = '✓'; ce.classList.remove('hot'); }
   const lb = _pkEl('pkLockbar');
-  if(lb) lb.textContent = '✅ 촬영 끝 — 꾸미기로 넘어갑니다';
+  if(lb) lb.textContent = '✅ 촬영 끝. 꾸미기로 넘어갑니다';
   try{ PK.sheet = await _pkComposeSheet(); }catch(e){ console.warn('[스티커사진] 시트 합성 실패', e); }
   window._pkSheet = PK.sheet || null;
   /* 시트를 못 만들었으면 꾸미기로 넘어가지 않는다 — 빈 시트에 스티커만 붙이게 된다.
      이 경우는 촬영 자체가 헛것이므로 여기서 멈추고 안내한다. */
   if(!PK.sheet){
-    if(lb) lb.textContent = '사진을 합치지 못했어요 — 창을 닫고 다시 찍어 주세요';
+    if(lb) lb.textContent = '사진을 합치지 못했어요. 창을 닫고 다시 찍어 주세요';
     return;
   }
   _pkOpenDeco();
@@ -2474,7 +2474,7 @@ function _pkdSetPen(on){
   if(tm) tm.classList.toggle('on', !PKD.penOn);
   if(cv) cv.style.cursor = PKD.penOn ? 'crosshair' : '';
   if(host) host.classList.toggle('penmode', PKD.penOn);
-  if(b){ b.textContent = PKD.penOn ? '✏️ 그리는 중 — 스티커는 안 움직여요' : '✋ 옮기는 중';
+  if(b){ b.textContent = PKD.penOn ? '✏️ 그리는 중이라 스티커는 안 움직여요' : '✋ 옮기는 중';
          b.classList.toggle('pen', PKD.penOn); }
   if(PKD.penOn) _pkdSelect(null);
 }
@@ -2559,7 +2559,7 @@ function _pkdSave(){
     o.restore();
   });
   out.toBlob(b=>{
-    if(!b){ toast('저장하지 못했어요 — 잠시 뒤에 다시 눌러 주세요'); return; }
+    if(!b){ toast('저장하지 못했어요. 잠시 뒤에 다시 눌러 주세요'); return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(b);
     a.download = '스티커사진_' + _pkStamp() + '.png';
@@ -2635,7 +2635,7 @@ function _pkBindWinDrag(){
   const lb = _pkEl('pkLeaveBtn'); if(lb) lb.onclick = e=>{ e.stopPropagation(); closePurikura(false); };
   const sb = _pkEl('pkStartBtn'); if(sb) sb.onclick = e=>{ e.stopPropagation(); _pkStart(); };
   const ko = _pkEl('pkKoBlack');
-  if(ko) ko.onchange = ()=>{ if(PK.up.some(Boolean)) toast('이미 올린 프레임에는 적용되지 않아요 — 다시 올려주세요'); };
+  if(ko) ko.onchange = ()=>{ if(PK.up.some(Boolean)) toast('이미 올린 프레임에는 적용되지 않아요. 다시 올려주세요'); };
   /* 🎨 꾸미기 — 저장 버튼은 **이 하나뿐**이다. 촬영이 끝난 자리에 하나 더 두면
      «어느 것이 완성본인가»가 갈린다(그래서 촬영 쪽에는 안 붙였다). */
   const tp = _pkEl('pkToolPen');  if(tp) tp.onclick = e=>{ e.stopPropagation(); _pkdSetPen(true); };

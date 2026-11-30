@@ -191,7 +191,7 @@ async function pullNow(notify, g){
   if(did){
     try{ renderLauncher(); }catch(_){}
     try{ slotSave.slotsReplaced(); }catch(_){}
-    if(wasReady) try{ toast('☁️ 다른 기기에서 바꾼 캐릭터를 받아왔어요 — 책상 위 캐릭터는 앱을 다시 실행하면 바뀌어요'); }catch(_){}
+    if(wasReady) try{ toast('☁️ 다른 기기에서 바꾼 캐릭터를 받아왔어요. 책상 위 캐릭터는 앱을 다시 실행하면 바뀌어요'); }catch(_){}
   }
   changed();
   return 'ready';
@@ -444,12 +444,12 @@ function restore(trashId){
    · 사용자가 할 수 있는 안내(받기 전 · 앞 동작 도는 중 · 보관함/슬롯 가득 · 못 올린 고침 · 이미 바뀜)는 토스트 그대로.
    · 요청이 실패한 것(서버에 닿지 못함 E-CHAR-20 · 서버가 못 함 E-CHAR-21 · 그림 받기 E-CHAR-22)은 오류 번호로. */
 const MSG = Object.freeze({
-  off: '보관함을 아직 불러오지 못했어요 — 잠시 뒤 다시 눌러 주세요',
-  busy: '앞의 옮기기가 끝나는 중이에요 — 잠시만요',
+  off: '보관함을 아직 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요',
+  busy: '앞의 옮기기가 끝나는 중이에요. 잠시만요',
   full: '보관함이 가득 찼어요 (' + BOX_MAX + '/' + BOX_MAX + ')',
-  dirty: '방금 고친 모습을 계정에 올리지 못했어요 — 잠시 뒤 다시 눌러 주세요',
-  slotsfull: '슬롯이 꽉 차서 이동할 수 없어요. 슬롯을 먼저 비워 주세요 — 런처 톱니 [보관함 이동]',
-  gone: '이미 다른 곳에서 바뀌었거나 기한이 지났어요 — 목록을 새로 받아 올게요',
+  dirty: '방금 고친 모습을 계정에 올리지 못했어요. 잠시 뒤 다시 눌러 주세요',
+  slotsfull: '슬롯이 꽉 차서 이동할 수 없어요. 슬롯을 먼저 비워 주세요(런처 톱니 [보관함 이동])',
+  gone: '이미 다른 곳에서 바뀌었거나 기한이 지났어요. 목록을 새로 받아 올게요',
   nocid: '옮길 캐릭터를 찾지 못했어요',
 });
 function reportFail(r){
@@ -464,7 +464,7 @@ function reportFail(r){
    받기 전에 만든 새 캐릭터는 저장 자리를 몰라 영영 저장되지 않는다 — 막는 것이 서버 값을 지키는 길이다. */
 function requireReady(){
   if(load === 'ready') return true;
-  if(load === 'loading'){ try{ toast('캐릭터를 불러오는 중이에요 — 잠시 뒤 다시 눌러 주세요'); }catch(_){} return false; }
+  if(load === 'loading'){ try{ toast('캐릭터를 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요'); }catch(_){} return false; }
   pullCloset(true);
   return false;
 }

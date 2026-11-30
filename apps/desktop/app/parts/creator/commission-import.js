@@ -51,16 +51,16 @@ document.getElementById('commImpGo').onclick=async()=>{
     return;
   }
   // ② 책상·아이템 코드는 생성기 안에서 넣는 것 — 여기서 조용히 실패시키지 말고 어디로 가야 하는지 말한다
-  if(/^DCK1\./.test(code)){ toast('책상·아이템 코드예요 — 생성기 안의 [코드로 추가하기]에서 넣어주세요'); return; }
+  if(/^DCK1\./.test(code)){ toast('책상·아이템 코드예요. 생성기 안의 [코드로 추가하기]에서 넣어주세요'); return; }
   // ③ 셋 중 어느 것도 아니면 암호 문제가 아니라 코드(파일) 문제다
-  if(!/^DCM1\./.test(code)){ toast('코드 형식이 아니에요 — 파일이 잘리지 않았는지 확인해 주세요'); return; }
+  if(!/^DCM1\./.test(code)){ toast('코드 형식이 아니에요. 파일이 잘리지 않았는지 확인해 주세요'); return; }
   if(!(window.crypto&&crypto.subtle)){toast('이 환경에선 복호화를 쓸 수 없어요');return;}
   try{
     const payload=await commissionMod().decryptCommission(code, pass);
     if(payload.t!=='comm') throw new Error('형식 오류');
     // ★ 칸 — [＋]로 정한 칸이 비어 있으면 그 칸, 아니면 첫 빈 칸(importCloneCode 와 같은 규약). 빈 칸이 없으면 덮어쓰지 않고 거부한다.
     let idx = (typeof racePickerMod._raceTargetSlot()==='number' && !slots[racePickerMod._raceTargetSlot()]) ? racePickerMod._raceTargetSlot() : slots.findIndex(s=>!s);
-    if(idx<0){ toast('빈 슬롯이 없어요 — 캐릭터를 하나 정리한 뒤 다시 시도해 주세요'); return; }
+    if(idx<0){ toast('빈 슬롯이 없어요. 캐릭터를 하나 정리한 뒤 다시 시도해 주세요'); return; }
     // 텍스처를 캔버스로 변환 (charDef와 호환)
     const faceCv=await dataUrlToCanvas(payload.face, CANVAS_SZ);
     const blinkCv=await dataUrlToCanvas(payload.blink, CANVAS_SZ);

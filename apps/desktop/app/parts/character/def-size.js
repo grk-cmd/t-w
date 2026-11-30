@@ -84,7 +84,7 @@ function partText(p){
 function overMessage(total, parts, max){
   const m = max || DEF_MAX_BYTES;
   const top = parts && parts[0];
-  return '디자인 용량 초과 (' + kbUp(total) + '/' + kbDown(m) + 'KB)' + (top ? ' — 가장 큰 것: ' + partText(top) : '');
+  return '디자인 용량 초과 (' + kbUp(total) + '/' + kbDown(m) + 'KB)' + (top ? ' · 가장 큰 것: ' + partText(top) : '');
 }
 /* «파일이 너무 커요 (410KB · 남은 용량 120KB)» */
 function fileMessage(fileBytes, remain){

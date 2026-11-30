@@ -322,7 +322,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
         const h = Math.max(1, Math.round(img.height * scale));
         const c=document.createElement('canvas'); c.width=w; c.height=h;
         c.getContext('2d').drawImage(img, 0, 0, w, h);
-        const link=mhStickerRules.cleanLink(await asyncPrompt({title:'스티커 링크', message:'클릭 시 이동할 링크 (선택 — 비워두면 링크 없음)\n\n※ 나중에 [+ 스티커] → 관리 창에서 바꿀 수 있어요.', defaultValue:'', maxLength:mhStickerRules.LINK_MAX}));
+        const link=mhStickerRules.cleanLink(await asyncPrompt({title:'스티커 링크', message:'클릭 시 이동할 링크 (선택 · 비워두면 링크 없음)\n\n※ 나중에 [+ 스티커] → 관리 창에서 바꿀 수 있어요.', defaultValue:'', maxLength:mhStickerRules.LINK_MAX}));
         if(link && !mhStickerRules.isLinkUrl(link)){ toast('http:// 또는 https:// 로 시작하는 주소만 넣을 수 있어요'); return; }   // 새 링크는 주소만 — 거절하면 붙이지 않는다(다시 고르면 된다)
         // 새 스티커는 창 가운데쯤에 놓아서 바로 눈에 띄게 (겹치지 않게 개수만큼 살짝 어긋냄)
         const n = Object.keys(_myHomeData().stickers||{}).length;
@@ -968,15 +968,15 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
         tab.innerHTML = '<i class="ps-dot"></i><span class="ps-nm' + (p && p.name ? '' : ' empty') + '"></span>';
         if(dot) tab.querySelector('.ps-dot').style.background = TwSafeHtml.cssColor(dot);
         tab.querySelector('.ps-nm').textContent = _mhPresetLabel(i);
-        tab.title = isCur ? (_mhPresetLabel(i) + ' — 지금 이 디자인 (한 번 더 누르면 이름 고치기)')
-                  : (p ? (_mhPresetLabel(i) + ' 로 바꾸기') : ((i + 1) + '번 빈 칸 — 눌러서 고른 뒤 [저장]'));
+        tab.title = isCur ? (_mhPresetLabel(i) + ': 지금 이 디자인 (한 번 더 누르면 이름 고치기)')
+                  : (p ? (_mhPresetLabel(i) + ' 로 바꾸기') : ((i + 1) + '번 빈 칸: 눌러서 고른 뒤 [저장]'));
       }
       tab.addEventListener('click', ()=>{
         if(isCur){ _mhDsStartRename(tab, i); return; }
         if(!p){                                   // 빈 칸 — 고르기만 한다
           _mhDesignSet({ presetCur: i });
           _mhDsRenderPresets();
-          toast('👑 ' + (i + 1) + '번 칸을 골랐어요 — [저장]을 누르면 여기에 담겨요');
+          toast('👑 ' + (i + 1) + '번 칸을 골랐어요. [저장]을 누르면 여기에 담겨요');
           return;
         }
         _mhDsArm('load:' + i, ()=>{ _mhPresetApply(i); _mhDsRender(); });

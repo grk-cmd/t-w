@@ -41,7 +41,7 @@ function _rollRoulette(){
   /* 🎟️ 하루 6번 — 위 게이트를 다 지난 뒤에만 센다(막힌 누름은 안 깎는다 · _dailyPlayTake 주석). */
   if(typeof diceMod._dailyPlayTake === 'function'){
     const q = diceMod._dailyPlayTake('roulette');
-    if(!q.ok){ toast('🔫 룰렛은 하루 ' + diceMod.DAILY_PLAY_MAX + '번까지예요 — 내일 다시 돌릴 수 있어요'); return; }
+    if(!q.ok){ toast('🔫 룰렛은 하루 ' + diceMod.DAILY_PLAY_MAX + '번까지예요. 내일 다시 돌릴 수 있어요'); return; }
     if(q.left === 0) toast('🔫 오늘 마지막 룰렛이었어요');
   }
   _rouletteAt = now;
