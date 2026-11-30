@@ -41,4 +41,4 @@ node checks/run.js sim-lint
 2. 오류 문구는 «무엇을 대신 쓰라 — 까닭» 한 줄(한국어).
 3. 먼저 `npm run lint` 로 실제 코드에서 몇 곳을 잡는지 세 보고, 엉뚱한 곳을 잡으면 선택자나 대상 파일을 좁힌다.
 4. `npm run lint:baseline` 으로 지금 있는 것을 얼린다.
-5. `checks/sim-lint.js` 의 `RULES` 와 2절 mutation test 에 나쁜 예 · 좋은 예를 더하고, `checks/CHECKS.md` §3 해시를 같은 커밋에서 맞춘다.
+5. `checks/sim-lint.js` 의 `RULES` 와 2절 mutation test 에 나쁜 예 · 좋은 예를 더한다.
