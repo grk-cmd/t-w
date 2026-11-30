@@ -324,6 +324,15 @@ await sec('── 6-2. 🎯 여러 앱 · 전체 · 폰', async () => {
   e.els.chalStartBtn.click(); await flush();
   st = e.calls.find(c => c[0] === 'start');
   chk(st && st[3].keys.length === 8 && /8개까지/.test(e.toasts.join()), '상한: 8개까지(서버 APPS_MAX) · 넘기면 안내');
+  {
+    const c = { keys: [] }, d = {}, T = C.toggleApp;
+    for(let i = 0; i < 7; i++) T(c, { key: 'win:' + i, label: String(i) }, 0);
+    T(c, { key: 'mobile:*', label: 'p' }, 0);
+    C.setAll(c, true, [{ key: 'win:0', label: '0' }], d);
+    const added = T(c, { key: 'mobile:P', label: 'P' }, d.prevPicks.length);
+    C.setAll(c, false, [], d);
+    chk(added === false && c.keys.length === 8 && c.keys.includes('win:6'), '  전체를 켠 동안 폰 줄을 더해도 끌 때 되돌릴 PC 앱과 합쳐 8개를 넘지 않는다(PC 앱이 몰래 잘리지 않게)');
+  }
   e = mkEnv({ apps, view: runView({ goal: { kind: 'focus', cfg: { key: 'win:gone.exe', label: 'gone', hours: 2 } } }) }); e.mk().open(true); e.els.chalEditBtn.click(); e.els.chalFocusPick.click(); await flush(); box = e.els.chalFocusList;
   chk(/<b>gone<\/b>/.test(box.innerHTML) && (box.innerHTML.match(/✓/g) || []).length === 1, '옛 목표(앱 하나)를 고칠 때: 설정에서 빠진 앱도 줄로 보이고(뺄 수 있게) 체크돼 있다');
 });
@@ -361,21 +370,23 @@ await sec('── 8. mutation test', async () => {
     mobPick: async (src) => { const e = mkEnv({ src, view: runView({ goal: { kind: 'focus', cfg: { keys: ['mobile:P'] } } }), mob: { linked: true, app: 'P', counting: true } }); e.mk().focusTick(null, 1); return e.calls.some(c => c[0] === 'addFocusSec'); },
     tickRule: async (src) => { const e = mkEnv({ src, view: runView({ goal: { kind: 'focus', cfg: { keys: ['mobile:P'] } } }), mob: { linked: true, app: 'P', counting: false } }); e.mk().focusTick(null, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
     allPick: async (src) => { const c = { all: true, keys: ['win:a'], labels: ['a'] }; mkEnv({ src }).mk().calc.toggleApp(c, { key: 'win:b', label: 'b' }); return c.keys.length === 1; },
-    cap: async (src) => { const c = { keys: [] }, t = mkEnv({ src }).mk().calc.toggleApp; for(let i = 0; i < 9; i++) t(c, { key: 'win:' + i, label: String(i) }); return c.keys.length === 8; },
+    cap: async (src) => { const c = { keys: [] }, t = mkEnv({ src }).mk().calc.toggleApp; for(let i = 0; i < 9; i++) t(c, { key: 'win:' + i, label: String(i) }, 0); return c.keys.length === 8; },
+    capAll: async (src) => { const C2 = mkEnv({ src }).mk().calc, c = { all: true, keys: ['mobile:*'], labels: ['p'] }; return C2.toggleApp(c, { key: 'mobile:P', label: 'P' }, 7) === false && c.keys.length === 1; },
     giveup: async (src) => { const e = mkEnv({ src, view: runView() }); e.mk().open(true); e.els.chalGiveupBtn.click(); pbox(e.popups[0]).querySelectorAll('[data-a]').find(b => b.getAttribute('data-a') === 'no').click(); await flush(); return !e.calls.some(c => c[0] === 'giveUp'); },
   };
   const BREAKS = [
     ['gate', "if(!_premiumOn()){ try{ premiumBlocked(() => toast('👑 달성표는 프리미엄 전용이에요')); }catch(_){} return; }", '', '프리미엄 게이트를 지움'],
     ['gateUnknown', "try{ premiumBlocked(() => toast('👑 달성표는 프리미엄 전용이에요')); }", "try{ toast('👑 달성표는 프리미엄 전용이에요'); }", '★ 모르는 라이선스에 «프리미엄 전용» 안내(옛 모양)'],
     ['gateUnknown', "(!premiumKnown() ? '라이선스를 확인하는 중이에요…' : '👑 달성표는 프리미엄 전용이에요')", "'👑 달성표는 프리미엄 전용이에요'", '모르는 라이선스에 상태 줄이 «프리미엄 전용»'],
-    ['foreign', "if(platform && !pcKeys.some(k => String(k).split(':')[0] === platform)) return false;", '', '다른 플랫폼 조건을 센 척함'],
+    ['foreign', "if(_chalPcForeign(pcKeys, platform)) return false;", '', '다른 플랫폼 조건을 센 척함'],
     ['desktop', "  if(!pc || pc.desktop) return false;\n", "  if(!pc) return false;\n", '바탕화면 · 작업표시줄에서도 셈'],
     ['allNoMobile', "|| (all && FOCUS_APPS.ALL_COUNTS_MOBILE)", "|| all", '«전체» 가 폰 시간도 셈'],
     ['allReg', "if(all) return pc.isFocusedAppRegistered === true;", "if(all) return true;", '전체가 등록 안 된 앱도 셈'],
     ['mobPick', "mob.includes(FOCUS_APPS.MOBILE_PREFIX + mobileApp)", "false", '고른 폰 앱을 안 셈'],
     ['tickRule', "if(_chalFocusCounts(g.cfg, state, m.counting ? m.app : null, _chalKeyPlatform)) store.addFocusSec(dt);", "if(_chalFocusCounts(g.cfg, state, m.app, _chalKeyPlatform)) store.addFocusSec(dt);", '폰 시간을 이 PC 가 안 세는데도 셈(PC 수만큼 곱절)'],
     ['allPick', "if(!app || !app.key || (c.all && !isMobileKey(app.key))) return true;", "if(!app || !app.key) return true;", '전체일 때 PC 줄이 바뀜'],
-    ['cap', "else if(!c.all && picks.length >= FOCUS_APPS.APPS_MAX) return false;", "", '상한 없이 더함'],
+    ['cap', "else if(used >= FOCUS_APPS.APPS_MAX) return false;", "", '상한 없이 더함'],
+    ['capAll', "const used = c.all ? restorePc + picks.filter(p => isMobileKey(p.key)).length : picks.length;", "const used = c.all ? 0 : picks.length;", '전체일 때 되돌릴 PC 앱 수를 안 봄'],
     ['keep', "    if(r.ok){\n      /* [수정]은", "    if(true){\n      /* [수정]은", '저장 실패에도 초안을 닫음'],
     ['notReady', "const notReady = v.load !== 'ready' || !v.phase;", "const notReady = false;", '받기 전에도 서랍을 그림'],
     ['giveup', "[{a:'ok',t:'포기하기'},{a:'no',t:'취소',ghost:true}]).then(async a=>{\n      if(a !== 'ok') return;", "[{a:'ok',t:'포기하기'},{a:'no',t:'취소',ghost:true}]).then(async a=>{", '포기를 묻지 않고 보냄'],

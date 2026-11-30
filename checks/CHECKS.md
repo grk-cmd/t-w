@@ -308,7 +308,7 @@
 | **sim-asset-cards.js** | 151 | **d45ebe4fc7ac** |
 | **sim-scheduler.js** | 1043 | **bfe1d811d8f9** |
 | **sim-schedule-api.js** | 435 | **c3fd907a4236** |
-| **sim-weekly-challenge.js** | 393 | **eb1d286a1cb5** |
+| **sim-weekly-challenge.js** | 404 | **551728950cef** |
 | **sim-purikura-ui.js** | 340 | **f4a21d2ddabf** |
 | **sim-image-bytes.js** | 113 | **bc4d5d43843a** |
 | **sim-own-image.js** | 140 | **b9e27eebfcc3** |

@@ -58,6 +58,8 @@ let _chalKeyPlatform = null;
    ・폰 키(`mobile:{앱}` · `mobile:*`)는 고른 것만 센다. «포커싱 어플 전체» 는 PC 등록 앱만(FOCUS_APPS.ALL_COUNTS_MOBILE 이 거짓인 동안).
    ・전체는 main 의 isFocusedAppRegistered(레벨 누적과 같은 기준 · 나중에 등록한 앱도)로 센다.
    ・PC 키가 모두 다른 플랫폼 것이면 안 센다(설정 화면이 그 까닭을 말한다). PC 와 폰이 같이 맞아도 그 시간은 한 번만 센다. */
+/* PC 키가 모두 다른 플랫폼 것인가(플랫폼을 아직 모르면 아님) — 세기와 설정 화면 안내가 같이 부른다 */
+function _chalPcForeign(pcKeys, platform){ return !!platform && pcKeys.length > 0 && !pcKeys.some(k => String(k).split(':')[0] === platform); }
 function _chalFocusCounts(cfg, pc, mobileApp, platform){
   const keys = _chalKeysOf(cfg), all = !!(cfg && cfg.all === true);
   const mob = keys.filter(isMobileKey), pcKeys = keys.filter(k => !isMobileKey(k));
@@ -66,7 +68,7 @@ function _chalFocusCounts(cfg, pc, mobileApp, platform){
   if(!pc || pc.desktop) return false;
   if(all) return pc.isFocusedAppRegistered === true;
   if(!pcKeys.length) return false;
-  if(platform && !pcKeys.some(k => String(k).split(':')[0] === platform)) return false;
+  if(_chalPcForeign(pcKeys, platform)) return false;
   const now = pc.key ? pc.key : (pc.exeName ? 'win:' + String(pc.exeName).toLowerCase() : '');  // 구버전 main 대비
   /* `keyAlt` = 활성 창의 옛 규칙 키(main.js legacyKeyOf). mac 0.9.7~0.10.0 이 키를 `mac:google chrome.app` 모양으로 저장했다: 둘 중 하나가 맞으면 센다.
      ⚠️ 옛 main 은 keyAlt 를 안 보낸다: 없으면 now 하나로만 본다. */
@@ -105,12 +107,13 @@ function _chalSetPicked(c, picks){
   c.label = c.labels[0] || '';
 }
 /* 앱 한 줄을 누름: 고른 것이면 빼고, 아니면 끝에 더한다. 전체가 켜져 있으면 PC 앱 줄은 안 바뀐다(흐리게 막힌다 · 폰 줄은 따로).
-   더할 자리가 없으면 false(상한 FOCUS_APPS.APPS_MAX). */
-function _chalToggleApp(c, app){
+   더할 자리가 없으면 false(상한 FOCUS_APPS.APPS_MAX). 전체일 때는 끌 때 되돌릴 PC 앱 수(restorePc)와 폰 앱 수를 합쳐 본다(끈 뒤 8개를 넘지 않게). */
+function _chalToggleApp(c, app, restorePc){
   if(!app || !app.key || (c.all && !isMobileKey(app.key))) return true;
   const picks = _chalPickedOf(c), at = picks.findIndex(p => p.key === app.key);
+  const used = c.all ? restorePc + picks.filter(p => isMobileKey(p.key)).length : picks.length;
   if(at >= 0) picks.splice(at, 1);
-  else if(!c.all && picks.length >= FOCUS_APPS.APPS_MAX) return false;
+  else if(used >= FOCUS_APPS.APPS_MAX) return false;
   else picks.push({ key: app.key, label: app.label });
   _chalSetPicked(c, picks);
   return true;
@@ -494,12 +497,12 @@ function _chalRenderSetup(force){
     /* ★ PC 앱이 모두 다른 플랫폼에서 등록한 것이면 **말해 준다.** 침묵하면 시간이 0초씩 쌓이다 마는데
          에러도 안 나서, 사용자는 달성표가 고장 난 줄로만 안다. 판정은 _chalFocusCounts 와 같다. */
     const pcKeys = _chalKeysOf(c).filter(x => !isMobileKey(x));
-    const foreign = !c.all && pcKeys.length > 0 && !!_chalKeyPlatform && !pcKeys.some(x => String(x).split(':')[0] === _chalKeyPlatform);
+    const foreign = !c.all && _chalPcForeign(pcKeys, _chalKeyPlatform);
     const n = _chalKeysOf(c).length;
     if(hint) hint.textContent = foreign
       ? '이 조건은 다른 기기(' + pcKeys[0].split(':')[0] + ')에서 등록한 거예요. 여기서는 셀 수 없으니 앱을 다시 골라 주세요.'
       : '다음 날 오전 6시가 되기 전까지 ' + (c.hours|0) + '시간을 채워 달성하세요!'
-        + (c.all ? ' 나중에 설정(F1)에 넣은 프로그램도 같이 재요. 폰 시간은 폰 줄을 따로 골라야 재요.' : (n > 1 ? ' 고른 앱 시간을 합쳐서 재요.' : ''));
+        + (c.all ? (' 나중에 설정(F1)에 넣은 프로그램도 같이 재요.' + (FOCUS_APPS.ALL_COUNTS_MOBILE ? ' 폰 시간도 같이 재요.' : ' 폰 시간은 폰 줄을 따로 골라야 재요.')) : (n > 1 ? ' 고른 앱 시간을 합쳐서 재요.' : ''));
   }else if(k === 'repeat'){
     const tx = _chalEl('chalRepeatText'), tm = _chalEl('chalRepeatTimes'), gp = _chalEl('chalRepeatGap'), hint = _chalEl('chalRepeatHint');
     if(tx && document.activeElement !== tx) tx.value = c.text || '';
@@ -650,7 +653,7 @@ function _chalRenderRuleList(){
     const row = (cls, on, name, tip, attr) => '<div class="li one' + cls + '"' + attr + (tip ? ' title="' + escHtml(tip) + '"' : '') + '>'
       + '<span class="ck">' + (on ? '✓' : '') + '</span><b>' + escHtml(name) + '</b></div>';
     box.innerHTML = (pcApps.length
-      ? row(' all', all, CHAL_ALL_LABEL, '등록한 프로그램을 모두 합쳐서 재요(레벨과 같은 기준 · 폰은 빼고)', ' data-all="1"')
+      ? row(' all', all, CHAL_ALL_LABEL, '등록한 프로그램을 모두 합쳐서 재요(레벨과 같은 기준' + (FOCUS_APPS.ALL_COUNTS_MOBILE ? ' · 폰 포함)' : ' · 폰은 빼고)'), ' data-all="1"')
       : '<div class="add" style="cursor:default;">⚙ 설정(F1)의 포커싱 어플에 프로그램을 먼저 등록해 주세요</div>')
       + rows.map((a, i) => {
         const mob = isMobileKey(a.key), locked = all && !mob;
@@ -666,10 +669,10 @@ function _chalRenderRuleList(){
     if(btn) btn.textContent = '접기';
     _chalRenderFocusList(box, pcApps, mobApps);
     box.onclick = (e) => {
-      const el = e.target && e.target.closest && e.target.closest('.li.one');
+      const el = e.target.closest('.li.one');
       if(!el || !_chalDraft) return;
       if(el.getAttribute('data-all')) _chalSetAll(_chalDraft.cfg, !_chalDraft.cfg.all, pcApps, _chalDraft);
-      else if(!_chalToggleApp(_chalDraft.cfg, _chalPickRows[+el.getAttribute('data-i')])){ try{ toast('앱은 ' + FOCUS_APPS.APPS_MAX + '개까지 고를 수 있어요'); }catch(_){} }
+      else if(!_chalToggleApp(_chalDraft.cfg, _chalPickRows[+el.getAttribute('data-i')], _chalDraft.prevPicks ? _chalDraft.prevPicks.length : 0)){ try{ toast('앱은 ' + FOCUS_APPS.APPS_MAX + '개까지 고를 수 있어요'); }catch(_){} }
       _chalRenderFocusList(box, pcApps, mobApps);
       _chalRenderSetup();
     };
