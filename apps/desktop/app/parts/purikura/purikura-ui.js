@@ -466,7 +466,7 @@ function _pkPaintBg(){
     const nm = PK.bgSel.map(id=>P.bgOf(id).name).join(' · ');
     note.textContent = !PK.host ? ''
       : (PK.bgSel.length === 1
-          ? '«' + nm + '». 같이 찍는 분들도 이 배경으로 찍혀요.'
+          ? '«' + nm + '»: 같이 찍는 분들도 이 배경으로 찍혀요.'
           : '«' + nm + '» ' + PK.bgSel.length + '개. 컷마다 골고루 섞여요. 넷 다 같은 순서로 나옵니다.');
   }
 }
@@ -523,7 +523,7 @@ function _pkPaintFilterNote(){
                           : (PK.host ? lagMsg : '방장이 고른 필터예요');
   const note = _pkEl('pkFilterNote');
   if(note) note.textContent = PK.host
-    ? (lagMsg || '«' + P.filterOf(PK.filter).name + '». 사진에 그대로 구워져서 꾸미기에서는 못 되돌려요.')
+    ? (lagMsg || '«' + P.filterOf(PK.filter).name + '»: 사진에 그대로 구워져서 꾸미기에서는 못 되돌려요.')
     : '방장이 고른 필터로 함께 찍혀요.';
 }
 /* 필터를 고른 순간. ★ 촬영 중과 로비가 **다른 길로 나간다.**

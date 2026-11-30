@@ -7,8 +7,9 @@
    ・2절: 앱 JS(렌더러 app/parts 아래 모든 .js · 메인 프로세스 package.json build.files 의 *.js)의 문자열 — typescript 파서로 읽어
           주석은 건너뛴다. — 같은 이스케이프 · 문자열 안의 &mdash; 도 줄표로 본다. 문자열 안 CSS · HTML 주석은 빼고 본다.
           화면에 안 나오는 글은 뺀다: console.* · Error 만들기 · 진단 기록(diagNote · note · diag · _diagLog · _log · log · warn …)의 인자,
-          진단만 하는 파일(LOG_FILES), 그 밖에 변수를 거쳐 기록으로만 가는 글(KEEP — 한 줄씩 까닭).
+          진단만 하는 파일(LOG_FILES), 그 밖에 변수를 거쳐 기록으로만 가는 글(KEEP · 한 줄씩 까닭 · 까닭을 적고 일부러 남긴 화면 글 하나도 여기).
           에러코드 표(shared/error-codes.js)는 화면에 나오는 msg 만 본다(where · AREAS · RETIRED 는 우리가 찾을 자리).
+          app/fx-preview.html 은 보지 않는다 · 설치본에 들어가지만 앱이 열지 않는 디자인 미리보기다.
    ・3절: KEEP 낡음 — KEEP 의 줄마다 아직 그 글이 있어야 한다(고쳐서 없어졌으면 지운다).
    ・4절: mutation test */
 'use strict';
@@ -36,8 +37,8 @@ if (!ts){
   say("  ? 원본 못 찾음 — Cannot find module 'typescript' (저장소 루트에서 npm install)"); process.exit(2);
 }
 
-const DASH_RE = /[—–]|\\u201[34]|\\u\{201[34]\}|&(?:mdash|ndash);|&#(?:8212|8211|x201[34]);/i;
-const HTML_DASH = /[—–]|&(?:mdash|ndash);|&#(?:8212|8211|x201[34]);/gi;
+const DASH_RE = /[—–]|\\u201[34]|\\u\{201[34]\}|&(?:mdash|ndash);|&#(?:8212|8211|x201[34]);?/i;
+const HTML_DASH = /[—–]|&(?:mdash|ndash);|&#(?:8212|8211|x201[34]);?/gi;
 /* 화면에 안 나가는 부름 — 이름(점 뒤 마지막 이름)으로 가른다 */
 const LOG_NAME = /^(log|warn|error|info|debug|trace|diag|diagNote|note|_log|_diagLog|_fdLog|_diagOnce|_equipWarnOnce)$/;
 const isErrorCtor = (name) => /^\w*Error$/.test(name);
@@ -47,7 +48,7 @@ const LOG_FILES = new Set([
   'parts/account/login-diag.js',  // 로그인 대기선 진단 줄
   'error-log.js',                 // 메인의 오류 기록 파일(tw-error.log)
 ]);
-/* [파일, 글 조각, 까닭, 통째] — 변수를 거쳐 기록으로만 가는 글. 조각은 문자열 안 글 그대로 · 통째(true)면 글 전체가 조각과 같을 때만 */
+/* [파일, 글 조각, 까닭, 통째] — 변수를 거쳐 기록으로만 가는 글(과 까닭을 적고 일부러 남긴 화면 글 하나). 조각은 문자열 안 글 그대로 · 통째(true)면 글 전체가 조각과 같을 때만 */
 const KEEP = [
   ['sysinput-win.js', 'uiohook-napi 로드 실패 —', '_bootErrors 는 훅이 서면 _log 로만 나간다'],
   ['sysinput-win.js', 'node-window-manager 로드 실패 —', '_bootErrors → _log'],
@@ -65,7 +66,7 @@ const KEEP = [
   ['parts/account/first-run-013.js', '올리기 실패 —', 'reason 은 log.warn([0.13 첫 실행] 멈춤)으로만'],
   ['parts/account/first-run-013.js', '옮기기 실패 —', 'reason 은 log.warn 으로만'],
   ['parts/character/part-xf.js', ' — ', '파츠 머리공간 진단(console.log) · 글 전체가 이 조각일 때만', true],
-  ['parts/xmas/xmas-rules.js', ' — ', '반송 사유는 서버 알림함 본문(returnBody · 서버가 만든다)과 같은 글이어야 한다 · 서버와 같이 바꾼다', true],
+  ['parts/xmas/xmas-rules.js', ' — ', '화면에 나오는 글이지만 일부러 남김 · 반송 사유는 서버가 만드는 알림함 본문(returnBody)과 같은 글이어야 해서 서버와 같이 바꾼다', true],
   ['google-oauth.js', ' — ', 'errorLogText 는 진단 기록 한 줄 · 글 전체가 이 조각일 때만', true],
 ];
 const around = (s, i) => s.slice(Math.max(0, i - 30), i + 30).replace(/\s+/g, ' ').trim();
@@ -87,7 +88,8 @@ function inLogCall(node){
   for (let p = node.parent; p; p = p.parent){
     if ((ts.isCallExpression(p) || ts.isNewExpression(p)) && p.expression && node.pos >= p.expression.end){
       const n = calleeName(p.expression);
-      if (/^console\./.test(fullCallee(p.expression)) || LOG_NAME.test(n) || isErrorCtor(n)) return true;
+      // 가장 가까운 부름만 본다 — console.log(toast('…')) 의 toast 글은 화면에 나간다
+      return /^console\./.test(fullCallee(p.expression)) || LOG_NAME.test(n) || isErrorCtor(n);
     }
     if (ts.isFunctionLike(p)) return false;   // 함수 경계를 넘으면 그 부름의 인자가 아니다(콜백 안 글)
   }
@@ -201,6 +203,8 @@ const red = [
   ['HTML title 속성에 «—»', withHtml((s) => s.replace(/<body([^>]*)>/, '<body$1><b title="앞 — 뒤">x</b>'))],
   ['HTML 엔티티 &#8211;', withHtml((s) => s.replace(/<body([^>]*)>/, '<body$1><p>1&#8211;2</p>'))],
   ['HTML head 제목에 «—»', withHtml((s) => s.replace(/<title>/, '<title>앞 — '))],
+  ['console 부름 안의 toast 글에 «—»', add(APP, "console.log(toast('앞 — 뒤'));")],
+  ['HTML 엔티티 &#8212 (쌍반점 없음)', withHtml((s) => s.replace(/<body([^>]*)>/, '<body$1><p>앞 &#8212 뒤</p>'))],
   ['페이지 안 <script> 문자열에 «—»', withHtml((s) => s.replace(/<\/body>/, "<script>toast('앞 — 뒤');</script></body>"))],
 ];
 for (const [name, v] of red){
