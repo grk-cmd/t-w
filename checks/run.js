@@ -24,6 +24,7 @@
      node checks/run.js sysinput     이름에 그 말이 든 것만
      node checks/run.js --list       목록만
      node checks/run.js --keep       스테이징을 안 지우고 경로를 알려 준다
+     모르는 깃발(예: 걷은 --hashes · --no-verify)은 종료 2 로 멈춘다
 
    종료 코드: 0=전부 통과 · 1=실패 있음 · 2=돌리지도 못함(원본 없음·스테이징 실패)
 
@@ -75,6 +76,9 @@ const OPT = {
    느린 기계에서 진짜로 모자라면 `--timeout=120`. */
 const TIMEOUT = 1000 * (+(args.find(a => a.startsWith('--timeout=')) || '').split('=')[1] || 60);
 const filters = args.filter(a => !a.startsWith('--'));
+/* 모르는 깃발은 멈춘다. 걷은 `--hashes` · `--no-verify` 를 옛 습관으로 치면 말없이 검사 전체(수 분)가 돌았다. */
+const unknown = args.filter(a => a.startsWith('--') && !['--list', '--keep'].includes(a) && !a.startsWith('--timeout='));
+if (unknown.length){ console.log(`모르는 깃발: ${unknown.join(' ')} · 쓸 수 있는 것: --list · --keep · --timeout=N`); process.exit(2); }
 
 const say = console.log;
 

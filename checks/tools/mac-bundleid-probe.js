@@ -21,7 +21,7 @@
  *
  *   [왜 `checks/tools/` 인가] `checks/` 바로 밑에 두면 `listChecks` 가 집어서 **검사가 된다.**
  *     macOS 밖에서는 종료 코드 2 라 빨강이 영구히 박힌다 — `trapscan.js` 와 똑같은 사정이다
- *     (`CHECKS.md` §「trapscan.js 는 checks/tools/ 에 둔다」). 해시는 §3 표 아래 **도구 칸**에.
+ *     (`CHECKS.md` §「trapscan.js 는 checks/tools/ 에 둔다」).
  *
  *   실행:  node checks/tools/mac-bundleid-probe.js [저장소루트]
  *   종료:  0=통과 · 1=실패 · 2=검사못함(맥이 아니거나 모듈을 못 찾음)
