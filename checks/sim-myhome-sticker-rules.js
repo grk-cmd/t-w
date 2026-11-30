@@ -4,15 +4,15 @@
      z 없는 옛 스티커가 새 스티커 앞으로 튀어나오면 붙인 지 오래된 것이 갑자기 위를 덮는다. 잠금은 끌기 한 길이라도 빠지면 «잠갔는데 움직였다» 가 된다.
    ・1절: 규칙을 실제로 돌린다 — 잠금 · 풀기 · 순서(z · 옛 스티커 · 섞임 · 같은 z) · 새 z · ▲▼(끝 · 없는 id · 잘못된 방향 · 다시 매김)
    ・2절: mutation test — 규칙 글을 망가뜨려 1절 판정이 빨강이 되는지 스스로 굴린다
-   ・3절: 배선 — 끌기(myhome-edit.js)가 잠금을 본다 · [+ 스티커] 버튼 통과는 이 규칙을 부른다 · 새 스티커 z · 그리기 순서(app.js) · html · smoke 순서 */
+   (3절 배선 글자 찾기는 #1221 에서 걷었다, 끌기 잠금 · [+ 스티커] 통과는 sim-myhome-edit 4절이 실제로 돌린다 · html 순서는 sim-firebase-left · smoke) */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/parts/myhome/' + f, 'app/' + f, 'checks/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('myhome-sticker-rules.js'), EDIT = read('myhome-edit.js'), STORE = read('myhome-store.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !EDIT || !APP || !HTML || !SMOKE) { say('  ? 원본 못 찾음 — myhome-sticker-rules.js · myhome-edit.js · app.js · desk-companion-prototype.html · smoke.js'); process.exit(2); }
+const MOD = read('myhome-sticker-rules.js');
+if (!MOD) { say('  ? 원본 못 찾음, myhome-sticker-rules.js'); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwMyHomeStickerRules; };
 
 /* 1절 판정 — mutation test(2절)가 같은 판정을 다시 굴린다. 실패한 줄 이름을 돌려준다. */
@@ -81,20 +81,6 @@ for (const [name, a, b] of BREAKS) {
   let R2 = null; try { R2 = load(MOD.replace(a, b)); } catch (_) {}
   chk(!R2 || judge(R2).length > 0, 'mutation test «' + name + '» → 빨강');
 }
-
-say('── 3. 배선');
-const zd = EDIT.slice(EDIT.indexOf("zone.addEventListener('mousedown'"), EDIT.indexOf('dragSticker=el;'));
-chk(/^const mhStickerRules = TwMyHomeStickerRules;/m.test(EDIT) && /mhStickerRules\.isLocked\(\(_myHomeData\(\)\.stickers\|\|\{\}\)\[el\.dataset\.sid\]\)\) return;/.test(zd), '★ 마이홈 스티커 끌기(편집모드 밖)도 잠긴 스티커는 안 잡는다');
-chk(/mhStickerRules\.hitsAddBtn\(stickerAddBtn\.getBoundingClientRect\(\), e\.clientX, e\.clientY\)/.test(EDIT), '  [+ 스티커] 버튼 통과는 hitsAddBtn 을 부른다(조건을 다시 쓰지 않음)');
-chk(/z: rules\.nextZ\(list\) \}\)/.test(STORE), '  새 스티커는 맨 앞 z(상태 주인이 붙일 때 정한다)');
-const SR = ['myhome-sticker-render.js', 'parts/myhome/myhome-sticker-render.js', 'app/parts/myhome/myhome-sticker-render.js'].map(read).find(Boolean) || '';   // 스티커 그리기는 myhome-sticker-render.js(M19)
-const rs = SR.slice(SR.indexOf('function renderMyHomeStickers(){'), SR.indexOf('function renderMyHomeStickers(){') + 1200);
-chk(/TwMyHomeStickerRules\.orderedIds\(data\)\.forEach\(sid=>/.test(rs) && !/Object\.keys\(data\)\.forEach\(sid=>/.test(rs), '★ 그리기는 z 순서(뒤 → 앞) — 키 순서로 그리지 않는다');
-chk(/TwMyHomeStickerRules\.isLocked\(s\)\) el\.classList\.add\('locked'\)/.test(rs) && /\.mh-sticker\.locked\{cursor:not-allowed;\}/.test(HTML), '  잠긴 스티커 표시(커서)');
-const iR = HTML.indexOf('<script src="parts/myhome/myhome-sticker-rules.js">');
-chk(iR > 0 && iR < HTML.indexOf('<script src="parts/myhome/myhome-sticker.js">') && iR < HTML.indexOf('<script src="parts/myhome/myhome-edit.js">') && iR < HTML.indexOf('<script src="parts/app.js">'), 'html — 규칙은 관리 창 · 편집 묶음 · app.js 보다 먼저');
-const iS = SMOKE.indexOf("PRELOAD.push('myhome-sticker-rules.js')");
-chk(iS > 0 && iS < SMOKE.indexOf("PRELOAD.push('myhome-sticker.js')"), 'smoke — 관리 창보다 먼저 싣는다');
 
 say('');
 say(fail ? ('✗ ' + fail + '건 어긋남 · 통과 ' + pass) : ('✅ 전부 통과 ' + pass + ' — 잠근 스티커는 그대로 · 순서는 z 로'));

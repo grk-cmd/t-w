@@ -8,7 +8,8 @@
    ・5절: 정원 · 한도 — 상대 가득 → 격자 흐림 · 눌러도 요청 0 · 남은 0 → 요청 0
    ・6절: 칸 저장이 끝나면 격자를 다시 그림 · 저장 중(칸 번호가 서버와 어긋남)에는 보내지 않음
    ・6-1절: 보낸 말랑이 — 이 친구에게 보낸 그림에 «보냄» · 누르면 «또 보낼까요?»(취소 · 또 보내기) · 다른 친구 · 탈퇴 · 기록 못 받음은 묻지 않음
-   ・7절: 옛 경로 걷음 · mutation test
+   ・8절: mutation test
+   (옛 경로 · 배선 글자 찾기는 #1221 에서 걷었다, Firebase 쪽은 sim-firebase-left · 만드는 줄은 smoke 가 app.js 를 실제로 돌려 본다)
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기 — 진짜 파일
@@ -23,13 +24,10 @@ const P = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f
 const SRC0 = {
   ML: pick(P('mallang.js', 'myhome')), STORE: pick(P('mallang-store.js', 'myhome')), BOX: pick(P('gift-box.js', 'myhome')), GIFT: pick(P('gift-api.js', 'myhome')),
   AE: pick(P('api-errors.js', 'shared')), SAFE: pick(P('safe-html.js', 'shared')), RETRY: pick(P('img-retry.js', 'shared')), RID: pick(P('request-id.js', 'shared')),
-  FB: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js', 'apps/desktop/app/parts/firebase-init.js']),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js', 'apps/desktop/app/parts/app.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadMod = (src, extra) => { const m = { exports: {} }; new Function('window', 'module', 'TwSafeHtml', src)(undefined, m, extra); return m.exports; };
 const flush = async () => { for(let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const apiErr = (status, code, msg) => Object.assign(new Error(msg || code || String(status)), { status, code: code || '', kind: status === 0 ? 'network' : status >= 500 ? 'unavailable' : (status === 401 || status === 403) ? 'auth' : 'request' });
 
 function mkEnv(S, o){
@@ -282,24 +280,6 @@ async function judge(S){
     await open(full); await click(full, 0);
     chk(full.byId.mlGiftAgain.style.display !== 'block' && full.log.includes('toast 🎁 상대 마이홈이 가득 찼어요 (30마리)'), '상대가 가득이면 묻기 전에 가득 안내');
   }
-
-  say('── 7. 옛 경로 걷음');
-  wiring(S, true);
-}
-
-function wiring(S, loud){
-  let ok = true;
-  const t = (c, msg) => { if(!c) ok = false; if(loud) chk(c, msg); };
-  const ml = strip(S.ML), fb = strip(S.FB), app = strip(S.APP);
-  t(!/firebaseAPI|fbReady|getDisplayName|todayStr|DAILY_LIMIT|GIFT_SEND_CAP/.test(ml), 'mallang.js — Firebase · 앱이 세던 하루 한도 · 정원 상수 · 보낸 사람 이름이 글에 없다');
-  t(!/(getMallangGiftCount|sendMallangGift|getMallangGifts)\s*\(/.test(fb) && !/mallangGift/i.test(fb), 'firebase-init.js — 선물 메서드(보내기 · 하루 수 · 받은 선물)가 하나도 없다');
-  const box = (S.APP.match(/const giftBoxMod = TwGiftBox\.createGiftBox\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  t(/requestIds: TwRequestId\.createPending\(\)/.test(box), 'app.js — 보내기 요청 번호는 TwRequestId.createPending() 한 벌(gift-box 가 받는다)');
-  const call = (S.APP.match(/const mallangMod = TwMallang\.createMallang\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  t(!/getDisplayName/.test(call), '  말랑이 화면 deps 에 내 이름이 없다(보낸 사람은 서버가 토큰에서 정한다)');
-  t(/giftBox\.send\(/.test(ml) && /giftBox\.fetchSentToday\(\)/.test(ml) && /giftBox\.fetchVisible\(friendId\)/.test(ml) && /giftBox\.fetchSent\(\)/.test(ml), '  보내기 창은 giftBox 의 보내기 · 오늘 보낸 수 · 상대 집 선물 수 · 보낸 말랑이 기록을 부른다');
-  t(/maxlength="'\+MSG_MAX\+'"/.test(ml) && /const MSG_MAX = giftBox\.MESSAGE_MAX;/.test(ml), '  메시지 길이 상한은 서버 값 한 곳(giftBox.MESSAGE_MAX)');
-  return ok;
 }
 
 process.on('unhandledRejection', () => { if(quiet) qfail++; else { fail++; console.log('  ✗ 처리 안 된 오류'); } });   // 망가뜨린 글이 누름 처리기에서 던지면 그것도 «잡힌 것»
@@ -381,9 +361,6 @@ process.on('unhandledRejection', () => { if(quiet) qfail++; else { fail++; conso
     const e = mkEnv(S, { srv: { historyErr: apiErr(503, 'X') } }); await open(e);
     chk(!!e.byId.mlGift, '창 엶');
   });
-  const w = (patch) => !wiring(Object.assign({}, SRC0, patch), false);
-  chk(w({ FB: SRC0.FB + "\nasync function sendMallangGift(){}" }), '옛 Firebase 보내기가 다시 생기면 빨강');
-  chk(w({ ML: SRC0.ML + "\nfirebaseAPI.getMallangGifts('x');" }), 'mallang.js 가 Firebase 를 다시 부르면 빨강');
 
   say((fail ? '✗' : '✓') + ' 통과 ' + pass + ' · 실패 ' + fail);
   process.exit(fail ? 1 : 0);
