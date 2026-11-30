@@ -107,7 +107,7 @@ say('── 3. 배선');
   chk(/<button[^>]*id="lcXmas" hidden>/.test(H), '  런처 [🎄 크리스마스] 버튼은 hidden 으로 시작');
   for (const n of ['chatNotice', 'chatFocus', 'playlistLike', 'friendReqMsg', 'themeCustomSave'])
     chk(A.includes("TwServerFeatures.on('" + n + "')"), "app.js 가 '" + n + "' 를 표에 묻는다");
-  chk(/accrualRoom: \(\)=>\{ const r = Presence\.roomCode\(\); return \(TwServerFeatures\.on\('chatFocus'\) && /.test(A), '  #집중 쌓기(focus-progress accrualRoom)도 같은 이름으로 닫는다');
+  chk(/accrualRoom: \(\)=>\(chatFocusMod\.available\(\) \? Presence\.roomCode\(\) : null\),/.test(A) && /enabled: \(\)=>TwServerFeatures\.on\('chatFocus'\),/.test(A), '  #집중 쌓기(focus-progress accrualRoom)는 #집중 탭의 available(같은 이름 chatFocus)으로 닫는다');
   const a = H.indexOf('<script src="parts/shared/server-features.js"></script>'), b = H.indexOf('<script src="parts/app.js"></script>');
   chk(a > 0 && b > a, 'html 이 server-features.js 를 app.js 보다 먼저 싣는다');
   chk(/PRELOAD\.push\('server-features\.js'\);/.test(SRC['smoke.js']), 'smoke 가 server-features.js 를 미리 싣는다');

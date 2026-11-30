@@ -122,6 +122,9 @@ async function judge(S){
       t(k2.toasts.join() === '방에 들어와 있을 때만 바꿀 수 있어요' && k2.errors.length === 0, '  규칙 거절은 그 말(번호 없이)');
       const k3 = mkCtl(S.mod, { optRes: () => ({ ok: false, code: 'TOO_MANY_REQUESTS', common: true, err: { code: 'TOO_MANY_REQUESTS' } }) }); k3.c.open(); await ticks(); await k3.c.act('toggle', true);
       t(k3.errors.join() === 'COMMON:TOO_MANY_REQUESTS', '  공통 code 는 공통 번호(TwApiErrors.store.notify)'); }
+    { const rels = []; const k = mkCtl(S.mod, { on: false, optRes: () => new Promise((r) => { rels.push(r); }) }); k.c.open(); await ticks();
+      const p1 = k.c.act('toggle', true); k.cur.room = 'SCRT-ZZ99'; await ticks(); rels.forEach((r) => r({ ok: true, optedIn: true })); await p1;
+      t(!/data-act="toggle" checked/.test(k.h()), '켜는 사이 방이 바뀌면 앞 방의 답을 새 방 체크칸에 그리지 않는다'); }
     { const k = mkCtl(S.mod, { boardRes: () => ({ ok: false, code: '' }) }); k.c.open(); await ticks();
       t(/불러오지 못했어요/.test(k.h()) && /data-act="toggle"[^>]*disabled/.test(k.h()), '읽기 실패 — «불러오지 못했어요» · 켬 표시 모름이라 체크칸 잠김');
       await k.c.act('toggle', true); t(k.calls.every((c) => c[0] !== 'opt'), '  모를 때 눌러도 서버에 보내지 않는다(모름으로 켜고 끄지 않는다)'); }
@@ -163,6 +166,13 @@ async function judge(S){
       t(k6.calls.length === 0, '  시크릿룸이 아니면 아무것도 안 한다');
       const k7 = mkCtl(S.mod, { store: { 'tw.roomFocus.MATE-9.SCRT-AB12': '1' } }); await k7.c.migrateOptIn();
       t(k7.calls.length === 0, '  다른 계정의 키는 건드리지 않는다(내 id 의 키만)');
+      { const rels = []; const k9 = mkCtl(S.mod, { store: { [K]: '1' }, optRes: () => new Promise((r) => { rels.push(r); }) });
+        const m1 = k9.c.migrateOptIn(); const m2 = k9.c.migrateOptIn(); await ticks(); rels.forEach((r) => r({ ok: true, optedIn: true })); await m1; await m2;
+        t(k9.calls.filter((c) => c[0] === 'opt').length === 1, '  옮기는 중에 또 불려도(탭 열기 · 방 바뀜이 겹침) PUT 은 한 번'); }
+      { const rels = []; const k10 = mkCtl(S.mod, { store: { [K]: '1' }, on: false, optRes: () => new Promise((r) => { rels.push(r); }) });
+        const m0 = k10.c.migrateOptIn(); k10.c.open(); await ticks();
+        rels.forEach((r) => r({ ok: true, optedIn: true })); await m0; await ticks();
+        t(/data-act="toggle" checked/.test(k10.h()), '  옮긴 답의 켬 표시를 그린다(첫 읽기가 먼저 «꺼짐» 으로 와도)'); }
       const k8 = mkCtl(S.mod, { store: { [K]: '1' }, on: true }); k8.c.open(); await ticks();
       t(k8.calls[0][0] === 'opt' && k8.calls.filter((c) => c[0] === 'board').length === 1 && /data-act="toggle" checked/.test(k8.h()), '  탭을 열 때도 먼저 옮기고 그 뒤 읽는다(켬 표시가 서버 값으로 보인다)'); }
 
@@ -193,7 +203,9 @@ async function judge(S){
       t(r2.common === true && !r2.reason, '  공통 code 는 common');
       const r3 = await mkApi({ del: err('BACKOFF', 'unavailable') }).api.removeMine('SCRT-AB12');
       t(!r3.ok && !r3.reason && !r3.common, '  닿지 못함은 둘 다 없이(그 자리 번호)');
-      t(Object.values(N.REASONS).every((m) => !/[—–]/.test(m)), '  안내 말에 줄표가 없다'); }
+      t(Object.values(N.REASONS).every((m) => !/[—–]/.test(m)), '  안내 말에 줄표가 없다');
+      const r4 = await mkApi({ put: err('LICENSE_SECRET_ROOM_NOT_FOUND') }).api.setOptedIn('SCRT-AB12', true), r5 = await mkApi({ del: err('CHAT_NOT_SECRET_ROOM') }).api.removeMine('SCRT-AB12');
+      t(r4.reason === '끝난 시크릿룸이에요' && !!r5.reason, '  끝난 방 · 시크릿룸 아님도 안내 말(번호가 아니다)'); }
     { const a = mkApi(); t(!(await a.api.board('')).ok && !(await a.api.setOptedIn('', true)).ok && !(await a.api.removeMine('')).ok && a.log.length === 0, '  방 코드가 없으면 요청 0'); }
     { const a = mkApi({ get: SV }); await a.api.board('A/B'); t(a.log[0][1] === '/v2/rooms/A%2FB/focus', '  경로의 방 코드는 인코딩한다'); }
 
@@ -208,7 +220,7 @@ async function judge(S){
     const A = S.app;
     t(/provider: TwRoomFocusApi\.createRoomFocusApi\(\{ authed: TwApi\.authed, errs: TwApiErrors, warn: /.test(A) && /apiErrors: TwApiErrors\.store,/.test(A) && /storage: localStorage,/.test(A) && /setTimer: \(fn, ms\)=>setTimeout\(fn, ms\), clearTimer: \(id\)=>clearTimeout\(id\)/.test(A), 'app.js — #집중 provider 는 서버 · 공통 오류 · 옛 키용 저장소 · 타이머');
     t(/roomEntryMod\.onRoomChanged\(\(\)=>\{ chatFocusMod\.migrateOptIn\(\); \}\);/.test(A), '  방이 바뀌면 옛 켬 표시를 옮긴다');
-    t(/accrualRoom: \(\)=>\{ const r = Presence\.roomCode\(\); return \(TwServerFeatures\.on\('chatFocus'\) && TwRoomState\.isSecretCode\(r\)\) \? r : null; \}/.test(A), '  쌓기는 focus-progress accrualRoom — 기능이 켜졌고 시크릿룸일 때만 방 endpoint');
+    t(/accrualRoom: \(\)=>\(chatFocusMod\.available\(\) \? Presence\.roomCode\(\) : null\),/.test(A), '  쌓기는 focus-progress accrualRoom — #집중 탭이 있는 방일 때만 방 endpoint(판단은 available 한 곳)');
     t(!/roomFocusSync|TwRoomFocusSync|TwRoomFocusDays|onFocusAdded/.test(A), '  옛 올리기(roomFocusSync · onFocusAdded)는 없다 — 같은 초를 두 길로 보내지 않는다');
     t(/chatFocus: true,/.test(S.feat), 'server-features — chatFocus 가 켜져 있다');
     const RT = JSON.parse(S.routes).routes;
@@ -253,6 +265,10 @@ async function judge(S){
     ['api', "rows.push({ id: r.userCode, name: typeof r.name === 'string' ? r.name : null, today, week, total });", "rows.push({ id: r.userCode, name: r.name || '', today, week, total });", '이름 없음을 빈 글로 바꿈'],
     ['api', "  else if(own(errs.COMMON, t.code)) r.common = true;\n", "", 'provider 가 공통 code 를 가르지 않음'],
     ['app', "roomEntryMod.onRoomChanged(()=>{ chatFocusMod.migrateOptIn(); });", "", '방에 들어와도 옛 켬 표시를 안 옮김'],
+    ['mod', "if(!available() || !me || migrating === room) return;", "if(!available() || !me) return;", '옮기는 중에 또 불리면 PUT 이 두 번'],
+    ['mod', "if(r.ok && roomCode() === room && viewRoom === room){ optedIn = r.optedIn; paint(); }", "if(false){}", '옮긴 켬 표시를 그리지 않음'],
+    ['mod', "    if(roomCode() !== room){ paint(); return; }\n", "", '켜는 사이 바뀐 방에 앞 방 답을 그림'],
+    ['api', "  LICENSE_SECRET_ROOM_NOT_FOUND: '끝난 시크릿룸이에요',\n", "", '끝난 방을 번호로만'],
     ['feat', "chatFocus: true,", "chatFocus: false,", '#집중 을 끈 채로 둠'],
     ['chatui', "chatFocus.submit()) return;", "chatFocus.submit() && false) return;", 'Enter 가 #집중 에서 채팅으로 샘'],
   ];

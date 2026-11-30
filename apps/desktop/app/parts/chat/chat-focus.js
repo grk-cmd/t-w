@@ -228,7 +228,7 @@ function createChatFocus(deps){
     try{
       const r = await provider.setOptedIn(room, true);
       if(r.ok || LEGACY_DROP_CODES.indexOf(r.code) >= 0) storage.removeItem(key);
-      if(r.ok && roomCode() === room && viewRoom === room) optedIn = r.optedIn;
+      if(r.ok && roomCode() === room && viewRoom === room){ optedIn = r.optedIn; paint(); }   // 탭이 먼저 읽어 «꺼짐» 을 그렸어도 옮긴 값으로
     }finally{ migrating = null; }
   }
 

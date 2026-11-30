@@ -3705,8 +3705,8 @@ const roomEntryMod = TwRoomEntry.createRoomEntry({
   roomRt: TwRoomRt.store,
   runCost: runCost,   // 🩺 좌석 맞춤 시간(1분 [비용] 줄)
 });
-roomEntryMod.onRoomChanged(()=>listenUi.sync());
-roomEntryMod.onRoomChanged(()=>{ chatFocusMod.migrateOptIn(); });   // 📊 옛 켬 표시(tw.roomFocus.*)를 그 방에 들어왔을 때 서버로 한 번   // 🎧 같이 듣기가 방 입장 모듈을 몰라도 되게(위층이 건다)
+roomEntryMod.onRoomChanged(()=>listenUi.sync());   // 🎧 같이 듣기가 방 입장 모듈을 몰라도 되게(위층이 건다)
+roomEntryMod.onRoomChanged(()=>{ chatFocusMod.migrateOptIn(); });   // 📊 옛 켬 표시(tw.roomFocus.*)를 그 방에 들어왔을 때 서버로 한 번
 // 🕘 최근 들어간 방 — 연결되면 기록하고, 로비 코드 칸을 누르면 펼친다(room/recent-rooms*.js)
 const recentRooms = TwRecentRooms.createRecentRooms({ storage: localStorage, getMyUserId: (...a)=>getMyUserId(...a), now: ()=>Date.now(), isRoomCode: roomEntryMod.isRoomCode, isSecretCode: TwRoomState.isSecretCode });
 roomEntryMod.onRoomJoined((code, meta)=>recentRooms.record(code, TwRoomSettings.displayTitle(meta && meta.title, meta && meta.hostName,
@@ -4723,7 +4723,7 @@ const focusProgressMod = TwFocusProgress.createFocusProgress({
   note: (m)=>{ if(window.companion && companion.diagNote) companion.diagNote(m); },   // 🩺 [집중] 진단 줄 — 브라우저 미리보기 · 검사엔 companion 이 없다
   health: TwApi.health,   // 🔁 API 복귀 알림(shared/api-health.js) — 못 받았으면 한 번 다시 받는다
   createLoadState: TwLoadState.createLoadState,
-  accrualRoom: ()=>{ const r = Presence.roomCode(); return (TwServerFeatures.on('chatFocus') && TwRoomState.isSecretCode(r)) ? r : null; },   // 📊 시크릿룸 안이면 쌓기를 방 endpoint 로(#1099)
+  accrualRoom: ()=>(chatFocusMod.available() ? Presence.roomCode() : null),   // 📊 #집중 탭이 있는 방(시크릿룸 · 기능 켜짐 — 판단은 chat-focus.js available 한 곳)이면 쌓기를 방 endpoint 로(#1099)
 });
 const focusLevelMod = TwFocusLevel.createFocusLevel({
   progress: focusProgressMod,

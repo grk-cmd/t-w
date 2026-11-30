@@ -152,7 +152,7 @@
 | `E-GIFT-09` | 그 집 선물을 불러오지 못했어요 | `myhome/gift-box.js` — 친구 집을 구경할 때 그 집에 나온 선물 받기(`GET /v2/gifts/{code}`) 실패(그 사람이 없음은 번호 없이 «선물 없음») |
 | `E-GIFT-07` | 내 말랑이를 불러오지 못해 선물 창을 열지 못했어요 | `myhome/mallang-store.js` — 친구 줄 우클릭 선물 보내기 창(`mallang.js` `openGift`)을 열 때 내 칸 받기(`pullMine` site `sendOpen` — `GET /v2/me/mallangs`) 실패 · 창을 열지 않음 |
 | `E-FOCUS-01` | 포커스 기록을 불러오지 못했어요 | `focus/focus-progress.js` — 서버 진척 받기 실패(GET /v2/me/focus) · 내 정보 · 포커스 기록창을 열 때 · 레벨 문 [다시 시도] 에서 못 받은 상태면 다시 받다 실패한 때만 알림(켤 때의 실패는 `E-FOCUS-10`) |
-| `E-FOCUS-02` | 집중 시간을 서버에 올리지 못했어요 — 다음에 같이 올릴게요 | `focus/focus-progress.js` — 집중 시간 올리기 실패(POST /v2/me/focus/accruals) · 이어지는 같은 실패는 한 번만(성공하면 풀림) · 혼자 다시 보내지 않고 다음 올리는 때(10분 · 레벨 경계 · 집중 끝 · 로그아웃 · 켤 때)에 |
+| `E-FOCUS-02` | 집중 시간을 서버에 올리지 못했어요 — 다음에 같이 올릴게요 | `focus/focus-progress.js` — 집중 시간 올리기 실패(POST /v2/me/focus/accruals · 시크릿룸 안이면 POST /v2/rooms/{방}/focus/accruals — 끝난 방 LICENSE_SECRET_ROOM_NOT_FOUND 포함) · 이어지는 같은 실패는 한 번만(성공하면 풀림) · 혼자 다시 보내지 않고 다음 올리는 때(10분 · 레벨 경계 · 집중 끝 · 로그아웃 · 켤 때)에 |
 | `E-FOCUS-03` | 별 색을 저장하지 못했어요 | `focus/focus-progress.js` — 별 색 저장 실패(PATCH /v2/me/focus) · 서버가 아는 이전 색으로 되돌림 |
 | `E-FOCUS-04` | 달성표를 불러오지 못했어요 | `focus/chal-store.js` — 달성표 받기 실패(GET /v2/me/focus/challenges/current · 지난 주) · 사용자가 서랍을 열거나 [다시 시도] 할 때만 알림(시작 · 하루 경계의 실패는 조용히 «못 불러옴») |
 | `E-FOCUS-05` | 달성표를 저장하지 못했어요 | `focus/chal-store.js` — 달성표 시작 · 수정 · 자동 · 포기 저장 실패(PUT /v2/me/focus/challenges/{주} — 409 는 번호 없이 받아 와서 알림) |

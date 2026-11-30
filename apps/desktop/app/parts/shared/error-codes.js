@@ -152,7 +152,7 @@ const CODES = {
   'E-GIFT-09': { msg: '그 집 선물을 불러오지 못했어요', where: 'myhome/gift-box.js — 친구 집을 구경할 때 그 집에 나온 선물 받기(GET /v2/gifts/{code}) 실패(그 사람이 없음은 번호 없이 «선물 없음»)' },
   'E-GIFT-07': { msg: '내 말랑이를 불러오지 못해 선물 창을 열지 못했어요', where: 'myhome/mallang-store.js — 친구 줄 우클릭 선물 보내기 창(mallang.js openGift)을 열 때 내 칸 받기(pullMine site sendOpen — GET /v2/me/mallangs) 실패 · 창을 열지 않음' },
   'E-FOCUS-01': { msg: '포커스 기록을 불러오지 못했어요', where: 'focus/focus-progress.js — 서버 진척 받기 실패 (reload — 내 정보 · 포커스 기록창 · 레벨 문 [다시 시도] 에서 못 받은 상태면 다시 받다 실패. 켤 때의 실패는 E-FOCUS-10)' },
-  'E-FOCUS-02': { msg: '집중 시간을 서버에 올리지 못했어요 — 다음에 같이 올릴게요', where: 'focus/focus-progress.js — 집중 시간 올리기 실패 (POST /v2/me/focus/accruals — 이어지는 같은 실패는 한 번만 · 혼자 다시 보내지 않고 다음 올리는 때에)' },
+  'E-FOCUS-02': { msg: '집중 시간을 서버에 올리지 못했어요 — 다음에 같이 올릴게요', where: 'focus/focus-progress.js — 집중 시간 올리기 실패 (POST /v2/me/focus/accruals · 시크릿룸 안이면 POST /v2/rooms/{방}/focus/accruals(끝난 방 LICENSE_SECRET_ROOM_NOT_FOUND 포함) — 이어지는 같은 실패는 한 번만 · 혼자 다시 보내지 않고 다음 올리는 때에)' },
   'E-FOCUS-03': { msg: '별 색을 저장하지 못했어요', where: 'focus/focus-progress.js — 별 색 저장 실패 (PATCH /v2/me/focus — 서버가 아는 이전 색으로 되돌림)' },
   'E-FOCUS-04': { msg: '달성표를 불러오지 못했어요', where: 'focus/chal-store.js — 달성표 받기 실패(GET /v2/me/focus/challenges/current · 지난 주) · 사용자가 서랍을 열거나 [다시 시도] 할 때만 알림(시작 · 하루 경계의 실패는 조용히 «못 불러옴»)' },
   'E-FOCUS-05': { msg: '달성표를 저장하지 못했어요', where: 'focus/chal-store.js — 달성표 시작 · 수정 · 자동 · 포기 저장 실패(PUT /v2/me/focus/challenges/{주} — 409 는 번호 없이 받아 와서 알림)' },
