@@ -1,9 +1,9 @@
 /* chat-notice.js — 📢 시크릿룸 공지(#공지 탭 · 고정 한 줄)
    채팅창의 «#공지» 탭에서 시크릿룸 방장이 공지를 쓰고 · 고치고 · 지우고 · 📌 고정한다. 고정한 공지 하나는 모든 채팅 탭 위에
    한 줄로 뜨고(길면 마우스를 올려 흘려 읽는다) 누르면 숨는다(다시 보려면 #공지 탭). 공지는 채팅 말풍선으로 나가지 않는다.
-   ★ 데이터: rooms/{방}/_notice/{n1..n20} = { text(1~300자), ts, pin? } — 방에 영구 보관(대화 3일 보관과 무관 · 서버 정리도 안 건드린다).
-     고정은 공지 안의 pin:true — 한 번에 하나(다른 것은 같은 묶음에서 지운다). 상한 20 = 자리 이름(규칙에 자식 수 세는 함수가 없다).
-   ★ 쓰는 사람 = 시크릿룸 방장(고정 · 나가도 안 바뀜) — 앱이 막는다. 참여자는 읽기만. 시크릿룸이 아닌 방에는 탭도 줄도 없다.
+   ★ 데이터: 서버(api) 시크릿룸 공지 — provider(chat-notice-api.js)가 [{ id, text(1~300자), pin, ts }] 로 맞춰 준다. 방이 끝날 때까지 남는다(대화 3일 보관과 무관).
+     고정은 한 번에 하나 — 서버가 새로 고정할 때 다른 고정을 푼다. 상한 20 도 서버가 지킨다(CHAT_NOTICE_FULL).
+   ★ 쓰는 사람 = 시크릿룸 방장(고정 · 나가도 안 바뀜) — 서버가 막고(CHAT_HOST_ONLY) 앱도 단추를 안 그린다. 참여자는 읽기만. 시크릿룸이 아닌 방에는 탭도 줄도 없다.
    ⚠️ 서버에서 읽고 쓰는 것은 provider(deps) 한 곳 — 이 파일은 firebaseAPI 를 직접 부르지 않는다.
    ⚠️ 남이 쓸 수 있는 글이다 — 화면에 넣을 때는 반드시 deps.escHtml(TwSafeHtml.text) 을 거친다.
    classic script(window.TwChatNotice) — app.js 가 채팅 모듈(chat-ui.js)보다 먼저 createChatNotice(deps) 로 만든다.
@@ -12,19 +12,15 @@
 (function(){
 
 const TEXT_MAX = 300;
-const SLOT_COUNT = 20;
-const SLOTS = Array.from({ length: SLOT_COUNT }, (_, i) => 'n' + (i + 1));
 const NOTICE_TAB = 'notice';          // 탭 줄의 id(저장 · 방송하지 않는다 — 채팅 탭이 아니라 보기 상태다)
 const NOTICE_TAB_NAME = '공지';
 
-/* 서버 사본 → [{ id, text, ts, pin }] — 고정한 것이 맨 위, 나머지는 새 글이 먼저. 모양이 틀린 칸은 버린다. */
+/* provider 목록 → [{ id, text, ts, pin }] — 고정한 것이 맨 위, 나머지는 새 글이 먼저. 모양이 틀린 줄은 버린다. */
 function list(raw){
-  const o = (raw && typeof raw === 'object') ? raw : {};
   const out = [];
-  for(const id of SLOTS){
-    const v = o[id];
-    if(!v || typeof v.text !== 'string' || !v.text.trim()) continue;
-    out.push({ id, text: v.text.slice(0, TEXT_MAX), ts: Number.isFinite(v.ts) ? v.ts : 0, pin: v.pin === true });
+  for(const v of (Array.isArray(raw) ? raw : [])){
+    if(!v || typeof v.id !== 'string' || !v.id || typeof v.text !== 'string' || !v.text.trim()) continue;
+    out.push({ id: v.id, text: v.text.slice(0, TEXT_MAX), ts: Number.isFinite(v.ts) ? v.ts : 0, pin: v.pin === true });
   }
   return out.sort((a, b) => (b.pin - a.pin) || (b.ts - a.ts) || (a.id < b.id ? -1 : 1));
 }
@@ -40,8 +36,6 @@ function cleanText(raw){
   if(t.length > TEXT_MAX) return { err: '공지는 ' + TEXT_MAX + '자까지예요' };
   return { text: t };
 }
-/* 고정을 옮길 때 pin 을 지워야 하는 다른 공지 id 들 */
-function pinClearIds(items, id){ return (items || []).filter(x => x.pin && x.id !== id).map(x => x.id); }
 /* 12.31 21:04 */
 function timeText(ts){
   if(!Number.isFinite(ts) || ts <= 0) return '';
@@ -73,6 +67,8 @@ function itemHtml(it, st, escHtml){
 function listHtml(items, st, escHtml){
   if(!items.length && st.loading) return '<div class="cn-empty">공지를 불러오는 중이에요…</div>';
   if(!items.length && st.failed) return '<div class="cn-empty">공지를 불러오지 못했어요<br><small>잠시 뒤 채팅창을 다시 열어 주세요</small></div>';
+  /* 받아 둔 목록이 있는데 다시 받기에 실패했다 — 목록은 지난번 서버 값으로 두고, 최신이 아닐 수 있다고 위에 알린다 */
+  if(st.failed) return '<div class="cn-empty cn-stale">최신 공지를 불러오지 못했어요<br><small>아래는 지난번에 받은 공지예요 · 잠시 뒤 채팅창을 다시 열어 주세요</small></div>' + items.map(it => itemHtml(it, st, escHtml)).join('');
   if(!items.length){
     return '<div class="cn-empty">아직 공지가 없어요' + (st.host ? '<br><small>아래 입력칸에 쓰고 Enter 를 누르면 공지로 올라가요 · 채팅에는 안 나와요</small>' : '') + '</div>';
   }
@@ -88,13 +84,14 @@ function listHtml(items, st, escHtml){
  *   roomCode: () => string|null,
  *   roomState: { isSecretCode(code: unknown): boolean, isHost(meta: unknown, me: unknown): boolean },
  *   provider: {
- *     subscribe(room: string, cb: (raw: object|null) => void): () => void,
- *     add(room: string, text: string): Promise<{ ok: boolean, id?: string, reason?: string }>,
- *     edit(room: string, id: string, text: string): Promise<{ ok: boolean }>,
- *     remove(room: string, id: string): Promise<{ ok: boolean }>,
- *     pin(room: string, id: string, on: boolean, clearIds: string[]): Promise<{ ok: boolean }>,
+ *     subscribe(room: string, cb: (items: Array<{ id: string, text: string, pin: boolean, ts: number }>|null) => void): () => void,
+ *     add(room: string, text: string): Promise<{ ok: boolean, id?: string|null, reason?: string, err?: unknown }>,
+ *     edit(room: string, id: string, text: string): Promise<{ ok: boolean, reason?: string, err?: unknown }>,
+ *     remove(room: string, id: string): Promise<{ ok: boolean, reason?: string, err?: unknown }>,
+ *     pin(room: string, id: string, on: boolean): Promise<{ ok: boolean, reason?: string, err?: unknown }>,
  *   },
- *
+ *   enabled: () => boolean,
+ *   apiErrors: { notify: (err: unknown, table: object) => unknown },   // 공통 code 번호 알림(TwApiErrors.store)
  *   notifyError: (code: string, err?: unknown) => void,
  * }} deps
  */
@@ -107,6 +104,7 @@ function createChatNotice(deps){
   const roomState = deps.roomState;
   const provider = deps.provider;
   const notifyError = deps.notifyError;
+  const apiErrors = deps.apiErrors;
   const enabled = deps.enabled;   // 읽는 함수 — 서버가 방 공지를 받는가(shared/server-features.js) · 아니면 탭 · 고정 줄 · 구독 모두 없다
   /* 방장 · 시크릿룸 판정은 방 안 [방 설정] · 채팅 잠금과 같은 한 곳(room-state.js) — 채팅 모듈을 거치지 않는다(순환 방지) */
   const isSecretRoom = () => roomState.isSecretCode(roomCode());
@@ -130,9 +128,13 @@ function createChatNotice(deps){
   const $ = (id) => doc.getElementById(id);
   const available = () => !!(enabled() && isSecretRoom() && roomCode());
 
+  /* 규칙으로 거절됐으면(꽉 참 · 방장 아님 · 이미 지워짐) 그 말을, 공통 code 는 공통 번호(TwApiErrors), 그 밖(닿지 못함 등)은 E-CHAT-06 */
+  /* 내가 쓴 쓰기가 됐는데 구독이 끊겨 있으면(앞서 읽기 실패) 다시 건다 — 사용자가 누른 동작의 결과를 보이려는 것이다(몰래 다시 받기가 아니다) */
+  function afterWrite(){ if(loadFailed && !unsub) start(); }   // 창을 닫아 끊긴 것(stop)은 다시 걸지 않는다
   function failed(r){
     if(r && r.reason) toast(r.reason);
-    else notifyError('E-CHAT-06');
+    else if(r && r.common) apiErrors.notify(r.err, {});
+    else notifyError('E-CHAT-06', r && r.err);
   }
 
   /* 고정 줄 — 시크릿룸 · 고정한 공지가 있고 · #공지 탭이 아닐 때만. 길면 마우스를 올려 흘려 읽는다(CSS 가 .long 에서 움직임). */
@@ -154,7 +156,7 @@ function createChatNotice(deps){
     if(p && pinSig(p) === hiddenSig) p = null;
     el.classList.toggle('on', !!p);
     if(!p){ el.textContent = ''; return; }
-    el.title = '고정 공지 — 눌러서 숨기기 (공지 탭에서 다시 볼 수 있어요)';
+    el.title = '고정 공지예요. 누르면 숨겨요(공지 탭에서 다시 볼 수 있어요)';
     el.innerHTML = pinHtml(p, escHtml);
     measurePin();
   }
@@ -191,7 +193,7 @@ function createChatNotice(deps){
     if(unsub){ try{ unsub(); }catch(_){} unsub = null; }
     subRoom = room; items = []; editId = null; delId = null; loadFailed = false; loaded = false;
     unsub = provider.subscribe(room, raw => {
-      if(raw === null){   // 읽기 실패 — «공지 없음» 과 구분해 그린다 · 구독은 이미 끊겨서 다음 start() 가 다시 건다
+      if(raw === null){   // 읽기 실패 — «공지 없음» 과 구분해 그린다 · provider 가 그 구독을 끝냈으니 다음 start() 가 다시 건다
         loadFailed = true; loaded = false; unsub = null; paint();
         return;
       }
@@ -217,7 +219,7 @@ function createChatNotice(deps){
     paint(); changed();
   }
   const isActive = () => active && available();
-  const hint = () => isHost() ? '공지 쓰기 — Enter 로 올려요(채팅에는 안 나와요)' : '방장만 공지를 쓸 수 있어요';
+  const hint = () => isHost() ? '공지 쓰기 · Enter 로 올려요(채팅에는 안 나와요)' : '방장만 공지를 쓸 수 있어요';
   const count = () => items.length;
 
   /* 입력칸 Enter — #공지 탭이면 채팅이 아니라 공지로 올린다. 처리했으면 true(호출한 쪽은 채팅 전송을 건너뛴다). */
@@ -232,6 +234,7 @@ function createChatNotice(deps){
     inp.value = '';
     provider.add(room, c.text).then(r => {
       if(!(r && r.ok)){ if(!inp.value) inp.value = raw; failed(r); }
+      else afterWrite();
     }).catch(() => { if(!inp.value) inp.value = raw; failed(null); });
     return true;
   }
@@ -244,7 +247,7 @@ function createChatNotice(deps){
     const room = roomCode(); if(!room) return;
     const r = await provider.edit(room, id, c.text).catch(() => null);
     if(!(r && r.ok)){ failed(r); return; }
-    editId = null; paint();
+    editId = null; paint(); afterWrite();
   }
   function askDelete(id){
     if(!isHost()) return;
@@ -255,14 +258,15 @@ function createChatNotice(deps){
     const room = roomCode(); if(!room) return;
     delId = null;
     const r = await provider.remove(room, id).catch(() => null);
-    if(!(r && r.ok)){ failed(r); paintList(); } else toast('🗑 공지를 지웠어요');
+    if(!(r && r.ok)){ failed(r); paintList(); } else { toast('🗑 공지를 지웠어요'); afterWrite(); }
   }
   async function togglePin(id){
     if(!isHost()){ toast('방장만 고정할 수 있어요'); return; }
     const it = items.find(x => x.id === id); if(!it) return;
     const room = roomCode(); if(!room) return;
-    const r = await provider.pin(room, id, !it.pin, pinClearIds(items, id)).catch(() => null);
+    const r = await provider.pin(room, id, !it.pin).catch(() => null);
     if(!(r && r.ok)) failed(r);
+    else afterWrite();
   }
 
   /* 단추 하나 — 화면 조각의 data-act 이름과 같다(검사가 직접 부른다) */
@@ -307,7 +311,7 @@ function createChatNotice(deps){
   return { start, stop, open, close, isActive, available, hint, count, submit, paint, onChange, act };
 }
 
-const api = Object.freeze({ TEXT_MAX, SLOT_COUNT, SLOTS, NOTICE_TAB, NOTICE_TAB_NAME, list, pinnedOf, cleanText, pinClearIds, timeText, pinHtml, itemHtml, listHtml, createChatNotice });
+const api = Object.freeze({ TEXT_MAX, NOTICE_TAB, NOTICE_TAB_NAME, list, pinnedOf, cleanText, timeText, pinHtml, itemHtml, listHtml, createChatNotice });
 if(typeof window !== 'undefined') window.TwChatNotice = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
