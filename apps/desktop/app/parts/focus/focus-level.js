@@ -35,7 +35,6 @@ const focusApi = deps.focusApi;   // focus-api.js createFocusApi — 진척과 �
 const focusStore = deps.focusStore;   // 계정 칸 get/set/remove(shared/account-store.js)
 const notifyError = deps.notifyError;   // TwErrorCodes.notify
 const serverNow = deps.serverNow;   // () => 서버 시각 ms | null(모름) — realtime 연결의 ready.now 로 맞춘 시계(rt-hub). PC 시계로 대신하지 않는다
-const onFocusAdded = deps.onFocusAdded;   // 📊 쌓인 초를 알린다(시크릿룸 집중 기록 올리기 — room-focus-sync.js)
 const rtOnMessage = deps.rtOnMessage;   // (type, fn) => 해제 함수 — realtime 허브 onMessage
 const toast = deps.toast;
 const wdDraftDef = deps.wdDraftDef;   // 읽는 함수
@@ -47,8 +46,7 @@ function addFocusSeconds(sec){
   if(!_focusTotalStarted()) return;   // 계정 확인 전 — 쌓지도 쓰지도 않는다
   addFocusToday(sec);
   setFocusSessionSec(_focusSessionSec() + (sec));
-  progress.addSeconds(sec);   // 서버에 올릴 몫(미전송분)으로 — 레벨 · 별은 서버가 준 값이다
-  onFocusAdded(sec);   // 📊 시크릿룸 집중 기록(room-focus-sync.js) — 진척에 넣은 뒤에 알린다
+  progress.addSeconds(sec);   // 서버에 올릴 몫(미전송분)으로 — 레벨 · 별은 서버가 준 값이다(시크릿룸 방 기록도 같은 요청 · focus-progress.js)
 }
 /* ★ 레벨 · 회차 · 별 색은 서버 값이다(focus-progress.js). 해금 레벨은 서버 레벨(999 에서 멈춤) · 표시용 «이번 바퀴» 레벨과 별은 myFocusShow.
    받기 전 · 받는 중 · 못 받았으면 null(모름 — 레벨 1 로 치지 않는다 · B-1128-2). 화면에 적는 이름 shownFocusLevel 도 같은 값이다. */

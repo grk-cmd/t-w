@@ -1,5 +1,5 @@
 /* focus-api.js — ⏱ 포커스 · 👑 달성표 · 📱 폰 연결 api provider (검사 sim-focus-api.js)
-   책임: 내 진척 읽기(GET /v2/me/focus) · 집중 시간 올리기(POST …/accruals) · 별 색(PATCH /v2/me/focus) ·
+   책임: 내 진척 읽기(GET /v2/me/focus) · 집중 시간 올리기(POST …/accruals — 시크릿룸 안이면 POST /v2/rooms/{방}/focus/accruals 한 곳으로) · 별 색(PATCH /v2/me/focus) ·
      달성표 한 주 읽기(GET …/challenges/{주} · 이번 주는 …/current) · 한 벌 저장(PUT) · 오늘 달성(POST …/challenges/today) · 보상 칸 받기(POST …/{주}/rewards/{칸}) ·
      폰 키 만들기 · 끊기(POST · DELETE …/mobile-link). 서버 모양을 화면이 쓰는 모양으로 맞추는 곳은 여기뿐이다(날 경계 dayEndsAt 은 ms).
    신원: 늘 토큰의 «나» — 본문에 내 코드 · 레벨 · 양을 싣지 않는다(레벨 · 회차 · 보상 양은 서버가 센다).
@@ -7,7 +7,8 @@
          warn(...a)(진단 로그)
    내보냄: createFocusApi(deps) → {
      fetchProgress(uid) → Promise<{ totalSec, level, cycle, cycleLevel, starColor, today }> — 못 읽으면 던진다. today = { day, isoWeek, dayEndsAt(ms) }(서버 «오늘» · 06:00 한국 경계)
-     accrue(uid, deltaSec) → Promise<{ status, progress?, acceptedSec?, err? }> — deltaSec 는 1 ~ 604800 정수(아니면 요청 없이 failed)
+     accrue(uid, deltaSec, room?) → Promise<{ status, progress?, acceptedSec?, roomAcceptedSec?, err? }> — deltaSec 는 1 ~ 604800 정수(아니면 요청 없이 failed).
+       room(시크릿룸 코드)이 있으면 그 방 endpoint 로 보낸다 — 서버가 내 집중을 쌓고 받아들인 초만 방 기록에 더한다(같은 초를 두 길로 보내지 않는다 · 답 모양은 같고 roomAcceptedSec 가 더 있다)
      setStarColor(uid, starColor) → Promise<{ status, progress?, err? }>
      fetchChallenge(uid, isoWeek) → Promise<달성표 한 벌> — isoWeek 가 없으면 이번 주(서버 시계). 못 읽으면 던진다(PREMIUM_REQUIRED 포함 — failOf 로 가른다)
      saveChallenge(uid, isoWeek, body) → Promise<{ status, challenge?, err? }> — body 는 editBody 가 모양을 맞춘다
@@ -35,6 +36,7 @@ const PATHS = Object.freeze({
   today: BASE + '/challenges/today',
   reward: (week, slot) => BASE + '/challenges/' + enc(week) + '/rewards/' + enc(slot),
   mobileLink: BASE + '/mobile-link',
+  roomAccruals: (room) => '/v2/rooms/' + enc(room) + '/focus/accruals',
 });
 /* 서버 상한과 같은 값 — 넘기면 서버가 FOCUS_INVALID_DELTA 로 거절한다 */
 const LIMITS = Object.freeze({ DELTA_MIN: 1, DELTA_MAX: 604800 });
@@ -163,12 +165,16 @@ function createFocusApi(deps){
       if(!p) throw shapeError();
       return p;
     },
-    async accrue(uid, deltaSec){
+    async accrue(uid, deltaSec, room){
       if(!Number.isInteger(deltaSec) || deltaSec < LIMITS.DELTA_MIN || deltaSec > LIMITS.DELTA_MAX) return failed(Object.assign(new Error(BAD_DELTA_CODE), { code: BAD_DELTA_CODE, kind: 'request' }));
-      const r = await progressWrite(uid, '집중 시간 올리기', (o) => authed.post(PATHS.accruals, { deltaSec }, o));
+      const path = room ? PATHS.roomAccruals(room) : PATHS.accruals;
+      const r = await progressWrite(uid, '집중 시간 올리기', (o) => authed.post(path, { deltaSec }, o));
       if(r.status !== 'ok') return r;
       const accepted = nat(r.data.acceptedSec);
-      return accepted === undefined ? failed(shapeError()) : { status: 'ok', progress: r.progress, acceptedSec: accepted };
+      if(accepted === undefined) return failed(shapeError());
+      if(!room) return { status: 'ok', progress: r.progress, acceptedSec: accepted };
+      const roomAccepted = nat(r.data.roomAcceptedSec);
+      return roomAccepted === undefined ? failed(shapeError()) : { status: 'ok', progress: r.progress, acceptedSec: accepted, roomAcceptedSec: roomAccepted };
     },
     async setStarColor(uid, starColor){
       const r = await progressWrite(uid, '별 색 바꾸기', (o) => authed.patch(PATHS.progress, { starColor }, o));

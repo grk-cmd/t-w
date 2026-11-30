@@ -77,7 +77,7 @@
 | **sim-leave-flush.js** | 373 | **8fd3174b9f8d** |
 | **sim-session.js** | 221 | **2c15ae27f8ba** |
 | **sim-session-baseline.js** | 190 | **74b2c6d83b60** |
-| **smoke.js** | 910 | **9c67405a9f45** |
+| **smoke.js** | 908 | **e2843d3a6f36** |
 | **sim-account-switch.js** | 291 | **2da40257ef5d** |
 | **sim-admin-rules.js** | 408 | **cae4fc4cb38a** || · 아래 칸 · 쓰기 없음** · **개정 163 1절 관리자 서버 봇(apiBots) — admins · licenses 읽기만 · 봇 명단 잠김** · **개정 129 7절 할 일 공용 메모(adminTodoNote) — 관리자만 · rev + 1 · 0~2000자 · 서버 시각** · **개정 127 7절 할 일 종류(type) feat · bug · 없어도 됨** · **개정 126 1절 config/releaseAnswerTpl 관리자만 · 7절 릴리스 답변 템플릿 1~1000자 글자 · 지우기 관리자만 · 읽기 관리자만** · **개정 123 7절 할 일 릴리스 버전(release) 모양 · 20자 · 없어도 됨** · **개정 118 7절 관리자 할 일(adminTodos) — 관리자만 · rev + 1 만(덮어쓰기 막기) · 작업자는 관리자 uid · 제보 id 모양 · 관리자 이름(adminNames) 본인 칸만** · **개정 99 1절 metrics/improvements 관리자 쓰기 · 모양(버전 · 제목 · 항목 20개 · 적용 일수 0~30)** · **개정 95 1절 config/bugDailyMax 관리자만** · **개정 87 1절 config/minAppVer 관리자만** · **2026-10-08 1절 bugBoard/ans/pub · ans/prv 관리자만 · 2절 버그제보 글쓰기(본인 uid · 본인 코드 · 새 글만) · 👍 본인 표시 하나** · **2026-10-07 3절 metrics(접속 지표) 읽기 관리자만 · 쓰기 규칙 없음** · **2026-10-06 1절 inboxBroadcastMeta 관리자만** · **2026-10-06 1절 catalogMeta/$kind 관리자만** · **2026-10-05 6절 관리자 작업 기록(adminLog) — 규칙식을 굴려 관리자만 · 새로 쓰기만 · by · 서버 시각 · 길이 · 90일 지난 것만 지우기 · invites 목록 관리자 읽기(issuedBy 색인) · 코드 하나는 누구나** · **2026-10-04 licenseRequests 친구코드(선택 · MATE/COZY 형식) · accountSnap 목록 관리자 읽기** · **2026-10-03 licenseRequests 새 신청만 · userCount +1 만** · **개정 55 licenses 목록 관리자만 · 키 하나 읽기** |
 | **sim-char-core-load.js** | 89 | **d14b110c4f57** |
@@ -323,7 +323,7 @@
 | **sim-myhome-edit.js** | 629 | **d421148f0d5e** |
 | **sim-room-invite-ui.js** | 436 | **6f703fd83f71** |
 | **sim-focus-log.js** | 333 | **20b5a9e9421e** |
-| **sim-focus-progress.js** | 458 | **e4ab2e4c9282** |
+| **sim-focus-progress.js** | 490 | **7d9a099e6832** |
 | **sim-chat-window.js** | 582 | **ed81ac970c31** |
 | **sim-api-client.js** | 773 | **af34ec9434bc** |
 | **sim-api-health.js** | 119 | **be737b72fd9a** |
@@ -391,7 +391,7 @@
 | **sim-ride-bench.js** | 393 | **4d39540f8412** |
 | **sim-part-paint.js** | 94 | **1ecb09b09d58** |
 | **sim-wd-pic-help.js** | 101 | **d07f53e740ca** |
-| **sim-focus-level.js** | 179 | **a686c5085763** |
+| **sim-focus-level.js** | 179 | **9dd0c37ad836** |
 | **sim-chat-ui.js** | 126 | **875c6fad360f** |
 | **sim-license-gate.js** | 474 | **b87b8f83ac3c** |
 | **sim-account.js** | 174 | **bee6deb0f7c1** |
@@ -464,7 +464,7 @@
 | **sim-global-names.js** | 237 | **fa80a2b971d3** |
 | **sim-guestbook-api.js** | 254 | **46d4d8032f1f** |
 | **sim-guestbook-feed.js** | 403 | **7f4503099774** |
-| **sim-focus-api.js** | 192 | **4400d38d16d1** |
+| **sim-focus-api.js** | 212 | **fd8bf62c3632** |
 | **sim-guestbook-wiring.js** | 298 | **8b8991d46863** |
 | **sim-dep-cycles.js** | 268 | **41f1a736977c** |
 | **sim-domain-calls.js** | 158 | **024eb694b476** |
@@ -475,7 +475,7 @@
 | **sim-launcher-state.js** | 91 | **26912637390e** |
 | **sim-account-state.js** | 117 | **c9d55176caa3** |
 | **sim-nav.js** | 91 | **27ffd1e7cdaa** |
-| **sim-server-features.js** | 171 | **552919d1886b** |
+| **sim-server-features.js** | 172 | **c6aa0fd4ef4d** |
 | **sim-app-boot.js** | 311 | **661f330218fa** |
 | **sim-away-start.js** | 120 | **b9010d0eee8e** |
 | **sim-user-local.js** | 207 | **b34ec3227153** |
@@ -599,8 +599,7 @@
 예전엔 판이 여럿(49·1 · 58·1 · 60·0 · 말뿐인 65·0)이었다. 지금 정본은 **위 표의 해시 한 줄**뿐이다 —
 초록 · 빨강 개수는 여기 적지 않는다(검사가 늘면 어긋난다). 계보는 `git log -- checks/sim-sysinput.js`.
 | **sim-chat-notice.js** | 349 | **a3e55a7ec8c1** |
-| **sim-room-focus.js** | 225 | **5aae10ce337f** |
-| **sim-chat-focus.js** | 198 | **15f464551678** |
+| **sim-chat-focus.js** | 269 | **035dd476b21d** |
 | **sim-theme-custom.js** | 240 | **3acca340e7e2** |
 | **sim-font-choice.js** | 133 | **d24d6da03c92** |
 | **sim-mallang-sent.js** | 76 | **47c8eaaf32fa** |

@@ -8,6 +8,7 @@
    ・5절: 계정 바뀜 — reset 뒤 늦은 답(GET · 올리기 · 별 색)은 아무것도 안 바꾼다 · A 로 읽고 B 로 바뀐 뒤 쓰기 → 요청 0(진짜 focus-api)
    ・6절: 별 색 — 바로 보이고 · 한 줄 · 실패하면 이전 색 + E-FOCUS-03 · 받기 전 · 팔레트 밖은 거절
    ・7절: 읽기 — 해금 레벨 = 서버 레벨 · 별 모양 · 레벨 막대용 합계(받기 전 null) · 로그아웃 올리기 · 앱 끄기 · 옛 누적 올리기
+   ・7-2절: 쌓는 곳(#1099) — 시크릿룸 안이면 방 endpoint 한 곳 · 아니면 /v2/me · 한 요청은 한 곳(같은 초가 두 길로 안 감) · 곳이 바뀌면 앞 몫은 앞 곳으로 · 방 안은 60초 칸
    ・8절: 배선 — app.js · html · smoke
    ・9절: mutation test */
 'use strict';
@@ -40,12 +41,12 @@ const load = (src, timers) => { const w = {}; new Function('window', 'module', '
 /* 한 판 — 손으로 푸는 가짜 서버 경로 · 가짜 계정 칸 · 가짜 세션 */
 function world(S, o){
   o = o || {};
-  const W = { gets: [], accrues: [], patches: [], notes: [], diags: [], recoverFns: [], days: [], store: new Map(), storeWrites: 0, resets: [], quit: [], timers: 0, resetApi: 0 };
+  const W = { gets: [], accrues: [], patches: [], notes: [], diags: [], recoverFns: [], days: [], store: new Map(), storeWrites: 0, resets: [], quit: [], timers: 0, resetApi: 0, room: null };
   if(o.pending) W.store.set('tw.focusPendingSec', String(o.pending));
   const defer = () => { const d = {}; d.p = new Promise((res, rej) => { d.res = res; d.rej = rej; }); return d; };
   const focusApi = {
     fetchProgress: (uid) => { const d = defer(); W.gets.push(Object.assign(d, { uid })); return d.p; },
-    accrue: (uid, n) => { const d = defer(); W.accrues.push(Object.assign(d, { uid, n })); return d.p; },
+    accrue: (uid, n, room) => { const d = defer(); W.accrues.push(Object.assign(d, { uid, n, room: room === undefined ? null : room })); return d.p; },
     setStarColor: (uid, c) => { const d = defer(); W.patches.push(Object.assign(d, { uid, c })); return d.p; },
     reset: () => { W.resetApi++; },
   };
@@ -59,6 +60,7 @@ function world(S, o){
     note: (line) => W.diags.push(line),
     health: { onRecover: (fn) => { W.recoverFns.push(fn); } },
     createLoadState: loadLS(S.LS).createLoadState,
+    accrualRoom: () => W.room,
   });
   const session = { onReset: (fn) => W.resets.push(fn), setInterval: () => { W.timers++; }, setTimeout: () => { W.timers++; } };
   W.T = T; W.mod = mod; W.session = session;
@@ -380,6 +382,30 @@ async function judge(S){
   chk(W.accrues.length === 1 && W.accrues[0].n === 100, '  받으면 올린다'); await W.ok(W.accrues[0], okAcc(100, 100)); await lg3;
   W = world(S); chk((await W.mod.legacyAccrue(100)).ok === false && W.accrues.length === 0, '  시작 전에는 ok:false · 요청 0');
 
+  say('── 7-2. 쌓는 곳 — 시크릿룸 방 endpoint 한 곳(#1099)');
+  W = await world(S).up(0);
+  W.add(599); chk(W.accrues.length === 0, '방 밖 — 599초까지 0번(600초 칸)');
+  W.room = 'SCRT-AB12'; W.add(1);
+  chk(W.accrues.length === 1 && W.accrues[0].room === null && W.accrues[0].n === 599, '시크릿룸에 들어온 첫 초 — 방 밖에서 모은 599초를 /v2/me 로 먼저(방 기록에 안 섞인다)');
+  await W.ok(W.accrues[0], okAcc(599, 599));
+  chk(W.mod.unsentSec() === 1, '  들어온 뒤의 1초는 남는다');
+  W.add(58); chk(W.accrues.length === 1, '  방 안 — 59초까지 안 보냄');
+  W.add(1); chk(W.accrues.length === 2 && W.accrues[1].room === 'SCRT-AB12' && W.accrues[1].n === 60, '  방 안 — 60초 칸을 넘으면 방 endpoint 로 한 번(방 기록이 늦지 않게)');
+  await W.ok(W.accrues[1], Object.assign(okAcc(659, 60), { roomAcceptedSec: 60 }));
+  chk(W.accrues.every((a) => a.room === null || a.room === 'SCRT-AB12') && W.accrues.filter((a) => a.room === null).reduce((s, a) => s + a.n, 0) + W.accrues.filter((a) => a.room).reduce((s, a) => s + a.n, 0) === 659, '  보낸 초의 합 = 쌓은 초(659) — 한 초도 두 길로 가지 않는다');
+  W.add(30); W.room = null; W.add(1);
+  chk(W.accrues.length === 3 && W.accrues[2].room === 'SCRT-AB12' && W.accrues[2].n === 30, '방을 나간 첫 초 — 방 안에서 모은 30초는 방 endpoint 로 먼저');
+  await W.ok(W.accrues[2], okAcc(689, 30));
+  W.mod.focusEnded(); chk(W.accrues.length === 3, '  나간 뒤 1초는 60초가 안 돼 집중 끝에도 안 보냄');
+  W.add(599); chk(W.accrues.length === 4 && W.accrues[3].room === null, '  방 밖에서는 다시 600초 칸 · /v2/me');
+  { const W2 = await world(S).up(0); W2.room = 'SCRT-AB12'; W2.add(30); W2.room = 'SCRT-ZZ99'; W2.add(1);
+    chk(W2.accrues.length === 1 && W2.accrues[0].room === 'SCRT-AB12', '시크릿룸을 옮기면 앞 방 몫은 앞 방으로'); }
+  { const W3 = await world(S).up(0); W3.room = 'SCRT-AB12'; W3.add(60); W3.add(10);
+    W3.mod.flushPending(); await flush(); await W3.ok(W3.accrues[0], okAcc(60, 60)); await flush();
+    chk(W3.accrues.length === 2 && W3.accrues.every((a) => a.room === 'SCRT-AB12'), '  한 줄 규칙 — 보내는 중에 쌓인 몫도 같은 곳으로(두 길로 나뉘지 않는다)'); }
+  { const W4 = await world(S, { pending: 120 }).up(0); W4.room = 'SCRT-AB12';
+    chk(W4.accrues.length === 1 && W4.accrues[0].room === null, '켤 때 남은 몫(지난번 PC 칸)은 /v2/me 로(어느 방 몫인지 모른다)'); }
+
   say('── 8. 배선');
   const A = S.APP;
   const mk = (A.match(/const focusProgressMod = TwFocusProgress\.createFocusProgress\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
@@ -394,6 +420,7 @@ async function judge(S){
   chk(iLs > 0 && iLs < iP && /health: TwApi\.health,/.test(mk) && /createLoadState: TwLoadState\.createLoadState,/.test(mk) && /PRELOAD\.push\('load-state\.js'\)/.test(S.SMOKE),
     'html · smoke — load-state.js 를 focus-progress.js 앞에 · app.js 가 받기 틀 · API 복귀 알림(TwApi.health)을 넘긴다');
   chk(/PRELOAD\.push\('focus-progress\.js'\)/.test(S.SMOKE), 'smoke — PRELOAD');
+  chk(/accrualRoom: \(\)=>\{ const r = Presence\.roomCode\(\); return \(TwServerFeatures\.on\('chatFocus'\) && TwRoomState\.isSecretCode\(r\)\) \? r : null; \},/.test(mk), 'app.js — 쌓는 곳은 #집중 기능이 켜졌고 시크릿룸일 때만 그 방');
   chk(!/setInterval|setTimeout/.test(S.MOD.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')), '모듈에 타이머 코드가 없다(주기 · 재시도 없음)');
 }
 
@@ -440,6 +467,11 @@ async function judge(S){
     ['MOD', "    setServerDay(prog.today);", "", '서버 날을 안 넘김'],
     ['APP', "focusLevel: (code, me, session)=>{ focusProgressMod.startFocus(code, me, session); focusLevelMod.startMobile(code, me, session); },", "focusLevel: ()=>{},", '앱 켜는 차례가 시작을 안 부름'],
     ['HTML', '<script src="parts/focus/focus-progress.js"></script>', '', 'html 에 안 실음'],
+    ['MOD', "const r = await focusApi.accrue(code, sent, route);", "const r = await focusApi.accrue(code, sent, accrualRoom());", '보낼 때 지금 방으로(모은 곳이 아니라)'],
+    ['MOD', "if(loadOf() === 'ready' && unsent() >= 1){ send(); switched = true; }", "", '곳이 바뀌어도 앞 몫을 먼저 안 보냄(방 밖 시간이 방에 섞임)'],
+    ['MOD', "    const step = route ? ROOM_SEND_STEP_SEC : SEND_STEP_SEC;", "    const step = SEND_STEP_SEC;", '방 안에서도 600초 칸(방 기록이 10분 늦음)'],
+    ['MOD', "      route = here;\n", "", '곳을 안 바꿈(방 endpoint 로 안 감)'],
+    ['MOD', "    if(switched){ changed(); return; }", "", '곳이 바뀐 초에 새 곳으로 1초짜리가 바로 따라감'],
   ];
   const caught = [];
   for(const [where, from, to, what] of BREAKS){

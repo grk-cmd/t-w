@@ -85,6 +85,7 @@
 | `E-MH-24` | 그림을 올리지 못했어요 | `myhome/myhome-store.js` · `myhome/bookmark.js` — 그림 올리기 실패(사진 · 스티커 · 배경 · 디자인 · 책등 · IMAGE_UPLOAD 올리기 전 걸러냄 포함) |
 | `E-CHAT-06` | 공지를 저장하지 못했어요 — 잠시 뒤에 다시 해 주세요 | `chat/chat-notice.js` — 시크릿룸 #공지 탭에서 공지 쓰기 · 고치기 · 지우기 · 고정이 서버에 안 닿음 |
 | `E-CHAT-07` | 집중 기록을 지우지 못했어요 — 잠시 뒤에 다시 해 주세요 | `chat/chat-focus.js` — 시크릿룸 #집중 탭에서 «내 기록 지우기» 가 서버에 안 닿음 |
+| `E-CHAT-08` | 집중 기록 설정을 바꾸지 못했어요. 잠시 뒤에 다시 해 주세요 | `chat/chat-focus.js` · 시크릿룸 #집중 탭에서 «이 방 기록에 올리기» 켜고 끄기(`PUT /v2/rooms/{방}/focus/me`)가 서버에 안 닿음 |
 | `E-BUG-08` | 임시저장하지 못했어요 — 이 PC 의 저장 공간을 확인해 주세요 | `support/bug-board-ui.js` — 버그 제보 📝 임시저장(localStorage `tw.bugDrafts` 쓰기 실패) |
 | `E-ROOM-01` | 방 목록을 불러오지 못했어요 | `room/room-entry.js` — 랜덤 참여 · 갈아타기(`findRandomRooms`) |
 | `E-ROOM-02` | 방을 옮기지 못했어요 | `room/room-entry.js` — 갈아타기 뒤 방 밖에 남음 |

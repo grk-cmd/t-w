@@ -1,9 +1,11 @@
-/* sim-chat-focus.js — 📊 시크릿룸 #집중 탭(방 전체 집중 기록 · 오늘 / 이번 주 · 사람별 순위)
-   ・1절: 순수 규칙 — 주 시작(월요일) · 통계(오늘 · 이번 주 · 누적 · 합친 초 · 틀린 칸 버림) · 순위(기준 · 동점) · 12주 합치기 계획 · 시간 글자
-   ・2절: 화면 조각 — 남이 쓴 이름은 escape · 불러오는 중 / 실패 / 없음 · 내 줄 · 막대 · 지우기 확인
-   ・3절: 컨트롤러(가짜 DOM · 가짜 provider) — 열 때만 구독 · 올리기 켜기 · 순위 기준 · 내 기록 지우기(실패는 E-CHAT-07) · 12주 합치기 한 번 · 쓸 곳 없음 · 방이 바뀜 · 시크릿룸이 아니면 없음
-   ・4절: 연결 — 채팅 모듈 · html · 에러 번호 · 모듈이 채팅 / 서버를 직접 안 부름
-   ・5절: mutation test
+/* sim-chat-focus.js — 📊 시크릿룸 #집중 탭(방 전체 집중 기록 · 오늘 / 이번 주 · 사람별 순위) · 서버 provider(focus/room-focus-api.js)
+   ・1절: 순수 규칙 — 통계(서버 줄 합 · 0 인 사람 뺌 · 이름 없음 · 20자) · 순위(기준 · 동점) · 시간 글자
+   ・2절: 화면 조각 — 남이 쓴 이름은 escape · 불러오는 중 / 실패 / 없음 · 켬 표시 모름이면 체크칸 잠김 · 내 줄 · 막대 · 지우기 확인
+   ・3절: 컨트롤러(가짜 DOM · 가짜 provider · 가짜 타이머) — 열 때만 읽기 · 60초마다 다시 · 닫으면 멈춤 · 켜기 · 끄기(서버 값) · 지우기 ·
+     실패 번호(E-CHAT-07 · E-CHAT-08 · 공통 번호 · 규칙 말) · 늦은 답 · 방이 바뀜 · 시크릿룸이 아니면 없음 · 옛 켬 표시 옮기기(tw.roomFocus.*)
+   ・4절: provider(진짜 room-focus-api.js · 가짜 api 통로 · 진짜 api-errors.js) — 경로 · 메서드 · 본문 · 서버 모양 → 화면 모양 · 오류 갈래
+   ・5절: 연결 — 채팅 모듈 · html · smoke · app.js · server-features(켜짐) · 서버 endpoint 목록 · 에러 번호 · 옛 Firebase 파일이 없다
+   ・6절: mutation test
    [실행] node checks/run.js sim-chat-focus */
 'use strict';
 const fs = require('fs');
@@ -11,17 +13,18 @@ const path = require('path');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
-const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'apps/desktop/app/parts/' + f, 'apps/desktop/app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
+const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'apps/desktop/app/parts/' + f, 'apps/desktop/app/' + f, path.basename(f), path.join(__dirname, f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const SRC = {
-  mod: read('chat/chat-focus.js'), days: read('shared/room-focus-days.js'), safe: read('shared/safe-html.js'), state: read('room/room-state.js'),
+  mod: read('chat/chat-focus.js'), api: read('focus/room-focus-api.js'), errs: read('shared/api-errors.js'), safe: read('shared/safe-html.js'), state: read('room/room-state.js'),
   chatui: read('chat/chat-ui.js'), lock: read('chat/chat-lock.js'), html: read('desk-companion-prototype.html'), codes: read('shared/error-codes.js'),
+  app: read('app.js'), smoke: read('smoke.js'), feat: read('shared/server-features.js'), routes: read('server-routes.json'),
 };
 for (const k of Object.keys(SRC)) if (SRC[k] == null) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadWin = (src, win) => { new Function('window', 'module', src)(win, undefined); return win; };
 const SH = loadWin(SRC.safe, {}).TwSafeHtml;
-const DAYS = loadWin(SRC.days, {}).TwRoomFocusDays;
 const RS = loadWin(SRC.state, { _roomMetaCache: null }).TwRoomState;
 const tick = () => new Promise((res) => setImmediate(res));
+const ticks = async (n) => { for (let i = 0; i < (n || 4); i++) await tick(); };
 
 function mkEl(){
   const cls = new Set();
@@ -32,122 +35,187 @@ function mkEl(){
 }
 function mkDoc(){ const els = {}; ['chatFocus', 'chatWindow', 'chatInput'].forEach((id) => { els[id] = mkEl(); }); return { els, getElementById: (id) => els[id] || null }; }
 
-const TODAY = '20261113';   // 금요일 — 이번 주 월요일은 20261109
-const RAW = {
-  'MATE-1': { n: '꿀곰', d: { '20261113': 3600, '20261110': 1800, '20261101': 600 }, o: 7200 },
-  'MATE-2': { n: '<b>파니니</b>', d: { '20261113': 600, '20261108': 900 } },
-  'MATE-3': { n: ' ', d: { '20261112': 120 } },
-  'MATE-4': { n: '유령', d: {} },
-};
+const ROWS = [
+  { id: 'MATE-1', name: '꿀곰', today: 3600, week: 5400, total: 18000 },
+  { id: 'MATE-2', name: '<b>파니니</b>', today: 600, week: 600, total: 1500 },
+  { id: 'MATE-3', name: ' ', today: 0, week: 120, total: 120 },
+  { id: 'MATE-4', name: null, today: 0, week: 0, total: 0 },
+];
+const BOARD = (on) => ({ ok: true, board: { today: '2026-11-13', optedIn: !!on, rows: ROWS } });
 
 function mkCtl(src, o){
   o = o || {};
-  const doc = mkDoc(), calls = [], toasts = [], errors = [];
-  const cur = { room: o.room === undefined ? 'SCRT-AB12' : o.room, me: o.me === undefined ? 'MATE-1' : o.me, on: !!o.on };
-  let cb = null, unsubs = 0, subs = 0;
+  const doc = mkDoc(), calls = [], toasts = [], errors = [], timers = [];
+  const cur = { room: o.room === undefined ? 'SCRT-AB12' : o.room, me: o.me === undefined ? 'MATE-1' : o.me };
+  const store = Object.assign({}, o.store || {});
+  const pending = [];   // manual 이면 board 답을 손으로 푼다
   const provider = {
-    subscribe: (room, f) => { subs++; calls.push(['sub', room]); cb = f; return () => { unsubs++; }; },
-    compact: async (room, uid, plan) => { calls.push(['compact', room, uid, plan]); return { ok: true }; },
-    removeMine: async (room, uid) => { calls.push(['wipe', room, uid]); return o.failWipe ? { ok: false } : { ok: true }; },
+    board: (room) => { calls.push(['board', room]); if (o.manual) return new Promise((res) => pending.push(res)); return Promise.resolve(o.boardRes ? o.boardRes(room) : BOARD(o.on)); },
+    setOptedIn: async (room, on) => { calls.push(['opt', room, on]); return o.optRes ? o.optRes(on) : { ok: true, optedIn: on }; },
+    removeMine: async (room) => { calls.push(['wipe', room]); return o.wipeRes || { ok: true }; },
   };
-  const sync = { isOn: (r) => cur.on, setOn: (r, v) => { calls.push(['setOn', r, v]); cur.on = v; }, forgetName: (r) => { calls.push(['forget', r]); } };
-  const M = loadWin(src, { TwRoomFocusDays: DAYS }).TwChatFocus;
-  const c = M.createChatFocus({ document: doc, escHtml: SH.text, toast: (m) => toasts.push(m), getMyUserId: () => cur.me, roomCode: () => cur.room, roomState: RS, provider, sync, todayKey: () => o.today || TODAY, notifyError: (code) => errors.push(code), enabled: () => true });
+  const storage = { getItem: (k) => (k in store ? store[k] : null), removeItem: (k) => { calls.push(['rm', k]); delete store[k]; } };
+  const setTimer = (fn, ms) => { const id = { fn, ms, on: true }; timers.push(id); return id; };
+  const clearTimer = (id) => { if (id) id.on = false; };
+  const M = loadWin(src, {}).TwChatFocus;
+  const c = M.createChatFocus({ document: doc, escHtml: SH.text, toast: (m) => toasts.push(m), getMyUserId: () => cur.me, roomCode: () => cur.room, roomState: RS, provider, storage,
+    setTimer, clearTimer, notifyError: (code) => errors.push(code), apiErrors: { notify: (e) => errors.push('COMMON:' + (e && e.code)) }, enabled: () => true });
   let changes = 0; c.onChange(() => { changes++; });
-  return { c, M, doc, calls, toasts, errors, cur, push: (raw) => cb(raw), counts: () => ({ subs, unsubs }), changes: () => changes };
+  const live = () => timers.filter((x) => x.on);
+  const fire = () => { const l = live(); l.forEach((x) => { x.on = false; x.fn(); }); return l.length; };
+  return { c, M, doc, calls, toasts, errors, cur, store, pending, live, fire, changes: () => changes, h: () => doc.els.chatFocus.innerHTML };
 }
 
 async function judge(S){
   const out = [];
   const t = (ok, msg) => out.push([!!ok, msg]);
   try {
-    const M = loadWin(S.mod, { TwRoomFocusDays: DAYS }).TwChatFocus;
-    /* ── 1절 순수 규칙 ── */
-    const st = M.stats(RAW, TODAY);
+    const M = loadWin(S.mod, {}).TwChatFocus;
+    /* ── 1절 ── */
+    const st = M.stats(ROWS);
     const byId = Object.fromEntries(st.rows.map((r) => [r.id, r]));
-    t(byId['MATE-1'].today === 3600 && byId['MATE-1'].week === 5400 && byId['MATE-1'].total === 3600 + 1800 + 600 + 7200, '통계 — 오늘 · 이번 주(월~오늘) · 누적(날 칸 + 합친 초 o)');
-    t(byId['MATE-2'].week === 600 && byId['MATE-2'].total === 1500, '  이번 주 앞날(일요일 20261108)은 주에 안 들어가고 누적에만');
-    t(byId['MATE-3'].name === '이름 없음' && !byId['MATE-4'], '  이름이 비면 «이름 없음» · 기록이 0 인 사람은 줄에서 뺀다');
-    t(st.roomTotal === 13200 + 1500 + 120 && st.roomToday === 4200 && st.roomWeek === 5400 + 600 + 120, '  방 전체 — 누적 · 오늘 · 이번 주 합');
-    const bad = M.stats({ a: { n: 'x', d: { '20261113': -5, '20261112': 90000, 'x': 5, '2026-11-11': 5, '20261111': '5', '20261110': 60 }, o: -3 }, b: null, c: 'z', d: { n: 'y', d: [1, 2], o: 'a' } }, TODAY);
-    t(bad.rows.length === 1 && bad.rows[0].total === 60 && bad.roomTotal === 60, '  모양이 틀린 값(음수 · 하루 상한 초과 · 이상한 키 · 문자 · 배열)은 버리고 읽는다');
-    { const fu = M.stats({ a: { n: 'x', d: { '20261113': 60, '20261114': 999 } } }, TODAY).rows[0];
-      t(fu.today === 60 && fu.week === 60 && fu.total === 1059, '  오늘보다 앞선 날(시계가 앞선 기기)은 오늘 · 이번 주에 안 세고 누적에만'); }
-    t(M.stats(null, TODAY).rows.length === 0 && M.stats('x', TODAY).roomTotal === 0, '  비었거나 이상한 서버 사본은 빈 통계');
-    t(M.stats({ a: { n: '가'.repeat(30), d: { '20261113': 5 } } }, TODAY).rows[0].name.length === 20, '  이름은 20자까지만 쓴다');
-    const r1 = M.rank(st.rows, 'today').map((r) => r.id).join();
-    t(r1 === 'MATE-1,MATE-2', '순위(오늘) — 큰 순 · 오늘 0 인 사람은 뺀다');
-    t(M.rank(st.rows, 'total').map((r) => r.id).join() === 'MATE-1,MATE-2,MATE-3' && M.rank(st.rows, 'week').map((r) => r.id).join() === 'MATE-1,MATE-2,MATE-3' && M.rank(st.rows, '???').map((r) => r.id).join() === 'MATE-1,MATE-2,MATE-3', '  누적 · 이번 주 · 모르는 기준은 이번 주');
+    t(st.rows.length === 3 && !byId['MATE-4'] && byId['MATE-3'].name === '이름 없음' && byId['MATE-1'].week === 5400, '통계 — 서버 줄 그대로 · 누적 0 인 사람은 뺀다 · 이름이 비면 «이름 없음»');
+    t(st.roomTotal === 18000 + 1500 + 120 && st.roomToday === 4200 && st.roomWeek === 5400 + 600 + 120, '  방 전체 — 누적 · 오늘 · 이번 주는 줄 합');
+    t(M.stats(null).rows.length === 0 && M.stats('x').roomTotal === 0 && M.stats([null, { id: 'z', total: 0 }]).rows.length === 0, '  비었거나 이상한 값은 빈 통계');
+    t(M.stats([{ id: 'a', name: '가'.repeat(30), today: 5, week: 5, total: 5 }]).rows[0].name.length === 20, '  이름은 20자까지만 쓴다');
+    t(M.rank(st.rows, 'today').map((r) => r.id).join() === 'MATE-1,MATE-2', '순위(오늘) — 큰 순 · 오늘 0 인 사람은 뺀다');
+    t(M.rank(st.rows, 'total').map((r) => r.id).join() === 'MATE-1,MATE-2,MATE-3' && M.rank(st.rows, '???').map((r) => r.id).join() === 'MATE-1,MATE-2,MATE-3', '  누적 · 모르는 기준은 이번 주');
     t(M.rank([{ id: 'b', name: '나', today: 5, week: 5, total: 5 }, { id: 'a', name: '가', today: 5, week: 5, total: 5 }], 'today').map((r) => r.id).join() === 'a,b', '  동점은 이름순');
-    t(M.compactPlan(RAW['MATE-1'], TODAY) === null, '합치기 — 12주(84일) 안의 날만 있으면 할 일 없음');
-    const cp = M.compactPlan({ d: { '20260820': 100, '20260821': 50, '20260101': 200, 'x': 9, '20260102': 90000 }, o: 1000 }, TODAY);
-    t(cp && cp.keys.sort().join() === '20260101,20260820' && cp.newO === 1300, '  84일보다 오래된 날(20260820 이전)만 · 기존 o 에 더한다 · 이상한 칸은 건드리지 않는다');
-    t(M.compactPlan({ d: { '20260821': 5 } }, TODAY) === null && M.compactPlan(null, TODAY) === null && M.compactPlan({}, TODAY) === null, '  경계 — 정확히 84일 전 날은 남긴다 · 비었으면 null');
-    t(M.fmtDur(0) === '0분' && M.fmtDur(59) === '0분' && M.fmtDur(60) === '1분' && M.fmtDur(3599) === '59분' && M.fmtDur(3600) === '1시간 00분' && M.fmtDur(43500) === '12시간 05분' && M.fmtDur(-5) === '0분' && M.fmtDur('x') === '0분', '시간 글자 — 분 단위 · 1시간부터 «n시간 mm분» · 이상한 값은 0분');
+    t(M.fmtDur(0) === '0분' && M.fmtDur(60) === '1분' && M.fmtDur(3600) === '1시간 00분' && M.fmtDur(43500) === '12시간 05분' && M.fmtDur(-5) === '0분' && M.fmtDur('x') === '0분', '시간 글자 — 분 단위 · 1시간부터 «n시간 mm분»');
+    t(M.POLL_MS === 60000, '다시 읽는 간격은 60초(서버 안내와 같다)');
 
-    /* ── 2절 화면 조각 ── */
-    const ui = { on: false, metric: 'week', delAsk: false, failed: false, loading: false, myId: 'MATE-1' };
+    /* ── 2절 ── */
+    const ui = { on: false, busy: false, metric: 'week', delAsk: false, failed: false, loading: false, myId: 'MATE-1' };
     const html = M.viewHtml(st, ui, SH.text);
-    t(/방 전체 누적/.test(html) && html.indexOf('4시간') < 0 === false || /cf-total-v/.test(html), '큰 글씨 «방 전체 누적» 이 맨 위');
-    t(!/<b>파니니/.test(html) && /&lt;b&gt;파니니/.test(html), '남이 쓴 이름은 escape 를 거친다(<b> 가 그대로 안 들어간다)');
+    t(/방 전체 누적/.test(html) && !/<b>파니니/.test(html) && /&lt;b&gt;파니니/.test(html), '이름은 escape 를 거친다 · 맨 위 «방 전체 누적»');
     t(/class="cf-row me"/.test(html) && (html.match(/class="cf-row/g) || []).length === 3, '내 줄은 me 표시 · 이번 주 기록이 있는 3명');
-    t(/data-m="week"[^>]*class="on"/.test(html) && !/data-act="toggle" checked/.test(html), '고른 기준(이번 주)이 켜져 있고 올리기는 꺼진 상태');
-    t(/data-act="toggle" checked/.test(M.viewHtml(st, Object.assign({}, ui, { on: true }), SH.text)), '  올리기를 켜면 체크됨');
-    t(/불러오는 중/.test(M.viewHtml(st, Object.assign({}, ui, { loading: true }), SH.text)) && !/cf-row/.test(M.viewHtml(st, Object.assign({}, ui, { loading: true }), SH.text)), '불러오는 중 — 줄 대신 안내');
-    t(/불러오지 못했어요/.test(M.viewHtml(st, Object.assign({}, ui, { failed: true }), SH.text)) && !/아직 .* 기록이 없어요/.test(M.viewHtml(st, Object.assign({}, ui, { failed: true }), SH.text)), '읽기 실패는 «없음» 이 아니라 «불러오지 못했어요»');
-    t(/아직 이번 주 기록이 없어요/.test(M.viewHtml(M.stats({}, TODAY), ui, SH.text)), '기록이 없으면 «아직 … 기록이 없어요»');
-    t(/data-act="wipe"/.test(html) && !/wipeok/.test(html) && /data-act="wipeok"/.test(M.viewHtml(st, Object.assign({}, ui, { delAsk: true }), SH.text)) && /data-act="cancel"/.test(M.viewHtml(st, Object.assign({}, ui, { delAsk: true }), SH.text)), '내 기록 지우기 — 눌러야 «정말?» 이 나온다(그 자리에서 확인)');
-    t(/올리기가 켜져 있어서 지운 뒤에도 다시 쌓여요/.test(M.viewHtml(st, Object.assign({}, ui, { delAsk: true, on: true }), SH.text)) && !/다시 쌓여요/.test(M.viewHtml(st, Object.assign({}, ui, { delAsk: true, on: false }), SH.text)), '  켜 둔 채 지우면 «지운 뒤에도 다시 쌓여요» 를 알린다(꺼져 있으면 말하지 않는다)');
-    t(/width:100%/.test(html) && /width:\d+%/.test(html) && !/width:NaN/.test(html), '막대 길이는 1등 대비 % 숫자');
+    t(!/data-act="toggle" checked/.test(html) && !/data-act="toggle"[^>]*disabled/.test(html), '켬 표시 false — 체크 안 됨 · 누를 수 있음');
+    t(/data-act="toggle" checked/.test(M.viewHtml(st, Object.assign({}, ui, { on: true }), SH.text)), '  true 면 체크됨');
+    const unk = M.viewHtml(st, Object.assign({}, ui, { on: null }), SH.text);
+    t(/data-act="toggle"[^>]*disabled/.test(unk) && !/data-act="toggle" checked/.test(unk), '  모름(null)이면 체크칸을 잠근다(꺼짐으로 치지 않는다)');
+    t(/data-act="toggle"[^>]*disabled/.test(M.viewHtml(st, Object.assign({}, ui, { busy: true }), SH.text)), '  보내는 중에도 잠근다');
+    t(/불러오는 중/.test(M.viewHtml(st, Object.assign({}, ui, { loading: true }), SH.text)) && /불러오지 못했어요/.test(M.viewHtml(st, Object.assign({}, ui, { failed: true }), SH.text)), '불러오는 중 · 못 불러옴은 «없음» 과 다르게');
+    t(/아직 이번 주 기록이 없어요/.test(M.viewHtml(M.stats([]), ui, SH.text)), '기록이 없으면 «아직 … 기록이 없어요»');
+    t(/data-act="wipeok"/.test(M.viewHtml(st, Object.assign({}, ui, { delAsk: true }), SH.text)) && /다시 쌓여요/.test(M.viewHtml(st, Object.assign({}, ui, { delAsk: true, on: true }), SH.text)) && !/다시 쌓여요/.test(M.viewHtml(st, Object.assign({}, ui, { delAsk: true, on: null }), SH.text)), '지우기 확인 · 켜 둔 채면 «다시 쌓여요»(모르면 말하지 않는다)');
+    t(/width:100%/.test(html) && !/width:NaN/.test(html), '막대 길이는 1등 대비 %');
 
-    /* ── 3절 컨트롤러 ── */
-    { const k = mkCtl(S.mod); t(k.c.available() && !k.c.isActive() && k.counts().subs === 0, '시크릿룸 — 탭은 있고 열기 전에는 구독하지 않는다(읽기 0)');
-      k.c.open(); const h = () => k.doc.els.chatFocus.innerHTML;
-      t(k.c.isActive() && k.counts().subs === 1 && k.doc.els.chatWindow.classList.contains('focus-mode') && /불러오는 중/.test(h()) && k.changes() >= 1, '열면 구독 1 · focus-mode · 응답 전에는 «불러오는 중» · 탭 줄 다시 그리기 알림');
-      k.push(RAW); t(/방 전체 누적/.test(h()) && /꿀곰/.test(h()), '  응답이 오면 그린다');
-      k.c.act('metric', 'today'); t(/data-m="today"[^>]*class="on"/.test(h()), '순위 기준 단추(오늘)');
-      k.c.act('metric', '???'); t(/data-m="today"[^>]*class="on"/.test(h()), '  모르는 기준은 무시');
-      k.c.act('toggle', true); t(k.calls.some((c) => c[0] === 'setOn' && c[1] === 'SCRT-AB12' && c[2] === true) && /data-act="toggle" checked/.test(h()), '올리기 켜기 — 이 방에만 · 화면에도 체크');
-      k.c.act('toggle', false); t(k.calls.filter((c) => c[0] === 'setOn').pop()[2] === false && !/data-act="toggle" checked/.test(h()), '  끄기');
-      const before = k.counts().subs; k.c.start(); t(k.counts().subs === before, '같은 방에서 start() 해도 구독이 겹치지 않는다');
-      k.cur.room = 'SCRT-ZZ99'; k.c.start(); t(k.counts().unsubs === 1 && k.counts().subs === 2 && k.calls.filter((c) => c[0] === 'sub').pop()[1] === 'SCRT-ZZ99', '방이 바뀌면 옛 방 구독을 풀고 새 방을 건다(보는 중이면)');
-      k.cur.room = 'WORK-AB12'; k.c.start(); t(!k.c.available() && !k.c.isActive() && k.counts().unsubs === 2 && !k.doc.els.chatWindow.classList.contains('focus-mode'), '시크릿룸을 벗어나면 구독 해제 · 보기 해제');
-      k.cur.room = 'SCRT-AB12'; k.c.open(); const n = k.changes(); k.c.close();
-      t(!k.c.isActive() && k.changes() > n && !k.doc.els.chatWindow.classList.contains('focus-mode') && k.counts().unsubs === 3, '닫으면 구독 해제 · 탭 줄 알림'); }
-    { const k = mkCtl(S.mod, { room: 'WORK-AB12' }); k.c.open();
-      t(!k.c.available() && !k.c.isActive() && k.counts().subs === 0, '시크릿룸이 아니면 열지 않는다(탭도 없다)'); }
-    { const k = mkCtl(S.mod); k.c.open(); k.push(null);
-      t(/불러오지 못했어요/.test(k.doc.els.chatFocus.innerHTML), '읽기 실패 — «불러오지 못했어요»'); k.c.close(); k.c.open();
-      t(k.counts().subs === 2, '  다시 열면 다시 건다'); }
+    /* ── 3절 ── */
+    { const k = mkCtl(S.mod);
+      t(k.c.available() && !k.c.isActive() && k.calls.length === 0, '열기 전에는 읽지 않는다(요청 0)');
+      k.c.open(); t(/불러오는 중/.test(k.h()) && k.doc.els.chatWindow.classList.contains('focus-mode') && k.changes() >= 1, '열면 focus-mode · «불러오는 중» · 탭 줄 알림');
+      await ticks();
+      t(k.calls.filter((c) => c[0] === 'board').length === 1 && /꿀곰/.test(k.h()) && !/data-act="toggle"[^>]*disabled/.test(k.h()), '  GET 한 번 · 그린다 · 켬 표시를 받아 체크칸이 풀린다');
+      t(k.live().length === 1 && k.live()[0].ms === 60000, '  보는 동안 60초 타이머 하나');
+      k.fire(); await ticks();
+      t(k.calls.filter((c) => c[0] === 'board').length === 2 && k.live().length === 1, '  60초가 지나면 다시 GET · 다음 타이머');
+      await k.c.act('toggle', true); await ticks();
+      t(JSON.stringify(k.calls.filter((c) => c[0] === 'opt')) === JSON.stringify([['opt', 'SCRT-AB12', true]]) && /data-act="toggle" checked/.test(k.h()), '켜기 — PUT optedIn=true · 서버 답으로 체크');
+      await k.c.act('toggle', false); t(!/data-act="toggle" checked/.test(k.h()), '  끄기');
+      k.c.act('metric', 'today'); t(/data-m="today"[^>]*class="on"/.test(k.h()), '순위 기준 단추');
+      const n = k.changes(); k.c.close();
+      t(!k.c.isActive() && k.live().length === 0 && k.changes() > n && !k.doc.els.chatWindow.classList.contains('focus-mode'), '닫으면 타이머 멈춤 · 보기 해제');
+      const b0 = k.calls.filter((c) => c[0] === 'board').length; k.fire(); await ticks();
+      t(k.calls.filter((c) => c[0] === 'board').length === b0, '  닫은 뒤에는 읽지 않는다'); }
+    { const k = mkCtl(S.mod, { optRes: () => ({ ok: false, code: '', err: new Error('net') }) }); k.c.open(); await ticks(); await k.c.act('toggle', true);
+      t(k.errors.join() === 'E-CHAT-08' && !/data-act="toggle" checked/.test(k.h()), '켜기가 닿지 못하면 E-CHAT-08 · 체크는 서버 값 그대로');
+      const k2 = mkCtl(S.mod, { optRes: () => ({ ok: false, code: 'CHAT_NOT_IN_ROOM', reason: '방에 들어와 있을 때만 바꿀 수 있어요' }) }); k2.c.open(); await ticks(); await k2.c.act('toggle', true);
+      t(k2.toasts.join() === '방에 들어와 있을 때만 바꿀 수 있어요' && k2.errors.length === 0, '  규칙 거절은 그 말(번호 없이)');
+      const k3 = mkCtl(S.mod, { optRes: () => ({ ok: false, code: 'TOO_MANY_REQUESTS', common: true, err: { code: 'TOO_MANY_REQUESTS' } }) }); k3.c.open(); await ticks(); await k3.c.act('toggle', true);
+      t(k3.errors.join() === 'COMMON:TOO_MANY_REQUESTS', '  공통 code 는 공통 번호(TwApiErrors.store.notify)'); }
+    { const k = mkCtl(S.mod, { boardRes: () => ({ ok: false, code: '' }) }); k.c.open(); await ticks();
+      t(/불러오지 못했어요/.test(k.h()) && /data-act="toggle"[^>]*disabled/.test(k.h()), '읽기 실패 — «불러오지 못했어요» · 켬 표시 모름이라 체크칸 잠김');
+      await k.c.act('toggle', true); t(k.calls.every((c) => c[0] !== 'opt'), '  모를 때 눌러도 서버에 보내지 않는다(모름으로 켜고 끄지 않는다)'); }
+    { let n = 0; const k = mkCtl(S.mod, { boardRes: () => (++n === 1 ? BOARD(true) : { ok: false, code: '' }) }); k.c.open(); await ticks(); k.fire(); await ticks();
+      t(/꿀곰/.test(k.h()) && !/불러오지 못했어요/.test(k.h()) && /data-act="toggle" checked/.test(k.h()), '  받은 뒤 다시 읽기가 실패하면 지난번 서버 값을 그대로 보인다(지우지 않는다)'); }
+    { const k = mkCtl(S.mod, { manual: true }); k.c.open(); await ticks(); k.fire(); await ticks();
+      k.pending[1](BOARD(true)); await ticks(); k.pending[0]({ ok: true, board: { today: 'x', optedIn: false, rows: [] } }); await ticks();
+      t(/꿀곰/.test(k.h()) && /data-act="toggle" checked/.test(k.h()), '늦게 온 앞 읽기의 답은 버린다(나중 답만)'); }
+    { const k = mkCtl(S.mod, { manual: true }); k.c.open(); await ticks(); k.cur.room = 'SCRT-ZZ99'; k.c.start(); await ticks();
+      k.pending[0](BOARD(true)); await ticks();
+      t(!/꿀곰/.test(k.h()) && k.calls.filter((c) => c[0] === 'board').pop()[1] === 'SCRT-ZZ99', '방이 바뀌면 새 방을 읽고 앞 방의 답은 버린다');
+      k.cur.room = 'WORK-AB12'; k.c.start();
+      t(!k.c.isActive() && k.live().length === 0, '  시크릿룸을 벗어나면 보기 · 타이머를 놓는다'); }
+    { const k = mkCtl(S.mod, { room: 'WORK-AB12' }); k.c.open(); await ticks();
+      t(!k.c.available() && !k.c.isActive() && k.calls.length === 0, '시크릿룸이 아니면 열지 않는다(요청 0)'); }
     { const k = mkCtl(S.mod); k.c.open(); const inp = mkEl(); inp.value = '쓰던 글';
-      t(k.c.submit(inp) === true && k.toasts.length === 1 && inp.value === '쓰던 글', '#집중 에서 Enter — 안내만 하고 채팅으로 안 보낸다 · 친 글은 그대로');
-      k.c.close(); t(k.c.submit(inp) === false, '  #집중 이 아니면 건드리지 않는다(채팅 그대로)');
-      t(/집중/.test(k.c.hint()), '  입력칸 안내문'); }
-    { const k = mkCtl(S.mod); k.c.open(); k.push(RAW); k.c.act('wipe'); t(/data-act="wipeok"/.test(k.doc.els.chatFocus.innerHTML) && k.calls.every((c) => c[0] !== 'wipe'), '내 기록 지우기 — 처음 눌러서는 지우지 않고 묻는다');
-      k.c.act('cancel'); t(!/wipeok/.test(k.doc.els.chatFocus.innerHTML), '  취소');
-      k.c.act('wipe'); k.c.act('wipeok'); await tick(); await tick();
-      t(k.calls.some((c) => c[0] === 'wipe' && c[1] === 'SCRT-AB12' && c[2] === 'MATE-1') && k.toasts.some((m) => /지웠/.test(m)) && k.errors.length === 0, '  확인하면 내 칸(내 id)만 지운다');
-      t(k.calls.some((c) => c[0] === 'forget' && c[1] === 'SCRT-AB12'), '  지운 뒤 올리기 모듈에 «이름 다시 쓰기» 를 알린다'); }
-    { const k = mkCtl(S.mod, { failWipe: true }); k.c.open(); k.push(RAW); k.c.act('wipe'); k.c.act('wipeok'); await tick(); await tick();
-      t(k.errors.join() === 'E-CHAT-07' && k.calls.every((c) => c[0] !== 'forget'), '  지우기가 서버에서 실패하면 E-CHAT-07(이름은 그대로 — 지워지지 않았으니)'); }
-    { const old = { 'MATE-1': { n: '꿀곰', d: { '20260101': 100, '20261113': 5 }, o: 50 }, 'MATE-2': { d: { '20260101': 999 } } };
-      const k = mkCtl(S.mod); k.c.open(); k.push(old); await tick(); k.push(old); await tick();
-      const cc = k.calls.filter((c) => c[0] === 'compact');
-      t(cc.length === 1 && cc[0][2] === 'MATE-1' && cc[0][3].newO === 150 && cc[0][3].keys.join() === '20260101', '12주 합치기 — 내 칸의 오래된 날만 · 구독이 여러 번 와도 한 번(남의 칸은 건드리지 않는다)');
-      const k2 = mkCtl(S.mod, { me: '' }); k2.c.open(); k2.push(old); await tick();
-      t(k2.calls.every((c) => c[0] !== 'compact'), '  내 id 가 없으면 합치지 않는다'); }
+      t(k.c.submit(inp) === true && k.toasts.length === 1 && inp.value === '쓰던 글' && !/[—–]/.test(k.toasts[0] + k.c.hint()), '#집중 에서 Enter — 안내만 · 친 글은 그대로 · 안내에 줄표 없음');
+      k.c.close(); t(k.c.submit(inp) === false, '  #집중 이 아니면 건드리지 않는다'); }
+    { const k = mkCtl(S.mod); k.c.open(); await ticks(); k.c.act('wipe'); t(/data-act="wipeok"/.test(k.h()) && k.calls.every((c) => c[0] !== 'wipe'), '지우기 — 처음엔 묻는다');
+      const b0 = k.calls.filter((c) => c[0] === 'board').length;
+      await k.c.act('wipeok'); await ticks();
+      t(JSON.stringify(k.calls.filter((c) => c[0] === 'wipe')) === JSON.stringify([['wipe', 'SCRT-AB12']]) && k.toasts.some((m) => /지웠/.test(m)) && k.calls.filter((c) => c[0] === 'board').length === b0 + 1, '  확인하면 DELETE …/focus/me(내 몫 · 경로에 사람 코드 없음) · 다시 읽는다'); }
+    { const k = mkCtl(S.mod, { wipeRes: { ok: false, code: '' } }); k.c.open(); await ticks(); k.c.act('wipe'); await k.c.act('wipeok');
+      t(k.errors.join() === 'E-CHAT-07', '  지우기가 닿지 못하면 E-CHAT-07'); }
+    /* 옛 켬 표시 옮기기 */
+    { const K = 'tw.roomFocus.MATE-1.SCRT-AB12';
+      const k = mkCtl(S.mod, { store: { [K]: '1', 'tw.roomFocus.MATE-1.SCRT-OTHR': '1' } }); await k.c.migrateOptIn();
+      t(JSON.stringify(k.calls.filter((c) => c[0] === 'opt')) === JSON.stringify([['opt', 'SCRT-AB12', true]]) && !(K in k.store) && ('tw.roomFocus.MATE-1.SCRT-OTHR' in k.store), '옛 켬 표시 — 지금 방 것만 PUT optedIn=true 한 번 · 되면 그 키를 지운다(다른 방 키는 그 방에 갈 때)');
+      await k.c.migrateOptIn(); t(k.calls.filter((c) => c[0] === 'opt').length === 1, '  지운 뒤에는 다시 보내지 않는다');
+      const k2 = mkCtl(S.mod, { store: { [K]: '1' }, optRes: () => ({ ok: false, code: 'CHAT_NOT_IN_ROOM' }) }); await k2.c.migrateOptIn();
+      t((K in k2.store) && k2.errors.length === 0 && k2.toasts.length === 0, '  방에 아직 안 잡혔으면(CHAT_NOT_IN_ROOM) 키를 두고 조용히 다음에(번호 없음)');
+      const k3 = mkCtl(S.mod, { store: { [K]: '1' }, optRes: () => ({ ok: false, code: 'LICENSE_SECRET_ROOM_NOT_FOUND' }) }); await k3.c.migrateOptIn();
+      t(!(K in k3.store), '  끝난 방이면 키를 지운다(옮길 곳이 없다)');
+      const k4 = mkCtl(S.mod, { store: { [K]: '0' } }); await k4.c.migrateOptIn();
+      t(!(K in k4.store) && k4.calls.every((c) => c[0] !== 'opt'), '  켜짐이 아닌 값은 보내지 않고 지운다');
+      const k5 = mkCtl(S.mod, { store: {} }); await k5.c.migrateOptIn();
+      t(k5.calls.length === 0, '  키가 없으면 요청 0');
+      const k6 = mkCtl(S.mod, { store: { 'tw.roomFocus.MATE-1.WORK-AB12': '1' }, room: 'WORK-AB12' }); await k6.c.migrateOptIn();
+      t(k6.calls.length === 0, '  시크릿룸이 아니면 아무것도 안 한다');
+      const k7 = mkCtl(S.mod, { store: { 'tw.roomFocus.MATE-9.SCRT-AB12': '1' } }); await k7.c.migrateOptIn();
+      t(k7.calls.length === 0, '  다른 계정의 키는 건드리지 않는다(내 id 의 키만)');
+      const k8 = mkCtl(S.mod, { store: { [K]: '1' }, on: true }); k8.c.open(); await ticks();
+      t(k8.calls[0][0] === 'opt' && k8.calls.filter((c) => c[0] === 'board').length === 1 && /data-act="toggle" checked/.test(k8.h()), '  탭을 열 때도 먼저 옮기고 그 뒤 읽는다(켬 표시가 서버 값으로 보인다)'); }
 
-    /* ── 4절 연결 ── */
+    /* ── 4절 provider ── */
+    const N = loadWin(S.api, {}).TwRoomFocusApi;
+    const ERRS = (() => { const m = { exports: {} }; new Function('window', 'module', S.errs)(undefined, m); return m.exports; })();
+    const err = (code, kind) => Object.assign(new Error(code), { code, kind: kind || 'request' });
+    function mkApi(o){
+      o = o || {}; const log = [], warns = [];
+      const ans = (v) => (v instanceof Error ? Promise.reject(v) : Promise.resolve(v));
+      const authed = { get: (p, opt) => { log.push(['GET', p, opt && opt.auth]); return ans(o.get); }, put: (p, b) => { log.push(['PUT', p, b]); return ans(o.put); }, del: (p) => { log.push(['DELETE', p]); return ans(o.del === undefined ? null : o.del); } };
+      return { api: N.createRoomFocusApi({ authed, errs: ERRS, warn: (...a) => warns.push(a) }), log, warns };
+    }
+    const SV = { today: '2026-11-30', optedIn: true, rows: [{ userCode: 'MATE-1', name: '꿀곰', todaySec: 60, weekSec: 120, totalSec: 600 }, { userCode: 'MATE-2', name: null, todaySec: 0, weekSec: 0, totalSec: 30 }, { userCode: '', todaySec: 1, weekSec: 1, totalSec: 1 }, { userCode: 'X', todaySec: -1, weekSec: 1, totalSec: 1 }, { userCode: 'Y', todaySec: 1, weekSec: 1 }] };
+    { const a = mkApi({ get: SV }); const r = await a.api.board('SCRT-AB12');
+      t(JSON.stringify(a.log[0]) === JSON.stringify(['GET', '/v2/rooms/SCRT-AB12/focus', true]) && r.ok && r.board.optedIn === true && r.board.today === '2026-11-30', 'provider 읽기 — 로그인 GET /v2/rooms/{방}/focus · 켬 표시 · 오늘');
+      t(r.board.rows.length === 2 && JSON.stringify(r.board.rows[0]) === JSON.stringify({ id: 'MATE-1', name: '꿀곰', today: 60, week: 120, total: 600 }) && r.board.rows[1].name === null, '  줄 { userCode, name, todaySec, weekSec, totalSec } → { id, name, today, week, total } · 모양이 틀린 줄(빈 코드 · 음수 · 빠진 칸)은 뺀다'); }
+    { const r1 = await mkApi({ get: { rows: [] } }).api.board('SCRT-AB12'), r2 = await mkApi({ get: { today: 'x', optedIn: 'yes', rows: [] } }).api.board('SCRT-AB12');
+      t(!r1.ok && !r2.ok && r1.code === 'SHAPE', '  봉투 모양이 틀리면(켬 표시가 불린이 아님 등) 실패 — 모름'); }
+    { const a = mkApi({ put: { optedIn: true } }); const r = await a.api.setOptedIn('SCRT-AB12', true);
+      t(JSON.stringify(a.log[0]) === JSON.stringify(['PUT', '/v2/rooms/SCRT-AB12/focus/me', { optedIn: true }]) && r.ok && r.optedIn === true, 'provider 켜기 — PUT …/focus/me { optedIn } · 서버 답의 값');
+      const b = mkApi({ put: { optedIn: false } }); await b.api.setOptedIn('SCRT-AB12', false); t(b.log[0][2].optedIn === false, '  끄기는 false'); }
+    { const a = mkApi(); const r = await a.api.removeMine('SCRT-AB12');
+      t(JSON.stringify(a.log[0]) === JSON.stringify(['DELETE', '/v2/rooms/SCRT-AB12/focus/me']) && r.ok, 'provider 지우기 — DELETE …/focus/me'); }
+    { const a = mkApi({ put: err('CHAT_NOT_IN_ROOM', 'auth') }); const r = await a.api.setOptedIn('SCRT-AB12', true);
+      t(!r.ok && r.code === 'CHAT_NOT_IN_ROOM' && !!r.reason && !r.common && a.warns.length === 1, '오류 — 기능 표(방에 없음)는 reason · console.warn');
+      const r2 = await mkApi({ put: err('AUTH_REQUIRED', 'auth') }).api.setOptedIn('SCRT-AB12', true);
+      t(r2.common === true && !r2.reason, '  공통 code 는 common');
+      const r3 = await mkApi({ del: err('BACKOFF', 'unavailable') }).api.removeMine('SCRT-AB12');
+      t(!r3.ok && !r3.reason && !r3.common, '  닿지 못함은 둘 다 없이(그 자리 번호)');
+      t(Object.values(N.REASONS).every((m) => !/[—–]/.test(m)), '  안내 말에 줄표가 없다'); }
+    { const a = mkApi(); t(!(await a.api.board('')).ok && !(await a.api.setOptedIn('', true)).ok && !(await a.api.removeMine('')).ok && a.log.length === 0, '  방 코드가 없으면 요청 0'); }
+    { const a = mkApi({ get: SV }); await a.api.board('A/B'); t(a.log[0][1] === '/v2/rooms/A%2FB/focus', '  경로의 방 코드는 인코딩한다'); }
+
+    /* ── 5절 연결 ── */
     const C = S.chatui;
-    t(/const chatFocus = deps\.chatFocus;/.test(C) && /chatFocus\.onChange\(\(\) => \{ _chatTabsRender\(\); _chatOffRefreshUI\(\); \}\)/.test(C) && /chatFocus\.start\(\);/.test(C) && /chatFocus\.stop\(\);/.test(C) && /if\(chatFocus\.submit\(\)\) return;/.test(C), '채팅 모듈 — 알림 걸기 · 창 열 때 · 닫을 때 · Enter 가 #집중 이면 전송 건너뜀');
-    t(/if\(t\.dataset\.tab === 'focus'\)\{ if\(chatNotice\.isActive\(\)\) chatNotice\.close\(\); chatFocus\.open\(\); return; \}/.test(C) && /if\(chatFocus\.isActive\(\)\) chatFocus\.close\(\);/.test(C) && /if\(id === 'notice' \|\| id === 'focus'\) return;/.test(C), '  탭 누르기 — 공지와 집중은 한 번에 하나 · 다른 탭을 누르면 둘 다 나온다 · 우클릭 메뉴 없음');
-    t(/chatFocus\.available\(\)[\s\S]{0,400}data-tab="focus"/.test(C) && /!noticeOn && !focusOn/.test(C) && C.indexOf('data-tab="notice"') < C.indexOf('data-tab="focus"'), '  탭 줄 — #공지 다음에 #집중 · 보는 동안 #일반 은 꺼진 표시');
-    t(/chatUiMod\._chatViewHint\(\) \|\| \(off \?/.test(S.lock), '채팅 잠금 — #공지 · #집중 이면 입력칸 안내문을 그에 맞게');
+    t(/chatFocus\.onChange\(\(\) => \{ _chatTabsRender\(\); _chatOffRefreshUI\(\); \}\)/.test(C) && /chatFocus\.start\(\);/.test(C) && /chatFocus\.stop\(\);/.test(C) && /if\(chatFocus\.submit\(\)\) return;/.test(C), '채팅 모듈 — 알림 · 창 열 때 · 닫을 때 · Enter 건너뜀');
+    t(/if\(id === 'notice' \|\| id === 'focus'\) return;/.test(C), '  #집중 은 우클릭 메뉴가 없다');
     const H = S.html;
-    t(/id="chatFocus"/.test(H) && H.indexOf('id="chatNotices"') < H.indexOf('id="chatFocus"') && /#chatWindow\.focus-mode \.chat-msgbox,[\s\S]*?\.chat-memberbar,[\s\S]*?\.chat-toolbar,[\s\S]*?\.chat-flyrow,[\s\S]*?\.chat-pin\{display:none !important;\}/.test(H) && /#chatWindow\.focus-mode \.chat-focus\{display:block;\}/.test(H) && /#chatWindow\.min \.chat-focus,/.test(H), 'html — #집중 본문 자리 · 보는 동안 대화 칸 숨김 · 접으면 숨김');
-    t(!/#[0-9a-fA-F]{3,8}\b/.test(H.slice(H.indexOf('.chat-focus{display:none'), H.indexOf('.chat-focus .cf-del button')).replace(/background:#fff;/, '')), '  #집중 스타일은 토큰만(색 코드 직접 쓰기 없음 — 흰 칸 #fff 한 곳은 대화 칸과 같다)');
-    t(/'E-CHAT-07': \{ msg: '[^']+', where: 'chat\/chat-focus\.js/.test(S.codes), '에러 번호 E-CHAT-07 이 표에 있다');
-    t(!/chat-ui|chat-lock|Presence|firebaseAPI|window\.firebase/.test(S.mod.replace(/\/\*[\s\S]*?\*\//g, '')), '집중 탭 모듈은 채팅 · 잠금 모듈 · Presence · firebaseAPI 를 직접 부르지 않는다(provider · deps 로만)');
+    t(/#chatWindow\.focus-mode \.chat-msgbox,/.test(H) && /#chatWindow\.min \.chat-focus,/.test(H), 'html — 보는 동안 대화 칸 숨김 · 접으면 숨김');
+    const iApi = H.indexOf('<script src="parts/focus/room-focus-api.js"'), iMod = H.indexOf('<script src="parts/chat/chat-focus.js"'), iApp = H.indexOf('<script src="parts/app.js"');
+    t(iApi > 0 && iMod > 0 && iApi < iApp && iMod < iApp && !/room-focus-net\.js|room-focus-sync\.js|room-focus-days\.js/.test(H) && !/room-focus-net|room-focus-sync|room-focus-days/.test(S.smoke) && /PRELOAD\.push\('room-focus-api\.js'\);/.test(S.smoke), '  provider · 탭 모듈이 app.js 보다 먼저 · 옛 Firebase 판 파일(net · sync · days)은 html · smoke 에 없다');
+    const A = S.app;
+    t(/provider: TwRoomFocusApi\.createRoomFocusApi\(\{ authed: TwApi\.authed, errs: TwApiErrors, warn: /.test(A) && /apiErrors: TwApiErrors\.store,/.test(A) && /storage: localStorage,/.test(A) && /setTimer: \(fn, ms\)=>setTimeout\(fn, ms\), clearTimer: \(id\)=>clearTimeout\(id\)/.test(A), 'app.js — #집중 provider 는 서버 · 공통 오류 · 옛 키용 저장소 · 타이머');
+    t(/roomEntryMod\.onRoomChanged\(\(\)=>\{ chatFocusMod\.migrateOptIn\(\); \}\);/.test(A), '  방이 바뀌면 옛 켬 표시를 옮긴다');
+    t(/accrualRoom: \(\)=>\{ const r = Presence\.roomCode\(\); return \(TwServerFeatures\.on\('chatFocus'\) && TwRoomState\.isSecretCode\(r\)\) \? r : null; \}/.test(A), '  쌓기는 focus-progress accrualRoom — 기능이 켜졌고 시크릿룸일 때만 방 endpoint');
+    t(!/roomFocusSync|TwRoomFocusSync|TwRoomFocusDays|onFocusAdded/.test(A), '  옛 올리기(roomFocusSync · onFocusAdded)는 없다 — 같은 초를 두 길로 보내지 않는다');
+    t(/chatFocus: true,/.test(S.feat), 'server-features — chatFocus 가 켜져 있다');
+    const RT = JSON.parse(S.routes).routes;
+    t(['GET /v2/rooms/{code}/focus', 'POST /v2/rooms/{code}/focus/accruals', 'PUT /v2/rooms/{code}/focus/me', 'DELETE /v2/rooms/{code}/focus/me'].every((x) => RT.indexOf(x) >= 0), '서버 endpoint 목록에 #집중 넷(RoomFocusController v0.3.6)');
+    t(/'E-CHAT-07': \{ msg: '[^'—–]+', where: 'chat\/chat-focus\.js/.test(S.codes) || /'E-CHAT-07': \{ msg: '[^']+', where: 'chat\/chat-focus\.js/.test(S.codes), '에러 번호 E-CHAT-07 이 표에 있다');
+    t(/'E-CHAT-08': \{ msg: '[^'—–]+', where: 'chat\/chat-focus\.js/.test(S.codes), '  E-CHAT-08(켜고 끄기) 이 표에 있다 · 줄표 없는 문구');
+    t(!/chat-ui|chat-lock|Presence|firebaseAPI|window\.firebase|localStorage/.test(S.mod.replace(/\/\*[\s\S]*?\*\//g, '')), '집중 탭 모듈은 채팅 · 잠금 · Presence · firebaseAPI · localStorage 를 직접 부르지 않는다(deps 로만)');
   } catch (err) {
     t(false, '돌리다 오류 — ' + (err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err));
   }
@@ -155,35 +223,38 @@ async function judge(S){
 }
 
 (async () => {
-  say('── 1 ~ 4. 규칙 · 화면 · 컨트롤러 · 연결 (진짜 모듈을 돌린다)');
+  say('── 1 ~ 5. 규칙 · 화면 · 컨트롤러 · provider · 연결 (진짜 모듈을 돌린다)');
   (await judge(SRC)).forEach(([ok, msg]) => chk(ok, msg));
-  say('── 5. mutation test — 빨강이 나야 한다');
+  say('── 6. mutation test — 빨강이 나야 한다');
   const BREAKS = [
-    ['mod', "if(k >= wk && k <= todayKey) week += d[k];", "if(k >= wk) week += d[k];", '이번 주에 앞날(미래)까지 셈'],
-    ['mod', "if(k >= wk && k <= todayKey) week += d[k];", "if(k <= todayKey) week += d[k];", '이번 주가 지난주까지 셈'],
-    ['mod', "let today = 0, week = 0, total = okSec(v.o, 360000000) ? v.o : 0;", "let today = 0, week = 0, total = 0;", '합친 초(o)가 누적에서 빠짐'],
-    ['mod', "if(!isDayKey(k) || !okSec(d[k], DAY_MAX)) return;", "if(!isDayKey(k)) return;", '하루 상한을 넘는 값도 셈'],
-    ['mod', "if(total <= 0) return;", "", '기록 0 인 사람도 줄에 나옴'],
+    ['mod', "if(!r || !(r.total > 0)) return;", "if(!r) return;", '누적 0 인 사람도 줄에 나옴'],
     ['mod', "return rows.filter(r => r[m] > 0).sort(", "return rows.sort(", '순위가 그 기준이 0 인 사람을 안 뺌'],
     ['mod', "(b[m] - a[m]) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)", "(a[m] - b[m])", '순위가 작은 순 · 동점 규칙 없음'],
-    ['mod', "k < cut && okSec(node.d[k], DAY_MAX)", "k <= cut && okSec(node.d[k], DAY_MAX)", '12주 경계 하루가 어긋남'],
-    ['mod', "(okSec(node.o, 360000000) ? node.o : 0) + sum", "sum", '합칠 때 기존 o 를 덮어씀'],
     ['mod', "escHtml(r.name)", "r.name", '이름을 escape 없이 화면에 넣음'],
+    ['mod', "(!known || ui.busy ? ' disabled' : '')", "(ui.busy ? ' disabled' : '')", '켬 표시를 모를 때 체크칸을 누를 수 있음'],
     ['mod', "if(ui.failed){", "if(false){", '읽기 실패를 «없음» 으로 그림'],
-    ['mod', "(ui.on ? '<br>올리기가 켜져 있어서", "(false ? '<br>올리기가 켜져 있어서", '켜 둔 채 지울 때 다시 쌓인다는 안내가 없음'],
-    ['mod', "else if(name === 'wipe'){ delAsk = true; paint(); }", "else if(name === 'wipe') wipe();", '묻지 않고 바로 지움'],
-    ['mod', "provider.removeMine(room, me)", "provider.removeMine(room, '*')", '내 칸이 아닌 곳을 지움'],
-    ['mod', "if(!(r && r.ok)) notifyError('E-CHAT-07');", "", '지우기 실패를 알리지 않음'],
-    ['mod', "sync.forgetName(room); ", "", '지운 뒤 올리기에 이름 다시 쓰기를 알리지 않음'],
-    ['mod', "if(sig === compactedFor) return;", "", '같은 합치기를 구독마다 다시 보냄'],
-    ['mod', "const me = getMyUserId(); if(!me || !raw || !raw[me]) return;", "const me = Object.keys(raw)[0]; if(!me || !raw || !raw[me]) return;", '남의 칸을 합침'],
-    ['mod', "if(unsub && subRoom === room) return;", "if(unsub) return;", '방이 바뀌어도 옛 방을 계속 구독'],
-    ['mod', "    toast('#집중 에서는 글을 쓸 수 없어요 — #일반 에서 이야기해요');\n    return true;", "    return false;", '#집중 에서 쓴 글이 채팅으로 나감'],
-    ['mod', "unsubscribe(); raw = {}; loaded = false; loadFailed = false;\n    paint(); changed();", "raw = {}; loaded = false; loadFailed = false;\n    paint(); changed();", '탭을 닫아도 구독이 남음'],
+    ['mod', "    const tick = () => { timer = setTimer(tick, POLL_MS); load(); };", "    const tick = () => { load(); };", '60초마다 다시 읽지 않음'],
+    ['mod', "    stopPoll(); forget();\n    paint(); changed();", "    forget();\n    paint(); changed();", '탭을 닫아도 타이머가 남음'],
+    ['mod', "if(my !== seq || !active || roomCode() !== room) return;", "if(!active) return;", '늦은 답 · 다른 방 답으로 덮음'],
+    ['mod', "else{ loadFailed = !loaded; }", "else{ loadFailed = true; rows = []; optedIn = false; }", '다시 읽기 실패에 받은 값을 지우고 모름을 꺼짐으로'],
+    ['mod', "const room = roomCode(); if(!room || busy || optedIn === null) return;", "const room = roomCode(); if(!room || busy) return;", '켬 표시를 모르는데 켜고 끄기를 보냄'],
+    ['mod', "if(r.ok) optedIn = r.optedIn;\n    else failed(r, (e) => notifyError('E-CHAT-08', e));", "optedIn = on;", '서버 답 대신 누른 값을 씀 · 실패를 안 알림'],
+    ['mod', "    else if(r && r.common) apiErrors.notify(r.err, {});\n", "", '공통 code 를 자리 번호로 뭉침'],
+    ['mod', "else if(name === 'wipe'){ delAsk = true; paint(); }", "else if(name === 'wipe') return wipe();", '묻지 않고 바로 지움'],
+    ['mod', "if(!r.ok) failed(r, (e) => notifyError('E-CHAT-07', e));", "if(!r.ok){}", '지우기 실패를 알리지 않음'],
+    ['mod', "    toast('#집중 에서는 글을 쓸 수 없어요. #일반 에서 이야기해요');\n    return true;", "    return false;", '#집중 에서 쓴 글이 채팅으로 나감'],
+    ['mod', "if(r.ok || LEGACY_DROP_CODES.indexOf(r.code) >= 0) storage.removeItem(key);", "storage.removeItem(key);", '옛 켬 표시를 옮기지 못했는데 지움'],
+    ['mod', "if(r.ok || LEGACY_DROP_CODES.indexOf(r.code) >= 0) storage.removeItem(key);", "", '옛 켬 표시를 옮긴 뒤에도 남겨 계속 보냄'],
+    ['mod', "const key = LEGACY_KEY_PREFIX + me + '.' + room;", "const key = LEGACY_KEY_PREFIX + 'MATE-9.' + room;", '다른 계정의 옛 키를 옮김'],
+    ['mod', "migrateOptIn().then(() => { if(active) load(); });", "load();", '탭을 열 때 옛 켬 표시를 안 옮김'],
+    ['api', "  board: (room) => '/v2/rooms/' + enc(room) + '/focus',", "  board: (room) => '/v2/rooms/' + room + '/focus',", '경로의 방 코드를 인코딩 안 함'],
+    ['api', "await authed.put(PATHS.me(room), { optedIn: on === true })", "await authed.put(PATHS.me(room), { on: on === true })", '켜기 본문 이름이 서버와 다름'],
+    ['api', "typeof d.optedIn !== 'boolean'", "false", '켬 표시 모양을 안 봄'],
+    ['api', "rows.push({ id: r.userCode, name: typeof r.name === 'string' ? r.name : null, today, week, total });", "rows.push({ id: r.userCode, name: r.name || '', today, week, total });", '이름 없음을 빈 글로 바꿈'],
+    ['api', "  else if(own(errs.COMMON, t.code)) r.common = true;\n", "", 'provider 가 공통 code 를 가르지 않음'],
+    ['app', "roomEntryMod.onRoomChanged(()=>{ chatFocusMod.migrateOptIn(); });", "", '방에 들어와도 옛 켬 표시를 안 옮김'],
+    ['feat', "chatFocus: true,", "chatFocus: false,", '#집중 을 끈 채로 둠'],
     ['chatui', "chatFocus.submit()) return;", "chatFocus.submit() && false) return;", 'Enter 가 #집중 에서 채팅으로 샘'],
-    ['chatui', "if(id === 'notice' || id === 'focus') return;", "if(id === 'notice') return;", '#집중 에 우클릭 삭제 메뉴가 뜸'],
-    ['html', "#chatWindow.focus-mode .chat-msgbox,\n", "", '#집중 보는 동안 대화 칸이 안 숨음'],
-    ['html', "  #chatWindow.min .chat-focus,\n", "", '접어도 #집중 본문이 남음'],
   ];
   for (const [k, from, to, why] of BREAKS) {
     if (SRC[k].indexOf(from) < 0) { chk(false, '깨 볼 글을 못 찾음 — ' + why); continue; }
@@ -193,6 +264,6 @@ async function judge(S){
     chk(rows.some(([ok]) => !ok), why + ' → 빨강');
   }
   say('');
-  say(fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ — 열 때만 읽고 · 켠 사람의 이름과 시간만 보이고 · 오늘 / 이번 주 / 누적 순위가 맞는다');
+  say(fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ — 열 때만 · 60초마다 읽고 · 켬 표시는 서버 값 · 옛 켬 표시는 한 번 옮긴다');
   process.exit(fail ? 1 : 0);
 })();
