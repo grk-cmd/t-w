@@ -276,7 +276,7 @@ async function _chatOffToggleClick(){
   if(!(r && r.ok)){
     try{ window._roomMetaCache = prev; }catch(_){}
     _chatOffRefreshUI();
-    toast('바꾸지 못했어요 — 네트워크를 확인해 주세요');
+    toast('바꾸지 못했어요. 네트워크를 확인해 주세요');
     return;
   }
   toast(next ? '🔇 방 전체 채팅을 껐어요' : '💬 채팅을 다시 켰어요');
@@ -307,7 +307,7 @@ function _refreshChatMembers(){
   label.textContent = `이 채널(${names.length})`;
   listEl.innerHTML = names.map(m =>
     m.isHost ? `<span class="host">👑 ${_chatEsc(m.name)}</span>` : _chatEsc(m.name)
-  ).join(', ') || '—';
+  ).join(', ') || '-';
 }
 
 return {

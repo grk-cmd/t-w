@@ -164,7 +164,7 @@ function drawRequests(listEl, page){
   });
   if(page.next){
     const more = document.createElement('div'); more.style.cssText = 'font-size:10px;color:var(--ink-soft);padding-top:4px;';
-    more.textContent = '앞 ' + page.items.length + '건만 보여요 — 처리한 뒤 [새로 고침] 으로 다음 건을 봐요';
+    more.textContent = '앞 ' + page.items.length + '건만 보여요. 처리한 뒤 [새로 고침] 으로 다음 건을 봐요';
     listEl.appendChild(more);
   }
 }
@@ -188,7 +188,7 @@ document.addEventListener(TwNav.ADMIN_EXIT_EVENT, ()=>{ $('licenseGenClose').onc
     try{
       const res = await adminApi.approveRequests(ids);
       const okN = res.filter((r) => r.ok).length, failN = res.length - okN;
-      toast('일괄 발급 완료 — 성공 ' + okN + '건' + (failN ? ', 실패 ' + failN + '건' : ''));
+      toast('일괄 발급 완료: 성공 ' + okN + '건' + (failN ? ', 실패 ' + failN + '건' : ''));
       renderLicenseGenList(); loadRequests();
     }catch(e){ fail(e, () => notifyError('E-ADM-24', e)); }
     finally{ reqBusy = false; bb.disabled = false; bb.textContent = '전체 일괄 발급'; }
@@ -217,7 +217,7 @@ document.addEventListener(TwNav.ADMIN_EXIT_EVENT, ()=>{ $('licenseGenClose').onc
 $('licenseGenCopyBtn').onclick = () => {
   const text = $('licenseGenKeyText').textContent;
   try{ navigator.clipboard.writeText(text); toast('복사됐어요'); }
-  catch(e){ toast('복사 실패 — 직접 드래그해서 복사해 주세요'); }
+  catch(e){ toast('복사 실패: 직접 드래그해서 복사해 주세요'); }
 };
 
 /* ★ 친구코드로 라이선스 발급 — 서버가 코드 보유자를 찾아 키를 만들고 그 사람 수령함(보상)으로 보낸다.
@@ -247,7 +247,7 @@ $('licenseGenCopyBtn').onclick = () => {
         try{ it = (await adminApi.issueLicenses([{ friendCode: candidates[i] }], reissue))[0]; }
         catch(e){ showMsg('', false); fail(e, () => notifyError('E-ADM-21', e)); return; }
         if(it.ok){
-          showMsg('발급 완료 — 해당 유저 수령함(보상)으로 보냈어요', false);
+          showMsg('발급 완료: 해당 유저 수령함(보상)으로 보냈어요', false);
           codeInp.value = '';
           renderLicenseGenList();
           toast('📮 라이선스를 ' + (it.friendCode || candidates[i]) + ' 유저에게 발급했어요');

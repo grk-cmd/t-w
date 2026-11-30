@@ -53,7 +53,7 @@ chk(S.breakdown({ deskGlb: blob(10) })[0].name === '', '이름을 모르면 빈 
 
 say('── 3. 안내 글');
 const om = S.overMessage(612 * KB, parts);
-chk(om === '디자인 용량 초과 (612/500KB) — 가장 큰 것: 책상 3D ‘desk.glb’ 411KB', '초과: «디자인 용량 초과 (612/500KB) — 가장 큰 것: …» → ' + om);
+chk(om === '디자인 용량 초과 (612/500KB) · 가장 큰 것: 책상 3D ‘desk.glb’ 411KB', '초과: «디자인 용량 초과 (612/500KB) · 가장 큰 것: …» → ' + om);
 chk(!/빼|바꿔|주세요/.test(om), '설명 문장 없이 짧게');
 chk(S.overMessage(500 * KB + 1, []).indexOf('(501/500KB)') > 0, '조금 넘어도 «500/500» 이 아니라 올림');
 const fm = S.fileMessage(410 * KB, 120 * KB + 900);
@@ -67,7 +67,7 @@ chk(r1.ok, '500KB 밑이면 통과');
 const grown = Object.assign({}, small, { deskGlb: blob(410 * KB), customItems: { c1: { name: '별', glb: blob(150 * KB) } } });
 const r2 = S.checkGrowth(small, grown, { deskGlb: 'desk.glb' });
 chk(!r2.ok && r2.bytes > 500 * KB, '넘게 키우면 막는다');
-chk(/^디자인 용량 초과 \(\d+\/500KB\) — 가장 큰 것: 책상 3D ‘desk\.glb’ 411KB$/.test(r2.message || ''), '막을 때 가장 큰 것 이름 · 크기 → ' + r2.message);
+chk(/^디자인 용량 초과 \(\d+\/500KB\) · 가장 큰 것: 책상 3D ‘desk\.glb’ 411KB$/.test(r2.message || ''), '막을 때 가장 큰 것 이름 · 크기 → ' + r2.message);
 const legacy = Object.assign({}, small, { commGlb: blob(520 * KB), commName: '옛 캐릭터' });
 chk(S.checkGrowth(legacy, legacy).ok, '이미 넘은 옛 캐릭터 — 그대로 저장은 통과');
 chk(S.checkGrowth(legacy, Object.assign({}, legacy, { commGlb: blob(510 * KB) })).ok, '이미 넘은 옛 캐릭터 — 줄이면 통과');

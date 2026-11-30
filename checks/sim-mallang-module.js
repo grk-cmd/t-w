@@ -177,7 +177,7 @@ const GOLDEN = [
   'again already',
   'onScreen g1,g2',
   'state 다시 부름 폴더=O 말랑이=2 배지=🎁2 선물창=X',
-  'toast 즐겨찾기한 선물은 지울 수 없어요 — ⭐ 를 먼저 풀어 주세요',
+  'toast 즐겨찾기한 선물은 지울 수 없어요. ⭐ 를 먼저 풀어 주세요',
   'remove starred',
   'api star g2 false',
   'star ok',

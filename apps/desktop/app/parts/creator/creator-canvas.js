@@ -224,7 +224,7 @@ document.getElementById('blinkResetBtn').addEventListener('click',()=>{ if(crSta
    ★ 확인을 묻지 않는다 — pushHistory 를 먼저 하므로 [↶ 되돌리기]와 Ctrl+Z 로 되돌아온다.
      그게 이 창의 관례고, 팝업을 하나 더 띄우는 것보다 손이 덜 간다. */
 document.getElementById('faceCopyBlinkBtn').addEventListener('click',()=>{ if(crState.crStep!==2)return;
-  if(!crState.blinkEdited){ toast('아직 감은눈을 그린 적이 없어요 — 3단계에서 먼저 그려주세요'); return; }
+  if(!crState.blinkEdited){ toast('아직 감은눈을 그린 적이 없어요. 3단계에서 먼저 그려주세요'); return; }
   pushHistory();   // 표정은 원본이라 덮어쓰기 전에 반드시 되돌릴 자리를 남긴다
   const fx=faceC.getContext('2d'); fx.clearRect(0,0,CANVAS_SZ,CANVAS_SZ); fx.drawImage(blinkC,0,0); blit(); });
 document.getElementById('undoBtn').addEventListener('click',undo);
@@ -334,7 +334,7 @@ function loadSkins(){const pngs=window.SKIN_PNGS||{};
        실패를 콘솔에 남기고, 전부 실패하면 사용자에게도 알린다. */
   if(!window.SKIN_PNGS || !Object.keys(pngs).length){
     console.warn('[피부] skin-data.js의 SKIN_PNGS를 찾지 못했습니다 — 피부 텍스처 없이 단색으로 표시됩니다. 빌드에 skin-data.js가 포함됐는지 확인하세요.');
-    try{ toast('피부 텍스처를 불러오지 못했어요 — 프로그램을 다시 설치해 주세요'); }catch(_){}
+    try{ toast('피부 텍스처를 불러오지 못했어요. 프로그램을 다시 설치해 주세요'); }catch(_){}
     return Promise.resolve();
   }
   let failed=0, total=Object.keys(pngs).length;
@@ -344,7 +344,7 @@ function loadSkins(){const pngs=window.SKIN_PNGS||{};
     img.onerror=()=>{ failed++; console.warn('[피부] skin['+idx+'] 이미지 로드 실패'); res(); };
     img.src=pngs[k];}))).then(()=>{
       if(failed) console.warn('[피부] '+failed+'/'+total+'개 실패 — 해당 피부는 단색으로 표시됩니다.');
-      if(failed >= total){ try{ toast('피부 텍스처를 불러오지 못했어요 — 프로그램을 다시 설치해 주세요'); }catch(_){} }
+      if(failed >= total){ try{ toast('피부 텍스처를 불러오지 못했어요. 프로그램을 다시 설치해 주세요'); }catch(_){} }
     });}
 
 return {

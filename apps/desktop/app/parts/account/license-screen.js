@@ -17,14 +17,14 @@
 
 const KIND = 'license';   // realtime 알림 종류(rt-hub.js KINDS)
 const MSG = Object.freeze({
-  BUSY: '처리 중이에요 — 잠시만 기다려 주세요',
+  BUSY: '처리 중이에요. 잠시만 기다려 주세요',
   LOADING: '라이선스 정보를 불러오는 중이에요',
   EMPTY_KEY: '라이선스 키를 입력해 주세요',
   REGISTERED: '🎉 라이선스가 등록됐어요! 꾸미기를 이용할 수 있어요',
   DEACTIVATED: '이 기기에서 라이선스가 해제됐어요',
   REMOVED: '기기를 뺐어요',
   DEVICE_ADDED: '이 기기를 등록했어요',
-  DEVICE_FULL: '기기를 모두 썼어요 — 하나를 빼면 등록할 수 있어요',
+  DEVICE_FULL: '기기를 모두 썼어요. 하나를 빼면 등록할 수 있어요',
 });
 const pad = (n) => String(n).padStart(2, '0');
 

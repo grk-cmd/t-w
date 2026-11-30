@@ -253,7 +253,7 @@ async function _lxWriteXlsx(rows, sheetName){
       const st = r.res || r.st;
       h += '<tr style="' + escHtml(dim) + '"><td style="padding:4px 5px;border-bottom:1px solid #e3e3e3;">' + Number(r.line) + '</td>'
         + '<td style="padding:4px 5px;border-bottom:1px solid #e3e3e3;">' + (r.raw ? esc(r.raw) + (r.code && r.code !== r.raw.toUpperCase().replace(/\s+/g,'') ? ' <span style="color:var(--ink-soft);">→ ' + esc(r.code) + '</span>' : '') : '<span style="color:var(--ink-soft);">(비어 있음)</span>') + '</td>'
-        + '<td style="padding:4px 5px;border-bottom:1px solid #e3e3e3;">' + esc(r.name || '—') + '</td>'
+        + '<td style="padding:4px 5px;border-bottom:1px solid #e3e3e3;">' + esc(r.name || '-') + '</td>'
         + '<td style="padding:4px 5px;border-bottom:1px solid #e3e3e3;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + escHtml(r.memo) + '">' + esc(r.memo) + '</td>'
         + '<td style="padding:4px 5px;border-bottom:1px solid #e3e3e3;">' + chip(st, r.st === 'dup' && !r.res ? ' (' + r.dupOf + '행)' : '') + '</td></tr>';
     });
@@ -292,7 +292,7 @@ async function _lxWriteXlsx(rows, sheetName){
     let data = map.data;
     const cut = data.length > LX_MAX_ROWS;
     if(cut) data = data.slice(0, LX_MAX_ROWS);
-    if(!data.length){ info.textContent = '⚠ ' + f.name + ' — 발급할 줄이 없어요(첫 줄은 제목으로 봐요)'; return; }
+    if(!data.length){ info.textContent = '⚠ ' + f.name + ': 발급할 줄이 없어요(첫 줄은 제목으로 봐요)'; return; }
     S.map = map; S.grid = grid;
     info.textContent = '📎 ' + f.name + ' · ' + data.length + '행 · 확인 중…' + (cut ? ' (앞 ' + LX_MAX_ROWS + '행만)' : '');
     /* 조회 — 같은 코드는 한 번만. 뒷 4자리만 적은 줄은 MATE- · COZY- 두 후보를 같이 묻는다(서버가 «있는 사람 · 이름 · 이미 유효한 키» 를 준다) */
@@ -364,14 +364,14 @@ async function _lxWriteXlsx(rows, sheetName){
       + chip('fail', ' ' + c('fail')).replace('✗ 발급 실패', '실패')
       + (skip ? chip('issued', ' ' + skip).replace('⚠ 이미 유효한 키가 있음', '건너뜀') : '');
     const hand = S.rows.filter(r => r.key && r.res !== 'ok');
-    keyOnly.innerHTML = hand.map(r => '<div>' + Number(r.line) + '행 · ' + esc(r.memo || r.raw || '—') + ' · <span style="font-family:\'Courier New\',monospace;font-weight:bold;user-select:all;">' + esc(r.key) + '</span></div>').join('')
+    keyOnly.innerHTML = hand.map(r => '<div>' + Number(r.line) + '행 · ' + esc(r.memo || r.raw || '-') + ' · <span style="font-family:\'Courier New\',monospace;font-weight:bold;user-select:all;">' + esc(r.key) + '</span></div>').join('')
       + (hand.length ? '<div style="color:var(--ink-soft);">↑ 이 키들은 직접 전달해야 해요 (결과 엑셀에도 들어 있어요)</div>' : '');
     show(keyOnly, hand.length > 0);
     show(done, true);
     renderPreview();
     show(acts, false); show(opts, false); show(sumEl, false);   // 위 요약은 «발급 전» 숫자라 끝나면 내린다(아래 완료 요약이 대신한다)
     try{ renderLicenseGenList(); }catch(_){}
-    toast('일괄 발급 완료 — 수령함 ' + c('ok') + ' · 키만 ' + c('okkey') + (c('fail') ? ' · 확인 필요 ' + c('fail') : ''));
+    toast('일괄 발급 완료: 수령함 ' + c('ok') + ' · 키만 ' + c('okkey') + (c('fail') ? ' · 확인 필요 ' + c('fail') : ''));
   }
   async function saveResult(){
     if(!S.rows.length) return;
@@ -411,7 +411,7 @@ async function _lxWriteXlsx(rows, sheetName){
   const setSolo = (on) => { if(mainBox && mainBox !== win) mainBox.style.display = on ? 'none' : ''; };
   function hideWin(){ win.style.display = 'none'; setSolo(false); }
   function closeWin(){
-    if(S.running){ toast('발급 중이에요 — 끝날 때까지 기다려 주세요'); return; }
+    if(S.running){ toast('발급 중이에요. 끝날 때까지 기다려 주세요'); return; }
     hideWin();
   }
   openBtn.addEventListener('click', ()=>{
@@ -481,7 +481,7 @@ async function _lxWriteXlsx(rows, sheetName){
     const monRaw = ((monInp && monInp.value) || '').trim();
     let months = 0;
     if(monRaw){
-      if(!/^\d{1,3}$/.test(monRaw)){ showMsg('이용 기간은 숫자(개월)만 넣어 주세요 — 영구로 발급하려면 비워 두세요', true); return; }
+      if(!/^\d{1,3}$/.test(monRaw)){ showMsg('이용 기간은 숫자(개월)만 넣어 주세요. 영구로 발급하려면 비워 두세요', true); return; }
       months = parseInt(monRaw, 10);
       if(months < 1 || months > 120){ showMsg('이용 기간은 1~120개월 사이로 넣어 주세요', true); return; }
     }
@@ -517,17 +517,17 @@ async function _lxWriteXlsx(rows, sheetName){
             const h = e.items && e.items[0];
             showMsg('⚠️ ' + takenText(body.code || '그', h), true); return;
           }
-          if(e && e.kind === 'auth'){ showMsg('관리자 로그인이 필요해요 — 로그인을 확인해 주세요', true); return; }
-          if(c === 'INVALID_REQUEST'){ showMsg('입력을 확인해 주세요' + (e.message ? ' — ' + e.message : ''), true); return; }
+          if(e && e.kind === 'auth'){ showMsg('관리자 로그인이 필요해요. 로그인을 확인해 주세요', true); return; }
+          if(c === 'INVALID_REQUEST'){ showMsg('입력을 확인해 주세요' + (e.message ? ': ' + e.message : ''), true); return; }
           if(window.TwErrorCodes) window.TwErrorCodes.notify('E-LIC-07', e);
-          showMsg('발급하지 못했어요 — 잠시 뒤 같은 버튼을 다시 눌러 주세요', true); return;
+          showMsg('발급하지 못했어요. 잠시 뒤 같은 버튼을 다시 눌러 주세요', true); return;
         }
         idPool().settle(key);
         _armed = '';
         const sr = (r && r.code) || body.code || '';
         const exp = r && r.expiresAt ? dayOf(r.expiresAt) : '';
         const periodTxt = exp ? ((months ? months + '개월 · ' : '') + exp + ' 까지') : '영구';
-        showMsg('발급했어요 — ' + sr + ' · ' + periodTxt + ' (수령함으로 보냈어요)  받는 계정 ' + ((r && r.ownerUserCode) || ''), false);
+        showMsg('발급했어요: ' + sr + ' · ' + periodTxt + ' (수령함으로 보냈어요)  받는 계정 ' + ((r && r.ownerUserCode) || ''), false);
         codeInp.value=''; if(wantInp) wantInp.value='';
         // 개월수 칸은 일부러 비우지 않는다 — 같은 기간으로 여러 명에게 연달아 발급하는 경우가 대부분이다. 메시지와 토스트에 항상 기간을 박는다.
         toast('🔒 시크릿룸 ' + sr + ' 발급 (' + periodTxt + ')');

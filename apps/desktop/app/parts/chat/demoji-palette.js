@@ -54,8 +54,8 @@ function _syncDemojiSfxBtn(){
   b.classList.toggle('on', on);
   b.disabled = lock;
   b.title = lock ? '회사원 모드에서는 소리가 꺼져 있어요'
-        : on ? '받은 이모티콘 소리 — 켜짐 (누르면 꺼요)'
-        : '받은 이모티콘 소리 — 꺼짐 (누르면 채팅 알림음과 함께 켜요)';
+        : on ? '받은 이모티콘 소리: 켜짐 (누르면 꺼요)'
+        : '받은 이모티콘 소리: 꺼짐 (누르면 채팅 알림음과 함께 켜요)';
 }
 function sendMyDemoji(id){
   if(!(typeof Presence()!=='undefined' && Presence().active())) return;      // 방 안에서만

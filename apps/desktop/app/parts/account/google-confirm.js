@@ -33,18 +33,18 @@ function tokenEmail(idToken){
 }
 
 const TEXT = {
-  bind: { title: '처음 보는 구글 계정이에요', lead: ' — 투게더워킹에 처음 로그인하는 구글 계정이에요.',
+  bind: { title: '처음 보는 구글 계정이에요', lead: ': 투게더워킹에 처음 로그인하는 구글 계정이에요.',
           card: '이 구글 계정에 연결하면 다음부터 이 계정으로 로그인해요.',
           warn: '⚠ 예전에 다른 구글 계정으로 쓰셨다면, 그 계정으로 로그인해야 예전 마이홈 · 친구 · 라이선스가 보여요.',
           fresh: '처음 시작하는 거라면 [이 계정에 연결]을 눌러 주세요.', other: '다른 계정으로 로그인' },
-  link: { title: '이 구글 계정을 연결할까요?', lead: ' — 이 계정에 연결할 구글 계정이에요.',
+  link: { title: '이 구글 계정을 연결할까요?', lead: ': 이 계정에 연결할 구글 계정이에요.',
           card: '연결하면 다음부터 이 구글로도 로그인해요.',
           warn: '⚠ 쓰려던 구글 계정이 맞는지 확인해 주세요. 다른 구글이면 [다른 구글 고르기]를 눌러 주세요.',
           fresh: '', other: '다른 구글 고르기' },
 };
 TEXT.signup = Object.assign({}, TEXT.bind, { title: '이 구글 계정으로 가입할까요?' });
 /* 🔁 구글 바꾸기 — 카드 · 경고의 {from} 자리에 지금 구글(가린 주소)이 들어간다 */
-TEXT.change = { title: '구글 계정을 바꿀까요?', lead: ' — 새로 연결할 구글 계정이에요.',
+TEXT.change = { title: '구글 계정을 바꿀까요?', lead: ': 새로 연결할 구글 계정이에요.',
   card: '지금 구글 {from} 대신 이 구글로 로그인해요. 마이홈 · 친구 · 라이선스는 그대로예요.',
   warn: '⚠ 바꾸면 지금 구글({from})로는 더 이상 로그인되지 않아요.',
   fresh: '', other: '취소', yes: '바꾸기' };   // 시안대로 [취소] · [바꾸기] — [취소]도 기본 포커스(잘못 바꾸지 않게)
@@ -70,7 +70,7 @@ function createGoogleConfirm(deps){
       set('gcTitle', t.title);
       set('gcMail', maskEmail(email) || '(주소 모름)');
       set('gcLead', t.lead);
-      set('gcCode', code || friendCode() || '—');
+      set('gcCode', code || friendCode() || '-');
       set('gcCard', say(t.card));
       set('gcWarn', say(t.warn));
       set('gcFresh', t.fresh);

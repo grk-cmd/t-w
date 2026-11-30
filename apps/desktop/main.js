@@ -2728,7 +2728,7 @@ function _setupMainOnce() {
   })
     .then(res => res.json())
     .then(j => (j && j.id_token) ? { ok:true, idToken: j.id_token } : { ok:false, reason:'구글 토큰을 받지 못했어요' + (j && j.error ? (' (' + j.error + ')') : '') })
-    .catch(() => ({ ok:false, reason:'네트워크 오류 — 연결을 확인해 주세요' }));
+    .catch(() => ({ ok:false, reason:'네트워크 오류: 연결을 확인해 주세요' }));
   /* 기본 브라우저 로그인 흐름(google-oauth.js createGoogleSignIn) — 안내 창 · 브라우저 · 앱 창 당기기만 여기서 잇는다 */
   const googleSignIn = GoogleOAuth.createGoogleSignIn({
     http: require('http'), redirect: GOOGLE_OAUTH_REDIRECT, log: _diagLog,
@@ -2824,7 +2824,7 @@ function _setupMainOnce() {
       let _gLastUrl = '';
       const _gErrReason = (u)=>{
         const s2 = String(u || '');
-        if(/disallowed_useragent|\/signin\/rejected|\/v3\/signin\/rejected/.test(s2)) return '구글이 이 로그인 창을 막았어요(보안 정책) — 다른 구글 계정으로 시도하거나 운영자에게 알려 주세요';
+        if(/disallowed_useragent|\/signin\/rejected|\/v3\/signin\/rejected/.test(s2)) return '구글이 이 로그인 창을 막았어요(보안 정책). 다른 구글 계정으로 시도하거나 운영자에게 알려 주세요';
         if(/admin_policy_enforced|\/info\/unknownerror|\/signin\/oauth\/error|\/o\/oauth2\/.*error/.test(s2)) return '구글 계정 정책 때문에 로그인할 수 없어요(회사·학교 계정이면 관리자 제한일 수 있어요)';
         return '';
       };

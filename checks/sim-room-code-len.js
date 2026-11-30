@@ -71,7 +71,7 @@ async function guard(src){
   await settle(fns.doJoinRoom({ value: 'CC33', dataset: {} }, { randomOnEmpty: false }));
   await settle(fns.doJoinSecretRoom({ value: 'DD44', dataset: {} }));
   t(out.rooms.join() === 'WORK-AA11', '★ 로비 카드(joinRoom)로 연결을 기다리는 사이 — 카드 · 코드 칸 [입장] · 시크릿룸 칸을 또 눌러도 안 겹친다');
-  const BUSY = '방에 들어가는 중이에요 — 잠시만 기다려 주세요';
+  const BUSY = '방에 들어가는 중이에요. 잠시만 기다려 주세요';
   t(out.toasts.length === 3 && out.toasts.every((m) => m === BUSY), '★ 막힌 누름마다 «방에 들어가는 중이에요» 안내(세 번 눌러 세 번)');
   release(); await settle(p1);
   await (async () => { const p = fns.doJoinRoom({ value: 'CC33', dataset: {} }, { randomOnEmpty: false }); await tick(); await settle(fns.joinRoom('WORK-EE55')); release(); await settle(p); })();

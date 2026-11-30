@@ -305,7 +305,7 @@ await sec('── 4. 새 스티커 · 스티커 끌기 · 삭제 저장', async 
     const t = mkEnv(); t.mk();
     t.promptAns = ['  우리 집 강아지  '];
     t.els.mhStickerFileInput.files = [{ name: 't.png' }]; t.els.mhStickerFileInput.fire('change'); await flush(); await flush();
-    chk(!t.saves.find(x => x[0] === 'addSticker') && t.toasts.includes('http:// 또는 https:// 로 시작하는 주소만 넣을 수 있어요') && /^클릭 시 이동할 링크 \(선택 — 비워두면 링크 없음\)/.test(t.prompts[0].message) && t.prompts[0].maxLength === 300, '★ 붙이기 — 새 링크가 주소가 아니면 거절 · 안 붙인다 · 0.12.3 안내 문구');
+    chk(!t.saves.find(x => x[0] === 'addSticker') && t.toasts.includes('http:// 또는 https:// 로 시작하는 주소만 넣을 수 있어요') && /^클릭 시 이동할 링크 \(선택 · 비워두면 링크 없음\)/.test(t.prompts[0].message) && t.prompts[0].maxLength === 300, '★ 붙이기 — 새 링크가 주소가 아니면 거절 · 안 붙인다 · 0.12.3 안내 문구');
     const tu = mkEnv(); tu.mk(); tu.promptAns = [' https://a\u0000.b '];
     tu.els.mhStickerFileInput.files = [{ name: 'u.png' }]; tu.els.mhStickerFileInput.fire('change'); await flush(); await flush();
     const ua = tu.saves.find(x => x[0] === 'addSticker');

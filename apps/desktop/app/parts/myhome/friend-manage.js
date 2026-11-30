@@ -82,7 +82,7 @@ async function showFriendRequestPopup(onlyIds){
       const _fr = await friendsForCheck();
       if(!_fr) continue;
       if(Object.keys(_fr).length >= FRIEND_MAX){
-        toast('친구는 최대 '+FRIEND_MAX+'명까지만 추가할 수 있어요 — 나중에 자리를 만든 뒤 다시 요청받아 주세요');
+        toast('친구는 최대 '+FRIEND_MAX+'명까지만 추가할 수 있어요. 나중에 자리를 만든 뒤 다시 요청받아 주세요');
         continue;   // 이 요청은 남겨둠 — 나중에 처리
       }
       try{
@@ -422,7 +422,7 @@ async function _fmBulkAccept(){
     else err++;
   }
   if(ok)   toast(ok + '명과 친구가 됐어요');
-  if(full) toast('친구는 최대 ' + FRIEND_MAX + '명까지만 추가할 수 있어요 — ' + full + '건은 자리가 없어 그대로 남겨뒀어요');
+  if(full) toast('친구는 최대 ' + FRIEND_MAX + '명까지만 추가할 수 있어요. ' + full + '건은 자리가 없어 그대로 남겨뒀어요');
   if(err)  TwErrorCodes.notify('E-FR-04', null, err + '건은 수락하지 못했어요');
   if(!ok && !full && !err) toast('처리할 요청이 없었어요');
   renderFriendRequests();

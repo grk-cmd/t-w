@@ -475,10 +475,10 @@ async function behave(src){
     e.giftSrv.find(x => x.id === 'g-out').hidden = true; await e.giftBox.pull(false); await flush();
     e.room = e.onScreen.size; e.calls = []; e.toasts.length = 0;
     list.onclick({ target: tg('g-out', false), stopPropagation(){} }); await flush();
-    chk(e.toasts.includes('말랑이가 너무 많아요 — 몇 마리 치우고 다시 시도해 주세요') && e.calls.length === 0 && e.giftSrv.find(x => x.id === 'g-out').hidden === true, '  화면이 가득이면 치운 선물도 서버에 «나옴» 을 보내지 않고 안내만(서버 · 화면이 어긋나지 않음)');
+    chk(e.toasts.includes('말랑이가 너무 많아요. 몇 마리 치우고 다시 시도해 주세요') && e.calls.length === 0 && e.giftSrv.find(x => x.id === 'g-out').hidden === true, '  화면이 가득이면 치운 선물도 서버에 «나옴» 을 보내지 않고 안내만(서버 · 화면이 어긋나지 않음)');
     e.room = Infinity; e.fillDuring = true; e.calls = []; e.toasts.length = 0;   // 요청 사이에 화면이 찬다
     list.onclick({ target: tg('g-out', false), stopPropagation(){} }); await flush(); await flush();
-    chk(e.calls.join() === 'PATCH g-out hidden=false' && e.toasts.includes('말랑이가 너무 많아요 — 몇 마리 치우고 다시 시도해 주세요') && e.giftSrv.find(x => x.id === 'g-out').hidden === false, '  요청 사이에 화면이 차면 안내 · 서버는 «나옴» 그대로(되돌리는 요청 없음 — 자리가 나면 뜬다)');
+    chk(e.calls.join() === 'PATCH g-out hidden=false' && e.toasts.includes('말랑이가 너무 많아요. 몇 마리 치우고 다시 시도해 주세요') && e.giftSrv.find(x => x.id === 'g-out').hidden === false, '  요청 사이에 화면이 차면 안내 · 서버는 «나옴» 그대로(되돌리는 요청 없음 — 자리가 나면 뜬다)');
     e.fillDuring = false; e.room = Infinity;
     // 상한
     const e3 = E(); const m3 = e3.mk(); e3.reg('mhGiftStat'); const l3 = e3.reg('mhFmList'); e3.q = { '.mh-tab.on': { dataset: { tab: 'friend' } }, '#mhFmTabs .mh-ibx-tab.on': { dataset: { fm: 'gift' } } };
@@ -604,7 +604,7 @@ async function behave(src){
     m.renderMyHomeFriendList();
     const groups = list.children.filter(c => c.className === 'mh-fgroup').map(c => c.textContent);
     const rows = () => list.children.filter(c => /^mh-frow/.test(c.className));
-    chk(head.textContent === '(4/100)' && groups.join('|') === '온라인 — 2|오프라인 — 2', '(n/상한) · 온라인 / 오프라인 묶음');
+    chk(head.textContent === '(4/100)' && groups.join('|') === '온라인 · 2|오프라인 · 2', '(n/상한) · 온라인 / 오프라인 묶음');
     chk(rows().map(r => /mh-fname">([^< ]*)/.exec(r.innerHTML)[1]).join() === 'alice,Bob,Carl,Zed&lt;&amp;&gt;', '  이름순(대소문자 무시 localeCompare) · 이름은 escHtml');
     const rBob = rows()[1], rAli = rows()[0], rZed = rows()[3], rCarl = rows()[2];
     { const keep = e.friends;
@@ -758,7 +758,7 @@ async function runAll(MI, APP, HTML){
     ['MI', 'return inboxSec.unread(_inboxMerged(), mailFeed.unread()).total;', 'return inboxSec.unread(_inboxMerged()).total;', '안 읽은 수를 서버 값 대신 받아 둔 쪽지에서 셈'],
     ['MI', "  else mailFeed.markRead(id);", "  else { }", '개인 우편을 펼쳐도 서버에 읽음을 안 보냄'],
     ['MI', "  await mailFeed.remove(id);\n}", "}", '× 개인 우편이 서버에서 안 지워짐'],
-    ['MI', "if(mailFeed.status() !== 'ready'){ toast('우편을 아직 불러오지 못했어요 — 불러온 뒤에 다시 눌러 주세요'); return; }", "", '우편을 못 받았는데 모두 읽음을 서버에 보냄'],
+    ['MI', "if(mailFeed.status() !== 'ready'){ toast('우편을 아직 불러오지 못했어요. 불러온 뒤에 다시 눌러 주세요'); return; }", "", '우편을 못 받았는데 모두 읽음을 서버에 보냄'],
     ['MI', "if(_pendingNotice(listEl, mailFeed, '우편')) return;", "", '우편을 받는 중에 «받은 우편이 없어요» 로 그림'],
     ['MI', "if(_pendingNotice(listEl, noticeFeed, '소식')){ viewEl.innerHTML = ''; return; }", "", '소식을 못 받았는데 «소식이 없어요» 로 그림'],
     ['MI', "retry.onclick = ()=>{ feed.refresh({ manual: true }); };", "", '못 받음에 다시 시도 길이 없음'],

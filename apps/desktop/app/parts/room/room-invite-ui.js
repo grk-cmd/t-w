@@ -315,7 +315,7 @@ function showRoomInvitePopup(fromName, roomCode, cb){
     if(timer){ clearTimeout(timer); timer = null; }
     _flashTaskbar(false); try{ ov.remove(); }catch(_){} cb(val);
   };
-  timer = setTimeout(()=>{ done('later'); toast('🙋 초대 창을 닫았어요 — 🔔 일정 알림에서 다시 볼 수 있어요'); }, ROOM_INVITE_POPUP_MS);
+  timer = setTimeout(()=>{ done('later'); toast('🙋 초대 창을 닫았어요. 🔔 일정 알림에서 다시 볼 수 있어요'); }, ROOM_INVITE_POPUP_MS);
   box.querySelector('[data-a="ok"]').onclick = ()=>done(true);
   box.querySelector('[data-a="no"]').onclick = ()=>done(false);
 }

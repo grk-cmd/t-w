@@ -75,7 +75,7 @@ function _rollDice(){
   if(window._activeChannel !== 2) return;
   /* 🎟️ 하루 6번(_dailyPlayTake 주석). */
   const q = _dailyPlayTake('dice');
-  if(!q.ok){ toast('🎲 주사위는 하루 ' + DAILY_PLAY_MAX + '번까지예요 — 내일 다시 굴릴 수 있어요'); return; }
+  if(!q.ok){ toast('🎲 주사위는 하루 ' + DAILY_PLAY_MAX + '번까지예요. 내일 다시 굴릴 수 있어요'); return; }
   if(q.left === 0) toast('🎲 오늘 마지막 주사위였어요');
   const n1 = 1 + Math.floor(Math.random()*6);
   const n2 = 1 + Math.floor(Math.random()*6);

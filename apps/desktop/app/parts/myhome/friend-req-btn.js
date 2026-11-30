@@ -47,7 +47,7 @@ function _btn(){ return document.getElementById(BTN_ID); }
 function _hide(){ const b = _btn(); if(b) b.hidden = true; _shownFor = null; }
 const BTN_TEXT = '＋ 친구 신청';
 const RETRY_TEXT = '⟳ 친구 신청 다시 확인';   // 친구 목록 · 보낸 요청을 못 읽음 — 누르면 다시 묻는다
-const RETRY_TITLE = '친구인지 · 보낸 요청이 있는지 확인하지 못했어요 — 눌러서 다시 확인';
+const RETRY_TITLE = '친구인지 · 보낸 요청이 있는지 확인하지 못했어요. 눌러서 다시 확인';
 function _isFriend(uid){ const f = friends(); return !!(f && f[uid]); }   // 모르면(null) 아직 판정하지 않는다 — 아래 묻기에서 friendsForCheck 로
 
 async function refresh(viewUid, name){

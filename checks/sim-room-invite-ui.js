@@ -359,7 +359,7 @@ await sec('── 5. 방 초대 받기', async () => {
   e.tick(); await flush();
   chk(e.ctx.document.body.children.length === 1 && e.api.busy(), '  1초 · 몇 분이 지나도 그대로(자동 거절 없음)');
   out.fn(); await flush(); await flush();
-  chk(e.ctx.document.body.children.length === 0 && e.toasts.pop() === '🙋 초대 창을 닫았어요 — 🔔 일정 알림에서 다시 볼 수 있어요' && e.started.length === 2 && !e.api.busy() && JSON.stringify(e.flashes) === '[true,false]',
+  chk(e.ctx.document.body.children.length === 0 && e.toasts.pop() === '🙋 초대 창을 닫았어요. 🔔 일정 알림에서 다시 볼 수 있어요' && e.started.length === 2 && !e.api.busy() && JSON.stringify(e.flashes) === '[true,false]',
     '★ 10분이 지나면 창만 닫고 안내 — 방으로 가지 않는다 · 깜빡임 끔');
   chk(JSON.stringify(e.cleared.slice(-1)) === JSON.stringify([['ME', 'y']]), '  초대는 지운다(다시 팝업으로 안 뜬다 — 줄에서 다시 연다)');
   e.subs[0].cb({ y: { ts: e.now + 5, fromName: '나비', roomCode: 'RT' } });

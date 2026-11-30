@@ -481,7 +481,7 @@ function retryDefAfter(def, tries){
   function inject(){
     if(done || alive()) return;
     if(tries >= MAX_RETRY){
-      showNotice('서버에 연결하지 못했어요 — 방·마이홈·친구 기능이 멈춘 상태예요. 네트워크 확인 후 다시 시도하거나 프로그램을 재시작해 주세요.', true);
+      showNotice('서버에 연결하지 못했어요. 방·마이홈·친구 기능이 멈춘 상태예요. 네트워크 확인 후 다시 시도하거나 프로그램을 재시작해 주세요.', true);
       return;
     }
     tries++;

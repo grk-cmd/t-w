@@ -289,7 +289,7 @@ async function judge(S){
     const hold = deferred(); e.answers.clap = () => hold.p;
     const p1 = box.onclick({ clientX: 10, clientY: 10 });
     const p2 = box.onclick({}); await flush();
-    chk(e.calls.filter(c => c.startsWith('clap')).length === 1 && e.toasts.indexOf('박수를 보내는 중이에요 — 잠시만요 👏') >= 0, '보내는 중엔 또 안 보낸다');
+    chk(e.calls.filter(c => c.startsWith('clap')).length === 1 && e.toasts.indexOf('박수를 보내는 중이에요. 잠시만요 👏') >= 0, '보내는 중엔 또 안 보낸다');
     const body = d.getElementById('gbBody');
     chk(body.children.length === 16 && body.children.every(s => s.className === 'gb-fw' && s.textContent === '🎉'), '  🎆 폭죽은 서버 답 전에 터뜨린다(조각 16개) — 한 번만');
     hold.res({ status: 'ok', count: 4, todayLeft: 2, dailyMax: 5 }); await p1; await p2; await flush();
@@ -465,7 +465,7 @@ async function judge(S){
     ['배지를 글 목록에서 셈', M.replace("const n = feed.badgeCount();", "const n = (feed.view() && feed.view().entries.length) || 0;"), '숫자 하나'],
     ['박수 폭죽을 오늘 몫 없어도 터뜨림', M.replace("if(v0 && v0.clap.todayLeft > 0){", "if(true){"), '터뜨리지 않는다'],
     ['박수 하루 횟수를 앱이 적음', M.replace("const r=await feed.clap();", "try{ localStorage.setItem('gbClap:x', '1'); }catch(_){}\n      const r=await feed.clap();"), '박수 횟수를 적지'],
-    ['박수 중 또 눌러도 보냄', M.replace("if(feed.clapBusy()){ toast('박수를 보내는 중이에요 — 잠시만요 👏'); return; }", ""), '또 안 보낸다'],
+    ['박수 중 또 눌러도 보냄', M.replace("if(feed.clapBusy()){ toast('박수를 보내는 중이에요. 잠시만요 👏'); return; }", ""), '또 안 보낸다'],
     ['하루 몫 남은 수를 앱이 셈', M.replace("(r.dailyMax - r.todayLeft)", "1"), '하루 몫은 서버가 준 남은 수'],
     ['owner 가 비면 로그아웃으로 읽고 창을 닫음(옛 모양 + 열면서 알림)', M.replace("if(e.kind === 'off'){ if(_gbAlive()){ try{ _gbWin.close(); }catch(_){} } return; }", "if(e.kind === 'book' && feed.owner() === null && _gbAlive()){ try{ _gbWin.close(); }catch(_){} return; }"), '창이 열려 있다', SRC['guestbook-feed.js'].replace("reset(true); me = uid; }   // 알리지 않는다", "reset(); me = uid; }   // 알리지 않는다")],
     ['박수 칸 설명에 하루 5번을 박음', M.replace("하루 '+clap.dailyMax+'번까지'", "하루 5번까지'"), '하루 n번'],

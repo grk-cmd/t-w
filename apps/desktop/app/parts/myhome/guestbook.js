@@ -195,7 +195,7 @@ const errorText = deps.errorText;                         // 오류 번호 → �
     '<div id="gbClapRow"><div id="gbClapTotal">TOTAL CLAP : 0</div>'+
     '<div id="gbClapRight"><span id="gbClapFwLbl">폭죽</span>'+
     '<input id="gbClapEmoji" type="text" placeholder="🎉" '+
-    'title="박수를 누르면 여기 넣은 것이 폭죽처럼 터져요 — 아무 이모지나 넣을 수 있고, 비우면 꺼져요&#10;(Windows 키 + . 로 이모지 창)">'+
+    'title="박수를 누르면 여기 넣은 것이 폭죽처럼 터져요. 아무 이모지나 넣을 수 있고, 비우면 꺼져요&#10;(Windows 키 + . 로 이모지 창)">'+
     '<span id="gbImgSet">이미지 등록</span></div></div>'+
     '<div id="gbListLabel">방명록</div><div id="gbList"></div>'+
     '<div id="gbMsg"></div>'+
@@ -285,7 +285,7 @@ const errorText = deps.errorText;                         // 오류 번호 → �
     const clapSrc = clap && TwSafeHtml.safeUrl(clap.img, 'image');   // 그 집 주인이 올린 웹박수 그림 — 허용된 그림 주소만
     if(clapSrc){ if(img){img.src=clapSrc; img.style.display='block';} if(hint) hint.style.display='none'; }
     else { if(img) img.style.display='none'; if(hint) hint.style.display='block'; }
-    const box=d.getElementById('gbClapBox'); if(box && clap) box.title='클릭하면 박수(TOTAL CLAP)가 1 올라가요 — 하루 '+clap.dailyMax+'번까지';   // 하루 몫은 서버 값
+    const box=d.getElementById('gbClapBox'); if(box && clap) box.title='클릭하면 박수(TOTAL CLAP)가 1 올라가요. 하루 '+clap.dailyMax+'번까지';   // 하루 몫은 서버 값
     const t=d.getElementById('gbClapTotal'); if(t) t.textContent='TOTAL CLAP : '+((clap&&clap.count)||0);
     /* 🎆 폭죽 이모지 동기화. ⚠️ 지금 그 칸에 타이핑 중이면 건드리지 않는다 — 서버 알림으로 다시 받은 값이
        방금 친 글자를 옛 값으로 덮어써서 "입력이 씹힌다"가 된다. */
@@ -308,7 +308,7 @@ const errorText = deps.errorText;                         // 오류 번호 → �
       listEl.appendChild(box);
       return;
     }
-    if(!v.entries.length){ listEl.innerHTML='<div class="gb-empty">아직 방명록이 없어요 — 첫 글을 남겨보세요!</div>'; return; }
+    if(!v.entries.length){ listEl.innerHTML='<div class="gb-empty">아직 방명록이 없어요. 첫 글을 남겨보세요!</div>'; return; }
     v.entries.forEach(en=>{   // 서버가 최신 글이 위로 준다
       const row=d.createElement('div'); row.className='gb-row';
       row.innerHTML='<div class="gb-head"><b>'+escHtml(TwPersonName.shown(en.name))+'</b><span class="gb-meta"><span>'+relTime(en.ts)+'</span></span></div>'
@@ -407,7 +407,7 @@ const errorText = deps.errorText;                         // 오류 번호 → �
     // 웹박수 — 클릭하면 TOTAL CLAP +1 (하루 몫 · 셈은 서버 — 남은 수는 서버가 준 todayLeft).
     //   이미지 등록/변경은 아래 "이미지 등록" 링크로 분리(파일 입력은 opener 쪽 hidden input 재사용).
     d.getElementById('gbClapBox').onclick=async (ev)=>{
-      if(feed.clapBusy()){ toast('박수를 보내는 중이에요 — 잠시만요 👏'); return; }   // 응답을 기다리는 동안은 또 보내지 않는다
+      if(feed.clapBusy()){ toast('박수를 보내는 중이에요. 잠시만요 👏'); return; }   // 응답을 기다리는 동안은 또 보내지 않는다
       /* 🎆 폭죽은 서버 응답 전에 터뜨린다 — 네트워크를 기다리면 손가락을 뗀 한참 뒤에 터져서
          내가 누른 것과 연결이 안 된다. 오늘 몫이 없다고 서버가 알려 준 홈에서는 터뜨리지 않는다. */
       const v0=feed.view();

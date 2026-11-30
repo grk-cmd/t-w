@@ -103,7 +103,7 @@ function setupSeatModel(seat,m,animations,name){
   seat.equippedPartObjs = seat.equippedPartObjs || {};   // {cat: Object3D} — 부착된 파츠 인스턴스 추적
   let mc=0; m.traverse(o=>{if(o.isMesh)mc++;});
   const cl=(animations||[]).map(a=>a.name).join(', ')||'없음';
-  if(mc===0) setInfo(seat,`⚠️ <b>${name}</b> 메시 0개 — Blender에서 메시 선택/압축 해제 확인.`);
+  if(mc===0) setInfo(seat,`⚠️ <b>${name}</b> 메시 0개: Blender에서 메시 선택/압축 해제 확인.`);
   else { const rb=Object.keys(seat.bones).filter(k=>seat.bones[k]).join(', ')||'없음';
     setInfo(seat,`<b>${name}</b> · 메시 ${mc} · 클립: ${cl}<br>Face: ${seat.faceMat?'✓':'없음'} · 눈감음: ${seat.blinkTex?'✓':'없음'}<br>리그 본: ${rb}${seat.mixer?' (클립 우선)':seat.hasRig?' (절차적 자동)':''}`); }
   if(selected()===seat) sliders().classList.add('on');
@@ -116,7 +116,7 @@ function setupSeatModel(seat,m,animations,name){
 function loadCharGLB(buf,name,seat){
   loader.parse(buf,'',gltf=>{ seat.faceMat=null; seat.faceMapOrig=null; setupSeatModel(seat,gltf.scene,gltf.animations,name);
   }, err=>{const msg=(err&&err.message)||String(err); console.error('[GLB]',err);
-    setInfo(seat, /fetch/i.test(msg)?'⚠️ "Failed to fetch" — HTML을 내려받아 브라우저에서 직접 열고 다시 시도.':('⚠️ 로드 실패: '+msg));});
+    setInfo(seat, /fetch/i.test(msg)?'⚠️ "Failed to fetch": HTML을 내려받아 브라우저에서 직접 열고 다시 시도.':('⚠️ 로드 실패: '+msg));});
 }
 function loadDeskGLB(buf,name,seat){
   loader.parse(buf,'',gltf=>{

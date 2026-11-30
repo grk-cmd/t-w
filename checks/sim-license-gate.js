@@ -445,7 +445,7 @@ const breaks = [
   ['기다리는 동안에도 버튼을 보임', m => m.replace("btn.style.display = t.retry ? '' : 'none';", "btn.style.display = '';"), null, null],
   ['닿은 뒤 화면을 안 닫음', m => m.replace("      _hideOfflineCard();\n      _afterConfirm(c)", "      _afterConfirm(c)"), null, null],
   ['signup 이어도 이 PC 몫을 안 지움', m => m.replace("if(c.state === 'signup' && getMyUserId()) _wipeAccountLocal();", ''), null, null],
-  ['계정이 바뀌었는데 다시 켜지 않음', m => m.replace("if(r.ok && r.switched){ _relaunchSoon('🔑 계정을 맞췄어요 — 앱을 다시 시작하는 중이에요…'); return true; }", ''), null, null],
+  ['계정이 바뀌었는데 다시 켜지 않음', m => m.replace("if(r.ok && r.switched){ _relaunchSoon('🔑 계정을 맞췄어요. 앱을 다시 시작하는 중이에요…'); return true; }", ''), null, null],
   ['계정 바꾸기에 realtime 작별 없이 다시 켬', m => m.replace("  Promise.resolve(loginFlowMod.release(BYE_SWITCH)).catch(()=>{}).then(()=>_acctRelaunchAfterDetach(onFallback));", "  _acctRelaunchAfterDetach(onFallback);"), null, null],
   ['게이트 로그인 뒤 «들어감» 을 안 알림', m => m.replace('close(); _entered(r.me); resolve(true);', 'close(); resolve(true);'), null, null],
   ['계정 가입(이미 가입된 구글) 뒤 «들어감» 을 안 알림', m => m.replace("close(); _entered(r.me); resolve(true); return; }", "close(); resolve(true); return; }"), null, null],

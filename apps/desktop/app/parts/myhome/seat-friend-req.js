@@ -30,7 +30,7 @@ function _friendReqAsk(uid, seat){
     _friendReqArmed = uid;
     clearTimeout(_friendReqTimer);
     _friendReqTimer = setTimeout(()=>{ _friendReqArmed = null; }, FRIEND_REQ_ARM_MS);
-    toast(name + '님은 아직 친구가 아니에요 — ' + (FRIEND_REQ_ARM_MS/1000) + '초 안에 우클릭 › «👤 친구 신청»을 한 번 더 누르면 보내요');
+    toast(name + '님은 아직 친구가 아니에요. ' + (FRIEND_REQ_ARM_MS/1000) + '초 안에 우클릭 › «👤 친구 신청»을 한 번 더 누르면 보내요');
     return;
   }
   clearTimeout(_friendReqTimer); _friendReqArmed = null;
@@ -65,12 +65,12 @@ async function _send(uid, msg){
    → { kind: 'ok' | 'info' | 'fail' | 'quiet', text } — quiet 는 이미 알렸다(친구 목록 못 읽음 — friends-sub 가 토스트 한 번) · 보이는 것 없음 */
 function resultView(res, name){
   const r = res && res.reason;
-  if(res && res.ok) return { kind:'ok', text: name + '님에게 친구 요청을 보냈어요 — 상대가 수락하면 친구가 돼요' };
+  if(res && res.ok) return { kind:'ok', text: name + '님에게 친구 요청을 보냈어요. 상대가 수락하면 친구가 돼요' };
   if(r === 'friends_unknown') return { kind:'quiet', text:null };
   if(r === 'not_ready') return { kind:'info', text:'아직 준비 중이에요' };
   if(r === 'self') return { kind:'info', text:'내 코드는 추가할 수 없어요' };
   if(r === 'already') return { kind:'info', text:'이미 친구예요' };
-  if(r === 'pending') return { kind:'info', text:'이미 ' + name + '님에게 친구 요청을 보냈어요 — 상대가 수락하면 친구가 돼요' };
+  if(r === 'pending') return { kind:'info', text:'이미 ' + name + '님에게 친구 요청을 보냈어요. 상대가 수락하면 친구가 돼요' };
   if(r === 'full') return { kind:'info', text:'친구는 최대 '+FRIEND_MAX+'명까지만 추가할 수 있어요' };
   if(r === 'error') return { kind:'fail', text:'요청 중 오류가 발생했어요' };
   return { kind:'fail', text:'요청에 실패했어요' };

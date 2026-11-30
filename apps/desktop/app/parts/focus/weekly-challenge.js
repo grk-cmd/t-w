@@ -215,9 +215,9 @@ function _chalIsOpen(){ const w = _chalEl('focusLogWin'); return !!(w && w.class
 /* 눌렀는데 안 된 까닭을 한 줄로 */
 function _chalWhy(r){
   const why = r && r.reason;
-  if(why === 'loading') toast('달성표를 서버에서 불러오는 중이에요 — 잠시 뒤 다시 눌러 주세요');
+  if(why === 'loading') toast('달성표를 서버에서 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요');
   else if(why === 'premium') toast('👑 달성표는 프리미엄 전용이에요');
-  else if(why === 'dayChanged') toast('날이 바뀌었어요 — 달성표를 닫았다 다시 열어 주세요');
+  else if(why === 'dayChanged') toast('날이 바뀌었어요. 달성표를 닫았다 다시 열어 주세요');
 }
 
 
@@ -403,7 +403,7 @@ function _chalRenderRun(v){
         + '<div class="chal-bar"><i style="width:' + Math.round(cur / goal * 100) + '%"></i></div>';
     }else if(kind === 'repeat'){
       const n = c.times | 0, d = Math.min(n, t.done | 0);
-      const left = t.fail ? '오늘은 시간이 모자라요 — 내일 다시'
+      const left = t.fail ? '오늘은 시간이 모자라요. 내일 다시'
         : (d >= n ? '오늘 다 했어요!' : '다음 알림 ' + (c.gap|0) + '시간 간격');
       box.innerHTML = '<div class="t1">🔁 ' + escHtml(c.text || '할 일') + '</div>'
         + '<div class="t2">오늘 ' + d + ' / ' + n + '회 · ' + left + '</div>'
@@ -782,11 +782,11 @@ store.onEvent((e)=>{
   if(e.type === 'reset'){ _chalDraft = null; _chalView = null; _chalBusy = false; if(_chalIsOpen()) _chalRender(); }
   else if(e.type === 'conflict'){ _chalDraft = null; try{ toast('다른 기기에서 바꾼 내용을 받아왔어요'); }catch(_){} }
   else if(e.type === 'today'){ try{ toast('👑 오늘 달성! ' + e.count + '일째'); }catch(_){} }
-  else if(e.type === 'repeatFail'){ try{ toast('오늘은 시간이 모자라요 — 내일 다시'); }catch(_){} }
+  else if(e.type === 'repeatFail'){ try{ toast('오늘은 시간이 모자라요. 내일 다시'); }catch(_){} }
   else if(e.type === 'repeatDue'){ if(!_chalPopOpen && _premiumOn()) _chalShowRepeatPopup(); }   // 게이트 ②
   else if(e.type === 'claimed'){
     if(e.settle) _chalShowSettlePopup(e.s, e.early + e.amount, e.early, e.phKey, e.cells);
-    else try{ toast('🎰 뽑기 ' + e.amount + '회를 받았어요 — 꾸미기(F2) › 📚 도감에서 뽑을 수 있어요'); }catch(_){}
+    else try{ toast('🎰 뽑기 ' + e.amount + '회를 받았어요. 꾸미기(F2) › 📚 도감에서 뽑을 수 있어요'); }catch(_){}
   }
 });
 
