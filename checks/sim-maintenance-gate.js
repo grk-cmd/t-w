@@ -312,7 +312,8 @@ say('── 3. 고리');
   const nd = (v) => ({ isBoolean: () => typeof v === 'boolean', isNumber: () => typeof v === 'number', isString: () => typeof v === 'string', val: () => v,
     hasChildren: (ks) => !!v && typeof v === 'object' && ks.every(k => k in v), child: (k) => nd(v && typeof v === 'object' ? v[k] : undefined) });
   chk(ev(n['.validate'], { on: true }) && ev(n['.validate'], { on: false }) && !ev(n['.validate'], { on: 'true' }) && !ev(n['.validate'], {}), '  ↳ on 은 참 / 거짓 필수');
-  chk(ev(n.endsAt['.validate'], 1) && !ev(n.endsAt['.validate'], 0) && ev(n.message['.validate'], 'x'.repeat(M.MESSAGE_MAX)) && !ev(n.message['.validate'], 'x'.repeat(M.MESSAGE_MAX + 1)) && n.$other['.validate'] === false,
+  const vEnd = (n.endsAt || {})['.validate'], vMsg = (n.message || {})['.validate'];   // 칸이 없으면 던지지 않고 ✗ 한 줄로 센다
+  chk(ev(vEnd, 1) && !ev(vEnd, 0) && ev(vMsg, 'x'.repeat(M.MESSAGE_MAX)) && !ev(vMsg, 'x'.repeat(M.MESSAGE_MAX + 1)) && (n.$other || {})['.validate'] === false,
       '  ↳ endsAt 양수 · message ' + M.MESSAGE_MAX + '자까지 · 다른 칸 거절');
 
   say('── 5. mutation test');
