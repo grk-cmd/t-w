@@ -5,7 +5,7 @@
    ・4절: 찌르기 — 방 전원 찌르기 all · 나 찌르기 · 끊긴 동안 들고 있다가 다시 붙으면 보냄(15초 넘은 것은 버림)
    ・5절: 끊김 — 다시 붙으면 resume · resumed 면 전체 다시 · RECONNECT_NOTICE_MS(60초) 알림 · 돌아오면 거둠 · 90초 포기(onLost unreachable)
    ・6절: 서버 판정 — 정원 거절 · resumeFailed → 전체 join · meta 기다리기(된 · 거절 · 이미 그 값) · music stale · 밀려남 · 관리자 종료 · 해산
-   ・7절: 방 밖 — random(rid) · peek · 못 물으면 null · 배선(html 차례 · TwRoomRt.store)
+   ・7절: 방 밖 · random(rid) · peek · 못 물으면 null · TwRoomRt.store(html 차례 글자 대조는 걷었다 · smoke 가 html 차례대로 싣는다)
    ・8절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -19,7 +19,6 @@ const SRC0 = {
   RT: pick(at('room-rt.js', 'room')),
   HUB: pick(at('rt-hub.js', 'realtime')),
   LINK: pick(at('realtime-link.js', 'realtime')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadLink = (src) => {
@@ -440,8 +439,6 @@ async function judge(S){
     const nr = await settle(e2.rt.random(5), e2.clock);
     const np = await settle(e2.rt.peek('WORK-AB12'), e2.clock);
     chk(nr === null && np === null, '  ↳ 못 물으면 null(빈 목록과 다르게)');
-    const h = S.HTML, i = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-    chk(i('room/room-rt.js') > i('realtime/rt-hub.js') && i('room/room-rt.js') > i('shared/remote-config.js') && i('app.js') > i('room/room-rt.js'), 'html — rt-hub.js · remote-config.js → room-rt.js → app.js 차례');
     const R = loadCls(S.RT);
     chk(R.tabToWire('s1') === 'S1' && R.tabToWire('general') === null && R.tabFromWire('S2') === 's2' && R.tabFromWire('GENERAL') === null && R.historyTabOf('general') === 'GENERAL' && R.historyTabOf('s2') === 'S2',
       '탭 바꾸기 한 곳 — s1 ↔ S1 · #일반은 칸 없음 / 기록은 GENERAL');
@@ -469,7 +466,6 @@ const BREAKS = [
   ['RT', "          }else if(m.reason === 'closed'){", "          }else if(false){", '관리자 종료를 모름'],
   ['RT', "serverNow(){ return P.clockOff === null ? null : now() + P.clockOff; },", "serverNow(){ return now() + (P.clockOff || 0); },", '시계를 못 맞췄는데 기기 시계를 내놓음'],
   ['RT', "meta: P.meta, serverNow: P.clockOff === null ? null : now() + P.clockOff }", "meta: P.meta }", '입장 결과에 서버 시각이 빠짐'],
-  ['HTML', '<script src="parts/room/room-rt.js"></script>', '', 'html 에 안 실음'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

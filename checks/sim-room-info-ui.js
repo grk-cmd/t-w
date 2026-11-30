@@ -1,7 +1,8 @@
 /*
  * 방 안 정보 칸 — 제목 줄 · [방 설정](방장만 · 제목 · 공개 바꾸기) 검사 — 모듈을 그대로 불러 돌린다(가짜 DOM).
  * 1. room-settings.js 의 보일 제목(displayTitle) · 공개 안내  2. room-info-ui.js 그리기(방 밖 · 방 서버 · 방장 / 손님 · 금칙어 · 글로만)
- * 3. 바꾸기(열기 · 저장 · 금칙어 · 길이 · 시크릿룸 · 실패 · 연타 · 그새 방장이 바뀜)  4. 배선(html · app.js · room-entry · firebase-init · 로비 카드)  5. mutation test
+ * 3. 바꾸기(열기 · 저장 · 금칙어 · 길이 · 시크릿룸 · 실패 · 연타 · 그새 방장이 바뀜)  4. room-state 방장 · 시크릿룸 판정 · 로비 카드 제목  5. mutation test
+ * (배선 글자 절은 #1221 3단계에서 걷었다 · 싣는 순서 · 만드는 줄은 smoke.js · 이름 실종은 sim-global-names 가 본다)
  * 설계: docs/ROOM_LOBBY.md 5.1 · 5.2
  */
 'use strict';
@@ -11,7 +12,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
 const BW_SRC = need('banned-words.js'), RS_SRC = need('room-settings.js'), UI_SRC = need('room-info-ui.js');
-const HTML = need('desk-companion-prototype.html'), APP = need('app.js'), RE = need('room-entry.js'), FI = need('firebase-init.js'), M_SRC = need('room-lobby-model.js');
+const M_SRC = need('room-lobby-model.js');
 const classic = (src, name, extra) => { const w = Object.assign({}, extra || {}); new Function('window', src)(w); return w[name]; };
 const BW = classic(BW_SRC, 'TwBannedWords');
 const RS = classic(RS_SRC, 'TwRoomSettings');
@@ -78,7 +79,6 @@ function mkUi(o, src){
   chk(t.el('riBox').hidden, '방 밖이면 줄째 숨는다');
   t = mkUi({ meta: null }); t.ui.paint();
   chk(t.el('riBox').hidden, '  meta 를 아직 못 받았으면 숨는다');
-  chk(!/isServerRoom/.test(UI_SRC), '★ 방 서버 방도 같은 칸 — 저장 길(서버 meta · Firebase _meta)은 app.js 의 saveInfo 가 고른다');
   t = mkUi({ meta: { host: 'u1', title: '', hostName: '도토리' } }); t.ui.paint();
   chk(t.el('riTitle').textContent === '도토리 님의 방' && t.el('riTitle').classList.contains('dim'), '  빈 제목은 기본값 · 흐리게');
   t = mkUi({ meta: { host: 'u1', title: '바보들의 방', hostName: '도토리' }, banned: ['바보'] }); t.ui.paint();
@@ -139,30 +139,17 @@ function mkUi(o, src){
   chk(t.el('riPanel').hidden, '  [방 설정] 을 다시 누르면 닫힌다');
   delete global.document;
 
-  say('── 4. 배선');
-  const pos = (f) => HTML.indexOf('<script src="parts/' + f + '"');
-  chk(pos('shared/banned-words.js') > 0 && pos('room/room-settings.js') > pos('shared/banned-words.js') && pos('room/room-info-ui.js') > pos('room/room-settings.js') && pos('app.js') > pos('room/room-info-ui.js'), 'html: banned-words → room-settings → room-info-ui → app.js');
-  chk(['riBox', 'riTitle', 'riEdit', 'riPanel', 'riTitleIn', 'riTitleCount', 'riTitleErr', 'riOpenRow', 'riOpen', 'riOpenHint', 'riCancel', 'riSave'].every((id) => HTML.includes('id="' + id + '"'))
-    && HTML.indexOf('id="riBox"') > HTML.indexOf('id="inviteActive"'), '  방 안 정보 칸(#inviteActive) 안에 칸이 다 있다');
-  const iUi = APP.indexOf('const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({'), iRe = APP.indexOf('const roomEntryMod = TwRoomEntry.createRoomEntry({');
+  say('── 4. 방장 · 시크릿룸 판정 · 로비 카드 제목');
   {
     const RSt = classic(need('room-state.js'), 'TwRoomState');
     chk(RSt.isHost({ host: 'u1' }, 'u1') && !RSt.isHost({ host: 'u1' }, 'u2') && !RSt.isHost({ host: 'u1' }, null) && !RSt.isHost(null, 'u1') && !RSt.isHost({}, undefined),
       'room-state.js 방장 판정 — 내 코드를 모르거나 meta 가 없으면 아니다');
     chk(RSt.isSecretCode('SCRT-AB12') && !RSt.isSecretCode('COZY-AB12') && !RSt.isSecretCode(null) && !RSt.isSecretCode('xSCRT-1'), '  시크릿룸 코드 판정');
-    const CL = need('chat-lock.js');
-    chk(/isHost: \(\)=>TwRoomState\.isHost\(window\._roomMetaCache, TwRoomRt\.store\.myCode\(\)\)/.test(APP) && /isSecretRoom: \(\)=>TwRoomState\.isSecretCode\(/.test(APP)
-      && /roomState\.isHost\(window\._roomMetaCache, myCode\(\)\)/.test(CL) && /roomState\.isSecretCode\(_chatRoomCode\(\)\)/.test(CL) && /roomState: TwRoomState,/.test(APP) && !/isSecretCode/.test(RS_SRC),
-      '★ 방장 · 시크릿룸 판정은 채팅 잠금과 같은 한 곳(room-state.js)을 부른다 — 다시 쓰지 않음 · 서로 부르지 않아 순환 없음');
   }
-  chk(iUi > 0 && iRe > iUi && /paintRoomInfo: \(\)=>roomInfoUi\.paint\(\),/.test(APP) && /saveInfo: \(room, info\)=>\(Presence\.serverProvider\(\) \? Presence\.serverProvider\(\)\.setMeta\(info\) : Promise\.resolve\(\{ ok:false, code:'notInRoom' \}\)\),/.test(APP), 'app.js: 방 입장 모듈보다 먼저 만들고 paint 를 넘긴다 · 저장은 방 포트 meta 하나(방 밖이면 { ok:false })');
-  const paintCalls = (RE.match(/\b_roomChanged\(\);/g) || []).length;   // «방이 바뀜» 알림이 paintRoomInfo 를 부른다(같이 듣기도 같은 알림)
-  chk(paintCalls === 2 && /function _roomChanged\(\)\{ paintRoomInfo\(\);/.test(RE) && /function refreshInviteUI\(\)\{[\s\S]*?_roomChanged\(\);[\s\S]*?\n\}/.test(RE), 'room-entry: 들어감 · 나감(refreshInviteUI) · 서버 meta 두 곳에서 다시 그린다 (' + paintCalls + ')');
-  chk(!/setRoomInfo/.test(FI), 'firebase-init 에 방 정보(_meta) 쓰기가 없다 — 제목 · 공개는 방 포트 meta(방장만 · 서버가 판정)');
   {
     const M = classic(M_SRC, 'TwRoomLobbyModel', { TwRoomSettings: RS });
     const c = M.cardOf('WORK-AA11', { t: '', n: 1, hn: '도토리' }, 10);
-    chk(c.title === RS.displayTitle('', '도토리').text && c.titleIsDefault && /displayTitle\(r\.t, hn\)/.test(M_SRC), '로비 카드 제목도 같은 규칙(room-settings displayTitle)');
+    chk(c.title === RS.displayTitle('', '도토리').text && c.titleIsDefault, '로비 카드 제목도 같은 규칙(room-settings displayTitle)');
   }
 
   say('── 5. mutation test');

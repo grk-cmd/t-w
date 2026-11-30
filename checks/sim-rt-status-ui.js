@@ -3,7 +3,7 @@
           update → 강제 업데이트 창 · maintenance → 점검 창(다시 시도 = claim 없이 start) · closed E-RT-03 + [다시 연결] · sessionLost 는 아무것도 안 함
    ・2절: 진짜 rt-hub · realtime-link 위에서 — 서버가 4999 로 닫으면 띠 · 4001 두 번이면 로그인 · 1006 이 RECONNECT_NOTICE_MS 넘으면 띠
    ・3절: 띠 화면 — 글은 textContent · 단추는 있을 때만
-   ・4절: 배선 — html 차례(rt-hub → rt-status-ui → app.js) · 클릭 통과 목록 #rtBand · app.js 가 만든다
+   ・4절: 클릭 통과 목록 #rtBand(app.js 가 만드는 줄 · html 차례의 글자 대조는 걷었다 · smoke 가 html 차례대로 싣는다)
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -17,9 +17,7 @@ const SRC0 = {
   UI: pick(at('rt-status-ui.js', 'realtime')),
   HUB: pick(at('rt-hub.js', 'realtime')),
   LINK: pick(at('realtime-link.js', 'realtime')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
   DR: pick(at('desktop-run.js', 'launcher')),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadMod = (src) => { const m = { exports: {} }; new Function('module', 'window', src)(m, undefined); return m.exports; };
@@ -192,14 +190,8 @@ async function judge(S){
 
   say('── 4. 배선');
   {
-    const h = S.HTML.replace(/<!--[\s\S]*?-->/g, ''), i = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-    chk(i('realtime/rt-hub.js') > 0 && i('realtime/rt-status-ui.js') > i('realtime/rt-hub.js') && i('app.js') > i('realtime/rt-status-ui.js'), 'html — rt-hub.js → rt-status-ui.js → app.js 차례');
     const hit = (S.DR.match(/const UI_HIT_SEL = '([^']*)'/) || [])[1] || '';
     chk(hit.split(',').map((x) => x.trim()).includes('#' + U.BAND_ID), '클릭 통과 목록(UI_HIT_SEL)에 #' + U.BAND_ID + ' — 투명 창에서도 [다시 연결] 을 누른다');
-    const blk = (S.APP.split('TwRtStatusUi.createRtStatusUi({')[1] || '').split('\n});')[0];
-    chk(/rt: TwRtHub\.store/.test(blk) && /forceUpdate: \(\)=>updateFlowMod\.forceProtocol\(\)/.test(blk) && /maintenance: \(retry, onDismiss\)=>TwMaintenance\.store\.serverClosed\(retry, onDismiss\)/.test(blk)
-      && /withdrawing: \(\)=>accountMod\.withdrawing\(\)/.test(blk) && /toLogin: \(\)=>accountMod\._loginDoLogout\(\{ force:true \}\)\.then\(\(\)=>acctStateMod\._acctRelaunchAfterDetach\(null\)\)/.test(blk),
-      'app.js — 연결 · 업데이트 강제 창 · 점검 창 · 탈퇴 중 · 강제 로그아웃 뒤 다시 켜기(게이트가 로그인 화면)를 잇는다');
   }
 }
 
@@ -227,9 +219,7 @@ const BREAKS = [
   ['UI', "      band.show({ text: TEXT.CLOSED, button: TEXT.RECONNECT }, reconnect);", "      reconnect();", '모르는 닫힘에 저절로 다시 붙음'],
   ['UI', "  const reconnect = () => { band.hide(); rt.start({ claim: false }); };", "  const reconnect = () => { band.hide(); };", '[다시 연결] 이 안 붙음'],
   ['UI', "      els.text.textContent = v.text;", "      els.text.innerHTML = v.text;", '띠 글을 HTML 로'],
-  ['HTML', '<script src="parts/realtime/rt-status-ui.js"></script>', '', 'html 에 안 실음'],
   ['DR', "#rtBand, ", "", '클릭 통과 목록에 띠 없음'],
-  ['APP', "  forceUpdate: ()=>updateFlowMod.forceProtocol(),", "  forceUpdate: ()=>{},", 'app.js 가 업데이트 창을 안 이음'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){
