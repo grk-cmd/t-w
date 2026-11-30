@@ -4,23 +4,20 @@
    ・2절: createPaintTools — 기본 붓 · 하나만 · onChange · C 토글 · 색 고르면 지우개만 붓으로 · 키(B G E · 맥 한글) · 클릭 동작 · 커서
    ・3절: 페인트통 한 번 — 되돌리기 한 칸을 칠하기 **전에** · 칠할 게 없으면 이력 안 남김 · 지우기 · 3-b 여백 몫(가운데 선까지 · 옆 조각 · 다른 메쉬 · 실제 동물 몸 · 사람 얼굴)
    ・4절: 도구 줄 DOM(가짜 문서) — 버튼 셋 · 눌림 표시 · 한국어 툴팁 · 인라인 SVG(currentColor)
-   ・5절: 배선 — app.js(사람 · 꾸미기 그리기) · animal.js(동물) · html 로드 순서 · 스타일
-   ・6절: 🪣 동물 양팔 — 실제 몸 GLB 의 왼팔 · 오른팔 조각이 따로 · 안 겹침 · 둘 다 채워짐 / 🔒 잠금 · 빈 곳 알림(채우기 · 붓)
+   ・5절: 배선 · 지우개 · 채우기가 같이 켜지지 않음
+   ・6절: 🪣 동물 양팔 · 실제 몸 GLB 의 왼팔 · 오른팔 조각이 따로 · 안 겹침 · 둘 다 채워짐
    ※ 스포이드(우클릭)는 main 그대로라 여기서 보지 않는다(사용자 결정 2026-10-09).
-   [실행] uv-fill.js · paint-tools.js · key-input.js · animal-glb.js · base-glb.js · app.js · animal.js ·
-          desk-companion-prototype.html 이 있는 폴더에서. */
+   [실행] uv-fill.js · paint-tools.js · key-input.js · animal-glb.js · base-glb.js 가 있는 폴더에서. */
 'use strict';
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 /* 평평한 스테이징(run.js)이 기본. 원본이 여럿이라 한 층 아래 parts/ 도 본다 — 러너는 바퀴마다 하나씩만 끌어올린다. */
 const read = (f) => { for(const p of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f]){ try{ return fs.readFileSync(p, 'utf8'); }catch(_){} } return null; };
-const need = ['uv-fill.js', 'paint-tools.js', 'key-input.js', 'animal-glb.js', 'base-glb.js', 'app.js', 'animal.js', 'desk-companion-prototype.html'];
+const need = ['uv-fill.js', 'paint-tools.js', 'key-input.js', 'animal-glb.js', 'base-glb.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-SRC['app.js'] = _joinRenderer(SRC['app.js']);   // 앱 FSD 로 옮긴 모듈(🖍️ 파츠 그림 등)을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const win = { addEventListener(){} };
 /* uv-fill.js 는 캐릭터 코어(TwCharCore.uvFill)에 잇는 한 줄이다 — html 처럼 코어 빌드 사본을 먼저 싣는다 */
 const CORE = ['vendor/char-core/char-core.iife.js', 'app/vendor/char-core/char-core.iife.js'].map(f => { try { return fs.readFileSync(f, 'utf8'); } catch (_) { return null; } }).find(Boolean);
@@ -228,52 +225,14 @@ T2.mount(host);
 chk(host.children.length === 1, '다시 붙이면 예전 버튼을 버리고 하나만');
 
 say('── 5. 배선');
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
-const A = strip(SRC['app.js']), N = strip(SRC['animal.js']), HTML = SRC['desk-companion-prototype.html'];
-const grab = (src, name) => { const i = src.indexOf('function ' + name + '('); if(i < 0) return ''; let k = src.indexOf('{', i), d = 0;
-  for(; k < src.length; k++){ if(src[k] === '{') d++; else if(src[k] === '}' && --d === 0) return src.slice(i, k + 1); } return ''; };
-/* 사람 */
-chk(/faceIndex:t\/3/.test(grab(A, '_picSkinnedIntersect')), '리깅 광선(_picSkinnedIntersect)도 삼각형 번호를 돌려준다');
-const bf = grab(A, 'bucketFromEvent');
-chk(/_paintHitAt\(e\.clientX, e\.clientY\)/.test(bf) && /ctx=actC\(\)\.getContext\('2d'\)/.test(bf) && /faceIndex:hit\.faceIndex, uv:hit\.uv, color:brushColor, erase, pushHistory \}/.test(bf), '사람 — 붓과 같은 광선 · 지금 그림 층(표정/감은눈) · 되돌리기 pushHistory');
-chk(/if\(symmetry\)\{ const m=mirrorUV\(hit\); if\(m\) crPaintTool\.bucket\(\{ ctx, geometry:g, size:CANVAS_SZ, uv:m, color:brushColor, erase \}\); \}/.test(bf), '사람 — 대칭이면 거울 자리 조각도(되돌리기는 한 칸)');
-chk(/if\(crStep===3\) blinkEdited=true;/.test(bf) && /blit\(\);/.test(bf), '사람 — 감은눈 단계면 «손댐» 표시 · 화면 갱신');
-chk(/const act=crPaintTool\?crPaintTool\.pointerAction\(e\):'stroke';\s*if\(act!=='stroke'\)\{ bucketFromEvent\(e, act==='fillErase'\); return; \}\s*if\(crStep===3\)blinkEdited=true;pushHistory\(\);painting=true;/.test(A), '사람 — 좌클릭: 페인트통이면 한 번에 끝(획 시작 전에 갈라짐)');
-chk(/onChange:\(t\)=>\{ eraser=\(t==='eraser'\); if\(t!=='brush' && stampMode\) setStampMode\(false\);/.test(A), '사람 — 지우개 변수는 도구 줄에서만 · 붓 말고 고르면 도장 닫기');
-chk(/crPaintTool\.mount\(document\.getElementById\('crToolSeg'\)\)/.test(A) && /if\(typeof PaintTools!=='undefined'\)\{/.test(A), '사람 — 도구 줄을 붙인다 · 모듈이 없어도 앱은 켜진다');
-chk(!/eraserBtn/.test(SRC['app.js']) && !/eraserBtn/.test(HTML), '사람 — 옛 지우개 토글 버튼은 없다(도구 줄이 대신)');
-chk((A.match(/_crDropEraser\(\)/g) || []).length >= 5 && !/[{;]\s*eraser=false;/.test(A), '사람 — 칩 · 자유 색 · 스포이드 · 도장은 dropEraser(지우개만 붓으로)');
-chk(/crPaintTool\.toggleEraser\(\)/.test(A) && /crPaintTool\.handleKey\(e\)\) e\.preventDefault\(\)/.test(A), '사람 — C 지우개 토글 · B G E 도구 키');
-chk(/const cu=crPaintTool\.cursor\(\); if\(cv\.style\.cursor!==cu\) cv\.style\.cursor=cu;/.test(A), '사람 — 커서가 도구를 따른다');
-/* 꾸미기 ✎ 그리기 — 같은 도구 줄 · 지우개와 채우기가 같이 켜질 수 없다 */
-chk(/onChange:\(t\)=>\{ _wdPic\.eraser=\(t==='eraser'\); _wdPic\.fill=\(t==='bucket'\);/.test(A), '꾸미기 — eraser · fill 은 도구 하나에서만(동시에 켜질 수 없다)');
-chk(/btnClass:'wd-pic-btn'/.test(A) && !/wdPicPen|wdPicEraser|'wdPicFill'/.test(SRC['app.js']), '꾸미기 — 옛 펜 · 지우개 · 채우기 버튼 대신 도구 줄(꾸미기 버튼 모양)');
-const se = grab(A, '_wdPicSetEraser'), sf = grab(A, '_wdPicSetFill');
-chk(/if\(v\) wdPaintTool\.set\('eraser'\); else wdPaintTool\.dropEraser\(\);/.test(se) && /if\(v\) wdPaintTool\.set\('bucket'\); else if\(wdPaintTool\.is\('bucket'\)\) wdPaintTool\.set\('brush'\);/.test(sf),
-  '꾸미기 — 색 고르기 · 스포이드는 지우개만 붓으로 · 나갈 때 페인트통은 붓으로');
+/* app.js · animal.js 의 붙이는 줄 · 옛 버튼 없음 · 문구 · 스타일 같은 글자 고정은 걷었다(#1221 3단계) · 붓 · 페인트통 · 대칭 동작은 sim-paint-stroke 가 돌린다 */
 const TW = P.createPaintTools({}); const st = { eraser:false, fill:false };
 const TW2 = P.createPaintTools({ onChange:(t) => { st.eraser = t === 'eraser'; st.fill = t === 'bucket'; } });
 const seen = new Set();
 for(const t of ['bucket', 'eraser', 'bucket', 'brush', 'eraser']){ TW2.set(t); seen.add(st.eraser + '/' + st.fill); }
 chk(TW.get() === 'brush' && !seen.has('true/true'), '꾸미기 — 어떤 순서로 골라도 «지우개 + 채우기» 상태가 안 생긴다');
-/* 동물 */
-const pb = grab(N, 'pBucketEvent');
-chk(/const tgt=_canvasForMesh\(hit\.object\);\s*if\(!_partAllowed\(tgt\)\)\{ _lockToast\(\); return false; \}/.test(pb), '동물 — 맞힌 메쉬의 캔버스(몸·얼굴 / 좌우 귀) · 부위 잠금 지킴(막히면 알림)');
-chk(/geometry:hit\.object\.geometry, faceIndex:hit\.faceIndex, uv:hit\.uv, peers:_canvasPeers\(hit\.object\), pushHistory:pPushHist \}/.test(pb), '동물 — 그 메쉬의 조각만 · 같은 그림판의 다른 메쉬는 번짐 금지(peers) · 되돌리기 pPushHist(몸 + 좌우 귀 세트)');
-chk(/if\(pSym\)\{/.test(pb) && /_pMirrorHit\(hit\)/.test(pb) && /_partAllowed\(mt\) && aPaintTool\.bucket\(/.test(pb), '동물 — 대칭이면 거울 조각도(잠금 밖이면 생략)');
-chk(/const act=aPaintTool\?aPaintTool\.pointerAction\(e\):'stroke';\s*if\(act!=='stroke'\)\{ pBucketEvent\(e, act==='fillErase'\); return; \}\s*pPushHist\(\);/.test(N), '동물 — 좌클릭: 페인트통이면 한 번에 끝');
-chk(/onChange:\(t\)=>\{ pEraser=\(t==='eraser'\); if\(t!=='brush' && aStampMode\) aSetStampMode\(false\); syncPaintUI\(\); \}/.test(N), '동물 — pEraser 는 도구 줄에서만');
-chk(/if\(k==='g' && e\.shiftKey\)\{ pFillAll\(\);/.test(N) && /aPaintTool\.handleKey\(e\)\)\{ e\.preventDefault\(\); return; \}/.test(N) && !/if\(k==='g'\)\{ pFillAll\(\)/.test(N), '동물 — G 페인트통 · 전체 채우기는 Shift+G 로');
-chk(/aPaintTool\.mount\(overlay\.querySelector\('#anpToolSeg'\)\)/.test(N) && !/anpEraser/.test(SRC['animal.js']), '동물 — 도구 줄을 붙인다 · 옛 지우개 버튼 없음');
-chk(/Shift\+G<\/b> 전체 채우기/.test(SRC['animal.js']) && /<b>G<\/b> 페인트통/.test(SRC['animal.js']), '동물 — 안내 줄에 G 페인트통 · Shift+G 전체 채우기');
-/* html */
-const sU = HTML.indexOf('<script src="parts/creator/uv-fill.js">'), sP = HTML.indexOf('<script src="parts/creator/paint-tools.js">'),
-      sA = HTML.indexOf('<script src="parts/app.js">'), sN = HTML.indexOf('<script src="parts/character/animal.js">');
-chk(sU > 0 && sU < sP && sP < sN && sN < sA, 'html — uv-fill.js → paint-tools.js → animal.js → app.js(M23 — app.js 가 끝에서 createAnimal 로 만든다)');
-chk(/<span id="crToolSeg"><\/span>/.test(HTML) && /<b>G<\/b> 페인트통/.test(HTML), 'html — 사람 도구 줄 자리 · 안내 줄');
-chk(/\.pt-seg\{display:inline-flex;/.test(HTML) && /\.cr-tools \.pt-seg button\{/.test(HTML), 'html — 도구 줄 스타일(.cr-tools 버튼 모양 · 눌림 .on 을 그대로)');
 
-say('── 6. 🪣 동물 양팔 · 🔒 알림');
+say('── 6. 🪣 동물 양팔');
 const armIsl = [...bSet].map(id => { const ts = trisOf(bIds, id); let x = 0, n = 0; ts.forEach(t => { for(let k = 0; k < 3; k++){ x += body.pos[body.index.getX(t * 3 + k) * 3]; n++; } }); return { id, ts, x:x / n }; })
   .filter(o => Math.abs(o.x) > 0.3).sort((a, b) => a.x - b.x);
 chk(armIsl.length === 2 && armIsl[0].x < 0 && armIsl[1].x > 0, `동물 몸에 팔 조각 둘(x ${armIsl.map(o => o.x.toFixed(2)).join(' · ')}) — 서로 다른 섬`);
@@ -291,10 +250,5 @@ if(armIsl.length === 2){
   chk(ov2 === 0, '팔 자리는 몸통 · 다리 조각과도 안 겹친다');
   for(const a of armIsl){ const ts = a.ts; chk(ts.every(t => U.islandTriangles(body, 128, t, null).length === ts.length), `${a.x < 0 ? '왼' : '오른'}팔 어느 삼각형을 눌러도 같은 팔 조각 전체(${ts.length})`); }
 }
-chk(/const LOCK_MSG=\{ ear:'지금은 귀만 칠할 수 있어요/.test(SRC['animal.js']) && /face:'지금은 얼굴만 칠할 수 있어요/.test(SRC['animal.js']) && /body:'지금은 몸만 칠할 수 있어요/.test(SRC['animal.js']), '🔒 잠금 안내 문구 셋(귀만 · 얼굴만 · 몸만)');
-chk(/if\(!_partAllowed\(tgt\)\)\{ _lockToast\(\); return false; \}/.test(pb) && /if\(!_partAllowed\(tgt\)\)\{ pLastX=pLastY=null; _lockToast\(\); return; \}/.test(grab(N, 'pPaintEvent')), '🔒 페인트통 · 붓이 잠금에 막히면 알린다');
-chk(/if\(now-_lockToastAt<1500\) return;/.test(grab(N, '_lockToast')), '🔒 붓은 한 획에 여러 번 막히므로 1.5초에 한 번만');
-chk(/if\(!hit \|\| !hit\.object\)\{ (?:if\(typeof toast==='function'\) )?toast\('캐릭터를 눌러 채워요'\); return false; \}/.test(pb) && /if\(!hit\)\{ (?:if\(typeof toast==='function'\) )?toast\('얼굴을 눌러 채워요'\); return false; \}/.test(bf), '빈 곳을 페인트통으로 누르면 알린다(사람 · 동물)');
-
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

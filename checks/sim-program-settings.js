@@ -1,21 +1,21 @@
 /* ═══ 🏷️ sim-program-settings.js — 🏷️ 닉네임 저장(제자리 편집이 부르는 한 벌) · ⚙️ 프로그램 설정 창(열기 · 닫기 · 회사원 · 피규어 모드) 모듈 구조 (2026-10-14 신설 · 앱 FSD 40번) ═══════════════
    app.js 의 닉네임 저장 · 프로그램 설정 창 구역 본문 을 parts/launcher/program-settings.js 로 옮겼다(글자 그대로 · 바뀐 줄 14 — 읽는 · 쓰는 함수로 바꾼 자리). 동작 판정은 원래 검사들이 맡는다(닉네임 검사들).
-   여기서는 모듈 모양 · app.js 연결을 본다.
+   여기서는 모듈 모양 · 한 창으로 여는 동작을 본다.
    ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(USER_NAME_MAX · closeProgramSettings · commitUserName · openProgramSettings)
-   ・2절: app.js 연결 — 옮긴 꼭대기 선언이 app.js 에 안 남음 · 빈 껍데기 · deps 27줄 그대로 · 부르는 곳은 progSettingsMod.이름 · html(app.js 앞)
+   ・(2절 걷음) app.js 연결 글자 대조(옮긴 선언 · 빈 껍데기 · deps · 부르는 이름 · html)와 그 mutation test. 싣는 순서 · 만드는 줄은 smoke 가 html 차례대로 실어 app.js 를 돌려 본다.
      2-2: 창은 settings-panel.js 하나 — 옛 탭 이름(license · system)으로 여는 부탁이 새 탭(정보 · 디스플레이)으로 · 런처 ⚙️ 설정은 마지막 탭 · 탭을 보일 때 이 모듈 칸을 다시 그린다(refreshTab)
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
    ・4절: 버전 표시 — 만들 때 data-app-version 칸(설정 › 프로그램 정보 · 첫 화면 맨 아래)을 모두 «v버전» 으로 · 못 받으면 «-» ·
      첫 화면 맨 아래 개인정보 처리방침 링크 — 주소가 다른 두 링크와 같고 room-entry.js 가 시스템 브라우저로 연다(mutation test 포함)
-   [실행] app.js · desk-companion-prototype.html · program-settings.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
+   [실행] node checks/run.js sim-program-settings */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
+const HTML = read('desk-companion-prototype.html');
+if(!HTML){ say('  ? 원본 못 찾음: desk-companion-prototype.html'); process.exit(2); }
 const MOD = ["program-settings.js","parts/launcher/program-settings.js","app/parts/launcher/program-settings.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — program-settings.js'); process.exit(2); }
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
@@ -25,8 +25,6 @@ const VAL_DEPS = ["chatUiMod","purikuraUi","tricksMod","twNav","renderAntialias"
 const GET_DEPS = ["FIGURE_MODE_KEY","OFFICE_MODE_KEY","figureMode","focusGateSleep","officeMode","renderQuality"];
 const SET_DEPS = ["figureMode","focusGateSleep","officeMode","renderQuality"];
 const EXPORTS = ["closeProgramSettings","openProgramSettings","refreshTab"];
-const MOVED = ["USER_NAME_MAX","commitUserName","renderProgMonitors","setProgSettingsTab","refreshAutoLaunchUI","refreshFigureModeUI","refreshOfficeModeUI","_labVideoShow","LAB_VIDEO_BLOCKED_GUIDE","_labVideoWarn","refreshLabVideoUI","refreshAppVersionUI","openProgramSettings","closeProgramSettings"];          // 옮긴 꼭대기 선언(app.js 에 남으면 두 벌)
-const GLUE = ["  FIGURE_MODE_KEY: ()=>FIGURE_MODE_KEY,","  OFFICE_MODE_KEY: ()=>OFFICE_MODE_KEY,","  _applyChatSfxUI: (...a)=>chatPrefsMod._applyChatSfxUI(...a),","  _focusShowPush: (...a)=>focusShareMod._focusShowPush(...a),","  _lsSet: (...a)=>_lsSet(...a),","  chatUiMod: chatUiMod,","  figureMode: ()=>figureMode,","  focusGateSleep: ()=>focusGateSleep,","  officeMode: ()=>officeMode,","  purikuraUi: purikuraUi,","  openLicenseUI: (...a)=>licenseUiMod.openLicenseUI(...a),","  refreshOfficeChipUI: (...a)=>refreshOfficeChipUI(...a),","  refreshThemeUI: (...a)=>themeUiMod.refreshThemeUI(...a),","  toast: (...a)=>toast(...a),","  tricksMod: tricksMod,","  setFigureMode: (v)=>{ figureMode = v; },","  setFocusGateSleep: (v)=>{ focusGateSleep = v; },","  setOfficeMode: (v)=>{ officeMode = v; },","  onOfficeModeChanged: ()=>{ if(xmasWinMod) xmasWinMod.syncBgm(); },","  twNav: twNav,","  renderQuality: ()=>_renderQuality,","  setRenderQuality: (v)=>{ _renderQuality = v; },","  renderAntialias: _renderAA,","  renderShadows: _renderShadows,","  applyRunPixelRatio: (...a)=>seatCameraMod.updateCameraOnly(...a),","  openSettings: (...a)=>settingsMod.openSettings(...a),","  closeSettings: (...a)=>settingsMod.closeSettings(...a),","  onTabShown: (...a)=>settingsMod.onTabShown(...a),"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -94,52 +92,30 @@ function behave(src){
   return r;
 }
 
-function judgeAll(mod, app, html){
+function judgeAll(mod){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   let out = null, err = null;
   try{ out = build(mod); }catch(e){ err = e; }
   t(!err && out && typeof out === 'object', '만들 때 던지지 않는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   t(out && EXPORTS.every(n => n in out) && Object.keys(out).length === EXPORTS.length, '내놓는 이름 ' + EXPORTS.length + '개' + (EXPORTS.length ? ' — ' + EXPORTS.join(' · ') : ''));
-  t(/window\.TwProgramSettings = api;/.test(mod) && /module\.exports = api;/.test(mod), '전역 이름 TwProgramSettings(Tw 접두사)');
-  const A = strip(app.split('\n').filter(l => !l.includes('// 옛 전역 이름')).join('\n'));   // 옛 전역 이름 잇기 줄은 «남은 선언 · 옛 이름 부름» 이 아니다
-  const left = MOVED.filter(n => new RegExp('^(?:async\\s+)?(?:function\\s+' + n.replace(/\$/g, '\\$') + '\\b|(?:const|let|var)\\s+' + n.replace(/\$/g, '\\$') + '\\b)', 'm').test(A));
-  t(!left.length, 'app.js 에 옮긴 꼭대기 선언이 안 남았다' + (left.length ? ' — ' + left.slice(0, 5).join(' · ') : ''));
-  t(!app.includes("PROG_SETTINGS_MOD_OFF") && app.includes("const progSettingsMod = TwProgramSettings.createProgramSettings({"), '빈 껍데기 없이 만든다(모듈은 늘 싣는다 — 가드 걷기 3차) · 만드는 줄');
-  const mk = (app.match(new RegExp('const progSettingsMod = TwProgramSettings\\.createProgramSettings\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')) || [])[1] || '';
-  /* 키 이름과 넘기는 방식만 본다 — 오른쪽(다른 모듈로 옮긴 이름이면 «mod.이름»)은 옮길 때마다 바뀔 수 있다 */
-  const kindOf = (l) => { const m = /^  ([\w$]+): (\(\.\.\.a\)=>|\(\)=>|\(v\)=>)?/.exec(l); return m ? m[1] + '|' + (m[2] === '(...a)=>' ? 'fn' : m[2] === '()=>' ? 'get' : m[2] === '(v)=>' ? 'set' : 'val') : '?' + l; };
-  const want = GLUE.map(kindOf), got = mk.split('\n').map(kindOf);
-  t(got.length === want.length && want.every((k, i) => got[i] === k), 'deps ' + GLUE.length + '개 — 키 · 넘기는 방식 그대로(함수 ' + FN_DEPS.length + ' · 값 ' + VAL_DEPS.length + ' · 읽는 함수 ' + GET_DEPS.length + ' · 쓰는 함수 ' + SET_DEPS.length + ')');
-  /* 같은 이름의 딴 지역 변수가 app.js 에 따로 있는 이름(예: 함수 안 let)은 이 판정에서 뺀다 — 설정 localSame */
-  const bare = EXPORTS.filter(n => ![].includes(n)).filter(n => new RegExp('(^|[^.\\w$])' + n.replace(/\$/g, '\\$') + '\\b(?!\\s*:[^:])').test(A.replace(/const progSettingsMod = [\s\S]*?\n\}\);/, '').replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, "''")));   // 따옴표 글자 안의 이름(안내 문구)은 부르는 곳이 아니다
-  t(!bare.length, '부르는 곳은 progSettingsMod.이름 — 옛 이름 그대로 부르는 자리 없음' + (bare.length ? ' — ' + bare.join(' · ') : ''));
-  const iM = html.indexOf('<script src="parts/launcher/program-settings.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — parts/launcher/program-settings.js 를 app.js 보다 먼저 싣는다');
   for(const row of behave(mod)) r.push(row);
   return r;
 }
 
-const rows = judgeAll(MOD, SRC, HTML);
-rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === 3) say('── 2. app.js 연결'); if(i === 8) say('── 2-2. 한 창으로 — 옛 탭 이름 · 탭 다시 그리기'); chk(ok, msg); });
+const rows = judgeAll(MOD);
+rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === 2) say('── 2-2. 한 창으로: 옛 탭 이름 · 탭 다시 그리기'); chk(ok, msg); });
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
-  ['html 줄 빠짐', null, null, h => h.replace('<script src="parts/launcher/program-settings.js"></script>', '')],
-  /* 같은 deps 줄이 다른 모듈을 만드는 줄에도 있을 수 있다 — 이 모듈을 만드는 줄 안의 마지막 deps 를 지운다 */
-  ['deps 하나 빠짐', null, a => { const i = a.indexOf("const progSettingsMod = TwProgramSettings.createProgramSettings({"); const j = a.indexOf('\n});', i); const blk = a.slice(i, j); return a.slice(0, i) + blk.replace(/\n[^\n]*$/, '') + a.slice(j); }, null],
-  ['전역 이름 안 걺', m => m.replace('window.TwProgramSettings = api;', ''), null, null],
-  ['app.js 에 본문이 남음', null, a => a + '\nfunction ' + MOVED.find(n => /^[A-Za-z_$][\w$]*$/.test(n)) + '(){}', null],
-  /* «옛 전역 이름» 이음 줄이 아닌 자리에서 하나를 옛 이름으로 되돌린다(이음 줄은 판정에서 빠진다) */
-  ['부르는 곳이 옛 이름', null, a => { const ls = a.split('\n'); for(let i = 0; i < ls.length; i++){ if(ls[i].includes('// 옛 전역 이름') || ls[i].startsWith('const progSettingsMod =')) continue; const n = EXPORTS.find(x => ls[i].includes('progSettingsMod.' + x)); if(n){ ls[i] = ls[i].replace('progSettingsMod.' + n, n); return ls.join('\n'); } } return a + "\nopenProgramSettings('license');\n"; }, null],   /* app.js 에 부르는 곳이 없으면(창 열기는 통로 nav.js — 모듈 순환 끊기 6 · 7) 옛 이름 부름 한 줄을 넣어 본다 */
   ['만들 때 던짐', m => m.replace('function createProgramSettings(deps){', 'function createProgramSettings(deps){ throw new Error("mutation");'), null, null],
   ['옛 탭 이름 안 이음', m => m.replace("license:'info', ", ''), null, null],
   ['탭 다시 그리기 안 걺', m => m.replace('onTabShown(refreshTab);', ''), null, null],
   ['라이선스 칸 안 그림', m => m.replace("if(key==='info'){ openLicenseUI({ ifNeeded: true }); ", "if(key==='info'){ "), null, null],
 ];
-for(const [name, fm, fa, fh] of breaks){
-  const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(SRC) : SRC, h2 = fh ? fh(HTML) : HTML;
-  const changed = m2 !== MOD || a2 !== SRC || h2 !== HTML;
-  let rows2; try{ rows2 = judgeAll(m2, a2, h2); }catch(_){ rows2 = [[false, '던짐']]; }
+for(const [name, fm] of breaks){
+  const m2 = fm ? fm(MOD) : MOD;
+  const changed = m2 !== MOD;
+  let rows2; try{ rows2 = judgeAll(m2); }catch(_){ rows2 = [[false, '던짐']]; }
   chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 /* 4절 — 버전 칸 채우기(실제로 만들어 본다) */

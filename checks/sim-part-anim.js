@@ -5,7 +5,7 @@
    ・3절: 파츠 재생 — 믹서 세우기 · active 모드는 일시정지로 시작 · 좌석이 focus 일 때만 재생 · 되감지 않고 멈춤 · 꾸미기 미리보기는 늘 재생 · 걷기
    ・4절: 아이템 idle 재생 — focus 면 재생 · 아니면 정지 · 빡일중(grind)은 2배속 · 눌러 재생(playItemIdle)
    ・5절: 손 따라가기 — 손 본의 월드 위치를 부모 기준 좌표로
-   ・6절: 연결 — html · 만드는 줄 · 옛 이름 · app.js 에 재생 함수가 남지 않음 · 알림(_partAnimNotice)은 꺼져 있다
+   ・6절: 알림(_partAnimNotice)은 꺼져 있다
    ・7절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. three 는 vendor/three/three.min.js. */
 'use strict';
@@ -15,8 +15,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('character/part-anim.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음 — part-anim.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('character/part-anim.js');
+if(!SRC){ say('  ? 원본 못 찾음 — part-anim.js'); process.exit(2); }
 const threePath = ['vendor/three/three.min.js', 'app/vendor/three/three.min.js', 'three.min.js'].find(p => fs.existsSync(p));
 if(!threePath){ say('  ? 원본 못 찾음 — three.min.js'); process.exit(2); }
 const THREE = require(path.resolve(threePath));
@@ -145,13 +145,6 @@ function near3(v, a){ return Math.abs(v.x - a[0]) < 1e-9 && Math.abs(v.y - a[1])
 
 say('§6 연결');
 {
-  const iP = HTML.indexOf('<script src="parts/character/part-anim.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iP > 0 && iA > iP, 'html — part-anim.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const partAnimMod = TwPartAnim\.createPartAnim\(\{[\s\S]*?isAdmin: \(\)=>isAdmin,[\s\S]*?seats: \(\)=>seats,[\s\S]*?userStatus: \(\)=>userStatusMod\.userStatus\(\),[\s\S]*?\}\);/.test(code), 'app.js — 만들고 다시 대입되는 let(isAdmin · userStatus)과 늦게 선언되는 seats 는 읽는 함수로 넘긴다');
-  const names = ['activeItemMixers', '_idleItemPivots', '_clipHasMotion', '_pickPartClip', '_partAnimNotice', '_stripPartClipOwnedTracks', '_setupPartIdleAnim', '_teardownPartIdleAnim', 'updateActivePartPlayback', 'updateIdleItemPlayback', 'updateItemHandTrackers', 'playItemIdle'];
-  chk(names.every(n => new RegExp('^const ' + n + ' = partAnimMod\\.' + n + ';', 'm').test(code)), '  옛 이름 열둘을 const 로 받는다');
-  chk(!/function (_clipHasMotion|_pickPartClip|_stripPartClipOwnedTracks|_setupPartIdleAnim|_teardownPartIdleAnim|updateActivePartPlayback|updateIdleItemPlayback|updateItemHandTrackers|playItemIdle|_partAnimNotice)\b/.test(code), '  app.js 에 재생 함수가 남아 있지 않다');
   const { mod, st } = build(SRC, { admin: true });
   const r = mod._partAnimNotice({ id: 'p', name: 'n' }, '안내');
   chk(r === undefined && st.toasts.length === 0, '_partAnimNotice — 첫 줄 return 으로 꺼져 있어 관리자에게도 토스트를 안 낸다');

@@ -6,7 +6,7 @@
    ・5절: 좌표 · 사건 보내기 — 안 움직이면 안 보냄 · 10Hz · force · 못 보냈으면 기억하지 않음
    ・6절: 자리를 잃을 때 — 연결 끊김 · 방 밖 답 · 혼자 다시 들어가지 않음 · 닫기 · 놓기
    ・7절: 정원 — GET 모양(못 읽음은 던짐 ≠ 0회 남음) · 알림이 오면 한 번 다시 읽기 · 창을 닫으면 안 받음 · 경계값
-   ・8절: 서버 규약 대조 · 배선(html 순서) · 걷은 길 · mutation test */
+   ・8절: 서버 규약 대조 · 9절: mutation test (html 싣는 순서 글자 찾기는 #1221 3단계에서 걷었다 · smoke.js 가 html 차례대로 싣는다) */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0, quiet = false, qfail = 0;
@@ -18,7 +18,6 @@ const SRC0 = {
   RT: pick(['purikura-rt.js', 'parts/purikura/purikura-rt.js', 'app/parts/purikura/purikura-rt.js']),
   NET: pick(['purikura-net.js', 'parts/purikura/purikura-net.js', 'app/parts/purikura/purikura-net.js']),
   HUB: pick(['rt-hub.js', 'parts/realtime/rt-hub.js', 'app/parts/realtime/rt-hub.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const m = { exports: {} }; new Function('module', 'window', src)(m, undefined); return m.exports; };
@@ -381,7 +380,7 @@ async function judge(S){
   e = await opened(S, { mk: { getErr: new Error('x') } }); const g2 = []; e.sess.watchQuota((v) => g2.push(v)); e.notify(); await tick();
   chk(g2.length === 0 && e.warns.length === 1 && e.gets.length === 1, '  다시 읽기에 실패하면 숫자를 두고 경고만(혼자 되풀이하지 않는다)');
 
-  say('── 8. 서버 규약 대조 · 배선');
+  say('── 8. 서버 규약 대조');
   const handled = Object.keys(mk(S).fns).sort();
   const HUBX = load(S.HUB);
   chk(['photoFrames', 'photoMeta', 'photoPos', 'photoShot', 'photoSlots', 'photoStarted', 'photoWelcome', 'photoEvent', 'error'].every((t) => handled.indexOf(t) >= 0), '받는 메시지 — 서버가 보내는 photo* 여덟 + error 를 모두 건다');
@@ -393,8 +392,6 @@ async function judge(S){
   chk(['p', 'l'].every((o) => [1, 2, 3, 4].every((n) => Pn.cutAllowed(o, n) === (WIRE.cuts[o].indexOf(n) >= 0))), '컷 수 허용 표(세로 1·4 / 가로 1·2·4)가 서버와 같다');
   chk(Pn.MAX_SLOTS === WIRE.slots && Pn.CAM_H_MIN === WIRE.camH[0] && Pn.CAM_H_MAX === WIRE.camH[1] && Pn.CAM_P_MIN === WIRE.camP[0] && Pn.CAM_P_MAX === WIRE.camP[1], '자리 수 · 카메라 범위가 서버와 같다');
   chk(Pn.encPos(-2.24, 5.4, -1, -1, -Math.PI).length <= WIRE.posMax && WIRE.posRe.test(Pn.encPos(0.5, 1.2, 0.3, -0.2, 1)), '좌표 인코딩이 서버 모양 · 길이 상한 안');
-  const h = S.HTML, at = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-  chk(at('purikura/purikura-rt.js') > at('purikura/purikura-net.js') && at('purikura/purikura-rt.js') > at('realtime/rt-hub.js') && at('app.js') > at('purikura/purikura-rt.js'), 'html — rt-hub · purikura-net → purikura-rt → app.js');
 }
 /* 기다리는 약속이 영영 안 풀리면 노드가 조용히 0 으로 끝난다 — 시간 안에 못 끝난 판정은 빨강으로 센다 */
 const JUDGE_MS = 3000;

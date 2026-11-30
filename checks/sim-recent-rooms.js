@@ -5,7 +5,7 @@
    ・2절: 저장 — 계정마다 다른 키 · 로그인 전엔 기록 · 목록 없음 · 저장소가 막혀도 안 던짐
    ・3절: 화면 — 진짜 UI 를 가짜 DOM 에서 돌린다(빈 칸이면 펼침 · 글자 치면 접힘 · 줄 누르면 입장 · 목록 없으면 숨김 · ESC · 제목은 글로만)
    ・3-2절: 기록하는 제목 — app.js 연결 줄을 진짜 room-settings · banned-words 로 돌림(금칙어면 «○○ 님의 방»)
-   ・4절: 연결 — room-entry 가 «연결됨» 두 곳에서 알림 · app.js 가 기록 · UI 를 건다 · html 순서 · 칸 위치
+   ・(4절 걷음) 연결 글자 대조(room-entry 알림 자리 · app.js 가 기록 · UI 를 거는 줄 · html 순서 · 칸 위치)와 그 mutation test. 싣는 순서 · 만드는 줄은 smoke 가 html 차례대로 실어 app.js 를 돌려 본다.
    ・5절: mutation test
    [실행] node checks/run.js sim-recent-rooms */
 'use strict';
@@ -15,7 +15,7 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = { mod: read('room/recent-rooms.js'), ui: read('room/recent-rooms-ui.js'), entry: read('room/room-entry.js'), app: read('app.js'), html: read('desk-companion-prototype.html'),
+const SRC = { mod: read('room/recent-rooms.js'), ui: read('room/recent-rooms-ui.js'), entry: read('room/room-entry.js'), app: read('app.js'),
   settings: read('room/room-settings.js'), state: read('room/room-state.js'), banned: read('shared/banned-words.js') };
 for (const k of Object.keys(SRC)) if (SRC[k] == null) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 
@@ -202,26 +202,6 @@ function titleJudge(s){
 }
 titleJudge(SRC).forEach(([ok, m]) => chk(ok, m));
 
-say('── 4. 연결');
-function wire(s){
-  const out = [];
-  const w = (ok, msg) => out.push([!!ok, msg]);
-  w((s.entry.match(/toast\('방에 연결됐어요: '\+code\);\n(?:  _clearPendingCreate\(\);\n)?  _roomJoined\(code\);/g) || []).length === 1, 'room-entry — «연결됐어요» 자리(방 포트 하나)에서 알림');
-  w(/function onRoomJoined\(fn\)\{ _roomJoinedFns\.push\(fn\); \}/.test(s.entry) && /\n  onRoomJoined,/.test(s.entry) && !/TwRecentRooms|recentRooms/.test(s.entry), '  알림 걸기를 내놓고 · 최근 방 모듈은 모른다');
-  w(!/startsWith\('SCRT|SCRT-\(|indexOf\('SCRT/.test(s.mod) && /isSecretCode: TwRoomState\.isSecretCode/.test(s.app), '  recent-rooms — 시크릿룸 코드인가를 다시 쓰지 않는다(room-state isSecretCode 를 받는다)');
-  w(!/CODE_RE|[A-Z]\]\{4\}/.test(s.mod), 'recent-rooms — 방 코드 모양을 다시 쓰지 않는다(room-entry isRoomCode 를 받는다)');
-  w(/const recentRooms = TwRecentRooms\.createRecentRooms\(\{ storage: localStorage, getMyUserId: [^\n]*isRoomCode: roomEntryMod\.isRoomCode, isSecretCode: TwRoomState\.isSecretCode \}\);/.test(s.app) && /roomEntryMod\.onRoomJoined\(\(code, meta\)=>recentRooms\.record\(code, TwRoomSettings\.displayTitle\(meta && meta\.title, meta && meta\.hostName,\n  TwBannedWords\.cleanBannedList\(acctStateMod\._rcStore\(\)\.bannedWords\(\)\), TwBannedWords\)\.text\)\);/.test(s.app), 'app.js — 기록을 «연결됨» 알림에 건다(제목은 displayTitle 한 곳 · 방 안 제목 칸과 같이 금칙어 거름)');
-  w(/TwRecentRoomsUi\.createRecentRoomsUi\(\{[^\n]*joinRoom: \(code\)=>roomEntryMod\.joinRoom\(code\)/.test(s.app), '  UI 의 입장은 로비 카드와 같은 joinRoom(입장 중 깃발 한 곳)');
-  w(/createRecentRoomsUi\(\{[^\n]*secretMask: TwRecentRooms\.SECRET_MASK, secretCodeFrom: \(v\)=>roomEntryMod\.secretCodeFrom\(v\), askCode: \(o\)=>asyncPromptMod\.asyncPrompt\(o\)/.test(s.app), '  시크릿룸 줄 — 가린 코드 · 친 글 → 코드(room-entry 한 규칙) · 인앱 입력 창을 넘긴다');
-  w(!/function secretCodeFrom/.test(s.mod) && /\n  secretCodeFrom,/.test(s.entry) && /const code = secretCodeFrom\(typed\);/.test(s.entry), '  친 글 → 시크릿룸 코드 규칙은 room-entry 한 곳 — 시크릿룸 칸(doJoinSecretRoom)도 그것을 부른다');
-  const iM = s.html.indexOf('<script src="parts/room/recent-rooms.js"'), iU = s.html.indexOf('<script src="parts/room/recent-rooms-ui.js"'), iA = s.html.indexOf('<script src="parts/app.js"');
-  w(iM > 0 && iU > iM && iA > iU, 'html — 두 모듈을 app.js 보다 먼저');
-  const side = (s.html.match(/<div class="lb-side">([\s\S]*?)\n        <\/div>/) || [])[1] || '';   // 0.14 두 칸 로비 — 오른쪽 칸
-  w(/class="lb-code-wrap"[\s\S]*id="inviteCode"[\s\S]*id="lobbyRecent" class="lb-recent" hidden/.test(side), '  최근 방 칸은 로비 오른쪽 칸 코드 칸 옆(처음엔 숨김)');
-  return out;
-}
-wire(SRC).forEach(([ok, m]) => chk(ok, m));
-
 say('── 5. mutation test');
 const BREAKS = [
   ['mod', ".concat(list.filter((r) => !sameRow(r, row)))", '.concat(list)', '같은 방이 두 줄로 쌓임'],
@@ -246,22 +226,11 @@ for (const [k, from, to, why] of BREAKS) {
   const s2 = Object.assign({}, SRC, { [k]: SRC[k].replace(from, to) });
   chk((await judge(s2)).some(([ok]) => !ok), why + ' → 빨강');
 }
-const WB = [
-  ['entry', "  _clearPendingCreate();\n  _roomJoined(code);\n", "  _clearPendingCreate();\n", '입장한 뒤 알림을 빠뜨림'],
-  ['app', 'joinRoom: (code)=>roomEntryMod.joinRoom(code), secretMask:', 'joinRoom: (code)=>{}, secretMask:', 'UI 가 입장을 안 함'],
-  ['app', ",\n  TwBannedWords.cleanBannedList(acctStateMod._rcStore().bannedWords()), TwBannedWords).text));", ").text));", '최근 방 제목이 금칙어를 안 거름'],
-];
 {
   const from = ",\n  TwBannedWords.cleanBannedList(acctStateMod._rcStore().bannedWords()), TwBannedWords).text));";
   const s2 = Object.assign({}, SRC, { app: SRC.app.replace(from, ').text));') });
   chk(s2.app !== SRC.app && titleJudge(s2).some(([ok]) => !ok), '기록 제목이 금칙어를 안 거름 → 3-2절 빨강');
 }
-for (const [k, from, to, why] of WB) {
-  if (SRC[k].indexOf(from) < 0) { chk(false, '깨 볼 글을 못 찾음 — ' + why); continue; }
-  const s2 = Object.assign({}, SRC, { [k]: SRC[k].replace(from, to) });
-  chk(wire(s2).some(([ok]) => !ok), why + ' → 빨강');
-}
-
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);
 })();

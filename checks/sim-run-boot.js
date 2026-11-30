@@ -3,7 +3,8 @@
    ・1절: 차례 표 그대로(순서) · 만들 때 일하지 않음 · 표에 없는 이름 · 남는 이름 · baseBody 를 starts 로 주기 · 기본 몸 칸이 비면 던짐
    ・2절: begin — 표 순서대로 한 번씩 · 두 번 부르면 두 번째는 안 함(false · 경고) · 한 칸이 던져도 다음 칸은 돈다(비동기 거절 포함)
    ・3절: 기본 몸 — 읽기 → 피부 → 런처 그리기(캐릭터 슬롯은 계정 확인 뒤 app-boot 의 차례) · 못 읽으면(false) 안내 한 번 뒤 이어 감 · 읽다 던지면 안내 한 번 뒤 런처만 그린다 · 피부 읽기가 던져도 런처는 그린다
-   ・4절: 연결(html 순서 · app.js 가 표의 이름 그대로 이어 begin 한 번 · 옛 INIT 줄이 안 남음 · 안내는 E-SYS-08 · 번호가 표에 있음) · 5절: mutation test
+   ・5절: mutation test
+   ・(4절 걷음) app.js 연결 · html 싣는 순서 글자 대조 · smoke 가 html 차례대로 싣고 app.js 를 돌린다. E-SYS-08 이 표에 있는지는 sim-error-codes 3절이 본다.
    [실행] 러너 스테이징 또는 저장소 루트에서. */
 'use strict';
 const fs = require('fs');
@@ -11,8 +12,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('launcher/run-boot.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), ERR = read('shared/error-codes.js');
-if(!SRC || !APP || !HTML || !ERR){ say('  ? 원본 못 찾음 — run-boot.js · app.js · desk-companion-prototype.html · error-codes.js'); process.exit(2); }
+const SRC = read('launcher/run-boot.js');
+if(!SRC){ say('  ? 원본 못 찾음 — run-boot.js'); process.exit(2); }
 
 const NAMES = ['seatTabs', 'appMode', 'adminUi', 'licenseLabel', 'baseBody', 'frameLoop', 'launcherLoop', 'faceHeal', 'resize'];
 function load(src){ const win = {}; new Function('window', src)(win); return win.TwRunBoot; }
@@ -74,19 +75,6 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     chk(thr.log.filter((x) => x === 'failed').length === 1 && thr.log.includes('render') && !thr.log.includes('skins'), '★ 읽다 던지면 안내 한 번 · 피부 없이 런처는 그린다'); thr.restore();
     const sk = mk(SRC, { skinsThrow: true }); sk.boot.begin(); await tick(); await tick();
     chk(sk.log.includes('render'), '피부 읽기가 던져도 런처는 그린다'); sk.restore();
-  }
-  say('§4 연결');
-  {
-    const iO = HTML.indexOf('<script src="parts/launcher/run-boot.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-    chk(iO > 0 && iA > iO, 'html — run-boot.js 를 app.js 보다 먼저 싣는다');
-    const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-    const blk = (code.match(/const runBoot = TwRunBoot\.createRunBoot\(\{([\s\S]*?)\n\}\);\s*runBoot\.begin\(\);/) || [])[1] || '';
-    const keys = [...(blk.match(/starts: \{([\s\S]*?)\n  \},/) || [, ''])[1].matchAll(/^    ([a-zA-Z]+): /gm)].map((m) => m[1]);
-    chk(keys.join() === NAMES.filter((n) => n !== 'baseBody').join(), 'app.js — 만들고 begin 한 번 · starts 이름이 표(baseBody 뺀)와 같은 순서(' + keys.join(' ') + ')');
-    chk(/baseBody: \{\s*load: \(\)=>loadBaseGLB\(\),\s*loadSkins: \(\)=>loadSkins\(\),\s*renderLauncher: \(\)=>renderLauncher\(\),\s*onFailed: \(\)=>TwErrorCodes\.notify\('E-SYS-08'\),/.test(blk) && !/loadSlots|initMyHome/.test(blk), '  기본 몸 칸 — 못 읽으면 E-SYS-08 안내 · 슬롯 읽기 · 마이홈 시작은 이 표에 없다(app-boot 의 차례)');
-    chk((code.match(/runBoot\.begin\(\)/g) || []).length === 1, '  begin 은 한 곳');
-    chk(!/^mhInitMod\.initMyHome\(\);/m.test(code) && !/^requestAnimationFrame\(frame\);/m.test(code) && !/^launcherPrevMod\.startLauncherLoop\(\);/m.test(code) && !/^loadBaseGLB\(\)\.then/m.test(code) && !/^seatPanelMod\.renderSeatTabs\(\);/m.test(code), '  옛 INIT 줄이 app.js 바닥에 안 남음');
-    chk(/'E-SYS-08':/.test(ERR), 'E-SYS-08 이 에러 코드 표에 있다');
   }
   say('§5 mutation test');
   {

@@ -1,12 +1,12 @@
 /*
  * realtime 연결 공통부 검사 — realtime-link.js 를 가짜 웹소켓 · 가짜 시계로 그대로 돌린다.
  * 방 연결(room-server-net.js)이 이것 위에서 그대로 도는지는 sim-room-server-net.js 가 본다. 여기는 공통부만:
- * 1. 순수 — jwtExpMs · LINK_TIMING · import 없음
+ * 1. 순수 · jwtExpMs · LINK_TIMING(import 가 있으면 아래 new Function 이 던진다)
  * 2. 열기 · hello(선택 칸 helloExtra) · ready · 토큰 없음 → auth
  * 3. rid 요청 — answers 로 rid 로만 답 짝짓기 · rid 없는 답 · 모르는 rid 의 답은 warn 후 버림 · badRequest · unavailable(mutation test) · 시간 초과 · 끊기면 null
  * 4. 끊김 → onClosed(wasReady, fatal) · 다시 붙기 백오프(reconnectWanted) · markAuthRetry → getToken(true)
  * 5. 토큰 갱신 hello 에도 선택 칸 · 쉬면 닫기(idleCloseMs · busy) · 못 붙은 주소 1분 쉼 · retry · 주소 바뀜(switchOk)
- * 6. rt-bind 연결 — import 하고 realtime 연결 하나(rt-hub)에 createLink 로 넘긴다
+ * (6절 걷음) rt-bind 연결 글자 대조 · sim-rt-hub 가 같은 줄을 본다 · firebase-init 이 연결을 모르는지는 옛 구현 세부
  * 7. 끊김 정책 몫 — ready 전 error auth · protocol 의 닫힘 번호(4001 · 4003) · scheduleReconnect({ delayMs, readyWaitMs }) · reconnectNow
  */
 'use strict';
@@ -15,11 +15,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = read('realtime-link.js'), FI = read('firebase-init.js'), RB = read('rt-bind.js');
-for(const [n, v] of [['realtime-link.js', SRC], ['firebase-init.js', FI], ['rt-bind.js', RB]]){
-  if(!v){ say('  ? 원본 못 찾음 — ' + n); process.exit(2); }
-}
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+const SRC = read('realtime-link.js');
+if(!SRC){ say('  ? 원본 못 찾음 — realtime-link.js'); process.exit(2); }
 const names = [...SRC.matchAll(/^export (?:const|function|async function) (\w+)/gm)].map((m) => m[1]);
 const M = new Function('Buffer', SRC.replace(/^export (const|function|async function) /gm, '$1 ') + '\nreturn {' + names.join(',') + '};')(Buffer);
 
@@ -135,7 +132,6 @@ async function up(env){
     chk(T.CONNECT_TIMEOUT_MS === 5000 && T.REQ_TIMEOUT_MS === 4000 && T.FAIL_COOLDOWN_MS === 60000 && JSON.stringify(T.BACKOFF_MS) === '[1000,2000,4000,8000,15000]', 'LINK_TIMING — 방 연결과 같은 값(5초 · 4초 · 1분 · 백오프 1~15초)');
     chk(Object.isFrozen(T) && Object.isFrozen(T.BACKOFF_MS), '  ↳ 바꿀 수 없다');
     chk(T.BACKOFF_JITTER === 0.5, 'BACKOFF_JITTER — 백오프를 ±50% 흩는다');
-    chk(!/^\s*import\s/m.test(SRC) && !/firebase|gstatic/i.test(strip(SRC)), 'realtime-link.js 는 아무것도 import 하지 않는다(Firebase 직접 호출 없음)');
   }
 
   say('── 2. 열기 · hello · ready');
@@ -462,14 +458,6 @@ async function up(env){
     d.socks[d.socks.length - 1].open();
     await d.clock.advance(5001);
     chk(d.socks[d.socks.length - 1].closed, '  ↳ 다음 연결의 ready 기다림은 다시 기본 5초');
-  }
-
-  say('── 6. 연결');
-  {
-    const FC = strip(RB);
-    chk(/import \{ createRealtimeLink \} from "\.\/realtime-link\.js";/.test(FC), 'rt-bind.js 가 realtime-link.js 를 import');
-    chk(/TwRtHub\.store\.bind\(\{\s*createLink: createRealtimeLink,/.test(FC) && !/createRoomServerNet/.test(FC), '  ↳ realtime 연결 하나(rt-hub)에 createLink 로 넘긴다 · 옛 방 연결(pv 1)은 없다');
-    chk(!/realtime-link|createRealtimeLink/.test(strip(FI)), '  ↳ firebase-init.js 는 realtime 연결을 모른다');
   }
 
   say(fail ? `\n✗ 실패 ${fail}건` : `\n전부 통과 ✅ (${pass}건)`);

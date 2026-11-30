@@ -2,7 +2,7 @@
    [무엇을 지키나] 무대는 `_pkVisibleBox` 로 키를 재서 CHAR_H 에 맞춘다. 그 상자에 뿔·모자·큰 머리카락
      (꾸미기 파츠)이 들어가면 상자가 커지고 → 더 줄이고 → **파츠를 쓰면 캐릭터가 작아진다**(제보).
      실행 화면의 measureCharBox 는 파츠 래퍼 하위를 빼는데 이 무대만 안 따르고 있었다.
-   ・1절: 소스 — 키(분모)와 좌우 중심은 noParts=true 상자, 발밑은 전체 상자. 표식은 **이름**(복제본엔 userData 가 없다).
+   ・(1절 걷음) 소스 글자 고정 · 같은 것을 2절이 돌려서 본다.
    ・2절: `_pkVisibleBox` 와 `_pkCloneChar` 의 맞춤 블록을 떼어 와 **가짜 THREE** 위에서 실제로 돌린다 —
           파츠 있/없 캐릭터의 배율이 같은가, 모자는 그려지는가(측정에서만 빠진다), 발 아래 파츠는 바닥에 닿는가,
           상한, 옆으로 뻗은 파츠가 중심을 안 미는가, 숨은 placeholder 제외, 파츠 밑 스킨드메시 제외, 보이는 것이 없으면 옛 방식, 동물 배율.
@@ -41,24 +41,8 @@ try{
 }catch(_){}
 say('  · CHAR_H=' + CHAR_H + ' · ANIMAL_H=' + ANIMAL_H + (fromNet ? ' (purikura-net.js)' : ' (기본값 — purikura-net.js 없음)'));
 
-/* ── 1. 소스 ── */
-say('── 1. 소스 — 분모는 몸만 · 발밑은 전체 · 표식은 이름');
 const fBox = grabFn(SRC, '_pkVisibleBox') || '';
 const fClone = grabFn(SRC, '_pkCloneChar') || '';
-chk(/function _pkVisibleBox\(g, noParts\)/.test(fBox), '★ _pkVisibleBox 가 noParts 인자를 받는다');
-chk(/p\.name\.indexOf\('__partWrap_'\) === 0/.test(fBox), '  파츠 표식은 **이름**(`__partWrap_`)으로 — 복제본에는 userData(__twPartWrap)가 없다');
-chk(!/__twPartWrap|userData\.rigged/.test(fBox), '  userData 표식에 기대지 않는다');
-chk(/underPart && \(noParts \|\| o\.isSkinnedMesh\)/.test(fBox), '  파츠 밑 스킨드메시는 noParts 와 무관하게 늘 뺀다 (스키닝 전 원시 상자가 발 아래로 뻗는다)');
-chk(/p\.visible === false\) return/.test(fBox), '  조상이 하나라도 숨겨져 있으면 뺀다 (placeholder)');
-const iR = fClone.indexOf('g.rotation.set(0,0,0)');
-const iH = fClone.indexOf('const bb = _pkVisibleBox(g, true)'), iC = fClone.indexOf('const bb2 = _pkVisibleBox(g, true)'), iF = fClone.indexOf('const bbAll = _pkVisibleBox(g, false)');
-chk(iH > 0 && /bb\.max\.y - bb\.min\.y/.test(fClone), '★ 키(분모)는 noParts=true 상자 — 파츠가 커도 캐릭터가 안 줄어든다');
-chk(/CHAR_H \* grow \/ h/.test(fClone), '  CHAR_H 계산식은 그대로 (sim-purikura-deco 가 보는 줄)');
-chk(iC > iH && /g\.position\.x -= \(bb2\.min\.x \+ bb2\.max\.x\) \/ 2;/.test(fClone), '  좌우 중심도 noParts=true 상자 — 옆으로 뻗은 파츠에 밀리지 않는다');
-chk(iF > iC && /Math\.min\(bb2\.min\.y, bbAll\.min\.y\)/.test(fClone), '  발밑은 «보이는 것 중 가장 아래»(전체 상자) — 욕조가 바닥에 닿는다 (FLOOR_SNAP 과 같은 뜻)');
-chk(/Math\.max\(bb2\.min\.y - _pkP\(\)\.CHAR_H,/.test(fClone), '  상한 — 저작이 어긋난 파츠 하나로 캐릭터가 하늘로 뜨지 않는다');
-chk(/g\.position\.y -= lowest;/.test(fClone) && !/g\.position\.y -= bb2\.min\.y;/.test(fClone), '  옛 줄(bb2.min.y 그대로)이 남아 있지 않다');
-chk(iR > 0 && iR < iH, '  재기 전에 몸통 회전을 지운다 (누운 채로 재면 키가 틀린다)');
 
 /* ── 2. 가짜 THREE 위에서 실행 ── */
 say('── 2. 실행 — 파츠 있/없 배율 같음 · 모자는 그려짐 · 발밑 · 상한 · 중심 · placeholder · 스킨드메시 · 동물');
@@ -67,7 +51,7 @@ const fitSrc = (()=>{
   const b = fClone.indexOf('  return g;', a);
   return (a > 0 && b > a) ? fClone.slice(a, b) : null;
 })();
-if(!fBox || !fitSrc){ huh('본문을 못 떼어 옴 — box:' + !!fBox + ' fit:' + !!fitSrc); }
+if(!fBox || !fitSrc){ chk(false, '본문을 못 떼어 옴 — box:' + !!fBox + ' fit:' + !!fitSrc); }
 else{
   /* 가짜 THREE — Box3 · 균일 배율/평행이동 행렬 · 장면 그래프 */
   class V3{ constructor(x=0,y=0,z=0){ this.x=x; this.y=y; this.z=z; } set(x,y,z){ this.x=x; this.y=y; this.z=z; return this; } multiplyScalar(s){ this.x*=s; this.y*=s; this.z*=s; return this; } }

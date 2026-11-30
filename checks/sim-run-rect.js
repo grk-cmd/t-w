@@ -3,18 +3,17 @@
    ★ 왜 이 검사가 있는가 — 실행 진입 · 모니터 바꾸기 · 표시 설정 바뀜 세 길이 같은 사각형을 써야 한다.
      시험 스위치는 «CPU 가 창 넓이에 따라 주는가» 를 재는 것이라, 스위치가 없을 때는 예전과 한 픽셀도 달라지면 안 된다.
    ・1절: parseBand — 없음 · 이상한 값 · 경계(0 · 1 · 하한) / runRect — 스위치 없음은 옛 식 그대로 · 띠는 아래 끝 고정
-   ・2절: 연결 — main.js 세 자리가 _runRectOf 를 부르고, 그 밖에서 runOverlayHeight 로 사각형을 다시 만들지 않는다
-   ・3절: mutation test */
+   ・2절: mutation test
+   ・(옛 2절 걷음) main.js 연결 글자 대조 · _runRectOf 줄 모양 · 부르는 수를 박아 둔 것이라 지웠다. */
 'use strict';
 const fs = require('fs');
-const path = require('path');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const find = (...c) => c.find(f => fs.existsSync(f));
-const MODF = find('run-rect.js', 'app/parts/launcher/run-rect.js'), MAINF = find('main.js');
-if (!MODF || !MAINF) { say('  ? 원본 못 찾음 — run-rect.js · main.js'); process.exit(2); }
-const MOD = fs.readFileSync(MODF, 'utf8'), MAIN = fs.readFileSync(MAINF, 'utf8');
+const MODF = find('run-rect.js', 'app/parts/launcher/run-rect.js');
+if (!MODF) { say('  ? 원본 못 찾음 — run-rect.js'); process.exit(2); }
+const MOD = fs.readFileSync(MODF, 'utf8');
 const load = (src) => { const m = { exports: {} }; new Function('module', 'exports', src)(m, m.exports); return m.exports; };
 
 function judge(src){
@@ -47,18 +46,7 @@ chk(R.band, '  0.4 띠 — 너비 · x 그대로 · 아래 끝 그대로 · 높�
 chk(R.tiny, '  하한 띠도 정수 픽셀');
 chk(R.switchName, '스위치 이름 tw-run-band');
 
-say('── 2. 연결(main.js)');
-{
-  const code = MAIN.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const RunRect = require\('\.\/app\/parts\/launcher\/run-rect'\);/.test(code) && /const _runBand = RunRect\.parseBand\(process\.argv\);/.test(code), 'run-rect 를 싣고 명령줄에서 띠를 한 번 읽는다');
-  chk(/function _runRectOf\(d\)\{ return RunRect\.runRect\(d\.workArea, overlay\.runOverlayHeight\(d\.workArea\.height, d\), _runBand\); \}/.test(code), '_runRectOf — 작업영역 · 깎은 높이 · 띠');
-  const calls = (code.match(/_runRectOf\(/g) || []).length - 1;
-  chk(calls === 3, '  실행 진입 · 모니터 바꾸기 · 표시 설정 바뀜 세 자리가 부른다(' + calls + ')');
-  chk((code.match(/runOverlayHeight\(/g) || []).length === 1, '  main.js 에서 runOverlayHeight 로 사각형을 다시 만드는 곳이 없다(_runRectOf 하나)');
-  chk(/RunRect\.BAND_SWITCH\]/.test(code), '  [GPU] 줄의 시험 스위치 목록에 들어 있다(켰는지 로그로 보인다)');
-}
-
-say('── 3. mutation test');
+say('── 2. mutation test');
 {
   const broke = (from, to) => { const m = MOD.replace(from, to); return m === MOD ? null : judge(m); };
   const b1 = broke('const full = Math.round(overlayHeight);', 'const full = Math.round(overlayHeight) - 1;');
