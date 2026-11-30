@@ -4916,7 +4916,7 @@ const weeklyChal = TwWeeklyChallenge.createWeeklyChallenge({
   premiumOn: ()=>_premiumOn(),
   premiumBlocked: (...a)=>acctStateMod.premiumBlocked(...a),
   premiumKnown: ()=>acctStateMod.premiumKnown(),
-  appMode: ()=>launcherStateMod.appMode(),
+  appMode: ()=>launcherStateMod.appMode(), mobileState: ()=>focusLevelMod._mobileChalState(),   // 한 줄: app.js 줄 상한(sim-app-size)
 });
 focusTotalMod.onDayEnd(()=>{ weeklyChal.dayEnded(); });   // 하루가 바뀐 때 달성표도 이번 주를 다시 받는다
 

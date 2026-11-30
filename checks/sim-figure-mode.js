@@ -163,7 +163,7 @@ if(SS && AP && SLEEP_M){
   chk(apOld !== AP && !sec2(apOld, true), '쌓기 조건에서 피규어 모드를 빼면(옛 모양) 2절이 빨강');
   const apEnd = AP.replace(/else if\(_focusAccruedLast\) focusProgressMod\(\)\.focusEnded\(\);/, '');
   chk(apEnd !== AP && !sec2(apEnd, true), '집중 끝남 알림을 빼면 2절이 빨강');
-  const apChal = AP.replace(/if\(!officeModeMod\.figureMode\(\) && dt>0 && dt<30 && !pcNotFocusing\) weeklyChal/, 'if(dt>0 && dt<30 && !pcNotFocusing) weeklyChal');
+  const apChal = AP.replace(/if\(!officeModeMod\.figureMode\(\) && dt>0 && dt<30 && \(!pcNotFocusing \|\| mobHere\)\) weeklyChal/, 'if(dt>0 && dt<30 && (!pcNotFocusing || mobHere)) weeklyChal');
   chk(apChal !== AP && !sec2(apChal, true), '달성표 조건에서 피규어 모드를 빼면(옛 모양) 2절이 빨강');
   const ssSelf = SS.replace('return focusGate.gatedPose(_selfAppActive, ', 'return focusGate.gatedPose(false, ');
   chk(ssSelf !== SS && !sec4(ssSelf, AP, true), '투게더워킹 창 줄을 빼면(옛 모양) 4절이 빨강');

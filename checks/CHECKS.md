@@ -188,8 +188,8 @@
 | **sim-myhome-load.js** | 87 | **80598e5410f5** |
 | **sim-fix-0923.js** | 252 | **21ea45438799** |
 | **sim-noise.js** | 147 | **c7f261c4f2a1** |
-| **sim-mobile-focus.js** | 369 | **3f1f781f06ed** |
-| **sim-figure-mode.js** | 175 | **c165d08c4210** |
+| **sim-mobile-focus.js** | 369 | **12a10780f9ec** |
+| **sim-figure-mode.js** | 175 | **5bddde4a3d05** |
 | **sim-focus-gate-self.js** | 124 | **a2a911cd0174** |
 | **sim-focus-gate.js** | 105 | **b4abe4937ae9** |
 | **sim-mac-0923.js** | 79 | **100384477c5b** |
@@ -308,7 +308,7 @@
 | **sim-asset-cards.js** | 151 | **d45ebe4fc7ac** |
 | **sim-scheduler.js** | 1043 | **bfe1d811d8f9** |
 | **sim-schedule-api.js** | 435 | **c3fd907a4236** |
-| **sim-weekly-challenge.js** | 308 | **78e831594ebc** |
+| **sim-weekly-challenge.js** | 393 | **eb1d286a1cb5** |
 | **sim-purikura-ui.js** | 340 | **f4a21d2ddabf** |
 | **sim-image-bytes.js** | 113 | **bc4d5d43843a** |
 | **sim-own-image.js** | 140 | **b9e27eebfcc3** |
@@ -391,7 +391,7 @@
 | **sim-ride-bench.js** | 393 | **4d39540f8412** |
 | **sim-part-paint.js** | 94 | **1ecb09b09d58** |
 | **sim-wd-pic-help.js** | 101 | **d07f53e740ca** |
-| **sim-focus-level.js** | 179 | **a686c5085763** |
+| **sim-focus-level.js** | 179 | **b742a66004b2** |
 | **sim-chat-ui.js** | 126 | **875c6fad360f** |
 | **sim-license-gate.js** | 474 | **b87b8f83ac3c** |
 | **sim-account.js** | 174 | **bee6deb0f7c1** |
@@ -425,7 +425,7 @@
 | **sim-code-crypto.js** | 141 | **ada6c87ea60f** |
 | **sim-commission.js** | 147 | **9f1e0d65a458** |
 | **sim-exp-bar.js** | 98 | **6b6a168d062c** |
-| **sim-chal-store.js** | 478 | **2bf18340a66b** |
+| **sim-chal-store.js** | 506 | **a37d6a721277** |
 | **sim-focus-day.js** | 135 | **cf9b2199a2e0** |
 | **sim-focus-total.js** | 103 | **b0c298164e4a** |
 | **sim-focus-share.js** | 96 | **7693ef87cd71** |
@@ -464,7 +464,7 @@
 | **sim-global-names.js** | 237 | **fa80a2b971d3** |
 | **sim-guestbook-api.js** | 254 | **46d4d8032f1f** |
 | **sim-guestbook-feed.js** | 403 | **7f4503099774** |
-| **sim-focus-api.js** | 192 | **4400d38d16d1** |
+| **sim-focus-api.js** | 200 | **439c2ce295de** |
 | **sim-guestbook-wiring.js** | 298 | **8b8991d46863** |
 | **sim-dep-cycles.js** | 268 | **41f1a736977c** |
 | **sim-domain-calls.js** | 158 | **024eb694b476** |
