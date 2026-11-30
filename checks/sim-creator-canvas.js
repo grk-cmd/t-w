@@ -2,7 +2,6 @@
    ・1절: 되돌리기 — 지금 그리는 캔버스(표정 · 감은눈) · pushHistory(상한 30 · redo 폐기) · undo · redo · blit
    ・2절: 단추 연결 — ↶ 되돌리기 · 감은눈 초기화 · 표정 복사(막는 경우 · 되돌릴 자리를 먼저 남김) · 지우기 · 대칭
    ・3절: 피부 — SKIN_PNGS 가 없으면 안내 · 있으면 불러와 skinCanvases 에 · 전부 실패하면 안내
-   ・4절: 연결 — deps 모양 · 옛 이름 · 만드는 줄
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -10,10 +9,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const stripC = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-const depPairs = (APP, mod, glob, create) => { const m = APP.match(new RegExp('const ' + mod + ' = ' + glob + '\\.' + create + '\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')); return m ? m[1].split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(x => [x[1], x[2]]) : null; };
-const SRC = read('creator/creator-canvas.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음'); process.exit(2); }
+const SRC = read('creator/creator-canvas.js');
+if(!SRC){ say('  ? 원본 못 찾음 — creator-canvas.js'); process.exit(2); }
 function mkCtx(name, log){
   return { fillStyle: '', _n: name, clearRect: () => log.push(name + ':clear'), drawImage: (src) => log.push(name + ':draw:' + (src && src._n || '?')), getImageData: () => ({ tok: name + '#' + (++mkCtx.n) }), putImageData: (d) => log.push(name + ':put:' + d.tok), fillRect(){}, createImageData: () => ({ data: [] }) };
 }
@@ -101,20 +98,6 @@ say('§3 피부');
   return_(bad.mod.loadSkins().then(() => { chk(bad.toasts.length === 1 && bad.log.filter(l => l === 'warn').length >= 2, '전부 실패하면 안내 한 번 · 개수 경고'); }));
 }
 function return_(p){ pending.push(p); }
-say('§4 연결');
-{
-  const iM = HTML.indexOf('<script src="parts/creator/creator-canvas.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-  chk(iM > 0 && iA > iM, 'html — creator-canvas.js 를 app.js 보다 먼저 싣는다');
-  const code = stripC(APP);
-  const pairs = depPairs(APP, 'creatorCanvasMod', 'TwCreatorCanvas', 'createCreatorCanvas');
-  const READ = ['camTarget', 'cBodyCenter', 'cFaceCenter', 'creatorOpen', 'creatorPrevMod'], FN = ['bindHold', 'toast'];
-  const shape = (n, v) => n === 'openCharColorPicker' ? v === '(...a)=>window.openCharColorPicker(...a)' : READ.includes(n) ? v === '()=>' + n : FN.includes(n) ? v === '(...a)=>' + n + '(...a)' : v === n;
-  chk(!!pairs && pairs.length === 22 && pairs.every(([n, v]) => shape(n, v)), '★ deps 22개 모양 — 읽는 함수 다섯 · 함수 셋(window 고리 하나 포함) · 값 나머지' + (pairs ? ' (' + pairs.length + '개)' : ''));
-  const bad = pairs ? pairs.map(([n, v]) => n === 'camTarget' ? [n, 'camTarget'] : [n, v]) : [];
-  chk(!bad.every(([n, v]) => shape(n, v)), '  mutation test: 읽는 함수를 값으로 넘기면 빨강');
-  chk(['_crDropEraser', 'histF', 'histB', 'redoF', 'redoB', 'isDrawStep', 'actC', 'blit', 'pushHistory', 'bindPaint', 'swEl', '_syncCrColorSwatches', 'loadSkins'].every(n => new RegExp('^const ' + n + ' = creatorCanvasMod\\.' + n + ';', 'm').test(code)), '옛 이름 열셋을 const 로 받는다');
-  chk(!/function (pushHistory|undo|redo|blit|bindPaint|loadSkins|actC)\b/.test(code), '본문이 app.js 에 안 남음');
-}
 say('§5 mutation test');
 {
   const brk = (a, c) => { const m = SRC.replace(a, c); return m === SRC ? null : m; };

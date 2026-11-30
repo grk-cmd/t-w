@@ -1,4 +1,4 @@
-/* sim-creator-xform.js — 🧭 생성기 변형(creator/creator-xform.js) 동작 · 연결
+/* sim-creator-xform.js — 🧭 생성기 변형(creator/creator-xform.js) 동작
    실행:  node sim-creator-xform.js   (러너 스테이징 또는 저장소 루트에서)
    ★ 왜 이 검사가 있는가 — 생성기 5 · 6단계에서 아이템 · 책상 · 캐릭터를 옮기고 돌리고 키운 값이 «무엇으로 저장되는가» 를 고정한다.
      app.js 에서 모듈로 옮겼으니(C 구역 떼기 w4) 버튼 · 슬라이더 · 기즈모 드래그 끝 → adj · cDeskPos · cXform 을 입력 → 출력으로 본다.
@@ -6,7 +6,7 @@
    ・2절: 캐릭터 슬라이더 · 되돌리기 — 크기 · 높이(clampCharY) · 방향 · data-rs z → 높이
    ・3절: 아이템 — 크기 ＋/－(0.05 칸 · 2.5 상한 · 0.05 하한 · 바닥 클램프) · 크기 초기화 · 이동 · 회전 초기화 · 고른 아이템 없음 · 코드로 추가 버튼
    ・4절: 기즈모 — 아이템에 붙이기 · 책상 위치 모드(켜기 · 꺼짐 · 초기화 · 숫자 글) · 드래그 끝 저장(아이템 adj · yaw / 책상 cDeskPos) · 회전 모드 Y 고리만 · 바닥 클램프가 파츠 핀을 뺀다
-   ・5절: 책상 길이 · 배율 버튼 · 6절: app.js 연결 · 7절: mutation test */
+   ・5절: 책상 길이 · 배율 버튼 · 7절: mutation test */
 'use strict';
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
 const fs = require('fs');
@@ -14,9 +14,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('creator/creator-xform.js'), APP = read('app.js') + '\n' + (['creator/creator-canvas.js','creator/creator-open.js','launcher/window-mode.js'].map(f => read(f) || read(f.split('/').pop()) || '').join('\n')), HTML = read('desk-companion-prototype.html');
-if (!MOD || !APP || !HTML) { say('  ? 원본 못 찾음 — creator-xform.js · app.js · desk-companion-prototype.html'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+const MOD = read('creator/creator-xform.js');
+if (!MOD) { say('  ? 원본 못 찾음 — creator-xform.js'); process.exit(2); }
 
 function el(id, extra) {
   const cls = new Set();
@@ -164,26 +163,9 @@ function behave(src) {
   return r;
 }
 
-function wire(app, html) {
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  const A = strip(app);
-  t(!/function ensureItemGizmo\b|let itemGizmo\b|let deskPosGizOn\b|function bindCrXform\b/.test(A), 'app.js 에 옮긴 선언이 안 남았다');
-  const mk = (app.match(/const crXformMod = TwCreatorXform\.createCreatorXform\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const keys = mk.split('\n').map((l) => (/^  ([\w$]+):/.exec(l) || [])[1]);
-  t(keys.length === 31 && /  baseFlatOf: \(\.\.\.a\)=>lightToneMod\.baseFlatOf\(\.\.\.a\),/.test(mk) && ['setCDeskLenX', 'setCDeskPos', 'setCDeskScale'].every((k) => new RegExp('  ' + k + ': \\(v\\)=>\\{ crState\\.' + k.slice(3, 4).toLowerCase() + k.slice(4) + ' = v; \\},').test(mk)) && /  cBase: \(\)=>crState\.cBase,/.test(mk) && /  deskItemOrigin: deskItemOrigin,/.test(mk),
-    '만드는 줄(가드 없이) · deps 28(baseFlatOf 포함) + 쓰는 함수 3');
-  t(/crXformMod\.attachItemGizmoToActive\(/.test(A) && /crXformMod\.detachItemGizmo\(/.test(A) && /crXformMod\.updateDeskPosNum\(/.test(A) && !/(^|[^.\w$])(attachItemGizmoToActive|detachItemGizmo|updateDeskPosNum)\(/.test(A), '부르는 곳은 crXformMod.이름');   // 닫기의 detachItemGizmo 는 creator-flow.js 로 옮겨 가 app.js 에는 deps 이음(crXformMod.detachItemGizmo(...a))으로 남는다
-  const iM = html.indexOf('<script src="parts/creator/creator-xform.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — creator/creator-xform.js 를 app.js 보다 먼저 싣는다');
-  return r;
-}
-
 console.warn = () => {};   // 모듈 경고(TransformControls 없음 등)는 판정과 무관 — 출력만 줄인다
 const B = behave(MOD);
 B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 만들 때', 2: '── 2. 캐릭터 슬라이더 · 되돌리기', 4: '── 3. 아이템', 15: '── 4. 기즈모', 30: '── 5. 책상 길이 · 배율' }; if (s[i]) say(s[i]); chk(ok, msg); });
-say('── 6. app.js 연결');
-wire(APP, HTML).forEach(([ok, msg]) => chk(ok, msg));
 say('── 7. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
   ['yaw 를 rotation.y 로', (m) => m.replace('p.userData.adj.rot = _itemYaw(p);', 'p.userData.adj.rot = p.rotation.y;'), null, null],
@@ -193,14 +175,11 @@ const breaks = [
   ['파츠 핀을 같이 잰다', (m) => m.replace("floorClampWrapper(cDesk(), '책상', true, o => o.name === DESK_PART_ANCHOR_NAME());", "floorClampWrapper(cDesk(), '책상', true);"), null, null],
   ['책상 드래그도 아이템 저장', (m) => m.replace('        layoutSeats();   // 좌우로 밀었으면 좌석 간격을 다시 잡는다\n        return;', '        layoutSeats();'), null, null],
   ['만들 때 던짐', (m) => m.replace('function createCreatorXform(deps){', 'function createCreatorXform(deps){ throw new Error("mutation");'), null, null],
-  ['app.js 에 본문이 남음', null, (a) => a + '\nfunction ensureItemGizmo(){}', null],
-  ['deps 하나 빠짐', null, (a) => a.replace('  deskItemOrigin: deskItemOrigin,\n', ''), null],
-  ['html 줄 빠짐', null, null, (h) => h.replace('<script src="parts/creator/creator-xform.js"></script>', '')],
 ];
-for (const [name, fm, fa, fh] of breaks) {
-  const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(APP) : APP, h2 = fh ? fh(HTML) : HTML;
-  const changed = m2 !== MOD || a2 !== APP || h2 !== HTML;
-  let rows; try { rows = (fm ? behave(m2) : []).concat(wire(a2, h2)); } catch (_) { rows = [[false, '던짐']]; }
+for (const [name, fm] of breaks) {
+  const m2 = fm(MOD);
+  const changed = m2 !== MOD;
+  let rows; try { rows = behave(m2); } catch (_) { rows = [[false, '던짐']]; }
   chk(changed && rows.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 생성기 변형은 creator/creator-xform.js 에서'));

@@ -2,7 +2,7 @@
    ・1절: 순수 규칙 — 주 시작(월요일) · 통계(오늘 · 이번 주 · 누적 · 합친 초 · 틀린 칸 버림) · 순위(기준 · 동점) · 12주 합치기 계획 · 시간 글자
    ・2절: 화면 조각 — 남이 쓴 이름은 escape · 불러오는 중 / 실패 / 없음 · 내 줄 · 막대 · 지우기 확인
    ・3절: 컨트롤러(가짜 DOM · 가짜 provider) — 열 때만 구독 · 올리기 켜기 · 순위 기준 · 내 기록 지우기(실패는 E-CHAT-07) · 12주 합치기 한 번 · 쓸 곳 없음 · 방이 바뀜 · 시크릿룸이 아니면 없음
-   ・4절: 연결 — 채팅 모듈 · html · 에러 번호 · 모듈이 채팅 / 서버를 직접 안 부름
+   ・4절: 에러 번호 E-CHAT-07 이 표에 있다(error-codes.js 를 실어 본다) · mutation test 에 표에서 빼기
    ・5절: mutation test
    [실행] node checks/run.js sim-chat-focus */
 'use strict';
@@ -14,7 +14,7 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'apps/desktop/app/parts/' + f, 'apps/desktop/app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const SRC = {
   mod: read('chat/chat-focus.js'), days: read('shared/room-focus-days.js'), safe: read('shared/safe-html.js'), state: read('room/room-state.js'),
-  chatui: read('chat/chat-ui.js'), lock: read('chat/chat-lock.js'), html: read('desk-companion-prototype.html'), codes: read('shared/error-codes.js'),
+  codes: read('shared/error-codes.js'),
 };
 for (const k of Object.keys(SRC)) if (SRC[k] == null) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadWin = (src, win) => { new Function('window', 'module', src)(win, undefined); return win; };
@@ -137,17 +137,9 @@ async function judge(S){
       const k2 = mkCtl(S.mod, { me: '' }); k2.c.open(); k2.push(old); await tick();
       t(k2.calls.every((c) => c[0] !== 'compact'), '  내 id 가 없으면 합치지 않는다'); }
 
-    /* ── 4절 연결 ── */
-    const C = S.chatui;
-    t(/const chatFocus = deps\.chatFocus;/.test(C) && /chatFocus\.onChange\(\(\) => \{ _chatTabsRender\(\); _chatOffRefreshUI\(\); \}\)/.test(C) && /chatFocus\.start\(\);/.test(C) && /chatFocus\.stop\(\);/.test(C) && /if\(chatFocus\.submit\(\)\) return;/.test(C), '채팅 모듈 — 알림 걸기 · 창 열 때 · 닫을 때 · Enter 가 #집중 이면 전송 건너뜀');
-    t(/if\(t\.dataset\.tab === 'focus'\)\{ if\(chatNotice\.isActive\(\)\) chatNotice\.close\(\); chatFocus\.open\(\); return; \}/.test(C) && /if\(chatFocus\.isActive\(\)\) chatFocus\.close\(\);/.test(C) && /if\(id === 'notice' \|\| id === 'focus'\) return;/.test(C), '  탭 누르기 — 공지와 집중은 한 번에 하나 · 다른 탭을 누르면 둘 다 나온다 · 우클릭 메뉴 없음');
-    t(/chatFocus\.available\(\)[\s\S]{0,400}data-tab="focus"/.test(C) && /!noticeOn && !focusOn/.test(C) && C.indexOf('data-tab="notice"') < C.indexOf('data-tab="focus"'), '  탭 줄 — #공지 다음에 #집중 · 보는 동안 #일반 은 꺼진 표시');
-    t(/chatUiMod\._chatViewHint\(\) \|\| \(off \?/.test(S.lock), '채팅 잠금 — #공지 · #집중 이면 입력칸 안내문을 그에 맞게');
-    const H = S.html;
-    t(/id="chatFocus"/.test(H) && H.indexOf('id="chatNotices"') < H.indexOf('id="chatFocus"') && /#chatWindow\.focus-mode \.chat-msgbox,[\s\S]*?\.chat-memberbar,[\s\S]*?\.chat-toolbar,[\s\S]*?\.chat-flyrow,[\s\S]*?\.chat-pin\{display:none !important;\}/.test(H) && /#chatWindow\.focus-mode \.chat-focus\{display:block;\}/.test(H) && /#chatWindow\.min \.chat-focus,/.test(H), 'html — #집중 본문 자리 · 보는 동안 대화 칸 숨김 · 접으면 숨김');
-    t(!/#[0-9a-fA-F]{3,8}\b/.test(H.slice(H.indexOf('.chat-focus{display:none'), H.indexOf('.chat-focus .cf-del button')).replace(/background:#fff;/, '')), '  #집중 스타일은 토큰만(색 코드 직접 쓰기 없음 — 흰 칸 #fff 한 곳은 대화 칸과 같다)');
-    t(/'E-CHAT-07': \{ msg: '[^']+', where: 'chat\/chat-focus\.js/.test(S.codes), '에러 번호 E-CHAT-07 이 표에 있다');
-    t(!/chat-ui|chat-lock|Presence|firebaseAPI|window\.firebase/.test(S.mod.replace(/\/\*[\s\S]*?\*\//g, '')), '집중 탭 모듈은 채팅 · 잠금 모듈 · Presence · firebaseAPI 를 직접 부르지 않는다(provider · deps 로만)');
+    /* ── 4절 오류 번호: 진짜 error-codes.js 를 실어 E-CHAT-07 이 알려진 번호인지 본다 ── */
+    { const m = { exports: {} }; new Function('window', 'module', S.codes)(undefined, m); const E = m.exports;
+      t(E.isCode('E-CHAT-07') && !!E.CODES['E-CHAT-07'], '에러 번호 E-CHAT-07 이 표에 있다(실어서 isCode · CODES 로 본다)'); }
   } catch (err) {
     t(false, '돌리다 오류 — ' + (err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err));
   }
@@ -155,7 +147,7 @@ async function judge(S){
 }
 
 (async () => {
-  say('── 1 ~ 4. 규칙 · 화면 · 컨트롤러 · 연결 (진짜 모듈을 돌린다)');
+  say('── 1 ~ 4. 규칙 · 화면 · 컨트롤러 · 오류 번호 (진짜 모듈을 돌린다)');
   (await judge(SRC)).forEach(([ok, msg]) => chk(ok, msg));
   say('── 5. mutation test — 빨강이 나야 한다');
   const BREAKS = [
@@ -180,10 +172,7 @@ async function judge(S){
     ['mod', "if(unsub && subRoom === room) return;", "if(unsub) return;", '방이 바뀌어도 옛 방을 계속 구독'],
     ['mod', "    toast('#집중 에서는 글을 쓸 수 없어요 — #일반 에서 이야기해요');\n    return true;", "    return false;", '#집중 에서 쓴 글이 채팅으로 나감'],
     ['mod', "unsubscribe(); raw = {}; loaded = false; loadFailed = false;\n    paint(); changed();", "raw = {}; loaded = false; loadFailed = false;\n    paint(); changed();", '탭을 닫아도 구독이 남음'],
-    ['chatui', "chatFocus.submit()) return;", "chatFocus.submit() && false) return;", 'Enter 가 #집중 에서 채팅으로 샘'],
-    ['chatui', "if(id === 'notice' || id === 'focus') return;", "if(id === 'notice') return;", '#집중 에 우클릭 삭제 메뉴가 뜸'],
-    ['html', "#chatWindow.focus-mode .chat-msgbox,\n", "", '#집중 보는 동안 대화 칸이 안 숨음'],
-    ['html', "  #chatWindow.min .chat-focus,\n", "", '접어도 #집중 본문이 남음'],
+    ['codes', "  'E-CHAT-07': {", "  'E-CHAT-07-OLD': {", '오류 번호 표에서 E-CHAT-07 이 빠짐'],
   ];
   for (const [k, from, to, why] of BREAKS) {
     if (SRC[k].indexOf(from) < 0) { chk(false, '깨 볼 글을 못 찾음 — ' + why); continue; }

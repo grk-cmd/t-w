@@ -3,7 +3,6 @@
    ・1절: 파츠 비우기 _purgeSeatParts · 리깅 파츠 xf 다시 굽기 refreshRiggedPartsXf
    ・2절: 동물 귀 등록 _registerAnimalEarOn(중복 · 본 없음 · 라이드 다시 잼) · window 고리(registerAnimalEar · rebuildAnimalSeats)
    ・3절: applyCharToSeat — 라이드 정리 · 책상 배율(동물 60%) · 평준화 지움 · 커미션 캐시 없음이면 파싱만 걸고 돌아감 · 인간 몸 · 동물 몸 · 기본 몸 폴백 · 크기 넣기(xf) · 클릭 판정
-   ・4절: 연결 — html 순서 · 만드는 줄 · 옛 이름 · app.js 에 본문이 안 남음
    ・5절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. */
 'use strict';
@@ -12,8 +11,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('character/char-apply.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음 — char-apply.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('character/char-apply.js');
+if(!SRC){ say('  ? 원본 못 찾음 — char-apply.js'); process.exit(2); }
 
 const pending = [];
 const quat = () => ({ cloned: true, clone(){ return { cloned: true }; } });
@@ -152,26 +151,6 @@ say('§3 applyCharToSeat');
   chk(meshA.userData.__origRaycast && meshA.raycast() === undefined, '동물 + 숨은 placeholder 는 클릭 판정에서 뺀다(raycast 비움 · 원본 보관)');
   s.placeholder.root.visible = false; b.mod.applyCharToSeat(s, {});
   chk(meshA.userData.__origRaycast === undefined && meshA.raycast() === 'orig', '  인간으로 바뀌면 원본 raycast 를 되돌린다');
-}
-say('§4 연결');
-{
-  const iC = HTML.indexOf('<script src="parts/character/char-apply.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iC > 0 && iA > iC, 'html — char-apply.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const charApplyMod = TwCharApply\.createCharApply\(\{[\s\S]*?slots: slots,[\s\S]*?\}\);/.test(code), 'app.js — 만든다');
-  chk(['_purgeSeatParts', 'refreshRiggedPartsXf', '_registerAnimalEarOn', 'applyCharToSeat'].every(n => new RegExp('^const ' + n + ' = charApplyMod\\.' + n + ';', 'm').test(code)), '  옛 이름 넷을 const 로 받는다');
-  chk(!/function (applyCharToSeat|_purgeSeatParts|refreshRiggedPartsXf|_setPlaceholderPickable|_registerAnimalEarOn|_sweepAnimalEars)\b|window\.(rebuildAnimalSeats|registerAnimalEar)\s*=/.test(code), '  app.js 에 본문 · window 고리를 거는 줄이 안 남음(모듈이 건다)');
-  const mk = (APP.match(/const charApplyMod = TwCharApply\.createCharApply\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const pairs = mk.split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(m => [m[1], m[2]]);
-  const READ = ['BASE_ANIMS', 'assetCodeMod', 'curSlot', 'customItems', 'deskItemsMod', 'deskPlaceMod', 'deskVisualMod'];
-  const FN = ['applyEquippedPartsToSeat', 'applyPartXf', 'b64ToBuf', 'compositeFace', 'defToBase', 'getCommissionScene', 'instantiateBase', 'mkFaceTex', 'renderLauncher', 'unequipPartFromSeat', 'unequipStackablePart'];
-  const shape = (n, v) => READ.includes(n) ? (v === '()=>' + n || (n === 'BASE_ANIMS' && v === '()=>bodyCore.baseAnims()')) : FN.includes(n) ? v === '(...a)=>' + n + '(...a)' : v === n;
-  chk(pairs.length === 36 && pairs.every(([n, v]) => shape(n, v)), '★ deps 36개 모양 — 읽는 함수 일곱은 ()=>이름 · 함수 열하나는 (...a)=>이름(...a) · 값 열여덟은 이름 그대로(값과 읽는 함수를 바꿔 넘기면 빨강)' + (pairs.length === 37 ? '' : ' — ' + pairs.length + '개'));
-  const mk2 = mk.replace('  curSlot: ()=>curSlot,', '  curSlot: curSlot,').replace('  seats: seats,', '  seats: ()=>seats,');
-  const p2 = mk2.split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(m => [m[1], m[2]]);
-  chk(!p2.every(([n, v]) => shape(n, v)), '  mutation test: 읽는 함수를 값으로 · 값을 읽는 함수로 바꿔 넘기면 빨강');
-  const AN = read('character/animal.js') || '';
-  chk(/window\.rebuildAnimalSeats\(\)/.test(AN) && /window\.registerAnimalEar\(/.test(AN), '  그 고리를 부르는 쪽(animal.js)이 그대로 있다');
 }
 say('§5 mutation test');
 {

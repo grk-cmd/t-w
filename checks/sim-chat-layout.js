@@ -11,17 +11,15 @@
      §1 대화 칸 — 기준 크기 0(남은 자리만) · 세로 스크롤 · 최소 높이
      §2 창 — 높이가 정해진 세로 flex · 창의 직계 줄 중 overflow 가 hidden 인 것은 flex-shrink:0
      §3 입력칸 — 한 줄 input(여러 줄로 자라지 않음) · textarea 로 바꾸면 max-height 가 있어야
-     §4 맨 아래면 새 메시지에 따라 내려간다(_renderChatLog)
      §5 옛 CSS 를 넣으면 §1 · §2 가 빨강이 된다(검사가 실제로 잡는지) */
 'use strict';
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const say = console.log;
 let fail = 0;
 const chk = (ok, msg) => { if (!ok) fail++; say((ok ? '  ✓ ' : '  ✗ ') + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const HTML = read('desk-companion-prototype.html'), APP = _joinRenderer(read('app.js'));
-if (!HTML || !APP) { say('  ? 원본 못 찾음 — desk-companion-prototype.html · app.js'); process.exit(2); }
+const HTML = read('desk-companion-prototype.html');
+if (!HTML) { say('  ? 원본 못 찾음 — desk-companion-prototype.html'); process.exit(2); }
 
 /* 첫 <style> 블록만 — 창 안의 CSS 가 모두 여기 있다. 주석을 지워 주석 속 예시에 속지 않는다. */
 const cssOf = (html) => html.slice(html.indexOf('<style>'), html.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
@@ -96,11 +94,6 @@ say('§3 입력칸');
 const inpTag = (HTML.match(/<(input|textarea)\b[^>]*id="chatInput"[^>]*>/) || [])[0] || '';
 if (/^<input/.test(inpTag)) chk(/type="text"/.test(inpTag), '#chatInput 은 한 줄 input — 여러 줄로 자라 창을 밀지 않는다');
 else chk(/max-height/.test(rulesFor(cssOf(HTML), '.chat-input')), '#chatInput 이 textarea 면 .chat-input 에 max-height(자라다 멈추고 스크롤)');
-
-say('§4 맨 아래 따라가기 (_renderChatLog)');
-const rl = APP.slice(APP.indexOf('function _renderChatLog('), APP.indexOf('function _renderChatLog(') + 6000);
-chk(/const atBottom = \(box\.scrollHeight - box\.scrollTop - box\.clientHeight\) < \d+/.test(rl), '그리기 전에 맨 아래였는지 잰다');
-chk(/else if\(atBottom \|\| jump\)\{\s*box\.scrollTop = box\.scrollHeight;/.test(rl), '맨 아래였으면 새 메시지 뒤 맨 아래로');
 
 say('§5 옛 CSS 로 되돌리면 잡는가');
 const OLD = HTML

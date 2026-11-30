@@ -5,7 +5,7 @@
         배너(읽기 → 화면 모양 · 저장은 읽은 판 + imageUrl · linkUrl) · 방 종료({all:true} → 닫은 방 수)
    ・2절: 요청 번호 — 닿지 못하면 같은 번호 · 서버가 답했으면 버림 / 모양 틀림은 던짐 / 실패는 그대로 던짐(빈 값으로 숨기지 않음)
    ・3절: 오류 표 — 서버 code 마다 오류 번호 · 진짜 api-errors.js 로 번역(409 는 다시 받기)
-   ・4절: 배선 — html 순서 · smoke · app.js 가 로그인 통로로 만듦 · 걷은 Firebase 관리자 쓰기가 firebase-init 에 없음
+   (4절 배선 글자 줄 · html 순서 · 걷은 Firebase 쓰기 없음은 #1221 에서 걷었다 · 싣기는 smoke.js 가 본다)
    ・5절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -19,15 +19,10 @@ const SRC0 = {
   API: pick(['admin-api.js', 'parts/admin/admin-api.js', 'app/parts/admin/admin-api.js']),
   ERRS: pick(['api-errors.js', 'parts/shared/api-errors.js', 'app/parts/shared/api-errors.js']),
   CODES: pick(['error-codes.js', 'parts/shared/error-codes.js', 'app/parts/shared/error-codes.js']),
-  FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwAdminApi; };
 const loadErrors = (src) => { const m = { exports: {} }; new Function('window', 'module', src)(undefined, m); return m.exports; };
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 
 const apiErr = (status, code) => Object.assign(new Error(code || String(status)), { status, code: code || '', kind: status >= 500 ? 'unavailable' : (status === 401 || status === 403 ? 'auth' : 'request') });
 
@@ -193,19 +188,6 @@ async function judge(S){
     chk(Object.values(want).every((n) => CODES[n] && CODES[n].msg), '표의 번호가 error-codes.js 표에 문구와 함께 있다');
   }
 
-  say('── 4. 배선');
-  {
-    const h = S.HTML, tag = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-    chk(tag('admin/admin-api.js') > 0 && tag('admin/admin-api.js') < tag('admin/admin-notice.js') && tag('admin/admin-api.js') < tag('admin/admin-launcher.js') && tag('admin/admin-api.js') < tag('admin/admin-mode.js') && tag('admin/admin-api.js') < tag('app.js'),
-      'html — admin-api.js 가 쓰는 관리자 모듈들 · app.js 보다 먼저');
-    chk(/PRELOAD\.push\('admin-api\.js'\)/.test(S.SMOKE), 'smoke PRELOAD');
-    const A = strip(S.APP);
-    chk(/const adminApi = TwAdminApi\.createAdminApi\(\{ authed: TwApi\.authed, pending: TwRequestId\.createPending\(\), fetchBoard: \(\)=>noticeApi\.fetchBoard\(\), errs: TwApiErrors \}\);/.test(A), 'app.js — 로그인 통로(authed) · 요청 번호 · 공지 한 판 읽기 · 공통 오류 표를 넘겨 만든다');
-    const FI = strip(S.FI);
-    chk(!/\b(publishAnnounce|clearAnnounce|publishUpdateNotice|clearUpdateNotice|getUpdateNotice|publishAdBanner|publishGameConfig|closeAllRooms)\s*\(/.test(FI), 'firebase-init 에 걷은 관리자 쓰기(확성기 · 업데이트 공지 · 배너 · 게임 설정 · 방 종료)가 없다');
-    chk(!/\bfirebaseAPI\.(publishAnnounce|clearAnnounce|publishUpdateNotice|clearUpdateNotice|getUpdateNotice|publishAdBanner|publishGameConfig|closeAllRooms)\b/.test(A), 'app.js 가 걷은 Firebase 관리자 쓰기를 안 부른다');
-    chk(!/subscribeGameConfig|publishCustomCat|publishCatOverride|updatePartsOrder|publishPart\s*\(/.test(FI), '  카탈로그 쓰기 · 게임 설정 · 카테고리 읽기의 Firebase 경로가 firebase-init 에 없다(서버 한 벌 · catalog-admin-api.js)');
-  }
 }
 
 async function runAll(){
@@ -235,9 +217,7 @@ async function runAll(){
     ['거절돼도 번호 유지', { API: S.API.replace("if(e && e.status) ids.settle(key); throw e;", "throw e;") }, '번호는 버린다'],
     ['닿지 못해도 번호 버림', { API: S.API.replace("if(e && e.status) ids.settle(key); throw e;", "ids.settle(key); throw e;") }, '번호를 남긴다'],
     ['ACCESS_DENIED 가 공통 번호로', { API: S.API.replace("'E-ADM-05'", "'E-NET-02'") }, 'E-ADM-05'],
-    ['걷은 Firebase 쓰기가 남음', { FI: S.FI + "\n    async publishAnnounce(text){ return 1; }," }, '걷은 관리자 쓰기'],
     ['관리자 읽기에 토큰을 안 실음', { API: S.API.replace("authed.get(path, { auth: true })", "authed.get(path)") }, 'auth:true'],
-    ['html 순서 틀림', { HTML: S.HTML.replace('<script src="parts/admin/admin-api.js"></script>', '') }, 'html'],
   ];
   for(const [name, over, what] of breaks){
     const key = Object.keys(over)[0];

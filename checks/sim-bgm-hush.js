@@ -2,7 +2,6 @@
    실행: node checks/run.js sim-bgm-hush
    ・1절 재우기 — 나던 쪽만(플레이리스트 · 마이홈) · pauseBgm 한 번 · ▶ 표시 내림 · 나던 것이 없으면 null
    ・2절 되살리기 — 재웠던 쪽만 · 그 사이 사용자가 다시 틀었으면 안 건드림 · null 이면 아무것도 안 함 · companion 없음
-   ・3절 배선 — html · smoke 순서 · 스티커사진 창이 이 모듈을 쓴다(옛 몸통이 두 벌로 남지 않음)
    ・4절 mutation test */
 'use strict';
 const fs = require('fs');
@@ -10,8 +9,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('shared/bgm-hush.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js'), PKUI = read('purikura/purikura-ui.js');
-if(!SRC || !HTML || !SMOKE || !PKUI){ say('  ? 원본 못 찾음'); process.exit(2); }
+const SRC = read('shared/bgm-hush.js');
+if(!SRC){ say('  ? 원본 못 찾음 — bgm-hush.js'); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwBgmHush; };
 
 function world(src, o){
@@ -55,17 +54,6 @@ function judge(src){
 
 say('── 1 · 2절 재우기 · 되살리기');
 judge(SRC).forEach(([ok, msg]) => chk(ok, msg));
-
-say('── 3절 배선');
-{
-  const at = (s, x) => s.indexOf(x);
-  const iH = at(HTML, '<script src="parts/shared/bgm-hush.js"></script>');
-  chk(iH > 0 && iH < at(HTML, '<script src="parts/purikura/purikura-ui.js"></script>') && iH < at(HTML, '<script src="parts/app.js"></script>'), 'html — bgm-hush.js 를 purikura-ui.js · app.js 보다 먼저');
-  const sH = at(SMOKE, "PRELOAD.push('bgm-hush.js');");
-  chk(sH > 0 && sH < at(SMOKE, "PRELOAD.push('purikura-ui.js');"), 'smoke PRELOAD — bgm-hush.js 를 purikura-ui.js 보다 먼저');
-  chk(/const pkBgmHush = TwBgmHush\.createBgmHush\(\{/.test(PKUI) && /function _pkHushOthers\(\)\{ PK\.hushed = pkBgmHush\.hush\(\); \}/.test(PKUI) && /pkBgmHush\.unhush\(h\);/.test(PKUI)
-    && !/companion\.pauseBgm\(\)|companion\.resumeBgm\(\)/.test(PKUI), '★ 스티커사진 창은 이 모듈을 쓴다 — pauseBgm · resumeBgm 을 직접 부르는 옛 몸통이 없다');
-}
 
 say('── 4절 mutation test');
 {

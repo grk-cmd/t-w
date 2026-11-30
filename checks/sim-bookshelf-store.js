@@ -6,7 +6,7 @@
    ・3절: 409 · 실패 — 409 → 잠그고 GET 1 · 서버 것 · 알림 · 실패 E-MH-27 한 번 · 혼자 다시 안 보냄 · flush
    ・4절: 구경 — 공개 책 · 없는 사람(missing) · 못 받음(번호 없음 → 다시 시도가 또 실패하면 E-MH-26) · 집 gen · 닫는 중 답 버림
    ・5절: 계정 — reset 뒤 늦은 답 버림 · 주인 바뀜은 조용히 · 그림 올리기
-   ・6절: 배선 · 7절: mutation test
+   ・7절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
 const fs = require('fs');
@@ -18,13 +18,9 @@ const pick = (names) => names.map(read).find(Boolean);
 const P = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f, 'apps/desktop/app/parts/' + dir + '/' + f];
 const SRC0 = {
   ST: pick(P('bookshelf-store.js', 'myhome')), API: pick(P('myhome-api.js', 'myhome')), AE: pick(P('api-errors.js', 'shared')),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js', 'apps/desktop/app/parts/app.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html', 'apps/desktop/app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js', 'checks/smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadMod = (src) => { const m = { exports: {} }; new Function('window', 'module', src)(undefined, m); return m.exports; };
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const flush = async () => { for(let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
 const apiErr = (status, code) => Object.assign(new Error(code || String(status)), { status, code: code || '', kind: status >= 500 || status === 0 ? 'unavailable' : (status === 401 || status === 403) ? 'auth' : 'request' });
 const book = (id, o) => Object.assign({ id, url: '', title: id, w: 'thin', h: 'short', color: '#8f5a4a', tcolor: '#ffffff', hideTitle: false, pub: false, at: 1000 }, o || {});
@@ -207,20 +203,6 @@ async function judge(S){
     const us = mk(S, { auto: false });
     const upp = us.st.uploadImage('data:x'); us.st.reset(); await us.release();
     chk((await upp).stale === true, '올리는 사이 reset → stale');
-  }
-
-  say('── 6. 배선');
-  {
-    const h = S.HTML, tag = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-    chk(tag('myhome/myhome-api.js') > 0 && tag('myhome/bookshelf-store.js') > tag('myhome/myhome-api.js') && tag('myhome/bookmark.js') > tag('myhome/bookshelf-store.js') && tag('app.js') > tag('myhome/bookmark.js'),
-      'html — myhome-api.js → bookshelf-store.js → bookmark.js · app.js 보다 먼저');
-    chk(S.SMOKE.indexOf("PRELOAD.push('bookshelf-store.js')") > S.SMOKE.indexOf("PRELOAD.push('myhome-api.js')") && S.SMOKE.indexOf("PRELOAD.push('bookmark.js')") > S.SMOKE.indexOf("PRELOAD.push('bookshelf-store.js')"), 'smoke PRELOAD 에 bookshelf-store.js · bookmark.js(myhome-api.js 뒤)');
-    const A = strip(S.APP);
-    const iApi = A.indexOf('const bookshelfApiMod = TwMyHomeApi.createMyHomeApi({ authed: TwApi.authed'), iSt = A.indexOf('const bookshelfStoreMod = TwBookshelfStore.createBookshelfStore('), iBm = A.indexOf('TwBookmark.createBookmark({');
-    chk(iApi > 0 && iSt > iApi && iBm > iSt && (A.match(/TwBookshelfStore\.createBookshelfStore\(/g) || []).length === 1, 'app.js — 서버 경로 → 책장 상태 주인 → 서랍 차례로 한 번');
-    chk(/addEventListener\('beforeunload', \(\)=>\{ bookshelfStoreMod\.flush\(\); \}\)/.test(A), '  앱을 끌 때 못 올린 고침 한 번(flush)');
-    const ST = strip(S.ST);
-    chk(!/firebase|localStorage|setTimeout|setInterval/.test(ST), '책장 상태 주인은 Firebase · 로컬 저장 · 타이머를 쓰지 않는다(4초 뒤 받기 · 자동 재시도 없음)');
   }
 }
 

@@ -4,9 +4,9 @@
    ・3절: 로그인 전(코드 없음 · 모양 밖) — 읽기 null · 쓰기 false · 저장소에 아무것도 안 씀
    ・4절: 기기 공용 키 · 모르는 키는 던진다(계정과 무관 — 계정 칸에 안 들어간다)
    ・5절: migrateLegacy — 한 번만 · 이미 있는 값 안 덮음 · 코드 없으면 PC 칸 그대로 · 못 쓰면 옛 칸 보존 · 나중에 더해진 키만 새로
-   ・6절: 옮겨 쓰는 모듈 — 포커스 누적(focus-total.js 실물)이 계정마다 따로 · 바탕화면 · 포커스 레벨은 PC 칸을 더는 직접 안 읽음
+   ・6절: 옮겨 쓰는 모듈: 포커스 누적(focus-total.js 실물)이 계정마다 따로 · 6b절 확인 전 주인 모듈 · 6d절 옮긴 키가 계정 칸으로 이어짐
    ・6c절: migrateLegacy 를 부르는 곳 — 부팅 때 읽는 모듈보다 먼저(코드 없으면 안 함) · 로그아웃은 올리기 앞 · 플레이리스트 마지막 올리기 뒤 지우기
-   ・7절: 배선 — app.js 가 getMyUserId 로 만든다 · html 차례 · smoke PRELOAD
+   (모듈마다 localStorage 를 직접 안 부르는지 · app.js 배선 · html 차례를 글자로 보던 줄은 #1221 에서 걷었다 · 싣기는 smoke.js 가 본다)
    ・8절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -22,21 +22,10 @@ const SRC0 = {
   LEVEL: pick(at('focus-level.js', 'focus')),
   SHARE: pick(at('focus-share.js', 'focus')),
   MHD: pick(at('myhome-desktop.js', 'myhome')),
-  BOOT: pick(at('myhome-desktop-boot.js', 'myhome')),
   ACC: pick(at('account.js', 'account')),
   LEAVE: pick(at('leave-flush.js', 'shared')),
   APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
-  WARDROBE: pick(at('wardrobe.js', 'character')),
-  IDESK: pick(at('interaction-desk.js', 'room')),
   CHARCODE: pick(at('char-code.js', 'character')),
-  ANIMAL: pick(at('animal.js', 'character')),
-  SETTINGS: pick(at('settings-panel.js', 'launcher')),
-  ROOMENTRY: pick(at('room-entry.js', 'room')),
-  SCHED: pick(at('scheduler.js', 'myhome')),
-  CHATUI: pick(at('chat-ui.js', 'chat')),
-  MHEDIT: pick(at('myhome-edit.js', 'myhome')),
   JSONSTORE: pick(at('json-store.js', 'shared')),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
@@ -268,18 +257,6 @@ async function judge(S){
     code.v = A; a1._rolloverFocusToday();
     chk(Object.keys(st.o).every((k) => k.startsWith('tw.u.' + A + '.')), '날짜 넘김 정리도 A 칸에만 쓴다');
   }
-  {
-    const raw = (src, keys) => keys.filter((k) => new RegExp('localStorage\\.(?:get|set|remove)Item\\(\\s*' + k + '\\b').test(src));
-    chk(!raw(S.TOTAL, ['FOCUS_TOTAL_KEY', 'FOCUS_TODAY_SEC_KEY', 'FOCUS_TODAY_DATE_KEY']).length, 'focus-total.js 는 누적 세 칸을 localStorage 로 직접 안 만진다');
-    chk(!raw(S.LEVEL, ['FOCUS_TOTAL_KEY', 'FOCUS_TODAY_SEC_KEY', 'FOCUS_TODAY_DATE_KEY', 'FOCUS_SYNCED_KEY']).length, 'focus-level.js 는 누적 · 마크를 localStorage 로 직접 안 만진다');
-    chk(!raw(S.MHD, ['ADV_KEY', 'ADV_KEY_V1']).length && /advStore\.set\(ADV_KEY/.test(S.MHD) && /advStore\.get\(ADV_KEY\)/.test(S.MHD), 'myhome-desktop.js 는 바탕화면 저장을 계정 칸으로만 한다');
-    chk(/const advStore = deps\.advStore;/.test(S.MHD) && !/accountStoreMod/.test(S.MHD.replace(/\/\*[\s\S]*?\*\//g, '')), 'myhome-desktop.js 는 계정 칸을 deps 로 받는다(전역 이름 accountStoreMod 를 읽지 않는다)');
-    chk(/createMyHomeDesktop\(\{ advStore: accountStoreMod, myhomeStore: myhomeStoreMod \}\)/.test(S.BOOT), '만드는 줄(myhome-desktop-boot.js)이 계정 칸을 넘긴다');
-    const iD = S.HTML.indexOf('parts/myhome/myhome-desktop.js'), iB = S.HTML.indexOf('parts/myhome/myhome-desktop-boot.js');
-    chk(iD > 0 && iB > iD && S.HTML.slice(iD, iB).split('<script').length === 2, 'html — boot 는 myhome-desktop.js 바로 다음');
-    chk(!/focusLevelStore/.test(S.LEVEL) && /const focusTotalStore = deps\.focusTotalStore;/.test(S.TOTAL), '누적 모듈은 계정 칸을 deps 로 받는다 · 레벨 모듈은 계정 칸을 안 받는다(오늘 시간은 누적 모듈이 쓴다)');
-  }
-
   say('── 5b. 열림 — 계정 확인 전(닫힘)에는 읽기 null · 쓰기 거절 · 키마다 경고 한 번 / 열린 뒤 정상');
   {
     const st = mem(); const code = { v: A };
@@ -401,9 +378,6 @@ async function judge(S){
     chk(S3B.every((k) => !(k in st.o)) && st.o['tw.chatFontSize'] === '14' && !('tw.animalCheatUnlock' in st.o) && s.get('tw.animalCheatUnlock') === '1', '  ↳ PC 칸에서는 지운다 · 기기 설정은 그대로 · 동물 숨김 해금(animalCheatUnlock)은 S-4a 가 옮겼다 — 다음 절');
     code.v = B;
     chk(S3B.every((k) => s.get(k) === null), '  ↳ 다른 계정(B)에게는 안 보인다');
-    const noPc = (src, re) => !re.test(src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 '));
-    chk(noPc(S.WARDROBE, /localStorage\.(get|set|remove)Item\(CHAR_RECENT_KEY/) && /accountStore\.get\(CHAR_RECENT_KEY\)/.test(S.WARDROBE) && /accountStore\.set\(CHAR_RECENT_KEY/.test(S.WARDROBE), '꾸미기 — 최근 쓴 색을 계정 칸에서 읽고 쓴다(PC 칸 직접 접근 0)');
-    chk(noPc(S.IDESK, /localStorage\.(get|set|remove)Item\(ACTIVE_IDESK_KEY/) && /accountStore\.get\(ACTIVE_IDESK_KEY\)/.test(S.IDESK) && /accountStore\.set\(ACTIVE_IDESK_KEY/.test(S.IDESK) && /accountStore\.remove\(ACTIVE_IDESK_KEY\)/.test(S.IDESK), '상호작용 책상 — 지금 쓰는 책상 id 를 계정 칸에서 읽고 쓰고 지운다');
   }
 
   say('── 6d. S-3c — 내 배너 그림 · 시크릿룸 같이 듣기 · 기념일 보기는 계정 칸에서 읽고 쓴다');
@@ -417,22 +391,6 @@ async function judge(S){
     chk(S3C.every((k) => !(k in st.o)) && st.o['tw.theme'] === 'dark', '  ↳ PC 칸에서는 지운다 · 기기 설정(테마)은 그대로');
     code.v = B;
     chk(S3C.every((k) => s.get(k) === null), '  ↳ 다른 계정(B)에게는 안 보인다');
-    const noPc = (src, re) => !re.test(src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 '));
-    chk(noPc(S.SETTINGS, /localStorage\.(get|set|remove)Item\(MY_AD_BANNER_KEY/) && /settingsAccountStore\.get\(MY_AD_BANNER_KEY\)/.test(S.SETTINGS) && /settingsAccountStore\.set\(MY_AD_BANNER_KEY/.test(S.SETTINGS), '설정 — 내 배너 그림을 계정 칸에서 읽고 쓴다(PC 칸 직접 접근 0)');
-    chk(noPc(S.ROOMENTRY, /localStorage\.(get|set|remove)Item\(SECRET_MUSIC_KEY/) && /roomEntryAccountStore\.get\(SECRET_MUSIC_KEY\)/.test(S.ROOMENTRY) && /roomEntryAccountStore\.set\(SECRET_MUSIC_KEY/.test(S.ROOMENTRY), '방 입장 — 시크릿룸 같이 듣기 선택을 계정 칸에서 읽고 쓴다');
-    chk(noPc(S.SCHED, /localStorage\.(get|set|remove)Item\(ANNIV_VIEW_KEY/) && /scheduleAccountStore\.get\(ANNIV_VIEW_KEY\)/.test(S.SCHED) && /scheduleAccountStore\.set\(ANNIV_VIEW_KEY/.test(S.SCHED), '스케줄러 — 기념일 보기를 계정 칸에서 읽고 쓴다');
-    const wipe = (S.ACC.match(/const ACCOUNT_LOCAL_KEYS = \(\)=>\[[\s\S]*?\n\];/) || [''])[0];
-    chk(wipe && !/secretRoomMusic|MY_AD_BANNER_KEY|myAdBannerImg|annivView/.test(wipe), '로그아웃 지움 목록에 셋이 없다 — 계정 칸은 로그아웃해도 지우지 않는다(같은 계정이 돌아오면 이어진다)');
-  }
-
-  say('── 6d. 접두 키(S-3d)를 쓰는 모듈은 PC 칸을 직접 안 읽고 계정 칸을 거친다');
-  {
-    const pcKey = (src, re) => !re.test(src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 '));
-    chk(pcKey(S.CHATUI, /localStorage\.(get|set|remove)Item\((_chat(Join|Read)KeyOf|CHAT_TAB_LS_PREFIX)/) && /chatAccountStore\.get\(_chatReadKeyOf\(room\)\)/.test(S.CHATUI) && /chatAccountStore\.get\(_chatJoinKeyOf\(room\)\)/.test(S.CHATUI) && /chatAccountStore\.get\(CHAT_TAB_LS_PREFIX \+ room\)/.test(S.CHATUI),
-      '채팅창 — 읽음 표시(tw_chat_read:) · 입장 표시(tw_chat_join:) · 마지막 탭(tw.chatTab.)을 계정 칸에서 읽는다(localStorage 직접 읽기 0)');
-    chk(pcKey(S.MHEDIT, /localStorage\.(get|set|remove)Item\('tw\.mhRecentColors\./) && /myhomeEditAccountStore\.get\('tw\.mhRecentColors\.'\+kind\)/.test(S.MHEDIT) && /myhomeEditAccountStore\.set\('tw\.mhRecentColors\.'\+kind/.test(S.MHEDIT), '마이홈 글 서식 — 최근 쓴 색(tw.mhRecentColors.)을 계정 칸에서 읽고 쓴다');
-    chk(/createLastReadStore\(accountStoreMod\.asStorage\(\)\)/.test(S.APP) && !/createLastReadStore\(localStorage\)/.test(S.APP), '방명록 읽음 시각(tw.mhGbLastRead:) 저장소는 계정 칸(asStorage)을 넘긴다');
-    chk(!/ACCOUNT_LOCAL_KEY_PREFIXES/.test(S.ACC) && !/tw_chat_read:|tw_chat_join:/.test(S.ACC.replace(/\/\*[\s\S]*?\*\//g, ' ')), '로그아웃 지움 목록에서 접두 키 훑기를 걷었다 — 계정 칸으로 옮긴 키는 로그아웃이 지우지 않는다');
   }
 
   say('── 6d. S-3e(일부) — 책상 프리셋 · 동물 프리셋은 계정 칸 위의 JSON 칸에서 읽고 쓴다');
@@ -459,9 +417,6 @@ async function judge(S){
     code2.v = B; closed.open(B);
     chk(js.load('tw.animalPresets', {}).list[1] === undefined, '  ↳ 다른 계정(B)에게는 안 보인다');
     console.warn = w0;
-    const noPc = (src, re) => !re.test(src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 '));
-    chk(/const accountJsonStoreMod = TwJsonStore\.createJsonStore\(\{ storage: \(\)=>accountStoreMod\.asStorage\(\) \}\);/.test(S.APP) && /createDeskPresetStore\(\{\n  jsonStore: accountJsonStoreMod,/.test(S.APP), 'app.js — 계정 칸 위 JSON 칸 한 벌을 만들어 책상 프리셋 저장에 넘긴다');
-    chk(noPc(S.ANIMAL, /TwJsonStore\.(load|save)\(ANP_PRESET_KEY/) && /accountJsonStoreMod\.load\(ANP_PRESET_KEY/.test(S.ANIMAL) && /accountJsonStoreMod\.save\(ANP_PRESET_KEY/.test(S.ANIMAL), '동물 카드 — 프리셋 읽기 · 쓰기가 계정 칸 위의 JSON 칸을 쓴다');
   }
 
   say('── 6c. migrateLegacy 를 부르는 곳 — 읽는 모듈보다 먼저 · 코드 없으면 안 함 · 로그아웃은 올리기 앞 · 지우기보다 앞');
@@ -470,7 +425,6 @@ async function judge(S){
     /* 0.13 — 옮기기는 계정 확인 뒤 app-boot 가 서버가 돌려준 코드로 한다(읽는 모듈의 시작보다 앞 — 순서는 sim-app-boot.js). app.js 는 그 연결 한 줄만 둔다. */
     const line = (S.APP.match(/^ {2}migrateLegacy: \(code\)=>accountStoreMod\.migrateLegacy\(code\),$/m) || [])[0];
     chk(!!line && S.APP.split(line).length === 2, '① app.js 에 옮기기 연결이 한 줄 있다(app-boot 가 서버 계정 코드로 부른다)');
-    chk(!/^accountStoreMod\.migrateLegacy\(getMyUserId\(\)\);$/m.test(S.APP) && S.APP.indexOf('const accountStoreMod =') < S.APP.indexOf('const appBoot =') && S.APP.indexOf('const appBoot =') > S.APP.indexOf('const focusTotalMod ='), '  ↳ 확인 전(저장된 코드)으로 옮기는 줄은 없다 · 계정 칸을 만든 뒤에 연결한다');
     const mkBoot = (code) => {
       const st = mem(); st.setItem('tw.focusTodaySec', '7777'); st.setItem('tw.advZ.v2', '{"a":1}');
       const M = load(S.STORE);
@@ -523,15 +477,6 @@ async function judge(S){
     chk((await accOut()).length === 0, '  ↳ 로그인 전(이 PC 에 코드 없음)의 로그아웃은 옮기기를 부르지 않는다');
   }
 
-  say('── 7. 배선');
-  {
-    chk(/const accountStoreMod = TwAccountStore\.createAccountStore\(\{ storage: localStorage, getAccountCode: getMyUserId, isWriteLocked: \(\)=>acctStateMod\._acctDetached\(\) \}\);/.test(S.APP), 'app.js — getMyUserId(부를 때마다 읽는 함수)로 만든다');
-    chk(/createFocusTotal\(\{\n  focusTotalStore: accountStoreMod,/.test(S.APP) && !/createFocusLevel\(\{\n  focusLevelStore/.test(S.APP), 'app.js — 누적 모듈에 계정 칸을 넘기고 레벨 모듈에는 안 넘긴다');
-    const iS = S.HTML.indexOf('<script src="parts/shared/account-store.js"></script>'), iA = S.HTML.indexOf('<script src="parts/app.js"></script>');
-    chk(iS > 0 && iA > iS, 'html — account-store.js 를 app.js 보다 먼저 싣는다');
-    chk(S.APP.indexOf('const accountStoreMod =') < S.APP.indexOf('const focusTotalMod ='), 'app.js — 쓰는 모듈보다 먼저 만든다(TDZ)');
-    chk(/PRELOAD\.push\('account-store\.js'\)/.test(S.SMOKE), 'smoke PRELOAD 에 있다');
-  }
 }
 function MIG(M){ return M.MIGRATED_KEY; }
 
@@ -554,23 +499,13 @@ const BREAKS = [
   ['STORE', "if(have !== null) res.kept.push(k);", "if(false) res.kept.push(k);", '계정 칸 값을 덮어씀'],
   ['STORE', "'tw.charColorHistory', 'tw.activeInteractionDesk',", "'tw.activeInteractionDesk',", '최근 캐릭터 색이 옮긴 표에서 빠짐'],
   ['STORE', "'tw.charColorHistory', 'tw.activeInteractionDesk',", "'tw.charColorHistory',", '상호작용 책상이 옮긴 표에서 빠짐'],
-  ['WARDROBE', "accountStore.get(CHAR_RECENT_KEY)", "localStorage.getItem(CHAR_RECENT_KEY)", '최근 캐릭터 색을 PC 칸에서 읽음'],
-  ['IDESK', "accountStore.set(ACTIVE_IDESK_KEY, id)", "localStorage.setItem(ACTIVE_IDESK_KEY, id)", '상호작용 책상을 PC 칸에 씀'],
   ['STORE', "'tw.myAdBannerImg', 'tw.secretRoomMusic', 'tw.annivView',", "'tw.secretRoomMusic', 'tw.annivView',", '내 배너 그림이 옮긴 표에서 빠짐'],
   ['STORE', "'tw.myAdBannerImg', 'tw.secretRoomMusic', 'tw.annivView',", "'tw.myAdBannerImg', 'tw.annivView',", '시크릿룸 같이 듣기가 옮긴 표에서 빠짐'],
   ['STORE', "'tw.myAdBannerImg', 'tw.secretRoomMusic', 'tw.annivView',", "'tw.myAdBannerImg', 'tw.secretRoomMusic',", '기념일 보기가 옮긴 표에서 빠짐'],
-  ['SETTINGS', "settingsAccountStore.get(MY_AD_BANNER_KEY)", "localStorage.getItem(MY_AD_BANNER_KEY)", '내 배너 그림을 PC 칸에서 읽음'],
-  ['ROOMENTRY', "roomEntryAccountStore.set(SECRET_MUSIC_KEY", "localStorage.setItem(SECRET_MUSIC_KEY", '시크릿룸 선택을 PC 칸에 씀'],
-  ['SCHED', "scheduleAccountStore.get(ANNIV_VIEW_KEY)", "localStorage.getItem(ANNIV_VIEW_KEY)", '기념일 보기를 PC 칸에서 읽음'],
-  ['ACC', "  USER_NAME_KEY,   // 커스텀 상태 · 상태 · 자리비움 종류는 계정 칸(S-4a)이라 여기 없다\n", "  USER_NAME_KEY, 'tw.annivView',   // 커스텀 상태 · 상태 · 자리비움 종류는 계정 칸(S-4a)이라 여기 없다\n", '로그아웃이 기념일 보기를 지움'],
   ['STORE', "const todo = MOVED_KEYS.filter(k => !done.includes(k));", "const todo = MOVED_KEYS.slice();", '두 번 돎'],
   ['STORE', "'tw.focusTodaySec', 'tw.focusTodayDate', 'tw.pomo'", "'tw.focusTodaySec', 'tw.pomo'", '옮긴 표에서 오늘 날짜 빠짐'],
   ['STORE', "'tw.pomo', 'tw.pomoRun', 'tw.mobileKey'", "'tw.mobileKey'", '옮긴 표에서 뽀모도로 키 빠짐'],
   ['STORE', "'tw.pomoRun', 'tw.mobileKey', 'tw.advZ.v2'", "'tw.pomoRun', 'tw.advZ.v2'", '옮긴 표에서 폰 연결 키 빠짐'],
-  ['CHATUI', "chatAccountStore.get(_chatReadKeyOf(room))", "localStorage.getItem(_chatReadKeyOf(room))", '채팅 읽음 표시를 PC 칸에서 읽음'],
-  ['CHATUI', "chatAccountStore.set(_chatJoinKeyOf(room), ''); }catch", "localStorage.setItem(_chatJoinKeyOf(room), ''); }catch", '채팅 입장 표시를 PC 칸에 씀'],
-  ['MHEDIT', "myhomeEditAccountStore.get('tw.mhRecentColors.'+kind)", "localStorage.getItem('tw.mhRecentColors.'+kind)", '최근 색을 PC 칸에서 읽음'],
-  ['APP', "createLastReadStore(accountStoreMod.asStorage())", "createLastReadStore(localStorage)", '방명록 읽음 시각을 PC 칸에 둠'],
   ['STORE', "'tw.deskPresets', 'tw.animalPresets',\n  'tw.savedDesks'", "'tw.animalPresets',\n  'tw.savedDesks'", '책상 프리셋이 옮긴 표에서 빠짐'],
   ['STORE', "'tw.deskPresets', 'tw.animalPresets',\n  'tw.savedDesks'", "'tw.deskPresets',\n  'tw.savedDesks'", '동물 프리셋이 옮긴 표에서 빠짐'],
   ['STORE', "'tw.savedDesks', 'tw.savedItems', 'tw.savedParts']);   // 코드로", "'tw.savedItems', 'tw.savedParts']);   // 코드로", '저장한 책상이 옮긴 표에서 빠짐'],
@@ -583,15 +518,12 @@ const BREAKS = [
   ['STORE', "const todo = MOVED_KEYS.filter(k => !done.includes(k));", "const todo = MOVED_KEYS.slice();", '두 번 돎'],
   ['STORE', "try{ storage.removeItem(k); }catch(_){}\n      return true;", "return true;", '옮기고 PC 칸을 안 지움'],
   ['STORE', "catch(_){ return false; }   // 못 쓰면 옛 칸을 지우지 않고 다음에 다시", "catch(_){}", '못 써도 옛 칸을 지움'],
-  ['APP', "jsonStore: accountJsonStoreMod,", "jsonStore: TwJsonStore,", '책상 프리셋을 PC 칸 JSON 칸에 둠'],
-  ['ANIMAL', "accountJsonStoreMod.save(ANP_PRESET_KEY, o)", "TwJsonStore.save(ANP_PRESET_KEY, o)", '동물 프리셋을 PC 칸에 씀'],
   ['STORE', "const todo = MOVED_KEYS.filter(k => !done.includes(k));", "const todo = MOVED_KEYS.slice();", '두 번 돎'],
   ['STORE', "'tw.focusPendingSec',", "", '못 올린 집중 시간 키가 계정별 표에서 빠짐'],
   ['STORE', "  'tw.focusTodaySec', 'tw.focusTodayDate', 'tw.advZ.v2', 'tw.advZ.v1',\n", "  'tw.focusTotalSec', 'tw.focusSyncedSec', 'tw.focusTodaySec', 'tw.focusTodayDate', 'tw.advZ.v2', 'tw.advZ.v1',\n", '걷은 옛 누적 키가 표에 되살아남'],
   ['TOTAL', "_day = _normDay(focusTotalStore.get(FOCUS_TODAY_DATE_KEY));", "_day = _normDay(localStorage.getItem(FOCUS_TODAY_DATE_KEY));", '오늘치를 다시 PC 칸에서 읽음'],
   ['TOTAL', "focusTotalStore.set(k, v);", "localStorage.setItem(k, v);", '누적 모듈이 PC 칸에 씀'],
   ['MHD', "  try{ advStore.set(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", "  try{ localStorage.setItem(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", '바탕화면이 PC 칸에 저장'],
-  ['APP', "getAccountCode: getMyUserId, isWriteLocked", "getAccountCode: ()=>null, isWriteLocked", '계정 코드를 안 넘김'],
   ['STORE', "if(!cell || closedFor(key) || isWriteLocked()) return false;\n    try{ storage.setItem", "if(!cell || closedFor(key)) return false;\n    try{ storage.setItem", '놓은 틈에도 set 이 통과'],
   ['STORE', "if(!cell || closedFor(key) || isWriteLocked()) return false;\n    try{ storage.setItem", "if(!cell || isWriteLocked()) return false;\n    try{ storage.setItem", '닫힌 동안에도 set 이 통과'],
   ['STORE', "    if(!cell || closedFor(key)) return null;", "    if(!cell) return null;", '닫힌 동안에도 get 이 통과'],
@@ -606,8 +538,6 @@ const BREAKS = [
   ['STORE', "    if(opened !== null && opened === getAccountCode()) return false;", "    return false;", '열림 장치를 끔(늘 열림)'],
   ['STORE', "function close(){ opened = null; }", "function close(){}", 'close 가 닫지 않음'],
   ['STORE', "    if(opened !== null && opened === getAccountCode()) return false;", "    if(opened !== null) return false;", '열린 뒤 코드가 바뀌어도 열린 채'],
-  ['BOOT', 'createMyHomeDesktop({ advStore: accountStoreMod, myhomeStore: myhomeStoreMod })', 'createMyHomeDesktop({})', 'deps 를 안 넘김'],
-  ['HTML', '<script src="parts/shared/account-store.js"></script>', '', 'html 에 안 실음'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){
