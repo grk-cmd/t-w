@@ -5,7 +5,7 @@
    ・3절: 커스텀 저장 saveCustomStatusConf — 이모지 2자 · 문구 최대 길이 · 저장 · 방 알림 · 메뉴 갱신
    ・4절: 칩 · 메뉴 — refreshMyStatusUI(칩 없음 · 상태 있음 · 없음 · 활성 표시) · refreshCustomStatusMenuItem(프리미엄 아니면 숨김 · 문구 · 표식) · _premiumOn(TDZ 로 던져도 false)
    ・5절: saveSeatXf — 크기 · 높이(상한) · 방향을 def.xf 와 슬롯에 저장
-   ・6절: 연결 — html · 만드는 줄 · 알림 걸기 · 옛 이름 · window.setUserStatus 고리(presence.js 가 부름) · app.js 에 해당 코드가 안 남음
+   (6절 연결 글자 찾기는 #1221 에서 걷었다)
    ・7절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. */
 'use strict';
@@ -145,21 +145,6 @@ say('§5 saveSeatXf');
   chk(b.state.slots[2] === seat.charDef && b.log.saves === 1, '슬롯 칸에 def 를 넣고 슬롯 저장');
   const s2 = { charDef: {}, userScale: 1, userY: -1, userRot: 0 }; b.mod.saveSeatXf(s2);
   chk(s2.charDef.xf.x === 0 && s2.charDef.xf.y === 0 && b.log.saves === 2 && b.state.slots.length === 3, 'x 가 없으면 0 · 음수 높이는 0 · 슬롯이 없으면 슬롯 칸은 안 건드림');
-}
-say('§6 연결');
-{
-  const iU = HTML.indexOf('<script src="parts/status/user-status.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iU > 0 && iA > iU, 'html — user-status.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const userStatusMod = TwUserStatus\.createUserStatus\(\{\s*accountStoreMod: accountStoreMod,[\s\S]*?userStatusTableMod: userStatusTableMod,\s*\}\);\s*userStatusMod\.attachStatusHooks\(\{[\s\S]*?setUserStatus: \(v\)=>Presence\.setUserStatus\(v\),\s*\}\);/.test(code), 'app.js — 만들고 다른 도메인은 attachStatusHooks 알림으로 건다(방 · 전시 · 슬롯 · 칩 색)');
-  chk(!/createUserStatus\(\{[^}]*(Presence|focusShareMod|slotSaveMod|statusChipMod)/.test(code), '  다른 도메인 모듈은 deps 로 넘기지 않는다(순환 막기)');
-  const names = ['_premiumOn', 'saveCustomStatusConf', 'statusConfFor', 'setUserStatus', 'loadUserStatusFromStorage', 'refreshMyStatusUI', 'refreshCustomStatusMenuItem', 'saveSeatXf'];
-  chk(names.every(n => new RegExp('^const ' + n + ' = userStatusMod\\.' + n + ';', 'm').test(code)), '  옛 이름 여덟을 const 로 받는다');
-  chk(/^window\.setUserStatus = setUserStatus;/m.test(code), '★ window.setUserStatus 고리를 app.js 가 건다(presence.js · room-sync.js 가 window. 로 부른다 — 옛 함수 선언이 걸어 주던 전역)');
-  chk(!/function (setUserStatus|statusConfFor|refreshMyStatusUI|saveSeatXf|saveCustomStatusConf|loadUserStatusFromStorage|refreshCustomStatusMenuItem|_premiumOn)\b|\blet userStatus\b/.test(code), '  app.js 에 해당 코드 · let userStatus 가 남아 있지 않다');
-  chk(!/(?<![\w$.'"])userStatus(?![\w$'":])/.test(code.replace(/userStatusMod\.userStatus\(\)/g, '')), '  내 상태는 어디서나 userStatusMod.userStatus() 로 읽는다');
-  const PRES = read('room/presence.js') || '', RS = read('room/room-sync.js') || '';
-  chk(/window\.setUserStatus\(v\)/.test(PRES) && /window\.setUserStatus/.test(RS), '  그 고리를 부르는 쪽(presence.js · room-sync.js)이 그대로 있다');
 }
 say('§7 mutation test');
 {

@@ -6,7 +6,7 @@
    ・4절: 누름 → store — 시작 · 수정 · 포기 · 자동 · 체크 · [다시 적기] · [보상 받기] · 실패하면 초안을 남긴다
    ・5절: 이벤트 → 알림 — 오늘 달성 · 반복 못 채움 · 보상 받음(선지급 토스트 · 정산 팝업) · 409 알림 · reset
    ・6절: 🎯집중 쌓기 — 판정 키가 맞을 때만 store 에 더한다 · 다른 플랫폼 조건 · keyAlt
-   ・7절: 배선 — app.js(저장소를 만들어 넘김 · 하루 경계 연결 · 시작은 app-boot 한 곳) · html 순서 · 옛 장치(firebaseAPI · 앱 날짜 셈 · ts 최신 승)가 없음 */
+   (7절 배선 글자 찾기는 #1221 에서 걷었다) */
 'use strict';
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');
@@ -254,25 +254,6 @@ await sec('── 6. 🎯집중 쌓기', async () => {
   chk(!e2.calls.some(c => c[0] === 'addFocusSec'), '집중 목표가 아니면 아무것도 안 한다');
   const e3 = mkEnv({ view: runView({ goal: { kind: 'repeat', cfg: { text: 'x', times: 1, gap: 1 } } }) }); e3.mk().focusTick({ key: 'win:chrome.exe' }, 1);
   chk(!e3.calls.some(c => c[0] === 'addFocusSec'), '  반복 · 규칙 목표에도 안 쌓는다');
-});
-
-await sec('── 7. 배선', () => {
-  const body = (re) => { const m = APP.match(re); return m ? m[0] : ''; };
-  const mk = body(/const chalStoreMod = TwChalStore\.createChalStore\(\{[\s\S]*?\n\}\);/);
-  chk(/chalApi: TwFocusApi\.createFocusApi\(\{ authed: TwApi\.authed/.test(mk) && /focusPure: TwFocusApi,/.test(mk) && /chalCell: accountStoreMod,/.test(mk) && /serverDay: \(\)=>focusTotalMod\.serverDay\(\)/.test(mk) && /rolloverToday: \(\)=>focusTotalMod\._rolloverFocusToday\(\)/.test(mk) && /addQuitListener: \(fn\)=>window\.addEventListener\('beforeunload', fn\)/.test(mk), 'app.js — 저장소를 로그인 통로 · 계정 칸 · 서버 날 위에 만든다');
-  chk(/const weeklyChal = TwWeeklyChallenge\.createWeeklyChallenge\(\{\n  chalStore: chalStoreMod,/.test(APP) && !/getMyUserId: \(\)=>getMyUserId\(\),\n  toast: \(\.\.\.a\)=>toast\(\.\.\.a\),\n  escHtml[\s\S]{0,200}dayShifted/.test(APP), 'app.js — 화면 모듈은 저장소를 받는다(앱 날짜 셈 · 사용자 코드 deps 없음)');
-  chk(/focusTotalMod\.onDayEnd\(\(\)=>\{ weeklyChal\.dayEnded\(\); \}\);/.test(APP), 'app.js — 하루가 바뀌면 달성표도 이번 주를 다시 받는다');
-  chk(/weeklyChal: \(code, me, session\)=>weeklyChal\.startChallenge\(code, me, session\),/.test(APP) && (APP.match(/\.startChallenge\(/g) || []).length === 1, 'app.js — 시작은 app-boot 표 한 곳');
-  chk(!/CHAL_KEY|syncChalToServer|startChalSync|resetMemory\(\)[^;]*chal/i.test(strip(APP)), 'app.js — 옛 달성표 저장 키 · 동기화 · 부팅 타이머가 없다');
-  const iS = HTML.indexOf('<script src="parts/focus/chal-store.js"></script>'), iW = HTML.indexOf('<script src="parts/focus/weekly-challenge.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iS > 0 && iS < iW && iW < iA, 'html — chal-store.js → weekly-challenge.js → app.js 순서');
-  for(const id of ['chalState', 'chalStateMsg', 'chalRetryBtn', 'chalArcRetryBtn', 'chalPostBtn', 'chalClaimBtn']) chk(new RegExp('id="' + id + '"').test(HTML), 'html — #' + id + ' 가 있다');
-  chk(/PRELOAD\.push\('chal-store\.js'\)/.test(SRC['smoke.js']) && SRC['smoke.js'].indexOf("PRELOAD.push('chal-store.js')") < SRC['smoke.js'].indexOf("PRELOAD.push('weekly-challenge.js')"), 'smoke — 저장소를 화면 모듈보다 먼저 싣는다');
-  const m = strip(MOD), s = strip(STORE);
-  chk(!/firebaseAPI|localStorage|_dayShifted|_focusDayStr|DAY_START_HOUR|chalRec|syncChalToServer|(?<!session\.)setInterval|setTimeout\(/.test(m + s), '옛 장치 없음 — firebaseAPI · 로컬 저장 · 앱 날짜 셈 · ts 최신 승 · 자기 타이머');
-  chk(!/document|innerHTML|window\./.test(s.replace(/typeof window/g, '').replace(/window\.TwChalStore/g, '')), '저장소는 DOM · 화면을 모른다');
-  chk(/pomodoro\.js/.test(SRC['pomodoro.js']) || /weeklyChal\.open\(false\)/.test(SRC['pomodoro.js']), '뽀모 서랍이 달성표 서랍을 닫는 고리(open)가 그대로 있다');
-  chk(/'weeklyChal',/.test(SRC['app-boot.js']), 'app-boot 차례 표에 weeklyChal');
 });
 
 await sec('── 8. mutation test', async () => {

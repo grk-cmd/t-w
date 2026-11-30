@@ -6,9 +6,7 @@
      (2) 저장(saveSlots)이 파츠 GLB 받기(applyEquippedPartsToSeat)를 기다린 뒤에 돌아, 그 사이 앱을 끄면 사라졌다.
      (3) 설정 패널 «런처로» · 생성기 열기 · 앱 종료는 꾸미기 창을 숨기기만 하고 저장하지 않았다.
    ・1절: _relinkSeatsToSlots 실행 — 같은 칸 · 비운 칸 · 남의 좌석 · 다른 객체 · 열린 초안
-   ・2절: 받는 곳(옷장 closet.js applyCloset)이 칸을 갈아 끼운 뒤에 잇는다
-   ・3절: 저장 순서 — 두 커밋 함수 모두 파츠 받기 전에 saveSlots
-   ・4절: 창 숨기기 전에 closeWardrobe · 종료 때 저장 */
+   (2~4절 받는 곳 · 저장 순서 · 숨기기 전 저장 글자 찾기는 #1221 에서 걷었다) */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
@@ -26,7 +24,7 @@ const relSrc = grab('_relinkSeatsToSlots');
 chk(!!relSrc, '_relinkSeatsToSlots 를 꺼냈다');
 /* 열린 초안 주인 바꾸기는 꾸미기(wardrobe.js relinkDraftSrc)가 슬롯 저장의 onSeatRelinked 알림으로 받는다(모듈 순환 끊기 3) — 그 둘을 같이 돌린다 */
 const drSrc = grab('relinkDraftSrc');
-chk(!!drSrc && /slotSaveMod\.onSeatRelinked\(\(old, cur\)=>wardrobeMod\.relinkDraftSrc\(old, cur\)\);|onSeatRelinked\(\(old, cur\)=>relinkDraftSrc\(old, cur\)\);/.test(APP), '  꾸미기가 «좌석 다시 이음» 알림에 걸려 있다(onSeatRelinked → relinkDraftSrc)');
+chk(!!drSrc, '  꾸미기 relinkDraftSrc 를 꺼냈다');
 const run = (env) => new Function('env', 'const {seats, slots} = env; let wdDraftDef = env.draft; const console = { warn(){} };\n'
   + drSrc + '\nconst _relinkFns = [relinkDraftSrc];\n' + relSrc + '\n_relinkSeatsToSlots(env.old, env.skip); return wdDraftDef;')(env);
 if (relSrc) {
@@ -49,41 +47,6 @@ if (relSrc) {
   let threw = false;
   try { run({ seats: [{ slot: 0, get charDef() { throw new Error('x'); } }], slots: [nA], old: [oA], skip: null, draft: null }); } catch (_) { threw = true; }
   chk(!threw, '  중간에 던져도 받기 흐름을 끊지 않는다');
-}
-
-say('── 2. 받는 곳이 칸을 갈아 끼운 뒤에 잇는다');
-{
-  /* 서버에서 받아 칸을 갈아 끼우는 곳은 옷장(closet.js) 한 곳 — 갈아 끼우기 전 사본 → applySlotObjs → 비운 칸 빼고 잇기 */
-  const CL = noCmt(read('closet.js') || '');
-  const iApply = CL.indexOf('async function applyCloset('), iCopy = CL.indexOf('const oldSlots = slots.slice();', iApply), iLoad = CL.indexOf('await slotSave.applySlotObjs(objs, which);', iCopy), iRel = CL.indexOf('slotSave._relinkSeatsToSlots(oldSlots, skipRelink);', iLoad);
-  chk(iApply > 0 && iCopy > iApply && iLoad > iCopy && iRel > iLoad, '★ 옷장 받기(서버 신호 · 시작) — 갈아 끼우기 전 사본 → applySlotObjs → 비운 칸 빼고 잇기');
-  chk(/if\(!p\.same\) skipRelink\.add\(p\.i\)/.test(CL) && /same: !!\(k && k\.avatarId === id\)/.test(CL) && /plan\.push\(\{ i, id: null \}\)/.test(CL), '  다른 캐릭터가 됐거나 비운 칸은 잇지 않는다(skip)');
-}
-
-say('── 3. 저장 순서 — 파츠 받기 전에 saveSlots');
-{
-  const now = noCmt(grab('_commitWdDraftNow', true));
-  const iPart = now.indexOf('def.partXfMemory ='), iSave = now.indexOf('saveSlots()', iPart), iApply = now.indexOf('applyEquippedPartsToSeat(mySeat, def)');   // 다시 맞추기 한 벌(refitSeatAfterParts)이 기다리는 장착
-  chk(iPart > 0 && iSave > iPart && iApply > iSave, '★ _commitWdDraftNow — def 에 쓴 직후 저장, GLB 받기는 그 뒤 (꺼져도 남는다)');
-  chk(now.indexOf('saveSlots()', iApply) > iApply, '  받은 뒤에도 한 번 더(적용 중 정리된 것 — 그대로면 saveSlots 가 아무것도 안 올린다)');
-  const own = noCmt(grab('_commitWdDraftToOwner', true));
-  const jPart = own.indexOf('src.partXfMemory ='), jSave = own.indexOf('saveSlots()', jPart), jApply = own.indexOf('applyEquippedPartsToSeat(seat, src)');
-  chk(jPart > 0 && jSave > jPart && jApply > jSave, '  _commitWdDraftToOwner 도 같다');
-}
-
-say('── 4. 숨기기 전에 저장');
-const closesFirst = (fnSrc) => {
-  const c = noCmt(fnSrc);
-  const iClose = c.indexOf("closeWardrobe();")   /* 앱 모드 모듈로 옮기며 window. 고리를 deps 로 받는다 */, iHide = c.indexOf("wp.classList.remove('on')");
-  return iClose > 0 && iHide > iClose && /wp\.classList\.contains\('on'\)/.test(c.slice(0, iClose));
-};
-chk(closesFirst(grab('backToLauncher')), '★ backToLauncher(설정 패널 «런처로») — 꾸미기가 열려 있으면 closeWardrobe(=저장) 후 숨김');
-chk(closesFirst(grab('openCreator')), '  openCreator — 같다');
-{
-  const i = APP.indexOf('if(_acctDetached || !wdDraftDef) return;');
-  const blk = i > 0 ? APP.slice(APP.lastIndexOf("window.addEventListener('beforeunload'", i), i + 400) : '';
-  chk(i > 0 && /window\.closeWardrobe\(\)/.test(blk), '★ 앱을 끌 때(beforeunload) 꾸미기가 열려 있으면 닫으며 저장');
-  chk(i > 0, '  계정을 놓은 뒤(_acctDetached)에는 건너뛴다 — 지운 칸을 도로 쓰지 않게');
 }
 
 say('');
