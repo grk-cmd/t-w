@@ -1877,9 +1877,9 @@ function showChatBubble(seat, text){
 /* 📢 시크릿룸 공지(#공지 탭 · 고정 줄) — parts/chat/chat-notice.js. 채팅 모듈이 값으로 받아 먼저 만든다(채팅 모듈이 onChange 를 건다 — 한쪽으로만). */
 const chatNoticeMod = TwChatNotice.createChatNotice({
   document, escHtml: (...a)=>escHtml(...a), toast: (...a)=>toast(...a), getMyUserId: (...a)=>getMyUserId(...a), roomState: TwRoomState,
-  roomCode: ()=>Presence.roomCode(), notifyError: (...a)=>TwErrorCodes.notify(...a),
+  roomCode: ()=>Presence.roomCode(), notifyError: (...a)=>TwErrorCodes.notify(...a), apiErrors: TwApiErrors.store,
   enabled: ()=>TwServerFeatures.on('chatNotice'),
-  provider: TwChatNoticeApi.createChatNoticeApi({ authed: TwApi.authed, rtOn: (kind, fn)=>TwRtHub.store.on(kind, fn), pending: ()=>TwRequestId.createPending(), warn: (...a)=>console.warn(...a) }),   // 서버 /v2/rooms/{방}/notices(#1098)
+  provider: TwChatNoticeApi.createChatNoticeApi({ authed: TwApi.authed, rtOn: (kind, fn)=>TwRtHub.store.on(kind, fn), pending: ()=>TwRequestId.createPending(), errs: TwApiErrors, warn: (...a)=>console.warn(...a) }),   // 서버 /v2/rooms/{방}/notices(#1098)
 });
 /* 📊 시크릿룸 #집중 탭 · 내 집중 시간 올리기 — parts/chat/chat-focus.js · parts/focus/room-focus-sync.js. 올리기는 포커스 누적(focusLevelMod)의 알림에 건다. */
 const roomFocusSync = TwRoomFocusSync.createRoomFocusSync({

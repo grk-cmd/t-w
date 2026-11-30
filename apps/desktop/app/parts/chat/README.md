@@ -20,13 +20,14 @@
 
 **데이터** — 서버(api `RoomNoticeController`): `GET /v2/rooms/{방}/notices` → `{ notices: [{ id(UUID), text(1~300자), pinned, createdAt }] }`(고정 먼저 · 새 글 먼저 · 비어도 `[]`) · `POST …/notices { text, requestId? }` · `PATCH …/notices/{id} { text?, pinned? }` · `DELETE …/notices/{id}`. 방마다 20개(`CHAT_NOTICE_FULL`) · 고정은 하나(서버가 새로 고정할 때 다른 고정을 푼다) · 방이 끝나면 서버가 지운다. 읽기는 그 방에 있는 사람 · 방장(`CHAT_NOT_IN_ROOM`), 쓰기는 방장만(`CHAT_HOST_ONLY`). 바뀌면 realtime 이 그 방 좌석의 연결에 `notify{ kind:'roomNotices', subject: 방 코드 }` — 앱은 목록을 다시 GET.
 
-**provider `chat-notice-api.js`**(`window.TwChatNoticeApi`) — `subscribe(room, cb)`: 한 번 GET · `roomNotices`(subject 가 그 방) · `resync` 때 다시 GET · 내가 쓴 뒤에도 다시 GET(방장이 좌석에 없으면 알림이 안 온다). 늦게 온 답은 버린다(순번). 읽기 실패면 `cb(null)` 한 번 뒤 그 구독을 끝낸다(알림도 뗀다) — 다음 `start()` 가 다시 건다. 쓰기는 던지지 않고 `{ ok:false, code, reason?, err }` — 규칙 거절(`REASONS` 표: 꽉 참 · 방장 아님 · 이미 지워짐 · 시크릿룸 아님 · 끝난 방 · 방에 없음)은 `reason` 토스트, 그 밖은 `E-CHAT-06`. `POST` 의 `requestId` 는 «방 + 글» 마다 하나 — 닿지 못했을 때(`unavailable`)만 같은 번호를 남겨 다시 보내도 두 번 안 올라간다.
+**provider `chat-notice-api.js`**(`window.TwChatNoticeApi`) — `subscribe(room, cb)`: 한 번 GET · `roomNotices`(subject 가 그 방) · `resync` 때 다시 GET · 내가 쓴 뒤에도 다시 GET(방장이 좌석에 없으면 알림이 안 온다). 늦게 온 답은 버린다(순번). 읽기 실패면 `cb(null)` 한 번 뒤 그 구독을 끝낸다(알림도 뗀다) — 다음 `start()` 가 다시 건다. 쓰기는 던지지 않고 `{ ok:false, code, reason?, err }` — 번역은 공통 장치 `TwApiErrors.translate(err, ERRORS)` — 기능 표(꽉 참 · 방장 아님 · 이미 지워짐 · 시크릿룸 아님 · 끝난 방)는 `reason` 토스트, 공통 code(로그인 · 너무 잦음 · 잘못된 요청 등)는 `TwApiErrors.store.notify` 공통 번호, 그 밖(닿지 못함 · 모르는 code)은 `E-CHAT-06`. `POST` 의 `requestId` 는 «방 + 글» 마다 하나 — 닿지 못했을 때(`unavailable`)만 같은 번호를 남겨 다시 보내도 두 번 안 올라간다.
 
 **만드는 법** — app.js 가 채팅 모듈보다 먼저 만들어 값으로 넘긴다:
 
 ```js
 const chatNoticeMod = TwChatNotice.createChatNotice({ document, escHtml, toast, getMyUserId, roomState: TwRoomState, roomCode: ()=>Presence.roomCode(), notifyError, enabled,
-  provider: TwChatNoticeApi.createChatNoticeApi({ authed: TwApi.authed, rtOn, pending: ()=>TwRequestId.createPending(), warn }) });
+  apiErrors: TwApiErrors.store,
+  provider: TwChatNoticeApi.createChatNoticeApi({ authed: TwApi.authed, rtOn, pending: ()=>TwRequestId.createPending(), errs: TwApiErrors, warn }) });
 const chatUiMod = TwChatUi.createChatUi({ …, chatNotice: chatNoticeMod, … });
 ```
 

@@ -21,7 +21,7 @@ const SRC = {
   chatui: read('chat/chat-ui.js'), lock: read('chat/chat-lock.js'), app: read('app.js'), html: read('desk-companion-prototype.html'),
   fi: read('firebase-init.js'), codes: read('shared/error-codes.js'), feat: read('shared/server-features.js'), hub: read('realtime/rt-hub.js'),
   smoke: read('smoke.js'), routes: (() => { for (const c of ['server-routes.json', 'checks/server-routes.json', path.join(__dirname, 'server-routes.json')]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; })(),
-  reqid: read('shared/request-id.js'),
+  reqid: read('shared/request-id.js'), errs: read('shared/api-errors.js'),
 };
 for (const k of Object.keys(SRC)) if (SRC[k] == null) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 
@@ -54,7 +54,7 @@ function mkCtl(src, o){
   };
   const M = loadWin(src, win).TwChatNotice;
   const cur = { room: o.room === undefined ? 'SCRT-AB12' : o.room };
-  const c = M.createChatNotice({ document: doc, escHtml: SH.text, toast: (m) => toasts.push(m), getMyUserId: () => 'ME', roomCode: () => cur.room, roomState: RS, provider, notifyError: (code) => errors.push(code), enabled: () => true });
+  const c = M.createChatNotice({ document: doc, escHtml: SH.text, toast: (m) => toasts.push(m), getMyUserId: () => 'ME', roomCode: () => cur.room, roomState: RS, provider, notifyError: (code) => errors.push(code), apiErrors: { notify: (e) => errors.push('COMMON:' + (e && e.code)) }, enabled: () => true });
   c.onChange(() => { changes.n++; });
   return { c, M, doc, calls, toasts, errors, changes, push: (raw) => cb(raw === null ? null : toItems(raw)), setRoom: (r) => { cur.room = r; }, calls2: calls, counts: () => ({ subs, unsubs }), win };
 }
@@ -150,8 +150,10 @@ async function judge(src, extra){
     t(!k.c.isActive() && !k.doc.els.chatWindow.classList.contains('notice-mode') && k.doc.els.chatPin.classList.contains('on'), '닫기 — 다시 채팅 모습 · 고정 줄이 돌아온다');
     const before = k.counts().unsubs; k.c.stop();
     t(k.counts().unsubs === before + 1 && k.c.count() === 0 && !k.doc.els.chatPin.classList.contains('on'), '멈추기 — 구독 해제 · 목록 비움 · 위 줄 숨김');
-    const kr = mkCtl(src); kr.c.start(); kr.push(RAW); kr.push(null);
-    t(kr.c.count() === 3, '읽기 실패(null)가 와도 있던 공지를 지우지 않는다');
+    const kr = mkCtl(src); kr.c.start(); kr.push(RAW); kr.c.open(); kr.push(null);
+    t(kr.c.count() === 3 && /최신 공지를 불러오지 못했어요/.test(kr.doc.els.chatNotices.innerHTML) && /첫 공지/.test(kr.doc.els.chatNotices.innerHTML), '다시 받기에 실패해도 지난번 서버 공지는 두고 «최신 공지를 불러오지 못했어요» 를 위에 보인다(조용히 굳지 않는다)');
+    { const s0 = kr.counts().subs; const iw = mkEl(); iw.value = '실패 뒤 새 공지'; kr.c.submit(iw); await tick(); await tick();
+      t(kr.counts().subs === s0 + 1, '  읽기 실패로 구독이 끊긴 뒤 내 쓰기가 되면 구독을 다시 건다(쓴 공지가 화면에 나오게)'); }
     const ke = mkCtl(src); ke.c.start(); ke.c.open(); ke.push(null);
     t(/불러오지 못했어요/.test(ke.doc.els.chatNotices.innerHTML) && !/아직 공지가 없어요/.test(ke.doc.els.chatNotices.innerHTML), '읽기 실패는 «공지 없음» 이 아니라 «불러오지 못했어요» 로 그린다');
     ke.c.start(); await tick();
@@ -204,7 +206,10 @@ async function judge(src, extra){
       t(kb.counts().unsubs === 2 && kb.counts().subs === 2 && !kb.c.available() && kb.c.count() === 0, '시크릿룸을 벗어나면 구독을 풀고 다시 걸지 않는다'); }
     ke.push({}); t(/아직 공지가 없어요/.test(ke.doc.els.chatNotices.innerHTML), '  다시 받으면 정상(빈 목록은 «아직 공지가 없어요»)');
     /* 4절 — 서버 provider */
-    if (extra) (await judgeApi(extra.net, extra.reqid)).forEach(([ok, m]) => t(ok, m));
+    if (extra) (await judgeApi(extra.net, extra.reqid, extra.errs)).forEach(([ok, m]) => t(ok, m));
+    { const kc = mkCtl(src, { addRes: { ok: false, code: 'TOO_MANY_REQUESTS', common: true, err: { code: 'TOO_MANY_REQUESTS' } } }); kc.c.start(); kc.c.open();
+      const ic = mkEl(); ic.value = '잦음'; kc.c.submit(ic); await tick(); await tick();
+      t(kc.errors.join() === 'COMMON:TOO_MANY_REQUESTS' && kc.toasts.length === 0 && ic.value === '잦음', '  공통 code(너무 잦음 등)는 공통 번호(TwApiErrors.store.notify) · E-CHAT-06 이 아니다'); }
   } catch (err) {
     t(false, '돌리다 오류 — ' + (err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err));
   }
@@ -212,11 +217,13 @@ async function judge(src, extra){
 }
 
 /* 4절 — chat-notice-api.js 를 가짜 api 통로 · 가짜 realtime 으로 돌린다 */
-async function judgeApi(netSrc, reqSrc){
+async function judgeApi(netSrc, reqSrc, errsSrc){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   const N = loadWin(netSrc, {}).TwChatNoticeApi;
   const RQ = loadWin(reqSrc, { crypto: require('crypto').webcrypto }).TwRequestId;
+  const ERRS = (() => { const m = { exports: {} }; new Function('window', 'module', errsSrc)(undefined, m); return m.exports; })();
+  const failOf = (e) => N.failOf(e, ERRS);
   const err = (code, kind) => Object.assign(new Error(code), { code, kind: kind || 'request' });
   function mk(o){
     o = o || {};
@@ -230,7 +237,7 @@ async function judgeApi(netSrc, reqSrc){
       del: async (p) => { log.push(['DELETE', p]); if (o.del instanceof Error) throw o.del; return null; },
     };
     const rtOn = (kind, fn) => { const e = { kind, fn, on: true }; rt.push(e); return () => { e.on = false; }; };
-    const api = N.createChatNoticeApi({ authed, rtOn, pending: () => RQ.createPending(), warn: (...a) => warns.push(a.join(' ')) });
+    const api = N.createChatNoticeApi({ authed, rtOn, pending: () => RQ.createPending(), errs: ERRS, warn: (...a) => warns.push(a.join(' ')) });
     const fire = (n) => rt.filter((e) => e.on).forEach((e) => e.fn(Object.assign({ kind: e.kind, subject: null, section: null, resync: false }, n)));
     return { api, log, rt, warns, q, fire };
   }
@@ -246,8 +253,10 @@ async function judgeApi(netSrc, reqSrc){
   const it = N.itemsOf(SERVER);
   t(it.length === 2 && it[0].id === SERVER.notices[0].id && it[0].pin === true && it[0].ts === Date.parse('2026-11-29T01:00:00Z') && it[1].pin === false && !('pinned' in it[0]), 'itemsOf — 서버 { id, text, pinned, createdAt } → 화면 { id, text, pin, ts(ms) } · 모양이 틀린 줄(id 숫자 · pinned 없음 · 시각 못 읽음)은 뺀다');
   t(N.itemsOf({ notices: [] }).length === 0 && N.itemsOf(null) === null && N.itemsOf({}) === null && N.itemsOf({ notices: {} }) === null && N.itemsOf([]) === null, '  빈 목록은 [](공지 없음) · 봉투 모양이 틀리면 null(못 읽음)');
-  t(N.failOf(err('CHAT_NOTICE_FULL')).reason === '공지는 20개까지예요' && N.failOf(err('CHAT_HOST_ONLY')).reason === '방장만 공지를 쓸 수 있어요' && N.failOf(err('CHAT_NOTICE_NOT_FOUND')).reason && N.failOf(err('CHAT_NOT_SECRET_ROOM')).reason && N.failOf(err('CHAT_NOT_IN_ROOM')).reason && N.failOf(err('LICENSE_SECRET_ROOM_NOT_FOUND')).reason, 'failOf — 서버 규칙 거절 여섯(꽉 참 · 방장 아님 · 없음 · 시크릿룸 아님 · 방에 없음 · 끝난 방)은 사람이 읽는 말');
-  t(!('reason' in N.failOf(err('BACKOFF', 'unavailable'))) && !('reason' in N.failOf(err('INVALID_REQUEST'))) && !('reason' in N.failOf(null)) && N.failOf(err('X')).ok === false, '  그 밖(닿지 못함 · 잘못된 요청 · 모름)은 말 없이(화면이 E-CHAT-06)');
+  t(failOf(err('CHAT_NOTICE_FULL')).reason === '공지는 20개까지예요' && failOf(err('CHAT_HOST_ONLY', 'auth')).reason === '방장만 공지를 쓸 수 있어요' && failOf(err('CHAT_NOTICE_NOT_FOUND')).reason && failOf(err('CHAT_NOT_SECRET_ROOM')).reason && failOf(err('LICENSE_SECRET_ROOM_NOT_FOUND')).reason && Object.keys(N.REASONS).length === 5, 'failOf — 서버 쓰기 규칙 거절 다섯(꽉 참 · 방장 아님 · 없음 · 시크릿룸 아님 · 끝난 방)은 사람이 읽는 말(기능 표 · TwApiErrors.translate)');
+  t(!('reason' in failOf(err('CHAT_NOT_IN_ROOM'))) && !('common' in failOf(err('CHAT_NOT_IN_ROOM'))), '  CHAT_NOT_IN_ROOM 은 쓰기에서 안 나온다(방장은 방 밖에서도 쓴다) · 나오면 그 밖(E-CHAT-06)');
+  t(['AUTH_REQUIRED', 'TOO_MANY_REQUESTS', 'INVALID_REQUEST', 'ACCESS_DENIED'].every((c) => failOf(err(c)).common === true && !('reason' in failOf(err(c)))), '  공통 code(로그인 · 너무 잦음 · 잘못된 요청 · 권한)는 common — 화면이 공통 번호로(E-NET-*)');
+  t(!('reason' in failOf(err('BACKOFF', 'unavailable'))) && !('common' in failOf(err('BACKOFF', 'unavailable'))) && !('common' in failOf(null)) && failOf(err('X')).ok === false && !('common' in failOf(err('X'))), '  그 밖(닿지 못함 · 모름)은 말 · 공통 둘 다 없이(화면이 E-CHAT-06)');
   t(Object.values(N.REASONS).every((m) => !/[—–]/.test(m)), '  안내 말에 줄표가 없다');
   /* 받기 */
   { const k = mk({ list: SERVER }); const got = [];
@@ -271,9 +280,15 @@ async function judgeApi(netSrc, reqSrc){
     t(got.length === 1 && got[0] === null && !k.rt[0].on, '  응답 모양이 틀려도 null 뒤 끝'); }
   { const k = mk({ manual: true }); const got = []; k.api.subscribe(ROOM, (v) => got.push(v));
     k.fire({ subject: ROOM });
-    k.q[1].res({ notices: [{ id: 'new', text: '나중 요청', pinned: false, createdAt: '2026-11-30T00:00:00Z' }] }); await tick();
+    t(k.q.length === 1, '받는 중에 다시 받기가 오면 GET 을 겹쳐 보내지 않는다(api-client 가 앞 GET 에 합쳐 옛 스냅샷을 주지 않게)');
     k.q[0].res({ notices: [{ id: 'old', text: '먼저 요청', pinned: false, createdAt: '2026-11-30T00:00:00Z' }] }); await tick();
-    t(got.length === 1 && got[0][0].id === 'new', '늦게 온 앞 요청의 답은 버린다(나중에 보낸 요청의 답만)');
+    t(got.length === 0 && k.q.length === 2, '  앞 GET 의 답은 버리고 끝난 뒤 한 번 더 GET');
+    k.q[1].res({ notices: [{ id: 'new', text: '나중 요청', pinned: false, createdAt: '2026-11-30T00:00:00Z' }] }); await tick();
+    t(got.length === 1 && got[0][0].id === 'new', '  뒤 GET 의 답만 알린다');
+    const k3 = mk({ manual: true }); const got3 = []; k3.api.subscribe(ROOM, (v) => got3.push(v));
+    const pAdd = k3.api.add(ROOM, '받는 중에 씀'); await pAdd; await tick();
+    k3.q[0].res({ notices: [] }); await tick();
+    t(got3.length === 0 && k3.q.length === 2, '  받는 중에 내가 쓰면 그 GET 이 끝난 뒤 다시 받는다(쓴 공지가 빠진 목록으로 끝나지 않게)');
     const k2 = mk({ manual: true }); const got2 = []; const off2 = k2.api.subscribe(ROOM, (v) => got2.push(v)); off2();
     k2.q[0].res({ notices: [] }); await tick();
     t(got2.length === 0, '  해제한 뒤 온 답은 알리지 않는다'); }
@@ -306,7 +321,9 @@ async function judgeApi(netSrc, reqSrc){
     t(ps[0][2].requestId !== ps[1][2].requestId, '  서버가 답한 거절 뒤에는 번호를 놓는다(다음은 새 요청)'); }
   { const k = mk({ post: err('BACKOFF', 'unavailable') }); const r1 = await k.api.add(ROOM, '다시');
     await k.api.add(ROOM, '다시'); await k.api.add(ROOM, '다른 글'); const ps = k.log.filter((x) => x[0] === 'POST');
-    t(r1.ok === false && !r1.reason && ps[0][2].requestId === ps[1][2].requestId && ps[2][2].requestId !== ps[0][2].requestId, '  닿지 못했으면 같은 글을 다시 보낼 때 같은 번호(서버가 처음 결과를 돌려줘 두 번 안 올라간다) · 다른 글은 새 번호'); }
+    t(r1.ok === false && !r1.reason && ps[0][2].requestId === ps[1][2].requestId && ps[2][2].requestId !== ps[0][2].requestId, '  닿지 못했으면 같은 글을 다시 보낼 때 같은 번호(서버가 처음 결과를 돌려줘 두 번 안 올라간다) · 다른 글은 새 번호');
+    await k.api.add('SCRT-ZZ99', '다시'); const ps2 = k.log.filter((x) => x[0] === 'POST');
+    t(ps2[3][1] === '/v2/rooms/SCRT-ZZ99/notices' && ps2[3][2].requestId !== ps[0][2].requestId, '  다른 방의 같은 글은 다른 번호(번호는 방 + 글마다)'); }
   { const k = mk({ patch: err('CHAT_NOTICE_NOT_FOUND'), del: err('CHAT_HOST_ONLY') }); k.api.subscribe(ROOM, () => {}); await tick(); const g0 = k.log.filter((x) => x[0] === 'GET').length;
     const e1 = await k.api.edit(ROOM, 'gone', 'x'); await tick();
     t(e1.ok === false && e1.reason && k.log.filter((x) => x[0] === 'GET').length === g0 + 1, '  이미 지워진 공지(CHAT_NOTICE_NOT_FOUND)면 안내하고 목록을 다시 받는다');
@@ -333,7 +350,7 @@ function wire(S){
   w(/\.chat-pin\{display:none;position:absolute;top:\d+px;left:\d+px;right:\d+px;/.test(H) && /\.chat-msgbox:has\(\.chat-pin\.on\) \.chat-messages\{padding-top:\d+px;\}/.test(H), '  고정 줄은 흰 칸 맨 위에 떠 있고(글이 스크롤돼도 그 자리) 켜지면 대화 칸이 그만큼 내려선다');
   w(/#chatWindow\.notice-mode \.chat-msgbox,[\s\S]*?\.chat-memberbar,[\s\S]*?\.chat-toolbar,[\s\S]*?\.chat-flyrow,[\s\S]*?\.chat-pin\{display:none !important;\}/.test(H) && /\.chat-pin:hover \.cp-text\.long\{[^}]*animation:cp-flow/.test(H), '  #공지 탭에서는 대화 · 인원 줄 · 도구 줄을 숨긴다 · 긴 고정 글은 올리면 흐른다');
   const A = S.app;
-  w(/const chatNoticeMod = TwChatNotice\.createChatNotice\(\{[\s\S]*?roomState: TwRoomState[\s\S]*?provider: TwChatNoticeApi\.createChatNoticeApi\(\{ authed: TwApi\.authed, rtOn: \(kind, fn\)=>TwRtHub\.store\.on\(kind, fn\), pending: \(\)=>TwRequestId\.createPending\(\), warn: [^\n]*\n\}\);[\s\S]*?const chatUiMod = TwChatUi\.createChatUi\(\{\n  chatNotice: chatNoticeMod,/.test(A), 'app.js — 공지 모듈을 채팅 모듈보다 먼저 만들어 값으로 넘긴다 · provider 는 서버(chat-notice-api.js · realtime 알림 · 요청 번호 — #1098)');
+  w(/const chatNoticeMod = TwChatNotice\.createChatNotice\(\{[\s\S]*?roomState: TwRoomState[\s\S]*?apiErrors: TwApiErrors\.store,[\s\S]*?provider: TwChatNoticeApi\.createChatNoticeApi\(\{ authed: TwApi\.authed, rtOn: \(kind, fn\)=>TwRtHub\.store\.on\(kind, fn\), pending: \(\)=>TwRequestId\.createPending\(\), errs: TwApiErrors, warn: [^\n]*\n\}\);[\s\S]*?const chatUiMod = TwChatUi\.createChatUi\(\{\n  chatNotice: chatNoticeMod,/.test(A), 'app.js — 공지 모듈을 채팅 모듈보다 먼저 만들어 값으로 넘긴다 · provider 는 서버(chat-notice-api.js · realtime 알림 · 요청 번호 — #1098)');
   const C = S.chatui;
   w(/chatNotice\.onChange\(\(\) => \{ _chatTabsRender\(\); _chatOffRefreshUI\(\); \}\)/.test(C) && /if\(chatNotice\.submit\(inp\)\) return;/.test(C) && /chatNotice\.start\(\);/.test(C) && /chatNotice\.stop\(\);/.test(C) && /if\(t\.dataset\.tab === 'notice'\)\{ if\(chatFocus\.isActive\(\)\) chatFocus\.close\(\); chatNotice\.open\(\); return; \}/.test(C), '채팅 모듈 — 알림 걸기 · Enter 가 공지면 채팅 전송 건너뜀 · 창 열 때 구독 · 닫을 때 해제 · 탭 누르기');
   w(/if\(chatNotice\.isActive\(\)\) chatNotice\.close\(\);\s*\/\/ 다른 탭을 누르면 공지 · 집중 보기에서 나온다/.test(C) && /_chatTabMenu\(id\)\{[\s\S]*?if\(id === 'notice' \|\| id === 'focus'\) return;/.test(C), '  다른 탭을 누르면 공지 보기에서 나온다 · #공지 는 우클릭 메뉴가 없다');
@@ -365,7 +382,7 @@ function wire(S){
     ['mod', "if(keep !== null) inp.value = keep;", "", '다시 그릴 때 고치던 글이 사라짐'],
     ['mod', "(editId && editShown === editId)", "editId", '다른 공지를 고칠 때 앞서 친 글이 따라감'],
     ['mod', "if(!(r && r.ok)){ failed(r); return; }\n    editId = null; paint();", "editId = null; paint();", '고치기 실패를 알리지 않고 칸을 닫음'],
-    ['mod', "if(!(r && r.ok)) failed(r);\n  }\n\n  /* 단추", "\n  }\n\n  /* 단추", '고정 실패를 알리지 않음'],
+    ['mod', "if(!(r && r.ok)) failed(r);\n    else afterWrite();\n  }\n\n  /* 단추", "afterWrite();\n  }\n\n  /* 단추", '고정 실패를 알리지 않음'],
     ['mod', "loading: !loaded && !loadFailed", "loading: false", '응답 전에 «공지 없음» 으로 그림'],
     ['mod', "if(t.length > TEXT_MAX) return", "if(t.length > TEXT_MAX + 1) return", '300자 경계가 하나 넘어감'],
     ['mod', "return out.sort((a, b) => (b.pin - a.pin) || (b.ts - a.ts) || (a.id < b.id ? -1 : 1));", "return out.sort((a, b) => (b.ts - a.ts) || (a.id < b.id ? -1 : 1));", '고정한 공지가 맨 위로 안 감'],
@@ -377,7 +394,11 @@ function wire(S){
     ['mod', "loadFailed = true; loaded = false; unsub = null; paint();", "loadFailed = true; loaded = false; paint();", '끊긴 구독을 다시 걸지 않음'],
     ['net', "if(n && (n.resync || n.subject === room)) load();", "if(n) load();", '다른 방의 공지 알림에도 다시 GET'],
     ['net', "if(n && (n.resync || n.subject === room)) load();", "if(n && n.subject === room) load();", '오래 끊겼다 붙어도(resync) 다시 받지 않음'],
-    ['net', "if(!live || my !== seq) return;\n        const items", "if(!live) return;\n        const items", '늦게 온 앞 요청의 답으로 덮음'],
+    ['net', "if(inflight){ again = true; return; }", "", '받는 중에 GET 을 겹쳐 보냄(옛 스냅샷에 합쳐짐)'],
+    ['net', "if(!live || rerun()) return;\n        const items", "if(!live) return;\n        const items", '받는 중에 온 다시 받기를 잃음(낡은 답으로 끝남)'],
+    ['net', "const key = room + '\\n' + text;", "const key = text;", '다른 방의 같은 글이 같은 번호'],
+    ['mod', "      else afterWrite();\n    })", "    })", '읽기 실패 뒤 쓴 공지가 화면에 안 나옴(구독을 다시 안 건다)'],
+    ['mod', "  if(st.failed) return '<div class=\"cn-empty cn-stale\">", "  if(false) return '<div class=\"cn-empty cn-stale\">", '다시 받기 실패를 알리지 않고 옛 목록이 굳음'],
     ['net', "end(); cb(null);\n      });", "cb(null);\n      });", '읽기 실패 뒤에도 알림이 남아 몰래 다시 받음'],
     ['net', "if(!isObj(d) || !Array.isArray(d.notices)) return null;", "if(!isObj(d) || !Array.isArray(d.notices)) return [];", '못 읽은 응답을 «공지 없음» 으로'],
     ['net', "out.push({ id: n.id, text: n.text, pin: n.pinned, ts });", "out.push({ id: n.id, text: n.text, pin: !!n.pin, ts });", '서버 pinned 를 안 읽음(고정 줄이 안 뜸)'],
@@ -387,6 +408,8 @@ function wire(S){
     ['net', "authed.patch(PATHS.one(room, id), { pinned: on === true })", "authed.patch(PATHS.one(room, id), { pin: on === true })", '고정 본문 이름이 서버와 다름'],
     ['net', "      refresh(room);\n      return { ok: true, data };", "      return { ok: true, data };", '쓴 뒤 목록을 다시 받지 않음'],
     ['net', "  CHAT_HOST_ONLY: '방장만 공지를 쓸 수 있어요',\n", "", '방장 아님 거절을 번호로만'],
+    ['net', "  else if(own(errs.COMMON, t.code)) r.common = true;\n", "", '공통 code 를 E-CHAT-06 으로 뭉침'],
+    ['mod', "    else if(r && r.common) apiErrors.notify(r.err, {});\n", "", '화면이 공통 code 를 공통 번호로 안 냄'],
     ['mod', "else notifyError('E-CHAT-06', r && r.err);", "else toast('공지를 저장하지 못했어요');", '닿지 못한 실패를 번호 없이 토스트로'],
   ].filter((b) => b[3]);
   for (const [k, from, to, why] of BREAKS) {
