@@ -75,8 +75,8 @@ service firebase.storage {
                         || ownImageOk(file, 'dday', 'png|webp|jpg', 1024 * 1024)
                         || ownImageOk(file, 'clap', 'png|webp|jpg', 512 * 1024)
                         || ownImageOk(file, 'mallang', 'png|webp', 1024 * 1024));
-      // 슬롯 GLB(firebase-init.js uploadSlotGlb — slotglb_{종류}_{해시}.glb · model/gltf-binary). 코드로 등록한 캐릭터 GLB 는 2MB 를 넘어서 이 이름만 10MB.
-      // 이름에 내용 해시가 있어 덮어써도 같은 내용이라 만들기 · 덮어쓰기(write)를 연다. 지우기는 위 넓은 블록이 맡는다.
+      // 슬롯 GLB(firebase-init.js uploadSlotGlb — slotglb_{종류}_{해시}.glb · model/gltf-binary)만 10MB. 다른 이름은 위 넓은 블록의 2MB 미만.
+      // 앱은 내용 해시를 붙인 이름으로만 올려(규칙은 내용을 못 본다) 만들기 · 덮어쓰기(write)를 연다 — 2MB 미만 덮어쓰기는 넓은 블록에서도 된다. 지우기는 넓은 블록이 맡는다.
       allow write: if request.resource != null
                    && file.matches('slotglb_[A-Za-z0-9_.-]+[.]glb')
                    && request.resource.size <= 10 * 1024 * 1024

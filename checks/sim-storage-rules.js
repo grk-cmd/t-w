@@ -146,7 +146,7 @@ function mainCases() {
     ['users — 로그인 없이 slotglb_ 3MB 거절', 'up', 'users/u1/slotglb_comm_h2y.glb', 3 * MB, 'model/gltf-binary', false, ANON],
     ['users — 서버 봇 slotglb_ 10MB 통과', 'up', 'users/u1/slotglb_comm_h2bot.glb', 10 * MB, 'model/gltf-binary', true, BOT],
     ['users — 주인 slotglb_ 지우기(넓은 블록)', 'del', 'users/u1/slotglb_del.glb', 0, '', true, USER],
-    ['users — 주인도 2MB 이상은 mh_ 이름만','up', 'users/u1/design_big.jpg', 2 * MB, 'image/jpeg', false, USER],
+    ['users — 주인도 2MB 이상은 mh_ 이름만', 'up', 'users/u1/design_big.jpg', 2 * MB, 'image/jpeg', false, USER],
     ['users — 주인도 2MB 이상 mh_ 는 그림 형식만(HTML 거절)', 'up', 'users/u1/mh_x.png', 3 * MB, 'text/html', false, USER],
     ['users — 주인도 2MB 이상 mh_ 는 PNG · WebP · JPEG 만(GIF 거절)', 'up', 'users/u1/mh_x.gif', 3 * MB, 'image/gif', false, USER],
     ['users — 주인도 mh_ 8MB 는 폴더 바로 아래만', 'up', 'users/u1/sub/mh_x.png', 3 * MB, 'image/png', false, USER],
