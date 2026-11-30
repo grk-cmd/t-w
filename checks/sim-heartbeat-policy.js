@@ -4,7 +4,8 @@
    ・1절: 모듈 모양 · 상수 · 판단 표(경계값 — 모름 · 0 · 999 · 1000 · NaN · 음수)
    ・2절: 하트비트(heartbeat.js — app.js 에서 옮김)를 실제로 돌린다 — 가짜 companion · 타이머 · 시계로 «보임 → 숨김 → 복귀» 를 지나며 보낸 것을 본다
    ・3절: main.js 창 보임 알림을 실제로 돌린다 — 가짜 창이 minimize · restore · hide · show 를 낼 때 보낸 값
-   ・4절: 연결 — preload · html(app.js 보다 먼저) · smoke PRELOAD
+   ・4절: preload · 진짜 preload.js 를 가짜 electron 위에서 돌려 창 보임 값이 콜백에 가는지(mutation test 포함)
+     html 이 app.js 보다 먼저 싣는지는 smoke.js 가 html 차례대로 싣고 app.js 를 돌려 본다
    ・5절: mutation test — 규칙 · 하트비트 · main 을 일부러 틀리게 고쳐 빨강이 나는지
    [실행] 스테이징(node checks/run.js) 또는 저장소 루트에서. */
 'use strict';
@@ -20,9 +21,7 @@ const [, POLSRC] = firstOf('heartbeat-policy.js', 'parts/launcher/heartbeat-poli
 const [, APP] = firstOf('heartbeat.js', 'parts/launcher/heartbeat.js', 'app/parts/launcher/heartbeat.js');   // 하트비트 덩이는 app.js 에서 이 모듈로 옮겼다
 const [, MAIN] = firstOf('main.js');
 const [, PRELOAD] = firstOf('preload.js');
-const [, HTML] = firstOf('desk-companion-prototype.html', 'app/desk-companion-prototype.html');
-const [, SMOKE] = firstOf('smoke.js', 'checks/smoke.js');
-if(!POLSRC || !APP || !MAIN || !PRELOAD || !HTML){ say('  ? 원본 못 찾음 — heartbeat-policy.js · heartbeat.js · main.js · preload.js · html'); process.exit(2); }
+if(!POLSRC || !APP || !MAIN || !PRELOAD){ say('  ? 원본 못 찾음: heartbeat-policy.js · heartbeat.js · main.js · preload.js'); process.exit(2); }
 
 function load(src){
   const m = { exports: {} }, w = {};
@@ -221,11 +220,24 @@ if(kb){
 }
 
 /* ═══ 4. 연결 ═══ */
-say('\n── 4. 연결');
-chk(/onWinShown\(callback\)\s*\{\s*ipcRenderer\.on\('companion:winShown', \(e, shown\) => callback\(shown\)\);/.test(PRELOAD), 'preload — onWinShown 이 companion:winShown 을 받는다');
-const iPol = HTML.indexOf('parts/launcher/heartbeat-policy.js'), iApp = HTML.indexOf('src="parts/app.js"');
-chk(iPol > 0 && iApp > 0 && iPol < iApp, 'html — heartbeat-policy.js 를 app.js 보다 먼저 싣는다');
-chk(!SMOKE || /PRELOAD\.push\('heartbeat-policy\.js'\)/.test(SMOKE), 'smoke PRELOAD 에 들어 있다');
+say('\n── 4. preload · main 이 보낸 창 보임을 렌더러에 넘긴다(진짜 preload.js 를 가짜 electron 위에서)');
+/* 3절이 본 main 의 채널(companion:winShown)로 값을 보내면 companion.onWinShown 콜백이 그 값을 받는가 */
+function preloadBehaviour(src){
+  try{
+    const on = {}, exp = {};
+    const electron = { contextBridge: { exposeInMainWorld: (n, o) => { exp[n] = o; } },
+      ipcRenderer: { on: (c, f) => { (on[c] = on[c] || []).push(f); }, send(){}, invoke: () => Promise.resolve(), removeListener(){}, removeAllListeners(){} } };
+    new Function('require', 'process', 'window', src)((m) => (m === 'electron' ? electron : require(m)), process, {});
+    const got = [];
+    exp.companion.onWinShown((v) => got.push(v));
+    for(const f of on['companion:winShown'] || []) f({}, false);
+    for(const f of on['companion:winShown'] || []) f({}, true);
+    return got;
+  }catch(_){ return null; }
+}
+const pb = preloadBehaviour(PRELOAD);
+chk(JSON.stringify(pb) === '[false,true]', 'companion:winShown 으로 온 false · true 가 onWinShown 콜백에 그대로 간다');
+chk(JSON.stringify(preloadBehaviour(PRELOAD.replace("ipcRenderer.on('companion:winShown'", "ipcRenderer.on('companion:winshown'"))) !== '[false,true]', '  mutation test: 받는 채널 이름이 어긋나면 빨강');
 
 /* ═══ 5. mutation test ═══ */
 say('\n── 5. mutation test');

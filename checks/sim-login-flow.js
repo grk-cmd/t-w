@@ -9,7 +9,7 @@
           로그인을 못 하면 joined(번호 유지) · 구글: 이미 계정 · 가입 전이면 초대 코드로 가입 · 이미 가입(USER_ALREADY_JOINED)은 그 계정
    ・6절: 내 계정 고치기 — 사본 version · 다른 곳이 먼저 바꿨으면 다시 받아 한 번 더 · 그 밖 실패는 ok:false
    ・7절: 로그아웃 · 프리미엄 유예 — realtime 끔 · API 로그인 읽기 뗌 · 로그인 놓음 · 사본 지움 · 유예 안 · 밖
-   ・8절: 배선 — html 차례(user-api · api-errors · rt-hub 다음 · app.js 앞)
+   html 차례는 smoke.js 가 html 대로 싣고 app.js 를 돌려 본다.
    ・8-2절: 저장된 로그인 복원 기다림 — 첫 답이 8초를 넘겨도 login 이 아님 · 60초 넘기면 local(restoring) · 로그인 둠 ·
             다시 시도는 다시 기다림 · 늦게 온 첫 답에 혼자 이어 감 · Firebase 가 «사용자 없음» 이면 login · 저장된 로그인 없으면 그대로
    ・9절: mutation test */
@@ -26,7 +26,6 @@ const SRC0 = {
   UA: pick(at('user-api.js', 'account')),
   AE: pick(at('api-errors.js', 'shared')),
   RI: pick(at('request-id.js', 'shared')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src, later) => { const m = { exports: {} }; new Function('module', 'window', 'setTimeout', src)(m, undefined, later || setTimeout); return m.exports; };
@@ -432,14 +431,6 @@ async function judge(S){
     chk(f.bar.waits.length === 0 && f.log.length === 0, '  ↳ 보통의 «닿지 못함» 화면은 첫 답을 듣지 않는다(요청이 늘지 않음)');
   }
 
-  say('── 8. 배선');
-  {
-    const H = S.HTML;
-    const i = (f) => H.indexOf('<script src="parts/' + f + '"></script>');
-    const iLF = i('account/login-flow.js');
-    chk(iLF > i('account/user-api.js') && iLF > i('shared/api-errors.js') && iLF > i('realtime/rt-hub.js') && i('account/user-api.js') > 0 && H.indexOf('<script src="parts/app.js"') > iLF,
-      'html — user-api · api-errors · rt-hub 다음 · app.js 앞');
-  }
 }
 
 (async () => {
@@ -503,7 +494,6 @@ const BREAKS = [
   ['LF', "    if(auth.restoring()) auth.answered().then(", "    auth.answered().then(", '보통의 닿지 못함 화면도 첫 답에 다시 물음(요청 늘어남)'],
   ['LF', "      if(onRestoreWait){ try{ onRestoreWait(); }catch(_){} }", "", '기다리는 화면을 안 알림'],
   ['LF', "  return 'join:' + String(inviteCode || '') + ':' + h.toString(36);", "  return 'join:' + String(inviteCode || '');", '비밀번호를 바꿔도 같은 요청'],
-  ['HTML', '<script src="parts/account/login-flow.js"></script>', '', 'html 에 안 실음'],
 ];
 let finished = false;
 process.on('exit', () => { if(!finished){ console.log('  ✗ 끝까지 돌지 못하고 멈췄다(mutation test ' + ran + '/' + BREAKS.length + ')'); process.exitCode = 1; } });   // 약속이 안 끝나 node 가 조용히 0 으로 끝나는 것을 막는다

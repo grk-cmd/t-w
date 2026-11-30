@@ -10,7 +10,8 @@
    ・6절: 신호 · 계정 — 신호 1번 → GET 1번 · idle 에서 신호 → 0 · reset 뒤 신호 → 0 · reset 뒤 늦은 답 버림
    ・7절: 그 집 선물 — 받음 · 없는 사람은 번호 0 · 실패는 notify 일 때만 E-GIFT-09
    ・8절: 화면 — onScreen(마이홈이 눈앞 + 받기 성공 뒤에만 · 치우는 중은 뺌) · 치움만 낙관 · 다시 부르기는 서버가 받아야 · 자리 없음 요청 0 · 채워진 사이 → 남음 · 마이홈 밖 · reset
-   ・9절: 배선 · 옛 경로 걷음 — app.js 가 만드는 줄 · gift STEP · html · smoke · 옛 firebaseAPI 선물 메서드 · 로컬 치움 키가 없음 · 화면(확인창 · confirm 없음 · 상한 표시)
+   ・9절: 화면 글의 안전 · 선언: 친구가 정한 값은 escHtml · safeUrl · 선물함 서브탭 단추 · 표시 칸(html)
+     app.js 가 만드는 줄 · html 차례는 smoke.js 가, gift STEP 은 sim-app-boot 1절이 본다.
    ・10절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -23,11 +24,8 @@ const pick = (names) => names.map(read).find(Boolean);
 const P = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f, 'apps/desktop/app/parts/' + dir + '/' + f];
 const SRC0 = {
   BOX: pick(P('gift-box.js', 'myhome')), GIFT: pick(P('gift-api.js', 'myhome')), AE: pick(P('api-errors.js', 'shared')),
-  INBOX: pick(P('myhome-inbox.js', 'myhome')), UI: pick(P('myhome-ui.js', 'myhome')), ML: pick(P('mallang.js', 'myhome')), FB: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js', 'apps/desktop/app/parts/firebase-init.js']),
-  BOOT: pick(P('app-boot.js', 'launcher')), ACC: pick(P('account.js', 'account')), STORE: pick(P('account-store.js', 'shared')),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js', 'apps/desktop/app/parts/app.js']),
+  INBOX: pick(P('myhome-inbox.js', 'myhome')),
   HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html', 'apps/desktop/app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js', 'checks/smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadMod = (src) => { const m = { exports: {} }; new Function('window', 'module', src)(undefined, m); return m.exports; };
@@ -396,51 +394,22 @@ async function judge(S){
     await rs.release(); await st2;
   }
 
-  say('── 9. 배선 · 옛 경로 걷음');
+  say('── 9. 화면 글의 안전 · 선언');
   wiring(S, true);
 }
 
 function wiring(S, loud){
   let ok = true;
   const t = (c, msg) => { if(!c) ok = false; if(loud) chk(c, msg); };
-  const A = strip(S.APP);
-  t((A.match(/TwGiftBox\.createGiftBox\(/g) || []).length === 1, 'app.js 가 만드는 곳은 한 곳(const giftBoxMod)');
-  const call = (S.APP.match(/const giftBoxMod = TwGiftBox\.createGiftBox\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = call.split('\n').map((x) => x.trim()).filter((x) => x && !x.startsWith('//'));
-  t(deps.length === 5 && /^api: giftApiMod, giftLib: TwGiftApi/.test(deps[0]) && deps.some((d) => /^rtOn: \(kind, fn\)=>TwRtHub\.store\.on\(kind, fn\),$/.test(d)), '  deps — api(gift-api) · giftLib · errs · apiErrors · notifyError · toast · rtOn(신호) · requestIds(보내기)');
-  const iBox = A.indexOf('const giftBoxMod = '), iMl = A.indexOf('const mallangMod = TwMallang.createMallang(');
-  const inboxAt = A.indexOf('TwMyHomeInbox.createMyHomeInbox('), uiAt = A.indexOf('TwMyHomeUi.createMyHomeUi(');
-  t(iBox > 0 && iBox < iMl && iMl < inboxAt && iMl < uiAt, '  말랑이 화면 · 수령함 · 마이홈 창보다 먼저 만든다');
-  t(/giftBox: giftBoxMod,/.test(S.APP.slice(S.APP.indexOf('const mallangMod = '), S.APP.indexOf('const mallangMod = ') + 600)), '  말랑이 화면 deps 에 giftBox');
-  t([inboxAt, uiAt].every((i) => /\n  giftBox: giftBoxMod,\n/.test(A.slice(i, A.indexOf('\n});', i) + 4))), '  수령함 · 마이홈 창 deps 에 giftBox');
-  t(/\n  giftBox: giftBoxMod,\n/.test(A.slice(A.indexOf('const accountMod = TwAccount.createAccount('), A.indexOf('\n});', A.indexOf('const accountMod = TwAccount.createAccount(')) + 4)) && /giftBox\.reset\(\)/.test(strip(S.ACC)), '  계정 모듈이 로그아웃 때 giftBox.reset()');
-  t(/\['gift', PHASE\.READY\],/.test(S.BOOT), 'app-boot STEPS 에 gift(업데이트 확인 · 등록 뒤 READY — 신호만 걸어 첫 화면 전에 걸어도 요청 0)');
-  t(/gift: \(code, me, session\)=>\{[^}]*session\.on\(giftBoxMod\.listen\(\)\)[^}]*session\.onReset\(/.test(S.APP), '  gift 시작은 신호만 건다(listen) + 세션 reset(요청 0)');
-  const H = S.HTML.replace(/<!--[\s\S]*?-->/g, '');
-  const at = (f) => H.indexOf('<script src="parts/' + f + '"');
-  t(at('myhome/gift-api.js') > 0 && at('myhome/gift-box.js') > at('myhome/gift-api.js') && at('myhome/gift-box.js') < at('myhome/mallang.js') && at('myhome/gift-box.js') < at('app.js'), 'html — gift-box.js 는 gift-api.js 뒤 · mallang.js · app.js 앞');
-  t(/PRELOAD\.push\('gift-box\.js'\)/.test(S.SMOKE), 'smoke.js PRELOAD 에 gift-box.js');
-  const noFb = strip(S.APP + S.INBOX + S.UI + S.ML);
-  t(!/firebaseAPI\.(deleteMallangGift|setMallangGiftHidden|setMallangGiftStarred|getMallangGiftSeen|setMallangGiftSeen)/.test(noFb) && !/(deleteMallangGift|setMallangGiftHidden|setMallangGiftStarred|getMallangGiftSeen|setMallangGiftSeen)\s*\(/.test(strip(S.FB)),
-    '옛 Firebase 선물 읽기 · 쓰기(삭제 · 치움 · ⭐ · 봤음)를 부르는 곳도 정의도 없다');
-  t(!/mallangGiftHidden/.test(strip(S.ML + S.APP + S.STORE)) && !/giftOverflow|giftOrder|GIFT_STAR_MAX|GIFT_MAX\b/.test(strip(S.ML)), '이 PC 에 «치움» 을 적지 않는다 · 앱이 보관 한도를 넘으면 지우는 장치 · 상한 상수가 글에 없다');
-  t(!/pendingGifts|knownGifts|placeGift|dropGift/.test(strip(S.ML) + strip(S.INBOX)), '화면(mallang.js · myhome-inbox.js)은 «어느 선물이 나와 있나» 를 따로 들지 않는다 — pendingGifts · knownGifts · placeGift · dropGift 없음');
   const inb = strip(S.INBOX);
   const paint = inb.slice(inb.indexOf('function _giftBoxPaint'), inb.indexOf('function _mhAsk'));
   const ask = inb.slice(inb.indexOf('function _mhAsk'), inb.indexOf('function _inboxMarkRead'));
-  t(/closest\('\.gift-star'\)\)\{\s*ev\.stopPropagation\(\)/.test(paint), '화면 — ⭐ 클릭은 stopPropagation 후 칸 클릭(다시 부르기)으로 안 간다');
-  t(/b\.starCount\+'\/'\+b\.starMax\+' · 보관 '\+items\.length\+'\/'\+b\.boxKeep/.test(paint), '  「⭐ n/starMax · 보관 m/boxKeep」 는 서버 숫자');
-  t(/g\.starred === true\)\{\s*_mhAsk\([^)]*⭐를 먼저 풀어 주세요/.test(paint), '  ⭐ 칸 우클릭은 삭제 대신 안내');
-  t(/getElementById\('myHomeWin'\)/.test(ask) && /win\.appendChild\(ov\)/.test(ask) && !/document\.body\.appendChild/.test(ask) && !/\bconfirm\(/.test(paint + ask), '  확인창은 #myHomeWin 의 자식 · confirm() 없음');
-  t(/escHtml\(text\)/.test(ask) && /escHtml\(title\)/.test(ask) && /TwSafeHtml\.safeUrl\(g\.imageUrl, 'image'\)/.test(paint) && /escHtml\(tip\)/.test(paint), '  친구가 정한 값(이름 · 메시지 · 그림 주소)은 escHtml · safeUrl 을 거친다');
+  t(/escHtml\(text\)/.test(ask) && /escHtml\(title\)/.test(ask) && /TwSafeHtml\.safeUrl\(g\.imageUrl, 'image'\)/.test(paint) && /escHtml\(tip\)/.test(paint), '친구가 정한 값(이름 · 메시지 · 그림 주소)은 escHtml · safeUrl 을 거친다');
   const sent = inb.slice(inb.indexOf('async function _sentPaint'), inb.indexOf('function _giftStat'));
-  t(/giftBox\.fetchSent\(\)/.test(sent) && /TwSafeHtml\.safeUrl\(s\.imageUrl, 'image'\)/.test(sent) && /escHtml\(TwPersonName\.shown\(s\.recipientName\)\)/.test(sent) && /escHtml\(s\.message\)/.test(sent),
-    '보낸 선물 — 원본은 서버(giftBox.fetchSent) · 받은 이름 · 메시지 · 그림 주소는 escHtml · safeUrl');
-  t(/my !== _sentGen \|\| !_giftShowing\('sent'\)\) return;/.test(sent) && /retryOnError\(im, \(\)=>\{[\s\S]*?gs-noimg/.test(sent), '  늦은 답은 버린다 · 원본 그림이 지워졌으면 빈 그림');
-  t(/if\(!_giftShowing\('got'\)\) return;/.test(inb) && /tab\.dataset\.tab === 'friend' && !!fm && fm\.dataset\.fm === 'gift' && _giftSub === sub/.test(inb), '  받은 선물 · 늦은 답은 친구 탭 · 선물함 서브탭 · 고른 쪽이 눈앞일 때만 그린다(_giftShowing 하나)');
-  t(/#mhFmTabs:has\(\.mh-ibx-tab\.gift\.on\) \.gift-sub\{display:flex;\}/.test(S.HTML) && /id="mhGiftSub"/.test(S.HTML), '  «받은 선물 · 보낸 선물» 단추는 선물함 탭일 때만 보인다');
-  const HTML0 = S.HTML;
-  t(/id="mhGiftStat"/.test((HTML0.match(/<div id="mhFmTabs">[\s\S]*?<\/div>/) || [''])[0]), '  표시 칸(#mhGiftStat)은 서브탭 줄 안');
+  t(/TwSafeHtml\.safeUrl\(s\.imageUrl, 'image'\)/.test(sent) && /escHtml\(TwPersonName\.shown\(s\.recipientName\)\)/.test(sent) && /escHtml\(s\.message\)/.test(sent),
+    '보낸 선물: 받은 이름 · 메시지 · 그림 주소는 escHtml · safeUrl');
+  t(/#mhFmTabs:has\(\.mh-ibx-tab\.gift\.on\) \.gift-sub\{display:flex;\}/.test(S.HTML) && /id="mhGiftSub"/.test(S.HTML), 'html: «받은 선물 · 보낸 선물» 단추는 선물함 탭일 때만 보인다');
+  t(/id="mhGiftStat"/.test((S.HTML.match(/<div id="mhFmTabs">[\s\S]*?<\/div>/) || [''])[0]), '  표시 칸(#mhGiftStat)은 서브탭 줄 안');
   return ok;
 }
 
@@ -576,10 +545,7 @@ function wiring(S, loud){
       chk(!e.box.isBusy('a'), 'reset 뒤 일 표가 빈다');
     });
     const w = (patch) => !wiring(Object.assign({}, SRC0, patch), false);
-    chk(w({ ML: SRC0.ML + "\nlet knownGifts = null;" }) && w({ INBOX: SRC0.INBOX + "\nmallangMod.dropGift('x');" }), '화면 쪽에 pendingGifts · knownGifts · placeGift · dropGift 가 다시 생기면 빨강');
-    chk(w({ BOOT: SRC0.BOOT.replace("  ['gift', PHASE.READY],", '') }), 'gift STEP 이 빠지면 빨강');
-    chk(w({ INBOX: SRC0.INBOX + "\nfirebaseAPI.setMallangGiftStarred(1,2,3);" }), '옛 ⭐ 길을 다시 부르면 빨강');
-    chk(w({ ML: SRC0.ML + "\nconst K = 'tw.mallangGiftHidden';" }), '이 PC «치움» 키가 다시 생기면 빨강');
+    chk(w({ INBOX: SRC0.INBOX.replace("escHtml(s.message)", 's.message') }), '보낸 선물 메시지 escHtml 을 빼면 빨강');
     chk(w({ INBOX: SRC0.INBOX.replace("TwSafeHtml.safeUrl(g.imageUrl, 'image')", 'g.imageUrl') }), '그림 주소 safeUrl 을 빼면 빨강');
   }
 

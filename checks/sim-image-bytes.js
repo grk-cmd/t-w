@@ -3,8 +3,8 @@
      올리는 바이트가 어긋나면 서버가 거절하거나 깨진 그림이 올라가므로 실제로 불러서 판정한다.
    ・1절: parseDataUrl — 바이트가 그대로 나온다 · 형식이 아니면 null · base64 가 깨지면 null · 종류 글자 모양
    ・2절: inspect — 허용 종류 · 빈 그림 · 상한 바로 아래 · 상한 · 상한 위 · 상한 안 줌
-   ・3절: 배선 — html 에서 app.js 보다 먼저 · smoke PRELOAD · 세 provider 에 data: 풀기 사본이 없다(atob 0) · app.js 가 TwImageBytes 를 넘긴다
-   ・4절: mutation test
+   ・세 provider 가 이 판정을 부르는지는 각 provider 검사가 이 모듈을 망가뜨려 본다(sim-guestbook-api mutation test «그림 용량 상한을 안 봄» 등)
+   ・3절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
 const fs = require('fs');
@@ -16,16 +16,9 @@ const pick = (names) => names.map(read).find(Boolean);
 const at = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f];
 const SRC0 = {
   IMG: pick(at('image-bytes.js', 'shared')),
-  GIFT: pick(at('gift-api.js', 'myhome')),
-  SCH: pick(at('schedule-api.js', 'myhome')),
-  GB: pick(at('guestbook-api.js', 'myhome')),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwImageBytes; };
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const url = (type, n, fill) => 'data:' + type + ';base64,' + Buffer.alloc(n, fill === undefined ? 7 : fill).toString('base64');
 const TYPES = ['image/png', 'image/webp'];
 
@@ -65,26 +58,11 @@ function judge(S){
       '종류가 틀리면 크기보다 먼저 format');
   }
 
-  say('── 3. 배선');
-  {
-    const h = S.HTML, i = h.indexOf('<script src="parts/shared/image-bytes.js"></script>'), a = h.indexOf('<script src="parts/app.js"></script>');
-    const sch = h.indexOf('<script src="parts/myhome/schedule-api.js"></script>');
-    chk(i > 0 && i < sch && i < a, 'html — image-bytes.js 가 provider · app.js 보다 먼저');
-    chk(/PRELOAD\.push\('image-bytes\.js'\)/.test(S.SMOKE), 'smoke PRELOAD 에 image-bytes.js');
-    for(const [n, src] of [['gift-api', S.GIFT], ['schedule-api', S.SCH], ['guestbook-api', S.GB]]){
-      const code = strip(src);
-      chk(!/\batob\b|parseDataUrl/.test(code) && /imageBytes\.inspect\(/.test(code), n + ' — data: 풀기 사본 없음(atob · parseDataUrl 0) · imageBytes.inspect 를 부른다');
-    }
-    const app = strip(S.APP);
-    chk(/createScheduleApi\(\{[^}]*imageBytes: TwImageBytes/.test(app) && /createGiftApi\(\{[^}]*imageBytes: TwImageBytes/.test(app) && /createGuestbookApi\(\{[^}]*imageBytes: TwImageBytes/.test(app),
-      'app.js 가 세 provider 에 TwImageBytes 를 넘긴다');
-    chk(!/firebase|localStorage|fetch\(/.test(strip(S.IMG)), 'image-bytes.js 는 순수 — 부르는 곳 없음');
-  }
 }
 
 judge(SRC0);
 
-say('── 4. mutation test');
+say('── 3. mutation test');
 const BREAKS = [
   ['IMG', "img.bytes.length > o.maxBytes", "false", '상한 비교를 뺌'],
   ['IMG', "img.bytes.length > o.maxBytes", "img.bytes.length >= o.maxBytes", '상한과 같은 크기를 거절함'],
@@ -93,9 +71,6 @@ const BREAKS = [
   ['IMG', "bytes[i] = bin.charCodeAt(i);", "bytes[i] = bin.charCodeAt(i) & 127;", '바이트를 깎음'],
   ['IMG', "catch(_){ return null; }", "catch(_){ return { type: m[1], bytes: new Uint8Array(0) }; }", '깨진 base64 를 빈 그림으로'],
   ['IMG', "$/.exec(typeof u", "/.exec(typeof u", '글 끝 모양을 안 봄'],
-  ['HTML', '<script src="parts/shared/image-bytes.js"></script>', '', 'html 에 안 실음'],
-  ['SMOKE', "PRELOAD.push('image-bytes.js');", "", 'smoke 에 안 실음'],
-  ['GIFT', "imageBytes.inspect(", "inspectOld(", 'provider 가 공용 판정을 안 부름'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

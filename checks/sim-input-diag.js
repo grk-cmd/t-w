@@ -1,20 +1,18 @@
-/* sim-input-diag.js — 🩺 한글 씹힘 진단(input-diag.js · main.js · app.js 배선 · html 순서)
-   실행:  node sim-input-diag.js   (input-diag.js · main.js · app.js · desk-companion-prototype.html 이 있는 폴더에서)
+/* sim-input-diag.js: 🩺 한글 씹힘 진단(input-diag.js)
+   실행:  node checks/run.js sim-input-diag
    ★ 왜 이 검사가 있는가 — 제보자 PC 기록 한 장으로 «조합 중 포커스 잃음» 과 «메인 멈춤» 을 가르려는 진단이다.
      줄이 안 남으면(이벤트 순서 · 절전 · 상한) 다시 받을 길이 없고, 너무 많이 남으면 다른 진단을 밀어낸다.
    ・1절: 조합 끊김(Electron 44 실측 순서) — 누르기 · Tab 으로 옮김은 조용 · 앱이 포커스를 뺏음 · 다른 앱이 앞으로 · 칸 다시 그림 · 글 내용 안 적음 · 연달아 한 줄 · 상한
    ・2절: 메인 멈춤 · 활성 창 조회 — 느린 것만 · 절전은 안 셈 · 1분에 한 줄 · 아무 일 없으면 조용
-   ・3절: mutation test — 갈래를 하나씩 지운 모듈로 1 · 2절을 다시 돌려 빨강이 나는지
-   ・4절: 배선 — main 이 조회 시간을 넘기고 타이머를 끝낼 때 내림 · app.js 가 document 에 건다 · html 에서 app.js 보다 먼저 */
+   ・3절: mutation test: 갈래를 하나씩 지운 모듈로 1 · 2절을 다시 돌려 빨강이 나는지 */
 'use strict';
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'parts/shared/' + f, 'app/parts/shared/' + f, 'app/parts/' + f, 'app/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('input-diag.js'), MAIN = read('main.js'), APP = _joinRenderer(read('app.js')), HTML = read('desk-companion-prototype.html');
-if (!MOD || !MAIN || !APP || !HTML) { say('  ? 원본 못 찾음 — input-diag.js · main.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const MOD = read('input-diag.js');
+if (!MOD) { say('  ? 원본 못 찾음: input-diag.js'); process.exit(2); }
 
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwInputDiag; };
 
@@ -132,17 +130,6 @@ for(const [name, re, to] of breaks){
   let r; try{ r = suite(load(src), true); }catch(e){ r = [0, 1]; }
   chk(r[1] > 0, 'mutation test «' + name + '» → 빨강 ' + r[1]);
 }
-
-say('── 4. 배선');
-const mPoll = MAIN.slice(MAIN.indexOf('function startActiveWinPolling'), MAIN.indexOf('function startActiveWinPolling') + 900);
-chk(/require\('\.\/app\/parts\/shared\/input-diag'\)/.test(MAIN), 'main.js 가 input-diag.js 를 싣는다');
-chk(/const t0 = Date\.now\(\);\s*const w = await activeWin\(\);\s*_lagWatch\.activeWinDone\(Date\.now\(\) - t0\);/.test(mPoll), '★ 500ms 폴링이 활성 창 조회 시간을 넘긴다(조회 바로 앞뒤)');
-chk(/setInterval\(\(\) => _lagWatch\.tick\(\), InputDiag\.LAG_TICK_MS\)/.test(mPoll), '  멈춤 재기 타이머는 폴링과 같이 한 번만 켠다');
-const exitFn = MAIN.slice(MAIN.indexOf('function _exitNow'), MAIN.indexOf('function _exitNow') + 700);
-chk(/clearInterval\(_lagTimer\)/.test(exitFn), '  바로 끝내기(_exitNow)가 멈춤 재기 타이머도 내린다');
-chk(/TwInputDiag\.createImeWatch\(\{[\s\S]{0,300}\}\)\.attach\(document, window\)/.test(APP), '★ app.js 가 document · window 에 건다');
-const iMod = HTML.indexOf('<script src="parts/shared/input-diag.js"'), iApp = HTML.indexOf('<script src="parts/app.js"');
-chk(iMod > 0 && iApp > 0 && iMod < iApp, '  html 에서 app.js 보다 먼저 싣는다');
 
 say('\n결과: ' + pass + ' 통과 · ' + fail + ' 실패');
 process.exit(fail ? 1 : 0);

@@ -10,25 +10,21 @@
            도감 줄(상시 → 시즌 · 지금 · n / m · 뽑은 그림만) · 도감 칸(12칸 쪽 · ⏮ ◀ ▶ ⏭ · 점선 빈칸 · ??? · n월에 돌아옴 · 누르면 착용 · 우클릭) ·
            ‹ 목록 · 고른 파츠 쪽으로 · 빈 도감은 목록으로 · 관리자 삭제(confirm 뒤 focus) · 서버에서 받기(onAlbumShow)
    ・6절: 뽑기 창 — 연출(잠금 → 결과 → 풀림) · 남은 뽑기 없음 · [도감으로](그 도감 · 그 쪽 · 다시 받지 않음) · 닫기(ESC · 바깥 · blur) · 뽑기 실패(오류) 안내
-   ・7절: app.js 배선 — 정의는 모듈에만 · 만드는 곳 한 곳 · deps 모양 · 부르는 곳은 gachaMod.이름 · html 순서
-   [실행] gacha.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   ・8절: 모르는 뽑기 수: 받기 전 · 못 받음을 0 회로 그리지 않는다 · mutation test
+   html 차례 · app.js 가 만드는 줄은 smoke.js 가 html 대로 싣고 app.js 를 돌려 본다.
+   [실행] node checks/run.js sim-gacha */
 'use strict';
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const vm = require('vm');
 let pass = 0, fail = 0, done = false;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['gacha.js', 'gacha-album.js', 'paging.js', 'app.js', 'desk-companion-prototype.html'];
+const need = ['gacha.js', 'gacha-album.js', 'paging.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['gacha.js'];
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
-/* 🛠️ 파츠 등록 창은 관리자 코드 admin 폴더 4번에서 admin/admin-part-register.js 로 옮겼다 — 그 파일이 부르는 gachaMod().이름 도
-   «부르는 곳» 으로 센다(모듈은 다시 대입되지 않지만 뒤에서 선언되는 const 라 읽는 함수로 받는다). 없으면(옮기기 전 판) 빈 글. */
-const PREG = ['admin-part-register.js', 'parts/admin/admin-part-register.js', 'app/parts/admin/admin-part-register.js'].map(read).find(Boolean) || '';
+const MOD = SRC['gacha.js'];
 
 /* DOM 칸 — classList · style · 이벤트 · 자식은 진짜 */
 function mkEl(tag, id){
@@ -487,56 +483,6 @@ await sec('── 6. 뽑기 창', async () => {
     chk(e.errs.join() === want[why] && /남은 뽑기 <b>2회<\/b>/.test(e.els.gachaDrawBar.innerHTML) && e.els.gachaDraw1.disabled === false,
         '  ' + why + ' → ' + want[why] + ' · 남은 뽑기 그대로(2회) · 다시 누를 수 있다');
   }
-});
-
-await sec('── 7. app.js 배선', () => {
-  const code = strip(APP);
-  const defs = /function (gachaDraw|gachaPool|pullGacha|pruneUnownedGachaParts|renderGachaInv|onAlbumShow|closeGachaDraw|_gachaRunDraw|sceneHasColorGroup|_gachaInvOpen)\(|\blet (gachaOwned|_gachaLoad|_gachaAlbum|_gachaSelId)\b/;
-  chk(!defs.test(code) && defs.test(MOD), '가챠 정의는 모듈에만');
-  chk(/^const isGachaPart = deps\.isGachaPart;/m.test(MOD) && !/function isGachaPart\(/.test(MOD) && /isGachaPart: \(\.\.\.a\)=>(premiumMod\.)?isGachaPart\(\.\.\.a\),/.test(APP), '  isGachaPart 는 카탈로그(premium-assets.js)가 정의하고 가챠는 deps 로 받는다(모듈 순환 끊기 3)');
-  chk(/gachaMod\.setPartEditor\(\{/.test(APP) && !/\b(openPartRegister|syncPartRegGachaLock|deletePart): \(\.\.\.a\)=>adminPartReg\./.test((APP.match(/TwGacha\.createGacha\(\{([\s\S]*?)\n\}\);/) || [])[1] || ''), '  관리자 등록 · 삭제는 만든 뒤 setPartEditor 로 건다 — 가챠는 관리자 모듈을 부르지 않는다');
-  const code2 = code.replace(/const GACHA_OFF = \{[\s\S]*?\};/, '').replace(/\brenderGachaInv: \(\)=>/, '');   // 빈 껍데기 · 👑 달성표 deps 의 이름 칸은 뺀다
-  chk(!/(?<![\w$.])(isGachaColorUnlocked|gachaCount|sceneHasColorGroup|syncGachaToServer|pullGacha|pruneUnownedGachaParts|renderGachaInv|onAlbumShow|toggleGachaInv|_gachaInvOpen|_gachaDrawOpen|_gachaSelId|gachaOwned|_gachaTs|_gachaBonus|_setGachaBonusLocal|GACHA_DUPES_FOR_COLOR)\b/.test(code2), '  app.js 는 옛 이름을 부르지 않는다(gachaMod.이름)');
-  chk(/window\.TwGacha = api/.test(MOD) && (code.match(/TwGacha\.createGacha\(/g) || []).length === 1, '모듈은 window.TwGacha · 만드는 곳은 한 곳');
-  const iMk = APP.indexOf('TwGacha.createGacha('), iPrev = APP.indexOf('function _starColorOk('), iTheme = APP.indexOf('/* ═══ 🎨 디자인 테마');
-  chk(iPrev > 0 && iMk > iPrev && iTheme > iMk, '원래 자리 — 🚩 신고 · 별 색 뒤 · 🎨 디자인 테마 앞');
-  chk(!/GACHA_(OWNED|TS|BONUS)_KEY/.test(APP) && !/'tw\.gacha(Owned|OwnedTs|Bonus)'/.test(strip(MOD)) && !/localStorage\.(get|set)Item\([^)]*gacha(Owned|Bonus)/i.test(strip(MOD)),
-      '이 PC 저장 키(tw.gachaOwned · Ts · Bonus)는 app.js · 모듈 어디에도 없다 — 서버가 원본');
-  const call = (APP.match(/TwGacha\.createGacha\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = call.split('\n').map(s => s.trim()).filter(Boolean);
-  const fnDeps = deps.filter(l => /^\w+: \(\.\.\.a\)=>[\w$.]+\(\.\.\.a\),$/.test(l));   // 파츠 등록 창 셋은 adminPartReg.이름
-  const getters = ['isAdmin: ()=>isAdmin,', 'savedParts: ()=>savedParts,', 'partCats: ()=>PART_CATS,', 'wdDraftDef: ()=>wdDraftDef,', 'activeWdAdj: ()=>activeWdAdj,', 'setActiveWdAdj: (v)=>{ activeWdAdj = v; },'];
-  const vals = ['seats: seats,', 'slots: slots,', 'presence: Presence,'];
-  chk(deps.length === 32 && fnDeps.length === 19 && getters.every(g => deps.includes(g)) && vals.every(v => deps.includes(v)) && deps.includes('twNav: twNav,') && deps.some(l => /^levelCap: (focusTotalMod\.)?FOCUS_LEVEL_CAP_HOURS,$/.test(l)),
-      'deps 32개 — 함수 19는 화살표(꾸미기 창 다시 그리기 renderWardrobe 포함) · 📚 [도감으로] 는 창 열기 통로(twNav) · 다시 대입되는 let 5는 읽는 함수 + 쓰는 함수 1 · const 셋 · 레벨 상한은 값 · 서버 경로와 구독은 만든 것 (' + deps.length + ' · 화살표 ' + fnDeps.length + ')');
-  chk(['seats', 'slots', 'Presence'].every(n => { const i = APP.search(new RegExp('^const ' + n + '\\s*=', 'm')); return i > 0 && i < iMk; }), '  seats · slots · Presence 는 만드는 줄보다 앞에 선언된 const');
-  const m = strip(MOD);
-  chk(!/[^.\w$](activeWdAdj|isAdmin|savedParts|PART_CATS|wdDraftDef)\s*=[^=]/.test(m.replace(/const (activeWdAdj|isAdmin|savedParts|PART_CATS|wdDraftDef) = deps\.\w+;/g, '')), '모듈은 app.js 의 let 에 직접 쓰지 않는다(쓰는 함수로)');
-  const calls = ['gachaMod.onAlbumShow(opts);', 'gachaMod.isInvOpen()', 'gachaMod.isDrawOpen()', 'gachaMod.pruneUnownedGachaParts();', 'gachaMod.selId()',
-    'gachaMod.isGachaPart(', 'gachaMod.isGachaColorUnlocked(', 'gachaMod.gachaCount(', 'gachaMod.DUPES_FOR_COLOR', 'gachaMod.sceneHasColorGroup(',
-    'gachaMod.renderGachaInv();', 'gachaMod.resetMemory();', 'gachaMod.startGacha('];
-  const callCode = code + '\n' + strip(PREG).replace(/gachaMod\(\)/g, 'gachaMod');   // 파츠 등록 창(admin-part-register.js)이 부르는 곳까지
-  const miss = calls.filter(c => !callCode.includes(c));
-  const nPart = (callCode.match(/gachaMod\.isGachaPart\(/g) || []).length, nPrune = (callCode.match(/gachaMod\.pruneUnownedGachaParts\(\)/g) || []).length;
-  chk(!miss.length && nPart === 6 && nPrune === 4,
-      '부르는 곳 — 꾸미기 창 «도감» 탭 · 꾸미기 색상 영역 · 파츠 등록 · 카탈로그 · 옷장 받은 뒤 · 런처 · 로그아웃 (' + (miss[0] || '다 있음') + ' · isGachaPart ' + nPart + ' · prune ' + nPrune + ')');
-  const off = (APP.match(/const GACHA_OFF = \{([\s\S]*?)\};/) || [])[1] || '';
-  const used = [...new Set((code.match(/gachaMod\.(\w+)/g) || []).map(s => s.split('.')[1]))];
-  chk(!/\bGACHA_OFF\b/.test(APP), '빈 껍데기 GACHA_OFF 없음 — 모듈은 늘 싣는다(가드 걷기 3차)');
-  const ret = (MOD.match(/\nreturn \{([\s\S]*?)\n\};\n\}/) || [])[1] || '';
-  chk(used.every(n => new RegExp('(^|\\n)\\s*' + n + '\\b').test(ret)), '  모듈 반환값도 그 이름을 다 갖는다');
-  const iS = HTML.indexOf('<script src="parts/myhome/myhome-sticker.js"></script>'), iG = HTML.indexOf('<script src="parts/character/gacha.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  const iAl = HTML.indexOf('<script src="parts/character/gacha-album.js"></script>');
-  chk(iS > 0 && iG > iS && iA > iG && iAl > 0 && iAl < iG, 'html — gacha-album.js → gacha.js → app.js 차례로 싣는다');
-  const iGs = HTML.indexOf('<script src="parts/character/gacha-api.js"></script>');
-  chk(iGs > 0 && iGs < iA && deps.includes('gachaApi: gachaApiMod,') && deps.some(l => /^rtOn: \(kind, fn\)=>TwRtHub\.store\.on\(kind, fn\),/.test(l))
-      && APP.indexOf('const gachaApiMod = TwGachaApi.createGachaApi({') > 0 && APP.indexOf('const gachaApiMod') < iMk && !/gachaSource|TwSourceSwitch\.store\.pick\('gacha'\)|TwGachaServer|gacha-server/.test(APP + MOD + HTML),
-      '  서버 경로 — gacha-api.js 를 app.js 앞에 · 만든 것을 deps 로 · 서버 신호(rtOn) · 옛 경로(source-switch · gacha-server)는 없다');
-  chk(/^Tw[A-Z]/.test('TwGacha') && !/window\.Gacha\s*=/.test(MOD), '전역 이름은 Tw 접두사(#103 — 크로미움 내장 전역과 겹치지 않게)');
-  /* 모듈이 없을 때 — 빈 껍데기 줄만 떼어 굴린다 */
-  const wire = (APP.match(/const GACHA_OFF = [\s\S]*?\n\}\);/) || [''])[0];
-  let got = null; try{ got = vm.runInNewContext(wire + '\ngachaMod;', { seats: [], slots: [], Presence: {}, GACHA_OWNED_KEY: 'a', GACHA_TS_KEY: 'b', GACHA_BONUS_KEY: 'c' }); }catch(_){}
-  chk(/^const gachaMod = TwGacha\.createGacha\(\{/m.test(APP), '만드는 줄에 «없으면 빈 껍데기» 가드가 없다 — 모듈이 안 실리면 그 줄에서 멈춘다(가드 걷기 3차)');
 });
 
 /* ── 8. 모르는 뽑기 수 — 받기 전 · 못 받음을 0 회로 그리지 않는다(CLAUDE.md «모르는 값») · mutation test ── */

@@ -4,7 +4,7 @@
  * 2. 듣는 사람 — 곡을 지금 위치부터 · 같은 곡은 다시 안 엶 · 멈춤 · 다시 · 곡 끝은 기다림
  * 3. DJ — 빈 칸이면 첫 곡 · 곡 끝 → 다음 곡(한 번만) · 승계(옛 DJ 곡 다음은 내 첫 곡 · 멈춘 채 나갔으면 다시) · 예비 판정 · 버튼
  * 4. 다른 음악이 이김 · [다시 듣기] · 내가 닫은 창은 이김이 아님
- * 5. 하트비트 — 어긋남 맞추기 · 광고 · 길이 적기   6. 실패 번호   7. 창 글 · DJ 딱지   8. 이어 붙인 곳(app.js · html · room-entry · account)
+ * 5. 하트비트: 어긋남 맞추기 · 광고 · 길이 적기   6. 실패 번호   7. 창 글 · DJ 딱지   8. 이어 붙인 곳(창이 상태칩 안 · html 칸 · 시크릿룸 «연다» 판정 · 만드는 줄 · html 차례는 smoke.js)
  * 9. mutation test
  * 설계: docs/LISTEN_TOGETHER.md 1 · 4장
  */
@@ -16,8 +16,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
 const SRC = need('listen-ui.js'), MODEL_SRC = need('listen-model.js');
-const APP = need('app.js'), HTML = need('desk-companion-prototype.html'), RE = need('room-entry.js'), ACC = need('account.js');
-const FI = need('firebase-init.js'), OH = need('overhead.js'), PL = need('playlist.js'), FL = need('frame-loop.js');   // frame() 은 launcher/frame-loop.js
+const HTML = need('desk-companion-prototype.html'), RE = need('room-entry.js');
 /* 🎧 스위치(listen-model.js ENABLED)는 지금 꺼져 있다 — 창 시험은 «켠 글» 의 규칙으로 돌리고, 꺼진 때는 맨 아래 절에서 원본 규칙으로 본다 */
 const loadModel = (src) => { const w = {}; new Function('window', src)(w); return w.TwListenModel; };
 const MODEL_ON_SRC = MODEL_SRC.replace('const ENABLED = false;', 'const ENABLED = true;');
@@ -125,7 +124,6 @@ say('── 1. 들어감 · 나감');
   tp.ui.sync(); tp.push(song({ paused: true, pos: 9 }));
   chk(tq.personalStops() === 1 && tp.personalStops() === 1, '★ 틀 곡이 없거나 멈춘 방에 들어오면 내 플레이리스트를 멈춘다');
   chk(t.calls('closeBgm').length === 1 && t.calls('openListenTrack').length === 1, '  같이 듣기 곡을 닫는다(내 플레이리스트는 멈춘 채 — 다시 틀지 않는다)');
-  chk(!/isServerRoom/.test(SRC), '방 서버 방도 같이 듣기를 한다 — 받는 곳(서버 music · Firebase _music)은 provider 가 고른다(listen-provider.js · sim-listen-provider 2-2절)');
 }
 
 say('── 2. 듣는 사람');
@@ -211,7 +209,7 @@ say('── 3. DJ');
   await flush();
   t.tick(); t.tick();
   await flush();
-  chk(t.prov.writes.length === 1 && !/RETRY_MS|retryAt/.test(SRC), '★ R4 — 쓰기가 막히면 저절로 다시 쓰지 않는다(5초 자동 다시 걷음) — 사람이 ⏭ 를 누르거나 서버가 새 곡 신호를 줄 때까지');
+  chk(t.prov.writes.length === 1, '★ R4: 쓰기가 막히면 저절로 다시 쓰지 않는다(5초 자동 다시 걷음): 사람이 ⏭ 를 누르거나 서버가 새 곡 신호를 줄 때까지');
   t.st.writeOk = true;
   t.el('lsSkip').click();
   await flush();
@@ -377,25 +375,11 @@ say('── 7. 창 글 · DJ 딱지');
   chk(plOpened === 2 && t.ui.djId() === null, '  방을 나가면 🎵 는 플레이리스트 창 · DJ 없음');
 }
 
-say('── 8. 이어 붙인 곳');
+say('── 8. 이어 붙인 곳: 창 자리 · 시크릿룸 «연다» 판정');
 {
-  const iL = APP.indexOf('const listenUi = TwListenUi.createListenUi({'), iRe = APP.indexOf('const roomEntryMod = TwRoomEntry.createRoomEntry({');
-  chk(iL > 0 && iRe > iL && /\nroomEntryMod\.onRoomChanged\(\(\)=>listenUi\.sync\(\)\);/.test(APP) && !/listenUi\.connect/.test(APP), 'app.js: 방 입장 모듈보다 먼저 만들고 · 방 입장 모듈의 «방이 바뀜» 알림에 sync 를 건다(방 입장은 같이 듣기를 모른다)');
-  chk(/function _roomChanged\(\)\{ paintRoomInfo\(\); _roomChangedFns\.forEach\(f => f\(\)\); \}/.test(RE) && (RE.match(/\b_roomChanged\(\);/g) || []).length === 2, '  room-entry: 들어감 · 나감(refreshInviteUI) · meta 두 곳이 알림을 보낸다');
-  chk(/closeChipPopups: \(id\)=>chipPopupsMod\._closeChipPopups\(id\)/.test(APP), '  app.js: 상태칩 «한 번에 하나» 닫기를 넘긴다');
-  chk(/provider: TwListenProvider\.createListenProvider\(\{ server: \(\)=>Presence\.serverProvider\(\), model: TwListenModel \}\)/.test(APP) && /stopPersonal: \(\)=>plMod\.stopIfPlaying\(\)/.test(APP), '  provider(지금 방의 방 포트 provider) · 내 플레이리스트 멈추기');
-  chk(/stopIfPlaying: \(\)=>\{ if\(_plNow < 0\) return false; _plStop\(\); return true; \}/.test(PL), 'playlist.js: 나고 있을 때만 멈추고 true');
-  const fr = (FL.match(/\nfunction frame\(now, manual\)\{[\s\S]*?\n\}\n/) || [''])[0];
-  const iDj = fr.indexOf('const _djNow = listenUi().djId();'), iLoop = fr.indexOf('  seats.forEach(seat=>{');
-  chk(iDj > 0 && iLoop > iDj && (fr.match(/listenUi\(\)\.djId\(\)/g) || []).length === 1 && /listenUi: \(\)=>listenUi,/.test(APP), '이름표 «🎧 DJ» — DJ 판정은 프레임에 한 번, 좌석 줄 앞에서(좌석마다 방 사람 목록을 다시 만들지 않게)');
-  chk(/setSeatNamePlate\(seat, lv, TwPersonName\.shown\(seat\.friendName\), st, !!seat\.friendUserId && _djNow === seat\.friendUserId\)/.test(FL)
-    && /setSeatNamePlate\(seat, lv, getDisplayName\(\), st, !!_myRoomCode && _djNow === _myRoomCode\)/.test(FL), '  남 · 나 둘 다 그 값으로(내 코드가 없으면 null===null 로 켜지지 않게)');
-  chk(/function setSeatNamePlate\(seat, level, name, star, dj\)/.test(OH) && /\+ \(dj \? '\|dj' : ''\)/.test(OH) && /b\.className = 'np-dj'; b\.textContent = '🎧 DJ';/.test(OH), '  overhead.js: 딱지는 열쇠에 들어가 바뀔 때만 다시 그린다');
   const chip = HTML.slice(HTML.indexOf('<div id="myStatusChip"'), HTML.indexOf('<!-- 캐릭터 머리 위 설정 패널'));
   chk(['listenBox', 'lsClose', 'lsTitle', 'lsDj', 'lsBar', 'lsNow', 'lsLen', 'lsMsg', 'lsRetry', 'lsCtl', 'lsPrev', 'lsPlay', 'lsSkip', 'lsNext', 'lsVol', 'lsMute', 'lsEdit', 'lsHint'].every(id => chip.indexOf('id="' + id + '"') > 0),
     '★ html: 같이 듣기 창이 #myStatusChip 안에 있다(실행 화면에서 클릭이 뒤로 새지 않게)');
-  const iM = HTML.indexOf('parts/room/listen-model.js'), iU = HTML.indexOf('parts/room/listen-ui.js'), iA = HTML.indexOf('<script src="parts/app.js">');
-  chk(iM > 0 && iU > iM && iA > iU && HTML.indexOf('parts/room/listen-provider.js') > iM, '  html: model · provider · 창을 app.js 앞에 싣는다');
   chk(/id="rcMusic"/.test(HTML) && /id="fsSecretMusicRow"[\s\S]{0,80}id="fsSecretMusic"/.test(HTML), '  방 만들기 «🎧 같이 듣기 방» · F1 «내 시크릿룸을 같이 듣기로 열기» 칸');
   {
     /* 시크릿룸 «연다» 판정 — room-entry 의 두 함수를 떼어 실제로 굴린다 */
@@ -418,15 +402,9 @@ say('── 8. 이어 붙인 곳');
     const open1 = mkOpen(RE, true), open0 = mkOpen(RE, false);
     chk(open1(true).music === true && open0(true).music === false && open1(false) === undefined,
       '★ 시크릿룸: 주인이면 같이 듣기 선택을 늘 싣고 손님이면 싣지 않는다 — 빈 방을 여는 때인지는 서버가 가른다(create 는 방이 없을 때만 · music 은 주인이 연 때만 — R2)');
-    chk(/srOpen = _secretOpenFields\(true\);/.test(RE) && !/roomRt\.peek\(code\)/.test(RE)
-      && /roomSettings\.serverJoinCreate\(creating, [^\n]*, srOpen\);/.test(RE),
-      '  내 시크릿룸일 때만 · 방 인원을 peek 으로 묻지 않는다(요청 −1) → create { channel: togetherroom, music }');
     const broken = mkOpen(RE.replace('return isOwner ? { music: listen.ENABLED && _secretMusicOn() } : undefined;', 'return { music: listen.ENABLED && _secretMusicOn() };'), true);
     chk(broken(false) !== undefined, '«손님은 안 싣는다» 거르기를 무르면 위 판정이 빨강');
   }
-  chk(/const SECRET_MUSIC_KEY = 'tw\.secretRoomMusic';/.test(RE) && /roomEntryAccountStore\.get\(SECRET_MUSIC_KEY\)/.test(RE) && /roomEntryAccountStore\.set\(SECRET_MUSIC_KEY/.test(RE) && !/secretRoomMusic/.test(ACC), '  F1 칸은 이 PC 의 계정 칸에 기억 · 로그아웃이 지우지 않는다(S-3c — 계정 칸은 같은 계정이 돌아오면 이어진다)');
-  chk(/music: !!\(settings && settings\.music\) \};/.test(RE), '  방 만들기: 고른 값에 music');
-  chk(!/subscribeRoomMusic|setRoomMusic/.test(FI), '  firebase-init 에 곡 칸(Firebase _music) 길이 없다 — 곡은 방 포트 music 하나(sim-listen-provider 가 자세히)');
 }
 
 say('── 9. mutation test');

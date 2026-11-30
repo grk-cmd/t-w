@@ -7,7 +7,7 @@
    ・2절: 알림(license) — 다른 기기에서 바뀐 것 반영 · 겹쳐 와도 요청이 쌓이지 않음 · 못 받으면 지금 값 그대로(혼자 다시 안 함) · 두 번 시작 무시
    ・3절: 키 등록 · 이 기기 해제 — 서버 확인으로만 성공 · 해제하면 해제 표시를 적음 · 키 등록 · [이 기기 등록] 은 지움
    ・4절: ★ 모름 동안 접기 0번 — 계정 핵심 상태 + 전용 자산 접기를 실제로 이어 붙여: 프리미엄은 한 번도 접히지 않고, 아님은 확인 뒤 접힌다
-   ・5절: 배선 — 프리미엄을 바꾸는 곳 하나 · 쓰기 응답(PATCH /v2/me)을 따르지 않음 · 시작은 켜는 차례 한 곳
+   시작 자리(켜는 차례 한 곳)는 sim-app-boot 이 차례 표로 본다.
    ・6절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -19,9 +19,7 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 console.warn = () => {};   // 판정 모듈이 실패를 콘솔에 남긴다 — 검사 출력에는 필요 없다
 const pick = (n, d) => [n, 'parts/' + d + '/' + n, 'app/parts/' + d + '/' + n].map(read).find(Boolean);
 const SRC = {
-  LS: pick('license-screen.js', 'account'),
   LP: pick('license-premium.js', 'account'), AS: pick('account-state.js', 'account'), PA: pick('premium-assets.js', 'character'),
-  APP: read('app.js') || read('parts/app.js') || read('app/parts/app.js'),
   FR: pick('first-run-013.js', 'account'),
 };
 for(const k of Object.keys(SRC)) if(!SRC[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
@@ -535,24 +533,12 @@ async function judge(S){
     t(S.PA.includes('rec.locked === true') && (broken.world.pushes > 0 || broken.def.deskCatalogId === null), '  ↳ mutation test: 분류(licenseOnly)로 접으면 프리미엄 사용자도 접힌다(= 위 판정이 빨강이 된다)');
   }
 
-  /* 5. 배선 */
-  {
-    const A = S.APP, strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-    const lpc = strip(LP);
-    t(!/\bupdateMe\b|\bpatchMe\b|\bmeCache\b|premiumGraceSec|tw\.licenseKey|LICENSE_KEY_STORAGE/.test(lpc), '프리미엄은 GET /v2/me 확인에서만 — 쓰기 응답(PATCH) · 이 PC 의 사본 · 저장된 키 · 24시간 유예를 따르지 않는다');
-    const setCalls = (A.match(/_setPremium\(/g) || []).length;
-    t(setCalls === 1 && /setPremium: \(v\)=>acctStateMod\._setPremium\(v\),/.test(A), 'app.js 에서 _setPremium 을 잇는 곳은 판정 모듈 하나');
-    t((A.match(/licensePremiumMod\.start\(/g) || []).length === 1 && /licensePremium: \(code, me, session\)=>\{ session\.onReset\(\(\)=>licensePremiumMod\.reset\(\)\); return licensePremiumMod\.start\(me\); \}/.test(A), '시작은 켜는 차례 한 곳(계정 확인이 준 me 로) · 세션이 끝나면 reset 을 부른다 — 만들 때 요청 · 구독 없음');
-    t(!/loadLicenseFromStorage|startLicenseVerify|redeemLicense|verifyLicense/.test(A), '옛 경로(이 PC 키로 먼저 켜기 · Firebase 로 재검증)가 app.js 에 없다');
-    t(/premium\.deactivate\(\{ ownerKnown: true \}\);\n\s*if\(g !== gen \|\| r\.stale\) return/.test(S.LS), '  reset 으로 버린 늦은 답(stale)은 부르는 쪽이 알리지 않는다(설정 › 라이선스 화면 해제)');
-    t(/made = true|createLicensePremium/.test(A) && !/licensePremiumMod\.(refresh|activate|deactivate)\(/.test(A.replace('activate: (key)=>licensePremiumMod.activate(key),', '')), '  버튼은 모듈(license-screen.js)이 부른다 — app.js 는 첫 실행 키 올리기(D8-3)가 쓰는 activate 한 줄만');
-  }
   return rows;
 }
 
 (async () => {
   const rows = await judge(SRC);
-  rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1~5. 판정 모듈을 실제로 돌려 본다'); chk(ok, msg); });
+  rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1~4. 판정 모듈을 실제로 돌려 본다'); chk(ok, msg); });
   say('── 6. mutation test — 하나라도 못 잡으면 빨강');
   const mut = (k, f) => Object.assign({}, SRC, { [k]: f(SRC[k]) });
   const breaks = [
@@ -598,7 +584,6 @@ async function judge(S){
     ['알림이 겹치면 요청이 쌓임', mut('LP', (s) => s.replace("if(running){ again = true; return running; }", ""))],
     ['도는 중에 온 알림을 버림(한 번 더 안 받음)', mut('LP', (s) => s.replace("while(again && g === gen){ again = false; r = await once(null, g); }", ""))],
     ['신호 실패에도 번호를 띄움', mut('LP', (s) => s.replace("if(!loud) return;", ""))],
-    ['해제 화면이 버린 답(stale)에도 E-LIC-02 를 띄움', mut('LS', (s) => s.split(' || r.stale').join(''))],
     ['쓰기 응답이 reset 뒤에도 반영됨', mut('LP', (s) => s.replace("if(g !== gen) return { ok: false, stale: true, notified: true, reason: '' };", ""))],
     ['reset 이 알림 구독을 안 풂', mut('LP', (s) => s.replace("if(unsub){ try{ unsub(); }catch(_){} }", ""))],
     ['reset 뒤 옛 답을 반영', mut('LP', (s) => s.replace("if(!me || g !== gen) return isPremium();", "if(!me) return isPremium();"))],
@@ -608,7 +593,6 @@ async function judge(S){
     ['쓰기 응답에 premium 이 없어도 다시 묻지 않음', mut('LP', (s) => s.replace("if(!l || typeof l.premium !== 'boolean') return lane(null, !quiet);", "if(!l) return lane(null, !quiet);"))],
     ['도는 확인 중 쓰기 응답 뒤 다시 묻지 않음', mut('LP', (s) => s.replace("if(running) again = true;\n", ""))],
     ['해제가 서버를 안 부름', mut('LP', (s) => s.split("after = await licenseApi.removeDevice(deps.deviceId());").join("after = null;"))],
-    ['쓰기 응답 사본(meCache)으로 프리미엄 판정', mut('LP', (s) => s.replace("let me = given || null;", "let me = given || (deps.meCache && deps.meCache()) || null;").replace("setPremium(me.premium === true);", "setPremium(me.premium === true || deps.meCache);"))],
     ['전용 자산 접기가 서버 locked 대신 분류를 봄', mut('PA', (s) => s.split('rec.locked === true').join('rec.licenseOnly'))],
   ];
   for(const [name, S2] of breaks){

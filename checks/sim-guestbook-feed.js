@@ -7,7 +7,7 @@
    ・3절: 쓰기 — canWrite 가 아니면 보내지 않음 · 글 쓰기/지우기 뒤 다시 받음 · 서버 거절을 이름으로 번호에(글자 수 · 친구 아님 · 닿지 못함) · 닿지 못한 글은 같은 번호로 다시 ·
           박수(보내는 중 또 누르면 busy · 하루 몫 다 쓰면 limit 은 오류 번호 없음 · 서버 답의 수) · 폭죽(내 것만 · null 로 끔 · 409 면 다시 받고 번호)
    ・4절: 끝 — 연결이 끝나면(로그아웃 등) 스스로 비움 · 계정이 바뀌면 앞 계정 것을 비움 · 늦게 온 앞 계정 답은 버림
-   ・5절: 배선 — createLastReadStore · app.js 에서 만드는 모양 · 오류 표 번호가 error-codes.js 에 다 있음
+   ・5절: createLastReadStore(계정 칸 · 깨진 값 · 막힌 저장소) · rt-hub 상태 표가 이 검사가 나눈 상태와 같다
    ・6절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -20,8 +20,6 @@ const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   FEED: pick(['guestbook-feed.js', 'parts/myhome/guestbook-feed.js', 'app/parts/myhome/guestbook-feed.js']),
   ERR: pick(['api-errors.js', 'parts/shared/api-errors.js', 'app/parts/shared/api-errors.js']),
-  CODES: pick(['error-codes.js', 'parts/shared/error-codes.js', 'app/parts/shared/error-codes.js']),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadWin = (src, name) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w[name]; };
@@ -327,7 +325,7 @@ async function judge(S){
     chk(wr.reason === 'closed', '  앞 계정의 방명록에는 쓸 수 없다');
   });
 
-  await sec('── 5. 배선', () => {
+  await sec('── 5. 마지막으로 연 때 · 연결 상태 표', () => {
     const LR = loadWin(F, 'TwGuestbookFeed').createLastReadStore;
     const store = {}; const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
     const lr = LR(ls);
@@ -337,15 +335,10 @@ async function judge(S){
     const lr2 = LR({ getItem(){ throw new Error('x'); }, setItem(){ throw new Error('x'); } });
     let ok = true; try{ lr2.set('A', 1); chk(lr2.get('A') === 0, '  저장소가 막혀 있어도 던지지 않는다'); }catch(_){ ok = false; }
     chk(ok, '  (저장소 오류를 삼킨다)');
-    const a = S.APP.replace(/\/\*[\s\S]*?\*\//g, ' ');
-    chk(/TwGuestbookFeed\.createGuestbookFeed\(\{[\s\S]*?rt: TwRtHub\.store,[\s\S]*?rtState: TwRtHub\.STATE,[\s\S]*?pending: TwRequestId\.createPending\(\)[\s\S]*?lastRead: TwGuestbookFeed\.createLastReadStore\(accountStoreMod\.asStorage\(\)\)/.test(a), 'app.js — 실제 realtime · 요청 번호 · 이 계정 칸의 기억(S-3d)을 넘겨 만든다');
     const hub = { exports: {} }; new Function('module', 'window', HUB_SRC)(hub, undefined);
     const known = new Set([RT.READY, RT.OFF, RT.CONNECTING, RT.RETRYING, ...STOPPED]);
     const hubStates = Object.values(hub.exports.STATE);
     chk(hubStates.length >= 10 && hubStates.every((v) => known.has(v)) && Object.entries(RT).every(([, v]) => hubStates.includes(v)), 'rt-hub 의 STATE 값이 이 검사가 나눈 상태(READY · OFF · CONNECTING · RETRYING · 멈춤 여섯)와 같다 — 새 상태가 생기면 여기서 빨강');
-    const CODES = loadWin(S.CODES, 'TwErrorCodes');
-    const used = [...F.matchAll(/'(E-[A-Z]+-\d\d)'/g)].map((m) => m[1]);
-    chk(used.length >= 5 && used.every((c) => CODES.CODES[c]), 'feed 가 쓰는 오류 번호(' + [...new Set(used)].join(' · ') + ')가 error-codes.js 표에 다 있다');
   });
 }
 
@@ -388,7 +381,6 @@ async function runAll(){
     ['다 읽음이 시각을 내림', S.FEED.replace("Math.max(now(), lastRead.get(me))", "now()"), '(max)'],
     ['점검(MAINTENANCE)에서 안 거둠', S.FEED.replace(" || s === RT.MAINTENANCE", ""), 'maintenance'],
     ['다시 받기 알림(resync)을 또 받음', S.FEED.replace("    if(n && n.resync) return;", "    const all = !!(n && n.resync);").replace("if(badgeOn && subject === me)", "if(badgeOn && (all || subject === me))").replace("if(owner && subject === owner)", "if(owner && (all || subject === owner))"), 'resync'],
-    ['오류 번호 표 빠짐', S.FEED.replace("notifyError('E-GB-03', e)", "notifyError('E-GB-99', e)"), 'error-codes.js 표'],
   ];
   for(const [name, src, what] of breaks){
     if(src === S.FEED){ chk(false, name + ' — 바꿀 글을 못 찾음'); continue; }

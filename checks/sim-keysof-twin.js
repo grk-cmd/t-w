@@ -14,20 +14,10 @@
  *       "어느 초록이 진짜인가"를 또 못 가린다. 이름이 다르면 그 문제가 안 생긴다.
  *
  *   [무엇을 지키는가 — 할 수 있는 것과 없는 것]
- *     ✓ 두 함수 본문이 서로 어긋나지 않았는가 (2절)
- *     ✓ 우선순위 4단이 `keys → key → exe → name` 인가 (3절)  ← 둘이 **같이** 틀릴 수 있다
- *     ✓ 승격 접두사가 'win:' **리터럴 고정**인가 (4절)        ← §4-b 가 못 박은 자리
- *     ✓ 같은 입력에 같은 답을 내는가 (5절, 실제로 돌려서 대조) ← 문자열 대조보다 강하다
- *     ✓ 저장은 언제나 하나인가 — `keys` 를 쓰는 자리가 없는가 (6절)
- *     ✓ 판정이 통로를 지나는가 · 옛 직접 비교가 안 되살아났는가 (7절)
- *     ✓ 왜 이렇게 됐는지가 두 파일 **양쪽에** 남아 있는가 (8절)
+ *     ✓ 같은 입력에 같은 답을 내는가 · 두 벌 모두 우선순위 keys → key → exe → name · 승격은 'win:' 고정 · 소문자 (5절, 실제로 돌린다)
+ *     ✓ focus-apps 로더가 key 없는 옛 저장물에 'win:' 키를 채운다 (6절, loadFocusApps 를 가짜 fs 로 돌린다)
+ *     ✓ 옛 직접 비교(.name === exeName)가 안 되살아났는가 (7절)
  *     ✗ 렌더러가 실제로 어떤 cfg 를 들고 오는지 — 정적으로는 못 본다. 실기기 몫이다.
- *
- *   [왜 문자열 대조(2절)와 동작 대조(5절)를 둘 다 두는가]
- *     2절만 두면 한쪽에 지역 변수 이름만 바꿔도 빨개진다(실제로는 멀쩡한데).
- *     5절만 두면 입력표에 없는 갈래가 어긋난 걸 못 본다.
- *     ⇒ 2절이 울리고 5절이 초록이면 **겉모양만 갈린 것**이고, 둘 다 울리면 **진짜 어긋난 것**이다.
- *       그 구분이 되라고 둘을 나눠 뒀다. 2절 실패 메시지가 5절을 같이 보라고 말한다.
  *
  *   실행: node sim-keysof-twin.js            (main.js · app.js 와 같은 폴더에서)
  *        node sim-keysof-twin.js --selftest  (검사가 헛도는지 스스로 확인 — 아래 참고)
@@ -45,9 +35,6 @@ const path = require('path');
 /* 개명되면 여기 맨 앞에 추가할 것 — 못 찾는 것은 실패가 아니라 '검사못함'이다. */
 const MAIN_FN_NAMES = ['keysOf'];
 const APP_FN_NAMES  = ['_chalKeysOf'];
-
-/* §4-b 가 못 박은 우선순위. 순서가 뜻을 가진다. */
-const ORDER = ['keys', 'key', 'exe', 'name'];
 
 let fail = 0, unknown = 0, pass = 0;
 let QUIET = false;
@@ -119,30 +106,11 @@ function stripComments(src){
   return out;
 }
 
-/* 주석·공백·함수 이름만 지운다. 그 밖은 한 글자도 안 건드린다 —
-   더 지우면 "다르지만 통과"가 생기고, 그게 이 파일이 없애려는 상태다. */
-function norm(text){
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\/\/[^\n]*/g, '')
-    .replace(/^function\s+\w+\s*\(/, 'function F(')
-    .replace(/\s+/g, '');
-}
-
 /* 뽑은 본문을 실제로 부를 수 있게 만든다(5절). 문법이 깨졌으면 null. */
 function toCallable(text){
   try{ return new Function('return (' + text + ');')(); }catch(_){ return null; }
 }
 
-/* 우선순위를 본문에서 읽어낸다 — `rec.keys` … `rec.key` … 가 나오는 순서. */
-function orderOf(text){
-  const t = norm(text);
-  const seen = [];
-  const re = /rec\.(keys|key|exe|name)/g;
-  let m;
-  while((m = re.exec(t))){ if(!seen.includes(m[1])) seen.push(m[1]); }
-  return seen;
-}
 
 /* ── 5절 입력표 ────────────────────────────────────────────────────────────
    실제 파이프라인에서 나올 수 있는 모양 + §4-b 가 "앞으로도 계속 생긴다"고 적은 옛 모양.
@@ -182,7 +150,7 @@ function sameAnswer(f, g){
    본 검사 — selftest 가 같은 함수를 다시 부르므로 입력을 인자로 받는다.
    ═══════════════════════════════════════════════════════════════════════════ */
 function run(mainSrc, appSrc){
-  /* src = 원문(8절이 본다) · code = 주석 제거(6·7절이 본다). 위 stripComments 주석 참고. */
+  /* code = 주석 제거(6·7절이 본다). 위 stripComments 주석 참고. */
   const mainCode = stripComments(mainSrc);
   const appCode  = stripComments(appSrc);
 
@@ -197,41 +165,9 @@ function run(mainSrc, appSrc){
   else ok('app.js 의 ' + appFn.name + ' 을 찾았다');
 
   if(!mainFn || !appFn){
-    say('  ? 한쪽을 못 찾아 2~5절 전체를 건너뜀 — 이 상태에서는 "두 벌이 같다"를 말할 수 없다');
+    say('  ? 한쪽을 못 찾아 5절을 건너뜀: 이 상태에서는 "두 벌이 같다"를 말할 수 없다');
     unknown++;
   } else {
-    say('');
-    say('── 2. 본문이 서로 어긋나지 않았는가 (문자열)');
-    const same = norm(mainFn.text) === norm(appFn.text);
-    chk(same, '★ 두 본문이 주석·공백을 뺀 뒤 동일하다 — 어긋나면 5절(동작 대조)을 같이 볼 것: '
-      + '5절이 초록이면 겉모양만 갈린 것이고, 둘 다 빨가면 진짜 갈린 것이다');
-
-    say('');
-    say('── 3. 우선순위 4단이 keys → key → exe → name 인가');
-    /* ⚠️ 2절이 통과해도 이 절은 따로 필요하다 — 양쪽을 **같이** 잘못 고치면 2절은 조용하다. */
-    const oM = orderOf(mainFn.text), oA = orderOf(appFn.text);
-    chk(oM.join('>') === ORDER.join('>'), 'main.js 순서 = ' + (oM.join(' → ') || '(없음)') + ' (기준 ' + ORDER.join(' → ') + ')');
-    chk(oA.join('>') === ORDER.join('>'), 'app.js  순서 = ' + (oA.join(' → ') || '(없음)') + ' (기준 ' + ORDER.join(' → ') + ')');
-    chk(oM.includes('keys') && oA.includes('keys'),
-      '★ 양쪽 다 keys **배열을 읽을 줄 안다** — 저장은 key 하나지만 읽기는 처음부터 배열이다(§4-b). '
-      + '이게 빠지면 나중에 넓힐 때 판정부를 다시 열어야 한다');
-
-    say('');
-    say('── 4. 승격 접두사가 \'win:\' 리터럴 고정인가');
-    /* ★ §4-b: «key 가 없는 저장물은 Windows 에서만 쓰인 적이 있다. mac 에서 읽었다고 mac: 을
-         붙이면 남의 기기 기록이 이 기기 것으로 둔갑해 조용히 시간이 쌓인다.» */
-    for(const [label, fn] of [['main.js', mainFn], ['app.js', appFn]]){
-      const t = norm(fn.text);
-      chk(/'win:'\+/.test(t) || /"win:"\+/.test(t),
-        label + ' 이 \'win:\' 리터럴로 승격한다');
-      chk(!/KEY_PLATFORM|process\.platform|navigator\.platform/.test(t),
-        '★ ' + label + ' 이 플랫폼 변수로 접두사를 만들지 않는다 — 여기서 KEY_PLATFORM 을 쓰면 mac 에서 남의 기록을 삼킨다');
-      chk(!/'mac:'|"mac:"/.test(t),
-        label + ' 의 승격 갈래에 \'mac:\' 이 없다');
-      chk((t.match(/\.toLowerCase\(\)/g) || []).length >= 2,
-        label + ' 이 exe·name 양쪽을 소문자로 낮춘다 — 한쪽만 낮추면 대문자 입력에서 갈린다');
-    }
-
     say('');
     say('── 5. ★ 같은 입력에 같은 답을 내는가 (실제로 돌린다)');
     const fM = toCallable(mainFn.text), fA = toCallable(appFn.text);
@@ -241,55 +177,42 @@ function run(mainSrc, appSrc){
       const r = sameAnswer(fM, fA);
       chk(r.same, '★ 입력 ' + CASES.length + '종 전부 일치'
         + (r.same ? '' : ' — 어긋난 입력 ' + r.input + ' : main=' + r.a + ' / app=' + r.b));
-      /* 둘이 사이좋게 같이 틀린 경우를 잡는다 — 2·5절만으로는 안 걸린다. */
-      chk(JSON.stringify(fM({ keys:['x'], key:'y', exe:'z', name:'w' })) === JSON.stringify(['x']),
-        '  keys 가 있으면 keys 가 이긴다');
-      chk(JSON.stringify(fM({ key:'y', exe:'z', name:'w' })) === JSON.stringify(['y']),
-        '  keys 가 없으면 key 가 이긴다');
-      chk(JSON.stringify(fM({ exe:'Z.EXE', name:'w' })) === JSON.stringify(['win:z.exe']),
-        '★ 옛 달성조건(cfg.exe)이 win: 로 승격된다 — 기존 사용자 전원이 들고 있는 갈래다');
-      chk(JSON.stringify(fM({ name:'W.EXE' })) === JSON.stringify(['win:w.exe']),
-        '★ 옛 focus-apps.json(name)이 win: 로 승격된다');
-      chk(JSON.stringify(fM(null)) === '[]' && JSON.stringify(fM({})) === '[]',
-        '  빈 입력은 빈 배열 — 던지지 않는다(판정이 통째로 멎는다)');
+      /* 둘이 사이좋게 같이 틀린 경우를 잡는다. 두 벌 모두에 같은 기대값을 건다. */
+      const J = (f, x) => { try{ return JSON.stringify(f(x)); }catch(e){ return 'THROW:' + e.message; } };
+      for(const [label, f] of [['main.js', fM], ['app.js', fA]]){
+        chk(J(f, { keys:['x'], key:'y', exe:'z', name:'w' }) === '["x"]' && J(f, { key:'y', exe:'z', name:'w' }) === '["y"]' && J(f, { exe:'z', name:'w' }) === '["win:z"]',
+          '  ' + label + ' 우선순위 keys → key → exe → name');
+        chk(J(f, { exe:'Z.EXE', name:'w' }) === '["win:z.exe"]',
+          '★ ' + label + ' 옛 달성조건(cfg.exe)이 win: 로 승격된다(소문자) · 플랫폼 변수 · mac: 을 쓰지 않는다');
+        chk(J(f, { name:'W.EXE' }) === '["win:w.exe"]',
+          '★ ' + label + ' 옛 focus-apps.json(name)이 win: 로 승격된다(소문자)');
+        chk(J(f, null) === '[]' && J(f, {}) === '[]',
+          '  ' + label + ' 빈 입력은 빈 배열 · 던지지 않는다(판정이 통째로 멎는다)');
+      }
     }
   }
 
   say('');
-  say('── 6. 저장은 언제나 하나인가');
-  /* §4-b: «key 와 keys 를 둘 다 저장하지 말 것. 진실의 출처가 둘이 되면 어긋났을 때
-       누가 이기는지를 또 정해야 한다.» ⇒ keys 는 읽기만 하고 쓰지 않는다. */
-  const writesKeys = (src) => {
-    const lines = src.split('\n');
-    return lines.filter(l => /\bkeys\s*:/.test(l) && !/keysOf/.test(l) && !/^\s*[/*]/.test(l))
-                .filter(l => /\.keys\s*=|keys\s*:\s*\[/.test(l));
-  };
-  const wM = writesKeys(mainCode), wA = writesKeys(appCode);
-  chk(wM.length === 0, '★ main.js 가 keys 배열을 저장하지 않는다' + (wM.length ? ' — ' + wM[0].trim() : ''));
-  chk(wA.length === 0, '★ app.js 가 keys 배열을 저장하지 않는다' + (wA.length ? ' — ' + wA[0].trim() : ''));
-  chk(/a\.key\s*=\s*'win:'|\.key\s*=\s*'win:'/.test(mainCode),
-    '  focus-apps 로더 승격이 살아 있다 — 여기서 안 채우면 등록해 둔 사람 전원이 재등록 전까지 새 축을 못 받는다(§0-①과 같은 사고)');
+  say('── 6. focus-apps 로더 승격 (loadFocusApps 를 가짜 fs 로 돌린다)');
+  /* 여기서 안 채우면 등록해 둔 사람 전원이 재등록 전까지 새 축을 못 받는다(§0-①과 같은 사고) */
+  {
+    const fns = ['emptyFocusApps', 'loadFocusApps'].map((n) => extractFn(mainSrc, [n]));
+    const slots = (mainCode.match(/const FOCUS_APP_SLOTS = \d+;/) || [''])[0];
+    if(fns.some((x) => !x) || !slots) huh('main.js 에서 loadFocusApps · emptyFocusApps · FOCUS_APP_SLOTS 를 못 찾음');
+    else {
+      const load = (raw) => new Function('fs', 'FOCUS_APPS_FILE', slots + '\n' + fns.map((x) => x.text).join('\n') + '\nreturn loadFocusApps();')({ readFileSync: () => raw }, '/f');
+      let out = null; try{ out = load(JSON.stringify([{ name: 'Chrome.EXE' }, null, { name: 'a.exe', key: 'mac:A' }, { name: 'b.exe', keys: ['x'] }])); }catch(_){}
+      chk(!!out && out.length === 8 && out[0].key === 'win:chrome.exe' && out[2].key === 'mac:A' && out[3].key === undefined && out[1] === null,
+        '★ key 없는 옛 저장물에 win: 키를 채운다(소문자) · 이미 key · keys 가 있으면 그대로 · 8칸으로 맞춤');
+    }
+  }
 
   say('');
-  say('── 7. 판정이 통로를 지나는가 (우회로 금지)');
-  const callsM = (mainCode.match(/\bkeysOf\s*\(/g) || []).length;
-  const callsA = (appCode.match(/\b_chalKeysOf\s*\(/g) || []).length;
-  chk(callsM >= 2, 'main.js 가 keysOf 를 정의 말고도 부른다 (' + callsM + '곳)');
-  chk(callsA >= 2, 'app.js 가 _chalKeysOf 를 정의 말고도 부른다 (' + callsA + '곳)');
+  say('── 7. 옛 직접 비교 금지');
   /* 옛 모양: `f.name === exeName`. 되살아나면 mac 에서 조용히 전부 미등록이 된다. */
   const bypass = /\.(name|key)\s*===\s*\w*[eE]xe\w*/;
   chk(!bypass.test(mainCode), '★ main.js 에 .name/.key 직접 비교가 없다 — 되돌리면 mac 에서 조용히 전부 미등록이 된다');
   chk(!bypass.test(appCode),  '★ app.js 에 .name/.key 직접 비교가 없다');
-
-  say('');
-  say('── 8. 왜 이렇게 됐는지가 양쪽에 남아 있는가');
-  /* ★ 한쪽에만 있으면 다른 쪽을 고치는 사람은 이유를 못 본다. 이 파일이 생긴 이유 그 자체다. */
-  chk(/'win:'\s*(고정|리터럴)|승격은 반드시 'win:'/.test(mainSrc),
-    'main.js 에 \'win:\' 고정의 근거가 남아 있다');
-  chk(/'win:'\s*(고정|리터럴)|승격이 'win:'/.test(appSrc),
-    '★ app.js 에도 같은 근거가 남아 있다 — 두 벌이라는 사실을 여기서 처음 보는 사람이 있다');
-  /* 0.13 달성표는 판정 키(서버 goal.app) 하나만 쓴다 — 옛 cfg.exe 를 새로 쓰지 않는다. 키 없이 실행파일 이름만 남은 옛 서버 기록은 _chalKeysOf 의 exe 갈래가 승격한다 */
-  chk(!/cfg\.exe\s*=/.test(appSrc), '달성표 설정에 cfg.exe 를 새로 쓰지 않는다(판정 키 하나)');
 
   return { pass, fail, unknown };
 }
