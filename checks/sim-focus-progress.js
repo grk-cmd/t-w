@@ -399,8 +399,18 @@ async function judge(S){
   W.mod.focusEnded(); chk(W.accrues.length === 2, '  31초는 60초가 안 돼 집중 끝에도 안 보냄');
   W.mod.flushPending(); await flush(); await flush();
   chk(W.accrues.length === 3 && W.accrues[2].room === null && W.accrues[2].n === 31, '  로그아웃 올리기는 보내는 순간의 곳 — 방 밖이면 /v2/me');
-  { const W2 = await world(S).up(0); W2.room = 'SCRT-AB12'; W2.add(30); W2.room = 'SCRT-ZZ99'; W2.add(30);
-    chk(W2.accrues.length === 1 && W2.accrues[0].room === 'SCRT-ZZ99' && W2.accrues[0].n === 60, '시크릿룸을 옮기면 따로 보내지 않고 보내는 순간의 방으로'); }
+  { const W2 = await world(S).up(0); W2.room = 'SCRT-AB12'; W2.add(30); W2.room = 'SCRT-ZZ99'; W2.add(60);
+    chk(W2.accrues.length === 1 && W2.accrues[0].room === null && W2.accrues[0].n === 30, '시크릿룸을 바로 옮기면 앞 방 몫(30초)은 새 방에 섞지 않고 /v2/me 로');
+    await W2.ok(W2.accrues[0], okAcc(30, 30)); await flush();
+    chk(W2.accrues.length === 2 && W2.accrues[1].room === 'SCRT-ZZ99' && W2.accrues[1].n === 60, '  새 방에서 쌓은 60초는 새 방으로'); }
+  { const W9 = await world(S).up(0); W9.add(20); W9.room = 'SCRT-AB12'; W9.add(1);
+    await W9.ok(W9.accrues[0], { status: 'failed', err: new Error('x') }); W9.add(30);
+    W9.mod.flushPending(); await flush(); await W9.ok(W9.accrues[1], okAcc(20, 20)); await flush();
+    chk(W9.accrues.length === 3 && W9.accrues[1].room === null && W9.accrues[2].room === 'SCRT-AB12' && W9.accrues[2].n === 31, '로그아웃 올리기는 방 밖 몫 뒤 남은 방 몫(60초 미만)까지 이어 보낸다'); }
+  { const W10 = await world(S).up(0); W10.room = 'SCRT-AB12'; W10.add(5); W10.reset();
+    W10.store.set('tw.focusPendingSec', '40'); W10.start('uBBBBBBBB2'); await W10.ok(W10.gets[1], prog(0)); await flush();
+    const n0 = W10.accrues.length; W10.add(1);
+    chk(W10.accrues.filter((a) => a.room !== null).length === 0, '계정이 바뀐 뒤 새 계정의 되살린 몫은 앞 계정이 있던 방으로 가지 않는다'); }
   { const W3 = await world(S).up(0); W3.room = 'SCRT-AB12'; W3.add(60); W3.add(10);
     W3.mod.flushPending(); await flush(); await W3.ok(W3.accrues[0], okAcc(60, 60)); await flush();
     chk(W3.accrues.length === 2 && W3.accrues.every((a) => a.room === 'SCRT-AB12'), '  한 줄 규칙 — 보내는 중에 쌓인 방 몫도 같은 방으로'); }
@@ -453,7 +463,7 @@ async function judge(S){
     ['MOD', "    if(busy){ again = true; return running; }", "    if(false){ again = true; return running; }", '한 줄(busy)을 빼서 보내는 중에 또 보냄'],
     ['MOD', "            pendingRaw = Math.max(0, pendingRaw - sent);", "            pendingRaw = 0;", '남은 몫 셈을 = 0 으로'],
     ['MOD', "            pendingRaw = Math.max(0, pendingRaw - sent);", "            pendingRaw = Math.max(0, pendingRaw - (r.acceptedSec || sent));", '받아 주지 않은 몫을 안 버리고 남김'],
-    ['MOD', "        }while(unsent() > 0 && (again || (wasOutside && roomPart() >= ROOM_SEND_STEP_SEC)));", "        }while(false);", 'again 을 지움(끝난 뒤 한 번 더가 없음)'],
+    ['MOD', "        }while(unsent() > 0 && (again || (wasOutside && (draining || roomPart() >= ROOM_SEND_STEP_SEC))));", "        }while(false);", 'again 을 지움(끝난 뒤 한 번 더가 없음)'],
     ['MOD', "          if(g !== gen) return;\n          if(r.status === 'ok'){", "          if(r.status === 'ok'){", '올리기 답에서 gen 확인을 뺌(늦은 답이 새 계정을 바꿈)'],
     ['LS', "        if(g !== gen) return 'skipped';\n        val = v;", "        val = v;", '받기 답에서 gen 확인을 뺌(받기 틀)'],
     ['MOD', "const SEND_STEP_SEC = 600; ", "const SEND_STEP_SEC = 500; ", '보내는 칸을 600 이 아닌 값으로'],
@@ -495,6 +505,8 @@ async function judge(S){
     ['MOD', "      ? Math.floor(roomPart() / ROOM_SEND_STEP_SEC) > Math.floor(beforeRoom / ROOM_SEND_STEP_SEC)", "      ? Math.floor(roomPart() / SEND_STEP_SEC) > Math.floor(beforeRoom / SEND_STEP_SEC)", '방 안에서도 600초 칸(방 기록이 10분 늦음)'],
     ['MOD', "            if(to === null) outsideRaw = Math.max(0, outsideRaw - sent);", "", '보낸 방 밖 몫을 안 뺌(같은 초를 또 /v2/me 로)'],
     ['MOD', "      const r = await focusApi.accrue(code, part);", "      const r = await focusApi.accrue(code, part, accrualRoom());", '옛 누적을 방으로 보냄'],
+    ['MOD', "    if(here && lastRoom && here !== lastRoom) outsideRaw = pendingRaw;", "", '방을 바로 옮기면 앞 방 몫이 새 방에 섞임'],
+    ['MOD', "(draining || roomPart() >= ROOM_SEND_STEP_SEC)", "(roomPart() >= ROOM_SEND_STEP_SEC)", '로그아웃 때 남은 방 몫을 못 보냄'],
   ];
   const caught = [];
   for(const [where, from, to, what] of BREAKS){

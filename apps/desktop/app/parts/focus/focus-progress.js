@@ -70,6 +70,7 @@ function createFocusProgress(deps){
   let busy = false, again = false, running = null;
   let outsideRaw = 0;                // pendingRaw 중 방 밖 몫(늘 /v2/me 로) — 방 밖에서 쌓은 초 · 켤 때 되살린 몫
   let lastRoom = null;               // 앞 초의 accrualRoom() — 방에 들어가는 순간을 알아본다
+  let draining = false;              // 로그아웃 · 앱 끄기 올리기 — 방 밖 몫 뒤 남은 방 몫까지 이어 보낸다
   let failShown = false;             // E-FOCUS-02 를 이미 띄웠다(이어지는 실패는 안 띄움 · 성공하면 풀림)
   let blocked = null;                // 켜는 차례가 시작을 못 했다(app-boot) — 그 까닭을 다시 알리는 함수. [다시 시도] 가 부른다
   let starBusy = false, starAgain = false, starWant = null;   // 별 색 — 보이는 값(starWant)과 서버가 확인한 값(p.starColor)
@@ -156,7 +157,7 @@ function createFocusProgress(deps){
             if(!failShown){ failShown = true; notifyError('E-FOCUS-02', r.err); }
             return;   // 미전송분 그대로 · 혼자 다시 보내지 않는다
           }else return;   // stale — 계정이 바뀌는 중이거나 읽기 전
-        }while(unsent() > 0 && (again || (wasOutside && roomPart() >= ROOM_SEND_STEP_SEC)));   // 방 밖 몫을 보낸 뒤 방 몫이 칸을 넘었으면 이어서
+        }while(unsent() > 0 && (again || (wasOutside && (draining || roomPart() >= ROOM_SEND_STEP_SEC))));   // 방 밖 몫을 보낸 뒤 방 몫이 칸을 넘었으면 이어서
       }finally{
         if(g === gen){ busy = false; again = false; running = null; }
       }
@@ -170,6 +171,7 @@ function createFocusProgress(deps){
     if(!started || !(sec > 0)) return;
     const here = accrualRoom();
     const entered = !!here && !lastRoom;
+    if(here && lastRoom && here !== lastRoom) outsideRaw = pendingRaw;   // 시크릿룸을 바로 옮겼다 — 앞 방 몫은 새 방 기록에 섞지 않고 /v2/me 로
     lastRoom = here;
     const before = pendingRaw, beforeRoom = roomPart();
     pendingRaw += sec;
@@ -204,7 +206,8 @@ function createFocusProgress(deps){
   async function flushPending(){
     if(!started) return;
     await settled();
-    await send();
+    draining = true;
+    try{ await send(); }finally{ draining = false; }
   }
   /* 0.13 첫 실행 — 옛 PC 누적의 «올리지 않은 몫» 을 한 번 올린다(first-run-013.js). 받아 주는 양은 서버가 자른다 */
   async function legacyAccrue(sec){
