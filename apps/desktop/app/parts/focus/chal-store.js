@@ -90,11 +90,53 @@ function ruleItems(cfg, dayIdx0){
 }
 const keyOfApp = (a) => { const s = String(a || ''); return !s ? '' : (s.includes(':') ? s : 'win:' + s.toLowerCase()); };   // 옛 기록은 실행파일 이름만 — 판정 키로 올린다
 
-/* 서버 목표 → 화면 { kind, cfg }. cfg 모양은 설정 화면이 쓰는 것: focus { key, label, hours } · repeat { text, times, gap } · rule { rules: [[줄…]…] }(그 단계 칸 수만큼) */
+/* 🎯 집중 목표의 앱: 판정 키는 PC `win:…` · `mac:…`, 폰 · 태블릿 `mobile:{앱 이름}`(폰 자동화가 보낸 이름) · `mobile:*`(폰 아무 앱).
+   APPS_MAX 는 서버 상한(ChallengeGoal.APPS_MAX · 포커싱 어플 슬롯 수)과 같다.
+   ALL_COUNTS_MOBILE: «포커싱 어플 전체» 가 폰 시간도 세는가. 지금은 아니다(PC 등록 앱만 · 폰은 따로 골라야 센다). 주인 확인 전 기본값. */
+const FOCUS_APPS = Object.freeze({ APPS_MAX: 8, KEY_MAX: 100, LABEL_MAX: 40, MOBILE_PREFIX: 'mobile:', MOBILE_ANY: 'mobile:*', ALL_COUNTS_MOBILE: false });
+const isMobileKey = (k) => String(k).startsWith(FOCUS_APPS.MOBILE_PREFIX);
+/* 화면 cfg 의 고른 앱 [{ key, label }]: 여러 개면 cfg.keys · cfg.labels(같은 차례), 옛 모양(앱 하나)이면 cfg.key · cfg.label.
+   서버로 보낼 차례: PC 앱 먼저, 폰 앱 뒤: 첫째 앱이 0.13 앱이 읽는 goal.app 이라 PC 앱이어야 옛 기기가 센다.
+   상한을 넘으면 PC 앱을 줄인다(«전체» 일 때 PC 목록은 옛 기기용 사본이라 폰 앱을 남긴다). */
+function focusPicks(c){
+  const many = Array.isArray(c.keys);
+  const keys = many ? c.keys : (c.key ? [c.key] : []);
+  const labels = many ? (Array.isArray(c.labels) ? c.labels : []) : [c.label];
+  const seen = new Set(), out = [];
+  keys.forEach((k, i) => {
+    const key = String(k || '').slice(0, FOCUS_APPS.KEY_MAX);
+    if(!key || seen.has(key)) return;
+    seen.add(key);
+    out.push({ key, label: String(labels[i] || '').slice(0, FOCUS_APPS.LABEL_MAX) });
+  });
+  const mob = out.filter((p) => isMobileKey(p.key)).slice(0, FOCUS_APPS.APPS_MAX);
+  return out.filter((p) => !isMobileKey(p.key)).slice(0, FOCUS_APPS.APPS_MAX - mob.length).concat(mob);
+}
+/* 서버 집중 목표 → 화면 cfg. apps · all 이 없으면 옛 모양(앱 하나: cfg.keys 없음) */
+function focusCfgOf(g){
+  const cfg = { key: keyOfApp(g.app), label: String(g.label || ''), hours: g.hours | 0 };
+  if(Array.isArray(g.apps)){
+    const apps = g.apps.filter((a) => a && typeof a.key === 'string' && a.key);
+    cfg.keys = apps.map((a) => keyOfApp(a.key));
+    cfg.labels = apps.map((a) => String(a.label || ''));
+  }
+  if(g.all === true) cfg.all = true;
+  return cfg;
+}
+/* 화면 cfg → 서버 집중 목표. 앱 하나 · 전체 아님이면 옛 모양 그대로(0.13 앱의 sameGoal 과 같게) */
+function focusGoalOf(c){
+  const picks = focusPicks(c), all = c.all === true, first = picks[0];
+  const g = { kind: 'FOCUS', hours: clampInt(c.hours, 1, 12, 4), app: first ? first.key : '', label: first ? first.label : '' };
+  if(all || picks.length > 1) g.apps = picks;
+  if(all) g.all = true;
+  return g;
+}
+
+/* 서버 목표 → 화면 { kind, cfg }. cfg 모양은 설정 화면이 쓰는 것: focus { key, label, hours, keys?, labels?, all? } · repeat { text, times, gap } · rule { rules: [[줄…]…] }(그 단계 칸 수만큼) */
 function uiGoal(g, phKey){
   if(!g || typeof g !== 'object') return null;
   const kind = KIND_OF_SERVER[g.kind];
-  if(kind === 'focus') return { kind, cfg: { key: keyOfApp(g.app), label: String(g.label || ''), hours: g.hours | 0 } };
+  if(kind === 'focus') return { kind, cfg: focusCfgOf(g) };
   if(kind === 'repeat') return { kind, cfg: { text: String(g.text || ''), times: g.times | 0, gap: g.intervalHours | 0 } };
   if(kind === 'rule'){
     const rules = PHASE[phKey].days.map((d) => (Array.isArray((g.rules || {})[d]) ? g.rules[d] : []).map(String).slice(0, RULE_MAX));
@@ -105,7 +147,7 @@ function uiGoal(g, phKey){
 /* 화면 { kind, cfg } → 서버 목표. 서버가 범위를 다시 본다(1~12시간 · 1~10번 · 1~8시간 간격 · 줄 24자) — 여기서는 길이만 자른다 */
 function serverGoal(kind, cfg, phKey){
   const c = cfg || {};
-  if(kind === 'focus') return { kind: 'FOCUS', hours: clampInt(c.hours, 1, 12, 4), app: String(c.key || '').slice(0, 100), label: String(c.label || '').slice(0, 40) };
+  if(kind === 'focus') return focusGoalOf(c);
   if(kind === 'repeat') return { kind: 'REPEAT', times: clampInt(c.times, 1, 10, 3), intervalHours: clampInt(c.gap, 1, 8, 2), text: String(c.text || '').trim().slice(0, 30) };
   const rules = {};
   PHASE[phKey].days.forEach((d, i) => { const rows = ruleItems(c, i).map((x) => x.slice(0, 24)); if(rows.length) rules[d] = rows; });
@@ -677,7 +719,7 @@ function createChalStore(deps){
 }
 
 const api = {
-  createChalStore, TODAY_KEY, TICK_MS, RULE_MAX, CELL, PHASE,
+  createChalStore, TODAY_KEY, TICK_MS, RULE_MAX, CELL, PHASE, FOCUS_APPS, isMobileKey,
   phaseOf, dayIdx, dowOf, addDays, mondayOf, isoWeekOfDay, weekBefore, normDay, rangeLabel, ruleItems, uiGoal, serverGoal, sameGoal, cellsOf, clampInt,
 };
 if(typeof window !== 'undefined') window.TwChalStore = api;
