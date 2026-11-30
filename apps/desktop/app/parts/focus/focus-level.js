@@ -4,7 +4,7 @@
    레벨 · 회차를 앱이 누적에서 세지 않는다 · 해금 안내 우편은 서버 알림이 한다 · 프로필(Firebase)에 레벨 · 별을 쓰지 않는다.
    ★ 📱 폰 연결은 서버 경로다 — 폰 상태는 realtime `mobileFocus`(on · app · at) 그대로, 키 만들기 · 끊기는 focus-api.js(POST · DELETE /v2/me/focus/mobile-link).
      키 원문은 만들 때 한 번만 오므로 계정 칸 tw.mobileKey 에 둔다(QR 다시 보기). 키 만들기 · 끊기는 «읽은 진척의 주인» 과 묶이므로(expectOwner) 먼저 진척을 받은 뒤에 부른다.
-   ★ 밖에서 부르는 이름: (모듈 위) lastSignalText(«마지막 신호» 한 줄 — 순수) · STAR_PALETTE · _mobileBubbleText · _mobileCleanApp · _mobileCountsHere · _mobileOn · _mobileRoomLabel · startMobile · _seatMobileApp · addFocusSeconds · focusCycleOf · formatHMS · getFocusLevel · shownFocusLevel · levelGate · tellLevelUnknown · getStarColor · lvStarStr · myFocusShow · myStarOut · setStarColor · starFromRemote — app.js 는 focusLevelMod.이름 으로 부른다.
+   ★ 밖에서 부르는 이름: (모듈 위) lastSignalText(«마지막 신호» 한 줄 — 순수) · STAR_PALETTE · _mobileBubbleText · _mobileCleanApp · _mobileCountsHere · _mobileChalState · _mobileOn · _mobileRoomLabel · startMobile · _seatMobileApp · addFocusSeconds · focusCycleOf · formatHMS · getFocusLevel · shownFocusLevel · levelGate · tellLevelUnknown · getStarColor · lvStarStr · myFocusShow · myStarOut · setStarColor · starFromRemote — app.js 는 focusLevelMod.이름 으로 부른다.
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwFocusLevel — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-focus-level.js · sim-focus-progress.js · sim-mobile-focus.js */
@@ -140,6 +140,8 @@ function _mobileOn(){
 /* 폰 시간을 이 PC 에서 쌓는가 — 폰 상태는 계정의 모든 PC 에 오므로, 폰을 연결한 PC(QR 키를 이 PC 계정 칸에 가진 PC) 한 곳에서만 쌓는다.
    PC 마다 쌓으면 PC 수만큼 곱절이 된다. 밀려난 PC 는 서버 시계를 놓아(rt-hub) _mobileOn 부터 거짓이다. */
 function _mobileCountsHere(){ return !!_mobileKey && _mobileOn(); }
+/* 👑 달성표 🎯집중이 읽는 폰 상태. linked: 이 PC 가 폰을 연결했나 · app: 마지막 신호의 앱 이름('' 이면 모름) · counting: 지금 폰 시간을 이 PC 가 세는가 */
+function _mobileChalState(){ return { linked: !!_mobileKey, app: _mobileFocus.app, counting: _mobileCountsHere() }; }
 /* 좌석이 띄울 앱 이름 — 남은 받은 값(remoteMobile), 나는 지금 판정. 자리추가 좌석은 안 띄운다. */
 function _seatMobileApp(seat){
   if(!seat) return '';
@@ -333,6 +335,7 @@ return {
   _mobileBubbleText,
   _mobileCleanApp,
   _mobileCountsHere,
+  _mobileChalState,
   _mobileOn,
   _mobileRoomLabel,
   startMobile,

@@ -2,14 +2,13 @@
    [왜] 운영 값을 앱 릴리스 없이 바꾸려고. 0.13 은 서버가 원본 — 앱은 GET /v2/config 하나만 읽는다(Firebase config 칸은 안 읽음).
    1. remote-config.js 실행 — 기본값 · 범위 밖 · 타입이 다른 값 무시 · 서버 묶음 모양 풀기 · 바뀔 때만 알림 · ready 시간 초과
    2. 읽는 차례 — API → 저장값(최소 버전 제외 · 옛 모양 저장값 무시) → 기본값 · ETag 304 · 다시 읽기 · realtime 알림 config · firebase-init 배선
-   3. 규칙 — 누구나 읽기 · 관리자만 쓰기 · 범위 · 타입 · 모르는 칸 거절 · 제보 하루 상한 100(Firebase 쪽 — 규칙을 걷는 묶음이 같이 걷는다)
+   (옛 0.12 규칙 config 칸을 보던 3절은 #1221 에서 걷었다. 0.13 은 서버가 원본이다)
    4. app.js 배선 — 박힌 상수 없음 · 사용처가 설정값 · 부팅 스위치는 첫 답을 기다림 · 화면 숫자 다시 그리기
    5. 입장 거절 문구 — 서버가 판정한 channelFull · full 의 숫자가 설정값(만들기 · 빈 방 · 시크릿룸)
    6. html — 스크립트 순서 · 기본 표시 · CSP
    7. mutation test
    [실행] 러너 스테이징(평평한 폴더) 또는 checks/ 에서. */
 'use strict';
-const { stripReadGate } = require('./sim-rules-src.js');   // 옛 앱 읽기 막기 조건을 걷고 본다(개정 375)
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const path = require('path');
@@ -21,8 +20,8 @@ const DIRS = ['.', 'parts', 'app', path.join('app', 'parts'), '..', path.join('.
 const read = (f) => { for(const d of DIRS){ try{ return fs.readFileSync(path.join(d, f), 'utf8'); }catch(_){} } return null; };
 const where = (f) => { for(const d of DIRS){ const p = path.join(d, f); if(fs.existsSync(p)) return p; } return null; };
 const RC = read('remote-config.js'), APP = _joinRenderer(read('app.js')), FI = read('firebase-init.js'),
-  HTML = read('desk-companion-prototype.html'), RULES_TXT = stripReadGate(read('firebase-database-rules.json'));
-for(const [n, v] of [['remote-config.js', RC], ['app.js', APP], ['firebase-init.js', FI], ['desk-companion-prototype.html', HTML], ['firebase-database-rules.json', RULES_TXT]]){
+  HTML = read('desk-companion-prototype.html');
+for(const [n, v] of [['remote-config.js', RC], ['app.js', APP], ['firebase-init.js', FI], ['desk-companion-prototype.html', HTML]]){
   if(!v){ say('  ? 원본 못 찾음 — ' + n); process.exit(2); }
 }
 function takeFn(src, head){
@@ -230,33 +229,6 @@ const RCM = require(path.resolve(where('remote-config.js')));
       '  ↳ 방 입장 최소 버전 — 앱이 입장 때 원격 설정을 다시 받아 따로 판정하지 않는다(서버가 join 을 version 으로 거절 — R1)');
     chk(!/window\.MAX_PEOPLE/.test(fi) && !/_capturedMeta/.test(fi), '  ↳ firebase-init 에 정원 판정이 없다(정원 · 자기 퇴장은 서버 — window.MAX_PEOPLE 안 씀)');
     chk(!/^\s*import\s/m.test(RC) && !/gstatic|getDatabase|require\(|fallbackRead/.test(strip(RC)), 'remote-config.js 는 Firebase 를 모른다(import · 비상 읽기 없음)');
-  }
-
-  say('── 3. 규칙 — 읽기 · 쓰기 · validate');
-  {
-    const R = JSON.parse(RULES_TXT).rules;
-    const cfg = R.config;
-    const ADMIN = "auth != null && root.child('admins').child(auth.uid).val() === true";
-    const run = (expr, val) => {
-      const nd = { isNumber: () => typeof val === 'number', isBoolean: () => typeof val === 'boolean', isString: () => typeof val === 'string', val: () => val, exists: () => val != null };
-      // 경로 키 형식 조건(개정 319)이 있어 경로 변수엔 정상 키를 넣는다 — 여기서 보는 것은 값 조건이다
-      const P = String.prototype; P.matches = function (re) { return re.test(String(this)); }; P.beginsWith = P.startsWith;
-      try { return Function('newData', '$date', 'return (' + expr + ');')(nd, '2026-10-17'); }
-      finally { delete P.matches; delete P.beginsWith; }
-    };
-    const rl = cfg.roomLimits, mp = cfg.roomMaxPeople, fl = cfg.flags;
-    chk(rl && rl['.read'] === true && rl['.write'] === ADMIN && rl.$other && rl.$other['.validate'] === false, 'config/roomLimits — 누구나 읽기 · 관리자만 쓰기 · 모르는 칸 거절');
-    const okL = [1, 300, 10000], badL = [0, 10001, 2.5, '300', true];
-    chk(['workingroom', 'togetherroom'].every((ch) => okL.every((v) => run(rl[ch]['.validate'], v)) && badL.every((v) => !run(rl[ch]['.validate'], v))),
-      '  ↳ 채널 둘 — 1~10000 정수만(0 · 10001 · 소수 · 문자열 · 불리언 거절)');
-    chk(mp && mp['.read'] === true && mp['.write'] === ADMIN && [2, 10, 50].every((v) => run(mp['.validate'], v)) && [1, 51, 9.5, '10', false].every((v) => !run(mp['.validate'], v)),
-      'config/roomMaxPeople — 누구나 읽기 · 관리자만 쓰기 · 2~50 정수만');
-    chk(fl && fl['.write'] === ADMIN && !('.read' in fl) && fl.$other && fl.$other['.validate'] === false, 'config/flags — 관리자만 쓰기 · 통째 읽기 없음 · 모르는 칸 거절');
-    chk(['inviteGate', 'existingSignup'].every((k) => fl[k] && fl[k]['.read'] === true && run(fl[k]['.validate'], true) && run(fl[k]['.validate'], false) && !run(fl[k]['.validate'], 'true') && !run(fl[k]['.validate'], 1)),
-      '  ↳ inviteGate · existingSignup — 누구나 읽기 · 불리언만');
-    chk(typeof cfg['.read'] === 'string' && /admins/.test(cfg['.read']) && cfg.minRoomVer['.read'] === true && cfg.bugDailyMax['.read'] === true, 'config 통째 읽기는 여전히 관리자만 · 옛 칸 그대로');
-    const bpc = R.users.$userId.bugPostCount.$date['.validate'];
-    chk(run(bpc, 100) && !run(bpc, 101) && run(bpc, 0) && /<= 100/.test(cfg.bugDailyMax['.validate']), '제보 하루 작성 수 상한 50 → 100 — config/bugDailyMax 범위(1~100)와 같다');
   }
 
   say('── 4. app.js 배선');

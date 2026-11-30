@@ -1,12 +1,11 @@
-/* sim-bug-board.js — 🐞 버그제보 게시판 검사(규칙 · 화면)
-   실행:  node sim-bug-board.js   (firebase-database-rules.json · bug-board.js · bug-api.js · bug-board-ui.js · app.js 와 같은 폴더에서)
+/* sim-bug-board.js — 🐞 버그제보 게시판 검사(화면)
+   실행:  node sim-bug-board.js   (bug-board.js · bug-api.js · bug-board-ui.js · app.js 와 같은 폴더에서)
 
    ★ 왜 이 검사가 있는가 — 0.13 에서 게시판의 원본은 서버(/v2/bugs*)다. 화면은 provider(bug-api.js — 검사 sim-bug-api.js)가 준 칸만 보고,
      실패는 갈래 · 번호로, 늦게 온 답은 버리고, 같은 쓰기를 두 번 보내지 않아야 한다. 화면을 몇 개 눌러 봐서는 «늦은 답 덮어씀» · «연타 두 번 올라감» 이 안 잡힌다.
-     컷오버 전까지 Firebase 규칙(bugBoard/*)은 그대로 배포돼 있어 §1 이 그 규칙을 계속 본다.
+     (컷오버 전 Firebase 규칙 bugBoard/* 를 보던 §1 은 컷오버가 끝나 #1221 에서 걷었다)
 
    ★ 무엇을 보는가
-     §1 규칙 — ① prv · ans/prv 읽기가 관리자/본인 조건 ② ans 쓰기가 관리자 전용 ③ list 읽기에 limitToLast 상한 ④ inbox tag 에 bug …(컷오버 전 Firebase 규칙)
      §2 bug-board.js 를 실제로 돌린다 — 입력 확인 · 공개 범위 버튼 조건 · 분류 · 상태가 서버 이름과 같다 · 안내 문구가 갈래 표를 다 덮는다
      §3 연결 — html 순서 · app.js 가 만들고 bugBadge 로 시작 · Firebase 경로(bugBoard) 걷음 · 우편함에서 글 열기
      §4 화면을 가짜 DOM · 가짜 provider 로 굴린다 — 로그인 전 · 시작(배지 한 번 · 타이머 0) · 목록 상태(받음 · 빈 · 못 받음 · 공지 실패) · 필터 gen ·
@@ -17,83 +16,20 @@
      §7 mutation test */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기(이름 없음 → «이름 없음») — 진짜 파일
-const { stripReadGate } = require('./sim-rules-src.js');   // 옛 앱 읽기 막기 조건을 걷고 본다(개정 375)
 const fs = require('fs');
 const vm = require('vm');
 const say = console.log;
 let fail = 0, quiet = false, qfail = 0;
 const chk = (ok, msg) => { if (quiet) { if (!ok) qfail++; return; } if (!ok) fail++; say((ok ? '  ✓ ' : '  ✗ ') + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'parts/support/' + f, 'parts/shared/' + f, 'parts/account/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const RULES = stripReadGate(read('firebase-database-rules.json')), BB = read('bug-board.js'), UI = read('bug-board-ui.js'), BAPI = read('bug-api.js');
+const BB = read('bug-board.js'), UI = read('bug-board-ui.js'), BAPI = read('bug-api.js');
 const AE = read('api-errors.js'), SHS = read('safe-html.js');
 /* 📩 수령함은 parts/myhome/myhome-inbox.js — 우편함에서 글 열기를 거기서 본다 */
 const MI = read('myhome-inbox.js'); if (!MI) { console.log('  ? 원본 못 찾음 — myhome-inbox.js'); process.exit(2); }
 const FB = read('firebase-init.js'), APP = read('app.js') + '\n' + MI, HTML = read('desk-companion-prototype.html'), BOOT = read('app-boot.js');
-if (!RULES || !BB || !UI || !BAPI || !AE || !SHS || !FB || !APP || !HTML || !BOOT) { say('  ? 원본 못 찾음 — 규칙 · bug-board.js · bug-api.js · bug-board-ui.js · api-errors.js · safe-html.js · firebase-init.js · app.js · app-boot.js · HTML'); process.exit(2); }
+if (!BB || !UI || !BAPI || !AE || !SHS || !FB || !APP || !HTML || !BOOT) { say('  ? 원본 못 찾음 — bug-board.js · bug-api.js · bug-board-ui.js · api-errors.js · safe-html.js · firebase-init.js · app.js · app-boot.js · HTML'); process.exit(2); }
 const loadMod = (src) => { const mod = { exports: {} }; new Function('module', 'window', src)(mod, undefined); return mod.exports; };
 const M = loadMod(BB), BLIB = loadMod(BAPI), ERRS = loadMod(AE), SH = loadMod(SHS);
-
-const rules = JSON.parse(RULES).rules;
-const at = (p) => p.split('/').reduce((o, k) => (o && o[k] !== undefined) ? o[k] : undefined, rules);
-const S = (v) => String(v == null ? '' : v);
-const ADMIN = /root\.child\('admins'\)\.child\(auth\.uid\)\.val\(\) === true/;
-
-say('§1 규칙');
-const bb = at('bugBoard') || {};
-chk(!!at('bugBoard/list') && !!at('bugBoard/prv/$authUid') && !!at('bugBoard/ans/pub/$id') && !!at('bugBoard/ans/prv/$id') && !!at('bugBoard/likes/$id/$authUid'),
-  'bugBoard 노드(list · pub · prv · ans · likes)가 있다');
-chk(bb['.read'] === undefined && at('bugBoard/prv')['.read'] === undefined, 'bugBoard · prv 전체 읽기는 열려 있지 않다');
-{
-  const r = S(at('bugBoard/prv/$authUid')['.read']);
-  chk(/auth\.uid === \$authUid/.test(r) && ADMIN.test(r) && /auth != null/.test(r), '① 비공개 글 읽기 = 본인 또는 관리자');
-  const a = S(at('bugBoard/ans/prv/$id')['.read']);
-  chk(/bugBoard\/list\/'\+\$id\+'\/authUid'\)\.val\(\) === auth\.uid/.test(a) && ADMIN.test(a), '① 비공개 답변 읽기 = 그 글의 글쓴이 또는 관리자');
-}
-for (const p of ['bugBoard/ans/pub/$id', 'bugBoard/ans/prv/$id']) {
-  const w = S(at(p)['.write']);
-  chk(ADMIN.test(w) && !/\|\|/.test(w), '② ' + p + ' 쓰기는 관리자만');
-}
-chk(S(bb['.write']) && ADMIN.test(S(bb['.write'])) && !/\|\|/.test(S(bb['.write'])), '  bugBoard 전체 쓰기도 관리자만');
-{
-  const lr = S(at('bugBoard/list')['.read']);
-  const m = lr.match(/query\.limitToLast <= (\d+)/);
-  // 앞의 서버 봇 갈래(apiBots — API 읽기 사본)를 걷고 본다: 사람은 limitToLast ≤ 20 쿼리만
-  const human = lr.replace("(auth != null && root.child('apiBots').child(auth.uid).val() === true) || (", '');
-  chk(!!m && +m[1] <= 20 && /^query\.limitToLast <= \d+ && \(/.test(human), '③ 목록 읽기는 limitToLast ≤ 20 쿼리만 (' + (m ? m[1] : '없음') + ')');
-  chk(/query\.orderByChild == 'authUid' && auth != null && query\.equalTo == auth\.uid/.test(lr), '  「내 글」 은 내 uid 로만 모아 볼 수 있다');
-  const idx = at('bugBoard/list')['.indexOn'] || [];
-  chk(['ts', 'openTs', 'nts', 'authUid'].every(k => idx.includes(k)), '  쓰는 정렬 넷에 색인이 있다');
-}
-{
-  const tag = S(at('inbox/$uid/$msgId')['.validate']);
-  chk(/matches\(\/\^\(notice\|update\|reward\|bug(\|\w+)*\)\$\/\)/.test(tag), '④ 우편함 tag 에 bug 가 있다 (없으면 알림이 조용히 실패 — 0.14 의 xmas 처럼 뒤에 더한 tag 는 괜찮다)');
-}
-{
-  const v = S(at('bugBoard/list/$id')['.validate']);
-  chk(/!newData\.child\('title'\)\.exists\(\) \|\| \(newData\.child\('title'\)\.isString\(\)/.test(v) && /title'\)\.val\(\)\.length <= 60/.test(v), '목록의 title 은 공개 · 비공개 모두 받는다(60자)');
-  /* 0.11.2 이하 앱은 비공개 글에도 실명을 보낸다 — 규칙이 «익명» 을 요구하면 그 앱의 비공개 제보가 통째로 거부된다(#116 뒤 운영에서 남).
-     사용자 대부분이 «익명» 을 보내는 앱으로 올라온 뒤 다시 넣는다(TODO: firebase-database-rules.json bugBoard/list/$id .write). */
-  chk(!/newData\.child\('name'\)\.val\(\) === '익명'/.test(S(at('bugBoard/list/$id')['.write'])),
-    '글쓴이 새 글 규칙은 아직 이름 «익명» 을 요구하지 않는다 — 옛 앱(0.11.2 이하)의 비공개 제보가 거부되지 않게');
-  chk(!!at('bugBoard/list/$id/$other') && at('bugBoard/list/$id/$other')['.validate'] === 'false', '  목록에 정해지지 않은 칸은 못 넣는다');
-  const w = S(at('bugBoard/list/$id')['.write']);
-  chk(/newData\.child\('status'\)\.val\(\) === 'new'/.test(w) && /!newData\.child\('notice'\)\.exists\(\)/.test(w), '  글쓴이는 상태 · 공지를 정하지 못한다');
-  const k = S(at('bugBoard/ans/pub/$id/$rid')['.validate']);
-  chk(k.includes("matches(/^https:\\/\\/open\\.kakao\\.com\\//)") && /length <= 300/.test(k), 'kakao 는 https://open.kakao.com/ · 300자');
-  chk(/vis'\)\.val\(\) === 'pub'/.test(k), '  비공개 글에는 공개 답변을 못 단다');
-  const ln = S(at('bugBoard/list/$id/likeN')['.write']);
-  chk(/=== \(data\.exists\(\) \? data\.val\(\) : 0\) \+ 1/.test(ln) && /likes\/'\+\$id\+'\/'\+auth\.uid\)\.val\(\) === true/.test(ln), '👍 수는 +1 만 · 내 공감 표시와 짝으로만');
-  chk(/userAuth/.test(S(at('users/$userId/bugPostCount')['.write'])) && /userAuth/.test(S(at('users/$userId/bugSeen')['.write'])), '하루 작성 수 · 본 시각은 본인만');
-  const wn = w.split('||')[0];
-  chk(/newData\.child\('ts'\)\.val\(\) === now && newData\.child\('openTs'\)\.val\(\) === now/.test(wn) && !/now \+ 60000/.test(w), '글쓴이의 새 글 ts · openTs 는 서버 시각만 (PC 시계와 무관)');
-  chk(!/contains\('운영'\)|contains\('admin'\)/.test(w), '제보 글의 이름은 따로 막지 않는다 (막는 곳은 프로필 이름)');
-  const ba = S((at('bugBoard/list/$id/byAdmin') || {})['.validate']);
-  chk(/newData\.val\(\) === true/.test(ba) && ADMIN.test(ba), '🛡 byAdmin 은 true 만 · 관리자만 넣는다');
-  const dm = at('config/bugDailyMax') || {};
-  chk(dm['.read'] === true && ADMIN.test(S(dm['.write'])) && /newData\.val\(\) >= 1 && newData\.val\(\) <= 100 && newData\.val\(\) % 1 === 0/.test(S(dm['.validate'])) && /admins/.test(S(at('config')['.read'])),
-    '하루 상한 config/bugDailyMax — 누구나 읽기 · 관리자만 쓰기 · 1~100 정수 · config 통째 읽기는 관리자만');
-}
-
 
 say('§2 bug-board.js (실행)');
 chk(M.checkPost({ vis: 'pub', cat: 'bug', title: '', body: 'x' }) === '제목을 적어 주세요' && !!M.checkPost({ vis: 'pub', cat: 'zzz', title: 't', body: 'x' })
@@ -108,10 +44,6 @@ const SERVER_CATS = ['BUG', 'UI', 'ROOM', 'CHAT', 'MYHOME', 'SUGGEST', 'ETC'], S
 chk(M.BUG_CATS.map(c => c[0].toUpperCase()).join() === SERVER_CATS.join() && M.BUG_CATS.find(c => c[0] === 'suggest')[1] === '건의', '분류 일곱 — 서버 이름과 같다 · «건의» 그대로');
 chk(Object.keys(M.BUG_STATUS).map(k => k.toUpperCase()).sort().join() === SERVER_ST.slice().sort().join() && M.BUG_STATUS.review === '검토중', '상태 여섯 — 서버 이름과 같다 · «검토중» 그대로');
 chk(M.BUG_AUTHOR_STATUS.map(x => x[0]).join('|') === 'checking|unfixed|fixed' && M.BUG_AUTHOR_STATUS.find(x => x[0] === 'fixed')[1] === '해결 완료', '글쓴이 버튼 — 확인 중 · 해결 안 됨 · 해결 완료(서버가 글쓴이에게 받는 셋)');
-{
-  const ruleCats = (S(at('bugBoard/list/$id')['.validate']).match(/cat'\)\.val\(\)\.matches\(\/\^\(([^)]*)\)\$\/\)/) || [, ''])[1].split('|');
-  chk(M.BUG_CATS.map(c => c[0]).join('|') === ruleCats.join('|'), '분류 목록이 (컷오버 전) 규칙과도 같다 (' + ruleCats.join(',') + ')');
-}
 chk(M.BUG_PAGE === 8 && M.BUG_PAGE <= BLIB.LIMIT_MAX, '한 쪽 8개(지금 화면 그대로 · 서버 limit 상한 안)');
 {
   const guideCodes = Object.keys(BLIB.ERRORS).filter(k => BLIB.ERRORS[k].action === BLIB.KIND.GUIDE || BLIB.ERRORS[k].action === BLIB.KIND.PRIVATE);

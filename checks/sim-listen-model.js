@@ -1,7 +1,8 @@
 /*
  * 🎧 같이 듣기 규칙(room/listen-model.js) 검사 — 모듈을 그대로 불러 돌린다.
  * 1. 위치 · 어긋남  2. 지금 DJ  3. 곡 끝 · 다음 곡  4. `_music` 한 줄(만들기 · 멈춤 · 다시 · 길이)  5. 하트비트 읽기
- * 6. 범위가 규칙(rooms/$room/_music)과 같다  7. mutation test
+ * 7. mutation test
+ * (옛 0.12 규칙 rooms/$room/_music 과 범위를 견주던 6절은 #1221 에서 걷었다)
  * 설계: docs/LISTEN_TOGETHER.md 2.2 · 3 · 4장
  */
 'use strict';
@@ -11,7 +12,6 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
 const SRC = need('listen-model.js');
-const RULES = JSON.parse(need('firebase-database-rules.json')).rules;
 const load = (src) => { const w = {}; new Function('window', src)(w); return w.TwListenModel; };
 /* 🎧 스위치(ENABLED)는 지금 꺼져 있다 — 규칙 시험은 «켠 글» 로 돌리고(다시 켤 때 그대로 쓰이게), 꺼진 때의 판정은 원본 그대로 본다 */
 const ON_SRC = SRC.replace('const ENABLED = false;', 'const ENABLED = true;');
@@ -71,18 +71,6 @@ chk(OFF.ENABLED === false && OFF.isMusicRoom({ music: true }) === false, '★ �
 chk(OFF.isBlockedRoom({ music: true }) === true && OFF.isBlockedRoom({ music: false }) === false && OFF.isBlockedRoom({}) === false && OFF.isBlockedRoom(null) === false && OFF.isBlockedRoom({ music: 'true' }) === false,
   '★ 스위치 끔 — 들어가면 안 되는 방 = music === true 만(보통 방 · meta 없음은 막지 않는다)');
 chk(typeof OFF.BLOCKED_TEXT === 'string' && OFF.BLOCKED_TEXT.length > 0, '  막을 때 보일 문구가 있다');
-
-say('── 6. 범위가 규칙과 같다');
-{
-  const R = RULES.rooms.$room._music;
-  chk(R.id['.validate'].indexOf(String(M.ID_RE).slice(1, -1)) >= 0, 'id 모양이 규칙과 같다');
-  chk(R.title['.validate'].indexOf('<= ' + M.TITLE_MAX) >= 0, '제목 상한이 규칙과 같다(' + M.TITLE_MAX + ')');
-  chk(R.seq['.validate'].indexOf('<= ' + M.SEQ_MAX) >= 0, '차례 상한이 규칙과 같다');
-  const need7 = (R['.validate'].match(/hasChildren\(\[([^\]]*)\]\)/) || [])[1] || '';
-  const keys = need7.split(',').map(s => s.trim().replace(/'/g, ''));
-  const made = Object.keys(M.makeMusic({ id: 'aaaaaaaaaaa' }, 'u1', T0, 0));
-  chk(keys.length === 7 && keys.every(k => made.includes(k)) && made.every(k => k in R), '★ 만든 한 줄이 규칙의 필수 칸을 다 갖고 · 규칙에 없는 칸이 없다');
-}
 
 say('── 7. mutation test');
 {

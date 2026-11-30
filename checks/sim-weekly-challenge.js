@@ -6,6 +6,7 @@
    ・4절: 누름 → store — 시작 · 수정 · 포기 · 자동 · 체크 · [다시 적기] · [보상 받기] · 실패하면 초안을 남긴다
    ・5절: 이벤트 → 알림 — 오늘 달성 · 반복 못 채움 · 보상 받음(선지급 토스트 · 정산 팝업) · 409 알림 · reset
    ・6절: 🎯집중 쌓기 — 판정 키가 맞을 때만 store 에 더한다 · 다른 플랫폼 조건 · keyAlt
+   ・6-2절: 🎯 여러 앱 · 전체 · 폰: 세는 규칙(_chalFocusCounts · «전체» 는 폰 빼고) · 고르기 화면 → store.start 의 cfg → 서버 목표(TwChalStore.serverGoal) · 이름 · 상한
    ・7절: 배선 — app.js(저장소를 만들어 넘김 · 하루 경계 연결 · 시작은 app-boot 한 곳) · html 순서 · 옛 장치(firebaseAPI · 앱 날짜 셈 · ts 최신 승)가 없음 */
 'use strict';
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));
@@ -49,7 +50,7 @@ function mkEl(tag, id){
 /* 가짜 store — 화면이 부르는 동작을 기록하고 view() 를 손으로 정한다 */
 function mkEnv(opt){
   opt = opt || {};
-  const env = { toasts: [], calls: [], popups: [], premium: opt.premium !== false, winL: {}, view: null, arcs: {}, results: {}, onChange: [], onEvent: [], idx: 4 };
+  const env = { toasts: [], calls: [], popups: [], premium: opt.premium !== false, winL: {}, view: null, arcs: {}, results: {}, onChange: [], onEvent: [], idx: 4, mob: Object.assign({ linked: false, app: '', counting: false }, opt.mob || {}) };
   env.view = Object.assign({ load: 'ready', premium: true, day: '2026-11-13', phase: 'wd', week: {}, rec: { sec: 0, done: 0, checks: {}, fail: false, posted: false }, postFailed: false, claimFailed: false, claimable: [],
     goal: null, skipped: false, active: false, auto: false, pending: null, cells: [], s: 0, r: 0, range: '', earlyGot: false, met: false, posted: false }, opt.view || {});
   const els = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? (t[k] || (t[k] = mkEl('div', k))) : undefined) });
@@ -69,12 +70,12 @@ function mkEnv(opt){
     _focusLogClamp(){ env.clamp = (env.clamp || 0) + 1; }, TwSafeHtml: globalThis.TwSafeHtml };
   ctx.window = ctx; ctx.addEventListener = () => {};
   vm.createContext(ctx);
-  vm.runInContext(STORE, ctx, { filename: 'chal-store.js' });
+  vm.runInContext(opt.storeSrc || STORE, ctx, { filename: 'chal-store.js' });
   vm.runInContext(opt.src || MOD, ctx, { filename: 'weekly-challenge.js' });
   env.ctx = ctx; env.els = els; env.store = store;
   env.mk = () => ctx.TwWeeklyChallenge.createWeeklyChallenge({
     chalStore: store, toast: (m) => env.toasts.push(m), escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), formatHMS: (s) => 'T' + s,
-    premiumOn: () => env.premium, appMode: () => 'run',
+    premiumOn: () => env.premium, appMode: () => 'run', mobileState: () => env.mob,
     premiumBlocked: (locked) => { if(env.unknown){ env.told = (env.told || 0) + 1; return 'unknown'; } if(locked) locked(); return 'locked'; }, premiumKnown: () => !env.unknown,
   });
   env.fire = (e) => env.onEvent.forEach(f => f(e));
@@ -256,10 +257,91 @@ await sec('── 6. 🎯집중 쌓기', async () => {
   chk(!e3.calls.some(c => c[0] === 'addFocusSec'), '  반복 · 규칙 목표에도 안 쌓는다');
 });
 
+await sec('── 6-2. 🎯 여러 앱 · 전체 · 폰', async () => {
+  const C = mkEnv().mk().calc, PC = (key, reg) => ({ key, isFocusedAppRegistered: reg === true });
+  const two = { keys: ['win:a.exe', 'win:b.exe'], labels: ['a', 'b'], key: 'win:a.exe', label: 'a', hours: 2 };
+  chk(C.focusCounts(two, PC('win:b.exe'), null, 'win') && C.focusCounts(two, PC('win:a.exe'), null, 'win') && !C.focusCounts(two, PC('win:c.exe'), null, 'win'), '여러 개: 고른 앱 중 하나가 앞이면 센다(시간을 합친다)');
+  chk(!C.focusCounts(two, null, null, 'win') && !C.focusCounts(two, null, 'Procreate', 'win'), '  PC 를 안 쓰는 중(null)이면 PC 앱은 안 센다 · 폰만 켜져도 안 센다');
+  const all = { all: true, keys: ['win:a.exe'], labels: ['a'], hours: 2 };
+  chk(C.focusCounts(all, PC('win:zzz.exe', true), null, 'win') && !C.focusCounts(all, PC('win:a.exe', false), null, 'win'), '전체: main 의 등록 판정(isFocusedAppRegistered · 나중에 등록한 앱도)으로 센다 · keys 사본은 판정에 안 쓴다');
+  chk(!C.focusCounts(all, { key: 'win:a.exe', isFocusedAppRegistered: true, desktop: true }, null, 'win'), '  바탕화면 · 작업표시줄은 전체여도 안 센다');
+  chk(!C.focusCounts(all, null, 'Procreate', 'win') && !C.focusCounts({ all: true, keys: [] }, null, '', 'win'), '★ «전체» 는 폰 시간을 세지 않는다(ALL_COUNTS_MOBILE 거짓 · 폰은 따로 골라야 센다)');
+  const allMob = { all: true, keys: ['win:a.exe', 'mobile:*'], labels: ['a', '폰·태블릿'] };
+  chk(C.focusCounts(allMob, null, 'Procreate', 'win') && C.focusCounts(allMob, PC('win:q.exe', true), null, 'win'), '  전체 + 폰 줄을 고르면 폰도 센다(PC 는 그대로 전체)');
+  const mobOne = { keys: ['mobile:Procreate'], labels: ['Procreate'] };
+  chk(C.focusCounts(mobOne, null, 'Procreate', 'win') && !C.focusCounts(mobOne, null, 'YouTube', 'win') && !C.focusCounts(mobOne, null, null, 'win') && !C.focusCounts(mobOne, PC('win:procreate.exe', true), null, 'win'), '폰 앱 하나: 그 폰 앱일 때만 · 이 PC 가 폰 시간을 안 세면(null) 안 센다');
+  chk(C.focusCounts({ keys: ['mobile:*'] }, null, '', 'win') && C.focusCounts({ keys: ['mobile:*'] }, null, 'X', 'mac'), '  폰 아무 앱(mobile:*): 앱 이름을 몰라도 · 플랫폼과 상관없이');
+  const mixMac = { keys: ['win:a.exe', 'mobile:*'], labels: ['a', 'p'] };
+  chk(!C.focusCounts(mixMac, PC('win:a.exe'), null, 'mac') && C.focusCounts(mixMac, null, 'X', 'mac'), '  다른 플랫폼 PC 키는 안 세도 폰 키는 센다');
+  chk(C.focusCounts({ key: 'win:chrome.exe', label: 'Chrome' }, PC('win:chrome.exe'), null, 'win') && !C.focusCounts({ key: 'win:chrome.exe' }, PC('win:x.exe'), null, 'win'), '옛 모양(key 하나)은 예전 판정 그대로');
+
+  /* 쌓기: focusTick 이 같은 규칙으로 store 에 더한다(«오늘 달성» 은 이렇게 쌓인 초로만 판정) */
+  let e = mkEnv({ view: runView({ goal: { kind: 'focus', cfg: mobOne } }), mob: { linked: true, app: 'Procreate', counting: true } });
+  let W = e.mk(); W.focusTick(null, 2);
+  chk(e.calls.filter(c => c[0] === 'addFocusSec').length === 1, '쌓기: 폰 앱을 고른 목표는 PC 를 안 써도(state null) 폰 시간을 더한다');
+  e.mob.counting = false; W.focusTick(null, 2);
+  chk(e.calls.filter(c => c[0] === 'addFocusSec').length === 1, '  폰 시간을 이 PC 가 안 세면(연결 안 한 PC · 4시간 넘음) 안 더한다');
+  e = mkEnv({ view: runView({ goal: { kind: 'focus', cfg: { all: true, keys: [], labels: [] } } }), mob: { linked: true, app: 'Procreate', counting: true } }); W = e.mk();
+  W.focusTick(null, 2); W.focusTick({ key: 'win:z.exe', isFocusedAppRegistered: true }, 1);
+  chk(e.calls.filter(c => c[0] === 'addFocusSec').length === 1 && e.calls.find(c => c[0] === 'addFocusSec')[1] === 1, '  전체 목표: 폰만 켜진 시간은 안 더하고 등록 PC 앱 시간만 더한다');
+
+  /* 이름 */
+  chk(C.focusName(two) === 'a 외 1개' && C.focusName(all) === '포커싱 어플 전체' && C.focusName(allMob) === '포커싱 어플 전체 외 1개' && C.focusName({ key: 'win:chrome.exe', label: 'Chrome' }) === 'Chrome', '이름: «첫째 외 n개» · «포커싱 어플 전체» · 옛 모양은 label');
+  chk(/🎯 a 외 1개 2시간/.test(C.cfgLabel('focus', two)) && /포커싱 어플 전체/.test(C.cfgLabel('focus', all)), '  조건 이름(자동 줄 · 지난 기록)도 같은 이름');
+  chk(!/[—–]/.test(C.focusName(allMob) + C.cfgLabel('focus', two)), '  새 이름에 줄표(— · –)가 없다');
+
+  /* 고르기 화면 → store.start → 서버 목표 */
+  const apps = [{ key: 'win:a.exe', name: 'a.exe', title: 'A 창' }, { key: 'win:b.exe', name: 'b.exe' }];
+  const pickRow = (env, i) => { const el = mkEl('div'); el.setAttribute('data-i', String(i)); return el; };
+  const allRow = () => { const el = mkEl('div'); el.setAttribute('data-all', '1'); return el; };
+  const open = async (o) => { const x = mkEnv(Object.assign({ apps, view: { active: false, goal: null, cells: [] } }, o)); x.mk().open(true); x.els.chalKindFocus.click(); await flush(); x.els.chalFocusPick.click(); await flush(); return x; };
+  e = await open();
+  let box = e.els.chalFocusList;
+  chk(box.style.display === 'block' && /포커싱 어플 전체/.test(box.innerHTML) && /<b>a<\/b>/.test(box.innerHTML) && /<b>b<\/b>/.test(box.innerHTML) && !/📱/.test(box.innerHTML) && e.els.chalFocusPick.textContent === '접기', '고르기: 전체 줄 · PC 앱 줄(체크) · 폰을 연결하지 않았으면 폰 줄 없음');
+  box.onclick({ target: pickRow(e, 0) }); box.onclick({ target: pickRow(e, 1) });
+  chk(e.els.chalFocusApp.textContent === 'a 외 1개' && /합쳐서/.test(e.els.chalFocusHint.textContent), '  둘을 고르면 «a 외 1개» · 합쳐 잰다는 안내');
+  e.els.chalStartBtn.click(); await flush();
+  let st = e.calls.find(c => c[0] === 'start');
+  let sg = st && e.ctx.TwChalStore.serverGoal('focus', st[3], 'wd');
+  chk(sg && JSON.stringify(sg.apps) === JSON.stringify([{ key: 'win:a.exe', label: 'a' }, { key: 'win:b.exe', label: 'b' }]) && sg.app === 'win:a.exe' && !('all' in sg), '  [시작] → store.start → 서버 목표 apps 둘 · 첫째가 app');
+  e = await open({ mob: { linked: true, app: 'Procreate', counting: false } }); box = e.els.chalFocusList;
+  chk(/📱 폰·태블릿/.test(box.innerHTML) && /📱 Procreate/.test(box.innerHTML), '폰을 연결한 PC: 폰 줄(아무 앱 · 마지막 신호의 앱)');
+  box.onclick({ target: allRow() });
+  chk(e.els.chalFocusApp.textContent === '포커싱 어플 전체' && /폰 시간은 폰 줄을 따로/.test(e.els.chalFocusHint.textContent) && (box.innerHTML.match(/class="li one dim"/g) || []).length === 2, '  전체를 켜면 PC 줄은 흐리게 막히고 폰은 따로 고른다는 안내');
+  box.onclick({ target: pickRow(e, 0) });
+  chk(e.els.chalFocusApp.textContent === '포커싱 어플 전체' && (box.innerHTML.match(/class="li one dim"/g) || []).length === 2 && (box.innerHTML.match(/✓/g) || []).length === 3, '  전체일 때 PC 줄을 눌러도 안 바뀐다(전체 · PC 둘 체크 그대로)');
+  box.onclick({ target: pickRow(e, 2) });
+  e.els.chalStartBtn.click(); await flush();
+  st = e.calls.find(c => c[0] === 'start'); sg = st && e.ctx.TwChalStore.serverGoal('focus', st[3], 'wd');
+  chk(sg && sg.all === true && JSON.stringify(sg.apps.map(a => a.key)) === JSON.stringify(['win:a.exe', 'win:b.exe', 'mobile:*']) && sg.app === 'win:a.exe', '  전체 + 폰 아무 앱 → 서버 목표 all · apps(고른 그때 PC 목록 + 폰) · 첫째는 PC 앱');
+  e = await open({ apps: [], mob: { linked: true, app: '', counting: false } }); box = e.els.chalFocusList;
+  chk(e.els.chalSetup.style.display === 'block' && /먼저 등록/.test(box.innerHTML) && /📱 폰·태블릿/.test(box.innerHTML) && !/Procreate/.test(box.innerHTML), 'PC 앱이 없어도 폰을 연결했으면 폰만으로 고를 수 있다(앱 이름을 모르면 아무 앱 줄만)');
+  e.els.chalStartBtn.click(); await flush();
+  chk(!e.calls.some(c => c[0] === 'start') && /먼저 골라/.test(e.toasts.join()), '  아무것도 안 고르면 시작 안 됨');
+  const nine = Array.from({ length: 9 }, (_, i) => ({ key: 'win:' + i + '.exe', name: i + '.exe' }));
+  e = await open({ apps: nine }); box = e.els.chalFocusList;
+  for(let i = 0; i < 9; i++) box.onclick({ target: pickRow(e, i) });
+  e.els.chalStartBtn.click(); await flush();
+  st = e.calls.find(c => c[0] === 'start');
+  chk(st && st[3].keys.length === 8 && /8개까지/.test(e.toasts.join()), '상한: 8개까지(서버 APPS_MAX) · 넘기면 안내');
+  {
+    const c = { keys: [] }, d = {}, T = C.toggleApp;
+    for(let i = 0; i < 7; i++) T(c, { key: 'win:' + i, label: String(i) }, 0);
+    T(c, { key: 'mobile:*', label: 'p' }, 0);
+    C.setAll(c, true, [{ key: 'win:0', label: '0' }], d);
+    const added = T(c, { key: 'mobile:P', label: 'P' }, d.prevPicks.length);
+    C.setAll(c, false, [], d);
+    chk(added === false && c.keys.length === 8 && c.keys.includes('win:6'), '  전체를 켠 동안 폰 줄을 더해도 끌 때 되돌릴 PC 앱과 합쳐 8개를 넘지 않는다(PC 앱이 몰래 잘리지 않게)');
+  }
+  e = mkEnv({ apps, view: runView({ goal: { kind: 'focus', cfg: { key: 'win:gone.exe', label: 'gone', hours: 2 } } }) }); e.mk().open(true); e.els.chalEditBtn.click(); e.els.chalFocusPick.click(); await flush(); box = e.els.chalFocusList;
+  chk(/<b>gone<\/b>/.test(box.innerHTML) && (box.innerHTML.match(/✓/g) || []).length === 1, '옛 목표(앱 하나)를 고칠 때: 설정에서 빠진 앱도 줄로 보이고(뺄 수 있게) 체크돼 있다');
+});
+
 await sec('── 7. 배선', () => {
   const body = (re) => { const m = APP.match(re); return m ? m[0] : ''; };
   const mk = body(/const chalStoreMod = TwChalStore\.createChalStore\(\{[\s\S]*?\n\}\);/);
   chk(/chalApi: TwFocusApi\.createFocusApi\(\{ authed: TwApi\.authed/.test(mk) && /focusPure: TwFocusApi,/.test(mk) && /chalCell: accountStoreMod,/.test(mk) && /serverDay: \(\)=>focusTotalMod\.serverDay\(\)/.test(mk) && /rolloverToday: \(\)=>focusTotalMod\._rolloverFocusToday\(\)/.test(mk) && /addQuitListener: \(fn\)=>window\.addEventListener\('beforeunload', fn\)/.test(mk), 'app.js — 저장소를 로그인 통로 · 계정 칸 · 서버 날 위에 만든다');
+  chk(/mobileState: \(\)=>focusLevelMod\._mobileChalState\(\)/.test(body(/const weeklyChal = TwWeeklyChallenge\.createWeeklyChallenge\(\{[\s\S]*?\n\}\);/)), 'app.js: 화면 모듈은 폰 상태를 focus-level 에서 읽는 함수로 받는다');
   chk(/const weeklyChal = TwWeeklyChallenge\.createWeeklyChallenge\(\{\n  chalStore: chalStoreMod,/.test(APP) && !/getMyUserId: \(\)=>getMyUserId\(\),\n  toast: \(\.\.\.a\)=>toast\(\.\.\.a\),\n  escHtml[\s\S]{0,200}dayShifted/.test(APP), 'app.js — 화면 모듈은 저장소를 받는다(앱 날짜 셈 · 사용자 코드 deps 없음)');
   chk(/focusTotalMod\.onDayEnd\(\(\)=>\{ weeklyChal\.dayEnded\(\); \}\);/.test(APP), 'app.js — 하루가 바뀌면 달성표도 이번 주를 다시 받는다');
   chk(/weeklyChal: \(code, me, session\)=>weeklyChal\.startChallenge\(code, me, session\),/.test(APP) && (APP.match(/\.startChallenge\(/g) || []).length === 1, 'app.js — 시작은 app-boot 표 한 곳');
@@ -283,14 +365,28 @@ await sec('── 8. mutation test', async () => {
     desktop: async (src) => { const e = mkEnv({ src, view: runView() }); const W = e.mk(); W.focusTick({ key: 'win:chrome.exe', desktop: true }, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
     keep: async (src) => { const e = mkEnv({ src, view: { active: false, goal: null, cells: [] } }); e.mk().open(true); e.els.chalKindRepeat.click(); e.els.chalRepeatText.value = 'a'; e.els.chalRepeatText.fire('input'); e.results.start = { ok: false, reason: 'failed' }; e.els.chalStartBtn.click(); await flush(); return e.els.chalSetup.style.display === 'block'; },
     notReady: async (src) => { const e = mkEnv({ src, view: { load: 'failed', phase: null } }); e.mk().open(true); return e.els.chalRun.style.display === 'none' && e.els.chalState.style.display === 'block'; },
+    allNoMobile: async (src) => { const e = mkEnv({ src, view: runView({ goal: { kind: 'focus', cfg: { all: true, keys: [] } } }), mob: { linked: true, app: 'P', counting: true } }); e.mk().focusTick(null, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
+    allReg: async (src) => { const e = mkEnv({ src, view: runView({ goal: { kind: 'focus', cfg: { all: true, keys: [] } } }) }); e.mk().focusTick({ key: 'win:x.exe', isFocusedAppRegistered: false }, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
+    mobPick: async (src) => { const e = mkEnv({ src, view: runView({ goal: { kind: 'focus', cfg: { keys: ['mobile:P'] } } }), mob: { linked: true, app: 'P', counting: true } }); e.mk().focusTick(null, 1); return e.calls.some(c => c[0] === 'addFocusSec'); },
+    tickRule: async (src) => { const e = mkEnv({ src, view: runView({ goal: { kind: 'focus', cfg: { keys: ['mobile:P'] } } }), mob: { linked: true, app: 'P', counting: false } }); e.mk().focusTick(null, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
+    allPick: async (src) => { const c = { all: true, keys: ['win:a'], labels: ['a'] }; mkEnv({ src }).mk().calc.toggleApp(c, { key: 'win:b', label: 'b' }); return c.keys.length === 1; },
+    cap: async (src) => { const c = { keys: [] }, t = mkEnv({ src }).mk().calc.toggleApp; for(let i = 0; i < 9; i++) t(c, { key: 'win:' + i, label: String(i) }, 0); return c.keys.length === 8; },
+    capAll: async (src) => { const C2 = mkEnv({ src }).mk().calc, c = { all: true, keys: ['mobile:*'], labels: ['p'] }; return C2.toggleApp(c, { key: 'mobile:P', label: 'P' }, 7) === false && c.keys.length === 1; },
     giveup: async (src) => { const e = mkEnv({ src, view: runView() }); e.mk().open(true); e.els.chalGiveupBtn.click(); pbox(e.popups[0]).querySelectorAll('[data-a]').find(b => b.getAttribute('data-a') === 'no').click(); await flush(); return !e.calls.some(c => c[0] === 'giveUp'); },
   };
   const BREAKS = [
     ['gate', "if(!_premiumOn()){ try{ premiumBlocked(() => toast('👑 달성표는 프리미엄 전용이에요')); }catch(_){} return; }", '', '프리미엄 게이트를 지움'],
     ['gateUnknown', "try{ premiumBlocked(() => toast('👑 달성표는 프리미엄 전용이에요')); }", "try{ toast('👑 달성표는 프리미엄 전용이에요'); }", '★ 모르는 라이선스에 «프리미엄 전용» 안내(옛 모양)'],
     ['gateUnknown', "(!premiumKnown() ? '라이선스를 확인하는 중이에요…' : '👑 달성표는 프리미엄 전용이에요')", "'👑 달성표는 프리미엄 전용이에요'", '모르는 라이선스에 상태 줄이 «프리미엄 전용»'],
-    ['foreign', "if(_chalKeyForeign) return;", '', '다른 플랫폼 조건을 센 척함'],
-    ['desktop', "  if(state && state.desktop) return;\n", '', '바탕화면 · 작업표시줄에서도 셈'],
+    ['foreign', "if(_chalPcForeign(pcKeys, platform)) return false;", '', '다른 플랫폼 조건을 센 척함'],
+    ['desktop', "  if(!pc || pc.desktop) return false;\n", "  if(!pc) return false;\n", '바탕화면 · 작업표시줄에서도 셈'],
+    ['allNoMobile', "|| (all && FOCUS_APPS.ALL_COUNTS_MOBILE)", "|| all", '«전체» 가 폰 시간도 셈'],
+    ['allReg', "if(all) return pc.isFocusedAppRegistered === true;", "if(all) return true;", '전체가 등록 안 된 앱도 셈'],
+    ['mobPick', "mob.includes(FOCUS_APPS.MOBILE_PREFIX + mobileApp)", "false", '고른 폰 앱을 안 셈'],
+    ['tickRule', "if(_chalFocusCounts(g.cfg, state, m.counting ? m.app : null, _chalKeyPlatform)) store.addFocusSec(dt);", "if(_chalFocusCounts(g.cfg, state, m.app, _chalKeyPlatform)) store.addFocusSec(dt);", '폰 시간을 이 PC 가 안 세는데도 셈(PC 수만큼 곱절)'],
+    ['allPick', "if(!app || !app.key || (c.all && !isMobileKey(app.key))) return true;", "if(!app || !app.key) return true;", '전체일 때 PC 줄이 바뀜'],
+    ['cap', "else if(used >= FOCUS_APPS.APPS_MAX) return false;", "", '상한 없이 더함'],
+    ['capAll', "const used = c.all ? restorePc + picks.filter(p => isMobileKey(p.key)).length : picks.length;", "const used = c.all ? 0 : picks.length;", '전체일 때 되돌릴 PC 앱 수를 안 봄'],
     ['keep', "    if(r.ok){\n      /* [수정]은", "    if(true){\n      /* [수정]은", '저장 실패에도 초안을 닫음'],
     ['notReady', "const notReady = v.load !== 'ready' || !v.phase;", "const notReady = false;", '받기 전에도 서랍을 그림'],
     ['giveup', "[{a:'ok',t:'포기하기'},{a:'no',t:'취소',ghost:true}]).then(async a=>{\n      if(a !== 'ok') return;", "[{a:'ok',t:'포기하기'},{a:'no',t:'취소',ghost:true}]).then(async a=>{", '포기를 묻지 않고 보냄'],
