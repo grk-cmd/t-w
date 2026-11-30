@@ -63,10 +63,11 @@ RISKY_FILES = [
     (re.compile(r'^((apps/[^/]+|packages/[^/]+)/)?package(-lock)?\.json$'), '의존성 · 빌드 설정'),
     (re.compile(r'^\.github/workflows/'), 'CI · 릴리스 워크플로'),
     (re.compile(r'^\.claude/'), '하네스 자체'),
-    # 검사를 고치면 지키던 것이 조용히 풀릴 수 있다. 내보내기 전 한 장(--release)에 나오게(#1221 · CHECKS.md §3 해시 표 대조를 걷은 대신)
-    (re.compile(r'^checks/'), '검사 파일'),
     (re.compile(r'^(apps/admin|web-admin)/src/.*(firebase|db|api)', re.I), '웹 관리자 데이터 접근'),
 ]
+# 검사를 고치면 지키던 것이 조용히 풀릴 수 있다. 내보내기 전 한 장(--release)에 나오게(#1221 · CHECKS.md §3 해시 표 대조를 걷은 대신).
+# 파일마다 이유를 달면 검사를 여럿 고친 PR 에서 한 장의 앞 줄이 이것으로만 차서 데이터 경로 이유가 가려진다 · 한 줄로 묶는다
+CHECKS_DIR = 'checks/'
 # 더한 줄에 이것이 있으면 높음(데이터 경로가 새로 생기거나 바뀜)
 RISKY_LINES = [
     (re.compile(r'\b(onValue|onChildAdded|onChildChanged|onChildRemoved|runTransaction|onDisconnect)\s*\('), 'Firebase 구독 · 트랜잭션'),
@@ -102,6 +103,9 @@ def assess(pr, files=None):
         pages = api(f'repos/{REPO}/pulls/{pr}/files?per_page=100')
         files = [f for page in pages for f in (page if isinstance(page, list) else [page])]
     reasons = set()
+    checks = sorted(f['filename'] for f in files if f['filename'].startswith(CHECKS_DIR))
+    if checks:
+        reasons.add(f'검사 파일 {len(checks)}개: {checks[0]}' + (f' 외 {len(checks) - 1}개' if len(checks) > 1 else ''))
     for f in files:
         name = f['filename']
         for rx, why in RISKY_FILES:
@@ -119,7 +123,8 @@ def assess(pr, files=None):
                     reasons.add(f'{why}: {name}')
         if f.get('patch') is None and f.get('changes', 0) > 0 and not name.endswith(('.png', '.jpg', '.glb', '.svg')):
             reasons.add(f'diff 가 너무 커서 못 읽음: {name}')
-    return {'high': bool(reasons), 'reasons': sorted(reasons)}
+    # 검사 파일 줄은 맨 뒤 · 한 장(--release)이 앞 줄만 보여도 데이터 경로 이유가 먼저 나오게
+    return {'high': bool(reasons), 'reasons': sorted(reasons, key=lambda r: (r.startswith('검사 파일 '), r))}
 
 
 def _rows(pages):
@@ -393,6 +398,8 @@ if __name__ == '__main__':
             print(f'- #{n} {title}')
             for why in reasons[:6]:
                 print(f'    · {why}')
+            if len(reasons) > 6:
+                print(f'    · 외 {len(reasons) - 6}개')
     elif a[:1] == ['--wait'] and len(a) == 2:
         code, msg = wait(a[1])
         print(msg)
