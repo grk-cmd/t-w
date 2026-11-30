@@ -11,6 +11,7 @@
      storage 규칙의 firestore.get 이 실제로 풀리는지(주인 통과 · 남 · 로그인 없음 · 문서 없는 코드 거절)를 본다(tw-docs 12-storage-owner.md 4장 표).
      바로 올리는 그림 이름(mh · dday · clap · mallang)은 이름마다 형식 · 상한(서버 판정과 같다)만 — 넓은 블록의 «2MB 미만 아무 형식» 으로는 주인이 못 쓴다.
      그림 넷은 주인이 새로 만들기만(덮어쓰기 · 지우기는 봇만 — 서버가 저장 때 본 내용이 바뀌지 않게 · t-w-server #358).
+     슬롯 GLB(slotglb_*.glb · uploadSlotGlb)만 10MB · model/gltf-binary · 폴더 바로 아래 — 다른 이름의 GLB 는 넓은 블록의 2MB 그대로.
      mutation test: 지우기 항을 뺀 규칙 · 봇 검사를 뺀 규칙 · 봇 마이홈 상한을 뺀 규칙 · 주인 검사를 «로그인만» 으로 바꾼 규칙 · 그림 이름 제외를 뺀 규칙이 각각 다르게 판정되는지 본다.
      없으면 건너뛴다(CI 에는 없다 — 규칙을 바꾼 PR 은 손으로 돌려 본문에 붙인다). */
 'use strict';
@@ -86,7 +87,7 @@ const zeroTwelve = [   // 0.12 앱이 올리는 자리
 function mainCases() {
   const own = (p, size, ct) => [`주인 — ${p}`, 'up', p, size, ct, true, USER];
   return [
-    ...['users/u1/dday_del.png', 'users/u1/mh_old.png', 'users/u1/mallang_old.png', 'users/u1/clap_old.png', 'users/u1/del.png', 'users/u1/del2.png', 'users/u1/del3.png', 'users/u1/giftimg/del.png', 'catalog/del.glb', 'catalog/read.glb', 'away/u1/del.webp', 'away/u1/del2.webp', 'bookmarks/u1/del.webp', 'bookmarks/u1/del2.webp',
+    ...['users/u1/dday_del.png', 'users/u1/mh_old.png', 'users/u1/mallang_old.png', 'users/u1/clap_old.png', 'users/u1/del.png', 'users/u1/del2.png', 'users/u1/del3.png', 'users/u1/slotglb_del.glb', 'users/u1/giftimg/del.png', 'catalog/del.glb', 'catalog/read.glb', 'away/u1/del.webp', 'away/u1/del2.webp', 'bookmarks/u1/del.webp', 'bookmarks/u1/del2.webp',
       'purikura/R/u1/del.webp', 'purikura/R/u1/del2.webp', 'assets/del.png', 'assets/read.png', 'xmas/del.png', 'xmas/read.png', 'users/u1/read.png'].map(seed),
     // 옛 앱(0.13.x)이 쓰는 자리 — 경로 · 이름 · 형식 그대로(firebase-init.js)
     own('users/u1/slotglb_desk_h2abc.glb', MB, 'model/gltf-binary'),
@@ -133,6 +134,18 @@ function mainCases() {
     ['users — 주인 mallang_ webp 이름에 PNG 거절', 'up', 'users/u1/mallang_c.webp', 10, 'image/png', false, USER],
     ['users — 주인 clap_ 0바이트 거절(서버 BadSize 와 같다)', 'up', 'users/u1/clap_z.png', 0, 'image/png', false, USER],
     ['users — 주인 mh_ 0바이트 거절', 'up', 'users/u1/mh_z.png', 0, 'image/png', false, USER],
+    // 슬롯 GLB(uploadSlotGlb)만 10MB · model/gltf-binary · 폴더 바로 아래 — 다른 이름 · 형식은 넓은 블록의 2MB 그대로
+    ['users — 주인 slotglb_ GLB 10MB 통과', 'up', 'users/u1/slotglb_comm_h2big.glb', 10 * MB, 'model/gltf-binary', true, USER],
+    ['users — 주인 slotglb_ 덮어쓰기(같은 해시 이름) 통과', 'up', 'users/u1/slotglb_comm_h2big.glb', 3 * MB, 'model/gltf-binary', true, USER],
+    ['users — 주인도 slotglb_ 10MB 넘으면 거절', 'up', 'users/u1/slotglb_comm_h2over.glb', 10 * MB + 1, 'model/gltf-binary', false, USER],
+    ['users — 주인도 2MB 이상 slotglb_ 는 model/gltf-binary 만(octet-stream 거절)', 'up', 'users/u1/slotglb_comm_h2oct.glb', 3 * MB, 'application/octet-stream', false, USER],
+    ['users — 주인도 2MB 이상 slotglb_ 는 .glb 이름만', 'up', 'users/u1/slotglb_comm_h2x.png', 3 * MB, 'model/gltf-binary', false, USER],
+    ['users — 주인도 slotglb_ 10MB 는 폴더 바로 아래만', 'up', 'users/u1/sub/slotglb_comm_h2x.glb', 3 * MB, 'model/gltf-binary', false, USER],
+    ['users — 주인도 slotglb_ 아닌 GLB 는 2MB 그대로 거절', 'up', 'users/u1/desk_h2x.glb', 3 * MB, 'model/gltf-binary', false, USER],
+    ['users — 남이 u1 에 slotglb_ 3MB 거절', 'up', 'users/u1/slotglb_comm_h2y.glb', 3 * MB, 'model/gltf-binary', false, OTHER],
+    ['users — 로그인 없이 slotglb_ 3MB 거절', 'up', 'users/u1/slotglb_comm_h2y.glb', 3 * MB, 'model/gltf-binary', false, ANON],
+    ['users — 서버 봇 slotglb_ 10MB 통과', 'up', 'users/u1/slotglb_comm_h2bot.glb', 10 * MB, 'model/gltf-binary', true, BOT],
+    ['users — 주인 slotglb_ 지우기(넓은 블록)', 'del', 'users/u1/slotglb_del.glb', 0, '', true, USER],
     ['users — 주인도 2MB 이상은 mh_ 이름만', 'up', 'users/u1/design_big.jpg', 2 * MB, 'image/jpeg', false, USER],
     ['users — 주인도 2MB 이상 mh_ 는 그림 형식만(HTML 거절)', 'up', 'users/u1/mh_x.png', 3 * MB, 'text/html', false, USER],
     ['users — 주인도 2MB 이상 mh_ 는 PNG · WebP · JPEG 만(GIF 거절)', 'up', 'users/u1/mh_x.gif', 3 * MB, 'image/gif', false, USER],
@@ -240,6 +253,7 @@ function lockCases() {
     ['users — 서버 봇은 마이홈 그림 8MB', 'up', 'users/u1/mh_big.png', 8 * MB, 'image/png', true, BOT],
     ['users — 서버 봇도 8MB 넘으면 거절', 'up', 'users/u1/mh_big2.png', 8 * MB + 1, 'image/png', false, BOT],
     ['users — 로그인한 사용자 1KB 도 거절', 'up', 'users/u1/small.png', KB, 'image/png', false, USER],
+    ['users — 잠금 중 주인 slotglb_ 도 거절', 'up', 'users/u1/slotglb_comm_h2lock.glb', MB, 'model/gltf-binary', false, USER],
     ['giftimg — 잠금 중에도 서버 봇은 2MB 미만', 'up', 'users/u1/giftimg/lock_a.png', 2 * MB - 1, 'image/png', true, BOT],
     ['giftimg — 잠금 중 서버 봇이 2MB 올리면 거절(마이홈 8MB 를 빌리지 못함)', 'up', 'users/u1/giftimg/lock_b.png', 2 * MB, 'image/png', false, BOT],
     ['away — 서버 봇도 그림 아니면 거절', 'up', 'away/u1/c.txt', 10, 'text/plain', false, BOT],
