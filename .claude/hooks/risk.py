@@ -38,7 +38,7 @@ GUARD_LABEL = '.claude/hooks/ · .claude/settings*.json · .claude/agents/ · .c
 # 한 줄 전체가 «승인 <sha 앞자리>» 일 때만 — 승인 요청 코멘트(«승인 요청 — …»)와 섞이지 않게
 APPROVE_LINE = re.compile(r'^\s*승인\s+([0-9a-f]{7,40})\s*$', re.M)
 # 판 브랜치를 합치면 검사 해시 줄(CHECKS.md §3)의 줄 수 · 해시가 다시 계산돼 바뀐다 — 그 둘만 지우고 파일 이름은 남겨 견준다
-# (줄을 더하거나 지우면 그대로 다르게 잡힌다 · 해시가 맞는지는 CI 정본 대조가 본다)
+# (줄을 더하거나 지우면 그대로 다르게 잡힌다). 표 · 정본 대조는 #1221 에서 걷었다. 옛 판 브랜치를 합칠 때만 뜻이 있다
 CHECKS_FILE = 'checks/CHECKS.md'
 CHECKS_ROW = re.compile(r'^([ +-]\| \*\*[^*|]+\*\* \|) \d+ \| \*\*[0-9a-f]{12}\*\* \|$')
 # Firebase 규칙 · 설정 — 위험도 표(RISKY_FILES)와 «같은 변경» 판정(_hunks)이 같이 쓴다
@@ -63,6 +63,8 @@ RISKY_FILES = [
     (re.compile(r'^((apps/[^/]+|packages/[^/]+)/)?package(-lock)?\.json$'), '의존성 · 빌드 설정'),
     (re.compile(r'^\.github/workflows/'), 'CI · 릴리스 워크플로'),
     (re.compile(r'^\.claude/'), '하네스 자체'),
+    # 검사를 고치면 지키던 것이 조용히 풀릴 수 있다. 내보내기 전 한 장(--release)에 나오게(#1221 · CHECKS.md §3 해시 표 대조를 걷은 대신)
+    (re.compile(r'^checks/'), '검사 파일'),
     (re.compile(r'^(apps/admin|web-admin)/src/.*(firebase|db|api)', re.I), '웹 관리자 데이터 접근'),
 ]
 # 더한 줄에 이것이 있으면 높음(데이터 경로가 새로 생기거나 바뀜)
@@ -132,7 +134,7 @@ def _hunks(name, patch):
     """diff 덩어리 — 규칙 · 설정 · 가드 파일은 줄 번호까지 그대로(생김새가 같은 다른 묶음에 넣으면 다르게 잡히게),
     나머지는 덩어리 머리의 줄 번호를 첫 덩어리에서 잰 상대 줄로 바꾸고 함수 꼬리는 지운다."""
     lines = patch.splitlines()
-    if name == CHECKS_FILE:   # 검사 해시 표 — 줄 자리는 뜻이 없고(다른 갈래가 표 가운데에 줄을 더한다) 해시는 CI 정본 대조가 본다
+    if name == CHECKS_FILE:   # 옛 검사 해시 표(#1221 에서 걷음) — 줄 자리는 뜻이 없고(다른 갈래가 표 가운데에 줄을 더한다)
         return tuple('@@' if l.startswith('@@') else CHECKS_ROW.sub(r'\1', l) for l in lines)
     if FIREBASE_CONFIG.match(name) or is_guard(name):
         return tuple(lines)
