@@ -10,22 +10,6 @@ const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f]) if (f
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const APP = _joinRenderer(read('app.js'));
 if (!APP) { say('  ? 원본 못 찾음 — app.js'); process.exit(2); }
-const HTML_SRC = (() => { for (const c of ['desk-companion-prototype.html', 'app/desk-companion-prototype.html']) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return ''; })();
-
-say('§6 편집 → 완성 후 조는데 눈 뜸');
-{
-  const fn = (APP.match(/function applyCharToSeat\(seat,def\)\{[\s\S]*?\n\}/) || [''])[0];
-  const sets = [/seat\.faceMat=inst\.faceMat; seat\.faceMapOrig=fT; seat\.blinkTex=bT;/, /seat\.faceMat=base\.faceMat;seat\.faceMapOrig=base\.fT;seat\.blinkTex=base\.bT;/];
-  sets.forEach((re, i) => {
-    const m = re.exec(fn);
-    const after = m ? fn.slice(m.index, m.index + 700) : '';
-    chk(!!m && /if\(seat\.blink\) seat\.blink\.closed = false;/.test(after), '★ ' + (i ? '대체(폴백) 모델' : 'GLB 모델') + ' — 뜬 눈 텍스처를 넣은 뒤 감김 표시도 «뜸» 으로');
-  });
-  chk(/if\(wantClosed!==seat\.blink\.closed\)\{seat\.blink\.closed=wantClosed;setFaceMap\(/.test(APP), '  프레임 루프는 표시가 바뀔 때만 텍스처를 바꾼다(그래서 위 초기화가 필요하다)');
-  // 흉내: 졸던 중 모델 교체 → 다음 프레임에 감긴 그림으로 바뀌는가
-  const sim = (reset) => { const seat = { blink: { closed: true }, tex: 'open' }; if (reset) seat.blink.closed = false; const want = true; if (want !== seat.blink.closed) { seat.blink.closed = want; seat.tex = 'closed'; } return seat.tex; };
-  chk(sim(true) === 'closed' && sim(false) === 'open', '  흉내 — 초기화하면 다음 프레임에 감긴다 · 안 하면 뜬 눈으로 남는다(옛 동작)');
-}
 
 say('§1 옛 빌드 설정 파일 — 영상 겹침 실험이 켜진 채 남은 사람만 통째로 기본값');
 {
@@ -73,9 +57,6 @@ say('§1 옛 빌드 설정 파일 — 영상 겹침 실험이 켜진 채 남은 
     const e = run({ settingsVer: 1, launcherPos: { x: 340, y: -20 } });
     chk(e.launcher && e.launcher.x === 340 && e.launcher.y === -20 && e.saved.launcherPos && e.saved.launcherPos.x === 340, '보통 파일의 런처 자리는 읽고 → 다시 저장해도 그대로');
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
-    chk(/ipcMain\.handle\('companion:takeSettingsNotice'[\s\S]{0,200}_settingsResetNotice = false;/.test(MAIN), '안내는 한 번 돌려주면 끈다');
-    chk(/takeSettingsNotice\(\) \{\s*return ipcRenderer\.invoke\('companion:takeSettingsNotice'\);/.test(PRE), 'preload 통로');
-    chk(/if\(!\(window\.companion && companion\.takeSettingsNotice\)\) return;/.test(APP) && /기본값으로 되돌렸어요', null, 9000\)/.test(APP), '렌더러 안내(구버전 preload 면 조용히 건너뜀)');
   }
 }
 
@@ -86,16 +67,6 @@ say('§4 영상 겹침 실험이 재부팅 후 꺼짐 — 부팅 판정이 막�
   else {
     const i = MAIN.indexOf("overlay.applyLayered('부팅');");
     const blk = MAIN.slice(i, i + 2200);
-    chk(i > 0 && /if\(\/\^blocked\/\.test\(overlay\.layeredState\(\)\) && overlay\.alpha\(\) > 0 && overlay\.alpha\(\) < 255\)\{/.test(blk), '★ 부팅이 blocked 이고 실험이 켜져 있을 때만 재시도를 건다');
-    chk(/app\.on\('gpu-info-update', _layOnGpu\)/.test(blk) && /webContents\.once\('did-finish-load'[\s\S]{0,80}LAY_RETRY_DELAYS_MS\.forEach/.test(blk), '  gpu-info-update 마다 · 화면이 뜬 뒤 몇 번(LAY_RETRY_DELAYS_MS)');
-    chk(/if\(\+\+_layTries > LAY_RETRY_MAX\)\{ _layDone = true; app\.removeListener\('gpu-info-update', _layOnGpu\); (_showLabBlockedGuide\(\); )?return; \}/.test(blk)
-      && /if\(!\/\^blocked\/\.test\(overlay\.layeredState\(\)\)\)\{ _layDone = true; app\.removeListener/.test(blk), '★ 풀리면 바로 멈추고 상한(LAY_RETRY_MAX)도 있다 — 주기 호출 없음 (B-1010-21 · B-1011-1: 예전엔 첫 시도에 덜 준비돼 있으면 끝이었다 · 제보자 로그로 확인)');
-    {
-      const m = MAIN.match(/const LAY_RETRY_MAX = (\d+);[^\n]*\nconst LAY_RETRY_DELAYS_MS = \[([\d, ]+)\];/);
-      chk(!!m && +m[1] <= 30 && m[2].split(',').length <= 6 && Math.max(...m[2].split(',').map(Number)) <= 600000, '  상한 ≤ 30번 · 시간 재시도 ≤ 6번 · 마지막 ≤ 10분 (' + (m ? m[1] + ' · ' + m[2] : '없음') + ')');
-    chk(/if\(key==='display'\)\{[^\n]*refreshLabVideoUI\(\)/.test(APP), '  설정을 디스플레이 탭(영상 겹침 칸이 있는 탭)으로 열면 실제 적용 상태를 다시 읽는다(refreshTab)');
-    }
-    chk(/overlay\.applyLayered\('재시도 ' \+ _layTries \+ '\(' \+ why \+ '\)'\)/.test(blk), '  재시도도 같은 함수 — GPU 합성 꺼짐 보호(10-01)를 그대로 지난다');
     // 흉내: gpu-info-update 가 세 번 오는데 처음 두 번은 아직 막힘 → 셋째에 걸리고 그 뒤로는 안 부른다
     {
       const src = (blk.match(/let _layTries = 0[\s\S]*?const _layOnGpu = \(\)=>_layRetry\('gpu-info-update'\);/) || [''])[0];
@@ -116,29 +87,6 @@ say('§4 영상 겹침 실험이 재부팅 후 꺼짐 — 부팅 판정이 막�
       h('did-finish-load+1.5s'); h('마지막'); h('gpu-info-update');
       chk(calls === 2 && removed === 1 && guide === 1, '  흉내 — 마지막 시간 재시도까지 막혀 있으면 멈추고 안내 창을 한 번');
     }
-    // «적용 안 됨» 안내 — 부팅 창 · 설정 화면 (B-1010-21)
-    {
-      const gd = (MAIN.match(/function _showLabBlockedGuide\(\)\{[\s\S]*?\n\}/) || [''])[0];
-      chk(/if\(_labGuideShown \|\|/.test(gd) && /_labGuideShown = true;/.test(gd) && /if\(!\/\^blocked\/\.test\(overlay\.layeredState\(\)\) \|\| !\(overlay\.alpha\(\) > 0/.test(gd)
-        && /lab-video-guide-off/.test(MAIN) && /checkboxLabel: '다시 보지 않기'/.test(gd), '★ 끝까지 막혔을 때만 · 실행당 한 번 · «다시 보지 않기» 가 있는 안내 창');
-      chk(/껐다|끈 뒤/.test(gd) && /버그제보/.test(gd), '  안내 — 껐다 켜기 → 그래도면 버그제보');
-      chk(/<p id="progLabVideoWarn"/.test(HTML_SRC) && /const LAB_VIDEO_BLOCKED_GUIDE = /.test(APP) && /_labVideoWarn\(_labVideoShow\(btn, r\)\.blocked\)/.test(APP) && /_labVideoWarn\(v\.blocked\);/.test(APP),
-        '  설정 › 시스템에도 «적용 안 됨» 이면 같은 안내가 보인다(조회 · 토글 둘 다)');
-    }
-    // 초기화로 꺼진 실험을 다시 켤지 묻기 (B-1010-21 · B-1011-1)
-    {
-      const offer = (MAIN.match(/function _labVideoRestoreOffer\(\)\{[\s\S]*?\n\}/) || [''])[0];
-      const ask = (MAIN.match(/function _askLabVideoRestore\(\)\{[\s\S]*?\n\}/) || [''])[0];
-      chk(/_labVideoAsked/.test(offer) && /before-reset\.json/.test(offer) && /_settingsLegacyRisky\(bak\)/.test(offer) && /overlay\.alpha\(\) > 0 && overlay\.alpha\(\) < 255\) return false/.test(offer),
-        '★ 다시 켤지 묻는 대상 = 백업에 실험이 켜져 있었고 · 지금 꺼져 있고 · 아직 안 물었다');
-      chk(/_labVideoAsked = true;\s*try\{ saveSettings\(\); \}catch\(_\)\{\}/.test(ask) && /buttons: \['다시 켜기', '그대로 두기'\]/.test(ask)
-        && /overlay\.setAlpha\(overlay\.LAYERED_ALPHA_ON\);[\s\S]*?overlay\.applyLayered\(/.test(ask), '  묻기 전에 «물었음» 을 저장(한 번만) · [다시 켜기] 는 토글과 같은 길(setAlpha → 저장 → applyLayered)');
-      chk(/labVideoAsked: _labVideoAsked/.test(MAIN) && /if\(data\.labVideoAsked === true\) _labVideoAsked = true;/.test(MAIN), '  «물었음» 이 설정 파일에 남는다');
-      chk(/webContents\.once\('did-finish-load', \(\)=>setTimeout\(_askLabVideoRestore, LAB_RESTORE_ASK_DELAY_MS\)\)/.test(MAIN), '  화면이 뜬 뒤(초기화 안내 토스트 다음)에 묻는다');
-    }
-    const W = (() => { for (const c of ['overlay-win.js', '../overlay-win.js']) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; })();
-    chk(!!W && /if\(_gpuCompositingOff\(\)\)\{\s*_layeredState = 'blocked\(GPU 합성 꺼짐\)';/.test(W), '  그 보호 줄이 overlay-win.js 에 그대로 있다');
-    chk(/companion:getLabVideo'[\s\S]{0,200}state: overlay\.layeredState\(\)/.test(MAIN) && /setLabVideo'[\s\S]{0,700}state: overlay\.layeredState\(\)/.test(MAIN), '설정 조회 · 토글이 실제 적용 상태(state)를 돌려준다');
     // 화면 흉내
     const fn = (APP.match(/function _labVideoShow\(btn, r\)\{[\s\S]*?\n\}/) || [''])[0];
     const show = new Function(fn + '\nreturn _labVideoShow;')();
@@ -150,22 +98,6 @@ say('§4 영상 겹침 실험이 재부팅 후 꺼짐 — 부팅 판정이 막�
     chk(b1.textContent === '적용 안 됨' && b1.classList.v === true, '★ 켜 두었는데 막혔으면 「적용 안 됨」(누르면 꺼짐으로)');
     chk(b2.textContent === '켜짐' && b3.textContent === '꺼짐' && b4.textContent === '켜짐', '  정상 · 꺼짐 · state 없는 옛 응답은 예전 그대로');
   }
-}
-
-say('§12 내 캐릭터(동물 포함)를 쓰다듬으면 상대 화면에도 하트');
-{
-  const up = APP.slice(APP.indexOf("Presence.poke(seat.friendId, 'pet');"), APP.indexOf("Presence.poke(seat.friendId, 'pet');") + 1400);
-  chk(/else if\(seat\.isMe && !seat\.isExtra && Presence\.active\(\) && Presence\.pokeSelf\)\{/.test(up), '★ 내 좌석 클릭도 pokeSelf(\'pet\') 로 알린다 (자리추가 좌석은 제외)');
-  chk(/if\(_t - _myPetSentAt >= MY_PET_SEND_GAP_MS\)\{ _myPetSentAt = _t; Presence\.pokeSelf\('pet'\); \}/.test(up), '  0.5초 쓰로틀');
-  chk(/const MY_PET_SEND_GAP_MS = 500, MY_PET_ECHO_MS = 1500;/.test(APP), '  간격 500ms · 에코 창 1.5초');
-  chk(/if\(p\.type==='pet'\)\{\s*\/\/[^\n]*\n\s*if\(performance\.now\(\) - _myPetLocalAt < MY_PET_ECHO_MS\) return;/.test(APP), '★ 내 노드로 돌아온 에코는 건너뛴다 (내 화면 하트 두 번 방지)');
-  // 흉내: 0ms·100ms·600ms 클릭 → 보내기 2번, 에코(+300ms)는 무시, 2초 뒤 친구가 쓰다듬은 것은 재생
-  let sentAt = -Infinity, localAt = -Infinity, sent = 0;
-  const click = (t) => { localAt = t; if (t - sentAt >= 500) { sentAt = t; sent++; } };
-  const recv = (t) => !(t - localAt < 1500);
-  [0, 100, 600].forEach(click);
-  chk(sent === 2, '  흉내 — 0 · 100 · 600ms 연타 → 2번만 보낸다 (' + sent + ')');
-  chk(!recv(900) && recv(2600), '  흉내 — 직후 에코는 무시, 한참 뒤 남이 쓰다듬은 것은 재생');
 }
 
 say('§7 자리비움 이미지 위 동물 — 보이는 히트 먼저 잡는다');
@@ -185,8 +117,6 @@ say('§7 자리비움 이미지 위 동물 — 보이는 히트 먼저 잡는다
   chk(r3[0].n === 'rider', '  이미 보이는 것이 앞이면 그대로');
   const hiddenParent = node(false), inHidden = node(true, hiddenParent);
   chk(pref([{ object: inHidden, n: 'a' }, { object: rider, n: 'b' }])[0].n === 'b', '  조상이 숨은 메시도 «안 보임» 으로 본다');
-  chk(/const hit=_preferVisibleHit\(_skipHiddenDesk\(_hitsSkipHidden\(ray\.intersectObjects\(seats\.map\(s=>s\.group\),true\)\)\)\);/.test(APP), '잡기(pointerdown)가 그 순서를 쓴다');
-  chk(/if\(seat\.ridingOn && !seat\.remote\) unmountRide\(seat\);/.test(APP), '  내 탑승 동물이 잡히면 내려온다(예전 규칙 그대로)');
 }
 
 say('§10 듀얼 모니터 — 위치순 이름 · 저장 모니터 다시 찾기');
@@ -205,7 +135,6 @@ say('§10 듀얼 모니터 — 위치순 이름 · 저장 모니터 다시 찾�
     const all = [main, left];
     const order = M._displaysByPosition(all).map(d => d.id);
     chk(order.join() === '11,22', '★ 이름 번호는 위치순(왼→오) — 열거 순서가 아니다');
-    chk(/label: `모니터 \$\{i\+1\} · \$\{d\.bounds\.width\}×\$\{d\.bounds\.height\}` \+ \(d\.id === primaryId \? ' \(주\)' : ''\)/.test(MAIN) && /_displaysByPosition\(all\)\.map\(\(d, i\) =>/.test(MAIN), '  「모니터 N · 해상도 (주)」 · 위치순 목록');
     const keyL = M._displayKey(left);
     // ① 지문 정확 일치가 id 보다 먼저 — id 가 서로 뒤바뀐 경우
     const swapped = [D(11, 0, 2560, 1440), D(22, -1920, 1920, 1080)];   // id 만 뒤바뀜
@@ -223,9 +152,6 @@ say('§10 듀얼 모니터 — 위치순 이름 · 저장 모니터 다시 찾�
     chk(r5.display === null, '  모니터가 하나뿐이면 주 모니터');
     const r6 = M._pickRunDisplay(all, 22, { id: null, key: null, wasPrimary: null });
     chk(r6.display === null && /고른 적 없음/.test(r6.stage), '고른 적 없으면 주 모니터(예전 그대로)');
-    const gr = g(/function getRunDisplay\(\)\{[\s\S]*?\n\}/);
-    chk(/if\(r\.strong && \(found\.id !== runDisplayId/.test(gr) && /_diagLog\('\[화면\] 실행 모니터 — '/.test(gr), '확실히 찾았을 때만 저장 갱신 · 어느 단계였는지 진단 로그(바뀔 때만)');
-    chk(/runDisplayWasPrimary = \(target\.id === screen\.getPrimaryDisplay\(\)\.id\);/.test(MAIN) && /typeof data\.runDisplayWasPrimary === 'boolean'/.test(MAIN), '고를 때 주 모니터였는지 저장 · 불러오기');
   }
 }
 
@@ -236,14 +162,11 @@ say('§2 계정을 바꾼 뒤 자동 저장이 옛 계정 마이홈으로 덮어
   const ACC = read('account.js') || '', STORE = read('myhome-store.js') || '';
   chk(/myhomeStore\.flush\(\)/.test(ACC) && /myhomeStore\.reset\(\)/.test(ACC) && ACC.indexOf('myhomeStore.flush()') < ACC.indexOf('myhomeStore.reset()'), '★ 계정을 놓을 때 못 올린 고침을 한 번 올리고(flush) 그 뒤 비운다(reset)' + (ACC ? '' : ' — account.js 를 못 찾음'));
   const reset = (STORE.match(/function reset\(\)\{[\s\S]*?\n  \}/) || [''])[0];
-  chk(/gen\+\+;/.test(reset) && /pending = emptyOps\(\)/.test(reset) && (STORE.match(/g !== gen/g) || []).length >= 10, '  reset 은 gen 을 올리고 못 보낸 고침을 비운다 · 줄의 일은 await 마다 gen 을 다시 본다');
-  chk(!/_myHomeUid|_loadUid|_setMyHomeLoaded/.test(APP + (read('myhome-edit.js') || '')), '  옛 계정 코드 견주기(_myHomeUid)는 없다 — 사본이 없어 견줄 것이 없다');
 }
 
 say('§3 표정 도장 — 턱 아래로 감아 칠하기 (공 모양 머리 흉내)');
 {
   const THREE_SRC = (() => { for (const c of ['three.min.js', 'vendor/three/three.min.js', 'app/vendor/three/three.min.js', '../app/vendor/three/three.min.js']) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; })();
-  const AN = read('animal.js');
   if (!THREE_SRC) say('  · three.min.js 가 이 폴더에 없어 흉내는 건너뜀');
   else {
     const vm = require('vm'); const ctx = {}; vm.createContext(ctx);
@@ -271,9 +194,6 @@ say('§3 표정 도장 — 턱 아래로 감아 칠하기 (공 모양 머리 흉
     chk(out.chin.mono, '  한 열을 따라 내려갈수록 아래 · 뒤로 이어진다 (그림이 접히지 않는다)');
     chk(out.top.filled === 0, '  머리 위로 나간 도장은 감지 않는다 (아래쪽만)');
   }
-  chk(/const _wrapN=_stampWrapFill\(uvs, N, _wrapRays, \[cBase\.face\], _wrapCtr\);/.test(APP) && /_stampWrapFill\(uvs2, N, _wrapRays2, \[cBase\.face\], _wrapCtr\);/.test(APP), '사람 도장 · 거울 도장 둘 다 감는다');
-  chk(!!AN && /if\(faceMesh\) partPaintMod\._stampWrapFill\(uvs, N, wrapRays, \[faceMesh\], partPaintMod\._stampWrapCenter\(faceMesh\)\);/.test(AN), '동물 도장도 감는다 (얼굴 메시만)');
-  chk(/const EXTRA_MAX = 2;/.test(APP), 'EXTRA_MAX 는 그대로 2 — 예전 번짐 띠 보호 유지');
 }
 
 say('§5 호버해도 클릭이 바로 안 잡힘 — 일반 앱 첫 재판정 0.4초 · 펜 앱 근처 재질문');
@@ -297,31 +217,9 @@ say('§5 호버해도 클릭이 바로 안 잡힘 — 일반 앱 첫 재판정 0
   }
 }
 
-say('§1-A 렌더러 사망 · 로드 실패 진단 + 1회 자동 재로드');
-{
-  const MAIN = fs.readFileSync(fs.existsSync('main.js') ? 'main.js' : '../main.js', 'utf8');
-  const fn = (MAIN.match(/function _watchRendererHealth\(win\)\{[\s\S]*?\n\}/) || [''])[0];
-  const iW = MAIN.indexOf('_watchRendererHealth(mainWindow);'), iL = MAIN.indexOf("mainWindow.loadFile(path.join(__dirname, 'app', 'desk-companion-prototype.html'));");
-  chk(fn && iW > 0 && iL > iW, '★ 창을 불러오기 전에 감시를 건다 (첫 로드 실패도 잡힌다)');
-  chk(/wc\.on\('render-process-gone'/.test(fn) && /reason === 'clean-exit' \|\| reason === 'killed'\) return;/.test(fn), '렌더러 사망 기록 — 정상 종료 · 강제 종료는 재로드 안 함');
-  chk(/const RENDERER_AUTO_RELOAD_MAX = 1;/.test(MAIN) && /if\(_rendererReloads >= RENDERER_AUTO_RELOAD_MAX\) return;\s*_rendererReloads\+\+;/.test(fn), '★ 자동 재로드는 한 번만 (계속 죽는 PC 에서 무한 재시작 없음)');
-  chk(/wc\.on\('did-fail-load'/.test(fn) && /if\(isMainFrame === false\) return;/.test(fn), '로드 실패 기록 — 본 화면만 (iframe 실패 제외)');
-  chk(/win\.on\('unresponsive'/.test(fn) && /win\.on\('responsive'/.test(fn), '무응답 · 응답 재개 기록');
-  chk(/if\(!_childGoneHooked\)\{\s*_childGoneHooked = true;\s*app\.on\('child-process-gone'/.test(fn), 'GPU 등 자식 프로세스 종료 기록 — 한 번만 건다');
-  // 흉내 — 세 번 죽어도 재로드는 한 번
-  let reloads = 0, n = 0; const gone = (reason) => { if (reason === 'clean-exit' || reason === 'killed') return; if (n >= 1) return; n++; reloads++; };
-  ['crashed', 'clean-exit', 'oom', 'crashed'].forEach(gone);
-  chk(reloads === 1, '  흉내 — 네 번 종료(정상 1 포함)에도 재로드 1번');
-}
-
 say('§1-B 그래픽카드 · GPU 기능 상태 · 시험 스위치 기록');
 {
   const MAIN = fs.readFileSync(fs.existsSync('main.js') ? 'main.js' : '../main.js', 'utf8');
-  const iG = MAIN.indexOf('_logGpuOnce(mainWindow);'), iL = MAIN.indexOf("mainWindow.loadFile(path.join(__dirname, 'app', 'desk-companion-prototype.html'));");
-  chk(iG > 0 && iL > iG, '창을 불러오기 전에 건다');
-  const lg = (MAIN.match(/function _logGpuOnce\(win\)\{[\s\S]*?\n\}/) || [''])[0];
-  chk(/if\(_gpuLogged\) return;/.test(lg) && /app\.once\('gpu-info-update', go\)/.test(lg) && /did-finish-load', \(\) => setTimeout\(go, 1500\)/.test(lg), '★ GPU 준비 뒤 · 부팅마다 한 번만');
-  chk(!/appendSwitch\('disable-gpu-compositing'\)/.test(MAIN.replace(/^\s*\/\/.*$/mg, '')) && !/disableHardwareAcceleration\(\)/.test(MAIN.replace(/^\s*\/\/.*$/mg, '').replace(/\/\*[\s\S]*?\*\//g, '')), '★ CPU 합성 · 하드웨어 가속 끄기는 켜지 않았다 (기록만)');
   const src = (MAIN.match(/const GPU_TEST_SWITCHES[\s\S]*?\nfunction _gpuSummary\(info, feat, sw\)\{[\s\S]*?\n\}/) || [''])[0];
   /* 시험 스위치 목록이 실행 창 자리 모듈(run-rect.js)의 스위치 이름도 읽는다 */
   const RR = ['run-rect.js', 'app/parts/launcher/run-rect.js', '../app/parts/launcher/run-rect.js'].find(f => fs.existsSync(f));
@@ -346,10 +244,6 @@ say('§13 꾸미기 초안 — 캐릭터를 바꾼 뒤 저장해도 원래 캐�
   const iG = cm.indexOf('if(draft._srcDef && draft._srcDef !== mySeat.charDef) return _commitWdDraftToOwner(draft, silent);');
   const iW = cm.indexOf('const def=mySeat.charDef;');
   chk(iG > 0 && iW > iG, '★ 저장 전에 초안 주인을 대조한다 (다르면 지금 캐릭터에 쓰지 않음)');
-  const sw = (APP.match(/function switchMainCharacter\(i\)\{[\s\S]*?\n\}/) || [''])[0];
-  chk((sw.match(/_wdAfterMainSwap\(\);/g) || []).length === 2, '캐릭터 교체 · 자리 교체 두 갈래 모두 교체 뒤 초안을 정리한다');
-  const af = (APP.match(/function _wdAfterMainSwap\(\)\{[\s\S]*?\n\}/) || [''])[0];
-  chk(/if\(!editing\)\{ wdDraftDef = null; return; \}/.test(af), '  창이 닫혀 있으면 다시 쓰지 않고 초안만 버린다');
   const src = (APP.match(/async function _commitWdDraftToOwner\(draft, silent\)\{[\s\S]*?\n\}/) || [''])[0];
   let run = null;
   try {

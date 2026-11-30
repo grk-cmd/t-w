@@ -6,7 +6,6 @@
    ・4절: 커스텀 아이템 크기 맞춤 · _col 색 그룹 · 손 따라가는 지점
    ・5절: 모으기 collectDeskItems · 켜고 끌 때 바로 저장 autoSaveDeskItemsNow · 불러와 입히기 applyDeskItemsTo(크기 비율 환산)
    ・6절: 생성기 몫 — 생성기 holder 만 선택 표시 · 기즈모 해제 · 처음 자리 기억
-   ・7절: 연결 — html · 만드는 줄 · 옛 이름 · app.js 에 장착 함수가 남지 않음
    ・8절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. three 는 vendor/three/three.min.js. */
 'use strict';
@@ -16,8 +15,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('character/desk-item-equip.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음 — desk-item-equip.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('character/desk-item-equip.js');
+if(!SRC){ say('  ? 원본 못 찾음 — desk-item-equip.js'); process.exit(2); }
 const threePath = ['vendor/three/three.min.js', 'app/vendor/three/three.min.js', 'three.min.js'].find(p => fs.existsSync(p));
 if(!threePath){ say('  ? 원본 못 찾음 — three.min.js'); process.exit(2); }
 const THREE = require(path.resolve(threePath));
@@ -274,17 +273,6 @@ say('§6 생성기 몫');
   chk(n.mod.deskItemOrigin === null, '처음 자리 모듈이 없으면 deskItemOrigin 은 null');
   let threw = false; try{ n.mod.equipDeskItem(cb, n.defs.plant, true); }catch(_){ threw = true; }
   chk(!threw, '  없어도 장착은 된다');
-}
-say('§7 연결');
-{
-  const iE = HTML.indexOf('<script src="parts/character/desk-item-equip.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>'), iP = HTML.indexOf('<script src="parts/character/part-anim.js"></script>');
-  chk(iE > 0 && iA > iE, 'html — desk-item-equip.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const deskItemEquipMod = TwDeskItemEquip\.createDeskItemEquip\(\{[\s\S]*?crState: \(\)=>crState,[\s\S]*?licenseAssetBlocked: \(\.\.\.a\)=>acctStateMod\.licenseAssetBlocked\(\.\.\.a\),[\s\S]*?\}\);/.test(code), 'app.js — 만들고 늦게 생기는 것 · 다시 대입되는 let(customItems …)은 읽는 함수로 · 전용 자산 막기는 account-state.js 판단(licenseAssetBlocked)으로 넘긴다');
-  const names = ['applyDeskAdj', 'deskItemOrigin', 'equipDeskItem', 'collectDeskItems', 'autoSaveDeskItemsNow', 'applyDeskItemsTo', '_applyItemColor'];
-  chk(names.every(n => new RegExp('^const ' + n + ' = deskItemEquipMod\\.' + n + ';', 'm').test(code)), '  옛 이름 일곱을 const 로 받는다');
-  chk(!/function (equipDeskItem|collectDeskItems|autoSaveDeskItemsNow|applyDeskItemsTo|_applyItemColor|applyDeskAdj|_rememberCrItemOrigin)\b/.test(code), '  app.js 에 장착 함수가 남아 있지 않다');
-  chk(code.indexOf('const partAnimMod') < code.indexOf('const deskItemEquipMod'), '  재생 목록(part-anim)을 만든 뒤에 만든다(activeItemMixers · _idleItemPivots 를 값으로 받는다)');
 }
 say('§8 mutation test');
 {

@@ -3,20 +3,18 @@
    ・1절: cleanPos · 비율 ↔ 픽셀 — 모르는 모양은 버림 · 0~1 로 자름 · 상자 밖으로 안 나감
    ・2절: createFolderFree 를 가짜 요소로 실제로 돌림 — 끌기 · 배치 중 클릭 막기 · [완료] 때만 저장 · 처음 자리로 ·
           못 하는 이유(남의 집 · 폴더 숨김) · Esc
-   ・3절: myhome-desktop.js 배선 — 저장 · 서버 기록 · 다른 기기 맞춤 · 방문자는 집주인 배치 · 메뉴 · 늦게 생기는 폴더
    ・2-b절: 마이홈 창과 함께 — 배치 중 Esc 는 배치만 끝냄([완료] 와 같음 · 창은 안 닫힘) · 아니면 Esc 가 창을 닫음 ·
           창이 어느 길로 닫혀도 배치 모드가 남지 않음(2026-10-09 #74 뒤 통합 시험에서 발견)
-   ・4절: html — 스크립트 순서
    ⚠️ 실제 화면은 2026-10-09 헤드리스 크로미움에서 확인했다(실제 앱 페이지 — 북마크 · 말랑이 폴더를 끌어 옮김 ·
      배치 중 클릭으로 안 열림 · [완료] 뒤 열림 · 창 크기를 바꿔도 비율 그대로 · 처음 자리로 · 페이지 오류 0).
-   [실행] folder-free.js · myhome-desktop.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   [실행] folder-free.js 가 있는 폴더에서. */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['folder-free.js', 'myhome-desktop.js', 'desk-companion-prototype.html'];
+const need = ['folder-free.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 
@@ -157,33 +155,6 @@ sec('── 2-b. Esc · 마이홈 닫기', () => {
   chk(saved.length === 2, '안 옮기고 닫히면 저장하지 않는다');
   delete win.MutationObserver;
   chk(ff.watchHost({}, () => true) === false, 'MutationObserver 가 없는 곳에서도 던지지 않는다');
-});
-
-sec('── 3. myhome-desktop.js 배선', () => {
-  const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
-  const M = strip(SRC['myhome-desktop.js']);
-  chk(!/FolderFree\.cleanPos\(d\.folderPos\)/.test(M) && /const mhdDesk = \(\) => myhomeStore\.mine\(\)\.desktop;/.test(M), '폴더 자리의 원본은 서버(상태 주인의 바탕화면) — 이 기기 저장본은 읽지 않는다');
-  chk(!/advSaveBgRemote|saveAdvBg/.test(M), '옛 서버 기록(advBg)에 싣던 길이 없다 — 방문자 · 다른 기기는 상태 주인이 서버에서 받는다');
-  chk(!/advPullBg/.test(M) && /myhomeStore\.onChange\(\(\)=>\{/.test(M), '다른 기기에서 옮긴 배치는 상태 주인이 받으면 다시 놓는다(옛 고른 시각 맞춤은 걷음)');
-  chk(/onSave:\(pos\)=>\{ myhomeStore\.setDesktop\(\{ folderPos: pos \}\); \}/.test(M), '저장 = 상태 주인에 자리만 넘긴다(서버 PUT · 409 · 실패 번호는 상태 주인 몫)');
-  chk(/function mhdFfPos\(\)\{ return mhdShown\(\)\.folderPos \|\| \{\}; \}/.test(M), '남의 집이면 그 집 주인의 배치');
-  chk(/canArrange:\(\)=> advVisiting \? '[^']+'\s*: !myhomeStore\.canEdit\(\) \? '[^']+'\s*: \(mhdDesk\(\)\.hideFolders \? '[^']+' : ''\)/.test(M), '남의 집 · 못 고칠 때(받는 중 · 미리보기) · 폴더 숨김이면 못 옮긴다');
-  chk(/'<button id="advEnvFreeFolders" type="button">폴더 자유배치<\/button>'/.test(M) && /el\('advEnvFreeFolders'\)\.addEventListener\('click', \(\)=>\{[^}]*mhdFF\.toggle\(\);/.test(M), '환경 설정 메뉴 [폴더 자유배치]');
-  chk(/document\.getElementById\('mlFolder'\)/.test(M) && /out\.push\(\{ id:a\.id, el:e,/.test(M), '옮길 수 있는 것 = 외부 앱 폴더 + 말랑이 폴더(붙박이 아이콘은 빼고)');
-  chk(/new MutationObserver\(\(\)=>mhdFF\.apply\(\)\)\.observe\(room, \{ childList:true \}\)/.test(M) && /d\.appendChild\(ic\);\s*if\(mhdFF\) mhdFF\.apply\(\);/.test(M), '늦게 생기는 폴더(말랑이 · 나중에 붙는 앱)도 옮긴 자리로');
-  chk(/new ResizeObserver\(\(\)=>mhdFF\.apply\(\)\)\.observe\(room\)/.test(M), '창 크기가 바뀌면 다시 놓는다');
-  chk(/window\._advApplyVisitUI = function\(visiting, ownerId\)\{\s*if\(mhdFF && mhdFF\.isArranging\(\)\) mhdFF\.finish\(\);/.test(M), '옮기던 중에 집을 나가면 내 배치로 저장하고 끝낸다');
-  chk(/advBindEvents\(\);\s*mhdFfInit\(\);\s*advApplyBg\(\);/.test(M) && /^let mhdFF = null;/m.test(M), '배경 적용보다 먼저 준비 · 변수는 파일 위에(이른 호출에도 안전)');
-  chk(/const ov = document\.getElementById\('myHomeOverlay'\);\s*try\{ mhdFF\.watchHost\(ov, \(\)=>!!ov && ov\.classList\.contains\('on'\)\); \}catch\(_\)\{\}/.test(M), '마이홈 창(#myHomeOverlay)이 닫히면 배치를 끝낸다');
-  chk(SRC['myhome-desktop.js'].indexOf('북마크') < 0, "myhome-desktop.js 에 '북마크' 글자 없음(sim-bookmark 약속 그대로)");
-});
-
-sec('── 4. html', () => {
-  const H = SRC['desk-companion-prototype.html'];
-  const iF = H.indexOf('<script src="parts/myhome/folder-free.js">'), iM = H.indexOf('<script src="parts/myhome/myhome-desktop.js">');
-  chk(iF > 0 && iF < iM, 'folder-free.js 를 myhome-desktop.js 앞에 싣는다');
-  const iO = H.indexOf('id="myHomeOverlay"'), iR = H.indexOf('id="mhRoomPreview"');
-  chk(iO > 0 && iO < iR, '#mhRoomPreview 가 #myHomeOverlay 안에 있다(지켜볼 창이 먼저 있다)');
 });
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

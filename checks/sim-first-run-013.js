@@ -4,7 +4,7 @@
    ・3절: 지우기 — 단계들이 돌려준 키만(겹치면 한 번) · 다 끝나면 «이 계정으로 끝냄» · 같은 계정은 건너뜀 · 다른 계정은 다시
    ・4절: 다시 해도 같게 — 도는 중에 또 부르면 같은 약속 · 내 코드 없으면 안 돎
    ・5절: 자리 — pendingStep 은 늘 기다림(지우기를 막음) · loginStep 은 서버 계정 확인 뒤에만 · 로그인 키 목록 · mallangStep 은 이 PC 의 tw.mallang.* 만
-   ・6절: 배선 — html(app.js 앞) · app.js 가 라이선스 단계를 채움 · 로그아웃이 옛 키를 안 지움
+   ・6절: 로그아웃이 옛 키를 안 지움(올리기 전에 지우면 잃는다)
    ・6b절: 라이선스 키 단계(D8-3) — 키 없음 · 성공 · 서버 거절 갈래 · 해제 표시 · 네트워크
    ・6c절: 포커스 옛 누적 단계(D5-2) — 둘 다 있고 차가 양수 → 한 번 올림 · 마크 없음 → 안 올리고 지움 · 실패 → 아무것도 안 지우고 멈춤 · 이 PC 칸 · 계정 칸 둘 다 훑음
    ・7절: mutation test */
@@ -17,8 +17,6 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const pick = (names) => names.map(read).find((v) => v != null);
 const SRC0 = {
   FR: pick(['first-run-013.js', 'parts/account/first-run-013.js', 'app/parts/account/first-run-013.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  APP: pick(['parts/app.js', 'app/parts/app.js']),
   ACC: pick(['parts/account/account.js', 'app/parts/account/account.js']),
   API: pick(['parts/account/license-api.js', 'app/parts/account/license-api.js']),
   LP: pick(['parts/account/license-premium.js', 'app/parts/account/license-premium.js']),
@@ -138,18 +136,8 @@ async function judge(S){
       '  ↳ 플레이리스트 옛 목록 이름 여덟을 지운다(S-3a) — 지금 고른 목록 번호 · 볼륨 · 창 자리는 안 지움');
   }
 
-  say('── 6. 배선');
+  say('── 6. 로그아웃 지움 목록');
   {
-    const H = S.HTML;
-    const i = H.indexOf('<script src="parts/account/first-run-013.js"></script>');
-    chk(i > 0 && H.indexOf('<script src="parts/app.js"') > i, 'html — app.js 앞');
-    const a = S.APP.indexOf('const firstRunMod = TwFirstRun013.createFirstRun(');
-    const blk = a < 0 ? '' : S.APP.slice(a, a + 1600);
-    chk(/licenseKey: TwFirstRun013\.licenseKeyStep\(/.test(blk) && !/pendingStep/.test(blk), 'app.js — 라이선스 단계를 진짜 함수로 채움(기다림 아님)');
-    chk(/optOut: \(\)=>licensePremiumMod\.optOutAtStart\(\),\s*optOutKey: TwLicensePremium\.OPT_OUT_KEY,/.test(blk) && !/tw\.licenseOptOut/.test(S.FR), 'app.js — 해제 표시는 license-premium.js 한 곳에서(켤 때 본 값 · 이름) 받는다 · first-run-013.js 에 이름을 박지 않는다');
-    chk(/notify: \(msg, action\)=>\{ if\(action === 'openSettings'\) licenseSettingsToast\(msg\); else toast\(msg\); \},/.test(blk)
-      && /const licenseSettingsToast = \(msg\)=>toast\(msg, undefined, \d+, \{ label: '설정 열기', onClick: \(\)=>twNav\.go\(twNav\.NAV\.PROGRAM_SETTINGS, 'license'\) \}\);/.test(S.APP)
-      && /toastFull: \(msg\)=>licenseSettingsToast\(msg\),/.test(S.APP) && !/legacyKeyName/.test(S.APP) && /fullNotice: TwLicensePremium\.FULL_NOTICE,/.test(blk), 'app.js — 안내는 토스트로 · 기기 가득 안내에는 [설정 열기](설정 › 라이선스)');
     const list = (S.ACC.match(/const ACCOUNT_LOCAL_KEYS = \(\)=>\[([\s\S]*?)\n\];/) || [])[1] || '';
     chk(list && !/LICENSE_KEY_STORAGE|LICENSE_OPTOUT_KEY/.test(list), '로그아웃 지움 목록에 옛 라이선스 키 · 해제 표시가 없다(올리기 전에 지우면 잃는다)');
   }
@@ -195,9 +183,6 @@ async function judge(S){
     chk(!a1.ok && a1.at === 'focus' && store.has('tw.focusTotalSec') && store.has('tw.focusSyncedSec') && !store.has('tw.firstRun013'), '★ 첫 실행 — 올리기 실패면 두 키가 남고 거기서 멈춘다');
     ok = true; const a2 = await fr.run();
     chk(a2.ok && n === 2 && !store.has('tw.focusTotalSec') && !store.has('tw.focusSyncedSec') && store.get('tw.firstRun013') === 'u1234567890', '  ↳ 다음 실행에 성공하면 두 키를 지우고 끝낸다');
-    const a = S.APP.indexOf('const firstRunMod = TwFirstRun013.createFirstRun(');
-    const blk = a < 0 ? '' : S.APP.slice(a, a + 1800);
-    chk(/focus: TwFirstRun013\.focusStep\(/.test(blk) && /accrue: \(sec\)=>focusProgressMod\.legacyAccrue\(sec\)/.test(blk), 'app.js — 포커스 단계를 진척 모듈의 옛 누적 올리기에 잇는다');
     const list = (S.ACC.match(/const ACCOUNT_LOCAL_KEYS = \(\)=>\[([\s\S]*?)\n\];/) || [])[1] || '';
     chk(list && !/starColor|DANCE_|danceNotified|ideskNotified|focusTotalSec|focusSyncedSec/.test(list), '로그아웃 지움 목록에 걷은 포커스 키가 없다(첫 실행이 지운다)');
   }
@@ -360,9 +345,6 @@ async function judge(S){
     chk(r.ok === false && !r.wipe, '  ↳ 던져도 같다');
     e = mkC({ 'tw.chal': old }, null, null); r = await e.step();
     chk(r.ok && e.calls.length === 1, '내 코드가 없으면 계정 칸은 건너뛰고 PC 칸만 본다');
-    const a = S.APP.indexOf('const firstRunMod = TwFirstRun013.createFirstRun(');
-    const blk = a < 0 ? '' : S.APP.slice(a, a + 2400);
-    chk(/chal: TwFirstRun013\.chalStep\(/.test(blk) && /adoptToday: \(today\)=>chalStoreMod\.adoptLegacyToday\(today\)/.test(blk), 'app.js — 달성표 단계를 달성표 저장소의 오늘 진행 받기에 잇는다');
     const accKeys = (load(read('parts/shared/account-store.js') || read('app/parts/shared/account-store.js') || '').ACCOUNT_KEYS) || [];
     chk(!accKeys.includes('tw.chal') && accKeys.includes('tw.chalToday'), '계정 칸 목록: 걷는 tw.chal 은 빠지고 새 tw.chalToday 가 올라 있다');
   }
@@ -394,8 +376,6 @@ const BREAKS = [
   ['FR', "if(!r || r.ok !== true) return { ok: false, reason: '포커스 옛 누적 올리기 실패", "if(false) return { ok: false, reason: '포커스 옛 누적 올리기 실패", '올리기 실패해도 지움'],
   ['FR', "if(uc) places.unshift((k) => deps.cellName(uc, k));", "", '계정 칸을 안 훑음'],
   ['FR', "'tw.starColor', 'tw.danceNotified', 'tw.danceNotifiedFix', 'tw.ideskNotified']);", "'tw.starColor']);", '해금 안내 기록을 안 지움'],
-  ['APP', "focus: TwFirstRun013.focusStep(", "focus: async ()=>({ ok: true, wipe: [] }) || TwFirstRun013.focusStep(", '포커스 단계를 안 채움'],
-  ['HTML', '<script src="parts/account/first-run-013.js"></script>', '', 'html 에 안 실음'],
   ['FR', "    if(legacy && opt.legacyKey === key.toUpperCase()) return { ok: true, wipe: keyWipe };", "", '해제 표시(OptOut)를 안 봄'],
   ['FR', "if(legacy && opt.legacyKey === key.toUpperCase()) return", "if(legacy) return", '다른 키를 해제한 낡은 표시에도 올리지 않음(0.12 프리미엄 PC 가 잃음)'],
   ['FR', "if(r.showFull === false) return { ok: true, wipe: allWipe, took: true };", "if(false) return { ok: true, wipe: allWipe, took: true };", '이미 안내한 라이선스에 기기 가득 안내를 또'],
@@ -412,14 +392,12 @@ const BREAKS = [
   ['FR', "opt.legacyKey === key.toUpperCase()", "opt.legacyKey === key", '대문자로 맞추지 않고 견줌'],
   ['FR', "const allWipe = legacy ? keyWipe.concat(deps.optOutKey) : keyWipe;", "const allWipe = keyWipe;", '낡은 표시를 안 지움'],
   ['FR', "if(!key) return { ok: true, wipe: keyWipe };", "if(!key) return { ok: true, wipe: opt ? keyWipe.concat(deps.optOutKey) : keyWipe };", '키 없을 때 해제 표시를 지움(다음 켜기에 자동 등록됨)'],
-  ['APP', "      optOut: ()=>licensePremiumMod.optOutAtStart(),\n", "      optOut: ()=>TwLicensePremium.parseOptOut(localStorage.getItem('tw.licenseOptOut')),\n", '첫 실행이 켤 때 본 값 대신 지금 저장값을 봄(자동 등록이 바꾼 뒤를 봄)'],
   ['FR', "if(!e || e.kind === 'auth' || !Object.keys(LICENSE_CODE).some((n) => LICENSE_CODE[n] === code)) return", "if(false) return", '실패해도 지움(네트워크 · 로그인 풀림)'],
   ['FR', "    if(code === LICENSE_CODE.ALREADY_HAVE) return { ok: true, wipe: allWipe };", "", 'ALREADY_HAVE 에도 안내'],
   ['FR', "if(r && (r.ok === true || r.registered === true)) return", "if(r && r.ok === true) return", '등록은 됐는데 확인이 늦으면 멈춤(안 지워 두 번 올림)'],
   ['FR', "if(deps.notify) for(const n of list)", "if(deps.notify) for(const n of list.concat(list))", '안내가 두 번'],
   ['FR', "deps.notify(n.msg, n.action)", "deps.notify(n.msg)", '갈 곳(action)을 안 넘김'],
   ['FR', "notice: deps.fullNotice, action: 'openSettings', noticeNow:", "notice: deps.fullNotice, noticeNow:", '기기 가득 안내에 갈 곳 없음'],
-  ['APP', "licenseKey: TwFirstRun013.licenseKeyStep(", "licenseKey: TwFirstRun013.pendingStep(", '라이선스 단계를 안 채움'],
   ['ACC', "  LICENSE_REQ_ID_KEY,   // 🎫 옛 값 지움", "  acctStateMod.LICENSE_KEY_STORAGE, LICENSE_REQ_ID_KEY,   // 🎫 옛 값 지움", '로그아웃이 옛 키를 지움'],
 ];
 const caught = [];

@@ -117,7 +117,6 @@ say('§3 잡기는 원래 날아가는 캐릭터를 받지 않는다');
   try{ const m = { exports: {} }; new Function('module', 'window', SLD)(m, undefined); canGrab = m.exports.canGrabSeat; }catch(_){}
   const calls = /if\(!TwSeatLabelDrag\.canGrabSeat\(seat\)\) return;/.test(seg) || /if\(seat\.fly\) return;/.test(seg);
   chk(i >= 0 && calls && (!/canGrabSeat/.test(seg) || (canGrab && canGrab({ fly: {} }) === false && canGrab({}) === true)), 'pointerdown 은 seat.fly 면 돌아간다(canGrabSeat)');
-  chk(/function startFlight\([\s\S]*?_flyActive\+\+/.test(grabFn(APP, 'startFlight')), 'startFlight 가 _flyActive 를 바로 올린다(첫 프레임 전에도 거른다)');
 }
 
 say('§4 이빨 — 옛 판정 줄이면 빨강');

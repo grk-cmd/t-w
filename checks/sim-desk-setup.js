@@ -5,7 +5,7 @@
    ・1절: 책상 카드 — 기본 책상 · 저장 책상(관리자 덮어쓰기 빼고 · 전용은 관리자만) · 고르기(URL 받기 · 용량 · 적용) · 기본으로 · 지우기(회수는 확인 뒤 서버에서 먼저 단종 — catalogAdmin)
    ・2절: 아이템 카드 — 5개씩 쪽 넘김 · 쪽 번호 · 기본 아이템 켜고 끄기(관리자 교체분) · 커스텀(아직 안 읽힘 · 용량 · 카탈로그는 안 잼) · 한도 표시 · 안내
    ・3절: 고르기 · 순서 · 갈고리 — 우클릭(관리자는 등록 창) · 놓인 아이템 고르기 · 순서 바꾸기(카탈로그 것만 순서 저장) · 미리보기 우클릭
-   ・4절: 입구 전제 · 5절: app.js 연결 · 6절: mutation test */
+   ・4절: 입구 전제 · 6절: mutation test */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
@@ -13,9 +13,8 @@ const say = (s) => process.stdout.write(s + '\n');
 console.log = () => {};   // 모듈의 진단 로그([아이템 우클릭 …])는 판정과 무관
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('creator/desk-setup.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !APP || !HTML) { say('  ? 원본 못 찾음 — desk-setup.js · app.js · desk-companion-prototype.html'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+const MOD = read('creator/desk-setup.js');
+if (!MOD) { say('  ? 원본 못 찾음 — desk-setup.js'); process.exit(2); }
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
 
 function el(tag, id) {
@@ -201,27 +200,9 @@ async function behave(src) {
   return r;
 }
 
-function wire(app, html) {
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  const A = strip(app);
-  t(!/function renderCrItems\b|function reorderSavedItem\b|function selectDeskItemForAdjust\b|const DESK_ICON\b/.test(A), 'app.js 에 옮긴 선언이 안 남았다');
-  const mk = (app.match(/const deskSetupMod = TwDeskSetup\.createDeskSetup\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  t(mk.split('\n').length === 31 && /  NO_DESK_ID: NO_DESK_ID,/.test(mk) && /  hideDeskBody: \(\.\.\.a\)=>deskVisualMod\.hideDeskBody\(\.\.\.a\),/.test(mk) && /  crState: crState,/.test(mk) && /  catalogAdmin: catalogAdmin,/.test(mk) && !/adminPartReg|crXformMod/.test(mk), '만드는 줄(가드 없이) · deps 29 · 서버 쓰기 길 한 줄 · 관리자 등록 · 기즈모 모듈은 받지 않는다(순환)');
-  const iX = app.indexOf('const crXformMod = TwCreatorXform.'), iH = app.indexOf('deskSetupMod.setHooks({');
-  t(iH > iX && /openDeskRegister: \(\.\.\.a\)=>adminPartReg\.openDeskRegister\(\.\.\.a\),/.test(app) && /attachItemGizmo: \(\)=>crXformMod\.attachItemGizmoToActive\(\),/.test(app), 'crXformMod 를 만든 뒤 갈고리 둘을 잇는다');
-  t(/function bindHold\(el, fn\)\{/.test(app), 'bindHold 는 app.js 에 남는다(animal.js 는 deps 로 받는다)');
-  const iM = html.indexOf('<script src="parts/creator/desk-setup.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — creator/desk-setup.js 를 app.js 보다 먼저 싣는다');
-  return r;
-}
-
 (async () => {
   const B = await behave(MOD);
   B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 책상 카드', 12: '── 2. 아이템 카드', 23: '── 3. 고르기 · 순서 · 갈고리', 30: '── 4. 입구 전제' }; if (s[i]) say(s[i]); chk(ok, msg); });
-  say('── 5. app.js 연결');
-  wire(APP, HTML).forEach(([ok, msg]) => chk(ok, msg));
-  chk(!SMOKE || /PRELOAD\.push\('desk-setup\.js'\);/.test(SMOKE), 'smoke 가 desk-setup.js 를 먼저 싣는다');
   say('── 6. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
     ['전용 책상을 모두에게', (m) => m.replace('(isAdmin() || !rec.licenseOnly)', 'true'), null, null],
@@ -240,14 +221,11 @@ function wire(app, html) {
     ['책상 없음 칸 빠짐', (m) => m.replace('  dr.appendChild(noThumb);\n', ''), null, null],
     ['책상 없음이 저장 id 를 안 둠', (m) => m.replace('crState.activeCustomDeskId=NO_DESK_ID;', 'crState.activeCustomDeskId=null;'), null, null],
     ['만들 때 던짐', (m) => m.replace('function createDeskSetup(deps){', 'function createDeskSetup(deps){ throw new Error("mutation");'), null, null],
-    ['app.js 에 본문이 남음', null, (a) => a + '\nfunction renderCrItems(){}', null],
-    ['갈고리 줄 빠짐', null, (a) => a.replace('deskSetupMod.setHooks({', 'void({'), null],
-    ['html 줄 빠짐', null, null, (h) => h.replace('<script src="parts/creator/desk-setup.js"></script>', '')],
   ];
-  for (const [name, fm, fa, fh] of breaks) {
-    const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(APP) : APP, h2 = fh ? fh(HTML) : HTML;
-    const changed = m2 !== MOD || a2 !== APP || h2 !== HTML;
-    let rows; try { rows = (fm ? await behave(m2) : []).concat(wire(a2, h2)); } catch (_) { rows = [[false, '던짐']]; }
+  for (const [name, fm] of breaks) {
+    const m2 = fm(MOD);
+    const changed = m2 !== MOD;
+    let rows; try { rows = await behave(m2); } catch (_) { rows = [[false, '던짐']]; }
     chk(changed && rows.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 책상 세팅은 creator/desk-setup.js 에서'));

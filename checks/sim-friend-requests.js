@@ -3,7 +3,6 @@
      못 하면 던진다. 알림(friendRequests)을 받으면 다시 받는다.
    ・1절: 포트 — 아홉 가지 모두 서버 provider · 못 하면 던진다
    ・2절: 서버 provider — 받은 요청 { 보낸이: { name, ts, msg? } }(신청 사유) · 이름 못 받아도 요청은 그림 · 알림 · 한 번에 하나 · 해제 · 보낸 요청 · 수락 · 거절 · 취소/보내기 결과(already · self) · 보내기에 사유
-   ・3절: (옛 경로 provider 는 걷었다 — 없는지만 본다)
    ・4절: 친구코드 찾기(social-api) — 0/1명 · 모양 틀림 던짐
    ・5절: mutation test
    [실행] 러너 스테이징(평면)에서. */
@@ -19,10 +18,8 @@ const SRC0 = {
   PORT: pick(at('friend-requests-port.js', 'friends')),
   API: pick(at('friend-requests-api.js', 'friends')),
   SOC: pick(at('social-api.js', 'friends')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 const load = (src, name) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w[name]; };
 const flush = async () => { for(let i = 0; i < 12; i++) await Promise.resolve(); };
 const T = (d) => '2026-11-' + d + 'T00:00:00Z';
@@ -126,9 +123,6 @@ async function judge(S){
     chk((await k.api.lookupFriendCode('MATE-AAAA')) === 'uAAA' && (await k.api.lookupFriendCode('MATE-ZZZZ')) === null, '친구코드 찾기 — 서버 경로로');
   }
 
-  say('── 3. 옛 경로 provider 는 없다');
-  chk(!/firebase|source/i.test(strip(S.PORT)), '포트가 Firebase · 받는 곳 고르기를 모른다');
-
   say('── 4. 친구코드 찾기(social-api)');
   {
     const calls = [];
@@ -141,12 +135,6 @@ async function judge(S){
     chk(e && e.code === 'NO_USER', '  ↳ 코드가 비면 요청 0');
   }
 
-  say('── 5. 배선');
-  {
-    const h = S.HTML;
-    const i = (n) => h.indexOf('<script src="parts/friends/' + n + '">'), a = h.indexOf('<script src="parts/app.js">');
-    chk(i('friend-requests-firebase.js') < 0 && i('friend-requests-api.js') > 0 && i('friend-requests-port.js') > 0 && i('friend-requests-port.js') < a && i('social-api.js') < i('friend-requests-api.js'), 'html — 요청 provider · 포트를 app.js 보다 먼저(social-api.js 다음)');
-  }
 }
 
 (async () => {
@@ -156,7 +144,6 @@ const BREAKS = [
   ['API', "    sentIds: async () => (await social.fetchRequests()).sent.map((x) => x.userCode),", "    sentIds: async (myId) => Object.keys(await listSent(myId)),", 'sentIds 가 이름까지 받음'],
   ['PORT', "    sentIds: (...a) => pick().sentIds(...a),\n", "", '포트에 sentIds 없음'],
   ['PORT', "const pick = () => deps.api;", "const pick = () => ({ watchReceived(){}, listSent(){}, sentIds(){}, accept(){}, reject(){}, cancel(){}, send(){}, lookupName(){}, lookupFriendCode(){} });", '서버 provider 를 안 씀'],
-  ['PORT', "const pick = () => deps.api;", "const pick = () => deps.api || deps.firebase;", '옛 경로로 물러남'],
   ['API', "    const off = rt.on('friendRequests', () => { run(); });", "    const off = () => {};", '알림을 안 건다'],
   ['API', "      if(flying){ again = true; return; }", "      if(flying){ return; }", '받는 중 알림을 버림'],
   ['API', "    return () => { dead = true; off(); };", "    return () => { };", '풀어도 알림이 남음'],

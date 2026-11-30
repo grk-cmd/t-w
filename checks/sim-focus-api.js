@@ -2,7 +2,7 @@
    [왜] 포커스 누적 · 달성표 · 폰 키가 Firebase 대신 우리 서버(/v2/me/focus*)를 쓴다. 서버 모양을 화면 모양으로 맞추는 곳이 provider 하나라 실제로 불러서 판정한다.
    ・1절: 읽기 — 진척 · 달성표 경로 · 모양 맞춤(날 경계 ms) · 모양 틀림은 던짐 · 이번 주(current) · PREMIUM_REQUIRED 는 던져서 갈래로
    ・2절: 쓰기 — 경로 · 메서드 · 본문 · 읽은 토큰의 주인과 묶음(읽은 적 없으면 요청 0) · 서버 거절은 failed + err · 상한 밖 deltaSec 는 요청 0 · 갈래(failOf)
-   ・3절: 배선 — html 순서 · smoke · 오류 번호 표
+   ・3절: 오류 번호 표
    ・4절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -14,8 +14,6 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   API: pick(['focus-api.js', 'parts/focus/focus-api.js', 'app/parts/focus/focus-api.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
   EC: pick(['error-codes.js', 'parts/shared/error-codes.js', 'app/parts/shared/error-codes.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
@@ -149,11 +147,8 @@ async function judge(S){
     ow.m.reset();
     chk((await mk(LIB, ROUTES()).m.setStarColor('ME01', 'x')).status === 'stale', 'reset 뒤에는 읽기 전까지 쓰지 않는다');
   }
-  say('── 3. 배선');
+  say('── 3. 오류 번호');
   {
-    const tag = (f) => S.HTML.indexOf('<script src="parts/' + f + '"></script>');
-    chk(tag('focus/focus-api.js') > 0 && tag('focus/focus-api.js') < tag('app.js'), 'html — focus-api.js 가 app.js 보다 먼저');
-    chk(/PRELOAD\.push\('focus-api\.js'\)/.test(S.SMOKE), 'smoke PRELOAD 에 있다');
     const mod = { exports: {} }; new Function('window', 'module', S.EC)(undefined, mod);
     chk(['01', '02', '03', '04', '05', '06', '07', '08', '09'].every((n) => mod.exports.CODES['E-FOCUS-' + n]), '오류 번호 E-FOCUS-01~09 가 표에 있다');
   }

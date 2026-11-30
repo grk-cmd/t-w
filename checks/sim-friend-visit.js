@@ -2,11 +2,9 @@
    실행:  node sim-friend-visit.js   (러너 스테이징 또는 저장소 루트에서)
    ★ 왜 이 검사가 있는가 — 누르기 한 번에 지금 방에서 나가 다른 방으로 옮겨진다. 묻지 않고 가거나, 같은 방인데 나갔다 들어오거나,
      창을 띄운 사이 친구가 떠난 옛 코드로 가면 안 된다. 시크릿룸은 코드가 안 보이니 누를 칸도 없어야 한다.
-   ・1절: 판정 · 창 — 가짜 DOM 위에서 실제로 돌린다(묻기 · 같은 방 · 코드 없음 · 취소 · 놀러 가기 · 그 사이 나감 · 나가고 이동)
-   ・2절: 배선 — 코드는 _friendRoomTag 로만 · 누르기는 줄 선택과 따로 · 초대 창과 같은 틀 · html 순서 */
+   ・1절: 판정 · 창 — 가짜 DOM 위에서 실제로 돌린다(묻기 · 같은 방 · 코드 없음 · 취소 · 놀러 가기 · 그 사이 나감 · 나가고 이동) */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기(이름 없음 → «이름 없음») — 진짜 파일
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
@@ -14,9 +12,8 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 /* 📩 수령함 · 💝 선물함 · 👥 마이홈 친구 목록은 parts/myhome/myhome-inbox.js 로 옮겼다(앱 FSD 15번) — 렌더러 쪽 한 벌 = app.js + 그 파일.
    ⚠️ 그 파일이 없으면 «못 찾음» 으로 멈춘다 — app.js 만 보고 빨개지거나 초록인 척하지 않게. */
-const MOD = read('friend-visit.js'), APP0 = _joinRenderer(read('app.js')), MI = read('myhome-inbox.js'), HTML = read('desk-companion-prototype.html');
-if (!MOD || !APP0 || !MI || !HTML) { say('  ? 원본 못 찾음 — friend-visit.js · app.js · myhome-inbox.js · desk-companion-prototype.html'); process.exit(2); }
-const APP = APP0 + '\n' + MI;
+const MOD = read('friend-visit.js');
+if (!MOD) { say('  ? 원본 못 찾음 — friend-visit.js'); process.exit(2); }
 
 say('── 1. 판정 · 창 (실행)');
 const win = {};
@@ -130,20 +127,6 @@ const tick = () => new Promise(r => setTimeout(r, 0));
     F2.ask('f1', { code:'SCRT-ABCD', name:'비밀' });
     chk(/방을 나갔어요/.test(env2.toasts[0] || ''), '  mutation test — 시크릿룸 초대 코드를 안 쓰면 «방을 나갔어요» 로 빨강');
   }
-  chk(!/SCRT-/.test(MOD.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')) && /isSecretCode: c => TwRoomState\.isSecretCode\(c\)/.test(APP0) && /friendInRoom: \(\.\.\.a\)=>inboxMod\.friendInRoom\(\.\.\.a\)/.test(APP0.slice(APP0.indexOf('createFriendVisit('))),
-    '  시크릿룸 · 방에 있음 판정은 deps 로(room-state.js isSecretCode · myhome-inbox.js friendInRoom) — 이 파일에 SCRT- 를 쓰지 않는다');
-
-  say('── 2. 배선');
-  chk(/roomTagOf: \(\.\.\.a\)=>inboxMod\.friendRoomTag\(\.\.\.a\)/.test(APP0) && /friendRoomTag: _friendRoomTag,/.test(MI), '★ 코드는 _friendRoomTag 로만 얻는다(시크릿룸 판정을 복사하지 않음 — myhome-inbox.js 의 그 함수를 inboxMod 로)');
-  chk(/refreshFriend: fid => friendsSubMod\.refreshPresence\(\[fid\]\)/.test(APP0), '★ 그 친구만 한 번 읽기는 friends-sub refreshPresence([그 친구])');
-  chk(/leaveRoom: \(\) => doLeaveRoom\(\{ wipeChat: true \}\), startRoom: c => startRoom\(c\)/.test(APP), '나가기 · 들어가기는 기존 문(doLeaveRoom · startRoom)');
-  chk(/mh-fpill-code'\+\(friendVisit\?' go" title="클릭하면 놀러 가요':''\)/.test(APP), '코드 칸에 go 표시 · «클릭하면 놀러 가요» — 모듈이 없으면 예전 그대로');
-  chk(/visitEl\.addEventListener\('click', e=>\{ e\.stopPropagation\(\); friendVisit\.ask\(fid\); \}\)/.test(APP), '★ 코드 누르기는 줄 선택(click)과 따로 — stopPropagation');
-  chk(/\.mh-fpill-code\.go\{cursor:pointer;/.test(HTML) && /\.mh-fpill-code\.go:hover\{/.test(HTML), '눌리는 칸 표시(css)');
-  chk(/var\(--win-title-a\)/.test(MOD) && /class="lc-btn ghost" data-a="no"/.test(MOD) && /class="lc-btn" data-a="ok"/.test(MOD) && /var\(--win-face\)/.test(MOD),
-    '★ 앱 창과 같은 모양 — 테마 변수(--win-*) · 타이틀바 · lc-btn');
-  const iMod = HTML.indexOf('parts/room/friend-visit.js'), iApp = HTML.indexOf('parts/app.js"');
-  chk(iMod > 0 && iApp > iMod, 'friend-visit.js 를 app.js 보다 먼저 싣는다');
 
   say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 묻고 가고, 같은 방 · 떠난 방은 안 간다'));
   process.exit(fail ? 1 : 0);

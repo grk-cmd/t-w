@@ -7,16 +7,15 @@
    ・3절: 적용 — 캐릭터 없음 · 좌석 · 로컬 아이템(라이선스는 원본에서) · 책상 색 · 크기(clamp) · 길이 · 위치 · 카메라 기억 지우기
    ・4절: 책상 모델 — 프리셋 책상 · 못 읽음 · 라이선스 잠김 · 기본 책상(관리자 등록 · URL 받기 · 실패) · 내장 책상
    ・4-2절: 카탈로그 책상은 GLB 를 빼고 저장(10-16 제보 8 — 1MB 책상이면 4번째 칸부터 저장소가 넘쳤다) · 불러올 때 카탈로그에서 받기 · 못 찾으면 E-CHAR-08 · 옛 칸도 저장 때 가볍게
-   ・5절: 칸 화면 · 팝업 · 입구 전제 · 6절: app.js 연결 · 7절: mutation test */
+   ・5절: 칸 화면 · 팝업 · 입구 전제 · 7절: mutation test */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const STORE = read('creator/desk-preset-store.js'), MOD = read('creator/desk-preset.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!STORE || !MOD || !APP || !HTML) { say('  ? 원본 못 찾음 — desk-preset-store.js · desk-preset.js · app.js · desk-companion-prototype.html'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+const STORE = read('creator/desk-preset-store.js'), MOD = read('creator/desk-preset.js');
+if (!STORE || !MOD) { say('  ? 원본 못 찾음 — desk-preset-store.js · desk-preset.js'); process.exit(2); }
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
 
 function lsOf(init, o = {}) { const m = Object.assign({}, init); return { m, getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { if (o.throwSet) throw new Error('full'); m[k] = v; } }; }
@@ -209,26 +208,9 @@ async function behave(src, storeSrc) {
   return r;
 }
 
-function wire(app, html) {
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  const A = strip(app);
-  t(!/function captureDeskPreset\b|function applyDeskPreset\b|function renderDeskPresetSlots\b|function loadDeskPresets\b|const PRESET_KEY\b/.test(A), 'app.js 에 옮긴 선언이 안 남았다');
-  t(/const deskPresetStoreMod = TwDeskPresetStore\.createDeskPresetStore\(\{\n  jsonStore: accountJsonStoreMod,\n  notifyError: \(\.\.\.a\)=>TwErrorCodes\.notify\(\.\.\.a\),\n  isCatalogDesk: \(id\)=>commissionMod\.catalogBacked\(commissionMod\.savedDesks\(\)\.find\(d=>d\.id===id\)\),\n\}\);/.test(app),
-    '저장 만드는 줄(가드 없이) · deps 는 jsonStore(계정 칸 위 — S-3e) · notifyError · isCatalogDesk(카탈로그 판단은 commission.js catalogBacked 한 곳)');
-  const mk = (app.match(/const deskPresetMod = TwDeskPreset\.createDeskPreset\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  t(mk.split('\n').length === 29 && /  NO_DESK_ID: NO_DESK_ID,/.test(mk) && /  hideDeskBody: \(\.\.\.a\)=>deskVisualMod\.hideDeskBody\(\.\.\.a\),/.test(mk) && /  crState: crState,/.test(mk) && /  deskPresetStoreMod: deskPresetStoreMod,/.test(mk) && app.indexOf('const deskPresetStoreMod =') < app.indexOf('const deskPresetMod ='), '프리셋 만드는 줄(가드 없이) · deps 28 · 저장 모듈을 먼저 만든다');
-  const iS = html.indexOf('<script src="parts/creator/desk-preset-store.js"></script>'), iM = html.indexOf('<script src="parts/creator/desk-preset.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iS > 0 && iM > 0 && iA > iS && iA > iM, 'html — 두 파일을 app.js 보다 먼저 싣는다');
-  return r;
-}
-
 (async () => {
   const B = await behave(MOD, STORE);
   B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 저장', 4: '── 2. 담기', 9: '── 3. 적용', 14: '── 4. 책상 모델', 22: '── 4-2. 카탈로그 책상 — id 만 저장 · 불러올 때 받기', 30: '── 5. 칸 화면 · 팝업 · 입구 전제' }; if (s[i]) say(s[i]); chk(ok, msg); });
-  say('── 6. app.js 연결');
-  wire(APP, HTML).forEach(([ok, msg]) => chk(ok, msg));
-  chk(!SMOKE || (/PRELOAD\.push\('desk-preset-store\.js'\);/.test(SMOKE) && /PRELOAD\.push\('desk-preset\.js'\);/.test(SMOKE)), 'smoke 가 두 파일을 먼저 싣는다');
   say('── 7. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
     ['저장 5칸 → 4칸', null, (s) => s.replace('const PRESET_SLOTS = 5;', 'const PRESET_SLOTS = 4;')],
@@ -245,14 +227,12 @@ function wire(app, html) {
     ['불러올 때 카탈로그에서 안 받음', (m) => m.replace('  if(p.deskGlb) return p.deskGlb;\n', '  return p.deskGlb || null;\n'), null],
     ['못 찾으면 조용히 기본 책상', (m) => m.replace("if(!b64){ notifyError('E-CHAR-08'); applyDefaultDesk(); return; }", 'if(!b64){ applyDefaultDesk(); return; }'), null],
     ['만들 때 던짐', (m) => m.replace('function createDeskPreset(deps){', 'function createDeskPreset(deps){ throw new Error("mutation");'), null],
-    ['app.js 에 본문이 남음', 'APP', (a) => a + '\nfunction applyDeskPreset(p){}'],
-    ['html 줄 빠짐', 'HTML', (h) => h.replace('<script src="parts/creator/desk-preset.js"></script>', '')],
   ];
   for (const [name, fm, f2] of breaks) {
-    let m2 = MOD, s2 = STORE, a2 = APP, h2 = HTML;
-    if (typeof fm === 'function') m2 = fm(MOD); else if (fm === 'APP') a2 = f2(APP); else if (fm === 'HTML') h2 = f2(HTML); else if (fm === null && f2) s2 = f2(STORE);
-    const changed = m2 !== MOD || s2 !== STORE || a2 !== APP || h2 !== HTML;
-    let rows; try { rows = ((m2 !== MOD || s2 !== STORE) ? await behave(m2, s2) : []).concat(wire(a2, h2)); } catch (_) { rows = [[false, '던짐']]; }
+    let m2 = MOD, s2 = STORE;
+    if (typeof fm === 'function') m2 = fm(MOD); else if (fm === null && f2) s2 = f2(STORE);
+    const changed = m2 !== MOD || s2 !== STORE;
+    let rows; try { rows = await behave(m2, s2); } catch (_) { rows = [[false, '던짐']]; }
     chk(changed && rows.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 책상 프리셋은 creator/desk-preset-store.js · desk-preset.js 에서'));

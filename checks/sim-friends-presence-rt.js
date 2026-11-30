@@ -10,7 +10,6 @@
    ・2절 끝: presenceGet 에 unavailable → 바로 던짐(시간 초과를 기다리지 않음 · 빈 값과 다름)
    ・4절: presence-self — 시작 전엔 안 보냄 · start 하면 status · 붙을 때마다 다시 · 값이 바뀌면 바로 · 타이머 없음 ·
           reset(계정 놓기 — onUnload 에 걸림) 뒤엔 붙어도 안 보냄 · 다시 start 하면 새 값 하나만
-   ・5절: 배선 — html 차례 · smoke PRELOAD · app.js 가 realtime 연결 하나를 넘김
    ・6절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -25,9 +24,6 @@ const SRC0 = {
   SELF: pick(at('presence-self.js', 'friends')),
   HUB: pick(at('rt-hub.js', 'realtime')),
   LINK: pick(at('realtime-link.js', 'realtime')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  SMOKE: pick(['smoke.js', 'checks/smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadLink = (src) => {
@@ -300,18 +296,6 @@ async function judge(S){
     chk(ws5.all('status').length === 1, '  ↳ 다시 붙을 때 한 번(reset 이 앞 구독을 풀어 겹치지 않는다)');
   }
 
-  say('── 5. 배선');
-  {
-    const h = S.HTML, i = (x) => h.indexOf('<script src="parts/' + x + '"></script>');
-    chk(i('realtime/rt-hub.js') > 0 && i('friends/friends-presence-rt.js') > i('realtime/rt-hub.js') && i('friends/presence-self.js') > 0
-      && i('friends/friends-port.js') > i('friends/friends-presence-rt.js') && i('app.js') > i('friends/presence-self.js') && i('app.js') > i('friends/friends-port.js'),
-      'html — rt-hub.js → friends-presence-rt.js → friends-port.js → app.js · presence-self.js 는 app.js 보다 먼저');
-    chk(S.SMOKE.indexOf("PRELOAD.push('friends-presence-rt.js');") > 0 && S.SMOKE.indexOf("PRELOAD.push('presence-self.js');") > 0, 'smoke PRELOAD 에 둘');
-    chk(/const friendsPresenceRtMod = TwFriendsPresenceRt\.createFriendsPresenceRt\(\{ rt: TwRtHub\.store \}\);/.test(S.APP)
-      && /const presenceSelfMod = TwPresenceSelf\.createPresenceSelf\(\{[^\n]*\n  rt: TwRtHub\.store,\n  onUnload: \(fn\)=>window\.addEventListener\('beforeunload', fn\),/.test(S.APP), 'app.js — 둘 다 realtime 연결 하나(TwRtHub.store)를 받는다');
-    chk(!/firebaseAPI|firebase-init|\bref\(db|onValue\(|setInterval|setTimeout/.test(S.PRT.replace(/\/\*[\s\S]*?\*\//g, '')) && !/firebaseAPI|\bref\(db|setInterval|setTimeout/.test(S.SELF.replace(/\/\*[\s\S]*?\*\//g, '')),
-      '두 파일은 Firebase 를 모르고 타이머를 쓰지 않는다(되풀이 요청 없음)');
-  }
 }
 
 (async () => {

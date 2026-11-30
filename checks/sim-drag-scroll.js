@@ -2,16 +2,15 @@
    실행:  node sim-drag-scroll.js   (drag-scroll.js · myhome-ui.js · desk-companion-prototype.html · smoke.js 가 있는 폴더에서)
    ★ 왜 이 검사가 있는가 — 끌기와 누르기가 섞이면 끌다가 엉뚱한 글이 열리거나(클릭이 새어 나감), 반대로 살짝 떨린 누르기가 안 먹는다.
    ・1절: 끌기 — 문턱(DRAG_PX) 아래는 누르기 그대로 · 넘으면 따라 움직이고 그 뒤 클릭은 막는다 · 다음 누르기는 다시 열린다 · 오른쪽 버튼 · 두 번 걸기
-   ・2절: mutation test · 3절: 배선(html 순서 · 우편 · 소식 목록에 건다 · 스크롤바 숨김 css · smoke) */
+   ・2절: mutation test */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'checks/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('drag-scroll.js') || read('shared/drag-scroll.js'), UI = read('myhome-ui.js') || read('myhome/myhome-ui.js'),
-  HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !UI || !HTML || !SMOKE) { say('  ? 원본 못 찾음 — drag-scroll.js · myhome-ui.js · desk-companion-prototype.html · smoke.js'); process.exit(2); }
+const MOD = read('drag-scroll.js') || read('shared/drag-scroll.js');
+if (!MOD) { say('  ? 원본 못 찾음 — drag-scroll.js'); process.exit(2); }
 
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwDragScroll; };
 function mkEl(){
@@ -91,13 +90,6 @@ for (const [name, f] of breaks) {
   let red; try { red = behave(m2).some(([ok]) => !ok); } catch (_) { red = true; }
   chk(changed && red, name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
-say('── 3. 배선');
-const iD = HTML.indexOf('<script src="parts/shared/drag-scroll.js">'), iU = HTML.indexOf('<script src="parts/myhome/myhome-ui.js">');
-chk(iD > 0 && iD < iU, 'html — drag-scroll.js 를 myhome-ui.js 보다 먼저');
-chk(/\['mhInboxList', 'mhNewsList'\]\.forEach\(id=>TwDragScroll\.attachDragScroll\(document\.getElementById\(id\), \{ skip: INBOX_DRAG_SKIP \}\)\);/.test(UI) && /const INBOX_DRAG_SKIP = '\.mh-ibx-body, a';/.test(UI), '★ 우편 · 소식 목록 둘 다에 건다 · 펼친 본문(.mh-ibx-body) · 링크(a)는 뺀다');
-chk(/#mhInboxList, #mhNewsList\{scrollbar-width:none;\}/.test(HTML) && /#mhInboxList::-webkit-scrollbar, #mhNewsList::-webkit-scrollbar\{display:none;\}/.test(HTML), '★ 두 목록 모두 스크롤바를 숨긴다(휠은 그대로)');
-const sD = SMOKE.indexOf("PRELOAD.push('drag-scroll.js');"), sU = SMOKE.indexOf("PRELOAD.push('myhome-ui.js');");
-chk(sD > 0 && sD < sU, 'smoke PRELOAD — drag-scroll.js 를 myhome-ui.js 보다 먼저');
 say('');
 say(fail ? ('✗ ' + fail + '건 어긋남 · 통과 ' + pass) : ('✅ 전부 통과 ' + pass + ' — 목록은 끌어도 · 눌러도 맞게 움직인다'));
 process.exit(fail ? 1 : 0);

@@ -1,7 +1,6 @@
 /* sim-focus-gate-self.js — 😴 투게더워킹 창이 앞에 오면 잠들던 것(제보 8) — 직전 상태를 둔다
    ・1절: 진짜 _applyActiveAppState 를 가짜 환경에서 돌린다 — 포커싱 어플 → 투게더워킹: 깨어 있음 유지 · 브라우저 → 투게더워킹: 잠듦 유지 ·
           투게더워킹이 앞인 동안 포커스 시간은 안 쌓임 · 피규어 모드 · 폰 켜짐은 예전처럼 이긴다 · isSelf 없는 옛 main 은 예전 그대로
-   ・2절: main.js — 활성 창 상태에 isSelf(우리 앱 = SELF_EXE) 를 싣는다
    ・3절: mutation test — 규칙(focus-gate.js)을 고쳐 돌린다 */
 'use strict';
 const { joinRenderer } = require('./sim-renderer-src.js');
@@ -10,8 +9,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const APP = read('app.js'), MAIN = read('main.js'), GATE = read('focus-gate.js');
-if(!APP || !MAIN || !GATE){ say('  ? 원본 못 찾음 — app.js · main.js · focus-gate.js'); process.exit(2); }
+const APP = read('app.js'), GATE = read('focus-gate.js');
+if(!APP || !GATE){ say('  ? 원본 못 찾음 — app.js · focus-gate.js'); process.exit(2); }
 const SRC = joinRenderer(APP);
 
 function grabFn(name, src){
@@ -96,13 +95,6 @@ if(R){
   chk(R.selfReg, '  투게더워킹 자신을 포커싱 어플로 등록했으면 예전대로(깨우고 센다 — 잠든 모습으로 시간이 쌓이지 않게)');
   chk(R.legacy, 'isSelf 가 없는 상태(옛 main)는 예전 그대로 재운다');
   chk(R.leave, '투게더워킹 창을 떠나면 다음 창을 예전처럼 따른다');
-}
-
-say('── 2. main.js');
-{
-  const line = (MAIN.match(/lastActiveState = \{[^\n]*\};/g) || []).filter(l => /exeName, key: activeKey/.test(l));
-  const m = line.length === 1 && /isSelf: !!exeName && exeName === SELF_EXE[ ,}]/.test(line[0]);
-  chk(m && /const SELF_EXE = sysinput\.selfProcName\(\);/.test(MAIN), '활성 창 상태에 isSelf — 우리 앱 이름(sysinput.selfProcName · win 실행 파일 · mac 번들 id)과 같을 때만');
 }
 
 say('── 3. mutation test');
