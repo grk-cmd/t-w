@@ -23,7 +23,7 @@ function buildPA(src, st){
   return mod.createAccountState({ isPremium: () => st.premium, isAdmin: () => st.admin, setIsPremium: (v) => { st.premium = v; } });
 }
 say('── 1. 전용 자산을 지금 막아야 하나 — 판단 함수 한 벌(서버 locked 하나만 본다)');
-if(!PASRC){ say('  ? 원본 못 찾음 — account-state.js'); process.exit(2); }
+if(!PASRC){ say('  ? 원본 못 찾음 · account-state.js'); process.exit(2); }
 else{
   /* 프리미엄 · 관리자 · «확인됨» 이 어떻든 답은 레코드의 서버 locked 하나다 — 앱이 다시 가리지 않는다 */
   const blocked = (item, prem, admin, known) => {

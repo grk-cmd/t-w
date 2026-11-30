@@ -12,7 +12,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const find = (...c) => c.find(f => fs.existsSync(f));
 const MODF = find('run-rect.js', 'app/parts/launcher/run-rect.js');
-if (!MODF) { say('  ? 원본 못 찾음 — run-rect.js'); process.exit(2); }
+if (!MODF) { say('  ? 원본 못 찾음 · run-rect.js'); process.exit(2); }
 const MOD = fs.readFileSync(MODF, 'utf8');
 const load = (src) => { const m = { exports: {} }; new Function('module', 'exports', src)(m, m.exports); return m.exports; };
 

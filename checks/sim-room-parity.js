@@ -14,7 +14,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const NET = read('room/room-rt.js'), PRES = read('room/presence.js');
-if (!NET || !PRES) { say('  ? 원본 못 찾음 — room-rt.js · presence.js'); process.exit(2); }
+if (!NET || !PRES) { say('  ? 원본 못 찾음 · room-rt.js · presence.js'); process.exit(2); }
 
 const R = (() => { const m = { exports: {} }; new Function('module', 'window', NET)(m, undefined); return m.exports; })();
 const FIELDS = new Set(R.MEMBER_FIELDS || []);
@@ -22,7 +22,8 @@ const ALLOWED = new Set([...FIELDS, 'def', 'chat', 'chatTab']);
 const hub = { onMessage(){}, onState(){}, send: () => false, request: () => Promise.resolve(null), state: () => 'off', isReady: () => false, userCode: () => null };
 const PORT = R.createRoomRt({ hub, STATE: { READY: 'ready', OFF: 'off', SESSION_LOST: 'sessionLost', UPDATE: 'update', AUTH_FAILED: 'authFailed' }, noticeMs: 60000 }).makeProvider({}, null);
 
-/* presence 를 만들고 한 바퀴 돌린다 · 가짜 provider 는 불린 메서드 이름과 실은 칸을 적는다 */
+/* presence 를 만들고 한 바퀴 돌린다 · 가짜 provider 는 읽힌 이름(가드로 감싼 «provider.x && provider.x()» 의 x 까지)과 실은 칸을 적는다 */
+const SKIP_KEYS = new Set(['then', 'toJSON', 'constructor', 'valueOf', 'toString']);
 async function exercise(src) {
   const log = { joins: [], updates: [], called: new Set() };
   const store = {};
@@ -65,19 +66,19 @@ async function exercise(src) {
   P.poke('f1', 'pet'); P.pokeSelf('pet');
   await P.stop();
   const keys = (ps) => [...new Set(ps.flatMap((p) => Object.keys(p || {})))];
-  return { joinKeys: keys(log.joins), updKeys: keys(log.updates), called: [...log.called].filter((k) => typeof real[k] === 'function'), joins: log.joins.length, updates: log.updates.length };
+  return { joinKeys: keys(log.joins), updKeys: keys(log.updates), called: [...log.called].filter((k) => !SKIP_KEYS.has(k)), joins: log.joins.length, updates: log.updates.length };
 }
 
 function judge(x, port = PORT) {
   const r = []; const t = (ok, m) => r.push([!!ok, m]);
   const bad = (ks) => ks.filter((k) => !ALLOWED.has(k));
   t(FIELDS.size >= 10, 'room-rt.js MEMBER_FIELDS 를 받음(' + FIELDS.size + ')');
-  t(x.joins === 1 && x.joinKeys.length >= 10 && x.joinKeys.includes('def') && !bad(x.joinKeys).length, '입장(provider.join) 칸 ' + x.joinKeys.length + '개가 다 서버 멤버 칸 ∪ {def}' + (bad(x.joinKeys).length ? ' — 밖: ' + bad(x.joinKeys).join(', ') : ''));
-  t(x.updates >= 10 && x.updKeys.length >= 10 && !bad(x.updKeys).length, '평소(provider.update) 칸 ' + x.updKeys.length + '개 — 상태 · 그림 · 소음 · 레벨 · def · 채팅까지 다 서버 멤버 칸 ∪ {def, chat, chatTab}' + (bad(x.updKeys).length ? ' — 밖: ' + bad(x.updKeys).join(', ') : ''));
+  t(x.joins === 1 && x.joinKeys.length >= 10 && x.joinKeys.includes('def') && !bad(x.joinKeys).length, '입장(provider.join) 칸 ' + x.joinKeys.length + '개가 다 서버 멤버 칸 ∪ {def}' + (bad(x.joinKeys).length ? ' · 밖: ' + bad(x.joinKeys).join(', ') : ''));
+  t(x.updates >= 10 && x.updKeys.length >= 10 && !bad(x.updKeys).length, '평소(provider.update) 칸 ' + x.updKeys.length + '개 · 상태 · 그림 · 소음 · 레벨 · def · 채팅까지 다 서버 멤버 칸 ∪ {def, chat, chatTab}' + (bad(x.updKeys).length ? ' · 밖: ' + bad(x.updKeys).join(', ') : ''));
   t(['cyc', 'clv', 'starC'].every((k) => x.updKeys.includes(k) && x.joinKeys.includes(k)), '  ↳ 펼치기(...myStarOut())의 칸까지 실린다');
   t(!FIELDS.has('name') && !FIELDS.has('level') && ![...x.joinKeys, ...x.updKeys].some((k) => ['name', 'level', 'userId', 'lic'].includes(k)), '★ 이름 · 레벨 · userId · lic 는 멤버 칸 · 입장 · 평소 payload 어디에도 없다(서버가 채운다)');
-  const missing = x.called.filter((k) => typeof port[k] !== 'function');
-  t(x.called.length >= 5 && !missing.length, 'presence 가 부른 ' + x.called.join(' · ') + ' 를 방 포트 provider 가 다 가진다' + (missing.length ? ' — 없음: ' + missing.join(', ') : ''));
+  const missing = x.called.filter((k) => !(k in port));
+  t(x.called.length >= 5 && !missing.length, 'presence 가 읽은 provider 이름 ' + x.called.join(' · ') + ' 를 방 포트 provider 가 다 가진다' + (missing.length ? ' · 없음: ' + missing.join(', ') : ''));
   return r;
 }
 
@@ -86,9 +87,10 @@ function judge(x, port = PORT) {
   const rows = judge(x);
   rows.forEach(([ok, m], i) => { if (i === 0) say('── 1. 방에 싣는 칸 ⊆ 서버 멤버 칸'); if (i === 5) say('── 2. 부르는 provider 메서드 ⊆ 방 포트'); chk(ok, m); });
 
-  say('── 3. mutation test — 하나라도 못 잡으면 빨강');
+  say('── 3. mutation test · 하나라도 못 잡으면 빨강');
   const breaks = [
     ['평소 payload 에 모르는 칸을 더함', (s) => s.replace('function _basePayload(){ const _st=_statusOut(); return {state:myState,', 'function _basePayload(){ const _st=_statusOut(); return {zzz:1, state:myState,')],
+    ['포트에 없는 메서드를 가드로 감싸 새로 부름(provider && provider.wave && provider.wave(t))', (s) => s.replace('function pokeSelf(type){ if(provider&&provider.pokeSelf) provider.pokeSelf(type); }', 'function pokeSelf(type){ if(provider&&provider.pokeSelf) provider.pokeSelf(type); if(provider&&provider.wave) provider.wave(type); }')],
     ['입장 payload 에 이름을 다시 실음', (s) => s.replace('provider.join(room, {def:myDef,', 'provider.join(room, {name:"x", def:myDef,')],
   ];
   for (const [name, f] of breaks) {
@@ -97,11 +99,11 @@ function judge(x, port = PORT) {
     if (m !== PRES) {
       try { red = judge(await exercise(m)).some(([ok]) => !ok); } catch (_) { red = true; }
     }
-    chk(m !== PRES && red, name + (m !== PRES ? '' : ' — 바꿀 글을 못 찾음'));
+    chk(m !== PRES && red, name + (m !== PRES ? '' : ' · 바꿀 글을 못 찾음'));
   }
   { const port = Object.assign({}, PORT); delete port.pokeSelf;
-    chk(judge(x, Object.assign({}, PORT)).every(([ok]) => ok), '  (방 포트를 그대로 베낀 것은 초록 — 아래 빨강이 베끼기 탓이 아니다)');
+    chk(judge(x, Object.assign({}, PORT)).every(([ok]) => ok), '  (방 포트를 그대로 베낀 것은 초록 · 아래 빨강이 베끼기 탓이 아니다)');
     chk(judge(x, port).some(([ok]) => !ok), '방 포트에서 pokeSelf 를 빼면(presence 는 부른다) 빨강'); }
   say(fail ? `\n✗ 실패 ${fail}건` : `\n전부 통과 ✅ (${pass}건)`);
   process.exit(fail ? 1 : 0);
-})().catch((e) => { chk(false, '던짐 — ' + (e && e.stack || e)); process.exit(1); });
+})().catch((e) => { chk(false, '던짐 · ' + (e && e.stack || e)); process.exit(1); });

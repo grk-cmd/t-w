@@ -51,7 +51,7 @@ const fitSrc = (()=>{
   const b = fClone.indexOf('  return g;', a);
   return (a > 0 && b > a) ? fClone.slice(a, b) : null;
 })();
-if(!fBox || !fitSrc){ chk(false, '본문을 못 떼어 옴 — box:' + !!fBox + ' fit:' + !!fitSrc); }
+if(!fBox || !fitSrc){ chk(false, '본문을 못 떼어 옴 · box:' + !!fBox + ' fit:' + !!fitSrc); }
 else{
   /* 가짜 THREE — Box3 · 균일 배율/평행이동 행렬 · 장면 그래프 */
   class V3{ constructor(x=0,y=0,z=0){ this.x=x; this.y=y; this.z=z; } set(x,y,z){ this.x=x; this.y=y; this.z=z; return this; } multiplyScalar(s){ this.x*=s; this.y*=s; this.z*=s; return this; } }

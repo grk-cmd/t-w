@@ -12,7 +12,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'checks/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const MOD = read('panel-fit.js') || read('shared/panel-fit.js'), SP = read('settings-panel.js') || read('launcher/settings-panel.js');
-if (!MOD || !SP) { say('  ? 원본 못 찾음 — panel-fit.js · settings-panel.js'); process.exit(2); }
+if (!MOD || !SP) { say('  ? 원본 못 찾음 · panel-fit.js · settings-panel.js'); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwPanelFit; };
 
 function fitCheck(P){

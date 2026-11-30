@@ -15,7 +15,7 @@ const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/'
 const MOD = read('person-name.js') || read('shared/person-name.js'),
   FAPI = read('friends-api.js') || read('friends/friends-api.js'),
   INV = read('room-invite-rt.js') || read('room/room-invite-rt.js');
-if (!MOD || !FAPI || !INV) { say('  ? 원본 못 찾음 — person-name.js · friends-api.js · room-invite-rt.js'); process.exit(2); }
+if (!MOD || !FAPI || !INV) { say('  ? 원본 못 찾음 · person-name.js · friends-api.js · room-invite-rt.js'); process.exit(2); }
 
 const load = (src, name) => { const w = { TwRtHub: { store: { onMessage(){}, send: () => true, request: async () => null, isReady: () => false } } }; new Function('window', 'module', src)(w, undefined); return w[name]; };
 

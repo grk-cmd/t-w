@@ -53,7 +53,7 @@ function judgeAll(mod){
 
 const rows = judgeAll(MOD);
 rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); chk(ok, msg); });
-say('── 2. mutation test — 하나라도 못 잡으면 빨강');
+say('── 2. mutation test · 하나라도 못 잡으면 빨강');
 const breaks = [
   ['전역 이름 안 걺', m => m.replace('window.TwRoulette = api;', '')],
   ['만들 때 던짐', m => m.replace('function createRoulette(deps){', 'function createRoulette(deps){ throw new Error("mutation");')],

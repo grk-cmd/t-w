@@ -13,7 +13,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const SRC = read('launcher/run-boot.js');
-if(!SRC){ say('  ? 원본 못 찾음 — run-boot.js'); process.exit(2); }
+if(!SRC){ say('  ? 원본 못 찾음 · run-boot.js'); process.exit(2); }
 
 const NAMES = ['seatTabs', 'appMode', 'adminUi', 'licenseLabel', 'baseBody', 'frameLoop', 'launcherLoop', 'faceHeal', 'resize'];
 function load(src){ const win = {}; new Function('window', src)(win); return win.TwRunBoot; }

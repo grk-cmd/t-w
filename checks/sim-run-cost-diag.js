@@ -14,7 +14,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'parts/shared/' + f, 'parts/room/' + f, 'parts/launcher/' + f, 'app/' + f, 'app/parts/' + f, 'app/parts/shared/' + f, 'app/parts/room/' + f, 'app/parts/launcher/' + f, 'checks/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const MOD = read('run-cost-diag.js');
-if (!MOD) { say('  ? 원본 못 찾음 — run-cost-diag.js'); process.exit(2); }
+if (!MOD) { say('  ? 원본 못 찾음 · run-cost-diag.js'); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', 'performance', src)(w, undefined, { now: () => 0 }); return w.TwRunCostDiag; };
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 

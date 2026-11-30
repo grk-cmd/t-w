@@ -136,7 +136,7 @@ function othersKept(mainSrc){
 const OK_OTHERS = (o) => !!o && o.length === 20 && o.every((c) => Number.isFinite(c.x) && c.r > 0) && o[0].x === 5 && o[0].r === 50;
 {
   let o = null; try { o = othersKept(MAIN); } catch (_) {}
-  chk(OK_OTHERS(o), 'main — others 를 받을 때 앞 24개만 · 숫자가 아닌 것 · 반경 0 이하는 버리고 CSS px → DIP(_zoomIn)' + (o ? ' — 남은 ' + o.length : ' — 핸들러를 못 찾음'));
+  chk(OK_OTHERS(o), 'main · others 를 받을 때 앞 24개만 · 숫자가 아닌 것 · 반경 0 이하는 버리고 CSS px → DIP(_zoomIn)' + (o ? ' · 남은 ' + o.length : ' · 핸들러를 못 찾음'));
 }
 chk(!/_ptOnOtherSeat/.test(grab(MAIN, '_ptOnOurUI') || 'x'), '  공용 판정(_ptOnOurUI — 유령 감시 · 회수 · 호버)에는 넣지 않는다(펜 근접만)');
 
@@ -156,7 +156,7 @@ const OB = [
 for (const [name, a, b] of OB) {
   const m2 = MAIN.replace(a, b);
   let o = null; try { o = othersKept(m2); } catch (_) {}
-  chk(m2 !== MAIN && !OK_OTHERS(o), 'main others 거르기 — ' + name + ' 이면 빨강' + (m2 !== MAIN ? '' : ' — 바꿀 글을 못 찾음'));
+  chk(m2 !== MAIN && !OK_OTHERS(o), 'main others 거르기 · ' + name + ' 이면 빨강' + (m2 !== MAIN ? '' : ' · 바꿀 글을 못 찾음'));
 }
 const noOther = behave(MAIN.replace('const near = _ptOnOurUI(cx, cy) || _ptOnOtherSeat(cx, cy);', 'const near = _ptOnOurUI(cx, cy);'));
 chk(!!noOther && noOther.other === false, '남의 좌석을 근처 판단에서 빼면 1절 «남의 좌석 원 안이면 깨운다» 가 빨강(검증에서 잡힌 회귀)');

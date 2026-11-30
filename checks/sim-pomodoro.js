@@ -14,7 +14,7 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const grabFn = (name, src) => { const i = src.indexOf('function ' + name + '('); if(i < 0) return ''; let k = src.indexOf('{', i), d = 0; for(; k < src.length; k++){ if(src[k] === '{') d++; else if(src[k] === '}' && --d === 0) return src.slice(i, k + 1); } return ''; };
-say('── 1. 마크업 — 서랍은 창 안(클릭 통과 영역)');
+say('── 1. 마크업 · 서랍은 창 안(클릭 통과 영역)');
 {
   const iW = HTML.indexOf('<div id="focusLogWin">'), iD = HTML.indexOf('<div id="pomoDrawer">'), iM = HTML.indexOf('<!-- 🏠 마이홈', iW);
   chk(iW > 0 && iD > iW && (iM < 0 || iD < iM), '서랍(#pomoDrawer)은 #focusLogWin 안 — 새 창이 아니다(드래그·clampWin·통과 목록이 그대로 먹는다)');

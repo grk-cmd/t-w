@@ -134,7 +134,7 @@ async function judge(src){
   (await judge(MOD)).forEach(([ok, msg]) => chk(ok, msg));
   say('── 1-1. 입장 중 막기 — 깃발 한 곳(진짜 _whileJoining · joinRoom · doJoinRoom)');
   try{ (await guard(MOD)).forEach(([ok, msg]) => chk(ok, msg)); }catch(e){ chk(false, '돌려 보다 던짐 — ' + String(e.message || e).slice(0, 100)); }
-  say('── 1-2. 로비 모달 칸 연결 — 진짜 배선 글을 가짜 문서 위에서 돌린다');
+  say('── 1-2. 로비 모달 칸 연결 · 진짜 배선 글을 가짜 문서 위에서 돌린다');
   /* room-entry.js 의 «const INVITE_JOIN_OPTS» 부터 두 코드 칸 정리기 연결 줄까지 떼어, 누름 · Enter 가 doJoinRoom 에 무엇을 넘기는지 본다 */
   const wireRun = (src) => {
     const A = src.indexOf('const INVITE_JOIN_OPTS'), endLine = "_setupRoomCodeInput(document.getElementById('fsInviteCode'));";
@@ -159,7 +159,7 @@ async function judge(src){
   const noRandom = (c) => c.length === 1 && c[0][0] === 'inviteCode' && !!c[0][1] && c[0][1].randomOnEmpty === false;
   const wire = (src) => {
     const w = wireRun(src);
-    if(!w) return [[false, 'room-entry — 배선 글(INVITE_JOIN_OPTS … 코드 칸 정리기 연결)을 못 찾음']];
+    if(!w) return [[false, 'room-entry · 배선 글(INVITE_JOIN_OPTS … 코드 칸 정리기 연결)을 못 찾음']];
     return [
       [noRandom(w.click), '로비 모달 [입장] 단추 → doJoinRoom(inviteCode, randomOnEmpty: false)'],
       [noRandom(w.enter), '  로비 모달 칸 Enter 도 같은 설정으로'],
@@ -200,7 +200,7 @@ async function judge(src){
   }
   for(const [name, m2] of wb){
     let rows; try{ rows = wire(m2); }catch(_){ rows = [[false, 'x']]; }
-    chk(m2 !== MOD && rows.some(([ok]) => !ok), name + (m2 !== MOD ? ' → 빨강' : ' — 바꿀 글을 못 찾음'));
+    chk(m2 !== MOD && rows.some(([ok]) => !ok), name + (m2 !== MOD ? ' → 빨강' : ' · 바꿀 글을 못 찾음'));
   }
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
   process.exit(fail ? 1 : 0);

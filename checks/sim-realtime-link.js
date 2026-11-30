@@ -16,7 +16,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
 const SRC = read('realtime-link.js');
-if(!SRC){ say('  ? 원본 못 찾음 — realtime-link.js'); process.exit(2); }
+if(!SRC){ say('  ? 원본 못 찾음 · realtime-link.js'); process.exit(2); }
 const names = [...SRC.matchAll(/^export (?:const|function|async function) (\w+)/gm)].map((m) => m[1]);
 const M = new Function('Buffer', SRC.replace(/^export (const|function|async function) /gm, '$1 ') + '\nreturn {' + names.join(',') + '};')(Buffer);
 

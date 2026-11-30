@@ -7,7 +7,7 @@
    ・4-2절: 작별 · 살아 있음 — bye(leave 는 부르는 쪽) → 서버 닫힘 기다림 1초 · 못 받으면 앱이 닫음 · quit 은 바로 닫음 · ping 5초 · 다시 붙는 중엔 바로 한 번
    ・4-3절: 조용함 확인 — ready 인 채 15초 아무것도 못 받으면 ping · 5초 안에 pong 없으면 끊기 · 받은 메시지가 15초를 다시 셈 · stop · bye · quit · 끊김 뒤 타이머 없음 · 다시 붙어도 하나
    ・5절: 그 밖의 메시지 · 요청 — onMessage(방 메시지 자리 포함) · request 의 rid 짝 · send 는 ready 일 때만
-   ・6절: 순수 · 배선 · 주소(운영 · dev · 시험 주소) · 세션 id 모양 · window.TwRtHub · bind 전 start 는 던짐 · rt-bind 를 실어 bind 를 본다
+   ・6절: 순수 · 배선 · 주소(운영 · dev · 시험 주소) · 세션 id 모양 · window.TwRtHub · bind 전 start 는 던짐 · rt-bind 를 실어 bind 를 본다 · html 이 rt-bind 를 module 로 firebase-init 다음에 싣는다(smoke.js 는 module 스크립트를 싣지 않아 여기서만 본다 · 둔다)
    ・7절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -22,6 +22,7 @@ const SRC0 = {
   LINK: pick(at('realtime-link.js', 'realtime')),
   RB: pick(at('rt-bind.js', 'realtime')),
   API: pick(at('api-client.js', 'shared')),
+  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadLink = (src) => {
@@ -692,9 +693,10 @@ async function judge(S){
       chk(urlOf({ firebaseEnv: 'dev' }, () => 'prod') === H.REALTIME_URLS.prod, '  ↳ 판정은 TwApi.envOf 를 따른다(따로 판정하지 않는다)');
     }
     { const b = bindRun(S.RB);
-      chk(b.ok, 'rt-bind — 실어 보면 연결 공통부 · 토큰(force 를 넘김) · 버전을 bind 한 번' + (b.why ? ' — ' + b.why : ''));
+      chk(b.ok, 'rt-bind · 실어 보면 연결 공통부 · 토큰(force 를 넘김) · 버전을 bind 한 번' + (b.why ? ' · ' + b.why : ''));
       chk(b.ok && b.starts === 0, '  ↳ 켜기는 여기서 안 한다(로그인 흐름 몫)');
     }
+    chk(/<script type="module" src="parts\/firebase-init\.js"><\/script>\s*<script type="module" src="parts\/realtime\/rt-bind\.js"><\/script>/.test(S.HTML), 'html 이 rt-bind 를 module 로 firebase-init 다음에 싣는다(빠지면 realtime 이 통째로 안 붙는다 · smoke.js 는 module 을 안 본다)');
   }
 }
 
@@ -777,6 +779,7 @@ const BREAKS = [
   ['LINK', "const base = { t: 'hello', pv: deps.pv, token: tk, ver: helloVer };", "const base = { t: 'hello', pv: deps.pv, token: tk, userId: 'u1', ver: helloVer };", 'pv 2 hello 에 userId(서버가 모르는 칸 — badRequest)'],
   ['HUB', "const PV = 4;", "const PV = 3;", 'pv 3 으로 붙음(서버가 4003 으로 닫음 — 이름 · 레벨을 앱이 싣던 판)'],
   ['RB', "  createLink: createRealtimeLink,\n", '', 'rt-bind 가 연결 만들기를 안 건넴'],
+  ['HTML', '<script type="module" src="parts/realtime/rt-bind.js"></script>', '', 'html 이 rt-bind 를 안 실음'],
   ['RB', "  getToken: (force) => window.firebaseAPI.getIdToken(force),", "  getToken: () => window.firebaseAPI.getIdToken(),", 'rt-bind 가 새 토큰 요청(force)을 안 넘김'],
   ['RB', "  getVersion: () => appVer.ready,\n});", "  getVersion: () => appVer.ready,\n});\nwindow.TwRtHub.store.start();", 'rt-bind 가 스스로 켬'],
 ];
