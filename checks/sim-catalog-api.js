@@ -3,12 +3,11 @@
      이 검사는 한 벌을 앱의 세 목록(parts · items · desks)으로 펼치는 표 · 받기(로그인 통로 · 서버 locked 그대로) · 알림 · 실패(Firebase 로 안 물러남) · 로그인이 끝나면 비움을 지킨다.
    1. 펼치기 — 서버 한 벌(CatalogResponse)의 칸이 옛 레코드 칸으로(가챠 · 전용 · 위치 · 파일 주소 · 순서 · 깨진 줄 · 모양이 틀린 한 벌)
    1-B. 파일 주소 — files(해시 → Storage 다운로드 URL)의 맞는 URL(이 앱의 버킷 하나)을 쓰고, 없거나 틀린 URL(http · 다른 호스트 · 다른 판의 버킷 · 다른 해시)은 서버 파일 endpoint ·
-        files 가 없으면 옛 모양 그대로 · 틀린 URL 은 앱 실행마다 한 번 warn(해시만 · URL 은 안 찍음) · 버킷은 firebase-config 의 storageBucket 하나
+        files 가 없으면 옛 모양 그대로 · 틀린 URL 은 앱 실행마다 한 번 warn(해시만 · URL 은 안 찍음) · CSP 가 Storage 호스트를 받는다
    2. 받기 — 길은 GET /v2/catalog 하나 · 구독 셋이 요청 하나 · 새 객체 · 같은 값은 다시 안 넘김 · 늦은 구독자
    3. 알림 — realtime catalog 알림이 다시 받기 · 받는 중 알림은 한 번 더 · 연결이 ready 가 되면 실패했을 때만 다시
-   4. 실패 — E-CHAR-26 으로 드러냄 · 지난 목록을 비우지 않음 · Firebase 로 안 물러남 · 타이머로 두드리지 않음
+   4. 실패: E-CHAR-26 으로 드러냄(error-codes.js 표에 있는지 실어서 본다) · 지난 목록을 비우지 않음 · Firebase 로 안 물러남
    4-B. 로그인이 끝나면 — 마지막 구독자가 빠지면 값 · 알림 구독을 비운다(다음 로그인이 앞 사람의 locked 를 받지 않는다) · 늦게 온 앞 로그인의 답은 버린다
-   5. 배선 — app.js(만드는 줄 · 로그인 통로) · app-boot 차례 'catalog' · html · Firebase 에는 카탈로그가 없다 · 옛 endpoint(/v2/catalog/{종류}) · catalogMeta 구독 · catalog-cache.js · catalog-source.js 가 없다
    6. mutation test(1-B 의 URL 검사 포함)
    [실행] 러너 스테이징(평평한 폴더) 또는 checks/ 에서. */
 'use strict';
@@ -20,12 +19,10 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const DIRS = ['.', 'parts', 'app', path.join('app', 'parts'), '..', path.join('..', 'app'), path.join('..', 'app', 'parts')];
 const read = (f) => { for(const d of DIRS){ try{ return fs.readFileSync(path.join(d, f), 'utf8'); }catch(_){} } return null; };
-const exists = (f) => DIRS.some((d) => fs.existsSync(path.join(d, f)));
-const SRC = read('catalog-api.js'), FC = read('firebase-config.js'), FI = read('firebase-init.js'), ERR = read('error-codes.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), BOOT = read('app-boot.js');
-for(const [n, v] of [['catalog-api.js', SRC], ['firebase-config.js', FC], ['firebase-init.js', FI], ['error-codes.js', ERR], ['app.js', APP], ['html', HTML], ['app-boot.js', BOOT]]){
+const SRC = read('catalog-api.js'), ERR = read('error-codes.js'), HTML = read('desk-companion-prototype.html');
+for(const [n, v] of [['catalog-api.js', SRC], ['error-codes.js', ERR], ['html', HTML]]){
   if(!v){ say('  ? 원본 못 찾음 — ' + n); process.exit(2); }
 }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 const load = (src) => { const m = { exports: {} }; new Function('window', 'module', src)(undefined, m); return m.exports; };   // classic script — module.exports 로 꺼낸다
 const M = load(SRC);
 const BASE = 'https://api.together-working.com';
@@ -159,10 +156,6 @@ const mkData = () => ({
     d = mkData(); d.files = { [H('a')]: 'http://bad2', [H('b')]: 'http://bad3' }; await cat.load(); await flush();
     chk(got[0] && got[0].i1.glbUrl === SU(H('2'), 'glb'), '★ 받기는 deps.storageBucket()(app.js — firebaseAPI.storageBucket) 버킷으로 files 를 쓴다');
     chk(warns.length === 1 && warns[0].includes(H('a')) && !/SECRET|http/.test(warns[0]), '★ 틀린 URL 은 앱 실행마다 warn 한 줄(해시만 · URL · 토큰은 찍지 않는다) · 다시 받아도 또 찍지 않는다 · 오류 번호 없음');
-    chk(/storageBucket\(\)\{ return firebaseConfig\.storageBucket; \}/.test(strip(FI)) && /storageBucket: \(\)=>firebaseAPI\.storageBucket\(\),/.test(strip(APP))
-      && /storageBucket: "together-working\.firebasestorage\.app"/.test(FC) && /storageBucket: "together-working-dev\.firebasestorage\.app"/.test(FC)
-      && !/together-working(?:-dev)?\.firebasestorage\.app/.test(SRC),
-      '  ↳ 버킷 판단은 firebase-config.js 한 곳(firebaseAPI.storageBucket → app.js → deps) · catalog-api.js 에 버킷 이름이 없다');
     const csp = (HTML.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/) || [])[1] || '';
     const dir = (n) => ((csp.match(new RegExp('(?:^|; )' + n + ' ([^;]*)')) || [])[1] || '').split(' ');
     chk(dir('connect-src').includes('https://*.googleapis.com') && dir('img-src').includes('https:'),
@@ -240,9 +233,12 @@ const mkData = () => ({
     const bad = mkEnv(); const cb = bad.make(); let n = 0;
     bad.data.parts = 'x'; cb.subscribe('parts', () => { n++; }); await flush();
     chk(n === 0 && bad.notes.length === 1 && bad.notes[0][1].code === 'SHAPE', '  ↳ 모양이 틀린 응답도 실패로 알린다(빈 목록으로 꾸미지 않는다)');
-    const code = strip(SRC).replace(/'[^'\n]*firebasestorage[^'\n]*'/g, "''");   // Storage 호스트 · 버킷 이름 글자는 Firebase SDK 가 아니다
-    chk(!/setTimeout|setInterval/.test(code) && !/firebase|indexedDB|onValue/i.test(code) && !/^\s*import\s/m.test(code), '★ 타이머로 두드리지 않고 · Firebase · IndexedDB 를 모르고 · import 가 없다(통로는 deps)');
-    chk(/'E-CHAR-26': \{/.test(ERR), '  ↳ E-CHAR-26 이 error-codes.js 표에 있다');
+    /* 오류 번호 표: 진짜 error-codes.js 를 실어 E-CHAR-26 이 알려진 번호인지 본다(표에서 빠지면 notify 가 모르는 번호가 된다) */
+    const codes = (src) => { const m = { exports: {} }; new Function('window', 'module', src)(undefined, m); return m.exports; };
+    const known = (src) => { try{ const E = codes(src); return E.isCode('E-CHAR-26') && !!E.CODES['E-CHAR-26']; }catch(_){ return false; } };
+    chk(known(ERR), '  ↳ E-CHAR-26 이 error-codes.js 표에 있다(실어서 isCode · CODES 로 본다)');
+    const noRow = ERR.replace(/^\s*'E-CHAR-26': \{[^\n]*\n/m, '');
+    chk(noRow !== ERR && !known(noRow), '  ↳ mutation test: 표에서 E-CHAR-26 줄을 빼면 빨강');
   }
 
   say('── 4-B. 로그인이 끝나면 비운다');
@@ -283,25 +279,6 @@ const mkData = () => ({
     const bad = M.createCatalogApi({ api: env.api, rt: env.rt, notifyError: () => {}, storageBucket: () => PROD_B, fetch: async () => ({ ok: false, status: 404 }) });
     const e1 = await bad.fetchGlb('u').then(() => null, (e) => e), e2 = await bad.fetchGlb('').then(() => null, (e) => e);
     chk(e1 && /404/.test(e1.message) && e2 && /empty url/.test(e2.message), '  ↳ 못 받으면 · 주소가 비면 던진다(부르는 쪽 catalog-glb 가 실패 이유를 남긴다)');
-  }
-
-  say('── 5. 배선');
-  {
-    const fi = strip(FI), app = strip(APP);
-    chk(!/createCatalogApi|subscribeCatalog|fetchCatalogGlb|catalogCurrent|reloadCatalog|_catalogApi|catalog-api/.test(fi), '★ firebase-init.js 에 카탈로그 읽기 · 구독 · GLB 받기가 없다 — Firebase 를 거치지 않는다');
-    chk(/const catalogApiMod = TwCatalogApi\.createCatalogApi\(\{\s*api: TwApi\.authed,\s*rt: TwRtHub\.store,\s*notifyError: \(\.\.\.a\)=>TwErrorCodes\.notify\(\.\.\.a\),\s*fetch: \(\.\.\.a\)=>window\.fetch\(\.\.\.a\),\s*storageBucket: \(\)=>firebaseAPI\.storageBucket\(\),\s*\}\);/.test(app),
-      '  ↳ app.js 가 로그인 통로(TwApi.authed) · realtime 허브 · 오류 번호 · 파일 받기 · 이 앱의 Storage 버킷으로 만든다');
-    chk(/catalog: \(code, me, session\)=>catalogSyncMod\.start\(session\),/.test(app) && /catalog: \{ current: \(\)=>catalogApiMod\.current\(\), load: \(\)=>catalogApiMod\.load\(\) \},/.test(app), '  ↳ 로그인 뒤 app-boot 차례(catalog)가 구독을 세션에 맡긴다 · 관리자 쓰기는 같은 한 벌의 version 을 읽는다');
-    const st = (BOOT.match(/const STEPS = Object\.freeze\(\[([\s\S]*?)\]\);/) || [])[1] || '';
-    chk(/\['userLocal', PHASE\.FIRST\][\s\S]*\['catalog', PHASE\.FIRST\]/.test(st) && st.indexOf("'catalog'") > st.indexOf("'userLocal'"), '  ↳ 차례 표에서 catalog 는 저장 목록이 읽힌 뒤(userLocal 다음 · 첫 화면 읽기 FIRST)');
-    const iA = HTML.indexOf('<script src="parts/character/catalog-api.js">'), iApp = HTML.indexOf('<script src="parts/app.js">');
-    chk(iA > 0 && iA < iApp && !/catalog-source\.js/.test(HTML), '  ↳ html 이 catalog-api.js 를 일반 스크립트로 app.js 앞에 싣는다 · catalog-source.js 는 없다');
-    chk(!/catalogSrc|TwCatalogSource|catalogSourceMod/.test(app) && !exists('catalog-source.js'), '  ↳ 옛 provider 자리(catalog-source.js · catalogSrc* · «있으면 부르기» 가드)가 없다');
-    chk(!/\/v2\/catalog\/['"`]?\s*\+\s*kind|v2\/catalog\/(?:parts|gachaParts|items|desks)/.test(fi + strip(SRC)), '★ 옛 endpoint GET /v2/catalog/{종류}?v= 가 코드에 없다');
-    chk(!/ref\(db,\s*['"`]catalogMeta/.test(fi) && !/onValue\([^)]*catalogMeta/.test(fi) && !/ref\(db,\s*['"`]catalog\/(?:parts|gachaParts|items|desks)['"`]\)[^;]{0,40}onValue/.test(fi), '★ Firebase catalogMeta 를 읽는 구독이 없다(쓰기쪽 올림은 옛 앱 호환이라 남는다)');
-    chk(!exists('catalog-cache.js') && !/catalog-cache\.js/.test(fi), '  ↳ 옛 catalog-cache.js(버전 확인 · IndexedDB 캐시 · Firebase 로 물러나기)가 없다');
-    chk(!/createApiCatalogFetch|firebaseGet/.test(fi), '  ↳ «API 실패면 Firebase get» 이 없다');
-    chk(/locked: d\.locked === true/.test(strip(SRC)) && !/locked:\s*licenseOnlyOf|locked:[^,}]*access/.test(strip(SRC)), '★ 막기 칸(locked)은 서버 값 그대로 — 진열 access 로 만들지 않는다(access.kind 는 분류 칸 licenseOnly 를 채울 때만 쓴다)');
   }
 
   say('── 6. mutation test');

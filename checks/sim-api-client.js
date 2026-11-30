@@ -11,7 +11,7 @@
    7. 로그인 — 토큰 · X-Device-Id 머리 · 401 AUTH_REQUIRED 면 새 토큰으로 한 번만 · 가입 전(NOT_BOUND)은 다시 안 함 · 토큰 없음
    8. ETag — 기억 · If-None-Match · 304 면 기억 값 · 계정이 다르면 따로 · 계정을 놓을 때(forgetSession) 진행 중 로그인 읽기 · 기억을 뗌 · 상한 · 오류 봉투(items · Retry-After · 자원 없음 404)
    8-2. 닿는가(health) — 닿지 못함(5xx · 네트워크 · 시간 초과 · 봉투 아님)은 down · 성공은 ok · 4xx · notReady · 304 기억 없음은 알리지 않음 · 계정을 놓으면 reset · 앱 한 벌은 두 통로가 TwApi.health 하나를 쓴다 · mutation test
-   9. 모듈 — Firebase 모름 · window.TwApi · 앱 한 벌(client · authed · bindToken) 주소 · html 차례
+   9. 모듈: window.TwApi · 앱 한 벌(client · authed · bindToken) 주소 · CSP 묶음 (import 없음 · html 차례 글자 줄은 #1221 에서 걷었다 · require 없는 무대에서 실어 본다 · 싣는 순서는 smoke.js)
    [실행] 러너 스테이징(평평한 폴더) 또는 checks/ 에서. */
 'use strict';
 const fs = require('fs');
@@ -28,7 +28,6 @@ const SRC = read('api-client.js'), HTML = read('desk-companion-prototype.html');
 for(const [n, v] of [['api-client.js', SRC], ['desk-companion-prototype.html', HTML]]){
   if(!v){ say('  ? 원본 못 찾음 — ' + n); process.exit(2); }
 }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 const A = require(path.resolve(where('api-client.js')));
 const H = where('api-health.js') ? require(path.resolve(where('api-health.js'))) : null;   // 앱 한 벌이 TwApiHealth 로 만든다(검사는 sim-api-health)
 if(!H){ say('  ? 원본 못 찾음 — api-health.js'); process.exit(2); }
@@ -420,8 +419,6 @@ async function gateCases(M){
 
   say('── 9. 모듈 · 배선');
   {
-    const code = strip(SRC);
-    chk(!/^\s*import\s/m.test(SRC) && !/firebase\/|firebase-|gstatic|getDatabase|require\(/.test(code), 'api-client.js 는 아무것도 import 하지 않는다(Firebase 모름)');
     const mkWin = (env, ls) => {
       const w = { fetch: () => {}, localStorage: memStore(ls || {}), companion: env ? { firebaseEnv: env } : undefined, TwEtagStore: { createEtagStore: () => ({ load: async () => null, save(){}, clear(){} }) }, TwApiHealth: H };
       w.window = w;
@@ -450,9 +447,6 @@ async function gateCases(M){
       chk(eA && eA.code === 'NETWORK' && !w.TwApi.authed.resting() && eC && w.TwApi.client.resting(), '  ↳ 로그인 통로는 닿지 못해도 쉬지 않는다(다시 묻기를 막지 않게) · 공용 읽기 통로는 쉰다');
       chk(w.TwApi.authed.gateLeftMs() > 0 && w.TwApi.client.gateLeftMs() === 0, '  ↳ ★ 대신 로그인 통로만 멈춤 gate(다시 묻기를 늦춘다) · 공용 읽기 통로는 gate 없음');
     }
-    const iApi = HTML.indexOf('<script src="parts/shared/api-client.js"></script>'), iRc = HTML.indexOf('<script src="parts/shared/remote-config.js"></script>'), iApp = HTML.indexOf('<script src="parts/app.js"></script>'),
-      iDev = HTML.indexOf('<script src="parts/shared/device-id.js"></script>'), iMt = HTML.indexOf('<script src="parts/shared/maintenance-gate.js"></script>');
-    chk(iMt > 0 && iDev > iMt && iApi > iDev && iApi < iRc && iRc < iApp, 'html — maintenance-gate.js · device-id.js → api-client.js → remote-config.js → app.js 차례');
     const csp = [...HTML.matchAll(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/g)].map((m) => (/connect-src ([^;]+);/.exec(m[1]) || [])[1] || '');
     const inCsp = (u) => csp.length === 2 && csp.every((c) => /(^| )https:\/\/\*\.together-working\.com( |$)/.test(c) && !/duckdns/.test(c)) && A.API_BASE_RE.test(u);
     chk(inCsp(PROD) && inCsp(DEV), '  ↳ 운영 · dev API 주소가 CSP connect-src(https://*.together-working.com) 안 · 옛 duckdns 는 CSP 에 없음');

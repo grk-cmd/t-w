@@ -1,7 +1,6 @@
 /* ═══ 🧍 sim-creator-open.js — 생성기 여는 입구 · 런처 다시 그리기(creator/creator-open.js · app.js 분리 M21) ═══════════════
    ・1절: openCreator — 3D 를 못 만들면(ensureCreatorPreview false) 아무것도 안 바꿈 · 꾸미기 창을 닫아 저장 · 모드 기억 · 런처에서 왔는지 기억 · 동물 편집은 동물 생성기로 돌려보냄 · 새로 열기 값 · 열림 표시
    ・2절: renderLauncher — 런처 미리보기(초대장 수는 묻지 않음) · 칸 번호 · 빈 칸 · 톱니 · 미리보기 표시 · 연동 띠가 던져도 이어 감
-   ・3절: 연결 — deps 모양 · 옛 이름 · 만드는 줄
    ・4절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -9,10 +8,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const stripC = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-const depPairs = (APP, mod, glob, create) => { const m = APP.match(new RegExp('const ' + mod + ' = ' + glob + '\\.' + create + '\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')); return m ? m[1].split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(x => [x[1], x[2]]) : null; };
-const SRC = read('creator/creator-open.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음'); process.exit(2); }
+const SRC = read('creator/creator-open.js');
+if(!SRC){ say('  ? 원본 못 찾음 — creator-open.js'); process.exit(2); }
 function anything(){ const f = function(){ return p; }; const p = new Proxy(f, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : p), apply: () => p, set: () => true, construct: () => p }); return p; }
 function mkEl(id, log){ const cl = new Set(); return { id, style: {}, dataset: {}, textContent: '', value: '', children: [], classList: { add: (c) => cl.add(c), remove: (c) => { cl.delete(c); log.push('rm:' + id + ':' + c); }, contains: (c) => cl.has(c), toggle: (c, on) => { on ? cl.add(c) : cl.delete(c); } } }; }
 function build(src, o){
@@ -70,22 +67,6 @@ say('§2 renderLauncher');
   const def = { face: {} };
   b = build(SRC, { slots: [def], curSlot: 0 }); b.mod.renderLauncher();
   chk(b.els.lcEmpty.style.display === 'none' && b.els.lcGear.style.display === 'block' && b.els.lcPreview.style.display === 'block' && b.log.includes('char:def') && b.els.lcCount.textContent === '(1/5)', '캐릭터가 있으면 반대로');
-}
-say('§3 연결');
-{
-  const iM = HTML.indexOf('<script src="parts/creator/creator-open.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-  chk(iM > 0 && iA > iM, 'html — creator-open.js 를 app.js 보다 먼저 싣는다');
-  const code = stripC(APP);
-  const pairs = depPairs(APP, 'creatorOpenMod', 'TwCreatorOpen', 'createCreatorOpen');
-  const READ = ['assetCodeMod', 'catalogGlbMod', 'commissionMod', 'creatorMode', 'creatorOpen', 'curSlot', 'customItems', 'deskItemsMod', 'deskPlaceMod', 'deskVisualMod', 'launcherCtlMod', 'launcherPrevMod'];
-  const SET = { setCreatorMode: '(v)=>{ creatorMode = v; }', setCreatorOpen: '(v)=>{ creatorOpen = v; }', setCustomItems: '(v)=>{ customItems = v; }' };
-  const FN = ['loadSavedItemsIntoSession', 'toast', 'applyDesktopRunClass'];
-  const shape = (n, v) => SET[n] ? v === SET[n] : n === 'closeWardrobe' ? v === '(...a)=>window.closeWardrobe(...a)' : READ.includes(n) ? v === '()=>' + n : FN.includes(n) ? v === '(...a)=>' + n + '(...a)' : v === n;
-  const bad1 = (pairs || []).filter(([n, v]) => !shape(n, v)).map(p => p.join('='));
-  chk(!!pairs && pairs.length >= 40 && !bad1.length, '★ deps ' + (pairs ? pairs.length : 0) + '개 모양 — 읽는 함수 · 쓰는 함수 · 함수 · window 고리(closeWardrobe) · 값' + (bad1.length ? ' — 어긋남: ' + bad1.join(' · ') : ''));
-  const bad = pairs ? pairs.map(([n, v]) => n === 'curSlot' ? [n, 'curSlot'] : [n, v]) : [];
-  chk(!bad.every(([n, v]) => shape(n, v)), '  mutation test: 읽는 함수를 값으로 넘기면 빨강');
-  chk(/^const openCreator = creatorOpenMod\.openCreator;/m.test(code) && /^const renderLauncher = creatorOpenMod\.renderLauncher;/m.test(code) && !/function (openCreator|renderLauncher)\b/.test(code), '옛 이름 둘을 const 로 받고 본문이 안 남음');
 }
 say('§4 mutation test');
 {

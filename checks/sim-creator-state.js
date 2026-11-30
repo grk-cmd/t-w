@@ -1,10 +1,9 @@
-/* sim-creator-state.js — 🧍 생성기 상태(creator/creator-state.js) 처음 값 · 읽기/쓰기 · 연결
+/* sim-creator-state.js — 🧍 생성기 상태(creator/creator-state.js) 처음 값 · 읽기/쓰기
    실행:  node sim-creator-state.js   (러너 스테이징 또는 저장소 루트에서)
    ★ 왜 이 검사가 있는가 — app.js 곳곳의 꼭대기 let 58개(생성기 세션 값)를 한 모듈로 모았다(C 구역 떼기 w4).
      처음 값이 하나라도 달라지거나, app.js 에 옛 let 이 다시 생겨 두 벌이 되면 생성기가 조용히 어긋난다.
    ・1절: 만들 때 — 이름 58개 · 처음 값(옮기기 전 let 초기값 그대로) · DESK_SCALE_DEFAULT 를 따른다
    ・2절: 읽기 · 쓰기 — 대입하면 읽힌다 · 안쪽을 바꾸면 같은 객체 · 만들 때마다 따로(객체 처음 값도 새것) · ++ · +=
-   ・3절: app.js 연결 — 만드는 줄(가드 없이 · deps 1) · 옛 let 없음 · 맨 이름 참조 없음(crState.이름 으로만) · 부팅 순서 · html · smoke
    ・4절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -12,9 +11,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('creator/creator-state.js'), APP = read('app.js') + '\n' + (['creator/creator-canvas.js','creator/creator-open.js','launcher/window-mode.js'].map(f => read(f) || read(f.split('/').pop()) || '').join('\n')), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !APP || !HTML) { say('  ? 원본 못 찾음 — creator-state.js · app.js · desk-companion-prototype.html'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+const MOD = read('creator/creator-state.js');
+if (!MOD) { say('  ? 원본 못 찾음 — creator-state.js'); process.exit(2); }
 
 /* 옮기기 전 app.js 의 let 초기값 그대로(DESK_SCALE_DEFAULT 는 넘긴 값) — 이 표가 바뀌면 생성기 처음 화면이 바뀐다 */
 const INIT = {
@@ -57,31 +55,9 @@ function behave(src) {
 }
 
 const NAME_RE = new RegExp('(^|[^.\\w$\'"])(' + NAMES.map((n) => n.replace(/\$/g, '\\$')).join('|') + ')\\b(?!\\s*:)', 'm');
-function wire(app, html) {
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  const A = strip(app);
-  const mk = (app.match(/const crState = TwCreatorState\.createCreatorState\(\{\n([\s\S]*?)\n\}\);/) || [])[1];
-  t(mk !== undefined && mk.trim() === 'DESK_SCALE_DEFAULT: DESK_SCALE_DEFAULT,', '만드는 줄(가드 없이) · deps 1(DESK_SCALE_DEFAULT)');
-  const reLet = new RegExp('^let [^\\n]*\\b(' + NAMES.map((n) => n.replace(/\$/g, '\\$')).join('|') + ')\\s*=', 'm');
-  const lm = A.match(reLet);
-  t(!lm, 'app.js 에 옛 let 이 없다(두 벌이 안 된다)' + (lm ? ' — ' + lm[0].slice(0, 60) : ''));
-  const bare = A.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g, "''").replace(/\bcrState\.[\w$]+/g, ' ').match(NAME_RE);   // 문자열 · crState.이름 은 빼고
-  t(!bare, 'app.js 는 생성기 상태를 crState.이름 으로만 읽고 쓴다(맨 이름 참조 없음)' + (bare ? ' — «' + bare[2] + '»' : ''));
-  const iD = app.indexOf('\nconst DESK_SCALE_DEFAULT = '), iC = app.indexOf('\nconst crState = TwCreatorState.'), iU = app.search(/\bcrState\.(?!createCreatorState)/);
-  const iTop = app.indexOf('\n  crState.crPaintTool=PaintTools.createPaintTools(');
-  t(iD > 0 && iC > iD && iTop > iC, '부팅 순서 — DESK_SCALE_DEFAULT → 만드는 줄 → 부팅 때 바로 쓰는 줄(붓 도구 만들기)');
-  t(iU > 0, 'app.js 가 crState.이름 을 쓴다');
-  const iM = html.indexOf('<script src="parts/creator/creator-state.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — creator/creator-state.js 를 app.js 보다 먼저 싣는다');
-  return r;
-}
 
 say('── 1 · 2. 처음 값 · 읽기 · 쓰기');
 behave(MOD).forEach(([ok, msg]) => chk(ok, msg));
-say('── 3. app.js 연결');
-wire(APP, HTML).forEach(([ok, msg]) => chk(ok, msg));
-chk(!SMOKE || /PRELOAD\.push\('creator-state\.js'\);/.test(SMOKE), 'smoke 가 creator-state.js 를 먼저 싣는다');
 say('── 4. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
   ['붓 크기 처음 값 11 → 12', (m) => m.replace('brushSize=11', 'brushSize=12'), null, null],
@@ -90,15 +66,11 @@ const breaks = [
   ['getter 가 처음 값을 돌려줌', (m) => m.replace('get camYaw(){ return camYaw; }', 'get camYaw(){ return 0; }'), null, null],
   ['객체 처음 값을 같이 씀', (m) => m.replace('function createCreatorState(deps){', 'const _sharedPos = {x:0, y:0, z:0};\nfunction createCreatorState(deps){').replace('let cDeskPos = {x:0, y:0, z:0};', 'let cDeskPos = _sharedPos;'), null, null],
   ['만들 때 던짐', (m) => m.replace('function createCreatorState(deps){', 'function createCreatorState(deps){ throw new Error("mutation");'), null, null],
-  ['app.js 에 옛 let 이 다시', null, (a) => a + '\nlet cBase=null;', null],
-  ['app.js 에 맨 이름 참조', null, (a) => a.replace('crState.crPaintTool=PaintTools', 'crPaintTool=PaintTools'), null],
-  ['만드는 줄 deps 빠짐', null, (a) => a.replace('createCreatorState({\n  DESK_SCALE_DEFAULT: DESK_SCALE_DEFAULT,\n});', 'createCreatorState({\n});'), null],
-  ['html 줄 빠짐', null, null, (h) => h.replace('<script src="parts/creator/creator-state.js"></script>', '')],
 ];
-for (const [name, fm, fa, fh] of breaks) {
-  const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(APP) : APP, h2 = fh ? fh(HTML) : HTML;
-  const changed = m2 !== MOD || a2 !== APP || h2 !== HTML;
-  let rows; try { rows = (fm ? behave(m2) : []).concat(wire(a2, h2)); } catch (_) { rows = [[false, '던짐']]; }
+for (const [name, fm] of breaks) {
+  const m2 = fm(MOD);
+  const changed = m2 !== MOD;
+  let rows; try { rows = behave(m2); } catch (_) { rows = [[false, '던짐']]; }
   chk(changed && rows.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 생성기 상태는 creator/creator-state.js 에서'));

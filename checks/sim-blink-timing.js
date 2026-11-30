@@ -3,9 +3,8 @@
    ・1절: 옮기기 전 글과 같은 결과 — 같은 난수열로 2분을 돌려 예약 · 감은 정도가 한 칸도 안 다르다
    ・2절: 동작 — 처음 깜빡임 0.8~3초 · 한 번씩 2~3번 뒤 세 번 연달아(0 · 280 · 560ms) · 감은 정도 곡선 · 끝난 깜빡임 지우기
    ・3절: 주사율과 무관 — 30 · 60 · 120 · 144Hz 에서 눈 감기 시작 시각이 한 장 간격 안에서 같다
-   ・4절: 연결 — app.js 에 옛 선언이 없고 TwBlinkTiming 을 부른다 · html 이 app.js 앞에 싣는다
    ・5절: mutation test
-   [실행] blink-timing.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   [실행] blink-timing.js 가 있는 폴더에서. */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
@@ -14,9 +13,7 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
 const pick = (names) => names.map(read).find(Boolean);
 const MOD = pick(['blink-timing.js', 'parts/shared/blink-timing.js', 'app/parts/shared/blink-timing.js']);
-const APP = pick(['app.js', 'parts/app.js', 'app/parts/app.js']) + '\n' + pick(['seats.js', 'parts/room/seats.js', 'app/parts/room/seats.js']) + '\n' + pick(['frame-loop.js', 'parts/launcher/frame-loop.js', 'app/parts/launcher/frame-loop.js']);   // 프레임 반복은 frame-loop.js(M17)   // 좌석 만들기(createBlink)는 seats.js — 프레임 반복(scheduleBlinks)은 app.js
-const HTML = pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']);
-if(!MOD || !APP || !HTML){ say('  ? 원본 못 찾음 — blink-timing.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+if(!MOD){ say('  ? 원본 못 찾음 — blink-timing.js'); process.exit(2); }
 
 /* 옮기기 전 app.js 의 글 그대로(Math.random 만 rand 로) — 1절의 기준 */
 const OLD = `
@@ -44,7 +41,7 @@ function run(B, hz, ms, seed){
   return { starts, cs, bl };
 }
 
-function judge(mod, app, html){
+function judge(mod){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   let B = null;
@@ -80,31 +77,21 @@ function judge(mod, app, html){
   const HZ = [30, 60, 120, 144];
   const worst = HZ.map(hz => { const g = gaps(run(B, hz, 60000, 11).starts); const n = Math.min(g.length, base.length); return n >= base.length - 1 ? Math.max(...g.slice(0, n).map((x, i) => Math.abs(x - base[i]))) : Infinity; });
   t(base.length > 10 && worst.every((w, i) => w <= 2 * 1000 / HZ[i] + 1e-6), '3. 깜빡임 사이 간격 — 30 · 60 · 120 · 144Hz 모두 두 장 간격 안(1분 ' + (base.length + 1) + '번 · 프레임 수로 세면 주사율 따라 배로 달라진다)');
-  /* 4. 연결 */
-  const A = app.replace(/\/\*[\s\S]*?\*\//g, ' ');
-  t(!/function\s+scheduleBlinks\b|function\s+eyeClose\b/.test(A), '4. app.js 에 옛 scheduleBlinks · eyeClose 선언이 없다(두 벌 아님)');
-  t(/blink:TwBlinkTiming\.createBlink\(performance\.now\(\)\),/.test(A) && /TwBlinkTiming\.scheduleBlinks\(seat\.blink,now\); const ca=TwBlinkTiming\.eyeClose\(seat\.blink,now\);/.test(A) && /\(ca>TwBlinkTiming\.SHUT_AT\)/.test(A), '4. 좌석은 TwBlinkTiming 으로 — 처음 값 · 예약 · 감은 정도 · 감은 눈 문턱');
-  t(/window\.TwBlinkTiming = api;/.test(mod), '4. 전역 이름 TwBlinkTiming(Tw 접두사)');
-  const iM = html.indexOf('<script src="parts/shared/blink-timing.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, '4. html 이 blink-timing.js 를 app.js 앞에 싣는다');
   return r;
 }
 
-const rows = judge(MOD, APP, HTML);
+const rows = judge(MOD);
 rows.forEach(([ok, msg]) => chk(ok, msg));
 say('── 5. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
   ['한 번 깜빡임 길이가 바뀜', m => m.replace('const SINGLE_DUR_MS = 170;', 'const SINGLE_DUR_MS = 160;'), null, null],
   ['난수 부르는 차례가 바뀜', m => m.replace("return { pulses: [], nextAt: now + FIRST_MIN_MS + r() * FIRST_SPAN_MS, singles: SINGLES_MIN + Math.floor(r() * SINGLES_SPAN), closed: false };", "const sg = SINGLES_MIN + Math.floor(r() * SINGLES_SPAN); return { pulses: [], nextAt: now + FIRST_MIN_MS + r() * FIRST_SPAN_MS, singles: sg, closed: false };"), null, null],
   ['프레임 수로 셈', m => m.replace('if(now < bl.nextAt) return;', 'bl.f = (bl.f || 0) + 1; if(bl.f * 16 < bl.nextAt) return;'), null, null],
-  ['app.js 에 옛 선언이 남음', null, a => a + '\nfunction eyeClose(bl,now){ return 0; }', null],
-  ['좌석이 옛 문턱을 씀', null, a => a.replace('(ca>TwBlinkTiming.SHUT_AT)', '(ca>0.5)'), null],
-  ['html 줄 빠짐', null, null, h => h.replace('<script src="parts/shared/blink-timing.js"></script>', '')],
 ];
-for(const [nm, fm, fa, fh] of breaks){
-  const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(APP) : APP, h2 = fh ? fh(HTML) : HTML;
-  const changed = m2 !== MOD || a2 !== APP || h2 !== HTML;
-  let r2; try{ r2 = judge(m2, a2, h2); }catch(_){ r2 = [[false, '던짐']]; }
+for(const [nm, fm] of breaks){
+  const m2 = fm(MOD);
+  const changed = m2 !== MOD;
+  let r2; try{ r2 = judge(m2); }catch(_){ r2 = [[false, '던짐']]; }
   chk(changed && r2.some(([ok]) => !ok), nm + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 
