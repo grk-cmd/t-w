@@ -130,7 +130,7 @@ function createChatNotice(deps){
 
   /* 규칙으로 거절됐으면(꽉 참 · 방장 아님 · 이미 지워짐) 그 말을, 공통 code 는 공통 번호(TwApiErrors), 그 밖(닿지 못함 등)은 E-CHAT-06 */
   /* 내가 쓴 쓰기가 됐는데 구독이 끊겨 있으면(앞서 읽기 실패) 다시 건다 — 사용자가 누른 동작의 결과를 보이려는 것이다(몰래 다시 받기가 아니다) */
-  function afterWrite(){ if(!unsub) start(); }
+  function afterWrite(){ if(loadFailed && !unsub) start(); }   // 창을 닫아 끊긴 것(stop)은 다시 걸지 않는다
   function failed(r){
     if(r && r.reason) toast(r.reason);
     else if(r && r.common) apiErrors.notify(r.err, {});

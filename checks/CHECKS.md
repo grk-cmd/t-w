@@ -598,7 +598,7 @@
 
 예전엔 판이 여럿(49·1 · 58·1 · 60·0 · 말뿐인 65·0)이었다. 지금 정본은 **위 표의 해시 한 줄**뿐이다 —
 초록 · 빨강 개수는 여기 적지 않는다(검사가 늘면 어긋난다). 계보는 `git log -- checks/sim-sysinput.js`.
-| **sim-chat-notice.js** | 443 | **6a71247193aa** |
+| **sim-chat-notice.js** | 457 | **2a50c1e409b7** |
 | **sim-room-focus.js** | 225 | **5aae10ce337f** |
 | **sim-chat-focus.js** | 198 | **15f464551678** |
 | **sim-theme-custom.js** | 240 | **3acca340e7e2** |

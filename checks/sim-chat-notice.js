@@ -154,6 +154,13 @@ async function judge(src, extra){
     t(kr.c.count() === 3 && /최신 공지를 불러오지 못했어요/.test(kr.doc.els.chatNotices.innerHTML) && /첫 공지/.test(kr.doc.els.chatNotices.innerHTML), '다시 받기에 실패해도 지난번 서버 공지는 두고 «최신 공지를 불러오지 못했어요» 를 위에 보인다(조용히 굳지 않는다)');
     { const s0 = kr.counts().subs; const iw = mkEl(); iw.value = '실패 뒤 새 공지'; kr.c.submit(iw); await tick(); await tick();
       t(kr.counts().subs === s0 + 1, '  읽기 실패로 구독이 끊긴 뒤 내 쓰기가 되면 구독을 다시 건다(쓴 공지가 화면에 나오게)'); }
+    { const kw = mkCtl(src); kw.c.start(); kw.push(RAW); kw.c.open(); const iw2 = mkEl(); iw2.value = '닫기 전 쓴 글'; kw.c.submit(iw2); kw.c.stop(); await tick(); await tick();
+      t(kw.counts().subs === 1, '  쓰는 중에 채팅창을 닫았으면(stop) 답이 와도 구독을 다시 걸지 않는다'); }
+    { const ke2 = mkCtl(src); ke2.c.start(); ke2.push(RAW); ke2.c.open(); ke2.push(null);
+      ke2.c.act('edit', 'n1'); ke2.doc.els.chatNotices._q = { value: '고침', focus(){}, select(){} }; ke2.c.act('save', 'n1'); await tick(); await tick();
+      const a1 = ke2.counts().subs; ke2.push(null);
+      ke2.c.act('del', 'n2'); ke2.c.act('delok', 'n2'); await tick(); await tick();
+      t(a1 === 2 && ke2.counts().subs === 3, '  고치기 · 지우기가 된 뒤에도 끊긴 구독을 다시 건다'); }
     const ke = mkCtl(src); ke.c.start(); ke.c.open(); ke.push(null);
     t(/불러오지 못했어요/.test(ke.doc.els.chatNotices.innerHTML) && !/아직 공지가 없어요/.test(ke.doc.els.chatNotices.innerHTML), '읽기 실패는 «공지 없음» 이 아니라 «불러오지 못했어요» 로 그린다');
     ke.c.start(); await tick();
@@ -285,6 +292,9 @@ async function judgeApi(netSrc, reqSrc, errsSrc){
     t(got.length === 0 && k.q.length === 2, '  앞 GET 의 답은 버리고 끝난 뒤 한 번 더 GET');
     k.q[1].res({ notices: [{ id: 'new', text: '나중 요청', pinned: false, createdAt: '2026-11-30T00:00:00Z' }] }); await tick();
     t(got.length === 1 && got[0][0].id === 'new', '  뒤 GET 의 답만 알린다');
+    const k4 = mk({ manual: true }); const got4 = []; k4.api.subscribe(ROOM, (v) => got4.push(v)); k4.fire({ subject: ROOM });
+    k4.q[0].rej(err('DB_BUSY', 'unavailable')); await tick();
+    t(got4.length === 0 && k4.q.length === 2 && k4.rt[0].on, '  받는 중에 다시 받기가 왔으면 앞 GET 이 실패해도 끝내지 않고 한 번 더 받는다');
     const k3 = mk({ manual: true }); const got3 = []; k3.api.subscribe(ROOM, (v) => got3.push(v));
     const pAdd = k3.api.add(ROOM, '받는 중에 씀'); await pAdd; await tick();
     k3.q[0].res({ notices: [] }); await tick();
@@ -398,6 +408,10 @@ function wire(S){
     ['net', "if(!live || rerun()) return;\n        const items", "if(!live) return;\n        const items", '받는 중에 온 다시 받기를 잃음(낡은 답으로 끝남)'],
     ['net', "const key = room + '\\n' + text;", "const key = text;", '다른 방의 같은 글이 같은 번호'],
     ['mod', "      else afterWrite();\n    })", "    })", '읽기 실패 뒤 쓴 공지가 화면에 안 나옴(구독을 다시 안 건다)'],
+    ['mod', "if(loadFailed && !unsub) start();", "if(!unsub) start();", '닫힌 채팅창에서 쓰기 답이 오면 구독을 다시 검'],
+    ['mod', "editId = null; paint(); afterWrite();", "editId = null; paint();", '고치기 뒤 끊긴 구독을 안 건다'],
+    ['mod', "toast('🗑 공지를 지웠어요'); afterWrite();", "toast('🗑 공지를 지웠어요');", '지우기 뒤 끊긴 구독을 안 건다'],
+    ['net', "inflight = false;\n        if(!live || rerun()) return;\n        warn(", "inflight = false;\n        if(!live) return;\n        warn(", '받는 중 다시 받기가 왔는데 앞 GET 실패로 구독을 끝냄'],
     ['mod', "  if(st.failed) return '<div class=\"cn-empty cn-stale\">", "  if(false) return '<div class=\"cn-empty cn-stale\">", '다시 받기 실패를 알리지 않고 옛 목록이 굳음'],
     ['net', "end(); cb(null);\n      });", "cb(null);\n      });", '읽기 실패 뒤에도 알림이 남아 몰래 다시 받음'],
     ['net', "if(!isObj(d) || !Array.isArray(d.notices)) return null;", "if(!isObj(d) || !Array.isArray(d.notices)) return [];", '못 읽은 응답을 «공지 없음» 으로'],
