@@ -1877,9 +1877,9 @@ function showChatBubble(seat, text){
 /* 📢 시크릿룸 공지(#공지 탭 · 고정 줄) — parts/chat/chat-notice.js. 채팅 모듈이 값으로 받아 먼저 만든다(채팅 모듈이 onChange 를 건다 — 한쪽으로만). */
 const chatNoticeMod = TwChatNotice.createChatNotice({
   document, escHtml: (...a)=>escHtml(...a), toast: (...a)=>toast(...a), getMyUserId: (...a)=>getMyUserId(...a), roomState: TwRoomState,
-  roomCode: ()=>Presence.roomCode(), notifyError: (...a)=>TwErrorCodes.notify(...a),
-  enabled: ()=>TwServerFeatures.on('chatNotice'),   // 서버 길이 생길 때까지 꺼짐(TODO: provider 를 서버로)
-  provider: TwServerFeatures.noServer('chatNotice'),   // 서버 경로가 생기면 그 provider 로(#1098)
+  roomCode: ()=>Presence.roomCode(), notifyError: (...a)=>TwErrorCodes.notify(...a), apiErrors: TwApiErrors.store,
+  enabled: ()=>TwServerFeatures.on('chatNotice'),
+  provider: TwChatNoticeApi.createChatNoticeApi({ authed: TwApi.authed, rtOn: (kind, fn)=>TwRtHub.store.on(kind, fn), pending: ()=>TwRequestId.createPending(), errs: TwApiErrors, warn: (...a)=>console.warn(...a) }),   // 서버 /v2/rooms/{방}/notices(#1098)
 });
 /* 📊 시크릿룸 #집중 탭 — parts/chat/chat-focus.js(서버 /v2/rooms/{방}/focus · #1099). 쌓기는 포커스 진척(focusProgressMod accrualRoom)이 방 endpoint 로 한 번에 보낸다. */
 const chatFocusMod = TwChatFocus.createChatFocus({

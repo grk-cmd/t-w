@@ -8,7 +8,7 @@
 /* 이름 → 서버가 받는가. 서버 작업 요청은 GitHub 이슈(«서버 작업 요청: …(0.14.0)»)로 넘긴다. */
 const FEATURES = Object.freeze({
   xmas: true,                       // 🎄 크리스마스 — 트리 · 마니또 편지(xmas/* · 서버 xmas-api.js) — 런처 버튼 · 📩 편지 알림
-  chatNotice: false,                // 시크릿룸 #공지 탭(chat/chat-notice.js)
+  chatNotice: true,                 // 시크릿룸 #공지 탭(chat/chat-notice.js · 서버 /v2/rooms/{방}/notices · chat/chat-notice-api.js)
   chatFocus: true,                  // 시크릿룸 #집중 탭(chat/chat-focus.js · 서버 /v2/rooms/{방}/focus · 쌓기는 focus-progress.js accrualRoom)
   playlistLike: false,              // 플레이리스트 «노래가 좋아요👍»(status/playlist-like-ui.js)
   googleChange: true,               // 내 정보 › 구글 계정 [바꾸기](account/account.js _acctChangeGoogle — 서버 PUT /v2/me/google · #1101)

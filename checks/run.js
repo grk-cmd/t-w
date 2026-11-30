@@ -22,18 +22,19 @@
    실행:
      node checks/run.js              전부
      node checks/run.js sysinput     이름에 그 말이 든 것만
-     node checks/run.js --list       목록과 정본 대조만
-     node checks/run.js --hashes     CHECKS.md §3 에 붙일 표를 찍는다
+     node checks/run.js --list       목록만
      node checks/run.js --keep       스테이징을 안 지우고 경로를 알려 준다
-     node checks/run.js --no-verify  정본 대조 건너뜀
+     모르는 깃발(예: 걷은 --hashes · --no-verify)은 종료 2 로 멈춘다
 
    종료 코드: 0=전부 통과 · 1=실패 있음 · 2=돌리지도 못함(원본 없음·스테이징 실패)
+
+   검사 파일이 바뀐 것은 git 이 안다. 예전 CHECKS.md §3 해시 표 대조는 걷었다(#1221):
+   표를 안 고친 PR 하나가 main 전체를 빨갛게 만들었고, 판을 가리는 일은 커밋이 이미 한다.
 */
 'use strict';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 
 const CHECKS = __dirname;
@@ -43,7 +44,6 @@ const ROOT = path.resolve(__dirname, '..');
    스테이징이 그 모양을 다시 조립한다 — 검사 파일은 경로를 고치지 않는다. */
 const DESKTOP = path.join(ROOT, 'apps', 'desktop');
 const FIREBASE = path.join(ROOT, 'firebase');
-const MANIFEST = path.join(CHECKS, 'CHECKS.md');
 
 /* 스테이징에 올리지 않는 것. `checks` 자신은 따로 복사하므로 여기서 뺀다. */
 /* ★ [2026-09-22 · 개정 44] 'functions' — Cloud Functions 폴더(저장소 루트). 그 안의 node_modules 는 이름이 겹쳐도
@@ -70,58 +70,26 @@ const CORE = [
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
 const OPT = {
-  list: flag('--list'), hashes: flag('--hashes'), keep: flag('--keep'),
-  verify: !flag('--no-verify'),
+  list: flag('--list'), keep: flag('--keep'),
 };
 /* 한 검사에 주는 시간. `app.js` 를 평가하는 검사가 안 죽는 일이 있어서(runOne 주석) 반드시 둔다.
    느린 기계에서 진짜로 모자라면 `--timeout=120`. */
 const TIMEOUT = 1000 * (+(args.find(a => a.startsWith('--timeout=')) || '').split('=')[1] || 60);
 const filters = args.filter(a => !a.startsWith('--'));
+/* 모르는 깃발은 멈춘다. 걷은 `--hashes` · `--no-verify` 를 옛 습관으로 치면 말없이 검사 전체(수 분)가 돌았다. */
+const unknown = args.filter(a => a.startsWith('--') && !['--list', '--keep'].includes(a) && !a.startsWith('--timeout='));
+if (unknown.length){ console.log(`모르는 깃발: ${unknown.join(' ')} · 쓸 수 있는 것: --list · --keep · --timeout=N`); process.exit(2); }
 
 const say = console.log;
-const sha12 = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').slice(0, 12);
 
 /* ── 검사 목록 ─────────────────────────────────────────────────────────────
-   `run.js` 자신은 검사가 아니다. 빼지 않으면 자기를 돌리다 무한히 들어간다. `manifest.js` 는 러너가 쓰는 도우미다. */
-const NOT_CHECKS = new Set(['run.js', 'manifest.js']);
+   `run.js` 자신은 검사가 아니다. 빼지 않으면 자기를 돌리다 무한히 들어간다. */
+const NOT_CHECKS = new Set(['run.js']);
 function listChecks(){
   return fs.readdirSync(CHECKS)
     .filter(f => (f.endsWith('.js') || f.endsWith('.py')) && !NOT_CHECKS.has(f))
     .filter(f => !filters.length || filters.some(q => f.includes(q)))
     .sort();
-}
-
-/* ── 정본 대조 ─────────────────────────────────────────────────────────────
-   CHECKS.md §3 의 표에서 `| 이름 | 줄 | 해시 |` 를 줍는다. 굵게(**이름**) 와 꼬리말
-   (★낡음 · ← …) 이 붙어 있어도 이름과 12자리만 본다. */
-function readManifest(){
-  if (!fs.existsSync(MANIFEST)) return null;
-  const r = require('./manifest.js').parseManifest(fs.readFileSync(MANIFEST, 'utf8'));
-  return r.map.size ? r : null;
-}
-
-function verify(files){
-  const read = readManifest();
-  const man = read && read.map;
-  if (!man){
-    say('  ? CHECKS.md 를 못 읽었다 — 정본 대조 없이 돈다. 초록이어도 근거로 쓰지 말 것.');
-    return { known: 0, bad: 0, missing: files.length };
-  }
-  let known = 0, bad = 0, missing = 0;
-  for (const name of read.dupes){ bad++; say(`  ✗ ${name} — 표에 두 번 있다. 옛 줄을 지울 것(뒤 줄로만 대조하면 옛 줄이 조용히 남는다)`); }
-  for (const f of files){
-    const want = man.get(f);
-    const got = sha12(path.join(CHECKS, f));
-    if (!want){ missing++; say(`  ? ${f} — 표에 없다. 정본인지 가려 줄 자리가 없다`); }
-    else if (want !== got){ bad++; say(`  ✗ ${f} — 표 ${want} · 실물 ${got} ★ 판이 다르다`); }
-    else known++;
-  }
-  /* 표에는 있는데 폴더에 없는 것도 알려 준다 — 빠진 검사는 조용한 초록이 된다. */
-  for (const name of man.keys()){
-    if (!files.includes(name) && !filters.length){ missing++; say(`  ? ${name} — 표에는 있는데 폴더에 없다`); }
-  }
-  if (!bad && !missing) say(`  ✓ ${known}개 전부 정본과 일치`);
-  return { known, bad, missing };
 }
 
 /* ── 스테이징 ──────────────────────────────────────────────────────────────
@@ -283,8 +251,8 @@ const GUARD_SRC = "process.on('beforeExit', function(){ try{ require('fs').write
 
 /* ── 요약 줄 모양 ──────────────────────────────────────────────────────────
    sim 49개가 `통과 N · 실패 N` 이 아닌 말로 끝낸다(`74 통과 · 0 실패` · `결과: 55 통과 · 0 실패` ·
-   `결과 38 · 0` · `76 · 0` · `판정: 초록 N · 빨강 M · 검사못함 K`). 검사 파일은 해시로 묶여 있어
-   (CHECKS.md §3) 하나씩 맞추면 흩어지므로 러너가 같은 뜻으로 읽는다.
+   `결과 38 · 0` · `76 · 0` · `판정: 초록 N · 빨강 M · 검사못함 K`). sim 마다 요약 모양을
+   고치면 흩어지므로 러너가 같은 뜻으로 읽는다.
    ⚠️ 새 모양은 **줄 전체**가 그 모양일 때만 센다(앞에 `✓`·`검사이름:`·`결과:` 만 허용) —
      본문 속 «3 · 0» 같은 글을 요약으로 잘못 줍지 않게. */
 const SUMMARY_TAIL = 5;   // 요약은 끝에서 이만큼 줄 안에서만 찾는다(빈 줄 제외)
@@ -485,23 +453,10 @@ function render(r){
 const files = listChecks();
 if (!files.length){ say('검사 파일이 없다 — checks/ 가 비었거나 필터가 아무것도 안 잡았다'); process.exit(2); }
 
-if (OPT.hashes){
-  say('| 파일 | 줄 | sha256[:12] |');
-  say('|---|---|---|');
-  for (const f of files){
-    const p = path.join(CHECKS, f);
-    say(`| ${f} | ${fs.readFileSync(p, 'utf8').split('\n').length - 1} | ${sha12(p)} |`);
-  }
-  process.exit(0);
-}
-
-say(`\n── 정본 대조 (CHECKS.md §3)`);
-const v = OPT.verify ? verify(files) : (say('  · 건너뜀 (--no-verify)'), { bad: 0 });
-
 if (OPT.list){
   say(`\n── 검사 ${files.length}개`);
   for (const f of files) say('  · ' + f);
-  process.exit(v.bad ? 1 : 0);
+  process.exit(0);
 }
 
 say(`\n── 스테이징`);
@@ -617,5 +572,4 @@ if (blocked){
   const want = [...new Set(results.filter(r => r.want).map(r => r.want))].sort();
   say(`★ 원본없음 ${blocked}개는 검사 잘못이 아니다 — 없는 원본: ${(want.length ? want : absent).join(' · ')}`);
 }
-if (v.bad) say(`★ 정본과 다른 검사 ${v.bad}개 — 위 초록은 근거로 못 쓴다.`);
-process.exit(red.length || late || v.bad ? 1 : 0);
+process.exit(red.length || late ? 1 : 0);

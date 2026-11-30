@@ -59,7 +59,6 @@ Refs: <이슈·핸드오프 문서>        ← 선택
 ### 1.4 커밋 단위
 - **한 커밋에는 한 가지 의도만 담습니다.** 「세션 묶음」 커밋은 더 만들지 않습니다.
 - **규칙(`rules`)은 따로 커밋합니다.** 서버 배포 단위가 앱과 다르기 때문입니다(4장).
-- 검사 파일을 바꾸면 `CHECKS.md`의 해시(§3 표)를 **같은 커밋**에서 갱신합니다. 다른 커밋으로 나누면 그 사이 커밋에서 `npm run check`가 「판이 다르다」로 빨개집니다.
 - 커밋하기 전에는 고친 검사만 돌립니다(`node checks/run.js <이름>`). 검사 전체는 push 하면 CI 가 돌리니 로컬에서 다시 돌리지 않습니다.
 
 ### 1.5 예시
@@ -71,7 +70,7 @@ security(rules): 관리자 기능 때문에 열어 둔 쓰기 5곳 잠금
 - firebase/firebase-database-rules.json: rooms/$room 통째 삭제 → 관리자만, _photo 청소는 분리
 - firebase/firebase-database-rules.json: stats/userCount → +1 만 (임의 값은 관리자)
 - firebase/firebase-database-rules.json: licenseRequests → 새 신청만 (승인·거절은 관리자)
-- checks: sim-admin-rules · sim-google-login · sim-purikura-rules 기대값 갱신, CHECKS.md 해시
+- checks: sim-admin-rules · sim-google-login · sim-purikura-rules 기대값 갱신
 ```
 
 ---
@@ -195,7 +194,7 @@ release/0.12.1    ●──●──●── …           ← 다음 판. 앞 
 2. 수정한 경로를 **앱에서 누가 쓰는지 전부 확인**합니다(`grep`으로 `firebase-init.js`, `app.js`, `purikura-net.js`, `firebase/functions/`).
    - 상위 경로의 `.write`가 하위 노드 삭제를 대신 받아 주는 경우가 있습니다. 예: `rooms/$room` → `_photo`.
    - 구독(`onValue`)이 권한 거부를 받으면 **재시도 없이 끊깁니다.** 읽기 권한을 좁힐 때는 앱이 로그인 복원 뒤에 구독하는지 확인합니다.
-3. `npm run check`로 확인합니다. 규칙 기대값을 고정한 검사가 있으면 함께 고치고 `CHECKS.md` 해시를 갱신합니다.
+3. `npm run check`로 확인합니다. 규칙 기대값을 고정한 검사가 있으면 함께 고칩니다.
 4. (권장) 에뮬레이터나 콘솔 「규칙 플레이그라운드」로 허용·거부를 확인합니다.
 5. PR로 합친 **뒤에** `main`에서 배포합니다.
    ```bash

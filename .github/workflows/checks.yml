@@ -2,7 +2,7 @@
 # 검사는 원본 텍스트를 읽고 Node · Python 으로만 돈다 — node_modules 가 거의 필요 없다.
 # 그래서 `npm ci`(네이티브 모듈 컴파일)를 건너뛴다. 빠르고, 리눅스에서 네이티브가 안 붙어도 상관없다.
 # 예외: sim-global-names.js 는 코드를 범위대로 읽으려고 typescript 파서를 쓴다 — 그것 하나만 깐다.
-# run.js 종료코드: 빨강 · 시간초과 · 정본(CHECKS.md 해시) 불일치 → 1. «원본없음» 은 실패가 아니다.
+# run.js 종료코드: 빨강 · 시간초과 → 1. «원본없음» 은 실패가 아니다.
 # «바뀐 폴더» job 이 먼저 보고, 볼 것이 없는 검사는 건너뛴다(Skipped) — 문서만 바뀐 PR 에 5분짜리 검사를 돌리지 않게.
 #   워크플로째 paths-ignore 로 빼지 않는 까닭: 실행 자체가 안 생기면 필수 검사로 걸었을 때 «대기» 로 영원히 남는다. job 의 if 로 건너뛰면 Skipped(통과로 침).
 #   release-start 는 main 의 이 실행에서 «npm run check» job 이 실제로 success 일 때만 검사를 건너뛴다(Skipped 면 직접 돌림).
@@ -59,7 +59,7 @@ jobs:
           if grep -qE '^(apps/web/|packages/char-core/|apps/desktop/app/parts/(base-glb|skin-data)\.js$|firebase/(firebase\.json|\.firebaserc)$|package(-lock)?\.json$|docs/design-system/project/tokens\.json$|scripts/build-design-tokens\.js$)' <<< "$files"; then echo web=true >> "$GITHUB_OUTPUT"; else echo web=false >> "$GITHUB_OUTPUT"; fi
           # 앱 검사 — 아래 «건너뛰어도 되는 파일» 만 바뀌었으면 false.
           #   apps/admin/ · apps/web/ (run.js 가 스테이징에서 뺀다) · 문서(.md) 중 검사가 읽지 않는 것.
-          #   검사가 읽는 문서: checks/ 안(CHECKS.md 정본) · docs/design-system/ · 검사 코드에 따옴표로 이름이 나오는 것(예: 'docs/ERROR_CODES.md')
+          #   검사가 읽는 문서: checks/ 안(CHECKS.md) · docs/design-system/ · 검사 코드에 따옴표로 이름이 나오는 것(예: 'docs/ERROR_CODES.md')
           app=false
           while IFS= read -r f; do
             [ -z "$f" ] && continue

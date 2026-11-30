@@ -487,7 +487,7 @@ PRELOAD.push('part-paint.js');
 PRELOAD.push('focus-level.js');
 /* chat-ui.js — 💬 채팅 — 날리기 · 읽음 · 탭 · 복사 · 이모티콘(앱 FSD 24번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createChatUi 를 같이 굴린다. */
 /* chat-notice.js — 📢 시크릿룸 공지. app.js 가 채팅 모듈보다 먼저 TwChatNotice.createChatNotice 로 만들므로 진짜가 먼저 있게. */
-PRELOAD.push('chat-notice-net.js');   // 📢 공지 서버 읽기 · 쓰기(firebase-init.js 가 TwChatNoticeNet 으로 연결)
+PRELOAD.push('chat-notice-api.js');   // 📢 공지 서버 provider(app.js 가 TwChatNoticeApi 로 만든다)
 PRELOAD.push('chat-notice.js');
 PRELOAD.push('room-focus-api.js');   // 📊 #집중 서버 provider(app.js 가 TwRoomFocusApi 로 만든다)
 PRELOAD.push('chat-focus.js');   // 📊 시크릿룸 #집중 탭
