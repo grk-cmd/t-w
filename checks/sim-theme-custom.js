@@ -3,7 +3,8 @@
    ・2절: 걸기(theme.js) — 'cx' 는 프리미엄 + 그 테마의 내 색이 있을 때만 · --acc-* 를 <html> 인라인으로 · 다른 칸이면 인라인을 걷는다
    ・3절: 설정 칸 · 만들기(theme-ui.js) — 여섯째 칸 · 이름 자리 «👑» · 프리미엄 아니면 잠금 안내 · 저장 → 이 PC + 서버 · 서버 실패면 E-SYS-02
    ・4절: 계정 사본 — 로그인 뒤 서버 것을 받는다 · 서버가 비었으면 이 PC 것을 올린다 · 못 읽으면 아무것도 안 한다 · 409(다른 PC 가 먼저) → 다시 읽어 맞추고 E-SYS-09
-   ・5절: 배선 — 서버 규칙(모양만 받음) · 계정 전환 지움 목록 · html 싣는 순서 · 프리미엄이 바뀌면 다시 걸기(초대 게이트 한 곳)
+   ・5절: 배선 — 계정 전환 지움 목록 · html 싣는 순서 · 프리미엄이 바뀌면 다시 걸기(초대 게이트 한 곳)
+   (옛 0.12 규칙 users/$userId/themeCustom 을 보던 줄은 #1221 에서 걷었다. 0.13 은 서버가 원본이다)
    [실행] node checks/run.js theme-custom */
 'use strict';
 const fs = require('fs');
@@ -18,7 +19,6 @@ const SRC = {
   theme: read(['theme.js', 'parts/shared/theme.js']),
   ui: read(['theme-ui.js', 'parts/shared/theme-ui.js']),
   html: read(['desk-companion-prototype.html']),
-  rules: read(['firebase-database-rules.json', 'firebase/firebase-database-rules.json']),
   acct: read(['account.js', 'parts/account/account.js']),
   gate: read(['license-gate.js', 'parts/account/license-gate.js']),
   app: read(['app.js', 'parts/app.js']),
@@ -223,10 +223,6 @@ say('── 4. 계정 사본');
 
 say('── 5. 배선');
 {
-  const R = JSON.parse(SRC.rules).rules.users.$userId.themeCustom || {};
-  const tt = R.$t || {};
-  chk(/userAuth/.test(R['.write'] || '') && R['.validate'] === 'newData.hasChildren()' && /'default'/.test(tt['.validate'] || '') && /'bubble'/.test(tt['.validate'] || '') && /#\[0-9A-F\]\{6\}/.test((tt.a || {})['.validate'] || '')
-    && /#\[0-9A-F\]\{6\}/.test((tt.b || {})['.validate'] || '') && (tt.$other || {})['.validate'] === false, '서버 규칙 — 주인만 쓰기 · 통째 글자 · 숫자 거절 · default/bubble · a · b 는 #RRGGBB 만 · 다른 칸 거절');
   chk(/'tw\.accentCustom'/.test(SRC.acct), '계정 전환 지움 목록에 tw.accentCustom — 다음 계정에 앞 사람 색이 남지 않게');
   const order = [...SRC.html.matchAll(/<script src="parts\/shared\/(theme-custom|theme-ui|theme)\.js"/g)].map(m => m[1]);
   chk(order[0] === 'theme-custom' && order.length === 3, 'html — theme-custom.js 를 theme-ui · theme 보다 먼저 싣는다');

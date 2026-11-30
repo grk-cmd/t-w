@@ -1,5 +1,5 @@
 /* sim-name-guard.js — 🏷️ 운영진처럼 보이는 이름 막기 검사
-   실행:  node sim-name-guard.js   (name-guard.js · app.js · desk-companion-prototype.html · firebase-database-rules.json 과 같은 폴더에서)
+   실행:  node sim-name-guard.js   (name-guard.js · app.js · desk-companion-prototype.html 과 같은 폴더에서)
    §1 name-guard.js 실행 — 정확히 그 이름만(앞뒤 공백 · 대소문자 무시), 말이 들어 있기만 한 이름은 통과
    §2 연결 — 닉네임 저장 한 곳(commitUserName)이 저장 전에 막는다 · 이미 그 이름 · 관리자는 예외 · html 이 app.js 보다 먼저
    §3 규칙 — users/$userId/profile 의 name 을 같은 목록으로 막되, 이름이 그대로면(옛 사용자) · 관리자면 통과
@@ -11,8 +11,8 @@ const say = console.log;
 let fail = 0;
 const chk = (ok, msg) => { if (!ok) fail++; say((ok ? '  ✓ ' : '  ✗ ') + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const NG = read('name-guard.js'), APP = _joinRenderer(read('app.js')), HTML = read('desk-companion-prototype.html'), RULES = read('firebase-database-rules.json');
-if (!NG || !APP || !HTML || !RULES) { say('  ? 원본 못 찾음 — name-guard.js · app.js · HTML · 규칙'); process.exit(2); }
+const NG = read('name-guard.js'), APP = _joinRenderer(read('app.js')), HTML = read('desk-companion-prototype.html');
+if (!NG || !APP || !HTML) { say('  ? 원본 못 찾음 — name-guard.js · app.js · HTML'); process.exit(2); }
 
 say('§1 name-guard.js (실행)');
 const G = new Function(NG + '\nreturn { STAFF_NAMES, isStaffName };')();
@@ -29,13 +29,6 @@ chk(iGuard > 0 && iSave > iGuard && /return;/.test(body.slice(iGuard, iSave)), '
 chk(/v !== getUserName\(\)\.trim\(\)/.test(body) && /isAdmin/.test(body.slice(iGuard, iSave)), '  ↳ 이미 그 이름인 사람 · 관리자는 예외 (규칙과 같다)');
 const iNg = HTML.indexOf('<script src="parts/account/name-guard.js"></script>'), iApp = HTML.indexOf('<script src="parts/app.js"></script>');
 chk(iNg > 0 && iApp > iNg, 'name-guard.js 는 app.js 보다 먼저 싣는다');
-
-say('§3 규칙');
-const v = String(JSON.parse(RULES).rules.users.$userId.profile['.validate']);
-const m = v.match(/matches\(\/\^ \*\(([^)]*)\) \*\$\/\)/);
-chk(!!m && m[1].split('|').sort().join() === LIST.slice().sort().join(), '프로필 name 이 같은 목록을 정확히(^ … $) 막는다 — 포함은 통과');
-chk(/toLowerCase\(\)\.matches/.test(v), '  ↳ 대소문자 무시');
-chk(/newData\.child\('name'\)\.val\(\) === data\.child\('name'\)\.val\(\)/.test(v) && /admins/.test(v), '  ↳ 이름이 그대로면(옛 사용자) · 관리자면 통과');
 
 say('');
 say(fail ? '문제 ' + fail + '건' : '전부 통과 ✅ — 운영진 이름은 새로 정할 수 없고, 이미 쓰던 사람은 그대로');

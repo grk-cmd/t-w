@@ -8,10 +8,10 @@
    ・4절: 서버 경로 — 진짜 focus-level.js 를 가짜 deps 위에서 돌린다(D5-5). realtime mobileFocus{on} → 켜짐 · at 이 4시간 넘음 → 꺼짐(서버 시각) ·
           계정 바뀜 뒤 신호 → 무시 · 키 만들기 · 끊기는 진척을 받은 뒤에만 부르고(읽기 전이면 요청 0 · E-FOCUS-08 · 09) · 실패 → 번호 · 키 유지 ·
           성공 → 계정 칸 tw.mobileKey · 끊기 → 키 지움 · 단추 잠금 · 늦은 답 버림 · 옛 { u, k } 칸 읽기 · 쉬는 중이면 «마지막 신호» 한 줄(lastSignalText).
-   ・5절: 규칙 — mobileKeys 읽기 금지 · state 쓰기 = 주인 또는 (key 일치 + live 있음) · 방 mobile ≤ 40.
+   (옛 0.12 규칙 mobileKeys · mobileLink · 방 mobile 을 보던 5절은 #1221 에서 걷었다. 0.13 은 서버가 키를 다룬다)
    ・6절: 화면 — 📱 칸이 #fsTabApp 안 · #fsSlotHint 뒤 · QR 창 베젤 radius · 클릭 목록 두 곳 · QR 라이브러리가 로컬 파일 ·
           새 클래스에 fly 없음 · 키는 주소의 # 뒤 · 안내 페이지.
-   [실행] app.js · desk-companion-prototype.html · firebase-init.js · firebase-database-rules.json 이 있는 폴더에서(run.js 가 맞춰 준다). */
+   [실행] app.js · desk-companion-prototype.html · firebase-init.js 가 있는 폴더에서(run.js 가 맞춰 준다). */
 'use strict';
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -21,8 +21,8 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 /* 찾던 함수가 없으면(개명·삭제) 도중에 멈춘다 — 멈춘 것도 빨강으로 센다(판정 줄은 남긴다). */
 process.on('uncaughtException', (e) => { fail++; say('  ✗ 판정 도중 멈춤 — 찾던 함수·글자가 없다(개명·삭제?): ' + (e && e.message)); say(`\n✗ 통과 ${pass} · 실패 ${fail}`); process.exit(1); });
 const read = (...fs_) => { for(const f of fs_){ try{ return fs.readFileSync(f, 'utf8'); }catch(_){} } return null; };
-const SRC = _joinRenderer(read('app.js')), HTML = read('desk-companion-prototype.html'), FBI = read('firebase-init.js'), RULES = read('firebase-database-rules.json');
-if(!SRC || !HTML || !FBI || !RULES){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html · firebase-init.js · firebase-database-rules.json'); process.exit(2); }
+const SRC = _joinRenderer(read('app.js')), HTML = read('desk-companion-prototype.html'), FBI = read('firebase-init.js');
+if(!SRC || !HTML || !FBI){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html · firebase-init.js'); process.exit(2); }
 const GATE = read('focus-gate.js', path.join('app', 'parts', 'focus', 'focus-gate.js'));
 if(!GATE){ say('  ? 원본 못 찾음 — focus-gate.js'); process.exit(2); }
 const QRLIB = read('vendor/qrcode.js', path.join('app', 'vendor', 'qrcode.js'), path.join('..', 'app', 'vendor', 'qrcode.js'));
@@ -311,23 +311,6 @@ say('── 4. 서버 경로 (focus-level.js 를 돌린다)');
     const ak = (SRC.match(/const ACCOUNT_LOCAL_KEYS = \(\)=>\[([\s\S]*?)\n\];/) || [])[1] || '';
     chk(!/MOBILE_KEY|tw\.mobileKey/.test(ak), '  로그아웃 목록 밖(키는 계정 칸에 있다 — 계정을 바꾸면 안 보인다)');
   }
-}
-
-say('── 5. 규칙');
-{
-  let R = null; try{ R = JSON.parse(RULES).rules; }catch(_){}
-  chk(!!R, '규칙 파일이 JSON');
-  const K = R && R.mobileKeys && R.mobileKeys.$userId, L = R && R.mobileLink && R.mobileLink.$userId;
-  chk(!!K && K['.read'] === false, 'mobileKeys 읽기 금지 (users/* 는 공개 읽기라 최상위에 둔다)');
-  chk(!!K && /userAuth/.test(K['.write']) && /\[A-Z2-9\]\{24\}/.test(K['.validate']), 'mobileKeys 쓰기 = 주인 · 24자 모양');
-  const S = L && L.state;
-  chk(!!S && /newData\.child\('key'\)\.val\(\) === root\.child\('mobileKeys\/'\+\$userId\)\.val\(\)/.test(S['.write'])
-          && /root\.child\('mobileLink\/'\+\$userId\+'\/live'\)\.exists\(\)/.test(S['.write']), 'state 쓰기 — key 일치 + live 있음(PC 가 꺼지면 거절)');
-  chk(!!S && S.app && /length <= 40/.test(S.app['.validate']) && S.on && /isBoolean/.test(S.on['.validate']) && S.$other && S.$other['.validate'] === false, 'state 검증 — on bool · app ≤40 · 다른 칸 거부');
-  chk(!!L && L.live && /userAuth/.test(L.live['.write']), 'live 쓰기 = 주인');
-  chk(!!L && /userAuth/.test(L['.read']), 'mobileLink 읽기 = 주인');
-  const M = R && R.rooms && R.rooms.$room && R.rooms.$room.$memberId;
-  chk(!!M && /newData\.child\('mobile'\)\.val\(\)\.length <= 40/.test(M['.validate']), '방 멤버 mobile ≤ 40');
 }
 
 say('── 6. 화면');

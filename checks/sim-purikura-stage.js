@@ -23,7 +23,6 @@ let PU = null; try{ PU = fs.readFileSync('purikura-ui.js', 'utf8'); }catch(_){ c
 const SRC  = _joinRenderer(fs.readFileSync('app.js', 'utf8')) + '\n' + PU;
 const HTML = fs.readFileSync('desk-companion-prototype.html', 'utf8');
 const INIT = fs.readFileSync('firebase-init.js', 'utf8');
-const RULES = JSON.parse(fs.readFileSync('firebase-database-rules.json', 'utf8'));
 const say = console.log;
 let fail = 0;
 const chk = (c, m) => { say((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fail++; };
@@ -134,56 +133,6 @@ say('· §2 인원 — 허용한 조합에 4명이 실제로 서는가');
 }
 say('');
 
-/* ── §3. 규칙 ──────────────────────────────────────────────────────── */
-say('· §3 규칙 — 세로 2컷을 서버가 거부하는가 (식을 실제로 실행한다)');
-{
-  const meta = RULES.rules.rooms['$room']._photo.meta;
-
-  /* newData.parent() 를 흉내내야 한다 — 이번 규칙이 형제 노드를 본다.
-     ⚠️ 실제 RTDB 는 «쓰지 않은 형제»를 기존 값으로 채워서 본다. 그 동작까지 흉내낸다. */
-  function snap(val, parent){
-    const s = {
-      exists(){ return val !== null && val !== undefined; },
-      val(){ return val; },
-      isNumber(){ return typeof val === 'number'; },
-      isString(){ return typeof val === 'string'; },
-      child(k){ return snap(val && val[k] !== undefined ? val[k] : null, s); },
-      parent(){ return parent || snap(null, null); }
-    };
-    return s;
-  }
-  function runChild(expr, metaObj, key, now){
-    const m = snap(metaObj, null);
-    return new Function('newData','data','now','return (' + expr + ');')(m.child(key), snap(null,null), now);
-  }
-
-  chk(runChild(meta.cuts['.validate'], {orient:'l', cuts:2}, 'cuts', Date.now()),
-      '가로형 2컷은 통과한다');
-  chk(!runChild(meta.cuts['.validate'], {orient:'p', cuts:2}, 'cuts', Date.now()),
-      '★ 세로형 2컷은 거부된다');
-  chk(runChild(meta.cuts['.validate'], {orient:'p', cuts:4}, 'cuts', Date.now()) &&
-      runChild(meta.cuts['.validate'], {orient:'p', cuts:1}, 'cuts', Date.now()),
-      '세로형 1컷·4컷은 통과한다');
-  /* ★ 반대 방향도 막혀 있어야 한다. .validate 는 «쓰인 노드»에만 돌기 때문에, cuts 쪽만 걸면
-     이미 2컷인 방에서 orient 만 'p' 로 바꾸는 길이 열린 채 남는다. */
-  chk(!runChild(meta.orient['.validate'], {orient:'p', cuts:2}, 'orient', Date.now()),
-      '★ 이미 2컷인 방을 세로형으로 바꾸는 것도 거부된다 (반대 방향 구멍)');
-  chk(runChild(meta.orient['.validate'], {orient:'p', cuts:4}, 'orient', Date.now()),
-      '4컷인 방은 세로형으로 바꿀 수 있다');
-
-  chk(!!meta.cut && !!meta.cutAt, '컷 진행(cut·cutAt)에 검증이 붙어 있다');
-  chk(meta['$other'] && meta['$other']['.validate'] === false,
-      '★ meta 에 모르는 자식을 못 넣는다 (검증 없는 필드가 새는 통로를 막는다)');
-  const now = Date.now();
-  chk(!new Function('newData','now','return (' + meta.cutAt['.validate'] + ');')(snap(now + 600000, null), now),
-      '★ cutAt 을 미래로 못 쓴다 (미리 적어두고 셔터를 당기는 길)');
-
-  /* 계층이 화면보다 먼저 막는지도 같이 본다 — 안 막으면 쓰기가 조용히 실패하고 화면은 무반응이 된다. */
-  chk(/cutAllowed\(cfg\.orient,\s*cfg\.cuts\)/.test(fs.readFileSync('purikura-rt.js','utf8')),
-      '★ setConfig 가 허용되지 않는 조합을 먼저 거른다 (서버는 통째로 거부하니 화면이 무반응이 되지 않게 먼저 거른다)');
-}
-say('');
-
 /* ── §4. 소스 대조 ─────────────────────────────────────────────────── */
 say('· §4 소스 — 창·키·캡처·업로드의 규약');
 {
@@ -226,8 +175,6 @@ say('· §4 소스 — 창·키·캡처·업로드의 규약');
       '★ pkUploadFrame 이 실패를 dataURL 로 안 삼킨다 (삼키면 이미지가 RTDB 로 간다 — 단가 40배)');
   chk(/_uploadDataUrlIfNeeded/.test(INIT) && !(up && /_uploadDataUrlIfNeeded/.test(up[0])),
       '프레임 업로드가 _uploadDataUrlIfNeeded 를 쓰지 않는다 (그쪽은 폴백이 있다)');
-  const fr = RULES.rules.rooms['$room']._photo.frames['$i']['.validate'];
-  chk(/https/.test(fr), '규칙도 frames 에 https URL 만 받는다 (두 겹으로 막는다)');
 
   /* ⑥ 정원 구독은 창이 열려 있는 동안만. 전원 상시 구독이면 월 9원이 528원이 된다.
      ⚠️ 예전에는 `openPurikura[\s\S]{0,1800}watchQuota\(` 처럼 **글자 수로 창을 잡았다.**

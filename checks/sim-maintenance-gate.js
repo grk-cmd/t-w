@@ -5,12 +5,11 @@
    ・2절: 창 — 점검 중이어도 사람이 누른 동작일 때만 · 뒤에서 혼자 낸 요청은 조용히 · 떠 있는 창은 바뀐 끝 시각으로 다시 · 끝나면 다시 켜기를 묻는다(본 적 없으면 안 물음) · 단추
    ・3절: 고리 — firebase-init.js 의 Firebase 기본 동작 감쌈은 걷었다 · API 통로(api-client.js)는 실제로 보낼 때만 · 오류 번호 토스트는 점검 중 조용히(기록은 남김)
    ・2-3절: 점검 값 읽기(0.13) — 서버 /v2/config 먼저 · 네트워크 · 5xx · 시간 초과면 Firebase 한 칸 · 4xx 는 물러나지 않음 · 서버가 답하면 Firebase 를 안 읽음 · ISO 끝 시각 · 읽는 때(시작 · config 알림 · 4006 · 다시 시도)
-   ・4절: 연결 · 규칙 — html 싣는 순서 · 클릭 통과 목록 · firebase-init 구독 · config/maintenance 누구나 읽기 · 관리자만 쓰기 · 모양
+   ・4절: 연결 · 규칙 — html 싣는 순서 · 클릭 통과 목록 · firebase-init 구독 · config/maintenance 누구나 읽기 · 관리자만 쓰기 · 모양(지금 올라가는 컷오버 규칙 firebase-database-rules-cutover.json)
    ・5절: mutation test — (읽기) 4xx 도 물러나거나 · 서버가 답해도 Firebase 를 읽거나 · 서버 경로를 건너뛰거나 · 알림 · 다시 시도에서 안 읽으면 빨강 · 사람이 누른 동작 확인을 빼거나 · 판정 폭을 5초로 · 창 안 입력도 세거나 · 다른 창 것을 안 숨기거나 · 오류 토스트 조용히를 빼거나 · on 판정을 느슨하게 하면 빨강
    [실행] node checks/run.js sim-maintenance-gate */
 'use strict';
 const fs = require('fs');
-const { stripReadGate } = require('./sim-rules-src.js');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
@@ -22,7 +21,7 @@ const EC = need('error-codes.js');
 const FI = need('firebase-init.js');
 const HTML = need('desk-companion-prototype.html');
 const DR = need('desktop-run.js');
-const RULES = JSON.parse(stripReadGate(need('firebase-database-rules.json'))).rules;
+const RULES = JSON.parse(need('firebase-database-rules-cutover.json')).rules;   // 0.13 부터 올라가는 규칙은 컷오버 규칙 한 벌(#1221)
 const quiet = { warn(){}, log(){} };
 const asModule = (src) => { const mod = { exports: {} }; new Function('window', 'document', 'module', 'console', src)(undefined, undefined, mod, quiet); return mod.exports; };
 const asWindow = (src, name) => { const w = {}; new Function('window', 'module', 'console', src)(w, undefined, quiet); return w[name]; };

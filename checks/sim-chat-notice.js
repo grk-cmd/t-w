@@ -1,11 +1,12 @@
-/* sim-chat-notice.js — 📢 시크릿룸 공지(#공지 탭 · 고정 한 줄) — chat/chat-notice.js · chat-notice-net.js · 규칙 · 연결
+/* sim-chat-notice.js — 📢 시크릿룸 공지(#공지 탭 · 고정 한 줄) — chat/chat-notice.js · chat-notice-net.js · 연결
+   (옛 0.12 규칙 rooms/$room/_notice 를 굴리던 줄은 #1221 에서 걷었다. 0.13 은 서버 길이 생길 때까지 입구를 닫는다)
    [무엇을 지키나] 시크릿룸 방장이 #공지 탭에서 공지를 쓰고 · 고치고 · 지우고 · 하나를 📌 고정하면, 모든 채팅 탭 위에 한 줄로 뜬다.
      공지는 채팅 말풍선 · 기록으로 안 나가고, 방장만 쓰며, 남이 쓴 글이라 HTML 로 안 읽힌다.
    ・1절: 순수 규칙 — list(정렬 · 잘못된 칸) · pinnedOf · cleanText(경계 300) · pinClearIds · timeText
    ・2절: 화면 조각 — 글은 escHtml 을 거친다 · 방장에게만 단추 · 고치는 줄 · 지울지 묻는 줄 · 빈 안내
    ・3절: 컨트롤러(진짜 모듈 · 가짜 DOM · 진짜 room-state) — 시크릿룸 아니면 없음 · 구독 · 열기 · 쓰기(채팅으로 안 나감) · 참여자는 못 씀 · 고치기 · 지우기 · 고정 · 고정 줄
    ・4절: 서버 읽기 · 쓰기(진짜 모듈 · 가짜 db) — 빈 자리 · 꽉 참 · 고정 묶음 · 해제
-   ・5절: 연결 — 규칙(_notice · 시크릿룸만 · n1~n20 · 300자) · html · app.js · 채팅 모듈 · 에러 번호
+   ・5절: 연결 — html · app.js · 채팅 모듈 · 에러 번호
    ・6절: mutation test
    [실행] node checks/run.js sim-chat-notice */
 'use strict';
@@ -19,7 +20,6 @@ const SRC = {
   mod: read('chat/chat-notice.js'), net: read('chat/chat-notice-net.js'), safe: read('shared/safe-html.js'), state: read('room/room-state.js'),
   chatui: read('chat/chat-ui.js'), lock: read('chat/chat-lock.js'), app: read('app.js'), html: read('desk-companion-prototype.html'),
   fi: read('firebase-init.js'), codes: read('shared/error-codes.js'),
-  rules: (() => { for (const c of ['firebase-database-rules.json', 'firebase/firebase-database-rules.json']) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; })(),
 };
 for (const k of Object.keys(SRC)) if (SRC[k] == null) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 
@@ -239,29 +239,6 @@ async function judge(src, extra){
 function wire(S){
   const out = [];
   const w = (ok, msg) => out.push([!!ok, msg]);
-  const R = JSON.parse(S.rules).rules.rooms.$room._notice;
-  w(!!R && R['.write'] === true && !!R.$nid, '규칙 — rooms/$room/_notice 가 있다(_ 로 시작 — 방 인원으로 안 센다)');
-  const V = (R.$nid || {})['.validate'] || '';
-  w(/\$room\.matches\(\/\^SCRT-\/\)/.test(V) && /n\(\[1-9\]\|1\[0-9\]\|20\)/.test(V) && /length >= 1/.test(V) && /length <= 300/.test(V) && /pin'\)\.val\(\) === true/.test(V) && R.$nid.$other['.validate'] === false && Object.keys(R.$nid).filter((x) => x[0] !== '.').sort().join() === '$other,pin,text,ts', '  시크릿룸 코드만 · n1~n20 만 · 글 1~300자 · pin 은 true 만 · 모르는 칸 거절');
-  /* 규칙식을 실제로 굴린다 — 앱이 보내는 모양(트랜잭션 노드 통째 · text 만 · pin true · 칸 하나)을 넣어 통과 · 거절을 본다 */
-  const snap = (val) => ({
-    exists: () => val !== null && val !== undefined, val: () => val,
-    isNumber: () => typeof val === 'number', isString: () => typeof val === 'string',
-    hasChildren: (ks) => ks.every((k) => val && val[k] !== undefined),
-    child: (k) => snap(val && val[k] !== undefined ? val[k] : null),
-  });
-  const judge = (room, nid, val) => {
-    const expr = String(V).replace(/\$(room|nid)\.matches\((\/(?:\\.|[^\/])+\/)\)/g, '$2.test($$$1)');
-    return new Function('$room', '$nid', 'newData', 'return (' + expr + ');')(room, nid, snap(val));
-  };
-  const ok1 = (room, nid, val) => { try { return judge(room, nid, val) === true; } catch (e) { return false; } };
-  const T = 1700000000000, SR = 'SCRT-AB12', long = (n) => 'ㄱ'.repeat(n);
-  w(ok1(SR, 'n1', { text: '공지', ts: T }) && ok1(SR, 'n20', { text: '공지', ts: T, pin: true }) && ok1(SR, 'n7', { text: long(300), ts: T }), '규칙 실행 — 통과: 새 공지(트랜잭션) · 고정된 칸 · n20 · 300자');
-  w(!ok1('WORK-AB12', 'n1', { text: '공지', ts: T }) && !ok1('ROOM-AB12', 'n1', { text: '공지', ts: T }), '  거절: 시크릿룸이 아닌 방');
-  w(!ok1(SR, 'n21', { text: '공지', ts: T }) && !ok1(SR, 'n0', { text: '공지', ts: T }) && !ok1(SR, 'x1', { text: '공지', ts: T }), '  거절: n1~n20 밖의 칸 이름');
-  w(!ok1(SR, 'n1', { text: long(301), ts: T }) && !ok1(SR, 'n1', { text: '', ts: T }) && !ok1(SR, 'n1', { text: 5, ts: T }) && !ok1(SR, 'n1', { ts: T }) && !ok1(SR, 'n1', { text: '공지' }) && !ok1(SR, 'n1', { text: '공지', ts: '1' }), '  거절: 301자 · 빈 글 · 글자 아님 · text 없음 · ts 없음 · ts 숫자 아님');
-  w(!ok1(SR, 'n1', { text: '공지', ts: 'x' }) && ok1(SR, 'n1', { text: '공지', ts: 0 }), '  ts 는 숫자여야 한다');
-  w(!ok1(SR, 'n1', { text: '공지', ts: T, pin: false }) && !ok1(SR, 'n1', { text: '공지', ts: T, pin: 1 }), '  거절: pin 이 true 가 아닌 값(풀 때는 칸을 지운다)');
   /* 0.13 은 Firebase DB 쓰기를 잠갔다 — 서버 길이 생길 때까지 firebase-init 에 공지 통로를 잇지 않고, app.js 가 서버 기능 표로 입구를 닫는다(shared/server-features.js) */
   w(!/TwChatNoticeNet/.test(S.fi) && /enabled: \(\)=>TwServerFeatures\.on\('chatNotice'\)/.test(S.app || ''), 'firebase-init.js 에 공지 통로가 없고(0.13) · app.js 가 서버 기능 표로 입구를 닫는다');
   const H = S.html;
@@ -327,8 +304,6 @@ function wire(S){
     chk(rows.some(([ok]) => !ok), why + ' → 빨강');
   }
   const WB = [
-    ['rules', '"pin": { ".validate": true },', '"pin": { ".validate": true },\n            "extra": { ".validate": true },', '규칙이 모르는 칸을 받음(공지 칸)'],
-    ['rules', '$room.matches(/^SCRT-/) && ', '', '규칙이 시크릿룸이 아닌 방에도 공지를 받음'],
     ['html', '<div class="chat-pin" id="chatPin"></div>', '', '고정 줄 자리가 없음'],
     ['html', '.chat-msgbox:has(.chat-pin.on) .chat-messages{padding-top:34px;}', '', '고정 줄이 첫 대화를 가림'],
     ['chatui', 'if(chatNotice.submit(inp)) return;', '', 'Enter 가 공지를 채팅으로 보냄'],
@@ -337,7 +312,6 @@ function wire(S){
     ['mod', "const isHost = () =>", "const isHost = () => true; const _unused = () =>", '공지 모듈이 방장 판정을 건너뜀(연결 판정)'],
   ];
   for (const [k, from, to, why] of WB) {
-    if (k === 'rules' && SRC.rules.indexOf(from) < 0) { chk(false, '깨 볼 글을 못 찾음 — ' + why); continue; }
     if (SRC[k].indexOf(from) < 0) { chk(false, '깨 볼 글을 못 찾음 — ' + why); continue; }
     const s2 = Object.assign({}, SRC, { [k]: SRC[k].replace(from, to) });
     let rows;
