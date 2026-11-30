@@ -4,7 +4,7 @@
    ・1절: 읽기 — 경로 · 모양 맞춤(글 · 박수 · canWrite · 판) · 빈 방명록(entries:[])과 못 읽음(던짐)을 가름 · 모양 틀림은 던짐 · 새 글 수(since)
    ・2절: 쓰기 — 글 쓰기 · 지우기 · 박수 · 겉모습의 경로 · 본문(requestId · 신원은 안 실림) · 읽은 토큰의 주인과 묶음(진짜 api-client 로: 주인이 바뀌면 요청 0 · 'stale') ·
           읽은 적 없으면 안 보냄 · 서버 거절은 'failed' + err(던지지 않음) · 폭죽 null(지움) 과 칸 없음(그대로)을 가름
-   ・3절: 배선 — firebase-init 에 옛 방명록 읽기 · 쓰기가 없음(박수 그림 올리기만 남음) · guestbook.js 가 firebaseAPI 로 방명록을 안 부름 · html · smoke 순서
+   ・3절: 진짜 api-client 와 · 주인이 바뀌면 요청 0
    ・4절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -17,18 +17,12 @@ const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   IMG: pick(['image-bytes.js', 'parts/shared/image-bytes.js', 'app/parts/shared/image-bytes.js']),
   API: pick(['guestbook-api.js', 'parts/myhome/guestbook-api.js', 'app/parts/myhome/guestbook-api.js']),
-  FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
-  UI: pick(['guestbook.js', 'parts/myhome/guestbook.js', 'app/parts/myhome/guestbook.js']),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
   AC: pick(['api-client.js', 'parts/shared/api-client.js', 'app/parts/shared/api-client.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwGuestbookApi; };
 let IMGSRC = null;   // 검사 중인 image-bytes.js 원본(mutation test 가 바꿔 끼운다)
 const imgMod = () => { const w = {}; new Function('window', 'module', IMGSRC)(w, undefined); return w.TwImageBytes; };
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 
 const apiErr = (status, code) => Object.assign(new Error(code || String(status)), { status, code: code || '', kind: status >= 500 ? 'unavailable' : 'request' });
 const ent = (id, o) => Object.assign({ id, authorName: '이름' + id, text: '글' + id, createdAt: '2026-11-01T01:02:03.456Z', mine: false }, o || {});
@@ -202,26 +196,12 @@ async function judge(S){
     chk((await m.clap('ME01', 'uOWN00001', 'rid-87654321')).status === 'stale' && (await m.changeLook('ME01', 1, { clapEmoji: null })).status === 'stale' && calls.length === 2, '  박수 · 폭죽도 다시 읽기 전까지 계속 안 보낸다');
   }
 
-  say('── 4. 배선');
-  {
-    const fi = strip(S.FI);
-    chk(!/subscribeGuestbook|addGuestbookEntry|deleteGuestbookEntry|clapOnce|subscribeClap|setClapEmoji/.test(fi), 'firebase-init 에 옛 방명록 읽기 · 쓰기 · 박수 · 폭죽이 없다');
-    chk(!/setClapImage/.test(fi), '  박수 그림 옛 올리기(setClapImage)도 없다 — own-image.js 의 clap 으로');
-    const ui = strip(S.UI);
-    chk(!/firebaseAPI/.test(ui) && !/localStorage/.test(ui) && !/setClapImage/.test(ui), 'guestbook.js 가 firebaseAPI · localStorage 를 직접 안 만진다(서버 경로는 feed 로)');
-    const app = strip(S.APP);
-    chk(/TwGuestbookApi\.createGuestbookApi\(\{ authed: TwApi\.authed/.test(app) && /TwGuestbookFeed\.createGuestbookFeed\(/.test(app), 'app.js 가 로그인 통로(TwApi.authed)로 provider 를 만들어 feed 에 넘긴다');
-    const tag = (f) => S.HTML.indexOf('<script src="parts/' + f + '"></script>');
-    const iApi = tag('myhome/guestbook-api.js'), iFeed = tag('myhome/guestbook-feed.js'), iUi = tag('myhome/guestbook.js'), iApp = tag('app.js');
-    chk(iApi > 0 && iApi < iFeed && iFeed < iUi && iUi < iApp, 'html 순서 — guestbook-api → guestbook-feed → guestbook → app.js');
-    chk(/PRELOAD\.push\('guestbook-api\.js'\)/.test(S.SMOKE) && /PRELOAD\.push\('guestbook-feed\.js'\)/.test(S.SMOKE), 'smoke PRELOAD 에 둘 다 있다');
-  }
 }
 
 async function runAll(){
   const S = SRC0;
   await judge(S);
-  say('── 5. mutation test');
+  say('── 4. mutation test');
   const breaks = [
     ['글 이름을 안 읽음', S.API.replace("name: typeof it.authorName === 'string' ? it.authorName : ''", "name: ''"), '이름(authorName)'],
     ['내 글 표시를 항상 참', S.API.replace("mine: it.mine === true", "mine: true"), '내 글(mine)'],

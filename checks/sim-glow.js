@@ -3,7 +3,7 @@
    ・1절: addGlowSprite — 진짜 three(r128) 오브젝트에 스프라이트가 붙는다(크기 = 최대 변 × 배율 · 가운데 · 렌더 순서 · 가산 합성) · 텍스처는 한 번만 만든다
    ・2절: applyGlowToMesh · applyGlowEffect — 재질 emissive 를 밝힌다(emissive 가 없거나 0 이면 색에서 · map 을 emissiveMap 으로) · 메시가 아니면 그대로
    ・3절: 실패 길 — 박스를 못 재면(던지면) null · 오브젝트를 건드리지 않는다
-   ・4절: 연결 — html 이 app.js 보다 먼저 싣는다 · app.js 가 만든다 · app.js 에 발광 함수가 없다
+   html 차례 · app.js 가 만드는 줄은 smoke.js 가 html 대로 싣고 app.js 를 돌려 본다.
    ・5절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. three 는 vendor/three/three.min.js. */
 'use strict';
@@ -13,8 +13,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('character/glow.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음 — glow.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('character/glow.js');
+if(!SRC){ say('  ? 원본 못 찾음: glow.js'); process.exit(2); }
 const threePath = ['vendor/three/three.min.js', 'app/vendor/three/three.min.js', 'three.min.js'].find(p => fs.existsSync(p));
 if(!threePath){ say('  ? 원본 못 찾음 — three.min.js'); process.exit(2); }
 const THREE0 = require(path.resolve(threePath));
@@ -73,14 +73,6 @@ say('§3 실패 길');
 {
   const { glow } = build(SRC);
   chk(glow.addGlowSprite(null) === null && glow.addGlowSprite({}) === null, '오브젝트가 아니면(던지면) null — 조용히 지나간다');
-}
-say('§4 연결');
-{
-  const iG = HTML.indexOf('<script src="parts/character/glow.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iG > 0 && iA > iG, 'html — glow.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const glowMod = TwGlow\.createGlow\(\{\s*\}\);/.test(code), 'app.js — 원래 자리(SETUP)에서 만든다');
-  chk(!/function (addGlowSprite|applyGlowToMesh|applyGlowEffect|getGlowSpriteTexture)\b|GLOW_SIZE_MUL\s*=/.test(code), '  app.js 에 발광 함수 · 상수가 남아 있지 않다');
 }
 say('§5 mutation test');
 {

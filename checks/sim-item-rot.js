@@ -2,29 +2,32 @@
    [무엇을 지키나] 회전 기즈모로 돌린 값이 미리보기엔 남고 실행 화면(저장 → 복원)에선 틀리던 것.
      저장 모델은 `adj.rot`(Y 하나). 기즈모는 X·Z 고리를 숨기고, 저장은 쿼터니언을 YXZ 로 풀어 y 를 읽는다.
    ・1절: three.js 의 오일러 분해(setFromRotationMatrix)를 그대로 옮긴 모델로 **XYZ 는 왜 틀리고 YXZ 는 왜 맞는지**를 보인다.
-   ・2절: 저장이 _itemYaw(YXZ) 를 쓰고 rotation.y 를 직접 읽지 않는다.
-   ・3절: 회전 모드에서 X·Z 고리가 꺼진다 — itemGizmo 의 setMode 는 전부 _applyItemGizmoMode 를 지난다.
-   ・4절: 복원(applyDeskAdj)은 (0, rot, 0) 그대로다 — 모델이 Y 하나인 채로 양끝이 맞는다.
-   [실행] app.js 가 있는 폴더에서. 판정 줄은 맨 끝. */
+   ・2절: 진짜 _itemYaw(creator-xform.js) · applyDeskAdj(desk-item-equip.js)를 진짜 three 로 돌려 저장 → 복원 왕복이 같은 회전인지 · mutation test
+   ・3절: 진짜 _applyItemGizmoMode 를 가짜 기즈모로 돌려 회전 모드에서 X·Z 고리가 꺼지는지 · mutation test
+   [실행] node checks/run.js sim-item-rot */
 'use strict';
 const fs = require('fs');
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 아이템 기즈모 · 좌석 세팅은 creator/creator-xform.js 로 옮겼다(C 구역 떼기 w4) — «옮기기 전 app.js 글» 로 되살려 읽는다
-const SRC = _joinRenderer(fs.readFileSync('app.js', 'utf8'));
+const path = require('path');
+const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, path.basename(f)]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
+const XF = read('creator/creator-xform.js'), EQ = read('character/desk-item-equip.js');
+const threePath = ['vendor/three/three.min.js', 'app/vendor/three/three.min.js', 'three.min.js'].find(p => fs.existsSync(p));
+if(!XF || !EQ || !threePath){ console.log('  ? 원본 못 찾음: creator-xform.js · desk-item-equip.js · three.min.js'); process.exit(2); }
+const THREE = require(path.resolve(threePath));
 
-let pass = 0, fail = 0, huhs = 0;
+let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
-const huh = (msg) => { huhs++; say('  ? ' + msg); };
-function grabFn(name){
-  const i = SRC.indexOf('function ' + name + '(');
+function grabFn(src, name){
+  const i = src.indexOf('function ' + name + '(');
   if(i < 0) return null;
-  let k = SRC.indexOf('{', i), d = 0;
-  for(; k < SRC.length; k++){
-    if(SRC[k] === '{') d++;
-    else if(SRC[k] === '}' && --d === 0) return SRC.slice(i, k + 1);
+  let k = src.indexOf('{', i), d = 0;
+  for(; k < src.length; k++){
+    if(src[k] === '{') d++;
+    else if(src[k] === '}' && --d === 0) return src.slice(i, k + 1);
   }
   return null;
 }
+const fnOf = (src, name) => { const b = grabFn(src, name); return b ? new Function('THREE', b + '\nreturn ' + name + ';')(THREE) : null; };
 
 /* ── 1. 모델 — three.js Euler.setFromRotationMatrix 의 XYZ · YXZ 분기를 그대로 옮겼다 ── */
 say('── 1. 순수 Y 회전을 오일러로 되읽으면 XYZ 는 90° 를 넘는 순간 틀리고 YXZ 는 항상 맞다');
@@ -56,31 +59,44 @@ for(const t of [t60, t120, t170, -t120]){
   chk(near(e.y, t) && near(e.x, 0) && near(e.z, 0), 'YXZ · ' + deg(t) + '° → y=' + deg(e.y) + '°, x=z=0 (복원 (0,y,0) 과 같은 회전)');
 }
 
-/* ── 2. 저장 ── */
-say('── 2. 저장이 _itemYaw(YXZ) 를 지난다');
-const yaw = grabFn('_itemYaw') || '';
-chk(!!yaw && /setFromQuaternion\(p\.quaternion, 'YXZ'\)/.test(yaw), "★ _itemYaw 가 쿼터니언을 'YXZ' 로 푼다 (XYZ 로 바꾸면 1절의 120° 가 그대로 돌아온다)");
-chk(/p\.userData\.adj\.rot = _itemYaw\(p\);/.test(SRC), '기즈모 드래그 끝 저장이 _itemYaw 를 쓴다');
-chk(!/p\.userData\.adj\.rot = p\.rotation\.y;/.test(SRC), '★ rotation.y 를 직접 저장하는 자리가 없다');
-chk(/'\| rot=', savedAdj\.rot/.test(SRC), '복원 진단 로그 [아이템크기-복원] 에 rot 이 찍힌다');
+/* ── 2. 저장 → 복원 ── */
+say('── 2. 저장(_itemYaw) → 복원(applyDeskAdj) 왕복이 같은 회전이다(진짜 three)');
+/* 기즈모가 Y 로 t 만큼 돌린 아이템 → 저장 값 → 새 아이템에 복원 → 같은 방향을 보나 */
+function roundTrip(xf, eq, t){
+  try{
+    const yaw = fnOf(xf, '_itemYaw'), adj = fnOf(eq, 'applyDeskAdj');
+    const p = new THREE.Object3D(); p.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t); p.rotation.setFromQuaternion(p.quaternion);
+    const rot = yaw(p);
+    const q = new THREE.Object3D(); q.userData.adj = { rot }; adj(q);
+    return { rot, same: p.quaternion.angleTo(q.quaternion) < 1e-6 };
+  }catch(_){ return null; }
+}
+const deg2 = (r) => Math.round(r * 180 / Math.PI);
+for(const t of [t60, t120, t170, -t120]){
+  const r = roundTrip(XF, EQ, t);
+  chk(!!r && r.same && near(r.rot, t), '★ ' + deg2(t) + '° · 저장 값 ' + (r ? deg2(r.rot) : '?') + '° · 복원하면 같은 회전');
+}
+{
+  const r = roundTrip(XF.replace("setFromQuaternion(p.quaternion, 'YXZ')", "setFromQuaternion(p.quaternion, 'XYZ')"), EQ, t120);
+  chk(!!r && !r.same, "mutation test: _itemYaw 를 'XYZ' 로 풀면 120° 가 거울상으로 돌아와 빨강");
+  const r2 = roundTrip(XF, EQ.replace('p.rotation.set(0,a.rot||0,0)', 'p.rotation.set(0,0,a.rot||0)'), t120);
+  chk(!!r2 && !r2.same, '  mutation test: 복원이 Y 가 아닌 축에 세우면 빨강');
+}
 
 /* ── 3. 기즈모 ── */
-say('── 3. 회전 모드에서는 Y 고리만 보인다');
-const am = grabFn('_applyItemGizmoMode') || '';
-chk(!!am && /const rot = \(mode === 'rotate'\);/.test(am) && /g\.showX = !rot; g\.showZ = !rot; g\.showY = true;/.test(am), '_applyItemGizmoMode: rotate 면 showX=showZ=false, showY 는 항상 true');
-const bareSetMode = [...SRC.matchAll(/\b(itemGizmo|g)\.setMode\(/g)].filter(m => {
-  const line = SRC.slice(SRC.lastIndexOf('\n', m.index) + 1, SRC.indexOf('\n', m.index));
-  return !/function _applyItemGizmoMode/.test(line) && !/g\.setMode\(mode\)/.test(line);
-});
-chk(bareSetMode.length === 0, '★ itemGizmo 에 setMode 를 직접 부르는 자리 ' + bareSetMode.length + '곳 (기준 0 — 우회하면 X·Z 고리가 되살아난다)');
-chk((SRC.match(/_applyItemGizmoMode\(/g) || []).length - 1 >= 3, '_applyItemGizmoMode 호출 3곳 이상 (attach · 모드 버튼 · 책상 위치 기즈모)');
-chk(/_applyItemGizmoMode\(g, 'translate'\)/.test(SRC), '책상 위치 기즈모는 translate — 세 축 다 보인다 (책상은 회전 모델이 없다)');
-
-/* ── 4. 복원 ── */
-say('── 4. 복원은 Y 하나 그대로다');
-const ada = grabFn('applyDeskAdj') || '';
-chk(/p\.rotation\.set\(0,a\.rot\|\|0,0\)/.test(ada), 'applyDeskAdj 가 (0, rot, 0) 으로 세운다 — 모델은 여전히 Y 하나');
+say('── 3. 회전 모드에서는 Y 고리만 보인다(진짜 _applyItemGizmoMode)');
+function gizmo(xf){
+  try{
+    const f = fnOf(xf, '_applyItemGizmoMode'), out = {};
+    for(const mode of ['rotate', 'translate', 'scale']){ const g = { setMode(m){ this.mode = m; } }; f(g, mode); out[mode] = g; }
+    return out;
+  }catch(_){ return null; }
+}
+const ok3 = (G) => !!G && G.rotate.mode === 'rotate' && G.rotate.showX === false && G.rotate.showZ === false && G.rotate.showY === true
+  && ['translate', 'scale'].every(m => G[m].mode === m && G[m].showX === true && G[m].showZ === true && G[m].showY === true);
+chk(ok3(gizmo(XF)), '★ rotate 면 X·Z 고리를 끄고 Y 만 · 이동 · 크기는 세 축 다(모드도 그대로 건다)');
+chk(!ok3(gizmo(XF.replace('g.showX = !rot; g.showZ = !rot;', 'g.showX = true; g.showZ = true;'))), '  mutation test: 회전 모드에서 X·Z 고리를 안 끄면 빨강');
 
 say('');
-say('통과 ' + pass + ' · 실패 ' + fail + ' · 검사못함 ' + huhs);
+say('통과 ' + pass + ' · 실패 ' + fail);
 process.exit(fail ? 1 : 0);

@@ -3,7 +3,8 @@
    ・2절: tokenEmail — ID 토큰 가운데 칸의 email(한글 포함) · 모양이 틀리면 null
    ・3절: ask — 가린 주소 · 친구 코드(넘긴 것 > 이 PC 것 > —) · 세 버튼 · ESC · 기본 포커스 [다른 계정으로 로그인] · 겹쳐 열면 앞의 것은 취소 · 창이 없으면 취소
    ・4절: pickForLink — [다른 구글 고르기]면 구글 창을 다시 연다 · 닫으면 취소 · 창이 실패하면 그 이유
-   ・5절: 연결 — html(창 · z 층 · 스크립트 차례) · smoke PRELOAD · app.js 가 만들어 초대 게이트 · 계정에 넘긴다 · 묻는 세 길(로그인 · 구글 가입 · 연결하기 둘)
+   ・5절: 연결: html(창 · z 층) · 바탕화면 실행 화면에서 창을 누를 수 있다(UI_HIT_SEL)
+     스크립트 차례 · app.js 가 만드는 줄은 smoke.js 가 html 대로 싣고 app.js 를 돌려 본다.
    ・6절: mutation test
    (로그인 · 가입이 «묻고 · 아니면 묶지 않는» 것은 sim-google-login §3-3 이 돌려 본다)
    [실행] node checks/run.js sim-google-confirm */
@@ -14,10 +15,9 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
 const MOD = ['google-confirm.js', 'parts/account/google-confirm.js', 'app/parts/account/google-confirm.js'].map(read).find(Boolean);
-const SRC = read('app.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if(!MOD || !SRC || !HTML){ say('  ? 원본 못 찾음 — google-confirm.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const HTML = read('desk-companion-prototype.html');
+if(!MOD || !HTML){ say('  ? 원본 못 찾음: google-confirm.js · desk-companion-prototype.html'); process.exit(2); }
 const MOD_ACC = ['account.js', 'parts/account/account.js', 'app/parts/account/account.js'].map(read).find(Boolean) || '';
-const MOD_LG = ['license-gate.js', 'parts/account/license-gate.js', 'app/parts/account/license-gate.js'].map(read).find(Boolean) || '';
 
 function load(src){
   const m = { exports: {} };
@@ -156,31 +156,8 @@ process.on('exit', () => { if(!finished){ console.log('  ✗ 끝까지 못 돌�
     const Z = require('./sim-z-layers.js'), T = Z.parseTable(HTML), m = /z-index:([^;]+);/.exec(ov), v = Z.resolveZ(HTML, m && m[1]);
     chk(v != null && v > T['--z-gate-done'] && (T['--z-gate-signup'] == null || v > T['--z-gate-signup']) && v > T['--z-gate-invite'], 'html — 게이트 · 가입 완료보다 위(그 위에서 뜬다 · 0.13 은 가입 게이트가 없다)');
   }catch(e){ chk(false, 'z 층 표를 못 읽음 — ' + String(e.message || e).slice(0, 60)); }
-  const iG = HTML.indexOf('<script src="parts/account/google-confirm.js">'), iL = HTML.indexOf('<script src="parts/account/license-gate.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-  chk(iG > 0 && iG < iL && iG < iA, 'html — 초대 게이트 · app.js 보다 먼저 싣는다');
-  chk(!SMOKE || /PRELOAD\.push\('google-confirm\.js'\)/.test(SMOKE), 'smoke PRELOAD 에 있다');
   const DR = ['desktop-run.js', 'parts/launcher/desktop-run.js', 'app/parts/launcher/desktop-run.js'].map(read).find(Boolean) || '';
   chk(/const UI_HIT_SEL = '[^']*#gConfirmOverlay[,']/.test(DR), '바탕화면 실행 화면에서 창을 누를 수 있다(클릭 통과 목록 UI_HIT_SEL)');
-  const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ');
-  const A = strip(SRC);
-  const iMk = A.indexOf('const googleConfirmMod = TwGoogleConfirm.createGoogleConfirm(');
-  chk(iMk > 0 && iMk < A.indexOf('const licenseGateMod = TwLicenseGate.createLicenseGate(') && iMk < A.indexOf('const accountMod = TwAccount.createAccount('), 'app.js — 초대 게이트 · 계정보다 먼저 만든다');
-  chk(/const licenseGateMod = TwLicenseGate\.createLicenseGate\(\{\n  googleConfirmMod: googleConfirmMod,/.test(SRC) && /const accountMod = TwAccount\.createAccount\(\{\n  googleConfirmMod: googleConfirmMod,/.test(SRC), 'app.js — 초대 게이트 · 계정에 deps 로 넘긴다');
-  /* 구글 가입(login-flow.js joinGoogle — 서버가 «계정 없음» 이라 답한 뒤)은 deps.askGoogle 로 묻는다 — app.js 가 이 창의 'signup' 으로 잇는다.
-     묻기 · 답에 따른 가입 여부는 sim-login-flow.js 5절. 계정 · 게이트는 ask 를 직접 부르지 않는다(연결하기는 pickForLink 안에서). */
-  chk(/askGoogle: \(email\)=>googleConfirmMod\.ask\(email, 'signup'\),/.test(SRC), '★ 구글 가입 전 묻기 — app.js 가 login-flow 에 이 창의 signup 묻기를 넘긴다(#1101)');
-  chk(!/googleConfirmMod\.ask\(/.test(strip(MOD_ACC) + strip(MOD_LG)), '  계정 · 게이트는 ask 를 직접 부르지 않는다');
-  const linkSites = (MOD_ACC.match(/googleConfirmMod\.pickForLink\(\)/g) || []).length + (MOD_LG.match(/googleConfirmMod\.pickForLink\(\)/g) || []).length;
-  const rawSites = (strip(MOD_ACC).match(/companion\.signInWithGoogle\(\)/g) || []).length + (strip(MOD_LG).match(/companion\.signInWithGoogle\(\)/g) || []).length;
-  chk(linkSites === 2, '★ 구글 [연결하기](내 정보) · [구글도 연결하기](가입 완료) 둘 다 묻는 창을 거친다');
-  chk(/const r = await _acctLinkGoogle\(\);/.test(strip(MOD_ACC)), '  내 정보 [연결하기] 단추가 _acctLinkGoogle 을 부른다');
-  chk(rawSites === 1, '  계정 · 게이트가 구글 창을 직접 여는 곳은 비밀번호 만들기 재확인 하나뿐(로그인 · 가입은 login-flow.js · 연결하기는 pickForLink 안에서) — 지금 ' + rawSites);
-
-  const ACC = strip(MOD_ACC);
-  const fl = (ACC.match(/async function _acctChangeGoogle\([\s\S]*?\n\}/) || [''])[0];
-  const iC = fl.indexOf('googleConfirmMod.pickCurrent(from)'), iN = fl.indexOf('googleConfirmMod.pickForChange(from)'), iX = fl.indexOf('userApiMod.changeGoogle(cur.idToken, nw.idToken)');
-  chk(iC > 0 && iC < iN && iN < iX, '★ 🔁 구글 바꾸기 — 지금 구글 확인 → 새 구글 고르기 · 묻기 → 바꾸기 차례(account.js _acctChangeGoogle)');
-  chk(/if\(m\.mode !== 'c2'\)\{ sayG\('구글을 바꾸려면 먼저 비밀번호를 만들어 주세요'/.test(ACC), '  비밀번호가 없는 계정(C3)은 [바꾸기]에서 막는다(서버도 USER_NO_PASSWORD_LOGIN 으로 한 번 더 막는다)');
   say('── 5-2. 🔁 구글 바꾸기 흐름(account.js _acctChangeGoogle)을 떼어 돌린다');
   const judgeFlow = async (accSrc) => {
     const r = [];

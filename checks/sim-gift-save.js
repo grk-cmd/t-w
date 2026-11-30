@@ -3,7 +3,8 @@
      친구가 정한 이름 · 주소가 들어오므로 파일 이름에 못 쓰는 글자는 바꾸고, 그림 주소는 safeUrl 을 거친 것만 받는다.
    ・1절: 순수 함수 — fileName · extOf 입력 → 출력 · 경계값(빈 이름 · null · 못 쓰는 글자뿐 · 앞뒤 점 · 긴 이름 · 모르는 형식)
    ・2절: 저장 흐름 — 받기 → a.download 누르기 → 주소 놓기 예약 · 받은 시각이 없으면 지금 · 실패(HTTP · 그림 아님 · 받기 오류 · 주소 없음 · 막힌 주소)
-   ・3절: 연결 — html 이 myhome-inbox.js · app.js 보다 먼저 싣는다 · app.js 가 deps 로 넘긴다 · 에러 번호가 표에 있다
+   ・3절: 연결: app.js 가 넘기는 giftSave 에 진짜 safeUrl · 싣기만 하면 window.TwGiftSave 하나
+     html 차례는 smoke.js 가, 에러 번호가 표에 있는지는 sim-error-codes 3절이 본다.
    ・4절: mutation test
    선물함 우클릭 창의 버튼([저장] [삭제] [취소] · ⭐ 는 [저장] [취소])은 sim-myhome-inbox.js 5절이 본다.
    [실행] node checks/run.js sim-gift-save */
@@ -15,8 +16,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const SRC = {
-  mod: read('myhome/gift-save.js'), safe: read('shared/safe-html.js'), html: read('desk-companion-prototype.html'),
-  app: read('app.js'), codes: read('shared/error-codes.js'),
+  mod: read('myhome/gift-save.js'), safe: read('shared/safe-html.js'), app: read('app.js'),
 };
 for (const k of Object.keys(SRC)) if (SRC[k] == null) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 
@@ -104,13 +104,8 @@ async function judge(src){
   r.forEach(([ok, m]) => chk(ok, m));
 
   say('── 3. 연결');
-  const h = SRC.html;
-  const iG = h.indexOf('<script src="parts/myhome/gift-save.js"'), iI = h.indexOf('<script src="parts/myhome/myhome-inbox.js"'), iA = h.indexOf('<script src="parts/app.js"'), iS = h.indexOf('parts/shared/safe-html.js'), iE = h.indexOf('parts/shared/error-codes.js');
-  chk(iG > 0 && iG < iI && iG < iA, 'html — gift-save.js 를 myhome-inbox.js · app.js 보다 먼저 싣는다');
-  chk(iS > 0 && iE > 0, '  safe-html.js · error-codes.js 도 실린다(app.js 가 넘길 때 부른다)');
   const call = (SRC.app.match(/TwMyHomeInbox\.createMyHomeInbox\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  chk(/giftSave: TwGiftSave\.createGiftSave\(\{[^\n]*safeUrl: TwSafeHtml\.safeUrl[^\n]*TwErrorCodes\.notify\('E-MH-03', e\)/.test(call), 'app.js — 수령함 모듈에 giftSave 를 넘긴다(safeUrl · E-MH-03)');
-  chk(/'E-MH-03': \{ msg: '[^']+', where: 'myhome\/gift-save\.js/.test(SRC.codes), '에러 번호 E-MH-03 이 표에 있다');
+  chk(/giftSave: TwGiftSave\.createGiftSave\(\{[^\n]*safeUrl: TwSafeHtml\.safeUrl/.test(call), 'app.js: 수령함 모듈에 넘기는 giftSave 는 진짜 TwSafeHtml.safeUrl 을 받는다(친구가 정한 그림 주소)');
   const win = {}; new Function('window', 'module', SRC.mod)(win, undefined);
   chk(Object.keys(win).join() === 'TwGiftSave' && Object.isFrozen(win.TwGiftSave) && Object.keys(win.TwGiftSave).join() === 'fileName,extOf,createGiftSave', '싣기만 하면 window.TwGiftSave 하나 · 얼린 묶음');
 

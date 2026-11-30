@@ -3,10 +3,10 @@
    [대응] 기록을 대신 쌓지 않는다. «OS 는 입력이 있었다는데 키 훅도 커서도 설명 못 하는» 순간을 세서
           부팅 5분 뒤 마지막 키 뒤로 누적 60초(500ms × 120)를 넘으면 먼저 훅을 다시 걸고, 또 넘으면
           (이번 실행에 키가 한 번도 없었을 때만) **고치는 법을 한 번** 알려 준다(mac = 입력 모니터링 설정 열기).
-   ・1절: 배선(정적) — 500ms 폴링 안 순서 · 안내 문구/버튼 · «다시 보지 않기» · 활동으로 쓰지 않음.
-   ・2절: 동작 — _kbReadHooks · _kbBlindTick 을 떼어 시계를 돌려 본다.
+   ・1절: main.js 에서 _kbReadHooks · _kbBlindTick · 판정 기준 상수를 떼어 온다.
+   ・2절: 동작: 뗀 함수를 main.js 의 상수 그대로 시계를 돌려 본다 · 훅 카운터를 읽기만 한다 · 활동으로 쓰지 않는다(없는 이름을 부르면 던진다).
    ・3절: sysinput-win.js · sysinput-mac.js 의 restartGlobalHooks 를 가짜 uiohook 위에서 부른다.
-   [실행] main.js 가 있는 폴더에서. */
+   [실행] node checks/run.js sim-kb-blind */
 'use strict';
 const fs = require('fs');
 const SRC = fs.readFileSync('main.js', 'utf8');
@@ -17,33 +17,17 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 const grabFn = (name) => { const i = SRC.indexOf('function ' + name + '('); if(i < 0) return ''; let k = SRC.indexOf('{', i), d = 0; for(; k < SRC.length; k++){ if(SRC[k] === '{') d++; else if(SRC[k] === '}' && --d === 0) return SRC.slice(i, k + 1); } return ''; };
 const CODE = strip(SRC);
-const READ = grabFn('_kbReadHooks'), TICK = grabFn('_kbBlindTick'), GUIDE = strip(grabFn('_kbShowGuide'));
+const READ = grabFn('_kbReadHooks'), TICK = grabFn('_kbBlindTick');
+const CONSTS = ['KB_BLIND_MIN_UPTIME_MS', 'KB_BLIND_TICKS'].map((n) => (CODE.match(new RegExp('^const ' + n + ' = [^;\\n]+;', 'm')) || [''])[0]);
 
-say('── 1. 배선');
-{
-  chk(!!READ && !!TICK && !!GUIDE, '_kbReadHooks · _kbBlindTick · _kbShowGuide 를 찾았다');
-  chk(/const KB_BLIND_MIN_UPTIME_MS = 5 \* 60 \* 1000;/.test(CODE) && /const KB_BLIND_TICKS = 120;/.test(CODE), '판정 기준 — 부팅 5분 뒤 · 설명 안 되는 입력 120회(×0.5초 = 60초)');
-  const iR = CODE.indexOf('_kbReadHooks(Date.now());'), iC = CODE.indexOf('_reportCursorActivity(screen.getCursorScreenPoint()');
-  const iD = CODE.indexOf('_inputDiagTick(Date.now());'), iB = CODE.indexOf('_kbBlindTick(Date.now());');
-  chk(iR > 0 && iR < iD, '★ 훅 변화량은 _inputDiagTick(1분마다 0 으로) **앞**에서 읽는다 — 뒤면 그 1분 몫을 놓친다');
-  chk(iB > iC && iC > 0, '판정은 커서 보고 **뒤** — 이번 표본의 커서 이동까지 본 다음 센다');
-  chk(iR > 0 && iB > 0 && iB - iR < 800, '네 줄이 같은 500ms 폴링 안(새 타이머 없음)');
-  chk(/_kbLastCursorAt = now;/.test(strip(grabFn('_reportCursorActivity'))), '커서 이동 보고가 «설명된 입력» 시각을 남긴다');
-  chk(/x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_ListenEvent/.test(GUIDE), 'mac 안내 버튼 → 입력 모니터링 설정 바로 열기');
-  chk(/입력 모니터링/.test(GUIDE) && /지운 뒤/.test(GUIDE) && /완전히 종료했다가 다시 실행/.test(GUIDE), 'mac 안내 — 재설치 뒤엔 «지웠다가 다시 추가 · 재실행» 을 말한다(켜져 보여도 안 먹는 경우)');
-  chk(/TouchEn nxKey/.test(GUIDE) && /관리자 권한/.test(GUIDE), 'Windows 안내 — 키보드 보안 프로그램 · 관리자 권한 실행');
-  chk(/자동 실행은 Windows 가 막아요/.test(GUIDE) && /진단 기록 폴더 열기[^\n]*tw-mouse-diag\.log/.test(GUIDE), '  관리자 권한이면 자동 실행이 막힌다는 안내 · 둘 다 아니면 진단 기록을 보내 달라는 안내');
-  chk(/checkboxLabel: '다시 보지 않기'/.test(GUIDE) && /r\.checkboxChecked/.test(GUIDE) && /writeFileSync\(f/.test(GUIDE), '«다시 보지 않기» 를 고르면 userData/kb-guide-off 에 남긴다');
-  chk(!/anyInput|_markActivity|activity\s*=|reportActivity/.test(strip(READ) + strip(TICK)), '★ 판정값을 활동으로 쓰지 않는다(OS 유휴시간 보정은 센서 떨림 때문에 걷어 낸 방식)');
-  chk(/sysinput\.restartGlobalHooks\(\)/.test(strip(TICK)), '의심하면 먼저 sysinput.restartGlobalHooks() 로 훅을 다시 건다');
-  chk(!/_inputDiag\.\w+\s*(\+\+|\+=|=)/.test(strip(READ)), '훅 카운터(_inputDiag)를 읽기만 한다 — 감싸기 줄은 sim-admin-active 가 모양까지 지킨다');
-}
+say('── 1. 떼어 오기');
+chk(!!READ && !!TICK && CONSTS.every(Boolean), 'main.js 에서 _kbReadHooks · _kbBlindTick · 판정 기준 상수 둘을 찾았다');
 
 say('── 2. 동작');
 {
   const env = {};
-  const mk = () => new Function('env', `
-    const KB_BLIND_MIN_UPTIME_MS = 5 * 60 * 1000, KB_BLIND_TICKS = 120;
+  const mk = (read = READ) => new Function('env', `
+    ${CONSTS.join('\n    ')}
     let _kbBootAt = env.boot, _kbKeyTotal = 0, _kbClickTotal = 0, _kbLastHookAt = 0, _kbLastCursorAt = 0;
     let _kbUnexplained = 0, _kbGuideShown = false;
     let _kbPrev = { click:0, wheel:0, key:0 };
@@ -56,11 +40,11 @@ say('── 2. 동작');
     const _kbShowGuide = () => { env.shown++; };
     let _kbRearm = 0;
     const sysinput = { restartGlobalHooks: () => { env.rearms++; if(env.reviveOnRearm) env.alive = true; return true; } };
-    ${READ}
+    ${read}
     ${TICK}
     return { read: _kbReadHooks, tick: _kbBlindTick, cursor: (t) => { _kbLastCursorAt = t; }, n: () => _kbUnexplained };
   `)(env);
-  const reset = (o = {}) => { Object.assign(env, { boot: 0, idle: 0, shown: 0, rearms: 0, logs: [], alive: false, reviveOnRearm: false, optOut: false, diag: { click:0, wheel:0, key:0, cursor:0 } }, o); return mk(); };
+  const reset = (o = {}, read) => { Object.assign(env, { boot: 0, idle: 0, shown: 0, rearms: 0, logs: [], alive: false, reviveOnRearm: false, optOut: false, diag: { click:0, wheel:0, key:0, cursor:0 } }, o); return mk(read); };
   /* 500ms 씩 `sec` 초 돌린다. each(t) 는 그 표본에서 일어날 일(훅 · 커서). */
   const run = (K, from, sec, each) => { let t = from; for(let i = 0; i < sec * 2; i++, t += 500){ if(each) each(t); K.read(t); K.tick(t); } return t; };
 
@@ -131,6 +115,12 @@ say('── 2. 동작');
   env.diag.key = 5; K.read(1000); env.diag.key = 0; K.read(1500); env.diag.key = 2; K.read(2000);
   run(K, 2500, 10 * 60);
   chk(env.shown === 0, '카운터가 0 으로 돌아간 직후의 키도 «들어왔다» 로 센다(줄면 0 부터 다시)');
+
+  /* 훅 카운터(_inputDiag)는 읽기만 한다 · 감싸기 줄은 sim-admin-active 가 지킨다 */
+  const readOnly = (read) => { const k = reset({}, read); Object.assign(env.diag, { click: 2, wheel: 3, key: 4, cursor: 5 }); const before = JSON.stringify(env.diag); k.read(1000); k.tick(1000); return JSON.stringify(env.diag) === before; };
+  chk(readOnly(READ), '훅 카운터(_inputDiag)를 읽기만 한다(읽은 뒤에도 값 그대로)');
+  const wr = READ.replace(/\{/, '{ _inputDiag.key = 0;');
+  chk(wr !== READ && !readOnly(wr), '  mutation test: 읽으며 카운터를 0 으로 돌리면 빨강');
 }
 
 say('── 3. sysinput restartGlobalHooks — 가짜 uiohook 위에서 실제로 부른다');

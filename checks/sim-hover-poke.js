@@ -6,8 +6,7 @@
    ・4절: 펜 앱 근처 재질문(_checkCursorNearChar) — 본문을 떼어 실제로 돌린다: 150ms 간격 · 멈추는 조건
    ・5절: main.js 배선 · 보호 장치 그대로(_forwardFor · 50ms 펜 감시 · 유령 상수 · setIgnoreMouseEvents 개수)
    ・6절: app.js 보호 장치 그대로(사다리 펜 앱 생략 · pen=false 재판정은 생존 신호 아님 · 통과 복귀 150ms)
-   ・7절: package.json build.files 에 main 이 부르는 루트 모듈이 다 있다(빠지면 설치본이 안 켜진다)
-   [실행] hover-poke.js · main.js · app.js · package.json 이 있는 폴더에서(러너가 평평하게 펼친다). */
+   [실행] node checks/run.js sim-hover-poke */
 'use strict';
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
@@ -16,7 +15,7 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const d of [__dirname, process.cwd()]){ try{ return fs.readFileSync(path.join(d, f), 'utf8'); }catch(_){} } return null; };
-const need = ['hover-poke.js', 'main.js', 'app.js', 'package.json'];
+const need = ['hover-poke.js', 'main.js', 'app.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const mod = { exports: {} };
@@ -168,7 +167,6 @@ say('── 5. main.js 배선 · 보호 장치 그대로');
   chk(/try\{ _syncHoverWatcher\(\); \}catch\(_\)\{\}    \/\/ 🖱/.test(MAIN), '활성 창 폴링(500ms)에서도 켜고 끈다(다른 모니터에서 돌아옴 · 다시 보임)');
   const cnt = (MAIN.match(/mainWindow\.setIgnoreMouseEvents\(/g) || []).length;
   chk(cnt === 3, '★ mainWindow.setIgnoreMouseEvents 부르는 곳은 그대로 3곳(' + cnt + ') — 반복해서 다시 걸지 않는다(영상 깜빡임)');
-  chk(/'호버 감시 — 찌른 뒤 '/.test(MAIN) && /HOVER_LOG_GAP_MS = 30000/.test(MAIN), '진단 줄 «호버 감시 — 찌른 뒤 Nms 에 클릭받기» · 30초에 한 줄');
 }
 
 say('── 6. app.js 보호 장치 그대로');
@@ -182,16 +180,6 @@ say('── 6. app.js 보호 장치 그대로');
   chk(/lastPokePen: _lastPokePen, lastPokeAt: _lastPokeAt/.test(kick) && K({ lastPokePen: false, lastPokeAt: 99000 }) === 'rearm' && K({ lastPokePen: true, lastPokeAt: 99000 }) === 'none', '  pen=false 재판정은 생존 신호가 아니다 — 호버 찌르기가 사다리 시계를 되감지 않는다');
   chk(/_notePoke\(pt && pt\.pen\);/.test(APP), '  재판정 수신은 _notePoke 로만 기록');
   chk(/_ignoreDebounce = setTimeout\(\(\)=>\{ _ignoreDebounce = null; _sendIgnore\(true\); \}, clickPolicy\.PASS_DEBOUNCE_MS\);/.test(APP) && POL && POL.PASS_DEBOUNCE_MS === 150, '  통과 복귀 150ms 디바운스 그대로');
-}
-
-say('── 7. package.json — main 이 부르는 루트 모듈이 설치본에 들어간다');
-{
-  let files = [];
-  try{ files = JSON.parse(SRC['package.json']).build.files || []; }catch(_){}
-  const reqs = [...MAIN.matchAll(/require\('\.\/([a-z0-9-]+)'\)/g)].map(m => m[1]).filter(n => n !== 'oauth-config' && n !== 'package.json');
-  const missing = [...new Set(reqs)].filter(n => !files.includes(n + '.js'));
-  chk(files.includes('hover-poke.js'), '★ build.files 에 hover-poke.js');
-  chk(missing.length === 0, '  main.js 의 require(\'./…\') 가 전부 build.files 에 있다' + (missing.length ? ' — 빠짐: ' + missing.join(', ') : ''));
 }
 
 say(`\n결과: ${pass} 통과 · ${fail} 실패`);

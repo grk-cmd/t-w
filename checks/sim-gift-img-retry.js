@@ -3,9 +3,9 @@
      계속 실패한다. 표식 주소(twr=1)로 한 번만 더 받고, 그래도 못 받으면 예전처럼 그만둔다(늘 받기가 되지 않게).
    ・1절: retryOnError 를 실제로 돌린다 — 한 번 더 · 두 번째 실패면 그만둠(onGiveUp 한 번) · data: 는 다시 안 받음 · onGiveUp 없어도 던지지 않음
    ・2절: mallang.js 를 가짜 DOM 에서 실제로 돌린다 — 선물 말랑이 그림이 실패하면 표식 주소로 한 번 더 · 또 실패하면 그 말랑이를 치운다
-   ・3절: mallang.js 등록 칸(우클릭 등록 창) · 선물 고르기 칸을 실제로 열어 그 칸 그림이 한 번 더 받는지 · html 싣는 순서
+   ・3절: mallang.js 등록 칸(우클릭 등록 창) · 선물 고르기 칸을 실제로 열어 그 칸 그림이 한 번 더 받는지
      (💝 선물함 칸은 sim-myhome-inbox 5절이 진짜 _giftBoxPaint 로 본다)
-   ・4절: mutation test — 다시 받기 없음 · 끝없이 다시 받음 · 말랑이 · 등록 칸 · 선물 고르기 칸에 안 걺 · html 싣는 순서
+   ・4절: mutation test: 다시 받기 없음 · 끝없이 다시 받음 · 말랑이 · 등록 칸 · 선물 고르기 칸에 안 걺
    [실행] node checks/run.js sim-gift-img-retry */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기 — 진짜 파일
@@ -15,8 +15,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/parts/myhome/' + f, 'app/parts/shared/' + f, 'app/' + f]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = { retry: read('img-retry.js'), safe: read('safe-html.js'), mallang: read('mallang.js'), html: read('desk-companion-prototype.html') };
-if(Object.values(SRC).some(v => !v)){ say('  ? 원본 못 찾음 — img-retry.js · safe-html.js · mallang.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = { retry: read('img-retry.js'), safe: read('safe-html.js'), mallang: read('mallang.js') };
+if(Object.values(SRC).some(v => !v)){ say('  ? 원본 못 찾음: img-retry.js · safe-html.js · mallang.js'); process.exit(2); }
 const STORE_SRC = { store: read('mallang-store.js'), gift: read('gift-api.js'), box: read('gift-box.js'), ae: read('api-errors.js') };
 if(!STORE_SRC.store || !STORE_SRC.gift || !STORE_SRC.box || !STORE_SRC.ae){ say('  ? 원본 못 찾음 — mallang-store.js · gift-api.js · api-errors.js'); process.exit(2); }
 
@@ -169,23 +169,13 @@ async function judgeSlots(mallangSrc, retrySrc){
   return r;
 }
 
-function judgeWire(s){
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  const at = (f) => s.html.indexOf('<script src="parts/' + f + '"');
-  t(at('shared/safe-html.js') > 0 && at('shared/img-retry.js') > at('shared/safe-html.js') && at('shared/img-retry.js') < at('myhome/myhome-inbox.js') && at('shared/img-retry.js') < at('myhome/mallang.js'),
-    'html — safe-html.js → img-retry.js → myhome-inbox.js · mallang.js 순서');
-  return r;
-}
-
 (async () => {
   say('── 1. retryOnError');
   judgeUnit(SRC.retry).forEach(([ok, m]) => chk(ok, m));
   say('── 2. mallang.js 선물 말랑이');
   (await judgeMallang(SRC.mallang, SRC.retry)).forEach(([ok, m]) => chk(ok, m));
-  say('── 3. 등록 칸 · 선물 고르기 칸 · 연결');
+  say('── 3. 등록 칸 · 선물 고르기 칸');
   (await judgeSlots(SRC.mallang, SRC.retry)).forEach(([ok, m]) => chk(ok, m));
-  judgeWire(SRC).forEach(([ok, m]) => chk(ok, m));
   say('── 4. mutation test');
   const breaks = [
     ['다시 받기 없음(예전 — 바로 그만둠)', 'retry', s => s.replace("    if(again){ img.src = again; return; }\n", '')],
@@ -193,14 +183,13 @@ function judgeWire(s){
     ['말랑이가 예전 onerror(바로 치움)', 'mallang', s => s.replace("    TwImgRetry.retryOnError(im, ()=>{ _release(); try{ guy.remove(); }catch(_){} });", "    im.onerror = ()=>{ _release(); try{ guy.remove(); }catch(_){} };")],
     ['등록 칸에 안 걺', 'mallang', s => s.replace("        if(src){ const im = TwImgRetry.retryOnError(document.createElement('img'));", "        if(src){ const im = document.createElement('img');")],
     ['선물 고르기 칸에 안 걺', 'mallang', s => s.replace("      if(gsrc){ const gim = TwImgRetry.retryOnError(document.createElement('img'));", "      if(gsrc){ const gim = document.createElement('img');")],
-    ['html 이 img-retry.js 를 늦게 실음', 'html', s => s.replace('<script src="parts/shared/img-retry.js"></script>', '').replace('<script src="parts/app.js"></script>', '<script src="parts/app.js"></script>\n<script src="parts/shared/img-retry.js"></script>')],
   ];
   for(const [name, key, f] of breaks){
     const s2 = Object.assign({}, SRC, { [key]: f(SRC[key]) });
     const changed = s2[key] !== SRC[key];
     let rows = [];
     if(changed){
-      rows = rows.concat(judgeUnit(s2.retry), await judgeMallang(s2.mallang, s2.retry), await judgeSlots(s2.mallang, s2.retry), judgeWire(s2));
+      rows = rows.concat(judgeUnit(s2.retry), await judgeMallang(s2.mallang, s2.retry), await judgeSlots(s2.mallang, s2.retry));
     }
     chk(changed && rows.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
   }

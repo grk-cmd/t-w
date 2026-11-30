@@ -5,7 +5,7 @@
    ・1절: 순수 함수 — 저장된 로그인(있음 · 글자 수만 · hasStoredLogin) · 확인 줄의 복원 기다림 · localStorage 크기 · 수단(google · password · anonymous) · 오류 표(401 AUTH_REQUIRED · NO_TOKEN · network)
    ・2절: 흐름 — A · B · C · D 가짜 부팅에서 나오는 줄 · 한 번씩만 · 200자 이하 · 개인 값 없음 · 긴 작업 15초 줄 · 잴 수 없음
    ・3절: login-flow.js 진짜 confirm 이 onConfirmed 에 결과 · 사용자 있음 · 오류를 넘긴다 · 진단이 던져도 결과는 그대로
-   ・4절: 배선 — html 차례(leave-flush 뒤 · firebase-init · app.js 앞) · firebase-init 대기선(auth-barrier.js) 배선 · app.js deps · smoke PRELOAD
+   (html 차례 · firebase-init · app.js 이음은 걷었다. typeof 가드는 sim-typeof-guards 가 막는다)
    ・5절: mutation test — 갈래를 하나씩 바꾼 모듈로 1~2절을 다시 돌려 빨강이 나는지 */
 'use strict';
 const fs = require('fs');
@@ -18,10 +18,6 @@ const SRC = {
   LD: read(at('login-diag.js', 'account')),
   LF: read(at('login-flow.js', 'account')),
   AE: read(at('api-errors.js', 'shared')),
-  FI: read(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
-  APP: read(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  HTML: read(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: read(['smoke.js', 'checks/smoke.js']),
 };
 for(const k of Object.keys(SRC)) if(!SRC[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const m = { exports: {} }; new Function('module', 'window', src)(m, undefined); return m.exports; };
@@ -206,24 +202,6 @@ const MSG = {
     meAns = { userCode: 'u1', version: 1 }; throwDiag = true;
     const r = await flow.confirm();
     chk(r.state === 'in' && r.me && r.me.userCode === 'u1', '진단이 던져도 confirm 결과는 그대로(in · me)');
-  }
-
-  say('── 4절. 배선');
-  {
-    const H = SRC.HTML;
-    const iD = H.indexOf('<script src="parts/account/login-diag.js"></script>');
-    const iLeave = H.indexOf('<script src="parts/shared/leave-flush.js"></script>');
-    const iFb = H.indexOf('<script type="module" src="parts/firebase-init.js"></script>');
-    const iApp = H.indexOf('<script src="parts/app.js"></script>');
-    chk(iD > iLeave && iLeave >= 0 && iD < iFb && (iApp < 0 || iD < iApp), 'html — leave-flush.js 뒤 · firebase-init.js · app.js 앞에 싣는다');
-    const firstScripts = H.slice(0, iD).split('<script src=').length - 1;
-    chk(firstScripts <= 3, 'html — 맨 앞쪽(앞에 스크립트 둘뿐 — 긴 작업을 처음부터 잰다)');
-    const F = SRC.FI;
-    chk(/const _loginDiag = window\.TwLoginDiag\.store;\s*\n\s*_loginDiag\.authStart\(!!auth\);/.test(F) && F.indexOf('_loginDiag.authStart(') > F.indexOf('auth = getAuth(fbApp)'), 'firebase-init — getAuth 뒤에 authStart');
-    chk(/createAuthBarrier\(\{[\s\S]*?diag: _loginDiag,[\s\S]*?\}\);/.test(F) && /storedLogin: window\.TwLoginDiag\.hasStoredLogin\(localStorage\)/.test(F), 'firebase-init — 대기선(auth-barrier.js)에 진단 store · 저장된 로그인 판정(hasStoredLogin)을 넘긴다(첫 상태 · 오류 · 시간 초과 알림은 sim-auth-barrier)');
-    chk(/onConfirmed: \(r, info\)=>TwLoginDiag\.store\.confirmed\(r, info\)/.test(SRC.APP), 'app.js — 로그인 흐름 deps onConfirmed');
-    chk(/PRELOAD\.push\('login-diag\.js'\)/.test(SRC.SMOKE), 'smoke PRELOAD 에 login-diag.js');
-    chk(!/typeof\s+(?!window\b|module\b)[\w.]+\s*[!=]==?\s*'(function|undefined)'/.test(SRC.LD), 'login-diag.js — typeof «있으면 부르기» 가드 없음');
   }
 
   say('── 5절. mutation test');

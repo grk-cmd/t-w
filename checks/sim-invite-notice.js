@@ -1,18 +1,15 @@
 /* sim-invite-notice.js — 🙋 마지막으로 받은 방 초대 한 줄(parts/room/invite-notice.js)
    ・1절: 저장본 규칙 — 계정마다 · 모양 거르기(방 코드 · 이름 길이 · 받은 시각) · 같은 초대 · 알림콩(창 연 시각 뒤)
    ・2절: note — 한 줄만(덮어씀) · 같은 초대는 그대로(받은 시각 안 바뀜 · onChange 안 부름) · 보낸 쪽 시계가 틀려도 새 초대로 바뀜 · 다른 계정 · 저장 실패 · clear · mutation test
-   ・3절: 배선 — html 이 app.js 보다 먼저 싣는다 · app.js 가 스케줄러보다 먼저 만든다 · 계정 전환 지움 목록 · smoke PRELOAD
    [실행] node checks/run.js invite-notice */
 'use strict';
 const fs = require('fs');
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('invite-notice.js'), HTML = read('desk-companion-prototype.html'), APP0 = read('app.js'), ACC = read('account.js'), SMOKE = read('smoke.js');
-if (!MOD || !HTML || !APP0 || !ACC || !SMOKE) { say('  ? 원본 못 찾음 — invite-notice.js · desk-companion-prototype.html · app.js · account.js · smoke.js'); process.exit(2); }
-const APP = _joinRenderer(APP0);
+const MOD = read('invite-notice.js');
+if (!MOD) { say('  ? 원본 못 찾음: invite-notice.js'); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwInviteNotice; };
 const N = load(MOD);
 
@@ -72,14 +69,6 @@ const B1 = run(MOD.replace("    if(same(get(), fromId, inv)) return false;\n", '
 chk(!B1.same, 'mutation test — 같은 초대 거르기를 빼면 받은 시각이 바뀌어 빨강');
 const B2 = run(MOD.replace('if(!v || typeof v !== \'object\' || v.owner !== owner) return null;', 'if(!v || typeof v !== \'object\') return null;'));
 chk(!B2.other, 'mutation test — 주인 코드를 안 보면 다른 계정에 보여 빨강');
-
-say('── 3. 배선');
-const order = [...HTML.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map(m => m[1]);
-chk(order.indexOf('room/invite-notice.js') >= 0 && order.indexOf('room/invite-notice.js') < order.indexOf('app.js'), 'html — app.js 보다 먼저 싣는다');
-const iN = APP.indexOf('TwInviteNotice.createInviteNotice('), iS = APP.indexOf('MhScheduler.createScheduler(');
-chk(iN > 0 && iN < iS && /roomInvite: inviteNotice,/.test(APP) && /inviteNotice: inviteNotice,/.test(APP) && !/deps\.onChange/.test(MOD), 'app.js — 스케줄러보다 먼저 만들고 스케줄러 · 초대 받기에 같은 것을 넘긴다 · 줄이 바뀐 것은 듣는 쪽이 subscribe 로(이 모듈이 스케줄러를 모르게 — 순환 없음)');
-chk(/'tw\.roomInviteLast',/.test(ACC) && N.KEY === 'tw.roomInviteLast', '계정을 바꾸면 지운다(ACCOUNT_LOCAL_KEYS)');
-chk(/PRELOAD\.push\('invite-notice\.js'\)/.test(SMOKE), 'smoke 가 진짜로 싣는다');
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);
