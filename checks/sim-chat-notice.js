@@ -1,11 +1,12 @@
-/* sim-chat-notice.js — 📢 시크릿룸 공지(#공지 탭 · 고정 한 줄) — chat/chat-notice.js · chat-notice-net.js · 규칙 · 연결
+/* sim-chat-notice.js — 📢 시크릿룸 공지(#공지 탭 · 고정 한 줄) — chat/chat-notice.js · chat-notice-api.js(서버 provider) · 연결
    [무엇을 지키나] 시크릿룸 방장이 #공지 탭에서 공지를 쓰고 · 고치고 · 지우고 · 하나를 📌 고정하면, 모든 채팅 탭 위에 한 줄로 뜬다.
      공지는 채팅 말풍선 · 기록으로 안 나가고, 방장만 쓰며, 남이 쓴 글이라 HTML 로 안 읽힌다.
-   ・1절: 순수 규칙 — list(정렬 · 잘못된 칸) · pinnedOf · cleanText(경계 300) · pinClearIds · timeText
+   ・1절: 순수 규칙 — list(정렬 · 잘못된 줄) · pinnedOf · cleanText(경계 300) · timeText
    ・2절: 화면 조각 — 글은 escHtml 을 거친다 · 방장에게만 단추 · 고치는 줄 · 지울지 묻는 줄 · 빈 안내
    ・3절: 컨트롤러(진짜 모듈 · 가짜 DOM · 진짜 room-state) — 시크릿룸 아니면 없음 · 구독 · 열기 · 쓰기(채팅으로 안 나감) · 참여자는 못 씀 · 고치기 · 지우기 · 고정 · 고정 줄
-   ・4절: 서버 읽기 · 쓰기(진짜 모듈 · 가짜 db) — 빈 자리 · 꽉 참 · 고정 묶음 · 해제
-   ・5절: 연결 — 규칙(_notice · 시크릿룸만 · n1~n20 · 300자) · html · app.js · 채팅 모듈 · 에러 번호
+   ・4절: 서버 provider(진짜 chat-notice-api.js · 가짜 api 통로 · 가짜 realtime) — 요청 모양(경로 · 메서드 · 본문) · 서버 모양 → 화면 모양 ·
+     realtime roomNotices(그 방만 · resync) · 늦은 답 버림 · 실패 → null 뒤 구독 끝 · 오류 code → 안내 말 · requestId(닿지 못했을 때만 같은 번호)
+   ・5절: 연결 — html · smoke · app.js(서버 provider) · server-features(켜짐) · rt-hub 알림 종류 · 서버 endpoint 목록 · 채팅 모듈 · 에러 번호
    ・6절: mutation test
    [실행] node checks/run.js sim-chat-notice */
 'use strict';
@@ -16,10 +17,11 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'apps/desktop/app/parts/' + f, 'apps/desktop/app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const SRC = {
-  mod: read('chat/chat-notice.js'), net: read('chat/chat-notice-net.js'), safe: read('shared/safe-html.js'), state: read('room/room-state.js'),
+  mod: read('chat/chat-notice.js'), net: read('chat/chat-notice-api.js'), safe: read('shared/safe-html.js'), state: read('room/room-state.js'),
   chatui: read('chat/chat-ui.js'), lock: read('chat/chat-lock.js'), app: read('app.js'), html: read('desk-companion-prototype.html'),
-  fi: read('firebase-init.js'), codes: read('shared/error-codes.js'),
-  rules: (() => { for (const c of ['firebase-database-rules.json', 'firebase/firebase-database-rules.json']) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; })(),
+  fi: read('firebase-init.js'), codes: read('shared/error-codes.js'), feat: read('shared/server-features.js'), hub: read('realtime/rt-hub.js'),
+  smoke: read('smoke.js'), routes: (() => { for (const c of ['server-routes.json', 'checks/server-routes.json', path.join(__dirname, 'server-routes.json')]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; })(),
+  reqid: read('shared/request-id.js'),
 };
 for (const k of Object.keys(SRC)) if (SRC[k] == null) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 
@@ -48,15 +50,17 @@ function mkCtl(src, o){
     add: async (room, t) => { calls.push(['add', room, t]); return o.addRes || { ok: true, id: 'n1' }; },
     edit: async (room, id, t) => { calls.push(['edit', room, id, t]); return o.fail ? { ok: false } : { ok: true }; },
     remove: async (room, id) => { calls.push(['remove', room, id]); return o.fail ? { ok: false } : { ok: true }; },
-    pin: async (room, id, on, clr) => { calls.push(['pin', room, id, on, clr.join()]); return o.fail ? { ok: false } : { ok: true }; },
+    pin: async (room, id, on) => { calls.push(['pin', room, id, on]); return o.fail ? { ok: false } : { ok: true }; },
   };
   const M = loadWin(src, win).TwChatNotice;
   const cur = { room: o.room === undefined ? 'SCRT-AB12' : o.room };
   const c = M.createChatNotice({ document: doc, escHtml: SH.text, toast: (m) => toasts.push(m), getMyUserId: () => 'ME', roomCode: () => cur.room, roomState: RS, provider, notifyError: (code) => errors.push(code), enabled: () => true });
   c.onChange(() => { changes.n++; });
-  return { c, M, doc, calls, toasts, errors, changes, push: (raw) => cb(raw), setRoom: (r) => { cur.room = r; }, calls2: calls, counts: () => ({ subs, unsubs }), win };
+  return { c, M, doc, calls, toasts, errors, changes, push: (raw) => cb(raw === null ? null : toItems(raw)), setRoom: (r) => { cur.room = r; }, calls2: calls, counts: () => ({ subs, unsubs }), win };
 }
 const NOW = new Date(2026, 10, 13, 9, 5).getTime();
+/* 보기 쉬운 표 { id: { text, ts, pin? } } → provider 가 주는 목록 [{ id, text, ts, pin }] */
+const toItems = (o) => Object.keys(o).map((id) => ({ id, text: o[id].text, ts: o[id].ts, pin: o[id].pin === true }));
 const RAW = { n1: { text: '첫 공지', ts: 100 }, n2: { text: '둘째 <b>공지</b>', ts: 300 }, n3: { text: '셋째', ts: 200, pin: true } };
 
 async function judge(src, extra){
@@ -65,28 +69,26 @@ async function judge(src, extra){
   try {
     const M = loadWin(src, {}).TwChatNotice;
     /* 1절 */
-    const L = M.list({ n1: { text: '가', ts: 10 }, n2: { text: '나', ts: 30 }, n3: { text: '다', ts: 20, pin: true }, x9: { text: '이상한 자리', ts: 99 }, n4: { ts: 5 }, n5: { text: '   ', ts: 5 }, n6: { text: 'z'.repeat(400), ts: 1 }, n21: { text: '스물하나', ts: 9 } });
-    t(L.map((x) => x.id).join() === 'n3,n2,n1,n6', 'list — 고정이 맨 위 · 새 글이 먼저 · 틀린 자리(x9 · n21) · 글 없는 칸 · 빈 글은 버린다');
+    const L = M.list([{ id: 'a', text: '가', ts: 10 }, { id: 'b', text: '나', ts: 30 }, { id: 'c', text: '다', ts: 20, pin: true }, { text: '아이디 없음', ts: 99 }, { id: 'd', ts: 5 }, { id: 'e', text: '   ', ts: 5 }, { id: 'f', text: 'z'.repeat(400), ts: 1 }, null, 'x']);
+    t(L.map((x) => x.id).join() === 'c,b,a,f', 'list — 고정이 맨 위 · 새 글이 먼저 · id 없는 줄 · 글 없는 줄 · 빈 글 · 줄이 아닌 값은 버린다');
     t(L[3].text.length === 300, '  300자를 넘는 글은 잘라 읽는다');
-    t(M.list(null).length === 0 && M.list('x').length === 0 && M.list([]).length === 0, '  null · 글자 · 배열 → 빈 목록');
-    t(M.pinnedOf(M.list({ n1: { text: 'a', ts: 5, pin: true }, n2: { text: 'b', ts: 9, pin: true } })).id === 'n2' && M.pinnedOf(M.list({ n1: { text: 'a', ts: 5 } })) === null && M.pinnedOf([]) === null, 'pinnedOf — 둘 이상이면 가장 새 것 · 없으면 null');
+    t(M.list(null).length === 0 && M.list('x').length === 0 && M.list({ n1: { text: 'a', ts: 1 } }).length === 0 && M.list([]).length === 0, '  null · 글자 · 옛 자리 표(객체) → 빈 목록');
+    t(M.pinnedOf(M.list([{ id: 'a', text: 'a', ts: 5, pin: true }, { id: 'b', text: 'b', ts: 9, pin: true }])).id === 'b' && M.pinnedOf(M.list([{ id: 'a', text: 'a', ts: 5 }])) === null && M.pinnedOf([]) === null, 'pinnedOf — 둘 이상이면 가장 새 것 · 없으면 null');
     t(M.cleanText('').err && M.cleanText('   \n ').err && M.cleanText(null).err, 'cleanText — 빈 글 · 공백뿐 · null 은 안내');
     t(M.cleanText(' 가\n 나   다 ').text === '가 나 다', '  줄바꿈 · 연속 공백은 한 칸 · 앞뒤 공백 뗌');
     t(M.cleanText('a'.repeat(300)).text.length === 300 && M.cleanText('a'.repeat(301)).err, '  경계 — 300자는 되고 301자는 안내');
-    t(M.SLOTS.length === 20 && M.list(Object.fromEntries(M.SLOTS.map((id) => [id, { text: 'x', ts: 1 }]))).length === 20 && M.list({ n21: { text: 'x', ts: 1 } }).length === 0, '자리 — 20칸이 다 보이고 n21 은 버린다(상한 20)');
-    t(M.pinClearIds(M.list({ n1: { text: 'a', ts: 1, pin: true }, n2: { text: 'b', ts: 2, pin: true }, n3: { text: 'c', ts: 3 } }), 'n2').join() === 'n1', 'pinClearIds — 새로 고정할 것 말고 pin 이 서 있는 것만');
     t(M.timeText(NOW) === '11.13 09:05' && M.timeText(0) === '' && M.timeText(NaN) === '', 'timeText — 11.13 09:05 · 없으면 빈 글');
 
     /* 2절 */
     const esc = SH.text;
-    const h1 = M.listHtml(M.list({ n1: { text: '<img src=x onerror=alert(1)>', ts: 5 } }), { host: true, editId: null, delId: null }, esc);
+    const h1 = M.listHtml(M.list([{ id: 'n1', text: '<img src=x onerror=alert(1)>', ts: 5 }]), { host: true, editId: null, delId: null }, esc);
     t(!/<img/.test(h1) && /&lt;img/.test(h1), '화면 조각 — 남이 쓴 글은 HTML 로 안 읽힌다(escHtml)');
-    const hh = M.listHtml(M.list(RAW), { host: true, editId: null, delId: null }, esc), hg = M.listHtml(M.list(RAW), { host: false, editId: null, delId: null }, esc);
+    const hh = M.listHtml(M.list(toItems(RAW)), { host: true, editId: null, delId: null }, esc), hg = M.listHtml(M.list(toItems(RAW)), { host: false, editId: null, delId: null }, esc);
     t(/data-act="pin"/.test(hh) && /data-act="edit"/.test(hh) && /data-act="del"/.test(hh) && !/data-act=/.test(hg), '  방장에게만 📌 · ✎ · 🗑 단추 — 참여자는 읽기만');
     t(/class="cn-item pin"/.test(hh) && (hh.match(/cn-pinmark/g) || []).length === 1, '  고정한 공지에만 📌 표시');
-    const he = M.listHtml(M.list(RAW), { host: true, editId: 'n2', delId: null }, esc);
+    const he = M.listHtml(M.list(toItems(RAW)), { host: true, editId: 'n2', delId: null }, esc);
     t(/class="cn-edit-in"[^>]*value="둘째 &lt;b&gt;공지&lt;\/b&gt;"/.test(he) && /data-act="save"/.test(he), '  고치는 줄 — 입력칸에 글(escape) · [저장] [취소]');
-    const hd = M.listHtml(M.list(RAW), { host: true, editId: null, delId: 'n1' }, esc);
+    const hd = M.listHtml(M.list(toItems(RAW)), { host: true, editId: null, delId: 'n1' }, esc);
     t(/삭제할까요/.test(hd) && /data-act="delok"/.test(hd), '  지울지 묻는 줄 — [삭제] [취소] 가 그 칸 안에');
     t(/아직 공지가 없어요/.test(M.listHtml([], { host: false }, esc)) && /Enter/.test(M.listHtml([], { host: true }, esc)) && !/Enter/.test(M.listHtml([], { host: false }, esc)), '  빈 안내 — 방장에게만 «쓰는 법»');
 
@@ -121,9 +123,9 @@ async function judge(src, extra){
     /* 고치기 · 지우기 · 고정 */
     k.calls.length = 0;
     k.c.act('pin', 'n1'); await tick();
-    t(JSON.stringify(k.calls) === JSON.stringify([['pin', 'SCRT-AB12', 'n1', true, 'n3']]), '고정 — n1 을 고정하고 이미 고정된 n3 의 pin 을 같은 묶음으로 지운다(하나만)');
+    t(JSON.stringify(k.calls) === JSON.stringify([['pin', 'SCRT-AB12', 'n1', true]]), '고정 — n1 하나만 고정해 달라고 한다(옛 고정은 서버가 푼다)');
     k.calls.length = 0; k.c.act('pin', 'n3'); await tick();
-    t(JSON.stringify(k.calls) === JSON.stringify([['pin', 'SCRT-AB12', 'n3', false, '']]), '  고정한 것을 다시 누르면 푼다');
+    t(JSON.stringify(k.calls) === JSON.stringify([['pin', 'SCRT-AB12', 'n3', false]]), '  고정한 것을 다시 누르면 푼다');
     k.c.act('edit', 'n2');
     t(/cn-edit-in/.test(k.doc.els.chatNotices.innerHTML), '고치기 — 그 칸이 입력칸으로');
     k.doc.els.chatNotices._q = { value: '  고친   글 ', focus(){}, select(){} };
@@ -201,77 +203,137 @@ async function judge(src, extra){
       kb.setRoom('WORK-AB12'); kb.c.start();
       t(kb.counts().unsubs === 2 && kb.counts().subs === 2 && !kb.c.available() && kb.c.count() === 0, '시크릿룸을 벗어나면 구독을 풀고 다시 걸지 않는다'); }
     ke.push({}); t(/아직 공지가 없어요/.test(ke.doc.els.chatNotices.innerHTML), '  다시 받으면 정상(빈 목록은 «아직 공지가 없어요»)');
-    /* 5절 일부 — net */
-    if (extra) {
-      const N = loadWin(extra.net, {}).TwChatNoticeNet;
-      t(JSON.stringify(N.NOTICE_SLOTS) === JSON.stringify(M.SLOTS), '자리 이름 — 보여 주는 쪽(공지 모듈)과 고르는 쪽(서버 연결)의 20칸이 같다');
-      const store = { v: {} }, log = [], cancels = [];
-      const db = {}, ref = (d, p) => ({ p: p === undefined ? '' : p });
-      const rt = async (r, fn) => { const next = fn(store.v[r.p] ? JSON.parse(JSON.stringify(store.v[r.p])) : null); if (next === undefined) return { committed: false }; store.v[r.p] = next; return { committed: true }; };
-      const net = N.createChatNoticeNet({ db, ref, runTransaction: rt, now: () => 777,
-        update: async (_, w) => { log.push(['update', w]); }, remove: async (r) => { log.push(['remove', r.p]); }, set: async (r, v) => { log.push(['set', r.p, v]); },
-        onValue: (r, f, c) => { log.push(['on', r.p]); f({ val: () => null }); if(c) cancels.push(c); }, off: (r, e) => { log.push(['off', r.p, e]); } });
-      const a1 = await net.add('SCRT-AB12', '가'), a2 = await net.add('SCRT-AB12', '나');
-      t(a1.ok && a1.id === 'n1' && a2.id === 'n2' && store.v['rooms/SCRT-AB12/_notice'].n1.ts === 777, '서버 — 빈 자리(작은 번호부터)에 { text, ts } 로 쓴다');
-      for (let i = 3; i <= 20; i++) await net.add('SCRT-AB12', 'x' + i);
-      const fl = await net.add('SCRT-AB12', '스물하나');
-      t(fl.ok === false && fl.reason === '공지는 20개까지예요' && !store.v['rooms/SCRT-AB12/_notice'].n21, '  20개가 차면 안 쓰고 사람이 읽는 말');
-      t((await net.add('', 'x')).ok === false && (await net.edit('', 'n1', 'x')).ok === false && (await net.remove('SCRT-AB12', '')).ok === false, '  방 코드 · 공지 id 가 없으면 아무것도 안 한다');
-      log.length = 0;
-      await net.pin('SCRT-AB12', 'n2', true, ['n1', 'n2', 'n5']);
-      t(JSON.stringify(log[0][1]) === JSON.stringify({ 'rooms/SCRT-AB12/_notice/n1/pin': null, 'rooms/SCRT-AB12/_notice/n5/pin': null, 'rooms/SCRT-AB12/_notice/n2/pin': true }), '  고정 — 다른 pin 을 지우고 하나만 서는 한 묶음');
-      await net.pin('SCRT-AB12', 'n2', false, []);
-      t(log[1][1]['rooms/SCRT-AB12/_notice/n2/pin'] === null, '  풀기 — pin 을 지운다(false 를 쓰지 않는다)');
-      await net.edit('SCRT-AB12', 'n3', '고침'); await net.remove('SCRT-AB12', 'n4');
-      t(log[2][1] === 'rooms/SCRT-AB12/_notice/n3/text' && log[2][2] === '고침' && log[3][1] === 'rooms/SCRT-AB12/_notice/n4', '  고치기는 text 만 · 지우기는 그 칸만');
-      log.length = 0; const off = net.subscribe('SCRT-AB12', () => {}); off();
-      t(log[0][0] === 'on' && log[0][1] === 'rooms/SCRT-AB12/_notice' && log.some((x) => x[0] === 'off' && x[2] === 'value'), '  구독은 공지 노드 하나 · 해제하면 off');
-      { const got = []; log.length = 0; cancels.length = 0; net.subscribe('SCRT-AB12', (x) => got.push(x)); cancels[0] && cancels[0](); t(JSON.stringify(got) === '[{},null]', '  읽기 권한 거절(cancel)은 null 로 알린다(빈 {} 와 구분)'); }
-      const bad = N.createChatNoticeNet({ db, ref, runTransaction: async () => { throw new Error('net'); }, update: async () => { throw new Error('x'); }, remove: async () => { throw new Error('x'); }, set: async () => { throw new Error('x'); }, onValue(){}, off(){} });
-      t((await bad.add('SCRT-AB12', 'x')).ok === false && (await bad.pin('SCRT-AB12', 'n1', true, [])).ok === false && !('reason' in (await bad.add('SCRT-AB12', 'x'))), '  서버 오류는 던지지 않고 { ok:false } — 기술 문구는 안 싣는다');
-    }
+    /* 4절 — 서버 provider */
+    if (extra) (await judgeApi(extra.net, extra.reqid)).forEach(([ok, m]) => t(ok, m));
   } catch (err) {
     t(false, '돌리다 오류 — ' + (err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err));
   }
   return r;
 }
 
+/* 4절 — chat-notice-api.js 를 가짜 api 통로 · 가짜 realtime 으로 돌린다 */
+async function judgeApi(netSrc, reqSrc){
+  const r = [];
+  const t = (ok, msg) => r.push([!!ok, msg]);
+  const N = loadWin(netSrc, {}).TwChatNoticeApi;
+  const RQ = loadWin(reqSrc, { crypto: require('crypto').webcrypto }).TwRequestId;
+  const err = (code, kind) => Object.assign(new Error(code), { code, kind: kind || 'request' });
+  function mk(o){
+    o = o || {};
+    const log = [], rt = [], warns = [];
+    const q = [];   // GET 답을 손으로 풀기 위한 줄
+    const answer = (v) => (typeof v === 'function' ? v() : v);
+    const authed = {
+      get: (p, opt) => { log.push(['GET', p, opt && opt.auth]); return new Promise((res, rej) => { q.push({ res, rej }); if (!o.manual) { const v = o.list === undefined ? { notices: [] } : o.list; v instanceof Error ? rej(v) : res(answer(v)); } }); },
+      post: async (p, b) => { log.push(['POST', p, b]); if (o.post instanceof Error) throw o.post; return o.post || { id: 'u-1', text: b.text, pinned: false, createdAt: '2026-11-30T00:00:00Z' }; },
+      patch: async (p, b) => { log.push(['PATCH', p, b]); if (o.patch instanceof Error) throw o.patch; return { id: 'x', text: 't', pinned: !!b.pinned, createdAt: '2026-11-30T00:00:00Z' }; },
+      del: async (p) => { log.push(['DELETE', p]); if (o.del instanceof Error) throw o.del; return null; },
+    };
+    const rtOn = (kind, fn) => { const e = { kind, fn, on: true }; rt.push(e); return () => { e.on = false; }; };
+    const api = N.createChatNoticeApi({ authed, rtOn, pending: () => RQ.createPending(), warn: (...a) => warns.push(a.join(' ')) });
+    const fire = (n) => rt.filter((e) => e.on).forEach((e) => e.fn(Object.assign({ kind: e.kind, subject: null, section: null, resync: false }, n)));
+    return { api, log, rt, warns, q, fire };
+  }
+  const ROOM = 'SCRT-AB12';
+  const SERVER = { notices: [
+    { id: '0193a000-0000-7000-8000-000000000001', text: '고정 공지', pinned: true, createdAt: '2026-11-29T01:00:00Z' },
+    { id: '0193a000-0000-7000-8000-000000000002', text: '새 공지', pinned: false, createdAt: '2026-11-30T01:00:00Z' },
+    { id: 7, text: 'id 가 숫자', pinned: false, createdAt: '2026-11-30T01:00:00Z' },
+    { id: 'x', text: '고정 모름', createdAt: '2026-11-30T01:00:00Z' },
+    { id: 'y', text: '시각 모름', pinned: false, createdAt: 'nope' },
+  ] };
+  /* 순수 */
+  const it = N.itemsOf(SERVER);
+  t(it.length === 2 && it[0].id === SERVER.notices[0].id && it[0].pin === true && it[0].ts === Date.parse('2026-11-29T01:00:00Z') && it[1].pin === false && !('pinned' in it[0]), 'itemsOf — 서버 { id, text, pinned, createdAt } → 화면 { id, text, pin, ts(ms) } · 모양이 틀린 줄(id 숫자 · pinned 없음 · 시각 못 읽음)은 뺀다');
+  t(N.itemsOf({ notices: [] }).length === 0 && N.itemsOf(null) === null && N.itemsOf({}) === null && N.itemsOf({ notices: {} }) === null && N.itemsOf([]) === null, '  빈 목록은 [](공지 없음) · 봉투 모양이 틀리면 null(못 읽음)');
+  t(N.failOf(err('CHAT_NOTICE_FULL')).reason === '공지는 20개까지예요' && N.failOf(err('CHAT_HOST_ONLY')).reason === '방장만 공지를 쓸 수 있어요' && N.failOf(err('CHAT_NOTICE_NOT_FOUND')).reason && N.failOf(err('CHAT_NOT_SECRET_ROOM')).reason && N.failOf(err('CHAT_NOT_IN_ROOM')).reason && N.failOf(err('LICENSE_SECRET_ROOM_NOT_FOUND')).reason, 'failOf — 서버 규칙 거절 여섯(꽉 참 · 방장 아님 · 없음 · 시크릿룸 아님 · 방에 없음 · 끝난 방)은 사람이 읽는 말');
+  t(!('reason' in N.failOf(err('BACKOFF', 'unavailable'))) && !('reason' in N.failOf(err('INVALID_REQUEST'))) && !('reason' in N.failOf(null)) && N.failOf(err('X')).ok === false, '  그 밖(닿지 못함 · 잘못된 요청 · 모름)은 말 없이(화면이 E-CHAT-06)');
+  t(Object.values(N.REASONS).every((m) => !/[—–]/.test(m)), '  안내 말에 줄표가 없다');
+  /* 받기 */
+  { const k = mk({ list: SERVER }); const got = [];
+    const off = k.api.subscribe(ROOM, (v) => got.push(v)); await tick();
+    t(JSON.stringify(k.log[0]) === JSON.stringify(['GET', '/v2/rooms/SCRT-AB12/notices', true]) && got.length === 1 && got[0].length === 2, 'subscribe — 로그인 GET /v2/rooms/{방}/notices 한 번 · 화면 모양 목록으로 알린다');
+    t(k.rt.length === 1 && k.rt[0].kind === 'roomNotices', '  realtime 알림 roomNotices 를 건다');
+    k.fire({ subject: 'SCRT-ZZ99' }); await tick();
+    t(k.log.length === 1, '  다른 방의 알림에는 다시 받지 않는다');
+    k.fire({ subject: ROOM }); await tick();
+    t(k.log.length === 2 && got.length === 2, '  그 방 알림(subject = 방 코드)이면 다시 GET');
+    k.fire({ resync: true }); await tick();
+    t(k.log.length === 3, '  오래 끊겼다 붙으면(resync) 다시 GET');
+    off(); k.fire({ subject: ROOM }); await tick();
+    t(k.log.length === 3 && !k.rt[0].on, '  해제하면 알림을 떼고 더 받지 않는다'); }
+  { const k = mk({ list: { notices: [] } }); const got = []; k.api.subscribe(ROOM, (v) => got.push(v)); await tick();
+    t(got.length === 1 && Array.isArray(got[0]) && got[0].length === 0, '  빈 목록은 [](null 이 아니다 · 공지 없음 ≠ 못 읽음)'); }
+  { const k = mk({ list: err('CHAT_NOT_IN_ROOM') }); const got = []; k.api.subscribe(ROOM, (v) => got.push(v)); await tick();
+    k.fire({ subject: ROOM }); await tick();
+    t(got.length === 1 && got[0] === null && k.log.length === 1 && !k.rt[0].on && k.warns.length === 1, '읽기 실패 — null 한 번 · 그 구독은 끝(알림을 떼서 몰래 다시 받지 않는다) · console.warn'); }
+  { const k = mk({ list: { nope: 1 } }); const got = []; k.api.subscribe(ROOM, (v) => got.push(v)); await tick();
+    t(got.length === 1 && got[0] === null && !k.rt[0].on, '  응답 모양이 틀려도 null 뒤 끝'); }
+  { const k = mk({ manual: true }); const got = []; k.api.subscribe(ROOM, (v) => got.push(v));
+    k.fire({ subject: ROOM });
+    k.q[1].res({ notices: [{ id: 'new', text: '나중 요청', pinned: false, createdAt: '2026-11-30T00:00:00Z' }] }); await tick();
+    k.q[0].res({ notices: [{ id: 'old', text: '먼저 요청', pinned: false, createdAt: '2026-11-30T00:00:00Z' }] }); await tick();
+    t(got.length === 1 && got[0][0].id === 'new', '늦게 온 앞 요청의 답은 버린다(나중에 보낸 요청의 답만)');
+    const k2 = mk({ manual: true }); const got2 = []; const off2 = k2.api.subscribe(ROOM, (v) => got2.push(v)); off2();
+    k2.q[0].res({ notices: [] }); await tick();
+    t(got2.length === 0, '  해제한 뒤 온 답은 알리지 않는다'); }
+  t(typeof mk().api.subscribe('', () => {}) === 'function' && mk().log.length === 0, '  방 코드가 없으면 요청 0');
+  /* 쓰기 */
+  { const k = mk(); k.api.subscribe(ROOM, () => {}); await tick(); const n0 = k.log.length;
+    const a = await k.api.add(ROOM, '오늘 8시');
+    const post = k.log.find((x) => x[0] === 'POST');
+    t(a.ok === true && a.id === 'u-1' && post[1] === '/v2/rooms/SCRT-AB12/notices' && post[2].text === '오늘 8시' && /^[A-Za-z0-9_-]{8,64}$/.test(post[2].requestId) && Object.keys(post[2]).sort().join() === 'requestId,text', '쓰기 — POST …/notices { text, requestId }(requestId 는 서버 규칙 모양) · 다른 칸 없음');
+    await tick();
+    t(k.log.filter((x) => x[0] === 'GET').length === n0 + 1, '  쓴 뒤 그 방 구독을 다시 GET(방장이 좌석에 없어도 맞는다)');
+    await k.api.add(ROOM, '오늘 8시');
+    const posts = k.log.filter((x) => x[0] === 'POST');
+    t(posts[1][2].requestId !== posts[0][2].requestId, '  서버가 받은 뒤 같은 글을 또 쓰면 새 번호(새 공지)');
+    k.log.length = 0;
+    t((await k.api.edit(ROOM, 'id-1', '고친 글')).ok && JSON.stringify(k.log[0]) === JSON.stringify(['PATCH', '/v2/rooms/SCRT-AB12/notices/id-1', { text: '고친 글' }]), '고치기 — PATCH …/notices/{id} { text } 만');
+    k.log.length = 0;
+    t((await k.api.pin(ROOM, 'id-1', true)).ok && JSON.stringify(k.log[0]) === JSON.stringify(['PATCH', '/v2/rooms/SCRT-AB12/notices/id-1', { pinned: true }]), '고정 — PATCH { pinned: true } 하나(다른 공지를 따로 풀지 않는다)');
+    k.log.length = 0; await k.api.pin(ROOM, 'id-1', false);
+    t(JSON.stringify(k.log[0][2]) === JSON.stringify({ pinned: false }), '  풀기 — { pinned: false }');
+    k.log.length = 0;
+    t((await k.api.remove(ROOM, 'id-1')).ok && JSON.stringify(k.log[0]) === JSON.stringify(['DELETE', '/v2/rooms/SCRT-AB12/notices/id-1']), '지우기 — DELETE …/notices/{id}');
+    k.log.length = 0;
+    await k.api.edit(ROOM, 'a/b?c', 'x');
+    t(k.log[0][1] === '/v2/rooms/SCRT-AB12/notices/a%2Fb%3Fc', '  경로의 id 는 인코딩한다');
+    t(!(await k.api.add('', 'x')).ok && !(await k.api.edit(ROOM, '', 'x')).ok && !(await k.api.remove('', 'id')).ok && !(await k.api.pin(ROOM, '', true)).ok && k.log.filter((x) => x[0] !== 'GET').length === 1, '  방 코드 · 공지 id 가 없으면 요청 0'); }
+  { const k = mk({ post: err('CHAT_NOTICE_FULL') }); const r1 = await k.api.add(ROOM, '넘침');
+    t(r1.ok === false && r1.code === 'CHAT_NOTICE_FULL' && r1.reason === '공지는 20개까지예요' && r1.err, '쓰기 실패 — 던지지 않고 { ok:false, code, reason, err }');
+    const r2 = await k.api.add(ROOM, '넘침'); const ps = k.log.filter((x) => x[0] === 'POST');
+    t(ps[0][2].requestId !== ps[1][2].requestId, '  서버가 답한 거절 뒤에는 번호를 놓는다(다음은 새 요청)'); }
+  { const k = mk({ post: err('BACKOFF', 'unavailable') }); const r1 = await k.api.add(ROOM, '다시');
+    await k.api.add(ROOM, '다시'); await k.api.add(ROOM, '다른 글'); const ps = k.log.filter((x) => x[0] === 'POST');
+    t(r1.ok === false && !r1.reason && ps[0][2].requestId === ps[1][2].requestId && ps[2][2].requestId !== ps[0][2].requestId, '  닿지 못했으면 같은 글을 다시 보낼 때 같은 번호(서버가 처음 결과를 돌려줘 두 번 안 올라간다) · 다른 글은 새 번호'); }
+  { const k = mk({ patch: err('CHAT_NOTICE_NOT_FOUND'), del: err('CHAT_HOST_ONLY') }); k.api.subscribe(ROOM, () => {}); await tick(); const g0 = k.log.filter((x) => x[0] === 'GET').length;
+    const e1 = await k.api.edit(ROOM, 'gone', 'x'); await tick();
+    t(e1.ok === false && e1.reason && k.log.filter((x) => x[0] === 'GET').length === g0 + 1, '  이미 지워진 공지(CHAT_NOTICE_NOT_FOUND)면 안내하고 목록을 다시 받는다');
+    const e2 = await k.api.remove(ROOM, 'id'); await tick();
+    t(e2.ok === false && e2.reason === '방장만 공지를 쓸 수 있어요' && k.log.filter((x) => x[0] === 'GET').length === g0 + 1, '  방장 아님 — 안내만(목록은 그대로)'); }
+  return r;
+}
+
 function wire(S){
   const out = [];
   const w = (ok, msg) => out.push([!!ok, msg]);
-  const R = JSON.parse(S.rules).rules.rooms.$room._notice;
-  w(!!R && R['.write'] === true && !!R.$nid, '규칙 — rooms/$room/_notice 가 있다(_ 로 시작 — 방 인원으로 안 센다)');
-  const V = (R.$nid || {})['.validate'] || '';
-  w(/\$room\.matches\(\/\^SCRT-\/\)/.test(V) && /n\(\[1-9\]\|1\[0-9\]\|20\)/.test(V) && /length >= 1/.test(V) && /length <= 300/.test(V) && /pin'\)\.val\(\) === true/.test(V) && R.$nid.$other['.validate'] === false && Object.keys(R.$nid).filter((x) => x[0] !== '.').sort().join() === '$other,pin,text,ts', '  시크릿룸 코드만 · n1~n20 만 · 글 1~300자 · pin 은 true 만 · 모르는 칸 거절');
-  /* 규칙식을 실제로 굴린다 — 앱이 보내는 모양(트랜잭션 노드 통째 · text 만 · pin true · 칸 하나)을 넣어 통과 · 거절을 본다 */
-  const snap = (val) => ({
-    exists: () => val !== null && val !== undefined, val: () => val,
-    isNumber: () => typeof val === 'number', isString: () => typeof val === 'string',
-    hasChildren: (ks) => ks.every((k) => val && val[k] !== undefined),
-    child: (k) => snap(val && val[k] !== undefined ? val[k] : null),
-  });
-  const judge = (room, nid, val) => {
-    const expr = String(V).replace(/\$(room|nid)\.matches\((\/(?:\\.|[^\/])+\/)\)/g, '$2.test($$$1)');
-    return new Function('$room', '$nid', 'newData', 'return (' + expr + ');')(room, nid, snap(val));
-  };
-  const ok1 = (room, nid, val) => { try { return judge(room, nid, val) === true; } catch (e) { return false; } };
-  const T = 1700000000000, SR = 'SCRT-AB12', long = (n) => 'ㄱ'.repeat(n);
-  w(ok1(SR, 'n1', { text: '공지', ts: T }) && ok1(SR, 'n20', { text: '공지', ts: T, pin: true }) && ok1(SR, 'n7', { text: long(300), ts: T }), '규칙 실행 — 통과: 새 공지(트랜잭션) · 고정된 칸 · n20 · 300자');
-  w(!ok1('WORK-AB12', 'n1', { text: '공지', ts: T }) && !ok1('ROOM-AB12', 'n1', { text: '공지', ts: T }), '  거절: 시크릿룸이 아닌 방');
-  w(!ok1(SR, 'n21', { text: '공지', ts: T }) && !ok1(SR, 'n0', { text: '공지', ts: T }) && !ok1(SR, 'x1', { text: '공지', ts: T }), '  거절: n1~n20 밖의 칸 이름');
-  w(!ok1(SR, 'n1', { text: long(301), ts: T }) && !ok1(SR, 'n1', { text: '', ts: T }) && !ok1(SR, 'n1', { text: 5, ts: T }) && !ok1(SR, 'n1', { ts: T }) && !ok1(SR, 'n1', { text: '공지' }) && !ok1(SR, 'n1', { text: '공지', ts: '1' }), '  거절: 301자 · 빈 글 · 글자 아님 · text 없음 · ts 없음 · ts 숫자 아님');
-  w(!ok1(SR, 'n1', { text: '공지', ts: 'x' }) && ok1(SR, 'n1', { text: '공지', ts: 0 }), '  ts 는 숫자여야 한다');
-  w(!ok1(SR, 'n1', { text: '공지', ts: T, pin: false }) && !ok1(SR, 'n1', { text: '공지', ts: T, pin: 1 }), '  거절: pin 이 true 가 아닌 값(풀 때는 칸을 지운다)');
-  /* 0.13 은 Firebase DB 쓰기를 잠갔다 — 서버 길이 생길 때까지 firebase-init 에 공지 통로를 잇지 않고, app.js 가 서버 기능 표로 입구를 닫는다(shared/server-features.js) */
-  w(!/TwChatNoticeNet/.test(S.fi) && /enabled: \(\)=>TwServerFeatures\.on\('chatNotice'\)/.test(S.app || ''), 'firebase-init.js 에 공지 통로가 없고(0.13) · app.js 가 서버 기능 표로 입구를 닫는다');
+  w(/chatNotice: true,/.test(S.feat), 'server-features — chatNotice 가 켜져 있다(서버 v0.3.6 이 받는다)');
+  w(!/TwChatNoticeNet|firebaseAPI\.chatNotice/.test(S.fi + S.app), 'Firebase 공지 통로(TwChatNoticeNet · firebaseAPI.chatNotice)가 없다');
+  const km = /const KINDS = Object\.freeze\((\[[^\]]*\])\);/.exec(S.hub);
+  const KINDS = km ? JSON.parse(km[1].replace(/'/g, '"')) : [];
+  w(KINDS.indexOf('roomNotices') >= 0 && KINDS.indexOf('friends') >= 0, 'rt-hub — 알림 종류 표에 roomNotices 가 있다(없으면 on() 이 던진다)');
+  const RT = JSON.parse(S.routes).routes;
+  w(['GET /v2/rooms/{code}/notices', 'POST /v2/rooms/{code}/notices', 'PATCH /v2/rooms/{code}/notices/{id}', 'DELETE /v2/rooms/{code}/notices/{id}'].every((x) => RT.indexOf(x) >= 0), '서버 endpoint 목록(server-routes.json)에 공지 넷이 있다(RoomNoticeController v0.3.6)');
   const H = S.html;
-  const iNet = H.indexOf('<script src="parts/chat/chat-notice-net.js"'), iMod = H.indexOf('<script src="parts/chat/chat-notice.js"'), iUi = H.indexOf('<script src="parts/chat/chat-ui.js"'), iApp = H.indexOf('<script src="parts/app.js"'), iFi = H.indexOf('<script type="module" src="parts/firebase-init.js"');
-  w(iNet > 0 && iMod > 0 && iMod < iUi && iUi < iApp && iFi > 0, 'html — 공지 모듈이 chat-ui · app.js 보다 먼저 실린다(서버 연결은 type=module 이라 늦게 돈다)');
+  const iNet = H.indexOf('<script src="parts/chat/chat-notice-api.js"'), iMod = H.indexOf('<script src="parts/chat/chat-notice.js"'), iUi = H.indexOf('<script src="parts/chat/chat-ui.js"'), iApp = H.indexOf('<script src="parts/app.js"'), iRq = H.indexOf('<script src="parts/shared/request-id.js"'), iHub = H.indexOf('<script src="parts/realtime/rt-hub.js"');
+  w(iNet > 0 && iMod > 0 && iMod < iUi && iUi < iApp && iNet < iApp && iRq < iApp && iHub < iApp && H.indexOf('chat-notice-net.js') < 0, 'html — 서버 provider · 공지 모듈이 chat-ui · app.js 보다 먼저 실린다 · 옛 Firebase 통로는 없다');
+  w(/PRELOAD\.push\('chat-notice-api\.js'\);/.test(S.smoke) && !/chat-notice-net/.test(S.smoke), '  smoke 가 서버 provider 를 미리 싣는다');
   w(/id="chatPin"/.test(H) && /id="chatNotices"/.test(H) && /<div class="chat-msgbox" id="chatMsgBox">\s*<div class="chat-pin" id="chatPin"><\/div>\s*<div class="chat-messages" id="chatMessages"><\/div>\s*<\/div>/.test(H) && H.indexOf('id="chatTabs"') < H.indexOf('id="chatMsgBox"') && H.indexOf('id="chatMsgBox"') < H.indexOf('id="chatNotices"'), '  고정 줄은 대화 흰 칸(.chat-msgbox) 안 맨 위 · #공지 본문은 그 칸 옆(창의 직계)');
   w(/\.chat-pin\{display:none;position:absolute;top:\d+px;left:\d+px;right:\d+px;/.test(H) && /\.chat-msgbox:has\(\.chat-pin\.on\) \.chat-messages\{padding-top:\d+px;\}/.test(H), '  고정 줄은 흰 칸 맨 위에 떠 있고(글이 스크롤돼도 그 자리) 켜지면 대화 칸이 그만큼 내려선다');
   w(/#chatWindow\.notice-mode \.chat-msgbox,[\s\S]*?\.chat-memberbar,[\s\S]*?\.chat-toolbar,[\s\S]*?\.chat-flyrow,[\s\S]*?\.chat-pin\{display:none !important;\}/.test(H) && /\.chat-pin:hover \.cp-text\.long\{[^}]*animation:cp-flow/.test(H), '  #공지 탭에서는 대화 · 인원 줄 · 도구 줄을 숨긴다 · 긴 고정 글은 올리면 흐른다');
   const A = S.app;
-  w(/const chatNoticeMod = TwChatNotice\.createChatNotice\(\{[\s\S]*?roomState: TwRoomState[\s\S]*?provider: TwServerFeatures\.noServer\('chatNotice'\)[^\n]*\n\}\);[\s\S]*?const chatUiMod = TwChatUi\.createChatUi\(\{\n  chatNotice: chatNoticeMod,/.test(A), 'app.js — 공지 모듈을 채팅 모듈보다 먼저 만들어 값으로 넘긴다(서버 경로가 생길 때까지 provider 는 TwServerFeatures.noServer — #1098)');
+  w(/const chatNoticeMod = TwChatNotice\.createChatNotice\(\{[\s\S]*?roomState: TwRoomState[\s\S]*?provider: TwChatNoticeApi\.createChatNoticeApi\(\{ authed: TwApi\.authed, rtOn: \(kind, fn\)=>TwRtHub\.store\.on\(kind, fn\), pending: \(\)=>TwRequestId\.createPending\(\), warn: [^\n]*\n\}\);[\s\S]*?const chatUiMod = TwChatUi\.createChatUi\(\{\n  chatNotice: chatNoticeMod,/.test(A), 'app.js — 공지 모듈을 채팅 모듈보다 먼저 만들어 값으로 넘긴다 · provider 는 서버(chat-notice-api.js · realtime 알림 · 요청 번호 — #1098)');
   const C = S.chatui;
   w(/chatNotice\.onChange\(\(\) => \{ _chatTabsRender\(\); _chatOffRefreshUI\(\); \}\)/.test(C) && /if\(chatNotice\.submit\(inp\)\) return;/.test(C) && /chatNotice\.start\(\);/.test(C) && /chatNotice\.stop\(\);/.test(C) && /if\(t\.dataset\.tab === 'notice'\)\{ if\(chatFocus\.isActive\(\)\) chatFocus\.close\(\); chatNotice\.open\(\); return; \}/.test(C), '채팅 모듈 — 알림 걸기 · Enter 가 공지면 채팅 전송 건너뜀 · 창 열 때 구독 · 닫을 때 해제 · 탭 누르기');
   w(/if\(chatNotice\.isActive\(\)\) chatNotice\.close\(\);\s*\/\/ 다른 탭을 누르면 공지 · 집중 보기에서 나온다/.test(C) && /_chatTabMenu\(id\)\{[\s\S]*?if\(id === 'notice' \|\| id === 'focus'\) return;/.test(C), '  다른 탭을 누르면 공지 보기에서 나온다 · #공지 는 우클릭 메뉴가 없다');
@@ -307,17 +369,25 @@ function wire(S){
     ['mod', "loading: !loaded && !loadFailed", "loading: false", '응답 전에 «공지 없음» 으로 그림'],
     ['mod', "if(t.length > TEXT_MAX) return", "if(t.length > TEXT_MAX + 1) return", '300자 경계가 하나 넘어감'],
     ['mod', "return out.sort((a, b) => (b.pin - a.pin) || (b.ts - a.ts) || (a.id < b.id ? -1 : 1));", "return out.sort((a, b) => (b.ts - a.ts) || (a.id < b.id ? -1 : 1));", '고정한 공지가 맨 위로 안 감'],
-    ['mod', "return (items || []).filter(x => x.pin && x.id !== id).map(x => x.id);", "return [];", '새로 고정해도 옛 고정을 안 풂(둘 이상 고정)'],
     ['mod', "'<div class=\"cn-text\">' + (it.pin ? '<span class=\"cn-pinmark\">📌</span> ' : '') + escHtml(it.text) + '</div>'", "'<div class=\"cn-text\">' + (it.pin ? '<span class=\"cn-pinmark\">📌</span> ' : '') + it.text + '</div>'", '공지 글을 escape 없이 화면에 넣음'],
     ['mod', "    else if(name === 'del') askDelete(id);\n", "    else if(name === 'del') doDelete(id);\n", '지우기가 묻지 않고 바로 지움'],
     ['mod', "    inp.value = '';\n    provider.add(", "    provider.add(", '올린 뒤에도 입력칸이 안 비워짐'],
     ['mod', "if(!(r && r.ok)){ if(!inp.value) inp.value = raw; failed(r); }", "if(!(r && r.ok)){ failed(r); }", '못 올렸는데 친 글을 안 돌려줌'],
     ['mod', "loadFailed = true; loaded = false; unsub = null; paint();", "items = list(raw); paint();", '읽기 실패를 «공지 없음» 으로 그림'],
     ['mod', "loadFailed = true; loaded = false; unsub = null; paint();", "loadFailed = true; loaded = false; paint();", '끊긴 구독을 다시 걸지 않음'],
-    ['net', "onValue(r, snap => cb(snap.val() || {}), () => cb(null));", "onValue(r, snap => cb(snap.val() || {}));", '읽기 거절을 알리지 않음'],
-    ['net', "id = NOTICE_SLOTS.find(k => !t[k]) || null;", "id = NOTICE_SLOTS.find(k => !t[k]) || 'n1';", '꽉 차도 첫 자리를 덮어씀'],
-    ['net', "(clearIds || []).forEach(k => { if(k !== id) w[path(room, k) + '/pin'] = null; });", '', '고정이 다른 pin 을 안 지움'],
-    ['net', "w[path(room, id) + '/pin'] = on ? true : null;", "w[path(room, id) + '/pin'] = on;", '풀 때 pin:false 를 씀(규칙은 true 만 받는다)'],
+    ['net', "if(n && (n.resync || n.subject === room)) load();", "if(n) load();", '다른 방의 공지 알림에도 다시 GET'],
+    ['net', "if(n && (n.resync || n.subject === room)) load();", "if(n && n.subject === room) load();", '오래 끊겼다 붙어도(resync) 다시 받지 않음'],
+    ['net', "if(!live || my !== seq) return;\n        const items", "if(!live) return;\n        const items", '늦게 온 앞 요청의 답으로 덮음'],
+    ['net', "end(); cb(null);\n      });", "cb(null);\n      });", '읽기 실패 뒤에도 알림이 남아 몰래 다시 받음'],
+    ['net', "if(!isObj(d) || !Array.isArray(d.notices)) return null;", "if(!isObj(d) || !Array.isArray(d.notices)) return [];", '못 읽은 응답을 «공지 없음» 으로'],
+    ['net', "out.push({ id: n.id, text: n.text, pin: n.pinned, ts });", "out.push({ id: n.id, text: n.text, pin: !!n.pin, ts });", '서버 pinned 를 안 읽음(고정 줄이 안 뜸)'],
+    ['net', "authed.post(PATHS.list(room), { text, requestId })", "authed.post(PATHS.list(room), { text })", '쓰기에 requestId 를 안 실음'],
+    ['net', "if(r.ok || !(r.err && r.err.kind === 'unavailable')) ids.settle(key);", "ids.settle(key);", '닿지 못해 다시 보낼 때 새 번호(두 번 올라감)'],
+    ['net', "if(r.ok || !(r.err && r.err.kind === 'unavailable')) ids.settle(key);", "", '서버가 받은 뒤에도 같은 번호(다음 공지가 안 올라감)'],
+    ['net', "authed.patch(PATHS.one(room, id), { pinned: on === true })", "authed.patch(PATHS.one(room, id), { pin: on === true })", '고정 본문 이름이 서버와 다름'],
+    ['net', "      refresh(room);\n      return { ok: true, data };", "      return { ok: true, data };", '쓴 뒤 목록을 다시 받지 않음'],
+    ['net', "  CHAT_HOST_ONLY: '방장만 공지를 쓸 수 있어요',\n", "", '방장 아님 거절을 번호로만'],
+    ['mod', "else notifyError('E-CHAT-06', r && r.err);", "else toast('공지를 저장하지 못했어요');", '닿지 못한 실패를 번호 없이 토스트로'],
   ].filter((b) => b[3]);
   for (const [k, from, to, why] of BREAKS) {
     if (SRC[k].indexOf(from) < 0) { chk(false, '깨 볼 글을 못 찾음 — ' + why); continue; }
@@ -327,8 +397,10 @@ function wire(S){
     chk(rows.some(([ok]) => !ok), why + ' → 빨강');
   }
   const WB = [
-    ['rules', '"pin": { ".validate": true },', '"pin": { ".validate": true },\n            "extra": { ".validate": true },', '규칙이 모르는 칸을 받음(공지 칸)'],
-    ['rules', '$room.matches(/^SCRT-/) && ', '', '규칙이 시크릿룸이 아닌 방에도 공지를 받음'],
+    ['feat', 'chatNotice: true,', 'chatNotice: false,', '공지 탭을 끈 채로 둠'],
+    ['hub', "'friendSchedule', 'roomNotices']", "'friendSchedule']", 'rt-hub 가 roomNotices 를 모름(알림 걸기가 던짐)'],
+    ['routes', '"PATCH /v2/rooms/{code}/notices/{id}",\n', '', '서버 endpoint 목록에 공지 고치기가 없음'],
+    ['html', '<script src="parts/chat/chat-notice-api.js"></script>', '', 'html 이 서버 provider 를 안 실음'],
     ['html', '<div class="chat-pin" id="chatPin"></div>', '', '고정 줄 자리가 없음'],
     ['html', '.chat-msgbox:has(.chat-pin.on) .chat-messages{padding-top:34px;}', '', '고정 줄이 첫 대화를 가림'],
     ['chatui', 'if(chatNotice.submit(inp)) return;', '', 'Enter 가 공지를 채팅으로 보냄'],
@@ -337,7 +409,6 @@ function wire(S){
     ['mod', "const isHost = () =>", "const isHost = () => true; const _unused = () =>", '공지 모듈이 방장 판정을 건너뜀(연결 판정)'],
   ];
   for (const [k, from, to, why] of WB) {
-    if (k === 'rules' && SRC.rules.indexOf(from) < 0) { chk(false, '깨 볼 글을 못 찾음 — ' + why); continue; }
     if (SRC[k].indexOf(from) < 0) { chk(false, '깨 볼 글을 못 찾음 — ' + why); continue; }
     const s2 = Object.assign({}, SRC, { [k]: SRC[k].replace(from, to) });
     let rows;

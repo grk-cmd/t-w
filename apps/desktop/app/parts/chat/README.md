@@ -13,26 +13,29 @@
 ## `chat-ui.js` — 대화창 화면
 - 지난 기록은 deps `chatHistory`(읽는 함수 — `chat-history.js` 의 `open` · `syncTabs`) 한 길로 받는다. 기록 모듈이 없거나 열다 던지거나 서버에서 못 받으면 같은 «지난 대화를 불러오지 못했어요 + [다시 시도]» 줄 + `E-CHAT-02` + `console.warn` — 다른 길(최근 줄 구독 `subscribeLog`)로 돌리지 않는다. `subscribeLog` 는 안 읽은 수 세기(뱃지 · 탭 숫자)에만 쓴다 — 그쪽 실패는 `subscribeLog(…, onFail)` 로 알려 와 뱃지 · 탭 숫자를 «?»(모름 — 0 이 아니다)로 보이고 `console.warn` 을 남기며 `E-CHAT-02` 를 방마다 한 번 알린다. 다시 받으면 숫자로 돌아온다.
 
-## `chat-notice.js` · `chat-notice-net.js` — 📢 시크릿룸 공지(#공지 탭 · 고정 한 줄)
-- 0.13 위(0.14.0): deps `enabled` — `TwServerFeatures.on('chatNotice')` 가 꺼지면 `available()` false(탭 · 구독 없음). provider 는 서버 경로가 생길 때까지 `TwServerFeatures.noServer('chatNotice')`(#1098).
+## `chat-notice.js` · `chat-notice-api.js` — 📢 시크릿룸 공지(#공지 탭 · 고정 한 줄)
+- deps `enabled` — `TwServerFeatures.on('chatNotice')` 가 꺼지면 `available()` false(탭 · 구독 없음). 0.14.2 부터 켜짐 — provider 는 서버 `chat-notice-api.js`(#1098).
 
 **책임** — 시크릿룸 방장이 채팅창의 «#공지» 탭에서 공지를 쓰고 · 고치고 · 지우고 · 📌 하나를 고정한다. 고정한 공지는 모든 채팅 탭 위에 한 줄로 뜨고(길면 마우스를 올려 흘려 읽는다) 누르면 숨고(다른 공지를 고정하거나 고치면 · 채팅창을 다시 열면 다시 뜬다) 다시 보려면 #공지 탭. 공지는 채팅 말풍선 · 기록으로 나가지 않고, 시크릿룸이 아닌 방에는 탭도 줄도 없다. 참여자는 읽기만.
 
-**데이터** — `rooms/{방}/_notice/{n1..n20} = { text(1~300자), ts, pin? }`. `_` 로 시작해 방 인원으로 안 센다 · 대화 3일 보관(`chat-expire.js`)이 건드리지 않아 **영구 보관**. 자리 이름이 곧 상한(20개 — 규칙에 자식 수 세는 함수가 없다). 고정은 공지 안의 `pin:true` 하나 — 새로 고정하면 같은 묶음에서 옛 고정을 지운다. 서버 방이어도 Firebase 다(탭 기록 `_chatTab` 과 같다).
+**데이터** — 서버(api `RoomNoticeController`): `GET /v2/rooms/{방}/notices` → `{ notices: [{ id(UUID), text(1~300자), pinned, createdAt }] }`(고정 먼저 · 새 글 먼저 · 비어도 `[]`) · `POST …/notices { text, requestId? }` · `PATCH …/notices/{id} { text?, pinned? }` · `DELETE …/notices/{id}`. 방마다 20개(`CHAT_NOTICE_FULL`) · 고정은 하나(서버가 새로 고정할 때 다른 고정을 푼다) · 방이 끝나면 서버가 지운다. 읽기는 그 방에 있는 사람 · 방장(`CHAT_NOT_IN_ROOM`), 쓰기는 방장만(`CHAT_HOST_ONLY`). 바뀌면 realtime 이 그 방 좌석의 연결에 `notify{ kind:'roomNotices', subject: 방 코드 }` — 앱은 목록을 다시 GET.
 
-**만드는 법** — `chat-notice-net.js`(classic script `window.TwChatNoticeNet`)는 firebase-init.js 가 `firebaseAPI.chatNotice` 로 연결만 한다(줄 수 상한 때문에 import 가 아니라 전역). 화면 `chat-notice.js` 는 app.js 가 채팅 모듈보다 먼저 만들어 값으로 넘긴다:
+**provider `chat-notice-api.js`**(`window.TwChatNoticeApi`) — `subscribe(room, cb)`: 한 번 GET · `roomNotices`(subject 가 그 방) · `resync` 때 다시 GET · 내가 쓴 뒤에도 다시 GET(방장이 좌석에 없으면 알림이 안 온다). 늦게 온 답은 버린다(순번). 읽기 실패면 `cb(null)` 한 번 뒤 그 구독을 끝낸다(알림도 뗀다) — 다음 `start()` 가 다시 건다. 쓰기는 던지지 않고 `{ ok:false, code, reason?, err }` — 규칙 거절(`REASONS` 표: 꽉 참 · 방장 아님 · 이미 지워짐 · 시크릿룸 아님 · 끝난 방 · 방에 없음)은 `reason` 토스트, 그 밖은 `E-CHAT-06`. `POST` 의 `requestId` 는 «방 + 글» 마다 하나 — 닿지 못했을 때(`unavailable`)만 같은 번호를 남겨 다시 보내도 두 번 안 올라간다.
+
+**만드는 법** — app.js 가 채팅 모듈보다 먼저 만들어 값으로 넘긴다:
 
 ```js
-const chatNoticeMod = TwChatNotice.createChatNotice({ document, escHtml, toast, getMyUserId, roomState: TwRoomState, roomCode: ()=>Presence.roomCode(), notifyError, provider: { subscribe, add, edit, remove, pin } });
+const chatNoticeMod = TwChatNotice.createChatNotice({ document, escHtml, toast, getMyUserId, roomState: TwRoomState, roomCode: ()=>Presence.roomCode(), notifyError, enabled,
+  provider: TwChatNoticeApi.createChatNoticeApi({ authed: TwApi.authed, rtOn, pending: ()=>TwRequestId.createPending(), warn }) });
 const chatUiMod = TwChatUi.createChatUi({ …, chatNotice: chatNoticeMod, … });
 ```
 
-**내놓는 것** — 순수: `list` · `pinnedOf` · `cleanText` · `pinClearIds` · `timeText` · `pinHtml` · `itemHtml` · `listHtml`. 컨트롤러: `start` · `stop`(채팅창 열 때 · 닫을 때) · `open` · `close` · `isActive` · `available` · `count` · `hint` · `submit(inp)`(Enter 가 공지면 true) · `act(name, id)` · `onChange(fn)`.
+**내놓는 것** — 순수: `list` · `pinnedOf` · `cleanText` · `timeText` · `pinHtml` · `itemHtml` · `listHtml`. 컨트롤러: `start` · `stop`(채팅창 열 때 · 닫을 때) · `open` · `close` · `isActive` · `available` · `count` · `hint` · `submit(inp)`(Enter 가 공지면 true) · `act(name, id)` · `onChange(fn)`.
 
 **함정**
 - 공지 모듈은 채팅 · 잠금 모듈을 **부르지 않는다**(순환 — `sim-dep-cycles`). 채팅 모듈이 `onChange` 로 «탭 줄 · 입력칸 안내문 다시 그리기» 를 걸어 둔다. 방장 · 시크릿룸 판정은 `room-state.js` 한 곳.
 - 남이 쓰는 글이라 화면에는 반드시 `escHtml`(`TwSafeHtml.text`)을 거친다 — 단추 안에 변수째 넣지 않고 그 자리에서 부른다(`audit` 검사 19).
-- «방장만 쓴다» 는 앱이 막는다. Firebase 방은 규칙이 열려 있어 고쳐 쓴 앱은 뚫을 수 있다 — 규칙은 모양 · 길이 · 시크릿룸 코드(`SCRT-`)만 지킨다(친구끼리 쓰는 방이라 이 정도로 둔다).
+- «방장만 쓴다» 는 서버가 지킨다(`CHAT_HOST_ONLY`) — 앱은 단추를 안 그리고 입력칸에서 안내만 한다.
 - #공지 는 채팅 탭이 아니라 «보기 상태» — 저장 · 방송 · 안 읽음 숫자가 없고, 채팅 쪽 탭(presence)은 그대로 둔다.
 검사: `checks/sim-chat-notice.js`.
 
@@ -49,4 +52,4 @@ const chatUiMod = TwChatUi.createChatUi({ …, chatNotice: chatNoticeMod, … })
 
 **함정** — ① 켠 사람의 **이름과 시간이 방 사람들에게 보인다**(화면에 그렇게 안내한다). 규칙상 쓰기는 «내 칸» 이어도 앱이 지킬 뿐이다(방 코드를 아는 고쳐 쓴 앱은 남의 칸을 쓸 수 있다 — 공지와 같은 수준). ② 날 칸 규칙이 «줄어들지 않는다» 라 올린 시간은 깎이지 않고, 지우려면 «내 기록 지우기»(내 칸 통째). ③ 앱을 끄거나 방을 나가는 순간 모으던 최대 1분 몫은 못 올린다. ③-2 «내 기록 지우기» 는 그 방에 들어가 있을 때만 된다(방을 떠난 뒤 남은 기록을 지우는 길은 아직 없다). ④ 날 키 모양은 `room-focus-days.js` 한 곳이다(규칙 `$day` 는 `^20[0-9]{6}$`). ⑤ 이름은 남이 쓴 값 — 화면에 넣을 때 반드시 `escHtml`.
 
-- TODO: 0.13 합친 뒤 — `chat-notice-net.js` · `room-focus-net.js` 는 아직 Firebase 방(`rooms/{방}/_notice` · `_focus`)에 직접 읽고 쓴다. 0.13 방은 서버 방이라 서버 길(대화 포트 `chat-rt.js` 와 같은 realtime · API)로 옮겨야 한다.
+- TODO: `room-focus-net.js` 는 아직 Firebase 방(`rooms/{방}/_focus`)에 직접 읽고 쓴다 — 서버 `/v2/rooms/{방}/focus` 로 옮긴다(#1099).
