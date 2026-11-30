@@ -3,7 +3,7 @@
    서랍 화면: 불러오는 중 / 못 불러왔어요 [다시 시도] / 프리미엄 잠김 → 종류 고르기(#chalPick) → 설정(#chalSetup) → 진행 중(#chalRun) · 지난 기록(#chalArc).
    ⚠️ 설정 화면은 _chalRender() 가 다시 그리지 않는다 — 틱이 입력 중인 칸을 덮어쓰면 글자가 사라진다. 설정은 열 때와 값이 바뀔 때만 그린다.
    ⚠️ 게이트: 버튼 클릭 · 🔁반복 알림 · 보상(서버) — isPremium 을 직접 읽지 않는다(TDZ) — premiumOn().
-   deps: chalStore(chal-store.js createChalStore) · toast · escHtml · formatHMS · premiumOn · appMode
+   deps: chalStore(chal-store.js createChalStore) · toast · escHtml · formatHMS · premiumOn · appMode · mobileState(📱 폰 연결 상태: focus-level.js _mobileChalState)
    내놓는 것: startChallenge(code, me, session)(app-boot) · open · isOpen · focusTick · setKeyPlatform · dayEnded · flush · calc(셈 — 검사용)
    ⚠️ 전역 이름은 TwWeeklyChallenge — 크로미움 내장 전역과 겹치는 이름을 쓰면 typeof 가드가 늘 통과한다(#103).
    검사: checks/sim-weekly-challenge.js · sim-chal-store.js */
@@ -18,7 +18,9 @@ const _premiumOn = deps.premiumOn;              // ⚠️ isPremium 을 직접 �
 const premiumBlocked = deps.premiumBlocked;   // 프리미엄이 아니라 못 열 때 — 모르면 «라이선스 확인 중» · 아니면 넘긴 잠금(account-state.js)
 const premiumKnown = deps.premiumKnown;   // 읽는 함수 — 서버가 프리미엄을 확인해 줬나(아니면 «아님» 이 아니라 «모름»)
 const appMode = deps.appMode;                   // 'run' | … — 읽는 함수(앱 모드의 주인은 launcher/launcher-state.js)
-const { PHASE, CELL, ruleItems: _chalRuleItems } = TwChalStore;
+/** 읽는 함수: 📱 폰 연결 상태 { linked: 이 PC 가 폰을 연결했나, app: 마지막 신호의 앱 이름('' 이면 모름), counting: 지금 폰 시간을 이 PC 가 세는가 } */
+const mobileState = deps.mobileState;
+const { PHASE, CELL, ruleItems: _chalRuleItems, FOCUS_APPS, isMobileKey } = TwChalStore;
 
 const CHAL_RULE_MAX = TwChalStore.RULE_MAX;     // 📋규칙 한 요일당 최대 줄 수
 const _chalPh = (key) => PHASE[key] || PHASE.wd;
@@ -39,35 +41,95 @@ function _chalKeysOf(rec){
   if(rec.name) return ['win:' + String(rec.name).toLowerCase()];
   return [];
 }
+/* 판정 키에서 보이는 이름: 'win:chrome.exe' → 'chrome'. mac 키는 번들 id(`mac:com.google.chrome`)라 고를 때 저장한 이름(label)을 먼저 쓴다.
+   옛 mac 키(`google chrome.app`)는 label 이 없을 때만 키에서 뽑는다. 폰 키는 label(폰 앱 이름)이 이름이다. */
+function _chalKeyName(k, label){
+  if(!k) return String(label || '');
+  if((/^mac:/.test(k) || isMobileKey(k)) && label) return String(label);
+  if(k === FOCUS_APPS.MOBILE_ANY) return CHAL_MOBILE_ANY_LABEL;
+  return String(k).replace(/^[a-z]+:/, '').replace(/\.(exe|app)$/i, '');
+}
 /* 이 기기의 플랫폼 접두사. main 이 보내주는 활성 상태에서 배운다 — 렌더러가 스스로 OS 를
    판단하지 않는다(그러면 두 곳이 서로 다른 답을 낼 수 있다). 아직 못 받았으면 null. */
 let _chalKeyPlatform = null;
-/* 달성 조건이 **다른 플랫폼에서 등록된 것**인가. 조용히 안 세는 대신 화면에 말해 주기 위한 표식.
-   ⚠️ 이 값이 true 인데 아무 말도 안 하면, 이 작업 전과 증상이 똑같아진다(0초씩 쌓이다 만다). */
-let _chalKeyForeign = false;
 
-
-/* 🎯집중 — _applyActiveAppState(500ms 폴링)에서 dt 를 그대로 받아 쌓는다. 판정 키가 맞으면 store 가 오늘 초에 더한다 */
+/* 🎯 지금 이 순간을 목표 시간에 넣는가: 규칙은 여기 한 곳이다. 쌓기(focusTick)가 부르고, «오늘 달성» 은 이렇게 쌓인 초로만 판정한다(chal-store isMet).
+   pc = main 이 보낸 활성 창 상태 · PC 를 쓰는 중이 아니면 null. mobileApp = 이 PC 가 지금 세는 폰 앱 이름 · 폰 시간을 여기서 안 세면 null.
+   ・폰 키(`mobile:{앱}` · `mobile:*`)는 고른 것만 센다. «포커싱 어플 전체» 는 PC 등록 앱만(FOCUS_APPS.ALL_COUNTS_MOBILE 이 거짓인 동안).
+   ・전체는 main 의 isFocusedAppRegistered(레벨 누적과 같은 기준 · 나중에 등록한 앱도)로 센다.
+   ・PC 키가 모두 다른 플랫폼 것이면 안 센다(설정 화면이 그 까닭을 말한다). PC 와 폰이 같이 맞아도 그 시간은 한 번만 센다. */
+/* PC 키가 모두 다른 플랫폼 것인가(플랫폼을 아직 모르면 아님) — 세기와 설정 화면 안내가 같이 부른다 */
+function _chalPcForeign(pcKeys, platform){ return !!platform && pcKeys.length > 0 && !pcKeys.some(k => String(k).split(':')[0] === platform); }
+function _chalFocusCounts(cfg, pc, mobileApp, platform){
+  const keys = _chalKeysOf(cfg), all = !!(cfg && cfg.all === true);
+  const mob = keys.filter(isMobileKey), pcKeys = keys.filter(k => !isMobileKey(k));
+  if(mobileApp !== null && (mob.includes(FOCUS_APPS.MOBILE_ANY) || mob.includes(FOCUS_APPS.MOBILE_PREFIX + mobileApp) || (all && FOCUS_APPS.ALL_COUNTS_MOBILE))) return true;
+  /* 바탕화면 · 작업표시줄은 파일 탐색기 폴더 창과 키가 같다(explorer.exe): main 이 갈라 준 값으로 뺀다. 옛 main 은 안 보낸다(예전 판정) */
+  if(!pc || pc.desktop) return false;
+  if(all) return pc.isFocusedAppRegistered === true;
+  if(!pcKeys.length) return false;
+  if(_chalPcForeign(pcKeys, platform)) return false;
+  const now = pc.key ? pc.key : (pc.exeName ? 'win:' + String(pc.exeName).toLowerCase() : '');  // 구버전 main 대비
+  /* `keyAlt` = 활성 창의 옛 규칙 키(main.js legacyKeyOf). mac 0.9.7~0.10.0 이 키를 `mac:google chrome.app` 모양으로 저장했다: 둘 중 하나가 맞으면 센다.
+     ⚠️ 옛 main 은 keyAlt 를 안 보낸다: 없으면 now 하나로만 본다. */
+  const alt = pc.keyAlt ? String(pc.keyAlt) : '';
+  return !!now && (pcKeys.includes(now) || (!!alt && pcKeys.includes(alt)));
+}
+/* 🎯집중: _applyActiveAppState(500ms 폴링)에서 dt 를 그대로 받아 쌓는다. state 는 PC 를 쓰는 중이 아니면 null(폰만 켜짐) */
 function _chalFocusTick(state, dt){
   const g = store.liveGoal();
   if(!g || g.kind !== 'focus') return;
-  const want = _chalKeysOf(g.cfg);
-  if(!want.length) return;
-  /* 조건이 이 기기에서 만들어진 것이 아니면 셀 수 없다 — 표식으로 남겨 화면이 말해 준다 */
-  if(_chalKeyPlatform){
-    _chalKeyForeign = !want.some(k => String(k).split(':')[0] === _chalKeyPlatform);
-    if(_chalKeyForeign) return;
+  const m = mobileState();
+  if(_chalFocusCounts(g.cfg, state, m.counting ? m.app : null, _chalKeyPlatform)) store.addFocusSec(dt);
+}
+
+/* 🎯 여러 앱 · 전체: 고른 것은 cfg.keys(판정) · cfg.labels(보이는 이름, 같은 차례). key · label 은 첫째 앱 값이다.
+   전체(cfg.all)는 PC 판정에 keys 를 안 쓰지만 고른 그때 PC 목록을 keys 에 적어 둔다(0.13 앱은 첫째 앱 하나로 센다). 폰 키는 전체와 따로 고른다. */
+const CHAL_ALL_LABEL = '포커싱 어플 전체';
+const CHAL_MOBILE_ANY_LABEL = '폰·태블릿';
+function _chalPickedOf(c){
+  const keys = _chalKeysOf(c), labels = Array.isArray(c && c.keys) ? (Array.isArray(c.labels) ? c.labels : []) : [c && c.label];
+  return keys.map((k, i) => ({ key: k, label: String(labels[i] || _chalKeyName(k, '')) }));
+}
+/* 보이는 이름: 전체면 «포커싱 어플 전체»(폰 앱을 같이 골랐으면 «… 외 n개»), 여럿이면 «첫째 외 n개».
+   keyFirst: 설정 화면은 첫째 이름을 판정 키에서 뽑는다(_chalKeyName) · 진행 카드 · 조건 이름은 저장한 label 을 먼저 쓴다(예전과 같게) */
+function _chalFocusName(c, keyFirst){
+  const picks = _chalPickedOf(c);
+  if(c && c.all){ const m = picks.filter(p => isMobileKey(p.key)).length; return m ? CHAL_ALL_LABEL + ' 외 ' + m + '개' : CHAL_ALL_LABEL; }
+  if(!picks.length) return '';
+  const first = keyFirst ? _chalKeyName(picks[0].key, picks[0].label) : picks[0].label;
+  return picks.length > 1 ? first + ' 외 ' + (picks.length - 1) + '개' : first;
+}
+function _chalSetPicked(c, picks){
+  c.keys = picks.map(p => p.key);
+  c.labels = picks.map(p => p.label);
+  c.key = c.keys[0] || '';
+  c.label = c.labels[0] || '';
+}
+/* 앱 한 줄을 누름: 고른 것이면 빼고, 아니면 끝에 더한다. 전체가 켜져 있으면 PC 앱 줄은 안 바뀐다(흐리게 막힌다 · 폰 줄은 따로).
+   더할 자리가 없으면 false(상한 FOCUS_APPS.APPS_MAX). 전체일 때는 끌 때 되돌릴 PC 앱 수(restorePc)와 폰 앱 수를 합쳐 본다(끈 뒤 8개를 넘지 않게). */
+function _chalToggleApp(c, app, restorePc){
+  if(!app || !app.key || (c.all && !isMobileKey(app.key))) return true;
+  const picks = _chalPickedOf(c), at = picks.findIndex(p => p.key === app.key);
+  const used = c.all ? restorePc + picks.filter(p => isMobileKey(p.key)).length : picks.length;
+  if(at >= 0) picks.splice(at, 1);
+  else if(used >= FOCUS_APPS.APPS_MAX) return false;
+  else picks.push({ key: app.key, label: app.label });
+  _chalSetPicked(c, picks);
+  return true;
+}
+/* 전체 켜기 · 끄기: 켤 때 고르던 PC 앱을 draft.prevPicks 에 두고 끌 때 되돌린다. 폰 앱은 그대로 둔다 */
+function _chalSetAll(c, on, pcApps, draft){
+  const mob = _chalPickedOf(c).filter(p => isMobileKey(p.key));
+  if(on){
+    draft.prevPicks = _chalPickedOf(c).filter(p => !isMobileKey(p.key));
+    c.all = true;
+    _chalSetPicked(c, pcApps.map(a => ({ key: a.key, label: a.label })).concat(mob));
+  }else{
+    delete c.all;
+    _chalSetPicked(c, (draft.prevPicks || []).concat(mob));
+    draft.prevPicks = null;
   }
-  /* 바탕화면 · 작업표시줄은 파일 탐색기 폴더 창과 키가 같다(explorer.exe) — main 이 갈라 준 값으로 뺀다. 옛 main 은 안 보낸다(예전 판정) */
-  if(state && state.desktop) return;
-  const now = state && state.key
-    ? state.key
-    : (state && state.exeName ? 'win:' + String(state.exeName).toLowerCase() : '');  // 구버전 main 대비
-  /* `keyAlt` = 활성 창의 옛 규칙 키(main.js legacyKeyOf). mac 0.9.7~0.10.0 이 키를 `mac:google chrome.app` 모양으로 저장했다 — 둘 중 하나가 맞으면 센다.
-     ⚠️ 옛 main 은 keyAlt 를 안 보낸다 — 없으면 now 하나로만 본다. */
-  const alt = state && state.keyAlt ? String(state.keyAlt) : '';
-  if(!now || !(want.includes(now) || (alt && want.includes(alt)))) return;
-  store.addFocusSec(dt);
 }
 
 
@@ -292,7 +354,7 @@ function _chalRenderPick(v){
   }
   /* 🎯집중은 포커싱 어플이 하나도 없으면 고를 수 없다. 카드를 감추지 않고 흐리게 두고 이유를 붙인다. */
   const kf = _chalEl('chalKindFocus'), kfw = _chalEl('chalKindFocusWhy');
-  const noApps = (_chalFocusApps !== null && _chalFocusApps.length === 0);
+  const noApps = (_chalFocusApps !== null && _chalFocusApps.length === 0 && !mobileState().linked);
   if(kf) kf.classList.toggle('off', noApps);
   if(kfw) kfw.style.display = noApps ? 'block' : 'none';
   if(warn){
@@ -336,7 +398,7 @@ function _chalRenderRun(v){
   if(box){
     if(kind === 'focus'){
       const goal = Math.max(1, (c.hours|0)) * 3600, cur = Math.min(goal, t.sec || 0);
-      box.innerHTML = '<div class="t1">🎯 ' + escHtml(c.label || String(c.key || '').replace(/^[a-z]+:/, '') || '앱') + ' · 하루 ' + (c.hours|0) + '시간</div>'
+      box.innerHTML = '<div class="t1">🎯 ' + escHtml(_chalFocusName(c) || '앱') + ' · 하루 ' + (c.hours|0) + '시간</div>'
         + '<div class="t2">오늘 ' + formatHMS(t.sec || 0) + ' / ' + formatHMS(goal) + '</div>'
         + '<div class="chal-bar"><i style="width:' + Math.round(cur / goal * 100) + '%"></i></div>';
     }else if(kind === 'repeat'){
@@ -368,7 +430,7 @@ function _chalRenderRun(v){
 
 function _chalCfgLabel(kind, cfg){
   const c = cfg || {};
-  if(kind === 'focus')  return '🎯 ' + escHtml(String(c.label || String(c.key || '').replace(/^[a-z]+:/, '') || '앱').replace(/\.exe$/i, '')) + ' ' + (c.hours|0) + '시간';
+  if(kind === 'focus')  return '🎯 ' + escHtml((_chalFocusName(c) || '앱').replace(/\.exe$/i, '')) + ' ' + (c.hours|0) + '시간';
   if(kind === 'repeat') return '🔁 ' + escHtml(c.text || '할 일') + ' 하루 ' + (c.times|0) + '회';
   if(kind === 'rule')   return '📋 요일별 체크표';
   return '';
@@ -406,6 +468,9 @@ function _chalOpenSetup(kind, editing){
     for(let i = 0; i < n; i++) _chalDraft.cfg.rules.push(Array.isArray(rs[i]) ? rs[i] : []);
   }
   _chalRuleDay = Math.max(0, store.todayIdx(phKey));
+  const fl = _chalEl('chalFocusList'), fp = _chalEl('chalFocusPick');   // 앞 설정에서 펼쳐 둔 앱 목록은 접는다(다른 초안의 체크가 보인다)
+  if(fl) fl.style.display = 'none';
+  if(fp) fp.textContent = '고르기';
   _chalRenderSetup();
   _chalRender();
 }
@@ -426,24 +491,18 @@ function _chalRenderSetup(force){
 
   if(k === 'focus'){
     const app = _chalEl('chalFocusApp'), hrs = _chalEl('chalFocusHours'), hint = _chalEl('chalFocusHint');
-    /* 판정 키에서 보이는 이름을 뽑는다 — 'win:chrome.exe' → 'chrome'.
-       옛 판본에서 창 제목이 label 로 저장된 사람도 여기서 같은 이름으로 보인다.
-       (서버에 저장된 cfg 는 안 건드린다. 판정은 key 로만 하므로 표시만 맞추면 된다) */
-    const k0 = (_chalKeysOf(c)[0] || '');
-    /* 🍎 [2026-09-30] mac 키는 이제 번들 id(`mac:com.google.chrome`)라 키에서 뽑으면 사람이 못 읽는다.
-         mac 은 고를 때 함께 저장한 표시 이름(cfg.label = 'Google Chrome')을 먼저 쓴다.
-         옛 키(`google chrome.app`)는 label 이 없을 때만 키에서 뽑고 `.app` 을 뗀다. win 은 그대로다. */
-    const shown = k0
-      ? ((/^mac:/.test(k0) && c.label) ? String(c.label) : k0.replace(/^[a-z]+:/, '').replace(/\.(exe|app)$/i, ''))
-      : (c.label || '');
-    if(app) app.textContent = shown || '아직 안 골랐어요';
+    /* 이름은 판정 키에서 뽑는다(_chalKeyName): 옛 판본에서 창 제목이 label 로 저장된 사람도 같은 이름으로 보인다. 서버에 저장된 cfg 는 안 건드린다 */
+    if(app) app.textContent = _chalFocusName(c, true) || '아직 안 골랐어요';
     _chalPutNum(hrs, c.hours, force);
-    /* ★ 다른 플랫폼에서 등록한 조건이면 **말해 준다.** 여기서 침묵하면 시간이 0초씩 쌓이다 마는데
-         에러도 안 나서, 사용자는 달성표가 고장 난 줄로만 안다(이 작업이 없애려던 증상 그대로). */
-    const foreign = !!(k0 && _chalKeyPlatform && k0.split(':')[0] !== _chalKeyPlatform);
+    /* ★ PC 앱이 모두 다른 플랫폼에서 등록한 것이면 **말해 준다.** 침묵하면 시간이 0초씩 쌓이다 마는데
+         에러도 안 나서, 사용자는 달성표가 고장 난 줄로만 안다. 판정은 _chalFocusCounts 와 같다. */
+    const pcKeys = _chalKeysOf(c).filter(x => !isMobileKey(x));
+    const foreign = !c.all && _chalPcForeign(pcKeys, _chalKeyPlatform);
+    const n = _chalKeysOf(c).length;
     if(hint) hint.textContent = foreign
-      ? '이 조건은 다른 기기(' + k0.split(':')[0] + ')에서 등록한 거예요. 여기서는 셀 수 없으니 앱을 다시 골라 주세요.'
-      : '다음 날 오전 6시가 되기 전까지 ' + (c.hours|0) + '시간을 채워 달성하세요!';
+      ? '이 조건은 다른 기기(' + pcKeys[0].split(':')[0] + ')에서 등록한 거예요. 여기서는 셀 수 없으니 앱을 다시 골라 주세요.'
+      : '다음 날 오전 6시가 되기 전까지 ' + (c.hours|0) + '시간을 채워 달성하세요!'
+        + (c.all ? (' 나중에 설정(F1)에 넣은 프로그램도 같이 재요.' + (FOCUS_APPS.ALL_COUNTS_MOBILE ? ' 폰 시간도 같이 재요.' : ' 폰 시간은 폰 줄을 따로 골라야 재요.')) : (n > 1 ? ' 고른 앱 시간을 합쳐서 재요.' : ''));
   }else if(k === 'repeat'){
     const tx = _chalEl('chalRepeatText'), tm = _chalEl('chalRepeatTimes'), gp = _chalEl('chalRepeatGap'), hint = _chalEl('chalRepeatHint');
     if(tx && document.activeElement !== tx) tx.value = c.text || '';
@@ -536,7 +595,7 @@ function _chalRenderRuleList(){
     /* 목록을 아직 안 읽었으면 여기서 읽고 판단한다 — 캐시가 비었다고 무조건 막으면
        열자마자 누른 사람이 억울하게 걸린다. */
     const list = (_chalFocusApps === null) ? await _chalRefreshFocusApps() : _chalFocusApps;
-    if(!list.length){
+    if(!list.length && !mobileState().linked){   // 폰을 연결했으면 폰 앱만으로도 고를 수 있다
       try{ toast('⚙ 설정(F1)의 포커싱 어플에 프로그램을 먼저 등록해 주세요'); }catch(_){}
       _chalRenderPick();
       return;
@@ -567,43 +626,56 @@ function _chalRenderRuleList(){
   on('chalAutoChk', ()=>{ if(!_chalDraft) return; _chalDraft.auto = !_chalDraft.auto; _chalRenderSetup(); });
   on('chalBackBtn', ()=>{ _chalDraft = null; _chalRender(); });
 
-  // 🎯집중 — 앱 고르기. 목록은 companion 이 들고 있다(포커싱 어플 슬롯).
-  // TODO: 서버 포트 필요 — 0.14 의 «여러 앱 · 포커싱 어플 전체»(B-1026-4)는 서버 목표(goal.app 하나)에 apps · all 칸이 생겨야 옮긴다.
+  // 🎯집중: 앱 고르기(여러 개 · 전체 · 폰). PC 목록은 companion 이 들고 있다(포커싱 어플 슬롯).
+  /* ⚠️ 슬롯 **번호**를 저장하면 안 된다. 다른 슬롯을 해제하면 뒤 슬롯이 앞으로 당겨져서
+     (main.js companion:clearFocusApp) 감시 대상이 조용히 다른 앱으로 바뀐다. 판정 키로 잡는다.
+     ★ 이름은 F1 설정과 같게 `.exe` 를 뗀 실행파일 이름. 창 제목은 문서 이름이 붙어 바뀌므로 줄에 안 쓰고 툴팁으로만. */
+  const _chalPcApps = (list) => list.map(a => {
+    const exe = String(a.name || '').toLowerCase();
+    return { key: String(a.key || '') || ('win:' + exe), label: String(a.name || '').replace(/\.exe$/i, ''), title: String(a.title || '') };
+  });
+  /* 폰 줄: 이 PC 가 폰을 연결했을 때만(폰 시간은 연결한 PC 에서만 센다). 아무 앱 하나 · 마지막 신호의 앱 하나 */
+  const _chalMobileApps = () => {
+    const m = mobileState();
+    if(!m.linked) return [];
+    const rows = [{ key: FOCUS_APPS.MOBILE_ANY, label: CHAL_MOBILE_ANY_LABEL, title: '폰·태블릿에서 포커싱 어플을 쓴 시간을 모두 재요' }];
+    if(m.app) rows.push({ key: FOCUS_APPS.MOBILE_PREFIX + m.app, label: m.app, title: '폰·태블릿에서 이 앱을 쓴 시간만 재요' });
+    return rows;
+  };
+  let _chalPickRows = [];   // 지금 그린 줄들(data-i 가 가리킨다)
+  const _chalRenderFocusList = (box, pcApps, mobApps) => {
+    const c = _chalDraft.cfg, keys = _chalKeysOf(c), all = !!c.all;
+    /* 목록에 없는 고른 앱(설정에서 뺀 앱 · 다른 때 고른 폰 앱)도 줄로 보여 준다: 안 보이면 뺄 수 없다 */
+    const shown = new Set(pcApps.concat(mobApps).map(a => a.key));
+    const extra = _chalPickedOf(c).filter(p => !shown.has(p.key) && !(all && !isMobileKey(p.key))).map(p => ({ key: p.key, label: _chalKeyName(p.key, p.label), title: '' }));
+    const rows = pcApps.concat(extra.filter(p => !isMobileKey(p.key)), mobApps, extra.filter(p => isMobileKey(p.key)));
+    _chalPickRows = rows;
+    const row = (cls, on, name, tip, attr) => '<div class="li one' + cls + '"' + attr + (tip ? ' title="' + escHtml(tip) + '"' : '') + '>'
+      + '<span class="ck">' + (on ? '✓' : '') + '</span><b>' + escHtml(name) + '</b></div>';
+    box.innerHTML = (pcApps.length
+      ? row(' all', all, CHAL_ALL_LABEL, '등록한 프로그램을 모두 합쳐서 재요(레벨과 같은 기준' + (FOCUS_APPS.ALL_COUNTS_MOBILE ? ' · 폰 포함)' : ' · 폰은 빼고)'), ' data-all="1"')
+      : '<div class="add" style="cursor:default;">⚙ 설정(F1)의 포커싱 어플에 프로그램을 먼저 등록해 주세요</div>')
+      + rows.map((a, i) => {
+        const mob = isMobileKey(a.key), locked = all && !mob;
+        return row(locked ? ' dim' : '', locked || keys.includes(a.key), (mob ? '📱 ' : '') + a.label, a.title, ' data-i="' + i + '"');
+      }).join('');
+  };
   on('chalFocusPick', async ()=>{
-    const box = _chalEl('chalFocusList'); if(!box || !_chalDraft) return;
-    if(box.style.display === 'block'){ box.style.display = 'none'; return; }
-    const list = await _chalRefreshFocusApps();
+    const box = _chalEl('chalFocusList'), btn = _chalEl('chalFocusPick'); if(!box || !_chalDraft) return;
+    if(box.style.display === 'block'){ box.style.display = 'none'; if(btn) btn.textContent = '고르기'; return; }
+    const pcApps = _chalPcApps(await _chalRefreshFocusApps()), mobApps = _chalMobileApps();
+    if(!_chalDraft) return;
     box.style.display = 'block';
-    box.innerHTML = list.length
-      ? list.map(a => {
-          /* ★ **F1 설정과 같은 문법**으로 보여준다 — 굵은 글씨는 `.exe` 를 뗀 실행파일 이름,
-               그 아래 작은 글씨가 창 제목이다(설정의 슬롯 표시도, 창 목록 고르기도 그렇다).
-             ⚠️ 예전엔 창 제목을 주 이름으로 썼다. 창 제목에는 열어 둔 문서 이름이 붙어 그때그때
-               바뀌므로, 같은 앱이 설정에서와 다른 이름으로 보였다 —
-               "이름이 이상해서 딴 프로그램인 줄 알았다"는 제보가 여기서 나왔다. */
-          const label = String(a.name || '').replace(/\.exe$/i, '');
-          /* 지역 헬퍼 `attr` 을 지우고 escHtml 을 직접 쓴다 — 그 헬퍼는
-               `escHtml` + `"` 덧붙임이었는데 이제 escHtml 하나로 같은 일이 끝난다. */
-          return '<div class="li pick" data-key="' + escHtml(String(a.key || '')) + '" data-exe="' + escHtml(a.name) + '" data-label="' + escHtml(label) + '">'
-            + '<b>' + escHtml(label) + '</b>'
-            + (a.title ? '<span class="sub">' + escHtml(a.title) + '</span>' : '')
-            + '</div>';
-        }).join('')
-      : '<div class="add" style="cursor:default;">⚙ 설정(F1)의 포커싱 어플에 프로그램을 먼저 등록해 주세요</div>';
-    box.querySelectorAll('[data-exe]').forEach(el => {
-      el.onclick = () => {
-        if(!_chalDraft) return;
-        /* ⚠️ 슬롯 **번호**를 저장하면 안 된다. 다른 슬롯을 해제하면 뒤 슬롯이 앞으로 당겨져서
-           (main.js companion:clearFocusApp) 감시 대상이 조용히 다른 앱으로 바뀐다. 판정 키로 잡는다. */
-        const exe = String(el.getAttribute('data-exe') || '').toLowerCase();
-        _chalDraft.cfg.key = String(el.getAttribute('data-key') || '') || ('win:' + exe);   // 판정은 이 키 하나다(서버 goal.app)
-        /* ⚠️ label 을 el.textContent 로 줍지 말 것 — 줄 안에 exe 이름(.sub)이 같이 들어 있어서
-           "메모장Memo" 처럼 붙은 이름이 저장된다. data-label 로 따로 받는다. */
-        _chalDraft.cfg.label = el.getAttribute('data-label') || exe.replace(/\.exe$/i, '');
-        box.style.display = 'none';
-        _chalRenderSetup();
-      };
-    });
+    if(btn) btn.textContent = '접기';
+    _chalRenderFocusList(box, pcApps, mobApps);
+    box.onclick = (e) => {
+      const el = e.target.closest('.li.one');
+      if(!el || !_chalDraft) return;
+      if(el.getAttribute('data-all')) _chalSetAll(_chalDraft.cfg, !_chalDraft.cfg.all, pcApps, _chalDraft);
+      else if(!_chalToggleApp(_chalDraft.cfg, _chalPickRows[+el.getAttribute('data-i')], _chalDraft.prevPicks ? _chalDraft.prevPicks.length : 0)){ try{ toast('앱은 ' + FOCUS_APPS.APPS_MAX + '개까지 고를 수 있어요'); }catch(_){} }
+      _chalRenderFocusList(box, pcApps, mobApps);
+      _chalRenderSetup();
+    };
   });
   const spin = (id, get, set, lo, hi) => on(id, ()=>{ if(!_chalDraft) return; set(Math.max(lo, Math.min(hi, get() + (id.endsWith('Up') ? 1 : -1)))); _chalRenderSetup(true); });
   spin('chalFocusUp',      ()=>_chalDraft.cfg.hours|0, v=>_chalDraft.cfg.hours=v, 1, 12);
@@ -650,7 +722,7 @@ function _chalRenderRuleList(){
     /* ⚠️ 마지막 안전망 — 숫자 칸을 비우거나 범위 밖으로 둔 채 바로 [시작]을 누르는 경로가 있다. */
     if(k === 'focus')  c.hours = _chalClampNum(c.hours, 1, 12, 4);
     if(k === 'repeat'){ c.times = _chalClampNum(c.times, 1, 10, 3); c.gap = _chalClampNum(c.gap, 1, 8, 2); }
-    if(k === 'focus' && !c.key){ try{ toast('잴 앱을 먼저 골라 주세요'); }catch(_){} return; }
+    if(k === 'focus' && !c.all && !_chalKeysOf(c).length){ try{ toast('잴 앱을 먼저 골라 주세요'); }catch(_){} return; }
     if(k === 'repeat' && !String(c.text || '').trim()){ try{ toast('지킬 일을 적어 주세요'); }catch(_){} return; }
     if(k === 'repeat') c.text = String(c.text).trim();
     if(k === 'rule'){
@@ -727,7 +799,8 @@ return {
   focusTick: _chalFocusTick,              // _applyActiveAppState(500ms) — 🎯집중 초
   setKeyPlatform(v){ _chalKeyPlatform = v; },   // 활성 앱 상태가 알려 주는 이 기기 플랫폼('win' · 'mac')
   /* 화면 없이 검사하는 셈 — sim-weekly-challenge.js */
-  calc: { ruleItems:_chalRuleItems, rewardLine:_chalRewardLine, cfgLabel:_chalCfgLabel, keysOf:_chalKeysOf, clampNum:_chalClampNum },
+  calc: { ruleItems:_chalRuleItems, rewardLine:_chalRewardLine, cfgLabel:_chalCfgLabel, keysOf:_chalKeysOf, clampNum:_chalClampNum,
+          focusCounts:_chalFocusCounts, focusName:_chalFocusName, toggleApp:_chalToggleApp, setAll:_chalSetAll },
 };
 }
 

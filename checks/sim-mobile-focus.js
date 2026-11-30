@@ -65,7 +65,7 @@ say('── 1. 판정 합치기 (_applyActiveAppState 를 실제로 돌린다)')
       function focusWindowMs(){ return 1500; }
       function addFocusSeconds(d){ env.added += d; }
       /* 👑 달성표는 weekly-challenge.js 모듈(앱 FSD 2번) — app.js 는 weeklyChal.focusTick · setKeyPlatform 으로 부른다 */
-      const weeklyChal = { focusTick(s, d){ env.chal += d; }, setKeyPlatform(v){ env.plat = v; } };
+      const weeklyChal = { focusTick(s, d){ env.chal += d; env.chalPc = s; }, setKeyPlatform(v){ env.plat = v; } };
       const focusProgressMod = { focusEnded(){} };   // 집중 끝남 알림(서버 올리기) — 이 검사는 보지 않는다(sim-figure-mode · sim-focus-progress)
       let _focusLastTick = performance.now(), _focusWasActive = false, _focusAccruedLast = false, _selfAppActive = false;
       const focusGate = (function(){ const window = {}; ${GATE}\n; return window.TwFocusGate; })();
@@ -83,7 +83,7 @@ say('── 1. 판정 합치기 (_applyActiveAppState 를 실제로 돌린다)')
     chk(g.gate === false && g.was === true, '폰 켜짐 → focusGateSleep=false · _focusWasActive=true (PC 는 등록 안 된 앱)');
     E.now += 1000; A.apply(NOT_REG);
     chk(Math.abs(E.added - 1) < 1e-6, '폰 켜짐 → PC 입력이 없어도 1초가 쌓인다 (notFocusingNow 건너뜀)');
-    chk(E.chal === 0, '🎯집중(달성표)에는 안 들어간다 (§6-3 · exe 기준)');
+    chk(E.chal > 0 && E.chalPc === null, '🎯집중(달성표)에는 PC 상태 없이(null) 넘긴다: 폰 키를 고른 목표만 센다(weekly-challenge.js _chalFocusCounts)');
     chk(A.label() === 'Procreate', '방에 싣는 이름 = 앱 이름'); }
   // (b) 폰 꺼짐 — 예전과 동일
   { const c = mk(), A = c.api, E = c.env;
@@ -105,7 +105,7 @@ say('── 1. 판정 합치기 (_applyActiveAppState 를 실제로 돌린다)')
   { const c = mk(), A = c.api, E = c.env;
     A.setKey(null); A.setMob({ on:true, app:'Procreate', since:E.srv - 60000, seen:true }); A.setAct(0);
     A.apply(NOT_REG); E.now += 1000; A.apply(NOT_REG); const g = A.get();
-    chk(g.gate === false && g.was === false && E.added === 0, '★ 폰을 연결하지 않은 PC — 잠들지는 않지만(게이트 열림) 폰 시간은 안 쌓는다(연결한 PC 한 곳에서만)');
+    chk(g.gate === false && g.was === false && E.added === 0 && E.chal === 0, '★ 폰을 연결하지 않은 PC: 잠들지는 않지만(게이트 열림) 폰 시간은 안 쌓는다(연결한 PC 한 곳에서만 · 달성표도)');
     chk(A.label() === 'Procreate', '  방에 싣는 이름은 그대로(어느 PC 에서든 «폰 사용 중» 으로 보인다)');
     E.srv = null;
     vm.runInContext('_mobileKey = "KEYKEYKEYKEYKEYKEYKEYKEY";', c); E.now += 1000; A.apply(NOT_REG); E.now += 1000; A.apply(NOT_REG);
@@ -116,7 +116,7 @@ say('── 1. 판정 합치기 (_applyActiveAppState 를 실제로 돌린다)')
     chk(A.get().gate === false, '피규어 모드 분기는 그대로'); }
   }
   const ap = strip(grabFn('_applyActiveAppState') || '');
-  chk(/weeklyChal\.focusTick\(state, dt\)/.test(ap) && /!pcNotFocusing\) weeklyChal\.focusTick/.test(ap), '달성표는 PC 입력 기준(pcNotFocusing)을 본다');
+  chk(/weeklyChal\.focusTick\(pcNotFocusing \? null : state, dt\)/.test(ap) && /\(!pcNotFocusing \|\| mobHere\)\) weeklyChal\.focusTick/.test(ap), '달성표는 PC 입력 기준(pcNotFocusing) · 폰은 이 PC 가 셀 때(mobHere)만');
 }
 
 say('── 2. 곁가지');
