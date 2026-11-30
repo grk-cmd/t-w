@@ -4,7 +4,12 @@
    상태: load = idle | loading | ready | failed — 받기는 shared/load-state.js 틀(겹친 받기는 하나 · 늦은 답 버림 · 못 받았으면 API 복귀 때 한 번 다시).
      ready 가 아니면 레벨 · 경험치 바는 비운다(깜빡이는 레벨 1 을 그리지 않는다 — D5-Q5).
      ready 가 아니면 getFocusLevel() 은 null(모름)이다 — 레벨 1 로 치지 않는다(B-1128-2). 해금 판정은 focus-level.js levelGate 한 곳이 «모름» 을 따로 가른다.
-   올리는 때(주기 타이머 없음 · 실패해도 혼자 다시 보내지 않는다): ① 미전송분이 600초 칸을 넘을 때 ② 더해서 다음 레벨(3600초 경계)을 넘을 때
+   올리는 곳: 보내는 순간 시크릿룸 #집중이 열린 방(deps.accrualRoom() — 방 코드 · 아니면 null)이면 그 방 endpoint, 아니면 /v2/me — 한 요청은 한 곳으로만 간다.
+     서버가 방 endpoint 에서 내 집중을 쌓고 받아들인 초만 방 기록에 더하므로, 같은 초를 두 길로 보내지 않는다(옛 room-focus-sync 처럼 따로 올리지 않는다).
+     «방 밖 몫»(outsideRaw — 방 밖에서 쌓은 초 · 켤 때 되살린 몫)은 늘 /v2/me 로 먼저 보낸다 — 방에 들어가도 방 기록에 섞이지 않는다(받기 전 · 보내는 중에 들어가도).
+     방에 들어가는 순간 방 밖 몫이 있으면 곧바로 한 번 올린다. 나가거나 방을 옮길 때는 따로 보내지 않는다 — 남은 몫은 보내는 순간의 곳으로 간다(끝난 방으로 보내지 않게 · 서버는 그때 방에 있나만 본다).
+     시크릿룸 안에서는 칸을 60초로 줄인다(ROOM_SEND_STEP_SEC — #집중 탭이 60초마다 읽는 기록이 늦지 않게 · 옛 방 올리기와 같은 1분 · 방 밖 몫은 이 칸에 세지 않는다).
+   올리는 때(주기 타이머 없음 · 실패해도 혼자 다시 보내지 않는다): ① 미전송분이 600초 칸(시크릿룸 안 60초)을 넘을 때 ② 더해서 다음 레벨(3600초 경계)을 넘을 때
      ③ 집중이 끝날 때(미전송분 60초 이상) ④ 시작 · 로그아웃 올리기 · 앱 끄기. 실패하면 다음 때까지 기다린다.
    한 줄(busy/again): 올리는 중에 또 올릴 일이 생기면 again 만 켠다. 보낼 때 sent 를 잡고 답이 오면 pendingSec -= sent —
      그 사이 쌓인 몫은 남고, 서버가 받아 주지 않은 몫(sent - acceptedSec)은 그대로 버려진다(서버 상한이 원본).
@@ -22,6 +27,7 @@
 
 const PENDING_KEY = 'tw.focusPendingSec';
 const SEND_STEP_SEC = 600;          // 미전송분이 이 칸을 넘을 때마다 한 번(10분)
+const ROOM_SEND_STEP_SEC = 60;      // 시크릿룸 #집중 방 안에서는 1분마다(방 기록이 늦지 않게)
 const LEVEL_SEC = 3600;             // 서버와 같은 식 — 1시간 = 1레벨
 const END_MIN_SEC = 60;             // 집중이 끝났을 때 이만큼 이상 남았으면 올린다
 const DELTA_MAX = 604800;           // 서버 상한(focus-api.js LIMITS.DELTA_MAX 와 같다)
@@ -42,6 +48,7 @@ const starColorOk = (c) => STAR_PALETTE.some((p) => p[0] === c);
  *   health: { onRecover: (fn: () => void) => unknown },       // API 복귀 알림(shared/api-health.js — 앱 한 벌 TwApi.health)
  *   createLoadState: Function,                                // 받기 틀(shared/load-state.js TwLoadState.createLoadState)
  *   note: (line: string) => unknown,                          // 진단 기록 한 줄(companion.diagNote — 200자에서 잘린다)
+ *   accrualRoom: () => (string|null),                         // 지금 쌓기를 받을 시크릿룸 코드(#집중이 켜진 기능 · 시크릿룸 안) · 아니면 null
  * }} deps */
 function createFocusProgress(deps){
   const focusApi = deps.focusApi;
@@ -52,6 +59,7 @@ function createFocusProgress(deps){
   const note = deps.note;
   const health = deps.health;
   const createLoadState = deps.createLoadState;   // shared/load-state.js
+  const accrualRoom = deps.accrualRoom;
 
   let started = false, quitBound = false;
   let gen = 0;                       // 계정이 바뀌면(reset) 올라간다 — 늦은 답은 자기 gen 과 달라 아무것도 바꾸지 못한다
@@ -60,6 +68,9 @@ function createFocusProgress(deps){
   let pendingRaw = 0;                // 아직 못 올린 초(소수 포함) — 밖에는 정수로(unsentSec)
   let reqSeq = 0, appliedSeq = 0;    // 요청 순번 — 더 나중에 보낸 쪽의 답만 진척을 바꾼다
   let busy = false, again = false, running = null;
+  let outsideRaw = 0;                // pendingRaw 중 방 밖 몫(늘 /v2/me 로) — 방 밖에서 쌓은 초 · 켤 때 되살린 몫
+  let lastRoom = null;               // 앞 초의 accrualRoom() — 방에 들어가는 순간을 알아본다
+  let draining = false;              // 로그아웃 · 앱 끄기 올리기 — 방 밖 몫 뒤 남은 방 몫까지 이어 보낸다
   let failShown = false;             // E-FOCUS-02 를 이미 띄웠다(이어지는 실패는 안 띄움 · 성공하면 풀림)
   let blocked = null;                // 켜는 차례가 시작을 못 했다(app-boot) — 그 까닭을 다시 알리는 함수. [다시 시도] 가 부른다
   let starBusy = false, starAgain = false, starWant = null;   // 별 색 — 보이는 값(starWant)과 서버가 확인한 값(p.starColor)
@@ -123,15 +134,21 @@ function createFocusProgress(deps){
     const g = gen;
     running = (async () => {
       try{
+        let wasOutside;
         do{
           again = false;
-          const sent = Math.min(unsent(), DELTA_MAX);
+          const room = accrualRoom();
+          const outside = Math.floor(outsideRaw);
+          wasOutside = !!room && outside >= 1;                 // 방 안인데 방 밖 몫이 있다 — 그 몫만 /v2/me 로 먼저
+          const to = wasOutside ? null : room;
+          const sent = Math.min(wasOutside ? outside : unsent(), DELTA_MAX);
           if(sent < 1) break;
           const seq = ++reqSeq;
-          const r = await focusApi.accrue(code, sent);
+          const r = await focusApi.accrue(code, sent, to);   // 한 요청은 한 곳으로만
           if(g !== gen) return;
           if(r.status === 'ok'){
             pendingRaw = Math.max(0, pendingRaw - sent);   // 서버가 받아 준 몫이든 아니든 보낸 만큼은 뺀다 — 못 받은 몫은 버린다
+            if(to === null) outsideRaw = Math.max(0, outsideRaw - sent);
             savePending();
             adopt(r.progress, seq);
             failShown = false;
@@ -140,7 +157,7 @@ function createFocusProgress(deps){
             if(!failShown){ failShown = true; notifyError('E-FOCUS-02', r.err); }
             return;   // 미전송분 그대로 · 혼자 다시 보내지 않는다
           }else return;   // stale — 계정이 바뀌는 중이거나 읽기 전
-        }while(again && unsent() > 0);
+        }while(unsent() > 0 && (again || (wasOutside && (draining || roomPart() >= ROOM_SEND_STEP_SEC))));   // 방 밖 몫을 보낸 뒤 방 몫이 칸을 넘었으면 이어서
       }finally{
         if(g === gen){ busy = false; again = false; running = null; }
       }
@@ -149,13 +166,22 @@ function createFocusProgress(deps){
   }
 
   /* 집중한 초 더하기 — 시작 전(계정 칸이 닫힌 때)에는 쌓지 않는다. 올릴 때(위 ①②)가 되면 한 번 */
+  const roomPart = () => Math.max(0, pendingRaw - outsideRaw);
   function addSeconds(sec){
     if(!started || !(sec > 0)) return;
-    const before = pendingRaw;
+    const here = accrualRoom();
+    const entered = !!here && !lastRoom;
+    if(here && lastRoom && here !== lastRoom) outsideRaw = pendingRaw;   // 시크릿룸을 바로 옮겼다 — 앞 방 몫은 새 방 기록에 섞지 않고 /v2/me 로
+    lastRoom = here;
+    const before = pendingRaw, beforeRoom = roomPart();
     pendingRaw += sec;
+    if(!here) outsideRaw += sec;
     savePending();
     if(loadOf() !== 'ready') return;
-    const crossStep = Math.floor(pendingRaw / SEND_STEP_SEC) > Math.floor(before / SEND_STEP_SEC);
+    if(entered && Math.floor(outsideRaw) >= 1){ send(); changed(); return; }   // 방에 들어온 순간 — 방 밖 몫을 /v2/me 로 먼저
+    const crossStep = here
+      ? Math.floor(roomPart() / ROOM_SEND_STEP_SEC) > Math.floor(beforeRoom / ROOM_SEND_STEP_SEC)
+      : Math.floor(pendingRaw / SEND_STEP_SEC) > Math.floor(before / SEND_STEP_SEC);
     const base = p.totalSec;
     const crossLevel = Math.floor((base + pendingRaw) / LEVEL_SEC) > Math.floor((base + before) / LEVEL_SEC);
     if(crossStep || crossLevel) send();
@@ -180,7 +206,8 @@ function createFocusProgress(deps){
   async function flushPending(){
     if(!started) return;
     await settled();
-    await send();
+    draining = true;
+    try{ await send(); }finally{ draining = false; }
   }
   /* 0.13 첫 실행 — 옛 PC 누적의 «올리지 않은 몫» 을 한 번 올린다(first-run-013.js). 받아 주는 양은 서버가 자른다 */
   async function legacyAccrue(sec){
@@ -260,7 +287,7 @@ function createFocusProgress(deps){
   function reset(){
     gen++;
     ls.reset();
-    started = false; p = null; pendingRaw = 0; code = null;
+    started = false; p = null; pendingRaw = 0; outsideRaw = 0; lastRoom = null; code = null;
     busy = false; again = false; running = null;
     failShown = false; starBusy = false; starAgain = false; starWant = null; blocked = null;
     reqSeq = 0; appliedSeq = 0;
@@ -276,6 +303,7 @@ function createFocusProgress(deps){
     code = userCode;
     session.onReset(reset);
     pendingRaw = Math.max(0, Math.floor(parseFloat(focusStore.get(PENDING_KEY)) || 0));
+    outsideRaw = pendingRaw;   // 지난번 PC 칸의 몫 — 어느 방 몫인지 모르니 /v2/me 로
     if(!quitBound){
       quitBound = true;
       addQuitListener(() => { if(started && loadOf() === 'ready' && unsent() >= 1) send(); });   // 기다리지 않는다 — 못 보낸 몫은 계정 칸에 남아 다음 켤 때 보낸다
@@ -298,7 +326,7 @@ function createFocusProgress(deps){
   };
 }
 
-const api = { createFocusProgress, STAR_PALETTE, PENDING_KEY, SEND_STEP_SEC, LEVEL_SEC, END_MIN_SEC };
+const api = { createFocusProgress, STAR_PALETTE, PENDING_KEY, SEND_STEP_SEC, ROOM_SEND_STEP_SEC, LEVEL_SEC, END_MIN_SEC };
 if(typeof window !== 'undefined') window.TwFocusProgress = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
