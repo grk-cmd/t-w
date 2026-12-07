@@ -863,6 +863,21 @@ PRELOAD.push('part-xf.js');
 PRELOAD.push('part-equip.js');
 /* run-boot.js — 🚀 켜는 차례 표. app.js 가 원래 자리에서 createRunBoot 로 만든다. */
 PRELOAD.push('run-boot.js');
+/* PRELOAD 는 손으로 적은 목록이라, html 에서 그 파일의 <script> 줄이 빠져도 여기서 따로 실어 초록이 된다.
+   진짜 앱은 html 이 싣지 않으면 app.js 첫 줄에서 «정의 안 됨» 으로 선다. 그래서 PRELOAD 의 파일마다
+   html 이 app.js 앞에서 classic 스크립트(module · defer · async 아님)로 싣는지 먼저 본다. */
+(function preloadInHtml(){
+  const htmlPath = ['desk-companion-prototype.html', path.join(path.dirname(FILE), 'desk-companion-prototype.html'), path.join('app', 'desk-companion-prototype.html')].find(x => fs.existsSync(x));
+  if (!htmlPath) { say('? 원본 못 찾음 — desk-companion-prototype.html'); process.exit(2); }
+  const html = fs.readFileSync(htmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  /* 태그 전체에서 본다 — type="module" · defer · async 가 src 뒤에 있어도 app.js 보다 늦게 돈다 */
+  const tags = [...html.matchAll(/<script\b([^>]*)>/g)].map(m => ({ attrs: m[1], src: (/\bsrc="([^"]+\.js)"/.exec(m[1]) || [])[1] }))
+    .filter(t => t.src).map(t => ({ mod: /type="module"/.test(t.attrs) || /(?:^|\s)(?:defer|async)(?=\s|=|$)/.test(t.attrs.replace(/\bsrc="[^"]*"/, '')), name: t.src.split('/').pop() }));
+  const iApp = tags.findIndex(t => t.name === 'app.js');
+  const before = new Set(tags.slice(0, iApp < 0 ? 0 : iApp).filter(t => !t.mod).map(t => t.name));
+  const missing = PRELOAD.filter(f => !before.has(path.basename(f)));
+  if (missing.length) failed = failed || { where: 'html', err: new Error('html 이 app.js 앞에서 싣지 않는 파일: ' + missing.join(' · ') + ' (smoke PRELOAD 에는 있다)') };
+})();
 for (const f of PRELOAD) {
   const p = [f, path.join(path.dirname(FILE), f), path.join(path.dirname(FILE), 'admin', f), path.join(path.dirname(FILE), 'parts', 'admin', f)].find(x => fs.existsSync(x));
   if (!p) { say('? 원본 못 찾음 — ' + f); process.exit(2); }
