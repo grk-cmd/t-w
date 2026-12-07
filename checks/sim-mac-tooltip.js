@@ -1,19 +1,19 @@
 /* sim-mac-tooltip.js — 💬 맥 설명 말풍선(shared/mac-tooltip.js) — OS 툴팁이 «항상 위» 앱 창 뒤로 깔리는 맥에서 앱이 직접 그리는가
-   실행:  node sim-mac-tooltip.js   (mac-tooltip.js · desk-companion-prototype.html · smoke.js 가 있는 폴더에서)
+   실행:  node checks/run.js sim-mac-tooltip
    ★ 왜 — 맥 OS 툴팁은 «화면 보호기» 단계(실행 화면 창)보다 낮아 뒤로 깔린다. 대신 그릴 때 title 을 떼어 두는데,
      되돌리지 않으면 설명이 영영 사라지고, 떼지 않으면 OS 툴팁이 같이 떠서(윈도우 · 다른 단계) 두 번 보인다.
    ・1절: isMac · place(커서 옆 · 화면 밖이면 접기) · 2절: 가짜 문서에서 install 을 실제로 — 올림 → title 떼기 → 잠깐 뒤 말풍선 → 내림 → 되돌리기 ·
      자식으로 옮김 · 다른 요소로 · 그 사이 코드가 title 을 새로 씀 · 누르기 · 빈 title · 두 번 걸기
    ・2-2절: 자식 창(방명록 · 디자인) — installChild 는 맥 창에만 · 거는 문서마다 css 한 벌 · 같은 동작
-   ・3절: 배선(맥에서만 스스로 건다 · 싣는 순서 · css 는 모듈 한 곳 · smoke) · 4절: mutation test */
+   ・3절: 싣자마자 맥에서만 스스로 건다(실제로 싣어 본다 · 싣는 순서 · smoke 글자 찾기는 #1221 에서 걷었다) · 4절: mutation test */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'checks/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('mac-tooltip.js') || read('shared/mac-tooltip.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !HTML || !SMOKE) { say('  ? 원본 못 찾음 — mac-tooltip.js · desk-companion-prototype.html · smoke.js'); process.exit(2); }
+const MOD = read('mac-tooltip.js') || read('shared/mac-tooltip.js');
+if (!MOD) { say('  ? 원본 못 찾음, mac-tooltip.js'); process.exit(2); }
 const load = (src) => { const m = { exports: {} }; new Function('module', 'window', 'document', src)(m, undefined, undefined); return m.exports; };
 
 /* 가짜 문서 — closest · contains · dataset · 속성 · 이벤트(캡처) · 타이머 */
@@ -116,12 +116,15 @@ chk(b.childShow && b.childRestore, '  자식 창에서도 같은 동작 — 올�
 chk(b.childWin, '★ 윈도우 창에는 안 건다 — css 도 안 넣고 title 도 그대로(OS 툴팁)');
 chk(b.childNull, '  창이 없으면(열기 실패) 안 건다');
 
-say('\n── 3절: 배선');
-chk(/if\(isMac\(window\.navigator\)\) install\(document, window\);/.test(MOD), '맥에서만 싣자마자 스스로 건다(윈도우는 OS 툴팁 그대로)');
-const iT = HTML.indexOf('<script src="parts/shared/mac-tooltip.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-chk(iT > 0 && iT < iA, '싣는 순서 — app.js 보다 먼저');
-chk(!/#twMacTip\s*\{/.test(HTML), 'css 는 모듈 한 곳 — 메인 HTML 에 같은 규칙을 다시 두지 않는다(자식 창은 메인 style 을 못 본다)');
-chk(SMOKE.indexOf("PRELOAD.push('mac-tooltip.js');") > 0, 'smoke PRELOAD 에 mac-tooltip.js');
+say('\n── 3절: 싣자마자 스스로 건다');
+/* 진짜 window · document 자리에 가짜를 넣고 모듈 글을 그대로 싣는다, 맥이면 걸리고(css 한 벌) 윈도우면 안 걸린다 */
+function selfInstall(src, plat){
+  const D = mkDoc(plat);
+  new Function('module', 'window', 'document', src)(undefined, D.win, D.doc);
+  return D.css().length;
+}
+chk(selfInstall(MOD, 'MacIntel') === 1, '맥에서는 싣자마자 스스로 건다(css 한 벌)');
+chk(selfInstall(MOD, 'Win32') === 0, '윈도우는 걸지 않는다(OS 툴팁 그대로)');
 
 say('\n── 4절: mutation test');
 const b1 = behave(MOD.replace("    if(!cur.hasAttribute('title') && cur.dataset[KEY] != null) cur.setAttribute('title', cur.dataset[KEY]);\n", ''));
@@ -135,6 +138,11 @@ const b4 = behave(MOD.replace("  if(!doc.getElementById(CSS_ID)){", "  if(false)
 chk(!b4.css && !b4.childOn, 'css 를 안 넣으면 «css 한 벌» 이 빨강(자식 창은 말풍선이 모양 없이 그려진다)');
 const b5 = behave(MOD.replace("  if(!win || !isMac(win.navigator)) return false;\n", ''));
 chk(!b5.childWin, '맥 판정을 빼면 2-2절 «윈도우 창에는 안 건다» 가 빨강');
+
+const selfLine = 'if(isMac(window.navigator)) install(document, window);';
+const m6 = MOD.replace(selfLine, 'install(document, window);'), m7 = MOD.replace(selfLine, '');
+chk(m6 !== MOD && selfInstall(m6, 'Win32') === 1, '맥 판정 없이 스스로 걸면 3절 «윈도우는 걸지 않는다» 가 빨강');
+chk(m7 !== MOD && selfInstall(m7, 'MacIntel') === 0, '스스로 거는 줄을 빼면 3절 «맥에서는 건다» 가 빨강');
 
 say(`\n결과: ${pass}·${fail}`);
 process.exit(fail ? 1 : 0);

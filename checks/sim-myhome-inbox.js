@@ -11,24 +11,22 @@
    ・5절: 선물함 — 불러오는 중 → 격자 30칸 · 「⭐ n/20 · 보관 m/30」 · ⭐ 토글 저장 · 상한 · 다시 불러오기 · ⭐ 우클릭 막힘 · 삭제 확인창(#myHomeWin 안)
    ・6절: 친구 목록 — (n/상한) · 비었을 때 · 온라인 / 오프라인 이름순 · 검색(전체 수 그대로 · 찾음 · 없음) · 강조 이스케이프 ·
            시크릿룸 코드 숨김 · 🏠 · 선택 · 놀러 가기 칸 · 삭제 확인 · 검색줄 닫으면 검색어도 비움
-   ・7절: app.js 배선 — 정의는 모듈에만 · 만드는 곳 한 곳 · 원래 자리 · deps 모양 · 빈 껍데기 · 부르는 곳 · html 순서 · 전역 이름
+   (7절 app.js 배선 글자 찾기는 #1221 에서 걷었다, html 순서는 sim-firebase-left · smoke, 남은 정의는 sim-app-wiring, 옛 이름 부름은 sim-global-names 가 본다)
    ・5절 안: 선물함 칸 그림 — 못 받으면 img-retry.js retryOnError 로 한 번 더(표식 twr=1) · 선물이 없으면 안 건다
-   ・8절: mutation test — 모듈 · app.js 글을 조금씩 망가뜨려 2~7절이 잡아내는지(이 검사가 헛돌지 않는지) 스스로 확인
+   ・8절: mutation test, 모듈 글을 조금씩 망가뜨려 2~6절이 잡아내는지(이 검사가 헛돌지 않는지) 스스로 확인
    [실행] myhome-inbox.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기 — 진짜 파일
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
 globalThis.TwImgRetry = require([__dirname, process.cwd()].flatMap(d => ['img-retry.js', 'parts/shared/img-retry.js', 'app/parts/shared/img-retry.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🖼 선물 칸 그림 한 번 더 받기 — 진짜 파일
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 let pass = 0, fail = 0, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['myhome-inbox.js', 'app.js', 'desk-companion-prototype.html', 'myhome-hooks.js', 'inbox-sections.js', 'gift-box.js', 'gift-api.js', 'api-errors.js'];
+const need = ['myhome-inbox.js', 'myhome-hooks.js', 'inbox-sections.js', 'gift-box.js', 'gift-api.js', 'api-errors.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ console.log('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const flush = () => new Promise(r => setImmediate(r));
 
@@ -658,81 +656,12 @@ async function behave(src){
 }
 function mkElSafe(e){ return mkEl('div', e); }
 
-/* 7절 — 글만 본다 */
-function wiring(MI, APP, HTML){
-  say('── 7. app.js 배선');
-  const A = strip(APP);
-  const defs = /^(?:async )?function (renderMyHomeFriendList|renderInbox|renderGiftBox|_giftBoxPaint|_giftStat|_mhAsk|_inboxMerged|_inboxUnreadCount|_refreshFriendTabBadge|_linkifyText|_bindExtLinks|_friendRoomTag|_friendInRoom|_mhFriendSearchToggle|_mhHl|_inboxTimeStr|_inboxTagLabel)\(|^let (_mhSelectedFriend|_friendFilter|_inboxFilter|_inboxOpenId)\b/m;
-  chk(!defs.test(A) && defs.test(MI), '수령함 · 선물함 · 친구 목록 정의는 모듈에만');
-  chk(!/[^.\w$](renderMyHomeFriendList|renderInbox|renderGiftBox|_giftStat|_inboxUnreadCount|_refreshFriendTabBadge|_linkifyText|_bindExtLinks|_friendRoomTag|_friendInRoom|_mhFriendSearchToggle|_inboxTagLabel|_inboxTimeStr|_inboxBcMarkAllRead|_inboxFilter|_inboxOpenId|_friendFilter)\b(?!\s*:|\(\)\{)/.test(A),
-    '  app.js 는 옛 이름을 부르지 않는다(전부 inboxMod.이름)');
-  chk(/window\.TwMyHomeInbox = api/.test(MI) && (A.match(/TwMyHomeInbox\.createMyHomeInbox\(/g) || []).length === 1, '모듈은 window.TwMyHomeInbox · 만드는 곳은 한 곳');
-  const iKey = APP.indexOf("const INBOX_BC_READ_KEY = 'tw.inboxBcRead';"), iVisit = APP.indexOf('const friendVisit = window.TwFriendVisit ?'),
-    iMk = APP.indexOf('TwMyHomeInbox.createMyHomeInbox('), iStrip = APP.indexOf('\nfunction _mhStripHtml('),
-    iHead = APP.indexOf('/* ═══ 📩 수령함 상태 · 안 읽은 수 · 친구 탭 배지 ═══ */'), iSched = APP.indexOf('MhScheduler.createScheduler('),
-    iFHead = APP.indexOf('/* ═══ 👥 마이홈 친구 목록 · Ctrl+F 검색 ═══ */'),
-    iUI = APP.indexOf('/* ═══ 🏠 마이홈 창 버튼 연결(bindMyHomeUI) ═══ */');
-  chk(iSched > 0 && iHead > iSched && iKey > iHead && iStrip > iKey && iFHead > iStrip && iVisit > iFHead && iMk > iVisit && iUI > iMk,
-    '원래 자리 — 수령함 let 은 📩 수령함 상태 머리 아래 · 만드는 줄은 👥 친구 목록 머리 아래(🏠 놀러 가기 연결 바로 다음) · 🏠 마이홈 창 버튼 연결 앞');
-  chk(!/^let (_myInbox|_myInboxReady|_inboxBroadcast)\b/m.test(APP) && /^const mailFeed = TwMailFeed\.createMailFeed\(/m.test(APP) && /^const noticeFeed = TwNoticeFeed\.createNoticeFeed\(/m.test(APP),
-    '  개인 우편 · 공용 소식은 서버가 원본 — app.js 에 let 사본이 없고 우편 한 벌 · 공지 한 판이 들고 있다');
-  const call = (APP.match(/TwMyHomeInbox\.createMyHomeInbox\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = call.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('//'));
-  const want = [
-    /^escHtml: \(\.\.\.a\)=>escHtml\(\.\.\.a\),$/, /^toast: \(\.\.\.a\)=>toast\(\.\.\.a\),$/, /^getMyUserId: \(\.\.\.a\)=>getMyUserId\(\.\.\.a\),$/,
-    /^giftSave: TwGiftSave\.createGiftSave\(\{ fetch: \(\.\.\.a\)=>fetch\(\.\.\.a\), document, URL, setTimeout: \(\.\.\.a\)=>setTimeout\(\.\.\.a\), safeUrl: TwSafeHtml\.safeUrl, now: \(\)=>new Date\(\), notifyFail: e=>TwErrorCodes\.notify\('E-MH-03', e\) \}\),$/,
-    /^mailFeed: mailFeed,$/, /^noticeFeed: noticeFeed,$/, /^INBOX_BC_READ_KEY: INBOX_BC_READ_KEY,$/, /^isAdmin: \(\)=>isAdmin,$/, /^mhScheduler: mhScheduler,$/,
-    /^myHomeFriends: \(\)=>_myHomeFriends,$/, /^friendsNotice: \(\.\.\.a\)=>friendsSubMod\.notice\(\.\.\.a\),$/, /^FRIEND_MAX: FRIEND_MAX,$/, /^friendVisit: friendVisit,$/, /^mhStripHtml: \(\.\.\.a\)=>_mhStripHtml\(\.\.\.a\),$/,
-    /^starFromRemote: \(\.\.\.a\)=>starFromRemote\(\.\.\.a\),$/, /^lvStarBadgeClass: \(\.\.\.a\)=>lvStarBadgeClass\(\.\.\.a\),$/, /^lvStarStr: \(\.\.\.a\)=>lvStarStr\(\.\.\.a\),$/,
-    /^lvBadgeClass: \(\.\.\.a\)=>lvBadgeClass\(\.\.\.a\),$/, /^openFriendHomeView: \(\.\.\.a\)=>openFriendHomeView\(\.\.\.a\),$/, /^renderMhProfileRail: \(\.\.\.a\)=>renderMhProfileRail\(\.\.\.a\),$/,
-    /^twNav: twNav,$/,   // 🎄 편지 알림이 크리스마스 창을 연다
-    /^mallangMod: mallangMod,$/, /^giftBox: giftBoxMod,$/, /^removeFriend: \(\.\.\.a\)=>friendsPortMod\.removeFriend\(\.\.\.a\),$/,
-  ];
-  const bad = want.map((re, i) => re.test(deps[i] || '') ? null : (i + ':' + (deps[i] || '없음'))).filter(Boolean);
-  chk(deps.length === want.length && !bad.length, 'deps 24개(💾 giftSave 는 만든 것을 값으로) — 함수는 화살표 · let 은 읽는 함수 · const 는 값(우편 한 벌 · 공지 한 판 · 말랑이 포함) (' + deps.length + (bad.length ? ' · 어긋남 ' + bad[0] : '') + ')');
-  const iAdm = APP.indexOf('\nlet isAdmin = false;');
-  chk(iAdm > iMk, '  isAdmin 은 만드는 줄보다 뒤에 선언되는 let — 값이면 TDZ');
-  const iSt = APP.indexOf('\nconst mhScheduler = '), iFM = APP.indexOf('\nconst FRIEND_MAX = ');
-  chk(iSt > 0 && iSt < iMk && iFM > 0 && iFM < iMk, '  mhScheduler · FRIEND_MAX · friendVisit 는 만드는 줄보다 앞의 const — 그래서 값');
-  chk(/roomTagOf: \(\.\.\.a\)=>inboxMod\.friendRoomTag\(\.\.\.a\),/.test(A), '🏠 놀러 가기는 방 코드를 inboxMod.friendRoomTag 로 얻는다(부를 때 찾는다)');
-  const rets = ((MI.match(/\nreturn \{([\s\S]*?)\n\};/) || [])[1] || '').split('// 검사용')[0].split('\n').map(s => (s.trim().match(/^(\w+)/) || [])[1]).filter(Boolean);
-  const off = (APP.match(/const INBOX_OFF = \{([\s\S]*?)\};/) || [])[1] || '';
-  const miss = rets.filter(n => !new RegExp('\\b' + n + '(\\(\\)\\{\\}|:)').test(off));
-  chk(!/\bINBOX_OFF\b/.test(APP), '빈 껍데기 INBOX_OFF 없음 — 모듈은 늘 싣는다(가드 걷기 3차)');
-  const uses = ['inboxMod.renderMyHomeFriendList()', 'inboxMod.renderInbox()', 'inboxMod.renderGiftBox(', 'inboxMod.giftStat(', 'inboxMod.inboxTimeStr(', 'inboxMod.inboxTagLabel(',
-    'inboxMod.inboxUnreadCount()', 'inboxMod.refreshFriendTabBadge()', 'inboxMod.markAllRead()', 'inboxMod.linkifyText(', 'inboxMod.bindExtLinks(', 'inboxMod.friendInRoom(',
-    'inboxMod.friendSearchToggle(', 'inboxMod.setInboxFilter(', 'inboxMod.setInboxOpenId(null)', 'inboxMod.setFriendFilter(',
-    'inboxMod.inboxEnter(); inboxMod.retryIfFailed(); inboxMod.renderInbox();', 'inboxMod.setInboxSec(', 'inboxMod.inboxClearRead()'];
-  const retryCalls = (A.match(/inboxMod\.retryIfFailed\(\)/g) || []).length;
-  chk(retryCalls === 2 && /_step\('우편함 다시 받기', \(\)=>\{ if\(overlay\.querySelector\('\.mh-tab\.on'\)\?\.dataset\.tab==='mail'\) inboxMod\.retryIfFailed\(\); \}\);/.test(A), '알림함 다시 받기는 탭 누르기와 마이홈 열기(open) 두 길에서 부른다(알림함 탭이 켜진 채 닫았다 열어도)');
-  const lost = uses.filter(u => A.indexOf(u) < 0);
-  chk(!lost.length, '부르는 곳 — 마이홈 열기 · 버튼 연결 · 공지 팝업 · 스케줄러 · 친구 관리 · 방 초대' + (lost.length ? ' (없음 ' + lost.join(' · ') + ')' : ''));
-  const iC = HTML.indexOf('<script src="parts/chat/chat-window.js"></script>'), iM = HTML.indexOf('<script src="parts/myhome/myhome-inbox.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>'),
-    iV = HTML.indexOf('<script src="parts/room/friend-visit.js"></script>');
-  chk(iC > 0 && iV > 0 && iM > iC && iM > iV && iA > iM, 'html — myhome-inbox.js 를 app.js 보다 먼저(chat-window.js 뒤)');
-  const iS = HTML.indexOf('<script src="parts/myhome/inbox-sections.js"></script>');
-  chk(iS > 0 && iS < iM, '  html — 칸 나누기 규칙(inbox-sections.js)을 myhome-inbox.js 보다 먼저');
-  chk(/const inboxSec = TwInboxSections;/.test(MI) && !/sectionOf\(m\)\s*\{|_src === 'broadcast' && \(t/.test(MI), '  수령함 모듈은 칸 나누기 규칙을 받아 부른다(판단을 다시 쓰지 않는다)');
-  const PG = (HTML.match(/<div id="mhPageMail"[\s\S]*?<!-- 관리자: 브로드캐스트 작성 모달 -->/) || [''])[0];
-  const want2 = ['id="mhInboxRail"', 'data-sec="mail"', 'data-sec="news"', 'id="mhInboxBody"', 'id="mhInboxPane-mail"', 'id="mhInboxPane-news"',
-    'id="mhInboxList"', 'id="mhInboxFoot"', 'id="mhInboxClearRead"', 'id="mhInboxTabs"', 'id="mhNewsList"', 'id="mhNewsView"', 'id="mhNewsFoot" class="mh-ibx-foot"', 'class="admin-only mh-ibx-compose"'];
-  const lost2 = want2.filter(w => PG.indexOf(w) < 0);
-  const foots = PG.match(/<div id="(mhInboxFoot|mhNewsFoot)" class="mh-ibx-foot">[\s\S]*?<\/div>/g) || [];
-  const rail = (PG.match(/<div id="mhInboxRail">[\s\S]*?<\/div>\s*<div id="mhInboxInline">/) || [''])[0];
-  chk(foots.length === 2 && foots.every(f => /class="mh-ibx-readall"[^>]*>전체 읽음</.test(f)) && /id="mhInboxClearRead"/.test(foots[0]) && !/mh-ibx-readall/.test(rail) && (PG.match(/mh-ibx-readall/g) || []).length === 2 && !/mhInboxFootInfo/.test(PG + MI),
-    '★ html — «전체 읽음» 은 우편 · 소식 목록 아래 버튼 줄에 하나씩(왼쪽 메뉴엔 없음) · «읽은 우편 지우기» 는 우편 칸 아래 · «우편 n통» 줄은 없다(안 읽음 수는 왼쪽 메뉴 숫자로)');
-  chk(/document\.querySelectorAll\('#mhPageMail \.mh-ibx-readall'\)\.forEach\(btn=>btn\.addEventListener\('click'/.test(APP), '  두 «전체 읽음» 모두에 같은 처리기를 건다(myhome-ui.js)');
-  chk(!lost2.length && !/data-tag="reward"/.test(PG) && !/data-sec="help"|mhInboxPane-help/.test(PG), 'html — 왼쪽 메뉴 두 칸 · 칸 둘 · 소식 종류(공지 · 업데이트만) · 도움말 칸은 없다(따로 탭)' + (lost2.length ? ' (없음 ' + lost2.join(' · ') + ')' : ''));
-  chk(/TwMyHomeInbox/.test(MI) && !/window\.(MyHomeInbox|Inbox)\s*=/.test(MI), '전역 이름은 Tw 접두사 — 크로미움 내장 전역과 겹치지 않게');
-}
-
-async function runAll(MI, APP, HTML){
+async function runAll(MI){
   try{ await behave(MI); }catch(err){ chk(false, '실행 오류 — ' + (err && err.stack || err).toString().split('\n').slice(0, 3).join(' | ')); }
-  try{ wiring(MI, APP, HTML); }catch(err){ chk(false, '배선 검사 오류 — ' + (err && err.message || err)); }
 }
 
 (async () => {
-  const MI = SRC['myhome-inbox.js'], APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'];
+  const MI = SRC['myhome-inbox.js'];
   say('── 1. 만들 때');
   {
     const win = {};
@@ -743,7 +672,7 @@ async function runAll(MI, APP, HTML){
     chk(e.domCalls === 0 && e.calls.length === 0 && e.store.size === 0 && e.toasts.length === 0, '만들 때 DOM · 서버 · 저장소 · 토스트를 안 건드린다');
     chk(JSON.stringify(m.state()) === '{"selectedFriend":null,"friendFilter":"","inboxSec":"mail","inboxFilter":"all","inboxOpenId":null,"newsOpenId":null}', '상태 초기값 — 선택 없음 · 검색어 없음 · 우편 칸 · 소식 전체 · 펼침 · 고른 글 없음');
   }
-  await runAll(MI, APP, HTML);
+  await runAll(MI);
 
   say('── 8. mutation test');
   const BREAKS = [
@@ -767,8 +696,6 @@ async function runAll(MI, APP, HTML){
     ['MI', "if(feed.status() === feed.STATUS.ERROR && !feed.busy()) feed.refresh({ manual: true });", "if(feed.status() === feed.STATUS.ERROR && !feed.busy()) feed.refresh();", '다시 받기가 manual 이 아님(번호가 안 뜸)'],
     ['MI', "if(feed.status() === feed.STATUS.ERROR && !feed.busy())", "if(feed.status() === feed.STATUS.ERROR)", '받는 중인데 또 부름(busy 확인 빼기)'],
     ['MI', "  _inboxOpenId = null;\n}\n/* 📩 알림함이 눈앞에", "  _inboxOpenId = null; retryIfFailed();\n}\n/* 📩 알림함이 눈앞에", '칸 고르기가 다시 받기까지 함'],
-    ['APP', "_step('우편함 다시 받기', ()=>{ if(overlay.querySelector('.mh-tab.on')?.dataset.tab==='mail') inboxMod.retryIfFailed(); });", '', '창 열기 길에서 알림함 다시 받기를 안 부름'],
-    ['APP', "inboxMod.inboxEnter(); inboxMod.retryIfFailed(); inboxMod.renderInbox();", "inboxMod.inboxEnter(); inboxMod.renderInbox();", '탭 누르기 길에서 알림함 다시 받기를 안 부름'],
     ['MI', "filter(m => m.read).length;   // 확인창에 보일 수", "filter(m => true).length;   // 확인창에 보일 수", '안 읽은 우편까지 센 수를 확인창에 보임'],
     ['MI', "  _mhAsk('읽은 우편 지우기',", "  ({ label:'지우기', run: async ()=>{ await mailFeed.removeRead(); } }).run(); (()=>0)('읽은 우편 지우기',", '확인창 없이 지움'],
     ['MI', "if(!getMyUserId() || mailFeed.clearing()) return;", "if(!getMyUserId()) return;", '지우는 중에도 또 열림'],
@@ -810,21 +737,14 @@ async function runAll(MI, APP, HTML){
     ['MI', 'const online = shown.filter(id=>_myHomeFriends()[id].online).sort(byName);', 'const online = shown.filter(id=>_myHomeFriends()[id].online);', '온라인 친구를 이름순으로 안 둠'],
     ['MI', 'setInboxFilter: (v)=>{ _inboxFilter = v; },', '', 'setInboxFilter 를 안 내놓음'],
     ['MI', "if(typeof window !== 'undefined') window.TwMyHomeInbox = api;", "if(typeof window !== 'undefined') window.MyHomeInbox = api;", '전역 이름에 Tw 가 없음'],
-    ['APP', '  isAdmin: ()=>isAdmin,', '  isAdmin: isAdmin,', 'isAdmin 을 값으로(TDZ)'],
-    ['APP', '  mailFeed: mailFeed,\n  noticeFeed: noticeFeed,', '  mailFeed: ()=>mailFeed,\n  noticeFeed: noticeFeed,', '우편 한 벌을 읽는 함수로(const 값이어야)'],
-    ['APP', 'inboxMod.setFriendFilter(', '_friendFilter = (', '검색 입력이 옛 이름에 씀'],
-    ['APP', 'roomTagOf: (...a)=>inboxMod.friendRoomTag(...a),', 'roomTagOf: f=>f.room,', '놀러 가기가 방 판정을 복사'],
-    ['HTML', '<script src="parts/myhome/myhome-inbox.js"></script>', '', 'html 이 모듈을 안 실음'],
-    ['HTML', '<script src="parts/myhome/inbox-sections.js"></script>', '', 'html 이 칸 나누기 규칙을 안 실음'],
-    ['APP', "inboxMod.inboxEnter(); inboxMod.retryIfFailed(); inboxMod.renderInbox();", 'inboxMod.retryIfFailed(); inboxMod.renderInbox();', '우편함 탭에 들어올 때 처음 칸을 안 고름'],
   ];
   const caught = [];
   for(const [where, from, to, what] of BREAKS){
-    const s = { MI, APP, HTML };
+    const s = { MI };
     if(s[where].indexOf(from) < 0){ chk(false, '깨 볼 글을 못 찾음 — ' + what); continue; }
     s[where] = s[where].split(from).join(to);
     quiet = true; qfail = 0;
-    await runAll(s.MI, s.APP, s.HTML);
+    await runAll(s.MI);
     quiet = false;
     caught.push([what, qfail]);
   }

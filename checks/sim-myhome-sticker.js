@@ -7,9 +7,9 @@
            🔗 링크(취소 · http 아님 거절 · 비우면 없음) · × 삭제(취소 · 편집 중이던 것이면 편집모드도 끝)
    ・4절: 전부 화면 안으로 — 밖에 있는 것만 · 저장 · 안내
    ・5절: 편집모드 · 드래그 · 회전 · 크기 — 편집 표시 · 빈 곳 누르면 끝 · 드래그 이동거리 · 회전 스냅(Shift 15°) · 크기 0.3 ~ 8 · 놓으면 저장
-   ・6절: app.js 배선 — 정의는 모듈에만 · 만드는 곳 한 곳 · 원래 자리 · deps 모양(함수는 화살표 · let 은 읽는 / 쓰는 함수 · const 는 값) ·
-           부르는 곳은 myHomeSticker.이름 · 빈 껍데기 · html 순서 · 전역 이름
-   [실행] myhome-sticker.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   ・7절: 런처에서 창 밖 스티커, 넘친 만큼 · main _modeSize · _mhPadOf 를 실제로 돌린다(창 자리 규칙은 sim-mh-pad-pos)
+   (6절 app.js 배선 · 7절 글자 찾기 줄은 #1221 에서 걷었다, html 순서는 sim-firebase-left · smoke, 남은 정의는 sim-app-wiring)
+   [실행] node checks/run.js sim-myhome-sticker */
 'use strict';
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
@@ -19,12 +19,10 @@ let pass = 0, fail = 0, done = false;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-/* myhome-edit.js — 마이홈 페이지 편집 묶음(앱 FSD 7-2). renderMyHomeStickers 를 감싸 다시 대입하고 [+ 스티커] · 새 스티커 붙이기가 여기서 부른다. */
-const need = ['myhome-sticker.js', 'app.js', 'desk-companion-prototype.html', 'myhome-edit.js', 'myhome-sticker-rules.js'];
+const need = ['myhome-sticker.js', 'app.js', 'myhome-sticker-rules.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['myhome-sticker.js'], EDIT = SRC['myhome-edit.js'];
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+const APP = _joinRenderer(SRC['app.js']), MOD = SRC['myhome-sticker.js'];
 
 /* DOM 칸 — classList · style · 이벤트 · 자식은 진짜 */
 function mkEl(tag, id){
@@ -330,53 +328,6 @@ await sec('── 5-2. 🔒 잠금 · ▲▼ 순서 (관리 창 · 편집모드 
   chk(!('locked' in e.data.stickers.c), '  🔒 — 풀면 칸을 지운다(옛 데이터 모양)');
 });
 
-await sec('── 6. app.js 배선', () => {
-  const code = strip(APP);
-  const defs = /function (openStickerMgr|closeStickerMgr|renderStickerMgr|_mhBringStickerIn|_mhStickerEditStart|_mhStickerEditEnd|_mhStickerEditCloser|_mhBindStickerDrag|_mhBindStickerRotate|_mhBindStickerResize)\(/;
-  chk(!defs.test(code) && defs.test(MOD), '스티커 관리 창 · 편집 · 드래그 · 회전 · 크기 정의는 모듈에만');
-  chk(!/\b(openStickerMgr|closeStickerMgr|renderStickerMgr|_mhStickerEditStart|_mhStickerEditEnd|_mhBindSticker\w+)\b/.test(code), '  app.js 는 옛 이름을 부르지 않는다(myHomeSticker.이름)');
-  chk(/window\.TwMyHomeSticker = api/.test(MOD) && (code.match(/TwMyHomeSticker\.createMyHomeSticker\(/g) || []).length === 1, '모듈은 window.TwMyHomeSticker · 만드는 곳은 한 곳');
-  const iMk = APP.indexOf('TwMyHomeSticker.createMyHomeSticker('), iPrev = APP.indexOf('function renderMyHomeStickers('),
-    iLinks = APP.indexOf('(function bindMyHomeExternalLinks(){'), iPage = APP.indexOf('TwMyHomeEdit.createMyHomeEdit(');
-  chk(iPrev > 0 && iMk > iPrev && iLinks > iMk && iPage > iLinks, '원래 자리 — renderMyHomeStickers 뒤 · 🔗 마이홈 본문 링크 · 마이홈 페이지 편집 묶음(myhome-edit.js 연결) 앞');
-  const call = (APP.match(/TwMyHomeSticker\.createMyHomeSticker\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = call.split('\n').map(s => s.trim()).filter(Boolean);
-  const want = [
-    /^toast: \(\.\.\.a\)=>toast\(\.\.\.a\),$/, /^asyncPrompt: \(\.\.\.a\)=>asyncPrompt\(\.\.\.a\),$/,
-    /^myhomeStore: myhomeStoreMod,$/, /^renderMyHomeStickers: \(\.\.\.a\)=>renderMyHomeStickers\(\.\.\.a\),$/,
-    /^mhStickerOutOfView: \(\.\.\.a\)=>_mhStickerOutOfView\(\.\.\.a\),$/, /^mhClampStickerPos: \(\.\.\.a\)=>_mhClampStickerPos\(\.\.\.a\),$/,
-    /^mhStickerDispSize: \(\.\.\.a\)=>_mhStickerDispSize\(\.\.\.a\),$/, /^mhHomeWinSize: \(\.\.\.a\)=>_mhHomeWinSize\(\.\.\.a\),$/,
-    /^mhStickerTransform: \(\.\.\.a\)=>_mhStickerTransform\(\.\.\.a\),$/, /^mhOpenStickerAnim: \(\.\.\.a\)=>_mhOpenStickerAnim\(\.\.\.a\),$/,
-    /^myHomeData: \(\)=>_myHomeData\(\),$/, /^mhViewingUserId: \(\)=>_mhViewingUserId\(\),$/, /^mhStickerEditSid: \(\)=>_mhStickerEditSid,$/,
-    /^setMhStickerEditSid: \(v\)=>\{ _mhStickerEditSid = v; \},$/, /^setMhStickerDragDist: \(v\)=>\{ _mhStickerDragDist = v; \},$/,
-    /^stickerMax: STICKER_MAX,$/, /^stickerBase: STICKER_BASE,$/, /^stickerRotSnap: STICKER_ROT_SNAP,$/,
-    /^stickerLayer: stickerLayerMod,$/,
-  ];
-  const bad = want.map((re, i) => re.test(deps[i] || '') ? null : (i + ':' + (deps[i] || '없음'))).filter(Boolean);
-  chk(deps.length === want.length && !bad.length, 'deps 19개 — 함수는 화살표 · let 은 읽는 / 쓰는 함수 · const 는 값 (' + deps.length + (bad.length ? ' · 어긋남 ' + bad[0] : '') + ')');
-  /* ★ renderMyHomeStickers 는 이제 편집 묶음이 감싸 다시 대입하지 않는다(삭제 저장은 × 버튼이 상태 주인 removeSticker 를 부른다) — 그래도 화살표로 받는다(app.js 함수가 뒤에서 선언) */
-  chk(!/_setRenderMyHomeStickers\(/.test(strip(EDIT)) && !/setRenderMyHomeStickers/.test(APP) && /myhomeStore(Mod)?\.removeSticker\(sid\)/.test(APP), '  renderMyHomeStickers 감싸기 없음 — × 버튼이 상태 주인 removeSticker 를 부른다');
-  const consts = ['STICKER_MAX', 'STICKER_BASE', 'STICKER_ROT_SNAP'].map(n => APP.indexOf('const ' + n + ' = '));
-  chk(consts.every(i => i > 0 && i < iMk) && !/\bSTICKER_(MAX|BASE|ROT_SNAP)\s*=[^=]/.test(code.replace(/const STICKER_(MAX|BASE|ROT_SNAP) = /g, '')), '  STICKER_* 는 만드는 줄보다 앞 · 다시 대입되지 않는다');
-  chk(/let _mhStickerEditSid = null;/.test(APP) && /let _mhStickerDragDist = 0;/.test(APP) && /if\(sid === _mhStickerEditSid && canEdit\)/.test(APP) && /if\(_mhStickerDragDist>5\) return;/.test(APP), '  두 let 은 app.js 에 남아 renderMyHomeStickers 가 읽는다');
-  const m = strip(MOD);
-  chk(!/[^.\w](_mhStickerEditSid|_mhStickerDragDist)\s*=[^=]/.test(m.replace(/const _mhStickerEditSid = deps\.mhStickerEditSid;/, '')), '모듈은 app.js 의 let 에 직접 쓰지 않는다(쓰는 함수로)');
-  const calls = ['myHomeSticker.close();', 'myHomeSticker.editEnd(); return;', 'myHomeSticker.editStart(sid);', 'myHomeSticker.bindResize(handle, sid);',
-    'myHomeSticker.bindRotate(rot, sid, rotLbl);', 'myHomeSticker.bindDrag(el, sid);', 'myHomeSticker.open();', 'myHomeSticker.render();'];
-  const codeAll = code + '\n' + strip(EDIT);   // [+ 스티커] · 새 스티커 붙이기는 myhome-edit.js 가 부른다
-  chk(calls.every(c => codeAll.includes(c)) && (codeAll.match(/myHomeSticker\.editEnd\(\)/g) || []).length === 2, '부르는 곳 — 마이홈 닫기 · renderMyHomeStickers · [+ 스티커] · 새 스티커 붙이기');
-  const off = (APP.match(/const MYHOME_STICKER_OFF = \{([\s\S]*?)\};/) || [])[1] || '';
-  chk(!/\bMYHOME_STICKER_OFF\b/.test(APP), '빈 껍데기 MYHOME_STICKER_OFF 없음 — 모듈은 늘 싣는다(가드 걷기 3차)');
-  const iP = HTML.indexOf('<script src="parts/focus/pomodoro.js"></script>'), iS = HTML.indexOf('<script src="parts/myhome/myhome-sticker.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iP > 0 && iS > iP && iA > iS, 'html — myhome-sticker.js 를 app.js 앞에 싣는다');
-  chk(/^Tw[A-Z]/.test('TwMyHomeSticker') && !/window\.MyHomeSticker\s*=/.test(MOD), '전역 이름은 Tw 접두사(#103 — 크로미움 내장 전역과 겹치지 않게)');
-  /* 모듈이 없을 때 — 빈 껍데기 줄만 떼어 굴린다 */
-  const wire = (APP.match(/const MYHOME_STICKER_OFF = [\s\S]*?\n\}\);/) || [''])[0];
-  const box = { STICKER_MAX: 5, STICKER_BASE: 40, STICKER_ROT_SNAP: 3 };
-  let got = null; try{ got = vm.runInNewContext(wire + '\nmyHomeSticker;', box); }catch(_){}
-  chk(/^const myHomeSticker = TwMyHomeSticker\.createMyHomeSticker\(\{/m.test(APP), '만드는 줄에 «없으면 빈 껍데기» 가드가 없다 — 모듈이 안 실리면 그 줄에서 멈춘다(가드 걷기 3차)');
-});
-
 await sec('── 7. 런처에서도 창 밖 스티커가 그 자리에 보이게 — 창을 넓힌다 (app.js · main.js 실행)', () => {
   /* 실행 화면은 창이 화면 전체라 마이홈 밖에 걸친 스티커도 보이는데, 런처는 OS 창(MODE_SIZE.myhome 800×580)이
      마이홈(760 폭)보다 조금만 커서 잘렸다. 스티커를 안으로 당기지 않고(꾸미기 그대로) 런처 창을 그만큼 넓힌다. */
@@ -402,19 +353,9 @@ await sec('── 7. 런처에서도 창 밖 스티커가 그 자리에 보이�
   chk(big.x === 260 && big.y === 280, '★ 크게 키운 스티커도 그 크기만큼 (x ' + big.x + ' · y ' + big.y + ')');
   hidden = true;
   chk(JSON.stringify(F.over()) === '{"x":0,"y":0}', '  마이홈 탭이 아니면(스티커 안 그림) 0');
-  // 그리기 · 핸들 — 안으로 당기지 않는다
-  const rd = (APP.match(/function renderMyHomeStickers\(\)\{[\s\S]*?\n\}/) || [''])[0];
-  const rz = (MOD.match(/function _mhBindStickerResize\([\s\S]*?\n\}/) || [''])[0];
-  const rt = (MOD.match(/function _mhBindStickerRotate\([\s\S]*?\n\}/) || [''])[0];
-  chk(/el\.style\.left=\(s\.x\|\|0\)\+'px'; el\.style\.top=\(s\.y\|\|0\)\+'px';/.test(rd) && !/_mhClampStickerPos/.test(rd) && !/_mhClampStickerPos/.test(rz + rt),
-    '★ 그리기 · 크기 · 회전은 안으로 당기지 않는다 — 저장된 자리 그대로');
-  chk((rd.match(/_mhFitWindowSafe\(\)/g) || []).length === 2 && /window\._mhFitWindow\(\)/.test(rz) && /window\._mhFitWindow\(\)/.test(rt),
-    '★ 다시 그릴 때(두 갈래) · 크기 · 회전 핸들을 놓을 때 창 크기를 다시 맞춘다');
-  chk(/const extra = \(mode === 'myhome' && mhOn\) \? _mhStickerOverhang\(\) : null;/.test(APP) && /companion\.setConfigMode\(config, mode, extra\)/.test(APP),
-    '  런처 마이홈일 때만 넘친 만큼을 같이 보낸다(같은 크기를 쓰는 로비에는 안 보낸다 — sim-lobby-window)');
   // main.js — 받은 만큼 양쪽으로 넓히고 마이홈을 제자리에
-  const MAIN = read('main.js'), PRE = read('preload.js');
-  if(!MAIN || !PRE){ chk(false, 'main.js · preload.js 를 찾았다'); return; }
+  const MAIN = read('main.js');
+  if(!MAIN){ chk(false, 'main.js 를 찾았다'); return; }
   const ms = (MAIN.match(/function _modeSize\(mode\)\{[\s\S]*?\n\}/) || [''])[0], po = (MAIN.match(/function _mhPadOf\(v\)\{[\s\S]*?\n\}/) || [''])[0];
   const mx = (MAIN.match(/const MH_PAD_MAX = (\d+);/) || [])[1];
   const G = vm.runInNewContext('const MODE_SIZE = { launcher:{w:380,h:680}, myhome:{w:800,h:580} }; let uiZoom = 1; let _mhPad = { x: 0, y: 0 }; const MH_PAD_MAX = ' + mx + ';\n'
@@ -426,10 +367,6 @@ await sec('── 7. 런처에서도 창 밖 스티커가 그 자리에 보이�
   chk(s1.w === 860 && s1.h === 620 && s2.w === 380 && s3.w === 1290, '★ main _modeSize — 마이홈만 양쪽으로 넓힌다 · 줌도 곱한다 (' + s1.w + '×' + s1.h + ' · 줌 150% ' + s3.w + ')');
   chk(JSON.stringify(G.po({ x: 12.2, y: -5 })) === '{"x":13,"y":0}' && G.po({ x: 99999 }).x === +mx && JSON.stringify(G.po(null)) === '{"x":0,"y":0}' && JSON.stringify(G.po({ x: 'a' })) === '{"x":0,"y":0}',
     '  받은 값 — 올림 · 음수 · 이상한 값은 0 · 상한 ' + mx + ' · 옛 렌더러(없음)는 0');
-  chk(/ipcMain\.on\('companion:setConfigMode', \(e, isConfig, mode, extra\) =>/.test(MAIN) && /_mhPad = _mhPadOf\(extra\);/.test(MAIN)
-    && MAIN.includes('remembered = MhPadPos.placeOf(remembered, padDip);'),
-    '★ 여백만큼 창 좌상단을 옮겨 마이홈이 제자리에 있다(자리 규칙은 sim-mh-pad-pos)');
-  chk(/setConfigMode\(isConfig, mode, extra\) \{\s*ipcRenderer\.send\('companion:setConfigMode', !!isConfig, mode \|\| 'launcher', extra \|\| null\);/.test(PRE), '  preload 가 셋째 인자를 넘긴다');
 });
 
 say('');

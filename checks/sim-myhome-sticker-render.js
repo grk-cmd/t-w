@@ -3,7 +3,7 @@
    ・2절: 그리기 — 순서대로 요소 · 이미지는 허용된 주소만 · 이모지 기본 ⭐ · 애니 · 크기 · 투명도 · 변형 · 편집 중 · 링크
    ・3b절: 링크 — 주소(http · https)면 누르면 열고, 글이면 title 로만 보인다(열기에 안 넘김)
    ・3절: 편집 가능이면 ×(상태 주인 removeSticker → 다시 그림 — 저장은 상태 주인) · ✨ · 핸들 · 각도 · 못 하면 없음 · 우클릭
-   ・5절: 연결 — 읽는 함수 · 옛 자리 · 감싸 다시 대입 · 그린 뒤 알림 없음
+   (5절 연결 글자 찾기는 #1221 에서 걷었다, html 순서는 sim-firebase-left · smoke, 남은 정의는 sim-app-wiring 이 본다)
    ・6절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -11,10 +11,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const stripC = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-const depPairs = (APP, mod, glob, create) => { const m = APP.match(new RegExp('const ' + mod + ' = ' + glob + '\\.' + create + '\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')); return m ? m[1].split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(x => [x[1], x[2]]) : null; };
-const SRC = read('myhome/myhome-sticker-render.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), RULES = read('myhome/myhome-sticker-rules.js');
-if(!SRC || !APP || !HTML || !RULES){ say('  ? 원본 못 찾음'); process.exit(2); }
+const SRC = read('myhome/myhome-sticker-render.js'), RULES = read('myhome/myhome-sticker-rules.js');
+if(!SRC || !RULES){ say('  ? 원본 못 찾음'); process.exit(2); }
 const REAL_RULES = (() => { const w = {}; new Function('window', 'module', RULES)(w, undefined); return w.TwMyHomeStickerRules; })();   // 링크 판정은 진짜 규칙으로
 function mkEl(tag){
   const cl = new Set();
@@ -124,16 +122,6 @@ say('§3b 링크');
   chk(D.title === '이름표  (우클릭: 편집)' && !D.classList.contains('linked'), '  편집 가능이면 글 뒤에 우클릭 편집 문구');
   b = mk({ data: { d: { link: 'HTTP://A.B' } } }); b.mod.renderMyHomeStickers(); D = kids(b)[0];
   chk(D.classList.contains('linked') && typeof D._l.click === 'function', '  대문자 HTTP:// 도 주소(누르면 열림)');
-}
-say('§5 연결');
-{
-  const iM = HTML.indexOf('<script src="parts/myhome/myhome-sticker-render.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-  chk(iM > 0 && iA > iM, 'html — myhome-sticker-render.js 를 app.js 보다 먼저 싣는다');
-  const code = stripC(APP);
-  const pairs = depPairs(APP, 'stickerRenderMod', 'TwMyHomeStickerRender', 'createMyHomeStickerRender');
-  const get = (k) => (pairs.find(p => p[0] === k) || [])[1];
-  chk(!!pairs && pairs.length === 5 && get('myHomeSticker') === '()=>myHomeSticker' && get('myhomeStore') === 'myhomeStoreMod' && get('mhPageMod') === 'mhPageMod' && get('mhStLayoutMod') === 'mhStLayoutMod' && get('stickerLayer') === 'stickerLayerMod', '★ deps 다섯 — 스티커 보이기 stickerLayer · myHomeSticker 는 읽는 함수(뒤에서 만들어짐) · 상태 주인 myhomeStore · 나머지는 값');
-  chk(!/function renderMyHomeStickers\b/.test(code) && (code.match(/stickerRenderMod\.renderMyHomeStickers\(\.\.\.a\)/g) || []).length >= 4 && !/onStickersRendered|stickerRenderMod\.onRendered/.test(code) && !/setRenderMyHomeStickers|getRenderMyHomeStickers/.test(code), '본문이 app.js 에 안 남고 부르는 자리는 그대로 부른다(감싸 다시 대입 · 그린 뒤 알림 없음)');
 }
 say('§6 mutation test');
 {

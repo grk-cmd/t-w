@@ -8,7 +8,7 @@
           말랑이 칸은 D7-3 부터 칸 상태 주인(mallang-store.js — 진짜 모듈 · 가짜 서버 경로)으로 받는다 — 받는 줄이 getMallangImgs 대신 fetchMine · fetchOf 다.
           선물(받은 선물 · 치움 · 지우기 · 봤음 · 보내기 창)은 아직 옛 길이라 줄이 D7-2 그대로다(칸 상태 주인 검사는 sim-mallang-store.js).
    ・3절: 프리미엄 — deps premiumOn 이 폴더 · 보내기 창을 정한다(window._premiumOn 을 읽지 않는다)
-   ・4절: 배선 — app.js 는 만드는 줄 하나(수령함 · 창 · 친구 홈 구경보다 먼저 · deps 6 — 칸 상태 주인은 그보다 먼저) · 세 모듈은 deps mallangMod · window._mallang* 없음 · html · smoke 순서
+   (4절 배선 글자 찾기는 #1221 에서 걷었다, 만드는 차례 · html 순서는 smoke 가 실제로 싣고 돌려 보고, 전역 이름 · typeof 가드는 sim-global-names · sim-typeof-guards 가 본다)
    ・5절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -23,13 +23,8 @@ const pick = (names) => names.map(read).find(Boolean);
 const P = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f, 'apps/desktop/app/parts/' + dir + '/' + f];
 const SRC = {
   ML: pick(P('mallang.js', 'myhome')), STORE: pick(P('mallang-store.js', 'myhome')), BOX: pick(P('gift-box.js', 'myhome')), GIFT: pick(P('gift-api.js', 'myhome')), AE: pick(P('api-errors.js', 'shared')), SAFE: pick(P('safe-html.js', 'shared')), RETRY: pick(P('img-retry.js', 'shared')),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js', 'apps/desktop/app/parts/app.js']),
-  UI: pick(P('myhome-ui.js', 'myhome')), VISIT: pick(P('myhome-visit.js', 'myhome')), INBOX: pick(P('myhome-inbox.js', 'myhome')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html', 'apps/desktop/app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js', 'checks/smoke.js']),
 };
 for(const k of Object.keys(SRC)) if(!SRC[k]){ say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const flush = () => new Promise(r => setImmediate(r));
 const EXPORTS = ['onOpen', 'onClose', 'applyVisit', 'reset', 'openGift'];
 
@@ -253,9 +248,6 @@ const GOLDEN = [
     chk(!unkBroke.log.includes('told 확인 중'), '  mutation test — «모름» 갈래를 빼면 모르는 사람에게 «전용이에요»(빨강)');
   }
 
-  say('── 4. 배선');
-  wiring(SRC, true);
-
   say('── 5. mutation test');
   {
     const brk = async (name, src, o) => { const r = await drive(src, o || { premium: true }); return goldOf(r.log) !== GOLDEN; };
@@ -307,15 +299,6 @@ const GOLDEN = [
       try{ const e = mkEnv(SRC.ML.replace('    openGift,                      // 🎁 보내기 창', '    // 🎁 보내기 창'), {}); threw = JSON.stringify(Object.keys(e.m)) !== JSON.stringify(EXPORTS); }catch(_){ threw = true; }
       chk(threw, '내놓는 이름이 빠지면 빨강');
     }
-    const w = (patch) => { const s = Object.assign({}, SRC, patch); return !wiring(s, false); };
-    const iMk = SRC.APP.indexOf('\nconst mallangMod = TwMallang.createMallang(');
-    const block = SRC.APP.slice(iMk, SRC.APP.indexOf('\n});', iMk) + 4);
-    const late = SRC.APP.replace(block, '').replace('\nconst mhStateMod = ', block + '\nconst mhStateMod = ');
-    chk(w({ APP: late }), '만드는 줄이 수령함 · 창보다 뒤로 가면 빨강(값으로 넘기면 TDZ)');
-    chk(w({ INBOX: SRC.INBOX.replace('mallangMod.openGift(fid', 'window._mallangOpenGift(fid') }), 'window._mallang* 고리가 다시 생기면 빨강');
-    chk(w({ ML: SRC.ML.replace('function hasLicense(){ return !!premiumOn(); }', 'function hasLicense(){ return !!window._premiumOn(); }') }), '전역 프리미엄 읽기가 글에 다시 생기면 빨강');
-    chk(w({ HTML: SRC.HTML.replace(/<script src="parts\/myhome\/mallang\.js"><\/script>[^\n]*\n/, '').replace('<script src="parts/myhome/myhome-desktop.js"></script>', '<script src="parts/myhome/mallang.js"></script>\n<script src="parts/myhome/myhome-desktop.js"></script>') }), 'html 에서 app.js 뒤로 가면 빨강');
-    chk(w({ VISIT: SRC.VISIT.replace('Promise.resolve(mallangMod.applyVisit(', 'if(mallangMod) Promise.resolve(mallangMod.applyVisit(').replace("    Promise.resolve(mallangMod.applyVisit", "    if(typeof mallangMod.applyVisit === 'function') Promise.resolve(mallangMod.applyVisit") }), '«있으면 부르기» 가드가 생기면 빨강');
   }
 
   say((fail ? '✗' : '✓') + ' 통과 ' + pass + ' · 실패 ' + fail);
@@ -328,31 +311,3 @@ function goldOf(log){ return log.map(l => l.split(todayStr()).join('<오늘>')).
 function firstDiff(a, b){ const x = a.split('\n'), y = b.split('\n'); for(let i = 0; i < Math.max(x.length, y.length); i++) if(x[i] !== y[i]) return (i + 1) + '번째 «' + (x[i] || '없음') + '» ≠ «' + (y[i] || '없음') + '»'; return ''; }
 
 /* 4절 판정 — quiet 면 결과만 돌려준다(mutation test) */
-function wiring(S, loud){
-  let ok = true;
-  const t = (c, msg) => { if(!c) ok = false; if(loud) chk(c, msg); };
-  const A = strip(S.APP);
-  const iMk = A.indexOf('const mallangMod = TwMallang.createMallang(');
-  t((A.match(/TwMallang\.createMallang\(/g) || []).length === 1 && iMk > 0, 'app.js 가 만드는 곳은 한 곳(const mallangMod)');
-  const call = (S.APP.match(/const mallangMod = TwMallang\.createMallang\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = call.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('//'));
-  t(JSON.stringify(deps) === JSON.stringify(['toast: (...a)=>toast(...a),', 'getMyUserId: (...a)=>getMyUserId(...a),', 'premiumOn: (...a)=>_premiumOn(...a),', 'premiumBlocked: (...a)=>acctStateMod.premiumBlocked(...a),', 'mallangStore: mallangStoreMod,', 'giftBox: giftBoxMod,']),
-    '  deps 6 — toast · getMyUserId · premiumOn(_premiumOn) · premiumBlocked(모르면 «확인 중») · mallangStore(칸 상태 주인) · giftBox(선물 상태 주인) — 함수는 화살표');
-  const iSt = A.indexOf('const mallangStoreMod = TwMallangStore.createMallangStore(');
-  t(iSt > 0 && iSt < iMk, '  칸 상태 주인(mallangStoreMod)을 말랑이 화면보다 먼저 만든다');
-  const users = ['TwMyHomeInbox.createMyHomeInbox(', 'TwMyHomeUi.createMyHomeUi(', 'TwMyHomeVisit.createMyHomeVisit('];
-  t(users.every(u => { const i = A.indexOf(u); return i > iMk && /\n  mallangMod: mallangMod,\n/.test(A.slice(i, A.indexOf('\n});', i) + 1)); }),
-    '  수령함 · 마이홈 창 · 친구 홈 구경보다 먼저 만들고 셋 다 값으로 넘긴다(mallangMod: mallangMod)');
-  t(!/_mallang[A-Z]\w*/.test(strip(S.ML)) && !/window\._premiumOn/.test(strip(S.ML)) && /const premiumOn = deps\.premiumOn;/.test(S.ML), 'mallang.js — window 고리 · 전역 프리미엄 읽기 없음 · premiumOn 은 deps');
-  t(![S.APP, S.UI, S.VISIT, S.INBOX].some(x => /_mallang[A-Z]\w*/.test(strip(x))) && !/window\._premiumOn\s*=/.test(A), '  app.js · 세 모듈에 window._mallang* 없음 · window._premiumOn 을 걸지 않음');
-  const used = { UI: ['mallangMod.onOpen(', 'mallangMod.onClose()'], VISIT: ['mallangMod.applyVisit('],
-    INBOX: ['mallangMod.openGift('] };
-  t(Object.keys(used).every(k => /\nconst mallangMod = deps\.mallangMod;/.test(S[k]) && used[k].every(u => strip(S[k]).includes(u))), '  세 모듈은 deps.mallangMod 를 받아 부른다');
-  t(![S.UI, S.VISIT, S.INBOX].some(x => /typeof\s+mallangMod|if\(mallangMod\)|mallangMod\s*&&/.test(strip(x))), '  «있으면 부르기» 가드 없음');
-  const H = S.HTML.replace(/<!--[\s\S]*?-->/g, '');
-  const at = (f) => H.indexOf('<script src="parts/' + f + '"');
-  t(at('shared/safe-html.js') > 0 && at('shared/img-retry.js') > 0 && at('myhome/mallang.js') > at('shared/img-retry.js') && at('myhome/mallang.js') > at('shared/safe-html.js') && at('myhome/mallang.js') < at('app.js') && H.split('parts/myhome/mallang.js').length === 2,
-    'html — mallang.js 는 safe-html.js · img-retry.js 뒤 · app.js 앞(한 번)');
-  t(/PRELOAD\.push\('mallang\.js'\)/.test(S.SMOKE), 'smoke.js PRELOAD 에 mallang.js');
-  return ok;
-}
