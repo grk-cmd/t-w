@@ -132,6 +132,13 @@ async function judge(S){
     const eb = load(LIB).editBody(7, chal({ pendingGoal: { kind: 'TIME', hours: 1 }, pendingPhase: 'WEEKDAY' }));
     chk(eb.version === 7 && !('days' in eb) && !('rewards' in eb) && !('today' in eb) && !('weekdayStartedOn' in eb) && !('pendingFrom' in eb) && eb.pendingPhase === 'WEEKDAY' && eb.autoNext === true && eb.weekdayGoal.hours === 2, '한 벌 본문 — 고치는 칸만(기록 · 보상 · 시작일은 서버가 정함)');
     chk(load(LIB).editBody(1, chal()).pendingPhase === null, '  다음 날 목표가 없으면 단계도 null');
+    const multi = { kind: 'FOCUS', hours: 3, app: 'win:a.exe', label: 'a', apps: [{ key: 'win:a.exe', label: 'a' }, { key: 'mobile:*', label: '폰·태블릿' }], all: true };
+    const rd = load(LIB).challengeOf(chal({ weekdayGoal: multi, pendingGoal: Object.assign({}, multi, { all: undefined }), pendingPhase: 'WEEKDAY' }));
+    chk(JSON.stringify(rd.weekdayGoal) === JSON.stringify(multi), '🎯 집중 목표의 apps · all 은 읽을 때 그대로 둔다(서버 v0.3.6 모양)');
+    const ebm = load(LIB).editBody(8, rd);
+    chk(JSON.stringify(ebm.weekdayGoal) === JSON.stringify(multi) && ebm.pendingGoal.apps.length === 2, '  PUT 본문도 apps · all 을 그대로 싣는다(자동 · 포기처럼 다른 칸만 고쳐도 서버의 apps · all 이 지워지지 않는다)');
+    const old = load(LIB).editBody(9, load(LIB).challengeOf(chal({ weekdayGoal: { kind: 'FOCUS', hours: 2, app: 'win:a.exe', label: 'a' } })));
+    chk(JSON.stringify(old.weekdayGoal) === JSON.stringify({ kind: 'FOCUS', hours: 2, app: 'win:a.exe', label: 'a' }), '  옛 모양(앱 하나)은 칸을 더하지 않고 그대로');
 
     const sc = mk(LIB, Object.assign(ROUTES(), { 'POST /v2/me/focus/challenges/today': apiErr(409, 'FOCUS_CHALLENGE_NOT_STARTED'), ['POST ' + W + '/rewards/WEEKDAY_EARLY']: apiErr(409, 'FOCUS_REWARD_NOT_YET'), ['PUT ' + W]: apiErr(409, 'CONCURRENT_UPDATE') }));
     await sc.m.fetchChallenge('ME01', '2026-W46');
@@ -172,6 +179,7 @@ async function runAll(){
     ['저장 메서드 틀림', S.API.replace("authed.put(PATHS.challenge(isoWeek)", "authed.post(PATHS.challenge(isoWeek)"), 'PUT'],
     ['프리미엄 갈래를 지움', S.API.replace("PREMIUM_REQUIRED: KIND.PREMIUM,", ""), 'premium'],
     ['모양 틀림을 통과시킴', S.API.replace("version === undefined || !today || !rewards", "version === undefined || !rewards"), '모양'],
+    ['목표를 옛 칸만 남겨 읽음', S.API.replace("const goal = (g) => isObj(g) && typeof g.kind === 'string' ? g : null;", "const goal = (g) => isObj(g) && typeof g.kind === 'string' ? { kind: g.kind, hours: g.hours, app: g.app, label: g.label } : null;"), 'apps · all'],
     ['서버가 정할 칸을 본문에 실음', S.API.replace("    version,\n    weekdayGoal: g(o.weekdayGoal)", "    version, days: o.days,\n    weekdayGoal: g(o.weekdayGoal)"), '고치는 칸만'],
   ];
   for(const [name, src, what] of breaks){

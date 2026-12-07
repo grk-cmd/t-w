@@ -8,10 +8,10 @@
    ・4절: 서버 경로 — 진짜 focus-level.js 를 가짜 deps 위에서 돌린다(D5-5). realtime mobileFocus{on} → 켜짐 · at 이 4시간 넘음 → 꺼짐(서버 시각) ·
           계정 바뀜 뒤 신호 → 무시 · 키 만들기 · 끊기는 진척을 받은 뒤에만 부르고(읽기 전이면 요청 0 · E-FOCUS-08 · 09) · 실패 → 번호 · 키 유지 ·
           성공 → 계정 칸 tw.mobileKey · 끊기 → 키 지움 · 단추 잠금 · 늦은 답 버림 · 옛 { u, k } 칸 읽기 · 쉬는 중이면 «마지막 신호» 한 줄(lastSignalText).
-   ・5절: 규칙 — mobileKeys 읽기 금지 · state 쓰기 = 주인 또는 (key 일치 + live 있음) · 방 mobile ≤ 40.
+   (옛 0.12 규칙 mobileKeys · mobileLink · 방 mobile 을 보던 5절은 #1221 에서 걷었다. 0.13 은 서버가 키를 다룬다)
    ・6절: 화면 — 📱 칸이 #fsTabApp 안 · #fsSlotHint 뒤 · QR 창 베젤 radius · 클릭 목록 두 곳 · QR 라이브러리가 로컬 파일 ·
           새 클래스에 fly 없음 · 키는 주소의 # 뒤 · 안내 페이지.
-   [실행] app.js · desk-companion-prototype.html · firebase-init.js · firebase-database-rules.json 이 있는 폴더에서(run.js 가 맞춰 준다). */
+   [실행] app.js · desk-companion-prototype.html · firebase-init.js 가 있는 폴더에서(run.js 가 맞춰 준다). */
 'use strict';
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -21,8 +21,8 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 /* 찾던 함수가 없으면(개명·삭제) 도중에 멈춘다 — 멈춘 것도 빨강으로 센다(판정 줄은 남긴다). */
 process.on('uncaughtException', (e) => { fail++; say('  ✗ 판정 도중 멈춤 — 찾던 함수·글자가 없다(개명·삭제?): ' + (e && e.message)); say(`\n✗ 통과 ${pass} · 실패 ${fail}`); process.exit(1); });
 const read = (...fs_) => { for(const f of fs_){ try{ return fs.readFileSync(f, 'utf8'); }catch(_){} } return null; };
-const SRC = _joinRenderer(read('app.js')), HTML = read('desk-companion-prototype.html'), FBI = read('firebase-init.js'), RULES = read('firebase-database-rules.json');
-if(!SRC || !HTML || !FBI || !RULES){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html · firebase-init.js · firebase-database-rules.json'); process.exit(2); }
+const SRC = _joinRenderer(read('app.js')), HTML = read('desk-companion-prototype.html'), FBI = read('firebase-init.js');
+if(!SRC || !HTML || !FBI){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html · firebase-init.js'); process.exit(2); }
 const GATE = read('focus-gate.js', path.join('app', 'parts', 'focus', 'focus-gate.js'));
 if(!GATE){ say('  ? 원본 못 찾음 — focus-gate.js'); process.exit(2); }
 const QRLIB = read('vendor/qrcode.js', path.join('app', 'vendor', 'qrcode.js'), path.join('..', 'app', 'vendor', 'qrcode.js'));
@@ -65,7 +65,7 @@ say('── 1. 판정 합치기 (_applyActiveAppState 를 실제로 돌린다)')
       function focusWindowMs(){ return 1500; }
       function addFocusSeconds(d){ env.added += d; }
       /* 👑 달성표는 weekly-challenge.js 모듈(앱 FSD 2번) — app.js 는 weeklyChal.focusTick · setKeyPlatform 으로 부른다 */
-      const weeklyChal = { focusTick(s, d){ env.chal += d; }, setKeyPlatform(v){ env.plat = v; } };
+      const weeklyChal = { focusTick(s, d){ env.chal += d; env.chalPc = s; }, setKeyPlatform(v){ env.plat = v; } };
       const focusProgressMod = { focusEnded(){} };   // 집중 끝남 알림(서버 올리기) — 이 검사는 보지 않는다(sim-figure-mode · sim-focus-progress)
       let _focusLastTick = performance.now(), _focusWasActive = false, _focusAccruedLast = false, _selfAppActive = false;
       const focusGate = (function(){ const window = {}; ${GATE}\n; return window.TwFocusGate; })();
@@ -83,7 +83,7 @@ say('── 1. 판정 합치기 (_applyActiveAppState 를 실제로 돌린다)')
     chk(g.gate === false && g.was === true, '폰 켜짐 → focusGateSleep=false · _focusWasActive=true (PC 는 등록 안 된 앱)');
     E.now += 1000; A.apply(NOT_REG);
     chk(Math.abs(E.added - 1) < 1e-6, '폰 켜짐 → PC 입력이 없어도 1초가 쌓인다 (notFocusingNow 건너뜀)');
-    chk(E.chal === 0, '🎯집중(달성표)에는 안 들어간다 (§6-3 · exe 기준)');
+    chk(E.chal > 0 && E.chalPc === null, '🎯집중(달성표)에는 PC 상태 없이(null) 넘긴다: 폰 키를 고른 목표만 센다(weekly-challenge.js _chalFocusCounts)');
     chk(A.label() === 'Procreate', '방에 싣는 이름 = 앱 이름'); }
   // (b) 폰 꺼짐 — 예전과 동일
   { const c = mk(), A = c.api, E = c.env;
@@ -105,7 +105,7 @@ say('── 1. 판정 합치기 (_applyActiveAppState 를 실제로 돌린다)')
   { const c = mk(), A = c.api, E = c.env;
     A.setKey(null); A.setMob({ on:true, app:'Procreate', since:E.srv - 60000, seen:true }); A.setAct(0);
     A.apply(NOT_REG); E.now += 1000; A.apply(NOT_REG); const g = A.get();
-    chk(g.gate === false && g.was === false && E.added === 0, '★ 폰을 연결하지 않은 PC — 잠들지는 않지만(게이트 열림) 폰 시간은 안 쌓는다(연결한 PC 한 곳에서만)');
+    chk(g.gate === false && g.was === false && E.added === 0 && E.chal === 0, '★ 폰을 연결하지 않은 PC: 잠들지는 않지만(게이트 열림) 폰 시간은 안 쌓는다(연결한 PC 한 곳에서만 · 달성표도)');
     chk(A.label() === 'Procreate', '  방에 싣는 이름은 그대로(어느 PC 에서든 «폰 사용 중» 으로 보인다)');
     E.srv = null;
     vm.runInContext('_mobileKey = "KEYKEYKEYKEYKEYKEYKEYKEY";', c); E.now += 1000; A.apply(NOT_REG); E.now += 1000; A.apply(NOT_REG);
@@ -116,7 +116,7 @@ say('── 1. 판정 합치기 (_applyActiveAppState 를 실제로 돌린다)')
     chk(A.get().gate === false, '피규어 모드 분기는 그대로'); }
   }
   const ap = strip(grabFn('_applyActiveAppState') || '');
-  chk(/weeklyChal\.focusTick\(state, dt\)/.test(ap) && /!pcNotFocusing\) weeklyChal\.focusTick/.test(ap), '달성표는 PC 입력 기준(pcNotFocusing)을 본다');
+  chk(/weeklyChal\.focusTick\(pcNotFocusing \? null : state, dt\)/.test(ap) && /\(!pcNotFocusing \|\| mobHere\)\) weeklyChal\.focusTick/.test(ap), '달성표는 PC 입력 기준(pcNotFocusing) · 폰은 이 PC 가 셀 때(mobHere)만');
 }
 
 say('── 2. 곁가지');
@@ -311,23 +311,6 @@ say('── 4. 서버 경로 (focus-level.js 를 돌린다)');
     const ak = (SRC.match(/const ACCOUNT_LOCAL_KEYS = \(\)=>\[([\s\S]*?)\n\];/) || [])[1] || '';
     chk(!/MOBILE_KEY|tw\.mobileKey/.test(ak), '  로그아웃 목록 밖(키는 계정 칸에 있다 — 계정을 바꾸면 안 보인다)');
   }
-}
-
-say('── 5. 규칙');
-{
-  let R = null; try{ R = JSON.parse(RULES).rules; }catch(_){}
-  chk(!!R, '규칙 파일이 JSON');
-  const K = R && R.mobileKeys && R.mobileKeys.$userId, L = R && R.mobileLink && R.mobileLink.$userId;
-  chk(!!K && K['.read'] === false, 'mobileKeys 읽기 금지 (users/* 는 공개 읽기라 최상위에 둔다)');
-  chk(!!K && /userAuth/.test(K['.write']) && /\[A-Z2-9\]\{24\}/.test(K['.validate']), 'mobileKeys 쓰기 = 주인 · 24자 모양');
-  const S = L && L.state;
-  chk(!!S && /newData\.child\('key'\)\.val\(\) === root\.child\('mobileKeys\/'\+\$userId\)\.val\(\)/.test(S['.write'])
-          && /root\.child\('mobileLink\/'\+\$userId\+'\/live'\)\.exists\(\)/.test(S['.write']), 'state 쓰기 — key 일치 + live 있음(PC 가 꺼지면 거절)');
-  chk(!!S && S.app && /length <= 40/.test(S.app['.validate']) && S.on && /isBoolean/.test(S.on['.validate']) && S.$other && S.$other['.validate'] === false, 'state 검증 — on bool · app ≤40 · 다른 칸 거부');
-  chk(!!L && L.live && /userAuth/.test(L.live['.write']), 'live 쓰기 = 주인');
-  chk(!!L && /userAuth/.test(L['.read']), 'mobileLink 읽기 = 주인');
-  const M = R && R.rooms && R.rooms.$room && R.rooms.$room.$memberId;
-  chk(!!M && /newData\.child\('mobile'\)\.val\(\)\.length <= 40/.test(M['.validate']), '방 멤버 mobile ≤ 40');
 }
 
 say('── 6. 화면');

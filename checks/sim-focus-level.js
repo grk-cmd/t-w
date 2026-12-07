@@ -21,7 +21,7 @@ const FN_DEPS = ["onFocusAdded","addFocusToday","findMySeat","getMyUserId","noti
 const VAL_DEPS = ["progress","FOCUS_CYCLE_CAP","FOCUS_CYCLE_SEC","FOCUS_LEVEL_CAP_HOURS","Presence","focusApi","focusStore"];
 const GET_DEPS = ["_focusTotalStarted","_acctDetached","_focusSessionSec","wdDraftDef"];
 const SET_DEPS = ["setFocusSessionSec"];
-const EXPORTS = ["STAR_PALETTE","_mobileBubbleText","_mobileCleanApp","_mobileCountsHere","_mobileOn","_mobileRoomLabel","startMobile","_seatMobileApp","addFocusSeconds","focusCycleOf","formatHMS","getFocusLevel","shownFocusLevel","levelGate","tellLevelUnknown","LEVEL_FAILED_TEXT","LEVEL_LOADING_TEXT","getStarColor","lvStarStr","myFocusShow","myStarOut","setStarColor","starFromRemote"];
+const EXPORTS = ["STAR_PALETTE","_mobileBubbleText","_mobileCleanApp","_mobileCountsHere","_mobileChalState","_mobileOn","_mobileRoomLabel","startMobile","_seatMobileApp","addFocusSeconds","focusCycleOf","formatHMS","getFocusLevel","shownFocusLevel","levelGate","tellLevelUnknown","LEVEL_FAILED_TEXT","LEVEL_LOADING_TEXT","getStarColor","lvStarStr","myFocusShow","myStarOut","setStarColor","starFromRemote"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */

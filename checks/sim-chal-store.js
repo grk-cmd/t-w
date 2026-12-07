@@ -109,6 +109,29 @@ async function judge(S){
     chk(P.serverGoal('focus', { key: 'win:x.exe', label: 'x', hours: 99 }, 'wd').hours === 12 && P.serverGoal('repeat', { text: '  t ', times: 0, gap: 20 }, 'wd').times === 1, '범위를 자른다(서버 상한과 같은 값)');
     chk(P.sameGoal({ kind: 'FOCUS', hours: 1, app: 'a', label: 'b', text: null }, { label: 'b', app: 'a', hours: 1, kind: 'FOCUS' }), '목표 견주기는 키 순서 · 빈 칸을 보지 않는다');
   }
+  {
+    /* 🎯 여러 앱 · 전체 · 폰: 서버 v0.3.6 ChallengeGoal.Focus 모양: apps ≤ 8 · 첫째 = app · label · 겹친 key 거절 · apps 가 비면 all 이 참이어야 함 */
+    const one = P.serverGoal('focus', { key: 'win:a.exe', label: 'a', hours: 2 }, 'wd');
+    chk(JSON.stringify(one) === JSON.stringify({ kind: 'FOCUS', hours: 2, app: 'win:a.exe', label: 'a' }), '🎯 앱 하나는 옛 모양 그대로(apps · all 칸 없음 · 0.13 앱의 sameGoal 과 같게)');
+    chk(JSON.stringify(P.serverGoal('focus', { keys: ['win:a.exe'], labels: ['a'], key: 'win:a.exe', label: 'a', hours: 2 }, 'wd')) === JSON.stringify(one), '  여러 개 모양(keys)이어도 하나면 옛 모양');
+    const many = P.serverGoal('focus', { keys: ['mobile:*', 'win:a.exe', 'win:b.exe', 'win:a.exe'], labels: ['폰·태블릿', 'a', 'b', 'a2'], hours: 3 }, 'wd');
+    chk(JSON.stringify(many) === JSON.stringify({ kind: 'FOCUS', hours: 3, app: 'win:a.exe', label: 'a', apps: [{ key: 'win:a.exe', label: 'a' }, { key: 'win:b.exe', label: 'b' }, { key: 'mobile:*', label: '폰·태블릿' }] }),
+      '여러 개: apps(겹친 key 하나로 · PC 앱 먼저 · 폰 앱 뒤) · 첫째 앱이 app · label(0.13 앱은 app 하나로 센다)');
+    const all = P.serverGoal('focus', { all: true, keys: ['win:a.exe'], labels: ['a'], hours: 1 }, 'wd');
+    chk(all.all === true && all.apps.length === 1 && all.app === 'win:a.exe', '전체: all: true · 고른 그때 PC 목록을 apps 에(옛 기기용)');
+    const none = P.serverGoal('focus', { all: true, keys: [], labels: [], hours: 1 }, 'wd');
+    chk(none.all === true && Array.isArray(none.apps) && none.apps.length === 0 && none.app === '', '  등록한 PC 앱이 없어도 전체는 빈 apps + all(서버가 받는 모양)');
+    const big = P.serverGoal('focus', { all: true, keys: ['win:1', 'win:2', 'win:3', 'win:4', 'win:5', 'win:6', 'win:7', 'win:8', 'mobile:*'], labels: [], hours: 1 }, 'wd');
+    chk(big.apps.length === P.FOCUS_APPS.APPS_MAX && big.apps[big.apps.length - 1].key === 'mobile:*' && P.FOCUS_APPS.APPS_MAX === 8, '  상한(8 · 서버 APPS_MAX)을 넘으면 PC 사본을 줄이고 폰 앱은 남긴다');
+    chk(P.serverGoal('focus', { keys: ['win:' + 'x'.repeat(120)], labels: ['y'.repeat(60)], hours: 1 }, 'wd').app.length === 100 && P.serverGoal('focus', { keys: ['win:a'], labels: ['y'.repeat(60)], hours: 1 }, 'wd').label.length === 40, '  키 100자 · 이름 40자로 자른다(서버 상한)');
+    const back = P.uiGoal(many, 'wd').cfg;
+    chk(JSON.stringify(back.keys) === JSON.stringify(['win:a.exe', 'win:b.exe', 'mobile:*']) && back.labels[2] === '폰·태블릿' && back.key === 'win:a.exe' && !('all' in back), '서버 → 화면: apps 가 keys · labels 로(같은 차례)');
+    chk(P.sameGoal(P.serverGoal('focus', back, 'wd'), many) && P.sameGoal(P.serverGoal('focus', P.uiGoal(all, 'wd').cfg, 'wd'), all) && P.sameGoal(P.serverGoal('focus', P.uiGoal(one, 'wd').cfg, 'wd'), one), '  왕복(화면 → 서버 → 화면 → 서버)이 같은 목표: [수정] 에서 안 바꾼 목표를 다음 날 목표로 걸지 않는다');
+    const oldUi = P.uiGoal({ kind: 'FOCUS', hours: 2, app: 'win:a.exe', label: 'a' }, 'wd').cfg;
+    chk(!('keys' in oldUi) && !('all' in oldUi) && oldUi.key === 'win:a.exe', '옛 모양(apps · all 없음)은 앱 하나로 읽는다(0.13 앱이 저장한 목표)');
+    chk(P.uiGoal({ kind: 'FOCUS', hours: 2, app: '', label: '', apps: [], all: true }, 'wd').cfg.all === true && P.uiGoal({ kind: 'FOCUS', hours: 2, app: 'a', label: 'a', all: false }, 'wd').cfg.all === undefined, '  all 은 true 일 때만 켠다');
+    chk(P.isMobileKey('mobile:Procreate') && !P.isMobileKey('win:mobile.exe') && P.FOCUS_APPS.ALL_COUNTS_MOBILE === false, '폰 키: mobile: 접두사 · «전체» 는 폰을 세지 않는다(기본값 · 주인 확인 전)');
+  }
 
   say('── 2. 시작 · 받기');
   W = world(S);
@@ -454,6 +477,11 @@ async function judge(S){
     ["const settle = /_SETTLE$/.test(slot);", "const settle = false;", '정산 받아도 짝 선지급 칸을 안 닫음'],
     ["if(!rec || rec.day !== d.day){ rec = freshRec(d.day);", "if(!rec){ rec = freshRec(d.day);", '날이 바뀌어도 어제 진행을 씀'],
     ["if(load !== 'ready' || !week) return { ok: false, reason: load };\n      const w = week, d = draftOf(w);", "const w = week, d = draftOf(w);", '줄에서 받기 전 검사를 지움'],
+    ["if(all || picks.length > 1) g.apps = picks;", "", '🎯 여러 앱 · 전체를 서버에 안 보냄'],
+    ["return out.filter((p) => !isMobileKey(p.key)).slice(0, FOCUS_APPS.APPS_MAX - mob.length).concat(mob);", "return out.slice(0, FOCUS_APPS.APPS_MAX);", '🎯 PC 앱 먼저 · 폰 앱을 남기는 차례를 지움'],
+    ["if(!key || seen.has(key)) return;", "if(!key) return;", '🎯 겹친 key 를 그대로 보냄(서버가 거절)'],
+    ["if(g.all === true) cfg.all = true;", "", '🎯 서버의 all 을 읽지 않음'],
+    ["ALL_COUNTS_MOBILE: false", "ALL_COUNTS_MOBILE: true", '🎯 «전체» 가 폰도 셈(기본값 바뀜)'],
   ];
   let total = 0, caught = 0;
   quiet = true;
