@@ -1,12 +1,12 @@
 /*
  * 방 설정(제목 · 최대 인원 · 방장 닉네임 · 공개)과 방 만들기 창 검사 — 모듈을 그대로 불러 돌린다.
- * 1. banned-words.js 판정(두 길로 실림 · 상한이 규칙과 같다)  2. room-settings.js(순수)  3. 범위가 규칙과 같다
+ * 1. banned-words.js 판정(두 길로 실림)  2. room-settings.js(순수)
  * 4. room-create-ui.js(가짜 DOM)  5. room-entry doCreateRoomInChannel  6. firebase-init 쓰기(setRoomChannel · claimHostIfVacant · claimEmptyRoom)
  * 7. remote-config bannedWords  8. mutation test
+ * (옛 0.12 규칙 config/bannedWords · rooms/$room/_meta 와 상한을 견주던 줄 · 3절은 #1221 에서 걷었다)
  * 설계: docs/ROOM_LOBBY.md 1 · 2.1 · 5.2
  */
 'use strict';
-const { stripReadGate } = require('./sim-rules-src.js');
 const fs = require('fs');
 const path = require('path');
 let pass = 0, fail = 0;
@@ -15,7 +15,6 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
 const BW_APP = need('banned-words.js');
 const RS_SRC = need('room-settings.js'), UI_SRC = need('room-create-ui.js'), RE_SRC = need('room-entry.js'), FI = need('firebase-init.js');
-const RULES = JSON.parse(need('firebase-database-rules.json')).rules;
 const RCM = require(path.resolve('remote-config.js'));
 
 function takeFn(src, head){
@@ -51,11 +50,6 @@ say('── 1. banned-words.js — 금칙어 판정');
   chk(BW.hasBannedWord('조용히 그림만 그려요', L) === false, '  금칙어 없으면 통과');
   chk(BW.hasBannedWord('나쁜말', []) === false && BW.hasBannedWord('', L) === false, '  목록이 비었거나 제목이 비면 걸지 않는다');
   chk(BW.hasBannedWord('나.쁜 말1', L) === BWN.hasBannedWord('나.쁜 말1', BWN.cleanBannedList(['나쁜말'])), '  두 길의 판정이 같다');
-  const B = RULES.config.bannedWords;
-  chk(B && /admins/.test(B['.write']) && JSON.parse(stripReadGate(need('firebase-database-rules.json'))).rules.config.bannedWords['.read'] === true && /<= 20/.test(B.$i['.validate']), 'config/bannedWords — 관리자만 쓰고 누구나 읽는다(옛 앱 읽기 막기 조건만) · 낱말 20자');
-  chk(B['.validate'] === 'newData.hasChildren()', '  목록(자식 있음)만 받는다 — 글 하나를 통째로 넣지 못하게');
-  const keyRe = new RegExp(B.$i['.validate'].match(/\$i\.matches\(\/(.+?)\/\)/)[1]);
-  chk(keyRe.test(String(BW.BANNED_MAX - 1)) && !keyRe.test(String(BW.BANNED_MAX)) && keyRe.test('0') && !keyRe.test('00'), '★ 칸 번호 0 ~ BANNED_MAX-1 만 — 규칙 상한이 판정 상한(' + BW.BANNED_MAX + ')과 같다(넘는 낱말이 저장만 되고 안 걸리지 않게)');
 }
 
 say('── 2. room-settings.js — 순수 규칙');
@@ -80,14 +74,6 @@ say('── 2. room-settings.js — 순수 규칙');
     '★ 정원을 모르면 최대 인원은 2 ~ 50 안의 정수만 그대로 · 아니면 null(칸을 싣지 않아 서버 기본값 — 2 로 줄이지 않는다)');
   chk(RS.hostNameOf('  새벽작업러 ') === '새벽작업러' && RS.hostNameOf('가'.repeat(25)).length === 20, '방장 닉네임: 공백 걷고 20자까지');
   chk(RS.hostNameOf('') === null && RS.hostNameOf('   ') === null && RS.hostNameOf(null) === null, '  비면 null(칸을 쓰지 않는다)');
-}
-
-say('── 3. 범위가 규칙과 같다');
-{
-  const M = RULES.rooms.$room._meta;
-  chk(RS.TITLE_MAX === 20 && M.title['.validate'].includes('<= ' + RS.TITLE_MAX), '제목 길이(20) — 규칙 · 앱이 같다');
-  chk(RS.HOST_NAME_MAX === 20 && M.hostName['.validate'].includes('<= ' + RS.HOST_NAME_MAX), '방장 닉네임 길이(20)');
-  chk(RS.ROOM_MAX_MIN === 2 && RS.ROOM_MAX_MAX === 50 && M.max['.validate'].includes('>= ' + RS.ROOM_MAX_MIN) && M.max['.validate'].includes('<= ' + RS.ROOM_MAX_MAX), '최대 인원 범위(2~50)');
 }
 
 say('── 4. room-create-ui.js — 가짜 DOM');
@@ -281,7 +267,7 @@ say('── 7. remote-config — 금칙어 원문');
   chk(JSON.stringify(st.bannedWords()) === '["나쁜말","욕"]', '  글자 칸만 · 20자까지(규칙과 같다)');
   st.apply({ room: { bannedWords: ['가', '나'] } }, false);
   chk(JSON.stringify(st.bannedWords()) === '["가","나"]' && RCM.KEYS.includes('bannedWords'), '  서버 /v2/config 의 room.bannedWords 를 받는다');
-  chk(RCM.BANNED_WORD_LEN_MAX === 20 && RULES.config.bannedWords.$i['.validate'].includes('<= 20'), '  길이 상한이 규칙과 같다');
+  chk(RCM.BANNED_WORD_LEN_MAX === 20, '  길이 상한 20');
   chk(RCM.BANNED_WORDS_MAX === BW.BANNED_MAX, '★ 줄 수 상한이 판정(BANNED_MAX)과 같다 — 넘는 낱말을 받아 놓고 판정에서 버리지 않게');
 }
 
