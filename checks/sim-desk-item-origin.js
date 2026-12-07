@@ -5,14 +5,15 @@
    ・2절: createDeskItemOrigin — 아이템마다 따로 · 덮어쓰기(장착 → 저장값 복원) · 크기는 그대로 ·
           적힌 게 없으면 0 · 다른 아이템을 골라도 유지 · clear
    ・3절: 편집 한 바퀴 흉내 — 불러온 아이템 · 새로 놓은 아이템 · 옮긴 뒤 초기화 · 닫으면 사라짐
-   [실행] desk-item-origin.js 가 있는 폴더에서. */
+   ・5절: html 로드 순서(모듈이 없으면 앱이 null 로 받아 조용히 꺼진다)
+   [실행] desk-item-origin.js · desk-companion-prototype.html 이 있는 폴더에서. */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['desk-item-origin.js'];
+const need = ['desk-item-origin.js', 'desk-companion-prototype.html'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const win = {};
@@ -69,6 +70,13 @@ say('── 3. 편집 한 바퀴 흉내');
   S.clear();
   S.resetXf(mug, mug.userData.adj);
   chk(same(mug.userData.adj, { x: 0, y: 0, z: 0, rot: 0, scale: 0.6 }), '생성기를 닫은 뒤엔 남지 않는다(0 으로 돌아감)');
+}
+
+say('── 5. html');
+{
+  const H = SRC['desk-companion-prototype.html'];
+  const a = H.indexOf('<script src="parts/creator/desk-item-origin.js"></script>'), b = H.indexOf('<script src="parts/app.js"></script>');
+  chk(a > 0 && b > a, 'html 이 desk-item-origin.js 를 app.js 앞에 싣는다');
 }
 
 say(`\n결과: ${pass} 통과 · ${fail} 실패`);

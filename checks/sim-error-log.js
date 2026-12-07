@@ -2,7 +2,7 @@
    [왜] 오류가 진단 기록에 섞이거나(에러코드 알림) 아예 안 남아(화면의 잡히지 않은 오류 · console.error) 제보로 받을 길이 없었다.
    ・1절: main 쪽 error-log.js — 한 줄 모양 · 홈 폴더 ~ · 줄바꿈 한 줄로 · 길이 상한 · 몰아치면 거르고 «n번 더» · 시간이 지나면 다시 · 파일 회전 · 쓰기 실패 삼킴
    ・2절: 화면 쪽 error-report.js — 잡히지 않은 오류 · 처리 안 된 Promise · console.error / warn(원래 출력은 그대로) · 에러코드 알림은 다시 안 보냄 · 같은 줄 10초 · 보내다 난 오류로 되돌아 들어오지 않음
-   ・3절: IPC · main 은 메인 창이 보낸 오류만 · 렌더러가 보낼 수 있는 종류(ERROR · WARN · CODE)만 받는다 · 3-2절: 설치 목록(package.json files)
+   ・3절: main 은 uncaughtExceptionMonitor 로 적기만 한다 · IPC 는 메인 창이 보낸 오류만 · 렌더러가 보낼 수 있는 종류(ERROR · WARN · CODE)만 받는다 · 3-2절: 설치 목록(package.json files)
    ・4절: mutation test
    [실행] 러너 스테이징(평평한 폴더) 또는 checks/ 에서. */
 'use strict';
@@ -165,7 +165,11 @@ chk(b.code, '  에러코드 알림이 찍는 console.warn(«[오류] E-…») �
 chk(b.same, '  같은 줄은 10초 안에 한 번만 보낸다');
 chk(b.loop, '  보내다 난 오류가 되돌아 들어오지 않는다');
 
-say('── 3. IPC');
+say('── 3. main 오류 기록 · IPC');
+const mainOk = (m) => /const _errorLog = createErrorLog\(\{ fs, path, dir: \(\) => app\.getPath\('userData'\), version: app\.getVersion\(\), home: require\('os'\)\.homedir\(\) \}\);/.test(m)
+  && /process\.on\('uncaughtExceptionMonitor', \(err, origin\) => \{ _errorLog\.write\('CRASH', 'main ' \+ origin, err\); \}\);/.test(m)
+  && !/process\.on\('uncaughtException',/.test(m);
+chk(mainOk(MAIN), "★ main — 오류 기록을 만들고 uncaughtExceptionMonitor 로 적기만 한다(원래 처리는 그대로 · uncaughtException 을 새로 안 건다)");
 const ipcOk = (m) => /const RENDERER_ERROR_KINDS = \['ERROR', 'WARN', 'CODE'\];/.test(m)
   && /ipcMain\.on\('companion:errorLog', \(e, p\) => \{\n\s*if\(!mainWindow \|\| mainWindow\.isDestroyed\(\) \|\| e\.sender !== mainWindow\.webContents\) return;\n\s*if\(!p \|\| typeof p !== 'object' \|\| !RENDERER_ERROR_KINDS\.includes\(p\.kind\)\) return;/.test(m);
 chk(ipcOk(MAIN), '★ IPC — 메인 창이 보낸 것만 · 렌더러가 보낼 수 있는 종류(ERROR · WARN · CODE)만(CRASH 는 main 만)');
@@ -183,6 +187,7 @@ chk(!behaveMask(HM.replace("'(?<![\\\\w.\\\\-])/(?:Users|home)/' + SEG, 'g'", "'
 chk(!behaveLog(LOG.replace('if(r.n >= REPEAT_MAX){ r.skipped++; return false; }', '')).storm, '몰아칠 때 거르기를 빼면 위 1절 «3번까지만» 이 빨강');
 chk(!behaveRep(REP.replace("if(typeof args[0] === 'string' && args[0].indexOf(CODE_PREFIX) === 0) return;", '')).code, '에러코드 경고 건너뛰기를 빼면 위 2절이 빨강');
 chk(!behaveRep(REP.replace('if(busy) return;', '')).loop, '되돌아 들어오기 막기를 빼면 위 2절이 빨강');
+chk(!mainOk(MAIN.replace("process.on('uncaughtExceptionMonitor'", "process.on('uncaughtException'")), 'uncaughtException 을 걸면(원래 오류 창이 사라짐) 위 3절 ★ 가 빨강');
 chk(!ipcOk(MAIN.replace("const RENDERER_ERROR_KINDS = ['ERROR', 'WARN', 'CODE'];", "const RENDERER_ERROR_KINDS = ['ERROR', 'WARN', 'CODE', 'CRASH'];")), '렌더러가 CRASH 를 보낼 수 있게 하면 위 3절이 빨강');
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

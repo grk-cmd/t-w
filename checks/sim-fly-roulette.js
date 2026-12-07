@@ -97,7 +97,7 @@ say('── 4. 투게더룸 🎲 도 룰렛');
 say('── 5. 🎟️ 하루 6번 — 룰렛 · 🎲 각각 (개정 76)');
 {
   const TAKE = grabFn('_dailyPlayTake'), DAY = grabFn('_dailyPlayDay');
-  chk(!!TAKE && !!DAY, '_dailyPlayTake · _dailyPlayDay 가 있다');
+  chk(!!TAKE && !!DAY && /const DAILY_PLAY_MAX = 6;/.test(SRC), '_dailyPlayTake · 상수 6');
   const mk = (store, ymd) => {
     const ls = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
     const D = function(){ return { getFullYear: () => ymd[0], getMonth: () => ymd[1] - 1, getDate: () => ymd[2] }; };

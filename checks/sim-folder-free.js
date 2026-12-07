@@ -7,14 +7,15 @@
           창이 어느 길로 닫혀도 배치 모드가 남지 않음(2026-10-09 #74 뒤 통합 시험에서 발견)
    ⚠️ 실제 화면은 2026-10-09 헤드리스 크로미움에서 확인했다(실제 앱 페이지 — 북마크 · 말랑이 폴더를 끌어 옮김 ·
      배치 중 클릭으로 안 열림 · [완료] 뒤 열림 · 창 크기를 바꿔도 비율 그대로 · 처음 자리로 · 페이지 오류 0).
-   [실행] folder-free.js 가 있는 폴더에서. */
+   ・4절: html — 스크립트 순서(folder-free.js 를 myhome-desktop.js 앞에 · 없으면 조용히 꺼진다)
+   [실행] folder-free.js · desk-companion-prototype.html 이 있는 폴더에서. */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['folder-free.js'];
+const need = ['folder-free.js', 'desk-companion-prototype.html'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 
@@ -155,6 +156,14 @@ sec('── 2-b. Esc · 마이홈 닫기', () => {
   chk(saved.length === 2, '안 옮기고 닫히면 저장하지 않는다');
   delete win.MutationObserver;
   chk(ff.watchHost({}, () => true) === false, 'MutationObserver 가 없는 곳에서도 던지지 않는다');
+});
+
+sec('── 4. html', () => {
+  const H = SRC['desk-companion-prototype.html'];
+  const iF = H.indexOf('<script src="parts/myhome/folder-free.js">'), iM = H.indexOf('<script src="parts/myhome/myhome-desktop.js">');
+  chk(iF > 0 && iF < iM, 'folder-free.js 를 myhome-desktop.js 앞에 싣는다');
+  const iO = H.indexOf('id="myHomeOverlay"'), iR = H.indexOf('id="mhRoomPreview"');
+  chk(iO > 0 && iO < iR, '#mhRoomPreview 가 #myHomeOverlay 안에 있다(지켜볼 창이 먼저 있다)');
 });
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

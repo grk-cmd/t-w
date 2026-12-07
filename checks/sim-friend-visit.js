@@ -2,7 +2,8 @@
    실행:  node sim-friend-visit.js   (러너 스테이징 또는 저장소 루트에서)
    ★ 왜 이 검사가 있는가 — 누르기 한 번에 지금 방에서 나가 다른 방으로 옮겨진다. 묻지 않고 가거나, 같은 방인데 나갔다 들어오거나,
      창을 띄운 사이 친구가 떠난 옛 코드로 가면 안 된다. 시크릿룸은 코드가 안 보이니 누를 칸도 없어야 한다.
-   ・1절: 판정 · 창 — 가짜 DOM 위에서 실제로 돌린다(묻기 · 같은 방 · 코드 없음 · 취소 · 놀러 가기 · 그 사이 나감 · 나가고 이동) */
+   ・1절: 판정 · 창 — 가짜 DOM 위에서 실제로 돌린다(묻기 · 같은 방 · 코드 없음 · 취소 · 놀러 가기 · 그 사이 나감 · 나가고 이동)
+   ・2절: html 순서(friend-visit.js 를 app.js 앞에 · 없으면 조용히 꺼진다) */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기(이름 없음 → «이름 없음») — 진짜 파일
 const fs = require('fs');
@@ -12,8 +13,8 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 /* 📩 수령함 · 💝 선물함 · 👥 마이홈 친구 목록은 parts/myhome/myhome-inbox.js 로 옮겼다(앱 FSD 15번) — 렌더러 쪽 한 벌 = app.js + 그 파일.
    ⚠️ 그 파일이 없으면 «못 찾음» 으로 멈춘다 — app.js 만 보고 빨개지거나 초록인 척하지 않게. */
-const MOD = read('friend-visit.js');
-if (!MOD) { say('  ? 원본 못 찾음 — friend-visit.js'); process.exit(2); }
+const MOD = read('friend-visit.js'), HTML = read('desk-companion-prototype.html');
+if (!MOD || !HTML) { say('  ? 원본 못 찾음 — friend-visit.js · desk-companion-prototype.html'); process.exit(2); }
 
 say('── 1. 판정 · 창 (실행)');
 const win = {};
@@ -127,6 +128,10 @@ const tick = () => new Promise(r => setTimeout(r, 0));
     F2.ask('f1', { code:'SCRT-ABCD', name:'비밀' });
     chk(/방을 나갔어요/.test(env2.toasts[0] || ''), '  mutation test — 시크릿룸 초대 코드를 안 쓰면 «방을 나갔어요» 로 빨강');
   }
+
+  say('── 2. html');
+  const iMod = HTML.indexOf('parts/room/friend-visit.js'), iApp = HTML.indexOf('parts/app.js"');
+  chk(iMod > 0 && iApp > iMod, 'friend-visit.js 를 app.js 보다 먼저 싣는다');
 
   say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 묻고 가고, 같은 방 · 떠난 방은 안 간다'));
   process.exit(fail ? 1 : 0);
