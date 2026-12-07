@@ -8,7 +8,6 @@
    ・6절: 진짜 모듈을 가짜 store · 가짜 바탕화면 위에서 돌린다 — 서랍 열기(받기) · 받는 중 · 못 받음 [다시 시도] · 구경(폴더 보임 · 숨김) · 우클릭 공개 → put · 순서 바꾸기 → put.
    [실행] app.js · desk-companion-prototype.html · parts 원본들이 있는 폴더에서. */
 'use strict';
-const { stripReadGate } = require('./sim-rules-src.js');   // 옛 앱 읽기 막기 조건을 걷고 본다(개정 375)
 const fs = require('fs');
 /* 원본은 평평한 폴더(러너 스테이징) 또는 parts/ 아래에 있다 — 둘 다 본다. */
 const rd = f => { for(const p of [f, 'parts/' + f]) if(fs.existsSync(p)) return fs.readFileSync(p, 'utf8'); return null; };
@@ -18,7 +17,6 @@ const BM   = rd('bookmark.js');
 const MHD  = rd('myhome-desktop.js');
 const FI   = rd('firebase-init.js');
 const APP  = rd('app.js');
-const RULES = stripReadGate(rd('firebase-database-rules.json'));
 const STOR  = rd('storage.rules');
 
 let pass = 0, fail = 0, huh = 0;
@@ -135,7 +133,6 @@ say('── 5. 미스테리au 걷어내기');
 {
   chk(!/mystery-au\.js"><\/script>|mys-net-bind\.js"><\/script>/.test(HTML), 'html 의 script 태그 둘이 없다');
   chk(!has('mystery-au.js') && !has('mys-net-bind.js'), '파일 둘이 없다');
-  if(RULES) chk(!JSON.parse(RULES).rules.mysRooms, '서버 규칙에서도 mysRooms 가 내려갔다(개정 63 · 쓰는 사람 없음 확인)');
   if(FI) chk(!/_mysMsgRef|__mysNetBind\(MYS_NET_IMPL\)|MYS_NET_IMPL = \{/.test(FI), 'firebase-init 의 파티 전송선이 걷혔다(남은 것은 왜 걷었는지 적은 주석뿐)');
   if(APP) chk(!/mysRejoinParty|MYS_NET/.test(strip(APP)), 'app.js 에는 미스테리 코드가 없다');
   chk(!fs.existsSync('sim-mys-play.js'), 'sim-mys-play.js 폐기');

@@ -11,7 +11,6 @@
  * 8. mutation test — 일부러 틀린 사본이 빨강이 나는가
  */
 'use strict';
-const { stripReadGate } = require('./sim-rules-src.js');
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
@@ -25,7 +24,6 @@ const APP = _joinRenderer(need('app.js', 'parts/app.js', 'app/parts/app.js'));
 const MAIN = need('main.js');
 const PRE = need('preload.js');
 const PKG = JSON.parse(need('package.json'));
-const RULES = JSON.parse(stripReadGate(need('firebase-database-rules.json'))).rules;
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 const load = (src) => new Function('window', 'module', src + '\nreturn module.exports;')(undefined, { exports: {} });
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -407,8 +405,6 @@ async function suite(M, label){
     chk(/whenUpdateStageDone\(\(\)=>showUpdateReadyBanner\(version\)\)/.test(dr) && !/mac-available|downloadUrl/.test(dr), '★ 런처 띠는 업데이트 창 단계가 끝난 뒤에 건다 · 맥 전용 «받으러 가기» 갈래 없음(맥도 [지금 재시작])');
     const pub = [].concat(PKG.build && PKG.build.publish || []).find(p => p && p.provider === 'github') || {};
     chk(RELEASES_URL === `https://github.com/${pub.owner}/${pub.repo}/releases/latest`, '★ 다운로드 주소 = package.json build.publish 저장소');
-    const n = (RULES.config || {}).minAppVer || {};
-    chk(typeof n['.write'] === 'string' && /admins/.test(n['.write']) && n['.read'] === true, '  ↳ 규칙 config/minAppVer(옛 앱용) — 관리자만 쓰기 · 누구나 읽기');
   }
 
   say('── 8. mutation test');

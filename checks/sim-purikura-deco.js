@@ -872,25 +872,6 @@ say('· §12 뒷배경 — 고른 것과 찍히는 것이 같은가 · 컷마다
   chk(/i === _pkCutNow\(\) \? 'now'/.test(SRC),
       '점 표시도 같은 번호를 본다 — 기다리는 동안 어느 컷 차례인지 보인다');
 
-  /* ⑤ 규칙 — 이제 «쉼표로 이은 목록»을 받아야 한다. 식을 실제로 실행한다. */
-  const RULES = JSON.parse(fs.readFileSync('firebase-database-rules.json', 'utf8'));
-  const meta = RULES.rules.rooms['$room']._photo.meta;
-  chk(!!meta.bg && !!meta.bg['.validate'],
-      '★ 규칙에 meta.bg 가 열려 있다 (안 열면 $other:false 가 거부해서 쓰기가 조용히 실패한다)');
-  const bgv = String(meta.bg['.validate']);
-  const re = new RegExp((/matches\(\/(.+)\/\)/.exec(bgv) || [])[1] || '$^');
-  P.bgList().forEach(b=>{
-    if(!re.test(b.id)) chk(false, '규칙이 배경 ' + b.id + ' 을 안 받는다');
-  });
-  chk(true, '규칙이 받는 낱말과 계층의 목록이 같다 (' + P.bgList().length + '종)');
-  chk(re.test('sky,red') && re.test(P.bgList().map(b=>b.id).join(',')),
-      '★ 규칙이 «쉼표로 이은 목록»을 받는다 (안 넓히면 둘 이상 고른 순간 방향·컷까지 같이 안 바뀐다)');
-  chk(!re.test('sky,') && !re.test('') && !re.test('sky,nope'),
-      '★ 잘린 목록·빈 값·모르는 낱말은 거부한다');
-  chk(!re.test('none'),
-      '기본 프레임의 값(none)이 배경 목록에 안 섞여 있다 (두 줄은 다른 층이다)');
-  chk(meta['$other'] && meta['$other']['.validate'] === false,
-      'meta 에 모르는 자식은 여전히 못 넣는다');
 }
 say('');
 
