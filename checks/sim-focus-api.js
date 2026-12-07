@@ -109,6 +109,23 @@ async function judge(S){
       chk(r.status === 'failed' && r.err.code === 'FOCUS_INVALID_DELTA', '  deltaSec ' + String(d) + ' 는 요청 없이 failed');
     }
     chk(authed.log.length === 0 && (await m.accrue('ME01', 1)).status === 'ok' && (await m.accrue('ME01', 604800)).status === 'ok', '  경계 1 · 604800 은 보낸다');
+    /* 시크릿룸 안 — 방 endpoint 한 곳(#1099) */
+    const RP = '/v2/rooms/SCRT-AB12/focus/accruals';
+    const rm = mk(LIB, Object.assign(ROUTES(), { ['POST ' + RP]: Object.assign(prog({ totalSec: 7800 }), { acceptedSec: 600, roomAcceptedSec: 0 }) }));
+    await rm.m.fetchProgress('ME01'); rm.authed.log.length = 0;
+    const ra = await rm.m.accrue('ME01', 600, 'SCRT-AB12');
+    const rg = rm.authed.log;
+    chk(ra.status === 'ok' && rg.length === 1 && rg[0].method === 'POST' && rg[0].path === RP && JSON.stringify(rg[0].body) === JSON.stringify({ deltaSec: 600 }) && rg[0].opts.expectOwner === 'ME01', '방 안 — POST /v2/rooms/{방}/focus/accruals { deltaSec } 한 번만(/v2/me 로는 안 보낸다) · 읽은 주인에 묶음');
+    chk(ra.progress.totalSec === 7800 && ra.acceptedSec === 600 && ra.roomAcceptedSec === 0, '  답은 진척과 같은 모양 + roomAcceptedSec(켜지 않았으면 0 — 0 도 값이다)');
+    const rn = mk(LIB, Object.assign(ROUTES(), { ['POST ' + RP]: Object.assign(prog(), { acceptedSec: 600 }) }));
+    await rn.m.fetchProgress('ME01');
+    chk((await rn.m.accrue('ME01', 600, 'SCRT-AB12')).err.code === 'SHAPE', '  방 답에 roomAcceptedSec 가 없으면 failed · SHAPE');
+    const re = mk(LIB, Object.assign(ROUTES(), { ['POST /v2/rooms/A%2FB/focus/accruals']: Object.assign(prog(), { acceptedSec: 1, roomAcceptedSec: 1 }) }));
+    await re.m.fetchProgress('ME01');
+    chk((await re.m.accrue('ME01', 1, 'A/B')).status === 'ok', '  경로의 방 코드는 인코딩한다');
+    const rnull = mk(LIB, ROUTES()); await rnull.m.fetchProgress('ME01'); rnull.authed.log.length = 0;
+    await rnull.m.accrue('ME01', 60, null);
+    chk(rnull.authed.log[0].path === '/v2/me/focus/accruals', '  방이 null 이면 /v2/me');
     authed.log.length = 0;
     const s = await m.setStarColor('ME01', 'blue');
     chk(s.status === 'ok' && s.progress.starColor === 'blue' && authed.log[0].method === 'PATCH' && authed.log[0].path === '/v2/me/focus' && JSON.stringify(authed.log[0].body) === JSON.stringify({ starColor: 'blue' }), '별 색 — PATCH /v2/me/focus { starColor }');
@@ -173,6 +190,9 @@ async function runAll(){
     ['읽기 전에도 보냄', S.API.replace("if(!uid || !owners.has(key)) return { status: 'stale' };", "if(!uid) return { status: 'stale' };"), '요청 0'],
     ['상한을 안 봄', S.API.replace("deltaSec > LIMITS.DELTA_MAX", "false"), '604800'],
     ['받아 준 몫을 안 돌려줌', S.API.replace("acceptedSec: accepted", "acceptedSec: deltaSec"), 'acceptedSec'],
+    ['방 안에서도 /v2/me 로 보냄', S.API.replace("const path = room ? PATHS.roomAccruals(room) : PATHS.accruals;", "const path = PATHS.accruals;"), '방 endpoint'],
+    ['방 경로 틀림', S.API.replace("'/focus/accruals'", "'/focus/accrual'"), '방 endpoint'],
+    ['방 답 모양을 안 봄', S.API.replace("return roomAccepted === undefined ? failed(shapeError()) :", "return false ? failed(shapeError()) :"), 'roomAcceptedSec'],
     ['오늘 달성에 본문을 실음', S.API.replace("authed.post(PATHS.today, undefined, o)", "authed.post(PATHS.today, { done: true }, o)"), '본문 없음'],
     ['보상에 양을 실음', S.API.replace("authed.post(PATHS.reward(isoWeek, slot), undefined, o)", "authed.post(PATHS.reward(isoWeek, slot), { amount: 9 }, o)"), '양을 앱이 보내지'],
     ['보상 경로 틀림', S.API.replace("'/rewards/'", "'/reward/'"), 'rewards'],

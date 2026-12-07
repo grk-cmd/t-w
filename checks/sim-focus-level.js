@@ -17,7 +17,7 @@ const MOD = ["focus-level.js","parts/focus/focus-level.js","app/parts/focus/focu
 if(!MOD){ say('  ? 원본 못 찾음 — focus-level.js'); process.exit(2); }
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
-const FN_DEPS = ["onFocusAdded","addFocusToday","findMySeat","getMyUserId","notifyError","rtOnMessage","serverNow","toast"];
+const FN_DEPS = ["addFocusToday","findMySeat","getMyUserId","notifyError","rtOnMessage","serverNow","toast"];
 const VAL_DEPS = ["progress","FOCUS_CYCLE_CAP","FOCUS_CYCLE_SEC","FOCUS_LEVEL_CAP_HOURS","Presence","focusApi","focusStore"];
 const GET_DEPS = ["_focusTotalStarted","_acctDetached","_focusSessionSec","wdDraftDef"];
 const SET_DEPS = ["setFocusSessionSec"];
