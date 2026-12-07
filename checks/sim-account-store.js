@@ -108,15 +108,17 @@ async function judge(S){
       for(const [f, src] of Object.entries(fs0)){
         if(/(^|\/)(account-store|first-run-013)\.js$/.test(f)) continue;   // 칸 자체 · 옛 키 옮기기는 PC 칸을 읽는 것이 일이다
         const t = cut(src);
-        if(t.indexOf('localStorage.') < 0) continue;
+        if(t.indexOf('localStorage.') < 0 && t.indexOf('TwJsonStore.') < 0) continue;
         const consts = {};
-        for(const m of t.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*['"`](tw[._][^'"`]*)['"`]/g)) consts[m[1]] = m[2];
+        /* const A = 'tw…', B = 'tw…'; 처럼 쉼표로 이은 둘째 선언도 잡는다 */
+        for(const m of t.matchAll(/(?:\b(?:const|let|var)|,)\s*([A-Za-z_$][\w$]*)\s*=\s*['"`](tw[._][^'"`]*)['"`]/g)) consts[m[1]] = m[2];
         const fnKey = {};
         for(const m of t.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{([^{}]*)\}/g)){
           const lit = /['"`](tw[._][^'"`]*)['"`]/.exec(m[2]); if(lit){ fnKey[m[1]] = lit[1]; continue; }
           const id = Object.keys(consts).find((c) => new RegExp('\\b' + c + '\\b').test(m[2])); if(id) fnKey[m[1]] = consts[id];
         }
-        for(const m of t.matchAll(/localStorage\.(?:get|set|remove)Item\(\s*([^,)]+)/g)){
+        /* PC 칸 직접: localStorage.(get|set|remove)Item · PC 칸 위 JSON 칸(TwJsonStore.load|save|remove · 계정 칸 위는 accountJsonStoreMod) */
+        for(const m of t.matchAll(/(?:\blocalStorage\.(?:get|set|remove)Item|(?<![\w$.])TwJsonStore\.(?:load|save|remove))\(\s*([^,)]+)/g)){
           const a = m[1].trim(); let k = null;
           const lit = /^['"`](tw[._][^'"`]*)/.exec(a);
           if(lit) k = lit[1];
@@ -134,6 +136,11 @@ async function judge(S){
     const B2 = brk('wardrobe.js', 'accountStore.set(CHAR_RECENT_KEY,', 'localStorage.setItem(CHAR_RECENT_KEY,');
     const B3 = brk('myhome-edit.js', "myhomeEditAccountStore.get('tw.mhRecentColors.'+kind)", "localStorage.getItem('tw.mhRecentColors.'+kind)");
     chk(!!B1 && rawUses(B1).length > 0 && !!B2 && rawUses(B2).length > 0 && !!B3 && rawUses(B3).length > 0, '  mutation test: 채팅 읽음(함수로 만든 키) · 꾸미기 최근 색(상수) · 마이홈 최근 색(접두 글자)을 PC 칸으로 바꾸면 빨강');
+    const B4 = brk('animal.js', 'accountJsonStoreMod.load(ANP_PRESET_KEY', 'TwJsonStore.load(ANP_PRESET_KEY');
+    const B5 = brk('pomodoro.js', 'pomoStore.get(POMO_RUN_KEY)', 'localStorage.getItem(POMO_RUN_KEY)');
+    const B6 = brk('commission.js', 'accountStore.set(SAVED_ITEM_KEY,', 'localStorage.setItem(SAVED_ITEM_KEY,');
+    chk(!!B4 && rawUses(B4).length > 0, '  mutation test: 동물 프리셋을 PC 칸 JSON 칸(TwJsonStore.load)으로 바꾸면 빨강');
+    chk(!!B5 && rawUses(B5).length > 0 && !!B6 && rawUses(B6).length > 0, '  mutation test: 쉼표로 이은 둘째 선언 상수(pomodoro POMO_RUN_KEY · commission SAVED_ITEM_KEY)를 PC 칸으로 바꾸면 빨강');
   }
 
   say('── 2. 계정 A / B 칸');
