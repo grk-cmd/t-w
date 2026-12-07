@@ -1,0 +1,63 @@
+.dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 18px;
+  overflow-y: auto;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.head h2 {
+  flex: 1;
+  margin: 0;
+}
+
+.line {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.line input {
+  flex: 1;
+  min-width: 0;
+}
+
+.who {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 12px 0;
+}
+
+.who dt {
+  color: var(--soft);
+}
+
+.who dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.confirm {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.confirm label {
+  display: grid;
+  gap: 6px;
+}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { LastSeenOrder, UserQuery } from '@/entities/user';
 import { DeleteAccountButton } from '@/features/user/delete-account';
+import { ImportLegacyButton } from '@/features/user/import-legacy';
 import { GrantInvitesSelectedButton, RevokeInvitesSelectedButton } from '@/features/user/grant-invites';
 import {
   hasPeriod,
@@ -89,6 +90,11 @@ export function ServerUsers() {
     setOpenUid(null);
     refresh();
   };
+  // 옮긴 사람은 목록에 새로 생긴다 — 다시 읽고 그 사람 상세를 연다(임시 비밀번호는 거기서).
+  const afterImport = (userCode: string) => {
+    refresh();
+    setOpenUid(userCode);
+  };
 
   const error = list.error ?? stats.error;
   const loaded = !!list.data;
@@ -101,6 +107,7 @@ export function ServerUsers() {
         <span className="soft grow">
           <span>{countText}</span>
         </span>
+        <ImportLegacyButton onImported={afterImport} />
         <DeleteAccountButton onDeleted={afterDelete} />
         <button type="button" className="btn" onClick={reload}>
           새로고침
