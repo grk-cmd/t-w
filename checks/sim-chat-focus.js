@@ -5,6 +5,7 @@
      실패 번호(E-CHAT-07 · E-CHAT-08 · 공통 번호 · 규칙 말) · 늦은 답 · 방이 바뀜 · 시크릿룸이 아니면 없음 · 옛 켬 표시 옮기기(tw.roomFocus.*)
    ・4절: provider(진짜 room-focus-api.js · 가짜 api 통로 · 진짜 api-errors.js) — 경로 · 메서드 · 본문 · 서버 모양 → 화면 모양 · 오류 갈래
    ・5절: 에러 번호 E-CHAT-07 · E-CHAT-08 이 표에 있다(error-codes.js 를 실어 본다) · mutation test 에 표에서 빼기
+   ・5-2절: 둠(애매) · app.js 의 migrateOptIn · storage 이음 · chat-ui.js 의 Enter 건너뜀(이음 줄 린트)
    ・6절: mutation test
    [실행] node checks/run.js sim-chat-focus */
 'use strict';
@@ -16,7 +17,7 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'apps/desktop/app/parts/' + f, 'apps/desktop/app/' + f, path.basename(f), path.join(__dirname, f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const SRC = {
   mod: read('chat/chat-focus.js'), api: read('focus/room-focus-api.js'), errs: read('shared/api-errors.js'), safe: read('shared/safe-html.js'), state: read('room/room-state.js'),
-  codes: read('shared/error-codes.js'),
+  codes: read('shared/error-codes.js'), chatui: read('chat/chat-ui.js'), app: read('app.js'),
 };
 for (const k of Object.keys(SRC)) if (SRC[k] == null) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadWin = (src, win) => { new Function('window', 'module', src)(win, undefined); return win; };
@@ -213,6 +214,12 @@ async function judge(S){
       const known = (c) => E.isCode(c) && !!E.CODES[c];
       t(known('E-CHAT-07'), '에러 번호 E-CHAT-07(지우기) 이 표에 있다(실어서 isCode · CODES 로 본다)');
       t(known('E-CHAT-08'), '  E-CHAT-08(켜고 끄기) 이 표에 있다'); }
+    /* ── 5-2절 둠(애매): 이음 줄(app.js · chat-ui.js). 실행으로 바꾸려면 앱 전체를 띄워야 한다. 빠지면 옛 켬 표시가 서버로 안 옮겨지거나(데이터 손실) #집중 에서 친 글이 채팅으로 나간다 ── */
+    { const A = S.app.replace(/\/\*[\s\S]*?\*\//g, ' ');
+      const mk = (A.match(/const chatFocusMod = TwChatFocus\.createChatFocus\(\{[\s\S]*?\n\}\);/) || [''])[0];
+      t(/roomEntryMod\.onRoomChanged\(\(\)=>\{ chatFocusMod\.migrateOptIn\(\); \}\);/.test(A), 'app.js: 방이 바뀌면 옛 켬 표시를 서버로 옮긴다(migrateOptIn)');
+      t(/\n {2}storage: localStorage,/.test(mk), '  app.js: #집중 탭에 storage(옛 켬 표시 tw.roomFocus.* 를 읽고 지우는 칸)를 넘긴다');
+      t(/if\(chatFocus\.submit\(\)\) return;/.test(S.chatui), 'chat-ui.js: #집중 탭이면 Enter 가 채팅으로 안 나간다(submit 이 받으면 돌아감)'); }
   } catch (err) {
     t(false, '돌리다 오류 — ' + (err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err));
   }
@@ -255,6 +262,9 @@ async function judge(S){
     ['api', "  LICENSE_SECRET_ROOM_NOT_FOUND: '끝난 시크릿룸이에요',\n", "", '끝난 방을 번호로만'],
     ['codes', "  'E-CHAT-07': {", "  'E-CHAT-07-OLD': {", '오류 번호 표에서 E-CHAT-07 이 빠짐'],
     ['codes', "  'E-CHAT-08': {", "  'E-CHAT-08-OLD': {", '오류 번호 표에서 E-CHAT-08 이 빠짐'],
+    ['app', "roomEntryMod.onRoomChanged(()=>{ chatFocusMod.migrateOptIn(); });", "", '방에 들어와도 옛 켬 표시를 안 옮김'],
+    ['app', "  storage: localStorage,   // 옛 켬 표시 tw.roomFocus.* 를 서버로 옮기고 지우는 데만\n", "", '#집중 탭에 storage 를 안 넘김(옛 켬 표시가 서버로 안 옮겨짐)'],
+    ['chatui', "chatFocus.submit()) return;", "chatFocus.submit() && false) return;", 'Enter 가 #집중 에서 채팅으로 샘'],
   ];
   for (const [k, from, to, why] of BREAKS) {
     if (SRC[k].indexOf(from) < 0) { chk(false, '깨 볼 글을 못 찾음 — ' + why); continue; }
