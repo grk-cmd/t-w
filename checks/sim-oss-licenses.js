@@ -1,7 +1,7 @@
 /* sim-oss-licenses.js — 📄 오픈소스 라이선스 안내(scripts/third-party-notices.js · app/licenses/oss-notices.js · app/parts/launcher/oss-licenses.js)
    1절: 만든 목록이 package-lock.json 의 운영 패키지 + VENDOR 를 빠짐없이 덮는다 — 의존성 · CDN Firebase 판을 바꾸고 다시 안 만들면 빨강(mutation test 포함).
    2절: 만드는 함수 — 직접 쓰는 패키지마다 한 줄 · 하위 패키지는 그 줄 안으로 · 같은 원문은 한 번 · 원문 없는 MIT 는 저자로 · 링크 · CDN Firebase 판 읽기.
-   3절: 창 — 고정 크기 · 목록과 원문은 안쪽 스크롤 · 이름은 textContent · 링크는 openUrl · 원문 펼치기 · 못 실음 · 닫기 · ESC 스택.
+   3절: 창, 이름은 textContent · 링크는 openUrl · 원문 펼치기 · 못 실음 · 닫기 · ESC 스택. (CSS 크기 · 스크롤 · 토큰 글자 찾기는 #1221 에서 걷었다)
    4절: 설정 창(정보 탭)에서 연 이 창 안 클릭이 설정을 닫지 않는다(launcher/settings-panel.js 바깥 클릭 예외 · mutation test). */
 'use strict';
 const fs = require('fs');
@@ -81,7 +81,7 @@ chk(fbVer('import x from "https://www.gstatic.com/firebasejs/10.12.2/firebase-ap
 chk(out.items.some(x => x.name === 'Firebase JS SDK' && x.version === '?'), '2절 Firebase JS SDK 는 VENDOR 줄(npm 패키지 아님)');
 
 /* 3절 — 창(가짜 DOM) */
-const { createOssLicenses, OSS_WIN, CSS } = require(path.resolve(UI));
+const { createOssLicenses } = require(path.resolve(UI));
 function el(tag){
   const e = { tag, children: [], style: {}, attrs: {}, listeners: {}, className: '', id: '', parent: null, scrollTop: 5, disabled: false,
     appendChild(c){ c.parent = this; this.children.push(c); return c; }, append(...cs){ cs.forEach(c => this.appendChild(c)); },
@@ -106,12 +106,6 @@ linkA.listeners.click[0]({ preventDefault(){ prevented = true; } });
 const ov = doc.body.children[0];
 chk(mod.isOpen() && prevented && ov.className === 'app-popup-ov' && ov.style.display === 'flex' && doc.head.children.some(c => c.tag === 'style'), '3절 링크를 누르면 창이 열린다(주소로 가지 않음 · app-popup-ov · 모양 한 번 싣기)');
 chk(escWins.length === 1 && escWins[0].el === ov && escWins[0].isOpen() === true, '3절 ESC 스택에 한 번 태운다(늘 있는 요소 · 열림 판정)');
-chk(new RegExp('\\.oss-box\\{[^}]*overflow:hidden;width:440px;height:460px;max-width:92vw;max-height:80vh').test(CSS) && OSS_WIN.width === 440 && OSS_WIN.height === 460, '3절 창 크기 고정(440×460 · 화면 안으로만 줄어듦) · 넘침 숨김');
-chk(/\.oss-list\{flex:1 1 auto;min-height:0;[^}]*overflow-y:auto;overflow-x:hidden/.test(CSS), '3절 목록은 창 안에서만 세로 스크롤 · 가로로 안 늘어남');
-chk(/\.oss-raw\{[^}]*max-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere/.test(CSS) && /\.oss-name\{[^}]*text-overflow:ellipsis;white-space:nowrap/.test(CSS) && /\.oss-chip\{[^}]*max-width:150px;overflow:hidden;text-overflow:ellipsis/.test(CSS), '3절 펼친 원문은 높이 상한 + 자기 스크롤 · 긴 이름 · 칩은 말줄임');
-chk(!/font-size:(9|\d+\.\d)px/.test(CSS), '3절 글자 크기는 디자인 시스템 단계만(9px 이하 · 반 픽셀 없음)');
-chk(/\.oss-title\{[^}]*background:var\(--win-title-grad\);color:var\(--win-title-ink\)/.test(CSS) && !/#fff|rgba\(|linear-gradient|--tw-font-legacy/.test(CSS), '3절 색 · 글꼴 · 그림자는 테마 토큰(타이틀 grad · ink · bg-field · win-drop · font-ui) — 박은 값 없음');
-chk(/\.oss-top\{[^}]*min-height:24px/.test(CSS) && /\.oss-name\{[^}]*min-height:24px/.test(CSS) && /\.oss-more\{[^}]*min-height:24px;min-width:44px/.test(CSS), '3절 누르는 자리는 24px 이상(size-hit)');
 mod.open();
 chk(doc.body.children.length === 1 && loads === 1, '3절 다시 열어도 창 · 싣기는 하나');
 resolveLoad({ items: [

@@ -82,7 +82,7 @@ function refreshMyStatusUI(){
   const c = userStatus ? statusConfFor(null, userStatus) : null;
   if(c){
     // ▾ 버튼 앞 점 색 = 지금 상태 · 이름은 툴팁으로
-    btn.title = '메뉴 — 지금 상태: ' + (c.emo ? c.emo+' ' : '') + c.label;
+    btn.title = '메뉴 · 지금 상태: ' + (c.emo ? c.emo+' ' : '') + c.label;
     if(dot){ dot.style.background = TwSafeHtml.cssColor(c.dot||'#9dba8a'); dot.style.boxShadow='0 0 0 2px '+statusHooks.hexToRgba(c.dot||'#9dba8a',.18); }
   } else {
     btn.title = '메뉴';

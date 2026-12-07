@@ -10,7 +10,7 @@
    검사: checks/sim-report.js · checks/sim-report-away.js */
 (function(){
 
-const IMAGE_CHANGED_TEXT = '그 사이 그림이 바뀌었어요 — 다시 확인해 주세요';
+const IMAGE_CHANGED_TEXT = '그 사이 그림이 바뀌었어요. 다시 확인해 주세요';
 const EMPTY_TEXT = '확인할 신고가 없어요';
 const LOAD_FAIL_TEXT = '못 불러왔어요';
 
@@ -88,7 +88,7 @@ async function _openReportAdmin(){
     mid.appendChild(cnt);
     r.reporters.forEach(rc=>{
       const ln = document.createElement('div'); ln.style.cssText = 'font-size:10.5px;word-break:break-all;';
-      ln.textContent = '· ' + TwPersonName.shown(rc.name) + ' #' + _code4(_codeOf(rc)) + ' — ' + _reportReasonText(rc);
+      ln.textContent = '· ' + TwPersonName.shown(rc.name) + ' #' + _code4(_codeOf(rc)) + ': ' + _reportReasonText(rc);
       mid.appendChild(ln);
     });
     const act = document.createElement('div'); act.style.cssText = 'display:flex;flex-direction:column;gap:4px;flex:none;';

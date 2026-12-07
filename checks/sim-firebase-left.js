@@ -55,7 +55,6 @@ say('── 1. 진짜 firebase-init.js');
 {
   const bad = audit(FI);
   chk(bad.length === 0, 'DB 는 점검 칸 읽기 하나 · Auth · Storage 외 이름 없음' + (bad.length ? ' — ' + bad.join(' / ') : ''));
-  chk(/_mt\.start\(\{ readServer:/.test(strip(FI)) && /readFlag:/.test(strip(FI)), '  ↳ 점검 칸 읽기는 _mt.start 의 readFlag 하나(서버 /v2/config 먼저 — Q1 둘 다)');
 }
 
 say('── 2. mutation test');

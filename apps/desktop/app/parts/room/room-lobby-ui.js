@@ -8,13 +8,13 @@
 
 const CHANNEL_LABEL = Object.freeze({ workingroom: '워킹룸', togetherroom: '투게더룸' });
 const TEXT = Object.freeze({
-  empty: '지금 공개된 방이 없어요 — 처음으로 방을 열어 보세요',
+  empty: '지금 공개된 방이 없어요. 처음으로 방을 열어 보세요',
   emptyOpen: '빈자리 있는 공개 방이 없어요',
-  missing: '방 목록이 아직 준비되지 않았어요 — 잠시 후 다시 불러와 주세요',
-  stale: '목록이 늦게 갱신되고 있어요 — 인원은 조금 다를 수 있어요',
-  noQuick: '지금 들어갈 수 있는 공개 방이 없어요 — 방을 만들어 보세요',
+  missing: '방 목록이 아직 준비되지 않았어요. 잠시 후 다시 불러와 주세요',
+  stale: '목록이 늦게 갱신되고 있어요. 인원은 조금 다를 수 있어요',
+  noQuick: '지금 들어갈 수 있는 공개 방이 없어요. 방을 만들어 보세요',
   togetherLocked: '투게더룸은 라이선스가 있어야 만들 수 있어요',
-  quickFailed: '방 목록을 못 불러왔어요 — 다시 불러온 뒤 눌러 주세요',
+  quickFailed: '방 목록을 못 불러왔어요. 다시 불러온 뒤 눌러 주세요',
 });
 
 /**
@@ -85,7 +85,7 @@ function cardEl(c){
   box.appendChild(el('span', 'lb-title' + (c.titleIsDefault ? ' dim' : ''), c.title));
   top.appendChild(box);
   mid.appendChild(top);
-  mid.appendChild(el('span', 'lb-host', c.host ? c.hostLabel + ' ' + c.host : c.hostLabel + ' —'));
+  mid.appendChild(el('span', 'lb-host', c.host ? c.hostLabel + ' ' + c.host : c.hostLabel + ' -'));
   body.appendChild(mid);
   body.appendChild(el('span', 'lb-count', c.max != null ? c.n + '/' + c.max : c.n + '명'));   // 정원을 모르면 인원만
   b.appendChild(body);

@@ -1,10 +1,10 @@
 /* sim-person-name.js — 🏷️ 사람 이름을 화면 글로(shared/person-name.js) · 받는 쪽은 자리표시를 만들지 않는다
-   실행:  node sim-person-name.js   (person-name.js · friends-api.js · room-invite-rt.js · desk-companion-prototype.html · smoke.js 가 있는 폴더에서)
+   실행:  node checks/run.js sim-person-name
    ★ 왜 이 검사가 있는가 — 이름의 주인은 서버 계정이다(이름 없음 = null). 받는 쪽마다 placeholder 를 따로 고르거나
      이 PC · 서버에 적지 않게, «이름 없음» 은 그리는 순간에만 — 이 파일 한 곳. 사용자가 저장한 «나» 는 진짜 이름이다.
    ・1절: shown — 이름 · 공백 · null · 빈 글 · 글이 아닌 값 · «알 수 없음»(서버가 모르는 사람)은 그대로
    ・2절: 받는 쪽 — 친구 명함 · 방 초대가 이름 없는 사람을 '' 로 들고(placeholder 없음) 화면이 «이름 없음» 으로 그린다
-   ・3절: mutation test · 4절: 배선(html · smoke 순서 · 렌더러에 옛 placeholder 가 안 남음) */
+   ・3절: mutation test · 4절: 렌더러에 옛 placeholder 가 안 남음(html 싣는 순서 글자 대조는 걷었다 · smoke 가 html 차례대로 싣는다) */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -14,9 +14,8 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'checks/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const MOD = read('person-name.js') || read('shared/person-name.js'),
   FAPI = read('friends-api.js') || read('friends/friends-api.js'),
-  INV = read('room-invite-rt.js') || read('room/room-invite-rt.js'),
-  HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !FAPI || !INV || !HTML || !SMOKE) { say('  ? 원본 못 찾음 — person-name.js · friends-api.js · room-invite-rt.js · desk-companion-prototype.html · smoke.js'); process.exit(2); }
+  INV = read('room-invite-rt.js') || read('room/room-invite-rt.js');
+if (!MOD || !FAPI || !INV) { say('  ? 원본 못 찾음 · person-name.js · friends-api.js · room-invite-rt.js'); process.exit(2); }
 
 const load = (src, name) => { const w = { TwRtHub: { store: { onMessage(){}, send: () => true, request: async () => null, isReady: () => false } } }; new Function('window', 'module', src)(w, undefined); return w[name]; };
 
@@ -73,18 +72,10 @@ for (const [name, which, f] of breaks) {
   chk(changed && red, name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 
-say('── 4. 배선');
-const iN = HTML.indexOf('<script src="parts/shared/person-name.js">'), iApp = HTML.indexOf('<script src="parts/app.js"');
-/* TwPersonName 을 부르는 렌더러 파일 — 모두 person-name.js 뒤에 실려야 한다(앞이면 첫 그리기에서 «정의 안 됨») */
+say('── 4. 렌더러에 옛 placeholder 가 없다');
 const PARTS = (() => { for (const c of ['parts', 'app/parts']) if (fs.existsSync(c)) return c; return null; })();
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : (e.name.endsWith('.js') ? [path.join(d, e.name)] : []));
 const files = PARTS ? walk(PARTS) : [];
-const users = files.filter((f) => !/person-name\.js$/.test(f) && /\bTwPersonName\.shown\(/.test(fs.readFileSync(f, 'utf8')));
-chk(iN > 0 && (iApp < 0 || iN < iApp), 'html — person-name.js 를 app.js 보다 먼저');
-const late = users.map((f) => path.basename(f)).filter((b) => { const i = HTML.search(new RegExp('<script[^>]*src="parts/[^"]*/' + b.replace('.', '\\.') + '"')); return i >= 0 && i < iN; });
-chk(users.length >= 15 && late.length === 0, '★ 이름을 그리는 모듈 ' + users.length + '개 — 모두 person-name.js 뒤에 싣는다' + (late.length ? ' · 앞: ' + late.join(', ') : ''));
-const sN = SMOKE.indexOf("PRELOAD.push('person-name.js');");
-chk(sN > 0, 'smoke PRELOAD — person-name.js');
 /* 이름 대신 쓰는 placeholder 가 렌더러에 다시 생기지 않는다 — 이름 없음 글은 person-name.js 한 곳이 정한다 */
 const OLD = /(?<!bone)\.(name|friendName|fromName|senderName)\s*\|\|\s*'(이름 없음|\(이름 없음\)|나|친구|손님|누군가|참가자|요청|\?)'/;
 const left = files.filter((f) => OLD.test(fs.readFileSync(f, 'utf8'))).map((f) => path.basename(f));

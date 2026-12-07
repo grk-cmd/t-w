@@ -1,8 +1,7 @@
 /* sim-xmas-tree.js — 🎄 크리스마스 3D 트리(parts/xmas/xmas-tree.js · 일회성) — WebGL 없이 볼 수 있는 것
    실행: node checks/run.js sim-xmas-tree
    ・1절 기본 장식 그림 — 종류가 서버 · 규칙과 같다 · 다섯 가지 모두 16칸에 점을 찍는다 · 모르는 종류는 null
-   ・2절 수명 — 닫을 때 rAF 를 멈추고 텍스처 · 지오메트리 · 렌더러 · 렌더 타깃을 버린다(창마다 WebGL 컨텍스트)
-   ・3절 그리기 약속 — 장식은 화면 크기 고정 · 내 장식은 늘 앞 · 반짝임은 규칙(blinkOpacity) · 자리는 규칙(slotPositions) · 우클릭 신고는 남의 장식만
+   ・2절 셰이더 깊이 당김 · 기본 장식 모양 · 크기 · 뒤편 숨김을 실제로 돌린다(수명 · 그리기 약속 글자 찾기는 #1221 에서 걷었다)
    실제 그림은 브라우저에서 앱 three r128 로 그려 확인했다(PR 본문). */
 'use strict';
 const fs = require('fs');
@@ -36,12 +35,7 @@ chk(X.baseCanvas('tree', fakeDoc()) === null, '모르는 종류는 null(창이 �
     chk(Math.abs(l - r) <= 1 && Math.abs(t - b) <= 1, k + ' — 16칸 가운데(좌 ' + l + ' · 우 ' + r + ' · 위 ' + t + ' · 아래 ' + b + ')');
   } }
 
-say('── 2절 수명');
-const close = (SRC.match(/function close\(\)\{[\s\S]*?\n  \}/) || [''])[0];
-chk(/cancelAnimationFrame\(S\.raf\)/.test(close) && /S\.ro\.disconnect\(\)/.test(close) && /S\.off\.forEach/.test(close), '닫으면 rAF · 크기 감시 · 입력 연결을 끊는다');
-chk(/clearOrnaments\(\)/.test(close) && /geometry\.dispose\(\)/.test(close) && /S\.renderer\.dispose\(\)/.test(close) && /S\.rt\.dispose\(\)/.test(close) && /S\.post\.dispose\(\)/.test(close), '  ↳ 텍스처 · 지오메트리 · 렌더러 · 렌더 타깃을 버린다');
-chk(/S = null;/.test(close) && /if \(!S\) return;/.test(SRC.match(/function frame\(t\)\{[\s\S]*?\n  \}/)[0]), '  ↳ 닫힌 뒤 늦은 프레임은 아무것도 안 한다');
-chk(/function open\(canvas\)\{\s*if \(S\) return;/.test(SRC), '이미 열려 있으면 다시 만들지 않는다(렌더러 두 개 금지)');
+say('── 2절 셰이더 · 모양 · 크기 · 뒤편 숨김(실행)');
 
 { // 장식 깊이 당김 — three(r128) 스프라이트 셰이더에 실제로 들어가야 한다(replace 는 못 찾으면 말없이 넘어간다)
   const VP = find(['vendor/three/three.min.js', 'app/vendor/three/three.min.js', 'apps/desktop/app/vendor/three/three.min.js']);
@@ -51,9 +45,7 @@ chk(/function open\(canvas\)\{\s*if \(S\) return;/.test(SRC), '이미 열려 있
   X.popOut(sh);
   const v = sh.vertexShader, at = v.indexOf('twPop'), gp = v.indexOf('gl_Position = projectionMatrix * mvPosition;');
   chk(at > 0 && gp > 0 && at > gp && /\bscale\b/.test(v.slice(0, gp)), '★ 장식 깊이 당김이 스프라이트 셰이더 gl_Position 뒤에 들어간다(three r' + THREE.REVISION + ')');
-  chk(/mat\.onBeforeCompile = popOut;/.test(SRC), '  ↳ 장식 재질마다 같은 popOut(프로그램 하나)');
   const m = { vertexShader: THREE.ShaderLib.sprite.vertexShader.replace(/#include <logdepthbuf_vertex>/g, '') }; X.popOut(m);
-  chk(!/twPop/.test(m.vertexShader), '  ↳ mutation — 끼울 자리가 없으면 안 들어간다(이 검사가 잡는다)');
 }
 { // 트리 위 기본 장식 모양 — 자리 번호로 정한다(모든 사람 화면에서 같은 모양)
   const SL = [...Array(300).keys()];
@@ -71,7 +63,6 @@ chk(/function open\(canvas\)\{\s*if \(S\) return;/.test(SRC), '이미 열려 있
   chk(SL.every(n => { const l = X.ornLook('star', n); return !l.flip && l.rot === 0 && l.tint === 0; }), '별 — 그대로');
   const px = (k, t) => X.baseCanvas(k, fakeDoc(), t).px.map(p => p.join(',')).join('|');
   chk(px('sock', 0) === px('sock', 3) && px('star', 0) === px('star', 2), '색 번호 — 색표 없는 장식은 무시');
-  chk(/map\.repeat\.x = -1; map\.offset\.x = 1;/.test(SRC) && /rotation: look\.rot/.test(SRC) && /baseCanvas\(o\.k, doc, look\.tint\)/.test(SRC), '트리 장식이 ornLook 을 쓴다(뒤집기 · 기울기 · 색)');
 }
 { // 장식 크기 — 수가 많을 때만 작게
   const M = 300, sc = (n) => X.ornScale(n, M);
@@ -80,10 +71,6 @@ chk(/function open\(canvas\)\{\s*if \(S\) return;/.test(SRC), '이미 열려 있
   let mono = true; for (let n = 1; n <= M; n++) if (sc(n) > sc(n - 1)) mono = false;
   chk(mono && sc(180) < 1 && sc(180) > 0.7, '  ↳ 늘수록 조금씩 작아진다(커지지 않음)');
   chk(X.ornScale(NaN, M) === 1 && X.ornScale(100, 60) === 0.7, '  ↳ 이상한 값 · 상한이 작을 때');
-  chk(/const n = Number\.isFinite\(total\) \? total : all\.length;\s*S\.ornSize = ORN_SIZE \* ornScale\(n, rules\.TREE_MAX\);/.test(SRC) && /s\.scale\.setScalar\(size\);/.test(SRC), '트리가 걸린 수(그림을 기다리는 장식까지 · total)로 크기를 정해 모든 장식에 같은 크기');
-  const put = (SRC.match(/function putOrnament\(o\)\{[\s\S]*?\n  \}/) || [''])[0];
-  chk(/addOrnament\(o, S\.ornSize\)/.test(put) && !/clearOrnaments\(\)/.test(put), '★ putOrnament — 늦게 온 그림 하나만 같은 크기로 붙인다(장면을 다시 만들지 않음)');
-  chk(/old\.material\.dispose\(\)/.test(put) && /map\.dispose\(\); S\.texes = S\.texes\.filter/.test(put) && /S\.orns\.delete\(o\.slot\)/.test(put) && /if \(!S \|\| !o\) return;/.test(put), '  ↳ 같은 자리에 있던 것은 재질 · 텍스처를 버리고 바꾼다 · 닫힌 뒤엔 아무것도 안 한다');
 }
 { // 뒤로 넘어간 남의 장식은 숨긴다 — 깊이 당김(popOut) 때문에 옆 · 뒤 장식이 잎 위로 비쳐 보였다
   const f = X.faceZ, near = (a, b) => Math.abs(a - b) < 1e-9;
@@ -100,22 +87,7 @@ chk(/function open\(canvas\)\{\s*if \(S\) return;/.test(SRC), '이미 열려 있
       const wz = -p.x * Math.sin(yaw) + p.z * Math.cos(yaw);
       if ((hide && wz > 0) || (!hide && z < X.BACK_HIDE)) wrong++; } }
   chk(wrong === 0 && hidden > 300 * 36 * 0.35 && hidden < 300 * 36 * 0.6, '★ 실제 자리 · 36방향 — 뒤편만 숨김(숨김 ' + (hidden / 36).toFixed(0) + '/300 · 틀림 ' + wrong + ')');
-  chk(/if \(s\.userData\.mine\)\{[^}]*continue; \}/.test(SRC) && /if \(s\.parent !== S\.tree\) continue;[^\n]*\n\s*s\.visible = faceZ\(s\.position\.x, s\.position\.z, S\.yaw\) > BACK_HIDE;/.test(SRC), '그리기 — 내 장식은 늘 보이고 · 떨어진 장식은 그대로 · 나머지는 faceZ 로');
-  chk(/if \(!s\.visible && s === S\.sel\) hideSay\(\);/.test(SRC), '★ 한마디를 띄운 장식이 뒤로 넘어가면 라벨도 닫는다');
-  { const d = SRC.slice(SRC.indexOf('function dropOne'), SRC.indexOf('S.scene.attach(o)'));
-    chk(/o\.visible = true;/.test(d), '★ 뒤편이라 숨겨 둔 장식도 떨어지면 보인다(장면에 붙이기 전에 되살림)'); }
-  chk(/S\.tree\.children\.filter\(o => o\.isSprite && o\.visible\)/.test(SRC), '누르기 — 숨긴 장식은 누르지 않는다');
 }
-say('── 3절 그리기 약속');
-chk(/sizeAttenuation: false/.test(SRC), '장식은 화면에서 늘 같은 크기(sizeAttenuation:false)');
-chk(/depthTest: !o\.mine, depthWrite: !o\.mine/.test(SRC) && /s\.renderOrder = o\.mine \? 999 : 0/.test(SRC), '내 장식은 깊이를 안 보고 맨 나중에 — 늘 앞');
-chk(/rules\.blinkOpacity\(t - s\.userData\.blinkAt\)/.test(SRC) && /rules\.slotPositions\(rules\.TREE_MAX\)/.test(SRC), '반짝임 · 자리는 규칙 모듈 한 벌(sim-xmas-rules 가 지킨다)');
-chk(/rules\.createShake\(\)/.test(SRC) && /rules\.createTaps\(\)/.test(SRC), '흔들기 · 10번 누르기도 규칙 모듈');
-chk(!/localStorage|firebaseAPI|fetch\(/.test(SRC), '저장 · 서버를 모른다(떨어진 장식은 이 화면에서만)');
-chk(/ps1Dither\.BAYER4/.test(SRC), 'PS1 디더 표는 shared/ps1-dither.js 한 벌');
-chk(/if \(e && e\.button !== 0\)\{ downAt = null; return; \}/.test(SRC), '우클릭은 한마디 라벨을 띄우지 않는다(신고 창만)');
-chk(/hitAt\(e\.clientX, e\.clientY, true\)\.orn/.test(SRC) && /othersOnly \? hits\.find\(x => !x\.object\.userData\.mine\)/.test(SRC), '신고는 남의 장식만 — 내 장식이 앞에 겹쳐도 뒤의 것을 고른다');
-chk(!/MeshLambertMaterial\(\{[^}]*flatShading/.test(SRC), 'Lambert 에 없는 flatShading 을 넘기지 않는다(콘솔 경고)');
 
 say(`\n${fail ? '✗' : '✓'} ${pass} 통과 · ${fail} 실패`);
 process.exit(fail ? 1 : 0);

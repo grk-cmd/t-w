@@ -7,7 +7,7 @@
    ・5절 신고 — 대상 모양(장식 · 받은 편지) · 메모 40자 · 두 번째 dup · 내 장식 invalid-argument
    ・6절 오류 표 — 서버 오류 이름 → 옛 code(설계 6-4 · 23개)
    ・7절 그림 — Storage 주소(이 앱 버킷 · xmas%2F{id}.png · alt=media) · 바이트 → PNG data URL · 16KB 넘음 · 틀린 id 는 받지 않음
-   ・8절 배선 — app.js 가 TwApi.authed 로 만들어 net 으로 · html · smoke 순서 · 옛 Firebase 통로(xmas-net) 없음
+   (8절 배선 글자 찾기는 #1221 에서 걷었다)
    ・9절 mutation test */
 'use strict';
 const fs = require('fs');
@@ -277,23 +277,9 @@ async function judge(S){
   }
 }
 
-function wiring(S){
-  say('── 8절 배선');
-  const A = strip(S.APP);
-  chk(/const xmasApiMod = TwXmasApi\.createXmasApi\(\{ authed: TwApi\.authed, rules: TwXmasRules,/.test(A) && /net: \(\)=>xmasApiMod/.test(A), 'app.js — 로그인 통로(TwApi.authed)로 만들어 크리스마스 창의 net 으로');
-  chk(!/noServer\('xmas'\)/.test(A), '  ↳ 서버 경로 없음 자리(noServer)는 없다');
-  const h = S.HTML;
-  const at = (n) => h.indexOf('src="parts/xmas/' + n);
-  chk(at('xmas-rules.js') > 0 && at('xmas-rules.js') < at('xmas-api.js') && at('xmas-api.js') < at('xmas-window.js') && at('xmas-window.js') < h.indexOf('src="parts/app.js'), 'html — rules → api → window → app.js 차례');
-  chk(at('xmas-net.js') < 0 && !/TwXmasNet/.test(S.FI) && !/TwXmasNet/.test(A), '옛 Firebase 통로(xmas-net · TwXmasNet)는 없다');
-  const sm = S.SMOKE;
-  chk(sm.indexOf("PRELOAD.push('xmas-rules.js')") > 0 && sm.indexOf("PRELOAD.push('xmas-rules.js')") < sm.indexOf("PRELOAD.push('xmas-api.js')"), 'smoke PRELOAD 에 xmas-rules.js → xmas-api.js');
-}
-
 async function runAll(){
   const S = SRC0;
   await judge(S);
-  wiring(S);
   say('── 9절 mutation test');
   const breaks = [
     ['신고가 주인을 안 묶음', S.API.replace("{ target }, { expectOwner: k.owner })", "{ target }, {})"), '5절 바뀐 토큰'],

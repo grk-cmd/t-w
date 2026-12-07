@@ -125,7 +125,7 @@ function behave(src) {
   t(w.log.hist === 1 && w.log.blits === 1 && w.st.blinkEdited && w.layer.ctx.draws.length === 1 && w.layer.ctx.globalCompositeOperation === 'source-over', '되돌리기 한 칸 · 그림 층에 한 번 얹기 · 화면 갱신 · 감은눈(3단계)이면 표시');
   t(w.px(24, 32)[1] === 0 && w.px(40, 32)[1] === 0, '가장자리 바깥(도장 자리 밖 1~2px)은 칠하지 않는다');
   w = stamp({ faceL: 300 });
-  t(w.log.toasts[0] === '도장이 캐릭터 밖에 있어요 — 얼굴 위로 옮겨주세요' && !w.layer.ctx.draws.length && w.log.blits === 0, '격자점 90% 넘게 얼굴 밖 — 안 찍고 알린다');
+  t(w.log.toasts[0] === '도장이 캐릭터 밖에 있어요. 얼굴 위로 옮겨주세요' && !w.layer.ctx.draws.length && w.log.blits === 0, '격자점 90% 넘게 얼굴 밖 — 안 찍고 알린다');
   w = stamp({ faceL: 100 });
   t(/^도장 일부가 얼굴을 벗어나 잘렸어요 \(\d+%만 찍힘\)$/.test(w.log.toasts[0] || '') && w.px(36, 32)[1] === 255 && w.px(28, 32)[1] === 0, '20% 넘게 밖 — 찍고 «n%만 찍힘» 알림 · 얼굴 위만 칠함');
   w = stamp({ symmetry: true }, { cx: 60 });

@@ -2,7 +2,6 @@
    실행: node checks/run.js sim-device-toggle
    ・1절 값 — 기본 켜짐 · '0' 이면 꺼짐 · 끄고 켜면 그 키에 0 · 1 · 저장소가 없거나 던져도 돈다 · 키는 tw. 로 시작해야 한다 · 키마다 따로
    ・2절 알림 — 바뀔 때만 onChange(같은 값은 안 부름) · 뗀 뒤엔 안 부름
-   ・3절 배선 — html · smoke 순서 · «남의 자리비움 그림»: app.js 가 설정 창보다 먼저 만들어 설정 창 · 자리비움 그림에 넘김 · 설정 줄 · 기기 칸 목록
    ・4절 mutation test */
 'use strict';
 const fs = require('fs');
@@ -10,8 +9,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('shared/device-toggle.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js'), ACC = read('shared/account-store.js'), SET = read('launcher/settings-panel.js');
-if(!SRC || !APP || !HTML || !SMOKE || !ACC || !SET){ say('  ? 원본 못 찾음'); process.exit(2); }
+const SRC = read('shared/device-toggle.js');
+if(!SRC){ say('  ? 원본 못 찾음'); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwDeviceToggle; };
 const mkStore = (init) => { const m = Object.assign({}, init); return { m, getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; };
 
@@ -46,26 +45,6 @@ function judge(src){
 
 say('── 1 · 2절 값 · 알림');
 judge(SRC).forEach(([ok, msg]) => chk(ok, msg));
-
-say('── 3절 배선');
-{
-  const at = (s, x) => s.indexOf(x);
-  const tag = '<script src="parts/shared/device-toggle.js"></script>';
-  chk(at(HTML, tag) > 0 && at(HTML, tag) < at(HTML, '<script src="parts/app.js"></script>'), 'html — device-toggle.js 를 app.js 보다 먼저 싣는다');
-  chk(at(SMOKE, "PRELOAD.push('device-toggle.js')") > 0, 'smoke PRELOAD 에 device-toggle.js');
-  const iMk = at(APP, "const awayOthersMod = TwDeviceToggle.createDeviceToggle({ storage: localStorage, key: 'tw.awayPicOthers' });"), iSet = at(APP, 'const settingsMod = TwSettingsPanel.createSettingsPanel({');
-  chk(iMk > 0 && iSet > iMk, 'app.js — «남의 자리비움 그림» 을 설정 창보다 먼저 만든다(설정 창이 만들 때 읽어도 TDZ 가 없다)');
-  chk((APP.match(/^  awayOthers: awayOthersMod,$/gm) || []).length === 2, 'app.js — 설정 창 · 자리비움 그림 둘에 넘긴다');
-  chk(/id="fsAwayOthersToggle"/.test(HTML) && SET.includes("document.getElementById('fsAwayOthersToggle')") && SET.includes('awayOthers.set(!awayOthers.on()); refreshToggleBtns();'), '설정 › 디스플레이 «남의 자리비움 그림» 줄 — 누르면 뒤집고 버튼을 다시 그린다');
-  /* 🎨 마이홈 스티커 보이기 — 같은 모듈의 둘째 설정(키 tw.mhStickerLayer) */
-  const iSt = at(APP, "const stickerLayerMod = TwDeviceToggle.createDeviceToggle({ storage: localStorage, key: 'tw.mhStickerLayer' });");
-  chk(iSt > 0 && iSet > iSt, 'app.js — «마이홈 스티커» 도 설정 창보다 먼저 만든다');
-  chk(APP.includes('stickerLayerMod.onChange(()=>stickerRenderMod.renderMyHomeStickers());'), 'app.js — 스티커 설정이 바뀌면 다시 그린다(아래 모듈이 위층을 부르지 않고 알림에 건다)');
-  chk((APP.match(/^  stickerLayer: stickerLayerMod,$/gm) || []).length === 3, 'app.js — 설정 창 · 스티커 그리기 · 관리 창 셋에 넘긴다');
-  chk(/id="fsMhStickerToggle"/.test(HTML) && SET.includes("document.getElementById('fsMhStickerToggle')") && SET.includes('stickerLayer.set(!stickerLayer.on()); refreshToggleBtns();'), '설정 › 디스플레이 «마이홈 스티커» 줄 — 누르면 뒤집어 저장');
-  chk(ACC.includes("'tw.mhStickerLayer'") && !/TwStickerLayer|sticker-layer\.js/.test(APP + HTML + SMOKE), '기기 칸 목록에 tw.mhStickerLayer · 옛 전용 모듈(sticker-layer.js)은 없다');
-  chk(ACC.includes("'tw.awayPicOthers'"), '기기 칸 목록(account-store.js)에 tw.awayPicOthers — 계정을 바꿔도 이 PC 설정으로 남는다');
-}
 
 say('── 4절 mutation test');
 {

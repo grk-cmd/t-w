@@ -4,7 +4,7 @@
      서버가 받을 때까지 입구만 닫아 두는데, 입구가 하나라도 열려 있으면 버튼을 눌렀을 때 조용히 실패하거나 오류 번호가 뜬다.
    ・1절: 표 — 이름 일곱 · 서버가 받은 것(ON)만 true · 모르는 이름은 던진다 · 바꿀 수 없다
    ・2절: 입구 — 모듈을 실제로 불러 «꺼져 있으면 닫힌다» 를 본다(플레이리스트 👍 · #공지 · #집중 · 친구 신청 사유 · 내 색)
-   ・3절: 배선 — app.js 가 기능마다 표에 묻는다 · html · smoke 가 app.js 보다 먼저 싣는다
+   ・3절: app.js 가 표에 묻는 줄 셋(크리스마스 창 · #공지 · #집중) 둠 · mutation(2절 끝 친구 신청 사유 · 내 색 · 구글 단추 글자 찾기와 그 밖 배선은 #1221 에서 걷었다 · playlistLike · friendReqMsg · themeCustomSave · 메일 지연 · accrualRoom 은 다른 실행 검사가 빨강을 낸다)
    ・4절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -84,34 +84,20 @@ for (const [file, g, f, label] of [['chat/chat-notice.js', 'TwChatNotice', 'crea
   chk(!!off && off.available === false && off.subs === 0, label + ' 꺼져 있으면 탭이 없고(available false) 구독하지 않는다');
   chk(!!onv && onv.available === true, '  켜면 시크릿룸에서 쓸 수 있다');
 }
-/* 친구 신청 — 사유 칸은 reasonOn 이 켜졌을 때만, 꺼져 있으면 빈 사유로 보낸다 */
+say('── 3. app.js 가 표에 묻는 줄(둠 · 빼도 다른 실행 검사가 초록인 조용한 이음)');
 {
-  const fr = SRC['myhome/friend-req-btn.js'];
-  chk(/const withReason = reasonOn\(\);/.test(fr) && /if\(withReason\) body\.append\(lead, ta, cnt\); else body\.append\(lead\);/.test(fr) && /sendFriendReq\(uid, name, withReason \? cleanReason\(ta\.value\) : ''\)/.test(fr),
-    '[친구 신청] 사유 칸 — 꺼져 있으면 칸 없이 묻고 빈 사유로 보낸다');
-}
-/* 👑 내 색 — 서버 길이 없으면 이 PC 에만(서버 쓰기 · 읽기 · 실패 알림 없음) */
-{
-  const th = SRC['shared/theme-ui.js'];
-  chk(/if\(!uid \|\| !serverOn\(\)\) return;[^\n]*\n  const r = await saveCustom\(uid, saved\);/.test(th) && /async function pullCustom\(\)\{\n  const uid = getMyUserId\(\);\n  if\(!uid \|\| !serverOn\(\)\) return;/.test(th),
-    '👑 내 색 — 꺼져 있으면 저장 · 받기 전에 돌아간다(이 PC 저장은 그 앞에서 이미 했다)');
-}
-/* 구글 [바꾸기] — 꺼져 있으면 단추를 숨기고 누를 수도 없다 */
-chk(/const gcOn = TwServerFeatures\.on\('googleChange'\);\n  show\('acctMGoogleChange', gcOn, 'inline-block'\);/.test(SRC['account/account.js']), '구글 [바꾸기] — 꺼져 있으면 단추를 숨긴다');
-
-say('── 3. 배선');
-{
+  const wire = (A) => [
+    [/const xmasWinMod = !TwServerFeatures\.on\('xmas'\) \? null : TwXmasWindow\.createXmasWindow\(/.test(A), '🎄 크리스마스 창은 표가 켜졌을 때만 만든다'],
+    [/\n  enabled: \(\)=>TwServerFeatures\.on\('chatNotice'\),/.test(A), '#공지 탭은 표(chatNotice)에 묻는다'],
+    [/\n  enabled: \(\)=>TwServerFeatures\.on\('chatFocus'\),/.test(A), '#집중 탭은 표(chatFocus)에 묻는다'],
+  ];
   const A = SRC['app.js'];
-  chk(/const xmasWinMod = !TwServerFeatures\.on\('xmas'\) \? null : TwXmasWindow\.createXmasWindow\(/.test(A), '🎄 크리스마스 창은 표가 켜졌을 때만 만든다(런처 버튼은 html 에서 hidden 으로 시작)');
-  const H = SRC['desk-companion-prototype.html'];
-  chk(/<button[^>]*id="lcXmas" hidden>/.test(H), '  런처 [🎄 크리스마스] 버튼은 hidden 으로 시작');
-  for (const n of ['chatNotice', 'chatFocus', 'playlistLike', 'friendReqMsg', 'themeCustomSave'])
-    chk(A.includes("TwServerFeatures.on('" + n + "')"), "app.js 가 '" + n + "' 를 표에 묻는다");
-  chk(/accrualRoom: \(\)=>\(chatFocusMod\.available\(\) \? Presence\.roomCode\(\) : null\),/.test(A) && /enabled: \(\)=>TwServerFeatures\.on\('chatFocus'\),/.test(A), '  #집중 쌓기(focus-progress accrualRoom)는 #집중 탭의 available(같은 이름 chatFocus)으로 닫는다');
-  const a = H.indexOf('<script src="parts/shared/server-features.js"></script>'), b = H.indexOf('<script src="parts/app.js"></script>');
-  chk(a > 0 && b > a, 'html 이 server-features.js 를 app.js 보다 먼저 싣는다');
-  chk(/PRELOAD\.push\('server-features\.js'\);/.test(SRC['smoke.js']), 'smoke 가 server-features.js 를 미리 싣는다');
-  chk(!/serverNow: \(\)=>firebaseAPI\.serverNow\(\)/.test(A) && !/whenNetReady\([^)]*'loadThemeCustom'\)/.test(A), '0.13 firebaseAPI 에 없는 이름(serverNow · loadThemeCustom)을 기다리지 않는다');
+  for (const [ok, msg] of wire(A)) chk(ok, msg);
+  for (const [name, a, b] of [
+    ['크리스마스 창을 표 없이 만듦', "const xmasWinMod = !TwServerFeatures.on('xmas') ? null :", 'const xmasWinMod = false ? null :'],
+    ['#공지를 늘 켬', "enabled: ()=>TwServerFeatures.on('chatNotice'),", 'enabled: ()=>true,'],
+    ['#집중을 늘 켬', "enabled: ()=>TwServerFeatures.on('chatFocus'),", 'enabled: ()=>true,'],
+  ]) { const m = A.replace(a, b); chk(m !== A && wire(m).some(([ok]) => !ok), 'mutation test: ' + name + ' → 빨강' + (m !== A ? '' : ' (바꿀 글을 못 찾음)')); }
 }
 
 say('── 4. mutation test');
@@ -165,8 +151,6 @@ say('── 5. 서버 길이 없는 provider 자리(noServer)');
   chk(m1 !== src && !(await judgeNo(m1)).rejects, 'mutation test: 거절 대신 null 로 풀면 → 빨강');
   const m2 = src.replace("(k === 'then' ? undefined : ", "(false ? undefined : ");
   chk(m2 !== src && !(await judgeNo(m2)).notThenable, 'mutation test: then 을 막지 않으면 → 빨강');
-  const A = SRC['app.js'] || '';
-  chk(!/firebaseAPI\.(xmas|chatNotice|roomFocus|playlistLike|loadThemeCustom|saveThemeCustom)\b/.test(A), 'app.js 는 꺼진 기능의 옛 Firebase 통로를 부르지 않는다(noServer 자리)');
   say('');
   say((fail ? '✗' : '✓') + ' 통과 ' + pass + ' · 실패 ' + fail);
   process.exit(fail ? 1 : 0);

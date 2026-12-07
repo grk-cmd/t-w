@@ -46,10 +46,10 @@ const KIND = scheduleApi.KIND;                        // 'anniv'(기념일 카�
 const DDAY_CARD_IMG_MAX = 150;      // 카드 배경 이미지 리사이즈 상한 (정사각 cover)
 /* 받는 상태 — 달력 · 내 보드 · 친구 보드가 각각 가진다. IDLE(아직 안 물음)은 화면에서 LOADING 과 같게 보인다 */
 const LOAD = Object.freeze({ IDLE: 'idle', LOADING: 'loading', READY: 'ready', ERROR: 'error' });
-const LOAD_TEXT = Object.freeze({ loading: '불러오는 중이에요', error: '불러오지 못했어요 — 눌러서 다시 시도' });
+const LOAD_TEXT = Object.freeze({ loading: '불러오는 중이에요', error: '불러오지 못했어요. 눌러서 다시 시도' });
 const TAG_NOT_FRIEND_TEXT = '친구가 아닌 사람은 태그할 수 없어요';
 const PUBLIC_TAG_HINT = '태그한 친구가 볼 수 있게 공개돼요';   // 서버 규칙: 친구를 태그한 일정 · 기념일은 공개로 저장된다
-const LOCK_TEXT = '아직 불러오는 중이에요 — 잠시 뒤에 다시 눌러 주세요';   // 받기 전에 고치려 할 때(토스트)
+const LOCK_TEXT = '아직 불러오는 중이에요. 잠시 뒤에 다시 눌러 주세요';   // 받기 전에 고치려 할 때(토스트)
 let _gen = 0;                       // reset 마다 오른다 — 앞 계정의 늦은 답이 새 계정 화면을 건드리지 않게
 let _schedTagTarget = 'sched';      // 지금 태그 팝업이 누구를 위한 것인지: 'sched'(일정) | 'dday'
 let _schedYM        = null;   // 지금 보고 있는 달 'YYYY-MM'

@@ -6,7 +6,7 @@
    ・3절: 409 · 실패 — 409 → 잠그고 GET 한 번 · 서버 것으로 · 알림 · 실패 → 화면 그대로 · 번호 한 번 · 혼자 다시 안 보냄 · flush 한 번
    ・4절: 등록 — 올리기 실패면 칸 그대로(E-GIFT-02 · PUT 0) · 올리는 중 또 → busy · 가득 → full · 성공은 PUT 뒤에 ok
    ・5절: 보는 집 · 계정 — 집 gen(앞 집 답이 늦게 와도 버림) · 없는 사람은 «없음»(번호 없음) · 내 집은 내 칸 · reset 뒤 답 버림 · 주인 바뀜은 조용히 · 저장 중 받기 요청 0
-   ・6절: 배선 — html · smoke 순서 · app.js 가 만드는 줄 · Firebase · 로컬 저장 · 타이머 없음
+   ・6절: 끌 때 못 올린 고침 한 번(app.js beforeunload → flush), 나머지 배선 글자 찾기는 #1221 에서 걷었다(html · 만드는 차례는 smoke 가 실제로 돌린다)
    ・7절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -20,8 +20,6 @@ const P = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f
 const SRC0 = {
   ST: pick(P('mallang-store.js', 'myhome')), GIFT: pick(P('gift-api.js', 'myhome')), AE: pick(P('api-errors.js', 'shared')),
   APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js', 'apps/desktop/app/parts/app.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html', 'apps/desktop/app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js', 'checks/smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadMod = (src) => { const m = { exports: {} }; new Function('window', 'module', src)(undefined, m); return m.exports; };
@@ -203,18 +201,10 @@ async function judge(S){
     await busy.release();
   }
 
-  say('── 6. 배선');
+  say('── 6. 끌 때 한 번');
   {
-    const h = S.HTML, tag = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-    chk(tag('myhome/gift-api.js') > 0 && tag('myhome/mallang-store.js') > tag('myhome/gift-api.js') && tag('myhome/mallang.js') > tag('myhome/mallang-store.js') && tag('app.js') > tag('myhome/mallang-store.js'),
-      'html — gift-api.js → mallang-store.js → mallang.js · app.js');
-    chk(/PRELOAD\.push\('mallang-store\.js'\)/.test(S.SMOKE) && S.SMOKE.indexOf("PRELOAD.push('mallang-store.js')") > S.SMOKE.indexOf("PRELOAD.push('gift-api.js')"), 'smoke PRELOAD 에 mallang-store.js(gift-api.js 뒤)');
     const A = strip(S.APP);
-    const iApi = A.indexOf('const giftApiMod = TwGiftApi.createGiftApi({ authed: TwApi.authed'), iSt = A.indexOf('const mallangStoreMod = TwMallangStore.createMallangStore('), iMl = A.indexOf('const mallangMod = TwMallang.createMallang(');
-    chk(iApi > 0 && iSt > iApi && iMl > iSt && (A.match(/TwMallangStore\.createMallangStore\(/g) || []).length === 1, 'app.js — 서버 경로 → 칸 상태 주인 → 말랑이 화면 차례로 한 번');
-    chk(/addEventListener\('beforeunload', \(\)=>\{ mallangStoreMod\.flush\(\); \}\)/.test(A), '  앱을 끌 때 못 올린 고침 한 번(flush)');
-    const ST = strip(S.ST);
-    chk(!/firebase|localStorage|setTimeout|setInterval/.test(ST), '칸 상태 주인은 Firebase · 로컬 저장 · 타이머를 쓰지 않는다(자동 재시도 없음)');
+    chk(/addEventListener\('beforeunload', \(\)=>\{ mallangStoreMod\.flush\(\); \}\)/.test(A), '앱을 끌 때 못 올린 고침 한 번(flush)');
   }
 }
 

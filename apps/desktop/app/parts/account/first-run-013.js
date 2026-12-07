@@ -70,7 +70,7 @@ const LICENSE_KEY_STORAGE = 'tw.licenseKey';
 const LICENSE_CODE = Object.freeze({ DEVICE_FULL: 'LICENSE_DEVICE_FULL', NOT_FOUND: 'LICENSE_NOT_FOUND', REVOKED: 'LICENSE_REVOKED',
   OWNED_BY_OTHER: 'LICENSE_OWNED_BY_OTHER', ALREADY_HAVE: 'LICENSE_ALREADY_HAVE' });
 const LICENSE_NOTICE = Object.freeze({
-  UNUSABLE: '이 PC 에 있던 옛 라이선스 키는 쓸 수 없어요 — 키를 받은 곳에 문의해 주세요',
+  UNUSABLE: '이 PC 에 있던 옛 라이선스 키는 쓸 수 없어요. 키를 받은 곳에 문의해 주세요',
 });
 /** @param {{ storage: { getItem: Function }, activate: (key: string) => Promise<{ ok: boolean, registered?: boolean, err?: any, reason?: string }>,
  *   optOut: () => ({ licenseId?: string, legacyKey?: string } | null), optOutKey: string, fullNotice: string }} deps

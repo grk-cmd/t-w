@@ -138,7 +138,7 @@ function setFlyAiming(on, quiet){
   try{ canvas.style.cursor = _flyAiming ? 'crosshair' : ''; }catch(_){}
   try{ const b = document.getElementById('chatBombBtn'); if(b) b.classList.toggle('on', _flyAiming); }catch(_){}
   if(!quiet){
-    toast(_flyAiming ? '💣 날려버릴 분을 클릭하세요 — ESC · 우클릭 · 빈 곳 클릭으로 취소'
+    toast(_flyAiming ? '💣 날려버릴 분을 클릭하세요. ESC · 우클릭 · 빈 곳 클릭으로 취소'
                      : '취소했어요');
   }
 }
@@ -223,7 +223,7 @@ function registerFlyHit(){
        ⚠️ 대화 기록(_flyChatLog)은 남긴다. 그건 방의 기록이라 남들이 읽는 것이고,
          빼면 남들 화면에서 "왜 갑자기 쉬는 중인지" 알 수 없게 된다. */
     if(!(typeof officeMode() !== 'undefined' && officeMode())){
-      toast('어지러워요 — ' + (FLY_COOL_MS/1000) + '초 동안 쉬어가요 💫');
+      toast('어지러워요. ' + (FLY_COOL_MS/1000) + '초 동안 쉬어가요 💫');
     }
     { const nm = getUserName(); _flyChatLog(nm ? nm + '님은 잠시 쉬어갑니다.' : '잠시 쉬어갑니다.'); }   // 이름이 없으면 주어 없이
   }, FLY_MS + FLY_RETURN_MS);
@@ -531,7 +531,7 @@ function setBonkAiming(on, quiet){
   try{ canvas.style.cursor = _bonkAiming ? BONK_CURSOR : ''; }catch(_){}
   if(!quiet){
     toast(_bonkAiming
-      ? '때릴 분을 클릭하세요 (' + _bonkLeft() + '/' + BONK_DAILY_MAX + ') — ESC · 우클릭 · 빈 곳 클릭으로 취소'
+      ? '때릴 분을 클릭하세요 (' + _bonkLeft() + '/' + BONK_DAILY_MAX + '). ESC · 우클릭 · 빈 곳 클릭으로 취소'
       : '취소했어요', _bonkAiming ? BONK_CURSOR_IMG : null);
   }
 }

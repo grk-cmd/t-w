@@ -36,7 +36,7 @@ function deviceLabel(dev){
 /* 묻는 글 — «가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일 — 이 기기를 지우고 이 PC를 쓸까요?» */
 function limitQuestion(oldest){
   const last = dateKo(oldest && oldest.lastSeenAt);
-  return '가장 오래된 기기 ' + deviceLabel(oldest) + (last ? ' · 마지막 사용 ' + last : '') + ' — 이 기기를 지우고 이 PC를 쓸까요?';
+  return '가장 오래된 기기 ' + deviceLabel(oldest) + (last ? ' · 마지막 사용 ' + last : '') + '. 이 기기를 지우고 이 PC를 쓸까요?';
 }
 
 /** @param {{

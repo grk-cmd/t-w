@@ -3,7 +3,7 @@
    ・1절 재생 — 창을 열면 첫 곡 처음부터 · 끝나면 다음 곡 · 마지막 뒤엔 첫 곡 · 한 곡이면 되풀이 · 닫으면 멈추고 되감음 · 폴더 폴백 · 회사원 모드 무음 · Audio 없음
    ・2절 끄기 — 받은 저장 키에 기억 · 꺼 둔 PC 는 소리 없이 · 켜면 멈춘 자리부터
    ・3절 겹치지 않게 — 소리를 낼 때만 듣던 BGM 을 재우고 · 끄거나 닫으면 재웠던 쪽만 되살림 · 물러남(duck — 그때 재운 것은 잊음) · NO_OTHERS
-   ・배선 — html · smoke 순서 · 스티커사진 창이 이 모듈을 쓴다 · 4절 mutation test */
+   ・버튼 글 · NO_OTHERS(html · smoke 순서 · 스티커사진 창 글자 찾기는 #1221 에서 걷었다) · 4절 mutation test */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
@@ -130,19 +130,10 @@ say('── 1 ~ 3절 재생 · 끄기 · 겹치지 않게');
 const res = judge(SRC);
 for(const [ok, msg] of res){ if(ok === 'async'){ await new Promise(r => setTimeout(r, 0)); chk(msg.warns.some(w => /^\[시험\] BGM 재생이 막혔어요 NotAllowedError/.test(w)), '자동재생이 막히면 삼키지 않고 경고를 남긴다(머리는 받은 tag)'); } else chk(ok, msg); }
 
-say('── 배선');
+say('── 버튼 글 · NO_OTHERS');
 {
   const M = load(SRC, 'TwWinBgm');
   chk(M.LABEL.playing === '음악 끄기' && M.LABEL.muted === '음악 켜기' && M.NO_OTHERS.hush() === null, '버튼 글 둘 · NO_OTHERS 는 재우지 않는다');
-  const at = (s, x) => s.indexOf(x);
-  const iW = at(HTML, '<script src="parts/shared/win-bgm.js"></script>');
-  chk(iW > 0 && iW < at(HTML, '<script src="parts/purikura/purikura-ui.js"></script>') && iW < at(HTML, '<script src="parts/xmas/xmas-window.js"></script>') && iW < at(HTML, '<script src="parts/app.js"></script>'),
-    'html — win-bgm.js 를 purikura-ui.js · xmas-window.js · app.js 보다 먼저');
-  const sW = at(SMOKE, "PRELOAD.push('win-bgm.js');");
-  chk(sW > 0 && sW < at(SMOKE, "PRELOAD.push('purikura-ui.js');"), 'smoke PRELOAD — win-bgm.js 를 purikura-ui.js 보다 먼저');
-  chk(/const pkBgm = TwWinBgm\.createWinBgm\(\{[\s\S]*?tracks: PK_BGM_TRACKS, dirs: PK_BGM_DIRS, volume: PK_BGM_VOL, muteKey: PK_BGM_MUTE_KEY, tag: '스티커사진',[\s\S]*?others: TwWinBgm\.NO_OTHERS,/.test(PKUI)
-    && /const PK_BGM_TRACKS = \['purikura-bgm\.mp3'\];/.test(PKUI) && /const PK_BGM_DIRS = \['parts\/', ''\];/.test(PKUI) && /const PK_BGM_MUTE_KEY = 'tw\.pkBgmMuted';/.test(PKUI),
-    '★ 스티커사진 창 — 같은 파일 · 같은 폴더 후보 · 같은 저장 키(tw.pkBgmMuted)로 이 모듈을 쓴다');
 }
 
 say('── 4절 mutation test');

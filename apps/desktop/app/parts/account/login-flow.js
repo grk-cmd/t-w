@@ -211,9 +211,9 @@ function createLoginFlow(deps){
     }
     if(!me) return { ok: false, reason: '서버 답의 모양이 달라요' };
     const a = await auth.signInPassword(me.friendCode, o.password);
-    if(!a || !a.ok) return { ok: false, joined: true, reason: (a && a.reason) || '가입은 됐는데 로그인하지 못했어요 — 다시 눌러 주세요' };
+    if(!a || !a.ok) return { ok: false, joined: true, reason: (a && a.reason) || '가입은 됐는데 로그인하지 못했어요. 다시 눌러 주세요' };
     const c = await confirm();
-    if(c.state !== STATE.IN) return { ok: false, joined: true, reason: c.reason || '가입은 됐는데 계정을 확인하지 못했어요 — 다시 눌러 주세요' };
+    if(c.state !== STATE.IN) return { ok: false, joined: true, reason: c.reason || '가입은 됐는데 계정을 확인하지 못했어요. 다시 눌러 주세요' };
     deps.pending.settle(key);
     return { ok: true, me: c.me };
   }

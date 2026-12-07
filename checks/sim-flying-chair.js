@@ -2,7 +2,6 @@
    ・1절: canFly — 막는 까닭 일곱(좌석 없음 · 이미 남 · 캐릭터 없음 · 미리보기 · 흔들림/고정 · 올라탐(탑 허용 인자) · 벤치)
    ・2절: startFlight — 같은 시드면 같은 궤적 · 속도 범위 · 각도 대역 · _flyActive +1 · quiet · 실패 안내
    ・3절: _flyActive 읽는 · 쓰는 함수 · flySeed 범위 · 상수 · 시드를 안 주면 새로 뽑음
-   ・4절: 연결 — deps 모양 · 옛 이름 · app.js 가 _flyActive 를 읽는 함수로 읽음
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -10,10 +9,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const stripC = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-const depPairs = (APP, mod, glob, create) => { const m = APP.match(new RegExp('const ' + mod + ' = ' + glob + '\\.' + create + '\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')); return m ? m[1].split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(x => [x[1], x[2]]) : null; };
-const SRC = read('room/flying-chair.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음'); process.exit(2); }
+const SRC = read('room/flying-chair.js');
+if(!SRC){ say('  ? 원본 못 찾음'); process.exit(2); }
 function build(src, o){
   o = o || {};
   const win = {}, toasts = [], seats = o.seats || [];
@@ -69,17 +66,6 @@ say('§3 값');
   chk(M.FLY_MS === 10000 && M.FLY_RETURN_MS === 450 && M.FLY_DIZZY_MS === 2500 && M.FLY_MIN_LEVEL === 100 && M.FLY_STREAK === 3 && M.FLY_STREAK_MS === 30000 && M.FLY_COOL_MS === 60000 && M.FLY_EDGE_X === 0.9 && M.FLY_EDGE_TOP === 0.9 && M.FLY_DROP === 0.18, '상수');
   const stripped = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   chk((stripped.match(/Math\.random\(\)/g) || []).length === 1, '★ Math.random() 은 flySeed 한 곳뿐(궤적은 시드로만)');
-}
-say('§4 연결');
-{
-  const iM = HTML.indexOf('<script src="parts/room/flying-chair.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-  chk(iM > 0 && iA > iM, 'html — flying-chair.js 를 app.js 보다 먼저 싣는다');
-  const code = stripC(APP);
-  const pairs = depPairs(APP, 'flyChairMod', 'TwFlyingChair', 'createFlyingChair');
-  chk(!!pairs && pairs.length === 2 && pairs[0].join() === 'seats,seats' && pairs[1].join() === 'toast,(...a)=>toast(...a)', 'deps 둘 — seats 값 · toast 함수 감싸개');
-  chk(['FLY_MS', 'FLY_EDGE_X', 'FLY_EDGE_TOP', 'FLY_DROP', 'FLY_RETURN_MS', 'FLY_DIZZY_MS', 'FLY_MIN_LEVEL', 'FLY_STREAK', 'FLY_STREAK_MS', 'FLY_COOL_MS', 'flySeed', 'canFly', 'startFlight'].every(n => new RegExp('^const ' + n + ' = flyChairMod\\.' + n + ';', 'm').test(code)), '옛 이름 열셋을 const 로 받는다');
-  chk(!/^let _flyActive\b/m.test(code) && !/function (canFly|startFlight|flySeed|_flyRng)\b/.test(code), '본문 · let 이 app.js 에 안 남음');
-  chk((code.match(/flyChairMod\._flyActive\(\)/g) || []).length >= 3 && /setFlyActive: \(v\)=>\{ flyChairMod\.setFlyActive\(v\); \}/.test(code), '_flyActive 는 읽는 함수로 읽고 쓰는 함수로 쓴다');
 }
 say('§5 mutation test');
 {

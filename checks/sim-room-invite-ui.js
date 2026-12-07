@@ -9,8 +9,7 @@
    ・5절: 받기 — 오래됨은 앱이 PC 시계로 가르지 않음(서버가 10분 보관) · 가장 최근 하나 · 수락이면 나간 뒤 그 방으로 · 거절 · 자동 거절 없음(10분 뒤 창만 닫힘 — 초대 지움 · 이동 안 함) · 떠 있는 동안 새 초대 안 띄움 ·
            가장 최근 초대를 🔔 일정 알림 줄로(팝업이 떠 있을 때도) ·
            작업표시줄 깜빡임은 팝업과 수명을 같이 · done 은 한 번만
-   ・6절: app.js 배선 — 정의는 모듈에만 · 만드는 곳 한 곳 · 원래 자리(INIT 뒤 · 🛰 감시견 앞) · deps 모양(함수는 화살표 · let 은 읽는 함수 · const 는 값) ·
-           빈 껍데기 · html 순서 · 전역 이름
+   ・6절: app.js 배선 · 계정이 바뀌면 받기를 놓고 비우는 시작 줄
    [실행] room-invite-ui.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기(이름 없음 → «이름 없음») — 진짜 파일
@@ -26,7 +25,6 @@ const need = ['room-invite-ui.js', 'app.js', 'desk-companion-prototype.html', 'n
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['room-invite-ui.js'];
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 
 /* DOM 칸 — style · 이벤트 · 자식은 진짜. 팝업 상자의 [data-a] 는 innerHTML 을 넣은 뒤 querySelector 로 찾는다. */
 function mkEl(tag, id, env){
@@ -359,7 +357,7 @@ await sec('── 5. 방 초대 받기', async () => {
   e.tick(); await flush();
   chk(e.ctx.document.body.children.length === 1 && e.api.busy(), '  1초 · 몇 분이 지나도 그대로(자동 거절 없음)');
   out.fn(); await flush(); await flush();
-  chk(e.ctx.document.body.children.length === 0 && e.toasts.pop() === '🙋 초대 창을 닫았어요 — 🔔 일정 알림에서 다시 볼 수 있어요' && e.started.length === 2 && !e.api.busy() && JSON.stringify(e.flashes) === '[true,false]',
+  chk(e.ctx.document.body.children.length === 0 && e.toasts.pop() === '🙋 초대 창을 닫았어요. 🔔 일정 알림에서 다시 볼 수 있어요' && e.started.length === 2 && !e.api.busy() && JSON.stringify(e.flashes) === '[true,false]',
     '★ 10분이 지나면 창만 닫고 안내 — 방으로 가지 않는다 · 깜빡임 끔');
   chk(JSON.stringify(e.cleared.slice(-1)) === JSON.stringify([['ME', 'y']]), '  초대는 지운다(다시 팝업으로 안 뜬다 — 줄에서 다시 연다)');
   e.subs[0].cb({ y: { ts: e.now + 5, fromName: '나비', roomCode: 'RT' } });
@@ -389,41 +387,9 @@ await sec('── 5. 방 초대 받기', async () => {
 });
 
 await sec('── 6. app.js 배선', () => {
-  const code = strip(APP);
-  const defs = /function (bindRoomInvite|_bindRoomInviteReceiver|_flashTaskbar|showRoomInvitePopup)\(|ROOM_INVITE_(WAIT|STALE)_MS\s*=|_roomInviteBusy\s*=/;
-  chk(!defs.test(code) && defs.test(MOD), '친구 초대 · 초대 받기 정의는 모듈에만');
-  chk(!/\b(showRoomInvitePopup|_bindRoomInviteReceiver|_flashTaskbar|_roomInviteBusy|ROOM_INVITE_\w+_MS)\b/.test(code), '  app.js 는 옛 이름을 부르지 않는다');
-  chk(/window\.TwRoomInviteUi = api/.test(MOD) && (code.match(/TwRoomInviteUi\.createRoomInviteUi\(/g) || []).length === 1, '모듈은 window.TwRoomInviteUi · 만드는 곳은 한 곳');
-  const iInit = APP.indexOf("addEventListener('resize',resize); resize();"), iHead = APP.indexOf('/* ═══════════════ 🙋 투게더룸 친구 초대 ═══════════════ */'),
-    iMk = APP.indexOf('TwRoomInviteUi.createRoomInviteUi('), iDog = APP.indexOf('/* ═══════════ 🛰 서버 모듈 감시견');
-  chk(iInit > 0 && iHead > iInit && iMk > iHead && iDog > iMk, '원래 자리 — INIT(resize) 뒤 · 구역 머리 아래 · 🛰 서버 모듈 감시견 앞');
-  const call = (APP.match(/TwRoomInviteUi\.createRoomInviteUi\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = call.split('\n').map(s => s.trim()).filter(Boolean);
-  const want = [
-    /^toast: \(\.\.\.a\)=>toast\(\.\.\.a\),$/, /^escHtml: \(\.\.\.a\)=>escHtml\(\.\.\.a\),$/, /^invites: TwRoomInviteRt\.store,$/,
-    /^startRoom: \(\.\.\.a\)=>startRoom\(\.\.\.a\),$/, /^doLeaveRoom: \(\.\.\.a\)=>doLeaveRoom\(\.\.\.a\),$/,
-    /^friendInRoom: \(\.\.\.a\)=>inboxMod\.friendInRoom\(\.\.\.a\),$/, /^myHomeFriends: \(\)=>_myHomeFriends,$/, /^friendsNotice: \(\.\.\.a\)=>friendsSubMod\.notice\(\.\.\.a\),$/, /^friendsRetry: \(\.\.\.a\)=>friendsSubMod\.retryIfFailed\(\.\.\.a\),$/,
-    /^friendsOpen: \(\.\.\.a\)=>friendsSubMod\.open\(\.\.\.a\),$/, /^friendsClose: \(\.\.\.a\)=>friendsSubMod\.close\(\.\.\.a\),$/, /^presence: Presence,$/,
-    /^inviteNotice: inviteNotice,$/,
-  ];
-  const bad = want.map((re, i) => re.test(deps[i] || '') ? null : (i + ':' + (deps[i] || '없음'))).filter(Boolean);
-  chk(deps.length === want.length && !bad.length, 'deps 13개 — 함수는 화살표 · let 은 읽는 함수 · const 는 값 (' + deps.length + (bad.length ? ' · 어긋남 ' + bad[0] : '') + ')');
-  chk(/^let _myHomeFriends = \{\};/m.test(APP) && /[^.\w]_myHomeFriends = [^=]/.test(code.replace(/let _myHomeFriends = \{\};/, '')), '  _myHomeFriends 는 다시 대입되는 let — 그래서 읽는 함수');
-  const iP = APP.indexOf('const Presence=(()=>{');
-  chk(iP > 0 && iP < iMk && !/[^.\w]Presence\s*=[^=>]/.test(code.replace('const Presence=(', '')), '  Presence 는 만드는 줄보다 앞의 const · 다시 대입 안 됨 — 그래서 값');
-  const m = strip(MOD);
-  chk(/const friends = _myHomeFriends\(\) \|\| \{\};/.test(m) && !/[^.\w]_myHomeFriends\s*=[^=]/.test(m.replace('const _myHomeFriends = deps.myHomeFriends;', '')), '모듈은 친구 목록을 부를 때마다 읽는다 · 직접 쓰지 않는다');
-  chk(/function startReceive\(session\)\{\s*if\(!session\) throw[^\n]*\n\s*_bindRoomInviteReceiver\(session\);/.test(MOD) && /session\.onReset\(stopReceive\)/.test(MOD) && /session\.on\(invites\.onInvites\(/.test(MOD) && !/_unsubInvites|if\(session\)/.test(MOD), 'startReceive 는 세션을 꼭 받아 초대 받기를 걸고(session.on) 계정이 바뀌면 놓는다(session.onReset) — 스스로 앞 구독을 끊거나 세션을 선택으로 두지 않는다');
+  /* 정의 위치 · deps 모양 · 원래 자리 · 옛 이름 · 빈 껍데기 같은 글자 고정은 걷었다(#1221 3단계) · 모듈 동작은 1~5절이 돌려 본다 */
   chk(/roomInvite: \(code, me, session\)=>\{\s*roomInviteUi\.startReceive\(session\);/.test(APP) && /session\.onReset\(\(\)=>\{ TwChatRt\.store\.reset\(\); roomLobbyProvider\.reset\(\); if\(_pkSession\) _pkSession\.reset\(\); \}\)/.test(APP) && /session\.on\(TwRtHub\.store\.on\('license', \(\)=>roomLobbyProvider\.reset\(\)\)\)/.test(APP),
     '★ app.js 시작 — 로그인 세션을 받아 받기를 걸고, 계정이 바뀌면 대화 · 방 목록 · 사진 세션을 비운다 · license 알림이면 내 시크릿룸을 다시 읽게 한다');
-  const off = (APP.match(/const ROOM_INVITE_UI_OFF = \{([^\n]*?)\};/) || [])[1] || '';
-  chk(!/\bROOM_INVITE_UI_OFF\b/.test(APP), '빈 껍데기 ROOM_INVITE_UI_OFF 없음 — 모듈은 늘 싣는다(가드 걷기 3차)');
-  const iE = HTML.indexOf('<script src="parts/myhome/myhome-edit.js"></script>'), iS = HTML.indexOf('<script src="parts/room/room-invite-ui.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iE > 0 && iS > iE && iA > iS, 'html — room-invite-ui.js 를 app.js 앞에 싣는다');
-  chk(/^Tw[A-Z]/.test('TwRoomInviteUi') && !/window\.RoomInviteUi\s*=/.test(MOD), '전역 이름은 Tw 접두사(#103 — 크로미움 내장 전역과 겹치지 않게)');
-  const wire = (APP.match(/const ROOM_INVITE_UI_OFF = [\s\S]*?\n\}\);/) || [''])[0];
-  let got = null; try{ got = vm.runInNewContext(wire + '\nroomInviteUi;', { Presence: {} }); }catch(_){}
-  chk(/^const roomInviteUi = TwRoomInviteUi\.createRoomInviteUi\(\{/m.test(APP), '만드는 줄에 «없으면 빈 껍데기» 가드가 없다 — 모듈이 안 실리면 그 줄에서 멈춘다(가드 걷기 3차)');
 });
 
 say('');

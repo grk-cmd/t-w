@@ -240,7 +240,7 @@ function renderMyHomeFriendList(){
   // 목업처럼 "온라인 — N" / "오프라인 — N" 섹션으로 나눠 표시
   const addGroup=(label, arr)=>{
     if(!arr.length) return;
-    const head=document.createElement('div'); head.className='mh-fgroup'; head.textContent=label+' — '+arr.length;
+    const head=document.createElement('div'); head.className='mh-fgroup'; head.textContent=label+' · '+arr.length;
     list.appendChild(head);
     arr.forEach(fid=>{
       const f=_myHomeFriends()[fid];
@@ -369,7 +369,7 @@ function _bindExtLinks(root){
         if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(key); }
         else { const ta=document.createElement('textarea'); ta.value=key; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); }
         toast('라이선스 키를 복사했어요');
-      }catch(_){ toast('복사 실패 — 직접 선택해 복사해 주세요'); }
+      }catch(_){ toast('복사 실패: 직접 선택해 복사해 주세요'); }
       return;
     }
     const a = e.target && e.target.closest ? e.target.closest('.ext-link') : null;
@@ -484,7 +484,7 @@ async function _giftRespawn(k){
   const r = await giftBox.show(k);
   if(r === 'ok') toast('🎁 마이홈에 다시 불러왔어요');
   else if(r === 'already') toast('이미 마이홈에 나와 있어요');
-  else if(r === 'full') toast('말랑이가 너무 많아요 — 몇 마리 치우고 다시 시도해 주세요');
+  else if(r === 'full') toast('말랑이가 너무 많아요. 몇 마리 치우고 다시 시도해 주세요');
 }
 /* 🎁 보낸 선물 — 최근 30개(그림 · 받은 친구 · 보낸 때 · 메시지). 원본은 서버(GET /v2/me/gifts/sent) — 열 때마다 받는다.
    그림은 보낸 때 내 칸의 원본 — 칸을 바꿔 지워졌으면 빈 그림으로 그린다. 받은 친구 이름은 서버가 붙인 지금 이름(탈퇴면 «알 수 없음»).
@@ -776,7 +776,7 @@ async function markAllRead(){
   _inboxBcMarkAllRead();
   mhScheduler.refreshBellBadge();
   renderInbox();
-  if(mailFeed.status() !== 'ready'){ toast('우편을 아직 불러오지 못했어요 — 불러온 뒤에 다시 눌러 주세요'); return; }
+  if(mailFeed.status() !== 'ready'){ toast('우편을 아직 불러오지 못했어요. 불러온 뒤에 다시 눌러 주세요'); return; }
   if(await mailFeed.markAllRead()) toast('모두 읽음 처리했어요');   // 실패는 오류 번호로 알렸다
 }
 /* 📢 관리자 소식 올리기 — 서버가 받으면 true(실패는 오류 번호로 알렸다) */

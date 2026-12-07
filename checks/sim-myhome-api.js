@@ -2,7 +2,7 @@
    [왜] 마이홈 · 책장이 Firebase 대신 서버 API 를 쓴다. 서버 모양 → 화면 모양, 저장 본문(바뀐 칸만 · 통째)을 만드는 곳이 provider 하나라 실제로 불러서 판정한다.
    ・1절: 읽기 — 서버 홈 → 화면 홈(스티커 {sid} · img · 프리셋 3칸 · 배경) · 빈 홈 · 못 받음 · 모양 틀림 · 남의 집(프리셋 없음) · 책장
    ・2절: 쓰기 본문 — PATCH 바뀐 칸만 · 지우기 null · 스티커 순서 · 6장 옛 홈 · 디자인 3칸 · 바탕화면 통째 + https · 책 이름 바꿈 · addedAt · data: 없음
-   ・3절: 주인 묶기 · 그림 올리기 · 오류 갈래 · 배선 · mutation test
+   ・3절: 주인 묶기 · 그림 올리기 · 오류 갈래 · mutation test(배선 글자 찾기는 #1221 에서 걷었다, html 순서는 sim-firebase-left · smoke 가 본다)
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
 const fs = require('fs');
@@ -14,10 +14,8 @@ const pick = (names) => names.map(read).find(Boolean);
 const at = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f];
 const SRC0 = {
   API: pick(at('myhome-api.js', 'myhome')), IMG: pick(at('image-bytes.js', 'shared')), AE: pick(at('api-errors.js', 'shared')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']), SMOKE: pick(['smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const loadW = (src, name) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w[name]; };
 let IMGSRC = SRC0.IMG;
 const apiErr = (status, code) => Object.assign(new Error(code || String(status)), { status, code: code || '', kind: status >= 500 ? 'unavailable' : (status === 401 || status === 403) ? 'auth' : 'request' });
@@ -179,14 +177,6 @@ async function judge(S){
     chk(['MYHOME_TEXT_TOO_LONG', 'MYHOME_INVALID_IMAGE_URL', 'MYHOME_INVALID_LINK', 'MYHOME_INVALID_THEME', 'MYHOME_INVALID_FOLDER_POS', 'INVALID_REQUEST', 'IMAGE_UPLOAD', 'SHAPE'].every((c) => f(apiErr(400, c)).kind === 'site'), '그 자리 번호 — 글 길이 · 주소 · 링크 · 테마 · 폴더 자리 · 모양 · 올리기');
     chk(f(apiErr(409, 'CONCURRENT_UPDATE')).kind === 'conflict' && f(apiErr(403, 'PREMIUM_REQUIRED')).kind === 'common', '409 → conflict · 프리미엄 → 공통(E-NET-03)');
     chk(f(apiErr(0, '')).kind === 'site' && f(Object.assign(new Error('x'), { code: 'OWNER_CHANGED' })).kind === 'stale' && f(Object.assign(new Error('x'), { code: 'NOT_RECEIVED' })).kind === 'stale', '닿지 못함 → site · 계정 바뀜 · 받기 전 → stale(조용히)');
-  }
-
-  say('── 4. 배선');
-  {
-    const h = S.HTML, i = h.indexOf('<script src="parts/myhome/myhome-api.js"></script>'), a = h.indexOf('<script src="parts/app.js"></script>');
-    chk(i > 0 && a > i, 'html — myhome-api.js 가 app.js 보다 먼저');
-    chk(/PRELOAD\.push\('myhome-api\.js'\)/.test(S.SMOKE), 'smoke PRELOAD 에 myhome-api.js');
-    chk(!/firebase|firebaseAPI|localStorage/.test(strip(S.API)), 'provider 는 Firebase · 로컬 저장을 부르지 않는다');
   }
 }
 

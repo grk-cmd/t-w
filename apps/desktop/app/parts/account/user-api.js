@@ -16,36 +16,36 @@ const INVITE_RE = /^[A-Za-z0-9-]{4,32}$/;   // 입력칸 모양만 거른다(진
 const REASONS = Object.freeze({
   USER_CODE_NOT_BOUND: '이 로그인으로 가입한 계정이 없어요',
   USER_ALREADY_JOINED: '이미 가입한 로그인이에요',
-  USER_WITHDRAWAL_PENDING: '탈퇴 정리가 아직 끝나지 않았어요 — 잠시 뒤 다시 해 주세요',
+  USER_WITHDRAWAL_PENDING: '탈퇴 정리가 아직 끝나지 않았어요. 잠시 뒤 다시 해 주세요',
   USER_INVITE_REQUIRED: '초대 코드가 필요해요',
   USER_WEAK_PASSWORD: '비밀번호는 6자 이상으로 정해 주세요',
   USER_ANONYMOUS_TOKEN: '가입을 마친 로그인으로만 할 수 있어요',
-  USER_SIGNUP_CLOSED_TODAY: '오늘 가입 자리가 다 찼어요 — 내일 다시 해 주세요',
+  USER_SIGNUP_CLOSED_TODAY: '오늘 가입 자리가 다 찼어요. 내일 다시 해 주세요',
   USER_RESERVED_NAME: '운영진과 헷갈리는 이름은 쓸 수 없어요',
   USER_PASSWORD_LOGIN_EXISTS: '이미 비밀번호가 있는 계정이에요',
-  USER_NO_PASSWORD_LOGIN: '비밀번호가 없는 계정이에요 — 먼저 비밀번호를 만들어 주세요',
+  USER_NO_PASSWORD_LOGIN: '비밀번호가 없는 계정이에요. 먼저 비밀번호를 만들어 주세요',
   USER_REAUTH_REQUIRED: '한 번 더 로그인한 뒤 해 주세요',
   USER_GOOGLE_IN_USE: '이 구글 계정은 이미 다른 계정에 쓰이고 있어요',
-  USER_GOOGLE_TOKEN_INVALID: '구글 확인이 맞지 않아요 — 구글 계정을 다시 골라 주세요',
+  USER_GOOGLE_TOKEN_INVALID: '구글 확인이 맞지 않아요. 구글 계정을 다시 골라 주세요',
   USER_GOOGLE_ALREADY_LINKED: '이미 구글 계정이 연결되어 있어요',
-  USER_GOOGLE_NONE: '연결된 구글 계정이 없어요 — [연결하기]를 써 주세요',
+  USER_GOOGLE_NONE: '연결된 구글 계정이 없어요. [연결하기]를 써 주세요',
   USER_GOOGLE_MISMATCH: '지금 연결된 구글 계정으로 골라 주세요',
   USER_GOOGLE_SAME: '지금 연결된 구글 계정과 같아요',
-  USER_LOGIN_DELETED: '이 로그인은 더 쓸 수 없어요 — 다시 로그인해 주세요',
+  USER_LOGIN_DELETED: '이 로그인은 더 쓸 수 없어요. 다시 로그인해 주세요',
   USER_CONFIRM_MISMATCH: '확인 글자 «' + WITHDRAW_CONFIRM + '» 를 그대로 입력해 주세요',
   USER_ADMIN_CANNOT_WITHDRAW: '관리자 계정은 탈퇴할 수 없어요',
-  USER_AUTH_UNAVAILABLE: '로그인 서버에 지금 닿지 못했어요 — 잠시 뒤 다시 해 주세요',
-  USER_STORAGE_OWNER_UNAVAILABLE: '가입을 마치지 못했어요 — 잠시 뒤 다시 해 주세요',
+  USER_AUTH_UNAVAILABLE: '로그인 서버에 지금 닿지 못했어요. 잠시 뒤 다시 해 주세요',
+  USER_STORAGE_OWNER_UNAVAILABLE: '가입을 마치지 못했어요. 잠시 뒤 다시 해 주세요',
   INVITE_NOT_FOUND: '없는 초대 코드예요',
   INVITE_NOT_USABLE: '쓸 수 없는 초대 코드예요',
   INVITE_NO_QUOTA: '남은 초대장이 없어요',
-  AUTH_REQUIRED: '로그인이 풀렸어요 — 다시 로그인해 주세요',
-  NO_TOKEN: '로그인이 풀렸어요 — 다시 로그인해 주세요',
-  TOO_MANY_REQUESTS: '시도가 너무 잦아요 — 잠시 뒤 다시 해 주세요',
-  SERVER_ADMIN_ONLY: '지금은 서버 점검 중이에요 — 점검이 끝나면 다시 해 주세요',
+  AUTH_REQUIRED: '로그인이 풀렸어요. 다시 로그인해 주세요',
+  NO_TOKEN: '로그인이 풀렸어요. 다시 로그인해 주세요',
+  TOO_MANY_REQUESTS: '시도가 너무 잦아요. 잠시 뒤 다시 해 주세요',
+  SERVER_ADMIN_ONLY: '지금은 서버 점검 중이에요. 점검이 끝나면 다시 해 주세요',
 });
-const OFFLINE_REASON = '서버에 닿지 못했어요 — 인터넷 연결을 확인하고 다시 해 주세요';
-const UNKNOWN_REASON = '서버에서 처리하지 못했어요 — 잠시 뒤 다시 해 주세요';
+const OFFLINE_REASON = '서버에 닿지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요';
+const UNKNOWN_REASON = '서버에서 처리하지 못했어요. 잠시 뒤 다시 해 주세요';
 
 function reasonOf(err){
   const code = String((err && err.code) || '');

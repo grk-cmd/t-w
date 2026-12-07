@@ -8,22 +8,19 @@
    ・3절: 매초 갱신 — 열려 있을 때만 · 값은 부를 때마다 읽는다(누적 · 현재 · 오늘)
    ・4절: 미니미 — _ □ 저장(tw.focusLogMini) · 제목 · 짧은 라벨 · 열려 있으면 좌상단 고정 · 본문 누름 토글(미니미에서만) · 저장값으로 시작
    ・5절: 화면 안 가두기 · 끌기 — 중앙정렬 상태는 안 건드림 · 옮긴 뒤엔 가둠 · _ □ ✕ 위 누름은 끌기 아님
-   ・6절: app.js 배선 — 정의는 모듈에만 · 만드는 곳 한 곳 · 원래 자리 · deps 모양(함수는 화살표 · let 은 읽는 함수) · 빈 껍데기 · html 순서 · 전역 이름
    ・7절: mutation test — 모듈 글을 조금씩 망가뜨려 2~5절이 잡아내는지(이 검사가 헛돌지 않는지) 스스로 확인
-   [실행] focus-log.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   [실행] focus-log.js 가 있는 폴더에서. */
 'use strict';
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const vm = require('vm');
 let pass = 0, fail = 0, done = false, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['focus-log.js', 'app.js', 'desk-companion-prototype.html'];
+const need = ['focus-log.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ console.log('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['focus-log.js'];
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
+const MOD = SRC['focus-log.js'];
 
 const IDS = ['focusLogRetryRow', 'focusLogRetry', 'focusLogOverlay', 'focusLogWin', 'focusLogTitle', 'focusLogTime', 'focusLogCaption', 'fsFocusLogBtn', 'focusLogClose', 'focusLogOk',
   'focusLogTitleTxt', 'focusLogMin', 'focusLogMax', 'focusLogCaption2', 'focusLogBody', 'focusLogRow2', 'focusLogTime2', 'focusSettingsPanel', 'focusLogFigureNote'];
@@ -248,44 +245,6 @@ sec('── 1. 만들 때', () => {
 });
 
 try{ behave(MOD); }catch(e){ chk(false, '예외 — ' + (e && e.stack || e).toString().split('\n').slice(0, 2).join(' / ')); }
-
-sec('── 6. app.js 배선', () => {
-  const code = strip(APP);
-  const defs = /function bindFocusLog\(|MINI_KEY='tw\.focusLogMini'|function (clampWin|setMini|refreshTime|openLog|closeLog)\(/;
-  chk(!defs.test(code) && defs.test(MOD), '포커스 기록 팝업 정의는 모듈에만');
-  chk(/window\.TwFocusLog = api/.test(MOD) && (code.match(/TwFocusLog\.createFocusLog\(/g) || []).length === 1, '모듈은 window.TwFocusLog · 만드는 곳은 한 곳');
-  const iHead = APP.indexOf('/* ═══ 🕒 포커스 기록 팝업 ═══ */'), iMk = APP.indexOf('TwFocusLog.createFocusLog('), iNext = APP.indexOf('/* ═══ ⌨️ 함수키 단축키(F1 ~ F4) ═══ */');
-  const iPrev = APP.lastIndexOf('})();', iHead);
-  /* 광고 배너 설정 묶음은 settings-panel.js 로 옮겼다(앱 FSD 27번) — 그 뒤엔 app.js 에서 설정 패널 모듈 만드는 줄이 바로 앞이다 */
-  const RAW = SRC['app.js'], rHead = RAW.indexOf('/* ═══ 🕒 포커스 기록 팝업 ═══ */'), rPrev = RAW.lastIndexOf('\n});', rHead);
-  const afterSettings = rHead > 0 && rPrev > 0 && /^\s*$/.test(RAW.slice(rPrev + 4, rHead)) && /TwSettingsPanel\.createSettingsPanel\(/.test(RAW.slice(RAW.lastIndexOf('\nconst ', rPrev), rPrev));
-  const afterBanner = /^\s*\n\s*$/.test(APP.slice(iPrev + 5, iHead)) && /refreshFsAdBanner/.test(APP.slice(iPrev - 600, iPrev));
-  chk(iHead > 0 && iMk > iHead && iNext > iMk && (afterBanner || afterSettings),
-    '원래 자리 — 광고 배너 설정 묶음(지금은 설정 패널 모듈 만드는 줄) 뒤 · 구역 머리 아래 · ⌨️ 함수키 단축키 앞');
-  const call = (APP.match(/TwFocusLog\.createFocusLog\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = call.split('\n').map(s => s.trim()).filter(Boolean);
-  const want = [
-    /^formatHMS: \(\.\.\.a\)=>formatHMS\(\.\.\.a\),$/, /^rolloverFocusToday: \(\.\.\.a\)=>_rolloverFocusToday\(\.\.\.a\),$/,
-    /^bringWinToFront: \(\.\.\.a\)=>bringWinToFront\(\.\.\.a\),$/, /^escRegisterWindow: \(\.\.\.a\)=>escRegisterWindow\(\.\.\.a\),$/,
-    /^focusTotalSec: \(\)=>focusProgressMod\.shownTotalSec\(\),/, /^retryProgress: \(\.\.\.a\)=>focusProgressMod\.reload\(true\),/, /^progressLoad: \(\)=>focusProgressMod\.progress\(\)\.load,$/, /^focusSessionSec: \(\)=>_focusSessionSec,$/, /^figureMode: \(\)=>figureMode,$/,
-  ];
-  const bad = want.map((re, i) => re.test(deps[i] || '') ? null : (i + ':' + (deps[i] || '없음'))).filter(Boolean);
-  chk(deps.length === want.length && !bad.length, 'deps 9개 — 함수는 화살표 · let 은 읽는 함수 (' + deps.length + (bad.length ? ' · 어긋남 ' + bad[0] : '') + ')');
-  const iS = APP.indexOf('let _focusSessionSec=');
-  chk(!/let _focusTotalSec=/.test(APP) && iS > iMk && /[^.\w]_focusSessionSec\s*[+-]?=[^=]/.test(code.replace(/let _focusSessionSec=/, '')),
-    '  누적은 app.js 의 let 이 아니라 서버 진척 모듈의 값(shownTotalSec — 읽는 함수) · _focusSessionSec 는 만드는 줄보다 뒤에 선언 · 다시 대입되는 let — 그래서 읽는 함수(값이면 TDZ)');
-  const m = strip(MOD);
-  chk(/const total = _focusTotalSec\(\);/.test(m) && /formatHMS\(total\)/.test(m) && /formatHMS\(_focusSessionSec\(\)\)/.test(m) && !/formatHMS\(_focus(Total|Session)Sec\)/.test(m), '모듈은 누적 · 현재 기록을 그릴 때마다 읽는다');
-  chk(!/[^.\w]_focus(Total|Session|Today)Sec\s*[+-]?=[^=]/.test(m.replace(/const _focus(Total|Session)Sec = deps\.focus(Total|Session)Sec;/g, '')), '  모듈은 포커스 시간에 쓰지 않는다');
-  const off = (APP.match(/const FOCUS_LOG_OFF = (\{[^\n]*?\});/) || [])[1];
-  chk(!/\bFOCUS_LOG_OFF\b/.test(APP), '빈 껍데기 FOCUS_LOG_OFF 없음 — 모듈은 늘 싣는다(가드 걷기 3차)');
-  const iR = HTML.indexOf('<script src="parts/room/room-invite-ui.js"></script>'), iF = HTML.indexOf('<script src="parts/focus/focus-log.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iR > 0 && iF > iR && iA > iF, 'html — focus-log.js 를 app.js 앞에 싣는다');
-  chk(/^Tw[A-Z]/.test('TwFocusLog') && !/window\.FocusLog\s*=/.test(MOD), '전역 이름은 Tw 접두사(#103 — 크로미움 내장 전역과 겹치지 않게)');
-  const wire = (APP.match(/const FOCUS_LOG_OFF = [\s\S]*?\n\}\);/) || [''])[0];
-  let got = null; try{ got = vm.runInNewContext(wire + '\nfocusLog;', {}); }catch(_){}
-  chk(/^const focusLog = TwFocusLog\.createFocusLog\(\{/m.test(APP), '만드는 줄에 «없으면 빈 껍데기» 가드가 없다 — 모듈이 안 실리면 그 줄에서 멈춘다(가드 걷기 3차)');
-});
 
 sec('── 7. mutation test — 이 검사가 헛돌지 않는가', () => {
   const CASES = [

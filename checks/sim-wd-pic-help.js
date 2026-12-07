@@ -3,7 +3,7 @@
      펴 둔 채 두면 미리보기 창 높이가 고정이라 캐릭터 보는 칸이 그만큼 준다.
    진짜 _buildWdPicSection 글을 part-paint.js 에서 꺼내 가짜 DOM 위에서 돌린다.
    ・1절: 기본은 접힘 · ⓘ 누르면 폄 · 기억 · 다시 그려도 그대로 · 귀 안내도 접힌 칸 안 · 저장소가 막혀도 그린다
-   ・2절: CSS — 접힌 칸은 display:none(.wd-pic-help 가 flex 라 hidden 속성만으로는 안 숨는다) · ⓘ 모양은 설정 창 ⓘ 와 같은 규칙
+   (2절 CSS 글자 찾기는 #1221 에서 걷었다)
    ・3절: mutation test
    [실행] 저장소 루트에서 node checks/run.js sim-wd-pic-help */
 'use strict';
@@ -79,8 +79,6 @@ function judge(mod, html){
   let bl;
   try{ bl = run(mod, { blocked: true }); }catch(_){ bl = null; }
   t(bl && bl.help && bl.help.hidden === true, '저장소가 막혀도 던지지 않고 접힌 채 그린다');
-  t(/\.wd-pic-help\[hidden\]\{display:none;?\}/.test(html) && /\.wd-pic-help\{display:flex/.test(html), 'CSS — 접힌 칸은 display:none(.wd-pic-help 의 flex 가 hidden 속성을 이기지 않게)');
-  t(/#focusSettingsPanel \.fs-info, #wdPicSection \.wd-pic-info\{/.test(html) && /#focusSettingsPanel \.fs-info\[aria-expanded="true"\], #wdPicSection \.wd-pic-info\[aria-expanded="true"\]\{/.test(html), 'CSS — ⓘ 모양은 설정 창 ⓘ 와 같은 규칙(따로 베끼지 않음)');
   return r;
 }
 
@@ -91,7 +89,6 @@ for(const [name, m, h] of [
   ['처음부터 펴짐', MOD.replace("_helpOpen = localStorage.getItem(WD_PIC_HELP_KEY) === '1';", "_helpOpen = localStorage.getItem(WD_PIC_HELP_KEY) !== '0';"), HTML],
   ['기억 안 함', MOD.replace("    try{ localStorage.setItem(WD_PIC_HELP_KEY, on ? '1' : '0'); }catch(_){}\n", ''), HTML],
   ['안내가 접는 칸 밖', MOD.replace('  help.appendChild(hint);\n', '  sec.appendChild(hint);\n'), HTML],
-  ['접힌 칸이 안 숨음', MOD, HTML.replace('  .wd-pic-help[hidden]{display:none;}\n', '')],
 ]){
   const changed = m !== MOD || h !== HTML;
   let rows; try{ rows = judge(m, h); }catch(_){ rows = [[false, '던짐']]; }

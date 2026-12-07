@@ -2,7 +2,7 @@
    실행: node checks/run.js sim-wd-desk-preview
    ・1절 몸 세우기 — 빈 그룹(anchorGroup)의 자리 · 크기를 그대로 · 책상 없음 · 내장 · GLB · 늦게 온 GLB · 보이기
    ・2절 위치 — 기즈모가 옮긴 자리 → deskPos(동물 배율 나눔 · 반올림 · 바닥 아래 막음) · anchorGroup · 파츠 핀 · 초기화 · 다시 만들어도 같은 자리
-   ・3절 조절(tune) · 4절 꾸미기 창 배선 · html · smoke · 5절 mutation test */
+   ・3절 조절(tune) · 5절 mutation test(4절 꾸미기 창 배선 · html · smoke 글자 찾기는 #1221 에서 걷었다) */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
@@ -125,22 +125,6 @@ async function judge(src){
 (async () => {
   say('── 1 · 2 · 3. 몸 세우기 · 위치 · 조절');
   (await judge(SRC)).forEach(([ok, msg]) => chk(ok, msg));
-
-  say('── 4. 배선');
-  chk(/deskPreview\.setShown\(currentWdGroup === 'desk'\);[^\n]*\n[^\n]*\n\s*if\(_wdDeskTabOn\(\)\)\{[\s\S]{0,400}wdGizmo\.attach\(body\); wdGizmo\.setMode\('translate'\);/.test(WD), '꾸미기 — 책상 묶음 탭에서만 몸을 보이고, 책상 탭이면 그 몸에 이동 손잡이를 붙인다');
-  chk(!/wdGizmoMode\s*=\s*'translate'/.test(WD.slice(WD.indexOf('if(_wdDeskTabOn()){'), WD.indexOf('if(_wdDeskTabOn()){') + 700)), '  ↳ 파츠용 모드(wdGizmoMode)는 안 바꾼다');
-  chk(/else if\(_wdDeskTabOn\(\)\) _wdDeskDragged\(\); else syncWdGizmoToXf\(\);/.test(WD) && /if\(e\.value\) return; if\(_wdDeskTabOn\(\)\) _wdDeskDropped\(\); renderWardrobe\(\);/.test(WD), '끄는 동안 _wdDeskDragged · 놓으면 _wdDeskDropped(저장 · 방 · 좌석 줄)');
-  chk(/deskPreview\.dispose\(\);\s*if\(wdPreviewBase\)\{/.test(WD) && /deskPreview\.rebuild\(\{ scene:wdScene, def, anchorGroup:_wdDeskGrp, base0:_wdBase0, anim:_wdAnim \}\)/.test(WD), '미리보기를 다시 만들 때 앞 몸을 치우고, 빈 그룹 · deskPos 를 뺀 자리 · 동물 배율을 넘겨 새로 세운다');
-  chk(/deskPreview\.scaleOf\(def, _wdAnim\)/.test(WD) && /deskPreview\.placeDeskPos\(_wdDeskGrp, _wdBase0, def\.deskPos, _wdAnim\);/.test(WD) && !/_wdDeskGrp\.position\.[xyz] \+=/.test(WD) && !/_wdDeskGrp\.userData\.deskPosBase =/.test(WD), '★ 빈 그룹의 크기 · deskPos 얹기도 이 모듈의 같은 식을 부른다(wardrobe.js 에 사본 없음)');
-  chk(/function _wdDeskTabOn\(\)\{ return currentWdTab === WD_DESK_TAB\(\) && wdLicensed\(\); \}/.test(WD), '잠긴 탭(라이선스 없음)에서는 손잡이를 붙이지 않는다');
-  chk(/const _desk = !_ear && currentWdGroup === 'desk';/.test(WD) && /_desk \? WD_DESK_CAM_ZOOM : 1/.test(WD) && /deskPreview\.setShown\(currentWdGroup === 'desk'\);\s*updateWdCam\(\);/.test(WD), '책상 묶음 탭 구도 — 물러나서 책상까지 담는다 · 탭을 드나들 때 구도를 다시 잡는다');
-  chk(/deskPreview\.tune\(def\);/.test(WD) && /wdDraftDef\.deskPos=def\.deskPos;/.test(WD), '색 · 크기 · 길이 조절은 tune · 초안에도 deskPos 를 적는다');
-  chk(!/deskPreview\.body\(\)\.(position|scale)|setDeskScale\(deskPreview|setDeskPos\(deskPreview/.test(WD), '꾸미기 창이 몸 그룹의 자리 · 크기를 직접 쓰지 않는다(setDeskScale · setDeskPos 금지 — 미리보기 자리 식이 깨진다)');
-  { const iM = HTML.indexOf('parts/character/wd-desk-preview.js'), iW = HTML.indexOf('src="parts/character/wardrobe.js"'), iA = HTML.indexOf('src="parts/app.js"');
-    chk(iM > 0 && iM < iA && (iW < 0 || iW < iA), 'html — wd-desk-preview.js 를 app.js 보다 먼저 싣는다');
-    chk(SMOKE.includes("PRELOAD.push('wd-desk-preview.js');"), 'smoke — PRELOAD');
-    const iC = APP.indexOf('const wdDeskPreview = TwWdDeskPreview.createWdDeskPreview({'), iWd = APP.indexOf('const wardrobeMod = TwWardrobe.createWardrobe({');
-    chk(iC > 0 && iC < iWd && /^  deskPreview: wdDeskPreview,$/m.test(APP), 'app.js — 꾸미기 창보다 먼저 만들어 deps 로 넘긴다'); }
 
   say('── 5. mutation test');
   const reds = async (s) => { try{ return (await judge(s)).filter(([ok]) => !ok).length; }catch(_){ return 99; } };

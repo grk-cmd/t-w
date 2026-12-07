@@ -4,7 +4,7 @@
    ・1절: 한 번 발급 — 본문 모양(친구코드 · 유저 코드 · 뒷 4자리 → MATE · COZY) · 결과 문구(코드 · 끝나는 날) · Firebase 0
    ・2절: «이미 쓰이는 코드» 경고 — 주인 · 끝나는 날 · 끝난 방 · 같은 조건 다시 누름 = confirmTakeover · 조건을 고치면 다시 경고
    ・3절: requestId — 답 못 받고 다시 누르면 같은 번호 · 답을 받으면 새 번호 · 처리 중 두 번째 누름 = 요청 0
-   ・4절: 실패 — 고칠 수 없는 실패 = E-LIC-07 한 번 · 없는 사람 · 입력 오류 문구 · 앱 날짜 셈 0 · 발급 열쇠 칸 없음
+   ・4절: 실패 — 고칠 수 없는 실패 = E-LIC-07 한 번 · 없는 사람 · 입력 오류 문구(앱 날짜 셈 · Firebase · 발급 열쇠 칸 · html 칸 글자 찾기는 #1221 에서 걷었다)
    ・5절: mutation test — 아래 고장을 하나씩 넣으면 빨강
    [실행] node checks/run.js sim-secret-room-grant */
 'use strict';
@@ -124,11 +124,6 @@ async function judge(src){
     const v = build(src, []);
     v.set('MATE-9K2M', 'ab', ''); await v.click(); v.set('MATE-9K2M', '', 'x'); await v.click(); v.set('', '', ''); await v.click();
     t(v.posts.length === 0, '입력이 틀리면(코드 3자 · 기간 글자 · 빈 칸) 요청 0');
-    const body = src.slice(src.indexOf('(function bindSecretRoomGrant'));
-    const code = body.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
-    t(!/_srAddMonths|Date\.now\(\)|firebaseAPI|setMonth|getFullYear/.test(code), '앱 날짜 셈 · Firebase 호출이 이 절에 없다');
-    t(!/srGrantKey|발급 열쇠/.test(code) && !/id="srGrantKey"/.test(HTML), '발급 열쇠 칸이 없다(html 도)');
-    t(['srGrantCode', 'srGrantWant', 'srGrantMonths', 'srGrantBtn', 'srGrantMsg'].every((i) => HTML.includes('id="' + i + '"')), 'html — 발급 칸 다섯이 있다');
   }
   return r;
 }

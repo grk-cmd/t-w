@@ -6,7 +6,7 @@
    ・5절: 방문 기록 — 토큰이 있으면 싣고 · 토큰이 없거나 거절되면 토큰 없이 한 번 더 · 닿지 못함은 던짐
    ・5-2절: 👑 내 색 — GET · PUT /v2/me/theme-custom · provider 가 읽은 판을 싣는다 · 409 → conflict(판을 버리고 다음엔 먼저 읽음) · 403 · 닿지 못함 → failed
    ・6절: 문구 표 — 아는 code · 닿지 못함 · 그 밖 · 초대 까닭
-   ・7절: 배선 — window.TwUserApi.store · html 차례(api-client · request-id 다음 · app.js 앞)
+   ・7절: window.TwUserApi.store(html 차례 글자 찾기는 #1221 에서 걷었다)
    ・8절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -271,12 +271,6 @@ async function judge(S){
     const win = { TwApi: { authed: null }, TwRequestId: { newId: () => 'x' } };
     load(S.UA, win);
     chk(win.TwUserApi && win.TwUserApi.store && typeof win.TwUserApi.store.me === 'function', 'window.TwUserApi.store — 앱 한 벌(통로는 부를 때 찾음)');
-    const H = S.HTML;
-    const iUA = H.indexOf('<script src="parts/account/user-api.js"></script>');
-    const iAC = H.indexOf('<script src="parts/shared/api-client.js"></script>');
-    const iRI = H.indexOf('<script src="parts/shared/request-id.js"></script>');
-    const iApp = H.indexOf('<script src="parts/app.js"');
-    chk(iUA > iAC && iUA > iRI && iApp > iUA && iAC > 0, 'html — api-client · request-id 다음 · app.js 앞');
   }
 }
 
@@ -294,7 +288,6 @@ const BREAKS = [
   ['UA', "      if(!(e && e.kind === 'auth')) throw e;", "", '닿지 못한 방문을 두 번 보냄'],
   ['UA', "  if(code && Object.prototype.hasOwnProperty.call(REASONS, code)) return REASONS[code];", "  if(err && err.message) return err.message;", '서버 message 를 그대로 보여 줌'],
   ['UA', "{ password: String(password || '') })); }", "{ pw: String(password || '') })); }", '비밀번호 붙이기 칸 이름이 다름'],
-  ['HTML', '<script src="parts/account/user-api.js"></script>', '', 'html 에 안 실음'],
   ['UA', "      return e && e.code === 'CONCURRENT_UPDATE' ? THEME_CONFLICT : THEME_FAILED;", "      return THEME_FAILED;", '내 색 409 를 못 가름'],
   ['UA', "    if(!(held && held.uid === uid) && (await load(uid)) === null) return THEME_FAILED;", "    if(!held && (await load(uid)) === null) return THEME_FAILED;", '내 색 다른 계정의 판을 실음'],
   ['UA', "    if(!(held && held.uid === uid) && (await load(uid)) === null) return THEME_FAILED;", "", '내 색 판을 모르는 채 씀'],

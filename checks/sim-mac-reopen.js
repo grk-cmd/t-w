@@ -2,7 +2,7 @@
    [버그] mac 은 메인 창을 닫아도 앱이 Dock 에 남는다(#1043). Dock 을 누르면 activate → createWindow 가 다시 도는데,
      IPC 처리를 createWindow 안에서 걸어서 두 번째에 «Attempted to register a second handler for 'companion:pickImage'» 로 던졌다.
    [고침] IPC · app · screen 듣기 · 전역 훅은 _setupMainOnce 가 실행마다 한 번만 건다. createWindow 는 창과 그 창의 듣기만 건다.
-   ・1절: 글 — createWindow 안에 실행마다 한 번 걸 것(ipcMain · app.on · screen.on · powerMonitor · 전역 훅 · 폴링)이 없다 · _setupMainOnce 를 부른다
+   ・1절: 글, createWindow 안에 실행마다 한 번 걸 것(ipcMain · app.on · screen.on · powerMonitor · 전역 훅 · 폴링)이 없다 · ipcMain.handle 채널 이름이 겹치지 않는다(줄 모양 고정 글은 #1221 에서 걷었다, 2 ~ 5절 실행이 본다)
    ・2절: createWindow 를 가짜 Electron 위에서 두 번 돌린다 — 두 번째가 안 던지고 · 채널마다 처리기 하나 · app · screen 듣기 하나
    ・3절: 다시 연 창 — 처리기가 새 창을 쓴다(pickImage 부모 · flashFrame · dragWindow) · 창 모드가 런처 · 방명록 상태를 같이 본다
    ・4절: 끄기 붙잡기(진짜 quit-hold.js) — 창 닫기는 저장을 묻고 창만 닫는다 · 다시 연 창이 알린 뒤 Cmd+Q 를 또 붙잡는다 · 옛 창의 알림은 안 센다
@@ -149,12 +149,8 @@ async function judge(MAIN){
   const once = fnText(MAIN, '_setupMainOnce') || '';
   chk(!!cw && !!once, 'createWindow · _setupMainOnce 가 있다');
   for(const [re, what] of ONCE_PATTERNS) chk(!re.test(cw), '  createWindow 안에 ' + what + ' 없음');
-  chk(/\n {2}_setupMainOnce\(\);\n\}$/.test(cw), 'createWindow 끝에서 _setupMainOnce() — 첫 창 뒤에 한 번(순서는 예전과 같다)');
-  chk(/^function _setupMainOnce\(\) \{\n {2}if\(_mainSetupDone\) return;\n {2}_mainSetupDone = true;/.test(once), '  _setupMainOnce 는 맨 앞에서 한 번만 막는다');
   const handles = (MAIN.match(/ipcMain\.handle\('[^']+'/g) || []).map(s => s.slice(15));
   chk(handles.length > 10 && new Set(handles).size === handles.length, 'ipcMain.handle 채널 이름이 겹치지 않는다(' + handles.length + '개)');
-  chk(/app\.on\('gpu-info-update', _layOnGpu\);\n\s+mainWindow\.once\('closed', \(\)=>\{ _layDone = true; app\.removeListener\('gpu-info-update', _layOnGpu\); \}\);/.test(cw),
-    '  createWindow 의 gpu-info-update 재시도는 창이 닫히면 듣기를 뗀다(창마다 한 벌)');
 
   say('── 2. createWindow 두 번 — 가짜 Electron');
   let S = null;

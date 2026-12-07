@@ -76,7 +76,7 @@ function viewOf(kind, my, min, latest, up, wantUpdate, account){
         : min
         ? '이 버전(' + my + ')은 더 이상 쓸 수 없어요. ' + min + ' 이상으로 업데이트하면 그대로 이어서 쓸 수 있어요'
         : '이 버전' + (my ? '(' + my + ')' : '') + '은 서버와 맞지 않아 더 이상 쓸 수 없어요. 새 버전으로 업데이트하면 그대로 이어서 쓸 수 있어요')
-        + ' — 캐릭터 · 친구 · 기록은 계정에 남아 있어요.',
+        + '. 캐릭터 · 친구 · 기록은 계정에 남아 있어요.',
       buttons: [mainButton(u, true)],   // 강제 창엔 «나중에» 가 없다 — 확인 중 · 새 판 있음은 눌러도 할 일이 없으니 받는 중으로
       note: u.status === 'error' ? FAIL_NOTE : '',
       linkUrl: RELEASES_URL,

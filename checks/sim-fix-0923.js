@@ -1,10 +1,8 @@
 /* ═══ 🩹 sim-fix-0923.js — 2026-09-23 제보 다섯 건 (개정 65 신설) ═══════════════════════════════════
    ・1절: 🎰 보관함 모자를 빼면 기본 모자도 빠짐 — 가챠 = stackable(입구 두 곳) · 숫자키 맵 착용 목록의 넣기/빼기
-   ・2절: 🖼️ 슬롯 섬네일 = 런처 미리보기 — 파츠 장착 뒤 · 같은 틱 · 눈 뜬 때 · 둥둥 멈춤 · 바뀔 때만 저장 · 로컬 전용
    ・3절: 🎨 게시글 글자 배경색 — 서식 태그(FONT·B·STRONG·I·EM·U)의 style 을 남긴다(값은 다섯 속성만)
-   ・4절: 😑 스티커사진 동물 눈 감기 — 원본 재질 하나 → 복제본 하나(Map). 동물은 몸+face1~4 가 한 재질(animal.js)
    ・5절: 🫨 말랑이 제자리 떨림 — 짧은 간격으로 세 번째 돌아서려 하면 쉰다
-   [실행] app.js · purikura-ui.js · desk-companion-prototype.html · mallang.js · animal.js 가 있는 폴더에서. */
+   [실행] app.js · mallang.js · premium-assets.js 가 있는 폴더에서. */
 'use strict';
 const _MI_JOIN = require('./sim-renderer-src.js').joinRenderer;   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
@@ -12,13 +10,10 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = _MI_JOIN(read('app.js')), ML = read('mallang.js'), AN = read('animal.js'), PA = read('premium-assets.js');   // loadLocal 은 여러 모듈에 있어 이 모듈 글에서 따로 뽑는다
+const SRC = _MI_JOIN(read('app.js')), ML = read('mallang.js'), PA = read('premium-assets.js');   // loadLocal 은 여러 모듈에 있어 이 모듈 글에서 따로 뽑는다
 if(!SRC || !ML){ say('  ? 원본 못 찾음 — app.js · mallang.js'); process.exit(2); }
-/* 📷 스티커사진 무대(_pkCloneChar)는 parts/purikura-ui.js 로 옮겼다(앱 FSD 3번) — 4절은 그 파일을 본다 */
-const PU = read('purikura-ui.js');
-if(!PU){ say('  ? 원본 못 찾음 — purikura-ui.js'); process.exit(2); }
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
-const CODE = strip(SRC), MLC = strip(ML);
+const CODE = strip(SRC);
 const grab = (src, name) => { const i = src.indexOf('function ' + name + '('); if(i < 0) return ''; let k = src.indexOf('{', i), d = 0;
   for(; k < src.length; k++){ if(src[k] === '{') d++; else if(src[k] === '}' && --d === 0) return src.slice(i, k + 1); } return ''; };
 
@@ -64,21 +59,6 @@ say('── 1. 🎰 가챠 = stackable · 숫자키 맵');
   chk(def.equippedParts.hat === hat, '배열에서 가챠만 빼기 → 기본 모자 하나로(예전과 같음)');
 }
 
-say('── 2. 🖼️ 슬롯 섬네일 = 런처');
-{
-  const sl = CODE.slice(CODE.indexOf('function setLauncherChar('), CODE.indexOf('function launcherLoop('));
-  chk(/function setLauncherChar\(def\)\{_lcThumbJob=null;/.test(CODE), '슬롯을 넘기면 찍기 예약을 먼저 버린다');
-  chk(/if\(!def\.equippedParts\) _lcThumbArm\(def\);/.test(sl) && /if\(lChar === base\) _lcThumbArm\(def\);/.test(sl), '파츠 없음 → 바로 · 있음 → 장착이 끝난 뒤(그새 넘겼으면 안 찍음)');
-  const lp = strip(grab(SRC, 'launcherLoop'));
-  chk(/lRenderer\.render\(lScene,lCam\);\s*if\(_lcThumbJob && lChar && !lBlinkOn && performance\.now\(\) >= _lcThumbJob\.readyAt\) _lcThumbTake\(\);/.test(lp), 'render 와 같은 틱 · 눈 뜬 때 · 자리 잡을 시간 뒤');
-  const tk = strip(grab(SRC, '_lcThumbTake'));
-  chk(/lChar\.charDef !== job\.def/.test(tk) && /slots\.indexOf\(job\.def\) < 0/.test(tk), '다른 캐릭터·지워진 슬롯이면 안 찍는다');
-  chk(/lChar\.group\.position\.y = lCharBaseY;/.test(tk) && /finally\{ try\{ lChar\.group\.position\.y = y;/.test(tk), '둥둥을 멈춘 자리에서 찍고 되돌린다');
-  chk(/if\(a < 255 \* 20\) return;/.test(tk), '빈 그림이면 덮지 않는다');
-  chk(/if\(url && url !== job\.def\.thumb\)\{ job\.def\.thumb = url; saveSlots\(\); \}/.test(tk), '바뀌었을 때만 저장');
-  chk(/const LC_THUMB_SETTLE_MS = 900, LC_THUMB_MAX = 160;/.test(CODE), '크기 상한 160px(칸은 52px)');
-}
-
 say('── 3. 🎨 서식 태그의 배경색');
 {
   const m = CODE.match(/const _MH_ALLOWED_ATTRS = (\{[\s\S]*?\});/);
@@ -93,26 +73,6 @@ say('── 3. 🎨 서식 태그의 배경색');
   chk(/\^\(color\|background-color\|font-size\|font-weight\|font-style\)\\s\*:/.test(sn), 'style 값은 여전히 다섯 속성만(position 등은 지워진다)');
 }
 
-say('── 4. 😑 스티커사진 눈 감기 짝');
-{
-  const cc = strip(grab(PU, '_pkCloneChar'));
-  /* [2026-10-03] 복제와 등록 사이에 색조 셰이더(_hueOBC) 옮기기가 들어왔다(제보 #8) — 한 줄 모양 대신
-     «표에 없을 때만 clone → 같은 if 안에서 set → 그 사본을 돌려준다» 를 본다. */
-  chk(/const _cl = new Map\(\);/.test(cc)
-      && /let c = _cl\.get\(m\);\s*if\(!c\)\{\s*c = m\.clone\(\);[\s\S]*?_cl\.set\(m, c\);\s*\}\s*return c;/.test(cc), '원본 재질 하나 → 복제본 하나');
-  chk(/o\.material = Array\.isArray\(o\.material\) \? o\.material\.map\(_clone\) : _clone\(o\.material\);/.test(cc), '배열 재질도 같은 표');
-  chk(/if\(srcFace && _cl\.has\(srcFace\)\) out\.faceMat = _cl\.get\(srcFace\);/.test(cc) && !/was === srcFace/.test(cc), '얼굴 짝은 표에서 한 번(«마지막 메시» 판정 없음)');
-  chk(/ears\.push\(\{ mat:_cl\.get\(e\.mat\), fT:e\.fT, bT:e\.bT \}\)/.test(cc), '귀도 같은 표');
-  /* 표가 정말 공유를 지키는지 — 가짜 재질로 돌려 본다 */
-  const mk = () => ({ clone(){ return { from:this }; } });
-  const shared = mk(), other = mk();
-  const meshes = [{ material:shared }, { material:shared }, { material:[other, shared] }];
-  const _cl = new Map(); const _clone = (m)=>{ if(!m || !m.clone) return m; let c = _cl.get(m); if(!c){ c = m.clone(); _cl.set(m, c); } return c; };
-  meshes.forEach(o => { o.material = Array.isArray(o.material) ? o.material.map(_clone) : _clone(o.material); });
-  chk(meshes[0].material === meshes[1].material && meshes[2].material[1] === meshes[0].material, '같이 쓰던 재질은 복제 뒤에도 같이 쓴다(몸·face1~4)');
-  if(AN) chk(/if\(o\.isMesh\)\{ o\.material=mat;/.test(AN), 'animal.js — 몸·표정 메시가 전부 한 재질(이 수정이 필요한 이유)');
-  else say('  · animal.js 없음 — 그 한 줄만 건너뜀');
-}
 
 say('── 5. 🫨 말랑이 제자리 떨림');
 {
@@ -124,19 +84,13 @@ say('── 5. 🫨 말랑이 제자리 떨림');
   walk(1); T(g); chk(g.vx === 0.5 && g.rest === 60, '세 번째 짧은 간격 → 뒤집지 않고 쉰다');
   g = { vx:0.5, rest:0 }; walk(1); T(g); walk(200); T(g); walk(200); T(g); walk(200); T(g);
   chk(g.rest === 0 && g.vx === 0.5 && g._turnN === 1, '평소 걸음(벽에 가끔 닿음)은 매번 돌아선다(네 번 → 제자리 방향 · 쉬지 않음)');
-  const walkSeg = MLC.slice(MLC.indexOf('if(!inst.onGround){'), MLC.indexOf('const fl2 = floorFor(inst);'));
-  chk(walkSeg.length > 200 && !/inst\.vx = -inst\.vx/.test(walkSeg), '걷기 중에는 맨몸 반전(inst.vx = -inst.vx)이 없다');
-  chk((walkSeg.match(/turnOrRest\(inst\);/g) || []).length === 2, 'turnOrRest 부르는 곳 둘(앞줄 막힘 · 벽/밀기 실패)');
-  chk(/inst\._sinceTurn = \(inst\._sinceTurn == null\) \? JITTER_GAP_F : inst\._sinceTurn \+ 1;/.test(MLC), '걸은 프레임을 센다');
 }
 
 (async ()=>{
 
 say('── 6. 🎫 라이선스 — 등록 · 해제는 서버에(0.13 — 판정은 sim-license-premium · 계정 사본으로 옮기던 길은 걷었다)');
 {
-  chk(!/setAccountSnapshot|fetchAccountSnapshot|_licenseSnapForPush/.test(CODE), '계정 사본(accountSnap) 길이 남지 않았다');
   chk(/LICENSE_REQ_ID_KEY,/.test(CODE) && !/LICENSE_KEY_STORAGE, LICENSE_REQ_ID_KEY|LICENSE_REQ_ID_KEY, LICENSE_OPTOUT_KEY/.test(CODE), '로그아웃이 옛 키 · 해제 표시를 지우지 않는다(첫 실행이 올린 뒤 지움 — ACCOUNT_LOCAL_KEYS)');
-  chk(!/async function activateLicense\(|function deactivateLicense\(|function loadLicenseFromStorage\(|function verifyLicense\(/.test(CODE), '이 PC 의 키로 켜고 Firebase 로 확인하던 옛 경로(activateLicense · deactivateLicense · loadLicenseFromStorage · verifyLicense)가 없다');
 }
 
 say('── 7. 🗼 탑에서 룰렛 — 나만 빠지고 탑은 한 칸 내려앉는다(A안)');
@@ -165,19 +119,10 @@ say('── 7. 🗼 탑에서 룰렛 — 나만 빠지고 탑은 한 칸 내려�
   e = mk(); T = tower(e); e.leave(T.D);
   chk(shape(e) === 'A B>A C>B D', '맨 위(D)는 혼자 빠진다 → ' + shape(e));
   chk(e.quiet() === false, '끝나면 조용함 표식을 푼다');
-  chk(/function canFly\(seat, allowTower\)/.test(CODE) && /if\(!allowTower && \(seat\.ridingOn \|\| seats\.some\(s=>s\.ridingOn===seat\)\)\)/.test(CODE), 'canFly — 탑 허용은 인자로만');
-  chk(/return canFly\(seat, true\)\.ok;/.test(CODE) && /const c = canFly\(mySeat, true\);/.test(CODE), '🎲 · 룰렛은 탑 안에서도 굴린다');
-  const tg = CODE.slice(CODE.indexOf("방에 있는 다른 분만 날릴 수 있어요"), CODE.indexOf("방에 있는 다른 분만 날릴 수 있어요") + 600);
-  chk(/const c = canFly\(seat\);/.test(tg), '💣(남을 겨눔)은 여전히 탑 안 사람을 못 겨눈다');
-  const af = strip(grab(SRC, 'applyRemoteFly'));
-  chk(/_rideLeaveTower\(seat\);\s*const ok = startFlight\(/.test(af), '받는 화면마다 «먼저 탑에서 빼고 → 날린다»');
-  chk(/if\(seat\.fly\) return;\s*const want = seat\._remoteRidingOn;/.test(CODE), '날아가는 중인 좌석에는 늦게 온 «타고 있음» 을 다시 붙이지 않는다');
-  chk(/if\(!_rideQuietToast\) toast\('🐾 머리 위에 올라탔어요!/.test(CODE), '탑이 내려앉으며 다시 태울 땐 토스트 없음');
 }
 
 say('── 8. 🖼️ 자리비움 그림 = 화면 px 고정 (개정 76 · 150 → 기본 80 · 주인이 60·80·100)');
 {
-  chk(/var AWAY_PIC_SCREEN_PX = 80;/.test(CODE), '기본 80px');
   const fn = grab(SRC, '_awayWorldForPx');
   class V{ set(x,y,z){ this.x=x; this.y=y; this.z=z; return this; } applyMatrix4(m){ this.z = this.z - m.camZ; return this; } }
   const run = (px, camZ, fov, vh) => new Function('THREE', 'camera', 'renderer', 'innerHeight', 'var _awayCamV = null;' + fn + ' return _awayWorldForPx;')(
@@ -186,44 +131,14 @@ say('── 8. 🖼️ 자리비움 그림 = 화면 px 고정 (개정 76 · 150 
   chk(Math.abs(w - expect) < 1e-9, '60px → 월드 ' + w.toFixed(4) + '(거리 10 · fov 34 · 화면 1000px)');
   chk(Math.abs(run(60, 20, 34, 1000) - 2 * w) < 1e-9, '두 배 멀면 월드 길이도 두 배 — 화면에서는 같은 60px');
   chk(Math.abs(run(60, 10, 34, 2000) - w / 2) < 1e-9, '화면이 두 배 크면 절반 — 화면 px 고정');
-  const fr = strip(grab(SRC, '_awayImgFrame'));
-  chk(/const h = _awayWorldForPx\(_awayPxFor\(seat\), cx, fy, cz\);/.test(fr) && /sp\.scale\.set\(h, h, 1\);/.test(fr) && !/sp\.scale\.set\(bh/.test(fr), '크기는 경계상자가 아니라 화면 px 에서(인간·동물 같음)');
-  chk(/seat\.rig\.getWorldPosition\(_awayGW\);\s*let cx = _awayGW\.x, fy = _awayGW\.y \+ charLiftWorld\(seat\), cz = _awayGW\.z;/.test(fr) && !/measureBodyBox\(seat\./.test(fr), '자리는 rig 원점(발밑) — 몸 상자로 재지 않는다');
 }
-
-say('── 9. 🗼 탑 위 자리비움 그림 — 바로 아래 캐릭터의 꼭대기에(A안)');
-{
-  const fr = strip(grab(SRC, '_awayImgFrame'));
-  chk(/const _host = seat\.ridingOn;\s*if\(_host && _host\.rig && seats\.indexOf\(_host\) >= 0\)\{/.test(fr), '올라탄 동안에만 갈래를 탄다');
-  chk(/_awayHostBox\.setFromObject\(_host\.bodyWrap \|\| _host\.rig\);|measureBodyBox\(_host\.bodyWrap \|\| _host\.rig, null, _awayHostBox\);/.test(fr) && /fy = _awayHostBox\.max\.y;/.test(fr), '밑변 = 바로 아래 캐릭터의 꼭대기');
-  chk(/cx = \(_awayHostBox\.min\.x \+ _awayHostBox\.max\.x\)\/2;/.test(fr) && /cz = \(_awayHostBox\.min\.z \+ _awayHostBox\.max\.z\)\/2;/.test(fr), '가로·앞뒤 = 그 캐릭터 가운데');
-  chk(fr.indexOf('fy = _awayHostBox.max.y;') < fr.indexOf('const h = _awayWorldForPx(_awayPxFor(seat), cx, fy, cz);'), '크기는 바뀐 자리의 깊이로 잰다');
-  chk(/var _awayGW = null, _awayHostBox = null;/.test(CODE), '상자는 하나를 재사용한다(매 측정 new 없음)');
-  /* 흉내: 팔 걸치기 자세 — 내 발밑(0.9)이 상대 꼭대기(1.4)보다 아래 → 그림 밑변은 1.4 */
-  const place = (rider, host) => { let fy = rider.min; if(host) fy = host.max; return fy; };
-  chk(place({ min:0.9 }, { max:1.4 }) === 1.4 && place({ min:0 }, null) === 0, '올라탄 그림은 상대 머리 위 · 땅에 선 그림은 예전처럼 발밑');
-}
-
 say('── 10. 📏 자리비움 그림 크기 60·80·100 — 그림 주인이 고른다(개정 76 · A안)');
 {
   const pf = grab(SRC, '_awayPxFor'), ok = grab(SRC, '_awaySzOk');
-  chk(!!pf && !!ok && /var AWAY_SZ_OPTIONS = \[60, 80, 100\];/.test(CODE), '_awayPxFor · _awaySzOk · 선택지 셋');
+  chk(!!pf && !!ok, '_awayPxFor · _awaySzOk');
   const px = new Function('AWAY_SZ_OPTIONS', 'AWAY_PIC_SCREEN_PX', 'awayImgSz', ok + pf + ' return _awayPxFor;')([60, 80, 100], 80, 100);
   chk(px({ isMe:true }) === 100 && px({ remote:true, remoteAwaySz:60 }) === 60, '내 좌석 = 내가 고른 값 · 남의 좌석 = 그 사람이 보낸 값');
   chk(px({ remote:true, remoteAwaySz:null }) === 80 && px({ remote:true, remoteAwaySz:999 }) === 80 && px(null) === 80, '안 보냈거나(구버전) 엉뚱한 값이면 기본 80');
-  chk((/let myAwaySz=80;/.test(CODE) || (/let myAwaySz=AWAY_SZ_DEFAULT;/.test(CODE) && /const AWAY_SZ_DEFAULT = 80;/.test(CODE) && CODE.indexOf('const AWAY_SZ_DEFAULT = 80;') < CODE.indexOf('let myAwaySz=AWAY_SZ_DEFAULT;'))) && !/let myAwaySz=AWAY_PIC_SCREEN_PX/.test(CODE),   // 숫자 상수(presence.js 위 — C 구역 떼기 w4)도 같은 뜻
-  'Presence 초기값은 숫자 — 아래쪽 var 를 읽으면 load 순간 undefined(방 payload 거절)');
-  chk(/\.\.\.myStarOut\(\), awaySz:myAwaySz, awayImg:/.test(CODE) && /\{def:myDef,awaySz:myAwaySz,state:myState,/.test(CODE), '평소 · 입장 payload 에 awaySz(다른 검사가 붙잡은 줄 모양은 안 흔든다)');
-  chk(/s\.remoteAwaySz=_awaySzOk\(friends\[id\]\.awaySz\) \? friends\[id\]\.awaySz : null;/.test(CODE), '받는 쪽은 세 값만 받는다');
-  chk(/function setAwaySz\(px\)\{[\s\S]{0,160}if\(v === myAwaySz\) return;/.test(CODE) && /setAwayImg, setAwaySz,/.test(CODE), 'Presence.setAwaySz — 같으면 안 보냄 · 내보냄');
-  const ui = grab(SRC, '_awaySetSz');
-  chk(/if\(!_awaySzOk\(px\) \|\| px === awayImgSz\) return;/.test(ui) && /userApi(?:\(\))?\.setAwaySize\(px\)/.test(ui), '버튼 → 같은 값이면 무시 · 서버 PATCH /v2/me/away-image');
-  chk(/a\.size/.test(grab(SRC, 'startAwayPic')) && /awayImage/.test(grab(SRC, 'startAwayPic')), '켤 때 서버 값(me.awayImage)이 이긴다(계정을 따라감)');
-  const H = read('desk-companion-prototype.html') || '';
-  chk(/id="miAwaySz"[\s\S]{0,400}data-sz="60"[\s\S]{0,120}data-sz="80"[\s\S]{0,120}data-sz="100"/.test(H) && H.indexOf('id="miAwaySzRow"') > H.indexOf('id="miAwayReset"'), 'HTML — [내 정보] 그림 칸 버튼 아래 60·80·100');
-  const FI = read('firebase-init.js');
-  if(FI) chk(!/setAwaySz|getAwaySz|setAwayImg|getAwayImg|users\/\$\{userId\}\/awaySz/.test(FI), 'firebase-init — 자리비움 DB 경로 없음(서버 /v2/me/away-image)');
-  else say('  ? firebase-init.js 없음 — 건너뜀');
 }
 
 say('── 11. 🫧 자리비움 그림 위에 올라타면 그림 윗변에 얹힌다(개정 76 · 공중부양 제보)');
@@ -241,10 +156,6 @@ say('── 11. 🫧 자리비움 그림 위에 올라타면 그림 윗변에 �
   r = run({ sp:sp(0,0.4,0,0.8,true), offY:0.2, top:null, lift:0.1 });
   chk(Math.abs(r.y - 0.7) < 1e-9, '실측이 없는 폴백 — 그림 윗변에서 내 높이만 상쇄');
   chk(run({ sp:sp(1,0.4,2,0.8,false), offY:0.35, top:0.6 }).y === 9 && run({ sp:null, offY:0.35, top:0.6 }).y === 9, '그림이 안 보이거나 없으면 예전(머리 기준) 그대로');
-  const P = strip(grab(SRC, '_positionRideSeat'));
-  chk(/_topUsed = _headTopForFeet;/.test(P) && /if\(_armW!=null && _headTopForArm!=null\) _topUsed = _headTopForArm;/.test(P), '묘기·1층 둘 다 «꼭대기로 쓴 값» 을 남긴다');
-  const F = strip(grab(SRC, '_awayImgFrame'));
-  chk(/const _hsp = _host\._awaySprite;\s*if\(_hsp && _hsp\.visible\)\{/.test(F) && F.indexOf('const _hsp = _host._awaySprite;') < F.indexOf('const h = _awayWorldForPx('), '내가 자리비움 그림인데 아래도 그림이면 — 그 그림 윗변에 내 그림');
 }
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

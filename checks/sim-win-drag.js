@@ -4,7 +4,7 @@
      렌더러 화면 좌표의 차(dx, dy)를 지금 창 사각형에 더하던 길이라, 좌표가 흔들리면 그대로 쌓이고 OS 가 반올림한 크기도 쌓였다.
    ・1절: win-drag.js 를 가짜 창 · 마우스로 돌린다 — 자리 = 시작 자리 + 마우스가 간 만큼 · 크기는 시작 크기 고정 · 끝 · 취소
    ・2절: main.js 의 조립(_winDrag · _refitConfigForZoom · _rememberPos …)을 떼어 와 돌린다 — 끄는 동안 자리 기억 · 끝나면 놓인 모니터에 맞춤
-   ・3절: 배선(IPC · preload · 렌더러 세 곳 · 창 닫힘 · blur · setConfigMode 건너뛰기) · 4절: mutation test */
+   ・3절: preload dragWindow · 창 닫힘 cancel · blur end(둠) · 설치 목록(IPC 처리기는 sim-mac-reopen 이 돌려 본다 · 렌더러 세 곳 글자 찾기는 #1221 에서 걷었다) · 4절: mutation test */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
@@ -142,34 +142,12 @@ function mainStage(mainSrc, wdSrc){
   }
 }
 
-say('── 3. 배선');
+say('── 3. 배선(둠 · smoke 가 안 도는 main.js · preload)');
 const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const mainC = code(MAIN);
-chk(/const \{ createWinDrag \} = require\('\.\/win-drag'\);/.test(MAIN) && !!DRAG_DEF, 'main 이 win-drag 를 싣고 끌기 하나를 만든다');
-chk(/getCursor: \(\) => screen\.getCursorScreenPoint\(\)/.test(DRAG_DEF), '★ 마우스 자리는 main 이 읽는다(렌더러 화면 좌표를 받지 않는다)');
-{
-  const h = (MAIN.match(/ipcMain\.on\('companion:dragWindow', \(e, phase\) => \{[\s\S]*?\n  \}\);/) || [''])[0];
-  chk(/if \(!mainWindow \|\| mainWindow\.isDestroyed\(\)\) return;/.test(h) && /phase === 'start'\) _winDrag\.start\(\);/.test(h) && /phase === 'move'\) _winDrag\.move\(\);/.test(h) && /else _winDrag\.end\(\);/.test(h),
-    'IPC companion:dragWindow — start · move · 그 밖은 end(창이 없으면 무시)');
-}
 chk(!/companion:moveWindow/.test(mainC) && !/moveWindow/.test(code(PRE)) && /dragWindow\(phase\) \{\s*ipcRenderer\.send\('companion:dragWindow', phase\);/.test(PRE), '옛 길(moveWindow — dx · dy 더하기)은 없다 · preload 는 dragWindow(phase)');
-{
-  const am = grabFn(MAIN, '_applyConfigMode') || '';
-  const iSkip = am.indexOf('if(_winDrag.active()) return;'), iPad = am.indexOf("if(mode==='myhome') _mhPad = _mhPadOf(extra);"), iRem = am.indexOf('let remembered = savedPos[mode];'), iMode = am.indexOf('_curMode = isConfig');
-  chk(iSkip > 0 && iMode >= 0 && iMode < iSkip && iPad >= 0 && iPad < iSkip && iSkip < iRem && am.indexOf('mainWindow.setBounds(cfgRect)') > iSkip,
-    '★ 같은 모드로 끄는 동안 setConfigMode(config)는 창을 건드리지 않는다 — 모드 · 여백은 먼저 적고, 자리 계산 · setBounds 앞에서 돌아간다(실제로 돌리는 것은 sim-cfg-fit 3-c)');
-}
 chk(/mainWindow\.on\('closed', \(\) => \{\s*_winDrag\.cancel\(\);/.test(MAIN), '★ 창이 닫히면 끌기를 놓는다(새 창의 setConfigMode 가 막히지 않게)');
 chk(/mainWindow\.on\('blur', \(\) => \{\s*try\{ _winDrag\.end\(\); \}catch\(_\)\{\}/.test(MAIN), '★ 다른 창으로 넘어가면(blur) 끌기를 닫는다(뗌 신호를 못 받아도)');
-for (const [name, src] of [['myhome-ui.js', MHUI], ['myhome-desktop.js', MHDT], ['desktop-run.js', RUN]]) {
-  const c = code(src);
-  chk(/companion\.dragWindow\('start'\)/.test(c) && /companion\.dragWindow\('move'\)/.test(c) && /companion\.dragWindow\('end'\)/.test(c) && !/moveWindow/.test(c),
-    name + ' — 누름 start · 움직임 move · 뗌 end 를 보낸다(옛 moveWindow 없음)');
-}
-chk(!/screenX|screenY/.test(code(RUN).slice(code(RUN).indexOf("#deskBar .grip"), code(RUN).indexOf("getElementById('deskGear')"))), '  실행 화면 손잡이는 화면 좌표(screenX)를 쓰지 않는다');
-chk(/lostpointercapture', endDrag\)/.test(MHUI) && /lostpointercapture', end\)/.test(MHDT) && /const end=e=>\{ if\(!dragging\) return; if\(osMove\) companion\.dragWindow\('end'\);/.test(MHDT), '★ 마이홈 두 곳 — 포인터 잡기를 잃어도(lostpointercapture — 끄는 중 창 닫힘 · 다시 그림) end · 두 번 보내지 않는다');
-chk(/pointercancel', endDrag\)/.test(MHUI) && /if\(dragMovesOsWindow\) companion\.dragWindow\('end'\);/.test(MHUI) && /pointercancel', end\)/.test(MHDT),
-  '  마이홈 두 곳 — 뗌 · 취소(pointercancel) 모두 end');
 { let pk = {}; try { pk = JSON.parse(PKG).build || {}; } catch (_) {}
   chk((pk.files || []).includes('win-drag.js'), '설치본 — win-drag.js 가 build.files 에'); }
 

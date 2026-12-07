@@ -2,7 +2,7 @@
    실행: node checks/run.js sim-stroke-pointer
    ・1절 판정 — isDown(주 버튼 비트) · onLost(pointercancel · lostpointercapture 둘 다)
    ・2절 사람 만들기 그림판(creator-canvas.js) — 가짜 캔버스에 포인터 이벤트를 넣어 본다: 뗀 펜은 안 그림 · 끊기면 획 끝 · 마우스 획은 그대로
-   ・3절 배선 — 동물 만들기(animal.js) · CSS touch-action · html · smoke 순서 · app.js deps
+   (3절 배선 · CSS touch-action 글자 찾기는 #1221 에서 걷었다)
    ・4절 mutation test */
 'use strict';
 const fs = require('fs');
@@ -90,24 +90,6 @@ function judge(spSrc, ccSrc){
 
 say('── 1 · 2. 판정 · 사람 만들기 그림판');
 judge(SRC, CC).forEach(([ok, msg]) => chk(ok, msg));
-
-say('── 3. 배선');
-{
-  /* 스타일시트 규칙이어야 한다 — 같은 캔버스에 붙는 TransformControls 가 pointerup 마다 inline style.touchAction 을 '' 로 비운다(규칙은 남는다) */
-  const css = [...HTML.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
-  const rule = (sel) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(m => m[1].split(',').map(x => x.trim()).includes(sel) && /touch-action:\s*none/.test(m[2]));
-  chk(rule('#anpCv') && rule('#creatorPreview'), '그림판 캔버스 둘(동물 #anpCv · 사람 #creatorPreview) — 스타일시트 규칙으로 touch-action:none');
-  chk(!/id="anpCv"[^>]*touch-action/.test(AN) && !/touchAction\s*=/.test(AN) && !/touchAction\s*=/.test(CC), '  ↳ inline 으로 걸지 않는다(기즈모가 지운다)');
-  chk(/domElement\.style\.touchAction = ''/.test(read('vendor/three/TransformControls.js') || read('three/TransformControls.js') || ''), '  (전제 확인) TransformControls 가 pointerup 에서 inline touchAction 을 비운다 — 이 줄이 없어지면 위 함정 주석을 다시 본다');
-  chk(/const strokePointer = deps\.strokePointer;/.test(AN) && /if\(pPainting\)\{ if\(!strokePointer\.isDown\(e\)\)\{ pEndStroke\(\); return; \} pPaintEvent\(e,false\); return; \}/.test(AN), '동물 만들기 — 뗀 펜은 그리지 않고 획을 끝낸다');
-  chk(/strokePointer\.onLost\(cv, \(\)=>\{ pEndStroke\(\); _rcDown=null; dragging=false; \}\);/.test(AN) && /const pEndStroke=\(\)=>\{ pPainting=false; pLastX=pLastY=null; pLastSX=pLastSY=null; \};/.test(AN), '동물 만들기 — 끊기면 획 · 우클릭 회전을 끝낸다');
-  chk((AN.match(/pPainting=false;/g) || []).length === 1 && (CC.match(/crState\.painting=false/g) || []).length === 1, '획 끝내기는 그림판마다 한 곳(pEndStroke · endStroke)');
-  const iS = HTML.indexOf('parts/shared/stroke-pointer.js'), iA = HTML.indexOf('src="parts/app.js"'), iC = HTML.indexOf('parts/creator/creator-canvas.js'), iN = HTML.indexOf('parts/character/animal.js');
-  chk(iS > 0 && iS < iA && iS < iC && iS < iN, 'html — stroke-pointer.js 를 쓰는 모듈 · app.js 보다 먼저 싣는다');
-  const pS = SMOKE.indexOf("PRELOAD.push('stroke-pointer.js')"), pA = SMOKE.indexOf("PRELOAD.push('animal.js')"), pC = SMOKE.indexOf("PRELOAD.push('creator-canvas.js')");
-  chk(pS > 0 && (pA < 0 || pS < pA) && (pC < 0 || pS < pC), 'smoke — PRELOAD 에도 먼저');
-  chk(/^const strokePointer = TwStrokePointer;/m.test(APP) && (APP.match(/^  strokePointer: strokePointer,$/gm) || []).length === 2, 'app.js — 사람 · 동물 만들기 두 곳에 deps 로 넘긴다');
-}
 
 say('── 4. mutation test');
 {

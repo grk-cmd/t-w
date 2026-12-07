@@ -277,7 +277,7 @@ const RCM = require(path.resolve(where('remote-config.js')));
     const RS = (() => { const w = {}; Function('window', read('room-settings.js'))(w); return w.TwRoomSettings; })();
     const SRC = [
       "const CHANNEL_NAMES = { workingroom: '워킹룸', togetherroom: '투게더룸' };",
-      "const ROOM_JOIN_BUSY_MSG = '서버에 연결하지 못했어요 — 잠시 후 다시 시도해 주세요';",
+      "const ROOM_JOIN_BUSY_MSG = '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요';",
       "const ROOM_LOST_MSG = { version: 'VER' };",
       ...need.map((h) => takeFn(a, h)),
       'return _roomJoinMessage;',
@@ -292,7 +292,7 @@ const RCM = require(path.resolve(where('remote-config.js')));
     chk(/워킹룸이 지금 꽉 찼어요\(20\/20\)/.test(mk({ pending: 'workingroom', premium: true, limits: { workingroom: 20, togetherroom: 300 } })('channelFull', false)), '  ↳ 만들기면 고른 채널');
     chk(/최대 12명/.test(mk({ max: 12 })('full', false)) && /방장 자리 제외 최대 11명/.test(mk({ max: 12 })('full', true)), '  ↳ 정원 문구도 설정값(시크릿룸은 방장 자리 빼고)');
     chk(mk({})('full', false) === '이 방은 이미 가득 찼어요' && mk({})('full', true) === '이 방은 손님 자리가 다 찼어요', '★ 정원을 모르면 숫자 없이(«최대 10명» · «null명» 이 아니다 — 판정은 서버가 했다)');
-    chk(/^투게더룸이 지금 꽉 찼어요 — /.test(mk({ premium: true })('channelFull', false)), '★ 방 상한을 모르면 숫자 없이(«(500/500)» · «(null/null)» 이 아니다)');
+    chk(/^투게더룸이 지금 꽉 찼어요\. /.test(mk({ premium: true })('channelFull', false)), '★ 방 상한을 모르면 숫자 없이(«(500/500)» · «(null/null)» 이 아니다)');
     chk(mk({})('weird', false) === null && mk({})('version', false) === 'VER', '  ↳ 판정이 아닌 코드는 null(부르는 쪽이 E-ROOM-08) · version 은 업데이트 안내');
   }
 

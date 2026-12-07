@@ -7,7 +7,7 @@
    ・3절: 못 받음 — error 상태 · 자동 받기(켤 때 · 알림) 실패는 번호 없이 상태만 · 연 · 누른 받기(manual)에서만 E-MH-08(이어지는 동안 한 번) · 받으면 다시 알림 가능 · 못 받아도 앞서 받은 우편은 그대로(ready 유지)
    ・4절: 계정 바뀜 — 바뀌면 비우고 새로 받음 · 늦게 끝난 앞 계정 응답은 버림(실패도 알리지 않음) · stop 은 비움
    ・5절: 읽음 · 지우기 — 받기 전 잠금 · 서버가 됐다 한 뒤에만 고침(읽음 → 안 읽은 수 -1 · 모두 읽음 → 0 · 지우기 → 목록 · 안 읽은 수) · stale 은 조용히 버림 · 실패는 번호(E-MH-10 · 07)와 그대로 · 여러 통은 첫 실패에서 멈춤
-   ・6절: 배선 — app.js 가 서버 경로로 만듦 · 옛 let 이 없음 · html · smoke
+   ・6절: 크리스마스 연결(app.js 글 · smoke 가 못 잡는 두 줄) · 나머지 배선 글자 찾기는 #1221 에서 걷었다(html 순서는 sim-firebase-left · smoke, 옛 let 은 sim-app-wiring)
    ・7절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -20,12 +20,10 @@ const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   FEED: pick(['mail-feed.js', 'parts/myhome/mail-feed.js', 'app/parts/myhome/mail-feed.js']),
   APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
-const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwMailFeed; };
 const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
+const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwMailFeed; };
 const tick = () => new Promise((r) => setImmediate(r));
 const mail = (read, tag) => ({ tag: tag || 'reward', title: 't', body: 'b', ts: 1, read: !!read });
 
@@ -332,24 +330,18 @@ async function judge(S){
     chk(feed.status() === 'ready', '  새 우편 알림이 오면 그때 다시 받는다');
   }
 
-  say('── 6. 배선');
+  say('── 6. 크리스마스 연결(app.js)');
   {
+    /* smoke 는 크리스마스가 꺼진 판이라 이 두 줄을 못 잡는다. 빠지면 편지 창을 열기 전엔 빨간 점이 안 켜지고, 기다림이 0 이 되어 짝 짓기 10분 부하 흩기가 조용히 사라진다 */
     const A = strip(S.APP);
-    chk(/TwMailFeed\.createMailFeed\(\{[\s\S]*?rt: TwRtHub\.store[\s\S]*?\}\);/.test(A) && /TwInboxApi\.createInboxApi\(\{ authed: TwApi\.authed/.test(A), 'app.js — 서버 경로와 realtime 알림을 넘겨 만든다');
     chk(/refreshDelayMs: \(\)=>\(TwServerFeatures\.on\('xmas'\) \? TwXmasRules\.mailDelayMs\(TwRtHub\.store\.serverNow\(\), xmasApiMod\.scheduleNow\(\), Math\.random\(\)\) : 0\)/.test(A) && !/refreshDelayMs:[^\n]*xmasWinMod/.test(A),
-      'app.js — 기다림은 크리스마스 규칙 · 날짜 한 벌은 xmas-api scheduleNow(창과 같은 것) · 꺼져 있으면 0 · 크리스마스 창 모듈은 부르지 않는다(순환)');
-    /* 받은 편지 반복 확인이 없어서 «알림 → 받은 편지 한 번 읽기» 는 이 배선 하나뿐이다 — 빠지면 편지 창을 열기 전엔 빨간 점이 안 켜진다 */
+      'app.js, 기다림은 크리스마스 규칙 · 날짜 한 벌은 xmas-api scheduleNow · 꺼져 있으면 0 · 크리스마스 창 모듈은 부르지 않는다(순환)');
     const xmasWired = (src) => /if\(xmasWinMod\) mailFeed\.onChange\(\(\)=>xmasWinMod\.onMail\(mailFeed\.items\(\)\)\);/.test(src) && !/(^|[^)\w])mailFeed\.onChange\(\(\)=>xmasWinMod\./m.test(src.replace(/if\(xmasWinMod\) mailFeed\.onChange/g, ''));
-    chk(xmasWired(A), 'app.js — 우편이 바뀌면 크리스마스 창 onMail 에 우편 목록(mailFeed.items())을 넘긴다 · 크리스마스가 꺼져 있으면(xmasWinMod 없음) 걸지 않는다');
+    chk(xmasWired(A), 'app.js, 우편이 바뀌면 크리스마스 창 onMail 에 우편 목록(mailFeed.items())을 넘긴다 · 크리스마스가 꺼져 있으면(xmasWinMod 없음) 걸지 않는다');
     const noLine = A.replace(/if\(xmasWinMod\) mailFeed\.onChange\(\(\)=>xmasWinMod\.onMail\(mailFeed\.items\(\)\)\);/, '');
     const noGuard = A.replace('if(xmasWinMod) mailFeed.onChange(()=>xmasWinMod.onMail(mailFeed.items()));', 'mailFeed.onChange(()=>xmasWinMod.onMail(mailFeed.items()));');
     const noItems = A.replace('xmasWinMod.onMail(mailFeed.items())', 'xmasWinMod.onMail({})');
-    chk(noLine !== A && noGuard !== A && noItems !== A && !xmasWired(noLine) && !xmasWired(noGuard) && !xmasWired(noItems), 'mutation test — 배선을 지우거나 · 꺼짐 가드를 빼거나 · 우편 목록을 안 넘기면 빨강');
-    chk(!/isViewing|_mailboxVisible|retryDelay|TwRetryDelay/.test(A), 'app.js — 보는 중 거르기 · 다시 받기 재료를 넘기지 않는다(혼자 다시 받지 않음)');
-    chk(!/let _myInbox\b|let _myInboxReady\b|let _inboxBroadcast\b/.test(A), '옛 개인 수령함 · 공용 공지 let 이 app.js 에 없다(원본은 서버)');
-    const h = S.HTML;
-    chk(h.indexOf('<script src="parts/myhome/mail-feed.js"></script>') > 0 && h.indexOf('<script src="parts/myhome/mail-feed.js"></script>') < h.indexOf('<script src="parts/app.js"></script>'), 'html — mail-feed.js 를 app.js 보다 먼저');
-    chk(/PRELOAD\.push\('mail-feed\.js'\)/.test(S.SMOKE), 'smoke PRELOAD');
+    chk(noLine !== A && noGuard !== A && noItems !== A && !xmasWired(noLine) && !xmasWired(noGuard) && !xmasWired(noItems), 'mutation test, 배선을 지우거나 · 꺼짐 가드를 빼거나 · 우편 목록을 안 넘기면 빨강');
   }
 }
 

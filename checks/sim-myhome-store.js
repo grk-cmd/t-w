@@ -11,7 +11,7 @@
            서버가 거절한 값(4xx)은 버림(다음 고침이 같이 거절되지 않게) · 디자인 거절이어도 같은 묶음 PATCH 는 감 · 배경 색 ↔ 디자인 바깥 배경 · 초기화 ↔ 디자인은 나중 것이 이김
    ・6절: 올리기 — 실패면 예전 값(E-MH-24) · 같은 칸 busy
    ・7절: 구경 · 계정 — gen · 없는 사람 · 집 실패(E-MH-21) · reset(저장 · 다시 받기 · 올리기 · 받기 도중) 뒤 답 버림 · 줄 새로 · 주인 바뀜은 조용히
-   ・8절: 배선
+   (8절 배선 글자 찾기는 #1221 에서 걷었다, html 순서는 sim-firebase-left · smoke 가 본다)
    ・9절: mutation test — rebased 안 달기 · mergeOps 가 rebased 안 잇기 · adoptSeq 검사 빼기 · 본문을 화면 값에서 만들기 · 실패한 batch 안 되돌리기 · 409 에서 글 외 칸 남기기 · gen 검사 빼기 · 한 줄 우회 · 거절된 값 되돌리기 · 배경 «나중 것이 이김» 두 곳
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -24,8 +24,6 @@ const pick = (names) => names.map(read).find(Boolean);
 const P = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f, 'apps/desktop/app/parts/' + dir + '/' + f];
 const S = {
   ST: pick(P('myhome-store.js', 'myhome')), API: pick(P('myhome-api.js', 'myhome')), AE: pick(P('api-errors.js', 'shared')), RU: pick(P('myhome-sticker-rules.js', 'myhome')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html', 'apps/desktop/app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js', 'checks/smoke.js']),
 };
 for(const k of Object.keys(S)) if(!S[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadMod = (src) => { const m = { exports: {} }; new Function('window', 'module', src)(undefined, m); return m.exports; };
@@ -572,16 +570,6 @@ async function judge(withBreak){
     chk(count(own.log, /^error/) === 0, '주인 바뀜(OWNER_CHANGED)은 조용히 버림');
   }
 
-  say('── 8. 배선');
-  {
-    const html = S.HTML, smoke = S.SMOKE;
-    const iApi = html.indexOf('<script src="parts/myhome/myhome-api.js">'), iSt = html.indexOf('<script src="parts/myhome/myhome-store.js">'), iApp = html.indexOf('<script src="parts/app.js">');
-    chk(iApi > 0 && iSt > iApi && iSt < iApp, 'html: myhome-store.js 를 myhome-api.js 뒤 · app.js 앞에');
-    chk(/PRELOAD\.push\('myhome-store\.js'\)/.test(smoke), 'smoke PRELOAD 에 있다');
-    const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
-    const code = strip(S.ST);
-    chk(!/firebaseAPI|localStorage|setInterval/.test(code) && !/setTimeout/.test(code), 'Firebase · 로컬 저장 · 타이머 없음');
-  }
   void brk;
 }
 

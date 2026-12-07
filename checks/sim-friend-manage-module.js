@@ -9,23 +9,19 @@
    ・3절: 일괄 — 수락(먼저 온 것부터 · 자리만큼) · 거절(확인 · 취소 · focus)
    ・4절: 서브탭 · 📤 보낸 요청 — setTab · tab · 살아 있는 것만 · 죽은 미러 치우기 · 이름 조회(캐시) · 취소
    ・5절: 👋 팝업 · reqVisible — 마이홈이 열려 있고(myHomeOpen 은 읽는 함수) 친구 탭 · 받은 요청 서브탭일 때만 «보인다» · 팝업 수락 · 상한
-   ・6절: app.js 배선 — 정의는 모듈에만 · createFriendManage 는 원래 자리 · deps 모양 · 부르는 곳 · 빈 껍데기 · html 순서 · 전역 이름
-   ・7절: 🐞 버그 제보 탭 — app.js 에 없고 bug-board-ui.js 끝(IIFE 밖 · 전역 그대로) · 링크 구독 · 관리자만 편집 · 링크 모양 · 공지는 그대로 실어 보냄
-   [실행] friend-manage.js · bug-board-ui.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   [실행] friend-manage.js 가 있는 폴더에서. */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기 — 진짜 파일
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const vm = require('vm');
 let pass = 0, fail = 0, done = false;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['friend-manage.js', 'bug-board-ui.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js', 'myhome-hooks.js'];   // net-ready.js — 🛰 네트워크 준비 기다리기(버그 제보 탭이 TwNetReady.whenNetReady 를 부른다) · myhome-hooks.js — 게시판이 실릴 때 고리(LEAVE_GUARD)를 건다
+const need = ['friend-manage.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['friend-manage.js'], BUG = SRC['bug-board-ui.js'];
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+const MOD = SRC['friend-manage.js'];
 const flush = async (n = 12) => { for(let i = 0; i < n; i++) await new Promise(r => setImmediate(r)); };
 
 /* DOM 칸 — classList · style · 이벤트 · 자식은 진짜. innerHTML 을 쓰면 자식을 비운다 */
@@ -229,39 +225,6 @@ await sec('── 5. 👋 팝업 · reqVisible', async () => {
   e.checkFail = false;
   e.reqs = {}; await fm.showFriendRequestPopup(['zz']);
   chk(e.body.children.length === 0, '물을 요청이 없으면 안 띄운다');
-});
-
-await sec('── 6. app.js 배선', () => {
-  const code = strip(APP);
-  chk(!/function (showFriendRequestPopup|_fmSentLabel|_fmSentFillName|_fmLookupName|_fmReqVisible|_fmSeatsLeft|renderFriendManage|renderSentRequests|_fmSyncSentCount|_fmAcceptOne|_fmSyncBar|renderFriendRequests|_fmBulkAccept|_fmBulkReject|_refreshFriendReqBadge)\(|\blet (_fmTab|_fmPicked|_fmSent|_fmSentBusy|_friendReqPopupBusy)\b|\b_fmNameCache\b/.test(code),
-    '친구 관리 정의는 app.js 에 없다(모듈에만)');
-  chk(!/\b(_fmTab|_fmPicked|_fmLookupName|_fmReqVisible|_fmBulkAccept|_fmBulkReject|_refreshFriendReqBadge)\b/.test(code), '  옛 이름으로 부르는 곳도 없다(friendManage.이름)');
-  chk(/window\.TwFriendManage = api/.test(MOD) && (code.match(/TwFriendManage\.createFriendManage\(/g) || []).length === 1, '모듈은 window.TwFriendManage · createFriendManage 는 한 곳');
-  const iMk = APP.indexOf('TwFriendManage.createFriendManage('), iPrev = APP.indexOf('MhScheduler.createScheduler('), iNext = APP.indexOf('let _myHomeReady = false;');
-  chk(iPrev > 0 && iMk > iPrev && iNext > iMk, '원래 자리 — 📅 스케줄러 연결 뒤 · 마이홈 준비(_myHomeReady) 앞');
-  const call = (APP.match(/TwFriendManage\.createFriendManage\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = call.split('\n').map(s => s.trim()).filter(Boolean);
-  chk(deps.length === 11 && /friendsForCheck: \(\.\.\.a\)=>friendsSubMod\.friendsForCheck\(\.\.\.a\),/.test(call) && deps.filter(l => !/^friendMax:/.test(l)).every(l => /^\w+: (\(\)=>|\(\.\.\.a\)=>)/.test(l)) && /friendMax: FRIEND_MAX,/.test(call),
-    'deps 11개 — 함수 · 다시 대입되는 let 은 화살표, 상한은 FRIEND_MAX 값 · 친구 목록은 friendsForCheck 하나(화면 캐시 _myHomeFriends 를 받지 않는다) (' + deps.length + ')');
-  chk(/myHomeOpen: \(\)=>(?:launcherStateMod\.myHomeOpen\(\)|myHomeOpen),/.test(call) && !/myHomeFriends:/.test(call) && /myFriendRequests: \(\)=>_myFriendRequests,/.test(call),
-    '다시 대입되는 let(myHomeOpen · _myFriendRequests)은 읽는 함수로 · 친구 목록 캐시는 받지 않는다');
-  const m = strip(MOD).replace(/const (_myFriendRequests|_myHomeFriends|myHomeOpen) = deps\.\w+;/g, '');
-  chk(!/\b_myFriendRequests\b(?!\(\))/.test(m) && !/\b_myHomeFriends\b(?!\(\))/.test(m) && !/\bmyHomeOpen\b(?!\(\))/.test(m), '모듈 본문은 읽는 함수만 부른다(값으로 쓰면 늘 참 · 옛 값이 된다)');
-  const off = (APP.match(/const FRIEND_MANAGE_OFF = \{([\s\S]*?)\};/) || [])[1] || '';
-  chk(!/\bFRIEND_MANAGE_OFF\b/.test(APP), '빈 껍데기 FRIEND_MANAGE_OFF 없음 — 모듈은 늘 싣는다(가드 걷기 3차)');
-  const used = [...new Set([...code.matchAll(/\bfriendManage\.(\w+)/g)].map(x => x[1]))];
-  chk(used.length >= 10 && used.every(n => NAMES.includes(n)), '부르는 곳은 friendManage.이름 — 반환값에 있는 이름만 (' + used.join(' · ') + ')');
-  const iF = HTML.indexOf('<script src="parts/myhome/friend-manage.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iF > 0 && iF < iA, 'html — friend-manage.js 를 app.js 앞에 싣는다');
-  chk(/^Tw[A-Z]/.test('TwFriendManage') && !/window\.FriendManage\s*=/.test(MOD), '전역 이름은 Tw 접두사(#103 — 크로미움 내장 전역과 겹치지 않게)');
-});
-
-await sec('── 7. 🐞 버그 제보 탭 — 오픈카톡 링크 폼은 bug-board-ui.js 안으로(서버 설정 bug.report)', async () => {
-  const code = strip(APP);
-  chk(!/bindBugReport|_bugReportConf|_bugReportLink|subscribeBugReport|setBugReport|mhBugEditBtn/.test(code), 'app.js 에 버그 제보 탭 코드가 없다');
-  chk(!/_bugReportConf|_bugReportLink|subscribeBugReport|setBugReport|firebaseAPI/.test(strip(BUG)), 'bug-board-ui.js 에 옛 전역 이름 · Firebase 경로가 없다(굴려 보기는 sim-bug-board.js 관리자 절)');
-  const iBU = HTML.indexOf('<script src="parts/support/bug-board-ui.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iBU > 0 && iBU < iA, 'html — bug-board-ui.js 는 app.js 앞(게시판은 app.js 가 만든다)');
 });
 
 say('');

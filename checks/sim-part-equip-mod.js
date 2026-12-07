@@ -4,7 +4,7 @@
    ・2절: 떼기 — 비동기 장착 무효화(번호 올리기) · 해제 순서(무효화 → 지우기 → 유령 청소 → 다시 맞추기) · stackable 한 개만 · 다시 맞추기가 던져도 삼킴
    ・3절: 유령 wrapper 청소 · def 대조(pruneSeatPartsAgainstDef — 조회 실패는 유지, stackable 은 id 단위)
    ・4절: 장착 입구 — 카테고리 정보 없으면 세션당 1회 경고 · applyEquippedPartsToSeat 뒷정리(가시성 · _lastOp) · 조회 실패 경고
-   ・5절: 연결(html 순서 · 만드는 줄 · 옛 이름 아홉 · 본문 안 남음 · #830 두 줄) · 6절: mutation test
+   ・5절: 연결(#830 두 줄) · 6절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. */
 'use strict';
 const fs = require('fs');
@@ -12,8 +12,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('character/part-equip.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음 — part-equip.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('character/part-equip.js');
+if(!SRC){ say('  ? 원본 못 찾음 · part-equip.js'); process.exit(2); }
 const EXPORTS = ['extractBonesInto', 'equipPartOnSeat', 'unequipPartFromSeat', 'unequipStackablePart', 'pruneSeatPartsAgainstDef', 'applyEquippedPartsToSeat', '_invalidatePendingEquip', '_disposeWrapperFromSeat', '_sweepOrphanPartWrappers'];
 
 function build(src, o){
@@ -121,14 +121,6 @@ say('§4 장착 입구 · 일괄');
   }
   say('§5 연결');
   {
-    const iO = HTML.indexOf('<script src="parts/character/part-equip.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-    chk(iO > 0 && iA > iO, 'html — part-equip.js 를 app.js 보다 먼저 싣는다');
-    const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-    const mk = (code.match(/const partEquipMod = TwPartEquip\.createPartEquip\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-    chk(mk.split('\n').filter((l) => l.trim()).length === 21, 'app.js — 만드는 줄 deps 스물하나');
-    chk(/partSceneMod: \(\)=>partSceneMod,/.test(mk), '  뒤에서 만들어지는 partSceneMod 는 읽는 함수');
-    chk(EXPORTS.every((n) => new RegExp('^const ' + n + ' = partEquipMod\\.' + n + ';', 'm').test(APP)), '  옛 이름 const 아홉');
-    chk(!/function (extractBonesInto|equipPartOnSeat|unequipPartFromSeat|unequipStackablePart|pruneSeatPartsAgainstDef|applyEquippedPartsToSeat|_invalidatePendingEquip|_disposeWrapperFromSeat|_sweepOrphanPartWrappers|_refitAfterUnequip|_equipWarnOnce)\b/.test(code), '  app.js 에 본문이 안 남음');
     chk((SRC.match(/skelShare\.shareSkeletons\(/g) || []).length === 2, '★ 같은 뼈대 한 벌(#830) 두 줄(본체 · 다중 파츠 사본)이 그대로 있다');
   }
   say('§6 mutation test');

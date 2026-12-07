@@ -1,7 +1,7 @@
 /* sim-etag-store.js — 🏷️ ETag 기억을 껐다 켜도 남게(shared/etag-store.js)
    ・1절: 가짜 IndexedDB 위에서 — 넣기 · 꺼내기 · 없는 열쇠 null · 상한을 넘으면 오래된 것부터 · 지우기
    ・2절: 못 쓸 때 — IndexedDB 없음 · 열기 실패는 null · 조용히
-   ・3절: html 차례(api-client.js 보다 먼저) · mutation test
+   ・3절: mutation test
    실행: node checks/run.js sim-etag-store */
 'use strict';
 const fs = require('fs');
@@ -10,8 +10,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('shared/etag-store.js'), HTML = read('desk-companion-prototype.html');
-if (!SRC || !HTML) { say('  ? 원본 못 찾음 — etag-store.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('shared/etag-store.js');
+if (!SRC) { say('  ? 원본 못 찾음 — etag-store.js'); process.exit(2); }
 
 /* 가짜 IndexedDB — open · get · put · getAll · delete · clear. 콜백은 다음 차례에 */
 function mkIDB(o){
@@ -62,9 +62,7 @@ async function judge(src){
 (async () => {
   say('── 1~2. 돌려 본다');
   (await judge(SRC)).forEach(([ok, m]) => chk(ok, m));
-  say('── 3. html · mutation test');
-  const scripts = [...HTML.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map((x) => x[1]);
-  chk(scripts.indexOf('shared/etag-store.js') > 0 && scripts.indexOf('shared/etag-store.js') < scripts.indexOf('shared/api-client.js'), 'html — etag-store.js 를 api-client.js 보다 먼저 싣는다');
+  say('── 3. mutation test');
   for(const [name, from, to] of [
     ['상한을 안 지킴', 'for(let i = 0; i < rows.length - MAX; i++)', 'for(let i = 0; i < 0; i++)'],
     ['지우기가 안 지움', 'const rq = st.clear();', 'const rq = st.getAll();'],

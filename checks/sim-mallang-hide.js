@@ -1,11 +1,11 @@
 /* sim-mallang-hide.js — 마이홈 말랑이 잠깐 숨기기(mallang.js · 제목줄 #mhMallangHideBtn)
-   실행:  node sim-mallang-hide.js   (mallang.js · myhome-ui.js · desk-companion-prototype.html 이 있는 폴더에서)
+   실행:  node checks/run.js sim-mallang-hide
    ★ 왜 이 검사가 있는가 — 숨겨 놓고 집을 옮기면 다음 집 말랑이까지 안 보이거나, 버튼이 말랑이 없이 떠 있거나,
      숨긴 동안에도 움직임 계산이 계속 돌면 «잠깐 가리기» 가 아니게 된다.
    ・1절: mallang.js 를 가짜 DOM 에서 실제로 돌린다 — 선물 말랑이 둘이 뜨면 버튼이 보임 · 누르면 판을 가리고 움직임을 멈춤 ·
           다시 누르면 보이고 다시 움직임 · 마이홈을 닫거나 집을 옮기면 다시 보임 · 말랑이가 없으면 버튼도 없음 · 남의 집에서도 됨
    ・2절: mutation test — 규칙 줄을 망가뜨리면 1절이 빨강인가
-   ・3절: 배선 — 제목줄 «👁 방문자 시점» 바로 앞 · 처음엔 숨김 · 제목줄 끌기가 이 버튼을 잡지 않음 */
+   ・3절: 배선, 제목줄 끌기가 이 버튼을 잡지 않음(버튼 자리 글자 찾기는 #1221 에서 걷었다) */
 'use strict';
 const fs = require('fs');
 const vm = require('vm');
@@ -13,8 +13,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/parts/myhome/' + f, 'app/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('mallang.js'), UI = read('myhome-ui.js'), HTML = read('desk-companion-prototype.html');
-if (!MOD || !UI || !HTML) { say('  ? 원본 못 찾음 — mallang.js · myhome-ui.js · desk-companion-prototype.html'); process.exit(2); }
+const MOD = read('mallang.js'), UI = read('myhome-ui.js');
+if (!MOD || !UI) { say('  ? 원본 못 찾음, mallang.js · myhome-ui.js'); process.exit(2); }
 const STORE_SRC = { store: read('mallang-store.js'), gift: read('gift-api.js'), box: read('gift-box.js'), ae: read('api-errors.js') || read('shared/api-errors.js') };
 if (!STORE_SRC.store || !STORE_SRC.gift || !STORE_SRC.box || !STORE_SRC.ae) { say('  ? 원본 못 찾음 — mallang-store.js · gift-api.js · api-errors.js'); process.exit(2); }
 
@@ -136,9 +136,7 @@ for (const [name, a, b] of BREAKS) {
   chk((await judge(MOD.replace(a, b))).length > 0, 'mutation test «' + name + '» → 빨강');
 }
 
-say('── 3. 배선');
-const iH = HTML.indexOf('<span id="mhMallangHideBtn"'), iP = HTML.indexOf('<span id="mhPreviewBtn"');
-chk(iH > 0 && iP > iH && iP - iH < 400 && /<span id="mhMallangHideBtn" style="display:none;/.test(HTML), '제목줄 «👁 방문자 시점» 바로 앞 · 처음엔 숨김(말랑이가 뜨면 보인다)');
+say('── 3. 배선, 제목줄 끌기가 이 버튼을 잡지 않는다(창 끌기 칸 · sim-mh-title-nodrag 와 짝)');
 chk(/closest\('[^']*#mhMallangHideBtn[^']*'\)\) return;/.test(UI), '  제목줄 끌기가 이 버튼을 잡지 않는다(myhome-ui.js)');
 
 say('');

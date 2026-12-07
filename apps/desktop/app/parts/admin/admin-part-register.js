@@ -285,7 +285,7 @@ function openPartRegister(cat, editRec){
       renderWardrobe();
       // 🎰 보관함이 열려 있으면 같이 갱신 — 관리자가 등록하고 바로 그 화면으로 돌아온다
       if(gachaMod().isInvOpen()) gachaMod().renderGachaInv();
-    }catch(e){ console.warn('[파츠 등록] 서버에는 썼지만 이 화면을 바꾸지 못했다', e); toast('저장했어요 — 화면은 곧 서버 목록으로 바뀌어요'); ov.classList.remove('on'); }
+    }catch(e){ console.warn('[파츠 등록] 서버에는 썼지만 이 화면을 바꾸지 못했다', e); toast('저장했어요. 화면은 곧 서버 목록으로 바뀌어요'); ov.classList.remove('on'); }
     resetBtn();
   };
 })();
@@ -367,7 +367,7 @@ function openDeskRegister(kind, editId){
     }
     try{
       await (isDesk ? catalogAdmin.saveDesk : catalogAdmin.saveDeskProp)(id, fields, { create: !editing });
-      toast(editing ? '"'+name+'" 수정 완료 — 쓰던 사람들도 자동으로 바뀌어요' : '"'+name+'" 등록 완료');
+      toast(editing ? '"'+name+'" 수정 완료. 쓰던 사람들도 자동으로 바뀌어요' : '"'+name+'" 등록 완료');
       ov.classList.remove('on');
       renderCrItems();
     }catch(e){ await catalogAdmin.reportFail(e, 'item'); }
