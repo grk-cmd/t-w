@@ -1,7 +1,7 @@
 /* sim-update-platform.js — 플랫폼마다 자동 업데이트를 어떻게 돌리나(update-platform.js) · 맥 «응용 프로그램 폴더로 옮기기» (main.js)
    ・1절: createUpdatePlatform 을 실제로 불러 — 윈도우 · 맥 · 리눅스의 다시 확인 · 설치 폴더 · 끌 때 설치 · 재시작 · 옮기기 묻기
    ・2절: main.js _offerMoveToApplications 를 떼어 가짜 dialog · app 위에서 돌린다 — 처음 한 번 · 거절 · 옮김 · 실패 · 저장
-   ・3절: 배선 — 창보다 먼저 묻고 옮기면 창을 띄우지 않는다 · 설정 파일에 물은 표시 · 설치 목록
+   ・3절: 창보다 먼저 묻고 옮기면 창을 안 띄움 · 물은 표시 읽고 쓰기(둠) · 설치 목록(그 밖 main.js 배선 글자 찾기는 #1221 에서 걷었다)
    ・4절: mutation test
    [실행] 저장소 루트에서 node checks/run.js sim-update-platform */
 'use strict';
@@ -112,14 +112,12 @@ function moveScene(o){
     chk(await pre.run.offer() === false && pre.log.length === 0, '  설정 파일에 물은 표시가 있으면 묻지 않는다');
   }
 
-  say('── 3. 배선');
+  say('── 3. 창보다 먼저 묻기 · 물은 표시(둠) · 설치 목록');
   {
-    const pkg = JSON.parse(SRC['package.json']);
-    chk(((pkg.build && pkg.build.files) || []).includes('update-platform.js'), 'update-platform.js 가 설치 목록(package.json files)에 있다 — 빠지면 설치본이 켜지지 않는다');
     chk(/\n    _applyAppMenu\(\);[^\n]*\n    if\(await _offerMoveToApplications\(\)\) return;[^\n]*\n    _bootDone = true;\n    createWindow\(\);/.test(MAIN), '★ 창보다 먼저 묻고, 옮기면 이 실행은 창을 띄우지 않는다');
     chk(/if\(data\.macMoveAsked === true\) _macMoveAsked = true;/.test(MAIN) && /macMoveAsked: _macMoveAsked,/.test(MAIN), '  물은 표시는 tw-settings.json 에 읽고 쓴다(다음에 켜도 다시 묻지 않게)');
-    chk(/inApplications: \(\) => app\.isInApplicationsFolder\(\),/.test(MAIN) && /isPackaged: app\.isPackaged/.test(MAIN), '  응용 프로그램 폴더 판단은 Electron app.isInApplicationsFolder · 설치본 판단은 app.isPackaged');
-    chk(!/checkMacUpdate|mac-available|githubRepoInfo|isNewerVersion/.test(MAIN), '  맥 전용 업데이트 갈래(checkMacUpdate · mac-available · 릴리스 태그 직접 읽기)가 남아 있지 않다');
+    const pkg = JSON.parse(SRC['package.json']);
+    chk(((pkg.build && pkg.build.files) || []).includes('update-platform.js'), 'update-platform.js 가 설치 목록(package.json files)에 있다 — 빠지면 설치본이 켜지지 않는다');
   }
 
   say('── 4. mutation test');

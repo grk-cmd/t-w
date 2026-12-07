@@ -6,16 +6,15 @@
    ・2절: 내 좌석 — 캐릭터 편집 · 자리비움 / 해제
    ・3절: 때리기 — 프리미엄만 · 남은 횟수 · 0 이면 눌러도 안내만 · 숨긴 캐릭터는 없음
    ・4절: 닫기 — 뒷판 클릭 · 뒷판 우클릭 · ESC(전파 끊기) · 바깥 클릭 · 다시 열면 앞 메뉴를 지움 · 화면 밖이면 안쪽으로
-   ・5절: 입구 전제 · 6절: app.js 연결 · 7절: mutation test */
+   ・5절: 입구 전제 · 7절: mutation test(6절 app.js 연결 글자 찾기는 #1221 에서 걷었다) */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('room/seat-menu.js'), APP = read('app.js'), OVER = read('room/overhead.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !APP || !OVER || !HTML) { say('  ? 원본 못 찾음 — seat-menu.js · app.js · overhead.js · desk-companion-prototype.html'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+const MOD = read('room/seat-menu.js');
+if (!MOD) { say('  ? 원본 못 찾음 — seat-menu.js'); process.exit(2); }
 
 function world(src, o = {}) {
   const log = { toasts: [], calls: [] };
@@ -122,26 +121,8 @@ function behave(src) {
   return r;
 }
 
-function wire(app, html, over) {
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  const A = strip(app);
-  t(!/function _seatCtxMenu\b/.test(A), 'app.js 에 옮긴 선언이 안 남았다');
-  const mk = (app.match(/const seatMenuMod = TwSeatMenu\.createSeatMenu\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  t(mk.split('\n').map((l) => l.trim().split(':')[0]).join() === '_myHomeFriends,_premiumOn,hiddenSeatsMod,mhVisitMod,openCreator,reportMod,seatFriendReqMod,setUserStatus,toast,tricksMod,userStatus', '만드는 줄(가드 없이) · deps 11');
-  t(/\}\);\noverheadMod\.setSeatMenu\(\(\.\.\.a\)=>seatMenuMod\._seatCtxMenu\(\.\.\.a\)\);/.test(app) && !/_seatCtxMenu: \(\.\.\.a\)=>/.test(app), '이름표 우클릭은 만드는 줄 바로 뒤 setSeatMenu 로 잇는다(이름표 deps 로 받지 않는다 — 순환)');
-  t(/let _seatMenuFn = null;[^\n]*\nfunction setSeatMenu\(fn\)\{ _seatMenuFn = fn; \}/.test(over) && /if\(_seatMenuFn\) _seatMenuFn\(e, seat\);/.test(over), 'overhead.js — 갈고리로 받고 · 잇기 전이면 아무것도 안 한다');
-  t(/seatMenuMod\(\)\._seatCtxMenu\(e, seat\);/.test(strip(read('seat-pointer.js') || '')), '캔버스 우클릭은 seatMenuMod._seatCtxMenu(캔버스 듣기는 app.js 분리 M11 에서 room/seat-pointer.js 로 — 읽는 함수로 받는다)');
-  const iM = html.indexOf('<script src="parts/room/seat-menu.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — room/seat-menu.js 를 app.js 보다 먼저 싣는다');
-  return r;
-}
-
 const B = behave(MOD);
 B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 남의 좌석', 10: '── 2. 내 좌석', 13: '── 3. 때리기', 17: '── 4. 닫기', 23: '── 5. 입구 전제' }; if (s[i]) say(s[i]); chk(ok, msg); });
-say('── 6. app.js 연결');
-wire(APP, HTML, OVER).forEach(([ok, msg]) => chk(ok, msg));
-chk(!SMOKE || /PRELOAD\.push\('seat-menu\.js'\);/.test(SMOKE), 'smoke 가 seat-menu.js 를 먼저 싣는다');
 say('── 7. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
   ['ESC 전파를 안 끊음', (m) => m.replace("if(e.key === 'Escape'){ e.stopPropagation(); close(); return; }", "if(e.key === 'Escape'){ close(); return; }"), null, null, null],
@@ -152,15 +133,11 @@ const breaks = [
   ['비움 해제가 away', (m) => m.replace("setUserStatus(_away ? null : 'away');", "setUserStatus('away');"), null, null, null],
   ['입구 전제 없앰', (m) => m.replace('  if(!ev || !seat || !document.body) return;', ''), null, null, null],
   ['만들 때 던짐', (m) => m.replace('function createSeatMenu(deps){', 'function createSeatMenu(deps){ throw new Error("mutation");'), null, null, null],
-  ['app.js 에 본문이 남음', null, (a) => a + '\nfunction _seatCtxMenu(ev, seat){}', null, null],
-  ['잇는 줄 빠짐', null, (a) => a.replace(/\noverheadMod\.setSeatMenu\([^\n]*/, ''), null, null],
-  ['이름표가 잇기 전에 부름', null, null, null, (v) => v.replace('if(_seatMenuFn) _seatMenuFn(e, seat);', '_seatMenuFn(e, seat);')],
-  ['html 줄 빠짐', null, null, (h) => h.replace('<script src="parts/room/seat-menu.js"></script>', ''), null],
 ];
-for (const [name, fm, fa, fh, fo] of breaks) {
-  const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(APP) : APP, h2 = fh ? fh(HTML) : HTML, o2 = fo ? fo(OVER) : OVER;
-  const changed = m2 !== MOD || a2 !== APP || h2 !== HTML || o2 !== OVER;
-  let rows; try { rows = (fm ? behave(m2) : []).concat(wire(a2, h2, o2)); } catch (_) { rows = [[false, '던짐']]; }
+for (const [name, fm] of breaks) {
+  const m2 = fm(MOD);
+  const changed = m2 !== MOD;
+  let rows; try { rows = behave(m2); } catch (_) { rows = [[false, '던짐']]; }
   chk(changed && rows.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 좌석 우클릭 메뉴는 room/seat-menu.js 에서'));

@@ -7,8 +7,8 @@
      (3) 설정 패널 «런처로» · 생성기 열기 · 앱 종료는 꾸미기 창을 숨기기만 하고 저장하지 않았다.
    ・1절: _relinkSeatsToSlots 실행 — 같은 칸 · 비운 칸 · 남의 좌석 · 다른 객체 · 열린 초안
    ・2절: 받는 곳(옷장 closet.js applyCloset)이 칸을 갈아 끼운 뒤에 잇는다
-   ・3절: 저장 순서 — 두 커밋 함수 모두 파츠 받기 전에 saveSlots
-   ・4절: 창 숨기기 전에 closeWardrobe · 종료 때 저장 */
+   ・3절: 저장 순서. 두 커밋 함수를 떼어 가짜 saveSlots · 받기로 돌린다(받기 전에 저장) · mutation test
+   ・4절: 창 숨기기 전에 closeWardrobe(openCreator) · 종료 때 저장(backToLauncher 는 sim-app-mode 가 돌려 본다) */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
@@ -60,25 +60,58 @@ say('── 2. 받는 곳이 칸을 갈아 끼운 뒤에 잇는다');
   chk(/if\(!p\.same\) skipRelink\.add\(p\.i\)/.test(CL) && /same: !!\(k && k\.avatarId === id\)/.test(CL) && /plan\.push\(\{ i, id: null \}\)/.test(CL), '  다른 캐릭터가 됐거나 비운 칸은 잇지 않는다(skip)');
 }
 
-say('── 3. 저장 순서 — 파츠 받기 전에 saveSlots');
-{
-  const now = noCmt(grab('_commitWdDraftNow', true));
-  const iPart = now.indexOf('def.partXfMemory ='), iSave = now.indexOf('saveSlots()', iPart), iApply = now.indexOf('applyEquippedPartsToSeat(mySeat, def)');   // 다시 맞추기 한 벌(refitSeatAfterParts)이 기다리는 장착
-  chk(iPart > 0 && iSave > iPart && iApply > iSave, '★ _commitWdDraftNow — def 에 쓴 직후 저장, GLB 받기는 그 뒤 (꺼져도 남는다)');
-  chk(now.indexOf('saveSlots()', iApply) > iApply, '  받은 뒤에도 한 번 더(적용 중 정리된 것 — 그대로면 saveSlots 가 아무것도 안 올린다)');
-  const own = noCmt(grab('_commitWdDraftToOwner', true));
-  const jPart = own.indexOf('src.partXfMemory ='), jSave = own.indexOf('saveSlots()', jPart), jApply = own.indexOf('applyEquippedPartsToSeat(seat, src)');
-  chk(jPart > 0 && jSave > jPart && jApply > jSave, '  _commitWdDraftToOwner 도 같다');
-}
-
+say('── 3. 저장 순서: 두 커밋 함수를 떼어 돌린다(파츠 받기가 끝나지 않아도 저장은 이미 됐다)');
+/* 가짜 saveSlots · applyEquippedPartsToSeat 로 부른 차례를 적는다. 받기는 끝나지 않는 약속(그 사이 앱이 꺼진 것과 같다). */
+const commitRun = async (app) => {
+  const grabA = (name) => (app.match(new RegExp('async function ' + name + '\\([^)]*\\)\\{[\\s\\S]*?\\n\\}')) || [''])[0];
+  const now = grabA('_commitWdDraftNow'), own = grabA('_commitWdDraftToOwner');
+  if (!now || !own) return null;
+  const mk = (log, env) => new Function('env',
+    'let wdDraftDef = env.draft; const seats = env.seats; const console = { warn(){} };\n'
+    + 'const partPaintMod = () => ({ _wdPic: { on: false } }); const findMySeat = () => env.me;\n'
+    + 'const wdEar = { commit: () => false }; const _attachHumanEars = () => {};\n'
+    + 'const saveSlots = () => env.log.push("save"); const pruneSeatPartsAgainstDef = () => env.log.push("prune");\n'
+    + 'const applyEquippedPartsToSeat = () => { env.log.push("apply"); return new Promise(() => {}); };\n'
+    + 'const refitSeatAfterParts = async (seat, o) => { await o.wait; env.log.push("applied"); };\n'
+    + 'const Presence = () => ({ active: () => false }); const toast = () => {}; const gachaMod = () => ({ pruneUnownedGachaParts(){} });\n'
+    + 'const slots = () => env.slots;\n'
+    + now + '\n' + own + '\nreturn { now: _commitWdDraftNow, own: _commitWdDraftToOwner };')(Object.assign(env, { log }));
+  const tick = () => new Promise(r => setTimeout(r, 5));
+  const out = {};
+  { const log = [], A = { equippedParts: {} }, me = { isMe: true, charDef: A };
+    const draft = { equippedParts: { hat: { id: 'h' } }, partXfMemory: {}, _srcDef: A };
+    const f = mk(log, { draft, me, seats: [me], slots: [A] }); f.now(true); await tick();
+    out.now = log.slice(); out.nowDef = A.equippedParts.hat && A.equippedParts.hat.id; }
+  { const log = [], A = { equippedParts: {} }, B = { equippedParts: {} }, me = { isMe: true, charDef: B }, ex = { charDef: A };
+    const draft = { equippedParts: { hat: { id: 'h' } }, partXfMemory: {}, _srcDef: A };
+    const f = mk(log, { draft, me, seats: [me, ex], slots: [B, A] }); f.own(draft, true); await tick();
+    out.own = log.slice(); out.ownDef = A.equippedParts.hat && A.equippedParts.hat.id; }
+  return out;
+};
+const judgeOrder = (o) => !!o && o.now[0] === 'save' && o.now.indexOf('apply') > 0 && !o.now.includes('applied') && o.nowDef === 'h'
+  && o.own[0] === 'save' && o.own.indexOf('apply') > 0 && !o.own.includes('applied') && o.ownDef === 'h';
+const WD = read('character/wardrobe.js') || '';   // 두 커밋 함수는 꾸미기 모듈 원문 그대로(옮기기 전 글로 되살린 판은 이름이 다르다)
+(async () => {
+  const o = await commitRun(WD);
+  chk(!!o, '_commitWdDraftNow · _commitWdDraftToOwner 를 떼어 왔다');
+  chk(!!o && o.now[0] === 'save' && o.now.indexOf('apply') > 0 && !o.now.includes('applied') && o.nowDef === 'h', '★ _commitWdDraftNow: def 에 쓰고 바로 저장 · 파츠 받기는 그 뒤(받기가 안 끝나도 저장은 됐다)  [' + (o ? o.now.join(' → ') : '') + ']');
+  chk(!!o && o.own[0] === 'save' && o.own.indexOf('apply') > 0 && !o.own.includes('applied') && o.ownDef === 'h', '  _commitWdDraftToOwner 도 같다  [' + (o ? o.own.join(' → ') : '') + ']');
+  /* mutation test: 첫 saveSlots 를 받은 뒤로 옮기면 빨강 */
+  const M = [
+    ['_commitWdDraftNow 의 saveSlots 를 받은 뒤로 옮김', WD.replace('  saveSlots();\n  // 실제 캐릭터에서', '  // 실제 캐릭터에서')],
+    ['_commitWdDraftToOwner 의 saveSlots 를 받은 뒤로 옮김', WD.replace("  saveSlots();   // 💾 파츠 받기를 기다리기 전에", "  // 💾 파츠 받기를 기다리기 전에")],
+  ];
+  for (const [name, m] of M) chk(m !== WD && !judgeOrder(await commitRun(m)), 'mutation test: ' + name + ' → 빨강' + (m !== WD ? '' : ' (바꿀 글을 못 찾음)'));
+  rest();
+})();
+function rest(){
 say('── 4. 숨기기 전에 저장');
 const closesFirst = (fnSrc) => {
   const c = noCmt(fnSrc);
   const iClose = c.indexOf("closeWardrobe();")   /* 앱 모드 모듈로 옮기며 window. 고리를 deps 로 받는다 */, iHide = c.indexOf("wp.classList.remove('on')");
   return iClose > 0 && iHide > iClose && /wp\.classList\.contains\('on'\)/.test(c.slice(0, iClose));
 };
-chk(closesFirst(grab('backToLauncher')), '★ backToLauncher(설정 패널 «런처로») — 꾸미기가 열려 있으면 closeWardrobe(=저장) 후 숨김');
-chk(closesFirst(grab('openCreator')), '  openCreator — 같다');
+chk(closesFirst(grab('openCreator')), '★ openCreator: 꾸미기가 열려 있으면 closeWardrobe(=저장) 후 숨김(backToLauncher 는 sim-app-mode 가 돌려 본다)');
 {
   const i = APP.indexOf('if(_acctDetached || !wdDraftDef) return;');
   const blk = i > 0 ? APP.slice(APP.lastIndexOf("window.addEventListener('beforeunload'", i), i + 400) : '';
@@ -89,3 +122,4 @@ chk(closesFirst(grab('openCreator')), '  openCreator — 같다');
 say('');
 say('통과 ' + pass + ' · 실패 ' + fail);
 process.exit(fail ? 1 : 0);
+}

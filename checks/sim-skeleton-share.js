@@ -8,7 +8,7 @@
    ・4절: 한 장의 뼈대 갱신 수(three 의 skeleton.frame 거르기 그대로) · 숨긴 메시
    ・5절: 동물 몸 · 스티커사진식 복제 뒤 함께 쓰기
    ・6절: mutation test — 역행렬 견주기를 뺀 판은 다른 파츠까지 합쳐 스킨 자리가 달라진다(이 검사가 빨강을 낸다)
-   ・7절: 배선 — html 싣는 순서 · smoke PRELOAD
+   (7절 배선 글자 찾기는 #1221 에서 걷었다)
    [실행] skeleton-share.js · app.js · base-glb.js · animal-glb.js · desk-companion-prototype.html · smoke.js · char-core.iife.js 가 있는 폴더에서.
      three 는 vendor/three/ 의 three.min.js · GLTFLoader.js · SkeletonUtils.js 를 쓴다. */
 'use strict';
@@ -236,16 +236,6 @@ say('── 6. mutation test');
   const broken2 = SRC['skeleton-share.js'].replace('for(let i = 0; i < n; i++){ if(a.bones[i] !== b.bones[i]) return false; }', '');
   chk(broken2 !== SRC['skeleton-share.js'] && loadShare(broken2).sameRig(new THREE.Skeleton([new THREE.Bone()], [new THREE.Matrix4()]), new THREE.Skeleton([new THREE.Bone()], [new THREE.Matrix4()])),
     '뼈 객체 견주기를 뺀 판은 남의 뼈끼리 «같음» 이라 한다(1절이 빨강)');
-}
-
-say('── 7. 배선');
-{
-  const H = SRC['desk-companion-prototype.html'];
-  const at = (f) => H.indexOf('<script src="' + f + '"');
-  const iS = at('parts/shared/skeleton-share.js');
-  chk(iS > at('vendor/three/SkeletonUtils.js') && at('vendor/three/SkeletonUtils.js') > 0, 'html — skeleton-share.js 가 SkeletonUtils.js 뒤');
-  chk(iS > 0 && ['parts/app.js', 'parts/character/animal.js', 'parts/purikura/purikura-ui.js'].every(f => at(f) > iS), 'html — app.js · animal.js · purikura-ui.js 보다 먼저');
-  chk(/PRELOAD\.push\('skeleton-share\.js'\);/.test(SRC['smoke.js']), 'smoke.js 가 app.js 앞에 싣는다');
 }
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

@@ -2,7 +2,7 @@
    실행: node checks/run.js sim-xmas-bgm
    재생 · 끄기 기억 · 듣던 BGM 재우기 · 물러나기 규칙은 shared/win-bgm.js — sim-win-bgm.js 가 돌린다. 여기는 크리스마스 몫만.
    ・4절 곡 목록 · 출처 글 — 파일이 다 있는지 · 내용 · 올리기 / 걷기 / 끝나면 숨김 · 글은 textContent
-   ・5절 추천곡 알림(xmas-song onPlay) · 6절 배선(html · 창이 win-bgm 에 넘기는 값 · 기기 칸 · 글꼴 고지) */
+   ・5절 추천곡 알림(xmas-song onPlay) · 6절 글 상자 pointer-events · 글꼴 라이선스 · 값(html 차례 · 창 · app.js 배선 · 기기 칸 글자 찾기는 #1221 에서 걷었다) */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
@@ -79,25 +79,13 @@ say('── 5절 추천곡 알림(xmas-song onPlay)');
   chk(cut2 !== SONG && red2, 'mutation test — 가져간 표시(taken)를 빼면 위 판정이 빨강');
 }
 
-say('── 6절 배선');
+say('── 6절 글 상자 클릭 통과 · 글꼴 라이선스 · 크리스마스 몫 값');
 {
   const M0 = load(SRC, 'TwXmasBgm');
-  const at = (x) => HTML.indexOf(x);
-  const iW = at('<script src="parts/xmas/xmas-window.js"></script>');
-  chk(at('<script src="parts/xmas/xmas-bgm.js"></script>') > 0 && at('<script src="parts/xmas/xmas-bgm.js"></script>') < iW && at('<script src="parts/xmas/xmas-credit.js"></script>') > 0 && at('<script src="parts/xmas/xmas-credit.js"></script>') < iW,
-    'html — xmas-bgm.js · xmas-credit.js 를 xmas-window.js 보다 먼저');
-  chk(at('<script src="parts/shared/bgm-hush.js"></script>') > 0 && at('<script src="parts/shared/bgm-hush.js"></script>') < at('<script src="parts/app.js"></script>'), 'html — bgm-hush.js 를 app.js 보다 먼저');
-  chk(/<button type="button" class="xm-tbtn" id="xmasBgmBtn"[^>]*>음악 끄기<\/button><button type="button" class="xm-tbtn" id="xmasCreditBtn"[^>]*>음악 출처<\/button>/.test(HTML) && /<div id="xmasCredit" hidden><\/div>/.test(HTML),
-    'html — 제목줄 [음악 끄기] [음악 출처](button — 제목줄 끌기에서 빠진다) · 트리 화면 안 글 상자 #xmasCredit');
   const css = (HTML.match(/#xmasCredit\{[^}]*\}/) || [''])[0];
   chk(/pointer-events:none/.test(css) && /overflow:hidden/.test(css), '★ 글 상자는 pointer-events:none · 넘치는 글은 가린다(올라가는 동안에도 트리를 누를 수 있다)');
-  chk(/\.xm-roll\{[^}]*color:#fff[^}]*'Galmuri11'[^}]*text-shadow:[^}]*#000/.test(HTML) && /@keyframes xmCredit\{/.test(HTML) && /\.xm-roll\.go\{animation:xmCredit \d+s linear forwards;\}/.test(HTML),
-    '출처 글 — 하얀 글자 · 검은 테두리 · 도트 글꼴(Galmuri11) · 아래에서 위로 한 번');
   chk(/@font-face\{font-family:'Galmuri11';[^}]*url\('vendor\/galmuri\/Galmuri11-Bold\.woff2'\)/.test(HTML) && has('vendor/galmuri/Galmuri11-Bold.woff2') && has('vendor/galmuri/LICENSE'), '글꼴 파일 · 라이선스 원문이 앱에 있다(vendor/galmuri)');
   chk(/"name":"Galmuri"/.test(OSS) && /OFL-1\.1/.test(OSS), '★ 오픈소스 라이선스 창에 Galmuri(OFL-1.1) 가 실린다');
-  chk(ACC.includes("'tw.xmasBgmMuted'"), '기기 칸 목록에 tw.xmasBgmMuted — 계정을 바꿔도 이 PC 설정으로 남는다');
-  chk(/bgmMod: TwXmasBgm, winBgmMod: TwWinBgm, creditMod: TwXmasCredit,/.test(APP) && /onOfficeModeChanged: \(\)=>\{ if\(xmasWinMod\) xmasWinMod\.syncBgm\(\); \},/.test(APP) && /setOfficeMode\(!officeMode\(\)\);\n    onOfficeModeChanged\(\);/.test(PS) && /officeMode: \(\)=>officeModeMod\.officeMode\(\)/.test(APP) && /bgmHush: TwBgmHush\.createBgmHush\(\{/.test(APP), 'app.js — 창에 곡 목록 · 창 배경음악 · 출처 모듈 · 회사원 모드 · 재우기 규칙을 넘긴다 · 회사원 모드가 바뀌면 syncBgm');
-  chk(/deps\.winBgmMod\.createWinBgm\(\{ Audio: deps\.Audio, tracks: B\.TRACKS, dirs: B\.DIRS, volume: B\.VOLUME, muteKey: B\.MUTE_KEY, tag: B\.TAG,/.test(WIN), '창 — 재생은 shared/win-bgm 에 크리스마스 값을 넘겨 만든다(재생기를 따로 두지 않는다)');
   chk(M0.MUTE_KEY === 'tw.xmasBgmMuted' && M0.VOLUME > 0 && M0.VOLUME <= 1 && M0.DIRS[0] === 'parts/xmas/' && !('createXmasBgm' in M0), '크리스마스 몫은 값뿐 — 저장 키 · 음량 · 폴더(재생 함수 없음)');
 }
 

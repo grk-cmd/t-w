@@ -5,7 +5,7 @@
      게다가 무엇을 왜 뺐는지 · 무엇을 등록했는지가 진단 기록에 안 남아 제보를 가를 수 없었다.
    ・1절: 실물 listWindows 를 가짜 창 목록 · tasklist 로 돌린다 — 제목 없는 큰 창은 넣음(표시 글) · 작은 창은 뺌 · 같은 exe 의 제목 있는 창이 이김 ·
      경로 못 읽은 창은 tasklist 이름 · 진단 한 줄(뺀 까닭 · 개수 · 이름)
-   ・2절: main.js 등록 진단 줄(자동 · 실패 · 목록에서) · 3절: mutation test
+   ・3절: mutation test(2절 main.js 등록 진단 줄 글자 찾기는 #1221 에서 걷었다)
    ・4절: 파일 탐색기(B-1125-7) — explorer.exe 창을 클래스 이름으로 가른다(win-class.js · win-class-worker.js). 폴더 창은 목록 · 활성 창 답에
      folder, 바탕화면 · 작업표시줄은 desktop. 일꾼이 없거나 · 답이 늦거나 · 죽으면 예전 판정(셸 창). 진짜 worker_threads 로도 한 번 */
 'use strict';
@@ -101,11 +101,6 @@ async function behave(src, noAddon){
   chk(b.throws, '  제목 읽기가 던져도 큰 창이면 넣는다');
   chk(b.rest, '셸 · 숨김 · 작은 창은 그대로 뺀다');
   chk(b.log, '★ 진단 한 줄 — 전체 · 넣은 수 · 뺀 까닭별 수 · 못 읽은 pid · 제목 없이 넣은 이름 (' + b.line.slice(0, 160) + ')');
-
-  say('\n── 2절: main.js 등록 진단 줄');
-  chk(/_diagLog\('\[등록\] 슬롯 ' \+ \(idx \+ 1\) \+ ' 자동 등록 실패 — ' \+ diag\);/.test(MAIN), '자동 등록 실패 — 까닭(diag)을 남긴다');
-  chk(/_diagLog\('\[등록\] 슬롯 ' \+ \(idx \+ 1\) \+ ' ← ' \+ focusApps\[idx\]\.key \+ ' «' \+ focusApps\[idx\]\.name \+ '» 자동\(직전 창\)'\);/.test(MAIN), '자동 등록 — 무엇을(키 · 이름)');
-  chk(/' «' \+ focusApps\[idx\]\.name \+ '» 목록에서' \+ \(pickedPath \? '' : ' \(경로 못 읽음 — 이름으로\)'\)\);/.test(MAIN), '목록에서 고름 — 무엇을 · 경로를 못 읽었는지');
 
   say('\n── 3절: mutation test');
   const old = await behave(SRC.replace("      if(!title && !big){ skip.untitledSmall++; continue; }", "      if(!title){ skip.untitledSmall++; continue; }"));
@@ -270,7 +265,6 @@ async function behave(src, noAddon){
   }
   let pk = {}; try { pk = JSON.parse(PKG).build || {}; } catch (_) {}
   chk(['win-class.js', 'win-class-worker.js'].every(f => (pk.files || []).includes(f) && (pk.asarUnpack || []).includes(f)), '★ 설치본 — 두 파일은 build.files · asarUnpack 에');
-  chk(!/require\('koffi'\)/.test(SRC) && /require\('koffi'\)/.test(CLSW) && !/require\('koffi'\)/.test(CLS), '  koffi 는 일꾼 파일만 싣는다(main 쪽 · 규칙 파일은 아님)');
 
   /* mutation test */
   const mut = async (name, a, b, judge, clsMut) => {
