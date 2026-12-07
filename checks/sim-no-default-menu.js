@@ -18,7 +18,7 @@ const grab = (name) => { const i = MAIN.indexOf('function ' + name + '('); if(i 
   for(; k < MAIN.length; k++){ if(MAIN[k] === '{') d++; else if(MAIN[k] === '}' && --d === 0) return MAIN.slice(i, k + 1); } return ''; };
 
 say('── 1. 메뉴를 거는 자리');
-/* 이 부름이 빠지면 일렉트론 기본 메뉴가 살아 모든 창에서 Ctrl+Shift+I(개발자 도구) · Ctrl+R 이 먹는다, 2절 실행은 부름 자리를 못 본다 */
+/* 안전 규칙(설치본 개발자 도구 막기): 이 부름이 빠지면 일렉트론 기본 메뉴가 살아 모든 창에서 Ctrl+Shift+I(개발자 도구) · Ctrl+R 이 먹는다, 2절 실행은 부름 자리를 못 본다 */
 {
   const count = (re) => (MAIN.match(re) || []).length;
   const ready = (MAIN.match(/app\.whenReady\(\)\.then\((?:async )?\(\) => \{[\s\S]*?\n  \}\);/) || [''])[0];

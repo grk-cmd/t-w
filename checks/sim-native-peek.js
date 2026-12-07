@@ -4,7 +4,7 @@
      ③ 키보드 안내(보안 프로그램 · 관리자 권한)는 띄우지 않는다 — 그 안내로는 안 고쳐진다.
    ・1절: native-peek.js peekUnpacked — 정상 JSON · 깨진 바이트 · 없음 · 설치 폴더 모름 · 경로
    ・2절: sysinput-win.js · sysinput-mac.js — 실패한 부품 이름(nativeLoadFailed) · 기록 한 줄에 peek · 다 실리면 빈 목록
-   ・3절: main.js, 실패면 키보드 안내는 건너뛰고 «다시 설치» 안내(Windows · mac 문구 · 실행마다 한 번)(부르는 자리 글자 찾기는 #1221 에서 걷었다)
+   ・3절: main.js, 실패면 키보드 안내는 건너뛰고 «다시 설치» 안내(Windows · mac 문구 · 실행마다 한 번) · 부팅 때 부르는 자리(정의 밖 부름이 있는지만 · 줄 모양 고정 글은 #1221 에서 걷었다)
    ・4절: 설치본에 native-peek.js 가 들어간다(package.json build.files)
    ・5절: mutation test
    [실행] node checks/run.js sim-native-peek */
@@ -134,6 +134,9 @@ function judgeMain(main){
       new Function('sysinput', 'dialog', 'mainWindow', 'process', nv + '\n_nativeShowGuide(); _nativeShowGuide();')({ nativeLoadFailed: () => ['x'] }, dialog, null, { platform: 'darwin' }); return shown.length; })();
     t(twice === 1, '  ★ 실행마다 한 번만(mac 은 Dock 으로 창을 다시 열면 createWindow 가 다시 돈다)');
   }catch(e){ t(false, '돌려 보다 던짐 — ' + String(e.message || e).slice(0, 80)); }
+  /* 부르는 자리는 줄 모양을 고정하지 않고, 함수 정의 밖에 «실패가 있으면 안내» 부름이 한 곳 이상인지만 본다 */
+  const outside = main.split(kb).join('').split(nvFn).join('');
+  t(/sysinput\.nativeLoadFailed\(\)\.length\)\s*_nativeShowGuide\(\)/.test(outside), '부팅 때 부품 실패가 있으면 «다시 설치» 안내를 부른다(함수 정의 밖 부름이 있다)');
   return r;
 }
 function judgePkg(pkg){
@@ -157,6 +160,7 @@ const breaks = [
   ['mac 기록에 peek 이 없음', () => judgeSys(MAC.replace(" + ' | ' + peekUnpacked('uiohook-napi')", ''), 'mac')],
   ['키보드 안내가 실패를 안 봄', () => judgeMain(MAIN.replace(/\n {2}if\(sysinput\.nativeLoadFailed\(\)\.length\) return;[^\n]*/, ''))],
   ['두 번 띄움', () => judgeMain(MAIN.replace('  if(_nativeGuideShown) return;\n', ''))],
+  ['부팅 때 안 부름', () => judgeMain(MAIN.replace(/\n[^\n]*if\(sysinput\.nativeLoadFailed\(\)\.length\) _nativeShowGuide\(\);[^\n]*/g, ''))],
   ['설치본에서 빠짐', () => judgePkg(PKG && { build: { files: PKG.build.files.filter(f => f !== 'native-peek.js') } })],
 ];
 for(const [name, run] of breaks){
