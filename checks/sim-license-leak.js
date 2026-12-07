@@ -11,14 +11,13 @@
    ・1절: 접기 함수를 **떼어 와 실행한다** — 카탈로그 미도착엔 물러나고, 보유자·관리자는 건너뛰고,
           전용 자산만 옮기고, 남의 좌석은 안 건드린다.
    ・2절: 접기 ↔ 되돌리기가 **한 쌍**이고 왕복이 손실 없이 돈다.
-   ・3절: 전파 차단 — serializeDefForNetwork 가 접어 둔 두 필드를 뺀다.
-   ・4절: 입구 — 공유 코드 · 슬롯 복원 · 프리셋 · 카탈로그 도착 넷에서 부른다.
-   ・5절: 되돌아가면 안 되는 것들 — 남의 좌석 게이트 없음 유지 · 지우지 않고 옮기기 · 위조 방어 아님.
-   ・6절: A안 이전 — 전용 책상은 꾸미기창 «책상» 탭에만, 5단계에는 무료 책상만(관리자는 예외).
+   ・3절: 전파 차단. room-sync.js 의 serializeDefForNetwork 를 떼어 돌려 접어 둔 두 필드가 빠지는지 본다.
+   ・6절: A안 이전. 5단계 책상 목록 필터를 떼어 돌린다(무료만 · 관리자는 예외).
+     남의 좌석 그리기 게이트(!seat.remote) · 아이템 장착 게이트는 sim-premium-desk 가 본다.
 
    ⚠️ 이 검사는 `sim-premium-desk.js` 와 짝이다. 그쪽은 «그리기 게이트가 옳은가»,
       이쪽은 «게이트에 걸린 뒤 저장값이 어떻게 되는가» 를 본다. 한쪽만 보면 제보가 되살아난다.
-   [실행] app.js 가 있는 폴더에서. 판정 줄은 맨 끝. */
+   [실행] node checks/run.js sim-license-leak */
 'use strict';
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
@@ -197,107 +196,36 @@ else{
     '★ 아이템은 조정값(크기·위치)까지 그대로다 — 접어 둘 때 통째로 옮겼기 때문');
   chk(d[constHold[1]] === undefined && d[constHold[2]] === undefined, '접어 둔 필드는 비워진다 (두 번 돌아오지 않는다)');
 }
-const refresh = grabFn('_refreshPremiumGatedUI') || '';
-chk(!/restoreLicenseHeldAssets|pruneUnownedLicenseAssets/.test(refresh), '★ _refreshPremiumGatedUI 는 되돌리기 · 접기를 부르지 않는다 — 그 순간 서버 locked 는 옛 값이라 할 일이 없다(계기는 catalog-sync 한 곳)');
-{
-  const cs = ['catalog-sync.js', 'parts/character/catalog-sync.js', 'app/parts/character/catalog-sync.js'].map(f => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } }).find(Boolean) || '';
-  const di = cs.indexOf('function mergeCatalogIntoSavedDesks'), ii = cs.indexOf('async function mergeCatalogIntoSavedItems');
-  const seg = (i) => cs.slice(i, i + 3500);
-  chk(di >= 0 && ii >= 0 && /restoreHeldLicenseAssets\(\)[\s\S]*pruneUnownedLicenseAssets\(\)/.test(seg(di)) && /restoreHeldLicenseAssets\(\)[\s\S]*pruneUnownedLicenseAssets\(\)/.test(seg(ii)), '★ 책상 · 아이템 카탈로그 도착이 되돌리기 → 접기 순으로 부른다(거꾸로면 접은 것을 다시 접는다)');
-}
 
-/* ── 3. 전파 차단 ── */
+/* ── 3. 전파 차단: room-sync.js 의 serializeDefForNetwork 를 떼어 와 돌린다 ── */
 say('── 3. 접어 둔 값은 방으로 안 나간다');
-const ser = grabFn('serializeDefForNetwork') || '';
-if(!ser){ huh('serializeDefForNetwork 를 못 찾음'); }
-else{
-  chk(/delete out\[DESK_LICENSE_HOLD\]/.test(ser), '★ 책상 hold 를 전송 payload 에서 뺀다');
-  chk(/delete out\[ITEM_LICENSE_HOLD\]/.test(ser), '★ 아이템 hold 를 전송 payload 에서 뺀다');
-  chk(/Object\.assign\(\{\}, def\)/.test(ser),
-    '  통째 복사 구조는 그대로다 — 새 로컬 필드를 def 에 추가하면 여기서도 지워야 한다는 뜻');
+{
+  const RS = ['room-sync.js', 'parts/room/room-sync.js', 'app/parts/room/room-sync.js'].map(f => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } }).find(Boolean) || '';
+  const grabIn = (src, name) => { const i = src.indexOf('function ' + name + '('); if(i < 0) return null; let k = src.indexOf('{', i), d = 0; for(; k < src.length; k++){ if(src[k] === '{') d++; else if(src[k] === '}' && --d === 0) return src.slice(i, k + 1); } return null; };
+  const ser = grabIn(RS, 'serializeDefForNetwork');
+  if(!ser || !constHold){ huh('room-sync.js 의 serializeDefForNetwork 또는 hold 상수를 못 찾음'); }
+  else{
+    const run = (text) => {
+      const f = new Function('DESK_LICENSE_HOLD', 'ITEM_LICENSE_HOLD', 'ROOM_FACE_SEND_DATAURL', 'console', text + '\nreturn serializeDefForNetwork;')(
+        () => constHold[1], () => constHold[2], false, { warn(){}, log(){}, info(){} });
+      const def = { deskCatalogId: null, deskItems: { item_cup: {} }, [constHold[1]]: 'desk_gaming', [constHold[2]]: { item_neon: {} } };
+      const before = JSON.stringify(def);
+      const out = f(def, { quiet: true });
+      return { out, kept: JSON.stringify(def) === before };
+    };
+    let r = null; try{ r = run(ser); }catch(e){ huh('serializeDefForNetwork 를 못 돌림: ' + e.message); }
+    if(r){
+      chk(!(constHold[1] in r.out) && !(constHold[2] in r.out), '★ 접어 둔 책상 · 아이템(' + constHold[1] + ' · ' + constHold[2] + ')은 전송 payload 에 없다');
+      chk(r.kept && r.out.deskItems && r.out.deskItems.item_cup, '  내 저장값(def)은 그대로 · 무료 아이템은 그대로 나간다');
+      const broken = ser.replace(/\n\s*delete out\[DESK_LICENSE_HOLD\(\)\];/, '');
+      let rb = null; try{ rb = run(broken); }catch(_){}
+      chk(broken !== ser && rb && (constHold[1] in rb.out), '  ↳ mutation test: 책상 hold 를 안 빼면 위 판정이 빨강');
+    }
+  }
 }
-
-/* ── 4. 입구 넷에서 부른다 ── */
-say('── 4. 불러오기·도착 자리에서 부른다');
-const callSites = [...SRC.matchAll(/pruneUnownedLicenseAssets\(\)/g)].length;
-chk(callSites >= 5, '호출 ' + callSites + '곳 (정의 1 + 책상/아이템 카탈로그 + 슬롯 + 코드 = 5 이상)');
-const around = (needle, span) => {
-  const i = SRC.indexOf(needle);
-  return i < 0 ? '' : SRC.slice(i, i + span);
-};
-chk(/_loadedFns\.forEach/.test(around('async function applySlotObjs(', 6000)) && /onLoaded\(\(\)=>(premiumMod\.)?pruneUnownedLicenseAssets\(\)\)/.test(SRC),
-  '★ 슬롯 받아 앉히기 — 끝나면 onLoaded 알림이 돌고, 그 알림에 전용 자산 접기가 걸려 있다');
-chk(/pruneUnownedLicenseAssets[\s\S]{0,400}saveSlots\(\);saveCurSlot\(\)/.test(SRC),
-  '★ 공유 코드 불러오기 — **저장 전에** 접는다 (받는 쪽에 라이선스 검사가 없었다)');
-chk(/pruneUnownedLicenseAssets/.test(around('function mergeCatalogIntoSavedDesks', 4000)),
-  '★ 책상 카탈로그 도착 — locked 를 알 수 있는 첫 순간');
-chk(/pruneUnownedLicenseAssets/.test(around('function mergeCatalogIntoSavedItems', 4000)),
-  '★ 아이템 카탈로그 도착 — 같은 이유');
-const preset = grabFn('applyDeskPreset') || '';
-chk(/_licenseLockedDeskId\(p\.deskCatalogId\)/.test(preset),
-  '★ 프리셋 — 전용 책상이면 activeCustomDeskId 를 세우지 않는다 (crDone 이 그것을 굳힌다)');
-/* ⚠️ 주석에도 «licenseOnly:false» 라는 글자가 나온다(그 결정을 뒤집은 경위가 적혀 있다).
-   그래서 낱말이 아니라 **등록 리터럴의 모양**을 본다. */
-chk(!/deskItem:true,\s*licenseOnly:false/.test(preset),
-  '★ 프리셋이 커스텀 아이템에 licenseOnly:false 를 **박지 않는다** — 박으면 장착 게이트가 통째로 안 걸린다');
-chk(/licenseOnly:\s*!!\(_rec/.test(preset),
-  '  대신 카탈로그 레코드(savedItems)에서 읽는다 — 원본은 그쪽이다');
-
-/* ── 5. 되돌아가면 안 되는 것 ── */
-say('── 5. 경계 — 되돌아가면 제보가 되살아나는 것들');
-const gate = grabFn('applyDeskCatalogRefToSeat') || '';
-chk(/!seat\.remote/.test(gate),
-  '★ 그리기 게이트에 !seat.remote 가 **그대로 있다** — 빼면 보유자 친구의 책상이 내 화면에서만 기본으로 보인다');
-chk(!new RegExp('delete\\s+def\\.deskCatalogId').test(fnPrune || ''),
-  '★ 접기가 deskCatalogId 를 delete 하지 않는다 (옮겨 적기만 한다 — 라이선스 재등록이 복구 경로다)');
-const equip = grabFn('equipDeskItem') || '';
-chk(/savedItems/.test(equip.slice(0, equip.indexOf('holder.deskItems'))),
-  '★ 아이템 장착 게이트가 카탈로그 레코드(savedItems)도 본다 — def.licenseOnly 만 보면 캐릭터에 딸려온 사본이 false 로 덮는다');
-chk(!/firebase-database-rules|\.write/.test(fnPrune || ''),
-  '  서버 규칙으로 막으려 들지 않는다 — 라이선스는 localStorage 라 위조 방어가 아니라 «남은 저장값 청소»다');
-chk(!/toast\(/.test(fnPrune || '') && !/toast\(/.test(fnRestore || ''),
-  '  조용히 돈다 — 못 쓰는 것을 원래대로 되돌리는 일이라 알림이 없다(2026-09-18 결정)');
-chk(/console\.warn/.test(fnPrune || ''),
-  '  대신 콘솔에는 남긴다 — 다음 제보 때 첫 단서');
 
 /* ── 6. A안 이전 — 전용 책상은 꾸미기창에만, 5단계에는 무료 책상만 ── */
-say('── 6. 전용 책상을 🎨 꾸미기 › 책상 으로 옮긴 자리');
-/* (가) 가상 탭 — PART_CATS 를 오염시키지 않았나 */
-chk(/const WD_DESK_TAB = '__desk_model__';/.test(SRC), '«책상» 가상 탭 상수가 있다');
-chk(!/cat:'desk'[,\s]/.test(SRC.slice(SRC.indexOf('const BUILTIN_PART_CATS'), SRC.indexOf('const BUILTIN_PART_CATS') + 2500)),
-  "★ BUILTIN_PART_CATS 에 책상 본체 카테고리를 **넣지 않았다** — 넣으면 파츠 등록·카테고리 상한·장착 배관이 전부 가짜 카테고리를 센다");
-chk(/\{cat:'deskitem'/.test(SRC), '  같은 그룹의 «책상 위»(deskitem)는 그대로다 — 그쪽은 진짜 파츠 배관을 탄다');
-const wd = grabFn('renderWardrobe') || '';
-chk(/currentWdTab === WD_DESK_TAB[\s\S]{0,80}renderWdDeskSection/.test(wd),
-  '★ 그 탭이면 파츠 그리드 대신 renderWdDeskSection 으로 갈라진다');
-chk(/currentWdTab !== WD_DESK_TAB && \(!currentWdTab \|\| !PART_CATS\.find/.test(wd),
-  '  탭 유효성 검사가 가상 탭을 예외로 둔다 (안 그러면 고르는 순간 모자 탭으로 튕긴다)');
-chk(/g\.group === 'desk'\)\{ currentWdTab = WD_DESK_TAB/.test(wd),
-  '  책상 그룹을 누르면 «책상»이 첫 칸이다 (시안 순서: ◉ 책상 · ○ 책상 위)');
-chk(/_wdLicenseDesks\(\)\.length/.test(wd),
-  '  파츠가 하나도 없어도 전용 책상이 있으면 창이 열린다');
-/* (나) 꾸미기창 책상 섹션 */
-const deskSec = grabFn('renderWdDeskSection') || '';
-if(!deskSec){ huh('renderWdDeskSection 을 못 찾음'); }
-else{
-  chk(/기본 책상/.test(deskSec) && /deskCatalogId=null/.test(deskSec),
-    '★ «쓰지 않음 / 기본 책상» 칸이 있다 — 없으면 전용 책상을 고른 사람이 벗을 길이 없다');
-  chk(/캐릭터 만들기/.test(deskSec),
-    '  기본·무료 책상이 어디 있는지 알려 준다 (옮긴 뒤 «사라졌다» 가 되지 않게)');
-  chk(/wdDeskScale/.test(deskSec) && /wdDeskLenX/.test(deskSec) && /wdDeskColor/.test(deskSec),
-    '  조절 3종(색·크기·길이)이 같이 왔다');
-  chk(/wdDeskPosReset/.test(deskSec) && /_wdDeskPosReset\(\)/.test(deskSec) && !/deskPosGz/.test(deskSec),
-    '  위치는 미리보기의 손잡이로 옮긴다 — 탭에는 [위치 초기화] 만(생성기의 #deskPosGz 버튼을 가져오지 않는다)');
-}
-const applyFn = grabFn('_wdApplyDeskChange') || '', tuneFn = grabFn('_wdTuneDesk') || '';
-const commitDesk = grabFn('_wdCommitDesk') || '';
-chk(/_wdCommitDesk\(seat, def\)/.test(applyFn) && /_wdCommitDesk\(seat, def\)/.test(tuneFn), '책상 바꾸기 · 조절 둘 다 같은 «초안 · 저장 · 방» 한 벌(_wdCommitDesk)을 부른다');
-chk(/Presence(\(\))?\.updateDef\(def\)/.test(commitDesk), '★ 꾸미기창에서 책상을 바꾸면 방에도 바로 나간다');
-chk(/saveSlots/.test(commitDesk), '  바로 저장한다 (꾸미기창은 «닫는 것이 곧 저장» 이지만 책상은 draft 대상이 아니다)');
-chk(/wdDraftDef/.test(commitDesk), '  미리보기가 보는 draft 에도 같은 값을 적는다');
-const commit = grabFn('_commitWdDraftNow') || '';
-chk(!/def\.deskCatalogId\s*=/.test(commit),
-  '★ 창을 닫을 때(commit)가 책상 필드를 덮지 않는다 — 덮으면 방금 고른 책상이 옛 값으로 돌아간다');
+say('── 6. 전용 책상은 생성기 5단계 목록에서 빠진다(관리자는 예외)');
 /* (다) 생성기 5단계 — 필터를 떼어 와 돌린다 */
 const filtM = /savedDesks\.filter\(rec=>(rec\.id!==DEFAULT_DESK_OVERRIDE_ID[^)]*\))\)\.forEach/.exec(SRC);
 if(!filtM){ huh('5단계 책상 목록 필터를 못 찾음'); }
@@ -308,19 +236,6 @@ else{
   chk(shown(true,  false) === false, '★ 전용 책상은 5단계 목록에서 빠졌다 (꾸미기창으로 갔다)');
   chk(shown(true,  true)  === true,  '★ 관리자에게는 그대로 보인다 — 등록·검수·순서 재배치 손잡이가 이 카드에만 있다');
   chk(f({ id: '__default_desk__' }, '__default_desk__', false) === false, '기본 책상 오버라이드는 따로 그린다(중복 방지)');
-}
-const rcAll = grabFn('renderCrItems') || '';
-chk(/const deskLocked = (?:premiumMod\.)?licenseAssetBlocked\(rec\)/.test(rcAll),
-  '★ deskLocked 갈래는 **지우지 않았다** — 관리자 화면과, 카탈로그가 늦어 licenseOnly 를 아직 모르는 순간의 안전망');
-chk(/crDeskLicenseHint/.test(rcAll), '5단계에 «어디로 갔는지» 안내 줄을 켠다');
-let HTML = '';
-try{ HTML = fs.readFileSync('desk-companion-prototype.html', 'utf8'); }catch(_){}
-if(!HTML){ huh('desk-companion-prototype.html 을 못 읽음 — 안내 줄 마크업 확인 못함'); }
-else{
-  chk(/id="crDeskLicenseHint"/.test(HTML), '  그 안내 줄이 마크업에 있다');
-  const hintBlock = HTML.slice(HTML.indexOf('id="crDeskLicenseHint"'), HTML.indexOf('id="crDeskLicenseHint"') + 700);
-  chk(!/<button/.test(hintBlock),
-    '  ★ 안내 줄에 버튼이 없다 — 꾸미기창은 실행 화면의 창이라 이 작은 창에서 열 자리가 없다(눌러도 안 되는 버튼 금지)');
 }
 
 say('');

@@ -2,7 +2,8 @@
    ・1절: help-site — 여는 주소 · 틀이 옮겨 갈 수 있는 주소 · 페이지 알림 읽기(남의 출처 · 어긋난 모양은 버린다)
    ・2절: help-tab — 가짜 화면에서 돌린다: 처음 열기 · 알림이 오면 목차(묶음 접고 펴기) · 목차 아래 ❓ 자주 묻는 질문 · 편 누르기 · 남의 틀 알림 무시 ·
           시간 안에 알림이 없으면 «못 불러옴» + 다시 시도 · 목차가 어긋나면 «목차를 불러오지 못했어요» · 테마가 바뀌면 다시 연다 · 목차 글은 textContent
-   ・3절: 배선 — main.js 틀 이동 허락 · CSP frame-src · html 탭 · 싣는 순서 · 알림함에 도움말 칸 없음 · embed.js 가 보내는 모양을 그대로 읽는다
+   ・3절: 배선: main.js 틀 이동 허락 · CSP frame-src · html 탭 · embed.js 가 보내는 모양을 그대로 읽는다
+     싣는 순서는 smoke.js 가 html 차례대로 싣고 app.js(helpTabMod 를 만든다)를 돌려 본다
    ・4절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -180,10 +181,6 @@ const csps = HTML.match(/frame-src [^;]*;/g) || [];
 chk(csps.length === 2 && csps.every(c => c === 'frame-src ' + SITE.HELP_ORIGIN + ';'), 'CSP frame-src — 우리 Hosting 한 곳만(1단계 · 2단계 두 줄 다)');
 chk(/<div class="mh-tab" data-tab="help">도움말<\/div>/.test(HTML) && /<div id="mhPageHelp" class="mh-page">[\s\S]*?id="mhHelpRail"[\s\S]*?id="mhHelpView"[\s\S]*?id="mhHelpFail"[\s\S]*?id="mhHelpRetry"/.test(HTML),
   'html — «도움말» 탭 · 페이지(목차 · 틀 자리 · 못 불러옴 · 다시 시도)');
-const iS = HTML.indexOf('<script src="parts/shared/help-site.js">'), iT = HTML.indexOf('<script src="parts/myhome/help-tab.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-chk(iS > 0 && iS < iT && iT < iA, '  싣는 순서 — help-site.js → help-tab.js → app.js');
-const PG = (HTML.match(/<div id="mhPageMail"[\s\S]*?<!-- 관리자: 브로드캐스트 작성 모달 -->/) || [''])[0];
-chk(PG.length > 0 && !/data-sec="help"|mhInboxPane-help/.test(PG), '  알림함에는 도움말 칸이 없다(따로 탭)');
 /* embed.js 가 실제로 보내는 것을 help-site 가 그대로 읽는가 — 두 쪽 모양이 갈라지면 목차가 안 뜬다 */
 const sent = [];
 const ewin = {}; ewin.parent = { postMessage: (m) => sent.push(m) };

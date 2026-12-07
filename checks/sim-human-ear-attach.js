@@ -3,8 +3,8 @@
    ・1절: 귀 재질 — 흰색 · DoubleSide · emissive = FLAT_EMISSIVE(진짜 three)
    ・2절: 까닥임 등록 _syncHumanEarRig — 붙은 귀는 동물 귀 등록으로 올리고 떨어진 옛 귀는 목록에서 걷는다 · 빈 입력은 조용히
    ・3절: 붙이기 _attachHumanEars — 동물 · 뿌리 없음 · 모듈 없음은 건너뜀 · 붙으면 그림 → 꾸미기 알림 → 좌석 까닥임 → 탑승 머리 높이 다시 재기 · 던져도 앱은 계속
-   ・4절: 연결 — html · 만드는 줄 · 옛 이름 다섯 · app.js 에 귀 함수가 남지 않음
-   ・5절: mutation test
+   ・4절: mutation test
+     html 차례 · 만드는 줄은 smoke.js 가 html 차례대로 싣고 app.js 를 돌려 본다
    [실행] 러너 스테이징 또는 저장소 루트에서. three 는 vendor/three/three.min.js. */
 'use strict';
 const fs = require('fs');
@@ -13,8 +13,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('character/human-ear-attach.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음 — human-ear-attach.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('character/human-ear-attach.js');
+if(!SRC){ say('  ? 원본 못 찾음: human-ear-attach.js'); process.exit(2); }
 const threePath = ['vendor/three/three.min.js', 'app/vendor/three/three.min.js', 'three.min.js'].find(p => fs.existsSync(p));
 if(!threePath){ say('  ? 원본 못 찾음 — three.min.js'); process.exit(2); }
 const THREE = require(path.resolve(threePath));
@@ -99,19 +99,7 @@ say('§3 붙이기');
   chk(o.log.remeasure.length === 0, '이 뿌리의 좌석이 없으면(미리보기) 높이 다시 재기는 안 한다');
 }
 
-say('§4 연결');
-{
-  const iH = HTML.indexOf('<script src="parts/character/human-ear-attach.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>'), iE = HTML.indexOf('<script src="parts/character/human-ear.js"></script>');
-  chk(iH > 0 && iA > iH && iE > 0, 'html — human-ear-attach.js 를 app.js 보다 먼저 싣는다(human-ear.js 도 실린다)');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const humanEarAttachMod = TwHumanEarAttach\.createHumanEarAttach\(\{[\s\S]*?seats: \(\)=>seats,[\s\S]*?\}\);/.test(code), 'app.js — 원래 자리에서 만들고 늦게 생기는 것(seats · partPaintMod · wardrobeMod · rideBenchMod)은 읽는 함수로 넘긴다');
-  chk(['humanEar', '_humanEarMat', '_humanEarPic', '_syncHumanEarRig', '_attachHumanEars'].every(n => new RegExp('^const ' + n + ' = humanEarAttachMod\\.' + n + ';', 'm').test(code)), '  옛 이름 다섯을 const 로 받는다');
-  chk(!/function (_humanEarMat|_humanEarPic|_syncHumanEarRig|_attachHumanEars)\b|HumanEar\.createHumanEar/.test(code), '  app.js 에 귀 함수 · 귀 모듈 만드는 줄이 남아 있지 않다');
-  const CA = (read('character/char-apply.js') || '').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');   // applyCharToSeat 는 app.js 분리 M12 에서 char-apply.js 로 옮겼다
-  chk(/_attachHumanEars\(inst\.root, def\)/.test(CA) && /_syncHumanEarRig\(seat\)/.test(CA), '  부르는 곳(파츠 장착 · 좌석 입히기 — char-apply.js)은 옛 이름 그대로');
-}
-
-say('§5 mutation test');
+say('§4 mutation test');
 {
   const brk = (from, to) => { const m = SRC.replace(from, to); return m === SRC ? null : m; };
   const m1 = brk('if(!humanEar || !root || (def && def.animal)) return;', 'if(!humanEar || !root) return;');

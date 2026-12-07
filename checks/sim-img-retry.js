@@ -1,7 +1,6 @@
 /* ═══ 🖼 sim-img-retry.js — 남의 그림을 한 번 더 받을 주소 (shared/img-retry.js) ═══════════════
    ・1절: retryUrl — http(s) 만 · ? 가 있으면 & · 고정 표식(같은 주소 → 같은 결과 = 캐시가 걸린다) · 이미 표식이면 null(두 번까지) · dataURL · 빈 값 null
    ・1-2절: loadWithRetry — 받기 함수를 실제로 불러 처음 실패면 표식 주소로 한 번 더 · dataURL · 이미 표식이면 처음 실패 그대로 · 둘 다 실패면 두 번째 실패
-   ・2절: 쓰는 곳 — room-sync.js · face-heal.js 는 loadWithRetry, animal.js 는 retryUrl 을 부르고 표식 규칙을 따로 쓰지 않는다 · html 이 먼저 싣는다
    ・3절: mutation test
    [실행] node checks/run.js sim-img-retry */
 'use strict';
@@ -18,7 +17,8 @@ function findUp(name){
   return null;
 }
 const read = (n) => { const f = findUp(n); return f ? fs.readFileSync(f, 'utf8') : ''; };
-const MOD = read('img-retry.js'), RS = read('room-sync.js'), AN = read('animal.js'), FH = read('face-heal.js'), HTML = read('desk-companion-prototype.html');
+const MOD = read('img-retry.js');
+if(!MOD){ console.log('  ? 원본 못 찾음: img-retry.js'); process.exit(2); }
 
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
@@ -73,25 +73,11 @@ async function judgeLoad(src){
   t(e.err && e.calls.length === 1, '  이미 표식 주소 — 다시 받지 않는다');
   return r;
 }
-function judgeUse(rs, an, html, fh){
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  t(/TwImgRetry\.loadWithRetry\(_loadImgCors,/.test(rs) && !/twr=/.test(rs), 'room-sync.js 는 TwImgRetry.loadWithRetry 를 부르고 표식을 따로 쓰지 않는다');
-  t(/TwImgRetry\.loadWithRetry\(loadImgCors,/.test(fh) && !/twr=/.test(fh), 'face-heal.js(그래픽 리셋 뒤 다시 그리기)도 같은 함수를 부른다');
-  t(/TwImgRetry\.retryUrl\(/.test(an) && !/twr=/.test(an), 'animal.js 도 같다');
-  const iM = html.indexOf('<script src="parts/shared/img-retry.js"></script>');
-  const iR = html.indexOf('<script src="parts/room/room-sync.js"></script>'), iA = html.indexOf('<script src="parts/character/animal.js"></script>');
-  t(iM > 0 && iM < iR && iM < iA, 'html — img-retry.js 를 room-sync.js · animal.js 보다 먼저 싣는다');
-  return r;
-}
-
 say('── 1. retryUrl');
 judgeFn(MOD).forEach(([ok, msg]) => chk(ok, msg));
 (async () => {
 say('── 1-2. loadWithRetry');
 (await judgeLoad(MOD)).forEach(([ok, msg]) => chk(ok, msg));
-say('── 2. 쓰는 곳');
-judgeUse(RS, AN, HTML, FH).forEach(([ok, msg]) => chk(ok, msg));
 say('── 3. mutation test');
 const breaks = [
   ['표식이 매번 달라짐', () => judgeFn(MOD.replace("const RETRY_MARK = 'twr=1';", "const RETRY_MARK = 'twr=' + Math.random();"))],
@@ -100,9 +86,6 @@ const breaks = [
   ['나중 받기 상한 없음', () => judgeFn(MOD.replace('(Number.isInteger(n) && n >= 0 && n < LATER_RETRY_MS.length) ? LATER_RETRY_MS[n] : null', 'LATER_RETRY_MS[0]'))],
   ['나중 받기가 dataURL 도 받음', () => judgeFn(MOD.replace("  if(!/^https?:/i.test(String(u == null ? '' : u))) return null;\n", ''))],
   ['두 번째도 다시 받음', () => judgeFn(MOD.replace("if(/[?&]twr=1(?:&|$)/.test(s)) return null;", ''))],
-  ['room-sync 가 규칙을 따로 씀', () => judgeUse(RS.replace('TwImgRetry.loadWithRetry(_loadImgCors, url)', "_loadImgCors(url + '?twr=1')"), AN, HTML, FH)],
-  ['face-heal 이 다시 받지 않음', () => judgeUse(RS, AN, HTML, FH.replace('TwImgRetry.loadWithRetry(loadImgCors, u)', 'loadImgCors(u)'))],
-  ['html 줄 빠짐', () => judgeUse(RS, AN, HTML.replace('<script src="parts/shared/img-retry.js"></script>', ''), FH)],
 ];
 breaks.push(
   ['처음 실패 뒤 다시 안 받음', () => judgeLoad(MOD.replace("    const again = retryUrl(u);\n    if(!again) throw e;\n    return load(again);", '    throw e;'))],

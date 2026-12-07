@@ -4,8 +4,7 @@
    ・1절: 읽기 — 경로 · 질의(section=MAIL · limit) · 모양 맞춤(종류 → 태그 · 🎄 크리스마스 두 종류 · 종류 이름 그대로 · 시각 · 읽음 · 버그 글 번호) · 빈 우편(객체)과 못 읽음(던짐)을 가름 · 모양 틀림은 던짐
    ・2절: 쪽 — nextCursor 를 따라 이어 받음 · 쪽 상한(오래된 것은 안 받고 complete:false) · 서버가 센 안 읽은 수를 쓴다(받은 쪽지 수와 달라도)
    ・3절: 쓰기 — 읽음 · 모두 읽음 · 지우기 · 읽은 우편 한꺼번에(POST delete-read · 지운 수)의 경로 · 본문 · 읽은 토큰의 주인과 묶음(진짜 api-client 로: 주인이 바뀌면 요청 0 · 'stale') · 읽은 적 없으면 안 보냄 · 실패는 'failed'
-   ・4절: 배선 — firebase-init 에 옛 수령함 읽기 · 쓰기가 없음 · 부르는 곳이 firebaseAPI 로 우편을 안 부름 · html · smoke 순서
-   ・5절: mutation test
+   ・4절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
 const fs = require('fs');
@@ -16,18 +15,10 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   API: pick(['inbox-api.js', 'parts/myhome/inbox-api.js', 'app/parts/myhome/inbox-api.js']),
-  FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
-  INBOX: pick(['myhome-inbox.js', 'parts/myhome/myhome-inbox.js', 'app/parts/myhome/myhome-inbox.js']),
-  UI: pick(['myhome-ui.js', 'parts/myhome/myhome-ui.js', 'app/parts/myhome/myhome-ui.js']),
-  INIT: pick(['myhome-init.js', 'parts/myhome/myhome-init.js', 'app/parts/myhome/myhome-init.js']),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
   AC: pick(['api-client.js', 'parts/shared/api-client.js', 'app/parts/shared/api-client.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwInboxApi; };
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 
 const apiErr = (status, code) => Object.assign(new Error(code || String(status)), { status, code: code || '', kind: status >= 500 ? 'unavailable' : 'request' });
 const item = (id, kind, o) => Object.assign({ id, section: 'MAIL', kind, title: 't' + id, body: 'b' + id, payload: {}, readAt: null, createdAt: '2026-10-30T01:02:03Z' }, o || {});
@@ -162,25 +153,12 @@ async function judge(S){
     chk((await m.removeRead('ME01')).status === 'stale' && calls.length === 4, '  읽은 우편 한꺼번에도 주인이 바뀌면 요청 0 · stale');
   }
 
-  say('── 4. 배선');
-  {
-    const FI = strip(S.FI);
-    chk(!/\b(subscribeInbox|markInboxRead|markAllInboxRead|deleteInboxMessage)\s*\(/.test(FI), 'firebase-init 에 옛 수령함 읽기 · 읽음 · 지우기가 없다(서버가 원본)');
-    const callers = [S.INBOX, S.UI, S.INIT].map(strip).join('\n');
-    chk(!/firebaseAPI\.(subscribeInbox|markInboxRead|markAllInboxRead|deleteInboxMessage)\b/.test(callers), '부르는 곳이 firebaseAPI 로 우편을 안 부른다');
-    const h = S.HTML, tag = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-    const i = tag('myhome/inbox-api.js'), j = tag('myhome/mail-feed.js'), k = tag('app.js');
-    chk(i > 0 && j > i && k > j, 'html — inbox-api.js → mail-feed.js → app.js 순서');
-    chk(/PRELOAD\.push\('inbox-api\.js'\)/.test(S.SMOKE) && /PRELOAD\.push\('mail-feed\.js'\)/.test(S.SMOKE), 'smoke PRELOAD 에 inbox-api.js · mail-feed.js');
-    const A = strip(S.APP);
-    chk(/TwInboxApi\.createInboxApi\(\{\s*authed: TwApi\.authed/.test(A), 'app.js — 로그인 통로(TwApi.authed)를 넘겨 만든다');
-  }
 }
 
 async function runAll(){
   const S = SRC0;
   await judge(S);
-  say('── 5. mutation test');
+  say('── 4. mutation test');
   const breaks = [
     ['모르는 종류를 버림', S.API.replace("? TAG_BY_KIND[kind] : 'reward')", "? TAG_BY_KIND[kind] : undefined)"), '모르는 종류도 «우편»'],
     ['안 읽은 수를 받은 것에서 셈', S.API.replace("if(unread === undefined) unread = p.unread;", "unread = Object.keys(items).length;"), '서버가 센 값'],

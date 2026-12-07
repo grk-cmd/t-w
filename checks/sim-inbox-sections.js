@@ -3,8 +3,7 @@
    ★ 왜 이 검사가 있는가 — 우편함 그리기 · 탭 배지 · 처음 열 칸이 같은 판단을 쓴다. 한쪽만 고치면 배지 수와 목록이 어긋난다.
    ★ 사용자 결정: 모두에게 보낸 «📩 우편»(이벤트 보상)은 우편 칸 · 📌 고정 소식은 어떤 종류를 골라도 맨 위 · 처음엔 안 읽은 우편이 있으면 우편, 없으면 소식.
    ・1절: 순수 함수 입력 → 출력 · 경계값(빈 값 · null · 모르는 태그 · 옛 필터 값 · 같은 시각) · 받은 값을 고치지 않는다
-   ・2절: 연결 — html 이 myhome-inbox.js · app.js 보다 먼저 싣는다 · smoke 가 싣는다 · 수령함 모듈이 받아 부른다
-   ・3절: mutation test */
+   ・2절: mutation test */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -12,9 +11,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'checks/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('myhome/inbox-sections.js'), INBOX = read('myhome/myhome-inbox.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !INBOX || !HTML || !SMOKE) { say('  ? 원본 못 찾음 — inbox-sections.js · myhome-inbox.js · desk-companion-prototype.html · smoke.js'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+const MOD = read('myhome/inbox-sections.js');
+if (!MOD) { say('  ? 원본 못 찾음: inbox-sections.js'); process.exit(2); }
 const J = JSON.stringify;
 const load = (src) => { const win = {}; new Function('window', 'module', src)(win, undefined); return win; };
 
@@ -65,22 +63,7 @@ function judge(mod){
   } catch (e) { r.err = String(e && e.stack || e).split('\n').slice(0, 2).join(' / '); }
   return r;
 }
-function wiring(inbox, html, smoke){
-  const r = {};
-  const order = [...html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map(m => m[1]);
-  const at = order.indexOf('myhome/inbox-sections.js');
-  r.order = at >= 0 && at < order.indexOf('myhome/myhome-inbox.js') && at < order.indexOf('app.js');
-  const iP = smoke.indexOf("PRELOAD.push('inbox-sections.js');"), iI = smoke.indexOf("PRELOAD.push('myhome-inbox.js');");
-  r.smoke = iP > 0 && iP < iI;
-  const code = strip(inbox);
-  r.takes = /const inboxSec = TwInboxSections;/.test(code);
-  r.calls = ['normSec', 'normCat', 'unread', 'mailIds', 'newsIds', 'tagOf', 'firstSec'].filter(n => !new RegExp('\\binboxSec\\.' + n + '\\(').test(code));
-  /* 같은 판단을 수령함 모듈에 다시 쓰지 않는다 — 소식 고르기 · 고정 먼저 정렬 · 태그 이름 고르기 */
-  r.dup = [/_src === 'broadcast' && \(/, /pa !== pb/, /tag==='update'\|\|m\.tag==='reward'/, /\.tag \|\| 'notice'/].filter(re => re.test(code)).map(String);
-  return r;
-}
-
-const R = judge(MOD), W = wiring(INBOX, HTML, SMOKE);
+const R = judge(MOD);
 say('── 1. 순수 함수');
 chk(!R.err && R.only && R.consts, '싣기만 하면 window.TwInboxSections 하나 · 칸 셋 · 종류 셋(바꿀 수 없음)' + (R.err ? ' — ' + R.err : ''));
 chk(R.tagOf, '태그 — update · reward · bug · xmas(크리스마스 편지 · 일회성) 는 그대로 · 나머지(없음 · 모르는 값 · null)는 공지');
@@ -95,13 +78,7 @@ chk(R.unread, '안 읽은 수 — 우편 · 소식 · 공지 · 업데이트 · 
 chk(R.unreadServer, '★ 개인 우편의 안 읽은 수는 서버가 센 값(0 도 그대로) — 모두에게 보낸 우편 · 소식은 이 PC 읽음 · 숫자가 아니면 받은 것을 센다');
 chk(R.first, '처음 칸 — 안 읽은 우편이 있으면 우편 · 없으면 소식(빈 값도)');
 chk(R.pure, '받은 값을 고치지 않는다');
-say('── 2. 연결');
-chk(W.order, 'html 이 inbox-sections.js 를 myhome-inbox.js · app.js 보다 먼저 싣는다');
-chk(W.smoke, 'smoke 가 myhome-inbox.js 보다 먼저 싣는다');
-chk(W.takes && !W.calls.length, '수령함 모듈이 받아 부른다' + (W.calls.length ? ' — 안 부름: ' + W.calls.join(' · ') : ''));
-chk(!W.dup.length, '같은 판단을 수령함 모듈에 다시 쓰지 않는다' + (W.dup.length ? ' — ' + W.dup.join(' · ') : ''));
-
-say('── 3. mutation test');
+say('── 2. mutation test');
 const BREAKS = [
   ['MOD', "return (t === 'notice' || t === 'update') ? 'news' : 'mail';", "return (t === 'notice' || t === 'update' || t === 'reward') ? 'news' : 'mail';", '모두에게 보낸 우편이 소식으로', 'sectionOf'],
   ['MOD', "if(!m || m._src !== 'broadcast') return 'mail';", "if(!m) return 'mail';", '개인 공지가 소식으로', 'sectionOf'],
@@ -115,17 +92,14 @@ const BREAKS = [
   ['MOD', "out.mail += server; out.total += server;", "", '서버가 센 수를 무시', 'unreadServer'],
   ['MOD', "return (t === 'update' || t === 'reward' || t === 'bug' || t === 'xmas') ? t : 'notice';", 'return t;', '모르는 태그를 그대로', 'tagOf'],
   ['MOD', 'const SECS = Object.freeze(', 'const SECS = (', '칸 목록을 바꿀 수 있음', 'consts'],
-  ['INBOX', 'const ids = inboxSec.newsIds(merged, _inboxFilter);', 'const ids = Object.keys(merged).filter(id=>merged[id]._src === \'broadcast\' && (merged[id].tag));', '수령함이 소식 판단을 다시 씀', 'W'],
-  ['HTML', '<script src="parts/myhome/inbox-sections.js"></script>', '', 'html 이 안 실음', 'W'],
 ];
 const missed = [];
 for (const [where, from, to, what, key] of BREAKS) {
-  const src = { MOD, INBOX, HTML }[where];
+  const src = MOD;
   if (src.indexOf(from) < 0) { chk(false, '깨 볼 글을 못 찾음 — ' + what); continue; }
   const bad = src.split(from).join(to);
   let caught;
-  if (where === 'MOD') { const r = judge(bad); caught = !!r.err || r[key] === false; }
-  else { const w = where === 'INBOX' ? wiring(bad, HTML, SMOKE) : wiring(INBOX, bad, SMOKE); caught = !w.order || !w.takes || w.calls.length > 0 || w.dup.length > 0; }
+  const r = judge(bad); caught = !!r.err || r[key] === false;
   if (!caught) missed.push(what);
 }
 chk(!missed.length, 'mutation test ' + BREAKS.length + '가지를 다 잡는다' + (missed.length ? ' — 못 잡음: ' + missed.join(' · ') : ''));

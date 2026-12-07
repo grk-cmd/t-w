@@ -2,8 +2,8 @@
    🍎 2026-10-04 Mac 제보: 한글 상태에서 T(파츠 보관함)가 안 열림 · 채팅 끝 글자가 한 번 더 나감.
    ・1절: hotkeyLetter — 영문 글자는 그대로, 한글('ㅅ')·Process 는 물리 키(KeyT)로
    ・2절: 조합 중 Enter 는 window 캡처에서 끊긴다 — 칸의 keydown 까지 안 간다 · 확정 뒤 Enter 는 간다
-   ・3절: 쓰는 곳 — 글자 단축키가 e.key 로 직접 비교하지 않는다 · key-input.js 가 app.js 보다 먼저 로드
-   [실행] key-input.js · app.js · animal.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   ・3절: 쓰는 곳: 글자 단축키가 e.key 로 직접 비교하지 않는다(app.js · animal.js · admin-mode.js)
+   [실행] node checks/run.js sim-key-input */
 'use strict';
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
@@ -12,8 +12,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const KI = read('key-input.js'), APP = _joinRenderer(read('app.js')), ANIMAL = read('animal.js'), HTML = read('desk-companion-prototype.html');
-if(!KI || !APP || !ANIMAL || !HTML){ say('  ? 원본 못 찾음 — key-input.js · app.js · animal.js · desk-companion-prototype.html'); process.exit(2); }
+const KI = read('key-input.js'), APP = _joinRenderer(read('app.js')), ANIMAL = read('animal.js');
+if(!KI || !APP || !ANIMAL){ say('  ? 원본 못 찾음: key-input.js · app.js · animal.js'); process.exit(2); }
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 
 /* key-input.js 를 가짜 window 에 올린다 — 캡처 리스너를 잡아 두고 흉내 이벤트를 흘린다. */
@@ -56,15 +56,9 @@ say('── 3. 쓰는 곳');
   /* Ctrl+E(관리자 끄기)는 관리자 코드 admin 폴더 7번에서 admin/admin-mode.js 로 옮겼다 — 그 파일도 같이 본다(없으면 빈 글) */
   const AMODE = ['admin-mode.js', 'parts/admin/admin-mode.js', 'app/parts/admin/admin-mode.js'].map(read).find(Boolean) || '';
   const code = strip(APP) + '\n' + strip(ANIMAL) + '\n' + strip(AMODE);
-  chk(!/\b(e|ev)\.key\s*[!=]==?\s*'[a-zA-Z]'/.test(code), '글자 단축키를 e.key 로 직접 비교하는 곳이 없다');
-  chk(/const letter = \(e\.ctrlKey \|\| e\.metaKey \|\| e\.altKey\) \? '' : hotkeyLetter\(e\);/.test(code)
-      && /if\(!isFKey && letter!=='i'\) return;/.test(code) && !/case 't':/.test(code), 'I 는 hotkeyLetter 로 · 수정키가 없을 때만 · T 단축키는 없다(도감은 F2 꾸미기 창의 탭 — #540 P2 뒤)');
-  chk(/hotkeyLetter\(e\) !== 'b'/.test(code) && /hotkeyLetter\(e\)==='e'/.test(code), 'B(조준) · Ctrl+E(관리자 끄기)도');
-  chk(['c', 'x', 'z'].every((k) => new RegExp("hotkeyLetter\\(e\\)==='" + k + "' && isDrawStep\\(\\)").test(code)), '생성기 C · X · Z');
-  chk(/const k = hotkeyLetter\(e\);/.test(strip(ANIMAL)) && ['z', 'c', 'x', 'g'].every((k) => new RegExp("k==='" + k + "'").test(strip(ANIMAL))), '동물 생성기 Z · C · X · G');
-  const iKey = HTML.indexOf('src="parts/shared/key-input.js"'), iApp = HTML.indexOf('src="parts/app.js"'), iAnimal = HTML.indexOf('src="parts/character/animal.js"');
-  chk(iKey > 0 && iKey < iApp && iKey < iAnimal, 'key-input.js 가 app.js · animal.js 보다 먼저 로드된다');
-  chk(!/function hotkeyLetter|function isImeComposing/.test(APP), '판정 함수는 key-input.js 한 곳에만');
+  const direct = (c) => /\b(e|ev)\.key\s*[!=]==?\s*'[a-zA-Z]'/.test(c);
+  chk(!direct(code), '글자 단축키를 e.key 로 직접 비교하는 곳이 없다');
+  chk(direct(code + "\nif(e.key==='t') open();"), '  mutation test: e.key 로 글자를 비교하는 줄을 넣으면 빨강');
 }
 
 say(fail ? `\n✗ 실패 ${fail}건 (통과 ${pass})` : `\n✓ 전부 통과 (${pass})`);

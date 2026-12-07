@@ -1,11 +1,11 @@
 /* sim-label-measure.js — 📐 좌석 라벨이 매 프레임 강제 레이아웃을 내지 않는다
-   실행:  node sim-label-measure.js   (label-measure.js · overhead.js · exp-bar.js · net-ready.js · app.js · desk-companion-prototype.html 이 있는 폴더에서)
+   실행:  node checks/run.js sim-label-measure
    ★ 왜 이 검사가 있는가 — 라벨 자리를 적은 바로 뒤에 크기 · 사각형을 읽으면 브라우저가 그 자리에서 배치를 다시 계산한다.
      좌석마다 몇 번씩 · 초당 최대 60번이라 사람이 많은 방에서 버벅임이 된다. 누가 «바로 재기» 를 다시 넣으면 여기서 빨강.
    ・1절: 기억 모듈(label-measure.js) — 캔버스는 프레임에 한 번 · 크기는 열쇠 · 시간 · 숨김 · 0 경계
    ・2절: 실제 overhead.js · exp-bar.js 를 가짜 DOM 에서 돌린다 — «쓰기 뒤 읽기»(강제 레이아웃)를 세고, 남긴 아래변이 화면 사각형과 같은지
    ・3절: mutation test — 옛 «바로 재기» 로 되돌리면 강제 레이아웃 수가 늘어 빨강
-   ・4절: 배선 — frame() 이 상한 검사 뒤 맨 앞에서 beginLabelFrame · html · smoke 순서
+   ・4절: 배선: frame() 이 상한 검사 뒤 맨 앞에서 beginLabelFrame(smoke 가 frame() 을 안 돌려 실행으로는 못 본다)
    ・5절: 숨은 말풍선(상태 없는 좌석)은 매 프레임 폭을 재지 않는다 — 움직이는 프레임마다 강제 레이아웃 하나였다 · mutation test */
 'use strict';
 const fs = require('fs');
@@ -14,9 +14,8 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const LM = read('label-measure.js') || read('room/label-measure.js'), OV = read('overhead.js') || read('room/overhead.js'),
-  EXP = read('exp-bar.js') || read('focus/exp-bar.js'), NET = read('net-ready.js') || read('shared/net-ready.js'),
-  APP = read('app.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js') || read('checks/smoke.js');
-if (!LM || !OV || !EXP || !NET || !APP || !HTML || !SMOKE) { say('  ? 원본 못 찾음 — label-measure.js · overhead.js · exp-bar.js · net-ready.js · app.js · desk-companion-prototype.html · smoke.js'); process.exit(2); }
+  EXP = read('exp-bar.js') || read('focus/exp-bar.js'), NET = read('net-ready.js') || read('shared/net-ready.js');
+if (!LM || !OV || !EXP || !NET) { say('  ? 원본 못 찾음: label-measure.js · overhead.js · exp-bar.js · net-ready.js'); process.exit(2); }
 
 const loadLM = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwLabelMeasure; };
 
@@ -223,13 +222,14 @@ say('── 3. mutation test — 옛 «바로 재기» 로 되돌리면 빨강')
 say('── 4. 배선');
 {
   const FLM = ['frame-loop.js', 'parts/launcher/frame-loop.js', 'app/parts/launcher/frame-loop.js'].map(read).find(Boolean) || '';   // frame() 은 launcher/frame-loop.js(M17)
-  const fr = FLM.slice(FLM.indexOf('function frame(now, manual){'));
-  const iCap = fr.indexOf('if(_frameCapped(now)){'), iBeg = fr.indexOf('overheadMod.beginLabelFrame();'), iSeats = fr.indexOf('seats.forEach(seat=>{');
-  chk(iCap > 0 && iBeg > iCap && iBeg < iSeats, '★ frame() — 상한 검사 뒤 · 좌석 라벨보다 먼저 beginLabelFrame(빠지면 캔버스 사각형이 영영 안 바뀐다)');
-  const hL = HTML.indexOf('<script src="parts/room/label-measure.js">'), hO = HTML.indexOf('<script src="parts/room/overhead.js">');
-  chk(hL > 0 && hL < hO, 'html — label-measure.js 를 overhead.js 보다 먼저');
-  const sL = SMOKE.indexOf("PRELOAD.push('label-measure.js');"), sO = SMOKE.indexOf("PRELOAD.push('overhead.js');");
-  chk(sL > 0 && sL < sO, 'smoke PRELOAD — label-measure.js 를 overhead.js 보다 먼저');
+  const begOk = (src) => {
+    const fr = src.slice(src.indexOf('function frame(now, manual){'));
+    const iCap = fr.indexOf('if(_frameCapped(now)){'), iBeg = fr.indexOf('overheadMod.beginLabelFrame();'), iSeats = fr.indexOf('seats.forEach(seat=>{');
+    return iCap > 0 && iBeg > iCap && iBeg < iSeats;
+  };
+  chk(begOk(FLM), '★ frame(): 상한 검사 뒤 · 좌석 라벨보다 먼저 beginLabelFrame(빠지면 캔버스 사각형이 영영 안 바뀐다)');
+  const cut = FLM.replace('overheadMod.beginLabelFrame();', '');
+  chk(cut !== FLM && !begOk(cut), '  mutation test: frame() 에서 beginLabelFrame 줄을 빼면 빨강');
 }
 
 say('── 5. 숨은 말풍선 — 상태 없는 좌석은 폭을 재지 않는다');
