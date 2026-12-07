@@ -1,18 +1,22 @@
 // 시크릿룸 채팅창의 #공지 탭 — 방장(a)이 쓰고 · 고정하고 · 고치고 · 지운다 · 참여자(b)는 다시 열지 않고 받아 보고 · 쓰지 못한다
 // 서버: GET · POST /v2/rooms/{방}/notices · PATCH · DELETE …/{id} · realtime notify kind 'roomNotices'(app/parts/chat/chat-notice-api.js)
-// 요청 몸(POST 의 requestId · PATCH 의 pinned)은 창의 요청 기록(Playwright request 이벤트)으로 본다 — route-main 의 net.txt 는 몸을 남기지 않는다.
+// 요청 본문(POST 의 requestId · PATCH 의 pinned)은 창의 요청 기록(Playwright request 이벤트)으로 본다 — route-main 의 net.txt 는 본문을 남기지 않는다.
 // 이어서 #집중 탭 — 참여자(b)가 «이 방 기록에 올리기» 를 켜고(PUT …/focus/me) · 기록판을 읽고(GET …/focus · 60초마다) · 방 안에서 쌓은 초가
 // POST /v2/rooms/{방}/focus/accruals 로만 가는지(같은 동안 /v2/me/focus/accruals 없음) · 내 기록 지우기(DELETE …/focus/me).
 // 진짜 «집중» 판정은 OS 의 앞 창 감지라 시험이 만들 수 없다 — social/focus-level.js 처럼 그 다음 단계(focusProgressMod.addSeconds)부터 몬다.
 'use strict';
 const kit = require('./_kit.js');
+const { API_HOST } = require('../../lib.js');
 
-// 창이 보낸 API 요청을 모은다(방법 · 길 · 몸) — 앱 코드는 그대로 두고 창 밖(CDP)에서 듣는다
+// 창이 보낸 API 요청을 모은다(method · path · 요청 본문) — 앱 코드는 그대로 두고 창 밖(CDP)에서 듣는다.
+// ⚠️ 시험이 u.api 로 부르는 요청(창 안 fetch)도 섞인다 — 판정 구간과 시험 자신의 요청이 겹치지 않게 단계를 짠다.
+const API_PREFIX = 'https://' + API_HOST;
 function spy(u){
   const log = [];
   u.w.on('request', (r) => {
-    const m = /^https:\/\/api-dev\.together-working\.com(\/v2\/[^?]*)/.exec(r.url());
-    if(!m) return;
+    const url = r.url();
+    if(!url.startsWith(API_PREFIX + '/v2/')) return;
+    const m = [null, url.slice(API_PREFIX.length).split('?')[0]];
     let body = null;
     try { body = r.postData() ? JSON.parse(r.postData()) : null; } catch(_){ body = r.postData(); }
     log.push({ method: r.method(), path: m[1], body, at: Date.now() });
@@ -79,7 +83,7 @@ kit.scenario(__filename, async (t) => {
 
   const n1 = 'e2e 공지 ' + Date.now();
   let nid = null, tPost = 0;
-  await t.step('a: 입력칸에 쓰고 Enter → a 목록에 · POST 몸에 requestId', async () => {
+  await t.step('a: 입력칸에 쓰고 Enter → a 목록에 · POST 본문에 requestId', async () => {
     const t0 = tPost = Date.now();
     await a.say(n1);
     await t.until('a 목록에 공지', async () => (await items(a)).some((x) => x.text === n1), 15000);
@@ -100,7 +104,7 @@ kit.scenario(__filename, async (t) => {
     await t.until('b 목록에 공지', async () => (await items(b)).some((x) => x.text === n1), 15000);
     const gets = noticeReqs(bLog, code, 'GET', t0);
     t.ok('b 가 a 의 POST 뒤 GET 을 다시 불렀다', gets.length >= 1);
-    t.note('b 의 POST 뒤 GET ' + gets.length + '번 · a POST 몸 ' + JSON.stringify(noticeReqs(aLog, code, 'POST')[0].body));
+    t.note('b 의 POST 뒤 GET ' + gets.length + '번 · a POST 본문 ' + JSON.stringify(noticeReqs(aLog, code, 'POST')[0].body));
     t.eq('b 탭 줄 개수', await b.text('#chatTabs .ct-notice .ct-n'), '1');
   });
   await t.step('b(참여자): 단추 없음 · Enter 하면 토스트 · POST 안 감', async () => {
@@ -121,8 +125,8 @@ kit.scenario(__filename, async (t) => {
     await a.w.click(`#chatNotices .cn-item[data-id="${nid}"] button[data-act="pin"]`);
     await t.until('a 목록에 📌', async () => (await items(a)).some((x) => x.id === nid && x.pin), 15000);
     const ps = noticeReqs(aLog, code, 'PATCH', t0);
-    t.eq('PATCH 몸', ps.map((x) => x.body), [{ pinned: true }]);
-    t.ok('PATCH 길 ' + ps[0].path, ps[0].path.endsWith('/notices/' + nid));
+    t.eq('PATCH 본문', ps.map((x) => x.body), [{ pinned: true }]);
+    t.ok('PATCH path ' + ps[0].path, ps[0].path.endsWith('/notices/' + nid));
     await t.until('b 고정 줄', async () => { const p = await pinLine(b); return p.on && p.text.includes(n1); }, 15000);
     t.eq('a 는 #공지 탭이라 고정 줄 숨김', (await pinLine(a)).on, false);
   });
@@ -135,7 +139,7 @@ kit.scenario(__filename, async (t) => {
     await a.w.press('#chatNotices .cn-edit-in', 'Enter');
     await t.until('a 목록 글 바뀜', async () => (await items(a)).some((x) => x.id === nid && x.text.replace(/^📌\s*/, '') === n2), 15000);
     const ps = noticeReqs(aLog, code, 'PATCH', t0);
-    t.eq('PATCH 몸', ps.map((x) => x.body), [{ text: n2 }]);
+    t.eq('PATCH 본문', ps.map((x) => x.body), [{ text: n2 }]);
     await t.until('b 고정 줄 글 바뀜', async () => { const p = await pinLine(b); return p.on && p.text.includes(n2); }, 15000);
     t.ok('a 고정 유지', (await items(a)).find((x) => x.id === nid).pin);
   });
@@ -149,7 +153,7 @@ kit.scenario(__filename, async (t) => {
     await t.until('a 목록 비어짐', async () => /아직 공지가 없어요/.test(await a.text('#chatNotices')), 15000);
     const ds = noticeReqs(aLog, code, 'DELETE', t0);
     t.eq('DELETE 한 번', ds.length, 1);
-    t.ok('DELETE 길 ' + ds[0].path, ds[0].path.endsWith('/notices/' + nid));
+    t.ok('DELETE path ' + ds[0].path, ds[0].path.endsWith('/notices/' + nid));
     await t.until('b 고정 줄 사라짐', async () => !(await pinLine(b)).on, 15000);
     await openNoticeTab(b);
     await t.until('b 목록 비어짐', async () => /아직 공지가 없어요/.test(await b.text('#chatNotices')), 15000);
@@ -186,10 +190,10 @@ kit.scenario(__filename, async (t) => {
     await b.w.check('#chatFocus input[data-act="toggle"]');
     await t.until('b: 켜짐(서버 답)', async () => { const v = await fview(b); return v.cb && v.cb.checked && !v.cb.disabled; }, 15000);
     const ps = reqsOf(bLog, 'PUT', new RegExp('^/v2/rooms/' + code + '/focus/me$'), t0);
-    t.eq('PUT 몸', ps.map((x) => x.body), [{ optedIn: true }]);
+    t.eq('PUT 본문', ps.map((x) => x.body), [{ optedIn: true }]);
     t.eq('서버 optedIn', (await boardApi(b)).optedIn, true);
   });
-  let tAcc = 0;
+  let tAcc = 0, tRead = 0;
   await t.step('b: 방 밖 몫을 먼저 비움(쌓기 기준점)', async () => {
     await b.eval(() => focusProgressMod.flushPending());
     await kit.wait(1000);
@@ -198,20 +202,21 @@ kit.scenario(__filename, async (t) => {
   });
   await t.step('b: 시크릿룸 안에서 70초 쌓음 → POST /v2/rooms/{방}/focus/accruals 만 · /v2/me/focus/accruals 없음', async () => {
     await b.eval(() => { focusProgressMod.addSeconds(40); focusProgressMod.addSeconds(30); });
-    await t.until('방 accruals POST 200', () => b.A.reqs.some((r) => r === 'POST /v2/rooms/' + code + '/focus/accruals 200'), 15000);
+    await t.until('방 accruals POST 200', () => b.A.reqs.some((r) => r === 'POST /v2/rooms/' + code + '/focus/accruals 200') && reqsOf(bLog, 'POST', roomAccRe, tAcc).length >= 1, 15000);
     await b.eval(() => focusProgressMod.flushPending());
     await kit.wait(1500);
     const room = reqsOf(bLog, 'POST', roomAccRe, tAcc), me = reqsOf(bLog, 'POST', meAccRe, tAcc);
-    t.note('방 accruals 몸 ' + JSON.stringify(room.map((x) => x.body)) + ' · /v2/me accruals ' + me.length + '번');
-    t.ok('방 accruals 1번 이상', room.length >= 1);
+    t.note('방 accruals 본문 ' + JSON.stringify(room.map((x) => x.body)) + ' · /v2/me accruals ' + me.length + '번');
+    t.eq('방 accruals 로 보낸 초의 합', room.reduce((n, x) => n + ((x.body && x.body.deltaSec) || 0), 0), 70);
     t.eq('같은 동안 /v2/me/focus/accruals', me.length, 0);
     t.eq('b 못 올린 초', await b.eval(() => focusProgressMod.unsentSec()), 0);
     const bd = await boardApi(b);
     const mine = bd.rows.find((r) => r.userCode === b.code);
     t.ok('기록판에 b 몫 ' + JSON.stringify(bd.rows), !!mine && mine.todaySec >= 60 && mine.totalSec >= 60);
+    tRead = Date.now();   // 이 뒤의 다시 읽기가 내 줄을 그린다(탭은 연 때부터 60초마다 읽는다 · 앞 단계들이 길면 이미 읽었을 수 있다)
   });
   await t.step('b: 탭이 60초마다 다시 읽어 내 줄을 그림', async () => {
-    const t0 = Date.now();
+    const t0 = tRead;
     await t.until('b 화면 기록판에 내 줄', async () => (await fview(b)).rows.some((r) => r.me), 75000, 1000);
     t.ok('다시 읽은 GET', reqsOf(bLog, 'GET', new RegExp('^/v2/rooms/' + code + '/focus$'), t0).length >= 1);
     t.note('b 화면 ' + JSON.stringify((await fview(b)).rows));
@@ -238,21 +243,23 @@ kit.scenario(__filename, async (t) => {
     t.ok('서버 기록판에 b 몫 없음 ' + JSON.stringify(bd.rows), !mine || (mine.totalSec === 0 && mine.todaySec === 0));
   });
   await t.step('b: 방 밖 몫은 다시 들어온 순간 /v2/me 로 먼저 · 그 뒤 방 몫만 방 endpoint 로', async () => {
+    await b.eval(() => focusProgressMod.addSeconds(10));   // 방 안 10초(60초 칸 밑) — 나갈 때 따로 보내지 않는지 본다
+    const tOut = Date.now();
     await b.leaveRoom();
     await b.eval(() => focusProgressMod.addSeconds(20));
     await kit.wait(1000);
     const t0 = Date.now();
-    t.eq('방 밖 20초는 아직 안 보냄', reqsOf(bLog, 'POST', /\/focus\/accruals$/, t0 - 1000).length, 0);
+    t.eq('나갈 때 · 방 밖 20초 모두 아직 안 보냄', reqsOf(bLog, 'POST', /\/focus\/accruals$/, tOut).length, 0);
     await b.joinRoom(body + '*', code);
     await b.eval(() => focusProgressMod.addSeconds(1));
     await t.until('들어온 순간 /v2/me accruals', () => reqsOf(bLog, 'POST', meAccRe, t0).length >= 1, 15000);
     t.eq('그때 방 accruals 없음', reqsOf(bLog, 'POST', roomAccRe, t0).length, 0);
-    t.note('/v2/me accruals 몸 ' + JSON.stringify(reqsOf(bLog, 'POST', meAccRe, t0).map((x) => x.body)));
+    t.eq('/v2/me 로 간 것은 방 밖에서 쌓은 20초만', reqsOf(bLog, 'POST', meAccRe, t0).map((x) => x.body), [{ deltaSec: 20 }]);
     await kit.wait(1500);
     const t1 = Date.now();
     await b.eval(() => focusProgressMod.addSeconds(60));
     await t.until('방 몫 60초 → 방 accruals', () => reqsOf(bLog, 'POST', roomAccRe, t1).length >= 1, 15000);
     t.eq('그 뒤 /v2/me accruals 없음', reqsOf(bLog, 'POST', meAccRe, t1).length, 0);
-    t.note('방 accruals 몸 ' + JSON.stringify(reqsOf(bLog, 'POST', roomAccRe, t1).map((x) => x.body)));
+    t.eq('방으로 간 것은 방 몫(나가기 전 10 + 들어온 뒤 1 + 60초)', reqsOf(bLog, 'POST', roomAccRe, t1).map((x) => x.body), [{ deltaSec: 71 }]);
   });
 });
