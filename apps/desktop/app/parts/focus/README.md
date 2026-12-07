@@ -76,7 +76,7 @@
 
 **책임** — 방 집중 기록 읽기 `GET /v2/rooms/{방}/focus` → `{ today, optedIn, rows:[{ userCode, name, todaySec, weekSec, totalSec }] }` 을 화면 모양 `{ today, optedIn, rows:[{ id, name, today, week, total }] }` 으로 · 켜고 끄기 `PUT …/focus/me { optedIn }` · 내 기록 지우기 `DELETE …/focus/me`. 서버 v0.3.6 `RoomFocusController`.
 
-**쌓기는 여기에 없다** — 시크릿룸 안의 집중 시간은 `focus-progress.js` 가 내 집중 쌓기와 **한 요청**으로 `POST /v2/rooms/{방}/focus/accruals { deltaSec }` 에 보낸다(`focus-api.js accrue(uid, sec, room)` · deps `accrualRoom`). 서버가 내 집중을 먼저 쌓고 받아들인 초만 방에 더한다(켜지 않았거나 방에 없으면 방에는 0 · 답의 `roomAcceptedSec`). 그래서 같은 초가 `/v2/me/focus/accruals` 와 방 endpoint 둘로 나가지 않는다. 방에 들어가거나 나가 올리는 곳이 바뀌면 모으던 몫을 앞 곳으로 먼저 올리고, 시크릿룸 안에서는 올리는 칸을 60초로 줄인다(`ROOM_SEND_STEP_SEC` · #집중 탭이 60초마다 읽는다).
+**쌓기는 여기에 없다** — 시크릿룸 안의 집중 시간은 `focus-progress.js` 가 내 집중 쌓기와 **한 요청**으로 `POST /v2/rooms/{방}/focus/accruals { deltaSec }` 에 보낸다(`focus-api.js accrue(uid, sec, room)` · deps `accrualRoom`). 서버가 내 집중을 먼저 쌓고 받아들인 초만 방에 더한다(켜지 않았거나 방에 없으면 방에는 0 · 답의 `roomAcceptedSec`). 그래서 같은 초가 `/v2/me/focus/accruals` 와 방 endpoint 둘로 나가지 않는다. «방 밖 몫»(방 밖에서 쌓은 초 · 켤 때 되살린 몫)은 따로 세어 늘 `/v2/me` 로 먼저 보내고(방에 들어가는 순간 곧바로 한 번), 나가거나 방을 옮길 때는 따로 보내지 않는다(남은 몫은 보내는 순간의 곳으로 · 방에서 방으로 바로 옮기면 앞 방 몫은 `/v2/me` 로). 시크릿룸 안에서는 올리는 칸을 60초로 줄인다(`ROOM_SEND_STEP_SEC` · #집중 탭이 60초마다 읽는다).
 
 **실패** — 던지지 않고 `{ ok:false, code, reason?, common?, err }`. 번역은 `TwApiErrors.translate(err, ERRORS)` — 기능 표(방에 없음 · 시크릿룸 아님 · 끝난 방)는 `reason` 토스트, 공통 code 는 공통 번호, 그 밖은 화면의 자리 번호(`E-CHAT-07` 지우기 · `E-CHAT-08` 켜고 끄기).
 
