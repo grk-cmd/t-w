@@ -9,7 +9,7 @@ import {
   STATE_TEXT,
   type LegacyAccount,
 } from '../model/importLegacy';
-import { useImportLegacy } from '../model/useImportLegacy';
+import { useImportLegacy, type ImportLegacyCalls } from '../model/useImportLegacy';
 import styles from './ImportLegacy.module.css';
 
 interface Props {
@@ -44,13 +44,12 @@ function Legacy({ code, a }: { code: string; a: LegacyAccount }) {
   );
 }
 
-function Body({ onDone }: { onDone: (userCode: string) => void }) {
+function Body({ calls: { preview, run } }: { calls: ImportLegacyCalls }) {
   const env = useEnv();
   const [input, setInput] = useState('');
   // 미리 본 코드 — 옮기기는 입력칸이 아니라 확인한 이 코드로만 보낸다.
   const [looked, setLooked] = useState('');
   const [memo, setMemo] = useState('');
-  const { preview, run } = useImportLegacy();
   const p = preview.data;
   const state = p ? importState(p) : null;
 
@@ -86,6 +85,8 @@ function Body({ onDone }: { onDone: (userCode: string) => void }) {
           placeholder="사용자 코드(u…)"
           autoComplete="off"
           value={input}
+          // 옮기는 중엔 고치지 못한다 — 고치면 진행 중인 옮기기의 결과를 잃는다
+          disabled={run.isPending}
           onChange={(e) => edit(e.target.value)}
         />
         <button type="submit" className="btn" disabled={!input.trim() || preview.isPending || run.isPending}>
@@ -103,7 +104,7 @@ function Body({ onDone }: { onDone: (userCode: string) => void }) {
             className={styles.confirm}
             onSubmit={(e) => {
               e.preventDefault();
-              run.mutate({ code: looked, memo }, { onSuccess: (r) => onDone(r.userCode) });
+              run.mutate({ code: looked, memo });
             }}
           >
             <label>
@@ -137,28 +138,34 @@ export function ImportLegacyButton({ onImported }: Props) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-  const { dialogProps } = useModalDialog({ open, onClose: close });
-
-  const done = (userCode: string) => {
+  // 옮긴 뒤 할 일은 요청 쪽(useMutation)에 건다 — 창 안쪽이 다시 그려지거나 사라져도 서버가 옮긴 결과를 잃지 않는다.
+  const calls = useImportLegacy((userCode) => {
     toast('옛 계정을 서버로 옮겼어요 — 작업 기록에 남겼어요');
     close();
     onImported(userCode);
+  });
+  const moving = calls.run.isPending;
+  const { dialogProps } = useModalDialog({ open, onClose: close, locked: moving });
+  // 열 때마다 새로 — 지난번 미리 보기 · 실패 글이 남지 않게(메모 · 입력칸은 Body 가 새로 생기며 비워진다).
+  const show = () => {
+    calls.preview.reset();
+    calls.run.reset();
+    setOpen(true);
   };
 
   return (
     <>
-      <button type="button" className="btn" onClick={() => setOpen(true)}>
+      <button type="button" className="btn" onClick={show}>
         옛 계정 옮기기
       </button>
       <dialog {...dialogProps} className={styles.dialog} aria-label="옛 계정 옮기기">
         <div className={styles.head}>
           <h2>옛 계정 옮기기</h2>
-          <button type="button" className="btn" onClick={close}>
+          <button type="button" className="btn" disabled={moving} onClick={close}>
             닫기
           </button>
         </div>
-        {/* 열 때마다 새로 — 지난번 미리 보기 · 메모가 남지 않게. */}
-        {open && <Body onDone={done} />}
+        {open && <Body calls={calls} />}
       </dialog>
     </>
   );

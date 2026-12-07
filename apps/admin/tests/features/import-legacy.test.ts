@@ -44,6 +44,16 @@ describe('옛 계정 미리 보기 — 응답 읽기', () => {
     });
   });
 
+  it('마지막 접속도 ISO 글자면 ms 로 읽는다', () => {
+    const at = '2026-10-17T03:04:05.000Z';
+    expect(toLegacyPreview(preview({ legacy: legacy({ lastSeenAt: at }) })).legacy?.lastSeenAt).toBe(
+      Date.parse(at),
+    );
+    expect(shapeCode(() => toLegacyPreview(preview({ legacy: legacy({ lastSeenAt: 'x' }) })))).toBe(
+      WIRE_SHAPE_CODE,
+    );
+  });
+
   it('옛 DB 에 없으면 legacy 는 null', () => {
     expect(toLegacyPreview({ inServer: false, legacy: null })).toEqual({ inServer: false, legacy: null });
     expect(toLegacyPreview({ inServer: true, legacy: null })).toEqual({ inServer: true, legacy: null });
@@ -130,7 +140,7 @@ describe('옛 계정 — API 판 포트', () => {
         throw new ApiError('request', 409, 'CONFLICT', '이미 있어요');
       },
       'POST /v2/admin/users/u2/legacy-import': () => {
-        throw new ApiError('notFound', 404, 'NOT_FOUND', '없어요');
+        throw new ApiError('notFound', 404, 'LEGACY_USER_NOT_FOUND', '없어요');
       },
     });
     const port = createServerImportLegacyPort(s.api);

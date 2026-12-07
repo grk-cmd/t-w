@@ -41,7 +41,10 @@ export function loginText(a: Pick<LegacyAccount, 'hasPassword' | 'hasGoogle'>): 
   return parts.length ? parts.join(' · ') : '없음';
 }
 
-/** 옮기기 실패 글 — 미리 보기 뒤에 상태가 바뀐 두 경우(그새 옮겨짐 · 옛 DB 에서 사라짐)는 까닭을 적는다. */
+/**
+ * 옮기기 실패 글 — 미리 보기 뒤에 상태가 바뀐 두 경우(그새 옮겨짐 · 옛 DB 에서 사라짐)는 까닭을 적는다.
+ * 옛 DB 에 없음은 서버가 구체 코드(`LEGACY_USER_NOT_FOUND`)의 404 로 준다 — 일반 `NOT_FOUND` 는 «서버가 이 주소를 모름» 이라 여기로 오지 않는다.
+ */
 export function importErrorText(error: unknown, fallback: string): string {
   if (isPortError(error, 'conflict')) return '그새 서버에 생긴 계정이에요 — 덮어쓰지 않았어요.';
   if (isPortError(error, 'notFound')) return STATE_TEXT.notInLegacy;
