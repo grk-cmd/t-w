@@ -169,27 +169,30 @@ const ready = async (e, gs) => { e.gs = gs; const M = e.mk(); await M.pullGacha(
 async function judgeLevel(src, ck){
   /* 레벨이 오르면 다시 받기 — 레벨업엔 서버 신호가 없다(서버만 몇 레벨마다 한 장인지 안다) */
   const eL = mkEnv({ src, saved: [G('a')] }); eL.gs = ST({ a: 1 }); const ML = eL.mk();
-    ML.onFocusLevel(5); await flush();
+    ML.onFocusHours(5); await flush();
     ck(eL.gsLoads === 0, '레벨 — 시작 전에는 받지 않는다');
     ML.startGacha(ML.session); await flush();
-    ML.onFocusLevel(7); await flush();
+    ML.onFocusHours(7); await flush();
     ck(eL.gsLoads === 1, '  처음 본 레벨은 기준만(시작할 때 이미 받았다)');
-    ML.onFocusLevel(7); ML.onFocusLevel(null); ML.onFocusLevel(6); await flush();
+    ML.onFocusHours(7); ML.onFocusHours(null); ML.onFocusHours(6); await flush();
     ck(eL.gsLoads === 1, '  같은 레벨 · 모름(null) · 내려감은 받지 않는다');
-    eL.gs = ST({ a: 1 }, { earned: 4, left: 3 }); ML.onFocusLevel(8); await flush();
+    eL.gs = ST({ a: 1 }, { earned: 4, left: 3 }); ML.onFocusHours(8); await flush();
     ck(eL.gsLoads === 2 && ML.ticketsLeft() === 3, '★ 레벨이 오르면(5 규칙 없이) 서버에서 다시 받아 그 값으로');
-    ML.onFocusLevel(null); ML.onFocusLevel(9); await flush();
+    ML.onFocusHours(null); ML.onFocusHours(9); await flush();
     ck(eL.gsLoads === 3, '  모름 뒤에도 앞 기준과 견준다(모름이 기준을 지우지 않는다)');
+    ML.onFocusHours(1322); await flush(); ML.onFocusHours(1323); await flush();
+    ck(eL.gsLoads === 5, '  999 를 넘어(2회차)도 시간이 늘면 받는다 — 레벨처럼 멈추지 않는다');
     ML.resetMemory(); ML.startGacha(ML.session); await flush(); const n0 = eL.gsLoads;
-    ML.onFocusLevel(12); await flush();
+    ML.onFocusHours(5000); await flush();
     ck(eL.gsLoads === n0, '  계정이 바뀌면 기준을 버린다(앞 계정 레벨과 견주지 않는다)');
 }
 const LEVEL_BREAKS = [
-  ["  if(before !== null && level > before) pullGacha(false);", "", '★ 레벨이 올라도 다시 받지 않음(고치기 전 모양)'],
-  ["  if(before !== null && level > before) pullGacha(false);", "  if(before !== null && level > before && level % 5 === 0) pullGacha(false);", '앱이 5 규칙을 다시 셈'],
-  ["  if(before !== null && level > before) pullGacha(false);", "  if(level !== before) pullGacha(false);", '처음 본 레벨 · 내려감에도 받음'],
-  ["  if(!_gachaStarted || !Number.isFinite(level)) return;", "  if(!_gachaStarted) return;", '모름(null)이 기준을 지움'],
-  ["_gachaStarted = false; _seenLevel = null;", "_gachaStarted = false;", '계정이 바뀌어도 앞 기준을 씀'],
+  ["  if(before !== null && hours > before) pullGacha(false);", "", '★ 레벨이 올라도 다시 받지 않음(고치기 전 모양)'],
+  ["  if(before !== null && hours > before) pullGacha(false);", "  if(before !== null && hours > before && hours % 5 === 0) pullGacha(false);", '앱이 5 규칙을 다시 셈'],
+  ["  if(before !== null && hours > before) pullGacha(false);", "  if(hours !== before) pullGacha(false);", '처음 본 레벨 · 내려감에도 받음'],
+  ["  if(!_gachaStarted || !Number.isFinite(hours)) return;", "  if(!_gachaStarted) return;", '모름(null)이 기준을 지움'],
+  ["  _seenHours = hours;", "  _seenHours = hours = Math.min(999, hours);", '★ 999 에서 멈춤(2회차에 안 받음)'],
+  ["_gachaStarted = false; _seenHours = null;", "_gachaStarted = false;", '계정이 바뀌어도 앞 기준을 씀'],
 ];
 
 await sec('── 1. 만들 때 · 시작', async () => {
@@ -541,7 +544,7 @@ await sec('── 7. app.js 배선', () => {
   chk(!/[^.\w$](activeWdAdj|isAdmin|savedParts|PART_CATS|wdDraftDef)\s*=[^=]/.test(m.replace(/const (activeWdAdj|isAdmin|savedParts|PART_CATS|wdDraftDef) = deps\.\w+;/g, '')), '모듈은 app.js 의 let 에 직접 쓰지 않는다(쓰는 함수로)');
   const calls = ['gachaMod.onAlbumShow(opts);', 'gachaMod.isInvOpen()', 'gachaMod.isDrawOpen()', 'gachaMod.pruneUnownedGachaParts();', 'gachaMod.selId()',
     'gachaMod.isGachaPart(', 'gachaMod.isGachaColorUnlocked(', 'gachaMod.gachaCount(', 'gachaMod.DUPES_FOR_COLOR', 'gachaMod.sceneHasColorGroup(',
-    'gachaMod.renderGachaInv();', 'gachaMod.resetMemory();', 'gachaMod.startGacha(', 'gachaMod.onFocusLevel(focusProgressMod.getFocusLevel())'];
+    'gachaMod.renderGachaInv();', 'gachaMod.resetMemory();', 'gachaMod.startGacha(', 'gachaMod.onFocusHours(focusProgressMod.focusHours())'];
   const callCode = code + '\n' + strip(PREG).replace(/gachaMod\(\)/g, 'gachaMod');   // 파츠 등록 창(admin-part-register.js)이 부르는 곳까지
   const miss = calls.filter(c => !callCode.includes(c));
   const nPart = (callCode.match(/gachaMod\.isGachaPart\(/g) || []).length, nPrune = (callCode.match(/gachaMod\.pruneUnownedGachaParts\(\)/g) || []).length;
@@ -624,7 +627,7 @@ await sec('── 8. 모르는 뽑기 수(받기 전 · 못 받음)', async () =
     try{ await judgeLevel(MOD.split(from).join(to), (ok) => { if(!ok) bad++; }); }catch(_){ bad++; }
     if(!bad) missedL.push(what);
   }
-  chk(!missedL.length, '레벨 다시 받기 mutation test ' + LEVEL_BREAKS.length + '가지를 다 잡는다' + (missedL.length ? ' — 못 잡음: ' + missedL.join(' · ') : ''));
+  chk(!missedL.length, '누적 시간 다시 받기 mutation test ' + LEVEL_BREAKS.length + '가지를 다 잡는다' + (missedL.length ? ' — 못 잡음: ' + missedL.join(' · ') : ''));
 });
 
 say('');

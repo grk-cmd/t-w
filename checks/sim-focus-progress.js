@@ -78,7 +78,7 @@ async function judge(S){
   say('── 1. 시작 · 받기');
   W = world(S);
   chk(W.gets.length === 0 && W.timers === 0 && W.mod.progress().load === 'idle', '만들 때는 요청 · 타이머 0 — 시작 전 idle');
-  chk(W.mod.getFocusLevel() === null && W.mod.myFocusShow() === null && W.mod.shownTotalSec() === null && W.mod.isReady() === false, '  idle — 레벨은 null(모름 — 1 이 아니다) · 레벨 막대용 합계 null · 별 없음');
+  chk(W.mod.getFocusLevel() === null && W.mod.focusHours() === null && W.mod.myFocusShow() === null && W.mod.shownTotalSec() === null && W.mod.isReady() === false, '  idle — 레벨은 null(모름 — 1 이 아니다) · 레벨 막대용 합계 null · 별 없음');
   W.mod.addSeconds(30);
   chk(W.mod.unsentSec() === 0 && W.storeWrites === 0, '  시작 전(계정 칸이 닫힌 때)에는 쌓지도 쓰지도 않는다');
   W.start();
@@ -88,13 +88,13 @@ async function judge(S){
   chk(W.mod.shownTotalSec() === null && W.mod.myFocusShow() === null && W.mod.getFocusLevel() === null, '  loading 동안 레벨 막대용 합계 · 레벨은 null(비워 둔다 · 레벨 1 로 치지 않는다)');
   await W.ok(W.gets[0], prog(7300));
   r = W.mod.progress();
-  chk(r.load === 'ready' && r.totalSec === 7300 && r.level === 3 && W.mod.getFocusLevel() === 3 && W.days.length === 1 && W.days[0].isoWeek === '2026-W46', '답 → ready · 서버 레벨 3 · 서버 날(G1)을 넘긴다');
+  chk(r.load === 'ready' && r.totalSec === 7300 && r.level === 3 && W.mod.getFocusLevel() === 3 && W.mod.focusHours() === 2 && W.days.length === 1 && W.days[0].isoWeek === '2026-W46', '답 → ready · 서버 레벨 3 · 서버 날(G1)을 넘긴다');
   chk(W.notes.length === 0, '  번호 알림 0');
 
   W = world(S); W.start();
   W.gets[0].rej(Object.assign(new Error('x'), { code: 'NET' })); await flush();
   chk(W.mod.progress().load === 'failed' && W.notes.join() === 'E-FOCUS-10' && W.mod.shownTotalSec() === null && W.mod.isReady() === false, '★ 시작 GET 실패 → failed · E-FOCUS-10 한 번(켤 때의 실패도 드러낸다 — B-1128-2) · 합계 null');
-  chk(W.mod.getFocusLevel() === null && W.mod.myFocusShow() === null, '★ failed — 레벨은 null(모름 — 레벨 1 로 치지 않는다) · 별 없음');
+  chk(W.mod.getFocusLevel() === null && W.mod.focusHours() === null && W.mod.myFocusShow() === null, '★ failed — 레벨은 null(모름 — 레벨 1 로 치지 않는다) · 별 없음');
   chk(W.timers === 0 && W.gets.length === 1, '  켤 때 실패해도 혼자 다시 받지 않는다(타이머 0 · GET 한 번)');
   const rl = W.mod.reload(true); await flush();
   chk(W.gets.length === 2 && W.mod.progress().load === 'loading', '창을 열면(reload) 못 받은 상태라 다시 받는다');
@@ -344,6 +344,7 @@ async function judge(S){
   say('── 7. 읽기 · 올리기 길');
   W = await world(S).up(3600 * 999 * 3 + 5);
   chk(W.mod.getFocusLevel() === 999 && W.mod.myFocusShow().cyc === 3 && W.mod.myFocusShow().lv === 1, '해금 레벨은 서버 레벨(999 에서 멈춘 값 그대로) · 표시는 이번 바퀴');
+  chk(W.mod.focusHours() === 999 * 3, '  누적 시간(focusHours)은 999 에서 멈추지 않는다 — 가챠가 2회차 레벨업을 알아챈다');
   W = world(S, { pending: 40 }); await W.start(); await W.ok(W.gets[0], prog(1000));
   chk(W.mod.shownTotalSec() === 1040 && W.mod.progress().totalSec === 1000, '레벨 막대용 합계 = 서버 누적 1000 + 못 올린 40 · 진척의 누적은 서버 값 그대로');
   W = await world(S).up(0); W.add(50);
