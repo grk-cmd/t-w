@@ -72,14 +72,13 @@
 **함정** — 앱 날짜 셈(`_dayShifted` · `_focusDayStr` · `DAY_START_HOUR`)은 없다 — 오늘 시간 · 달성표 모두 서버 날(`serverDay()`)을 읽는다.
 검사: `checks/sim-focus-total.js`(모양) · `checks/sim-focus-day.js`(경계 동작).
 
-## `room-focus-sync.js` · `room-focus-net.js` — 📊 시크릿룸 집중 기록 올리기
+## `room-focus-api.js` — 📊 시크릿룸 #집중 서버 provider
 
-**책임** — 포커스 누적(`focus-level.js addFocusSeconds`)이 알려 주는 초를, 이 방이 시크릿룸이고 내가 «이 방 기록에 올리기» 를 켠 때만 모았다가 1분에 한 번 서버에 더한다(`room-focus-sync.js`). 서버 읽기 · 쓰기는 `room-focus-net.js`(하루 합 트랜잭션 · 이름 · 12주 합치기 한 묶음 · 내 기록 지우기 · 구독). 보여 주는 쪽은 `chat/chat-focus.js`(#집중 탭).
+**책임** — 방 집중 기록 읽기 `GET /v2/rooms/{방}/focus` → `{ today, optedIn, rows:[{ userCode, name, todaySec, weekSec, totalSec }] }` 을 화면 모양 `{ today, optedIn, rows:[{ id, name, today, week, total }] }` 으로 · 켜고 끄기 `PUT …/focus/me { optedIn }` · 내 기록 지우기 `DELETE …/focus/me`. 서버 v0.3.6 `RoomFocusController`.
 
-**데이터** — `rooms/{방}/_focus/{내 id}/{n, d/YYYYMMDD, o}` — 자세한 것은 `chat/README.md` 의 chat-focus 절.
+**쌓기는 여기에 없다** — 시크릿룸 안의 집중 시간은 `focus-progress.js` 가 내 집중 쌓기와 **한 요청**으로 `POST /v2/rooms/{방}/focus/accruals { deltaSec }` 에 보낸다(`focus-api.js accrue(uid, sec, room)` · deps `accrualRoom`). 서버가 내 집중을 먼저 쌓고 받아들인 초만 방에 더한다(켜지 않았거나 방에 없으면 방에는 0 · 답의 `roomAcceptedSec`). 그래서 같은 초가 `/v2/me/focus/accruals` 와 방 endpoint 둘로 나가지 않는다. «방 밖 몫»(방 밖에서 쌓은 초 · 켤 때 되살린 몫)은 따로 세어 늘 `/v2/me` 로 먼저 보내고(방에 들어가는 순간 곧바로 한 번), 나가거나 방을 옮길 때는 따로 보내지 않는다(남은 몫은 보내는 순간의 곳으로 · 방에서 방으로 바로 옮기면 앞 방 몫은 `/v2/me` 로). 시크릿룸 안에서는 올리는 칸을 60초로 줄인다(`ROOM_SEND_STEP_SEC` · #집중 탭이 60초마다 읽는다).
 
-**만드는 법** — `room-focus-net.js` 는 firebase-init.js 가 `firebaseAPI.roomFocus` 로 연결만 한다. app.js: `const roomFocusSync = TwRoomFocusSync.createRoomFocusSync({ provider: { add, setName }, roomCode, isSecretRoom, getMyUserId, getMyName, dayKey, now, storage: localStorage })` · 포커스 모듈 deps `onFocusAdded: (sec)=>roomFocusSync.add(sec)`.
+**실패** — 던지지 않고 `{ ok:false, code, reason?, common?, err }`. 번역은 `TwApiErrors.translate(err, ERRORS)` — 기능 표(방에 없음 · 시크릿룸 아님 · 끝난 방)는 `reason` 토스트, 공통 code 는 공통 번호, 그 밖은 화면의 자리 번호(`E-CHAT-07` 지우기 · `E-CHAT-08` 켜고 끄기).
 
-**내놓는 것** — `isOn(room)` · `setOn(room, on)` · `add(sec)` · `forgetName(room)`(내 기록을 지운 뒤 이름을 다시 쓰게).
+검사: `checks/sim-chat-focus.js`(provider 절) · `checks/sim-focus-progress.js`(쌓는 곳 · 두 길 없음).
 
-**함정** — ⓪ TODO: 서버 포트 필요 — 0.13 은 Firebase DB 쓰기를 잠갔다. 지금은 `rooms/{방}/_focus` 를 Firebase 로 직접 쓴다(서버 경로로 옮겨야 동작한다). ① 켜는 것은 사람마다 · 방마다(`tw.roomFocus.{내 id}.{방}` — 같은 PC 의 다른 계정은 켜져 있지 않다). ② 끄면 모으던 몫은 버린다(다시 켜면 그때부터). ③ 실패한 몫은 다음 때 얹지만 600초를 넘기면 버린다. ④ 방이 바뀌거나 6시를 넘기면 앞 몫은 그 방 · 그 날 칸에 마무리한다. ⑤ 서버가 «하루 합은 줄지 않고 86400 이하» 를 지킨다.
