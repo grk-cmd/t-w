@@ -7,7 +7,7 @@
    ・5절: 이벤트 → 알림 — 오늘 달성 · 반복 못 채움 · 보상 받음(선지급 토스트 · 정산 팝업) · 409 알림 · reset
    ・6절: 🎯집중 쌓기 — 판정 키가 맞을 때만 store 에 더한다 · 다른 플랫폼 조건 · keyAlt
    ・6-2절: 🎯 여러 앱 · 전체 · 폰: 세는 규칙(_chalFocusCounts · «전체» 는 폰 빼고) · 고르기 화면 → store.start 의 cfg → 서버 목표(TwChalStore.serverGoal) · 이름 · 상한
-   (7절 배선 글자 찾기는 #1221 에서 걷었다) */
+   ・7절: app.js 이음 두 줄(폰 상태 읽는 함수 · 하루 경계) 둠(나머지 배선 글자 찾기는 #1221 에서 걷었다) */
 'use strict';
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');
@@ -335,6 +335,12 @@ await sec('── 6-2. 🎯 여러 앱 · 전체 · 폰', async () => {
   }
   e = mkEnv({ apps, view: runView({ goal: { kind: 'focus', cfg: { key: 'win:gone.exe', label: 'gone', hours: 2 } } }) }); e.mk().open(true); e.els.chalEditBtn.click(); e.els.chalFocusPick.click(); await flush(); box = e.els.chalFocusList;
   chk(/<b>gone<\/b>/.test(box.innerHTML) && (box.innerHTML.match(/✓/g) || []).length === 1, '옛 목표(앱 하나)를 고칠 때: 설정에서 빠진 앱도 줄로 보이고(뺄 수 있게) 체크돼 있다');
+});
+
+await sec('── 7. app.js 이음 두 줄(둠 · 빠지면 조용히 넘어간다)', () => {
+  const body = (re) => { const m = APP.match(re); return m ? m[0] : ''; };
+  chk(/mobileState: \(\)=>focusLevelMod\._mobileChalState\(\)/.test(body(/const weeklyChal = TwWeeklyChallenge\.createWeeklyChallenge\(\{[\s\S]*?\n\}\);/)), 'app.js: 화면 모듈은 폰 상태를 focus-level 에서 읽는 함수로 받는다');
+  chk(/focusTotalMod\.onDayEnd\(\(\)=>\{ weeklyChal\.dayEnded\(\); \}\);/.test(APP), 'app.js — 하루가 바뀌면 달성표도 이번 주를 다시 받는다');
 });
 
 await sec('── 8. mutation test', async () => {

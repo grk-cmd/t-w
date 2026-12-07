@@ -2,7 +2,7 @@
    [무엇을 지키나] 확대/축소 통로가 둘이었다 — 캐릭터 탭 «화면 크기»(아바타존만)와, 우리 코드에 없는 일렉트론
      기본 줌 가속기(렌더러 전체). 후자는 몇 %인지 알 길도 되돌릴 기준도 없었다. 이제 main.js `applyUiZoom`
      한 곳이 값을 갖고, 단축키·Ctrl+휠·설정 버튼 셋이 전부 거기로 온다. 값은 tw-settings.json 에 남는다.
-   (1절 한 통로 · 4절 preload · HTML · app.js 배선 글자 찾기는 #1221 에서 걷었다)
+   ・1절: Ctrl+휠(zoom-changed) · 부팅 줌이 applyUiZoom 을 지난다(둠)(나머지 한 통로 · 4절 preload · HTML · app.js 배선 글자 찾기는 #1221 에서 걷었다)
    ・2절: **좌표계** — 렌더러(CSS px)→main(DIP) 은 × z, main→렌더러는 ÷ z. 이게 빠지면 줌만 켜도 클릭 통과 판정이 z 배 어긋난다.
    ・3절: main.js 본문을 떼어 와 돌린다 — 단계·상한·하한·초기화·키 판정·좌표 환산.
    [실행] main.js · preload.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. 판정 줄은 맨 끝. */
@@ -36,6 +36,11 @@ const fStep  = grabFn(MAIN, '_zoomStep') || '';
 const fClamp = grabFn(MAIN, '_clampZoom') || '';
 const fKey   = grabFn(MAIN, '_zoomKeyOp') || '';
 chk(!!fApply && !!fStep && !!fClamp && !!fKey, '★ applyUiZoom · _zoomStep · _clampZoom · _zoomKeyOp 를 떼어 왔다(3절에서 돌린다)');
+
+say('── 1. 줌 값은 main 한 곳(둠 · smoke 가 안 도는 main.js 배선)');
+const zc = MAIN.slice(MAIN.indexOf("webContents.on('zoom-changed'"), MAIN.indexOf("webContents.on('zoom-changed'") + 300);
+chk(/event\.preventDefault\(\)/.test(zc) && /applyUiZoom\(dir === 'in' \? 'in' : 'out', 'wheel'\)/.test(zc), '  Ctrl+휠(zoom-changed)도 막고 같은 통로로');
+chk(/webContents\.on\('did-finish-load', \(\) => \{ try\{ applyUiZoom\(uiZoom, 'boot'\)/.test(MAIN), '  저장된 줌은 did-finish-load 뒤에 건다(먼저 걸면 로드가 되돌린다)');
 
 /* ── 2. 좌표계 ── */
 say('── 2. 좌표계 — 렌더러 CSS px ↔ main DIP');

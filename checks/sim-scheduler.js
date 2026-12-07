@@ -9,7 +9,7 @@
    ・5절: 기념일 · D-day — 받는 상태 · 잠금 · 저장(통째, 새 장 · 태그) · 저장 줄 세우기 · 409 다시 받기 · 계정 바뀜 조용히 · 서버가 바뀌었다고 알리면 다시 받기
    ・6절: 👀 관람 — 친구 것(서버가 공개한 것만) · 편집 막음 · 늦게 온 친구 답 버림 · 끝나면 내 것
    ・7절: reset — 앞 계정 값 비움 · 늦게 온 앞 계정 답 버림
-   ・8절: 친구 목록 안내 mutation test (app.js 배선 · html · 정의 자리 글자 찾기는 #1221 에서 걷었다)
+   ・8절: 친구 목록 안내 mutation test · 8-2절 계정을 놓을 때 reset 한 번(둠)(app.js 배선 · html · 정의 자리 글자 찾기는 #1221 에서 걷었다)
    ・9절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -19,7 +19,7 @@ let pass = 0, fail = 0, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['scheduler.js', 'schedule-api.js', 'image-bytes.js', 'api-errors.js', 'net-ready.js', 'invite-notice.js'];   // invite-notice.js — 🙋 마지막 방 초대 한 줄(진짜 모듈을 무대 저장소에 얹는다)
+const need = ['scheduler.js', 'schedule-api.js', 'image-bytes.js', 'api-errors.js', 'net-ready.js', 'invite-notice.js', 'account.js'];   // invite-notice.js — 🙋 마지막 방 초대 한 줄(진짜 모듈을 무대 저장소에 얹는다)
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const MOD = SRC['scheduler.js'];
@@ -793,6 +793,11 @@ await sec('── 8. 친구 목록 안내(못 받은 목록을 «친구가 없�
     let red = false;
     if(bad !== MOD){ const B = mkEnv({ src: bad }); B.g.friends = {}; B.g.friendsNotice = '친구 목록을 불러오는 중이에요'; B.el('mhSchedTagBtn').fire('click'); red = B.el('mhSchedTagList').children[0].textContent !== '친구 목록을 불러오는 중이에요'; }
     chk(red, '  mutation test — 못 받은 친구 목록을 «친구가 없어요» 로 그리면 빨강'); }
+});
+
+await sec('── 8-2. 계정을 놓을 때(둠 · 실행으로 못 옮김)', async () => {
+  const ACC = SRC['account.js'].replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
+  chk((ACC.match(/mhScheduler\.reset\(\)/g) || []).length === 1 && !/mhScheduler\.loadMine\(\)/.test(ACC), '계정 — 놓을 때 reset(이어받기 loadMine 은 걷음 — 다시 켠 부팅이 받는다)');
 });
 
 await sec('── 3-2. 🔔 오늘 내 일정 — 만든 시각이 읽음 시각 뒤인 것만', async () => {
