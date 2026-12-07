@@ -41,16 +41,17 @@ const chatUiMod = TwChatUi.createChatUi({ …, chatNotice: chatNoticeMod, … })
 검사: `checks/sim-chat-notice.js`.
 
 ## `chat-focus.js` — 📊 시크릿룸 #집중 탭(방 전체 집중 기록)
-- 0.13 위(0.14.0): deps `enabled` — `TwServerFeatures.on('chatFocus')` 가 꺼지면 탭 · 구독 없음. 올리기(room-focus-sync) · 탭의 provider 는 `TwServerFeatures.noServer('chatFocus')`(#1099).
+- deps `enabled` — `TwServerFeatures.on('chatFocus')` 가 꺼지면 탭 · 읽기 없음. 0.14.2 부터 켜짐 — provider 는 서버 `focus/room-focus-api.js`(#1099).
 
 **책임** — 채팅창의 «#집중» 탭(#공지 다음 · 시크릿룸에서만)을 열면 방 사람들이 «이 방 기록에 올리기» 를 켜고 쌓은 집중 시간이 보인다 — 방 전체 누적(큰 글씨) · 오늘 / 이번 주 · 사람별 순위(오늘 · 이번 주 · 누적 단추). 내 올리기 켜기 · 끄기 · «내 기록 지우기» 도 여기. 채팅 탭이 아니라 «보기 상태» — 저장 · 방송 · 안 읽음이 없다.
 
-**데이터** — `rooms/{방}/_focus/{내 id} = { n(이름 ≤20자), d:{YYYYMMDD:그날 초(0~86400)}, o(12주보다 오래된 날을 합친 초) }`. 구독은 이 탭을 보는 동안만 방 전체 노드 하나(사람 수 × 최대 84일). 12주(84일)보다 오래된 날은 **내 칸만** 열 때 한 번 `o` 로 합친다(저장량 일정). 올리기는 `focus/room-focus-sync.js`(1분 모아 정수 초 · 방에 있는 동안만 · 켠 방만) · 서버는 `focus/room-focus-net.js`. 날 키는 6시 경계 «집중 하루»(`focus-total.js _focusDayStr`) → `shared/room-focus-days.js`(`TwRoomFocusDays` — 이 파일보다 먼저 싣는다).
+**데이터** — 주인은 서버(api). 오늘 · 이번 주 · 누적은 서버가 센다(6시 경계 · 월요일 시작). 탭을 보는 동안만 열 때 한 번 + 60초마다(`POLL_MS`) `GET /v2/rooms/{방}/focus`. 늦게 온 앞 답 · 다른 방의 답은 순번으로 버린다. 켬 표시(`optedIn`)도 서버 값 — 받기 전 · 못 받았으면 «모름» 이라 체크칸을 눌 수 없게 그린다. 쌓기는 이 파일 몫이 아니다(`focus/README.md` `room-focus-api.js` 절).
 
-**만드는 법** — app.js 가 채팅 모듈보다 먼저 `roomFocusSync` 와 `chatFocusMod` 를 만들고 `chatFocus: chatFocusMod` 로 넘긴다. 올리기는 포커스 모듈이 `addFocusSeconds` 끝에서 부르는 `onFocusAdded` 에 건다.
+**옛 켬 표시 옮기기** — 0.13.2 베타(Firebase 판)는 켬 표시를 이 PC `localStorage` `tw.roomFocus.{내 id}.{방}='1'` 에 두었다. `migrateOptIn()` 이 그 방에 있을 때(방 바뀜 알림 `roomEntryMod.onRoomChanged` · 탭 열기) 한 번 `PUT optedIn=true` 로 옮기고 키를 지운다. 방에 아직 안 잡혔거나(`CHAT_NOT_IN_ROOM`) 닿지 못하면 키를 두고 다음에 다시, 시크릿룸 아님 · 끝난 방이면 지운다.
 
-**내놓는 것** — 순수: `stats` · `rank` · `compactPlan` · `fmtDur` · `viewHtml`(날 키 · 주 시작은 `shared/room-focus-days.js`). 컨트롤러: `start`(방이 바뀌면 다시) · `stop`(창 닫을 때) · `open` · `close` · `isActive` · `available` · `hint` · `paint` · `act`(단추 하나 — 검사가 직접 부른다) · `submit`(#집중 에서 Enter — 안내만 · 채팅으로 안 보냄) · `onChange`.
+**만드는 법** — app.js 가 채팅 모듈보다 먼저 `chatFocusMod` 를 만들고 `chatFocus: chatFocusMod` 로 넘긴다: `TwChatFocus.createChatFocus({ …, provider: TwRoomFocusApi.createRoomFocusApi({ authed, errs: TwApiErrors, warn }), apiErrors: TwApiErrors.store, storage: localStorage, setTimer, clearTimer })`.
 
-**함정** — ① 켠 사람의 **이름과 시간이 방 사람들에게 보인다**(화면에 그렇게 안내한다). 규칙상 쓰기는 «내 칸» 이어도 앱이 지킬 뿐이다(방 코드를 아는 고쳐 쓴 앱은 남의 칸을 쓸 수 있다 — 공지와 같은 수준). ② 날 칸 규칙이 «줄어들지 않는다» 라 올린 시간은 깎이지 않고, 지우려면 «내 기록 지우기»(내 칸 통째). ③ 앱을 끄거나 방을 나가는 순간 모으던 최대 1분 몫은 못 올린다. ③-2 «내 기록 지우기» 는 그 방에 들어가 있을 때만 된다(방을 떠난 뒤 남은 기록을 지우는 길은 아직 없다). ④ 날 키 모양은 `room-focus-days.js` 한 곳이다(규칙 `$day` 는 `^20[0-9]{6}$`). ⑤ 이름은 남이 쓴 값 — 화면에 넣을 때 반드시 `escHtml`.
+**내놓는 것** — 순수: `stats` · `rank` · `fmtDur` · `viewHtml`. 컨트롤러: `start`(방이 바뀌면 다시) · `stop`(창 닫을 때) · `open` · `close` · `isActive` · `available` · `hint` · `submit` · `paint` · `onChange` · `act(name, arg)` · `migrateOptIn()`.
 
-- TODO: `room-focus-net.js` 는 아직 Firebase 방(`rooms/{방}/_focus`)에 직접 읽고 쓴다 — 서버 `/v2/rooms/{방}/focus` 로 옮긴다(#1099).
+**함정** — ① 켠 사람의 **이름과 시간이 방 사람들에게 보인다**(화면에 그렇게 안내한다). ② 쌓인 시간은 깎이지 않고, 지우려면 «내 기록 지우기»(서버가 방에 없어도 내 몫은 지운다). ③ 이름은 남이 쓴 값 · 화면에 넣을 때 반드시 `escHtml`.
+
