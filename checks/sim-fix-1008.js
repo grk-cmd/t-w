@@ -152,6 +152,9 @@ say('§10 듀얼 모니터 — 위치순 이름 · 저장 모니터 다시 찾�
     chk(r5.display === null, '  모니터가 하나뿐이면 주 모니터');
     const r6 = M._pickRunDisplay(all, 22, { id: null, key: null, wasPrimary: null });
     chk(r6.display === null && /고른 적 없음/.test(r6.stage), '고른 적 없으면 주 모니터(예전 그대로)');
+    const gr = g(/function getRunDisplay\(\)\{[\s\S]*?\n\}/);
+    chk(/if\(r\.strong && \(found\.id !== runDisplayId/.test(gr) && /_diagLog\('\[화면\] 실행 모니터 — '/.test(gr), '확실히 찾았을 때만 저장 갱신 · 어느 단계였는지 진단 로그(바뀔 때만)');
+    chk(/runDisplayWasPrimary = \(target\.id === screen\.getPrimaryDisplay\(\)\.id\);/.test(MAIN) && /typeof data\.runDisplayWasPrimary === 'boolean'/.test(MAIN), '고를 때 주 모니터였는지 저장 · 불러오기');
   }
 }
 
@@ -215,6 +218,19 @@ say('§5 호버해도 클릭이 바로 안 잡힘 — 일반 앱 첫 재판정 0
     const firstPoke = (pen) => { let since = 0; for (let t = 0; t <= 5000; t += 500) { if (!since) { since = t || 1; continue; } if (t - since >= (pen ? 2000 : 400)) return t; } return -1; };
     chk(firstPoke(false) <= 1000 && firstPoke(true) >= 2000, '  흉내 — 일반 앱은 1초 안에 첫 재판정(' + firstPoke(false) + 'ms) · 펜 앱은 예전대로(' + firstPoke(true) + 'ms)');
   }
+}
+
+say('§1-A 렌더러 사망 · 로드 실패 진단 + 1회 자동 재로드');
+{
+  const MAIN = fs.readFileSync(fs.existsSync('main.js') ? 'main.js' : '../main.js', 'utf8');
+  const fn = (MAIN.match(/function _watchRendererHealth\(win\)\{[\s\S]*?\n\}/) || [''])[0];
+  const iW = MAIN.indexOf('_watchRendererHealth(mainWindow);'), iL = MAIN.indexOf("mainWindow.loadFile(path.join(__dirname, 'app', 'desk-companion-prototype.html'));");
+  chk(fn && iW > 0 && iL > iW, '★ 창을 불러오기 전에 감시를 건다 (첫 로드 실패도 잡힌다)');
+  chk(/wc\.on\('render-process-gone'/.test(fn) && /reason === 'clean-exit' \|\| reason === 'killed'\) return;/.test(fn), '렌더러 사망 기록 — 정상 종료 · 강제 종료는 재로드 안 함');
+  chk(/const RENDERER_AUTO_RELOAD_MAX = 1;/.test(MAIN) && /if\(_rendererReloads >= RENDERER_AUTO_RELOAD_MAX\) return;\s*_rendererReloads\+\+;/.test(fn), '★ 자동 재로드는 한 번만 (계속 죽는 PC 에서 무한 재시작 없음)');
+  chk(/wc\.on\('did-fail-load'/.test(fn) && /if\(isMainFrame === false\) return;/.test(fn), '로드 실패 기록 — 본 화면만 (iframe 실패 제외)');
+  chk(/win\.on\('unresponsive'/.test(fn) && /win\.on\('responsive'/.test(fn), '무응답 · 응답 재개 기록');
+  chk(/if\(!_childGoneHooked\)\{\s*_childGoneHooked = true;\s*app\.on\('child-process-gone'/.test(fn), 'GPU 등 자식 프로세스 종료 기록 — 한 번만 건다');
 }
 
 say('§1-B 그래픽카드 · GPU 기능 상태 · 시험 스위치 기록');

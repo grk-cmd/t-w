@@ -4,7 +4,7 @@
    ・3절: 지우기 — 단계들이 돌려준 키만(겹치면 한 번) · 다 끝나면 «이 계정으로 끝냄» · 같은 계정은 건너뜀 · 다른 계정은 다시
    ・4절: 다시 해도 같게 — 도는 중에 또 부르면 같은 약속 · 내 코드 없으면 안 돎
    ・5절: 자리 — pendingStep 은 늘 기다림(지우기를 막음) · loginStep 은 서버 계정 확인 뒤에만 · 로그인 키 목록 · mallangStep 은 이 PC 의 tw.mallang.* 만
-   ・6절: 로그아웃이 옛 키를 안 지움(올리기 전에 지우면 잃는다)
+   ・6절: 로그아웃이 옛 키를 안 지움(올리기 전에 지우면 잃는다) · 해제 표시는 켤 때 본 값(app.js optOut)
    ・6b절: 라이선스 키 단계(D8-3) — 키 없음 · 성공 · 서버 거절 갈래 · 해제 표시 · 네트워크
    ・6c절: 포커스 옛 누적 단계(D5-2) — 둘 다 있고 차가 양수 → 한 번 올림 · 마크 없음 → 안 올리고 지움 · 실패 → 아무것도 안 지우고 멈춤 · 이 PC 칸 · 계정 칸 둘 다 훑음
    ・7절: mutation test */
@@ -17,6 +17,7 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const pick = (names) => names.map(read).find((v) => v != null);
 const SRC0 = {
   FR: pick(['first-run-013.js', 'parts/account/first-run-013.js', 'app/parts/account/first-run-013.js']),
+  APP: pick(['parts/app.js', 'app/parts/app.js']),
   ACC: pick(['parts/account/account.js', 'app/parts/account/account.js']),
   API: pick(['parts/account/license-api.js', 'app/parts/account/license-api.js']),
   LP: pick(['parts/account/license-premium.js', 'app/parts/account/license-premium.js']),
@@ -136,8 +137,11 @@ async function judge(S){
       '  ↳ 플레이리스트 옛 목록 이름 여덟을 지운다(S-3a) — 지금 고른 목록 번호 · 볼륨 · 창 자리는 안 지움');
   }
 
-  say('── 6. 로그아웃 지움 목록');
+  say('── 6. 로그아웃 지움 목록 · 해제 표시');
   {
+    const a = S.APP.indexOf('const firstRunMod = TwFirstRun013.createFirstRun(');
+    const blk = a < 0 ? '' : S.APP.slice(a, a + 1600);
+    chk(/optOut: \(\)=>licensePremiumMod\.optOutAtStart\(\),\s*optOutKey: TwLicensePremium\.OPT_OUT_KEY,/.test(blk) && !/tw\.licenseOptOut/.test(S.FR), 'app.js — 해제 표시는 license-premium.js 한 곳에서(켤 때 본 값 · 이름) 받는다 · first-run-013.js 에 이름을 박지 않는다');
     const list = (S.ACC.match(/const ACCOUNT_LOCAL_KEYS = \(\)=>\[([\s\S]*?)\n\];/) || [])[1] || '';
     chk(list && !/LICENSE_KEY_STORAGE|LICENSE_OPTOUT_KEY/.test(list), '로그아웃 지움 목록에 옛 라이선스 키 · 해제 표시가 없다(올리기 전에 지우면 잃는다)');
   }
@@ -355,6 +359,7 @@ await judge(SRC0);
 
 say('── 7. mutation test');
 const BREAKS = [
+  ['APP', "      optOut: ()=>licensePremiumMod.optOutAtStart(),\n", "      optOut: ()=>TwLicensePremium.parseOptOut(localStorage.getItem('tw.licenseOptOut')),\n", '첫 실행이 켤 때 본 값 대신 지금 저장값을 봄(자동 등록이 바꾼 뒤를 봄)'],
   ['FR', "const STEPS = Object.freeze(['login', 'gacha', 'mallang', 'myhome', 'legacySync', 'licenseKey', 'focus', 'chal']);", "const STEPS = Object.freeze(['login', 'gacha', 'mallang', 'myhome', 'licenseKey', 'legacySync', 'focus']);", '차례가 바뀜'],
   ['FR', "const STEPS = Object.freeze(['login', 'gacha', 'mallang', 'myhome', 'legacySync', 'licenseKey', 'focus', 'chal']);", "const STEPS = Object.freeze(['login', 'gacha', 'myhome', 'legacySync', 'licenseKey', 'focus', 'chal']);", '말랑이 단계가 빠짐'],
   ['FR', "const STEPS = Object.freeze(['login', 'gacha', 'mallang', 'myhome', 'legacySync', 'licenseKey', 'focus', 'chal']);", "const STEPS = Object.freeze(['login', 'gacha', 'mallang', 'legacySync', 'licenseKey', 'focus', 'chal']);", '마이홈 단계가 빠짐'],

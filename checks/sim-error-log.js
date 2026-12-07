@@ -2,7 +2,7 @@
    [왜] 오류가 진단 기록에 섞이거나(에러코드 알림) 아예 안 남아(화면의 잡히지 않은 오류 · console.error) 제보로 받을 길이 없었다.
    ・1절: main 쪽 error-log.js — 한 줄 모양 · 홈 폴더 ~ · 줄바꿈 한 줄로 · 길이 상한 · 몰아치면 거르고 «n번 더» · 시간이 지나면 다시 · 파일 회전 · 쓰기 실패 삼킴
    ・2절: 화면 쪽 error-report.js — 잡히지 않은 오류 · 처리 안 된 Promise · console.error / warn(원래 출력은 그대로) · 에러코드 알림은 다시 안 보냄 · 같은 줄 10초 · 보내다 난 오류로 되돌아 들어오지 않음
-   ・3절: IPC · main 은 메인 창이 보낸 오류만 · 렌더러가 보낼 수 있는 종류(ERROR · WARN · CODE)만 받는다
+   ・3절: IPC · main 은 메인 창이 보낸 오류만 · 렌더러가 보낼 수 있는 종류(ERROR · WARN · CODE)만 받는다 · 3-2절: 설치 목록(package.json files)
    ・4절: mutation test
    [실행] 러너 스테이징(평평한 폴더) 또는 checks/ 에서. */
 'use strict';
@@ -17,7 +17,8 @@ const DESK = path.join('..', 'apps', 'desktop');
 const LOG = pick(['error-log.js', path.join(DESK, 'error-log.js')]);
 const REP = pick(['error-report.js', 'shared/error-report.js', 'parts/shared/error-report.js', path.join(DESK, 'app/parts/shared/error-report.js')]);
 const MAIN = pick(['main.js', path.join(DESK, 'main.js')]);
-for(const [n, v] of [['error-log.js', LOG], ['error-report.js', REP], ['main.js', MAIN]]){
+const PKG = pick(['package.json', path.join(DESK, 'package.json')]);
+for(const [n, v] of [['error-log.js', LOG], ['error-report.js', REP], ['main.js', MAIN], ['package.json', PKG]]){
   if(!v){ say('  ? 원본 못 찾음 — ' + n); process.exit(2); }
 }
 const HM = pick(['home-mask.js', path.join(DESK, 'home-mask.js')]);
@@ -168,6 +169,8 @@ say('── 3. IPC');
 const ipcOk = (m) => /const RENDERER_ERROR_KINDS = \['ERROR', 'WARN', 'CODE'\];/.test(m)
   && /ipcMain\.on\('companion:errorLog', \(e, p\) => \{\n\s*if\(!mainWindow \|\| mainWindow\.isDestroyed\(\) \|\| e\.sender !== mainWindow\.webContents\) return;\n\s*if\(!p \|\| typeof p !== 'object' \|\| !RENDERER_ERROR_KINDS\.includes\(p\.kind\)\) return;/.test(m);
 chk(ipcOk(MAIN), '★ IPC — 메인 창이 보낸 것만 · 렌더러가 보낼 수 있는 종류(ERROR · WARN · CODE)만(CRASH 는 main 만)');
+say('── 3-2. 설치 목록');
+chk(/"error-log\.js"/.test(PKG) && /"home-mask\.js"/.test(PKG), '설치 목록(package.json files)에 error-log.js · home-mask.js — 빠지면 설치본이 켜지지 않는다');
 
 say('── 4. mutation test');
 chk(!behaveLog(LOG.replace('s = maskHome(s, home);', '')).home, '홈 가리기를 빼면 위 1절 «~» 가 빨강');
