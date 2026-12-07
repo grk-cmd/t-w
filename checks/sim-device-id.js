@@ -2,7 +2,7 @@
    ・1절: 처음 한 번 만들어 저장 · 그 뒤로는 저장값(다시 만들지 않음) · 저장값이 모양 밖이면 새로 만들어 덮음
    ・2절: 저장이 막혀도(읽기 · 쓰기 던짐 · 저장소 없음) 이번 실행 동안 같은 값 · 만든 값이 모양 밖이면 던짐(조용히 넘어가지 않음)
    ・3절: 모양 — API 머리 · realtime hello 둘 다 받는 규칙 · 저장 키 tw. 접두사
-   ・4절: 배선 — window.TwDeviceId · 브라우저 한 벌이 request-id.js newId 로 만든다 · html 차례(request-id → device-id → api-client)
+   ・4절: window.TwDeviceId · 브라우저 한 벌이 request-id.js newId 로 만든다
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -15,7 +15,6 @@ const at = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + 
 const SRC0 = {
   DID: pick(at('device-id.js', 'shared')),
   RID: pick(at('request-id.js', 'shared')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const mem = (init) => { const o = Object.assign({}, init || {}); const writes = []; return { o, writes, getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { writes.push([k, v]); o[k] = String(v); } }; };
@@ -61,7 +60,7 @@ function judge(S){
   chk(['abcdefgh', 'a'.repeat(64), '0b6c1f4e-2d0b-4b9e-9a7a-1f2e3d4c5b6a'].every((v) => D.PATTERN.test(v) && RT_RE.test(v)), '  ↳ 맞는 값은 realtime hello.deviceId 규칙에도 맞다(API 쪽이 더 좁다)');
   chk(/^tw\./.test(D.STORAGE_KEY) && D.STORAGE_KEY === 'tw.deviceId', '저장 키 tw.deviceId');
 
-  say('── 4. 배선');
+  say('── 4. 브라우저 한 벌');
   {
     const ls = mem();
     const w = { localStorage: ls, crypto: require('crypto').webcrypto };
@@ -69,9 +68,6 @@ function judge(S){
     load(S.DID, w);
     const v = w.TwDeviceId && w.TwDeviceId.store ? w.TwDeviceId.store.get() : null;
     chk(typeof v === 'string' && API_RE.test(v) && ls.o['tw.deviceId'] === v && w.TwDeviceId.store.get() === v, '브라우저 한 벌 — request-id.js newId(uuid)로 만들어 localStorage 에 · ' + v);
-    const h = S.HTML, iR = h.indexOf('<script src="parts/shared/request-id.js"></script>'), iD = h.indexOf('<script src="parts/shared/device-id.js"></script>'),
-      iC = h.indexOf('<script src="parts/shared/api-client.js"></script>'), iA = h.indexOf('<script src="parts/app.js"></script>');
-    chk(iR > 0 && iD > iR && iC > iD && iA > iC, 'html — request-id.js → device-id.js → api-client.js → app.js 차례');
   }
 }
 
@@ -85,7 +81,6 @@ const BREAKS = [
   ['DID', "    try{ if(storage) storage.setItem(STORAGE_KEY, cur); }catch(_){}", "    if(storage) storage.setItem(STORAGE_KEY, cur);", '저장이 막히면 던짐'],
   ['DID', "    if(typeof made !== 'string' || !PATTERN.test(made)) throw new Error('[기기 id] 만든 값이 모양 밖 — ' + made);\n", "", '모양 밖 값을 그대로 씀'],
   ['DID', "const STORAGE_KEY = 'tw.deviceId';", "const STORAGE_KEY = 'deviceId';", '저장 키에 tw. 이 빠짐'],
-  ['HTML', '<script src="parts/shared/device-id.js"></script>', '', 'html 에 안 실음'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

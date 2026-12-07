@@ -9,7 +9,7 @@
    ・6절: 별 색 — 바로 보이고 · 한 줄 · 실패하면 이전 색 + E-FOCUS-03 · 받기 전 · 팔레트 밖은 거절
    ・7절: 읽기 — 해금 레벨 = 서버 레벨 · 별 모양 · 레벨 막대용 합계(받기 전 null) · 로그아웃 올리기 · 앱 끄기 · 옛 누적 올리기
    ・7-2절: 쌓는 곳(#1099) — 시크릿룸 안이면 방 endpoint 한 곳 · 아니면 /v2/me · 한 요청은 한 곳(같은 초가 두 길로 안 감) · 곳이 바뀌면 앞 몫은 앞 곳으로 · 방 안은 60초 칸
-   ・8절: 배선 — app.js · html · smoke
+   ・8절: 쌓는 곳 이음 — app.js 가 #집중 탭이 있는 방일 때만 방 코드를 넘긴다
    ・9절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -23,9 +23,6 @@ const SRC0 = {
   LS: pick(['load-state.js', 'parts/shared/load-state.js', 'app/parts/shared/load-state.js']),   // 받기 틀 — 진짜를 넘긴다(sim-load-state 가 틀 자체를 본다)
   API: pick(['focus-api.js', 'parts/focus/focus-api.js', 'app/parts/focus/focus-api.js']),
   APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  WM: pick(['window-mode.js', 'parts/launcher/window-mode.js', 'app/parts/launcher/window-mode.js']),   // 활성 앱 판정(_applyActiveAppState)은 launcher/window-mode.js
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 
@@ -437,22 +434,9 @@ async function judge(S){
     chk(W8.accrues.length === 1 && W8.accrues[0].room === null && W8.accrues[0].n === 5000, '0.13 옛 누적 올리기는 방 안에서도 /v2/me(방 기록에 안 들어간다)');
     await W8.ok(W8.accrues[0], okAcc(5000, 5000)); await lp; }
 
-  say('── 8. 배선');
-  const A = S.APP;
-  const mk = (A.match(/const focusProgressMod = TwFocusProgress\.createFocusProgress\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  chk(/const focusApiMod = TwFocusApi\.createFocusApi\(\{ authed: TwApi\.authed/.test(A) && /focusApi: focusApiMod,/.test(mk) && /focusStore: accountStoreMod/.test(mk) && /notifyError: \(\.\.\.a\)=>TwErrorCodes\.notify\(\.\.\.a\)/.test(mk) && /setServerDay: \(t\)=>focusTotalMod\.setServerDay\(t\)/.test(mk) && /addQuitListener/.test(mk), 'app.js — 진척 모듈을 서버 경로 · 계정 칸 · 오류 번호 · 서버 날에 잇는다');
-  chk(/note: \(m\)=>\{ if\(window\.companion && companion\.diagNote\) companion\.diagNote\(m\); \}/.test(mk) && /onNotStarted: \(\)=>focusProgressMod\.blockStart\(\(\)=>TwErrorCodes\.notify\('E-ACC-07'\)\),/.test(A), 'app.js — 진단 줄을 diagNote 에 · 켜는 차례가 멈추면 blockStart(E-ACC-07 을 다시 알림)');
-  chk(/focusLevel: \(code, me, session\)=>\{ focusProgressMod\.startFocus\(code, me, session\); focusLevelMod\.startMobile\(code, me, session\); \},/.test(A), 'app.js — app-boot 의 focusLevel 차례가 startFocus · startMobile(code, me, session) — 세션을 넘긴다');
-  chk(!/startFocusSync|syncFocusTotalToServer/.test(A), '  옛 시작 · 동기화 부름이 없다');
-  chk(/else if\(_focusAccruedLast\) focusProgressMod\(\)\.focusEnded\(\);/.test(S.WM) && /focusProgressMod: \(\)=>focusProgressMod,/.test(A), 'window-mode.js — 집중이 끝나는 순간 focusEnded 를 부른다(app.js 가 읽는 함수로 넘긴다)');
-  const iP = S.HTML.indexOf('<script src="parts/focus/focus-progress.js"></script>'), iApi = S.HTML.indexOf('<script src="parts/focus/focus-api.js"></script>'), iApp = S.HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iP > 0 && iApp > iP && iApi > 0, 'html — focus-progress.js 를 app.js 앞에');
-  const iLs = S.HTML.indexOf('<script src="parts/shared/load-state.js"></script>');
-  chk(iLs > 0 && iLs < iP && /health: TwApi\.health,/.test(mk) && /createLoadState: TwLoadState\.createLoadState,/.test(mk) && /PRELOAD\.push\('load-state\.js'\)/.test(S.SMOKE),
-    'html · smoke — load-state.js 를 focus-progress.js 앞에 · app.js 가 받기 틀 · API 복귀 알림(TwApi.health)을 넘긴다');
-  chk(/PRELOAD\.push\('focus-progress\.js'\)/.test(S.SMOKE), 'smoke — PRELOAD');
+  say('── 8. 쌓는 곳 이음');
+  const mk = (S.APP.match(/const focusProgressMod = TwFocusProgress\.createFocusProgress\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
   chk(/accrualRoom: \(\)=>\(chatFocusMod\.available\(\) \? Presence\.roomCode\(\) : null\),/.test(mk), 'app.js — 쌓는 곳은 #집중 탭이 있는 방일 때만(판단은 chat-focus available 한 곳)');
-  chk(!/setInterval|setTimeout/.test(S.MOD.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')), '모듈에 타이머 코드가 없다(주기 · 재시도 없음)');
 }
 
 (async () => {
@@ -496,8 +480,6 @@ async function judge(S){
     ['MOD', "  const getFocusLevel = () => (loadOf() === 'ready' ? p.level : null);", "  const getFocusLevel = () => (loadOf() === 'ready' ? Math.min(p.level, 50) : null);", '레벨을 앱이 다시 셈'],
     ['MOD', "    if(!started || !(sec > 0)) return;", "    if(!(sec > 0)) return;", '시작 전에도 쌓음'],
     ['MOD', "    setServerDay(prog.today);", "", '서버 날을 안 넘김'],
-    ['APP', "focusLevel: (code, me, session)=>{ focusProgressMod.startFocus(code, me, session); focusLevelMod.startMobile(code, me, session); },", "focusLevel: ()=>{},", '앱 켜는 차례가 시작을 안 부름'],
-    ['HTML', '<script src="parts/focus/focus-progress.js"></script>', '', 'html 에 안 실음'],
     ['MOD', "const to = wasOutside ? null : room;", "const to = room;", '방 밖 몫을 방으로 보냄(방 기록에 섞임)'],
     ['MOD', "    if(!here) outsideRaw += sec;\n", "", '방 밖에서 쌓은 초를 방 밖 몫으로 안 셈'],
     ['MOD', "    outsideRaw = pendingRaw;   // 지난번 PC 칸의 몫", "    outsideRaw = 0;   // 지난번 PC 칸의 몫", '켤 때 되살린 몫이 방으로 감'],

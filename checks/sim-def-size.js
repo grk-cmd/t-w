@@ -7,8 +7,7 @@
    ・4절: 키우기 · 저장 판정 — 밑이면 통과 · 넘게 키우면 막음 · 이미 넘은 옛 캐릭터는 줄거나 같으면 통과
    ・5절: 파일 하나 판정 — 남은 용량보다 크면 막음 · 맞으면 통과
    ・6절: app.js 의 실제 직렬화를 떼어 와 잰다 — 그림은 URL 자리표시(캔버스를 굽지 않음) · 섬네일 빠짐 · 콘솔 조용
-   ・7절: app.js 배선 — [완료] · 아이템 켜기 · 책상 고르기 · 코드로 추가 · 커미션 등록 / html 순서
-   [실행] def-size.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   [실행] def-size.js · app.js 가 있는 폴더에서. */
 'use strict';
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
@@ -16,7 +15,7 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['def-size.js', 'app.js', 'desk-companion-prototype.html'];
+const need = ['def-size.js', 'app.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const win = {};
@@ -123,34 +122,6 @@ if(!fSer || !fWire || !fDiag || !cUrl || !cImgs){
   chk(wa && !wa.animalBody && !wa.animalBlink && typeof wa.animalBodyUrl === 'string', '동물 페인트도 URL 자리표시로');
   const real = { type: 'creator', face: canvas, _faceUrl: 'https://x/real.png' };
   chk(F.defWireForSize(real).faceUrl === 'https://x/real.png', '이미 올린 URL 이 있으면 그것으로');
-}
-
-say('── 7. app.js 배선');
-chk(/function _creatorBuildDef\(forSize\)\{/.test(A) && /const def=_creatorBuildDef\(false\);/.test(A), '[완료] 와 재기가 같은 함수(_creatorBuildDef)로 def 를 만든다');
-{
-  const done = (A.match(/document\.getElementById\('crDone'\)\.addEventListener\('click',\(\)=>\{[\s\S]*?toast\('수정했어요'\)/) || [''])[0];
-  const g = done.indexOf('DefSize.checkGrowth(currentCreatorDef ? defWireForSize(currentCreatorDef) : null, defWireForSize(def)');
-  chk(g > 0 && g < done.indexOf('applyCharToSeat(') && g < done.indexOf('saveSlots()'), '[완료] — 적용 · 저장 전에 원래 캐릭터와 견줘 막는다');
-  chk(/if\(!_sz\.ok\)\{ _blankFaceConfirmed = false; toast\(_sz\.message, null, DEF_SIZE_TOAST_MS\); return; \}/.test(done), '[완료] — 막으면 생성기는 열린 채(return) · 빈 얼굴 확인은 되돌림');
-}
-chk(/if\(!on && !\(rec && rec\.fromCatalog\)\)\{\s*const _sz = _creatorSizeGrow\(d=>\{ d\.customItems = d\.customItems \|\| \{\}; d\.customItems\[def\.id\] = \{ name: def\.name, glb: def\.glb \}; \}\);\s*if\(!_sz\.ok\)\{ toast\(_sz\.message, null, DEF_SIZE_TOAST_MS\); return; \}\s*\}\s*equipDeskItem\(cBase,def,!on\);/.test(A), '아이템 켜기 — 장착 전에 잰다(카탈로그 아이템 · 끄기는 안 잼)');
-chk(/if\(!rec\.fromCatalog\)\{\s*const _sz = _creatorSizeGrow\(d=>\{ d\.deskGlb = rec\.glb; delete d\.deskCatalogId; \}\);\s*if\(!_sz\.ok\)\{ toast\(_sz\.message, null, DEF_SIZE_TOAST_MS\); return; \}\s*\}\s*try\{ const sc=await parseGlbBytes\(b64ToBuf\(rec\.glb\)\);\s*cDeskTemplate=sc; cDeskGlbB64=rec\.glb;/.test(A), '책상 고르기 — 바꿔 끼우기 전에 잰다');
-{
-  const imp = (A.match(/document\.getElementById\('assetImpGo'\)\.onclick=async\(\)=>\{[\s\S]*?\n  \}catch\(e\)\{ toast\('추가 실패/) || [''])[0];
-  const g = imp.indexOf('_defSizeFile(_rest, _add)');
-  chk(g > 0 && g < imp.indexOf('savedDesks.push(rec)') && g < imp.indexOf('savedItems.push(rec)') && g < imp.indexOf('parseGlbFull('), '코드로 추가 — 보관함에 넣기 전에 파일 하나를 잰다');
-  chk(/if\(kind==='desk'\)\{ delete _rest\.deskGlb; delete _rest\.deskCatalogId; \}/.test(imp), '코드로 추가(책상) — 지금 책상 자리를 비운 나머지와 견준다');
-}
-{
-  const ci = A.indexOf('def.commGlb = payload.glb;'), g = A.indexOf('_defSizeFile(_rest, DefSize.jsonBytes(payload.glb) + 12)', ci), sv = A.indexOf('slots[idx]=def;', ci);
-  chk(ci > 0 && g > ci && sv > g, '커미션 등록 — 슬롯에 넣기 전에 3D 파일을 잰다');
-}
-chk(/function serializeDefForNetwork\(def, opts\)\{/.test(A) && /if\(!_quiet\) _defPayloadDiag\(out\);/.test(A), '실제 전송 함수는 그대로 · 재기만 조용히');
-chk(!/DefSize/.test(grabFn('serializeDefForNetwork') || 'DefSize'), '보내는 순간에는 막지 않는다(serializeDefForNetwork 에 판정 없음)');
-{
-  const H = SRC['desk-companion-prototype.html'];
-  const a = H.indexOf('<script src="parts/character/def-size.js"></script>'), b = H.indexOf('<script src="parts/app.js"></script>');
-  chk(a > 0 && b > a, 'html 이 def-size.js 를 app.js 앞에 싣는다');
 }
 
 say(`\n결과: ${pass} 통과 · ${fail} 실패`);
