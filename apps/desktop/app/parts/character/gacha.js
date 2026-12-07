@@ -1,6 +1,6 @@
 /* gacha.js — 🎰 파츠 가챠 — 코어(서버 보유분 · 뽑기 · 미보유 파츠 회수) + 도감(꾸미기 창 «도감» 탭) · 뽑기 창(캡슐 연출)
    ★ 서버가 원본이다(0.13). 보유분 · 뽑기 수 · 시즌 · 색 해금은 서버가 정하고 gacha-api.js 가 받아 온다. 이 PC 에는 사본이 없다 —
-     시작할 때 · 도감을 열 때 · 서버 신호(realtime collection)에 받는다.
+     시작할 때 · 도감을 열 때 · 서버 신호(realtime collection) · 레벨이 오를 때(onFocusHours — 누적 시간) 받는다.
    ★ 한 파일이다(👑 달성표 weekly-challenge.js 와 같은 방식 — entities 규칙 + widgets 화면). 도감 · 뽑기 창이 코어의 이름
      스무 개 가까이(보유 수 · 풀 · 시즌 · 남은 뽑기 · 받기 …)를 그대로 쓰고, 코어의 받기도 도감을 다시 그린다.
    ★ 도감은 따로 뜨는 창이 아니다 — 꾸미기 창(wardrobe.js)이 «도감» 탭을 그릴 때 #gachaInvHost 를 만들고 renderGachaInv 를 부른다.
@@ -101,6 +101,7 @@ let _gachaPullGen = 0;                // 뽑기 · 비우기가 일어날 때마
 let _gachaDrawing = false;
 let _gachaStarted = false;
 let _unsubRt = null;   // 서버 신호 구독 해제 함수 — 계정이 바뀌면 풀어 구독이 겹치지 않게
+let _seenHours = null;   // 마지막으로 본 서버 누적 시간 — 늘면 뽑기 수를 다시 받는다(onFocusHours)
 
 const gachaAlbum = TwGachaAlbum;   // 📚 시즌 이름 · 이름표 · 달의 정본(gacha-album.js) — 도감과 뽑기 풀이 같은 표를 본다
 /* 지금 가챠 중인 시즌 — 서버가 정한다(서울 시계). 받기 전엔 null(시즌 파츠를 풀에 넣지 않는다). */
@@ -313,10 +314,19 @@ function startGacha(session){
   session.onReset(resetGacha);   // 세션이 끝나면 구독을 풀고(위) 메모리를 비운다
   pullGacha(false);
 }
+/* 포커스 진척이 바뀔 때(app.js 가 focus-progress onChange 에 건다) — 서버 누적 시간(정수 시간 = 레벨 하나)이 늘면 뽑기 수를 다시 받는다.
+   레벨업에는 서버 collection 신호가 없다. 몇 시간마다 한 장인지는 서버만 알아서, 늘 때마다 받고 서버 값을 그린다.
+   레벨이 아니라 시간을 보는 까닭: 레벨은 999 에서 멈춰 2회차에는 늘지 않는다. 처음 본 값은 기준만 잡는다(시작할 때 이미 받았다) · 모르면(null) 기준을 바꾸지 않는다. */
+function onFocusHours(hours){
+  if(!_gachaStarted || !Number.isFinite(hours)) return;
+  const before = _seenHours;
+  _seenHours = hours;
+  if(before !== null && hours > before) pullGacha(false);
+}
 /* 로그아웃 · 계정 바뀜 — 메모리를 비우고 서버 신호 구독을 푼다(이 PC 에 남는 가챠 값은 없다). */
 function resetGacha(){
   gachaOwned = {}; _gachaUnlocked = {}; _srvState = null; _gachaLoad = 'idle';
-  _gachaPullGen++; _gachaPullAgain = false; _gachaStarted = false;
+  _gachaPullGen++; _gachaPullAgain = false; _gachaStarted = false; _seenHours = null;
   if(_unsubRt){ _unsubRt(); _unsubRt = null; }
 }
 
@@ -1035,6 +1045,7 @@ function _gachaDrawOpen(){ const ov=document.getElementById('gachaDrawOverlay');
 return {
   /* 밖에서 부르는 이름 — app.js 는 gachaMod.이름 */
   startGacha,
+  onFocusHours,                         // 포커스 진척이 바뀔 때(app.js) — 서버 누적 시간이 늘면 뽑기 수를 다시 받는다
   isGachaPart,                          // 꾸미기 창 · 카탈로그 · 라이선스 접기가 가챠 파츠를 거른다
   setPartEditor,                        // 🛠 관리자 등록 창을 건다(app.js)
   isGachaColorUnlocked,                 // 꾸미기 미리보기 색상 영역 — 🔒 게이트

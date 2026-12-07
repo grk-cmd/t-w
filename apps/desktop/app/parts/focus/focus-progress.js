@@ -18,7 +18,7 @@
    deps: focusApi(focus-api.js createFocusApi) · focusStore(계정 칸 get/set/remove) · 오류 알림 함수(notifyError) · setServerDay(today) · addQuitListener(fn) · health(API 복귀 알림 — shared/api-health.js · TwApi.health) · createLoadState(shared/load-state.js) · note(진단 한 줄 — `[집중]`) · now 없음(시간으로 판단하는 것 없음)
    진단(note): 시작 · 진척 받기 시작 · 받음 · 못 받음(오류 code · 이름만 — 토큰 · 코드 값은 적지 않는다) · 복귀로 다시 받음 — 요청이 아예 안 나간 PC 를 제보 때 가른다(B-1128-2).
    켜는 차례가 계정 기능을 못 시작하면(app-boot) blockStart(tell) — 받기 전 상태를 failed 로 두고 [다시 시도] 는 tell() 로 그 까닭(번호)을 다시 알린다(받을 수 없으니 요청 0).
-   내놓는 것: startFocus(code, me, session) · blockStart(tell) · progress() · isReady() · getFocusLevel()(모르면 null) · myFocusShow() · getStarColor() · setStarColor(hex) · shownTotalSec() · unsentSec() ·
+   내놓는 것: startFocus(code, me, session) · blockStart(tell) · progress() · isReady() · getFocusLevel()(모르면 null) · focusHours()(서버가 받은 누적 시간 · 999 상한 없음 · 모르면 null) · myFocusShow() · getStarColor() · setStarColor(hex) · shownTotalSec() · unsentSec() ·
      addSeconds(sec) · focusEnded() · flushPending() · reload(userOpened) · whenReady() · refreshDay() · legacyAccrue(sec) · onChange(fn)
    ⚠️ 전역 이름은 TwFocusProgress. 만들 때는 요청 · 구독 · 타이머를 하지 않는다 — 시작은 startFocus 한 번(app-boot).
    검사: checks/sim-focus-progress.js */
@@ -275,6 +275,8 @@ function createFocusProgress(deps){
   const progress = () => ({ load: loadOf(), totalSec: p ? p.totalSec : 0, level: p ? p.level : 0, cycle: p ? p.cycle : 0, cycleLevel: p ? p.cycleLevel : 0, starColor: getStarColor() });
   /* 해금 레벨 = 서버 레벨. 받기 전 · 받는 중 · 못 받음이면 null(모름) — 레벨 1 로 치지 않는다(B-1128-2 · 해금 판정은 focus-level.js levelGate) */
   const getFocusLevel = () => (loadOf() === 'ready' ? p.level : null);
+  /* 서버가 받은 누적 시간(정수 시간) — 레벨과 달리 999 에서 멈추지 않아, 2회차에도 오른 것을 알 수 있다(가챠 다시 받기). 모르면 null */
+  const focusHours = () => (loadOf() === 'ready' ? Math.floor(p.totalSec / LEVEL_SEC) : null);
   /* 이름표 · 배지에 그리는 «이번 바퀴» 모양 — 회차가 없으면 null */
   function myFocusShow(){
     if(loadOf() !== 'ready' || !(p.cycle > 0)) return null;
@@ -320,7 +322,7 @@ function createFocusProgress(deps){
   }
 
   return {
-    startFocus, blockStart, progress, isReady, getFocusLevel, myFocusShow, getStarColor, setStarColor, shownTotalSec,
+    startFocus, blockStart, progress, isReady, getFocusLevel, focusHours, myFocusShow, getStarColor, setStarColor, shownTotalSec,
     unsentSec: unsent, addSeconds, focusEnded, flushPending, reload, whenReady, refreshDay, legacyAccrue, onChange,
     STAR_PALETTE, PENDING_KEY,
   };
