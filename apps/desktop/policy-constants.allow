@@ -6,73 +6,73 @@
 # 새 정책 값(상한 · 하루 횟수 · 기간 · 재시도 · 속도 제한 · 최소 버전 · 폴링 간격)은 여기 더하지 말고 운영 설정(SettingKey)으로 만든다.
 # 규칙: docs/LINT.md «tw/policy-constant» · 린트 eslint.config.js · 검사 checks/sim-lint.js
 
-app/parts/account/account.js:REAUTH_PW_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/account/account.js:REAUTH_PW_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/account/auth-barrier.js:READY_TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/account/device-register.js:MAX_ASKS | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/account/license-api.js:DEVICE_NAME_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/account/license-gate.js:INVITE_GRANT_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/account/license-premium.js:FULL_NOTICED_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/account/login-diag.js:LINE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/account/device-register.js:MAX_ASKS | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/account/license-api.js:DEVICE_NAME_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/account/license-gate.js:INVITE_GRANT_MAX | b | 이전 대상 #1285 · 제안 키 `invite.grantMax` · 관리자 지급 한 번 3(서버 InviteQuota.GRANT_RANGE 사본)
+app/parts/account/license-premium.js:FULL_NOTICED_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/account/login-diag.js:LINE_MAX | c | 진단 줄 글자 상한(main.js 가 자르는 길이와 같음)
 app/parts/account/login-diag.js:IDB_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/account/login-diag.js:LONGTASK_WINDOW_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/account/login-diag.js:CONFIRM_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/account/login-diag.js:CONFIRM_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/account/login-flow.js:LEAVE_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/account/login-flow.js:RESTORE_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/account/user-api.js:ME_TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/account/user-name.js:USER_NAME_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/admin/admin-license-bulk.js:LX_NOTE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/account/user-name.js:USER_NAME_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/admin/admin-license-bulk.js:LX_NOTE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/admin/admin-license.js:SEARCH_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/app.js:FRIEND_MAX | b | 이전 대상 #1285 · 제안 키 `social.friendMax` · 친구 상한 100(서버 MAX_FRIENDS 사본)
-app/parts/app.js:DS_IMG_MAX_PANEL | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/app.js:DS_IMG_QUALITY | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/app.js:DS_IMG_MAX_PANEL | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/app.js:DS_IMG_QUALITY | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/app.js:CHAT_BUBBLE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/app.js:CHAR_SLOT_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/app.js:CHAR_SLOT_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/app.js:REMOTE_FLAGS_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/app.js:MIN_APP_VER_WAIT_MS | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/app.js:MIN_APP_VER_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/chat/chat-focus.js:POLL_MS | b | 이전 대상 #1285 · 제안 키 `chat.focusPollSec` · #집중 탭 다시 읽기 60초
-app/parts/chat/chat-focus.js:NAME_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/chat/chat-focus.js:NAME_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/chat/chat-history.js:CHAT_SERVER_KEEP_MS | b | 이전 대상 #1285 · 제안 키 `chat.keepDays` · 서버 보관 3일 사본(설정을 받아 써야 함)
-app/parts/chat/chat-history.js:CHAT_FIRST_LIMIT | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/chat/chat-history.js:CHAT_FIRST_LIMIT | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/chat/chat-history.js:CHAT_KEEP_MAX | b | 이전 대상 #1285 · 제안 키 `chat.keepLines` · 채널마다 300줄(서버 KEEP_LINES 사본)
 app/parts/chat/chat-history.js:FLUSH_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/chat/chat-notice-api.js:MAX_PER_ROOM | b | 이전 대상 #1285 · 제안 키 `chat.noticeMaxPerRoom` · 방마다 공지 20(서버 사본)
-app/parts/chat/chat-notice.js:TEXT_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/chat/chat-notice.js:TEXT_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/chat/chat-rt.js:SAY_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/chat/chat-rt.js:RETRY_TTL_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/chat/chat-rt.js:RETRY_KEEP | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/chat/chat-rt.js:RETRY_KEEP | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/chat/chat-rt.js:CLEAR_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/chat/chat-rt.js:PAGE_LIMIT | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/chat/chat-rt.js:PAGE_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/chat/chat-rt.js:PAGE_LIMIT | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/chat/chat-rt.js:PAGE_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/chat/chat-rt.js:CHATS_TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/chat/chat-rt.js:LIVE_MAX | b | 이전 대상 #1285 · 제안 키 `chat.keepLines` · 방 · 탭마다 300줄(서버 KEEP_LINES 사본)
-app/parts/chat/chat-tabs.js:MAX_EXTRA | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/chat/chat-tabs.js:NAME_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/chat/chat-ui.js:FLY_MAX_LIVE | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/chat/chat-ui.js:CHAT_BADGE_LIMIT | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/chat/chat-ui.js:CHAT_TAB_UNREAD_LIMIT | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/chat/chat-tabs.js:MAX_EXTRA | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/chat/chat-tabs.js:NAME_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/chat/chat-ui.js:FLY_MAX_LIVE | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/chat/chat-ui.js:CHAT_BADGE_LIMIT | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/chat/chat-ui.js:CHAT_TAB_UNREAD_LIMIT | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/chat/chat-ui.js:CHAT_EMOJI_RUN_MAX | b | 이전 대상 #1285 · 제안 키 `chat.spam` · 같은 이모티콘 연달아 3개
 app/parts/chat/chat-ui.js:CHAT_SAME_RUN_MAX | b | 이전 대상 #1285 · 제안 키 `chat.spam` · 같은 내용 연달아 3번
 app/parts/chat/chat-ui.js:CHAT_SAME_COOL_MS | b | 이전 대상 #1285 · 제안 키 `chat.spam` · 같은 내용 다시 보내기까지 10초
-app/parts/chat/chat-ui.js:CHAT_OUT_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/chat/chat-ui.js:CHAT_OUT_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/focus/chal-store.js:TICK_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/focus/chal-store.js:RULE_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/focus/chal-store.js:BOUNDARY_TRIES | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/focus/chal-store.js:RULE_MAX | c | 규칙 줄 수 · 서버 ChallengeGoal.RULE_ROWS_MAX 와 같은 데이터 모델 범위(서버도 c)
+app/parts/focus/chal-store.js:BOUNDARY_TRIES | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/focus/chal-store.js:DAY_MS | c | 단위 환산 불변값
-app/parts/focus/exp-bar.js:EXP_SEC_PER_LEVEL | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/focus/exp-bar.js:EXP_SEC_PER_CELL | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/focus/exp-bar.js:EXP_SEC_PER_LEVEL | c | 레벨 계산식 · 서버 FocusLevel.SECONDS_PER_LEVEL 과 같은 값(바꾸면 모든 레벨이 바뀜 · 서버도 c)
+app/parts/focus/exp-bar.js:EXP_SEC_PER_CELL | c | 경험치 막대 한 칸의 그리기 단위(화면 값)
 app/parts/focus/focus-level.js:MOBILE_MAX_ON_MS | b | 이전 대상 #1285 · 제안 키 `focus.mobileMaxOnHours` · 폰 집중 안전 상한 4시간
-app/parts/focus/focus-level.js:MOBILE_APP_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/focus/focus-level.js:MOBILE_APP_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/focus/focus-level.js:MOBILE_TICK_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/focus/focus-progress.js:SEND_STEP_SEC | b | 이전 대상 #1285 · 제안 키 `focus.sendStepSec` · 집중 시간 올리기 10분마다
 app/parts/focus/focus-progress.js:ROOM_SEND_STEP_SEC | b | 이전 대상 #1285 · 제안 키 `focus.sendStepSec` · 시크릿룸 #집중 1분마다
-app/parts/focus/focus-progress.js:LEVEL_SEC | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/focus/focus-progress.js:LEVEL_SEC | c | 레벨 계산식 · 서버 FocusLevel.SECONDS_PER_LEVEL 과 같은 값(서버도 c)
 app/parts/focus/focus-progress.js:END_MIN_SEC | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/focus/focus-progress.js:DELTA_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/focus/focus-progress.js:DELTA_MAX | c | 서버 FocusProgress.MAX_DELTA_SEC 와 같은 요청 형식 상한(앱 고장 판정 · 서버도 c)
 app/parts/focus/focus-share.js:FOCUS_SHOW_MS | b | 이전 대상 #1285 · 제안 키 `focus.shareSec` · 집중 공유 1분마다
-app/parts/focus/focus-total.js:FOCUS_LEVEL_CAP_HOURS | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/focus/focus-total.js:FOCUS_CYCLE_CAP | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/focus/focus-total.js:FOCUS_LEVEL_CAP_HOURS | c | 레벨 계산식 · 서버 FocusLevel.MAX_LEVEL 과 같은 데이터 모델 범위(바꾸면 저장된 누적의 해석이 바뀜 · 서버도 c)
+app/parts/focus/focus-total.js:FOCUS_CYCLE_CAP | c | 레벨 계산식 · 서버 FocusLevel.MAX_CYCLES 와 같은 데이터 모델 범위(바꾸면 저장된 누적의 해석이 바뀜 · 서버도 c)
 app/parts/focus/gamepad-activity.js:POLL_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/friends/friends-presence-rt.js:PRESENCE_IDS_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/friends/friends-presence-rt.js:PRESENCE_IDS_MAX | b | 이전 대상 #1285 · 제안 키 `social.friendMax` · presenceGet ids 상한 100(친구 상한 사본)
 app/parts/launcher/app-boot.js:PAINT_WAIT_MAX_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/launcher/app-boot.js:CONNECTING_TOAST_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/launcher/click-through-policy.js:PASS_DEBOUNCE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
@@ -85,50 +85,50 @@ app/parts/launcher/click-through-policy.js:FWD_REFIRE_MS | c | 앱 안 동작 �
 app/parts/launcher/click-through-policy.js:FGN_BOUNDS_FRESH_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/launcher/click-through-policy.js:FGN_TRUST_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/launcher/click-through-policy.js:FGN_DEFER_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/launcher/desktop-run.js:UI_REGION_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/launcher/desktop-run.js:UI_REGION_NODE_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/launcher/desktop-run.js:UI_REGION_TOTAL_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/launcher/desktop-run.js:UI_REGION_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/launcher/desktop-run.js:UI_REGION_NODE_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/launcher/desktop-run.js:UI_REGION_TOTAL_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/launcher/frame-pace.js:UI_HOT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/launcher/frame-pace.js:RAF_STALL_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/launcher/heartbeat-policy.js:HIDDEN_FULL_EVERY_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/launcher/heartbeat-policy.js:HIDDEN_FULL_EVERY_MS | c | 앱 안 하트비트 주기(메인 프로세스와 IPC · 서버로 가지 않음)
 app/parts/launcher/hit-map.js:HIT_MAP_STALE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/launcher/hit-shadow.js:LINE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/launcher/hit-shadow.js:LINE_MAX | c | 진단 줄 글자 상한(main.js 가 자르는 길이와 같음)
 app/parts/launcher/hit-shadow.js:BUDGET_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/launcher/hit-shadow.js:BUDGET_WINDOW_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/launcher/launcher-preview.js:LC_THUMB_SETTLE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/launcher/launcher-preview.js:LC_THUMB_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/launcher/launcher-preview.js:LC_THUMB_SIGS_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/launcher/run-rect.js:BAND_MIN | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/launcher/launcher-preview.js:LC_THUMB_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/launcher/launcher-preview.js:LC_THUMB_SIGS_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/launcher/run-rect.js:BAND_MIN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/launcher/settings-panel.js:WIN_PICK_TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/myhome/bookmark.js:BM_TITLE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/myhome/bookmark.js:BM_URL_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/myhome/bookmark.js:BM_IMG_MAX_BYTES | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/myhome/bookmark.js:BM_DRAG_MIN | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/myhome/folder-free.js:MAX_IDS | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/myhome/friend-req-btn.js:REASON_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/myhome/bookmark.js:BM_TITLE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/myhome/bookmark.js:BM_URL_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/myhome/bookmark.js:BM_IMG_MAX_BYTES | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/myhome/bookmark.js:BM_DRAG_MIN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/folder-free.js:MAX_IDS | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/friend-req-btn.js:REASON_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/myhome/friends-sub.js:SUB_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/myhome/gift-save.js:NAME_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/myhome/gift-save.js:NAME_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/myhome/gift-save.js:REVOKE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/myhome/guestbook.js:MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/guestbook.js:MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/myhome/help-tab.js:LOAD_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/myhome/mallang-sent.js:SENT_MAX | b | 이전 대상 #1285 · 제안 키 `gift.limits` · 보낸 기록 30(서버 SENT_KEEP 사본)
-app/parts/myhome/mallang-sent.js:NAME_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/myhome/mallang-sent.js:MSG_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/myhome/mallang-sent.js:URL_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/myhome/mallang.js:MAX_LIVE | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/myhome/mallang.js:REST_MIN | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/myhome/mallang.js:REST_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/myhome/mallang.js:WALL_CLIMB_MAXF | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/myhome/mallang.js:WALL_CLIMB_HUG | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/myhome/mallang.js:MSG_MS | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/myhome/myhome-desktop.js:MHD_X0 | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/myhome/myhome-desktop.js:MHD_Y0 | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/myhome/myhome-edit.js:MAXW | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/myhome/myhome-preset.js:MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/myhome/myhome-preset.js:NAME_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/myhome/mallang-sent.js:NAME_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/myhome/mallang-sent.js:MSG_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/myhome/mallang-sent.js:URL_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/myhome/mallang.js:MAX_LIVE | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/mallang.js:REST_MIN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/mallang.js:REST_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/mallang.js:WALL_CLIMB_MAXF | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/mallang.js:WALL_CLIMB_HUG | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/mallang.js:MSG_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/myhome/myhome-desktop.js:MHD_X0 | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/myhome-desktop.js:MHD_Y0 | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/myhome-edit.js:MAXW | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/myhome-preset.js:MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/myhome-preset.js:NAME_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/myhome/myhome-sticker-layout.js:STICKER_MAX | b | 이전 대상 #1285 · 제안 키 `myhome.limits` · 스티커 5(서버 Sticker.MAX 사본)
-app/parts/myhome/myhome-sticker-rules.js:LINK_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/myhome/scheduler.js:DDAY_CARD_IMG_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/myhome/myhome-sticker-rules.js:LINK_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/myhome/scheduler.js:DDAY_CARD_IMG_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/myhome/seat-friend-req.js:FRIEND_REQ_ARM_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/realtime/rt-hub.js:START_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/realtime/rt-hub.js:RESTART_SPREAD_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
@@ -142,52 +142,52 @@ app/parts/realtime/rt-hub.js:KEEPALIVE_IDLE_MS | c | 앱 안 동작 타이밍(�
 app/parts/room/dice-games.js:DAILY_PLAY_MAX | b | 이전 대상 #1285 · 제안 키 `room.diceDailyMax` · 주사위 놀이 하루 6번
 app/parts/room/floaters.js:MY_PET_ECHO_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/flying-chair.js:FLY_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/room/flying-chair.js:FLY_ANG_MIN | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/room/flying-chair.js:FLY_ANG_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/flying-chair.js:FLY_ANG_MIN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/flying-chair.js:FLY_ANG_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/room/flying-chair.js:FLY_RETURN_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/flying-chair.js:FLY_DIZZY_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/flying-chair.js:FLY_MIN_LEVEL | b | 이전 대상 #1285 · 제안 키 `room.flyMinLevel` · 플라잉체어 해금 레벨 100
 app/parts/room/flying-chair.js:FLY_STREAK_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/flying-chair.js:FLY_COOL_MS | b | 이전 대상 #1285 · 제안 키 `room.flyCoolSec` · 플라잉체어 쉬는 시간 60초
-app/parts/room/hidden-seats.js:REPORT_HIDDEN_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/room/invite-notice.js:NAME_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/room/hidden-seats.js:REPORT_HIDDEN_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/invite-notice.js:NAME_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/room/label-measure.js:REFRESH_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/room/listen-model.js:TITLE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/room/listen-model.js:SEQ_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/room/listen-model.js:TITLE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/room/listen-model.js:SEQ_MAX | c | 같이 듣기 차례 번호 상한(realtime MUSIC_SEQ_MAX 와 같은 형식)
 app/parts/room/listen-model.js:DRIFT_SEC | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/listen-model.js:END_GRACE_SEC | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/room/listen-model.js:MUSIC_POS_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/room/listen-model.js:MUSIC_POS_MAX | c | 곡 위치 상한 24시간(realtime MUSIC_POS_MAX 와 같은 형식)
 app/parts/room/listen-ui.js:TICK_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/overhead.js:ANNOUNCE_MAX_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/room/presence.js:CHAT_TEXT_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/room/presence.js:CHAT_TAB_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/room/presence.js:FLY_COLOR_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/room/presence.js:CHAT_TEXT_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/room/presence.js:CHAT_TAB_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/room/presence.js:FLY_COLOR_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/room/presence.js:AUTO_AWAY_MS | b | 이전 대상 #1285 · 제안 키 `room.autoAwayMin` · 무반응 20분이면 자동 자리비움
 app/parts/room/presence.js:AUTO_AWAY_TICK_IDLE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/presence.js:AUTO_AWAY_TICK_BACK_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/room/recent-rooms.js:MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/room/recent-rooms.js:TITLE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/room/ride-chain.js:RIDE_CHAIN_MAX_HOPS | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/room/ride-measure.js:CIRCUS_FOOT_OFF_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/recent-rooms.js:MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/recent-rooms.js:TITLE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/room/ride-chain.js:RIDE_CHAIN_MAX_HOPS | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/ride-measure.js:CIRCUS_FOOT_OFF_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/room/ride-tuning.js:CIRCUS_PANIC_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/ride-tuning.js:CIRCUS_DIZZY_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/room/ride-tuning.js:RIDE_MAX_STACK | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/ride-tuning.js:RIDE_MAX_STACK | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/room/room-create-ui.js:CAP_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/room-entry.js:ROOM_CONNECTING_TOAST_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/room-entry.js:SECRET_EXPIRY_WARN_DAYS | b | 이전 대상 #1285 · 제안 키 `license.secretExpiryWarnDays` · 시크릿룸 만료 알림 7일 전
 app/parts/room/room-invite-ui.js:ROOM_INVITE_POPUP_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/room/room-lobby-model.js:PER_PAGE | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/room-lobby-model.js:PER_PAGE | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/room/room-lobby-model.js:STALE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/room-lobby-provider.js:LOBBY_TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/room-rt.js:JOIN_TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/room-rt.js:REQ_TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/room-rt.js:LEAVE_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/room-rt.js:EXP_CHECK_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/room/room-rt.js:HELD_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/room-rt.js:HELD_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/room/room-rt.js:HELD_TTL_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/room/room-rt.js:RANDOM_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/room/room-settings.js:TITLE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/room/room-settings.js:HOST_NAME_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/room/room-rt.js:RANDOM_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/room-settings.js:TITLE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/room/room-settings.js:HOST_NAME_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/room/room-settings.js:ROOM_MAX_MIN | a | `room.maxPeople` 범위(서버 키 표와 같은 값)
 app/parts/room/room-settings.js:ROOM_MAX_MAX | a | `room.maxPeople` 범위(서버 키 표와 같은 값)
 app/parts/room/room-sync.js:POKE_FRESH_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
@@ -195,13 +195,14 @@ app/parts/room/room-sync.js:POKE_SKEW_MS | c | 앱 안 동작 타이밍(대기 �
 app/parts/room/room-sync.js:AUTO_EXIT_AFTER_AWAY_MS | b | 이전 대상 #1285 · 제안 키 `room.autoExitHours` · 자동 자리비움 6시간 뒤 퇴장
 app/parts/room/room-sync.js:AUTO_EXIT_WARN_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/room-sync.js:FIRST_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/room/room-sync.js:MAX_RETRY | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/room-sync.js:RETRY_GAP_MS | c | 앱 안 요청 다시 보내기 간격(서버 부하 정책 아님 · 사용자 규칙 아님)
+app/parts/room/room-sync.js:MAX_RETRY | c | 앱 안 요청 다시 보내기 횟수(서버 부하 정책 아님 · 사용자 규칙 아님)
 app/parts/room/roulette.js:ROULETTE_COOL_MS | b | 이전 대상 #1285 · 제안 키 `room.rouletteCoolMs` · 룰렛 연타 방지 3초
 app/parts/room/roulette.js:ROULETTE_FLY_DELAY_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/room/seat-camera.js:PITCH | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/room/seat-camera.js:SIDE_PERSP | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/room/seat-layout.js:ROW_SPAN_MIN | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/room/seat-layout.js:BODY_ROOM | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/room/seat-camera.js:PITCH | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/seat-camera.js:SIDE_PERSP | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/seat-layout.js:ROW_SPAN_MIN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/room/seat-layout.js:BODY_ROOM | c | 3D 자리 배치 여유(화면 값)
 app/parts/room/tricks.js:EGG_WINDOW_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/tricks.js:BONK_FLAT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/tricks.js:BONK_SPRING_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
@@ -209,45 +210,45 @@ app/parts/room/tricks.js:BONK_DIZZY_MS | c | 앱 안 동작 타이밍(대기 · 
 app/parts/room/tricks.js:BONK_DAILY_MAX | b | 이전 대상 #1285 · 제안 키 `room.bonkDailyMax` · 뿅망치 하루 30번
 app/parts/shared/api-client.js:TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/api-client.js:WRITE_TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/api-client.js:BACKOFF_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/api-client.js:RETRY_AFTER_MAX_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/api-client.js:ETAG_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/api-client.js:BACKOFF_MS | b | 이전 대상 #1285 · 제안 키 `api.clientBackoffSec` · 서버 오류 뒤 앱이 쉬는 30초(앱 수천 대의 서버 부하 조절)
+app/parts/shared/api-client.js:RETRY_AFTER_MAX_MS | c | 서버가 준 Retry-After 를 믿는 상한(이상한 값 방어 · 프로토콜 처리)
+app/parts/shared/api-client.js:ETAG_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/api-client.js:PERSIST_LOAD_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/app-version.js:APP_VER_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/shared/app-version.js:APP_VER_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/shared/banned-words.js:BANNED_MAX | a | `room.bannedWords` 줄 수 상한(서버 키 표와 같은 값)
 app/parts/shared/blink-timing.js:FIRST_MIN_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/blink-timing.js:FIRST_SPAN_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/blink-timing.js:SINGLES_MIN | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/shared/blink-timing.js:SINGLES_SPAN | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/blink-timing.js:SINGLES_MIN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/blink-timing.js:SINGLES_SPAN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/blink-timing.js:TRIPLE_STEP_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/blink-timing.js:TRIPLE_TAIL_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/dot-render.js:SWEEP_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/env-diag.js:KB_PER_MB | c | 단위 환산 불변값
-app/parts/shared/env-diag.js:STR_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/shared/env-diag.js:STR_MAX | c | 진단 기록 글자 상한(앱 안)
 app/parts/shared/error-codes.js:REPEAT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/error-codes.js:TOAST_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/error-codes.js:KEEP | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/shared/error-report.js:PART_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/shared/error-codes.js:KEEP | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/error-report.js:PART_MAX | c | 진단 · 오류 기록 글자 상한(앱 안 · IPC 크기)
 app/parts/shared/error-report.js:SAME_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/etag-store.js:MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/etag-store.js:MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/etag-store.js:OPEN_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/font-choice.js:NAME_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/shared/font-choice.js:NAME_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/shared/frame-budget.js:IDLE_AFTER_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/frame-budget.js:RUN_MAX_PR | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/shared/frame-budget.js:LOWEST_PR | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/frame-budget.js:RUN_MAX_PR | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/frame-budget.js:LOWEST_PR | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/frame-budget.js:SLOW_WIN_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/frame-budget.js:SLOW_SHARE | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/shared/frame-budget.js:SLOW_WINDOWS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/shared/frame-budget.js:SLOW_SHARE | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/frame-budget.js:SLOW_WINDOWS | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/front-diag.js:STALE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/front-diag.js:EXE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/shared/front-diag.js:EXE_MAX | c | 진단 기록 개수 상한(앱 안 메모리)
 app/parts/shared/gl-recover.js:WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/glb-idb-cache.js:TOUCH_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/gpu-timer.js:MAX_PENDING | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/gpu-timer.js:MAX_PENDING | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/gpu-timer.js:STALE_POLLS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/gpu-timer.js:NS_PER_MS | c | 단위 환산 불변값
-app/parts/shared/help-site.js:MAX_GROUPS | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/shared/help-site.js:MAX_PAGES | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/shared/help-site.js:MAX_TEXT | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/shared/help-site.js:MAX_GROUPS | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/help-site.js:MAX_PAGES | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/help-site.js:MAX_TEXT | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/shared/input-diag.js:LAG_TICK_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/input-diag.js:LAG_SLOW_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/input-diag.js:LAG_SLEEP_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
@@ -255,14 +256,14 @@ app/parts/shared/input-diag.js:AW_SLOW_MS | c | 앱 안 동작 타이밍(대기 
 app/parts/shared/input-diag.js:REPORT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/input-diag.js:END_GRACE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/input-diag.js:USER_MOVE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/input-diag.js:MAX_LINES | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/input-diag.js:MAX_LINES | c | 진단 기록 줄 수 상한(앱 안 메모리)
 app/parts/shared/leave-flush.js:LEAVE_FLUSH_MAX_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/mac-tooltip.js:DELAY_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/maintenance-gate.js:FLAG_TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/maintenance-gate.js:MESSAGE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/shared/maintenance-gate.js:MESSAGE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/shared/maintenance-gate.js:ACTIVE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/own-image.js:TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/remote-config.js:CACHE_VERSION | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/remote-config.js:CACHE_VERSION | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/remote-config.js:STALE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/remote-config.js:ROOM_LIMIT_MIN | a | `room.limits` 범위(서버 키 표와 같은 값)
 app/parts/shared/remote-config.js:ROOM_LIMIT_MAX | a | `room.limits` 범위(서버 키 표와 같은 값)
@@ -274,39 +275,39 @@ app/parts/shared/remote-config.js:CLAP_DAILY_MIN | a | `guestbook.clapDailyMax` 
 app/parts/shared/remote-config.js:CLAP_DAILY_MAX | a | `guestbook.clapDailyMax` 범위(서버 키 표와 같은 값)
 app/parts/shared/remote-config.js:GIFT_DAILY_MIN | a | `gift.dailySendMax` 범위(서버 키 표와 같은 값)
 app/parts/shared/remote-config.js:GIFT_DAILY_MAX | a | `gift.dailySendMax` 범위(서버 키 표와 같은 값)
-app/parts/shared/remote-config.js:VER_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/shared/remote-config.js:VER_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/shared/remote-config.js:BANNED_WORDS_MAX | a | `room.bannedWords` 줄 수 상한(서버 키 표와 같은 값)
 app/parts/shared/remote-config.js:BANNED_WORD_LEN_MAX | a | `room.bannedWords` 낱말 길이(서버 키 표와 같은 값)
-app/parts/shared/request-id.js:PENDING_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/shared/run-cost-diag.js:LINE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/shared/safe-html.js:LINK_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/shared/safe-html.js:CSS_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/shared/theme-custom.js:DEFAULT_MAX_LUM | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/shared/theme-custom.js:BUBBLE_MIN_LUM | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/request-id.js:PENDING_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/run-cost-diag.js:LINE_MAX | c | 진단 줄 글자 상한(main.js 가 자르는 길이와 같음)
+app/parts/shared/safe-html.js:LINK_MAX | c | 링크 주소 길이 상한(입력 방어 형식)
+app/parts/shared/safe-html.js:CSS_MAX | c | CSS 색 글자 길이(서버 CssColor.MAX 와 같은 형식)
+app/parts/shared/theme-custom.js:DEFAULT_MAX_LUM | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/theme-custom.js:BUBBLE_MIN_LUM | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/toast.js:TOAST_DEFAULT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/toast.js:TOAST_COPY_EXTRA_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/toast.js:HOLD_MAX_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/update-flow.js:VER_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/shared/update-flow.js:VER_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/shared/update-flow.js:MIN_READ_TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/update-flow.js:UPDATE_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/update-flow.js:NOTICE_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/upload-cache.js:FACE_CACHE_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/shared/upload-cache.js:GLB_CACHE_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/shared/upload-cache.js:THUMB_CACHE_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/upload-cache.js:FACE_CACHE_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/upload-cache.js:GLB_CACHE_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/upload-cache.js:THUMB_CACHE_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/visit-ping.js:VISIT_PING_DELAY_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/shared/win-stack.js:CLOSE_ALL_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/shared/win-stack.js:CLOSE_ALL_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/status/bgm-diag.js:HOLD_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/status/bgm-diag.js:PEEK_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/status/bgm-diag.js:FAIL_MIN | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/status/bgm-diag.js:FAIL_MIN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/status/bgm-diag.js:NO_REPLY_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/status/noise.js:NZ_MAX_LAYERS | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/status/noise.js:NZ_MAX_LAYERS | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/status/noise.js:NZ_TICK_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/status/noise.js:NZ_SUSPEND_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/status/playlist-like.js:RETRY_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/status/playlist-like.js:RETRY_MAX | c | 앱 안 요청 다시 보내기 횟수(서버 부하 정책 아님 · 사용자 규칙 아님)
 app/parts/status/playlist.js:PL_MAX | b | 이전 대상 #1285 · 제안 키 `playlist.tracksMax` · 세트마다 곡 20(서버 사본)
-app/parts/status/playlist.js:PL_SETS | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/status/playlist.js:PL_BIO_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/status/playlist.js:PL_TITLE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/status/playlist.js:PL_SETS | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/status/playlist.js:PL_BIO_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/status/playlist.js:PL_TITLE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/status/playlist.js:PL_BOUNDS_POLL_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/status/playlist.js:PL_PLAYING_DEFER_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/status/playlist.js:PL_WATCH_SILENT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
@@ -316,21 +317,21 @@ app/parts/status/seat-state.js:SLEEP_MS | c | 앱 안 동작 타이밍(대기 ·
 app/parts/status/seat-state.js:PET_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/status/seat-state.js:PEN_FOCUS_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/status/status-chip.js:CHIP_METRIC_HOLD_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/status/status-chip.js:SEAT_REGION_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/status/status-chip.js:OTHER_SEAT_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/support/bug-api.js:LIMIT_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/support/bug-board.js:BUG_TITLE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/support/bug-board.js:BUG_BODY_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/support/bug-board.js:BUG_ENV_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/support/bug-board.js:BUG_ANS_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/support/bug-board.js:BUG_DRAFT_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/support/bug-board.js:BUG_SIMILAR_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/support/bug-board.js:BUG_SIMILAR_MIN | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/support/report-api.js:NOTE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/xmas/xmas-api.js:IMAGE_BYTES_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/xmas/xmas-api.js:NOTE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/xmas/xmas-rules.js:TREE_MAX | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/xmas/xmas-rules.js:WORD_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/status/status-chip.js:SEAT_REGION_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/status/status-chip.js:OTHER_SEAT_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/support/bug-api.js:LIMIT_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/support/bug-board.js:BUG_TITLE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/support/bug-board.js:BUG_BODY_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/support/bug-board.js:BUG_ENV_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/support/bug-board.js:BUG_ANS_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/support/bug-board.js:BUG_DRAFT_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/support/bug-board.js:BUG_SIMILAR_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/support/bug-board.js:BUG_SIMILAR_MIN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/support/report-api.js:NOTE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/xmas/xmas-api.js:IMAGE_BYTES_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/xmas/xmas-api.js:NOTE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/xmas/xmas-rules.js:TREE_MAX | c | 트리 자리 수 · 서버 XmasPolicy.TREE_MAX 와 같은 자리 번호 형식(서버도 c)
+app/parts/xmas/xmas-rules.js:WORD_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/xmas/xmas-rules.js:LETTER_DEADLINE_MS | b | 이전 대상 #1285 · 제안 키 `xmas.schedule` · 편지 마감 시각(서버 XmasSchedule 에서 받아야 함)
 app/parts/xmas/xmas-rules.js:EVENT_END_MS | b | 이전 대상 #1285 · 제안 키 `xmas.schedule` · 행사 끝 시각
 app/parts/xmas/xmas-rules.js:LETTERS_VIEW_UNTIL_MS | b | 이전 대상 #1285 · 제안 키 `xmas.schedule` · 편지 열람 끝 시각
@@ -338,12 +339,12 @@ app/parts/xmas/xmas-rules.js:DELIVERY_WINDOW_MS | c | 앱 안 동작 타이밍(�
 app/parts/xmas/xmas-rules.js:READ_JITTER_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/xmas/xmas-rules.js:HANG_COOLDOWN_MS | b | 이전 대상 #1285 · 제안 키 `xmas.schedule` · 장식 바꾸기 간격 5초
 app/parts/xmas/xmas-rules.js:NEAR_DEADLINE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/xmas/xmas-rules.js:LETTER_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/xmas/xmas-rules.js:LETTER_TEXT_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/xmas/xmas-rules.js:SONG_TITLE_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
+app/parts/xmas/xmas-rules.js:LETTER_MAX | b | 이전 대상 #1285 · 제안 키 `xmas.letterMax` · 한 사람 편지 1통
+app/parts/xmas/xmas-rules.js:LETTER_TEXT_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/xmas/xmas-rules.js:SONG_TITLE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/xmas/xmas-rules.js:DAY_MS | c | 단위 · 시간대 환산 불변값
 app/parts/xmas/xmas-rules.js:KST_MS | c | 단위 · 시간대 환산 불변값
-app/parts/xmas/xmas-tree.js:SHRINK_MIN | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
-app/parts/xmas/xmas-window.js:IMG_DATA_MAX | c | 입력칸 · 서버 형식 길이와 맞춘 값(서버 검사가 정본)
-app/parts/xmas/xmas-window.js:FETCH_POOL | c | 앱 안 화면 · 메모리 · 진단 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/xmas/xmas-tree.js:SHRINK_MIN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
+app/parts/xmas/xmas-window.js:IMG_DATA_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/xmas/xmas-window.js:FETCH_POOL | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/xmas/xmas-window.js:TIMER_MAX_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님

@@ -151,6 +151,7 @@ const parseJson = (s) => { try { return JSON.parse(s); } catch (_) { return null
     [R, 'function f(){ const HOLD_MS = 3 * 60 * 1000; return HOLD_MS; }', true],
     [R, '// 하루 상한\nconst SEND_N = 5;', true],
     [R, 'const MIN_APP_VERSION = -1;', true],
+    [R, 'const BAN_DURATION_DAYS = 3; const COOLDOWN_H = 2;', true],
     [R, "const FADE_MS = 300; const ICON_SIZE = 24; const limit = 5; let RETRY_MAX = 3; const NAME_MAX = '12'; const LIMITS = { a: 1 };", false],
     ['app/parts/character/zz-sim-lint.js', 'const DAILY_MAX = 7;', false],
     ['app/parts/room/presence.js', 'const AUTO_AWAY_MS = 1;', false],
@@ -187,6 +188,8 @@ const parseJson = (s) => { try { return JSON.parse(s); } catch (_) { return null
     for (const m of f.messages) if (m.ruleId === PC) { const k = /\(([^)]+)\)/.exec(m.message); if (k) found.add(k[1]); }
   }
   const staleAllow = entries.filter((n) => !found.has(n));
+  const pcBaseline = Object.entries(sup).filter(([, rules]) => rules[PC]).map(([f]) => f);
+  chk(pcBaseline.length === 0, `${PC} 는 기준선(${SUPPRESS})에 올리지 않는다(까닭은 허용 목록에)` + (pcBaseline.length ? ': ' + pcBaseline.join(' · ') : ''));
   chk(found.size > 100, `정책 상수 후보를 정말 모았다(${found.size}개)`);
   chk(staleAllow.length === 0, '목록에 낡은 줄 없음' + (staleAllow.length ? ': ' + staleAllow.slice(0, 5).join(' · ') + '(옮겼거나 지웠으면 그 줄을 지울 것)' : ''));
 

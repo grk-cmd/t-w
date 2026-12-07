@@ -147,15 +147,21 @@ const LAYOUT_WORDS = new Set(['PX', 'W', 'H', 'X', 'Y', 'Z', 'WIDTH', 'HEIGHT', 
   'ANIM', 'ANIMATION', 'FADE', 'DUR', 'DURATION', 'EASE', 'OPACITY', 'ALPHA', 'SCALE', 'ZOOM', 'ANGLE', 'DEG', 'ROT', 'SPEED', 'BLUR',
   'FRAME', 'FRAMES', 'TWEEN', 'TRANSITION', 'SCROLL', 'FONT', 'COL', 'COLS', 'ROWS', 'OFFSET', 'BOUNCE', 'SHAKE', 'FLASH', 'BLINK',
   'HOVER', 'TOOLTIP', 'CAM', 'LERP', 'DPR', 'PIXEL', 'PIXELS', 'VOLUME', 'VOL', 'ZINDEX', 'TOP', 'LEFT', 'RIGHT', 'BOTTOM', 'DEPTH', 'FOV']);
+/* 뜻이 분명한 정책 낱말 — 화면 낱말이 같이 있어도(BAN_DURATION_DAYS · COOLDOWN_H) 정책으로 본다 */
+const POLICY_STRONG = new Set(['LIMIT', 'LIMITS', 'DAILY', 'DAY', 'DAYS', 'HOUR', 'HOURS', 'VERSION', 'TTL', 'RETRY', 'RETRIES',
+  'TRIES', 'ATTEMPT', 'ATTEMPTS', 'QUOTA', 'COOLDOWN', 'THROTTLE', 'EXPIRE', 'EXPIRY', 'KEEP', 'GRACE']);
 const POLICY_COMMENT = /상한|하한|최대|최소|하루|제한|최소 버전|재시도|다시 시도|몇 번|번까지|보관|유효 기간|만료/;
 const POLICY_SKIP_DIR = /^app\/parts\/(character|creator|purikura)\//;   // 3D · 그림 그리기 숫자뿐
 const isNumericExpr = (n) => !!n && (n.type === 'Literal' ? typeof n.value === 'number'
   : n.type === 'UnaryExpression' ? isNumericExpr(n.argument)
   : n.type === 'BinaryExpression' ? isNumericExpr(n.left) && isNumericExpr(n.right) : false);
+let policyAllowCache = null;   // 린트 한 번에 한 번만 읽는다
 const readPolicyAllow = () => {
+  if(policyAllowCache) return policyAllowCache;
   let text = '';
   try { text = fs.readFileSync(POLICY_ALLOW_FILE, 'utf8'); } catch (_) { /* 없으면 빈 목록 — 모두 알린다 */ }
-  return new Set(text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.split('|')[0].trim()));
+  policyAllowCache = new Set(text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.split('|')[0].trim()));
+  return policyAllowCache;
 };
 const POLICY_CONSTANT = {
   meta: { type: 'problem', schema: [{ type: 'object', properties: { all: { type: 'boolean' } }, additionalProperties: false }] },
@@ -170,7 +176,7 @@ const POLICY_CONSTANT = {
         if(node.parent.kind !== 'const' || node.id.type !== 'Identifier' || !/^[A-Z][A-Z0-9_]*$/.test(node.id.name)) return;
         if(!isNumericExpr(node.init)) return;
         const words = node.id.name.split('_');
-        if(words.some((w) => LAYOUT_WORDS.has(w))) return;
+        if(!words.some((w) => POLICY_STRONG.has(w)) && words.some((w) => LAYOUT_WORDS.has(w))) return;
         const decl = node.parent;
         const near = [...source.getCommentsBefore(decl), ...source.getCommentsAfter(decl).filter((c) => c.loc.start.line === decl.loc.end.line)]
           .map((c) => c.value).join(' ');
