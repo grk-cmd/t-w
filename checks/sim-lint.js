@@ -24,7 +24,7 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const CONFIG = 'eslint.config.js';
 const SUPPRESS = 'eslint-suppressions.json';
 const RULES = ['tw/no-timer', 'tw/no-firebase-api', 'tw/ls-key-prefix', 'tw/no-main-require-renderer', 'tw/no-renderer-import-main',
-  'tw/no-firebase-data', 'tw/no-placeholder-store'];
+  'tw/no-firebase-data', 'tw/no-placeholder-store', 'tw/policy-constant'];
 
 /* ── 찾기 ─────────────────────────────────────────────────────────────── */
 const nodePaths = (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean);
@@ -143,6 +143,52 @@ const parseJson = (s) => { try { return JSON.parse(s); } catch (_) { return null
     const ok = !broken.length && (bad ? hit.length > 0 && hit.every((m) => /—/.test(m.message)) : hit.length === 0);
     chk(ok, `${bad ? '빨강' : '통과'} ${rule} · ${file} · ${code.slice(0, 48)}` + (broken.length ? ' — 읽기 오류 ' + broken[0].message : ''));
   }
+
+  /* 정책 상수 — 허용 목록(policy-constants.allow)에 없는 정책 이름 상수는 빨강 · 화면 숫자 · 3D 폴더 · 목록에 있는 것은 통과 */
+  const PC = 'tw/policy-constant';
+  const pcCases = [
+    [R, 'const DAILY_MAX = 7;', true],
+    [R, 'function f(){ const HOLD_MS = 3 * 60 * 1000; return HOLD_MS; }', true],
+    [R, '// 하루 상한\nconst SEND_N = 5;', true],
+    [R, 'const MIN_APP_VERSION = -1;', true],
+    [R, "const FADE_MS = 300; const ICON_SIZE = 24; const limit = 5; let RETRY_MAX = 3; const NAME_MAX = '12'; const LIMITS = { a: 1 };", false],
+    ['app/parts/character/zz-sim-lint.js', 'const DAILY_MAX = 7;', false],
+    ['app/parts/room/presence.js', 'const AUTO_AWAY_MS = 1;', false],
+  ];
+  for (const [file, code, bad] of pcCases) {
+    const [res] = await eslint.lintText(code, { filePath: path.join(DESKTOP, file) });
+    const hit = res.messages.filter((m) => m.ruleId === PC);
+    const broken = res.messages.filter((m) => m.fatal);
+    chk(!broken.length && (bad ? hit.length > 0 : hit.length === 0), `${bad ? '빨강' : '통과'} ${PC} · ${file} · ${code.slice(0, 48).replace(/\n/g, ' ')}` + (broken.length ? ' (읽기 오류 ' + broken[0].message + ')' : ''));
+  }
+
+  /* 허용 목록 — 칸 · 분류 · 까닭 · 낡은 줄. 목록을 무시하고({ all: true }) 지금 코드의 정책 상수를 모두 모아 견준다 */
+  say('2-2절 — 정책 상수 허용 목록(policy-constants.allow)');
+  const allowText = fs.readFileSync(path.join(DESKTOP, 'policy-constants.allow'), 'utf8');
+  const entries = [];
+  const badAllow = [];
+  allowText.split('\n').forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) return;
+    const cols = line.split('|').map((c) => c.trim());
+    if (cols.length !== 3 || cols.some((c) => !c)) { badAllow.push(`${i + 1}줄 칸이 셋이 아님`); return; }
+    const [name, kind, reason] = cols;
+    if (!['a', 'b', 'c'].includes(kind)) badAllow.push(`${i + 1}줄 분류 ${kind}`);
+    if (kind === 'a' && !/`[a-z]+\.[A-Za-z]+(\.[A-Za-z]+)?`/.test(reason)) badAllow.push(`${i + 1}줄 (a) 인데 설정 키(\`키\`)가 없음`);
+    if (kind === 'b' && !/이전 대상 #\d+/.test(reason)) badAllow.push(`${i + 1}줄 (b) 인데 «이전 대상 #이슈» 가 없음`);
+    entries.push(name);
+  });
+  const dup = entries.filter((n, i) => entries.indexOf(n) !== i);
+  chk(badAllow.length === 0, '목록 줄 모양(이름 | a·b·c | 까닭 · a 는 `키` · b 는 이슈)' + (badAllow.length ? ': ' + badAllow.slice(0, 5).join(' · ') : ''));
+  chk(dup.length === 0, '같은 이름이 두 번 없음' + (dup.length ? ': ' + dup.join(' · ') : ''));
+  const all = new eslintMod.ESLint({ cwd: DESKTOP, overrideConfigFile: path.join(DESKTOP, CONFIG), overrideConfig: { rules: { [PC]: ['error', { all: true }] } } });
+  const found = new Set();
+  for (const f of await all.lintFiles(['app/parts/**/*.js'])) {
+    for (const m of f.messages) if (m.ruleId === PC) { const k = /\(([^)]+)\)/.exec(m.message); if (k) found.add(k[1]); }
+  }
+  const staleAllow = entries.filter((n) => !found.has(n));
+  chk(found.size > 100, `정책 상수 후보를 정말 모았다(${found.size}개)`);
+  chk(staleAllow.length === 0, '목록에 낡은 줄 없음' + (staleAllow.length ? ': ' + staleAllow.slice(0, 5).join(' · ') + '(옮겼거나 지웠으면 그 줄을 지울 것)' : ''));
 
   /* ── 3절: 기준선 ratchet ──────────────────────────────────────────────── */
   say('3절 — 기준선 ratchet(임시 폴더)');

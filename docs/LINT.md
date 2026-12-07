@@ -15,6 +15,7 @@
 | `tw/no-renderer-import-main` | 렌더러가 `require` 를 부르기 · Node · Electron 모듈 가져오기 · `app/` 밖 메인 쪽 파일 가져오기 | 메인의 기능은 preload 가 내놓은 `window.…` 와 IPC 로 부른다 | `app/**` |
 | `tw/no-firebase-data` | Firebase DB · Storage SDK 함수를 새로 가져오기 · 새로 부르기 | 서버 API(도메인 `…-api.js`)로 만든다 | `app/parts/**` |
 | `tw/no-placeholder-store` | 저장 · 보내기 함수(`setItem` · `_lsSet` · `lsSet` · `emit` · `request`(realtime) · `save…` · `send…` · `post…` · `put…` · `patch…` · `upload…` · `commit…` · `write…` · `update…`) 인자에 이름 placeholder(`TwPersonName.shown()` · `getDisplayName()` · `NO_NAME` · `'이름 없음'`) | 이름 그대로(없으면 `''`)를 싣고, placeholder 는 그릴 때만 만든다 | `app/parts/**` |
+| `tw/policy-constant` | 정책 값을 코드 상수로 두기: `const 대문자_이름 = 숫자식` 중 이름 마디(`LIMIT` · `MAX` · `MIN` · `DAILY` · `MS` · `SEC` · `VERSION` · `TTL` · `RETRY` · `GRACE` · `TIMEOUT` · `INTERVAL` …)나 바로 붙은 주석(상한 · 최대 · 하루 · 제한 · 재시도 · 보관 …)이 정책을 가리키는 것 | 서버 운영 설정(`SettingKey` · 기본값 + 범위)을 만들고 `shared/remote-config` 로 받는다 | `app/parts/**` (`character/` · `creator/` · `purikura/` 와 화면 · 움직임 이름은 뺀다 · 아래 «정책 상수») |
 
 ## 돌리기
 
@@ -25,7 +26,7 @@ npm run lint:baseline # 까닭이 있는 새 위반을 기준선에 올린다 �
 node checks/run.js sim-lint
 ```
 
-`sim-lint` 는 세 가지를 본다: ① 저장소를 돌려 기준선 밖 위반 0 · 기준선에 낡은 줄 없음 ② 규칙마다 나쁜 예는 빨강 · 좋은 예는 통과 ③ 기준선이 «늘면 빨강 · 줄면 prune 하라고 빨강» 으로 도는지.
+`sim-lint` 는 네 가지를 본다: ① 저장소를 돌려 기준선 밖 위반 0 · 기준선에 낡은 줄 없음 ② 규칙마다 나쁜 예는 빨강 · 좋은 예는 통과 ②-2 정책 상수 허용 목록의 줄 모양 · 낡은 줄 ③ 기준선이 «늘면 빨강 · 줄면 prune 하라고 빨강» 으로 도는지.
 
 ## 기준선 줄이기
 
@@ -42,3 +43,13 @@ node checks/run.js sim-lint
 3. 먼저 `npm run lint` 로 실제 코드에서 몇 곳을 잡는지 세 보고, 엉뚱한 곳을 잡으면 선택자나 대상 파일을 좁힌다.
 4. `npm run lint:baseline` 으로 지금 있는 것을 얼린다.
 5. `checks/sim-lint.js` 의 `RULES` 와 2절 mutation test 에 나쁜 예 · 좋은 예를 더한다.
+
+## 정책 상수 (`tw/policy-constant`)
+
+상한 · 하루 횟수 · 기간 · 보관 · 재시도 · 속도 제한 · 최소 버전 · 폴링 간격은 **정책 값**이다. 앱 코드 상수로 두면 바꿀 때마다 앱을 다시 내야 한다. 서버 운영 설정(`SettingKey` · 기본값과 범위 · 웹 관리자에서 고침)으로 만들고 `shared/remote-config` 로 받는다. 서버 값의 사본(친구 상한 · 보관 줄 수 등)도 같은 규칙이다.
+
+- 잡는 것: `const` 로 선언한 대문자 이름(`X_Y`)에 숫자식(`5` · `-1` · `20 * 60 * 1000`)을 넣은 것 중, 이름 마디가 정책 낱말(`LIMIT` · `CAP` · `MAX` · `MIN` · `DAILY` · `DAY(S)` · `PER` · `VERSION` · `VER` · `TTL` · `KEEP` · `RETRY` · `RETRIES` · `TRIES` · `ATTEMPT(S)` · `QUOTA` · `GRACE` · `TIMEOUT` · `INTERVAL` · `POLL` · `PERIOD` · `COOLDOWN` · `THROTTLE` · `EXPIRE` · `STALE` · `MS` · `SEC` · `HOUR(S)` · `WAIT` · `DELAY` · `WINDOW` · `IDLE`)이거나 선언 바로 위 · 같은 줄 주석에 «상한 · 하한 · 최대 · 최소 · 하루 · 제한 · 재시도 · 다시 시도 · 몇 번 · 번까지 · 보관 · 유효 기간 · 만료» 가 있는 것. 함수 안 상수도 본다.
+- 빼는 것(정책이 아님): 이름 마디에 화면 · 움직임 낱말(`PX` · `W` · `H` · `X` · `Y` · `SIZE` · `GAP` · `PAD` · `FPS` · `ANIM` · `FADE` · `DUR` · `EASE` · `SCALE` · `ZOOM` · `SPEED` · `FRAME` · `SCROLL` · `FONT` · `OFFSET` · `CAM` · `VOLUME` …)이 있는 것, 3D · 그림 폴더(`app/parts/character/` · `creator/` · `purikura/`), `let` · 소문자 이름 · 글자 · 객체 값.
+- 지금 있는 것은 `apps/desktop/policy-constants.allow` 에 «`파일:이름` | 분류 | 까닭» 으로 둔다. 분류 `a` = 서버 설정 키의 범위 · 기본값과 같은 값(까닭에 `` `키` ``), `b` = 옮길 정책 상수(«이전 대상 #이슈» · 지금 백로그 #1285), `c` = 앱 안 타이밍 · 화면 · 형식 값. 이 파일은 기준선(`eslint-suppressions.json`)과 따로다: 까닭을 줄마다 남기려고.
+- 새로 잡히면: 정책 값이면 목록에 더하지 말고 서버 설정 키부터 만든다(서버 PR → 앱이 `remote-config` 로 받기). 정책이 아니면(앱 안 기다림 · 화면 값) 이름에서 정책 낱말을 빼거나 «`파일:이름` | c | 까닭» 을 더하고 PR «왜» 에 까닭을 적는다. 컨펌자가 `c` 까닭이 맞는지 본다.
+- 옮겼으면 그 줄을 지운다. 남기면 `sim-lint` 2-2절이 «낡은 줄» 로 빨갛게 한다.
