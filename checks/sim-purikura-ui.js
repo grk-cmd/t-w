@@ -9,23 +9,19 @@
           키 · 무대 루프 · BGM(듣던 플레이리스트 재우기 → 닫으면 되살리기) · 닫으면 듣기를 끊고 자리를 놓음 · 세는 중엔 못 닫음
    ・4절: 세션 콜백 — onPeers · onMeta · onPeerEvent · onShot · onSlots · onFrames · onRefused 가 창이 닫혀 있어도 안 터진다
    ・4-2절: 서버 소식 — 자리가 바뀌면 다시 그림 · 자리를 잃으면 한 번만 안내 · 방장 일 거절은 E-PK-04 · 프레임 거절은 E-PK-05 · 촬영 시작 실패는 까닭마다(정원 닫힘은 안내만 · 나머지 E-PK-03)
-   ・5절: app.js 배선 — 정의는 모듈에만 · createPurikuraUi 는 원래 자리(세션 입구 _purikura 뒤 · 🎟️ 하루 횟수 앞) · 세션 입구는 세션 포트 하나 ·
-          Firebase 경로(pk*)가 화면 · app.js 에 없다 · 부르는 곳은 purikuraUi.이름 · deps 모양 · html 순서 · 전역 이름
-   [실행] purikura-ui.js · purikura-net.js · ps1-dither.js · app.js · chat-window.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   ・(5절 걷음) app.js 배선 · deps 모양 · html 싣는 순서 · 전역 이름 글자 대조 · smoke 가 html 차례대로 싣고 app.js 를 돌린다 · sim-global-names · 화면의 Firebase 호출은 린트 tw/no-firebase-api · tw/no-firebase-data
+   [실행] node checks/run.js sim-purikura-ui */
 'use strict';
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const vm = require('vm');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['purikura-ui.js', 'purikura-net.js', 'purikura-rt.js', 'ps1-dither.js', 'safe-html.js', 'app.js', 'desk-companion-prototype.html', 'chat-window.js', 'myhome-hooks.js', 'win-bgm.js', 'bgm-hush.js'];
+const need = ['purikura-ui.js', 'purikura-net.js', 'purikura-rt.js', 'ps1-dither.js', 'safe-html.js', 'myhome-hooks.js', 'win-bgm.js', 'bgm-hush.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['purikura-ui.js'], NET = SRC['purikura-net.js'];
-const CW = SRC['chat-window.js'];   // 💬 대화창 배선(📷 버튼)은 chat-window.js 로 옮겼다(앱 FSD 14번)
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+const MOD = SRC['purikura-ui.js'], NET = SRC['purikura-net.js'];
 const flush = async (n = 8) => { for(let i = 0; i < n; i++) await new Promise(r => setImmediate(r)); };
 
 /* ── 무엇이든 받는 가짜 — THREE · 캔버스 · 모르는 DOM 칸. 읽으면 또 가짜, 부르면 또 가짜, 숫자로 쓰면 0 ── */
@@ -287,50 +283,6 @@ await sec('── 4-2. 서버 시각을 모르면 컷을 열지 않는다', asyn
   const bad = MOD.replace("const t = pk ? pk.serverNow() : null;", "const t = pk ? (pk.serverNow() === null ? Date.now() : pk.serverNow()) : Date.now();");
   const rb = bad === MOD ? null : await press(bad);
   chk(rb && rb.cuts.length === 1, 'mutation test: 시각을 모를 때 기기 시계로 대신하게 되돌리면 4-2절이 빨강');
-});
-
-await sec('── 5. app.js 배선', () => {
-  const code = strip(APP);
-  chk(!/function (openPurikura|closePurikura|_pk[A-Z]\w*|_pkd[A-Z]\w*)\(|\bconst (PK|PKD|PK_[A-Z_]+)\s*=|\blet _pk\w+\s*=\s*null/.test(code.replace(/let _pkSession = null;/, '')),
-    '스티커사진 창 정의는 app.js 에 없다(모듈에만 — 세션 입구 _purikura · _pkSession 만 남음)');
-  chk(/function _purikura\(\)/.test(APP) && /async function openPurikura\(\)/.test(MOD) && /function closePurikura\(force\)/.test(MOD) && /window\.TwPurikuraUi = api/.test(MOD),
-    '세션 입구는 app.js · 화면은 모듈 · window.TwPurikuraUi');
-  chk((code.match(/TwPurikuraUi\.createPurikuraUi\(/g) || []).length === 1, 'createPurikuraUi 는 한 곳');
-  const iMk = APP.indexOf('TwPurikuraUi.createPurikuraUi('), iEntry = APP.indexOf('function _purikura()'), iNext = APP.indexOf('/* ═══ 🔫 러시안룰렛');
-  chk(iEntry > 0 && iMk > iEntry && iNext > iMk, '원래 자리 — 세션 입구(_purikura) 뒤 · 🔫 러시안룰렛 앞');
-  const entry = (APP.match(/function _purikura\(\)\{[\s\S]*?\n\}/) || [''])[0];
-  chk(/TwPurikuraRt\.createPhotoSession\(\{/.test(entry) && /hub: TwRtHub\.store, api: TwApi\.authed, P: Purikura/.test(entry) && /p\.serverNow\(\)/.test(entry), '세션 입구 — 세션 포트 하나(realtime 연결 · 로그인 API · 순수 계산) · 서버 시각은 방 포트 시계');
-  chk(!/makeSession|firebaseAPI|pkGet|pkOnValue/.test(entry) && !/Purikura\.makeSession|firebaseAPI\.pk(?!UploadFrame)/.test(APP), '  Firebase 경로(makeSession · pk*)가 app.js 에 없다');
-  chk(/onPeers: p => \{ purikuraUi\.onPeers\(p\); \}/.test(entry) && /onMeta : m => \{ purikuraUi\.onMeta\(m\); \}/.test(entry)
-    && /onEvent: \(slot, ev\) => \{ purikuraUi\.onPeerEvent\(slot, ev\); \}/.test(entry) && /onShot : s => \{ purikuraUi\.onShot\(s\); \}/.test(entry)
-    && /onSlots: o => \{ purikuraUi\.onSlots\(o\); \}/.test(entry) && /onFrames: o => \{ purikuraUi\.onFrames\(o\); \}/.test(entry) && /onRefused: o => \{ purikuraUi\.onRefused\(o\); \}/.test(entry) && /onLateStart: \(\) => \{ purikuraUi\.onLateStart\(\); \}/.test(entry),
-    '세션 콜백 여덟이 모듈로 들어간다');
-  chk(/try\{ if\(purikuraUi\.isOpen\(\)\) return; \}catch\(_\)\{\}/.test(code) && /try\{ await purikuraUi\.open\(\); \}/.test(strip(CW))
-    && /if\(purikuraUi\.isOpen\(\)\)\{\s*if\(purikuraUi\.phase\(\) === 'shooting'\)[^\n]*\n\s*else if\(purikuraUi\.close\(true\)\)/.test(code),
-    '부르는 곳 — 때리기 조준 키 · 📷 버튼(chat-window.js) · 회사원 모드 켜기');
-  const off = (APP.match(/const PURIKURA_UI_OFF = \{([\s\S]*?)\};/) || [])[1] || '';
-  const used = [...new Set((code.match(/purikuraUi\.(\w+)/g) || []).map(s => s.split('.')[1]))];
-  chk(!/\bPURIKURA_UI_OFF\b/.test(APP), '빈 껍데기 PURIKURA_UI_OFF 없음 — 모듈은 늘 싣는다(가드 걷기 3차)');
-  const call = (APP.match(/TwPurikuraUi\.createPurikuraUi\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = call.split('\n').map(s => s.trim()).filter(Boolean);
-  chk(deps.length === 27 && deps.every(l => /^\w+: (\(\)=>|\(\.\.\.a\)=>|v=>\{ (_\w+|plMod\.st\.\w+) = v; \},$|[A-Z_]+,$)|^seats,$/.test(l)),
-    'deps 27개 — 함수는 화살표로 감싼다(부를 때 찾게) · 값은 상수만 (' + deps.length + ')');
-  chk(/myCode: \(\)=>TwRoomRt\.store\.myCode\(\),/.test(call) && !/getMyUserId|getDisplayName/.test(call), '내 코드는 방 포트의 연결의 나(myCode) — 옛 getMyUserId · getDisplayName 은 안 받는다');
-  chk(/plPlaying: \(\)=>plMod\.st\.playing,/.test(call) && /setPlPlaying: v=>\{ plMod\.st\.playing = v; \},/.test(call) && /officeMode: \(\)=>officeMode,/.test(call),
-    '다시 대입되는 let(officeMode · _plPlaying — playlist.js 상태 묶음 plMod.st.playing)은 읽는 함수로 · 쓰기는 setPlPlaying');
-  chk(['presence: ()=>Presence', 'spineAxis: ()=>SPINE_AXIS', 'headAxis: ()=>HEAD_AXIS', 'handRest: ()=>HAND_REST', 'shakeArmDroop: ()=>SHAKE_ARM_DROOP'].every(s => call.indexOf(s) >= 0)
-    && ['const Presence', 'const SPINE_AXIS', 'const HAND_REST', 'const SHAKE_ARM_DROOP'].every(s => APP.indexOf(s) > iMk),
-    '이 줄보다 뒤에 선언되는 const(Presence · 리그 상수 넷)는 읽는 함수로 — 만들 때 읽으면 TDZ');
-  const m = strip(MOD);
-  chk(!/[^.\w]officeMode\)/.test(m) && !/!!_plPlaying;/.test(m) && !/_plPlaying = (true|false)/.test(m) && !/Presence\.roomCode/.test(m) && !/SPINE_AXIS\*|HEAD_AXIS\*|: HAND_REST,|SHAKE_ARM_DROOP,/.test(m),
-    '모듈 본문은 읽는 함수만 부른다(값으로 쓰면 함수가 늘 참이 된다)');
-  const at = (f) => { const m = HTML.match(new RegExp('<script src="parts/(?:purikura/)?' + f.replace('.', '\\.') + '"></script>')); return m ? m.index : -1; };   // 📂 purikura/ 폴더로 옮겼다(구조 정리 3단계) — 예전 자리도 받는다
-  const iU = at('purikura-ui.js'), iN = at('purikura-net.js'), iR = at('purikura-rt.js'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iN > 0 && iU > iN && iU < iA, 'html — purikura-ui.js 를 purikura-net.js 뒤 · app.js 앞에 싣는다');
-  chk(iR > iN && iR < iA, 'html — purikura-rt.js 를 purikura-net.js 뒤 · app.js 앞에 싣는다');
-  chk(!/firebaseAPI\.(?!pkUploadFrame\()\w+/.test(m) && !/\bpk(?:OnValue|Update|Get|Set|Remove|Transaction)\(|\.peek\(|adoptSlots/.test(m), '화면(purikura-ui.js)에 Firebase 경로가 없다 — 남은 것은 프레임 Storage 올리기(pkUploadFrame)뿐 · peek · adoptSlots 도 없다');
-  /* #103 교훈 — 크로미움 내장 전역(Scheduler 등)과 겹치면 typeof 가드가 늘 통과한다. 접두사로 피한다(헤드리스 크로미움에서 typeof 확인) */
-  chk(/^Tw[A-Z]/.test('TwPurikuraUi') && !/window\.(Purikura|PurikuraUi)\s*=/.test(MOD), '전역 이름은 Tw 접두사 — 내장 전역 · 통신 계층(window.Purikura)과 안 겹침');
 });
 
 say('');

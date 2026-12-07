@@ -3,7 +3,7 @@
      따로 한 벌씩 들고 있었다. 한 곳으로 모았으니 두 화면이 이 규칙 하나를 쓰는지 · 옛 두 벌과 같은 값을 내는지(도감 동작 무변경)를 본다.
    ・1절: 실제 호출 — 쪽 수(0개 · 딱 맞음 · 하나 넘침 · 음수) · 쪽 번호(없는 쪽 · NaN · undefined · null · 무한 · 음수 · 소수)
    ・2절: 옛 두 벌과 같은 값 — 실제로 들어오는 입력(정수 쪽 · 소수 · 이상한 값 × 칸 0~60 × 쪽 크기 12 · 16)
-   ・3절: 배선 — html · smoke 가 두 모듈보다 먼저 싣는다 · 두 모듈이 TwPaging 을 받아 그대로 내놓는다 · 전역 이름
+   ・3절: 배선 · 두 모듈이 TwPaging 을 받아 그대로 내놓는다(돌려 본다)
    ・4절: mutation test — 규칙 · 배선을 하나씩 깨면 빨강 */
 'use strict';
 const fs = require('fs');
@@ -68,21 +68,12 @@ chk(dG === 0, '도감 옛 규칙과 ' + total + '개 입력에서 같다(도감 
 
 console.log('\n=== 3. 배선 ===');
 const wire = (html, smoke, wd, ga) => {
-  const order = [...html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map(m => m[1]);
-  const iS = order.indexOf('shared/paging.js'), iW = order.indexOf('character/wardrobe-paging.js'), iG = order.indexOf('character/gacha-album.js');
-  const sS = smoke.indexOf("PRELOAD.push('paging.js')"), sW = smoke.indexOf("PRELOAD.push('wardrobe-paging.js')"), sG = smoke.indexOf("PRELOAD.push('gacha-album.js')");
   let same = false;
   try{ const W = loadUser(wd, P), G = loadUser(ga, P); same = W.pageCount === P.pageCount && W.clampPage === P.clampPage && G.pageCount === P.pageCount && G.clampPage === P.clampPage; }catch(_){ same = false; }
-  const takes = (s) => /const paging = TwPaging;/.test(s) && !/function (pageCount|clampPage)\b/.test(s);
   return [
-    [iS >= 0 && iW > iS && iG > iS, 'html — paging.js 를 wardrobe-paging.js · gacha-album.js 보다 먼저 싣는다'],
-    [sS > 0 && sW > sS && sG > sS, 'smoke PRELOAD — 두 모듈보다 먼저'],
-    [/window\.TwPaging = api;/.test(SRC_W) && /module\.exports = api;/.test(SRC_W), '전역 이름 TwPaging · module.exports'],
-    [takes(wd) && takes(ga), '두 모듈이 TwPaging 을 받는다 — 쪽 수 · 쪽 번호 바로잡기를 다시 쓰지 않음'],
     [same, '두 모듈이 내놓는 pageCount · clampPage 는 공용 것 그대로(부르는 곳 gacha.js · wardrobe.js · sim 이 안 깨짐)'],
   ];
 };
-let SRC_W = SRC;
 wire(HTML, SMOKE, WD, GA).forEach(([ok, msg]) => chk(ok, msg));
 
 console.log('\n=== 4. mutation test ===');
@@ -102,21 +93,15 @@ BREAKS.forEach(([name, from, to]) => {
   chk(caught, '  ' + name + ' → 빨강');
 });
 const WIRE_BREAKS = [
-  ['html 줄 빠짐', { h: (h) => h.replace('<script src="parts/shared/paging.js"></script>', '') }],
-  ['html 에서 gacha-album.js 뒤로', { h: (h) => h.replace('<script src="parts/shared/paging.js"></script>', '').replace('<script src="parts/character/gacha-album.js"></script>', '<script src="parts/character/gacha-album.js"></script><script src="parts/shared/paging.js"></script>') }],
-  ['smoke PRELOAD 빠짐', { s: (s) => s.replace("PRELOAD.push('paging.js')", '') }],
-  ['전역 이름 안 걺', { m: (m) => m.replace('window.TwPaging = api;', '') }],
   ['꾸미기 창이 쪽 수를 다시 씀', { wd: (w) => w.replace('const pageCount = paging.pageCount;', 'function pageCount(n, size){ return Math.max(1, Math.ceil(n / size)); }') }],
   ['도감이 쪽 번호 바로잡기를 다시 씀', { ga: (g) => g.replace('const clampPage = paging.clampPage;', 'function clampPage(page, n, size){ return Math.min(pageCount(n, size) - 1, Math.max(0, page | 0)); }') }],
   ['도감이 공용 것을 안 내놓음', { ga: (g) => g.replace('const clampPage = paging.clampPage;', 'const clampPage = (page, n, size) => paging.clampPage(page, n, size);') }],
 ];
 WIRE_BREAKS.forEach(([name, f]) => {
   const h = f.h ? f.h(HTML) : HTML, s = f.s ? f.s(SMOKE) : SMOKE, wd = f.wd ? f.wd(WD) : WD, ga = f.ga ? f.ga(GA) : GA;
-  SRC_W = f.m ? f.m(SRC) : SRC;
-  const changed = h !== HTML || s !== SMOKE || wd !== WD || ga !== GA || SRC_W !== SRC;
+  const changed = h !== HTML || s !== SMOKE || wd !== WD || ga !== GA;
   chk(changed && wire(h, s, wd, ga).some(([ok]) => !ok), '  ' + name + ' → 빨강' + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 });
-SRC_W = SRC;
 
 if(fail){ console.log('✗ 실패 ' + fail + '건'); process.exit(1); }
 console.log('전부 통과 ✅');

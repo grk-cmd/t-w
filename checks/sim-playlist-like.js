@@ -5,7 +5,7 @@
    ・1절: 화면 모양(view) · 프리셋 번호 — 입력 → 출력 · 경계(범위 밖 · 내 것 · 못 읽음 · 누르는 중)
    ・2절: 서버 모듈 + 규칙 — 누르기 · 두 번째는 막힘 · 내 것 · 동시에 누름 다시 하기 · 남이 count 만 올리기 · 남의 이름으로 누르기 · 지우기 · 읽기 권한
    ・3절: 서랍 화면 — 수만 · 열고 닫기(Esc · 바깥) · 보냈어요로 잠김 · 같은 프리셋은 다시 안 읽음 · 닫힌 창은 안 읽음 · 실패 안내
-   ・4절: 연결 — html 순서 · app.js · firebase-init.js · 에러 번호
+   ・(4절 걷음) 연결 글자 대조. html 싣는 순서 · 만드는 차례는 smoke 가 실어 보고, 에러 번호가 표에 있는지는 sim-error-codes 3절, 도메인 모듈의 firebaseAPI 는 린트 tw/no-firebase-api 가 본다
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -15,8 +15,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (...c) => { for (const f of c) for (const p of [f, 'app/parts/' + f, path.join('apps', 'desktop', 'app', 'parts', f), path.basename(f)]) if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8'); return null; };
 const SRC = {
-  mod: read('status/playlist-like.js'), ui: read('status/playlist-like-ui.js'), ws: read('shared/win-stack.js'), app: read('app.js'), fi: read('firebase-init.js'),
-  html: read('desk-companion-prototype.html', '../desk-companion-prototype.html'), codes: read('shared/error-codes.js'),
+  mod: read('status/playlist-like.js'), ui: read('status/playlist-like-ui.js'), ws: read('shared/win-stack.js'),
   rules: read('firebase-database-rules.json', '../firebase-database-rules.json', path.join('firebase', 'firebase-database-rules.json')),
 };
 for (const [k, v] of Object.entries(SRC)) if (!v) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
@@ -210,25 +209,6 @@ async function judge(src){
   return r;
 }
 
-function wire(S){
-  const out = []; const w = (ok, m) => out.push([!!ok, m]);
-  const H = S.html.replace(/<!--[\s\S]*?-->/g, ' ');
-  const at = (f) => H.indexOf('<script src="parts/' + f + '"');
-  w(at('status/playlist-like.js') > 0 && at('status/playlist-like-ui.js') > at('status/playlist-like.js') && at('status/playlist.js') > at('status/playlist-like-ui.js') && at('app.js') > at('status/playlist.js') && H.indexOf('<script type="module" src="parts/firebase-init.js"') > 0,
-    'html — playlist-like.js → playlist-like-ui.js → playlist.js → app.js (서버 연결은 type=module 이라 늦게)');
-  w(/id="myPlLikeRow"[^>]*>[\s\S]*?id="myPlLikeCnt"[\s\S]*?id="myPlReact"/.test(H) && /<div id="myPlLikeDrawer" class="plLikeDrawer"[\s\S]*?id="myPlLikeBtn"[\s\S]*?누가 눌렀는지는 안 보여요[\s\S]*?id="myPlLikeDrawerCnt"/.test(H)
-    && H.indexOf('id="myPlLikeDrawer"') > H.indexOf('<div id="myPlaylistBox"') && H.indexOf('id="myPlLikeDrawer"') < H.indexOf('id="myPlSetBar"') && !/익명/.test(H.slice(H.indexOf('id="myPlLikeDrawer"'), H.indexOf('id="myPlSetBar"'))),
-    '  반응 줄은 소개칸 안 · 서랍은 플레이리스트 창의 자식(끌면 따라온다) · 익명 체크 없음');
-  w(/#myPlaylistBox\.mini #myPlLikeRow,#myPlaylistBox\.mini #myPlLikeDrawer\{display:none !important;\}/.test(S.html) && /\.plLikeDrawer\.left\{left:auto;right:calc\(100% \+ 4px\);\}/.test(S.html), '  접으면 숨김 · 자리가 없으면 왼쪽');
-  w(/const plLikeUi = TwPlaylistLikeUi\.createPlaylistLikeUi\(\{ likeRules: TwPlaylistLike, net: \(\)=>TwServerFeatures\.noServer\('playlistLike'\),/.test(S.app) && S.app.indexOf('const plLikeUi = ') < S.app.indexOf('const plMod = TwPlaylist.createPlaylist(') && /\n  playlistLikeUi: plLikeUi,\n\}\);/.test(S.app),
-    'app.js — 반응 칸을 플레이리스트보다 먼저 만들어 넘긴다 · 서버 경로가 생길 때까지 net 은 TwServerFeatures.noServer(#1100)');
-  /* 0.13 은 Firebase DB 쓰기를 잠갔다 — 서버 길이 생길 때까지 firebase-init 에 반응 통로를 잇지 않고 서버 기능 표로 입구를 닫는다(shared/server-features.js) */
-  w(!/createPlaylistLikeNet/.test(S.fi) && /enabled: \(\)=>TwServerFeatures\.on\('playlistLike'\)/.test(S.app), 'firebase-init.js 에 반응 통로가 없고(0.13) · app.js 가 서버 기능 표로 입구를 닫는다');
-  w(/'E-SYS-04': \{ msg: '[^']+', where: 'status\/playlist-like-ui\.js/.test(S.codes), '에러 번호 E-SYS-04 가 표에 있다');
-  w(!/firebaseAPI|document\.|window\.(?!TwPlaylistLike)/.test(S.mod.replace(/\/\*[\s\S]*?\*\//g, '').replace(/if\(typeof window[^\n]*\n/, '')), 'playlist-like.js 는 DOM · firebaseAPI 를 모른다(규칙 · provider 만)');
-  return out;
-}
-
 (async () => {
   say('── 1 ~ 3. 화면 모양 · 서버 모듈 + 규칙 · 서랍 (진짜 모듈 · 진짜 규칙을 돌린다)');
   const R = await judge(SRC);
@@ -256,9 +236,6 @@ function wire(S){
   chk(R.switchCloses, '  다른 사람 목록으로 넘어가면 서랍이 닫히고 듣기도 걷는다');
   chk(R.err, '  보내기 실패는 E-SYS-04');
   chk(R.failRow, '  내 수를 못 읽으면 줄을 숨긴다(0 으로 그리지 않는다 — 실패 ≠ 없음)');
-
-  say('── 4. 연결');
-  wire(SRC).forEach(([ok, m]) => chk(ok, m));
 
   say('── 5. mutation test');
   const R0 = JSON.parse(SRC.rules);
