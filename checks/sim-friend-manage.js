@@ -23,11 +23,10 @@
      §2 런타임 — 자리가 1칸일 때 3건을 일괄 수락하면 정말 1건만 들어가는가,
         그리고 **일부러 옛날 방식으로 망가뜨리면 이 검사가 잡는가**
 
-   ⚠ 이 검사는 **클라이언트만** 본다. 상한을 서버가 강제하는지는 별개다
-     (firebase-database-rules.json 을 받으면 그쪽도 같이 볼 것).
+   ⚠ 이 검사는 **클라이언트만** 본다. 상한을 서버가 강제하는지는 서버 저장소 시험이 본다.
+     (옛 0.12 규칙 sentFriendRequests · friendRequests 를 보던 §1-B 줄은 #1221 에서 걷었다)
    ⚠ smoke.js 의 스텁을 빌려 쓴다 — 같은 폴더에 있어야 한다. */
 'use strict';
-const { stripReadGate } = require('./sim-rules-src.js');   // 옛 앱 읽기 막기 조건을 걷고 본다(개정 375)
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs'), vm = require('vm');
 
@@ -126,23 +125,8 @@ say('');
      존재 확인(isFriendRequestAlive)이 따로 있는 것이다 — 그 존재도 아래에서 확인한다. */
 say('· §1-B 미러 정합성 — 한 사실을 두 곳에 적는 값이 어긋나지 않는가');
 
-const RULES = fs.existsSync('firebase-database-rules.json')
-  ? stripReadGate(fs.readFileSync('firebase-database-rules.json', 'utf8')) : null;
-chk(!!RULES, 'firebase-database-rules.json 이 있다 (없으면 미러 쓰기가 전부 거부된다)');
-if (RULES) {
-  const r = JSON.parse(RULES).rules || {};
-  chk(!!r.sentFriendRequests, '규칙에 sentFriendRequests 노드가 있다');
-  const node = (r.sentFriendRequests || {})['$fromId'] || {};
-  chk(node['.read'] === true, '내 보낸 목록을 읽을 수 있다 ($fromId/.read)');
-  /* 쓰기는 «보낸 사람 = 로그인 본인 · 받는 사람은 지우기만» — 실제 판정은 sim-friendreq-rules.js 가 식을 돌려 본다 */
-  chk(/userAuth\/'\+\$fromId/.test(String((node['$toId'] || {})['.write'])), '미러 한 줄은 보낸 사람 본인이 쓰고 지운다 ($toId/.write — sim-friendreq-rules)');
-  // 존재 확인이 되려면 진짜 요청 쪽 읽기가 열려 있어야 한다 — 이게 (나)를 자가 치유시키는 근거다
-  chk((((r.friendRequests || {})['$toId'] || {})['.read']) === true,
-      'friendRequests/$toId 가 읽기 가능하다 (존재 확인이 성립하는 근거)');
-}
-
 /* 미러를 쓰는 Firebase 경로(sendFriendRequest · accept · reject · cancel · 존재 확인 3종)는 firebaseAPI 에서 걷었다 —
-   요청은 서버 provider(friend-requests-api.js)가 맡는다. 규칙 쪽 확인(위)과 app.js 쪽 확인(아래)만 남긴다. */
+   요청은 서버 provider(friend-requests-api.js)가 맡는다. app.js 쪽 확인(아래)만 남긴다. */
 const sentFn = (SRC.match(/async function renderSentRequests[\s\S]*?\n\}/) || [''])[0];
 chk(!!sentFn, 'renderSentRequests() 를 찾았다');
 /* 보낸 요청은 서버 provider(friend-requests-api.js)가 주는 것을 요청 포트 listSent 한 곳으로 읽는다 */

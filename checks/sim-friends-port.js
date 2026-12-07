@@ -11,7 +11,6 @@
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기 — 진짜 파일
-const { stripReadGate } = require('./sim-rules-src.js');   // 옛 앱 읽기 막기 조건을 걷고 본다(개정 375)
 const fs = require('fs');
 let pass = 0, fail = 0, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
@@ -25,7 +24,6 @@ const SRC0 = {
   FAPI: pick(at('friends-api.js', 'friends')),
   AC: pick(at('api-client.js', 'shared')),
   RC: pick(at('remote-config.js', 'shared')),
-  RULES: stripReadGate(pick(['firebase-database-rules.json'])),
   FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
   FS: pick(at('friends-sub.js', 'myhome')),
   APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),

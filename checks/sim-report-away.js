@@ -3,9 +3,9 @@
           방 payload awayImg · 캐릭터 자리 스프라이트(자리비움 · 안 숨김 · 회사원 아님 · 불러온 뒤에만) · 그땐 책상 🫧 없음.
    ・2절: 신고하기 — 남의 좌석 메뉴 끝 «🚩 신고하기…»(채널 무관) · 사유 넷(기타 40자) · 그림 없으면 자리비움 줄 잠김 ·
           신고는 서버 경로 하나(대상 · 사유 · 글 — 신고자는 서버가 토큰에서) · 신고 성공 = 내 화면에서 숨김 · 관리자 목록은 서버 경로(거르기는 서버).
-   ・3절: 규칙 — users/$userId/awayImg · reports(관리자만 읽기 · 본인 칸만 쓰기 · 자기 자신 금지 · $other 거절).
+   (옛 0.12 규칙 users/$userId/awayImg · reports 를 보던 3절은 #1221 에서 걷었다. 0.13 신고는 서버 경로다)
    ・4절: 이름표 우클릭 = 좌석 메뉴(조준 · 회사원 게이트) · 클릭 받기(CSS · UI_HIT_SEL).
-   [실행] app.js · report.js · admin-report.js · desk-companion-prototype.html · firebase-init.js · firebase-database-rules.json 이 있는 폴더에서. */
+   [실행] app.js · report.js · admin-report.js · desk-companion-prototype.html · firebase-init.js 가 있는 폴더에서. */
 'use strict';
 const fs = require('fs');
 /* 🚩 신고하기는 앱 FSD 11번에서 report.js(신고 창) · admin/admin-report.js(관리자 목록)로 옮겼다 — 세 글을 이어 읽는다(없으면 빈 글). */
@@ -15,7 +15,6 @@ const SRC  = _joinRenderer(fs.readFileSync('app.js', 'utf8')) + '\n' + _readOne(
   + '\n' + _readOne('admin-report.js', 'parts/admin/admin-report.js', 'app/parts/admin/admin-report.js');
 const HTML = fs.readFileSync('desk-companion-prototype.html', 'utf8');
 const FI   = fs.existsSync('firebase-init.js') ? fs.readFileSync('firebase-init.js', 'utf8') : null;
-const RULES = fs.existsSync('firebase-database-rules.json') ? JSON.parse(fs.readFileSync('firebase-database-rules.json', 'utf8')) : null;
 
 let pass = 0, fail = 0, huh = 0;
 const say = (s) => console.log(s);
@@ -96,17 +95,6 @@ say('── 2. 신고하기');
   chk(!/innerHTML/.test(dlg + adm), '이름 · 사유는 textContent 로만(innerHTML 없음)');
   chk(/ov\.className = 'app-popup-ov'/.test(strip(grabFn('_reportBox'))), '팝업은 app-popup-ov(클릭 통과 화이트리스트)');
 }
-
-say('── 3. 규칙');
-if(RULES){
-  const u = RULES.rules.users.$userId.awayImg, r = RULES.rules.reports;
-  chk(!!u && /beginsWith\('https:\/\/firebasestorage\.googleapis\.com\/'\)/.test(u['.validate']) && /length <= 500/.test(u['.validate']), 'users/$userId/awayImg — Storage 주소 · 500자');
-  chk(!!u && /admins/.test(u['.write']) && /userAuth/.test(u['.write']), 'awayImg 쓰기 = 본인(또는 미결속) · 관리자(그림 내리기)');
-  chk(!!r && /admins/.test(r['.read']) && /admins/.test(r.$target['.write']), 'reports 읽기 · 비우기 = 관리자만');
-  const w = r && r.$target.$reporter;
-  chk(!!w && /\$reporter !== \$target/.test(w['.write']) && /userAuth\/'\+\$reporter\)\.val\(\) === auth\.uid/.test(w['.write']), '신고자 칸 = 로그인한 본인만 · 자기 자신 신고 금지');
-  chk(!!w && /\^\(char\|away\|nick\|etc\)\$/.test(w['.validate']) && /note[^|]*length <= 40/.test(w['.validate']) && w.$other && w.$other['.validate'] === false, '사유 넷 · 메모 40자 · 다른 칸 거절');
-}else{ huh++; say('  ? 규칙 파일 없음 — 검사못함'); }
 
 say('── 4. 이름표 우클릭');
 {

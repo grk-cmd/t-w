@@ -1,12 +1,12 @@
 /* sim-xmas-rules.js — 🎄 크리스마스 규칙(parts/xmas/xmas-rules.js · 일회성) 을 실제로 돌려 본다
    실행: node checks/run.js sim-xmas-rules
    ・1절 서버와 같은 숫자(마감 · 끝 · 열람 끝 · 트리 300 · 한마디 30 · 64px) — 앱 parts/xmas/README.md 의 표(서버 설계 1-1 을 옮겨 적은 것)를 읽어 견준다
-   ・2절 날짜 판정(경계 · 서버가 준 날짜 한 벌 · 열람은 1/5 까지 · 짝 짓기 10분 · 0~30초 기다림 · 새 받은 편지 알림) · 한마디 다듬기(서버 cleanWord 와 같은 결과)
+   ・2절 날짜 판정(경계 · 서버가 준 날짜 한 벌 · 열람은 1/5 까지 · 짝 짓기 10분 · 0~30초 기다림 · 새 받은 편지 알림) · 한마디 다듬기
    ・3절 장식 자리 — 300칸 · 같은 n 이면 늘 같은 자리 · 트리 층 안
    ・4절 다시 받을 그림 — 판이 «다른» 자리만(작아져도) · 기본 장식은 안 받음
    ・5절 바꾸기 간격 · 반짝임 10번 뒤 멈춤 · 10번 누르기 · 흔들기(빠른 왕복만 · 계속 흔들면 더 많이 · 멈추면 처음으로)
    ・6절 mutation test
-   ・7절 편지 — 반송 사유 · 상한이 서버와 같다 · 내 편지함 · 반송 · 받은 편지 다듬기(모양이 틀린 칸은 뺀다) · 빈 칸 · 마감 D-day(한국 날짜) · 읽음 표시 */
+   ・7절 편지 — 반송 사유 · 상한 · 내 편지함 · 반송 · 받은 편지 다듬기(모양이 틀린 칸은 뺀다) · 빈 칸 · 마감 D-day(한국 날짜) · 읽음 표시 */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -15,11 +15,10 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const find = (c) => c.find(p => fs.existsSync(p));
 const RP = find(['xmas-rules.js', 'parts/xmas/xmas-rules.js', 'app/parts/xmas/xmas-rules.js', 'apps/desktop/app/parts/xmas/xmas-rules.js']);
-const SP = find(['functions/xmas.js', 'firebase/functions/xmas.js']);
 const MP = find(['parts/xmas/README.md', 'app/parts/xmas/README.md', 'apps/desktop/app/parts/xmas/README.md']);
-if (!RP || !SP || !MP) { say('  ? 원본 못 찾음 — xmas-rules.js · functions/xmas.js · xmas/README.md'); process.exit(2); }
+if (!RP || !MP) { say('  ? 원본 못 찾음 — xmas-rules.js · xmas/README.md'); process.exit(2); }
 const R = require(path.resolve(RP));
-const SV = require(path.resolve(SP));
+/* 옛 Functions xmas.js(0.12 행사 서버)와 견주던 줄(종류 · 한마디 다듬기 · 반송 사유 · lettersOf · returnBody)은 #1221 에서 걷었다. 0.14 서버는 API 다 */
 
 say('── 1절 서버와 같은 숫자');
 /* README 표 «| `이름` | 값 | 뜻 |» — 서버 저장소는 비공개라 설계 1-1 의 숫자를 거기 옮겨 적었다 */
@@ -31,7 +30,6 @@ for (const k of NUMS) chk(R[k] === TABLE[k], k + ' = ' + R[k] + ' (README 표 ' 
 const kstMs = (s) => Date.parse(s + '+09:00');
 chk(TABLE.LETTER_DEADLINE_MS === kstMs('2026-12-25T00:00:00') && TABLE.EVENT_END_MS === kstMs('2027-01-01T00:00:00') && TABLE.LETTERS_VIEW_UNTIL_MS === kstMs('2027-01-06T00:00:00'),
   '  ↳ 표의 날짜가 한국 시각 12/25 · 1/1 · 1/6 0시(받은 편지는 1/5 하루 끝까지 — 소유자 결정)');
-chk(R.KINDS.join() === SV.KINDS.join(), '기본 장식 종류가 서버와 같다');
 
 say('── 2절 날짜 · 한마디');
 chk(R.eventOn(R.EVENT_END_MS - 1) && !R.eventOn(R.EVENT_END_MS) && !R.eventOn(NaN), '장식 — 1월 1일 0시 직전까지 · 0시부터 막힘 · 서버 시각 모르면 막힘');
@@ -65,7 +63,6 @@ chk(R.mailDelayMs(R.LETTER_DEADLINE_MS + 1000, R.SCHEDULE, 0.5) === 15000 && R.m
   chk(bad.every(b => R.scheduleOf(b) === null), '  ↳ 못 읽음 · 차례가 틀림(마감 < 끝 ≤ 열람 끝) · 숫자 모양은 null — 쓰던 값을 그대로 둔다');
   chk(R.scheduleOf({ letterDeadline: iso(T0), eventEnd: iso(T0 + 1), lettersViewUntil: iso(T0 + 1) }) !== null, '  ↳ 끝 = 열람 끝 은 받는다(서버 검사와 같은 차례)');
 }
-for (const w of ['  메리\n크리스마스  ', 'a\u0007b', '', null, '   ', 'ㅋ'.repeat(40)]) chk(R.cleanWord(w) === SV.cleanWord(w), '한마디 다듬기 서버와 같음 — ' + JSON.stringify(w).slice(0, 20));
 
 say('── 3절 장식 자리');
 const P = R.slotPositions(R.TREE_MAX);
@@ -131,14 +128,7 @@ chk(broken.changedImgSlots(o, { 1: 6 }).indexOf('1') < 0 && need.indexOf('1') >=
   chk(oldIds(it, null).join() !== R.letterMailIds(it, null).join(), 'mutation test — 읽은 알림을 빼면 위 «읽은 알림도» 가 잡는다(다른 PC 에서 알림을 읽은 PC 의 빨간 점)'); }
 
 say('── 7절 편지');
-chk(JSON.stringify(R.RETURN_REASONS) === JSON.stringify(SV.RETURN_REASONS), '반송 사유 표가 서버와 같다 — ' + Object.values(R.RETURN_REASONS).join(' · '));
 chk(R.LETTER_IDS.join() === 'l1,l2,l3,l4,l5' && R.LETTER_MAX === 1 && R.LETTER_TEXT_MAX === 500 && R.SONG_TITLE_MAX === 40, '편지 칸 l1~l5(서버 칸 — 읽기) · 앱에서 맡기는 수는 한 통 · 500자 · 곡 제목 40자');
-{
-  const lettersSrv = { u1: { l1: { text: 'A' }, l9: { text: 'B' } }, u2: { l2: { text: 'C', song: { id: 'abcdefghijk', title: 'T' } } } };
-  const sv = SV.lettersOf(lettersSrv);
-  const mine = R.myLettersOf(lettersSrv.u2);
-  chk(sv.length === 2 && mine.length === 1 && mine[0].song.id === sv.find(x => x.from === 'u2').song.id, '칸 이름 · 곡 모양을 서버 lettersOf 와 같게 본다(l9 는 양쪽 다 버림)');
-}
 const box = { l3: { text: '셋째', ts: 3 }, l1: { text: '첫째\n둘째 줄', ts: 1, song: { id: 'abcdefghijk', title: 'x'.repeat(60) } }, l2: { text: '' }, l6: { text: '없는 칸' }, l4: { ts: 4 } };
 const ML = R.myLettersOf(box);
 chk(ML.map(l => l.lid).join() === 'l1,l3' && ML[0].song.title.length === 40, '내 편지함 — 칸 순서 · 빈 글 · 없는 칸 · 글 없는 칸은 뺀다 · 곡 제목 40자 (' + ML.map(l => l.lid).join() + ')');
@@ -149,7 +139,6 @@ chk(R.freeLetterId([]) === 'l1' && R.freeLetterId(null) === 'l1' && R.freeLetter
   chk(cut !== RS && free === 'l2', 'mutation test — 상한 판정을 빼면 한 통을 맡긴 뒤에도 빈 칸(l2)을 내준다 → 위 판정이 빨강'); }
 const RT = R.returnedOf({ l2: { reason: 'etc', note: '번호가 있어요', text: '내 번호 010', ts: 5 }, l4: { reason: 'abuse', text: '나쁜 말' }, l5: { reason: '모름', text: 'x' }, l1: { reason: 'spam' } });
 chk(RT.map(r => r.lid).join() === 'l2,l4,l5' && RT[0].why === '기타 — 번호가 있어요' && RT[1].why === '욕설 · 비방' && RT[2].why === '기타', '반송 — 보여 줄 사유(기타는 적은 말까지) · 모르는 사유는 기타 · 글 없는 칸은 뺀다');
-chk(SV.returnBody('etc', '번호가 있어요').indexOf('사유: ' + RT[0].why) === 0, '  ↳ 알림함 본문(서버 returnBody)과 같은 사유 글');
 const G = R.gotOf({ 2: { text: '둘' }, 1: { text: '하나', song: { id: 'abcdefghijk' } }, x: { text: '?' }, 3: { song: {} }, 0: { text: '영' } });
 chk(G.map(g => g.n).join() === '1,2' && G[0].song.id === 'abcdefghijk' && G[1].song === null, '받은 편지 — 번호 순 · 틀린 번호 · 글 없는 칸은 뺀다');
 const kst = (s) => Date.parse(s + '+09:00');

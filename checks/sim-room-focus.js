@@ -1,9 +1,9 @@
-/* sim-room-focus.js — 📊 시크릿룸 집중 기록 올리기 · 서버 연결 · 규칙
+/* sim-room-focus.js — 📊 시크릿룸 집중 기록 올리기 · 서버 연결
    ・1절: room-focus-net.js 를 진짜로 돌린다(가짜 db) — 하루 합 트랜잭션(더하기만 · 86400 상한) · 이름 · 합치기 한 묶음 · 내 기록 지우기 · 구독(읽기 실패는 null)
    ・2절: room-focus-sync.js 를 진짜로 돌린다 — 꺼져 있으면 안 올림 · 시크릿룸만 · 1분 모아 정수 초 · 방 / 날이 바뀌면 앞 몫은 그 방 그 날에 · 실패 되돌림 · 끄면 버림 · 이름은 바뀔 때만
-   ・3절: 규칙 — `_focus/$uid` 식을 실제로 굴린다(앱이 보내는 모양 · 거절 모양) · 칸 모양 · `_focus` 통째 쓰기는 안 열려 있다
+   (옛 0.12 규칙 rooms/$room/_focus 를 굴리던 3절과 그 mutation test 는 #1221 에서 걷었다)
    ・4절: 연결 — firebase-init · html 싣는 순서 · app.js 연결 · 포커스 모듈의 알림 · 모듈이 firebaseAPI 를 직접 부르지 않는다
-   ・5절: mutation test — 모듈 · 규칙 · 연결을 일부러 고쳐 보고 빨강이 나는지
+   ・5절: mutation test — 모듈 · 연결을 일부러 고쳐 보고 빨강이 나는지
    [실행] node checks/run.js sim-room-focus */
 'use strict';
 const fs = require('fs');
@@ -15,7 +15,6 @@ const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/'
 const SRC = {
   net: read('focus/room-focus-net.js'), days: read('shared/room-focus-days.js'), sync: read('focus/room-focus-sync.js'),
   fi: read('firebase-init.js'), app: read('app.js'), html: read('desk-companion-prototype.html'), level: read('focus/focus-level.js'),
-  rules: (() => { for (const c of ['firebase-database-rules.json', 'firebase/firebase-database-rules.json']) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; })(),
 };
 for (const k of Object.keys(SRC)) if (SRC[k] == null) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadWin = (src, win) => { new Function('window', 'module', src)(win, undefined); return win; };
@@ -35,19 +34,6 @@ function mkDb(store){
     off: (r, e) => { log.push(['off', r.p, e]); },
   };
 }
-/* 규칙식 실행기 — 스냅샷 흉내(newData · data) */
-const snap = (val) => ({
-  exists: () => val !== null && val !== undefined, val: () => val,
-  isNumber: () => typeof val === 'number', isString: () => typeof val === 'string',
-  hasChildren: (ks) => !!val && typeof val === 'object' && (ks ? ks.every((k) => val[k] !== undefined) : Object.keys(val).length > 0),
-  child: (k) => snap(val && val[k] !== undefined ? val[k] : null),
-});
-function ruleRun(expr, vars, nw, old){
-  const e = String(expr).replace(/\$(room|uid|day)\.matches\((\/(?:\\.|[^\/])+\/)\)/g, '$2.test($$$1)');
-  try { return new Function('$room', '$uid', '$day', 'newData', 'data', 'return (' + e + ');')(vars.room, vars.uid, vars.day, snap(nw), snap(old === undefined ? null : old)) === true; }
-  catch (e2) { return false; }
-}
-
 async function judge(S){
   const out = [];
   const t = (ok, msg) => out.push([!!ok, msg]);
@@ -146,21 +132,6 @@ async function judge(S){
       m.s.forgetName('SCRT-AB12'); m.clock.t += 61000; m.s.add(10); await tick();
       t(m.calls.some((c) => c[0] === 'name' && c[3] === '꿀곰') && m.calls.some((c) => c[0] === 'add'), '내 기록을 지운 뒤(forgetName) 다음 올리기에 이름을 다시 쓴다 — 안 그러면 방 사람들 화면에 «이름 없음»'); }
 
-    /* ── 3절 규칙 ── */
-    const R = JSON.parse(S.rules).rules.rooms.$room._focus;
-    const U = (R && R.$uid) || {};
-    const VU = U['.validate'] || '', VN = (U.n || {})['.validate'] || '', VO = (U.o || {})['.validate'] || '', VD = ((U.d || {}).$day || {})['.validate'] || '';
-    const room = 'SCRT-AB12', uid = 'umu00pdxvk6d9x8mx';
-    t(!!R && R['.write'] === undefined && R['.validate'] === undefined && U['.write'] === true, '규칙 — rooms/$room/_focus 는 내 칸($uid)에만 쓰기가 열려 있다(방 전체를 한 번에 지울 수 없다)');
-    t(Object.keys(U).filter((x) => x[0] !== '.').sort().join() === '$other,d,n,o' && U.$other['.validate'] === false, '  칸은 n · o · d 뿐 · 모르는 칸 거절');
-    t(ruleRun(VU, { room, uid }, { n: '꿀곰', d: { '20261113': 60 } }) && ruleRun(VU, { room, uid: 'U0ABCDEFGH' }, { o: 5 }), '통과: 시크릿룸 · 내 id 모양 · 칸이 있다');
-    t(!ruleRun(VU, { room: 'WORK-AB12', uid }, { n: 'a' }) && !ruleRun(VU, { room, uid: 'a' }, { n: 'a' }) && !ruleRun(VU, { room, uid: 'undefined' }, { n: 'a' }) && !ruleRun(VU, { room, uid: 'null' }, { n: 'a' }) && !ruleRun(VU, { room, uid: 'MATE-1234' }, { n: 'a' }) && !ruleRun(VU, { room, uid }, {}), '거절: 시크릿룸이 아닌 방 · undefined · null · 짧거나 이상한 id · 빈 칸');
-    t(ruleRun(VN, {}, '가'.repeat(20)) && !ruleRun(VN, {}, '가'.repeat(21)) && !ruleRun(VN, {}, 5), '이름: 20자까지 · 문자열만');
-    t(ruleRun(VO, {}, 9000, 5000) && ruleRun(VO, {}, 360000000) && !ruleRun(VO, {}, 360000001) && !ruleRun(VO, {}, -1) && !ruleRun(VO, {}, 4000, 5000) && !ruleRun(VO, {}, '5'), '합친 초(o): 0~360000000 · 줄어들지 않는다 · 숫자만');
-    t(ruleRun(VD, { day: '20261113' }, 120) && ruleRun(VD, { day: '20261113' }, 86400) && ruleRun(VD, { day: '20261113' }, 200, 120) && !ruleRun(VD, { day: '20261113' }, 86401) && !ruleRun(VD, { day: '20261113' }, 100, 120) && !ruleRun(VD, { day: '20261113' }, -1) && !ruleRun(VD, { day: '20261113' }, '5'), '하루 합: 0~86400 · 줄어들지 않는다(옛 값 이상) · 숫자만');
-    t(!ruleRun(VD, { day: '2026-11-13' }, 5) && !ruleRun(VD, { day: '19990101' }, 5) && !ruleRun(VD, { day: '202611130' }, 5), '  날 칸 이름은 YYYYMMDD(20xx)만');
-    t(((U.d || {})['.validate'] || '').indexOf('hasChildren') > 0, '  d 자체는 칸을 가진 객체(숫자 하나를 넣는 길을 닫는다)');
-
     /* ── 4절 연결 ── */
     /* 0.13 은 Firebase DB 쓰기를 잠갔다 — 서버 길이 생길 때까지 firebase-init 에 집중 통로를 잇지 않고, 올리기 · 탭 둘 다 서버 기능 표로 입구를 닫는다(shared/server-features.js) */
     t(!/TwRoomFocusNet/.test(S.fi) && /isSecretRoom: \(\)=>TwServerFeatures\.on\('chatFocus'\) && /.test(S.app) && /enabled: \(\)=>TwServerFeatures\.on\('chatFocus'\)/.test(S.app), 'firebase-init.js 에 집중 통로가 없고(0.13) · 올리기 · 집중 탭 입구를 서버 기능 표로 닫는다');
@@ -179,7 +150,7 @@ async function judge(S){
 }
 
 (async () => {
-  say('── 1 ~ 4. 서버 연결 · 올리기 · 규칙 · 연결 (진짜 모듈을 돌린다)');
+  say('── 1 ~ 4. 서버 연결 · 올리기 · 연결 (진짜 모듈을 돌린다)');
   const base = await judge(SRC);
   base.forEach(([ok, msg]) => chk(ok, msg));
   say('── 5. mutation test — 빨강이 나야 한다');
@@ -201,11 +172,6 @@ async function judge(S){
     ['days', "return addDays(todayKey, -((d.getDay() + 6) % 7));", "return addDays(todayKey, -d.getDay());", '날 키 — 주 시작이 일요일이 됨'],
     ['days', "return m[1] + m[2].padStart(2, '0') + m[3].padStart(2, '0');", "return m[1] + m[2] + m[3];", '날 키 — 월 · 일 두 자리 맞춤이 빠짐'],
     ['days', "const isDayKey = (k) => /^20\\d{6}$/.test(String(k));", "const isDayKey = (k) => /^\\d{8}$/.test(String(k));", '날 키 모양이 규칙($day)과 어긋남'],
-    ['rules', " && $uid.matches(/^[uU][0-9a-zA-Z]{8,40}$/) && $uid !== 'undefined'", '', '내 id 모양을 안 봄'],
-    ['rules', " && $uid !== 'undefined'", '', "id 'undefined' 를 막지 않음"],
-    ['rules', '$room.matches(/^SCRT-/) && $uid', '$uid', '시크릿룸이 아닌 방에도 열림'],
-    ['rules', 'newData.val() <= 86400 && (!data.exists() || newData.val() >= data.val())', 'newData.val() <= 864000', '하루 합 상한 · 줄어듦 막기가 풀림'],
-    ['rules', '"$uid": {\n            ".write": true,', '".write": true,\n          "$uid": {\n            ".write": true,', '_focus 통째 쓰기(방 전체 지우기)가 열림'],
     ['app', "isSecretRoom: ()=>TwServerFeatures.on('chatFocus') && ", 'isSecretRoom: ()=>', '서버 길이 없는데 올리기 입구가 열림'],
     ['level', '  onFocusAdded(sec);   // 📊 시크릿룸 집중 기록(room-focus-sync.js) — 진척에 넣은 뒤에 알린다\n', '', '포커스 누적이 올리기에 알리지 않음'],
     ['level', '  progress.addSeconds(sec);   // 서버에 올릴 몫(미전송분)으로 — 레벨 · 별은 서버가 준 값이다\n  onFocusAdded(sec);', '  onFocusAdded(sec);\n  progress.addSeconds(sec);', '알림이 진척에 넣기보다 먼저 감'],
@@ -220,6 +186,6 @@ async function judge(S){
     chk(rows.some(([ok]) => !ok), why + ' → 빨강');
   }
   say('');
-  say(fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ — 켠 사람만 · 시크릿룸 방 안에서만 · 1분 모아 정수 초로 올라가고, 규칙이 모양 · 범위 · 줄어듦을 막는다');
+  say(fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ — 켠 사람만 · 시크릿룸 방 안에서만 · 1분 모아 정수 초로 올라간다');
   process.exit(fail ? 1 : 0);
 })();

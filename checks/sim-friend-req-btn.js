@@ -1,11 +1,12 @@
-/* sim-friend-req-btn.js — 🙋 남의 마이홈 [친구 신청] · 사유 창(myhome/friend-req-btn.js) · 받는 쪽 사유 표시 · 규칙 msg 칸
+/* sim-friend-req-btn.js — 🙋 남의 마이홈 [친구 신청] · 사유 창(myhome/friend-req-btn.js) · 받는 쪽 사유 표시
    실행:  node checks/run.js sim-friend-req-btn
    ★ 왜 이 검사가 있는가 — 단추는 «남의 홈 · 친구 아님 · 보낸 요청 없음» 일 때만 보여야 하고(늦게 온 답에 다음 화면 단추가 켜지면 안 된다),
      보내기 · 앞단 검사는 좌석 친구 신청(seat-friend-req.js sendFriendReq)과 같은 한 벌이어야 한다. 사유는 남이 쓴 글이라 HTML 로 읽히면 안 된다.
    ・1절: 순수 함수 — cleanReason(줄바꿈 · 공백 · 100자) · 결과 → 안내 문구는 seat-friend-req.js resultView 한 벌을 실제로 실어 쓴다
    ・2절: refresh — 내 홈 · 미리보기 · 친구 · 보낸 요청 있음은 숨김 · 없음은 보임 · 확인 못 하면 숨김 · 늦은 답은 버림
    ・3절: 사유 창 — 이름은 글자로 · 100자 · [신청하기] 가 다듬은 사유로 보냄 · 성공이면 닫고 단추 숨김 · 실패는 E-FR-06 · Esc · [취소]
-   ・4절: 연결 — html 단추 · 싣는 순서 · app.js 가 친구 홈 구경보다 먼저 만듦 · 관람 화면이 refresh 를 부름 · 받는 쪽 사유(textContent · escHtml) · 보내기에 msg · 규칙 msg ≤100
+   ・4절: 연결 — html 단추 · 싣는 순서 · app.js 가 친구 홈 구경보다 먼저 만듦 · 관람 화면이 refresh 를 부름 · 받는 쪽 사유(textContent · escHtml) · 보내기에 msg
+   (옛 0.12 규칙 friendRequests/$toId/$fromId/msg 를 보던 줄은 #1221 에서 걷었다)
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -16,9 +17,7 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, path.basename(f), path.join('apps', 'desktop', 'app', 'parts', f), path.join('apps', 'desktop', 'app', f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const MOD = read('myhome/friend-req-btn.js'), SEAT = read('myhome/seat-friend-req.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), VISIT = read('myhome/myhome-visit.js'),
   FM = read('myhome/friend-manage.js'), FBI = read('firebase-init.js');
-const RP = ['firebase-database-rules.json', '../firebase-database-rules.json', 'firebase/firebase-database-rules.json'].find(p => fs.existsSync(p));
-if (!MOD || !SEAT || !APP || !HTML || !VISIT || !FM || !FBI || !RP) { say('  ? 원본 못 찾음 — friend-req-btn.js · app.js · html · myhome-visit.js · friend-manage.js · firebase-init.js · 규칙'); process.exit(2); }
-const RULES = fs.readFileSync(RP, 'utf8');
+if (!MOD || !SEAT || !APP || !HTML || !VISIT || !FM || !FBI) { say('  ? 원본 못 찾음 — friend-req-btn.js · app.js · html · myhome-visit.js · friend-manage.js · firebase-init.js'); process.exit(2); }
 let WINSTACK = read('shared/win-stack.js') || '';
 /* win-stack 의 Esc 양보 목록을 실제 배열로 꺼낸다 */
 function escYieldList(){ const m = /const ESC_YIELD_SEL = (\[[\s\S]*?\])\.join/.exec(WINSTACK); if (!m) return []; try { return new Function('return ' + m[1])(); } catch (_) { return []; } }
@@ -176,7 +175,7 @@ async function behave(src, seat){
 const KEYS = ['view', 'info', 'clean', 'show', 'hideOwn', 'hideSelf', 'hideFriend', 'hidePending', 'hideUnknown', 'retryAlive', 'retryFriends', 'unknownThenFriend', 'quietKeep', 'dedupe', 'rename', 'becameFriend', 'stale', 'dialog', 'send', 'fail', 'errRes', 'throwFail', 'close', 'escCapture', 'switchClose', 'noReason'];
 const allOk = (r) => !r.err && KEYS.every(k => r[k]);
 
-function wire(app, html, visit, fm, fbi, rules){
+function wire(app, html, visit, fm, fbi){
   const o = {};
   const A = strip(app), H = html.replace(/<!--[\s\S]*?-->/g, ' ');
   o.btnHtml = /<div id="mhNameRow">[^\n]*<button type="button" class="mh-friend-req-btn" id="mhFriendReqBtn" hidden>＋ 친구 신청<\/button><\/div>/.test(H);
@@ -188,8 +187,6 @@ function wire(app, html, visit, fm, fbi, rules){
   o.recv = /msg\.textContent = String\(req\.msg\);/.test(fm) && /escHtml\(String\(req\.msg\)\)/.test(fm);
   o.send = /reasonOn: \(\)=>TwServerFeatures\.on\('friendReqMsg'\),/.test(A.slice(iMk, iV));   // 서버가 사유를 받을 때까지 사유 칸을 닫는다(shared/server-features.js)
   o.yield = escYieldList().includes('#myHomeOverlay.on .friend-req-ask-ov') && /ov\.className = 'friend-req-ask-ov app-popup-ov';/.test(MOD) && /document\.getElementById\('myHomeWin'\)/.test(MOD);
-  let rmsg = null; try { rmsg = JSON.parse(rules).rules.friendRequests.$toId.$fromId.msg; } catch (_) {}
-  o.rule = !!rmsg && rmsg['.validate'] === 'newData.isString() && newData.val().length <= 100';
   return o;
 }
 
@@ -221,7 +218,7 @@ function wire(app, html, visit, fm, fbi, rules){
   chk(R.switchClose, '  창을 연 채 내 홈 · 다른 사람으로 넘어가면 창이 닫히고, 새 사람 창이 그 사람 이름으로 열려 그 사람에게 보낸다');
 
   say('── 4. 연결');
-  const W = wire(APP, HTML, VISIT, FM, FBI, RULES);
+  const W = wire(APP, HTML, VISIT, FM, FBI);
   chk(W.btnHtml, 'html — 이름 줄(#mhNameRow) 끝에 [＋ 친구 신청] 단추(처음엔 숨김)');
   chk(W.order, 'html — friend-req-btn.js 를 app.js 보다 먼저 싣는다');
   chk(W.make, 'app.js — 친구 홈 구경보다 먼저 만들고, 보내기 · 결과 문구는 seatFriendReqMod 의 한 벌 · 살아 있나는 좌석과 같은 isFriendRequestAlive(sentIds) · 친구 홈 구경에 넘긴다');
@@ -229,7 +226,6 @@ function wire(app, html, visit, fm, fbi, rules){
   chk(W.recv, 'friend-manage.js — 받은 요청 목록은 textContent · 👋 팝업은 escHtml 로 사유를 보인다');
   chk(W.send, 'app.js — 사유 칸은 서버 기능 표(friendReqMsg)로 연다 · 살아 있는 요청은 서버 보낸 요청 코드(sentIds — 이름 없이)로 본다');
   chk(W.yield, 'win-stack — 사유 창(#myHomeOverlay.on .friend-req-ask-ov)이 열려 있으면 Esc 를 양보한다(마이홈을 먼저 닫지 않게)');
-  chk(W.rule, '규칙 — friendRequests/$toId/$fromId/msg 는 문자열 · 100자 이하(없어도 됨)');
 
   say('── 5. mutation test');
   const brk = async (from, to) => { const m = MOD.replace(from, to); return m === MOD ? null : await behave(m); };
@@ -262,11 +258,11 @@ function wire(app, html, visit, fm, fbi, rules){
     chk(b6 && !allOk(b6), '좌석 쪽 한 벌에서 던짐을 안내로 바꾸면(마이홈이 실패를 못 알림) 빨강'); }
   { const c1 = await brk("document.addEventListener('keydown', onKey, true);", "ov.addEventListener('keydown', onKey);"); chk(c1 && !allOk(c1), 'Esc 를 창 안 버블로 받으면 빨강'); }
   { const c2 = await brk('  if(_dlg && _dlg.uid !== viewUid) _closeDialog();\n', ''); chk(c2 && !allOk(c2), '다른 사람 · 내 홈으로 넘어가도 창을 안 닫으면 빨강'); }
-  { const ws = WINSTACK; WINSTACK = ws.replace("  '#myHomeOverlay.on .friend-req-ask-ov',", ''); const c3 = WINSTACK !== ws && !wire(APP, HTML, VISIT, FM, FBI, RULES).yield; WINSTACK = ws;
+  { const ws = WINSTACK; WINSTACK = ws.replace("  '#myHomeOverlay.on .friend-req-ask-ov',", ''); const c3 = WINSTACK !== ws && !wire(APP, HTML, VISIT, FM, FBI).yield; WINSTACK = ws;
     chk(c3, 'win-stack 양보 목록에서 사유 창을 빼면 빨강'); }
-  const w2 = wire(APP, HTML, VISIT.replace('friendReqBtn.refresh(', 'void ('), FM, FBI, RULES);
+  const w2 = wire(APP, HTML, VISIT.replace('friendReqBtn.refresh(', 'void ('), FM, FBI);
   chk(!w2.visit, '관람 화면에서 refresh 를 안 부르면 빨강');
-  const w3 = wire(APP, HTML, VISIT, FM.replace('msg.textContent = String(req.msg);', 'msg.innerHTML = String(req.msg);'), FBI, RULES);
+  const w3 = wire(APP, HTML, VISIT, FM.replace('msg.textContent = String(req.msg);', 'msg.innerHTML = String(req.msg);'), FBI);
   chk(!w3.recv, '받는 쪽이 사유를 innerHTML 로 넣으면 빨강');
 
   say('');
