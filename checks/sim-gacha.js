@@ -173,11 +173,11 @@ async function judgeLevel(src, ck){
     ck(eL.gsLoads === 0, '레벨 — 시작 전에는 받지 않는다');
     ML.startGacha(ML.session); await flush();
     ML.onFocusHours(7); await flush();
-    ck(eL.gsLoads === 1, '  처음 본 레벨은 기준만(시작할 때 이미 받았다)');
+    ck(eL.gsLoads === 1, '  처음 본 값은 기준만(시작할 때 이미 받았다)');
     ML.onFocusHours(7); ML.onFocusHours(null); ML.onFocusHours(6); await flush();
-    ck(eL.gsLoads === 1, '  같은 레벨 · 모름(null) · 내려감은 받지 않는다');
+    ck(eL.gsLoads === 1, '  같은 값 · 모름(null) · 내려감은 받지 않는다');
     eL.gs = ST({ a: 1 }, { earned: 4, left: 3 }); ML.onFocusHours(8); await flush();
-    ck(eL.gsLoads === 2 && ML.ticketsLeft() === 3, '★ 레벨이 오르면(5 규칙 없이) 서버에서 다시 받아 그 값으로');
+    ck(eL.gsLoads === 2 && ML.ticketsLeft() === 3, '★ 누적 시간이 늘면(5 규칙 없이) 서버에서 다시 받아 그 값으로');
     ML.onFocusHours(null); ML.onFocusHours(9); await flush();
     ck(eL.gsLoads === 3, '  모름 뒤에도 앞 기준과 견준다(모름이 기준을 지우지 않는다)');
     ML.onFocusHours(1322); await flush(); ML.onFocusHours(1323); await flush();
@@ -187,9 +187,9 @@ async function judgeLevel(src, ck){
     ck(eL.gsLoads === n0, '  계정이 바뀌면 기준을 버린다(앞 계정 레벨과 견주지 않는다)');
 }
 const LEVEL_BREAKS = [
-  ["  if(before !== null && hours > before) pullGacha(false);", "", '★ 레벨이 올라도 다시 받지 않음(고치기 전 모양)'],
+  ["  if(before !== null && hours > before) pullGacha(false);", "", '★ 시간이 늘어도 다시 받지 않음(고치기 전 모양)'],
   ["  if(before !== null && hours > before) pullGacha(false);", "  if(before !== null && hours > before && hours % 5 === 0) pullGacha(false);", '앱이 5 규칙을 다시 셈'],
-  ["  if(before !== null && hours > before) pullGacha(false);", "  if(hours !== before) pullGacha(false);", '처음 본 레벨 · 내려감에도 받음'],
+  ["  if(before !== null && hours > before) pullGacha(false);", "  if(hours !== before) pullGacha(false);", '처음 본 값 · 내려감에도 받음'],
   ["  if(!_gachaStarted || !Number.isFinite(hours)) return;", "  if(!_gachaStarted) return;", '모름(null)이 기준을 지움'],
   ["  _seenHours = hours;", "  _seenHours = hours = Math.min(999, hours);", '★ 999 에서 멈춤(2회차에 안 받음)'],
   ["_gachaStarted = false; _seenHours = null;", "_gachaStarted = false;", '계정이 바뀌어도 앞 기준을 씀'],
