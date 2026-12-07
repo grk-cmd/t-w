@@ -632,6 +632,20 @@ const escBody = (appSrc.match(/function\s+escHtml\s*\([^)]*\)\s*\{([\s\S]*?)\n\}
 chk(/TwSafeHtml\.text\(/.test(escBody) && !/replace\(/.test(escBody), 'app.js escHtml 은 TwSafeHtml.text 를 부르는 별칭');
 chk(/function\s+_chatEsc\s*\([^)]*\)\s*\{\s*return\s+escHtml\(/.test(appSrc), 'app.js _chatEsc 도 같은 별칭');
 
+/* 모듈은 deps.escHtml · deps._chatEsc · deps.safeUrl 을 «씻는 함수» 로 믿는다(2절이 별칭으로 통과시킴).
+   그래서 app.js 가 deps 로 넘기는 값이 진짜 별칭인지 여기서 본다 — 아무것도 안 하는 함수를 넘기면 2절은 못 잡는다. */
+const ESC_DEP_OK = {
+  escHtml: /^(?:\(\.\.\.a\)\s*=>\s*escHtml\(\.\.\.a\)|escHtml|TwSafeHtml\.text)$/,
+  _chatEsc: /^(?:\(\.\.\.a\)\s*=>\s*_chatEsc\(\.\.\.a\)|_chatEsc|escHtml|TwSafeHtml\.text)$/,
+  safeUrl: /^(?:TwSafeHtml\.safeUrl|\(\.\.\.a\)\s*=>\s*TwSafeHtml\.safeUrl\(\.\.\.a\))$/,
+  safeHtml: /^TwSafeHtml$/,
+};
+const badEscDeps = (src) => [...src.matchAll(/[{,]\s*(escHtml|_chatEsc|safeUrl|safeHtml)\s*:\s*([^,}\n]+)/g)]
+  .filter((m) => !ESC_DEP_OK[m[1]].test(m[2].trim())).map((m) => m[1] + ': ' + m[2].trim());
+const escDepCount = [...appSrc.matchAll(/[{,]\s*(escHtml|_chatEsc|safeUrl|safeHtml)\s*:/g)].length;
+const escDepBad = badEscDeps(appSrc);
+chk(escDepCount > 0 && !escDepBad.length, `app.js 가 deps 로 넘기는 escHtml · _chatEsc · safeUrl · safeHtml ${escDepCount}곳이 모두 진짜 별칭` + (escDepBad.length ? '\n      ' + escDepBad.join('\n      ') : ''));
+
 /* 싣는 순서 — html 과 smoke 가 app.js · 쓰는 모듈보다 먼저 */
 const HTML = fs.readFileSync(path.join(BASE, 'desk-companion-prototype.html'), 'utf8');
 const iSafe = HTML.indexOf('<script src="parts/shared/safe-html.js"'), iApp = HTML.indexOf('<script src="parts/app.js"');
@@ -721,6 +735,10 @@ green("function f(im, d){ im.src = 'emoji/default/' + d.file; }", '앞 글자가
 green("function f(im, c){ im.src = c.toDataURL('image/png'); }", '캔버스 그림 주소');
 green("function f(el){ el.innerHTML = ''; }", '비우기');
 green("function f(el, t){ el.innerHTML = TwSafeHtml.text(t).replace(/\\n/g, '<br>'); }", '씻은 뒤 줄바꿈만 <br>');
+
+chk(badEscDeps(appSrc.replace('escHtml: (...a)=>escHtml(...a)', 'escHtml: (s)=>String(s)')).length === 1, 'mutation test — app.js 가 escHtml 자리에 아무것도 안 하는 함수를 넘김 → 빨강');
+chk(badEscDeps(appSrc.replace('_chatEsc: (...a)=>_chatEsc(...a)', '_chatEsc: (s)=>s')).length === 1, 'mutation test — app.js 가 _chatEsc 자리에 날값을 돌려주는 함수를 넘김 → 빨강');
+chk(badEscDeps(appSrc.replace('safeUrl: TwSafeHtml.safeUrl', 'safeUrl: (u)=>u')).length === 1, 'mutation test — app.js 가 safeUrl 자리에 거르지 않는 함수를 넘김 → 빨강');
 
 {
   /* linkify 가 주소를 씻지 않고 붙이면 빨강 — safe-html.js 글을 바꿔 다시 싣는다 */
