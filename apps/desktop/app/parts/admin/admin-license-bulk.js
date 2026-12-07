@@ -59,11 +59,11 @@ function _lxSiText(si){
 async function _lxReadXlsx(buf){
   if(typeof JSZip === 'undefined') throw new Error('JSZip 라이브러리가 로드되지 않았어요');
   let z;
-  try{ z = await JSZip.loadAsync(buf); }catch(_){ throw new Error('엑셀 파일을 열 수 없어요 — .xlsx 로 다시 저장해 주세요(옛 .xls 는 못 읽어요)'); }
+  try{ z = await JSZip.loadAsync(buf); }catch(_){ throw new Error('엑셀 파일을 열 수 없어요. .xlsx 로 다시 저장해 주세요(옛 .xls 는 못 읽어요)'); }
   const P = new DOMParser();
   const xml = async (path)=>{ const f = z.file(path); if(!f) return null; return P.parseFromString(await f.async('string'), 'application/xml'); };
   const wb = await xml('xl/workbook.xml');
-  if(!wb) throw new Error('엑셀 파일이 아니에요 — .xlsx 로 다시 저장해 주세요');
+  if(!wb) throw new Error('엑셀 파일이 아니에요. .xlsx 로 다시 저장해 주세요');
   const sheet = _lxKids(wb, 'sheet')[0];
   if(!sheet) throw new Error('시트가 없어요');
   /* 첫 시트의 실제 경로 — r:id → workbook.xml.rels 의 Target. 못 찾으면 관례 경로. */
@@ -285,7 +285,7 @@ async function _lxWriteXlsx(rows, sheetName){
     try{
       const buf = await f.arrayBuffer();
       if(/\.csv$/i.test(f.name)) grid = _lxParseCsv(_lxDecodeCsv(buf));
-      else if(/\.xls$/i.test(f.name)) throw new Error('옛 .xls 는 못 읽어요 — 엑셀에서 .xlsx 로 다시 저장해 주세요');
+      else if(/\.xls$/i.test(f.name)) throw new Error('옛 .xls 는 못 읽어요. 엑셀에서 .xlsx 로 다시 저장해 주세요');
       else grid = await _lxReadXlsx(buf);
     }catch(e){ info.textContent = '⚠ ' + ((e && e.message) || '파일을 읽지 못했어요'); return; }
     const map = _lxMapRows(grid);
