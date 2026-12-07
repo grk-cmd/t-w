@@ -385,7 +385,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const left = q.dailyMax - q.usedToday;
     if(left <= 0){
       btn.disabled = true;
-      $('bbWErr').textContent = '오늘은 제보를 ' + q.dailyMax + '건 모두 썼어요 — 내일 다시 써 주세요';
+      $('bbWErr').textContent = '오늘은 제보를 ' + q.dailyMax + '건 모두 썼어요. 내일 다시 써 주세요';
     }else btn.textContent = '등록 (오늘 ' + left + '건 남음)';
   }
   async function envString(){
@@ -445,8 +445,8 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const r = lib.draftsSave(list, Object.assign(formNow(), { id: loaded ? loaded.id : null }), Date.now(), Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     if(!r.ok){
       errEl.textContent = r.reason !== 'full' ? '저장할 내용이 없어요'
-        : inPrompt ? '임시저장이 ' + lib.BUG_DRAFT_MAX + '개 차 있어요 — [계속 쓰기] 로 돌아가 목록에서 하나를 지운 뒤 저장해 주세요'
-        : '임시저장은 ' + lib.BUG_DRAFT_MAX + '개까지예요 — 위 목록에서 하나를 지운 뒤 저장해 주세요';
+        : inPrompt ? '임시저장이 ' + lib.BUG_DRAFT_MAX + '개 차 있어요. [계속 쓰기] 로 돌아가 목록에서 하나를 지운 뒤 저장해 주세요'
+        : '임시저장은 ' + lib.BUG_DRAFT_MAX + '개까지예요. 위 목록에서 하나를 지운 뒤 저장해 주세요';
       return false;
     }
     if(!draftsStore(r.list)) return false;
@@ -608,7 +608,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
       const d = draftsLoad().find(x => x.id === id); if(!d) return;
       if(loaded && loaded.id === id){
         if(!dirty()) return;
-        askLeave('고친 내용이 있어요 — 임시저장할까요, 아니면 저장해 둔 글로 되돌릴까요?', () => fillForm(draftsLoad().find(x => x.id === id) || d), { save: '고친 내용 임시저장', drop: '고친 것 버리고 되돌리기' });
+        askLeave('고친 내용이 있어요. 임시저장할까요, 아니면 저장해 둔 글로 되돌릴까요?', () => fillForm(draftsLoad().find(x => x.id === id) || d), { save: '고친 내용 임시저장', drop: '고친 것 버리고 되돌리기' });
         return;
       }
       askLeave('지금 쓰던 글을 임시저장하고 «' + (d.title.trim() || '제목 없음') + '» 을 불러올까요?', () => fillForm(draftsLoad().find(x => x.id === id) || d), { save: '임시저장하고 불러오기', drop: '저장 안 하고 불러오기' });

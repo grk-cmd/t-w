@@ -2,7 +2,7 @@
    ・1절: 규칙(font-choice.js) — 저장값 씻기 · PC 글꼴 이름 씻기(CSS 글자를 깨지 못하게) · 값 → 글꼴 목록(없는 PC 는 기본으로 떨어짐) · mutation test
    ・2절: 걸기(font-ui.js) — 창 글씨 토큰 둘만(머리 위 --tw-font-classic 은 안 건드림) · 기본이면 걷는다 · PC 글꼴은 프리미엄만(끝나면 기본 · 값은 남김) · 열린 자식 창 다시 옮김
    ・3절: 설정 칸 — 세 줄 + 고른 PC 글꼴 줄(✕) · 누르면 저장 · 프리미엄 아니면 잠금 안내 · PC 글꼴 상자(목록 · 찾기 · 고르기 · 못 읽으면 E-SYS-03 · 이름 직접 쓰기)
-   ・4절: 배선 — html 싣는 순서 · app.js 가 테마 뒤에서 만들고 바로 건다 · 프리미엄이 바뀌면 초대 게이트 한 곳에서 다시 · 자식 창으로 옮기는 토큰에 글꼴 토큰 둘
+   ・4절: 자식 창으로 옮기는 토큰(THEME_CHILD_TOKENS)에 글꼴 토큰 둘 · mutation test
    [실행] node checks/run.js font-choice */
 'use strict';
 const fs = require('fs');
@@ -13,7 +13,7 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const find = (names) => { for(const d of [__dirname, process.cwd()]) for(const n of names){ const p = path.join(d, n); if(fs.existsSync(p)) return p; } return null; };
 const read = (names) => { const p = find(names); return p ? fs.readFileSync(p, 'utf8') : null; };
 const P_FC = find(['font-choice.js', 'parts/shared/font-choice.js']);
-const SRC = { ui: read(['font-ui.js', 'parts/shared/font-ui.js']), html: read(['desk-companion-prototype.html']), app: read(['app.js', 'parts/app.js']), gate: read(['license-gate.js', 'parts/account/license-gate.js']) };
+const SRC = { ui: read(['font-ui.js', 'parts/shared/font-ui.js']) };
 if(!P_FC || Object.values(SRC).some(v => v == null)){ say('  ? 원본 못 찾음 — font-choice.js · ' + Object.keys(SRC).filter(k => SRC[k] == null).join(' · ')); process.exit(2); }
 const FC = require(P_FC);
 const FC_SRC = fs.readFileSync(P_FC, 'utf8');
@@ -108,13 +108,8 @@ say('── 3. 설정 칸 · PC 글꼴 상자');
   chk(e.store['tw.uiFont'] === 'pc:나눔손글씨 펜', '  그때는 이름을 직접 써서 고를 수 있다');
 }
 
-say('── 4. 배선');
+say('── 4. 자식 창 토큰');
 {
-  const order = [...SRC.html.matchAll(/<script src="parts\/(shared\/font-choice|shared\/font-ui|app)\.js"/g)].map(m => m[1]);
-  chk(order.join() === 'shared/font-choice,shared/font-ui,app', 'html — font-choice → font-ui → app.js 순서');
-  const iTheme = SRC.app.indexOf('themeUiMod.bindThemeUI();'), iFont = SRC.app.indexOf('TwFontUi.createFontUi(');
-  chk(iTheme > 0 && iFont > iTheme && /fontUiMod\.apply\(\); fontUiMod\.bind\(\);/.test(SRC.app), 'app.js — 테마 바로 뒤에서 만들고 파싱 즉시 건다');
-  chk(/try\{ refreshFont\(\); \}catch\(_\)\{\}/.test(SRC.gate) && /refreshFont: \(\.\.\.a\)=>fontUiMod\.premiumChanged\(\.\.\.a\)/.test(SRC.app), '프리미엄이 바뀌면 초대 게이트 한 곳에서 다시 그린다');
   { /* 글꼴 고르기가 바꾸는 토큰은 열린 방명록 · 디자인 창에도 옮겨야 한다 — 자식 창 목록(THEME_CHILD_TOKENS)을 실제 배열로 읽어 본다 */
     const TU = read(['theme-ui.js', 'parts/shared/theme-ui.js']) || '';
     const m = TU.match(/const THEME_CHILD_TOKENS = (\[[\s\S]*?\]);/);
@@ -125,7 +120,6 @@ say('── 4. 배선');
     let bl = []; try{ bl = mb ? new Function('return ' + mb[1])() : []; }catch(_){}
     chk(bl.length > 0 && FC.TOKENS.some(t => !bl.includes(t)), '  mutation test — 목록에서 --tw-font-legacy 를 빼면 위 ★ 가 빨강');
   }
-  chk(/id="fontPickRow"/.test(SRC.html) && /id="fontPcBox"/.test(SRC.html) && /id="fontPcLock"/.test(SRC.html), '설정 › 모니터 — 글꼴 칸 · 상자 · 잠금 안내');
 }
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

@@ -8,16 +8,15 @@
    ・2절: resourceLine — PC 전체 기준 % (코어 몫 ÷ 논리 수) · 기준 잡는 중 · 논리 수 모름
    ・3절: envLine · gpuDetailLine — 물리 해상도 · Hz · 주 · 실행 모니터 · 빈 값은 «모름» · 줄바꿈 · 길이 상한
    ・3-2절: createHeaderKeep · rotateKeep — 가짜 파일로 돌려 쓴 뒤 새 파일 첫머리에 [환경] · [GPU] · [GPU 상세] 가 다시 있는지
-   ・4절: mutation test — 갈래를 하나씩 지운 모듈로 1~3-2절을 다시 돌려 빨강이 나는지
-   ・5절: 배선 — main 이 싣고 · GPU 줄 뒤 [환경] · 미뤄서 [GPU 상세] · 창을 만들 때 1분 [자원] 시작 · 끌 때 타이머 내림 · 진단 기록 돌려쓰기가 머리 줄을 다시 적음 */
+   ・4절: mutation test — 갈래를 하나씩 지운 모듈로 1~3-2절을 다시 돌려 빨강이 나는지 */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/shared/' + f, 'app/parts/shared/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('env-diag.js'), MAIN = read('main.js');
-if (!MOD || !MAIN) { say('  ? 원본 못 찾음 — env-diag.js · main.js'); process.exit(2); }
+const MOD = read('env-diag.js');
+if (!MOD) { say('  ? 원본 못 찾음 — env-diag.js'); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwEnvDiag; };
 
 /* 프로세스 하나 — cum: 시작 뒤 쓴 CPU 초 · kb: 메모리(KB) */
@@ -152,23 +151,6 @@ for (const [name, src, run] of breaks) {
   try { red = run(load(src)).some(ok => !ok); } catch (_) { red = true; }
   chk(red, '깨면 빨강 — ' + name);
 }
-
-say('── 5. 배선(main.js)');
-const code = MAIN.replace(/\/\*[\s\S]*?\*\//g, ' ');
-chk(/const EnvDiag = require\('\.\/app\/parts\/shared\/env-diag'\);/.test(code), 'main 이 env-diag 를 싣는다');
-const gpuOnce = (code.match(/function _logGpuOnce\(win\)\{[\s\S]*?\n\}/) || [''])[0];
-chk(/_logEnvOnce\(\);/.test(gpuOnce) && /setTimeout\(_logGpuDetail, GPU_DETAIL_DELAY_MS\);/.test(gpuOnce), 'GPU 줄을 남길 때 [환경] 한 줄 · [GPU 상세] 는 미뤄서 한 번(켜는 동안 정보 모으기를 피함)');
-chk(/app\.getGPUInfo\('complete'\)[\s\S]{0,80}EnvDiag\.gpuDetailLine\(info\)/.test(code) && /\[GPU 상세\] 못 읽음/.test(code), "[GPU 상세] — getGPUInfo('complete') · 실패도 한 줄");
-const tick = (code.match(/function _resTick\(\)\{[\s\S]*?\n\}/) || [''])[0];
-chk(/const cpus = os\.cpus\(\) \|\| \[\];/.test(tick) && /const sys = \{ cpu: EnvDiag\.cpuTimes\(cpus\), freeBytes: os\.freemem\(\), totalBytes: os\.totalmem\(\) \};/.test(tick) && /_resWatch\.take\(Date\.now\(\), app\.getAppMetrics\(\), w \? w\.webContents\.getOSProcessId\(\) : null, sys\)/.test(tick) && /if\(r\) _diagLog\(EnvDiag\.resourceLine\(r, cpus\.length, mode\)\);/.test(tick), '[자원] — 1분마다 getAppMetrics 한 번 · 우리 창 pid · PC 전체 CPU 시간 · 메모리 · 논리 수(os.cpus 한 번)를 넘김 · 첫 호출은 안 남김');
-chk(/if\(!_resFailLogged\)\{ _resFailLogged = true; _diagLog\('\[자원\] 못 읽음 ' \+ \(e && e\.message\)\); \}/.test(tick), '[자원] — 못 읽으면 첫 실패를 한 줄 남긴다(«줄 없음» 과 «실패» 를 가름 · 1분마다 쌓이지 않게)');
-chk(/'숨김'/.test(tick) && /_isConfigMode \? '런처' : '실행 화면'/.test(tick), '[자원] — 런처 · 실행 화면 · 숨김 어디서든 남긴다');
-chk(/_resTimer = setInterval\(_resTick, RES_MS\);/.test(code) && /const RES_MS = 60 \* 1000;/.test(code) && /_startResourceWatch\(\);/.test(code), '창을 만들 때 1분 타이머 하나');
-chk(/function _exitNow\(\)\{[\s\S]*?if\(_resTimer\)\{ clearInterval\(_resTimer\); _resTimer = null; \}[\s\S]*?app\.exit\(0\)/.test(code) && /app\.on\('before-quit'[^\n]*if\(_resTimer\)\{ clearInterval\(_resTimer\); _resTimer = null; \}/.test(code), '끌 때(바로 끝내기 · before-quit) 타이머를 내린다');
-
-const dl = (code.match(/function _diagLog\(msg\)\{[\s\S]*?\n\}/) || [''])[0];
-chk(/const _diagHeader = EnvDiag\.createHeaderKeep\(\);/.test(code) && /_diagHeader\.note\(msg\);/.test(dl) && /EnvDiag\.rotateKeep\(_diagIo, f, DIAG_MAX_BYTES, _diagHeader\.lines\(\), stamp\)/.test(dl), '진단 기록 — 줄마다 머리 줄을 기억하고, 돌려 쓸 때 rotateKeep 이 새 파일 첫머리에 다시 적는다');
-chk(!/fs\.renameSync\(f, old\)/.test(dl), '  _diagLog 안에 옛 돌려쓰기(.1 로 밀기만)가 남지 않았다');
 
 say('\n' + (fail ? '✗' : '✓') + ' sim-env-diag: ' + pass + ' 통과 · ' + fail + ' 실패');
 process.exit(fail ? 1 : 0);

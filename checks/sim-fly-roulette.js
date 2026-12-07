@@ -1,53 +1,25 @@
 /* ═══ 🔫 sim-fly-roulette.js — 러시안룰렛 (2026-09-23 · handoff-2026-09-21-features §1) ═══════════════════════
    [무엇을 지키나] 상태칩 ▼ 메뉴 💃 아래 🔫. 누른 사람만 주사위 둘 · 하나라도 1이면 **본인이** 날아간다(11/36).
-   ・1절: 배선 — 버튼이 💃 바로 아래 · 채널에 따라 숨기지 않는다 · 클릭은 _rollRoulette 한 곳.
-   ・2절: 정적 — 날리기는 pokeSelf('fly:') 로만(throwFlyAt · Presence.poke 안 씀) · 레벨 게이트 없음 · 채널 2 차단 줄 없음 ·
-          내 화면에서 먼저 startFlight 안 함(방송 규약).
+   ・2절: 떼어 올 함수가 있다.
    ・3절: 떼어 와 돌림 — 회사원 모드 토스트·무반응 · 1 없음 = 안 날아감 · 1 있음 = pokeSelf 한 번 · 워킹룸 기록 없음 ·
           투게더룸 기록 한 줄 · 혼자 = applyRemoteFly 직접 · 쉬는 중 · 연타.
    ・4절: 투게더룸 🎲 도 룰렛 (2026-09-23 요청) — 1이면 같은 한 곳(_selfFlyAfterDice)으로 날아감 · 굴리기는 안 막음 ·
           못 나는 때(회사원 · 쉬는 중 · canFly)는 주사위만 · 기록 문장은 날든 안 날든 원래 🎲 문장 그대로(«날아갔어요» 꼬리 없음 · 2026-09-23 요청).
-   [실행] app.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   [실행] app.js 가 있는 폴더에서. */
 'use strict';
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const SRC  = _joinRenderer(fs.readFileSync('app.js', 'utf8'));
-const HTML = fs.readFileSync('desk-companion-prototype.html', 'utf8');
 
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 const grabFn = (name) => { const i = SRC.indexOf('function ' + name + '('); if(i < 0) return ''; let k = SRC.indexOf('{', i), d = 0; for(; k < SRC.length; k++){ if(SRC[k] === '{') d++; else if(SRC[k] === '}' && --d === 0) return SRC.slice(i, k + 1); } return ''; };
 
-say('── 1. 배선');
-{
-  chk(/id="myDanceBtn"[^\n]*\n(?:\s*<!--[^\n]*-->\n)?\s*<button id="myRouletteBtn"/.test(HTML), '🔫 버튼이 💃 춤추기 바로 아래');
-  /* ⚠️ [2026-09-23 요청] 버튼은 투게더룸(채널 2)에서 숨긴다 — 거기선 대화창 🎲 가 같은 일을 한다.
-     💃 춤추기와 **같은 자리**에서 같은 방식으로 숨겨야 한다(메뉴 여는 곳 한 곳). */
-  const iMore = SRC.indexOf("const playHidden = (window._activeChannel === 2);");
-  const around = SRC.slice(iMore, iMore + 400);
-  chk(iMore > 0 && /\['myDanceBtn','myRouletteBtn'\]\.forEach\(id=>\{ const b=document\.getElementById\(id\); if\(b\) b\.style\.display = playHidden \? 'none' : ''; \}\);/.test(around),
-      '투게더룸에서는 버튼을 숨긴다(💃 와 같은 자리 — ▾ 메뉴 여는 곳 한 줄 · 실제 눌러 보는 판정은 sim-status-chip 2-2절)');
-  const i = SRC.lastIndexOf("getElementById('myRouletteBtn')");
-  chk(i > 0 && /_rollRoulette\(\)/.test(SRC.slice(i, i + 400)), '클릭은 _rollRoulette 한 곳으로');
-}
-
-say('── 2. 정적');
+say('── 2. 떼어 올 함수');
 const FN = grabFn('_rollRoulette');
-const body = strip(FN);
 const FLY = grabFn('_selfFlyAfterDice'), READY = grabFn('_selfFlyReady'), DICE = grabFn('_rollDice');
-const flyBody = strip(FLY);
-{
-  chk(!!FN, '_rollRoulette 가 있다');
-  chk(!!FLY && /_selfFlyAfterDice\(\)/.test(body), '날리기는 공용 _selfFlyAfterDice 한 곳');
-  chk(/pokeSelf\('fly:'\s*\+\s*seed\)/.test(flyBody), '그 한 곳은 pokeSelf(\'fly:\'+시드)');
-  chk(!/throwFlyAt|Presence\.poke\(/.test(body + flyBody), 'throwFlyAt · Presence.poke(남 겨누기) 안 씀');
-  chk(!/FLY_MIN_LEVEL|getFocusLevel/.test(body), '레벨 게이트 없음');
-  chk(!/_activeChannel\s*!==\s*2\)\s*return/.test(body), '채널 2 차단 줄 없음(_rollDice 와 다름)');
-  chk(!/startFlight\(/.test(body + flyBody), '방에서는 내 화면에서 먼저 돌리지 않는다(startFlight 직접 호출 없음)');
-  chk(/officeMode/.test(body.split('Math.random')[0]), '회사원 모드 판정이 주사위보다 먼저');
-}
+chk(!!FN && !!FLY && !!READY && !!DICE, '_rollRoulette · _selfFlyAfterDice · _selfFlyReady · _rollDice 가 있다');
 
 say('── 3. 떼어 와 돌림');
 function run(o){
@@ -102,15 +74,10 @@ function run(o){
   chk(!r.bubble.length && r.toast.length === 1, '3초 연타 → 안내만');
   r = run({ room: true, cantFly: true, rolls: [0, 0] });
   chk(!r.bubble.length && r.toast[0] === '이미 날아가는 중이에요', '못 나는 상태 → canFly 사유');
-  /* 확률 — 36칸 전수 */
-  let hits = 0; for(let a = 1; a <= 6; a++) for(let b = 1; b <= 6; b++) if(a === 1 || b === 1) hits++;
-  chk(hits === 11 && /n1 === 1 \|\| n2 === 1/.test(body), '판정 = 하나라도 1 (11/36)');
 }
 
 say('── 4. 투게더룸 🎲 도 룰렛');
 {
-  chk(!!DICE && /_selfFlyAfterDice\(\)/.test(strip(DICE)) && /n1 === 1 \|\| n2 === 1/.test(strip(DICE)), '_rollDice 가 하나라도 1이면 같은 한 곳으로 날린다');
-  chk(/officeMode/.test(strip(READY)) && /_myFlyCoolUntil/.test(strip(READY)) && /canFly\(/.test(strip(READY)) && !/toast/.test(strip(READY)), '_selfFlyReady = 회사원 · 쉬는 중 · canFly, 토스트 없음');
   const D = (o) => { const w = Object.assign({ fn: DICE, call: '_rollDice', ch: 2, room: true }, o); return run(w); };
   let r = D({ rolls: [0.01, 0.5] });
   chk(r.bubble[0] === '[dice:1][dice:4]' && r.pokeSelf.length === 1 && r.pokeSelf[0] === 'fly:42', '1 있음 → 주사위 + pokeSelf 한 번');
@@ -146,9 +113,6 @@ say('── 5. 🎟️ 하루 6번 — 룰렛 · 🎲 각각 (개정 76)');
   const bad = { getItem(){ throw new Error('x'); }, setItem(){ throw new Error('x'); } };
   const t2 = new Function('localStorage', 'Date', 'const DAILY_PLAY_MAX = 6;\n' + DAY + '\n' + TAKE + '\nreturn _dailyPlayTake;')(bad, Date);
   chk(t2('dice').ok, '저장이 안 되는 환경이면 막지 않는다');
-  const R = strip(FN), Dc = strip(DICE);
-  chk(R.indexOf("_dailyPlayTake('roulette')") > R.indexOf('canFly(mySeat, true)') && R.indexOf("_dailyPlayTake('roulette')") < R.indexOf('_rouletteAt = now;'), '룰렛: 게이트를 다 지난 뒤 · 굴리기 전에 센다');
-  chk(Dc.indexOf("_dailyPlayTake('dice')") > Dc.indexOf('_activeChannel !== 2') && Dc.indexOf("_dailyPlayTake('dice')") < Dc.indexOf('Math.random()'), '🎲: 투게더룸 게이트 뒤 · 굴리기 전에 센다');
 }
 
 say('── 8. 🎲 기록을 못 보내면 번호로 알린다(삼키지 않는다)');

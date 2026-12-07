@@ -5,7 +5,7 @@
      읽는 파일보다 먼저 싣는다. 받는 쪽은 [demoji:id] 를 이 표에서만 찾으므로, id · 명령어가 겹치거나 그림 파일이 없으면
      조용히 안 그려진다.
    ・1절: 표 — 33개 · id 와 명령어가 겹치지 않음 · BY_ID · BY_CMD 가 목록과 같음 · 바꿀 수 없음 · 그림 파일이 다 있음
-   ・2절: 한 곳 — 목록 글(파일 이름 줄)은 이 파일에만 · chat-ui 는 deps 로 받음 · (마이홈 바탕화면의 읽기는 게임 보관본으로 옮겨 D2-6 에서 뺐다)
+   ・2절: 한 곳 — 목록 글(파일 이름 줄)은 이 파일에만 · (마이홈 바탕화면의 읽기는 게임 보관본으로 옮겨 D2-6 에서 뺐다)
    ・3절: HTML 순서(읽는 파일 · app.js 보다 먼저)
    ・4절: mutation test */
 'use strict';
@@ -46,7 +46,6 @@ function judge(mod, html, files) {
 const ORDER = [...HTML.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map(m => m[1]);
 const FILES = ORDER.map(f => [f, f === 'app.js' ? APP : read(f)]).filter(([, t]) => t);
 const R = judge(MOD, HTML, FILES);
-const CU = (FILES.find(([f]) => f === 'chat/chat-ui.js') || [])[1] || '';
 
 say('── 1. 표');
 chk(!R.err && R.n === 33, '기본 이모티콘 33개' + (R.err ? ' — ' + R.err : ' (지금 ' + R.n + ')'));
@@ -59,8 +58,6 @@ else chk(!R.missing.length, '그림 파일 ' + R.n + '개가 다 있다' + (R.mi
 
 say('── 2. 한 곳');
 chk(!R.dup.length, '목록 글은 demoji-catalog.js 에만' + (R.dup.length ? ' — 또 있는 곳: ' + R.dup.join(' · ') : ''));
-chk(/^const demojiCatalog = deps\.demojiCatalog;/m.test(CU) && /^const DEMOJI_LIST = demojiCatalog\.LIST;$/m.test(CU), 'chat-ui.js 는 deps 로 받아 쓴다(내놓는 DEMOJI_* 이름은 그대로)');
-chk(/^const demojiCatalog = TwDemojiCatalog;/m.test(APP) && /^  demojiCatalog: demojiCatalog,$/m.test(APP), 'app.js 가 TwDemojiCatalog 를 그대로 받아 만드는 줄에 넘긴다');
 
 say('── 3. 싣는 순서');
 chk(R.users.length >= 1 && !R.late.length, '읽는 파일 ' + R.users.length + '개(' + R.users.join(' · ') + ')보다 먼저 싣는다' + (R.late.length ? ' — 먼저 실리는 것: ' + R.late.join(' · ') : ''));

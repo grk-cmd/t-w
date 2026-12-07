@@ -4,17 +4,15 @@
      누르기만 했는데 쓰다듬기가 나가면 이름표를 누를 때마다 하트가 뜬다.
    ・1절: 판단(seat-label-drag.js) — 왼쪽 버튼만 · 조준 중 · 날기 · 탄 중 · 벤치 · 시작 실패면 이벤트를 안 멈춘다
    ・2절: app.js 시작 함수를 떼어 실제로 돌린다 — 같은 drag 상태 · targetType 'label' · 잡은 자리 · 캔버스가 포인터를 잡는다 · 이미 끄는 중이면 안 함
-   ・3절: 배선 — 이름표 · 경험치 바가 같은 갈고리 · 끌면 slot · 누르기만은 쓰다듬지 않음 · css · UI_HIT_SEL · html 순서 */
+   ・3절: 클릭 통과 자리. css(이름표 · 경험치 바가 누름을 받음) · UI_HIT_SEL(배선 · html 순서 글자 찾기는 #1221 에서 걷었다) */
 'use strict';
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('seat-label-drag.js'), APP_RAW = read('app.js'), OV = read('overhead.js'), EXP = read('exp-bar.js'), RUN = read('desktop-run.js'), HTML = read('desk-companion-prototype.html'), PTR = read('seat-pointer.js');   // _beginLabelSlotDrag · 캔버스 pointerdown · pointerup 은 app.js 분리 M11 에서 room/seat-pointer.js 로 옮겼다
-if (!PTR || !MOD || !APP_RAW || !OV || !EXP || !RUN || !HTML) { say('  ? 원본 못 찾음 — seat-label-drag.js · app.js · overhead.js · exp-bar.js · desktop-run.js · desk-companion-prototype.html'); process.exit(2); }
-const APP = _joinRenderer(APP_RAW);
+const MOD = read('seat-label-drag.js'), RUN = read('desktop-run.js'), HTML = read('desk-companion-prototype.html'), PTR = read('seat-pointer.js');   // _beginLabelSlotDrag · 캔버스 pointerdown · pointerup 은 app.js 분리 M11 에서 room/seat-pointer.js 로 옮겼다
+if (!PTR || !MOD || !RUN || !HTML) { say('  ? 원본 못 찾음 — seat-label-drag.js · seat-pointer.js · desktop-run.js · desk-companion-prototype.html'); process.exit(2); }
 
 say('── 1. 판단 (seat-label-drag.js)');
 const win = {};
@@ -60,31 +58,10 @@ if (fnSrc) {
   chk(mk()({ clientX: 1, clientY: 1, pointerId: 8 }, sx) === false && st.cap === null, '  이미 끄는 중이면 새로 시작하지 않는다');
 }
 
-say('── 3. 배선');
-chk(/function bindLabelDrag\(el, seat\)\{\s*el\.addEventListener\('pointerdown', e=>\{ if\(_labelDragFn\) _labelDragFn\(e, seat\); \}\);/.test(OV), 'overhead.js — 리스너는 늘 걸고 누를 때 갈고리를 본다(잇기 전에 만든 라벨도 듣게)');
-const np = OV.slice(OV.indexOf('function ensureSeatNamePlateEl'), OV.indexOf('seat.namePlateEl=el; return el;'));
-chk(/bindLabelDrag\(el, seat\);/.test(np), '★ 이름표가 건다');
-const judgeShared = (ptr, app, exp) => [
-  /if\(!TwSeatLabelDrag\.canGrabSeat\(seat\)\) return;/.test(ptr) && !/if\(seat\.fly\) return;/.test(ptr),
-  /^const bindLabelDrag = deps\.bindLabelDrag;/m.test(exp) && /\n  bindLabelDrag\(el, seat\);/.test(exp) && !/overheadMod\.bindLabelDrag/.test(exp)
-    && /bindLabelDrag: \(\.\.\.a\)=>overheadMod\.bindLabelDrag\(\.\.\.a\)/.test(app),
-];
-{ const [a, b] = judgeShared(PTR, APP_RAW, EXP);
-  chk(a, '★ 캔버스 pointerdown 도 canGrabSeat 를 부른다(날기 판단 한 줄 — 다시 쓰지 않음)');
-  chk(b, '★ 경험치 바는 방 모듈을 직접 안 부르고 deps.bindLabelDrag 로 받는다(app.js 가 잇는다)');
-  const [a2] = judgeShared(PTR.replace('if(!TwSeatLabelDrag.canGrabSeat(seat)) return;', 'if(seat.fly) return;'), APP_RAW, EXP);
-  const [, b2] = judgeShared(PTR, APP_RAW, EXP.replace('\n  bindLabelDrag(el, seat);', '\n  overheadMod.bindLabelDrag(el, seat);'));
-  chk(!a2 && !b2, '  mutation test: 캔버스에 날기 조건을 다시 쓰거나 경험치 바가 overheadMod 를 바로 부르면 빨강'); }
-chk(/overheadMod\.setLabelDrag\(\(e, seat\)=>seatLabelDragMod\.onLabelPointerDown\(e, seat\)\);/.test(APP_RAW) && /beginDrag: seatPointerMod\._beginLabelSlotDrag/.test(APP_RAW), 'app.js 가 판단 모듈을 만들어 잇는다');
-chk(/drag\.mode = \(drag\.targetType === 'char'\) \? 'shake' : 'slot';/.test(APP), '★ 끌면 책상 끌기(slot) — 자리 계산 · 맨 오른쪽 고정(dragIndex)이 같은 줄');
-const up = PTR.slice(PTR.indexOf("canvas.addEventListener('pointerup',e=>{"));   // 모듈 본래 글
-const iL = up.indexOf("if(drag.targetType==='label'){"), iPet = up.indexOf('triggerPet(seat)');
-chk(iL > 0 && iPet > iL && up.indexOf('if(!drag.moved){') < iL, '★ 누르기만 하면 쓰다듬지 않는다(라벨 갈래가 쓰다듬기보다 먼저)');
+say('── 3. 클릭 통과 자리(css pointer-events · UI_HIT_SEL)');
 chk(/\.seat-exp\{[^}]*pointer-events:auto/.test(HTML) && /\.seat-nameplate\{[^}]*pointer-events:auto/.test(HTML), 'css — 이름표 · 경험치 바가 누름을 받는다');
 chk(/\.mi-star-stage \.seat-exp\{[^}]*pointer-events:none/.test(HTML), '  내 정보 별 미리보기의 경험치 바는 그대로 안 받는다');
 chk(/const UI_HIT_SEL = '[^']*\.seat-exp\b/.test(RUN), '★ UI_HIT_SEL 에 .seat-exp — 실행 화면에서 클릭이 뒤 앱으로 빠지지 않게');
-const iM = HTML.indexOf('<script src="parts/room/seat-label-drag.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-chk(iM > 0 && iM < iA, 'html — seat-label-drag.js 는 app.js 보다 먼저');
 
 say('');
 say(fail ? ('✗ ' + fail + '건 어긋남 · 통과 ' + pass) : ('✅ 전부 통과 ' + pass + ' — 이름표 · 경험치 바도 책상처럼 끌어 자리를 바꾼다'));

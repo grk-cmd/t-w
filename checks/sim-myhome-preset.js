@@ -6,7 +6,7 @@
      이제 칸은 색 · 그림 통째(img:true) · 그림은 칸마다 다른 파일. 표시 없는 옛 칸은 예전 규칙(색만 · 그림 그대로).
    ・1절: 순수 함수 입력 → 출력 · 경계값(빈 값 · 객체 저장본 · 상한 · 틀린 번호 · data: 그림) · 받은 값을 고치지 않는다
    ・1-2절: 제보 순서 그대로 · 옛 앱(그림 담기 전 판)이 새 저장본을 읽고 · 불러오고 · 다시 써도 깨지지 않는다
-   ・2절: 연결 — html 이 myhome-edit.js · app.js 보다 먼저 싣는다 · 편집 묶음이 이 모듈을 부른다(같은 판단을 다시 쓰지 않는다)
+   (2절 연결 글자 찾기는 #1221 에서 걷었다, html 순서는 sim-firebase-left · smoke 가 본다)
    ・3절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -15,9 +15,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('myhome/myhome-preset.js'), EDIT = read('myhome/myhome-edit.js'), HTML = read('desk-companion-prototype.html');
-if (!MOD || !EDIT || !HTML) { say('  ? 원본 못 찾음 — myhome-preset.js · myhome-edit.js · desk-companion-prototype.html'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+const MOD = read('myhome/myhome-preset.js');
+if (!MOD) { say('  ? 원본 못 찾음, myhome-preset.js'); process.exit(2); }
 const J = JSON.stringify;
 const load = (src) => { const win = {}; new Function('window', 'module', src + '\nreturn window.TwMyHomePreset;')(win, undefined); return win; };
 
@@ -105,20 +104,7 @@ function judge(mod){
   } catch (e) { r.err = String(e && e.stack || e).split('\n').slice(0, 2).join(' / '); }
   return r;
 }
-function wiring(edit, html){
-  const r = {};
-  const order = [...html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map(m => m[1]);
-  const at = order.indexOf('myhome/myhome-preset.js');
-  r.order = at >= 0 && at < order.indexOf('myhome/myhome-edit.js') && at < order.indexOf('app.js');
-  const code = strip(edit);
-  r.takes = /const mhPreset = TwMyHomePreset;/.test(code);
-  r.calls = ['normalize', 'cur', 'snapshot', 'apply', 'imgKeys', 'imgKeyOf'].filter(n => !new RegExp('\\bmhPreset\\.' + n + '\\(').test(code));
-  /* 같은 판단을 편집 묶음에 다시 쓰지 않는다 — 그림 키 걸러내기 · 저장본 배열 만들기 · 그림 키 이름 짓기 · 올릴 이름 */
-  r.dup = [/imgKeys\.has\(/, /new Array\(MH_PRESET_MAX\)/, /row\.imgKey \|\|/, /isBg \? 'bg' : String\(imgKey\)/].filter(re => re.test(code)).map(String);
-  return r;
-}
-
-const R = judge(MOD), W = wiring(EDIT, HTML);
+const R = judge(MOD);
 say('── 1. 순수 함수');
 chk(!R.err && R.only && R.consts, '싣기만 하면 window.TwMyHomePreset 하나 · 칸 3 · 이름 8자' + (R.err ? ' — ' + R.err : ''));
 chk(R.imgKeys && R.imgKeyOf, '그림 키 — 항목 표에서 뽑는다(그룹 줄 빼고 · imgKey 를 따로 준 줄 · 빈 표는 빈 집합)');
@@ -134,10 +120,6 @@ say('── 1-2. 제보 순서 · 옛 앱');
 chk(R.report, '★ B-1013-8 — 1번(그림 배경) 저장 → 2번(배경색) 저장 → 1번 불러오면 1번 그림 배경 · 2번은 그 색');
 chk(R.oldReads, '옛 앱이 새 저장본을 읽어도 선다 — 그 칸은 색만 칸으로 보이고 불러오면 옛 규칙(지금 그림 그대로)');
 chk(R.oldWrites, '옛 앱이 배열을 다시 쓴 칸은 새 앱이 옛 칸으로 본다 — 불러와도 지금 그림을 안 지운다');
-say('── 2. 연결');
-chk(W.order, 'html 이 myhome-preset.js 를 myhome-edit.js · app.js 보다 먼저 싣는다');
-chk(W.takes && !W.calls.length, '편집 묶음이 이 모듈을 받아 판단을 부른다' + (W.calls.length ? ' — 안 부르는 것: ' + W.calls.join(' · ') : ''));
-chk(!W.dup.length, '편집 묶음에 같은 판단을 다시 쓰지 않는다' + (W.dup.length ? ' — 남은 것: ' + W.dup.join(' · ') : ''));
 say('── 3. mutation test');
 chk(!judge(MOD.replace("if(t[k] && (!keys.has(k) || _storable(t[k]))) theme[k] = t[k];", "if(!keys.has(k) && t[k]) theme[k] = t[k];")).snap, '칸에 그림 키를 안 담으면(예전 색만) 빨강');
 chk(!judge(MOD.replace("    bg   : _bgOf(h.bg, true),", "    bg   : _bgOf(h.bg, false),")).report, '칸에 바깥 그림을 안 담으면 제보 순서가 빨강');
@@ -145,9 +127,5 @@ chk(!judge(MOD.replace("if(t[k] && (!keys.has(k) || _storable(t[k]))) theme[k] =
 chk(!judge(MOD.replace("  if(preset.img === true){", '  if(true){')).oldWrites, '표시 없는 옛 칸까지 통째로 얹으면(지금 그림을 지움) 빨강');
 chk(!judge(MOD.replace("Object.keys(curTheme).forEach(k=>{ if(keys.has(k)) theme[k] = curTheme[k]; });", '')).apply, '불러올 때 지금 그림을 안 살리면 빨강');
 chk(!judge(MOD.replace("return (n >= 0 && n < MAX) ? n : 0;", 'return n;')).cur, '고른 칸 번호를 안 거르면 빨강');
-const lateHtml = HTML.replace('<script src="parts/myhome/myhome-preset.js"></script>', '').replace('<script src="parts/app.js"></script>', '<script src="parts/app.js"></script>\n<script src="parts/myhome/myhome-preset.js"></script>');
-chk(!wiring(EDIT, lateHtml).order, 'myhome-preset.js 를 app.js 뒤로 옮기면 빨강');
-chk(wiring(EDIT + '\nfunction x(imgKeys){ return imgKeys.has(1); }\n', HTML).dup.length > 0, '편집 묶음에 그림 키 걸러내기를 다시 쓰면 빨강');
-
 say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 디자인 프리셋 판단은 myhome-preset.js 한 곳'));
 process.exit(fail ? 1 : 0);

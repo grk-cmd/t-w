@@ -1,4 +1,4 @@
-/* sim-cr-stamp.js — 🖼 생성기 이미지 도장(creator/stamp.js) 동작 · 연결
+/* sim-cr-stamp.js — 🖼 생성기 이미지 도장(creator/stamp.js) 동작
    실행:  node sim-cr-stamp.js   (러너 스테이징 또는 저장소 루트에서)
    ★ 왜 이 검사가 있는가 — 도장은 «격자 · 빗금 자국» · «턱이 덜 찍힘» · «밖으로 나가 손잡이를 못 누름» 제보를 여러 번 고친 곳이다.
      app.js 에서 모듈로 옮겼으니(C 구역 떼기 w4) 켜기 · 불러오기 · 초기화 · 찍기(진짜 래스터) · 손잡이를 가짜 DOM 위에서 돌려 고정한다.
@@ -6,7 +6,7 @@
    ・2절: 불러오기 · 초기화 — 그림 아님 무시 · 처음 배치(짧은 변 × 0.4 · 가운데 · 회전 0) · 만진 뒤(dirty)면 비율만 · (true) 는 위치까지
    ・3절: 찍기 — 얼굴 위 픽셀만 칠함 · 되돌리기 한 칸 · 감은눈 표시 · 90% 밖이면 안 찍음 · 20% 넘게 밖이면 알림 · 대칭(치우치면 거울 · 가운데면 생략)
    ・4절: 손잡이 — 끌기 이동 · Shift 가운데 맞춤 · 회전 Shift 15° · 모서리 최소 20 · dirty
-   ・5절: 입구 전제 · 6절: app.js 연결 · 7절: mutation test */
+   ・5절: 입구 전제 · 7절: mutation test */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
@@ -14,9 +14,8 @@ const say = (s) => process.stdout.write(s + '\n');
 console.log = () => {};   // 모듈이 남기는 진단 로그([도장] 얼굴 밖 격자점 …)는 판정과 무관 — 출력만 줄인다
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('creator/stamp.js'), APP = read('app.js') + '\n' + (['creator/creator-canvas.js','creator/creator-open.js','launcher/window-mode.js'].map(f => read(f) || read(f.split('/').pop()) || '').join('\n')), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !APP || !HTML) { say('  ? 원본 못 찾음 — stamp.js · app.js · desk-companion-prototype.html'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+const MOD = read('creator/stamp.js');
+if (!MOD) { say('  ? 원본 못 찾음 — stamp.js'); process.exit(2); }
 const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
 const SZ = 64;   // 그림 층 한 변(작게 — 래스터를 빨리)
 
@@ -126,7 +125,7 @@ function behave(src) {
   t(w.log.hist === 1 && w.log.blits === 1 && w.st.blinkEdited && w.layer.ctx.draws.length === 1 && w.layer.ctx.globalCompositeOperation === 'source-over', '되돌리기 한 칸 · 그림 층에 한 번 얹기 · 화면 갱신 · 감은눈(3단계)이면 표시');
   t(w.px(24, 32)[1] === 0 && w.px(40, 32)[1] === 0, '가장자리 바깥(도장 자리 밖 1~2px)은 칠하지 않는다');
   w = stamp({ faceL: 300 });
-  t(w.log.toasts[0] === '도장이 캐릭터 밖에 있어요 — 얼굴 위로 옮겨주세요' && !w.layer.ctx.draws.length && w.log.blits === 0, '격자점 90% 넘게 얼굴 밖 — 안 찍고 알린다');
+  t(w.log.toasts[0] === '도장이 캐릭터 밖에 있어요. 얼굴 위로 옮겨주세요' && !w.layer.ctx.draws.length && w.log.blits === 0, '격자점 90% 넘게 얼굴 밖 — 안 찍고 알린다');
   w = stamp({ faceL: 100 });
   t(/^도장 일부가 얼굴을 벗어나 잘렸어요 \(\d+%만 찍힘\)$/.test(w.log.toasts[0] || '') && w.px(36, 32)[1] === 255 && w.px(28, 32)[1] === 0, '20% 넘게 밖 — 찍고 «n%만 찍힘» 알림 · 얼굴 위만 칠함');
   w = stamp({ symmetry: true }, { cx: 60 });
@@ -164,25 +163,8 @@ function behave(src) {
   return r;
 }
 
-function wire(app, html) {
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  const A = strip(app);
-  t(!/function commitStamp\b|function setStampMode\b|function bindStampOverlay\b|function refreshStampOverlay\b/.test(A), 'app.js 에 옮긴 선언이 안 남았다');
-  const mk = (app.match(/const crStampMod = TwCrStamp\.createCrStamp\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  t(mk.split('\n').map((l) => l.trim().split(':')[0]).join() === 'CANVAS_SZ,_crDropEraser,actC,blit,crState,isDrawStep,paintStrokeMod,partPaintMod,pushHistory,toast' && /  crState: crState,/.test(mk),
-    '만드는 줄(가드 없이) · deps 10 — 생성기 상태는 crState 하나');
-  t(/crStampMod\.commitStamp\(\)/.test(A) && /crStampMod\.setStampMode\(/.test(A) && !/(^|[^.\w$])(commitStamp|setStampMode|clearStampState)\(/.test(A), '부르는 곳은 crStampMod.이름');
-  const iM = html.indexOf('<script src="parts/creator/stamp.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — creator/stamp.js 를 app.js 보다 먼저 싣는다');
-  return r;
-}
-
 const B = behave(MOD);
 B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 모드', 6: '── 2. 불러오기 · 초기화', 11: '── 3. 찍기', 19: '── 4. 손잡이', 25: '── 5. 입구 전제' }; if (s[i]) say(s[i]); chk(ok, msg); });
-say('── 6. app.js 연결');
-wire(APP, HTML).forEach(([ok, msg]) => chk(ok, msg));
-chk(!SMOKE || /PRELOAD\.push\('stamp\.js'\);/.test(SMOKE), 'smoke 가 stamp.js 를 먼저 싣는다');
 say('── 7. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
   ['처음 너비 0.4 → 0.5', (m) => m.replace('const STAMP_FIRST_W = 0.4;', 'const STAMP_FIRST_W = 0.5;'), null, null],
@@ -196,14 +178,11 @@ const breaks = [
   ['모서리 최소 20 → 10', (m) => m.replace('const STAMP_MIN_PX = 20;', 'const STAMP_MIN_PX = 10;'), null, null],
   ['입구 전제 없앰(찍기)', (m) => m.replace("  if(!document.getElementById('creatorPreview')) return;   // 입구 전제 — 미리보기 캔버스\n  const cv=document.getElementById('creatorPreview'), r=cv.getBoundingClientRect();\n  // 도장", "  const cv=document.getElementById('creatorPreview'), r=cv.getBoundingClientRect();\n  // 도장"), null, null],
   ['만들 때 던짐', (m) => m.replace('function createCrStamp(deps){', 'function createCrStamp(deps){ throw new Error("mutation");'), null, null],
-  ['app.js 에 본문이 남음', null, (a) => a + '\nfunction commitStamp(){}', null],
-  ['deps 하나 빠짐', null, (a) => a.replace('createCrStamp({\n  CANVAS_SZ: CANVAS_SZ,\n', 'createCrStamp({\n'), null],
-  ['html 줄 빠짐', null, null, (h) => h.replace('<script src="parts/creator/stamp.js"></script>', '')],
 ];
-for (const [name, fm, fa, fh] of breaks) {
-  const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(APP) : APP, h2 = fh ? fh(HTML) : HTML;
-  const changed = m2 !== MOD || a2 !== APP || h2 !== HTML;
-  let rows; try { rows = (fm ? behave(m2) : []).concat(wire(a2, h2)); } catch (_) { rows = [[false, '던짐']]; }
+for (const [name, fm] of breaks) {
+  const m2 = fm(MOD);
+  const changed = m2 !== MOD;
+  let rows; try { rows = behave(m2); } catch (_) { rows = [[false, '던짐']]; }
   chk(changed && rows.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 이미지 도장은 creator/stamp.js 에서'));

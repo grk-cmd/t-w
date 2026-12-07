@@ -1,7 +1,7 @@
 /* 📄 sim-wardrobe-paging.js — 꾸미기 창 파츠 칸 페이지 · 이름 찾기(wardrobe-paging.js) — node checks/run.js wardrobe-paging
    ・1절: 칸 한 줄 — 묶음 순서 · [안 함] · 이름 찾기(대소문자 · 앞뒤 공백 · 빈 말 · 없는 말)
    ・2절: 페이지 — 0개 · 16개 · 17개 · 기억한 페이지 맞추기(줄어든 목록 · 이상한 값) · 묶음 머리는 걸친 묶음만 · 번호 줄
-   ・3절: 배선 — html 이 wardrobe.js · app.js 보다 먼저 싣는다 · smoke PRELOAD · 전역 이름 · 쪽 규칙은 공용(shared/paging.js)을 그대로 내놓는다
+   (3절 배선 글자 찾기는 #1221 에서 걷었다 · 공용 쪽 규칙을 쓰는지는 4절 «공용» mutation 이 돌려 본다)
    ・4절: mutation test — 규칙을 하나씩 깨면 1 · 2절이 빨강(쪽 수 · 쪽 번호 바로잡기 자체의 mutation 은 sim-paging.js) */
 
 const fs = require('fs');
@@ -60,23 +60,6 @@ const api = load(SRC);
 runAll(api).forEach(([name, ok]) => chk(ok, name));
 chk(api.PAGE_SIZE === 16, 'PAGE_SIZE 16(4열 × 4줄)');
 
-console.log('\n=== 3. 배선 ===');
-const wire = (html, smoke, src) => {
-  const iS = html.indexOf('<script src="parts/shared/paging.js"></script>');
-  const iP = html.indexOf('<script src="parts/character/wardrobe-paging.js"></script>');
-  const iW = html.indexOf('<script src="parts/character/wardrobe.js"></script>');
-  const iA = html.indexOf('<script src="parts/app.js"></script>');
-  const sP = smoke.indexOf("PRELOAD.push('wardrobe-paging.js')"), sW = smoke.indexOf("PRELOAD.push('wardrobe.js')");
-  return [
-    [iP > 0 && iW > iP && iA > iP, 'html — wardrobe-paging.js 를 wardrobe.js · app.js 보다 먼저 싣는다'],
-    [sP > 0 && sW > sP, 'smoke PRELOAD — wardrobe.js 보다 먼저'],
-    [/window\.TwWardrobePaging = api;/.test(src) && /module\.exports = api;/.test(src), '전역 이름 TwWardrobePaging · module.exports'],
-    [iS > 0 && iS < iP && smoke.indexOf("PRELOAD.push('paging.js')") > 0 && smoke.indexOf("PRELOAD.push('paging.js')") < sP, 'html · smoke — 공용 쪽 규칙(paging.js)을 이 모듈보다 먼저 싣는다'],
-    [/const paging = TwPaging;/.test(src) && !/function (pageCount|clampPage)\b/.test(src), '쪽 수 · 쪽 번호 바로잡기는 공용(TwPaging)을 받아 쓴다 — 여기서 다시 쓰지 않음'],
-  ];
-};
-wire(HTML, SMOKE, SRC).forEach(([ok, msg]) => chk(ok, msg));
-
 console.log('\n=== 4. mutation test ===');
 const BREAKS = [
   ['[안 함] 을 찾는 중에도 넣음', "if(!q) cells.push({ section: 'default', kind: 'none' });", "cells.push({ section: 'default', kind: 'none' });"],
@@ -100,20 +83,5 @@ BREAKS.forEach(([name, from, to, where]) => {
   let allOk; try{ allOk = runAll(where === 'shared' ? load(SRC, loadPlain(broken)) : load(broken)).every(([, ok]) => ok); }catch(_){ allOk = false; }
   chk(!allOk, '  ' + name + ' → 빨강');
 });
-const WIRE_BREAKS = [
-  ['html 줄 빠짐', (h) => h.replace('<script src="parts/character/wardrobe-paging.js"></script>', ''), null, null],
-  ['html 에서 wardrobe.js 뒤로', (h) => h.replace('<script src="parts/character/wardrobe-paging.js"></script>', '').replace('<script src="parts/app.js"></script>', '<script src="parts/character/wardrobe-paging.js"></script><script src="parts/app.js"></script>'), null, null],
-  ['smoke PRELOAD 빠짐', null, (s) => s.replace("PRELOAD.push('wardrobe-paging.js')", ''), null],
-  ['전역 이름 안 걺', null, null, (m) => m.replace('window.TwWardrobePaging = api;', '')],
-  ['html 에서 공용 쪽 규칙 빠짐', (h) => h.replace('<script src="parts/shared/paging.js"></script>', ''), null, null],
-  ['smoke 에서 공용 쪽 규칙 빠짐', null, (s) => s.replace("PRELOAD.push('paging.js')", ''), null],
-  ['쪽 수를 여기서 다시 씀', null, null, (m) => m.replace('const pageCount = paging.pageCount;', 'function pageCount(n, size){ return Math.max(1, Math.ceil(n / size)); }')],
-];
-WIRE_BREAKS.forEach(([name, fh, fs2, fm]) => {
-  const h = fh ? fh(HTML) : HTML, s = fs2 ? fs2(SMOKE) : SMOKE, m = fm ? fm(SRC) : SRC;
-  const changed = h !== HTML || s !== SMOKE || m !== SRC;
-  chk(changed && wire(h, s, m).some(([ok]) => !ok), '  ' + name + ' → 빨강' + (changed ? '' : ' — 바꿀 글을 못 찾음'));
-});
-
 if(fail){ console.log('✗ 실패 ' + fail + '건'); process.exit(1); }
 console.log('전부 통과 ✅');

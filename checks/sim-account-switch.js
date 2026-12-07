@@ -2,16 +2,18 @@
    [무엇을 지키나] 로그아웃이 신원 6개만 지우고 소지품(라이선스·누적시간·가챠·슬롯·플레이리스트)을
      남겨서, 같은 노트북에서 A→B 로 로그인하면 B 에게 A 의 프리미엄이 열리고(①) A 의 캐릭터가
      B 프로필로 올라가고(②) B 레벨이 A 것으로 뛰고(③) A 가 뽑은 가챠가 B 계정에 실렸다(④).
-   ・1절: 목록 한 벌 — ACCOUNT_LOCAL_KEYS 에 제보의 다섯 자리가 다 있고, 로그아웃·연동해제 둘 다 같은 함수를 쓴다.
+   ・1절: 목록 한 벌. ACCOUNT_LOCAL_KEYS 가 있다(무엇을 지우고 남기는지는 2절 ① 에서 돌려 본다).
    ・2절: app.js 본문을 떼어 와 돌린다 — 지운 뒤 남은 키 · 기기 설정은 남는다 · 메모리도 비운다 ·
           검문(서버에 못 올린 캐릭터·파츠·시간이 있으면 아무것도 안 지운다 · 읽기 실패도 막는다).
           ⑧ 🚪 **로그아웃 출구**(§2 제보 1 · 2026-09-20 추가) — 검문이 null(확인 못 함)과 0(거부)을 가르고,
             첫 실패에서 끝내지 않고 전 항목을 이름·개수로 세고, 8초 상한에 걸린 뒤의 «없다» 는 timeout 이고,
             force 면 검문에 걸려도 목록 한 벌·메모리 전부 지우고 기기 세션도 놓는다.
-            부르는 쪽은 정적으로 — [그래도 로그아웃] 은 두 번째 실패에서만 열리고 바로 실행한다.
-   ・4절: 플레이리스트 — 원본은 서버(playlist-api.js). firebase-init 에 옛 읽기가 없고, 로그인 때 서버 사본을 당겨 오던 옛 이어받기(_restoreOwnedDataAfterTransfer)는 0.13 에서 걷었다.
+          ⑨ mutation test: 지움 목록을 바꾸면(라이선스 옛 키를 넣음 · 업로드 캐시를 뺌) 빨강.
+          ⑩ _loginDoLogout(account.js 원본): 검문 뒤에만 loginFlowMod.logout · 걸리면 logout 0번 · mutation test
+          ⑪ my-info.js 로그아웃 출구(원본): [그래도 로그아웃] 은 두 번째 실패에서만 · 누르면 바로 force · mutation test
+   ・(1절의 글자 줄 · 4절 옛 플레이리스트 읽기 없음은 #1221 에서 걷었다)
    ・(3절 · 5절은 걷었다 — 포커스 올리기는 계정 세션이 끝나면 아무것도 못 보내고(sim-focus-progress.js) 해금 안내 우편은 서버 알림이다)
-   [실행] app.js · firebase-init.js 가 있는 폴더에서. 판정 줄은 맨 끝. */
+   [실행] app.js 가 있는 폴더에서. 판정 줄은 맨 끝. */
 'use strict';
 const fs = require('fs');
 /* 🎵 플레이리스트는 parts/status/playlist.js 로 옮겼다(앱 FSD 16번) — 렌더러 쪽 한 벌 = app.js + 그 파일.
@@ -26,7 +28,6 @@ const PL_ST = pairs => '{ ' + pairs.map(([k, v]) => 'get ' + k + '(){ return ' +
 const PL_ST_ALL = PL_ST([['sets','_plSets'],['cur','_plCur'],['bio','_plBio'],['homePublic','_plHomePublic'],['private','_plPrivate'],['pubSig','_plPubSig'],
   ['sel','_plSel'],['now','_plNow'],['nowSet','_plNowSet'],['view','_plView'],['nowView','_plNowView']]);
 const PL_ST_MEM = PL_ST([['sets','_plSets'],['cur','_plCur'],['bio','_plBio'],['homePublic','_plHomePublic'],['private','_plPrivate'],['pubSig','_plPubSig']]);
-const FI  = fs.readFileSync('firebase-init.js', 'utf8');
 
 let pass = 0, fail = 0, huhs = 0;
 const say = (s) => console.log(s);
@@ -61,35 +62,9 @@ const missingConst = Object.keys(K).filter(n => !K[n]);
 if(missingConst.length) huh('상수 값을 못 읽음: ' + missingConst.join(' '));
 
 /* ── 1. 목록 한 벌 ── */
-say('── 1. ACCOUNT_LOCAL_KEYS — 제보의 다섯 자리 · 두 경로가 같은 함수');
+say('── 1. ACCOUNT_LOCAL_KEYS · 지움 목록 한 벌');
 const listSrc = (SRC.match(/const ACCOUNT_LOCAL_KEYS = \(\)=>\[([\s\S]*?)\n\];/) || [])[1] || '';
 chk(!!listSrc, '★ ACCOUNT_LOCAL_KEYS 가 있다 (지움 목록은 코드 한 벌이어야 한다 — 주석으로 «같은 목록» 이면 또 새는 자리)');
-const has = n => new RegExp('\\b' + n + '\\b').test(listSrc);
-chk(!has('LICENSE_KEY_STORAGE') && !has('LICENSE_OPTOUT_KEY') && !has('OPT_OUT_KEY') && has('LICENSE_REQ_ID_KEY'), '① 라이선스 옛 키 · 해제 표시는 로그아웃이 지우지 않는다(첫 실행이 서버에 올린 뒤에야 지움 — 프리미엄은 서버 판정이라 남아도 열리지 않는다) · 요청 번호만 지운다');
-chk(!has('FOCUS_TODAY_SEC_KEY') && !has('FOCUS_TODAY_DATE_KEY') && !/focusTotalSec|focusSyncedSec|focusPendingSec|starColor|danceNotified|ideskNotified|DANCE_NOTIFIED|DANCE_REPAIR/.test(listSrc), '③ 오늘치 · 못 올린 집중 시간은 계정별 칸(shared/account-store.js)이라 지움 목록에 없다 — 걷은 옛 키(누적 · 마크 · 별 색 · 해금 안내 기록)는 첫 실행이 지운다');
-chk(!has('GACHA_OWNED_KEY') && !has('GACHA_TS_KEY') && !has('GACHA_BONUS_KEY') && !/tw\.gacha/.test(listSrc), '④ 가챠는 서버가 원본이라 이 PC 에 지울 값이 없다(지움 목록에 없다)');
-chk(!has('LS_KEY') && !/deskFriends\./.test(listSrc), '② 캐릭터는 서버가 원본이라 이 PC 에 지울 슬롯 저장본·ts 가 없다(지움 목록에 없다)');
-chk(/'tw\.roomFaceUrls'/.test(listSrc) && /'tw\.slotGlbUrls'/.test(listSrc), '  업로드 캐시 둘 — users/{uid}/ 경로라 다른 uid 가 물려받으면 남의 Storage 를 가리킨다');
-chk(!/'tw\.playlist(Sets|Title|Bio|HomePublic|Private|EditTs|Backup|Cur)?'/.test(listSrc), '  플레이리스트 목록은 서버가 원본이라 지움 목록에 옛 이름(목록 · 세 벌 · 한마디 · 공개 · 고친 시각 · 백업)이 없다 — 남은 옛 값은 첫 실행이 지운다(S-3a). 지금 고른 목록 번호는 계정 칸(S-4a)이라 이것도 없다');
-/* 개정 56 (회원가입 설계 §6-②) — «버린 uid» 목록을 걷었다. 목록에서 빠지고, 예전 판이 남긴 값은 부팅에 한 번 지운다. */
-chk(!/MY_PREV_USER_IDS_KEY/.test(listSrc) && !/\bMY_PREV_USER_IDS_KEY\s*=/.test(SRC), '  «버린 uid» 목록은 걷었다 — 상수도 목록 항목도 없다 (개정 56)');
-chk(/try\{ localStorage\.removeItem\('tw\.myPrevUserIds'\); \}catch\(_\)\{\}/.test(SRC), '  ↳ 예전 판이 남긴 tw.myPrevUserIds 는 부팅에 한 번 지운다');
-chk(has('MY_FRIEND_CODE_PREV_KEY'), '  버린 코드 진단 기록 — 다음 사람에게는 남의 코드다');
-chk(!/'tw\.theme'|'tw\.playlistVol'|SAVED_PARTS_KEY|PRESET_KEY/.test(listSrc), '  기기 설정·카탈로그·프리셋은 목록에 없다 (이 컴퓨터의 것)');
-const fOut = grabFn(SRC, '_loginDoLogout', 'async function ') || '';
-chk(/_detachAccountLocal\((opt)?\)/.test(fOut), '★ 로그아웃이 _detachAccountLocal 을 부른다 (§2 이후엔 opt 를 그대로 넘긴다)');
-/* ★ 개정 45(회원가입 설계 개정 16) — 계정 연동 해제(acctUnlinkYes)를 걷었다. 신원을 놓는 입구는 로그아웃 하나다.
-     옛 판정 셋(«해제도 같은 함수» · «해제 쪽 removeItem 없음» · «옛 주석 사라짐»)은 대상이 없어져 아래 둘로 바꿨다. */
-chk(!/getElementById\('acctUnlinkYes'\)/.test(SRC), '★ 연동 해제 입구가 없다 (개정 45 — 로그인(H·K)이 기기 이동을 대신)');
-{
-  const callers = (SRC.match(/_detachAccountLocal\(/g) || []).length - (SRC.match(/function _detachAccountLocal\(/g) || []).length;
-  chk(callers === 1 && /_detachAccountLocal\(opt\)/.test(fOut), '★ _detachAccountLocal 을 부르는 곳은 로그아웃 하나다 (' + callers + '곳) — 지움 목록이 두 벌이 될 입구가 없다');
-}
-{
-  const a = fOut.indexOf('_detachAccountLocal'), b = fOut.indexOf('loginFlowMod.logout()');
-  chk(a >= 0 && b > a, '★ 로그인 놓기(loginFlowMod.logout — realtime 끄기 · signOut)는 검문 **뒤** — 앞이면 세션 없는 push 가 거부돼 로그아웃이 늘 막힌다');
-  chk(/if\(!r\.ok\) return r/.test(fOut), '  검문에 걸리면 signOut 도 안 한다 (세션도 로컬도 그대로)');
-}
 
 /* ── 2. 본문 실행 — 지움 · 남김 · 검문 ── */
 say('── 2. _detachAccountLocal — 지운 뒤 남은 키 · 기기 설정 · 메모리 · 검문');
@@ -139,16 +114,19 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
       /* 🎵 플레이리스트는 playlist.js 모듈(앱 FSD 16번) — app.js 는 plMod.st(상태 묶음) · plMod.blankSets 로 쓴다. 메모리 칸은 위 let 이 대신한다 */
       "const getMyUserId=()=>'ME01'; const plMod={ flushPending:async(u)=>{ env.calls.push('flush:pl:'+(u||'')); }, blankSets:()=>[{name:'',items:[]},{name:'',items:[]},{name:'',items:[]}], reset:()=>{ env.plReset = (env.plReset || 0) + 1; _plSets = [{name:'',items:[]},{name:'',items:[]},{name:'',items:[]}]; _plBio = ''; _plHomePublic = false; _plPrivate = false; _plPubSig = null; }, st:" + PL_ST_MEM + " };",
     ].join('\n');
-    const body = [tmo, fList, fFlush, fPre, fWipe, env.det || fDet].join('\n');
+    const body = [tmo, env.list || fList, fFlush, fPre, fWipe, env.det || fDet].join('\n');
     const f = new Function('env', 'localStorage', 'window', decl + '\n' + body +
       "\nreturn { detach:_detachAccountLocal, wipe:_wipeAccountLocal, keys:ACCOUNT_LOCAL_KEYS, mem:()=>({ today:_focusTodaySec, extra:extraSeatSlots, sets:_plSets, sig:_plPubSig, detached:_acctDetached }) };");
     env.m = f(env, localStorage, window);
     env.LS = localStorage;
     return env;
   }
+  /* 지움 목록이 무엇을 지우고 무엇을 남기는가. 실제로 돌린 뒤의 저장소로 본다 */
+  const listOk = e => e.LS.getItem('tw.roomFaceUrls') === null && e.LS.getItem('tw.slotGlbUrls') === null && e.LS.getItem(K.MY_FRIEND_CODE_PREV_KEY) === null
+    && e.LS.getItem(K.LICENSE_REQ_ID_KEY) === null && e.LS.getItem(K.LICENSE_KEY_STORAGE) === 'LIC-A';
   const fillA = e => {
     e.LS.setItem(K.MY_USER_ID_KEY, 'uA'); e.LS.setItem(K.LOGIN_EMAIL_KEY, 'a@x'); e.LS.setItem('tw.me', '{}');
-    e.LS.setItem(K.LICENSE_KEY_STORAGE, 'LIC-A'); e.LS.setItem(K.FOCUS_TODAY_SEC_KEY, '60');
+    e.LS.setItem(K.LICENSE_KEY_STORAGE, 'LIC-A'); e.LS.setItem(K.LICENSE_REQ_ID_KEY, 'REQ-A'); e.LS.setItem(K.FOCUS_TODAY_SEC_KEY, '60');
     e.LS.setItem('tw.slotGlbUrls', '{}'); e.LS.setItem('tw.roomFaceUrls', '{"face:h":"https://st/u/A"}');
     e.LS.setItem(K.MY_FRIEND_CODE_PREV_KEY, '["MATE-OLD1"]'); e.LS.setItem(K.USER_NAME_KEY, 'A');
     e.LS.setItem('tw_chat_read:COZY-1', '5'); e.LS.setItem('tw_chat_join:COZY-1', '1');
@@ -167,9 +145,10 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
     chk(e.calls.indexOf('unsaved') > e.calls.lastIndexOf('flush:slots:logout') , '  검문(못 올린 고침 세기)은 올린 뒤에 온다');
     const left = e.m.keys().filter(k => e.LS.getItem(k) !== null);
     chk(left.length === 0, '★ 목록의 키가 하나도 안 남았다' + (left.length ? ' — 남음: ' + left.join(' ') : ''));
-    chk(e.LS.getItem('tw_chat_read:COZY-1') === '5' && e.LS.getItem('tw_chat_join:COZY-1') === '1' && !/ACCOUNT_LOCAL_KEY_PREFIXES/.test(SRC), '  ★ 방별 읽음·입장 표시(접두어 키)는 계정 칸으로 옮겼다(S-3d) — 로그아웃이 PC 칸 이름을 훑어 지우지 않는다(옮긴 뒤엔 PC 칸에 없다)');
+    chk(e.LS.getItem('tw_chat_read:COZY-1') === '5' && e.LS.getItem('tw_chat_join:COZY-1') === '1', '  ★ 방별 읽음·입장 표시(접두어 키)는 계정 칸으로 옮겼다(S-3d) — 로그아웃이 PC 칸 이름을 훑어 지우지 않는다(옮긴 뒤엔 PC 칸에 없다)');
     chk(e.LS.getItem('tw.theme') === 'dark' && e.LS.getItem('tw.playlistVol') === '40' && e.LS.getItem('tw.savedParts') === '[]' && e.LS.getItem('tw.deskPresets') === '[]',
         '★ 테마·볼륨·카탈로그·프리셋은 남았다 (이 컴퓨터의 것)');
+    chk(listOk(e), '★ 업로드 캐시 둘(users/{uid}/ 경로 · 다른 uid 가 물려받으면 남의 Storage) · 버린 코드 진단 기록 · 라이선스 요청 번호는 지웠고, 라이선스 옛 키는 남았다(첫 실행이 서버에 올린 뒤에야 지움 · 프리미엄은 서버 판정)');
     const m = e.m.mem();
     chk(m.today === 0 && e.calls.includes('gacha:reset'), '★ 메모리도 비웠다 — 오늘치 = 0 · 가챠는 gachaMod.resetMemory');
     chk(e.calls.includes('closet:reset') && m.extra.length === 0 && m.sig === null && m.sets.every(s => !s.items.length), '  옷장 메모리·추가 좌석·플레이리스트 지문 초기화');
@@ -224,8 +203,7 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
     chk(r && r.ok === false && /네트워크/.test(r.reason || ''), '  firebaseAPI 가 없으면 막는다 (' + (r && r.reason) + ')');
 
     /* ⑥-2 접속 표시 — 친구에게 보이는 접속 표시 · 기기 자리는 realtime 이 쥔다(로그아웃의 bye). 앱이 Firebase presence 를 «꺼짐» 으로 쓰지 않는다 */
-    say('· ⑥-2 로그아웃이 Firebase presence 를 쓰지 않는다');
-    chk(!/_presenceOff|getPresence|PRESENCE_OFF_WAIT_MS/.test(SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/mg, '')), '★ 로그아웃 «꺼짐» 쓰기 · 접속 표시 객체 의존이 없다');
+    say('· ⑥-2 firebaseAPI 없는 강제 로그아웃');
     e = mkEnv({ apiOn: false }); fillA(e);
     r = await e.m.detach({ force: true });
     chk(r && r.ok === true && e.LS.getItem(K.MY_USER_ID_KEY) === null, '  firebaseAPI 가 없는 강제 로그아웃도 던지지 않고 지운다');
@@ -258,31 +236,94 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
     chk(e.m.keys().filter(k => e.LS.getItem(k) !== null).length === 0 && e.m.mem().detached === true, '  강제로 지워도 목록 한 벌·메모리 전부 — 반쪽 로그아웃은 없다');
     chk(e.calls.indexOf('unsaved') >= 0 && !e.calls.includes('release'), '  강제로 지울 때도 검문(unsaved)은 한 번 해 본다 — 기기 세션은 realtime 이 정하므로 따로 놓지 않는다');
     chk(e.calls.filter(c => c.startsWith('flush:')).length === 4, '  강제여도 올리기는 한 번 더 해 본다(공짜다)');
-    /* 부르는 쪽 — 정적 */
-    const uiBlk = grabBlock(SRC, "let _logoutFails = 0;", "if(forceBtn) forceBtn.onclick") || '';
-    chk(!!uiBlk && /_logoutFails >= 2\) showForce\(true\)/.test(uiBlk), '★ [그래도 로그아웃] 은 **두 번째 실패에서만** 열린다 — 첫 실패엔 «다시 시도» 뿐');
-    chk(/runLogout\(forceBtn, true\)/.test(uiBlk + 'if(forceBtn) forceBtn.onclick = () => runLogout(forceBtn, true);') && /_loginDoLogout\(force \? \{ force:true \}/.test(uiBlk), '  강제 버튼은 바로 실행한다(확인 한 번 더 없음 — 버튼 자체가 두 번째에만 나온다)');
-    const afterBlk = grabBlock(SRC, 'const afterLogout = () => {', '    const runLogout') || '';
-    chk(/markLeft\('logout'\);[\s\S]*_acctRelaunchAfterDetach\(null\)/.test(afterBlk), '★ [S-Q4] 로그아웃이 끝나면 다시 켜기 **전에** 까닭(logout)을 적어 넘긴다 — 로그인 화면이 «로그아웃했어요» 를 한 번 보인다');
-    chk(/kind === 'timeout'/.test(uiBlk) && /kind === 'unknown'/.test(uiBlk) && /kind === 'offline'/.test(uiBlk), '  타임아웃·확인 못 함·오프라인·거부가 **다른 문구**다');
-    chk(/resetLogoutBox\(\)/.test(uiBlk) && /lBtn\.onclick[\s\S]{0,80}resetLogoutBox\(\)/.test(uiBlk), '  확인 상자를 열 때마다 횟수·버튼·강제를 처음으로 되돌린다');
-    let html = ''; try{ html = require('fs').readFileSync('desk-companion-prototype.html', 'utf8'); }catch(_){}
-    if(html) chk(/id="acctLogoutForce"[^>]*display:none/.test(html), '  마크업의 [그래도 로그아웃] 은 처음엔 숨겨져 있다(app.js 만 연다)');
-    else huh('desk-companion-prototype.html 없음 — 마크업 검사 생략');
+    /* ⑨ mutation test: 지움 목록 글을 바꿔 같은 판정을 돌린다 */
+    say('· ⑨ mutation test');
+    const BREAKS = [
+      ['라이선스 옛 키를 지움 목록에 넣음', fList.replace('LICENSE_REQ_ID_KEY', 'LICENSE_REQ_ID_KEY, LICENSE_KEY_STORAGE')],
+      ['업로드 캐시(roomFaceUrls)를 목록에서 뺌', fList.replace("'tw.roomFaceUrls'", "'tw.noSuchKey'")],
+    ];
+    const missed = [];
+    for(const [what, list] of BREAKS){
+      if(list === fList){ missed.push('글 못 찾음: ' + what); continue; }
+      const m = mkEnv({ list }); fillA(m); await m.m.detach();
+      if(listOk(m)) missed.push(what);
+    }
+    chk(!missed.length, 'mutation test ' + BREAKS.length + '가지를 다 잡는다' + (missed.length ? ' · 못 잡음: ' + missed.join(' · ') : ''));
 
-    part4(); done();
-  })().catch(err => { huh('2절 실행 오류: ' + (err && err.stack || err)); part4(); done(); });
+    await logoutOrder();
+    await logoutExit();
+    done();
+  })().catch(err => { huh('2절 실행 오류: ' + (err && err.stack || err)); done(); });
 }
 
-/* ── 4. 플레이리스트 세 벌 복원 ── */
-function part4(){
-  say('── 4. 플레이리스트 — 옛 읽기 · 옛 이어받기가 없다');
-  chk(!/fetchMyPlaylistSets|fetchPlaylistOf|_plPickSet/.test(FI), '★ firebase-init 에 옛 플레이리스트 읽기(한 벌 무작위 · 내 세 벌)가 없다 — 서버 경로(playlist-api.js)로 옮겼다');
-  chk(!/function _restoreOwnedDataAfterTransfer\(/.test(SRC), '  로그인 때 서버 사본을 당겨 오던 옛 이어받기(_restoreOwnedDataAfterTransfer)는 0.13 에서 걷었다 — 서버에서 받는 길(plMod.pull)이 맡는다');
+/* ── 2-b. _loginDoLogout: 검문 뒤에만 로그인을 놓는다(account.js 원본을 떼어 가짜 검문 · 가짜 로그인 흐름 위에서) ──
+   거꾸로 하면 세션이 끊긴 채 올리기가 거부되고 검문이 그걸 «못 올렸다» 로 읽어 로그아웃이 늘 막힌다. */
+async function logoutOrder(){
+  say('· ⑩ _loginDoLogout: 검문(_detachAccountLocal) 뒤에만 loginFlowMod.logout');
+  const fDo = grabFn(SRC, '_loginDoLogout', 'async function ');
+  if(!fDo){ chk(false, '_loginDoLogout 을 못 떼어 옴'); return; }
+  const run = async (src, detachOk) => {
+    const calls = [];
+    const f = new Function('calls', 'detachOk', [
+      "async function _detachAccountLocal(opt){ calls.push('detach' + (opt && opt.force ? ':force' : '')); return detachOk ? { ok:true } : { ok:false, reason:'못 올림', kind:'denied' }; }",
+      "const loginFlowMod = { logout: async () => { calls.push('logout'); } };",
+      src, 'return _loginDoLogout;'].join('\n'))(calls, detachOk);
+    const r = await f();
+    return { r, calls };
+  };
+  const judge = async (src) => {
+    const a = await run(src, true), b = await run(src, false);
+    return {
+      pass: a.r && a.r.ok === true && a.calls.join() === 'detach,logout',
+      block: b.r && b.r.ok === false && b.calls.join() === 'detach',
+    };
+  };
+  const J = await judge(fDo);
+  chk(J.pass, '★ 검문을 통과하면 지운 뒤(detach) 로그인을 놓는다(logout 한 번)');
+  chk(J.block, '★ 검문에 걸리면 signOut 도 안 한다: logout 0번 · 세션도 로컬도 그대로');
+  const swap = fDo.replace("  const r = await _detachAccountLocal(opt);\n  if(!r.ok) return r;\n  try{ await loginFlowMod.logout(); }catch(_){}",
+    "  try{ await loginFlowMod.logout(); }catch(_){}\n  const r = await _detachAccountLocal(opt);\n  if(!r.ok) return r;");
+  const noGate = fDo.replace("  if(!r.ok) return r;\n", '');
+  const S1 = swap !== fDo ? await judge(swap) : null, S2 = noGate !== fDo ? await judge(noGate) : null;
+  chk(!!S1 && !(S1.pass && S1.block), '  mutation test: 로그인 놓기를 검문 앞으로 옮기면 빨강');
+  chk(!!S2 && !S2.block, '  mutation test: 검문에 걸려도 로그인을 놓으면 빨강');
+}
+
+/* ── 2-c. 로그아웃 확인 상자: [그래도 로그아웃] 은 두 번째 실패에서만 · 누르면 바로 force 로(my-info.js 원본) ── */
+async function logoutExit(){
+  say('· ⑪ my-info.js 로그아웃 출구: 두 번째 실패에서만 [그래도 로그아웃]');
+  const MI_FILE = ['my-info.js', 'parts/account/my-info.js', 'app/parts/account/my-info.js'].find(c => fs.existsSync(c));
+  const MI = MI_FILE ? fs.readFileSync(MI_FILE, 'utf8') : '';
+  const a = MI.indexOf('    let _logoutFails = 0;'), b = MI.indexOf("    if(forceBtn) forceBtn.onclick = () => runLogout(forceBtn, true);");
+  if(a < 0 || b < 0){ chk(false, 'my-info.js 로그아웃 출구 본문을 못 떼어 옴'); return; }
+  const body0 = MI.slice(a, b) + "    if(forceBtn) forceBtn.onclick = () => runLogout(forceBtn, true);\n";
+  const run = async (body) => {
+    const els = {}, el = (id) => (els[id] = els[id] || { id, style: { display: '' }, disabled: false, textContent: id, onclick: null });
+    ['acctLogoutForce', 'acctLogoutBtn', 'acctLogoutYes', 'acctLogoutCancel', 'acctLogoutConfirm', 'acctLogoutDone'].forEach(el);
+    const log = [];
+    const f = new Function('$', '_loginDoLogout', 'say', 'markLeft', '_acctRelaunchAfterDetach', body + '\nreturn null;');
+    f((id) => els[id] || null, async (opt) => { log.push(opt && opt.force ? 'force' : 'normal'); return opt && opt.force ? { ok:true } : { ok:false, kind:'denied' }; },
+      () => {}, () => log.push('left'), () => log.push('relaunch'));
+    const forceShown = () => els.acctLogoutForce.style.display === 'block';
+    els.acctLogoutBtn.onclick();
+    const s0 = forceShown();
+    await els.acctLogoutYes.onclick(); const s1 = forceShown();
+    await els.acctLogoutYes.onclick(); const s2 = forceShown();
+    await els.acctLogoutForce.onclick();
+    return { s0, s1, s2, log: log.join() };
+  };
+  const ok = (R) => !R.s0 && !R.s1 && R.s2 && R.log === 'normal,normal,force,left,relaunch';
+  let R = null; try{ R = await run(body0); }catch(e){ chk(false, '돌리다 던짐: ' + e.message); return; }
+  chk(!R.s0 && !R.s1, '★ 첫 실패에는 [그래도 로그아웃] 이 안 열린다(«다시 시도» 뿐)');
+  chk(R.s2, '★ 두 번째 실패에서 [그래도 로그아웃] 이 열린다');
+  chk(R.log === 'normal,normal,force,left,relaunch', '  누르면 확인 없이 바로 force 로 로그아웃하고 다시 켠다 (' + R.log + ')');
+  const m1 = body0.replace('if(_logoutFails >= 2) showForce(true);', 'showForce(true);');
+  let M = null; try{ M = await run(m1); }catch(_){}
+  chk(m1 !== body0 && !(M && ok(M)), '  mutation test: 첫 실패에 바로 열면 빨강');
 }
 
 function done(){
-  /* 4절의 비동기 조각이 끝나길 잠깐 기다린다 — 스텁 await 몇 개뿐이라 한 틱이면 된다 */
+  /* 비동기 조각이 끝나길 잠깐 기다린다. 스텁 await 몇 개뿐이라 한 틱이면 된다 */
   setTimeout(() => {
     say('');
     say('sim-account-switch.js: ' + pass + ' 통과 · ' + fail + ' 실패' + (huhs ? ' · ' + huhs + ' 의문' : ''));

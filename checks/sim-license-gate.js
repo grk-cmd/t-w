@@ -1,30 +1,26 @@
 /* ═══ 🎟️ sim-license-gate.js — 🎟️ 초대장 모듈 구조 (2026-10-14 신설 · 앱 FSD 31번) ═══════════════
    app.js 의 🎟️ 초대장(앱 접근 제한) 구역 본문 을 parts/account/license-gate.js 로 옮겼다(글자 그대로 · 바뀐 줄 20 — 읽는 · 쓰는 함수로 바꾼 자리). 동작 판정은 원래 검사들이 맡는다(초대장 검사들).
-   여기서는 모듈 모양 · app.js 연결을 본다.
+   여기서는 모듈 모양을 본다. html 이 app.js 보다 먼저 싣는지 · app.js 가 만드는지는 smoke.js 가 html 차례대로 싣고 app.js 를 돌려 본다.
    ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(EXPORTS — INVITE_GRANT_MAX · checkInviteGate · refreshInviteBtn)
-   ・2절: app.js 연결 — 옮긴 꼭대기 선언이 app.js 에 안 남음 · 빈 껍데기 · deps 32줄 그대로 · 부르는 곳은 licenseGateMod.이름 · html(app.js 앞)
    ・2-3절: 런처 초대장 버튼 — refreshInviteBtn 을 실제로 돌려 남은 장수를 읽어 1장 이상일 때만 켜지는지(못 읽음 · 0장 · 읽기 전엔 꺼짐)
-   ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
-   [실행] app.js · desk-companion-prototype.html · license-gate.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
+   ・3절: mutation test: 모듈을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
+   [실행] node checks/run.js sim-license-gate */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
+const HTML = read('desk-companion-prototype.html');
+if(!HTML){ say('  ? 원본 못 찾음: desk-companion-prototype.html'); process.exit(2); }
 const MOD = ["license-gate.js","parts/account/license-gate.js","app/parts/account/license-gate.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — license-gate.js'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
 const FN_DEPS = ["refreshTheme","refreshFont","_loginDoFriendCode","_loginDoGoogle","_enterAccount","_wipeAccountLocal","notifyError","applyDeskCatalogRefToSeat","applyDeskItemsTo","getMyUserId","refreshAccountTab","refreshCustomStatusMenuItem","refreshLicenseUI","paintLicenseLabel","renderCrItems","renderWardrobe","toast","_acctRelaunchAfterDetach","_rcStore","takeLeft"];
 const VAL_DEPS = ["googleConfirmMod","loginFlowMod","userApiMod","inviteIds","twNav","seats","onPremiumChanged"];
 const GET_DEPS = ["FRIEND_CODE_LOGIN_RE","awayPicMod","creatorOpen","refreshLauncherPreview"];
 const SET_DEPS = [];
 const EXPORTS = ["INVITE_GRANT_MAX","checkInviteGate","refreshInviteBtn"];
-const MOVED = ["_rcStore","inviteGateOn","INVITE_PASS_KEY","INVITE_TOKEN_KEY","_inviteTokenLoad","_inviteTokenFor","_inviteFinishPending","INVITE_GRANDFATHER_COUNT","INVITE_GRANT_MAX","_genInviteCode","SIGNUP_PENDING_KEY","_signupPendingLoad","_signupPendingSave","_signupPendingEnsure","_signupClaimCode","_signupFinishLocal","_signupDoPassword","_signupDoGoogle","existingSignupOn","_existingSignupCode","_existingSignupNeed","_existingSignupDoPassword","_existingSignupCheck","_showExistingSignup","_showSignupDone","_hideSignupDone","_needLoginNeed","_needLoginCheck","_showNeedLogin","checkInviteGate","_markInvitePassed","_showInviteGate","refreshInviteBtn","issueInviteAndShow","_inviteConfirmIssue","LICENSE_KEY_STORAGE","_setPremium","_genLicenseKey","verifyLicense","loadLicenseFromStorage","_licenseSnapPushNow","_licenseSnapForPush","activateLicense","deactivateLicense","_refreshPremiumGatedUI"];          // 옮긴 꼭대기 선언(app.js 에 남으면 두 벌)
-const GLUE = ["  googleConfirmMod: googleConfirmMod,","  refreshTheme: (...a)=>themeUiMod.refreshCustom(...a),","  refreshFont: (...a)=>fontUiMod.premiumChanged(...a),","  FRIEND_CODE_LOGIN_RE: ()=>acctStateMod.FRIEND_CODE_LOGIN_RE,","  _loginDoFriendCode: (...a)=>accountMod._loginDoFriendCode(...a),","  _loginDoGoogle: (...a)=>accountMod._loginDoGoogle(...a),","  _enterAccount: (...a)=>accountMod._enterAccount(...a),","  twNav: twNav,","  _wipeAccountLocal: (...a)=>accountMod._wipeAccountLocal(...a),","  notifyError: (...a)=>TwErrorCodes.notify(...a),","  loginFlowMod: loginFlowMod,","  userApiMod: userApiMod,","  inviteIds: TwRequestId.createPending(),","  applyDeskCatalogRefToSeat: (...a)=>deskVisualMod.applyDeskCatalogRefToSeat(...a),","  applyDeskItemsTo: (...a)=>applyDeskItemsTo(...a),","  awayPicMod: ()=>awayPicMod,","  creatorOpen: ()=>creatorOpen,","  getMyUserId: (...a)=>getMyUserId(...a),","  refreshAccountTab: (...a)=>accountMod.refreshAccountTab(...a),","  refreshCustomStatusMenuItem: (...a)=>refreshCustomStatusMenuItem(...a),","  refreshLauncherPreview: ()=>{ const lc=document.getElementById('launcher'); if(lc && lc.classList.contains('on') && slots[curSlot]) renderLauncher(); },","  refreshLicenseUI: (...a)=>licenseUiMod.refreshLicenseUI(...a),","  paintLicenseLabel: (...a)=>licenseUiMod.paintLicenseLabel(...a),","  renderCrItems: (...a)=>deskSetupMod.renderCrItems(...a),","  renderWardrobe: (...a)=>wardrobeMod.renderWardrobe(...a),","  seats: seats,","  toast: (...a)=>toast(...a),","  onPremiumChanged: acctStateMod.onPremiumChanged,","  _acctRelaunchAfterDetach: (...a)=>acctStateMod._acctRelaunchAfterDetach(...a),","  takeLeft: ()=>acctStateMod.takeLeft(),","  _rcStore: (...a)=>acctStateMod._rcStore(...a),"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -51,28 +47,13 @@ function build(src){
   return api.createLicenseGate(deps);
 }
 
-function judgeAll(mod, app, html){
+function judgeAll(mod){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   let out = null, err = null;
   try{ out = build(mod); }catch(e){ err = e; }
   t(!err && out && typeof out === 'object', '만들 때 던지지 않는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   t(out && EXPORTS.every(n => n in out) && Object.keys(out).length === EXPORTS.length, '내놓는 이름 ' + EXPORTS.length + '개' + (EXPORTS.length ? ' — ' + EXPORTS.join(' · ') : ''));
-  t(/window\.TwLicenseGate = api;/.test(mod) && /module\.exports = api;/.test(mod), '전역 이름 TwLicenseGate(Tw 접두사)');
-  const A = strip(app.split('\n').filter(l => !l.includes('// 옛 전역 이름')).join('\n'));   // 옛 전역 이름 잇기 줄은 «남은 선언 · 옛 이름 부름» 이 아니다
-  const left = MOVED.filter(n => new RegExp('^(?:async\\s+)?(?:function\\s+' + n.replace(/\$/g, '\\$') + '\\b|(?:const|let|var)\\s+' + n.replace(/\$/g, '\\$') + '\\b)', 'm').test(A));
-  t(!left.length, 'app.js 에 옮긴 꼭대기 선언이 안 남았다' + (left.length ? ' — ' + left.slice(0, 5).join(' · ') : ''));
-  t(!app.includes("LICENSE_GATE_MOD_OFF") && app.includes("const licenseGateMod = TwLicenseGate.createLicenseGate({"), '빈 껍데기 없이 만든다(모듈은 늘 싣는다 — 가드 걷기 3차) · 만드는 줄');
-  const mk = (app.match(new RegExp('const licenseGateMod = TwLicenseGate\\.createLicenseGate\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')) || [])[1] || '';
-  /* 키 이름과 넘기는 방식만 본다 — 오른쪽(다른 모듈로 옮긴 이름이면 «mod.이름»)은 옮길 때마다 바뀔 수 있다 */
-  const kindOf = (l) => { const m = /^  ([\w$]+): (\(\.\.\.a\)=>|\(\)=>|\(v\)=>)?/.exec(l); return m ? m[1] + '|' + (m[2] === '(...a)=>' ? 'fn' : m[2] === '()=>' ? 'get' : m[2] === '(v)=>' ? 'set' : 'val') : '?' + l; };
-  const want = GLUE.map(kindOf), got = mk.split('\n').map(kindOf);
-  t(got.length === want.length && want.every((k, i) => got[i] === k), 'deps ' + GLUE.length + '개 — 키 · 넘기는 방식 그대로(함수 ' + FN_DEPS.length + ' · 값 ' + VAL_DEPS.length + ' · 읽는 함수 ' + GET_DEPS.length + ' · 쓰는 함수 ' + SET_DEPS.length + ')');
-  /* 같은 이름의 딴 지역 변수가 app.js 에 따로 있는 이름(예: 함수 안 let)은 이 판정에서 뺀다 — 설정 localSame */
-  const bare = EXPORTS.filter(n => ![].includes(n)).filter(n => new RegExp('(^|[^.\\w$])' + n.replace(/\$/g, '\\$') + '\\b(?!\\s*:[^:])').test(A.replace(/const licenseGateMod = [\s\S]*?\n\}\);/, '')));
-  t(!bare.length, '부르는 곳은 licenseGateMod.이름 — 옛 이름 그대로 부르는 자리 없음' + (bare.length ? ' — ' + bare.join(' · ') : ''));
-  const iM = html.indexOf('<script src="parts/account/license-gate.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — parts/account/license-gate.js 를 app.js 보다 먼저 싣는다');
   return r;
 }
 
@@ -96,8 +77,8 @@ function callsWith(src, uid){
 const judgeNoUid = (src) => !callsWith(src, null).includes('myInvites') && callsWith(src, 'ME').includes('myInvites');
 
 /* 👕 프리미엄 알림(onPremiumChanged)이 오면 꾸미기 창을 다시 그린다 — «라이선스 확인 중» 탭이 지금 값으로(wardrobe.js wdLicenseState).
-   진짜 _refreshPremiumGatedUI 를 알림 콜백으로 받아 불러, 가짜 renderWardrobe 가 몇 번 불렸는지 센다 */
-function premiumRedrawCount(src){
+   진짜 _refreshPremiumGatedUI 를 알림 콜백으로 받아 불러, 가짜 renderWardrobe(또는 name 으로 준 deps 함수)가 몇 번 불렸는지 센다 */
+function premiumRedrawCount(src, name = 'renderWardrobe'){
   const any = anything();
   const deps = {};
   FN_DEPS.forEach(n => { deps[n] = () => any; });
@@ -105,7 +86,7 @@ function premiumRedrawCount(src){
   GET_DEPS.forEach(n => { deps[n] = () => any; });
   let onChange = null, n = 0;
   deps.onPremiumChanged = (fn) => { onChange = fn; };
-  deps.renderWardrobe = () => { n++; };
+  deps[name] = () => { n++; };
   deps.seats = [];
   const win = new Proxy({}, { get: (t, k) => k in t ? t[k] : any, set: (t, k, v) => { t[k] = v; return true; } });
   const ls = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
@@ -397,8 +378,8 @@ async function judgeInviteBtn(src, html){
   return r;
 }
 
-const rows = judgeAll(MOD, SRC, HTML);
-rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === 3) say('── 2. app.js 연결'); chk(ok, msg); });
+const rows = judgeAll(MOD);
+rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); chk(ok, msg); });
 say('── 2-2. 내 코드 없음 — 그 요청 0');
 chk(judgeNoUid(MOD), '내 코드 없음 → 내 초대 요청(myInvites) 0 · 코드 있으면 읽는다');
 (async () => {
@@ -412,10 +393,13 @@ say('── 2-6. 가입 카드 — [다른 계정으로 로그인] · [구글도
 (await signupCardRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
 say('── 2-7. 프리미엄 알림 → 꾸미기 창 다시 그리기(진짜 _refreshPremiumGatedUI)');
 chk(premiumRedrawCount(MOD) === 1, '★ 프리미엄을 확인 · 바뀌면(onPremiumChanged) 꾸미기 창(renderWardrobe)을 한 번 다시 그린다 — «라이선스 확인 중» 이 남지 않게');
+chk(premiumRedrawCount(MOD, 'paintLicenseLabel') === 1, '★ 같은 알림에 런처 [라이선스] 단추 글(paintLicenseLabel)도 한 번 다시 그린다');
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 {
   const m3 = MOD.replace(/\n  try\{ renderWardrobe\(\); \}catch[^\n]*/, '');
   chk(m3 !== MOD && premiumRedrawCount(m3) !== 1, '프리미엄 알림에 꾸미기 창 다시 그리기를 빼면 — 2-7 이 빨강');
+  const m4 = MOD.replace(/\n  try\{ paintLicenseLabel\(\); \}catch[^\n]*/, '');
+  chk(m4 !== MOD && premiumRedrawCount(m4, 'paintLicenseLabel') !== 1, '프리미엄 알림에 단추 글 다시 그리기를 빼면: 2-7 이 빨강');
 }
 {
   const m2 = MOD.replace("  if(!getMyUserId()){ _setInviteBtn(btn,", "  if(false){ _setInviteBtn(btn,");
@@ -433,40 +417,36 @@ for(const [name, fm, fh] of btnBreaks){
   chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 const breaks = [
-  ['로그인 화면이 안내 토스트를 안 띄움', m => m.replace("if(_leftNotice){ toast(_leftNotice); _leftNotice = null; }", ''), null, null],
-  ['켤 때 안내 표시를 안 읽음', m => m.replace('_leftNotice = takeLeft();', ''), null, null],
-  ['서버에 못 닿아도 로컬 모드처럼 들임', m => m.replace("if(c.state === 'local') return await _showOfflineGate(c);", "if(c.state === 'local') return true;"), null, null],
-  ['오프라인 화면이 기다림을 안 검', m => m.replace("loginFlowMod.waitForServer((c)=>{", "(function(c){"), null, null],
-  ['다시 시도 실패에 오류 번호 없음', m => m.replace("notifyError('E-ACC-03', r.reason);", ""), null, null],
-  ['복원 기다림 카드를 안 띄움', m => m.replace("loginFlowMod.confirm({ onRestoreWait: ()=>_offlineCard(OFFLINE_TEXT.restoreWait) })", "loginFlowMod.confirm({ onRestoreWait: ()=>{} })"), null, null],
-  ['복원 기다림 뒤 카드를 안 걷음', m => m.replace("  if(c.state !== 'local') _hideOfflineCard();", ""), null, null],
-  ['복원 시간 초과를 «서버에 연결할 수 없어요» 로', m => m.replace("(c && c.restoring ? OFFLINE_TEXT.restoreSlow : OFFLINE_TEXT.offline)", "OFFLINE_TEXT.offline"), null, null],
-  ['복원 기다림 재시도에 오류 번호', m => m.replace("if(r.restoring){ say('아직 로그인을 확인하지 못했어요'); return; }", ""), null, null],
-  ['기다리는 동안에도 버튼을 보임', m => m.replace("btn.style.display = t.retry ? '' : 'none';", "btn.style.display = '';"), null, null],
-  ['닿은 뒤 화면을 안 닫음', m => m.replace("      _hideOfflineCard();\n      _afterConfirm(c)", "      _afterConfirm(c)"), null, null],
-  ['signup 이어도 이 PC 몫을 안 지움', m => m.replace("if(c.state === 'signup' && getMyUserId()) _wipeAccountLocal();", ''), null, null],
-  ['계정이 바뀌었는데 다시 켜지 않음', m => m.replace("if(r.ok && r.switched){ _relaunchSoon('🔑 계정을 맞췄어요 — 앱을 다시 시작하는 중이에요…'); return true; }", ''), null, null],
-  ['계정 바꾸기에 realtime 작별 없이 다시 켬', m => m.replace("  Promise.resolve(loginFlowMod.release(BYE_SWITCH)).catch(()=>{}).then(()=>_acctRelaunchAfterDetach(onFallback));", "  _acctRelaunchAfterDetach(onFallback);"), null, null],
-  ['게이트 로그인 뒤 «들어감» 을 안 알림', m => m.replace('close(); _entered(r.me); resolve(true);', 'close(); resolve(true);'), null, null],
-  ['계정 가입(이미 가입된 구글) 뒤 «들어감» 을 안 알림', m => m.replace("close(); _entered(r.me); resolve(true); return; }", "close(); resolve(true); return; }"), null, null],
-  ['켤 때 확인이 «들어감» 을 안 알림', m => m.replace('if(r.ok){ _entered(c.me); return true; }', 'if(r.ok) return true;'), null, null],
-  ['html 줄 빠짐', null, null, h => h.replace('<script src="parts/account/license-gate.js"></script>', '')],
+  ['로그인 화면이 안내 토스트를 안 띄움', m => m.replace("if(_leftNotice){ toast(_leftNotice); _leftNotice = null; }", '')],
+  ['켤 때 안내 표시를 안 읽음', m => m.replace('_leftNotice = takeLeft();', '')],
+  ['서버에 못 닿아도 로컬 모드처럼 들임', m => m.replace("if(c.state === 'local') return await _showOfflineGate(c);", "if(c.state === 'local') return true;")],
+  ['오프라인 화면이 기다림을 안 검', m => m.replace("loginFlowMod.waitForServer((c)=>{", "(function(c){")],
+  ['다시 시도 실패에 오류 번호 없음', m => m.replace("notifyError('E-ACC-03', r.reason);", "")],
+  ['복원 기다림 카드를 안 띄움', m => m.replace("loginFlowMod.confirm({ onRestoreWait: ()=>_offlineCard(OFFLINE_TEXT.restoreWait) })", "loginFlowMod.confirm({ onRestoreWait: ()=>{} })")],
+  ['복원 기다림 뒤 카드를 안 걷음', m => m.replace("  if(c.state !== 'local') _hideOfflineCard();", "")],
+  ['복원 시간 초과를 «서버에 연결할 수 없어요» 로', m => m.replace("(c && c.restoring ? OFFLINE_TEXT.restoreSlow : OFFLINE_TEXT.offline)", "OFFLINE_TEXT.offline")],
+  ['복원 기다림 재시도에 오류 번호', m => m.replace("if(r.restoring){ say('아직 로그인을 확인하지 못했어요'); return; }", "")],
+  ['기다리는 동안에도 버튼을 보임', m => m.replace("btn.style.display = t.retry ? '' : 'none';", "btn.style.display = '';")],
+  ['닿은 뒤 화면을 안 닫음', m => m.replace("      _hideOfflineCard();\n      _afterConfirm(c)", "      _afterConfirm(c)")],
+  ['signup 이어도 이 PC 몫을 안 지움', m => m.replace("if(c.state === 'signup' && getMyUserId()) _wipeAccountLocal();", '')],
+  ['계정이 바뀌었는데 다시 켜지 않음', m => m.replace("if(r.ok && r.switched){ _relaunchSoon('🔑 계정을 맞췄어요. 앱을 다시 시작하는 중이에요…'); return true; }", '')],
+  ['계정 바꾸기에 realtime 작별 없이 다시 켬', m => m.replace("  Promise.resolve(loginFlowMod.release(BYE_SWITCH)).catch(()=>{}).then(()=>_acctRelaunchAfterDetach(onFallback));", "  _acctRelaunchAfterDetach(onFallback);")],
+  ['게이트 로그인 뒤 «들어감» 을 안 알림', m => m.replace('close(); _entered(r.me); resolve(true);', 'close(); resolve(true);')],
+  ['계정 가입(이미 가입된 구글) 뒤 «들어감» 을 안 알림', m => m.replace("close(); _entered(r.me); resolve(true); return; }", "close(); resolve(true); return; }")],
+  ['켤 때 확인이 «들어감» 을 안 알림', m => m.replace('if(r.ok){ _entered(c.me); return true; }', 'if(r.ok) return true;')],
   /* 같은 deps 줄이 다른 모듈을 만드는 줄에도 있을 수 있다 — 이 모듈을 만드는 줄 안의 마지막 deps 를 지운다 */
-  ['deps 하나 빠짐', null, a => { const i = a.indexOf("const licenseGateMod = TwLicenseGate.createLicenseGate({"); const j = a.indexOf('\n});', i); const blk = a.slice(i, j); return a.slice(0, i) + blk.replace(/\n[^\n]*$/, '') + a.slice(j); }, null],
-  ['전역 이름 안 걺', m => m.replace('window.TwLicenseGate = api;', ''), null, null],
-  ['app.js 에 본문이 남음', null, a => a + '\nfunction ' + MOVED.find(n => /^[A-Za-z_$][\w$]*$/.test(n)) + '(){}', null],
+  ['전역 이름 안 걺', m => m.replace('window.TwLicenseGate = api;', '')],
   /* «옛 전역 이름» 이음 줄이 아닌 자리에서 하나를 옛 이름으로 되돌린다(이음 줄은 판정에서 빠진다) */
-  ['부르는 곳이 옛 이름', null, a => { const ls = a.split('\n'); for(let i = 0; i < ls.length; i++){ if(ls[i].includes('// 옛 전역 이름') || ls[i].startsWith('const licenseGateMod =')) continue; const n = EXPORTS.find(x => ls[i].includes('licenseGateMod.' + x)); if(n){ ls[i] = ls[i].replace('licenseGateMod.' + n, n); return ls.join('\n'); } } return a; }, null],
-  ['만들 때 던짐', m => m.replace('function createLicenseGate(deps){', 'function createLicenseGate(deps){ throw new Error("mutation");'), null, null],
-  ['[다른 계정]을 무시', m => m.replace("        if(r && r.other){", "        if(false){"), null, null],
-  ['연결 뒤 로그인 정보를 안 새로 받음', m => m.replace("        try{ await firebaseAPI.authReload(); }catch(_){}\n        if(warn)", "        if(warn)"), null, null],
-  ['연결 실패에도 새로 받음', m => m.replace("          gBtn.disabled = false; return;\n        }", "          try{ await firebaseAPI.authReload(); }catch(_){} gBtn.disabled = false; return;\n        }"), null, null],
-  ['구글 창을 닫아도 연결', m => m.replace("        if(!g.ok){ say(g.canceled ? '' : g.reason, true); gBtn.disabled = false; return; }", ""), null, null],
+  ['만들 때 던짐', m => m.replace('function createLicenseGate(deps){', 'function createLicenseGate(deps){ throw new Error("mutation");')],
+  ['[다른 계정]을 무시', m => m.replace("        if(r && r.other){", "        if(false){")],
+  ['연결 뒤 로그인 정보를 안 새로 받음', m => m.replace("        try{ await firebaseAPI.authReload(); }catch(_){}\n        if(warn)", "        if(warn)")],
+  ['연결 실패에도 새로 받음', m => m.replace("          gBtn.disabled = false; return;\n        }", "          try{ await firebaseAPI.authReload(); }catch(_){} gBtn.disabled = false; return;\n        }")],
+  ['구글 창을 닫아도 연결', m => m.replace("        if(!g.ok){ say(g.canceled ? '' : g.reason, true); gBtn.disabled = false; return; }", "")],
 ];
-for(const [name, fm, fa, fh] of breaks){
-  const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(SRC) : SRC, h2 = fh ? fh(HTML) : HTML;
-  const changed = m2 !== MOD || a2 !== SRC || h2 !== HTML;
-  let rows2; try{ rows2 = judgeAll(m2, a2, h2); if(m2 !== MOD) rows2 = rows2.concat(await gateRows(m2), await gateLoginRows(m2), await signupCardRows(m2)); }catch(_){ rows2 = [[false, '던짐']]; }
+for(const [name, fm] of breaks){
+  const m2 = fm(MOD);
+  const changed = m2 !== MOD;
+  let rows2; try{ rows2 = judgeAll(m2); if(m2 !== MOD) rows2 = rows2.concat(await gateRows(m2), await gateLoginRows(m2), await signupCardRows(m2)); }catch(_){ rows2 = [[false, '던짐']]; }
   chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

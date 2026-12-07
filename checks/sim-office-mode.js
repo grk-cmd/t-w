@@ -2,7 +2,7 @@
    ・1절: 깃발 처음 값 — localStorage · desktopMode(companion · ?desktop=1) · 읽는 함수 · 쓰는 함수
    ・2절: 화면 숨김 — ■ 우클릭(회사원 모드가 꺼져 있으면 아무 일 없음) · body 클래스 · 버튼 표시 · 칩 팝업 닫기 · 모드를 끄면 숨김도 풀림
    ・3절: __officeDiag — 상태를 고치지 않고 읽기만
-   ・4절: 연결 — html 순서 · 만드는 줄 · 옛 이름 · 읽는 자리 · focusGateSleep 이 만드는 줄 아래
+   (4절 연결 글자 찾기는 #1221 에서 걷었다, html 순서는 sim-firebase-left · smoke, 차례(TDZ)는 smoke 가 app.js 를 실제로 돌려 본다)
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -10,10 +10,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const stripC = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-const depPairs = (APP, mod, glob, create) => { const m = APP.match(new RegExp('const ' + mod + ' = ' + glob + '\\.' + create + '\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')); return m ? m[1].split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(x => [x[1], x[2]]) : null; };
-const SRC = read('launcher/office-mode.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음'); process.exit(2); }
+const SRC = read('launcher/office-mode.js');
+if(!SRC){ say('  ? 원본 못 찾음'); process.exit(2); }
 function mkEl(){ const cl = new Set(); return { title: '', _l: {}, classList: { add: (c) => cl.add(c), remove: (c) => cl.delete(c), contains: (c) => cl.has(c), toggle: (c, on) => { (on ? cl.add(c) : cl.delete(c)); } }, addEventListener(ev, fn){ this._l[ev] = fn; } }; }
 function build(src, o){
   o = o || {};
@@ -65,20 +63,6 @@ say('§3 __officeDiag');
   const d = b.win.__officeDiag();
   chk(d.저장값 === '1' && d.메모리값 === true && d.화면숨김중 === true && d.숨김클래스 === true && d.토글버튼 === true && d.새키쓰기 === true, '저장값 · 메모리값 · 숨김 · 새 키 쓰기 · 토글 버튼을 한 번에 돌려준다');
   chk(!('tw.__probe' in b.store) && b.mod.officeMode() === true, '진단은 상태를 고치지 않는다(탐침 키 지움)');
-}
-say('§4 연결');
-{
-  const iM = HTML.indexOf('<script src="parts/launcher/office-mode.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iM > 0 && iA > iM, 'html — office-mode.js 를 app.js 보다 먼저 싣는다');
-  const code = stripC(APP);
-  const pairs = depPairs(APP, 'officeModeMod', 'TwOfficeMode', 'createOfficeMode');
-  chk(!!pairs && pairs.length === 1 && pairs[0].join() === 'chipPopupsMod,chipPopupsMod', 'app.js — 만든다 · deps 는 chipPopupsMod 값 하나');
-  chk(['desktopMode', 'FIGURE_MODE_KEY', 'OFFICE_MODE_KEY', 'refreshOfficeChipUI'].every(n => new RegExp('^const ' + n + ' = officeModeMod\\.' + n + ';', 'm').test(code)), '  옛 이름 넷을 const 로 받는다');
-  chk(!/^let (figureMode|officeMode|_officeHidden)\b/m.test(code) && !/function setOfficeHidden/.test(code), '  본문 · let 이 app.js 에 안 남음');
-  chk((code.match(/officeModeMod\.officeMode\(\)/g) || []).length >= 5 && (code.match(/officeModeMod\.figureMode\(\)/g) || []).length >= 3, '  읽는 자리가 officeModeMod.officeMode() · figureMode() 를 부른다');
-  chk(/setOfficeMode: \(v\)=>\{ officeModeMod\.setOfficeMode\(v\); \}/.test(code) && /setFigureMode: \(v\)=>\{ officeModeMod\.setFigureMode\(v\); \}/.test(code), '  쓰는 자리는 setOfficeMode · setFigureMode 로 쓴다');
-  const iMk = code.indexOf('const officeModeMod = TwOfficeMode'), iGate = code.indexOf('let focusGateSleep');
-  chk(iMk > 0 && iGate > iMk, '★ focusGateSleep(깃발을 최상위에서 읽는 줄)은 만드는 줄 아래에 있다(TDZ)');
 }
 say('§5 mutation test');
 {

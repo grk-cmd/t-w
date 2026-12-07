@@ -1,7 +1,7 @@
 /*
  * 방 목록 로비 검사 — 모듈을 그대로 불러 돌린다(가짜 DOM · 가짜 provider).
  * 1. room-lobby-model.js(카드 · 상태 · 정렬 · 거르기 · 번호 · 쪽 · 빠른시작)  2. room-lobby-provider.js(API 목록 → 모델 모양 · 내 시크릿룸 · 세션 기억 · 손님 수 peek)
- * 3. room-lobby-ui.js(열기 · 그리기 · 위 띠 · 못 불러옴 · 탭 · 빠른시작 · 들어가기 · 만들기 · 시크릿룸 줄 · 글로만 그림 · 방 안 · 주기 갱신 없음)  4. 배선(html · app.js · firebase-init)  5. mutation test
+ * 3. room-lobby-ui.js(열기 · 그리기 · 위 띠 · 못 불러옴 · 탭 · 빠른시작 · 들어가기 · 만들기 · 시크릿룸 줄 · 글로만 그림 · 방 안 · 주기 갱신 없음)  4. 화면은 innerHTML 을 안 씀(html 차례 · app.js · firebase-init · 오류 번호 글자 대조는 걷었다 · 번호는 sim-error-codes)  5. mutation test
  * 설계: docs/ROOM_LOBBY.md 1 · 2.2 · 3
  */
 'use strict';
@@ -12,7 +12,6 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
 const RS_SRC = need('room-settings.js'), M_SRC = need('room-lobby-model.js'), P_SRC = need('room-lobby-provider.js'), U_SRC = need('room-lobby-ui.js');
 const NOBLOCK = () => false;   // 막는 방 없음(같이 듣기 스위치가 켜진 때와 같다)
-const HTML = need('desk-companion-prototype.html'), APP = need('app.js'), FI = need('firebase-init.js'), EC = need('error-codes.js');
 const classic = (src, name, extra) => { const w = Object.assign({}, extra || {}); new Function('window', src)(w); return w[name]; };
 const RS = classic(RS_SRC, 'TwRoomSettings');
 const model = (src) => classic(src, 'TwRoomLobbyModel', { TwRoomSettings: RS });
@@ -290,15 +289,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   chk(titles.length === 2 && titles[0].classList.contains('long') && /^-\d+px$/.test(titles[0].style.v['--lb-d'] || '') && !titles[1].classList.contains('long'), '★ 긴 제목만 long(마우스를 올리면 흐름) · 흐를 거리를 잰다');
   delete global.document;
 
-  say('── 4. 배선');
-  chk(/<div id="lobbyMain">/.test(HTML) && !/id="chCardWorking"/.test(HTML) && !/id="inviteChannelPick"/.test(HTML), 'html: 채널 카드 대신 로비(#lobbyMain)');
-  const order = ['room/room-lobby-model.js', 'room/room-lobby-provider.js', 'room/room-lobby-ui.js', 'app.js'].map((f) => HTML.indexOf('<script src="parts/' + f + '"'));
-  chk(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), '  스크립트 순서: model → provider → ui → app.js');
-  chk(/TwRoomLobbyUi\.createRoomLobbyUi\(\{/.test(APP) && /openCreate: \(ch\)=>roomCreateUi\.open\(ch\)/.test(APP) && /joinRoom: \(code\)=>roomEntryMod\.joinRoom\(code\),/.test(APP)
-    && /isBlocked: \(card\)=>TwListenModel\.isBlockedRoom\(card\),/.test(APP), '  app.js 가 만들고 방 만들기 창 · 입장으로 잇는다');
-  chk(/TwRoomLobbyProvider\.createRoomLobbyProvider\(\{ apiGet: \(p, o\)=>TwApi\.authed\.get\(p, o\), peek: \(code\)=>TwRoomRt\.store\.peek\(code\),/.test(APP), '  app.js: 로비 provider 에 로그인 API 통로 · 방 포트 peek 을 넘긴다');
-  chk(!/getRoomLobby|roomLobby\b/.test(FI), '  firebase-init 에 로비 사본(roomLobby) 읽기가 없다');
-  chk(/'E-ROOM-03'/.test(EC), '  오류 번호 E-ROOM-03 이 표에 있다');
+  say('── 4. 화면은 innerHTML 을 안 쓴다');
   chk(!/innerHTML/.test(U_SRC), '★ 로비 화면은 innerHTML 을 안 쓴다 — 남이 쓴 제목 · 닉네임은 글로만');
 
   say('── 5. mutation test');

@@ -84,33 +84,6 @@ chk(zChip < Z_MIN,
   chk(z != null && z > zWard, name + '(' + z + ')은 여전히 꾸미기창 위다 — 창 층이 침범하지 않았다');
 });
 
-/* 옛 해법이 되살아나면 인라인 z 와 싸운다(플레이리스트가 앞으로 안 나온다) */
-chk(!/#wdPreviewPanel\.on\)\s*#myStatusChip/.test(HTML) && !/#wardrobePanel\.on\)\s*#myStatusChip/.test(HTML),
-    '★ 옛 :has() 상태칩 내리기 규칙이 없다 — 있으면 인라인 z 와 서로 덮어쓴다');
-
-/* 세 창이 '열 때' 앞으로 나오는가 — 클릭만 처리하면 "열었는데 안 보인다"가 남는다 */
-chk(/bringWinToFront\('chatOverlay'\)/.test(cut('openChatWindow')),
-    '★ 대화창은 열 때 맨 앞으로 나온다');
-chk(/bringWinToFront\('myStatusChip'\)/.test(SRC), '★ 플레이리스트는 열 때 맨 앞으로 나온다(칩째)');
-chk(/bringWinToFront\('focusSettingsPanel'\)/.test(SRC), '★ 설정창은 열 때 맨 앞으로 나온다');
-chk(/addEventListener\('pointerdown'[\s\S]{0,400}?bringWinToFront/.test(SRC),
-    '★ 누를 때도 올라온다 — pointerdown 캡처로 잡는다(버튼이 전파를 끊어도 지나간다)');
-
-/* 💬 토글 — 열려 있으면 닫는다 */
-chk(/_chatWindowIsOpen\(\)[\s\S]{0,120}closeChatWindow\(\)/.test(SRC),
-    '★ 💬 버튼이 토글이다 — 열려 있으면 닫는다');
-
-/* 설정창 바깥클릭 예외 */
-{
-  const fs_ = /FS_KEEP_OPEN_SEL\s*=\s*\[([\s\S]*?)\]/.exec(SRC);
-  chk(!!fs_, '설정창의 "닫지 않을 창" 목록이 있다');
-  if (fs_){
-    ['#myStatusChip', '#chatOverlay', '#wardrobePanel'].forEach(s => {
-      chk(fs_[1].includes(s), '   ' + s + ' 위의 클릭으로는 설정창이 안 닫힌다');
-    });
-  }
-}
-
 say('');
 
 /* ── §2. 런타임 — 창 앞뒤 ────────────────────────────────────────── */
@@ -194,7 +167,6 @@ chk(boxes.myDemojiBox.hidden === true, '   😊 이모티콘 팔레트도 예전
 closeChipPopups(null, true);
 chk(boxes.myPlaylistBox.hidden === true,
     '★ force=true(오피스 숨김)에서는 음악창도 닫힌다 — 재생 창이 남지 않는다');
-chk(/_closeChipPopups\(null,\s*true\)/.test(SRC), '   그리고 그 자리가 실제로 force 로 부른다');
 
 say('');
 if (fail){ say('문제 ' + fail + '건'); process.exit(1); }

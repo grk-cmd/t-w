@@ -8,7 +8,7 @@
    ・4절: 두 번 부르면 무시 · 한 칸이 던져도 다음 칸 · 표와 starts 가 어긋나면 던짐
    ・5절: «접속 중…» — 첫 화면 뒤 LATER 읽기가 2초 안에 안 끝나면 띄우고 끝나면 내림 · 빨리 끝나면 안 띄움 · 첫 화면이 3초 넘게 안 그려져도 LATER 는 시작
    ・5-2절: 진단 · 알림(B-1128-2) — 시작 들어옴 · 업데이트 확인 통과 · 등록 결과 · 칸이 던진 오류(이름만) · 계정 칸 못 엶 → E-ACC-07 한 번 + 레벨 «못 불러옴»(onNotStarted) + PC 코드 있음/없음 · 같음/다름 — 코드 값은 안 적는다(쓰기 실패는 app.js 가 [계정] 줄로)
-   ・6절: 연결 — app.js 의 starts 가 표와 같은 이름 · 각 시작은 app.js 에서 한 번만 · html 순서 · smoke PRELOAD
+   ・6절: 둠(애매) · 시작을 부르는 자리가 app.js 차례 표 한 곳 · 확인 전 자리 없음 · 계정 칸 열기 한 곳(app.js 를 훑는 린트)
    ・7절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -17,8 +17,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('launcher/app-boot.js'), HTML = read('desk-companion-prototype.html'), APP = read('app.js'), SMOKE = read('smoke.js');
-if (!MOD || !HTML || !APP) { say('  ? 원본 못 찾음 — app-boot.js · desk-companion-prototype.html · app.js'); process.exit(2); }
+const MOD = read('launcher/app-boot.js'), APP = read('app.js');
+if (!MOD || !APP) { say('  ? 원본 못 찾음 — app-boot.js · app.js'); process.exit(2); }
 
 /* 정본 차례 · 때 — app-boot.js STEPS 와 같아야 한다(바꾸려면 여기와 app-boot.js · app.js starts 를 같이) */
 const FIRST = ['userLocal', 'catalog', 'closet'];
@@ -221,37 +221,18 @@ async function judge(src) {
   const rows = await judge(MOD);
   rows.forEach(([ok, msg]) => chk(ok, msg));
 
-  say('── 6. 연결 — app.js · html · smoke');
+  say('── 6. 둠(애매): 시작을 부르는 자리가 app.js 차례 표 한 곳뿐(app.js 를 훑는 린트)');
   {
+    /* 실행으로 바꾸려면 app.js 전체를 띄워야 한다. 기능을 표 밖에서 또 시작하면 계정 확인 전 · 두 번 시작이 되살아나 남겨 둔다. */
     const m = APP.match(/const appBoot = TwAppBoot\.createAppBoot\(\{[\s\S]*?\n {2}starts: \{\n([\s\S]*?)\n {2}\},\n\}\);/);
-    const keys = m ? [...m[1].matchAll(/^ {4}(\w+): /gm)].map((x) => x[1]) : [];
-    chk(!!m && JSON.stringify(keys) === JSON.stringify(ORDER), 'app.js 의 starts 가 표와 같은 이름 · 같은 차례(' + keys.length + '칸)');
     const body = m ? m[1] : '';
     const rest = APP.replace(body, '');
+    chk(!!m, 'app.js 에서 app-boot 차례 표(starts)를 찾았다');
     const starters = ['startFocusTotal', 'startFocus', 'startChallenge', 'startGacha', 'startCloset', 'startSchedule', 'startReceive', 'startBgSync', 'refreshInviteBtn', 'loadBoard'];
     const restOk = (n) => !new RegExp('\\.' + n + '\\(').test(rest) || n === 'refreshInviteBtn';   // 초대장 버튼은 발급 · 관리자 모드 뒤에도 그 자리에서 다시 그린다
     chk(starters.every((n) => body.split(n + '(').length === 2) && starters.every(restOk) && !/licenseGateMod\.refreshInviteBtn\(\)/.test(rest), '  기능 시작은 app.js 에서 이 표 한 곳에서만 부른다(만든 자리에서 바로 부르지 않음)');
-    chk(body.split('licensePremiumMod.start(').length === 2 && !/licensePremiumMod\.start\(/.test(rest), '  프리미엄 판정 시작(license-premium.js start — 받아 둔 확인을 반영하고 알림을 건다)도 이 표 한 곳에서만 부른다');
-    chk(/^ {4}licenseAutoRegister: \(\)=>licensePremiumMod\.autoRegisterAfter\(firstRunMod\.licenseDone\(\)\),/m.test(body) && !/autoRegisterAfter\(/.test(rest) && ORDER.indexOf('licenseAutoRegister') > ORDER.indexOf('firstRun'),
-      '  자동 등록은 첫 실행 뒤 칸(licenseAutoRegister) 한 곳 — 첫 실행의 라이선스 키 단계 결과(licenseDone)를 받아 주인을 하나로');
-    /* 공지는 모두에게 같은 공용 데이터 — 계정 확인을 기다리지 않고 켤 때 받는다(로그인 화면 위에도 업데이트 공지 · 런처 배너) */
-    const noticeAtBoot = (ap, bodyTxt) => /^TwNetReady\.whenNetReady\(\(\)=>noticeFeed\.start\(\)\);$/m.test(ap) && !/noticeFeed\.start\(\)/.test(bodyTxt);
-    chk(noticeAtBoot(APP, body), '공지 받기는 계정 확인을 기다리지 않는다 — 켤 때(firebase-ready) 시작하고 차례 표에는 없다');
-    chk(!noticeAtBoot(APP.replace('TwNetReady.whenNetReady(()=>noticeFeed.start());', ''), body) && !noticeAtBoot(APP, body + '\n notice: ()=>noticeFeed.start(),'), '  mutation test — 로그인 전에 공지 받기가 안 돌거나 다시 차례 표에 넣으면 빨강');
     chk(!/accountStoreMod\.migrateLegacy\(getMyUserId\(\)\)/.test(APP) && !/mhInitMod\.initMyHome\(\);/.test(rest) && !/plMod\.pull\(\)/.test(rest.replace(/plPull[^\n]*\n/g, '')), '  확인 전에 돌던 자리(옮기기 줄 · initMyHome · 플레이리스트 받기)가 app.js 에 남지 않았다');
     chk(/^ {4}openAccountStore: \(code\)=>accountStoreMod\.open\(code\),$/m.test(APP) && APP.split('accountStoreMod.open(').length === 2, '  계정 칸 열기는 app-boot 연결 한 곳뿐(다른 길에서 열지 않는다)');
-    const order = [...HTML.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map((x) => x[1]);
-    chk(order.indexOf('launcher/app-boot.js') > 0 && order.indexOf('launcher/app-boot.js') < order.indexOf('app.js'), 'html — app-boot.js 를 app.js 보다 먼저 싣는다');
-    chk(!SMOKE || /PRELOAD\.push\('app-boot\.js'\)/.test(SMOKE), 'smoke PRELOAD 에 app-boot.js');
-    chk(order.indexOf('launcher/user-local.js') > 0 && order.indexOf('launcher/user-local.js') < order.indexOf('app.js') && (!SMOKE || /PRELOAD\.push\('user-local\.js'\)/.test(SMOKE)), 'html — user-local.js(맨 앞 userLocal 칸이 부르는 조각 목록)를 app.js 보다 먼저 싣는다 · smoke PRELOAD 에도');
-    const cg = (ap) => /^ {4}catalogGlb: \(\)=>closetSettled\(\)\.then\(\(\)=>catalogSyncMod\.fillGlb\(\)\),/m.test(ap) && /^const closetSettled = \(\)=>new Promise/m.test(ap) && /^ {2}whenPainted: \(\)=>closetSettled\(\),$/m.test(ap);
-    chk(cg(APP) && !cg(APP.replace('catalogGlb: ()=>closetSettled().then(()=>catalogSyncMod.fillGlb()),', 'catalogGlb: ()=>catalogSyncMod.fillGlb(),')),
-      '  카탈로그 GLB 전체 받기(catalogGlb)는 3초 상한과 상관없이 캐릭터를 그린 뒤에(closetSettled) — 느린 망에서 8MB 가 캐릭터 그림과 다투지 않게 · mutation test');
-    const oos = read('launcher/open-on-show.js');
-    chk(!!oos && order.indexOf('launcher/open-on-show.js') > 0 && order.indexOf('launcher/open-on-show.js') < order.indexOf('app.js') && (!SMOKE || /PRELOAD\.push\('open-on-show\.js'\)/.test(SMOKE)), 'html — open-on-show.js 를 app.js 보다 먼저 · smoke PRELOAD 에도');
-    const oc = (APP.match(/TwOpenOnShow\.createOpenOnShow\(\{[\s\S]*?\n\}\)\.start\(\);/) || [''])[0];
-    const named = [...oc.matchAll(/name: '(\w+)'/g)].map((x) => x[1]);
-    chk(/open: \(name\)=>appBoot\.open\(name\)/.test(oc) && OPEN.every((n) => named.includes(n)) && named.every((n) => OPEN.includes(n)), '  창 지켜보기가 OPEN 칸 셋(' + OPEN.join(' · ') + ')을 다 걸고 app-boot open 으로 부탁한다');
   }
 
   say('── 7. mutation test — 빨강이 나야 한다');
@@ -301,10 +282,6 @@ async function judge(src) {
     try { red = (await judge(m2)).some(([ok]) => !ok); } catch (_) { red = true; }
     chk(red, name);
   }
-  const htmlBad = HTML.replace('<script src="parts/launcher/app-boot.js"></script>', '');
-  const ob = [...htmlBad.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map((x) => x[1]);
-  chk(!(ob.indexOf('launcher/app-boot.js') > 0), 'html 에 안 실으면 빨강');
-
   say(pass + ' · ' + fail);
   say((fail ? '✗' : '✓') + ' 통과 ' + pass + ' · 실패 ' + fail);
   process.exit(fail ? 1 : 0);

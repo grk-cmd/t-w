@@ -35,7 +35,6 @@ const focusApi = deps.focusApi;   // focus-api.js createFocusApi — 진척과 �
 const focusStore = deps.focusStore;   // 계정 칸 get/set/remove(shared/account-store.js)
 const notifyError = deps.notifyError;   // TwErrorCodes.notify
 const serverNow = deps.serverNow;   // () => 서버 시각 ms | null(모름) — realtime 연결의 ready.now 로 맞춘 시계(rt-hub). PC 시계로 대신하지 않는다
-const onFocusAdded = deps.onFocusAdded;   // 📊 쌓인 초를 알린다(시크릿룸 집중 기록 올리기 — room-focus-sync.js)
 const rtOnMessage = deps.rtOnMessage;   // (type, fn) => 해제 함수 — realtime 허브 onMessage
 const toast = deps.toast;
 const wdDraftDef = deps.wdDraftDef;   // 읽는 함수
@@ -47,8 +46,7 @@ function addFocusSeconds(sec){
   if(!_focusTotalStarted()) return;   // 계정 확인 전 — 쌓지도 쓰지도 않는다
   addFocusToday(sec);
   setFocusSessionSec(_focusSessionSec() + (sec));
-  progress.addSeconds(sec);   // 서버에 올릴 몫(미전송분)으로 — 레벨 · 별은 서버가 준 값이다
-  onFocusAdded(sec);   // 📊 시크릿룸 집중 기록(room-focus-sync.js) — 진척에 넣은 뒤에 알린다
+  progress.addSeconds(sec);   // 서버에 올릴 몫(미전송분)으로 — 레벨 · 별은 서버가 준 값이다(시크릿룸 방 기록도 같은 요청 · focus-progress.js)
 }
 /* ★ 레벨 · 회차 · 별 색은 서버 값이다(focus-progress.js). 해금 레벨은 서버 레벨(999 에서 멈춤) · 표시용 «이번 바퀴» 레벨과 별은 myFocusShow.
    받기 전 · 받는 중 · 못 받았으면 null(모름 — 레벨 1 로 치지 않는다 · B-1128-2). 화면에 적는 이름 shownFocusLevel 도 같은 값이다. */
@@ -63,7 +61,7 @@ function levelGate(min){
 }
 /* 레벨을 몰라 기능을 열지 못할 때 — 못 받았으면 «불러오지 못했어요 [다시 시도]»(reload(true) — 또 실패하면 E-FOCUS-01) · 받기 전 · 받는 중이면 «불러오는 중» */
 const LEVEL_FAILED_TEXT = '레벨을 불러오지 못했어요';
-const LEVEL_LOADING_TEXT = '레벨을 불러오는 중이에요 — 잠시 뒤 다시 해 주세요';
+const LEVEL_LOADING_TEXT = '레벨을 불러오는 중이에요. 잠시 뒤 다시 해 주세요';
 function tellLevelUnknown(){
   if(progress.progress().load === 'failed') toast(LEVEL_FAILED_TEXT, null, undefined, { label: '다시 시도', onClick: () => { progress.reload(true); } });
   else toast(LEVEL_LOADING_TEXT);
@@ -251,7 +249,7 @@ function _mobFillWindow(){
   const uid = mobCode, key = _mobileKey;
   const k = document.getElementById('mobLinkKey');
   if(k) k.textContent = key ? ('••••-' + key.slice(-4)) : '••••';
-  if(uid && key && !_mobDrawQr(_mobileLinkUrl(uid, key))) toast('QR 을 그리지 못했어요 — 앱을 다시 시작해 보세요');
+  if(uid && key && !_mobDrawQr(_mobileLinkUrl(uid, key))) toast('QR 을 그리지 못했어요. 앱을 다시 시작해 보세요');
 }
 /* 만들기 · 끊기 중에는 단추를 잠근다(둘이 겹치지 않게) */
 function _mobSetBusy(b){
@@ -318,7 +316,7 @@ function _mobArm(btn, armedText, run){
   const q = document.getElementById('fsMobQr'); if(q) q.onclick = ()=>{ _mobOpenWindow(); };
   _mobArm(document.getElementById('fsMobUnlink'), '한 번 더 누르면 끊겨요', ()=>{ _mobUnlink(); });
   _mobArm(document.getElementById('mobLinkRenew'), '한 번 더 누르면 바뀌어요', async ()=>{
-    if(await _mobMakeKey()){ _mobFillWindow(); toast('새 키를 만들었어요 — 폰에서 다시 설정해 주세요'); }
+    if(await _mobMakeKey()){ _mobFillWindow(); toast('새 키를 만들었어요. 폰에서 다시 설정해 주세요'); }
   });
   const c = document.getElementById('mobLinkCopy');
   if(c) c.onclick = ()=>{

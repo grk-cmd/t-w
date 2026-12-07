@@ -65,7 +65,7 @@ const ANIMAL_UNLOCK_KIND = 'ANIMAL_CHARACTER', ANIMAL_UNLOCK_KEY = 'animal';
     try{
       const cur = catalogAdmin.unlockOf(ANIMAL_UNLOCK_KIND, ANIMAL_UNLOCK_KEY);
       await catalogAdmin.saveUnlock(ANIMAL_UNLOCK_KIND, ANIMAL_UNLOCK_KEY, n, cur ? cur.label : '동물 캐릭터');
-      toast('⚙️ 저장했어요 — 동물 해금 Lv.'+n);
+      toast('⚙️ 저장했어요. 동물 해금 Lv.'+n);
       _closeCfg();
     }catch(e){ await catalogAdmin.reportFail(e, 'config'); }
     finally{ cfgSaving = false; }

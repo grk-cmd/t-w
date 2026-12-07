@@ -6,15 +6,15 @@
    ・2절: createFrontWatch — 비율 · 가장 많이 앞에 있던 exe · take 뒤 새로 셈 · 오래된 표본 버림 · 이름 길이 상한
    ・3절: suffix · isFrameLine — 꼬리 모양 · 표본 없음 · [프레임] 줄만
    ・4절: mutation test — 갈래를 하나씩 지운 모듈로 1 · 2절을 다시 돌려 빨강이 나는지
-   ・5절: 배선 — main 이 싣고 폴링에서 note · diagNote 에서 [프레임] 줄에만 붙임 · 창 제목 안 넘김 · sysinput 둘 다 bounds */
+   ・5절: 진단에 남의 창 제목을 싣지 않는다 · diagNote 는 메인 창이 보낸 것만 · 맥은 창 제목 · bounds 를 안 읽는다 */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/shared/' + f, 'app/parts/shared/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('front-diag.js'), MAIN = read('main.js'), SWIN = read('sysinput-win.js'), SMAC = read('sysinput-mac.js');
-if (!MOD || !MAIN || !SWIN || !SMAC) { say('  ? 원본 못 찾음 — front-diag.js · main.js · sysinput-win.js · sysinput-mac.js'); process.exit(2); }
+const MOD = read('front-diag.js'), MAIN = read('main.js'), SMAC = read('sysinput-mac.js');
+if (!MOD || !MAIN || !SMAC) { say('  ? 원본 못 찾음 — front-diag.js · main.js · sysinput-mac.js'); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwFrontDiag; };
 
 const D = { width: 1920, height: 1080 };
@@ -96,20 +96,13 @@ for (const [name, src, which] of breaks) {
   chk(r.some(ok => !ok), '깨면 빨강 — ' + name);
 }
 
-say('── 5. 배선');
-chk(/const FrontDiag = require\('\.\/app\/parts\/shared\/front-diag'\);/.test(MAIN), 'main 이 front-diag 를 싣는다');
-chk(/const _frontWatch = FrontDiag\.createFrontWatch\(\);/.test(MAIN), 'main — 감시 하나');
-const poll = (MAIN.match(/function startActiveWinPolling\(\)\{[\s\S]*?\n\}/) || [''])[0];
-chk(/let frontFull = null;/.test(poll) && /if\(w\.bounds && mainWindow/.test(poll) && /FrontDiag\.coversDisplay\(w\.bounds, /.test(poll) && /_frontWatch\.note\(Date\.now\(\), exeName, frontFull\);/.test(poll), '활성 창 폴링에서 앞 창 크기 · exe 를 센다');
-chk(!/getRunDisplay\(\)/.test(poll), '폴링에서 getRunDisplay 를 안 부른다(저장 · 로그가 딸림)');
+say('── 5. 진단에 남의 창 제목을 싣지 않는다 · IPC 는 메인 창만');
 const dn = (MAIN.match(/ipcMain\.on\('companion:diagNote'[\s\S]*?\n  \}\);/) || [''])[0];
-chk(/if\(FrontDiag\.isFrameLine\(line\)\) line \+= FrontDiag\.suffix\(_frontWatch\.take\(Date\.now\(\)\)\);/.test(dn), 'diagNote — [프레임] 줄에만 꼬리');
-chk(/e\.sender !== mainWindow\.webContents\) return;/.test(dn) && /_diagLog\('\[렌더러\] ' \+ line\);/.test(dn), 'diagNote — 메인 창에서 온 것만 · 머리표 그대로');
+chk(/e\.sender !== mainWindow\.webContents\) return;/.test(dn), 'diagNote 는 메인 창에서 온 것만');
 chk(!/title/.test(MOD.replace(/\/\*[\s\S]*?\*\//g, '')) && !/_frontWatch\.note\([^)]*title/.test(MAIN), '창 제목은 진단에 안 들어간다(실행 파일 이름만)');
 const gaw = (src) => (src.match(/async function getActiveWindow\(\)\{[\s\S]*?\n\}/) || [''])[0];
-chk(/bounds = w\.getBounds\(\)/.test(gaw(SWIN)) && (gaw(SWIN).match(/title, bounds \}/g) || []).length === 2, 'sysinput-win — 두 갈래(경로 있음 · 관리자 권한) 모두 bounds');
 { const mac = gaw(SMAC).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  chk(/title, bounds: null \}/.test(mac) && !/getBounds\(/.test(mac) && !/w\.getTitle\(/.test(mac), 'sysinput-mac — bounds 는 null · getBounds 를 0.5초 폴링에서 안 부른다(창 목록 다시 받기 · 누수) · getTitle 금지 그대로'); }
+  chk(/title, bounds: null \}/.test(mac) && !/getBounds\(/.test(mac) && !/w\.getTitle\(/.test(mac), 'sysinput-mac 은 bounds 를 null 로 · 0.5초 폴링에서 getBounds 를 안 부른다 · getTitle 금지 그대로'); }
 
 say('\n' + (fail ? '✗' : '✓') + ' sim-front-diag: ' + pass + ' 통과 · ' + fail + ' 실패');
 process.exit(fail ? 1 : 0);

@@ -107,7 +107,7 @@ function openCreator(mode){
         const m=commissionMod().savedDesks().find(d=>d.id===src.deskCatalogId);
         /* 🔒 [2026-09-15] 라이선스가 빠진 뒤 남은 전용 책상 참조는 생성기에 싣지 않는다 — 실으면 저장 때
            deskCatalogId 가 다시 굳어 실행 화면에서 매번 기본 책상으로 떨어지는 상태가 이어진다. 기본 책상으로 열린다. */
-        if(m && acctStateMod.licenseAssetBlocked(m)){ toast('🔒 "'+(m.name||'이 책상')+'"은(는) 라이선스 보유자만 사용할 수 있어요 — 기본 책상으로 열어요'); }
+        if(m && acctStateMod.licenseAssetBlocked(m)){ toast('🔒 "'+(m.name||'이 책상')+'"은(는) 라이선스 보유자만 사용할 수 있어요. 기본 책상으로 열어요'); }
         else if(m){
           if(!m.glb && m.glbUrl){
             try{ await catalogGlbMod().resolveCatalogGlb(m); }catch(_){}

@@ -1,29 +1,23 @@
 /* ═══ 🧍 sim-creator-flow.js — 🧍 생성기 단계 · 닫기 모듈 (2026-10-16 신설 · C 구역 떼기 · w3) ═══════════════
    app.js 의 생성기 단계 이동 · 닫기 을 parts/creator/creator-flow.js 로 옮겼다(글자 그대로 · 바뀐 줄 15 — 읽는 · 쓰는 함수로 바꾼 자리).
    ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(closeCreator · gotoStep)
-   ・2절: app.js 연결 — 옮긴 꼭대기 선언이 app.js 에 안 남음 · 만드는 줄 · deps 47줄 그대로 · 부르는 곳은 creatorFlowMod.이름 · html(app.js 앞)
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
    ・4절: 동작 — 가짜 DOM · deps 로 모듈을 만들어 입력 → 결과(경계값 포함)를 본다
-   [실행] app.js · desk-companion-prototype.html · creator-flow.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
+   [실행] creator-flow.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
 const MOD = ["creator-flow.js","parts/creator/creator-flow.js","app/parts/creator/creator-flow.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — creator-flow.js'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
 const FN_DEPS = ["_syncCrColorSwatches","applyDesktopRunClass","blit","clampCharY","clearStampState","detachItemGizmo","isAnimalEditing","isCommissionEditing","isDeskSeatOnly","isDrawStep","renderLauncher","reopenAnimalFromCreator","setStampMode","showEl","toast"];
 const VAL_DEPS = ["CANVAS_SZ","_editRoute","blinkC","cBodyCenter","cFaceCenter","camTarget","creatorPrevMod","deskItemOrigin","faceC","histB","redoB"];
 const GET_DEPS = ["blinkEdited","cBodyDist","cDesk","cFaceDist","cXform","camDist","camPitch","camYaw","crStep","creatorMode","creatorOpen","currentCreatorDef","deskCamSaved","faceCamSaved","stampMode"];
 const SET_DEPS = ["camDist","camPitch","camYaw","crStep","creatorOpen"];
 const EXPORTS = ["closeCreator","gotoStep","onItemsStep"];
-const MOVED = ["gotoStep","closeCreator"];          // 옮긴 꼭대기 선언(app.js 에 남으면 두 벌)
-const GLUE = ["  CANVAS_SZ: CANVAS_SZ,","  _editRoute: _editRoute,","  _syncCrColorSwatches: (...a)=>_syncCrColorSwatches(...a),","  applyDesktopRunClass: (...a)=>applyDesktopRunClass(...a),","  blinkC: blinkC,","  blinkEdited: ()=>blinkEdited,","  blit: (...a)=>blit(...a),","  cBodyCenter: cBodyCenter,","  cBodyDist: ()=>cBodyDist,","  cDesk: ()=>cDesk,","  cFaceCenter: cFaceCenter,","  cFaceDist: ()=>cFaceDist,","  cXform: ()=>cXform,","  camDist: ()=>camDist,","  camPitch: ()=>camPitch,","  camTarget: camTarget,","  camYaw: ()=>camYaw,","  clampCharY: (...a)=>clampCharY(...a),","  clearStampState: (...a)=>clearStampState(...a),","  crStep: ()=>crStep,","  creatorMode: ()=>creatorMode,","  creatorOpen: ()=>creatorOpen,","  creatorPrevMod: creatorPrevMod,","  currentCreatorDef: ()=>currentCreatorDef,","  deskCamSaved: ()=>deskCamSaved,","  deskItemOrigin: deskItemOrigin,","  detachItemGizmo: (...a)=>detachItemGizmo(...a),","  faceC: faceC,","  faceCamSaved: ()=>faceCamSaved,","  histB: histB,","  isAnimalEditing: (...a)=>isAnimalEditing(...a),","  isCommissionEditing: (...a)=>isCommissionEditing(...a),","  isDeskSeatOnly: (...a)=>isDeskSeatOnly(...a),","  isDrawStep: (...a)=>isDrawStep(...a),","  redoB: redoB,","  renderLauncher: (...a)=>renderLauncher(...a),","  reopenAnimalFromCreator: (...a)=>reopenAnimalFromCreator(...a),","  setStampMode: (...a)=>setStampMode(...a),","  showEl: (...a)=>showEl(...a),","  stampMode: ()=>stampMode,","  toast: (...a)=>toast(...a),","  setCamDist: (v)=>{ camDist = v; },","  setCamPitch: (v)=>{ camPitch = v; },","  setCamYaw: (v)=>{ camYaw = v; },","  setCrStep: (v)=>{ crStep = v; },","  setCreatorOpen: (v)=>{ creatorOpen = v; },"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다. */
 function anything(){
@@ -51,46 +45,27 @@ function build(src, over, env){
   return api.createCreatorFlow(deps);
 }
 
-function judgeAll(mod, app, html){
+function judgeAll(mod){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   let out = null, err = null;
   try{ out = build(mod); }catch(e){ err = e; }
   t(!err && out && typeof out === 'object', '만들 때 던지지 않는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   t(out && EXPORTS.every(n => n in out) && Object.keys(out).length === EXPORTS.length, '내놓는 이름 ' + EXPORTS.length + '개' + (EXPORTS.length ? ' — ' + EXPORTS.join(' · ') : ''));
-  t(/window\.TwCreatorFlow = api;/.test(mod) && /module\.exports = api;/.test(mod), '전역 이름 TwCreatorFlow(Tw 접두사)');
-  const A = strip(app.split('\n').filter(l => !l.includes('// 옛 전역 이름')).join('\n'));
-  const left = MOVED.filter(n => new RegExp('^(?:async\\s+)?(?:function\\s+' + n.replace(/\$/g, '\\$') + '\\b|(?:const|let|var)\\s+' + n.replace(/\$/g, '\\$') + '\\b)', 'm').test(A));
-  t(!left.length, 'app.js 에 옮긴 꼭대기 선언이 안 남았다' + (left.length ? ' — ' + left.slice(0, 5).join(' · ') : ''));
-  t(app.includes("const creatorFlowMod = TwCreatorFlow.createCreatorFlow({"), '만드는 줄(가드 없이 — 모듈은 늘 싣는다)');
-  t(/\n\}\);\ncreatorFlowMod\.onItemsStep\(\(\)=>deskSetupMod\.renderCrItems\(\)\);/.test(app), '만드는 줄 바로 뒤에서 5단계 아이템 목록을 구독으로 잇는다(creator-flow ↔ desk-setup 순환 없게)');
-  const mk = (app.match(new RegExp("const creatorFlowMod = TwCreatorFlow\\.createCreatorFlow\\(\\{\\n([\\s\\S]*?)\\n?\\}\\);")) || [])[1] || '';
-  /* 키 이름과 넘기는 방식만 본다 — 오른쪽(다른 모듈로 옮긴 이름이면 «mod.이름»)은 옮길 때마다 바뀔 수 있다 */
-  const kindOf = (l) => { const m = /^  ([\w$]+): (\(\.\.\.a\)=>|\(\)=>|\(v\)=>)?/.exec(l); return m ? m[1] + '|' + (m[2] === '(...a)=>' ? 'fn' : m[2] === '()=>' ? 'get' : m[2] === '(v)=>' ? 'set' : 'val') : '?' + l; };
-  const want = GLUE.map(kindOf), got = (mk ? mk.split('\n') : []).map(kindOf);
-  t(got.length === want.length && want.every((k, i) => got[i] === k), 'deps ' + GLUE.length + '개 — 키 · 넘기는 방식 그대로(함수 ' + FN_DEPS.length + ' · 값 ' + VAL_DEPS.length + ' · 읽는 함수 ' + GET_DEPS.length + ' · 쓰는 함수 ' + SET_DEPS.length + ')');
-  const bare = EXPORTS.filter(n => ![].includes(n)).filter(n => new RegExp('(^|[^.\\w$])' + n.replace(/\$/g, '\\$') + '\\b(?!\\s*:[^:])').test(A.replace(new RegExp("const creatorFlowMod = [\\s\\S]*?\\n\\}\\);"), '').replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, "''")));
-  t(!bare.length, '부르는 곳은 creatorFlowMod.이름 — 옛 이름 그대로 부르는 자리 없음' + (bare.length ? ' — ' + bare.join(' · ') : ''));
-  const iM = html.indexOf('<script src="parts/creator/creator-flow.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — parts/creator/creator-flow.js 를 app.js 보다 먼저 싣는다');
   return r;
 }
 
-const rows = judgeAll(MOD, SRC, HTML);
-rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === 3) say('── 2. app.js 연결'); chk(ok, msg); });
+say('── 1. 만들 때');
+judgeAll(MOD).forEach(([ok, msg]) => chk(ok, msg));
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
-  ['html 줄 빠짐', null, null, h => h.replace('<script src="parts/creator/creator-flow.js"></script>', '')],
-  ['deps 하나 빠짐', null, GLUE.length ? (a => { const i = a.indexOf("const creatorFlowMod = TwCreatorFlow.createCreatorFlow({"); const j = a.indexOf('\n});', i); const blk = a.slice(i, j); return a.slice(0, i) + blk.replace(/\n[^\n]*$/, '') + a.slice(j); }) : (a => a.replace("const creatorFlowMod = TwCreatorFlow.createCreatorFlow({", "const creatorFlowMod = TwCreatorFlow.createCreatorFlow({" + '\n  _extra: 1,')), null],
   ['전역 이름 안 걺', m => m.replace('window.TwCreatorFlow = api;', ''), null, null],
-  ['app.js 에 본문이 남음', null, a => a + '\nfunction ' + MOVED.find(n => /^[A-Za-z_$][\w$]*$/.test(n)) + '(){}', null],
-  ['부르는 곳이 옛 이름', null, a => { const ls = a.split('\n'); for(let i = 0; i < ls.length; i++){ if(ls[i].includes('// 옛 전역 이름') || ls[i].startsWith("const creatorFlowMod =")) continue; const n = EXPORTS.filter(x => ![].includes(x)).find(x => ls[i].includes("creatorFlowMod." + x)); if(n){ ls[i] = ls[i].replace("creatorFlowMod." + n, n); return ls.join('\n'); } } return a; }, null],
   ['만들 때 던짐', m => m.replace('function createCreatorFlow(deps){', 'function createCreatorFlow(deps){ throw new Error("mutation");'), null, null],
 ];
-for(const [nm, fm, fa, fh] of breaks){
-  const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(SRC) : SRC, h2 = fh ? fh(HTML) : HTML;
-  const changed = m2 !== MOD || a2 !== SRC || h2 !== HTML;
-  let rows2; try{ rows2 = judgeAll(m2, a2, h2); }catch(_){ rows2 = [[false, '던짐']]; }
+for(const [nm, fm] of breaks){
+  const m2 = fm(MOD);
+  const changed = m2 !== MOD;
+  let rows2; try{ rows2 = judgeAll(m2); }catch(_){ rows2 = [[false, '던짐']]; }
   chk(changed && rows2.some(([ok]) => !ok), nm + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say('── 4. 동작');

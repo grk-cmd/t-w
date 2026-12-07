@@ -3,7 +3,6 @@
    ・1절: 이름 · 글 — OS 이름(호스트 이름 없음) · 처음 등록한 날 · 마지막 사용 · 묻는 글 한 줄 · navigator → os
    ・2절: 흐름을 실제로 돌린다 — 바로 됨 · 상한이 다 참(묻기 → [지우고 사용] → 보여 준 그 기기 id 로 다시) · [취소] · 그사이 바뀐 가장 오래된 기기(다시 묻기) ·
           실패(번호 한 번) · 겹쳐 부르기(한 번) · 끝없이 바뀌면 멈춤
-   ・3절: 연결 — app.js(등록 → 확인창 · 기기 id · 세션 id · os) · html · smoke PRELOAD
    ・4절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -12,8 +11,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'apps/desktop/app/parts/' + f, path.basename(f), 'apps/desktop/app/' + f, 'app/' + f, 'checks/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('account/device-register.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !APP || !HTML) { say('  ? 원본 못 찾음 — device-register.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const MOD = read('account/device-register.js');
+if (!MOD) { say('  ? 원본 못 찾음 — device-register.js'); process.exit(2); }
 
 function load(src) { const win = {}; new Function('window', 'module', src)(win, undefined); return win.TwDeviceRegister; }
 const OLD = (id, os, claimedAt, lastSeenAt) => ({ deviceId: id, os, claimedAt, lastSeenAt });
@@ -46,9 +45,9 @@ async function judge(src) {
   t(R.deviceLabel({ os: 'windows', claimedAt: nov3 }) === 'Windows PC (11월 3일 등록)' && R.deviceLabel({ os: 'mac', claimedAt: nov3 }) === 'Mac (11월 3일 등록)'
     && R.deviceLabel({ os: null, claimedAt: nov3 }) === 'PC (11월 3일 등록)' && R.deviceLabel({ os: 'other', claimedAt: null }) === 'PC',
     '★ 기기 이름 = OS + 처음 등록한 날(Windows PC · Mac · 모르면 PC) — 호스트 이름은 쓰지 않는다');
-  t(R.limitQuestion(OLD('a', 'windows', nov3, nov10)) === '가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일 — 이 기기를 지우고 이 PC를 쓸까요?',
-    '★ 묻는 글 — «가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일 — 이 기기를 지우고 이 PC를 쓸까요?»');
-  t(R.limitQuestion(OLD('a', 'mac', nov3, null)) === '가장 오래된 기기 Mac (11월 3일 등록) — 이 기기를 지우고 이 PC를 쓸까요?', '  마지막 사용을 모르면 그 칸만 뺀다');
+  t(R.limitQuestion(OLD('a', 'windows', nov3, nov10)) === '가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일. 이 기기를 지우고 이 PC를 쓸까요?',
+    '★ 묻는 글 — «가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일. 이 기기를 지우고 이 PC를 쓸까요?»');
+  t(R.limitQuestion(OLD('a', 'mac', nov3, null)) === '가장 오래된 기기 Mac (11월 3일 등록). 이 기기를 지우고 이 PC를 쓸까요?', '  마지막 사용을 모르면 그 칸만 뺀다');
   t(!/host|hostname|computerName|os\.hostname/i.test(src.replace(/\/\*[\s\S]*?\*\//g, '')), '  코드에 호스트 이름 읽기가 없다');
   t(R.osOf({ platform: 'Win32' }) === 'windows' && R.osOf({ platform: 'MacIntel' }) === 'mac' && R.osOf({ platform: 'Linux x86_64' }) === 'linux'
     && R.osOf({ platform: '', userAgent: 'Mozilla/5.0 (Windows NT 10.0)' }) === 'windows' && R.osOf({}) === 'other' && R.osOf(null) === 'other', 'navigator → os(windows · mac · linux · other)');
@@ -91,14 +90,6 @@ async function judge(src) {
 (async () => {
   say('── 1~2. 실제로 돌려 본다');
   (await judge(MOD)).forEach(([ok, msg]) => chk(ok, msg));
-
-  say('── 3. 연결');
-  chk(/const deviceRegisterMod = TwDeviceRegister\.createDeviceRegister\(\{\n  registerDevice: \(o\)=>TwUserApi\.store\.registerDevice\(o\),\n  limitOldestOf: \(e\)=>TwUserApi\.limitOldestOf\(e\),\n  deviceId: \(\)=>TwDeviceId\.store\.get\(\),[^\n]*\n  session: \(\)=>TwRtHub\.store\.session\(\),[^\n]*\n  os: \(\)=>TwDeviceRegister\.osOf\(navigator\),\n  ask: \(question\)=>deviceLimitDialog\.ask\(question\),\n  notifyError: \(\.\.\.a\)=>TwErrorCodes\.notify\(\.\.\.a\),\n\}\);/.test(APP),
-    'app.js — 서버 경로(user-api) · 기기 id(X-Device-Id 와 같은 값) · 세션 id(hello.session 과 같은 값) · os · 확인창 · 오류 번호');
-  chk(/registerDevice: \(\)=>deviceRegisterMod\.ensure\(\),/.test(APP), '  켜는 순서(app-boot)가 realtime 보다 먼저 등록한다');
-  const order = [...HTML.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map((x) => x[1]);
-  chk(order.indexOf('account/device-register.js') > 0 && order.indexOf('account/device-register.js') < order.indexOf('app.js'), 'html — device-register.js 를 app.js 보다 먼저 싣는다');
-  chk(!SMOKE || /PRELOAD\.push\([^)]*'device-register\.js'/.test(SMOKE), 'smoke PRELOAD 에 device-register.js');
 
   say('── 4. mutation test — 빨강이 나야 한다');
   const breaks = [

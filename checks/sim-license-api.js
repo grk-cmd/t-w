@@ -5,7 +5,7 @@
    ・2절: 읽기 — 내 라이선스 모양 맞춤 · 라이선스 없음(null) ≠ 못 읽음(던짐) · 모양 틀림은 던짐 · 로그인 통로로
    ・3절: 쓰기 — 읽기 전에는 요청 0(NOT_READ) · 읽은 주인을 expectOwner 로 · 경로 · 본문 모양 · 기기 id 는 경로에서 인코딩 · 주인이 바뀌면 요청 0(OWNER_CHANGED)
    ・4절: 라이선스 요청 · 오류 문구 표
-   ・5절: 배선 — html 순서(api-client 다음 · license-premium · app.js 보다 먼저) · smoke PRELOAD · Firebase 를 모름
+   html 차례는 smoke.js 가 html 대로 싣고 app.js 를 돌려 보고, Firebase 를 부르지 않는 것은 lint tw/no-firebase-api · tw/no-firebase-data 가 막는다.
    ・6절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -16,9 +16,7 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
 const pick = (names) => names.map(read).find(Boolean);
 const API = pick(['license-api.js', 'parts/account/license-api.js', 'app/parts/account/license-api.js']);
-const HTML = pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']);
-const SMOKE = pick(['smoke.js']);
-if(!API || !HTML || !SMOKE){ console.log('  ? 원본 못 찾음 — license-api.js · desk-companion-prototype.html · smoke.js'); process.exit(2); }
+if(!API){ console.log('  ? 원본 못 찾음: license-api.js'); process.exit(2); }
 const load = (src) => { const w = {}; const m = { exports: {} }; new Function('window', 'module', src)(w, m); return m.exports; };
 const apiErr = (status, code, kind) => Object.assign(new Error(code || String(status)), { status, code: code || '', kind: kind || (status >= 500 ? 'unavailable' : 'request') });
 
@@ -124,12 +122,6 @@ async function judge(src){
     t(ra.reasonOf({ code: 'NOPE' }) === null && ra.reasonOf(null) === null && ra.reasonOf({ code: 'toString' }) === null, '  표에 없으면 null — 부르는 쪽이 공통 문구로(상속 이름도 표 항목으로 안 읽는다)');
   }
 
-  /* 5. 배선 */
-  const order = [...HTML.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map((m) => m[1]);
-  const i = (f) => order.indexOf(f);
-  t(i('shared/api-client.js') >= 0 && i('account/license-api.js') > i('shared/api-client.js') && i('account/license-premium.js') > i('account/license-api.js') && i('account/license-premium.js') < i('app.js'), 'html — api-client → license-api → license-premium → app.js 순서');
-  t(/PRELOAD\.push\([^)]*'license-api\.js'[^)]*'license-premium\.js'[^)]*\)/.test(SMOKE), 'smoke PRELOAD 에 license-api.js · license-premium.js');
-  t(!/firebaseAPI|firebase/i.test(src.replace(/\/\*[\s\S]*?\*\//g, '')), 'Firebase 를 모른다(코드)');
   return rows;
 }
 

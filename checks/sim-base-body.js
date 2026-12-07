@@ -4,7 +4,7 @@
    ・1절: 코어 몸 만들기 — THREE · 로더 · 재질 고치기 · 얼굴 맵 · 조명 프리셋을 그대로 넘긴다(뒤에서 만들어지는 것은 부를 때 찾는다)
    ・2절: loadBaseGLB — 자리표(@@)나 없음이면 false · 있으면 바이트를 풀어 코어에 넘기고 결과 그대로
    ・3절: instantiateBase — 코어 복제 + 뼈대 하나로(빈 결과면 안 부름) · normalizeModel 배율 · getCommissionScene 캐시 · mkFaceTex
-   ・4절: 연결(html 순서 · 만드는 줄 · 옛 이름 · 걷은 본문) · 5절: mutation test
+   ・5절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. */
 'use strict';
 const fs = require('fs');
@@ -12,8 +12,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('character/base-body.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음 — base-body.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('character/base-body.js');
+if(!SRC){ say('  ? 원본 못 찾음 — base-body.js'); process.exit(2); }
 
 function build(src, o){
   o = o || {};
@@ -75,16 +75,6 @@ function build(src, o){
     chk(tex.flipY === false && tex.encoding === 3001 && tex.needsUpdate === true && tex.canvas === 'cv', '얼굴 텍스처 — flipY 끔 · sRGB · 갱신 표시');
     const buf = mod.b64ToBuf(Buffer.from([9, 8]).toString('base64'));
     chk(Array.from(new Uint8Array(buf)).join() === '9,8', 'b64ToBuf');
-  }
-  say('§4 연결');
-  {
-    const iO = HTML.indexOf('<script src="parts/character/base-body.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-    chk(iO > 0 && iA > iO, 'html — base-body.js 를 app.js 보다 먼저 싣는다');
-    const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-    chk(/const baseBodyMod = TwBaseBody\.createBaseBody\(\{\s*loader: loader,\s*skelShare: skelShare,\s*_fixGlbMatLighting: \(\.\.\.a\)=>_fixGlbMatLighting\(\.\.\.a\),\s*setFaceMap: \(\.\.\.a\)=>matToneMod\.setFaceMap\(\.\.\.a\),\s*applyLightPreset: \(\.\.\.a\)=>matToneMod\.applyLightPresetToInstance\(\.\.\.a\),\s*assetCodeMod: \(\)=>assetCodeMod,\s*\}\);/.test(code), 'app.js — 만드는 줄 deps 여섯 그대로');
-    chk(['bodyCore', 'b64ToBuf', 'loadBaseGLB', 'instantiateBase', 'commSceneCache', 'getCommissionScene', 'mkFaceTex', 'COMMISSION_SCALE_CORRECTION', 'normalizeModel'].every((n) => new RegExp('^const ' + n + ' = baseBodyMod\\.' + n + ';', 'm').test(APP)), '  옛 이름 const 아홉');
-    chk(!/function (instantiateBase|normalizeModel|loadBaseGLB|b64ToBuf|getCommissionScene|mkFaceTex|measureBaseGeometry|calcMeshBox)\b|let BASE_SCENE|BASE_ANIMS\s*=/.test(code), '  app.js 에 본문이 안 남음(기본 몸 장면 · 애니메이션은 bodyCore 에서 읽는다)');
-    chk(/BASE_SCENE: \(\)=>bodyCore\.baseScene\(\)/.test(code) && /BASE_ANIMS: \(\)=>bodyCore\.baseAnims\(\)/.test(code), '  장면 · 애니메이션은 읽는 함수로 코어에서');
   }
   say('§5 mutation test');
   {

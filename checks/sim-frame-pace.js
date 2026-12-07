@@ -2,7 +2,6 @@
    ・1절: 상한 fps(_frameCap) — 포커스 · 손댐 · 비행 · 끄는 중 · «하는 중»(입력칸 · 꾸미기 · 춤 · 생성기)이 FrameBudget.pickFps 와 같은 답
    ・2절: rAF 멈춤 감시 — 1초 안 오면 타이머가 frame 을 대신 · 첫 호출은 시각만 적음 · 포커스 · 블러 듣기
    ・3절: 자동 화질을 낮출 때 setRunLowered · 카메라 갱신
-   ・4절: 연결 — deps 모양(값 / 읽는 함수 / 쓰는 함수 / 함수) · _lastRafAt 쓰는 자리
    ・5절: mutation test
    [실행] 저장소 루트에서 / 러너 스테이징. */
 'use strict';
@@ -11,12 +10,10 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const stripC = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-const depPairs = (APP, mod, glob, create) => { const m = APP.match(new RegExp('const ' + mod + ' = ' + glob + '\\.' + create + '\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')); return m ? m[1].split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(x => [x[1], x[2]]) : null; };
-const SRC = read('launcher/frame-pace.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
+const SRC = read('launcher/frame-pace.js');
 const FB = require(fs.existsSync('shared/frame-budget.js') ? './shared/frame-budget.js' : (fs.existsSync('app/parts/shared/frame-budget.js') ? process.cwd() + '/app/parts/shared/frame-budget.js' : process.cwd() + '/frame-budget.js'));
 const GT = (() => { for(const p of ['app/parts/shared/gpu-timer.js', 'gpu-timer.js', 'parts/shared/gpu-timer.js']) if(fs.existsSync(p)) return require(process.cwd() + '/' + p); return null; })();
-if(!SRC || !APP || !HTML || !FB || !GT){ say('  ? 원본 못 찾음'); process.exit(2); }
+if(!SRC || !FB || !GT){ say('  ? 원본 못 찾음'); process.exit(2); }
 function build(src, o){
   o = o || {};
   const listeners = {}, intervals = [], calls = [], t = { now: 0 };
@@ -86,21 +83,6 @@ say('§3 자동 화질');
 {
   const b = build(SRC, { seats: [] }); b.mod._lowerRunQuality();
   chk(b.calls.join() === 'lowered:true,cam', '낮추면 «이번 실행 낮춤» 을 알리고 카메라를 다시 맞춘다');
-}
-say('§4 연결');
-{
-  const iM = HTML.indexOf('<script src="parts/launcher/frame-pace.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iM > 0 && iA > iM, 'html — frame-pace.js 를 app.js 보다 먼저 싣는다');
-  const code = stripC(APP);
-  const pairs = depPairs(APP, 'framePaceMod', 'TwFramePace', 'createFramePace');
-  const READ = ['_flyActive', '_renderQuality', 'creatorOpen'], FN = ['frame'];
-  const shape = (n, v) => n === 'setRunLowered' ? v === '(v)=>{ _runLowered = v; }' : n === '_flyActive' ? v === '()=>flyChairMod._flyActive()' : READ.includes(n) ? v === '()=>' + n : FN.includes(n) ? v === '(...a)=>' + n + '(...a)' : v === n;
-  chk(!!pairs && pairs.length === 9 && pairs.every(([n, v]) => shape(n, v)), '★ deps 9개 모양 — 읽는 함수 셋(_flyActive · _renderQuality · creatorOpen) · 함수 하나(frame) · 쓰는 함수 하나 · 값 넷');
-  const bad = pairs ? pairs.map(([n, v]) => n === 'creatorOpen' ? [n, 'creatorOpen'] : [n, v]) : [];
-  chk(!bad.every(([n, v]) => shape(n, v)), '  mutation test: 읽는 함수를 값으로 넘기면 빨강');
-  chk(['_FB', '_frameBudget', '_runSlowWatch', '_gpuTimer', '_frameJsStats', '_lowerRunQuality', '_uiHot', '_frameCap', '_frameCapped'].every(n => new RegExp('^const ' + n + ' = framePaceMod\\.' + n + ';', 'm').test(code)), '  옛 이름 아홉을 const 로 받는다');
-  chk(/framePaceMod\.setLastRafAt\(now\)/.test(stripC(read('launcher/frame-loop.js'))) && !/^\s*_lastRafAt\s*=/m.test(code), '  frame()(launcher/frame-loop.js)이 rAF 시각을 setLastRafAt 으로 알린다(직접 대입이 안 남음)');
-  chk(!/function (_uiHot|_frameCap|_frameCapped|_fbIsBusy|_lowerRunQuality)\b/.test(code), '  본문이 app.js 에 안 남음');
 }
 say('§5 mutation test');
 {

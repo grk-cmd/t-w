@@ -2,7 +2,7 @@
    실행: node checks/run.js sim-animal-new
    ・1절 종족 선택 창을 닫고 연다 — 인간 카드처럼. 남겨 두면 창 쌓기가 올린 선택 창(83~)이 동물 만들기 창(56)을 덮는다(B-1119-5)
    ・2절 신규 컨텍스트 — 편집 대상(_editSrcDef · _editSeat)을 비우고 [＋]가 정한 칸을 받는다 · 칸이 숫자가 아니면 null
-   ・3절 카드의 두 길(정상 · 숨김 해금)이 모두 이 한 벌을 부른다 — 카드 안에서 따로 openPreview 를 부르지 않는다
+   (3절 카드의 두 길 글자 줄은 #1221 에서 걷었다)
    ・4절 mutation test
    ・5절 신규 상태 초기화(_resetAnimalState) — 앱을 켜고 처음 열 때(창이 아직 없음)도 끝까지 돌아 «고치던 칸» 표시(creatorMode)를 지운다 */
 'use strict';
@@ -59,12 +59,6 @@ else {
   chk(w.state._targetSlot === 2 && n.state._targetSlot === 0, '[＋]가 정한 칸을 받는다(0번 칸 포함)');
   chk(world(FN, { slot: '3' }).state._targetSlot === null && world(FN, {}).state._targetSlot === null, '칸이 숫자가 아니거나 없으면 null(추측하지 않음)');
 }
-
-say('── 3절 카드의 두 길');
-const CARD = cutFn(SRC, 'initCard') || '';
-const calls = (CARD.match(/\bstartNewAnimal\(\)/g) || []).length;
-chk(calls === 2, '정상 · 숨김 해금 두 길이 모두 startNewAnimal() 을 부른다 (' + calls + ')');
-chk(!/\bopenPreview\(\)/.test(CARD) && !/_resetAnimalState\(\)/.test(CARD), '카드 안에서 따로 열거나 초기화하지 않는다(한 벌만)');
 
 say('── 4절 mutation test');
 if (FN){

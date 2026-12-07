@@ -3,7 +3,7 @@
    ・1절: 만들기 — 가짜 렌더러(옵션을 기록)와 진짜 three(r128)로 돌려 렌더러 옵션 · 배율 · 그림자 · 카메라 · 바닥 · 로더를 본다
    ・2절: 바닥 맞춤 sizeFloorTo — 입력 → 크기 · 자리(경계값: 작은 콘텐츠 · 빈 메시)
    ・3절: 실패 길 — 렌더러를 못 만들면 안내(glFail.show) 후 같은 오류를 던진다 · 감시 붙이기가 던져도 무대는 만들어진다 · DRACO 가 던져도 로더는 있다
-   ・4절: 연결 — html 이 app.js 보다 먼저 싣는다 · app.js 가 _renderAA · _renderShadows · afterRestore 를 넘겨 만들고 옛 이름을 받는다 · app.js 에 렌더러 · 씬 · 로더를 직접 만드는 줄이 없다
+   (4절 연결 글자 찾기는 #1221 에서 걷었다)
    ・5절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. three 는 vendor/three/three.min.js. */
 'use strict';
@@ -112,21 +112,6 @@ say('§3 실패 길');
   chk(!b2.err && b2.log.warns.some(w => w.includes('복구 감시를 못 붙였다')) && b2.stage.renderer, '감시 붙이기가 던져도 무대는 만들어지고 경고만 남긴다');
   const b3 = tryBuild(SRC, { dracoThrows: true });
   chk(!b3.err && b3.stage.loader && b3.stage.loader.draco === null && b3.log.warns.some(w => w.includes('DRACO init')), 'DRACO 가 던져도 로더는 있고(해제기 없이) 경고만 남긴다');
-}
-
-say('§4 연결');
-{
-  const iS = HTML.indexOf('<script src="parts/shared/stage.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  const iF = HTML.indexOf('<script src="parts/shared/gl-fail-notice.js"></script>'), iG = HTML.indexOf('<script src="parts/shared/gl-recover.js"></script>');
-  chk(iS > 0 && iA > iS, 'html — stage.js 를 app.js 보다 먼저 싣는다');
-  chk(iS > 0 && iF > 0 && iG > 0, 'html — 무대가 부르는 gl-fail-notice · gl-recover 도 실린다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const _renderShadows = FrameBudget\.shadowsFor\(_renderQuality\);[^\n]*\nconst stageMod = TwStage\.createStage\(\{\s*_renderAA: _renderAA,\s*_renderShadows: _renderShadows,\s*afterRestore: \(\) => faceHealMod\.reportGlReset\(\),\s*\}\);/.test(code), 'app.js — _renderAA · _renderShadows(«최저» 면 끔) · 돌아온 뒤 좌석 그림 점검(faceHealMod.reportGlReset)을 넘겨 무대를 만든다');
-  const names = ['canvas', 'renderer', 'scene', 'camera', 'floor', 'sizeFloorTo', 'loader'];
-  chk(names.every(n => new RegExp('^const ' + n + ' = stageMod\\.' + n + ';', 'm').test(code)), '  옛 이름 일곱(canvas · renderer · scene · camera · floor · sizeFloorTo · loader)을 const 로 받는다');
-  chk(!/new THREE\.WebGLRenderer|new THREE\.Scene\(|new THREE\.GLTFLoader|new THREE\.DRACOLoader|GlRecover\.|TwGlFailNotice/.test(code), '  app.js 에 렌더러 · 씬 · 로더 · 감시 · 안내를 직접 만드는 줄이 없다');
-  const iQ = code.indexOf('let _renderQuality'), iM = code.indexOf('const stageMod');
-  chk(iQ >= 0 && iM > iQ, '  화질(_renderQuality)을 읽은 다음에 무대를 만든다(antialias 는 만들 때만 정해진다)');
 }
 
 say('§5 mutation test');

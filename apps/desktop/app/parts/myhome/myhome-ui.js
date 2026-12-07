@@ -313,7 +313,7 @@ function syncFriendsOpen(){
       if(_fr[friendId] || _myHomeFriends()[friendId]){ toast('이미 친구예요'); return; }
       /* 이름 · 코드는 싣지 않는다 — 서버가 보낸 요청 목록의 이름을 채운다. */
       const res = await friendRequests().send(getMyUserId(), friendId);
-      if(res && res.ok){ toast('친구 요청을 보냈어요 — 상대가 수락하면 친구가 돼요'); ai.value=''; }
+      if(res && res.ok){ toast('친구 요청을 보냈어요. 상대가 수락하면 친구가 돼요'); ai.value=''; }
       else if(res && res.reason==='already'){ toast('이미 친구예요'); }
       else if(res && res.reason==='self'){ toast('내 코드는 추가할 수 없어요'); }
       else toast('요청에 실패했어요');

@@ -170,7 +170,7 @@ function _lowestDanceReq(){
 /* 잠긴 안내 글 한 곳 — 레벨을 알면 «Lv.N …», 서버 표를 아직 못 받아 모르면 «해금 정보를 받는 중» 으로 드러낸다(레벨 글자를 지어내지 않는다). tail = 뒤에 붙는 말 */
 const LOCKED_UNKNOWN_TEXT = '🔒 해금 정보를 받는 중이에요';
 function lockedToast(level, tail){
-  return (level == null) ? LOCKED_UNKNOWN_TEXT + ' — 잠시 뒤 다시 해 주세요' : '🔒 Lv.' + level + ' ' + tail;
+  return (level == null) ? LOCKED_UNKNOWN_TEXT + '. 잠시 뒤 다시 해 주세요' : '🔒 Lv.' + level + ' ' + tail;
 }
 /* 카드 띠 · 제목처럼 «다시 해 주세요» 꼬리가 없는 자리 — 같은 한 벌(동물 카드 animal.js) */
 function lockedText(level, tail){

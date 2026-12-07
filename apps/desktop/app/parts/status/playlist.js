@@ -929,8 +929,8 @@ function _plRender(){
     loopBtn.classList.toggle('on', _plOn);
     loopBtn.innerHTML = PL_KIND_ICON[_plKind];
     loopBtn.title = PL_KIND_LABEL[_plKind] + (_plOn ? ' · 켬' : ' · 끔')
-      + '\n좌클릭 — ' + (_plOn ? '끄기' : '켜기')
-      + '\n우클릭 — 종류 바꾸기 (' + PL_KIND_LABEL[(_plKind + 1) % 3] + ')';
+      + '\n좌클릭: ' + (_plOn ? '끄기' : '켜기')
+      + '\n우클릭: 종류 바꾸기 (' + PL_KIND_LABEL[(_plKind + 1) % 3] + ')';
     loopBtn.setAttribute('aria-label', '반복 ' + PL_KIND_LABEL[_plKind] + (_plOn ? ' 켬' : ' 끔'));
   }
   const volIn = document.getElementById('myPlVol');
@@ -1074,7 +1074,7 @@ function _plRenderNow(){
      예전 식(_plItems)은 다른 목록의 같은 번호, 즉 안 나오는 곡의 제목을 보여준다. */
   const items = _plNowItems();
   const it = (_plNow >= 0) ? items[_plNow] : null;
-  const label = it ? (it.title || it.url || it.id) : '멈춤 — ▶ 를 누르면 이어서 나와요';
+  const label = it ? (it.title || it.url || it.id) : '멈췄어요. ▶ 를 누르면 이어서 나와요';
   box.classList.toggle('idle', !it);
   const tt = box.querySelector('.tt');
   const inner = tt && tt.querySelector('.mqIn');
@@ -1308,7 +1308,7 @@ function _plRenderSetPick(){
       const on = _plSetLocked(i);
       lk.className = 'lk' + (on ? ' on' : '');
       lk.textContent = on ? '🔒' : '🔓';
-      lk.title = on ? _plSetLabel(i) + ' — 나만 보기(누르면 공개)' : _plSetLabel(i) + ' — 공개(누르면 나만 보기)';
+      lk.title = on ? _plSetLabel(i) + ': 나만 보기(누르면 공개)' : _plSetLabel(i) + ': 공개(누르면 나만 보기)';
       lk.addEventListener('click', e=>{ e.stopPropagation(); _plToggleLock(i); });   // 줄 클릭(_plSwitchSet)이 같이 먹지 않게
       row.appendChild(lk);
     }
@@ -1405,7 +1405,7 @@ function _plSwitchSet(i){
   if(ro){ toast('📥 담을 곳: ' + _plSetLabel(n) + ' (' + _plMine().length + '/' + PL_MAX + ')'); return; }
   const playing = _plNow >= 0 && _plNowSet !== n;
   toast('🎵 ' + _plSetLabel(n) + ' (' + _plMine().length + '곡)'
-        + (playing ? ' — 지금 곡이 끝나면 여기서 이어져요' : ''));
+        + (playing ? '. 지금 곡이 끝나면 여기서 이어져요' : ''));
 }
 
 /* 📥 파도타기 중에 마음에 든 곡을 내 목록으로 담는다.
@@ -1442,7 +1442,7 @@ function _plGrabTo(k){
   if(!it){ toast('담을 곡을 먼저 선택해 주세요'); return; }
   k = _plSetIdx(k);
   const why = _plGrabBlock(k, it);
-  if(why){ toast(_plSetLabel(k) + ' — ' + why); return; }
+  if(why){ toast(_plSetLabel(k) + ': ' + why); return; }
   const dst = _plSetItems(k);
   dst.push({ id: it.id,
              url: 'https://www.youtube.com/watch?v=' + it.id,
@@ -1450,7 +1450,7 @@ function _plGrabTo(k){
   _plSave();
   /* 화면은 남의 목록을 그대로 보여준다(듣던 흐름을 끊지 않는다) — 그래서 결과는 토스트로 알린다. */
   _plRender();
-  toast('📥 ' + _plSetLabel(k) + ' 에 담았어요 — ' + dst.length + '/' + PL_MAX
+  toast('📥 ' + _plSetLabel(k) + ' 에 담았어요 · ' + dst.length + '/' + PL_MAX
         + (dst.length >= PL_MAX ? ' (꽉 찼어요)' : ''));
 }
 /* 📥 담을 프리셋 고르기 — 버튼 아래에 붙는 작은 드롭메뉴.
@@ -1494,7 +1494,7 @@ function _plOpenGrabPick(btn){
     cnt.className = 'cnt';
     cnt.textContent = why ? why : (_plSetItems(k).length + '/' + PL_MAX);
     row.appendChild(mk); row.appendChild(nm); row.appendChild(cnt);
-    row.title = why ? (_plSetLabel(k) + ' — ' + why) : ('이 곡을 ' + _plSetLabel(k) + ' 에 담기');
+    row.title = why ? (_plSetLabel(k) + ': ' + why) : ('이 곡을 ' + _plSetLabel(k) + ' 에 담기');
     // 눌리는 줄만 클릭을 건다 — 흐린 줄은 리스너 자체가 없다(:hover 도 CSS 에서 되돌린다)
     if(!why) row.onclick = e=>{ e.stopPropagation(); close(); _plGrabTo(k); };   // 하나 담으면 닫는다(요청)
     menu.appendChild(row);
@@ -1759,7 +1759,7 @@ function _plAdoptCurSet(){
   const items = _plNowItems();
   if(!items.length){
     _plStop();
-    toast('🎵 ' + _plSetLabel(_plCur) + ' 이 비어 있어요 — 재생을 멈췄어요');
+    toast('🎵 ' + _plSetLabel(_plCur) + ' 이 비어 있어요. 재생을 멈췄어요');
     return true;
   }
   _plPlayNow((_plOn && _plKind === PL_KIND_SHUF) ? Math.floor(Math.random() * items.length) : 0);
@@ -1905,7 +1905,7 @@ function _plApplyVolSoon(){
     const peek = document.getElementById('myPlPeek');
     if(!peek) return;
     peek.addEventListener('contextmenu', e=>{ e.preventDefault(); e.stopPropagation(); _plToggleFriendPick(); });
-    peek.title = (peek.title || '') + '\n우클릭 — 친구 중에서 골라 파도타기';
+    peek.title = (peek.title || '') + '\n우클릭: 친구 중에서 골라 파도타기';
   })();
   bind('myPlBack',  _plBack);
   // 📥 담기는 곡 행 안의 버튼이라 여기서 묶지 않는다(_plRender 가 행마다 달아 준다).
@@ -2007,7 +2007,7 @@ function _plApplyVolSoon(){
     _plShufBag = [];
     _plSyncLoop();   // 🔁 재생 중이면 지금 곡부터 따른다
     _plSave(); _plRender();
-    toast('🎵 ' + PL_KIND_LABEL[_plKind] + (_plOn ? '' : ' (반복 꺼짐 — 좌클릭으로 켜기)'));
+    toast('🎵 ' + PL_KIND_LABEL[_plKind] + (_plOn ? '' : ' (반복 꺼짐 · 좌클릭으로 켜기)'));
   });
   /* 🔊 음량 — 값이 바뀔 때마다 자식창에 보낸다(가볍다). 저장만 묶어서 늦춘다.
      ⚠️ companion.setBgmVolume 은 preload.js 에 노출돼 있어야 한다. 없으면 슬라이더는 움직이지만

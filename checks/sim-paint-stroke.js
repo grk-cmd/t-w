@@ -5,16 +5,15 @@
    ・1절: 획 — 첫 점은 점 하나 · 이어지는 점은 선 · 화면 경로 쪼개기(6px 단위 · 최대 8) · 빗나가면 끊기 · 지우개 · 그리기 단계가 아니면 아무것도
    ・2절: 맞히기 — 옷이 앞에 있으면 안 칠함 · 숨은 옷 · 다른 장면의 옷은 무시 · 솔기(UV 가 크게 뛰면 잇지 않음)
    ・3절: 대칭 — 거울 자리에도 칠함 · 못 맞히면 거울 획만 끊기(거울 UV 수식은 sim-paint-geom)
-   ・4절: 페인트통 · 스포이드 · 5절: app.js 연결 · 6절: mutation test */
+   ・4절: 페인트통 · 스포이드 · 6절: mutation test(5절 app.js 연결 · html 순서 글자 검사는 걷었다) */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('creator/paint-stroke.js'), GEOM = read('shared/paint-geom.js'), APP = read('app.js') + '\n' + (['creator/creator-canvas.js','creator/creator-open.js','launcher/window-mode.js'].map(f => read(f) || read(f.split('/').pop()) || '').join('\n')), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
+const MOD = read('creator/paint-stroke.js'), GEOM = read('shared/paint-geom.js'), APP = read('app.js') + '\n' + (['creator/creator-canvas.js','creator/creator-open.js','launcher/window-mode.js'].map(f => read(f) || read(f.split('/').pop()) || '').join('\n')), HTML = read('desk-companion-prototype.html');
 if (!MOD || !GEOM || !APP || !HTML) { say('  ? 원본 못 찾음 — paint-stroke.js · paint-geom.js · app.js · desk-companion-prototype.html'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 const near = (a, b) => Math.abs(a - b) < 1e-6;
 
 /* ── 가짜 THREE — 쓰는 메서드만 */
@@ -150,25 +149,9 @@ function behave(src) {
   return r;
 }
 
-function wire(app, html) {
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  const A = strip(app);
-  t(!/function paintAt\b|function _paintHitAt\b|function mirrorUV\b|const CR_PAINT_STEP_PX\b/.test(A), 'app.js 에 옮긴 선언이 안 남았다');
-  const mk = (app.match(/const paintStrokeMod = TwPaintStroke\.createPaintStroke\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  t(mk.split('\n').map((l) => l.trim().split(':')[0]).join() === 'CANVAS_SZ,_crDropEraser,actC,blit,crState,isDrawStep,paintGeomMod,partPaintMod,pushHistory,swEl,toast'
-    && /  crState: crState,/.test(mk) && /  swEl: \(\)=>swEl,/.test(mk), '만드는 줄(가드 없이) · deps 11 — crState · paintGeomMod 는 값 하나로 · swEl 는 읽는 함수');
-  t(/paintStrokeMod\.paintFromEvent\(/.test(A) && !/(^|[^.\w$])(paintFromEvent|bucketFromEvent|eyedropFromEvent)\(/.test(A), '부르는 곳은 paintStrokeMod.이름');
-  const iM = html.indexOf('<script src="parts/creator/paint-stroke.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — creator/paint-stroke.js 를 app.js 보다 먼저 싣는다');
-  return r;
-}
 
 const B = behave(MOD);
 B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 획', 8: '── 2. 맞히기 · 솔기', 11: '── 3. 대칭', 13: '── 4. 페인트통 · 스포이드' }; if (s[i]) say(s[i]); chk(ok, msg); });
-say('── 5. app.js 연결');
-wire(APP, HTML).forEach(([ok, msg]) => chk(ok, msg));
-chk(!SMOKE || /PRELOAD\.push\('paint-stroke\.js'\);/.test(SMOKE), 'smoke 가 paint-stroke.js 를 먼저 싣는다');
 say('── 6. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
   ['쪼개기 최대 8 → 9', (m) => m.replace('CR_PAINT_MAX_STEPS = 8', 'CR_PAINT_MAX_STEPS = 9'), null, null],
@@ -180,14 +163,11 @@ const breaks = [
   ['스포이드 알파 8 → 0', (m) => m.replace('const EYEDROP_MIN_ALPHA = 8;', 'const EYEDROP_MIN_ALPHA = 0;'), null, null],
   ['지우개 되돌리기 없앰', (m) => m.replace("ctx.globalCompositeOperation='source-over'; blit(); }", 'blit(); }'), null, null],
   ['만들 때 던짐', (m) => m.replace('function createPaintStroke(deps){', 'function createPaintStroke(deps){ throw new Error("mutation");'), null, null],
-  ['app.js 에 본문이 남음', null, (a) => a + '\nfunction paintAt(hit){}', null],
-  ['deps 하나 빠짐', null, (a) => a.replace('  crState: crState,\n  isDrawStep:', '  isDrawStep:'), null],
-  ['html 줄 빠짐', null, null, (h) => h.replace('<script src="parts/creator/paint-stroke.js"></script>', '')],
 ];
 for (const [name, fm, fa, fh] of breaks) {
   const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(APP) : APP, h2 = fh ? fh(HTML) : HTML;
   const changed = m2 !== MOD || a2 !== APP || h2 !== HTML;
-  let rows; try { rows = (fm ? behave(m2) : []).concat(wire(a2, h2)); } catch (_) { rows = [[false, '던짐']]; }
+  let rows; try { rows = (fm ? behave(m2) : []); } catch (_) { rows = [[false, '던짐']]; }
   chk(changed && rows.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 얼굴 칠하기는 creator/paint-stroke.js 에서'));

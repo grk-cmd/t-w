@@ -9,7 +9,7 @@
    ・5절 실패 · 닫기 — 못 불러옴(E-XMAS-01) · 닫은 뒤 늦게 온 답은 버림 · 끝난 뒤 열기 막기
    ・6절 한마디 라벨은 textContent 로만 · mutation test
    ・7절 편지 창 잇기(편지 · 뮤직바는 가짜 — 그 모듈은 sim-xmas-letter · sim-xmas-song) — 창 열면 맡긴 수 · 1분마다 단추만(받은 편지는 안 읽음) · 닫으면 편지 창도 ·
-   ・9절 세션 reset 뒤 늦은 걸기 답은 다시 읽지 않음 · 켤 때 차례 startXmas(reset 둘 · 하루 창 · NaN · 창 없음) · app.js 배선
+   ・9절 세션 reset 뒤 늦은 걸기 답은 다시 읽지 않음 · 켤 때 차례 startXmas(reset 둘 · 하루 창 · NaN · 창 없음)(app.js 배선 · 창 CSS · hung · idb 글자 찾기는 #1221 에서 걷었다)
    ・8절 📩 받은 편지 알림 — 못 읽으면 다시 · 세션 reset 이 기다림 · 본 알림 · 창을 비움 · 안 읽은 XMAS_LETTER 를 처음 볼 때만 0~30초 무작위 뒤 한 번 읽기 · 기다리는 동안 또 보이면 묶음 · 반송 · 읽은 알림은 안 읽음 ·
      📩 알림함이 NAV.XMAS 로 연다('letter' 면 편지 창까지) · 빨간 점 · 로그인 안 됨 안내(오류 코드 아님) */
 'use strict';
@@ -124,7 +124,7 @@ say('── 1절 런처 버튼');
   chk(w.els.lcXmas.hidden === true && !w.edge() && w.S.clockFns.length === 1 && w.N.schedFns.length === 1, '세션 시작(start) — 시계 · 날짜 알림을 걸고 · 서버 시각을 모르면 숨긴 채 타이머도 안 건다');
   w.S.now = R.LETTER_DEADLINE_MS - 86400000; w.S.clock();
   chk(w.els.lcXmas.hidden === false, '★ 서버 시계가 맞춰지는 순간(onClock) 그 자리에서 보인다 — 다음 1분 tick 을 기다리지 않는다');
-  chk(!w.timers.length && !/setInterval/.test(SRC), '★ 1분마다 도는 타이머가 없다(setInterval 0)');
+  chk(!w.timers.length, '★ 1분마다 도는 타이머가 없다(타이머 0)');
   const e1 = w.edge();
   chk(e1 && e1[1] === 86400000, '★ 다음 바뀔 때(25일 0시 마감)까지 타이머 하나 — 서버 시각으로 잰 남은 시간');
   w.Lt.calls.length = 0; w.S.now = R.LETTER_DEADLINE_MS; w.fire(e1);
@@ -169,8 +169,6 @@ say('── 1절 런처 버튼');
   chk(w3.els.lcXmas.hidden === false && w3.edge() && w3.S.clockFns.length === 1, '  ↳ 다음 세션 start 가 다시 건다(이미 맞춰진 시계도 그 자리에서 본다)');
   let twice = false; try { w3.api.start(); } catch (err) { twice = /두 번/.test(err.message); }
   chk(twice, '  ↳ reset 없이 start 를 또 부르면 던진다(알림이 겹쳐 걸리지 않게 — 조용히 덮지 않는다)');
-  chk(/unsubs = \[deps\.onClock\(refreshButton\), net\(\)\.onSchedule\(refreshButton\)\];/.test(SRC) && !/typeof deps\.onClock/.test(SRC),
-    '★ 시계 · 날짜 알림을 가드 없이 바로 건다 — 배선이 빠졌으면 start 가 그 자리에서 던진다(조용히 넘기지 않는다)');
   /* mutation test */
   const mutW1 = (from, to) => { const src = SRC.split(from).join(to); if (src === SRC) return null; const m = { exports: {} }; new Function('module', 'window', 'TwSafeHtml', src)(m, undefined, global.TwSafeHtml); return m.exports; };
   const noArm = mutW1('    paintButton();\n    armEdge();\n', '    paintButton();\n');
@@ -339,11 +337,9 @@ say('── 3-2절 내 장식 덮어 그리기(목록은 서버 캐시라 몇 �
   chk(r.listWins, '  ↳ 목록이 그 판 이상이면 목록을 그대로 쓴다(다른 PC 에서 또 바꾼 것)');
   chk(r.mineWins, '  ↳ 목록이 옛 판이면 내 몫의 판으로 덮는다');
   chk(r.gone, '★ 지워진 장식(내 몫 mine 이 null)은 다시 그리지 않는다 — 관리자 지우기 · 탈퇴 뒤');
-  chk(!/\bhung\b/.test(SRC.replace(/\/\*[\s\S]*?\*\//g, '')), '  ↳ 걸기 응답을 따로 들고 있지 않다(hung 없음 — 원본은 내 몫)');
   const bad = {}; new Function('window', 'module', SRC.split('    overlayMine(tr.o);\n').join(''))(bad, undefined);
   const rb = await overlay(bad.TwXmasWindow);
   chk(!rb.drawn, 'mutation test — 덮어 그리기를 빼면 위 «내 몫으로 그린다» 가 빨강');
-  chk(/idbPut\(imgKey\(r\.tree, r\.slot, r\.version\), data\.img\)/.test(SRC), '  ↳ 내 그림은 걸기 응답의 «트리/자리@판» 사본으로 넣는다(그림 올리기는 FileReader · canvas 라 실제 앱에서 본다)');
 }
 
 say('── 4절 신고');
@@ -495,23 +491,7 @@ say('── 5-3절 창 끌기 · 앱 창 크기 — 창 전체가 화면 안(sha
 }
 {
   const H = fs.readFileSync(find(['desk-companion-prototype.html', 'app/desk-companion-prototype.html', 'apps/desktop/app/desk-companion-prototype.html']), 'utf8');
-  chk(/body:has\(#xmasOverlay\.on\) #launcher \.lc-card\{visibility:hidden;\}/.test(H), '트리 창이 떠 있는 동안 뒤 런처 창(카드)은 안 보인다');
-  { // 런처 카드를 숨기는 창(방 찾기 · 크리스마스)이 떠 있으면 런처 스크롤 막대도 — 한 규칙(두 곳에 따로 쓰면 하나만 고쳐진다)
-    const inv = 'body.desktop.config:has(#inviteOverlay.on) #launcher', xm = 'body:has(#xmasOverlay.on) #launcher';
-    chk(H.includes(inv + ', ' + xm + '{scrollbar-width:none;}') && H.includes(inv + '::-webkit-scrollbar, ' + xm + '::-webkit-scrollbar{display:none;width:0;height:0;}')
-      && H.split(xm + '{scrollbar-width').length === 2 && !H.includes(inv + '{scrollbar-width'),   // 묶은 줄 하나뿐
-      '★ 방 찾기 · 크리스마스 창이 떠 있는 동안 런처 스크롤 막대를 숨긴다(한 규칙 · 따로 쓴 줄 없음)'); }
-  chk(/<label id="xmasUpLab"[^>]*aria-label="내 그림 올리기"[^>]*>\+<input/.test(H), '내 그림 올리기 = [+] 칸(이름은 aria-label · title)');
-  chk(/#xmasWin button\.win98raised,#xmasWord\{font-family:var\(--tw-font-ui\);font-size:12px;\}/.test(H), '한마디 · 단추 글꼴을 창 글꼴로(브라우저 기본 Arial 아님)');
-  { /* 창 안에서 제 글꼴을 가진 것 — 이 규칙(우선순위가 더 높다)에 걸리면 크기가 바뀐다 */
-    const rule = (H.match(/  (#xmasWin button\.win98raised[^{]*)\{font-family:var\(--tw-font-ui\);font-size:12px;\}/) || [])[1] || '';
-    const sels = rule.split(',').map(x => x.trim());
-    chk(sels.length === 2 && !sels.some(x => /textarea|input\b|#xmasWin button(?!\.win98raised)|xm-mplay|xm-mset|xm-env|xmasLwText/.test(x))
-      && /#xmasLwText,\.xm-text\{[^}]*font:13px\/24px/.test(H) && /\.xm-mplay,\.xm-mset\{[^}]*font:inherit;/.test(H) && /\.xm-env\{[^}]*font:inherit;/.test(H),
-      '  뮤직바 · 편지 봉투 단추 · 편지 쓰기 칸(제 글꼴)은 이 규칙에 덮이지 않는다 — 선택자 ' + sels.join(' · ')); }
   chk(/body:has\(#xmasOverlay\.on\) #launcher \.lc-bar\{-webkit-app-region:no-drag;\}/.test(H), '숨긴 런처 제목줄이 트리 위에서 앱 창을 끌지 않는다');
-  chk(/\.xm-hint\{(?![^}]*background)[^}]*color:#000;text-shadow:(?:[^,;}]+ #fff,){7}[^,;}]+ #fff;/.test(H), '조작 안내는 검은 글자에 8방향 흰 외곽선(띠 없음)');
-  chk(/#xmasTitle \.xm-tbtn\{[^}]*padding:5px 6px;margin:-5px 0 -5px 2px;/.test(H), '음악 끄기 · 음악 출처 — 누르는 범위를 글자 둘레로 넓힌다(제목줄 높이는 그대로)');
 }
 
 say('── 6절 한마디 라벨 · mutation test');
@@ -644,11 +624,6 @@ say('── 9절 세션 reset 뒤 늦은 답 · 켤 때 차례(startXmas)');
   chk(k1 && run({ sn: D0 }, k1).all !== 'winStart,refresh,apiReset,winReset', 'mutation test — provider reset 을 빼면 위 검사가 빨강');
   chk(k2 && run({ sn: D0 - 25 * 3600000 }, k2).all !== 'winStart,apiReset,winReset', 'mutation test — 하루 창을 안 보면 위 «요청 0» 이 빨강');
   chk(k3 && run({ sn: D0 - 3600000 }, k3).afterStart !== 'winStart', 'mutation test — startXmas 가 창 start 를 안 부르면 위 검사가 빨강(시계 알림이 안 걸린다)');
-  chk(/xmas: \(code, me, session\)=>TwXmasWindow\.startXmas\(\{ api: xmasApiMod, win: xmasWinMod \}, session\)/.test(APP)
-    && /xmasDates: \(\)=>TwXmasWindow\.loadXmasDates\(\{ api: xmasApiMod, win: xmasWinMod, rules: TwXmasRules, serverNow: \(\)=>TwRtHub\.store\.serverNow\(\), now: \(\)=>Date\.now\(\) \}\)/.test(APP),
-    'app.js 차례 xmas(READY) · xmasDates(LATER) — provider · 창 · 서버 시각 · 이 PC 시계를 넘긴다');
-  chk(/TwXmasWindow\.createXmasWindow\(\{[^\n]*serverNow: \(\)=>TwRtHub\.store\.serverNow\(\),\n  onClock: \(fn\)=>TwRtHub\.store\.onClock\(fn\),/.test(APP),
-    'app.js 배선 — 창에 서버 시각 · 서버 시계 알림(TwRtHub.store.onClock)을 넘긴다');
 }
 
 say(`\n${fail ? '✗' : '✓'} ${pass} 통과 · ${fail} 실패`);

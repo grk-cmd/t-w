@@ -154,8 +154,8 @@ if(document.getElementById('progOfficeModeToggle')){
            최대 4컷 × 약 11초라 곧 끝난다. 그동안은 안내만 한다. */
       try{
         if(purikuraUi.isOpen()){
-          if(purikuraUi.phase() === 'shooting') _offNote = ' — 촬영이 끝나면 📷 창을 닫아 주세요';
-          else if(purikuraUi.close(true)) _offNote = ' — 📷 창을 닫았어요';
+          if(purikuraUi.phase() === 'shooting') _offNote = '. 촬영이 끝나면 📷 창을 닫아 주세요';
+          else if(purikuraUi.close(true)) _offNote = '. 📷 창을 닫았어요';
         }
       }catch(_){}
     }
@@ -230,7 +230,7 @@ if(document.getElementById('progLabVideoToggle')){
       const v = _labVideoShow(btn, r);
       _labVideoWarn(v.blocked);
       // 켰다 끈 창은 앱을 다시 켤 때까지 불투명 레이어드로 남아 처음(미적용)보다 영상을 더 가린다 — overlay-win.js 끄기 갈래
-      toast(v.blocked ? '켜 두었지만 이 PC 에서는 적용되지 않았어요 — 아래 안내를 봐 주세요' : (v.on ? '영상 겹침 실험이 켜졌어요' : '영상 겹침 실험이 꺼졌어요 — 앱을 다시 켜면 완전히 꺼져요'), null, v.on ? 0 : 5000);
+      toast(v.blocked ? '켜 두었지만 이 PC 에서는 적용되지 않았어요. 아래 안내를 봐 주세요' : (v.on ? '영상 겹침 실험이 켜졌어요' : '영상 겹침 실험이 꺼졌어요. 앱을 다시 켜면 완전히 꺼져요'), null, v.on ? 0 : 5000);
     }catch(e){ toast('설정에 실패했어요'); }
   };
 }

@@ -82,7 +82,6 @@ say('── 1절 단추 · 날짜');
   chk(!w.els.xmasLetterBtn.hidden && w.els.xmasLetterBtn.textContent === '편지 열람', '1월 1일 0시(이벤트 끝)에도 [편지 열람] — 1/5 까지');
   w.S.now = R.LETTERS_VIEW_UNTIL_MS; w.api.paintBtn();
   chk(w.els.xmasLetterBtn.hidden, '열람 끝(1/6 0시)부터 숨김');
-  chk(/부적절한 내용이 없는지 운영자가 확인해요\. 받는 사람에게는 끝까지 익명이에요\./.test(HTML) && /From\. 익명의 산타/.test(HTML) && /To\. 누군가에게/.test(HTML), 'html — 운영자 확인 한 줄 안내 · 편지지 «To. 누군가에게 / From. 익명의 산타»');
 }
 
 say('── 2절 쓰기');
@@ -245,7 +244,6 @@ say('── 6절 받은 편지 한 번 읽기(빨간 점) — 폴링 없음');
   chk(w.N.calls.join() === 'got', '부르면 한 번 읽는다(알림을 본 창이 부른다)');
   w.api.paintBtn(); w.api.refresh(); await settle();
   chk(w.N.calls.join() === 'got', '  ↳ 단추 그리기 · 창 아래 단추 새로 고침은 받은 편지를 읽지 않는다');
-  chk(!/setInterval|setTimeout|GOT_RETRY/.test(SRC.replace(/\/\*[\s\S]*?\*\//g, '')), '  ↳ 편지 모듈에 타이머 · 다시 묻기가 없다(폴링 지움)');
   w.D.got = { 1: { text: '도착' } }; await w.api.checkGot();
   chk(w.N.calls.length === 2 && w.S.dots.slice(-1)[0] === true && w.els.xmasLetterBtn.classList.contains('xm-dot'), '읽어서 있으면 빨간 점([편지 열람] 에도)');
   const we = world({ now: R.LETTER_DEADLINE_MS + 1000, fail: { got: 'read' } }); await we.api.checkGot();

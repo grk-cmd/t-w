@@ -2,7 +2,7 @@
    ・1절: 모양 — 서버 규칙 ^[A-Za-z0-9_-]{8,64}$ 경계(7 · 8 · 64 · 65자 · 다른 글자 · 글자가 아닌 값)
    ・2절: 만들기 — randomUUID · getRandomValues · random 세 길 모두 규칙 안 · 겹치지 않음 · randomUUID 가 이상한 값이면 다른 길
    ・3절: 다시 보내기 — 같은 키는 끝낼 때까지 같은 번호 · 끝내면 새 번호 · 다른 키는 다른 번호 · 상한 넘으면 오래된 것부터 버림
-   ・4절: 배선 — window.TwRequestId · html 이 app.js 보다 먼저 싣는다(smoke 는 html 차례대로 싣는다)
+   (4절 html 싣는 순서 글자 찾기는 #1221 3단계에서 걷었다 · smoke.js 가 html 차례대로 싣고 app.js 를 돌린다 · window.TwRequestId 는 1절이 실어 본다)
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -14,7 +14,6 @@ const pick = (names) => names.map(read).find((v) => v != null);
 const at = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f];
 const SRC0 = {
   RID: pick(at('request-id.js', 'shared')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src, win) => { const w = win || {}; new Function('window', 'module', src)(w, undefined); return w.TwRequestId; };
@@ -60,9 +59,6 @@ function judge(S){
   const dflt = R.createPending();
   chk(SERVER_RE.test(dflt.idFor('x')) && R.PENDING_MAX >= 50, '  ↳ 기본은 브라우저 newId · 상한 ' + R.PENDING_MAX);
 
-  say('── 4. 배선');
-  const h = S.HTML, iR = h.indexOf('<script src="parts/shared/request-id.js"></script>'), iA = h.indexOf('<script src="parts/app.js"></script>');
-  chk(iR > 0 && iR < iA, 'html — request-id.js 를 app.js 보다 먼저 싣는다');
 }
 
 judge(SRC0);
@@ -76,7 +72,6 @@ const BREAKS = [
   ['RID', "    settle(key){ ids.delete(String(key)); },", "    settle(key){},", '끝내도 같은 번호'],
   ['RID', "      if(ids.size > max) ids.delete(ids.keys().next().value);", "", '상한 없이 쌓임'],
   ['RID', "      const k = String(key);", "      const k = key;", '키를 글자로 맞추지 않음'],
-  ['HTML', '<script src="parts/shared/request-id.js"></script>', '', 'html 에 안 실음'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

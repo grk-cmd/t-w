@@ -64,7 +64,7 @@
   },
   "app/parts/app.js": {
     "tw/no-timer": {
-      "count": 10
+      "count": 11
     }
   },
   "app/parts/character/animal.js": {

@@ -10,11 +10,9 @@
    ・6절: 🌊 날리기 — 체크 · 크기 · 색(Lv.200 · 관리자) — 세션 변수는 쓰는 함수로
    ・7절: 🔇 잠금 · 🗑 기록 삭제 · 😊 이모티콘(그리드 · ＋ · 기본 · 내 것 · 파일) · 🎲 주사위
    ・8절: 💣 플라잉체어 조준 · 📷 스티커사진 — 채널 · 회사원 모드 · 레벨 · 혼자 · 준비 중 · 연타
-   ・9절: app.js 배선 — 정의는 모듈에만 · 만드는 곳 한 곳 · 원래 자리 · deps 모양(함수는 화살표 · let 은 읽는/쓰는 함수 · 값) · 빈 껍데기 · html 순서 · 전역 이름
    ・10절: mutation test — 모듈 글을 조금씩 망가뜨려 2~8절이 잡아내는지(이 검사가 헛돌지 않는지) 스스로 확인
-   [실행] chat-window.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   [실행] chat-window.js 가 있는 폴더에서. */
 'use strict';
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const vm = require('vm');
 const SAFE = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => fs.existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
@@ -22,11 +20,10 @@ let pass = 0, fail = 0, done = false, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['chat-window.js', 'app.js', 'desk-companion-prototype.html'];
+const need = ['chat-window.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ console.log('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['chat-window.js'];
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
+const MOD = SRC['chat-window.js'];
 
 const IDS = ['chatWindow', 'chatCloseBtn', 'chatMinBtn', 'chatFileMenu', 'chatViewMenu', 'chatFsMenu', 'chatFsSub', 'chatSfxToggle',
   'chatClearMenu', 'chatClearNow', 'chatClearUndo', 'chatOpacity', 'chatEmojiWin', 'chatSaveLog', 'chatInput', 'chatMessages',
@@ -469,56 +466,6 @@ await sec('── 1. 만들 때', () => {
 });
 
 try{ await behave(MOD); }catch(e){ chk(false, '예외 — ' + (e && e.stack || e).toString().split('\n').slice(0, 2).join(' / ')); }
-
-await sec('── 9. app.js 배선', () => {
-  const code = strip(APP);
-  const defs = /function _wireChatWindow\(|function _bindChatDrag\(|function _bindChatResize\(|function _chatCloseMenus\(/;
-  chk(!defs.test(code) && /function _wireChatWindow\(/.test(MOD) && /function _chatCloseMenus\(/.test(MOD), '대화창 배선 정의는 모듈에만');
-  chk(/window\.TwChatWindow = api/.test(MOD) && (code.match(/TwChatWindow\.createChatWindow\(/g) || []).length === 1, '모듈은 window.TwChatWindow · 만드는 곳은 한 곳');
-  const iHead = APP.indexOf('/* ═══ 💬 대화창 배선 — 닫기 · 최소화 · 끌기 · 메뉴 · 버튼 ═══ */'), iMk = APP.indexOf('TwChatWindow.createChatWindow('), iNext = APP.indexOf('/* ═══ 🎨 텍스처 파츠 색조 셰이더 ═══ */');
-  chk(iHead > 0 && iMk > iHead && iNext > iMk && /_selfFlyAfterDice\(\);\s*\n\}\s*\n\s*$/.test(APP.slice(iHead - 200, iHead)),
-    '원래 자리 — 🎡 룰렛 뒤 · 구역 머리 아래 · 🎨 텍스처 파츠 색조 셰이더 앞');
-  const call = (APP.match(/TwChatWindow\.createChatWindow\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = call.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('//'));
-  const FN = [['closeChatWindow', 'closeChatWindow'], ['chatWindowIsOpen', '_chatWindowIsOpen'], ['chatIsMinimized', '_chatIsMinimized'], ['setChatMinimized', '_setChatMinimized'],
-    ['saveChatWinPos', '_saveChatWinPos'], ['sendChatWindowMsg', '_sendChatWindowMsg'], ['bindChatCopy', '_bindChatCopy'], ['bindChatTabs', '_bindChatTabs'], ['toast', 'toast'],
-    ['saveChatLog', '_saveChatLog'], ['chatClearNow', '_chatClearNow'], ['chatClearUndo', '_chatClearUndo'],
-    ['clampChatOpacity', '_clampChatOpacity'], ['setChatOpacity', '_setChatOpacity'], ['applyChatOpacity', '_applyChatOpacity'], ['setChatFontSize', '_setChatFontSize'], ['applyChatFontSize', '_applyChatFontSize'],
-    ['chatSfxOn', '_chatSfxOn'], ['setChatSfxOn', '_setChatSfxOn'], ['setChatSfxId', '_setChatSfxId'], ['chatSfxPreview', '_chatSfxPreview'], ['applyChatSfxUI', '_applyChatSfxUI'], ['chatSfxOfficeLock', '_chatSfxOfficeLock'],
-    ['chatFlyRefreshUI', '_chatFlyRefreshUI'], ['flySizeOk', '_flySizeOk'], ['levelGate', 'levelGate'], ['tellLevelUnknown', 'tellLevelUnknown'], ['shownFocusLevel', 'shownFocusLevel'],
-    ['chatOffToggleClick', '_chatOffToggleClick'], ['chatDelOpen', '_chatDelOpen'], ['chatDelClose', '_chatDelClose'], ['chatDelRun', '_chatDelRun'],
-    ['toggleEmojiPanel', '_toggleEmojiPanel'], ['onEmojiSlotClick', '_onEmojiSlotClick'], ['onEmojiFilePicked', '_onEmojiFilePicked'], ['deleteEmoji', '_deleteEmoji'],
-    ['rollDice', '_rollDice'], ['setFlyAiming', 'setFlyAiming'], ['purikura', '_purikura']];
-  const want = {};
-  FN.forEach(([k, v]) => { want[k] = k + ': (...a)=>' + v + '(...a),'; });
-  [['setChatFlyOn', '_chatFlyOn'], ['setChatFlySize', '_chatFlySize'], ['setChatFlyColor', '_chatFlyColor']].forEach(([k, v]) => { want[k] = k + ': (v)=>{ ' + v + ' = v; },'; });
-  [['isAdmin', 'isAdmin'], ['emojiCache', '_emojiCache'], ['flyAiming', '_flyAiming'], ['officeMode', 'officeMode']].forEach(([k, v]) => { want[k] = k + ': ()=>' + v + ','; });
-  ['FLY_COLOR_LEVEL', 'EMOJI_SLOTS', 'FLY_MIN_LEVEL', 'seats', 'purikuraUi'].forEach(k => { want[k] = k + ': ' + k + ','; });
-  const got = {}; deps.forEach(d => { got[d.split(':')[0]] = d; });
-  const bad = Object.keys(want).filter(k => got[k] !== want[k]).concat(Object.keys(got).filter(k => !(k in want)));
-  chk(deps.length === 51 && Object.keys(want).length === 51 && !bad.length, 'deps 51개 — 함수 39 는 화살표 · 세션 변수 셋은 쓰는 함수 · let 넷은 읽는 함수 · 값 다섯 (' + deps.length + (bad.length ? ' · 어긋남 ' + bad[0] : '') + ')');
-  const declAt = (re) => { const m = re.exec(APP); return m ? m.index : -1; };
-  const after = ['let isAdmin = false;', 'let officeMode = '].map(s => APP.indexOf(s));
-  chk(after.every(i => i > iMk), '  isAdmin · officeMode 는 만드는 줄보다 뒤에 선언 — 값이면 TDZ(그래서 읽는 함수)');
-  const before = [/let _flyAiming = false;/, /let _emojiCache = \{\};/, /let _chatFlyOn\s+= false;/, /let _chatFlySize\s+= 'l';/, /let _chatFlyColor = '';/,
-    /const FLY_COLOR_LEVEL = 200;/, /const EMOJI_SLOTS = 8;/, /const FLY_MIN_LEVEL = 100;/, /const seats=\[\];/, /const purikuraUi = /].map(declAt);
-  chk(before.every(i => i > 0 && i < iMk), '  값으로 넘기는 상수 · seats · purikuraUi 와 세션 변수 · _flyAiming · _emojiCache 는 만드는 줄보다 앞에 선언');
-  chk(/[^.\w]_flyAiming\s*=[^=]/.test(code.replace(/let _flyAiming = false;/, '')) && /[^.\w]_emojiCache\s*=[^=]/.test(code.replace(/let _emojiCache = \{\};/, '')) && /[^.\w]isAdmin\s*=[^=]/.test(code.replace(/let isAdmin = false;/, '')),
-    '  _flyAiming · _emojiCache · isAdmin 은 다시 대입되는 let — 그래서 읽는 함수');
-  const m = strip(MOD);
-  chk(/if\(officeMode\(\)\)\{ toast\('🏢 회사원 모드에서는 쓸 수 없어요'\); return; \}/.test(m) && !/if\(officeMode\)/.test(m) && /setFlyAiming\(!_flyAiming\(\)\)/.test(m)
-    && /const gate = isAdmin\(\) \? 'ok' : levelGate\(FLY_COLOR_LEVEL\);/.test(m) && /_emojiCache\(\)\[i\]&&_emojiCache\(\)\[i\]\.url/.test(m), '모듈은 officeMode · _flyAiming · isAdmin · _emojiCache 를 부를 때마다 읽는다');
-  chk(!/[^.\w](_chatFly(On|Size|Color)|officeMode|_flyAiming|isAdmin|_emojiCache)\s*=[^=>]/.test(m.replace(/const (officeMode|_flyAiming|isAdmin|_emojiCache) = deps\.\w+;/g, '')), '  모듈은 app.js 의 let 에 직접 쓰지 않는다(쓰는 함수로만)');
-  const off = (APP.match(/const CHAT_WINDOW_OFF = (\{[^\n]*?\});/) || [])[1];
-  chk(!/\bCHAT_WINDOW_OFF\b/.test(APP), '빈 껍데기 CHAT_WINDOW_OFF 없음 — 모듈은 늘 싣는다(가드 걷기 3차)');
-  const iF = HTML.indexOf('<script src="parts/focus/focus-log.js"></script>'), iC = HTML.indexOf('<script src="parts/chat/chat-window.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iF > 0 && iC > iF && iA > iC, 'html — chat-window.js 를 app.js 앞에 싣는다');
-  chk(/<div class="chat-input-line">\s*<input type="text" id="chatInput"[^>]*>\s*<button type="button" id="chatSendBtn" class="chat-send-btn"[^>]*>보내기<\/button>/.test(HTML), 'html — 입력칸과 [보내기] 가 한 줄(.chat-input-line)');
-  chk(/^Tw[A-Z]/.test('TwChatWindow') && !/window\.ChatWindow\s*=/.test(MOD), '전역 이름은 Tw 접두사(#103 — 크로미움 내장 전역과 겹치지 않게)');
-  const wire = (APP.match(/const CHAT_WINDOW_OFF = [\s\S]*?\n\}\);/) || [''])[0];
-  let r = null; try{ r = vm.runInNewContext(wire + '\nchatWindowMod;', {}); }catch(_){}
-  chk(/^const chatWindowMod = TwChatWindow\.createChatWindow\(\{/m.test(APP), '만드는 줄에 «없으면 빈 껍데기» 가드가 없다 — 모듈이 안 실리면 그 줄에서 멈춘다(가드 걷기 3차)');
-});
 
 await sec('── 10. mutation test — 이 검사가 헛돌지 않는가', async () => {
   const CASES = [

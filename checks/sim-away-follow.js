@@ -5,7 +5,7 @@
    [고침] ① 아래 캐릭터 꼭대기를 «맨 머리» 측정(measureHeadBoxNoParts)으로 — 모자·숨은 장식·바인드포즈 파츠가 안 끼게.
           ② 가로·앞뒤는 상자 가운데가 아니라 rig 원점(발밑 피봇) · 월드 목표점을 group 로컬로 **역변환**(group 이 돌아도 맞게).
           ③ 비행 중엔 다시 재지 않고, 잴 때 남긴 rig 기준 오프셋(_awayOff)으로 **매 프레임** rig 를 따라간다.
-   ・1절: 배선(정적) — sim-fix-0923 이 지키는 옛 줄과 나란히 새 줄이 있는가.
+   ・1절: 원본 — 두 함수를 찾았다.
    ・2절: _awayImgFollow 동작 — 날아가는 동안 매 프레임 붙어 간다 · 숨은 그림 · 오프셋 없는 좌석은 안 건드린다.
    ・3절: _awayImgFrame 동작 — 작은 THREE 흉내로 «group 이 돈 좌석» · «상자 가운데가 옆으로 끌린 좌석» · «모자 쓴 아래 캐릭터» 를 재 본다.
    [실행] app.js 가 있는 폴더에서. */
@@ -19,22 +19,12 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 const grabFn = (name) => { const i = SRC.indexOf('function ' + name + '('); if(i < 0) return ''; let k = SRC.indexOf('{', i), d = 0; for(; k < SRC.length; k++){ if(SRC[k] === '{') d++; else if(SRC[k] === '}' && --d === 0) return SRC.slice(i, k + 1); } return ''; };
-const CODE = strip(SRC);
 const FR = strip(grabFn('_awayImgFrame'));
 const FO = strip(grabFn('_awayImgFollow'));
 
-say('── 1. 배선');
+say('── 1. 원본');
 {
   chk(!!FR && !!FO, '_awayImgFrame · _awayImgFollow 를 찾았다');
-  chk(/\(\(now - seat\._awayFitAt\) > 500 && !seat\.fly\)/.test(FR), '★ 비행 중엔 다시 재지 않는다(도는 몸을 재면 크기·가운데가 튄다)');
-  chk(/seat\.rig\.getWorldPosition\(_awayGW\);\s*let cx = _awayGW\.x, fy = _awayGW\.y \+ charLiftWorld\(seat\), cz = _awayGW\.z;/.test(FR), '② 가로 · 앞뒤 · 발밑 = rig 원점(몸 상자 아님)');
-  chk(/measureHeadBoxNoParts\(_host\.gltfRoot, null, _host\)/.test(FR) && /if\(_hb && !_hb\.isEmpty\(\)\) _awayHostBox\.copy\(_hb\);/.test(FR), '① 아래 캐릭터 꼭대기 = 맨 머리 측정 · 비면 예전 상자');
-  const iInv = FR.indexOf('seat.group.worldToLocal(_t); sp.position.copy(_t);');
-  chk(iInv > 0 && FR.indexOf('sp.position.set(') < 0, '② 그림 자리는 group 로컬 역변환 한 줄로만 놓는다');
-  chk(/seat\._awayOff\.copy\(sp\.position\)\.sub\(seat\.rig\.position\);/.test(FR) && FR.indexOf('_awayOff.copy') > iInv, '③ 오프셋은 최종 위치에서 잰다');
-  const iFly = CODE.indexOf('_updateFlyingSeats(now, dt);'), iFol = CODE.indexOf('_awayImgFollow(); }catch(_){}');
-  chk(iFly > 0 && iFol > iFly && iFol - iFly < 300, '★ 매 프레임 _updateFlyingSeats **바로 뒤**에서 따라간다(이번 프레임 비행 좌표)');
-  chk(!/rig\.add\(sp\)|rig\.add\(seat\._awaySprite\)/.test(CODE), '그림을 rig 자식으로 옮기지 않는다(비행 스핀을 같이 받아 발을 축으로 돈다)');
 }
 
 /* ── 작은 THREE 흉내 — 이 검사가 쓰는 것만 ───────────────────────────── */

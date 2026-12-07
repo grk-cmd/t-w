@@ -64,7 +64,7 @@ function _focusShowRefreshUI(){
   const el = document.getElementById('focusLogShowClock'); if(!el) return;
   el.classList.toggle('on', !!focusShowOn);
   el.setAttribute('aria-pressed', focusShowOn ? 'true' : 'false');
-  el.title = focusShowOn ? '방에 오늘 기록 보이는 중 — 눌러서 끄기' : '눌러서 방에 오늘 기록 보여주기';
+  el.title = focusShowOn ? '방에 오늘 기록이 보이는 중 · 눌러서 끄기' : '눌러서 방에 오늘 기록 보여주기';
 }
 (function bindFocusShow(){
   const el = document.getElementById('focusLogShowClock');
@@ -76,9 +76,9 @@ function _focusShowRefreshUI(){
       _focusShowRefreshUI();
       _focusShowPush(true);
       /* 켰는데 안 보이는 두 경우를 그 자리에서 말해 준다 — 아무 설명이 없으면 고장으로 읽힌다. */
-      if(focusShowOn && typeof officeMode() !== 'undefined' && officeMode()) toast('🏢 회사원 모드에서는 보내지 않아요 — 모드를 끄면 보여요');
-      else if(focusShowOn && typeof userStatus() !== 'undefined' && userStatus()) toast('🕒 켰어요 — 지금은 상태 메시지가 먼저 보여요(상태를 끄면 기록이 보여요)');
-      else toast(focusShowOn ? '🕒 오늘 기록을 보여줘요 — 내 머리 위와 방 사람들 화면에 (1분마다)' : '🕒 오늘 기록 보여주기를 껐어요');
+      if(focusShowOn && typeof officeMode() !== 'undefined' && officeMode()) toast('🏢 회사원 모드에서는 보내지 않아요. 모드를 끄면 보여요');
+      else if(focusShowOn && typeof userStatus() !== 'undefined' && userStatus()) toast('🕒 켰어요. 지금은 상태 메시지가 먼저 보여요(상태를 끄면 기록이 보여요)');
+      else toast(focusShowOn ? '🕒 오늘 기록을 내 머리 위와 방 사람들 화면에 보여줘요 (1분마다)' : '🕒 오늘 기록 보여주기를 껐어요');
     });
   }
   _focusShowRefreshUI();

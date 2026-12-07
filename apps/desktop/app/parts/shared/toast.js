@@ -18,9 +18,9 @@ function createToast(deps){
 function _saveFailMsg(e, fallback){
   const s = String((e && (e.code || e.message)) || '');
   if(/permission[_-]?denied/i.test(s)){
-    return '권한이 없어요 — 관리자 계정으로 로그인했는지 확인해 주세요';
+    return '권한이 없어요. 관리자 계정으로 로그인했는지 확인해 주세요';
   }
-  return fallback || '저장에 실패했어요 — 인터넷 연결을 확인해 주세요';
+  return fallback || '저장에 실패했어요. 인터넷 연결을 확인해 주세요';
 }
 /* 🍞 두 번째 인자(iconSrc)는 글자 앞에 붙일 작은 그림(이모지가 없는 것용).
    ⚠️ 본문은 textContent 로 넣는다 — 남이 친 글(닉네임 등)이 섞이므로 innerHTML 로 바꾸면 안 된다. 그림은 따로 img 노드로.

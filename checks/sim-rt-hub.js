@@ -7,7 +7,7 @@
    ・4-2절: 작별 · 살아 있음 — bye(leave 는 부르는 쪽) → 서버 닫힘 기다림 1초 · 못 받으면 앱이 닫음 · quit 은 바로 닫음 · ping 5초 · 다시 붙는 중엔 바로 한 번
    ・4-3절: 조용함 확인 — ready 인 채 15초 아무것도 못 받으면 ping · 5초 안에 pong 없으면 끊기 · 받은 메시지가 15초를 다시 셈 · stop · bye · quit · 끊김 뒤 타이머 없음 · 다시 붙어도 하나
    ・5절: 그 밖의 메시지 · 요청 — onMessage(방 메시지 자리 포함) · request 의 rid 짝 · send 는 ready 일 때만
-   ・6절: 순수 · 배선 — 주소(운영 · dev · 시험 주소) · 세션 id 모양 · window.TwRtHub · bind 전 start 는 던짐 · html 차례 · firebase-init bind
+   ・6절: 순수 · 배선 · 주소(운영 · dev · 시험 주소) · 세션 id 모양 · window.TwRtHub · bind 전 start 는 던짐 · rt-bind 를 실어 bind 를 본다 · html 이 rt-bind 를 module 로 firebase-init 다음에 싣는다(smoke.js 는 module 스크립트를 싣지 않아 여기서만 본다 · 둔다)
    ・7절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -20,19 +20,32 @@ const at = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + 
 const SRC0 = {
   HUB: pick(at('rt-hub.js', 'realtime')),
   LINK: pick(at('realtime-link.js', 'realtime')),
-  FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
   RB: pick(at('rt-bind.js', 'realtime')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
   API: pick(at('api-client.js', 'shared')),
+  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 const loadLink = (src) => {
   const names = [...src.matchAll(/^export (?:const|function|async function) (\w+)/gm)].map((m) => m[1]);
   return new Function('Buffer', src.replace(/^export (const|function|async function) /gm, '$1 ') + '\nreturn {' + names.join(',') + '};')(Buffer);
 };
 const loadHub = (src, win) => { const m = { exports: {} }; new Function('module', 'window', src)(win ? undefined : m, win); return win ? win.TwRtHub : m.exports; };
 
+/* rt-bind.js(ES 모듈)를 import 두 줄만 인자로 바꿔 가짜 window 위에서 실어 본다 · bind 에 넘긴 것 · start 를 불렀는지 */
+function bindRun(rbSrc){
+  const LINK = function createRealtimeLink(){};
+  const binds = [], tokens = [];
+  let starts = 0;
+  const w = { TwRtHub: { store: { bind: (d) => binds.push(d), start: () => { starts++; } } }, firebaseAPI: { getIdToken: (f) => { tokens.push(f); return 'tok'; } } };
+  const body = rbSrc.replace(/^import \{ createRealtimeLink \} from "\.\/realtime-link\.js";$/m, '').replace(/^import \{ sharedAppVersion \} from "\.\.\/shared\/app-version\.js";$/m, '');
+  if(/^import /m.test(body)) return { ok: false, starts, why: '모르는 import 가 있다' };
+  try{ new Function('window', 'createRealtimeLink', 'sharedAppVersion', body)(w, LINK, () => ({ ready: 'v-ready' })); }catch(e){ return { ok: false, starts, why: '던짐 ' + String(e.message || e).slice(0, 60) }; }
+  const d = binds[0];
+  if(binds.length !== 1 || !d) return { ok: false, starts, why: 'bind ' + binds.length + '번' };
+  const tok = typeof d.getToken === 'function' ? d.getToken(true) : null;
+  const ok = d.createLink === LINK && tok === 'tok' && tokens.length === 1 && tokens[0] === true && typeof d.getVersion === 'function' && d.getVersion() === 'v-ready';
+  return { ok, starts, why: ok ? '' : '넘긴 값이 다르다' };
+}
 const tick = async () => { for(let i = 0; i < 20; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
 function mkClock(){
   const c = { t: 1_800_000_000_000, q: [], id: 0, skew: 0 };   // skew — PC 시계(now)만 앞뒤로 옮김 · 타이머는 그대로
@@ -665,10 +678,6 @@ async function judge(S){
       chk(calls.join() === 'quit,alive,alive', '창 신호 — beforeunload → quit · online · 깨어남(companion.onWake) → checkAlive');
       chk((evs.beforeunload || []).length === 1 && (evs.online || []).length === 1 && typeof wakeFn === 'function', '  ↳ 앱 한 벌은 실릴 때 건다');
     }
-    const h = S.HTML, i = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-    chk(i('shared/request-id.js') > 0 && i('shared/device-id.js') > i('shared/request-id.js') && i('realtime/rt-hub.js') > i('shared/device-id.js') && i('app.js') > i('realtime/rt-hub.js'),
-      'html — request-id.js · device-id.js → rt-hub.js → app.js 차례');
-    chk(i('shared/api-client.js') > 0 && i('shared/api-client.js') < i('realtime/rt-hub.js'), 'html — api-client.js(envOf) 가 rt-hub.js 보다 먼저');
     { /* 앱 한 벌이 고르는 주소 — dev 앱이면 dev · 그 밖은 운영 · 판정은 api-client 의 envOf 를 바꾸면 따라 바뀐다(따로 판정 안 함) */
       const urlOf = (companion, envOf) => {
         const w2 = Object.assign({}, w, { companion: Object.assign({ onWake(){} }, companion || {}) });
@@ -683,9 +692,11 @@ async function judge(S){
       chk(urlOf({ firebaseEnv: 'dev' }) === H.REALTIME_URLS.dev && urlOf(undefined) === H.REALTIME_URLS.prod, '앱 한 벌 — dev 앱은 dev 주소 · 그 밖은 운영 주소');
       chk(urlOf({ firebaseEnv: 'dev' }, () => 'prod') === H.REALTIME_URLS.prod, '  ↳ 판정은 TwApi.envOf 를 따른다(따로 판정하지 않는다)');
     }
-    chk(/window\.TwRtHub\.store\.bind\(\{\s*createLink: createRealtimeLink,\s*getToken: \(force\) => window\.firebaseAPI\.getIdToken\(force\),\s*getVersion: \(\) => appVer\.ready,\s*\}\);/.test(strip(S.RB)), 'rt-bind — 연결 공통부 · 토큰 · 버전을 bind');
-    chk(!/\.start\(/.test(strip(S.RB).split('window.TwRtHub.store.bind')[1]), '  ↳ 켜기는 여기서 안 한다(로그인 흐름 몫)');
-    chk(/<script type="module" src="parts\/firebase-init\.js"><\/script>\s*<script type="module" src="parts\/realtime\/rt-bind\.js"><\/script>/.test(S.HTML), '  ↳ html 이 rt-bind 를 module 로 firebase-init 다음에 싣는다');
+    { const b = bindRun(S.RB);
+      chk(b.ok, 'rt-bind · 실어 보면 연결 공통부 · 토큰(force 를 넘김) · 버전을 bind 한 번' + (b.why ? ' · ' + b.why : ''));
+      chk(b.ok && b.starts === 0, '  ↳ 켜기는 여기서 안 한다(로그인 흐름 몫)');
+    }
+    chk(/<script type="module" src="parts\/firebase-init\.js"><\/script>\s*<script type="module" src="parts\/realtime\/rt-bind\.js"><\/script>/.test(S.HTML), 'html 이 rt-bind 를 module 로 firebase-init 다음에 싣는다(빠지면 realtime 이 통째로 안 붙는다 · smoke.js 는 module 을 안 본다)');
   }
 }
 
@@ -767,8 +778,10 @@ const BREAKS = [
   ['HUB', "    if(link) link.close();\n    setState(STATE.OFF);", "    setState(STATE.OFF);", 'stop 이 연결을 안 닫음'],
   ['LINK', "const base = { t: 'hello', pv: deps.pv, token: tk, ver: helloVer };", "const base = { t: 'hello', pv: deps.pv, token: tk, userId: 'u1', ver: helloVer };", 'pv 2 hello 에 userId(서버가 모르는 칸 — badRequest)'],
   ['HUB', "const PV = 4;", "const PV = 3;", 'pv 3 으로 붙음(서버가 4003 으로 닫음 — 이름 · 레벨을 앱이 싣던 판)'],
-  ['HTML', '<script src="parts/realtime/rt-hub.js"></script>', '', 'html 에 안 실음'],
   ['RB', "  createLink: createRealtimeLink,\n", '', 'rt-bind 가 연결 만들기를 안 건넴'],
+  ['HTML', '<script type="module" src="parts/realtime/rt-bind.js"></script>', '', 'html 이 rt-bind 를 안 실음'],
+  ['RB', "  getToken: (force) => window.firebaseAPI.getIdToken(force),", "  getToken: () => window.firebaseAPI.getIdToken(),", 'rt-bind 가 새 토큰 요청(force)을 안 넘김'],
+  ['RB', "  getVersion: () => appVer.ready,\n});", "  getVersion: () => appVer.ready,\n});\nwindow.TwRtHub.store.start();", 'rt-bind 가 스스로 켬'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

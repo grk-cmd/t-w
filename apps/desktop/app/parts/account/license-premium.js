@@ -34,11 +34,11 @@
 'use strict';
 
 const KIND = 'license';   // realtime 알림 종류(rt-hub.js KINDS)
-const NOT_CONFIRMED = '등록은 됐는데 이 기기에서 아직 확인하지 못했어요 — 잠시 뒤 다시 확인해 주세요';
+const NOT_CONFIRMED = '등록은 됐는데 이 기기에서 아직 확인하지 못했어요. 잠시 뒤 다시 확인해 주세요';
 const EMPTY_KEY = '라이선스 키를 입력해 주세요';
 const AUTO_ON = '🎫 계정에 등록된 라이선스를 이 PC에서도 켰어요';
 const OPT_OUT_KEY = 'tw.licenseOptOut';
-const FULL_NOTICE = '라이선스 기기를 모두 썼어요 — 설정 › 라이선스에서 하나를 빼면 이 PC를 등록할 수 있어요';
+const FULL_NOTICE = '라이선스 기기를 모두 썼어요. 설정 › 라이선스에서 하나를 빼면 이 PC를 등록할 수 있어요';
 const FULL_NOTICED_KEY = 'tw.licenseFullNoticed';   // 기기 가득 안내를 띄운 라이선스 id 목록(JSON 배열)
 const FULL_NOTICED_MAX = 8;
 const OPT_OUT_ID = 'id:';   // 0.13 이 적는 값의 앞머리 — 없으면 0.12 가 남긴 값

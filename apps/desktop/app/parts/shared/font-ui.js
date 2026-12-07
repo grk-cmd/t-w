@@ -99,7 +99,7 @@ function _pcRender(){
   list.innerHTML = '';
   if(!(_pcFamilies || []).length){
     const m = document.createElement('div'); m.className = 'msg';
-    m.textContent = '글꼴 목록을 읽지 못했어요 — 위 칸에 글꼴 이름을 그대로 쓰고 [이 글꼴로] 를 눌러도 돼요';
+    m.textContent = '글꼴 목록을 읽지 못했어요. 위 칸에 글꼴 이름을 그대로 쓰고 [이 글꼴로] 를 눌러도 돼요';
     list.appendChild(m);
   }
   fams.forEach(f => {

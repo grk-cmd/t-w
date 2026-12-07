@@ -1,7 +1,7 @@
 /* 🖼️ sim-slot-thumb.js — 캐릭터 칸 섬네일 고르기 한 규칙(slot-thumb.js) — node checks/run.js slot-thumb
    ・1절: 고르기 — 이 PC 그림 → 서버 섬네일 → (withFace) 얼굴 · 없음 · 빈 def · 허용 안 되는 주소는 건너뜀
    ・2절: 서버에서 받아 앉힌 칸(thumb=null · thumbUrl 만 — B-1128-4)에서도 섬네일이 나온다
-   ・3절: 배선 — html 차례 · smoke PRELOAD · 두 화면이 이 규칙만 부름
+   ・3절: 두 화면이 넣는 자리에서 safeUrl 로 씻는다(html 차례 · smoke · 순서 다시 쓰기 글자 찾기는 #1221 에서 걷었다)
    ・4절: mutation test — 규칙을 하나씩 깨면 1 · 2절이 빨강 */
 
 const fs = require('fs');
@@ -46,15 +46,10 @@ const T0 = load(SRC);
 for(const [name, fn] of CASES){ let ok = false; try{ ok = fn(T0) === true; }catch(e){ ok = false; } chk(ok, name); }
 chk(Object.isFrozen(T0) && Object.isFrozen(T0.FIELDS) && T0.FIELDS.join() === 'thumb,thumbUrl', '내놓는 것은 얼려 둔다 · 순서 표 thumb → thumbUrl');
 
-console.log('── 3. 배선');
+console.log('── 3. 넣는 자리에서 safeUrl 로 씻는다');
 {
-  const at = (s) => HTML.indexOf(s);
-  chk(at('parts/shared/slot-thumb.js') > 0 && at('parts/shared/slot-thumb.js') < at('parts/launcher/settings-panel.js') && at('parts/shared/slot-thumb.js') < at('parts/account/my-info.js') && at('parts/shared/slot-thumb.js') < at('parts/app.js"'),
-    'html 이 설정 패널 · 내 정보 · app.js 보다 먼저 싣는다');
-  chk(/PRELOAD\.push\('slot-thumb\.js'\)/.test(SMOKE), 'smoke PRELOAD 에 있다');
   chk(/TwSafeHtml\.safeUrl\(TwSlotThumb\.snapshot\(d, TwSafeHtml\.safeUrl\), 'image'\)/.test(SETTINGS), '설정 캐릭터 탭이 이 규칙을 부르고 넣는 자리에서 safeUrl 로 씻는다');
   chk(/TwSafeHtml\.safeUrl\(TwSlotThumb\.withFace\(def, TwSafeHtml\.safeUrl\), 'image'\)/.test(MYINFO), '내 정보가 이 규칙을 부르고 넣는 자리에서 safeUrl 로 씻는다');
-  chk(!/safeUrl\(d\.thumb\b/.test(SETTINGS) && !/def\.thumbUrl, def\.thumb/.test(MYINFO), '두 화면에 고르는 순서를 다시 쓴 곳이 없다');
 }
 
 console.log('── 4. mutation test');

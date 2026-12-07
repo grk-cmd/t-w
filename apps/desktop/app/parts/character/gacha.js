@@ -446,7 +446,7 @@ function _renderGachaAlbumList(host, all){
     row.appendChild(body);
     const go = document.createElement('span'); go.className = 'gc-al-go'; go.textContent = '›';
     row.appendChild(go);
-    row.title = a.label + ' 도감 — ' + a.owned + ' / ' + a.total + ' 모음';
+    row.title = a.label + ' 도감: ' + a.owned + ' / ' + a.total + ' 모음';
     row.onclick = ()=>{
       _gachaAlbum = a.key;
       _gachaPage = 0;
@@ -544,7 +544,7 @@ function _renderGachaAlbumGrid(host, list){
       pip.textContent = _gachaPips(have, _dup) + ((!rec.noColor && isGachaColorUnlocked(rec.id)) ? ' 🎨' : '')
         + (isAdmin() && !have ? ' (미보유)' : '');
       cell.appendChild(pip);
-      cell.title = (rec.name||'파츠') + ' — ' + have + '/' + _dup
+      cell.title = (rec.name||'파츠') + ': ' + have + '/' + _dup
         + (rec.noColor ? ' · 색상 변경이 없는 파츠예요'
                        : (isGachaColorUnlocked(rec.id) ? ' · 색상 변경 열림' : ''))
         + '\n' + (GACHA_SEASON_LABEL[rec.season||''] || '') + ' 가챠'
@@ -852,7 +852,7 @@ async function _gachaRunDraw(n){
       wrap.appendChild(reveal);
       finish();
       // 요청한 만큼 못 뽑았으면 이유를 말해준다 — 조용히 적게 나오면 "버그"로 읽힌다.
-      if(res.length < Math.max(1, n | 0)) toast(res.length + '회만 뽑았어요 — 남은 뽑기가 거기까지였어요');
+      if(res.length < Math.max(1, n | 0)) toast(res.length + '회만 뽑았어요. 남은 뽑기가 거기까지였어요');
       const un = res.filter(r => r.unlockedColor);
       if(un.length) toast('🎨 「' + un[0].rec.name + '」 색상 변경이 열렸어요!');
     }, 460);
@@ -897,7 +897,7 @@ function renderGachaDraw(results){
   if(left == null){ _gachaUnknownStage(); return; }   // 받기 전 · 못 받음 — 풀(보유분)도 모르니 «컴플리트» · «남은 뽑기 없음» 을 말하지 않는다
   if(!pool.length){
     _gachaMsg(gachaSeasonParts().length
-      ? '이번 시즌 컴플리트 — 티켓은 그대로 보관돼요.\n다음 시즌에 쓸 수 있어요.'
+      ? '이번 시즌 컴플리트예요. 티켓은 그대로 보관돼요.\n다음 시즌에 쓸 수 있어요.'
       : '아직 이 시즌에 가챠로 나오는 파츠가 없어요.');
     return;
   }

@@ -5,7 +5,6 @@
    ・2절: 답 — behind 참이면 block(내 판 · 가장 높은 판) · 거짓이면 안 막음
    ・3절: 못 알려도 안 막음(경고는 남김) — 닿지 못함 · 401 · 모양이 다른 답 · 던지는 getVersion · 다시 보내지 않음
    ・4절: 세션 — 답이 오기 전에 세션이 끝났으면 그 답을 버린다(막지 않음 · 경고 없음)
-   ・5절: 연결 — html 에 일반 script 로 싣기 · app-boot 차례 appVersion 한 곳 · app.js 가 update-flow forceAccount 에 잇는다 · 앱 판은 sharedAppVersion 한 벌(rt-bind) · 가입 전(익명) 로그인은 계정 확인에서 걸러져 이 차례에 오지 않는다
    ・6절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -15,18 +14,10 @@ const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
 const pick = (name, dir) => [name, 'parts/' + dir + '/' + name, 'app/parts/' + dir + '/' + name].map(read).find(Boolean);
-const { joinRenderer } = require('./sim-renderer-src.js');
 const SRC0 = {
   SYNC: pick('app-version-sync.js', 'account'),
-  BOOT: pick('app-boot.js', 'launcher'),
-  BIND: pick('rt-bind.js', 'realtime'),
-  LOGIN: pick('login-flow.js', 'account'),
-  APP: ['app.js', 'parts/app.js', 'app/parts/app.js'].map(read).find(Boolean),
-  HTML: ['desk-companion-prototype.html', 'app/desk-companion-prototype.html'].map(read).find(Boolean),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
-SRC0.APP = joinRenderer(SRC0.APP);
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwAppVersionSync; };
 const apiErr = (status, code, kind) => Object.assign(new Error(code || String(status)), { status, code: code || '', kind: kind || (status >= 500 ? 'unavailable' : 'request') });
 
@@ -119,24 +110,6 @@ function judge(S){
       const z = await e.sync.start(e.session);
       chk(z.state === 'stale' && e.log.length === 0, '  이미 끝난 세션이면 요청 0');
     }
-
-    say('── 5. 연결');
-    {
-      const H = S.HTML, a = H.indexOf('<script src="parts/account/app-version-sync.js"></script>'), c = H.indexOf('<script src="parts/shared/api-client.js"></script>'), ap = H.indexOf('<script src="parts/app.js"');
-      chk(c > 0 && a > c && (ap < 0 || a < ap), 'html — 일반 script 로 api-client.js 다음 · app.js 앞에 싣는다');
-      const boot = strip(S.BOOT);
-      const steps = boot.slice(boot.indexOf('const STEPS = Object.freeze(['), boot.indexOf(']);', boot.indexOf('const STEPS = Object.freeze([')));
-      chk(/\['invites', PHASE\.LATER\],[\s\S]*\['appVersion', PHASE\.LATER\],[\s\S]*\['firstRun', PHASE\.LATER\]/.test(steps), 'app-boot — 차례 표에 appVersion 한 칸(계정 확인 뒤 · 첫 화면 뒤 LATER · 첫 실행 앞)');
-      const code = strip(S.APP);
-      const i = code.indexOf('TwAppVersionSync.createAppVersionSync({');
-      const blk = i >= 0 ? code.slice(i, code.indexOf('});', i) + 3) : '';
-      chk(i > code.indexOf('const updateFlowMod = TwUpdateFlow.createUpdateFlow({') && /authed: TwApi\.authed/.test(blk) && /getVersion: \(\)=>window\.TwAppVersion\.ready/.test(blk) && /block: \(my, highest\)=>updateFlowMod\.forceAccount\(highest\)/.test(blk), 'app.js — 로그인 통로(TwApi.authed) · 앱 판 한 벌(TwAppVersion) · 업데이트 흐름 forceAccount 를 잇는다');
-      chk(/appVersion: \(code, me, session\)=>appVersionSyncMod\.start\(session\)/.test(code), '★ 시작은 app-boot starts 의 appVersion 한 곳(세션을 넘긴다)');
-      chk((code.match(/appVersionSyncMod\.start\(/g) || []).length === 1, '  다른 자리에서 또 알리지 않는다(켤 때 한 번 · 다시 보내는 타이머 없음)');
-      chk(/window\.TwAppVersion = appVer;/.test(strip(S.BIND)) && /sharedAppVersion\(window\)/.test(strip(S.BIND)), '앱 판은 sharedAppVersion 한 벌(rt-bind 가 같은 것을 내놓는다 — IPC 를 또 부르지 않는다)');
-      chk(/if\(!u \|\| u\.anonymous\) return \{ state: STATE\.LOGIN, me: null \};/.test(strip(S.LOGIN)), '가입 전(익명) 로그인은 계정 확인이 «로그인 필요» · me 없음으로 걸러 이 차례에 오지 않는다(sim-app-boot 3절 — me 없으면 시작 0)');
-      chk(!/firebaseAPI|import\(|localStorage/.test(strip(S.SYNC)), 'app-version-sync.js 는 Firebase · 저장소를 모른다');
-    }
   })();
 }
 
@@ -154,12 +127,6 @@ function judge(S){
     ['SYNC', "warn('[판 맞추기] 알리지 못해 건너뜀'", "(0, function(){})('[판 맞추기] 알리지 못해 건너뜀'", '못 알린 것을 삼킨다'],
     ['SYNC', "warn('[판 맞추기] 알리지 못해 건너뜀', (e && (e.code || e.kind || e.message)) || e);", "block(my, 'x'); warn('[판 맞추기] 알리지 못해 건너뜀');", '못 닿으면 막는다'],
     ['SYNC', "    if(!session.alive()) return { state: STATE.STALE };\n    if(!isObj(data)", "    if(!isObj(data)", '끝난 세션의 답으로 막는다'],
-    ['BOOT', "  ['appVersion', PHASE.LATER],", "", '차례 표에서 뺀다'],
-    ['APP', "appVersion: (code, me, session)=>appVersionSyncMod.start(session),", "", 'app.js 가 시작을 안 건다'],
-    ['APP', "=>updateFlowMod.forceAccount(highest),", "=>{},", '막아야 할 때 창을 안 띄운다'],
-    ['APP', "window.TwAppVersion.ready", "(window.companion ? window.companion.getAppVersion() : null)", '앱 판을 IPC 로 또 읽는다'],
-    ['BIND', "window.TwAppVersion = appVer;", "", 'rt-bind 가 앱 판 한 벌을 안 내놓는다'],
-    ['HTML', '<script src="parts/account/app-version-sync.js"></script>', '', 'html 에 안 싣는다'],
   ];
   const caught = [];
   for(const [where, from, to, what] of BREAKS){

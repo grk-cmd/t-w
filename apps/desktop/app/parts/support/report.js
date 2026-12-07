@@ -82,7 +82,7 @@ function _openReportDialog(seat){
     const r = document.createElement('input'); r.type = 'radio'; r.name = 'twReportKind'; r.value = kd.k; r.disabled = off;
     r.addEventListener('change', ()=>{ picked = kd.k; etc.style.display = (kd.k === 'etc') ? '' : 'none'; go.disabled = false; if(kd.k === 'etc') etc.focus(); });
     lb.appendChild(r); lb.appendChild(document.createTextNode(kd.label));
-    const subText = off ? '— 등록한 그림 없음' : (kd.sub ? '— ' + kd.sub : '');
+    const subText = off ? '· 등록한 그림 없음' : (kd.sub ? '· ' + kd.sub : '');
     if(subText){ const sp = document.createElement('span'); sp.style.cssText = 'color:var(--win-lo);font-size:10px;'; sp.textContent = subText; lb.appendChild(sp); }
     fs.appendChild(lb);
     if(kd.k === 'etc') fs.appendChild(etc);

@@ -2,7 +2,7 @@
    ・1절: 값 · 순수 함수 — 색 단계 · Bayer 표(0~15 한 번씩) · 임계값 격자 되풀이 · 스냅 경계값(0 · 1 · 단계 배수 · 밖으로 나감)
    ・2절: 도트 모드 — dot-render.js 가 만든 셰이더 글의 Bayer 16칸 · 색 단계가 공용 값이고, 공백을 빼면 묶기 전 글과 같다
    ・3절: 스티커사진 — purikura-net.js applyFilter('ps1') 결과가 묶기 전 식(제 Bayer 표 · 16단계)과 픽셀까지 같다 · 제 값을 따로 안 든다
-   ・3절 끝: 숨은 전제 — 두 쪽이 TwPs1Dither 가 «먼저 실려 있다» 고 믿는다 → html 이 ps1-dither.js 를 둘보다 먼저 · app.js 가 deps 로 넘긴다
+   ・(3절 끝 걷음) html 싣는 순서 · app.js 가 deps 로 넘기는 줄의 글자 대조. 싣는 순서는 smoke 가 html 차례대로 실어 app.js 를 돌려 본다.
    ・4절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -13,12 +13,11 @@ const pick = (names) => names.map(f => { try{ return [f, fs.readFileSync(f, 'utf
 const D_ = pick(['ps1-dither.js', 'parts/shared/ps1-dither.js', 'app/parts/shared/ps1-dither.js']);
 const R_ = pick(['dot-render.js', 'parts/shared/dot-render.js', 'app/parts/shared/dot-render.js']);
 const N_ = pick(['purikura-net.js', 'parts/purikura/purikura-net.js', 'app/parts/purikura/purikura-net.js']);
-const H_ = pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']), A_ = pick(['app.js', 'parts/app.js', 'app/parts/app.js']);
-if(!D_ || !R_ || !N_ || !H_ || !A_){ say('  ? 원본 못 찾음 — ps1-dither.js · dot-render.js · purikura-net.js · desk-companion-prototype.html · app.js'); process.exit(2); }
+if(!D_ || !R_ || !N_){ say('  ? 원본 못 찾음: ps1-dither.js · dot-render.js · purikura-net.js'); process.exit(2); }
 const OLD_BAYER = [0,8,2,10, 12,4,14,6, 3,11,1,9, 15,7,13,5], OLD_LEVELS = 16;   // 묶기 전 두 곳에 따로 있던 값
 const load = (src) => { const win = {}, mod = { exports: {} }; new Function('window', 'module', src)(win, mod); return win.TwPs1Dither || mod.exports; };
 
-function judge(dSrc, rSrc, nSrc, html, app){
+function judge(dSrc, rSrc, nSrc){
   const r = []; const t = (ok, msg) => r.push([!!ok, msg]);
   let D; try{ D = load(dSrc); }catch(e){ t(false, '공용 모듈을 싣는다 — ' + e.message); return r; }
   /* 1. 값 · 순수 함수 */
@@ -70,30 +69,24 @@ function judge(dSrc, rSrc, nSrc, html, app){
     t(OUT && OUT.length === want.length && OUT.every((v, i) => v === want[i]), '스티커사진 PS1 — 결과 픽셀이 묶기 전 식과 하나하나 같다(' + sw + '×' + sh + ')');
   }
   t(!/\[0,8,2,10/.test(nSrc.replace(/\s/g, '')) && !/PS1_LEVELS\s*=/.test(nSrc) && /TwPs1Dither/.test(nSrc), '  purikura-net.js 에 제 Bayer 표 · 색 단계를 따로 안 든다(공용을 읽는다)');
-  /* 숨은 전제 — purikura-net.js 는 부를 때 전역 TwPs1Dither 를, dot-render.js 는 deps 로 받는다. 둘 다 «먼저 실려 있다» 가 html 순서에만 기대므로 여기서 묶어 둔다 */
-  const at = (f) => html.indexOf('<script src="parts/' + f + '"></script>');
-  const iD = at('shared/ps1-dither.js'), iN = at('purikura/purikura-net.js'), iR = at('shared/dot-render.js'), iA = at('app.js');
-  t(iD > 0 && iD < iN && iD < iR && iR < iA, '숨은 전제 — html 이 ps1-dither.js 를 purikura-net.js · dot-render.js 보다 먼저 싣는다');
-  t(/const dotRenderMod = TwDotRender\.createDotRender\(\{[^}]*\n  ps1Dither: TwPs1Dither,\n/.test(app), '  app.js 가 dot-render 에 ps1Dither: TwPs1Dither 를 넘긴다');
   return r;
 }
 
 say('── 1~3. 값 · 도트 셰이더 · 스티커사진 필터');
-const rows = judge(D_[1], R_[1], N_[1], H_[1], A_[1]);
+const rows = judge(D_[1], R_[1], N_[1]);
 rows.forEach(([ok, msg]) => chk(ok, msg));
 say('── 4. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
-  ['html 에서 ps1-dither.js 를 뒤로', null, null, null, h => h.replace(/<script src="parts\/shared\/ps1-dither\.js"><\/script>[^\n]*\n/, '').replace('<script src="parts/app.js"></script>', '<script src="parts/shared/ps1-dither.js"></script>\n<script src="parts/app.js"></script>')],
   ['공용 색 단계를 바꿈', d => d.replace('const PS1_LEVELS = 16;', 'const PS1_LEVELS = 8;'), null, null],
   ['공용 표 한 칸을 바꿈', d => d.replace('[0,8,2,10,', '[0,8,10,2,'), null, null],
   ['스냅 식의 흔드는 양을 바꿈', d => d.replace('(v + (t - 0.5) / PS1_LEVELS)', '(v + (t - 0.25) / PS1_LEVELS)'), null, null],
   ['도트 쪽이 제 16 을 다시 듦', null, r => r.replace('const _PS1_LEVELS = ps1Dither.PS1_LEVELS;', 'const _PS1_LEVELS = 16;'), null],
   ['스티커사진이 제 표를 다시 듦', null, null, n => n.replace('var D = TwPs1Dither;', 'var D = TwPs1Dither; var bay = [0,8,2,10, 12,4,14,6, 3,11,1,9, 15,7,13,5];')],
 ];
-for(const [name, fd, fr, fn, fh] of breaks){
-  const d2 = fd ? fd(D_[1]) : D_[1], r2 = fr ? fr(R_[1]) : R_[1], n2 = fn ? fn(N_[1]) : N_[1], h2 = fh ? fh(H_[1]) : H_[1];
-  const changed = d2 !== D_[1] || r2 !== R_[1] || n2 !== N_[1] || h2 !== H_[1];
-  let rows2; try{ rows2 = judge(d2, r2, n2, h2, A_[1]); }catch(_){ rows2 = [[false, '던짐']]; }
+for(const [name, fd, fr, fn] of breaks){
+  const d2 = fd ? fd(D_[1]) : D_[1], r2 = fr ? fr(R_[1]) : R_[1], n2 = fn ? fn(N_[1]) : N_[1];
+  const changed = d2 !== D_[1] || r2 !== R_[1] || n2 !== N_[1];
+  let rows2; try{ rows2 = judge(d2, r2, n2); }catch(_){ rows2 = [[false, '던짐']]; }
   chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

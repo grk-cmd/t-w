@@ -2,7 +2,7 @@
    [왜] 포커스 누적 · 달성표 · 폰 키가 Firebase 대신 우리 서버(/v2/me/focus*)를 쓴다. 서버 모양을 화면 모양으로 맞추는 곳이 provider 하나라 실제로 불러서 판정한다.
    ・1절: 읽기 — 진척 · 달성표 경로 · 모양 맞춤(날 경계 ms) · 모양 틀림은 던짐 · 이번 주(current) · PREMIUM_REQUIRED 는 던져서 갈래로
    ・2절: 쓰기 — 경로 · 메서드 · 본문 · 읽은 토큰의 주인과 묶음(읽은 적 없으면 요청 0) · 서버 거절은 failed + err · 상한 밖 deltaSec 는 요청 0 · 갈래(failOf)
-   ・3절: 배선 — html 순서 · smoke · 오류 번호 표
+   ・3절: 오류 번호 표
    ・4절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -14,8 +14,6 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   API: pick(['focus-api.js', 'parts/focus/focus-api.js', 'app/parts/focus/focus-api.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
   EC: pick(['error-codes.js', 'parts/shared/error-codes.js', 'app/parts/shared/error-codes.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
@@ -111,6 +109,23 @@ async function judge(S){
       chk(r.status === 'failed' && r.err.code === 'FOCUS_INVALID_DELTA', '  deltaSec ' + String(d) + ' 는 요청 없이 failed');
     }
     chk(authed.log.length === 0 && (await m.accrue('ME01', 1)).status === 'ok' && (await m.accrue('ME01', 604800)).status === 'ok', '  경계 1 · 604800 은 보낸다');
+    /* 시크릿룸 안 — 방 endpoint 한 곳(#1099) */
+    const RP = '/v2/rooms/SCRT-AB12/focus/accruals';
+    const rm = mk(LIB, Object.assign(ROUTES(), { ['POST ' + RP]: Object.assign(prog({ totalSec: 7800 }), { acceptedSec: 600, roomAcceptedSec: 0 }) }));
+    await rm.m.fetchProgress('ME01'); rm.authed.log.length = 0;
+    const ra = await rm.m.accrue('ME01', 600, 'SCRT-AB12');
+    const rg = rm.authed.log;
+    chk(ra.status === 'ok' && rg.length === 1 && rg[0].method === 'POST' && rg[0].path === RP && JSON.stringify(rg[0].body) === JSON.stringify({ deltaSec: 600 }) && rg[0].opts.expectOwner === 'ME01', '방 안 — POST /v2/rooms/{방}/focus/accruals { deltaSec } 한 번만(/v2/me 로는 안 보낸다) · 읽은 주인에 묶음');
+    chk(ra.progress.totalSec === 7800 && ra.acceptedSec === 600 && ra.roomAcceptedSec === 0, '  답은 진척과 같은 모양 + roomAcceptedSec(켜지 않았으면 0 — 0 도 값이다)');
+    const rn = mk(LIB, Object.assign(ROUTES(), { ['POST ' + RP]: Object.assign(prog(), { acceptedSec: 600 }) }));
+    await rn.m.fetchProgress('ME01');
+    chk((await rn.m.accrue('ME01', 600, 'SCRT-AB12')).err.code === 'SHAPE', '  방 답에 roomAcceptedSec 가 없으면 failed · SHAPE');
+    const re = mk(LIB, Object.assign(ROUTES(), { ['POST /v2/rooms/A%2FB/focus/accruals']: Object.assign(prog(), { acceptedSec: 1, roomAcceptedSec: 1 }) }));
+    await re.m.fetchProgress('ME01');
+    chk((await re.m.accrue('ME01', 1, 'A/B')).status === 'ok', '  경로의 방 코드는 인코딩한다');
+    const rnull = mk(LIB, ROUTES()); await rnull.m.fetchProgress('ME01'); rnull.authed.log.length = 0;
+    await rnull.m.accrue('ME01', 60, null);
+    chk(rnull.authed.log[0].path === '/v2/me/focus/accruals', '  방이 null 이면 /v2/me');
     authed.log.length = 0;
     const s = await m.setStarColor('ME01', 'blue');
     chk(s.status === 'ok' && s.progress.starColor === 'blue' && authed.log[0].method === 'PATCH' && authed.log[0].path === '/v2/me/focus' && JSON.stringify(authed.log[0].body) === JSON.stringify({ starColor: 'blue' }), '별 색 — PATCH /v2/me/focus { starColor }');
@@ -156,11 +171,8 @@ async function judge(S){
     ow.m.reset();
     chk((await mk(LIB, ROUTES()).m.setStarColor('ME01', 'x')).status === 'stale', 'reset 뒤에는 읽기 전까지 쓰지 않는다');
   }
-  say('── 3. 배선');
+  say('── 3. 오류 번호');
   {
-    const tag = (f) => S.HTML.indexOf('<script src="parts/' + f + '"></script>');
-    chk(tag('focus/focus-api.js') > 0 && tag('focus/focus-api.js') < tag('app.js'), 'html — focus-api.js 가 app.js 보다 먼저');
-    chk(/PRELOAD\.push\('focus-api\.js'\)/.test(S.SMOKE), 'smoke PRELOAD 에 있다');
     const mod = { exports: {} }; new Function('window', 'module', S.EC)(undefined, mod);
     chk(['01', '02', '03', '04', '05', '06', '07', '08', '09'].every((n) => mod.exports.CODES['E-FOCUS-' + n]), '오류 번호 E-FOCUS-01~09 가 표에 있다');
   }
@@ -178,6 +190,9 @@ async function runAll(){
     ['읽기 전에도 보냄', S.API.replace("if(!uid || !owners.has(key)) return { status: 'stale' };", "if(!uid) return { status: 'stale' };"), '요청 0'],
     ['상한을 안 봄', S.API.replace("deltaSec > LIMITS.DELTA_MAX", "false"), '604800'],
     ['받아 준 몫을 안 돌려줌', S.API.replace("acceptedSec: accepted", "acceptedSec: deltaSec"), 'acceptedSec'],
+    ['방 안에서도 /v2/me 로 보냄', S.API.replace("const path = room ? PATHS.roomAccruals(room) : PATHS.accruals;", "const path = PATHS.accruals;"), '방 endpoint'],
+    ['방 경로 틀림', S.API.replace("'/focus/accruals'", "'/focus/accrual'"), '방 endpoint'],
+    ['방 답 모양을 안 봄', S.API.replace("return roomAccepted === undefined ? failed(shapeError()) :", "return false ? failed(shapeError()) :"), 'roomAcceptedSec'],
     ['오늘 달성에 본문을 실음', S.API.replace("authed.post(PATHS.today, undefined, o)", "authed.post(PATHS.today, { done: true }, o)"), '본문 없음'],
     ['보상에 양을 실음', S.API.replace("authed.post(PATHS.reward(isoWeek, slot), undefined, o)", "authed.post(PATHS.reward(isoWeek, slot), { amount: 9 }, o)"), '양을 앱이 보내지'],
     ['보상 경로 틀림', S.API.replace("'/rewards/'", "'/reward/'"), 'rewards'],

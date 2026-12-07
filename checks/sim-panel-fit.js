@@ -1,19 +1,18 @@
 /* sim-panel-fit.js — 📐 ⚙ 설정창이 화면 위로 잘리지 않는가(shared/panel-fit.js · settings-panel.js 끌기 · status-chip.js 자동 배치)
-   실행:  node sim-panel-fit.js   (panel-fit.js · settings-panel.js · status-chip.js · desk-companion-prototype.html · smoke.js 가 있는 폴더에서)
+   실행:  node checks/run.js sim-panel-fit   (panel-fit.js · settings-panel.js 가 있는 폴더에서)
    ★ 왜 — 설정창은 위 가운데가 기준점이라 긴 탭에서 아래로 자란다(위 끝 고정). 높이를 묶지 않거나 끈 자리를 화면 안으로 맞추지 않으면
      창이 화면 밖으로 나가 제목줄을 끌 수도 닫을 수도 없다(앱 안 화면이라 ALT+SPACE 도 안 먹는다).
    ・1절: fitTopCenter 를 실제로 — 안에 있으면 그대로 · 위 · 아래 · 좌우 · 화면보다 큰 창 · 경계 · 길어져도 위 끝 그대로
    ・2절: settings-panel.js 의 끌기 · 다시 맞추기 글을 꺼내 가짜 창에서 — 위로 끌어도 제목줄이 화면 안 · 탭이 길어지면 다시 맞춤 · 끌지 않았으면 손대지 않음
-   ・3절: 배선(높이 상한 css · 안쪽 스크롤 · 자동 배치가 같은 함수 · 싣는 순서 · smoke) · 4절: mutation test */
+   ・3절: mutation test (배선 글자 절은 #1221 3단계에서 걷었다 · 자동 배치는 sim-settings-panel 이 · 싣는 순서는 smoke.js 가 본다) */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'checks/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('panel-fit.js') || read('shared/panel-fit.js'), SP = read('settings-panel.js') || read('launcher/settings-panel.js'),
-  SC = read('status-chip.js') || read('status/status-chip.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !SP || !SC || !HTML || !SMOKE) { say('  ? 원본 못 찾음 — panel-fit.js · settings-panel.js · status-chip.js · desk-companion-prototype.html · smoke.js'); process.exit(2); }
+const MOD = read('panel-fit.js') || read('shared/panel-fit.js'), SP = read('settings-panel.js') || read('launcher/settings-panel.js');
+if (!MOD || !SP) { say('  ? 원본 못 찾음 · panel-fit.js · settings-panel.js'); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwPanelFit; };
 
 function fitCheck(P){
@@ -110,20 +109,7 @@ chk(d1.closedSkip, '  닫힌 창은 맞추지 않는다');
 chk(d1.resize, '  화면 크기가 바뀌어도 다시 맞춘다');
 chk(d1.launcherGrow && d1.launcherFit, '★ 런처(가운데) — 탭을 바꿔도 위 끝은 그대로 · 화면 밖이면 안으로');
 
-say('\n── 3절: 배선');
-chk(/#focusSettingsPanel\{[^}]*max-height:calc\(100vh - 16px\);/.test(HTML) && /#focusSettingsPanel\.on\{display:flex;flex-direction:column;\}/.test(HTML),
-  'css — 설정창 높이는 화면 안(100vh - 16px) · 열리면 세로 묶음');
-chk(/#focusSettingsPanel \.fs-titlebar\{flex:none;\}/.test(HTML) && /#focusSettingsPanel \.fs-body\{[^}]*min-height:0;overflow-y:auto;/.test(HTML),
-  '  제목줄은 줄지 않고 넘치는 내용은 .fs-body 안에서 스크롤');
-chk(/settingsPanel\(\)\.placeAtHead\(\(\)=>\{/.test(SC) && !/TwPanelFit|dataset\.openH|Math\.max\(panelH \+ EDGE/.test(SC), 'status-chip.js 는 머리 점만 넘기고 자리 규칙은 설정 창 주인(placeAtHead — 실행 검사는 sim-settings-panel.js)');
-chk(/openH = panel\.offsetHeight;\s*if\(inLauncher\) fitPanel\(innerWidth\/2, \(innerHeight - openH\) \/ 2\);/.test(SP), 'settings-panel.js — 열 때 높이를 적고 · 런처면 가운데로');
-chk(/#focusSettingsPanel\{position:fixed;z-index:var\(--z-win-settings\);transform:translate\(-50%,0\);/.test(HTML) && /#focusSettingsPanel\.fs-in-launcher\{left:50% !important;transform:translate\(-50%,0\) !important;\}/.test(HTML), 'css — 설정창 기준점은 위 가운데(실행 화면 · 런처 모두)');
-const iF = HTML.indexOf('<script src="parts/shared/panel-fit.js"></script>'), iS = HTML.indexOf('<script src="parts/launcher/settings-panel.js"></script>'),
-  iC = HTML.indexOf('<script src="parts/status/status-chip.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-chk(iF > 0 && iF < iS && iF < iC && iF < iA, '싣는 순서 — panel-fit.js 가 settings-panel.js · status-chip.js · app.js 보다 먼저');
-chk(SMOKE.indexOf("PRELOAD.push('panel-fit.js');") > 0 && SMOKE.indexOf("PRELOAD.push('panel-fit.js');") < SMOKE.indexOf("PRELOAD.push('settings-panel.js');"), 'smoke PRELOAD 에 panel-fit.js(settings-panel.js 앞)');
-
-say('\n── 4절: mutation test');
+say('\n── 3절: mutation test');
 const b1 = fitCheck(load(MOD.replace('const fy = Math.max(e, Math.min(vh - h - e, y));', 'const fy = Math.max(e, Math.min(vh - e, y));')));
 chk(!b1.bottom, '창 높이를 안 빼면(위 끝만 화면 안) 1절 «아래로 나가면» 이 빨강');
 const b1b = fitCheck(load(MOD.replace('const fy = Math.max(e, Math.min(vh - h - e, y));', 'const fy = Math.min(vh - h - e, Math.max(e, y));')));

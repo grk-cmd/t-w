@@ -64,7 +64,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file: https://www.gstatic.com; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob: https: http:; media-src 'self' file: data: blob:; font-src 'self' file: data:; connect-src 'self' data: blob: https://*.firebasedatabase.app wss://*.firebasedatabase.app https://*.googleapis.com https://www.gstatic.com https://www.youtube.com wss://*.together-working.com https://*.together-working.com ws://127.0.0.1:8787 ws://localhost:8787; worker-src 'self' blob:; frame-src https://help.together-working.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Desk Companion — 멀티 좌석 프로토타입</title>
+<title>Desk Companion · 멀티 좌석 프로토타입</title>
 <style>
   /* 🪟 창 층 표 — 화면 맨 바깥에 뜨는 창들의 앞뒤(z-index)는 **여기 이름으로만** 정한다. 창 쪽 CSS · 인라인은 var(--z-…) 만 쓴다.
      ★ 숫자를 창마다 따로 적으면 «이 창은 저 창보다 위» 가 숫자끼리의 우연한 크기로만 정해져, 하나를 바꾸면 엮인 창이 다 흔들린다(B-1016-4).
@@ -5605,12 +5605,12 @@
       <button class="plBtn" id="myPlNext" type="button" title="다음 곡" aria-label="다음 곡"><svg class="plIco" viewBox="1.6 1.6 12.8 12.8" aria-hidden="true"><path d="M4.4 4 10 8 4.4 12Z" fill="currentColor"/><rect x="10.8" y="4" width="1.6" height="8" fill="currentColor"/></svg></button>
       <!-- 🔁 반복 — 좌클릭으로 켬/끔, 우클릭으로 종류(목록 반복 / 한 곡 반복 / 셔플). 아이콘은 JS(_plRender)가 갈아끼운다.
            SVG인 이유: 이모지는 OS 폰트마다 모양·색이 달라 테마와 따로 논다. currentColor라 눌림 상태를 그대로 따라간다. -->
-      <button class="plBtn" id="myPlLoop" type="button" title="목록 반복 · 끔&#10;좌클릭 — 켜기&#10;우클릭 — 종류 바꾸기" aria-label="반복"><svg class="plIco" viewBox="1.6 1.6 12.8 12.8" aria-hidden="true"><path d="M3 7.2A3.2 3.2 0 0 1 6.2 4h5.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M9.6 2.2 11.9 4 9.6 5.8Z" fill="currentColor"/><path d="M13 8.8A3.2 3.2 0 0 1 9.8 12H4.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M6.4 14.2 4.1 12.4 6.4 10.6Z" fill="currentColor"/></svg></button>
+      <button class="plBtn" id="myPlLoop" type="button" title="목록 반복 · 끔&#10;좌클릭: 켜기&#10;우클릭: 종류 바꾸기" aria-label="반복"><svg class="plIco" viewBox="1.6 1.6 12.8 12.8" aria-hidden="true"><path d="M3 7.2A3.2 3.2 0 0 1 6.2 4h5.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M9.6 2.2 11.9 4 9.6 5.8Z" fill="currentColor"/><path d="M13 8.8A3.2 3.2 0 0 1 9.8 12H4.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M6.4 14.2 4.1 12.4 6.4 10.6Z" fill="currentColor"/></svg></button>
       <!-- 🌊 파도타기 — 자물쇠가 있던 자리를 받았다(요청 3). 자물쇠는 프리셋 줄 오른쪽 끝으로 갔다.
            ★ 아이콘이 SVG 인 이유는 다른 버튼과 같다 — 이모지(🌊)는 OS 폰트마다 색과 굵기가 달라
              한 줄에 나란히 두면 저 혼자 튄다. currentColor 라 눌림·비활성 상태를 그대로 따라간다.
            ⚠️ 우클릭(친구 지목)은 그대로다 — 그 바인딩은 이 id 를 찾는다. -->
-      <button class="plBtn" id="myPlPeek" type="button" aria-label="파도타기" title="다른 사람의 플레이리스트로 파도타기&#10;내 목록도 함께 공개돼요 — 프리셋 줄의 🔒 를 켜면 안 나가요&#10;우클릭 — 친구를 지목해서 듣기"><svg class="plIco" viewBox="1.6 1.6 12.8 12.8" aria-hidden="true"><path d="M3 5.6q1.6-1.9 3.2 0t3.2 0t3.2 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M3 8.6q1.6-1.9 3.2 0t3.2 0t3.2 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M3 11.6q1.6-1.9 3.2 0t3.2 0t3.2 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+      <button class="plBtn" id="myPlPeek" type="button" aria-label="파도타기" title="다른 사람의 플레이리스트로 파도타기&#10;내 목록도 함께 공개돼요. 프리셋 줄의 🔒 를 켜면 안 나가요&#10;우클릭: 친구를 지목해서 듣기"><svg class="plIco" viewBox="1.6 1.6 12.8 12.8" aria-hidden="true"><path d="M3 5.6q1.6-1.9 3.2 0t3.2 0t3.2 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M3 8.6q1.6-1.9 3.2 0t3.2 0t3.2 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M3 11.6q1.6-1.9 3.2 0t3.2 0t3.2 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
       <!-- 🔊 음량 — 실제 소리는 BGM 자식창의 <video>.volume 이라 main 으로 넘긴다.
            ⚠️ .plBtn 계열이 아니므로 버튼 스타일을 물려받지 않는다. 폭 74px 는 한 칸씩 미세 조정이
              되는 최소 폭이다(.plVol 주석) — 이 줄이 좁아졌으니 남는 폭을 받아 늘어나게 둔다. -->
@@ -5637,7 +5637,7 @@
         </div>
         <div class="nzVolRow"><svg class="plIco plVolIco" viewBox="1.6 1.6 12.8 12.8" aria-hidden="true"><path d="M3 6.2h2.1L8 3.6v8.8L5.1 9.8H3Z" fill="currentColor"/><path d="M10.2 5.9a3 3 0 0 1 0 4.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><input id="myNzVol" class="plVol nzVol" type="range" min="0" max="100" step="1" value="60" title="백색소음 음량 60%" aria-label="백색소음 음량"><span class="nzPct" id="myNzPct">60%</span></div>
         <label class="nzOthers"><input type="checkbox" id="myNzOthers" checked> 같은 방 사람들 소리도 함께 듣기</label>
-        <div class="nzOffice" id="myNzOffice">🏢 회사원 모드 — 모드를 끄면 들려요</div>
+        <div class="nzOffice" id="myNzOffice">🏢 회사원 모드예요. 모드를 끄면 들려요</div>
       </div>
     </div>
   </div>
@@ -5645,7 +5645,7 @@
   <div id="listenBox" class="hidden" role="dialog" aria-label="같이 듣기">
     <div class="lsHead"><span class="lsHeadT">🎧 같이 듣기</span><span class="lsX" id="lsClose" title="닫기">✕</span></div>
     <div class="lsBody">
-      <b class="lsTitle" id="lsTitle">—</b>
+      <b class="lsTitle" id="lsTitle">-</b>
       <small class="lsDj" id="lsDj"></small>
       <div class="lsProg"><div class="lsBarTrack"><i id="lsBar"></i></div><div class="lsTimes"><span id="lsNow">0:00</span><span id="lsLen"></span></div></div>
       <div class="lsMsg" id="lsMsg" hidden></div>
@@ -5667,7 +5667,7 @@
   </div>
   <!-- ✨ 커스텀 상태 편집 박스 — 이모지 1개 + 문구(최대 12자). Enter로 저장, Esc로 취소. -->
   <div id="myCustomStatusBox" class="hidden">
-    <input id="myCustomStatusEmo" type="text" maxlength="2" placeholder="🙂" title="이모지 (선택 — 비우면 문구만 표시)">
+    <input id="myCustomStatusEmo" type="text" maxlength="2" placeholder="🙂" title="이모지 (선택 · 비우면 문구만 표시)">
     <input id="myCustomStatusText" type="text" maxlength="12" placeholder="상태 문구 입력 후 Enter">
     <span id="myCustomStatusCount">0/12</span>
   </div>
@@ -5763,7 +5763,7 @@
         <span>컴퓨터 켤 때 자동 실행 <button class="fs-info" type="button" aria-controls="fsDescAutoLaunch" aria-expanded="false" title="설명 보기">i</button></span>
         <button class="fs-toggle-btn fs-switch" id="progAutoLaunchToggle" type="button">꺼짐</button>
       </div>
-      <p class="fs-desc" id="fsDescAutoLaunch" hidden>켜면 다음 로그인부터 이 앱이 자동으로 실행돼요.<br>Windows 에서 «관리자 권한으로 실행» 을 켜 두었다면 자동 실행이 막혀요 — 그때는 직접 켜 주세요.</p>
+      <p class="fs-desc" id="fsDescAutoLaunch" hidden>켜면 다음 로그인부터 이 앱이 자동으로 실행돼요.<br>Windows 에서 «관리자 권한으로 실행» 을 켜 두었다면 자동 실행이 막혀요. 그때는 직접 켜 주세요.</p>
       <div class="fs-sep"></div>
       <!-- 🔍 프로그램 크기 — 캐릭터와 창을 함께(렌더러 줌). 캐릭터 탭의 «캐릭터 배율»(아바타존만)과 다르다.
            Ctrl+= / Ctrl+- / Ctrl+0 · Ctrl+휠도 같은 값이다(main.js applyUiZoom). 구버전 앱(companion.uiZoom 없음)에서는 이 행을 숨긴다.
@@ -5866,7 +5866,7 @@
     </div>
 
     <div class="fs-sep"></div>
-    <div class="fs-label" style="margin-top:0;">캐릭터 배율 <span style="font-weight:normal;color:var(--ink-soft);">— 내 화면에서만 · 글자와 버튼은 그대로</span></div>
+    <div class="fs-label" style="margin-top:0;">캐릭터 배율 <span style="font-weight:normal;color:var(--ink-soft);">· 내 화면에서만 · 글자와 버튼은 그대로</span></div>
     <input type="range" id="fsSizeSlider" min="0.6" max="1.6" step="0.02" value="1" style="display:none;">
     <div id="fsSizeBar" class="fs-seg-bar">
       <button id="fsSizeBarLeft" class="fs-seg-arrow" type="button" title="한 단계 작게">◀</button>
@@ -5906,7 +5906,7 @@
 
   <!-- ── 탭 3 · 포커싱 ── -->
   <div class="fs-tabpage" id="fsTabApp" style="display:none;">
-    <div class="fs-label" style="margin-top:0;">포커싱 어플 <span style="font-weight:normal;color:var(--ink-soft);">— 등록된 앱을 쓸 때만 반응해요</span></div>
+    <div class="fs-label" style="margin-top:0;">포커싱 어플 <span style="font-weight:normal;color:var(--ink-soft);">· 등록된 앱을 쓸 때만 반응해요</span></div>
     <div class="fs-slots" id="fsSlots"></div>
     <!-- 🎮 우클릭 경로 안내 — 이 줄이 없으면 아무도 못 찾는다.
          게임은 자동 등록이 거의 항상 틀린다(게임에서 빠져나오는 사이에 바탕화면·런처가 한 번
@@ -5915,7 +5915,7 @@
     <!-- 📱 태블릿·폰 — 폰 자동화가 «앱 열림/닫힘» 을 보내면 PC 가 판정한다.
          상태 칸 넷: 초록(쓰는 중) · 노랑(연결됨 · 쉬는 중) · 회색(연결 안 됨 / 신호 기다림). 그리는 곳은 _mobRenderPanel 하나. -->
     <div class="fs-mob" id="fsMob">
-      <div class="fs-label">📱 태블릿·폰 <span style="font-weight:normal;color:var(--ink-soft);">— 폰에서 그릴 때도 반응해요</span></div>
+      <div class="fs-label">📱 태블릿·폰 <span style="font-weight:normal;color:var(--ink-soft);">· 폰에서 그릴 때도 반응해요</span></div>
       <div class="fs-mob-st off" id="fsMobSt"><span class="fs-mob-dot"></span><span class="fs-mob-txt"><b id="fsMobMain">연결 안 됨</b><span class="fs-mob-sub" id="fsMobSub" style="display:none;"></span></span></div>
       <div class="fs-mob-btns">
         <button class="fs-toggle-btn" id="fsMobQr" type="button">QR로 연결하기</button>
@@ -5950,7 +5950,7 @@
       <label id="fsSecretMusicRow" style="display:none;margin-top:4px;font-size:12px;"><input type="checkbox" id="fsSecretMusic"> 🎧 내 시크릿룸을 같이 듣기로 열기 <small style="color:var(--ink-soft);">(다음에 방을 열 때부터)</small></label>
     </div>
     <div id="fsInviteActive" style="display:none;">
-      <p style="margin-bottom:6px;">연결된 방: <b id="fsInviteRoomLbl">—</b> <a href="#" id="fsInviteRoomCopy" style="color:var(--win-select);text-decoration:underline;font-size:11px;">복사</a> <span id="fsInviteFriendCnt" style="color:var(--ink-soft);"></span></p>
+      <p style="margin-bottom:6px;">연결된 방: <b id="fsInviteRoomLbl">-</b> <a href="#" id="fsInviteRoomCopy" style="color:var(--win-select);text-decoration:underline;font-size:11px;">복사</a> <span id="fsInviteFriendCnt" style="color:var(--ink-soft);"></span></p>
       <button class="lc-btn" id="fsInviteFriendBtn" style="margin-bottom:6px;">🙋 친구 초대하기</button>
       <button class="lc-btn ghost" id="fsInviteLeave" style="margin-bottom:6px;">연결 끊기</button>
       <!-- 🎲 방 갈아타기 (모달 inviteOverlay와 동일 동작) -->
@@ -5968,7 +5968,7 @@
       <button id="licenseRetryBtn" class="lc-btn" style="display:none;margin-top:6px;">다시 시도</button>
     </div>
     <div id="licenseAdminNote" style="display:none;margin:0 0 10px;font-size:11px;color:var(--ink-soft);line-height:1.5;">
-      🛡️ 관리자 — 라이선스 없이 모든 기능을 써요
+      🛡️ 관리자: 라이선스 없이 모든 기능을 써요
     </div>
     <div id="licenseActiveBox" style="display:none;background:var(--win-select-bg);
       border:2px solid; border-color:var(--win-lo) var(--win-hi) var(--win-hi) var(--win-lo);
@@ -6079,12 +6079,12 @@
   </div>
 </div>
 
-<div id="deskBar"><span class="grip" title="드래그해서 이동">⠿</span><button id="deskGear" title="런처 / 설정">⚙</button><button id="deskHide" title="잠깐 숨기기">–</button></div>
+<div id="deskBar"><span class="grip" title="드래그해서 이동">⠿</span><button id="deskGear" title="런처 / 설정">⚙</button><button id="deskHide" title="잠깐 숨기기">－</button></div>
 <!-- 🎄 크리스마스 창(일회성 — 다음 업데이트에서 걷는다) — 3D 트리 · 장식 달기 · 한마디. parts/xmas/xmas-window.js · xmas-tree.js -->
 <div id="xmasOverlay">
   <div id="xmasWin" class="win98raised">
     <div class="win98titlebar" id="xmasTitle"><span>🎄 크리스마스 · 투게더 트리</span>
-      <button type="button" class="xm-tbtn" id="xmasBgmBtn" title="크리스마스 창 배경음악 — 끄면 이 PC 에 기억해요">음악 끄기</button><button type="button" class="xm-tbtn" id="xmasCreditBtn" title="배경음악 출처 보기">음악 출처</button><span class="xm-count" id="xmasCount"></span>
+      <button type="button" class="xm-tbtn" id="xmasBgmBtn" title="크리스마스 창 배경음악 · 끄면 이 PC 에 기억해요">음악 끄기</button><button type="button" class="xm-tbtn" id="xmasCreditBtn" title="배경음악 출처 보기">음악 출처</button><span class="xm-count" id="xmasCount"></span>
       <span class="win98titlebtns"><button type="button" class="win98titlebtn" id="xmasCloseBtn" title="닫기" aria-label="닫기">&times;</button></span></div>
     <div id="xmasBody">
       <div id="xmasStage" class="win98sunken">
@@ -6131,7 +6131,7 @@
                 <div class="xm-count"><span id="xmasLwN">0</span>/500</div>
                 <div class="xm-from">From. 익명의 산타</div>
               </div>
-              <div class="xm-songrow" style="margin-top:8px"><span class="xm-cap">🎵 추천곡 (선택) — 오른쪽 ((o 를 눌러 유튜브 링크를 넣어요</span><div id="xmasLwSong"></div></div>
+              <div class="xm-songrow" style="margin-top:8px"><span class="xm-cap">🎵 추천곡 (선택): 오른쪽 ((o 를 눌러 유튜브 링크를 넣어요</span><div id="xmasLwSong"></div></div>
               <div class="xm-acts2" style="margin-top:8px"><button type="button" class="win98raised" id="xmasLwCancel" hidden>취소</button><button type="button" class="win98raised" id="xmasLwKeep" disabled>편지 맡기기</button></div>
             </div>
             <div class="xm-acts2" id="xmasLwNewRow" hidden><button type="button" class="win98raised" id="xmasLwNew">＋ 새 편지 쓰기</button></div>
@@ -6357,7 +6357,7 @@
     <!-- 🎨 스티커 레이어 — 마이홈 "창 전체"를 덮음. 탭 버튼/타이틀바 위에도 붙일 수 있음.
          평소엔 pointer-events:none 이라 아래 UI 조작을 방해하지 않고, 스티커 자체만 클릭됨. -->
     <div id="mhStickerZone"></div>
-    <div id="mhStickerEditHint">편집 중 — 드래그: 이동 · 코너: 크기 · 위 핸들: 회전(3° · Shift 15°) · ×: 삭제 · 빈 곳 클릭: 완료</div>
+    <div id="mhStickerEditHint">편집 중 · 드래그: 이동 · 코너: 크기 · 위 핸들: 회전(3° · Shift 15°) · ×: 삭제 · 빈 곳 클릭: 완료</div>
     <div id="myHomeTitle"><span><span id="mhTitleLabel">🏠 마이홈</span><span id="mhVisitBadge" style="display:none;font-size:10.5px;font-weight:normal;color:#ffd54a;margin-left:8px;">(친구 마이홈 관람 중)</span></span><span style="display:flex;align-items:center;"><span id="mhBackHomeBtn" style="display:none;font-size:10.5px;font-weight:normal;color:#dfe6ff;text-decoration:underline;cursor:pointer;margin-right:8px;">« 내 마이홈으로</span><span id="mhPreviewExitBtn" style="display:none;font-size:10.5px;font-weight:normal;color:#ffd54a;text-decoration:underline;cursor:pointer;margin-right:8px;">« 미리보기 나가기</span><span id="mhMallangHideBtn" style="display:none;font-size:10.5px;font-weight:normal;color:#dfe6ff;text-decoration:underline;cursor:pointer;margin-right:8px;">말랑이 숨기기</span><span id="mhPreviewBtn" style="font-size:10.5px;font-weight:normal;color:#dfe6ff;text-decoration:underline;cursor:pointer;margin-right:8px;">👁 방문자 시점</span><span id="mhEditHomeBtn">마이홈 수정</span><span class="mh-x" id="myHomeClose">✕</span></span></div>
     <div id="mhBgMenu">
       <button id="mhBgColorBtn" type="button">🎨 배경 색상 변경</button>
@@ -6443,7 +6443,7 @@
           <button id="mhAddToggleBtn" type="button">친구<br>추가</button>
           <div class="mh-foot-info">
             <span class="mh-code-line">친추 코드 <b id="mhMyCode">------</b> <span id="mhMyCodeCopy">복사</span></span>
-            <span class="mh-pres-row"><span id="mhPresenceToggle"><span class="mh-fdot on"></span> 온라인 <small>(누르면 오프라인)</small></span><button id="mhPresenceLock" type="button" aria-pressed="false" title="누르면 지금 상태로 고정 — 다음에 켤 때도 이 상태로 시작해요">🔓</button></span>
+            <span class="mh-pres-row"><span id="mhPresenceToggle"><span class="mh-fdot on"></span> 온라인 <small>(누르면 오프라인)</small></span><button id="mhPresenceLock" type="button" aria-pressed="false" title="누르면 지금 상태로 고정해요. 다음에 켤 때도 이 상태로 시작해요">🔓</button></span>
           </div>
         </div>
       </div>
@@ -6547,7 +6547,7 @@
         <div id="mhSchedCal">
           <div id="mhSchedNav">
             <button id="mhSchedPrev" type="button">◀</button>
-            <div id="mhSchedTitle">—</div>
+            <div id="mhSchedTitle">-</div>
             <button id="mhSchedNext" type="button">▶</button>
             <button id="mhSchedToday" type="button" class="mh-txtbtn">오늘</button>
           </div>
@@ -6584,7 +6584,7 @@
             <span class="ss-line"></span>
             <!-- 📌 기념일 보기 바꾸기 — 끌기 핸들 줄 안에 있지만 누르면 끌기가 시작되지 않는다(scheduler.js) -->
             <span class="ss-view" id="mhAnnivView" title="기념일 보기">
-              <button type="button" data-view="tile" title="타일형" aria-label="타일형">▦</button><button type="button" data-view="list" title="목록형 — 제목이 다 보여요" aria-label="목록형">☰</button>
+              <button type="button" data-view="tile" title="타일형" aria-label="타일형">▦</button><button type="button" data-view="list" title="목록형: 제목이 다 보여요" aria-label="목록형">☰</button>
             </span>
           </div>
           <div id="mhDdayArea">
@@ -6807,7 +6807,7 @@
       <div class="lc-preview-wrap">
         <div class="lc-bubble" id="lcBubble">Go!</div>
         <canvas id="lcPreview"></canvas>
-        <div class="lc-empty" id="lcEmpty" role="button" title="이 칸에 캐릭터 만들기"><span class="lc-plus">＋</span>캐릭터 만들기<span>빈 슬롯 — 클릭하면 이 칸에 만들어요</span></div>
+        <div class="lc-empty" id="lcEmpty" role="button" title="이 칸에 캐릭터 만들기"><span class="lc-plus">＋</span>캐릭터 만들기<span>빈 슬롯: 클릭하면 이 칸에 만들어요</span></div>
         <div class="lc-count" id="lcCount">(1/5)</div>
       </div>
       <button class="lc-arrow" id="lcNext">&#9654;</button>
@@ -6876,7 +6876,7 @@
               border:2px solid;border-color:var(--win-lo) var(--win-hi) var(--win-hi) var(--win-lo);font-size:11px;">
             <button id="miNameSave" class="lc-btn" type="button" style="width:auto;margin:0;padding:2px 7px;font-size:10.5px;">저장</button>
             <button id="miNameCancel" class="lc-btn" type="button" style="width:auto;margin:0;padding:2px 7px;font-size:10.5px;">취소</button></div>
-          <div style="display:flex;align-items:center;gap:6px;"><span id="miCode" style="font-size:11px;font-weight:bold;font-family:'Courier New',monospace;letter-spacing:.3px;">—</span>
+          <div style="display:flex;align-items:center;gap:6px;"><span id="miCode" style="font-size:11px;font-weight:bold;font-family:'Courier New',monospace;letter-spacing:.3px;">-</span>
             <button id="miCopy" type="button" style="font-family:inherit;font-size:10.5px;background:none;border:0;padding:0;color:var(--ink-soft);cursor:pointer;text-decoration:underline;">복사</button></div>
         </div>
       </div>
@@ -6992,7 +6992,7 @@
               <button id="acctMGoogleChange" class="lc-btn" type="button" style="width:auto;margin-top:0;padding:3px 9px;font-size:11px;">바꾸기</button>
             </div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <span style="display:flex;align-items:center;gap:8px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4 4-6 8-6s8 2 8 6"></path></svg><span>친구 코드 <b id="acctMCode" style="font-family:'Courier New',monospace;">—</b></span></span>
+              <span style="display:flex;align-items:center;gap:8px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4 4-6 8-6s8 2 8 6"></path></svg><span>친구 코드 <b id="acctMCode" style="font-family:'Courier New',monospace;">-</b></span></span>
               <span id="acctMPwState" style="font-size:10.5px;color:var(--ink-soft);">비밀번호 없음</span>
             </div>
           </div>
@@ -7013,7 +7013,7 @@
               background:#fff; border:2px solid; border-color:var(--win-lo) var(--win-hi) var(--win-hi) var(--win-lo);
               box-shadow: inset 1px 1px 0 var(--win-lo-2); font-size:12px;">
             <button id="acctPwBtn" class="lc-btn" type="button" style="margin-top:0;width:100%;">비밀번호 만들기</button>
-            <div id="acctPwHint" style="display:none;font-size:10.5px;color:var(--ink-soft);line-height:1.55;">지금 비밀번호는 묻지 않아요 — 이 PC가 로그인돼 있는 것으로 확인해요. 바꾸면 <b>다른 PC는 새 비밀번호로 다시 로그인</b>해야 해요.</div>
+            <div id="acctPwHint" style="display:none;font-size:10.5px;color:var(--ink-soft);line-height:1.55;">지금 비밀번호는 묻지 않아요. 이 PC가 로그인돼 있는 것으로 확인해요. 바꾸면 <b>다른 PC는 새 비밀번호로 다시 로그인</b>해야 해요.</div>
             <div id="acctPwMsg" style="display:none;font-size:10.5px;line-height:1.5;"></div>
           </div>
         </div>
@@ -7056,7 +7056,7 @@
               <ul style="margin:3px 0 7px;padding-left:16px;">
                 <li>캐릭터 · 파츠(뽑은 파츠 포함) · 꾸미기 · 휴지통</li>
                 <li>마이홈(자기소개 · 게시글 · 스티커 · 사진 · BGM) · 내 마이홈 방명록</li>
-                <li>친구 목록 · 친구 요청 · 방 초대 — <b>친구들의 목록에서도 빠져요</b></li>
+                <li>친구 목록 · 친구 요청 · 방 초대: <b>친구들의 목록에서도 빠져요</b></li>
                 <li>포커스 기록 · 레벨 · 달성표 · 일정 · 플레이리스트 · 책갈피</li>
                 <li>받은 편지 · 선물함 · 폰 연결 · 아직 안 쓴 초대 코드</li>
                 <li>올린 사진 · 이모티콘 · 자리비움 그림 · 스티커사진 파일</li>
@@ -7064,11 +7064,11 @@
               </ul>
               <b>지우지 않고 남는 것</b>
               <ul style="margin:3px 0 7px;padding-left:16px;">
-                <li>신고 기록 — 처리 완료 후 1년 보관(개인정보 처리방침)</li>
-                <li>라이선스 키 — 키에는 사람 정보가 없고, 계정과의 연결은 끊겨요</li>
-                <li>내가 방장인 시크릿룸의 발급 기록 — 코드가 다른 사람에게 다시 나가지 않게 남겨요. 방은 끝나고 방 이름은 지워져요</li>
-                <li>방 채팅에 남긴 지난 메시지 — 보낸 뒤 3일이 지나면 자동으로 지워져요</li>
-                <li>다른 사람 마이홈에 쓴 방명록 글 · 보낸 선물 — 받은 사람의 기록이에요</li>
+                <li>신고 기록: 처리 완료 후 1년 보관(개인정보 처리방침)</li>
+                <li>라이선스 키: 키에는 사람 정보가 없고, 계정과의 연결은 끊겨요</li>
+                <li>내가 방장인 시크릿룸의 발급 기록: 코드가 다른 사람에게 다시 나가지 않게 남겨요. 방은 끝나고 방 이름은 지워져요</li>
+                <li>방 채팅에 남긴 지난 메시지: 보낸 뒤 3일이 지나면 자동으로 지워져요</li>
+                <li>다른 사람 마이홈에 쓴 방명록 글 · 보낸 선물: 받은 사람의 기록이에요</li>
                 <li>관리자 작업 기록(탈퇴했다는 사실과 코드만) · 누구인지 알 수 없는 합계 숫자 · 이미 쓰인 초대 코드</li>
               </ul>
               <b>꼭 알아 두세요</b>
@@ -7175,7 +7175,7 @@
       <button id="inviteGrantCancel" class="lc-btn ghost">취소</button>
     </div>
     <div style="border-top:1px solid var(--win-lo);margin-top:10px;padding-top:10px;">
-      <div style="font-size:11px;color:var(--ink-soft);margin-bottom:6px;">📢 전체 유저 일괄 지급 — 초대권을 가진 모든 유저에게 위 장수만큼 지급 · 우클릭 두 번은 전체 회수(0장으로)</div>
+      <div style="font-size:11px;color:var(--ink-soft);margin-bottom:6px;">📢 전체 유저 일괄 지급: 초대권을 가진 모든 유저에게 위 장수만큼 지급 · 우클릭 두 번은 전체 회수(0장으로)</div>
       <button id="inviteGrantAll" class="lc-btn ghost" style="width:100%;">전체 유저에게 지급 (+N장)</button>
     </div>
   </div>
@@ -7379,7 +7379,7 @@
     <div style="padding:14px;display:flex;flex-direction:column;gap:9px;">
       <div style="font-size:12px;line-height:1.55;color:var(--ink);"><b id="gcMail" style="color:#000;"></b><span id="gcLead"></span></div>
       <div style="font-size:11px;line-height:1.6;color:var(--ink);background:#fff;padding:8px 9px;border:2px solid; border-color:var(--win-lo) var(--win-hi) var(--win-hi) var(--win-lo);">
-        이 PC 의 계정 — 친구 코드 <b id="gcCode" style="color:#000;">—</b><br><span id="gcCard"></span></div>
+        이 PC 의 계정 · 친구 코드 <b id="gcCode" style="color:#000;">-</b><br><span id="gcCard"></span></div>
       <div id="gcWarn" style="font-size:10.5px;line-height:1.5;color:#B5624A;"></div>
       <div id="gcFresh" style="font-size:10.5px;line-height:1.5;color:var(--ink-soft);"></div>
       <div style="display:flex;gap:6px;">
@@ -7551,7 +7551,7 @@
       <div style="border-top:1px solid var(--win-lo-2);margin:12px 0 8px;"></div>
       <div style="color:var(--ink-soft);font-size:10.5px;line-height:1.6;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-          <span><b>파일 양식</b> — 첫 줄은 제목, 둘째 줄부터 한 줄에 한 명</span>
+          <span><b>파일 양식</b>: 첫 줄은 제목, 둘째 줄부터 한 줄에 한 명</span>
           <button id="licenseXlsxTplBtn" style="padding:2px 8px;font-size:10.5px;cursor:pointer;white-space:nowrap;">⬇ 양식 받기</button>
         </div>
         <div>· <b>친구코드</b> 칸: MATE-9K2M 또는 뒷 4자리. 비우면 키만 만들어 결과 파일에 담아요.</div>
@@ -7739,9 +7739,9 @@
       <canvas id="mobLinkQr" width="132" height="132"></canvas>
       <div class="mob-cap">폰 카메라로 찍으면 설정 안내가 열려요</div>
       <ol class="mob-steps">
-        <li><b>받기</b> <span>— iPhone·iPad 는 단축어, 안드로이드는 MacroDroid</span></li>
-        <li><b>자동화 만들기</b> <span>— 그림 앱이 열릴 때·닫힐 때 신호를 보내요</span></li>
-        <li><b>연결 테스트</b> <span>— [신호 보내 보기] 후 설정 칸이 초록이면 끝</span></li>
+        <li><b>받기</b>: <span>iPhone·iPad 는 단축어, 안드로이드는 MacroDroid</span></li>
+        <li><b>자동화 만들기</b>: <span>그림 앱이 열릴 때·닫힐 때 신호를 보내요</span></li>
+        <li><b>연결 테스트</b>: <span>[신호 보내 보기] 후 설정 칸이 초록이면 끝</span></li>
       </ol>
       <div class="mob-key">연결 키 <code id="mobLinkKey">••••</code><button class="mob-b" id="mobLinkCopy" type="button">복사</button></div>
       <div class="mob-btns"><button class="mob-b" id="mobLinkRenew" type="button">키 새로 만들기</button><button class="mob-b" id="mobLinkDone" type="button">닫기</button></div>
@@ -7858,7 +7858,7 @@
         <button id="cpReset" title="카메라 각도 초기화">↺</button>
         <!-- 💡 원색 보기 — 표정 · 감은눈 단계에서만 보인다(gotoStep). 켜져 있는 동안은 위에 글로 알린다. -->
         <button id="cpFlat" type="button" aria-pressed="false" aria-label="조명 끄고 원색 보기" title="조명 끄고 원색 보기 (L)" style="display:none;">💡</button>
-        <div id="cpFlatBadge" style="display:none;">원색 보기 — 칠한 색 그대로</div>
+        <div id="cpFlatBadge" style="display:none;">원색 보기: 칠한 색 그대로</div>
       </div>
       <div class="creator-right">
         <div class="cr-steps" id="crStages" style="font-weight:700;">
@@ -8108,19 +8108,19 @@
     </label>
     <label style="font-size:12px;color:#7a6b5d;display:flex;align-items:center;gap:6px;margin-top:6px;">
       <input id="partRegMulti" type="checkbox" style="width:auto;margin:0;">
-      ✚ 다중 파츠 (유저가 이 파츠를 여러 개 동시 착용 가능 — 최대 5개, 각각 독립 위치/색상) — 런처9
+      ✚ 다중 파츠 (유저가 이 파츠를 여러 개 동시 착용 가능 · 최대 5개, 각각 독립 위치/색상) · 런처9
     </label>
     <label style="font-size:12px;color:#7a6b5d;display:flex;align-items:center;gap:6px;margin-top:6px;">
       <input id="partRegStandalone" type="checkbox" style="width:auto;margin:0;">
-      🧷 단독 부착 (캐릭터의 ear 등 같은 이름 본에 자동 연결 안 함 — 커미션 캐릭터의 기존 귀에 파츠가 딸려가는 문제 방지)
+      🧷 단독 부착 (캐릭터의 ear 등 같은 이름 본에 자동 연결 안 함 · 커미션 캐릭터의 기존 귀에 파츠가 딸려가는 문제 방지)
     </label>
     <label style="font-size:12px;color:#7a6b5d;display:flex;align-items:center;gap:6px;margin-top:6px;">
       <input id="partRegStackable" type="checkbox" style="width:auto;margin:0;">
-      🔗 다른 파츠와 함께 착용 가능 (같은 카테고리 안의 여러 파츠를 동시 착용 — 악세사리처럼)
+      🔗 다른 파츠와 함께 착용 가능 (같은 카테고리 안의 여러 파츠를 동시 착용 · 악세사리처럼)
     </label>
     <label style="font-size:12px;color:#7a6b5d;display:flex;align-items:center;gap:6px;margin-top:6px;">
       <input id="partRegRideTop" type="checkbox" style="width:auto;margin:0;">
-      🧍 위에 얹을 수 있음 (이 파츠가 머리 한가운데에 있으면 다른 캐릭터가 파츠 위에 얹혀요 — 넓고 납작한 파츠에만 켜세요)
+      🧍 위에 얹을 수 있음 (이 파츠가 머리 한가운데에 있으면 다른 캐릭터가 파츠 위에 얹혀요. 넓고 납작한 파츠에만 켜세요)
     </label>
     <!-- 🎰 파츠 가챠 — 켜면 꾸미기 창에서 사라지고 뽑기로만 얻는 파츠가 된다.
          🔗 함께 착용은 자동으로 같이 켜진다(안 켜면 유저가 쓰던 기존 파츠를 밀어낸다). -->
@@ -8128,12 +8128,12 @@
       <div style="font-size:11px;color:#5a4a6a;font-weight:bold;margin-bottom:4px;">🎰 파츠 가챠</div>
       <label style="font-size:12px;color:#7a6b5d;display:flex;align-items:center;gap:6px;">
         <input id="partRegGacha" type="checkbox" style="width:auto;margin:0;">
-        🎰 가챠 전용 파츠 (꾸미기 창에는 안 나오고 뽑기로만 얻어요 — 🔗 함께 착용도 자동으로 켜져요)
+        🎰 가챠 전용 파츠 (꾸미기 창에는 안 나오고 뽑기로만 얻어요. 🔗 함께 착용도 자동으로 켜져요)
       </label>
       <label style="font-size:12px;color:#7a6b5d;display:flex;align-items:center;gap:6px;margin-top:6px;">
         가챠 시즌
         <select id="partRegSeason" class="code-pass" style="width:auto;flex:1;margin:0;">
-          <option value="">상시 — 사계절 내내 가챠</option>
+          <option value="">상시: 사계절 내내 가챠</option>
           <option value="spring">🌸 봄 (3~5월)</option>
           <option value="summer">🌊 여름 (6~8월)</option>
           <option value="autumn">🍂 가을 (9~11월)</option>
@@ -8320,7 +8320,7 @@
       <!-- 🌫️ 투명도 — 타이틀바는 드래그 핸들이라, 여기 pointerdown 이 창 드래그로 새지 않게
            _bindChatDrag 에서 #chatOpacity 를 예외 처리해 뒀다(#gachaDrawHead 관례와 동일). -->
       <input type="range" id="chatOpacity" min="10" max="100" step="5" value="100" title="투명도">
-      <button class="win98titlebtn" id="chatMinBtn" title="최소화 — 입력칸만 남기기">－</button>
+      <button class="win98titlebtn" id="chatMinBtn" title="최소화: 입력칸만 남기기">－</button>
       <button class="win98titlebtn" id="chatCloseBtn" title="닫기">&times;</button>
     </div>
     <div class="chat-menubar">
@@ -8381,7 +8381,7 @@
     <div class="chat-tabs" id="chatTabs"></div>
     <div class="chat-memberbar">
       <span class="chat-member-label" id="chatMemberLabel">이 채널(0)</span>
-      <span class="chat-member-list" id="chatMemberList">—</span>
+      <span class="chat-member-list" id="chatMemberList">-</span>
     </div>
     <!-- 📢 고정 공지 한 줄(시크릿룸 · 고정한 공지가 있을 때만 .on)은 대화 흰 칸 맨 위에 떠 있다 — 글이 스크롤돼도 그 자리. 길면 마우스를 올려 흘려 읽는다. 그리기는 chat-notice.js -->
     <div class="chat-msgbox" id="chatMsgBox">
@@ -8404,7 +8404,7 @@
     <div class="chat-inputrow">
       <div class="chat-input-col">
         <div class="chat-toolbar">
-          <button class="chat-tool-btn" id="chatEmojiBtn" title="이모티콘">😊</button><button class="chat-tool-btn" id="chatDiceBtn" title="주사위 굴리기">🎲</button><button class="chat-tool-btn" id="chatBombBtn" title="날려버리기 — 누르고 다른 분의 캐릭터를 클릭하면 날아가요">💣</button><button class="chat-tool-btn" id="chatPhotoBtn" title="스티커사진 — 같이 사진 찍기">📷</button>
+          <button class="chat-tool-btn" id="chatEmojiBtn" title="이모티콘">😊</button><button class="chat-tool-btn" id="chatDiceBtn" title="주사위 굴리기">🎲</button><button class="chat-tool-btn" id="chatBombBtn" title="날려버리기: 누르고 다른 분의 캐릭터를 클릭하면 날아가요">💣</button><button class="chat-tool-btn" id="chatPhotoBtn" title="스티커사진: 같이 사진 찍기">📷</button>
         </div>
         <!-- ⚠️ 채팅이 꺼지면 placeholder 를 갈아 끼운다(입력칸을 잠그지는 않는다 —
              😊 이모티콘이 이 칸에 /명령어를 꽂아 Enter 로 나가는 구조라 잠그면 이모티콘까지 죽는다). -->
@@ -8488,7 +8488,7 @@
   <div id="pkWin">
     <div class="pk-tbar">
       <span class="pk-title"><span style="font-size:13px;">📷</span> 스티커사진</span>
-      <span class="pk-bgm" id="pkBgmBtn" title="스티커사진 창 배경음악 — 끄면 이 PC 에 기억해요">음악 끄기</span>
+      <span class="pk-bgm" id="pkBgmBtn" title="스티커사진 창 배경음악 · 끄면 이 PC 에 기억해요">음악 끄기</span>
       <span class="pk-quota" id="pkQuota"></span>
       <button class="win98titlebtn" id="pkCloseBtn" title="닫기">&times;</button>
     </div>
@@ -8503,7 +8503,7 @@
         <div class="pk-row" id="pkCutRow"></div>
         <div class="pk-note" id="pkCutNote"></div>
 
-        <h4 class="pk-h">기본 프레임 <span class="pk-sub">— 사진 바깥을 통째로 덮습니다</span></h4>
+        <h4 class="pk-h">기본 프레임 <span class="pk-sub">· 사진 바깥을 통째로 덮습니다</span></h4>
         <div class="pk-row" id="pkBasicRow"></div>
 
         <div class="pk-rule"></div>
@@ -8519,19 +8519,19 @@
         <!-- 🎨 뒷배경 — 캐릭터 «뒤»에 깔려 사진에 함께 찍힌다.
              ⚠️ 위의 «기본 프레임»과 다른 층이다: 저쪽은 컷 «바깥»(여백)이라 안 찍히고,
                이쪽은 컷 «안»이라 찍힌다. 이름이 같으면 어느 쪽을 고르는지 갈린다. -->
-        <h4 class="pk-h">뒷배경 <span class="pk-sub">— 사진에 함께 찍혀요</span></h4>
+        <h4 class="pk-h">뒷배경 <span class="pk-sub">· 사진에 함께 찍혀요</span></h4>
         <div class="pk-bgrow" id="pkBgRow"></div>
         <div class="pk-note" id="pkBgNote"></div>
 
         <!-- 📷 필터 — 촬영 중에도 바꿀 수 있지만 여기에도 둔다.
              여기가 없으면 첫 컷은 «지난번 값»으로 시작하고, 카운트다운 안에 골라야 한다. -->
-        <h4 class="pk-h">필터 <span class="pk-sub">— 촬영 중에도 바꿀 수 있어요</span></h4>
+        <h4 class="pk-h">필터 <span class="pk-sub">· 촬영 중에도 바꿀 수 있어요</span></h4>
         <div class="pk-bgrow pk-frow" id="pkFilterRowLobby"></div>
         <div class="pk-note" id="pkFilterNote"></div>
 
         <div class="pk-rule"></div>
 
-        <h4 class="pk-h">같이 찍을 사람 <span class="pk-sub">— 먼저 들어온 순서대로 4명</span></h4>
+        <h4 class="pk-h">같이 찍을 사람 <span class="pk-sub">· 먼저 들어온 순서대로 4명</span></h4>
         <div class="pk-slots" id="pkSlots"></div>
 
         <div class="pk-foot">
@@ -8572,7 +8572,7 @@
              ★ 무대 위 칩(안 C)으로 두지 않은 이유: 발밑이 가려진다 — 다리와 그림자를 보고
                자리를 잡는 화면인데 그걸 덮는다. -->
         <div class="pk-fbar">
-          <h4 class="pk-h" style="margin:0;">필터 <span class="pk-sub">— 사진에 그대로 구워져요</span></h4>
+          <h4 class="pk-h" style="margin:0;">필터 <span class="pk-sub">· 사진에 그대로 구워져요</span></h4>
           <span class="pk-fmsg" id="pkFilterMsg"></span>
         </div>
         <div class="pk-bgrow pk-frow" id="pkFilterRow"></div>
@@ -8585,7 +8585,7 @@
           <span><b>Space</b> 점프</span><span><b>1</b> 살랑살랑 · <b>2</b> 묘기 자세</span>
           <!-- 😑 3 은 얼굴 텍스처라 포즈와 안 겹친다 — 1+3 · 2+3 이 그대로 된다 -->
           <span><b>3</b> 눈 감기 (자세와 같이 쓸 수 있어요)</span>
-          <span><b>마우스</b> — 시선이 따라가요</span>
+          <span><b>마우스</b>: 시선이 따라가요</span>
         </div>
       </div>
 
@@ -8605,7 +8605,7 @@
             </div>
           </div>
           <div class="pk-side">
-            <h4 class="pk-h">스티커 <span class="pk-sub">— 누르면 손잡이가 나와요</span></h4>
+            <h4 class="pk-h">스티커 <span class="pk-sub">· 누르면 손잡이가 나와요</span></h4>
             <div class="pk-palette" id="pkPalette"></div>
 
             <h4 class="pk-h">펜</h4>
@@ -8754,7 +8754,7 @@
           <div class="code-btns"><button type="button" id="riCancel">취소</button><button type="button" id="riSave">저장</button></div>
         </div>
       </div>
-      <p style="margin-bottom:6px;">연결된 방: <b id="inviteRoomLbl">—</b> <a href="#" id="inviteRoomCopy" style="color:var(--win-select);text-decoration:underline;font-size:11px;">복사</a> <span id="inviteFriendCnt" style="color:var(--ink-soft);"></span></p>
+      <p style="margin-bottom:6px;">연결된 방: <b id="inviteRoomLbl">-</b> <a href="#" id="inviteRoomCopy" style="color:var(--win-select);text-decoration:underline;font-size:11px;">복사</a> <span id="inviteFriendCnt" style="color:var(--ink-soft);"></span></p>
       <button class="lc-btn" id="inviteFriendBtn" style="margin-bottom:6px;">🙋 친구 초대하기</button>
       <button class="lc-btn ghost" id="inviteLeave" style="margin-bottom:6px;">연결 끊기</button>
       <!-- 🎲 방 갈아타기 — 지금 방을 나가고 랜덤 참여를 허용한 다른 워킹룸으로 바로 옮긴다.
@@ -8819,7 +8819,7 @@
   </div>
 
   <div id="seatEditor">
-  <div class="seclabel">좌석 세팅 — 크기·높이·앞뒤·회전</div>
+  <div class="seclabel">좌석 세팅 · 크기·높이·앞뒤·회전</div>
   <div class="modelbox">
     <div class="filebtns" id="devFiles">
       <label>캐릭터 GLB<input id="glbInput" type="file" accept=".glb,.dcc" hidden></label>
@@ -9042,9 +9042,7 @@
 <script src="parts/focus/focus-level.js"></script>   <!-- ⭐ 포커스 레벨 · 공유 · 태블릿 — app.js 보다 먼저(app.js 가 원래 자리에서 TwFocusLevel.createFocusLevel 로 만든다) -->
 <script src="parts/chat/chat-notice-api.js"></script>   <!-- 📢 시크릿룸 공지 서버 provider(window.TwChatNoticeApi · api + realtime roomNotices) — app.js 보다 먼저 -->
 <script src="parts/chat/chat-notice.js"></script>   <!-- 📢 시크릿룸 공지(window.TwChatNotice — #공지 탭 · 고정 줄) — chat-ui.js · app.js 보다 먼저(app.js 가 채팅 모듈보다 먼저 만든다) -->
-<script src="parts/shared/room-focus-days.js"></script>   <!-- 📅 집중 기록 날 키 규칙 한 곳(window.TwRoomFocusDays) — 올리기 · 집중 탭보다 먼저 -->
-<script src="parts/focus/room-focus-net.js"></script>   <!-- 📊 시크릿룸 집중 기록 서버 읽기 · 쓰기(window.TwRoomFocusNet — firebase-init.js 가 firebaseAPI.roomFocus 로 연결) -->
-<script src="parts/focus/room-focus-sync.js"></script>   <!-- 📊 내 집중 시간을 방 기록에 올리기(window.TwRoomFocusSync) — app.js 가 만든다 -->
+<script src="parts/focus/room-focus-api.js"></script>   <!-- 📊 시크릿룸 #집중 서버 provider(window.TwRoomFocusApi · 기록판 GET · 켬 PUT · 지우기 DELETE) — app.js 보다 먼저 -->
 <script src="parts/chat/chat-focus.js"></script>   <!-- 📊 시크릿룸 #집중 탭(window.TwChatFocus) — app.js 가 채팅 모듈보다 먼저 만든다 -->
 <script src="parts/chat/chat-ui.js"></script>   <!-- 💬 채팅 — 날리기 · 읽음 · 탭 · 복사 · 이모티콘 — app.js 보다 먼저(app.js 가 원래 자리에서 TwChatUi.createChatUi 로 만든다) -->
 <script src="parts/account/google-confirm.js"></script>   <!-- 🔑 구글을 계정에 처음 붙이기 전에 묻기 — 초대 게이트 · 계정보다 먼저 -->

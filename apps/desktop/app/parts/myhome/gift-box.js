@@ -41,7 +41,7 @@ const LOAD = Object.freeze({ IDLE: 'idle', LOADING: 'loading', READY: 'ready', F
 const MSG = Object.freeze({
   gone: '이미 없는 선물이에요',
   starFull: (max) => '즐겨찾기는 ' + max + '개까지예요',
-  starred: '즐겨찾기한 선물은 지울 수 없어요 — ⭐ 를 먼저 풀어 주세요',
+  starred: '즐겨찾기한 선물은 지울 수 없어요. ⭐ 를 먼저 풀어 주세요',
 });
 
 /** @param {{

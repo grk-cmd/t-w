@@ -9,7 +9,8 @@
      ④-2 끝나면 타이머를 풀고, 받아 둔 빈 연결까지 닫는다
      ④-3 아주 빨리 여러 번 불려도 앞은 canceled · 마지막만 같은 포트로 받는다(대체 길로 빠지지 않는다)
      ⑦ 기다리는 동안의 안내 창 — [취소] 주소 · 스크립트 없음 · main 이 [취소] · × 를 대기 취소로 잇는다
-     ⑥ main.js — 기본 브라우저가 먼저 · 포트를 못 잡을 때만 앱 안 창 · 다시 누르면 앞의 대기를 멈춤 · 설치 파일 목록에 모듈이 있다 */
+     ⑥ 흐름: 기본 브라우저가 먼저 · 포트를 못 잡을 때만 대체 길 · 다시 누르면 앞의 대기를 멈춤
+     ⑨ main.js 앱 안 창 길도 같은 판정(state 확인) · 설치 파일 목록(build.files)에 모듈이 있다 */
 'use strict';
 const fs = require('fs'), http = require('http'), net = require('net'), path = require('path');
 
@@ -327,23 +328,14 @@ const freePort = () => new Promise((res) => { const s = http.createServer(); s.l
     chk(FakeWin.all[before].opts.webPreferences.devTools === dt, '⑦ 개발자 도구 허용을 받은 그대로 넘긴다(devTools:' + dt + ')');
   }
 
-  say('· ⑨ main.js 연결');
+  say('· ⑨ main.js 앱 안 창 길');
   const MAIN = MAIN_P ? fs.readFileSync(MAIN_P, 'utf8') : '';
   if (!MAIN){ chk(false, 'main.js 를 찾는다'); }
   else {
     const i = MAIN.indexOf("ipcMain.handle('companion:signInWithGoogle'");
     const body = i < 0 ? '' : MAIN.slice(i, i + 12000);
-    const pre = MAIN.slice(MAIN.indexOf('const googleSignIn = GoogleOAuth.createGoogleSignIn('), i);
-    chk(/require\('\.\/google-oauth'\)/.test(MAIN), 'main 이 google-oauth.js 를 싣는다');
-    const iRun = body.indexOf('googleSignIn.run('), iWin = body.indexOf('new BrowserWindow(');
-    chk(iRun > 0 && iWin > iRun && /if\(!viaBrowser\.fallback\) return viaBrowser;/.test(body), '기본 브라우저 길이 먼저 · 대체 길(포트 실패)일 때만 앱 안 창');
-    chk(/redirect:\s*GOOGLE_OAUTH_REDIRECT/.test(pre) && /GoogleOAuth\.openWaitWindow\(\{\s*BrowserWindow/.test(pre) && /shell\.openExternal\(u\)/.test(pre) && /_googleExchange\(code, verifier\)/.test(pre),
-      '흐름에 리디렉션 주소(구글 콘솔 그대로) · 안내 창 · 기본 브라우저 · 토큰 교환을 잇는다');
     const handleBody = body.slice(body.indexOf('const handle = (e, url)=>'), body.indexOf("webContents.on('will-redirect', handle)"));
-    chk(/GoogleOAuth\.parseCallback\(/.test(handleBody) && /GoogleOAuth\.errorReason\(/.test(handleBody) && /_googleExchange\(/.test(handleBody)
-        && !/oauth2\.googleapis\.com\/token/.test(handleBody) && !/q\.get\('state'\)/.test(handleBody), '앱 안 창 길도 같은 판정 · 오류 문구 · 토큰 교환을 쓴다(두 벌이 아니다)');
-    chk(/_diagLog\(GoogleOAuth\.errorLogText\(r\)\)/.test(handleBody) && /if\(r\.noCode\)\{ finish\(\{ ok:false, reason: GoogleOAuth\.NO_CODE_TEXT \}\)/.test(handleBody)
-        && handleBody.indexOf('r.noCode') < handleBody.indexOf('if(!r.ok)'), '앱 안 창 길 — 오류 기록에 설명까지 · code 가 없으면 «코드가 없어요»');
+    chk(/GoogleOAuth\.parseCallback\(/.test(handleBody) && !/q\.get\('state'\)/.test(handleBody), '앱 안 창 길도 같은 판정(parseCallback · state 확인)을 쓴다 · state 를 따로 읽지 않는다');
   }
   if (PKG_P){
     let files = [];

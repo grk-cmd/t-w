@@ -66,14 +66,14 @@ const setExtraSeatSlots = deps.setExtraSeatSlots;   // 쓰는 함수
    ⚠️ uid 기록은 `_setMyUserId` 하나로. 못 쓰면 실패 — 부르는 쪽이 로그인도 놓는다. */
 const IDENTITY_KEYS = () => [MY_FRIEND_CODE_KEY, MY_FRIEND_CODE_PREV_KEY];
 function _enterAccount(me, login){
-  if(!me || !me.userCode) return { ok:false, reason:'계정을 확인하지 못했어요 — 다시 시도해 주세요' };
+  if(!me || !me.userCode) return { ok:false, reason:'계정을 확인하지 못했어요. 다시 시도해 주세요' };
   let before = null; try{ before = localStorage.getItem(MY_USER_ID_KEY); }catch(_){}
   const switched = before !== me.userCode;
   if(switched && before){
     if(getMyLoginEmail()) _wipeAccountLocal();
     else for(const k of IDENTITY_KEYS()){ try{ localStorage.removeItem(k); }catch(_){} }
   }
-  if(switched && !_setMyUserId(me.userCode)) return { ok:false, reason:'이 기기에 계정을 저장하지 못했어요 — 다시 시도해 주세요' };
+  if(switched && !_setMyUserId(me.userCode)) return { ok:false, reason:'이 기기에 계정을 저장하지 못했어요. 다시 시도해 주세요' };
   try{
     localStorage.setItem(LOGIN_EMAIL_KEY, (login && login.email) || '');
     localStorage.setItem(LOGIN_UID_KEY, (login && login.uid) || '');
@@ -96,7 +96,7 @@ async function _afterLogin(r){
 async function _loginDoGoogle(){
   const r = await loginFlowMod.loginGoogle();
   if(r.ok) return _afterLogin(r);
-  if(r.state === 'signup') return { ok:false, needCode:true, reason:'이 구글 계정으로 가입한 기록이 없어요 — 초대 코드를 넣어 주세요' };
+  if(r.state === 'signup') return { ok:false, needCode:true, reason:'이 구글 계정으로 가입한 기록이 없어요. 초대 코드를 넣어 주세요' };
   return { ok:false, canceled:!!r.canceled, reason:r.reason || (r.canceled ? '' : '로그인에 실패했어요') };
 }
 
@@ -312,13 +312,13 @@ function _acctPwCode(){
   const c = loginFlowMod.meCache();
   let code = c && c.me ? c.me.friendCode : null;
   if(!code){ try{ code = localStorage.getItem(MY_FRIEND_CODE_KEY); }catch(_){} }
-  return (code && FRIEND_CODE_LOGIN_RE.test(code)) ? { ok:true, code } : { ok:false, reason:'내 친구 코드를 확인하지 못했어요 — 앱을 다시 시작한 뒤 다시 해 주세요' };
+  return (code && FRIEND_CODE_LOGIN_RE.test(code)) ? { ok:true, code } : { ok:false, reason:'내 친구 코드를 확인하지 못했어요. 앱을 다시 시작한 뒤 다시 해 주세요' };
 }
 /* 서버가 «5분 안 로그인» 을 요구하는 일(비밀번호 붙이기 · 바꾸기 · 탈퇴) — USER_REAUTH_REQUIRED 면 구글(구글이 있는 계정)로 다시 확인하고 한 번 더.
    구글이 없는 계정(친구 코드 + 비밀번호만)은 «비밀번호 확인» 창에서 지금 비밀번호를 한 번 더 받는다(틀리면 창 안에 알리고 다시 입력 · 취소면 조용히 끝).
    다시 확인이 되면 원래 요청을 **한 번만** 다시 보낸다 — 서버가 또 거절하면 그 이유를 알리고 멈춘다.
    돌려주는 것: { ok, value } · { ok:false, canceled } · { ok:false, reason } */
-const REAUTH_NO_METHOD = '다시 확인할 로그인 수단이 없어요 — 앱을 다시 시작해 로그인한 뒤 해 주세요';
+const REAUTH_NO_METHOD = '다시 확인할 로그인 수단이 없어요. 앱을 다시 시작해 로그인한 뒤 해 주세요';
 const REAUTH_WRONG = '비밀번호가 맞지 않아요';
 const REAUTH_PW_MAX = 128;   // 비밀번호 입력칸 글자 수 상한
 const REAUTH_PW_TITLE = '비밀번호 확인';
@@ -383,7 +383,7 @@ async function _reloginWithPassword(code, pw, authUid){
 /* C2 — 서버가 바꾸고 이 계정의 모든 로그인을 끊는다 → 이 PC 는 새 비밀번호로 곧바로 다시 로그인(같은 계정). 다시 로그인이 실패해도 바꾸기는 성공(relogged:false). */
 async function _acctChangePassword(pw){
   let pv = null; try{ pv = firebaseAPI.authProviders(); }catch(_){}
-  if(!pv || !pv.passwordEmail) return { ok:false, reason:'비밀번호가 없는 계정이에요 — 먼저 비밀번호를 만들어 주세요' };
+  if(!pv || !pv.passwordEmail) return { ok:false, reason:'비밀번호가 없는 계정이에요. 먼저 비밀번호를 만들어 주세요' };
   const r = await _withRecentLogin(() => userApiMod.changePassword(pw));
   if(!r.ok) return r;
   return { ok:true, relogged: await _reloginWithPassword(String(pv.passwordEmail).split('@')[0], pw, pv.authUid) };
@@ -424,7 +424,7 @@ async function _acctMethodsRender(keepMsg){
   const gl = $e('acctMGoogleLink'); if(gl) gl.disabled = false;
   let code = m.code;
   if(!code){ try{ code = localStorage.getItem(MY_FRIEND_CODE_KEY); }catch(_){} }
-  text('acctMCode', code || '—');
+  text('acctMCode', code || '-');
   text('acctMPwState', c3 ? '비밀번호 없음' : '연결됨');
   const ps = $e('acctMPwState'); if(ps) ps.style.color = c3 ? 'var(--ink-soft)' : 'var(--win-ok,#2a7a3f)';
   show('acctMNote', c3);
@@ -477,18 +477,18 @@ function refreshAccountTab(){
       say(c3 ? '' : '서버에서 바꾸는 중이에요…', 'info');
       let r = null;
       try{ r = c3 ? await _acctCreatePassword(a) : await _acctChangePassword(a); }
-      catch(_){ r = { ok:false, reason:'오류가 났어요 — 다시 시도해 주세요' }; }
+      catch(_){ r = { ok:false, reason:'오류가 났어요. 다시 시도해 주세요' }; }
       btn.disabled = false; if(p1) p1.disabled = false; if(p2) p2.disabled = false; btn.textContent = label;
-      if(!r || !r.ok){ say(r && r.canceled ? '' : ((r && r.reason) || '실패했어요 — 다시 시도해 주세요'), 'err'); return; }
+      if(!r || !r.ok){ say(r && r.canceled ? '' : ((r && r.reason) || '실패했어요. 다시 시도해 주세요'), 'err'); return; }
       if(p1) p1.value = ''; if(p2) p2.value = '';
       if(c3){
         try{ await _acctMethodsRender(true); }catch(_){}
         say('✅ 비밀번호를 만들었어요. 이제 친구 코드 ' + (r.code || '') + ' + 비밀번호로도 로그인할 수 있어요.'
-          + (r.relogged ? '' : ' 이 PC는 다시 로그인이 필요할 수 있어요 — 앱을 다시 시작하면 로그인 화면이 나와요.'), 'ok');
+          + (r.relogged ? '' : ' 이 PC는 다시 로그인이 필요할 수 있어요. 앱을 다시 시작하면 로그인 화면이 나와요.'), 'ok');
       } else if(r.relogged){
         say('✅ 비밀번호를 바꿨어요. 다른 PC는 새 비밀번호로 다시 로그인해야 해요.', 'ok');
       } else {
-        say('✅ 비밀번호를 바꿨어요. 이 PC도 다시 로그인이 필요할 수 있어요 — 앱을 다시 시작하면 로그인 화면이 나와요.', 'ok');
+        say('✅ 비밀번호를 바꿨어요. 이 PC도 다시 로그인이 필요할 수 있어요. 앱을 다시 시작하면 로그인 화면이 나와요.', 'ok');
       }
     };
     if(btn) btn.onclick = go;
@@ -509,7 +509,7 @@ function refreshAccountTab(){
       if(!(window.companion && companion.signInWithGoogle)){ sayG('이 버전에서는 구글을 연결할 수 없어요', 'err'); return; }
       gl.disabled = true; say('구글 창을 여는 중…', 'info');
       const r = await _acctLinkGoogle();
-      if(!r.ok){ if(r.canceled) say('', 'info'); else sayG(r.reason || '구글을 연결하지 못했어요 — 다시 시도해 주세요', 'err'); gl.disabled = false; return; }
+      if(!r.ok){ if(r.canceled) say('', 'info'); else sayG(r.reason || '구글을 연결하지 못했어요. 다시 시도해 주세요', 'err'); gl.disabled = false; return; }
       try{ await _acctMethodsRender(true); }catch(_){}
       sayG('✅ 구글이 연결됐어요. 이제 구글로도 로그인할 수 있어요.', 'ok');
     };
@@ -530,7 +530,7 @@ function refreshAccountTab(){
         return;
       }
       try{ await _acctMethodsRender(true); }catch(_){}
-      sayG('✅ 구글 계정을 바꿨어요 — 다음부터 ' + googleConfirmMod.maskEmail(r.email) + ' 로 로그인해요.', 'ok');
+      sayG('✅ 구글 계정을 바꿨어요. 다음부터 ' + googleConfirmMod.maskEmail(r.email) + ' 로 로그인해요.', 'ok');
     };
   };
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind, { once:true });

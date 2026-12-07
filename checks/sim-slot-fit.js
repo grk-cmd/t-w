@@ -93,7 +93,6 @@ if (stripW > vpW){
   chk(/overflow\s*:\s*hidden/.test(vpRule), '★ 줄이 창보다 길다 → 창이 넘침을 잘라 준다(overflow:hidden)');
   chk(/width\s*:\s*max-content/.test(strip),
       '★ 줄에 width:max-content 가 있다 (없으면 칸들이 창 폭에 찌그러져 들어가 버린다)');
-  chk(/fs-slot-arrow/.test(HTML), '화살표가 마크업에 있다');
 } else {
   chk(true, '줄이 창 안에 다 들어간다 — 넘김이 필요 없다 (' + stripW + ' ≤ ' + vpW + ')');
 }

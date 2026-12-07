@@ -7,7 +7,7 @@
           윈도우 세션 종료(메인 창 query-session-end · session-end) · 중복 실행 정리(_exitNow) · 계정 재시작은 설치 안 함 · 모든 사용자 설치는 끌 때 설치 안 함 ·
           [재시작] 은 한 번만 설치 · 맥(Squirrel.Mac — 받을 때 끌 때 설치가 켜져 있으면 준비가 끝나 어떻게 꺼지든 설치)은 끌 때 설치 ·
           받아 둔 판이 있는 재시작은 «설치하고 다시 켜기» 한 번(relaunch 없음) · 앱 폴더에 못 쓰면 끌 때 설치 없음 · 리눅스는 둘 다 없음
-   ・3절: 배선 — main.js(require · 설치 목록 · 상태를 넘김 · 플랫폼 판단으로 start · 입구는 startUpdateCheck · _exitNow · relaunchApp · _relaunchFresh · before-quit) · 옛 주석 없음
+   ・3절: 설치 목록(main.js 배선 글자 찾기는 #1221 에서 걷었다 · 끌 때 설치 줄은 2절이 main.js 를 떼어 돌린다)
    ・4절: mutation test
    [실행] 저장소 루트에서 node checks/run.js sim-update-recheck */
 'use strict';
@@ -344,34 +344,11 @@ async function scene(o){
     chk(Lin.cfg.backgroundRecheck === false && Lin.updater.autoInstallOnAppQuit === false, '  윈도우 · 맥 밖(리눅스)은 둘 다 켜지 않는다');
   }
 
-  say('── 3. 배선');
+  say('── 3. 설치 목록');
   {
     const pkg = JSON.parse(SRC['package.json']);
     const files = (pkg.build && pkg.build.files) || [];
-    chk(/const \{ createUpdateRecheck, installDirWritable \} = require\('\.\/update-recheck'\);/.test(MAIN) && files.includes('update-recheck.js'), 'main.js 가 update-recheck.js 를 싣는다 · 설치 목록(package.json files)에도 — 빠지면 설치본이 켜지지 않는다');
-    chk(/const \{ createUpdatePlatform, RELAUNCH: UPDATE_RELAUNCH \} = require\('\.\/update-platform'\);/.test(MAIN) && files.includes('update-platform.js'), '  update-platform.js 도 싣는다 · 설치 목록에도');
-    chk(/const _updateRecheck = createUpdateRecheck\(\{ check: \(\) => startUpdateCheck\(\), setTimeout, clearTimeout, random: Math\.random \}\);/.test(MAIN), '  다시 확인의 입구는 startUpdateCheck 하나');
-    const suc = (MAIN.match(/function startUpdateCheck\(\)\{[\s\S]*?\n\}/) || [''])[0];
-    chk(/autoUpdater\.checkForUpdates\(\)/.test(suc) && !/process\.platform|darwin/.test(suc) && (MAIN.match(/autoUpdater\.checkForUpdates\(/g) || []).length === 1, '★ startUpdateCheck 는 플랫폼을 가르지 않고 autoUpdater 를 부른다 · checkForUpdates 는 한 곳');
-    chk(/function sendUpdateStatus\(status, extra\)\{\n  _updateRecheck\.status\(status\);/.test(MAIN), '  main 이 받은 모든 업데이트 상태를 넘긴다(받는 중 건너뜀 · 다 받으면 멈춤)');
-    chk(/\n  if\(_updatePlatform\.backgroundRecheck\) _updateRecheck\.start\(\);/.test(MAIN) && (MAIN.match(/_updateRecheck\.start\(\)/g) || []).length === 1, '★ 플랫폼 판단(update-platform.js)으로 start · 한 곳');
-    const exitNow = (MAIN.match(/function _exitNow\(\)\{[\s\S]*?\n\}/) || [''])[0];
-    chk(/^function _exitNow\(\)\{\n  try\{ _skipInstallOnQuit\(\); _updateRecheck\.stop\(\); \}catch\(_\)\{\}/.test(exitNow), '★ _exitNow 맨 앞에서 끌 때 설치를 끈다(OS 세션 종료 · 중복 실행 정리)');
-    chk(/ipcMain\.on\('companion:relaunchApp', \(\) => \{\n    _relaunchOrInstall\(\(\) => app\.quit\(\), \(\) => _quitHold\.flushThen\(\(\) => autoUpdater\.quitAndInstall\(\)\)\);\n  \}\);/.test(MAIN), '★ 계정 재시작은 _relaunchOrInstall — 끄기는 app.quit · 설치는 저장을 기다린 뒤');
-    const fresh = (MAIN.match(/function _relaunchFresh\(s\)\{[\s\S]*?\n\}/) || [''])[0];
-    chk(/_relaunchOrInstall\(_exitNow, \(\) => \{ _destroyAllWindows\(\); autoUpdater\.quitAndInstall\(\); \}\);/.test(fresh) && !/app\.relaunch\(/.test(fresh), '★ 망가진 창 다시 띄우기도 _relaunchOrInstall — 끄기는 _exitNow · 설치는 창을 먼저 없앤 뒤(멈춘 렌더러의 닫기를 기다리지 않게)');
-    chk(/function _exitNow\(\)\{[\s\S]*?\n  _destroyAllWindows\(\);\n  try\{ app\.exit\(0\); \}catch\(_\)\{\}\n\}/.test(MAIN) && /function _destroyAllWindows\(\)\{\n  try\{ BrowserWindow\.getAllWindows\(\)\.forEach\(w=>\{ try\{ if\(!w\.isDestroyed\(\)\) w\.destroy\(\); \}catch\(_\)\{\} \}\); \}catch\(_\)\{\}\n\}/.test(MAIN),
-      '  창 없애기는 _destroyAllWindows 한 곳(_exitNow 도 쓴다 · close 가 아니라 destroy)');
-    chk((MAIN.match(/app\.relaunch\(\)/g) || []).length === 1, '  app.relaunch 는 _relaunchOrInstall 한 곳에만(재시작 판단이 흩어지지 않게)');
-    chk(/\nif\(_updatePlatform\.nativeStaging\) require\('electron'\)\.autoUpdater\.on\('update-downloaded', \(\) => \{ _updateStaged = true; \}\);/.test(MAIN) && (MAIN.match(/_updateStaged = /g) || []).length === 2 && /\nlet _updateStaged = false;/.test(MAIN),
-      '★ 준비 표시는 Squirrel(electron autoUpdater)의 «준비 끝» 한 곳에서만 세운다 — electron-updater 의 «다 받음» 은 준비를 시작할 뿐이다 · 내리는 곳 없음');
-    chk(/app\.on\('before-quit', \(e\) => \{ if\(_quitHold\.beforeQuit\(e\)\) return; [^\n]*try \{ _updateRecheck\.stop\(\); \} catch \(_\) \{\} try \{ _flushLauncherPos\(\); \} catch \(_\) \{\} \}\);/.test(MAIN), '  before-quit — 붙잡기가 끝난 진짜 끄기에서 다시 확인을 멈춘다');
-    chk(/autoUpdater\.autoInstallOnAppQuit = _updatePlatform\.installOnQuit\(\);/.test(MAIN) && /writable: \(dir\) => installDirWritable\(\{ fs, path, dir, pid: process\.pid \}\),/.test(MAIN), '★ 끌 때 설치는 플랫폼 판단 · 바꿔 끼울 폴더에 쓸 수 있을 때만(update-platform.js installOnQuit)');
-    chk(/\n  mainWindow\.on\('query-session-end', \(\) => \{ _skipInstallOnQuit\(\); \}\);\n  mainWindow\.on\('session-end', \(\) => \{ _exitNow\(\); \}\);/.test(MAIN) && !/app\.on\('(?:query-)?session-end'/.test(MAIN),
-      '★ 윈도우 세션 종료는 메인 창 이벤트로 듣는다 — app 에는 session-end 가 없다(Electron 44 · 들어도 오지 않는다)');
-    chk(/const bg = _updateRecheck\.fromTick\(\); if\(!bg \|\| !_bgUpdateErrLogged\) _errorLog\.write\('ERROR', '업데이트', e\); if\(bg\) _bgUpdateErrLogged = true;/.test(MAIN), '  켜 둔 동안 다시 확인의 실패는 오류 파일에 한 번만(오프라인이면 4시간마다 쌓이지 않게)');
-    chk(/ipcMain\.on\('companion:installUpdate', \(\) => \{ _quitHold\.flushThen\(\(\) => autoUpdater\.quitAndInstall\(\)\); \}\)/.test(MAIN), '  [재시작] 은 그대로(저장을 기다린 뒤 quitAndInstall)');
-    chk(!/autoInstallOnAppQuit = false;\s*\/\/ 사용자가 명시적으로/.test(MAIN) && (MAIN.match(/autoInstallOnAppQuit\s*=(?!=)/g) || []).length === 2 && !/11-25|자동업데이트는/.test(MAIN + UR), '  옛 «autoInstallOnAppQuit=false» 줄 · 주석이 없다 · 바꾸는 곳은 설정 줄 · _skipInstallOnQuit 둘뿐');
+    chk(files.includes('update-recheck.js') && files.includes('update-platform.js'), 'update-recheck.js · update-platform.js 가 설치 목록(package.json files)에 있다(빠지면 설치본이 켜지지 않는다)');
   }
 
   say('── 4. mutation test');

@@ -6,8 +6,8 @@
    ・3절: 보내기 — 오늘 보낸 수 · 그 집에 나온 선물 · 보내기 본문은 { requestId, imageUrl, message? } 만 · 응답 모양
    ・4절: 주인 묶기 — 읽기 전 쓰기는 요청 0 · 진짜 api-client 위에서 토큰 주인이 바뀌면 요청 0 · reset 뒤 요청 0 · 남의 집 읽기는 주인을 남기지 않음
    ・5절: 오류 갈래(failOf — 진짜 api-errors.js 의 translate 로) — 안내 · 없는 선물 · 없는 사람 · 그 자리 번호 · 공통 · 409
-   ・6절: 배선 — html · smoke 순서 · firebase 를 부르지 않음
-   ・7절: mutation test
+   html 차례는 smoke.js 가 html 대로 싣고 app.js 를 돌려 본다 · Firebase 를 새로 부르면 린트 tw/no-firebase-data · tw/no-firebase-api 가 빨강.
+   ・6절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
 const fs = require('fs');
@@ -21,15 +21,12 @@ const SRC0 = {
   API: pick(['gift-api.js', 'parts/myhome/gift-api.js', 'app/parts/myhome/gift-api.js']),
   AC: pick(['api-client.js', 'parts/shared/api-client.js', 'app/parts/shared/api-client.js']),
   AE: pick(['api-errors.js', 'parts/shared/api-errors.js', 'app/parts/shared/api-errors.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwGiftApi; };
 let IMGSRC = null;   // 검사 중인 image-bytes.js 원본(mutation test 가 바꿔 끼운다)
 const imgMod = () => { const w = {}; new Function('window', 'module', IMGSRC)(w, undefined); return w.TwImageBytes; };
 const loadMod = (src) => { const mod = { exports: {} }; new Function('module', 'window', src)(mod, undefined); return mod.exports; };
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 
 const apiErr = (status, code, message) => Object.assign(new Error(message || code || String(status)), { status, code: code || '', kind: status >= 500 ? 'unavailable' : (status === 401 || status === 403) ? 'auth' : 'request' });   // api-client 와 같은 kind
 const slotsRes = (list, version) => ({ slots: list, version: version === undefined ? 3 : version });
@@ -313,21 +310,12 @@ async function judge(S){
     chk(k({ code: 'OWNER_CHANGED' }) === 'stale' && k({ code: 'NOT_RECEIVED' }) === 'stale', 'OWNER_CHANGED · NOT_RECEIVED → stale(조용히 버림)');
     chk(Object.keys(G.ERRORS).every((c) => G.ERRORS[c].notice === null), '기능 표는 번호를 정하지 않는다(번호는 그 자리가)');
   }
-
-  say('── 6. 배선');
-  {
-    const h = S.HTML, tag = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-    const i = tag('myhome/gift-api.js'), a = tag('app.js');
-    chk(i > 0 && a > i, 'html — gift-api.js 가 app.js 보다 먼저');
-    chk(/PRELOAD\.push\('gift-api\.js'\)/.test(S.SMOKE), 'smoke PRELOAD 에 gift-api.js');
-    chk(!/firebase|firebaseAPI|localStorage/.test(strip(S.API)), 'provider 는 Firebase · 로컬 저장을 부르지 않는다');
-  }
 }
 
 async function runAll(){
   const S = SRC0;
   await judge(S);
-  say('── 7. mutation test');
+  say('── 6. mutation test');
   const breaks = [
     ['보내기 본문에 이름을 실음', S.API.replace("const body = { requestId: str(o && o.requestId), imageUrl };", "const body = { requestId: str(o && o.requestId), imageUrl, fromName: o && o.fromName };"), '본문'],
     ['칸 번호를 다시 매기지 않음', S.API.replace("map((s, i) => ({ slot: i,", "map((s, i) => ({ slot: s.slot,"), '0부터'],

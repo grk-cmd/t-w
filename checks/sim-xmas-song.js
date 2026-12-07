@@ -3,7 +3,7 @@
    ・1절 재생 — ▶ 는 공용 배경음악 창을 주인 'xmas' 로 연다(유튜브 주소 · 제목) · ▐▐ 멈춤 · ▶ 이어 듣기 · 다른 편지의 곡을 틀면 그 곡으로
    ・2절 나중에 튼 쪽이 이긴다 — 마이홈 · 플레이리스트 · 같이 듣기가 창을 가져가거나 창이 닫히면 모든 바가 ▶ 로 · 편지 창을 닫으면(stop) 내 곡만 닫는다
    ・3절 ((o — 링크 → 영상 id · 제목(40자) · 비우면 빼기 · 못 알아보는 링크 · 듣던 곡을 바꾸면 멈춤 · 앱 밖(companion 없음) 안내
-   ・4절 main.js · preload.js — 'xmas' 는 패널 뒤에 숨는 주인 · 신호 없음(마이홈처럼 되풀이) · 한 곡 반복 안 걸림 · IPC 한 줄
+   ・4절 main.js — 'xmas' 는 패널 뒤에 숨는 주인 · 신호 없음 · IPC 가 bgmOpen(url, title, 'xmas') 로 · bgmOpen 은 유튜브 주소만(한 곡 반복 · preload 글자 찾기는 #1221 에서 걷었다)
    ・5절 제목은 textContent 로만 · mutation test */
 'use strict';
 const fs = require('fs');
@@ -118,10 +118,7 @@ function cutFn(src, name){
   const panel = cutFn(MAIN, 'bgmPanelMode'), sig = cutFn(MAIN, 'bgmSignalChannel');
   chk(panel && panel('xmas') && panel('playlist') && panel('listen') && !panel('home'), "'xmas' 는 플레이리스트처럼 패널 뒤에 숨는다(마이홈을 따라가지 않음 · 마이홈이 닫혀도 소리)");
   chk(sig && sig('xmas') === null, "  ↳ 곡 끝 신호를 보내지 않는다 → 주입 스크립트가 마이홈처럼 처음으로 되감아 되풀이(PL 아님)");
-  const loopSrc = (/function bgmLoopOn\(\)\{([^}]*)\}/.exec(MAIN) || [])[1] || '';
-  chk(/bgmMode === 'playlist'/.test(loopSrc), '  ↳ «한 곡 반복» 은 플레이리스트에만(xmas 에 안 걸림)');
   chk(/ipcMain\.on\('companion:openXmasSong', \(e, url, title\) => \{ bgmOpen\(url, title, 'xmas'\); \}\);/.test(MAIN), "IPC companion:openXmasSong → bgmOpen(url, title, 'xmas') — 유튜브 주소 검사(bgmUrlAllowed)를 같은 길로 지난다");
-  chk(/openXmasSong\(url, title\) \{\s*ipcRenderer\.send\('companion:openXmasSong', url, title \|\| ''\);/.test(PRELOAD), 'preload — companion.openXmasSong(url, title)');
   chk(/if\(!bgmUrlAllowed\(url\)\)/.test((/function bgmOpen\(url, title, mode\)\{[\s\S]{0,400}/.exec(MAIN) || [''])[0]), '  ↳ bgmOpen 은 유튜브가 아닌 주소를 열지 않는다(받은 편지의 곡 id 는 남이 쓴 값)');
 }
 

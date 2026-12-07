@@ -49,7 +49,7 @@ function parseCallback(search, state){
 /** 구글 오류 코드 → 사람이 읽을 한 줄 */
 function errorReason(err){
   return err === 'access_denied'
-    ? '구글이 로그인을 허용하지 않았어요 — 직접 취소했거나, 이 구글 계정(회사·학교 계정 등)이 막혀 있어요'
+    ? '구글이 로그인을 허용하지 않았어요. 직접 취소했거나, 이 구글 계정(회사·학교 계정 등)이 막혀 있어요'
     : ('구글 로그인 오류 (' + err + ')');
 }
 
@@ -191,7 +191,7 @@ function createGoogleSignIn(deps){
       return { fallback: true, reason: started.reason };
     }
     try{ await deps.openExternal(a.authUrl); }
-    catch(_){ lb.cancel(); if(current === me) current = null; return { ok: false, reason: '브라우저를 열지 못했어요 — 기본 브라우저 설정을 확인해 주세요' }; }
+    catch(_){ lb.cancel(); if(current === me) current = null; return { ok: false, reason: '브라우저를 열지 못했어요. 기본 브라우저 설정을 확인해 주세요' }; }
     let wait = null;
     try{ wait = deps.openWait(() => lb.cancel('취소')); }catch(_){ wait = null; }
     const r = await lb.result;
@@ -201,7 +201,7 @@ function createGoogleSignIn(deps){
     try{ deps.focusMain(); }catch(_){}
     if(r.ok) return deps.exchange(r.code, a.verifier);
     if(r.error){ log(errorLogText(r)); return { ok: false, reason: errorReason(r.error) }; }
-    if(r.timeout) return { ok: false, reason: '브라우저에서 로그인을 마치지 않아 멈췄어요 — 다시 시도해 주세요' };
+    if(r.timeout) return { ok: false, reason: '브라우저에서 로그인을 마치지 않아 멈췄어요. 다시 시도해 주세요' };
     return { ok: false, reason: '로그인 응답이 올바르지 않아요' };
   }
   return { run };
