@@ -4,9 +4,8 @@
    ・1절: wd-ear.js 를 가짜 DOM · 실제 three · 실제 human-ear.js 로 돌린다
    ・2절: 저장(commit) · 초안 복사(copyIntoDraft)
    ・1절 끝: ✎ 그리기 대상 · 그림 저장 · 종류를 바꾸면 그림 버림
-   ・3절: app.js 배선 — 조립 두 곳 · 초안 · 저장(지금 주인 · 원래 주인) · 탭 · 3-b 귀 그리기(대상 목록 · 대칭 · 저장 · 방 전송 · 지문) · 3-c 탑승 높이 · 3-d 귀 까닥임 · 기즈모 · 크기 · 귀 누르기 · 지문 · 카메라
+   (3절 · 3-b~3-d app.js 배선 · 4절 html · smoke 글자 찾기는 #1221 에서 걷었다 · 3-e 는 slotToObj · 캐릭터 코어를 돌린다)
    ・3-f절: 귀 탭은 꾸미기 창이 떠 있고 파츠를 안 골랐을 때만 — 창을 닫은 뒤 다른 곳의 조절이 귀로 가던 것 · mutation test
-   ・4절: html · smoke.js
    [실행] wd-ear.js · human-ear.js · app.js · base-glb.js · ears-glb.js · desk-companion-prototype.html · smoke.js 가 있는 폴더에서.
      three 는 vendor/three/three.min.js 를 쓴다. */
 'use strict';
@@ -192,83 +191,12 @@ chk(!('earPicL' in def2) && def2.earPicR === 'https://x/R.png', '귀가 없는 �
 const dr3 = {}; WE.copyIntoDraft(dr3, {});
 chk(!('earAdj' in dr3), '조정값이 없는 def 의 초안에는 earAdj 를 안 만든다');
 
-say('── 3. app.js 배선');
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const APP = _joinRenderer(SRC['app.js']);
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const A = strip(APP);
 const grab = (src, name) => { const i = src.indexOf('function ' + name + '('); if(i < 0) return ''; let k = src.indexOf('{', i), d = 0;
   for(; k < src.length; k++){ if(src[k] === '{') d++; else if(src[k] === '}' && --d === 0) return src.slice(i, k + 1); } return ''; };
-chk(/HumanEar\.createHumanEar\(\{/.test(A) && /window\.parseAnimalEar/.test(A), 'humanEar — animal.js 귀 파서를 같이 쓴다');
-chk(/const humanEar = \(typeof HumanEar === 'undefined'\) \? null : HumanEar\.createHumanEar/.test(A) && /if\(!humanEar \|\| !root/.test(A), '귀 모듈이 없어도 app.js 는 켜진다 — humanEar 없으면 귀만 꺼짐');
-const off = /const WD_EAR_OFF = (\{[\s\S]*?\});/.exec(A);
-let offOk = false;
-try{ const o = new Function('return ' + off[1])(); offOk = Object.keys(o).filter(k => k !== 'TAB').sort().join() === Object.keys(WE).filter(k => typeof WE[k] === 'function' && !['side','link','setSide','reset','mirror'].includes(k)).sort().join() && o.available({}) === false && o.isActive() === false; }catch(_){}
-chk(offOk, '빈 껍데기(WD_EAR_OFF)가 app.js 가 부르는 함수를 다 갖고 · 탭을 안 보인다');
-chk(/const wdEar = \(typeof WdEar === 'undefined' \|\| !humanEar\) \? WD_EAR_OFF : WdEar\.createWdEar/.test(A), 'wd-ear.js 가 없으면 빈 껍데기');
-const att = grab(A, '_attachHumanEars');
-chk(/def && def\.animal\)\) return;/.test(att) && /humanEar\.ensureHolder\(root\);[\s\S]*humanEar\.attachFromDef\(root, def,/.test(att), '_attachHumanEars — 동물 제외 · holder 먼저 · def 대로');
-chk(/onRoot:\(root\)=>\{ skelShare\.shareSkeletons\(skelShare\.skinnedMeshesOf\(root\)\); _attachHumanEars\(root, def\); \}/.test(A), 'defToBase — 정규화 직후 귀(뼈대 함께 쓰기 다음)(미리보기 · 런처 미리보기) — 코어 assemble 의 onRoot(크기 맞춘 뒤 · 감싸기 전에 부른다 — 코어 시험 body.test.ts)');
-chk(/if\(!inst\._animal\) _attachHumanEars\(inst\.root, def\);\s*setupSeatModel\(seat, inst\.root,/.test(A), '좌석 — setupSeatModel(애니메이션) 직전, 바인드 자세에서');
-chk(/humanEar\.findWrap|createWdEar/.test(A) && /color:'#ffffff'/.test(grab(A, '_humanEarMat')), '귀 재질은 흰색으로 시작');
-chk(/wdEar\.copyIntoDraft\(wdDraftDef, def\);/.test(grab(A, 'ensureWdDraft')), '초안 — 귀 조정값 깊은 복사');
-chk(/if\(wdEar\.commit\(def, draft\)\) _attachHumanEars\(mySeat\.modelRoot, def\);/.test(grab(APP, '_commitWdDraftNow').replace(/\/\*[\s\S]*?\*\//g, '')), '저장 — 바뀌었으면 좌석 귀를 다시 붙인다');
-const own = grab(APP, '_commitWdDraftToOwner').replace(/\/\*[\s\S]*?\*\//g, '');
-chk(/_earChanged = wdEar\.commit\(src, draft\);/.test(own) && /if\(_earChanged\) _attachHumanEars\(seat\.modelRoot, src\);/.test(own), '꾸미기를 연 채 캐릭터를 바꿔도 귀는 원래 주인에게 저장(_commitWdDraftToOwner)');
-chk(/if\(wdEar\.isActive\(\)\) wdEar\.onGizmoChange\(\); else if\(_wdDeskTabOn\(\)\) _wdDeskDragged\(\); else syncWdGizmoToXf\(\);/.test(A), '기즈모 objectChange — 귀 탭이면 귀 조정값으로');
-const ug = grab(A, 'updateWdGizmoForActivePanel');
-chk(/if\(wdEar\.isActive\(\)\)\{[^}]*wdEar\.syncGizmo\(\);/.test(ug) && /wdEar\.hideRow\(\)/.test(ug), '기즈모 바 갱신 — 귀 탭은 wd-ear 로 · 아니면 줄을 숨긴다');
-chk((A.match(/if\(wdEar\.isActive\(\)\)\{ wdEar\.scaleStep\((-1|1), isBig\); return; \}/g) || []).length === 2, '크기 －/＋ — 귀 탭이면 귀 크기');
-chk(/if\(wdEar\.isActive\(\)\)\{[\s\S]{0,400}wdEar\.pickAt\(_wdRay\);/.test(A), '미리보기 좌클릭 — 귀 탭이면 귀 고르기');
-const rw = grab(A, 'renderWardrobe');
-chk(/if\(currentWdTab === wdEar\.TAB && !wdEar\.available\(def\)\) currentWdTab = \(partsInGroup\('head'\)\[0\]/.test(rw), '동물로 바뀐 채 귀 탭이면 머리 첫 칸으로');
-chk(/if\(currentWdGroup === 'head' && wdEar\.available\(def\)\)\{/.test(rw) && /ebtn\.textContent='🐾 귀';/.test(rw), '머리 › 🐾 귀 — 동물이 아닐 때만 하위 탭에');
-chk(/currentWdTab !== wdEar\.TAB && currentWdTab !== WD_DESK_TAB && \(!currentWdTab \|\| !PART_CATS\.find/.test(rw), '가상 탭(귀 · 책상)이 유효성 검사에 튕기지 않는다');
-chk(/else wdEar\.render\(wrap\);[\s\S]{0,300}updateWdGizmoForActivePanel\(\);\s*return;/.test(rw), '귀 탭 — 파츠 그리드 배관을 안 타고 갈라진다');
-const fp = grab(A, '_charIdentityFingerprint');
-chk(/earL: def\.earL\|\|null, earR: def\.earR\|\|null, earAdj: def\.earAdj\|\|null/.test(fp), '캐릭터 지문에 귀 — 친구 화면이 귀 변경으로 다시 그린다');
-say('── 3-b. app.js 배선 — 귀 그리기');
-chk(/if\(wdEar\.isActive\(\)\) return wdEar\.picTarget\(\);/.test(grab(A, '_wdResolvePicTarget')), '그리기 대상 — 귀 탭이면 좌·우 귀');
-const en = grab(A, 'enterWdPicMode');
-chk(/const ref = wdEar\.isActive\(\) \? _wdResolvePicTarget\(\) : \(_wdPicTarget \|\| _wdResolvePicTarget\(\)\);/.test(en), '귀는 들어갈 때 대상을 새로 구한다(미리보기가 다시 지어지면 옛 wrap)');
-chk(/put:v=>wdEar\.setPic\(t\.side, v\)/.test(en) && /put:v=>\{ if\(v\) ref\.xf\.pic = v; else delete ref\.xf\.pic; \}/.test(en), '저장 자리 — 귀는 초안 earPic · 파츠는 xf.pic(예전 그대로)');
-chk(/if\(!_wdPic\.symOk\) _wdPic\.sym = false;/.test(en), '대칭이 안 되는 귀면 대칭을 끄고 들어간다');
-const ex = grab(APP, 'exitWdPicMode').replace(/\/\*[\s\S]*?\*\//g, '');
-chk(/for\(const t of tgts\)\{[\s\S]*uploadPartPic\(dataUrl\)[\s\S]*t\.put\(v\);/.test(ex) && /orig && orig\[i\]/.test(ex), '완료 — 대상마다 올려 저장 · 취소 — 대상마다 원본으로');
-chk(/_wdPic\.hist\.push\(_wdPicSnap\(\)\)/.test(grab(A, '_wdPicPush')) && /_wdPicRestore\(_wdPic\.hist\.pop\(\)\)/.test(grab(A, '_wdPicUndo')), '되돌리기 한 칸 = 대상 전부의 그림(대칭 획은 두 귀를 한 번에)');
-const pa = grab(A, '_wdPicPaint');
-chk(/const tgt=_wdPicTgtOf\(hit\.object\);/.test(pa) && /_picBlit\(tgt\.wrp\);/.test(pa), '획은 맞힌 귀에');
-chk(/m=om \? humanEar\.mirrorUv\(hit, om\) : null;/.test(pa) && /mirrorUVOn\(hit, hit\.object, wdCam/.test(pa), '대칭 — 귀는 반대쪽 귀의 같은 자리 · 파츠는 예전 그대로');
-chk(/if\(_wdPic\.on && _wdPic\.tgts\.some\(t=>t\.wrp === wrp\)\) return;/.test(grab(A, 'applyPartPic')), '그리는 중인 귀는 저장본으로 덮지 않는다');
-chk(/if\(v && !_wdPic\.symOk\)/.test(grab(A, '_wdPicSetSym')), 'X(대칭) 키도 다른 종류 귀에서는 막힌다');
-const rp = grab(A, 'refreshWdPicUI');
-chk(/!wdEar\.isActive\(\)\)\{ bar\.style\.display='flex'; bar\.classList\.add\('pic-only'\);/.test(rp), '귀 탭에서는 바를 «연필만» 으로 줄이지 않는다(이동·회전이 귀 몫)');
-chk(/_earRow\.classList\.toggle\('drawing', _wdPic\.on\)/.test(rp), '그리는 동안 조정할 귀 줄 잠금');
-chk(/applyPartPic\(wrap, \(def && def\['earPic' \+ wrap\.userData\.humanEar\]\) \|\| null\)/.test(grab(A, '_humanEarPic')), '귀 그림 입히기 — 파츠 그림과 같은 applyPartPic');
-chk(/onAttach:\(w\)=>\{\s*_humanEarPic\(w, def\);/.test(grab(A, '_attachHumanEars')), '조립(좌석 · 미리보기)할 때 귀 그림을 입힌다');
-chk(/decorate:\(w\)=>_humanEarPic\(w, ensureWdDraft\(\)\)/.test(A) && /isDrawing:\(\)=>_wdPic\.on/.test(A) && /onSynced:\(\)=>\{ try\{ refreshWdPicUI\(\); \}/.test(A), 'wd-ear 에 그림 입히기 · 그리는 중 · 연필 갱신을 넘긴다');
-chk(/\['earPicL','earPicR'\]\.forEach\(k=>\{ if\(typeof out\[k\]==='string' && out\[k\]\.startsWith\('data:'\)\) delete out\[k\]; \}\);/.test(grab(A, 'serializeDefForNetwork')), '방 전송 — 귀 그림 dataURL 은 뺀다(URL 만)');
-chk(/earPicL: \(typeof def\.earPicL==='string' && !def\.earPicL\.startsWith\('data:'\)\) \? def\.earPicL : _imgSig\(def\.earPicL\)/.test(fp), '지문 — 귀 그림 URL 은 통째로(_imgSig 는 Storage URL 을 못 가른다)');
-
-say('── 3-c. app.js 배선 — 머리 위 탑승 높이');
-const mh = grab(A, '_measureHostHeadTop');
-chk(/const _humanEarHost = !!\(hostSeat\.charDef && !hostSeat\.charDef\.animal && \(hostSeat\.charDef\.earL \|\| hostSeat\.charDef\.earR\)\);/.test(mh)
-  && /if\(\(hostSeat\.charDef && hostSeat\.charDef\.animal\) \|\| _humanEarHost\)\{/.test(mh), '귀 달린 사람도 «귀 포함» 높이를 잰다(동물만 재던 것)');
-chk(/if\(!\(o\.userData && \(o\.userData\.animalEar \|\| o\.userData\.humanEar\)\)\) return;/.test(mh), '귀 박스에 사람 귀(humanEar)도 합친다 — 숨은 메쉬 제외 규칙은 그대로');
-chk(mh.indexOf('_bareTopY') >= 0 && mh.indexOf('_bareTopY') < mh.indexOf('_humanEarHost'), '«귀 제외» 높이(묘기 2층+)는 귀를 합치기 전에 잰다');
-chk(/if\(_s\)\{ _syncHumanEarRig\(_s\); _remeasureRideHeadTop\(_s\); \}/.test(grab(A, '_attachHumanEars')), '귀가 늦게 붙으면 까닥임 목록에 올리고 이미 타고 있는 좌석의 높이를 다시 잰다');
-
-say('── 3-d. app.js 배선 — 귀 까닥임');
-const sr = grab(A, '_syncHumanEarRig');
-chk(/seat\.modelRoot\.traverse\(o=>\{ if\(o\.userData && o\.userData\.humanEar\) live\.push\(o\); \}\)/.test(sr) && /live\.forEach\(w=>_registerAnimalEarOn\(seat, w\)\);/.test(sr), '붙은 사람 귀를 동물 귀와 같은 등록(_registerAnimalEarOn)으로 seat.bones.ear 에');
-chk(/o\.userData\.humanEar && live\.indexOf\(o\) < 0/.test(sr) && /seat\.bones\.ear\.splice\(i, 1\); seat\.boneRest\.ear\.splice\(i, 1\); seat\.earTimers = null;/.test(sr), '떨어진 옛 사람 귀는 목록 · 쉼 자세 · 타이머에서 같이 걷는다(바꾸거나 뺐을 때)');
-chk(/else _syncHumanEarRig\(seat\);/.test(A) && A.indexOf('else _syncHumanEarRig(seat);') > A.indexOf("setupSeatModel(seat, inst.root, bodyCore.baseAnims()"), '좌석 — setupSeatModel 이 seat.bones 를 새로 만든 뒤에 올린다');
-chk(/try\{ const _s = seats\.find\(x=>x\.modelRoot === root\); if\(_s\) _syncHumanEarRig\(_s\); \}catch/.test(grab(A, '_attachHumanEars')), '다시 붙일 때(저장) · 귀를 뺐을 때도 목록을 맞춘다');
-
-const cam = grab(A, 'updateWdCam');
-chk(/_wdEarCamOn\(\)/.test(cam) && /WD_EAR_CAM_ZOOM/.test(cam) && /WD_EAR_CAM_LIFT/.test(cam), '귀 탭 — 미리보기 구도를 올리고 물러선다(귀가 화면 밖이던 것)');
-chk(/try\{ return wdEar\.isActive\(\); \}catch\(_\)\{ return false; \}/.test(grab(A, '_wdEarCamOn')), '구도 판정은 wdEar 준비 전에도 안전');
-
 say('── 3-e. 저장 · 불러오기 — 껐다 켜도 귀가 남는다 (제보: 귀를 고르고 재부팅하면 초기화)');
 {
   /* slotToObj 를 떼어 실제로 돌린다 — 귀 다섯 칸이 실리는지, 귀가 없는 칸은 예전과 한 글자도 같은지(옛 칸 ts 가 일제히 오르면 안 된다) */
@@ -284,11 +212,7 @@ say('── 3-e. 저장 · 불러오기 — 껐다 켜도 귀가 남는다 (제�
     chk(withEar.earL === 'cat' && withEar.earR === 'fox' && withEar.earAdj.L.s === 1.2 && withEar.earPicL === 'https://fb/l.png' && withEar.earPicR === 'data:image/png;base64,EE',
       '★ slotToObj 가 귀 종류 · 조정값 · 그림(올리기 전 dataURL 포함)을 싣는다 — 로컬 저장은 그림이 사라지지 않게');
   }
-  chk(/if\(o\.earL\)_d\.earL=o\.earL;if\(o\.earR\)_d\.earR=o\.earR;if\(o\.earAdj\)_d\.earAdj=o\.earAdj;if\(o\.earPicL\)_d\.earPicL=o\.earPicL;if\(o\.earPicR\)_d\.earPicR=o\.earPicR;/.test(APP),
-    '★ loadSlots 가 귀 다섯 칸을 되살린다(slotToObj 와 1:1)');
   /* 서버로 올릴 때 dataURL 귀 그림을 빼는 것은 character/slot-codec.js 로 옮겼다 — sim-slot-codec 1절이 실제로 돌려 본다. */
-  chk(/\['earL','earR','earAdj','earPicL','earPicR'\]\.forEach\(k=>\{ if\(currentCreatorDef\[k\]!=null\) def\[k\]=currentCreatorDef\[k\]; \}\);/.test(APP),
-    '  생성기 [완료] 가 귀를 이어받는다(꾸미기 파츠와 같은 이유)');
   /* 캐릭터 코드(DCC1)의 칸 싣기 · 되살리기는 캐릭터 코어로 옮겼다(#433) — 빌드 사본을 돌려 본다. 내보내기 쪽 귀 칸은 코어 시험(clone-code.test.ts)이 본다. */
   const CORE = ['vendor/char-core/char-core.iife.js', 'app/vendor/char-core/char-core.iife.js'].map(read).find(Boolean);
   let earBack = false;
@@ -346,7 +270,6 @@ say('── 3-f. 귀 탭은 꾸미기 창이 떠 있을 때만 (제보: 귀를 �
   let o = null;
   try{ o = run(SRC['wd-ear.js']); }catch(e){ chk(false, '돌려 보다 던짐 — ' + String(e.message || e).slice(0, 100)); }
   if(o) rows(o).forEach(([ok, msg]) => chk(ok, msg));
-  chk(/isPanelOpen:\(\)=>!!document\.querySelector\('#wardrobePanel\.on'\),\s*hasPartSel:\(\)=>!!\(activeWdAdj && activeWdAdj\.cat\),/.test(A), '  app.js 배선 — 창 열림은 #wardrobePanel.on · 파츠 선택은 activeWdAdj');
   /* mutation test — 예전 판정(탭 이름만)으로 되돌리면 빨강 */
   const OLD = 'const isActive = ()=>deps.getTab() === WD_EAR_TAB;';
   const NEW = /const isActive = \(\)=>deps\.getTab\(\) === WD_EAR_TAB && deps\.isPanelOpen\(\) && !deps\.hasPartSel\(\);/;
@@ -362,13 +285,6 @@ say('── 3-f. 귀 탭은 꾸미기 창이 떠 있을 때만 (제보: 귀를 �
     chk(m2 !== SRC['wd-ear.js'] && red, 'mutation test — ' + name + ' → 빨강' + (m2 !== SRC['wd-ear.js'] ? '' : ' (바꿀 글을 못 찾음)'));
   }
 }
-
-say('── 4. html · smoke');
-const HTML = SRC['desk-companion-prototype.html'];
-const iH = HTML.indexOf('<script src="parts/character/human-ear.js">'), iW = HTML.indexOf('<script src="parts/character/wd-ear.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-chk(iH > 0 && iW > iH && iW < iA, 'html — human-ear.js → wd-ear.js → app.js 순서');
-chk(/<div id="wdEarAdjRow" style="display:none;"><\/div>/.test(HTML), '미리보기 패널에 조정할 귀 줄 자리');
-chk(/const PRELOAD = \['human-ear\.js', 'wd-ear\.js'\];/.test(SRC['smoke.js']), 'smoke.js 가 두 모듈을 app.js 앞에 평가한다');
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

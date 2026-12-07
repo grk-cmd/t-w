@@ -50,7 +50,7 @@ function tryEnterAdmin(){
       line.style.whiteSpace = 'pre-line';
       line.style.color = 'var(--ink-soft)';
     } else {
-      line.textContent = '⚠ 로그인 안 됨 — 프로그램 설정 › 내 계정에서 구글 로그인이 필요해요';
+      line.textContent = '⚠ 로그인 안 됨: 프로그램 설정 › 내 계정에서 구글 로그인이 필요해요';
       line.style.whiteSpace = '';
       line.style.color = 'var(--win-error)';
     }
@@ -101,7 +101,7 @@ async function _submitAdminPass(){
       setIsAdmin(true);
       document.body.classList.add('admin');
       if(window.companion && companion.setAdminMode) companion.setAdminMode(true);
-      toast('관리자 모드 ON — Ctrl+E로 종료');
+      toast('관리자 모드 ON: Ctrl+E로 종료');
       refreshAdminVisibility();
       overlay.classList.remove('on'); overlay.style.display='none';
     } else {

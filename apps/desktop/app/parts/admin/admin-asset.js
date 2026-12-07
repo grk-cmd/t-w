@@ -45,7 +45,7 @@ document.getElementById('assetGenSave').onclick=()=>{
   const blob=new Blob([v],{type:'text/plain'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nm+'_코드.txt';
   document.body.appendChild(a); a.click(); a.remove();
-  toast('파일로 저장했어요 — 채팅보다 파일 전달을 추천해요');
+  toast('파일로 저장했어요. 채팅보다 파일 전달을 추천해요');
 };
 
 const commGenOverlay=document.getElementById('commGenOverlay');
@@ -87,7 +87,7 @@ document.getElementById('commGenSave').onclick=()=>{
   const blob=new Blob([v],{type:'text/plain'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nm+'_코드.txt';
   document.body.appendChild(a); a.click(); a.remove();
-  toast('파일로 저장했어요 — 채팅보다 파일 전달을 추천해요');
+  toast('파일로 저장했어요. 채팅보다 파일 전달을 추천해요');
 };
 
 /* --- 풀 GLB: 암호화 / 불러오기 --- */

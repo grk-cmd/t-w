@@ -439,7 +439,7 @@ function _setChatMinimized(on){
     win.classList.remove('min');
     if(_chatPreMinH) win.style.height=_chatPreMinH;
     _chatPreMinH = null; _chatMinSinceKey = null;
-    if(btn){ btn.textContent='－'; btn.title='최소화 — 입력칸만 남기기'; }
+    if(btn){ btn.textContent='－'; btn.title='최소화: 입력칸만 남기기'; }
     _setChatBadge(0);
     _renderChatLog(_chatLogCache());           // 접혀 있는 동안 쌓인 것까지 그리고 맨 아래로
     _saveChatWinPos();
@@ -769,12 +769,12 @@ function _chatTabsRender(){
   const h = [];
   if(chatNotice.available()){
     const nn = chatNotice.count();
-    h.push('<span class="ct-tab ct-notice' + (noticeOn ? ' on' : '') + '" data-tab="notice" title="#공지 — 시크릿룸 공지"><span class="ct-name">#공지</span>' + (nn ? '<span class="ct-n">' + Number(nn) + '</span>' : '') + '</span>');
+    h.push('<span class="ct-tab ct-notice' + (noticeOn ? ' on' : '') + '" data-tab="notice" title="#공지: 시크릿룸 공지"><span class="ct-name">#공지</span>' + (nn ? '<span class="ct-n">' + Number(nn) + '</span>' : '') + '</span>');
   }
   /* 📊 #집중 — #공지 다음. 숫자 없는 보기 탭(집중 기록은 탭을 열어야 읽는다) */
   const focusOn = chatFocus.isActive();
   if(chatFocus.available()){
-    h.push('<span class="ct-tab ct-focus' + (focusOn ? ' on' : '') + '" data-tab="focus" title="#집중 — 방 전체 집중 기록"><span class="ct-name">#집중</span></span>');
+    h.push('<span class="ct-tab ct-focus' + (focusOn ? ' on' : '') + '" data-tab="focus" title="#집중: 방 전체 집중 기록"><span class="ct-name">#집중</span></span>');
   }
   tabs.forEach(t => {
     if(_chatTabEdit && _chatTabEdit.mode === 'rename' && _chatTabEdit.id === t.id){ h.push(_chatTabEditHtml(t.name)); return; }
@@ -807,7 +807,7 @@ async function _chatTabEditSubmit(){
     r = await _chatTabAdd(room, c.name);
   }else r = await _chatTabRename(room, edit.id, c.name);
   _chatTabEdit = null;
-  if(!(r && r.ok)){ toast((r && r.reason) || '바꾸지 못했어요 — 네트워크를 확인해 주세요'); _chatTabsRender(); return; }
+  if(!(r && r.ok)){ toast((r && r.reason) || '바꾸지 못했어요. 네트워크를 확인해 주세요'); _chatTabsRender(); return; }
   if(edit.mode === 'add' && r.id){
     // 메타가 리스너로 오기 전이라도 바로 그 탭으로 — 캐시에 먼저 넣어 둔다
     try{ const m = window._roomMetaCache = Object.assign({}, window._roomMetaCache || {}); m.tabs = Object.assign({ [r.id]: { name: c.name, ts: Date.now() } }, m.tabs || {}); }catch(_){}   // 이미 온 값(서버 방은 meta 가 먼저 온다)이 이긴다
@@ -843,7 +843,7 @@ function _chatTabMenu(id){
     { label:'이름 바꾸기', run: () => { _chatTabEdit = { mode:'rename', id }; _chatTabsRender(); } },
     { label:'삭제', danger:true, run: async () => {
         const r = await _chatTabDelete(_chatRoomCode(), id);
-        if(!(r && r.ok)) toast('지우지 못했어요 — 네트워크를 확인해 주세요');
+        if(!(r && r.ok)) toast('지우지 못했어요. 네트워크를 확인해 주세요');
         else toast('🗑 #' + name + ' 채널을 지웠어요');
       } },
     { label:'취소' },
@@ -933,7 +933,7 @@ function _renderChatLog(list){
   /* 🔇 잠겨 있으면 목록 끝에 안내줄 — 서버 기록이 아니라 **화면에만** 그린다.
      기록으로 남기면 껐다 켤 때마다 대화 사이에 줄이 쌓이고, 나중에 들어온 사람에게는
      이미 지난 안내가 대화처럼 보인다. 지금 상태는 토글 글자와 입력칸 안내가 이미 말한다. */
-  if(_chatOffOn()) html.push('<div class="cm-row" style="text-align:center;color:#7a2718;">— 방장이 채팅을 껐어요 —</div>');
+  if(_chatOffOn()) html.push('<div class="cm-row" style="text-align:center;color:#7a2718;">방장이 채팅을 껐어요</div>');
   box.innerHTML = html.join('');
   if(_chatHistFail){ const rb = box.querySelector('[data-hist-retry]'); if(rb) rb.onclick = _chatRetryHistory; }
   // 연 직후 첫 렌더에서는 맨 아래가 아니라 구분선이 화면 위쪽에 오도록 맞춘다(안 읽은 것부터 읽게).
@@ -1110,8 +1110,8 @@ const CHAT_OUT_MAX = 1200;
 /* 서버가 줄을 거절한 까닭(chatSay error code) → 안내. 그 밖은 «전송에 실패했어요» */
 const CHAT_SAY_REFUSED = Object.freeze({
   CHAT_TOO_FAST: '⏳ 조금 천천히 보내주세요',
-  CHAT_OFF: '🔇 방장이 채팅을 껐어요 — 😊 🎲 💣 와 /80 · /150 은 쓸 수 있어요',
-  CHAT_TEXT_INVALID: '보낼 수 없는 글이에요 — 너무 길거나 비어 있어요',
+  CHAT_OFF: '🔇 방장이 채팅을 껐어요. 😊 🎲 💣 와 /80 · /150 은 쓸 수 있어요',
+  CHAT_TEXT_INVALID: '보낼 수 없는 글이에요. 너무 길거나 비어 있어요',
 });
 let _chatSameText='', _chatSameCount=0, _chatSameAt=0;
 /* 같은 이모티콘이 연달아 몇 개 붙었는가 — 사이에 글자가 하나라도 있으면 연속이 끊긴다.
@@ -1189,7 +1189,7 @@ function _sendChatWindowMsg(){
        `(?:de)?emoji` 로 쓰면 'deemoji' 를 찾게 되어 기본 이모티콘이 통째로 안 걸린다. */
     const bare = String(outText).replace(/\[d?emoji:[^\]]*\]/g, '').trim();
     if(bare){
-      toast('🔇 방장이 채팅을 껐어요 — 😊 🎲 💣 와 /80 · /150 은 쓸 수 있어요');
+      toast('🔇 방장이 채팅을 껐어요. 😊 🎲 💣 와 /80 · /150 은 쓸 수 있어요');
       inp.value = text;
       return;
     }
@@ -1232,7 +1232,7 @@ function _saveChatLog(){
   // 🚪 입장 이전 대화는 파일로도 안 나간다 — 화면에서 가려놓고 저장 버튼 한 번으로 다 보이면 의미가 없다.
   //    ⚠️ [지우기]로 접은 것은 그대로 저장된다(예전 동작 유지 — 그건 내가 잠시 접어둔 것뿐이다).
   const lines=_chatSinceJoin(_chatLogCache()).map(m => `${TwPersonName.shown(m.name)} : ${m.text||''}`);
-  const header=`대화 기록 — ${room}\n저장 시각: ${new Date().toLocaleString()}\n${'='.repeat(30)}\n`;
+  const header=`대화 기록 · ${room}\n저장 시각: ${new Date().toLocaleString()}\n${'='.repeat(30)}\n`;
   const blob=new Blob([header+lines.join('\n')], {type:'text/plain;charset=utf-8'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
@@ -1280,7 +1280,7 @@ function _renderEmojiPanel(){
   }
   // ＋ 새 이모티콘 등록 — 기존 등록 흐름(빈 슬롯 → 파일 → 명령어 → 저장) 그대로 재사용
   html += _emojiLoadFailed
-    ? `<button class="emoji-add-btn" data-add="1" title="내 이모티콘을 못 불러왔어요 — 눌러서 다시 시도">↻</button>`
+    ? `<button class="emoji-add-btn" data-add="1" title="내 이모티콘을 못 불러왔어요. 눌러서 다시 시도">↻</button>`
     : `<button class="emoji-add-btn" data-add="1" title="내 이모티콘 등록 (최대 ${EMOJI_SLOTS}개)">＋</button>`;
   grid.innerHTML=html;
 }

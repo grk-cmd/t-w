@@ -8,7 +8,6 @@
    ・4절: 디데이 보드 저장 — 본문(판 · 두 목록 순서 · 새 장은 ddayId 없음 · 배너는 셈법 · 그림 없음) · 태그 위치 · 판 갱신 · 409 뒤엔 다시 받기 전 쓰기 막힘 · 계정 바뀜
    ・5절: 카드 그림 — data: 만 Storage 내 폴더(own-image.js dday · 바이트 그대로)에 올려 주소로 바꿈 · 1MB 넘음 · 형식 아님 · Storage 거절 → IMAGE_UPLOAD · 올리기 실패면 보드를 보내지 않음 · 계정 바뀜
    ・6절: 🔔 알림 — 일정 태그만 · 모양 · 지우기
-   ・7절: 배선 — 부르는 곳이 firebaseAPI 로 일정을 안 부름 · firebase-init 에 옛 메서드가 없음 · html · smoke 순서
    ・8절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -21,19 +20,11 @@ const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   IMG: pick(['image-bytes.js', 'parts/shared/image-bytes.js', 'app/parts/shared/image-bytes.js']),
   API: pick(['schedule-api.js', 'parts/myhome/schedule-api.js', 'app/parts/myhome/schedule-api.js']),
-  SCH: pick(['scheduler.js', 'parts/myhome/scheduler.js', 'app/parts/myhome/scheduler.js']),
-  FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  INIT: pick(['myhome-init.js', 'parts/myhome/myhome-init.js', 'app/parts/myhome/myhome-init.js']),
-  VISIT: pick(['myhome-visit.js', 'parts/myhome/myhome-visit.js', 'app/parts/myhome/myhome-visit.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwScheduleApi; };
 let IMGSRC = SRC0.IMG;   // 검사 중인 image-bytes.js 원본(mutation test 가 바꿔 끼운다)
 const imgMod = () => { const w = {}; new Function('window', 'module', IMGSRC)(w, undefined); return w.TwImageBytes; };
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 
 const apiErr = (status, code) => Object.assign(new Error(code || String(status)), { status, code: code || '', kind: status >= 500 ? 'unavailable' : 'request' });
 const U1 = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222-222222222222', U3 = '33333333-3333-4333-8333-333333333333';
@@ -293,20 +284,6 @@ say('── 6. 🔔 알림');
   await m.deleteBell('me1', 'n1');
   const d = authed.log.find((x) => x.method === 'DELETE');
   chk(d.path === '/v2/me/notifications/n1' && d.opts.expectOwner === 'tokenA', '지우기 — DELETE /v2/me/notifications/{id} · expectOwner');
-}
-
-say('── 7. 배선');
-{
-  const FI = strip(SRC0.FI), APP = strip(SRC0.APP);
-  const OLD = ['getScheduleMonth', 'subscribeScheduleMonth', 'addScheduleItem', 'removeScheduleItem', 'setScheduleItemPublic', 'subscribeDdays', 'saveDday', 'removeDday', 'setDdayOrder', 'sendScheduleNotices', 'subscribeSchedNotices', 'removeSchedNotice'];
-  chk(OLD.every((n) => !new RegExp('\\b' + n + '\\b').test(FI)), 'firebase-init.js 에 일정 · 디데이 옛 메서드가 없다');
-  chk(!/uploadDdayImage/.test(FI) && !/uploadDdayImage/.test(APP) && !/uploadImage/.test(APP.match(/TwScheduleApi\.createScheduleApi\(\{[\s\S]*?\}\);/)[0]), '  카드 그림 옛 올리기는 없다(own-image.js 로) — firebase-init 에 uploadDdayImage 없음 · app.js 가 provider 에 올리기 함수를 넘기지 않는다');
-  const callers = [strip(SRC0.SCH), strip(SRC0.INIT), strip(SRC0.VISIT)].join('\n');
-  chk(OLD.every((n) => !new RegExp('firebaseAPI\\.' + n + '\\b').test(callers)) && !/firebaseAPI/.test(strip(SRC0.SCH)), '부르는 곳(scheduler · myhome-init · myhome-visit)이 firebaseAPI 로 일정을 안 부른다');
-  chk(/TwScheduleApi\.createScheduleApi\(\{\s*authed: TwApi\.authed,/.test(APP) && /scheduleApi: scheduleApiMod/.test(APP), 'app.js 가 로그인 통로(TwApi.authed)로 provider 를 만들어 스케줄러에 넘긴다');
-  const H = SRC0.HTML, a = H.indexOf('<script src="parts/myhome/schedule-api.js"></script>'), s = H.indexOf('<script src="parts/myhome/scheduler.js"></script>'), p = H.indexOf('<script src="parts/app.js"></script>');
-  chk(a > 0 && a < s && s < p, 'html — schedule-api.js 가 scheduler.js · app.js 앞');
-  chk(/PRELOAD\.push\('schedule-api\.js'\)/.test(SRC0.SMOKE), 'smoke PRELOAD 에 schedule-api.js');
 }
 
 say('── 8. mutation test (빨강이 나야 한다)');

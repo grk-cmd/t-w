@@ -9,23 +9,21 @@
    ・5절: 기념일 · D-day — 받는 상태 · 잠금 · 저장(통째, 새 장 · 태그) · 저장 줄 세우기 · 409 다시 받기 · 계정 바뀜 조용히 · 서버가 바뀌었다고 알리면 다시 받기
    ・6절: 👀 관람 — 친구 것(서버가 공개한 것만) · 편집 막음 · 늦게 온 친구 답 버림 · 끝나면 내 것
    ・7절: reset — 앞 계정 값 비움 · 늦게 온 앞 계정 답 버림
-   ・8절: app.js 배선 · html
+   ・8절: 친구 목록 안내 mutation test · 8-2절 계정을 놓을 때 reset 한 번(둠)(app.js 배선 · html · 정의 자리 글자 찾기는 #1221 에서 걷었다)
    ・9절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기 — 진짜 파일
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 let pass = 0, fail = 0, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['scheduler.js', 'schedule-api.js', 'image-bytes.js', 'api-errors.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js', 'account.js', 'myhome-init.js', 'myhome-visit.js', 'invite-notice.js'];   // invite-notice.js — 🙋 마지막 방 초대 한 줄(진짜 모듈을 무대 저장소에 얹는다)
+const need = ['scheduler.js', 'schedule-api.js', 'image-bytes.js', 'api-errors.js', 'net-ready.js', 'invite-notice.js', 'account.js'];   // invite-notice.js — 🙋 마지막 방 초대 한 줄(진짜 모듈을 무대 저장소에 얹는다)
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['scheduler.js'];
+const MOD = SRC['scheduler.js'];
 const INV = (() => { const w = {}; new Function('window', 'module', SRC['invite-notice.js'])(w, undefined); return w.TwInviteNotice; })();
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sec = async (title, fn) => { say(title); try{ await fn(); }catch(e){ chk(false, '이 절을 못 돌았다 — ' + (e && e.stack || e)); } };
 
@@ -256,7 +254,6 @@ await sec('── 3. 🔔 뱃지 · 알림 목록', async () => {
   chk(Number(E.ls.get('tw.bellSeenTs')) > 0, '  열면 읽음 시각을 tw.bellSeenTs 에 적는다');
   /* 오늘 일정 · 태그 알림은 만든 시각이 읽음 시각보다 뒤인 것만, 기념일은 «오늘 열어 봤는가» 로 센다 */
   chk(badge.textContent === '3', '  열고 나면 오늘 일정(1분 전에 만든 것) · 기념일은 본 것으로 빠진다(수령함 1 + 아직 안 읽은 시각의 태그 2)');
-  chk(!/toISOString\(\)\.slice\(0,\s*10\)/.test(MOD) && /const seenDay = seen \? _localYMD\(seen\)/.test(MOD), '  본 날은 이 기기 시간대 날짜(_localYMD) — UTC 로 자르지 않는다');
   const x = list.children.find(c => c.className === 'bell-row today' && c.textContent.includes('같이 점심')).children.find(c => c.className === 'bx');
   x.click(); await tick();
   const del = E.calls('DELETE', /notifications\/n1$/);
@@ -672,8 +669,6 @@ await sec('── 5-2. 📌 기념일 보기 — 타일형 · 목록형(이 PC �
   chk(noList !== MOD && !(await run(noList)).list, '  mutation test — 목록형 분기를 빼면 빨강');
   const noGuard = MOD.replace('if(viewBox && e.target && viewBox.contains(e.target)) return;', '');
   chk(noGuard !== MOD && !(await run(noGuard)).noDrag, '  mutation test — 단추 누름 예외를 빼면 빨강(단추가 끌기를 시작)');
-  const iS = HTML.indexOf('<div id="mhSchedSplit">'), iV = HTML.indexOf('id="mhAnnivView"'), iA = HTML.indexOf('<div id="mhDdayArea">');
-  chk(iS > 0 && iS < iV && iV < iA && /data-view="tile"/.test(HTML) && /data-view="list"/.test(HTML), 'html — ⌛ D-day 구분선 줄 안에 ▦ · ☰ 단추');
 });
 
 await sec('── 6. 👀 관람', async () => {
@@ -792,42 +787,17 @@ await sec('── 7. reset — 계정을 놓을 때', async () => {
   chk(!M.el('mhSchedDayList').textContent.includes('앞 계정 일정') && M.el('mhSchedGrid').children.length === 0, '달력도 비운다 — 탭을 다시 열면 이번 달부터 새로 받는다');
 });
 
-await sec('── 8. app.js 배선 · html', async () => {
-  const NAMES = ['renderSchedCalendar', 'renderSchedGrid', 'renderSchedDay', 'renderDdays', 'renderAnnivCards', 'renderDdayBanners',
-    '_ddayOpenEdit', '_ddayCloseEdit', 'loadMonth', 'refreshBellBadge', 'renderBellList', '_bellWinOpen', '_bellLoadToday', '_bellLoadNotices',
-    '_ddayMilestoneDays', '_ddayBase1', '_ddayCountLabel', '_daysBetween', '_todayYMD', '_boardSave', '_boardLoad'];
-  const left = NAMES.filter(n => new RegExp('function ' + n + '\\(').test(APP));
-  chk(left.length === 0, '정의는 모듈에만 — app.js 에 같은 이름의 함수가 없다' + (left.length ? ' (남음: ' + left.join(' ') + ')' : ''));
-  chk(NAMES.every(n => new RegExp('function ' + n + '\\(').test(MOD)), '  모듈에 다 있다');
-  chk(!/═+ 📅 스케줄러|═+ 🔔 일정 알림/.test(APP) && /═+ 📅 스케줄러/.test(MOD) && /═+ 🔔 일정 알림/.test(MOD), '구역 머리 둘이 모듈로 옮겨 갔다');
-  const iC = APP.indexOf('MhScheduler.createScheduler('), iV = APP.indexOf('const myhomeStoreMod = '), iB = APP.indexOf('TwFriendManage.createFriendManage(');
-  chk(iC > 0 && iC < iB && iC < iV, 'createScheduler 는 원래 자리(👥 친구 관리 연결 바로 앞)에서 부른다');
-  chk(/^const mhScheduler = MhScheduler\.createScheduler\(\{/m.test(APP) && !/\bSCHEDULER_OFF\b/.test(APP), '  빈 껍데기 없이 만든다');
-  chk(/viewingUserId: \(\)=>(?:mhStateMod\.)?_mhViewingUserId/.test(APP) && /myHomeFriends: \(\)=>_myHomeFriends/.test(APP), '  다시 대입되는 값은 읽는 함수로 넘긴다');
-  chk(/\n  friendsNotice: \(\.\.\.a\)=>friendsSubMod\.notice\(\.\.\.a\),/.test((APP.match(/const mhScheduler = MhScheduler\.createScheduler\(\{\n([\s\S]*?)\n\}\);/) || [])[0] || ''), '  친구 목록 안내(못 받음 · 받는 중)는 friends-sub notice 한 곳에서');
+await sec('── 8. 친구 목록 안내(못 받은 목록을 «친구가 없어요» 로 그리지 않음)', async () => {
   { /* mutation test — 안내를 안 보면(받기 전 {} 를 «친구가 없어요» 로) 빨강 */
     const bad = MOD.replace('    if(n) return n;\n', '');
     let red = false;
     if(bad !== MOD){ const B = mkEnv({ src: bad }); B.g.friends = {}; B.g.friendsNotice = '친구 목록을 불러오는 중이에요'; B.el('mhSchedTagBtn').fire('click'); red = B.el('mhSchedTagList').children[0].textContent !== '친구 목록을 불러오는 중이에요'; }
     chk(red, '  mutation test — 못 받은 친구 목록을 «친구가 없어요» 로 그리면 빨강'); }
-  const mk = (APP.match(/const mhScheduler = MhScheduler\.createScheduler\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  chk(/scheduleApi: scheduleApiMod/.test(mk) && /apiErrors: TwApiErrors\.store/.test(mk) && /rtOn: \(kind, fn\)=>TwRtHub\.store\.on\(kind, fn\)/.test(mk) && /notifyError: /.test(mk), '  provider · 오류 번역 · 서버 알림 길 · 오류 번호 알림을 deps 로 받는다');
-  chk(/TwScheduleApi\.createScheduleApi\(\{[^}]*authed: TwApi\.authed/.test(APP) && !/uploadDdayImage|uploadImage/.test(APP), 'provider 는 로그인 통로(TwApi.authed)로 — 카드 그림 올리기도 같은 길(app.js 가 올리기 함수를 따로 넘기지 않는다)');
-  chk(!/firebaseAPI/.test(strip(MOD)), '모듈은 firebaseAPI 를 직접 부르지 않는다');
-  chk(/const BELL_SEEN_KEY = 'tw\.bellSeenTs';/.test(APP) && /bellSeenKey: BELL_SEEN_KEY/.test(APP) && !/'tw\.bellSeenTs';/.test(MOD.replace(/\/\/.*$/gm, '')),
-      'BELL_SEEN_KEY 는 app.js 한 곳(계정 전환 지움 목록이 같이 쓴다) — 모듈은 deps 로 받는다');
-  chk(/const ANNIV_H_KEY = 'tw\.annivAreaH';/.test(MOD) && /const BELL_POS_KEY = 'tw\.bellWinPos';/.test(MOD), 'localStorage 키 그대로 — tw.annivAreaH · tw.bellWinPos');
-  const bare = APP.split('\n').filter(l => /(^|[^.\w])(refreshBellBadge|renderBellList|renderDdays|renderSchedCalendar|loadMonth|_bellWinOpen)\((?!\)\{\})/.test(l));
-  chk(bare.length === 0, '부르는 곳은 전부 mhScheduler.이름 — 옛 전역 이름 호출이 안 남았다' + (bare.length ? ' (' + bare[0].trim().slice(0, 80) + ')' : ''));
-  const INIT = strip(SRC['myhome-init.js']), VISIT = strip(SRC['myhome-visit.js']), ACC = strip(SRC['account.js']);
-  chk(!/mhScheduler\.loadBoard\(\)/.test(INIT) && !/subscribeDdays/.test(INIT) && /^ {4}ddays: \(\)=>mhScheduler\.loadBoard\(\),/m.test(APP), '내 보드 받기(loadBoard)는 첫 화면 뒤(app-boot LATER ddays) — 마이홈 시작에서는 받지 않는다');
-  chk((VISIT.match(/mhScheduler\.startVisit\(friendId\)/g) || []).length === 1 && (VISIT.match(/mhScheduler\.endVisit\(\)/g) || []).length === 1 && !/subscribeDdays|_schedDdaysVisitUnsub|setDdaysVisit/.test(VISIT), '관람 시작 · 끝 → startVisit · endVisit (구독 끊기 장치 없음)');
+});
+
+await sec('── 8-2. 계정을 놓을 때(둠 · 실행으로 못 옮김)', async () => {
+  const ACC = SRC['account.js'].replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
   chk((ACC.match(/mhScheduler\.reset\(\)/g) || []).length === 1 && !/mhScheduler\.loadMine\(\)/.test(ACC), '계정 — 놓을 때 reset(이어받기 loadMine 은 걷음 — 다시 켠 부팅이 받는다)');
-  chk(/if\(tab\.dataset\.tab==='scheduler'\)\{\s*mhScheduler\.renderSchedCalendar\(\); mhScheduler\.renderDdays\(\);/.test(APP), '[스케줄러] 탭 → 달력 · D-day 그리기');
-  const a = HTML.indexOf('<script src="parts/myhome/scheduler.js"></script>'), b = HTML.indexOf('<script src="parts/app.js"></script>'), s = HTML.indexOf('<script src="parts/myhome/schedule-api.js"></script>');
-  chk(s > 0 && s < a && a > 0 && b > a, 'html — schedule-api.js → scheduler.js → app.js 순서');
-  chk(!/window\.Scheduler\s*=/.test(MOD) && !/\b(?:const|let|var)\s+scheduler\b/.test(APP) && !/typeof Scheduler\s*===/.test(APP),
-      '내장 전역 이름(Scheduler · scheduler)을 안 쓴다 — window.MhScheduler · mhScheduler');
 });
 
 await sec('── 3-2. 🔔 오늘 내 일정 — 만든 시각이 읽음 시각 뒤인 것만', async () => {

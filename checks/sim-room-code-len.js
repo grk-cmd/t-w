@@ -4,7 +4,8 @@
    ・1절: doJoinRoom · doJoinSecretRoom 을 떼어 실제로 돌린다 — 4자리 · 접두어 붙여넣기 · 별표 시크릿 · 빈 칸(랜덤)은 그대로,
           1~3자 · 5자는 안내만 하고 방에 안 간다 · 로비 모달 칸(randomOnEmpty: false)은 빈 칸이면 안내만(랜덤은 [빠른시작])
    ・1-1절: 입장 중 막기 — 로비 카드(joinRoom) · 코드 칸 · 시크릿룸 칸 · 랜덤 참여가 깃발 하나를 같이 본다 · 막힌 누름은 안내 토스트 · 던져도 풀린다
-   ・2절: mutation test — 길이 검사를 빼면 빨강
+   ・1-2절: 로비 모달 칸 연결 · 배선 글을 가짜 문서 위에서 돌려 [입장] · Enter 가 randomOnEmpty: false 를 넘기는지(F1 칸은 그대로)
+   ・2절: mutation test · 길이 검사 · 막기 · 배선을 빼면 빨강
    [실행] node checks/run.js sim-room-code-len */
 'use strict';
 const fs = require('fs');
@@ -71,7 +72,7 @@ async function guard(src){
   await settle(fns.doJoinRoom({ value: 'CC33', dataset: {} }, { randomOnEmpty: false }));
   await settle(fns.doJoinSecretRoom({ value: 'DD44', dataset: {} }));
   t(out.rooms.join() === 'WORK-AA11', '★ 로비 카드(joinRoom)로 연결을 기다리는 사이 — 카드 · 코드 칸 [입장] · 시크릿룸 칸을 또 눌러도 안 겹친다');
-  const BUSY = '방에 들어가는 중이에요 — 잠시만 기다려 주세요';
+  const BUSY = '방에 들어가는 중이에요. 잠시만 기다려 주세요';
   t(out.toasts.length === 3 && out.toasts.every((m) => m === BUSY), '★ 막힌 누름마다 «방에 들어가는 중이에요» 안내(세 번 눌러 세 번)');
   release(); await settle(p1);
   await (async () => { const p = fns.doJoinRoom({ value: 'CC33', dataset: {} }, { randomOnEmpty: false }); await tick(); await settle(fns.joinRoom('WORK-EE55')); release(); await settle(p); })();
@@ -133,20 +134,40 @@ async function judge(src){
   (await judge(MOD)).forEach(([ok, msg]) => chk(ok, msg));
   say('── 1-1. 입장 중 막기 — 깃발 한 곳(진짜 _whileJoining · joinRoom · doJoinRoom)');
   try{ (await guard(MOD)).forEach(([ok, msg]) => chk(ok, msg)); }catch(e){ chk(false, '돌려 보다 던짐 — ' + String(e.message || e).slice(0, 100)); }
-  say('── 1-2. 로비 모달 칸 연결');
-  const H = (() => { const h = findUp('desk-companion-prototype.html'); return h ? fs.readFileSync(h, 'utf8') : ''; })();
-  const wire = (src, html) => {
-    const side = (html.match(/<div class="lb-side">([\s\S]*?)\n        <\/div>/) || [])[1] || '';   // 0.14 두 칸 로비 — 오른쪽 칸(만들기 · 빠른시작 · 코드 칸)
+  say('── 1-2. 로비 모달 칸 연결 · 진짜 배선 글을 가짜 문서 위에서 돌린다');
+  /* room-entry.js 의 «const INVITE_JOIN_OPTS» 부터 두 코드 칸 정리기 연결 줄까지 떼어, 누름 · Enter 가 doJoinRoom 에 무엇을 넘기는지 본다 */
+  const wireRun = (src) => {
+    const A = src.indexOf('const INVITE_JOIN_OPTS'), endLine = "_setupRoomCodeInput(document.getElementById('fsInviteCode'));";
+    const B = src.indexOf(endLine, A);
+    if(A < 0 || B < 0) return null;
+    const body = src.slice(A, B + endLine.length);
+    const els = {};
+    const mk = (id) => els[id] || (els[id] = { id, value: '', dataset: {}, style: {}, onclick: null, _L: {},
+      addEventListener(t, fn){ (this._L[t] = this._L[t] || []).push(fn); }, closest: () => null, focus(){}, classList: { add(){} } });
+    const calls = [];
+    new Function('document', 'doJoinRoom', 'doJoinSecretRoom', 'doLeaveRoom', 'doHopRandomRoom', 'doCopyRoomCode', 'refreshInviteUI', '_myRoomPrefix', 'ROOM_PREFIX', 'Event', body)(
+      { getElementById: mk }, (el, opts) => calls.push([el && el.id, opts]), () => {}, () => {}, () => {}, () => {}, () => {}, () => 'WORK-', { workingroom: 'WORK-', togetherroom: 'PLAY-' }, function(){});
+    const enter = (id) => (els[id]._L.keydown || []).forEach(fn => fn({ key: 'Enter', preventDefault(){} }));
+    const take = (f) => { calls.length = 0; f(); return calls.slice(); };
+    return {
+      click: take(() => els.inviteJoin.onclick()),
+      enter: take(() => enter('inviteCode')),
+      fsEnter: take(() => enter('fsInviteCode')),
+      fsClick: take(() => els.fsInviteJoin.onclick()),
+    };
+  };
+  const noRandom = (c) => c.length === 1 && c[0][0] === 'inviteCode' && !!c[0][1] && c[0][1].randomOnEmpty === false;
+  const wire = (src) => {
+    const w = wireRun(src);
+    if(!w) return [[false, 'room-entry · 배선 글(INVITE_JOIN_OPTS … 코드 칸 정리기 연결)을 못 찾음']];
     return [
-      [/const INVITE_JOIN_OPTS = \{ randomOnEmpty: false \};/.test(src), 'room-entry — 로비 모달 칸 설정이 한 곳(randomOnEmpty: false)'],
-      [/getElementById\('inviteJoin'\)\.onclick=\(\)=>doJoinRoom\(document\.getElementById\('inviteCode'\), INVITE_JOIN_OPTS\)/.test(src), '  [입장] 단추가 그 설정으로'],
-      [/_setupRoomCodeInput\(document\.getElementById\('inviteCode'\), INVITE_JOIN_OPTS\)/.test(src) && /doJoinRoom\(inputEl, joinOpts\)/.test(src), '  Enter 도 같은 설정으로'],
-      [/_setupRoomCodeInput\(document\.getElementById\('fsInviteCode'\)\);/.test(src), '  F1 멀티모드 탭 칸은 그대로(빈 칸 = 랜덤)'],
-      [/id="inviteCode"/.test(side) && /id="inviteJoin"/.test(side) && (html.match(/id="inviteCode"/g) || []).length === 1, 'html — 코드 칸 · [입장] 은 로비 오른쪽 칸(.lb-side) 안에 한 벌'],
-      [!/id="donateLink"/.test(html) && !/id="inviteJoinPanel"/.test(html) && !/donateLink/.test(src), '  후원 링크 · 옛 코드 칸 묶음(inviteJoinPanel)은 없다'],
+      [noRandom(w.click), '로비 모달 [입장] 단추 → doJoinRoom(inviteCode, randomOnEmpty: false)'],
+      [noRandom(w.enter), '  로비 모달 칸 Enter 도 같은 설정으로'],
+      [w.fsEnter.length === 1 && w.fsEnter[0][0] === 'fsInviteCode' && !(w.fsEnter[0][1] && w.fsEnter[0][1].randomOnEmpty === false)
+        && w.fsClick.length === 1 && w.fsClick[0][0] === 'fsInviteCode' && !w.fsClick[0][1], '  F1 멀티모드 탭 칸(Enter · 단추)은 그대로(빈 칸 = 랜덤)'],
     ];
   };
-  wire(MOD, H).forEach(([ok, msg]) => chk(ok, msg));
+  wire(MOD).forEach(([ok, msg]) => chk(ok, msg));
   say('── 2. mutation test');
   const breaks = [
     ['일반 칸 길이 검사 없음', "  if(!ROOM_CODE_BODY_RE.test(c)){ toast('방 코드는 4자리예요'); return; }\n", ''],
@@ -159,9 +180,10 @@ async function judge(src){
     chk(m2 !== MOD && rows.some(([ok]) => !ok), name + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
   }
   const wb = [
-    ['[입장] 단추가 설정을 안 넘김', MOD.replace("doJoinRoom(document.getElementById('inviteCode'), INVITE_JOIN_OPTS)", "doJoinRoom(document.getElementById('inviteCode'))"), H],
-    ['Enter 가 설정을 안 넘김', MOD.replace('doJoinRoom(inputEl, joinOpts)', 'doJoinRoom(inputEl)'), H],
-    ['후원 링크가 남음', MOD, H.replace('<div class="lb-foot">', '<a id="donateLink"></a><div class="lb-foot">')],
+    ['[입장] 단추가 설정을 안 넘김', MOD.replace("doJoinRoom(document.getElementById('inviteCode'), INVITE_JOIN_OPTS)", "doJoinRoom(document.getElementById('inviteCode'))")],
+    ['Enter 가 설정을 안 넘김', MOD.replace('doJoinRoom(inputEl, joinOpts)', 'doJoinRoom(inputEl)')],
+    ['로비 칸 정리기에 설정을 안 넘김', MOD.replace("_setupRoomCodeInput(document.getElementById('inviteCode'), INVITE_JOIN_OPTS);", "_setupRoomCodeInput(document.getElementById('inviteCode'));")],
+    ['F1 칸도 로비 설정을 씀', MOD.replace("_setupRoomCodeInput(document.getElementById('fsInviteCode'));", "_setupRoomCodeInput(document.getElementById('fsInviteCode'), INVITE_JOIN_OPTS);")],
   ];
   for(const [name, a, b] of [
     ['_whileJoining 이 깃발을 안 봄', '  if(_joinBusy()) return;\n  _joiningRoom = true;\n  try{ await fn(); }', '  _joiningRoom = true;\n  try{ await fn(); }'],
@@ -176,9 +198,9 @@ async function judge(src){
     if(m2 !== MOD){ try{ rows = await guard(m2); }catch(_){ rows = [[false, 'x']]; } }
     chk(m2 !== MOD && rows.some(([ok]) => !ok), name + (m2 !== MOD ? ' → 빨강' : ' — 바꿀 글을 못 찾음'));
   }
-  for(const [name, m2, h2] of wb){
-    const changed = m2 !== MOD || h2 !== H;
-    chk(changed && wire(m2, h2).some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
+  for(const [name, m2] of wb){
+    let rows; try{ rows = wire(m2); }catch(_){ rows = [[false, 'x']]; }
+    chk(m2 !== MOD && rows.some(([ok]) => !ok), name + (m2 !== MOD ? ' → 빨강' : ' · 바꿀 글을 못 찾음'));
   }
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
   process.exit(fail ? 1 : 0);

@@ -16,9 +16,9 @@ const PAINT_TOOLS = ['brush', 'bucket', 'eraser'];
 /* 글자 → 도구. C 는 예전부터 지우개 켜고 끄기였다 — 손에 익은 키라 그대로 둔다(toggleEraser). */
 const TOOL_BY_KEY = { b:'brush', g:'bucket', e:'eraser' };
 const TOOL_INFO = {
-  brush:  { label:'붓',      tip:'붓 (B) — 끌어서 그려요' },
-  bucket: { label:'페인트통', tip:'페인트통 (G) — 누른 조각만 지금 색으로 채워요 · Shift+클릭은 그 조각 지우기' },
-  eraser: { label:'지우개',   tip:'지우개 (E · C) — 끌어서 지워요' },
+  brush:  { label:'붓',      tip:'붓 (B): 끌어서 그려요' },
+  bucket: { label:'페인트통', tip:'페인트통 (G): 누른 조각만 지금 색으로 채워요 · Shift+클릭은 그 조각 지우기' },
+  eraser: { label:'지우개',   tip:'지우개 (E · C): 끌어서 지워요' },
 };
 
 /* 아이콘은 currentColor 로 그린다 — 버튼 글자색(var(--ink))을 따라가서 테마마다 따로 안 만든다. */

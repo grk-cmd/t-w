@@ -74,7 +74,7 @@ function unlockBehave(mod){
   const d = build(mod, { isAdmin: () => st.admin, focusLevelMod: () => ({ getFocusLevel: () => st.lv, levelGate: (min) => (st.lv == null ? 'unknown' : st.lv >= min ? 'ok' : 'low') }) });
   const dance = (cmd) => d.DANCE_MOVES.find((m) => m.cmd === cmd), desk = d.INTERACTION_DESKS[0];
   const txt = (v) => [d.lockedToast(v, '달성 시 사용할 수 있어요'), d.lockedText(v, '달성 시 해금'), d.levelText(v)].join('|');
-  const unknown = txt(null) === '🔒 해금 정보를 받는 중이에요 — 잠시 뒤 다시 해 주세요|🔒 해금 정보를 받는 중이에요|Lv.?' && d.lockedText(50, '달성 시 해금') === '🔒 Lv.50 달성 시 해금' && d._lowestDanceReq() === null && !/Infinity|null|undefined|NaN/.test(txt(d._lowestDanceReq()) + txt(desk.reqLevel));
+  const unknown = txt(null) === '🔒 해금 정보를 받는 중이에요. 잠시 뒤 다시 해 주세요|🔒 해금 정보를 받는 중이에요|Lv.?' && d.lockedText(50, '달성 시 해금') === '🔒 Lv.50 달성 시 해금' && d._lowestDanceReq() === null && !/Infinity|null|undefined|NaN/.test(txt(d._lowestDanceReq()) + txt(desk.reqLevel));
   const before = unknown && d.isDanceUnlocked(dance('80')) === false && d.isDeskUnlocked(desk) === false && d._pickUnlockedDance(() => 0) === null;
   st.admin = true; const adm = d.isDanceUnlocked(dance('80')) === true; st.admin = false;
   d.applyUnlocks({ DANCE: { '80': { level: 90 }, '150': { level: 200 } }, INTERACTION_DESK: { bench2: { level: 60 } } });
@@ -98,7 +98,7 @@ function unlockBehave(mod){
   chk(!badU.unk, 'mutation test — 레벨 모름을 low(잠김)로 뭉개면 빨강');
   const bad = unlockBehave(MOD.replace("  if(def.reqLevel == null) return focusLevelMod().getFocusLevel() == null ? 'unknown' : 'low';   // 서버 해금 표를 아직 못 받았다 — 잠가 둔다\n", "").replace("levelGate(def.reqLevel);", "levelGate(def.reqLevel || 1);"));
   chk(!bad.before, 'mutation test — 받기 전에 열려 있으면 빨강');
-  const bad2 = unlockBehave(MOD.replace("return (level == null) ? LOCKED_UNKNOWN_TEXT + ' — 잠시 뒤 다시 해 주세요' : '🔒 Lv.' + level + ' ' + tail;", "return '🔒 Lv.' + level + ' ' + tail;"));
+  const bad2 = unlockBehave(MOD.replace("return (level == null) ? LOCKED_UNKNOWN_TEXT + '. 잠시 뒤 다시 해 주세요' : '🔒 Lv.' + level + ' ' + tail;", "return '🔒 Lv.' + level + ' ' + tail;"));
   chk(!bad2.before, 'mutation test — 모를 때 레벨 글자를 지어내면(Lv.null) 빨강');
   const bad2b = unlockBehave(MOD.replace("  return (level == null) ? LOCKED_UNKNOWN_TEXT : '🔒 Lv.' + level + ' ' + tail;", "  return '🔒 Lv.' + level + ' ' + tail;"));
   chk(!bad2b.before, 'mutation test — 꼬리 없는 말(lockedText · 동물 카드 띠)이 모를 때 Lv.null 을 지어내면 빨강');

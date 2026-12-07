@@ -41,8 +41,8 @@ function nextBadSince(since, d, now){
   return since || now;
 }
 const held = (since, now) => since > 0 && now - since >= HOLD_MS;
-const pct = (x) => x === null ? '—' : String(Math.round(x * 100));
-const onOff = (b) => b === null ? '—' : (b ? '켜짐' : '꺼짐');
+const pct = (x) => x === null ? '-' : String(Math.round(x * 100));
+const onOff = (b) => b === null ? '-' : (b ? '켜짐' : '꺼짐');
 /* 화면에 쓸 한 줄(textContent 로만 넣는다) */
 function line(d){
   if(!d) return '🔍 소리 진단 · 재생 중인 곡이 없어요';
@@ -54,7 +54,7 @@ function line(d){
   out.push('영상 음량 ' + pct(d.vol) + '/' + pct(d.want));
   out.push('영상 음소거 ' + onOff(d.vMuted));
   if(d.paused === true) out.push('멈춤');
-  if(d.pVol !== null || d.pMuted !== null) out.push('플레이어 ' + (d.pVol === null ? '—' : Math.round(d.pVol)) + (d.pMuted ? ' 음소거' : ''));
+  if(d.pVol !== null || d.pMuted !== null) out.push('플레이어 ' + (d.pVol === null ? '-' : Math.round(d.pVol)) + (d.pMuted ? ' 음소거' : ''));
   out.push('소리 신호 ' + (d.audible ? '있음' : '없음'));   // 음소거여도 «있음» 일 수 있다 — 페이지가 소리를 내는가
   if(d.fail > 0) out.push('확인 실패 ' + d.fail + '회');
   return out.join(' · ');

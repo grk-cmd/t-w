@@ -18,7 +18,7 @@ const LIC_SEG = 'display:flex;align-items:center;gap:6px;padding:4px 0;border-to
 const LIC_SMALL = 'font-size:10.5px;color:var(--ink-soft);';
 const LIC_TITLES = {
   registered: '✅ 라이선스가 등록되어 있어요.',
-  unregistered: '이 계정에는 라이선스가 있어요 — 이 기기는 아직 등록되지 않았어요.',
+  unregistered: '이 계정에는 라이선스가 있어요. 이 기기는 아직 등록되지 않았어요.',
   revoked: '⚠️ 사용이 중지된 라이선스예요.',
 };
 
@@ -83,7 +83,7 @@ function refreshLicenseUI(){
   }
   const full = v.mode === 'unregistered' && v.full;
   licUiShow('licenseDeviceNote', full);
-  const note = licUiEl('licenseDeviceNote'); if(note) note.textContent = '기기를 모두 썼어요 — 하나를 빼면 등록할 수 있어요';
+  const note = licUiEl('licenseDeviceNote'); if(note) note.textContent = '기기를 모두 썼어요. 하나를 빼면 등록할 수 있어요';
   licUiShow('licenseRegisterThisBtn', v.mode === 'unregistered');
   const reg = licUiEl('licenseRegisterThisBtn'); if(reg) reg.disabled = !v.canAct || full;
   licUiShow('licenseDeactivateBtn', v.mode === 'registered');

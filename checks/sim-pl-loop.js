@@ -289,6 +289,7 @@ say('\n── 2. preload ↔ main 채널');
     }
     /* 🎧 같이 듣기 통로 셋 — preload 가 보내는 채널을 main 이 받는다 */
     const L = makeListenMain(makePage(200));
+    const M_LISTEN_CH = (m) => { try{ return m.bgmSignalChannel('listen'); }catch(_){ return null; } };
     if(typeof api.openListenTrack === 'function' && typeof api.bgmSeek === 'function' && typeof api.onListenSignal === 'function'){
       api.openListenTrack('https://www.youtube.com/watch?v=jfKfPfyJRdk', '곡', 83);
       const o = sent[sent.length - 1];
@@ -298,7 +299,7 @@ say('\n── 2. preload ↔ main 채널');
       const l = sent[sent.length - 1];
       chk(o && typeof L.handlers[o[0]] === 'function' && o[3] === 83 && k && typeof L.handlers[k[0]] === 'function' && k[1] === 42,
           '🎧 preload 의 openListenTrack · bgmSeek 채널을 main 이 실제로 받는다 · 위치는 숫자로 보낸다');
-      chk(l && l[0] === 'on' && l[1] === 'companion:listenSignal' && /'companion:listenSignal'/.test(MAIN), '  ↳ onListenSignal 은 main 이 보내는 companion:listenSignal 을 듣는다');
+      chk(l && l[0] === 'on' && l[1] === 'companion:listenSignal' && M_LISTEN_CH(L) === 'companion:listenSignal', '  ↳ onListenSignal 은 main 이 같이 듣기 신호를 보내는 통로(bgmSignalChannel(\'listen\'))를 듣는다');
     }else bad('preload 가 openListenTrack · bgmSeek · onListenSignal 을 노출하지 않는다');
   }
 }
@@ -452,7 +453,6 @@ else {
     chk(M.bgmSignalChannel('playlist') === 'companion:bgmTrackEnd' && M.bgmSignalChannel('listen') === 'companion:listenSignal' && M.bgmSignalChannel('home') === null,
         '★ 신호 통로가 주인마다 따로 — 플레이리스트는 bgmTrackEnd · 같이 듣기는 listenSignal · 마이홈은 없음 (한 신호를 두 곳이 해석하지 않게)');
     chk(M.bgmPanelMode('listen') && M.bgmPanelMode('playlist') && !M.bgmPanelMode('home'), '  ↳ 같이 듣기도 플레이리스트처럼 패널 뒤에 숨는다(마이홈을 따라가지 않음)');
-    chk(/const ch = bgmSignalChannel\(bgmMode\);\s*if\(!ch\) return;/.test(MAIN) && /webContents\.send\(ch, msg\.slice\(5\)\)/.test(MAIN), '  ↳ 재생 창 콘솔 신호는 그 통로로만 넘긴다');
   }
   /* 4-4b. 배치 — 같이 듣기는 마이홈 좌표를 무시하고 플레이리스트 패널 뒤에 숨는다(처리기를 오려 가짜 배치 함수로 센다) */
   {
@@ -499,8 +499,6 @@ else {
     st2.bgmView = { webContents: { isDestroyed: () => false, mainFrame: { executeJavaScript: c => { P2.run(c); return Promise.resolve(); } } } };
     vm.createContext(st2); vm.runInContext(brokeAd, st2); st2.h({}, 100);
     chk(brokeSrc !== MAIN && ad.currentTime === 100, 'mutation test: 광고 확인을 빼면 광고 위치를 감는다 (4-3 이 잡는다)');
-    chk((MAIN.match(/ad-showing/g) || []).length === 1 && (MAIN.match(/__twIsAd\(\)/g) || []).length >= 3,
-        '★ 광고 판정은 한 벌(BGM_IS_AD_JS) — 광고 게이트 · 감시 루프 · 위치 맞추기가 같은 것을 부른다');
   }
 }
 

@@ -3,7 +3,7 @@
    ・2절: boneSide · lerp · setBone(기준 자세에 오일러를 곱한다 · 본이 없으면 아무 일 없음)
    ・3절: animateRig — 허리 기울임(집중 · 호흡 고정) · 본이 없는 좌석도 던지지 않음
    ・4절: setClip — 같은 클립이면 안 건드림 · 바꾸면 이전 것 페이드아웃 · 믹서 없음
-   ・5절: 연결 — deps 모양 · 옛 이름 · html 순서
+   ・(5절 걷음) 연결: html 순서 · 만드는 줄은 smoke 가 실제로 실어 보고, 본문이 app.js 에 다시 생기면 sim-app-wiring 이 센다
    ・6절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -11,10 +11,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const stripC = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-const depPairs = (APP, mod, glob, create) => { const m = APP.match(new RegExp('const ' + mod + ' = ' + glob + '\\.' + create + '\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')); return m ? m[1].split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(x => [x[1], x[2]]) : null; };
-const SRC = read('character/rig-anim.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음'); process.exit(2); }
+const SRC = read('character/rig-anim.js');
+if(!SRC){ say('  ? 원본 못 찾음'); process.exit(2); }
 class Euler { set(x, y, z){ this.x = x; this.y = y; this.z = z; return this; } }
 class Quaternion { constructor(){ this.log = []; } setFromEuler(e){ this.e = [e.x, e.y, e.z]; return this; } copy(q){ this.log = ['copy:' + (q.id || '?')]; return this; } multiply(q){ this.log.push('mul:' + (q.e || []).join(',')); this.last = q.e; return this; } }
 class Vector3 { setFromMatrixPosition(){ return this; } project(){ return this; } }
@@ -68,16 +66,6 @@ say('§4 setClip');
   mod.setClip(seat, 'a'); chk(log.length === 1, '같은 클립이면 다시 안 건드린다');
   mod.setClip(seat, '없는상태'); chk(seat.current === idle && log.join() === 'play:a,out:a:0.3,play:idle', '없는 상태는 idle 클립으로 · 이전 클립은 0.3초 페이드아웃');
   const none = { mixer: null, actions: {}, current: null }; mod.setClip(none, 'a'); chk(none.current === null, '믹서가 없으면 아무 일 없음');
-}
-say('§5 연결');
-{
-  const iM = HTML.indexOf('<script src="parts/character/rig-anim.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iM > 0 && iA > iM, 'html — rig-anim.js 를 app.js 보다 먼저 싣는다');
-  const code = stripC(APP);
-  const pairs = depPairs(APP, 'rigAnimMod', 'TwRigAnim', 'createRigAnim');
-  chk(!!pairs && pairs.length === 6 && pairs.every(([n, v]) => n === v), '★ deps 6개 모두 값(이미 만들어진 것 — 읽는 함수 · 감싸개가 아님)');
-  chk(['STATES', 'targetFor', 'lerp', 'SPINE_AXIS', 'HEAD_AXIS', 'HAND_REST', 'FOCUS_ARM_LIFT', 'SHAKE_ARM_DROOP', 'boneSide', 'setBone', 'animateRig', 'setClip'].every(n => new RegExp('^const ' + n + ' = rigAnimMod\\.' + n + ';', 'm').test(code)), '  옛 이름 열둘을 const 로 받는다');
-  chk(!/function (targetFor|animateRig|setClip|setBone|boneSide)\b/.test(code), '  본문이 app.js 에 안 남음');
 }
 say('§6 mutation test');
 {

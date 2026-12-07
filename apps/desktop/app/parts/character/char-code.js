@@ -85,9 +85,9 @@ async function importCloneCode(v, p, forceSlot){
                  '· 코드길이=' + v.length, '· 머리=' + v.slice(0, 12),
                  '· 채워진 슬롯=' + slots.filter(Boolean).length + '/' + CHAR_SLOT_MAX,
                  _codeErr);
-    if(_m === 'format') toast('복제 코드 형식이 아니에요 — 파일을 다시 확인해 주세요');
+    if(_m === 'format') toast('복제 코드 형식이 아니에요. 파일을 다시 확인해 주세요');
     else if(_m === 'type') toast('캐릭터 복제 코드가 아니에요 (책상·아이템 코드일 수 있어요)');
-    else if(/이미지/.test(_m)) toast('코드는 열렸는데 얼굴 그림을 못 읽었어요 — 콘솔의 [복제코드] 줄을 알려주세요');
+    else if(/이미지/.test(_m)) toast('코드는 열렸는데 얼굴 그림을 못 읽었어요. 콘솔의 [복제코드] 줄을 알려주세요');
     else toast('암호가 틀렸거나 코드가 손상됐어요');
     return false;
   }
@@ -162,7 +162,7 @@ document.getElementById('codeFileInput').addEventListener('change', e=>{
        DCC1. 로 시작하지 않으면 암호 문제가 아니라 **파일 문제**다. */
     console.log('[복제코드] 파일 읽음 — 이름='+f.name+' 크기='+f.size+
                 ' 글자수='+_txt.length+' 머리='+_txt.slice(0,12));
-    if(!/^DCC1\./.test(_txt)) toast('파일을 불러왔지만 복제 코드 형식이 아니에요 — 파일이 맞는지 확인해 주세요');
+    if(!/^DCC1\./.test(_txt)) toast('파일을 불러왔지만 복제 코드 형식이 아니에요. 파일이 맞는지 확인해 주세요');
     else toast('파일을 불러왔어요');
   };
   reader.onerror=()=>toast('파일을 읽지 못했어요');
@@ -186,7 +186,7 @@ document.getElementById('exportSave').onclick=()=>{
   const blob=new Blob([v],{type:'text/plain'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='복제코드.txt';
   document.body.appendChild(a); a.click(); a.remove();
-  toast('파일로 저장했어요 — 채팅보다 파일 전달을 추천해요');
+  toast('파일로 저장했어요. 채팅보다 파일 전달을 추천해요');
 };
 document.getElementById('exportCancel').onclick=()=>document.getElementById('exportOverlay').classList.remove('on');
 

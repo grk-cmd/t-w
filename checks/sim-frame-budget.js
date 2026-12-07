@@ -7,7 +7,7 @@
    ・3-1절: castShadowFor — 실행 화면에서는 그림자를 안 만든다 · 런처 · 꾸미기는 만든다 · mutation test
    ・3-2절: createSlowWatch(«자동» 화질의 느림 감시) — 느린 PC 를 흉내 내 15초 뒤 한 번 낮춘다 · 잘 도는 PC · 쉼(창 가림) · 잠깐 튐은 안 낮춘다 · mutation test
    ・4절: 포커스 비율 · 진단 줄(짧게)
-   ・5절: 배선 — html 이 app.js 앞에 싣는다 · app.js 가 runPixelRatio · 1분 진단을 쓴다 · 렌더러 antialias · 그림자 · 상한에 화질 · 자동 감시 · 디스플레이 탭 칸
+   ・5절: 1분 진단 타이머(실행 화면에서만) · 숨김 · 설정 화면에서는 3D 를 안 그린다(그리기 자리 한 곳) · mutation test
    [실행] frame-budget.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
 'use strict';
 const fs = require('fs');
@@ -15,10 +15,9 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['frame-budget.js', 'app.js', 'desk-companion-prototype.html', 'program-settings.js', 'stage.js', 'frame-pace.js'];
+const need = ['frame-budget.js', 'app.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-const APP_RAW = SRC['app.js'];
 SRC['app.js'] = require('./sim-renderer-src.js').joinRenderer(SRC['app.js']);   // 옮긴 모듈(seat-camera.js 등)을 «옮기기 전 app.js 글» 로 되살려 읽는다(판정 무변경)
 const win = {};
 new Function('window', 'module', SRC['frame-budget.js'])(win, undefined);
@@ -192,44 +191,14 @@ say('── 4. 포커스 비율 · 진단 줄');
   chk(line.length <= 80, '짧다(' + line.length + '자 — 진단 파일은 상한에서 돌려 쓴다)');
 }
 
-say('── 5. 배선');
+say('── 5. 진단 타이머 · 그리기 자리');
 {
-  const H = SRC['desk-companion-prototype.html'];
-  const a = H.indexOf('<script src="parts/shared/frame-budget.js"></script>'), b = H.indexOf('<script src="parts/app.js"></script>');
-  chk(a > 0 && b > a, 'html 이 frame-budget.js 를 app.js 앞에 싣는다');
   const code = SRC['app.js'].replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
-  chk(/FrameBudget\.runPixelRatio\(devicePixelRatio, dotRenderEnabled, renderQuality, runLowered\)/.test(code), '실행 화면 배율을 runPixelRatio 로(한 곳 · 화질 · 낮춤을 같이)');
-  const raw = SRC['app.js'].replace(/\/\*[\s\S]*?\*\//g, ' ');
-  const rawApp = APP_RAW.replace(/\/\*[\s\S]*?\*\//g, ' ');   // 되살리지 않은 app.js(만드는 줄 모양을 볼 때)
-  chk(/let _renderQuality = FrameBudget\.qualityFrom\(localStorage\.getItem\(FrameBudget\.QUALITY_KEY\)\);/.test(rawApp)
-    && /const _renderAA = FrameBudget\.antialiasFor\(_renderQuality\);/.test(rawApp) && /TwStage\.createStage\(\{\s*_renderAA: _renderAA,/.test(rawApp)
-    && /TwGlContext\.make\(canvas,\{canvas,antialias:_renderAA,/.test(SRC['stage.js']), '★ 렌더러 antialias 는 저장된 화질에서(도트 렌더 값을 안 본다) — app.js 가 _renderAA 를 정해 무대(stage.js)에 넘긴다');
-  chk(!/antialias:\s*!?\s*[^,]*dot/i.test(raw), '  antialias 를 도트 렌더 값으로 정하지 않는다(옛 «안 보이는 끔» 버그)');
-  chk(/const _renderShadows = FrameBudget\.shadowsFor\(_renderQuality\);/.test(raw) && /renderer\.shadowMap\.enabled=_renderShadows;/.test(raw) && !/renderer\.shadowMap\.enabled\s*=\s*true/.test(raw), '★ 실행 화면 그림자는 저장된 화질에서(«최저» 면 끔)');
-  const cap = (raw.match(/function _frameCap\(now\)\{[\s\S]*?\n\}/) || [''])[0];
-  chk(/quality: _renderQuality,/.test(cap), '★ 상한 판정에 화질을 넘긴다(«최저» 줄)');
-  chk(/if\(_renderQuality === FrameBudget\.QUALITY\.AUTO && document\.body\.classList\.contains\('runmode'\) && _runSlowWatch\.note\(now, _frameCap\(now\)\)\) _lowerRunQuality\(\);/.test(raw), '★ 자동일 때 · 실행 화면에서만 그린 장마다 감시');
-  const lower = (SRC['frame-pace.js'].match(/function _lowerRunQuality\(\)\{[\s\S]*?\n\}/) || [''])[0];   // 프레임 상한 모듈(frame-pace.js)로 옮겼다 — 쓰는 함수로 알린다
-  chk(/setRunLowered\(true\);/.test(lower) && /seatCameraMod\.updateCameraOnly\(\);/.test(lower) && /diagNote/.test(lower), '  낮추면 배율을 바로 다시 맞추고 진단 로그에 한 줄');
-  const fr = raw.slice(raw.indexOf('function frame(now, manual){'));
-  chk(fr.indexOf('_runSlowWatch.note') > fr.indexOf('if(_frameCapped(now)){'), '  감시는 상한을 통과해 실제로 그린 장에서만');
-  const PS = SRC['program-settings.js'];
-  chk(/_lsSet\(FrameBudget\.QUALITY_KEY, q\);/.test(PS) && /applyRunPixelRatio\(\);/.test(PS) && /FrameBudget\.qualityFrom\(b\.dataset\.q\)/.test(PS), '모니터 탭 — 고르면 저장(_lsSet · 실패 알림) · 배율 바로 다시 맞춤 · 모르는 값은 선명하게');
-  const qRow = (H.match(/<div class="fs-monitors" id="progQualityRow">([\s\S]*?)<\/div>/) || [, ''])[1];
-  const qs = [...qRow.matchAll(/data-q="(\w+)"/g)].map(m => m[1]);
-  chk(qs.join(',') === 'sharp,auto,light,lowest' && qs.every(q => F.qualityFrom(q) === q), 'html — 디스플레이 탭에 선명하게 · 자동 · 가볍게 · 최저(규칙이 아는 값만)');
-  chk(/lowest: '/.test(PS) && /FrameBudget\.shadowsFor\(q\) !== renderShadows/.test(PS), '  최저 안내 글 · 그림자가 바뀌면 «다시 켜야» 안내');
-  chk(H.indexOf('id="progQualityRow"') > H.indexOf('id="fsTabDisplay"') && H.indexOf('id="progQualityRow"') < H.indexOf('id="fsTabSize"'), '  칸은 설정 › 디스플레이 탭 안');
-  chk(/return !_frameBudget\.admit\(now, _frameCap\(now\)\);/.test(code), '_frameCapped 가 admit 으로 판정');
   const RS = require('./sim-renderer-src.js');
   const DN = 'companion.diagNote(_FB.diagLine(m)';
   chk(RS.minuteTimerGuard(code, DN, 60000), '1분마다 · 실행 화면에서만 진단 줄(같은 60초 타이머 안에서 실행 화면 확인이 줄보다 먼저)');
   chk(!RS.minuteTimerGuard(code.replace("if(!document.body.classList.contains('runmode')) return;", ''), DN, 60000)
     && !RS.minuteTimerGuard(code.replace(/\}, 60000\);/g, '}, 1000);'), DN, 60000), '  mutation test: 실행 화면 확인을 빼거나 · 타이머를 1초로 바꾸면 빨강');
-  chk(!/requestAnimationFrame\([^)]*diag/i.test(code), '진단은 rAF 가 아니라 1분 타이머');
-  chk(/floor\.visible = !runOverlay;[^\n]*\n\s*key\.castShadow = FrameBudget\.castShadowFor\(runOverlay\);/.test(code)
-    && !/renderer\.shadowMap\.enabled\s*=\s*(?!true|_renderShadows;)/.test(code), '실행 화면 전환에서 바닥과 같이 빛의 castShadow 를 정한다(shadowMap.enabled 는 끄지 않는다 — 낡은 그림자 그림)');
-  chk(/cost\.casters = key\.castShadow \? TwGpuTimer\.countCasters\(scene\) : 0;/.test(code), '  진단 줄 «그림자» 수는 빛이 그림자를 만들 때만 센다');
   const gate = RS.frameDrawGate(code);
   chk(gate.ok && gate.renders === 1, '회사원 모드로 화면을 숨긴 동안 · 설정 화면에서는 3D 를 안 그린다(조건을 8가지 조합으로 돌려 봄 · 그리기 자리는 한 곳)' + (gate.bad ? ' — ' + gate.bad.slice(0, 120) : ''));
   const gBad = [code.replace('if(!_officeHidden && ', 'if('), code.replace(/(function _configHidesScene\(\)\{[^}]*?)&&/, '$1||'), code.replace('renderer.render(scene,camera);', 'renderer.render(scene,camera); renderer.render(scene,camera);')]

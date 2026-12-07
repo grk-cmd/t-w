@@ -804,7 +804,7 @@ function mountRide(animalSeat, hostSeat){
     return false;
   }
   if(animalSeat._animalBuilt === false){
-    if(!animalSeat.remote) toast('🐾 동물 모습을 준비하는 중이에요 — 잠시 뒤 다시 올려주세요');
+    if(!animalSeat.remote) toast('🐾 동물 모습을 준비하는 중이에요. 잠시 뒤 다시 올려주세요');
     return false;
   }
   /* ★ 대상에게 이미 누가 올라타 있으면 '그 위'로 올린다.

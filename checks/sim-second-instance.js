@@ -8,7 +8,7 @@
    ・1-2절: 사건열 — unresponsive 신호 → 9.9초 뒤 두 번째 실행(앞으로) → 10.1초 뒤(새로 띄움) · responsive 오면 초기화 · 다시 멈추면 새로 셈
    ・2절: _mainWindowHealth — 가짜 창에서 신호를 읽는다(isDestroyed · webContents.isCrashed · 응답 없음 시작 시각 · 던지는 창)
    ・3절: second-instance 처리기 — focus 면 restore/show/focus 만 · relaunch 면 relaunch → 훅 · 타이머 정리 → 창 destroy → exit(0)(quit 아님)
-   ・4절: 배선 — unresponsive 가 시작 시각을 적고(이미 있으면 그대로) / responsive 가 지우고 · 처리기가 지금 시각을 넘김 · 창을 만들 때 created 표시
+   (4절 배선 글자 찾기는 #1221 에서 걷었다 · 신호 · 시각 넘기기는 1-2절 사건열이 돌려 본다)
    ・5절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -185,15 +185,6 @@ function judge(MAIN){
     chk(E.calls.length === 0, '  준비 전도 아무것도 안 한다');
   }
 
-  say('── 4. 배선');
-  const watch = (MAIN.match(/function _watchRendererHealth\(win\)\{[\s\S]*?\n\}/) || [''])[0];
-  chk(/win\.on\('unresponsive', \(\) => \{ if\(!_unresponsiveSince\.has\(win\)\) _unresponsiveSince\.set\(win, Date\.now\(\)\);/.test(watch) && /win\.on\('responsive', +\(\) => \{ _unresponsiveSince\.delete\(win\);/.test(watch),
-    'unresponsive 가 시작 시각을 적고 · responsive 가 지운다(Electron 신호)');
-  chk(/^const _unresponsiveSince = new WeakMap\(\);/m.test(MAIN), '  기록은 WeakMap(창이 사라지면 같이 사라짐) · 시작 시각은 한 곳');
-  chk(/_secondInstanceAction\(health, Date\.now\(\)\)/.test(handlerText(MAIN) || ''), '  처리기가 지금 시각을 넘긴다');
-  const iC = MAIN.indexOf('  _mainWindowCreated = true;\n  _watchRendererHealth(mainWindow);');
-  const iL = MAIN.indexOf("mainWindow.loadFile(path.join(__dirname, 'app', 'desk-companion-prototype.html'));");
-  chk(iC > 0 && iL > iC, '창을 만들 때(로드 전) created 표시');
 }
 
 judge(MAIN0);

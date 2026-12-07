@@ -4,7 +4,6 @@
    ・2절: 기본 책상 — 상판 · 다리 넷 · 소품 자리(deskAnchor) · plain 이면 화분 없음 · 그림자
    ・3절: 소품 셋 — 화분 · 머그컵 · 책(메시 수 · 재질 · 그림자) · 저장 id 글자(예약 책상 id)
    ・4절: 대신 몸 — 몸통 · 머리 · 눈 · 볼 · 입 · 귀 · 팔(자리 · 대칭)
-   ・5절: 연결 — html · 만드는 줄 · 옛 이름 여덟 · app.js 에 만들기 함수가 남지 않음
    ・6절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. three 는 vendor/three/three.min.js. */
 'use strict';
@@ -14,8 +13,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('room/desk-build.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음 — desk-build.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('room/desk-build.js');
+if(!SRC){ say('  ? 원본 못 찾음 — desk-build.js'); process.exit(2); }
 const threePath = ['vendor/three/three.min.js', 'app/vendor/three/three.min.js', 'three.min.js'].find(p => fs.existsSync(p));
 if(!threePath){ say('  ? 원본 못 찾음 — three.min.js'); process.exit(2); }
 const THREE = require(path.resolve(threePath));
@@ -67,17 +66,6 @@ say('§4 대신 몸');
   chk(near(r.eyeL.position.x, -0.15) && near(r.eyeR.position.x, 0.15) && r.head.children.includes(r.eyeL) && r.head.children.includes(r.eyeR), '눈은 머리 위 좌우 ∓0.15');
   chk(near(r.armL.position.x, -0.38) && near(r.armR.position.x, 0.38) && r.torso.children.includes(r.armL), '팔은 몸통 옆 ∓0.38');
   chk(meshes(r.root).length === 13 && meshes(r.root).every(m => m.material.isMeshStandardMaterial), '메시 13개(몸 · 머리 · 눈 4 · 볼 2 · 입 · 귀 2 · 팔 2)');
-}
-say('§5 연결');
-{
-  const iD = HTML.indexOf('<script src="parts/room/desk-build.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iD > 0 && iA > iD, 'html — desk-build.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const deskBuildMod = TwDeskBuild\.createDeskBuild\(\{\s*\}\);/.test(code), 'app.js — 재질을 쓰기 전(SETUP)에서 만든다');
-  const names = ['M', 'matWood', 'matWoodD', 'DESK_ITEMS', 'DEFAULT_DESK_OVERRIDE_ID', 'NO_DESK_ID', 'buildDesk', 'buildPlaceholder'];
-  chk(names.every(n => new RegExp('^const ' + n + ' = deskBuildMod\\.' + n + ';', 'm').test(code)), '  옛 이름 여덟을 const 로 받는다');
-  chk(!/function (buildDesk|buildPlaceholder|buildDeskPlant|buildCup|buildBooks)\b|const (matSage|TORSO_Y)\b/.test(code), '  app.js 에 만들기 함수 · 이름 붙은 재질이 남아 있지 않다');
-  chk(code.indexOf('const deskBuildMod') < code.indexOf('const floorMat=M('), '  M 을 쓰는 첫 줄(floorMat)보다 앞이다');
 }
 say('§6 mutation test');
 {

@@ -594,7 +594,7 @@ if(desktopMode){
       if(_ignoreDebounce){ clearTimeout(_ignoreDebounce); _ignoreDebounce = null; }
       _lastIgnoreWhy = 'manualFix'; _pushIgnoreWhy(_lastIgnoreWhy);
       companion.setIgnoreMouse(false); _ignoreSent = false;
-      return '클릭 받기로 되돌렸습니다 — 마우스를 캐릭터 위로 움직여 보세요';
+      return '클릭 받기로 되돌렸습니다. 마우스를 캐릭터 위로 움직여 보세요';
     };
     function _updateIgnore(cx, cy){
       _shadow.armed = false;

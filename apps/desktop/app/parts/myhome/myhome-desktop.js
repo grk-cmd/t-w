@@ -1142,7 +1142,7 @@ function mhdFfInit(){
     room:()=>document.getElementById('mhRoomPreview'), items:mhdFfItems, getPos:mhdFfPos, band, bottomInset:MHD_FF_TASKBAR,
     canArrange:()=> advVisiting ? '남의 집에서는 폴더를 옮길 수 없어요'
                   : !myhomeStore.canEdit() ? '지금은 폴더를 옮길 수 없어요(마이홈을 받는 중이거나 미리보기 중이에요)'
-                  : (mhdDesk().hideFolders ? '폴더 숨기기가 켜져 있어요 — 먼저 꺼 주세요' : ''),
+                  : (mhdDesk().hideFolders ? '폴더 숨기기가 켜져 있어요. 먼저 꺼 주세요' : ''),
     toast:(t)=>{ toast(t); },
     onSave:(pos)=>{ myhomeStore.setDesktop({ folderPos: pos }); },   // 바탕화면 한 벌에 실어 서버로(상태 주인)
     onChange:(on)=>{ const b = document.getElementById('advEnvFreeFolders'); if(b) b.textContent = (on ? '✔ ' : '') + '폴더 자유배치'; }
@@ -1278,7 +1278,7 @@ function advBindEvents(){
     const hide = !mhdDesk().hideFolders;
     myhomeStore.setDesktop({ hideFolders: hide });
     advApplyFolderHide();
-    toast(hide ? '폴더를 숨겼어요 — 방문자에게도 안 보여요' : '폴더를 다시 보여요');
+    toast(hide ? '폴더를 숨겼어요. 방문자에게도 안 보여요' : '폴더를 다시 보여요');
   });
 
   /* 📂 폴더 자유배치 — 켜면 끌어서 옮기기, 다시 누르면(또는 띠의 [완료] · Esc) 저장. */

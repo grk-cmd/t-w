@@ -97,13 +97,13 @@ function gotoStep(n){
     _fcb.style.display=(n===2)?'inline-block':'none';
     _fcb.disabled = !blinkEdited();
     _fcb.title = blinkEdited() ? '감은눈 그림을 표정으로 가져와요 (되돌리기 가능)'
-                             : '아직 감은눈을 그린 적이 없어요 — 3단계에서 먼저 그려주세요';
+                             : '아직 감은눈을 그린 적이 없어요. 3단계에서 먼저 그려주세요';
   }
   document.getElementById('crColors').style.display=color?'flex':'none';
   document.getElementById('crHint').textContent =
     n===1?'피부색을 골라주세요':
     n===2?'얼굴을 클릭·드래그해 표정을 그려요 · 휠=확대 · ◀▶=회전':
-    n===3?'2단계 표정이 복사됐어요 — 눈을 감은 모양으로 고쳐요':
+    n===3?'2단계 표정이 복사됐어요. 눈을 감은 모양으로 고쳐요':
           '상의·하의 색을 골라주세요 (전체 모습)';
   const sp=document.getElementById('crSteps').children;
   [...sp].forEach((el,i)=>{el.classList.toggle('on',i===n-1);el.classList.toggle('done',i<n-1);

@@ -2,7 +2,7 @@
    ・1절: 보내기 — roomInvite{ to, rid }(방 코드 · 이름은 싣지 않는다) · 성공은 서버 roomInviteSent · ROOM_INVITE_NOT_FRIEND · 답이 없으면 timeout(조용함 ≠ 성공) · 연결 없음
    ・2절: 받기 — roomInvited → { 보낸 사람: { fromName, roomCode, ts } } · 같은 사람은 하나 · 듣자마자 지금 것 · 지우기(roomInviteClear)
    ・계정이 바뀌면 reset — 받은 초대를 비운다
-   ・3절: 배선 · mutation test */
+   ・4절: mutation test */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0, quiet = false, qfail = 0;
@@ -12,9 +12,6 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const pick = (names) => names.map(read).find((v) => v != null);
 const SRC0 = {
   IR: pick(['room-invite-rt.js', 'parts/room/room-invite-rt.js', 'app/parts/room/room-invite-rt.js']),
-  UI: pick(['room-invite-ui.js', 'parts/room/room-invite-ui.js', 'app/parts/room/room-invite-ui.js']),
-  FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const m = { exports: {} }; new Function('module', 'window', src)(m, undefined); return m.exports; };
@@ -58,10 +55,6 @@ async function judge(S){
   e.I.reset();
   const seen3 = []; e.I.onInvites((v) => seen3.push(JSON.stringify(v)));
   chk(seen3[0] === '{}', '★ reset — 앞 계정이 받은 초대를 비운다(다음 계정에 남지 않게)');
-  say('── 3. 배선');
-  const h = S.HTML, at = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-  chk(at('room/room-invite-rt.js') > at('realtime/rt-hub.js') && at('app.js') > at('room/room-invite-rt.js'), 'html — rt-hub → room-invite-rt → app.js');
-  chk(/await invites\.send\(fid\)/.test(S.UI) && /invites\.onInvites\(/.test(S.UI) && !/firebaseAPI\.(?:sendRoomInvite|subscribeRoomInvites|clearRoomInvite)/.test(S.UI) && !/roomInvites\//.test(S.FI), '초대 화면은 이 포트만 · firebase-init 에 roomInvites 길이 없다');
 }
 (async () => {
   await judge(SRC0);

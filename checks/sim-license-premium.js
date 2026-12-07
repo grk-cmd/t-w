@@ -159,7 +159,7 @@ async function judge(S){
 
     /* 기기 가득 — 안내 토스트 라이선스마다 한 번 */
     {
-      const FULL = '라이선스 기기를 모두 썼어요 — 설정 › 라이선스에서 하나를 빼면 이 PC를 등록할 수 있어요';
+      const FULL = '라이선스 기기를 모두 썼어요. 설정 › 라이선스에서 하나를 빼면 이 PC를 등록할 수 있어요';
       const store = new Map();
       e = env(LP, { me: [ME(false)], mine: lic(['a', 'b', 'c']), putError: apiErr(409, 'LICENSE_DEVICE_FULL'), store });
       const rr = await e.boot(ME(false));

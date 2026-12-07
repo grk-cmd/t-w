@@ -83,7 +83,7 @@ async function judgeAll(src){
   e.gcYes.onclick(); await within(p2);
   pc = null;
   p = mod.ask('', 'bind'); await tick();
-  t(e.gcCode.textContent === '—' && e.gcMail.textContent === '(주소 모름)', '3   코드 · 주소가 없으면 — · (주소 모름)');
+  t(e.gcCode.textContent === '-' && e.gcMail.textContent === '(주소 모름)', '3   코드 · 주소가 없으면 - · (주소 모름)');
   e.gcClose.onclick(); await within(p);
   const D0 = fakeDom(false); globalThis.document = D0.doc;
   t(await within(G.createGoogleConfirm({ storage: { getItem: (k) => (k === 'tw.myFriendCode' ? null : null) }, friendCodeKey: 'tw.myFriendCode', signInWithGoogle: async () => ({}) }).ask('a@b.c', 'bind')) === 'cancel', '3   창이 없으면 cancel(묶지 않는다)');
@@ -282,7 +282,7 @@ process.on('exit', () => { if(!finished){ console.log('  ✗ 끝까지 못 돌�
   (await judgeLinkBtn(MOD_ACC)).forEach(([ok, m]) => chk(ok, m));
   for(const [name, a, b] of [
     ['닫아도 실패 문구', "      if(!r.ok){ if(r.canceled) say('', 'info'); else sayG(", "      if(!r.ok){ sayG("],
-    ['실패에 단추를 안 켬', "구글을 연결하지 못했어요 — 다시 시도해 주세요', 'err'); gl.disabled = false; return; }", "구글을 연결하지 못했어요 — 다시 시도해 주세요', 'err'); return; }"],
+    ['실패에 단추를 안 켬', "구글을 연결하지 못했어요. 다시 시도해 주세요', 'err'); gl.disabled = false; return; }", "구글을 연결하지 못했어요. 다시 시도해 주세요', 'err'); return; }"],
     ['성공에 다시 그리지 않음', "      try{ await _acctMethodsRender(true); }catch(_){}\n      sayG('✅ 구글이 연결됐어요.", "      sayG('✅ 구글이 연결됐어요."],
   ]){
     const a2 = MOD_ACC.replace(a, b);
@@ -300,7 +300,7 @@ process.on('exit', () => { if(!finished){ console.log('  ✗ 끝까지 못 돌�
     ['[취소]가 창을 다시 엶', "      return { ok:false, canceled:true, reason:'' };   // [취소] · ✕ · ESC", "      if(a === 'cancel') return { ok:false, canceled:true, reason:'' };"],
     ['같은 구글로 바꾸기를 물음', "      if(sameEmail(email, from)) return { ok:false, same:true, reason:'이미 연결된 구글 계정이에요' };\n", ''],
     ['버튼 글이 남음', "      set('gcYes', t.yes || '이 계정에 연결');\n", "      if(t.yes) set('gcYes', t.yes);\n"],
-    ['넘긴 코드를 무시', "set('gcCode', code || friendCode() || '—');", "set('gcCode', friendCode() || '—');"],
+    ['넘긴 코드를 무시', "set('gcCode', code || friendCode() || '-');", "set('gcCode', friendCode() || '-');"],
   ]){
     const m2 = MOD.replace(a, b);
     let rows; try{ rows = await judgeAll(m2); }catch(_){ rows = [[false, '던짐']]; }

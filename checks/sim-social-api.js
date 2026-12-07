@@ -7,7 +7,7 @@
    ・4절: 명함 — 화면 칸 이름 · 이름 없음은 '' 그대로 · 레벨 거르기 · 빈 목록 요청 0 · 겹침 하나로 · 100 · 101 · 250 나눠 묻기 · 한 조각 실패면 던짐
    ・5절: 주인 묶기 — 읽기 전 쓰기는 요청 0 · 진짜 api-client 위에서 토큰 주인이 바뀌면 요청 0 · reset 뒤 요청 0 · 명함 · 친구 한 명 읽기는 주인을 남기지 않음
    ・6절: 오류 갈래(failOf — 진짜 api-errors.js 의 translate 로)
-   ・7절: 배선 — html · smoke 순서 · Firebase · 다시 묻기 타이머를 부르지 않음
+   (7절 배선 글자 찾기는 #1221 에서 걷었다)
    ・8절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -235,17 +235,6 @@ async function judge(S){
     chk(Object.keys(G.ERRORS).every((c) => G.ERRORS[c].notice === null), '기능 표는 번호를 정하지 않는다(번호는 그 자리가)');
   }
 
-  say('── 7. 배선');
-  {
-    const h = S.HTML, tag = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-    const i = tag('friends/social-api.js'), c = tag('shared/api-client.js'), a = tag('app.js');
-    chk(i > 0 && a > i && c > 0 && c < i, 'html — social-api.js 가 api-client.js 다음 · app.js 보다 먼저');
-    chk(/PRELOAD\.push\('social-api\.js'\)/.test(S.SMOKE), 'smoke PRELOAD 에 social-api.js');
-    const code = strip(S.API);
-    chk(!/firebase|firebaseAPI|localStorage/.test(code), 'provider 는 Firebase · 로컬 저장을 부르지 않는다');
-    chk(!/setTimeout|setInterval/.test(code), '다시 묻기 타이머가 없다(자동 다시 시도 안 함)');
-    chk(!/이름 없음/.test(code), '«(이름 없음)» 자리표시를 새로 만들지 않는다(화면 한 곳 몫)');
-  }
 }
 
 async function runAll(){

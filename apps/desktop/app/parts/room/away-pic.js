@@ -242,36 +242,36 @@ async function _awayPick(file){
   if(_awayBusy || !file) return;
   if(!_awayPremium()){ _awayRenderUI('👑 프리미엄 라이선스가 있어야 등록할 수 있어요.', true); return; }
   const api = window.firebaseAPI, uid = getMyUserId();
-  if(!api || !api.uploadAwayImg || !uid){ _awayRenderUI('아직 준비 중이에요 — 잠시 뒤 다시 해 주세요.', true); return; }
+  if(!api || !api.uploadAwayImg || !uid){ _awayRenderUI('아직 준비 중이에요. 잠시 뒤 다시 해 주세요.', true); return; }
   let msg = null, err = false;
   _awayBusy = true; _awayRenderUI('올리는 중…');
   try{
     const prep = await _awayPrepare(file);
     if(prep.err === 'bad'){ msg = '그림 파일을 읽지 못했어요. PNG 를 골라 주세요.'; err = true; return; }
-    if(prep.err === 'big'){ msg = '못 올렸어요 — 줄이고 압축해도 300KB 를 넘었어요. 이전 그림 그대로예요.'; err = true; return; }
+    if(prep.err === 'big'){ msg = '못 올렸어요. 줄이고 압축해도 300KB 를 넘었어요. 이전 그림 그대로예요.'; err = true; return; }
     const up = await api.uploadAwayImg(uid, prep.dataUrl);
-    if(!up || !up.ok){ msg = '못 올렸어요 — ' + ((up && up.reason) || '업로드에 실패했어요') + '. 이전 그림 그대로예요.'; err = true; return; }
+    if(!up || !up.ok){ msg = '못 올렸어요. ' + ((up && up.reason) || '업로드에 실패했어요') + '. 이전 그림 그대로예요.'; err = true; return; }
     let sv = null;
     try{ sv = await userApi().setAwayImage(up.url, awayImgSz); }
     catch(e){ console.warn('[자리비움] 그림 저장 실패', e); }
-    if(!sv){ try{ await api.deleteStorageUrl(up.url); }catch(_){} msg = '못 올렸어요 — 저장에 실패했어요. 이전 그림 그대로예요.'; err = true; return; }
+    if(!sv){ try{ await api.deleteStorageUrl(up.url); }catch(_){} msg = '못 올렸어요. 저장에 실패했어요. 이전 그림 그대로예요.'; err = true; return; }
     const old = awayImgUrl;
     _awaySetLocal(up.url);
     if(old && old !== up.url){ try{ await api.deleteStorageUrl(old); }catch(_){} }
     toast('🫧 자리비움 그림을 바꿨어요');
-  }catch(e){ msg = '못 올렸어요 — 잠시 뒤 다시 해 주세요.'; err = true; }
+  }catch(e){ msg = '못 올렸어요. 잠시 뒤 다시 해 주세요.'; err = true; }
   finally{ _awayBusy = false; _awayRenderUI(msg, err); }
 }
 async function _awayReset(){
   if(_awayBusy || !awayImgUrl) return;
   const api = window.firebaseAPI, uid = getMyUserId();
-  if(!api || !uid){ _awayRenderUI('아직 준비 중이에요 — 잠시 뒤 다시 해 주세요.', true); return; }
+  if(!api || !uid){ _awayRenderUI('아직 준비 중이에요. 잠시 뒤 다시 해 주세요.', true); return; }
   _awayBusy = true; _awayRenderUI('되돌리는 중…');
   try{
     let sv = null;
     try{ sv = await userApi().clearAwayImage(); }
     catch(e){ console.warn('[자리비움] 그림 되돌리기 실패', e); }
-    if(!sv){ _awayBusy = false; _awayRenderUI('되돌리지 못했어요 — 잠시 뒤 다시 해 주세요.', true); return; }
+    if(!sv){ _awayBusy = false; _awayRenderUI('되돌리지 못했어요. 잠시 뒤 다시 해 주세요.', true); return; }
     const old = awayImgUrl;
     _awaySetLocal('');
     try{ await api.deleteStorageUrl(old); }catch(_){}
@@ -295,8 +295,8 @@ async function _awaySetSz(px){
   if(!getMyUserId()) return;
   try{
     const r = await userApi().setAwaySize(px);
-    if(!r) _awayRenderUI('크기를 서버에 저장하지 못했어요 — 이 기기에서만 바뀌었어요.', true);
-  }catch(e){ console.warn('[자리비움] 크기 저장 실패', e); _awayRenderUI('크기를 서버에 저장하지 못했어요 — 이 기기에서만 바뀌었어요.', true); }
+    if(!r) _awayRenderUI('크기를 서버에 저장하지 못했어요. 이 기기에서만 바뀌었어요.', true);
+  }catch(e){ console.warn('[자리비움] 크기 저장 실패', e); _awayRenderUI('크기를 서버에 저장하지 못했어요. 이 기기에서만 바뀌었어요.', true); }
 }
 /* 계정 확인을 통과한 뒤 한 번(launcher/app-boot.js) — 서버 값이 기준이다(다른 기기에서 바꿈 · 관리자가 내림). me = GET /v2/me 의 답(awayImage: { url, size } · 크기만이면 url 이 null · 없으면 null).
    그림이 없으면 이 기기의 그림도 비운다. 서버에 크기가 없으면(고른 적 없음) 이 기기 값을 그대로 둔다. */

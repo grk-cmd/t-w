@@ -168,18 +168,17 @@ chk(w.log.toasts.some(t => /재생할 수 있는 곡이 없어요/.test(t)), '�
 
 }  // HAVE_WATCH
 
-/* ── 4. main.js 쪽 구멍 셋이 막혔는가 ─────────────────────────────────────── */
+/* ── 4. main.js 쪽 구멍 셋이 막혔는가 ───────────────────────────────────────
+   두 벌 주입 막기 · 하트비트는 sim-pl-loop.js 가 주입 스크립트를 가짜 유튜브 페이지에서 돌려 본다(여기서는 걷었다). */
 say('\n── 4. 주입 스크립트');
 const M = MAIN.replace(/\s+/g, ' ');
 chk(/isFinite\(v\.duration\)/.test(M),
     '라이브(duration=Infinity)에서 atEnd 가 죽지 않게 isFinite 를 본다');
-chk(/__twplArmed/.test(M), '페이지 플래그로 주입이 두 벌 되는 것을 막는다');
 chk(/on\('dom-ready',\s*bgmForcePlay\)/.test(M) && /on\('did-finish-load',\s*bgmForcePlay\)/.test(M),
     'dom-ready 와 did-finish-load 양쪽에서 감시를 붙인다');
 const cap = /TWPL_MAX\s*=\s*(\d+)/.exec(MAIN);
 chk(!!cap && Number(cap[1]) >= 14400,
     '감시 지속이 2시간 이상이다 (옛 3600 = 30분이라 긴 곡에서 안전장치를 잃었다)');
-chk(/TWPL:hb:/.test(M), '재생 위치를 하트비트로 보낸다');
 chk(/_twplArmRearm/.test(M) && /신호 없음/.test(MAIN),
     '신호가 조용하면 main 이 감시를 다시 심는다');
 

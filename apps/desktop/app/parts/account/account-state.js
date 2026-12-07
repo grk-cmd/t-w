@@ -39,7 +39,7 @@ function _setPremium(v){
 /* 🔓 프리미엄이 아니라 기능을 못 열 때 한 곳 — premiumBlocked(locked?) 를 부른다(프리미엄 · 관리자 통과는 부르는 쪽이 먼저 본다).
    서버가 아직 확인해 주지 않았으면(«모름» — «아님» 이 아니다) locked 를 부르지 않고 «라이선스 확인 중» 을 알린 뒤 'unknown',
    확인된 «아님» 이면 locked()(«프리미엄 전용이에요» 안내 · 잠금 · 무료 메뉴)를 부르고 'locked'. CLAUDE.md «모르는 값을 그럴듯한 값으로 바꾸지 않는다». */
-const PREMIUM_UNKNOWN_TEXT = '라이선스 확인 중이에요 — 잠시 뒤 다시 눌러 주세요';
+const PREMIUM_UNKNOWN_TEXT = '라이선스 확인 중이에요. 잠시 뒤 다시 눌러 주세요';
 function premiumBlocked(locked){
   if(!_premiumKnown){ toast(PREMIUM_UNKNOWN_TEXT); return 'unknown'; }
   if(locked) locked();

@@ -9,7 +9,7 @@
 
    1. 진짜 방 포트(room-rt.js · 가짜 연결) — 바뀐 채로 돌아오면 def 메시지에 새 def · 그냥 왕복은 아무것도 안 보냄 · 방 밖이면 안 보냄
    2. 가짜 provider — 같은 길로 provider.update 에 def 가 실린다
-   3. 줄 — launchApp 이 Presence.myDef 를 보고 updateDef 를 부른다 · 옛 줄(안 보냄)이면 빨강
+   (3절 «줄» 글자 찾기는 #1221 3단계에서 걷었다 · 1 · 2절이 launchApp 을 실제로 돌려 같은 것을 본다)
    ⚠ smoke.js 의 스텁을 빌려 쓴다 — 같은 폴더에 있어야 한다. */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기(이름 없음 → «이름 없음») — 진짜 파일
@@ -149,14 +149,6 @@ const defSends = () => sent.filter(s => s.how === 'update' && s.payload && s.pay
   chk(su.length === 1 && su[0].def.skin === 3, '고친 뒤 돌아옴 — provider.update 에 새 def (서버가 저장 · 방 전원에게 def 로 보냄)');
   await P.Presence.stop();
   say('');
-
-  /* ── 3. 줄 ── */
-  say('· 줄');
-  const la = SRC.slice(SRC.indexOf('function launchApp('), SRC.indexOf('function backToLauncher('));
-  chk(/Presence\.myDef\(\)\s*!==\s*myDef\)\s*Presence\.updateDef\(myDef\)/.test(la), 'launchApp 이 방에 보낸 def 와 견주어 updateDef 를 부른다');
-  chk(/myDef:\(\)=>myDef/.test(SRC), 'Presence 가 myDef() 를 내놓는다');
-  const old = la.replace(/if\(Presence\.myDef\(\) !== myDef\) Presence\.updateDef\(myDef\);/, '');
-  chk(!/Presence\.updateDef/.test(old), '옛 줄(보내는 줄을 뺀 판)이면 launchApp 에 updateDef 가 없다 — 위 검사가 빨강이 된다');
 
   say('');
   say(fail ? '✗ ' + fail + '개 실패' : '✓ 전부 통과');

@@ -185,7 +185,7 @@ function initCard(){
     if(_unlocked){ under.style.display='none'; }
     else{ under.style.display=''; under.textContent = iDeskMod.lockedText(UNLOCK_LEVEL, '달성 시 해금'); }
   }
-  card.title = _unlocked ? '동물 캐릭터 만들기' : (UNLOCK_LEVEL == null ? ('동물 캐릭터 만들기 — ' + iDeskMod.lockedText(null)) : ('동물 캐릭터 만들기 (Lv.'+UNLOCK_LEVEL+' 보상)'));
+  card.title = _unlocked ? '동물 캐릭터 만들기' : (UNLOCK_LEVEL == null ? ('동물 캐릭터 만들기 · ' + iDeskMod.lockedText(null)) : ('동물 캐릭터 만들기 (Lv.'+UNLOCK_LEVEL+' 보상)'));
   card.style.cursor='pointer';
   card.onclick=()=>{
     if(!_unlockOk()){
@@ -260,7 +260,7 @@ function buildOverlay(){
     +'background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);'
     +'box-shadow:inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2), 3px 3px 0 rgba(0,0,0,.35);'
     +'overflow:hidden;display:flex;flex-direction:column;">'
-    +'<div class="decor-top"><h2>캐릭터 만들기 — 동물</h2><button id="anpClose">×</button></div>'
+    +'<div class="decor-top"><h2>캐릭터 만들기 · 동물</h2><button id="anpClose">×</button></div>'
     +'<div class="decor-body">'
       +'<div class="decor-left" style="width:360px;flex:none;">'
         +'<button id="anpPresetBtn" type="button" title="프리셋 저장/불러오기" style="position:absolute;top:6px;left:6px;z-index:5;padding:4px 8px;font-size:11px;cursor:pointer;background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);font-family:Tahoma,sans-serif;color:var(--ink);">📐 프리셋</button>'
@@ -268,7 +268,7 @@ function buildOverlay(){
         +'<button id="anpResetBtn" title="카메라 앵글 초기화" style="position:absolute;left:8px;bottom:8px;z-index:4;width:28px;height:28px;font-size:14px;line-height:1;cursor:pointer;background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);box-shadow:inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2);color:var(--ink);display:flex;align-items:center;justify-content:center;">↺</button>'
         /* 💡 원색 보기 — 3 표정 · 4 감은눈 탭에서만 보인다(__anpGoTab). 모양은 사람 생성기 #cpFlat 과 같은 CSS. */
         +'<button id="anpFlat" type="button" aria-pressed="false" aria-label="조명 끄고 원색 보기" title="조명 끄고 원색 보기 (L)" style="display:none;">💡</button>'
-        +'<div id="anpFlatBadge" style="display:none;">원색 보기 — 칠한 색 그대로</div>'
+        +'<div id="anpFlatBadge" style="display:none;">원색 보기: 칠한 색 그대로</div>'
         +'<canvas id="anpCv" style="width:360px;height:398px;background:#e9e9ec;cursor:default;"></canvas>'
         +'<div id="anpStampOverlay" style="display:none;">'
           +'<img id="anpStampOverlayImg" draggable="false">'
@@ -318,7 +318,7 @@ function buildOverlay(){
             +'<div class="skin-row" id="anpEarsR" style="flex-wrap:wrap;gap:5px;"></div>'
           +'</div>'
           +'<div class="cr-groupbox" id="anpEarAdjBox" style="display:none;">'
-            +'<span class="cr-groupbox-label"><span id="anpEarAdjSide">왼쪽</span> 귀 — 미리보기에서 직접 조정</span>'
+            +'<span class="cr-groupbox-label"><span id="anpEarAdjSide">왼쪽</span> 귀: 미리보기에서 직접 조정</span>'
             +'<div style="display:flex;gap:4px;margin-bottom:6px;">'
               +'<button class="skin-sw on" id="anpEarSelL" style="flex:1;height:26px;font-size:11px;">◀ 왼쪽 귀</button>'
               +'<button class="skin-sw" id="anpEarSelR" style="flex:1;height:26px;font-size:11px;">오른쪽 귀 ▶</button>'
@@ -526,9 +526,9 @@ function buildOverlay(){
   /* 부위 잠금 3종 — 서로 배타적(라디오처럼). 둘을 동시에 켜면 칠할 곳이 없어지므로
      하나를 켜면 나머지 체크를 해제한다. 같은 걸 다시 누르면 해제(잠금 없음). */
   {
-    const MASKS = [['#anpEarMask','ear','귀만 칠하기 — 귀를 클릭해 색을 칠하세요'],
-                   ['#anpFaceMask','face','얼굴만 칠하기 — 몸과 귀는 잠겼어요'],
-                   ['#anpBodyMask','body','몸만 칠하기 — 얼굴과 귀는 잠겼어요']];
+    const MASKS = [['#anpEarMask','ear','귀만 칠하기: 귀를 클릭해 색을 칠하세요'],
+                   ['#anpFaceMask','face','얼굴만 칠하기: 몸과 귀는 잠겼어요'],
+                   ['#anpBodyMask','body','몸만 칠하기: 얼굴과 귀는 잠겼어요']];
     const boxes = MASKS.map(([sel])=>overlay.querySelector(sel));
     MASKS.forEach(([sel,part,msg],idx)=>{
       const el = boxes[idx]; if(!el) return;
@@ -548,7 +548,7 @@ function buildOverlay(){
     pPushHist();
     _copyPaintSide('face','blink');
     _blinkTouched=true; pBlit(); ['L','R'].forEach(sd=>_blitEar(sd));
-    toast('표정 그림을 가져왔어요 — 눈만 감은 모양으로 고쳐주세요');
+    toast('표정 그림을 가져왔어요. 눈만 감은 모양으로 고쳐주세요');
   };
   /* 🙂 감은눈 → 표정. 바로 위 ⟳ 표정 복사의 **반대 방향**이다.
      ⚠️ 두 버튼은 대칭이 아니다.
@@ -562,7 +562,7 @@ function buildOverlay(){
      ★ 확인을 묻지 않는다 — pPushHist 를 먼저 하므로 [↶ 되돌리기]로 돌아온다(이 창의 관례). */
   const bCb=overlay.querySelector('#anpCopyBlink'); if(bCb) bCb.onclick=()=>{
     if(paintTab!=='face') return;
-    if(!_blinkTouched){ toast('아직 감은눈을 그린 적이 없어요 — 4 감은눈 탭에서 먼저 그려주세요'); return; }
+    if(!_blinkTouched){ toast('아직 감은눈을 그린 적이 없어요. 4 감은눈 탭에서 먼저 그려주세요'); return; }
     pPushHist();   // 표정은 원본이라 덮어쓰기 전에 반드시 되돌릴 자리를 남긴다
     _copyPaintSide('blink','face');
     pBlit(); ['L','R'].forEach(sd=>_blitEar(sd));
@@ -1510,7 +1510,7 @@ function pFillAll(){
        ⚠️ 잠금의 약속을 한 번 깨는 동작이므로 안내는 반드시 띄운다. 위 pPushHist 덕분에
          Ctrl+Z 한 번으로 되돌아간다 — 안내에 그 사실을 같이 적는다. */
     fill(pActC()); pBlit();
-    toast('얼굴·몸은 텍스처 한 장을 공유해요 — 둘 다 채웠어요 (되돌리기 Ctrl+Z)');
+    toast('얼굴·몸은 텍스처 한 장을 공유해요. 둘 다 채웠어요 (되돌리기 Ctrl+Z)');
     return;
   }
   if(pPartMask==='ear'){   // 귀만 모드: 귀 캔버스만 채움
@@ -1527,7 +1527,7 @@ function pClearAll(){
   pPushHist();
   const clr=(c)=>c.getContext('2d').clearRect(0,0,P_SZ,P_SZ);
   if(pPartMask==='face'||pPartMask==='body'){
-    toast('얼굴·몸은 텍스처 한 장을 공유해요 — 전체 지우기는 잠금을 풀고 써주세요');
+    toast('얼굴·몸은 텍스처 한 장을 공유해요. 전체 지우기는 잠금을 풀고 써주세요');
     return;
   }
   /* 🐾 지우는 것은 **지금 탭의** 귀 캔버스뿐이다. 예전엔 귀가 한 장이라 감은눈 탭에서 전체 지우기를
@@ -1590,9 +1590,9 @@ function _canvasForMesh(mesh){
 }
 /* 🔒 부위 잠금으로 막혔을 때 알린다 — 조용히 아무 일도 안 하면 «고장» 으로 읽힌다(제보: 오른팔이 안 칠해진다).
    붓은 획 하나에 여러 번 막히므로 1.5초에 한 번만. */
-const LOCK_MSG={ ear:'지금은 귀만 칠할 수 있어요 — «귀만» 을 끄면 다른 곳도 칠해요',
-                 face:'지금은 얼굴만 칠할 수 있어요 — «얼굴만» 을 끄면 다른 곳도 칠해요',
-                 body:'지금은 몸만 칠할 수 있어요 — «몸만» 을 끄면 다른 곳도 칠해요' };
+const LOCK_MSG={ ear:'지금은 귀만 칠할 수 있어요. «귀만» 을 끄면 다른 곳도 칠해요',
+                 face:'지금은 얼굴만 칠할 수 있어요. «얼굴만» 을 끄면 다른 곳도 칠해요',
+                 body:'지금은 몸만 칠할 수 있어요. «몸만» 을 끄면 다른 곳도 칠해요' };
 let _lockToastAt=0;
 function _lockToast(){
   const now=Date.now(); if(now-_lockToastAt<1500) return; _lockToastAt=now;
@@ -1709,7 +1709,7 @@ function syncPaintUI(){
     cb.style.display = paintTab==='face' ? '' : 'none';
     cb.disabled = !_blinkTouched;
     cb.title = _blinkTouched ? '감은눈 그림을 표정으로 가져와요 (되돌리기 가능)'
-                             : '아직 감은눈을 그린 적이 없어요 — 4 감은눈 탭에서 먼저 그려주세요';
+                             : '아직 감은눈을 그린 적이 없어요. 4 감은눈 탭에서 먼저 그려주세요';
   }
   if(aPaintTool) aPaintTool.sync();   // 도구 줄 눌림 표시
   const sy=overlay.querySelector('#anpSym'); if(sy) sy.classList.toggle('on', pSym);
@@ -1809,7 +1809,7 @@ function saveAnimalSlot(opts){
     closePreview();
     try{
       openCreator({kind:'seat', seat:seatRef, fromAnimal:true, startStep:_startStep});   // fromAnimal — 동물 생성기로 되돌아가지 않고 책상부터
-      toast('🐾 수정했어요 — 책상·좌석을 확인하고 저장하세요');
+      toast('🐾 수정했어요. 책상·좌석을 확인하고 저장하세요');
     }catch(e){ console.warn('[동물] 책상·좌석 진입 실패',e); }
     return;
   }
@@ -1833,7 +1833,7 @@ function saveAnimalSlot(opts){
       else{
         // 덮어쓸 뻔한 상황 — 저장하지 않고 알린다.
         console.warn('[동물] 저장 위치를 정할 수 없어 중단했습니다 (빈 슬롯 없음, 원본 위치 불명)');
-        toast('저장할 빈 자리가 없어요 — 슬롯을 하나 비우고 다시 시도해 주세요');
+        toast('저장할 빈 자리가 없어요. 슬롯을 하나 비우고 다시 시도해 주세요');
         return;
       }
     }
