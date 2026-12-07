@@ -1,5 +1,6 @@
 /* sim-account-store.js — 🗂️ 계정별 로컬 칸(shared/account-store.js) 검사 (#582)
    ・1절: 키 표 — 기기 공용 / 계정별이 겹치지 않음 · 옮긴 키는 계정별 표 안 · 접두사
+   ・1c절: 계정 칸으로 옮긴 키(MOVED_KEYS · 접두)를 PC 칸으로 직접 만지는 모듈이 없다(파일 전체 린트) · mutation test
    ・2절: 칸 — 계정 A / B 가 안 섞임 · 계정이 바뀌면 같은 코드로 다른 칸 · 지우기도 제 칸만
    ・3절: 로그인 전(코드 없음 · 모양 밖) — 읽기 null · 쓰기 false · 저장소에 아무것도 안 씀
    ・4절: 기기 공용 키 · 모르는 키는 던진다(계정과 무관 — 계정 칸에 안 들어간다)
@@ -90,6 +91,49 @@ async function judge(S){
     for(const f of files){ const t = fs.readFileSync(f, 'utf8'); for(const m of t.matchAll(/['"`](tw[._][A-Za-z0-9_.:\-]+)/g)) if(!known(m[1])) bad.add(m[1] + ' ← ' + f.replace(/^.*parts\//, '')); }
     chk(files.length > 50 && !!F, '원본 파일을 훑었다(' + files.length + '개)');
     chk(!bad.size, '★ 코드에 쓰인 tw. 이름이 모두 기기 공용 · 계정별 · 접두 · 걷는 옛 키 중 하나에 있다' + (bad.size ? ' — ' + [...bad].join(' · ') : ''));
+  }
+
+  say('── 1c. 계정 칸으로 옮긴 키(MOVED_KEYS · 접두)를 PC 칸(localStorage)으로 직접 읽고 쓰는 곳이 없다');
+  {
+    /* 옮긴 키를 어느 모듈이 localStorage 로 바로 만지면 계정 A 의 값이 PC 칸에 남아 계정 B 에게 보인다(계정 데이터 섞임).
+       모듈마다 따로 보던 글자 줄(6d)을 표(MOVED_KEYS · MOVED_KEY_PREFIXES) 한 벌로 묶은 린트다. 파일 전체를 훑는다.
+       인자가 글자 · 같은 파일 상수 · 그 상수를 쓰는 같은 파일 함수(_chatReadKeyOf 등)면 키를 알아낸다. */
+    const root = ['app/parts', 'parts', 'apps/desktop/app/parts'].find((d) => { try{ return fs.statSync(d).isDirectory(); }catch(_){ return false; } });
+    const files = {};
+    (function walk(d){ for(const e of fs.readdirSync(d, { withFileTypes: true })){ const p = d + '/' + e.name; if(e.isDirectory()){ if(e.name !== 'node_modules' && e.name !== 'vendor') walk(p); } else if(/\.js$/.test(e.name)) files[p.replace(/^.*parts\//, '')] = fs.readFileSync(p, 'utf8'); } })(root || '.');
+    const moved = (k) => M.MOVED_KEYS.includes(k) || M.MOVED_KEY_PREFIXES.some((p) => k.startsWith(p));
+    const cut = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+    const rawUses = (fs0) => {
+      const out = [];
+      for(const [f, src] of Object.entries(fs0)){
+        if(/(^|\/)(account-store|first-run-013)\.js$/.test(f)) continue;   // 칸 자체 · 옛 키 옮기기는 PC 칸을 읽는 것이 일이다
+        const t = cut(src);
+        if(t.indexOf('localStorage.') < 0) continue;
+        const consts = {};
+        for(const m of t.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*['"`](tw[._][^'"`]*)['"`]/g)) consts[m[1]] = m[2];
+        const fnKey = {};
+        for(const m of t.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{([^{}]*)\}/g)){
+          const lit = /['"`](tw[._][^'"`]*)['"`]/.exec(m[2]); if(lit){ fnKey[m[1]] = lit[1]; continue; }
+          const id = Object.keys(consts).find((c) => new RegExp('\\b' + c + '\\b').test(m[2])); if(id) fnKey[m[1]] = consts[id];
+        }
+        for(const m of t.matchAll(/localStorage\.(?:get|set|remove)Item\(\s*([^,)]+)/g)){
+          const a = m[1].trim(); let k = null;
+          const lit = /^['"`](tw[._][^'"`]*)/.exec(a);
+          if(lit) k = lit[1];
+          else { const id = /^([A-Za-z_$][\w$]*)/.exec(a); if(id) k = consts[id[1]] || fnKey[id[1]] || null; }
+          if(k && moved(k)) out.push(f + ' ' + k);
+        }
+      }
+      return out;
+    };
+    const used = rawUses(files);
+    chk(Object.keys(files).length > 50, '원본 파일을 훑었다(' + Object.keys(files).length + '개)');
+    chk(!used.length, '★ 계정 칸으로 옮긴 키를 PC 칸으로 직접 만지는 곳이 0' + (used.length ? ': ' + used.join(' · ') : ''));
+    const brk = (f, from, to) => { const k = Object.keys(files).find((x) => x.endsWith(f)); if(!k || files[k].indexOf(from) < 0) return null; return Object.assign({}, files, { [k]: files[k].replace(from, to) }); };
+    const B1 = brk('chat-ui.js', 'chatAccountStore.get(_chatReadKeyOf(room))', 'localStorage.getItem(_chatReadKeyOf(room))');
+    const B2 = brk('wardrobe.js', 'accountStore.set(CHAR_RECENT_KEY,', 'localStorage.setItem(CHAR_RECENT_KEY,');
+    const B3 = brk('myhome-edit.js', "myhomeEditAccountStore.get('tw.mhRecentColors.'+kind)", "localStorage.getItem('tw.mhRecentColors.'+kind)");
+    chk(!!B1 && rawUses(B1).length > 0 && !!B2 && rawUses(B2).length > 0 && !!B3 && rawUses(B3).length > 0, '  mutation test: 채팅 읽음(함수로 만든 키) · 꾸미기 최근 색(상수) · 마이홈 최근 색(접두 글자)을 PC 칸으로 바꾸면 빨강');
   }
 
   say('── 2. 계정 A / B 칸');

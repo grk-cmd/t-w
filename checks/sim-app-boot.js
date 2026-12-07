@@ -8,6 +8,7 @@
    ・4절: 두 번 부르면 무시 · 한 칸이 던져도 다음 칸 · 표와 starts 가 어긋나면 던짐
    ・5절: «접속 중…» — 첫 화면 뒤 LATER 읽기가 2초 안에 안 끝나면 띄우고 끝나면 내림 · 빨리 끝나면 안 띄움 · 첫 화면이 3초 넘게 안 그려져도 LATER 는 시작
    ・5-2절: 진단 · 알림(B-1128-2) — 시작 들어옴 · 업데이트 확인 통과 · 등록 결과 · 칸이 던진 오류(이름만) · 계정 칸 못 엶 → E-ACC-07 한 번 + 레벨 «못 불러옴»(onNotStarted) + PC 코드 있음/없음 · 같음/다름 — 코드 값은 안 적는다(쓰기 실패는 app.js 가 [계정] 줄로)
+   ・6절: 둠(애매) · 시작을 부르는 자리가 app.js 차례 표 한 곳 · 확인 전 자리 없음 · 계정 칸 열기 한 곳(app.js 를 훑는 린트)
    ・7절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -16,8 +17,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('launcher/app-boot.js');
-if (!MOD) { say('  ? 원본 못 찾음 — app-boot.js'); process.exit(2); }
+const MOD = read('launcher/app-boot.js'), APP = read('app.js');
+if (!MOD || !APP) { say('  ? 원본 못 찾음 — app-boot.js · app.js'); process.exit(2); }
 
 /* 정본 차례 · 때 — app-boot.js STEPS 와 같아야 한다(바꾸려면 여기와 app-boot.js · app.js starts 를 같이) */
 const FIRST = ['userLocal', 'catalog', 'closet'];
@@ -219,6 +220,20 @@ async function judge(src) {
   say('── 1~5. app-boot 를 실제로 돌려 본다');
   const rows = await judge(MOD);
   rows.forEach(([ok, msg]) => chk(ok, msg));
+
+  say('── 6. 둠(애매): 시작을 부르는 자리가 app.js 차례 표 한 곳뿐(app.js 를 훑는 린트)');
+  {
+    /* 실행으로 바꾸려면 app.js 전체를 띄워야 한다. 기능을 표 밖에서 또 시작하면 계정 확인 전 · 두 번 시작이 되살아나 남겨 둔다. */
+    const m = APP.match(/const appBoot = TwAppBoot\.createAppBoot\(\{[\s\S]*?\n {2}starts: \{\n([\s\S]*?)\n {2}\},\n\}\);/);
+    const body = m ? m[1] : '';
+    const rest = APP.replace(body, '');
+    chk(!!m, 'app.js 에서 app-boot 차례 표(starts)를 찾았다');
+    const starters = ['startFocusTotal', 'startFocus', 'startChallenge', 'startGacha', 'startCloset', 'startSchedule', 'startReceive', 'startBgSync', 'refreshInviteBtn', 'loadBoard'];
+    const restOk = (n) => !new RegExp('\\.' + n + '\\(').test(rest) || n === 'refreshInviteBtn';   // 초대장 버튼은 발급 · 관리자 모드 뒤에도 그 자리에서 다시 그린다
+    chk(starters.every((n) => body.split(n + '(').length === 2) && starters.every(restOk) && !/licenseGateMod\.refreshInviteBtn\(\)/.test(rest), '  기능 시작은 app.js 에서 이 표 한 곳에서만 부른다(만든 자리에서 바로 부르지 않음)');
+    chk(!/accountStoreMod\.migrateLegacy\(getMyUserId\(\)\)/.test(APP) && !/mhInitMod\.initMyHome\(\);/.test(rest) && !/plMod\.pull\(\)/.test(rest.replace(/plPull[^\n]*\n/g, '')), '  확인 전에 돌던 자리(옮기기 줄 · initMyHome · 플레이리스트 받기)가 app.js 에 남지 않았다');
+    chk(/^ {4}openAccountStore: \(code\)=>accountStoreMod\.open\(code\),$/m.test(APP) && APP.split('accountStoreMod.open(').length === 2, '  계정 칸 열기는 app-boot 연결 한 곳뿐(다른 길에서 열지 않는다)');
+  }
 
   say('── 7. mutation test — 빨강이 나야 한다');
   const breaks = [

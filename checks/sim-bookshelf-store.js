@@ -6,7 +6,7 @@
    ・3절: 409 · 실패 — 409 → 잠그고 GET 1 · 서버 것 · 알림 · 실패 E-MH-27 한 번 · 혼자 다시 안 보냄 · flush
    ・4절: 구경 — 공개 책 · 없는 사람(missing) · 못 받음(번호 없음 → 다시 시도가 또 실패하면 E-MH-26) · 집 gen · 닫는 중 답 버림
    ・5절: 계정 — reset 뒤 늦은 답 버림 · 주인 바뀜은 조용히 · 그림 올리기
-   ・7절: mutation test
+   ・6절: 둠(애매 · 데이터 손실) · 앱을 끌 때 flush 연결 · 7절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
 const fs = require('fs');
@@ -18,6 +18,7 @@ const pick = (names) => names.map(read).find(Boolean);
 const P = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f, 'apps/desktop/app/parts/' + dir + '/' + f];
 const SRC0 = {
   ST: pick(P('bookshelf-store.js', 'myhome')), API: pick(P('myhome-api.js', 'myhome')), AE: pick(P('api-errors.js', 'shared')),
+  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js', 'apps/desktop/app/parts/app.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadMod = (src) => { const m = { exports: {} }; new Function('window', 'module', src)(undefined, m); return m.exports; };
@@ -208,6 +209,11 @@ async function judge(S){
 
 (async () => {
   await judge(SRC0);
+  say('── 6. 둠(애매 · 데이터 손실): 앱을 끌 때 못 올린 고침을 한 번 올린다(app.js 연결)');
+  {
+    const A = SRC0.APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
+    chk(/addEventListener\('beforeunload', \(\)=>\{ bookshelfStoreMod\.flush\(\); \}\)/.test(A), '  앱을 끌 때 못 올린 고침 한 번(flush) · 빠지면 마지막 고침이 사라진다');
+  }
   say('── 7. mutation test');
   const S = SRC0;
   const breaks = [

@@ -9,7 +9,9 @@
             첫 실패에서 끝내지 않고 전 항목을 이름·개수로 세고, 8초 상한에 걸린 뒤의 «없다» 는 timeout 이고,
             force 면 검문에 걸려도 목록 한 벌·메모리 전부 지우고 기기 세션도 놓는다.
           ⑨ mutation test: 지움 목록을 바꾸면(라이선스 옛 키를 넣음 · 업로드 캐시를 뺌) 빨강.
-   ・(1절의 글자 줄 · 2절 ⑧ 부르는 쪽 글자 줄 · 4절 옛 플레이리스트 읽기 없음은 #1221 에서 걷었다)
+          ⑩ _loginDoLogout(account.js 원본): 검문 뒤에만 loginFlowMod.logout · 걸리면 logout 0번 · mutation test
+          ⑪ my-info.js 로그아웃 출구(원본): [그래도 로그아웃] 은 두 번째 실패에서만 · 누르면 바로 force · mutation test
+   ・(1절의 글자 줄 · 4절 옛 플레이리스트 읽기 없음은 #1221 에서 걷었다)
    ・(3절 · 5절은 걷었다 — 포커스 올리기는 계정 세션이 끝나면 아무것도 못 보내고(sim-focus-progress.js) 해금 안내 우편은 서버 알림이다)
    [실행] app.js 가 있는 폴더에서. 판정 줄은 맨 끝. */
 'use strict';
@@ -248,8 +250,76 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
     }
     chk(!missed.length, 'mutation test ' + BREAKS.length + '가지를 다 잡는다' + (missed.length ? ' · 못 잡음: ' + missed.join(' · ') : ''));
 
+    await logoutOrder();
+    await logoutExit();
     done();
   })().catch(err => { huh('2절 실행 오류: ' + (err && err.stack || err)); done(); });
+}
+
+/* ── 2-b. _loginDoLogout: 검문 뒤에만 로그인을 놓는다(account.js 원본을 떼어 가짜 검문 · 가짜 로그인 흐름 위에서) ──
+   거꾸로 하면 세션이 끊긴 채 올리기가 거부되고 검문이 그걸 «못 올렸다» 로 읽어 로그아웃이 늘 막힌다. */
+async function logoutOrder(){
+  say('· ⑩ _loginDoLogout: 검문(_detachAccountLocal) 뒤에만 loginFlowMod.logout');
+  const fDo = grabFn(SRC, '_loginDoLogout', 'async function ');
+  if(!fDo){ chk(false, '_loginDoLogout 을 못 떼어 옴'); return; }
+  const run = async (src, detachOk) => {
+    const calls = [];
+    const f = new Function('calls', 'detachOk', [
+      "async function _detachAccountLocal(opt){ calls.push('detach' + (opt && opt.force ? ':force' : '')); return detachOk ? { ok:true } : { ok:false, reason:'못 올림', kind:'denied' }; }",
+      "const loginFlowMod = { logout: async () => { calls.push('logout'); } };",
+      src, 'return _loginDoLogout;'].join('\n'))(calls, detachOk);
+    const r = await f();
+    return { r, calls };
+  };
+  const judge = async (src) => {
+    const a = await run(src, true), b = await run(src, false);
+    return {
+      pass: a.r && a.r.ok === true && a.calls.join() === 'detach,logout',
+      block: b.r && b.r.ok === false && b.calls.join() === 'detach',
+    };
+  };
+  const J = await judge(fDo);
+  chk(J.pass, '★ 검문을 통과하면 지운 뒤(detach) 로그인을 놓는다(logout 한 번)');
+  chk(J.block, '★ 검문에 걸리면 signOut 도 안 한다: logout 0번 · 세션도 로컬도 그대로');
+  const swap = fDo.replace("  const r = await _detachAccountLocal(opt);\n  if(!r.ok) return r;\n  try{ await loginFlowMod.logout(); }catch(_){}",
+    "  try{ await loginFlowMod.logout(); }catch(_){}\n  const r = await _detachAccountLocal(opt);\n  if(!r.ok) return r;");
+  const noGate = fDo.replace("  if(!r.ok) return r;\n", '');
+  const S1 = swap !== fDo ? await judge(swap) : null, S2 = noGate !== fDo ? await judge(noGate) : null;
+  chk(!!S1 && !(S1.pass && S1.block), '  mutation test: 로그인 놓기를 검문 앞으로 옮기면 빨강');
+  chk(!!S2 && !S2.block, '  mutation test: 검문에 걸려도 로그인을 놓으면 빨강');
+}
+
+/* ── 2-c. 로그아웃 확인 상자: [그래도 로그아웃] 은 두 번째 실패에서만 · 누르면 바로 force 로(my-info.js 원본) ── */
+async function logoutExit(){
+  say('· ⑪ my-info.js 로그아웃 출구: 두 번째 실패에서만 [그래도 로그아웃]');
+  const MI_FILE = ['my-info.js', 'parts/account/my-info.js', 'app/parts/account/my-info.js'].find(c => fs.existsSync(c));
+  const MI = MI_FILE ? fs.readFileSync(MI_FILE, 'utf8') : '';
+  const a = MI.indexOf('    let _logoutFails = 0;'), b = MI.indexOf("    if(forceBtn) forceBtn.onclick = () => runLogout(forceBtn, true);");
+  if(a < 0 || b < 0){ chk(false, 'my-info.js 로그아웃 출구 본문을 못 떼어 옴'); return; }
+  const body0 = MI.slice(a, b) + "    if(forceBtn) forceBtn.onclick = () => runLogout(forceBtn, true);\n";
+  const run = async (body) => {
+    const els = {}, el = (id) => (els[id] = els[id] || { id, style: { display: '' }, disabled: false, textContent: id, onclick: null });
+    ['acctLogoutForce', 'acctLogoutBtn', 'acctLogoutYes', 'acctLogoutCancel', 'acctLogoutConfirm', 'acctLogoutDone'].forEach(el);
+    const log = [];
+    const f = new Function('$', '_loginDoLogout', 'say', 'markLeft', '_acctRelaunchAfterDetach', body + '\nreturn null;');
+    f((id) => els[id] || null, async (opt) => { log.push(opt && opt.force ? 'force' : 'normal'); return opt && opt.force ? { ok:true } : { ok:false, kind:'denied' }; },
+      () => {}, () => log.push('left'), () => log.push('relaunch'));
+    const forceShown = () => els.acctLogoutForce.style.display === 'block';
+    els.acctLogoutBtn.onclick();
+    const s0 = forceShown();
+    await els.acctLogoutYes.onclick(); const s1 = forceShown();
+    await els.acctLogoutYes.onclick(); const s2 = forceShown();
+    await els.acctLogoutForce.onclick();
+    return { s0, s1, s2, log: log.join() };
+  };
+  const ok = (R) => !R.s0 && !R.s1 && R.s2 && R.log === 'normal,normal,force,left,relaunch';
+  let R = null; try{ R = await run(body0); }catch(e){ chk(false, '돌리다 던짐: ' + e.message); return; }
+  chk(!R.s0 && !R.s1, '★ 첫 실패에는 [그래도 로그아웃] 이 안 열린다(«다시 시도» 뿐)');
+  chk(R.s2, '★ 두 번째 실패에서 [그래도 로그아웃] 이 열린다');
+  chk(R.log === 'normal,normal,force,left,relaunch', '  누르면 확인 없이 바로 force 로 로그아웃하고 다시 켠다 (' + R.log + ')');
+  const m1 = body0.replace('if(_logoutFails >= 2) showForce(true);', 'showForce(true);');
+  let M = null; try{ M = await run(m1); }catch(_){}
+  chk(m1 !== body0 && !(M && ok(M)), '  mutation test: 첫 실패에 바로 열면 빨강');
 }
 
 function done(){
