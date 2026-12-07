@@ -6,6 +6,7 @@
    ・4절: 펜 앱 근처 재질문(_checkCursorNearChar) — 본문을 떼어 실제로 돌린다: 150ms 간격 · 멈추는 조건
    ・5절: main.js 배선 · 보호 장치 그대로(_forwardFor · 50ms 펜 감시 · 유령 상수 · setIgnoreMouseEvents 개수)
    ・6절: app.js 보호 장치 그대로(사다리 펜 앱 생략 · pen=false 재판정은 생존 신호 아님 · 통과 복귀 150ms)
+   ・7절: package.json build.files 에 main.js 가 require('./…') 로 부르는 루트 모듈이 다 있다(빠지면 설치본이 안 켜진다 · 선언 자료)
    [실행] node checks/run.js sim-hover-poke */
 'use strict';
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
@@ -15,7 +16,7 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const d of [__dirname, process.cwd()]){ try{ return fs.readFileSync(path.join(d, f), 'utf8'); }catch(_){} } return null; };
-const need = ['hover-poke.js', 'main.js', 'app.js'];
+const need = ['hover-poke.js', 'main.js', 'app.js', 'package.json'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const mod = { exports: {} };
@@ -180,6 +181,20 @@ say('── 6. app.js 보호 장치 그대로');
   chk(/lastPokePen: _lastPokePen, lastPokeAt: _lastPokeAt/.test(kick) && K({ lastPokePen: false, lastPokeAt: 99000 }) === 'rearm' && K({ lastPokePen: true, lastPokeAt: 99000 }) === 'none', '  pen=false 재판정은 생존 신호가 아니다 — 호버 찌르기가 사다리 시계를 되감지 않는다');
   chk(/_notePoke\(pt && pt\.pen\);/.test(APP), '  재판정 수신은 _notePoke 로만 기록');
   chk(/_ignoreDebounce = setTimeout\(\(\)=>\{ _ignoreDebounce = null; _sendIgnore\(true\); \}, clickPolicy\.PASS_DEBOUNCE_MS\);/.test(APP) && POL && POL.PASS_DEBOUNCE_MS === 150, '  통과 복귀 150ms 디바운스 그대로');
+}
+
+say('── 7. package.json: main 이 부르는 루트 모듈이 설치본에 들어간다');
+{
+  const missOf = (pkg) => {
+    let files = [];
+    try{ files = JSON.parse(pkg).build.files || []; }catch(_){}
+    const reqs = [...MAIN.matchAll(/require\('\.\/([a-z0-9-]+)'\)/g)].map(m => m[1]).filter(n => n !== 'oauth-config' && n !== 'package.json');
+    return [...new Set(reqs)].filter(n => !files.includes(n + '.js'));
+  };
+  const missing = missOf(SRC['package.json']);
+  chk(missing.length === 0, "main.js 의 require('./…') 가 전부 build.files 에 있다" + (missing.length ? ': 빠짐 ' + missing.join(', ') : ''));
+  const cut = SRC['package.json'].replace('"hover-poke.js",', '');
+  chk(cut !== SRC['package.json'] && missOf(cut).includes('hover-poke'), '  mutation test: build.files 에서 하나를 빼면 빨강');
 }
 
 say(`\n결과: ${pass} 통과 · ${fail} 실패`);

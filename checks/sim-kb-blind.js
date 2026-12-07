@@ -4,6 +4,7 @@
           부팅 5분 뒤 마지막 키 뒤로 누적 60초(500ms × 120)를 넘으면 먼저 훅을 다시 걸고, 또 넘으면
           (이번 실행에 키가 한 번도 없었을 때만) **고치는 법을 한 번** 알려 준다(mac = 입력 모니터링 설정 열기).
    ・1절: main.js 에서 _kbReadHooks · _kbBlindTick · 판정 기준 상수를 떼어 온다.
+   ・1-2절: main.js 배선: 500ms 폴링 안 순서(훅 읽기는 1분 진단 비우기 앞 · 판정은 커서 보고 뒤) · 커서 보고가 «설명된 입력» 시각을 남긴다(smoke 가 main 을 안 돌려 글로 본다)
    ・2절: 동작: 뗀 함수를 main.js 의 상수 그대로 시계를 돌려 본다 · 훅 카운터를 읽기만 한다 · 활동으로 쓰지 않는다(없는 이름을 부르면 던진다).
    ・3절: sysinput-win.js · sysinput-mac.js 의 restartGlobalHooks 를 가짜 uiohook 위에서 부른다.
    [실행] node checks/run.js sim-kb-blind */
@@ -22,6 +23,22 @@ const CONSTS = ['KB_BLIND_MIN_UPTIME_MS', 'KB_BLIND_TICKS'].map((n) => (CODE.mat
 
 say('── 1. 떼어 오기');
 chk(!!READ && !!TICK && CONSTS.every(Boolean), 'main.js 에서 _kbReadHooks · _kbBlindTick · 판정 기준 상수 둘을 찾았다');
+
+say('── 1-2. main.js 배선');
+const wiredOk = (code) => {
+  const iR = code.indexOf('_kbReadHooks(Date.now());'), iC = code.indexOf('_reportCursorActivity(screen.getCursorScreenPoint()');
+  const iD = code.indexOf('_inputDiagTick(Date.now());'), iB = code.indexOf('_kbBlindTick(Date.now());');
+  return [iR > 0 && iR < iD, iB > iC && iC > 0, iR > 0 && iB > 0 && iB - iR < 800];
+};
+{
+  const [a, b, c] = wiredOk(CODE);
+  chk(a, '★ 훅 변화량은 _inputDiagTick(1분마다 0 으로) 앞에서 읽는다: 뒤면 그 1분 몫을 놓친다');
+  chk(b, '판정은 커서 보고 뒤: 이번 표본의 커서 이동까지 본 다음 센다');
+  chk(c, '네 줄이 같은 500ms 폴링 안(새 타이머 없음)');
+  chk(/_kbLastCursorAt = now;/.test(strip(grabFn('_reportCursorActivity'))), '커서 이동 보고가 «설명된 입력» 시각을 남긴다');
+  const cut = CODE.replace('_kbBlindTick(Date.now());', '');
+  chk(cut !== CODE && wiredOk(cut).some((x) => !x), '  mutation test: 폴링에서 판정 줄을 빼면 빨강');
+}
 
 say('── 2. 동작');
 {

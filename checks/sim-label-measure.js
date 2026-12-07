@@ -5,6 +5,7 @@
    ・1절: 기억 모듈(label-measure.js) — 캔버스는 프레임에 한 번 · 크기는 열쇠 · 시간 · 숨김 · 0 경계
    ・2절: 실제 overhead.js · exp-bar.js 를 가짜 DOM 에서 돌린다 — «쓰기 뒤 읽기»(강제 레이아웃)를 세고, 남긴 아래변이 화면 사각형과 같은지
    ・3절: mutation test — 옛 «바로 재기» 로 되돌리면 강제 레이아웃 수가 늘어 빨강
+   ・4절: 배선: frame() 이 상한 검사 뒤 맨 앞에서 beginLabelFrame(smoke 가 frame() 을 안 돌려 실행으로는 못 본다)
    ・5절: 숨은 말풍선(상태 없는 좌석)은 매 프레임 폭을 재지 않는다 — 움직이는 프레임마다 강제 레이아웃 하나였다 · mutation test */
 'use strict';
 const fs = require('fs');
@@ -216,6 +217,14 @@ say('── 3. mutation test — 옛 «바로 재기» 로 되돌리면 빨강')
     } else red = count(o, e, l) > 12;
     chk(changed && red, name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
   }
+}
+
+say('── 4. 배선');
+{
+  const FLM = ['frame-loop.js', 'parts/launcher/frame-loop.js', 'app/parts/launcher/frame-loop.js'].map(read).find(Boolean) || '';   // frame() 은 launcher/frame-loop.js(M17)
+  const fr = FLM.slice(FLM.indexOf('function frame(now, manual){'));
+  const iCap = fr.indexOf('if(_frameCapped(now)){'), iBeg = fr.indexOf('overheadMod.beginLabelFrame();'), iSeats = fr.indexOf('seats.forEach(seat=>{');
+  chk(iCap > 0 && iBeg > iCap && iBeg < iSeats, '★ frame(): 상한 검사 뒤 · 좌석 라벨보다 먼저 beginLabelFrame(빠지면 캔버스 사각형이 영영 안 바뀐다)');
 }
 
 say('── 5. 숨은 말풍선 — 상태 없는 좌석은 폭을 재지 않는다');

@@ -98,9 +98,9 @@ for(const [nm, m2] of [
   chk(m2 !== MOD && r2.some(([ok]) => !ok), '  mutation test: ' + nm + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
 }
 
-say('── 3. 게임이 앞일 때: main 이 XInput 직접 읽기 (pad-xinput.js · pad-worker.js · sysinput-win.js · sysinput-mac.js)');
-const WIN = read('sysinput-win.js'), MAC = read('sysinput-mac.js'), XIN = read('pad-xinput.js'), PW = read('pad-worker.js'), PKG = read('package.json');
-if (!WIN || !MAC || !XIN || !PW || !PKG || !read('native-peek.js')) { say('  ? 원본 못 찾음: sysinput-win.js · sysinput-mac.js · pad-xinput.js · pad-worker.js · package.json'); process.exit(2); }
+say('── 3. 게임이 앞일 때: main 이 XInput 직접 읽기 (pad-xinput.js · pad-worker.js · sysinput-win.js · sysinput-mac.js · main.js)');
+const WIN = read('sysinput-win.js'), MAC = read('sysinput-mac.js'), MAIN = read('main.js'), XIN = read('pad-xinput.js'), PW = read('pad-worker.js'), PKG = read('package.json');
+if (!WIN || !MAC || !MAIN || !XIN || !PW || !PKG || !read('native-peek.js')) { say('  ? 원본 못 찾음: sysinput-win.js · sysinput-mac.js · main.js · pad-xinput.js · pad-worker.js · package.json'); process.exit(2); }
 const loadXin = (src) => { const m = { exports: {} }; new Function('require', 'module', 'exports', 'Buffer', src)(require, m, m.exports, Buffer); return m.exports; };
 const X = loadXin(XIN);
 const st = {};         // 자리 → { buttons, lt, rt, lx, ly, rx, ry }
@@ -289,6 +289,15 @@ const judgeMac = (macSrc) => { try { const M = loadMac(macSrc), W0 = loadWin(cla
   return Object.keys(M).sort().join() === Object.keys(W0).sort().join() && Array.isArray(p) && p.length === 0; } catch (_) { return false; } };
 chk(judgeMac(MAC), '★ sysinput-mac.js 를 실어 보면 win 판과 같은 이름을 내놓고 readPads() 는 빈 목록');
 chk(!judgeMac(MAC.replace('\n  readPads,', '\n')), 'mutation test: mac 판에서 readPads 를 빼면 빨강');
+/* main 배선: smoke 가 main 을 안 돌려 글로 본다(빠지면 게임이 앞일 때 패드 활동이 조용히 안 간다) */
+const mainWired = (src) => /require\('\.\/app\/parts\/focus\/gamepad-activity'\)/.test(src) && /getPads: \(\) => sysinput\.readPads\(\)/.test(src) && /onActivity: _reportPadActivity/.test(src);
+chk(mainWired(MAIN), '★ main 은 렌더러와 같은 판정 파일로 sysinput.readPads 를 본다(조건을 다시 쓰지 않음)');
+const rpa = (MAIN.match(/function _reportPadActivity\(\)\{[\s\S]*?\n\}/) || [''])[0];
+chk(/_penActivitySentAt < PEN_ACTIVITY_MIN_MS/.test(rpa) && /'companion:penActivity'/.test(rpa), '  보내는 길은 커서 이동과 같은 penActivity · 간격(초당 1회)도 같이 쓴다');
+const pollOf = (src) => (src.match(/_reportCursorActivity\(screen\.getCursorScreenPoint\(\), CURSOR_MOVE_MIN_PX\);[^\n]*(\n[^\n]*){1,4}/) || [''])[0];
+chk(/_padActivity\.poll\(\)/.test(pollOf(MAIN)), '  500ms 활성 창 폴링에 얹는다(새 타이머 없음)');
+{ const cut = MAIN.replace('onActivity: _reportPadActivity', 'onActivity: () => {}');
+  chk(cut !== MAIN && !mainWired(cut), '  mutation test: main 이 활동 보내기를 안 이으면 빨강'); }
 { const m = { exports: {} }; new Function('window', 'module', MOD)(undefined, m);
   chk(typeof (m.exports && m.exports.createGamepadActivity) === 'function', '  gamepad-activity.js 는 main 에서도 require 된다(module.exports 로 실어 만든다)'); }
 

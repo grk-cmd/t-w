@@ -5,7 +5,8 @@
    ・1절: 순수 함수 — 저장된 로그인(있음 · 글자 수만 · hasStoredLogin) · 확인 줄의 복원 기다림 · localStorage 크기 · 수단(google · password · anonymous) · 오류 표(401 AUTH_REQUIRED · NO_TOKEN · network)
    ・2절: 흐름 — A · B · C · D 가짜 부팅에서 나오는 줄 · 한 번씩만 · 200자 이하 · 개인 값 없음 · 긴 작업 15초 줄 · 잴 수 없음
    ・3절: login-flow.js 진짜 confirm 이 onConfirmed 에 결과 · 사용자 있음 · 오류를 넘긴다 · 진단이 던져도 결과는 그대로
-   (html 차례 · firebase-init · app.js 이음은 걷었다. typeof 가드는 sim-typeof-guards 가 막는다)
+   ・4절: html 차례: login-diag.js 를 leave-flush.js 뒤 · firebase-init.js(type=module) · app.js 앞에 싣는다(smoke 가 module 을 안 돌려 html 로 본다) · mutation test
+   (firebase-init · app.js 이음은 걷었다. typeof 가드는 sim-typeof-guards 가 막는다)
    ・5절: mutation test — 갈래를 하나씩 바꾼 모듈로 1~2절을 다시 돌려 빨강이 나는지 */
 'use strict';
 const fs = require('fs');
@@ -18,6 +19,7 @@ const SRC = {
   LD: read(at('login-diag.js', 'account')),
   LF: read(at('login-flow.js', 'account')),
   AE: read(at('api-errors.js', 'shared')),
+  HTML: read(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC)) if(!SRC[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const m = { exports: {} }; new Function('module', 'window', src)(m, undefined); return m.exports; };
@@ -202,6 +204,21 @@ const MSG = {
     meAns = { userCode: 'u1', version: 1 }; throwDiag = true;
     const r = await flow.confirm();
     chk(r.state === 'in' && r.me && r.me.userCode === 'u1', '진단이 던져도 confirm 결과는 그대로(in · me)');
+  }
+
+  say('── 4절. html 차례');
+  {
+    const orderOk = (H) => {
+      const iD = H.indexOf('<script src="parts/account/login-diag.js"></script>');
+      const iLeave = H.indexOf('<script src="parts/shared/leave-flush.js"></script>');
+      const iFb = H.indexOf('<script type="module" src="parts/firebase-init.js"></script>');
+      const iApp = H.indexOf('<script src="parts/app.js"></script>');
+      return iD > iLeave && iLeave >= 0 && iD < iFb && (iApp < 0 || iD < iApp);
+    };
+    chk(orderOk(SRC.HTML), '★ html: leave-flush.js 뒤 · firebase-init.js(module) · app.js 앞에 싣는다(firebase-init 이 TwLoginDiag 를 바로 쓴다)');
+    const tag = '<script src="parts/account/login-diag.js"></script>';
+    const moved = SRC.HTML.replace(tag, '').replace('<script src="parts/app.js"></script>', '<script src="parts/app.js"></script>' + tag);
+    chk(moved !== SRC.HTML && !orderOk(moved), '  mutation test: firebase-init.js 뒤로 옮기면 빨강');
   }
 
   say('── 5절. mutation test');

@@ -6,7 +6,7 @@
    ・4절: 붙이기 — head 본을 따라 움직인다 · 같은 쪽 콜백 두 번이면 하나만 · 늦게 온 콜백은 버린다 · 크기 측정 제외 표식
           · 움직이는 중에 달아도 바인드 기준 · readAdj 역함수
    ・5절: 대칭 그리기 — mirrorUv 를 실제 귀 GLB 다섯 종으로(정점 짝 · 거울 자리) · 종류가 다르면 null · 그림칸
-   html 로드 순서는 smoke.js 가 html 차례대로 싣고 app.js 를 돌려 본다
+   ・6절: 배선: animal.js 가 귀 파서(window.parseAnimalEar)를 내준다(빠지면 사람 귀가 조용히 안 붙는다) · html 로드 순서는 smoke.js 가 html 차례대로 싣고 app.js 를 돌려 본다
    [실행] human-ear.js · animal.js · base-glb.js · animal-glb.js · ears-glb.js · desk-companion-prototype.html 이 있는 폴더에서.
      three 는 vendor/three/three.min.js 를 쓴다. */
 'use strict';
@@ -228,6 +228,11 @@ chk(HE.mirrorUv(hitCat, earMesh('ear_rabbit_R')) === null, '좌우 귀 종류가
 chk(other && HE.mirrorUv(hitCat, null) === null && HE.mirrorUv({}, other) === null, '반대쪽 귀가 없거나 맞힌 게 없으면 null');
 const wP = HE.findWrap(r1, 'L');
 chk(wP && Array.isArray(wP.userData.picMeshes) && wP.userData.picMeshes.length === 1 && wP.userData.picMeshes[0].isMesh, '붙은 귀에 그림칸(picMeshes) — 꾸미기 그리기가 파츠와 같은 배관을 탄다');
+
+say('── 6. 배선');
+const exportsParser = (a) => /\nwindow\.parseAnimalEar=_parseEar;/.test(a);
+chk(exportsParser(A), '★ animal.js 가 귀 파서(parseAnimalEar)를 내준다: 파싱 캐시 공유');
+chk(!exportsParser(A.replace('\nwindow.parseAnimalEar=_parseEar;', '\n')), '  mutation test: 내주는 줄을 빼면 빨강');
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);
