@@ -188,7 +188,15 @@ risky('web.app 주소를 새로 박음', [P('apps/desktop/app/parts/shared/help-
 risky('firebaseapp.com 주소', [P('apps/desktop/app/parts/x.js', "fetch2('https://together-working.firebaseapp.com/a')")], True, 'Firebase 기본 주소')
 risky('우리 도메인 주소는 높음 아님', [P('apps/desktop/app/parts/shared/help-site.js', "const HELP_ORIGIN = 'https://help.together-working.com';")], False)
 risky('글자만 바뀜', [P('apps/desktop/app/parts/myhome/scheduler.js', "btn.textContent = '📪 알림함 확인';")], False)
-risky('검사 · 문서의 web.app 은 빼기', [P('checks/sim-x.js', "!S.isHelpUrl('https://together-working.web.app/help/')"), P('docs/RELEASE.md', 'https://together-working.web.app/admin/')], False)
+risky('문서의 web.app 은 빼기', [P('docs/RELEASE.md', 'https://together-working.web.app/admin/')], False)
+risky('검사 파일을 고치면 높음(#1221)', [P('checks/sim-x.js', "!S.isHelpUrl('https://together-working.web.app/help/')")], True, '검사 파일 1개: checks/sim-x.js')
+risk.api = lambda p: [[P(f'checks/sim-{i}.js', 'x') for i in range(7)] + [P('apps/desktop/app/parts/shared/api-client.js', 'x')]]
+_r = risk.assess(395)['reasons']
+if _r == ['서버 · 데이터 통로: apps/desktop/app/parts/shared/api-client.js', '검사 파일 7개: checks/sim-0.js 외 6개']:
+    ok += 1
+else:
+    bad += 1
+    print(f'  ✗ 위험도 검사 파일 여럿은 한 줄로 · 맨 뒤: {_r}')
 risky('CSP 소문자(http-equiv 는 대소문자 안 가림)', [P('apps/desktop/app/x.html', '<meta http-equiv="content-security-policy" content="frame-src *">')], True, 'CSP')
 risky('정규식 안에 쓴 web.app 주소', [P('apps/desktop/app/parts/x.js', r"const RE = /^https:\/\/together-working\.web\.app\//;")], True, 'Firebase 기본 주소')
 risky('지운 줄은 안 봄', [{'filename': 'apps/desktop/app/a.js', 'status': 'modified', 'patch': "@@ -1 +1 @@\n-const U = 'https://together-working.web.app';"}], False)
