@@ -50,9 +50,9 @@ async function behave(src) {
       'resultView — 성공 · 안내(나 · 이미 친구 · 정원 · 준비 안 됨) · 실패(던짐 · 저장 실패 · 빈 답) 한 벌'); }
   const seat = { friendName: '민지' };
   w.out._friendReqAsk('u2', seat); await flush();
-  t(w.log.sends.length === 0 && /^민지님은 아직 친구가 아니에요 — 5초 안에 우클릭 › «👤 친구 신청»을 한 번 더 누르면 보내요$/.test(lastT(w)) && w.timers[0] && w.timers[0].ms === 5000, '첫 번째 — 안내만 · 5초 시계');
+  t(w.log.sends.length === 0 && /^민지님은 아직 친구가 아니에요. 5초 안에 우클릭 › «👤 친구 신청»을 한 번 더 누르면 보내요$/.test(lastT(w)) && w.timers[0] && w.timers[0].ms === 5000, '첫 번째 — 안내만 · 5초 시계');
   w.out._friendReqAsk('u2', seat); await flush();
-  t(w.log.sends.length === 1 && JSON.stringify(w.log.sends[0]) === JSON.stringify(['me', 'u2', '']) && lastT(w) === '민지님에게 친구 요청을 보냈어요 — 상대가 수락하면 친구가 돼요',
+  t(w.log.sends.length === 1 && JSON.stringify(w.log.sends[0]) === JSON.stringify(['me', 'u2', '']) && lastT(w) === '민지님에게 친구 요청을 보냈어요. 상대가 수락하면 친구가 돼요',
     '같은 사람 두 번째 — (나, 상대, 빈 사유) 로 보내고 알린다(이름은 싣지 않는다 · 좌석은 사유 칸이 없다)');
   w.out._friendReqAsk('u2', seat); await flush();
   t(w.log.sends.length === 1, '보낸 뒤엔 다시 처음부터(세 번째는 안내만)');
@@ -78,7 +78,7 @@ async function behave(src) {
   x = await twice({ friends: { a: 1, b: 1 } });
   t(x.log.sends.length === 1, '정원 하나 전(MAX−1)이면 보낸다');
   x = await twice({ pending: ['u2'] });
-  t(x.log.sends.length === 0 && JSON.stringify(x.log.alive[0]) === JSON.stringify(['u2', 'me']) && lastT(x) === '이미 민지님에게 친구 요청을 보냈어요 — 상대가 수락하면 친구가 돼요',
+  t(x.log.sends.length === 0 && JSON.stringify(x.log.alive[0]) === JSON.stringify(['u2', 'me']) && lastT(x) === '이미 민지님에게 친구 요청을 보냈어요. 상대가 수락하면 친구가 돼요',
     '보낸 요청이 열려 있으면 다시 보내지 않는다(사유 없이 다시 보내면 마이홈에서 적은 사유가 지워진다) · 안내만');
   { const self = await twice({ pending: ['me'] }, 'me'), fr = await twice({ friends: { u2: {} }, pending: ['u2'] }), full = await twice({ friends: { a: 1, b: 1, c: 1 }, pending: ['u2'] });
     t([self, fr, full].every((y) => y.log.sends.length === 0 && y.log.alive.length === 0) && lastT(fr) === '이미 친구예요' && /^친구는 최대/.test(lastT(full)),

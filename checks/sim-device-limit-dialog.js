@@ -50,7 +50,7 @@ function open(src, q) {
 }
 /* 답을 기다린다 — 안 풀리면(깨진 판) '__hang'. 기다리지 않으면 풀리지 않는 약속에서 검사가 말없이 끝난다 */
 const settle = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r('__hang'), 50))]);
-const Q = '가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일 — 이 기기를 지우고 이 PC를 쓸까요?';
+const Q = '가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일. 이 기기를 지우고 이 PC를 쓸까요?';
 
 async function judge(src) {
   const r = [];

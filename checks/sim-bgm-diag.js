@@ -65,8 +65,8 @@ function behave(src){
   r.line = L.startsWith('🔍 소리 진단') && L.includes('앱 음소거 켜짐 12초') && L.includes('광고 아님') && L.includes('영상 1개')
     && L.includes('영상 음량 80/80') && L.includes('영상 음소거 꺼짐') && L.includes('플레이어 80') && L.includes('소리 신호 없음') && !L.includes('게이트 답 없음') && !L.includes('확인 실패') && !L.includes('멈춤');
   const L2 = M.line(M.read({ fail: 3, paused: true, pMuted: true, gateMuted: false, noReplyMs: 3400, pending: 14 }));
-  r.line2 = L2.includes('앱 음소거 꺼짐') && L2.includes('영상 0개') && L2.includes('영상 음량 —/—') && L2.includes('영상 음소거 —') && L2.includes('멈춤')
-    && L2.includes('플레이어 — 음소거') && L2.includes('확인 실패 3회') && L2.includes('게이트 답 없음 3초(기다리는 확인 14)');
+  r.line2 = L2.includes('앱 음소거 꺼짐') && L2.includes('영상 0개') && L2.includes('영상 음량 -/-') && L2.includes('영상 음소거 -') && L2.includes('멈춤')
+    && L2.includes('플레이어 - 음소거') && L2.includes('확인 실패 3회') && L2.includes('게이트 답 없음 3초(기다리는 확인 14)');
   r.lineNone = M.line(null) === '🔍 소리 진단 · 재생 중인 곡이 없어요';
 
   /* 2 — 이상한 값은 1초마다 온다(main 과 같은 간격) */
@@ -105,7 +105,7 @@ function report(r){
   chk(r.suspect, 'suspect — 광고 아님 · 영상 있음 · 앱 음소거 · 확인 실패 8회부터 · 답 없음 2초부터 · 광고 · 영상 없음 · 풀림은 아님');
   chk(r.hold, 'nextBadSince · held — 이상한 상태가 시작된 때를 지키고 정상이면 0 · 5초 이어져야 보임(4.999초는 아님)');
   chk(r.line, 'line — 앱 음소거(초) · 광고 · 영상 수 · 음량(지금/목표) · 영상 음소거 · 플레이어 · 소리');
-  chk(r.line2, '  모르는 값은 «—» · 멈춤 · 플레이어 음소거 · 확인 실패 횟수 · 게이트 답 없음(기다리는 확인 수)');
+  chk(r.line2, '  모르는 값은 «-» · 멈춤 · 플레이어 음소거 · 확인 실패 횟수 · 게이트 답 없음(기다리는 확인 수)');
   chk(r.lineNone, '  값이 없으면 «재생 중인 곡이 없어요»');
   say('── 2. 화면');
   chk(r.auto, '처음엔 숨김 · 정상이면 숨김 · 3초 이상은 안 뜸 · 사이에 정상이 끼면 처음부터 · 5초 이어지면 뜸 · 풀리면 숨음');

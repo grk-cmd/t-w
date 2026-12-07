@@ -24,7 +24,7 @@ const BUG_VIS_LOCKED = '운영자 답변이나 내 답글이 달린 글은 공�
 
 /* 서버 거절 code → 화면 안내 문구(번호 없음). 갈래(guide)는 bug-api.js ERRORS 가 정한다 — 이 표는 문구만 */
 const GUIDE_TEXT = Object.freeze({
-  BUG_DAILY_LIMIT: '오늘은 더 제보할 수 없어요 — 내일 다시 써 주세요',
+  BUG_DAILY_LIMIT: '오늘은 더 제보할 수 없어요. 내일 다시 써 주세요',
   BUG_REPLY_TOO_SOON: '잠시 뒤에 다시 등록해 주세요',
   BUG_NOT_AUTHOR: '글쓴이만 답글을 달 수 있어요',
   BUG_NOTICE_NO_REPLY: '공지에는 답글을 달 수 없어요',
@@ -35,7 +35,7 @@ const GUIDE_TEXT = Object.freeze({
   BUG_PRIVATE: '🔒 비공개 제보예요',
   BUG_PRIVATE_ANSWER_ONLY: '비공개 글이라 답변도 비공개로만 달 수 있어요',
 });
-const ANSWER_CONFLICT_TEXT = '다른 관리자가 먼저 답했어요 — 새 답변을 확인해 주세요';
+const ANSWER_CONFLICT_TEXT = '다른 관리자가 먼저 답했어요. 새 답변을 확인해 주세요';
 const CONFIG_CONFLICT_TEXT = '다른 곳에서 바꾼 내용을 받아왔어요';
 const KAKAO_LINK_RULE = '오픈카톡 링크는 https://open.kakao.com/ 으로 시작해야 해요';
 

@@ -211,13 +211,13 @@ export function createChatHistory(deps){
       if(!armed){
         const n = await count();
         if(!n){ if(toast) toast('이 PC 에 저장된 대화가 없어요'); return; }
-        armed = true; b.textContent = '대화 ' + n + '줄 — 한 번 더 누르면 지워요';
+        armed = true; b.textContent = '대화 ' + n + '줄. 한 번 더 누르면 지워요';
         timer = later(() => { armed = false; b.textContent = label; }, 5000);
         return;
       }
       armed = false; clearTimeout(timer); b.textContent = label;
       await wipeAll();
-      if(toast) toast('🗑 이 PC 에 저장된 대화를 지웠어요 — 서버에 남은 최근 3일은 다시 받아요');
+      if(toast) toast('🗑 이 PC 에 저장된 대화를 지웠어요. 서버에 남은 최근 3일은 다시 받아요');
     });
   }
   return { open, clear, syncTabs, wipeRoom, wipeAll, count, bindSettings, bindChannel };

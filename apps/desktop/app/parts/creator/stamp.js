@@ -213,7 +213,7 @@ function commitStamp(){
     const ratio = miss / Math.max(1, uvs.length);
     if(ratio > 0.02) console.log('[도장] 얼굴 밖 격자점', miss, '/', uvs.length, '(', Math.round(ratio*100), '% )');
     if(ratio >= STAMP_SKIP_RATIO){
-      toast('도장이 캐릭터 밖에 있어요 — 얼굴 위로 옮겨주세요');
+      toast('도장이 캐릭터 밖에 있어요. 얼굴 위로 옮겨주세요');
       return;   // 거의 다 놓쳤으면 찍지 않는다(엉뚱한 자국만 남는 걸 방지)
     }
     if(ratio > STAMP_WARN_RATIO) toast('도장 일부가 얼굴을 벗어나 잘렸어요 ('+Math.round((1-ratio)*100)+'%만 찍힘)');

@@ -90,9 +90,9 @@ async function judgeAll(m, app, html){
     await e.inviteGrantAll.fire('click');
     const n1 = uc.filter(c => c[0] === 'grantInvites' && c[1] === 'all').length;
     await e.inviteGrantAll.fire('click');
-    t(n1 === 0 && uc.filter(c => c[0] === 'grantInvites' && c[1] === 'all' && c[2] === 1).length === 1 && U.toasts.some(x => /전체 지급 완료 — 9명에게 1장씩/.test(x)), '전체 지급 — 첫 클릭은 걸기만 · 두 번째에 target all 로 한 번 · 결과 수는 서버 값');
+    t(n1 === 0 && uc.filter(c => c[0] === 'grantInvites' && c[1] === 'all' && c[2] === 1).length === 1 && U.toasts.some(x => /전체 지급 완료: 9명에게 1장씩/.test(x)), '전체 지급 — 첫 클릭은 걸기만 · 두 번째에 target all 로 한 번 · 결과 수는 서버 값');
     await e.inviteGrantAll.fire('contextmenu'); await e.inviteGrantAll.fire('contextmenu');
-    t(uc.filter(c => c[0] === 'revokeInvites' && c[1] === 'all').length === 1 && U.toasts.some(x => /전체 회수 완료 — 2명/.test(x)), '전체 회수 — 우클릭 두 번에 한 번 서버로');
+    t(uc.filter(c => c[0] === 'revokeInvites' && c[1] === 'all').length === 1 && U.toasts.some(x => /전체 회수 완료: 2명/.test(x)), '전체 회수 — 우클릭 두 번에 한 번 서버로');
   }
   /* 2. 런처 도구 */
   const st = { admin: false, shown: [], rooms: { closed: 3, missing: 0 }, banner: { version: 4, slides: [{ img: 'https://a/old.png', link: 'https://a/old' }] }, putErr: null, roomErr: null, fetchErr: null, hold: null, feed: 0 };
@@ -139,7 +139,7 @@ async function judgeAll(m, app, html){
     t(e.gameCfgOverlay.style.display === 'flex' && e.gameCfgAnimalLv.value === 50 && cfg.calls[0].join() === 'unlockOf,ANIMAL_CHARACTER,animal' && !apiCalls.some(c => /Game|Unlock/.test(c[0])), '게임 설정 — 창이 열리고 서버 해금 표의 지금 레벨을 채운다(마지막으로 받은 한 벌)');
     e.gameCfgAnimalLv.value = '40'; cfg.calls.length = 0;
     await e.gameCfgSaveBtn.onclick();
-    t(cfg.calls.map(c => c[0]).join() === 'unlockOf,saveUnlock' && cfg.calls[1].slice(1).join() === 'ANIMAL_CHARACTER,animal,40,동물 캐릭터' && Ln.toasts.includes('⚙️ 저장했어요 — 동물 해금 Lv.40') && e.gameCfgOverlay.style.display === 'none',
+    t(cfg.calls.map(c => c[0]).join() === 'unlockOf,saveUnlock' && cfg.calls[1].slice(1).join() === 'ANIMAL_CHARACTER,animal,40,동물 캐릭터' && Ln.toasts.includes('⚙️ 저장했어요. 동물 해금 Lv.40') && e.gameCfgOverlay.style.display === 'none',
       '★ 게임 설정 저장 — PUT 해금(종류 · 열쇠 · 레벨 · 서버가 준 이름)을 한 번 · 저장했다고 알리고 창을 닫는다(범위 1~999 는 서버가 본다 — 앱이 미리 거절하지 않는다)');
     cfg.err = Object.assign(new Error('x'), { code: 'CATALOG_INVALID_UNLOCK_LEVEL' }); cfg.calls.length = 0; e.gameCfgOverlay.style.display = 'flex'; e.gameCfgAnimalLv.value = '5000'; const nCfg = Ln.toasts.length;
     await e.gameCfgSaveBtn.onclick();

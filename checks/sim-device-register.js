@@ -46,9 +46,9 @@ async function judge(src) {
   t(R.deviceLabel({ os: 'windows', claimedAt: nov3 }) === 'Windows PC (11월 3일 등록)' && R.deviceLabel({ os: 'mac', claimedAt: nov3 }) === 'Mac (11월 3일 등록)'
     && R.deviceLabel({ os: null, claimedAt: nov3 }) === 'PC (11월 3일 등록)' && R.deviceLabel({ os: 'other', claimedAt: null }) === 'PC',
     '★ 기기 이름 = OS + 처음 등록한 날(Windows PC · Mac · 모르면 PC) — 호스트 이름은 쓰지 않는다');
-  t(R.limitQuestion(OLD('a', 'windows', nov3, nov10)) === '가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일 — 이 기기를 지우고 이 PC를 쓸까요?',
-    '★ 묻는 글 — «가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일 — 이 기기를 지우고 이 PC를 쓸까요?»');
-  t(R.limitQuestion(OLD('a', 'mac', nov3, null)) === '가장 오래된 기기 Mac (11월 3일 등록) — 이 기기를 지우고 이 PC를 쓸까요?', '  마지막 사용을 모르면 그 칸만 뺀다');
+  t(R.limitQuestion(OLD('a', 'windows', nov3, nov10)) === '가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일. 이 기기를 지우고 이 PC를 쓸까요?',
+    '★ 묻는 글 — «가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일. 이 기기를 지우고 이 PC를 쓸까요?»');
+  t(R.limitQuestion(OLD('a', 'mac', nov3, null)) === '가장 오래된 기기 Mac (11월 3일 등록). 이 기기를 지우고 이 PC를 쓸까요?', '  마지막 사용을 모르면 그 칸만 뺀다');
   t(!/host|hostname|computerName|os\.hostname/i.test(src.replace(/\/\*[\s\S]*?\*\//g, '')), '  코드에 호스트 이름 읽기가 없다');
   t(R.osOf({ platform: 'Win32' }) === 'windows' && R.osOf({ platform: 'MacIntel' }) === 'mac' && R.osOf({ platform: 'Linux x86_64' }) === 'linux'
     && R.osOf({ platform: '', userAgent: 'Mozilla/5.0 (Windows NT 10.0)' }) === 'windows' && R.osOf({}) === 'other' && R.osOf(null) === 'other', 'navigator → os(windows · mac · linux · other)');

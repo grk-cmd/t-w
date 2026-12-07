@@ -58,9 +58,9 @@ const _wdPic = {
 const wdPaintTool = (typeof PaintTools==='undefined') ? null : PaintTools.createPaintTools({
   doc:document, btnClass:'wd-pic-btn',
   hotkeyLetter:hotkeyLetter,
-  tips:{ bucket:'페인트통 (G) — 누른 모델의 칠할 자리 전체를 지금 색으로 · Shift+클릭은 그 자리 지우기' },
+  tips:{ bucket:'페인트통 (G): 누른 모델의 칠할 자리 전체를 지금 색으로 · Shift+클릭은 그 자리 지우기' },
   onChange:(t)=>{ _wdPic.eraser=(t==='eraser'); _wdPic.fill=(t==='bucket');
-    if(t==='bucket' && _wdPic.on) toast('🪣 페인트통 — 칠할 모델을 눌러요 (Shift+클릭 = 지우기)'); } });
+    if(t==='bucket' && _wdPic.on) toast('🪣 페인트통: 칠할 모델을 눌러요 (Shift+클릭 = 지우기)'); } });
 
 const WD_PIC_HIST_MAX = 30;
 /* 그리기 줄의 단축키 · 도움말 — 기본은 접어 둔다(펴 두면 미리보기 캔버스가 그만큼 준다). 펼침은 이 PC 에 기억한다 */
@@ -209,7 +209,7 @@ async function exitWdPicMode(save){
       t.put(v);
       if(t.wrp) t.wrp.userData._picSrc = v;
     }
-    if(notUp) toast('그림은 저장했지만 아직 못 올렸어요 — 다음에 다시 올릴게요');
+    if(notUp) toast('그림은 저장했지만 아직 못 올렸어요. 다음에 다시 올릴게요');
   } else {
     tgts.forEach((t, i)=>{
       if(!t.user) return;
@@ -377,7 +377,7 @@ function _buildWdPicSection(){
   const hist=mk('div','wd-pic-row');
   const uB=mk('button','wd-pic-btn','↶ 되돌리기'); uB.title='Ctrl+Z';
   const rB=mk('button','wd-pic-btn','↷ 다시');     rB.title='Ctrl+Shift+Z';
-  const cB=mk('button','wd-pic-btn','전체 지우기'); cB.title='Delete — 원본 텍스처로 돌아갑니다';
+  const cB=mk('button','wd-pic-btn','전체 지우기'); cB.title='Delete: 원본 텍스처로 돌아갑니다';
   uB.onclick=_wdPicUndo; rB.onclick=_wdPicRedo; cB.onclick=_wdPicClear;
   [uB,rB,cB].forEach(b=>hist.appendChild(b));
   sec.appendChild(hist);

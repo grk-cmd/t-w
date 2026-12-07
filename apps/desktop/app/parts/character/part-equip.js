@@ -367,14 +367,14 @@ async function equipPartOnSeat(seat, cat, rec, opts){
         if(!_clipHasMotion(idleClip) && !idleClip._twStrippedTracks){
           console.log('[파츠 애니] '+(rec.name||rec.id)+' — 클립은 있는데 값이 전부 같습니다(정지 포즈).'
             + ' 고른 클립: "' + idleClip.name + '" / 전체: ' + animations.map(c=>c.name).join(', '));
-          _partAnimNotice(rec, '⚠️ 클립은 ' + animations.length + '개 있는데 전부 정지 포즈예요 —'
+          _partAnimNotice(rec, '⚠️ 클립은 ' + animations.length + '개 있는데 전부 정지 포즈예요.'
             + ' 블렌더에서 그 액션에 실제 키프레임이 들어갔는지 확인해 주세요');
         }
         if(!/idle/i.test(idleClip.name)){
           console.log('[파츠 애니] '+(rec.name||rec.id)+' — 이름에 "idle"이 든 클립이 없어 첫 클립 "'
             + idleClip.name + '"을 재생합니다. 클립: ' + animations.map(c=>c.name).join(', '));
         }
-        _partAnimNotice(rec, '▶ 애니메이션 재생 — 클립 "' + idleClip.name + '"'
+        _partAnimNotice(rec, '▶ 애니메이션 재생: 클립 "' + idleClip.name + '"'
           + (rec.animMode==='active' ? ' (활동 중에만)' : ''));
         _setupPartIdleAnim(wrapper, obj, idleClip, rec, seat);
         // 다중 파츠 extras도 각자 독립 믹서를 갖도록 재료를 남겨둠
@@ -383,11 +383,11 @@ async function equipPartOnSeat(seat, cat, rec, opts){
     }else if(!isRigged){
       console.log('[파츠 애니] '+(rec.name||rec.id)+' — GLB 안에 애니메이션 클립이 0개입니다.'
         + ' (블렌더라면 export 옵션의 Animation 체크와, 액션에 Fake User(방패 아이콘) 또는 NLA 스택 등록을 확인)');
-      _partAnimNotice(rec, '⚠️ GLB 안에 애니메이션 클립이 0개예요 — 블렌더 export 의 Animation 체크와 액션 Fake User 를 확인해 주세요');
+      _partAnimNotice(rec, '⚠️ GLB 안에 애니메이션 클립이 0개예요. 블렌더 export 의 Animation 체크와 액션 Fake User 를 확인해 주세요');
     }else if(animations && animations.length){
       console.log('[파츠 애니] '+(rec.name||rec.id)+' — 리깅(스키닝) 파츠라 파츠 자체 애니메이션은 재생하지 않습니다.'
         + ' 움직임은 캐릭터 본이 담당합니다. 클립: ' + animations.map(c=>c.name).join(', '));
-      _partAnimNotice(rec, '⚠️ 리깅 파츠로 잡혀서 자체 애니메이션을 끕니다 — 등록창의 🧷 단독 부착을 켜 보세요');
+      _partAnimNotice(rec, '⚠️ 리깅 파츠로 잡혀서 자체 애니메이션을 끕니다. 등록창의 🧷 단독 부착을 켜 보세요');
     }
     // ★ 레이스 가드 2차 체크 — 위 파싱 이후에도 색상/애니메이션 준비 등 처리가 있어서
     //   그 사이 새 장착이 시작됐으면 여기서도 중단 (유령 wrapper 방지).

@@ -170,7 +170,7 @@ await sec('── 2. 문 — 자리를 잡기 전에 막는다', async () => {
   chk(e.errors.length === 1 && e.errors[0][0] === 'E-PK-01' && e.toasts.length === 0 && !e.opened && !ui.isOpen(), '★ 정원을 못 읽으면 E-PK-01 — «닫힘» 안내와 다르다(못 읽음 ≠ 0회 남음) · 자리를 안 잡는다');
   const refuse = async (reason) => { const m = mkEnv({ openRes: { ok: false, reason } }); const u = m.mk(); await u.open(); return [m, u]; };
   let u2; [e, u2] = await refuse('busy');
-  chk(e.opened && e.toasts[0] === '📷 지금 촬영 중이에요 — 끝나면 들어갈 수 있어요' && !u2.isOpen() && e.errors.length === 0, '★ 촬영 중(busy)이면 서버 거절 그대로 안내 — peek 으로 미리 읽지 않는다(판정은 서버)');
+  chk(e.opened && e.toasts[0] === '📷 지금 촬영 중이에요. 끝나면 들어갈 수 있어요' && !u2.isOpen() && e.errors.length === 0, '★ 촬영 중(busy)이면 서버 거절 그대로 안내 — peek 으로 미리 읽지 않는다(판정은 서버)');
   [e, u2] = await refuse('full');
   chk(e.toasts[0] === '자리가 다 찼어요 (4명까지)' && !u2.isOpen() && e.errors.length === 0, '자리가 다 찼으면(full) 안내');
   [e, u2] = await refuse('notInRoom');

@@ -46,7 +46,7 @@ function createPlaylistLikeUi(deps){
     if(cnt){
       cnt.style.display = v.mode === 'count' ? '' : 'none';
       cnt.textContent = '👍 ' + (v.count == null ? 0 : v.count);
-      cnt.title = '이 프리셋이 받은 «노래가 좋아요» 수 — 누가 눌렀는지는 안 보여요';
+      cnt.title = '이 프리셋이 받은 «노래가 좋아요» 수: 누가 눌렀는지는 안 보여요';
     }
     if(react){
       react.style.display = v.mode === 'react' ? '' : 'none';

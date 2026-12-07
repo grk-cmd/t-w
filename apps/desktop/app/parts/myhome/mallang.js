@@ -287,7 +287,7 @@ function createMallang(deps){
       }).catch(()=>{ toast('이미지를 불러오지 못했어요'); });
       return;
     }
-    if(!inp){ toast('이미지를 불러올 수 없어요 — 앱을 재시작해 주세요'); return; }
+    if(!inp){ toast('이미지를 불러올 수 없어요. 앱을 재시작해 주세요'); return; }
     inp.onchange = async ()=>{
       const file = inp.files && inp.files[0]; inp.value=''; if(!file) return;
       _registerImage(file);

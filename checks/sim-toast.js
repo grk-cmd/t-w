@@ -128,7 +128,7 @@ say('── 4. 동작 — 토스트 · 저장 실패 문구');
   };
   const { api, log, el } = load();
   const M = api._saveFailMsg;
-  const ADMIN = '권한이 없어요 — 관리자 계정으로 로그인했는지 확인해 주세요', NET = '저장에 실패했어요 — 인터넷 연결을 확인해 주세요';
+  const ADMIN = '권한이 없어요. 관리자 계정으로 로그인했는지 확인해 주세요', NET = '저장에 실패했어요. 인터넷 연결을 확인해 주세요';
   chk(M({ code: 'PERMISSION_DENIED' }) === ADMIN && M({ message: 'permission-denied: x' }) === ADMIN && M({ code: 'permission_denied' }) === ADMIN && M({ message: 'Client: PERMISSION DENIED' }) !== ADMIN, '_saveFailMsg — 규칙 거부(PERMISSION_DENIED · permission-denied · 대소문자 무관)면 «관리자 계정으로 로그인» 안내(띄어쓰기 사이는 아님)');
   chk(M({ code: 'unavailable' }) === NET && M(null) === NET && M(undefined, '') === NET && M({ message: 'x' }, '전송 실패') === '전송 실패', '  그 밖엔 넘겨 준 문구 · 없거나 빈 글이면 «인터넷 연결을 확인해 주세요»');
   chk(M({ code: 'PERMISSION_DENIED' }, '전송 실패') === ADMIN, '  거부면 넘겨 준 문구보다 권한 안내가 먼저');

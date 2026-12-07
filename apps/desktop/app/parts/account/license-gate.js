@@ -62,7 +62,7 @@ async function checkInviteGate(){
 async function _afterConfirm(c){
   if(c.state === 'in'){
     const r = _enterAccount(c.me, loginFlowMod.identity());
-    if(r.ok && r.switched){ _relaunchSoon('🔑 계정을 맞췄어요 — 앱을 다시 시작하는 중이에요…'); return true; }
+    if(r.ok && r.switched){ _relaunchSoon('🔑 계정을 맞췄어요. 앱을 다시 시작하는 중이에요…'); return true; }
     if(r.ok){ _entered(c.me); return true; }
     return await _showInviteGate();
   }
@@ -77,8 +77,8 @@ function _entered(me){ twNav.go(twNav.NAV.ACCOUNT_ENTERED, me); }
 /* 카드 글 — 서버에 닿지 못함 · 저장된 로그인 확인을 기다리는 중(버튼 없음) · 기다림 상한을 넘김(버튼) */
 const OFFLINE_TEXT = {
   offline: { title: '서버에 연결할 수 없어요', desc: '인터넷 연결을 확인하고 다시 시도해 주세요', retry: true },
-  restoreWait: { title: '연결 중', desc: '로그인을 확인하는 중이에요 — 잠시만 기다려 주세요', retry: false },
-  restoreSlow: { title: '연결 중', desc: '로그인을 확인하는 중이에요 — 답이 늦어요. 다시 시도를 눌러 주세요', retry: true },
+  restoreWait: { title: '연결 중', desc: '로그인을 확인하는 중이에요. 잠시만 기다려 주세요', retry: false },
+  restoreSlow: { title: '연결 중', desc: '로그인을 확인하는 중이에요. 답이 늦어요. 다시 시도를 눌러 주세요', retry: true },
 };
 const _offlineTextOf = (c)=>(c && c.restoring ? OFFLINE_TEXT.restoreSlow : OFFLINE_TEXT.offline);
 /* 같은 오버레이의 카드를 글 t 로 띄운다 → 띄웠으면 true(마크업이 없으면 false) */
@@ -124,7 +124,7 @@ function _showOfflineGate(first){
         last = r;
         _offlineCard(_offlineTextOf(r));
         if(r.restoring){ say('아직 로그인을 확인하지 못했어요'); return; }   // 서버 요청 실패가 아니다 — 오류 번호 없음 · 로그인은 그대로
-        say(r.limited ? '요청이 많아요 — 잠시 뒤 다시 눌러 주세요' : '아직 연결되지 않았어요');
+        say(r.limited ? '요청이 많아요. 잠시 뒤 다시 눌러 주세요' : '아직 연결되지 않았어요');
         notifyError('E-ACC-03', r.reason);
       }
     };
@@ -143,7 +143,7 @@ function _relaunchSoon(text){
    opts: { code, google, dim, startLabel } · 돌려주는 약속은 [시작하기]를 누를 때 풀린다(부르는 쪽이 재시작 또는 닫기).
    ★ 되찾기 코드는 없다((가)) — 비밀번호를 잊으면 로그인돼 있는 PC 의 계정 탭에서 바꾼다.
    ★ [구글도 연결하기]는 **지금 세션에 구글을 붙인다**(서버 POST /v2/me/google · 같은 authUid) — 로그인을 바꾸는 _loginDoGoogle 과 다르다. */
-const LINK_REAUTH_LATER = '로그인한 지 오래됐어요 — 나중에 내 정보 › 계정 탭에서 [연결하기]로 붙여 주세요';
+const LINK_REAUTH_LATER = '로그인한 지 오래됐어요. 나중에 내 정보 › 계정 탭에서 [연결하기]로 붙여 주세요';
 function _showSignupDone(opts){
   const o = opts || {};
   return new Promise(resolve=>{
@@ -153,7 +153,7 @@ function _showSignupDone(opts){
     const intro = $e('sdIntro'), codeEl = $e('sdCode'), pwNote = $e('sdPwNote'), warn = $e('sdWarn');
     const gNote = $e('sdGoogleNote'), msg = $e('sdMsg'), start = $e('sdStart'), gBtn = $e('sdGoogle');
     const say = (t, isErr)=>{ if(!msg) return; msg.textContent = t || ''; msg.style.color = isErr ? 'var(--win-error)' : 'var(--ink-soft)'; msg.style.display = t ? 'block' : 'none'; };
-    if(codeEl) codeEl.textContent = o.code || '—';
+    if(codeEl) codeEl.textContent = o.code || '-';
     if(intro) intro.innerHTML = o.google ? '가입됐어요! 다음부터는 <b>구글로 로그인</b>하면 돼요.' : '가입됐어요! 이제 이 아이디로 어느 컴퓨터에서든 로그인할 수 있어요.';
     if(pwNote) pwNote.style.display = o.google ? 'none' : 'block';
     if(warn) warn.style.display = o.google ? 'none' : 'block';
@@ -170,7 +170,7 @@ function _showSignupDone(opts){
     if(gBtn){
       gBtn.disabled = false;
       gBtn.onclick = async ()=>{
-        if(!(window.companion && companion.signInWithGoogle)){ say('이 버전에서는 구글을 연결할 수 없어요 — 나중에 계정 탭에서 연결해 주세요', true); return; }
+        if(!(window.companion && companion.signInWithGoogle)){ say('이 버전에서는 구글을 연결할 수 없어요. 나중에 계정 탭에서 연결해 주세요', true); return; }
         gBtn.disabled = true; say('구글 창을 여는 중…', false);
         const g = await googleConfirmMod.pickForLink();
         if(!g.ok){ say(g.canceled ? '' : g.reason, true); gBtn.disabled = false; return; }
@@ -219,7 +219,7 @@ function _showInviteGate(){
     const openSignup = (inviteCode)=>{
       const hCard = document.getElementById('inviteGateCard');
       const aCard = document.getElementById('signupCard');
-      if(!aCard){ showMsg('가입 화면을 열지 못했어요 — 앱을 다시 실행해 주세요', true); return; }
+      if(!aCard){ showMsg('가입 화면을 열지 못했어요. 앱을 다시 실행해 주세요', true); return; }
       if(hCard) hCard.style.display = 'none';
       aCard.style.display = 'block';
       const codeEl = document.getElementById('signupCode');
@@ -236,7 +236,7 @@ function _showInviteGate(){
         if(r.existing){
           /* 이미 가입된 구글이었다 — 새로 만든 게 없으니 완료 화면 없이 그 계정으로 */
           if(!e.switched){ say('', false); close(); _entered(r.me); resolve(true); return; }
-          say('✅ 이미 가입된 구글 계정이에요 — 그 계정으로 들어갈게요. 앱을 다시 시작하는 중이에요…', false);
+          say('✅ 이미 가입된 구글 계정이에요. 그 계정으로 들어갈게요. 앱을 다시 시작하는 중이에요…', false);
           _switchRelaunch(()=> say('✅ 앱을 완전히 종료했다가 다시 실행해 주세요.', false));
           return;
         }
@@ -253,15 +253,15 @@ function _showInviteGate(){
         if(a !== b){ say('비밀번호가 서로 달라요.', true); if(pw2) pw2.focus(); return; }
         busy(true); say('가입하는 중…', false);
         let r = null;
-        try{ r = await loginFlowMod.joinPassword({ inviteCode, password:a }); }catch(_){ r = { ok:false, reason:'네트워크 오류 — 인터넷 연결을 확인해 주세요' }; }
+        try{ r = await loginFlowMod.joinPassword({ inviteCode, password:a }); }catch(_){ r = { ok:false, reason:'네트워크 오류: 인터넷 연결을 확인해 주세요' }; }
         if(r && r.ok){ done(r, 'password'); return; }
-        say((r && r.reason) || '가입하지 못했어요 — 다시 시도해 주세요', true);
+        say((r && r.reason) || '가입하지 못했어요. 다시 시도해 주세요', true);
         busy(false);
       };
       const goG = async ()=>{
         busy(true); say('구글 창을 여는 중…', false);
         let r = null;
-        try{ r = await loginFlowMod.joinGoogle({ inviteCode }); }catch(_){ r = { ok:false, reason:'네트워크 오류 — 인터넷 연결을 확인해 주세요' }; }
+        try{ r = await loginFlowMod.joinGoogle({ inviteCode }); }catch(_){ r = { ok:false, reason:'네트워크 오류: 인터넷 연결을 확인해 주세요' }; }
         if(r && r.ok){ done(r, 'google'); return; }
         /* 묻기에서 [다른 계정으로 로그인] — 가입 카드를 닫고 로그인 카드로(구글 · 친구 코드로 다시 고른다) */
         if(r && r.other){ say('', false); busy(false); aCard.style.display = 'none'; if(hCard) hCard.style.display = ''; ok.disabled = false; showLogin('다른 계정으로 로그인해 주세요', false); return; }
@@ -320,7 +320,7 @@ function _showInviteGate(){
       if(pw.length < 6){ showLogin('비밀번호를 입력해 주세요 (6자 이상)', true); if(pwInp) pwInp.focus(); return; }
       fcBtn.disabled = true; showLogin('확인 중…', false);
       let r = null;
-      try{ r = await _loginDoFriendCode(code, pw); }catch(_){ r = { ok:false, reason:'네트워크 오류 — 인터넷 연결을 확인해 주세요' }; }
+      try{ r = await _loginDoFriendCode(code, pw); }catch(_){ r = { ok:false, reason:'네트워크 오류: 인터넷 연결을 확인해 주세요' }; }
       if(!r || !r.ok){ showLogin((r && r.reason) || '로그인에 실패했어요', true); fcBtn.disabled = false; return; }
       if(r.switched){ if(fcInp) fcInp.disabled = true; if(pwInp) pwInp.disabled = true; }
       finish(r, (t)=>showLogin(t, false));
@@ -338,7 +338,7 @@ function _showInviteGate(){
       try{ r = await _loginDoGoogle(); }catch(_){ r = { ok:false, reason:'로그인 중 오류가 났어요' }; }
       gate.disabled = false;
       if(!r || !r.ok){
-        if(r && r.needCode){ showLogin('초대 코드를 넣어 주세요 — 이 구글 계정으로 가입한 기록이 없어요', true); wantGoogle = true; try{ inp.focus(); }catch(_){} return; }
+        if(r && r.needCode){ showLogin('초대 코드를 넣어 주세요. 이 구글 계정으로 가입한 기록이 없어요', true); wantGoogle = true; try{ inp.focus(); }catch(_){} return; }
         showLogin(r && r.canceled ? '' : ((r && r.reason) || '로그인에 실패했어요'), true);
         return;
       }
@@ -447,7 +447,7 @@ async function _inviteConfirmIssue(){
       const code = (document.getElementById('inviteIssuedCode')||{}).textContent || '';
       if(!code || code==='-') return;
       try{ navigator.clipboard.writeText(code); toast('초대 코드를 복사했어요'); }
-      catch(e){ toast('복사에 실패했어요 — 직접 선택해서 복사해 주세요'); }
+      catch(e){ toast('복사에 실패했어요. 직접 선택해서 복사해 주세요'); }
     });
   }
 

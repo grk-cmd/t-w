@@ -61,7 +61,7 @@ function levelGate(min){
 }
 /* 레벨을 몰라 기능을 열지 못할 때 — 못 받았으면 «불러오지 못했어요 [다시 시도]»(reload(true) — 또 실패하면 E-FOCUS-01) · 받기 전 · 받는 중이면 «불러오는 중» */
 const LEVEL_FAILED_TEXT = '레벨을 불러오지 못했어요';
-const LEVEL_LOADING_TEXT = '레벨을 불러오는 중이에요 — 잠시 뒤 다시 해 주세요';
+const LEVEL_LOADING_TEXT = '레벨을 불러오는 중이에요. 잠시 뒤 다시 해 주세요';
 function tellLevelUnknown(){
   if(progress.progress().load === 'failed') toast(LEVEL_FAILED_TEXT, null, undefined, { label: '다시 시도', onClick: () => { progress.reload(true); } });
   else toast(LEVEL_LOADING_TEXT);
@@ -249,7 +249,7 @@ function _mobFillWindow(){
   const uid = mobCode, key = _mobileKey;
   const k = document.getElementById('mobLinkKey');
   if(k) k.textContent = key ? ('••••-' + key.slice(-4)) : '••••';
-  if(uid && key && !_mobDrawQr(_mobileLinkUrl(uid, key))) toast('QR 을 그리지 못했어요 — 앱을 다시 시작해 보세요');
+  if(uid && key && !_mobDrawQr(_mobileLinkUrl(uid, key))) toast('QR 을 그리지 못했어요. 앱을 다시 시작해 보세요');
 }
 /* 만들기 · 끊기 중에는 단추를 잠근다(둘이 겹치지 않게) */
 function _mobSetBusy(b){
@@ -316,7 +316,7 @@ function _mobArm(btn, armedText, run){
   const q = document.getElementById('fsMobQr'); if(q) q.onclick = ()=>{ _mobOpenWindow(); };
   _mobArm(document.getElementById('fsMobUnlink'), '한 번 더 누르면 끊겨요', ()=>{ _mobUnlink(); });
   _mobArm(document.getElementById('mobLinkRenew'), '한 번 더 누르면 바뀌어요', async ()=>{
-    if(await _mobMakeKey()){ _mobFillWindow(); toast('새 키를 만들었어요 — 폰에서 다시 설정해 주세요'); }
+    if(await _mobMakeKey()){ _mobFillWindow(); toast('새 키를 만들었어요. 폰에서 다시 설정해 주세요'); }
   });
   const c = document.getElementById('mobLinkCopy');
   if(c) c.onclick = ()=>{
