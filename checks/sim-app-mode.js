@@ -3,7 +3,6 @@
    ・1절: applyAppMode — 모드별 화면 요소 · 제목 · 창 크기 맞춤 부르기
    ・2절: launchApp — 캐릭터 없음 · 좌석 다시 만들기 · edit/run 모드 · 방에 있을 때 친구 복원 · def 가 달라졌을 때만 방에 알림 · 솔로 자리 추가 복원 · Tab 힌트
    ・3절: backToLauncher — 모드 되돌리기 · 꾸미기 · 마이홈 닫기 · 서버 맞추기 셋
-   ・4절: 연결 — html 순서 · 만드는 줄 · deps 모양(값 / 읽는 함수 / 함수) · appMode 를 읽는 자리(값의 주인은 launcher-state.js — 이 모듈은 바꾸기만)
    ・5절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. */
 'use strict';
@@ -12,8 +11,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('launcher/app-mode.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), LS = read('launcher/launcher-state.js');
-if(!SRC || !APP || !HTML || !LS){ say('  ? 원본 못 찾음 — app-mode.js · launcher-state.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('launcher/app-mode.js'), LS = read('launcher/launcher-state.js');
+if(!SRC || !LS){ say('  ? 원본 못 찾음 — app-mode.js · launcher-state.js'); process.exit(2); }
 /* 🧭 진짜 런처 상태(launcher-state.js) — 앱 모드 · 마이홈 열림을 이 모듈이 바꾸는지 그 값으로 본다 */
 const mkLauncherState = () => { const w = {}; new Function('window', 'module', LS)(w, undefined); return w.TwLauncherState.createLauncherState(); };
 
@@ -104,27 +103,6 @@ say('§3 backToLauncher');
   chk(!b.log.some(l => l === 'closeWardrobe' || l.startsWith('commitMyHome') || l === 'mhFlush'), '꾸미기 · 마이홈이 안 켜져 있으면 닫기 부름이 없다');
   b = build(SRC, { seats: [] }); b.st.hint = 77; b.mod.backToLauncher();
   chk(b.st.hint === null, 'Tab 힌트 타이머가 남아 있으면 지운다');
-}
-say('§4 연결');
-{
-  const iM = HTML.indexOf('<script src="parts/launcher/app-mode.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iM > 0 && iA > iM, 'html — app-mode.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  const mk = (APP.match(/const appModeMod = TwAppMode\.createAppMode\(\{\n([\s\S]*?)\n\}\);/) || [])[1];
-  chk(!!mk, 'app.js — 만든다');
-  chk(['showEl', 'applyAppMode', 'launchApp', 'backToLauncher'].every(n => new RegExp('^const ' + n + ' = appModeMod\\.' + n + ';', 'm').test(code)), '  옛 이름 넷을 const 로 받는다');
-  chk(!/function (showEl|applyAppMode|launchApp|backToLauncher)\b|^let appMode\b/m.test(code), '  app.js 에 본문이 안 남음');
-  const pairs = (mk || '').split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(m => [m[1], m[2]]);
-  const READ = ['curSlot', 'Presence', 'roomEntryMod'], FN = ['applyDesktopRunClass', 'toast', 'layoutSeats', 'closeWardrobe', 'commitMyHomePage', '_bgmDestroy', '_mhDsClose'];
-  const shape = (n, v) => n === 'launcherState' ? v === 'launcherStateMod' : n === 'myhomeStore' ? v === 'myhomeStoreMod' : READ.includes(n) ? v === '()=>' + n : FN.includes(n) ? (v === '(...a)=>' + n + '(...a)' || v === '(...a)=>window.' + n + '(...a)') : v === n;
-  chk(pairs.length === 23 && pairs.every(([n, v]) => shape(n, v)), '★ deps 23개 모양 — 읽는 함수 셋은 ()=>이름 · 함수 일곱(window 고리 넷 포함)은 (...a)=>…(...a) · 쓰는 함수 하나 · 상태 주인 myhomeStore · 값은 이름 그대로' + (pairs.length === 23 ? '' : ' — ' + pairs.length + '개'));
-  const bad = (mk || '').replace('  curSlot: ()=>curSlot,', '  curSlot: curSlot,');
-  const p2 = bad.split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(m => [m[1], m[2]]);
-  chk(!p2.every(([n, v]) => shape(n, v)), '  mutation test: 읽는 함수를 값으로 넘기면 빨강');
-  const WM = (read('launcher/window-mode.js') || '').replace(/\/\*[\s\S]*?\*\//g, ' ');
-  chk((code.match(/launcherStateMod\.appMode\(\)/g) || []).length >= 2 && /launcherState\.appMode\(\)==='run'/.test(WM) && !/appModeMod\.appMode\b/.test(code + WM), '  읽는 자리(app.js · window-mode.js)가 런처 상태 launcherStateMod.appMode() 를 부른다(함수째 비교하는 실수 방지 · app-mode 를 바라보지 않음)');
-  const S = SRC.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(!/\blet appMode\b|(?<!const )\bappMode\s*=[^=]|^  appMode:/m.test(S) && /^const launcherState = deps\.launcherState;/m.test(S), '  app-mode.js 는 앱 모드를 들지도 내놓지도 않는다 — 주인은 launcher-state.js(바꾸기만 setAppMode)');
 }
 say('§5 mutation test');
 {

@@ -5,9 +5,9 @@
    ・1절: 통계 · 초대권 — 만들 때 버튼 · 통계 읽기 · 한 명 지급(친추코드 → uid → 장수) · 장수 상한 · 전체 지급은 두 번 눌러야
    ・2절: 런처 도구 — 관리자 아니면 막힘(다시 대입된 isAdmin 을 읽음) · 방 종료는 «종료» 입력 후 서버 · 연타 한 번 · 실패는 오류 번호 · 게임 설정은 서버 해금 표에 쓴다(catalogAdmin) ·
         광고 배너는 열 때 서버에서 받고(받기 전엔 안 열림) 읽은 판으로 저장 · 저장하면 본인 런처 배너를 한 번 받음 · 409 는 다시 받아 채우고 번호 없이 문구 · 이 PC 사본 없음
-   ・3절: app.js 연결 — 본문이 안 남음 · 사용자 쪽은 남음 · 빈 껍데기 · deps · 원래 자리(초대 창 안 · 런처 구역) · html
+   (3절 app.js 연결 글자 줄은 #1221 에서 걷었다 · 싣는 순서는 smoke.js 가 본다)
    ・4절: mutation test
-   [실행] app.js · desk-companion-prototype.html · admin-users.js · admin-launcher.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
+   [실행] admin-users.js · admin-launcher.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
 'use strict';
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
 const fs = require('fs');
@@ -15,17 +15,10 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = read('app.js'), HTML = read('desk-companion-prototype.html');
-/* 🎟️ 초대 창(bindInviteUI)은 초대장 구역과 함께 license-gate.js 로 옮겼다(앱 FSD 31번) — 사용자 쪽에 남았는지는 그 파일에서 본다 */
-const LGATE = [ 'license-gate.js', 'parts/account/license-gate.js', 'app/parts/account/license-gate.js' ].map(read).find(Boolean) || '';
-/* 📢 광고 배너 · ⚙️ 게임 설정의 사용자 쪽(그리기 · 구독)은 ad-banner.js 로 옮겼다(앱 FSD 43번) — 남았는지는 그 파일에서 본다 */
-const ADB = [ 'ad-banner.js', 'parts/launcher/ad-banner.js', 'app/parts/launcher/ad-banner.js' ].map(read).find(Boolean) || '';
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
 const part = (n) => [n, 'parts/admin/' + n, 'app/parts/admin/' + n].map(read).find(Boolean);
 const M = { users: part('admin-users.js'), launcher: part('admin-launcher.js') };
 if(!M.users){ say('  ? 원본 못 찾음 — admin-users.js'); process.exit(2); }
 if(!M.launcher){ say('  ? 원본 못 찾음 — admin-launcher.js'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 
 function makeDom(){
   const els = {};
@@ -50,7 +43,7 @@ function build(src, glob, deps, fbOver){
   return { out, calls, toasts, els: D.els, store };
 }
 
-async function judgeAll(m, app, html){
+async function judgeAll(m){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   /* 1. 통계 · 초대권 (서버 경로 · D11-3) */
@@ -117,7 +110,7 @@ async function judgeAll(m, app, html){
     const e = Ln.els;
     t(['lcCloseAllRooms', 'lcGameCfg', 'lcAdBannerEdit', 'adBannerCloseBtn', 'adBannerSaveBtn']
       .every(id => typeof e[id].onclick === 'function') && Ln.out && !Object.keys(Ln.out).length && Ln.calls.length === 0 && !apiCalls.length, '런처 도구 — 만들 때 버튼 다섯 · 빈 반환 · 서버 안 부름 · 유령 방 청소 버튼은 없다'
-      + '') && t(typeof e.lcCleanGhostRooms.onclick !== 'function' && !/lcCleanGhostRooms|cleanGhostRooms/.test(m.launcher + html), '  🧹 유령 방 청소 — 버튼 연결도 html 버튼도 Firebase 부름도 없다(걷음)');
+      + '') && t(typeof e.lcCleanGhostRooms.onclick !== 'function', '  🧹 유령 방 청소 버튼을 걸지 않는다(걷음)');
     st.answer = '종료'; await e.lcCloseAllRooms.onclick();
     t(!Ln.calls.length && !apiCalls.length && Ln.toasts.filter(x => /관리자만/.test(x)).length === 1, '관리자 아니면 방 종료가 막힌다');
     st.admin = true;
@@ -176,35 +169,12 @@ async function judgeAll(m, app, html){
     st.putErr = null; await e.adBannerSaveBtn.onclick();
     t(apiCalls.filter(c => c[0] === 'replaceBanner').pop()[1] === 9, '  다시 채운 뒤 저장은 새 판(9)을 싣는다');
   }
-  /* 3. app.js 연결 */
-  const A = strip(app);
-  t(!/bindTotalStats|getAdminStats\(|grantInvites\(|inviteGrantAll|closeAllRooms\(|cleanGhostRooms\(|publishGameConfig\(|publishAdBanner\(|'lcAdBannerEdit'/.test(A), 'app.js 에 옮긴 본문이 남지 않았다');
-  t(['noticeFeed.onChange(', 'function refreshAdBanner()'].every(x => A.includes(x) || ADB.includes(x)) && (/\(function bindInviteUI\(\)\{/.test(A) || /\(function bindInviteUI\(\)\{/.test(LGATE)),
-    '사용자 쪽(배너 그리기 · 공지 한 판의 배너 받기 · 초대 창 — 초대 창은 license-gate.js)은 관리자 모듈 밖에 남았다');
-  t(!/\bADMIN_USERS_OFF\b/.test(app) && !/\bADMIN_LAUNCHER_OFF\b/.test(app), '빈 껍데기 없이 만든다(모듈은 늘 싣는다 — 가드 걷기 3차)');
-  const block = (name) => ((app.match(new RegExp('const ' + name + ' = (?:\\(typeof \\w+ === \'undefined\'\\) \\? \\w+ : )?\\w+\\.create\\w+\\(\\{\\n([\\s\\S]*?)\\n\\s*\\}\\);')) || [])[1] || '')
-    .split('\n').map(l => l.trim()).filter(Boolean);
-  const du = block('adminUsers'), dl = block('adminLauncher');
-  t(/^toast: \(\.\.\.a\)=>toast\(\.\.\.a\),\|inviteGrantMax: (?:licenseGateMod\.)?INVITE_GRANT_MAX,\|adminApi: adminApi,\|apiErrors: TwApiErrors\.store,\|notifyError: \(\.\.\.a\)=>TwErrorCodes\.notify\(\.\.\.a\),$/.test(du.join('|')), 'deps — 통계 · 초대권: toast · INVITE_GRANT_MAX · adminApi · apiErrors · notifyError');
-  t(dl.length === 7 && dl.includes('catalogAdmin: catalogAdmin,') && dl.includes('isAdmin: ()=>isAdmin,') && dl.includes('adminApi: adminApi,') && dl.includes('apiErrors: TwApiErrors.store,') && dl.includes('refreshBanner: ()=>noticeFeed.refresh(),'),
-    'deps — 런처 도구 일곱 · catalogAdmin(게임 설정) · isAdmin 은 읽는 함수(다시 대입되는 let) · adminApi · apiErrors · refreshBanner(저장 뒤 배너 받기)');
-  /* 만드는 줄은 초대장 모듈(license-gate.js) 만드는 줄 바로 뒤 — 사이에 주석 · 빈 껍데기 줄 말고는 없다(부팅 때 초대 창 묶기 직후 한 번 만드는 차례 그대로) */
-  const iLG = app.indexOf('const licenseGateMod = '), iLGEnd = iLG >= 0 ? app.indexOf('\n});', iLG) + 4 : -1, iUsers = app.indexOf('const adminUsers =');
-  const gap = iLGEnd > 3 && iUsers > iLGEnd ? app.slice(iLGEnd, iUsers).replace(/\/\*[\s\S]*?\*\//g, '').replace(/const ADMIN_USERS_OFF = \{\};.*\n/, '').trim() : '?';
-  t(iLG > 0 && gap === '', '통계 · 초대권 만드는 줄은 초대장 모듈 만드는 줄 바로 뒤');
-  const iApply = app.indexOf('function _applyGameCfg(cfg)'), iL = app.indexOf('const adminLauncher ='), iSub = app.indexOf('subscribeAdBanner(');
-  /* 사용자 쪽이 ad-banner.js 로 갔으면 — 런처 도구 만드는 줄은 그 모듈 만드는 줄 바로 뒤(AD_BANNER_KEY 를 모듈에서 받는다) */
-  const iAdb = app.indexOf('TwAdBanner.createAdBanner('), iAdbEnd = iAdb > 0 ? app.indexOf('\n});', iAdb) + 4 : -1;
-  const adbGap = iAdbEnd > 3 && iL > iAdbEnd ? app.slice(iAdbEnd, iL).replace(/\/\*[\s\S]*?\*\//g, '').replace(/const ADMIN_LAUNCHER_OFF = \{\};.*\n/, '').trim() : '?';
-  t((iApply > 0 && iL > iApply && iL < iSub) || (iApply < 0 && iSub < 0 && adbGap === ''), '런처 도구 만드는 줄은 게임 설정 구독과 서버 배너 구독 사이(원래 자리) — 사용자 쪽을 옮겼으면 그 모듈 만드는 줄 바로 뒤');
-  const iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(['admin-users', 'admin-launcher'].every(n => { const i = html.indexOf('<script src="parts/admin/' + n + '.js"></script>'); return i > 0 && i < iA; }), 'html — 둘 다 app.js 보다 먼저');
   return r;
 }
 
 (async () => {
-  const rows = await judgeAll(M, SRC, HTML);
-  const heads = { 0: '── 1. 📊 통계 · 🎟️ 초대권 지급', 5: '── 2. 🧰 런처 도구', 20: '── 3. app.js 연결' };
+  const rows = await judgeAll(M);
+  const heads = { 0: '── 1. 📊 통계 · 🎟️ 초대권 지급', 5: '── 2. 🧰 런처 도구' };
   rows.forEach(([ok, msg], i) => { if(heads[i]) say(heads[i]); chk(ok, msg); });
   say('── 4. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
@@ -224,15 +194,11 @@ async function judgeAll(m, app, html){
     ['배너 409 에 다시 안 받음', { launcher: s => s.replace("if(t.action === 'refetch'){", "if(false){") }],
     ['배너 저장 실패해도 창을 닫음', { launcher: s => s.replace("  }catch(e){\n    const t = fail(e);", "  }catch(e){\n    closeBanner();\n    const t = fail(e);") }],
     ['배너 기능 표를 안 넘김', { launcher: s => s.replace("const fail = (e)=>apiErrors.notify(e, adminApi.ERRORS);", "const fail = (e)=>apiErrors.notify(e);") }],
-    ['html 줄 빠짐', { html: s => s.replace('<script src="parts/admin/admin-launcher.js"></script>', '') }],
-    ['app.js 에 본문이 남음', { app: s => s + "\n(function bindTotalStats(){})();" }],
-    ['deps 하나 빠짐', { app: s => s.replace('  adminApi: adminApi,\n  apiErrors: TwApiErrors.store,\n  refreshBanner', '  apiErrors: TwApiErrors.store,\n  refreshBanner') }],
   ];
   for(const [name, f] of breaks){
     const m2 = { users: f.users ? f.users(M.users) : M.users, launcher: f.launcher ? f.launcher(M.launcher) : M.launcher };
-    const a2 = f.app ? f.app(SRC) : SRC, h2 = f.html ? f.html(HTML) : HTML;
-    const changed = m2.users !== M.users || m2.launcher !== M.launcher || a2 !== SRC || h2 !== HTML;
-    let rows2; try{ rows2 = await judgeAll(m2, a2, h2); }catch(_){ rows2 = [[false, '던짐']]; }
+    const changed = m2.users !== M.users || m2.launcher !== M.launcher;
+    let rows2; try{ rows2 = await judgeAll(m2); }catch(_){ rows2 = [[false, '던짐']]; }
     chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

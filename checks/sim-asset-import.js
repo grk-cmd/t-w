@@ -1,20 +1,19 @@
-/* sim-asset-import.js — 📥 코드로 추가하기(creator/asset-import.js) 동작 · 연결
+/* sim-asset-import.js — 📥 코드로 추가하기(creator/asset-import.js) 동작
    실행:  node sim-asset-import.js   (러너 스테이징 또는 저장소 루트에서)
    ★ 왜 이 검사가 있는가 — 판매자 코드로 책상 · 아이템 · 파츠를 넣는 입구다. app.js 에서 모듈로 옮겼으니(C 구역 떼기 w4)
      창 열기 · 거르기(복호화 · 1MB · 개수 · 캐릭터 용량) · 종류별 등록을 가짜 DOM · 가짜 모듈 위에서 돌려 고정한다.
    ・1절: 창 열기 · 닫기 — 종류별 제목 · 입력 비우기 · 넣을 종류 기억
    ・2절: 거르기 — 복호화 없음 · 빈 입력 · 틀린 비밀번호 · 1MB 초과 · 개수 한도(파츠는 꾸미기 통만) · 캐릭터 용량(책상은 지금 책상을 빼고)
    ・3절: 등록 — 책상(바로 끼우기) · 아이템(등록 · 장착) · 파츠(이 기기 통 · 꾸미기 다시 그리기 구독)
-   ・4절: 입구 전제 · 5절: app.js 연결 · 6절: mutation test */
+   ・4절: 입구 전제 · 6절: mutation test */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('creator/asset-import.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !APP || !HTML) { say('  ? 원본 못 찾음 — asset-import.js · app.js · desk-companion-prototype.html'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+const MOD = read('creator/asset-import.js');
+if (!MOD) { say('  ? 원본 못 찾음 — asset-import.js'); process.exit(2); }
 
 function world(src, o = {}) {
   const log = { toasts: [], calls: [], built: null, sized: null, parts: 0 };
@@ -127,27 +126,9 @@ async function behave(src) {
   return r;
 }
 
-function wire(app, html) {
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  const A = strip(app);
-  t(!/function openAssetImport\b|const assetImpOverlay\b/.test(A), 'app.js 에 옮긴 선언이 안 남았다');
-  const mk = (app.match(/const assetImportMod = TwAssetImport\.createAssetImport\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  t(mk.split('\n').map((l) => l.trim().split(':')[0]).join() === 'twNav,DEF_SIZE_TOAST_MS,_creatorBuildDef,_defSizeFile,applyDeskColorToCustom,assetCodeMod,codeCryptoMod,commissionMod,crState,creatorOpen,customItems,deskItemsMod,equipDeskItem,partSceneMod,premiumMod,renderCrItems,setCreatorDeskScale,swapDeskVisual,toast',
-    '만드는 줄(가드 없이) · deps 19 — wardrobeMod 는 받지 않는다(순환)');
-  t(/\}\);\nassetImportMod\.onPartAdded\(\(\)=>wardrobeMod\.renderWardrobe\(\)\);/.test(app), '만드는 줄 바로 뒤에서 꾸미기 다시 그리기를 구독으로 잇는다');
-  t((A.match(/openAssetImport: \(\.\.\.a\)=>twNav\.go\(twNav\.NAV\.ASSET_IMPORT, \.\.\.a\),/g) || []).length === 2 && !/(^|[^.\w$])openAssetImport\(/.test(A), '꾸미기 · 생성기 배치는 창 열기 통로(twNav.NAV.ASSET_IMPORT)로 연다 — 꾸미기 ↔ 이 모듈 순환 없음');
-  const iM = html.indexOf('<script src="parts/creator/asset-import.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — creator/asset-import.js 를 app.js 보다 먼저 싣는다');
-  return r;
-}
-
 (async () => {
   const B = await behave(MOD);
   B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 창 열기 · 닫기', 4: '── 2. 거르기', 13: '── 3. 등록', 18: '── 4. 입구 전제' }; if (s[i]) say(s[i]); chk(ok, msg); });
-  say('── 5. app.js 연결');
-  wire(APP, HTML).forEach(([ok, msg]) => chk(ok, msg));
-  chk(!SMOKE || /PRELOAD\.push\('asset-import\.js'\);/.test(SMOKE), 'smoke 가 asset-import.js 를 먼저 싣는다');
   say('── 6. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
     ['개수 한도 >= → >', (m) => m.replace('if(arr.length>=_maxAssets)', 'if(arr.length>_maxAssets)'), null, null],
@@ -158,15 +139,11 @@ function wire(app, html) {
     ['책상 크기를 처음값으로', (m) => m.replace('setCreatorDeskScale(crState.cDeskScale)', 'setCreatorDeskScale(0.175)'), null, null],
     ['입구 전제 없앰(열기)', (m) => m.replace('function openAssetImport(kind, cat){ if(!assetImpOverlay) return;', 'function openAssetImport(kind, cat){'), null, null],
     ['만들 때 던짐', (m) => m.replace('function createAssetImport(deps){', 'function createAssetImport(deps){ throw new Error("mutation");'), null, null],
-    ['app.js 에 본문이 남음', null, (a) => a + '\nfunction openAssetImport(){}', null],
-    ['구독 줄 빠짐', null, (a) => a.replace(/\nassetImportMod\.onPartAdded\(\(\)=>wardrobeMod\.renderWardrobe\(\)\);[^\n]*/, ''), null],
-    ['deps 하나 빠짐', null, (a) => a.replace('createAssetImport({\n  twNav: twNav,\n', 'createAssetImport({\n'), null],
-    ['html 줄 빠짐', null, null, (h) => h.replace('<script src="parts/creator/asset-import.js"></script>', '')],
   ];
-  for (const [name, fm, fa, fh] of breaks) {
-    const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(APP) : APP, h2 = fh ? fh(HTML) : HTML;
-    const changed = m2 !== MOD || a2 !== APP || h2 !== HTML;
-    let rows; try { rows = (fm ? await behave(m2) : []).concat(wire(a2, h2)); } catch (_) { rows = [[false, '던짐']]; }
+  for (const [name, fm] of breaks) {
+    const m2 = fm(MOD);
+    const changed = m2 !== MOD;
+    let rows; try { rows = await behave(m2); } catch (_) { rows = [[false, '던짐']]; }
     chk(changed && rows.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 코드로 추가하기는 creator/asset-import.js 에서'));

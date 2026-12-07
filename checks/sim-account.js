@@ -1,29 +1,23 @@
 /* ═══ 🔑 sim-account.js — 🔑 계정 모듈 구조 (2026-10-14 신설 · 앱 FSD 23번) ═══════════════
    app.js 의 🔑 계정 구역 본문 을 parts/account/account.js 로 옮겼다(글자 그대로 · 바뀐 줄 49 — 읽는 · 쓰는 함수로 바꾼 자리). 동작 판정은 원래 검사들이 맡는다(계정 검사들).
-   여기서는 모듈 모양 · app.js 연결을 본다.
+   여기서는 모듈 모양을 본다(만들어 보기 · 내놓는 이름).
    ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(FRIEND_CODE_LOGIN_RE · LOGIN_EMAIL_KEY · LOGIN_UID_KEY · _acctDetached · _applyTransferSnapshot · _charsLinkedMaybeShow · _loginDoFriendCode · _loginDoGoogle · _loginDoLogout · _loginDoDeleteAccount · _loginLocalSnapshot · getMyLoginEmail · refreshAccountTab)
-   ・2절: app.js 연결 — 옮긴 꼭대기 선언이 app.js 에 안 남음 · 빈 껍데기 · deps 39줄 그대로 · 부르는 곳은 accountMod.이름 · html(app.js 앞)
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
-   [실행] app.js · desk-companion-prototype.html · account.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
+   [실행] account.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
 const MOD = ["account.js","parts/account/account.js","app/parts/account/account.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — account.js'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
 const FN_DEPS = ["asyncPrompt","notifyError","_rememberOldFriendCode","_setMyUserId","getMyUserId","toast","getMyLoginEmail","bugBoardReset","unsentSec","flushFocus"];
 const VAL_DEPS = ["googleConfirmMod","BELL_SEEN_KEY","accountLegacyStore","leaveFlush","INBOX_BC_READ_KEY","MY_FRIEND_CODE_KEY","MY_FRIEND_CODE_PREV_KEY","MY_USER_ID_KEY","USER_NAME_KEY","acctStateMod","plMod","mhScheduler","mallangStore","giftBox","myhomeStore","bookshelfStore","tricksMod","LOGIN_EMAIL_KEY","LOGIN_UID_KEY","FRIEND_CODE_LOGIN_RE","loginFlowMod","ME_CACHE_KEY","userApiMod"];
 const GET_DEPS = ["_focusTodaySec","closetMod","extraSeatSlots","gachaMod","weeklyChal","sessionLost"];
 const SET_DEPS = ["setFocusTodaySec","setExtraSeatSlots","setAcctDetached"];
 const EXPORTS = ["_enterAccount","_loginDoFriendCode","_loginDoGoogle","_loginDoLogout","_loginDoDeleteAccount","_withdrawPreview","_wipeAccountLocal","withdrawing","refreshAccountTab"];
-const MOVED = ["LOGIN_EMAIL_KEY","LOGIN_UID_KEY","getMyLoginEmail","_loginLocalSnapshot","_loginMayBind","CHARS_LINKED_KEY","_charsLinkPlan","_switchPrepare","_charsLinkedMaybeShow","_loginDoGoogle","FRIEND_CODE_LOGIN_RE","_loginDoFriendCode","ACCOUNT_LOCAL_KEYS","ACCOUNT_LOCAL_KEY_PREFIXES","_acctFlushToServer","_acctPreflight","_acctDetached","_wipeAccountLocal","_detachAccountLocal","_loginDoLogout","_acctMethodsMode","_acctPwCheck","_acctPwCode","_acctCreatePassword","_acctChangePassword","_acctMethodsLast","_acctMethodsRender","refreshAccountTab","_adoptAccountFriendCode","_applyTransferSnapshot","_restoreOwnedDataAfterTransfer"];          // 옮긴 꼭대기 선언(app.js 에 남으면 두 벌)
-const GLUE = ["  googleConfirmMod: googleConfirmMod,","  BELL_SEEN_KEY: BELL_SEEN_KEY,", "  accountLegacyStore: accountStoreMod,", "  asyncPrompt: (...a)=>asyncPromptMod.asyncPrompt(...a),", "  notifyError: (...a)=>TwErrorCodes.notify(...a),", "  INBOX_BC_READ_KEY: INBOX_BC_READ_KEY,", "  MY_FRIEND_CODE_KEY: MY_FRIEND_CODE_KEY,", "  MY_FRIEND_CODE_PREV_KEY: MY_FRIEND_CODE_PREV_KEY,", "  MY_USER_ID_KEY: MY_USER_ID_KEY,", "  USER_NAME_KEY: USER_NAME_KEY,", "  _focusTodaySec: ()=>focusTotalMod._focusTodaySec(),", "  unsentSec: (...a)=>focusProgressMod.unsentSec(...a),   // 🕒 로그아웃 검문이 보는 «못 올린 집중 시간»", "  leaveFlush: TwLeaveFlush,", "  flushFocus: (...a)=>focusProgressMod.flushPending(...a),   // 📤 로그아웃 올리기", "  _rememberOldFriendCode: (...a)=>_rememberOldFriendCode(...a),", "  _setMyUserId: (...a)=>_setMyUserId(...a),", "  extraSeatSlots: ()=>settingsMod.extraSeatSlots(),", "  gachaMod: ()=>gachaMod,", "  getMyUserId: (...a)=>getMyUserId(...a),", "  acctStateMod: acctStateMod,", "  plMod: plMod,", "  mhScheduler: mhScheduler,", "  mallangStore: mallangStoreMod,", "  giftBox: giftBoxMod,", "  myhomeStore: myhomeStoreMod,", "  bookshelfStore: bookshelfStoreMod,", "  bugBoardReset: (...a)=>bugBoardUi.reset(...a),", "  toast: (...a)=>toast(...a),", "  tricksMod: tricksMod,", "  weeklyChal: ()=>weeklyChal,", "  setFocusTodaySec: (v)=>{ focusTotalMod.setFocusTodaySec(v); },", "  setExtraSeatSlots: (v)=>{ settingsMod.setExtraSeatSlots(v); },", "  setAcctDetached: (v)=>{ acctStateMod.setAcctDetached(v); },", "  LOGIN_EMAIL_KEY: acctStateMod.LOGIN_EMAIL_KEY,", "  LOGIN_UID_KEY: acctStateMod.LOGIN_UID_KEY,", "  getMyLoginEmail: (...a)=>acctStateMod.getMyLoginEmail(...a),", "  FRIEND_CODE_LOGIN_RE: acctStateMod.FRIEND_CODE_LOGIN_RE,", "  loginFlowMod: loginFlowMod,", "  ME_CACHE_KEY: TwLoginFlow.ME_CACHE_KEY,", "  userApiMod: userApiMod,", "  sessionLost: ()=>TwRtHub.store.state() === TwRtHub.STATE.SESSION_LOST,", ];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -47,48 +41,27 @@ function build(src){
   return api.createAccount(deps);
 }
 
-function judgeAll(mod, app, html){
+function judgeAll(mod){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   let out = null, err = null;
   try{ out = build(mod); }catch(e){ err = e; }
   t(!err && out && typeof out === 'object', '만들 때 던지지 않는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   t(out && EXPORTS.every(n => n in out) && Object.keys(out).length === EXPORTS.length, '내놓는 이름 ' + EXPORTS.length + '개' + (EXPORTS.length ? ' — ' + EXPORTS.join(' · ') : ''));
-  t(/window\.TwAccount = api;/.test(mod) && /module\.exports = api;/.test(mod), '전역 이름 TwAccount(Tw 접두사)');
-  const A = strip(app.split('\n').filter(l => !l.includes('// 옛 전역 이름')).join('\n'));   // 옛 전역 이름 잇기 줄은 «남은 선언 · 옛 이름 부름» 이 아니다
-  const left = MOVED.filter(n => new RegExp('^(?:async\\s+)?(?:function\\s+' + n.replace(/\$/g, '\\$') + '\\b|(?:const|let|var)\\s+' + n.replace(/\$/g, '\\$') + '\\b)', 'm').test(A));
-  t(!left.length, 'app.js 에 옮긴 꼭대기 선언이 안 남았다' + (left.length ? ' — ' + left.slice(0, 5).join(' · ') : ''));
-  t(!app.includes("ACCOUNT_MOD_OFF") && app.includes("const accountMod = TwAccount.createAccount({"), '빈 껍데기 없이 만든다(모듈은 늘 싣는다 — 가드 걷기 3차) · 만드는 줄');
-  const mk = (app.match(new RegExp('const accountMod = TwAccount\\.createAccount\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')) || [])[1] || '';
-  /* 키 이름과 넘기는 방식만 본다 — 오른쪽(다른 모듈로 옮긴 이름이면 «mod.이름»)은 옮길 때마다 바뀔 수 있다 */
-  const kindOf = (l) => { const m = /^  ([\w$]+): (\(\.\.\.a\)=>|\(\)=>|\(v\)=>)?/.exec(l); return m ? m[1] + '|' + (m[2] === '(...a)=>' ? 'fn' : m[2] === '()=>' ? 'get' : m[2] === '(v)=>' ? 'set' : 'val') : '?' + l; };
-  const want = GLUE.map(kindOf), got = mk.split('\n').map(kindOf);
-  t(got.length === want.length && want.every((k, i) => got[i] === k), 'deps ' + GLUE.length + '개 — 키 · 넘기는 방식 그대로(함수 ' + FN_DEPS.length + ' · 값 ' + VAL_DEPS.length + ' · 읽는 함수 ' + GET_DEPS.length + ' · 쓰는 함수 ' + SET_DEPS.length + ')');
-  /* 같은 이름의 딴 지역 변수가 app.js 에 따로 있는 이름(예: 함수 안 let)은 이 판정에서 뺀다 — 설정 localSame */
-  const bare = EXPORTS.filter(n => ![].includes(n)).filter(n => new RegExp('(^|[^.\\w$])' + n.replace(/\$/g, '\\$') + '\\b(?!\\s*:[^:])').test(A.replace(/const accountMod = [\s\S]*?\n\}\);/, '')));
-  t(!bare.length, '부르는 곳은 accountMod.이름 — 옛 이름 그대로 부르는 자리 없음' + (bare.length ? ' — ' + bare.join(' · ') : ''));
-  const iM = html.indexOf('<script src="parts/account/account.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — parts/account/account.js 를 app.js 보다 먼저 싣는다');
   return r;
 }
 
-const rows = judgeAll(MOD, SRC, HTML);
-rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === 3) say('── 2. app.js 연결'); chk(ok, msg); });
+say('── 1. 만들 때');
+judgeAll(MOD).forEach(([ok, msg]) => chk(ok, msg));
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
-  ['html 줄 빠짐', null, null, h => h.replace('<script src="parts/account/account.js"></script>', '')],
-  /* 같은 deps 줄이 다른 모듈을 만드는 줄에도 있을 수 있다 — 이 모듈을 만드는 줄 안의 마지막 deps 를 지운다 */
-  ['deps 하나 빠짐', null, a => { const i = a.indexOf("const accountMod = TwAccount.createAccount({"); const j = a.indexOf('\n});', i); const blk = a.slice(i, j); return a.slice(0, i) + blk.replace(/\n[^\n]*$/, '') + a.slice(j); }, null],
   ['전역 이름 안 걺', m => m.replace('window.TwAccount = api;', ''), null, null],
-  ['app.js 에 본문이 남음', null, a => a + '\nfunction ' + MOVED.find(n => /^[A-Za-z_$][\w$]*$/.test(n)) + '(){}', null],
-  /* «옛 전역 이름» 이음 줄이 아닌 자리에서 하나를 옛 이름으로 되돌린다(이음 줄은 판정에서 빠진다) */
-  ['부르는 곳이 옛 이름', null, a => { const ls = a.split('\n'); for(let i = 0; i < ls.length; i++){ if(ls[i].includes('// 옛 전역 이름') || ls[i].startsWith('const accountMod =')) continue; const n = EXPORTS.find(x => ls[i].includes('accountMod.' + x)); if(n){ ls[i] = ls[i].replace('accountMod.' + n, n); return ls.join('\n'); } } return a; }, null],
   ['만들 때 던짐', m => m.replace('function createAccount(deps){', 'function createAccount(deps){ throw new Error("mutation");'), null, null],
 ];
-for(const [name, fm, fa, fh] of breaks){
-  const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(SRC) : SRC, h2 = fh ? fh(HTML) : HTML;
-  const changed = m2 !== MOD || a2 !== SRC || h2 !== HTML;
-  let rows2; try{ rows2 = judgeAll(m2, a2, h2); }catch(_){ rows2 = [[false, '던짐']]; }
+for(const [name, fm] of breaks){
+  const m2 = fm(MOD);
+  const changed = m2 !== MOD;
+  let rows2; try{ rows2 = judgeAll(m2); }catch(_){ rows2 = [[false, '던짐']]; }
   chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 

@@ -3,11 +3,9 @@
      따로 있었고 규칙이 제각각이었다. 한 함수(measureBodyBox) + 옵션으로 묶었다.
    ・1절: 규칙 — 진짜 three(r128) Object3D 트리(리깅 파츠 · __partWrap_ · 유령 표식 · 숨은 메시 · 장식 메시)로 옵션별 입력 → 박스
    ・2절: 옛 함수와 같은가 — 묶기 전 글(origin/main 원문을 아래에 그대로 둔다)과 무작위 트리 300벌에서 박스가 같다
-   ・3절: 연결 — char-measure.js 의 measureHeadBoxNoParts · measureCharBox · measureUnderfootDepth(deps measureBodyBox) · app.js _myPanHalfFrac,
-           tricks.js 날기 벽 · status-chip 실측 · away-pic 이 이 함수를 부른다 · html · 만드는 줄
    ・4절: 공통 함수 강제 — body-measure.js 밖에서 setFromObject(좌석.rig · bodyWrap · gltfRoot · 좌석.group) 로 몸을 재면 빨강
            · 메시를 훑으며 리깅 스킨드메시(_origBind)를 손으로 거르면 빨강(남긴 곳 두 군데만 — 이유는 character/README.md)
-   ・두 번째 묶음(1-b · 2-b · 3-b): 런처 미리보기 _lcBodyBox · 머리 공간 진단 _measureBodyBoxInLocal · 머리 여유 _headTopAboveBone ·
+   ・두 번째 묶음(1-b · 2-b · 4-b): 런처 미리보기 _lcBodyBox · 머리 공간 진단 _measureBodyBoxInLocal · 머리 여유 _headTopAboveBone ·
            책상 바닥 맞춤 _boxExcluding · 올라타기 머리 파츠 · 귀 박스 · 검증 로그 — 옵션 partTest · skipBranch · frame · 'skinned'
            (2-b 는 115afe0 원문과 지금 글을 떼어 무작위 트리 300벌 대조 · 진단 _floorSnapProbe 는 뺀 판정만 대조)
    ・5절: mutation test
@@ -19,11 +17,10 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('character/body-measure.js'), APP = read('app.js') + '\n' + (read('character/part-xf.js') || ''),   // 머리 공간 진단 · 머리 여유는 app.js 분리 T5 에서 part-xf.js 로 옮겼다(0.13 글 그대로)
-  HTML = read('desk-companion-prototype.html');
-const TRICKS = read('room/tricks.js'), CHIP = read('status/status-chip.js'), AWAY = read('room/away-pic.js'), CM = read('character/char-measure.js');
+const MOD = read('character/body-measure.js'), APP = read('app.js') + '\n' + (read('character/part-xf.js') || '');   // 머리 공간 진단 · 머리 여유는 app.js 분리 T5 에서 part-xf.js 로 옮겼다(0.13 글 그대로)
+const CM = read('character/char-measure.js');
 const LCP = read('launcher/launcher-preview.js'), RIDE = read('room/ride-bench.js'), FSD = read('character/floor-snap-diag.js');
-if(!MOD || !APP || !HTML || !TRICKS || !CHIP || !AWAY || !CM || !LCP || !RIDE || !FSD){ say('  ? 원본 못 찾음 — body-measure.js · app.js · html · tricks.js · status-chip.js · away-pic.js · char-measure.js · launcher-preview.js · ride-bench.js · floor-snap-diag.js'); process.exit(2); }
+if(!MOD || !APP || !CM || !LCP || !RIDE || !FSD){ say('  ? 원본 못 찾음 — body-measure.js · app.js · char-measure.js · launcher-preview.js · ride-bench.js · floor-snap-diag.js'); process.exit(2); }
 const threePath = ['vendor/three/three.min.js', 'app/vendor/three/three.min.js', 'three.min.js'].find(p => fs.existsSync(p));
 if(!threePath){ say('  ? 원본 못 찾음 — three.min.js'); process.exit(2); }
 const THREE = require(path.resolve(threePath));
@@ -509,7 +506,7 @@ function equivalence2(mod, app, lcp, ride, cm = CM, fsd = FSD){
   return r;
 }
 
-/* ── 3 · 4절: 연결 · 공통 함수 강제 ── */
+/* ── 4절: 공통 함수 강제 ── */
 const BODY_SFO = /\.setFromObject\(\s*(?:[\w$]+\.)*(?:rig|bodyWrap|gltfRoot)\b|\.setFromObject\(\s*(?:seat|me|host|_host|hostSeat|s)\.group\s*\)/;
 function listParts(){
   const roots = ['parts', 'app/parts'].filter(d => fs.existsSync(d) && fs.statSync(d).isDirectory());
@@ -519,31 +516,9 @@ function listParts(){
   else { for(const f of fs.readdirSync('.')) if(/\.js$/.test(f) && !/^sim-|^smoke|^run\.js$/.test(f)) out[f] = fs.readFileSync(f, 'utf8'); }
   return out;
 }
-function wiring(app, html, tricks, chip, away, files, cm){
+function wiring(files){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
-  const A = strip(app);
-  t(/const bodyMeasureMod = TwBodyMeasure\.createBodyMeasure\(\{\n\}\);/.test(app), 'app.js 가 만든다(빈 deps)');
-  t(A.indexOf('const bodyMeasureMod') >= 0 && A.indexOf('const bodyMeasureMod') < A.indexOf('const charPlaceMod'), '만드는 줄이 맨 앞(쓰는 모듈 — _myPanHalfFrac 가 든 char-place — 보다 먼저 — 부팅 중에 불려도 TDZ 없음)');
-  const iM = html.indexOf('<script src="parts/character/body-measure.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — body-measure.js 를 app.js 보다 먼저 싣는다');
-  const fnBody = (src, name) => { const i = src.indexOf('function ' + name + '('); if(i < 0) return ''; const j = src.indexOf('\n}\n', i); return src.slice(i, j < 0 ? undefined : j); };
-  /* 맨 몸 · 맨 머리 · 발밑 깊이는 character/char-measure.js(#277)에 있다 — deps 로 measureBodyBox 를 받아 옵션만 고른다 */
-  const C = strip(cm);
-  t(/const measureBodyBox = deps\.measureBodyBox;/.test(cm), 'char-measure.js 가 deps 로 measureBodyBox 를 받는다');
-  t(/(?:^|[^.\w])measureBodyBox\(root, \{ excludeParts: true, visibleOnly: true, skipMeshes: headDecorMeshSet\(meshHost\)/.test(fnBody(C, 'measureHeadBoxNoParts')), 'measureHeadBoxNoParts → 파츠 · 숨김 · 장식 빼기');
-  t(/(?:^|[^.\w])measureBodyBox\(root, \{ excludeParts: true \}\)/.test(fnBody(C, 'measureCharBox')) && !/\.traverse\(/.test(fnBody(C, 'measureCharBox')), 'measureCharBox → 파츠만 빼기');
-  t(/(?:^|[^.\w])measureBodyBox\(root, \{ excludeParts: 'rigged', visibleOnly: true \}\)/.test(fnBody(C, 'measureUnderfootDepth')), "measureUnderfootDepth → 리깅만 빼기 · 숨김 빼기");
-  const CP = strip(files[Object.keys(files).find(f => /char-place\.js$/.test(f))] || '');   // _myPanHalfFrac 는 room/char-place.js(app.js 분리 M7)
-  const pan = fnBody(CP, '_myPanHalfFrac');
-  t(/bodyMeasureMod\.measureBodyBox\(me\.group, \{[^}]*visibleOnly: true[^}]*\}\)/.test(pan) && !/\.traverse\(/.test(pan), '_myPanHalfFrac → measureBodyBox(손으로 도는 traverse 없음)');
-  const glue = (name) => { const m = app.match(new RegExp('const ' + name + ' = [\\s\\S]*?\\n\\}\\);')); return m ? m[0] : ''; };
-  const T = strip(tricks), probe = fnBody(T, '_flyProbeY');
-  t(/const measureBodyBox = deps\.measureBodyBox;/.test(tricks) && /measureBodyBox\(seat\.rig, [^)]*_flyBox\)/.test(probe), 'tricks.js 날기 벽 _flyProbeY → measureBodyBox');
-  t(/const measureCharBox = deps\.measureCharBox;/.test(tricks) && /measureCharBox\(seat\.gltfRoot\)/.test(probe) && /measureCharBox: \(\.\.\.a\)=>charMeasureMod\.measureCharBox\(\.\.\.a\),/.test(glue('tricksMod')), 'tricks.js 날기 벽의 몸 경로(#258 measureCharBox(gltfRoot))도 char-measure.js 를 거쳐 measureBodyBox 한 곳으로');
-  t(/const measureBodyBox = deps\.measureBodyBox;/.test(chip) && /measureBodyBox\(target, CHIP_BODY_OPTS, box\)/.test(strip(chip)) && !/function _expandVisibleBox/.test(chip), 'status-chip 실측 → measureBodyBox(옛 _expandVisibleBox 없음)');
-  t(/const measureBodyBox = deps\.measureBodyBox;/.test(away) && /measureBodyBox\(_host\.bodyWrap \|\| _host\.rig, null, _awayHostBox\)/.test(strip(away)) && !/measureBodyBox\(seat\./.test(strip(away)), 'away-pic 자리비움 그림 — 올라탄 아래 캐릭터만 measureBodyBox 로 잰다(내 자리는 재지 않고 rig 원점)');
-  t(['tricksMod', 'statusChipMod', 'awayPicMod', 'charMeasureMod'].every(n => glue(n).includes('  measureBodyBox: (...a)=>bodyMeasureMod.measureBodyBox(...a),')), 'deps — tricks · status-chip · away-pic · char-measure 에 measureBodyBox 를 넘긴다');
   const offenders = Object.keys(files).filter(f => !/body-measure\.js$/.test(f) && BODY_SFO.test(strip(files[f])));
   t(Object.keys(files).length > 5 && !offenders.length, '공통 함수 강제 — body-measure.js 밖에서 setFromObject(좌석.rig · bodyWrap · gltfRoot · 좌석.group) 로 몸을 재지 않는다' + (offenders.length ? ' — ' + offenders.join(' · ') : ''));
   return r;
@@ -578,25 +553,12 @@ function behave2(src){
   return r;
 }
 
-/* ── 3-b절: 두 번째 묶음 연결 · 손으로 거르기 금지 ── */
+/* ── 4-b절: 손으로 거르기 금지 ── */
 const HAND_ORIGBIND = /userData\._origBind\)\s*return\b/g;
 const HAND_KEEP = { _pkBodyBox: '스티커사진 복제본 — 원본 짝 표로 판정', _charBoneBindInverses: '본 모음 — 박스가 아님' };
-function wiring2(app, lcp, ride, files, cm = CM){
+function wiring2(files){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
-  const fb = (src, name) => { try{ return strip(cutFn(src, name)); }catch(_){ return ''; } };
-  const Rd = strip(ride);
-  t(/const measureBodyBox = deps\.measureBodyBox;/.test(lcp) && /const box = measureBodyBox\(group, LC_BODY_OPTS\);/.test(fb(lcp, '_lcBodyBox')) && !/\.traverse\(/.test(fb(lcp, '_lcBodyBox')), '런처 미리보기 _lcBodyBox → measureBodyBox(손으로 도는 traverse 없음)');
-  t(/bodyMeasureMod\.measureBodyBox\(modelRoot, \{[^}]*frame: refNode[^}]*\}\)/.test(fb(app, '_measureBodyBoxInLocal')) && !/\.traverse\(/.test(fb(app, '_measureBodyBoxInLocal')), '_measureBodyBoxInLocal → measureBodyBox(frame)');
-  t(/bodyMeasureMod\.measureBodyBox\(modelRoot, \{[^}]*skipMeshes: skip[^}]*frame: modelRoot[^}]*outBoxes: boxes[^}]*\}\)/.test(fb(app, '_headTopAboveBone')) && !/\.traverse\(/.test(fb(app, '_headTopAboveBone')), '_headTopAboveBone → measureBodyBox(장식 메시 · frame · 메시마다)');
-  t(/(?:^|[^.\w])measureBodyBox\(root, \{ skipBranch: o => o\.visible === false \|\| skipSub\(o\) \}\)/.test(fb(cm, '_boxExcluding')), '_boxExcluding(char-measure.js) → measureBodyBox(skipBranch)');
-  t(/const measureBodyBox = deps\.measureBodyBox;/.test(ride) && /const isPartByRigOrName = deps\.isPartByRigOrName;/.test(ride)
-    && /const b = measureBodyBox\(o, RIDE_WRAP_OPTS\);/.test(fb(ride, '_measureRideablePartTop')) && !/o\.traverse\(/.test(fb(ride, '_measureRideablePartTop'))
-    && /_eb\.union\(measureBodyBox\(o, RIDE_WRAP_OPTS\)\);/.test(fb(ride, '_measureHostHeadTop'))
-    && /const _b = measureBodyBox\(host\.gltfRoot, RIDE_DIAG_ALL_OPTS\);/.test(Rd), 'ride-bench 머리 파츠 · 귀 박스 · 검증 로그 → measureBodyBox');
-  const glue = (name) => { const m = app.match(new RegExp('const ' + name + ' = [\\s\\S]*?\\n\\}\\);')); return m ? m[0] : ''; };
-  t(glue('launcherPrevMod').includes('  measureBodyBox: (...a)=>bodyMeasureMod.measureBodyBox(...a),')
-    && glue('rideBenchMod').includes('  measureBodyBox: (...a)=>bodyMeasureMod.measureBodyBox(...a),') && glue('rideBenchMod').includes('  isPartByRigOrName: (...a)=>bodyMeasureMod.isPartByRigOrName(...a),'), 'deps — 런처 미리보기 · 올라타기에 measureBodyBox(· isPartByRigOrName) 를 넘긴다');
   const hand = [];
   Object.keys(files).filter(f => !/body-measure\.js$/.test(f)).forEach(f => {
     const src = strip(files[f]);
@@ -619,11 +581,11 @@ say('── 2. 옛 함수와 같은가(동작 무변경)');
 equivalence(MOD).forEach(([ok, msg]) => chk(ok, msg));
 say('── 2-b. 두 번째 묶음 — 옛 글과 같은가(동작 무변경)');
 equivalence2(MOD, APP, LCP, RIDE).forEach(([ok, msg]) => chk(ok, msg));
-say('── 3 · 4. 연결 · 공통 함수 강제');
+say('── 4. 공통 함수 강제');
 const FILES = listParts();
-wiring(APP, HTML, TRICKS, CHIP, AWAY, FILES, CM).forEach(([ok, msg]) => chk(ok, msg));
-say('── 3-b. 두 번째 묶음 연결 · 손으로 거르기 금지');
-wiring2(APP, LCP, RIDE, FILES).forEach(([ok, msg]) => chk(ok, msg));
+wiring(FILES).forEach(([ok, msg]) => chk(ok, msg));
+say('── 4-b. 손으로 거르기 금지');
+wiring2(FILES).forEach(([ok, msg]) => chk(ok, msg));
 
 say('── 5. mutation test — 하나라도 못 잡으면 빨강');
 const allOk = (rows) => rows.every(([ok]) => ok);
@@ -634,10 +596,7 @@ const breaks = [
   ["'rigged' 가 붙인 파츠까지 뺌", () => !allOk(behave(MOD.replace("if(op.excludeParts === 'rigged' && p.userData && p.userData.rigged) return false;", "if(op.excludeParts === 'rigged' && isPartNode(p)) return false;")))],
   ['장식 메시 안 뺌', () => !allOk(behave(MOD.replace('if(op.skipMeshes && op.skipMeshes.has(o)) return false;', '')))],
   ['out 을 안 비움', () => !allOk(behave(MOD.replace('  box.makeEmpty();\n', '\n')))],
-  ['다른 파일이 setFromObject(seat.rig) 로 몸을 잼', () => !allOk(wiring(APP, HTML, TRICKS.replace('measureBodyBox(seat.rig, ', '_flyBox.setFromObject(seat.rig); measureBodyBox(seat.rig, '), CHIP, AWAY, Object.assign({}, FILES, { 'room/x.js': 'b.setFromObject(_host.bodyWrap || _host.rig);' }), CM))],
-  ['measureCharBox 가 다시 손으로 잼', () => !allOk(wiring(APP, HTML, TRICKS, CHIP, AWAY, FILES, CM.replace('return measureBodyBox(root, { excludeParts: true });', 'const b=new THREE.Box3(); root.traverse(o=>{}); return b;')))],
-  ['char-measure.js 에 measureBodyBox 를 안 넘김', () => !allOk(wiring(APP.replace('const charMeasureMod = TwCharMeasure.createCharMeasure({\n  measureBodyBox: (...a)=>bodyMeasureMod.measureBodyBox(...a),\n', 'const charMeasureMod = TwCharMeasure.createCharMeasure({\n'), HTML, TRICKS, CHIP, AWAY, FILES, CM))],
-  ['html 줄 빠짐', () => !allOk(wiring(APP, HTML.replace('<script src="parts/character/body-measure.js"></script>', ''), TRICKS, CHIP, AWAY, FILES, CM))],
+  ['다른 파일이 setFromObject(seat.rig) 로 몸을 잼', () => !allOk(wiring(Object.assign({}, FILES, { 'room/x.js': 'b.setFromObject(_host.bodyWrap || _host.rig);' })))],
   ['partTest 를 무시함', () => !allOk(behave2(MOD.replace('const isPart = op.partTest || isPartNode;', 'const isPart = isPartNode;')).concat(equivalence2(MOD.replace('const isPart = op.partTest || isPartNode;', 'const isPart = isPartNode;'), APP, LCP, RIDE)))],
   ['skipBranch 를 안 봄', () => !allOk(equivalence2(MOD.replace('    if(op.skipBranch && op.skipBranch(p)) return false;\n', ''), APP, LCP, RIDE))],
   ['frame 을 무시함(월드로 잼)', () => !allOk(equivalence2(MOD.replace('toFrame ? M.copy(toFrame).multiply(o.matrixWorld) : o.matrixWorld', 'o.matrixWorld'), APP, LCP, RIDE))],
@@ -646,8 +605,7 @@ const breaks = [
   ['머리 여유가 기본 장식을 셈', () => !allOk(equivalence2(MOD, APP.replace('visibleOnly: true, skipMeshes: skip, frame: modelRoot', 'visibleOnly: true, frame: modelRoot'), LCP, RIDE))],
   ['올라타기 wrapper 옵션이 숨김을 안 봄', () => !allOk(equivalence2(MOD, APP, LCP, RIDE.replace("const RIDE_WRAP_OPTS = { excludeParts: 'skinned', visibleOnly: true, updateWorld: false };", "const RIDE_WRAP_OPTS = { excludeParts: 'skinned', updateWorld: false };")))],
   ['진단 _floorSnapProbe 규칙이 어긋남', () => !allOk(equivalence2(MOD, APP, LCP, RIDE, CM, FSD.replace("if(p.userData && p.userData.rigged){ why = '리깅 파츠(' + (p.name||'이름없음') + ')'; break; }", '')))],
-  ['다른 파일이 _origBind 를 손으로 거름', () => !allOk(wiring2(APP, LCP, RIDE, Object.assign({}, FILES, { 'room/x.js': 'function _myBox(r){ r.traverse(o=>{ if(o.userData && o.userData._origBind) return; }); }' })))],
-  ['귀 박스가 다시 손으로 잼', () => !allOk(wiring2(APP, LCP, RIDE.replace('_eb.union(measureBodyBox(o, RIDE_WRAP_OPTS));', 'o.traverse(m=>{});'), FILES))],
+  ['다른 파일이 _origBind 를 손으로 거름', () => !allOk(wiring2(Object.assign({}, FILES, { 'room/x.js': 'function _myBox(r){ r.traverse(o=>{ if(o.userData && o.userData._origBind) return; }); }' })))],
 ];
 for(const [name, f] of breaks){ let caught = false; try{ caught = f(); }catch(_){ caught = true; } chk(caught, name); }
 

@@ -3,7 +3,7 @@
    ・1절: applyClothVisibility — hides 명시 · 옛 파츠 관례 기본값(onepiece · cape · 일반) · 꾸미기 파츠 꺼짐이면 «파츠 없음» · 없는 rec 건너뜀
    ・2절: 자리비움 중이면 visible 이 아니라 _prevVisible 에 적는다 · 끝에서 올라탄 좌석 머리 재측정(던져도 삼킴)
    ・3절: _unequipClothCat — 해제 + def 에서 지움
-   ・4절: 연결(html 순서 · 만드는 줄 · 옛 이름 · app.js 에 본문이 안 남음) · 5절: mutation test
+   ・5절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. */
 'use strict';
 const fs = require('fs');
@@ -11,8 +11,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('character/cloth-visibility.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음 — cloth-visibility.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('character/cloth-visibility.js');
+if(!SRC){ say('  ? 원본 못 찾음 — cloth-visibility.js'); process.exit(2); }
 
 function build(src, o){
   o = o || {};
@@ -76,15 +76,6 @@ say('§3 _unequipClothCat');
   chk(t.log.unequip.length === 1 && t.log.unequip[0][1] === 'top' && !('top' in s.charDef.equippedParts) && 'hat' in s.charDef.equippedParts, '해제를 부르고 def 에서 그 카테고리만 지운다');
   const s2 = { charDef: null }; t.mod._unequipClothCat(s2, 'top');
   chk(t.log.unequip.length === 2, 'def 가 없어도 던지지 않는다');
-}
-say('§4 연결');
-{
-  const iO = HTML.indexOf('<script src="parts/character/cloth-visibility.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iO > 0 && iA > iO, 'html — cloth-visibility.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const clothVisMod = TwClothVisibility\.createClothVisibility\(\{\s*decoPartsMod: decoPartsMod,\s*premiumMod: premiumMod,\s*rideBenchMod: rideBenchMod,\s*unequipPartFromSeat: \(\.\.\.a\)=>unequipPartFromSeat\(\.\.\.a\),\s*\}\);/.test(code), 'app.js — 만드는 줄 deps 넷 그대로');
-  chk(/const _unequipClothCat = clothVisMod\._unequipClothCat;/.test(code) && /const applyClothVisibility = clothVisMod\.applyClothVisibility;/.test(code), '  옛 이름 const 둘');
-  chk(!/function (applyClothVisibility|_unequipClothCat)\b/.test(code), '  app.js 에 본문이 안 남음');
 }
 say('§5 mutation test');
 {

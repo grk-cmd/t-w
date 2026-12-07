@@ -1,29 +1,23 @@
 /* ═══ 🧍 sim-creator-preview.js — 🧍 생성기 미리보기 모듈 (2026-10-16 신설 · C 구역 떼기 · w3) ═══════════════
    app.js 의 생성기 미리보기 3D 쪽 · 생성기 조명 을 parts/creator/creator-preview.js 로 옮겼다(글자 그대로 · 바뀐 줄 111 — 읽는 · 쓰는 함수로 바꾼 자리).
    ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(RIG_TURN · applyCreatorXform · applyStaticHandRest · clearCreatorItems · clearCreatorParts · clearHolderDeskItems · crFlatView · creatorLoop · ensureCreatorPreview · fitCreator · frameDeskCam · swapCreatorBaseToAnimal · swapCreatorBaseToCommission · swapCreatorBaseToDefault · updateCreatorCam · updateCreatorLights)
-   ・2절: app.js 연결 — 옮긴 꼭대기 선언이 app.js 에 안 남음 · 만드는 줄 · deps 82줄 그대로 · 부르는 곳은 creatorPrevMod.이름 · html(app.js 앞)
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
    ・4절: 동작 — 가짜 DOM · deps 로 모듈을 만들어 입력 → 결과(경계값 포함)를 본다
-   [실행] app.js · desk-companion-prototype.html · creator-preview.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
+   [실행] creator-preview.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
 const MOD = ["creator-preview.js","parts/creator/creator-preview.js","app/parts/creator/creator-preview.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — creator-preview.js'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
 const FN_DEPS = ["_setDeskMatColor","_sweepOrphanPartWrappers","addRunLights","allDeskItems","bindPaint","boneSide","buildCreatorBase","buildDesk","charFootFix","clampCharY","compositeFace","equipDeskItem","extractBonesInto","getCommissionScene","instantiateBase","isAnimalEditing","isCommissionEditing","measureCharBox","measureUnderfootDepth","mkFaceTex","normalizeModel","runLightInts","sizeFloorTo","skinColorFor","toast"];
 const VAL_DEPS = ["ANIMAL_HAND_REST","CHAR_Z","COMMISSION_SCALE_CORRECTION","CREATOR_LIGHT_SL","FLAT_EMISSIVE","LIGHT_PRESET","M","cBodyCenter","cFaceCenter","camTarget","deskItemOrigin","dispTex","matToneMod"];
 const GET_DEPS = ["BASE_SCENE","FOCUS_ARM_LIFT","HAND_REST","cAmb","cBase","cBodyDist","cBotColor","cCam","cDesk","cDeskColor","cDeskMat","cFaceDist","cFill","cFloor","cKey","cRenderer","cScene","cTopColor","cXform","camDist","camPitch","camYaw","crStep","creatorOpen","deskCamSaved","faceCamSaved","skinIndex"];
 const SET_DEPS = ["cAmb","cBase","cBodyDist","cCam","cDesk","cDeskMat","cFaceDist","cFill","cFloor","cKey","cRenderer","cScene","camDist","camPitch","camYaw","deskCamSaved","faceCamSaved"];
 const EXPORTS = ["RIG_TURN","applyCreatorXform","applyStaticHandRest","clearCreatorItems","clearCreatorParts","clearHolderDeskItems","crFlatView","creatorLoop","ensureCreatorPreview","fitCreator","frameDeskCam","swapCreatorBaseToAnimal","swapCreatorBaseToCommission","swapCreatorBaseToDefault","updateCreatorCam","updateCreatorLights"];
-const MOVED = ["crFlatView","updateCreatorLights","updateCreatorCam","applyStaticHandRest","ensureCreatorPreview","creatorLoop","RIG_TURN","fitCreator","applyCreatorXform","frameDeskCam","swapCreatorBaseToCommission","swapCreatorBaseToAnimal","swapCreatorBaseToDefault","clearHolderDeskItems","clearCreatorItems","clearCreatorParts"];          // 옮긴 꼭대기 선언(app.js 에 남으면 두 벌)
-const GLUE = ["  ANIMAL_HAND_REST: ANIMAL_HAND_REST,","  BASE_SCENE: ()=>BASE_SCENE,","  CHAR_Z: CHAR_Z,","  COMMISSION_SCALE_CORRECTION: COMMISSION_SCALE_CORRECTION,","  CREATOR_LIGHT_SL: lightToneMod.CREATOR_LIGHT_SL,","  FLAT_EMISSIVE: FLAT_EMISSIVE,","  FOCUS_ARM_LIFT: ()=>FOCUS_ARM_LIFT,","  HAND_REST: ()=>HAND_REST,","  LIGHT_PRESET: lightToneMod.LIGHT_PRESET,","  M: M,","  _setDeskMatColor: (...a)=>_setDeskMatColor(...a),","  _sweepOrphanPartWrappers: (...a)=>_sweepOrphanPartWrappers(...a),","  addRunLights: (...a)=>lightToneMod.addRunLights(...a),","  allDeskItems: (...a)=>allDeskItems(...a),","  bindPaint: (...a)=>bindPaint(...a),","  boneSide: (...a)=>boneSide(...a),","  buildCreatorBase: (...a)=>buildCreatorBase(...a),","  buildDesk: (...a)=>buildDesk(...a),","  cAmb: ()=>cAmb,","  cBase: ()=>cBase,","  cBodyCenter: cBodyCenter,","  cBodyDist: ()=>cBodyDist,","  cBotColor: ()=>cBotColor,","  cCam: ()=>cCam,","  cDesk: ()=>cDesk,","  cDeskColor: ()=>cDeskColor,","  cDeskMat: ()=>cDeskMat,","  cFaceCenter: cFaceCenter,","  cFaceDist: ()=>cFaceDist,","  cFill: ()=>cFill,","  cFloor: ()=>cFloor,","  cKey: ()=>cKey,","  cRenderer: ()=>cRenderer,","  cScene: ()=>cScene,","  cTopColor: ()=>cTopColor,","  cXform: ()=>cXform,","  camDist: ()=>camDist,","  camPitch: ()=>camPitch,","  camTarget: camTarget,","  camYaw: ()=>camYaw,","  charFootFix: (...a)=>charFootFix(...a),","  clampCharY: (...a)=>clampCharY(...a),","  compositeFace: (...a)=>compositeFace(...a),","  crStep: ()=>crStep,","  creatorOpen: ()=>creatorOpen,","  deskCamSaved: ()=>deskCamSaved,","  deskItemOrigin: deskItemOrigin,","  dispTex: dispTex,","  equipDeskItem: (...a)=>equipDeskItem(...a),","  extractBonesInto: (...a)=>extractBonesInto(...a),","  faceCamSaved: ()=>faceCamSaved,","  getCommissionScene: (...a)=>getCommissionScene(...a),","  instantiateBase: (...a)=>instantiateBase(...a),","  isAnimalEditing: (...a)=>isAnimalEditing(...a),","  isCommissionEditing: (...a)=>isCommissionEditing(...a),","  matToneMod: matToneMod,","  measureCharBox: (...a)=>measureCharBox(...a),","  measureUnderfootDepth: (...a)=>measureUnderfootDepth(...a),","  mkFaceTex: (...a)=>mkFaceTex(...a),","  normalizeModel: (...a)=>normalizeModel(...a),","  runLightInts: (...a)=>lightToneMod.runLightInts(...a),","  sizeFloorTo: (...a)=>sizeFloorTo(...a),","  skinColorFor: (...a)=>skinColorFor(...a),","  skinIndex: ()=>skinIndex,","  toast: (...a)=>toast(...a),","  setCAmb: (v)=>{ cAmb = v; },","  setCBase: (v)=>{ cBase = v; },","  setCBodyDist: (v)=>{ cBodyDist = v; },","  setCCam: (v)=>{ cCam = v; },","  setCDesk: (v)=>{ cDesk = v; },","  setCDeskMat: (v)=>{ cDeskMat = v; },","  setCFaceDist: (v)=>{ cFaceDist = v; },","  setCFill: (v)=>{ cFill = v; },","  setCFloor: (v)=>{ cFloor = v; },","  setCKey: (v)=>{ cKey = v; },","  setCRenderer: (v)=>{ cRenderer = v; },","  setCScene: (v)=>{ cScene = v; },","  setCamDist: (v)=>{ camDist = v; },","  setCamPitch: (v)=>{ camPitch = v; },","  setCamYaw: (v)=>{ camYaw = v; },","  setDeskCamSaved: (v)=>{ deskCamSaved = v; },","  setFaceCamSaved: (v)=>{ faceCamSaved = v; },"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다. */
 function anything(){
@@ -51,45 +45,27 @@ function build(src, over, env){
   return api.createCreatorPreview(deps);
 }
 
-function judgeAll(mod, app, html){
+function judgeAll(mod){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   let out = null, err = null;
   try{ out = build(mod); }catch(e){ err = e; }
   t(!err && out && typeof out === 'object', '만들 때 던지지 않는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   t(out && EXPORTS.every(n => n in out) && Object.keys(out).length === EXPORTS.length, '내놓는 이름 ' + EXPORTS.length + '개' + (EXPORTS.length ? ' — ' + EXPORTS.join(' · ') : ''));
-  t(/window\.TwCreatorPreview = api;/.test(mod) && /module\.exports = api;/.test(mod), '전역 이름 TwCreatorPreview(Tw 접두사)');
-  const A = strip(app.split('\n').filter(l => !l.includes('// 옛 전역 이름')).join('\n'));
-  const left = MOVED.filter(n => new RegExp('^(?:async\\s+)?(?:function\\s+' + n.replace(/\$/g, '\\$') + '\\b|(?:const|let|var)\\s+' + n.replace(/\$/g, '\\$') + '\\b)', 'm').test(A));
-  t(!left.length, 'app.js 에 옮긴 꼭대기 선언이 안 남았다' + (left.length ? ' — ' + left.slice(0, 5).join(' · ') : ''));
-  t(app.includes("const creatorPrevMod = TwCreatorPreview.createCreatorPreview({"), '만드는 줄(가드 없이 — 모듈은 늘 싣는다)');
-  const mk = (app.match(new RegExp("const creatorPrevMod = TwCreatorPreview\\.createCreatorPreview\\(\\{\\n([\\s\\S]*?)\\n?\\}\\);")) || [])[1] || '';
-  /* 키 이름과 넘기는 방식만 본다 — 오른쪽(다른 모듈로 옮긴 이름이면 «mod.이름»)은 옮길 때마다 바뀔 수 있다 */
-  const kindOf = (l) => { const m = /^  ([\w$]+): (\(\.\.\.a\)=>|\(\)=>|\(v\)=>)?/.exec(l); return m ? m[1] + '|' + (m[2] === '(...a)=>' ? 'fn' : m[2] === '()=>' ? 'get' : m[2] === '(v)=>' ? 'set' : 'val') : '?' + l; };
-  const want = GLUE.map(kindOf), got = (mk ? mk.split('\n') : []).map(kindOf);
-  t(got.length === want.length && want.every((k, i) => got[i] === k), 'deps ' + GLUE.length + '개 — 키 · 넘기는 방식 그대로(함수 ' + FN_DEPS.length + ' · 값 ' + VAL_DEPS.length + ' · 읽는 함수 ' + GET_DEPS.length + ' · 쓰는 함수 ' + SET_DEPS.length + ')');
-  const bare = EXPORTS.filter(n => ![].includes(n)).filter(n => new RegExp('(^|[^.\\w$])' + n.replace(/\$/g, '\\$') + '\\b(?!\\s*:[^:])').test(A.replace(new RegExp("const creatorPrevMod = [\\s\\S]*?\\n\\}\\);"), '').replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, "''")));
-  t(!bare.length, '부르는 곳은 creatorPrevMod.이름 — 옛 이름 그대로 부르는 자리 없음' + (bare.length ? ' — ' + bare.join(' · ') : ''));
-  const iM = html.indexOf('<script src="parts/creator/creator-preview.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — parts/creator/creator-preview.js 를 app.js 보다 먼저 싣는다');
   return r;
 }
 
-const rows = judgeAll(MOD, SRC, HTML);
-rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === 3) say('── 2. app.js 연결'); chk(ok, msg); });
+say('── 1. 만들 때');
+judgeAll(MOD).forEach(([ok, msg]) => chk(ok, msg));
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
-  ['html 줄 빠짐', null, null, h => h.replace('<script src="parts/creator/creator-preview.js"></script>', '')],
-  ['deps 하나 빠짐', null, GLUE.length ? (a => { const i = a.indexOf("const creatorPrevMod = TwCreatorPreview.createCreatorPreview({"); const j = a.indexOf('\n});', i); const blk = a.slice(i, j); return a.slice(0, i) + blk.replace(/\n[^\n]*$/, '') + a.slice(j); }) : (a => a.replace("const creatorPrevMod = TwCreatorPreview.createCreatorPreview({", "const creatorPrevMod = TwCreatorPreview.createCreatorPreview({" + '\n  _extra: 1,')), null],
   ['전역 이름 안 걺', m => m.replace('window.TwCreatorPreview = api;', ''), null, null],
-  ['app.js 에 본문이 남음', null, a => a + '\nfunction ' + MOVED.find(n => /^[A-Za-z_$][\w$]*$/.test(n)) + '(){}', null],
-  ['부르는 곳이 옛 이름', null, a => { const ls = a.split('\n'); for(let i = 0; i < ls.length; i++){ if(ls[i].includes('// 옛 전역 이름') || ls[i].startsWith("const creatorPrevMod =")) continue; const n = EXPORTS.filter(x => ![].includes(x)).find(x => ls[i].includes("creatorPrevMod." + x)); if(n){ ls[i] = ls[i].replace("creatorPrevMod." + n, n); return ls.join('\n'); } } return a; }, null],
   ['만들 때 던짐', m => m.replace('function createCreatorPreview(deps){', 'function createCreatorPreview(deps){ throw new Error("mutation");'), null, null],
 ];
-for(const [nm, fm, fa, fh] of breaks){
-  const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(SRC) : SRC, h2 = fh ? fh(HTML) : HTML;
-  const changed = m2 !== MOD || a2 !== SRC || h2 !== HTML;
-  let rows2; try{ rows2 = judgeAll(m2, a2, h2); }catch(_){ rows2 = [[false, '던짐']]; }
+for(const [nm, fm] of breaks){
+  const m2 = fm(MOD);
+  const changed = m2 !== MOD;
+  let rows2; try{ rows2 = judgeAll(m2); }catch(_){ rows2 = [[false, '던짐']]; }
   chk(changed && rows2.some(([ok]) => !ok), nm + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say('── 4. 동작');

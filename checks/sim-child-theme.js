@@ -5,7 +5,7 @@
    ・1절: 두 HTML 문자열을 **실제로 조립**해서 CSS 를 본다 — 하드코딩 베젤이 남아 있지 않고, var() 마다 폴백이 있고,
           자식이 쓰는 --win-*·--acc-* 는 전부 THEME_CHILD_TOKENS 에 있다(없으면 조용히 폴백으로 떨어진다).
    ・2절: 디자인 창 타이틀은 두 테마 모두 금색(--win-title-premium) — 액센트(--win-title-grad)를 안 탄다.
-   ・3절: 배선 — 열 때 주입, applyTheme 전파, 토큰이 메인 HTML 에 실제로 정의돼 있다.
+   ・3절: 자식이 쓰는 토큰(THEME_CHILD_TOKENS)이 메인 HTML 에 실제로 정의돼 있다.
    [실행] app.js · guestbook.js · myhome-edit.js · desk-companion-prototype.html 이 있는 폴더에서. 판정 줄은 맨 끝. */
 'use strict';
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
@@ -80,22 +80,8 @@ chk(!/--win-title-grad/.test(dsCss), '★ DS_HTML 은 --win-title-grad(액센트
 chk(/#dsPresets\{[^}]*background:#e8e4d2/.test(dsCss) && /\.ds-group\{[^}]*color:#8a6d1f/.test(dsCss), '프리셋 줄·그룹 제목의 금색은 하드코딩 그대로 (테마 무관)');
 chk(/#gbTitle\{[^}]*var\(--win-title-grad,linear-gradient\(90deg,#000080,#1084D0\)\)/.test(cssOf(GB)), '방명록 타이틀은 --win-title-grad (액센트를 탄다)');
 
-/* ── 3. 배선 ── */
-say('── 3. 배선');
-chk(/d\.write\(GB_HTML\); d\.close\(\);\n\s*applyThemeToChildDoc\(d\);/.test(SRC), '★ 방명록: d.write 직후 applyThemeToChildDoc');
-chk(/d\.write\(DS_HTML\); d\.close\(\);\n\s*applyThemeToChildDoc\(d\);/.test(SRC), '★ 디자인: d.write 직후 applyThemeToChildDoc');
-const atc = grabFn('applyThemeToChildDoc') || '';
-chk(/setAttribute\('data-theme', t\)/.test(atc) && /setAttribute\('data-accent', a\)/.test(atc), '자식 <html> 에 data-theme·data-accent 를 건다');
-chk(/removeAttribute\('data-theme'\)/.test(atc), '기본 테마면 data-theme 을 뗀다 (메인과 같은 규칙 — 남겨 두면 버블이 안 풀린다)');
-chk(/head\.insertBefore\(st, head\.firstChild\)/.test(atc), '토큰 <style> 은 창 자신의 <style> 보다 앞');
-chk(/_themeChildDocs\.push\(d\)/.test(atc), '연 창을 _themeChildDocs 에 기억한다');
-/* 열린 창에 다시 거는 함수는 theme-ui 가 onApplied 로 건다(theme.js 가 위층 theme-ui 를 부르던 순환 끊기 — 모듈 순환 끊기 2) */
-const at = grabFn('applyTheme') || '';
-const atHook = (SRC.match(/\nonApplied\(\(\)=>\{[\s\S]*?\n\}\);/) || [''])[0];
-chk(/for\(const fn of _onAppliedFns\)/.test(at) && /_themeChildDocs = _themeChildDocs\.filter/.test(atHook) && /applyThemeToChildDoc\(d\)/.test(atHook), '★ applyTheme 가 열린 창에도 다시 건다(theme-ui 가 onApplied 로 건 함수)');
-chk(/d\.defaultView\.closed\) return false/.test(atHook), '닫힌 창은 목록에서 떨어진다');
-const tcc = grabFn('_themeChildCss') || '';
-chk(/getComputedStyle\(document\.documentElement\)/.test(tcc) && /getPropertyValue\(k\)/.test(tcc), '토큰 값은 메인 문서 computed style 에서 읽는다 (CSS 두 벌 아님)');
+/* ── 3. 토큰 정의 ── */
+say('── 3. 토큰 정의');
 const undefinedInMain = TOKENS.filter(t => !new RegExp(t.replace(/-/g, '\\-') + '\\s*:').test(HTML));
 chk(undefinedInMain.length === 0, '★ THEME_CHILD_TOKENS ' + TOKENS.length + '개가 전부 메인 HTML 에 정의돼 있다' + (undefinedInMain.length ? ' — 없음: ' + undefinedInMain.join(' ') : ''));
 

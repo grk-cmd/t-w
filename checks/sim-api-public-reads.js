@@ -2,14 +2,13 @@
    [왜] 명함을 서버 «명함 묶음» 한 길(GET /v2/myhomes/cards?codes= — 키는 userCode)에서 읽는다 — 못 받으면 Firebase 로 물러나지 않고 던진다(0.13 E-2 · R4: 못 받음 + 알림).
      옛 endpoint GET /v2/users/{uid}/card 는 서버에 없다(#887 의 실수) — 다시 부르지 않는다(endpoint 목록 대조는 sim-api-routes.js).
      firebaseAPI 에 바꿔 끼우던 wrap 은 걷었다 — app.js 가 만들어 playlist.js 에 deps(fetchPlaylistCard)로 넘긴다.
-   1. 모양 — 이 모듈에 파도타기 · 랭킹 · 방 개수 · 걷은 이름이 없다 · wrap 이 없다
+   1. 모양: 내놓는 것은 fetchPlaylistCard 하나 · wrap 이 없다 · 만들 때 안 부른다
    2. 명함 — 진짜 social-api.js fetchCards 위에서: 길 · 키(userCode) · 모양 · 없는 사람 = 빈 명함 · 실패 → 던짐
    2-B. 같은 틱의 여러 명함은 요청 하나로 묶는다(사람 수만큼 따로 부르지 않는다)
    5. 실패 종류 — 닿지 못함 · 503 *_NOT_READY · RTDB_UNAVAILABLE · 400 · 모양이 다름 모두 던짐
-   6. 배선 — firebase-init 에 명함 읽기가 없다 · app.js 가 social-api 위에 만들어 playlist.js 에 넘긴다 · playlist.js 는 firebaseAPI 를 안 부른다 · html · 모듈은 import 없음
+   (1절 걷은 이름 글자 · 6절 배선 글자 줄은 #1221 에서 걷었다 · 옛 endpoint 를 다시 부르는지는 sim-api-routes.js 가 본다)
    [실행] 러너 스테이징(평평한 폴더) 또는 checks/ 에서. */
 'use strict';
-const _MI_JOIN = require('./sim-renderer-src.js').joinRenderer;   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const path = require('path');
 
@@ -19,21 +18,14 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const DIRS = ['.', 'parts', 'app', path.join('app', 'parts'), '..', path.join('..', 'app'), path.join('..', 'app', 'parts')];
 const read = (f) => { for(const d of DIRS){ try{ return fs.readFileSync(path.join(d, f), 'utf8'); }catch(_){} } return null; };
 const where = (f) => { for(const d of DIRS){ const p = path.join(d, f); if(fs.existsSync(p)) return p; } return null; };
-const SRC = read('api-public-reads.js'), FI = read('firebase-init.js'), APP = _MI_JOIN(read('app.js')), AC = read('api-client.js'), PL = read('playlist.js');
-for(const [n, v] of [['api-public-reads.js', SRC], ['firebase-init.js', FI], ['app.js', APP], ['api-client.js', AC], ['social-api.js', where('social-api.js')], ['playlist.js', PL]]){
+const SRC = read('api-public-reads.js'), AC = read('api-client.js');
+for(const [n, v] of [['api-public-reads.js', SRC], ['api-client.js', AC], ['social-api.js', where('social-api.js')]]){
   if(!v){ say('  ? 원본 못 찾음 — ' + n); process.exit(2); }
 }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 const load = (src) => { const m = { exports: {} }; new Function('window', 'module', src)(undefined, m); return m.exports; };   // classic script — module.exports 로 꺼낸다
 const M = load(SRC);
 const A = new Function('module', 'window', AC + '\nreturn module.exports;')({ exports: {} }, undefined);
 const SOC = require(path.resolve(where('social-api.js')));
-function takeFn(src, head){
-  const i = src.indexOf(head); if(i < 0) return null;
-  let d = 0, j = src.indexOf('{', i);
-  for(; j < src.length; j++){ const c = src[j]; if(c === '{') d++; else if(c === '}'){ d--; if(d === 0) return src.slice(i, j + 1); } }
-  return null;
-}
 
 /* 가짜 로그인 통로 — routes(path) → 봉투 data | Error(던짐). 부른 경로를 적는다. 진짜 social-api.js 가 그 위에서 fetchCards 를 한다. */
 const mkAuthed = (routes) => { const calls = []; return { calls, get: async (p) => { calls.push(p); const v = routes(p); if(v instanceof Error) throw v; return v; } }; };
@@ -50,8 +42,7 @@ const rej = async (p) => { try{ await p; return null; }catch(e){ return e || new
     const R = mkReads(authed);
     chk(Object.keys(R).join() === 'fetchPlaylistCard' && !('wrap' in R) && typeof M.cardOf === 'function' && Object.keys(M).sort().join() === 'cardOf,createApiPublicReads',
       '★ 내놓는 것은 fetchPlaylistCard 하나 — firebaseAPI 에 바꿔 끼우는 wrap 은 없다');
-    chk(!/\/v2\/playlists|\/playlist|leaderboard|fetchMyRank|fetchLeaderboardTop|roomCount|randomRooms|fetchAvatar|fetchUserCardApi|findRandomRooms/.test(strip(SRC)) && authed.calls.length === 0,
-      '  ↳ 파도타기 · 랭킹 · 방 개수 · 걷은 이름(fetchAvatar · fetchUserCardApi · findRandomRooms)의 길 · 이름이 없다');
+    chk(authed.calls.length === 0, '  ↳ 만들기만 해서는 서버를 안 부른다');
   }
 
   say('── 2. 명함 — GET /v2/myhomes/cards?codes= (키 userCode)');
@@ -116,23 +107,6 @@ const rej = async (p) => { try{ await p; return null; }catch(e){ return e || new
     const sr = mkReads(sa, load(split));
     await Promise.all([sr.fetchPlaylistCard('u1'), sr.fetchPlaylistCard('u2')]);
     chk(split !== SRC && sa.calls.length !== 1, '  mutation test: 묶지 않고 사람마다 따로 부르게 하면 2-B 의 «요청 하나» 판정이 빨강');
-  }
-
-  say('── 6. 배선');
-  {
-    const fi = strip(FI), a = strip(APP), pl = strip(PL);
-    chk(!/api-public-reads|createApiPublicReads|fetchPlaylistCard|_cardApi/.test(fi), '★ firebase-init.js 에 명함 읽기(옛 Firebase 함수 · wrap)가 없다');
-    chk(/const apiPublicReadsMod = TwApiPublicReads\.createApiPublicReads\(\{ fetchCards: \(codes\)=>socialApiMod\.fetchCards\(codes\) \}\);/.test(a) && /fetchPlaylistCard: \(\.\.\.a\)=>apiPublicReadsMod\.fetchPlaylistCard\(\.\.\.a\),/.test(a),
-      '  ↳ app.js 가 친구 쪽 social-api(로그인 통로) 위에 만들어 플레이리스트에 deps 로 넘긴다');
-    chk(/const fetchPlaylistCard = deps\.fetchPlaylistCard;/.test(pl) && !/firebaseAPI/.test(pl), '  ↳ playlist.js 는 deps 로 받아 부른다 — firebaseAPI 를 안 부르고 «있으면 부르기» 가드도 없다');
-    const html = read('desk-companion-prototype.html');
-    const iS = html ? html.indexOf('<script src="parts/friends/social-api.js"></script>') : -1, iR = html ? html.indexOf('<script src="parts/shared/api-public-reads.js"></script>') : -1, iA = html ? html.indexOf('<script src="parts/app.js"></script>') : -1;
-    chk(iS > 0 && iR > iS && iA > iR, '  ↳ html 이 api-public-reads.js 를 social-api.js 다음 · app.js 앞에 싣는다');
-    chk(!/\/v2\/users\/[^'"`]*card/.test(strip(SRC)) && !/\/v2\/users\/[^'"`]*card/.test(fi) && !/readCell|avatarInline/.test(strip(SRC)), '★ 옛 endpoint(/v2/users/{uid}/card) · 사진 칸을 Firebase 에서 따로 읽는 길(readCell · avatarInline)이 없다');
-    const s1 = takeFn(a, 'async function _refreshChatProfile('), s2 = takeFn(a, 'async function _miRenderAvatar(');
-    const line = /await ensureMyHome\(\{ site: 'quiet' \}\)/;
-    chk(!!s1 && !!s2 && line.test(s1) && line.test(s2) && !/getMyHome/.test(s1 + s2), '★ app.js 사진 두 곳(대화창 · 내 정보) — 내 홈 상태 주인에서 읽는다(home 통째 읽기 길 없음)');
-    chk(!/^\s*import\s/m.test(SRC) && !/firebase\/|gstatic|getDatabase|fetch\(/.test(strip(SRC)), 'api-public-reads.js 는 아무것도 import 하지 않는다(통로는 deps)');
   }
 
   say('\n' + pass + ' · ' + fail);

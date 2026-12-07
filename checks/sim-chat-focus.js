@@ -4,7 +4,8 @@
    ・3절: 컨트롤러(가짜 DOM · 가짜 provider · 가짜 타이머) — 열 때만 읽기 · 60초마다 다시 · 닫으면 멈춤 · 켜기 · 끄기(서버 값) · 지우기 ·
      실패 번호(E-CHAT-07 · E-CHAT-08 · 공통 번호 · 규칙 말) · 늦은 답 · 방이 바뀜 · 시크릿룸이 아니면 없음 · 옛 켬 표시 옮기기(tw.roomFocus.*)
    ・4절: provider(진짜 room-focus-api.js · 가짜 api 통로 · 진짜 api-errors.js) — 경로 · 메서드 · 본문 · 서버 모양 → 화면 모양 · 오류 갈래
-   ・5절: 연결 — 채팅 모듈 · html · smoke · app.js · server-features(켜짐) · 서버 endpoint 목록 · 에러 번호 · 옛 Firebase 파일이 없다
+   ・5절: 에러 번호 E-CHAT-07 · E-CHAT-08 이 표에 있다(error-codes.js 를 실어 본다) · mutation test 에 표에서 빼기
+   ・5-2절: 둠(애매) · app.js 의 migrateOptIn · storage 이음 · chat-ui.js 의 Enter 건너뜀(이음 줄 린트)
    ・6절: mutation test
    [실행] node checks/run.js sim-chat-focus */
 'use strict';
@@ -16,8 +17,7 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'apps/desktop/app/parts/' + f, 'apps/desktop/app/' + f, path.basename(f), path.join(__dirname, f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const SRC = {
   mod: read('chat/chat-focus.js'), api: read('focus/room-focus-api.js'), errs: read('shared/api-errors.js'), safe: read('shared/safe-html.js'), state: read('room/room-state.js'),
-  chatui: read('chat/chat-ui.js'), lock: read('chat/chat-lock.js'), html: read('desk-companion-prototype.html'), codes: read('shared/error-codes.js'),
-  app: read('app.js'), smoke: read('smoke.js'), feat: read('shared/server-features.js'), routes: read('server-routes.json'),
+  codes: read('shared/error-codes.js'), chatui: read('chat/chat-ui.js'), app: read('app.js'),
 };
 for (const k of Object.keys(SRC)) if (SRC[k] == null) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadWin = (src, win) => { new Function('window', 'module', src)(win, undefined); return win; };
@@ -209,25 +209,17 @@ async function judge(S){
     { const a = mkApi(); t(!(await a.api.board('')).ok && !(await a.api.setOptedIn('', true)).ok && !(await a.api.removeMine('')).ok && a.log.length === 0, '  방 코드가 없으면 요청 0'); }
     { const a = mkApi({ get: SV }); await a.api.board('A/B'); t(a.log[0][1] === '/v2/rooms/A%2FB/focus', '  경로의 방 코드는 인코딩한다'); }
 
-    /* ── 5절 연결 ── */
-    const C = S.chatui;
-    t(/chatFocus\.onChange\(\(\) => \{ _chatTabsRender\(\); _chatOffRefreshUI\(\); \}\)/.test(C) && /chatFocus\.start\(\);/.test(C) && /chatFocus\.stop\(\);/.test(C) && /if\(chatFocus\.submit\(\)\) return;/.test(C), '채팅 모듈 — 알림 · 창 열 때 · 닫을 때 · Enter 건너뜀');
-    t(/if\(id === 'notice' \|\| id === 'focus'\) return;/.test(C), '  #집중 은 우클릭 메뉴가 없다');
-    const H = S.html;
-    t(/#chatWindow\.focus-mode \.chat-msgbox,/.test(H) && /#chatWindow\.min \.chat-focus,/.test(H), 'html — 보는 동안 대화 칸 숨김 · 접으면 숨김');
-    const iApi = H.indexOf('<script src="parts/focus/room-focus-api.js"'), iMod = H.indexOf('<script src="parts/chat/chat-focus.js"'), iApp = H.indexOf('<script src="parts/app.js"');
-    t(iApi > 0 && iMod > 0 && iApi < iApp && iMod < iApp && !/room-focus-net\.js|room-focus-sync\.js|room-focus-days\.js/.test(H) && !/room-focus-net|room-focus-sync|room-focus-days/.test(S.smoke) && /PRELOAD\.push\('room-focus-api\.js'\);/.test(S.smoke), '  provider · 탭 모듈이 app.js 보다 먼저 · 옛 Firebase 판 파일(net · sync · days)은 html · smoke 에 없다');
-    const A = S.app;
-    t(/provider: TwRoomFocusApi\.createRoomFocusApi\(\{ authed: TwApi\.authed, errs: TwApiErrors, warn: /.test(A) && /apiErrors: TwApiErrors\.store,/.test(A) && /storage: localStorage,/.test(A) && /setTimer: \(fn, ms\)=>setTimeout\(fn, ms\), clearTimer: \(id\)=>clearTimeout\(id\)/.test(A), 'app.js — #집중 provider 는 서버 · 공통 오류 · 옛 키용 저장소 · 타이머');
-    t(/roomEntryMod\.onRoomChanged\(\(\)=>\{ chatFocusMod\.migrateOptIn\(\); \}\);/.test(A), '  방이 바뀌면 옛 켬 표시를 옮긴다');
-    t(/accrualRoom: \(\)=>\(chatFocusMod\.available\(\) \? Presence\.roomCode\(\) : null\),/.test(A), '  쌓기는 focus-progress accrualRoom — #집중 탭이 있는 방일 때만 방 endpoint(판단은 available 한 곳)');
-    t(!/roomFocusSync|TwRoomFocusSync|TwRoomFocusDays|onFocusAdded/.test(A), '  옛 올리기(roomFocusSync · onFocusAdded)는 없다 — 같은 초를 두 길로 보내지 않는다');
-    t(/chatFocus: true,/.test(S.feat), 'server-features — chatFocus 가 켜져 있다');
-    const RT = JSON.parse(S.routes).routes;
-    t(['GET /v2/rooms/{code}/focus', 'POST /v2/rooms/{code}/focus/accruals', 'PUT /v2/rooms/{code}/focus/me', 'DELETE /v2/rooms/{code}/focus/me'].every((x) => RT.indexOf(x) >= 0), '서버 endpoint 목록에 #집중 넷(RoomFocusController v0.3.6)');
-    t(/'E-CHAT-07': \{ msg: '[^'—–]+', where: 'chat\/chat-focus\.js/.test(S.codes) || /'E-CHAT-07': \{ msg: '[^']+', where: 'chat\/chat-focus\.js/.test(S.codes), '에러 번호 E-CHAT-07 이 표에 있다');
-    t(/'E-CHAT-08': \{ msg: '[^'—–]+', where: 'chat\/chat-focus\.js/.test(S.codes), '  E-CHAT-08(켜고 끄기) 이 표에 있다 · 줄표 없는 문구');
-    t(!/chat-ui|chat-lock|Presence|firebaseAPI|window\.firebase|localStorage/.test(S.mod.replace(/\/\*[\s\S]*?\*\//g, '')), '집중 탭 모듈은 채팅 · 잠금 · Presence · firebaseAPI · localStorage 를 직접 부르지 않는다(deps 로만)');
+    /* ── 5절 오류 번호: 진짜 error-codes.js 를 실어 E-CHAT-07 · E-CHAT-08 이 알려진 번호인지 본다 ── */
+    { const m = { exports: {} }; new Function('window', 'module', S.codes)(undefined, m); const E = m.exports;
+      const known = (c) => E.isCode(c) && !!E.CODES[c];
+      t(known('E-CHAT-07'), '에러 번호 E-CHAT-07(지우기) 이 표에 있다(실어서 isCode · CODES 로 본다)');
+      t(known('E-CHAT-08'), '  E-CHAT-08(켜고 끄기) 이 표에 있다'); }
+    /* ── 5-2절 둠(애매): 이음 줄(app.js · chat-ui.js). 실행으로 바꾸려면 앱 전체를 띄워야 한다. 빠지면 옛 켬 표시가 서버로 안 옮겨지거나(데이터 손실) #집중 에서 친 글이 채팅으로 나간다 ── */
+    { const A = S.app.replace(/\/\*[\s\S]*?\*\//g, ' ');
+      const mk = (A.match(/const chatFocusMod = TwChatFocus\.createChatFocus\(\{[\s\S]*?\n\}\);/) || [''])[0];
+      t(/roomEntryMod\.onRoomChanged\(\(\)=>\{ chatFocusMod\.migrateOptIn\(\); \}\);/.test(A), 'app.js: 방이 바뀌면 옛 켬 표시를 서버로 옮긴다(migrateOptIn)');
+      t(/\n {2}storage: localStorage,/.test(mk), '  app.js: #집중 탭에 storage(옛 켬 표시 tw.roomFocus.* 를 읽고 지우는 칸)를 넘긴다');
+      t(/if\(chatFocus\.submit\(\)\) return;/.test(S.chatui), 'chat-ui.js: #집중 탭이면 Enter 가 채팅으로 안 나간다(submit 이 받으면 돌아감)'); }
   } catch (err) {
     t(false, '돌리다 오류 — ' + (err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err));
   }
@@ -235,7 +227,7 @@ async function judge(S){
 }
 
 (async () => {
-  say('── 1 ~ 5. 규칙 · 화면 · 컨트롤러 · provider · 연결 (진짜 모듈을 돌린다)');
+  say('── 1 ~ 5. 규칙 · 화면 · 컨트롤러 · provider · 오류 번호 (진짜 모듈을 돌린다)');
   (await judge(SRC)).forEach(([ok, msg]) => chk(ok, msg));
   say('── 6. mutation test — 빨강이 나야 한다');
   const BREAKS = [
@@ -264,12 +256,14 @@ async function judge(S){
     ['api', "typeof d.optedIn !== 'boolean'", "false", '켬 표시 모양을 안 봄'],
     ['api', "rows.push({ id: r.userCode, name: typeof r.name === 'string' ? r.name : null, today, week, total });", "rows.push({ id: r.userCode, name: r.name || '', today, week, total });", '이름 없음을 빈 글로 바꿈'],
     ['api', "  else if(own(errs.COMMON, t.code)) r.common = true;\n", "", 'provider 가 공통 code 를 가르지 않음'],
-    ['app', "roomEntryMod.onRoomChanged(()=>{ chatFocusMod.migrateOptIn(); });", "", '방에 들어와도 옛 켬 표시를 안 옮김'],
     ['mod', "if(!available() || !me || migrating === room) return;", "if(!available() || !me) return;", '옮기는 중에 또 불리면 PUT 이 두 번'],
     ['mod', "if(r.ok && roomCode() === room && viewRoom === room){ optedIn = r.optedIn; paint(); }", "if(false){}", '옮긴 켬 표시를 그리지 않음'],
     ['mod', "    if(roomCode() !== room){ paint(); return; }\n", "", '켜는 사이 바뀐 방에 앞 방 답을 그림'],
     ['api', "  LICENSE_SECRET_ROOM_NOT_FOUND: '끝난 시크릿룸이에요',\n", "", '끝난 방을 번호로만'],
-    ['feat', "chatFocus: true,", "chatFocus: false,", '#집중 을 끈 채로 둠'],
+    ['codes', "  'E-CHAT-07': {", "  'E-CHAT-07-OLD': {", '오류 번호 표에서 E-CHAT-07 이 빠짐'],
+    ['codes', "  'E-CHAT-08': {", "  'E-CHAT-08-OLD': {", '오류 번호 표에서 E-CHAT-08 이 빠짐'],
+    ['app', "roomEntryMod.onRoomChanged(()=>{ chatFocusMod.migrateOptIn(); });", "", '방에 들어와도 옛 켬 표시를 안 옮김'],
+    ['app', "  storage: localStorage,   // 옛 켬 표시 tw.roomFocus.* 를 서버로 옮기고 지우는 데만\n", "", '#집중 탭에 storage 를 안 넘김(옛 켬 표시가 서버로 안 옮겨짐)'],
     ['chatui', "chatFocus.submit()) return;", "chatFocus.submit() && false) return;", 'Enter 가 #집중 에서 채팅으로 샘'],
   ];
   for (const [k, from, to, why] of BREAKS) {

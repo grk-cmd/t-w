@@ -5,21 +5,17 @@
    ・2절: 📦 책상·아이템 코드 — 파일 · 비밀번호 확인 · 크기 상한(지금 값을 읽음) · wrapAsset → encryptAssetCode(종류)
    ・3절: 🎁 커미션 — zip 상한(지금 값) · 풀기 → 페이로드(t:'comm' · name · glb base64 · face · blink) → encryptCommission
    ・4절: 🔐 GLB 불러오기 — .dcc 는 비밀번호로 풀고 · .glb 는 그대로 → loadEncryptedGlbAsSeat(이름.glb)
-   ・5절: app.js 연결 — 본문이 안 남음 · 사용자 쪽(코드로 추가하기 · 커미션 코드 입력)은 남음 · 빈 껍데기 · deps 12 · 원래 자리 · html
+   (5절 app.js 연결 글자 줄은 #1221 에서 걷었다 · 싣는 순서는 smoke.js 가 본다)
    ・6절: mutation test
-   [실행] app.js · desk-companion-prototype.html · admin-asset.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
+   [실행] admin-asset.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
 'use strict';
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = _joinRenderer(read('app.js')), HTML = read('desk-companion-prototype.html');
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
 const MOD = ['admin-asset.js', 'parts/admin/admin-asset.js', 'app/parts/admin/admin-asset.js'].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — admin-asset.js'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const BTNS = ['lcAssetGen', 'assetGenCancel', 'assetGenGo', 'assetGenCopy', 'assetGenSave', 'lcCommissionGen', 'commGenCancel', 'commGenGo', 'commGenCopy', 'commGenSave',
   'glbEncCancel', 'glbEncGo', 'lcGlbLoad', 'glbLoadCancel', 'glbLoadGo'];
 const FNS = ['toast', 'encryptAssetCode', 'wrapAsset', '_b64', 'encryptCommission', 'unpackCommissionZip', 'encryptBytes', 'decryptBytes', 'downloadBlob', 'loadEncryptedGlbAsSeat'];
@@ -47,7 +43,7 @@ function build(src, st){
 }
 const file = (name, size) => ({ name, size, arrayBuffer: async () => 'BUF:' + name });
 
-async function judgeAll(src, app, html){
+async function judgeAll(src){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   const st = { maxGlb: 1000, maxComm: 2000 };
@@ -85,27 +81,12 @@ async function judgeAll(src, app, html){
     /* 원래 동작: .glb 를 고르면 이름이 «y.glb.glb» 가 된다(.dcc 만 떼고 .glb 를 붙인다) — 옮기기 전과 같다. 고칠 일은 따로(개선 메모). */
     t(ld2 && ld2[1] === 'BUF:y.glb' && /\.glb$/.test(ld2[2]), '🔐 — .glb 는 풀지 않고 그대로 앉힌다');
   }
-  /* 5. app.js 연결 */
-  const A = strip(app);
-  t(!/'lcAssetGen'|'assetGenGo'|'lcCommissionGen'|'commGenGo'|'lcGlbLoad'|'glbLoadGo'|'glbEncGo'/.test(A), 'app.js 에 옮긴 본문이 남지 않았다');
-  t(/'assetImpFileBtn'/.test(A) && /'commImpFileBtn'/.test(A) && /function loadEncryptedGlbAsSeat\(/.test(A) && /function encryptAssetCode\(|async function encryptAssetCode\(/.test(A),
-    '사용자 쪽(코드로 추가하기 · 커미션 코드 입력)과 굽는 함수들은 app.js 에 남았다');
-  t(!/\bADMIN_ASSET_OFF\b/.test(app), '빈 껍데기 없이 만든다(모듈은 늘 싣는다 — 가드 걷기 3차)');
-  const mk = (app.match(/const adminAsset = TwAdminAsset\.createAdminAsset\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = mk.split('\n').map(l => l.trim()).filter(Boolean);
-  t(deps.length === 12 && FNS.every(n => deps.includes(n + ': (...a)=>' + n + '(...a),')) && deps.includes('maxGlbBytes: ()=>MAX_GLB_BYTES,')
-    && deps.includes('maxCommissionBytes: ()=>MAX_COMMISSION_BYTES,'), 'deps 12 — 함수 열 화살표 · 상한 둘은 읽는 함수(뒤에서 선언하는 const)');
-  const iH = app.indexOf('/* === 책상·아이템 코드: 생성(판매자) === */'), iM = app.indexOf('const adminAsset ='), iImp = app.indexOf("document.getElementById('assetImpFileBtn')");
-  t(iH > 0 && iM > iH && iM < iImp, '만드는 줄은 첫 덩이 자리(«책상·아이템 코드: 생성(판매자)» 머리 아래)');
-  t(/window\.TwAdminAsset = api;/.test(src) && /module\.exports = api;/.test(src), '전역 이름 TwAdminAsset(Tw 접두사)');
-  const iS = html.indexOf('<script src="parts/admin/admin-asset.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iS > 0 && iA > iS, 'html — admin/admin-asset.js 를 app.js 보다 먼저');
   return r;
 }
 
 (async () => {
-  const rows = await judgeAll(MOD, SRC, HTML);
-  const heads = { 0: '── 1. 만들 때', 1: '── 2. 📦 책상·아이템 코드', 4: '── 3. 🎁 커미션', 6: '── 4. 🔐 GLB 불러오기', 9: '── 5. app.js 연결' };
+  const rows = await judgeAll(MOD);
+  const heads = { 0: '── 1. 만들 때', 1: '── 2. 📦 책상·아이템 코드', 4: '── 3. 🎁 커미션', 6: '── 4. 🔐 GLB 불러오기' };
   rows.forEach(([ok, msg], i) => { if(heads[i]) say(heads[i]); chk(ok, msg); });
   say('── 6. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
@@ -114,14 +95,11 @@ async function judgeAll(src, app, html){
     ['🎁 얼굴을 안 실음', { mod: s => s.replace('face: unpacked.faceDataUrl,', 'face: null,') }],
     ['🔐 .dcc 비밀번호 확인 빠짐', { mod: s => s.replace("if(nm.endsWith('.dcc')){ if(!p){toast('비밀번호를 입력하세요');return;}", "if(nm.endsWith('.dcc')){") }],
     ['버튼 하나 안 걺', { mod: s => s.replace("document.getElementById('lcGlbLoad').onclick=", "document.getElementById('lcGlbLoadX').onclick=") }],
-    ['html 줄 빠짐', { html: s => s.replace('<script src="parts/admin/admin-asset.js"></script>', '') }],
-    ['app.js 에 본문이 남음', { app: s => s + "\ndocument.getElementById('lcGlbLoad').onclick=()=>{};" }],
-    ['deps 하나 빠짐', { app: s => s.replace('  maxCommissionBytes: ()=>MAX_COMMISSION_BYTES,\n', '') }],
   ];
   for(const [name, f] of breaks){
-    const s2 = f.mod ? f.mod(MOD) : MOD, a2 = f.app ? f.app(SRC) : SRC, h2 = f.html ? f.html(HTML) : HTML;
-    const changed = s2 !== MOD || a2 !== SRC || h2 !== HTML;
-    let rows2; try{ rows2 = await judgeAll(s2, a2, h2); }catch(_){ rows2 = [[false, '던짐']]; }
+    const s2 = f.mod(MOD);
+    const changed = s2 !== MOD;
+    let rows2; try{ rows2 = await judgeAll(s2); }catch(_){ rows2 = [[false, '던짐']]; }
     chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

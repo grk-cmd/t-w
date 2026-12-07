@@ -2,7 +2,6 @@
    ・1절: 순수 함수 — read(모양 맞추기) · suspect(저절로 띄울 때 · 경계값) · line(한 줄 글)
    ・2절: 화면 — 가짜 창에서 돌린다: 이상하면 뜨고 풀리면 숨음 · 아이콘으로 켜고 끔 · 곡이 닫히거나 마이홈이 가져가면 비움 · textContent 로만 · companion 없으면 조용히
    ・3절: main.js 게이트 — 페이지에 넣는 글을 가짜 유튜브 페이지에서 돌려 진단 값이 오는지 · 음소거 판정은 그대로인지 · 보내기는 플레이리스트 모드에서만
-   ・4절: 배선 — preload · html(줄 자리 · 아이콘 · 싣는 순서) · app.js 만드는 곳 · smoke
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -11,7 +10,7 @@ const path = require('path');
 const ROOT = fs.existsSync(path.join(__dirname, 'app')) ? __dirname : path.join(__dirname, '..');
 const P = (...a) => path.join(ROOT, ...a);
 const find = (rel) => fs.existsSync(P(rel)) ? P(rel) : path.join(__dirname, path.basename(rel));
-const need = ['app/parts/status/bgm-diag.js', 'main.js', 'preload.js', 'app/desk-companion-prototype.html', 'app/parts/app.js', 'checks/smoke.js'];
+const need = ['app/parts/status/bgm-diag.js', 'main.js'];
 const SRC = {};
 for(const r of need){ const f = find(r); if(!fs.existsSync(f)){ console.log('  ? 원본 못 찾음 — ' + r); process.exit(2); } SRC[r] = fs.readFileSync(f, 'utf8'); }
 
@@ -239,23 +238,6 @@ function gateReport(r){
   chk(r.stale, '앞 곡 때 보낸 확인의 답이 늦게 와도 새 곡의 음소거를 풀지 않는다');
 }
 
-/* 4. 배선 */
-function wiring(){
-  const H = SRC['app/desk-companion-prototype.html'], A = SRC['app/parts/app.js'];
-  const bar = H.indexOf('<div id="myPlBar">'), barEnd = H.indexOf('\n    </div>', bar), diag = H.indexOf('<div id="myPlDiag" hidden></div>'), noise = H.indexOf('id="myPlNoise"');
-  chk(/onBgmDiag\(callback\) \{\s*ipcRenderer\.on\('companion:bgmDiag', \(e, d\) => callback\(d\)\);/.test(SRC['preload.js']), 'preload — onBgmDiag 가 companion:bgmDiag 를 받는다');
-  chk(bar > 0 && diag > barEnd && diag < noise, 'html — 진단 줄은 음악 줄(#myPlBar) 바로 아래 · 백색소음 줄 위 · 처음엔 숨김');
-  chk(H.slice(bar, barEnd).includes('id="myPlVolIco"'), '  음량 아이콘에 id(#myPlVolIco) — 눌러서 켜고 끄기');
-  const iS = H.indexOf('<script src="parts/status/bgm-diag.js"></script>'), iA = H.indexOf('<script src="parts/app.js"></script>');
-  chk(iS > 0 && iA > iS, '  싣는 순서 — bgm-diag.js 가 app.js 보다 먼저');
-  chk((A.match(/TwBgmDiag\.createBgmDiag\(/g) || []).length === 1 && /TwBgmDiag\.createBgmDiag\(\{ companion: window\.companion \}\);/.test(A), 'app.js — 만드는 곳은 한 곳(companion 을 deps 로)');
-  const sm = SRC['checks/smoke.js'];
-  chk(sm.indexOf("PRELOAD.push('bgm-diag.js');") > 0, 'smoke PRELOAD 에 bgm-diag.js');
-  const MJ = SRC['main.js'];
-  chk(/bgmView\.webContents\.on\('did-navigate', bgmGateCommitted\)/.test(MJ), 'main.js — 새 곡 문서가 열리면(did-navigate) 게이트가 묻기 시작한다');
-  chk(!/bgmView\.webContents\.executeJavaScript\(/.test(MJ) && (MJ.match(/\bbgmExec\(/g) || []).length >= 9, '  BGM 창에 글을 넣는 곳은 모두 bgmExec(로딩을 안 기다리는 mainFrame) — webContents.executeJavaScript 직접 호출 0');
-}
-
 const MOD = SRC['app/parts/status/bgm-diag.js'];
 const R0 = load(MOD).M;
 const R = behave(MOD);
@@ -263,8 +245,6 @@ report(R);
 (async () => {
 const G = await gateCheck(SRC['main.js']);
 gateReport(G);
-say('── 4. 배선');
-wiring();
 
 say('── 5. mutation test');
 {

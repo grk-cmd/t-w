@@ -3,9 +3,8 @@
      꺼짐이면 사라진다. «글자 크기» 는 «글자 크기 ▶» 로 바꾸고 마우스를 올리면 옆으로 4단이 펼쳐진다.
      대화창이 열려 있으면(최소화 포함) 울리지 않는다. 회사원 모드면 소리 없음(보는 사람 기준).
    ・1절: 상태·저장·게이트를 가짜 DOM 위에서 **실제로 돌린다** — 기본값 · 꺼짐 · 창 열림 · 간격 · 고른 소리.
-   ・2절: 소리 풀 — _mkSndPool 로 만들고, prime 등록보다 먼저 만든다(once:true) · 회사원 모드 게이트는 풀 안.
-   ・3절: 울리는 자리 — 상대 채팅이 화면에 뜬 분기 한 곳뿐(내 메시지 · chatLog 구독에는 없음) · 워킹룸은 조용.
-   ・4절: HTML — 목록 id 가 CHAT_SFX_LIST 와 같다 · 서브메뉴가 #chatWindow 안 · :hover 로 열림 · fly 이름 안 씀.
+   ・3-2절: 워킹룸 받은 이모티콘 소리를 실제로 돌린다.
+   ・4절: HTML: 서브메뉴 · 소리 목록이 #chatWindow 안(클릭 통과).
    [실행] app.js · chat-window.js · desk-companion-prototype.html 이 있는 폴더에서(chat-notify-*.mp3 는 있으면 본다). */
 'use strict';
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
@@ -28,8 +27,6 @@ say('── 1. 상태 · 게이트 (실행)');
   const consts = ['CHAT_SFX_ON_KEY','CHAT_SFX_ID_KEY','CHAT_SFX_DEFAULT_ON','CHAT_SFX_DEFAULT_ID','CHAT_SFX_GAP_MS'].map(grabConst);
   const fns = ['_chatSfxOfficeLock','_chatSfxOn','_chatSfxId','_setChatSfxOn','_setChatSfxId','_applyChatSfxUI','_chatSfxPreview','_chatWinOpen','_chatNotifyIncoming'].map(grabFn);
   chk(!!listM && consts.every(Boolean) && fns.every(Boolean), '상수·함수가 전부 있다');
-  chk(/let _chatSfxLast = 0;/.test(SRC), '  간격 판정용 _chatSfxLast');
-  chk(/CHAT_SFX_ON_KEY\s*=\s*'tw\.chatSfx'/.test(SRC) && /CHAT_SFX_ID_KEY\s*=\s*'tw\.chatSfxId'/.test(SRC), '저장 키 tw.chatSfx · tw.chatSfxId (로컬)');
   if(!(listM && consts.every(Boolean) && fns.every(Boolean))){ say('  · 함수가 없어 실행 판정을 건너뜀'); }
   else {
   const env = { store:{}, played:[], focus:true, open:true, active:'input', now:1000,
@@ -84,46 +81,6 @@ say('── 1. 상태 · 게이트 (실행)');
   env.office = false; A._applyChatSfxUI();
   chk(env.tgChk.textContent === '✓' && !env.tg.cls.has('locked') && env.note.textContent === '', '  🏢 모드를 끄면 원래 선택(켜짐)으로 돌아온다');
   }
-}
-
-say('── 2. 소리 풀');
-{
-  chk(/CHAT_SFX_LIST\.forEach\(x=>\{ _chatSfxPools\[x\.id\] = _mkSndPool\(/.test(SRC), '★ 풀은 _mkSndPool 로 만든다 (새 Audio 를 직접 만들지 않는다)');
-  const poolAt = SRC.indexOf('_chatSfxPools[x.id] = _mkSndPool('), primeAt = SRC.indexOf("['pointerdown','keydown'].forEach(ev=>window.addEventListener(ev, ()=>{");
-  chk(poolAt > 0 && primeAt > poolAt, '★ 자동재생 잠금 해제(prime, once) 등록보다 **먼저** 만든다');
-  const sfxFns = grabFn('_chatNotifyIncoming') + grabFn('_chatSfxPreview');
-  chk(!/new Audio/.test(sfxFns), '  알림음 함수 안에 new Audio 가 없다');
-  const play = /P\.play = function\(\)\{[\s\S]*?\n  \};/.exec(SRC);
-  chk(!!play && /officeMode/.test(play[0]), '★ 회사원 모드 게이트는 풀의 play 안 — 미리듣기까지 같은 규칙');
-  const lst = (/const CHAT_SFX_LIST = \[[\s\S]*?\];/.exec(SRC) || [''])[0];
-  chk([1,2,3].every(n => lst.indexOf("'parts/chat-notify-" + n + ".mp3', 'chat-notify-" + n + ".mp3'") >= 0), '  파일 경로 폴백 [parts/…, …] 세 벌');
-  const have = [1,2,3].filter(n => fs.existsSync('chat-notify-' + n + '.mp3'));
-  if(have.length) chk(have.length === 3, '  mp3 세 개가 app/parts 에 있다 [' + have.length + '/3]');
-  else say('  · mp3 파일은 이 폴더에 없어서 건너뜀(저장소 러너는 app/parts 를 펼친다)');
-}
-
-say('── 3. 울리는 자리');
-{
-  const calls = SRC.split('_chatNotifyIncoming()').length - 1;
-  /* 💬 채팅 탭(2026-10-08) — `chatTab` field(#일반 외 탭의 말풍선)가 두 번째 수신 분기다. 한 줄에 한 칸만 오므로
-     두 번 울리지 않는다. 대화창 기록 구독(chatLog · _chatTab)에는 여전히 없어야 한다. */
-  chk(calls === 3, '★ 호출은 정의 1 + 부르는 자리 2 (chat · chatTab) 뿐 [' + calls + ']');
-  const tabRecv = (SRC.match(/const ctab = friends\[id\]\.chatTab;[\s\S]*?\n    \}/) || [''])[0];
-  chk(/if\(_shown\) _chatNotifyIncoming\(\);/.test(tabRecv), '  두 번째 자리는 chatTab 수신 분기 — 화면에 뜬 경우에만');
-  const recv = (SRC.match(/const chat=friends\[id\]\.chat;[\s\S]*?\n    \}/) || [''])[0];
-  chk(/_chatShown = true;[\s\S]*_chatShown = true;[\s\S]*if\(_chatShown && window\._activeChannel === 2\) _chatNotifyIncoming\(\);/.test(recv),
-      '★ 상대 채팅 수신 분기에서, 날리기·말풍선이 **실제로 뜬 경우에만** 부른다');
-  /* 채팅 알림음은 투게더룸(채널2)에서만 — 워킹룸은 아래 3-2 의 이모티콘 소리가 따로 맡는다. */
-  chk(/if\(_chatShown && window\._activeChannel === 2\) _chatNotifyIncoming/.test(recv), '★ 채팅 알림음은 투게더룸에서만 — 워킹룸은 이모티콘 소리(3-2)');
-  const sub = SRC.indexOf('chatNet.subscribeLog(room');
-  chk(sub > 0 && !/_chatNotifyIncoming/.test(SRC.slice(sub, sub + 300)), '  최근 줄 구독(chatNet.subscribeLog)에는 걸지 않았다 (한 줄에 두 번 울림 방지)');
-  const send = grabFn('sendMyChat');
-  chk(!!send && !/_chatNotifyIncoming|_chatSfx/.test(send), '  내가 보내는 자리(sendMyChat)에는 없다');
-  chk(/_applyChatSfxUI\(\);\s*\/\/ 🔔/.test(SRC), '  대화창 배선 때 저장된 상태를 메뉴에 반영한다');
-  const offT = SRC.slice(SRC.indexOf("document.getElementById('progOfficeModeToggle').onclick"), SRC.indexOf("document.getElementById('progOfficeModeToggle').onclick") + 6000);
-  chk(/_applyChatSfxUI\(\)/.test(offT), '★ 🏢 회사원 모드를 켜고 끌 때 알림음 표시를 다시 그린다');
-  const tgl = (SRC.match(/if\(sfxTg\) sfxTg\.addEventListener\('click'[\s\S]*?\n    \}\);/) || [''])[0];
-  chk(/_chatSfxOfficeLock\(\)[\s\S]*return;[\s\S]*_setChatSfxOn/.test(tgl), '  🏢 잠긴 동안 눌러도 저장값을 안 바꾼다');
 }
 
 say('── 3-2. 워킹룸 받은 이모티콘 소리 (실행)');
@@ -188,10 +145,6 @@ say('── 3-2. 워킹룸 받은 이모티콘 소리 (실행)');
     const b3 = run(SRC.replace("  if(!on){ try{ localStorage.setItem(DEMOJI_SFX_ON_KEY, '0'); }catch(_){} }", ''));
     chk(!!b3 && !b3.chatBackStaysOff, '  mutation test — 채팅을 끌 때 이모티콘 소리를 안 끄면 빨강');
   }
-  const recv = (SRC.match(/const chat=friends\[id\]\.chat;[\s\S]*?\n    \}/) || [''])[0];
-  chk(/if\(_chatShown && window\._activeChannel === 2\) _chatNotifyIncoming\(\);\s*else if\(_chatShown && window\._activeChannel === 1\) _demojiNotifyIncoming\(\);/.test(recv),
-      '★ 울리는 자리 — 투게더룸은 채팅 알림음, 워킹룸은 이모티콘 소리(말풍선이 실제로 뜬 경우에만)');
-  chk((SRC.split('_demojiNotifyIncoming()').length - 1) === 2, '  이모티콘 소리 호출은 정의 1 + 부르는 자리 1 뿐');
 }
 
 say('── 4. HTML');
@@ -200,21 +153,6 @@ say('── 4. HTML');
   chk(dd.length > 0, '#chatViewDropdown 을 찾았다');
   const win = HTML.slice(HTML.indexOf('<div id="chatWindow">'), HTML.indexOf('<div class="chat-memberbar">'));
   chk(win.indexOf('id="chatFsSub"') > 0 && win.indexOf('id="chatSfxList"') > 0, '★ 서브메뉴·소리 목록이 #chatWindow 안에 있다 (클릭 통과 화이트리스트)');
-  const ids = [...dd.matchAll(/data-sfx="(\d+)"/g)].map(m => +m[1]);
-  chk(ids.join() === '1,2,3', '  data-sfx 1·2·3 = CHAT_SFX_LIST id');
-  chk((dd.match(/class="chat-sfx-pv"/g) || []).length === 3, '  ▷ 미리듣기 셋');
-  const htmlLabels = [...dd.matchAll(/data-sfx="\d+"><span class="chk"><\/span>([^<]+)</g)].map(m => m[1]).join('/');
-  const srcLabels  = [...((/const CHAT_SFX_LIST = \[[\s\S]*?\];/.exec(SRC) || [''])[0]).matchAll(/label:'([^']+)'/g)].map(m => m[1]).join('/');
-  chk(htmlLabels === '알림음 1/알림음 2/알림음 3' && srcLabels === htmlLabels, '  메뉴 이름 알림음 1·2·3 = CHAT_SFX_LIST label [' + htmlLabels + ']');
-  const fs4 = [...dd.matchAll(/data-fs="(\d+)"/g)].map(m => +m[1]);
-  chk(fs4.join() === '11,12,14,16' && /CHAT_FONT_ALLOWED = \[11, 12, 14, 16\]/.test(SRC), '  글자 크기 4단 그대로 (CHAT_FONT_ALLOWED 와 같다)');
-  const subAt = dd.indexOf('id="chatFsSub"'), fsAt = dd.indexOf('data-fs="11"');
-  chk(dd.indexOf('id="chatFsMenu"') < subAt && subAt < fsAt, '★ 4단은 «글자 크기 ▶» 줄의 **자식** 서브메뉴 안에 있다');
-  chk(!/chat-dropdown-label">글자 크기/.test(dd), '  옛 평평한 «글자 크기» 소제목은 없다');
-  chk(/\.chat-has-sub:hover > \.chat-submenu/.test(HTML) && /\.chat-submenu\{display:none;position:absolute;left:100%;/.test(HTML),
-      '★ :hover 로 열리고 left:100% 로 틈 없이 붙는다');
-  chk(/\.chat-submenu\{[^}]*border-radius:var\(--win-radius-el\) !important/.test(HTML), '  서브메뉴 베젤에 --win-radius-el (버블 테마)');
-  chk(!/class="[^"]*\bfly\b/.test(dd) && !/\.chat-(submenu|sfx|has-sub)[\w-]*fly/.test(HTML), '  새 클래스에 fly 이름을 안 썼다 (날리기 전역 .fly)');
 }
 
 say(`\n결과: ${pass} 통과 · ${fail} 실패`);

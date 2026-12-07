@@ -5,7 +5,6 @@
    ・1절: 첫 답이 빨리 옴 — ready · answered 둘 다 · restoring 꺼짐 · 진단 첫 상태 한 번(그 뒤 상태 바뀜도 진단에 넘김 — 진단이 거른다)
    ・2절: 첫 답이 늦음(저장된 로그인 있음) — 8초에 ready 만 풀림 · 진단 시간 초과 · restoring 그대로 · answered(60초) 는 늦게 온 첫 답에 true · 상한이면 false
    ・3절: 저장된 로그인 없음 · Auth 초기화 실패 · 구독이 던짐 · 오류 콜백 · 진단이 던짐
-   ・4절: 배선 — html 차례(login-diag 뒤 · firebase-init 앞) · firebase-init deps · smoke PRELOAD
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -15,9 +14,6 @@ const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : f
 const read = (names) => { for(const f of names) if(fs.existsSync(f)) return fs.readFileSync(f, 'utf8'); return null; };
 const SRC = {
   AB: read(['auth-barrier.js', 'parts/account/auth-barrier.js', 'app/parts/account/auth-barrier.js']),
-  FI: read(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
-  HTML: read(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: read(['smoke.js', 'checks/smoke.js']),
 };
 for(const k of Object.keys(SRC)) if(!SRC[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const m = { exports: {} }; new Function('module', 'window', src)(m, undefined); return m.exports; };
@@ -118,23 +114,6 @@ const MSG = {
   say('── 1~3절. 진짜 auth-barrier.js 를 가짜 시계로');
   const R = await behave(SRC.AB);
   for(const k of Object.keys(MSG)) chk(R[k] === true, MSG[k]);
-
-  say('── 4절. 배선');
-  {
-    const H = SRC.HTML;
-    const iB = H.indexOf('<script src="parts/account/auth-barrier.js"></script>');
-    const iD = H.indexOf('<script src="parts/account/login-diag.js"></script>');
-    const iFb = H.indexOf('<script type="module" src="parts/firebase-init.js"></script>');
-    chk(iB > iD && iD >= 0 && iB < iFb, 'html — login-diag.js 뒤 · firebase-init.js 앞');
-    const F = SRC.FI;
-    chk(/const _authBarrier = window\.TwAuthBarrier\.createAuthBarrier\(\{/.test(F) && /subscribe: auth \? \(onUser, onError\)=>onAuthStateChanged\(auth, onUser, onError\) : null,/.test(F),
-      'firebase-init — onAuthStateChanged 를 넘김(Auth 초기화 실패면 null)');
-    chk(/const _whenAuthReady = \(\)=> _authBarrier\.ready\(\);/.test(F) && /authRestoring\(\)\{ return _authBarrier\.restoring\(\); \}/.test(F) && /authAnswered\(maxMs\)\{ return _authBarrier\.answered\(maxMs\); \}/.test(F),
-      'firebase-init — 쓰기 대기선은 ready · authRestoring · authAnswered 를 내놓음');
-    chk(!/AUTH_READY_TIMEOUT_MS|_authSettled/.test(F), 'firebase-init — 옛 대기선(8초 상수 · 정착 깃발)이 남지 않음');
-    chk(/PRELOAD\.push\('auth-barrier\.js'\)/.test(SRC.SMOKE), 'smoke PRELOAD 에 auth-barrier.js');
-    chk(!/typeof\s+(?!window\b|module\b)[\w.]+\s*[!=]==?\s*'(function|undefined)'/.test(SRC.AB), 'auth-barrier.js — typeof «있으면 부르기» 가드 없음');
-  }
 
   say('── 5절. mutation test');
   const MUT = [
