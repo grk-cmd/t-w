@@ -1,8 +1,8 @@
-/* sim-presence-lock.js — 🔒 친구 탭 온라인 고정(myhome/presence-lock.js) · realtime 첫 표시 · 규칙(presencePref)
+/* sim-presence-lock.js — 🔒 친구 탭 온라인 고정(myhome/presence-lock.js) · realtime 첫 표시
    ・1절: normalize · startOnline — 고정했을 때만 고른 값 · 틀린 모양은 «고정 없음 · 온라인»
    ・2절: 모듈을 가짜 DOM 으로 실제로 돌린다 — 켤 때 계정 확인의 me 에서 고정값 · 받기 전 누름은 덮지 않음 ·
           고정 중 토글만 저장 · 🔒 누르면 지금 값으로 저장 · 로그인 없음 · 저장 실패는 E-MH-13
-   ・4절: 배선 — Firebase 접속 표시 없음 · html 버튼 · 싣는 순서 · app.js · myhome-init · myhome-ui 옛 토글 걷음 · 규칙 · 오류 번호 · smoke
+   ・4절: 배선 — Firebase 접속 표시 없음 · html 버튼 · 싣는 순서 · app.js · myhome-init · myhome-ui 옛 토글 걷음 · 오류 번호 · smoke(옛 0.12 규칙 presencePref 줄은 #1221 에서 걷었다)
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -14,7 +14,7 @@ const P = (...a) => path.join(ROOT, ...a);
 const find = (rel) => fs.existsSync(P(rel)) ? P(rel) : path.join(__dirname, path.basename(rel));
 const A = 'apps/desktop/app/';
 const need = [A + 'parts/myhome/presence-lock.js', A + 'parts/firebase-init.js', A + 'desk-companion-prototype.html', A + 'parts/app.js',
-  A + 'parts/myhome/myhome-init.js', A + 'parts/myhome/myhome-ui.js', A + 'parts/account/account.js', A + 'parts/shared/error-codes.js', 'firebase/firebase-database-rules.json', 'checks/smoke.js'];
+  A + 'parts/myhome/myhome-init.js', A + 'parts/myhome/myhome-ui.js', A + 'parts/account/account.js', A + 'parts/shared/error-codes.js', 'checks/smoke.js'];
 const SRC = {};
 for(const r of need){ const f = find(r); if(!fs.existsSync(f)){ console.log('  ? 원본 못 찾음 — ' + r); process.exit(2); } SRC[r] = fs.readFileSync(f, 'utf8'); }
 const MOD = SRC[A + 'parts/myhome/presence-lock.js'], FBI = SRC[A + 'parts/firebase-init.js'];
@@ -162,11 +162,6 @@ function report(r){
       && /  setVisible: \(v\)=>presenceSelfMod\.setVisible\(v\),\n  startVisible: \(v\)=>presenceSelfMod\.start\(v\),/.test(AP) && AP.indexOf('const presenceSelfMod') < AP.indexOf('const presenceLockMod') && /  presenceLock: presenceLockMod,\n/.test(AP), 'app.js — 마이홈 처음 준비보다 먼저 만들고 deps 로 넘긴다');
     chk(/presenceLock\.startOnlineFor\(myId, me\);/.test(INIT) && !/createMyPresence/.test(INIT), 'myhome-init — 온라인 고정을 계정 확인의 me 로 앉히고 첫 표시를 켠다(Firebase 접속 표시는 만들지 않는다)');
     chk(!/mhPresenceToggle/.test(UI) && !/setMyPresenceState/.test(UI), 'myhome-ui — 옛 토글 연결을 걷었다(두 벌이면 한 번 누름에 두 번 바뀐다)');
-    let R = null; try{ R = JSON.parse(SRC['firebase/firebase-database-rules.json']).rules.presencePref.$userId; }catch(_){}
-    const own = /^auth != null && root\.child\('userAuth\/'\+\$userId\)\.val\(\) === auth\.uid && /;
-    chk(!!R && own.test(R['.read']) && own.test(R['.write']) && !/!root\.child\('userAuth/.test(R['.read'] + R['.write'])
-      && /hasChildren\(\['lock','online','ts'\]\)/.test(R['.validate']) && R.$other['.validate'] === false && /isBoolean/.test(R.lock['.validate']) && /isBoolean/.test(R.online['.validate']),
-      '규칙 — 로그인한 본인만 읽기 · 쓰기(친구가 «숨긴 오프라인» 을 못 알아보게) · 세 칸 · 다른 칸 거부');
     chk(/'E-MH-13': \{ msg: '[^']+', where: 'myhome\/presence-lock\.js/.test(SRC[A + 'parts/shared/error-codes.js']), '오류 번호 E-MH-13 가 표에 있다');
     chk(SRC['checks/smoke.js'].indexOf("PRELOAD.push('presence-lock.js');") > 0, 'smoke PRELOAD 에 presence-lock.js');
   }
