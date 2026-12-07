@@ -388,6 +388,7 @@
   - 읽기가 실패하면 던진다(못 읽음 ≠ 빈 보유분). 뽑기는 읽은 토큰의 주인과 묶는다(`expectOwner`) — 읽기 전에는 보내지 않는다.
   - 뽑기가 시간 초과여도 같은 요청을 다시 보내지 않는다. 서버엔 들어갔을 수 있어 사용자가 보관함을 여는 때 다시 받는다.
   - 서버 신호 `collection`(본인)이 오면 `gacha.js` 가 다시 받는다 — 달성표 보상(`bonus`)도 이 길로 온다.
+  - 레벨업에는 서버 신호가 없다. app.js 가 포커스 진척 `onChange` 에서 `gachaMod.onFocusLevel(레벨)` 을 부르고, 레벨이 오르면 `gacha.js` 가 다시 받는다(몇 레벨마다 한 장인지는 서버만 안다 · 처음 본 레벨은 기준만 · 모름은 무시 · 세션이 끝나면 기준을 버림).
   - 검사: `checks/sim-gacha-api.js`(요청 모양 · 응답 씻기 · 실패 · 계정 묶기 · mutation test) · `checks/sim-gacha.js`(받기 · 뽑기 · 보관함).
 
 ## closet-api.js — 🧬 옷장 api provider

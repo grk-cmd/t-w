@@ -165,6 +165,32 @@ const sec = async (t, fn) => { say(t); try{ await fn(); }catch(e){ chk(false, '�
 const ST = (owned, extra) => Object.assign({ owned, unlocked: {}, earned: 3, bonus: 0, left: 3 - Object.values(owned).reduce((a, b) => a + b, 0), season: 'spring' }, extra || {});
 /* 만들고 서버에서 한 번 받아 «받음» 상태로 */
 const ready = async (e, gs) => { e.gs = gs; const M = e.mk(); await M.pullGacha(false); return M; };
+/* 레벨이 오르면 다시 받기 — 4절이 부르고 mutation test 가 바꾼 판으로 다시 부른다 */
+async function judgeLevel(src, ck){
+  /* 레벨이 오르면 다시 받기 — 레벨업엔 서버 신호가 없다(서버만 몇 레벨마다 한 장인지 안다) */
+  const eL = mkEnv({ src, saved: [G('a')] }); eL.gs = ST({ a: 1 }); const ML = eL.mk();
+    ML.onFocusLevel(5); await flush();
+    ck(eL.gsLoads === 0, '레벨 — 시작 전에는 받지 않는다');
+    ML.startGacha(ML.session); await flush();
+    ML.onFocusLevel(7); await flush();
+    ck(eL.gsLoads === 1, '  처음 본 레벨은 기준만(시작할 때 이미 받았다)');
+    ML.onFocusLevel(7); ML.onFocusLevel(null); ML.onFocusLevel(6); await flush();
+    ck(eL.gsLoads === 1, '  같은 레벨 · 모름(null) · 내려감은 받지 않는다');
+    eL.gs = ST({ a: 1 }, { earned: 4, left: 3 }); ML.onFocusLevel(8); await flush();
+    ck(eL.gsLoads === 2 && ML.ticketsLeft() === 3, '★ 레벨이 오르면(5 규칙 없이) 서버에서 다시 받아 그 값으로');
+    ML.onFocusLevel(null); ML.onFocusLevel(9); await flush();
+    ck(eL.gsLoads === 3, '  모름 뒤에도 앞 기준과 견준다(모름이 기준을 지우지 않는다)');
+    ML.resetMemory(); ML.startGacha(ML.session); await flush(); const n0 = eL.gsLoads;
+    ML.onFocusLevel(12); await flush();
+    ck(eL.gsLoads === n0, '  계정이 바뀌면 기준을 버린다(앞 계정 레벨과 견주지 않는다)');
+}
+const LEVEL_BREAKS = [
+  ["  if(before !== null && level > before) pullGacha(false);", "", '★ 레벨이 올라도 다시 받지 않음(고치기 전 모양)'],
+  ["  if(before !== null && level > before) pullGacha(false);", "  if(before !== null && level > before && level % 5 === 0) pullGacha(false);", '앱이 5 규칙을 다시 셈'],
+  ["  if(before !== null && level > before) pullGacha(false);", "  if(level !== before) pullGacha(false);", '처음 본 레벨 · 내려감에도 받음'],
+  ["  if(!_gachaStarted || !Number.isFinite(level)) return;", "  if(!_gachaStarted) return;", '모름(null)이 기준을 지움'],
+  ["_gachaStarted = false; _seenLevel = null;", "_gachaStarted = false;", '계정이 바뀌어도 앞 기준을 씀'],
+];
 
 await sec('── 1. 만들 때 · 시작', async () => {
   const e = mkEnv();
@@ -294,6 +320,7 @@ await sec('── 4. 받기 — 상태 · 실패 · 경합 · 신호 · 회수',
   e = mkEnv({ saved: [G('a')] }); e.gs = ST({ a: 1 }); M = e.mk(); M.startGacha(M.session); await flush();
   e.gs = ST({ a: 3 }); e.rt.collection[0]({ kind: 'collection' }); await flush();
   chk(e.gsLoads === 2 && M.gachaCount('a') === 3, '서버 신호(collection) — 다시 받아 그 값으로');
+  await judgeLevel(null, chk);
   chk(typeof M.refreshAfterReward === 'undefined', '달성표 보상 뒤 따로 다시 받지 않는다 — 서버가 보너스 장부를 쓰면 collection 신호가 온다(위 줄)');
   M.resetMemory(); chk(e.unsubs === 1, '로그아웃 지우기 — 서버 신호 구독을 푼다(계정이 바뀌면 구독이 겹치지 않는다)');
   M.startGacha(M.session); chk(e.rt.collection.length === 2, '  다시 시작하면 새로 건다');
@@ -514,7 +541,7 @@ await sec('── 7. app.js 배선', () => {
   chk(!/[^.\w$](activeWdAdj|isAdmin|savedParts|PART_CATS|wdDraftDef)\s*=[^=]/.test(m.replace(/const (activeWdAdj|isAdmin|savedParts|PART_CATS|wdDraftDef) = deps\.\w+;/g, '')), '모듈은 app.js 의 let 에 직접 쓰지 않는다(쓰는 함수로)');
   const calls = ['gachaMod.onAlbumShow(opts);', 'gachaMod.isInvOpen()', 'gachaMod.isDrawOpen()', 'gachaMod.pruneUnownedGachaParts();', 'gachaMod.selId()',
     'gachaMod.isGachaPart(', 'gachaMod.isGachaColorUnlocked(', 'gachaMod.gachaCount(', 'gachaMod.DUPES_FOR_COLOR', 'gachaMod.sceneHasColorGroup(',
-    'gachaMod.renderGachaInv();', 'gachaMod.resetMemory();', 'gachaMod.startGacha('];
+    'gachaMod.renderGachaInv();', 'gachaMod.resetMemory();', 'gachaMod.startGacha(', 'gachaMod.onFocusLevel(focusProgressMod.getFocusLevel())'];
   const callCode = code + '\n' + strip(PREG).replace(/gachaMod\(\)/g, 'gachaMod');   // 파츠 등록 창(admin-part-register.js)이 부르는 곳까지
   const miss = calls.filter(c => !callCode.includes(c));
   const nPart = (callCode.match(/gachaMod\.isGachaPart\(/g) || []).length, nPrune = (callCode.match(/gachaMod\.pruneUnownedGachaParts\(\)/g) || []).length;
@@ -590,6 +617,14 @@ await sec('── 8. 모르는 뽑기 수(받기 전 · 못 받음)', async () =
     if(!bad) missed.push(what);
   }
   chk(!missed.length, 'mutation test ' + BREAKS.length + '가지를 다 잡는다' + (missed.length ? ' — 못 잡음: ' + missed.join(' · ') : ''));
+  const missedL = [];
+  for(const [from, to, what] of LEVEL_BREAKS){
+    if(MOD.indexOf(from) < 0){ chk(false, '바꿀 글을 못 찾음 — ' + what); continue; }
+    let bad = 0;
+    try{ await judgeLevel(MOD.split(from).join(to), (ok) => { if(!ok) bad++; }); }catch(_){ bad++; }
+    if(!bad) missedL.push(what);
+  }
+  chk(!missedL.length, '레벨 다시 받기 mutation test ' + LEVEL_BREAKS.length + '가지를 다 잡는다' + (missedL.length ? ' — 못 잡음: ' + missedL.join(' · ') : ''));
 });
 
 say('');

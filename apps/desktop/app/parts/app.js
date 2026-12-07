@@ -4752,7 +4752,6 @@ const focusLevelMod = TwFocusLevel.createFocusLevel({
 });
 
 focusTotalMod.onDayEnd(()=>{ focusProgressMod.refreshDay(); });   // 하루가 바뀐 때 서버에 새 날을 한 번 묻는다
-focusProgressMod.onChange(()=>{ myInfoMod.onProgressChanged(); });   // 진척이 바뀌면 내 정보 머리 · 별 색 구획을 다시 그린다
 
 /* ═══ 🎰 가챠 모듈 연결 ═══ */
 /* 🎰 파츠 가챠 — 코어(서버 보유분 · 뽑기 · 미보유 파츠 회수)와 도감(꾸미기 창 «도감» 탭 · T) · 뽑기 창은 character/gacha.js 로 옮겼다.
@@ -4801,6 +4800,7 @@ const gachaMod = TwGacha.createGacha({
   gachaApi: gachaApiMod,
   rtOn: (kind, fn)=>TwRtHub.store.on(kind, fn),
 });
+focusProgressMod.onChange(()=>{ myInfoMod.onProgressChanged(); gachaMod.onFocusLevel(focusProgressMod.getFocusLevel()); });   // 진척이 바뀌면 내 정보 머리 · 별 색 구획을 다시 그리고, 레벨이 올랐으면 뽑기 수를 다시 받는다(레벨업엔 서버 신호가 없다)
 /* 🛠 가챠 보관함의 관리자 등록 · 삭제 — 관리자 모듈이 가챠보다 먼저 만들어져 여기서 건다(가챠는 관리자 모듈을 부르지 않는다) */
 gachaMod.setPartEditor({
   openPartRegister: (...a)=>adminPartReg.openPartRegister(...a),
