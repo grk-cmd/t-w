@@ -222,9 +222,14 @@ say('── 3. mutation test — 옛 «바로 재기» 로 되돌리면 빨강')
 say('── 4. 배선');
 {
   const FLM = ['frame-loop.js', 'parts/launcher/frame-loop.js', 'app/parts/launcher/frame-loop.js'].map(read).find(Boolean) || '';   // frame() 은 launcher/frame-loop.js(M17)
-  const fr = FLM.slice(FLM.indexOf('function frame(now, manual){'));
-  const iCap = fr.indexOf('if(_frameCapped(now)){'), iBeg = fr.indexOf('overheadMod.beginLabelFrame();'), iSeats = fr.indexOf('seats.forEach(seat=>{');
-  chk(iCap > 0 && iBeg > iCap && iBeg < iSeats, '★ frame(): 상한 검사 뒤 · 좌석 라벨보다 먼저 beginLabelFrame(빠지면 캔버스 사각형이 영영 안 바뀐다)');
+  const begOk = (src) => {
+    const fr = src.slice(src.indexOf('function frame(now, manual){'));
+    const iCap = fr.indexOf('if(_frameCapped(now)){'), iBeg = fr.indexOf('overheadMod.beginLabelFrame();'), iSeats = fr.indexOf('seats.forEach(seat=>{');
+    return iCap > 0 && iBeg > iCap && iBeg < iSeats;
+  };
+  chk(begOk(FLM), '★ frame(): 상한 검사 뒤 · 좌석 라벨보다 먼저 beginLabelFrame(빠지면 캔버스 사각형이 영영 안 바뀐다)');
+  const cut = FLM.replace('overheadMod.beginLabelFrame();', '');
+  chk(cut !== FLM && !begOk(cut), '  mutation test: frame() 에서 beginLabelFrame 줄을 빼면 빨강');
 }
 
 say('── 5. 숨은 말풍선 — 상태 없는 좌석은 폭을 재지 않는다');

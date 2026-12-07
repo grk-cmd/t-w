@@ -5,7 +5,7 @@
    ・3절: 끝까지 — 진짜 옷장(closet.js) + 진짜 끄기 붙잡기(quit-hold.js) + 진짜 렌더러 답(leave-flush.js)을 가짜 IPC 로 이어 돌린다:
           캐릭터를 만들자마자 끄면 만들기 요청(POST)이 끝난 뒤에 꺼진다 · 못 올린 것이 없으면 바로 꺼진다(요청 0 · 옷장 줄에 멈춘 받기가 있어도) · 요청이 안 끝나면 8초 · 렌더러가 멈췄으면 9초 ·
           app.js 가 켜다 죽은 화면 · leave-flush.js 가 아직 안 실린 화면은 바로
-   ・4절: 배선: main.js(before-quit 맨 앞 · 창 닫기 · 업데이트 설치 · 새 화면 · 렌더러 죽음 · session-end 는 그대로) · preload 채널 · app.js 일
+   ・4절: 배선: main.js(before-quit 맨 앞 · 창 닫기 · 업데이트 설치 · 새 화면 · 렌더러 죽음 · session-end 는 그대로) · preload 채널 · app.js 일 · html 에서 오류 기록 바로 뒤 · 다른 스크립트보다 먼저
           (main · preload 는 smoke 가 안 돌리고 3절은 quit-hold.js 를 따로 돌리므로, 끌 때 저장을 잇는 이 줄들은 글로 남긴다)
    ・5절: mutation test — 끄기를 안 붙잡는 옛 경로(main 이 바로 app.quit)는 3절 첫 판정이 빨강 · 렌더러가 옷장 일을 안 넘기면 빨강 · closet.js 의 «못 올린 것이 있을 때만» 거름을 걷으면 8초 · «답할 수 있다» 를 안 보면 9초 ·
           맥도 창 닫기를 끄기로 모으면 빨강 · 맥 창 닫기 뒤 단계가 done 에 남으면 다시 연 창의 Cmd+Q 가 저장을 안 기다려 빨강
@@ -18,7 +18,7 @@ const vm = require('vm');
 const ROOT = fs.existsSync(path.join(__dirname, 'app')) ? __dirname : path.join(__dirname, '..');
 /* 스테이징은 원본을 한 층으로 펼친다 — 그쪽이면 이름만으로 찾는다 */
 const find = (rel) => fs.existsSync(path.join(ROOT, rel)) ? path.join(ROOT, rel) : path.join(__dirname, path.basename(rel));
-const need = ['app/parts/shared/leave-flush.js', 'quit-hold.js', 'app/parts/character/closet.js', 'app/parts/app.js', 'main.js', 'preload.js'];
+const need = ['app/parts/shared/leave-flush.js', 'quit-hold.js', 'app/parts/character/closet.js', 'app/parts/app.js', 'app/desk-companion-prototype.html', 'main.js', 'preload.js'];
 const SRC = {};
 for(const r of need){ const f = find(r); if(!fs.existsSync(f)){ console.log('  ? 원본 못 찾음 — ' + r); process.exit(2); } SRC[r] = fs.readFileSync(f, 'utf8'); }
 const LF = SRC['app/parts/shared/leave-flush.js'], QH = SRC['quit-hold.js'], CLOSET = SRC['app/parts/character/closet.js'];
@@ -335,6 +335,19 @@ say('── 4. 배선');
   const L = loadQH();
   chk(PRE.includes("ipcRenderer.on('" + L.CH.ASK + "'") && PRE.includes("ipcRenderer.send('" + L.CH.DONE + "')") && PRE.includes("ipcRenderer.send('" + L.CH.READY + "')"), 'preload — 채널 이름 셋이 quit-hold.js CH 와 같다');
   chk(/wc\.on\('did-navigate', \(\) => \{\n      _quitHold\.rendererReset\(\);/.test(MAIN) && /if\(win === mainWindow\) _quitHold\.rendererReset\(\);/.test(MAIN), 'main.js — 새 화면으로 옮겨 갈 때 · 렌더러가 죽을 때 «답할 수 있다» 를 지운다');
+  /* html: 오류 기록 바로 뒤 · 다른 모든 스크립트보다 먼저(뒤가 죽어도 끄기 물음에 답하게 · smoke 는 끄기 물음 차례를 안 돌린다) */
+  const htmlFirst = (H) => {
+    const iL = H.indexOf('<script src="parts/shared/leave-flush.js"></script>'), iA = H.indexOf('<script src="parts/app.js"></script>');
+    const iE = H.indexOf('<script src="parts/shared/error-report.js"></script>'), firstScript = H.indexOf('<script src="parts/');
+    return iL > 0 && iA > iL && firstScript === iE && H.indexOf('<script src=', iE + 1) === iL;
+  };
+  const HTML = SRC['app/desk-companion-prototype.html'];
+  chk(htmlFirst(HTML), '★ html: leave-flush.js 를 오류 기록 바로 뒤 · 다른 모든 스크립트보다 먼저 싣는다(뒤가 죽어도 답하게)');
+  {
+    const tL = '<script src="parts/shared/leave-flush.js"></script>', tD = '<script src="parts/account/login-diag.js"></script>', tT = '<script src="vendor/three/three.min.js"></script>';
+    const moved = HTML.replace(tL, '').replace(tD, '').replace(tT, tT + '\n' + tL + '\n' + tD);
+    chk(moved !== HTML && !htmlFirst(moved), '  mutation test: leave-flush.js 를 (login-diag 와 함께) three.min.js 뒤로 옮기면 빨강');
+  }
   chk(/TwLeaveFlush\.addQuitJob\(closetMod\.flushUnsaved\);/.test(APP) && (APP.match(/addQuitJob\(/g) || []).length === 1, 'app.js — 끄기에 옷장의 못 올린 고침만 더한다');
 }
 
