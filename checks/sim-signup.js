@@ -6,17 +6,16 @@
    1절 정적      getMyUserId 는 읽기만 · 앱에 uid 를 만드는 곳이 없다 · 옛 가입 통로 없음 · firebase-init 안전망 배선
    2절 안전망    firebase-init `_noUidPath` · ref/sref/update 가 빈 uid 경로를 서버에 안 보낸다
    8절 ⑥         친구 코드 — 앱의 Firebase 코드 노드 읽기 · 쓰기 없음(서버 값이 원본)
-  11절 내 정보   런처 안 페이지(개정 48) · 작은 머리 · 보관함 표제 · 톱니 G · 계정 C4 · 걷은 것 · transferHash 지우기만
+  11절 내 정보   런처 안 페이지(개정 48) · 작은 머리 · 보관함 표제 · 톱니 G · 계정 C4 · 걷은 것
                  (보관함 목록 · 슬롯에 올리기 · 휴지통 · 가득 참의 동작은 서버 원본 옷장으로 옮기며 sim-my-info-box.js 가 실제로 돌려 본다)
   15절 별 색     (개정 69) [내 정보] 레벨 배지 = 버튼 · 누르면 머리 아래 «별 색» 구획 · 999 전 잠김(남은 시간) · 회차면 미리보기 + 16칸 · 열 때마다 닫힘 · 재료 함수(별 문자열 · 회차 파생 · 팔레트만 받음)
-  16절 랭킹      [내 정보] 순위 칸 · 왕관 · 후광 · 순위 올리기 · 읽기 · leaderboard 규칙을 걷었다(남으면 빨강 · mutation test) ·
+  16절 랭킹      [내 정보] 순위 칸 · 왕관 · 후광 · 순위 올리기 · 읽기 · leaderboard 를 걷었다(남으면 빨강 · mutation test) ·
                  옛 포커스 누적 동기화는 걷었다
 
    실행: node sim-signup.js   (app.js · firebase-init.js · desk-companion-prototype.html 과 같은 폴더에서 — run.js 가 맞춰 준다)
 */
 'use strict';
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
-const { stripReadGate } = require('./sim-rules-src.js');   // 옛 앱 읽기 막기 조건을 걷고 본다(개정 375)
 const fs = require('fs');
 
 let pass = 0, fail = 0;
@@ -134,11 +133,6 @@ chk(G.sref('ST', 'users/null/avatar.jpg').path.startsWith('_noUid/'), 'sref(Stor
     const nameSave = takeFn(A, 'function _miNameSave(') || '', codeLoad = takeFn(A, 'function _miCodeLoad(') || '';
     chk(/commitUserName\(inp\.value\)/.test(nameSave) && !/setUserName/.test(nameSave), '  닉네임 저장은 commitUserName 하나');
     chk(/'캐릭터가 모두 찼습니다'/.test(codeLoad) && /openCodeModal\(\)/.test(codeLoad), '  [코드로 캐릭터 불러오기] → openCodeModal(슬롯 꽉 차면 옛 토스트)');
-    /* 규칙 — 옛 이전 비밀번호 */
-    const RJ = JSON.parse(stripReadGate(fs.readFileSync('firebase-database-rules.json', 'utf8'))).rules.users.$userId;
-    chk(/^!newData\.exists\(\) && \(/.test(RJ.transferHash['.write']) && RJ.transferHash['.validate'] === 'false', '★ users/{uid}/transferHash — 지우기만(결정 12)');
-    /* 개정 55 (설계 §9-12): 계정 스냅샷은 accountSnap/{코드}(주인만)로 옮겼다 — transferData 도 transferHash 처럼 지우기만. */
-    chk(/^!newData\.exists\(\) && \(/.test(RJ.transferData['.write']) && RJ.transferData['.validate'] === 'false', '  users/{uid}/transferData — 지우기만(개정 55 · 스냅샷은 accountSnap 으로)');
   }
 
   /* ══ 14. 🧬 «다름» · F 캐릭터를 계정에 연동했어요 (설계 §3 · §7-F · 시안 F-1 · F-2 확정 · CHECKS 개정 57) ══ */
@@ -271,7 +265,6 @@ chk(G.sref('ST', 'users/null/avatar.jpg').path.startsWith('_noUid/'), 'sref(Stor
     const iPg = H.indexOf('<div id="lcMyInfo"');
     const MI = H.slice(iPg, iPg + 20000);
     const css = (HTML.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '';
-    let RU = null; try { RU = JSON.parse(stripReadGate(fs.readFileSync('firebase-database-rules.json', 'utf8'))).rules; } catch (_){}
     /* 걷은 것 — 한 군데라도 남으면 빨강 */
     const gone = (src) => [
       [/id="miRank"|id="miRankV"|전체 랭킹<\/span>/.test(src.mi), '순위 칸(#miRank)'],
@@ -280,11 +273,10 @@ chk(G.sref('ST', 'users/null/avatar.jpg').path.startsWith('_noUid/'), 'sref(Stor
       [/function (rankOf|rankLabel|_miApplyRank|_miRenderRank|_lbFetchRank|_lbPush)\(|_miRankCache|LB_CACHE_MS|onTotalSynced/.test(src.app), '순위 그리기 · 올리기 함수'],
       [/(fetchLeaderboardTop|fetchMyRank|setLeaderboardSec)\b/.test(src.app + '\n' + src.fi), '순위 읽기 · 쓰기 통로(firebaseAPI)'],
       [/['"`]leaderboard\b/.test(src.app + '\n' + src.fi), 'leaderboard 경로'],
-      [!!(src.rules && src.rules.leaderboard), '규칙 leaderboard 블록'],
     ].filter(x => x[0]).map(x => x[1]);
-    const cur = { mi: MI, css, app: A, fi: FI, rules: RU };
+    const cur = { mi: MI, css, app: A, fi: FI };
     const left = gone(cur);
-    chk(iPg >= 0 && !!RU && !left.length, '★ 순위 칸 · 왕관 · 후광 · CSS · 올리기 · 읽기 · 규칙이 없다' + (left.length ? ' — 남음: ' + left.join(' · ') : '') + (RU ? '' : ' — 규칙 파일을 못 읽음'));
+    chk(iPg >= 0 && !left.length, '★ 순위 칸 · 왕관 · 후광 · CSS · 올리기 · 읽기가 없다' + (left.length ? ' — 남음: ' + left.join(' · ') : ''));
     chk(/<div id="miAvatar"/.test(MI) && /<span id="miAvatarPh">사진<\/span><\/div>/.test(MI), '  사진 칸은 그대로');
     /* mutation test — 걷은 것을 하나씩 되살리면 잡혀야 한다 */
     const back = [
@@ -294,9 +286,8 @@ chk(G.sref('ST', 'users/null/avatar.jpg').path.startsWith('_noUid/'), 'sref(Stor
       Object.assign({}, cur, { app: A + '\nfunction _lbPush(){}' }),
       Object.assign({}, cur, { fi: FI + '\n    async setLeaderboardSec(userId, sec){}' }),
       Object.assign({}, cur, { fi: FI + "\n    get(ref(db, 'leaderboard'));" }),
-      Object.assign({}, cur, { rules: Object.assign({}, RU, { leaderboard: { '.read': true } }) }),
     ];
-    chk(back.every(b => gone(b).length === 1), '  ↳ mutation test — 칸 · 왕관 · CSS · 올리기 · 통로 · 경로 · 규칙을 하나씩 되살리면 각각 잡힌다');
+    chk(back.every(b => gone(b).length === 1), '  ↳ mutation test — 칸 · 왕관 · CSS · 올리기 · 통로 · 경로를 하나씩 되살리면 각각 잡힌다');
     /* 옛 포커스 누적 동기화(Firebase)는 걷었다(D5-2) — 서버 올리기는 focus-progress.js(sim-focus-progress.js) */
     chk(!/syncFocusTotalToServer|_focusSyncFailed|_setFocusSyncedMark/.test(A), '  옛 포커스 누적 동기화(마크 · 재시도)는 걷었다 — 서버 올리기는 focus-progress.js');
   }

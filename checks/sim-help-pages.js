@@ -21,7 +21,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { if (ok){ pass++; say('  ✓ ' + msg); } else { fail++; say('  ✗ ' + msg); } };
 if (!fs.existsSync(path.join(DIR, 'index.html'))){ say('  ? 원본 못 찾음 — hosting/help/index.html'); process.exit(2); }
 
-// 같은 사이트에 있지만 튜토리얼이 아닌 페이지 — 목차 · 이전/다음 · 칸 안 모양 규칙 밖(처리방침은 sim-bug-cleanup · sim-chat-history, 폰 연결은 sim-mobile-focus 가 본다)
+// 같은 사이트에 있지만 튜토리얼이 아닌 페이지 — 목차 · 이전/다음 · 칸 안 모양 규칙 밖(처리방침은 sim-chat-history, 폰 연결은 sim-mobile-focus 가 본다)
 const OTHER_PAGES = ['privacy.html', 'link.html'];
 // 밖에 공유됐을 수 있는 옛 편 주소 — 편을 나누며 없앤 번호(지금 «묶음-편» 번호와 겹치지 않는 것). 편을 다시 없애면 여기에 더한다
 const OLD_SLUGS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
