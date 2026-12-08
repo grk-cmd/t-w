@@ -44,7 +44,7 @@ export function GrantInvitesAllButton() {
 
   return (
     <>
-      <button type="button" className="btn danger" disabled={loading} onClick={() => void show()}>
+      <button type="button" className="btn" disabled={loading} onClick={() => void show()}>
         {loading ? '대상 읽는 중…' : '전체 초대권 지급'}
       </button>
       <InviteDialog
