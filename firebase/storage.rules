@@ -44,6 +44,12 @@ service firebase.storage {
     }
 
     // 옛 카탈로그 파일 — 0.13 부터 쓰는 곳이 없다(카탈로그 파일은 assets/). 남은 파일의 주소가 있어 읽기는 둔다.
+    // 옛 계정 원본(암호문 legacy-users-*.json.gz.enc) — API 서버 봇만 한 객체씩 받는다. 목록 · 쓰기는 없다(올리기는 관리자가 gcloud 로 · 규칙을 거치지 않는다).
+    // 내용은 AES-256-GCM 암호문이고 열쇠는 API 서버의 비밀 env 에만 있다 — 규칙이 잘못돼 열려도 읽을 수 없다.
+    match /legacy/{file} {
+      allow get: if isBot();
+    }
+
     match /catalog/{allPaths=**} {
       allow get: if true;
       allow list: if isBot();
