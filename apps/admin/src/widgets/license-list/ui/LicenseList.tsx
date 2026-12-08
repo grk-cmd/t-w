@@ -119,7 +119,7 @@ export function LicenseList() {
           <BulkKeyActions keys={selectedKeys} onDone={selection.clear} />
         </SelectionBar>
       )}
-      <div className="list tall">
+      <div className="list">
         {list.error && errorMessage(list.error, '목록을 불러오지 못했어요')}
         {!list.error && !view && '불러오는 중…'}
         {view && view.total === 0 && (searching ? '검색 결과가 없어요' : '아직 발급된 키가 없어요')}

@@ -77,12 +77,7 @@ export function EditPostForm({
         제목 {title.trim().length}/{BUG_TITLE_MAX} · 본문 {body.trim().length}/{BUG_BODY_MAX}
       </small>
       <div className={styles.row}>
-        <select
-          className={styles.select}
-          aria-label="분류"
-          value={cat}
-          onChange={(e) => setCat(e.target.value)}
-        >
+        <select aria-label="분류" value={cat} onChange={(e) => setCat(e.target.value)}>
           {Object.entries(BUG_CATS).map(([id, name]) => (
             <option key={id} value={id}>
               {name}

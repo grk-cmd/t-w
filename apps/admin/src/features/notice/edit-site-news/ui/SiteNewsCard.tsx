@@ -146,7 +146,6 @@ export function SiteNewsCard() {
               {l === 'ko' ? ' (제목 꼭)' : ' (안 쓰면 그 언어 페이지엔 안 보여요)'}
             </legend>
             <input
-              className={styles.input}
               maxLength={SITE_TITLE_MAX}
               placeholder={`제목 · ${SITE_TITLE_MAX}자까지`}
               aria-label={`${SITE_LANG_LABEL[l]} 제목`}
@@ -155,7 +154,6 @@ export function SiteNewsCard() {
               onChange={(e) => setText('title', l, e.target.value)}
             />
             <textarea
-              className={styles.input}
               rows={3}
               maxLength={SITE_BODY_MAX}
               placeholder={`본문(선택) · ${SITE_BODY_MAX}자까지 · 줄바꿈 그대로 보여요`}

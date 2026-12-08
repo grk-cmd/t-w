@@ -43,13 +43,6 @@
 .size {
   grid-area: size;
   justify-self: end;
-  padding: 6px 8px;
-  font: inherit;
-  font-size: 13px;
-  color: var(--ink);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 6px;
 }
 
 @media (max-width: 720px) {

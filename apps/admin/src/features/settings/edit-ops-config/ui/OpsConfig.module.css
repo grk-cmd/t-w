@@ -24,22 +24,7 @@
 
 .count input {
   width: 7em;
-  padding: 6px 8px;
-  font: inherit;
   text-align: right;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-
-.count select {
-  padding: 6px 8px;
-  font: inherit;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
 }
 
 .note {
@@ -47,17 +32,10 @@
 }
 
 .list {
-  box-sizing: border-box;
   width: 100%;
   max-width: 40em;
   min-height: 8em;
-  padding: 6px 8px;
-  font: inherit;
   font-family: ui-monospace, monospace;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
 }
 
 .hint {

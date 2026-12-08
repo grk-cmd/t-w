@@ -56,7 +56,7 @@ export function AdminLogList() {
           </button>
         ))}
       </div>
-      <div className="list tall">
+      <div className="list">
         {error && errorMessage(error, '기록을 불러오지 못했어요')}
         {!error && !items && '불러오는 중…'}
         {items && list.length === 0 && !data?.hasMore && '기록이 없어요'}
