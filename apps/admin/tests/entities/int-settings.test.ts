@@ -108,6 +108,7 @@ const LIST = [
   wire('user.inviteGate', true, true),
   wire('user.signupDailyMax', 2000, 2000),
   wire('invite.personalSignupMax', 3000, 3000),
+  wire('invite.newcomerInvites', 0, 0),
   wire('bug.dailyMax', 5, 5),
   wire('chat.keepDays', { default: 3 }, { default: 3 }),
   wire('api.cacheSec', { config: 30 }, { config: 30 }),

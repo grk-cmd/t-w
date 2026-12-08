@@ -62,8 +62,16 @@ const PERSONAL_SIGNUP_MAX = dailyLimit(
   '명',
 );
 
+// 새 가입자 초대권 — 서버 설정 키 `invite.newcomerInvites`(0~999 · 기본 0). 이미 가입한 사람의 장수는 바꾸지 않는다. 화면은 ✉️ 초대장.
+const NEWCOMER_INVITES = dailyLimit('invite.newcomerInvites', '새 가입자에게 주는 초대권', 0, 999, 0, '장');
+
 /** 키 하나가 숫자 하나인 묶음 — 칸 이름 `value` 로 읽고, 키마다 한 번씩 저장한다. */
-const SINGLE_VALUE: readonly IntGroup[] = [...DAILY_LIMITS, BUG_DAILY_MAX, PERSONAL_SIGNUP_MAX];
+const SINGLE_VALUE: readonly IntGroup[] = [
+  ...DAILY_LIMITS,
+  BUG_DAILY_MAX,
+  PERSONAL_SIGNUP_MAX,
+  NEWCOMER_INVITES,
+];
 
 /** 서버 칸 이름이 길 이름이다 — 묶음의 `path` 에 키 이름을 적어 두고 `<키>/<칸>` 으로 쓴다. */
 const SERVER_GROUPS: OpsGroups = {
@@ -80,6 +88,7 @@ const SERVER_GROUPS: OpsGroups = {
   dailyLimits: DAILY_LIMITS,
   bugDailyMax: BUG_DAILY_MAX,
   personalSignupMax: PERSONAL_SIGNUP_MAX,
+  newcomerInvites: NEWCOMER_INVITES,
 };
 
 /**

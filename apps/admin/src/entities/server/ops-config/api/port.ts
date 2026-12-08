@@ -13,6 +13,8 @@ export interface OpsGroups {
   bugDailyMax: IntGroup | null;
   /** 개인 초대 가입 상한(서버 키 `invite.personalSignupMax` · 칸 하나 `value` · 하루가 아닌 전체 수) — API 판에만 있다. Firebase 판은 null. */
   personalSignupMax: IntGroup | null;
+  /** 새 가입자 초대권(서버 키 `invite.newcomerInvites` · 칸 하나 `value`) — API 판에만 있다. Firebase 판은 null. 화면은 ✉️ 초대장. */
+  newcomerInvites: IntGroup | null;
 }
 
 /** API 판에만 있는 카드 — Firebase 판은 null(점검은 런북으로 한다). */
