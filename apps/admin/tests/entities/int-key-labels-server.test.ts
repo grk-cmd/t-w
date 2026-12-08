@@ -14,7 +14,9 @@ const SERVER_INT_KEYS: Readonly<Record<string, readonly string[] | null>> = {
   'gift.limits': ['recipientCap', 'boxKeep', 'starMax', 'sentKeep'],
   'guestbook.limits': ['keep', 'clapImageMaxKb'],
   'focus.rankingSize': null,
-  'focus.timing': ['graceSec', 'sendStepSec', 'roomSendStepSec', 'shareSec', 'mobileMaxOnHours'],
+  'focus.graceSec': null,
+  'focus.sendStepSec': ['default', 'secretRoom'],
+  'myhome.limits': ['stickerMax'],
   'gacha.rules': ['levelsPerDraw', 'dupesForColor', 'dupesNoColor', 'grantMax'],
   'catalog.limits': [
     'imageMaxKb',

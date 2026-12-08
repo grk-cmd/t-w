@@ -56,15 +56,14 @@ export const INT_KEY_LABELS: Readonly<Record<string, IntKeyLabel>> = {
     fields: { keep: ['홈마다 남기는 글', '개'], clapImageMaxKb: ['박수 그림 최대 크기', 'KB'] },
   },
   'focus.rankingSize': { label: '집중 랭킹 인원', unit: '명' },
-  'focus.timing': {
-    label: '집중 시간',
-    fields: {
-      graceSec: ['서버가 쌓을 때 더하는 여유', '초'],
-      sendStepSec: ['서버에 올리는 간격', '초'],
-      roomSendStepSec: ['방에서 올리는 간격', '초'],
-      shareSec: ['집중 공유 보이는 시간', '초'],
-      mobileMaxOnHours: ['폰 집중 최대 켬', '시간'],
-    },
+  'focus.graceSec': { label: '집중 시간 쌓을 때 서버가 더하는 여유', unit: '초' },
+  'focus.sendStepSec': {
+    label: '집중 시간 올리는 간격',
+    fields: { default: ['평소', '초'], secretRoom: ['시크릿룸 #집중 안', '초'] },
+  },
+  'myhome.limits': {
+    label: '마이홈 한도',
+    fields: { stickerMax: ['스티커 최대 수(새로 붙일 때만)', '개'] },
   },
   'gacha.rules': {
     label: '뽑기 규칙',
