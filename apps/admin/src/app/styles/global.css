@@ -95,20 +95,39 @@ small {
 .grid2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  align-items: start;
   gap: 14px;
 }
 
 .field {
   display: flex;
+  align-items: center;
   gap: 8px;
   margin-top: 10px;
 }
 
+/* 카드 안의 작은 구역 — 성격이 다른 일(현황 · 한 번에 하는 일 · 설정)을 선으로 나눈다 */
+.card-part {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.card-part > h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
 input[type='text'],
 input[type='search'],
-input[type='number'] {
+input[type='number'],
+input[type='date'],
+input[type='datetime-local'],
+input[type='time'] {
   flex: 1;
   min-width: 0;
+  box-sizing: border-box;
+  min-height: 36px;
   padding: 8px 10px;
   font: inherit;
   color: var(--ink);
@@ -117,7 +136,15 @@ input[type='number'] {
   border-radius: 6px;
 }
 
+input[type='date'],
+input[type='datetime-local'],
+input[type='time'] {
+  flex: 0 0 auto;
+}
+
 .btn {
+  box-sizing: border-box;
+  min-height: 36px;
   padding: 7px 12px;
   font: inherit;
   font-size: 13px;

@@ -55,23 +55,29 @@ export function InvitesPage() {
       <div className="grid2">
         <section className="card">
           <h2>모든 유저 초대권</h2>
-          <p className="soft">
-            가입한 모든 사람의 초대권(앱에서 한 장씩 만드는 초대장)을 한 번에 늘리거나 거둬요.
-          </p>
+          <p className="soft">앱에서 한 장씩 만드는 초대장의 장수예요.</p>
           <PersonalSignupsLine />
-          <div className="field">
-            <GrantInvitesAllButton />
-          </div>
-          <div className="field">
-            <RevokeInvitesAllButton />
+          <div className="card-part">
+            <h3>한 번에 나누기 · 거두기</h3>
+            <p className="soft">가입한 모든 사람(또는 고른 시각 이후 가입자)에게 한 번에 해요.</p>
+            <div className="field">
+              <GrantInvitesAllButton />
+            </div>
+            <div className="field">
+              <RevokeInvitesAllButton />
+            </div>
           </div>
           {groups.newcomerInvites && (
-            <IntGroupForm
-              title={groups.newcomerInvites.fields[0].label}
-              group={groups.newcomerInvites}
-              action="settings.apiCache" // API 판은 서버가 기록을 남겨 이 값을 쓰지 않는다
-              apply="다음 가입부터"
-            />
+            <div className="card-part">
+              <h3>새 가입자</h3>
+              <IntGroupForm
+                title={groups.newcomerInvites.fields[0].label}
+                group={groups.newcomerInvites}
+                action="settings.apiCache" // API 판은 서버가 기록을 남겨 이 값을 쓰지 않는다
+                apply="다음 가입부터"
+                showTitle={false}
+              />
+            </div>
           )}
         </section>
         <section className="card">
