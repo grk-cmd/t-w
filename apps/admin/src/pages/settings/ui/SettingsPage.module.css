@@ -37,6 +37,12 @@
   grid-column: 1 / -1;
 }
 
+/* 짝 없이 남은 카드(넓은 칸 앞 · 맨 끝의 홀수 번째)도 한 줄을 다 쓴다 — 오른쪽 빈칸을 두지 않는다.
+   칸이 많아야 2열(본문 1200px · 칸 420px)이라 홀짝으로 충분하다. */
+.grid > :not(.wide):nth-child(odd of :not(.wide)):is(:last-child, :has(+ .wide)) {
+  grid-column: 1 / -1;
+}
+
 /* 기능별 구역 — 구역 제목은 카드 제목(15px)보다 한 단계 크게, 구역 사이는 넓게. */
 .section {
   margin-top: 22px;

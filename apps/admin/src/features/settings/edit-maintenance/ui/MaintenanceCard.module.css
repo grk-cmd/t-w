@@ -12,23 +12,8 @@
   gap: 6px;
 }
 
-.field input[type='datetime-local'] {
-  padding: 6px 8px;
-  font: inherit;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-
 .text {
   flex: 1 1 24em;
-  padding: 8px;
-  font: inherit;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
 }
 
 .hint {
