@@ -464,23 +464,22 @@ admin_case('admin 으로 main 합쳐 받기(앱 파일은 main 에 있음) → �
 admin_case('admin → main 합치기 · 높음 · 승인 없음 → 통과(이미 내보냄)', 'admin', [{'filename': 'apps/admin/src/shared/api/db.ts', 'status': 'modified'}], False, base='main')
 admin_case('웹 관리자 작업을 main 으로 → 막음', 'feat/x', [{'filename': 'apps/admin/src/a.tsx'}], True, word='main 이 받는 PR 이 아니다', base='main')
 admin_case('옛 admin/* 를 main 으로 → 막음', 'admin/x', [{'filename': 'apps/admin/src/a.tsx'}], True, word='main 이 받는 PR 이 아니다', base='main')
-# 웹 관리자 길의 위험도 높음(데이터 접근)은 머지 전 승인 — 판을 거치지 않아 «내보내기 전 한 장» 에 안 나온다
+# 웹 관리자 길은 위험도가 높아도 승인 없이 — 승인자가 PR 전에 대화로 정한다
 DB = [{'filename': 'apps/admin/src/shared/api/db.ts', 'status': 'modified'}]
-admin_case('admin 으로 · 데이터 접근(높음) · 승인 없음 → 막음', 'feat/x', DB, True, word='웹 관리자 길')
-admin_case('admin 으로 · 데이터 접근(높음) · 승인 → 통과', 'feat/x', DB, False, approved=True)
+admin_case('admin 으로 · 데이터 접근(높음) · 승인 없음 → 통과', 'feat/x', DB, False)
 MAINMIX = [{'filename': 'firebase-database-rules.json', 'status': 'modified', 'patch': '+x'}, {'filename': 'functions/a.js', 'status': 'modified', 'patch': '+x'},
            {'filename': 'apps/admin/src/widgets/a/ui/A.tsx', 'status': 'modified', 'patch': '+x'}]   # main 을 합쳐 받아 PR 파일엔 규칙 · 함수가 실림
 admin_case('main 합쳐 받기 · 자기 변경은 화면만 → 승인 없이 통과', 'chore/merge-main', MAINMIX, False, own=MAINMIX[2:])
-admin_case('main 합쳐 받기 · 자기 변경에 db.ts → 승인 필요', 'chore/merge-main', MAINMIX + DB, True, word='웹 관리자 길', own=MAINMIX[2:] + DB)
+admin_case('main 합쳐 받기 · 자기 변경에 db.ts → 승인 없이 통과', 'chore/merge-main', MAINMIX + DB, False, own=MAINMIX[2:] + DB)
 admin_case('admin 에 앞 PR 의 db.ts 가 있음 · 이 PR 은 화면만 → 승인 없이 통과', 'feat/x', MAINMIX[2:], False, own=MAINMIX[2:] + DB)
-admin_case('admin 으로 · 견줄 파일 300개(못 봄) → 막음', 'feat/x', WA, True, own=[{'filename': f'apps/admin/f{i}', 'patch': '+x'} for i in range(risk.COMPARE_MAX)])
+admin_case('admin 으로 · 견줄 파일 300개(못 봄) → 막음(밖을 못 봄)', 'feat/x', WA, True, own=[{'filename': f'apps/admin/f{i}', 'patch': '+x'} for i in range(risk.COMPARE_MAX)])
 admin_case('admin 으로 · 화면만(낮음) · 승인 없음 → 통과', 'feat/x', [{'filename': 'apps/admin/src/widgets/a/ui/A.tsx', 'status': 'modified'}], False)
 admin_case('하네스 · 가드 파일 · 승인 없음 → 막음(가드 문구)', 'harness/x', GUARD, True, word='가드 자리(', base='main')
 real_assess3 = risk.assess
-risk.assess = lambda pr, files=None: (_ for _ in ()).throw(RuntimeError('assess 실패(시험)'))   # 파일 · PR 은 읽히고 위험도만 못 읽음
-admin_case('admin 으로 · 위험도를 못 읽음 → 막음', 'feat/x', [{'filename': 'apps/admin/src/a.tsx'}], True, word='읽지 못해')
+risk.assess = lambda pr, files=None: (_ for _ in ()).throw(RuntimeError('assess 실패(시험)'))   # 위험도를 못 읽어도 웹 관리자 길은 승인을 묻지 않는다
+admin_case('admin 으로 · 위험도를 못 읽음 → 통과(승인 안 물음)', 'feat/x', [{'filename': 'apps/admin/src/a.tsx'}], False)
 risk.assess = real_assess3
-for name, ref, base, fl, want in (('admin 으로 · 높음', 'feat/x', 'admin', DB, True), ('admin 으로 · 낮음', 'feat/x', 'admin', [{'filename': 'apps/admin/src/a.tsx'}], False),
+for name, ref, base, fl, want in (('admin 으로 · 높음(승인 안 물음)', 'feat/x', 'admin', DB, False), ('admin 으로 · 낮음', 'feat/x', 'admin', [{'filename': 'apps/admin/src/a.tsx'}], False),
                                   ('admin → main 합치기 · 높음(이미 내보냄)', 'admin', 'main', DB, False),
                                   ('판으로 가는 PR · 높음(내보내기 전 한 장이 본다)', 'fix/x', 'release/0.12.3', DB, False),
                                   ('하네스 · 가드 파일', 'harness/x', 'main', GUARD, True)):
@@ -492,11 +491,11 @@ for name, ref, base, fl, want in (('admin 으로 · 높음', 'feat/x', 'admin', 
         bad += 1
         print(f'  ✗ 승인 필요 {name}: {got}')
 fake(files=WA, head_ref='feat/x', base='admin', cmp={H: [{'filename': f'apps/admin/f{i}', 'patch': '+x'} for i in range(risk.COMPARE_MAX)]})
-if risk.must_approve(395):
+if not risk.must_approve(395):
     ok += 1
 else:
     bad += 1
-    print('  ✗ 승인 필요: 자기 변경을 못 다 봤는데(300개) 승인 없이')
+    print('  ✗ 승인 필요: 웹 관리자 길은 승인을 묻지 않는데 물음')
 # 직접 push 막기는 risk.ADMIN_BRANCH 를 따른다 — 이름을 바꾸면 새 이름이 막히고 옛 이름은 풀린다
 real_admin = risk.ADMIN_BRANCH
 risk.ADMIN_BRANCH = 'admin2'
@@ -584,8 +583,7 @@ waiting('승인이 나중에 달림', 0, '머지할 차례', commits=(O, H), ste
 waiting('승인 없음 — 시간 끝', 1, '끝나지 않음', commits=(O, H))
 waiting('가드 파일을 안 바꾸면 승인 없이 CI 만', 0, '머지할 차례', high=False, commits=(O, H))
 ADB = [{'filename': 'apps/admin/src/shared/api/db.ts', 'status': 'modified'}]   # 웹 관리자 길 · 데이터 접근(높음)
-waiting('웹 관리자 길 높음 · 승인 없음 — 시간 끝', 1, '끝나지 않음', high=None, commits=(O, H), files=ADB, head_ref='feat/x', base='admin', cmp={H: ADB})
-waiting('웹 관리자 길 높음 · 승인 → 머지할 차례', 0, '머지할 차례', high=None, commits=(O, H), files=ADB, head_ref='feat/x', base='admin', comments=APPR, cmp={H: ADB})
+waiting('웹 관리자 길 높음 · 승인 없이 CI 만', 0, '머지할 차례', high=None, commits=(O, H), files=ADB, head_ref='feat/x', base='admin', cmp={H: ADB})
 waiting('웹 관리자 길 낮음 · 승인 없이 CI 만', 0, '머지할 차례', high=None, commits=(O, H), files=[{'filename': 'apps/admin/src/a/ui/A.tsx', 'status': 'modified'}], head_ref='feat/x', base='admin', cmp={H: [{'filename': 'apps/admin/src/a/ui/A.tsx', 'status': 'modified'}]})
 waiting('CI 도는 중 — 끝나면', 0, '머지할 차례', commits=(O, H), comments=APPR, runs=[{'name': 'npm run check', 'status': 'in_progress'}],
         steps=[dict(commits=(O, H), comments=APPR)])
