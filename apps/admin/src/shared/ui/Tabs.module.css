@@ -1,13 +1,18 @@
+/* 폴더 탭 — 탭 줄 아래에 선을 긋고, 켜진 탭은 카드 색 바탕 + 위 · 옆 테두리 + 아래 선을 덮어 그 아래 면과 이어진다. */
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  margin: 6px 0 -1px;
+  margin: 6px 0 14px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--line);
 }
 
-.tabs button {
+.tab {
   display: flex;
   align-items: center;
   gap: 6px;
+  margin-bottom: -1px;
   padding: 8px 16px;
   font: inherit;
   color: var(--soft);
@@ -18,15 +23,17 @@
   cursor: pointer;
 }
 
-.tabs button[aria-selected='true'] {
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[aria-selected='true'] {
   font-weight: bold;
   color: var(--ink);
   background: var(--card);
   border-color: var(--line);
-}
-
-.tabs + :global(.card) {
-  border-top-left-radius: 0;
+  /* 아래 선(탭 줄의 border-bottom)을 덮는다 */
+  box-shadow: 0 1px 0 var(--card);
 }
 
 .badge {

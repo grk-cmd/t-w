@@ -26,6 +26,7 @@ import {
 } from '@/features/settings/edit-ops-config';
 import { SignupFlagsCard } from '@/features/settings/toggle-signup-flags';
 import { StorageOwnersCard, useStorageOwnersPort } from '@/features/settings/check-storage-owners';
+import { Tabs } from '@/shared/ui';
 import styles from './SettingsPage.module.css';
 
 type Tab = 'settings' | 'adBanner';
@@ -172,26 +173,14 @@ export function SettingsPage() {
   const [tab, setTab] = useState<Tab>('settings');
   return (
     <>
-      <div className={styles.tabs} role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'settings'}
-          className={tab === 'settings' ? styles.on : undefined}
-          onClick={() => setTab('settings')}
-        >
-          설정
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'adBanner'}
-          className={tab === 'adBanner' ? styles.on : undefined}
-          onClick={() => setTab('adBanner')}
-        >
-          광고 배너
-        </button>
-      </div>
+      <Tabs
+        items={[
+          { id: 'settings', label: '설정' },
+          { id: 'adBanner', label: '광고 배너' },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
       {/* 두 탭을 다 그려 두고 하나만 숨긴다 — 탭을 오가도 쓰던 칸(저장 전 값)이 남는다(한 화면이던 때처럼). */}
       <div role="tabpanel" hidden={tab !== 'settings'}>
         <SettingsCards />

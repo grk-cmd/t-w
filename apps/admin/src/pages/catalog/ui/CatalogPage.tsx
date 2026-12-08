@@ -2,9 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { useCatalogPort } from '@/entities/catalog';
 import { Base64CleanupCard, CatalogAnalysisCard } from '@/features/catalog/diagnose-catalog';
 import { CategoryNamesCard } from '@/features/catalog/manage-categories';
+import { Tabs } from '@/shared/ui';
 import { CatalogList } from '@/widgets/catalog-list';
 import { WebPartEditor } from '@/widgets/web-creator/part-editor';
-import styles from './CatalogPage.module.css';
 
 interface Tab {
   id: string;
@@ -45,20 +45,7 @@ export function CatalogPage() {
 
   return (
     <>
-      <div className={styles.tabs} role="tablist">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={t.id === tab.id}
-            className={t.id === tab.id ? styles.on : undefined}
-            onClick={() => setCurrent(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs items={tabs} value={tab.id} onChange={setCurrent} />
       {/* 탭마다 새로 그린다 — 종류가 달라도 같은 CatalogList 라 정렬 · 선택 같은 상태가 다음 탭으로 넘어간다. */}
       <div role="tabpanel" key={tab.id}>
         {tab.render()}

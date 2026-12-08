@@ -12,7 +12,11 @@ interface Props {
 
 export function SelectionBar({ count, onClear, selectAll, children }: Props) {
   return (
-    <div className={styles.bar} role="toolbar" aria-label="선택한 항목 동작">
+    <div
+      className={selectAll ? `${styles.bar} ${styles.withAll}` : styles.bar}
+      role="toolbar"
+      aria-label="선택한 항목 동작"
+    >
       {selectAll}
       <span className={styles.count} aria-live="polite">
         {count}개 선택
