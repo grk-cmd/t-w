@@ -13,7 +13,7 @@ export interface OpsSetting {
   /** 저장한 값이 있나 — 서버 `value` 가 null 이면 없다(지금 먹는 값은 기본값). */
   saved: boolean;
   version: number;
-  /** 바꾼 값이 언제 먹나 — 서버 `appliesOn`(`now` · `restart`). `restart` 면 화면이 «다음 재시작부터» 를 알린다. */
+  /** 바꾼 값이 언제 먹나: 서버 `appliesOn`(`now` · `restart`). `restart` 면 화면이 «다음 재시작부터» 를 알린다. */
   appliesOn: string;
 }
 
@@ -30,7 +30,7 @@ export interface OpsConfigClient {
 
 const PATH = adminPath('/config');
 
-/** 서버 응답 한 칸 `{ key, value, default, version, appliesOn }` — 모양이 다르면 던진다. */
+/** 서버 응답 row 하나 `{ key, value, default, version, appliesOn }`. 모양이 다르면 던진다. */
 function settingOf(row: unknown): OpsSetting {
   const o = wireObject(row, '설정 칸');
   const key = wireString(o.key, '설정 키');

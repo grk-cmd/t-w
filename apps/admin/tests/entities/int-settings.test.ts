@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { INT_KEY_LABELS, intSettingOf, type IntSetting } from '@/entities/server/ops-config';
+import {
+  differsFromDefault,
+  INT_KEY_LABELS,
+  intSettingOf,
+  type IntSetting,
+} from '@/entities/server/ops-config';
 import { createServerOpsConfigPort } from '@/entities/server/ops-config/api/server';
 import { ApiError, isPortError, type OpsSetting } from '@/shared/api';
 import { fakeApiOf } from '../shared/fakeApi';
@@ -8,7 +13,7 @@ const row = (key: string, value: unknown, def: unknown, extra: Partial<OpsSettin
   key,
   effective: value,
   default: def,
-  saved: value !== def,
+  saved: true,
   version: 3,
   appliesOn: 'now',
   ...extra,
@@ -21,7 +26,6 @@ describe('정수 설정 읽기 · intSettingOf', () => {
       label: '친구 최대 수',
       single: true,
       fields: [{ name: 'value', label: '친구 최대 수', unit: '명', value: 120, def: 100 }],
-      saved: true,
       restart: false,
       version: 3,
     });
@@ -51,11 +55,18 @@ describe('정수 설정 읽기 · intSettingOf', () => {
     ]);
   });
 
+  it('기본값과 다른 field 가 있을 때만 «기본값과 다름»(서버 value 는 늘 지금 먹는 값이라 저장 여부는 모른다)', () => {
+    expect(differsFromDefault(intSettingOf(row('a', 5, 5))!)).toBe(false);
+    expect(differsFromDefault(intSettingOf(row('a', 6, 5))!)).toBe(true);
+    expect(differsFromDefault(intSettingOf(row('a', { x: 1, y: 2 }, { x: 1, y: 2 }))!)).toBe(false);
+    expect(differsFromDefault(intSettingOf(row('a', { x: 1, y: 3 }, { x: 1, y: 2 }))!)).toBe(true);
+  });
+
   it('appliesOn restart 면 restart', () => {
     expect(intSettingOf(row('x', 1, 1, { appliesOn: 'restart' }))!.restart).toBe(true);
   });
 
-  it('정수가 아닌 키는 null — 글 · 참거짓 · 목록 · 소수 · 섞인 객체 · 빈 객체 · field 가 다른 기본값', () => {
+  it('정수가 아닌 키는 null · 글 · 참거짓 · 목록 · 소수 · 섞인 객체 · 빈 객체 · field 가 다른 기본값', () => {
     expect(intSettingOf(row('a', 'x', 'x'))).toBeNull();
     expect(intSettingOf(row('a', true, true))).toBeNull();
     expect(intSettingOf(row('a', [1], [1]))).toBeNull();

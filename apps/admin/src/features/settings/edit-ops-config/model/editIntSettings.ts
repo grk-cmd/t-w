@@ -4,7 +4,7 @@ import { refreshOnConflict } from '@/shared/api';
 
 type Check<T> = { ok: true; next: T } | { ok: false; error: string };
 
-/** 바뀐 field 하나 — 확인 창 · 결과 글에 쓴다. */
+/** 바뀐 field 하나: 확인 창 · 결과 글에 쓴다. */
 export interface IntChange {
   label: string;
   from: number;

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useIntSettings, type IntSetting } from '@/entities/server/ops-config';
+import { differsFromDefault, useIntSettings, type IntSetting } from '@/entities/server/ops-config';
 import { isPortError, useEnv, withProdMark } from '@/shared/api';
 import { errorMessage } from '@/shared/lib';
 import {
@@ -25,6 +25,7 @@ function IntSettingForm({ setting }: { setting: IntSetting }) {
   const [drafts, setDrafts] = useState<Partial<Record<string, string>>>({});
   const [message, setMessage] = useState<Message>(null);
   const busy = save.isPending || reset.isPending;
+  const changed = differsFromDefault(setting);
   const id = (name: string) => `int-setting-${setting.key}-${name}`;
 
   const submit = (e: FormEvent) => {
@@ -84,11 +85,11 @@ function IntSettingForm({ setting }: { setting: IntSetting }) {
         <button type="submit" className="btn primary" disabled={busy || !Object.keys(drafts).length}>
           {save.isPending ? '저장 중…' : '저장'}
         </button>
-        <button type="button" className="btn" disabled={busy || !setting.saved} onClick={onReset}>
+        <button type="button" className="btn" disabled={busy || !changed} onClick={onReset}>
           {reset.isPending ? '되돌리는 중…' : '기본값으로'}
         </button>
         <small className={`soft ${styles.hint}`}>
-          {setting.saved ? '바꾼 값' : '기본값 그대로'} · 빈 칸 = 그 항목의 기본값 · 범위 밖이면 서버가 범위를
+          {changed ? '기본값과 다름' : '기본값 그대로'} · 빈 칸 = 그 항목의 기본값 · 범위 밖이면 서버가 범위를
           알려 줘요
         </small>
       </div>

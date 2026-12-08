@@ -18,14 +18,18 @@ export interface IntSetting {
   /** 정수 하나짜리 키(`Number`): 저장 값이 객체가 아니라 숫자 하나다. */
   single: boolean;
   fields: readonly IntSettingField[];
-  /** 저장한 값이 있나. 없으면 지금 값이 기본값이다(되돌릴 것이 없다). */
-  saved: boolean;
   /** 서버를 다시 띄워야 먹는 키(`appliesOn: restart`). */
   restart: boolean;
   version: number;
 }
 
 /** 키 이름표: 정수 하나짜리 키는 `unit`, field 가 여럿인 키는 `fields`(field 이름 → [이름표, 단위]). */
+/**
+ * 기본값과 다른 field 가 있나. 서버 `value` 는 늘 지금 먹는 값이라 «저장한 값이 있나» 는 알 수 없다.
+ * 화면은 기본값과 견줘 «기본값과 다름 / 기본값 그대로» 를 보이고, 되돌리기도 다를 때만 연다.
+ */
+export const differsFromDefault = (s: IntSetting): boolean => s.fields.some((f) => f.value !== f.def);
+
 export interface IntKeyLabel {
   label: string;
   unit?: string;
@@ -234,7 +238,6 @@ export function intSettingOf(
   const base = {
     key: s.key,
     label: named?.label ?? s.key,
-    saved: s.saved,
     restart: s.appliesOn === 'restart',
     version: s.version,
   };

@@ -45,6 +45,7 @@ export {
   type Maintenance,
 } from './model/opsConfig';
 export {
+  differsFromDefault,
   INT_KEY_LABELS,
   intSettingOf,
   type IntKeyLabel,

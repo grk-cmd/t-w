@@ -11,7 +11,6 @@ const single: IntSetting = {
   label: '친구 최대 수',
   single: true,
   fields: [{ name: 'value', label: '친구 최대 수', unit: '명', value: 120, def: 100 }],
-  saved: true,
   restart: false,
   version: 4,
 };
@@ -24,7 +23,6 @@ const many: IntSetting = {
     { name: 'recipientCap', label: '받는 사람 상한', unit: '개', value: 30, def: 30 },
     { name: 'boxKeep', label: '선물함', unit: '개', value: 40, def: 30 },
   ],
-  saved: true,
   restart: true,
   version: 2,
 };
