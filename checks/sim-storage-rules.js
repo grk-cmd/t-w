@@ -6,7 +6,7 @@
    [무엇을 본다] 1절: 설정 — firebase.json 은 storage.rules · 컷오버 RTDB 규칙 그대로 · 잠금 설정은 storage 항목 하나(일부러 깬 설정이 빨강인지도).
      2절: 두 파일의 경로 · 봇 uid 가 같다.
      3절: 실제 판정 — Storage 에뮬레이터(firebase CLI + Java)가 있으면 두 규칙을 올려 REST 로 하나씩 보낸다. 봇 상한(마이홈 8MB · assets PNG · WebP 512KB · GLB 1MB)은 0.13 서버와 같다.
-     legacy/ 는 서버 봇만 한 객체씩 받는다(get) — 목록 · 쓰기는 누구도 아니다(옛 계정 암호문 원본 · 올리기는 gcloud).
+     legacy/ 는 서버 봇만 한 객체씩 받는다(get) — 목록 · 쓰기는 누구도 아니다(옛 계정 암호문 원본 · 올리기는 규칙 밖에서).
      xmas/ 는 누구나 한 객체씩 받고(get) · 목록 · 쓰기 · 지우기는 봇만 · PNG 16KB 까지(0.14 서버 xmas — tw-docs 11-xmas.md 11장).
      사람 폴더(users · away · bookmarks · purikura)는 주인만 쓴다 — Firestore 에뮬레이터에 storageOwners/{코드} = { uid } 를 깔고
      storage 규칙의 firestore.get 이 실제로 풀리는지(주인 통과 · 남 · 로그인 없음 · 문서 없는 코드 거절)를 본다(tw-docs 12-storage-owner.md 4장 표).
@@ -234,13 +234,15 @@ function mainCases() {
     ['xmas — 서버 봇도 PNG 아니면 거절', 'up', 'xmas/c.webp', 10, 'image/webp', false, BOT],
     ['xmas — 사용자 지우기 거절', 'del', 'xmas/del.png', 0, '', false, USER],
     ['xmas — 서버 봇 지우기', 'del', 'xmas/del.png', 0, '', true, BOT],
-    // 옛 계정 원본(암호문) — 서버 봇만 한 객체 받기 · 목록 · 쓰기 · 지우기는 누구도(봇 쓰기도 규칙으로는 막는다 — 올리기는 gcloud)
+    // 옛 계정 원본(암호문) — 서버 봇만 한 객체 받기 · 목록 · 쓰기 · 지우기는 누구도(올리기는 규칙 밖에서)
     ['legacy — 로그인 없이 받기 거절', 'get', 'legacy/read.enc', 0, '', false, ANON],
     ['legacy — 사용자 받기 거절', 'get', 'legacy/read.enc', 0, '', false, USER],
     ['legacy — 서버 봇 받기', 'get', 'legacy/read.enc', 0, '', true, BOT],
     ['legacy — 서버 봇 목록 거절', 'list', 'legacy/', 0, '', false, BOT],
     ['legacy — 사용자 올리기 거절', 'up', 'legacy/u.enc', 10, 'application/octet-stream', false, USER],
     ['legacy — 서버 봇 올리기 거절', 'up', 'legacy/u.enc', 10, 'application/octet-stream', false, BOT],
+    ['legacy — 사용자 지우기 거절', 'del', 'legacy/read.enc', 0, '', false, USER],
+    ['legacy — 서버 봇 지우기 거절', 'del', 'legacy/read.enc', 0, '', false, BOT],
     ['규칙 없는 경로 — 올리기 거절', 'up', 'other/a.png', 10, 'image/png', false, USER],
     ['규칙 없는 경로 — 읽기 거절', 'list', 'other/', 0, '', false, USER],
   ];
