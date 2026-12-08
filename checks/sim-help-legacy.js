@@ -87,7 +87,9 @@ async function idScenario(src){
   {
     const p = boot(SRC);
     await p.check(' abcd1234 ', CLAIMABLE);
-    chk(p.calls[0].url === 'https://api.together-working.com/v2/legacy-claims/ABCD-1234' && p.els.code.value === 'ABCD-1234', '코드 정리 — 빈칸 빼고 대문자 · 줄 기호 넣어 GET');
+    const c0 = p.calls[0];
+    chk(c0.url === 'https://api.together-working.com/v2/legacy-claims/lookup' && c0.init.method === 'POST' && JSON.parse(c0.init.body).friendCode === 'ABCD-1234' && p.els.code.value === 'ABCD-1234', '코드 정리 — 빈칸 빼고 대문자 · 줄 기호 넣어 본문으로 POST(주소에 코드 없음)');
+    chk(p.calls.every((c) => !c.url.includes('ABCD')), '어떤 요청 주소에도 친구코드가 없다');
     chk(p.els.checkMsg.textContent === '친구코드만 있고 가입되지 않은 계정으로 확인되었습니다. 가입하시겠습니까?' && !p.els.claim.hidden, 'claimable — 정한 글 · 연결 칸이 열린다');
     chk(p.els.checkHint.textContent === '닉네임 <b>뽀</b> · 마지막 사용 2025년 8월', '  힌트 — 닉네임은 글자 그대로(textContent) · 달은 «2025년 8월»');
     chk(p.els.pwBtn.disabled && p.els.googleBtn.disabled, '  동의 전에는 두 버튼이 잠긴다');
@@ -106,6 +108,7 @@ async function idScenario(src){
 
   say('── 2. 비밀번호 연결 requestId · code 별 글');
   const real = await idScenario(SRC);
+  chk(real.p.calls.every((c) => !c.url.includes('ABCD') && !c.url.includes('WXYZ')), '두 코드로 확인 · 연결한 시나리오도 주소에 코드가 없다');
   chk(real.ids.every((id) => /^[A-Za-z0-9_-]{32}$/.test(id)), 'requestId 는 [A-Za-z0-9_-] 32자');
   chk(real.sameAfterNet, '네트워크 실패 뒤 — 같은 requestId');
   chk(real.sameAfter5xx, '5xx(code 가 있어도 · 없어도) 뒤 — 같은 requestId');
@@ -113,7 +116,7 @@ async function idScenario(src){
   chk(real.sameAfterRecheck, '같은 코드로 다시 확인한 뒤 — 같은 requestId');
   chk(real.newAfterOtherCode, '다른 코드로 확인한 뒤 — 새 requestId');
   chk(real.newAfter4xx, '4xx code(USER_LEGACY_LOGIN_TAKEN · INVITE_NOT_USABLE) 뒤 — 새 requestId');
-  chk(real.p.calls.filter((c) => c.init.method !== 'GET').every((c) => c.init.method === 'POST' && c.url === 'https://api.together-working.com/v2/users' && !('Authorization' in c.init.headers)), '  POST /v2/users · Authorization 머리 없음');
+  chk(real.p.calls.filter((c) => !c.url.endsWith('/v2/legacy-claims/lookup')).every((c) => c.init.method === 'POST' && c.url === 'https://api.together-working.com/v2/users' && !('Authorization' in c.init.headers)), '  POST /v2/users · Authorization 머리 없음');
   {
     const b = real.p.lastBody();
     chk(b.legacyFriendCode === 'WXYZ-0000' && b.legacyConsent === true && b.password === PW, '  본문 — legacyFriendCode · legacyConsent:true · password · requestId');
@@ -150,6 +153,14 @@ async function idScenario(src){
     await q.check('ABCD-1234', CLAIMABLE); q.consent();
     await q.google(err(409, 'USER_ALREADY_JOINED'));
     chk(q.fb.signOut === 1 && q.els.done.hidden && /이미 다른 계정에 가입/.test(q.els.claimMsg.textContent), '  실패해도 signOut · 정한 글');
+  }
+
+  say('── 4-0. 폼 입력칸에 name 이 없다(스크립트 전에 Enter 를 눌러도 코드 · 비밀번호가 주소로 가지 않게)');
+  {
+    const html = fs.readFileSync(FILE.replace(/legacy\.js$/, 'legacy.html'), 'utf8');
+    const named = (h) => (h.match(/<(input|select|textarea)\b[^>]*\bname\s*=/gi) || []).length;
+    chk(named(html) === 0, 'legacy.html 의 입력칸에 name 속성 0개');
+    chk(named(html.replace('id="code"', 'id="code" name="code"')) === 1, '  mutation test — name="code" 를 넣으면 빨강');
   }
 
   say('── 4. 비밀번호가 남지 않는다');

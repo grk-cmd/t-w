@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <title>예전 계정 찾기 · 투게더워킹 도움말</title>
 <!-- 친구코드로만 쓰고 로그인을 연결하지 않은 옛 계정을 되찾는 페이지(help.together-working.com/legacy).
-     서버 GET /v2/legacy-claims/{code} 로 확인하고, POST /v2/users 에 legacyFriendCode · legacyConsent 를 실어 로그인을 만든다.
+     서버 POST /v2/legacy-claims/lookup 본문 { friendCode } 로 확인하고, POST /v2/users 에 legacyFriendCode · legacyConsent 를 실어 로그인을 만든다.
      목차(toc.json)에 없는 따로 선 페이지(link · privacy 와 같음) · CSP 는 firebase.json help 칸의 /legacy 머리 · 동작은 /legacy.js -->
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/fonts/nanum-gothic.css">
@@ -28,7 +28,7 @@
 <form class="lc-form" id="checkForm" novalidate>
   <label class="lc-label" for="code">예전에 쓰던 친구코드</label>
   <div class="lc-row">
-    <input class="lc-in" id="code" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="ABCD-1234" required>
+    <input class="lc-in" id="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="ABCD-1234" required>
     <button class="lc-btn" id="checkBtn" type="submit">확인</button>
   </div>
   <p class="sub">영문 대문자 4자, 줄 기호, 영문 대문자나 숫자 4자예요.</p>
@@ -50,9 +50,9 @@
   <h3 id="s5">친구코드와 비밀번호로 만들기</h3>
   <form class="lc-form" id="pwForm" novalidate>
     <label class="lc-label" for="pw">비밀번호 (6자에서 128자)</label>
-    <input class="lc-in" id="pw" name="pw" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
+    <input class="lc-in" id="pw" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
     <label class="lc-label" for="pw2">비밀번호 다시 입력</label>
-    <input class="lc-in" id="pw2" name="pw2" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
+    <input class="lc-in" id="pw2" type="password" autocomplete="new-password" minlength="6" maxlength="128" required>
     <button class="lc-btn lc-wide" id="pwBtn" type="submit" disabled>비밀번호로 만들기</button>
   </form>
   <div class="lc-msg" id="claimMsg" role="status" aria-live="polite" hidden></div>
