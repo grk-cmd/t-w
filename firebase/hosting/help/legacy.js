@@ -1,5 +1,5 @@
 /* 예전 계정 찾기(/legacy): 친구코드로만 쓰던 옛 계정(서버가 «unclaimed» 로 미리 넣어 둠)에 로그인을 붙인다.
-   1) GET /v2/legacy-claims/{code} 로 상태 확인 2) 동의 체크 3) POST /v2/users 에 legacyFriendCode · legacyConsent 를 실어
+   1) POST /v2/legacy-claims/lookup 본문 { friendCode } 로 상태 확인(코드는 주소에 넣지 않는다 · 접근 기록) 2) 동의 체크 3) POST /v2/users 에 legacyFriendCode · legacyConsent 를 실어
    구글(ID 토큰) 또는 친구코드 + 비밀번호로 만든다. 분기는 서버 code 로만 한다(message 는 보지 않는다).
    글은 모두 textContent 로 넣는다(서버가 준 닉네임도). Firebase SDK 는 claimable 이 되거나 동의를 체크할 때 미리 받는다(사파리 팝업 차단) · 비밀번호 길은 SDK 없이 돈다. */
 
@@ -151,7 +151,11 @@ els.checkForm.addEventListener('submit', async (e) => {
   els.code.value = code;
   busy = true; refreshButtons();
   say(els.checkMsg, T.checking);
-  const r = await call('/v2/legacy-claims/' + encodeURIComponent(code), { method: 'GET', headers: { Accept: 'application/json' } });
+  const r = await call('/v2/legacy-claims/lookup', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ friendCode: code }),
+  });
   busy = false; refreshButtons();
   if(!r.ok){
     if(r.code === 'TOO_MANY_REQUESTS'){ say(els.checkMsg, T.tooMany, 'err'); lockFor(r.retryAfter); return; }
