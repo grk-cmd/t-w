@@ -10,7 +10,7 @@ import {
   type GroupInviteDraft,
 } from '@/entities/invite';
 import { useGrantInvitesPort, type RunOpts } from '../api';
-import type { InviteTarget } from './grantInvites';
+import type { InviteTarget, RevokeTarget } from './grantInvites';
 
 export function useGrantInvites(uid: string) {
   const port = useGrantInvitesPort();
@@ -58,7 +58,7 @@ export function useGrantInvitesAll() {
 
 export function useRevokeInvites() {
   const port = useGrantInvitesPort();
-  return useInviteBatch(({ target }: { target: InviteTarget }, opts) => port.revoke(target, opts));
+  return useInviteBatch(({ target }: { target: RevokeTarget }, opts) => port.revoke(target, opts));
 }
 
 /** 만든 코드는 실패해도 남도록 codes 에 하나씩 쌓는다. */

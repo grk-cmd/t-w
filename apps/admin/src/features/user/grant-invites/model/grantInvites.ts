@@ -1,4 +1,5 @@
 import type { AddInvitesResult } from '@/entities/invite';
+import { kstLocalToInstant, kstMinuteLabel } from '@/shared/lib';
 
 /** 한 사람 지급의 결과 — 지급한 뒤 남은 장수, 또는 못 준 까닭. */
 export type GrantInvitesResult = { ok: true; after: number } | Extract<AddInvitesResult, { ok: false }>;
@@ -29,6 +30,26 @@ export type GrantScope = 'selected' | 'all';
 /** 지급 · 회수의 대상 — 전체이거나 고른 사람들(사용자코드). */
 export type InviteTarget = { kind: 'all' } | { kind: 'picked'; uids: string[] };
 
+/** 회수 대상 — 전체는 `joinedSince`(UTC 순간 `…Z`)가 있으면 그 시각 이후(같은 시각 포함) 가입자만. */
+export type RevokeTarget = { kind: 'all'; joinedSince?: string } | { kind: 'picked'; uids: string[] };
+
+/**
+ * «전체 회수» 시각 칸의 처음 값(서울 시각) — 0.13 전환 시각. 전환 뒤 가입자의 초대권을 이 시각 기준으로 손으로 한 번 거뒀고,
+ * 같은 회수를 단추로 다시 할 수 있게 미리 채운다. 칸을 비우면 전체 회수.
+ */
+export const REVOKE_SINCE_DEFAULT = '2026-11-21T20:00';
+
+/**
+ * «전체 회수» 대상 — 시각 칸(서울 시각 `datetime-local` 값)이 비면 전체, 맞는 값이면 그 뒤 가입자만.
+ * 틀린 값이면 null — 화면이 회수를 막아 아무것도 보내지 않는다.
+ */
+export function revokeAllTarget(sinceInput: string): RevokeTarget | null {
+  const local = sinceInput.trim();
+  if (!local) return { kind: 'all' };
+  const joinedSince = kstLocalToInstant(local);
+  return joinedSince === null ? null : { kind: 'all', joinedSince };
+}
+
 export interface BatchOpts {
   onProgress?: (done: number, total: number) => void;
   shouldStop?: () => boolean;
@@ -53,8 +74,12 @@ export function grantAllLabel(total: number | null, count: number, running: bool
   return total === null ? '대상 수 못 읽음' : `${total}명에게 ${count}장씩 지급`;
 }
 
-/** «전체 회수» 확인 단추 글자 — 대상 수를 못 읽었으면(null) 0명으로 보이지 않게 한다. */
-export function revokeAllLabel(total: number | null, running: boolean): string {
+/**
+ * «전체 회수» 확인 단추 글자 — 대상 수를 못 읽었으면(null) 0명으로 보이지 않게 한다.
+ * 가입 시각(`joinedSince`)을 골랐으면 대상 수는 서버가 세므로 수 대신 시각을 적는다.
+ */
+export function revokeAllLabel(total: number | null, running: boolean, joinedSince?: string): string {
   if (running) return '회수 중…';
-  return total === null ? '대상 수 못 읽음' : `${total}명 초대권 0장으로`;
+  if (total === null) return '대상 수 못 읽음';
+  return joinedSince ? `${kstMinuteLabel(joinedSince)} 이후 가입자 0장으로` : `${total}명 초대권 0장으로`;
 }

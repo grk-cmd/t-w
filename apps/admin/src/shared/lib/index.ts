@@ -23,7 +23,15 @@ export {
   useSelection,
   type Selection,
 } from './selection';
-export { DAY_MS, kstDateKey, kstDayStart, lastDateKeys, offsetFromServerToday } from './kstDate';
+export {
+  DAY_MS,
+  kstDateKey,
+  kstDayStart,
+  kstLocalToInstant,
+  kstMinuteLabel,
+  lastDateKeys,
+  offsetFromServerToday,
+} from './kstDate';
 export {
   hasUnsavedInput,
   isBackdropPress,
