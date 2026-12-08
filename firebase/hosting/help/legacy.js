@@ -48,6 +48,8 @@ const CLAIM_ERRORS = {
   USER_WEAK_PASSWORD: T.weak,
   USER_WITHDRAWAL_PENDING: '이 로그인은 탈퇴 정리 중이에요. 잠시 뒤 다시 해 주세요.',
   USER_SIGNUP_CLOSED_TODAY: '오늘 가입 자리가 다 찼어요. 내일 다시 해 주세요.',
+  INVITE_NOT_USABLE: '지금은 가입 자리가 다 찼어요. 나중에 다시 해 주세요.',
+  USER_LEGACY_CLAIM_IN_PROGRESS: '연결을 처리하는 중이에요. 잠시 뒤 다시 해 주세요.',
   TOO_MANY_REQUESTS: T.tooMany,
 };
 
@@ -75,13 +77,19 @@ function newRequestId(){
   return s;
 }
 
+/* 이 답으로 그 시도가 끝났나. 서버가 4xx code 로 거절했을 때만 끝 · 다음은 새 requestId.
+   네트워크 · 5xx(INTERNAL_ERROR · DB_BUSY 처럼 code 가 있어도) · 처리 중(USER_LEGACY_CLAIM_IN_PROGRESS)은 결과를 모르니 같은 requestId 로 다시 한다 */
+function attemptSettled(r){
+  return !!r.code && r.status < 500 && r.code !== 'USER_LEGACY_CLAIM_IN_PROGRESS';
+}
+
 /* 서버 답 읽기 → { ok:true, data } | { ok:false, code, retryAfter } | { ok:false, code:null }(네트워크 · 모양 모름) */
 async function call(path, init){
   let res;
-  try{ res = await fetch(API + path, init); }catch(_){ return { ok: false, code: null }; }
+  try{ res = await fetch(API + path, init); }catch(_){ return { ok: false, code: null, retryAfter: null, status: 0 }; }
   let body = null;
   try{ body = await res.json(); }catch(_){ body = null; }
-  if(body && body.success === true && res.ok) return { ok: true, data: body.data };
+  if(body && body.success === true && res.ok) return { ok: true, data: body.data, status: res.status };
   const ra = Number(res.headers.get('Retry-After'));
   const retryAfter = Number.isFinite(ra) && ra > 0 ? Math.min(ra, RETRY_AFTER_MAX_SEC) : null;
   const code = body && body.success === false && typeof body.code === 'string' ? body.code : (res.status === 429 ? 'TOO_MANY_REQUESTS' : null);
@@ -131,7 +139,7 @@ function resetClaim(){
 }
 
 els.code.addEventListener('input', () => { if(checkedCode) { resetClaim(); say(els.checkMsg, ''); } });
-els.consent.addEventListener('change', refreshButtons);
+els.consent.addEventListener('change', () => { refreshButtons(); if(els.consent.checked) preloadGoogle(); });
 
 els.checkForm.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -161,6 +169,7 @@ els.checkForm.addEventListener('submit', async (e) => {
     els.checkHint.hidden = !hint.length;
     els.claim.hidden = false;
     refreshButtons();
+    preloadGoogle();
     return;
   }
   if(st === 'has_account' || st === 'not_found' || st === 'claimed'){ say(els.checkMsg, T[st], 'err'); return; }
@@ -207,22 +216,26 @@ els.pwForm.addEventListener('submit', async (e) => {
   });
   busy = false; refreshButtons();
   if(r.ok){ pending = null; els.pw.value = ''; els.pw2.value = ''; finish(T.donePw(code)); return; }
-  /* 서버가 code 로 답했으면 그 시도는 끝난 것: 다음은 새 시도. 결과를 모르면(네트워크 · 5xx) 같은 requestId 로 다시 한다 */
-  if(r.code) pending = null;
+  if(attemptSettled(r)) pending = null;
   showClaimError(r);
 });
 
-/* SDK · auth 는 처음 누를 때 한 번 만든다(initializeAuth 는 두 번 부르면 던진다) */
+/* SDK · auth 는 한 번만 만든다(initializeAuth 는 두 번 부르면 던진다). 실패하면 다음 부름이 다시 받는다.
+   claimable · 동의 체크 때 미리 받아 둔다: 누른 순간 받으면 사파리가 팝업을 사용자 동작 밖으로 보고 막는다 */
 let google = null;
-async function loadGoogle(){
+function loadGoogle(){
   if(google) return google;
-  const [appMod, authMod] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js')]);
-  const app = appMod.initializeApp(FIREBASE_CONFIG);
-  /* 세션을 이 브라우저에 남기지 않는다(메모리만): 로그인은 앱에서 한다 */
-  const auth = authMod.initializeAuth(app, { persistence: authMod.inMemoryPersistence, popupRedirectResolver: authMod.browserPopupRedirectResolver });
-  google = { auth, fb: authMod };
+  google = Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js')]).then(([appMod, authMod]) => {
+    const app = appMod.initializeApp(FIREBASE_CONFIG);
+    /* 세션을 이 브라우저에 남기지 않는다(메모리만): 로그인은 앱에서 한다 */
+    const auth = authMod.initializeAuth(app, { persistence: authMod.inMemoryPersistence, popupRedirectResolver: authMod.browserPopupRedirectResolver });
+    return { auth, fb: authMod };
+  });
+  google.catch(() => { google = null; });
   return google;
 }
+/* 미리 받기: 실패는 누를 때 loadGoogle 이 다시 받고 그 실패를 화면에 보인다 */
+function preloadGoogle(){ loadGoogle().catch(() => {}); }
 
 els.googleBtn.addEventListener('click', async () => {
   if(locked() || !ready()) return;
