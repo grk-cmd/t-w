@@ -153,3 +153,33 @@ const RELEASES = [
     prerelease: false,
   },
 ];
+
+// 설정은 기능별 구역 — Firebase 판에는 정수 설정 목록 · 하루 한도가 없어 «친구 · 선물 · 방명록» · «집중 · 일정» 구역이 없다.
+test('설정 구역 — 기능별 순서 · 빈 구역은 숨김 · 목차를 누르면 그 구역으로', async ({ page, seed }) => {
+  await seed();
+  await openMenu(page, 'settings');
+  const toc = page.getByRole('navigation', { name: '설정 목차' });
+  await expect(toc.getByRole('button')).toHaveText([
+    '🚪 방',
+    '✉️ 가입 · 초대',
+    '🐞 제보',
+    '📱 앱',
+    '🛠️ 서버 운영',
+  ]);
+  await expect(page.getByRole('heading', { name: '🎁 친구 · 선물 · 방명록' })).toHaveCount(0);
+
+  // 카드가 제 구역 안에 있다.
+  const room = page.getByRole('region', { name: '🚪 방' });
+  await expect(room.getByRole('heading', { name: '방 입장 최소 버전' })).toBeVisible();
+  await expect(room.getByRole('heading', { name: '방 서버 타이밍' })).toBeVisible();
+  await expect(room.getByRole('heading', { name: '방 서버 프레임 상한' })).toBeVisible();
+  const app = page.getByRole('region', { name: '📱 앱' });
+  await expect(app.getByRole('heading', { name: '앱 최소 버전' })).toBeVisible();
+  await expect(app.getByRole('heading', { name: '게임 설정' })).toBeVisible();
+  const signup = page.getByRole('region', { name: '✉️ 가입 · 초대' });
+  await expect(signup.getByRole('link', { name: '✉️ 초대장' })).toHaveAttribute('href', '#/invites');
+
+  const ops = page.getByRole('region', { name: '🛠️ 서버 운영' });
+  await toc.getByRole('button', { name: '🛠️ 서버 운영' }).click();
+  await expect(ops.getByRole('heading', { name: '서버 운영 설정' })).toBeInViewport();
+});

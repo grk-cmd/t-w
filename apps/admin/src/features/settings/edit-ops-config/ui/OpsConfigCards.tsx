@@ -7,7 +7,9 @@ import {
   useLogLevels,
   useOpsConfigPort,
   type LogLevel,
+  sectionOfKey,
   type LogTarget,
+  type SettingSection,
 } from '@/entities/server/ops-config';
 import { useEnv, withProdMark } from '@/shared/api';
 import { errorMessage } from '@/shared/lib';
@@ -173,40 +175,53 @@ export function ApiOpsCard() {
   );
 }
 
-/** 방 서버가 읽는 칸 — 프레임 상한 · 타이밍(config/roomServer/{frame,timing}). 키 없이 공개 읽기. */
-export function RoomServerTuningCard() {
+/** 방 서버가 읽는 한 프레임 크기 상한(config/roomServer/frame · 서버 키 room.frame). */
+export function RoomFrameCard() {
   const { groups } = useOpsConfigPort();
   return (
     <section className="card">
-      <h2>방 서버 상한 · 타이밍</h2>
+      <h2>방 서버 프레임 상한</h2>
       <IntGroupForm
         title="방 서버 프레임 상한"
         group={groups.roomFrame}
         action="roomServer.frame"
         apply="방 서버가 다음에 설정을 읽은 뒤 프레임부터"
-      />
-      <IntGroupForm
-        title="방 서버 타이밍"
-        group={groups.roomTiming}
-        action="roomServer.timing"
-        apply="방 서버가 다음에 설정을 읽은 뒤 바퀴부터(되살리기 창은 다음 재시작부터)"
+        showTitle={false}
       />
     </section>
   );
 }
 
-/** 하루 한도 — 가입 · 웹박수 · 선물, 그리고 개인 초대 가입 상한(전체 수). 서버 설정 키가 있는 API 판에만 보인다(Firebase 판은 묶음이 null). */
-export function DailyLimitsCard() {
+/** 방 서버가 읽는 타이밍(config/roomServer/timing · 서버 키 room.timing). */
+export function RoomTimingCard() {
   const { groups } = useOpsConfigPort();
-  if (!groups.dailyLimits) return null;
+  return (
+    <section className="card">
+      <h2>방 서버 타이밍</h2>
+      <IntGroupForm
+        title="방 서버 타이밍"
+        group={groups.roomTiming}
+        action="roomServer.timing"
+        apply="방 서버가 다음에 설정을 읽은 뒤 바퀴부터(되살리기 창은 다음 재시작부터)"
+        showTitle={false}
+      />
+    </section>
+  );
+}
+
+/**
+ * 하루 한도 중 이 구역에 놓인 키(가입 → 가입 · 초대, 웹박수 · 선물 → 친구 · 선물 · 방명록).
+ * 키 하나 = 저장 한 번. 서버 설정 키가 있는 API 판에만 보인다(Firebase 판은 묶음이 null).
+ */
+export function DailyLimitsCard({ section }: { section: SettingSection }) {
+  const { groups } = useOpsConfigPort();
+  const shown = groups.dailyLimits?.filter((g) => sectionOfKey(g.path) === section) ?? [];
+  if (!shown.length) return null;
   return (
     <section className="card">
       <h2>하루 한도</h2>
-      <p className="soft">
-        앱이 하루에 받는 가입 · 웹박수 · 선물 횟수예요. 서버를 다시 띄우지 않고 바뀌어요.
-      </p>
-      {/* 키 하나 = 저장 한 번 — 칸마다 따로 읽고 따로 저장한다. */}
-      {groups.dailyLimits.map((group) => (
+      <p className="soft">앱이 하루에 받는 횟수예요. 서버를 다시 띄우지 않고 바뀌어요.</p>
+      {shown.map((group) => (
         <IntGroupForm
           key={group.path}
           title={group.fields[0].label}
@@ -215,20 +230,29 @@ export function DailyLimitsCard() {
           apply="다음 요청부터"
         />
       ))}
-      {groups.personalSignupMax && (
-        <>
-          <p className="soft">
-            개인 초대 가입 상한은 하루가 아니라 전체 수예요. 다 차면 개인 초대장 만들기와 그 초대장으로 가입이
-            막혀요(지금 수는 ✉️ 초대장 화면).
-          </p>
-          <IntGroupForm
-            title={groups.personalSignupMax.fields[0].label}
-            group={groups.personalSignupMax}
-            action="settings.apiCache" // API 판은 서버가 기록을 남겨 이 값을 쓰지 않는다
-            apply="다음 요청부터"
-          />
-        </>
-      )}
+    </section>
+  );
+}
+
+/** 개인 초대 가입 상한(하루가 아닌 전체 수) — API 판에만 있다(Firebase 판은 묶음이 null). */
+export function PersonalSignupMaxCard() {
+  const { groups } = useOpsConfigPort();
+  const group = groups.personalSignupMax;
+  if (!group) return null;
+  return (
+    <section className="card">
+      <h2>{group.fields[0].label}</h2>
+      <p className="soft">
+        개인 초대 가입 상한은 하루가 아니라 전체 수예요. 다 차면 개인 초대장 만들기와 그 초대장으로 가입이
+        막혀요(지금 수는 ✉️ 초대장 화면).
+      </p>
+      <IntGroupForm
+        title={group.fields[0].label}
+        group={group}
+        action="settings.apiCache" // API 판은 서버가 기록을 남겨 이 값을 쓰지 않는다
+        apply="다음 요청부터"
+        showTitle={false}
+      />
     </section>
   );
 }

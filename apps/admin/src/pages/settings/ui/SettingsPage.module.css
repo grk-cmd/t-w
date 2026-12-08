@@ -36,3 +36,43 @@
 .wide {
   grid-column: 1 / -1;
 }
+
+/* 기능별 구역 — 구역 제목은 카드 제목(15px)보다 한 단계 크게, 구역 사이는 넓게. */
+.section {
+  margin-top: 22px;
+  scroll-margin-top: 12px;
+}
+
+.sectionTitle {
+  margin: 0 0 10px;
+  padding-bottom: 6px;
+  font-size: 17px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* 목차 — 구역으로 스크롤하는 버튼. 좁은 화면에서는 줄을 바꿔 다음 줄로 넘긴다. */
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.toc button {
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.toc button:hover {
+  border-color: var(--accent);
+}
+
+/* 다른 화면 · 탭을 가리키는 한 줄 — 카드 아래 간격(14px)에 맞춘다. */
+.pointer {
+  margin: 0 0 14px;
+}

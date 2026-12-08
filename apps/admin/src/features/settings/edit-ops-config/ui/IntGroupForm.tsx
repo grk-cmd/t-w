@@ -13,10 +13,12 @@ interface Props {
   action: AuditAction;
   /** 저장 뒤 언제 적용되는지 — 확인 창 · 안내에 쓴다. */
   apply: string;
+  /** 카드 제목이 이미 같은 이름일 때 false — 칸 위 제목만 숨긴다(확인 창 · 기록에는 title 을 그대로 쓴다). */
+  showTitle?: boolean;
 }
 
 /** 한 노드 아래 정수 칸 묶음 — 손댄 칸만 쓴다 · 빈 칸은 지움(서버 기본값). */
-export function IntGroupForm({ title, group, action, apply }: Props) {
+export function IntGroupForm({ title, group, action, apply, showTitle = true }: Props) {
   const env = useEnv();
   const { data: from, error, isPending } = useIntGroup(group);
   const saved = from?.value ?? {};
@@ -46,7 +48,7 @@ export function IntGroupForm({ title, group, action, apply }: Props) {
   if (error) return <p className="msg err">{errorMessage(error, '불러오기 실패')}</p>;
   return (
     <form onSubmit={submit}>
-      <h3 className={styles.sub}>{title}</h3>
+      {showTitle && <h3 className={styles.sub}>{title}</h3>}
       {group.fields.map((f) => (
         <div key={f.key} className={styles.row}>
           <label htmlFor={id(f.key)} className={styles.label}>
