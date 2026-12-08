@@ -13,7 +13,7 @@ import {
   type GroupInviteDraft,
 } from '@/entities/invite';
 import { listFriendCodes } from '@/entities/user';
-import { auditAfter, withAudit, type Db } from '@/shared/api';
+import { auditAfter, PortError, withAudit, type Db } from '@/shared/api';
 import {
   uniqueUserIds,
   type BatchOpts,
@@ -213,6 +213,9 @@ export function createFirebaseGrantInvitesPort(db: Db, client: QueryClient): Gra
       return grantInvitesAll(db, uids, count, { ...opts, scope: target.kind === 'all' ? 'all' : 'selected' });
     },
     async revoke(target, opts = {}) {
+      // 가입 시각은 서버가 가진 값이라 Firebase 판은 고를 수 없다 — 전체로 넓혀 거두지 않게 막는다.
+      if (target.kind === 'all' && target.joinedSince)
+        throw new PortError('invalid', 'Firebase 판은 가입 시각으로 골라 회수할 수 없어요');
       const uids = target.kind === 'all' ? await loadAllUserIds(db, client) : target.uids;
       opts.onProgress?.(0, uids.length);
       return revokeInvitesAll(db, uids, { ...opts, scope: target.kind === 'all' ? 'all' : 'selected' });

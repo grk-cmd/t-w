@@ -5,6 +5,7 @@ import type {
   GrantInvitesResult,
   InviteTarget,
   RevokeAllResult,
+  RevokeTarget,
 } from '../model/grantInvites';
 
 /** 진행 알림 · 멈춤 — `scope` 는 Firebase 판 기록 칸이라 포트 밖에서는 받지 않는다. */
@@ -17,8 +18,8 @@ export interface GrantInvitesPort {
   /** «전체» 대상 수. Firebase 판은 friendCodes 를 읽어 세고, API 판은 서버의 사용자 통계 total 을 읽는다. 못 읽으면 던진다. */
   countAll(): Promise<number>;
   grant(target: InviteTarget, count: number, opts?: RunOpts): Promise<GrantAllResult>;
-  /** 남은 초대권을 0 장으로(마이너스는 그대로). */
-  revoke(target: InviteTarget, opts?: RunOpts): Promise<RevokeAllResult>;
+  /** 남은 초대권을 0 장으로(마이너스는 그대로). 가입 시각으로 고르기(`joinedSince`)는 API 판만 — Firebase 판은 `invalid` 로 던진다. */
+  revoke(target: RevokeTarget, opts?: RunOpts): Promise<RevokeAllResult>;
   /** 한 명짜리 코드 n 개 — 만든 대로 `onCode` 로 알린다. */
   createCodes(n: number, onCode?: (code: string) => void): Promise<string[]>;
   /** 여러 명 코드 하나. */

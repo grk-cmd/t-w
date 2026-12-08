@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { grantInvites, grantInvitesAll, revokeInvitesAll } from '@/features/user/grant-invites/api/firebase';
+import { QueryClient } from '@tanstack/react-query';
+import {
+  createFirebaseGrantInvitesPort,
+  grantInvites,
+  grantInvitesAll,
+  revokeInvitesAll,
+} from '@/features/user/grant-invites/api/firebase';
+import { isPortError } from '@/shared/api';
 import { uniqueUserIds } from '@/features/user/grant-invites';
-import { grantAllLabel, revokeAllLabel } from '@/features/user/grant-invites/model/grantInvites';
+import {
+  grantAllLabel,
+  REVOKE_SINCE_DEFAULT,
+  revokeAllLabel,
+  revokeAllTarget,
+} from '@/features/user/grant-invites/model/grantInvites';
+import { kstLocalToInstant, kstMinuteLabel } from '@/shared/lib';
 import { fakeDb, withoutAudits } from '../shared/fakeDb';
 
 const left = (uid: string) => `users/${uid}/invite/invitesLeft`;
@@ -157,5 +170,47 @@ describe('전체 지급 · 회수 확인 단추 글자', () => {
     expect(revokeAllLabel(7, false)).toBe('7명 초대권 0장으로');
     expect(grantAllLabel(null, 2, true)).toBe('지급 중…');
     expect(revokeAllLabel(7, true)).toBe('회수 중…');
+  });
+});
+
+describe('전체 회수 — 이 시각 이후 가입자만', () => {
+  it('칸의 값은 PC 시간대와 상관없이 서울 시각 — UTC 순간(…Z)으로 바꾼다', () => {
+    expect(kstLocalToInstant('2026-11-21T20:00')).toBe('2026-11-21T11:00:00Z');
+    expect(kstLocalToInstant('2026-11-22T08:30:15')).toBe('2026-11-21T23:30:15Z');
+    expect(kstLocalToInstant('2026-01-01T03:00')).toBe('2025-12-31T18:00:00Z');
+    expect(kstMinuteLabel('2026-11-21T11:00:00Z')).toBe('2026-11-21 20:00 KST');
+  });
+
+  it('틀린 값 · 없는 날짜는 null', () => {
+    for (const bad of ['2026-11-21', '2026-11-21 20:00', '2026-02-30T10:00', '2026-11-21T25:00', 'abc'])
+      expect(kstLocalToInstant(bad)).toBeNull();
+  });
+
+  it('처음 값은 0.13 전환 시각 — 그 뒤 가입자만', () => {
+    expect(revokeAllTarget(REVOKE_SINCE_DEFAULT)).toEqual({
+      kind: 'all',
+      joinedSince: '2026-11-21T11:00:00Z',
+    });
+  });
+
+  it('Firebase 판은 가입 시각을 몰라 joinedSince 가 오면 아무것도 쓰지 않고 invalid 로 던진다', async () => {
+    const { db, writes } = fakeDb({ friendCodes: { C1: { userId: 'a' } }, [left('a')]: 3 });
+    const port = createFirebaseGrantInvitesPort(db, new QueryClient());
+    const e = await port
+      .revoke({ kind: 'all', joinedSince: '2026-11-21T11:00:00Z' })
+      .catch((x: unknown) => x);
+    expect(isPortError(e, 'invalid')).toBe(true);
+    expect(writes).toEqual([]);
+  });
+
+  it('비우면 전체 · 틀린 값이면 null(아무것도 보내지 않음)', () => {
+    expect(revokeAllTarget('')).toEqual({ kind: 'all' });
+    expect(revokeAllTarget('  ')).toEqual({ kind: 'all' });
+    expect(revokeAllTarget('2026-02-30T10:00')).toBeNull();
+  });
+
+  it('확인 단추는 시각을 골랐으면 수 대신 서울 시각을 적는다', () => {
+    expect(revokeAllLabel(7, false, '2026-11-21T11:00:00Z')).toBe('2026-11-21 20:00 KST 이후 가입자 0장으로');
+    expect(revokeAllLabel(null, false, '2026-11-21T11:00:00Z')).toBe('대상 수 못 읽음');
   });
 });

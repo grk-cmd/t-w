@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { useEnv, withProdMark } from '@/shared/api';
-import { errorMessage } from '@/shared/lib';
-import { revokeAllLabel, type GrantScope } from '../model/grantInvites';
+import { errorMessage, kstMinuteLabel } from '@/shared/lib';
+import {
+  REVOKE_SINCE_DEFAULT,
+  revokeAllLabel,
+  revokeAllTarget,
+  type GrantScope,
+  type RevokeTarget,
+} from '../model/grantInvites';
 import { useCountAllTargets, useRevokeInvites } from '../model/useGrantInvites';
 import { InviteDialog } from './InviteDialog';
 import styles from './InviteDialog.module.css';
@@ -29,9 +35,19 @@ function RevokeInvitesButton({ scope, uids, countAll, onDone }: Props) {
   const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<unknown>(null);
+  // 전체 회수의 «이 시각 이후 가입자만» 칸(서울 시각) — 비우면 전체. 틀린 값이면 target 이 null 이라 단추를 막는다.
+  const [since, setSince] = useState(REVOKE_SINCE_DEFAULT);
+  const sinceTarget = revokeAllTarget(since);
+  // 창을 연 순간의 전체 회수 대상 — 창이 떠 있는 동안 칸이 바뀌어도 확인한 대로 보낸다.
+  const [allTarget, setAllTarget] = useState<RevokeTarget>({ kind: 'all' });
   const all = scope === 'all';
+  const joinedSince = all && allTarget.kind === 'all' ? allTarget.joinedSince : undefined;
 
   const show = async () => {
+    if (all) {
+      if (!sinceTarget) return;
+      setAllTarget(sinceTarget);
+    }
     setTyped('');
     revoke.reset();
     setLoadError(null);
@@ -63,23 +79,50 @@ function RevokeInvitesButton({ scope, uids, countAll, onDone }: Props) {
 
   return (
     <>
+      {all && (
+        <label className="soft">
+          <small>이 시각 이후 가입자만(KST · 비우면 전체) </small>
+          <input
+            type="datetime-local"
+            value={since}
+            disabled={loading || running}
+            onChange={(e) => setSince(e.target.value)}
+          />
+        </label>
+      )}
       <button
         type="button"
         className={all ? 'btn danger' : 'btn'}
-        disabled={loading || (!countAll && !uids.length)}
+        disabled={loading || (!countAll && !uids.length) || (all && !sinceTarget)}
         onClick={() => void show()}
       >
         {all ? (loading ? '대상 읽는 중…' : '전체 초대권 회수') : `선택 초대권 회수 (${uids.length})`}
       </button>
       <InviteDialog
         open={open}
-        title={withProdMark(env, all ? '전체 사용자 초대권 회수' : `선택한 ${total}명 초대권 회수`)}
+        title={withProdMark(
+          env,
+          joinedSince
+            ? '가입 시각 이후 사용자 초대권 회수'
+            : all
+              ? '전체 사용자 초대권 회수'
+              : `선택한 ${total}명 초대권 회수`,
+        )}
         locked={running}
         onClose={close}
       >
-        <p>
-          대상 <b>{total === null ? '못 읽음' : `${total}명`}</b>의 남은 초대권을 <b>0장</b>으로 바꿔요.
-        </p>
+        {joinedSince ? (
+          <p>
+            <b>{kstMinuteLabel(joinedSince)} 이후</b> 가입자의 남은 초대권을 <b>0장</b>으로 바꿔요. 그 전에
+            가입한 사람은 그대로예요(가입자 전체 {total === null ? '못 읽음' : `${total}명`} 중 서버가
+            골라요).
+          </p>
+        ) : (
+          <p>
+            {all && <b>가입 시각을 고르지 않아 전체 회수예요. </b>}
+            대상 <b>{total === null ? '못 읽음' : `${total}명`}</b>의 남은 초대권을 <b>0장</b>으로 바꿔요.
+          </p>
+        )}
         <ul className={styles.rules}>
           <li>
             <span className="soft">1장 이상</span>0장으로
@@ -122,7 +165,7 @@ function RevokeInvitesButton({ scope, uids, countAll, onDone }: Props) {
         {r && (
           <p className="msg">
             {r.stopped ? '멈춤 · ' : '완료 · '}
-            {r.revoked}명에게서 {r.taken}장 회수 · {r.skipped}명 건너뜀
+            대상 {r.total}명 중 {r.revoked}명에게서 {r.taken}장 회수 · {r.skipped}명 건너뜀
             {r.failed ? ` · ${r.failed}명 실패` : ''}
           </p>
         )}
@@ -143,11 +186,9 @@ function RevokeInvitesButton({ scope, uids, countAll, onDone }: Props) {
               type="button"
               className={`btn ${styles.dangerFill}`}
               disabled={!ready}
-              onClick={() =>
-                revoke.mutate({ target: all ? { kind: 'all' } : { kind: 'picked', uids: targets } })
-              }
+              onClick={() => revoke.mutate({ target: all ? allTarget : { kind: 'picked', uids: targets } })}
             >
-              {revokeAllLabel(total, running)}
+              {revokeAllLabel(total, running, joinedSince)}
             </button>
           )}
         </div>

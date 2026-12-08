@@ -1,5 +1,6 @@
 // API 판 — 한 사람 · 전체: `POST /v2/admin/invite-quotas/grants { requestId, target(사용자코드 | "all"), n }`,
-// 고른 사람들(≤100): `{ requestId, targets, n }` → 줄마다 `{ id, ok, code?, left? }`. 회수는 `POST …/revocations { target | targets }`(요청 번호 없음).
+// 고른 사람들(≤100): `{ requestId, targets, n }` → 줄마다 `{ id, ok, code?, left? }`. 회수는 `POST …/revocations { target | targets, joinedSince? }`(요청 번호 없음 ·
+// joinedSince 는 UTC 순간 `…Z` — 그 시각 이후(같은 시각 포함) 가입자만 0 장으로).
 // 결과의 대상 수 · 건너뛴 수 · 거둔 장 수는 서버가 센 `targeted` · `skipped` · `taken` 을 그대로 쓴다(웹이 줄을 세지 않는다).
 // 한 명짜리 코드 n 개: `POST /v2/admin/invites { requestId, maxUses: 1, count: n }` → `{ code, codes }`. 여러 명 코드: 같은 길에 `{ requestId, maxUses, expiresAt?, memo? }`,
 // 중지 · 다시 열기: `PATCH /v2/admin/invites/{code} { version, paused }` — 번호는 목록이 읽은 줄에 실려 오고 그 사이 다른 관리자가 고쳤으면 409 → `conflict`.
@@ -24,8 +25,8 @@ import { BULK_SEND_MAX, chunks, createPayloadRequestId } from '@/shared/lib';
 import type {
   GrantAllResult,
   GrantInvitesResult,
-  InviteTarget,
   RevokeAllResult,
+  RevokeTarget,
 } from '../model/grantInvites';
 import type { GrantInvitesPort, RunOpts } from './port';
 
@@ -188,12 +189,15 @@ function build(api: Api | null): GrantInvitesPort {
       return result;
     },
 
-    async revoke(target: InviteTarget, opts: RunOpts = {}) {
+    async revoke(target: RevokeTarget, opts: RunOpts = {}) {
       if (target.kind === 'all') {
+        const body = target.joinedSince
+          ? { target: 'all', joinedSince: target.joinedSince }
+          : { target: 'all' };
         const r = toChanged(
           await portCall(
             api,
-            (a) => a.send<unknown>('POST', `${QUOTAS}/revocations`, { body: { target: 'all' } }),
+            (a) => a.send<unknown>('POST', `${QUOTAS}/revocations`, { body }),
             '전체 회수를 하지 못했어요',
           ),
         );
