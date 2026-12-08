@@ -23,13 +23,13 @@ export interface IntSetting {
   version: number;
 }
 
-/** 키 이름표: 정수 하나짜리 키는 `unit`, field 가 여럿인 키는 `fields`(field 이름 → [이름표, 단위]). */
 /**
  * 기본값과 다른 field 가 있나. 서버 `value` 는 늘 지금 먹는 값이라 «저장한 값이 있나» 는 알 수 없다.
  * 화면은 기본값과 견줘 «기본값과 다름 / 기본값 그대로» 를 보이고, 되돌리기도 다를 때만 연다.
  */
 export const differsFromDefault = (s: IntSetting): boolean => s.fields.some((f) => f.value !== f.def);
 
+/** 키 이름표: 정수 하나짜리 키는 `unit`, field 가 여럿인 키는 `fields`(field 이름 → [이름표, 단위]). */
 export interface IntKeyLabel {
   label: string;
   unit?: string;
