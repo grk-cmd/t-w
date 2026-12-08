@@ -567,7 +567,7 @@ describe('릴리스 반영 — API 판', () => {
 
   it('틀 읽기 — 서버 value 가 null 이면 저장 없음, 값이 있으면(기본 문구와 같아도) 저장된 틀 · 번호를 싣는다', async () => {
     const row = (value: unknown) => [
-      { key: 'bug.releaseAnswerTemplate', value, default: '기본 문구', version: 7 },
+      { key: 'bug.releaseAnswerTemplate', value, default: '기본 문구', version: 7, appliesOn: 'now' },
     ];
     // 저장한 값이 기본 문구와 같아도 «저장됨» — 서버 value 가 null 인지로만 가른다
     const same = fakeApiOf({ 'GET /v2/admin/config': () => row('기본 문구') });
@@ -593,12 +593,14 @@ describe('릴리스 반영 — API 판', () => {
         value: 'x',
         default: 'd',
         version: 8,
+        appliesOn: 'now',
       }),
       'DELETE /v2/admin/config/bug.releaseAnswerTemplate': () => ({
         key: 'bug.releaseAnswerTemplate',
         value: null,
         default: 'd',
         version: 9,
+        appliesOn: 'now',
       }),
     });
     const port = createServerApplyReleasePort(s.api);

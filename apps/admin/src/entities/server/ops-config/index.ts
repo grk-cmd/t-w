@@ -1,5 +1,18 @@
-export { useCorsOrigins, useIntGroup, useLogLevels, useMaintenance, useRefreshOpsConfig } from './api/hooks';
-export { useOpsConfigPort, type MaintenanceControl, type OpsConfigPort, type OpsGroups } from './api/index';
+export {
+  useCorsOrigins,
+  useIntGroup,
+  useIntSettings,
+  useLogLevels,
+  useMaintenance,
+  useRefreshOpsConfig,
+} from './api/hooks';
+export {
+  useOpsConfigPort,
+  type IntSettingsControl,
+  type MaintenanceControl,
+  type OpsConfigPort,
+  type OpsGroups,
+} from './api/index';
 export {
   API_CACHE,
   API_CORS_MAX,
@@ -31,3 +44,11 @@ export {
   type LogTarget,
   type Maintenance,
 } from './model/opsConfig';
+export {
+  differsFromDefault,
+  INT_KEY_LABELS,
+  intSettingOf,
+  type IntKeyLabel,
+  type IntSetting,
+  type IntSettingField,
+} from './model/intSettings';

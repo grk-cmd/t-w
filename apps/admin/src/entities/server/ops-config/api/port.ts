@@ -1,4 +1,5 @@
 import type { AuditAction, Versioned } from '@/shared/api';
+import type { IntSetting } from '../model/intSettings';
 import type { IntGroup, IntValues, LogLevel, LogLevels, Maintenance } from '../model/opsConfig';
 
 /** 정수 칸 묶음 셋 — 어떤 칸이 있는지는 판마다 다르다(서버 판의 캐시 초는 `ranking` 이 있고 `count` 가 없다). */
@@ -20,10 +21,23 @@ export interface MaintenanceControl {
   save(from: Versioned<Maintenance>, next: Maintenance): Promise<void>;
 }
 
+/**
+ * API 판에만 있는 정수 설정 목록: 서버 키 표의 정수 키 중 전용 카드가 없는 것. Firebase 판은 null.
+ * 저장 · 되돌리기는 읽은 `version` 으로 한다. 그 사이 다른 곳이 고쳤으면 `conflict`.
+ */
+export interface IntSettingsControl {
+  list(): Promise<IntSetting[]>;
+  /** 값을 통째로 쓴다. 정수 하나짜리 키는 숫자, field 가 여럿인 키는 모든 field 를 담은 객체. */
+  save(from: IntSetting, value: number | Record<string, number>): Promise<void>;
+  /** 저장한 값을 비워 기본값을 따르게 한다. */
+  reset(from: IntSetting): Promise<void>;
+}
+
 /** 서버 운영 설정 — 정수 칸 묶음 · 로그 수준 · API CORS 허용 출처. 빈 값 = 지움(서버 기본값). */
 export interface OpsConfigPort {
   readonly groups: OpsGroups;
   readonly maintenance: MaintenanceControl | null;
+  readonly intSettings: IntSettingsControl | null;
   getIntGroup(group: IntGroup): Promise<Versioned<IntValues>>;
   getLogLevels(): Promise<Versioned<LogLevels>>;
   getCorsOrigins(): Promise<Versioned<string[]>>;
