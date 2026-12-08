@@ -2,8 +2,8 @@
 """PR 위험도 판정 — 세션의 판단이 아니라 diff 로 기계적으로 정한다. /ship 과 가드(ship-gate.py)가 같이 쓴다.
 
 높음 = 데이터 경로 · 권한 · 서버 · 빌드에 닿는 변경 — 머지 전 승인은 받지 않는다(앱 · 규칙 · 함수 · Hosting 은 사람이 내보낸다 ·
-승인자는 내보내기 전 `--release` 한 장으로 본다). 단 웹 관리자 길(admin 으로 가는 PR)은 판을 거치지 않아 그 한 장에 안 나오므로 높으면 머지 전 승인.
-머지 전 승인자(OWNER) 승인은 **가드 자리(is_guard — 훅 폴더 · 훅 설정 · 훅이 돌리는 스크립트 · 지침 · /ship 안내서)를 바꾸는 PR · 웹 관리자 길의 높음** — 판단은 approval_reason 한 곳 ·
+승인자는 내보내기 전 `--release` 한 장으로 본다). 웹 관리자 길(admin 으로 가는 PR)도 같다 — 승인자는 PR 전에 대화로 정하고 지시한다.
+머지 전 승인자(OWNER) 승인은 **가드 자리(is_guard — 훅 폴더 · 훅 설정 · 훅이 돌리는 스크립트 · 지침 · /ship 안내서)를 바꾸는 PR** 만 — 판단은 approval_reason 한 곳 ·
 가드가 «컨펌 · 검증 없이 머지 못 함» 을 지키는 마지막 자리라, 세션이 가드를 스스로 풀지 못하게. 승인은 GitHub Approve, 또는 PR 코멘트 한 줄 «승인 <머리 커밋 앞 7자리 이상>»(GitHub 은 작성자가 자기 PR 을 Approve 못 하는데
 이 PC 세션들은 OWNER 계정으로 PR 을 올린다). 커밋 번호를 받는 까닭: 시각으로 가리면 승인 뒤 옛 날짜 커밋을 올려도 통과한다.
 낮음 = 문구 · 화면 배치 · 스타일 · 데이터 경로가 그대로인 수정 · 문서 — 컨펌자 · 검증자 통과로 머지.
@@ -260,22 +260,6 @@ def admin_own_files(info):
     return None if len(files) >= COMPARE_MAX else files
 
 
-def admin_needs_owner(pr):
-    """웹 관리자 길(admin 으로 가는 PR)에서 위험도가 높으면 머지 전에 승인 — 이 길은 판을 거치지 않고 admin 에서 바로 내보내서
-    «내보내기 전 risk.py --release 한 장» 에 나오지 않는다. 그 확인을 머지 전 승인으로 당긴다. admin → main 합치기는 이미 내보낸 것이라 묻지 않는다.
-    위험도는 이 PR 파일 중 main 에 없는 것(admin_own_files 에도 있는 것)으로 잰다 — main 을 합쳐 실어 온 규칙 · 함수도,
-    admin 에 먼저 머지된 앞 PR 의 변경도 이 PR 몫이 아니다. 못 다 봤으면 높음."""
-    info = get(f'repos/{REPO}/pulls/{pr}')
-    if not admin_path(info):
-        return False
-    own = admin_own_files(info)
-    files = [f for page in api(f'repos/{REPO}/pulls/{pr}/files?per_page=100') for f in (page if isinstance(page, list) else [page]) if isinstance(f, dict)]
-    if own is None or len(files) < int(info.get('changed_files') or 0):
-        return True
-    names = {n for f in own for n in (f.get('filename'), f.get('previous_filename')) if n}
-    return assess(pr, [f for f in files if f.get('filename') in names or f.get('previous_filename') in names])['high']
-
-
 def admin_outside(pr):
     """웹 관리자 길(admin 으로 가는 PR · admin → main 합치기)의 자기 변경(admin_own_files) 중 apps/admin/ 밖의 파일(옮긴 옛 이름도).
     앱 코드가 판을 건너뛰고 admin(→ main)으로 새는 것만 잡는다. 브랜치 이름이 아니라 base 로 본다.
@@ -290,11 +274,10 @@ def admin_outside(pr):
 
 
 def approval_reason(pr):
-    """머지 전에 승인자 승인이 필요한 까닭 — 'guard'(가드 자리를 바꿈) · 'admin'(admin 으로 가는 웹 관리자 PR 이 위험도 높음) · ''(필요 없음).
+    """머지 전에 승인자 승인이 필요한 까닭 — 'guard'(가드 자리를 바꿈) · ''(필요 없음).
+    웹 관리자 길은 묻지 않는다 — 승인자가 PR 전에 대화로 정하고 지시하므로 머지 때 다시 받는 것은 같은 확인을 두 번 하는 것이다.
     가드 · --owner · --wait 가 이 한 곳을 쓴다. 읽기 실패는 던진다(가드가 막는다)."""
-    if needs_owner(pr):
-        return 'guard'
-    return 'admin' if admin_needs_owner(pr) else ''
+    return 'guard' if needs_owner(pr) else ''
 
 
 def must_approve(pr):
@@ -366,7 +349,7 @@ def wait(pr, limit=WAIT_SEC, every=WAIT_EVERY, sleep=time.sleep):
             if pull.get('state') != 'open':
                 return 1, f'#{pr} 이 열려 있지 않다({pull.get("state")})'
             if sha != seen:   # 새 커밋이 올라오면 다시 본다
-                seen, need = sha, must_approve(pr)   # 승인은 가드 자리 · 웹 관리자 길의 높음만
+                seen, need = sha, must_approve(pr)   # 승인은 가드 자리만
             if not need or owner_approved(pr, sha):
                 done, red = checks_done(sha)
                 if done:

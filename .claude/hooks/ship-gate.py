@@ -6,7 +6,7 @@
    적어 머지한다 — 그 경로를 보면 서버(GATED_REPOS)는 그 저장소 머리 커밋의 두 상태값을, 문서(UNGATED_REPOS)는 막지 않는다.
    그 밖은 모두 앱 저장소 판정(아래) 그대로. 두 상태값은 `/ship` 이 두 에이전트 판정이 «통과» 일 때만 올린다.
    가드 자리(risk.is_guard — 훅 폴더 · 훅 설정 · 훅이 돌리는 스크립트 · 컨펌자 · 검증자 지침 · /ship 안내서)를 바꾸는 PR 은 승인자(mihioon)가 그 머리 커밋을 승인해야 한다
-   (세션이 가드를 스스로 풀지 못하게). 웹 관리자 길(admin 으로 가는 PR)의 위험도 높은 PR 도 승인 — 판을 거치지 않아 내보내기 전 한 장에 안 나온다.
+   (세션이 가드를 스스로 풀지 못하게).
    나머지는 위험도가 높아도 승인 없이 — 승인자는 내보내기 전 risk.py --release 한 장으로 본다.
    판정 · 승인 뒤 판 브랜치를 합치기만 한 머리(PR 자체 변경이 같음 — risk.same_change)는 앞 커밋의 것을 이어 받는다.
 2. 보호 브랜치에 직접 push — `main` · `admin`(웹 관리자 정본) · `release/*`. 예외 없음(현황판은 파일이 아니라 열린 PR · 이슈 — role-start.py).
@@ -137,7 +137,7 @@ def check_merge(toks):
         import risk
         try:   # 바뀐 파일 · 승인을 못 읽으면 막는다 — 맨 아래 «가드 오류면 통과» 로 새면 승인 없이 머지된다
             sha = run('gh', 'api', f'repos/{REPO}/pulls/{pr}', '--jq', '.head.sha')
-            why = risk.approval_reason(pr)   # 'guard' · 'admin'(웹 관리자 길 높음 — 내보내기 전 한 장 대신 머지 전 승인) · ''
+            why = risk.approval_reason(pr)   # 'guard' · ''
             approved = not why or risk.owner_approved(pr, sha)
             closed = risk.main_closed(pr)
             outside = risk.admin_outside(pr)
@@ -150,7 +150,7 @@ def check_merge(toks):
             deny(f'#{pr} 은 웹 관리자 길({risk.ADMIN_BRANCH} 으로 가는 PR · {risk.ADMIN_BRANCH} → main 합치기)인데 main 에 없는 것으로 {risk.ADMIN_DIR} 밖을 바꾼다({", ".join(outside[:5])}). '
                  f'앱 · 규칙 · 검사는 판 브랜치(release/X.Y.Z)로 따로 PR 한다(규칙 · 함수가 같이 필요하면 판으로 먼저 내보낸 뒤).')
         if not approved:
-            what = f'가드 자리({risk.GUARD_LABEL})를 바꾼다' if why == 'guard' else f'웹 관리자 길({risk.ADMIN_BRANCH} 에서 바로 내보냄)인데 위험도가 높다(risk.py)'
+            what = f'가드 자리({risk.GUARD_LABEL})를 바꾼다'
             deny(f'#{pr} 은 {what} — 승인자({risk.OWNER})가 지금 머리 커밋을 GitHub 에서 Approve 하거나 «승인 {(sha or "")[:7]}» 코멘트를 달아야 머지한다. '
                  f'`/ship` 이 PR 에 설계 요약을 남기고 승인을 기다린다(risk.py --wait).')
         return
