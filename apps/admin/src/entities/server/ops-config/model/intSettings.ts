@@ -41,7 +41,6 @@ export const INT_KEY_LABELS: Readonly<Record<string, IntKeyLabel>> = {
   'schedule.spanMaxDays': { label: '일정 하나의 최대 길이', unit: '일' },
   'schedule.queryMaxDays': { label: '일정 기간 읽기 최대 폭', unit: '일' },
   'schedule.pageMax': { label: '일정 기간 읽기 한 쪽 최대 줄', unit: '줄' },
-  'schedule.ddayMax': { label: '디데이 최대 수', unit: '개' },
   'social.friendMax': { label: '친구 최대 수', unit: '명' },
   'gift.limits': {
     label: '선물 한도',
@@ -56,35 +55,11 @@ export const INT_KEY_LABELS: Readonly<Record<string, IntKeyLabel>> = {
     label: '방명록 한도',
     fields: { keep: ['홈마다 남기는 글', '개'], clapImageMaxKb: ['박수 그림 최대 크기', 'KB'] },
   },
-  'myhome.limits': {
-    label: '마이홈 한도',
-    fields: {
-      bookshelfMax: ['책장 최대 수', '권'],
-      stickerMax: ['스티커 최대 수', '개'],
-      imageMaxKb: ['그림 최대 크기', 'KB'],
-    },
-  },
-  'playlist.tracksMax': { label: '플레이리스트 최대 곡 수', unit: '곡' },
-  'avatar.closet': {
-    label: '캐릭터 보관함',
-    fields: {
-      boxMax: ['보관함 상한', '개'],
-      trashKeepDays: ['휴지통 보관', '일'],
-      overwrittenKeepDays: ['덮어쓴 캐릭터 보관', '일'],
-    },
-  },
-  'invite.limits': {
-    label: '초대장 한도',
-    fields: {
-      newcomerInvites: ['새 가입자가 받는 초대장', '장'],
-      grantMax: ['한 번에 주는 초대장 상한', '장'],
-    },
-  },
   'focus.rankingSize': { label: '집중 랭킹 인원', unit: '명' },
   'focus.timing': {
     label: '집중 시간',
     fields: {
-      graceSec: ['끊겨도 이어 세는 시간', '초'],
+      graceSec: ['서버가 쌓을 때 더하는 여유', '초'],
       sendStepSec: ['서버에 올리는 간격', '초'],
       roomSendStepSec: ['방에서 올리는 간격', '초'],
       shareSec: ['집중 공유 보이는 시간', '초'],
@@ -178,7 +153,6 @@ export const INT_KEY_LABELS: Readonly<Record<string, IntKeyLabel>> = {
     label: '보낼 일 재시도(outbox)',
     fields: { maxAttempts: ['최대 시도', '번'], keepDays: ['보관', '일'] },
   },
-  'image.maxKb': { label: '그림 최대 크기', unit: 'KB' },
   'api.pollSec': {
     label: 'API 서버 확인 주기',
     fields: { logLevel: ['로그 수준 다시 읽기', '초'], publicNodes: ['공개 노드 확인', '초'] },
@@ -200,12 +174,20 @@ export const INT_KEY_LABELS: Readonly<Record<string, IntKeyLabel>> = {
   'room.play': {
     label: '방 놀이',
     fields: {
-      diceDailyMax: ['주사위 하루', '번'],
+      dailyPlayMax: ['룰렛 · 주사위 하루', '번'],
       bonkDailyMax: ['콩 하루', '번'],
       flyMinLevel: ['날기 최소 레벨', '레벨'],
       flyCoolSec: ['날기 쉬는 시간', '초'],
       rouletteCoolMs: ['룰렛 쉬는 시간', 'ms'],
     },
+  },
+  'room.closeFinish': {
+    label: '방 닫기 마무리',
+    fields: { afterSec: ['집기까지 기다림', '초'], maxAttempts: ['최대 시도', '번'] },
+  },
+  'xmas.limits': {
+    label: '크리스마스 행사',
+    fields: { letterMax: ['편지 최대', '통'], hangCooldownMs: ['장식 바꾸기 간격', 'ms'] },
   },
   'room.away': {
     label: '자리비움',
