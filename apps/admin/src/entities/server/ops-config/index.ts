@@ -52,3 +52,10 @@ export {
   type IntSetting,
   type IntSettingField,
 } from './model/intSettings';
+export {
+  SETTING_KEY_SECTIONS,
+  SETTING_SECTIONS,
+  sectionOfKey,
+  type IntKeySection,
+  type SettingSection,
+} from './model/settingSections';

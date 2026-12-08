@@ -1,5 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { differsFromDefault, useIntSettings, type IntSetting } from '@/entities/server/ops-config';
+import {
+  differsFromDefault,
+  sectionOfKey,
+  useIntSettings,
+  type IntKeySection,
+  type IntSetting,
+} from '@/entities/server/ops-config';
 import { isPortError, useEnv, withProdMark } from '@/shared/api';
 import { errorMessage } from '@/shared/lib';
 import {
@@ -99,23 +105,28 @@ function IntSettingForm({ setting }: { setting: IntSetting }) {
 }
 
 /**
- * 서버 키 표의 정수 설정 중 전용 카드가 없는 것 전부(키 표 순서). 서버에 키가 생기면 이 화면 코드 없이 나타난다.
+ * 서버 키 표의 정수 설정 중 전용 카드가 없는 것 가운데 이 구역에 놓인 키(키 표 순서). 구역은 `sectionOfKey` 표 한 곳이 정하고,
+ * 표에 없는 키는 «기타»(`other`)에 나온다 — 서버에 키가 생기면 이 화면 코드 없이 나타난다. 이 구역에 키가 없으면 그리지 않는다.
  * API 판에만 있다(Firebase 판은 포트가 null 이라 부르는 쪽이 그리지 않는다).
  */
-export function IntSettingsCard() {
+export function IntSettingsCard({ section }: { section: IntKeySection }) {
   const { data, error, isPending } = useIntSettings();
+  const shown = data?.filter((s) => sectionOfKey(s.key) === section) ?? [];
+  if (!error && !isPending && !shown.length) return null;
   return (
     <section className="card">
-      <h2>운영 값</h2>
-      <p className="soft">서버가 정한 상한 · 시간 값이에요. 배포 없이 바꿔요.</p>
+      <h2>{section === 'other' ? '기타 운영 값' : '운영 값'}</h2>
+      <p className="soft">
+        {section === 'other'
+          ? '어느 구역에도 넣지 않은 서버 정수 설정이에요. 서버에 새 키가 생기면 여기 먼저 나와요.'
+          : '서버가 정한 상한 · 시간 값이에요. 배포 없이 바꿔요.'}
+      </p>
       {error ? (
         <p className="msg err">{failText(error, '불러오기 실패')}</p>
       ) : isPending ? (
         <p className="soft">불러오는 중…</p>
-      ) : data.length ? (
-        data.map((s) => <IntSettingForm key={s.key} setting={s} />)
       ) : (
-        <p className="soft">따로 고칠 정수 설정이 없어요.</p>
+        shown.map((s) => <IntSettingForm key={s.key} setting={s} />)
       )}
     </section>
   );
