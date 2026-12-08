@@ -33,3 +33,13 @@ export function useMaintenance() {
     enabled: maintenance !== null,
   });
 }
+
+/** API 판에만 있는 정수 설정 목록. Firebase 판은 포트에 없어 묻지 않는다. */
+export function useIntSettings() {
+  const { intSettings } = useOpsConfigPort();
+  return useQuery({
+    queryKey: [...OPS_KEY, 'intSettings'],
+    queryFn: () => (intSettings as NonNullable<typeof intSettings>).list(),
+    enabled: intSettings !== null,
+  });
+}

@@ -15,6 +15,7 @@ import {
   type Api,
   type Versioned,
 } from '@/shared/api';
+import { intSettingOf, type IntSetting } from '../model/intSettings';
 import {
   isLogLevel,
   LOG_LEVEL_PATH,
@@ -80,6 +81,20 @@ const SERVER_GROUPS: OpsGroups = {
   bugDailyMax: BUG_DAILY_MAX,
   personalSignupMax: PERSONAL_SIGNUP_MAX,
 };
+
+/**
+ * 전용 카드가 있는 정수 키: 정수 설정 목록에서 뺀다(같은 키를 두 카드가 고치지 않게).
+ * 이 판의 묶음(캐시 초 · 프레임 · 타이밍 · 하루 한도 · 버그 제보 · 개인 초대)과 방 카드의 키(entities/room).
+ */
+const SHOWN_ELSEWHERE: ReadonlySet<string> = new Set([
+  SERVER_GROUPS.apiCache.path,
+  SERVER_GROUPS.roomFrame.path,
+  SERVER_GROUPS.roomTiming.path,
+  ...SINGLE_VALUE.map((g) => g.path),
+  'room.limits',
+  'room.maxPeople',
+  'chat.keepDays',
+]);
 
 type Raw = NonNullable<Versioned<unknown>['raw']>;
 
@@ -174,6 +189,20 @@ export function createServerOpsConfigPort(api: Api | null): OpsConfigPort {
     },
     async saveCorsOrigins(from, next) {
       await config.write('api.cors', from.version, next);
+    },
+    intSettings: {
+      async list() {
+        return (await config.list())
+          .filter((s) => !SHOWN_ELSEWHERE.has(s.key))
+          .map((s) => intSettingOf(s))
+          .filter((s): s is IntSetting => s !== null);
+      },
+      async save(from, value) {
+        await config.write(from.key, from.version, value);
+      },
+      async reset(from) {
+        await config.clear(from.key, from.version);
+      },
     },
     maintenance: {
       get: () => read('app.maintenance', maintenanceOf),

@@ -85,6 +85,7 @@ export function createFirebaseOpsConfigPort(db: Db): OpsConfigPort {
       personalSignupMax: null,
     },
     maintenance: null,
+    intSettings: null,
     getIntGroup: async (group) => unversioned(await getIntGroup(db, group)),
     getLogLevels: async () => unversioned(await getLogLevels(db)),
     getCorsOrigins: async () => unversioned(await getCorsOrigins(db)),

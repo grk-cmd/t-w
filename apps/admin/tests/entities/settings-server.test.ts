@@ -21,6 +21,7 @@ interface Row {
   value: unknown;
   default: unknown;
   version: number;
+  appliesOn: string;
 }
 
 const DEFAULTS: Record<string, unknown> = {
@@ -53,7 +54,10 @@ const DEFAULTS: Record<string, unknown> = {
 /** 설정 목록 · 한 키 쓰기 · 배너 · 카탈로그를 흉내 내는 가짜 서버. */
 function fakeServer() {
   const rows = new Map<string, Row>(
-    Object.entries(DEFAULTS).map(([key, def]) => [key, { key, value: null, default: def, version: 0 }]),
+    Object.entries(DEFAULTS).map(([key, def]) => [
+      key,
+      { key, value: null, default: def, version: 0, appliesOn: key === 'room.timing' ? 'restart' : 'now' },
+    ]),
   );
   const calls: string[] = [];
   const puts: { path: string; body: unknown; method: string; query?: unknown }[] = [];

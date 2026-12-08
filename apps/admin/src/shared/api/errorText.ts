@@ -13,7 +13,7 @@ export const API_ERROR_TEXT: Readonly<Record<string, string>> = {
   CONCURRENT_UPDATE: CONFLICT_TEXT,
   // 설정
   OPS_UNKNOWN_KEY: '서버가 모르는 설정이에요',
-  OPS_INVALID_VALUE: '설정 값이 올바르지 않아요',
+  // OPS_INVALID_VALUE 는 표에 두지 않는다: 서버 message 가 틀린 칸 이름과 범위를 알려 준다(«값 은 1~100»)
   OPS_VERSION_ABOVE_LATEST: '공개된 최신 릴리스보다 높아요',
   OPS_RELEASES_UNAVAILABLE: '릴리스 목록을 읽지 못해 저장을 막았어요',
   // 공지 · 방

@@ -9,7 +9,12 @@ import { ChatKeepDaysCard } from '@/features/settings/set-chat-keep-days';
 import { RoomConfigCard } from '@/features/settings/edit-room-config';
 import { useOpsConfigPort } from '@/entities/server/ops-config';
 import { MaintenanceCard } from '@/features/settings/edit-maintenance';
-import { ApiOpsCard, DailyLimitsCard, RoomServerTuningCard } from '@/features/settings/edit-ops-config';
+import {
+  ApiOpsCard,
+  DailyLimitsCard,
+  IntSettingsCard,
+  RoomServerTuningCard,
+} from '@/features/settings/edit-ops-config';
 import { SignupFlagsCard } from '@/features/settings/toggle-signup-flags';
 import { StorageOwnersCard, useStorageOwnersPort } from '@/features/settings/check-storage-owners';
 import styles from './SettingsPage.module.css';
@@ -19,7 +24,7 @@ type Tab = 'settings' | 'adBanner';
 // 넓은 화면은 카드를 2열로 — 대부분 짧다. 긴 글을 쓰는 카드(textarea)만 두 열을 다 쓴다(styles.wide).
 function SettingsCards() {
   // API 판에만 있는 카드는 포트가 내놓는 것만 보인다(Firebase 판의 포트는 null)
-  const { maintenance } = useOpsConfigPort();
+  const { maintenance, intSettings } = useOpsConfigPort();
   const storageOwners = useStorageOwnersPort();
   return (
     <div className={styles.grid}>
@@ -42,6 +47,11 @@ function SettingsCards() {
       <div className={styles.wide}>
         <ApiOpsCard />
       </div>
+      {intSettings && (
+        <div className={styles.wide}>
+          <IntSettingsCard />
+        </div>
+      )}
       <MinVersionCard kind="room" />
       <MinVersionCard kind="app" />
       {storageOwners && <StorageOwnersCard port={storageOwners} />}

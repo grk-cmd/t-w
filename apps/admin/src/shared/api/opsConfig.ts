@@ -13,9 +13,13 @@ export interface OpsSetting {
   /** 저장한 값이 있나 — 서버 `value` 가 null 이면 없다(지금 먹는 값은 기본값). */
   saved: boolean;
   version: number;
+  /** 바꾼 값이 언제 먹나 — 서버 `appliesOn`(`now` · `restart`). `restart` 면 화면이 «다음 재시작부터» 를 알린다. */
+  appliesOn: string;
 }
 
 export interface OpsConfigClient {
+  /** 서버가 아는 키 전부(키 표 순서). */
+  list(): Promise<OpsSetting[]>;
   /** 이 키의 지금 값 · 번호. 서버가 모르는 키면 `notFound`. */
   read(key: string): Promise<OpsSetting>;
   /** `version`(읽은 번호)으로 값을 통째로 쓴다. 그 사이 바뀌었으면 `conflict`. */
@@ -26,7 +30,7 @@ export interface OpsConfigClient {
 
 const PATH = adminPath('/config');
 
-/** 서버 응답 한 칸 `{ key, value, default, version }` — 모양이 다르면 던진다. */
+/** 서버 응답 한 칸 `{ key, value, default, version, appliesOn }` — 모양이 다르면 던진다. */
 function settingOf(row: unknown): OpsSetting {
   const o = wireObject(row, '설정 칸');
   const key = wireString(o.key, '설정 키');
@@ -38,6 +42,7 @@ function settingOf(row: unknown): OpsSetting {
     default: o.default,
     saved: o.value !== null,
     version: wireNumber(o.version, `설정 ${key} 의 version`),
+    appliesOn: wireString(o.appliesOn, `설정 ${key} 의 appliesOn`),
   };
 }
 
@@ -73,6 +78,7 @@ function createClient(api: Api): OpsConfigClient {
   }
 
   return {
+    list,
     read,
     write: (key, version, value) =>
       change(() => api.send<unknown>('PUT', `${PATH}/${key}`, { body: { version, value } })),
@@ -84,7 +90,7 @@ function createClient(api: Api): OpsConfigClient {
 const forApi = perApi<OpsConfigClient>((api) => {
   if (!api) {
     const fail = () => Promise.reject(new PortError('unreachable', NO_API_TEXT));
-    return { read: fail, write: fail, clear: fail };
+    return { list: fail, read: fail, write: fail, clear: fail };
   }
   return createClient(api);
 });
