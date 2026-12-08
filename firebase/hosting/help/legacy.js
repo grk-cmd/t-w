@@ -1,7 +1,7 @@
 /* 예전 계정 찾기(/legacy): 친구코드로만 쓰던 옛 계정(서버가 «unclaimed» 로 미리 넣어 둠)에 로그인을 붙인다.
    1) GET /v2/legacy-claims/{code} 로 상태 확인 2) 동의 체크 3) POST /v2/users 에 legacyFriendCode · legacyConsent 를 실어
    구글(ID 토큰) 또는 친구코드 + 비밀번호로 만든다. 분기는 서버 code 로만 한다(message 는 보지 않는다).
-   글은 모두 textContent 로 넣는다(서버가 준 닉네임도). Firebase SDK 는 구글을 누를 때만 받는다(비밀번호 길은 SDK 없이 돈다). */
+   글은 모두 textContent 로 넣는다(서버가 준 닉네임도). Firebase SDK 는 claimable 이 되거나 동의를 체크할 때 미리 받는다(사파리 팝업 차단) · 비밀번호 길은 SDK 없이 돈다. */
 
 const API = 'https://api.together-working.com';
 /* 앱(apps/desktop/app/parts/firebase-config.js PROD)과 같은 운영 프로젝트 · SDK 판(firebase-init.js 와 같음) */
@@ -128,9 +128,10 @@ function lockFor(sec){
   setTimeout(refreshButtons, sec * 1000 + 50);
 }
 
-function resetClaim(){
+/* 결과를 모르는 시도(pending)는 코드가 바뀔 때만 버린다: 같은 코드로 다시 확인해도 같은 requestId 로 이어 보낸다 */
+function resetClaim(nextCode){
   checkedCode = null;
-  pending = null;
+  if(pending && pending.code !== nextCode) pending = null;
   els.claim.hidden = true;
   els.consent.checked = false;
   els.checkHint.hidden = true;
@@ -138,14 +139,14 @@ function resetClaim(){
   refreshButtons();
 }
 
-els.code.addEventListener('input', () => { if(checkedCode) { resetClaim(); say(els.checkMsg, ''); } });
+els.code.addEventListener('input', () => { if(checkedCode) { resetClaim(normalizeCode(els.code.value)); say(els.checkMsg, ''); } });
 els.consent.addEventListener('change', () => { refreshButtons(); if(els.consent.checked) preloadGoogle(); });
 
 els.checkForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   if(locked()) return;
-  resetClaim();
   const code = normalizeCode(els.code.value);
+  resetClaim(code);
   if(!code){ say(els.checkMsg, T.badCode, 'err'); return; }
   els.code.value = code;
   busy = true; refreshButtons();
@@ -206,7 +207,7 @@ els.pwForm.addEventListener('submit', async (e) => {
   if(pw !== els.pw2.value){ say(els.claimMsg, T.mismatch, 'err'); return; }
   const code = checkedCode;
   const key = code + '\n' + pw;
-  if(!pending || pending.key !== key) pending = { key, id: newRequestId() };
+  if(!pending || pending.key !== key) pending = { key, code, id: newRequestId() };
   busy = true; refreshButtons();
   say(els.claimMsg, T.sending);
   const r = await call('/v2/users', {

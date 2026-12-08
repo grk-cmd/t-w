@@ -75,7 +75,11 @@ async function idScenario(src){
   await step(err(503, 'USER_AUTH_UNAVAILABLE'));        // 6 — 5 와 같아야
   await step(err(409, 'INVITE_NOT_USABLE'));            // 7 — 6 과 같아야 · 이 답으로 시도 끝
   await step('net');                                    // 8 — 새 id(앞 답이 4xx code)
-  return { p, ids, sameAfterNet: ids[1] === ids[0], sameAfter5xx: ids[2] === ids[0] && ids[6] === ids[5] && ids[7] === ids[6], sameAfterInProgress: ids[4] === ids[3], newAfter4xx: ids[5] !== ids[4] && ids[8] !== ids[7] };
+  await p.check('ABCD-1234', CLAIMABLE); p.consent();   // 같은 코드로 다시 확인
+  await step('net');                                    // 9 — 8 과 같아야(코드가 그대로면 결과 모르는 시도를 잇는다)
+  await p.check('WXYZ-0000', CLAIMABLE); p.consent();   // 다른 코드
+  await step('net');                                    // 10 — 새 id
+  return { p, ids, sameAfterRecheck: ids[9] === ids[8], newAfterOtherCode: ids[10] !== ids[9], sameAfterNet: ids[1] === ids[0], sameAfter5xx: ids[2] === ids[0] && ids[6] === ids[5] && ids[7] === ids[6], sameAfterInProgress: ids[4] === ids[3], newAfter4xx: ids[5] !== ids[4] && ids[8] !== ids[7] };
 }
 
 (async () => {
@@ -106,11 +110,13 @@ async function idScenario(src){
   chk(real.sameAfterNet, '네트워크 실패 뒤 — 같은 requestId');
   chk(real.sameAfter5xx, '5xx(code 가 있어도 · 없어도) 뒤 — 같은 requestId');
   chk(real.sameAfterInProgress, 'USER_LEGACY_CLAIM_IN_PROGRESS 뒤 — 같은 requestId');
+  chk(real.sameAfterRecheck, '같은 코드로 다시 확인한 뒤 — 같은 requestId');
+  chk(real.newAfterOtherCode, '다른 코드로 확인한 뒤 — 새 requestId');
   chk(real.newAfter4xx, '4xx code(USER_LEGACY_LOGIN_TAKEN · INVITE_NOT_USABLE) 뒤 — 새 requestId');
-  chk(real.p.calls.slice(1).every((c) => c.init.method === 'POST' && c.url === 'https://api.together-working.com/v2/users' && !('Authorization' in c.init.headers)), '  POST /v2/users · Authorization 머리 없음');
+  chk(real.p.calls.filter((c) => c.init.method !== 'GET').every((c) => c.init.method === 'POST' && c.url === 'https://api.together-working.com/v2/users' && !('Authorization' in c.init.headers)), '  POST /v2/users · Authorization 머리 없음');
   {
     const b = real.p.lastBody();
-    chk(b.legacyFriendCode === 'ABCD-1234' && b.legacyConsent === true && b.password === PW, '  본문 — legacyFriendCode · legacyConsent:true · password · requestId');
+    chk(b.legacyFriendCode === 'WXYZ-0000' && b.legacyConsent === true && b.password === PW, '  본문 — legacyFriendCode · legacyConsent:true · password · requestId');
     const p = boot(SRC);
     await p.check('ABCD-1234', CLAIMABLE); p.consent();
     const texts = {};
@@ -166,6 +172,8 @@ async function idScenario(src){
   await mut('늘 같은 id', 'if(attemptSettled(r)) pending = null;', '', async (s) => !(await idScenario(s)).newAfter4xx);
   await mut('비밀번호를 console 에', "const code = checkedCode;\n  const key", "console.log('pw', pw);\n  const code = checkedCode;\n  const key", async (s) => (await idScenario(s)).p.logs.some((l) => l.includes(PW)));
   await mut('비밀번호를 localStorage 에', "const code = checkedCode;\n  const key", "localStorage.setItem('tw.pw', pw);\n  const code = checkedCode;\n  const key", async (s) => (await idScenario(s)).p.stored.some((l) => l.includes(PW)));
+
+  await mut('다시 확인하면 늘 시도 버림', 'if(pending && pending.code !== nextCode) pending = null;', 'pending = null;', async (s) => !(await idScenario(s)).sameAfterRecheck);
 
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
   process.exit(fail ? 1 : 0);
