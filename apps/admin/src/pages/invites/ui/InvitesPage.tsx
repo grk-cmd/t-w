@@ -7,6 +7,8 @@ import {
   GroupInvitesPanel,
   RevokeInvitesAllButton,
 } from '@/features/user/grant-invites';
+import { useOpsConfigPort } from '@/entities/server/ops-config';
+import { IntGroupForm } from '@/features/settings/edit-ops-config';
 import { useRefreshUsers, useUserByCode, useUserRowsPort } from '@/features/user/user-rows';
 import { errorMessage } from '@/shared/lib';
 import { useToast } from '@/shared/ui';
@@ -18,6 +20,7 @@ import { PersonalSignupsLine } from './PersonalSignupsLine';
 export function InvitesPage() {
   // 외부인 초대장 가입자를 누르면 👥 사용자 화면과 같은 회원 정보 창 — 같은 훅(useUserByCode)으로 그 한 사람만 읽는다.
   const toast = useToast();
+  const { groups } = useOpsConfigPort();
   const [openUid, setOpenUid] = useState<string | null>(null);
   const found = useUserByCode(openUid);
   const refresh = useRefreshUsers();
@@ -58,8 +61,18 @@ export function InvitesPage() {
           <PersonalSignupsLine />
           <div className="field">
             <GrantInvitesAllButton />
+          </div>
+          <div className="field">
             <RevokeInvitesAllButton />
           </div>
+          {groups.newcomerInvites && (
+            <IntGroupForm
+              title={groups.newcomerInvites.fields[0].label}
+              group={groups.newcomerInvites}
+              action="settings.apiCache" // API 판은 서버가 기록을 남겨 이 값을 쓰지 않는다
+              apply="다음 가입부터"
+            />
+          )}
         </section>
         <section className="card">
           <h2>한 명짜리 초대 코드</h2>

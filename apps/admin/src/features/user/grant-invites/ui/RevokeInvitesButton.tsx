@@ -79,25 +79,27 @@ function RevokeInvitesButton({ scope, uids, countAll, onDone }: Props) {
 
   return (
     <>
-      {all && (
-        <label className="soft">
-          <small>이 시각 이후 가입자만(KST · 비우면 전체) </small>
-          <input
-            type="datetime-local"
-            value={since}
-            disabled={loading || running}
-            onChange={(e) => setSince(e.target.value)}
-          />
-        </label>
-      )}
-      <button
-        type="button"
-        className={all ? 'btn danger' : 'btn'}
-        disabled={loading || (!countAll && !uids.length) || (all && !sinceTarget)}
-        onClick={() => void show()}
-      >
-        {all ? (loading ? '대상 읽는 중…' : '전체 초대권 회수') : `선택 초대권 회수 (${uids.length})`}
-      </button>
+      <div className={styles.revokeRow}>
+        {all && (
+          <label className={styles.since}>
+            <small className="soft">이 시각 이후 가입자만(KST · 비우면 전체)</small>
+            <input
+              type="datetime-local"
+              value={since}
+              disabled={loading || running}
+              onChange={(e) => setSince(e.target.value)}
+            />
+          </label>
+        )}
+        <button
+          type="button"
+          className={all ? 'btn danger' : 'btn'}
+          disabled={loading || (!countAll && !uids.length) || (all && !sinceTarget)}
+          onClick={() => void show()}
+        >
+          {all ? (loading ? '대상 읽는 중…' : '전체 초대권 회수') : `선택 초대권 회수 (${uids.length})`}
+        </button>
+      </div>
       <InviteDialog
         open={open}
         title={withProdMark(

@@ -1,5 +1,6 @@
 export { ApiOpsCard, DailyLimitsCard, RoomServerTuningCard } from './ui/OpsConfigCards';
 export { IntSettingsCard } from './ui/IntSettingsCard';
+export { IntGroupForm } from './ui/IntGroupForm';
 export { checkIntSetting, intSettingConfirmText, intSettingResetText } from './model/editIntSettings';
 export {
   checkCorsInput,

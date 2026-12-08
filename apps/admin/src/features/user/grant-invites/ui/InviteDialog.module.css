@@ -65,3 +65,17 @@
   grid-template-columns: 7.5em 1fr;
   gap: 6px;
 }
+
+/* 전체 회수 — 날짜 칸(위에 설명 · 아래 입력)과 단추의 바닥선을 맞춘다 */
+.revokeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.since {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

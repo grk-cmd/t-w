@@ -49,6 +49,7 @@ const DEFAULTS: Record<string, unknown> = {
   'gift.dailySendMax': 10,
   'bug.dailyMax': 5,
   'invite.personalSignupMax': 3000,
+  'invite.newcomerInvites': 0,
 };
 
 /** 설정 목록 · 한 키 쓰기 · 배너 · 카탈로그를 흉내 내는 가짜 서버. */
@@ -422,6 +423,22 @@ describe('서버 운영 설정', () => {
       method: 'PUT',
       path: '/v2/admin/config/invite.personalSignupMax',
       body: { version: 0, value: 5000 },
+    });
+  });
+
+  it('새 가입자 초대권: 키 invite.newcomerInvites 하나(0~999 · 기본 0)를 읽고 그 키로 쓴다', async () => {
+    const s = fakeServer();
+    const ops = createServerOpsConfigPort(s.api);
+    const group = ops.groups.newcomerInvites!;
+    expect(group.path).toBe('invite.newcomerInvites');
+    expect(group.fields.map((f) => [f.key, f.min, f.max, f.def])).toEqual([['value', 0, 999, 0]]);
+    const read = await ops.getIntGroup(group);
+    expect(read).toMatchObject({ value: { value: 0 }, version: 0 });
+    await ops.saveIntGroup(group, 'settings.apiCache', 't', read, { 'invite.newcomerInvites/value': 2 });
+    expect(lastPut(s)).toMatchObject({
+      method: 'PUT',
+      path: '/v2/admin/config/invite.newcomerInvites',
+      body: { version: 0, value: 2 },
     });
   });
 

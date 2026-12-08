@@ -83,6 +83,7 @@ export function createFirebaseOpsConfigPort(db: Db): OpsConfigPort {
       dailyLimits: null,
       bugDailyMax: null,
       personalSignupMax: null,
+      newcomerInvites: null,
     },
     maintenance: null,
     intSettings: null,
