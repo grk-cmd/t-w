@@ -110,3 +110,21 @@ details.faq[open] > summary{background:var(--bg-face)}
 details.faq[open] > summary:hover{background:var(--bg-face-2)}
 [data-embed] details.faq{font-size:inherit}
 [data-embed] details.faq h2{font-size:13px;margin:0}
+/* 예전 계정 찾기(/legacy) 입력 · 버튼 · 알림 */
+.lc-form{margin:var(--space-3) 0;display:grid;gap:var(--space-2);max-width:420px}
+.lc-label{font-size:14px;font-weight:bold}
+.lc-row{display:flex;gap:var(--space-2)}
+.lc-in{flex:1;min-width:0;padding:var(--space-3) var(--space-4);font:inherit;font-size:15px;color:var(--ink);background:var(--bg-field);border:1px solid var(--line-strong)}
+.lc-in:focus{outline:2px solid var(--focus);outline-offset:-1px}
+.lc-btn{padding:var(--space-3) var(--space-5);font:inherit;font-size:14px;font-weight:bold;color:var(--ink);background:var(--bg-face-2);border:1px solid var(--line-strong);cursor:pointer;white-space:nowrap}
+.lc-btn:hover:not(:disabled){border-color:var(--ink-accent)}
+.lc-btn:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.lc-btn:disabled{opacity:.5;cursor:default}
+.lc-wide{width:100%;max-width:420px;margin-top:var(--space-2)}
+.lc-check{display:flex;gap:var(--space-3);align-items:flex-start;font-size:14px;cursor:pointer}
+.lc-check input{margin-top:.35em;flex:none}
+.lc-msg{margin:var(--space-3) 0;padding:var(--space-3) var(--space-5);font-size:14px;background:var(--bg-face-2);border:1px solid var(--line)}
+.lc-msg.ok{color:var(--ink-ok);border-color:var(--ink-ok);font-weight:bold}
+.lc-msg.err{color:var(--ink-danger);border-color:var(--ink-danger);font-weight:bold}
+.lc-done{margin:var(--space-6) 0;padding:var(--space-4) var(--space-5);background:var(--bg-select);border:1px solid var(--ink-ok);border-left-width:4px}
+.lc-form[hidden]{display:none}
