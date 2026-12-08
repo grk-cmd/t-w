@@ -15,6 +15,7 @@ import {
 } from '@/entities/homepage/site';
 import { useEnv, withProdMark } from '@/shared/api';
 import { formatDate } from '@/shared/lib';
+import { EmptyLine, ErrorLine } from '@/shared/ui';
 import { endsEdit, isStaleNewsError, staleNewsText, useSiteNewsEdit } from '../model/useSiteNewsEdit';
 import styles from './SiteNewsCard.module.css';
 
@@ -91,11 +92,11 @@ export function SiteNewsCard() {
         보이고, 언어마다 📌 고정 글 전부와 최신 5개까지 보여요.
       </p>
       {error ? (
-        <p className="msg err">{siteErrorMessage(error, '불러오기 실패')}</p>
+        <ErrorLine>{siteErrorMessage(error, '불러오기 실패')}</ErrorLine>
       ) : isPending ? (
-        <p className="soft">불러오는 중…</p>
+        <EmptyLine>불러오는 중…</EmptyLine>
       ) : list && list.length === 0 ? (
-        <p className="soft">올린 소식이 없어요.</p>
+        <EmptyLine>올린 소식이 없어요.</EmptyLine>
       ) : (
         <ul className={styles.list}>
           {list?.map((n) => (
@@ -128,53 +129,61 @@ export function SiteNewsCard() {
         </ul>
       )}
 
-      <form onSubmit={submit} className={styles.form}>
-        <h3>{editing ? `고치기 — ${editing.title.ko}` : '새 소식'}</h3>
-        <label className={styles.check}>
-          <input
-            type="checkbox"
-            checked={draft.pinned}
-            disabled={busy}
-            onChange={(e) => setDraft((d) => ({ ...d, pinned: e.target.checked }))}
-          />
-          📌 맨 위에 고정
-        </label>
-        {SITE_LANGS.map((l) => (
-          <fieldset key={l} className={styles.lang}>
-            <legend>
-              {SITE_LANG_LABEL[l]}
-              {l === 'ko' ? ' (제목 꼭)' : ' (안 쓰면 그 언어 페이지엔 안 보여요)'}
-            </legend>
+      {/* 목록을 못 받았으면(서버에 닿지 못함) 새 소식 폼도 숨긴다 */}
+      {!error && (
+        <form onSubmit={submit} className={styles.form}>
+          <h3>{editing ? `고치기 — ${editing.title.ko}` : '새 소식'}</h3>
+          <label className={styles.check}>
             <input
-              maxLength={SITE_TITLE_MAX}
-              placeholder={`제목 · ${SITE_TITLE_MAX}자까지`}
-              aria-label={`${SITE_LANG_LABEL[l]} 제목`}
-              value={draft.title[l]}
+              type="checkbox"
+              checked={draft.pinned}
               disabled={busy}
-              onChange={(e) => setText('title', l, e.target.value)}
+              onChange={(e) => setDraft((d) => ({ ...d, pinned: e.target.checked }))}
             />
-            <textarea
-              rows={3}
-              maxLength={SITE_BODY_MAX}
-              placeholder={`본문(선택) · ${SITE_BODY_MAX}자까지 · 줄바꿈 그대로 보여요`}
-              aria-label={`${SITE_LANG_LABEL[l]} 본문`}
-              value={draft.body[l]}
-              disabled={busy}
-              onChange={(e) => setText('body', l, e.target.value)}
-            />
-          </fieldset>
-        ))}
-        <div className={styles.row}>
-          <button type="submit" className="btn primary" disabled={busy}>
-            {busy ? '저장 중…' : editing ? '고치기 저장' : '올리기'}
-          </button>
-          {editing && (
-            <button type="button" className="btn" disabled={busy} onClick={() => (reset(), setMessage(null))}>
-              고치기 그만
+            📌 맨 위에 고정
+          </label>
+          {SITE_LANGS.map((l) => (
+            <fieldset key={l} className={styles.lang}>
+              <legend>
+                {SITE_LANG_LABEL[l]}
+                {l === 'ko' ? ' (제목 꼭)' : ' (안 쓰면 그 언어 페이지엔 안 보여요)'}
+              </legend>
+              <input
+                maxLength={SITE_TITLE_MAX}
+                placeholder={`제목 · ${SITE_TITLE_MAX}자까지`}
+                aria-label={`${SITE_LANG_LABEL[l]} 제목`}
+                value={draft.title[l]}
+                disabled={busy}
+                onChange={(e) => setText('title', l, e.target.value)}
+              />
+              <textarea
+                rows={3}
+                maxLength={SITE_BODY_MAX}
+                placeholder={`본문(선택) · ${SITE_BODY_MAX}자까지 · 줄바꿈 그대로 보여요`}
+                aria-label={`${SITE_LANG_LABEL[l]} 본문`}
+                value={draft.body[l]}
+                disabled={busy}
+                onChange={(e) => setText('body', l, e.target.value)}
+              />
+            </fieldset>
+          ))}
+          <div className={styles.row}>
+            <button type="submit" className="btn primary" disabled={busy}>
+              {busy ? '저장 중…' : editing ? '고치기 저장' : '올리기'}
             </button>
-          )}
-        </div>
-      </form>
+            {editing && (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => (reset(), setMessage(null))}
+              >
+                고치기 그만
+              </button>
+            )}
+          </div>
+        </form>
+      )}
       {message && <p className={message.error ? 'msg err' : 'msg'}>{message.text}</p>}
     </section>
   );

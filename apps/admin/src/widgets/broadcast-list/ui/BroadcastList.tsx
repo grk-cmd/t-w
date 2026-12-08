@@ -9,7 +9,7 @@ import {
   useSelection,
   withKnownTotal,
 } from '@/shared/lib';
-import { Pager, RowCheckbox, SelectAllCheckbox, SelectionBar } from '@/shared/ui';
+import { EmptyLine, ErrorLine, Pager, RowCheckbox, SelectAllCheckbox, SelectionBar } from '@/shared/ui';
 import styles from './BroadcastList.module.css';
 
 const LIST_KEY = 'broadcasts';
@@ -57,10 +57,10 @@ export function BroadcastList() {
           <BulkBroadcastActions broadcasts={selected} onDone={selection.clear} />
         </SelectionBar>
       )}
+      {error && <ErrorLine>{errorMessage(error, '공지 목록을 불러오지 못했어요')}</ErrorLine>}
+      {!error && !broadcasts && <EmptyLine>불러오는 중…</EmptyLine>}
+      {broadcasts?.length === 0 && <EmptyLine>보낸 공지가 없어요</EmptyLine>}
       <div className="list">
-        {error && errorMessage(error, '공지 목록을 불러오지 못했어요')}
-        {!error && !broadcasts && '불러오는 중…'}
-        {broadcasts?.length === 0 && '보낸 공지가 없어요'}
         {paging.items.map((b) => (
           <div key={b.id} className="row">
             <RowCheckbox

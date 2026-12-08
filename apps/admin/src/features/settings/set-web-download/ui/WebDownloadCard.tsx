@@ -9,6 +9,7 @@ import {
   versionChoices,
 } from '@/entities/homepage/site';
 import { useEnv, withProdMark } from '@/shared/api';
+import { ErrorLine } from '@/shared/ui';
 import { useSaveWebDownload } from '../model/useSaveWebDownload';
 import styles from './WebDownloadCard.module.css';
 
@@ -61,7 +62,7 @@ export function WebDownloadCard() {
         누구나 받을 수 있어요. 닫으면 «준비 중» 으로 돌아가요.
       </p>
       {error ? (
-        <p className="msg err">{siteErrorMessage(error, '불러오기 실패')}</p>
+        <ErrorLine>{siteErrorMessage(error, '불러오기 실패')}</ErrorLine>
       ) : (
         <form onSubmit={submit}>
           <div className={styles.row}>

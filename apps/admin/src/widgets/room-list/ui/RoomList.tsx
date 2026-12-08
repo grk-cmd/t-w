@@ -23,7 +23,7 @@ import {
 } from '@/entities/room';
 import { CloseRoomButton, CloseSelectedRoomsButton } from '@/features/room/close-room';
 import { errorMessage, formatDate, shownName, usePaging, useSelection } from '@/shared/lib';
-import { Pager, RowCheckbox, SelectAllCheckbox, SelectionBar } from '@/shared/ui';
+import { EmptyLine, Pager, RowCheckbox, SelectAllCheckbox, SelectionBar } from '@/shared/ui';
 import styles from './RoomList.module.css';
 
 // 한 칸에 이름을 다 늘어놓지 않는다 — 나머지는 «외 n명» · 전부는 title.
@@ -139,24 +139,22 @@ export function RoomList() {
         </button>
       </div>
 
-      <div className={styles.stats}>
-        {summary ? (
-          <>
-            <span>
-              서버 집계 <b>{summary.total}</b>개 · {CHANNEL_LABEL.workingroom} {summary.workingroom} ·{' '}
-              {CHANNEL_LABEL.togetherroom} {summary.togetherroom}
-              {summary.server &&
-                ` (방 서버 ${summary.server.workingroom + summary.server.togetherroom}개 포함)`}
-            </span>
-            <span className={summary.fresh ? 'soft' : 'warn'}>
-              {summary.at !== null && now !== null ? `${formatAgo(now - summary.at)} 집계` : '집계 시각 없음'}
-              {!summary.fresh && ' · 갱신 멈춤'}
-            </span>
-          </>
-        ) : (
-          <span className="soft">{stats.isLoading ? '집계 불러오는 중…' : '서버 집계 없음'}</span>
-        )}
-      </div>
+      {summary ? (
+        <div className={styles.stats}>
+          <span>
+            서버 집계 <b>{summary.total}</b>개 · {CHANNEL_LABEL.workingroom} {summary.workingroom} ·{' '}
+            {CHANNEL_LABEL.togetherroom} {summary.togetherroom}
+            {summary.server &&
+              ` (방 서버 ${summary.server.workingroom + summary.server.togetherroom}개 포함)`}
+          </span>
+          <span className={summary.fresh ? 'soft' : 'warn'}>
+            {summary.at !== null && now !== null ? `${formatAgo(now - summary.at)} 집계` : '집계 시각 없음'}
+            {!summary.fresh && ' · 갱신 멈춤'}
+          </span>
+        </div>
+      ) : (
+        <EmptyLine>{stats.isLoading ? '집계 불러오는 중…' : '서버 집계 없음'}</EmptyLine>
+      )}
 
       {rows && <StateCounts rows={rows} />}
 

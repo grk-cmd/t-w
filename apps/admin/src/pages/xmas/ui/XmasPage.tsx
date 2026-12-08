@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useXmasReports } from '@/entities/seasonal/xmas-event';
+import { Tabs } from '@/shared/ui';
 import { XmasLetterList } from '@/widgets/xmas/letter-list';
 import { XmasReportList } from '@/widgets/xmas/report-list';
-import styles from './XmasPage.module.css';
 
 type Tab = 'letters' | 'reports';
 
@@ -12,15 +12,14 @@ export function XmasPage() {
   const { data: reports } = useXmasReports();
   return (
     <>
-      <div className={styles.tabs} role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'letters'} onClick={() => setTab('letters')}>
-          맡긴 편지
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'reports'} onClick={() => setTab('reports')}>
-          신고
-          {reports && reports.length > 0 && <span className={styles.badge}>{reports.length}</span>}
-        </button>
-      </div>
+      <Tabs
+        items={[
+          { id: 'letters', label: '맡긴 편지' },
+          { id: 'reports', label: '신고', badge: reports?.length },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
       {tab === 'letters' && <XmasLetterList />}
       {tab === 'reports' && <XmasReportList />}
     </>

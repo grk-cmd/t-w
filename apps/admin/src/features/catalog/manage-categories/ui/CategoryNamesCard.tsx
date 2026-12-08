@@ -8,7 +8,7 @@ import {
 } from '@/entities/catalog';
 import { CONFLICT_TEXT, useEnv, withProdMark } from '@/shared/api';
 import { errorMessage } from '@/shared/lib';
-import { EmojiInput, useToast } from '@/shared/ui';
+import { EmojiInput, EmptyLine, ErrorLine, useToast } from '@/shared/ui';
 import { useCategoryNameCheck, useSaveCategoryName } from '../model/useManageCategories';
 import styles from './CategoryNamesCard.module.css';
 
@@ -79,9 +79,9 @@ export function CategoryNamesCard() {
           새로고침
         </button>
       </div>
+      {error && <ErrorLine>{errorMessage(error, '불러오지 못했어요')}</ErrorLine>}
+      {!error && !cats && <EmptyLine>불러오는 중…</EmptyLine>}
       <div className={`list ${styles.cols}`}>
-        {error && errorMessage(error, '불러오지 못했어요')}
-        {!error && !cats && '불러오는 중…'}
         {cats?.map((c) => (
           // 저장 뒤 값이 바뀌면 칸을 새 값으로 다시 채운다.
           <NameRow key={`${c.id}|${c.label}|${c.icon}|${c.overridden}|${c.version}`} cat={c} />
