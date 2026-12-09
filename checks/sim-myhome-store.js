@@ -602,14 +602,14 @@ async function judge(withBreak){
     const full = await ready(mk({ presetErr: apiErr(409, 'MYHOME_STICKER_FULL') }));
     chk(await full.st.savePreset(0, P1) === 'failed' && full.log.some((l) => /^toast 스티커는/.test(l)), '  스티커 상한(409 MYHOME_STICKER_FULL) → 안내(번호 없음)');
     const cf = await ready(mk({ presetErr: apiErr(409, 'CONCURRENT_UPDATE') }));
-    chk(await cf.st.savePreset(0, P1) === 'conflict' && count(cf.log, /^GET mine$/) === 2 && cf.st.mine().load === 'ready', '  409 → 다시 받기(받은 값) · conflict');
+    chk(await cf.st.savePreset(0, P1) === 'conflict' && count(cf.log, /^GET mine$/) === 2 && cf.st.mine().load === 'ready' && count(cf.log, /^toast 다른 기기에서/) === 1, '  409 → 다시 받기(받은 값) · conflict · «받아왔어요» 한 번(누른 동작이 버려졌다)');
     const lf = await ready(mk());
     lf.srv.mineErr = apiErr(503, 'X');
     chk(await lf.st.savePreset(0, P1) === 'failed' && lf.st.mine().load === 'failed' && lf.log.includes('error E-MH-20') && await lf.st.setField('bio', 'z') === 'locked', '  저장 뒤 다시 받기가 실패 → 잠금 · E-MH-20(판이 바뀐 줄만 안다)');
     const ae = await ready(mk({ applyErr: apiErr(404, 'MYHOME_PRESET_EMPTY') }));
     chk(await ae.st.applyPreset(2) === 'failed' && ae.log.includes('error E-MH-29') && ae.st.mine().pageVersion === 5, '빈 칸 적용(404 MYHOME_PRESET_EMPTY) → E-MH-29 · 그대로');
     const ac = await ready(mk({ applyErr: apiErr(409, 'CONCURRENT_UPDATE') }));
-    chk(await ac.st.applyPreset(0) === 'conflict' && count(ac.log, /^GET mine$/) === 2, '  적용 409 → 다시 받기');
+    chk(await ac.st.applyPreset(0) === 'conflict' && count(ac.log, /^GET mine$/) === 2 && count(ac.log, /^toast 다른 기기에서/) === 1, '  적용 409 → 다시 받기 · «받아왔어요» 한 번');
     const pr = await ready(mk({ applyErr: apiErr(403, 'PREMIUM_REQUIRED') }));
     chk(await pr.st.applyPreset(0) === 'failed' && pr.log.includes('common PREMIUM_REQUIRED') && !pr.log.includes('error E-MH-29'), '  프리미엄 아님 → 공통 번호');
     /* 앞 저장이 실패해 고침이 남았으면 적용하지 않는다(적용 뒤 옛 그림을 다시 보내면 400) */
@@ -683,8 +683,9 @@ async function judge(withBreak){
     ['칸 저장 뒤 다시 받지 않으면', (s) => s.replace('try{ got = await fetchChecked(); }\n      catch(e){\n        if(g !== gen) return R(\'stale\');\n        load = LOAD.FAILED;   // 판이', 'try{ got = { page: server.page, pageVersion: server.version, desktop: server.desktop, desktopVersion: server.desktopVersion }; }\n      catch(e){\n        if(g !== gen) return R(\'stale\');\n        load = LOAD.FAILED;   // 판이')],
     ['적용 중 잠금을 빼면(기다리는 사이 디자인이 적용을 덮음)', (s) => s.replace("    if(applying){ toast(MSG.applying); return 'locked'; }\n", '')],
     ['적용이 끝나도 잠금을 안 풀면', (s) => s.replace("if(lock && g === gen){ applying = false; emit(); }", '')],
+    ['프리셋 409 에 알리지 않으면', (s) => s.replace("if(g === gen && r.status === 'conflict') toastMerged();", '')],
     ['기다리던 디자인의 칸을 안 고치면', (s) => s.replace('pending.design.presets[i] = clone(got.page.themePresets[i]);', '')],
-    ['프리셋 409 를 그냥 실패로', (s) => s.replace('if(failOf(e).kind === KIND.CONFLICT) return conflict(emptyOps(), g);', '')],
+    ['프리셋 409 를 그냥 실패로', (s) => s.replace('if(failOf(e).kind === KIND.CONFLICT){', 'if(false){')],
     ['스티커 w · h 를 정수로 안 만들면', (s) => s.replace('s.w = Math.max(1, Math.min(400, Math.round(Number(s.w) || 1)));', 's.w = Number(s.w);')],
   ];
   const origLoad = S.ST;

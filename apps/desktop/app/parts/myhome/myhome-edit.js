@@ -910,7 +910,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     const home = _myHomeData();
     const arr = _mhPresets();
     const preset = mhPreset.snapshot(home, _mhImgKeySet(), arr[i] && arr[i].name, _mhDsWithPage);
-    if(preset.page && Object.keys(preset.page.stickers).length > STICKER_MAX){   // 칸에 실제로 담기는 수로 센다 — 서버가 409 로 거절하니 보내기 전에 막는다
+    if(preset.page && Object.keys(preset.page.stickers).length > STICKER_MAX){   // 칸에 실제로 담기는 수로 센다 — 서버가 MYHOME_STICKER_FULL 로 거절하니 보내기 전에 막는다
       toast(`스티커가 ${STICKER_MAX}개보다 많아서 프리셋에 담을 수 없어요`);
       return Promise.resolve('full');
     }

@@ -689,7 +689,9 @@ function createMyHomeStore(deps){
   }
   function presetFail(e, site, g){
     if(g !== gen) return R('stale');
-    if(failOf(e).kind === KIND.CONFLICT) return conflict(emptyOps(), g);
+    if(failOf(e).kind === KIND.CONFLICT){   // 누른 동작이 버려졌다 — 못 보낸 고침이 없어도 «받아왔어요» 를 알린다(사람이 다시 누른다)
+      return conflict(emptyOps(), g).then((r) => { if(g === gen && r.status === 'conflict') toastMerged(); return r; });
+    }
     report(e, site);
     return R('failed');
   }
