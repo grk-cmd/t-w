@@ -40,6 +40,7 @@ const MSG = Object.freeze({
   merged: '다른 기기에서 바꾼 내용을 받아왔어요',
   loading: '불러오는 중이에요',
   uploading: '그림을 올리는 중이에요',
+  applying: '프리셋으로 바꾸는 중이에요',
 });
 const GUIDE_MSG = Object.freeze({
   MYHOME_STICKER_FULL: '스티커는 최대 5개까지만 붙일 수 있어요',
@@ -124,6 +125,7 @@ function createMyHomeStore(deps){
   let tail = Promise.resolve(); // 받기 · 저장이 서는 한 줄
   let queued = null;            // 줄에 섰지만 아직 안 시작한 저장
   let pullP = null, saveActive = false;
+  let applying = false;   // 👑 프리셋 적용을 누른 때부터 답이 올 때까지 — 고치기를 잠근다(그사이 고친 디자인이 적용한 테마를 덮지 않게 · 사용자 결정)
   const viewSt = { owner: null, load: LOAD.IDLE, page: null, desktop: null, name: null, gen: 0 };
   let mineView = null;
 
@@ -330,8 +332,9 @@ function createMyHomeStore(deps){
 
 
   /* ── 고치기 ── 받은 뒤에만 · 구경 중 · 미리보기 중엔 안 한다(판단은 여기 한 곳) */
-  const canEdit = () => load === LOAD.READY && !viewSt.owner && !previewOn();
+  const canEdit = () => load === LOAD.READY && !viewSt.owner && !previewOn() && !applying;
   function guard(){
+    if(applying){ toast(MSG.applying); return 'locked'; }
     if(viewSt.owner || previewOn()) return 'locked';
     if(load === LOAD.LOADING){ toast(MSG.loading); return 'locked'; }
     if(load !== LOAD.READY) return 'locked';
@@ -674,12 +677,15 @@ function createMyHomeStore(deps){
 
   /* ── 👑 프리셋 한 칸 저장 · 적용 — 서버가 칸 하나를 받거나 한 번에 적용한다(디자인 PUT 과 페이지 PATCH 를 나눠 보내지 않는다) ──
      못 보낸 고침을 먼저 보내고 같은 줄에 선다. 409 는 저장과 같은 규칙(받은 값 + 알림) · 그 밖의 실패는 그 자리 번호 한 번(다시 보내지 않는다 — 사람이 다시 누른다). */
-  function presetRun(job){
+  function presetRun(lock, job){
     const r = guard(); if(r) return locked();
     if(busy.size){ toast(MSG.uploading); return Promise.resolve('busy'); }   // 올리는 중인 그림은 아직 주소가 없다
     const g = gen;
+    if(lock){ applying = true; emit(); }
     if(hasWork(pending)) kickRaw();   // 줄에서 이 일보다 앞에 선다
-    return lane(() => (g !== gen ? R('stale') : load !== LOAD.READY ? R('locked') : job(g))).then(settle);
+    const unlock = () => { if(lock && g === gen){ applying = false; emit(); } };
+    return lane(() => (g !== gen ? R('stale') : load !== LOAD.READY ? R('locked') : job(g))).then(settle)
+      .then((st) => { unlock(); return st; }, (e) => { unlock(); throw e; });
   }
   function presetFail(e, site, g){
     if(g !== gen) return R('stale');
@@ -689,7 +695,7 @@ function createMyHomeStore(deps){
   }
   /* 칸 하나 저장 — 응답은 판뿐이라 다시 받아 서버가 씻은 칸을 쓴다(안 그러면 다음 디자인 PUT 이 다른 칸으로 보여 몫을 지운다) */
   function savePreset(i, preset){
-    return presetRun(async (g) => {
+    return presetRun(false, async (g) => {
       let v;
       try{ v = await api.putPreset(server.version, i, preset); }
       catch(e){ return presetFail(e, 'preset', g); }
@@ -713,9 +719,9 @@ function createMyHomeStore(deps){
   }
   /* 칸 적용 — 응답이 바뀐 내 페이지다. 앞 저장이 실패해 고침이 남았으면 적용하지 않는다(적용 뒤 그 고침이 떨어진 그림을 다시 보내면 400) */
   function applyPreset(i){
-    return presetRun(async (g) => {
+    const p = presetRun(true, async (g) => {
       if(hasWork(pending)){ SITE.presetApply(); return R('failed'); }   // 앞 저장 실패는 E-MH-22 로 알렸다 — 적용도 안 됐음을 따로 알린다
-      pending = emptyOps();   // 남은 것은 server 와 같은 고침뿐 — 응답을 기다리는 사이 들어온 고침은 남겨 적용 뒤 새 판으로 보낸다(그래서 await 앞에서 비운다)
+      pending = emptyOps();   // 남은 것은 server 와 같은 고침뿐(누른 뒤로는 고치기가 잠겨 새 고침이 없다)
       let got;
       try{ got = await api.applyPreset(server.version, i); }
       catch(e){ return presetFail(e, 'presetApply', g); }
@@ -725,6 +731,7 @@ function createMyHomeStore(deps){
       emit();
       return R('ok');
     });
+    return p;
   }
 
   /* 로그아웃 올리기 · 앱 끄기 — 줄이 빌 때까지 기다리고, 못 올린 고침이 있으면 한 번 올린다 */
@@ -739,7 +746,7 @@ function createMyHomeStore(deps){
     adoptSeq++;
     load = LOAD.IDLE; server = emptyServer(); deskView = frozen(server.desktop);
     pending = emptyOps(); inflight = null; failing = false;
-    busy.clear(); delete preview.avatar;
+    busy.clear(); delete preview.avatar; applying = false;
     tail = Promise.resolve(); queued = null; pullP = null; saveActive = false;
     viewSt.owner = null; viewSt.load = LOAD.IDLE; viewSt.page = null; viewSt.desktop = null; viewSt.name = null;
     try{ api.reset(); }catch(_){}
