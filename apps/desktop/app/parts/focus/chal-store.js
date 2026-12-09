@@ -13,9 +13,13 @@
      보상 양 · 뽑기 수는 서버가 센다 — 뽑기 수는 realtime collection 신호로 가챠 모듈이 다시 받는다.
    하루 경계: 서버가 준 today.dayEndsAt 이 지나면 그 주를 다시 받는다(dayEnded · 20초 틱) — 같은 경계에서 3번까지(PC 시계가 서버보다 빨라 아직 옛 날을 줄 때를 위해). 지난 주 기록은 서랍에서 눌렀을 때만 받는다.
    오늘 진행(tw.chalToday · 계정 칸): { day, sec, done, checks, anchor, fail, posted } — 날(day)이 서버 날과 달라지면 새로 시작한다.
+     🎯집중 오늘 초의 주인은 서버(모든 PC 합 · todayFocusSec)다. rec.sec 는 이 PC 가 «아직 못 올린 초» 뿐 — 올리면(POST …/today/accruals) 보낸 만큼 뺀다.
+     화면 · 판정은 todayFocusSec + rec.sec. 서버가 받은 뒤 목표를 채웠으면 서버가 «오늘 달성» 을 적는다(🎯집중은 POST …/today 를 보내지 않는다).
+     올리는 때: 못 올린 초가 sendStepSec 칸을 넘을 때 · 목표를 넘는 순간 · 서랍을 열 때 · 목표 저장 뒤 · 하루 끝 직전 · 앱 끌 때. 실패는 번호 한 번(E-FOCUS-11) · 혼자 다시 보내지 않고 다음 때에.
    계정 바뀜: startChal 이 session.onReset(reset) 을 건다 — reset 이 gen 을 올려 늦은 답은 아무것도 바꾸지 못한다. 쓰기는 읽은 토큰의 주인(expectOwner)과 묶인다(focus-api.js).
-   deps: chalApi(focus-api.js createFocusApi — fetchChallenge · saveChallenge · markToday · claimReward · reset) · focusPure({ failOf, KIND, editBody } — TwFocusApi 순수 함수) ·
-         chalCell(계정 칸 get/set/remove) · notifyError 함수(코드 · 오류를 TwErrorCodes.notify 에 넘긴다) · premiumOn() · serverDay() · rolloverToday() · now() · appMode() · addQuitListener(fn)
+   deps: chalApi(focus-api.js createFocusApi — fetchChallenge · saveChallenge · markToday · accrueToday · claimReward · reset) · focusPure({ failOf, KIND, editBody, LIMITS } — TwFocusApi 순수 함수 · LIMITS.TODAY_DELTA_MAX 는 오늘 초 한 번 상한) ·
+         chalCell(계정 칸 get/set/remove) · notifyError 함수(코드 · 오류를 TwErrorCodes.notify 에 넘긴다) · premiumOn() · serverDay() · rolloverToday() · now() · appMode() · addQuitListener(fn) ·
+         sendStepSec(못 올린 🎯집중 초를 올리는 간격 · 초 — focus-progress.js SEND_STEP_SEC 와 같은 값)
    ⚠️ 전역 이름은 TwChalStore. 만들 때는 요청 · 타이머 · 계정 칸 읽기를 하지 않는다 — 시작은 startChal 한 번(app-boot → weekly-challenge.js startChallenge).
    검사: checks/sim-chal-store.js */
 (function(){
@@ -189,7 +193,7 @@ const countOf = (cells, v) => cells.filter((x) => x === v).length;
 
 function createChalStore(deps){
   const api = deps.chalApi;
-  const { failOf, KIND, editBody } = deps.focusPure;
+  const { failOf, KIND, editBody, LIMITS } = deps.focusPure;
   const cell = deps.chalCell;
   const notifyError = deps.notifyError;
   const premiumOn = deps.premiumOn;
@@ -198,6 +202,8 @@ function createChalStore(deps){
   const now = deps.now || (() => Date.now());
   const appMode = deps.appMode || (() => 'run');
   const addQuitListener = deps.addQuitListener;
+  const sendStepSec = deps.sendStepSec;
+  if(!(sendStepSec > 0)) throw new Error('[달성표] sendStepSec 가 필요해요');
 
   let started = false, quitBound = false;
   let gen = 0;                       // 계정이 바뀌면(reset) 올라간다 — 늦은 답은 자기 gen 과 달라 아무것도 바꾸지 못한다
@@ -210,6 +216,7 @@ function createChalStore(deps){
   let lane = Promise.resolve();      // 쓰기 한 줄 — PUT · 오늘 달성 · 보상
   let posting = false, postFailed = false, postShown = false;
   let claiming = false, claimFailed = false, claimShown = false;
+  let sending = false, sendShown = false;   // 🎯집중 오늘 초 올리기(한 번에 하나 · 이어지는 같은 실패는 번호 한 번)
   let boundary = { key: 0, tries: 0 };
   let prevClaimIso = '';             // 지난 주 보상을 이미 살펴본 «이번 주» — 같은 주에서는 한 번만
   let prevMode = null;               // 🔁 실행 화면에 «들어간 때» 를 알아채는 직전 모드
@@ -291,7 +298,7 @@ function createChalStore(deps){
       try{ res = await fetchInto(g, userOpened); }
       finally{ if(g === gen) loadRun = null; }
       if(g !== gen) return 'skipped';
-      if(res === 'ready'){ judge(); claimAll(); claimPrevWeek(); }
+      if(res === 'ready'){ judge(); claimAll(); claimPrevWeek(); sendSoon(); }   // 지난 실행에서 못 올린 초
       changed();
       return res;
     })();
@@ -301,7 +308,7 @@ function createChalStore(deps){
   function openDrawer(){
     if(!started || !premiumOn()) return;
     if(load === 'idle' || load === 'failed' || load === 'locked') loadNow(true);
-    else if(load === 'ready'){ syncDay(); boundaryCheck(); }
+    else if(load === 'ready'){ syncDay(); boundaryCheck(); sendSoon(); }
   }
   const reload = (userOpened) => (started && load !== 'loading' && load !== 'ready' ? loadNow(userOpened === true) : Promise.resolve(load));
   /* 하루 경계 — 새 날을 알게 됐거나 날이 지났으면 그 주를 다시 받는다(같은 경계에서 3번까지) */
@@ -360,7 +367,7 @@ function createChalStore(deps){
       mutate(d, w);
       const r = await api.saveChallenge(code, w.isoWeek, editBody(w.version, d));
       if(g !== gen) return { ok: false, reason: 'stale' };
-      if(r.status === 'ok'){ adopt(r.challenge); changed(); return { ok: true }; }
+      if(r.status === 'ok'){ adopt(r.challenge); changed(); sendSoon(); return { ok: true }; }   // 목표를 낮춘 저장은 서버가 바로 판정하지 않는다 — 다음 쌓기가 판정
       if(r.status !== 'failed') return { ok: false, reason: 'stale' };
       const f = failOf(r.err);
       if(f.kind === KIND.CONFLICT){ await conflicted(g); return { ok: false, reason: 'conflict' }; }
@@ -397,7 +404,7 @@ function createChalStore(deps){
   function isMet(g, d){
     if(!rec) return false;
     const c = g.cfg;
-    if(g.kind === 'focus') return (rec.sec | 0) >= (c.hours | 0) * 3600;
+    if(g.kind === 'focus'){ const t = todaySec(); return t !== null && t >= (c.hours | 0) * 3600; }
     if(g.kind === 'repeat') return (rec.done | 0) >= (c.times | 0);
     const idx = dayIdx(d.day, g.ph);
     const items = idx < 0 ? [] : ruleItems(c, idx);
@@ -409,7 +416,7 @@ function createChalStore(deps){
     const d = curDay();
     if(!d || rec.day !== d.day || rec.posted || posting || postFailed) return;
     const g = liveGoal();
-    if(g && isMet(g, d)) postToday();
+    if(g && g.kind !== 'focus' && isMet(g, d)) postToday();   // 🎯집중은 서버가 쌓기 답에서 적는다(sendToday)
   }
   function postToday(){
     posting = true;
@@ -542,9 +549,54 @@ function createChalStore(deps){
     if(!started || load !== 'ready' || !rec || !(dt > 0)) return false;
     const d = curDay(), g = liveGoal();
     if(!d || rec.day !== d.day || !g || g.kind !== 'focus') return false;
+    const before = rec.sec, tBefore = todaySec(), goal = (g.cfg.hours | 0) * 3600;
     rec.sec += dt; dirty = true;
+    const t = todaySec();
+    const stepCrossed = Math.floor(rec.sec / sendStepSec) > Math.floor(before / sendStepSec);
+    const goalCrossed = !rec.posted && tBefore !== null && tBefore < goal && t >= goal;
+    if(stepCrossed || goalCrossed) sendToday();
     return true;
   }
+  /* 🎯집중 오늘 초 — 서버 합(todayFocusSec) + 이 PC 가 못 올린 초. 서버 값을 모르면(못 받음 · 다른 날 답) null */
+  function serverSec(){
+    if(!week || !rec || typeof week.todayFocusSec !== 'number' || week.today.day !== rec.day) return null;
+    return week.todayFocusSec;
+  }
+  function todaySec(){ const s = serverSec(); return s === null ? null : s + (rec.sec || 0); }
+  /* 못 올린 초를 올린다 — 쓰기 줄에서 · 한 번에 하나. 받은 몫이 보낸 몫보다 적어도(다른 PC 가 센 시각 · 하루 상한) 보낸 만큼 뺀다(다시 보내지 않는다) */
+  function sendToday(){
+    if(sending || !started || load !== 'ready' || !week || !rec || Math.floor(rec.sec) < 1) return Promise.resolve({ ok: false, reason: 'idle' });
+    sending = true;
+    return enqueue(async (g) => {
+      try{
+        if(load !== 'ready' || !rec) return { ok: false, reason: 'skipped' };
+        const day = rec.day, n = Math.min(Math.floor(rec.sec), LIMITS.TODAY_DELTA_MAX);   // 서버 하루 상한 — focus-api 가 거절하는 값과 같은 한 곳
+        if(n < 1) return { ok: false, reason: 'skipped' };
+        const live = liveGoal(), wasPosted = rec.posted;
+        const r = await api.accrueToday(code, n, day);
+        if(g !== gen) return { ok: false, reason: 'stale' };
+        if(r.status === 'ok'){
+          if(rec && rec.day === day) rec.sec = Math.max(0, rec.sec - n);
+          sendShown = false;
+          adopt(r.challenge);
+          saveRec();
+          if(rec && !wasPosted && rec.posted && live && live.kind === 'focus'){
+            emit({ type: 'today', count: week.days.filter((x) => x.done).length - doneOutside(week, live.ph) });
+            claimAll();
+          }
+          changed();
+          return { ok: true, acceptedSec: r.acceptedSec };
+        }
+        if(r.status !== 'failed') return { ok: false, reason: 'stale' };
+        if(failOf(r.err).kind === KIND.PREMIUM){ lockPremium(); return { ok: false, reason: 'premium' }; }
+        if(!sendShown){ sendShown = true; notifyError('E-FOCUS-11', r.err); }   // 못 올린 초는 그대로 — 다음 올리는 때에 같이
+        changed();
+        return { ok: false, reason: 'failed' };
+      }finally{ sending = false; }
+    });
+  }
+  /* 목표 저장 · 서랍 열기 · 하루 끝 직전 — 못 올린 초가 있으면 한 번 */
+  function sendSoon(){ if(rec && Math.floor(rec.sec) >= 1) sendToday(); }
   function ruleLive(){ const g = liveGoal(); return g && g.kind === 'rule' && rec && curDay() && rec.day === curDay().day ? g : null; }
   /* 📋 오늘 항목 체크 */
   function check(i){
@@ -593,6 +645,7 @@ function createChalStore(deps){
     if(load !== 'ready') return;
     boundaryCheck();
     syncDay();
+    { const d = curDay(); if(d && rec && rec.day === d.day && d.dayEndsAt - now() <= 2 * TICK_MS) sendSoon(); }   // 06:00 앞 몫은 그 날 안에 — 넘기면 서버가 받지 않는다
     repeatTick();
     judge();
     if(dirty) saveRec();
@@ -634,7 +687,7 @@ function createChalStore(deps){
     const v = {
       load, premium: premiumOn() && load !== 'locked', day: d ? d.day : null, phase: ph, week, rec,
       postFailed, claimFailed, claimable: week ? (week.claimable || []).slice() : [],
-      goal: null, skipped: false, active: false, auto: false, pending: null, cells: [], s: 0, r: 0, range: '', earlyGot: false, met: false, posted: !!(rec && rec.posted),
+      todaySec: null, goal: null, skipped: false, active: false, auto: false, pending: null, cells: [], s: 0, r: 0, range: '', earlyGot: false, met: false, posted: !!(rec && rec.posted),
     };
     if(load !== 'ready' || !week || !ph) return v;
     const g = uiGoal(goalOfWeek(week, ph), ph);
@@ -650,6 +703,7 @@ function createChalStore(deps){
     v.earlyGot = slotAmount(week, PHASE[ph].earlySlot) > 0;
     const live = liveGoal();
     v.met = !!(live && d && rec && rec.day === d.day && isMet(live, d));
+    v.todaySec = (rec && d && rec.day === d.day) ? todaySec() : null;   // 🎯집중 오늘 초(모르면 null — 화면은 «불러오는 중»)
     return v;
   }
   /* 지금 단계가 아닌 쪽의 지난 기록 — 지금이 주말이면 같은 주 주중 · 주중이면 지난 주 주말. { state: 'ready'|'loading'|'failed' , … } */
@@ -674,7 +728,7 @@ function createChalStore(deps){
   function reset(){
     gen++;
     started = false; code = null; load = 'idle'; week = null; rec = null; dirty = false; loadRun = null; lane = Promise.resolve();
-    posting = false; postFailed = false; postShown = false; claiming = false; claimFailed = false; claimShown = false;
+    posting = false; postFailed = false; postShown = false; claiming = false; claimFailed = false; claimShown = false; sending = false; sendShown = false;
     boundary = { key: 0, tries: 0 }; prevClaimIso = ''; prevMode = null; prev = { iso: '', load: 'idle', week: null, run: null };
     api.reset();
     emit({ type: 'reset' });
@@ -690,7 +744,7 @@ function createChalStore(deps){
     session.setInterval(tick, TICK_MS);
     if(!quitBound){
       quitBound = true;
-      addQuitListener(() => { if(started && dirty) saveRec(); });
+      addQuitListener(() => { if(!started) return; if(dirty) saveRec(); sendSoon(); });   // 기다리지 않는다 — 못 보낸 몫은 계정 칸에 남아 다음 켤 때 보낸다
     }
     if(premiumOn()) loadNow(false);
   }

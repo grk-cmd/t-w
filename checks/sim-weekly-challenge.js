@@ -84,7 +84,7 @@ function mkEnv(opt){
 }
 const CELL = { OK: 1, NOW: 0, WAIT: -1, FAIL: -2, SKIP: -3 };
 const goalF = { kind: 'focus', cfg: { key: 'win:chrome.exe', label: 'Chrome', hours: 4 } };
-const runView = (o) => Object.assign({ active: true, goal: goalF, cells: [CELL.OK, CELL.OK, CELL.OK, CELL.NOW, CELL.WAIT], s: 3, r: 2, range: '11/9 ~ 11/13', rec: { sec: 3600, done: 0, checks: {}, fail: false, posted: false } }, o || {});
+const runView = (o) => Object.assign({ active: true, goal: goalF, cells: [CELL.OK, CELL.OK, CELL.OK, CELL.NOW, CELL.WAIT], s: 3, r: 2, range: '11/9 ~ 11/13', todaySec: 3600, rec: { sec: 0, done: 0, checks: {}, fail: false, posted: false } }, o || {});
 const pbox = (p) => p.children[0];   // 팝업 겹판 안의 상자
 const sec = async (title, fn) => { say(title); try{ await fn(); }catch(e){ chk(false, '이 절을 못 돌았다 — ' + (e && e.stack || e)); } };
 
@@ -139,7 +139,9 @@ await sec('── 3. 화면', async () => {
   chk(e.els.chalState.style.display === 'none' && e.els.chalRun.style.display === 'block' && e.els.chalPick.style.display === 'none', '진행 중 — 표 화면');
   chk((wk.match(/chal-day/g) || []).length === 5 && (wk.match(/✓/g) || []).length === 3 && (wk.match(/✗/g) || []).length === 0 && /●/.test(wk) && /월<\/div>/.test(wk) && /금<\/div>/.test(wk), '  칸 5 · ✓ 3 · ● 1 · 요일 라벨');
   chk((wk.match(/chal-pay/g) || []).length === 1, '  선지급을 받았으면 세 번째 ✓ 칸에 표식 하나')
-  chk(/T3600 \/ T14400/.test(e.els.chalToday.innerHTML) && /Chrome/.test(e.els.chalToday.innerHTML) && /3일 달성/.test(e.els.chalRunCount.textContent) && /11\/9 ~ 11\/13/.test(e.els.chalRunRange.innerHTML), '  🎯 오늘 카드 · 달성 일수 · 범위');
+  chk(/T3600 \/ T14400/.test(e.els.chalToday.innerHTML) && /Chrome/.test(e.els.chalToday.innerHTML) && /3일 달성/.test(e.els.chalRunCount.textContent) && /11\/9 ~ 11\/13/.test(e.els.chalRunRange.innerHTML), '  🎯 오늘 카드(오늘 초는 view.todaySec — 서버 합 + 못 올린 초) · 달성 일수 · 범위')
+  e = mkEnv({ view: runView({ todaySec: null }) }); e.mk().open(true);
+  chk(/불러오는 중/.test(e.els.chalToday.innerHTML) && !/T0 \//.test(e.els.chalToday.innerHTML), '  ★ 오늘 초를 모르면(null) «불러오는 중» — 0 으로 그리지 않는다');
   chk(e.els.chalPostBtn.style.display === 'none' && e.els.chalClaimBtn.style.display === 'none', '  평소엔 [다시 적기] · [보상 받기] 가 안 보인다');
   e = mkEnv({ view: runView({ met: true, posted: false, postFailed: true, claimFailed: true, claimable: [{ slot: 'WEEKDAY_EARLY', amount: 1 }] }) }); W = e.mk(); W.open(true);
   chk(e.els.chalPostBtn.style.display === 'inline-block' && e.els.chalClaimBtn.style.display === 'inline-block', '서버에 못 적은 것 — [다시 적기] · [보상 받기] 가 뜬다(D5-Q3)');

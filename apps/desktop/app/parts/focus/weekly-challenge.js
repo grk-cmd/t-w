@@ -397,9 +397,10 @@ function _chalRenderRun(v){
   const box = _chalEl('chalToday');
   if(box){
     if(kind === 'focus'){
-      const goal = Math.max(1, (c.hours|0)) * 3600, cur = Math.min(goal, t.sec || 0);
+      /* 오늘 초는 서버 합(모든 PC) + 이 PC 가 못 올린 초(chal-store todaySec) — 모르면 «불러오는 중» */
+      const goal = Math.max(1, (c.hours|0)) * 3600, sec = v.todaySec, cur = sec === null ? 0 : Math.min(goal, sec);
       box.innerHTML = '<div class="t1">🎯 ' + escHtml(_chalFocusName(c) || '앱') + ' · 하루 ' + (c.hours|0) + '시간</div>'
-        + '<div class="t2">오늘 ' + formatHMS(t.sec || 0) + ' / ' + formatHMS(goal) + '</div>'
+        + '<div class="t2">' + (sec === null ? '오늘 시간을 불러오는 중이에요' : '오늘 ' + formatHMS(sec) + ' / ' + formatHMS(goal)) + '</div>'
         + '<div class="chal-bar"><i style="width:' + Math.round(cur / goal * 100) + '%"></i></div>';
     }else if(kind === 'repeat'){
       const n = c.times | 0, d = Math.min(n, t.done | 0);
