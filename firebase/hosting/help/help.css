@@ -110,7 +110,7 @@ details.faq[open] > summary{background:var(--bg-face)}
 details.faq[open] > summary:hover{background:var(--bg-face-2)}
 [data-embed] details.faq{font-size:inherit}
 [data-embed] details.faq h2{font-size:13px;margin:0}
-/* 예전 계정 찾기(/legacy) 입력 · 버튼 · 알림 */
+/* 예전 계정 찾기(/find-account) 입력 · 버튼 · 알림 */
 .lc-form{margin:var(--space-3) 0;display:grid;gap:var(--space-2);max-width:420px}
 .lc-label{font-size:14px;font-weight:bold}
 .lc-row{display:flex;gap:var(--space-2)}
