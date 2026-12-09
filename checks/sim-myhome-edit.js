@@ -565,10 +565,22 @@ await sec('── 8. 👑 디자인 스튜디오 · 프리셋', async () => {
     const st = await m.presetSave(0);
     return { st, sent: x.saves.filter(v => v[0] === 'savePreset').length, page: !!(x.data.themePresets && x.data.themePresets[0] && x.data.themePresets[0].page) };
   };
+  const reopen = async (src) => {
+    const x = mkEnv({ src, data: { theme: {}, bg: null, avatar: 'https://i/me', stickers: {} } });
+    const m = x.mk(); m.openDesignStudio();
+    const b1 = x.child.document.getElementById('dsPresets').children[3].querySelector('input');
+    b1.checked = true; b1.fire('change');
+    x.child.closed = true; m.openDesignStudio();
+    const b2 = x.child.document.getElementById('dsPresets').children[3].querySelector('input');
+    await m.presetSave(0);
+    return b2.checked === false && !('page' in x.data.themePresets[0]);
+  };
+  chk(await reopen(), '  켜고 창을 닫았다 다시 열면 꺼짐에서 시작한다(몫 없이 저장)');
+  chk(!(await reopen(MOD.replace("    _mhDsWithPage = false;   // 새 창마다", "    // 되돌리지 않음   // 새 창마다"))), '  mutation test — 창을 열 때 안 되돌리면 빨강');
   const offBase = await pgRun(undefined, true, false), fullBase = await pgRun(undefined, false, true);
   const offMut = await pgRun(MOD.replace('arr[i] && arr[i].name, _mhDsWithPage);', 'arr[i] && arr[i].name, true);'), true, false);
   const fullMut = await pgRun(MOD.replace("if(preset.page && Object.keys(preset.page.stickers).length > STICKER_MAX){", 'if(false){'), false, true);
-  const defMut = await (async () => { const x = mkEnv({ src: MOD.replace('let _mhDsWithPage = false;', 'let _mhDsWithPage = true;'), data: { theme: {}, bg: null, avatar: 'https://i/me', stickers: {} } }); const m = x.mk(); m.openDesignStudio(); await m.presetSave(0); return !!x.data.themePresets[0].page; })();
+  const defMut = await (async () => { const x = mkEnv({ src: MOD.replace('    _mhDsWithPage = false;   // 새 창마다', '    _mhDsWithPage = true;   // 새 창마다'), data: { theme: {}, bg: null, avatar: 'https://i/me', stickers: {} } }); const m = x.mk(); m.openDesignStudio(); await m.presetSave(0); return !!x.data.themePresets[0].page; })();
   chk(defMut, '  mutation test — 처음 값을 켜짐으로 바꾸면 몫이 담긴다(빨강이 나는 판정: «체크를 안 건드리고 저장»)');
   chk(!offBase.page && offMut.page && fullBase.st === 'full' && fullBase.sent === 0 && fullMut.sent === 1, '  mutation test — «끄기» 를 안 보면 · 상한 막기를 빼면 빨강');
   /* 빈 칸 고르기 → 저장 */

@@ -903,7 +903,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     return (p.bg && p.bg.color) || (p.theme && (p.theme.tab || p.theme.left || p.theme.right)) || '';
   }
   /* [저장] 옆 «스티커·사진» — 켜면 칸에 사진 · 스티커도 담는다(적용하면 그것들도 통째로 갈리고 안 쓰게 된 그림은 서버가 지운다).
-     처음엔 꺼짐 — 체크를 못 본 사람이 나중에 붙인 스티커를 잃지 않게(사용자 결정). 이 창을 연 동안만 기억한다 */
+     처음엔 꺼짐 — 체크를 못 본 사람이 나중에 붙인 스티커를 잃지 않게. 이 창을 연 동안만 기억한다(창을 열 때 되돌림) */
   let _mhDsWithPage = false;
   /* 지금 화면의 디자인을 i 번 칸에 담는다 — 칸 저장은 서버 한 번(store.savePreset) · 고른 칸 표시는 디자인 저장이 먼저 보낸다 */
   function _mhPresetSave(i){
@@ -1131,6 +1131,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
   }
   function _mhOpenDesignStudio(){
     if(_mhDsWin && !_mhDsWin.closed){ try{ _mhDsWin.focus(); }catch(_){} _mhDsRender(); return; }
+    _mhDsWithPage = false;   // 새 창마다 꺼짐에서 시작한다(앞 창 · 앞 계정에서 켠 값을 이어 가지 않게)
     _mhDsWin = window.open('', 'mhDesign_'+Date.now(), 'width=340,height=580');
     if(!_mhDsWin){ toast('디자인 창을 열 수 없어요'); return; }
     const d=_mhDsWin.document;

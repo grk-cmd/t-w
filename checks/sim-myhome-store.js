@@ -647,6 +647,8 @@ async function judge(withBreak){
     const rs = await ready(mk({ auto: false }));
     const ra = rs.st.applyPreset(0); await tick(); rs.st.reset(); await rs.release();
     chk(await settled(ra) === 'stale' && rs.st.mine().load === 'idle', '  적용 도중 계정을 놓으면 stale · 답을 버린다');
+    rs.srv.auto = true; await rs.st.pullMine();
+    chk(rs.st.canEdit() === true && await rs.st.setField('bio', 'n') === 'ok', '  놓은 뒤 다시 받으면 잠금이 풀려 있다(다음 계정이 영영 잠기지 않게)');
   }
 
   void brk;
@@ -682,6 +684,7 @@ async function judge(withBreak){
     ['고침이 남았는데도 적용하면', (s) => s.replace("if(hasWork(pending)){ SITE.presetApply(); return R('failed'); }", '')],
     ['칸 저장 뒤 다시 받지 않으면', (s) => s.replace('try{ got = await fetchChecked(); }\n      catch(e){\n        if(g !== gen) return R(\'stale\');\n        load = LOAD.FAILED;   // 판이', 'try{ got = { page: server.page, pageVersion: server.version, desktop: server.desktop, desktopVersion: server.desktopVersion }; }\n      catch(e){\n        if(g !== gen) return R(\'stale\');\n        load = LOAD.FAILED;   // 판이')],
     ['적용 중 잠금을 빼면(기다리는 사이 디자인이 적용을 덮음)', (s) => s.replace("    if(applying){ toast(MSG.applying); return 'locked'; }\n", '')],
+    ['계정을 놓아도 적용 잠금을 안 풀면', (s) => s.replace('busy.clear(); delete preview.avatar; applying = false;', 'busy.clear(); delete preview.avatar;')],
     ['적용이 끝나도 잠금을 안 풀면', (s) => s.replace("if(lock && g === gen){ applying = false; emit(); }", '')],
     ['프리셋 409 에 알리지 않으면', (s) => s.replace("if(g === gen && r.status === 'conflict') toastMerged();", '')],
     ['기다리던 디자인의 칸을 안 고치면', (s) => s.replace('pending.design.presets[i] = clone(got.page.themePresets[i]);', '')],
