@@ -3,7 +3,8 @@
    ・1절: 셈 — 날 글자 → 요일 · 단계 · 주의 월요일 · 지난 주 이름 · 칸(✓ ✗ · ●) · 서버 목표 ↔ 화면 목표
    ・2절: 시작 · 받기 — 만들 때 요청 0 · 프리미엄이면 GET 한 번 · 아니면 0(켜지면 틱이 한 번) · PREMIUM_REQUIRED → locked(번호 0) · 실패 → failed + 번호 0 · 열기 실패 → E-FOCUS-04
    ・3절: 쓰기 한 줄 — 받기 전 누름 → 요청 0 · PUT 본문 모양 · 줄에서 차례가 왔을 때의 최신 판 · 409 → GET 1 + 잠금 + 알림 + 다시 안 보냄 · 실패 → E-FOCUS-05
-   ・4절: 오늘 판정 — 목표를 채운 틱 열 번 → POST 한 번 · 실패 → 번호 한 번 · 혼자 다시 안 보냄 · [다시 적기] · NOT_STARTED 는 조용히 · 하루가 바뀌면 오늘 진행을 새로
+   ・4절: 오늘 판정 — 🎯집중: 서버 합(todayFocusSec) + 못 올린 초 · 칸(600)을 넘을 때 · 목표를 넘는 순간 · 서랍 · 끌 때 · 하루 끝 직전 · 켤 때 · 목표 저장 뒤 올리기(POST …/today/accruals) · 덜 받아도 보낸 만큼 뺌 · 실패 → E-FOCUS-11 한 번 · 모르면 null
+     📋 규칙 · 🔁 반복: 채운 틱 열 번 → POST …/today 한 번 · 실패 → 번호 한 번 · 혼자 다시 안 보냄 · [다시 적기] · NOT_STARTED 는 조용히
    ・5절: 보상 — 열린 칸마다 POST 하나 · NOT_YET → 번호 0 · 실패 → E-FOCUS-07 한 번 + [보상 받기] · 정산 칸은 짝 선지급 칸을 같이 닫는다
    ・6절: 하루 경계 — dayEndsAt 이 지나면 GET(같은 경계에서 3번까지) · 새 날을 받으면 오늘 진행이 새로 시작
    ・7절: 계정 바뀜 — reset 뒤 늦은 답은 아무것도 안 바꾼다 · 타이머 · 구독은 세션이 정리 · 옛 오늘 진행 옮기기 · 쌓기 · 체크 · 반복
@@ -31,13 +32,13 @@ const FOCUS_GOAL = { kind: 'FOCUS', hours: 1, app: 'win:a.exe', label: 'a' };
 const week = (o) => Object.assign({
   isoWeek: '2026-W46', version: 1, weekdayGoal: FOCUS_GOAL, weekendGoal: null, pendingGoal: null, pendingPhase: null, pendingFrom: null,
   autoNext: false, autoNextWeekend: false, skippedWeekday: false, skippedWeekend: false, weekdayStartedOn: '2026-11-09', weekendStartedOn: null,
-  days: [], uncountedDays: [], rewards: [], claimable: [], today: today(),
+  days: [], uncountedDays: [], rewards: [], claimable: [], today: today(), todayFocusSec: 0,
 }, o || {});
 
 function world(S, o){
   o = o || {};
   const P = S.P;
-  const W = { prevGets: [], gets: [], puts: [], marks: [], claims: [], notes: [], events: [], store: new Map(), resets: [], timers: [], intervals: [], apiReset: 0, now: o.now || NOW0, premium: o.premium !== false, day: o.serverDay === undefined ? null : o.serverDay, rolled: 0, mode: 'run', changes: 0 };
+  const W = { prevGets: [], gets: [], puts: [], marks: [], accs: [], claims: [], notes: [], events: [], store: new Map(), resets: [], timers: [], intervals: [], apiReset: 0, now: o.now || NOW0, premium: o.premium !== false, day: o.serverDay === undefined ? null : o.serverDay, rolled: 0, mode: 'run', changes: 0 };
   const defer = () => { const d = {}; d.p = new Promise((res, rej) => { d.res = res; d.rej = rej; }); return d; };
   const api = {
     fetchChallenge: (uid, iso) => {
@@ -47,6 +48,7 @@ function world(S, o){
     },
     saveChallenge: (uid, iso, body) => { const d = defer(); W.puts.push(Object.assign(d, { uid, iso, body })); return d.p; },
     markToday: (uid) => { const d = defer(); W.marks.push(Object.assign(d, { uid })); return d.p; },
+    accrueToday: (uid, deltaSec, day) => { const d = defer(); W.accs.push(Object.assign(d, { uid, deltaSec, day })); return d.p; },
     claimReward: (uid, iso, slot) => { const d = defer(); W.claims.push(Object.assign(d, { uid, iso, slot })); return d.p; },
     reset: () => { W.apiReset++; },
   };
@@ -54,7 +56,7 @@ function world(S, o){
   const mod = P.createChalStore({
     chalApi: o.api ? o.api(W) : api, focusPure: S.FP, chalCell: cell,
     notifyError: (c, e) => W.notes.push(c), premiumOn: () => W.premium, serverDay: () => W.day, rolloverToday: () => { W.rolled++; },
-    now: () => W.now, appMode: () => W.mode, addQuitListener: (fn) => { W.quit = fn; },
+    now: () => W.now, appMode: () => W.mode, addQuitListener: (fn) => { W.quit = fn; }, sendStepSec: 600,
   });
   mod.onEvent((e) => W.events.push(e));
   mod.onChange(() => { W.changes++; });
@@ -69,6 +71,7 @@ function world(S, o){
   return W;
 }
 const okW = (w) => ({ status: 'ok', challenge: w });
+const okA = (w, acceptedSec) => ({ status: 'ok', challenge: w, acceptedSec });
 const err = (code) => Object.assign(new Error(code), { code, kind: 'http' });
 
 async function judge(S){
@@ -231,23 +234,85 @@ async function judge(S){
   chk(true, '쓰기가 없으면 flush 는 바로 끝난다');
 
   say('── 4. 오늘 판정');
-  W = world(S); await W.up();
-  await W.tick(10);
-  chk(W.marks.length === 0, '목표를 못 채웠으면 POST 0');
-  for(let i = 0; i < 12; i++) W.mod.addFocusSec(300);   // 1시간
-  chk(W.mod.view().rec.sec === 3600 && W.mod.view().met === true, '활성 앱 초가 쌓이고 목표를 채웠다');
-  await W.tick(10);
-  chk(W.marks.length === 1, '★ 채운 뒤 틱 열 번 → POST 한 번(하루 한 번만 자동)');
+  const RULE1 = week({ weekdayGoal: { kind: 'RULE', rules: { FRIDAY: ['a'] } } });
   const dd = [{ date: '2026-11-13', done: true }];
-  await W.ok(W.marks[0], okW(week({ version: 2, days: dd })));
+  // 🎯집중 — 오늘 초의 주인은 서버(todayFocusSec · 모든 PC 합). rec.sec 는 «못 올린 초» 뿐
+  W = world(S); await W.up();
+  W.mod.addFocusSec(300); await W.tick(10);
+  chk(W.accs.length === 0 && W.mod.view().todaySec === 300 && W.mod.view().rec.sec === 300, '못 올린 초가 칸(600) 안이면 올리지 않는다 · 화면 오늘 초 = 서버 0 + 못 올린 300');
+  W.mod.addFocusSec(300); await flush();
+  chk(W.accs.length === 1 && W.accs[0].deltaSec === 600 && W.accs[0].day === DAY && W.accs[0].uid === 'uAAAAAAAA1', '★ 칸(600)을 넘는 순간 한 번 올린다(deltaSec 600 · day = 받은 오늘)');
+  W.mod.addFocusSec(300);   // 올리는 중에 쌓임
+  await W.ok(W.accs[0], okA(week({ version: 2, todayFocusSec: 600 }), 600));
+  chk(W.mod.view().rec.sec === 300 && W.mod.view().todaySec === 900 && JSON.parse(W.store.get('tw.chalToday')).sec === 300, '  답 → 보낸 600 을 빼고(올리는 중에 쌓인 300 은 남김) · 오늘 초 = 서버 600 + 300 · 계정 칸에 적음');
+  chk(W.marks.length === 0, '  🎯집중은 «오늘 달성» POST 를 보내지 않는다');
+  W = world(S); await W.up(week({ todayFocusSec: 4000 })); await W.tick(5);
+  chk(W.mod.view().met === true && W.marks.length === 0, '  서버 합이 목표를 넘었어도 앱은 «오늘 달성» 을 보내지 않는다(서버가 쌓기 답에서 적는다)');
+  // 다른 PC 가 쌓은 시간이 들어 있는 서버 합
+  W = world(S); await W.up(week({ todayFocusSec: 3500 }));
+  chk(W.mod.view().todaySec === 3500 && W.mod.view().met === false, '★ 서버 합(다른 PC 몫 포함)으로 그린다 · 아직 못 채움');
+  W.mod.addFocusSec(200); await flush();
+  chk(W.accs.length === 1 && W.accs[0].deltaSec === 200 && W.mod.view().met === true, '★ 목표(1시간)를 넘는 순간 칸이 안 찼어도 올린다');
+  await W.ok(W.accs[0], okA(week({ version: 2, todayFocusSec: 3700, days: dd, claimable: [{ slot: 'WEEKDAY_EARLY', amount: 1 }] }), 200));
+  chk(W.mod.view().posted && W.events.some((e) => e.type === 'today' && e.count === 1) && W.marks.length === 0, '  서버가 적은 «오늘 달성» 을 받아 posted · «1일째» 이벤트 · POST …/today 0');
+  await flush();
+  chk(W.claims.length === 1 && W.claims[0].slot === 'WEEKDAY_EARLY', '  답에 열린 보상 칸을 바로 받는다');
+  W.mod.addFocusSec(300); await W.tick(5);
+  chk(W.accs.length === 1, '  달성 뒤에는 칸(600)을 넘을 때만 올린다');
+  // 덜 받음 — 다른 PC 가 이미 센 시각 · 하루 상한
+  W = world(S); await W.up();
+  W.mod.addFocusSec(600); await flush();
+  await W.ok(W.accs[0], okA(week({ version: 2, todayFocusSec: 100 }), 100));
+  chk(W.mod.view().rec.sec === 0 && W.mod.view().todaySec === 100, '★ 서버가 덜 받아도 보낸 만큼 뺀다(받지 않은 몫을 다시 보내지 않는다)');
+  // 실패
+  W = world(S); await W.up();
+  W.mod.addFocusSec(600); await flush();
+  W.accs[0].res({ status: 'failed', err: err('NETWORK') }); await flush();
+  await W.tick(10);
+  chk(W.accs.length === 1 && W.codes() === 'E-FOCUS-11' && W.mod.view().rec.sec === 600 && W.timers.length === 0, '★ 실패 → E-FOCUS-11 한 번 · 못 올린 초는 그대로 · 혼자 다시 안 보냄(타이머 0)');
+  W.mod.addFocusSec(600); await flush();
+  chk(W.accs.length === 2 && W.accs[1].deltaSec === 1200, '  다음 칸에서 남은 몫을 같이 보낸다');
+  W.accs[1].res({ status: 'failed', err: err('NETWORK') }); await flush();
+  chk(W.codes() === 'E-FOCUS-11', '  이어지는 같은 실패는 번호를 다시 띄우지 않는다');
+  W = world(S); await W.up();
+  W.mod.addFocusSec(600); await flush();
+  W.accs[0].res({ status: 'failed', err: err('PREMIUM_REQUIRED') }); await flush();
+  chk(W.mod.view().load === 'locked' && W.codes() === '', '  PREMIUM_REQUIRED → 잠금(번호 0)');
+  // 서버 합을 모름
+  W = world(S); await W.up(week({ todayFocusSec: null }));
+  W.mod.addFocusSec(300);
+  chk(W.mod.view().todaySec === null && W.mod.view().met === false, '★ 서버 합을 모르면(null) 오늘 초도 모름 · 못 채운 것으로 치지도 채운 것으로 치지도 않음');
+  W.mod.addFocusSec(300); await flush();
+  chk(W.accs.length === 1, '  모를 때도 못 올린 초는 올린다(답이 합을 알려 준다)');
+  // 올리는 때 — 서랍 · 끌 때 · 하루 끝 직전 · 시작 · 목표 저장
+  W = world(S); await W.up(); W.mod.addFocusSec(50); W.mod.openDrawer(); await flush();
+  chk(W.accs.length === 1 && W.accs[0].deltaSec === 50, '서랍을 열면 못 올린 초를 올린다');
+  W = world(S); await W.up(); W.mod.addFocusSec(0.4); W.mod.openDrawer(); await flush();
+  chk(W.accs.length === 0, '  1초가 안 되면 요청 0');
+  W = world(S); await W.up(); W.mod.addFocusSec(70); W.quit(); await flush();
+  chk(W.accs.length === 1 && W.accs[0].deltaSec === 70 && JSON.parse(W.store.get('tw.chalToday')).sec === 70, '앱을 끌 때 계정 칸에 적고 올린다(기다리지 않음)');
+  W = world(S); await W.up(); W.mod.addFocusSec(80); W.now = ENDS - 30000; await W.tick();
+  chk(W.accs.length === 1 && W.accs[0].day === DAY, '★ 하루 끝(06:00) 직전 틱에서 그 날 몫을 올린다');
+  W = world(S); W.store.set('tw.chalToday', JSON.stringify({ day: DAY, sec: 90, done: 0, checks: {}, anchor: 0, fail: false, posted: false })); await W.up();
+  chk(W.accs.length === 1 && W.accs[0].deltaSec === 90, '켤 때 지난 실행에서 못 올린 초를 올린다');
+  W = world(S); await W.up(); W.mod.addFocusSec(30);
+  pp = W.mod.setAutoNext('wd', true); await flush(); await W.ok(W.puts[0], okW(week({ version: 2 }))); await pp;
+  chk(W.accs.length === 1, '목표 저장 뒤 못 올린 초를 한 번 올린다(서버가 다음 쌓기에서 판정)');
+  W = world(S); await W.up(); W.mod.addFocusSec(600); W.mod.addFocusSec(600); W.mod.openDrawer(); await flush();
+  chk(W.accs.length === 1, '  올리는 중에는 하나만(겹쳐 보내지 않음)');
+  // 📋 규칙 · 🔁 반복 — 앱이 판정해 POST …/today
+  W = world(S); await W.up(RULE1);
+  await W.tick(5);
+  chk(W.marks.length === 0, '목표를 못 채웠으면 POST 0');
+  W.mod.check(0); await W.tick(10);
+  chk(W.marks.length === 1, '★ 채운 뒤 틱 열 번 → POST 한 번(하루 한 번만 자동)');
+  await W.ok(W.marks[0], okW(week({ version: 2, days: dd, weekdayGoal: RULE1.weekdayGoal })));
   await W.tick(10);
   chk(W.marks.length === 1 && W.mod.view().posted && W.events.some((e) => e.type === 'today' && e.count === 1), '  답 후에도 POST 0 · posted · «오늘 달성! 1일째» 이벤트');
   chk(JSON.parse(W.store.get('tw.chalToday')).posted === true, '  posted 를 계정 칸에 적는다(앱을 껐다 켜도 안 보냄)');
-  W.reset(); W.start(); await W.ok(W.gets[W.gets.length - 1], week({ version: 2, days: dd })); await W.tick(5);
+  W.reset(); W.start(); await W.ok(W.gets[W.gets.length - 1], week({ version: 2, days: dd, weekdayGoal: RULE1.weekdayGoal })); await W.tick(5);
   chk(W.marks.length === 1, '  다시 켜도(서버 한 벌에 오늘이 있다) POST 0');
-  // 실패
-  W = world(S); await W.up(); for(let i = 0; i < 12; i++) W.mod.addFocusSec(300);
-  await W.tick(); await flush();
+  W = world(S); await W.up(RULE1); W.mod.check(0); await flush();
   W.marks[0].res({ status: 'failed', err: err('NETWORK') }); await flush();
   await W.tick(10); await flush();
   chk(W.marks.length === 1 && W.codes() === 'E-FOCUS-06' && W.intervals.length === 1 && W.timers.length === 0, '★ 실패 → E-FOCUS-06 한 번 · 혼자 다시 안 보냄 · 재시도 타이머 0');
@@ -256,10 +321,9 @@ async function judge(S){
   chk(W.marks.length === 2, '  [다시 적기] → POST 한 번');
   W.marks[1].res({ status: 'failed', err: err('NETWORK') }); await flush(); await rp;
   chk(W.codes() === 'E-FOCUS-06,E-FOCUS-06', '  사용자가 누른 다시 적기의 실패는 번호를 다시 띄운다(자동은 한 번)');
-  W.mod.retryPost(); await flush(); await W.ok(W.marks[2], okW(week({ version: 2, days: dd })));
+  W.mod.retryPost(); await flush(); await W.ok(W.marks[2], okW(week({ version: 2, days: dd, weekdayGoal: RULE1.weekdayGoal })));
   chk(W.mod.view().posted && !W.mod.view().postFailed, '  성공하면 풀린다');
-  W = world(S); await W.up(); for(let i = 0; i < 12; i++) W.mod.addFocusSec(300);
-  await W.tick(); await flush();
+  W = world(S); await W.up(RULE1); W.mod.check(0); await flush();
   W.marks[0].res({ status: 'failed', err: err('FOCUS_CHALLENGE_NOT_STARTED') }); await flush();
   chk(W.codes() === '' && W.gets.length === 2, 'NOT_STARTED → 번호 0 · 서버가 아는 모양으로 조용히 다시 받는다');
   // 📋 규칙 · 🔁 반복
@@ -327,9 +391,9 @@ async function judge(S){
   await W.ok(W.claims[0], { status: 'ok', amount: 2 });
   chk(W.claims.length === 1 && W.mod.view().claimable.length === 0, '정산 칸을 받으면 짝인 선지급 칸은 같이 닫는다(서버도 «받을 것 없음»)');
   // 오늘 달성 직후
-  W = world(S); await W.up(); for(let i = 0; i < 12; i++) W.mod.addFocusSec(300);
+  W = world(S); await W.up(RULE1); W.mod.check(0);
   await W.tick(); await flush();
-  await W.ok(W.marks[0], okW(week({ version: 2, days: [{ date: '2026-11-13', done: true }], claimable: [{ slot: 'WEEKDAY_EARLY', amount: 1 }] })));
+  await W.ok(W.marks[0], okW(week({ version: 2, weekdayGoal: RULE1.weekdayGoal, days: [{ date: '2026-11-13', done: true }], claimable: [{ slot: 'WEEKDAY_EARLY', amount: 1 }] })));
   chk(W.claims.length === 1 && W.claims[0].slot === 'WEEKDAY_EARLY', '오늘 달성 답에 열린 칸이 생기면 바로 받는다(선지급)');
   W = world(S); await W.up();
   r = await W.mod.claimNow();
@@ -347,7 +411,7 @@ async function judge(S){
   for(let i = 0; i < 6; i++){ await W.tick(); if(W.gets.length > i + 2 && i < 3) await W.ok(W.gets[W.gets.length - 1], stale()); }
   chk(W.gets.length === 4, '  같은 경계에서 3번까지만(그 뒤 되풀이하지 않는다)');
   W = world(S); await W.up();
-  for(let i = 0; i < 6; i++) W.mod.addFocusSec(100);
+  for(let i = 0; i < 5; i++) W.mod.addFocusSec(100);   // 칸(600) 안 — 올리기 없이
   const NEXT = today('2026-11-14', '2026-W46', ENDS + 86400000);
   W.now = ENDS + 1000; W.mod.dayEnded(); await flush();
   await W.ok(W.gets[1], week({ version: 3, weekdayGoal: FOCUS_GOAL, today: NEXT, claimable: [{ slot: 'WEEKDAY_SETTLE', amount: 2 }] }));
@@ -417,10 +481,13 @@ async function judge(S){
   pp = W.mod.setAutoNext('wd', true); await flush(); W.reset();
   await W.ok(W.puts[0], okW(week({ version: 9 }))); await pp;
   chk(W.mod.view().week === null, '  reset 뒤 늦은 PUT 답도 같다');
-  W = world(S); await W.up(); for(let i = 0; i < 12; i++) W.mod.addFocusSec(300);
+  W = world(S); await W.up(RULE1); W.mod.check(0);
   await W.tick(); await flush(); W.reset();
   await W.ok(W.marks[0], okW(week({ version: 9, days: [{ date: DAY, done: true }] })));
   chk(W.mod.view().week === null && W.events.every((e) => e.type !== 'today'), '  reset 뒤 늦은 «오늘 달성» 답도 같다(알림 0)');
+  W = world(S); await W.up(); W.mod.addFocusSec(600); await flush(); const keep = W.store.get('tw.chalToday'); W.reset();
+  await W.ok(W.accs[0], okA(week({ version: 9, todayFocusSec: 600, days: [{ date: DAY, done: true }] }), 600));
+  chk(W.mod.view().week === null && W.events.every((e) => e.type !== 'today') && W.store.get('tw.chalToday') === keep, '  reset 뒤 늦은 쌓기 답도 같다(옛 계정 칸을 고치지 않음)');
   W = world(S); await W.up();
   pp = W.mod.setAutoNext('wd', true); await flush(); W.reset();
   const n0 = W.puts.length; W.start('uBBBBBBBB2');
@@ -470,7 +537,7 @@ async function judge(S){
     ["lane = p.then(() => {}, (e) => { console.warn('[달성표] 쓰기 줄 오류', e); });", "lane = Promise.resolve();", '쓰기 줄을 끊음(겹침)'],
     ["rec.posted || posting || postFailed", "rec.posted", '오늘 달성 하루 한 번 장치를 지움'],
     ["if(f.kind === KIND.CONFLICT){ await conflicted(g); return { ok: false, reason: 'conflict' }; }", "if(f.kind === KIND.CONFLICT){ return { ok: false, reason: 'conflict' }; }", '409 를 받아 오지 않음'],
-    ["judge(); claimAll(); claimPrevWeek(); }", "judge(); claimAll(); }", '지난 주 보상을 안 받음'],
+    ["judge(); claimAll(); claimPrevWeek(); sendSoon(); }", "judge(); claimAll(); sendSoon(); }", '지난 주 보상을 안 받음'],
     ["if(boundary.tries >= BOUNDARY_TRIES) return;", "", '하루 경계 다시 받기 한도를 지움'],
     ["if(f.kind === KIND.NOT_YET || f.kind === KIND.NOTHING){ week.claimable = week.claimable.filter((x) => x.slot !== c.slot); continue; }", "", 'NOT_YET 를 실패로 다룸'],
     ["return (t && now() < t.dayEndsAt) ? t : null;", "return t;", '서버 날 경계를 안 봄'],
@@ -482,6 +549,14 @@ async function judge(S){
     ["if(!key || seen.has(key)) return;", "if(!key) return;", '🎯 겹친 key 를 그대로 보냄(서버가 거절)'],
     ["if(g.all === true) cfg.all = true;", "", '🎯 서버의 all 을 읽지 않음'],
     ["ALL_COUNTS_MOBILE: false", "ALL_COUNTS_MOBILE: true", '🎯 «전체» 가 폰도 셈(기본값 바뀜)'],
+    ["if(stepCrossed || goalCrossed) sendToday();", "if(goalCrossed) sendToday();", '🎯 칸(600)을 넘어도 안 올림'],
+    ["if(stepCrossed || goalCrossed) sendToday();", "if(stepCrossed) sendToday();", '🎯 목표를 넘는 순간 안 올림'],
+    ["if(rec && rec.day === day) rec.sec = Math.max(0, rec.sec - n);", "if(rec && rec.day === day) rec.sec = 0;", '🎯 올리는 중에 쌓인 초를 버림'],
+    ["if(!sendShown){ sendShown = true; notifyError('E-FOCUS-11', r.err); }", "notifyError('E-FOCUS-11', r.err);", '🎯 이어지는 실패마다 번호'],
+    ["if(g && g.kind !== 'focus' && isMet(g, d)) postToday();", "if(g && isMet(g, d)) postToday();", '🎯 집중도 앱이 «오늘 달성» 을 보냄(서버와 이중)'],
+    ["return s === null ? null : s + (rec.sec || 0);", "return (s || 0) + (rec.sec || 0);", '🎯 모르는 서버 합을 0 으로'],
+    ["if(d && rec && rec.day === d.day && d.dayEndsAt - now() <= 2 * TICK_MS) sendSoon();", "", '🎯 하루 끝 직전에 안 올림'],
+    ["judge(); claimAll(); claimPrevWeek(); sendSoon(); }", "judge(); claimAll(); claimPrevWeek(); }", '🎯 켤 때 지난 몫을 안 올림'],
   ];
   let total = 0, caught = 0;
   quiet = true;
