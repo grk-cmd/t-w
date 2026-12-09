@@ -330,7 +330,7 @@ function createMyHomeApi(deps){
       const b = { version };
       const d = await write('프리셋 적용', b, (o) => authed.post(PATHS.presetApply(slotOf(i)), b, o));
       const page = pageOf(d);
-      if(!page || !cnt(d.version)) throw shapeError();
+      if(!page || !page.themePresets || !cnt(d.version)) throw shapeError();   // 프리셋이 빠진 답을 받으면 다음 디자인 저장이 세 칸을 비운다
       return { page, version: d.version };
     },
     putDesktop: async (version, d) => { const b = desktopBody(version, d); return versionOf(await write('바탕화면 저장', b, (o) => authed.put(PATHS.desktop, b, o))); },

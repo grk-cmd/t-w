@@ -176,6 +176,9 @@ async function judge(S){
     chk((await throws(() => t.m.putPreset(9, 0, { name: '', page: { avatar: png(4), stickers: {} } }))).code === 'IMAGE_UPLOAD' && t.authed.log.length === n, '  몫에 data: 사진이 실리면 요청 없이 IMAGE_UPLOAD');
     const bad = mk(S, Object.assign({ 'POST /v2/me/myhome/presets/1/apply': { stickers: [] } }, ME)); await bad.m.fetchMine();
     chk((await throws(() => bad.m.applyPreset(3, 1))).code === 'SHAPE', '  적용 답에 판이 없으면 SHAPE');
+    const np = SV_HOME().page; delete np.presets;
+    const noP = mk(S, Object.assign({ 'POST /v2/me/myhome/presets/1/apply': np }, ME)); await noP.m.fetchMine();
+    chk((await throws(() => noP.m.applyPreset(7, 1))).code === 'SHAPE', '  적용 답에 프리셋이 없으면 SHAPE(받으면 다음 디자인 저장이 세 칸을 비운다)');
     const nr = mk(S, ME);
     chk((await throws(() => nr.m.applyPreset(1, 0))).code === 'NOT_RECEIVED' && (await throws(() => nr.m.putPreset(1, 0, { name: '' }))).code === 'NOT_RECEIVED' && nr.authed.log.length === 0, '  읽기 전엔 요청 0');
   }
@@ -239,7 +242,7 @@ async function runAll(){
     ['칸 몫을 안 실음', S.API.replace("if(isObj(o.page)) body.page =", "if(false) body.page ="), '몫 싣기'],
     ['디자인 PUT 에 몫을 실음', S.API.replace("out.push({ name: str(p.name), theme: isObj(p.theme) ? Object.assign({}, p.theme) : {}, bg: bgBody(p.bg, false), withImage: p.img === true });", "out.push({ name: str(p.name), theme: isObj(p.theme) ? Object.assign({}, p.theme) : {}, bg: bgBody(p.bg, false), withImage: p.img === true, page: p.page });"), '몫 안 실음'],
     ['칸 번호를 안 거름', S.API.replace("if(!cnt(i) || i >= LIMITS.PRESETS) throw", "if(false) throw"), '칸 번호'],
-    ['적용 답 판을 안 봄', S.API.replace("if(!page || !cnt(d.version)) throw shapeError();\n      return { page, version: d.version };", "return { page, version: d.version };"), 'SHAPE'],
+    ['적용 답 판을 안 봄', S.API.replace("if(!page || !page.themePresets || !cnt(d.version)) throw shapeError();", "if(!page) throw shapeError();"), 'SHAPE'],
     ['409 를 site 로', S.API.replace("else if(t.code === CONCURRENT_CODE) kind = KIND.CONFLICT;", ""), 'conflict'],
   ];
   for(const [name, src, what, key = 'API'] of breaks){

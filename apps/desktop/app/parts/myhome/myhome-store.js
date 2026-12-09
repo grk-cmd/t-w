@@ -715,13 +715,13 @@ function createMyHomeStore(deps){
   function applyPreset(i){
     return presetRun(async (g) => {
       if(hasWork(pending)){ SITE.presetApply(); return R('failed'); }   // 앞 저장 실패는 E-MH-22 로 알렸다 — 적용도 안 됐음을 따로 알린다
+      pending = emptyOps();   // 남은 것은 server 와 같은 고침뿐 — 응답을 기다리는 사이 들어온 고침은 남겨 적용 뒤 새 판으로 보낸다(그래서 await 앞에서 비운다)
       let got;
       try{ got = await api.applyPreset(server.version, i); }
       catch(e){ return presetFail(e, 'presetApply', g); }
       if(g !== gen) return R('stale');
       server.page = clone(got.page);
       server.version = got.version;
-      pending = emptyOps();   // 남은 것은 server 와 같은 고침뿐이다(위에서 hasWork 를 봤다)
       emit();
       return R('ok');
     });

@@ -625,6 +625,13 @@ async function judge(withBreak){
     await sp; await dz;
     const sent = race.srv.designs && race.srv.designs[race.srv.designs.length - 1];
     chk(!!sent && sent.presets[0] && sent.presets[0].name === 'S봄', '★ 칸 저장 사이 고친 디자인 — 그 칸은 서버가 받은 값으로 보낸다(옛 빈 칸으로 덮지 않음)');
+    /* 적용 답을 기다리는 사이 고친 글은 버리지 않는다 — 적용 뒤 새 판으로 보낸다 */
+    const mid = await ready(mk({ auto: false, page: { avatar: null, bio: 'b', postTitle: 't', post: 'p', bgm: null, bg: null, stickers: {}, theme: null, themePresets: [{ name: 'a', theme: { tab: '#1' }, bg: null, img: true }, null, null], themePresetCur: 0 } }));
+    const ap = mid.st.applyPreset(0); await tick();
+    const wb = mid.st.setField('bio', '쓰는 중'); await tick();
+    for(let i = 0; i < 3; i++) await mid.release();
+    await ap; await wb;
+    chk(mid.log.includes('PATCH v6 ["bio"]') && mid.srv.page.bio === '쓰는 중' && mid.st.page().bio === '쓰는 중', '★ 적용 도중 고친 글 — 적용 뒤 새 판으로 PATCH · 화면에 남는다');
     /* 잠금 · 올리는 중 · 계정을 놓음 */
     const lk = mk();
     chk(await lk.st.savePreset(0, P1) === 'locked' && await lk.st.applyPreset(0) === 'locked' && lk.log.length === 0, '받기 전엔 잠김(요청 0)');
@@ -669,6 +676,7 @@ async function judge(withBreak){
     ['프리셋 전에 못 보낸 고침을 안 보내면', (s) => s.replace('    if(hasWork(pending)) kickRaw();   // 줄에서 이 일보다 앞에 선다', '')],
     ['고침이 남았는데도 적용하면', (s) => s.replace("if(hasWork(pending)){ SITE.presetApply(); return R('failed'); }", '')],
     ['칸 저장 뒤 다시 받지 않으면', (s) => s.replace('try{ got = await fetchChecked(); }\n      catch(e){\n        if(g !== gen) return R(\'stale\');\n        load = LOAD.FAILED;   // 판이', 'try{ got = { page: server.page, pageVersion: server.version, desktop: server.desktop, desktopVersion: server.desktopVersion }; }\n      catch(e){\n        if(g !== gen) return R(\'stale\');\n        load = LOAD.FAILED;   // 판이')],
+    ['적용 응답 뒤에 고침을 비우면(기다리는 사이 고친 글을 버림)', (s) => s.replace("      pending = emptyOps();   // 남은 것은 server 와 같은 고침뿐 — 응답을", "      // 비우기 옮김   // 남은 것은 server 와 같은 고침뿐 — 응답을").replace("      server.version = got.version;\n", "      server.version = got.version;\n      pending = emptyOps();\n")],
     ['기다리던 디자인의 칸을 안 고치면', (s) => s.replace('pending.design.presets[i] = clone(got.page.themePresets[i]);', '')],
     ['프리셋 409 를 그냥 실패로', (s) => s.replace('if(failOf(e).kind === KIND.CONFLICT) return conflict(emptyOps(), g);', '')],
     ['스티커 w · h 를 정수로 안 만들면', (s) => s.replace('s.w = Math.max(1, Math.min(400, Math.round(Number(s.w) || 1)));', 's.w = Number(s.w);')],
