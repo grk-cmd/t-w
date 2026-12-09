@@ -407,15 +407,15 @@ async function judge(S){
       chk(D(0, 0) === 0 && D(0, 0.999999) <= 60000 && D(0, 0.999999) > 59000 && mx.slice(1).every(([a, b]) => a <= 120000 && b >= 30000) && D(1, 0) === 60000 && D(2, 0) === 120000 && D(7, 0) === 120000 && D(7, 1) === 60000,
         '  ↳ unavailableDelayMs — 첫 시도 [0, 60초] · 그다음 [30, 60] · [60, 120]초 · 상한 120초 — ' + mx.map((x) => x.join('~')).join(' '));
     }
-    { /* 1001 — 첫 시도를 0~30초 흩고 그 연결은 ready 를 35초 기다린다 */
+    { /* 1001 — 첫 시도를 0~5초 흩고 그 연결은 ready 를 35초 기다린다 */
       const r = mk(S); r.hub.start(); const w = await readyOn(r);
       w.kill(1001); await tick();
-      await r.clock.advance(14999);
-      chk(r.socks.length === 1 && r.hub.state() === 'retrying', '1001 — 재시작: 흩기 가운데(random 0.5)면 15초 전엔 안 붙는다(백오프 1초가 아님)');
+      await r.clock.advance(2499);
+      chk(r.socks.length === 1 && r.hub.state() === 'retrying', '1001 — 재시작: 흩기 가운데(random 0.5)면 2.5초 전엔 안 붙는다(백오프 1초가 아님)');
       await r.clock.advance(1); await tick();
-      chk(r.socks.length === 2, '  ↳ 15초에 다시 연다');
+      chk(r.socks.length === 2, '  ↳ 2.5초에 다시 연다');
       r.last().open(); await r.clock.advance(34000);
-      chk(!r.last().closed, '  ↳ 그 연결은 ready 를 35초까지 기다린다(서버가 ready 를 0~30초 흩음)');
+      chk(!r.last().closed, '  ↳ 그 연결은 ready 를 35초까지 기다린다(서버가 ready 를 흩음 · 옛 서버 0~30초)');
       await r.clock.advance(1001);
       chk(r.last().closed && r.hub.state() === 'retrying', '  ↳ 35초 넘으면 끊고 백오프로');
       const rnd = [0, 0.999];
@@ -429,7 +429,7 @@ async function judge(S){
         let at = null; for(let i = 0; i < 400 && at == null; i++){ await c.advance(100); if(socks.length > 1) at = i * 100 + 100; }
         spread.push(at);
       }
-      chk(spread[0] <= 100 && spread[1] >= 29900 && spread[1] <= 30000, '  ↳ 흩기 폭 0~30초(random 0 → 곧바로 · 0.999 → 30초 근처) — ' + spread.join(' · '));
+      chk(spread[0] <= 100 && spread[1] >= 4990 && spread[1] <= 5000, '  ↳ 흩기 폭 0~5초(random 0 → 곧바로 · 0.999 → 5초 근처) — ' + spread.join(' · '));
     }
     { /* ready 전 error auth 도 4001 로 센다 — 두 번이면 멈춤(전엔 끝없이 다시 붙었다) */
       const q = mk(S); q.hub.start(); await tick();

@@ -74,8 +74,8 @@ const STOP_STATES = Object.freeze({ [ACTION.UPDATE]: STATE.UPDATE, [ACTION.SESSI
   [ACTION.ACCOUNT_GONE]: STATE.ACCOUNT_GONE, [ACTION.UNKNOWN]: STATE.CLOSED, [ACTION.END]: STATE.OFF });
 const BYE_WHY = Object.freeze({ LOGOUT: 'logout', QUIT: 'quit', WITHDRAW: 'withdraw', SWITCH: 'switch' });   // 서버 BYE_WHYS 와 같다
 const START_WAIT_MS = 10000;     // start 가 첫 ready 를 기다리는 시간 — 넘으면 백오프로 계속 붙는다
-const RESTART_SPREAD_MS = 30000;   // 1001(서버 재시작) 뒤 첫 시도를 0~이만큼 흩는다 — 모든 앱이 한꺼번에 몰리지 않게
-const RESTART_READY_WAIT_MS = 35000;   // 그 연결의 ready 기다림 — 서버가 재시작 뒤 ready 를 0~30초 흩어 보낸다(흩기 상한 + 여유)
+const RESTART_SPREAD_MS = 5000;   // 1001(서버 재시작) 뒤 첫 시도를 0~이만큼 흩는다 — 모든 앱이 한꺼번에 몰리지 않게
+const RESTART_READY_WAIT_MS = 35000;   // 그 연결의 ready 기다림 — 서버가 재시작 뒤 ready 를 흩어 보낸다(0~5초 · 옛 서버 0~30초 — 그 상한 + 여유)
 const UNAVAILABLE_SPREAD_MS = 60000;   // 4005 뒤 첫 시도를 0~이만큼 흩는다
 const UNAVAILABLE_BACKOFF_MS = Object.freeze([60000, 120000]);   // 그다음 시도의 기준 — 실제는 [base/2, base] · 끝 값에서 멈춤(상한 120초)
 const UNAVAILABLE_STABLE_MS = 60000;   // ready 가 이만큼 이어진 뒤 끊겨야 4005 횟수를 놓는다
