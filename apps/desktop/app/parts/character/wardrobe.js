@@ -1497,6 +1497,8 @@ function _texAvgHex(meshes){
   }catch(_){ return null; }
 }
 
+/* 무늬 파츠(색조 모드) 밝기 슬라이더 범위(%) — 원본 밝기에 곱한다. 하한이 높으면 검은색에 못 닿는다(짙은 회색에서 멈춤). */
+const WD_TONE_V_RANGE = Object.freeze({ min: 10, max: 160 });
 function buildColorRows(cat, xf, wrapper, syncFn){
   const rows=[];
   const colorGroups = wrapper && wrapper.userData && wrapper.userData.colorGroups;
@@ -1553,7 +1555,7 @@ function buildColorRows(cat, xf, wrapper, syncFn){
             색이 안 빠진다. 저장값 s 의 범위도 -1~1 로 넓어졌지만, 옛 저장값은 전부 0 이상이라
             뜻이 그대로다(0=중립, 양수=올림). */
       const rowS = mk('채도', -100, 100, Math.round(_s*100), '%');
-      const rowV = mk('밝기', 40, 160, Math.round(_v*100), '%');
+      const rowV = mk('밝기', WD_TONE_V_RANGE.min, WD_TONE_V_RANGE.max, Math.round(_v*100), '%');
       const swatch = head.querySelector('.wd-adj-swatch');
       let _hsvRAF = null;
       const applyHSV = ()=>{
@@ -2144,6 +2146,7 @@ async function toggleEquip(cat, id){
 
 return {
   ORBIT_DRAG_DIR,
+  WD_TONE_V_RANGE,
   _clearMultiPanelRef,
   _wdAfterMainSwap,
   ALBUM_TAB: WD_ALBUM_TAB,
