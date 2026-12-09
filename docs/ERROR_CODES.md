@@ -72,6 +72,8 @@
 | `E-MH-25` | 바탕화면을 저장하지 못했어요 | `myhome/myhome-store.js` — 바탕화면 PUT(`PUT /v2/me/myhome/desktop` · 배경 · 폴더 숨기기 · 폴더 자리) 실패(이어지는 동안 한 번만 · 서버가 거절한 값은 그때마다) |
 | `E-MH-26` | 책장을 불러오지 못했어요. 서랍의 «다시 시도» 를 눌러 주세요 | `myhome/bookshelf-store.js` — 내 책장 받기 실패(서랍을 열 때 · «다시 시도» · 409 뒤 다시 받기) · 구경 중 공개 책 «다시 시도» 가 또 실패(구경을 시작하며 받다 실패하면 번호 없이 서랍에 «못 불러왔어요») |
 | `E-MH-27` | 책장을 저장하지 못했어요. 책을 한 번 더 고치면 다시 올려요 | `myhome/bookshelf-store.js` — 책장 저장(`PUT bookshelf`) 실패(이어지는 동안 한 번만 · 다음 고침 · 로그아웃 올리기가 한 번 다시 보냄) |
+| `E-MH-28` | 프리셋에 담지 못했어요 | `myhome/myhome-store.js` — 👑 프리셋 한 칸 저장(`PUT /v2/me/myhome/presets/{i}`) 실패(MYHOME_INVALID_IMAGE_URL · MYHOME_INVALID_IMAGE 포함 · PREMIUM_REQUIRED 는 공통 E-NET-03 · 409 는 받은 값 + 알림) |
+| `E-MH-29` | 프리셋으로 바꾸지 못했어요 | `myhome/myhome-store.js` — 👑 프리셋 적용(`POST /v2/me/myhome/presets/{i}/apply`) 실패 · 앞 저장이 실패해 못 보낸 고침이 남아 적용하지 않음(MYHOME_PRESET_EMPTY 포함 · PREMIUM_REQUIRED 는 공통 E-NET-03) |
 | `E-MH-08` | 우편을 불러오지 못했어요. 우편함의 «다시 시도» 를 눌러 주세요 | `myhome/mail-feed.js` — 내 우편 받기 실패(`fetchMail` 던짐 — 알림함을 열 때 · «다시 시도» 를 누를 때(연 · 누른 받기에서만) · 이어지는 동안 한 번만 알림) |
 | `E-MH-09` | 소식을 불러오지 못했어요. 우편함의 «다시 시도» 를 눌러 주세요 | `launcher/notice-feed.js` — 공지 한 판(소식 · 업데이트 공지 · 배너) 받기 실패(`fetchBoard` 던짐 — 알림함을 열 때 · «다시 시도» 를 누를 때(연 · 누른 받기에서만) · 이어지는 동안 한 번만 알림) |
 | `E-MH-10` | 우편을 읽음으로 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요 | `myhome/mail-feed.js` — 읽음 · 모두 읽음 서버 쓰기 실패(`markRead` · `markAllRead` failed — 계정이 바뀌는 중(`stale`)은 조용히 버림) |

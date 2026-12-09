@@ -127,6 +127,8 @@ const CODES = {
   'E-MH-25': { msg: '바탕화면을 저장하지 못했어요', where: 'myhome/myhome-store.js — 바탕화면 PUT(PUT /v2/me/myhome/desktop · 배경 · 폴더 숨기기 · 폴더 자리) 실패(이어지는 동안 한 번만 · 서버가 거절한 값은 그때마다)' },
   'E-MH-26': { msg: '책장을 불러오지 못했어요. 서랍의 «다시 시도» 를 눌러 주세요', where: 'myhome/bookshelf-store.js — 내 책장 받기 실패(서랍을 열 때 · «다시 시도» · 409 뒤 다시 받기) · 구경 중 공개 책 «다시 시도» 가 또 실패(구경을 시작하며 받다 실패하면 번호 없이 서랍에 «못 불러왔어요»)' },
   'E-MH-27': { msg: '책장을 저장하지 못했어요. 책을 한 번 더 고치면 다시 올려요', where: 'myhome/bookshelf-store.js — 책장 저장(PUT bookshelf) 실패(이어지는 동안 한 번만 · 다음 고침 · 로그아웃 올리기가 한 번 다시 보냄)' },
+  'E-MH-28': { msg: '프리셋에 담지 못했어요', where: 'myhome/myhome-store.js — 👑 프리셋 한 칸 저장(PUT /v2/me/myhome/presets/{i}) 실패(MYHOME_INVALID_IMAGE_URL · MYHOME_INVALID_IMAGE 포함 · PREMIUM_REQUIRED 는 공통 E-NET-03 · 409 는 받은 값 + 알림)' },
+  'E-MH-29': { msg: '프리셋으로 바꾸지 못했어요', where: 'myhome/myhome-store.js — 👑 프리셋 적용(POST /v2/me/myhome/presets/{i}/apply) 실패 · 앞 저장이 실패해 못 보낸 고침이 남아 적용하지 않음(MYHOME_PRESET_EMPTY 포함 · PREMIUM_REQUIRED 는 공통 E-NET-03)' },
   'E-PL-01': { msg: '플레이리스트를 저장하지 못했어요. 고치거나 창을 다시 열면 다시 올려요', where: 'status/playlist.js — 내 목록 서버 저장 실패(_plPublishNow · saveMine failed — 이어지는 동안 한 번만 알림 · 혼자 다시 올리지 않음)' },
   'E-PL-02': { msg: '파도타기는 인터넷 연결이 필요해요', where: 'status/playlist.js — 🌊 파도타기 무작위 · 친구 지목에서 목록을 못 불러옴(_plPeek · _plPeekFriend — fetchRandom · fetchOf 던짐)' },
   'E-PL-03': { msg: '명함을 못 받았어요. 이름 · 사진이 비어 보일 수 있어요', where: 'status/playlist.js — 명함(fetchPlaylistCard · 서버 사본) 받기 실패(내 명함 첫 읽기 · 파도타기로 건너간 순간 — Firebase 로 물러나지 않음)' },

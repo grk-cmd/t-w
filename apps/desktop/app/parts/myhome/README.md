@@ -194,8 +194,9 @@ const helpTabMod = TwHelpTab.createHelpTab({ getTheme: ()=>themeMod.getTheme() }
 
 ## `myhome-preset.js` — 👑 디자인 프리셋 규칙
 
-**책임** — 디자인 스튜디오 프리셋 3칸의 판단 한 벌: «지금 디자인 → 칸»(무엇을 담나) · «칸 → 지금 디자인»(어떻게 얹나) · 저장본 씻기 · 고른 칸 번호 · 그림 키 집합 · 그림 올릴 이름.
-칸 한 벌 = 색 + 그림(theme 의 그림 키 · 바깥 배경 `bg.img`) 통째 — 그림까지 담은 칸은 `img: true` 표시. 표시 없는 칸(그림 담기 전에 저장했거나 옛 앱이 다시 쓴 칸)은 예전 규칙(색만 갈고 지금 그림 그대로).
+**책임** — 디자인 스튜디오 프리셋 3칸의 판단 한 벌: «지금 디자인 → 칸»(무엇을 담나) · 저장본 씻기 · 고른 칸 번호 · 그림 키 집합.
+칸 한 벌 = 색 + 그림(theme 의 그림 키 · 바깥 배경 `bg.img`) 통째 — 그림까지 담은 칸은 `img: true` 표시. «스티커·사진» 을 켜고 담으면 페이지 몫 `page: { avatar, stickers }` 도 칸에 든다(B-1117-2).
+«칸 → 지금 디자인»(적용)은 서버가 한 번에 한다(`POST /v2/me/myhome/presets/{i}/apply` — `myhome-store.js` `applyPreset`). 규칙은 예전 앱 규칙 그대로: `img:true` 칸은 색 · 그림 통째 · 표시 없는 칸(그림 담기 전에 저장했거나 옛 앱이 다시 쓴 칸)은 색만 갈고 지금 그림 그대로 · 몫이 있으면 사진 · 스티커 통째.
 순수 함수만 — DOM · firebase · `_myHomeData` 를 모르고, 받은 값을 고치지 않고 새 값을 돌려준다.
 
 **만드는 법** — 만들지 않는다(받는 것 없음 · 실릴 때 바로). `myhome-edit.js` · app.js 보다 먼저 싣고, 편집 묶음이 아래층으로 받는다:
@@ -205,20 +206,21 @@ const mhPreset = TwMyHomePreset;   // myhome-edit.js 머리(고리판 TwMyHomeHo
 ```
 
 **내놓는 것** — `MAX`(3) · `NAME_MAX`(8) · `imgKeyOf(row)` · `imgKeys(rows)` → Set · `normalize(raw)` → 3칸 배열 · `cur(raw)` → 0~2 ·
-`snapshot(home, imgKeys, name)` → 칸 한 벌 · `apply(home, preset, imgKeys)` → `{ theme, bg }`(부르는 쪽이 상태 주인 `setDesign` 으로 넘긴다).
+`snapshot(home, imgKeys, name, withPage)` → 칸 한 벌(`withPage === true` 면 몫 `page` 도 — 사진은 Storage 주소만 · 아니면 `null` · 스티커는 올린 그림인 것만).
 그림 올릴 파일 이름은 만들지 않는다 — 서버가 올릴 때마다 새 주소를 준다(예전 `uploadSlot` 은 걷었다).
 
 ```js
-arr[i] = mhPreset.snapshot(_myHomeData(), mhPreset.imgKeys(_MH_DS_ROWS), arr[i] && arr[i].name);   // 저장
-const next = mhPreset.apply(_myHomeData(), p, keys); myhomeStore.setDesign({ theme: next.theme, presets, presetCur, bg: next.bg });   // 불러오기
+myhomeStore.savePreset(i, mhPreset.snapshot(_myHomeData(), mhPreset.imgKeys(_MH_DS_ROWS), arr[i] && arr[i].name, withPage));   // 저장(서버 한 번)
+myhomeStore.applyPreset(i);   // 불러오기(서버 한 번)
 ```
 
-**확장할 때 고칠 자리** — 칸에 담는 것을 늘리면 `snapshot` · `apply` · `normalize` 셋을 같이(옛 앱이 새 저장본을 읽는 길도 `normalize` 가 정한다). 칸 수 · 이름 길이는 `MAX` · `NAME_MAX`.
+**확장할 때 고칠 자리** — 칸에 담는 것을 늘리면 `snapshot` · `normalize` 와 `myhome-api.js` `presetsOf` · `presetBody` 를 같이(적용 규칙은 서버). 몫의 키 차례(`avatar` · `stickers`)는 `presetsOf` 와 같아야 한다 — 디자인 저장이 칸을 글로 견준다. 칸 수 · 이름 길이는 `MAX` · `NAME_MAX`.
 그림 키는 디자인 스튜디오 항목 표(`_MH_DS_ROWS`)에서 뽑는다 — 여기에 따로 적지 않는다.
 
 **함정** — Realtime DB 는 빈 자리가 있는 배열을 `{0:…, 2:…}` 객체로 돌려준다 — `normalize` 를 거치지 않고 배열로 단정하지 말 것.
 그림은 올린 주소만 칸에 담는다(올릴 때마다 새 주소 — 칸끼리 같은 파일을 덮지 않는다). 옛 `design_bg.jpg` 같은 파일을 가리키는 칸은 그대로 둔다. `data:` 그림(옛 base64)은 칸에 담지 않는다 — 칸마다 복사되면 홈 노드가 몇 배로 커진다.
-옛 앱의 씻기는 `bg.img` · `img` 표시를 버린다 — 옛 앱이 새 저장본을 읽으면 그 칸은 «색만» 칸으로 보인다(깨지지 않는다).
+옛 앱의 씻기는 `bg.img` · `img` 표시 · 몫을 버린다 — 옛 앱이 새 저장본을 읽으면 그 칸은 «색만» 칸으로 보인다(깨지지 않는다).
+몫은 서버가 프리셋 칸 옆에 따로 둔다 — 디자인 PUT(`presetsBody`)에는 몫을 싣지 않고, 칸 디자인(테마 · 바깥 배경 · 그림 표시)이 같으면 서버가 몫을 남긴다. 옛 앱이 그 칸을 다른 디자인으로 덮거나 비우면 몫도 지워진다.
 검사: `checks/sim-myhome-preset.js`(입력 → 출력 · 경계값 · 연결 · mutation test).
 
 ## `presence-lock.js` — 🔒 친구 탭 온라인 고정
@@ -343,9 +345,9 @@ TwMyHomeStickerRules.orderedIds(data)          // app.js renderMyHomeStickers
 
 ## `myhome-api.js` — 🏠 마이홈 서버 경로 provider
 
-- **책임**: 내 마이홈 읽기(`GET /v2/me/myhome` — 페이지 + 바탕화면 한 번) · 남의 마이홈(`GET /v2/myhomes/{userCode}`) · 내 책장(`GET /v2/me/myhome/bookshelf`) · 남의 공개 책(`GET /v2/myhomes/{userCode}/bookshelf`) · 페이지 칸 저장(`PATCH /v2/me/myhome`) · 디자인(`PUT …/design`) · 바탕화면(`PUT …/desktop`) · 책장(`PUT …/bookshelf`) · 그림 올리기(Storage 내 폴더에 바로 — `ownImage.upload('myhome', …)`). 서버 모양(스티커 목록 · `image` · 프리셋 `withImage` · 책 `width` · `titleColor` · `public` · `addedAt` ISO)을 화면 모양(스티커 `{sid:…}` · `img` · `img:true` · `w` · `tcolor` · `pub` · `at` ms)으로 맞추는 곳은 여기뿐이다. 신원은 토큰.
+- **책임**: 내 마이홈 읽기(`GET /v2/me/myhome` — 페이지 + 바탕화면 한 번) · 남의 마이홈(`GET /v2/myhomes/{userCode}`) · 내 책장(`GET /v2/me/myhome/bookshelf`) · 남의 공개 책(`GET /v2/myhomes/{userCode}/bookshelf`) · 페이지 칸 저장(`PATCH /v2/me/myhome`) · 디자인(`PUT …/design`) · 👑 프리셋 한 칸 저장 · 적용(`PUT …/presets/{i}` · `POST …/presets/{i}/apply`) · 바탕화면(`PUT …/desktop`) · 책장(`PUT …/bookshelf`) · 그림 올리기(Storage 내 폴더에 바로 — `ownImage.upload('myhome', …)`). 서버 모양(스티커 목록 · `image` · 프리셋 `withImage` · 책 `width` · `titleColor` · `public` · `addedAt` ISO)을 화면 모양(스티커 `{sid:…}` · `img` · `img:true` · `w` · `tcolor` · `pub` · `at` ms)으로 맞추는 곳은 여기뿐이다. 신원은 토큰.
 - **만드는 법**: `TwMyHomeApi.createMyHomeApi({ authed, imageBytes, ownImage, warn })` — 상태 주인(`myhome-store` · `bookshelf-store`, D2-2 · D2-4)이 받는다.
-- **내보내는 것**: `fetchMine()` → `{ page, pageVersion, desktop, desktopVersion }` · `fetchOf(code)` → `{ page, desktop }` · `fetchBookshelf()` → `{ books, version }` · `fetchBookshelfOf(code)` → `{ books }` · `patchPage(version, fields)` · `putDesign(version, d)` · `putDesktop(version, d)` → 새 `version` · `putBookshelf(version, books)` → `{ books, version }` · `uploadImage(dataUrl)` → `url` · `reset()`. 순수: `homeOf` · `stickersOf` · `stickersBody` · `presetsOf` · `presetsBody` · `desktopOf` · `desktopBody` · `booksOf` · `booksBody` · `failOf` · `PATHS` · `LIMITS`.
+- **내보내는 것**: `fetchMine()` → `{ page, pageVersion, desktop, desktopVersion }` · `fetchOf(code)` → `{ page, desktop }` · `fetchBookshelf()` → `{ books, version }` · `fetchBookshelfOf(code)` → `{ books }` · `patchPage(version, fields)` · `putDesign(version, d)` · `putPreset(version, i, 칸)` · `putDesktop(version, d)` → 새 `version` · `applyPreset(version, i)` → `{ page, version }` · `putBookshelf(version, books)` → `{ books, version }` · `uploadImage(dataUrl)` → `url` · `reset()`. 순수: `homeOf` · `stickersOf` · `stickersBody` · `presetsOf` · `presetsBody` · `desktopOf` · `desktopBody` · `booksOf` · `booksBody` · `failOf` · `PATHS` · `LIMITS`.
 - **함정**
   - `patchPage` 는 `fields` 에 열쇠가 있는 칸만 싣는다(지우기는 `null` · `stickers` 는 그리는 순서 목록 통째 · `clearTheme:true` 는 `theme:null`). 안 바뀐 칸을 실으면 다른 기기의 고침을 덮는다.
   - 쓰기는 읽은 토큰의 주인과 묶는다(`expectOwner`) — 내 홈을 읽은 적이 없으면 `NOT_RECEIVED` · 계정이 바뀌면 `OWNER_CHANGED`, 둘 다 요청 0. 남의 집 읽기는 주인 기억을 안 바꾼다.
@@ -367,7 +369,7 @@ TwMyHomeStickerRules.orderedIds(data)          // app.js renderMyHomeStickers
 ## 마이홈 화면 ↔ 상태 주인(D2-2b) — `myhome-state.js` · `myhome-page.js` · `myhome-visit.js` · `myhome-edit.js` · `myhome-sticker.js` · `myhome-sticker-layout.js`
 
 - **읽기**: 화면은 `mhStateMod._myHomeData()`(= `store.page()` — 얼린 값 · 구경 중이면 그 집 것)를 **그릴 때마다** 읽는다. 값을 직접 고치지 않는다(`_myHomeData().X = …` · `delete …stickers[…]` 없음). `myhome-state.js` 는 예전 이름 그대로 읽는 함수만 내놓는다(쓰는 함수 · `_mhHomeFromServer` · 계정 칸 걷음).
-- **쓰기**: 글 칸 `setFields`(칸에서 벗어남 · 탭 · 창 닫기) · 사진 `setAvatar` · 스티커 `addSticker` · `editSticker`(끌기 · 회전 · 크기는 **놓을 때** 한 번) · `removeSticker` · `moveSticker` · 디자인 `setDesign` · 배경 `setField('bg')` · 초기화 `resetBg` · 그림 올리기 `upload`(주소만 돌려줌). 저장 줄 · 409 · 실패 번호는 전부 상태 주인 몫이라 화면은 «저장했어요» 를 띄우지 않는다. `upload` · `addSticker` 가 `'conflict'`(다시 받는 사이 끝남)를 돌려주면 `'failed'` 처럼 조용히 넘어간다(안내는 상태 주인).
+- **쓰기**: 글 칸 `setFields`(칸에서 벗어남 · 탭 · 창 닫기) · 사진 `setAvatar` · 스티커 `addSticker` · `editSticker`(끌기 · 회전 · 크기는 **놓을 때** 한 번) · `removeSticker` · `moveSticker` · 디자인 `setDesign` · 👑 프리셋 `savePreset(i, 칸)`(못 보낸 고침을 먼저 보내고 PUT 한 칸 → 다시 받기 · E-MH-28) · `applyPreset(i)`(POST …/apply 응답 페이지를 그대로 · 못 보낸 고침이 남으면 적용 안 함 · E-MH-29) · 배경 `setField('bg')` · 초기화 `resetBg` · 그림 올리기 `upload`(주소만 돌려줌). 저장 줄 · 409 · 실패 번호는 전부 상태 주인 몫이라 화면은 «저장했어요» 를 띄우지 않는다. `upload` · `addSticker` 가 `'conflict'`(다시 받는 사이 끝남)를 돌려주면 `'failed'` 처럼 조용히 넘어간다(안내는 상태 주인).
 - **받기**: `loadMyHomePage` = `store.pullMine()`(못 받으면 «마이홈을 못 불러왔어요 [다시 시도]»). 친구 홈 구경은 `store.openView(코드, 이름힌트)` · 돌아오기는 `closeView()` — 내 홈은 사본 없이 그대로라 백업 · 복원이 없다. 이름을 모르면 명함(`social-api.js fetchCards`)으로 한 줄.
 - **사진**: 채팅 · 내 정보 · 플레이리스트 명함은 `store.avatar()`(없으면 `ensureMine({ site:'quiet' })` 한 번). 옛 `firebaseAPI.getMyHome` · `saveMyHome` 은 걷었다(`firebase-init.js`).
 - **바뀐 것**: 스티커 움직임 속도 칸 이름 `animSpd` → `animSpeed`(서버 이름 하나로). 옛 프로필 사진 200,000자 JPEG 되돌리기는 걷었다(서버가 PNG 도 받는다).

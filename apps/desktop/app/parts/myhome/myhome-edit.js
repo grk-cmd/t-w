@@ -822,6 +822,8 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     '#dsPresets .ps-save{flex:none;height:19px;padding:0 7px;font-size:10px;cursor:pointer;color:var(--win-ink,#222);'+
     'background:var(--win-btn-grad,none),var(--win-face,#c0c0c0);border:1px solid;border-color:var(--win-hi,#fff) var(--win-lo-2,#404040) var(--win-lo-2,#404040) var(--win-hi,#fff);border-radius:var(--win-radius-el,0px);display:flex;align-items:center;}'+
     '#dsPresets .ps-save.armed{color:#c0392b;font-weight:bold;}'+
+    '#dsPresets .ps-pg{flex:none;display:flex;align-items:center;gap:2px;font-size:10px;color:var(--win-ink,#222);cursor:pointer;white-space:nowrap;}'+
+    '#dsPresets .ps-pg input{margin:0;width:11px;height:11px;}'+
     '#dsPresets .ps-edin{flex:1;min-width:0;height:19px;padding:0 3px;text-align:center;'+
     'font-family:var(--win-font,Tahoma,"Malgun Gothic","Apple SD Gothic Neo",sans-serif);font-size:10.5px;color:var(--win-ink,#222);background:#fff;'+
     'border:1px solid;border-color:var(--win-lo-2,#404040) var(--win-hi,#fff) var(--win-hi,#fff) var(--win-lo-2,#404040);border-radius:var(--win-radius-sm,0px);}'+
@@ -871,7 +873,8 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     '</body></html>';
   /* ══ 👑 디자인 프리셋 (라이선스 전용) ══════════════════════════════════════
      프리셋 한 칸 = 디자인 한 벌 통째 — 마이홈 · 친구 · 스케줄러 세 탭의 색과 그림이 한 덩어리로 들어간다.
-     저장 자리: _myHomeData.themePresets (3칸) · themePresetCur (지금 고른 칸) → users/{uid}/home 아래로 그대로 따라간다.
+     저장 자리: 서버 내 마이홈 presets(3칸 · 칸마다 페이지 몫 page 를 따로) · presetCur(지금 고른 칸). 칸 저장 · 적용은 store.savePreset · applyPreset(서버 한 번),
+     이름 고치기 · 빈 칸 고르기는 디자인 PUT(칸 디자인이 같으면 서버가 몫을 남긴다).
      «무엇을 담고 · 어떻게 얹는가» 와 그림을 칸마다 다른 파일에 올리는 이름은 myhome-preset.js 한 곳. */
   const MH_PRESET_MAX = mhPreset.MAX;
   const MH_PRESET_NAME_MAX = mhPreset.NAME_MAX;
@@ -899,23 +902,34 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     if(!p) return '';
     return (p.bg && p.bg.color) || (p.theme && (p.theme.tab || p.theme.left || p.theme.right)) || '';
   }
-  /* 지금 화면의 디자인을 i 번 칸에 담는다 */
+  /* [저장] 옆 «스티커·사진» — 켜면 칸에 사진 · 스티커도 담는다(적용하면 그것들도 통째로 갈린다). 이 창을 연 동안만 기억한다 */
+  let _mhDsWithPage = true;
+  /* 지금 화면의 디자인을 i 번 칸에 담는다 — 칸 저장은 서버 한 번(store.savePreset) · 고른 칸 표시는 디자인 저장이 먼저 보낸다 */
   function _mhPresetSave(i){
+    const home = _myHomeData();
+    if(_mhDsWithPage && Object.keys(home.stickers || {}).length > STICKER_MAX){   // 서버가 409 로 거절한다 — 보내기 전에 막는다
+      toast(`스티커가 ${STICKER_MAX}개보다 많아서 프리셋에 담을 수 없어요`);
+      return Promise.resolve('full');
+    }
     const arr = _mhPresets();
-    arr[i] = mhPreset.snapshot(_myHomeData(), _mhImgKeySet(), arr[i] && arr[i].name);
-    _mhDesignSet({ presets: arr, presetCur: i });
-    toast('👑 ' + _mhPresetLabel(i) + ' 에 저장했어요');
+    const preset = mhPreset.snapshot(home, _mhImgKeySet(), arr[i] && arr[i].name, _mhDsWithPage);
+    if(_mhPresetCur() !== i) _mhDesignSet({ presetCur: i });
+    return myhomeStore.savePreset(i, preset).then(st=>{
+      if(st === 'ok') toast('👑 ' + _mhPresetLabel(i) + ' 에 저장했어요');
+      _mhDsRenderPresets();
+      return st;
+    });
   }
-  /* i 번 칸의 디자인을 화면에 얹는다 */
+  /* i 번 칸을 적용한다 — 서버가 테마 · 바깥 배경 · 고른 칸(몫이 있으면 사진 · 스티커까지)을 한 번에 바꾼다 */
   function _mhPresetApply(i){
-    const p = _mhPresets()[i];
-    if(!p) return false;
-    const next = mhPreset.apply(_myHomeData(), p, _mhImgKeySet());
-    _mhDesignSet({ theme: next.theme, bg: next.bg, presetCur: i });
-    window._mhApplyBg();
-    window._mhApplyTheme();
-    toast('👑 ' + _mhPresetLabel(i) + ' 로 바꿨어요');
-    return true;
+    if(!_mhPresets()[i]) return Promise.resolve(false);
+    return myhomeStore.applyPreset(i).then(st=>{
+      if(st !== 'ok') return false;
+      window._mhApplyBg();
+      window._mhApplyTheme();
+      toast('👑 ' + _mhPresetLabel(i) + ' 로 바꿨어요');
+      return true;
+    });
   }
   /* ✏️ 프리셋 이름을 쓰는 **유일한 곳**. 비우면 자리 번호로 돌아간다. */
   function _mhPresetRename(i, raw){
@@ -970,6 +984,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
         tab.querySelector('.ps-nm').textContent = _mhPresetLabel(i);
         tab.title = isCur ? (_mhPresetLabel(i) + ': 지금 이 디자인 (한 번 더 누르면 이름 고치기)')
                   : (p ? (_mhPresetLabel(i) + ' 로 바꾸기') : ((i + 1) + '번 빈 칸: 눌러서 고른 뒤 [저장]'));
+        if(p && p.page) tab.title += ' · 스티커 · 사진 포함';
       }
       tab.addEventListener('click', ()=>{
         if(isCur){ _mhDsStartRename(tab, i); return; }
@@ -979,18 +994,26 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
           toast('👑 ' + (i + 1) + '번 칸을 골랐어요. [저장]을 누르면 여기에 담겨요');
           return;
         }
-        _mhDsArm('load:' + i, ()=>{ _mhPresetApply(i); _mhDsRender(); });
+        _mhDsArm('load:' + i, ()=>{ _mhPresetApply(i).then(()=>_mhDsRender()); });
       });
       line.appendChild(tab);
     }
+    const pg = d.createElement('label');
+    pg.className = 'ps-pg';
+    pg.title = '켜면 프로필 사진 · 스티커도 이 칸에 담아요 (불러오면 그것들도 바뀌어요)';
+    pg.innerHTML = '<input type="checkbox">스티커·사진';
+    const pgBox = pg.querySelector('input');
+    pgBox.checked = _mhDsWithPage;
+    pgBox.addEventListener('change', ()=>{ _mhDsWithPage = pgBox.checked; });
+    line.appendChild(pg);
     const save = d.createElement('span');
     save.className = 'ps-save' + (_mhDsArmed === 'save' ? ' armed' : '');
     save.textContent = _mhDsArmed === 'save' ? '한 번 더' : '저장';
-    save.title = _mhPresetLabel(cur) + ' 에 지금 디자인 담기 (색 · 그림 모두)';
+    save.title = _mhPresetLabel(cur) + ' 에 지금 디자인 담기 (색 · 그림 모두' + (_mhDsWithPage ? ' · 스티커 · 사진' : '') + ')';
     save.addEventListener('click', ()=>{
       /* 빈 칸에는 덮어쓸 것이 없으므로 그냥 담는다. 되돌릴 수 없는 것만 두 번 묻는다. */
-      if(!arr[cur]){ _mhPresetSave(cur); _mhDsRenderPresets(); return; }
-      _mhDsArm('save', ()=>{ _mhPresetSave(cur); _mhDsRenderPresets(); });
+      if(!arr[cur]){ _mhPresetSave(cur); return; }
+      _mhDsArm('save', ()=>{ _mhPresetSave(cur); });
     });
     line.appendChild(save);
   }
