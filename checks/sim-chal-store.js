@@ -257,13 +257,27 @@ async function judge(S){
   chk(W.mod.view().posted && W.events.some((e) => e.type === 'today' && e.count === 1) && W.marks.length === 0, '  서버가 적은 «오늘 달성» 을 받아 posted · «1일째» 이벤트 · POST …/today 0');
   await flush();
   chk(W.claims.length === 1 && W.claims[0].slot === 'WEEKDAY_EARLY', '  답에 열린 보상 칸을 바로 받는다');
-  W.mod.addFocusSec(300); await W.tick(5);
-  chk(W.accs.length === 1, '  달성 뒤에는 칸(600)을 넘을 때만 올린다');
+  await W.ok(W.claims[0], { status: 'ok', amount: 1 });   // 쓰기 줄을 비운다(아래 판정이 막힌 줄 때문에 참이 되지 않게)
+  for(let i = 0; i < 5; i++){ W.mod.addFocusSec(1); await flush(); }
+  chk(W.accs.length === 1 && W.mod.view().rec.sec === 5, '  ★ 달성 뒤에는 초마다 올리지 않는다(목표를 넘는 «순간» 만 · 칸(600)만)');
+  W.mod.addFocusSec(600); await flush();
+  chk(W.accs.length === 2, '  달성 뒤에도 칸(600)을 넘으면 올린다');
+  await W.ok(W.accs[1], okA(week({ version: 3, todayFocusSec: 4305, days: dd }), 605));
+  chk(W.events.filter((e) => e.type === 'today').length === 1, '  ★ 이미 달성한 날의 다음 쌓기 답은 «오늘 달성» 알림을 다시 내지 않는다');
   // 덜 받음 — 다른 PC 가 이미 센 시각 · 하루 상한
   W = world(S); await W.up();
   W.mod.addFocusSec(600); await flush();
   await W.ok(W.accs[0], okA(week({ version: 2, todayFocusSec: 100 }), 100));
   chk(W.mod.view().rec.sec === 0 && W.mod.view().todaySec === 100, '★ 서버가 덜 받아도 보낸 만큼 뺀다(받지 않은 몫을 다시 보내지 않는다)');
+  // 올리는 중에 날이 바뀜 — 새 날의 못 올린 초에서 어제 몫을 빼지 않는다
+  W = world(S); await W.up();
+  W.mod.addFocusSec(600); await flush();
+  const NEXT1 = today('2026-11-14', '2026-W46', ENDS + 86400000);
+  W.now = ENDS + 1000; W.day = NEXT1; W.mod.dayEnded(); await flush();
+  await W.ok(W.gets[1], week({ version: 2, weekendGoal: FOCUS_GOAL, today: NEXT1 }));
+  W.mod.addFocusSec(50);
+  await W.ok(W.accs[0], okA(week({ version: 2, weekendGoal: FOCUS_GOAL, today: NEXT1, todayFocusSec: 0 }), 0));
+  chk(W.mod.view().rec.day === '2026-11-14' && W.mod.view().rec.sec === 50, '★ 올리는 중에 날이 바뀌면 늦은 답이 새 날의 못 올린 초를 건드리지 않는다');
   // 실패
   W = world(S); await W.up();
   W.mod.addFocusSec(600); await flush();
@@ -550,6 +564,9 @@ async function judge(S){
     ["if(g.all === true) cfg.all = true;", "", '🎯 서버의 all 을 읽지 않음'],
     ["ALL_COUNTS_MOBILE: false", "ALL_COUNTS_MOBILE: true", '🎯 «전체» 가 폰도 셈(기본값 바뀜)'],
     ["if(stepCrossed || goalCrossed) sendToday();", "if(goalCrossed) sendToday();", '🎯 칸(600)을 넘어도 안 올림'],
+    ["const goalCrossed = !rec.posted && tBefore !== null && tBefore < goal && t >= goal;", "const goalCrossed = tBefore !== null && t >= goal;", '🎯 달성 뒤 초마다 올림(요청 폭주)'],
+    ["if(rec && !wasPosted && rec.posted && live && live.kind === 'focus'){", "if(rec && rec.posted && live && live.kind === 'focus'){", '🎯 달성한 날 쌓기마다 «오늘 달성» 알림'],
+    ["if(rec && rec.day === day) rec.sec = Math.max(0, rec.sec - n);", "if(rec) rec.sec = Math.max(0, rec.sec - n);", '🎯 날이 바뀐 뒤 늦은 답이 새 날 몫을 뺌'],
     ["if(stepCrossed || goalCrossed) sendToday();", "if(stepCrossed) sendToday();", '🎯 목표를 넘는 순간 안 올림'],
     ["if(rec && rec.day === day) rec.sec = Math.max(0, rec.sec - n);", "if(rec && rec.day === day) rec.sec = 0;", '🎯 올리는 중에 쌓인 초를 버림'],
     ["if(!sendShown){ sendShown = true; notifyError('E-FOCUS-11', r.err); }", "notifyError('E-FOCUS-11', r.err);", '🎯 이어지는 실패마다 번호'],

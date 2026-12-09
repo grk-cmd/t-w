@@ -4902,7 +4902,8 @@ const chalStoreMod = TwChalStore.createChalStore({
   serverDay: ()=>focusTotalMod.serverDay(),
   rolloverToday: ()=>focusTotalMod._rolloverFocusToday(),
   appMode: ()=>launcherStateMod.appMode(),
-  addQuitListener: (fn)=>window.addEventListener('beforeunload', fn), sendStepSec: TwFocusProgress.SEND_STEP_SEC,
+  addQuitListener: (fn)=>window.addEventListener('beforeunload', fn),
+  sendStepSec: TwFocusProgress.SEND_STEP_SEC,
 });
 const weeklyChal = TwWeeklyChallenge.createWeeklyChallenge({
   chalStore: chalStoreMod,
