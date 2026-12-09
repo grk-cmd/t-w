@@ -288,6 +288,13 @@ async function judge(S){
   chk(W.accs.length === 2 && W.accs[1].deltaSec === 1200, '  다음 칸에서 남은 몫을 같이 보낸다');
   W.accs[1].res({ status: 'failed', err: err('NETWORK') }); await flush();
   chk(W.codes() === 'E-FOCUS-11', '  이어지는 같은 실패는 번호를 다시 띄우지 않는다');
+  W.mod.openDrawer(); await flush(); await W.ok(W.accs[2], okA(week({ version: 2, todayFocusSec: 1200 }), 1200));
+  W.mod.addFocusSec(600); await flush(); W.accs[3].res({ status: 'failed', err: err('NETWORK') }); await flush();
+  chk(W.codes() === 'E-FOCUS-11,E-FOCUS-11', '  ★ 실패 → 성공 → 다시 실패면 번호를 다시 띄운다(성공이 «한 번만» 을 푼다)');
+  W = world(S); W.store.set('tw.chalToday', JSON.stringify({ day: DAY, sec: 90000, done: 0, checks: {}, anchor: 0, fail: false, posted: false })); await W.up();
+  chk(W.accs.length === 1 && W.accs[0].deltaSec === 86400, '★ 못 올린 초가 하루(86400)를 넘으면 86400 만 보낸다(서버 상한 · 넘으면 늘 거절돼 영영 못 줄인다)');
+  await W.ok(W.accs[0], okA(week({ version: 2, todayFocusSec: 86400 }), 86400));
+  chk(W.mod.view().rec.sec === 3600, '  남은 몫은 다음에');
   W = world(S); await W.up();
   W.mod.addFocusSec(600); await flush();
   W.accs[0].res({ status: 'failed', err: err('PREMIUM_REQUIRED') }); await flush();
@@ -295,6 +302,11 @@ async function judge(S){
   // 서버 합을 모름
   W = world(S); await W.up(week({ todayFocusSec: null }));
   W.mod.addFocusSec(300);
+  { const W2 = world(S); await W2.up(week({ todayFocusSec: 4000 }));
+    chk(W2.mod.view().met === true, '서버 합 4000 → 채움');
+    const NX = today('2026-11-14', '2026-W46', ENDS + 86400000);
+    W2.day = NX; W2.now = ENDS + 1000; await W2.tick();
+    chk(W2.mod.view().rec.day === '2026-11-14' && W2.mod.view().todaySec === null && W2.mod.view().met === false, '★ 새 날을 진척 쪽에서 먼저 알고 이번 주 답이 아직 어제면 — 어제 합계를 오늘에 더하지 않는다(모름)'); }
   chk(W.mod.view().todaySec === null && W.mod.view().met === false, '★ 서버 합을 모르면(null) 오늘 초도 모름 · 못 채운 것으로 치지도 채운 것으로 치지도 않음');
   W.mod.addFocusSec(300); await flush();
   chk(W.accs.length === 1, '  모를 때도 못 올린 초는 올린다(답이 합을 알려 준다)');
@@ -567,6 +579,9 @@ async function judge(S){
     ["const goalCrossed = !rec.posted && tBefore !== null && tBefore < goal && t >= goal;", "const goalCrossed = tBefore !== null && t >= goal;", '🎯 달성 뒤 초마다 올림(요청 폭주)'],
     ["if(rec && !wasPosted && rec.posted && live && live.kind === 'focus'){", "if(rec && rec.posted && live && live.kind === 'focus'){", '🎯 달성한 날 쌓기마다 «오늘 달성» 알림'],
     ["if(rec && rec.day === day) rec.sec = Math.max(0, rec.sec - n);", "if(rec) rec.sec = Math.max(0, rec.sec - n);", '🎯 날이 바뀐 뒤 늦은 답이 새 날 몫을 뺌'],
+    ["typeof week.todayFocusSec !== 'number' || week.today.day !== rec.day) return null;", "typeof week.todayFocusSec !== 'number') return null;", '🎯 어제 답의 합계를 오늘에 더함'],
+    ["if(rec && rec.day === day) rec.sec = Math.max(0, rec.sec - n);\n          sendShown = false;", "if(rec && rec.day === day) rec.sec = Math.max(0, rec.sec - n);", '🎯 성공해도 «실패 번호 한 번» 을 안 풂'],
+    ["n = Math.min(Math.floor(rec.sec), 86400);", "n = Math.floor(rec.sec);", '🎯 하루 상한 없이 보냄(늘 거절)'],
     ["if(stepCrossed || goalCrossed) sendToday();", "if(stepCrossed) sendToday();", '🎯 목표를 넘는 순간 안 올림'],
     ["if(rec && rec.day === day) rec.sec = Math.max(0, rec.sec - n);", "if(rec && rec.day === day) rec.sec = 0;", '🎯 올리는 중에 쌓인 초를 버림'],
     ["if(!sendShown){ sendShown = true; notifyError('E-FOCUS-11', r.err); }", "notifyError('E-FOCUS-11', r.err);", '🎯 이어지는 실패마다 번호'],
