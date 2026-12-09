@@ -581,7 +581,7 @@ async function judge(S){
     ["if(rec && rec.day === day) rec.sec = Math.max(0, rec.sec - n);", "if(rec) rec.sec = Math.max(0, rec.sec - n);", '🎯 날이 바뀐 뒤 늦은 답이 새 날 몫을 뺌'],
     ["typeof week.todayFocusSec !== 'number' || week.today.day !== rec.day) return null;", "typeof week.todayFocusSec !== 'number') return null;", '🎯 어제 답의 합계를 오늘에 더함'],
     ["if(rec && rec.day === day) rec.sec = Math.max(0, rec.sec - n);\n          sendShown = false;", "if(rec && rec.day === day) rec.sec = Math.max(0, rec.sec - n);", '🎯 성공해도 «실패 번호 한 번» 을 안 풂'],
-    ["n = Math.min(Math.floor(rec.sec), 86400);", "n = Math.floor(rec.sec);", '🎯 하루 상한 없이 보냄(늘 거절)'],
+    ["n = Math.min(Math.floor(rec.sec), LIMITS.TODAY_DELTA_MAX);", "n = Math.floor(rec.sec);", '🎯 하루 상한 없이 보냄(늘 거절)'],
     ["if(stepCrossed || goalCrossed) sendToday();", "if(stepCrossed) sendToday();", '🎯 목표를 넘는 순간 안 올림'],
     ["if(rec && rec.day === day) rec.sec = Math.max(0, rec.sec - n);", "if(rec && rec.day === day) rec.sec = 0;", '🎯 올리는 중에 쌓인 초를 버림'],
     ["if(!sendShown){ sendShown = true; notifyError('E-FOCUS-11', r.err); }", "notifyError('E-FOCUS-11', r.err);", '🎯 이어지는 실패마다 번호'],

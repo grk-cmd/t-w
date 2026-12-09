@@ -17,7 +17,7 @@
      화면 · 판정은 todayFocusSec + rec.sec. 서버가 받은 뒤 목표를 채웠으면 서버가 «오늘 달성» 을 적는다(🎯집중은 POST …/today 를 보내지 않는다).
      올리는 때: 못 올린 초가 sendStepSec 칸을 넘을 때 · 목표를 넘는 순간 · 서랍을 열 때 · 목표 저장 뒤 · 하루 끝 직전 · 앱 끌 때. 실패는 번호 한 번(E-FOCUS-11) · 혼자 다시 보내지 않고 다음 때에.
    계정 바뀜: startChal 이 session.onReset(reset) 을 건다 — reset 이 gen 을 올려 늦은 답은 아무것도 바꾸지 못한다. 쓰기는 읽은 토큰의 주인(expectOwner)과 묶인다(focus-api.js).
-   deps: chalApi(focus-api.js createFocusApi — fetchChallenge · saveChallenge · markToday · accrueToday · claimReward · reset) · focusPure({ failOf, KIND, editBody } — TwFocusApi 순수 함수) ·
+   deps: chalApi(focus-api.js createFocusApi — fetchChallenge · saveChallenge · markToday · accrueToday · claimReward · reset) · focusPure({ failOf, KIND, editBody, LIMITS } — TwFocusApi 순수 함수 · LIMITS.TODAY_DELTA_MAX 는 오늘 초 한 번 상한) ·
          chalCell(계정 칸 get/set/remove) · notifyError 함수(코드 · 오류를 TwErrorCodes.notify 에 넘긴다) · premiumOn() · serverDay() · rolloverToday() · now() · appMode() · addQuitListener(fn) ·
          sendStepSec(못 올린 🎯집중 초를 올리는 간격 · 초 — focus-progress.js SEND_STEP_SEC 와 같은 값)
    ⚠️ 전역 이름은 TwChalStore. 만들 때는 요청 · 타이머 · 계정 칸 읽기를 하지 않는다 — 시작은 startChal 한 번(app-boot → weekly-challenge.js startChallenge).
@@ -193,7 +193,7 @@ const countOf = (cells, v) => cells.filter((x) => x === v).length;
 
 function createChalStore(deps){
   const api = deps.chalApi;
-  const { failOf, KIND, editBody } = deps.focusPure;
+  const { failOf, KIND, editBody, LIMITS } = deps.focusPure;
   const cell = deps.chalCell;
   const notifyError = deps.notifyError;
   const premiumOn = deps.premiumOn;
@@ -570,7 +570,7 @@ function createChalStore(deps){
     return enqueue(async (g) => {
       try{
         if(load !== 'ready' || !rec) return { ok: false, reason: 'skipped' };
-        const day = rec.day, n = Math.min(Math.floor(rec.sec), 86400);
+        const day = rec.day, n = Math.min(Math.floor(rec.sec), LIMITS.TODAY_DELTA_MAX);   // 서버 하루 상한 — focus-api 가 거절하는 값과 같은 한 곳
         if(n < 1) return { ok: false, reason: 'skipped' };
         const live = liveGoal(), wasPosted = rec.posted;
         const r = await api.accrueToday(code, n, day);
