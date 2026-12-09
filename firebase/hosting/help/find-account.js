@@ -1,4 +1,4 @@
-/* 예전 계정 찾기(/legacy): 친구코드로만 쓰던 옛 계정(서버가 «unclaimed» 로 미리 넣어 둠)에 로그인을 붙인다.
+/* 예전 계정 찾기(/find-account): 친구코드로만 쓰던 옛 계정(서버가 «unclaimed» 로 미리 넣어 둠)에 로그인을 붙인다.
    1) POST /v2/legacy-claims/query 본문 { friendCode } 로 상태 확인(코드는 주소에 넣지 않는다 · 접근 기록) 2) 동의 체크 3) POST /v2/users 에 legacyFriendCode · legacyConsent 를 실어
    구글(ID 토큰) 또는 친구코드 + 비밀번호로 만든다. 분기는 서버 code 로만 한다(message 는 보지 않는다).
    글은 모두 textContent 로 넣는다(서버가 준 닉네임도). Firebase SDK 는 claimable 이 되거나 동의를 체크할 때 미리 받는다(사파리 팝업 차단) · 비밀번호 길은 SDK 없이 돈다. */

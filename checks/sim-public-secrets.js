@@ -36,7 +36,7 @@ const PATTERNS = [
 /* 걸려도 되는 것 — [파일, 패턴 이름, 까닭] */
 const ALLOW = [
   ['apps/desktop/app/parts/firebase-config.js', 'Google API 키', 'Firebase 웹 설정의 apiKey 는 앱에 실려 나가는 공개 식별자다(권한은 DB 규칙 · 서버가 지킨다)'],
-  ['firebase/hosting/help/legacy.js', 'Google API 키', 'Firebase 웹 설정의 apiKey 는 페이지에 실려 나가는 공개 식별자다(권한은 DB 규칙 · 서버가 지킨다)'],
+  ['firebase/hosting/help/find-account.js', 'Google API 키', 'Firebase 웹 설정의 apiKey 는 페이지에 실려 나가는 공개 식별자다(권한은 DB 규칙 · 서버가 지킨다)'],
   ['checks/sim-native-peek.js', '서버 파일 경로', '검사의 예시 입력(설치본 resources 자리)'],
 ];
 

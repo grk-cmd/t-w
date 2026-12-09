@@ -21,8 +21,8 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { if (ok){ pass++; say('  ✓ ' + msg); } else { fail++; say('  ✗ ' + msg); } };
 if (!fs.existsSync(path.join(DIR, 'index.html'))){ say('  ? 원본 못 찾음 — hosting/help/index.html'); process.exit(2); }
 
-// 같은 사이트에 있지만 튜토리얼이 아닌 페이지 — 목차 · 이전/다음 · 칸 안 모양 규칙 밖(처리방침은 sim-chat-history, 폰 연결은 sim-mobile-focus 가 본다 · 예전 계정 찾기는 자기 스크립트 /legacy.js 를 싣는다)
-const OTHER_PAGES = ['privacy.html', 'link.html', 'legacy.html'];
+// 같은 사이트에 있지만 튜토리얼이 아닌 페이지 — 목차 · 이전/다음 · 칸 안 모양 규칙 밖(처리방침은 sim-chat-history, 폰 연결은 sim-mobile-focus 가 본다 · 예전 계정 찾기는 자기 스크립트 /find-account.js 를 싣는다)
+const OTHER_PAGES = ['privacy.html', 'link.html', 'find-account.html'];
 // 밖에 공유됐을 수 있는 옛 편 주소 — 편을 나누며 없앤 번호(지금 «묶음-편» 번호와 겹치지 않는 것). 편을 다시 없애면 여기에 더한다
 const OLD_SLUGS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 
@@ -83,7 +83,7 @@ function judge({ pages, files, sizes, fontCss, toc, redirects }){
   /* 옛 편 주소(공유해 둔 링크) — 넘겨 갈 편이 있어야 하고, 지금 있는 편 주소를 가로채면 그 편이 안 열린다 */
   for (const r of redirects){
     const src = String(r.source || '').replace(/^\//, ''), dst = String(r.destination || '').replace(/^\//, '');
-    if (!pages[dst + '.html']) errs.push('옛 주소 /' + src + ' → /' + dst + ' 가 없는 편으로 간다');
+    if (!pages[dst + '.html'] && !OTHER_PAGES.includes(dst + '.html')) errs.push('옛 주소 /' + src + ' → /' + dst + ' 가 없는 편으로 간다');
     if (pages[src + '.html']) errs.push('옛 주소 넘기기 /' + src + ' 가 지금 있는 편을 가린다');
   }
   /* 사라진 옛 편 주소는 빠짐없이 넘긴다 — 편도 없고 넘기기도 없으면 공유된 링크가 빈 페이지(404)가 된다 */

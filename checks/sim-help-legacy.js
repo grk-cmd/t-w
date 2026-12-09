@@ -1,4 +1,4 @@
-/* sim-help-legacy.js — 도움말 «예전 계정 찾기»(hosting/help/legacy.js)를 가짜 화면 · fetch 로 실제로 돌린다
+/* sim-help-legacy.js — 도움말 «예전 계정 찾기»(hosting/help/find-account.js)를 가짜 화면 · fetch 로 실제로 돌린다
    ・1절: 확인 — 코드 정리(빈칸 · 소문자 · 줄 기호 없는 8자) · claimable 힌트(닉네임은 글자 그대로) · 모르는 status 는 실패 · 동의 전 잠금
    ・2절: 비밀번호 연결 requestId — 결과를 모르는 실패(네트워크 · 5xx + code · USER_LEGACY_CLAIM_IN_PROGRESS) 뒤에는 같은 id ·
           4xx code 뒤에는 새 id · 모양 [A-Za-z0-9_-] 32자 · Authorization 없음 · 서버 code 별 글 · 성공 글
@@ -9,12 +9,12 @@
 const fs = require('fs');
 const path = require('path');
 
-const CANDIDATES = [path.join(__dirname, 'hosting', 'help', 'legacy.js'), path.join(__dirname, '..', 'firebase', 'hosting', 'help', 'legacy.js')];
+const CANDIDATES = [path.join(__dirname, 'hosting', 'help', 'find-account.js'), path.join(__dirname, '..', 'firebase', 'hosting', 'help', 'find-account.js')];
 const FILE = CANDIDATES.find((p) => fs.existsSync(p));
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { if (ok){ pass++; say('  ✓ ' + msg); } else { fail++; say('  ✗ ' + msg); } };
-if (!FILE){ say('  ? 원본 못 찾음 — hosting/help/legacy.js'); process.exit(2); }
+if (!FILE){ say('  ? 원본 못 찾음 — hosting/help/find-account.js'); process.exit(2); }
 const SRC = fs.readFileSync(FILE, 'utf8');
 const PW = 'pw-Secret-77';
 const IDS = ['checkForm', 'code', 'checkBtn', 'checkMsg', 'checkHint', 'claim', 'consent', 'googleBtn', 'pwForm', 'pw', 'pw2', 'pwBtn', 'claimMsg', 'done', 'doneHow'];
@@ -23,7 +23,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 /* 페이지 한 벌 — 화면 · fetch · 저장소 · console · SDK 를 가짜로. replies 는 차례대로 돌려줄 답('net' 은 네트워크 실패) */
 function boot(src){
   const els = {};
-  // 처음 숨김은 legacy.html 과 같게(알림 · 연결 칸 · 끝 화면)
+  // 처음 숨김은 find-account.html 과 같게(알림 · 연결 칸 · 끝 화면)
   const HIDDEN = ['checkMsg', 'checkHint', 'claim', 'claimMsg', 'done'];
   for (const id of IDS) els[id] = { id, value: '', hidden: HIDDEN.includes(id), checked: false, disabled: false, textContent: '', className: '', h: {}, addEventListener(ev, f){ this.h[ev] = f; } };
   const calls = [], replies = [], logs = [], stored = [], fb = { signOut: 0, popups: 0 };
@@ -157,9 +157,9 @@ async function idScenario(src){
 
   say('── 4-0. 폼 입력칸에 name 이 없다(스크립트 전에 Enter 를 눌러도 코드 · 비밀번호가 주소로 가지 않게)');
   {
-    const html = fs.readFileSync(FILE.replace(/legacy\.js$/, 'legacy.html'), 'utf8');
+    const html = fs.readFileSync(FILE.replace(/find-account\.js$/, 'find-account.html'), 'utf8');
     const named = (h) => (h.match(/<(input|select|textarea)\b[^>]*\bname\s*=/gi) || []).length;
-    chk(named(html) === 0, 'legacy.html 의 입력칸에 name 속성 0개');
+    chk(named(html) === 0, 'find-account.html 의 입력칸에 name 속성 0개');
     chk(named(html.replace('id="code"', 'id="code" name="code"')) === 1, '  mutation test — name="code" 를 넣으면 빨강');
   }
 

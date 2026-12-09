@@ -55,7 +55,8 @@
       { "source": "/7", "destination": "/8-1", "type": 301 },
       { "source": "/8", "destination": "/9-1", "type": 301 },
       { "source": "/9", "destination": "/9-2", "type": 301 },
-      { "source": "/10", "destination": "/9-3", "type": 301 }
+      { "source": "/10", "destination": "/9-3", "type": 301 },
+      { "source": "/legacy", "destination": "/find-account", "type": 301 }
     ],
     "headers": [
       {
@@ -78,7 +79,7 @@
         ]
       },
       {
-        "source": "/legacy",
+        "source": "/find-account",
         "headers": [
           {
             "key": "Content-Security-Policy",

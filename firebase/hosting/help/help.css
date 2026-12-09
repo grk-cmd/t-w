@@ -110,7 +110,7 @@ details.faq[open] > summary{background:var(--bg-face)}
 details.faq[open] > summary:hover{background:var(--bg-face-2)}
 [data-embed] details.faq{font-size:inherit}
 [data-embed] details.faq h2{font-size:13px;margin:0}
-/* 예전 계정 찾기(/legacy) 입력 · 버튼 · 알림 */
+/* 예전 계정 찾기(/find-account) 입력 · 버튼 · 알림 */
 .lc-form{margin:var(--space-3) 0;display:grid;gap:var(--space-2);max-width:420px}
 .lc-label{font-size:14px;font-weight:bold}
 .lc-row{display:flex;gap:var(--space-2)}
@@ -128,3 +128,5 @@ details.faq[open] > summary:hover{background:var(--bg-face-2)}
 .lc-msg.err{color:var(--ink-danger);border-color:var(--ink-danger);font-weight:bold}
 .lc-done{margin:var(--space-6) 0;padding:var(--space-4) var(--space-5);background:var(--bg-select);border:1px solid var(--ink-ok);border-left-width:4px}
 .lc-form[hidden]{display:none}
+/* .sub 는 위에서 display:block 이라 hidden 이 안 먹는다 — 코드를 바꿨을 때 닉네임 줄이 남던 원인 */
+.sub[hidden]{display:none}
