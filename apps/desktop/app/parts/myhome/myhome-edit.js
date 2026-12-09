@@ -875,7 +875,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
      프리셋 한 칸 = 디자인 한 벌 통째 — 마이홈 · 친구 · 스케줄러 세 탭의 색과 그림이 한 덩어리로 들어간다.
      저장 자리: 서버 내 마이홈 presets(3칸 · 칸마다 페이지 몫 page 를 따로) · presetCur(지금 고른 칸). 칸 저장 · 적용은 store.savePreset · applyPreset(서버 한 번),
      이름 고치기 · 빈 칸 고르기는 디자인 PUT(칸 디자인이 같으면 서버가 몫을 남긴다).
-     «무엇을 담고 · 어떻게 얹는가» 와 그림을 칸마다 다른 파일에 올리는 이름은 myhome-preset.js 한 곳. */
+     «무엇을 담나» 는 myhome-preset.js 한 곳 · «어떻게 얹나»(적용)는 서버. */
   const MH_PRESET_MAX = mhPreset.MAX;
   const MH_PRESET_NAME_MAX = mhPreset.NAME_MAX;
   /* 그림 키 목록은 _MH_DS_ROWS 에서 뽑는다 — 다시 적으면 항목이 늘 때 한쪽만 고쳐진다 */
@@ -902,17 +902,18 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     if(!p) return '';
     return (p.bg && p.bg.color) || (p.theme && (p.theme.tab || p.theme.left || p.theme.right)) || '';
   }
-  /* [저장] 옆 «스티커·사진» — 켜면 칸에 사진 · 스티커도 담는다(적용하면 그것들도 통째로 갈린다). 이 창을 연 동안만 기억한다 */
-  let _mhDsWithPage = true;
+  /* [저장] 옆 «스티커·사진» — 켜면 칸에 사진 · 스티커도 담는다(적용하면 그것들도 통째로 갈리고 안 쓰게 된 그림은 서버가 지운다).
+     처음엔 꺼짐 — 체크를 못 본 사람이 나중에 붙인 스티커를 잃지 않게(사용자 결정). 이 창을 연 동안만 기억한다 */
+  let _mhDsWithPage = false;
   /* 지금 화면의 디자인을 i 번 칸에 담는다 — 칸 저장은 서버 한 번(store.savePreset) · 고른 칸 표시는 디자인 저장이 먼저 보낸다 */
   function _mhPresetSave(i){
     const home = _myHomeData();
-    if(_mhDsWithPage && Object.keys(home.stickers || {}).length > STICKER_MAX){   // 서버가 409 로 거절한다 — 보내기 전에 막는다
+    const arr = _mhPresets();
+    const preset = mhPreset.snapshot(home, _mhImgKeySet(), arr[i] && arr[i].name, _mhDsWithPage);
+    if(preset.page && Object.keys(preset.page.stickers).length > STICKER_MAX){   // 칸에 실제로 담기는 수로 센다 — 서버가 409 로 거절하니 보내기 전에 막는다
       toast(`스티커가 ${STICKER_MAX}개보다 많아서 프리셋에 담을 수 없어요`);
       return Promise.resolve('full');
     }
-    const arr = _mhPresets();
-    const preset = mhPreset.snapshot(home, _mhImgKeySet(), arr[i] && arr[i].name, _mhDsWithPage);
     if(_mhPresetCur() !== i) _mhDesignSet({ presetCur: i });
     return myhomeStore.savePreset(i, preset).then(st=>{
       if(st === 'ok') toast('👑 ' + _mhPresetLabel(i) + ' 에 저장했어요');

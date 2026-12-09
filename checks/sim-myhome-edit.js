@@ -526,8 +526,12 @@ await sec('── 8. 👑 디자인 스튜디오 · 프리셋', async () => {
   chk(/background:#333333;/.test(body.children[1].innerHTML) && /data-act="img"/.test(body.children[1].innerHTML), '  바깥 배경 칸 — 지금 색 · IMG 버튼');
   const line = d.getElementById('dsPresets');
   const pgBox = line.children[3].querySelector('input');
-  chk(line.children.length === 5 && line.children[3].className === 'ps-pg' && pgBox.checked === true && line.children[4].className === 'ps-save' && line.children[0].className === 'ps-tab cur', '프리셋 줄 — 칸 셋 + «스티커·사진»(처음 켜짐) + [저장] · 1번이 고른 칸');
-  chk(line.children[4].title === '1 에 지금 디자인 담기 (색 · 그림 모두 · 스티커 · 사진)', '  [저장] 툴팁 — 색 · 그림 · 스티커 · 사진');
+  chk(line.children.length === 5 && line.children[3].className === 'ps-pg' && pgBox.checked === false && line.children[4].className === 'ps-save' && line.children[0].className === 'ps-tab cur', '★ 프리셋 줄 — 칸 셋 + «스티커·사진»(처음 꺼짐 — 모르고 스티커를 잃지 않게) + [저장] · 1번이 고른 칸');
+  chk(line.children[4].title === '1 에 지금 디자인 담기 (색 · 그림 모두)', '  [저장] 툴팁 — 꺼져 있으면 색 · 그림만');
+  const defEnv = mkEnv({ data: { theme: {}, bg: null, avatar: 'https://i/me', stickers: { s1: { img: 'https://i/s1' } } } }); const defM = defEnv.mk(); defM.openDesignStudio();
+  await defM.presetSave(0);
+  chk(!('page' in defEnv.data.themePresets[0]) && defEnv.saves[0][0] === 'savePreset', '  체크를 안 건드리고 저장하면 칸에 몫이 없다(예전처럼 색 · 그림만)');
+  pgBox.checked = true; pgBox.fire('change');
   /* 저장 — 색 · 그림 · 사진 · 스티커(서버 한 번 — savePreset) */
   line.children[4].fire('click'); await flush();
   const p0 = e.data.themePresets[0];
@@ -557,13 +561,15 @@ await sec('── 8. 👑 디자인 스튜디오 · 프리셋', async () => {
     const x = mkEnv({ src, data: { theme: {}, bg: null, avatar: 'https://i/me', stickers: many ? { a: { img: 'https://i/1' }, b: { img: 'https://i/2' }, c: { img: 'https://i/3' }, d: { img: 'https://i/4' } } : {} } });
     const m = x.mk(); m.openDesignStudio();
     const bx = x.child.document.getElementById('dsPresets').children[3].querySelector('input');
-    if(off){ bx.checked = false; bx.fire('change'); }
+    bx.checked = !off; bx.fire('change');
     const st = await m.presetSave(0);
     return { st, sent: x.saves.filter(v => v[0] === 'savePreset').length, page: !!(x.data.themePresets && x.data.themePresets[0] && x.data.themePresets[0].page) };
   };
   const offBase = await pgRun(undefined, true, false), fullBase = await pgRun(undefined, false, true);
   const offMut = await pgRun(MOD.replace('arr[i] && arr[i].name, _mhDsWithPage);', 'arr[i] && arr[i].name, true);'), true, false);
-  const fullMut = await pgRun(MOD.replace("if(_mhDsWithPage && Object.keys(home.stickers || {}).length > STICKER_MAX){", 'if(false){'), false, true);
+  const fullMut = await pgRun(MOD.replace("if(preset.page && Object.keys(preset.page.stickers).length > STICKER_MAX){", 'if(false){'), false, true);
+  const defMut = await (async () => { const x = mkEnv({ src: MOD.replace('let _mhDsWithPage = false;', 'let _mhDsWithPage = true;'), data: { theme: {}, bg: null, avatar: 'https://i/me', stickers: {} } }); const m = x.mk(); m.openDesignStudio(); await m.presetSave(0); return !!x.data.themePresets[0].page; })();
+  chk(defMut, '  mutation test — 처음 값을 켜짐으로 바꾸면 몫이 담긴다(빨강이 나는 판정: «체크를 안 건드리고 저장»)');
   chk(!offBase.page && offMut.page && fullBase.st === 'full' && fullBase.sent === 0 && fullMut.sent === 1, '  mutation test — «끄기» 를 안 보면 · 상한 막기를 빼면 빨강');
   /* 빈 칸 고르기 → 저장 */
   line.children[1].fire('click'); await flush();
