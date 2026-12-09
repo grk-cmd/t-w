@@ -32,7 +32,7 @@ const FN_DEPS = ["setDeskPos", "premiumKnown", "layoutSeats", "_attachHumanEars"
 const VAL_DEPS = ["deskPreview", "accountStore", "NO_DESK_ID", "ANIMAL_RUN_SCALE", "CHAR_Z", "seats",  "humanEar", "twNav", "paging"];
 const GET_DEPS = ["PART_CATS", "PART_DEFAULT_OFFSET", "PART_GROUPS", "Presence", "WD_DESK_TAB", "gachaMod", "isAdmin", "isPremium", "partPaintMod", "savedParts", "slots", "DESK_LICENSE_HOLD", "DESK_SCALE_DEFAULT", "DESK_SCALE_MAX", "DESK_SCALE_MIN"];
 const SET_DEPS = [];
-const EXPORTS = ["ORBIT_DRAG_DIR", "_clearMultiPanelRef", "_wdAfterMainSwap", "ALBUM_TAB", "selectWdTab", "isAlbumTab", "activeWdAdj", "setActiveWdAdj", "buildFreeColorPicker", "commitWdDraft", "createWardrobeAdjPanel", "currentWdTab", "detachWdGizmo", "ensureWdDraft", "ensureWdGizmo", "placeWdWindows", "refreshWdPreviewChar", "refreshWdPreviewColorSection", "renderWardrobe", "setWdGizmoMode", "syncWdGizmoToXf", "syncWdPreviewOwner", "toggleEquip", "updateWdCam", "updateWdGizmoForActivePanel", "wdCam", "wdDraftDef", "wdEar", "setAdminPartActions", "relinkDraftSrc", "wdGizmo", "wdGizmoMode", "wdPreviewBase", "wdWinSavedPos", "wdScene"];
+const EXPORTS = ["ORBIT_DRAG_DIR", "WD_TONE_V_RANGE", "_clearMultiPanelRef", "_wdAfterMainSwap", "ALBUM_TAB", "selectWdTab", "isAlbumTab", "activeWdAdj", "setActiveWdAdj", "buildFreeColorPicker", "commitWdDraft", "createWardrobeAdjPanel", "currentWdTab", "detachWdGizmo", "ensureWdDraft", "ensureWdGizmo", "placeWdWindows", "refreshWdPreviewChar", "refreshWdPreviewColorSection", "renderWardrobe", "setWdGizmoMode", "syncWdGizmoToXf", "syncWdPreviewOwner", "toggleEquip", "updateWdCam", "updateWdGizmoForActivePanel", "wdCam", "wdDraftDef", "wdEar", "setAdminPartActions", "relinkDraftSrc", "wdGizmo", "wdGizmoMode", "wdPreviewBase", "wdWinSavedPos", "wdScene"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -504,6 +504,39 @@ function deskTab(mod, dv){
     ['비율을 안 맞춤', MOD.replace('wdCam.aspect=w/h; wdCam.updateProjectionMatrix();', 'wdCam.updateProjectionMatrix();')],
   ]){
     let r2; try{ r2 = sizeRows(m2); }catch(_){ r2 = [[false, '던짐']]; }
+    chk(m2 !== MOD && r2.some(([ok]) => !ok), '  mutation test: ' + nm + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
+  }
+  /* ── 7. 무늬 파츠(색조 모드) 밝기 슬라이더 — 하한이 높으면 검은색에 못 닿는다(짙은 회색에서 멈춤).
+     진짜 buildColorRows 를 가짜 DOM 위에서 불러 그려진 슬라이더의 min · max 를 본다. */
+  say('── 7. 색조 모드 밝기 슬라이더 범위');
+  const toneRows = (mod) => {
+    const r = [], t = (ok, msg) => r.push([!!ok, msg]);
+    const made = [];
+    const el = () => { const e = { className: '', innerHTML: '', style: {}, children: [], appendChild(c){ this.children.push(c); return c; }, querySelector(){ return el(); }, addEventListener(){} }; made.push(e); return e; };
+    const doc = new Proxy({ createElement: () => el() }, { get: (o, k) => (k in o ? o[k] : anything()) });
+    const src = mod.replace('return {\n  ORBIT_DRAG_DIR,', 'return {\n  __buildColorRows: buildColorRows,\n  ORBIT_DRAG_DIR,');
+    const keep = globalThis.TwSafeHtml; globalThis.TwSafeHtml = { cssColor: (c) => String(c), safeUrl: () => '' };
+    try{
+      const out = build(src, { document: doc });
+      if(typeof out.__buildColorRows !== 'function'){ t(false, 'buildColorRows 를 못 꺼냄'); return r; }
+      const mesh = anything();
+      out.__buildColorRows('top', { color: {} }, { userData: { colorGroups: { col1: [mesh] } } }, () => {});
+      const html = made.map((e) => e.innerHTML).join('\n');
+      const m = html.match(/<span class="wd-adj-lab">밝기<\/span><input type="range" min="(\d+)" max="(\d+)"/);
+      t(!!m, '색조 모드에 밝기 슬라이더가 그려진다');
+      t(m && m[1] === '10', '★ 밝기 하한 10% — 검은색 가까이까지 내려간다' + (m ? ' (min=' + m[1] + ')' : ''));
+      t(m && m[2] === '160', '밝기 상한 160% 그대로' + (m ? ' (max=' + m[2] + ')' : ''));
+      t(out.WD_TONE_V_RANGE && out.WD_TONE_V_RANGE.min === 10 && out.WD_TONE_V_RANGE.max === 160 && Object.isFrozen(out.WD_TONE_V_RANGE), '내놓는 범위 { min: 10, max: 160 } · 고칠 수 없음');
+    }catch(e){ t(false, '던짐 — ' + String(e && e.message || e).slice(0, 80)); }
+    finally{ globalThis.TwSafeHtml = keep; }
+    return r;
+  };
+  toneRows(MOD).forEach(([ok, msg]) => chk(ok, msg));
+  for(const [nm, m2] of [
+    ['하한을 옛 40 으로', MOD.replace('Object.freeze({ min: 10, max: 160 })', 'Object.freeze({ min: 40, max: 160 })')],
+    ['슬라이더가 상수를 안 씀', MOD.replace("mk('밝기', WD_TONE_V_RANGE.min, WD_TONE_V_RANGE.max,", "mk('밝기', 40, 160,")],
+  ]){
+    let r2; try{ r2 = toneRows(m2); }catch(_){ r2 = [[false, '던짐']]; }
     chk(m2 !== MOD && r2.some(([ok]) => !ok), '  mutation test: ' + nm + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
