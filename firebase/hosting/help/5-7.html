@@ -46,31 +46,54 @@
   <li><b>안드로이드</b>: 안내 페이지의 <b>앱 이름</b> 칸에 적으면 <b>[열림 본문 복사] · [닫힘 본문 복사]</b>에 들어가요. 앱 이름을 바꾸면 다시 복사해 주세요.</li>
 </ul>
 
-<p class="os"><b>iPhone · iPad (단축어)</b></p>
+<p>내 기기를 눌러 펼쳐요.</p>
+<details class="os-fold">
+<summary>iPhone · iPad (단축어)</summary>
 <ol class="steps">
   <li><span class="path">단축어 › 자동화 › ＋ › 앱</span>
     <span class="do">그림 앱 고르기 → <b>«열릴 때»</b>만 체크 → <b>«즉시 실행»</b> 체크 · <b>«실행되면 알리기»</b> 끄기</span>
-    <figure class="narrow shot" hidden data-img="img/5-7/02.webp" data-shot="iPhone 단축어 › 자동화 › ＋ › 앱: 그림 앱을 고르고 «열릴 때»만 체크 · «즉시 실행» 체크 · «실행되면 알리기» 끈 화면"></figure></li>
+    <figure><img src="/img/5-7/ios-01.webp" loading="lazy" alt="단축어 왼쪽 자동화를 누르고 오른쪽 위 ＋"></figure>
+    <figure class="narrow"><img src="/img/5-7/ios-02.webp" loading="lazy" alt="조건 목록에서 앱"></figure>
+    <figure class="narrow"><img src="/img/5-7/ios-03.webp" loading="lazy" alt="앱 Clip Studio · 열릴 때만 체크 · 즉시 실행 · 실행되면 알리기 끔 · 다음"></figure></li>
   <li><span class="path">새로운 빈 자동화</span>
     <span class="do">동작 <b>«URL 콘텐츠 가져오기»</b> 추가</span>
+    <figure class="narrow"><img src="/img/5-7/ios-04.webp" loading="lazy" alt="새로운 단축어 생성(판에 따라 새로운 빈 자동화)"></figure>
+    <figure class="narrow"><img src="/img/5-7/ios-05.webp" loading="lazy" alt="동작 검색에서 URL 콘텐츠 가져오기"></figure>
     <table class="kv"><tr><th>URL</th><td>[주소 복사] 한 것</td></tr><tr><th>방법</th><td><code>POST</code></td></tr></table>
-    <figure class="narrow shot" hidden data-img="img/5-7/03.webp" data-shot="iPhone «URL 콘텐츠 가져오기» 동작: URL 칸에 주소가 들어가고 방법이 POST 인 화면"></figure></li>
+    <figure><img src="/img/5-7/ios-06a.webp" loading="lazy" alt="URL 칸에 주소 · 메소드 POST"></figure></li>
   <li><span class="path">같은 동작 › «표시» › «헤더»</span>
     <span class="do"><b>헤더 추가</b> 두 개</span>
     <table class="kv"><tr><th>«키» 칸</th><th>«텍스트» 칸</th></tr><tr><td><code>X-Mobile-Key</code></td><td>[키 복사] 한 것</td></tr><tr><td><code>Content-Type</code></td><td><code>application/json</code></td></tr></table>
     <span class="sub">iOS 판에 따라 «키 · 텍스트» 가 «이름 · 값» 으로 보여요. 왼쪽 칸이 이름, 오른쪽 칸이 값이에요.</span>
-    <figure class="narrow shot" hidden data-img="img/5-7/04.webp" data-shot="iPhone «표시» › «헤더»를 펼쳐 X-Mobile-Key · Content-Type 두 줄을 넣은 화면(키 값은 가려서)"></figure></li>
+    <figure><img src="/img/5-7/ios-06b.webp" loading="lazy" alt="헤더 X-Mobile-Key(값은 [키 복사] 한 것) · Content-Type application/json"></figure></li>
   <li><span class="path">같은 동작 › «요청 본문» › JSON</span>
     <span class="do"><b>«새로운 필드 추가»</b> 두 개</span>
     <table class="kv"><tr><th>종류</th><th>키</th><th>값</th></tr><tr><td><b>불리언</b></td><td><code>on</code></td><td><b>참</b></td></tr><tr><td><b>텍스트</b></td><td><code>app</code></td><td>그림 앱 이름</td></tr></table>
     <span class="sub">on 은 종류를 꼭 «불리언» 으로 골라요(«텍스트» 로 «참» · «true» 를 적지 않아요).</span>
-    <figure class="narrow shot" hidden data-img="img/5-7/05.webp" data-shot="iPhone «요청 본문» JSON: on(불리언 · 참) · app(텍스트 · 앱 이름) 두 필드가 보이는 화면"></figure></li>
+    <figure><img src="/img/5-7/ios-06c.webp" loading="lazy" alt="본문 요청 JSON · on 참 · app 그림 앱 이름"></figure></li>
   <li>같은 방법으로 <b>«닫힐 때»</b> 자동화를 하나 더
-    <span class="do">이번엔 <code>on</code> 값만 <b>거짓</b></span></li>
+    <span class="do">이번엔 <code>on</code> 값만 <b>거짓</b></span>
+    <figure class="narrow"><img src="/img/5-7/ios-08.webp" loading="lazy" alt="닫힐 때만 체크한 조건 화면"></figure>
+    <figure><img src="/img/5-7/ios-09.webp" loading="lazy" alt="닫힐 때 자동화 · on 만 거짓, 나머지는 열릴 때와 같음"></figure></li>
 </ol>
 <p class="tip">앱마다 «열릴 때 · 닫힐 때» 두 개씩 만들어요. 헤더 값은 직접 치지 말고 [키 복사] 한 것을 붙여 넣어요.</p>
 
-<p class="os"><b>안드로이드 (MacroDroid)</b></p>
+<p class="os"><b>▶ 로 시험하기</b></p>
+<p>자동화 편집 화면 오른쪽 아래 <b>▶</b> 를 누르면 동작 아래에 서버의 답이 떠요. <b><code>"success" : true</code></b> 가 보이면 맞게 만든 거예요. 열릴 때 · 닫힐 때 둘 다 시험해요.</p>
+<figure><img src="/img/5-7/ios-07.webp" loading="lazy" alt="실행 결과 success true"></figure>
+<p><code>"success" : false</code> 가 뜨면 <code>"message"</code> 의 글로 무엇이 빠졌는지 알 수 있어요.</p>
+<figure><img src="/img/5-7/ios-10.webp" loading="lazy" alt="on 키 칸이 비어 on 이 필요합니다 가 뜬 화면"></figure>
+<table class="kv">
+  <tr><th>«on 이 필요합니다.»</th><td>JSON 첫 필드의 키 칸이 비었거나 <code>on</code> 이 아니에요. 빈칸 없이 소문자 두 글자로 적어요(위 그림이 이 경우예요).</td></tr>
+  <tr><th>«요청이 올바르지 않습니다.»</th><td><code>on</code> 필드의 종류가 «텍스트» 예요. «불리언» 으로 바꿔요.</td></tr>
+  <tr><th>«폰 연결 키가 맞지 않습니다.»</th><td>헤더 <code>X-Mobile-Key</code> 의 값이 비었거나 틀려요. [키 복사] 한 것을 다시 붙여 넣어요. PC 에서 [키 새로 만들기]를 눌렀다면 QR 을 다시 찍어 새 키를 받아요.</td></tr>
+  <tr><th>«받지 않는 본문 형식입니다.»</th><td>헤더 <code>Content-Type</code> 이 없거나 요청 본문이 JSON 이 아니에요.</td></tr>
+  <tr><th>«로그인이 필요합니다.»</th><td>메소드가 <code>POST</code> 가 아니에요.</td></tr>
+  <tr><th>«지정된 URL 없음»</th><td>URL 칸이 비었어요. 파란 «URL» 글씨를 눌러 주소를 넣어요.</td></tr>
+</table>
+</details>
+<details class="os-fold">
+<summary>안드로이드 (MacroDroid)</summary>
 <ol class="steps">
   <li><span class="path">매크로 추가(«새 매크로») › 트리거 › 애플리케이션 › 앱 실행/종료</span>
     <span class="do"><b>실행됨</b> → 그림 앱 고르기</span>
@@ -93,6 +116,7 @@
   <p>한 매크로에 <b>실행됨</b> · <b>종료됨</b> 트리거와 열림 · 닫힘 HTTP 요청을 함께 넣으면, 트리거가 하나만 일어나도 그 매크로의 액션이 <b>모두</b> 실행돼요. 그러면 앱을 열 때도 닫을 때도 «열림» 과 «닫힘» 이 함께 가서 기록이 뒤죽박죽이 돼요.</p>
 </details>
 <p class="tip">MacroDroid 는 판에 따라 메뉴 이름이 조금 달라요. 안내 페이지의 괄호 안이 한국어 화면의 이름이에요.</p>
+</details>
 
 <h2 id="s4">4. 연결 확인</h2>
 <p>PC 프로그램을 켠 채로 안내 페이지의 <b>[신호 보내 보기]</b>를 눌러요. PC 의 📱 태블릿·폰 칸이 3초 동안 초록으로 바뀌면 PC 연결은 된 거예요.</p>

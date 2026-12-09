@@ -89,6 +89,9 @@ main code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;paddi
 details{margin:var(--space-3) 0;padding:0 var(--space-5);background:var(--bg-face-2);border:1px solid var(--line);font-size:14px}
 details[open]{padding-bottom:var(--space-2)}
 summary{cursor:pointer;padding:var(--space-3) 0;font-weight:bold}
+/* 5-7 기기별 서랍 — 내 기기 설정만 펴 본다 */
+details.os-fold{background:none;border:0;border-left:3px solid var(--ink-accent);padding:0 0 0 var(--space-3);font-size:inherit}
+details.os-fold>summary{font-size:16px}
 figure.shot[hidden]{display:none}
 [data-embed] details,[data-embed] .warn,[data-embed] .tip,[data-embed] .sub{font-size:12px}
 /* FAQ 서랍 — 질문 줄(Q번호 · 질문 · 여닫기 표시)을 누르면 답이 펴진다 */

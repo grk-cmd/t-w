@@ -103,9 +103,9 @@ const OLD_LINK_STEPS = ['방법 <b>PUT</b>', '요청 본문 <b>파일</b>', '«�
 // iOS 17 부터 단축어 자동화 화면 이름 — 옛 이름(«실행 시 알림»)은 지금 화면에 없어 사용자가 못 찾는다. iOS 16 이하 «실행 전에 묻기» 는 괄호 안 옛 판 안내로만 둔다
 const IOS_LABELS = ['«즉시 실행»', '«실행되면 알리기»'];
 const OLD_IOS_LABELS = ['실행 시 알림'];
-/* OS 묶음 — 5-7 은 소제목 문단으로, /link 는 data-os 블록으로 나뉜다. [시작, 끝] 글자 */
+/* OS 묶음 — 5-7 은 기기별 서랍(summary)으로, /link 는 data-os 블록으로 나뉜다. [시작, 끝] 글자 */
 const OS_BLOCKS = {
-  '5-7.html': { ios: ['<p class="os"><b>iPhone · iPad (단축어)</b></p>', '<p class="os"><b>안드로이드 (MacroDroid)</b></p>'], and: ['<p class="os"><b>안드로이드 (MacroDroid)</b></p>', '<h2 id="s4">'] },
+  '5-7.html': { ios: ['<summary>iPhone · iPad (단축어)</summary>', '<summary>안드로이드 (MacroDroid)</summary>'], and: ['<summary>안드로이드 (MacroDroid)</summary>', '<h2 id="s4">'] },
   'link.html': { ios: ['<div data-os="ios">', '<div data-os="and" class="hide">'], and: ['<div data-os="and" class="hide">', '<h2><i>3</i>'] },
 };
 const noComment = (s) => s.replace(/<!--[\s\S]*?-->/g, '');
