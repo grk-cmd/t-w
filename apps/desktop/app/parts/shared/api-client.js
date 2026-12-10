@@ -20,7 +20,8 @@
      opts.rawType: 본문(Uint8Array 등)을 JSON 으로 바꾸지 않고 이 Content-Type 으로 바이트 그대로 보낸다(그림 올리기).
      캐시 · 합치기 · 쉬기는 하지 않는다(쓰기는 매번 다르다). 다시 보내도 되는 쓰기는 본문 requestId 를 같은 값으로(request-id.js).
    [기다리기] whenIdle() — 지금 나가 있는 요청(읽기 · 쓰기)이 다 끝나면 풀린다.
-   [로그인] 토큰은 deps.getToken(force). 없으면 보내지 않고 'auth'(code NO_TOKEN). 401 AUTH_REQUIRED 면 새 토큰으로 한 번만 다시.
+   [로그인] 토큰은 deps.getToken(force). 없으면(null — 로그인 안 함) 보내지 않고 'auth'(code NO_TOKEN). 받기가 던지거나 멈추면
+     토큰 갱신이 서버에 닿지 못한 것이라(절전에서 막 깨 인터넷이 아직 없음 등) 'unavailable'(TOKEN_UNREACHABLE · TIMEOUT)로 health 에 알린다. 401 AUTH_REQUIRED 면 새 토큰으로 한 번만 다시.
      로그인 요청에는 이 기기 id 머리 X-Device-Id(device-id.js — 프리미엄은 «이 기기» 판정)를 싣는다.
    [쉬기] 'unavailable' 이면 BACKOFF_MS 동안 묻지 않고 곧장 'unavailable'(code BACKOFF) — 읽기만. 로그인 통로(authed)는 쉬지 않는다.
    [멈춤 gate] gate:true 인 통로(authed)만 — 서버가 답을 못 하면(5xx · 시간 초과 · 네트워크 · notReady) 다음 요청을 바로 보내지 않고 GATE_MS 만큼 기다렸다 보낸다
@@ -113,6 +114,8 @@ function gatePauseMs(n, r){
 /* 서버가 답하지 못했나 — health 에 알린다. 네트워크 · 시간 초과 · 봉투가 아닌 응답(앞단 Caddy 502/503 페이지)만.
    우리 API 가 봉투로 답한 5xx 는 그 기능의 실패일 뿐 «닿지 않음» 이 아니다 — 세면 확인 성공 → 복귀 → 다시 받기 → 같은 5xx 로 끝없이 돈다 */
 const isUnreachable = (e) => e instanceof ApiError && e.kind === 'unavailable' && !e.answered && e.code !== 'NOT_MODIFIED';
+/* 토큰 받기가 던졌다 — 로그인 안 함(null)과 달리 갱신이 서버에 닿지 못한 것. 요청은 보내지 않았다 */
+const tokenUnreachable = () => new ApiError('unavailable', 0, 'TOKEN_UNREACHABLE', '로그인 토큰을 새로 받지 못했어요');
 const isServerDown = (e) => e instanceof ApiError && (e.kind === 'notReady' || (e.kind === 'unavailable' && e.code !== 'NOT_MODIFIED'));
 
 /** @param {{ baseUrl: string, fetch: Function | null, now?: () => number, timeoutMs?: number, writeTimeoutMs?: number, backoffMs?: number,
@@ -168,7 +171,7 @@ function createApiClient(deps){
     if(!o.auth) return { headers: h, who: '' };
     let tok = null;
     if(!force && 'tok' in o) tok = o.tok;   // get 이 이미 받은 토큰 — 다시 받지 않는다(받기는 요청당 한 번)
-    else{ try{ tok = getToken ? await getToken(!!force) : null; }catch(_){ tok = null; } }
+    else{ try{ tok = getToken ? await getToken(!!force) : null; }catch(_){ throw tokenUnreachable(); } }
     if(!tok) throw new ApiError('auth', 0, 'NO_TOKEN', '로그인 토큰이 없어요');
     /* 쓰기에 expectOwner 가 있으면 보내기 직전 쓸 토큰의 주인과 견준다 — 다르면(그 사이 로그인한 사람이 바뀜) 보내지 않고 끝낸다 */
     if(o.expectOwner && tokenOwner(tok) !== o.expectOwner) throw new ApiError('auth', 0, 'OWNER_CHANGED', '로그인한 사람이 바뀌어 보내지 않았어요');
@@ -295,7 +298,7 @@ function createApiClient(deps){
     try{
       let tok = null;
       try{ tok = getToken ? await Promise.race([getToken(false), to]) : null; }
-      catch(e){ if(e instanceof ApiError) throw e; tok = null; }
+      catch(e){ if(e instanceof ApiError) throw e; throw tokenUnreachable(); }
       return { tok: tok || null, who: tok ? tokenOwner(tok) : '' };
     }finally{ clearTimeout(timer); }
   }
@@ -310,7 +313,7 @@ function createApiClient(deps){
     return gated('GET ' + path, () => {
       /* ★ 로그인 읽기는 «누구» 가 열쇠에 든다(ETag 기억 열쇠와 같게) — 계정이 바뀌는 사이 앞 계정의 응답에 합쳐지지 않게 */
       if(o.auth){
-        return acquire(o.timeoutMs || timeoutMs).then((a) => {
+        return acquire(o.timeoutMs || timeoutMs).catch((e) => { if(health && isUnreachable(e)) health.down(); throw e; }).then((a) => {   // 토큰 받기 실패는 send 밖이라 여기서 알린다
           const p = joined('A ' + a.who + ' ' + path, path, Object.assign({}, o, { tok: a.tok }));
           return o.onOwner ? p.then((data) => { o.onOwner(a.who); return data; }) : p;   // onOwner: 이 응답에 쓴 토큰의 주인
         });
