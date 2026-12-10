@@ -24,7 +24,7 @@ let pass = 0, fail = 0, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['myhome-inbox.js', 'myhome-hooks.js', 'inbox-sections.js', 'gift-box.js', 'gift-api.js', 'api-errors.js'];
+const need = ['myhome-inbox.js', 'myhome-hooks.js', 'inbox-sections.js', 'friend-groups.js', 'gift-box.js', 'gift-api.js', 'api-errors.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ console.log('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -92,8 +92,10 @@ function mkEnv(o){
   hw.TwMyHomeHooks.on(hw.TwMyHomeHooks.HOOK.APPLY_THEME, () => {});
   /* 📩 우편함 칸 나누기 규칙 — 진짜 모듈(inbox-sections.js)을 싣는다 */
   const sw = {}; new Function('window', 'module', SRC['inbox-sections.js'])(sw, undefined);
-  new Function('window', 'module', 'document', 'localStorage', 'firebaseAPI', 'companion', 'navigator', 'confirm', 'queueMicrotask', 'TwMyHomeHooks', 'TwInboxSections', o.src || SRC['myhome-inbox.js'])
-    (sb.window, undefined, doc, ls, api, companion, nav, confirmFn, (fn) => fn(), hw.TwMyHomeHooks, sw.TwInboxSections);
+  /* 👥 친구 목록 묶음 나누기 — 진짜 모듈(friend-groups.js) */
+  new Function('window', 'module', SRC['friend-groups.js'])(sw, undefined);
+  new Function('window', 'module', 'document', 'localStorage', 'firebaseAPI', 'companion', 'navigator', 'confirm', 'queueMicrotask', 'TwMyHomeHooks', 'TwInboxSections', 'TwFriendGroups', o.src || SRC['myhome-inbox.js'])
+    (sb.window, undefined, doc, ls, api, companion, nav, confirmFn, (fn) => fn(), hw.TwMyHomeHooks, sw.TwInboxSections, sw.TwFriendGroups);
   env.win = win;
   env.myInbox = {}; env.bc = {}; env.friends = {}; env.admin = false; env.notice = null;
   /* 📩 우편 · 📢 소식 한 벌(mail-feed.js · notice-feed.js)의 가짜 — 서버 쓰기는 부른 것을 적고 됐다고 답한다. 상태는 손으로 */
@@ -158,6 +160,7 @@ function mkEnv(o){
     lvBadgeClass: (n) => 'lv' + n, openFriendHomeView: (fid) => env.homeView.push(fid), renderMhProfileRail: () => { env.profileRail++; },
     mallangMod: env.mallangMod, giftBox: env.giftBox,
     removeFriend: async (u, f) => { env.calls.push('removeFriend ' + u + ' ' + f); },
+    setFavorite: (fid, on) => { env.calls.push('fav ' + fid + ' ' + on); return Promise.resolve(true); },
   }, extra || {}));
   return env;
 }
@@ -621,6 +624,18 @@ async function behave(src){
     chk(m.state().selectedFriend === 'f1' && /mh-frow sel/.test(rBob2.className) && /mh-fpill">온라인 · <span class="mh-fpill-code go" title="클릭하면 놀러 가요">PLAY-AB12<\/span>/.test(rBob2.innerHTML), '줄 누르면 선택 · 방 코드 칸(놀러 가기)');
     rBob2.querySelector('.mh-fpill-code.go').fire('click', {});
     chk(e.calls.join() === 'visit f1', '  코드 누르면 놀러 가기 창(friendVisit.ask)');
+    { const keep = e.friends;
+      e.friends = { g1: { name: 'Ann', online: false, favorite: true }, g2: { name: 'Ben', online: true, favorite: false }, g3: { name: 'Cid', online: true } };
+      m.renderMyHomeFriendList();
+      const gs = list.children.filter(c => c.className === 'mh-fgroup').map(c => c.textContent);
+      chk(gs.join('|') === '⭐ 즐겨찾기 · 1|온라인 · 2', '⭐ 즐겨찾기 묶음이 맨 위 · 오프라인이어도 즐겨찾기 묶음에만(빈 묶음은 머리 없음)');
+      const [rA, rB, rC] = rows();
+      chk(/class="mh-ffav on"[^>]*>⭐</.test(rA.innerHTML) && /class="mh-ffav"[^>]*>☆</.test(rB.innerHTML) && !/mh-ffav/.test(rC.innerHTML), '  ⭐ 단추 — 켜짐 ⭐(on) · 꺼짐 ☆ · 모르면 단추 없음');
+      const n0 = e.calls.length;
+      const evA = {};
+      rA.querySelector('.mh-ffav').fire('click', evA); rB.querySelector('.mh-ffav').fire('click', {});
+      chk(e.calls.slice(n0).join() === 'fav g1 false,fav g2 true' && evA._sp === true, '  누르면 setFavorite(친구, 반대값) 한 번 · 줄 클릭(선택)으로 번지지 않음(stopPropagation)');
+      e.calls.length = n0; e.friends = keep; m.renderMyHomeFriendList(); }
     rows()[0].fire('click', {});
     chk(/mh-fpill">온라인<\/span>/.test(rows()[0].innerHTML) && !/SCRT/.test(list.children.map(c => c.innerHTML).join('')), '★ 시크릿룸 친구는 코드를 아예 안 보인다');
     rows()[0].fire('contextmenu', {});
@@ -734,7 +749,10 @@ async function runAll(MI){
     ['MI', "       + '<span class=\"mh-hl\">' + escHtml(s.slice(i, i + qs.length)) + '</span>'", "       + '<span class=\"mh-hl\">' + s.slice(i, i + qs.length) + '</span>'", '강조 조각을 안 씻음'],
     ['MI', "  if(inp) inp.value = '';\n  _friendFilter = '';", "  if(inp) inp.value = '';", '검색줄 닫아도 검색어가 남음'],
     ['MI', "const fSrc = TwSafeHtml.safeUrl(f.avatar, 'image');", 'const fSrc = f.avatar;', '아바타 주소를 아무거나'],
-    ['MI', 'const online = shown.filter(id=>_myHomeFriends()[id].online).sort(byName);', 'const online = shown.filter(id=>_myHomeFriends()[id].online);', '온라인 친구를 이름순으로 안 둠'],
+    ['MI', 'for(const g of friendGroups.groupsOf(shown, id=>_myHomeFriends()[id])) addGroup(g.label, g.ids);', 'for(const g of friendGroups.groupsOf(shown, id=>_myHomeFriends()[id]).slice(1)) addGroup(g.label, g.ids);', '⭐ 즐겨찾기 묶음을 안 그림'],
+    ['MI', "${typeof f.favorite === 'boolean' ? `", '${true ? `', '모르는 favorite 에도 ☆ 단추'],
+    ['MI', 'setFavorite(fid, !f.favorite);', 'setFavorite(fid, f.favorite);', '⭐ 누르면 반대값이 아니라 같은 값'],
+    ['MI', "e=>{ e.stopPropagation(); setFavorite(fid, !f.favorite); }", "e=>{ setFavorite(fid, !f.favorite); }", '⭐ 누름이 줄 선택으로 번짐'],
     ['MI', 'setInboxFilter: (v)=>{ _inboxFilter = v; },', '', 'setInboxFilter 를 안 내놓음'],
     ['MI', "if(typeof window !== 'undefined') window.TwMyHomeInbox = api;", "if(typeof window !== 'undefined') window.MyHomeInbox = api;", '전역 이름에 Tw 가 없음'],
   ];
