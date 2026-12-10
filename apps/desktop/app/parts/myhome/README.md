@@ -341,13 +341,14 @@ TwMyHomeStickerRules.orderedIds(data)          // app.js renderMyHomeStickers
 - **책임**: 내 달력 한 달 읽기 · 일정 쓰기 · 지우기(`GET` · `POST` · `DELETE /v2/me/schedules`) · 남의 공개 일정(`GET /v2/schedules/{userCode}`) · 디데이 보드 통째 읽기 · 통째 저장(`GET` · `PUT /v2/me/ddays`) · 남의 공개 보드(`GET /v2/ddays/{userCode}`) · 친구가 태그한 알림(`GET` · `DELETE /v2/me/notifications` 의 🔔 칸). 서버 모양(`visibility` · `countFromOne` · `bgImage` · `cards` / `banners` 두 목록)을 화면 모양(`public` · `base1` · `bgImg` · `kind` · `order`)으로 맞추는 곳은 여기뿐이다. 신원은 토큰(`/v2/me/…`) — 남의 것은 사용자 코드(경로의 코드는 데이터 주소일 뿐).
 - **만드는 법**: `TwScheduleApi.createScheduleApi({ authed, newId, imageBytes, ownImage, warn })` — app.js 가 스케줄러보다 먼저 만들어 `scheduleApi` deps 로 넘긴다. 그림 넷(마이홈 · 디데이 · 박수 · 말랑이)은 `ownImage`(shared/own-image.js — Storage 내 폴더에 바로)로 올린다.
 - **deps**: `authed`(`TwApi.authed`) · `newId`(`TwRequestId.newId` — 일정 쓰기의 요청 번호) · `imageBytes`(`TwImageBytes`) · `ownImage`(`TwOwnImage` — 카드 그림 올리기) · `warn`.
-- **내보내는 것**: `fetchMonth(uid, ym)` · `fetchMonthOf(userCode, ym)` · `createItem(uid, { date, text, public, tagFriends })` · `deleteItem(uid, id, version)` · `fetchBoard(uid)` · `fetchBoardOf(userCode)` · `saveBoard(uid, ddays, tag)` · `fetchBell(uid)` · `deleteBell(uid, id)` · `orderedIds(ddays, kind)`(그리기와 저장이 같은 순서를 쓰는 순수 함수) · `reset()`. 모두 못 읽으면 던진다 — 빈 달 · 빈 보드 · 알림 없음은 `{}` 로 돌려줘 «못 읽음» 과 가른다.
+- **내보내는 것**: `fetchMonth(uid, ym)` · `fetchMonthOf(userCode, ym)` · `createItem(uid, { date, endDate, text, public, tagFriends })`(`endDate` 는 시작날 뒤일 때만 싣는다) · `deleteItem(uid, id, version)` · `fetchBoard(uid)` · `fetchBoardOf(userCode)` · `saveBoard(uid, ddays, tag)` · `fetchBell(uid)` · `deleteBell(uid, id)` · `orderedIds(ddays, kind)`(그리기와 저장이 같은 순서를 쓰는 순수 함수) · `reset()`. 모두 못 읽으면 던진다 — 빈 달 · 빈 보드 · 알림 없음은 `{}` 로 돌려줘 «못 읽음» 과 가른다.
 - **함정**
   - 보드는 **통째**다 — 한 장을 고쳐도 두 목록(카드 · 배너)을 순서대로 다 보낸다. 새 장은 `ddayId` 를 싣지 않고(UUID 가 아닌 임시 열쇠) 서버가 정한 id · 순서로 돌려준 보드가 정답이다. 배너에는 셈법(`countFromOne`) · 배경이 없다.
   - 저장은 마지막으로 읽은 판을 싣는다. **409 `CONCURRENT_UPDATE` 면 판을 버려** 다시 받기(`fetchBoard`) 전에는 쓰지 못한다(같은 판으로 다시 보내 남의 고침을 덮지 않게). 같은 409 라도 `SCHEDULE_DDAY_FULL`(상한)은 판이 그대로다.
   - 쓰기는 읽은 토큰의 주인과 묶는다(`expectOwner`) — 읽은 뒤 로그인한 사람이 바뀌면 요청 0 으로 `OWNER_CHANGED`. 읽은 적이 없으면(받기 전) `NOT_RECEIVED` — 요청 0.
   - 카드 그림은 `data:` 로 들고 있다가 저장할 때만 올린다(Storage 내 폴더에 바로 — `ownImage.upload('dday', img, { expectOwner })` · png / webp / jpeg · 1MB 이하 · 10초 상한). 1MB 를 넘거나 형식이 아니면 요청 없이, Storage 가 거절하거나 닿지 못해도 `IMAGE_UPLOAD`(→ `E-MH-05`)로 던지고 보드를 보내지 않는다. 계정이 바뀐 것(`OWNER_CHANGED` — 그림도 보드도 요청 0)은 조용히 버린다.
   - 친구를 태그하면 서버가 공개로 바꾸고(provider 는 화면 값 그대로 보낸다 — 스케줄러가 태그할 때 «공개» 체크를 켜고 잠그고 까닭을 보이며, 태그를 빼면 원래 값으로 돌린다), **같은 요청이 알림까지 보낸다**(일정만 되고 알림만 빠지는 일이 없다). 보드는 «이번에 저장한 한 장이 속한 목록의 몇 번째» 로 태그를 싣는다.
+  - 기간 일정(`endDate`): 한 달 읽기는 걸친 날마다 같은 일정을 얹는다(다른 달에서 시작 · 끝나도 이 달에 걸친 날만). `endDate` 가 없거나 `null` 이면 하루 일정, 모양이 틀리거나 시작보다 앞이면 `SHAPE` 로 던진다. 기간 상한(1년)은 서버가 정하고 넘으면 400 — 앱은 상한 값을 들고 있지 않다.
   - 일정의 `ts` 는 서버가 준 `createdAt` 을 ms 로 옮긴 만든 시각이다(없거나 깨지면 0 = 오래된 것). 🔔 뱃지의 «오늘 내 일정» 은 `tw.bellSeenTs` 뒤에 만든 것만 센다.
 - **검사**: `checks/sim-schedule-api.js`(가짜 `authed` 로 실제로 불러 판정 · mutation test).
 
@@ -466,6 +467,13 @@ const mallangMod = TwMallang.createMallang({
   - 이 PC 사본(`tw.bookmarks`)은 읽지 않는다 — 첫 실행 `myhome` 단계(`first-run-013.js`)가 지운다(올리지 않음).
 - **검사**: `checks/sim-bookshelf-store.js`(받기 · 저장 차례 · 409 · 실패 한 번 · 50권 · 구경 gen · reset · 배선 · mutation test) · `checks/sim-bookmark.js`(서랍 화면).
 
+## `schedule-span.js` — 📅 기간 일정 셈 (순수 함수)
+
+- **책임**: 날짜 모양(`isDate`) · 날짜 더하기 · 날 수 차이(UTC 로 세서 서머타임에 흔들리지 않음) · 기간인가(`isSpan`) · 그 달에 걸친 날(`daysIn`) · 날마다 얹는 칸 모양(`dayEntry`) · 두 날을 앞뒤로 맞춘 범위(`rangeOf`) · 목록 표시 «12/1~12/3 · 2일째»(`spanLabel`) · 한 주에 그릴 바 자리(`weekBars` — 줄 `MAX_ROWS`=2 까지, 넘치면 날마다 «+n») · 바 색(`colorOf` — id 로 정해 다시 그려도 같은 색). DOM · 서버 없음.
+- **만드는 법**: classic script(`window.TwScheduleSpan`)를 `schedule-api.js` · `scheduler.js` 앞에 싣고 둘 다 `const schedSpan = TwScheduleSpan;` 로 받는다 — 서버 일정 읽기와 새 일정 얹기가 «걸친 날» 을 같은 한 벌로 센다.
+- **함정**: 바는 `pointer-events` 가 없다 — 누르기 · 끌기는 아래 날짜 칸이 받는다. 바 자리는 달력 칸과 같은 CSS grid 의 줄 · 열이라 칸마다 `gridRow` · `gridColumn` 을 박는다.
+- **검사**: `checks/sim-schedule-span.js`(입력 → 출력 · 경계값 · mutation test).
+
 ## `scheduler.js` — 📅 스케줄러 · 🔔 일정 알림 (서버가 원본)
 
 - **책임**: 마이홈 [스케줄러] 탭(달력 · 📌 기념일 카드 · ⏳ D-day 배너) · 🔔 알림창(오늘 일정 · 이정표 기념일 · 친구 태그). 받기 · 쓰기는 `schedule-api.js` 로, 화면과 «오늘 날짜를 이 기기 시간대로 보는» 셈만 여기 있다.
@@ -473,6 +481,7 @@ const mallangMod = TwMallang.createMallang({
 - **내놓는 것**: `renderSchedCalendar` · `renderDdays` · `loadBoard`(로그인 뒤 보드 받기) · `loadMine`(계정 이어받은 뒤 전부 다시 받기) · `reset`(계정을 놓을 때) · `startVisit(친구)` · `endVisit()`(👀 구경) · `refreshBellBadge` · `renderBellList` · `isBellOpen`.
 - **화면 상태**: 달력 · 내 보드 · 친구 보드 각각 받는 중 / 받음 / 못 받음. 받는 중·못 받음은 «빈 목록» 문구가 아니라 «불러오는 중이에요» / «불러오지 못했어요 — 눌러서 다시 시도» 를 그 자리에 보이고(탭을 다시 열어도 다시 받는다), **받기 전에는 쓰기 · 편집창을 잠근다**(받은 값이 덮어 고친 것을 지우지 않게). 받기 실패 알림은 `E-MH-04` 한 번(이어지는 동안).
 - **쓰기**: 일정은 한 번에 하나 — 서버가 돌려준 일정을 달력에 얹는다(달을 통째로 다시 받지 않는다). 보드는 받기와 저장을 `_boardChain` 한 줄로 세운다 — 보내는 중에 또 고쳐도 끝난 뒤의 최신 값에서 이어 보낸다. 409 면 보내지 않고 서버 값을 다시 받아 그린 뒤 `E-NET-05`. 친구가 아닌 사람 태그(`SCHEDULE_TAG_NOT_FRIEND`)는 오류 번호 없이 «친구가 아닌 사람은 태그할 수 없어요» 토스트만(편집창은 그대로), 그 밖의 태그 거절(자기 태그 등)은 `E-MH-06`, 상한 초과는 `E-MH-07`, 카드 그림 문제는 `E-MH-05`. 계정이 바뀌는 중(`OWNER_CHANGED`)은 조용히 버린다.
+- **기간 일정**: 날을 고른 뒤 «~ 끝나는 날» 칸(A) 또는 달력에서 끌어서(B) 고른다. 끌기는 같은 날에서 떼면 그냥 누르기이고, 범위가 있을 때 다른 날을 누르면 범위를 풀고 그날을 고른다(«풀기» 단추도 있다). 👀 구경 중엔 둘 다 없고, 구경을 시작 · 끝낼 때 고른 기간 · 끝날을 비운다(내 범위가 친구 달력에 남지 않게). 돌려받은 기간 일정은 보는 달에 걸친 날마다 얹고, 오늘이 걸쳐 있으면 🔔 오늘 일정에 넣는다. 지우면 걸친 날 모두에서 뺀다. 그리기는 하루 일정만 점, 기간 일정은 바.
 - **함정**
   - 🔔 뱃지는 «오늘 내 일정 · 친구 태그 알림» 모두 만든 시각이 `tw.bellSeenTs` 보다 뒤인 것만 센다. 오늘이 이정표인 D-day 만 «오늘 알림창을 열어 봤는가»(날짜)로 센다.
   - 친구 구경 중 `schedule` 알림이 와도 달력은 건드리지 않는다(내 알림이라서) — 내 보드 · 오늘 일정 · 알림만 다시 받는다. 친구 것은 `friendSchedule` 의 `subject` 가 **지금 구경 중인 친구와 같을 때만** 보는 달 · 보드를 조용히 다시 받는다(아니면 요청 0 · 받는 중에 또 오면 끝난 뒤 한 번 더 · 실패하면 번호 없이 지금 화면 유지 · 구경을 끝냈거나 친구를 옮긴 뒤 늦게 온 답은 버림). 오래 끊겼다 붙을 때(`resync` — 친구 코드 없음)도 지금 구경 중인 친구를 같은 길로 한 번 다시 받는다(구경 중이 아니면 요청 0).

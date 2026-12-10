@@ -20,9 +20,11 @@ const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   IMG: pick(['image-bytes.js', 'parts/shared/image-bytes.js', 'app/parts/shared/image-bytes.js']),
   API: pick(['schedule-api.js', 'parts/myhome/schedule-api.js', 'app/parts/myhome/schedule-api.js']),
+  SPAN: pick(['schedule-span.js', 'parts/myhome/schedule-span.js', 'app/parts/myhome/schedule-span.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
-const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwScheduleApi; };
+const SPAN = (() => { const w = {}; new Function('window', 'module', SRC0.SPAN)(w, undefined); return w.TwScheduleSpan; })();   // 📅 날짜 · 기간 · 걸친 날 — 진짜 모듈(schedule-api 가 읽는다)
+const load = (src) => { const w = {}; new Function('window', 'module', 'TwScheduleSpan', src)(w, undefined, SPAN); return w.TwScheduleApi; };
 let IMGSRC = SRC0.IMG;   // 검사 중인 image-bytes.js 원본(mutation test 가 바꿔 끼운다)
 const imgMod = () => { const w = {}; new Function('window', 'module', IMGSRC)(w, undefined); return w.TwImageBytes; };
 
@@ -83,6 +85,17 @@ say('── 1. 일정 읽기');
   const tsOf = async (at) => (await mk(SRC, { 'GET /v2/me/schedules': [it('z', '2026-11-03', 'z', 'PRIVATE', 1, at)] }).m.fetchMonth('me1', '2026-11'))['03'].z.ts;
   chk(await tsOf(undefined) === 0 && await tsOf('깨진 값') === 0 && await tsOf(null) === 0 && await tsOf('') === 0, '  createdAt 이 없거나 깨지면 0(오래된 것)');
   chk(!('02' in d) && Object.keys(d).length === 1, '  다른 달 줄은 버린다');
+  chk(d['03'].a.endDate === null, '  endDate 칸이 없는 옛 서버 답은 하루 일정(null)');
+  /* 📅 기간 일정 — 그 달에 걸친 날마다 같은 칸 · 앞 달에서 시작한 것도 */
+  const span = (id, date, end, text) => Object.assign(it(id, date, text), { endDate: end });
+  const sp = await mk(SRC, { 'GET /v2/me/schedules': [span('s1', '2026-10-30', '2026-11-02', '여행'), span('s2', '2026-11-28', '2026-12-03', '시험'), span('s3', '2026-11-10', null, '하루'), span('s4', '2026-11-12', '2026-11-12', '같은 날')] }).m.fetchMonth('me1', '2026-11');
+  chk(eq(Object.keys(sp).sort(), ['01', '02', '10', '12', '28', '29', '30']) && sp['01'].s1.date === '2026-10-30' && sp['02'].s1.endDate === '2026-11-02', '★ 기간 일정 — 그 달 안에 걸친 날마다(앞 달에서 시작 · 다음 달로 넘어감 모두) · 시작 · 끝 날짜를 들고 있다');
+  chk(sp['10'].s3.endDate === null && sp['12'].s4.endDate === null && !sp['11'], '  endDate null · 시작일과 같으면 하루 일정');
+  const badEnd = await rej(mk(SRC, { 'GET /v2/me/schedules': [span('b', '2026-11-05', '2026-11-01', '거꾸로')] }).m.fetchMonth('me1', '2026-11'));
+  const badFmt = await rej(mk(SRC, { 'GET /v2/me/schedules': [span('b', '2026-11-05', '11/9', '모양')] }).m.fetchMonth('me1', '2026-11'));
+  chk(badEnd.code === 'SHAPE' && badFmt.code === 'SHAPE', '  끝이 시작보다 앞 · 날짜 모양이 아니면 SHAPE(짐작해서 고치지 않음)');
+  const leap = await mk(SRC, { 'GET /v2/me/schedules': [span('l', '2028-02-27', '2028-03-01', '윤달')] }).m.fetchMonth('me1', '2028-02');
+  chk(eq(Object.keys(leap), ['27', '28', '29']), '  달 끝(윤년 2월 29일)까지만');
   const e = mk(SRC, { 'GET /v2/me/schedules': [] });
   chk(eq(await e.m.fetchMonth('me1', '2026-11'), {}), '일정이 없는 달은 빈 객체({}) — 못 읽음이 아니다');
   const bad = mk(SRC, { 'GET /v2/me/schedules': [{ id: 'x' }] });
@@ -114,12 +127,17 @@ say('── 2. 일정 쓰기');
   const p2 = authed.log.filter((x) => x.method === 'POST')[1];
   await m.createItem('me1', { date: '2026-11-05', text: '공개', public: true, tagFriends: ['f1'] });
   chk(authed.log.filter((x) => x.method === 'POST')[2].body.visibility === 'PUBLIC', '  화면이 켠 공개는 그대로 PUBLIC');
-  chk(p2.body.visibility === 'PRIVATE' && !('tagFriends' in p2.body) && p2.body.requestId === 'req-2-abcdefgh', '  태그 없고 비공개면 PRIVATE · tagFriends 칸 없음 · 요청 번호는 새로');
+  chk(p2.body.visibility === 'PRIVATE' && !('tagFriends' in p2.body) && !('endDate' in p2.body) && p2.body.requestId === 'req-2-abcdefgh', '  태그 없고 비공개면 PRIVATE · tagFriends · endDate 칸 없음 · 요청 번호는 새로');
   await m.createItem('me1', { date: '2026-11-05', text: 'x'.repeat(60) });
   chk(authed.log.filter((x) => x.method === 'POST')[3].body.text.length === 40, '  글자는 서버 상한(40)으로 깎는다');
+  await m.createItem('me1', { date: '2026-11-05', endDate: '2026-11-09', text: '기간' });
+  await m.createItem('me1', { date: '2026-11-05', endDate: '2026-11-05', text: '같은 날' });
+  await m.createItem('me1', { date: '2026-11-05', endDate: '2026-11-01', text: '거꾸로' });
+  const pe = authed.log.filter((x) => x.method === 'POST').slice(4).map((x) => x.body.endDate);
+  chk(eq(pe, ['2026-11-09', undefined, undefined]), '★ 기간 일정 — endDate 가 시작보다 뒤일 때만 싣는다(같은 날 · 거꾸로는 하루 일정)');
   authed.state.who = 'tokenB';
   const stale = await rej(m.createItem('me1', { date: '2026-11-05', text: '남의 토큰' }));
-  chk(stale && stale.code === 'OWNER_CHANGED' && authed.log.filter((x) => x.method === 'POST').length === 4, '읽은 뒤 로그인한 사람이 바뀌면 보내지 않는다(OWNER_CHANGED)');
+  chk(stale && stale.code === 'OWNER_CHANGED' && authed.log.filter((x) => x.method === 'POST').length === 7, '읽은 뒤 로그인한 사람이 바뀌면 보내지 않는다(OWNER_CHANGED)');
   authed.state.who = 'tokenA';
   await m.deleteItem('me1', 'n1', 4);
   const d = authed.log.find((x) => x.method === 'DELETE');
@@ -382,13 +400,18 @@ say('── 8. mutation test (빨강이 나야 한다)');
     await m.createItem('me1', { date: '2026-11-05', text: 'a', public: false, tagFriends: ['f1'] });
     chk(authed.log.find((y) => y.method === 'POST').body.visibility === 'PRIVATE', 'x');
   });
-  await broken('다른 달 줄을 안 버린다', (x) => x.replace("if(it.date.slice(0, 7) !== ym) continue;", ''), async (src) => {
-    const { m } = mk(src, { 'GET /v2/me/schedules': [it('a', '2026-11-03', 'a'), it('c', '2026-12-01', 'c')] });
-    chk(Object.keys(await m.fetchMonth('me1', '2026-11')).length === 1, 'x');
-  });
   await broken('모양이 틀려도 빈 달로 읽는다', (x) => x.replace("if(!out) throw shapeError();\n    return out;\n  }\n  async function fetchMonthOf", "return out || {};\n  }\n  async function fetchMonthOf"), async (src) => {
     const { m } = mk(src, { 'GET /v2/me/schedules': { not: 'array' } });
     chk(!!(await rej(m.fetchMonth('me1', '2026-11'))), 'x');
+  });
+  await broken('거꾸로 된 기간을 받는다', (x) => x.replace(" || end < raw.date)) return undefined;", ")) return undefined;"), async (src) => {
+    const r = await mk(src, { 'GET /v2/me/schedules': [Object.assign(it('s', '2026-11-05', 's'), { endDate: '2026-11-01' })] }).m.fetchMonth('me1', '2026-11').then(() => 'ok', (e) => e.code);
+    chk(r === 'SHAPE', 'x');
+  });
+  await broken('endDate 를 안 보낸다', (x) => x.replace("if(schedSpan.isSpan(o)) body.endDate = o.endDate;", "if(false) body.endDate = o.endDate;"), async (src) => {
+    const { m, authed } = mk(src, { 'GET /v2/me/schedules': [], 'POST /v2/me/schedules': it('n', '2026-11-05', 'n') });
+    await m.fetchMonth('me1', '2026-11'); await m.createItem('me1', { date: '2026-11-05', endDate: '2026-11-07', text: 'n' });
+    chk(authed.log.find((y) => y.method === 'POST').body.endDate === '2026-11-07', 'x');
   });
   await broken('배너 목록도 카드 목록으로 읽는다', (x) => x.replace('[data.banners, KIND.BANNER]', '[data.banners, KIND.CARD]'), async (src) => {
     const { m } = mk(src, { 'GET /v2/me/ddays': BOARD() });
