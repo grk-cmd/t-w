@@ -60,8 +60,8 @@ judgeAll(MOD).forEach(([ok, msg]) => chk(ok, msg));
 say('── 2-2. 저장 목록 — 카탈로그 몫은 서버가 원본 · 코드로 추가한 몫만 계정 칸(loadLocal · resetLocal · persist)');
 function behave(mod){
   const cells = {}; let open = true; const toasts = [];
-  const accountStore = { get: (k) => (open && k in cells) ? cells[k] : null, set: (k, v) => { if(!open) return false; cells[k] = String(v); return true; } };
-  accountStore.setQuiet = accountStore.set;
+  const accountStore = { get: (k) => (open && k in cells) ? cells[k] : null, set: (k, v) => { if(!open){ toasts.push('E-SYS-10'); return false; } cells[k] = String(v); return true; } };
+  accountStore.setQuiet = (k, v) => { if(!open) return false; cells[k] = String(v); return true; };   // 실제 계정 칸처럼 set 은 실패를 E-SYS-10 으로 알리고 setQuiet 은 안 알린다
   const m = build(mod, { accountStore, notifyError: (x) => toasts.push(x) });
   const r = {};
   const cat = { id: 'D-cat', fromCatalog: true, glbUrl: 'u', name: '카탈로그 책상' };
@@ -75,7 +75,7 @@ function behave(mod){
   (m.resetLocalDesks(), m.resetLocalItems());
   r.reset = m.savedDesks().map(d => d.id).join() === 'D-cat' && m.savedItems().length === 0;   // 이 계정 몫만 비운다 · 카탈로그 몫은 그대로
   open = false; m.setSavedDesks([{ id: 'D-x' }]); m.persistSavedAssets();
-  r.closedLoud = toasts.length === 1;   // 계정 칸이 닫혀 있으면 조용히 넘기지 않고 알린다
+  r.closedLoud = toasts.join() === 'E-CHAR-24';   // 자기 번호 하나만 — set 을 쓰면 E-SYS-10 이 겹친다
   open = false; cells['tw.savedDesks'] = '[{"id":"Z"}]'; m.setSavedDesks([]); (m.loadLocalDesks(), m.loadLocalItems());
   r.closedRead = m.savedDesks().length === 0;   // 닫힌 칸은 읽기 null — 아무것도 채우지 않는다
   open = true; cells['tw.savedDesks'] = '{깨짐'; m.setSavedDesks([]);
@@ -101,6 +101,8 @@ function behave(mod){
   chk(b3 && !b3.persist, 'mutation test — 카탈로그 몫까지 계정 칸에 쓰면 빨강');
   const b4 = br("savedDesks = savedDesks.filter(p=>p.fromCatalog);", "savedDesks = [];");
   chk(b4 && !b4.reset, 'mutation test — 세션 끝에 카탈로그 몫까지 비우면 빨강');
+  const b5 = br("accountStore.setQuiet(SAVED_DESK_KEY,", "accountStore.set(SAVED_DESK_KEY,");
+  chk(b5 && !b5.closedLoud, 'mutation test — 저장한 책상을 set 으로 쓰면(E-SYS-10 이 겹침) 빨강');
 }
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [

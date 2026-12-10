@@ -18,6 +18,7 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const pick = (names) => names.map(read).find((v) => v != null);
 const at = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f];
 const SRC0 = {
+  SETTINGS: pick(at('settings-panel.js', 'launcher')),
   STORE: pick(at('account-store.js', 'shared')),
   TOTAL: pick(at('focus-total.js', 'focus')),
   LEVEL: pick(at('focus-level.js', 'focus')),
@@ -510,6 +511,8 @@ async function judge(S){
     /* 0.13 — 옮기기는 계정 확인 뒤 app-boot 가 서버가 돌려준 코드로 한다(읽는 모듈의 시작보다 앞 — 순서는 sim-app-boot.js). app.js 는 그 연결 한 줄만 둔다. */
     const line = (S.APP.match(/^ {2}migrateLegacy: \(code\)=>accountStoreMod\.migrateLegacy\(code\),$/m) || [])[0];
     chk(!!line && S.APP.split(line).length === 2, '① app.js 에 옮기기 연결이 한 줄 있다(app-boot 가 서버 계정 코드로 부른다)');
+    { const sp = S.SETTINGS;
+      chk(/settingsAccountStore\.setQuiet\(MY_AD_BANNER_KEY,/.test(sp) && !/settingsAccountStore\.set\(MY_AD_BANNER_KEY,/.test(sp), '① 배너 그림은 setQuiet — 실패를 «저장 공간이 부족해요» 로 알려 E-SYS-10 이 겹치지 않는다'); }
     chk(/TwJsonStore\.createJsonStore\(\{ storage: \(\)=>accountStoreMod\.asStorage\(\{ quiet: true \}\) \}\)/.test(S.APP), '① JSON 칸(프리셋)은 asStorage({ quiet: true }) — 프리셋이 자기 번호로 알려 E-SYS-10 이 겹치지 않는다');
     const mkBoot = (code) => {
       const st = mem(); st.setItem('tw.focusTodaySec', '7777'); st.setItem('tw.advZ.v2', '{"a":1}');
@@ -576,6 +579,7 @@ const BREAKS = [
   ['STORE', "    writeFailing = false;\n    return true;", "    return true;", '다시 써져도 알림이 안 풀림'],
   ['STORE', "function remove(key){ return write(key, (c) => storage.removeItem(c), false); }", "function remove(key){ return write(key, (c) => storage.removeItem(c), true); }", '지우기 실패를 알리지 않음'],
   ['STORE', "const quiet = !!(opts && opts.quiet);", "const quiet = false;", 'asStorage({quiet}) 가 알림을 또 띄움'],
+  ['SETTINGS', "settingsAccountStore.setQuiet(MY_AD_BANNER_KEY,", "settingsAccountStore.set(MY_AD_BANNER_KEY,", '배너 그림 실패에 알림이 두 번'],
   ['APP', "accountStoreMod.asStorage({ quiet: true })", "accountStoreMod.asStorage()", 'JSON 칸 프리셋 실패에 알림이 두 번'],
   ['APP', "  migrateLegacy: (code)=>accountStoreMod.migrateLegacy(code),\n", "  migrateLegacy: (code)=>{},\n", '부팅 때 옛 값을 안 옮김'],
   ['ACC', "  if(uid) accountLegacyStore.migrateLegacy(uid);\n", "", '로그아웃이 옛 값을 안 옮김'],
