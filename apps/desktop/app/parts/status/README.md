@@ -88,11 +88,12 @@
 ## seat-state.js — 🫧 좌석 활동 판정 · 활동 시각 · 쓰다듬기 시작
 
 - **책임**: `seatState(seat, now)` — 좌석 하나의 지금 상태 키(idle · focus · sleep · pet · shaking · dizzy · dance) 정하기. 활동 시각 `lastActivity`(타이핑 모션용 — 포커싱 게이트에 걸림) · `lastAnyInput`(자동 자리비움용 «실제 입력») · 창 포커스 · 펜 앱(집중 창 4초) · 투게더워킹 창이 맨 앞인지. `triggerPet`(쓰다듬기 시작 · 눈 깜빡임 펄스). 앱 FSD 분리 M10 — 만들 때 mousemove · keydown · wheel · visibilitychange · blur · focus 듣기를 한 번 건다.
-- **만드는 법**: `TwSeatState.createSeatState({ desktopMode, figureMode, focusGate, focusGateSleep, focusLevelMod, seatPanelMod, userStatusMod })` — `focusGate` 는 «투게더워킹 창이 앞이면 안 잠듦» 규칙(`focus/focus-gate.js` — `window-mode.js` 와 같은 한 벌).
-- **내보내는 것**: `FOCUS_MS` · `SLEEP_MS` · `PET_MS` · `PEN_FOCUS_MS` · `focusWindowMs` · `activity` · `anyInput` · `seatState` · `triggerPet` · 시각 읽기 `lastActivity()` · `lastAnyInput()` · `penAppFocused()` · 쓰기 `setLastActivity` · `setLastAnyInput` · `setPenAppFocused` · `setSelfAppActive`(`setPenAppFocused` · `setSelfAppActive` 는 `launcher/window-mode.js` `_applyActiveAppState` 가, `setLastActivity` · `setLastAnyInput` 은 `desktop-run.js` 가 건다).
+- **만드는 법**: `TwSeatState.createSeatState({ desktopMode, figureMode, focusGate, focusGateSleep, focusLevelMod, userStatusMod })` — `focusGate` 는 «투게더워킹 창이 앞이면 안 잠듦» 규칙(`focus/focus-gate.js` — `window-mode.js` 와 같은 한 벌).
+- **내보내는 것**: `FOCUS_MS` · `SLEEP_MS` · `PET_MS` · `PEN_FOCUS_MS` · `focusWindowMs` · `activity` · `anyInput` · `seatState` · `triggerPet` · 시각 읽기 `lastActivity()` · `lastAnyInput()` · `penAppFocused()` · 쓰기 `setLastActivity` · `setLastAnyInput` · `setPenAppFocused` · `setSelfAppActive` · 손으로 고른 상태 `manual()` · `setManual(s)`(`setManual` 은 좌석 패널 상태 버튼이 `setManualState` deps 로 부른다 · `setPenAppFocused` · `setSelfAppActive` 는 `launcher/window-mode.js` `_applyActiveAppState` 가, `setLastActivity` · `setLastAnyInput` 은 `desktop-run.js` 가 건다).
 - **함정**
   - `lastActivity` 와 `lastAnyInput` 을 합치지 말 것 — 앞은 포커싱 게이트에 걸려 «타이핑 모션», 뒤는 어떤 앱을 쓰든 «사람이 만지고 있나».
   - 판정 순서가 곧 우선순위다(액자 고정 · 흔들기 · 어지러움 · 쓰다듬기 · 춤 · 자리비움 · 친구 상태 · 수동 · 창 포커스 · 게이트 · 폰 · 입력 간격).
+  - 손으로 고른 상태(`manual`)의 주인은 여기다 — 좌석 패널(`character/seat-panel.js`)이 버튼으로 쓰기만 한다. 패널을 다시 부르지 말 것(서로 부르는 순환이 된다).
   - 검사: `checks/sim-seat-state.js`.
 
 ## noise.js — 🌙 백색소음
