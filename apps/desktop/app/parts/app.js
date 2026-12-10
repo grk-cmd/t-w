@@ -938,7 +938,6 @@ const plMod = TwPlaylist.createPlaylist({
   escEditable: (...a)=>winStackMod._escEditable(...a),
   playlistLikeUi: plLikeUi,
 });
-TwBgmDiag.createBgmDiag({ companion: window.companion });   // 🔍 플레이리스트 소리 진단 줄
 /* ═══ 🏅 레벨 티어 — 경계값이 사는 **유일한 곳** ═══════════════════════════════
    예전엔 같은 삼항 사슬(n<=20?'t1':…)이 세 군데(프로필 목록·친구창 배지·경험치 바)에 각각
    복사돼 있었고, 주석에 "고칠 일이 생기면 둘 다 고칠 것"이라고 적어 두는 것이 방어의 전부였다.
@@ -5162,7 +5161,7 @@ TwOpenOnShow.createOpenOnShow({
 /* 🧩 app.js 를 마친 뒤 만드는 화면 모듈 둘(앱 FSD · M23 — 동물 · 소음. 마이홈 바탕화면은 myhome-desktop-boot.js, 버그 제보 게시판은 🚩 신고 다음에서 만든다)
    예전엔 app.js 다음 <script> 로 실려 app.js 의 전역 이름을 그냥 불렀다. 지금은 app.js 보다 먼저 싣고(html) 여기서 deps 로 이어 준다 —
    옛 «app.js 다음 script» 와 같은 때(INIT 이 끝난 바로 뒤)에 같은 차례로 돈다. 다시 대입되는 let 은 읽는 · 쓰는 함수로 넘긴다. */
-TwNoise.createNoise({
+const noiseMod = TwNoise.createNoise({
   officeModeMod: officeModeMod,
   seats: seats,
   findMySeat: (...a)=>findMySeat(...a),
@@ -5170,6 +5169,7 @@ TwNoise.createNoise({
   hiddenSeatsMod: hiddenSeatsMod,
   Presence: Presence,
 });
+TwBgmDiag.createBgmDiag({ companion: window.companion, noiseState: ()=>noiseMod.audioState() });   // 🔍 소리 진단 줄 — 백색소음 장치 상태를 같이 그려서 소음보다 뒤
 TwAnimal.createAnimal({
   strokePointer: strokePointer,
   isAdmin: ()=>isAdmin,
