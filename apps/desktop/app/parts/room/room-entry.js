@@ -467,8 +467,8 @@ function syncFriendSeats(friends){
 /* 초대 UI 연결 */
 /* 🏷️ [2026-10-02 #9] 방 코드 접두어를 채널로 가른다 — 워킹룸 WORK- · 투게더룸 PLAY- (예전: 둘 다 COZY-).
    ★ 접두어는 «이 방이 지금 어느 채널인가»를 코드에 드러내는 표시다. 채널의 진짜 출처는 여전히
-     서버 `rooms/$room/_meta.channel` 이다. 빈 WORK- · PLAY- 는 서버가 적은 접두어대로 열고(#1258), 둘이 갈라지면
-     (미보유자의 빈 PLAY- · 옛 COZY-) startRoom 이 코드 쪽을 채널에 맞춰 바꾼다.
+     서버 `rooms/$room/_meta.channel` 이다. 빈 방의 채널은 방 서버가 정하고, 코드 접두어와 갈라지면
+     startRoom 이 코드 쪽을 채널에 맞춰 바꾼다.
    ⚠️ COZY- 는 **옛 방**이다. 사람이 남아 있는 동안은 그대로 들어갈 수 있고(구버전이 아직 거기 있다),
      비면 들어가는 사람의 자격대로 WORK-/PLAY- 로 옮겨 연다 — 자동 이관.
    ⚠️ 친구코드(MATE-/옛 COZY-)와는 별개다. 그쪽 COZY 하위호환(_friendCodeCandidates 등)은 건드리지 말 것. */
@@ -569,7 +569,8 @@ function _warnSecretExpiry(expiresAt, nowMs){
   const left = Math.ceil((expiresAt - nowMs) / 86400000);
   if(left <= SECRET_EXPIRY_WARN_DAYS) toast('🔒 이 시크릿룸은 ' + left + '일 뒤 만료돼요 (' + _srFmtDate(expiresAt) + ')');
 }
-async function startRoom(code){
+/** @param {string} code  @param {string} [movedNotice] 빈 방을 옮겨 열 때 «연결됐어요» 대신 띄울 안내(새로 열었을 때만) */
+async function startRoom(code, movedNotice){
   if(window._deviceSessionLost){ toast(DEVICE_BLOCKED_TEXT); return; }   // 🖥️ 이 PC 연결이 끊긴 동안(device-lost.js)
   const myDef=slots[curSlot()]||slots.find(Boolean);
   if(!myDef){ toast('먼저 내 캐릭터를 만들어 주세요'); return; }
@@ -616,20 +617,18 @@ async function startRoom(code){
     return;
   }
   /* 빈 방을 열었는데 접두어가 채널과 다르면 같은 4자리의 맞는 접두어 방으로 옮긴다 — 코드 접두어가 늘 채널을 드러내게.
-     빈 WORK- · PLAY- 의 채널은 방 서버가 코드 접두어로 정한다(#1258 — 적은 접두어를 따른다). 옮기는 것은
-     미보유자가 빈 PLAY- 를 연 때(서버가 워킹룸으로 연다 → WORK- · 안내)와 옛 COZY- 빈 방(자격대로)뿐이다.
+     미보유자가 빈 PLAY- 를 열면 워킹룸이 되므로 WORK- 로 옮기고, 옮긴 방에 들어간 뒤 안내한다(토스트가 한 칸이라 먼저 띄우면 «연결됐어요» 가 덮는다).
      옮긴 코드는 접두어와 채널이 맞으므로 다시 옮기지 않는다. 만들기 · 시크릿룸은 여기 오지 않는다. */
   if(!creating && !isSecret && !r.others && r.meta){
     const m = ROOM_CODE_RE.exec(code), want = _roomPrefixFor(r.meta.channel);
     if(m && (m[1] + '-') !== want){
       await Presence.stop();
       console.log('[방] 빈 방이라 코드를 채널에 맞춰 옮겨 엽니다 —', code, '→', want + m[2]);
-      if(m[1] + '-' === ROOM_PREFIX.togetherroom && want === ROOM_PREFIX.workingroom) toast(PLAY_TO_WORK_MSG);
-      await startRoom(want + m[2]);
+      await startRoom(want + m[2], (m[1] + '-' === ROOM_PREFIX.togetherroom && want === ROOM_PREFIX.workingroom) ? PLAY_TO_WORK_MSG : undefined);
       return;
     }
   }
-  refreshInviteUI(); toast('방에 연결됐어요: '+code);
+  refreshInviteUI(); toast((movedNotice && !r.others) ? (movedNotice + ': ' + code) : ('방에 연결됐어요: ' + code));
   _clearPendingCreate();
   _roomJoined(code);
   if(mineSecret){   // 만료 안내는 서버 시각으로 견준다(PC 시계가 틀린 사람에게 어긋나지 않게) — 방 서버 시각은 들어간 뒤에 맞춰진다
