@@ -105,7 +105,7 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
       /* 👑 달성표는 weekly-challenge.js 모듈 — 로그아웃 올리기는 weeklyChal.flush(도는 쓰기 기다림). 메모리는 세션 reset 이 비운다 */
       "const weeklyChal={ flush:async()=>{ env.calls.push('flush:chal:logout'); } };",
       /* 🧬 옷장은 closet.js 모듈 — 못 올린 고침만 올리고(flushSlots) 검문에서 센다(unsavedCount) · 로그아웃은 메모리를 비운다(resetCloset) */
-      "const closetMod=()=>({ flushSlots:async()=>{ env.calls.push('flush:slots:logout'); }, waitFlush:async()=>{}, unsavedCount:()=>{ env.calls.push('unsaved'); return env.unsaved; }, resetCloset(){ env.calls.push('closet:reset'); } });",
+      "const closetMod={ flushSlots:async()=>{ env.calls.push('flush:slots:logout'); }, waitFlush:async()=>{}, unsavedCount:()=>{ env.calls.push('unsaved'); return env.unsaved; }, resetCloset(){ env.calls.push('closet:reset'); } };",
       "const setTimeout=(fn,ms)=>{ if(env.fastTimeout && typeof fn==='function') fn(); return 0; };",
       "const firebaseAPI = window.firebaseAPI;   /* 본문이 bare 이름으로도 부른다(releaseDeviceSession) */",
       "let _focusTodaySec = 100; const setFocusTodaySec=(v)=>{ _focusTodaySec = v; };",
@@ -170,7 +170,7 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
     const g = new Function('env', 'localStorage', 'window',
       Object.keys(K).map(n => 'const ' + n + " = '" + K[n] + "';").join('\n') + '\n' +
       "const accountLegacyStore={ migrateLegacy:()=>({}) }; const sessionLost=()=>false; const ME_CACHE_KEY='tw.me';\n" +
-      "const flushFocus=async()=>{}; const unsentSec=()=>env.unsent; const setFocusTodaySec=()=>{}; const gachaMod={ resetMemory(){} }; const weeklyChal={ flush:async()=>{} }; const closetMod=()=>({ flushSlots:async()=>{}, unsavedCount:()=>0, resetCloset(){} });\n" +
+      "const flushFocus=async()=>{}; const unsentSec=()=>env.unsent; const setFocusTodaySec=()=>{}; const gachaMod={ resetMemory(){} }; const weeklyChal={ flush:async()=>{} }; const closetMod={ flushSlots:async()=>{}, waitFlush:async()=>{}, unsavedCount:()=>0, resetCloset(){} };\n" +
       "const clearTimeout=()=>{}; const setTimeout=()=>0;\n" +
       "let _focusTodaySec=0;\n" +
       "let extraSeatSlots=[];\n" +
