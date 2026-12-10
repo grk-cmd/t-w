@@ -5,7 +5,7 @@
      CLAUDE.md «우회하지 않는다 — 원인을 고친다»: 실패는 TwErrorCodes.notify · 진단 기록 · 빨개지는 sim 으로 드러낸다.
      지금 있는 곳은 기준선(파일별 개수)으로 두고 **새로 생기는 곳만** 막는다. 고쳐서 줄었으면 같은 PR 에서 --write-baseline 으로 내린다(합계가 늘면 쓰기를 거절).
    ・센다: 오류를 버리는 catch 중 try 본문이 «deps 에서 받은 이름» 을 부르는 것.
-     오류를 버리는 catch = 문장이 없거나(주석만 있어도) 빈 문장(;) · 값 없는 return · 상수 return(null · false · true · 숫자 · 글 · undefined)만 있는 것
+     오류를 버리는 catch = 문장이 없거나(주석만 있어도) 빈 문장(;) · 값 없는 return · 상수 return(null · false · true · 숫자(-1 포함) · 글 · undefined · void 0 · {} · [])만 있는 것
      — `catch(_){ return false; }` 는 CLAUDE.md «모르는 값을 그럴듯한 값으로 바꾸지 않는다» 가 짚은 모양이다.
      deps 에서 받은 이름 = 그 파일의 `const x = deps.y`(`|| 기본` 포함) · `const { a } = deps` · `deps.y(…)` 를 바로 부르기.
      localStorage · JSON · DOM 만 감싼 catch 는 세지 않는다(저장소가 막힌 PC · 깨진 글을 위한 것 — 다른 모듈의 고장을 숨기지 않는다).
@@ -36,7 +36,10 @@ const STORAGE_KEYS = new Set(['storage', 'localStorage', 'sessionStorage']);   /
 function swallows(block) {
   return block.statements.every(st => ts.isEmptyStatement(st) || (ts.isReturnStatement(st) && (!st.expression
     || [ts.SyntaxKind.NullKeyword, ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NumericLiteral, ts.SyntaxKind.StringLiteral, ts.SyntaxKind.NoSubstitutionTemplateLiteral].includes(st.expression.kind)
-    || (ts.isIdentifier(st.expression) && st.expression.text === 'undefined'))));
+    || (ts.isIdentifier(st.expression) && st.expression.text === 'undefined')
+    || ts.isVoidExpression(st.expression)
+    || (ts.isPrefixUnaryExpression(st.expression) && ts.isNumericLiteral(st.expression.operand))
+    || ((ts.isObjectLiteralExpression(st.expression) || ts.isArrayLiteralExpression(st.expression)) && (st.expression.properties || st.expression.elements).length === 0))));
 }
 /* 안에서 만든 함수가 바로 불리나 — (()=>x())() · [..].forEach(()=>x()) 같은 것. 그 밖(이벤트 처리기 등)은 나중에 불려 이 catch 가 감싸지 않는다 */
 const NOW_CB = new Set(['forEach', 'map', 'filter', 'some', 'every', 'find', 'findIndex', 'reduce', 'flatMap', 'sort']);
@@ -139,6 +142,8 @@ say('── 3. 가짜 입력으로 mutation test');
   chk(one("const { save } = deps;\ntry{ save(); }catch{}") === 1, '  구조 분해로 받은 것 · 바인딩 없는 catch 도 센다');
   chk(one("try{ deps.onDone(); }catch(_){}") === 1, '  deps.이름() 을 바로 불러도 센다');
   chk(one("const load = deps.load;\ntry{ return load(); }catch(_){ return null; }\ntry{ load(); }catch(_){ ; }\ntry{ load(); }catch(_){ return false; }") === 3, '  catch 가 return null · ; · return false 만 해도 센다(오류를 버리는 것은 같다)');
+  chk(one("const load = deps.load;\ntry{ load(); }catch(_){ return -1; }\ntry{ load(); }catch(_){ return {}; }\ntry{ load(); }catch(_){ return []; }\ntry{ load(); }catch(_){ return void 0; }") === 4, '  catch 가 return -1 · {} · [] · void 0 만 해도 센다');
+  chk(one("const load = deps.load;\ntry{ load(); }catch(_){ return [1]; }") === 0, '  catch 가 내용 있는 배열을 돌려주면 안 센다');
   chk(one("const load = deps.load;\ntry{ load(); }catch(e){ return e.code; }") === 0, '  catch 가 오류를 쓰면 안 센다');
   chk(one("const save = deps.save;\ntry{ (() => save())(); }catch(_){}\ntry{ [1].forEach(() => save()); }catch(_){}") === 2, '  try 안에서 바로 불리는 함수(IIFE · forEach)는 센다');
   chk(one("try{ localStorage.setItem('k', JSON.stringify(v)); }catch(_){}") === 0, 'localStorage · JSON 만 감싼 것은 안 센다');
