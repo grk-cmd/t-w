@@ -134,7 +134,7 @@ async function judge(S){
       fetchFriend: async (c) => { L.one.push(c); return o.notFriend ? null : { userCode: c, addedAt: 1, lastSeenAt: null }; },
       fetchCards: async (codes) => { L.cards.push(codes.join()); if(o.cardsFail) throw new Error('명함 못 받음'); const out = {}; for(const c of codes) if(!(o.noCard || []).includes(c)) out[c] = { name: 'N-' + c, avatar: null, bio: 'b', level: 2, cyc: 1, clv: 1, starC: 'x' }; return out; },
       removeFriend: async (c) => { L.removed.push(c); if(o.removeErr) throw o.removeErr; },
-      setFavorite: async (c, on) => { L.favs = (L.favs || []).concat([c + ':' + on]); return on; },
+      setFavorite: async (c, on) => { L.favs = (L.favs || []).concat([c + ':' + on]); return 'favReturn' in o ? o.favReturn : on; },
     };
     const rt = { on: (kind, fn) => { (L.on[kind] = L.on[kind] || []).push(fn); return () => { L.offs++; L.on[kind] = L.on[kind].filter((f) => f !== fn); }; } };
     const fa = FA.createFriendsApi({ social, rt, warn: () => { L.warns++; } });
@@ -221,7 +221,9 @@ async function judge(S){
     k.fa.watchList('ME', (v) => got.push(v), () => {});
     await flush();
     chk(got.length === 1 && JSON.stringify(got[0]) === '{"u1":{"addedAt":5,"favorite":true},"u2":{"addedAt":6,"favorite":false},"u3":{"addedAt":7}}', '★ watchList — ⭐ favorite 을 그대로 싣는다 · 모르면 필드 없음(false 로 채우지 않음)');
-    chk((await k.fa.setFavorite('u2', true)) === true && k.L.favs.join() === 'u2:true', '  ↳ setFavorite — social 로 그대로 · 받은 값을 돌려준다');
+    chk((await k.fa.setFavorite('u2', true)) === true && (await k.fa.setFavorite('u1', false)) === false && k.L.favs.join() === 'u2:true,u1:false', '  ↳ setFavorite — 켜기 · 끄기 모두 social 로 그대로');
+    const k2 = mkFake({ favReturn: false });
+    chk((await k2.fa.setFavorite('u2', true)) === false, '  ↳ 보낸 값이 아니라 서버가 돌려준 값을 돌려준다');
   }
   {
     let k = mkFake();
@@ -298,6 +300,8 @@ say('── 4. mutation test — 하나라도 못 잡으면 빨강');
 const BREAKS = [
   ['FAPI', "out[f.userCode] = ('favorite' in f) ? { addedAt: f.addedAt, favorite: f.favorite } : { addedAt: f.addedAt };", "out[f.userCode] = { addedAt: f.addedAt };", '목록에서 ⭐ favorite 을 떨어뜨림'],
   ['FAPI', "out[f.userCode] = ('favorite' in f) ? { addedAt: f.addedAt, favorite: f.favorite } : { addedAt: f.addedAt };", "out[f.userCode] = { addedAt: f.addedAt, favorite: !!f.favorite };", '모르는 favorite 을 false 로 채움'],
+  ['FAPI', 'setFavorite: (fid, on) => social.setFavorite(fid, on)', 'setFavorite: (fid, on) => social.setFavorite(fid, true)', '즐겨찾기 끄기가 서버로 안 감'],
+  ['FAPI', 'setFavorite: (fid, on) => social.setFavorite(fid, on)', 'setFavorite: (fid, on) => social.setFavorite(fid, on).then(() => on)', '서버 답 대신 보낸 값을 돌려줌'],
   ['PORT', 'function setFavorite(fid, favorite){ return apiProvider.setFavorite(fid, favorite); }', 'function setFavorite(fid, favorite){ return Promise.resolve(favorite); }', '즐겨찾기가 서버를 안 봄'],
   ['PORT', 'apiProvider.listFriends(myId, opts || {})', 'apiProvider.listFriends(myId, {})', 'opts 를 버림'],
   ['PORT', 'watchList(myId, onChange, onError); }\n  /* 접속 상태는', 'watchList(myId, onChange); }\n  /* 접속 상태는', '에러 콜백을 안 넘김'],

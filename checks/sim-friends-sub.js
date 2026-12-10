@@ -76,7 +76,7 @@ async function judge(S){
       fetchOnce: (id) => new Promise((res, rej) => { E.fetches.push({ id, res, rej }); }),
       listFriends: (id) => new Promise((res, rej) => { const l = { id, res, rej }; E.lists.push(l); if(o.failList) rej(new Error('offline')); else if(!o.holdList) res(Object.assign({}, o.details)); }),   // 받을 때마다 새 객체(서버가 주는 것처럼)
       readFriend: (fid) => new Promise((res, rej) => { E.ones.push({ fid, res, rej }); }),
-      setFavorite: (fid, on) => { E.favs.push([fid, on]); if(o.favHold) return new Promise((res, rej) => E.favHeld.push({ res, rej })); if(o.favFail) return Promise.reject(Object.assign(new Error('x'), { code: o.favFail })); return Promise.resolve(on); },
+      setFavorite: (fid, on) => { E.favs.push([fid, on]); if(o.favHold) return new Promise((res, rej) => E.favHeld.push({ res, rej })); if(o.favFail) return Promise.reject(Object.assign(new Error('x'), { code: o.favFail })); return Promise.resolve('favReturn' in o ? o.favReturn : on); },
       watchPresence: (id, ids, cb, st) => { const w = { id, ids: ids.slice(), cb, st, on: true }; E.pres.push(w); E.presLive++; return () => { if(w.on){ w.on = false; E.presLive--; } }; },
       retryPresence: () => { E.retries++; return true; },
       readPresence: (ids) => { E.reads.push(ids.join()); if(o.readHold) return new Promise((res, rej) => E.held.push({ res, rej })); if(o.readFail) return Promise.reject(new Error('offline')); const m = {}; ids.forEach(fid => { m[fid] = { online: true, room: 'R-' + fid }; }); return Promise.resolve(m); },
@@ -503,6 +503,8 @@ async function judge(S){
     H.favHeld[0].res(true); await p1;
     H.mod.setFavorite('A', false); await flush();
     chk(H.friends.A.favorite === true && H.favs.length === 2, '  답이 온 뒤엔 다시 누를 수 있다');
+    const V = mk({ favReturn: false }); V.start(); await flush(); V.last().ok({ A: { addedAt: 1, favorite: false } }); await flush();
+    chk((await V.mod.setFavorite('A', true)) === true && V.favs.join() === 'A,true' && V.friends.A.favorite === false, '  ★ 칸에는 보낸 값이 아니라 서버가 돌려준 값을 얹는다(값의 주인은 서버)');
     const F = mk({ favFail: 'SOCIAL_NOT_FRIEND' }); F.start(); await flush(); F.last().ok({ A: { addedAt: 1, favorite: false } }); await flush();
     chk((await F.mod.setFavorite('A', true)) === false && F.errs.join() === 'E-FR-08' && F.friends.A.favorite === false, '실패 — E-FR-08 · 칸은 그대로(켜진 척 안 함)');
     await F.mod.setFavorite('A', true);
@@ -649,6 +651,7 @@ const BREAKS = [
   ['FS', "      delete _favBusy[fid];\n      if(!(e && FAV_STALE", "      if(!(e && FAV_STALE", '⭐ 실패한 친구는 다시 못 누름'],
   ['FS', "const FAV_STALE = ['OWNER_CHANGED', 'NOT_RECEIVED'];", "const FAV_STALE = ['OWNER_CHANGED'];", '⭐ 읽기 전 쓰기를 오류로 알림'],
   ['FS', "    .then(v=>{\n      if(run !== _run) return false;\n", "    .then(v=>{\n", '⭐ 앞 실행의 늦은 답을 새 목록에 얹음'],
+  ['FS', "Object.assign({}, _ids[fid], { favorite: v })", "Object.assign({}, _ids[fid], { favorite: !!on })", '⭐ 서버 답 대신 보낸 값을 얹음'],
   ['FS', "_presFailShown = false; _favBusy = {};", "_presFailShown = false;", '⭐ 멈춰도 보내는 중 표시가 남음'],
   ['FS', "      if(!(fid in _ids)) return false;   // 그새 친구가 끊겼다\n", "", '⭐ 끊긴 친구를 답으로 되살림'],
   ['FS', "    }, e=>{\n      if(run !== _run) return false;\n", "    }, e=>{\n", '⭐ 멈춘 뒤 늦은 실패를 알림'],
