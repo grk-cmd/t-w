@@ -822,7 +822,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     '#dsPresets .ps-save{flex:none;height:19px;padding:0 7px;font-size:10px;cursor:pointer;color:var(--win-ink,#222);'+
     'background:var(--win-btn-grad,none),var(--win-face,#c0c0c0);border:1px solid;border-color:var(--win-hi,#fff) var(--win-lo-2,#404040) var(--win-lo-2,#404040) var(--win-hi,#fff);border-radius:var(--win-radius-el,0px);display:flex;align-items:center;}'+
     '#dsPresets .ps-save.armed{color:#c0392b;font-weight:bold;}'+
-    '#dsPresets .ps-pg{flex:none;display:flex;align-items:center;gap:2px;font-size:10px;color:var(--win-ink,#222);cursor:pointer;white-space:nowrap;}'+
+    '#dsPresets .ps-pg{flex:none;display:flex;align-items:center;gap:2px;font-size:10px;color:var(--win-ink,#000);cursor:pointer;white-space:nowrap;}'+
     '#dsPresets .ps-pg input{margin:0;width:11px;height:11px;}'+
     '#dsPresets .ps-edin{flex:1;min-width:0;height:19px;padding:0 3px;text-align:center;'+
     'font-family:var(--win-font,Tahoma,"Malgun Gothic","Apple SD Gothic Neo",sans-serif);font-size:10.5px;color:var(--win-ink,#222);background:#fff;'+
