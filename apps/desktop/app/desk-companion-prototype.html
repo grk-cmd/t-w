@@ -3468,18 +3468,17 @@
   .mh-cell.sel .dnum, .mh-cell.sel.today .dnum{color:#fff;outline-color:#fff;}
   .mh-cell .dnum{font-size:11px;line-height:1.4;color:var(--ink);}
   .mh-cell.sun .dnum{color:#c0504d;} .mh-cell.sat .dnum{color:#4a6fa5;}
-  .mh-cell .dots{display:flex;gap:2px;margin-top:2px;justify-content:center;}
+  .mh-cell .dots{display:flex;gap:2px;justify-content:center;position:absolute;left:0;right:0;bottom:3px;margin:0;}   /* 칸 아래에 붙인다 — 위는 기간 바 자리 */
   .mh-cell .dot{width:4px;height:4px;border-radius:50%;background:var(--win-select);}
   .mh-cell.sel .dot{background:#fff;}
-  .mh-cell.range{background:#dfe5ff;}
-  .mh-cell .dots{position:absolute;left:0;right:0;bottom:3px;margin:0;}
+  .mh-cell.range{background:var(--win-select-bg);}
   /* 📅 기간 바 — 칸과 같은 줄 · 열에 겹쳐 놓는다(누르기는 칸이 받음) */
-  .mh-sbar{align-self:start;pointer-events:none;margin:19px 1px 0;height:11px;line-height:11px;font-size:9px;color:#fff;
+  .mh-sbar{align-self:start;pointer-events:none;margin:19px 1px 0;height:11px;line-height:11px;font-size:9px;color:var(--win-face-2);
     padding:0 3px;border-radius:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1;}
   .mh-sbar.r1{margin-top:31px;}
   .mh-sbar.cut-l{margin-left:0;border-top-left-radius:0;border-bottom-left-radius:0;}
   .mh-sbar.cut-r{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0;}
-  .mh-sbar.c0{background:#3f62c8;} .mh-sbar.c1{background:#3c9a6a;} .mh-sbar.c2{background:#d0782a;}
+  .mh-sbar.c0{background:var(--win-select);} .mh-sbar.c1{background:var(--win-accent);} .mh-sbar.c2{background:var(--win-private);}   /* 테마 색 세 가지 — 이웃한 바를 가르는 용도 */
   .mh-smore{align-self:end;pointer-events:none;text-align:center;font-size:9px;color:var(--ink-soft);margin-bottom:1px;z-index:1;}
   .mh-si .span{font-size:9.5px;color:var(--ink-soft);flex-shrink:0;}
   #mhSchedEnd{font-family:var(--tw-font-legacy);font-size:10px;padding:0 2px;border:1px solid var(--win-lo);background:none;color:var(--ink);}

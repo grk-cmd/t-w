@@ -326,7 +326,7 @@ function _schedRenderSpanOpts(){
   const start = _schedSelDD ? `${_schedYM}-${_schedSelDD}` : '';
   wrap.style.display = (viewingUserId() || range || !start) ? 'none' : '';
   if(start){ endEl.min = schedSpan.addDays(start, 1); }
-  if(_schedEndSel && !(start && _schedEndSel > start)) _schedEndSel = '';   // 시작일을 바꿔 끝이 앞으로 오면 하루 일정으로
+  if(_schedEndSel && !(start && schedSpan.isSpan({ date: start, endDate: _schedEndSel }))) _schedEndSel = '';   // 시작일을 바꿔 끝이 앞으로 오면 하루 일정으로
   endEl.value = _schedEndSel;
   const r = range || (_schedEndSel ? { date: start, endDate: _schedEndSel } : null);
   info.textContent = '';
@@ -341,11 +341,11 @@ function renderSchedDay(){
   const titleEl = document.getElementById('mhSchedDayTitle');
   const listEl  = document.getElementById('mhSchedDayList');
   if(!titleEl || !listEl) return;
+  _schedRenderSpanOpts();   // 고른 날이 없어도 — 달을 옮기거나 계정을 놓은 뒤 앞 끝날 · 기간 표시가 남지 않게
   if(!_schedSelDD){ titleEl.textContent = '날짜를 선택하세요'; listEl.innerHTML=''; return; }
   const [y,m] = _schedYM.split('-').map(Number);
   const range = _schedDragRange();
   titleEl.textContent = range ? `${schedSpan.spanLabel(range, '')} 기간 일정 더하기 (${schedSpan.diffDays(range.date, range.endDate) + 1}일)` : `${m}월 ${Number(_schedSelDD)}일 일정`;
-  _schedRenderSpanOpts();
 
   const items = _schedMonthData[_schedSelDD] || {};
   const ids = Object.keys(items).sort((a,b)=> (items[a].ts||0) - (items[b].ts||0));
@@ -1047,7 +1047,7 @@ function _applyAnnivHeight(px){
     const isPublic = !!(pubChk && pubChk.checked);
     const range = _schedDragRange();
     const date = range ? range.date : `${_schedYM}-${_schedSelDD}`;
-    const endDate = range ? range.endDate : (_schedEndSel > date ? _schedEndSel : null);
+    const endDate = range ? range.endDate : (schedSpan.isSpan({ date, endDate: _schedEndSel }) ? _schedEndSel : null);
     const tags = _schedTagSel.slice(), gen = _gen;
     _schedAdding = true;
     let item;

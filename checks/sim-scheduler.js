@@ -206,6 +206,10 @@ async function spanFlow(src){
   chk(dayCells(E)[19].classList.contains('sel') === false && end.value === D(25) && info.textContent === '4일 · 하루로', '  끝날보다 앞 날로 옮기면 끝날은 그대로(22일~25일)');
   dayCells(E)[26].click(); await tick();
   chk(end.value === '' && info.textContent === '', '  끝날 뒤로 옮기면 하루 일정으로 돌아간다');
+  dayCells(E)[2].click(); end.value = D(6); end.fire('change');
+  E.el('mhSchedNext').fire('click'); await tick();
+  chk(end.value === '' && info.textContent === '' && wrap.style.display === 'none', '  달을 옮기면 끝날 칸 · 기간 표시도 비우고 숨긴다(고른 날이 없음)');
+  E.el('mhSchedPrev').fire('click'); await tick(); dayCells(E)[2].click(); await tick();
   /* B — 끌어서 고르기 */
   const c2 = dayCells(E);
   c2[14].fire('pointerdown', { button: 0 }); c2[16].fire('pointerenter', { buttons: 1 }); E.docUp(); await tick();
@@ -1062,13 +1066,14 @@ await sec('── 9. mutation test (빨강이 나야 한다)', async () => {
   });
   await broken('기간 일정도 점으로 센다', (x) => x.replace('!schedSpan.isSpan(day[id])', 'true'), async (src) => { await spanFlow(src); });
   await broken('돌려받은 기간 일정을 시작날에만 얹는다', (x) => x.replace('? schedSpan.daysIn(item, _schedYM) : [];', '? [item.date.slice(8, 10)] : [];'), async (src) => { await spanFlow(src); });
-  await broken('«~ 끝나는 날» 을 보내지 않는다', (x) => x.replace('(_schedEndSel > date ? _schedEndSel : null)', 'null'), async (src) => { await spanFlow(src); });
+  await broken('«~ 끝나는 날» 을 보내지 않는다', (x) => x.replace('(schedSpan.isSpan({ date, endDate: _schedEndSel }) ? _schedEndSel : null)', 'null'), async (src) => { await spanFlow(src); });
   await broken('단추를 뗀 채 지나가도 범위를 넓힌다', (x) => x.replace('!(e.buttons & 1) || ', ''), async (src) => { await spanFlow(src); });
   await broken('구경 중에도 끌어 범위를 만든다', (x) => x.replace('if(viewingUserId() || e.button !== 0) return;\n      _schedDrag', 'if(e.button !== 0) return;\n      _schedDrag'), async (src) => { await spanFlow(src); });
   await broken('구경을 시작해도 내 달력에서 고른 기간이 남는다', (x) => x.replace("_visitFriend = null; _schedDrag = null; _schedEndSel = ''; }", '_visitFriend = null; }'), async (src) => { await spanFlow(src); });
   await broken('지울 때 고른 날에서만 뺀다', (x) => x.replace('for(const d of Object.keys(_schedMonthData)){', 'for(const d of [_schedSelDD]){'), async (src) => { await spanFlow(src); });
   await broken('오늘이 걸친 기간 일정을 🔔 에 안 넣는다', (x) => x.replace('if(schedSpan.daysIn(item, today.slice(0, 7)).includes(today.slice(8, 10))){', 'if(item.date === today){'), async (src) => { await spanFlow(src); });
-  await broken('끝날이 시작날 앞이 돼도 남긴다', (x) => x.replace('if(_schedEndSel && !(start && _schedEndSel > start)) _schedEndSel = \'\';', ''), async (src) => { await spanFlow(src); });
+  await broken('고른 날이 없으면 앞 끝날 · 기간 표시를 남긴다', (x) => x.replace("  _schedRenderSpanOpts();   // 고른 날이 없어도", "  if(_schedSelDD) _schedRenderSpanOpts();   // 고른 날이 없어도"), async (src) => { await spanFlow(src); });
+  await broken('끝날이 시작날 앞이 돼도 남긴다', (x) => x.replace('if(_schedEndSel && !(start && schedSpan.isSpan({ date: start, endDate: _schedEndSel }))) _schedEndSel = \'\';', ''), async (src) => { await spanFlow(src); });
   await broken('쓰는 사이 구경을 시작해도 내 일정을 친구 달력에 얹는다', (x) => x.replace("const days = (_schedYM && !viewingUserId()) ?", "const days = _schedYM ?"), async (src) => {
     const slow = deferred();
     const E = mkEnv({ src, routes: { 'GET /v2/me/schedules': [], 'GET /v2/schedules/f1': [], 'GET /v2/me/ddays': BOARD(), 'GET /v2/ddays/f1': { cards: [], banners: [] }, 'POST /v2/me/schedules': () => slow.p } });
