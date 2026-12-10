@@ -37,6 +37,7 @@ const storage = deps.storage;
 
 const BOX_MAX = 20;                    // 서버 규격(슬롯 밖 캐릭터) — 화면 문구 «보관함 (n/20)»
 const SAVE_DEBOUNCE_MS = 3000;
+const ITEMS_NOTE_MAX = 200;              // 진단 기록에 남기는 서버 items 글자 상한
 const TRASH_PAGES_MAX = 4;             // 휴지통은 쪽을 이어 받되 상한이 있다(서버 쪽 크기 50)
 const LEGACY_DONE_KEY = 'tw.legacyCloset013';   // 이 PC 에서 옛 캐릭터를 이 계정에 올렸다는 표시(값 = 계정 코드) — 다음 켤 때 건너뛴다
 const DELETE_WORDS = Object.freeze({ btn: '휴지통 이동', ask: '휴지통으로 옮길까요? 3일 뒤 사라져요', done: '휴지통으로 옮겼어요', gear: '보관함 이동 / 캐릭터 수정 / 휴지통 이동' });
@@ -206,12 +207,20 @@ function unsavedCount(){
 }
 
 /* ── 쓰기 (고친 칸 → 서버) ── */
+/* 서버가 실패에 실어 준 걸린 줄(items) — 진단 기록 한 줄에 들어가게 짧게. 없으면 빈 글 */
+function itemsNote(e){
+  const items = closetApi.failOf(e).items;
+  if(!items.length) return '';
+  let t = ''; try{ t = JSON.stringify(items); }catch(_){ return ''; }
+  return t.length > ITEMS_NOTE_MAX ? t.slice(0, ITEMS_NOTE_MAX) + '…' : t;
+}
 function failNotice(e, onceKey){
   const code = e && e.code;
   if(code === 'OWNER_CHANGED') return;                              // 계정이 바뀌는 중 — 조용히 버린다
   if(saveFailShown) return;                                         // 이어지는 같은 실패는 한 번만
   saveFailShown = true;
   if(code === 'AVATAR_ITEM_NOT_USABLE') notifyError('E-CHAR-19', e);
+  else if(code === 'AVATAR_DEF_INVALID') notifyError('E-CHAR-27', e);
   else if(code === 'AVATAR_DEF_TOO_LARGE' || onceKey === 'size') notifyError('E-CHAR-18', e);
   else notifyError('E-CHAR-17', e);
 }
@@ -263,7 +272,7 @@ async function flushNow(){
         saveFailShown = false;
       }catch(e){
         failed = true;
-        console.warn('[옷장] ' + (i + 1) + '번 칸 저장 실패', e && (e.code || e.kind));
+        console.warn('[옷장] ' + (i + 1) + '번 칸 저장 실패', e && (e.code || e.kind), itemsNote(e));   // 진단 기록에 남는다 — 서버가 걸린 칸(items)을 주면 같이
         if(e && e.code === 'AVATAR_SLOT_TAKEN'){ taken.add(i); needPull = true; if(!saveFailShown){ saveFailShown = true; notifyError('E-CHAR-23', e); } }   // 다른 기기가 먼저 그 칸을 채웠다 — 서버 것을 받아 앉힌다
         else failNotice(e);
       }
