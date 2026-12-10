@@ -6,7 +6,7 @@
      순간 터진다(4단계). 2026-10-15 main 에서 모듈 58개가 한 덩어리 순환이었다 — 지금 것은 기준선으로 두고
      **새로 생기는 순환 간선만** 막는다. 끊어서 줄었으면 같은 PR 에서 --write-baseline 으로 내린다(늘리지 말 것).
    ・간선(A → B): A 파일이 B 파일이 거는 전역 · window 이름을 부른다, 또는 app.js 가 A 를 만들며 넘기는 deps 의
-     값이 B 모듈(xMod · 옛 전역 이름 다리)을 가리킨다. app.js 자체는 모두를 만들고 부르는 자리라 그래프에서 뺀다.
+     값이 B 모듈(xMod · 옛 전역 이름 다리 · «const x = xMod.y» 별칭)을 가리킨다. app.js 자체는 모두를 만들고 부르는 자리라 그래프에서 뺀다.
    ・순환 간선 = 양 끝이 같은 강하게 연결된 묶음(SCC)에 든 간선.
    ・1절: 파일 · 모듈을 다 읽었다 · 2절: 기준선에 없는 순환 간선 0 · 기준선에서 사라진 간선 0(줄었으면 내린다)
    ・2-2절: 모듈을 만드는 도중(create 본문 맨 위)에 부르는 deps 가 만드는 줄과 같거나 뒤에 선언되는 let/const 를 읽지 않는다.
@@ -123,7 +123,13 @@ function build(srcs) {   // srcs: [[rel, text]] — HTML 순서
     const t = body.getText(APP.sf); const m = t.length <= 160 && t.match(/\b(\w+)\.\w+\(/);
     if (m && instOf.has(m[1])) bridge.set(n, instOf.get(m[1]));
   }
-  const target = (n) => instOf.get(n) || bridge.get(n) || owner.get(n) || null;
+  /* 옛 이름 별칭 — app.js 의 «const x = xMod.y;» 는 그 모듈로 본다(별칭으로 받은 함수를 deps 로 넘기는 간선이 빠지지 않게) */
+  const alias = new Map();
+  for (const [n, d] of APP.topDecl) {
+    const v = ts.isVariableDeclaration(d) && d.initializer;
+    if (v && ts.isPropertyAccessExpression(v) && ts.isIdentifier(v.expression) && instOf.has(v.expression.text)) alias.set(n, instOf.get(v.expression.text));
+  }
+  const target = (n) => instOf.get(n) || bridge.get(n) || alias.get(n) || owner.get(n) || null;
   const edges = new Map();   // 'a > b' → 첫 근거
   const add = (from, to, why) => { if (from === APP || to === APP || from === to) return; const k = from.rel + ' > ' + to.rel; if (!edges.has(k)) edges.set(k, why); };
   for (const a of A) if (a !== APP) for (const r of a.refs) { const t = target(r.name); if (t) add(a, t, r.name + ' (' + a.rel + ':' + r.line + ')'); }
@@ -253,6 +259,10 @@ say('── 3. mutation test');
   const s3 = SRCS.map(([r, t]) => [r, r === 'app.js' && na && nb ? t + '\n' + na + '.attachProbe({ probe: ()=>' + nb + '.x() });\n' : t]);
   const R3 = na && nb ? build(s3) : null;
   chk(!!R3 && R3.attach.includes(fa + ' > ' + fb), 'attach 로 건 길(' + fa + ' > ' + fb + ')을 새 길로 잡는다');
+  /* 옛 이름 별칭 — app.js 의 «const x = xMod.y;» 를 부르는 모듈은 xMod 모듈로 가는 간선 */
+  const s4 = SRCS.map(([r, t]) => [r, r === 'app.js' && nb ? t + '\nconst __aliasProbe = ' + nb + '.y;\n' : r === fa ? t + '\nwindow.__aliasUse = function(){ return __aliasProbe(); };\n' : t]);
+  const R4 = nb ? build(s4) : null;
+  chk(!!R4 && R4.edges.has(fa + ' > ' + fb), '별칭(const x = ' + (nb || '?') + '.y)을 부르면 그 모듈(' + fb + ')로 가는 간선으로 잡는다');
   /* 만들 때 순서: 공장 맨 위에서 deps 를 부르고, 그 deps 가 자기 모듈 이름(아직 만드는 중)을 읽게 해 본다 — 10-15 commissionMod 모양 */
   const [inst, mod] = [...R.instOf].find(([, m]) => /function create[A-Z]\w*\(deps\)\s*\{/.test(SRCS.find(([r]) => r === m.rel)[1])) || [];
   const s2 = SRCS.map(([r, t]) => {
