@@ -52,7 +52,7 @@ const SV_STICKER = (id, o) => Object.assign({ id, image: 'https://s/' + id + '.p
 const SV_HOME = (o) => Object.assign({
   page: { avatar: 'https://s/a.png', bio: '소개', postTitle: '제목', post: '<b>글</b>', bgm: { url: 'https://youtu.be/abcdefghijk', title: '노래' }, bg: { color: '#fff' },
     stickers: [SV_STICKER('s1'), SV_STICKER('s2', { link: 'https://x.y', locked: true, anim: 'float', animSpeed: 'slow' })], theme: { tab: '#111' },
-    presets: [{ name: '하나', theme: { tab: '#222' }, bg: { img: 'https://s/p.jpg' }, withImage: true }, null, { name: '셋', theme: {}, bg: null, withImage: false }], presetCur: 2, version: 7 },
+    presets: [{ name: '하나', theme: { tab: '#222' }, bg: { img: 'https://s/p.jpg' }, withImage: true, page: { avatar: 'https://s/pa.png', stickers: [SV_STICKER('k1')] } }, null, { name: '셋', theme: {}, bg: null, withImage: false, page: null }], presetCur: 2, version: 7 },
   desktop: { bg: { img: 'https://s/d.jpg' }, hideFolders: true, folderPos: { notes: { x: 0.5, y: 0.25 } }, version: 3 },
 }, o || {});
 const ME = { 'GET /v2/me/myhome': SV_HOME(), 'GET /v2/me/myhome/bookshelf': { version: 4, books: [] } };
@@ -122,6 +122,8 @@ async function judge(S){
     chk(d.method === 'PUT' && d.path === '/v2/me/myhome/design' && eq(d.body, { version: 9, theme: { tab: '#1' }, presets: [{ name: 'A', theme: { tab: '#2' }, bg: { img: 'https://s/p.jpg' }, withImage: true }, null, null], presetCur: 1 }), '디자인 — 프리셋 늘 3칸(빈 칸 null) · img → withImage · 바깥 배경은 열쇠 없으면 안 실음');
     await t.m.putDesign(9, { theme: {}, presets: [null, null, null], presetCur: 0, bg: null });
     chk(eq(t.authed.log[7].body.bg, null) && 'bg' in t.authed.log[7].body, '  bg 열쇠가 있으면(null 도) 싣는다');
+    const withPage = { name: 'P', theme: { tab: '#3' }, bg: { img: 'https://s/p.jpg' }, img: true, page: { avatar: 'https://s/a.png', stickers: { b: { img: 'https://s/b.png', z: 2 }, a: { img: 'https://s/a.png', z: 1 } } } };
+    chk(t.M.presetsBody([withPage]).every((x) => !x || !('page' in x)), '  디자인 PUT 은 프리셋의 페이지 몫을 싣지 않는다(서버가 칸 디자인이 같으면 몫을 남긴다)');
     await t.m.putDesktop(3, { bg: { img: 'http://x.y/z.png' }, hideFolders: true, folderPos: { notes: { x: 0.1, y: 0.2, extra: 9 } } });
     chk(eq(t.authed.log[8].body, { version: 3, bg: { img: 'https://x.y/z.png' }, hideFolders: true, folderPos: { notes: { x: 0.1, y: 0.2 } } }) && t.authed.log[8].method === 'PUT', '바탕화면 — 통째 · http:// 는 https:// 로');
     await t.m.putDesktop(3, { bg: null, hideFolders: false, folderPos: {} });
@@ -142,6 +144,43 @@ async function judge(S){
     chk(t.authed.log.length === before, '  거른 것은 요청 0');
     const noVer = mk(S, Object.assign({ 'PATCH /v2/me/myhome': {} }, ME)); await noVer.m.fetchMine();
     chk((await throws(() => noVer.m.patchPage(1, { bio: 'x' }))).code === 'SHAPE', '저장 답에 version 이 없으면 SHAPE');
+  }
+
+  say('── 2-2. 👑 프리셋 한 칸 저장 · 적용(B-1117-2)');
+  {
+    const ap = SV_HOME().page; ap.version = 12; ap.avatar = 'https://s/pa.png';
+    const t = mk(S, Object.assign({ 'PUT /v2/me/myhome/presets/2': { version: 11 }, 'POST /v2/me/myhome/presets/0/apply': ap }, ME));
+    await t.m.fetchMine();
+    const h = await t.m.fetchMine();
+    const p0 = h.page.themePresets[0];
+    chk(eq(p0.page, { avatar: 'https://s/pa.png', stickers: { k1: h.page.stickers.s1 && Object.assign({}, h.page.stickers.s1, { img: 'https://s/k1.png' }) } }) && !('page' in h.page.themePresets[2]) && h.page.themePresets[1] === null,
+      '읽기 — 칸의 페이지 몫(page) → { avatar, stickers {sid} } · page:null 이면 몫 없음 칸');
+    t.authed.log.length = 0;
+    const v = await t.m.putPreset(9, 2, { name: '셋', theme: { tab: '#3' }, bg: { img: 'https://s/p.jpg' }, img: true, page: { avatar: null, stickers: { b: { img: 'https://s/b.png', z: 2 }, a: { img: 'https://s/a.png', z: 1, locked: true } } } });
+    const q = t.authed.log[0];
+    chk(v === 11 && q.method === 'PUT' && q.path === '/v2/me/myhome/presets/2' && q.opts.expectOwner === 'ME'
+      && eq(q.body, { version: 9, name: '셋', theme: { tab: '#3' }, bg: { img: 'https://s/p.jpg' }, withImage: true, page: { avatar: null, stickers: [
+        { id: 'a', image: 'https://s/a.png', z: 1, locked: true }, { id: 'b', image: 'https://s/b.png', z: 2, locked: false }] } }),
+      '★ 칸 저장 — PUT …/presets/{i} · 몫의 스티커는 그리는 순서 목록(페이지와 같은 모양) · 사진 없음은 null · 판 → 새 판');
+    await t.m.putPreset(9, 2, { name: 'x', theme: {}, bg: null });
+    chk(!('page' in t.authed.log[1].body) && t.authed.log[1].body.withImage === false, '  몫이 없는 칸은 page 를 싣지 않는다(서버가 그 칸 몫을 지운다)');
+    const r = await t.m.applyPreset(12, 0);
+    const a = t.authed.log[2];
+    chk(a.method === 'POST' && a.path === '/v2/me/myhome/presets/0/apply' && eq(a.body, { version: 12 }) && a.opts.expectOwner === 'ME' && r.version === 12 && r.page.avatar === 'https://s/pa.png' && eq(Object.keys(r.page.stickers), ['s1', 's2']),
+      '★ 적용 — POST …/apply { version } 하나 · 응답은 화면 페이지 + 새 판');
+    const n = t.authed.log.length;
+    for(const bad of [-1, 3, 1.5, '1', null]){
+      chk((await throws(() => t.m.putPreset(9, bad, { name: '' }))).code === 'INVALID_REQUEST' && (await throws(() => t.m.applyPreset(9, bad))).code === 'INVALID_REQUEST', '  칸 번호 ' + JSON.stringify(bad) + ' — 요청 없이 INVALID_REQUEST');
+    }
+    chk(t.authed.log.length === n, '  틀린 칸 번호는 요청 0');
+    chk((await throws(() => t.m.putPreset(9, 0, { name: '', page: { avatar: png(4), stickers: {} } }))).code === 'IMAGE_UPLOAD' && t.authed.log.length === n, '  몫에 data: 사진이 실리면 요청 없이 IMAGE_UPLOAD');
+    const bad = mk(S, Object.assign({ 'POST /v2/me/myhome/presets/1/apply': { stickers: [] } }, ME)); await bad.m.fetchMine();
+    chk((await throws(() => bad.m.applyPreset(3, 1))).code === 'SHAPE', '  적용 답에 판이 없으면 SHAPE');
+    const np = SV_HOME().page; delete np.presets;
+    const noP = mk(S, Object.assign({ 'POST /v2/me/myhome/presets/1/apply': np }, ME)); await noP.m.fetchMine();
+    chk((await throws(() => noP.m.applyPreset(7, 1))).code === 'SHAPE', '  적용 답에 프리셋이 없으면 SHAPE(받으면 다음 디자인 저장이 세 칸을 비운다)');
+    const nr = mk(S, ME);
+    chk((await throws(() => nr.m.applyPreset(1, 0))).code === 'NOT_RECEIVED' && (await throws(() => nr.m.putPreset(1, 0, { name: '' }))).code === 'NOT_RECEIVED' && nr.authed.log.length === 0, '  읽기 전엔 요청 0');
   }
 
   say('── 3. 그림 · 주인 · 오류');
@@ -175,6 +214,7 @@ async function judge(S){
     chk(['MYHOME_STICKER_FULL', 'MYHOME_BOOKSHELF_FULL', 'MYHOME_INVALID_BGM'].every((c) => f(apiErr(409, c)).kind === 'guide' || f(apiErr(400, c)).kind === 'guide'), '안내(번호 없음) — 스티커 · 책 가득 · BGM 주소');
     chk(f(apiErr(404, 'USER_NOT_FOUND')).kind === 'missing', '없는 사람 → missing');
     chk(['MYHOME_TEXT_TOO_LONG', 'MYHOME_INVALID_IMAGE_URL', 'MYHOME_INVALID_LINK', 'MYHOME_INVALID_THEME', 'MYHOME_INVALID_FOLDER_POS', 'INVALID_REQUEST', 'IMAGE_UPLOAD', 'SHAPE'].every((c) => f(apiErr(400, c)).kind === 'site'), '그 자리 번호 — 글 길이 · 주소 · 링크 · 테마 · 폴더 자리 · 모양 · 올리기');
+    chk(f(apiErr(404, 'MYHOME_PRESET_EMPTY')).kind === 'site', '빈 칸 적용(MYHOME_PRESET_EMPTY) → 그 자리 번호');
     chk(f(apiErr(409, 'CONCURRENT_UPDATE')).kind === 'conflict' && f(apiErr(403, 'PREMIUM_REQUIRED')).kind === 'common', '409 → conflict · 프리미엄 → 공통(E-NET-03)');
     chk(f(apiErr(0, '')).kind === 'site' && f(Object.assign(new Error('x'), { code: 'OWNER_CHANGED' })).kind === 'stale' && f(Object.assign(new Error('x'), { code: 'NOT_RECEIVED' })).kind === 'stale', '닿지 못함 → site · 계정 바뀜 · 받기 전 → stale(조용히)');
   }
@@ -198,6 +238,11 @@ async function runAll(){
     ['reset 이 늦은 읽기를 안 막음', S.API.replace("if(at === epoch) owner = who;", "owner = who;"), 'reset'],
     ['테마 지우기를 안 실음', S.API.replace("if(f.clearTheme === true) body.theme = null;", ""), 'theme:null'],
     ['그림 크기를 안 거름', S.IMG.replace("img.bytes.length > o.maxBytes", "false"), '8MB', 'IMG'],
+    ['칸 몫을 안 읽음', S.API.replace("if(isObj(p.page) && Array.isArray(p.page.stickers)) out[i].page", "if(false) out[i].page"), '몫 읽기'],
+    ['칸 몫을 안 실음', S.API.replace("if(isObj(o.page)) body.page =", "if(false) body.page ="), '몫 싣기'],
+    ['디자인 PUT 에 몫을 실음', S.API.replace("out.push({ name: str(p.name), theme: isObj(p.theme) ? Object.assign({}, p.theme) : {}, bg: bgBody(p.bg, false), withImage: p.img === true });", "out.push({ name: str(p.name), theme: isObj(p.theme) ? Object.assign({}, p.theme) : {}, bg: bgBody(p.bg, false), withImage: p.img === true, page: p.page });"), '몫 안 실음'],
+    ['칸 번호를 안 거름', S.API.replace("if(!cnt(i) || i >= LIMITS.PRESETS) throw", "if(false) throw"), '칸 번호'],
+    ['적용 답 판을 안 봄', S.API.replace("if(!page || !page.themePresets || !cnt(d.version)) throw shapeError();", "if(!page) throw shapeError();"), 'SHAPE'],
     ['409 를 site 로', S.API.replace("else if(t.code === CONCURRENT_CODE) kind = KIND.CONFLICT;", ""), 'conflict'],
   ];
   for(const [name, src, what, key = 'API'] of breaks){

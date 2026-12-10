@@ -16,7 +16,7 @@
    그림: 고르면 줄인 뒤 올려 주소만 저장에 싣는다(upload). 같은 칸에 올리는 중 또 고르면 busy · 올리기가 실패하면 그 칸은 예전 값 · 다른 칸 저장은 그대로 간다. 사진은 고르자마자 미리보기로만 그리고(저장 본문에 안 실림) 주소가 오면 고침으로 만든다.
    보고 있는 집: 내 집이면 내 홈을 가리키고(사본 없음), 남의 집이면 그 집 페이지를 받는다. 집을 옮길 때마다 gen 이 올라 늦게 온 앞 집 답은 버린다.
    계정을 놓으면(reset) gen 이 올라 늦게 온 답은 모두 버린다 — 줄의 모든 일이 await 뒤마다 gen 을 다시 보고 'stale' 로 끝난다.
-   deps: api — createMyHomeApi 가 돌려준 것(myhome-api.js — fetchMine · fetchOf · patchPage · putDesign · uploadImage · reset)
+   deps: api — createMyHomeApi 가 돌려준 것(myhome-api.js — fetchMine · fetchOf · patchPage · putDesign · putPreset · applyPreset · uploadImage · reset)
          lib — TwMyHomeApi(failOf · KIND · LIMITS) · errs — TwApiErrors · apiErrors — TwApiErrors.store(공통 code 번호 알림)
          notifyError — TwErrorCodes.notify · toast(msg) · previewOn() — 👁 방문자 시점 미리보기 중인가 · rules — TwMyHomeStickerRules(순서 규칙)
    내보냄: createMyHomeStore(deps) → {
@@ -25,7 +25,8 @@
      pullMine({ site }?) → Promise<boolean>(받은 뒤 ready 인가 — site: 'load'(E-MH-20 · 기본) | 'quiet'(번호 없음)) · ensureMine(opts) — ready 면 요청 없이 true
      openView(code, nameHint?) → Promise<'ok'|'missing'|'failed'|'stale'> · closeView()
      setField(칸, 값) · setFields({칸:값…}) · setAvatar(그림) · addSticker(그림, { link, x, y, w, h, size }) · editSticker(sid, 바꿀 칸) · editStickers({sid:바꿀 칸}) · removeSticker(sid) · moveSticker(sid, 방향)
-       · setDesign({ theme, presets, presetCur, bg? }) · resetBg() · setDesktop({ bg?, hideFolders?, folderPos? })(바탕화면 — 바꾼 칸만 넘긴다 · 자기 판 desktopVersion 으로 PUT desktop 통째 · 실패 E-MH-25) · desktop() — 지금 그릴 바탕화면 · upload(칸 이름, 그림) → Promise<'ok'|'failed'|'conflict'|'stale'|'locked'|'busy'|'full'|'uploadFailed'|'gone'|'invalid'>('invalid' = setDesign 에 data: 그림)(upload 는 { status, url? })
+       · setDesign({ theme, presets, presetCur, bg? }) · resetBg()
+       · savePreset(i, 칸) · applyPreset(i) → Promise<'ok'|'failed'|'conflict'|'stale'|'locked'|'busy'> — 👑 프리셋 한 칸 저장(PUT …/presets/{i} 뒤 다시 받기 · E-MH-28) · 적용(POST …/apply · 응답 페이지가 server · E-MH-29) · setDesktop({ bg?, hideFolders?, folderPos? })(바탕화면 — 바꾼 칸만 넘긴다 · 자기 판 desktopVersion 으로 PUT desktop 통째 · 실패 E-MH-25) · desktop() — 지금 그릴 바탕화면 · upload(칸 이름, 그림) → Promise<'ok'|'failed'|'conflict'|'stale'|'locked'|'busy'|'full'|'uploadFailed'|'gone'|'invalid'>('invalid' = setDesign 에 data: 그림)(upload 는 { status, url? })
      save() — 못 보낸 고침을 한 번 보낸다 · flush() → Promise — 줄이 빌 때까지 기다리고 못 올린 고침이 있으면 한 번 올린다(로그아웃 올리기 · 앱 끄기) · reset() — 계정을 놓을 때
      LOAD · MSG · STICKER_MAX
    }
@@ -39,6 +40,7 @@ const MSG = Object.freeze({
   merged: '다른 기기에서 바꾼 내용을 받아왔어요',
   loading: '불러오는 중이에요',
   uploading: '그림을 올리는 중이에요',
+  applying: '프리셋으로 바꾸는 중이에요',
 });
 const GUIDE_MSG = Object.freeze({
   MYHOME_STICKER_FULL: '스티커는 최대 5개까지만 붙일 수 있어요',
@@ -91,7 +93,7 @@ function textOnlyOps(all){
 const nonText = (o) => o.stickerOps.length > 0 || !!o.design || !!o.desktop || Object.keys(o.fields).some((k) => !keepKey(k));
 
 /** @param {{
- *   api: { fetchMine: Function, fetchOf: Function, patchPage: Function, putDesign: Function, putDesktop: Function, uploadImage: Function, reset: Function },
+ *   api: { fetchMine: Function, fetchOf: Function, patchPage: Function, putDesign: Function, putPreset: Function, applyPreset: Function, putDesktop: Function, uploadImage: Function, reset: Function },
  *   lib: { failOf: Function, KIND: Record<string, string>, ERRORS: object, LIMITS: { STICKERS: number } },
  *   errs: object, apiErrors: { notify: Function }, notifyError: (code: string, err?: any) => boolean, toast: (msg: string) => void,
  *   previewOn: () => boolean, rules: { nextZ: Function, move: Function },
@@ -123,6 +125,7 @@ function createMyHomeStore(deps){
   let tail = Promise.resolve(); // 받기 · 저장이 서는 한 줄
   let queued = null;            // 줄에 섰지만 아직 안 시작한 저장
   let pullP = null, saveActive = false;
+  let applying = false;   // 👑 프리셋 적용을 누른 때부터 답이 올 때까지 — 고치기를 잠근다(그사이 고친 디자인이 적용한 테마를 덮지 않게 · 사용자 결정)
   const viewSt = { owner: null, load: LOAD.IDLE, page: null, desktop: null, name: null, gen: 0 };
   let mineView = null;
 
@@ -140,6 +143,8 @@ function createMyHomeStore(deps){
     design: (e) => notifyError('E-MH-23', e),   // PUT design
     desktop: (e) => notifyError('E-MH-25', e),  // PUT desktop
     upload: (e) => notifyError('E-MH-24', e),   // 그림 올리기
+    preset: (e) => notifyError('E-MH-28', e),   // 프리셋 한 칸 저장(PUT …/presets/{i})
+    presetApply: (e) => notifyError('E-MH-29', e),   // 프리셋 적용(POST …/presets/{i}/apply)
     quiet: () => true,
   });
   /* 실패 하나를 알린다 — 계정이 바뀌는 중(stale)은 조용히 · 공통 code 는 공통 번호 · 그 밖은 그 자리 번호 */
@@ -327,8 +332,9 @@ function createMyHomeStore(deps){
 
 
   /* ── 고치기 ── 받은 뒤에만 · 구경 중 · 미리보기 중엔 안 한다(판단은 여기 한 곳) */
-  const canEdit = () => load === LOAD.READY && !viewSt.owner && !previewOn();
+  const canEdit = () => load === LOAD.READY && !viewSt.owner && !previewOn() && !applying;
   function guard(){
+    if(applying){ toast(MSG.applying); return 'locked'; }
     if(viewSt.owner || previewOn()) return 'locked';
     if(load === LOAD.LOADING){ toast(MSG.loading); return 'locked'; }
     if(load !== LOAD.READY) return 'locked';
@@ -669,6 +675,67 @@ function createMyHomeStore(deps){
     return R('conflict', follow);
   }
 
+  /* ── 👑 프리셋 한 칸 저장 · 적용 — 서버가 칸 하나를 받거나 한 번에 적용한다(디자인 PUT 과 페이지 PATCH 를 나눠 보내지 않는다) ──
+     못 보낸 고침을 먼저 보내고 같은 줄에 선다. 409 는 저장과 같은 규칙(받은 값 + 알림) · 그 밖의 실패는 그 자리 번호 한 번(다시 보내지 않는다 — 사람이 다시 누른다). */
+  function presetRun(lock, job){
+    const r = guard(); if(r) return locked();
+    if(busy.size){ toast(MSG.uploading); return Promise.resolve('busy'); }   // 올리는 중인 그림은 아직 주소가 없다
+    const g = gen;
+    if(lock){ applying = true; emit(); }
+    if(hasWork(pending)) kickRaw();   // 줄에서 이 일보다 앞에 선다
+    const unlock = () => { if(lock && g === gen){ applying = false; emit(); } };
+    return lane(() => (g !== gen ? R('stale') : load !== LOAD.READY ? R('locked') : job(g))).then(settle)
+      .then((st) => { unlock(); return st; }, (e) => { unlock(); throw e; });
+  }
+  function presetFail(e, site, g){
+    if(g !== gen) return R('stale');
+    if(failOf(e).kind === KIND.CONFLICT){   // 누른 동작이 버려졌다 — 못 보낸 고침이 없어도 «받아왔어요» 를 알린다(사람이 다시 누른다)
+      return conflict(emptyOps(), g).then((r) => { if(g === gen && r.status === 'conflict') toastMerged(); return r; });
+    }
+    report(e, site);
+    return R('failed');
+  }
+  /* 칸 하나 저장 — 응답은 판뿐이라 다시 받아 서버가 씻은 칸을 쓴다(안 그러면 다음 디자인 PUT 이 다른 칸으로 보여 몫을 지운다) */
+  function savePreset(i, preset){
+    return presetRun(false, async (g) => {
+      let v;
+      try{ v = await api.putPreset(server.version, i, preset); }
+      catch(e){ return presetFail(e, 'preset', g); }
+      if(g !== gen) return R('stale');
+      server.version = v;
+      let got;
+      try{ got = await fetchChecked(); }
+      catch(e){
+        if(g !== gen) return R('stale');
+        load = LOAD.FAILED;   // 판이 바뀐 줄은 알지만 값은 모른다 — 고치기를 잠그고 [다시 시도] 받기를 기다린다
+        report(e, 'load');
+        emit();
+        return R('failed');
+      }
+      if(g !== gen) return R('stale');
+      setServer(got);
+      if(pending.design && Array.isArray(pending.design.presets) && got.page.themePresets) pending.design.presets[i] = clone(got.page.themePresets[i]);   // 기다리던 디자인이 이 칸을 옛 값으로 덮지 않게
+      emit();
+      return R('ok');
+    });
+  }
+  /* 칸 적용 — 응답이 바뀐 내 페이지다. 앞 저장이 실패해 고침이 남았으면 적용하지 않는다(적용 뒤 그 고침이 떨어진 그림을 다시 보내면 400) */
+  function applyPreset(i){
+    const p = presetRun(true, async (g) => {
+      if(hasWork(pending)){ SITE.presetApply(); return R('failed'); }   // 앞 저장 실패는 E-MH-22 로 알렸다 — 적용도 안 됐음을 따로 알린다
+      pending = emptyOps();   // 남은 것은 server 와 같은 고침뿐(누른 뒤로는 고치기가 잠겨 새 고침이 없다)
+      let got;
+      try{ got = await api.applyPreset(server.version, i); }
+      catch(e){ return presetFail(e, 'presetApply', g); }
+      if(g !== gen) return R('stale');
+      server.page = clone(got.page);
+      server.version = got.version;
+      emit();
+      return R('ok');
+    });
+    return p;
+  }
+
   /* 로그아웃 올리기 · 앱 끄기 — 줄이 빌 때까지 기다리고, 못 올린 고침이 있으면 한 번 올린다 */
   async function flush(){
     for(let t = null; t !== tail;){ t = tail; try{ await t; }catch(_){} }
@@ -681,7 +748,7 @@ function createMyHomeStore(deps){
     adoptSeq++;
     load = LOAD.IDLE; server = emptyServer(); deskView = frozen(server.desktop);
     pending = emptyOps(); inflight = null; failing = false;
-    busy.clear(); delete preview.avatar;
+    busy.clear(); delete preview.avatar; applying = false;
     tail = Promise.resolve(); queued = null; pullP = null; saveActive = false;
     viewSt.owner = null; viewSt.load = LOAD.IDLE; viewSt.page = null; viewSt.desktop = null; viewSt.name = null;
     try{ api.reset(); }catch(_){}
@@ -701,7 +768,7 @@ function createMyHomeStore(deps){
     setViewName: (n) => { if(viewSt.owner){ viewSt.name = (typeof n === 'string' && n.trim()) ? n.trim() : null; } },
     onChange: (fn) => { subs.push(fn); return () => { const i = subs.indexOf(fn); if(i >= 0) subs.splice(i, 1); }; },
     pullMine, ensureMine, openView, closeView,
-    setField, setFields, setAvatar, addSticker, editSticker, editStickers, removeSticker, moveSticker, setDesign, resetBg, setDesktop, upload,
+    setField, setFields, setAvatar, addSticker, editSticker, editStickers, removeSticker, moveSticker, setDesign, resetBg, setDesktop, upload, savePreset, applyPreset,
     save: kick, flush, reset,
     LOAD, MSG, STICKER_MAX,
   };

@@ -120,6 +120,10 @@ function mkEnv(opt){
     addSticker(img, o){ env.saves.push(['addSticker', img, o]); const sid = 'n' + env.saves.length; env.data.stickers = env.data.stickers || {}; env.data.stickers[sid] = Object.assign({ img: 'https://st/sticker' }, o); return Promise.resolve({ status: 'ok', sid }); },
     editSticker(sid, patch){ env.saves.push(['editSticker', sid, patch]); const s = (env.data.stickers || {})[sid]; if(s) Object.assign(s, patch); return Promise.resolve('ok'); },
     setDesign(d){ env.saves.push(['setDesign', JSON.parse(JSON.stringify(d))]); if(Object.prototype.hasOwnProperty.call(d, 'theme')) env.data.theme = d.theme && Object.keys(d.theme).length ? d.theme : null; if(d.presets) env.data.themePresets = d.presets; if(typeof d.presetCur === 'number') env.data.themePresetCur = d.presetCur; if(Object.prototype.hasOwnProperty.call(d, 'bg')) env.data.bg = d.bg; return Promise.resolve('ok'); },
+    /* 👑 프리셋 한 칸 저장 · 적용 — 서버 몫(적용 규칙)은 sim-myhome-store 가 본다. 여기서는 그림 담은 칸을 통째로 얹는 것만 흉내 낸다 */
+    savePreset(i, preset){ env.saves.push(['savePreset', i, JSON.parse(JSON.stringify(preset))]); if(env.presetStatus) return Promise.resolve(env.presetStatus); const a = Array.isArray(env.data.themePresets) ? env.data.themePresets : [null, null, null]; a[i] = JSON.parse(JSON.stringify(preset)); env.data.themePresets = a; return Promise.resolve('ok'); },
+    applyPreset(i){ env.saves.push(['applyPreset', i]); if(env.presetStatus) return Promise.resolve(env.presetStatus); const p = env.data.themePresets[i]; env.data.theme = JSON.parse(JSON.stringify(p.theme)); env.data.bg = p.bg ? JSON.parse(JSON.stringify(p.bg)) : null; env.data.themePresetCur = i;
+      if(p.page){ env.data.avatar = p.page.avatar; env.data.stickers = JSON.parse(JSON.stringify(p.page.stickers)); } return Promise.resolve('ok'); },
     resetBg(){ env.saves.push(['resetBg']); env.data.bg = null; env.data.theme = null; return Promise.resolve('ok'); },
     upload(key, url){ env.uploads.push([key]); return Promise.resolve({ status: env.uploadStatus || 'ok', url: 'https://st/' + String(key).replace(/[^\w]/g, '_') }); },
   };
@@ -510,7 +514,7 @@ await sec('── 7. 바깥 배경 · 테마 · [✎ 마이홈 수정]', async (
 });
 
 await sec('── 8. 👑 디자인 스튜디오 · 프리셋', async () => {
-  let e = mkEnv({ data: { theme: { tab: '#111111', tabImg: 'https://i/t', left: '#222222' }, bg: { color: '#333333' } } }); let M = e.mk();
+  let e = mkEnv({ data: { theme: { tab: '#111111', tabImg: 'https://i/t', left: '#222222' }, bg: { color: '#333333' }, avatar: 'https://i/me', stickers: { s1: { img: 'https://i/s1', x: 1 } } } }); let M = e.mk();
   M.openDesignStudio();
   const W = e.child, d = W.document;
   chk(!!W && /<div id="dsPresets"><\/div>/.test(d.html) && /👑/.test(d.html) && d.closedDoc, '창 — DS_HTML 을 써 넣는다');
@@ -521,28 +525,93 @@ await sec('── 8. 👑 디자인 스튜디오 · 프리셋', async () => {
   chk(body.children.length === 17 && body.children[0].className === 'ds-group' && body.children[1].className === 'ds-row' && /바깥 배경/.test(body.children[1].innerHTML), '마이홈 탭 — 그룹 넷 · 항목 열셋(17줄)');
   chk(/background:#333333;/.test(body.children[1].innerHTML) && /data-act="img"/.test(body.children[1].innerHTML), '  바깥 배경 칸 — 지금 색 · IMG 버튼');
   const line = d.getElementById('dsPresets');
-  chk(line.children.length === 4 && line.children[3].className === 'ps-save' && line.children[0].className === 'ps-tab cur', '프리셋 줄 — 칸 셋 + [저장] · 1번이 고른 칸');
-  chk(line.children[3].title === '1 에 지금 디자인 담기 (색 · 그림 모두)', '  [저장] 툴팁 — 색 · 그림 모두');
-  /* 저장 — 색 · 그림 */
-  line.children[3].fire('click'); await flush();
+  const pgBox = line.children[3].querySelector('input');
+  chk(line.children.length === 5 && line.children[3].className === 'ps-pg' && pgBox.checked === false && line.children[4].className === 'ps-save' && line.children[0].className === 'ps-tab cur', '★ 프리셋 줄 — 칸 셋 + «스티커·사진»(처음 꺼짐 — 모르고 스티커를 잃지 않게) + [저장] · 1번이 고른 칸');
+  chk(line.children[4].title === '1 에 지금 디자인 담기 (색 · 그림 모두)', '  [저장] 툴팁 — 꺼져 있으면 색 · 그림만');
+  const defEnv = mkEnv({ data: { theme: {}, bg: null, avatar: 'https://i/me', stickers: { s1: { img: 'https://i/s1' } } } }); const defM = defEnv.mk(); defM.openDesignStudio();
+  await defM.presetSave(0);
+  chk(!('page' in defEnv.data.themePresets[0]) && defEnv.saves[0][0] === 'savePreset', '  체크를 안 건드리고 저장하면 칸에 몫이 없다(예전처럼 색 · 그림만)');
+  pgBox.checked = true; pgBox.fire('change');
+  /* 저장 — 색 · 그림 · 사진 · 스티커(서버 한 번 — savePreset) */
+  line.children[4].fire('click'); await flush();
   const p0 = e.data.themePresets[0];
-  chk(JSON.stringify(p0) === '{"name":"","theme":{"tab":"#111111","tabImg":"https://i/t","left":"#222222"},"bg":{"color":"#333333"},"img":true}' && e.data.themePresetCur === 0 && e.saveCount() === 1, '★ 저장 — 색 · 그림 키(tabImg)까지 담는다');
+  chk(JSON.stringify(p0) === '{"name":"","theme":{"tab":"#111111","tabImg":"https://i/t","left":"#222222"},"bg":{"color":"#333333"},"img":true,"page":{"avatar":"https://i/me","stickers":{"s1":{"img":"https://i/s1","x":1}}}}'
+    && e.saveCount() === 1 && e.saves[0][0] === 'savePreset' && e.saves[0][1] === 0, '★ 저장 — 색 · 그림 키(tabImg) · 사진 · 스티커까지 칸 하나로(savePreset · 고른 칸이 같으면 디자인 저장 없음)');
   chk(e.toasts.slice(-1)[0] === '👑 1 에 저장했어요', '  안내');
-  line.children[3].fire('click'); await flush();
-  chk(e.saveCount() === 1 && line.children[3].textContent === '한 번 더', '  찬 칸에 다시 저장 — 한 번 더 눌러야');
-  line.children[3].fire('click'); await flush();
+  line.children[4].fire('click'); await flush();
+  chk(e.saveCount() === 1 && line.children[4].textContent === '한 번 더', '  찬 칸에 다시 저장 — 한 번 더 눌러야');
+  line.children[4].fire('click'); await flush();
   chk(e.saveCount() === 2, '  두 번 누르면 덮어쓴다');
+  /* 몫이 담긴 칸을 체크를 끈 채 덮어쓰면 — 묻는 자리에 «지워져요» */
+  const dropRun = (src) => {
+    const x = mkEnv({ src, data: { theme: {}, bg: null, avatar: 'https://i/me', stickers: {}, themePresets: [{ name: '', theme: {}, bg: null, img: false, page: { avatar: 'https://i/me', stickers: {} } }], themePresetCur: 0 } });
+    const m = x.mk(); m.openDesignStudio();
+    const ln = x.child.document.getElementById('dsPresets');
+    ln.children[4].fire('click');
+    return { warned: x.toasts.some(t => /스티커 · 사진이 지워져요/.test(t)), text: ln.children[4].textContent, title: ln.children[4].title, sent: x.saveCount(), ln, x };
+  };
+  const dr = dropRun();
+  chk(dr.warned && dr.text === '한 번 더 · 스티커·사진 지워짐' && /담긴 스티커 · 사진은 지워져요/.test(dr.title) && dr.sent === 0, '★ 몫이 담긴 칸을 체크 끈 채 저장 — 첫 누름은 «지워져요» 안내 · 버튼에도 표시 · 아직 안 보냄');
+  const kb = dr.ln.children[3].querySelector('input'); kb.checked = true; kb.fire('change');
+  chk(dr.ln.children[4].textContent === '한 번 더' && !/지워져요/.test(dr.ln.children[4].title), '  체크를 켜면 «지워짐» 표시가 사라진다');
+  chk(!e.toasts.some(t => /스티커 · 사진이 지워져요/.test(t)), '  체크를 켜고 덮어쓸 땐 안내 없음');
+  const dm = dropRun(MOD.replace("const drops = !!(arr[cur] && arr[cur].page) && !_mhDsWithPage;", 'const drops = false;'));
+  chk(!dm.warned && dm.text === '한 번 더', '  mutation test — 판정을 빼면 안내가 없다(빨강)');
+  /* 실패하면 안내 없음(번호는 상태 주인이) · 끄고 저장하면 몫 없음 */
+  e.presetStatus = 'failed'; const nf = e.toasts.length;
+  M.presetSave(0).then((st) => { e.lastSt = st; }); await flush();
+  chk(e.lastSt === 'failed' && e.toasts.length === nf, '  저장 실패 — «저장했어요» 를 안 띄운다');
+  e.presetStatus = null;
+  pgBox.checked = false; pgBox.fire('change');
+  await M.presetSave(0);
+  chk(!('page' in e.data.themePresets[0]) && e.saves[e.saves.length - 1][0] === 'savePreset', '  «스티커·사진» 끄면 칸에 몫을 안 담는다');
+  pgBox.checked = true; pgBox.fire('change');
+  e.data.stickers = { a: { img: 'https://i/1' }, b: { img: 'https://i/2' }, c: { img: 'https://i/3' }, d: { img: 'https://i/4' }, f: { img: 'https://i/5' }, g: { img: 'https://i/6' } };
+  const nfull = e.saveCount();
+  chk(await M.presetSave(0) === 'full' && e.saveCount() === nfull && /3개보다 많아서 프리셋에/.test(e.toasts.slice(-1)[0]), '  스티커가 상한보다 많으면 보내기 전에 막는다(서버 409)');
+  e.data.stickers = { s1: { img: 'https://i/s1', x: 1 } };
+  await M.presetSave(0);
+  /* mutation test — 끄기 · 상한 막기 */
+  const pgRun = async (src, off, many) => {
+    const x = mkEnv({ src, data: { theme: {}, bg: null, avatar: 'https://i/me', stickers: many ? { a: { img: 'https://i/1' }, b: { img: 'https://i/2' }, c: { img: 'https://i/3' }, d: { img: 'https://i/4' } } : {} } });
+    const m = x.mk(); m.openDesignStudio();
+    const bx = x.child.document.getElementById('dsPresets').children[3].querySelector('input');
+    bx.checked = !off; bx.fire('change');
+    const st = await m.presetSave(0);
+    return { st, sent: x.saves.filter(v => v[0] === 'savePreset').length, page: !!(x.data.themePresets && x.data.themePresets[0] && x.data.themePresets[0].page) };
+  };
+  const reopen = async (src) => {
+    const x = mkEnv({ src, data: { theme: {}, bg: null, avatar: 'https://i/me', stickers: {} } });
+    const m = x.mk(); m.openDesignStudio();
+    const b1 = x.child.document.getElementById('dsPresets').children[3].querySelector('input');
+    b1.checked = true; b1.fire('change');
+    x.child.closed = true; m.openDesignStudio();
+    const b2 = x.child.document.getElementById('dsPresets').children[3].querySelector('input');
+    await m.presetSave(0);
+    return b2.checked === false && !('page' in x.data.themePresets[0]);
+  };
+  chk(await reopen(), '  켜고 창을 닫았다 다시 열면 꺼짐에서 시작한다(몫 없이 저장)');
+  chk(!(await reopen(MOD.replace("    _mhDsWithPage = false;   // 새 창마다", "    // 되돌리지 않음   // 새 창마다"))), '  mutation test — 창을 열 때 안 되돌리면 빨강');
+  const offBase = await pgRun(undefined, true, false), fullBase = await pgRun(undefined, false, true);
+  const offMut = await pgRun(MOD.replace('arr[i] && arr[i].name, _mhDsWithPage);', 'arr[i] && arr[i].name, true);'), true, false);
+  const fullMut = await pgRun(MOD.replace("if(preset.page && Object.keys(preset.page.stickers).length > STICKER_MAX){", 'if(false){'), false, true);
+  const defMut = await (async () => { const x = mkEnv({ src: MOD.replace('    _mhDsWithPage = false;   // 새 창마다', '    _mhDsWithPage = true;   // 새 창마다'), data: { theme: {}, bg: null, avatar: 'https://i/me', stickers: {} } }); const m = x.mk(); m.openDesignStudio(); await m.presetSave(0); return !!x.data.themePresets[0].page; })();
+  chk(defMut, '  mutation test — 처음 값을 켜짐으로 바꾸면 몫이 담긴다(빨강이 나는 판정: «체크를 안 건드리고 저장»)');
+  chk(!offBase.page && offMut.page && fullBase.st === 'full' && fullBase.sent === 0 && fullMut.sent === 1, '  mutation test — «끄기» 를 안 보면 · 상한 막기를 빼면 빨강');
   /* 빈 칸 고르기 → 저장 */
   line.children[1].fire('click'); await flush();
   chk(e.data.themePresetCur === 1 && line.children[1].className === 'ps-tab cur' && /2번 칸을 골랐어요/.test(e.toasts.slice(-1)[0]), '빈 칸 — 고르기만(확인 없음)');
   e.data.theme = { tab: '#999999', tabImg: 'https://i/t2' }; e.data.bg = { img: 'https://i/bg' };
-  line.children[3].fire('click'); await flush();
-  chk(JSON.stringify(e.data.themePresets[1]) === '{"name":"","theme":{"tab":"#999999","tabImg":"https://i/t2"},"bg":{"img":"https://i/bg"},"img":true}', '  빈 칸 [저장] — 바로 담김 · 그림 배경까지');
+  line.children[4].fire('click'); await flush();
+  chk(JSON.stringify(e.data.themePresets[1]) === '{"name":"","theme":{"tab":"#999999","tabImg":"https://i/t2"},"bg":{"img":"https://i/bg"},"img":true,"page":{"avatar":"https://i/me","stickers":{"s1":{"img":"https://i/s1","x":1}}}}', '  빈 칸 [저장] — 바로 담김 · 그림 배경까지');
+  e.data.avatar = 'https://i/other'; e.data.stickers = {};
   /* 불러오기 — 두 번 · 색 · 그림 통째로 */
   line.children[0].fire('click');
   chk(line.children[0].classList.contains('armed') && line.children[0].textContent === '한 번 더' && e.data.theme.tab === '#999999', '다른 칸 — 한 번은 «한 번 더» 만');
   line.children[0].fire('click'); await flush();
-  chk(JSON.stringify(e.data.theme) === '{"tab":"#111111","tabImg":"https://i/t","left":"#222222"}' && JSON.stringify(e.data.bg) === '{"color":"#333333"}' && e.data.themePresetCur === 0, '★ 두 번 — 그 칸의 색 · 그림(tabImg · 바깥 배경)으로 통째로 바뀐다');
+  chk(JSON.stringify(e.data.theme) === '{"tab":"#111111","tabImg":"https://i/t","left":"#222222"}' && JSON.stringify(e.data.bg) === '{"color":"#333333"}' && e.data.themePresetCur === 0
+    && e.data.avatar === 'https://i/me' && Object.keys(e.data.stickers).join() === 's1' && e.saves[e.saves.length - 1].join() === 'applyPreset,0', '★ 두 번 — 서버 적용 한 번(applyPreset) · 그 칸의 색 · 그림 · 사진 · 스티커로 통째로');
+  chk(/스티커 · 사진 포함/.test(line.children[1].title), '  몫을 담은 칸 — 툴팁에 «스티커 · 사진 포함»');
   chk(/1 로 바꿨어요/.test(e.toasts.slice(-1)[0]) && body.children.length === 17, '  안내 · 항목 다시 그림');
   e.timers.forEach(t => { if(t.ms === 3000) t.fn(); });
   /* 이름 */
@@ -555,7 +624,11 @@ await sec('── 8. 👑 디자인 스튜디오 · 프리셋', async () => {
   /* 저장본이 RTDB 에서 객체로 돌아와도 */
   e.data.themePresets = { 2: { name: '겨울', theme: { tab: '#fff' } } };
   chk(JSON.stringify(M.presets().map(p => p && p.name)) === '[null,null,"겨울"]', '빈 자리 있는 저장본(객체)도 세 칸으로');
-  chk(M.presetApply(0) === false, '  빈 칸 불러오기는 아무 일 없음');
+  const nb = e.saveCount();
+  chk(await M.presetApply(0) === false && e.saveCount() === nb, '  빈 칸 불러오기는 아무 일 없음(요청 0)');
+  e.presetStatus = 'failed'; const na = e.toasts.length;
+  chk(await M.presetApply(2) === false && e.toasts.length === na, '  적용 실패 — «바꿨어요» 를 안 띄운다(번호는 상태 주인이)');
+  e.presetStatus = null;
   /* 항목 색 · 초기화 */
   const row = body.children[3];   // 탭 배경
   row.querySelector('.ds-sw').fire('click');
