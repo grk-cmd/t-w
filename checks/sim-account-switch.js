@@ -183,6 +183,9 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
     chk(r && r.ok === false && r.kind === 'unknown' && /확인하지 못했어요/.test(r.reason || ''), '★ 모름은 막는다 — kind unknown (' + (r && r.kind) + ' · ' + (r && r.reason) + ')');
     chk(e.errs.length === 1 && /^E-ACC-09\|count boom$/.test(e.errs[0]), '★ E-ACC-09 로 알린다 (' + e.errs.join(' / ') + ')');
     chk(e.LS.getItem(K.MY_USER_ID_KEY) === 'uA' && e.m.mem().detached === false, '  아무것도 안 지웠다');
+    e = mkEnv({ unsavedThrow: true }); fillA(e);
+    r = await e.m.detach({ force: true });
+    chk(r && r.ok === true && e.LS.getItem(K.MY_USER_ID_KEY) === null && e.m.mem().detached === true, '★ 두 번째 누름(force)은 모름이어도 나간다 — 강제 출구가 막히지 않는다');
 
     /* ④ 누적 시간이 안 올라갔다 */
     say('· ④ 집중 시간 미반영');

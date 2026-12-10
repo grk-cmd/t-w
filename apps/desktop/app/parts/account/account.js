@@ -179,7 +179,7 @@ async function _acctPreflight(uid, opt){
   let nSlots = 0, gapMin = 0;
   /* 받기 전이면 0(쓴 것이 없다) — 던지면 «모름»: 0 으로 치지 않고 막는다(위 ⚠️ 와 같은 까닭) */
   try{ nSlots = closetMod().unsavedCount(); }
-  catch(e){ notifyError('E-ACC-09', e); push('캐릭터', '캐릭터 고침이 남았는지 확인하지 못했어요', 'unknown'); }
+  catch(e){ notifyError('E-ACC-09', e); push('캐릭터', '다 저장됐는지 확인하지 못했어요', 'unknown'); }
   const hasSlots = nSlots > 0;
   const lblSlots = '캐릭터 ' + nSlots + '개';
   const api = window.firebaseAPI;
