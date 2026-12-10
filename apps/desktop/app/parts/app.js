@@ -3815,11 +3815,9 @@ TwOssLicenses.createOssLicenses({ document, window, links: [document.getElementB
 
 /* ═══════════════════ 🔑 계정 — 로그인 · 로그아웃 · 이 PC 맞추기 ═══════════════════
    0.13 — 로그인(토큰 받기)만 Firebase Auth, «이 로그인이 누구인가» 는 서버(GET /v2/me)가 정한다(login-flow.js).
-   다른 PC 이어받기는 같은 계정 로그인으로 끝난다 — 서버가 원본이라 옮길 사본이 없다(계정 이전 · accountSnap 은 걷었다).
    창은 main.js 가 연다(companion.signInWithGoogle — file:// 이라 팝업이 막힌다).
 ──────────────────────────────────────────────────────────────────── */
-/* 본문은 account.js 로 옮겼다(앱 FSD 23번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
+/* 본문은 account.js — 뒤에서 선언되는 값은 읽는 함수로. ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 — 모듈 대신 내장 전역을 부른다). */
 const accountMod = TwAccount.createAccount({
   googleConfirmMod: googleConfirmMod,
   BELL_SEEN_KEY: BELL_SEEN_KEY,
@@ -3838,6 +3836,7 @@ const accountMod = TwAccount.createAccount({
   _rememberOldFriendCode: (...a)=>_rememberOldFriendCode(...a),
   _setMyUserId: (...a)=>_setMyUserId(...a),
   extraSeatSlots: ()=>settingsMod.extraSeatSlots(),
+  closetMod: ()=>closetMod,
   gachaMod: ()=>gachaMod,
   getMyUserId: (...a)=>getMyUserId(...a),
   acctStateMod: acctStateMod,
@@ -4707,6 +4706,7 @@ const bugBoardUi = TwBugBoardUi.createBugBoardUi({
   escHtml: (...a)=>escHtml(...a),
   safeHtml: TwSafeHtml,
   isAdmin: ()=>isAdmin,
+  getMyUserId: (...a)=>getMyUserId(...a),   // 📝 임시저장 주인(계정마다 따로)
   bugReportLink: ()=>{ const s = acctStateMod._rcStore(); return s ? s.bugReportLink() : ''; },   // 답변 칸 [💬 오픈카톡] 기본 주소
   rtOn: (kind, fn)=>TwRtHub.store.on(kind, fn),
 });
