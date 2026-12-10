@@ -503,6 +503,8 @@ async function judge(S){
     H.favHeld[0].res(true); await p1;
     H.mod.setFavorite('A', false); await flush();
     chk(H.friends.A.favorite === true && H.favs.length === 2, '  답이 온 뒤엔 다시 누를 수 있다');
+    const OFF = mk(); OFF.start(); await flush(); OFF.last().ok({ A: { addedAt: 1, favorite: true } }); await flush();
+    chk((await OFF.mod.setFavorite('A', false)) === true && OFF.favs.join('|') === 'A,false' && OFF.friends.A.favorite === false, '끄기 — 서버에 false 를 보내고 칸도 꺼진다');
     const V = mk({ favReturn: false }); V.start(); await flush(); V.last().ok({ A: { addedAt: 1, favorite: false } }); await flush();
     chk((await V.mod.setFavorite('A', true)) === true && V.favs.join() === 'A,true' && V.friends.A.favorite === false, '  ★ 칸에는 보낸 값이 아니라 서버가 돌려준 값을 얹는다(값의 주인은 서버)');
     const F = mk({ favFail: 'SOCIAL_NOT_FRIEND' }); F.start(); await flush(); F.last().ok({ A: { addedAt: 1, favorite: false } }); await flush();
@@ -600,6 +602,7 @@ if(await withLimit(judge(SRC0)) === STALL) chk(false, '판정이 끝나지 않�
 
 say('── 6. mutation test — 하나라도 못 잡으면 빨강');
 const BREAKS = [
+  ['FS', 'setFavoriteNet(fid, !!on)', 'setFavoriteNet(fid, true)', '⭐ 끄기가 서버로 안 감'],
   ['FS', '  if(!myId){ _myId = null; _setStatus(STATUS.READY); return; }\n', '', '내 코드 없이 구독(users/null/friends)'],
   ['FS', 'const SUB_WAIT_MS = 3000;', 'const SUB_WAIT_MS = 0;', '대기 상한을 0 으로(구독과 같은 경로를 바로 또 읽음)'],
   ['FS', 'function stop(){\n  _gen++; _run++;\n  _detach();', 'function stop(){\n  _gen++; _run++;', '멈춰도 구독이 남음'],
