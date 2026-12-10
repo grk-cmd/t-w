@@ -8,9 +8,10 @@
          imageBytes — TwImageBytes(shared/image-bytes.js — inspect(dataUrl, { types, maxBytes }) → 올릴 바이트 판정)
          newId() → 요청 번호(TwRequestId.newId) · warn(...a)
    내보냄: createScheduleApi(deps) → {
-     fetchMonth(uid, ym) → Promise<{ DD: { id: { text, public, ts, version, date } } }> — 일정이 없어도 {}(빈 달 ≠ 못 읽음). 못 읽으면 던진다.
+     fetchMonth(uid, ym) → Promise<{ DD: { id: { text, public, ts, version, date, endDate } } }> — 일정이 없어도 {}(빈 달 ≠ 못 읽음). 못 읽으면 던진다.
+       기간 일정(endDate)은 그 달에 걸친 날마다 같은 칸으로 들어 있다 — 앞 달에서 시작한 것도.
      fetchMonthOf(userCode, ym) → 같은 모양(공개한 일정만). 못 읽으면 던진다.
-     createItem(uid, { date, text, public, tagFriends }) → Promise<{ id, date, text, public, version }> — 친구를 태그하면 서버가 공개로 바꾼다.
+     createItem(uid, { date, endDate?, text, public, tagFriends }) → Promise<{ id, date, endDate, text, public, version }> — 친구를 태그하면 서버가 공개로 바꾼다. endDate 가 date 보다 뒤면 기간 일정.
      deleteItem(uid, id, version) → Promise<void> — 이미 없으면 성공.
      fetchBoard(uid) → Promise<{ ddayId: { kind, text, date, public, notify, base1, bgColor, bgImg, order, ts } }> — 비어도 {}. 못 읽으면 던진다.
      fetchBoardOf(userCode) → 같은 모양(공개한 장만).
@@ -20,7 +21,7 @@
      orderedIds(ddays, kind) → 그 종류의 열쇠를 «order → 만든 순» 으로(순수 — 화면과 저장이 같은 순서를 쓴다)
      reset() — 읽은 판 · 토큰 주인 기억을 비운다(계정을 놓을 때)
    }
-     순수: itemOf · monthOf · ddayOf · boardOf · bellOf · boardBody · orderedIds · PATHS · LIMITS (TwScheduleApi 위)
+     순수: itemOf · monthOf · daysIn · ddayOf · boardOf · bellOf · boardBody · orderedIds · PATHS · LIMITS (TwScheduleApi 위)
    ⚠️ 보드는 판(version)으로 겹친 고침을 가른다 — 저장은 «마지막으로 읽은 판» 을 실어 보내고, 다른 기기가 먼저 저장했으면(409 CONCURRENT_UPDATE) 판을 버려 다시 받기 전엔 쓰지 못하게 한다. 409 에 판을 다시 읽어 한 번 더 보내지 않는다.
    ⚠️ 쓰기는 읽은 토큰의 주인과 묶는다(expectOwner) — 계정이 바뀌는 틈에 앞 계정의 값이 새 계정 토큰으로 나가지 않게. 읽은 적 없으면(받기 전) 쓰지 않는다.
    ⚠️ 카드 그림은 data: 로 들고 있다가 저장할 때만 올린다(Storage 내 폴더에 바로 — shared/own-image.js `dday` · 1MB 이하 png / webp / jpeg). 올리기를 못 하면 보드를 보내지 않는다(그림이 빠진 채 저장되지 않게).
@@ -59,22 +60,35 @@ const shapeError = () => Object.assign(new Error('응답 모양이 달라요'), 
 const codeError = (code, message) => Object.assign(new Error(message || code), { code });
 const msOf = (iso) => { const t = Date.parse(iso); return isFinite(t) ? t : 0; };
 
-/* 일정 한 줄 → 화면 한 줄. 모양이 틀리면 undefined */
+/* 일정 한 줄 → 화면 한 줄. 모양이 틀리면 undefined.
+   endDate — 기간 일정의 끝나는 날(date 보다 뒤) · 하루 일정은 null. 칸이 없으면(기간 일정을 모르는 서버) 하루 일정이다. */
 function itemOf(raw){
   if(!isObj(raw) || typeof raw.id !== 'string' || !raw.id || typeof raw.date !== 'string' || !DATE_RE.test(raw.date)
     || typeof raw.text !== 'string' || !isVis(raw.visibility) || !fin(raw.version)) return undefined;
-  return { id: raw.id, date: raw.date, text: raw.text, public: raw.visibility === 'PUBLIC', version: raw.version, ts: msOf(raw.createdAt) };
+  const end = raw.endDate;
+  if(end != null && (typeof end !== 'string' || !DATE_RE.test(end) || end < raw.date)) return undefined;
+  return { id: raw.id, date: raw.date, endDate: (end && end > raw.date) ? end : null, text: raw.text, public: raw.visibility === 'PUBLIC', version: raw.version, ts: msOf(raw.createdAt) };
 }
-/* 한 달 목록 → { DD: { id: 칸 } }. ts 는 서버가 준 만든 시각(ms) — 없거나 깨지면 0(오래된 것). 모양이 틀리면 undefined */
+/* 그 달에서 일정이 걸친 날(DD) — 하루 일정은 시작일 하나 · 기간 일정은 그 달 안의 날 전부 */
+function daysIn(it, ym){
+  const end = it.endDate || it.date;
+  if(it.date.slice(0, 7) > ym || end.slice(0, 7) < ym) return [];
+  const [y, m] = ym.split('-').map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const d0 = it.date.slice(0, 7) < ym ? 1 : Number(it.date.slice(8, 10));
+  const d1 = end.slice(0, 7) > ym ? last : Number(end.slice(8, 10));
+  const out = [];
+  for(let d = d0; d <= d1; d++) out.push(String(d).padStart(2, '0'));
+  return out;
+}
+/* 한 달 목록 → { DD: { id: 칸 } } — 기간 일정은 걸친 날마다 같은 칸을 둔다(그날 목록 · 🔔 오늘 일정이 그대로 읽게).
+   ts 는 서버가 준 만든 시각(ms) — 없거나 깨지면 0(오래된 것). 모양이 틀리면 undefined */
 function monthOf(list, ym){
   if(!Array.isArray(list)) return undefined;
   const byDay = {};
   for(const raw of list){
     const it = itemOf(raw);
     if(!it) return undefined;
-    if(it.date.slice(0, 7) !== ym) continue;
-    const dd = it.date.slice(8, 10);
-    (byDay[dd] = byDay[dd] || {})[it.id] = { text: it.text, public: it.public, ts: it.ts, version: it.version, date: it.date };
+    for(const dd of daysIn(it, ym)) (byDay[dd] = byDay[dd] || {})[it.id] = { text: it.text, public: it.public, ts: it.ts, version: it.version, date: it.date, endDate: it.endDate };
   }
   return byDay;
 }
@@ -192,6 +206,7 @@ function createScheduleApi(deps){
     const tags = Array.isArray(o.tagFriends) ? o.tagFriends.slice(0, LIMITS.TAGS) : [];
     const body = { requestId: newId(), date: o.date, text: str(o.text).slice(0, LIMITS.TEXT), visibility: o.public ? 'PUBLIC' : 'PRIVATE' };   // 태그하면 서버가 공개로 바꾼다 — 화면이 이미 «공개» 를 켜 둔 채 보낸다(앱이 몰래 바꾸지 않는다)
     if(tags.length) body.tagFriends = tags;
+    if(typeof o.endDate === 'string' && DATE_RE.test(o.endDate) && o.endDate > o.date) body.endDate = o.endDate;   // 기간 일정 — 상한(1년)은 서버가 본다(넘으면 400)
     const it = itemOf(await authed.post(PATHS.create, body, { expectOwner: read.owner }));
     if(!it) throw shapeError();
     return it;
@@ -277,7 +292,7 @@ function createScheduleApi(deps){
     orderedIds, reset: () => { epoch++; reads.clear(); }, LIMITS, KIND };
 }
 
-const api = { createScheduleApi, itemOf, monthOf, ddayOf, ddaysOf, boardOf, bellOf, boardBody, orderedIds, PATHS, LIMITS, KIND };
+const api = { createScheduleApi, itemOf, monthOf, daysIn, ddayOf, ddaysOf, boardOf, bellOf, boardBody, orderedIds, PATHS, LIMITS, KIND };
 if(typeof window !== 'undefined') window.TwScheduleApi = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
