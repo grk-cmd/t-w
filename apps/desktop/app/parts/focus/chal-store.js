@@ -163,7 +163,7 @@ function canon(v){
   return v;
 }
 const sameGoal = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
-/* 📋 규칙 수정 — 오늘 요일 줄만 지금 목표 그대로 두고 나머지 요일은 새 값으로. 오늘 판정에 쓰는 값만 잠그면 된다(B-1209-6).
+/* 📋 규칙 수정 — 오늘 요일 줄만 지금 목표 그대로 두고 나머지 요일은 새 값으로. 오늘 판정에 쓰는 값만 잠그면 된다.
    «다음 날부터» 로 미루면 단계 마지막 날(일요일 · 금요일)의 수정은 다음 날이 다른 단계라 영영 들어가지 않는다. */
 function ruleKeepToday(cur, next, phKey, todayIdx0){
   const rules = {};
@@ -396,8 +396,10 @@ function createChalStore(deps){
     const g = serverGoal(kind, cfg, ph), cur = goalOfWeek(w, ph);
     setAuto(d, ph, auto === true);
     if(cur && cur.kind === 'RULE' && g.kind === 'RULE'){
-      setGoal(d, ph, ruleKeepToday(cur, g, ph, todayIdx(ph)));
-      clearPending(d, ph);
+      const next = ruleKeepToday(cur, g, ph, todayIdx(ph));
+      clearPending(d, ph);   // 옛 앱이 남긴 같은 단계의 다음 날 목표가 06:00 에 방금 고친 규칙을 덮지 않게
+      if(sameGoal(next, cur)) return { when: 'same' };
+      setGoal(d, ph, next);
       return { when: 'now' };
     }
     if(sameGoal(g, cur)){ clearPending(d, ph); return { when: 'same' }; }
