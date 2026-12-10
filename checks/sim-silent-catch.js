@@ -37,7 +37,7 @@ function swallows(block) {
   return block.statements.every(st => ts.isEmptyStatement(st) || (ts.isReturnStatement(st) && (!st.expression
     || [ts.SyntaxKind.NullKeyword, ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NumericLiteral, ts.SyntaxKind.StringLiteral, ts.SyntaxKind.NoSubstitutionTemplateLiteral].includes(st.expression.kind)
     || (ts.isIdentifier(st.expression) && st.expression.text === 'undefined')
-    || ts.isVoidExpression(st.expression)
+    || (ts.isVoidExpression(st.expression) && ts.isNumericLiteral(st.expression.expression))
     || (ts.isPrefixUnaryExpression(st.expression) && ts.isNumericLiteral(st.expression.operand))
     || ((ts.isObjectLiteralExpression(st.expression) || ts.isArrayLiteralExpression(st.expression)) && (st.expression.properties || st.expression.elements).length === 0))));
 }
@@ -143,6 +143,7 @@ say('── 3. 가짜 입력으로 mutation test');
   chk(one("try{ deps.onDone(); }catch(_){}") === 1, '  deps.이름() 을 바로 불러도 센다');
   chk(one("const load = deps.load;\ntry{ return load(); }catch(_){ return null; }\ntry{ load(); }catch(_){ ; }\ntry{ load(); }catch(_){ return false; }") === 3, '  catch 가 return null · ; · return false 만 해도 센다(오류를 버리는 것은 같다)');
   chk(one("const load = deps.load;\ntry{ load(); }catch(_){ return -1; }\ntry{ load(); }catch(_){ return {}; }\ntry{ load(); }catch(_){ return []; }\ntry{ load(); }catch(_){ return void 0; }") === 4, '  catch 가 return -1 · {} · [] · void 0 만 해도 센다');
+  chk(one("const load = deps.load;\ntry{ load(); }catch(e){ return void notify('E-X-01', e); }") === 0, '  catch 가 return void 알림(e) 이면 안 센다(오류를 드러낸다)');
   chk(one("const load = deps.load;\ntry{ load(); }catch(_){ return [1]; }") === 0, '  catch 가 내용 있는 배열을 돌려주면 안 센다');
   chk(one("const load = deps.load;\ntry{ load(); }catch(e){ return e.code; }") === 0, '  catch 가 오류를 쓰면 안 센다');
   chk(one("const save = deps.save;\ntry{ (() => save())(); }catch(_){}\ntry{ [1].forEach(() => save()); }catch(_){}") === 2, '  try 안에서 바로 불리는 함수(IIFE · forEach)는 센다');
