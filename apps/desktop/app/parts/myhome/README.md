@@ -94,7 +94,7 @@ mk('👤 친구 신청', ()=>seatFriendReqMod._friendReqAsk(uid, seat));   // �
 ## `friend-groups.js` — 👥 마이홈 친구 목록 묶음 나누기
 - 책임: 친구 목록을 «⭐ 즐겨찾기 · 온라인 · 오프라인» 세 묶음으로 나눈다(순수 — DOM · 서버 없음). 즐겨찾기는 접속 상태와 상관없이 맨 위 묶음에만 있다(사용자 결정 12-10). 묶음 안은 이름 차례.
 - 내놓는 것: `window.TwFriendGroups = { LABEL, groupsOf }` — `groupsOf(ids, get)` → `[{ key, label, ids }]`(늘 세 묶음 · 이 차례).
-- 쓰는 곳: `myhome-inbox.js` 친구 목록 그리기(deps `friendGroups`). ⭐ 단추는 친구 칸에 `favorite` 이 true/false 로 있을 때만 그린다 — 모름(필드 없음)이면 단추가 없다.
+- 쓰는 곳: `myhome-inbox.js` 친구 목록 그리기(전역 `TwFriendGroups` 를 모듈 위에서 받는다 — `inboxSec` 와 같은 모양). ⭐ 단추는 친구 칸에 `favorite` 이 true/false 로 있을 때만 그린다 — 모름(필드 없음)이면 단추가 없다.
 - 함정: `favorite === true` 만 즐겨찾기다 — 모름을 false 로 채우지 않는다(서버 값의 주인은 `friends-sub.js` 목록 칸). 검사: `checks/sim-friend-groups.js`.
 
 ## `inbox-sections.js` — 📩 우편함 칸 나누기 규칙
