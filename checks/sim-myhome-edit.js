@@ -542,6 +542,21 @@ await sec('── 8. 👑 디자인 스튜디오 · 프리셋', async () => {
   chk(e.saveCount() === 1 && line.children[4].textContent === '한 번 더', '  찬 칸에 다시 저장 — 한 번 더 눌러야');
   line.children[4].fire('click'); await flush();
   chk(e.saveCount() === 2, '  두 번 누르면 덮어쓴다');
+  /* 몫이 담긴 칸을 체크를 끈 채 덮어쓰면 — 묻는 자리에 «지워져요» */
+  const dropRun = (src) => {
+    const x = mkEnv({ src, data: { theme: {}, bg: null, avatar: 'https://i/me', stickers: {}, themePresets: [{ name: '', theme: {}, bg: null, img: false, page: { avatar: 'https://i/me', stickers: {} } }], themePresetCur: 0 } });
+    const m = x.mk(); m.openDesignStudio();
+    const ln = x.child.document.getElementById('dsPresets');
+    ln.children[4].fire('click');
+    return { warned: x.toasts.some(t => /스티커 · 사진이 지워져요/.test(t)), text: ln.children[4].textContent, title: ln.children[4].title, sent: x.saveCount(), ln, x };
+  };
+  const dr = dropRun();
+  chk(dr.warned && dr.text === '한 번 더 · 스티커·사진 지워짐' && /담긴 스티커 · 사진은 지워져요/.test(dr.title) && dr.sent === 0, '★ 몫이 담긴 칸을 체크 끈 채 저장 — 첫 누름은 «지워져요» 안내 · 버튼에도 표시 · 아직 안 보냄');
+  const kb = dr.ln.children[3].querySelector('input'); kb.checked = true; kb.fire('change');
+  chk(dr.ln.children[4].textContent === '한 번 더' && !/지워져요/.test(dr.ln.children[4].title), '  체크를 켜면 «지워짐» 표시가 사라진다');
+  chk(!e.toasts.some(t => /스티커 · 사진이 지워져요/.test(t)), '  체크를 켜고 덮어쓸 땐 안내 없음');
+  const dm = dropRun(MOD.replace("const drops = !!(arr[cur] && arr[cur].page) && !_mhDsWithPage;", 'const drops = false;'));
+  chk(!dm.warned && dm.text === '한 번 더', '  mutation test — 판정을 빼면 안내가 없다(빨강)');
   /* 실패하면 안내 없음(번호는 상태 주인이) · 끄고 저장하면 몫 없음 */
   e.presetStatus = 'failed'; const nf = e.toasts.length;
   M.presetSave(0).then((st) => { e.lastSt = st; }); await flush();

@@ -195,7 +195,7 @@ const helpTabMod = TwHelpTab.createHelpTab({ getTheme: ()=>themeMod.getTheme() }
 ## `myhome-preset.js` — 👑 디자인 프리셋 규칙
 
 **책임** — 디자인 스튜디오 프리셋 3칸의 판단 한 벌: «지금 디자인 → 칸»(무엇을 담나) · 저장본 씻기 · 고른 칸 번호 · 그림 키 집합.
-칸 한 벌 = 색 + 그림(theme 의 그림 키 · 바깥 배경 `bg.img`) 통째 — 그림까지 담은 칸은 `img: true` 표시. «스티커·사진» 을 켜고 담으면 페이지 몫 `page: { avatar, stickers }` 도 칸에 든다(B-1117-2).
+칸 한 벌 = 색 + 그림(theme 의 그림 키 · 바깥 배경 `bg.img`) 통째 — 그림까지 담은 칸은 `img: true` 표시. «스티커·사진» 을 켜고 담으면 페이지 몫 `page: { avatar, stickers }` 도 칸에 든다(B-1117-2). 체크는 창을 열 때마다 꺼짐 — 몫이 담긴 칸을 끈 채 덮어쓰면 서버가 그 칸의 몫을 지우므로, [저장] 첫 누름이 «지워져요» 안내 · 버튼 표시를 띄운다.
 «칸 → 지금 디자인»(적용)은 서버가 한 번에 한다(`POST /v2/me/myhome/presets/{i}/apply` — `myhome-store.js` `applyPreset`). 규칙은 예전 앱 규칙 그대로: `img:true` 칸은 색 · 그림 통째 · 표시 없는 칸(그림 담기 전에 저장했거나 옛 앱이 다시 쓴 칸)은 색만 갈고 지금 그림 그대로 · 몫이 있으면 사진 · 스티커 통째.
 순수 함수만 — DOM · firebase · `_myHomeData` 를 모르고, 받은 값을 고치지 않고 새 값을 돌려준다.
 

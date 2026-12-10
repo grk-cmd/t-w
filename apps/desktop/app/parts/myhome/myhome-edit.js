@@ -1005,15 +1005,20 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     pg.innerHTML = '<input type="checkbox">스티커·사진';
     const pgBox = pg.querySelector('input');
     pgBox.checked = _mhDsWithPage;
-    pgBox.addEventListener('change', ()=>{ _mhDsWithPage = pgBox.checked; });
+    pgBox.addEventListener('change', ()=>{ _mhDsWithPage = pgBox.checked; _mhDsRenderPresets(); });
     line.appendChild(pg);
+    /* 몫이 담긴 칸을 체크를 끈 채 덮어쓰면 서버가 그 칸의 사진 · 스티커(쓰지 않게 된 그림 파일까지)를 지운다 —
+       되돌릴 수 없어서 묻는 자리에 그 사실을 적는다. */
+    const drops = !!(arr[cur] && arr[cur].page) && !_mhDsWithPage;
     const save = d.createElement('span');
     save.className = 'ps-save' + (_mhDsArmed === 'save' ? ' armed' : '');
-    save.textContent = _mhDsArmed === 'save' ? '한 번 더' : '저장';
-    save.title = _mhPresetLabel(cur) + ' 에 지금 디자인 담기 (색 · 그림 모두' + (_mhDsWithPage ? ' · 스티커 · 사진' : '') + ')';
+    save.textContent = _mhDsArmed === 'save' ? (drops ? '한 번 더 · 스티커·사진 지워짐' : '한 번 더') : '저장';
+    save.title = _mhPresetLabel(cur) + ' 에 지금 디자인 담기 (색 · 그림 모두' + (_mhDsWithPage ? ' · 스티커 · 사진' : '') + ')'
+               + (drops ? ' · 이 칸에 담긴 스티커 · 사진은 지워져요' : '');
     save.addEventListener('click', ()=>{
       /* 빈 칸에는 덮어쓸 것이 없으므로 그냥 담는다. 되돌릴 수 없는 것만 두 번 묻는다. */
       if(!arr[cur]){ _mhPresetSave(cur); return; }
+      if(drops && _mhDsArmed !== 'save') toast('⚠ ' + _mhPresetLabel(cur) + ' 에 담긴 스티커 · 사진이 지워져요. 남기려면 «스티커·사진» 을 켜고 저장하세요');
       _mhDsArm('save', ()=>{ _mhPresetSave(cur); });
     });
     line.appendChild(save);
