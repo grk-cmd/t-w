@@ -7,6 +7,7 @@
    ・센다: 빈 catch(문장 0개 — 주석만 있어도 빈 것) 중 try 본문이 «deps 에서 받은 이름» 을 부르는 것.
      deps 에서 받은 이름 = 그 파일의 `const x = deps.y`(`|| 기본` 포함) · `const { a } = deps` · `deps.y(…)` 를 바로 부르기.
      localStorage · JSON · DOM 만 감싼 catch 는 세지 않는다(저장소가 막힌 PC · 깨진 글을 위한 것 — 다른 모듈의 고장을 숨기지 않는다).
+     deps 로 받은 저장소(`deps.storage` · `deps.localStorage` · `deps.sessionStorage`)도 같은 까닭으로 세지 않는다.
    ・1절: 파일 · 기준선 · 2절: 파일마다 기준선 이하 · 줄었으면 내린다 · 3절: 가짜 입력으로 mutation test */
 'use strict';
 const fs = require('fs');
@@ -27,6 +28,7 @@ if (!ts) {
 const BASE = ['.', 'app', path.join('apps', 'desktop', 'app')].map(d => path.resolve(d)).find(d => fs.existsSync(path.join(d, 'desk-companion-prototype.html')) && fs.existsSync(path.join(d, 'parts')));
 if (!BASE) { say('  ? 원본 못 찾음 — desk-companion-prototype.html 과 parts/ 폴더'); process.exit(2); }
 const BASE_FILE = path.join(__dirname, 'silent-catch-baseline.json');
+const STORAGE_KEYS = new Set(['storage', 'localStorage', 'sessionStorage']);   // deps 로 받은 Web Storage — 막힌 PC 를 위한 catch 라 세지 않는다
 
 /* 파일 하나 → [{ line, calls }] — deps 에서 받은 이름을 부르는 빈 catch */
 function silentOf(rel, text) {
@@ -36,8 +38,8 @@ function silentOf(rel, text) {
     if (ts.isVariableDeclaration(n) && n.initializer) {
       let i = n.initializer;
       while (ts.isBinaryExpression(i)) i = i.left;   // deps.x || 기본 · deps.x ?? 기본
-      if (ts.isPropertyAccessExpression(i) && ts.isIdentifier(i.expression) && i.expression.text === 'deps' && ts.isIdentifier(n.name)) fromDeps.add(n.name.text);
-      if (ts.isObjectBindingPattern(n.name) && ts.isIdentifier(n.initializer) && n.initializer.text === 'deps') for (const e of n.name.elements) if (ts.isIdentifier(e.name)) fromDeps.add(e.name.text);
+      if (ts.isPropertyAccessExpression(i) && ts.isIdentifier(i.expression) && i.expression.text === 'deps' && ts.isIdentifier(n.name) && !STORAGE_KEYS.has(i.name.text)) fromDeps.add(n.name.text);
+      if (ts.isObjectBindingPattern(n.name) && ts.isIdentifier(n.initializer) && n.initializer.text === 'deps') for (const e of n.name.elements) if (ts.isIdentifier(e.name) && !STORAGE_KEYS.has(e.propertyName ? e.propertyName.getText(sf) : e.name.text)) fromDeps.add(e.name.text);
     }
     ts.forEachChild(n, w);
   })(sf);
@@ -49,7 +51,8 @@ function silentOf(rel, text) {
         if (ts.isCallExpression(x)) {
           let e = x.expression;
           while (ts.isPropertyAccessExpression(e) || ts.isCallExpression(e) || ts.isElementAccessExpression(e)) e = e.expression;
-          if (ts.isIdentifier(e) && (e.text === 'deps' || fromDeps.has(e.text))) calls.add(e.text);
+          const viaDepsStorage = ts.isIdentifier(e) && e.text === 'deps' && ts.isPropertyAccessExpression(x.expression) && ts.isPropertyAccessExpression(x.expression.expression) && x.expression.expression.expression === e && STORAGE_KEYS.has(x.expression.expression.name.text);
+          if (ts.isIdentifier(e) && (e.text === 'deps' || fromDeps.has(e.text)) && !viaDepsStorage) calls.add(e.text);
         }
         if (!ts.isFunctionLike(x) || x === n.tryBlock) ts.forEachChild(x, g);   // 안에서 만드는 함수(나중에 불림)는 이 catch 가 감싸지 않는다
       })(n.tryBlock);
@@ -120,6 +123,7 @@ say('── 3. 가짜 입력으로 mutation test');
   chk(one("const { save } = deps;\ntry{ save(); }catch{}") === 1, '  구조 분해로 받은 것 · 바인딩 없는 catch 도 센다');
   chk(one("try{ deps.onDone(); }catch(_){}") === 1, '  deps.이름() 을 바로 불러도 센다');
   chk(one("try{ localStorage.setItem('k', JSON.stringify(v)); }catch(_){}") === 0, 'localStorage · JSON 만 감싼 것은 안 센다');
+  chk(one("const storage = deps.storage;\nconst st = deps.storage || null;\ntry{ storage.setItem('k', '1'); }catch(_){}\ntry{ st.removeItem('k'); }catch(_){}\ntry{ deps.storage.getItem('k'); }catch(_){}") === 0, '  deps 로 받은 저장소(deps.storage)만 감싼 것도 안 센다');
   chk(one("const save = deps.save;\ntry{ save(); }catch(e){ notifyError('E-X-01', e); }") === 0, 'catch 에서 알리면 안 센다');
   chk(one("const save = deps.save;\ntry{ el.onclick = () => save(); }catch(_){}") === 0, 'try 안에서 만들기만 한 함수(나중에 불림)는 안 센다');
   chk(one("const save = deps.save;\nfunction f(){ save(); }\ntry{ f(); }catch(_){}") === 0, '  deps 이름이 아닌 지역 함수는 안 센다(한 단계만 본다)');
