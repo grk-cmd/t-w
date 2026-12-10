@@ -25,8 +25,8 @@ const FOCUS_MS=1500,SLEEP_MS=8000,PET_MS=2200;
    (main.js가 activeAppState.isPenApp으로 알려줌 — 목록은 main.js의 PEN_APPS 한 곳에만 둔다) */
 const PEN_FOCUS_MS=4000;
 let _penAppFocused=false;
-let _selfAppActive=false;
-let manual=null;   // 손으로 고른 상태(null = 자동)   // 투게더워킹 창이 맨 앞인가 — _applyActiveAppState 가 focusGate.selfFront 로 정한다
+let _selfAppActive=false;   // 투게더워킹 창이 맨 앞인가 — _applyActiveAppState 가 focusGate.selfFront 로 정한다
+let manual=null;   // 손으로 고른 상태(null = 자동)
 function focusWindowMs(){ return _penAppFocused ? PEN_FOCUS_MS : FOCUS_MS; }
 let lastActivity=performance.now(),windowFocused=!document.hidden;
 function activity(){lastActivity=performance.now();}
