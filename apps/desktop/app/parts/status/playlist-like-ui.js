@@ -4,7 +4,7 @@
      닫는 길: [💬 반응] 다시 누르기 · Esc · 서랍 바깥 누르기 · 목록이 바뀜(내 목록 · 다른 사람) · 창 닫기.
    ★ 읽기는 «누구의 몇 번 프리셋» 이 바뀔 때만 한 번(수 하나 · 내 표시 하나) — 다시 그릴 때마다 읽지 않는다.
    ⚠️ 남이 쓴 글은 없다(수 · 고정 문구뿐) — 그래도 textContent 로만 넣는다.
-   받는 것(deps): likeRules(TwPlaylistLike — view · presetKey) · net(() => firebaseAPI.playlistLike — firebase-init 이 늦게 돌아서 부를 때 찾는다) ·
+   받는 것(deps): likeRules(TwPlaylistLike — view · presetKey) · net(() => 👍 서버 provider — playlist-like-api.js) ·
      getMyUserId · notifyError — 번호 · 오류를 받는다. 내보냄: { render(ctx), close() } — playlist.js 가 소개칸을 그릴 때 · 창을 닫을 때 부른다.
    app.js 보다 먼저 싣는 classic script(window.TwPlaylistLikeUi). */
 (function(){

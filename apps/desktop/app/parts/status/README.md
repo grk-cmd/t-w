@@ -99,21 +99,18 @@
 - **책임**: 예전엔 app.js 다음 `<script>` 로 실려 app.js 맨 위 이름을 그냥 불렀다. 지금은 `TwNoise.createNoise(deps)` 로 받는다 — app.js 보다 먼저 싣고(html), app.js 끝의 «화면 모듈 둘(M23)» 줄에서 INIT 뒤에 만든다.
 - **받는 deps**: 값 `officeModeMod` · `seats` · `hiddenSeatsMod` · `Presence` · 함수 둘(`findMySeat` · `seatState`).
 - **함정**: 소리 자료(`noise-sounds.js`)를 이 모듈보다 먼저 싣는다. 검사: `checks/sim-global-deps.js`.
-## playlist-like.js · playlist-like-ui.js — 👍 플레이리스트 «노래가 좋아요»
-- 0.13 위(0.14.0): deps `enabled` — `TwServerFeatures.on('playlistLike')` 가 꺼지면 줄을 숨기고 읽지 않는다. net 은 `TwServerFeatures.noServer('playlistLike')`(#1100).
-
+## playlist-like.js · playlist-like-api.js · playlist-like-ui.js — 👍 플레이리스트 «노래가 좋아요»
 - **책임**: 남의 플레이리스트(프리셋 하나)에 «노래가 좋아요 👍» 를 한 번 남긴다. 받는 사람(주인)만 그 프리셋의 👍 수를 본다 — 누가 눌렀는지는 안 보이고, 누르는 사람에게는 수가 안 보인다(사용자 결정).
-  - `playlist-like.js`(순수 · DOM 없음): `presetKey` · `view`(무엇을 보일지) · `createPlaylistLikeNet({ db, ref, get, update })` → `{ read, like }`. firebase-init.js 가 `firebaseAPI.playlistLike` 로 잇는다.
+  - `playlist-like.js`(순수 · DOM · 서버 없음): `presetKey` · `view`(무엇을 보일지).
+  - `playlist-like-api.js`(서버 provider · #1100): `createPlaylistLikeApi({ authed, presetKey, warn })` → `{ read, like }`. app.js 가 만들어 ui 의 `net` 으로 넘긴다.
+    - 내 수: `GET /v2/me/playlist` 의 `likes[n0, n1, n2]` · 남의 것 «내가 눌렀나»: `POST /v2/playlists/query { userCode }` 의 `likedByMe[bool×3]` · 누르기: `POST /v2/playlists/likes { userCode, setNo }` → 204.
+    - 서버 오류 `409 PLAYLIST_LIKE_ALREADY` → `already`(«보냈어요» 로 잠금) · `400 PLAYLIST_LIKE_SELF` → `self` · 그 밖(403 친구 공개만 · 404 · 닿지 못함) → `fail`(E-SYS-04).
   - `playlist-like-ui.js`: 소개칸의 반응 줄(내 목록 👍 수 · 남의 목록 [💬 반응]) · 창 옆 서랍. app.js 가 플레이리스트보다 먼저 만들어 `playlistLikeUi` 로 넘긴다.
-- **deps**(ui): `likeRules`(TwPlaylistLike) · `net`(`() => firebaseAPI.playlistLike` — 서버 연결이 늦게 붙어 부를 때 찾는다) · `getMyUserId` · `notifyError`.
+- **deps**(ui): `likeRules`(TwPlaylistLike) · `net`(`() => 👍 서버 provider`) · `getMyUserId` · `notifyError` · `enabled`(`TwServerFeatures.on('playlistLike')` — 꺼지면 줄을 숨기고 읽지 않는다).
 - **내놓는 것**(ui): `render({ ro, ownerId, setIdx } | null)` — playlist.js `_plLikeSync` 가 소개칸을 그릴 때 · 창을 열고 닫고 접을 때 부른다(null 이면 읽지 않고 숨김) · `close()`.
-- **서버 자리**: `playlistLikes/{주인 코드}/{프리셋 0~2}` — `count`(로그인한 누구나 읽음) · `by/{누른 사람 auth uid}`(true · 본인만 읽음) · `last`(이번에 누른 auth uid · 아무도 못 읽음).
 - **함정**
-  - «한 번» · «숫자 부풀리기 막기» 는 규칙이 지킨다: by 는 로그인 토큰 칸(`auth.uid === $authUid`)에 처음 만들 때만, count 는 그 같은 묶음에서 +1 만(last 가 새 by 를 가리켜야 한다). 지우기 · 취소는 없다.
-  - ⚠️ 표시를 친구 코드 칸에 두지 말 것 — 빈 코드를 내 uid 에 새로 이어 붙일 수 있어(userAuth) 코드를 바꿔 가며 끝없이 누를 수 있다. 친구 코드는 «내 것인가» 를 가를 때만(userAuth/{주인} !== auth.uid).
-  - 둘이 동시에 누르면 늦은 쪽이 규칙에 막힌다 — 다시 읽고 `RETRY_MAX` 번까지 다시 쓴다.
-  - 프리셋 번호는 주인의 프리셋 «자리» 다. 이름 · 곡을 바꿔도 수는 그 자리에 남는다.
-  - 읽기는 «누구의 몇 번 프리셋» 이 바뀔 때만 한 번 — 내 것이면 수 하나 · 남의 것이면 내 표시 하나. 수는 누를 때만 읽는다(규칙이 «이전 값 +1» 만 받는다). 창이 닫혀 있으면 읽지 않는다.
-  - 규칙의 count 읽기는 로그인한 누구나 그대로다 — 앱이 +1 을 쓰려면 읽어야 한다. 읽기까지 막으려면 함수가 대신 올려야 한다(나중).
-  - 내 수를 못 읽으면 줄을 숨긴다(0 으로 그리지 않는다).
-  - 검사: `checks/sim-playlist-like.js`(진짜 규칙식을 진짜 서버 모듈 쓰기에 걸어 돌린다) · `sim-playlist.js`(넘기는 값).
+  - «한 계정 · 한 프리셋 · 한 번» 과 «수는 주인만» 은 서버가 지킨다(신원은 토큰 · 본문의 userCode 는 «누구의 목록인가» 주소일 뿐). 지우기 · 취소는 없다.
+  - 프리셋 번호는 주인의 프리셋 «자리» 다. 이름 · 곡을 바꿔도 수는 그 자리에 남는다. 범위 밖 · 내 것은 요청을 보내지 않는다.
+  - 읽기는 «누구의 몇 번 프리셋» 이 바뀔 때만 한 번. 창이 닫혀 있으면 읽지 않는다. 플레이리스트 받기(`playlist-api.js`)와 따로 한 번 더 읽는다 — 그 응답에도 같은 칸이 실려 오지만, 받기 · 파도타기 · 남의 목록 세 길을 고치지 않고 이 화면 한 곳에서 읽는다.
+  - `likes` · `likedByMe` 가 없거나 모양이 틀리면 못 읽음(null) — 0 · false 로 바꾸지 않는다. 내 수를 못 읽으면 줄을 숨기고, 남의 것은 서랍에 «반응을 불러오지 못했어요».
+  - 검사: `checks/sim-playlist-like.js`(진짜 모듈을 #1100 계약대로 도는 가짜 서버에 돌린다) · `sim-playlist.js`(넘기는 값).
