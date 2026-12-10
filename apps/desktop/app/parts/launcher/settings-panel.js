@@ -522,7 +522,7 @@ const fsWin = (function bindFocusSettings(){
   const eqBtn=document.getElementById('fsSeatEqToggle');
   if(eqBtn) eqBtn.onclick=()=>{
     setSeatEqualizeOn(!seatEqualizeOn());
-    try{ settingsAccountStore.set('tw.seatEq', seatEqualizeOn()?'1':'0'); }catch(_){}
+    settingsAccountStore.set('tw.seatEq', seatEqualizeOn()?'1':'0');
     refreshToggleBtns();
     /* ⚠️ syncSeatEqualize 를 직접 부르지 않고 layoutSeats 를 부른다 — 그 안에서 동기화가 먼저 돌고,
        이어서 바뀐 책상 폭으로 좌석 간격·카메라 줌까지 다시 잡힌다. 여기서 동기화만 하면
@@ -541,14 +541,14 @@ const fsWin = (function bindFocusSettings(){
   const dpBtn=document.getElementById('fsDecoPartsToggle');
   if(dpBtn) dpBtn.onclick=()=>{
     setDecoPartsVisible(!decoPartsVisible());
-    try{ settingsAccountStore.set('tw.decoParts', decoPartsVisible()?'1':'0'); }catch(_){}
+    settingsAccountStore.set('tw.decoParts', decoPartsVisible()?'1':'0');
     refreshToggleBtns();
     try{ seats.forEach(s => applyClothVisibility(s)); }catch(_){}
   };
   const emojiBtn=document.getElementById('fsEmojiToggle');
   if(emojiBtn) emojiBtn.onclick=()=>{
     setEmojiReactionsEnabled(!emojiReactionsEnabled());
-    try{ settingsAccountStore.set('tw.emojiReactions', emojiReactionsEnabled()?'1':'0'); }catch(_){}
+    settingsAccountStore.set('tw.emojiReactions', emojiReactionsEnabled()?'1':'0');
     refreshToggleBtns();
   };
   const dotBtn=document.getElementById('fsDotToggle');

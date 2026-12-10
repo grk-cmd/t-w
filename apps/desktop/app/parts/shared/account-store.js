@@ -92,11 +92,12 @@ function isAccountKey(key){
 function validCode(code){ return typeof code === 'string' && CODE_RE.test(code); }
 function cellName(code, key){ return CELL_PREFIX + code + '.' + key.replace(/^tw\./, ''); }
 
-/** @param {{ storage: Storage, getAccountCode: () => (string|null), isWriteLocked: () => boolean }} deps */
+/** @param {{ storage: Storage, getAccountCode: () => (string|null), isWriteLocked: () => boolean, notifyError: (code: string, err: any) => void }} deps */
 function createAccountStore(deps){
   const storage = deps.storage;
   const getAccountCode = deps.getAccountCode;
   const isWriteLocked = deps.isWriteLocked;   // 계정을 놓은 틈(코드가 바뀌었는데 앱은 재시작 전)에는 쓰기를 거절한다
+  const notifyError = deps.notifyError;       // PC 쓰기가 실제로 실패했을 때(저장 공간이 참 등) — 닫힘 · 놓은 틈의 거절은 정상이라 알리지 않는다
 
   /* 🔓 열림 — 서버가 계정을 확인해 준 뒤(launcher/app-boot.js begin, 옛 값 옮기기 직후)에만 열린다. 처음엔 닫힘:
      읽기 null · 쓰기 거절 + 키마다 한 번 경고. 확인 전에 먼저 쓴 값이 옛 PC 값 옮기기를 «kept» 로 막고 옛 값을 지우던 일을 장치로 막는다.
@@ -129,15 +130,24 @@ function createAccountStore(deps){
     try{ return storage.getItem(cell); }catch(_){ return null; }
   }
   /* 쓰기 거절 판단은 이 한 곳 — set · remove 가 본다. */
+  /* PC 쓰기 실패는 여기서만 알린다 — 부르는 쪽마다 false 를 보게 하면 같은 판단이 스무 곳에 생긴다. 이어지는 실패는 다시 써질 때까지 한 번만 */
+  let writeFailing = false;
+  function wrote(){ writeFailing = false; return true; }
+  function writeFailed(e){
+    if(!writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }
+    return false;
+  }
   function set(key, value){
     const cell = cellOf(key);
     if(!cell || closedFor(key) || isWriteLocked()) return false;
-    try{ storage.setItem(cell, String(value)); return true; }catch(_){ return false; }
+    try{ storage.setItem(cell, String(value)); }catch(e){ return writeFailed(e); }
+    return wrote();
   }
   function remove(key){
     const cell = cellOf(key);
     if(!cell || closedFor(key) || isWriteLocked()) return false;
-    try{ storage.removeItem(cell); return true; }catch(_){ return false; }
+    try{ storage.removeItem(cell); }catch(e){ return writeFailed(e); }
+    return wrote();
   }
 
   /* Storage 모양(getItem · setItem · removeItem)으로 보여 준다 — 저장소를 값으로 받는 모듈용(JSON 칸 json-store.js · 방명록 읽음 시각).

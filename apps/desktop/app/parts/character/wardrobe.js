@@ -1209,7 +1209,7 @@ function buildFreeColorPicker(anchorHex, onPick){
     let arr = loadRecent().filter(c=>c!==hex);
     arr.unshift(hex);
     arr = arr.slice(0,5);
-    try{ accountStore.set(CHAR_RECENT_KEY, JSON.stringify(arr)); }catch(_){}
+    accountStore.set(CHAR_RECENT_KEY, JSON.stringify(arr));
     renderRecent();
   }
   const recentRow=document.createElement('div'); recentRow.className='wd-recent-row';

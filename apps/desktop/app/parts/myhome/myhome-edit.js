@@ -150,7 +150,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
   function _mhPushRecentColor(kind, hex){
     let arr=_mhLoadRecentColors(kind).filter(c=>c.toLowerCase()!==hex.toLowerCase());
     arr.unshift(hex); arr=arr.slice(0,5);
-    try{ myhomeEditAccountStore.set('tw.mhRecentColors.'+kind, JSON.stringify(arr)); }catch(_){}
+    myhomeEditAccountStore.set('tw.mhRecentColors.'+kind, JSON.stringify(arr));
   }
   // 기본 팔레트 (자주 쓰이는 색 24개)
   const _MH_PALETTE = [

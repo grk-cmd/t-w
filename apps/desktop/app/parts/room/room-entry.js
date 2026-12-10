@@ -516,7 +516,7 @@ function _secretMusicOn(){ try{ return roomEntryAccountStore.get(SECRET_MUSIC_KE
 /* 🎧 시크릿룸을 «연다» — 주인이 들어갈 때 같이 듣기 선택을 늘 싣는다. 비어 있는 방을 여는 때인지는 서버가 가른다(join.create 는 방이 없을 때만 보고,
    시크릿룸 music 은 주인이 연 때만 받는다 — 손님이 먼저 열면 같이 듣기가 아니고, 이미 열린 방의 듣던 곡은 지워지지 않는다). → { music } | undefined */
 function _secretOpenFields(isOwner){ return isOwner ? { music: listen.ENABLED && _secretMusicOn() } : undefined; }
-{ const c=document.getElementById('fsSecretMusic'); if(c) c.addEventListener('change', ()=>{ try{ roomEntryAccountStore.set(SECRET_MUSIC_KEY, c.checked ? '1' : '0'); }catch(_){} }); }
+{ const c=document.getElementById('fsSecretMusic'); if(c) c.addEventListener('change', ()=>{ roomEntryAccountStore.set(SECRET_MUSIC_KEY, c.checked ? '1' : '0'); }); }
 function _refreshSecretRoomUI(){
   const w=document.getElementById('fsInviteSecretWrap'); const inp=document.getElementById('fsInviteSecretCode');
   if(!w) return;

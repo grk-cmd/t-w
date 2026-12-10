@@ -30,7 +30,7 @@ function loadReportHidden(){
   try{ const _rh = JSON.parse(hiddenAccountStore.get(REPORT_HIDDEN_KEY) || '[]'); if(Array.isArray(_rh)) _rh.slice(-REPORT_HIDDEN_MAX).forEach(u=>{ if(typeof u === 'string' && u) _reportHiddenUids.add(u); }); }catch(_){}
 }
 function _reportHiddenSave(){
-  try{ hiddenAccountStore.set(REPORT_HIDDEN_KEY, JSON.stringify(Array.from(_reportHiddenUids).slice(-REPORT_HIDDEN_MAX))); }catch(_){}
+  hiddenAccountStore.set(REPORT_HIDDEN_KEY, JSON.stringify(Array.from(_reportHiddenUids).slice(-REPORT_HIDDEN_MAX)));
 }
 function _seatHidden(seat){
   if(!(seat && seat.remote)) return false;

@@ -44,7 +44,7 @@ async function judge(S){
   try{ M = load(S.STORE); }catch(e){ chk(false, '싣다 던짐 — ' + e.message); return; }
   if(!M || typeof M.createAccountStore !== 'function'){ chk(false, 'window.TwAccountStore.createAccountStore 가 없다'); return; }
   const mk = (st, codeRef, lock, closed) => {
-    const s0 = M.createAccountStore({ storage: st, getAccountCode: () => codeRef.v, isWriteLocked: () => !!(lock && lock.v) });
+    const s0 = M.createAccountStore({ storage: st, getAccountCode: () => codeRef.v, isWriteLocked: () => !!(lock && lock.v), notifyError: () => {} });
     if(closed) return s0;
     /* 계정 확인을 통과해 열린 뒤(app-boot)와 같게 — 이 검사들은 코드를 바꿔 가며 쓰므로 부를 때마다 지금 코드로 연다 */
     const op = () => { const w0 = console.warn; console.warn = () => {}; const keep = codeRef.v; if(!keep) codeRef.v = A; s0.open(codeRef.v); codeRef.v = keep; console.warn = w0; };   // 코드가 아직 없는 PC 도 «연 뒤» 모양으로(코드 없음은 열림과 별개로 거절돼야 한다)
@@ -274,9 +274,32 @@ async function judge(S){
     chk(r.moved.length === 1 && r.moved[0] === 'tw.chatTab.R1' && st2.o['tw.focusTodaySec'] === '9', '★ 이름만 처리한 옛 처리함을 가진 PC — 이번에 더해진 접두만 새로 옮기고 이미 처리한 이름은 다시 안 본다');
   }
 
+  say('── 5e. PC 쓰기가 실제로 실패하면 E-SYS-10 을 한 번 알린다 — 닫힘 · 놓은 틈의 거절은 알리지 않는다');
+  {
+    const st = mem(); const real = st.setItem.bind(st), realRm = st.removeItem.bind(st); let full = false;
+    st.setItem = (k, v) => { if(full) throw new Error('QuotaExceededError'); real(k, v); };
+    st.removeItem = (k) => { if(full) throw new Error('QuotaExceededError'); realRm(k); };
+    const seen = []; const lock = { v: false }; const code = { v: A };
+    const s0 = M.createAccountStore({ storage: st, getAccountCode: () => code.v, isWriteLocked: () => lock.v, notifyError: (c, e) => seen.push(c) });
+    const w0 = console.warn; console.warn = () => {};
+    chk(s0.set('tw.pomo', '1') === false && seen.length === 0, '열기 전 거절은 알리지 않는다');
+    s0.open(A);
+    chk(s0.set('tw.pomo', '1') === true && seen.length === 0, '써지면 알리지 않는다');
+    full = true;
+    const r1 = s0.set('tw.pomo', '2'), r2 = s0.set('tw.pomoRun', '3'), r3 = s0.remove('tw.pomo');
+    chk(r1 === false && r2 === false && r3 === false && seen.length === 1 && seen[0] === 'E-SYS-10', '쓰기 · 지우기가 던지면 false · 이어지는 실패는 E-SYS-10 한 번만 (' + seen.join(',') + ')');
+    full = false;
+    chk(s0.set('tw.pomo', '4') === true && seen.length === 1, '다시 써지면 알리지 않고 풀린다');
+    full = true; s0.set('tw.pomo', '5');
+    chk(seen.length === 2, '풀린 뒤 또 실패하면 다시 한 번 알린다');
+    full = false; s0.set('tw.pomo', '6'); lock.v = true; full = true;
+    chk(s0.set('tw.pomo', '7') === false && seen.length === 2, '계정을 놓은 틈의 거절은 알리지 않는다');
+    console.warn = w0;
+  }
+
   say('── 5d. asStorage — 저장소를 값으로 받는 모듈(방명록 읽음 시각)용 Storage 모양');
   {
-    const st = mem(); const code = { v: A }; const closed = M.createAccountStore({ storage: st, getAccountCode: () => code.v, isWriteLocked: () => false });
+    const st = mem(); const code = { v: A }; const closed = M.createAccountStore({ storage: st, getAccountCode: () => code.v, isWriteLocked: () => false, notifyError: () => {} });
     const w0 = console.warn; console.warn = () => {};
     const sg = closed.asStorage();
     let threw = null; try{ sg.setItem('tw.mhGbLastRead:uF1', '5'); }catch(e){ threw = e; }
@@ -360,7 +383,7 @@ async function judge(S){
       const st = mem(); st.setItem('tw.focusTodaySec', '600'); st.setItem('tw.advZ.v2', JSON.stringify({ slots: [{}, {}, {}], active: 1, bg: { color: '#123456' } }));
       const io = [];
       const spy = { getItem: (k) => { io.push('R ' + k); return st.getItem(k); }, setItem: (k, v) => { io.push('W ' + k); st.setItem(k, v); }, removeItem: (k) => { io.push('D ' + k); st.removeItem(k); } };
-      const store = load(S.STORE).createAccountStore({ storage: spy, getAccountCode: () => A1, isWriteLocked: () => false });
+      const store = load(S.STORE).createAccountStore({ storage: spy, getAccountCode: () => A1, isWriteLocked: () => false, notifyError: () => {} });
       const T = (() => { const w = {}; new Function('window', 'module', 'localStorage', S.TOTAL)(w, undefined, null); return w.TwFocusTotal; })();
       const total = T.createFocusTotal({ focusTotalStore: store });
       st.setItem('tw.focusTodayDate', '2026-11-13');
@@ -457,7 +480,7 @@ async function judge(S){
     /* 실물 json-store.js 를 계정 칸 위에 얹어 굴린다 — 닫힘 · 열림 · 다른 계정 */
     let J = null;
     try{ const w = {}; new Function('window', 'module', S.JSONSTORE)(w, undefined); J = w.TwJsonStore; }catch(_){}
-    const st2 = mem(); const code2 = { v: A }; const closed = M.createAccountStore({ storage: st2, getAccountCode: () => code2.v, isWriteLocked: () => false });
+    const st2 = mem(); const code2 = { v: A }; const closed = M.createAccountStore({ storage: st2, getAccountCode: () => code2.v, isWriteLocked: () => false, notifyError: () => {} });
     const w0 = console.warn; console.warn = () => {};
     const js = J.createJsonStore({ storage: () => closed.asStorage() });
     const rd0 = js.load('tw.animalPresets', {}), wr0 = js.save('tw.animalPresets', { 1: { name: 'x' } });
@@ -479,7 +502,7 @@ async function judge(S){
     const mkBoot = (code) => {
       const st = mem(); st.setItem('tw.focusTodaySec', '7777'); st.setItem('tw.advZ.v2', '{"a":1}');
       const M = load(S.STORE);
-      const store = M.createAccountStore({ storage: st, getAccountCode: () => code, isWriteLocked: () => false });
+      const store = M.createAccountStore({ storage: st, getAccountCode: () => code, isWriteLocked: () => false, notifyError: () => {} });
       if(line) new Function('accountStoreMod', 'return ' + line.trim().replace(/^migrateLegacy: /, '').replace(/,$/, ''))(store)(code);
       if(code){ const w0 = console.warn; console.warn = () => {}; store.open(code); console.warn = w0; }   // app-boot 가 옮긴 직후 여는 것까지
       return { st, store };
@@ -536,6 +559,9 @@ await judge(SRC0);
 
 say('── 8. mutation test');
 const BREAKS = [
+  ['STORE', "if(!writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }", "", 'PC 쓰기 실패를 알리지 않음'],
+  ['STORE', "if(!writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }", "notifyError('E-SYS-10', e);", '이어지는 실패마다 알림'],
+  ['STORE', "function wrote(){ writeFailing = false; return true; }", "function wrote(){ return true; }", '다시 써져도 알림이 안 풀림'],
   ['APP', "  migrateLegacy: (code)=>accountStoreMod.migrateLegacy(code),\n", "  migrateLegacy: (code)=>{},\n", '부팅 때 옛 값을 안 옮김'],
   ['ACC', "  if(uid) accountLegacyStore.migrateLegacy(uid);\n", "", '로그아웃이 옛 값을 안 옮김'],
   ['ACC', "  if(uid) accountLegacyStore.migrateLegacy(uid);\n  if(uid){\n    const fl = await _acctFlushToServer();", "  if(uid){\n    const fl = await _acctFlushToServer();\n    accountLegacyStore.migrateLegacy(uid);", '로그아웃이 올린 뒤에 옮김(순서 뒤집기)'],
@@ -574,16 +600,16 @@ const BREAKS = [
   ['STORE', "  'tw.focusTodaySec', 'tw.focusTodayDate', 'tw.advZ.v2', 'tw.advZ.v1',\n", "  'tw.focusTotalSec', 'tw.focusSyncedSec', 'tw.focusTodaySec', 'tw.focusTodayDate', 'tw.advZ.v2', 'tw.advZ.v1',\n", '걷은 옛 누적 키가 표에 되살아남'],
   ['TOTAL', "_day = _normDay(focusTotalStore.get(FOCUS_TODAY_DATE_KEY));", "_day = _normDay(localStorage.getItem(FOCUS_TODAY_DATE_KEY));", '오늘치를 다시 PC 칸에서 읽음'],
   ['TOTAL', "focusTotalStore.set(k, v);", "localStorage.setItem(k, v);", '누적 모듈이 PC 칸에 씀'],
-  ['MHD', "  try{ advStore.set(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", "  try{ localStorage.setItem(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", '바탕화면이 PC 칸에 저장'],
+  ['MHD', "  advStore.set(ADV_KEY, JSON.stringify(ADV));\n}", "  try{ localStorage.setItem(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", '바탕화면이 PC 칸에 저장'],
   ['STORE', "if(!cell || closedFor(key) || isWriteLocked()) return false;\n    try{ storage.setItem", "if(!cell || closedFor(key)) return false;\n    try{ storage.setItem", '놓은 틈에도 set 이 통과'],
   ['STORE', "if(!cell || closedFor(key) || isWriteLocked()) return false;\n    try{ storage.setItem", "if(!cell || isWriteLocked()) return false;\n    try{ storage.setItem", '닫힌 동안에도 set 이 통과'],
   ['STORE', "    if(!cell || closedFor(key)) return null;", "    if(!cell) return null;", '닫힌 동안에도 get 이 통과'],
   ['STORE', "if(!validCode(code) || code !== getAccountCode()){", "if(!validCode(code)){", '다른 코드로도 열림'],
-  ['MHD', "  try{ advStore.set(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", "  try{ localStorage.setItem(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", '바탕화면 저장이 PC 칸(동작 판정)'],
+  ['MHD', "  advStore.set(ADV_KEY, JSON.stringify(ADV));\n}", "  try{ localStorage.setItem(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", '바탕화면 저장이 PC 칸(동작 판정)'],
   ['TOTAL', "  if(!_focusTotalStarted) return _focusTodaySec;   // 계정 칸이", "  // ", '오늘치 롤오버가 확인 전에도 계정 칸을 읽고 씀'],
   ['LEVEL', "  if(!_focusTotalStarted()) return;   // 계정 확인 전", "  // ", '쌓기가 확인 전에도 돎'],
   ['MHD', "const ADV = advDefault();", "const ADV = advLoad();", '바탕화면을 만들 때 읽음'],
-  ['MHD', "  if(!advStarted) return;\n  try{ advStore", "  try{ advStore", '시작 전에도 advSave'],
+  ['MHD', "  if(!advStarted) return;\n  advStore", "  advStore", '시작 전에도 advSave'],
   ['SHARE', "function startFocusShare(){\n  _focusShowPush(true);", "function startFocusShare(){\n  ", '오늘 기록 전시 첫 보내기가 시작에서 빠짐'],
   ['SHARE', "(function bindFocusShow(){", "_focusShowPush(true);\n(function bindFocusShow(){", '오늘 기록 전시 첫 보내기가 만들 때 나감'],
   ['STORE', "    if(opened !== null && opened === getAccountCode()) return false;", "    return false;", '열림 장치를 끔(늘 열림)'],

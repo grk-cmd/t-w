@@ -65,7 +65,7 @@ function _everUnlocked(){ return _everOn; }
 function _unlockOk(){
   const lv = myLevel();
   if(lv != null && UNLOCK_LEVEL != null && lv >= UNLOCK_LEVEL){   // 내 레벨 · 해금 레벨 둘 다 서버 값일 때만 — 하나라도 모르면 영구 표시(EVER_KEY)를 남기지 않는다
-    if(!_everOn){ _everOn=true; if(_localLoaded){ try{ accountStoreMod.set(EVER_KEY,'1'); }catch(_){} } }   // 조건 만족 시점에 표시를 남김(계정 칸이 열린 뒤에만 적는다)
+    if(!_everOn){ _everOn=true; if(_localLoaded){ accountStoreMod.set(EVER_KEY,'1'); } }   // 조건 만족 시점에 표시를 남김(계정 칸이 열린 뒤에만 적는다)
     return true;
   }
   return admin() || _cheatUnlocked() || _everUnlocked();
@@ -196,7 +196,7 @@ function initCard(){
         _cheatLastAt=now; _cheatCount++;
         if(_cheatCount >= CHEAT_CLICKS){
           _cheatCount=0;
-          _cheatOn=true; try{ accountStoreMod.set(CHEAT_KEY,'1'); }catch(_){}
+          _cheatOn=true; accountStoreMod.set(CHEAT_KEY,'1');
           initCard();   // 잠금 안내 문구 갱신
           toast('🔓 동물 캐릭터가 해금됐어요!');
           startNewAnimal();   // 이 경로도 '신규 생성' — 아래 정상 경로와 같은 한 벌
