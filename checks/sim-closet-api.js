@@ -59,6 +59,8 @@ await sec('── 1. 순수', () => {
       && M.trashOf({ trashId: 't', avatarId: 'a', reason: '?' }) === null && M.trashOf({}) === null, 'trashOf — 이유 둘 · 모르는 이유/빈 줄은 null');
   const f = M.failOf(apiErr('request', 'AVATAR_ITEM_NOT_USABLE', 409, [{ id: 'p1', reason: 'X' }, null]));
   chk(f.code === 'AVATAR_ITEM_NOT_USABLE' && f.items.length === 1 && M.failOf(null).code === '' && M.failOf(apiErr('unavailable')).items.length === 0, 'failOf — 서버 code · 걸린 물건 줄');
+  const inst = mk(mkAuthed(() => CLOSET)), e1 = apiErr('request', 'AVATAR_DEF_INVALID', 400, [{ field: 'f' }, 3]);
+  chk(typeof inst.failOf === 'function' && JSON.stringify(inst.failOf(e1)) === JSON.stringify(M.failOf(e1)), '인스턴스도 failOf 를 내놓는다(closet.js 가 closetApi 하나로 갈래를 가른다) — 순수 것과 같은 결과');
 });
 
 await sec('── 2. load', async () => {
@@ -160,6 +162,8 @@ await sec('── 5. mutation test', async () => {
   const q2 = mkAuthed(() => CLOSET), g4 = B4 && B4.createClosetApi({ authed: q2, newRequestId: () => 'r' });
   if(g4){ await g4.load(); await g4.move('a', 'BOX'); }
   chk(B4 && q2.calls[q2.calls.length - 1].opts.expectOwner !== 'uA', '주인 묶기를 빼면 빨강이 된다');
+  const B5 = broke('legacySync, reset, failOf };', 'legacySync, reset };');
+  chk(B5 && typeof B5.createClosetApi({ authed: mkAuthed(() => CLOSET), newRequestId: () => 'r' }).failOf !== 'function', '인스턴스에서 failOf 를 빼면 1절이 빨강이 된다');
 });
 
 say('');

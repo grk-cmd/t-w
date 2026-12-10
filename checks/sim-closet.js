@@ -19,6 +19,10 @@ const FILE = [__dirname, process.cwd()].flatMap(d => ['closet.js', 'parts/charac
   .map(p => path.join(d, p))).find(p => fs.existsSync(p));
 if(!FILE){ say('  ? 원본 못 찾음 — closet.js'); process.exit(2); }
 const SRC = fs.readFileSync(FILE, 'utf8');
+/* 가짜 api 의 failOf 는 진짜(closet-api.js 순수 failOf)를 쓴다 — 모양이 어긋나지 않게 */
+const API_FILE = ['closet-api.js', 'character/closet-api.js'].map(p => path.join(path.dirname(FILE), p)).find(p => fs.existsSync(p));
+if(!API_FILE){ say('  ? 원본 못 찾음 — closet-api.js'); process.exit(2); }
+const realFailOf = (() => { const c = { window: {}, Math, JSON, Object, Array, Number, String, Error, Promise, Date, isFinite, encodeURIComponent }; vm.createContext(c); vm.runInContext(fs.readFileSync(API_FILE, 'utf8'), c); return c.window.TwClosetApi.failOf; })();
 const APPTXT = (() => { const f = ['app.js', 'parts/app.js', 'app/parts/app.js', 'apps/desktop/app/parts/app.js'].flatMap(p => [path.dirname(FILE), process.cwd(), __dirname].map(d => path.join(d, p))).find(p => fs.existsSync(p)); return f ? fs.readFileSync(f, 'utf8') : ''; })();
 const flush = () => new Promise(r => setImmediate(r));
 const apiErr = (kind, code) => Object.assign(new Error(kind), { kind, code: code || '' });
@@ -44,7 +48,7 @@ function mkServer(opt){
   const closet = () => clone({ slots: srv.slots, avatars: srv.avatars, defs: Object.fromEntries(srv.slots.filter(Boolean).map(id => [id, srv.defs[id]])) });
   const maybeFail = (name) => { if(srv.fail[name]) throw srv.fail[name]; };
   srv.api = {
-    failOf: (e) => ({ code: (e && e.code) || '', items: (e && Array.isArray(e.items)) ? e.items : [], kind: (e && e.kind) || '' }),
+    failOf: realFailOf,
     load: async () => { srv.calls.push('load'); if(srv.loadHold) await srv.loadHold; maybeFail('load'); return closet(); },
     fetchOne: async (id) => { srv.calls.push('fetchOne:' + id); maybeFail('fetchOne'); const h = srv.avatars.find(a => a.avatarId === id); return { def: srv.defs[id], version: h.version, place: h.place }; },
     create: async (slot, def) => { srv.calls.push('create:' + slot); maybeFail('create'); const id = 'new' + slot; add(id, 'SLOT', slot, def, 1); return { avatarId: id, version: 1 }; },
@@ -294,7 +298,7 @@ await sec('── 3. 쓰기', async () => {
   e.srv.fail.update = Object.assign(apiErr('request', 'AVATAR_DEF_INVALID'), { items: [{ field: 'parts.hat', reason: 'unknown' }] }); e.edit(0, { skin: 'y' });
   e.warns = []; await e.runTimers();
   chk(e.errs.join() === 'E-CHAR-27', '서버가 def 를 받지 않으면(AVATAR_DEF_INVALID) E-CHAR-17 이 아니라 E-CHAR-27');
-  chk(e.warns.some(w => w.includes('AVATAR_DEF_INVALID') && w.includes('parts.hat')), '  서버가 준 items 가 진단 기록(경고 줄)에 같이 남는다');
+  chk(e.warns.some(w => w.includes('AVATAR_DEF_INVALID') && w.includes('parts.hat')), '  서버가 준 items 가 오류 기록(경고 줄)에 같이 남는다');
   ({ e, C } = await ready({ slots: ['a'] }));
   e.srv.fail.update = Object.assign(apiErr('request', 'AVATAR_DEF_INVALID'), { items: [{ field: 'x'.repeat(500) }] }); e.edit(0, { skin: 'y' });
   e.warns = []; await e.runTimers();
@@ -711,7 +715,7 @@ await sec('── 7. mutation test', async () => {
   S = broke("else if(code === 'AVATAR_DEF_INVALID') notifyError('E-CHAR-27', e);", "");
   chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.srv.fail.update = apiErr('request', 'AVATAR_DEF_INVALID'); e.edit(0, { skin: 'q' }); await e.runTimers(); return e.errs.join() !== 'E-CHAR-27'; }), 'def 거절 갈래를 빼면(E-CHAR-17 로 묶이면) 3절이 빨강이 된다');
   S = broke("e && (e.code || e.kind), itemsNote(e));", "e && (e.code || e.kind));");
-  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.srv.fail.update = Object.assign(apiErr('request', 'AVATAR_DEF_INVALID'), { items: [{ field: 'f1' }] }); e.edit(0, { skin: 'q' }); e.warns = []; await e.runTimers(); return !e.warns.some(w => w.includes('f1')); }), 'items 를 진단 기록에서 빼면 3절이 빨강이 된다');
+  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.srv.fail.update = Object.assign(apiErr('request', 'AVATAR_DEF_INVALID'), { items: [{ field: 'f1' }] }); e.edit(0, { skin: 'q' }); e.warns = []; await e.runTimers(); return !e.warns.some(w => w.includes('f1')); }), 'items 를 오류 기록에서 빼면 3절이 빨강이 된다');
   S = broke("setTimeout(() => { saveTimer = null; flushSlots(); }, SAVE_DEBOUNCE_MS)", "setTimeout(() => { saveTimer = null; flushSlots(); }, 0)");
   chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.edit(0, { skin: 'q' }); return e.timers.filter(Boolean)[0].ms !== 3000; }), '묶음 시간을 없애면 3절이 빨강이 된다');
 });
