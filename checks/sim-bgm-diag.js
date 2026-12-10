@@ -10,7 +10,7 @@ const path = require('path');
 const ROOT = fs.existsSync(path.join(__dirname, 'app')) ? __dirname : path.join(__dirname, '..');
 const P = (...a) => path.join(ROOT, ...a);
 const find = (rel) => fs.existsSync(P(rel)) ? P(rel) : path.join(__dirname, path.basename(rel));
-const need = ['app/parts/status/bgm-diag.js', 'main.js'];
+const need = ['app/parts/status/bgm-diag.js', 'main.js', 'preload.js', 'app/parts/app.js'];
 const SRC = {};
 for(const r of need){ const f = find(r); if(!fs.existsSync(f)){ console.log('  ? 원본 못 찾음 — ' + r); process.exit(2); } SRC[r] = fs.readFileSync(f, 'utf8'); }
 
@@ -151,7 +151,8 @@ function report(r){
 }
 
 /* 3. main.js 게이트 — 페이지에 넣는 글을 꺼내 가짜 유튜브 페이지에서 돌린다 */
-async function gateCheck(MAIN){
+async function gateCheck(MAIN, PRELOAD){
+  PRELOAD = PRELOAD || SRC['preload.js'];
   const r = {};
   const g0 = MAIN.indexOf('function bgmStartAdGate(){'), g1 = MAIN.indexOf('\n  }\n', g0);
   const gate = g0 > 0 ? MAIN.slice(g0, g1) : '';
@@ -282,6 +283,16 @@ async function gateCheck(MAIN){
     ap.emit('responsive'); await ap.tick(4);
     const rd = ap.sent[ap.sent.length - 1].d;
     r.responsive = rd.pageHungMs === 0 && rd.pageGone === 2;
+    /* 배선 — preload 실물의 getAudioDiag 가 묻는 채널이 main 이 받는 채널과 같은가 */
+    r.channel = false;
+    try{
+      let exposed = null; const invoked = [];
+      const fakeElectron = { contextBridge: { exposeInMainWorld: (k, v) => { if(k === 'companion') exposed = v; } },
+        ipcRenderer: { sendSync: () => 'prod', send(){}, on(){}, invoke: (ch) => { invoked.push(ch); return Promise.resolve(null); } } };
+      new Function('require', PRELOAD)((m) => m === 'electron' ? fakeElectron : {});
+      if(exposed && typeof exposed.getAudioDiag === 'function'){ await exposed.getAudioDiag(); }
+      r.channel = invoked.length === 1 && typeof ap.ipc.h[invoked[0]] === 'function';
+    }catch(err){ say('  · preload 를 못 돌림 — ' + err.message); }
     /* 앞 곡 때 보낸 확인의 답이 새 곡이 시작된 뒤에 와도 음소거를 풀지 않는다 */
     const late = await mkRig({ reply: 'hold', ticks: 1 });
     const n0 = late.held.length;
@@ -310,16 +321,27 @@ function gateReport(r){
   chk(r.stale, '앞 곡 때 보낸 확인의 답이 늦게 와도 새 곡의 음소거를 풀지 않는다');
   chk(r.appSend, '진단에 Rosetta · arch · 오디오 프로세스 종료 · 유튜브 창 응답 없음 · 종료가 실린다 · companion:audioDiag 는 앱 값만');
   chk(r.noRosetta, '  Rosetta 가 아니면 false');
+  chk(r.channel, '배선 — preload 의 getAudioDiag 가 묻는 채널을 main 이 받는다');
   chk(r.responsive, '  유튜브 창이 응답을 되찾으면 응답 없음 0 · 종료 횟수는 남는다');
 }
 
 const MOD = SRC['app/parts/status/bgm-diag.js'];
+/* 배선 — app.js 실물의 진단 줄 만드는 줄이 백색소음 상태를 함수로 넘기는가(빠지면 줄이 보일 때 던져서 진단 줄이 통째로 죽는다) */
+function appWire(APP){
+  const ln = APP.split('\n').find(x => x.includes('TwBgmDiag.createBgmDiag(')) || '';
+  let got = null;
+  try{ new Function('TwBgmDiag', 'window', 'noiseMod', ln)({ createBgmDiag: (d) => { got = d; } }, { companion: {} }, { audioState: () => 'running' }); }catch(_){}
+  return !!got && typeof got.noiseState === 'function' && got.noiseState() === 'running' && !!got.companion;
+}
 const R0 = load(MOD).M;
 (async () => {
 const R = await behave(MOD);
 report(R);
 const G = await gateCheck(SRC['main.js']);
 gateReport(G);
+
+say('── 4. 배선');
+chk(appWire(SRC['app/parts/app.js']), 'app.js 가 진단 줄에 companion · noiseState(백색소음 장치 상태)를 넘긴다');
 
 say('── 5. mutation test');
 {
@@ -351,6 +373,9 @@ say('── 5. mutation test');
   chk(g10.appSend === false, '유튜브 창 종료를 안 세면 3절이 빨강');
   const g11 = await gateCheck(M.replace("bgmView.webContents.on('responsive', () => { bgmPageHungSince = 0;", "bgmView.webContents.on('responsive', () => {"));
   chk(g11.responsive === false, '응답을 되찾아도 0 으로 안 되돌리면 3절이 빨강');
+  chk(!appWire(SRC['app/parts/app.js'].replace(', noiseState: ()=>noiseMod.audioState() })', ' })')), 'app.js 가 noiseState 를 안 넘기면 4절이 빨강');
+  const g12 = await gateCheck(M, SRC['preload.js'].replace("ipcRenderer.invoke('companion:audioDiag')", "ipcRenderer.invoke('companion:audioDiagX')"));
+  chk(g12.channel === false, 'preload 채널 이름이 main 과 다르면 3절(배선)이 빨강');
   const g8 = await gateCheck(M.replace("rosetta: app.runningUnderARM64Translation === true,", "rosetta: false,"));
   chk(g8.appSend === false, 'Rosetta 를 늘 false 로 보내면 3절이 빨강');
   const b6 = await broken("    companion.getAudioDiag().then(", "    Promise.resolve(null).then(");
