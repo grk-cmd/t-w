@@ -114,13 +114,8 @@ function _todayYMD(){ const t=_todayParts(); return `${t.y}-${_pad2(t.m)}-${_pad
 function _localYMD(ts){ const d=new Date(ts); return `${d.getFullYear()}-${_pad2(d.getMonth()+1)}-${_pad2(d.getDate())}`; }   // 이 기기 시간대의 날짜(_todayYMD 와 같은 셈)
 function _ymOf(y,m){ return `${y}-${_pad2(m)}`; }
 
-/* 날짜 문자열 두 개의 일수 차이 (b - a). 시간대 영향을 없애려고 UTC 기준으로 계산 */
-function _daysBetween(aYMD, bYMD){
-  const [ay,am,ad] = aYMD.split('-').map(Number);
-  const [by,bm,bd] = bYMD.split('-').map(Number);
-  const a = Date.UTC(ay, am-1, ad), b = Date.UTC(by, bm-1, bd);
-  return Math.round((b - a) / 86400000);
-}
+/* 날짜 문자열 두 개의 일수 차이 (b - a) — 기간 일정과 같은 한 벌(schedule-span.js · UTC) */
+const _daysBetween = schedSpan.diffDays;
 
 /* 보는 달 받기 — 달을 옮길 때마다 다시 받는다. 👀 관람 중이면 친구의 달력(서버가 공개한 일정만).
    quiet 는 서버가 «바뀌었다» 고 알려서 조용히 다시 받는 것 — 받는 동안 화면을 비우지 않고, 못 받아도 있던 값을 둔다. */
