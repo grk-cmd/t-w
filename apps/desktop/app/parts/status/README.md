@@ -42,7 +42,8 @@
 ## bgm-diag.js — 🔍 플레이리스트 소리 진단 줄
 
 - **책임**: «곡은 넘어가는데 소리만 없다» 를 설치본에서 가르는 한 줄(`#myPlDiag` — 음악 줄 아래). main.js 광고 게이트(`bgmStartAdGate`)가 음소거를 정할 때 본 값을 1초마다 `companion:bgmDiag` 로 보내 오면 그린다(페이지가 답을 안 해도 interval 에서 «답 없음 · 기다리는 확인 수» 를 보낸다). 읽기만 한다 — 음소거 · 음량은 게이트가 정한다.
-- **만드는 법**: `TwBgmDiag.createBgmDiag({ companion: window.companion })` — app.js 의 플레이리스트 만드는 줄 바로 아래. 밖에서 부르는 이름 없음.
+- **만드는 법**: `TwBgmDiag.createBgmDiag({ companion: window.companion, noiseState: ()=>noiseMod.audioState() })` — app.js 의 백색소음(`createNoise`) 만드는 줄 바로 아래(장치 상태를 읽어서 그 뒤). 밖에서 부르는 이름 없음.
+- **앱 전체 소리 칸**: 줄 끝에 «앱 x64(Rosetta) · 오디오 프로세스 종료 n회 · 백색소음 장치 running» 을 붙인다 — 플레이리스트와 백색소음이 같이 무음일 때 앱 전체(오디오 서비스 · Rosetta) 문제인지 가른다. main 값은 곡 진단에 실려 오고, 곡이 없으면 아이콘을 누를 때 `companion.getAudioDiag()`(`companion:audioDiag`)로 묻는다. 유튜브 창 렌더러의 응답 없음(`unresponsive`) · 종료(`render-process-gone`)도 곡 진단에 실리고, 응답 없음 2초 · 종료 1회부터 저절로 띄운다. 모르는 값은 «-».
 - **내보내는 것**: 순수 함수 `read(값)` · `suspect(값)`(이 값 하나가 이상한가) · `nextBadSince(since, 값, now)` · `held(since, now)`(5초 이어졌나) · `line(값)` · 기준 `HOLD_MS`(5초) · `PEEK_MS`(10초) · `FAIL_MIN`(8회) · `NO_REPLY_MS`(2초) — 검사가 돌린다.
 - **언제 보이나**: ① 광고가 아닌데 앱 음소거가 안 풀림 · 게이트 확인이 8번 잇달아 실패 · 페이지가 2초 넘게 답을 안 함 — 이 상태가 5초 이어질 때만 저절로(곡을 불러오는 짧은 순간에 번쩍이지 않게) ② 음량 아이콘(`#myPlVolIco`)을 누르면 10초 동안(다시 누르면 처음부터 · 저장 안 함).
 - **함정**: 곡이 닫히거나(`onBgmClosed`) 마이홈 BGM 이 창을 가져가면(`onBgmMode`) 값을 비운다 — 안 비우면 낡은 값이 남는다. «소리 신호 있음» 은 페이지가 소리를 내는가(`isCurrentlyAudible`)라 앱 음소거 중에도 있음일 수 있다. 글은 `textContent` 로만. 검사: `checks/sim-bgm-diag.js`.
@@ -98,6 +99,7 @@
 
 - **책임**: 예전엔 app.js 다음 `<script>` 로 실려 app.js 맨 위 이름을 그냥 불렀다. 지금은 `TwNoise.createNoise(deps)` 로 받는다 — app.js 보다 먼저 싣고(html), app.js 끝의 «화면 모듈 둘(M23)» 줄에서 INIT 뒤에 만든다.
 - **받는 deps**: 값 `officeModeMod` · `seats` · `hiddenSeatsMod` · `Presence` · 함수 둘(`findMySeat` · `seatState`).
+- **내놓는 것**: `audioState()` — 오디오 장치(AudioContext) 상태 · 첫 제스처 전에는 `null`. 소리 진단 줄(`bgm-diag.js`)이 읽는다. 15초 동안 아무것도 안 들리면 스스로 `suspended`(쉬는 중)로 두므로 그 값은 정상일 수 있다. 검사: `checks/sim-noise.js` 6절.
 - **함정**: 소리 자료(`noise-sounds.js`)를 이 모듈보다 먼저 싣는다. 검사: `checks/sim-global-deps.js`.
 ## playlist-like.js · playlist-like-api.js · playlist-like-ui.js — 👍 플레이리스트 «노래가 좋아요»
 - **책임**: 남의 플레이리스트(프리셋 하나)에 «노래가 좋아요 👍» 를 한 번 남긴다. 받는 사람(주인)만 그 프리셋의 👍 수를 본다 — 누가 눌렀는지는 안 보이고, 누르는 사람에게는 수가 안 보인다(사용자 결정).
