@@ -163,6 +163,16 @@ function canon(v){
   return v;
 }
 const sameGoal = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+/* 📋 규칙 수정 — 오늘 요일 줄만 지금 목표 그대로 두고 나머지 요일은 새 값으로. 오늘 판정에 쓰는 값만 잠그면 된다(B-1209-6).
+   «다음 날부터» 로 미루면 단계 마지막 날(일요일 · 금요일)의 수정은 다음 날이 다른 단계라 영영 들어가지 않는다. */
+function ruleKeepToday(cur, next, phKey, todayIdx0){
+  const rules = {};
+  PHASE[phKey].days.forEach((d, i) => {
+    const rows = i === todayIdx0 ? (cur.rules || {})[d] : (next.rules || {})[d];
+    if(rows && rows.length) rules[d] = rows.slice();
+  });
+  return { kind: 'RULE', rules };
+}
 
 /* 한 주의 단계 값 읽기 · 쓰기 이름 */
 const goalOfWeek = (w, ph) => (ph === 'wd' ? w.weekdayGoal : w.weekendGoal);
@@ -364,10 +374,10 @@ function createChalStore(deps){
     return enqueue(async (g) => {
       if(load !== 'ready' || !week) return { ok: false, reason: load };
       const w = week, d = draftOf(w);
-      mutate(d, w);
+      const extra = mutate(d, w) || {};
       const r = await api.saveChallenge(code, w.isoWeek, editBody(w.version, d));
       if(g !== gen) return { ok: false, reason: 'stale' };
-      if(r.status === 'ok'){ adopt(r.challenge); changed(); sendSoon(); return { ok: true }; }   // 목표를 낮춘 저장은 서버가 바로 판정하지 않는다 — 다음 쌓기가 판정
+      if(r.status === 'ok'){ adopt(r.challenge); changed(); sendSoon(); return Object.assign({ ok: true }, extra); }   // 목표를 낮춘 저장은 서버가 바로 판정하지 않는다 — 다음 쌓기가 판정
       if(r.status !== 'failed') return { ok: false, reason: 'stale' };
       const f = failOf(r.err);
       if(f.kind === KIND.CONFLICT){ await conflicted(g); return { ok: false, reason: 'conflict' }; }
@@ -380,12 +390,19 @@ function createChalStore(deps){
   const start = (ph, kind, cfg, auto) => put(ph, (d) => {
     setGoal(d, ph, serverGoal(kind, cfg, ph)); setSkipped(d, ph, false); setAuto(d, ph, auto === true); clearPending(d, ph);
   });
-  /* 수정 — 목표는 내일부터(다음 날 목표 · 서버가 그날 06:00 에 적용) · 자동은 바로. 지금 목표와 같으면 다음 날 목표를 지운다 */
+  /* 수정 — 자동은 바로. 📋 규칙 → 📋 규칙은 오늘 요일 줄만 그대로 두고 나머지 요일을 바로 바꾼다(when 'now').
+     그 밖(🎯 · 🔁 · 종류 바꿈)은 하루 전체가 한 값이라 내일부터(다음 날 목표 · 서버가 그날 06:00 에 적용 — when 'next'). 지금 목표와 같으면 다음 날 목표를 지운다 */
   const edit = (ph, kind, cfg, auto) => put(ph, (d, w) => {
-    const g = serverGoal(kind, cfg, ph);
+    const g = serverGoal(kind, cfg, ph), cur = goalOfWeek(w, ph);
     setAuto(d, ph, auto === true);
-    if(sameGoal(g, goalOfWeek(w, ph))) clearPending(d, ph);
-    else{ d.pendingGoal = g; d.pendingPhase = PHASE[ph].server; }
+    if(cur && cur.kind === 'RULE' && g.kind === 'RULE'){
+      setGoal(d, ph, ruleKeepToday(cur, g, ph, todayIdx(ph)));
+      clearPending(d, ph);
+      return { when: 'now' };
+    }
+    if(sameGoal(g, cur)){ clearPending(d, ph); return { when: 'same' }; }
+    d.pendingGoal = g; d.pendingPhase = PHASE[ph].server;
+    return { when: 'next' };
   });
   const setAutoNext = (ph, auto) => put(ph, (d) => { setAuto(d, ph, auto === true); });
   /* 포기 — 이번 주 그 단계를 쉰다(목표는 남겨 다음 주 자동 시작이 이어받는다) */
@@ -774,7 +791,7 @@ function createChalStore(deps){
 
 const api = {
   createChalStore, TODAY_KEY, TICK_MS, RULE_MAX, CELL, PHASE, FOCUS_APPS, isMobileKey,
-  phaseOf, dayIdx, dowOf, addDays, mondayOf, isoWeekOfDay, weekBefore, normDay, rangeLabel, ruleItems, uiGoal, serverGoal, sameGoal, cellsOf, clampInt,
+  phaseOf, dayIdx, dowOf, addDays, mondayOf, isoWeekOfDay, weekBefore, normDay, rangeLabel, ruleItems, uiGoal, serverGoal, sameGoal, ruleKeepToday, cellsOf, clampInt,
 };
 if(typeof window !== 'undefined') window.TwChalStore = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;

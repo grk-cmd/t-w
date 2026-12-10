@@ -198,6 +198,23 @@ async function judge(S){
   chk(W.puts[2].body.pendingGoal.hours === 3 && W.puts[2].body.pendingPhase === 'WEEKDAY' && W.puts[2].body.weekdayGoal.hours === 1, '수정 → 다음 날 목표(pendingGoal · pendingPhase WEEKDAY) · 지금 목표는 그대로');
   await W.ok(W.puts[2], okW(week({ version: 3, pendingGoal: { kind: 'FOCUS', hours: 3, app: 'win:b.exe', label: 'b' }, pendingPhase: 'WEEKDAY', pendingFrom: '2026-11-14' }))); await pe;
   chk(W.mod.view().pending && W.mod.view().pending.cfg.hours === 3, '  받은 한 벌에 다음 날 목표가 보인다');
+  // 📋 규칙 수정 — 오늘 요일 줄만 그대로 두고 나머지 요일은 바로(B-1209-6: 일요일 수정이 다음 날 = 월요일(평일) 목표로 가서 주말 토요일이 영영 비었다)
+  {
+    const W2 = world(S); W2.day = today('2026-11-15', '2026-W46', ENDS + 2 * 86400000); W2.now = ENDS + 86400000 + 1000; W2.start();
+    const RULE = { kind: 'RULE', rules: { SUNDAY: ['a'] } };
+    await W2.ok(W2.gets[0], week({ weekendGoal: RULE, weekendStartedOn: '2026-11-15', today: today('2026-11-15', '2026-W46', ENDS + 2 * 86400000) }));
+    const pr = W2.mod.edit('we', 'rule', { rules: [['토1', '토2'], ['바뀜']] }, true); await flush();
+    const b = W2.puts[0] && W2.puts[0].body;
+    chk(b && JSON.stringify(b.weekendGoal) === JSON.stringify({ kind: 'RULE', rules: { SATURDAY: ['토1', '토2'], SUNDAY: ['a'] } }) && !b.pendingGoal && b.autoNextWeekend === true, '★ 일요일 📋 수정 → 토요일 줄은 바로 목표에 · 오늘(일) 줄은 지금 것 그대로 · 다음 날 목표 없음(B-1209-6)');
+    await W2.ok(W2.puts[0], okW(week({ version: 2, weekendGoal: b.weekendGoal, today: today('2026-11-15', '2026-W46', ENDS + 2 * 86400000) })));
+    const rr = await pr;
+    chk(rr.ok && rr.when === 'now', '  답에 when now — 화면이 «바로 적용» 을 안내한다');
+    const pf = W2.mod.edit('we', 'focus', { key: 'win:a.exe', label: 'a', hours: 2 }, true); await flush();
+    chk(W2.puts[1].body.pendingGoal && W2.puts[1].body.pendingGoal.kind === 'FOCUS' && W2.puts[1].body.weekendGoal.kind === 'RULE', '  종류를 바꾸는 수정(📋 → 🎯)은 지금처럼 다음 날 목표');
+    await W2.ok(W2.puts[1], okW(week({ version: 3, weekendGoal: b.weekendGoal, today: today('2026-11-15', '2026-W46', ENDS + 2 * 86400000) })));
+    chk((await pf).when === 'next', '  답에 when next');
+    chk(JSON.stringify(S.P.ruleKeepToday({ kind: 'RULE', rules: { SATURDAY: ['x'] } }, { kind: 'RULE', rules: { SUNDAY: ['y'] } }, 'we', 0)) === JSON.stringify({ kind: 'RULE', rules: { SATURDAY: ['x'], SUNDAY: ['y'] } }), '  ruleKeepToday — 오늘(토) 줄은 지금 것 · 빈 요일은 뺀다');
+  }
   const pg = W.mod.giveUp('wd'); await flush();
   chk(W.puts[3].body.skippedWeekday === true && W.puts[3].body.pendingGoal === null && W.puts[3].body.weekdayGoal !== null, '포기 → 이번 단계 쉬기(목표는 남긴다 — 다음 주 자동 시작이 이어받는다) · 다음 날 목표는 지운다');
   await W.ok(W.puts[3], okW(week({ version: 4, skippedWeekday: true }))); await pg;
@@ -558,6 +575,8 @@ async function judge(S){
 
   say('── 9. mutation test');
   const BREAKS = [
+    ["if(cur && cur.kind === 'RULE' && g.kind === 'RULE'){", "if(false){", '📋 규칙 수정을 다시 다음 날 목표로 미룸(B-1209-6)'],
+    ["const rows = i === todayIdx0 ? (cur.rules || {})[d] : (next.rules || {})[d];", "const rows = (next.rules || {})[d];", '📋 수정이 오늘 요일 줄까지 바꿈'],
     ["if(prev.iso !== weekBefore(week.isoWeek) || prev.load === 'idle') loadPrev(true);", "loadPrev(true);", '못 받은 지난 주를 그릴 때마다 다시 받음(P3)'],
     ["if(w.version < week.version) return false;", "", '옛 판의 늦은 답을 막지 않음'],
     ["lane = p.then(() => {}, (e) => { console.warn('[달성표] 쓰기 줄 오류', e); });", "lane = Promise.resolve();", '쓰기 줄을 끊음(겹침)'],

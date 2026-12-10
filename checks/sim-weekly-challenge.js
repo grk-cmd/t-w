@@ -200,9 +200,16 @@ await sec('── 4. 누름 → store', async () => {
   e = mkEnv({ view: runView({ auto: false }) }); W = e.mk(); W.open(true);
   e.els.chalEditBtn.click();
   chk(e.els.chalSetup.style.display === 'block' && e.els.chalStartBtn.textContent === '저장', '[수정] → 설정 화면(저장)');
+  e.results.edit = { ok: true, when: 'next' };
   e.els.chalStartBtn.click(); await flush();
   const ed = e.calls.find(c => c[0] === 'edit');
-  chk(ed && ed[2] === 'focus' && ed[3].hours === 4 && /내일부터/.test(e.toasts.join()), '  [저장] → store.edit · «내일부터 적용» 안내');
+  chk(ed && ed[2] === 'focus' && ed[3].hours === 4 && /내일부터 적용/.test(e.toasts.join()), '  [저장] → store.edit · 다음 날 목표면(when next) «내일부터 적용» 안내');
+  e = mkEnv({ view: runView({ auto: false }) }); W = e.mk(); W.open(true); e.els.chalEditBtn.click();
+  e.results.edit = { ok: true, when: 'now' }; e.els.chalStartBtn.click(); await flush();
+  chk(/바꾼 요일은 바로 적용됐어요/.test(e.toasts.join()) && !/내일부터 적용돼요/.test(e.toasts.join()), '  바로 적용(when now · 📋 규칙)이면 «바꾼 요일은 바로 적용됐어요» — «내일부터» 가 아니다(B-1209-6)');
+  e = mkEnv({ view: runView({ auto: false }) }); W = e.mk(); W.open(true); e.els.chalEditBtn.click();
+  e.results.edit = { ok: true, when: 'same' }; e.els.chalStartBtn.click(); await flush();
+  chk(!/적용/.test(e.toasts.join()), '  목표가 그대로면(when same) 적용 안내 없음');
   e = mkEnv({ view: runView({ pending: { kind: 'focus', cfg: { key: 'win:x.exe', label: 'X', hours: 7 } } }) }); W = e.mk(); W.open(true); e.els.chalEditBtn.click();
   chk(e.els.chalFocusHours.value === '7', '  고칠 때는 걸려 있는 다음 날 목표부터 보여 준다');
   e = mkEnv({ view: runView() }); W = e.mk(); W.open(true);
@@ -352,6 +359,7 @@ await sec('── 8. mutation test', async () => {
     foreign: async (src) => { const e = mkEnv({ src, view: runView() }); const W = e.mk(); W.setKeyPlatform('mac'); W.focusTick({ key: 'win:chrome.exe' }, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
     desktop: async (src) => { const e = mkEnv({ src, view: runView() }); const W = e.mk(); W.focusTick({ key: 'win:chrome.exe', desktop: true }, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
     keep: async (src) => { const e = mkEnv({ src, view: { active: false, goal: null, cells: [] } }); e.mk().open(true); e.els.chalKindRepeat.click(); e.els.chalRepeatText.value = 'a'; e.els.chalRepeatText.fire('input'); e.results.start = { ok: false, reason: 'failed' }; e.els.chalStartBtn.click(); await flush(); return e.els.chalSetup.style.display === 'block'; },
+    now: async (src) => { const e = mkEnv({ src, view: runView({ auto: false }) }); e.mk().open(true); e.els.chalEditBtn.click(); e.results.edit = { ok: true, when: 'now' }; e.els.chalStartBtn.click(); await flush(); return /바꾼 요일은 바로 적용됐어요/.test(e.toasts.join()); },
     notReady: async (src) => { const e = mkEnv({ src, view: { load: 'failed', phase: null } }); e.mk().open(true); return e.els.chalRun.style.display === 'none' && e.els.chalState.style.display === 'block'; },
     allNoMobile: async (src) => { const e = mkEnv({ src, view: runView({ goal: { kind: 'focus', cfg: { all: true, keys: [] } } }), mob: { linked: true, app: 'P', counting: true } }); e.mk().focusTick(null, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
     allReg: async (src) => { const e = mkEnv({ src, view: runView({ goal: { kind: 'focus', cfg: { all: true, keys: [] } } }) }); e.mk().focusTick({ key: 'win:x.exe', isFocusedAppRegistered: false }, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
@@ -375,7 +383,8 @@ await sec('── 8. mutation test', async () => {
     ['allPick', "if(!app || !app.key || (c.all && !isMobileKey(app.key))) return true;", "if(!app || !app.key) return true;", '전체일 때 PC 줄이 바뀜'],
     ['cap', "else if(used >= FOCUS_APPS.APPS_MAX) return false;", "", '상한 없이 더함'],
     ['capAll', "const used = c.all ? restorePc + picks.filter(p => isMobileKey(p.key)).length : picks.length;", "const used = c.all ? 0 : picks.length;", '전체일 때 되돌릴 PC 앱 수를 안 봄'],
-    ['keep', "    if(r.ok){\n      /* [수정]은", "    if(true){\n      /* [수정]은", '저장 실패에도 초안을 닫음'],
+    ['keep', "    if(r.ok){\n      /* 오늘 판정에", "    if(true){\n      /* 오늘 판정에", '저장 실패에도 초안을 닫음'],
+    ['now', "r.when === 'now') toast(", "r.when === 'zz') toast(", '바로 적용 안내를 안 띄움(B-1209-6)'],
     ['notReady', "const notReady = v.load !== 'ready' || !v.phase;", "const notReady = false;", '받기 전에도 서랍을 그림'],
     ['giveup', "[{a:'ok',t:'포기하기'},{a:'no',t:'취소',ghost:true}]).then(async a=>{\n      if(a !== 'ok') return;", "[{a:'ok',t:'포기하기'},{a:'no',t:'취소',ghost:true}]).then(async a=>{", '포기를 묻지 않고 보냄'],
   ];

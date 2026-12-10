@@ -741,8 +741,9 @@ function _chalRenderRuleList(){
     try{ r = _chalDraft.editing ? await store.edit(_chalDraft.phase, k, c, _chalDraft.auto) : await store.start(_chalDraft.phase, k, c, _chalDraft.auto); }
     finally{ _chalBusy = false; if(btn) btn.disabled = false; }
     if(r.ok){
-      /* [수정]은 다음 날 것부터 적용한다(서버가 그날 06:00 에 바꾼다). 오늘 판정에 쓰는 값을 그 자리에서 바꾸면 이미 지난 시간의 기준이 뒤바뀐다. */
-      if(_chalDraft && _chalDraft.editing){ try{ toast('수정한 내용은 내일부터 적용돼요'); }catch(_){} }
+      /* 오늘 판정에 쓰는 값은 그 자리에서 바꾸지 않는다 — 📋 규칙은 오늘 요일만 그대로 두고 나머지를 바로(when 'now'), 🎯 · 🔁 는 하루 전체라 내일부터(chal-store edit) */
+      if(_chalDraft && _chalDraft.editing && r.when === 'now') toast('바꾼 요일은 바로 적용됐어요. 오늘 요일은 내일부터 바꿀 수 있어요');
+      else if(_chalDraft && _chalDraft.editing && r.when === 'next') toast('수정한 내용은 내일부터 적용돼요');
       _chalDraft = null;
     }else{
       if(r.reason === 'dayChanged' || r.reason === 'conflict') _chalDraft = null;   // 오늘이 달라졌거나 서버 값으로 바뀌었다 — 초안은 더 맞지 않는다

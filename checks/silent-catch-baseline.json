@@ -1,6 +1,6 @@
 {
  "note": "sim-silent-catch.js 기준선 — 파일별 «deps 에서 받은 이름을 부르고 오류를 버리는 catch» 개수. 줄기만 한다: 고쳤으면 같은 PR 에서 --write-baseline 으로 내리고, 새로 넣지 말 것(실패는 TwErrorCodes.notify · 진단 기록으로).",
- "total": 388,
+ "total": 387,
  "counts": {
   "account/account.js": 5,
   "account/device-lost.js": 1,
@@ -58,7 +58,7 @@
   "focus/focus-share.js": 1,
   "focus/gamepad-activity.js": 3,
   "focus/pomodoro.js": 13,
-  "focus/weekly-challenge.js": 12,
+  "focus/weekly-challenge.js": 11,
   "friends/friend-requests-api.js": 1,
   "launcher/app-boot.js": 2,
   "launcher/app-mode.js": 4,
