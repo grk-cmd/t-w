@@ -505,8 +505,12 @@ async function judge(S){
     chk(H.friends.A.favorite === true && H.favs.length === 2, '  답이 온 뒤엔 다시 누를 수 있다');
     const F = mk({ favFail: 'SOCIAL_NOT_FRIEND' }); F.start(); await flush(); F.last().ok({ A: { addedAt: 1, favorite: false } }); await flush();
     chk((await F.mod.setFavorite('A', true)) === false && F.errs.join() === 'E-FR-08' && F.friends.A.favorite === false, '실패 — E-FR-08 · 칸은 그대로(켜진 척 안 함)');
+    await F.mod.setFavorite('A', true);
+    chk(F.favs.length === 2 && F.errs.length === 2, '  실패한 뒤엔 다시 누를 수 있다(요청이 또 나간다 · 다시 알린다)');
     const O = mk({ favFail: 'OWNER_CHANGED' }); O.start(); await flush(); O.last().ok({ A: { addedAt: 1 } }); await flush();
     chk((await O.mod.setFavorite('A', true)) === false && O.errs.length === 0, '  계정이 바뀌는 틈(OWNER_CHANGED)은 조용히 버린다');
+    const N = mk({ favFail: 'NOT_RECEIVED' }); N.start(); await flush(); N.last().ok({ A: { addedAt: 1 } }); await flush();
+    chk((await N.mod.setFavorite('A', true)) === false && N.errs.length === 0, '  읽기 전 쓰기(NOT_RECEIVED)도 조용히 버린다');
     const S2 = mk({ favHold: true }); S2.start(); await flush(); S2.last().ok({ A: { addedAt: 1, favorite: false } }); await flush();
     const p3 = S2.mod.setFavorite('A', true); await flush(); S2.mod.stop(); S2.favHeld[0].res(true);
     chk((await p3) === false, '  멈춘(로그아웃) 뒤 늦은 답은 버린다');
@@ -624,6 +628,8 @@ const BREAKS = [
   ['FS', "_details = _keepKnown(v || {});", "_details = v || {};", '다시 받은 목록이 새 친구 이름을 지움'],
   ['FS', "  if(!fid || !_myId || !(fid in _ids) || _favBusy[fid]) return Promise.resolve(false);", "  if(!fid || !_myId || !(fid in _ids)) return Promise.resolve(false);", '⭐ 보내는 중에 또 보냄'],
   ['FS', "      if(!(e && FAV_STALE.indexOf(e.code) >= 0)) notifyError('E-FR-08', e);", "", '⭐ 실패를 안 알림'],
+  ['FS', "      delete _favBusy[fid];\n      if(!(e && FAV_STALE", "      if(!(e && FAV_STALE", '⭐ 실패한 친구는 다시 못 누름'],
+  ['FS', "const FAV_STALE = ['OWNER_CHANGED', 'NOT_RECEIVED'];", "const FAV_STALE = ['OWNER_CHANGED'];", '⭐ 읽기 전 쓰기를 오류로 알림'],
   ['FS', "      _ids = Object.assign({}, _ids, { [fid]: Object.assign({}, _ids[fid], { favorite: v }) });\n      _emit();", "      _emit();", '⭐ 저장한 값을 목록에 안 얹음'],
   ['APP', "  TwNetReady.whenNetReady(()=>cb());   // 준비 키(need)를 주지 않는다", "  setTimeout(()=>_waitForFirebaseAPI(cb), 500);", '예전 폴링으로 되돌림'],
   ['NET', "  window.addEventListener(NET_READY_EVENT, cb, { once:true });", "  window.addEventListener(NET_READY_EVENT, cb, { once:false });", 'once 를 뺌'],
