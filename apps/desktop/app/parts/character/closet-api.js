@@ -13,6 +13,7 @@
      trashPage({ cursor, limit }) → Promise<{ items:[휴지통 줄], nextCursor }>      restore(trashId) → Promise<{ avatarId, closet|null }>
      legacySync(items) → Promise<옷장>(첫 실행 1회 — 서버가 이미 받았으면 AVATAR_LEGACY_SYNC_DONE)
      reset() — 읽은 주인 기억을 비운다(계정을 놓을 때)
+     failOf(err) — 순수 failOf 그대로(부르는 쪽이 deps 하나로 갈래를 가르게)
    }
      머리 = { avatarId, place:'SLOT'|'BOX', slot:0~4|null, version, thumbUrl, faceUrl, updatedAt(ms), legacyCid }
      순수: headOf · closetOf · trashOf · failOf(err) → { code, items } · PATHS · LIMITS (TwClosetApi 위)
@@ -160,7 +161,7 @@ function createClosetApi(deps){
   }
   function reset(){ owner = null; }
 
-  return { load, fetchOne, create, update, move, trash, trashPage, restore, legacySync, reset };
+  return { load, fetchOne, create, update, move, trash, trashPage, restore, legacySync, reset, failOf };
 }
 
 const api = { createClosetApi, headOf, closetOf, trashOf, failOf, PATHS, LIMITS, PLACE, LOAD_TIMEOUT_MS, WRITE_TIMEOUT_MS };
