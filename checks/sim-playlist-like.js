@@ -106,6 +106,8 @@ async function judge(src){
     /* 서버가 SELF 로 답해도 self(앱이 친구 코드를 몰라 내 것을 못 가렸을 때) */
     const pz = P.createPlaylistLikeApi({ authed: { post: async () => { throw apiErr(400, 'PLAYLIST_LIKE_SELF'); }, get: async () => ({}) }, presetKey: L.presetKey, warn: () => {} });
     r.selfServer = (await pz.like(O, 0, A)).reason === 'self';
+    const pf = P.createPlaylistLikeApi({ authed: { post: async () => { throw apiErr(403, 'PLAYLIST_FRIENDS_ONLY'); }, get: async () => ({}) }, presetKey: L.presetKey, warn: () => {} });
+    r.friendsOnly = (await pf.like(O, 0, A)).reason === 'fail';   // 친구 공개만 · 🔒 — 서버가 거절 → 실패 안내(E-SYS-04)
     /* 실패 · 모양이 틀림 — 못 읽음(null)이지 0 · false 가 아니다 */
     S.down = true; const nw = warns.length;
     r.fail = (await pa.read(O, 0, A)) === null && (await po.read(O, 0, O)) === null && (await pa.like(B, 0, A)).reason === 'fail' && warns.length === nw + 3;
@@ -177,6 +179,7 @@ async function judge(src){
   chk(R.perPreset, '  다른 사람은 같은 프리셋에 · 나는 다른 프리셋에 또 누를 수 있다');
   chk(R.self, '  내 것 · 범위 밖 · 주인 없음은 요청 0(self · fail)');
   chk(R.selfServer, '  서버가 400 PLAYLIST_LIKE_SELF 로 답해도 self');
+  chk(R.friendsOnly, '  서버가 403 PLAYLIST_FRIENDS_ONLY 로 거절하면 fail(실패 안내)');
   chk(R.readBack, '  읽기 — 주인은 GET /v2/me/playlist 의 likes · 남은 POST /v2/playlists/query 의 likedByMe(수 없음)');
   chk(R.fail, '  서버 오류는 던지지 않고 null · fail · 진단 로그');
   chk(R.shape, '  likes · likedByMe 가 없거나 모양이 틀리면 못 읽음(null) — 0 · false 로 바꾸지 않는다');
@@ -203,6 +206,7 @@ async function judge(src){
   await brk('프리셋 번호에서 빈 값 거르기를 빼면', { mod: SRC.mod.replace("  if(idx === null || idx === undefined || idx === '') return null;", '') }, x => x.key);
   await brk('409 ALREADY 를 fail 로 읽으면', { api: SRC.api.replace("if(e && e.code === ALREADY_CODE) return { ok: false, reason: 'already' };", '') }, x => x.once);
   await brk('내 것을 앱에서 안 거르면(요청이 나간다)', { api: SRC.api.replace("if(owner === me) return { ok: false, reason: 'self' };", '') }, x => x.self);
+  await brk('읽기에서 내 코드 없음 거르기를 빼면', { api: SRC.api.replace('    if(!owner || !me || key === null) return null;', '    if(!owner || key === null) return null;') }, x => x.shape);
   await brk('setNo 를 글자로 보내면', { api: SRC.api.replace('setNo: Number(key)', 'setNo: key') }, x => x.like);
   await brk('남의 것 읽기를 옛 경로(GET /v2/playlists/{코드})로 하면', { api: SRC.api.replace("query: '/v2/playlists/query',", "query: '/v2/playlists/' + 'x',") }, x => x.readBack);
   await brk('likes 가 없을 때 0 으로 그리면', { api: SRC.api.replace("if(!isObj(d) || !Array.isArray(d.likes)) return undefined;", "if(!isObj(d) || !Array.isArray(d.likes)) return 0;") }, x => x.shape);
