@@ -1,6 +1,6 @@
 /* sim-schedule-span.js — 📅 기간 일정 셈 · 달력 바 나누기(schedule-span.js)
    실행:  node sim-schedule-span.js   (러너 스테이징 또는 저장소 루트에서)
-   ★ 왜 이 검사가 있는가 — 달력 바 · 일정 더하기 · 목록 글이 같은 셈을 쓴다. 한 주 줄에 바는 두 줄까지 · 넘치면 날짜마다 «+n»(사용자 결정 12-10).
+   ★ 왜 이 검사가 있는가 — 달력 바 · 일정 더하기 · 목록 글이 같은 셈을 쓴다. 한 주 줄에 바는 두 줄까지 · 넘치면 날짜마다 «+n». 서버 일정 읽기(schedule-api)와 스케줄러가 «걸친 날» · 날마다 얹는 칸 모양도 여기서 같이 쓴다.
    ・1절: 순수 함수 입력 → 출력 · 경계값(달 · 해 넘김 · 윤년 · 같은 날 · 거꾸로 · 빈 값)
    ・2절: mutation test */
 'use strict';
@@ -27,6 +27,14 @@ function judge(mod){
       && !S.isSpan(S_('a', '2026-11-05', '2026-11-01')) && !S.isSpan(S_('a', '2026-11-01', '11/2')) && !S.isSpan(null);
     r.range = J(S.rangeOf('2026-11-09', '2026-11-05')) === J({ date: '2026-11-05', endDate: '2026-11-09' })
       && J(S.rangeOf('2026-11-05', '2026-11-05')) === J({ date: '2026-11-05', endDate: null }) && S.rangeOf('', '2026-11-05') === null && S.rangeOf('2026-11-05', undefined) === null;
+    r.isDate = S.isDate('2026-11-01') && !S.isDate('2026-11-1') && !S.isDate('') && !S.isDate(null) && !S.isDate(20261101);
+    const one = S_('o', '2026-11-03', null), sp = S_('s', '2026-10-30', '2026-11-02'), lp = S_('l', '2024-02-27', '2024-03-02'), yr = S_('y', '2026-12-30', '2027-01-02');
+    r.days = J(S.daysIn(one, '2026-11')) === J(['03']) && J(S.daysIn(one, '2026-12')) === '[]'
+      && J(S.daysIn(sp, '2026-10')) === J(['30', '31']) && J(S.daysIn(sp, '2026-11')) === J(['01', '02']) && J(S.daysIn(sp, '2026-09')) === '[]'
+      && J(S.daysIn(lp, '2024-02')) === J(['27', '28', '29']) && J(S.daysIn(yr, '2027-01')) === J(['01', '02'])
+      && J(S.daysIn(S_('w', '2026-11-05', '2026-11-01'), '2026-11')) === J(['05']) && S.daysIn(S_('m', '2026-10-01', '2026-12-31'), '2026-11').length === 30;
+    r.entry = J(S.dayEntry({ id: 'x', text: 't', public: true, ts: 5, version: 2, date: '2026-11-01', endDate: '2026-11-03' })) === J({ text: 't', public: true, ts: 5, version: 2, date: '2026-11-01', endDate: '2026-11-03' })
+      && S.dayEntry({ text: 't', date: '2026-11-01', endDate: '2026-11-01' }).endDate === null && S.dayEntry({ text: 't', date: '2026-11-01' }).endDate === null;
     const it = S_('a', '2026-11-30', '2026-12-03');
     r.label = S.spanLabel(it, '2026-12-01') === '11/30~12/3 · 2일째' && S.spanLabel(it, '2026-11-30') === '11/30~12/3 · 1일째' && S.spanLabel(it, '2026-12-05') === '11/30~12/3'
       && S.spanLabel(S_('b', '2026-11-30', null), '2026-11-30') === '';
@@ -59,6 +67,9 @@ chk(R.only, 'window 에 TwScheduleSpan 하나 · 얼린 표 · 바 두 줄');
 chk(R.add, 'addDays — 해 · 달 넘김 · 윤년 · 0일');
 chk(R.diff, 'diffDays — 해 넘김 · 거꾸로는 음수 · 서머타임 무관(UTC)');
 chk(R.isSpan, 'isSpan — 끝이 시작보다 뒤인 날짜일 때만(같은 날 · null · 거꾸로 · 모양 틀림은 하루 일정)');
+chk(R.isDate, 'isDate — YYYY-MM-DD 문자열만');
+chk(R.days, '★ daysIn — 하루 일정은 그날 · 기간 일정은 그 달에 걸친 날 전부(앞 달 · 다음 달 · 해 넘김 · 윤년 · 거꾸로는 하루)');
+chk(R.entry, 'dayEntry — 날마다 얹는 칸 모양 · 하루 일정은 endDate null');
 chk(R.range, 'rangeOf — 끈 방향 상관없이 앞이 시작 · 같은 날은 하루 · 빈 값은 null');
 chk(R.label, 'spanLabel — «11/30~12/3 · 2일째» · 기간 밖이면 날짜만 · 하루 일정은 빈 글');
 chk(R.color, 'colorOf — 같은 일정은 늘 같은 색 · 세 가지');
@@ -79,6 +90,12 @@ const BREAKS = [
   ["&& it.endDate > it.date;", ";", '같은 날도 기간 일정으로', 'isSpan'],
   ["(diffDays(it.date, on) + 1) + '일째'", "diffDays(it.date, on) + '일째'", '첫날을 0일째로', 'label'],
   ["const lo = a < b ? a : b, hi = a < b ? b : a;", "const lo = a, hi = b;", '거꾸로 끈 기간을 그대로', 'range'],
+  ["if(it.date.slice(0, 7) > ym || end.slice(0, 7) < ym) return [];", "", '다른 달 줄을 안 버림', 'days'],
+  ["const d1 = end.slice(0, 7) > ym ? last : Number(end.slice(8, 10));", "const d1 = d0;", '기간 일정을 시작일 하루에만', 'days'],
+  ["const d0 = it.date.slice(0, 7) < ym ? 1 : Number(it.date.slice(8, 10));", "if(it.date.slice(0, 7) < ym) return [];\n  const d0 = Number(it.date.slice(8, 10));", '앞 달에서 시작한 기간 일정을 버림', 'days'],
+  ["const end = isSpan(it) ? it.endDate : it.date;", "const end = it.endDate || it.date;", '거꾸로 된 끝날까지 셈', 'days'],
+  ["endDate: isSpan(it) ? it.endDate : null };", "endDate: it.endDate };", '하루 일정 칸에 endDate 를 남김', 'entry'],
+  ["function isDate(s){ return typeof s === 'string' && DATE_RE.test(s); }", "function isDate(s){ return typeof s === 'string'; }", '날짜 모양을 안 봄', 'isDate'],
   ["return Date.UTC(y, m - 1, d); };", "return Date.UTC(y, m, d); };", '달을 한 칸 밀어 셈(달 길이가 틀림)', 'add'],
 ];
 const missed = [];

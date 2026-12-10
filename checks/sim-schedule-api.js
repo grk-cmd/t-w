@@ -20,9 +20,11 @@ const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   IMG: pick(['image-bytes.js', 'parts/shared/image-bytes.js', 'app/parts/shared/image-bytes.js']),
   API: pick(['schedule-api.js', 'parts/myhome/schedule-api.js', 'app/parts/myhome/schedule-api.js']),
+  SPAN: pick(['schedule-span.js', 'parts/myhome/schedule-span.js', 'app/parts/myhome/schedule-span.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
-const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwScheduleApi; };
+const SPAN = (() => { const w = {}; new Function('window', 'module', SRC0.SPAN)(w, undefined); return w.TwScheduleSpan; })();   // 📅 날짜 · 기간 · 걸친 날 — 진짜 모듈(schedule-api 가 읽는다)
+const load = (src) => { const w = {}; new Function('window', 'module', 'TwScheduleSpan', src)(w, undefined, SPAN); return w.TwScheduleApi; };
 let IMGSRC = SRC0.IMG;   // 검사 중인 image-bytes.js 원본(mutation test 가 바꿔 끼운다)
 const imgMod = () => { const w = {}; new Function('window', 'module', IMGSRC)(w, undefined); return w.TwImageBytes; };
 
@@ -398,27 +400,15 @@ say('── 8. mutation test (빨강이 나야 한다)');
     await m.createItem('me1', { date: '2026-11-05', text: 'a', public: false, tagFriends: ['f1'] });
     chk(authed.log.find((y) => y.method === 'POST').body.visibility === 'PRIVATE', 'x');
   });
-  await broken('다른 달 줄을 안 버린다', (x) => x.replace("if(it.date.slice(0, 7) > ym || end.slice(0, 7) < ym) return [];", ''), async (src) => {
-    const { m } = mk(src, { 'GET /v2/me/schedules': [it('a', '2026-11-03', 'a'), it('c', '2026-12-01', 'c')] });
-    chk(Object.keys(await m.fetchMonth('me1', '2026-11')).length === 1, 'x');
-  });
   await broken('모양이 틀려도 빈 달로 읽는다', (x) => x.replace("if(!out) throw shapeError();\n    return out;\n  }\n  async function fetchMonthOf", "return out || {};\n  }\n  async function fetchMonthOf"), async (src) => {
     const { m } = mk(src, { 'GET /v2/me/schedules': { not: 'array' } });
     chk(!!(await rej(m.fetchMonth('me1', '2026-11'))), 'x');
-  });
-  await broken('기간 일정을 시작일 하루에만 둔다', (x) => x.replace("const d1 = end.slice(0, 7) > ym ? last : Number(end.slice(8, 10));", "const d1 = d0;"), async (src) => {
-    const { m } = mk(src, { 'GET /v2/me/schedules': [Object.assign(it('s', '2026-11-03', 's'), { endDate: '2026-11-05' })] });
-    chk(Object.keys(await m.fetchMonth('me1', '2026-11')).length === 3, 'x');
-  });
-  await broken('앞 달에서 시작한 기간 일정을 버린다', (x) => x.replace("const d0 = it.date.slice(0, 7) < ym ? 1 : Number(it.date.slice(8, 10));", "if(it.date.slice(0, 7) < ym) return [];\n  const d0 = Number(it.date.slice(8, 10));"), async (src) => {
-    const { m } = mk(src, { 'GET /v2/me/schedules': [Object.assign(it('s', '2026-10-30', 's'), { endDate: '2026-11-02' })] });
-    chk(Object.keys(await m.fetchMonth('me1', '2026-11')).length === 2, 'x');
   });
   await broken('거꾸로 된 기간을 받는다', (x) => x.replace(" || end < raw.date)) return undefined;", ")) return undefined;"), async (src) => {
     const r = await mk(src, { 'GET /v2/me/schedules': [Object.assign(it('s', '2026-11-05', 's'), { endDate: '2026-11-01' })] }).m.fetchMonth('me1', '2026-11').then(() => 'ok', (e) => e.code);
     chk(r === 'SHAPE', 'x');
   });
-  await broken('endDate 를 안 보낸다', (x) => x.replace("&& o.endDate > o.date) body.endDate = o.endDate;", "&& false) body.endDate = o.endDate;"), async (src) => {
+  await broken('endDate 를 안 보낸다', (x) => x.replace("if(schedSpan.isSpan(o)) body.endDate = o.endDate;", "if(false) body.endDate = o.endDate;"), async (src) => {
     const { m, authed } = mk(src, { 'GET /v2/me/schedules': [], 'POST /v2/me/schedules': it('n', '2026-11-05', 'n') });
     await m.fetchMonth('me1', '2026-11'); await m.createItem('me1', { date: '2026-11-05', endDate: '2026-11-07', text: 'n' });
     chk(authed.log.find((y) => y.method === 'POST').body.endDate === '2026-11-07', 'x');

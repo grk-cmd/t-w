@@ -231,7 +231,7 @@ function renderSchedGrid(){
       }
       cell.appendChild(dots);
     }
-    cell.onclick = ()=>{ if(_schedDragRange()) return; _schedSelDD = dd; renderSchedGrid(); renderSchedDay(); };
+    cell.onclick = ()=>{ _schedSelDD = dd; renderSchedGrid(); renderSchedDay(); };
     /* 끌어서 기간 고르기 — 누른 날에서 시작해 손을 뗀 날까지. 같은 날에서 떼면 그냥 누르기 */
     cell.addEventListener('pointerdown', e=>{
       if(viewingUserId() || e.button !== 0) return;
@@ -284,17 +284,13 @@ function _schedDrawBars(grid, startDow, daysInMonth, weeks){
 
 /* 서버가 돌려준 새 일정을 보는 달 · 오늘 목록에 얹는다 */
 function _schedPutItem(item){
-  const end = item.endDate || item.date;
-  if(_schedYM && !viewingUserId() && item.date.slice(0, 7) <= _schedYM && end.slice(0, 7) >= _schedYM){
-    for(let d = item.date; d <= end; d = schedSpan.addDays(d, 1)){
-      if(d.slice(0, 7) !== _schedYM) continue;
-      const day = (_schedMonthData[d.slice(8, 10)] = _schedMonthData[d.slice(8, 10)] || {});
-      day[item.id] = { text: item.text, public: item.public, ts: item.ts, version: item.version, date: item.date, endDate: item.endDate || null };
-    }
+  const days = (_schedYM && !viewingUserId()) ? schedSpan.daysIn(item, _schedYM) : [];
+  if(days.length){
+    for(const dd of days) (_schedMonthData[dd] = _schedMonthData[dd] || {})[item.id] = schedSpan.dayEntry(item);
     renderSchedGrid(); renderSchedDay();
   }
   const today = _todayYMD();
-  if(item.date <= today && end >= today){
+  if(schedSpan.daysIn(item, today.slice(0, 7)).includes(today.slice(8, 10))){
     _bellTodayItems = _bellTodayItems.concat([{ id: item.id, text: item.text, ts: item.ts }]);
     refreshBellBadge();
   }
@@ -1642,7 +1638,7 @@ async function loadVisit(friendId){
   renderDdays();
 }
 /* 구경 중 다시 받던 것을 멈춘다 — 늦게 오는 답은 _visitSeq · _visitRound 가 버린다 */
-function _visitStop(){ _visitSeq++; _visitRound++; _visitRefreshing = false; _visitAgain = false; _visitFriend = null; }
+function _visitStop(){ _visitSeq++; _visitRound++; _visitRefreshing = false; _visitAgain = false; _visitFriend = null; _schedDrag = null; _schedEndSel = ''; }   // 내 달력에서 고른 기간은 구경 달력에 남기지 않는다
 
 /* 구경 중인 친구의 달력(보는 달) · 보드를 조용히 다시 받는다 — 사용자가 연 받기가 아니라서 실패해도 번호 없이 지금 화면을 둔다.
    받는 중에 또 오면 끝난 뒤 한 번만 더 받는다(받는 중 값이 알림보다 먼저일 수 있어서). */

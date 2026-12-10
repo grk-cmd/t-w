@@ -352,7 +352,7 @@ PRELOAD.push('skeleton-share.js');
 /* img-retry.js — 🖼 남의 그림 한 번 더 받을 주소(window.TwImgRetry). room-sync.js · animal.js · myhome-inbox.js · mallang.js 가 부를 때 읽는다. */
 PRELOAD.push('img-retry.js');
 PRELOAD.push('image-bytes.js', 'own-image.js', 'request-id.js');   // 🖼 data: 그림 → 바이트 판정 · 🔁 요청 번호 — schedule-api.js 가 app.js 에서 넘겨 받는다
-PRELOAD.push('schedule-api.js');   // 🌐 일정 · 디데이 서버 경로 provider — app.js 가 로그인 통로를 넘겨 만든다
+PRELOAD.push('schedule-span.js', 'schedule-api.js');   // 📅 기간 일정 셈(schedule-api 가 읽음) · 🌐 일정 · 디데이 서버 경로 provider — app.js 가 로그인 통로를 넘겨 만든다
 /* scheduler.js — 📅 스케줄러 · 🔔 일정 알림(앱 FSD 1번). app.js 는 없어도 빈 껍데기로 돌지만, 그러면 모듈이 만들 때 하는 일
    (버튼 연결 · 알림 구독 · 자정 타이머)을 아무도 안 굴린다 — 여기서 같이 싣고 굴린다.
    ⚠️ 윗줄 모양은 sim-wd-ear.js 가 글자 그대로 본다 — 목록에 끼우지 말고 여기서 붙인다. */
@@ -366,7 +366,7 @@ PRELOAD.push('mallang-store.js');   // 🧸 말랑이 칸 상태 주인 — app.
 PRELOAD.push('bookshelf-store.js');   // 📚 책장 상태 주인 — app.js 가 북마크 서랍보다 먼저 만든다
 PRELOAD.push('bookmark.js');   // 📚 북마크 서랍 — app.js 가 createBookmark 로 만든다(바탕화면에는 MYHOME_DESKTOP.onReady 로 붙는다)
 PRELOAD.push('mallang.js');   // 🧸 말랑이 · 🎁 선물 화면 — app.js 가 마이홈 수령함보다 먼저 createMallang 으로 만든다
-PRELOAD.push('schedule-span.js', 'scheduler.js');
+PRELOAD.push('scheduler.js');
 /* chal-store.js · weekly-challenge.js — 👑 달성표 상태(서버 한 주 한 벌) · 화면(앱 FSD 2번). 같은 까닭 — 화면이 만들 때 하는 일(버튼 연결)을 같이 굴린다. 저장소가 먼저. */
 PRELOAD.push('chal-store.js');
 PRELOAD.push('weekly-challenge.js');

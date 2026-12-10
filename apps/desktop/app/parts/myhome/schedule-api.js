@@ -21,13 +21,14 @@
      orderedIds(ddays, kind) → 그 종류의 열쇠를 «order → 만든 순» 으로(순수 — 화면과 저장이 같은 순서를 쓴다)
      reset() — 읽은 판 · 토큰 주인 기억을 비운다(계정을 놓을 때)
    }
-     순수: itemOf · monthOf · daysIn · ddayOf · boardOf · bellOf · boardBody · orderedIds · PATHS · LIMITS (TwScheduleApi 위)
+     순수: itemOf · monthOf · ddayOf · boardOf · bellOf · boardBody · orderedIds · PATHS · LIMITS (TwScheduleApi 위)
    ⚠️ 보드는 판(version)으로 겹친 고침을 가른다 — 저장은 «마지막으로 읽은 판» 을 실어 보내고, 다른 기기가 먼저 저장했으면(409 CONCURRENT_UPDATE) 판을 버려 다시 받기 전엔 쓰지 못하게 한다. 409 에 판을 다시 읽어 한 번 더 보내지 않는다.
    ⚠️ 쓰기는 읽은 토큰의 주인과 묶는다(expectOwner) — 계정이 바뀌는 틈에 앞 계정의 값이 새 계정 토큰으로 나가지 않게. 읽은 적 없으면(받기 전) 쓰지 않는다.
    ⚠️ 카드 그림은 data: 로 들고 있다가 저장할 때만 올린다(Storage 내 폴더에 바로 — shared/own-image.js `dday` · 1MB 이하 png / webp / jpeg). 올리기를 못 하면 보드를 보내지 않는다(그림이 빠진 채 저장되지 않게).
    검사: checks/sim-schedule-api.js */
 (function(){
 'use strict';
+const schedSpan = TwScheduleSpan;   // 📅 날짜 모양 · 기간 · 걸친 날 — 스케줄러와 같은 한 벌(schedule-span.js)
 
 const PATHS = Object.freeze({
   month: (ym) => '/v2/me/schedules?month=' + encodeURIComponent(ym),
@@ -49,7 +50,6 @@ const CONFLICT_STATUS = 409;
 const CONCURRENT_CODE = 'CONCURRENT_UPDATE';   // 다른 기기가 먼저 고쳤다 — 같은 409 라도 SCHEDULE_DDAY_FULL(상한)은 판이 그대로다
 const NOT_RECEIVED_CODE = 'NOT_RECEIVED';
 const IMAGE_UPLOAD_CODE = 'IMAGE_UPLOAD';
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -63,22 +63,11 @@ const msOf = (iso) => { const t = Date.parse(iso); return isFinite(t) ? t : 0; }
 /* 일정 한 줄 → 화면 한 줄. 모양이 틀리면 undefined.
    endDate — 기간 일정의 끝나는 날(date 보다 뒤) · 하루 일정은 null. 칸이 없으면(기간 일정을 모르는 서버) 하루 일정이다. */
 function itemOf(raw){
-  if(!isObj(raw) || typeof raw.id !== 'string' || !raw.id || typeof raw.date !== 'string' || !DATE_RE.test(raw.date)
+  if(!isObj(raw) || typeof raw.id !== 'string' || !raw.id || !schedSpan.isDate(raw.date)
     || typeof raw.text !== 'string' || !isVis(raw.visibility) || !fin(raw.version)) return undefined;
   const end = raw.endDate;
-  if(end != null && (typeof end !== 'string' || !DATE_RE.test(end) || end < raw.date)) return undefined;
-  return { id: raw.id, date: raw.date, endDate: (end && end > raw.date) ? end : null, text: raw.text, public: raw.visibility === 'PUBLIC', version: raw.version, ts: msOf(raw.createdAt) };
-}
-/* 그 달에서 일정이 걸친 날(DD) — 하루 일정은 시작일 하나 · 기간 일정은 그 달 안의 날 전부 */
-function daysIn(it, ym){
-  const end = it.endDate || it.date;
-  if(it.date.slice(0, 7) > ym || end.slice(0, 7) < ym) return [];
-  const [y, m] = ym.split('-').map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const d0 = it.date.slice(0, 7) < ym ? 1 : Number(it.date.slice(8, 10));
-  const d1 = end.slice(0, 7) > ym ? last : Number(end.slice(8, 10));
-  const out = [];
-  for(let d = d0; d <= d1; d++) out.push(String(d).padStart(2, '0'));
-  return out;
+  if(end != null && (!schedSpan.isDate(end) || end < raw.date)) return undefined;
+  return { id: raw.id, date: raw.date, endDate: schedSpan.isSpan({ date: raw.date, endDate: end }) ? end : null, text: raw.text, public: raw.visibility === 'PUBLIC', version: raw.version, ts: msOf(raw.createdAt) };
 }
 /* 한 달 목록 → { DD: { id: 칸 } } — 기간 일정은 걸친 날마다 같은 칸을 둔다(그날 목록 · 🔔 오늘 일정이 그대로 읽게).
    ts 는 서버가 준 만든 시각(ms) — 없거나 깨지면 0(오래된 것). 모양이 틀리면 undefined */
@@ -88,14 +77,14 @@ function monthOf(list, ym){
   for(const raw of list){
     const it = itemOf(raw);
     if(!it) return undefined;
-    for(const dd of daysIn(it, ym)) (byDay[dd] = byDay[dd] || {})[it.id] = { text: it.text, public: it.public, ts: it.ts, version: it.version, date: it.date, endDate: it.endDate };
+    for(const dd of schedSpan.daysIn(it, ym)) (byDay[dd] = byDay[dd] || {})[it.id] = schedSpan.dayEntry(it);
   }
   return byDay;
 }
 
 /* 디데이 한 장 → 화면 한 장. 모양이 틀리면 undefined */
 function ddayOf(raw, kind, order){
-  if(!isObj(raw) || typeof raw.ddayId !== 'string' || !raw.ddayId || typeof raw.text !== 'string' || typeof raw.date !== 'string' || !DATE_RE.test(raw.date)
+  if(!isObj(raw) || typeof raw.ddayId !== 'string' || !raw.ddayId || typeof raw.text !== 'string' || !schedSpan.isDate(raw.date)
     || !isVis(raw.visibility) || typeof raw.notify !== 'boolean' || typeof raw.countFromOne !== 'boolean') return undefined;
   return { kind, text: raw.text, date: raw.date, public: raw.visibility === 'PUBLIC', notify: raw.notify, base1: raw.countFromOne,
     bgColor: str(raw.bgColor) || null, bgImg: str(raw.bgImage) || null, order, ts: msOf(raw.createdAt) };
@@ -157,7 +146,7 @@ function boardBody(version, ddays, tag){
 function bellOf(raw){
   if(!isObj(raw) || raw.kind !== BELL_KIND || typeof raw.id !== 'string' || !raw.id || !isObj(raw.payload)) return null;
   const date = str(raw.payload.date);
-  if(!DATE_RE.test(date)) return null;
+  if(!schedSpan.isDate(date)) return null;
   return { fromId: str(raw.payload.from), fromName: str(raw.payload.fromName), text: str(raw.body), date, ts: msOf(raw.createdAt) };
 }
 
@@ -206,7 +195,7 @@ function createScheduleApi(deps){
     const tags = Array.isArray(o.tagFriends) ? o.tagFriends.slice(0, LIMITS.TAGS) : [];
     const body = { requestId: newId(), date: o.date, text: str(o.text).slice(0, LIMITS.TEXT), visibility: o.public ? 'PUBLIC' : 'PRIVATE' };   // 태그하면 서버가 공개로 바꾼다 — 화면이 이미 «공개» 를 켜 둔 채 보낸다(앱이 몰래 바꾸지 않는다)
     if(tags.length) body.tagFriends = tags;
-    if(typeof o.endDate === 'string' && DATE_RE.test(o.endDate) && o.endDate > o.date) body.endDate = o.endDate;   // 기간 일정 — 상한(1년)은 서버가 본다(넘으면 400)
+    if(schedSpan.isSpan(o)) body.endDate = o.endDate;   // 기간 일정 — 상한(1년)은 서버가 본다(넘으면 400)
     const it = itemOf(await authed.post(PATHS.create, body, { expectOwner: read.owner }));
     if(!it) throw shapeError();
     return it;
@@ -292,7 +281,7 @@ function createScheduleApi(deps){
     orderedIds, reset: () => { epoch++; reads.clear(); }, LIMITS, KIND };
 }
 
-const api = { createScheduleApi, itemOf, monthOf, daysIn, ddayOf, ddaysOf, boardOf, bellOf, boardBody, orderedIds, PATHS, LIMITS, KIND };
+const api = { createScheduleApi, itemOf, monthOf, ddayOf, ddaysOf, boardOf, bellOf, boardBody, orderedIds, PATHS, LIMITS, KIND };
 if(typeof window !== 'undefined') window.TwScheduleApi = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
