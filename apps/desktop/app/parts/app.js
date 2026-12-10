@@ -249,7 +249,7 @@ function getMyUserId(){
 /* 🗂️ 계정별 로컬 칸 한 벌 — 계정 코드는 부를 때마다 getMyUserId 로 읽는다(shared/account-store.js). 쓰는 모듈에는 deps 로, 마이홈 바탕화면(myhome-desktop.js)은 이 전역 이름으로 받는다. */
 const accountStoreMod = TwAccountStore.createAccountStore({ storage: localStorage, getAccountCode: getMyUserId, isWriteLocked: ()=>acctStateMod._acctDetached(), notifyError: (...a)=>TwErrorCodes.notify(...a) });
 /* 🗂️ JSON 칸 읽기 · 쓰기(shared/json-store.js)를 계정 칸 위에 얹은 한 벌 — 책상 · 동물 프리셋이 쓴다(닫혀 있으면 읽기 null · 쓰기는 «저장 못 함» 결과). animal.js 는 이 전역 이름으로 받는다. */
-const accountJsonStoreMod = TwJsonStore.createJsonStore({ storage: ()=>accountStoreMod.asStorage() });
+const accountJsonStoreMod = TwJsonStore.createJsonStore({ storage: ()=>accountStoreMod.asStorage({ quiet: true }) });   // 프리셋은 쓰기 실패를 자기 번호로 알린다(E-CHAR-01 · 04)
 /* 🪪 uid 를 **기록하는** 한 입구 — 서버가 돌려준 계정 코드만 적는다(account.js _enterAccount). 성공하면 true. */
 function _setMyUserId(uid){
   if(typeof uid !== 'string' || !/^u[0-9a-z]{8,40}$/i.test(uid)) return false;

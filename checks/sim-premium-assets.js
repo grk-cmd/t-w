@@ -58,6 +58,7 @@ say('── 2-2. 저장 파츠 — 카탈로그 몫은 서버가 원본 · 코�
 function behave(mod){
   const cells = {}; let open = true; const toasts = [];
   const accountStore = { get: (k) => (open && k in cells) ? cells[k] : null, set: (k, v) => { if(!open) return false; cells[k] = String(v); return true; } };
+  accountStore.setQuiet = accountStore.set;
   const m = build(mod, { accountStore, notifyError: (x) => toasts.push(x), toast: () => {} });
   const r = {};
   m.setSavedParts([{ id: 'P-cat', fromCatalog: true, glbUrl: 'u', cat: 'hat', name: '카탈로그' }]);   // 구독이 확인보다 먼저 왔다

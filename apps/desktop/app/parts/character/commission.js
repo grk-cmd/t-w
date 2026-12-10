@@ -120,8 +120,8 @@ function resetLocalItems(){ savedItems = savedItems.filter(p=>p.fromCatalog); }
 function catalogBacked(rec){ return !!(rec && rec.fromCatalog && rec.glbUrl); }
 /* 이 계정 몫(fromCatalog 아닌 것)만 계정 칸에 쓴다 — 카탈로그 몫은 서버가 원본이라 쓰지 않는다. 계정 칸이 닫혀 있으면(확인 전 · 세션 끝) 쓰지 못하고 알린다. */
 function persistSavedAssets(){
-  const okD = accountStore.set(SAVED_DESK_KEY, JSON.stringify(savedDesks.filter(p=>!p.fromCatalog)));
-  const okI = accountStore.set(SAVED_ITEM_KEY, JSON.stringify(savedItems.filter(p=>!p.fromCatalog)));
+  const okD = accountStore.setQuiet(SAVED_DESK_KEY, JSON.stringify(savedDesks.filter(p=>!p.fromCatalog)));   // 실패는 아래 E-CHAR-24 가 알린다
+  const okI = accountStore.setQuiet(SAVED_ITEM_KEY, JSON.stringify(savedItems.filter(p=>!p.fromCatalog)));
   if(!okD || !okI){ console.warn('[코드로 추가] 계정 칸에 쓰지 못했어요 — 책상 ' + okD + ' · 아이템 ' + okI); notifyError('E-CHAR-24'); }
 }
 

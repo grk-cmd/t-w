@@ -138,7 +138,7 @@ async function judge(S){
     chk(!!B1 && rawUses(B1).length > 0 && !!B2 && rawUses(B2).length > 0 && !!B3 && rawUses(B3).length > 0, '  mutation test: 채팅 읽음(함수로 만든 키) · 꾸미기 최근 색(상수) · 마이홈 최근 색(접두 글자)을 PC 칸으로 바꾸면 빨강');
     const B4 = brk('animal.js', 'accountJsonStoreMod.load(ANP_PRESET_KEY', 'TwJsonStore.load(ANP_PRESET_KEY');
     const B5 = brk('pomodoro.js', 'pomoStore.get(POMO_RUN_KEY)', 'localStorage.getItem(POMO_RUN_KEY)');
-    const B6 = brk('commission.js', 'accountStore.set(SAVED_ITEM_KEY,', 'localStorage.setItem(SAVED_ITEM_KEY,');
+    const B6 = brk('commission.js', 'accountStore.setQuiet(SAVED_ITEM_KEY,', 'localStorage.setItem(SAVED_ITEM_KEY,');
     chk(!!B4 && rawUses(B4).length > 0, '  mutation test: 동물 프리셋을 PC 칸 JSON 칸(TwJsonStore.load)으로 바꾸면 빨강');
     chk(!!B5 && rawUses(B5).length > 0 && !!B6 && rawUses(B6).length > 0, '  mutation test: 쉼표로 이은 둘째 선언 상수(pomodoro POMO_RUN_KEY · commission SAVED_ITEM_KEY)를 PC 칸으로 바꾸면 빨강');
   }
@@ -294,6 +294,13 @@ async function judge(S){
     chk(seen.length === 2, '풀린 뒤 또 실패하면 다시 한 번 알린다');
     full = false; s0.set('tw.pomo', '6'); lock.v = true; full = true;
     chk(s0.set('tw.pomo', '7') === false && seen.length === 2, '계정을 놓은 틈의 거절은 알리지 않는다');
+    lock.v = false; full = true;
+    const q1 = s0.setQuiet('tw.savedDesks', '[]');
+    let thrown = null; try{ s0.asStorage({ quiet: true }).setItem('tw.deskPresets', '[]'); }catch(e){ thrown = e; }
+    chk(q1 === false && thrown && thrown.name === 'AccountStoreRefused' && seen.length === 2, '자기 문구로 알리는 쪽(setQuiet · asStorage({quiet}))은 실패를 받되 E-SYS-10 은 안 뜬다');
+    let t2 = null; try{ s0.asStorage().setItem('tw.deskPresets', '[]'); }catch(e){ t2 = e; }
+    chk(t2 && seen.length === 3, 'asStorage() 기본은 E-SYS-10 을 알린다(방명록 읽음 시각처럼 스스로 알리지 않는 쪽)');
+    full = false;
     console.warn = w0;
   }
 
@@ -499,6 +506,7 @@ async function judge(S){
     /* 0.13 — 옮기기는 계정 확인 뒤 app-boot 가 서버가 돌려준 코드로 한다(읽는 모듈의 시작보다 앞 — 순서는 sim-app-boot.js). app.js 는 그 연결 한 줄만 둔다. */
     const line = (S.APP.match(/^ {2}migrateLegacy: \(code\)=>accountStoreMod\.migrateLegacy\(code\),$/m) || [])[0];
     chk(!!line && S.APP.split(line).length === 2, '① app.js 에 옮기기 연결이 한 줄 있다(app-boot 가 서버 계정 코드로 부른다)');
+    chk(/TwJsonStore\.createJsonStore\(\{ storage: \(\)=>accountStoreMod\.asStorage\(\{ quiet: true \}\) \}\)/.test(S.APP), '① JSON 칸(프리셋)은 asStorage({ quiet: true }) — 프리셋이 자기 번호로 알려 E-SYS-10 이 겹치지 않는다');
     const mkBoot = (code) => {
       const st = mem(); st.setItem('tw.focusTodaySec', '7777'); st.setItem('tw.advZ.v2', '{"a":1}');
       const M = load(S.STORE);
@@ -559,9 +567,11 @@ await judge(SRC0);
 
 say('── 8. mutation test');
 const BREAKS = [
-  ['STORE', "if(!writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }", "", 'PC 쓰기 실패를 알리지 않음'],
-  ['STORE', "if(!writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }", "notifyError('E-SYS-10', e);", '이어지는 실패마다 알림'],
-  ['STORE', "function wrote(){ writeFailing = false; return true; }", "function wrote(){ return true; }", '다시 써져도 알림이 안 풀림'],
+  ['STORE', "if(!quiet && !writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }", "", 'PC 쓰기 실패를 알리지 않음'],
+  ['STORE', "if(!quiet && !writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }", "notifyError('E-SYS-10', e);", '이어지는 실패마다 · quiet 에도 알림'],
+  ['STORE', "    writeFailing = false;\n    return true;", "    return true;", '다시 써져도 알림이 안 풀림'],
+  ['STORE', "const quiet = !!(opts && opts.quiet);", "const quiet = false;", 'asStorage({quiet}) 가 알림을 또 띄움'],
+  ['APP', "accountStoreMod.asStorage({ quiet: true })", "accountStoreMod.asStorage()", 'JSON 칸 프리셋 실패에 알림이 두 번'],
   ['APP', "  migrateLegacy: (code)=>accountStoreMod.migrateLegacy(code),\n", "  migrateLegacy: (code)=>{},\n", '부팅 때 옛 값을 안 옮김'],
   ['ACC', "  if(uid) accountLegacyStore.migrateLegacy(uid);\n", "", '로그아웃이 옛 값을 안 옮김'],
   ['ACC', "  if(uid) accountLegacyStore.migrateLegacy(uid);\n  if(uid){\n    const fl = await _acctFlushToServer();", "  if(uid){\n    const fl = await _acctFlushToServer();\n    accountLegacyStore.migrateLegacy(uid);", '로그아웃이 올린 뒤에 옮김(순서 뒤집기)'],
@@ -587,7 +597,7 @@ const BREAKS = [
   ['STORE', "'tw.deskPresets', 'tw.animalPresets',\n  'tw.savedDesks'", "'tw.deskPresets',\n  'tw.savedDesks'", '동물 프리셋이 옮긴 표에서 빠짐'],
   ['STORE', "'tw.savedDesks', 'tw.savedItems', 'tw.savedParts']);   // 코드로", "'tw.savedItems', 'tw.savedParts']);   // 코드로", '저장한 책상이 옮긴 표에서 빠짐'],
   ['STORE', "'tw.savedDesks', 'tw.savedItems', 'tw.savedParts']);   // 코드로", "'tw.savedDesks', 'tw.savedParts']);   // 코드로", '저장한 아이템이 옮긴 표에서 빠짐'],
-  ['STORE', "setItem: (k, v) => { if(!set(k, v)) throw refused(k); }", "setItem: (k, v) => { set(k, v); }", '닫힌 계정 칸에 쓰고도 «저장됨» 으로 둠'],
+  ['STORE', "setItem: (k, v) => { if(!write(k, (c) => storage.setItem(c, String(v)), quiet)) throw refused(k); }", "setItem: (k, v) => { write(k, (c) => storage.setItem(c, String(v)), quiet); }", '닫힌 계정 칸에 쓰고도 «저장됨» 으로 둠'],
   ['STORE', "if(all) handled.push(p);", "handled.push(p);", '못 옮긴 접두도 처리함에 올림'],
   ['STORE', "k.length > p.length && k.startsWith(p)) names.push(k)", "k.startsWith(p)) names.push(k)", '접두만 있는 이름도 옮김'],
   ['STORE', "const todoPrefixes = MOVED_KEY_PREFIXES.filter(p => !done.includes(p));", "const todoPrefixes = [];", '접두 키를 안 옮김'],
@@ -601,8 +611,8 @@ const BREAKS = [
   ['TOTAL', "_day = _normDay(focusTotalStore.get(FOCUS_TODAY_DATE_KEY));", "_day = _normDay(localStorage.getItem(FOCUS_TODAY_DATE_KEY));", '오늘치를 다시 PC 칸에서 읽음'],
   ['TOTAL', "focusTotalStore.set(k, v);", "localStorage.setItem(k, v);", '누적 모듈이 PC 칸에 씀'],
   ['MHD', "  advStore.set(ADV_KEY, JSON.stringify(ADV));\n}", "  try{ localStorage.setItem(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", '바탕화면이 PC 칸에 저장'],
-  ['STORE', "if(!cell || closedFor(key) || isWriteLocked()) return false;\n    try{ storage.setItem", "if(!cell || closedFor(key)) return false;\n    try{ storage.setItem", '놓은 틈에도 set 이 통과'],
-  ['STORE', "if(!cell || closedFor(key) || isWriteLocked()) return false;\n    try{ storage.setItem", "if(!cell || isWriteLocked()) return false;\n    try{ storage.setItem", '닫힌 동안에도 set 이 통과'],
+  ['STORE', "if(!cell || closedFor(key) || isWriteLocked()) return false;\n    try{ op(cell); }", "if(!cell || closedFor(key)) return false;\n    try{ op(cell); }", '놓은 틈에도 set 이 통과'],
+  ['STORE', "if(!cell || closedFor(key) || isWriteLocked()) return false;\n    try{ op(cell); }", "if(!cell || isWriteLocked()) return false;\n    try{ op(cell); }", '닫힌 동안에도 set 이 통과'],
   ['STORE', "    if(!cell || closedFor(key)) return null;", "    if(!cell) return null;", '닫힌 동안에도 get 이 통과'],
   ['STORE', "if(!validCode(code) || code !== getAccountCode()){", "if(!validCode(code)){", '다른 코드로도 열림'],
   ['MHD', "  advStore.set(ADV_KEY, JSON.stringify(ADV));\n}", "  try{ localStorage.setItem(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", '바탕화면 저장이 PC 칸(동작 판정)'],

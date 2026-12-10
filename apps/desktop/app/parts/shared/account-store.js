@@ -130,31 +130,36 @@ function createAccountStore(deps){
     try{ return storage.getItem(cell); }catch(_){ return null; }
   }
   /* 쓰기 거절 판단은 이 한 곳 — set · remove 가 본다. */
-  /* PC 쓰기 실패는 여기서만 알린다 — 부르는 쪽마다 false 를 보게 하면 같은 판단이 스무 곳에 생긴다. 이어지는 실패는 다시 써질 때까지 한 번만 */
+  /* PC 쓰기 실패는 여기서 알린다 — 부르는 쪽마다 false 를 보게 하면 같은 판단이 스무 곳에 생긴다. 이어지는 실패는 다시 써질 때까지 한 번만.
+     실패를 자기 문구로 알리는 쪽(배너 그림 · 저장한 책상 · 파츠 · JSON 칸 프리셋)은 quiet 로 써서 알림이 두 번 뜨지 않게 한다. */
   let writeFailing = false;
-  function wrote(){ writeFailing = false; return true; }
-  function writeFailed(e){
-    if(!writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }
-    return false;
-  }
-  function set(key, value){
+  function write(key, op, quiet){
     const cell = cellOf(key);
     if(!cell || closedFor(key) || isWriteLocked()) return false;
-    try{ storage.setItem(cell, String(value)); }catch(e){ return writeFailed(e); }
-    return wrote();
+    try{ op(cell); }
+    catch(e){
+      if(!quiet && !writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }
+      return false;
+    }
+    writeFailing = false;
+    return true;
   }
-  function remove(key){
-    const cell = cellOf(key);
-    if(!cell || closedFor(key) || isWriteLocked()) return false;
-    try{ storage.removeItem(cell); }catch(e){ return writeFailed(e); }
-    return wrote();
-  }
+  function set(key, value){ return write(key, (c) => storage.setItem(c, String(value)), false); }
+  function remove(key){ return write(key, (c) => storage.removeItem(c), false); }
+  /* 실패를 부르는 쪽이 알릴 때 — 알리지 않고 false 만 */
+  function setQuiet(key, value){ return write(key, (c) => storage.setItem(c, String(value)), true); }
 
   /* Storage 모양(getItem · setItem · removeItem)으로 보여 준다 — 저장소를 값으로 받는 모듈용(JSON 칸 json-store.js · 방명록 읽음 시각).
-     닫혀 있으면 읽기 null · 쓰기는 던진다(진짜 Storage 가 못 쓸 때 던지는 것과 같게 — 받는 쪽이 «저장 못 함» 을 안다). 계정별 키가 아니면 get · set 처럼 던진다. */
-  function asStorage(){
+     닫혀 있으면 읽기 null · 쓰기는 던진다(진짜 Storage 가 못 쓸 때 던지는 것과 같게 — 받는 쪽이 «저장 못 함» 을 안다). 계정별 키가 아니면 get · set 처럼 던진다.
+     { quiet: true } — 던짐을 받아 자기 문구로 알리는 쪽(JSON 칸)은 E-SYS-10 을 또 띄우지 않는다. */
+  function asStorage(opts){
+    const quiet = !!(opts && opts.quiet);
     const refused = (k) => { const e = new Error('[계정 칸] 쓰지 못했다 — ' + k); e.name = 'AccountStoreRefused'; return e; };
-    return { getItem: (k) => get(k), setItem: (k, v) => { if(!set(k, v)) throw refused(k); }, removeItem: (k) => { if(!remove(k)) throw refused(k); } };
+    return {
+      getItem: (k) => get(k),
+      setItem: (k, v) => { if(!write(k, (c) => storage.setItem(c, String(v)), quiet)) throw refused(k); },
+      removeItem: (k) => { if(!write(k, (c) => storage.removeItem(c), quiet)) throw refused(k); },
+    };
   }
   function readMigrated(){
     try{ const a = JSON.parse(storage.getItem(MIGRATED_KEY) || '[]'); return Array.isArray(a) ? a : []; }catch(_){ return []; }
@@ -205,7 +210,7 @@ function createAccountStore(deps){
     return res;
   }
 
-  return { get, set, remove, open, close, migrateLegacy, asStorage };
+  return { get, set, remove, setQuiet, open, close, migrateLegacy, asStorage };
 }
 
 const api = { CELL_PREFIX, MIGRATED_KEY, DEVICE_KEYS, ACCOUNT_KEYS, ACCOUNT_KEY_PREFIXES, MOVED_KEYS, MOVED_KEY_PREFIXES, isAccountKey, cellName, createAccountStore };

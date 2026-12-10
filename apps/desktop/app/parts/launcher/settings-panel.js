@@ -717,7 +717,7 @@ function refreshFsAdBanner(){
     const f=e.target.files[0]; if(!f) return;
     const reader=new FileReader();
     reader.onload=()=>{
-      try{ if(!settingsAccountStore.set(MY_AD_BANNER_KEY, reader.result)) throw new Error('not saved'); refreshFsAdBanner(); toast('배너 이미지를 등록했어요'); }
+      try{ if(!settingsAccountStore.setQuiet(MY_AD_BANNER_KEY, reader.result)) throw new Error('not saved'); refreshFsAdBanner(); toast('배너 이미지를 등록했어요'); }
       catch(err){ toast('저장 공간이 부족해요'); }
     };
     reader.readAsDataURL(f);
