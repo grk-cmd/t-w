@@ -81,7 +81,7 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
 }else{
   function mkEnv(o){
     const env = Object.assign({
-      ls: new Map(), calls: [], unsaved: 0,
+      ls: new Map(), calls: [], errs: [], unsaved: 0,
       unsent: 0,
       apiOn: true,
     }, o || {});
@@ -101,11 +101,15 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
       "const sessionLost=()=>!!env.lost;   /* 다른 기기에 밀렸나 */",
       "const accountLegacyStore={ migrateLegacy:(c)=>{ env.calls.push('migrate:'+c); return {}; } };",
       "const flushFocus=async()=>{ env.calls.push('flush:focus:logout'); }; const unsentSec=()=>env.unsent;",
-      "const gachaMod={ resetMemory(){ env.calls.push('gacha:reset'); } };",
+      "const gachaMod={ resetMemory(){ if(env.gachaThrow) throw new Error('gacha boom'); env.calls.push('gacha:reset'); } };",
+      /* 오류 알림(E-ACC-08 · 09)은 번호와 까닭을 모은다 · 메모리를 비우는 나머지 모듈도 진짜 이름으로 세운다(없으면 ReferenceError 가 E-ACC-08 이 된다) */
+      "const notifyError=(c,e)=>{ env.errs.push(c+'|'+String((e && e.message) || e)); };",
+      "const mhScheduler={ reset(){ env.calls.push('sched:reset'); } }; const myhomeStore={ reset(){ env.calls.push('myhome:reset'); }, flush:async()=>{} }; const bookshelfStore={ reset(){ env.calls.push('shelf:reset'); }, flush:async()=>{} };",
+      "const giftBox={ reset(){ env.calls.push('gift:reset'); } }; const mallangStore={ reset(){ env.calls.push('mallang:reset'); }, flush:async()=>{} }; const bugBoardReset=()=>{ env.calls.push('bug:reset'); };",
       /* 👑 달성표는 weekly-challenge.js 모듈 — 로그아웃 올리기는 weeklyChal.flush(도는 쓰기 기다림). 메모리는 세션 reset 이 비운다 */
       "const weeklyChal={ flush:async()=>{ env.calls.push('flush:chal:logout'); } };",
       /* 🧬 옷장은 closet.js 모듈 — 못 올린 고침만 올리고(flushSlots) 검문에서 센다(unsavedCount) · 로그아웃은 메모리를 비운다(resetCloset) */
-      "const closetMod={ flushSlots:async()=>{ env.calls.push('flush:slots:logout'); }, waitFlush:async()=>{}, unsavedCount:()=>{ env.calls.push('unsaved'); return env.unsaved; }, resetCloset(){ env.calls.push('closet:reset'); } };",
+      "const closetMod={ flushSlots:async()=>{ env.calls.push('flush:slots:logout'); }, waitFlush:async()=>{}, unsavedCount:()=>{ env.calls.push('unsaved'); if(env.unsavedThrow) throw new Error('count boom'); return env.unsaved; }, resetCloset(){ env.calls.push('closet:reset'); } };",
       "const setTimeout=(fn,ms)=>{ if(env.fastTimeout && typeof fn==='function') fn(); return 0; };",
       "const firebaseAPI = window.firebaseAPI;   /* 본문이 bare 이름으로도 부른다(releaseDeviceSession) */",
       "let _focusTodaySec = 100; const setFocusTodaySec=(v)=>{ _focusTodaySec = v; };",
@@ -154,6 +158,15 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
     chk(e.calls.includes('closet:reset') && m.extra.length === 0 && m.sig === null && m.sets.every(s => !s.items.length), '  옷장 메모리·추가 좌석·플레이리스트 지문 초기화');
     chk(e.plReset === 1, '  ☁️ 플레이리스트를 비우고 받기 전까지 안 올림(plMod.reset) — 지금 고른 목록 번호는 계정 칸이라 세션 reset 이 비운다(S-4a)');
     chk(m.detached === true, '  _acctDetached 가 섰다 (3절의 근거)');
+    chk(['sched', 'myhome', 'shelf', 'gift', 'mallang', 'bug'].every(n => e.calls.includes(n + ':reset')), '  일정 · 마이홈 · 책장 · 선물함 · 말랑이 · 버그 제보 메모리도 비웠다');
+    chk(e.errs.length === 0, '  다 비웠으면 오류 알림 없음 (' + e.errs.join(' / ') + ')');
+
+    /* ①-2 한 칸이 던진다 — 나머지는 비우고, 못 비운 칸을 이름과 함께 한 번 알린다 */
+    say('· ①-2 메모리를 비우는 한 칸(가챠)이 던진다');
+    e = mkEnv({ gachaThrow: true }); fillA(e);
+    r = await e.m.detach();
+    chk(r && r.ok === true && e.calls.includes('closet:reset') && e.calls.includes('bug:reset') && e.m.mem().today === 0, '★ 던진 칸 뒤의 칸(옷장 · 버그 제보)도 비웠다');
+    chk(e.errs.length === 1 && /^E-ACC-08\|gacha: gacha boom$/.test(e.errs[0]), '★ E-ACC-08 한 번 · 칸 이름과 까닭 (' + e.errs.join(' / ') + ')');
 
     /* ② 슬롯 push 가 거부된 기기 — 아무것도 안 지운다 */
     say('· ② 서버에 못 올린 캐릭터 고침이 남았다 — 로그아웃을 막고 아무것도 안 지운다');
@@ -162,6 +175,17 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
     chk(r && r.ok === false && /캐릭터/.test(r.reason || ''), '★ ok:false + 이유가 캐릭터를 가리킨다 (' + (r && r.reason) + ')');
     chk(e.LS.getItem(K.MY_USER_ID_KEY) === 'uA' && e.LS.getItem(K.LICENSE_KEY_STORAGE) === 'LIC-A' && e.LS.getItem('tw.roomFaceUrls') !== null, '★ 신원도 소지품도 그대로 (막힌 로그아웃은 삭제가 아니다)');
     chk(e.m.mem().today === 100 && e.m.mem().detached === false, '  메모리도 그대로');
+
+    /* ③ 못 올린 고침 세기가 던진다 — 0 으로 치지 않고 «확인하지 못했어요» 로 막는다 */
+    say('· ③ 못 올린 캐릭터 고침을 세지 못했다(모름)');
+    e = mkEnv({ unsavedThrow: true }); fillA(e);
+    r = await e.m.detach();
+    chk(r && r.ok === false && r.kind === 'unknown' && /확인하지 못했어요/.test(r.reason || ''), '★ 모름은 막는다 — kind unknown (' + (r && r.kind) + ' · ' + (r && r.reason) + ')');
+    chk(e.errs.length === 1 && /^E-ACC-09\|count boom$/.test(e.errs[0]), '★ E-ACC-09 로 알린다 (' + e.errs.join(' / ') + ')');
+    chk(e.LS.getItem(K.MY_USER_ID_KEY) === 'uA' && e.m.mem().detached === false, '  아무것도 안 지웠다');
+    e = mkEnv({ unsavedThrow: true }); fillA(e);
+    r = await e.m.detach({ force: true });
+    chk(r && r.ok === true && e.LS.getItem(K.MY_USER_ID_KEY) === null && e.m.mem().detached === true, '★ 두 번째 누름(force)은 모름이어도 나간다 — 강제 출구가 막히지 않는다');
 
     /* ④ 누적 시간이 안 올라갔다 */
     say('· ④ 집중 시간 미반영');
@@ -175,6 +199,7 @@ if(!fList || !fFlush || !fPre || !fWipe || !fDet || !tmo){
       "let _focusTodaySec=0;\n" +
       "let extraSeatSlots=[];\n" +
       "let _plSets=[], _plCur=0, _plBio='', _plHomePublic=false, _plPrivate=false, _plPubSig=null; const getMyUserId=()=>'ME01'; const plMod={ flushPending:async(u)=>{ env.calls.push('flush:pl:'+(u||'')); }, blankSets:()=>[], st:" + PL_ST_MEM + " };\n" +
+      "const notifyError=()=>{};\n" +
       [tmo, fList, fFlush, fPre, fWipe, fDet].join('\n') + "\nreturn _detachAccountLocal;");
     const FB_MIN = { deviceSessionLost: () => false };
     const lsOf = env => ({ getItem:k=>env.ls.has(k)?env.ls.get(k):null, setItem:(k,v)=>env.ls.set(k,String(v)), removeItem:k=>env.ls.delete(k), key:i=>Array.from(env.ls.keys())[i]||null, get length(){ return env.ls.size; } });

@@ -177,7 +177,9 @@ async function _acctPreflight(uid, opt){
   const push = (label, reason, kind) => items.push({ label, reason, kind });
   /* 로컬 개수부터 — 오프라인이어도 «무엇이 사라지는지» 는 말할 수 있어야 한다. */
   let nSlots = 0, gapMin = 0;
-  try{ nSlots = closetMod().unsavedCount(); }catch(_){}   // 서버에 아직 못 올린 고침이 있는 캐릭터 수(받기 전이면 0 — 쓴 것이 없다)
+  /* 받기 전이면 0(쓴 것이 없다) — 던지면 «모름»: 0 으로 치지 않고 막는다(위 ⚠️ 와 같은 까닭) */
+  try{ nSlots = closetMod().unsavedCount(); }
+  catch(e){ notifyError('E-ACC-09', e); push('캐릭터', '다 저장됐는지 확인하지 못했어요', 'unknown'); }
   const hasSlots = nSlots > 0;
   const lblSlots = '캐릭터 ' + nSlots + '개';
   const api = window.firebaseAPI;
@@ -209,18 +211,22 @@ async function _acctPreflight(uid, opt){
 function _wipeAccountLocal(){
   setAcctDetached(true);
   for(const k of ACCOUNT_LOCAL_KEYS()){ try{ localStorage.removeItem(k); }catch(_){} }
-  /* 메모리 — 위 주석 참고. 각 값은 그 모듈의 «빈 기기» 초기값과 같다. */
-  try{ setFocusTodaySec(0); }catch(_){}
-  try{ if(window.firebaseAPI && firebaseAPI.chatHistory) firebaseAPI.chatHistory.wipeAll(); }catch(_){}   // 💬 이 PC 대화 저장(chat-history.js)
-  try{ gachaMod().resetMemory(); }catch(_){}   // 🎰 가챠 — 서버에서 받아 온 보유분 · 뽑기 수 · 구독 표시를 비운다(gacha.js)
-  try{ closetMod().resetCloset(); setExtraSeatSlots([]); }catch(_){}   // 🧬 옷장 — 메모리 · 받은 판 기억을 비우고 진행 중인 받기 · 쓰기의 답을 버린다(closet.js)
-  try{ plMod.st.cur = 0; plMod.reset(); }catch(_){}   // 🎵 playlist.js — 목록 · 한마디 · 공개를 비우고 새 계정 것을 받기 전까지 안 올림
-  try{ mhScheduler.reset(); }catch(_){}   // 📅 scheduler.js — 일정 · 디데이 · 알림을 비우고 받기 전으로
-  try{ myhomeStore.reset(); }catch(_){}   // 🏠 myhome-store.js — 내 홈 · 보던 집 · 못 올린 고침을 비우고 늦게 온 답을 버린다
-  try{ bookshelfStore.reset(); }catch(_){}   // 📚 bookshelf-store.js — 책 · 판 · 보는 집을 비우고 늦게 온 답을 버린다
-  try{ giftBox.reset(); }catch(_){}   // 🎁 gift-box.js — 선물함 · 서버 신호 구독을 비우고 늦게 온 답을 버린다
-  try{ mallangStore.reset(); }catch(_){}   // 🧸 mallang-store.js — 칸 · 판 · 보는 집을 비우고 늦게 온 답을 버린다
-  try{ bugBoardReset(); }catch(_){}   // 🐞 bug-board-ui.js — 배지 · 목록 · 연 글 · 쓰던 글을 비우고 늦게 온 답을 버린다
+  /* 메모리 — 위 주석 참고. 각 값은 그 모듈의 «빈 기기» 초기값과 같다.
+     한 칸이 던져도 나머지는 비우고, 못 비운 칸은 이름과 함께 한 번 알린다(E-ACC-08 — 조용히 삼키면 빠진 deps 같은 고장이 안 보인다). */
+  const failed = [];
+  const step = (name, fn) => { try{ fn(); }catch(e){ failed.push(name + ': ' + ((e && e.message) || e)); } };
+  step('focusToday', () => setFocusTodaySec(0));
+  step('chatHistory', () => { if(window.firebaseAPI && firebaseAPI.chatHistory) firebaseAPI.chatHistory.wipeAll(); });   // 💬 이 PC 대화 저장(chat-history.js)
+  step('gacha', () => gachaMod().resetMemory());   // 🎰 가챠 — 서버에서 받아 온 보유분 · 뽑기 수 · 구독 표시를 비운다(gacha.js)
+  step('closet', () => { closetMod().resetCloset(); setExtraSeatSlots([]); });   // 🧬 옷장 — 메모리 · 받은 판 기억을 비우고 진행 중인 받기 · 쓰기의 답을 버린다(closet.js)
+  step('playlist', () => { plMod.st.cur = 0; plMod.reset(); });   // 🎵 playlist.js — 목록 · 한마디 · 공개를 비우고 새 계정 것을 받기 전까지 안 올림
+  step('scheduler', () => mhScheduler.reset());   // 📅 scheduler.js — 일정 · 디데이 · 알림을 비우고 받기 전으로
+  step('myhome', () => myhomeStore.reset());   // 🏠 myhome-store.js — 내 홈 · 보던 집 · 못 올린 고침을 비우고 늦게 온 답을 버린다
+  step('bookshelf', () => bookshelfStore.reset());   // 📚 bookshelf-store.js — 책 · 판 · 보는 집을 비우고 늦게 온 답을 버린다
+  step('giftBox', () => giftBox.reset());   // 🎁 gift-box.js — 선물함 · 서버 신호 구독을 비우고 늦게 온 답을 버린다
+  step('mallang', () => mallangStore.reset());   // 🧸 mallang-store.js — 칸 · 판 · 보는 집을 비우고 늦게 온 답을 버린다
+  step('bugBoard', () => bugBoardReset());   // 🐞 bug-board-ui.js — 배지 · 목록 · 연 글 · 쓰던 글을 비우고 늦게 온 답을 버린다
+  if(failed.length) notifyError('E-ACC-08', failed.join(' · '));
   /* isPremium(메모리)은 안 건드린다 — 700ms 뒤 재시작이고, 그 사이 책상을 다시 그릴 이유가 없다.
      다음 부팅의 initLicense 가 빈 키를 보고 기본으로 시작한다. */
 }

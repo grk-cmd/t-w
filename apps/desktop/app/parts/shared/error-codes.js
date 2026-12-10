@@ -60,6 +60,8 @@ const CODES = {
   'E-ACC-03': { msg: '서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요', where: 'account/license-gate.js — «서버에 연결할 수 없어요» 화면에서 누른 [다시 시도] 가 또 닿지 못함(켤 때 자동으로 한 확인에는 번호 없음)' },
   'E-ACC-07': { msg: '이 PC 의 계정 정보가 맞지 않아 기능을 시작하지 못했어요. 앱을 다시 켜거나 다시 로그인해 주세요', where: 'launcher/app-boot.js — begin 에서 계정 칸 열기 실패(account-store.js open — 이 PC 에 적힌 계정 코드가 서버 계정과 다름 · 없음) · 계정 기능(레벨 · 친구 · 일정 …)을 하나도 시작하지 않음 · 한 번 · 레벨 [다시 시도] 가 다시 알림 · 코드를 몰래 고쳐 쓰지 않는다' },
   'E-ACC-04': { msg: '이 PC를 등록하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요', where: 'account/device-register.js — 켤 때 · [이 PC 다시 등록] 의 이 PC 등록(POST /v2/me/devices)이 «등록 PC 가 다 참» 밖의 까닭으로 실패' },
+  'E-ACC-08': { msg: '로그아웃하는 중에 문제가 있었어요. 앱이 다시 켜진 뒤 이상하면 한 번 더 로그아웃해 주세요', where: 'account/account.js — _wipeAccountLocal(로그아웃 · 이 PC 에서 계정이 바뀜(_enterAccount) · 가입 화면(license-gate.js) · 탈퇴)이 메모리를 비우는 칸(가챠 · 옷장 · 플레이리스트 · 일정 · 마이홈 · 책장 · 선물함 · 말랑이 · 버그 제보 등) 중 던진 것이 있음 · 나머지 칸은 비움 · 기록에 칸 이름 · 까닭' },
+  'E-ACC-09': { msg: '캐릭터가 다 저장됐는지 확인하지 못했어요. 잠시 뒤 다시 로그아웃해 주세요', where: 'account/account.js — 로그아웃 검문(_acctPreflight)에서 옷장 unsavedCount 가 던짐 · 0 으로 치지 않고 «확인하지 못했어요»(unknown) 로 막음 — 두 번째 누름(강제)으로만 나간다' },
   'E-FR-06': { msg: '친구 신청을 보내지 못했어요', where: 'myhome/friend-req-btn.js — 남의 마이홈 [친구 신청] › [신청하기]' },   // E-FR-05 는 0.13.0-server 가 쓴다
   'E-FR-07': { msg: '보낸 친구 요청을 확인하지 못해 보내지 않았어요. 잠시 뒤 다시 해 주세요', where: 'myhome/seat-friend-req.js — 좌석 우클릭 친구 신청 › 보낸 요청이 열려 있나(isFriendRequestAlive — GET 보낸 요청) 읽기 실패 · 빈 사유로 다시 보내면 마이홈에서 적은 사유가 지워지므로 보내지 않음' },
   'E-FR-08': { msg: '즐겨찾기를 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요', where: 'myhome/friends-sub.js — 마이홈 친구 목록 ☆ · ⭐ 누르기(PUT /v2/me/friends/favorite) 실패' },
