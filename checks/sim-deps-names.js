@@ -82,7 +82,7 @@ function factoriesOf(rel, text) {
 }
 
 /* 파일 하나 → [{ rel, fn, glob, line, names:Set, opaque, bare }] — app.js 만이 아니라 모듈이 다른 모듈을 만드는 부름도 같은 규칙으로 본다.
-   부르는 쪽 모양은 묻지 않는다(TwX. · window.TwX. · deps.treeMod. · deps 로 받은 공장을 이름만으로 `createLoadState({…})`) — 짝은 공장 이름으로 찾는다 */
+   부르는 쪽 모양은 묻지 않는다(TwX. · window.TwX. · deps.treeMod. · 이름만 `createLoadState({…})` — deps 로 받은 공장이든 같은 파일의 기본 인스턴스든) — 짝은 공장 이름으로 찾는다 */
 const holderName = (e) => ts.isIdentifier(e) ? e.text
   : (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === 'window') ? e.name.text
   : ts.isPropertyAccessExpression(e) ? e.getText() : null;
@@ -117,7 +117,7 @@ function judge(files) {   // files: [[rel, text]]
   for (const c of calls) {
     const f = fac[c.fn];
     const at = c.rel + ':' + c.line + ' ' + c.glob + '.' + c.fn;
-    if (c.bare && (!f || f.rel === c.rel)) continue;   // 이름만 부름은 다른 파일의 공장일 때만(deps 로 받은 것) — 같은 파일 안 기본 인스턴스 · 보조 함수는 넘어간다
+    if (c.bare && !f) continue;   // 이름만 부름은 공장 표에 있을 때만 — deps 로 받은 공장 · 같은 파일 안 기본 인스턴스(rt-hub.js 의 createRtHub({…}) 등) 둘 다
     if (!f) { if (c.rel === 'app.js' && /^Tw[A-Z]/.test(c.glob)) unmatched.push(at); continue; }   // Tw 가 아닌 것(three · document 등)은 우리 공장이 아니면 넘어간다 · 모듈 안의 이름은 지역 변수일 수 있어 짝이 없으면 넘어간다
     judged.push(c.glob); if (c.rel !== 'app.js') judgedMod.push(c.rel);
     if (f.plain) { plain++; if (c.names.size) plainObj.push(at + ' — ' + f.rel + ' 의 공장은 deps 를 안 받는데 이름을 넘김'); continue; }
@@ -172,6 +172,12 @@ say('── 3. mutation test');
     const re = /^  myHomeFriends: .*\n/m, at = appText.search(/\.createScheduler\(\{/);
     const Rs = at >= 0 && re.test(appText.slice(at)) ? judge(swap(t => t.slice(0, at) + t.slice(at).replace(re, ''))) : null;
     chk(!!Rs && Rs.missing.some(m => m.includes('createScheduler') && m.includes('myHomeFriends')), '  Tw 가 아닌 MhScheduler.createScheduler 에서 myHomeFriends 를 빼도 잡는다');
+  }
+  {
+    const RH = 'realtime/rt-hub.js', at = ((FILES.find(([r]) => r === RH) || [])[1] || '').search(/= createRtHub\(\{/);
+    const src = (FILES.find(([r]) => r === RH) || [])[1] || '', re = /^ *url: .*\n/m;
+    const Rh = at >= 0 && re.test(src.slice(at)) ? judge(FILES.map(([r, t]) => [r, r === RH ? t.slice(0, at) + t.slice(at).replace(re, '') : t])) : null;
+    chk(!!Rh && Rh.missing.some(m => m.includes('deps.url') && m.includes(RH) && m.includes('createRtHub')), '  같은 파일의 기본 인스턴스(rt-hub.js 의 createRtHub({…}))에서 url 을 빼도 잡는다');
   }
   {
     const FP = 'focus/focus-progress.js', re = /^    fetch: .*\n/m;
