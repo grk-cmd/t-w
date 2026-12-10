@@ -292,14 +292,18 @@ async function judge(S){
     chk(s0.set('tw.pomo', '4') === true && seen.length === 1, '다시 써지면 알리지 않고 풀린다');
     full = true; s0.set('tw.pomo', '5');
     chk(seen.length === 2, '풀린 뒤 또 실패하면 다시 한 번 알린다');
+    full = false; s0.remove('tw.pomoRun'); full = true;
+    chk(s0.remove('tw.pomoRun') === false && seen.length === 3, '지우기가 첫 실패여도 알린다');
+    full = false; s0.remove('tw.pomoRun'); full = true; s0.set('tw.pomo', '5');
+    chk(seen.length === 4, '지우기가 써지면 알림이 풀린다');
     full = false; s0.set('tw.pomo', '6'); lock.v = true; full = true;
-    chk(s0.set('tw.pomo', '7') === false && seen.length === 2, '계정을 놓은 틈의 거절은 알리지 않는다');
+    chk(s0.set('tw.pomo', '7') === false && seen.length === 4, '계정을 놓은 틈의 거절은 알리지 않는다');
     lock.v = false; full = true;
     const q1 = s0.setQuiet('tw.savedDesks', '[]');
     let thrown = null; try{ s0.asStorage({ quiet: true }).setItem('tw.deskPresets', '[]'); }catch(e){ thrown = e; }
-    chk(q1 === false && thrown && thrown.name === 'AccountStoreRefused' && seen.length === 2, '자기 문구로 알리는 쪽(setQuiet · asStorage({quiet}))은 실패를 받되 E-SYS-10 은 안 뜬다');
+    chk(q1 === false && thrown && thrown.name === 'AccountStoreRefused' && seen.length === 4, '자기 문구로 알리는 쪽(setQuiet · asStorage({quiet}))은 실패를 받되 E-SYS-10 은 안 뜬다');
     let t2 = null; try{ s0.asStorage().setItem('tw.deskPresets', '[]'); }catch(e){ t2 = e; }
-    chk(t2 && seen.length === 3, 'asStorage() 기본은 E-SYS-10 을 알린다(방명록 읽음 시각처럼 스스로 알리지 않는 쪽)');
+    chk(t2 && seen.length === 5, 'asStorage() 기본은 E-SYS-10 을 알린다(방명록 읽음 시각처럼 스스로 알리지 않는 쪽)');
     full = false;
     console.warn = w0;
   }
@@ -570,6 +574,7 @@ const BREAKS = [
   ['STORE', "if(!quiet && !writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }", "", 'PC 쓰기 실패를 알리지 않음'],
   ['STORE', "if(!quiet && !writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }", "notifyError('E-SYS-10', e);", '이어지는 실패마다 · quiet 에도 알림'],
   ['STORE', "    writeFailing = false;\n    return true;", "    return true;", '다시 써져도 알림이 안 풀림'],
+  ['STORE', "function remove(key){ return write(key, (c) => storage.removeItem(c), false); }", "function remove(key){ return write(key, (c) => storage.removeItem(c), true); }", '지우기 실패를 알리지 않음'],
   ['STORE', "const quiet = !!(opts && opts.quiet);", "const quiet = false;", 'asStorage({quiet}) 가 알림을 또 띄움'],
   ['APP', "accountStoreMod.asStorage({ quiet: true })", "accountStoreMod.asStorage()", 'JSON 칸 프리셋 실패에 알림이 두 번'],
   ['APP', "  migrateLegacy: (code)=>accountStoreMod.migrateLegacy(code),\n", "  migrateLegacy: (code)=>{},\n", '부팅 때 옛 값을 안 옮김'],
