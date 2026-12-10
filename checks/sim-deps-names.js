@@ -81,9 +81,8 @@ function factoriesOf(rel, text) {
   return out;
 }
 
-/* 파일 하나 → [{ rel, fn, glob, line, names:Set, opaque }] — `X.createY({ … })` · `window.X.createY({ … })` 부름
-   app.js 만이 아니라 모듈이 다른 모듈을 만드는 부름(purikura-ui.js 가 만드는 TwPkBgm 등)도 같은 규칙으로 본다 */
-/* 부르는 쪽 모양은 묻지 않는다(TwX · window.TwX · deps.treeMod 모두) — 짝은 공장 이름으로 찾는다 */
+/* 파일 하나 → [{ rel, fn, glob, line, names:Set, opaque, bare }] — app.js 만이 아니라 모듈이 다른 모듈을 만드는 부름도 같은 규칙으로 본다.
+   부르는 쪽 모양은 묻지 않는다(TwX. · window.TwX. · deps.treeMod. · deps 로 받은 공장을 이름만으로 `createLoadState({…})`) — 짝은 공장 이름으로 찾는다 */
 const holderName = (e) => ts.isIdentifier(e) ? e.text
   : (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === 'window') ? e.name.text
   : ts.isPropertyAccessExpression(e) ? e.getText() : null;
@@ -91,7 +90,9 @@ function callsOf(rel, text) {
   const sf = parse(rel, text);
   const out = [];
   (function walk(n) {
-    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && /^create[A-Z]/.test(n.expression.name.text) && holderName(n.expression.expression)) {   // 부르는 쪽 이름은 묻지 않는다(MhScheduler · SeatSlot 처럼 Tw 가 아닌 것도) — 짝은 공장 표로 거른다
+    const viaHolder = ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && /^create[A-Z]/.test(n.expression.name.text) && holderName(n.expression.expression);
+    const bare = ts.isCallExpression(n) && ts.isIdentifier(n.expression) && /^create[A-Z]/.test(n.expression.text);
+    if (viaHolder || bare) {
       const arg = n.arguments[0]; const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
       const names = new Set(); let opaque = null;
       if (n.arguments.length === 0) { /* 빈 deps */ }
@@ -100,7 +101,8 @@ function callsOf(rel, text) {
         if (ts.isSpreadAssignment(p)) { opaque = opaque || '…펼침'; continue; }
         const k = propName(p.name); if (k) names.add(k); else opaque = opaque || '[계산한 이름]';
       }
-      out.push({ rel, fn: n.expression.name.text, glob: holderName(n.expression.expression), line, names, opaque });
+      out.push(bare ? { rel, fn: n.expression.text, glob: '(이름만)', line, names, opaque, bare: true }
+                    : { rel, fn: n.expression.name.text, glob: holderName(n.expression.expression), line, names, opaque });
     }
     ts.forEachChild(n, walk);
   })(sf);
@@ -115,6 +117,7 @@ function judge(files) {   // files: [[rel, text]]
   for (const c of calls) {
     const f = fac[c.fn];
     const at = c.rel + ':' + c.line + ' ' + c.glob + '.' + c.fn;
+    if (c.bare && (!f || f.rel === c.rel)) continue;   // 이름만 부름은 다른 파일의 공장일 때만(deps 로 받은 것) — 같은 파일 안 기본 인스턴스 · 보조 함수는 넘어간다
     if (!f) { if (c.rel === 'app.js' && /^Tw[A-Z]/.test(c.glob)) unmatched.push(at); continue; }   // Tw 가 아닌 것(three · document 등)은 우리 공장이 아니면 넘어간다 · 모듈 안의 이름은 지역 변수일 수 있어 짝이 없으면 넘어간다
     judged.push(c.glob); if (c.rel !== 'app.js') judgedMod.push(c.rel);
     if (f.plain) { plain++; if (c.names.size) plainObj.push(at + ' — ' + f.rel + ' 의 공장은 deps 를 안 받는데 이름을 넘김'); continue; }
@@ -169,6 +172,12 @@ say('── 3. mutation test');
     const re = /^  myHomeFriends: .*\n/m, at = appText.search(/\.createScheduler\(\{/);
     const Rs = at >= 0 && re.test(appText.slice(at)) ? judge(swap(t => t.slice(0, at) + t.slice(at).replace(re, ''))) : null;
     chk(!!Rs && Rs.missing.some(m => m.includes('createScheduler') && m.includes('myHomeFriends')), '  Tw 가 아닌 MhScheduler.createScheduler 에서 myHomeFriends 를 빼도 잡는다');
+  }
+  {
+    const FP = 'focus/focus-progress.js', re = /^    fetch: .*\n/m;
+    const src = (FILES.find(([r]) => r === FP) || [])[1] || '';
+    const Rf = re.test(src) ? judge(FILES.map(([r, t]) => [r, r === FP ? t.replace(re, '') : t])) : null;
+    chk(!!Rf && Rf.missing.some(m => m.includes('deps.fetch') && m.includes(FP) && m.includes('createLoadState')), '  deps 로 받은 공장을 이름만으로 부를 때(focus-progress.js 의 createLoadState)도 fetch 를 빼면 잡는다');
   }
   {
     const PK = 'purikura/purikura-ui.js', re = /^  save: \(k, v\)=>_lsSet\(k, v\),\n/m;
