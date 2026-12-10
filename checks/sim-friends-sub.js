@@ -514,6 +514,24 @@ async function judge(S){
     const S2 = mk({ favHold: true }); S2.start(); await flush(); S2.last().ok({ A: { addedAt: 1, favorite: false } }); await flush();
     const p3 = S2.mod.setFavorite('A', true); await flush(); S2.mod.stop(); S2.favHeld[0].res(true);
     chk((await p3) === false, '  멈춘(로그아웃) 뒤 늦은 답은 버린다');
+    /* 멈춘 뒤 다시 켠 목록에 같은 친구가 있어도 앞 실행의 늦은 답 · 실패는 얹지 · 알리지 않는다 */
+    const R = mk({ favHold: true }); R.start(); await flush(); R.last().ok({ A: { addedAt: 1 } }); await flush();
+    const r1 = R.mod.setFavorite('A', true), r2 = R.mod.setFavorite('A', true); await flush();
+    R.mod.stop(); R.start(); await flush(); R.last().ok({ A: { addedAt: 1 } }); await flush();
+    const gotN = R.got.length;
+    R.favHeld[0].res(true); await r1; await r2; await flush();
+    chk(!('favorite' in R.friends.A) && R.got.length === gotN, '  ★ 다시 켠 뒤 앞 실행의 늦은 답은 새 목록 칸에 얹지 않는다');
+    const r3 = R.mod.setFavorite('A', false); await flush();
+    chk(R.favs.length === 2, '  ★ 기다리던 중 멈췄던 친구도 다시 켠 뒤엔 누를 수 있다');
+    R.mod.stop(); R.start(); await flush(); R.last().ok({ A: { addedAt: 1 } }); await flush();
+    R.favHeld[1].rej(Object.assign(new Error('x'), { code: 'NETWORK' })); await r3; await flush();
+    chk(R.errs.length === 0, '  ★ 멈춘 뒤 늦게 온 실패는 E-FR-08 을 띄우지 않는다');
+    /* 답을 기다리는 사이 그 친구가 끊기면 답이 와도 목록에 다시 생기지 않는다 */
+    const G = mk({ favHold: true }); G.start(); await flush(); G.last().ok({ A: { addedAt: 1 }, B: { addedAt: 2 } }); await flush();
+    const g1 = G.mod.setFavorite('A', true); await flush();
+    G.last().ok({ B: { addedAt: 2 } }); await flush();
+    G.favHeld[0].res(true);
+    chk((await g1) === false && !('A' in G.friends), '  ★ 기다리는 사이 끊긴 친구는 답이 와도 목록에 다시 생기지 않는다');
   }
   /* ── 3. firebase-init.js 에 친구 읽기 · 구독이 없다(서버 한 길 — 옛 경로는 걷었다) ── */
   /* ── 4. app.js _waitForFirebaseAPI ── */
@@ -630,6 +648,10 @@ const BREAKS = [
   ['FS', "      if(!(e && FAV_STALE.indexOf(e.code) >= 0)) notifyError('E-FR-08', e);", "", '⭐ 실패를 안 알림'],
   ['FS', "      delete _favBusy[fid];\n      if(!(e && FAV_STALE", "      if(!(e && FAV_STALE", '⭐ 실패한 친구는 다시 못 누름'],
   ['FS', "const FAV_STALE = ['OWNER_CHANGED', 'NOT_RECEIVED'];", "const FAV_STALE = ['OWNER_CHANGED'];", '⭐ 읽기 전 쓰기를 오류로 알림'],
+  ['FS', "    .then(v=>{\n      if(run !== _run) return false;\n", "    .then(v=>{\n", '⭐ 앞 실행의 늦은 답을 새 목록에 얹음'],
+  ['FS', "_presFailShown = false; _favBusy = {};", "_presFailShown = false;", '⭐ 멈춰도 보내는 중 표시가 남음'],
+  ['FS', "      if(!(fid in _ids)) return false;   // 그새 친구가 끊겼다\n", "", '⭐ 끊긴 친구를 답으로 되살림'],
+  ['FS', "    }, e=>{\n      if(run !== _run) return false;\n", "    }, e=>{\n", '⭐ 멈춘 뒤 늦은 실패를 알림'],
   ['FS', "      _ids = Object.assign({}, _ids, { [fid]: Object.assign({}, _ids[fid], { favorite: v }) });\n      _emit();", "      _emit();", '⭐ 저장한 값을 목록에 안 얹음'],
   ['APP', "  TwNetReady.whenNetReady(()=>cb());   // 준비 키(need)를 주지 않는다", "  setTimeout(()=>_waitForFirebaseAPI(cb), 500);", '예전 폴링으로 되돌림'],
   ['NET', "  window.addEventListener(NET_READY_EVENT, cb, { once:true });", "  window.addEventListener(NET_READY_EVENT, cb, { once:false });", 'once 를 뺌'],
