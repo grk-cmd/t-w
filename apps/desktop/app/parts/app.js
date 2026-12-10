@@ -1379,6 +1379,7 @@ const friendsSubMod = TwFriendsSub.createFriendsSub({
   fetchOnce: (id)=>friendsPortMod.listFriends(id, { idsOnly:true }),
   listFriends: (...a)=>friendsPortMod.listFriends(...a),
   readFriend: (...a)=>friendsPortMod.readFriend(...a),
+  setFavorite: (...a)=>friendsPortMod.setFavorite(...a),
   watchPresence: (...a)=>friendsPortMod.watchPresence(...a),
   readPresence: (...a)=>friendsPortMod.readPresence(...a),
   retryPresence: ()=>friendsPortMod.retryPresence(),
@@ -1594,6 +1595,7 @@ const inboxMod = TwMyHomeInbox.createMyHomeInbox({
   giftBox: giftBoxMod,
   // 👥 친구 끊기 — 포트가 서버 · 옛 경로를 고른다
   removeFriend: (...a)=>friendsPortMod.removeFriend(...a),
+  setFavorite: (...a)=>friendsSubMod.setFavorite(...a),
 });
 /* ═══ 🏠 마이홈 창 버튼 연결(bindMyHomeUI) ═══ */
 /* 본문은 myhome-ui.js 로 옮겼다(앱 FSD 22번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.

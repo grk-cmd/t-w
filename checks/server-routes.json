@@ -161,6 +161,7 @@
   "DELETE /v2/me/friend-requests/{to}",
   "GET /v2/me/friends",
   "DELETE /v2/me/friends/{userCode}",
+  "PUT /v2/me/friends/favorite",
   "GET /v2/me/friends/{userCode}",
   "GET /v2/me/gacha",
   "POST /v2/me/gacha/draws",

@@ -11,13 +11,17 @@
      닫혀 있을 때 접속 상태가 필요한 곳(놀러 가기 · 파도타기 친구 고르기)은 refreshPresence(ids) 로 그 친구들만 한 번(요청 하나) 읽는다.
      친구 추가 · 수락 판정은 friendsForCheck() 로 — 받았으면 지금 목록, 아니면 이 모듈 한 곳에서만 한 번 읽는다(진행 중이면 모두가 같은 Promise).
      화면은 notice() 하나로 같은 문구 · 같은 상태를 읽는다.
+     ⭐ 즐겨찾기는 목록 칸(구독 값)의 favorite 이 주인이다 — setFavorite 이 서버에 쓰고, 서버가 돌려준 값을 그 칸에 얹는다
+       (서버는 내 즐겨찾기를 바꿔도 friends 알림을 보내지 않는다 · 다른 PC 는 다음 목록 받기 때 본다). 실패는 E-FR-08.
    deps: subscribe(myId, onChange, onError) → 해제 함수 · fetchOnce(myId) → Promise<{친구id:{addedAt}}>(판정용) ·
          listFriends(myId) → Promise<{친구id: 친구}>(이름 · 레벨 · 소개 · 사진) · readFriend(fid) → Promise<친구 | null>(새 친구 한 명) ·
+         setFavorite(fid, favorite) → Promise<boolean>(⭐ 서버가 저장한 값 · 못 하면 던짐) ·
          watchPresence(myId, ids, onChange, onStatus('waiting' | 'live' | 'failed')) → 해제 함수 · readPresence(ids) → Promise<{친구id: 접속 상태}>(못 받으면 던짐) · retryPresence() → bool(듣기가 못 받음이면 한 번 다시) · watchProfile(myId, ids, onChange) → 해제 함수 · readProfile(fid) → Promise<프로필> · current() → 지금 목록 ·
          setFriends(v) · getMyUserId() · toast(msg) · notifyError — 오류 번호로 알리는 함수(TwErrorCodes.notify) · setTimer(fn, ms) → id · clearTimer(id) · onUnload(fn)(앱 종료 · 로그아웃 뒤 재시작 때 정리)
    내보냄: start(myId, onFriends, onStatus) · stop() · status() · notice() · retryIfFailed() · friendsForCheck({ quiet? }) ·
          open(key, onUpdate)(목록을 열 때 — 다시 걸기 · 이름 받기 · 접속 상태 듣기 · 열려 있는 동안 바뀌면 onUpdate) · close(key) ·
-         refreshPresence(ids) → Promise(듣고 있지 않은 친구만 한 번 읽기) · refreshProfile(fid) → Promise<bool>(친구면 이름 · 레벨을 새로 — 듣는 중이면 그대로 true)
+         refreshPresence(ids) → Promise(듣고 있지 않은 친구만 한 번 읽기) · refreshProfile(fid) → Promise<bool>(친구면 이름 · 레벨을 새로 — 듣는 중이면 그대로 true) ·
+         setFavorite(fid, on) → Promise<bool>(⭐ 켜고 끄기 — 저장했으면 true · 친구가 아님 · 보내는 중 · 실패면 false)
      순수: noticeFor(status) · friendOf(entry, card, pres) · mergeFriends(ids, details, presence) · NOTICE · STATUS · PRES · SUB_WAIT_MS (TwFriendsSub 위)
    ⚠️ 구독이 연결 시도 중이면 따로 읽지 않고 그 결과를 SUB_WAIT_MS 까지 기다린다 — 같은 경로를 두 번 읽지 않게.
    ⚠️ 한 번 읽은 값은 그 판정에만 쓴다(받음으로 치지 않는다 · 따로 캐시 안 함). 그 사이 구독 값이 왔으면 구독 값이 이긴다.
@@ -64,6 +68,7 @@ const subscribe = deps.subscribe;
 const fetchOnce = deps.fetchOnce;
 const listFriends = deps.listFriends;
 const readFriend = deps.readFriend;
+const setFavoriteNet = deps.setFavorite;
 const watchPresence = deps.watchPresence;
 const readPresence = deps.readPresence;
 const retryPresence = deps.retryPresence;
@@ -100,6 +105,7 @@ let _presOff = null;   // 지금 걸린 실시간 듣기(접속 상태 · 프로
 let _presState = PRES.IDLE;   // 접속 상태 듣기 상태 — 닫으면 IDLE
 let _presFailShown = false;   // 접속 상태 못 받음을 이미 알렸나 — 받으면 되돌린다(이어지는 실패는 한 번만)
 let _presKey = '';     // 그 듣기가 보는 친구 id(정렬해 이은 글) — 같으면 다시 걸지 않는다
+let _favBusy = {};     // ⭐ 보내는 중인 친구 { 친구id: true } — 답이 오기 전 또 누르면 무시(켜고 끄기가 엇갈려 도착하지 않게)
 
 function _setStatus(s){
   if(_status === s) return;
@@ -245,7 +251,7 @@ function stop(){
   _detach();
   _stopPresence();
   _status = STATUS.IDLE;
-  _ids = {}; _details = {}; _detailsP = null; _detailsTried = false; _presence = {}; _live = {}; _asked = {}; _gotIds = false; _presFailShown = false;
+  _ids = {}; _details = {}; _detailsP = null; _detailsTried = false; _presence = {}; _live = {}; _asked = {}; _gotIds = false; _presFailShown = false; _favBusy = {};
   _wake();
 }
 /* 목록을 열 때 부른다. 못 불러온 상태일 때만 다시 건다 — 받았거나 · 거는 중이면 아무것도 안 한다.
@@ -348,6 +354,28 @@ function refreshProfile(fid){
       return true;
     }, e=>{ console.warn('[친구 목록] 친구 프로필 새로 읽기 실패', fid, e); return false; });
 }
+/* ⭐ 즐겨찾기 켜고 끄기 — 서버에 쓰고 서버가 돌려준 값을 목록 칸에 얹는다. 계정이 바뀌는 틈(OWNER_CHANGED · 받기 전)은 조용히 버린다. */
+const FAV_STALE = ['OWNER_CHANGED', 'NOT_RECEIVED'];
+function setFavorite(fid, on){
+  if(!fid || !_myId || !(fid in _ids) || _favBusy[fid]) return Promise.resolve(false);
+  const run = _run;
+  _favBusy[fid] = true;
+  return Promise.resolve()
+    .then(()=>setFavoriteNet(fid, !!on))
+    .then(v=>{
+      if(run !== _run) return false;
+      delete _favBusy[fid];
+      if(!(fid in _ids)) return false;   // 그새 친구가 끊겼다
+      _ids = Object.assign({}, _ids, { [fid]: Object.assign({}, _ids[fid], { favorite: v }) });
+      _emit();
+      return true;
+    }, e=>{
+      if(run !== _run) return false;
+      delete _favBusy[fid];
+      if(!(e && FAV_STALE.indexOf(e.code) >= 0)) notifyError('E-FR-08', e);
+      return false;
+    });
+}
 function status(){ return _status; }
 /* 받은 뒤라도 첫 이름 받기가 끝나기 전에는 «불러오는 중» — 이름 없는 목록('...')을 잠깐 보여 주지 않게. */
 function notice(){
@@ -368,6 +396,7 @@ return {
   close,
   refreshPresence,
   refreshProfile,
+  setFavorite,
 };
 }
 

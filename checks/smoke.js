@@ -423,6 +423,7 @@ PRELOAD.push('inbox-sections.js');
 PRELOAD.push('mallang-sent.js');
 /* gift-save.js — 💾 선물 그림 저장. app.js 가 수령함 모듈을 만들 때 TwGiftSave.createGiftSave 를 부르므로 진짜가 먼저 있게. */
 PRELOAD.push('gift-save.js');
+PRELOAD.push('friend-groups.js');   // 👥 친구 목록 묶음 규칙(순수) — 수령함 모듈이 만들 때 TwFriendGroups 를 받는다
 PRELOAD.push('myhome-inbox.js');
 /* inbox-api.js · mail-feed.js · notice-api.js · notice-feed.js — 📩 우편 · 📢 공지 서버 경로와 받아 들고 있는 한 벌. app.js 가 만들 때 TwInboxApi · TwMailFeed · TwNoticeApi · TwNoticeFeed 를 부른다. */
 PRELOAD.push('inbox-api.js');

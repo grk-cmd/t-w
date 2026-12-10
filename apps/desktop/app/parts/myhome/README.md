@@ -52,6 +52,7 @@ mk('👤 친구 신청', ()=>seatFriendReqMod._friendReqAsk(uid, seat));   // �
     notifyError: (...a)=>TwErrorCodes.notify(...a),                   // 놀러 가기 · 파도타기의 접속 상태 한 번 읽기 실패(E-FR-05) 한 번
     watchProfile: (...a)=>friendsPortMod.watchProfile(...a),          // 이름 · 레벨 · 회차 — 접속 상태와 같이 목록이 열려 있는 동안만
     readProfile: (...a)=>friendsPortMod.readProfile(...a),            // 그 친구 프로필 한 번 새로 — 마이홈 구경
+    setFavorite: (...a)=>friendsPortMod.setFavorite(...a),            // ⭐ 즐겨찾기 저장(PUT /v2/me/friends/favorite) — 서버가 돌려준 값을 목록 칸에
     current: ()=>_myHomeFriends,
     setFriends: (v)=>{ _myHomeFriends = v; },
     getMyUserId: (...a)=>getMyUserId(...a),
@@ -66,6 +67,7 @@ mk('👤 친구 신청', ()=>seatFriendReqMod._friendReqAsk(uid, seat));   // �
   `open(key, onUpdate)`(목록이 보이기 시작 — 다시 걸기 · 이름 · 사진 다시 받기 · 접속 상태 듣기 · 열려 있는 동안 바뀌면 onUpdate) · `close(key)`(마지막 목록이 닫히면 접속 상태 구독을 푼다) ·
   `refreshPresence(ids)` → Promise(듣고 있지 않은 친구만 접속 상태 한 번 읽기) ·
   `refreshProfile(fid)` → Promise<bool>(친구면 이름 · 레벨을 새로 — 듣는 중이면 읽지 않고 true · 친구 아니면 false. myhome-visit.js 가 친구 홈을 열 때).
+  `setFavorite(fid, on)` → Promise<bool>(⭐ 켜고 끄기 — 저장했으면 true · 친구 아님 · 그 친구 답 기다리는 중 · 실패면 false. 실패는 E-FR-08, 계정이 바뀌는 틈 · 멈춘 뒤 늦은 답은 조용히 버린다).
   순수(`TwFriendsSub` 위): `noticeFor(status)` · `friendOf(entry, card, pres)` · `mergeFriends(ids, details, presence)` · `NOTICE` · `STATUS` · `SUB_WAIT_MS`.
 - 쓰는 예:
   - 목록을 그리는 쪽: deps 로 `friendsNotice: (...a)=>friendsSubMod.notice(...a)` — 값이 있으면 그 문구만 그리고 끝낸다(myhome-inbox.js · room-invite-ui.js).
@@ -88,6 +90,12 @@ mk('👤 친구 신청', ()=>seatFriendReqMod._friendReqAsk(uid, seat));   // �
   - `_myHomeFriends` 는 못 받은 동안에도 `{}` 다 — 다른 곳(방명록 게이트 · 스케줄러 · 파도타기)은 예전처럼 «없음» 으로 동작한다. 받았는지는 `status()` 로만 안다.
   - 친구 목록 · 접속 상태 · 프로필을 직접 또 걸지 않는다(포트 · 이 모듈 한 곳 — 겹치면 비용이 곱이 된다). 검사: `checks/sim-friends-sub.js` · `checks/sim-friends-port.js` · `checks/sim-friend-profile-live.js`.
 - 내 코드(myId)가 없으면(로그인 전 — `getMyUserId()` 가 null) `start` 입구에서 바로 돌아간다 — 구독 · 읽기 · 다시 걸기 없이 «친구 없음»(`ready` · 빈 목록) · 화면은 main 과 같은 «아직 친구가 없어요». 코드가 생기면 마이홈 시작이 그때 건다.
+
+## `friend-groups.js` — 👥 마이홈 친구 목록 묶음 나누기
+- 책임: 친구 목록을 «⭐ 즐겨찾기 · 온라인 · 오프라인» 세 묶음으로 나눈다(순수 — DOM · 서버 없음). 즐겨찾기는 접속 상태와 상관없이 맨 위 묶음에만 있다(사용자 결정 12-10). 묶음 안은 이름 차례.
+- 내놓는 것: `window.TwFriendGroups = { LABEL, groupsOf }` — `groupsOf(ids, get)` → `[{ key, label, ids }]`(늘 세 묶음 · 이 차례).
+- 쓰는 곳: `myhome-inbox.js` 친구 목록 그리기(deps `friendGroups`). ⭐ 단추는 친구 칸에 `favorite` 이 true/false 로 있을 때만 그린다 — 모름(필드 없음)이면 단추가 없다.
+- 함정: `favorite === true` 만 즐겨찾기다 — 모름을 false 로 채우지 않는다(서버 값의 주인은 `friends-sub.js` 목록 칸). 검사: `checks/sim-friend-groups.js`.
 
 ## `inbox-sections.js` — 📩 우편함 칸 나누기 규칙
 
