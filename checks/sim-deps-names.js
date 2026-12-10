@@ -85,7 +85,7 @@ function callsOf(text) {
   const sf = parse('app.js', text);
   const out = [];
   (function walk(n) {
-    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && /^create[A-Z]/.test(n.expression.name.text) && ts.isIdentifier(n.expression.expression) && /^Tw[A-Z]/.test(n.expression.expression.text)) {
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && /^create[A-Z]/.test(n.expression.name.text) && ts.isIdentifier(n.expression.expression)) {   // 부르는 쪽 이름은 묻지 않는다(MhScheduler · SeatSlot 처럼 Tw 가 아닌 것도) — 짝은 공장 표로 거른다
       const arg = n.arguments[0]; const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
       const names = new Set(); let opaque = null;
       if (n.arguments.length === 0) { /* 빈 deps */ }
@@ -106,16 +106,17 @@ function judge(files) {   // files: [[rel, text]]
   const fac = {}; const dup = [];
   for (const [r, t] of files) if (r !== 'app.js') for (const [k, v] of Object.entries(factoriesOf(r, t))) { if (fac[k]) { if (fac[k].plain && v.plain) continue; dup.push(k + ' (' + fac[k].rel + ' · ' + r + ')'); } fac[k] = v; }
   const calls = callsOf(app[1]);
-  const missing = [], unused = [], skipped = [], unmatched = []; let plain = 0;
+  const missing = [], unused = [], skipped = [], unmatched = []; let plain = 0; const judged = [], plainObj = [];
   for (const c of calls) {
     const f = fac[c.fn];
-    if (!f) { unmatched.push(c.glob + '.' + c.fn + ' (app.js:' + c.line + ')'); continue; }
-    if (f.plain) { plain++; continue; }
+    if (!f) { if (/^Tw[A-Z]/.test(c.glob)) unmatched.push(c.glob + '.' + c.fn + ' (app.js:' + c.line + ')'); continue; }   // Tw 가 아닌 것(three · document 등)은 우리 공장이 아니면 넘어간다
+    judged.push(c.glob);
+    if (f.plain) { plain++; if (c.names.size) plainObj.push(c.glob + '.' + c.fn + ' (app.js:' + c.line + ') — ' + f.rel + ' 의 공장은 deps 를 안 받는데 이름을 넘김'); continue; }
     if (f.opaque || c.opaque) { skipped.push(c.fn + ' — ' + (f.opaque || c.opaque)); continue; }
     for (const k of f.names) if (!c.names.has(k)) missing.push(f.rel + ' 가 받는 deps.' + k + ' — app.js:' + c.line + ' ' + c.glob + '.' + c.fn + ' 가 안 넘김');
     for (const k of c.names) if (!f.all.has(k)) unused.push('app.js:' + c.line + ' ' + c.glob + '.' + c.fn + ' 가 넘기는 ' + k + ' — ' + f.rel + ' 가 안 받음');
   }
-  return { calls: calls.length, factories: Object.keys(fac).length, plain, dup, missing, unused, skipped, unmatched };
+  return { calls: calls.length, factories: Object.keys(fac).length, plain, plainObj, judged, dup, missing, unused, skipped, unmatched };
 }
 
 const FILES = ORDER.map(r => [r, fs.readFileSync(path.join(BASE, 'parts', r), 'utf8')]);
@@ -126,6 +127,8 @@ say('── 1. 짝 찾기');
 chk(R.calls >= 100 && R.factories >= 100, 'app.js 가 모듈을 만드는 부름 ' + R.calls + '개 · html 이 싣는 공장 ' + R.factories + '개를 읽었다');
 chk(R.unmatched.length === 0, 'app.js 가 부르는 공장은 모두 html 이 싣는 파일에 있다' + show(R.unmatched));
 chk(R.dup.length === 0, '같은 이름의 공장이 두 파일에 없다' + show(R.dup));
+chk(['MhScheduler', 'SeatSlot'].every(g => R.judged.includes(g)), 'Tw 로 시작하지 않는 공장 이름(MhScheduler · SeatSlot)도 짝 대기에 들어갔다');
+chk(R.plainObj.length === 0, 'deps 를 안 받는 공장(인자 이름이 deps 가 아님)에 이름을 넘기는 부름 0 — 그런 모양이면 이 검사가 못 본다' + show(R.plainObj));
 say('  · deps 를 안 받는 공장(인자 없음 · 다른 모양) ' + R.plain + '번 — 짝 대기에서 뺌');
 if (R.skipped.length) say('  · 짝을 셀 수 없어 건너뜀: ' + [...new Set(R.skipped)].join(' · '));
 
@@ -155,6 +158,11 @@ say('── 3. mutation test');
   const modRel = target ? Object.entries(FILES).map(([, f]) => f).find(([r, t]) => r !== 'app.js' && factoriesOf(r, t)[target.fn]) : null;
   const Rr = modRel ? judge(FILES.map(([r, t]) => [r, r === modRel[0] ? t.replace(/function (create[A-Z]\w*)\(deps\)\s*\{/, (m, name) => name === target.fn ? m + '\nconst __probeNeed = deps.__probeNeed;' : m) : t])) : null;
   chk(!!Rr && Rr.missing.some(m => m.includes('deps.__probeNeed')), '  모듈이 새 이름을 받는데 app.js 가 안 넘기면 잡는다(' + (modRel ? modRel[0] : '?') + ')');
+  {
+    const re = /^  myHomeFriends: .*\n/m, at = appText.search(/\.createScheduler\(\{/);
+    const Rs = at >= 0 && re.test(appText.slice(at)) ? judge(swap(t => t.slice(0, at) + t.slice(at).replace(re, ''))) : null;
+    chk(!!Rs && Rs.missing.some(m => m.includes('createScheduler') && m.includes('myHomeFriends')), '  Tw 가 아닌 MhScheduler.createScheduler 에서 myHomeFriends 를 빼도 잡는다');
+  }
   /* 판 브랜치를 합치다 실제로 빠졌던 두 줄(로그아웃 옷장 · 버그 제보 임시저장) — 다른 sim 은 가짜 deps 라 못 잡았다 */
   for (const [fn, line] of [['createAccount', /^  closetMod: \(\)=>closetMod,.*\n/m], ['createBugBoardUi', /^  getMyUserId: \(\.\.\.a\)=>getMyUserId\(\.\.\.a\),.*\n/m]]) {
     const start = appText.search(new RegExp('\\.' + fn + '\\(\\{'));
