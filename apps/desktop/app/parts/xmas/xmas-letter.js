@@ -14,7 +14,7 @@
 const READ_KEY = 'tw.xmasGotRead.';
 
 /**
- * @param {{ doc?:Document, win?:Window, rules:any, net:()=>any, song:any, serverNow:()=>number, schedule:()=>any,
+ * @param {{ doc?:Document, rules:any, net:()=>any, song:any, serverNow:()=>number, schedule:()=>any,
  *           toast:(msg:string)=>void, notifyError:(code:string, err?:any)=>void, escRegisterWindow:Function,
  *           storage:Storage|null, onDot:(on:boolean)=>void }} deps
  */
