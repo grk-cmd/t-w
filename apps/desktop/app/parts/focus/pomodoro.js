@@ -42,8 +42,8 @@ var _pomoCfg = { preset:'25', f:25, s:5, l:15, every:4, auto:true, sound:true };
 var _pomoRun = null;   // { phase:'focus'|'short'|'long', endAt, left(일시정지 중 남은 ms), paused, done(이번 사이클에 끝낸 집중 수), total(이 구간 길이 ms) }
 let _pomoStarted = false;   // startPomodoro 가 계정 칸을 읽은 뒤 true — 그 전에는 읽지도 쓰지도 않는다
 function _pomoClampMin(v, lo, hi, d){ const n = parseInt(v, 10); return (n >= lo && n <= hi) ? n : d; }
-function _pomoSaveCfg(){ if(!_pomoStarted) return; try{ pomoStore.set(POMO_KEY, JSON.stringify(_pomoCfg)); }catch(_){} }
-function _pomoSaveRun(){ if(!_pomoStarted) return; try{ if(_pomoRun) pomoStore.set(POMO_RUN_KEY, JSON.stringify(_pomoRun)); else pomoStore.remove(POMO_RUN_KEY); }catch(_){} }
+function _pomoSaveCfg(){ if(!_pomoStarted) return; pomoStore.set(POMO_KEY, JSON.stringify(_pomoCfg)); }   // 쓰기 실패 알림은 계정 칸(account-store.js E-SYS-10)이 한다
+function _pomoSaveRun(){ if(!_pomoStarted) return; if(_pomoRun) pomoStore.set(POMO_RUN_KEY, JSON.stringify(_pomoRun)); else pomoStore.remove(POMO_RUN_KEY); }
 function _pomoPhaseMs(phase){ return 60 * 1000 * (phase === 'focus' ? _pomoCfg.f : phase === 'long' ? _pomoCfg.l : _pomoCfg.s); }
 function _pomoLeftMs(now){
   if(!_pomoRun) return 0;

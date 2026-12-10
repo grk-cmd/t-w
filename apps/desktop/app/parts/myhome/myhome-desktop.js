@@ -104,7 +104,7 @@ function advDefault(){
 let advStarted = false;   // 계정 확인을 통과해 계정 칸을 읽은 뒤 true — 그 전에는 저장하지 않는다(빈 기본값이 저장본을 덮지 않게)
 function advSave(){
   if(!advStarted) return;
-  try{ advStore.set(ADV_KEY, JSON.stringify(ADV)); }catch(_){}
+  advStore.set(ADV_KEY, JSON.stringify(ADV));
 }
 /* 🖥️ 바탕화면(배경 · 폴더 숨기기 · 폴더 자리)의 원본은 서버다 — 상태 주인(myhome-store.js)이 받고 PUT desktop 으로 저장한다(자기 판 · 409 는 받은 값 + 알림 · 실패 E-MH-25).
    예전 로컬(tw.advZ.v2 의 bg · bgTs · hideFolders · folderPos)과 서버 advBg 를 «고른 시각(ts)» 으로 맞추던 길(advPullBg · advSaveBgRemote)은 걷었다. */
