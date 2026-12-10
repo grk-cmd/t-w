@@ -38,16 +38,17 @@ function load(src, o){
   clk.go = (ms) => { const end = clk.now + ms; for(;;){ const t = clk.timers.filter(x => x.at <= end).sort((a, b) => a.at - b.at)[0];
     if(!t) break; clk.now = t.at; ct(t); t.fn(); } clk.now = end; };
   new Function('window', 'document', 'module', 'Date', 'setTimeout', 'clearTimeout', src)(w, doc, undefined, DateX, st, ct);
-  const cb = {};
+  const cb = { noise: 'running', app: { rosetta: true, arch: 'x64', audioGone: 2, audioGoneReason: 'crashed' }, asked: 0 };
   const comp = o.noCompanion ? undefined : {
     onBgmDiag: (f) => { cb.diag = f; }, onBgmClosed: (f) => { cb.closed = f; }, onBgmMode: (f) => { cb.mode = f; },
+    getAudioDiag: () => { cb.asked++; return Promise.resolve(cb.app); },
   };
-  return { M: w.TwBgmDiag, w, els, cb, clk, mk: () => w.TwBgmDiag.createBgmDiag({ companion: comp }) };
+  return { M: w.TwBgmDiag, w, els, cb, clk, mk: () => w.TwBgmDiag.createBgmDiag({ companion: comp, noiseState: () => cb.noise }) };
 }
 const STUCK = { gateMuted: true, audible: false, isAd: false, videos: 1, vol: 0.8, want: 0.8, vMuted: false, paused: false, pVol: 80, pMuted: false, mutedMs: 12000, fail: 0 };
 const OK = Object.assign({}, STUCK, { gateMuted: false, audible: true, mutedMs: 0 });
 
-function behave(src){
+async function behave(src){
   const r = {};
   const { M } = load(src);
   /* 1 */
@@ -67,6 +68,22 @@ function behave(src){
   r.line2 = L2.includes('앱 음소거 꺼짐') && L2.includes('영상 0개') && L2.includes('영상 음량 -/-') && L2.includes('영상 음소거 -') && L2.includes('멈춤')
     && L2.includes('플레이어 - 음소거') && L2.includes('확인 실패 3회') && L2.includes('게이트 답 없음 3초(기다리는 확인 14)');
   r.lineNone = M.line(null) === '🔍 소리 진단 · 재생 중인 곡이 없어요';
+  /* 앱 전체 소리 칸 — Rosetta · 오디오 프로세스 종료 · 백색소음 장치 · 모르는 값은 «-» */
+  const A = M.readApp({ rosetta: true, arch: 'x64', audioGone: 3, audioGoneReason: 'crashed', extra: 1 }, 'suspended');
+  const A0 = M.readApp(null, null), Abad = M.readApp({ arch: '<b>', audioGone: 'x', audioGoneReason: 'Crash!', rosetta: 'yes' }, 'weird');
+  r.readApp = A.rosetta === true && A.arch === 'x64' && A.audioGone === 3 && A.audioGoneReason === 'crashed' && A.noise === 'suspended' && !('extra' in A)
+    && A0.rosetta === null && A0.arch === null && A0.audioGone === null && A0.noise === 'none'
+    && Abad.arch === null && Abad.audioGone === null && Abad.audioGoneReason === null && Abad.rosetta === null && Abad.noise === null;
+  const LA = M.line(null, A);
+  r.lineApp = LA === '🔍 소리 진단 · 재생 중인 곡이 없어요 · 앱 x64(Rosetta) · 오디오 프로세스 종료 3회(crashed) · 백색소음 장치 suspended'
+    && M.line(null, A0) === '🔍 소리 진단 · 재생 중인 곡이 없어요 · 앱 - · 오디오 프로세스 종료 - · 백색소음 장치 없음'
+    && M.line(null, M.readApp({ rosetta: false, arch: 'arm64', audioGone: 0 }, 'running')).endsWith('앱 arm64 · 오디오 프로세스 종료 0회 · 백색소음 장치 running')
+    && M.line(d({}), A).endsWith('소리 신호 없음 · 앱 x64(Rosetta) · 오디오 프로세스 종료 3회(crashed) · 백색소음 장치 suspended');
+  /* 유튜브 창 렌더러 — 응답 없음 · 죽음은 저절로 띄우고 줄에 쓴다 */
+  const H = d({ gateMuted: false, pageHungMs: 4200 }), G = d({ gateMuted: false, pageGone: 1, pageGoneReason: 'crashed' });
+  r.page = M.suspect(H) && M.suspect(G) && !M.suspect(d({ gateMuted: false, pageHungMs: M.NO_REPLY_MS - 1 }))
+    && M.line(H).includes('유튜브 창 응답 없음 4초') && M.line(G).includes('유튜브 창 종료 1회(crashed)') && !M.line(d({})).includes('유튜브 창')
+    && M.read({ pageGoneReason: '<img>' }).pageGoneReason === null;
 
   /* 2 — 이상한 값은 1초마다 온다(main 과 같은 간격) */
   const e = load(src); e.mk(); const el = e.els.myPlDiag;
@@ -78,11 +95,12 @@ function behave(src){
   e.cb.diag(STUCK); e.clk.go(1000); e.cb.diag(STUCK); const s4 = el.hidden === false && el.textContent.includes('앱 음소거 켜짐 12초');   // 5초 이어짐 — 뜸
   e.cb.diag(OK); const s5 = el.hidden === true;
   r.auto = s0 && s1 && s2 && s3 && s4 && s5;
-  e.els.myPlVolIco.fire('click'); const f1 = el.hidden === false && el.textContent.includes('앱 음소거 꺼짐') && el.textContent.includes('소리 신호 있음');
+  e.els.myPlVolIco.fire('click'); const f1 = el.hidden === false && el.textContent.includes('앱 음소거 꺼짐') && el.textContent.includes('소리 신호 있음')
+    && el.textContent.includes('백색소음 장치 running');
   e.clk.go(9000); e.cb.diag(OK); const f2 = el.hidden === false;
   e.els.myPlVolIco.fire('click'); e.clk.go(9000); const f3 = el.hidden === false;   // 다시 누르면 10초를 처음부터
   e.clk.go(1000); const f4 = el.hidden === true;                                      // 새 값이 안 와도 저절로 닫힌다
-  e.els.myPlVolIco.fire('click'); e.cb.closed(); const f5 = el.hidden === false && el.textContent === M.line(null);
+  e.els.myPlVolIco.fire('click'); e.cb.closed(); const f5 = el.hidden === false && el.textContent.startsWith(M.line(null));
   e.clk.go(10000);
   r.peek = f1 && f2 && f3 && f4 && f5 && el.hidden === true;
   const mode = (m) => { if(e.cb.mode) e.cb.mode(m); };
@@ -91,6 +109,12 @@ function behave(src){
   feed(STUCK, 5); e.cb.closed(); const m3 = el.hidden === true;
   r.clear = m1 && m2 && m3;
   r.textOnly = el.innerHTML === null;
+  /* 곡이 없어도 아이콘을 누르면 main 에 앱 소리 값을 묻고 그린다 */
+  const q = load(src); q.mk(); const asked0 = q.cb.asked;
+  q.els.myPlVolIco.fire('click');
+  await new Promise(res => setImmediate(res));
+  r.askApp = asked0 === 0 && q.cb.asked === 1
+    && q.els.myPlDiag.textContent === '🔍 소리 진단 · 재생 중인 곡이 없어요 · 앱 x64(Rosetta) · 오디오 프로세스 종료 2회(crashed) · 백색소음 장치 running';
   let quiet = true;
   try{ load(src, { noCompanion: true }).mk(); load(src, { noEl: true }).mk(); }catch(_){ quiet = false; }
   r.quiet = quiet;
@@ -106,11 +130,15 @@ function report(r){
   chk(r.line, 'line — 앱 음소거(초) · 광고 · 영상 수 · 음량(지금/목표) · 영상 음소거 · 플레이어 · 소리');
   chk(r.line2, '  모르는 값은 «-» · 멈춤 · 플레이어 음소거 · 확인 실패 횟수 · 게이트 답 없음(기다리는 확인 수)');
   chk(r.lineNone, '  값이 없으면 «재생 중인 곡이 없어요»');
+  chk(r.readApp, 'readApp — Rosetta · arch · 오디오 프로세스 종료 · 백색소음 장치 · 틀린 값은 null · 장치 없음은 «none»');
+  chk(r.lineApp, '  앱 전체 소리 칸 — 곡이 없어도 · 곡 진단 뒤에도 · 모르는 값은 «-»');
+  chk(r.page, '유튜브 창 응답 없음(2초부터) · 렌더러 종료는 저절로 띄우고 줄에 쓴다 · 까닭은 짧은 이름만');
   say('── 2. 화면');
   chk(r.auto, '처음엔 숨김 · 정상이면 숨김 · 3초 이상은 안 뜸 · 사이에 정상이 끼면 처음부터 · 5초 이어지면 뜸 · 풀리면 숨음');
   chk(r.peek, '음량 아이콘 — 누르면 정상이어도 10초 보임 · 다시 누르면 10초를 처음부터 · 새 값이 없어도 저절로 닫힘 · 곡이 닫히면 «없어요»');
   chk(r.clear, '마이홈 BGM 이 창을 가져가거나 곡이 닫히면 낡은 값을 비운다');
   chk(r.textOnly, '  textContent 로만 넣는다(innerHTML 안 씀)');
+  chk(r.askApp, '곡이 없어도 아이콘을 누르면 main 에 앱 소리 값을 한 번 묻고 그린다');
   chk(r.quiet, '  companion · 줄 자리가 없으면 조용히 물러난다');
   chk(r.onlyTw, '  싣기만 하면 window.TwBgmDiag 하나뿐');
 }
@@ -171,9 +199,13 @@ async function gateCheck(MAIN){
     const view = { webContents: wc };
     const win = o.noWin ? null : { isDestroyed: () => false, webContents: { isDestroyed: () => false, send: (ch, d) => t.sent.push({ ch, d }) } };
     const BGM_SET_VOL_JS = '';
+    const ipc = { h: {}, handle(ch, fn){ this.h[ch] = fn; } };
+    t.ipc = ipc;
     const f = new Function('bgmView', 'mainWindow', 'bgmMode', 'bgmVolume', 'BGM_SET_VOL_JS', 'BGM_IS_AD_JS', 'setInterval', 'clearInterval', 'Date',
-      (o.exec || EXEC) + MAIN.slice(b0, b1) + '\nreturn { start: bgmStartAdGate, committed: bgmGateCommitted };');
-    const g = f(view, win, o.mode || 'playlist', 0.8, BGM_SET_VOL_JS, BGM_IS_AD_JS, (fn) => { t.timers.splice(0, t.timers.length, fn); return 1; }, () => {}, { now: () => t.now });
+      'app', 'process', 'ipcMain', '_audioProcGone',
+      (o.exec || EXEC) + MAIN.slice(b0, b1) + '\nreturn { start: bgmStartAdGate, committed: bgmGateCommitted, hang: (ms) => { bgmPageHungSince = ms; }, gone: (n, r) => { bgmPageGone = n; bgmPageGoneReason = r; } };');
+    const g = f(view, win, o.mode || 'playlist', 0.8, BGM_SET_VOL_JS, BGM_IS_AD_JS, (fn) => { t.timers.splice(0, t.timers.length, fn); return 1; }, () => {}, { now: () => t.now },
+      { runningUnderARM64Translation: o.rosetta !== false }, { arch: 'x64' }, ipc, { n: 1, reason: 'crashed' });
     t.tick = async (k) => { for(let i = 0; i < k; i++){ t.now += 250; t.timers.forEach(fn => fn()); await new Promise(r => setImmediate(r)); } };
     t.g = g;
     g.start();
@@ -210,6 +242,16 @@ async function gateCheck(MAIN){
     r.preNav = pre.asked === 0 && pre.muted === true && pre.sent.length === 2 && pd.pending === 0 && pd.noReplyMs >= 2000;
     pre.g.committed(); await pre.tick(2);
     r.preNavThen = pre.asked >= 1 && pre.muted === false;
+    /* 앱 전체 소리 · 유튜브 창 렌더러 — 진단에 실리고, 곡이 없을 때 묻는 길(companion:audioDiag)도 같은 값 */
+    const ap = await mkRig({ reply: 'never', ticks: 1 });
+    ap.g.hang(ap.now - 3000); ap.g.gone(2, 'crashed'); await ap.tick(4);
+    const apd = ap.sent.length ? ap.sent[ap.sent.length - 1].d : {};
+    const asked = ap.ipc.h['companion:audioDiag'] ? ap.ipc.h['companion:audioDiag']() : null;
+    r.appSend = apd.rosetta === true && apd.arch === 'x64' && apd.audioGone === 1 && apd.audioGoneReason === 'crashed'
+      && apd.pageHungMs >= 3000 && apd.pageGone === 2 && apd.pageGoneReason === 'crashed'
+      && !!asked && asked.rosetta === true && asked.arch === 'x64' && asked.audioGone === 1 && !('pageGone' in asked);
+    const noRo = await mkRig({ reply: 'never', ticks: 4, rosetta: false });
+    r.noRosetta = noRo.sent.length > 0 && noRo.sent[noRo.sent.length - 1].d.rosetta === false;
     /* 앞 곡 때 보낸 확인의 답이 새 곡이 시작된 뒤에 와도 음소거를 풀지 않는다 */
     const late = await mkRig({ reply: 'hold', ticks: 1 });
     const n0 = late.held.length;
@@ -236,28 +278,30 @@ function gateReport(r){
   chk(r.preNav, '새 곡 문서가 열리기(did-navigate) 전엔 묻지 않는다 — 음소거 그대로 · 진단은 «답 없음» (기다리는 확인 0)');
   chk(r.preNavThen, '  열리면 바로 묻고 음소거가 풀린다');
   chk(r.stale, '앞 곡 때 보낸 확인의 답이 늦게 와도 새 곡의 음소거를 풀지 않는다');
+  chk(r.appSend, '진단에 Rosetta · arch · 오디오 프로세스 종료 · 유튜브 창 응답 없음 · 종료가 실린다 · companion:audioDiag 는 앱 값만');
+  chk(r.noRosetta, '  Rosetta 가 아니면 false');
 }
 
 const MOD = SRC['app/parts/status/bgm-diag.js'];
 const R0 = load(MOD).M;
-const R = behave(MOD);
-report(R);
 (async () => {
+const R = await behave(MOD);
+report(R);
 const G = await gateCheck(SRC['main.js']);
 gateReport(G);
 
 say('── 5. mutation test');
 {
   const broken = (from, to) => { if(!MOD.includes(from)) return null; return behave(MOD.replace(from, to)); };
-  const b1 = broken('return d.gateMuted && !d.isAd &&', 'return d.gateMuted &&');
+  const b1 = await broken('return d.gateMuted && !d.isAd &&', 'return d.gateMuted &&');
   chk(b1 && !b1.suspect, '광고 조건을 빼면 1절 suspect 가 빨강');
-  const b2 = broken('el.textContent = line(last)', 'el.innerHTML = line(last)');
-  const b4 = broken('const show = now < peekUntil || held(badSince, now);', 'const show = now < peekUntil || suspect(last);');
+  const b2 = await broken('el.textContent = line(last,', 'el.innerHTML = line(last,');
+  const b4 = await broken('const show = now < peekUntil || held(badSince, now);', 'const show = now < peekUntil || suspect(last);');
   chk(b4 && !b4.auto, '이어지는지 안 보고 바로 띄우면 2절이 빨강');
-  const b5 = broken('    peekT = setTimeout(paint, PEEK_MS);\n', '');
+  const b5 = await broken('    peekT = setTimeout(paint, PEEK_MS);\n', '');
   chk(b5 && !b5.peek, '10초 뒤 닫는 타이머를 빼면 2절이 빨강');
   chk(b2 && !b2.textOnly, 'innerHTML 로 넣으면 2절이 빨강');
-  const b3 = broken("companion.onBgmMode((mode) => { if(mode !== 'playlist') clear(); });", '');
+  const b3 = await broken("companion.onBgmMode((mode) => { if(mode !== 'playlist') clear(); });", '');
   chk(b3 && !b3.clear, '마이홈이 창을 가져갈 때 안 비우면 2절이 빨강');
   const M = SRC['main.js'];
   const g1 = await gateCheck(M.replace("if(bgmMode !== 'playlist' || (++bgmDiagTick % 4)) return;", 'if(++bgmDiagTick % 4) return;'));
@@ -268,6 +312,14 @@ say('── 5. mutation test');
   chk(g5.preNav === false, '새 곡 문서가 열리기 전에도 물으면 3절(열리기 전)이 빨강');
   const g6 = await gateCheck(M.replace('        if(gen !== bgmGateGen) return;\n', ''));
   chk(g6.stale === false, '앞 곡 답을 안 버리면 3절(늦은 답)이 빨강');
+  const g7 = await gateCheck(M.replace('pageHungMs: bgmPageHungSince ? now - bgmPageHungSince : 0,', 'pageHungMs: 0,'));
+  chk(g7.appSend === false, '유튜브 창 응답 없음을 안 실으면 3절(앱 소리)이 빨강');
+  const g8 = await gateCheck(M.replace("rosetta: app.runningUnderARM64Translation === true,", "rosetta: false,"));
+  chk(g8.appSend === false, 'Rosetta 를 늘 false 로 보내면 3절이 빨강');
+  const b6 = await broken("    companion.getAudioDiag().then(", "    Promise.resolve(null).then(");
+  chk(b6 && !b6.askApp, '아이콘을 눌러도 main 에 안 물으면 2절이 빨강');
+  const b7 = await broken("|| d.pageHungMs >= NO_REPLY_MS || d.pageGone > 0", "");
+  chk(b7 && !b7.page, '유튜브 창 응답 없음 · 종료를 안 띄우면 1절이 빨강');
   const g2 = await gateCheck(M.replace('const mute = isAd || !volOk;', 'const mute = isAd;'));
   chk(!g2.mute, '음소거 판정을 바꾸면 3절이 빨강');
   const g3 = await gateCheck(M.replace("'if(v){ d.vol=v.volume; d.vMuted=v.muted; d.paused=v.paused; }'+", "''+"));
