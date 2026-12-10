@@ -66,7 +66,8 @@ function appParts(a){
   const out = [];
   out.push('앱 ' + (a.arch || '-') + (a.rosetta ? '(Rosetta)' : ''));
   out.push('오디오 프로세스 종료 ' + (a.audioGone === null ? '-' : a.audioGone + '회') + (a.audioGone && a.audioGoneReason ? '(' + a.audioGoneReason + ')' : ''));
-  out.push('백색소음 장치 ' + (a.noise === 'none' ? '없음' : (a.noise || '-')));
+  // suspended 는 백색소음이 15초 조용하면 스스로 쉬게 한 것일 수 있다(noise.js NZ_SUSPEND_MS) — 고장으로 읽지 않게 적어 둔다
+  out.push('백색소음 장치 ' + (a.noise === 'none' ? '없음' : a.noise === 'suspended' ? 'suspended(쉬는 중)' : (a.noise || '-')));
   return out;
 }
 /* 화면에 쓸 한 줄(textContent 로만 넣는다) */

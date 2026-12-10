@@ -75,10 +75,10 @@ async function behave(src){
     && A0.rosetta === null && A0.arch === null && A0.audioGone === null && A0.noise === 'none'
     && Abad.arch === null && Abad.audioGone === null && Abad.audioGoneReason === null && Abad.rosetta === null && Abad.noise === null;
   const LA = M.line(null, A);
-  r.lineApp = LA === '🔍 소리 진단 · 재생 중인 곡이 없어요 · 앱 x64(Rosetta) · 오디오 프로세스 종료 3회(crashed) · 백색소음 장치 suspended'
+  r.lineApp = LA === '🔍 소리 진단 · 재생 중인 곡이 없어요 · 앱 x64(Rosetta) · 오디오 프로세스 종료 3회(crashed) · 백색소음 장치 suspended(쉬는 중)'
     && M.line(null, A0) === '🔍 소리 진단 · 재생 중인 곡이 없어요 · 앱 - · 오디오 프로세스 종료 - · 백색소음 장치 없음'
     && M.line(null, M.readApp({ rosetta: false, arch: 'arm64', audioGone: 0 }, 'running')).endsWith('앱 arm64 · 오디오 프로세스 종료 0회 · 백색소음 장치 running')
-    && M.line(d({}), A).endsWith('소리 신호 없음 · 앱 x64(Rosetta) · 오디오 프로세스 종료 3회(crashed) · 백색소음 장치 suspended');
+    && M.line(d({}), A).endsWith('소리 신호 없음 · 앱 x64(Rosetta) · 오디오 프로세스 종료 3회(crashed) · 백색소음 장치 suspended(쉬는 중)');
   /* 유튜브 창 렌더러 — 응답 없음 · 죽음은 저절로 띄우고 줄에 쓴다 */
   const H = d({ gateMuted: false, pageHungMs: 4200 }), G = d({ gateMuted: false, pageGone: 1, pageGoneReason: 'crashed' });
   r.page = M.suspect(H) && M.suspect(G) && !M.suspect(d({ gateMuted: false, pageHungMs: M.NO_REPLY_MS - 1 }))
@@ -188,6 +188,12 @@ async function gateCheck(MAIN){
   /* 페이지에 글을 넣는 길(bgmExec)도 main.js 실물을 쓴다 — o.exec 는 mutation test 용 바꿔 끼우기 */
   const x0 = MAIN.indexOf('  function bgmExec(code){'), x1 = MAIN.indexOf('\n  }\n', x0) + 4;
   const EXEC = x0 > 0 ? MAIN.slice(x0, x1) : '';
+  /* 유튜브 창 렌더러 리스너(bgmOpen) · 오디오 서비스 종료 세기(child-process-gone) — main.js 실물 조각을 가짜 이벤트로 돌린다 */
+  const l0 = MAIN.indexOf('    bgmPageHungSince = 0; bgmPageGone = 0;'), l1 = MAIN.indexOf('\n    });\n', MAIN.indexOf("bgmView.webContents.on('render-process-gone'", l0)) + 8;
+  const LISTEN = l0 > 0 ? MAIN.slice(l0, l1) : '';
+  const aLine = MAIN.split('\n').find(x => x.includes('_audioProcGone.n++')) || '';
+  let countAudio = null;
+  try{ countAudio = new Function('d', '_audioProcGone', aLine); }catch(_){}
   /* 가짜 창 — Electron 처럼 webContents.executeJavaScript 는 로딩이 안 끝나면 답이 없다(o.loading).
      mainFrame.executeJavaScript 는 기다리지 않는다. o.reply: 페이지 값 · 'never' · 'fail' · 'hold'(손으로 풀기) */
   const mkRig = async (o) => {
@@ -203,9 +209,15 @@ async function gateCheck(MAIN){
     t.ipc = ipc;
     const f = new Function('bgmView', 'mainWindow', 'bgmMode', 'bgmVolume', 'BGM_SET_VOL_JS', 'BGM_IS_AD_JS', 'setInterval', 'clearInterval', 'Date',
       'app', 'process', 'ipcMain', '_audioProcGone',
-      (o.exec || EXEC) + MAIN.slice(b0, b1) + '\nreturn { start: bgmStartAdGate, committed: bgmGateCommitted, hang: (ms) => { bgmPageHungSince = ms; }, gone: (n, r) => { bgmPageGone = n; bgmPageGoneReason = r; } };');
+      (o.exec || EXEC) + MAIN.slice(b0, b1) + '\nfunction __attach(bgmView, _diagLog){\n' + LISTEN + '\n}\nreturn { start: bgmStartAdGate, committed: bgmGateCommitted, attach: __attach };');
+    const aud = { n: 0, reason: '' };
+    t.aud = aud;
     const g = f(view, win, o.mode || 'playlist', 0.8, BGM_SET_VOL_JS, BGM_IS_AD_JS, (fn) => { t.timers.splice(0, t.timers.length, fn); return 1; }, () => {}, { now: () => t.now },
-      { runningUnderARM64Translation: o.rosetta !== false }, { arch: 'x64' }, ipc, { n: 1, reason: 'crashed' });
+      { runningUnderARM64Translation: o.rosetta !== false }, { arch: 'x64' }, ipc, aud);
+    /* 진짜 리스너를 가짜 webContents 에 건다 — t.emit('unresponsive') 처럼 쏜다 */
+    const hs = {};
+    g.attach({ webContents: { on: (ev, fn) => { hs[ev] = fn; } } }, () => {});
+    t.emit = (ev, d) => { if(hs[ev]) hs[ev]({}, d); };
     t.tick = async (k) => { for(let i = 0; i < k; i++){ t.now += 250; t.timers.forEach(fn => fn()); await new Promise(r => setImmediate(r)); } };
     t.g = g;
     g.start();
@@ -244,14 +256,25 @@ async function gateCheck(MAIN){
     r.preNavThen = pre.asked >= 1 && pre.muted === false;
     /* 앱 전체 소리 · 유튜브 창 렌더러 — 진단에 실리고, 곡이 없을 때 묻는 길(companion:audioDiag)도 같은 값 */
     const ap = await mkRig({ reply: 'never', ticks: 1 });
-    ap.g.hang(ap.now - 3000); ap.g.gone(2, 'crashed'); await ap.tick(4);
+    ap.emit('unresponsive'); await ap.tick(12);
+    ap.emit('render-process-gone', { reason: 'crashed', exitCode: 1 }); ap.emit('render-process-gone', { reason: 'oom', exitCode: 2 });
+    if(countAudio){
+      countAudio({ type: 'Utility', serviceName: 'audio.mojom.AudioService', name: 'Audio Service', reason: 'crashed' }, ap.aud);
+      countAudio({ type: 'GPU', name: 'GPU', reason: 'crashed' }, ap.aud);
+      countAudio({ type: 'Utility', serviceName: 'network.mojom.NetworkService', name: 'Network Service', reason: 'crashed' }, ap.aud);
+    }
+    await ap.tick(4);
     const apd = ap.sent.length ? ap.sent[ap.sent.length - 1].d : {};
     const asked = ap.ipc.h['companion:audioDiag'] ? ap.ipc.h['companion:audioDiag']() : null;
     r.appSend = apd.rosetta === true && apd.arch === 'x64' && apd.audioGone === 1 && apd.audioGoneReason === 'crashed'
-      && apd.pageHungMs >= 3000 && apd.pageGone === 2 && apd.pageGoneReason === 'crashed'
+      && apd.pageHungMs >= 3000 && apd.pageGone === 2 && apd.pageGoneReason === 'oom'
       && !!asked && asked.rosetta === true && asked.arch === 'x64' && asked.audioGone === 1 && !('pageGone' in asked);
     const noRo = await mkRig({ reply: 'never', ticks: 4, rosetta: false });
     r.noRosetta = noRo.sent.length > 0 && noRo.sent[noRo.sent.length - 1].d.rosetta === false;
+    /* 응답이 돌아오면 응답 없음 시간을 0 으로 */
+    ap.emit('responsive'); await ap.tick(4);
+    const rd = ap.sent[ap.sent.length - 1].d;
+    r.responsive = rd.pageHungMs === 0 && rd.pageGone === 2;
     /* 앞 곡 때 보낸 확인의 답이 새 곡이 시작된 뒤에 와도 음소거를 풀지 않는다 */
     const late = await mkRig({ reply: 'hold', ticks: 1 });
     const n0 = late.held.length;
@@ -280,6 +303,7 @@ function gateReport(r){
   chk(r.stale, '앞 곡 때 보낸 확인의 답이 늦게 와도 새 곡의 음소거를 풀지 않는다');
   chk(r.appSend, '진단에 Rosetta · arch · 오디오 프로세스 종료 · 유튜브 창 응답 없음 · 종료가 실린다 · companion:audioDiag 는 앱 값만');
   chk(r.noRosetta, '  Rosetta 가 아니면 false');
+  chk(r.responsive, '  유튜브 창이 응답을 되찾으면 응답 없음 0 · 종료 횟수는 남는다');
 }
 
 const MOD = SRC['app/parts/status/bgm-diag.js'];
@@ -314,6 +338,12 @@ say('── 5. mutation test');
   chk(g6.stale === false, '앞 곡 답을 안 버리면 3절(늦은 답)이 빨강');
   const g7 = await gateCheck(M.replace('pageHungMs: bgmPageHungSince ? now - bgmPageHungSince : 0,', 'pageHungMs: 0,'));
   chk(g7.appSend === false, '유튜브 창 응답 없음을 안 실으면 3절(앱 소리)이 빨강');
+  const g9 = await gateCheck(M.replace('if(d && /audio/i.test(', 'if(d && /zzzz/i.test('));
+  chk(g9.appSend === false, '오디오 서비스 판정을 틀리게 하면 3절이 빨강');
+  const g10 = await gateCheck(M.replace("      bgmPageGone++; bgmPageGoneReason", "      bgmPageGoneReason"));
+  chk(g10.appSend === false, '유튜브 창 종료를 안 세면 3절이 빨강');
+  const g11 = await gateCheck(M.replace("bgmView.webContents.on('responsive', () => { bgmPageHungSince = 0;", "bgmView.webContents.on('responsive', () => {"));
+  chk(g11.responsive === false, '응답을 되찾아도 0 으로 안 되돌리면 3절이 빨강');
   const g8 = await gateCheck(M.replace("rosetta: app.runningUnderARM64Translation === true,", "rosetta: false,"));
   chk(g8.appSend === false, 'Rosetta 를 늘 false 로 보내면 3절이 빨강');
   const b6 = await broken("    companion.getAudioDiag().then(", "    Promise.resolve(null).then(");
