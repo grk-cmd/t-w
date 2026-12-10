@@ -725,6 +725,7 @@ const seatPanelMod = TwSeatPanel.createSeatPanel({
   selected: ()=>seatsMod.selected(),
   triggerPet: (...a)=>triggerPet(...a),
   setSelected: (v)=>{ seatsMod.setSelected(v); },
+  setManualState: (s)=>{ seatStateMod.setManual(s); },
 });
 /* 🪑 좌석 목록이 위층(줄 배치 · 좌석 탭 · 좌석 고르기)을 부르지 않게 알림을 건다 — layoutSeats 는 아래에서 정의되므로 부를 때 찾는다. createSeat · removeSeat 보다 먼저. */
 seatsMod.attach({
@@ -2268,7 +2269,6 @@ const seatStateMod = TwSeatState.createSeatState({
   focusGate: TwFocusGate,
   focusGateSleep: ()=>focusGateSleep,
   focusLevelMod: ()=>focusLevelMod,
-  seatPanelMod: seatPanelMod,
   userStatusMod: userStatusMod,
 });
 const focusWindowMs = seatStateMod.focusWindowMs;   // 옛 전역 이름

@@ -647,7 +647,6 @@
   "status/playlist.js > shared/win-stack.js",
   "status/playlist.js > status/chip-popups.js",
   "status/playlist.js > status/status-chip.js",
-  "status/seat-state.js > character/seat-panel.js",
   "status/seat-state.js > focus/focus-level.js",
   "status/seat-state.js > launcher/office-mode.js",
   "status/seat-state.js > status/user-status.js",

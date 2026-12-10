@@ -28,7 +28,7 @@ function build(src, o){
   const mod = win.TwSeatState.createSeatState({
     desktopMode: () => st.desktop, figureMode: () => st.figure, focusGate: FOCUS_GATE, focusGateSleep: () => st.gate,
     focusLevelMod: () => ({ _mobileOn: () => st.mobile }),
-    seatPanelMod: { manual: () => st.manual }, userStatusMod: { userStatus: () => st.us },
+    userStatusMod: { userStatus: () => st.us },
   });
   return { mod, st, listeners, docListeners, win, doc };
 }
@@ -50,9 +50,11 @@ say('§1 상태 판정 순서');
   chk(m.seatState(seat({ beingShaken: true }), now) === 'shaking', '  흔들기는 자리비움보다 우선');
   b.st.us = null;
   chk(m.seatState(seat({ remote: true, isMe: false, remoteState: 'focus' }), now) === 'focus' && m.seatState(seat({ remote: true, isMe: false }), now) === 'idle', '친구 좌석은 받은 상태 · 없으면 idle');
-  b.st.manual = 'sleep';
-  chk(m.seatState(seat(), now) === 'sleep', '수동 선택 상태');
-  b.st.manual = null;
+  m.setManual('sleep');
+  chk(m.manual() === 'sleep' && m.seatState(seat(), now) === 'sleep', '수동 선택 상태 — 값의 주인은 seat-state(setManual · manual)');
+  chk(m.seatState(seat({ beingShaken: true }), now) === 'shaking' && m.seatState(seat({ remote: true, isMe: false, remoteState: 'focus' }), now) === 'focus', '  흔들기 · 친구 좌석은 수동보다 우선');
+  m.setManual(null);
+  chk(m.manual() === null && m.seatState(seat(), now) !== 'sleep', '  자동(null)으로 돌리면 수동을 안 본다');
   b.doc.hidden = false;
 }
 {
