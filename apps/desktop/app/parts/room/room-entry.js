@@ -467,13 +467,15 @@ function syncFriendSeats(friends){
 /* 초대 UI 연결 */
 /* 🏷️ [2026-10-02 #9] 방 코드 접두어를 채널로 가른다 — 워킹룸 WORK- · 투게더룸 PLAY- (예전: 둘 다 COZY-).
    ★ 접두어는 «이 방이 지금 어느 채널인가»를 코드에 드러내는 표시다. 채널의 진짜 출처는 여전히
-     서버 `rooms/$room/_meta.channel` 이고, 둘이 갈라지는 유일한 순간(빈 방 승격)에는 startRoom 이
-     코드 쪽을 채널에 맞춰 바꾼다(_roomPrefixSwap).
+     서버 `rooms/$room/_meta.channel` 이다. 빈 WORK- · PLAY- 는 서버가 적은 접두어대로 열고(#1258), 둘이 갈라지면
+     (미보유자의 빈 PLAY- · 옛 COZY-) startRoom 이 코드 쪽을 채널에 맞춰 바꾼다.
    ⚠️ COZY- 는 **옛 방**이다. 사람이 남아 있는 동안은 그대로 들어갈 수 있고(구버전이 아직 거기 있다),
      비면 들어가는 사람의 자격대로 WORK-/PLAY- 로 옮겨 연다 — 자동 이관.
    ⚠️ 친구코드(MATE-/옛 COZY-)와는 별개다. 그쪽 COZY 하위호환(_friendCodeCandidates 등)은 건드리지 말 것. */
 const ROOM_PREFIX = { workingroom:'WORK-', togetherroom:'PLAY-' };
 const ROOM_CODE_RE = /^(COZY|WORK|PLAY)-([A-Z0-9]{4})$/;
+/* 미보유자가 빈 PLAY- 를 열면 서버가 워킹룸으로 연다 — 같은 4자리 WORK- 로 옮겨 열며 알린다 */
+const PLAY_TO_WORK_MSG = '라이선스가 없어 워킹룸으로 열었어요';
 /* 코드 본문(접두어 뺀 4자리) — 규칙 rooms/$room 이 XXXX-XXXX 만 받는다. 다른 길이로 들어가면 쓰기가 전부 조용히 거절돼 아무도 없는 방이 된다. */
 const ROOM_CODE_BODY_RE = /^[A-Z0-9]{4}$/;
 /* 들어갈 수 있는 방 코드 모양인가 — 공개 방(ROOM_CODE_RE) · 시크릿룸(SCRT- + 4자리). 최근 방(recent-rooms.js)이 기록 · 저장본을 거를 때 deps 로 받는다. */
@@ -482,7 +484,7 @@ function isRoomCode(code){
   return ROOM_CODE_RE.test(code) || (code.startsWith('SCRT-') && ROOM_CODE_BODY_RE.test(code.slice(5)));
 }
 function _roomPrefixFor(channel){ return ROOM_PREFIX[channel] || ROOM_PREFIX.workingroom; }
-/* 빈 방을 열 때 내가 갖게 될 채널의 접두어 — 빈 방 승격 규칙(보유자=투게더룸)과 **같은 판정**이어야 한다. */
+/* 접두어를 고르지 않았을 때 붙일 접두어 — 내 자격대로(보유자=투게더룸 · 입력칸 라벨 처음 값 · 서버의 옛 COZY- 판정과 같다). */
 function _myRoomPrefix(){
   const lic = (typeof isPremium()!=='undefined' && isPremium()) || (typeof isAdmin()!=='undefined' && isAdmin());
   return _roomPrefixFor(lic ? 'togetherroom' : 'workingroom');
@@ -613,13 +615,16 @@ async function startRoom(code){
     _clearPendingCreate();
     return;
   }
-  /* 빈 방을 열었는데 접두어가 채널과 다르면 같은 4자리의 맞는 접두어 방으로 옮긴다(PLAY-AB12 빈 방에 미보유자 → WORK-AB12, 반대도 같다).
-     옮긴 코드는 접두어가 내 자격과 맞으므로 다시 옮기지 않는다. 만들기 · 시크릿룸은 여기 오지 않는다. */
+  /* 빈 방을 열었는데 접두어가 채널과 다르면 같은 4자리의 맞는 접두어 방으로 옮긴다 — 코드 접두어가 늘 채널을 드러내게.
+     빈 WORK- · PLAY- 의 채널은 방 서버가 코드 접두어로 정한다(#1258 — 적은 접두어를 따른다). 옮기는 것은
+     미보유자가 빈 PLAY- 를 연 때(서버가 워킹룸으로 연다 → WORK- · 안내)와 옛 COZY- 빈 방(자격대로)뿐이다.
+     옮긴 코드는 접두어와 채널이 맞으므로 다시 옮기지 않는다. 만들기 · 시크릿룸은 여기 오지 않는다. */
   if(!creating && !isSecret && !r.others && r.meta){
     const m = ROOM_CODE_RE.exec(code), want = _roomPrefixFor(r.meta.channel);
     if(m && (m[1] + '-') !== want){
       await Presence.stop();
       console.log('[방] 빈 방이라 코드를 채널에 맞춰 옮겨 엽니다 —', code, '→', want + m[2]);
+      if(m[1] + '-' === ROOM_PREFIX.togetherroom && want === ROOM_PREFIX.workingroom) toast(PLAY_TO_WORK_MSG);
       await startRoom(want + m[2]);
       return;
     }
