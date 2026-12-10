@@ -58,7 +58,6 @@ const escRegisterWindow = deps.escRegisterWindow;
 const _escEditable = deps.escEditable;
 const plApi = deps.playlistApi;                      // 🌐 서버 목록 provider(playlist-api.js) — 내 목록 읽기 · 저장 · 파도타기
 const plLikeUi = deps.playlistLikeUi;                // 👍 반응 — [💬 반응] 서랍 · 내 목록의 👍 수(playlist-like-ui.js)
-// TODO: 👍 반응은 아직 Firebase DB(playlistLikes)를 직접 읽고 쓴다 — 0.13 은 DB 쓰기가 잠겨 서버 경로로 옮겨야 한다
 /* ═══ 🎵 상태칩 플레이리스트 ═════════════════════════════════════════════
    유튜브 링크를 여러 개 담아 순서대로 듣는 목록 + 🌊 남의 목록으로 파도타기 + 재생.
 

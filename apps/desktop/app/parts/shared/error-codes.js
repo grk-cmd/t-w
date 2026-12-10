@@ -48,7 +48,7 @@ const CODES = {
   'E-SYS-02': { msg: '내 색을 계정에 저장하지 못했어요. 이 PC 에는 저장했어요', where: 'shared/theme-ui.js — 👑 내 색 [저장] 의 서버 쓰기(PUT /v2/me/theme-custom · 닿지 못함 · 403 프리미엄 아님)' },
   'E-SYS-09': { msg: '다른 PC 에서 내 색을 먼저 바꿨어요. 그 색으로 맞췄어요. 다시 고르면 저장돼요', where: 'shared/theme-ui.js — 👑 내 색 서버 쓰기가 409 CONCURRENT_UPDATE(다른 PC 가 먼저 저장) → 계정 것을 다시 읽어 이 PC 를 맞춤' },
   'E-SYS-03': { msg: '이 PC 의 글꼴 목록을 읽지 못했어요. 글꼴 이름을 직접 써서 고를 수 있어요', where: 'shared/font-ui.js — 👑 내 PC 글꼴 고르기(queryLocalFonts 실패 · 막힘)' },
-  'E-SYS-04': { msg: '반응을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요', where: 'status/playlist-like-ui.js — 플레이리스트 [노래가 좋아요 👍] 쓰기(playlistLikes)' },
+  'E-SYS-04': { msg: '반응을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요', where: 'status/playlist-like-ui.js — 플레이리스트 [노래가 좋아요 👍] 보내기(POST /v2/playlists/likes)' },
   'E-ACC-06': { msg: '구글 계정을 바꾸지 못했어요. 원래 구글 그대로예요. 잠시 뒤 다시 해 주세요', where: 'account/account.js — 🔁 [바꾸기] 서버 PUT /v2/me/google 실패(닿지 못함 · 사람이 고칠 수 없는 거절 — 지금 구글 그대로)' },   // E-ACC-01~03 은 0.13.0-server 가 쓴다
   'E-FR-01': { msg: '친구 요청을 수락하지 못했어요', where: 'myhome/friend-manage.js — 요청 팝업 · 받은 요청 [수락]' },
   'E-FR-02': { msg: '친구 요청을 거절하지 못했어요', where: 'myhome/friend-manage.js — 요청 팝업 · 받은 요청 [거절]' },

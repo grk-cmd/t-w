@@ -20,7 +20,7 @@ for (const f of ['shared/server-features.js', 'app.js', 'desk-companion-prototyp
 }
 const NAMES = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave'];
 /* 서버가 받은 기능 — 켜 둔다 · xmas: api xmas 컨텍스트(xmas-api.js · t-w-server #342 · #344 · #346 · #347) · chatNotice: /v2/rooms/{code}/notices(t-w-server v0.3.6 · chat-notice-api.js) · chatFocus: /v2/rooms/{code}/focus(t-w-server v0.3.6 · room-focus-api.js · 쌓기는 focus-progress) · googleChange: PUT /v2/me/google(#1101) · friendReqMsg: POST · GET /v2/me/friend-requests 의 message(t-w-server #364) · themeCustomSave: GET · PUT /v2/me/theme-custom(t-w-server #363) */
-const ON = ['xmas', 'chatNotice', 'chatFocus', 'googleChange', 'friendReqMsg', 'themeCustomSave'];
+const ON = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave'];
 const loadSF = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwServerFeatures; };
 
 function judgeTable(src) {
@@ -104,7 +104,7 @@ say('── 4. mutation test');
 {
   const src = SRC['shared/server-features.js'];
   const muts = [
-    ['하나를 켬', src.replace('playlistLike: false,', 'playlistLike: true,'), (r) => !r.allOff],
+    ['👍 반응을 끔', src.replace('playlistLike: true,', 'playlistLike: false,'), (r) => !r.allOff],
     ['공지를 끔', src.replace('chatNotice: true,', 'chatNotice: false,'), (r) => !r.allOff],
     ['집중을 끔', src.replace('chatFocus: true,', 'chatFocus: false,'), (r) => !r.allOff],
     ['크리스마스를 끔', src.replace('xmas: true,', 'xmas: false,'), (r) => !r.allOff],
