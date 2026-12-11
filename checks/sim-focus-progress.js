@@ -252,7 +252,7 @@ async function judge(S){
   W.mod.refreshDay(); W.gets[1].rej(Object.assign(new Error('x'), { code: 'INTERNAL' })); await flush();
   chk(W.mod.getFocusLevel() === 297 && W.mod.isReady() === true && W.mod.focusHours() === 296 && W.mod.shownTotalSec() === L297 && W.notes.length === 0,
     '★ 새 날 받기 실패(5xx) 뒤에도 레벨 297 · 경험치 바 · 해금 레벨 그대로(null · 1 로 내리지 않는다) · 번호 0');
-  chk(W.diags.some((d) => d === '[집중] 진척 새로 못 받음(day) code=INTERNAL name=Error — 앞 값 유지'), '  진단 한 줄 — 새로 못 받음 · 앞 값 유지');
+  chk(W.diags.some((d) => d === '[집중] 진척 새로 못 받음(day) code=INTERNAL name=Error · 앞 값 유지'), '  진단 한 줄 — 새로 못 받음 · 앞 값 유지');
   W.add(600);
   chk(W.accrues.length === 1, '  올리기는 계속된다(600초 칸)');
   await W.ok(W.accrues[0], okAcc(L297 + 600, 600));

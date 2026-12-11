@@ -14,7 +14,7 @@
      stale() — ready 인데 마지막 새로 받기가 실패했다(값은 그 앞에 받은 서버 값). 새로 받으면 · reset 하면 false
      reset() — 세션이 끝날 때. 늦게 온 답은 아무것도 바꾸지 못한다(gen) · idle · 값 null · 첫 실패 알림 표시를 비운다
    알림: notifyOnce(err) — reset 뒤 처음 실패 한 번(켤 때 받기 실패 등). 그 뒤 실패(조용한 다시 받기 · 복귀 다시 받기)는 진단만 — 사용자 [다시 시도] 만 notifyRetry.
-   진단(note — 부르는 쪽이 머리를 붙인다): 받기 시작(why) · 받음(why) · 못 받음(why) code= name= · 복귀로 다시 받음 · 복귀로 새로 받음 · 새로 받음(why) · 새로 못 받음(why) code= name= — 앞 값 유지. 오류 글 · 값은 적지 않는다.
+   진단(note — 부르는 쪽이 머리를 붙인다): 받기 시작(why) · 받음(why) · 못 받음(why) code= name= · 복귀로 다시 받음 · 복귀로 새로 받음 · 새로 받음(why) · 새로 못 받음(why) code= name= · 앞 값 유지. 오류 글 · 값은 적지 않는다.
    ★ 복귀 구독은 처음 load 때 건다(만들 때는 요청 · 구독 · 타이머 0). health 가 없으면 복귀 다시 받기도 없다.
    ★ DOM · 타이머 없음. 지금 쓰는 곳은 포커스 진척(focus/focus-progress.js) 하나 — 다른 서버 값은 뒤 PR 에서 옮긴다.
    ★ «복귀 때 실패 한 묶음에 한 번» 규칙은 createRecoverOnce 한 벌 — 이 틀과 상태 모양이 다른 달성표(focus/chal-store.js)도 이것을 쓴다(규칙이 두 벌로 갈리지 않게).
@@ -134,7 +134,7 @@ function createLoadState(deps){
       }catch(e){
         if(g !== gen) return;
         stale = true; recover.failed(w);   // ready · 값은 그대로 — 서버가 준 앞 값을 버리지 않는다
-        say('새로 못 받음(' + w + ') ' + errTag(e) + ' — 앞 값 유지');   // 번호는 안 띄운다 — 값은 보이고 있다 · 복귀 · [다시 시도] 때 다시 받는다
+        say('새로 못 받음(' + w + ') ' + errTag(e) + ' · 앞 값 유지');   // 번호는 안 띄운다 — 값은 보이고 있다 · 복귀 · [다시 시도] 때 다시 받는다
       }finally{
         if(g === gen){ refreshing = null; changed(); }
       }

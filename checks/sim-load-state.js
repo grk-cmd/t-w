@@ -108,7 +108,7 @@ async function judge(src){
   t(W.ls.stale() === false, '  새로 받았으면 stale 아님');
   W.ls.refresh(); await W.bad(2);
   t(W.ls.state() === 'ready' && W.ls.value() === 2 && W.ls.stale() === true && W.once.length === 0 && W.retries.length === 0, '★ refresh 실패 → ready · 앞 값(2) 그대로 · stale · 번호 없음(B-1202-2 · B-1203-3 — 서버가 준 값을 버리지 않는다)');
-  t(W.notes.includes('새로 못 받음(day) code=UNAVAILABLE name=Error — 앞 값 유지') && !W.notes.join().includes('비밀'), '  진단 — 새로 못 받음(why) code · 이름 · 앞 값 유지(오류 글 없음)');
+  t(W.notes.includes('새로 못 받음(day) code=UNAVAILABLE name=Error · 앞 값 유지') && !W.notes.join().includes('비밀'), '  진단 — 새로 못 받음(why) code · 이름 · 앞 값 유지(오류 글 없음)');
   W.recover();
   t(W.gets.length === 4 && W.ls.state() === 'ready' && W.ls.value() === 2 && W.notes.includes('복귀로 새로 받음'), '★ stale 이면 복귀 때 한 번 다시 받는다 — 받는 동안에도 ready · 앞 값(숨기지 않는다)');
   await W.bad(3);
