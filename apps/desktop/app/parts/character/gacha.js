@@ -892,8 +892,10 @@ function renderGachaDrawBar(){
     if(b5){ b5.textContent = '5연속 뽑기'; b5.disabled = true; b5.title = ''; }
     return;
   }
-  bar.innerHTML = '남은 뽑기 <b>' + left + '회</b>' + (nextLv ? ' · 다음 뽑기 <b>Lv ' + nextLv + '</b>' : '') + ' · 이번 시즌 <b>'
-    + (GACHA_SEASON_LABEL[gachaSeasonNow()] || '') + '</b> 가챠 <b>' + pool.length + '종</b>';
+  /* «n종» 은 지금 뽑을 수 있는 파츠 수(상시 + 이번 시즌 · 다 모은 것 빼고) — 이번 시즌 등록 수로 읽히지 않게 시즌 이름과 떼어 적는다 */
+  const seasonLabel = GACHA_SEASON_LABEL[gachaSeasonNow()] || '';
+  bar.innerHTML = '남은 뽑기 <b>' + left + '회</b>' + (nextLv ? ' · 다음 뽑기 <b>Lv ' + nextLv + '</b>' : '')
+    + (seasonLabel ? ' · 이번 시즌 <b>' + seasonLabel + '</b>' : '') + ' · 뽑을 수 있는 가챠 <b>' + pool.length + '종</b>';
   if(b1) b1.disabled = (left <= 0 || !pool.length);
   if(b5){
     /* ★ 티켓이 5장 미만이면 숫자만 줄인다. **disabled 로 죽이지 않는다.**
@@ -918,7 +920,7 @@ function renderGachaDraw(results){
   if(!pool.length){
     _gachaMsg(gachaSeasonParts().length
       ? gachaAlbum.seasonCompleteText(gachaSeasonNow(), _gachaLaterSeasons())
-      : '아직 이 시즌에 가챠로 나오는 파츠가 없어요.');
+      : '현재 뽑을 수 있는 가챠가 없어요.\n등록되기 전까지 기다려 주세요.');
     return;
   }
   if(!results || !results.length){
