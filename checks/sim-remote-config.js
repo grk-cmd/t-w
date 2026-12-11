@@ -20,10 +20,11 @@ const DIRS = ['.', 'parts', 'app', path.join('app', 'parts'), '..', path.join('.
 const read = (f) => { for(const d of DIRS){ try{ return fs.readFileSync(path.join(d, f), 'utf8'); }catch(_){} } return null; };
 const where = (f) => { for(const d of DIRS){ const p = path.join(d, f); if(fs.existsSync(p)) return p; } return null; };
 const RC = read('remote-config.js'), APP = _joinRenderer(read('app.js')), FI = read('firebase-init.js'),
-  HTML = read('desk-companion-prototype.html');
-for(const [n, v] of [['remote-config.js', RC], ['app.js', APP], ['firebase-init.js', FI], ['desk-companion-prototype.html', HTML]]){
+  HTML = read('desk-companion-prototype.html'), LSRC = read('load-state.js');   // 복귀 다시 묻기 규칙(createRecoverOnce) 한 벌
+for(const [n, v] of [['remote-config.js', RC], ['app.js', APP], ['firebase-init.js', FI], ['desk-companion-prototype.html', HTML], ['load-state.js', LSRC]]){
   if(!v){ say('  ? 원본 못 찾음 — ' + n); process.exit(2); }
 }
+const LS = (() => { const m = { exports: {} }; new Function('module', 'window', LSRC)(m, undefined); return m.exports; })();
 function takeFn(src, head){
   const i = src.indexOf(head);
   if(i < 0) return null;
@@ -221,8 +222,8 @@ const RCM = require(path.resolve(where('remote-config.js')));
     }
     // ⑥ firebase-init 배선
     const fi = strip(FI);
-    chk(/TwRemoteConfig\.store\.start\(\{ api: TwApi\.client, win: window, rt: TwRtHub\.store, health: TwApi\.health \}\)/.test(strip(APP)) && !/TwRemoteConfig|_rc\b/.test(fi),
-      'app.js 가 store.start 로 앱 공통 API 통로(TwApi.client) · realtime 알림(TwRtHub.store) · API 복귀 알림(TwApi.health)을 잇는다 · firebase-init.js 는 원격 설정을 모른다');
+    chk(/TwRemoteConfig\.store\.start\(\{ api: TwApi\.client, win: window, rt: TwRtHub\.store, health: TwApi\.health, createRecoverOnce: TwLoadState\.createRecoverOnce \}\)/.test(strip(APP)) && !/TwRemoteConfig|_rc\b/.test(fi),
+      'app.js 가 store.start 로 앱 공통 API 통로(TwApi.client) · realtime 알림(TwRtHub.store) · API 복귀 알림(TwApi.health) · 복귀 다시 묻기 규칙(TwLoadState.createRecoverOnce)을 잇는다 · firebase-init.js 는 원격 설정을 모른다');
     chk(!/fallbackRead/.test(fi) && !/store\.watch/.test(fi) && !/'config\/(?!maintenance)/.test(fi) && !/ref\(db, 'config'\)/.test(fi), '  ↳ Firebase config 비상 읽기 · 구독 · 박힌 경로 없음(점검 칸만 — maintenance-gate.js)');
     chk(!/createAppVersionGate|MIN_APP_VER_WAIT_MS/.test(fi), '  ↳ 앱 최소 버전 판정은 firebase-init 에 없다 — 켜는 흐름(shared/update-flow.js)이 원격 설정 첫 답으로 한다(sim-update-flow.js)');
     chk(!/getMinRoomVer/.test(fi) && !/_ensureRoomVersionOk|ROOM_VER_MAX_AGE_MS|minRoomVer\(\)/.test(strip(APP)),
@@ -337,7 +338,7 @@ const RCM = require(path.resolve(where('remote-config.js')));
         /* API 복귀 — 이번 실행에 받은 적이 없으면 한 번 묻는다 · 받은 뒤엔 묻지 않는다 */
         let rec = null, m = 0; const failing = { on: true };
         const s6 = M.createRemoteConfig();
-        await s6.start({ api: mkApi(mkFetch(() => { m++; if(failing.on) throw new TypeError('x'); return okRes(DATA); })), win: { localStorage: memStore() }, health: { onRecover: (fn) => { rec = fn; } } });
+        await s6.start({ api: mkApi(mkFetch(() => { m++; if(failing.on) throw new TypeError('x'); return okRes(DATA); })), win: { localStorage: memStore() }, health: { onRecover: (fn) => { rec = fn; } }, createRecoverOnce: LS.createRecoverOnce });
         ok(typeof rec === 'function' && s6.maxPeople() === null && m === 1);
         failing.on = false; if(rec) rec(); await new Promise((res) => setTimeout(res, 0)); await new Promise((res) => setTimeout(res, 0));
         ok(m === 2 && s6.maxPeople() === 12 && s6.source() === 'api');
@@ -347,13 +348,22 @@ const RCM = require(path.resolve(where('remote-config.js')));
         let rec8 = null, m8 = 0;
         const s8 = M.createRemoteConfig();
         const t0 = () => new Promise((res) => setTimeout(res, 0));
-        await s8.start({ api: mkApi(mkFetch(() => { m8++; throw new TypeError('x'); })), win: { localStorage: memStore() }, health: { onRecover: (fn) => { rec8 = fn; } } });
+        await s8.start({ api: mkApi(mkFetch(() => { m8++; throw new TypeError('x'); })), win: { localStorage: memStore() }, health: { onRecover: (fn) => { rec8 = fn; } }, createRecoverOnce: LS.createRecoverOnce });
         if(rec8) rec8(); await t0(); await t0();
         ok(m8 === 2);
         if(rec8) rec8(); await t0(); await t0();
         ok(m8 === 2);
         await s8.refresh(); if(rec8) rec8(); await t0(); await t0();
         ok(m8 === 4);
+        /* 실패 뒤 다른 길(창 포커스 · 알림)로 받았으면 복귀가 와도 묻지 않는다 */
+        let rec9 = null, m9 = 0; const failing9 = { on: true };
+        const s9 = M.createRemoteConfig();
+        await s9.start({ api: mkApi(mkFetch(() => { m9++; if(failing9.on) throw new TypeError('x'); return okRes(DATA); })), win: { localStorage: memStore() }, health: { onRecover: (fn) => { rec9 = fn; } }, createRecoverOnce: LS.createRecoverOnce });
+        failing9.on = false; await s9.refresh();
+        if(rec9) rec9(); await t0(); await t0();
+        ok(m9 === 2 && s9.source() === 'api');
+        /* health 를 주고 규칙 부품을 안 주면 시작에서 던진다(복귀 다시 묻기가 소리 없이 빠지지 않게) */
+        { let threw = false; try{ M.createRemoteConfig().start({ api: mkApi(mkFetch(() => okRes(DATA))), win: { localStorage: memStore() }, health: { onRecover: () => {} } }); }catch(_){ threw = true; } ok(threw); }
       }catch(_){ bad++; }
       return bad;
     }
@@ -375,10 +385,10 @@ const RCM = require(path.resolve(where('remote-config.js')));
       ["  clapDailyMax: null,", "  clapDailyMax: 5,", '모르는 박수 상한을 5 로'],
       ["  giftDailySendMax: null,", "  giftDailySendMax: 10,", '모르는 선물 상한을 10 으로'],
       ["    roomLimitOf: (ch) => (CHANNELS.indexOf(ch) >= 0 ? cur.roomLimits[ch] : cur.roomLimits.workingroom),", "    roomLimitOf: (ch) => cur.roomLimits[ch] || cur.roomLimits.workingroom,", '모르는 채널 상한을 워킹룸 값으로 대신함'],
-      ["    if(opts.health) opts.health.onRecover(() => { if(src === 'api' || !recoverArmed) return; recoverArmed = false; refresh({ recover: true }); });", "", '★ API 복귀 때 다시 안 물음(못 받은 채 남음)'],
-      ["if(src === 'api' || !recoverArmed) return; recoverArmed = false;", "", 'API 복귀마다 받은 뒤에도 또 물음'],
-      ["if(src === 'api' || !recoverArmed) return; recoverArmed = false;", "if(src === 'api') return;", '★ 복귀로 묻다 실패해도 복귀마다 또 물음(실패 한 묶음에 한 번이 아님)'],
-      ["      .catch((e) => { if(!byRecover) recoverArmed = true; warn(", "      .catch((e) => { recoverArmed = true; warn(", '복귀 받기 실패가 다시 열어 끝없이 돎'],
+      ["    if(recover) recover.bind();\n", "", '★ API 복귀 때 다시 안 물음(못 받은 채 남음)'],
+      ["canRecover: () => src !== 'api',", "canRecover: () => true,", 'API 복귀마다 받은 뒤에도 또 물음'],
+      ["if(recover) recover.failed(byRecover ? 'recover' : 'refresh');", "if(recover) recover.failed('refresh');", '★ 복귀로 묻다 실패해도 복귀마다 또 물음(실패 한 묶음에 한 번이 아님)'],
+      ["if(recover) recover.failed(byRecover ? 'recover' : 'refresh');", "", '실패해도 복귀 다시 묻기를 안 엶(못 받은 채 남음)'],
     ];
     const missed = [];
     for(const [from, to, what] of BREAKS){
