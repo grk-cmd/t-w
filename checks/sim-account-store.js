@@ -119,6 +119,18 @@ async function judge(S){
     }
     return out;
   };
+  /* 여는 괄호 바로 뒤(i)부터 짝이 맞는 닫는 괄호 자리(글자 안은 건너뜀) */
+  const closeAt = (t, i) => {
+    let d = 0, q = null;
+    for(let k = i; k < t.length; k++){
+      const c = t[k];
+      if(q){ if(c === '\\') k++; else if(c === q) q = null; continue; }
+      if(c === '\'' || c === '"' || c === '`'){ q = c; continue; }
+      if(c === '(' || c === '[' || c === '{') d++;
+      else if(c === ')' || c === ']' || c === '}'){ if(d === 0) return k; d--; }
+    }
+    return t.length;
+  };
   /* 파일 전체의 키 상수(다른 모듈의 `모듈.상수` 를 찾을 때 — 이름이 한 파일에만 있을 때만 쓴다) */
   const allConsts = (fs0) => {
     const seen = {};
@@ -131,17 +143,25 @@ async function judge(S){
      감싸는 함수의 매개변수(그 함수를 부르는 같은 파일 줄의 같은 자리 인자를 따라간다 — 세 단계까지).
      돌려주는 값: [{ k, concat }] (concat = 뒤에 + · ${ 로 이어 붙임) · 못 알아내면 null */
   const keyResolver = (t, global) => {
+    /* 상수 · 함수가 키 뒤에 무엇을 이어 붙이면(+ · ${) concat — 정확한 키 + 꼬리는 계정 키가 아니다 */
     const consts = {};
-    for(const m of t.matchAll(new RegExp('(?:\\b(?:const|let|var)|,)\\s*(' + ID + ')\\s*=\\s*[\'"`](tw[._][^\'"`$]*)[\'"`]', 'g'))) consts[m[1]] = m[2];
+    for(const m of t.matchAll(new RegExp('(?:\\b(?:const|let|var)|,)\\s*(' + ID + ')\\s*=\\s*([\'"`])(tw[._][^\'"`$]*)(\\$\\{|[\'"`]\\s*\\+)?', 'g'))) consts[m[1]] = { k: m[3], c: !!m[4] };
     const fnKey = {};
     for(const m of t.matchAll(new RegExp('function\\s+(' + ID + ')\\s*\\([^)]*\\)\\s*\\{([^{}]*)\\}', 'g'))){
-      const lit = /['"`](tw[._][^'"`$]*)['"`]/.exec(m[2]); if(lit){ fnKey[m[1]] = lit[1]; continue; }
-      const id = Object.keys(consts).find((c) => new RegExp('\\b' + c.replace(/\$/g, '\\$') + '\\b').test(m[2])); if(id) fnKey[m[1]] = consts[id];
+      const lit = /['"`](tw[._][^'"`$]*)(\$\{|['"`]\s*\+)?/.exec(m[2]); if(lit){ fnKey[m[1]] = { k: lit[1], c: !!lit[2] }; continue; }
+      const id = Object.keys(consts).find((c) => new RegExp('\\b' + c.replace(/\$/g, '\\$') + '\\b').test(m[2]));
+      if(id) fnKey[m[1]] = { k: consts[id].k, c: consts[id].c || new RegExp('\\b' + id.replace(/\$/g, '\\$') + '\\s*\\+').test(m[2]) };
     }
     /* 매개변수가 있는 함수 정의: function f(a, b){ · const f = (a, b) => · const f = function(a, b){ */
     const defs = [];
     for(const m of t.matchAll(new RegExp('(?:function\\s+(' + ID + ')\\s*\\(|(?:const|let|var)\\s+(' + ID + ')\\s*=\\s*(?:function\\s*)?\\()([^)]*)\\)', 'g'))){
-      defs.push({ name: m[1] || m[2], at: m.index, end: m.index + m[0].length, params: m[3].split(',').map((p) => p.trim().replace(/\s*=.*$/, '')) });
+      const end = m.index + m[0].length;
+      /* 본문 끝 — { } 짝 · 화살표 식 본문이면 ; · 줄 끝까지 */
+      const head = /^\s*(?:=>\s*)?/.exec(t.slice(end))[0], b0 = end + head.length;
+      let bodyEnd = b0;
+      if(t[b0] === '{'){ bodyEnd = closeAt(t, b0 + 1); }
+      else { const e0 = t.slice(b0).search(/[;\n]/); bodyEnd = e0 < 0 ? t.length : b0 + e0; }
+      defs.push({ name: m[1] || m[2], at: m.index, end, bodyEnd, params: m[3].split(',').map((p) => p.trim().replace(/\s*=.*$/, '')) });
     }
     const resolve = (a, pos, depth) => {
       const tail = (rest) => /^\s*(\+|\$\{)/.test(rest) || /\$\{/.test(rest);
@@ -152,11 +172,14 @@ async function judge(S){
       const idm = new RegExp('^(' + ID + ')').exec(a);
       if(!idm) return null;
       const id = idm[1], concat = /^\s*\+/.test(a.slice(id.length));
-      const k = consts[id] || fnKey[id];
-      if(k) return [{ k, concat }];
+      const kc = consts[id] || fnKey[id];
+      if(kc) return [{ k: kc.k, concat: kc.c || concat }];
       if(depth >= 3) return null;
-      const def = defs.filter((d) => d.at < pos && d.params.includes(id)).pop();
+      /* 부르는 자리를 감싸는 함수의 매개변수일 때만 따라간다 — 그 사이에 더 가까운 같은 이름(화살표 매개변수 · 지역 선언)이 있으면 못 알아냄 */
+      const def = defs.filter((d) => d.end <= pos && pos < d.bodyEnd && d.params.includes(id)).pop();
       if(!def) return null;
+      const E = id.replace(/\$/g, '\\$');
+      if(new RegExp('(?:[(,]\\s*' + E + '\\s*[,)][^;{}]*?=>|\\b' + E + '\\s*=>|\\b(?:const|let|var)\\s+' + E + '\\b|function\\s*[\\w$]*\\s*\\([^)]*\\b' + E + '\\b)').test(t.slice(def.end, pos))) return null;
       const n = def.params.indexOf(id), out = [];
       for(const m of t.matchAll(new RegExp('(?<![\\w$.])' + def.name.replace(/\$/g, '\\$') + '\\s*\\(', 'g'))){
         if(m.index >= def.at && m.index < def.end) continue;   // 정의 자리
@@ -250,7 +273,7 @@ async function judge(S){
     chk([K1, K2, K3, K4].every(red), '  mutation test: 상수(시크릿룸 음악 · 상호작용 책상) · 접두(마이홈 최근 색) · 글자(내 상태)를 기기 키 · 모르는 접두로 바꾸면 빨강');
     const K5 = brk(PARTS, 'scheduler.js', "const ANNIV_VIEW_KEY = 'tw.annivView';", "const ANNIV_VIEW_KEY = 'tw.annivAreaH';");
     const K6 = K5 && brk(K5, 'app.js', 'scheduleAccountStore: accountStoreMod', 'scheduleAccountStore: otherStore');
-    chk(red(K5) && !!K6 && keyCalls(K6).bad.length === 0, '  mutation test: 배선에서 모은 이름(scheduleAccountStore)의 부르기를 본다 · 그 배선이 계정 칸이 아니면 보지 않는다');
+    chk(red(K5) && !!K6 && keyCalls(K6).bad.length === r.bad.length, '  mutation test: 배선에서 모은 이름(scheduleAccountStore)의 부르기를 본다 · 그 배선이 계정 칸이 아니면 보지 않는다');
     const K7 = brk(PARTS, 'chal-store.js', "const TODAY_KEY = 'tw.chalToday'", "const TODAY_KEY = 'tw.listenMute'");
     chk(red(K7), '  mutation test: 모듈 입구에서 이름을 바꿔 받은 칸(chal-store `cell`)의 키를 기기 키로 바꾸면 빨강');
     const K8 = brk(PARTS, 'focus-total.js', '_setIfChanged(FOCUS_TODAY_DATE_KEY,', "_setIfChanged('tw.listenMute',");
@@ -261,6 +284,11 @@ async function judge(S){
     chk(red(K10) && red(K11), '  mutation test: 다른 모듈 상수(userStatusTableMod.CUSTOM_STATUS_KEY) · 계정 칸 위 JSON 칸(책상 프리셋)을 기기 키로 바꾸면 빨강');
     const K12 = brk(PARTS, 'myhome-desktop.js', 'advStore.get(ADV_KEY)', "advStore.get(ADV_KEY + '.x')");
     chk(red(K12), '  mutation test: 정확한 계정 키 뒤에 이어 붙이면 빨강(접두 표에 없는 머리)');
+    const K14 = brk(PARTS, 'myhome-desktop.js', "const ADV_KEY = 'tw.advZ.v2';", "const ADV_KEY = 'tw.advZ.v2' + '.x';");
+    const K15 = brk(PARTS, 'chat-ui.js', 'function _chatReadKeyOf(room){', "function _chatReadKeyOf(room){ return 'tw.playlistCur' + (room || '_');");
+    chk(red(K14) && red(K15), '  mutation test: 상수 · 함수 안에서 정확한 키 뒤에 이어 붙여도 빨강');
+    const K16 = brk(PARTS, 'commission.js', 'function loadLocalDesks(){', "['tw.listenMute'].forEach((key)=>accountStore.get(key));\nfunction loadLocalDesks(){");
+    chk(!!K16 && keyCalls(K16).unknown.length > 0, '  mutation test: 감싸지 않는 함수의 같은 이름 매개변수로 풀지 않는다(못 알아냄 → 빨강)');
     const K13 = brk(PARTS, 'commission.js', 'accountStore.get(key)', 'accountStore.get(someKey())');
     chk(!!K13 && keyCalls(K13).unknown.length > 0, '  mutation test: 키를 못 알아내는 새 부르기는 빨강(소리 없이 지나가지 않는다)');
   }
