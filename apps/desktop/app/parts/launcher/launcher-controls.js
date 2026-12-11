@@ -48,7 +48,7 @@ function lcDeleteAskStart(){
     ask.appendChild(yes); ask.appendChild(no);
     gearMenu.appendChild(ask);
   }
-  try{ const t=document.getElementById('lcDelAskText'); if(t) t.textContent=closetMod().deleteWords().ask; }catch(_){}
+  const t=document.getElementById('lcDelAskText'); if(t) t.textContent=closetMod().deleteWords().ask;
   ['lcToBox','lcEdit','lcExport','lcGearSep','lcDelete'].forEach(id=>{ const b=document.getElementById(id); if(b) b.style.display='none'; });
   ask.style.display='flex';
 }
@@ -66,7 +66,7 @@ previewWrap.addEventListener('mouseenter',()=>{if(slots[curSlot()])previewWrap.c
 previewWrap.addEventListener('mouseleave',()=>previewWrap.classList.remove('show-go'));
 document.getElementById('lcPreview').addEventListener('click',()=>{if(slots[curSlot()])launchApp({mode:'run'});});
 document.getElementById('lcGear').onclick=e=>{e.stopPropagation();
-  try{ const w=closetMod().deleteWords(); const d=document.getElementById('lcDelete'); if(d) d.textContent=w.btn; e.currentTarget.title=w.gear; }catch(_){}
+  const w=closetMod().deleteWords(); const d=document.getElementById('lcDelete'); if(d) d.textContent=w.btn; e.currentTarget.title=w.gear;
   gearMenu.classList.toggle('on');};
 document.addEventListener('click',()=>closeGearMenu());
 gearMenu.addEventListener('click',e=>e.stopPropagation());

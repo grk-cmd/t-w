@@ -104,7 +104,7 @@ return (function(){
     if(nzOthers){
       list.forEach(s=>{
         if(!s || !s.remote || !s.remoteNoise) return;
-        try{ if(hiddenSeatsMod._seatHidden(s)) return; }catch(_){}
+        if(hiddenSeatsMod._seatHidden(s)) return;
         let f = false;
         try{ f = (seatState(s, now) === 'focus'); }catch(_){}
         inp.others.push({ kind:s.remoteNoise, focus:f });

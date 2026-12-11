@@ -186,7 +186,7 @@ function mergeCatalogIntoSavedParts(catalogObj){
     }
     /* 🎩 카탈로그가 늦게 와 rideTop(위에 얹을 수 있음)만 바뀐 경우 — 이미 붙은 파츠라 위 루프는 건너뛰므로
        머리 꼭대기를 좌석마다 직접 다시 잰다. ⚠️ _pending 과 무관하게 부른다(아무도 안 타면 바로 빠져나온다). */
-    try{ rideBenchMod._remeasureRideHeadTop(s); }catch(_){}
+    rideBenchMod._remeasureRideHeadTop(s);
   });
   // 런처 슬롯 미리보기도 다시 — 처음엔 rec.glb 가 없어 파츠가 빠져 그려졌을 수 있다.
   const launcher = document.getElementById('launcher');

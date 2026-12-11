@@ -75,7 +75,7 @@ const Presence=(()=>{
      «곧 나갑니다» 를 그대로 세워두면 거짓말이 된다. _autoExitCancel 은 재진입에 안전하다. */
   function _clearAutoAwayMarks(){
     _autoAwayApplied = false; _preAutoAwayStatus = null; _autoAwayAt = 0;
-    try{ roomSyncMod._autoExitCancel(); }catch(_){}
+    roomSyncMod._autoExitCancel();
   }
   /* 🩹 #1 — 자동/수동 자리비움 종류를 tw.awayKind 에 남겨 재시작 뒤에도 «자동» 이면 마우스로 풀리게 한다.
      ★ 기록이 없는 'away' 는 자동으로 본다(옛 판본이 남긴 값 — 갇힌 사람을 풀어 주는 쪽).
@@ -155,7 +155,7 @@ const Presence=(()=>{
         _autoAwayApplied = false;
         _preAutoAwayStatus = null;
         _autoAwayAt = 0;
-        try{ roomSyncMod._autoExitCancel(); }catch(_){}   // 🚪 돌아왔으니 «곧 나갑니다» 안내도 거둔다
+        roomSyncMod._autoExitCancel();   // 🚪 돌아왔으니 «곧 나갑니다» 안내도 거둔다
       }
     }
     /* 🚪 [건의 2026-09-12] 자리비움이 6시간에 1분 남았으면 안내창을 띄운다.

@@ -189,7 +189,7 @@ async function judgeAll(m){
     ['배너를 이 PC 에 남김', { launcher: s => s.replace("bannerVersion = b.version;", "bannerVersion = b.version; localStorage.setItem('tw.adBanner', '1');") }],
     ['배너 저장에 판을 안 실음', { launcher: s => s.replace('adminApi.replaceBanner(bannerVersion, slides)', 'adminApi.replaceBanner(0, slides)') }],
     ['배너 못 받아도 창을 엶', { launcher: s => s.replace("    await loadBanner();\n    const o=$('adBannerOverlay');", "    try{ await loadBanner(); }catch(_){}\n    const o=$('adBannerOverlay');") }],
-    ['배너 저장 뒤 사용자 배너를 안 받음', { launcher: s => s.replace("try{ Promise.resolve(refreshBanner()).catch(()=>{}); }catch(_){}", '') }],
+    ['배너 저장 뒤 사용자 배너를 안 받음', { launcher: s => s.replace("Promise.resolve(refreshBanner()).catch(()=>{});", '') }],
     ['배너 409 에 문구 없음', { launcher: s => s.replace("await loadBanner(); toast('다른 곳에서 바꾼 내용을 받아왔어요');", 'await loadBanner();') }],
     ['배너 409 에 다시 안 받음', { launcher: s => s.replace("if(t.action === 'refetch'){", "if(false){") }],
     ['배너 저장 실패해도 창을 닫음', { launcher: s => s.replace("  }catch(e){\n    const t = fail(e);", "  }catch(e){\n    closeBanner();\n    const t = fail(e);") }],

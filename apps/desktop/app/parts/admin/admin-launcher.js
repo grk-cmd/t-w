@@ -112,7 +112,7 @@ $('adBannerSaveBtn').onclick=async ()=>{
     toast(slides.length ? '배너가 저장됐어요 ('+slides.length+'개)' : '배너가 숨겨졌어요');
     closeBanner();
     /* 서버의 «모두에게» 알림은 0~60초 흩어서 온다 — 관리자 본인 런처는 기다리지 않고 한 번 받아 바로 바꾼다(저장 누름에 이은 받기) */
-    try{ Promise.resolve(refreshBanner()).catch(()=>{}); }catch(_){}
+    Promise.resolve(refreshBanner()).catch(()=>{});
   }catch(e){
     const t = fail(e);
     if(t.action === 'refetch'){   // 다른 곳에서 먼저 고쳤다 — 덮어쓰지 않고 지금 서버 값으로 다시 채운다

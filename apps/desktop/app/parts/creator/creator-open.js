@@ -114,7 +114,7 @@ function openCreator(mode){
         if(m && acctStateMod.licenseAssetBlocked(m)){ toast('🔒 "'+(m.name||'이 책상')+'"은(는) 라이선스 보유자만 사용할 수 있어요. 기본 책상으로 열어요'); }
         else if(m){
           if(!m.glb && m.glbUrl){
-            try{ await catalogGlbMod().resolveCatalogGlb(m); }catch(e){ glbFail(e); }
+            await catalogGlbMod().resolveCatalogGlb(m);
           }
           try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(m.glb)); crState.cDeskGlbB64=m.glb; crState.cDeskTemplate=sc; crState.activeCustomDeskId=m.id;
             deskVisualMod().swapDeskVisual(crState.cDesk,sc); deskVisualMod().applyDeskColorToCustom(crState.cDesk,crState.cDeskColor); }catch(e){ glbFail(e); }
@@ -125,7 +125,7 @@ function openCreator(mode){
         const ov=commissionMod().savedDesks().find(d=>d.id===DEFAULT_DESK_OVERRIDE_ID);
         if(ov){
           if(!ov.glb && ov.glbUrl){
-            try{ await catalogGlbMod().resolveCatalogGlb(ov); }catch(e){ glbFail(e); }
+            await catalogGlbMod().resolveCatalogGlb(ov);
           }
           try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(ov.glb)); deskVisualMod().swapDeskVisual(crState.cDesk,sc,true); deskVisualMod().applyDeskColorToCustom(crState.cDesk,crState.cDeskColor);
             // ★ 코드베이스의 다른 swapDeskVisual 호출부(8381·8399·8407·9241·13717·13720·13721)는 전부
