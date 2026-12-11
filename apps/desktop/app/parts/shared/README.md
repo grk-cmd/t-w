@@ -491,7 +491,7 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - **복귀 다시 받기 규칙 한 벌**: `TwLoadState.createRecoverOnce({ health, canRecover, reload })` → `bind()` · `failed(why)`(`'recover'` 면 열지 않는다) · `clear()`. 위 «실패 한 묶음에 한 번» 은 이 부품 한 곳에만 있다 — 이 틀도, 받기 상태 모양이 달라(받은 뒤 다시 받아도 `ready` · `locked` · 번호는 서랍을 열 때만) 이 틀을 그대로 쓰지 않는 👑 달성표(`focus/chal-store.js`)와 ⚙️ 원격 설정(`remote-config.js` — 받은 적이 없을 때만 · `start` 의 deps 로 받는다)도 이것을 쓴다.
 - **알림**: `notifyOnce(err)` — reset 뒤 처음 «번호를 띄울» 실패 한 번(`refresh` 실패는 번호 없이 세지 않는다 — 그래서 받은 뒤 새로 받기가 실패하고 그 다음 조용한 받기가 실패하면 그때 한 번 뜬다: 값을 모르게 된 첫 알림이라 뜻한 것). 그 뒤 조용한 실패(복귀 다시 받기 등)는 진단만, 사용자 [다시 시도] 실패만 `notifyRetry(err)`.
 - **진단**(note — 부르는 쪽이 머리를 붙인다): 받기 시작(why) · 받음(why) · 못 받음(why) code= name= · 복귀로 다시 받음 · 새로 받음 · 새로 못 받음. 오류 글 · 값은 적지 않는다.
-- **지금 쓰는 곳**: 포커스 진척(`focus/focus-progress.js`) 하나(`createRecoverOnce` 만은 달성표 · 원격 설정도). 가챠 · 친구 · 프리미엄 · 원격 설정은 뒤 PR 에서 옮긴다.
+- **지금 쓰는 곳**: 포커스 진척(`focus/focus-progress.js`) 하나(`createRecoverOnce` 만은 달성표 · 원격 설정도). 가챠 · 친구 · 프리미엄 · 원격 설정의 받기 틀 전체(`createLoadState`)는 뒤 PR 에서 옮긴다.
 - 검사: `checks/sim-load-state.js`(실제로 돌림 · 경계값 · mutation test) · `sim-api-recover.js`(진척 · 달성표를 api-client · api-health 와 이어 30분 요청 수).
 
 ## `api-errors.js` — 🧭 서버 오류 봉투 → 할 일 · 오류 번호
