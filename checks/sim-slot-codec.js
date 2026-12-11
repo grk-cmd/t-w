@@ -251,7 +251,7 @@ async function ownPaths(src, t){
   t(e && e.code === 'PIC_REHOST' && w.fetched.length === 0, '  버킷을 모르면(모름) 가리지 못해 던진다 — 보내지 않는다');
   w = mkWorld(src, { realUrls: true });
   let thr = null; try{ await w.codec._slotToServerObj('uA', Object.assign(OBJ(), { earPicR: SU('uB', 'BAD.png') }), {}, {}); }catch(x){ thr = x; }
-  t(thr && thr.code === 'PIC_REHOST', '★ _slotToServerObj 도 던진다 — 옷장(closet.js)이 E-CHAR-28 로 알린다');
+  t(thr && thr.code === 'PIC_REHOST', '★ _slotToServerObj 도 던진다 — 옷장(closet.js)이 E-CHAR-31 로 알린다');
 }
 
 (async () => {

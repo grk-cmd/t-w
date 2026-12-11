@@ -311,7 +311,7 @@ await sec('── 3. 쓰기', async () => {
   chk(e.errs.join() === 'E-CHAR-17' && !e.srv.calls.includes('update:a:1'), '그림을 못 올리면 보내지 않고 E-CHAR-17');
   ({ e, C } = await ready({ slots: ['a'] }));
   e.rehostFail = true; e.edit(0, { skin: 'y' }); e.warns = []; await e.runTimers();
-  chk(e.errs.join() === 'E-CHAR-28' && !e.srv.calls.some(c => /^(update|create)/.test(c)), '★ 남의 경로 그림을 내 경로로 못 옮기면(PIC_REHOST) 보내지 않고 E-CHAR-28 (B-1124-3)');
+  chk(e.errs.join() === 'E-CHAR-31' && !e.srv.calls.some(c => /^(update|create)/.test(c)), '★ 남의 경로 그림을 내 경로로 못 옮기면(PIC_REHOST) 보내지 않고 E-CHAR-31 (B-1124-3)');
   chk(e.warns.some(w => w.includes('PIC_REHOST') && w.includes('earPicL')) && C.unsavedCount() === 1, '  걸린 칸 이름이 오류 기록에 남고 · 고침은 못 올린 채 남는다(빼고 보내지 않는다)');
   e.rehostFail = false; e.edit(0, { skin: 'y2' }); await e.runTimers();
   chk(e.srv.calls.includes('update:a:1') && C.unsavedCount() === 0, '  다음 고침에서 옮기기가 되면 그대로 올라간다');
@@ -728,10 +728,10 @@ await sec('── 7. mutation test', async () => {
     return e.srv.calls.includes('trash:c'); })(), '누른 칸 번호를 그대로 쓰면 받는 중 다른 캐릭터가 휴지통에 간다 — 4-2절이 빨강이 된다');
   S = broke("else if(code === 'AVATAR_DEF_INVALID') notifyError('E-CHAR-27', e);", "");
   chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.srv.fail.update = apiErr('request', 'AVATAR_DEF_INVALID'); e.edit(0, { skin: 'q' }); await e.runTimers(); return e.errs.join() !== 'E-CHAR-27'; }), 'def 거절 갈래를 빼면(E-CHAR-17 로 묶이면) 3절이 빨강이 된다');
-  S = broke("else if(code === 'PIC_REHOST') notifyError('E-CHAR-28', e);", "");
-  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.rehostFail = true; e.edit(0, { skin: 'q' }); await e.runTimers(); return e.errs.join() !== 'E-CHAR-28'; }), '남의 경로 그림 갈래를 빼면(E-CHAR-17 로 묶이면) 3절이 빨강이 된다');
+  S = broke("else if(code === 'PIC_REHOST') notifyError('E-CHAR-31', e);", "");
+  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.rehostFail = true; e.edit(0, { skin: 'q' }); await e.runTimers(); return e.errs.join() !== 'E-CHAR-31'; }), '남의 경로 그림 갈래를 빼면(E-CHAR-17 로 묶이면) 3절이 빨강이 된다');
   S = broke("failNotice(soErr || Object.assign(", "failNotice((null) || Object.assign(");
-  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.rehostFail = true; e.edit(0, { skin: 'q' }); await e.runTimers(); return e.errs.join() !== 'E-CHAR-28'; }), '준비 실패의 원인을 버리면(옛 «그림 올리기 실패» 로 묶으면) 3절이 빨강이 된다');
+  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.rehostFail = true; e.edit(0, { skin: 'q' }); await e.runTimers(); return e.errs.join() !== 'E-CHAR-31'; }), '준비 실패의 원인을 버리면(옛 «그림 올리기 실패» 로 묶으면) 3절이 빨강이 된다');
   S = broke("    try{ r.def = await codec._ownDefUrls(uc, r.def, faceSt, glbSt); }", "    try{ }");
   chk(S && await run(S, async (e) => { e.ls.set('deskFriends.chars.v1', JSON.stringify({ cB1: { def: JSON.stringify({ skin: 'b1' }), mtime: 5 } })); const C = e.mk(); await C.pullCloset(false); await C.legacyStep(); return !(e.srv.legacyItems && e.srv.legacyItems[0].def.own === 'u1'); }), '보관함 줄 옮기기를 빼면 6절이 빨강이 된다');
   S = broke("e && (e.code || e.kind), itemsNote(e));", "e && (e.code || e.kind));");
