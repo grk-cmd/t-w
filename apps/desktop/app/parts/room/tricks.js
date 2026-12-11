@@ -502,7 +502,7 @@ function bonkSeat(seat){
      재생했으므로 건너뛴다 — 안 그러면 한 번 때린 게 두 번 보인다. */
 function applyRemoteBonk(seat, payload){
   const hitterUid = String(payload || '').slice(5);   // 'bonk:' 다음
-  try{ if(hitterUid && hitterUid === myCode()) return; }catch(_){}
+  if(hitterUid && hitterUid === myCode()) return;
   _bonkPlay(seat, hitterUid);
 }
 

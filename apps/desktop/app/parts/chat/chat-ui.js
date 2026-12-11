@@ -917,7 +917,7 @@ function _renderChatLog(list){
     if(isNaN(d.getTime())) return '';
     return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
   };
-  let _myUid = null; try{ _myUid = myCode(); }catch(_){}
+  const _myUid = myCode();
   if(_chatHistFail) html.push('<div class="cm-row cm-hist-fail" style="text-align:center;color:#7a2718;">지난 대화를 불러오지 못했어요 <button type="button" class="lc-btn" data-hist-retry="1" style="margin-left:6px;padding:2px 8px;">다시 시도</button></div>');
   rows.forEach((m, i)=>{
     if(i===dividerAt) html.push('<div class="cm-unread-sep" id="cmUnreadSep"><span>여기까지 읽었습니다</span></div>');

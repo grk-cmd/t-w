@@ -107,7 +107,7 @@ function _miSetTab(tab){
 
 function _miRenderHead(){
   const $e = id => document.getElementById(id);
-  const nick = $e('miNick'); if(nick){ let n = ''; try{ n = getDisplayName(); }catch(_){} nick.textContent = n; }
+  const nick = $e('miNick'); if(nick){ nick.textContent = getDisplayName(); }
   /* 🏅 레벨 배지 — 친구 목록 배지와 **같은 함수**(plMod.fillLv → .mh-flv + lvBadgeClass). 모양·티어 색을 여기서 따로 만들지 않는다. */
   const ready = progress().load === 'ready';
   const lvBtn = $e('miLvBtn'); if(lvBtn) lvBtn.style.display = ready ? '' : 'none';
@@ -145,7 +145,7 @@ function _miRenderStar(){
     if(sub) sub.textContent = c.cycle + '회차 · 이름표 별과 바가 같이 바뀌어요';
     const col = getStarColor();
     sec.style.setProperty('--pre-c', col);
-    let nick = ''; try{ nick = getDisplayName(); }catch(_){}
+    const nick = getDisplayName();
     const st = $e('miStarNpStar'), tx = $e('miStarNpText'), fill = $e('miStarFill');
     if(st) npStarFill(st, lvStarStr(c.cycle));
     if(tx) tx.textContent = c.lv + ' ' + nick;
