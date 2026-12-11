@@ -38,7 +38,7 @@ function saveCustomStatusConf(emo, text){
     emo: (emo || '').slice(0,2),            // 비워두면 이모지 없이 문구만 표시
     text: (text || '').slice(0, userStatusTableMod.CUSTOM_STATUS_MAXLEN),
   });
-  try{ accountStoreMod.set(userStatusTableMod.CUSTOM_STATUS_KEY, JSON.stringify(userStatusTableMod.customStatusConf())); }catch(e){}
+  accountStoreMod.set(userStatusTableMod.CUSTOM_STATUS_KEY, JSON.stringify(userStatusTableMod.customStatusConf()));
   // 지금 커스텀 상태를 쓰고 있다면 즉시 반영(말풍선/이모지 갱신) + 친구에게도 전파
   statusHooks.setCustomStatus(userStatusTableMod.customStatusConf());
   refreshCustomStatusMenuItem();
@@ -67,13 +67,13 @@ let userStatus=null;
 function setUserStatus(v){
   if(!v || !userStatusTableMod.USER_STATUSES[v]) v=null;
   userStatus=v;
-  try{ accountStoreMod.set('tw.userStatus', v||''); }catch(e){}
+  accountStoreMod.set('tw.userStatus', v||'');
   refreshMyStatusUI();
   statusHooks.setUserStatus(v);
 }
 function loadUserStatusFromStorage(){
   userStatus=null;   // 확인 전에 자동 자리비움이 바꿨을 수 있다 — 계정 칸 값만 믿는다
-  try{ const v=accountStoreMod.get('tw.userStatus'); if(v && userStatusTableMod.USER_STATUSES[v]) userStatus=v; }catch(e){}
+  const v=accountStoreMod.get('tw.userStatus'); if(v && userStatusTableMod.USER_STATUSES[v]) userStatus=v;
 }
 function refreshMyStatusUI(){
   const btn=document.getElementById('myStatusChipBtn'); if(!btn)return;

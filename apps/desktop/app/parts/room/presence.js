@@ -82,21 +82,19 @@ const Presence=(()=>{
      ⚠️ 6시간 자동 퇴장 시계(_autoAwayAt)는 부팅 시각부터 다시 센다. */
   const AWAY_KIND_KEY = 'tw.awayKind';
   function _saveAwayKind(kind, pre){
-    try{
-      if(kind) presenceAccountStore.set(AWAY_KIND_KEY, JSON.stringify({ k: kind, pre: pre || null }));
-      else presenceAccountStore.remove(AWAY_KIND_KEY);
-    }catch(_){}
+    if(kind) presenceAccountStore.set(AWAY_KIND_KEY, JSON.stringify({ k: kind, pre: pre || null }));
+    else presenceAccountStore.remove(AWAY_KIND_KEY);
   }
   /* 켤 때 상태 복원 — 만들 때가 아니라 확인 뒤(launcher/user-local.js 의 status 조각)에 계정 칸에서 읽는다. 세션이 끝나면 resetBootStatus 로 비운다. */
   function restoreBootStatus(){
     resetBootStatus();
-    let v = null;
-    try{ v = presenceAccountStore.get('tw.userStatus') || null; }catch(_){}
+    const v = presenceAccountStore.get('tw.userStatus') || null;
     if(!v || !USER_STATUSES[v]) return;
     myUserStatus = v;
     if(v !== 'away') return;
+    const rawKind = presenceAccountStore.get(AWAY_KIND_KEY);
     let rec = null;
-    try{ rec = JSON.parse(presenceAccountStore.get(AWAY_KIND_KEY) || 'null'); }catch(_){}
+    try{ rec = JSON.parse(rawKind || 'null'); }catch(_){}
     if(rec && rec.k === 'manual') return;   // 손으로 고른 자리비움 — 그대로 둔다
     _autoAwayApplied = true;
     _preAutoAwayStatus = (rec && rec.pre && USER_STATUSES[rec.pre] && rec.pre !== 'away') ? rec.pre : null;

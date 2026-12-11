@@ -411,10 +411,10 @@ const ANNIV_VIEW_KEY = 'tw.annivView';
 /* 모르는 값 · 빈 값은 타일형 — 고른 적 없는 사람은 화면이 예전 그대로다. */
 function _annivViewOf(raw){ return raw === 'list' ? 'list' : 'tile'; }
 function _annivView(){
-  try{ return _annivViewOf(scheduleAccountStore.get(ANNIV_VIEW_KEY)); }catch(e){ return 'tile'; }
+  return _annivViewOf(scheduleAccountStore.get(ANNIV_VIEW_KEY));
 }
 function _setAnnivView(v){
-  try{ scheduleAccountStore.set(ANNIV_VIEW_KEY, _annivViewOf(v)); }catch(e){}
+  scheduleAccountStore.set(ANNIV_VIEW_KEY, _annivViewOf(v));
   renderAnnivCards();
 }
 function _syncAnnivViewBtns(view){

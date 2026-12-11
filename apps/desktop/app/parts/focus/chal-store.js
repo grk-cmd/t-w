@@ -12,6 +12,8 @@
    보상(POST …/rewards/{칸}): 받은 한 벌의 claimable 을 칸마다 하나씩 — 받아 온 직후 · 오늘 달성 직후 · 하루가 바뀐 직후 · 서랍 [보상 받기](claimNow). NOT_YET · NOTHING 은 조용히, 실패는 번호 한 번(E-FOCUS-07).
      보상 양 · 뽑기 수는 서버가 센다 — 뽑기 수는 realtime collection 신호로 가챠 모듈이 다시 받는다.
    하루 경계: 서버가 준 today.dayEndsAt 이 지나면 그 주를 다시 받는다(dayEnded · 20초 틱) — 같은 경계에서 3번까지(PC 시계가 서버보다 빨라 아직 옛 날을 줄 때를 위해). 지난 주 기록은 서랍에서 눌렀을 때만 받는다.
+   못 받음(failed) 뒤 다시 받기(설계된 것 — 규칙은 shared/load-state.js 와 같다): 타이머를 두지 않고 API 복귀 알림(health.onRecover)이 오면 failed 일 때만 한 번 다시 받는다(번호 없음 · 진단 `[달성표]`).
+     실패 한 묶음에 한 번 — 복귀로 다시 받다 또 실패하면 서랍을 열거나 [다시 시도] 전까지 다시 받지 않는다. 절전에서 깬 직후 경계 받기가 닿지 못해 failed 로 남던 것(B-1209-5).
    오늘 진행(tw.chalToday · 계정 칸): { day, sec, done, checks, anchor, fail, posted } — 날(day)이 서버 날과 달라지면 새로 시작한다.
      🎯집중 오늘 초의 주인은 서버(모든 PC 합 · todayFocusSec)다. rec.sec 는 이 PC 가 «아직 못 올린 초» 뿐 — 올리면(POST …/today/accruals) 보낸 만큼 뺀다.
      화면 · 판정은 todayFocusSec + rec.sec. 서버가 받은 뒤 목표를 채웠으면 서버가 «오늘 달성» 을 적는다(🎯집중은 POST …/today 를 보내지 않는다).
@@ -19,7 +21,7 @@
    계정 바뀜: startChal 이 session.onReset(reset) 을 건다 — reset 이 gen 을 올려 늦은 답은 아무것도 바꾸지 못한다. 쓰기는 읽은 토큰의 주인(expectOwner)과 묶인다(focus-api.js).
    deps: chalApi(focus-api.js createFocusApi — fetchChallenge · saveChallenge · markToday · accrueToday · claimReward · reset) · focusPure({ failOf, KIND, editBody, LIMITS } — TwFocusApi 순수 함수 · LIMITS.TODAY_DELTA_MAX 는 오늘 초 한 번 상한) ·
          chalCell(계정 칸 get/set/remove) · notifyError 함수(코드 · 오류를 TwErrorCodes.notify 에 넘긴다) · premiumOn() · serverDay() · rolloverToday() · now() · appMode() · addQuitListener(fn) ·
-         sendStepSec(못 올린 🎯집중 초를 올리는 간격 · 초 — focus-progress.js SEND_STEP_SEC 와 같은 값)
+         sendStepSec(못 올린 🎯집중 초를 올리는 간격 · 초 — focus-progress.js SEND_STEP_SEC 와 같은 값) · health(API 복귀 알림 — TwApi.health) · note(진단 한 줄)
    ⚠️ 전역 이름은 TwChalStore. 만들 때는 요청 · 타이머 · 계정 칸 읽기를 하지 않는다 — 시작은 startChal 한 번(app-boot → weekly-challenge.js startChallenge).
    검사: checks/sim-chal-store.js */
 (function(){
@@ -214,6 +216,8 @@ function createChalStore(deps){
   const addQuitListener = deps.addQuitListener;
   const sendStepSec = deps.sendStepSec;
   if(!(sendStepSec > 0)) throw new Error('[달성표] sendStepSec 가 필요해요');
+  const health = deps.health;        // API 복귀 알림(shared/api-health.js) — 못 받은 채면 한 번 다시 받는다
+  const note = deps.note;            // 진단 한 줄 — 설치본은 콘솔을 못 본다
 
   let started = false, quitBound = false;
   let gen = 0;                       // 계정이 바뀌면(reset) 올라간다 — 늦은 답은 자기 gen 과 달라 아무것도 바꾸지 못한다
@@ -224,6 +228,8 @@ function createChalStore(deps){
   let dirty = false;
   let loadRun = null;
   let lane = Promise.resolve();      // 쓰기 한 줄 — PUT · 오늘 달성 · 보상
+  let recoverArmed = false;          // 복귀 다시 받기를 아직 안 썼다 — 실패 한 묶음에 한 번(규칙은 shared/load-state.js 와 같다)
+  let healthBound = false;
   let posting = false, postFailed = false, postShown = false;
   let claiming = false, claimFailed = false, claimShown = false;
   let sending = false, sendShown = false;   // 🎯집중 오늘 초 올리기(한 번에 하나 · 이어지는 같은 실패는 번호 한 번)
@@ -282,7 +288,7 @@ function createChalStore(deps){
     syncDay();
     return true;
   }
-  async function fetchInto(g, userOpened){
+  async function fetchInto(g, userOpened, why){
     try{
       const w = await api.fetchChallenge(code);
       if(g !== gen) return 'skipped';
@@ -293,19 +299,21 @@ function createChalStore(deps){
       if(g !== gen) return 'skipped';
       if(failOf(e).kind === KIND.PREMIUM){ load = 'locked'; return 'locked'; }
       load = 'failed';
+      if(why !== 'recover') recoverArmed = true;   // 복귀로 다시 받다 또 실패하면 다음 복귀엔 받지 않는다(그 endpoint 만 계속 실패할 때 끝없이 돌지 않게)
+      note('[달성표] 이번 주 못 받음(' + why + ') ' + ((e && (e.code || e.kind || e.name)) || ''));
       if(userOpened) notifyError('E-FOCUS-04', e);   // 시작 · 하루 경계의 실패는 번호 없이 조용히 — 사용자가 연 것이 아니다
       return 'failed';
     }
   }
   /* 서버에서 이번 주 받기 — 받는 중에 또 부르면 같은 약속 */
-  function loadNow(userOpened){
+  function loadNow(userOpened, why){
     if(loadRun) return loadRun;
     const g = gen;
     if(load !== 'ready') load = 'loading';
     changed();
     loadRun = (async () => {
       let res;
-      try{ res = await fetchInto(g, userOpened); }
+      try{ res = await fetchInto(g, userOpened, why || (userOpened ? 'open' : 'quiet')); }
       finally{ if(g === gen) loadRun = null; }
       if(g !== gen) return 'skipped';
       if(res === 'ready'){ judge(); claimAll(); claimPrevWeek(); sendSoon(); }   // 지난 실행에서 못 올린 초
@@ -319,6 +327,13 @@ function createChalStore(deps){
     if(!started || !premiumOn()) return;
     if(load === 'idle' || load === 'failed' || load === 'locked') loadNow(true);
     else if(load === 'ready'){ syncDay(); boundaryCheck(); sendSoon(); }
+  }
+  /* API 복귀 — 못 받은 채(failed)면 한 번 다시 받는다. 절전에서 깬 직후 하루 경계 받기가 실패해 서랍을 열기 전까지 시간 · ✓ 가 멈추던 것(B-1209-5) */
+  function recovered(){
+    if(!started || load !== 'failed' || !recoverArmed) return;
+    recoverArmed = false;
+    note('[달성표] API 복귀로 이번 주 다시 받음');
+    loadNow(false, 'recover');
   }
   const reload = (userOpened) => (started && load !== 'loading' && load !== 'ready' ? loadNow(userOpened === true) : Promise.resolve(load));
   /* 하루 경계 — 새 날을 알게 됐거나 날이 지났으면 그 주를 다시 받는다(같은 경계에서 3번까지) */
@@ -352,7 +367,7 @@ function createChalStore(deps){
   /* 409 — 덮지 않는다. 잠그고 그 주를 다시 받아 받은 값으로 */
   async function conflicted(g){
     load = 'loading'; changed();
-    await fetchInto(g, false);
+    await fetchInto(g, false, 'conflict');
     if(g !== gen) return;
     emit({ type: 'conflict' });
     changed();
@@ -459,7 +474,7 @@ function createChalStore(deps){
         const f = failOf(r.err);
         postFailed = true;
         if(f.kind === KIND.PREMIUM){ lockPremium(); return { ok: false, reason: 'premium' }; }
-        if(f.kind === KIND.NOT_STARTED || f.kind === KIND.SKIPPED){ postShown = true; fetchInto(g, false).then(() => { if(g === gen) changed(); }); return { ok: false, reason: f.kind }; }   // 조용히 — 서버가 아는 모양으로 다시 받는다
+        if(f.kind === KIND.NOT_STARTED || f.kind === KIND.SKIPPED){ postShown = true; fetchInto(g, false, 'resync').then(() => { if(g === gen) changed(); }); return { ok: false, reason: f.kind }; }   // 조용히 — 서버가 아는 모양으로 다시 받는다
         if(!postShown){ postShown = true; notifyError('E-FOCUS-06', r.err); }
         changed();
         return { ok: false, reason: 'failed' };
@@ -761,6 +776,7 @@ function createChalStore(deps){
     session.onReset(reset);
     rec = readRec();
     session.setInterval(tick, TICK_MS);
+    if(!healthBound){ healthBound = true; health.onRecover(recovered); }   // 한 번만 건다 — reset 뒤에는 started · gen 이 늦은 복귀를 막는다
     if(!quitBound){
       quitBound = true;
       addQuitListener(() => { if(!started) return; if(dirty) saveRec(); sendSoon(); });   // 기다리지 않는다 — 못 보낸 몫은 계정 칸에 남아 다음 켤 때 보낸다

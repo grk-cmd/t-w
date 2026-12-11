@@ -38,7 +38,7 @@ const week = (o) => Object.assign({
 function world(S, o){
   o = o || {};
   const P = S.P;
-  const W = { prevGets: [], gets: [], puts: [], marks: [], accs: [], claims: [], notes: [], events: [], store: new Map(), resets: [], timers: [], intervals: [], apiReset: 0, now: o.now || NOW0, premium: o.premium !== false, day: o.serverDay === undefined ? null : o.serverDay, rolled: 0, mode: 'run', changes: 0 };
+  const W = { prevGets: [], gets: [], puts: [], marks: [], accs: [], claims: [], notes: [], events: [], store: new Map(), resets: [], timers: [], intervals: [], apiReset: 0, now: o.now || NOW0, premium: o.premium !== false, day: o.serverDay === undefined ? null : o.serverDay, rolled: 0, mode: 'run', changes: 0, recoverFns: [], diag: [] };
   const defer = () => { const d = {}; d.p = new Promise((res, rej) => { d.res = res; d.rej = rej; }); return d; };
   const api = {
     fetchChallenge: (uid, iso) => {
@@ -57,7 +57,9 @@ function world(S, o){
     chalApi: o.api ? o.api(W) : api, focusPure: S.FP, chalCell: cell,
     notifyError: (c, e) => W.notes.push(c), premiumOn: () => W.premium, serverDay: () => W.day, rolloverToday: () => { W.rolled++; },
     now: () => W.now, appMode: () => W.mode, addQuitListener: (fn) => { W.quit = fn; }, sendStepSec: 600,
+    health: { onRecover: (fn) => { W.recoverFns.push(fn); } }, note: (m) => W.diag.push(m),
   });
+  W.recover = async () => { W.recoverFns.forEach((f) => f()); await flush(); };
   mod.onEvent((e) => W.events.push(e));
   mod.onChange(() => { W.changes++; });
   const session = { onReset: (fn) => W.resets.push(fn), setInterval: (fn, ms) => { W.intervals.push({ fn, ms }); return 1; }, setTimeout: (fn, ms) => { W.timers.push({ fn, ms }); return 1; } };
@@ -516,6 +518,33 @@ async function judge(S){
   await W.ok(W.gets[2], week({ isoWeek: '2026-W45', weekendGoal: FOCUS_GOAL, weekendStartedOn: '2026-11-07' }));
   chk(W.mod.arcView('we').state === 'ready', '  다시 받으면 ready');
 
+  // 절전에서 깬 직후 — 하루 경계 받기가 닿지 못하면 failed 로 남아 시간 · ✓ 가 멈췄다(B-1209-5). API 복귀 때 한 번 다시 받는다
+  W = world(S); await W.up();
+  W.now = ENDS + 1000; await W.tick();
+  W.gets[1].rej(Object.assign(new Error('net'), { kind: 'network' })); await flush();
+  chk(W.mod.view().load === 'failed' && W.codes() === '', '하루 경계 받기가 실패하면 failed · 번호 없음(사용자가 연 것이 아니다)');
+  await W.tick(3);
+  chk(W.gets.length === 2, '  틱은 failed 에서 혼자 다시 받지 않는다(타이머 없음)');
+  chk(W.recoverFns.length === 1, '  복귀 알림은 시작 때 한 번 건다');
+  await W.recover();
+  chk(W.gets.length === 3 && W.diag.some((m) => m.includes('복귀')), '★ API 복귀 알림이 오면 한 번 다시 받는다 · 진단 한 줄(B-1209-5)');
+  await W.ok(W.gets[2], week({ today: today('2026-11-14', '2026-W46', ENDS + 86400000) }));
+  chk(W.mod.view().load === 'ready' && W.mod.view().day === '2026-11-14', '  다시 받으면 ready · 새 날');
+  await W.recover();
+  chk(W.gets.length === 3, '  ready 에서 온 복귀는 아무것도 안 한다');
+  // 복귀로 다시 받다 또 실패 — 다음 복귀엔 받지 않는다(끝없이 돌지 않게) · 서랍을 열면 다시 열린다
+  W = world(S); W.day = today(); W.start(); W.gets[0].rej(err('E')); await flush();
+  await W.recover(); W.gets[1].rej(err('E')); await flush();
+  await W.recover();
+  chk(W.gets.length === 2, '복귀로 다시 받다 또 실패하면 다음 복귀엔 받지 않는다(실패 한 묶음에 한 번)');
+  W.mod.openDrawer(); await flush(); W.gets[2].rej(err('E')); await flush();
+  await W.recover();
+  chk(W.gets.length === 4, '  서랍을 열어 다시 실패하면 복귀 다시 받기가 다시 열린다');
+  // 계정이 바뀐 뒤의 복귀는 아무것도 안 한다
+  W = world(S); W.day = today(); W.start(); W.gets[0].rej(err('E')); await flush();
+  W.reset(); await W.recover();
+  chk(W.gets.length === 1, '계정이 바뀐(reset) 뒤 온 복귀는 받지 않는다');
+
   say('── 6b. 지난 주 보상');
   W = world(S, { prevWeek: { '2026-W46': week({ isoWeek: '2026-W46', weekendGoal: FOCUS_GOAL, weekendStartedOn: '2026-11-14', claimable: [{ slot: 'WEEKEND_SETTLE', amount: 1 }, { slot: 'WEEKDAY_SETTLE', amount: 2 }] }) } });
   W.day = today('2026-11-16', '2026-W47', ENDS + 3 * 86400000); W.start();
@@ -600,6 +629,9 @@ async function judge(S){
     ["      clearPending(d, ph);   // 옛 앱이 남긴", "      // 옛 앱이 남긴", '📋 바로 적용 때 같은 단계의 옛 다음 날 목표를 남김'],
     ["      if(sameGoal(next, cur)) return { when: 'same' };", "", '바뀐 요일이 없어도 «바로 적용» 이라 함'],
     ["const rows = i === todayIdx0 ? (cur.rules || {})[d] : (next.rules || {})[d];", "const rows = (next.rules || {})[d];", '📋 수정이 오늘 요일 줄까지 바꿈'],
+    ["if(!healthBound){ healthBound = true; health.onRecover(recovered); }", "", '복귀 알림을 안 걺(B-1209-5)'],
+    ["if(!started || load !== 'failed' || !recoverArmed) return;", "if(!started) return;", '복귀마다 무조건 다시 받음'],
+    ["      if(why !== 'recover') recoverArmed = true;", "      recoverArmed = true;", '복귀로 다시 받다 실패해도 또 다시 받음(끝없이)'],
     ["if(prev.iso !== weekBefore(week.isoWeek) || prev.load === 'idle') loadPrev(true);", "loadPrev(true);", '못 받은 지난 주를 그릴 때마다 다시 받음(P3)'],
     ["if(w.version < week.version) return false;", "", '옛 판의 늦은 답을 막지 않음'],
     ["lane = p.then(() => {}, (e) => { console.warn('[달성표] 쓰기 줄 오류', e); });", "lane = Promise.resolve();", '쓰기 줄을 끊음(겹침)'],
