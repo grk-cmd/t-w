@@ -60,11 +60,11 @@ function judge(mod){
     r.back = A.offSeasonMonth('autumn', 'winter') === '9월' && A.offSeasonMonth('winter', 'spring') === '12월'
       && A.offSeasonMonth('autumn', 'autumn') === '' && A.offSeasonMonth('', 'winter') === '' && A.offSeasonMonth(undefined, 'winter') === ''
       && A.offSeasonMonth('halloween', 'winter') === '' && A.offSeasonMonth('autumn', null) === '' && A.offSeasonMonth('autumn', 'xmas') === '';
-    r.note = A.offSeasonNote('9월') === '지금은 가챠에 안 나와요 — 9월 시즌에 다시 나와요' && A.offSeasonNote('') === '' && A.offSeasonNote(undefined) === '';
+    r.note = A.offSeasonNote('9월') === '지금은 가챠에 안 나와요. 9월 시즌에 다시 나와요' && A.offSeasonNote('') === '' && A.offSeasonNote(undefined) === '';
     /* «컴플리트» 글 — 이번 시즌 이름 · 티켓 보관 · 덜 모은 다른 시즌(시즌 순서 · 겹침 없이 · 지금 시즌 · 상시 · 모르는 시즌은 빼고) */
     const c0 = A.seasonCompleteText('winter', []), c1 = A.seasonCompleteText('winter', ['summer', 'autumn', 'winter', '', 'halloween', 'autumn']);
     r.complete = c0 === '이번 시즌(❄ 겨울) 가챠는 컴플리트예요.\n티켓은 그대로 보관돼요. 다음 시즌에 쓸 수 있어요.'
-      && c1 === c0 + '\n덜 모은 파츠는 그 시즌에 다시 나와요 — 🌊 여름(6월) · 🍂 가을(9월)'
+      && c1 === c0 + '\n덜 모은 파츠는 그 시즌에 다시 나와요: 🌊 여름(6월) · 🍂 가을(9월)'
       && A.seasonCompleteText('winter', null) === c0
       && A.seasonCompleteText(null, ['autumn']) === '지금 나오는 가챠는 컴플리트예요.\n티켓은 그대로 보관돼요. 다음 시즌에 쓸 수 있어요.';
   } catch (e) { r.err = String(e && e.stack || e).split('\n').slice(0, 2).join(' / '); }
@@ -84,7 +84,7 @@ chk(R.pages && R.pageOf, '쪽 — 쪽 수(0개도 1쪽) · 쪽 번호 바로잡�
 chk(R.shared, '쪽 수 · 쪽 번호 바로잡기는 공용(shared/paging.js)을 그대로 내놓는다 — 여기서 다시 쓰지 않음');
 chk(R.pure, '받은 값을 고치지 않는다(정렬은 새 배열)');
 chk(R.back, '★ 시즌 밖 파츠가 다시 나오는 달 — 지금 시즌 · 상시 · 모르는 시즌 · 지금 시즌을 모르면 말하지 않음');
-chk(R.note, '시즌 밖 안내 한 줄 — «지금은 가챠에 안 나와요 — 9월 시즌에 다시 나와요» · 달이 비면 ""');
+chk(R.note, '시즌 밖 안내 한 줄 — «지금은 가챠에 안 나와요. 9월 시즌에 다시 나와요» · 달이 비면 ""');
 chk(R.complete, '★ «컴플리트» 글 — «이번 시즌(❄ 겨울)» 한정 · 덜 모은 다른 시즌은 «그 시즌에 다시 나와요»(시즌 순서 · 겹침 없음) · 시즌을 모르면 시즌 이름 · 다른 시즌을 말하지 않음');
 say('── 2. mutation test');
 const BREAKS = [

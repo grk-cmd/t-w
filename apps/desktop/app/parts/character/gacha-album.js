@@ -27,7 +27,7 @@ function offSeasonMonth(partSeason, seasonNow){
 
 /* 덜 모은 시즌 밖 파츠 안내 한 줄 — 도감 칸 풀이 · 꾸미기 창 🔒 색상 줄이 같이 쓴다(month 가 비면 '') */
 function offSeasonNote(month){
-  return month ? '지금은 가챠에 안 나와요 — ' + month + ' 시즌에 다시 나와요' : '';
+  return month ? '지금은 가챠에 안 나와요. ' + month + ' 시즌에 다시 나와요' : '';
 }
 
 /* 뽑기 창 «컴플리트» 글 — 빈 것은 이번 시즌 풀뿐이다. 덜 모은 다른 시즌 파츠(laterSeasons — 그 파츠들의 season)가 있으면
@@ -37,7 +37,7 @@ function seasonCompleteText(seasonNow, laterSeasons){
   const later = ALBUM_KEYS.filter(k => offSeasonMonth(k, seasonNow) && (laterSeasons || []).includes(k));
   return (label ? '이번 시즌(' + label + ') 가챠는 컴플리트예요.' : '지금 나오는 가챠는 컴플리트예요.')
     + '\n티켓은 그대로 보관돼요. 다음 시즌에 쓸 수 있어요.'
-    + (later.length ? '\n덜 모은 파츠는 그 시즌에 다시 나와요 — ' + later.map(k => ALBUM_LABEL[k] + '(' + ALBUM_MONTH[k] + ')').join(' · ') : '');
+    + (later.length ? '\n덜 모은 파츠는 그 시즌에 다시 나와요: ' + later.map(k => ALBUM_LABEL[k] + '(' + ALBUM_MONTH[k] + ')').join(' · ') : '');
 }
 
 /* 그 도감에 드는 파츠 — 등록 순서(order)대로 */

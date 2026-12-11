@@ -524,12 +524,12 @@ async function judgeOffSeason(src, ck){
   ck(M.pool().length === 0, '지금 시즌(겨울)을 다 모으면 풀이 빈다 — 가을 3/4 는 풀에 없다');
   ck(M.laterMonth('boo') === '9월' && M.laterMonth('w') === '' && M.laterMonth('zz') === '', 'laterMonth — 덜 모은 시즌 밖 파츠는 다시 나오는 달 · 지금 시즌 · 없는 파츠는 ""');
   ck(M.laterMonth('nc') === '' && M.laterMonth('sp') === '' && M.laterNote('nc') === '' && M.laterNote('sp') === '' && M.laterMonth('lf') === '', '★ 다 모은 시즌 밖(색 없는 1/1 · 4/4 열림) · 서버가 색을 연 2/4 는 "" — 그 시즌에도 풀에 안 나온다');
-  ck(M.laterNote('boo') === '지금은 가챠에 안 나와요 — 9월 시즌에 다시 나와요' && M.laterNote('zz') === '', 'laterNote — 안내 한 줄(문장은 gacha-album.js offSeasonNote)');
+  ck(M.laterNote('boo') === '지금은 가챠에 안 나와요. 9월 시즌에 다시 나와요' && M.laterNote('zz') === '', 'laterNote — 안내 한 줄(문장은 gacha-album.js offSeasonNote)');
   e.els.gachaGoDraw.onclick();
   const stage = e.els.gachaDrawStage.textContent + e.els.gachaDrawStage.innerHTML;
   ck(/이번 시즌\(❄ 겨울\) 가챠는 컴플리트예요/.test(stage) && /티켓은 그대로 보관돼요/.test(stage), '★ 뽑기 창 — «이번 시즌(❄ 겨울) 가챠는 컴플리트» · 티켓 보관');
   ck(/ · 이번 시즌 <b>❄ 겨울<\/b> · 뽑을 수 있는 가챠 <b>0종<\/b>$/.test(e.els.gachaDrawBar.innerHTML), '★ 정보줄 — 시즌 이름과 «뽑을 수 있는 가챠 n종» 을 떼어 적는다(다 모으면 0종)');
-  ck(/덜 모은 파츠는 그 시즌에 다시 나와요 — 🍂 가을\(9월\)$/.test(e.els.gachaDrawStage.textContent || (e.els.gachaDrawStage.children[0] || {}).textContent || ''), '★ 덜 모은 가을 파츠는 «🍂 가을(9월)» 에 다시 — 다 모은 봄은 말하지 않는다');
+  ck(/덜 모은 파츠는 그 시즌에 다시 나와요: 🍂 가을\(9월\)$/.test(e.els.gachaDrawStage.textContent || (e.els.gachaDrawStage.children[0] || {}).textContent || ''), '★ 덜 모은 가을 파츠는 «🍂 가을(9월)» 에 다시 — 다 모은 봄은 말하지 않는다');
   e.hostOn = true; M.state.setAlbum('autumn'); M.renderGachaInv();
   const grid = e.els.gachaInvHost.children.find(c => c.id === 'gachaInvGrid');
   const boo = cells(grid).find(c => c.textContent.includes('유령옷')), nc = cells(grid).find(c => c.textContent.includes('nc'));

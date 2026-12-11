@@ -26,7 +26,7 @@ const PCE_MUTS = {
   '보유분을 모르는데 gachaCount 그대로(0/4)': ['const have = gachaMod().ownedKnown() ? gachaMod().gachaCount(_colId) : null;', 'const have = gachaMod().gachaCount(_colId);'],
   '모를 때 «불러오는 중» 줄을 뺌': ['if(have == null){ gp.textContent = gachaMod().ownedUnknownText(); container.appendChild(gp); _finish(); return; }', ''],
   '시즌 밖 파츠에 «n월 시즌에 다시 나와요» 줄을 뺌': ['    if(later){\n', '    if(false){\n'],
-  '시즌 밖 판정을 꾸미기 창에서 따로(덜 모음을 안 봄)': ["const later = gachaMod().laterNote(_colId);", "const later = gachaMod().isGachaPart(_colRec) && _colRec.season === 'autumn' ? '지금은 가챠에 안 나와요 — 9월 시즌에 다시 나와요' : '';"],
+  '시즌 밖 판정을 꾸미기 창에서 따로(덜 모음을 안 봄)': ["const later = gachaMod().laterNote(_colId);", "const later = gachaMod().isGachaPart(_colRec) && _colRec.season === 'autumn' ? '지금은 가챠에 안 나와요. 9월 시즌에 다시 나와요' : '';"],
   '색 없는 파츠에도 «n/4 · 더 모으면 색상 변경» 을 보임(옛 빈틈)': ["    if(_colRec.noColor){ gp.textContent = '색상 변경이 없는 파츠예요'; container.appendChild(gp); _finish(); return; }", ""],
 };
 if(process.env.TW_PCE_MUT){
@@ -182,7 +182,7 @@ const lockedText = (load) => {
     return { open: !!r, text: globalThis.__colorKids.map(k => String(k.textContent || '')).join(' | ') };
   };
   const w = offText('winter'), f = offText('autumn'), u = offText(null);
-  chk(!w.open && /3\/4/.test(w.text) && /지금은 가챠에 안 나와요 — 9월 시즌에 다시 나와요/.test(w.text), '  시즌 밖(가을 파츠 · 지금 겨울) 3/4 — «9월 시즌에 다시 나와요» (' + w.text + ')');
+  chk(!w.open && /3\/4/.test(w.text) && /지금은 가챠에 안 나와요. 9월 시즌에 다시 나와요/.test(w.text), '  시즌 밖(가을 파츠 · 지금 겨울) 3/4 — «9월 시즌에 다시 나와요» (' + w.text + ')');
   chk(!f.open && /3\/4/.test(f.text) && !/다시 나와요/.test(f.text), '  시즌 밖 — 지금이 그 시즌이면 그 줄 없음 (' + f.text + ')');
   chk(!u.open && !/다시 나와요/.test(u.text), '  시즌 밖 — 지금 시즌을 모르면 말하지 않는다 (' + u.text + ')');
   const n = offText('winter', 'nc');

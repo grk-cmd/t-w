@@ -429,7 +429,7 @@
 
 - **책임**: 꾸미기 창 «📚 도감» 탭의 줄 · 쪽 규칙(순수 함수 · DOM · firebase 없음). 도감 = «⭐ 상시» + 시즌(봄 · 여름 · 가을 · 겨울) — 파츠가 하나라도 있는 것만 줄을 세운다. 그리기는 `gacha.js`.
 - **만드는 법**: classic script(`window.TwGachaAlbum`) — html 이 `gacha.js` 앞에(그리고 `shared/paging.js` 뒤에) 싣고, `gacha.js` 가 `const gachaAlbum = TwGachaAlbum;` 로 받는다.
-- **내놓는 것**: `ALBUM_KEYS` · `ALBUM_LABEL` · `ALBUM_MONTH` · `ALBUM_THUMBS`(3) · `isAlbumKey` · `offSeasonMonth(partSeason, seasonNow)`(시즌 밖 파츠가 다시 나오는 달 — 지금 시즌을 모르면 '') · `offSeasonNote(month)`(«지금은 가챠에 안 나와요 — n월 시즌에 다시 나와요» 한 줄) · `seasonCompleteText(seasonNow, laterSeasons)`(뽑기 창 «이번 시즌 컴플리트» 글 — 덜 모은 다른 시즌을 같이 말함) · `albumParts(parts, key)` · `albumList(parts, count)` → `[{ key, label, owned, total, thumbs }]` · `albumPct` · `pageCount` · `clampPage`(둘은 `shared/paging.js` 것을 그대로 다시 내놓음) · `pageOf`.
+- **내놓는 것**: `ALBUM_KEYS` · `ALBUM_LABEL` · `ALBUM_MONTH` · `ALBUM_THUMBS`(3) · `isAlbumKey` · `offSeasonMonth(partSeason, seasonNow)`(시즌 밖 파츠가 다시 나오는 달 — 지금 시즌을 모르면 '') · `offSeasonNote(month)`(«지금은 가챠에 안 나와요. n월 시즌에 다시 나와요» 한 줄) · `seasonCompleteText(seasonNow, laterSeasons)`(뽑기 창 «이번 시즌 컴플리트» 글 — 덜 모은 다른 시즌을 같이 말함) · `albumParts(parts, key)` · `albumList(parts, count)` → `[{ key, label, owned, total, thumbs }]` · `albumPct` · `pageCount` · `clampPage`(둘은 `shared/paging.js` 것을 그대로 다시 내놓음) · `pageOf`.
 - **함정**:
   - 줄 그림은 **뽑은 파츠에서만** 고른다 — 안 뽑은 파츠는 도감 안에서도 «???» 다.
   - 모르는 시즌 이름(rec.season)은 어느 도감에도 넣지 않는다 — 뽑기 풀도 아는 시즌만 돈다.
