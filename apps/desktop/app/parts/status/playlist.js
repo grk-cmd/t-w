@@ -460,8 +460,8 @@ function _plNormalizeSets(raw){
 }
 /* 이 기기 설정(보는 프리셋 · 반복 · 음량 · 미니미)만 저장하고, 목록 · 한마디 · 공개는 서버에 올린다(_plPublish — 안 바뀌었으면 건너뜀) */
 function _plSave(){
+  playlistAccountStore.set('tw.playlistCur', String(_plCur));
   try{
-    playlistAccountStore.set('tw.playlistCur', String(_plCur));
     localStorage.setItem('tw.playlistLoopOn', _plOn ? '1' : '0');
     localStorage.setItem('tw.playlistLoopKind', String(_plKind));
     // 옛 키도 같이 써 둔다 — 이전 버전으로 되돌아가도 "반복이 꺼진 채"가 되지 않는다.

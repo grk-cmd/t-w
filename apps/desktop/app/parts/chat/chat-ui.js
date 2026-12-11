@@ -291,7 +291,7 @@ const CHAT_JOIN_KEY_PREFIX = 'tw_chat_join:';
 function _chatJoinKeyOf(room){ return CHAT_JOIN_KEY_PREFIX + (room || '_'); }
 function _chatJoinCut(room){
   if(!room) return null;
-  try{ return chatAccountStore.get(_chatJoinKeyOf(room)); }catch(_){ return null; }
+  return chatAccountStore.get(_chatJoinKeyOf(room));
 }
 /* 그 방 목록을 처음 받은 순간 1회 — 이미 표식이 있으면 아무것도 안 한다.
    ⚠️ 부르는 자리는 **대화 목록이 실제로 도착하는 곳**이어야 한다(방에 들어간 순간이 아니라).
@@ -349,7 +349,7 @@ function _chatClearUndo(){
 }
 function _chatReadKeyOf(room){ return CHAT_READ_KEY_PREFIX + (room || '_'); }
 function _loadChatReadMarker(room){
-  try{ return chatAccountStore.get(_chatReadKeyOf(room)) || null; }catch(_){ return null; }
+  return chatAccountStore.get(_chatReadKeyOf(room)) || null;
 }
 function _saveChatReadMarker(room, key){
   if(!room || !key) return;
@@ -610,7 +610,7 @@ chatNotice.onChange(() => { _chatTabsRender(); _chatOffRefreshUI(); });   // �
 let _chatMyTab = 'general';
 let _chatTabRoom = null;          // _chatMyTab 이 어느 방 것인가 — 방이 바뀌면 그 방의 기억한 탭으로
 const CHAT_TAB_LS_PREFIX = 'tw.chatTab.';   // + 방 코드 → 마지막에 보던 탭 id (#일반이면 지운다)
-function _chatTabLoad(room){ try{ return (room && chatAccountStore.get(CHAT_TAB_LS_PREFIX + room)) || 'general'; }catch(_){ return 'general'; } }
+function _chatTabLoad(room){ return (room && chatAccountStore.get(CHAT_TAB_LS_PREFIX + room)) || 'general'; }
 function _chatTabSave(room, id){
   if(!room) return;
   if(id && id !== 'general') chatAccountStore.set(CHAT_TAB_LS_PREFIX + room, id); else chatAccountStore.remove(CHAT_TAB_LS_PREFIX + room);

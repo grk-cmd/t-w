@@ -31,9 +31,9 @@ const CUSTOM_STATUS_KEY = 'tw.customStatus';
 const CUSTOM_STATUS_MAXLEN = 12;
 let customStatusConf = { emo:'', text:'' };
 function loadCustomStatusFromStorage(){
+  const raw = statusAccountStore.get(CUSTOM_STATUS_KEY);
+  if(!raw) return;
   try{
-    const raw = statusAccountStore.get(CUSTOM_STATUS_KEY);
-    if(!raw) return;
     const v = JSON.parse(raw);
     if(v && typeof v === 'object'){
       customStatusConf = {

@@ -209,8 +209,9 @@ function startPomodoro(code, me, session){
   if(_pomoStarted) return;
   _pomoStarted = true;
   session.onReset(() => { _pomoStarted = false; _pomoCfg = JSON.parse(_pomoDefaults); _pomoRun = null; _pomoRender(); try{ _focusShowPush(true); }catch(_){} });
-  try{ const c = JSON.parse(pomoStore.get(POMO_KEY) || 'null'); if(c && typeof c === 'object') Object.assign(_pomoCfg, c); }catch(_){}
-  try{ const r = JSON.parse(pomoStore.get(POMO_RUN_KEY) || 'null'); if(r && r.phase && r.total > 0) _pomoRun = r; }catch(_){}
+  const rawCfg = pomoStore.get(POMO_KEY), rawRun = pomoStore.get(POMO_RUN_KEY);
+  try{ const c = JSON.parse(rawCfg || 'null'); if(c && typeof c === 'object') Object.assign(_pomoCfg, c); }catch(_){}   // 깨진 저장본은 처음 값
+  try{ const r = JSON.parse(rawRun || 'null'); if(r && r.phase && r.total > 0) _pomoRun = r; }catch(_){}
   _pomoRender();
   if(_pomoRun){ try{ _focusShowPush(true); }catch(_){} }   // 📊 오늘 기록 전시가 이 차례보다 먼저 한 번 보냈다 — 돌던 «🍅 집중 N분» 을 바로 싣는다
 }

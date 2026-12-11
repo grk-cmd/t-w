@@ -1203,7 +1203,7 @@ function buildFreeColorPicker(anchorHex, onPick){
 
   // ★ 런처8: 최근 사용 색 5개 (생성기+꾸미기 공용, 마이홈 팔레트와는 별도) — 계정 칸에 저장.
   const CHAR_RECENT_KEY = 'tw.charColorHistory';
-  function loadRecent(){ try{ return JSON.parse(accountStore.get(CHAR_RECENT_KEY)||'[]'); }catch(_){ return []; } }
+  function loadRecent(){ const raw = accountStore.get(CHAR_RECENT_KEY); try{ return JSON.parse(raw||'[]'); }catch(_){ return []; } }
   function saveRecent(hex){
     hex = (hex||'').toLowerCase(); if(!/^#[0-9a-f]{6}$/.test(hex)) return;
     let arr = loadRecent().filter(c=>c!==hex);

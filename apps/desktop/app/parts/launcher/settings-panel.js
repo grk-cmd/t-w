@@ -684,11 +684,8 @@ let _fsAdSlides=[], _fsAdIdx=0, _fsAdTimer=null;
 function refreshFsAdBanner(){
   const img=document.getElementById('fsAdBannerImg'); if(!img) return;
   if(_fsAdTimer){ clearInterval(_fsAdTimer); _fsAdTimer=null; }
-  try{
-    const mine = settingsAccountStore.get(MY_AD_BANNER_KEY);
-    const mineSrc = TwSafeHtml.safeUrl(mine, 'image');
-    if(mineSrc){ img.src=mineSrc; img.style.display='block'; return; }   // 개인 이미지는 고정 하나(슬라이드 아님)
-  }catch(e){}
+  const mineSrc = TwSafeHtml.safeUrl(settingsAccountStore.get(MY_AD_BANNER_KEY), 'image');
+  if(mineSrc){ img.src=mineSrc; img.style.display='block'; return; }   // 개인 이미지는 고정 하나(슬라이드 아님)
   _fsAdSlides = loadAdBannerSlides(); _fsAdIdx=0;
   if(!_fsAdSlides.length){ img.style.display='none'; return; }
   const show=()=>{ img.src=TwSafeHtml.safeUrl(_fsAdSlides[_fsAdIdx % _fsAdSlides.length].img, 'image'); };   // 서버 광고 그림 — 허용된 그림 주소만
@@ -732,12 +729,12 @@ const EXTRA_SEAT_KEY = 'tw.extraSeatSlots';   // 저장 형식: JSON 배열, 예
 let extraSeatSlots = [];   // 만들 때는 비어 있다 — 계정 칸은 확인 전엔 닫혀 있다. 확인 뒤 loadExtraSeatSlots 가 읽는다(launcher/user-local.js)
 function loadExtraSeatSlots(){
   extraSeatSlots = [];
+  const raw = settingsAccountStore.get(EXTRA_SEAT_KEY);
   try{
-    const raw = settingsAccountStore.get(EXTRA_SEAT_KEY);
     if(raw){ const arr=JSON.parse(raw); if(Array.isArray(arr)) extraSeatSlots = arr.filter(n=>Number.isInteger(n)); }
-  }catch(e){}
+  }catch(e){}   // 깨진 저장본은 추가 자리 없음
 }
-function _saveExtraSeatSlots(){ try{ settingsAccountStore.set(EXTRA_SEAT_KEY, JSON.stringify(extraSeatSlots)); }catch(e){} }
+function _saveExtraSeatSlots(){ settingsAccountStore.set(EXTRA_SEAT_KEY, JSON.stringify(extraSeatSlots)); }
 
 // 저장된 def를 가진 아이템의 desk item(화분/머그컵/책 등)을 전부 제거 — 캐릭터 교체 시 이전 캐릭터의
 // 책상 아이템이 새 캐릭터에 그대로 남아있는 걸 방지(applyDeskItemsTo는 "새 def에 있는 것만" 추가할 뿐
