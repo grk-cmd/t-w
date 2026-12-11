@@ -464,7 +464,12 @@ async function judge(S){
   chk(W.claims.length === 1 && W.claims[0].slot === 'WEEKDAY_EARLY', '오늘 달성 답에 열린 칸이 생기면 바로 받는다(선지급)');
   W = world(S); await W.up();
   r = await W.mod.claimNow();
-  chk(r === undefined || r.ok !== false || true, '열린 칸이 없으면 claimNow 는 요청 0'); chk(W.claims.length === 0, '  요청 0');
+  chk(r && r.ok === true, '열린 칸이 없으면 claimNow 는 { ok: true }'); chk(W.claims.length === 0, '  요청 0');
+  W = world(S); W.day = today(); W.start();
+  await W.ok(W.gets[0], week({ claimable: CL }));
+  const first = W.mod.claimNow(); const again = await W.mod.claimNow();
+  chk(again && again.ok === false && again.reason === 'busy' && W.claims.length === 1, '★ 받는 중에 또 누르면 { ok: false, busy } · 요청은 하나(답이 없어 화면이 멈추지 않게)');
+  await W.ok(W.claims[0], { status: 'ok', amount: 1 }); await flush(); await W.ok(W.claims[1], { status: 'ok', amount: 1 }); await first;
 
   say('── 6. 하루 경계');
   W = world(S); await W.up();
@@ -671,6 +676,8 @@ async function judge(S){
     ["return s === null ? null : s + (rec.sec || 0);", "return (s || 0) + (rec.sec || 0);", '🎯 모르는 서버 합을 0 으로'],
     ["if(d && rec && rec.day === d.day && d.dayEndsAt - now() <= 2 * TICK_MS) sendSoon();", "", '🎯 하루 끝 직전에 안 올림'],
     ["judge(); claimAll(); claimPrevWeek(); sendSoon(); }", "judge(); claimAll(); claimPrevWeek(); }", '🎯 켤 때 지난 몫을 안 올림'],
+    ["if(claiming) return Promise.resolve({ ok: false, reason: 'busy' });", "if(claiming) return Promise.resolve();", '받는 중에 또 누르면 답이 없음([보상 받기] 오류)'],
+    ["if(!(week.claimable || []).length) return Promise.resolve({ ok: true });", "if(!(week.claimable || []).length) return Promise.resolve();", '받을 칸이 없으면 답이 없음'],
   ];
   let total = 0, caught = 0;
   quiet = true;
