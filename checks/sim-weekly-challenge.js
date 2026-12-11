@@ -6,7 +6,7 @@
    ・4절: 누름 → store — 시작 · 수정 · 포기 · 자동 · 체크 · [다시 적기] · [보상 받기] · 실패하면 초안을 남긴다
    ・5절: 이벤트 → 알림 — 오늘 달성 · 반복 못 채움 · 보상 받음(선지급 토스트 · 정산 팝업) · 409 알림 · reset
    ・5-2절: 팝업은 한 번에 하나(B-1117-1) — 연달아 열어도 막 하나 · 앞 것이 닫히면 다음 · 같은 팝업 연타는 한 번 · reset 이 줄을 버림
-   ・5-3절: 눌렀는데 안 된 까닭(_chalWhy) — 저장 실패 번호 · 못 불러옴 E-FOCUS-04 · idle · stale 안내
+   ・5-3절: 눌렀는데 안 된 까닭(_chalWhy) — 저장 실패는 store 가 알린 한 줄뿐(화면이 또 안 알림) · 못 불러옴 E-FOCUS-04 · idle · stale 안내
    ・6절: 🎯집중 쌓기 — 판정 키가 맞을 때만 store 에 더한다 · 다른 플랫폼 조건 · keyAlt
    ・6-2절: 🎯 여러 앱 · 전체 · 폰: 세는 규칙(_chalFocusCounts · «전체» 는 폰 빼고) · 고르기 화면 → store.start 의 cfg → 서버 목표(TwChalStore.serverGoal) · 이름 · 상한
    ・7절: app.js 이음 두 줄(폰 상태 읽는 함수 · 하루 경계) 둠(나머지 배선 글자 찾기는 #1221 에서 걷었다) */
@@ -57,7 +57,8 @@ function mkEnv(opt){
     goal: null, skipped: false, active: false, auto: false, pending: null, cells: [], s: 0, r: 0, range: '', earlyGot: false, met: false, posted: false }, opt.view || {});
   const els = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? (t[k] || (t[k] = mkEl('div', k))) : undefined) });
   const getEl = id => (opt.noDom ? null : els[id]);
-  const rec = (n) => (...a) => { env.calls.push([n, ...a]); return Promise.resolve(env.results[n] || { ok: true }); };
+  /* storeCode — 진짜 chal-store 처럼 'failed' 를 돌려주기 전에 그 번호를 store 가 이미 알린다 */
+  const rec = (n) => (...a) => { env.calls.push([n, ...a]); const r = env.results[n]; if(r && r.storeCode) env.errs.push(r.storeCode); return Promise.resolve(r || { ok: true }); };
   const store = {
     view: () => env.view, arcView: (p) => env.arcs[p] || { state: 'none' }, todayIdx: () => env.idx, liveGoal: () => (env.view.active ? Object.assign({ ph: env.view.phase }, env.view.goal) : null),
     onChange: (f) => env.onChange.push(f), onEvent: (f) => env.onEvent.push(f), load: () => env.view.load,
@@ -301,12 +302,13 @@ const whyCases = async (src) => {
     Object.assign(e.results, res);
     e.els[btn].click(); await flush();
     if(btn === 'chalGiveupBtn') { press(shown(e)[0], 'ok'); await flush(); }
-    return { errs: e.errs.join(), toasts: e.toasts.join('|') };
+    return { errs: e.errs.join(), n: e.errs.length, toasts: e.toasts.join('|') };
   };
   return {
-    saveFail: await one('chalGiveupBtn', { giveUp: { ok: false, reason: 'failed' } }),
-    postFail: await one('chalPostBtn', { retryPost: { ok: false, reason: 'failed' } }),
-    claimFail: await one('chalClaimBtn', { claimNow: { ok: false, reason: 'failed' } }),
+    saveFail: await one('chalGiveupBtn', { giveUp: { ok: false, reason: 'failed', storeCode: 'E-FOCUS-05' } }),
+    autoFail: await one('chalAutoBtn', { setAutoNext: { ok: false, reason: 'failed', storeCode: 'E-FOCUS-05' } }),
+    postFail: await one('chalPostBtn', { retryPost: { ok: false, reason: 'failed', storeCode: 'E-FOCUS-06' } }),
+    claimFail: await one('chalClaimBtn', { claimNow: { ok: false, reason: 'failed', storeCode: 'E-FOCUS-07' } }),
     loadFail: await one('chalPostBtn', { retryPost: { ok: false, reason: 'failed' } }, null, (e) => { e.view.load = 'failed'; }),
     idle: await one('chalClaimBtn', { claimNow: { ok: false, reason: 'idle' } }),
     stale: await one('chalAutoBtn', { setAutoNext: { ok: false, reason: 'stale' } }),
@@ -315,8 +317,9 @@ const whyCases = async (src) => {
 };
 await sec('── 5-3. 눌렀는데 안 된 까닭(_chalWhy)', async () => {
   const w = await whyCases(MOD);
-  chk(w.saveFail.errs === 'E-FOCUS-05' && w.postFail.errs === 'E-FOCUS-06' && w.claimFail.errs === 'E-FOCUS-07', 'failed — 그 누름의 저장 실패 번호(포기 05 · [다시 적기] 06 · [보상 받기] 07 · 같은 번호를 store 가 막 띄웠으면 notify 가 거른다)');
-  chk(w.loadFail.errs === 'E-FOCUS-04', 'failed · 달성표를 못 불러온 상태 — E-FOCUS-04(달성표를 불러오지 못했어요)');
+  chk(w.saveFail.errs === 'E-FOCUS-05' && w.autoFail.errs === 'E-FOCUS-05' && w.postFail.errs === 'E-FOCUS-06' && w.claimFail.errs === 'E-FOCUS-07'
+    && [w.saveFail, w.autoFail, w.postFail, w.claimFail].every(x => x.n === 1), '★ 저장 실패(05 · 06 · 07)는 store 가 알린 한 줄뿐 — 화면이 한 번 더 notify 하지 않는다(errs 길이 1)');
+  chk(w.loadFail.errs === 'E-FOCUS-04' && w.loadFail.n === 1, 'failed · 달성표를 못 불러온 상태(store 가 보내기 전에 막음 · 알림 없음) — 화면이 E-FOCUS-04(달성표를 불러오지 못했어요)');
   chk(w.idle.toasts === '지금은 달성표를 바꿀 수 없어요. 달성표를 닫았다 다시 열어 주세요' && !w.idle.errs, 'idle — «지금은 달성표를 바꿀 수 없어요. 달성표를 닫았다 다시 열어 주세요»');
   chk(w.stale.toasts === '그사이 달성표가 바뀌었어요. 확인하고 다시 눌러 주세요' && !w.stale.errs, 'stale — «그사이 달성표가 바뀌었어요. 확인하고 다시 눌러 주세요»');
   chk(!w.conflict.toasts && !w.conflict.errs, 'conflict — 여기서는 말하지 않는다(store 이벤트가 «다른 기기에서 바꾼 내용을 받아왔어요»)');
@@ -335,11 +338,11 @@ await sec('── 5-4. mutation test — 팝업 하나 · 까닭 안내', async 
     chk((await popCases(MOD.replace(a, b)))[k] === false, '  깨면 빨강 — ' + why);
   }
   const WB = [
-    ['loadFail', "if(store.view().load === 'failed') _chalLoadFail(); else onFail();", 'onFail();', '못 불러온 상태도 저장 실패 번호로'],
-    ['postFail', "  else if(why === 'failed'){", "  else if(why === 'zz'){", 'failed 에 아무 말 없음(옛 모양)'],
+    ['loadFail', "  else if(why === 'failed' && store.view().load === 'failed') notifyError(", "  else if(why === 'zz') notifyError(", '못 불러온 상태에 아무 말 없음(옛 모양)'],
+    ['saveFail', "else if(why === 'failed' && store.view().load === 'failed') notifyError('E-FOCUS-04');", "else if(why === 'failed') notifyError('E-FOCUS-04');", '저장 실패에도 화면이 또 알림(두 줄)'],
+    ['postFail', "else if(why === 'failed' && store.view().load === 'failed') notifyError('E-FOCUS-04');", "else if(why === 'failed') notifyError(store.view().load === 'failed' ? 'E-FOCUS-04' : 'E-FOCUS-06');", '[다시 적기] 실패를 화면이 또 알림(옛 onFail 모양)'],
     ['idle', "  else if(why === 'idle') toast(", "  else if(why === 'zz') toast(", 'idle 에 아무 말 없음(옛 모양)'],
     ['stale', "  else if(why === 'stale') toast(", "  else if(why === 'zz') toast(", 'stale 에 아무 말 없음(옛 모양)'],
-    ['postFail', "if(!r.ok) _chalWhy(r, _chalPostFail);", "if(!r.ok) _chalWhy(r, _chalSaveFail);", '[다시 적기] 실패를 다른 번호로'],
   ];
   const good = await whyCases(MOD);
   for(const [k, a, b, why] of WB){

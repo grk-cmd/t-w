@@ -55,9 +55,9 @@
 
 **책임** — 서랍(불러오는 중 · 못 불러옴 [다시 시도] · 프리미엄 잠김 · 종류 고르기 · 설정 · 진행 중 · 지난 기록) · 팝업(🔁 반복 · 🏅 정산) · 🎯 집중 시간 쌓기(`_chalFocusCounts` 가 참일 때만 `store.addFocusSec`). 상태는 `chal-store.js`.
 **🎯 여러 앱 · 전체 · 폰** — 고르기 목록은 «포커싱 어플 전체» 한 줄 · F1 포커싱 어플 줄 · 폰 줄(이 PC 가 폰을 연결했을 때만: `mobile:*` 폰 아무 앱 · 마지막 신호의 앱 `mobile:{앱}`)이다. 고른 것은 `cfg.keys` · `cfg.labels`(같은 차례) · 전체는 `cfg.all`. 세는 규칙은 `_chalFocusCounts` 한 곳: 여러 개는 하나라도 맞으면 그 시간을 한 번 센다 · 전체는 main 의 `isFocusedAppRegistered`(레벨과 같은 기준) · 폰 키는 이 PC 가 폰 시간을 세는 때(`_mobileCountsHere`)만 · **«전체» 는 폰을 세지 않는다**(`TwChalStore.FOCUS_APPS.ALL_COUNTS_MOBILE` 거짓: 폰은 줄을 따로 골라야 센다 · 주인 확인 전 기본값). «오늘 달성» 은 이렇게 쌓인 초로만 판정한다(`chal-store.js isMet`). 이름은 «첫째 외 n개» · «포커싱 어플 전체». 상한 8개(서버 `APPS_MAX`).
-**deps** — `chalStore` · `toast` · `escHtml` · `formatHMS` · `premiumOn` · `appMode` · `mobileState`(`focus-level.js _mobileChalState`: `{ linked, app, counting }`). app.js 가 저장소를 먼저 만들어 넘긴다.
+**deps** — `chalStore` · `toast` · `notifyError`(`TwErrorCodes.notify`) · `escHtml` · `formatHMS` · `premiumOn` · `appMode` · `mobileState`(`focus-level.js _mobileChalState`: `{ linked, app, counting }`). app.js 가 저장소를 먼저 만들어 넘긴다.
 **내놓는 것** — `startChallenge` · `dayEnded` · `flush` · `open` · `isOpen` · `focusTick` · `setKeyPlatform` · `calc`.
-**함정** — 설정 화면은 틱이 다시 그리지 않는다(입력 중 글자가 사라짐). 서버에 못 적은 것은 서랍 버튼으로만 다시 보낸다(`[다시 적기]` · `[보상 받기]`). `_chalKeysOf` 는 `main.js keysOf` 와 같은 규칙의 한 벌이다(`sim-keysof-twin.js`).
+**함정** — 설정 화면은 틱이 다시 그리지 않는다(입력 중 글자가 사라짐). 서버에 못 적은 것은 서랍 버튼으로만 다시 보낸다(`[다시 적기]` · `[보상 받기]`). `_chalKeysOf` 는 `main.js keysOf` 와 같은 규칙의 한 벌이다(`sim-keysof-twin.js`). 팝업(`_chalPopup`)은 한 번에 하나 — 떠 있는 동안 온 것은 줄에 세우고 같은 key 는 다시 안 띄우며, 세션 reset 이면 줄을 버린다. 저장 실패 번호(E-FOCUS-05 · 06 · 07)는 store 가 알린다 — 화면(`_chalWhy`)은 못 불러온 상태(E-FOCUS-04)와 idle · stale 안내만.
 검사: `checks/sim-weekly-challenge.js`.
 
 ## focus-level.js — ⭐ 레벨 표시 이름 · 오늘치 쌓기 · 태블릿

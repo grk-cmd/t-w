@@ -234,18 +234,14 @@ function _chalOpen(on){
 }
 function _chalIsOpen(){ const w = _chalEl('focusLogWin'); return !!(w && w.classList.contains('chal-on')); }
 /* 눌렀는데 안 된 까닭을 한 줄로 — 아무 말이 없으면 눌러도 반응이 없어 보인다.
-   onFail = 그 누름의 저장 실패 알림(아래 셋 중 하나). store 가 같은 번호를 이미 띄웠으면 notify 가 거른다(REPEAT_MS) · store 가 «한 번만» 으로 넘긴 다시 누름은 여기서 보인다.
-   'conflict' 는 store 이벤트가 알린다 · 'skipped' 등 store 가 조용히 다시 받는 것은 말하지 않는다. */
-const _chalLoadFail = () => notifyError('E-FOCUS-04');
-const _chalSaveFail = () => notifyError('E-FOCUS-05');
-const _chalPostFail = () => notifyError('E-FOCUS-06');
-const _chalClaimFail = () => notifyError('E-FOCUS-07');
-function _chalWhy(r, onFail){
+   저장 실패(E-FOCUS-05 · 06 · 07)는 store 가 'failed' 를 돌려주기 전에 이미 알렸다 — 여기서 또 알리지 않는다(오류 기록이 두 줄이 된다).
+   'failed' 중 여기서 알리는 것은 달성표를 못 불러온 상태(store 가 보내기 전에 막음)뿐이다. 'conflict' 는 store 이벤트가 알린다. */
+function _chalWhy(r){
   const why = r && r.reason;
   if(why === 'loading') toast('달성표를 서버에서 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요');
   else if(why === 'premium') toast('👑 달성표는 프리미엄 전용이에요');
   else if(why === 'dayChanged') toast('날이 바뀌었어요. 달성표를 닫았다 다시 열어 주세요');
-  else if(why === 'failed'){ if(store.view().load === 'failed') _chalLoadFail(); else onFail(); }   // 받기 실패면 서랍이 [다시 시도] 를 보인다
+  else if(why === 'failed' && store.view().load === 'failed') notifyError('E-FOCUS-04');   // 서랍이 [다시 시도] 를 보인다
   else if(why === 'idle') toast('지금은 달성표를 바꿀 수 없어요. 달성표를 닫았다 다시 열어 주세요');
   else if(why === 'stale') toast('그사이 달성표가 바뀌었어요. 확인하고 다시 눌러 주세요');
 }
@@ -639,7 +635,7 @@ function _chalRenderRuleList(){
     const v = store.view();
     if(!v.goal) return;
     const r = await store.setAutoNext(v.phase, !v.auto);
-    if(!r.ok) _chalWhy(r, _chalSaveFail);
+    if(!r.ok) _chalWhy(r);
     _chalRender();
   });
   /* 페이즈 세그먼트 — 지금 트랙과 같은 쪽을 누르면 라이브로 돌아온다. */
@@ -650,8 +646,8 @@ function _chalRenderRuleList(){
   };
   on('chalRetryBtn', ()=>{ store.reload(true); _chalRender(); });
   on('chalArcRetryBtn', ()=>{ store.retryPrev(); _chalRender(); });
-  on('chalPostBtn', async ()=>{ const r = await store.retryPost(); if(!r.ok) _chalWhy(r, _chalPostFail); _chalRender(); });
-  on('chalClaimBtn', async ()=>{ const r = await store.claimNow(); if(!r.ok) _chalWhy(r, _chalClaimFail); _chalRender(); });
+  on('chalPostBtn', async ()=>{ const r = await store.retryPost(); if(!r.ok) _chalWhy(r); _chalRender(); });
+  on('chalClaimBtn', async ()=>{ const r = await store.claimNow(); if(!r.ok) _chalWhy(r); _chalRender(); });
   on('chalPhWd', ()=> segGo('wd'));
   on('chalPhWe', ()=> segGo('we'));
   on('chalAutoChk', ()=>{ if(!_chalDraft) return; _chalDraft.auto = !_chalDraft.auto; _chalRenderSetup(); });
@@ -777,7 +773,7 @@ function _chalRenderRuleList(){
       _chalDraft = null;
     }else{
       if(r.reason === 'dayChanged' || r.reason === 'conflict') _chalDraft = null;   // 오늘이 달라졌거나 서버 값으로 바뀌었다 — 초안은 더 맞지 않는다
-      _chalWhy(r, _chalSaveFail);
+      _chalWhy(r);
     }
     _chalRender();
     try{ window._focusLogClamp(); }catch(_){}
@@ -793,7 +789,7 @@ function _chalRenderRuleList(){
       [{a:'ok',t:'포기하기'},{a:'no',t:'취소',ghost:true}]).then(async a=>{
       if(a !== 'ok') return;
       const r = await store.giveUp(v.phase);
-      if(!r.ok) _chalWhy(r, _chalSaveFail);
+      if(!r.ok) _chalWhy(r);
       _chalDraft = null; _chalRender();
     });
   });
@@ -803,7 +799,7 @@ function _chalRenderRuleList(){
   if(todayBox) todayBox.addEventListener('click', e=>{
     const row = e.target.closest && e.target.closest('[data-i]'); if(!row) return;
     const r = store.check(+row.getAttribute('data-i'));
-    if(!r.ok) _chalWhy(r, _chalLoadFail);   // check 는 서버에 쓰지 않는다 — 'failed' 는 받기 실패뿐
+    if(!r.ok) _chalWhy(r);
   });
 })();
 
