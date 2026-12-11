@@ -105,12 +105,12 @@
 ## playlist-like.js · playlist-like-api.js · playlist-like-ui.js — 👍 플레이리스트 «노래가 좋아요»
 - **책임**: 남의 플레이리스트(프리셋 하나)에 «노래가 좋아요 👍» 를 한 번 남긴다. 받는 사람(주인)만 그 프리셋의 👍 수를 본다 — 누가 눌렀는지는 안 보이고, 누르는 사람에게는 수가 안 보인다(사용자 결정).
   - `playlist-like.js`(순수 · DOM · 서버 없음): `presetKey` · `view`(무엇을 보일지).
-  - `playlist-like-api.js`(서버 provider · #1100): `createPlaylistLikeApi({ authed, presetKey, warn })` → `{ read, like }`. app.js 가 만들어 ui 의 `net` 으로 넘긴다.
+  - `playlist-like-api.js`(서버 provider · #1100): `createPlaylistLikeApi({ authed, presetKey, warn })` → `{ read, like, readCounts }`. app.js 가 만들어 ui 의 `net` 으로 넘긴다.
     - 내 수: `GET /v2/me/playlist` 의 `likes[n0, n1, n2]` · 남의 것 «내가 눌렀나»: `POST /v2/playlists/query { userCode }` 의 `likedByMe[bool×3]` · 누르기: `POST /v2/playlists/likes { userCode, setNo }` → 204.
     - 서버 오류 `409 PLAYLIST_LIKE_ALREADY` → `already`(«보냈어요» 로 잠금) · `400 PLAYLIST_LIKE_SELF` → `self` · 그 밖(403 친구 공개만 · 404 · 닿지 못함) → `fail`(E-SYS-04).
   - `playlist-like-ui.js`: 소개칸의 반응 줄(내 목록 👍 수 · 남의 목록 [💬 반응]) · 창 옆 서랍. app.js 가 플레이리스트보다 먼저 만들어 `playlistLikeUi` 로 넘긴다.
 - **deps**(ui): `likeRules`(TwPlaylistLike) · `net`(`() => 👍 서버 provider`) · `getMyUserId` · `notifyError` · `enabled`(`TwServerFeatures.on('playlistLike')` — 꺼지면 줄을 숨기고 읽지 않는다).
-- **내놓는 것**(ui): `render({ ro, ownerId, setIdx } | null)` — playlist.js `_plLikeSync` 가 소개칸을 그릴 때 · 창을 열고 닫고 접을 때 부른다(null 이면 읽지 않고 숨김) · `close()`.
+- **내놓는 것**(ui): `render({ ro, ownerId, setIdx } | null)` — playlist.js `_plLikeSync` 가 소개칸을 그릴 때 · 창을 열고 닫고 접을 때 부른다(null 이면 읽지 않고 숨김) · `close()` · `readCounts()` → `{ mode: 'off' | 'ok' | 'fail', counts? }` — playlist.js 가 [프리셋 ▼] 목록을 열 때 한 번 불러 줄마다 «👍 n»(못 읽음은 «👍 ?» · off 는 안 그림 · 남의 목록에서는 부르지 않음).
 - **함정**
   - «한 계정 · 한 프리셋 · 한 번» 과 «수는 주인만» 은 서버가 지킨다(신원은 토큰 · 본문의 userCode 는 «누구의 목록인가» 주소일 뿐). 지우기 · 취소는 없다.
   - 프리셋 번호는 주인의 프리셋 «자리» 다. 이름 · 곡을 바꿔도 수는 그 자리에 남는다. 범위 밖 · 내 것은 요청을 보내지 않는다.
