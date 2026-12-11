@@ -18,7 +18,7 @@ const NET = ["net-ready.js","parts/shared/net-ready.js","app/parts/shared/net-re
 if(!NET){ say('  ? 원본 못 찾음 — net-ready.js'); process.exit(2); }
 const NET_PRE = NET + '\nvar TwNetReady = window.TwNetReady;\n';
 
-const FN_DEPS = ["_autoAwayResetClock","_chatIsSecretRoom","getMyUserId","loadImg","newCanvas","toast","diagNote"];
+const FN_DEPS = ["_autoAwayResetClock","_chatIsSecretRoom","getMyUserId","loadImg","newCanvas","toast","notifyError","diagNote"];
 const VAL_DEPS = ["faceUploadCache","twNav"];
 const GET_DEPS = ["DESK_LICENSE_HOLD","ITEM_LICENSE_HOLD","Presence","savedDesks"];
 const SET_DEPS = [];
@@ -31,7 +31,7 @@ function anything(){
   const P = new Proxy(f, { get: (t, k) => k === Symbol.toPrimitive ? (() => '') : k === 'then' ? (() => P) : k === 'length' ? 0 : P, apply: () => P, construct: () => P, set: () => true, has: () => true });
   return P;
 }
-function build(src, over, doc){
+function build(src, over, doc, fb){
   const any = anything();
   const deps = {};
   FN_DEPS.forEach(n => { deps[n] = () => any; });
@@ -43,7 +43,7 @@ function build(src, over, doc){
   const store = {};
   const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
   const api = new Function('window', 'document', 'localStorage', 'navigator', 'firebaseAPI', 'companion', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'THREE', 'addEventListener', 'removeEventListener', 'module',
-    NET_PRE + src + '\nreturn window.TwRoomSync;')(win, doc || any, ls, any, any, any, () => 0, () => 0, () => {}, () => {}, () => 0, any, () => {}, () => {}, undefined);
+    NET_PRE + src + '\nreturn window.TwRoomSync;')(win, doc || any, ls, any, fb || any, any, () => 0, () => 0, () => {}, () => {}, () => 0, any, () => {}, () => {}, undefined);
   return api.createRoomSync(deps);
 }
 
@@ -113,6 +113,41 @@ exitRows(MOD).forEach(([ok, msg]) => chk(ok, msg));
   chk(m3 !== MOD && exitRows(m3).some(([ok]) => !ok), 'mutation test: 안내에서 예외 판정을 빼면 빨강');
 }
 
+say('── 2-4. 얼굴 그림 올리기가 던지면 — E-ROOM-12 를 한 번(다시 올라갈 때까지 또 안 띄운다)');
+const faceUpRows = async (src) => {
+  const r = [];
+  const t = (ok, msg) => r.push([!!ok, msg]);
+  try{
+    const notes = [];
+    let failing = true, n = 0;
+    const fb = { uploadRoomFace: async () => { if(failing) throw new Error('net'); n++; return { ok: true, url: 'https://x/' + n }; } };
+    const cache = { trim: (st) => st, merge: (a, b) => Object.assign({}, a, b), touch(){}, once: (k, run) => run(), FACE_CACHE_MAX: 99 };
+    const m = build(src, { getMyUserId: () => 'U1', faceUploadCache: cache, notifyError: (c) => notes.push(c) }, null, fb);
+    const def = (tag) => ({ face: 'data:image/png;base64,F' + tag, blink: 'data:image/png;base64,B' + tag });
+    const d1 = def('1'); const back = await m.ensureRoomFaceUrls(d1);
+    await m.ensureRoomFaceUrls(def('2'));
+    t(back === d1 && notes.join() === 'E-ROOM-12', '★ 올리기가 던지면 E-ROOM-12 한 번 · 입장은 그대로(def 를 돌려준다) · 이어지는 실패엔 또 안 띄운다');
+    failing = false;
+    const d3 = def('3'); await m.ensureRoomFaceUrls(d3);
+    t(notes.length === 1 && /^https:/.test(d3._faceUrl || ''), '  다시 올라가면 조용히 · 주소를 싣는다');
+    failing = true;
+    await m.ensureRoomFaceUrls(def('4'));
+    t(notes.join() === 'E-ROOM-12,E-ROOM-12', '  올라간 뒤 다시 실패하면 한 번 더 알린다');
+  }catch(e){ t(false, '던짐 — ' + String(e && e.message || e).slice(0, 100)); }
+  return r;
+};
+(async () => {
+(await faceUpRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
+for(const [name, a, b] of [
+  ['올리기 실패를 삼킴', "    if(!_faceUpFailing){ _faceUpFailing = true; notifyError('E-ROOM-12', e); }\n", ''],
+  ['실패마다 띄움', "    if(!_faceUpFailing){ _faceUpFailing = true; notifyError('E-ROOM-12', e); }", "    notifyError('E-ROOM-12', e);"],
+  ['올라가도 한 번 표시를 안 풂', "    _faceUpFailing = false;\n  }catch(e){", "  }catch(e){"],
+]){
+  const m2 = MOD.replace(a, b);
+  let rows2; try{ rows2 = await faceUpRows(m2); }catch(_){ rows2 = [[false, '던짐']]; }
+  chk(m2 !== MOD && rows2.some(([ok]) => !ok), 'mutation test: ' + name + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
+}
+
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
   ['전역 이름 안 걺', m => m.replace('window.TwRoomSync = api;', '')],
@@ -126,3 +161,4 @@ for(const [name, fm] of breaks){
 }
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);
+})();

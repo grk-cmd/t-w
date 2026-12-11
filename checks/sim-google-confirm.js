@@ -105,6 +105,18 @@ async function judgeAll(src){
   t(!x.res.ok && !x.res.canceled && x.res.reason === '구글이 막았어요', '4   구글 창이 실패하면 그 이유');
   x = await runPick([{ ok: false }], []);
   t(!x.res.ok && x.res.canceled, '4   구글 창을 그냥 닫으면 취소');
+  /* 4 구글 창이 던지면 — 번호(E-ACC-10)를 한 번 · 결과엔 notified(부르는 쪽이 문구를 또 띄우지 않게) · 취소로 치지 않는다 */
+  {
+    const notes = [];
+    const m = G.createGoogleConfirm({ storage: { getItem: () => null }, friendCodeKey: 'tw.myFriendCode', signInWithGoogle: async () => { throw new Error('ipc'); }, notifyError: (c) => notes.push(c) });
+    const r1 = await within(m.pickForLink()), r2 = await within(m.pickCurrent('a@b.c')), r3 = await within(m.pickForChange('a@b.c'));
+    t([r1, r2, r3].every(r => r && !r.ok && r.notified === true && !r.canceled && r.reason === '') && notes.join() === 'E-ACC-10,E-ACC-10,E-ACC-10',
+      '4 ★ 구글 창이 던지면 — E-ACC-10 을 부를 때마다 한 번 · { ok:false, notified } (연결 · 지금 구글 확인 · 새 구글)');
+    const notes2 = [];
+    const m2 = G.createGoogleConfirm({ storage: { getItem: () => null }, friendCodeKey: 'tw.myFriendCode', signInWithGoogle: async () => ({ ok: false, reason: '막힘' }), notifyError: (c) => notes2.push(c) });
+    const r4 = await within(m2.pickForLink());
+    t(!r4.ok && !r4.notified && r4.reason === '막힘' && notes2.length === 0, '4   던지지 않은 실패는 번호 없이 그 이유(예전 그대로)');
+  }
   /* 5 🔁 구글 바꾸기 — 지금 구글 확인 · 새 구글 고르기 */
   const mkPick = (results) => { let n = 0; return { n: () => n, m: G.createGoogleConfirm({ storage: { getItem: (k) => (k === 'tw.myFriendCode' ? 'MATE-N2PV' : null) }, friendCodeKey: 'tw.myFriendCode', signInWithGoogle: async () => { const g = results[Math.min(n, results.length - 1)]; n++; return g; } }) }; };
   let P = mkPick([{ ok: true, idToken: jwt({ email: 'Minty@Gmail.com' }) }]);
@@ -272,6 +284,8 @@ process.on('exit', () => { if(!finished){ console.log('  ✗ 끝까지 못 돌�
     };
     let X = await run({ ok:false, canceled:true });
     t(!X.ev.some(e => e.startsWith('sayG')) && X.ev[X.ev.length - 1] === 'say:info:' && !X.disabled, '5-4   닫음 — sayG 없음 · 글 비움 · 단추 다시 켬');
+    X = await run({ ok:false, canceled:false, notified:true, reason:'' });
+    t(!X.ev.some(e => e.startsWith('sayG')) && X.ev[X.ev.length - 1] === 'say:info:' && !X.disabled, '5-4   구글 창이 던짐(notified — 번호는 이미 떴다) — sayG 문구를 또 안 띄움 · 글 비움 · 단추 다시 켬');
     X = await run({ ok:false, reason:'이미 다른 계정' });
     t(X.ev.includes('sayG:err:이미 다른 계정') && !X.ev.includes('render') && !X.disabled, '5-4   실패 — sayG(까닭, err) · 다시 그리지 않음 · 단추 다시 켬');
     X = await run({ ok:true });
@@ -281,7 +295,8 @@ process.on('exit', () => { if(!finished){ console.log('  ✗ 끝까지 못 돌�
   };
   (await judgeLinkBtn(MOD_ACC)).forEach(([ok, m]) => chk(ok, m));
   for(const [name, a, b] of [
-    ['닫아도 실패 문구', "      if(!r.ok){ if(r.canceled) say('', 'info'); else sayG(", "      if(!r.ok){ sayG("],
+    ['닫아도 실패 문구', "      if(!r.ok){ if(r.canceled || r.notified) say('', 'info'); else sayG(", "      if(!r.ok){ sayG("],
+    ['번호 뒤에 문구를 또 띄움', "      if(!r.ok){ if(r.canceled || r.notified) say('', 'info'); else sayG(", "      if(!r.ok){ if(r.canceled) say('', 'info'); else sayG("],
     ['실패에 단추를 안 켬', "구글을 연결하지 못했어요. 다시 시도해 주세요', 'err'); gl.disabled = false; return; }", "구글을 연결하지 못했어요. 다시 시도해 주세요', 'err'); return; }"],
     ['성공에 다시 그리지 않음', "      try{ await _acctMethodsRender(true); }catch(_){}\n      sayG('✅ 구글이 연결됐어요.", "      sayG('✅ 구글이 연결됐어요."],
   ]){
@@ -300,6 +315,8 @@ process.on('exit', () => { if(!finished){ console.log('  ✗ 끝까지 못 돌�
     ['[취소]가 창을 다시 엶', "      return { ok:false, canceled:true, reason:'' };   // [취소] · ✕ · ESC", "      if(a === 'cancel') return { ok:false, canceled:true, reason:'' };"],
     ['같은 구글로 바꾸기를 물음', "      if(sameEmail(email, from)) return { ok:false, same:true, reason:'이미 연결된 구글 계정이에요' };\n", ''],
     ['버튼 글이 남음', "      set('gcYes', t.yes || '이 계정에 연결');\n", "      if(t.yes) set('gcYes', t.yes);\n"],
+    ['구글 창 던짐에 번호 없음', "    catch(e){ notifyError('E-ACC-10', e); return THREW; }", "    catch(e){ return THREW; }"],
+    ['던짐을 notified 로 안 알림', "{ ok:false, canceled:false, notified:true, reason:'' }", "{ ok:false, canceled:false, reason:'' }"],
     ['넘긴 코드를 무시', "set('gcCode', code || friendCode() || '-');", "set('gcCode', friendCode() || '-');"],
   ]){
     const m2 = MOD.replace(a, b);

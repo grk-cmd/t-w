@@ -16,6 +16,7 @@ const applyDesktopRunClass = deps.applyDesktopRunClass;   // 함수
 const closeWardrobe = deps.closeWardrobe;   // 함수 — window 고리(꾸미기 모듈이 건다)
 const commitMyHomePage = deps.commitMyHomePage;   // 함수 — window 고리
 const myhomeStore = deps.myhomeStore;   // 🏠 마이홈 상태 주인 — 닫을 때 못 올린 고침 한 번
+const notifyError = deps.notifyError;   // (코드, 오류) — TwErrorCodes.notify
 const createSeat = deps.createSeat;
 const curSlot = deps.curSlot;   // 읽는 함수
 const layoutSeats = deps.layoutSeats;   // 함수
@@ -102,7 +103,7 @@ function backToLauncher(){
   //   commitMyHomePage(true)로 저장까지 처리한 뒤 닫기.
   const mhOv=document.getElementById('myHomeOverlay');
   if(mhOv && mhOv.classList.contains('on')){
-    try{ commitMyHomePage(true); myhomeStore.flush(); }catch(_){}   // 못 올린 고침 한 번(결과는 기다리지 않음)
+    try{ commitMyHomePage(true); myhomeStore.flush(); }catch(e){ notifyError('E-MH-30', e); }   // E-MH-30 은 commitMyHomePage 가 던질 때만 — flush 는 async 라 여기서 안 잡히고 실패는 store 안 E-MH-22
     mhOv.classList.remove('on'); setMyHomeOpen(false);
     _mhGbStopWatch();
     _bgmDestroy();

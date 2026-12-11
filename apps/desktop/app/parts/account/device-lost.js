@@ -12,9 +12,10 @@
    ⚠️ 전역 이름은 TwDeviceLost — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103). */
 (function(){
 
-/** @param {{ twNav: { go: Function, NAV: { LEAVE_ROOM: string } }, continueHere: () => Promise<boolean> }} deps */
+/** @param {{ twNav: { go: Function, NAV: { LEAVE_ROOM: string } }, continueHere: () => Promise<boolean>, notifyError: (code: string, err?: any) => unknown }} deps */
 function createDeviceLost(deps){
 const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 방 나가기
+const notifyError = deps.notifyError;   // (코드, 오류) — TwErrorCodes.notify
 const continueHere = deps.continueHere;   // 이 PC 다시 등록 → realtime 다시 붙기 — 붙일 수 있게 됐으면 true(취소 · 실패는 false)
 window._deviceSessionLost = false;
 const DEVICE_LOST_KIND = Object.freeze({ REMOVED: 'deviceRemoved', OTHER: 'otherDevice', SESSION: 'sessionLost' });
@@ -30,7 +31,7 @@ function _onDeviceSessionLost(kind){
   const t = DEVICE_LOST_TEXT[kind] || DEVICE_LOST_TEXT[DEVICE_LOST_KIND.SESSION];
   const first = !window._deviceSessionLost;
   window._deviceSessionLost = true;
-  if(first){ try{ Promise.resolve(twNav.go(twNav.NAV.LEAVE_ROOM)).catch(()=>{}); }catch(_){} }
+  if(first){ try{ Promise.resolve(twNav.go(twNav.NAV.LEAVE_ROOM)).catch(e => notifyError('E-ROOM-11', e)); }catch(e){ notifyError('E-ROOM-11', e); } }
   const ti = _devLostEl('deviceSessionTitle'), mi = _devLostEl('deviceSessionMsg'), b1 = _devLostEl('deviceSessionContinue');
   if(ti) ti.textContent = t.title;
   if(mi){ mi.textContent = t.msg; mi.style.display = t.msg ? '' : 'none'; }

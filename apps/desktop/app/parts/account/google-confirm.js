@@ -3,7 +3,7 @@
    다른 구글을 고르면 빈 계정에 묶여 «데이터가 사라졌다» 가 된다. 그래서 묶기 · 붙이기 전에 가린 주소와 이 PC 친구 코드를 보이고 묻는다.
    · ask(email, mode, code?) — 'bind'(로그인 — 처음 보는 구글을 이 PC 계정에 묶기) · 'signup'(구글로 가입 — 제목만 다르다) · 'link'(로그인된 계정에 구글 붙이기) → 'yes' | 'other' | 'cancel'
      code 를 안 주면 이 PC 친구 코드(가입 중에는 아직 저장 전이라 새 아이디를 넘긴다)
-   · pickForLink() — 구글 창 → 묻기 → [다른 구글 고르기]면 창을 다시 연다 → { ok, idToken } | { ok:false, canceled } | { ok:false, reason }
+   · pickForLink() — 구글 창 → 묻기 → [다른 구글 고르기]면 창을 다시 연다 → { ok, idToken } | { ok:false, canceled } | { ok:false, reason } | { ok:false, notified }(구글 창이 던짐 — E-ACC-10 을 이미 띄웠다 · 부르는 쪽은 문구를 또 띄우지 않는다)
    · 🔁 구글 바꾸기(내 정보) — pickCurrent(from): 지금 구글을 한 번 골라 본인 확인 · pickForChange(from): 새 구글 → 'change' 로 묻기([취소] · [바꾸기] · 같은 구글이면 same)
    · maskEmail · tokenEmail — 순수 함수(DOM 없음)
    ★ 창은 desk-companion-prototype.html 의 #gConfirmOverlay. 기본 버튼은 [다른 계정으로 로그인](잘못 묶는 쪽이 되돌리기 어렵다).
@@ -50,12 +50,21 @@ TEXT.change = { title: '구글 계정을 바꿀까요?', lead: ': 새로 연결�
   fresh: '', other: '취소', yes: '바꾸기' };   // 시안대로 [취소] · [바꾸기] — [취소]도 기본 포커스(잘못 바꾸지 않게)
 const sameEmail = (a, b) => !!a && !!b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
-/** @param {{ storage: { getItem: (k: string) => (string|null) }, friendCodeKey: string, signInWithGoogle: () => Promise<any> }} deps */
+/** @param {{ storage: { getItem: (k: string) => (string|null) }, friendCodeKey: string, signInWithGoogle: () => Promise<any>, notifyError: (code: string, err?: any) => unknown }} deps */
 function createGoogleConfirm(deps){
   const storage = deps.storage;               // 이 PC 저장소(localStorage) — 이 PC 계정의 친구 코드를 읽는다
   const friendCodeKey = deps.friendCodeKey;   // 친구 코드 저장 키(app.js MY_FRIEND_CODE_KEY)
   const friendCode = () => { try{ return storage.getItem(friendCodeKey); }catch(_){ return null; } };
   const signInWithGoogle = deps.signInWithGoogle;
+  const notifyError = deps.notifyError;   // (코드, 오류) — TwErrorCodes.notify
+  /* 구글 창이 던졌다 — 번호로 알리고 notified 를 실어 돌려준다(부르는 쪽은 문구를 또 띄우지 않는다). 던지지 않은 실패는 예전 모양 그대로 */
+  const THREW = {};
+  async function openGoogle(){
+    try{ return await signInWithGoogle(); }
+    catch(e){ notifyError('E-ACC-10', e); return THREW; }
+  }
+  const failOf = g => (g === THREW) ? { ok:false, canceled:false, notified:true, reason:'' }
+    : { ok:false, canceled: !!(g && (g.canceled || !g.reason)), reason: (g && g.reason) || '' };
   let open = null;   // 열린 창의 닫기(겹쳐 부르면 앞의 것을 취소로 닫는다)
 
   function ask(email, mode, code, from){
@@ -97,8 +106,8 @@ function createGoogleConfirm(deps){
 
   async function pickForLink(){
     for(;;){
-      let g = null; try{ g = await signInWithGoogle(); }catch(_){}
-      if(!g || !g.ok) return { ok:false, canceled: !!(g && (g.canceled || !g.reason)), reason: (g && g.reason) || '' };
+      const g = await openGoogle();
+      if(!g || !g.ok) return failOf(g);
       const a = await ask(tokenEmail(g.idToken), 'link');
       if(a === 'yes') return { ok:true, idToken: g.idToken };
       if(a === 'cancel') return { ok:false, canceled:true, reason:'' };
@@ -107,15 +116,15 @@ function createGoogleConfirm(deps){
 
   /* 지금 연결된 구글(from)을 한 번 골라 본인 확인 — 다른 구글을 고르면 바꾸지 않는다(서버 reauth 가 한 번 더 본다) */
   async function pickCurrent(from){
-    let g = null; try{ g = await signInWithGoogle(); }catch(_){}
-    if(!g || !g.ok) return { ok:false, canceled: !!(g && (g.canceled || !g.reason)), reason: (g && g.reason) || '' };
+    const g = await openGoogle();
+    if(!g || !g.ok) return failOf(g);
     if(!sameEmail(tokenEmail(g.idToken), from)) return { ok:false, reason:'지금 연결된 구글(' + maskEmail(from) + ')을 골라 주세요' };
     return { ok:true, idToken: g.idToken };
   }
   async function pickForChange(from){
     for(;;){
-      let g = null; try{ g = await signInWithGoogle(); }catch(_){}
-      if(!g || !g.ok) return { ok:false, canceled: !!(g && (g.canceled || !g.reason)), reason: (g && g.reason) || '' };
+      const g = await openGoogle();
+      if(!g || !g.ok) return failOf(g);
       const email = tokenEmail(g.idToken);
       if(sameEmail(email, from)) return { ok:false, same:true, reason:'이미 연결된 구글 계정이에요' };
       const a = await ask(email, 'change', null, from);
