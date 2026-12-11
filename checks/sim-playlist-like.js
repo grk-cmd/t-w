@@ -176,7 +176,7 @@ async function judge(src){
     const gone = U.createPlaylistLikeUi({ likeRules: L, net: () => ({ read: async () => null, like: async () => ({ ok: true }) }), getMyUserId: () => A, notifyError: () => {}, enabled: () => true });
     gone.render({ ro: false, ownerId: A, setIdx: 0 }); await flush(); await flush();
     r.failRow = $.myPlLikeRow.style.display === 'none';   // 내 수를 못 읽으면 줄을 숨긴다(0 으로 그리지 않는다)
-    /* readCounts — 켜짐이면 ok · 못 읽음은 fail · 서버 길 없음 · 내 코드 없음은 off(읽지 않는다) */
+    /* readCounts — 켜짐이면 ok · 못 읽음은 fail · 기능 꺼짐 · 내 코드 없음은 off(읽지 않는다) */
     const S4 = makeServer(); S4.likes[A] = [4, 0, 7];
     const mkUi = (en, me, net) => U.createPlaylistLikeUi({ likeRules: L, net: () => net || mk(S4, A), getMyUserId: () => me, notifyError: () => {}, enabled: () => en });
     const ok4 = await mkUi(true, A).readCounts();
@@ -220,7 +220,7 @@ async function judge(src){
   chk(R.reopenLocked, '  이미 누른 프리셋을 다시 열면 처음부터 «보냈어요 👍»(likedByMe)');
   chk(R.err, '  보내기 실패는 E-SYS-04');
   chk(R.failRow, '  내 수를 못 읽으면 줄을 숨긴다(0 으로 그리지 않는다 — 실패 ≠ 없음)');
-  chk(R.uiCounts, '  readCounts — ok(세 수) · 서버 길 없음 · 내 코드 없음은 off(요청 0) · 못 읽음 · 던짐은 fail');
+  chk(R.uiCounts, '  readCounts — ok(세 수) · 기능 꺼짐 · 내 코드 없음은 off(요청 0) · 못 읽음 · 던짐은 fail');
 
   say('── 4. mutation test');
   const brk = async (label, patch, pick) => {
@@ -244,7 +244,7 @@ async function judge(src){
   await brk('남의 것 view 에 수를 다시 실으면', { mod: SRC.mod.replace("return { mode: 'react', locked,", "return { mode: 'react', count, locked,") }, x => x.view);
   await brk('Esc 를 안 들으면', { ui: SRC.ui.replace("function onKey(e){ if(open && e.key === 'Escape'){ e.stopPropagation(); close(); } }", 'function onKey(){}') }, x => x.close);
   await brk('세 수 중 틀린 칸을 0 으로 채우면', { api: SRC.api.replace("return out.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0) ? out : undefined;", 'return out.map((n) => Number(n) > 0 ? Math.floor(Number(n)) : 0);') }, x => x.countsShape);
-  await brk('서버 길이 없어도 세 수를 읽으면', { ui: SRC.ui.replace("if(!enabled() || !me) return { mode: 'off' };", "if(!me) return { mode: 'off' };") }, x => x.uiCounts);
+  await brk('기능이 꺼져도 세 수를 읽으면', { ui: SRC.ui.replace("if(!enabled() || !me) return { mode: 'off' };", "if(!me) return { mode: 'off' };") }, x => x.uiCounts);
   await brk('세 수를 못 읽었을 때 off 로 숨기면', { ui: SRC.ui.replace("return counts ? { mode: 'ok', counts } : { mode: 'fail' };", "return counts ? { mode: 'ok', counts } : { mode: 'off' };") }, x => x.uiCounts);
   await brk('못 읽음을 0 으로 그리면', { mod: SRC.mod.replace('const count = (s.loaded && !s.failed) ? Math.max(0, Number(s.count) || 0) : null;', 'const count = Math.max(0, Number(s.count) || 0);') }, x => x.failRow);
 

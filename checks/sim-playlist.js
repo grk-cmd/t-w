@@ -436,6 +436,27 @@ async function behave(src){
       chk(e.countReads === 2 && lcs(e)[0] === '👍 13', '  닫았다 다시 열면 새로 읽는다');
     }
     {
+      const e = E({}); e.srv = srv3(); e.mk();
+      let res1; e.likeCountsP = new Promise(r => { res1 = r; });
+      await openPick(e);
+      e.byId.myPlSetBtn.fire('click');
+      e.likeCountsP = Promise.resolve({ mode: 'ok', counts: [13, 3, 0] });
+      e.byId.myPlSetBtn.fire('click'); await flush(); await flush();
+      res1({ mode: 'ok', counts: [12, 3, 0] }); await flush(); await flush();
+      chk(e.countReads === 2 && lcs(e).join('|') === '👍 13|👍 3|👍 0', '★ 닫았다 다시 연 뒤 늦게 온 앞 답은 버린다(새 수를 옛 수로 덮지 않음)');
+    }
+    {
+      const e = E({}); e.srv = srv3(); e.mk();
+      let res; e.likeCountsP = new Promise(r => { res = r; });
+      await openPick(e);
+      e.byId.myPlSetBtn.fire('click');
+      const before = e.byId.myPlSetPick.children.slice();
+      res({ mode: 'ok', counts: [12, 3, 0] }); await flush(); await flush();
+      const after = e.byId.myPlSetPick.children;
+      chk(!e.byId.myPlSetPick.classList.contains('on') && after.length === before.length && after.every((c, i) => c === before[i]),
+          '★ 닫은 뒤 온 답으로 닫힌 목록을 다시 그리지 않는다');
+    }
+    {
       const e = E({}); e.srv = srv3(); e.mk(); e.likeCounts = { mode: 'fail' };
       await openPick(e); await flush(); await flush();
       chk(lcs(e).join('|') === '👍 ?|👍 ?|👍 ?' && e.byId.myPlSetPick.children[0].querySelector('.lc').className === 'lc fail',
@@ -444,7 +465,7 @@ async function behave(src){
     {
       const e = E({}); e.srv = srv3(); e.mk(); e.likeCounts = { mode: 'off' };
       await openPick(e); await flush(); await flush();
-      chk(lcs(e).join('|') === '||' && e.countReads === 1, '  서버 길이 없으면(off) 아무것도 안 붙인다');
+      chk(lcs(e).join('|') === '||' && e.countReads === 1, '  기능이 꺼졌으면(off) 아무것도 안 붙인다');
     }
     {
       const e = E({}); e.srv = srv3(); e.mk(); e.likeCounts = { mode: 'ok', counts: [5, 5, 5] };
@@ -1067,6 +1088,8 @@ async function runAll(PL){
   const BREAKS = [
     ['PL', "lc.textContent = '👍 ' + (ok ? _plSetLikes.counts[i] : '?');", "lc.textContent = '👍 ' + (ok ? _plSetLikes.counts[i] : 0);", '👍 수를 못 읽었는데 0 으로 그림'],
     ['PL', "  if(_plReadOnly()){ _plSetLikes = { mode: 'off' }; return; }\n", "", '남의 목록에서도 👍 수를 읽음'],
+    ['PL', "    if(my !== _plSetLikesSeq) return;\n", "", '늦게 온 앞 👍 답이 새 수를 덮음'],
+    ['PL', "    if(el && el.classList.contains('on')) _plRenderSetPick();", "    _plRenderSetPick();", '닫힌 [프리셋 ▼] 목록을 👍 답으로 다시 그림'],
     ['PL', "(_plSetLikes.mode === 'ok' || _plSetLikes.mode === 'fail')", "_plSetLikes.mode !== 'off'", '읽는 중에도 👍 ? 를 그림'],
     ['PL', "  const on = _plPlaying && _plNow >= 0;\n  q.style.display", "  const on = _plNow >= 0;\n  q.style.display", '[🎵] 가 일시정지에도 남음'],
     ['PL', "  _plSyncQuickBtn();\n", "", '[🎵] 가 재생 상태를 안 따라감'],

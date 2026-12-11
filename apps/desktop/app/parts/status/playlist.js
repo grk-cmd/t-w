@@ -159,7 +159,7 @@ let _plPrivate = false;
 /* 🔒 서버가 프리셋 나만 보기를 아는가 — 받기(_plPull) 때만 정한다. 계정을 놓으면 다시 모름 */
 let _plLockable = false;
 /* 👍 [프리셋 ▼] 목록에 붙이는 세 프리셋의 받은 수 — 목록을 열 때만 한 번 읽는다(plLikeUi.readCounts).
-   mode: off(안 그림 · 남의 목록 · 서버 길 없음) · loading · ok(counts) · fail(? 로 드러냄). seq 로 늦은 답을 버린다 */
+   mode: off(안 그림 · 남의 목록 · 기능 꺼짐 playlistLike off) · loading · ok(counts) · fail(? 로 드러냄). seq 로 늦은 답을 버린다 */
 let _plSetLikes = { mode: 'off' };
 let _plSetLikesSeq = 0;
 /* 🔽 미니미(최소화) — 폭은 그대로, 높이만 접힌 상태. 창을 닫았다 열어도 유지한다. */
@@ -545,6 +545,7 @@ function _plReset(){
   _plLoaded = false; _plPubSig = null; _plPullFailed = false; _plPullMerged = false; _plPullBusyUid = null;
   _plSets = _plBlankSets(); _plBio = ''; _plHomePublic = false; _plPrivate = false; _plLockable = false;
   _plSel = -1; _plView = null; _plNowView = null;
+  _plSetLikesSeq++; _plSetLikes = { mode: 'off' };   // 앞 계정으로 보낸 👍 수 읽기의 답이 새 계정 목록에 그려지지 않게
   _plRender();
 }
 /* 서버에 올린 내용의 지문 — 올린 것 · 받은 것을 견줘 같으면 쓰지 않는다.
@@ -1362,7 +1363,7 @@ function _plRenderSetPick(){
       const ok = _plSetLikes.mode === 'ok';
       lc.className = 'lc' + (ok ? '' : ' fail');
       lc.textContent = '👍 ' + (ok ? _plSetLikes.counts[i] : '?');
-      lc.title = ok ? _plSetLabel(i) + '이 받은 «노래가 좋아요» 수' : '좋아요 수를 불러오지 못했어요';
+      lc.title = ok ? _plSetLabel(i) + ': 받은 «노래가 좋아요» 수' : '좋아요 수를 불러오지 못했어요';
       row.appendChild(lc);
     }
     const cnt = document.createElement('span');

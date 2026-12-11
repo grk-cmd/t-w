@@ -117,7 +117,7 @@ function createPlaylistLikeUi(deps){
     paint();
   }
 
-  /* 내 세 프리셋의 받은 수 — 서버 길이 없거나 내 코드가 없으면 off(읽지 않는다) */
+  /* 내 세 프리셋의 받은 수 — 기능이 꺼졌거나(playlistLike off) 내 코드가 없으면 off(읽지 않는다) */
   async function readCounts(){
     const me = getMyUserId();
     if(!enabled() || !me) return { mode: 'off' };
