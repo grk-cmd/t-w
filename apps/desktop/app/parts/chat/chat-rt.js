@@ -52,7 +52,7 @@ function createChatRt(deps){
   const tSet = deps.setTimeout || ((f, ms) => setTimeout(f, ms));
   const tClear = deps.clearTimeout || ((h) => clearTimeout(h));
   const log = deps.log || console;
-  const warn = (...a) => { try{ log.warn('[대화]', ...a); }catch(_){} };
+  const warn = (...a) => { log.warn('[대화]', ...a); };
   const fromWire = (line) => lineFromWire(line, deps.tabFromWire);
 
   /* 지금 방에서 받은 줄 — 방 · 탭마다(방이 바뀌면 비운다). 같은 id 는 하나. */

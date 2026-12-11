@@ -132,7 +132,7 @@ function createRtHub(deps){
   const tClear = deps.clearTimeout || ((h) => clearTimeout(h));
   const random = deps.random || Math.random;
 
-  const warn = (...a) => { try{ log.warn('[realtime]', ...a); }catch(_){} };
+  const warn = (...a) => { log.warn('[realtime]', ...a); };
   function setState(s){
     if(s === state) return;
     state = s;

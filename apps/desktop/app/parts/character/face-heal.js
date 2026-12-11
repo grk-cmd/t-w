@@ -179,7 +179,7 @@ async function repairSeatTextures(){
   finally{ _seatRepairBusy = false; }
   const line = '[얼굴복구] 빈 좌석 그림을 다시 그림 — ' + log.join(' · ');
   console.warn(line);
-  try{ diagNote(line); }catch(_){}
+  diagNote(line);
   return fixed;
 }
 /* 🧯 그래픽 연결이 돌아온 직후 — 좌석 그림이 얼마나 비었는지 한 줄 남기고 바로 고친다(다음 4초 점검을 기다리지 않음) */
@@ -189,7 +189,7 @@ function reportGlReset(){
   const face = blank.filter(t=>!t.animal).length, animal = blank.filter(t=>t.animal).length;
   const line = '[WebGL] 복구 뒤 좌석 점검 — 좌석 ' + seats.length + ' · 남의 좌석 ' + remote
     + ' · 빈 얼굴(남) ' + face + ' · 빈 동물 그림 ' + animal + ' · 빈 피부 ' + _blankSkinIdx().size;
-  try{ diagNote(line); }catch(_){}
+  diagNote(line);
   if(blank.length) repairSeatTextures();
   return line;
 }
