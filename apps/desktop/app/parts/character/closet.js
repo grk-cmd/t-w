@@ -184,14 +184,14 @@ async function pullNow(notify, g){
   catch(e){ return failed(e); }
   if(g !== gen) return 'skipped';
   if(err){
-    if(did){ try{ renderLauncher(); }catch(_){} try{ slotSave.slotsReplaced(); }catch(_){} }   // 받은 칸은 앉혔다 — 못 받은 칸은 다시 받기에서
+    if(did){ try{ renderLauncher(); }catch(_){} slotSave.slotsReplaced(); }   // 받은 칸은 앉혔다 — 못 받은 칸은 다시 받기에서
     return failed(err);
   }
   load = 'ready';
   if(did && !wasReady){ for(let i = 0; i < CHAR_SLOT_MAX; i++) if(isDirty(i)){ scheduleSave(); break; } }   // 첫 받기 중의 고침은 그때 저장 예약이 물러났다 — 받은 뒤 한 번
   if(did){
     try{ renderLauncher(); }catch(_){}
-    try{ slotSave.slotsReplaced(); }catch(_){}
+    slotSave.slotsReplaced();
     if(wasReady) toast('☁️ 다른 기기에서 바꾼 캐릭터를 받아왔어요. 책상 위 캐릭터는 앱을 다시 실행하면 바뀌어요');
   }
   changed();
@@ -402,7 +402,7 @@ function boxToSlot(avatarId){
     known[at] = { avatarId, version: head.version, sig: sigOf(obj) };
     await slotSave.applySlotObjs(objs, new Set([at]));
     try{ renderLauncher(); }catch(_){}
-    try{ slotSave.slotsReplaced(); }catch(_){}
+    slotSave.slotsReplaced();
     checkLayout(c);
     changed();
     return { ok: true, slot: at };

@@ -493,7 +493,7 @@ async function equipPartOnSeat(seat, cat, rec, opts){
        부착이 끝난 이 지점에서의 1회여야 한다.
      ★ 파츠 종류를 가리지 않고 부른다. 머리 파츠가 아니면 측정값이 그대로일 뿐이고,
        올라탄 좌석이 없으면 _remeasureRideHeadTop 이 즉시 빠져나온다(비용이 없다). */
-  try{ rideBenchMod._remeasureRideHeadTop(seat); }catch(_){}
+  rideBenchMod._remeasureRideHeadTop(seat);
 }
 
 /* ★ 진행 중이던 비동기 장착을 무효화한다.

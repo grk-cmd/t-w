@@ -73,7 +73,7 @@ async function _presetDeskGlb(p){
   const rec = commissionMod().savedDesks().find(d=>d.id===p.deskCatalogId);
   if(!rec) return null;
   if(!rec.glb && rec.glbUrl){
-    try{ await catalogGlbMod().resolveCatalogGlb(rec); }catch(_){}
+    await catalogGlbMod().resolveCatalogGlb(rec);
   }
   return rec.glb || null;
 }
@@ -125,7 +125,7 @@ function applyDeskPreset(p){
     if(ov){
       (async ()=>{
         if(!ov.glb && ov.glbUrl){
-          try{ await catalogGlbMod().resolveCatalogGlb(ov); }catch(_){}
+          await catalogGlbMod().resolveCatalogGlb(ov);
         }
         try{
           const sc = await assetCodeMod().parseGlbBytes(b64ToBuf(ov.glb));

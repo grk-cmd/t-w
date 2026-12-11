@@ -91,7 +91,7 @@ function ensureSeatNamePlateEl(seat){
      ⚠️ 이름표는 pointer-events:auto(CSS) + UI_HIT_SEL '.seat-nameplate' 라야 실행 화면에서 클릭을 받는다. */
   el.addEventListener('contextmenu', e=>{
     e.preventDefault(); e.stopPropagation();
-    try{ if((typeof tricksMod._flyAiming !== 'undefined' && tricksMod._flyAiming()) || (typeof tricksMod._bonkAiming !== 'undefined' && tricksMod._bonkAiming())) return; }catch(_){}
+    if((typeof tricksMod._flyAiming !== 'undefined' && tricksMod._flyAiming()) || (typeof tricksMod._bonkAiming !== 'undefined' && tricksMod._bonkAiming())) return;
     if(typeof officeMode() !== 'undefined' && officeMode() && seat.remote) return;
     if(_seatMenuFn) _seatMenuFn(e, seat);
   });

@@ -60,7 +60,7 @@ function renderCrItems(){
       const ov=commissionMod().savedDesks().find(d=>d.id===DEFAULT_DESK_OVERRIDE_ID);   // 관리자가 기본 책상을 교체해뒀으면 그거 표시
       if(ov){
         if(!ov.glb && ov.glbUrl){
-          try{ await catalogGlbMod().resolveCatalogGlb(ov); }catch(_){}
+          await catalogGlbMod().resolveCatalogGlb(ov);
         }
         try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(ov.glb)); swapDeskVisual(crState.cDesk,sc,true); }catch(e){ swapDeskVisual(crState.cDesk,null); }
       }

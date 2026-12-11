@@ -155,7 +155,7 @@ function _updateRideChains(now){
     });
   }catch(_){}
   let list;
-  try{ list = seats.filter(s=>s && s.ridingOn && !s.inPreview); }catch(_){ return; }
+  list = seats.filter(s=>s && s.ridingOn && !s.inPreview);
   if(!list.length) return;
   list.sort((a,b)=>_rideDepth(a)-_rideDepth(b));
   list.forEach(seat=>{ if(seat._rideRemeasurePending) _rideRemeasureIfSettled(seat, now); });
@@ -837,11 +837,9 @@ function mountRide(animalSeat, hostSeat){
      ★ _checkCircusBalance 의 청소만으로도 '해체됐던 탑'은 막히지만, 조는 사람이 있어
        **타이머가 실제로 흐르는 중에** 한 층을 더 올리는 경우는 여기서만 막을 수 있다.
      ★ 조는 사람이 그대로면 다음 프레임에 타이머가 다시 시작된다 — 유예를 주는 것뿐, 판정을 없애지 않는다. */
-  try{
-    const _b = _rideBottom(hostSeat);
-    if(_b) _b._circusPanicAt = 0;
-    seats.forEach(x=>{ if(x && _rideIsAbove(x, _b)) x._circusPanicAt = 0; });
-  }catch(_){}
+  const _b = _rideBottom(hostSeat);
+  if(_b) _b._circusPanicAt = 0;
+  seats.forEach(x=>{ if(x && _rideIsAbove(x, _b)) x._circusPanicAt = 0; });
   // 🎪 묘기 자세의 '방향'과 '딛는 발'을 매번 새로 뽑는다 — 안 지우면 좌석에 남아 다시 쌓아도 늘 같은 모습.
   //   (한 번 정해진 값은 올라타 있는 동안 고정되므로 매 프레임 튀지 않는다)
   animalSeat._circusYawDir = undefined;
@@ -894,7 +892,7 @@ function mountRide(animalSeat, hostSeat){
   //   친구의 상태 변화마다 내 presence 쓰기가 한 번씩 더 나간다(불필요한 서버 비용·왕복).
   if(!animalSeat.remote){
     if(!_rideQuietToast) toast('🐾 머리 위에 올라탔어요! (한 번 클릭하면 내려와요)');   // 🗼 탑이 내려앉으며 다시 태울 땐 조용히
-    try{ broadcastRide(); }catch(_){}
+    broadcastRide();
   }
   /* 🐾 이 좌석은 이제 자리 계산에서 빠진다(layoutSeats 의 placed 주석) — 남은 좌석이 그 자리를
      메우도록 즉시 다시 깐다. 안 부르면 올라간 뒤에도 빈자리가 그대로 남는다. */
@@ -959,7 +957,7 @@ function unmountRide(animalSeat){
   //   되돌린다(y·z는 아무도 복원하지 않음). 그래서 내려놓으면 공중에 뜬 채로 남아 있었음 — 여기서 직접 복원.
   try{ if(animalSeat.group){ animalSeat.group.position.y = 0; animalSeat.group.position.z = 0;
        animalSeat.group.quaternion.identity(); animalSeat.group.rotation.set(0,0,0); } }catch(_){}   // 머리 회전을 따라가며 바뀐 자세도 원복
-  if(!animalSeat.remote){ try{ broadcastRide(); }catch(_){} }   // 내 조작일 때만 전송(위 mountRide 주석 참고)
+  if(!animalSeat.remote){ broadcastRide(); }   // 내 조작일 때만 전송(위 mountRide 주석 참고)
   /* ⚠️ 내려오면 자리가 **즉시** 돌아와야 한다 — ridingOn 만 끊고 재배치를 안 하면
      내려온 캐릭터가 남의 자리에 겹쳐 선다(자리 계산에서 빠져 있던 좌석이니 다시 끼워 넣어야 한다). */
   try{ layoutSeats(); }catch(_){}
@@ -1033,7 +1031,7 @@ function equipInteractionDesk(deskId){
   if(gate !== 'ok'){ toast(lockedToast(def.reqLevel, '달성 시 해금돼요')); return false; }
   attachBenchToSeat(me, def.seats, def.id);
   setActiveInteractionDeskId(def.id);
-  try{ broadcastRide(); }catch(_){}
+  broadcastRide();
   toast('🪑 '+def.name+'(으)로 바꿨어요');
   return true;
 }
@@ -1044,7 +1042,7 @@ function unequipInteractionDesk(){
   me._benchOwnerSit = false; me._benchSit = false;   // 앉기 해제
   if(me.desk) me.desk.visible = true;   // 개인 책상 복귀
   setActiveInteractionDeskId(null);
-  try{ broadcastRide(); }catch(_){}
+  broadcastRide();
 }
 // 드래그로 놓은 rider가 앉을 가장 가까운 빈 슬롯을 찾는다.
 function findBenchSlot(riderSeat){
@@ -1080,7 +1078,7 @@ function mountBench(riderSeat, hostSeat, slotIndex){
   if(riderSeat.desk) riderSeat.desk.visible = false;   // 개인 책상 숨김(동물 올라타기와 동일 스펙)
   if(!riderSeat.remote){
     toast('🪑 벤치에 앉았어요! (다시 드래그하면 일어나요)');
-    try{ broadcastRide(); }catch(_){}
+    broadcastRide();
   }
   return true;
 }
@@ -1090,7 +1088,7 @@ function unmountBench(riderSeat){
   if(host.benchOccupants && host.benchOccupants[slot]===riderSeat) delete host.benchOccupants[slot];
   riderSeat.seatedOn = null; riderSeat.seatSlot = null; riderSeat._benchSit = false;
   if(riderSeat.desk) riderSeat.desk.visible = true;    // 개인 책상 복구
-  if(!riderSeat.remote){ try{ broadcastRide(); }catch(_){} }
+  if(!riderSeat.remote){ broadcastRide(); }
 }
 // 내 벤치 제거 — 앉아있던 사람들 자동 하차 + 개인 책상 복귀.
 function removeMyBench(){ unequipInteractionDesk(); }
@@ -1109,7 +1107,7 @@ function restoreInteractionDesk(){
     if(def && (def.reqLevel == null || unlockGate(def) === 'unknown')) return;   // 해금 표 · 내 레벨을 아직 모른다 — 저장값을 지우지 않고 다음 호출 때 다시 본다(B-1128-2)
     if(def && isDeskUnlocked(def)){
       attachBenchToSeat(me, def.seats, def.id);
-      try{ broadcastRide(); }catch(_){}
+      broadcastRide();
     } else {
       setActiveInteractionDeskId(null);   // 해금 아니면 저장값 정리
     }
