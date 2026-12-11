@@ -121,6 +121,9 @@ app/parts/myhome/mallang.js:REST_MAX | c | 앱 안 화면 · 메모리 상한 �
 app/parts/myhome/mallang.js:WALL_CLIMB_MAXF | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/myhome/mallang.js:WALL_CLIMB_HUG | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/myhome/mallang.js:MSG_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/myhome/mallang.js:STEP_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/myhome/mallang.js:STEP_SLACK_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/myhome/mallang.js:PAUSE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/myhome/myhome-desktop.js:MHD_X0 | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/myhome/myhome-desktop.js:MHD_Y0 | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/myhome/myhome-edit.js:MAXW | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
