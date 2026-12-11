@@ -82,7 +82,7 @@ function _pomoAdvance(){
     toast(_pomoCfg.auto ? '☕ 휴식 끝! 다음 집중을 시작해요' : '☕ 휴식 끝! ▶ 를 누르면 다음 집중이 시작돼요');
     _pomoStartPhase('focus', !_pomoCfg.auto);
   }
-  try{ _focusShowPush(true); }catch(_){}
+  _focusShowPush(true);
 }
 function _pomoOpen(on){
   const win = document.getElementById('focusLogWin'); if(!win) return;
@@ -178,7 +178,7 @@ function _pomoTick(){
     _pomoSaveCfg();
     _pomoRun = null; _pomoStartPhase('focus', false);
     try{ _pomoSnd.prime(); }catch(_){}   // 시작 버튼 = 사용자 제스처 — 여기서 잠금을 풀어 둔다
-    try{ _focusShowPush(true); }catch(_){}
+    _focusShowPush(true);
     _pomoRender();
   };
   const pz = $('pomoPause');
@@ -186,7 +186,7 @@ function _pomoTick(){
     if(!_pomoRun) return;
     if(_pomoRun.paused){ _pomoRun.paused = false; _pomoRun.endAt = Date.now() + (_pomoRun.left || 0); }
     else { _pomoRun.left = _pomoLeftMs(); _pomoRun.paused = true; }
-    _pomoSaveRun(); try{ _focusShowPush(true); }catch(_){} _pomoRender();
+    _pomoSaveRun(); _focusShowPush(true); _pomoRender();
   };
   const sk = $('pomoSkip');
   if(sk) sk.onclick = () => {
@@ -198,7 +198,7 @@ function _pomoTick(){
     _pomoRender();
   };
   const sp = $('pomoStop');
-  if(sp) sp.onclick = () => { _pomoRun = null; _pomoSaveRun(); try{ _focusShowPush(true); }catch(_){} _pomoRender(); };
+  if(sp) sp.onclick = () => { _pomoRun = null; _pomoSaveRun(); _focusShowPush(true); _pomoRender(); };
   _pomoRender();
   setInterval(_pomoTick, 1000);
 })();
@@ -208,12 +208,12 @@ const _pomoDefaults = JSON.stringify(_pomoCfg);
 function startPomodoro(code, me, session){
   if(_pomoStarted) return;
   _pomoStarted = true;
-  session.onReset(() => { _pomoStarted = false; _pomoCfg = JSON.parse(_pomoDefaults); _pomoRun = null; _pomoRender(); try{ _focusShowPush(true); }catch(_){} });
+  session.onReset(() => { _pomoStarted = false; _pomoCfg = JSON.parse(_pomoDefaults); _pomoRun = null; _pomoRender(); _focusShowPush(true); });
   const rawCfg = pomoStore.get(POMO_KEY), rawRun = pomoStore.get(POMO_RUN_KEY);
   try{ const c = JSON.parse(rawCfg || 'null'); if(c && typeof c === 'object') Object.assign(_pomoCfg, c); }catch(_){}   // 깨진 저장본은 처음 값
   try{ const r = JSON.parse(rawRun || 'null'); if(r && r.phase && r.total > 0) _pomoRun = r; }catch(_){}
   _pomoRender();
-  if(_pomoRun){ try{ _focusShowPush(true); }catch(_){} }   // 📊 오늘 기록 전시가 이 차례보다 먼저 한 번 보냈다 — 돌던 «🍅 집중 N분» 을 바로 싣는다
+  if(_pomoRun){ _focusShowPush(true); }   // 📊 오늘 기록 전시가 이 차례보다 먼저 한 번 보냈다 — 돌던 «🍅 집중 N분» 을 바로 싣는다
 }
 
 /* 📊 _focusShowConf(app.js)가 typeof 로 보는 고리 — 위 머리 주석(만드는 줄보다 먼저 불린다). */
