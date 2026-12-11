@@ -153,8 +153,8 @@ window.registerAnimalEar=function(root, wrap){
   try{ const seat = root && root.userData && root.userData.__animalSeat;
        if(seat) _registerAnimalEarOn(seat, wrap); }catch(_){}
 };
-/* 코드 아이템 GLB 를 못 풀면 한 번 알린다 — 좌석을 다시 그릴 때마다 또 풀어 보므로, 하나가 풀릴 때까지는 또 띄우지 않는다 */
-let _itemGlbFailing = false;
+/* 코드 아이템 GLB 를 못 풀면 아이템마다 한 번 알린다 — 좌석을 다시 그릴 때마다 또 풀어 보므로, 그 아이템이 풀릴 때까지는 또 띄우지 않는다 */
+const _itemGlbFailed = new Set();
 function applyCharToSeat(seat,def){
   // ★ 라이드 상태 정리 — 이게 없으면 자리 겹침이 난다.
   //   [증상] 동물이 인간 머리 위에 올라탄 상태에서 그 좌석을 인간으로 교체하면, 교체된 캐릭터가
@@ -332,7 +332,7 @@ function applyCharToSeat(seat,def){
   
   
   (async()=>{  
-    if(def.customItems){ for(const id in def.customItems){ if(!customItems()[id]){ const c=def.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); deskItemsMod().registerCustomItem(id,c.name,c.glb,sc,'',animations); _itemGlbFailing=false;}catch(e){ if(!_itemGlbFailing){ _itemGlbFailing=true; notifyError('E-CHAR-30', e); } } } } }
+    if(def.customItems){ for(const id in def.customItems){ if(!customItems()[id]){ const c=def.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); deskItemsMod().registerCustomItem(id,c.name,c.glb,sc,'',animations); _itemGlbFailed.delete(id);}catch(e){ if(!_itemGlbFailed.has(id)){ _itemGlbFailed.add(id); notifyError('E-CHAR-30', e); } } } } }
     deskVisualMod().applyDeskCatalogRefToSeat(seat, def);   // 고른 책상 · 옛 deskGlb · 관리자가 바꿔 둔 기본 책상 · 내장 기본 책상 — 갈래는 desk-visual.js deskBodyPlan 한 곳
     // ★ 새 아이템 목록을 적용하기 전에 기존에 붙어있던 아이템을 먼저 확실히 뗌 — 이 단계가 없어서
     //   실행 중인 캐릭터를 우클릭으로 수정할 때(특히 아이템을 끄거나 다른 걸로 바꿀 때) 예전 아이템이

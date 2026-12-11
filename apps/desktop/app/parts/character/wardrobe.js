@@ -676,6 +676,9 @@ function ensureWdDraft(){
 }
 /* 슬롯 저장 모듈이 좌석을 새 칸 객체로 다시 이을 때 — 열린 초안도 새 객체로 저장되게(slot-save.js onSeatRelinked) */
 function relinkDraftSrc(old, cur){ if(wdDraftDef && wdDraftDef._srcDef === old) wdDraftDef._srcDef = cur; }
+/* 미리보기 커미션 몸을 못 풀면 그 몸마다 한 번 알린다 — 꾸미기를 고칠 때마다 다시 그려서, 그 몸이 풀릴 때까지는 또 띄우지 않는다 */
+const _wdCommFailed = new Set();
+const _wdCommKey = (glb)=>glb.length+':'+glb.slice(-64);
 async function refreshWdPreviewChar(){
   ensureWdPreview(); if(!wdRenderer) return;
   const mySeat=findMySeat(); if(!mySeat||!mySeat.charDef) return;
@@ -689,7 +692,7 @@ async function refreshWdPreviewChar(){
     wdPreviewBase=null;
   }
   let customScene=null;
-  if(def.isCommission && def.commGlb){ try{ customScene=await getCommissionScene(def.commGlb); }catch(e){ TwErrorCodes.notify('E-CHAR-30', e); } }
+  if(def.isCommission && def.commGlb){ const ck=_wdCommKey(def.commGlb); try{ customScene=await getCommissionScene(def.commGlb); _wdCommFailed.delete(ck); }catch(e){ if(!_wdCommFailed.has(ck)){ _wdCommFailed.add(ck); TwErrorCodes.notify('E-CHAR-30', e); } } }
   const base=defToBase(def, customScene);
   const g=base.group;
   g.scale.setScalar((def.xf&&def.xf.s)||1);

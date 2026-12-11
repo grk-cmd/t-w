@@ -558,10 +558,15 @@ function deskTab(mod, dv){
       const doc = new Proxy({}, { get: (o, k) => k === 'getElementById' ? ((id) => id === 'wdPreviewCanvas' ? canvas : any) : any });
       globalThis.TwGlContext = { make: () => any }; globalThis.devicePixelRatio = 1;
       const seat = { charDef: { isCommission: true, commGlb: 'C', equippedParts: {}, partXfMemory: {} } };
-      const m2 = build(mod, { document: doc, deps: { findMySeat: () => seat, getCommissionScene: async () => { throw new Error('bad glb'); } } });
-      try{ m2.refreshWdPreviewChar().catch(() => {}); }catch(_){}   // 뒤의 await 는 가짜 위에서 안 풀린다 — 실패 알림까지만 기다린다
-      await new Promise(res => setTimeout(res, 10));
+      const cs = { bad: true };
+      const m2 = build(mod, { document: doc, deps: { findMySeat: () => seat, getCommissionScene: async () => { if(cs.bad) throw new Error('bad glb'); return { scene: true }; } } });
+      const refresh = async () => { try{ m2.refreshWdPreviewChar().catch(() => {}); }catch(_){} await new Promise(res => setTimeout(res, 10)); };   // 뒤의 await 는 가짜 위에서 안 풀린다 — 실패 알림까지만 기다린다
+      await refresh();
       t(notes.join() === 'E-CHAR-30', '★ 미리보기 커미션 몸 GLB 를 못 풀면 E-CHAR-30');
+      await refresh(); await refresh();
+      t(notes.join() === 'E-CHAR-30', '★ 꾸미기를 고쳐 미리보기를 다시 그려도 같은 몸이면 한 번');
+      cs.bad = false; await refresh(); cs.bad = true; await refresh();
+      t(notes.join() === 'E-CHAR-30,E-CHAR-30', '  그 몸이 한 번 풀린 뒤 또 실패하면 다시 알린다');
     }catch(e){ t(false, '던짐 — ' + String(e && e.message || e).slice(0, 80)); }
     finally{ [globalThis.TwErrorCodes, globalThis.TwGlContext, globalThis.devicePixelRatio] = keep; }
     return r;
@@ -569,7 +574,9 @@ function deskTab(mod, dv){
   (await failRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
   for(const [nm, m2] of [
     ['그림 저장 실패를 삼킴', MOD.replace("catch(e){ TwErrorCodes.notify('E-CHAR-28', e); }", 'catch(_){}')],
-    ['커미션 몸 실패를 삼킴', MOD.replace("customScene=await getCommissionScene(def.commGlb); }catch(e){ TwErrorCodes.notify('E-CHAR-30', e); }", 'customScene=await getCommissionScene(def.commGlb); }catch(e){}')],
+    ['커미션 몸 실패를 삼킴', MOD.replace("catch(e){ if(!_wdCommFailed.has(ck)){ _wdCommFailed.add(ck); TwErrorCodes.notify('E-CHAR-30', e); } }", 'catch(e){}')],
+    ['커미션 몸 실패마다 띄움', MOD.replace("if(!_wdCommFailed.has(ck)){ _wdCommFailed.add(ck); TwErrorCodes.notify('E-CHAR-30', e); }", "TwErrorCodes.notify('E-CHAR-30', e);")],
+    ['커미션 몸이 풀려도 표시를 안 풂', MOD.replace(' _wdCommFailed.delete(ck);', '')],
   ]){
     let r2; try{ r2 = await failRows(m2); }catch(_){ r2 = [[false, '던짐']]; }
     chk(m2 !== MOD && r2.some(([ok]) => !ok), '  mutation test: ' + nm + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));

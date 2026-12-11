@@ -100,7 +100,7 @@ say('── 4. 동작 — 책상 모양');
       _applyItemMatTone: (m) => log.tone.push(m.n),
       _setDeskMatColor: (m, c) => log.color.push(m.n + '=' + c),
       setDeskScale: (d, s, l) => log.scale.push([s, l]),
-      assetCodeMod: { parseGlbBytes: async (b) => { if(o.parseThrows) throw new Error('bad'); log.parsedLegacy = b; return mkTemplate(); }, parseGlbFull: async (b) => { if(o.parseThrows) throw new Error('bad'); log.parsed = b; return { scene: mkTemplate(), animations: o.anims || [] }; } },
+      assetCodeMod: { parseGlbBytes: async (b) => { if(o.parseThrows) throw new Error('bad'); log.parsedLegacy = b; return mkTemplate(); }, parseGlbFull: async (b) => { if(o.parseThrows || (o.badBuf && b === o.badBuf)) throw new Error('bad'); log.parsed = b; return { scene: mkTemplate(), animations: o.anims || [] }; } },
       b64ToBuf: (b) => 'buf:' + b,
       commissionMod: { savedDesks: () => o.desks || [] },
       toast: (m) => log.toast.push(m),
@@ -196,12 +196,20 @@ say('── 4. 동작 — 책상 모양');
         O.parseThrows = false; await L.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'P' });
         O.parseThrows = true; await L.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'P' });
         t(L.log.err.join() === 'E-CHAR-30,E-CHAR-30', '  한 번 그려진 뒤 또 실패하면 다시 알린다');
+        const L2 = load({ src, desks: [{ id: 'P', glb: 'X' }, { id: 'Q', glb: 'Y' }], badBuf: 'buf:X' });
+        for(let i = 0; i < 3; i++){ await L2.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'P' }); await L2.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'Q' }); }
+        t(L2.log.err.join() === 'E-CHAR-30', '★ 깨진 책상 좌석과 멀쩡한 좌석을 번갈아 그려도 번호는 한 번');
+        const L3 = load({ src, desks: [{ id: 'P', glb: 'X' }, { id: 'R', glb: 'Z' }], parseThrows: true });
+        await L3.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'P' }); await L3.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'R' });
+        t(L3.log.err.join() === 'E-CHAR-30,E-CHAR-30', '  서로 다른 책상이 깨지면 책상마다 한 번(10초 거름은 TwErrorCodes 몫)');
         return r; };
       (await onceRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
       for(const [name, a, b] of [
-        ['실패를 삼킴', "    if(!_deskGlbFailing){ _deskGlbFailing = true; notifyError('E-CHAR-30', e); }\n", ''],
-        ['실패마다 띄움', "    if(!_deskGlbFailing){ _deskGlbFailing = true; notifyError('E-CHAR-30', e); }", "    notifyError('E-CHAR-30', e);"],
-        ['그려져도 한 번 표시를 안 풂', '    if(drawn) _deskGlbFailing = false;\n', ''],
+        ['실패를 삼킴', "    if(!_deskGlbFailed.has(key)){ _deskGlbFailed.add(key); notifyError('E-CHAR-30', e); }\n", ''],
+        ['실패마다 띄움', "    if(!_deskGlbFailed.has(key)){ _deskGlbFailed.add(key); notifyError('E-CHAR-30', e); }", "    notifyError('E-CHAR-30', e);"],
+        ['그려져도 한 번 표시를 안 풂', '    if(drawn) _deskGlbFailed.delete(key);\n', ''],
+        ['자산마다가 아니라 하나로 묶음(멀쩡한 좌석이 표시를 풂)', '    if(drawn) _deskGlbFailed.delete(key);', '    if(drawn) _deskGlbFailed.clear();'],
+        ['열쇠가 자산을 안 가림', "  const key = deskAssetKey(plan);", "  const key = 'desk';"],
       ]){ const m = MOD.replace(a, b); let bad; try{ bad = (await onceRows(m)).some(([ok]) => !ok); }catch(_){ bad = true; }
         chk(m !== MOD && bad, '  mutation test — ' + name + ' → 빨강'); }
     }

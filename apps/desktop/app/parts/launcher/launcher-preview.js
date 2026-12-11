@@ -148,9 +148,11 @@ function _lcThumbTake(){
   }catch(e){ try{ console.warn('[런처] 섬네일 찍기 실패', e); }catch(_){} }
   finally{ try{ lChar.group.position.y = y; }catch(_){} }
 }
-/* 미리보기 책상 · 아이템 GLB 를 못 풀면 한 번 알린다 — 슬롯을 바꿀 때마다 다시 그려서, 하나가 풀릴 때까지는 또 띄우지 않는다 */
-let _lcGlbFailing = false;
-const _lcGlbFail = (e)=>{ if(_lcGlbFailing) return; _lcGlbFailing = true; notifyError('E-CHAR-30', e); };
+/* 미리보기 책상 · 아이템 GLB 를 못 풀면 자산마다 한 번 알린다 — 슬롯을 바꿀 때마다 다시 그려서, 그 자산이 풀릴 때까지는 또 띄우지 않는다.
+   열쇠는 자산(아이템 id · 책상 GLB 끝 글자)이라 같은 슬롯의 다른 자산이 풀려도 깨진 자산의 표시는 남는다 */
+const _lcGlbFailed = new Set();
+const _lcDeskKey = (glb)=>'desk:'+glb.length+':'+glb.slice(-64);
+const _lcGlbFail = (key, e)=>{ if(_lcGlbFailed.has(key)) return; _lcGlbFailed.add(key); notifyError('E-CHAR-30', e); };
 function setLauncherChar(def){_lcThumbJob=null;if(!lRenderer)return;if(lChar){lScene.remove(lChar.group);lChar=null;}
   if(lHolder){ allDeskItems().forEach(d=>{ if(lHolder.deskItems[d.id]) equipDeskItem(lHolder,d,false); });
     swapDeskVisual(lHolder.desk,null); }
@@ -207,8 +209,8 @@ function setLauncherChar(def){_lcThumbJob=null;if(!lRenderer)return;if(lChar){lS
       })();
     }
     (async()=>{
-      if(def.customItems){ for(const id in def.customItems){ if(!customItems()[id]){ const c=def.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); registerCustomItem(id,c.name,c.glb,sc,'',animations); _lcGlbFailing = false;}catch(e){ _lcGlbFail(e); } } } }
-      if(def.deskGlb&&lHolder){ try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(def.deskGlb)); lHolder.desk.userData.deskScale=def.deskScale||1; swapDeskVisual(lHolder.desk,sc); setDeskScale(lHolder.desk, def.deskScale||1, def.deskLenX||1); if(def.deskColor)applyDeskColorToCustom(lHolder.desk,def.deskColor); _lcGlbFailing = false;}catch(e){ _lcGlbFail(e); } }
+      if(def.customItems){ for(const id in def.customItems){ if(!customItems()[id]){ const c=def.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); registerCustomItem(id,c.name,c.glb,sc,'',animations); _lcGlbFailed.delete('item:'+id);}catch(e){ _lcGlbFail('item:'+id, e); } } } }
+      if(def.deskGlb&&lHolder){ try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(def.deskGlb)); lHolder.desk.userData.deskScale=def.deskScale||1; swapDeskVisual(lHolder.desk,sc); setDeskScale(lHolder.desk, def.deskScale||1, def.deskLenX||1); if(def.deskColor)applyDeskColorToCustom(lHolder.desk,def.deskColor); _lcGlbFailed.delete(_lcDeskKey(def.deskGlb));}catch(e){ _lcGlbFail(_lcDeskKey(def.deskGlb), e); } }
       if(lHolder) clearHolderDeskItems(lHolder);
       if(def.deskItems&&lHolder) applyDeskItemsTo(lHolder,def.deskItems);
     })();

@@ -57,8 +57,10 @@ async function drawDeskGlb(deskGroup, rec, isDefaultOverride, playMode, alive){
   swapDeskVisual(deskGroup,sc,isDefaultOverride, animations, playMode);
   return true;
 }
-/* 좌석 책상 GLB 를 못 그리면 한 번 알린다 — 좌석마다 · 카탈로그가 올 때마다 다시 그려서, 한 번 그려질 때까지는 또 띄우지 않는다 */
-let _deskGlbFailing = false;
+/* 좌석 책상 GLB 를 못 그리면 자산마다 한 번 알린다 — 좌석마다 · 카탈로그가 올 때마다 다시 그려서, 그 자산이 한 번 그려질 때까지는 또 띄우지 않는다.
+   열쇠는 자산(카탈로그 id · 옛 deskGlb 끝 글자)이라 멀쩡한 다른 좌석을 그려도 깨진 자산의 표시는 풀리지 않는다 */
+const _deskGlbFailed = new Set();
+const deskAssetKey = (plan) => plan.kind==='legacyGlb' ? 'legacy:'+plan.glb.length+':'+plan.glb.slice(-64) : 'rec:'+plan.rec.id;
 // 좌석의 charDef.deskCatalogId를 보고 지금 카탈로그에 있는 최신 GLB로 책상을 그려줌(없으면 기본 책상)
 async function applyDeskCatalogRefToSeat(seat, def){
   if(!seat || !seat.desk) return;
@@ -76,6 +78,7 @@ async function applyDeskCatalogRefToSeat(seat, def){
     return;
   }
   const alive = ()=>seat.desk.userData.deskReq === req;
+  const key = deskAssetKey(plan);
   try{
     seat.desk.userData.__seat = seat;   // 책상 idle 재생 판정에 좌석 상태 필요
     seat.desk.userData.deskScale=def.deskScale||1;
@@ -83,10 +86,10 @@ async function applyDeskCatalogRefToSeat(seat, def){
       : await drawDeskGlb(seat.desk, plan.rec, plan.isDefaultOverride, plan.rec.playMode, alive);
     if(drawn === null) return;
     setDeskScale(seat.desk, def.deskScale||1, def.deskLenX||1);   // 못 받았어도(false) 크기는 건다 — 다음 카탈로그 받기 · 그리기에서 다시
-    if(drawn) _deskGlbFailing = false;
+    if(drawn) _deskGlbFailed.delete(key);
     if(drawn && def.deskColor) applyDeskColorToCustom(seat.desk,def.deskColor);
   }catch(e){
-    if(!_deskGlbFailing){ _deskGlbFailing = true; notifyError('E-CHAR-30', e); }
+    if(!_deskGlbFailed.has(key)){ _deskGlbFailed.add(key); notifyError('E-CHAR-30', e); }
   }
 }
 

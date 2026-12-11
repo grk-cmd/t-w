@@ -206,32 +206,50 @@ say('── 6. 3D 를 못 만들 때(gl-context 가 null) — 던지지 않고 �
   chk(!run(MOD.replace('_lcThumbJob=null;if(!lRenderer)return;', '_lcThumbJob=null;')), 'mutation test: setLauncherChar 의 가드를 빼면 빨강');
 }
 
-say('── 7. 미리보기 책상 · 아이템 GLB 를 못 풀면 — E-CHAR-30 한 번(슬롯을 바꿔 다시 그려도) · 하나가 풀리면 다시 알릴 수 있다');
+say('── 7. 미리보기 책상 · 아이템 GLB 를 못 풀면 — 자산마다 E-CHAR-30 한 번(슬롯을 바꿔 다시 그려도) · 그 자산이 풀리면 다시 알릴 수 있다');
 const glbRows = async (mod) => {
   const r = [], t = (ok, msg) => r.push([!!ok, msg]);
-  const any = anything(); const notes = []; const st = { bad: true };
+  const any = anything(); const notes = []; const bad = new Set(); const swapped = [];
   const doc = new Proxy({}, { get: (o, k) => k === 'getElementById' ? (() => any) : any });
   const THREE3 = new Proxy({}, { get: (o, k) => k === 'WebGLRenderer' ? function(){ return any; } : any });
-  const parse = async () => { if(st.bad) throw new Error('bad'); return { scene: any, animations: [] }; };
+  const parse = async (b) => { if(bad.has(b)) throw new Error('bad'); return { scene: any, animations: [] }; };
+  const DESK_SC = { desk: true };
   let api;
-  try{ api = build(mod, { notifyError: (c) => notes.push(c), customItems: () => ({}), assetCodeMod: () => ({ parseGlbFull: parse, parseGlbBytes: async () => { if(st.bad) throw new Error('bad'); return any; } }),
+  try{ api = build(mod, { notifyError: (c) => notes.push(c), customItems: () => ({}), b64ToBuf: (b) => b,
+    swapDeskVisual: (d, sc) => { if(sc) swapped.push(sc); },
+    assetCodeMod: () => ({ parseGlbFull: parse, parseGlbBytes: async (b) => { if(bad.has(b)) throw new Error('bad'); return DESK_SC; } }),
     defToBase: () => ({ group: any, faceMat: {}, fT: 1, bT: 2 }) }, { THREE: THREE3, TwGlContext: { make: (cv, o) => new THREE3.WebGLRenderer(o) }, document: doc, performance: { now: () => 0 } }); }
   catch(e){ t(false, '가짜 런처 만들기 — ' + String(e.message || e).slice(0, 80)); return r; }
   const wait = () => new Promise(res => setTimeout(res, 5));
-  const def = { deskGlb: 'D', customItems: { a: { name: 'a', glb: 'A' }, b: { name: 'b', glb: 'B' } } };
-  api.ensureLauncherPreview(); api.setLauncherChar(def); await wait(); api.setLauncherChar(def); await wait();
-  t(notes.join() === 'E-CHAR-30', '★ 책상 + 아이템 둘이 못 풀리고 슬롯을 다시 그려도 E-CHAR-30 은 한 번');
-  st.bad = false; api.setLauncherChar(def); await wait();
-  st.bad = true; api.setLauncherChar(def); await wait();
-  t(notes.join() === 'E-CHAR-30,E-CHAR-30', '  하나가 풀린 뒤 또 실패하면 다시 알린다');
+  const draw = async (def) => { api.setLauncherChar(def); await wait(); };
+  api.ensureLauncherPreview();
+  t(!!api.lHolder(), '  가짜 런처에 책상 그룹(lHolder)이 생긴다 — 책상 갈래를 실제로 돈다');
+  const DESK = { deskGlb: 'D' };
+  await draw(DESK);
+  t(swapped.length === 1 && swapped[0] === DESK_SC && notes.length === 0, '★ 책상만 있는 슬롯 — 책상 GLB 가 풀리면 끼우고 번호는 없다');
+  bad.add('D'); await draw(DESK); await draw(DESK);
+  t(notes.join() === 'E-CHAR-30', '★ 책상 GLB 가 못 풀리면 E-CHAR-30 · 다시 그려도 한 번');
+  bad.delete('D'); await draw(DESK); bad.add('D'); await draw(DESK);
+  t(notes.join() === 'E-CHAR-30,E-CHAR-30', '  책상이 한 번 풀린 뒤 또 실패하면 다시 알린다');
+  notes.length = 0; bad.clear(); bad.add('A');
+  const MIX = { deskGlb: 'D', customItems: { a: { name: 'a', glb: 'A' } } };
+  await draw(MIX); await draw(MIX); await draw(MIX);
+  t(notes.join() === 'E-CHAR-30', '★ 책상은 멀쩡 · 아이템만 깨진 슬롯 — 다시 그릴 때마다 책상이 풀려도 번호는 한 번');
+  notes.length = 0; bad.clear(); bad.add('B'); bad.add('C');
+  const TWO = { customItems: { b: { name: 'b', glb: 'B' }, c: { name: 'c', glb: 'C' } } };
+  await draw(TWO); await draw(TWO);
+  t(notes.join() === 'E-CHAR-30,E-CHAR-30', '  서로 다른 아이템이 깨지면 아이템마다 한 번(10초 거름은 TwErrorCodes 몫)');
   return r;
 };
 (async () => {
   (await glbRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
   for(const [nm, fm] of [
     ['실패를 삼킴', m => m.replace("notifyError('E-CHAR-30', e); };", '};')],
-    ['실패마다 띄움', m => m.replace('if(_lcGlbFailing) return; _lcGlbFailing = true; ', '')],
-    ['풀려도 한 번 표시를 안 풂', m => m.split(' _lcGlbFailing = false;}').join('}')],
+    ['실패마다 띄움', m => m.replace('if(_lcGlbFailed.has(key)) return; ', '')],
+    ['풀려도 한 번 표시를 안 풂', m => m.split(" _lcGlbFailed.delete(_lcDeskKey(def.deskGlb));}").join('}')],
+    ['책상 실패를 삼킴', m => m.replace("catch(e){ _lcGlbFail(_lcDeskKey(def.deskGlb), e); }", 'catch(e){}')],
+    ['자산마다가 아니라 하나로 묶음(책상이 풀리면 아이템 표시도 풂)', m => m.replace(" _lcGlbFailed.delete(_lcDeskKey(def.deskGlb));}", ' _lcGlbFailed.clear();}')],
+    ['아이템 열쇠가 자산을 안 가림', m => m.split("'item:'+id").join("'item'")],
   ]){
     const m2 = fm(MOD);
     let r2; try{ r2 = await glbRows(m2); }catch(_){ r2 = [[false, '던짐']]; }
