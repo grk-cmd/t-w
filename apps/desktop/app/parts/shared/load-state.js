@@ -69,7 +69,7 @@ function createLoadState(deps){
   let st = 'idle', val = null, gen = 0, run = null, refreshing = null;
   let notified = false;
 
-  function say(line){ try{ note(line); }catch(_){} }
+  function say(line){ note(line); }
   function changed(){ try{ onChange(); }catch(e){ console.warn('[load-state] 알림 실패', e); } }
   function failedOnce(e, why){
     if(why === 'user') notifyRetry(e);
