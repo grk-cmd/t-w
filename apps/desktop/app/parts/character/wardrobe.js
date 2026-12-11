@@ -12,6 +12,7 @@
 (function(){
 
 function createWardrobe(deps){
+const glbFailOnce = deps.glbFailOnce;   // E-CHAR-30 자산마다 한 번(shared/fail-once.js — 좌석 · 런처와 같은 인스턴스)
 const accountStore = deps.accountStore;   // 🗂️ 계정별 칸(shared/account-store.js) — 최근 쓴 색은 이 계정이 이 PC 에서 고른 것
 const ANIMAL_RUN_SCALE = deps.ANIMAL_RUN_SCALE;
 const CHAR_Z = deps.CHAR_Z;
@@ -689,7 +690,7 @@ async function refreshWdPreviewChar(){
     wdPreviewBase=null;
   }
   let customScene=null;
-  if(def.isCommission && def.commGlb){ try{ customScene=await getCommissionScene(def.commGlb); }catch(e){} }
+  if(def.isCommission && def.commGlb){ const ck=glbFailOnce.glbKey(def.commGlb); try{ customScene=await getCommissionScene(def.commGlb); glbFailOnce.ok(ck); }catch(e){ glbFailOnce.fail(ck, e); } }   // 꾸미기를 고칠 때마다 다시 그린다 — 같은 몸이면 풀릴 때까지 한 번
   const base=defToBase(def, customScene);
   const g=base.group;
   g.scale.setScalar((def.xf&&def.xf.s)||1);
@@ -941,7 +942,7 @@ async function _commitWdDraftNow(silent){
   /* 🖍️ 그리던 중에 창이 닫히면(바깥 클릭·X·Escape) 그림도 같이 확정한다.
      이 창은 "닫는 것이 곧 저장"이라 여기서 안 걷어 주면 방금 그린 것만 조용히 사라진다.
      ⚠️ 업로드를 기다린다 — 먼저 await 해야 아래 draft 저장에 URL 이 실린다. */
-  if(partPaintMod()._wdPic.on){ try{ await partPaintMod().exitWdPicMode(true); }catch(_){} }
+  if(partPaintMod()._wdPic.on){ try{ await partPaintMod().exitWdPicMode(true); }catch(e){ TwErrorCodes.notify('E-CHAR-28', e); } }
   const mySeat=findMySeat(); if(!mySeat||!mySeat.charDef) return false;
   const draft=wdDraftDef; if(!draft) return false;   // 편집한 적 없으면(초안 자체가 없으면) 저장할 것도 없음
   /* 🔀 초안의 주인이 지금 주 캐릭터가 아니면(꾸미기를 연 채 캐릭터 교체 · 자리 교체) 원래 주인에게 저장한다.
@@ -997,7 +998,8 @@ async function _commitWdDraftToOwner(draft, silent){
   }
   if(seat && seat.isMe && typeof Presence()!=='undefined' && Presence().active()) Presence().updateDef(src);
   if(!silent) toast('꾸민 내용은 원래 캐릭터에 저장했어요');
-  try{ gachaMod().pruneUnownedGachaParts(); }catch(_){}
+  try{ gachaMod().pruneUnownedGachaParts(); }
+  catch(e){ console.warn('[가챠] 커밋 후 정리 실패', e); }   // _commitWdDraftNow 와 같은 짝 — 정리 실패는 다음 보유분 받기에서 다시 본다
   return true;
 }
 /* 🔀 주 캐릭터가 바뀐 직후 — 열려 있던 꾸미기 초안을 원래 캐릭터에 저장하고, 미리보기를 새 캐릭터로 다시 그린다. */
