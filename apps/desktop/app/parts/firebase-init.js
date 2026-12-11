@@ -166,6 +166,8 @@
        ⚠️ 카탈로그 GLB(_uploadGlbIfNeeded)와 경로를 나눈다 — 그쪽은 관리자 카탈로그, 이쪽은 개인 파일. */
     /* 내 Storage 폴더를 읽는 함수를 잇는다 — app.js 가 한 번(로그인 세션의 me.storageFolder · 모르면 null) */
     bindStorageFolder(fn){ _storageFolderOf = fn; },
+    /* 지금 내 Storage 폴더 | null(모름) — shared/own-image.js 가 deps folder 로 읽는다 */
+    storageFolder(){ return _storageFolderOf() || null; },
     async uploadSlotGlb(key, b64){
       if(!b64 || typeof b64 !== 'string') return { ok:false, reason:'GLB 가 아니에요' };
       const folder = _myFolder();

@@ -1271,8 +1271,8 @@ const DS_IMG_QUALITY   = 0.82;   // JPEG 품질 — 이 정도면 눈에 띄는 
    함수 deps 도 화살표로 감싼다(부를 때 찾게). ⚠️ 이름을 Scheduler · scheduler 로 짓지 말 것 — 크로미움(Electron) 내장 전역(작업 예약 API)과
      겹쳐 typeof 가드가 늘 통과하고, 모듈이 안 실렸을 때 내장 생성자에 createScheduler 를 부르다 app.js 가 선다. */
 const BELL_SEEN_KEY = 'tw.bellSeenTs';   // 🔔 마지막으로 알림창을 연 시각 — 계정 전환 지움 목록(ACCOUNT_LOCAL_KEYS)도 쓴다
-/* 🖼 내 그림(마이홈 · 디데이 · 박수 · 말랑이)을 Storage 내 폴더에 바로 올리기(shared/own-image.js) — 폴더는 로그인 세션의 me.storageFolder(app-boot · 모르면 올리지 않음) */
-const ownImageMod = TwOwnImage.createOwnImage({ folder: ()=>appBoot.storageFolder(), newId: ()=>crypto.randomUUID(), put: (...a)=>firebaseAPI.putOwnFile(...a),
+/* 🖼 내 그림(마이홈 · 디데이 · 박수 · 말랑이)을 Storage 내 폴더에 바로 올리기(shared/own-image.js) — 폴더는 firebaseAPI.storageFolder(로그인 세션의 me.storageFolder · 모르면 올리지 않음) */
+const ownImageMod = TwOwnImage.createOwnImage({ folder: ()=>firebaseAPI.storageFolder(), newId: ()=>crypto.randomUUID(), put: (...a)=>firebaseAPI.putOwnFile(...a),
   later: TwOwnImage.later, owner: ()=>firebaseAPI.authCurrentUid() });
 const scheduleApiMod = TwScheduleApi.createScheduleApi({   // 🌐 일정 · 디데이 · 일정 알림 서버 endpoint(/v2/me/schedules · /v2/me/ddays · /v2/me/notifications) — 원본은 서버
   authed: TwApi.authed,
@@ -5128,7 +5128,7 @@ const appBoot = TwAppBoot.createAppBoot({
     playlist: (code, me, session)=>plMod.start(session),
   },
 });
-TwNetReady.whenNetReady(()=>firebaseAPI.bindStorageFolder(()=>appBoot.storageFolder()));   // 🗂 그림 올리는 Storage 폴더 = 로그인 세션의 me.storageFolder(모르면 null — 코드로 대신하지 않는다)
+TwNetReady.whenNetReady(()=>firebaseAPI.bindStorageFolder(()=>appBoot.storageFolder()));   // 🗂 그림 올리는 Storage 폴더 = 로그인 세션의 me.storageFolder(모르면 null) — 올리는 모듈은 firebaseAPI.storageFolder 로 읽는다(app-boot 를 deps 로 받으면 순환)
 /* 그 창을 처음 열 때 받는 기능(app-boot OPEN) — 플레이리스트 창 → 플레이리스트 */
 TwOpenOnShow.createOpenOnShow({
   open: (name)=>appBoot.open(name),

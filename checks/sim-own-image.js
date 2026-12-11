@@ -112,12 +112,13 @@ async function judge(S){
       chk(Object.values(r).every((x) => x && x.ok === false) && e.puts.length === 0, '잇기 전(폴더 모름) — 다섯 다 실패로 끝나고 올리기 0(사용자 코드로 대신하지 않는다)');
       chk(r.emoji.threw === true, '  이모티콘은 던진다(부르는 쪽이 E-CHAT-05)');
       chk(e.warns.length >= 5, '  모름은 경고로 드러낸다(조용히 넘기지 않는다)');
+      chk(e.api.storageFolder() === null, '  storageFolder()(own-image 가 읽는 곳)도 null');
     }
     {   // 세션이 없거나 끝남 — 읽는 함수가 null
       const e = FI.make();
       e.api.bindStorageFolder(() => null);
       const r = await runAll(e.api);
-      chk(Object.values(r).every((x) => x && x.ok === false) && e.puts.length === 0, '이은 함수가 null(세션 끝 · 서버가 안 줌) — 올리기 0');
+      chk(Object.values(r).every((x) => x && x.ok === false) && e.puts.length === 0 && e.api.storageFolder() === null, '이은 함수가 null(세션 끝 · 서버가 안 줌) — 올리기 0 · storageFolder() null');
     }
     {
       const e = FI.make();
@@ -130,6 +131,7 @@ async function judge(S){
       chk(paths[0] === 'users/' + F + '/slotglb_comm_h2x.glb' && paths[1] === 'users/' + F + '/roomface_face_h2x.png' && paths[2] === 'users/' + F + '/design_bg.jpg'
         && new RegExp('^away/' + F + '/away_\\d+\\.webp$').test(paths[3]) && paths[4] === 'users/' + F + '/emojis/3.png', '  경로 폴더 = 이은 폴더(users/{폴더}/… · away/{폴더}/…) ' + JSON.stringify(paths));
       chk(reads === 5, '  올릴 때마다 읽는다(따로 적어 두지 않음 — 계정이 바뀌면 다음 올리기가 새 세션 값을 본다)');
+      chk(e.api.storageFolder() === F && reads === 6, '  storageFolder() 는 이은 폴더를 그때 읽어 돌려준다(own-image deps folder)');
     }
   }
 }
@@ -147,7 +149,7 @@ function loadFiUploads(src){
     for(; j < src.length; j++){ if(src[j] === '{') d++; else if(src[j] === '}'){ d--; if(!d) break; } }
     return src.slice(m.index + 1, j + 1);
   };
-  const names = ['bindStorageFolder', 'uploadSlotGlb', 'uploadRoomFace', 'uploadUserImage', 'uploadAwayImg', 'uploadEmojiImage'];
+  const names = ['bindStorageFolder', 'storageFolder', 'uploadSlotGlb', 'uploadRoomFace', 'uploadUserImage', 'uploadAwayImg', 'uploadEmojiImage'];
   const bodies = names.map(method);
   if(bodies.some((b) => !b)) return null;
   const code = src.slice(h0, h1) + '\nreturn {\n' + bodies.join(',\n') + '\n};';
@@ -188,6 +190,7 @@ async function runAll(){
     ['FI', '이모티콘이 폴더를 몰라도 올림', SRC0.FI.replace("      if(!folder) throw new Error('저장 폴더를 아직 몰라 올리지 않았어요');\n", ''), '이모티콘'],
     ['FI', '자리비움 경로에 다른 값', SRC0.FI.replace('`away/${folder}/away_${Date.now()}.webp`', '`away/${"u1234567890"}/away_${Date.now()}.webp`'), '자리비움 경로'],
     ['FI', '폴더를 한 번만 읽어 둠', SRC0.FI.replace('  function _myFolder(){\n    const f = _storageFolderOf();', '  let _kept;\n  function _myFolder(){\n    const f = _kept || (_kept = _storageFolderOf());'), '올릴 때마다'],
+    ['FI', 'storageFolder() 가 모를 때 코드로 대신함', SRC0.FI.replace('    storageFolder(){ return _storageFolderOf() || null; },', "    storageFolder(){ return _storageFolderOf() || 'u1234567890'; },"), 'storageFolder()'],
     ['FI', '경고 없이 넘김', SRC0.FI.replace("    if(!f) console.warn('[storage] 저장 폴더(storageFolder)를 아직 몰라 올리지 않아요');\n", ''), '경고'],
   ];
   for(const [key, name, src, what] of breaks){

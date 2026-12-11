@@ -20,7 +20,7 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^
 const ALLOWED = new Set(['getIdToken', 'chatHistory', 'authReady', 'authRestoring', 'authAnswered', 'authCurrentUid', 'authCurrentEmail', 'authUser', 'authSignInWithGoogle',
   'authSignInWithFriendCode', 'authReload', 'authSignOut', 'authDeleteNewLogin', 'authProviders', 'authReauthPassword', 'authReauthGoogle',
   'uploadSlotGlb', 'uploadRoomFace', 'uploadUserImage', 'uploadAwayImg', 'deleteStorageUrl', 'uploadEmojiImage', 'pkUploadFrame',
-  'bindStorageFolder',   // 내 Storage 폴더(로그인 세션의 me.storageFolder)를 읽는 함수를 잇기 — 올리기 경로가 쓴다(sim-own-image 3절)
+  'bindStorageFolder', 'storageFolder',   // 내 Storage 폴더(로그인 세션의 me.storageFolder)를 읽는 함수를 잇기 · 읽기 — 올리기 경로가 쓴다(sim-own-image 3절)
   'putOwnFile',      // 내 폴더 users/{내 Storage 폴더}/… 에 그림 바로 올리기(shared/own-image.js) — 소유자 결정 «스토리지로 직접»(tw-docs design/12-storage-owner.md · 규칙이 주인을 본다)
   'storageBucket']);   // storageBucket — 이 앱의 Storage 버킷 이름(카탈로그 files URL 검사 · catalog-api.js)
 
