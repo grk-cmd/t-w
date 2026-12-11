@@ -23,13 +23,17 @@ const PAGING_SRC = ["wardrobe-paging.js","parts/character/wardrobe-paging.js","a
 if(!PAGING_SRC){ say('  ? 원본 못 찾음 — wardrobe-paging.js'); process.exit(2); }
 const SHARED_PAGING_SRC = ["paging.js","parts/shared/paging.js","app/parts/shared/paging.js"].map(read).find(Boolean);   // 📄 쪽 수 · 쪽 번호 바로잡기 공용(shared/paging.js) — html 처럼 먼저
 if(!SHARED_PAGING_SRC){ say('  ? 원본 못 찾음 — paging.js'); process.exit(2); }
+/* E-CHAR-30 자산마다 한 번 — 진짜 shared/fail-once.js(app.js 가 만드는 인스턴스와 같은 모양) */
+const FO_SRC = ["fail-once.js","parts/shared/fail-once.js","app/parts/shared/fail-once.js"].map(read).find(Boolean);
+if(!FO_SRC){ say('  ? 원본 못 찾음 — fail-once.js'); process.exit(2); }
+const mkFailOnce = (notify) => { const w = {}; new Function('window', 'module', FO_SRC)(w, undefined); return w.TwFailOnce.createFailOnce({ code: 'E-CHAR-30', notify }); };
 const _loadMod = (src, extra) => { const m = { exports: {} }; new Function('module', 'window', 'TwPaging', src)(m, undefined, extra); return m.exports; };
 const PAGING = _loadMod(PAGING_SRC, _loadMod(SHARED_PAGING_SRC));
 const GATE = (() => { const w = { MutationObserver: class { observe(){} disconnect(){} } }; new Function('window', 'module', GATE_SRC)(w, undefined); return w.TwIdleGate; })();
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
 const FN_DEPS = ["setDeskPos", "premiumKnown", "layoutSeats", "_attachHumanEars", "_disposeWrapperFromSeat", "_hsvToHex", "_invalidatePendingEquip", "_rgbHexToHsv", "_sweepOrphanPartWrappers", "_wdLicenseDesks", "addEntryToCat", "addPartEntryInstance", "applyClothVisibility", "applyEquippedPartsToSeat", "applyHueTint", "applyPartXf", "baseFlatOf", "bindReorderHandle", "boneSide", "charFootFix", "clampCharY", "defToBase", "defaultPartXf", "entriesForCat", "equipPartOnSeat", "escHtml", "findEntryById", "findMySeat", "firstEntryForCat", "floorClampWrapper", "getCommissionScene", "groupOfCat", "isDeskPartCat", "isHueTintMesh", "measureCharBox", "measurePreviewBox", "openAssetImport", "partCatInfo", "partEntryId", "partEntryInstanceCount", "partEntryInstances", "partEntryXf", "partsInCat", "partsInCatFor", "partsInGroup", "pruneSeatPartsAgainstDef", "refitSeatAfterParts", "removeEntryFromCat", "removePartEntryInstance", "reorderSavedPart", "saveSlots", "setPartEntryInstanceXf", "toast", "unequipStackablePart", "_humanEarMat", "_humanEarPic", "applyDeskCatalogRefToSeat", "applyDeskColor", "deskColorMats", "applyDeskDotThumb", "clampDeskScale", "resolveCatalogGlb", "glbFailWhy", "setDeskScale", "swThumb", "addRunLights", "hueShiftHex", "tintPartMesh"];
-const VAL_DEPS = ["deskPreview", "accountStore", "NO_DESK_ID", "ANIMAL_RUN_SCALE", "CHAR_Z", "seats",  "humanEar", "twNav", "paging"];
+const VAL_DEPS = ["glbFailOnce", "deskPreview", "accountStore", "NO_DESK_ID", "ANIMAL_RUN_SCALE", "CHAR_Z", "seats",  "humanEar", "twNav", "paging"];
 const GET_DEPS = ["PART_CATS", "PART_DEFAULT_OFFSET", "PART_GROUPS", "Presence", "WD_DESK_TAB", "gachaMod", "isAdmin", "isPremium", "partPaintMod", "savedParts", "slots", "DESK_LICENSE_HOLD", "DESK_SCALE_DEFAULT", "DESK_SCALE_MAX", "DESK_SCALE_MIN"];
 const SET_DEPS = [];
 const EXPORTS = ["ORBIT_DRAG_DIR", "WD_TONE_V_RANGE", "_clearMultiPanelRef", "_wdAfterMainSwap", "ALBUM_TAB", "selectWdTab", "isAlbumTab", "activeWdAdj", "setActiveWdAdj", "buildFreeColorPicker", "commitWdDraft", "createWardrobeAdjPanel", "currentWdTab", "detachWdGizmo", "ensureWdDraft", "ensureWdGizmo", "placeWdWindows", "refreshWdPreviewChar", "refreshWdPreviewColorSection", "renderWardrobe", "setWdGizmoMode", "syncWdGizmoToXf", "syncWdPreviewOwner", "toggleEquip", "updateWdCam", "updateWdGizmoForActivePanel", "wdCam", "wdDraftDef", "wdEar", "setAdminPartActions", "relinkDraftSrc", "wdGizmo", "wdGizmoMode", "wdPreviewBase", "wdWinSavedPos", "wdScene"];
@@ -52,6 +56,7 @@ function build(src, env){
   VAL_DEPS.forEach(n => { deps[n] = any; });
   GET_DEPS.forEach(n => { deps[n] = () => any; });
   SET_DEPS.forEach(n => { deps['set' + n.replace(/^_+/, '').replace(/^./, c => c.toUpperCase())] = () => {}; });
+  Object.assign(deps, env.deps || {});
   const win = new Proxy({}, { get: (t, k) => k in t ? t[k] : any, set: (t, k, v) => { t[k] = v; return true; } });
   const store = {};
   const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
@@ -537,6 +542,49 @@ function deskTab(mod, dv){
     ['슬라이더가 상수를 안 씀', MOD.replace("mk('밝기', WD_TONE_V_RANGE.min, WD_TONE_V_RANGE.max,", "mk('밝기', 40, 160,")],
   ]){
     let r2; try{ r2 = toneRows(m2); }catch(_){ r2 = [[false, '던짐']]; }
+    chk(m2 !== MOD && r2.some(([ok]) => !ok), '  mutation test: ' + nm + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
+  }
+  /* ── 8. 꾸미기 창을 닫으며 그리기 모드를 끝내다 던지면 — E-CHAR-28(파츠 그림) · 미리보기 커미션 몸을 못 풀면 — E-CHAR-30 */
+  say('── 8. 닫으며 그림 저장 · 미리보기 커미션 몸 실패 — 오류 번호');
+  const failRows = async (mod) => {
+    const r = [], t = (ok, msg) => r.push([!!ok, msg]);
+    const notes = [];
+    const keep = [globalThis.TwErrorCodes, globalThis.TwGlContext, globalThis.devicePixelRatio];
+    globalThis.TwErrorCodes = { notify: (c) => notes.push(c) };
+    try{
+      const pp = { _wdPic: { on: true }, exitWdPicMode: async () => { throw new Error('upload'); } };
+      const m = build(mod, { deps: { partPaintMod: () => pp, findMySeat: () => null } });
+      const ok = await m.commitWdDraft(true);
+      t(ok === false && notes.join() === 'E-CHAR-28', '★ 그리기 모드를 끝내며 던지면 E-CHAR-28 한 번 · 커밋은 그대로 이어 간다');
+      notes.length = 0;
+      const any = anything();
+      const canvas = new Proxy({ clientWidth: 316, clientHeight: 400 }, { get: (o, k) => k in o ? o[k] : any, set: (o, k, v) => { o[k] = v; return true; } });
+      const doc = new Proxy({}, { get: (o, k) => k === 'getElementById' ? ((id) => id === 'wdPreviewCanvas' ? canvas : any) : any });
+      globalThis.TwGlContext = { make: () => any }; globalThis.devicePixelRatio = 1;
+      const seat = { charDef: { isCommission: true, commGlb: 'C', equippedParts: {}, partXfMemory: {} } };
+      const cs = { bad: true };
+      const fo = mkFailOnce((c) => notes.push(c));
+      const m2 = build(mod, { document: doc, deps: { glbFailOnce: fo, findMySeat: () => seat, getCommissionScene: async () => { if(cs.bad) throw new Error('bad glb'); return { scene: true }; } } });
+      const refresh = async () => { try{ m2.refreshWdPreviewChar().catch(() => {}); }catch(_){} await new Promise(res => setTimeout(res, 10)); };   // 뒤의 await 는 가짜 위에서 안 풀린다 — 실패 알림까지만 기다린다
+      await refresh();
+      t(notes.join() === 'E-CHAR-30', '★ 미리보기 커미션 몸 GLB 를 못 풀면 E-CHAR-30');
+      await refresh(); await refresh();
+      t(notes.join() === 'E-CHAR-30', '★ 꾸미기를 고쳐 미리보기를 다시 그려도 같은 몸이면 한 번');
+      cs.bad = false; await refresh(); cs.bad = true; await refresh();
+      t(notes.join() === 'E-CHAR-30,E-CHAR-30', '  그 몸이 한 번 풀린 뒤 또 실패하면 다시 알린다');
+      t(fo.fail(fo.glbKey('C'), null) === false && notes.length === 2, '  열쇠는 glbKey(commGlb) — 같은 인스턴스에서 같은 몸이면 다시 안 뜬다');
+    }catch(e){ t(false, '던짐 — ' + String(e && e.message || e).slice(0, 80)); }
+    finally{ [globalThis.TwErrorCodes, globalThis.TwGlContext, globalThis.devicePixelRatio] = keep; }
+    return r;
+  };
+  (await failRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
+  for(const [nm, m2] of [
+    ['그림 저장 실패를 삼킴', MOD.replace("catch(e){ TwErrorCodes.notify('E-CHAR-28', e); }", 'catch(_){}')],
+    ['커미션 몸 실패를 삼킴', MOD.replace("catch(e){ glbFailOnce.fail(ck, e); }", 'catch(e){}')],
+    ['커미션 몸 실패를 인스턴스 없이 바로 띄움', MOD.replace("catch(e){ glbFailOnce.fail(ck, e); }", "catch(e){ TwErrorCodes.notify('E-CHAR-30', e); }")],
+    ['커미션 몸이 풀려도 표시를 안 풂', MOD.replace(' glbFailOnce.ok(ck);', '')],
+  ]){
+    let r2; try{ r2 = await failRows(m2); }catch(_){ r2 = [[false, '던짐']]; }
     chk(m2 !== MOD && r2.some(([ok]) => !ok), '  mutation test: ' + nm + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

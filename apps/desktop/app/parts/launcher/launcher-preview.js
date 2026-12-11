@@ -44,6 +44,7 @@ const setFaceMap = deps.setFaceMap;
 const slotSaveMod = deps.slotSaveMod;   // 읽는 함수
 const slots = deps.slots;
 const swapDeskVisual = deps.swapDeskVisual;
+const glbFailOnce = deps.glbFailOnce;   // E-CHAR-30 자산마다 한 번(shared/fail-once.js — 좌석과 같은 인스턴스 · 같은 열쇠)
 /* --- 런처 미리보기 렌더러 --- */
 let lRenderer=null,lScene=null,lCam=null,lChar=null,lBlinkOn=false,lHolder=null,lDeskMat=null,lScaleHint=1;
 let lCharBaseY=0;   // 런처 미리보기 캐릭터의 기준 y — 발바닥이 y=0에 오도록 실측 정렬한 값 (둥둥 애니의 중심)
@@ -203,8 +204,8 @@ function setLauncherChar(def){_lcThumbJob=null;if(!lRenderer)return;if(lChar){lS
       })();
     }
     (async()=>{
-      if(def.customItems){ for(const id in def.customItems){ if(!customItems()[id]){ const c=def.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); registerCustomItem(id,c.name,c.glb,sc,'',animations);}catch(e){} } } }
-      if(def.deskGlb&&lHolder){ try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(def.deskGlb)); lHolder.desk.userData.deskScale=def.deskScale||1; swapDeskVisual(lHolder.desk,sc); setDeskScale(lHolder.desk, def.deskScale||1, def.deskLenX||1); if(def.deskColor)applyDeskColorToCustom(lHolder.desk,def.deskColor);}catch(e){} }
+      if(def.customItems){ for(const id in def.customItems){ if(!customItems()[id]){ const c=def.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); registerCustomItem(id,c.name,c.glb,sc,'',animations); glbFailOnce.ok('item:'+id);}catch(e){ glbFailOnce.fail('item:'+id, e); } } } }
+      if(def.deskGlb&&lHolder){ try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(def.deskGlb)); lHolder.desk.userData.deskScale=def.deskScale||1; swapDeskVisual(lHolder.desk,sc); setDeskScale(lHolder.desk, def.deskScale||1, def.deskLenX||1); if(def.deskColor)applyDeskColorToCustom(lHolder.desk,def.deskColor); glbFailOnce.ok(glbFailOnce.glbKey(def.deskGlb));}catch(e){ glbFailOnce.fail(glbFailOnce.glbKey(def.deskGlb), e); } }
       if(lHolder) clearHolderDeskItems(lHolder);
       if(def.deskItems&&lHolder) applyDeskItemsTo(lHolder,def.deskItems);
     })();

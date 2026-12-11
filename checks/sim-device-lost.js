@@ -18,7 +18,7 @@ const MOD = ["device-lost.js","parts/account/device-lost.js","app/parts/account/
 if(!MOD){ say('  ? 원본 못 찾음 — device-lost.js'); process.exit(2); }
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
-const FN_DEPS = [];
+const FN_DEPS = ["notifyError"];
 const VAL_DEPS = ["twNav"];
 const GET_DEPS = ["continueHere"];
 const SET_DEPS = [];
@@ -77,12 +77,13 @@ async function press(src, o){
   const els = {};
   const el = (id) => els[id] || (els[id] = { id, style: { display: 'none' }, textContent: '', disabled: false, onclick: null });
   const calls = [];
-  const nav = { NAV: { LEAVE_ROOM: 'leave' }, go: (n) => { calls.push('go:' + n); } };
+  const nav = { NAV: { LEAVE_ROOM: 'leave' }, go: (n) => { calls.push('go:' + n); if(o.leaveThrows) throw new Error('leave'); if(o.leaveRejects) return Promise.reject(new Error('leave')); } };
+  const notes = [];
   const win = { companion: {} };
   let answer = o.answer === undefined ? true : o.answer;
   const releases = [];
   const api = new Function('window', 'document', 'module', src + '\nreturn window.TwDeviceLost;')(win, { getElementById: el }, undefined);
-  const mod = api.createDeviceLost({ twNav: nav, continueHere: () => { calls.push('register'); if(o.hold) return new Promise((r) => { releases.push(r); }); return Promise.resolve(answer); } });
+  const mod = api.createDeviceLost({ twNav: nav, notifyError: (c) => notes.push(c), continueHere: () => { calls.push('register'); if(o.hold) return new Promise((r) => { releases.push(r); }); return Promise.resolve(answer); } });
   el('deviceSessionContinue').onclick && await el('deviceSessionContinue').onclick();   // 끊기기 전에 눌러도 아무 일 없음
   const before = calls.length;
   mod._onDeviceSessionLost(o.kind || 'deviceRemoved');
@@ -95,13 +96,14 @@ async function press(src, o){
   }else{
     await el('deviceSessionContinue').onclick();
   }
-  return { calls, before, shown, busy, ov: el('deviceSessionOverlay').style.display, lost: win._deviceSessionLost, disabled: el('deviceSessionContinue').disabled };
+  await flush();
+  return { notes, calls, before, shown, busy, ov: el('deviceSessionOverlay').style.display, lost: win._deviceSessionLost, disabled: el('deviceSessionContinue').disabled };
 }
 async function judgePress(src){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
-  let a, b, c, d, e, f;
-  try{ a = await press(src); b = await press(src, { twice: true }); c = await press(src, { answer: false }); d = await press(src, { kind: 'sessionLost' }); e = await press(src, { hold: true }); f = await press(src, { kind: 'otherDevice' }); }
+  let a, b, c, d, e, f, g, h;
+  try{ a = await press(src); b = await press(src, { twice: true }); c = await press(src, { answer: false }); d = await press(src, { kind: 'sessionLost' }); e = await press(src, { hold: true }); f = await press(src, { kind: 'otherDevice' }); g = await press(src, { leaveRejects: true, twice: true }); h = await press(src, { leaveThrows: true }); }
   catch(x){ t(false, '눌러 보다 던짐 — ' + String(x.message || x).slice(0, 80)); return r; }
   t(a.before === 0, '끊기기 전엔 단추가 아무 일도 안 한다');
   t(a.shown.ov === 'flex' && a.shown.lost === true && a.calls[0] === 'go:leave' && a.shown.title === '다른 PC에서 이 기기를 지웠어요' && a.shown.msg === '다시 등록하면 바로 이어서 쓸 수 있어요.' && a.shown.btn === '이 PC 다시 등록',
@@ -114,6 +116,8 @@ async function judgePress(src){
   t(b.calls.filter((x) => x === 'go:leave').length === 1 && b.shown.title === '이 PC의 다른 창에서 쓰는 중이에요', '  두 번 알려도 방 나가기는 한 번 · 글은 마지막 까닭으로');
   t(a.calls.filter((x) => x === 'register').length === 1 && a.ov === 'none' && a.lost === false && !a.disabled, '★ 누르면 다시 등록 한 번 → 되면 화면 닫기 · 표식 풀기(앱을 다시 켜지 않는다)');
   t(c.calls.filter((x) => x === 'register').length === 1 && c.ov === 'flex' && c.lost === true && !c.disabled, '★ 등록을 취소 · 실패하면 화면 그대로 · 다시 누를 수 있다(«여기서 계속» 이 아무 일도 안 하던 것)');
+  t(a.notes.length === 0 && g.notes.join() === 'E-ROOM-11' && h.notes.join() === 'E-ROOM-11' && g.shown.ov === 'flex' && h.shown.ov === 'flex',
+    '★ 방 나가기가 실패하면(거절 · 던짐) — E-ROOM-11 을 한 번(두 번 알려도 한 번) · 안내 화면은 그대로 뜬다');
   t(e.busy === true && e.calls.filter((x) => x === 'register').length === 1 && e.ov === 'none', '  등록을 기다리는 동안 단추를 잠그고 또 눌러도 한 번');
   return r;
 }
@@ -122,7 +126,9 @@ const pressBreaks = [
   ['누름이 등록을 안 부름', m => m.replace('  try{ ok = (await continueHere()) === true; }catch(_){ ok = false; }\n', '')],
   ['등록 실패에도 화면을 닫음', m => m.replace('  if(!ok) return;   // 취소 · 실패', '  if(false) return;   // 취소 · 실패')],
   ['기다리는 중 또 누르면 또 등록', m => m.replace('  if(!window._deviceSessionLost || _devLostBusy) return;', '  if(!window._deviceSessionLost) return;')],
-  ['끊겨도 방에 남음', m => m.replace("  if(first){ try{ Promise.resolve(twNav.go(twNav.NAV.LEAVE_ROOM)).catch(()=>{}); }catch(_){} }\n", '')],
+  ['끊겨도 방에 남음', m => m.replace("  if(first){ try{ Promise.resolve(twNav.go(twNav.NAV.LEAVE_ROOM)).catch(e => notifyError('E-ROOM-11', e)); }catch(e){ notifyError('E-ROOM-11', e); } }\n", '')],
+  ['나가기 거절을 삼킴', m => m.replace(".catch(e => notifyError('E-ROOM-11', e));", '.catch(()=>{});')],
+  ['나가기 던짐을 삼킴', m => m.replace("}catch(e){ notifyError('E-ROOM-11', e); } }", '}catch(_){} }')],
   ['표식을 안 풂', m => m.replace("  if(ov) ov.style.display = 'none';\n  window._deviceSessionLost = false;", "  if(ov) ov.style.display = 'none';")],
   ['다른 PC 가 쓰는 중을 «다른 창» 으로 그림', m => m.replace(/  \[DEVICE_LOST_KIND\.OTHER\]:[^\n]*\n/, '')],
   ['까닭을 안 가름', m => m.replace('  const t = DEVICE_LOST_TEXT[kind] || DEVICE_LOST_TEXT[DEVICE_LOST_KIND.SESSION];', '  const t = DEVICE_LOST_TEXT[DEVICE_LOST_KIND.SESSION];')],

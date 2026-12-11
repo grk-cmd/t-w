@@ -98,7 +98,7 @@ function mkEnv(opt, mod){
     escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     invites: port,
     startRoom: async (c) => { env.started.push(c); },
-    doLeaveRoom: async (o) => { env.left.push(o); env.active = false; },
+    doLeaveRoom: async (o) => { env.left.push(o); if(env.leaveThrows) throw new Error('leave'); env.active = false; },
     friendInRoom: (f) => !!f.room,
     myHomeFriends: () => env.friends,
     friendsNotice: () => env.notice,
@@ -349,6 +349,26 @@ await sec('── 5. 방 초대 받기', async () => {
   e.popup().children[0].querySelector('[data-a="ok"]').onclick();
   await flush(); await flush();
   chk(e.left.length === 1 && e.started[1] === 'RQ', '방에 없으면 나가지 않고 바로 그 방으로');
+  /* 나가기가 던지면 — 번호(E-ROOM-11) 한 번 · 새 방에 들어가지 않는다 · 초대는 남겨 다시 누를 수 있게 · busy 풀림 */
+  {
+    const runLeaveFail = async (mod) => {
+      const q = mkEnv({}, mod); q.mk(); q.active = true; q.leaveThrows = true;
+      q.subs[0].cb({ y: { ts: q.now, fromName: '나비', roomCode: 'RL' } });
+      q.popup().children[0].querySelector('[data-a="ok"]').onclick();
+      await flush(); await flush();
+      return q;
+    };
+    const okLeaveFail = (q) => q.errs.join() === 'E-ROOM-11' && q.left.length === 1 && q.started.length === 0 && q.cleared.length === 0 && !q.api.busy() && q.ctx.document.body.children.length === 0;
+    const q = await runLeaveFail();
+    chk(okLeaveFail(q), '★ 수락 뒤 나가기가 던지면 — E-ROOM-11 한 번 · 그 방에 들어가지 않음 · 초대는 지우지 않음 · 팝업 닫힘 · busy 풀림');
+    q.subs[0].cb({ y: { ts: q.now, fromName: '나비', roomCode: 'RL' } });
+    chk(q.ctx.document.body.children.length === 1 && q.api.busy(), '  남은 초대가 다시 오면 팝업이 다시 뜬다(다시 누를 수 있음)');
+    for(const [nm, m] of [
+      ['나가기 실패를 삼킴', MOD.replace("catch(e){ TwErrorCodes.notify('E-ROOM-11', e); _roomInviteBusy = false; return; }", 'catch(_){}')],
+      ['멈추지 않고 입장', MOD.replace("TwErrorCodes.notify('E-ROOM-11', e); _roomInviteBusy = false; return; }", "TwErrorCodes.notify('E-ROOM-11', e); }")],
+      ['멈출 때 busy 를 안 풂', MOD.replace("TwErrorCodes.notify('E-ROOM-11', e); _roomInviteBusy = false; return; }", "TwErrorCodes.notify('E-ROOM-11', e); return; }")],
+    ]){ let bad; try{ bad = !okLeaveFail(await runLeaveFail(m)); }catch(_){ bad = true; } chk(m !== MOD && bad, '  mutation test — ' + nm + ' → 빨강'); }
+  }
   // 10분 — 거절하지 않고 창만 닫는다
   e.toasts = []; e.flashes = []; e.outs = [];
   e.subs[0].cb({ y: { ts: e.now, fromName: '나비', roomCode: 'RT' } });

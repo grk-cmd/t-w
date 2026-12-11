@@ -10,7 +10,7 @@
      일마다 시작할 때의 gen 을 쥐고, 계정을 놓으면(gen 이 바뀜) 그 일은 아무것도 적지 않고 끝난다. 계정을 놓으면 줄도 새로 시작한다.
      같이 고친 충돌은 409 가 아니다 — 받은 판(known.version)을 실어 보내면 서버가 받는다.
      받기 중 내가 아직 못 올린 고침이 있는 칸은 덮지 않는다(그 칸은 올릴 때 서버가 앞 모습을 휴지통에 남긴다).
-   실패(저장 · 옮기기 · 받기)는 오류 번호로 한 번만 알린다(E-CHAR-16~19) — 이어지는 같은 실패는 다시 안 띄운다.
+   실패(저장 · 옮기기 · 받기)는 오류 번호로 한 번만 알린다(E-CHAR-16~19 · 남의 경로 그림을 못 옮김 E-CHAR-31) — 이어지는 같은 실패는 다시 안 띄운다.
    deps: closetApi · codec(slot-codec.js) · roomFaceCache{ load, save } · slots · CHAR_SLOT_MAX · slotSave{ applySlotObjs, lastOut, onSaved, pullForward, _relinkSeatsToSlots, slotsReplaced } ·
          getMyUserId · rtOn · toast · notifyError · renderLauncher · creatorOpen · curSlot(읽는 함수) · migrate 에 쓰는 storage(localStorage)
    내놓는 것: startCloset(session) · useSession(session) · pullCloset(notify) · state() · boxItems() · boxCount() · boxFull() · moveToBox(i) · boxToSlot(avatarId) · trashSlot(i) · trashBox(ids) ·
@@ -221,6 +221,7 @@ function failNotice(e, onceKey){
   saveFailShown = true;
   if(code === 'AVATAR_ITEM_NOT_USABLE') notifyError('E-CHAR-19', e);
   else if(code === 'AVATAR_DEF_INVALID') notifyError('E-CHAR-27', e);
+  else if(code === 'PIC_REHOST') notifyError('E-CHAR-31', e);
   else if(code === 'AVATAR_DEF_TOO_LARGE' || onceKey === 'size') notifyError('E-CHAR-18', e);
   else notifyError('E-CHAR-17', e);
 }
@@ -250,10 +251,15 @@ async function flushNow(){
       const sig = sigOf(o), k = known[i];
       if(sig === null || (k && k.sig === sig)) continue;
       const faceSt = roomFaceCache.load(), glbSt = codec._slotGlbCacheLoad();
-      let so = null;
-      try{ so = await codec._slotToServerObj(uid, o, faceSt, glbSt); }catch(e){ so = null; }
+      let so = null, soErr = null;
+      try{ so = await codec._slotToServerObj(uid, o, faceSt, glbSt); }catch(e){ so = null; soErr = e; }
       roomFaceCache.save(faceSt); codec._slotGlbCacheSave(glbSt);      // 올린 만큼은 실패해도 기억해 둔다
-      if(!so){ failed = true; failNotice(Object.assign(new Error('그림 올리기 실패'), { code: 'IMAGE_UPLOAD' })); continue; }
+      if(!so){
+        failed = true;
+        if(soErr) console.warn('[옷장] ' + (i + 1) + '번 칸 그림 준비 실패', soErr.code || '', (soErr.fields || []).join(','));
+        failNotice(soErr || Object.assign(new Error('그림 올리기 실패'), { code: 'IMAGE_UPLOAD' }));
+        continue;
+      }
       let len = 0; try{ len = JSON.stringify(so).length; }catch(_){ len = Infinity; }
       if(len > codec.SLOT_JSON_MAX){ failed = true; failNotice(new Error('너무 큼'), 'size'); continue; }
       if(g !== gen) return failed;
@@ -540,10 +546,11 @@ async function legacyNow(uc, g, wipe, rawSlots, box, desk){
   for(let i = 0; i < CHAR_SLOT_MAX; i++){
     const o = Array.isArray(rawSlots) ? rawSlots[i] : null;
     if(!o) continue;
-    const so = await codec._slotToServerObj(uc, o, faceSt, glbSt);
+    let so = null, soErr = null;
+    try{ so = await codec._slotToServerObj(uc, o, faceSt, glbSt); }catch(e){ soErr = e; }
     roomFaceCache.save(faceSt); codec._slotGlbCacheSave(glbSt);
     if(moved()) return { ok: false, reason: '계정 바뀜' };
-    if(!so) return { ok: false, reason: (i + 1) + '번 칸 그림을 올리지 못했다' };
+    if(!so) return { ok: false, reason: (i + 1) + '번 칸 그림을 올리지 못했다' + (soErr ? ' (' + (soErr.code || soErr.message) + ')' : '') };
     const cid = (Array.isArray(desk) && typeof desk[i] === 'string') ? desk[i] : null;
     if(cid) onDesk.add(cid);
     items.push({ legacyCid: cid, def: so, editedAt: slotTs || Date.now(), slot: i });
@@ -556,7 +563,14 @@ async function legacyNow(uc, g, wipe, rawSlots, box, desk){
     if(def && typeof def === 'object') boxRows.push({ legacyCid: cid, def, editedAt: Number(e.mtime) || slotTs || Date.now(), slot: null });
   }
   boxRows.sort((a, b) => b.editedAt - a.editedAt);
-  for(const r of boxRows){ if(items.length >= 25) break; items.push(r); }
+  for(const r of boxRows){
+    if(items.length >= 25) break;
+    try{ r.def = await codec._ownDefUrls(uc, r.def, faceSt, glbSt); }   // 보관함 줄도 서버는 내 경로 주소만 받는다
+    catch(e){ return { ok: false, reason: '보관함 캐릭터 그림을 내 경로로 옮기지 못했다 (' + (e.code || e.message) + ')' }; }
+    finally{ roomFaceCache.save(faceSt); codec._slotGlbCacheSave(glbSt); }
+    if(moved()) return { ok: false, reason: '계정 바뀜' };
+    items.push(r);
+  }
   let c = null;
   if(moved()) return { ok: false, reason: '계정 바뀜' };
   try{ c = await closetApi.legacySync(items); }

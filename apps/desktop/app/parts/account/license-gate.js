@@ -173,7 +173,7 @@ function _showSignupDone(opts){
         if(!(window.companion && companion.signInWithGoogle)){ say('이 버전에서는 구글을 연결할 수 없어요. 나중에 계정 탭에서 연결해 주세요', true); return; }
         gBtn.disabled = true; say('구글 창을 여는 중…', false);
         const g = await googleConfirmMod.pickForLink();
-        if(!g.ok){ say(g.canceled ? '' : g.reason, true); gBtn.disabled = false; return; }
+        if(!g.ok){ say(g.canceled || g.notified ? '' : g.reason, true); gBtn.disabled = false; return; }   // notified — 구글 창이 던져 E-ACC-10 을 이미 띄웠다
         /* 방금 가입했으니 «5분 안 로그인» 안이다 — 넘겼으면(USER_REAUTH_REQUIRED) 계정 탭에서 다시 하게 한다(여기는 비밀번호 확인 창이 없다) */
         try{ await userApiMod.linkGoogle(g.idToken); }
         catch(e){
