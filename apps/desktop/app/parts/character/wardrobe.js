@@ -1091,6 +1091,12 @@ function refreshWdPreviewColorSection(){
       + '  ' + have + '/' + gachaMod().DUPES_FOR_COLOR + ' · '
       + (gachaMod().DUPES_FOR_COLOR - have) + '개 더 모으면 색상 변경이 열려요';
     container.appendChild(gp);
+    const back = gachaMod().backMonth(_colId);   // 시즌 밖 파츠는 지금 풀에 없다 — 더 모을 수 있는 때를 같이 보인다
+    if(back){
+      const gb = document.createElement('div'); gb.className='wd-color-locked';
+      gb.textContent = '지금은 가챠에 안 나와요 — ' + back + ' 시즌에 다시 나와요';
+      container.appendChild(gb);
+    }
     _finish(); return;
   }
   // 런처9: 다중 파츠면 현재 활성 인스턴스의 xf/wrapper 사용

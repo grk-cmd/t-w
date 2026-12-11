@@ -25,6 +25,7 @@ const fs = require('fs'), vm = require('vm');
 const PCE_MUTS = {
   '보유분을 모르는데 gachaCount 그대로(0/4)': ['const have = gachaMod().ownedKnown() ? gachaMod().gachaCount(_colId) : null;', 'const have = gachaMod().gachaCount(_colId);'],
   '모를 때 «불러오는 중» 줄을 뺌': ['if(have == null){ gp.textContent = gachaMod().ownedUnknownText(); container.appendChild(gp); _finish(); return; }', ''],
+  '시즌 밖 파츠에 «n월 시즌에 다시 나와요» 줄을 뺌': ['    if(back){\n', '    if(false){\n'],
 };
 if(process.env.TW_PCE_MUT){
   const [from, to] = PCE_MUTS[process.env.TW_PCE_MUT];
@@ -58,6 +59,7 @@ globalThis.__P = {
   setOwned: v=>{ gachaMod.state.setOwned(v); },
   setLoad: v=>{ gachaMod.state.setLoad(v); },
   setUnlocked: v=>{ gachaMod.state.setUnlocked(v); },
+  setSeason: v=>{ gachaMod.state.setSeason(v); },
   wrapBuildColorRows: fn=>{ const o = buildColorRows; buildColorRows = (...a)=>{ fn(...a); return o(...a); }; },
 };`;
 
@@ -168,6 +170,19 @@ const lockedText = (load) => {
   chk(!a.open && /불러오는 중/.test(a.text) && !/\d\/4|[●○]/.test(a.text), '  받는 중 — «불러오는 중» · 0/4 · ●○ 없음 · 색 변경 안 열림 (' + a.text + ')');
   chk(!b.open && /못 불러왔어요/.test(b.text) && !/\d\/4|[●○]/.test(b.text), '  못 받음 — «못 불러왔어요» · 0/4 없음 · 색 변경 안 열림 (' + b.text + ')');
   chk(!c.open && /1\/4/.test(c.text) && /●○○○/.test(c.text), '  받음(1개) — «●○○○ 1/4» · 색 변경 잠금 그대로 (' + c.text + ')');
+  /* 시즌 밖 파츠(가을 · 지금 겨울) 3/4 — 지금 풀에 없어 더 모을 수 없다는 것을 같이 보인다. 지금 시즌이면 그 줄이 없다 */
+  const offText = (season) => {
+    P.setSaved([{ id: 'boo', cat: 'hat', name: '유령옷', stackable: true, gacha: true, season: 'autumn' }]);
+    P.setOwned({ boo: 3 }); P.setUnlocked({}); P.setLoad('ready'); P.setSeason(season);
+    globalThis.__colorKids = [];
+    const r = scene({ entries: entry('boo'), main: null, stacked: ['boo'] });
+    return { open: !!r, text: globalThis.__colorKids.map(k => String(k.textContent || '')).join(' | ') };
+  };
+  const w = offText('winter'), f = offText('autumn'), u = offText(null);
+  chk(!w.open && /3\/4/.test(w.text) && /지금은 가챠에 안 나와요 — 9월 시즌에 다시 나와요/.test(w.text), '  시즌 밖(가을 파츠 · 지금 겨울) 3/4 — «9월 시즌에 다시 나와요» (' + w.text + ')');
+  chk(!f.open && /3\/4/.test(f.text) && !/다시 나와요/.test(f.text), '  시즌 밖 — 지금이 그 시즌이면 그 줄 없음 (' + f.text + ')');
+  chk(!u.open && !/다시 나와요/.test(u.text), '  시즌 밖 — 지금 시즌을 모르면 말하지 않는다 (' + u.text + ')');
+  P.setSeason(null);
   P.setLoad('idle'); P.setOwned({});
   P.setSaved([{ id: 'ear', cat: 'hat', name: '귀', stackable: true }, { id: 'cap', cat: 'hat', name: '모자', stackable: false }]);
 }
@@ -189,7 +204,7 @@ if(!process.env.TW_PCE_MUT){
   const cp = require('child_process');
   for(const name of Object.keys(PCE_MUTS)){
     const r = cp.spawnSync(process.execPath, [__filename], { cwd: process.cwd(), env: Object.assign({}, process.env, { TW_PCE_MUT: name }), encoding: 'utf8' });
-    chk(r.status === 1 && /✗ {3}(받는 중|못 받음)/.test(r.stdout || ''), '  ' + name + (r.status === 3 ? ' — 바꿀 글을 못 찾음' : ''));
+    chk(r.status === 1 && /✗ {3}(받는 중|못 받음|시즌 밖)/.test(r.stdout || ''), '  ' + name + (r.status === 3 ? ' — 바꿀 글을 못 찾음' : ''));
   }
 }
 

@@ -56,6 +56,16 @@ function judge(mod){
     r.pageOf = A.pageOf(many, 'p0', 12) === 0 && A.pageOf(many, 'p11', 12) === 0 && A.pageOf(many, 'p12', 12) === 1 && A.pageOf(many, 'p29', 12) === 2
       && A.pageOf(many, 'zz', 12) === -1 && A.pageOf(null, 'p0', 12) === -1;
     r.pure = J(P) === before;
+    /* 시즌 밖 파츠가 다시 나오는 달 — 지금 시즌 · 상시 · 모르는 시즌 · 지금 시즌을 모름이면 '' */
+    r.back = A.offSeasonMonth('autumn', 'winter') === '9월' && A.offSeasonMonth('winter', 'spring') === '12월'
+      && A.offSeasonMonth('autumn', 'autumn') === '' && A.offSeasonMonth('', 'winter') === '' && A.offSeasonMonth(undefined, 'winter') === ''
+      && A.offSeasonMonth('halloween', 'winter') === '' && A.offSeasonMonth('autumn', null) === '' && A.offSeasonMonth('autumn', 'xmas') === '';
+    /* «컴플리트» 글 — 이번 시즌 이름 · 티켓 보관 · 덜 모은 다른 시즌(시즌 순서 · 겹침 없이 · 지금 시즌 · 상시 · 모르는 시즌은 빼고) */
+    const c0 = A.seasonCompleteText('winter', []), c1 = A.seasonCompleteText('winter', ['summer', 'autumn', 'winter', '', 'halloween', 'autumn']);
+    r.complete = c0 === '이번 시즌(❄ 겨울) 가챠는 컴플리트예요.\n티켓은 그대로 보관돼요. 다음 시즌에 쓸 수 있어요.'
+      && c1 === c0 + '\n덜 모은 파츠는 그 시즌에 다시 나와요 — 🌊 여름(6월) · 🍂 가을(9월)'
+      && A.seasonCompleteText('winter', null) === c0
+      && A.seasonCompleteText(null, ['autumn']) === '지금 나오는 가챠는 컴플리트예요.\n티켓은 그대로 보관돼요. 다음 시즌에 쓸 수 있어요.';
   } catch (e) { r.err = String(e && e.stack || e).split('\n').slice(0, 2).join(' / '); }
   return r;
 }
@@ -72,6 +82,8 @@ chk(R.pct, '막대 — 반올림 · 0 · 100 끝에서 멈춤 · 전부 0 이면
 chk(R.pages && R.pageOf, '쪽 — 쪽 수(0개도 1쪽) · 쪽 번호 바로잡기 · 그 파츠가 있는 쪽(없으면 -1)');
 chk(R.shared, '쪽 수 · 쪽 번호 바로잡기는 공용(shared/paging.js)을 그대로 내놓는다 — 여기서 다시 쓰지 않음');
 chk(R.pure, '받은 값을 고치지 않는다(정렬은 새 배열)');
+chk(R.back, '★ 시즌 밖 파츠가 다시 나오는 달 — 지금 시즌 · 상시 · 모르는 시즌 · 지금 시즌을 모르면 말하지 않음');
+chk(R.complete, '★ «컴플리트» 글 — «이번 시즌(❄ 겨울)» 한정 · 덜 모은 다른 시즌은 «그 시즌에 다시 나와요»(시즌 순서 · 겹침 없음) · 시즌을 모르면 시즌 이름 · 다른 시즌을 말하지 않음');
 say('── 2. mutation test');
 const BREAKS = [
   ['MOD', '    if(!list.length) return;\n', '', '파츠 없는 도감도 줄로', 'keys'],
@@ -82,6 +94,12 @@ const BREAKS = [
   ['MOD', 'Math.max(0, Math.min(100, Math.round((owned | 0) * 100 / total)))', 'Math.round(owned * 100 / total)', '막대가 100 을 넘음', 'pct'],
   ['MOD', 'const pageCount = paging.pageCount;', 'function pageCount(n, size){ return Math.ceil(n / size); }', '쪽 수를 여기서 다시 씀(0개면 0쪽)', 'shared'],
   ['MOD', 'const clampPage = paging.clampPage;', 'function clampPage(page, n, size){ return page | 0; }', '쪽 번호 바로잡기를 여기서 다시 씀', 'pages'],
+  ['MOD', '|| partSeason === seasonNow) return', ') return', '지금 시즌 파츠에도 «n월에 돌아옴»', 'back'],
+  ['MOD', '|| !isAlbumKey(seasonNow) ||', '||', '지금 시즌을 모르는데 «n월에 돌아옴»', 'back'],
+  ['MOD', "if(!partSeason || !isAlbumKey(partSeason) ||", "if(", '상시 · 모르는 시즌에도 달을 말함', 'back'],
+  ['MOD', "(label ? '이번 시즌(' + label + ') 가챠는 컴플리트예요.' : '지금 나오는 가챠는 컴플리트예요.')", "'이번 시즌 컴플리트예요.'", '★ «컴플리트» 가 어느 시즌인지 말하지 않음(옛 글)', 'complete'],
+  ['MOD', "(later.length ? '\\n덜 모은 파츠는", "(false ? '\\n덜 모은 파츠는", '★ 덜 모은 다른 시즌을 말하지 않음', 'complete'],
+  ['MOD', 'ALBUM_KEYS.filter(k => offSeasonMonth(k, seasonNow) && (laterSeasons || []).includes(k))', '(laterSeasons || [])', '덜 모은 시즌을 거르지 않음(지금 시즌 · 겹침 · 모르는 시즌)', 'complete'],
   ['MOD', 'const ALBUM_KEYS = Object.freeze(', 'const ALBUM_KEYS = (', '도감 목록을 바꿀 수 있음', 'consts'],
 ];
 const missed = [];
