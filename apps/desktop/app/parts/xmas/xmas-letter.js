@@ -112,16 +112,17 @@ function createXmasLetter(deps){
   function renderWrite(){
     $('xmasLwCnt').textContent = letters.length + '/' + rules.LETTER_MAX;
     $('xmasLwDday').textContent = ddayText();
+    /* 고치는 편지의 줄은 편지지가 대신한다 — 줄 · 편지지가 같이 서면 런처 창(380×680) 높이를 넘어 아래 단추가 잘린다 */
     const ret = $('xmasLwRet'); ret.textContent = '';
-    returned.forEach(r => ret.appendChild(item('반송됨 · ' + firstLine(r.text), '사유: ' + r.why + ' · 고쳐서 다시 써 주세요', [
+    returned.filter(r => !(editing && editing.retLid === r.lid)).forEach(r => ret.appendChild(item('반송됨 · ' + firstLine(r.text), '사유: ' + r.why + ' · 고쳐서 다시 써 주세요', [
       ['다시 쓰기', () => edit({ lid: null, retLid: r.lid, text: r.text, song: r.song })],
       ['지우기', () => dismiss(r.lid)],
     ])));
     const list = $('xmasLwList'); list.textContent = '';
-    letters.forEach((l, i) => list.appendChild(item((letters.length > 1 ? (i + 1) + '번째 편지' : '맡긴 편지') + ' · ' + firstLine(l.text), '', [
+    letters.forEach((l, i) => { if (!(editing && editing.lid === l.lid)) list.appendChild(item((letters.length > 1 ? (i + 1) + '번째 편지' : '맡긴 편지') + ' · ' + firstLine(l.text), '', [
       ['수정', () => edit({ lid: l.lid, retLid: null, text: l.text, song: l.song })],
       ['삭제', () => askDelete(l.lid)],
-    ])));
+    ])); });
     const full = letters.length >= rules.LETTER_MAX;
     if (!editing && !letters.length && !returned.length){
       editing = { lid: null, retLid: null, fresh: true };   // 처음엔 바로 편지지를 편다
