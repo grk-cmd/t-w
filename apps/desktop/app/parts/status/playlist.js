@@ -937,6 +937,7 @@ function _plRender(){
   if(volIn) volIn.title = '음량 ' + _plVol + '%';
   const playBtn = document.getElementById('myPlPlay');
   if(playBtn) playBtn.classList.toggle('playing', _plPlaying && _plNow >= 0);
+  _plSyncQuickBtn();
   /* 🎵 곡 제목 흐르기 판정은 다음 프레임으로 미룬다 — 이 함수는 팝업이 아직 .hidden 인 상태에서도
      불리는데(열기 토글이 _plRender를 먼저 부른다), 숨어 있는 동안 폭은 0이라 지금 재면 항상
      '넘치지 않음'으로 나온다. 다음 프레임엔 .hidden 이 벗겨져 있어 실제 폭으로 잴 수 있다. */
@@ -1801,11 +1802,30 @@ function _plApplyVolSoon(){
   [120, 300, 600, 1000, 1600, 2400].forEach(ms => _plVolReT.push(setTimeout(_plApplyVol, ms)));
 }
 
+/* 🎵 칩 줄 바로가기 — 플레이리스트가 소리를 내는 동안만 보인다(일시정지 · 멈춤 · 다른 주인이 창을 가져가면 숨김).
+   같이 듣기 · 마이홈 BGM 은 띄우지 않는다 — 그때는 _plNow 가 -1 이다. 마우스를 올리면 지금 곡 제목 */
+function _plSyncQuickBtn(){
+  const q = document.getElementById('myPlQuickBtn');
+  if(!q) return;
+  const on = _plPlaying && _plNow >= 0;
+  q.style.display = on ? 'inline-flex' : 'none';
+  const it = on ? _plNowItems()[_plNow] : null;
+  q.title = it ? '🎵 ' + (it.title || it.url || it.id) : '플레이리스트';
+}
+
 (function bindMyPlaylist(){
   const btn = document.getElementById('myPlBtn'), box = document.getElementById('myPlaylistBox');
   if(!btn || !box) return;
   _plLoad();
-  btn.addEventListener('click', e=>{
+  /* 🎵 칩 줄 바로가기 — 창 열기만(열려 있으면 맨 앞으로). 닫기는 창의 ✕ · ESC · ▾ 메뉴의 [🎵 플레이리스트] */
+  const quick = document.getElementById('myPlQuickBtn');
+  if(quick) quick.addEventListener('click', e=>{
+    e.stopPropagation();
+    if(box.classList.contains('hidden')) openOrClose(e);
+    else bringWinToFront('myStatusChip');
+  });
+  btn.addEventListener('click', openOrClose);
+  function openOrClose(e){
     e.stopPropagation();
     const willOpen = box.classList.contains('hidden');
     // 👤 내 사진·레벨은 창을 처음 열 때 한 번만 읽는다(마이홈을 안 열어본 세션에도 소개칸이 채워지게)
@@ -1817,7 +1837,7 @@ function _plApplyVolSoon(){
     //   (칩째 올린다 — bringWinToFront 주석 참고)
     if(willOpen) bringWinToFront('myStatusChip');
     if(willOpen) _repositionOpenChipPopups();   // 첫 프레임 위치 즉시 계산(깜빡임 방지). 옮겨둔 자리가 있으면 그쪽을 씀
-  });
+  }
   const head = document.getElementById('myPlHead');
   if(head){
     head.addEventListener('pointerdown', _plHeadPointerDown);

@@ -81,7 +81,7 @@ function mkEl(tag, env){
 }
 const IDS = ['myPlBtn', 'myPlaylistBox', 'myPlHead', 'myPlTitle', 'myPlClose', 'myPlMin', 'myPlList', 'myPlCount', 'myPlAdd', 'myPlBack', 'myPlSetBar', 'myPlSetBtn',
   'myPlSetNm', 'myPlSetPick', 'myPlFriendPick', 'myPlPeek', 'myPlPrivWrap', 'myPlPriv', 'myPlPlay', 'myPlStop', 'myPlNext', 'myPlLoop', 'myPlVol', 'myPlProfile',
-  'myPlNick', 'myPlLv', 'myPlAva', 'myPlHeadAva', 'myPlPubWrap', 'myPlPub', 'myPlHint', 'myPlBioView', 'myPlBioEdit', 'myPlNow'];
+  'myPlNick', 'myPlLv', 'myPlAva', 'myPlHeadAva', 'myPlPubWrap', 'myPlPub', 'myPlHint', 'myPlBioView', 'myPlBioEdit', 'myPlNow', 'myPlQuickBtn'];
 function mkEnv(o){
   o = o || {};
   const env = { likes: [], acctReads: [], refreshed: [], onRefresh: null, t: 1000000, timers: [], tid: 0, calls: [], toasts: [], store: new Map(Object.entries(o.store || {})), esc: [], prompts: (o.prompts || []).slice(),
@@ -351,6 +351,30 @@ async function behave(src){
     chk(m.state().now === -1 && e.toasts[0] === '이 기능은 앱을 재시작한 후에 사용할 수 있어요', 'companion 이 없으면(옛 preload) 재생하지 않고 알린다');
   }
 
+  say('── 4-1. 🎵 캐릭터 버튼 줄 바로가기 — 소리 날 때만');
+  {
+    const e = E({ store: { 'tw.playlistSets': setsOf(songs(3)) } }); const m = await e.mk();
+    const q = e.byId.myPlQuickBtn, box = e.byId.myPlaylistBox;
+    chk(q.style.display !== 'inline-flex', '재생 전 — [🎵] 숨김');
+    m.playFrom(1);
+    const it = songs(3)[1];
+    chk(q.style.display === 'inline-flex' && q.title === '🎵 ' + (it.title || it.url || it.id), '  재생 중 — [🎵] 보임 · 툴팁에 지금 곡');
+    chk(box.classList.contains('hidden'), '  (창은 아직 닫혀 있다)');
+    const f0 = e.front.length;
+    q.fire('click');
+    chk(!box.classList.contains('hidden') && e.front.length > f0, '  누르면 창이 열린다');
+    const f1 = e.front.length;
+    q.fire('click');
+    chk(!box.classList.contains('hidden') && e.front.length > f1, '  열린 채 누르면 닫지 않고 맨 앞으로');
+    e.byId.myPlPlay.fire('click');
+    chk(!m.state().playing && q.style.display === 'none', '  ▐▐ 일시정지 — [🎵] 사라짐');
+    e.byId.myPlPlay.fire('click');
+    chk(q.style.display === 'inline-flex', '  ▶ 이어서 — 다시 보임');
+    e.cb.mode('home');
+    chk(q.style.display === 'none', '  창 소유권이 마이홈 BGM 으로 — 사라짐(플레이리스트만)');
+    m.playFrom(0); e.byId.myPlStop.fire('click');
+    chk(q.style.display === 'none', '  ■ 멈춤 — 사라짐');
+  }
   say('── 4-2. 🔒 프리셋 나만 보기(서버가 잠금을 알 때만)');
   {
     const srv2 = (extra) => Object.assign({ sets: [{ name: '메인', items: songs(2) }, { name: 'b', items: songs(1, 'b') }, { name: '', items: [] }], bio: '', homePublic: false, private: false }, extra || {});
@@ -996,6 +1020,9 @@ async function runAll(PL){
 
   say('── 9. mutation test');
   const BREAKS = [
+    ['PL', "  const on = _plPlaying && _plNow >= 0;\n  q.style.display", "  const on = _plNow >= 0;\n  q.style.display", '[🎵] 가 일시정지에도 남음'],
+    ['PL', "  _plSyncQuickBtn();\n", "", '[🎵] 가 재생 상태를 안 따라감'],
+    ['PL', "    if(box.classList.contains('hidden')) openOrClose(e);\n    else bringWinToFront('myStatusChip');", "    openOrClose(e);", '열린 창에서 [🎵] 를 누르면 창이 닫힘'],
     ['PL', "  const n = star ? star.lv : parseInt(lv, 10);\n  if(!star && !(n >= 1)){", "  const n = star ? star.lv : Math.max(1, parseInt(lv, 10) || 1);\n  if(lv == null && !star){", '잘못된 레벨(0 · 글자)을 Lv.1 배지로(옛 `|| 1`)'],
     ['PL', "  if(notice){   // 못 받음 · 받는 중", "  if(false){   // 못 받음 · 받는 중", '못 받은 친구 목록을 «아직 친구가 없어요» · 옛 목록으로 그림'],
     ['PL', "? s.items.filter(x => x && x.id).slice(0, PL_MAX).map(", "? s.items.filter(x => x && x.id).map(", '관문이 20곡으로 안 깎음'],
