@@ -63,6 +63,7 @@
 | `E-ACC-04` | 이 PC를 등록하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요 | `account/device-register.js` — 켤 때 · [이 PC 다시 등록] 의 이 PC 등록(`POST /v2/me/devices`)이 «등록 PC 가 다 참» 밖의 까닭으로 실패 |
 | `E-ACC-08` | 로그아웃하는 중에 문제가 있었어요. 앱이 다시 켜진 뒤 이상하면 한 번 더 로그아웃해 주세요 | `account/account.js` — `_wipeAccountLocal`(로그아웃 · 이 PC 에서 계정이 바뀜(`_enterAccount`) · 가입 화면(`license-gate.js`) · 탈퇴)이 메모리를 비우는 칸(가챠 · 옷장 · 플레이리스트 · 일정 · 마이홈 · 책장 · 선물함 · 말랑이 · 버그 제보 등) 중 던진 것이 있음 · 나머지 칸은 비움 · 기록에 칸 이름 · 까닭 |
 | `E-ACC-09` | 캐릭터가 다 저장됐는지 확인하지 못했어요. 잠시 뒤 다시 로그아웃해 주세요 | `account/account.js` — 로그아웃 검문(`_acctPreflight`)에서 옷장 `unsavedCount` 가 던짐 · 0 으로 치지 않고 «확인하지 못했어요»(unknown) 로 막음 — 두 번째 누름(강제)으로만 나간다 |
+| `E-ACC-10` | 구글 창을 열지 못했어요. 잠시 뒤 다시 해 주세요 | `account/google-confirm.js` — 구글 연결 · 바꾸기 · 가입 뒤 [구글도 연결하기] 의 구글 창(`signInWithGoogle` — main IPC)이 던짐 · 결과에 `notified` 를 실어 부르는 쪽(`account.js` · `license-gate.js`)이 문구를 또 띄우지 않음 |
 | `E-FR-06` | 친구 신청을 보내지 못했어요 | `myhome/friend-req-btn.js` — 남의 마이홈 [친구 신청] › [신청하기] |
 | `E-FR-07` | 보낸 친구 요청을 확인하지 못해 보내지 않았어요. 잠시 뒤 다시 해 주세요 | `myhome/seat-friend-req.js` — 좌석 우클릭 친구 신청 › 보낸 요청이 열려 있나(isFriendRequestAlive — GET 보낸 요청) 읽기 실패 · 빈 사유로 다시 보내면 마이홈에서 적은 사유가 지워지므로 보내지 않음 |
 | `E-FR-08` | 즐겨찾기를 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요 | `myhome/friends-sub.js` — 마이홈 친구 목록 ☆ · ⭐ 누르기(`PUT /v2/me/friends/favorite`) 실패 |
@@ -78,6 +79,7 @@
 | `E-MH-27` | 책장을 저장하지 못했어요. 책을 한 번 더 고치면 다시 올려요 | `myhome/bookshelf-store.js` — 책장 저장(`PUT bookshelf`) 실패(이어지는 동안 한 번만 · 다음 고침 · 로그아웃 올리기가 한 번 다시 보냄) |
 | `E-MH-28` | 프리셋에 담지 못했어요 | `myhome/myhome-store.js` — 👑 프리셋 한 칸 저장(`PUT /v2/me/myhome/presets/{i}`) 실패(MYHOME_INVALID_IMAGE_URL · MYHOME_INVALID_IMAGE 포함 · PREMIUM_REQUIRED 는 공통 E-NET-03 · 409 는 받은 값 + 알림) |
 | `E-MH-29` | 프리셋으로 바꾸지 못했어요 | `myhome/myhome-store.js` — 👑 프리셋 적용(`POST /v2/me/myhome/presets/{i}/apply`) 실패 · 앞 저장이 실패해 못 보낸 고침이 남아 적용하지 않음(MYHOME_PRESET_EMPTY 포함 · PREMIUM_REQUIRED 는 공통 E-NET-03) |
+| `E-MH-30` | 마이홈을 닫으며 저장하지 못했어요. 마이홈을 다시 열어 확인해 주세요 | `launcher/app-mode.js` — 런처로 돌아가며 열린 마이홈을 닫을 때 `commitMyHomePage` 가 던짐(`flush` 는 기다리지 않아 여기서 안 잡힘 — 서버 쓰기 실패는 store 안 `E-MH-22`) |
 | `E-MH-08` | 우편을 불러오지 못했어요. 우편함의 «다시 시도» 를 눌러 주세요 | `myhome/mail-feed.js` — 내 우편 받기 실패(`fetchMail` 던짐 — 알림함을 열 때 · «다시 시도» 를 누를 때(연 · 누른 받기에서만) · 이어지는 동안 한 번만 알림) |
 | `E-MH-09` | 소식을 불러오지 못했어요. 우편함의 «다시 시도» 를 눌러 주세요 | `launcher/notice-feed.js` — 공지 한 판(소식 · 업데이트 공지 · 배너) 받기 실패(`fetchBoard` 던짐 — 알림함을 열 때 · «다시 시도» 를 누를 때(연 · 누른 받기에서만) · 이어지는 동안 한 번만 알림) |
 | `E-MH-10` | 우편을 읽음으로 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요 | `myhome/mail-feed.js` — 읽음 · 모두 읽음 서버 쓰기 실패(`markRead` · `markAllRead` failed — 계정이 바뀌는 중(`stale`)은 조용히 버림) |
@@ -102,6 +104,8 @@
 | `E-ROOM-08` | 방에 들어가지 못했어요. 잠시 후 다시 눌러 주세요 | `room/room-entry.js` — 입장 판정이 아닌 실패(unavailable · timeout · off · 모르는 code) · 시크릿룸 입장 때 내 방인지 읽기 실패(손님으로 들어가지 않고 멈춤) |
 | `E-ROOM-09` | 초대를 보내지 못했어요. 잠시 후 다시 눌러 주세요 | `room/room-invite-ui.js` — 초대 보내기 실패(친구 아님 같은 까닭 있는 거절은 안내 문구) |
 | `E-ROOM-10` | 서버 연결이 끊겨 방에서 나왔어요. 다시 들어와 주세요 | `room/room-entry.js` — 방 안에서 90초 넘게 못 붙어 방을 놓음(onLost unreachable) |
+| `E-ROOM-11` | 지금 방에서 제대로 나가지 못했어요. 이상하면 앱을 다시 켜 주세요 | `room/room-invite-ui.js` · `room/friend-visit.js` — 방 초대 수락 · 친구 방 놀러 가기 전 `doLeaveRoom` 이 던짐(새 방에 들어가지 않고 멈춤 — 초대는 남겨 다시 누를 수 있음) · `account/device-lost.js` — 이 PC 연결이 끊겨 방 나가기(`NAV.LEAVE_ROOM`)가 던짐 |
+| `E-ROOM-12` | 내 캐릭터 그림을 올리지 못했어요. 같은 방 친구에게 그림이 안 보일 수 있어요 | `room/room-sync.js` — `ensureRoomFaceUrls`(방 입장 · 캐릭터 바뀜)의 얼굴 · 동물 그림 올리기가 던짐 · 이어지는 실패는 다시 올라갈 때까지 한 번만 |
 | `E-CHAT-01` | 대화를 보내지 못했어요. 다시 보내 주세요 | `chat/chat-ui.js · room/dice-games.js · room/tricks.js` — chatSay 실패(거절 까닭이 있는 것은 안내 문구) |
 | `E-CHAT-02` | 지난 대화를 불러오지 못했어요 | `chat/chat-rt.js subscribeSince` — 지난 기록 GET 실패(대화창을 열 때 · 방 안 다시 연결 때만 알림 · 안 읽은 수 구독 실패는 방마다 한 번) |
 | `E-CHAT-03` | 대화 기록을 지우지 못했어요 | `chat/chat-prefs.js` — 방장 [지우기] 실패 |
@@ -134,6 +138,10 @@
 | `E-CHAR-25` | 저장한 아이템 일부를 불러오지 못했어요 | `app.js loadSavedItemsIntoSession` — 확인 뒤 계정 몫 아이템 GLB 등록 실패(깨진 것만 빠지고 나머지는 등록) |
 | `E-CHAR-26` | 카탈로그(파츠 · 책상 · 아이템)를 받지 못했어요. 목록이 비어 보일 수 있어요 | `character/catalog-api.js` — 서버 한 벌 `GET /v2/catalog` 받기 실패(닿지 못함 · 길 없음 · 모양이 다름 — Firebase 로 물러나지 않음 · 다음 알림 · 연결 복구 때 다시 받음) |
 | `E-CHAR-27` | 서버가 이 캐릭터 모양을 받지 않아 저장하지 못했어요. 계속되면 제보해 주세요 | `character/closet.js` — 서버 def 검사에 걸림(`AVATAR_DEF_INVALID`) · 서버가 걸린 칸을 `items` 로 주면 오류 기록(tw-error.log)에 · 이어지는 같은 실패는 한 번만 · 혼자 다시 보내지 않음 |
+| `E-CHAR-28` | 파츠에 그린 그림을 저장하지 못했어요. 다시 그려 주세요 | `character/wardrobe.js` — 꾸미기 창을 닫으며 그리기 모드를 끝낼 때(`exitWdPicMode(true)`)가 던짐 · 나머지 꾸민 것은 저장 |
+| `E-CHAR-29` | 캐릭터 변경을 저장하지 못했어요. 앱을 다시 켜면 이전 모습으로 돌아갈 수 있어요 | `character/gacha.js` — 미보유 가챠 파츠를 벗긴 뒤 `saveSlots` 가 던짐 |
+| `E-CHAR-30` | 3D 모델 일부(책상 · 아이템 · 커미션 몸)를 불러오지 못했어요. 안 보이는 것이 있을 수 있어요 | `character/desk-visual.js` · `character/char-apply.js`(좌석 책상 · 코드 아이템) · `character/wardrobe.js`(꾸미기 미리보기 커미션 몸) · `creator/creator-open.js`(생성기 책상 · 아이템) · `launcher/launcher-preview.js`(런처 미리보기 책상 · 아이템) — 받은 GLB 를 풀다 던짐(`parseGlbFull` · `parseGlbBytes` · `getCommissionScene`). 카탈로그 GLB 받기(`resolveCatalogGlb`) 실패는 던지지 않고 `null` 이라 좌석은 번호 없이 기본 책상 — 만들기 창만 받기가 실패해 비어 있는 GLB 를 이어서 풀다 던질 때 뜬다. 만들기 창 밖은 자산마다 한 번 — app.js 의 인스턴스 하나(`shared/fail-once.js`)를 같이 써서 화면이 달라도 같은 자산이면 그 자산이 풀릴 때까지 다시 안 뜬다 · 만들기 창은 창을 열 때마다 한 번 |
+| `E-CHAR-31` | 캐릭터 그림을 내 저장 공간으로 옮기지 못해 저장하지 못했어요. 인터넷을 확인해 주세요 | `character/closet.js` — 저장 직전 def 안의 남의 경로(`users/{다른 코드}/` — 불러온 캐릭터 코드 · 예전 코드) 그림 · GLB 를 내 경로로 다시 올리지 못함(`slot-codec.js` `_ownDefUrls` · `PIC_REHOST` — 받기 · 올리기 실패 · 이 앱 버킷의 받기 주소가 아님) · 이어지는 같은 실패는 한 번만 · 남의 그림을 빼고 보내지 않음 |
 | `E-PL-01` | 플레이리스트를 저장하지 못했어요. 고치거나 창을 다시 열면 다시 올려요 | `status/playlist.js` — 내 목록 서버 저장 실패(`_plPublishNow` · `saveMine` failed — 이어지는 동안 한 번만 알림 · 혼자 다시 올리지 않음 — 다음 고침 · 창 열기 · 끌 때 · 로그아웃 때 한 번) |
 | `E-PL-02` | 파도타기는 인터넷 연결이 필요해요 | `status/playlist.js` — 🌊 파도타기 무작위 · 친구 지목에서 목록을 못 불러옴(`_plPeek` · `_plPeekFriend` — `fetchRandom` · `fetchOf` 던짐) |
 | `E-PL-03` | 명함을 못 받았어요. 이름 · 사진이 비어 보일 수 있어요 | `status/playlist.js` — 명함(`fetchPlaylistCard` · 서버 사본) 받기 실패(내 명함 첫 읽기 · 파도타기로 건너간 순간 — Firebase 로 물러나지 않음) |

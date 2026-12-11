@@ -12,6 +12,7 @@ const SRC = read('creator/creator-open.js');
 if(!SRC){ say('  ? 원본 못 찾음 — creator-open.js'); process.exit(2); }
 function anything(){ const f = function(){ return p; }; const p = new Proxy(f, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : p), apply: () => p, set: () => true, construct: () => p }); return p; }
 function mkEl(id, log){ const cl = new Set(); return { id, style: {}, dataset: {}, textContent: '', value: '', children: [], classList: { add: (c) => cl.add(c), remove: (c) => { cl.delete(c); log.push('rm:' + id + ':' + c); }, contains: (c) => cl.has(c), toggle: (c, on) => { on ? cl.add(c) : cl.delete(c); } } }; }
+let pendingGlb = Promise.resolve();
 function build(src, o){
   o = o || {};
   const log = [], els = {}; const any = anything();
@@ -20,7 +21,7 @@ function build(src, o){
   const doc = { getElementById: el };
   const st = { mode: null, open: false, preview: o.preview !== false, curSlot: o.curSlot || 0, route: o.route || null };
   const faceCtx = { clearRect(){ log.push('clear:face'); }, drawImage(){} }, blinkCtx = { clearRect(){ log.push('clear:blink'); }, drawImage(){} };
-  const crState = { cXform: null, cBase: null, cDesk: null, crStep: 1, skinIndex: 0 };
+  const crState = { cXform: null, cBase: o.base ? {} : null, cDesk: o.base ? { userData: {} } : null, crStep: 1, skinIndex: 0 };
   const deps = new Proxy({}, { get: (t, k) => (k in t ? t[k] : any) });
   const mix = (obj) => new Proxy(obj, { get: (t, k) => (k in t ? t[k] : any) });
   Object.assign(deps, { creatorPrevMod: mix({ ensureCreatorPreview: () => { log.push('ensure'); return st.preview; }, crFlatView: null, updateCreatorLights: () => log.push('lights'), applyCreatorXform(){}, clearCreatorItems(){}, clearCreatorParts(){} }),
@@ -30,7 +31,8 @@ function build(src, o){
     slots: o.slots || [null, { face: {}, blink: {}, top: '#111', bot: '#222' }], curSlot: () => st.curSlot, CHAR_SLOT_MAX: 5, clampCharY: (v) => v, clampDeskScale: (v) => v, DESK_SCALE_DEFAULT: 0.175,
     _syncCrColorSwatches: () => log.push('swatches'), setCustomItems(){}, acctStateMod: { licenseAssetBlocked: (m) => !!(m && m.licenseOnly && o.blocked) }, toast: (m) => log.push('toast:' + m),
     licenseGateMod: { refreshInviteBtn: () => log.push('invite') }, launcherPrevMod: () => ({ ensureLauncherPreview: () => log.push('ensureLauncher'), sizeLauncherPreview: () => log.push('sizeLauncher'), setLauncherChar: (d) => log.push('char:' + (d ? 'def' : 'none')) }),
-    launcherCtlMod: () => ({ closeGearMenu: () => log.push('ctl'), renderEmptyState: () => log.push('empty') }) }, o.deps || {});
+    launcherCtlMod: () => ({ closeGearMenu: () => log.push('ctl'), renderEmptyState: () => log.push('empty') }),
+    notifyError: (c) => log.push('err:' + c) }, o.deps || {});
   const g = { window: {}, document: doc, setTimeout, requestAnimationFrame: () => 0, module: undefined, console: { log(){}, warn(){}, error(){} } };
   const names = Object.keys(g);
   new Function(...names, src)(...names.map(n => g[n]));
@@ -59,6 +61,22 @@ say('§1 openCreator');
   b.mod.openCreator({ kind: 'slot', edit: true, slot: 0 });
   chk(b.log.includes('reopenAnimal:face') && !b.log.includes('clear:face') && b.st.open === false, '동물 편집은 동물 생성기(모양부터)로 돌려보내고 여기서는 더 안 한다');
 }
+say('§1-2 책상 · 아이템 GLB 실패 — 이번 열기에서 번호 한 번');
+const glbFailCount = async (src) => {
+  const bad = { parseGlbBytes: async () => { throw new Error('bad'); }, parseGlbFull: async () => { throw new Error('bad'); } };
+  const def = { face: {}, blink: {}, deskGlb: 'D', customItems: { a: { name: 'a', glb: 'A' }, b: { name: 'b', glb: 'B' } } };
+  const b = build(src, { base: true, slots: [def], deps: { assetCodeMod: () => bad, b64ToBuf: (x) => x } });
+  b.mod.openCreator({ kind: 'slot', edit: true, slot: 0 });
+  await new Promise(r => setTimeout(r, 10));
+  return b.log.filter(l => l === 'err:E-CHAR-30').length;
+};
+pendingGlb = (async () => {
+  chk((await glbFailCount(SRC)) === 1, '★ 책상 GLB + 아이템 둘이 한꺼번에 못 풀려도 E-CHAR-30 은 한 번(창 하나)');
+  const m0 = SRC.replace("const glbFail = (e)=>{ if(glbNoted) return; glbNoted = true; notifyError('E-CHAR-30', e); };", "const glbFail = (e)=>{ notifyError('E-CHAR-30', e); };");
+  chk(m0 !== SRC && (await glbFailCount(m0)) === 3, '  mutation test — 한 번 깃발을 빼면 세 번 떠서 빨강');
+  const m1 = SRC.replace("const glbFail = (e)=>{ if(glbNoted) return; glbNoted = true; notifyError('E-CHAR-30', e); };", "const glbFail = (e)=>{};");
+  chk(m1 !== SRC && (await glbFailCount(m1)) === 0, '  mutation test — 번호를 안 부르면 0 번이라 빨강');
+})();
 say('§2 renderLauncher');
 {
   let b = build(SRC, { slots: [null, null], curSlot: 1 }); b.mod.renderLauncher();
@@ -80,4 +98,4 @@ say('§4 mutation test');
   const m4 = brk("  launcherCtlMod().renderEmptyState();\n", "");
   chk(!!m4 && (() => { const b = build(m4, { slots: [null], curSlot: 0 }); b.mod.renderLauncher(); return !b.log.includes('empty'); })(), '빈 칸 안내 다시 그리기를 빼면 빨강');
 }
-say(''); say((fail ? '✗' : '✓') + ' 통과 ' + pass + ' · 실패 ' + fail); process.exit(fail ? 1 : 0);
+pendingGlb.then(() => { say(''); say((fail ? '✗' : '✓') + ' 통과 ' + pass + ' · 실패 ' + fail); process.exit(fail ? 1 : 0); });
