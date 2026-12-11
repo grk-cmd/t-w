@@ -19,7 +19,7 @@ const MOD = ["status-chip.js","parts/status/status-chip.js","app/parts/status/st
 if(!MOD){ say('  ? 원본 못 찾음 — status-chip.js'); process.exit(2); }
 
 const FN_DEPS = ["_charProjSane","_closeChipPopups","_lowestDanceReq","lockedToast","levelUnknown","tellLevelUnknown","_seatHidden","_pickUnlockedDance","_premiumOn","premiumBlocked","_rollRoulette","backToLauncher","measureBodyBox","saveCustomStatusConf","setUserStatus","startMyDance","toast"];
-const VAL_DEPS = ["CUSTOM_STATUS_MAXLEN","_CHIP_POPUPS","camera","clickPolicy","renderer","rideBenchMod","seats"];
+const VAL_DEPS = ["CUSTOM_STATUS_MAXLEN","_CHIP_POPUPS","camera","chipSide","clickPolicy","renderer","rideBenchMod","seats"];
 const GET_DEPS = ["settingsPanel","Presence","_charBadWhy","_charBoundsLatest","_danceCmdCooldownAt","_moveModeJustToggled","_officeHidden","chatUiMod","customStatusConf","moveMode","userStatus"];
 const SET_DEPS = ["_charBadWhy","_charBoundsLatest","_danceCmdCooldownAt","_moveModeJustToggled","moveMode"];
 const EXPORTS = ["_positionCascade","_positionInputBelowChar","_repositionOpenChipPopups","_tabHintTimer","setTabHintTimer","_wpTmp3","hexToRgba","otherSeatRegions","otherSeatCircles","setSeatDeskEmoji","uiIconEl","updateMyStatusChipPosition"];   // otherSeatCircles — 🖊️ 남의 좌석 원(동작은 sim-pen-forward.js)
@@ -142,21 +142,32 @@ for(const [name, fm, fa, fh] of breaks){
 say('── 4. 칩 크기는 한 번만 잰다');
 /* 칩 getBoundingClientRect 를 센다 — 나머지는 아무거나 받아 주는 가짜. 크기 읽기는 라벨을 적은 뒤라 첫 읽기가 강제 레이아웃이고,
    그 뒤로 쓰기가 없으니 두 번째 읽기는 같은 값을 다시 가져올 뿐이다 */
-function chipRectReads(src){
+const SIDE_SRC = ["chip-side.js","parts/shared/chip-side.js","app/parts/shared/chip-side.js"].map(read).find(Boolean);
+const loadSide = () => { const w = {}; new Function('window', 'module', SIDE_SRC)(w, undefined); return w.TwChipSide; };
+function chipRectReads(src, mode, times){
   const any = anything();
   let n = 0;
-  const chip = { style: {}, classList: { contains: () => false, toggle: () => {} }, getBoundingClientRect(){ n++; return { left: 0, top: 0, right: 28, bottom: 98, width: 28, height: 98 }; } };
+  const cls = new Set();
+  const chip = { style: {}, classList: { contains: (c) => cls.has(c), toggle: (c, f) => { f ? cls.add(c) : cls.delete(c); } }, getBoundingClientRect(){ n++; return { left: 0, top: 0, right: 28, bottom: 98, width: 28, height: 98 }; } };
   const doc = new Proxy({}, { get: (t, k) => k === 'getElementById' ? (id => id === 'myStatusChip' ? chip : null) : any });
-  const mod = build(src, doc, { moveMode: () => false, _officeHidden: () => false, _charBadWhy: () => null });
-  mod.updateMyStatusChipPosition();
-  return { n, left: chip.style.left, top: chip.style.top };
+  const side = loadSide().createChipSide({ storage: null });
+  side.set(mode || 'under');
+  const mod = build(src, doc, { moveMode: () => false, _officeHidden: () => false, _charBadWhy: () => null, chipSide: side });
+  const ns = [];
+  for(let i = 0; i < (times || 1); i++){ const n0 = n; mod.updateMyStatusChipPosition(); ns.push(n - n0); }
+  return { n, ns, left: chip.style.left, top: chip.style.top, right: cls.has('side-right') };
 }
 {
   const r = chipRectReads(MOD);
   chk(r.n === 1 && r.left !== undefined, '★ 칩 자리 한 번에 칩 크기 읽기 ' + r.n + '번 · 자리는 적었다(left ' + r.left + ')');
-  const broken = MOD.replace('const chipW = chipW0, chipH = chipH0;', 'const chipRect = chip.getBoundingClientRect();\n  const chipW = chipRect.width || chipW0, chipH = chipRect.height || chipH0;');
+  const broken = MOD.replace('let chipW = chipW0, chipH = chipH0;', 'const chipRect = chip.getBoundingClientRect();\n  let chipW = chipRect.width || chipW0, chipH = chipRect.height || chipH0;');
   const r2 = broken !== MOD ? chipRectReads(broken) : { n: 0 };
   chk(broken !== MOD && r2.n === 2, 'mutation test — 두 번 재던 옛 길이면 ' + r2.n + '번');
+  /* 📍 오른쪽(shared/chip-side.js) — 모양이 바뀐 프레임에만 한 번 더 재고, 그 뒤로는 다시 한 번 */
+  const r3 = chipRectReads(MOD, 'right', 2);
+  chk(r3.right && r3.ns.join() === '2,1', '오른쪽으로 바뀐 프레임만 두 번 · 다음 프레임은 한 번 — ' + r3.ns.join() + (r3.right ? '' : ' (side-right 없음)'));
+  const r4 = chipRectReads(MOD.replace('if(right !== _chipRight){', 'if(true){'), 'right', 2);
+  chk(r4.ns.join() === '2,2', 'mutation test — 매 프레임 다시 재면 ' + r4.ns.join());
 }
 say('── 4. ✨ 커스텀 상태 열기 — 라이선스를 모르면 «프리미엄 전용» 대신 «확인 중»(CLAUDE.md «모르는 값»)');
 /* 함수 하나(_openCustomStatusBox)를 떼어 가짜 deps 로 굴린다 — 프리미엄 갈래는 DOM 을 만지기 전에 끝난다 */

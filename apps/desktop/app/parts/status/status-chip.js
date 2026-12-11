@@ -53,6 +53,9 @@ const clickPolicy = deps.clickPolicy;   // 클릭 통과 판단 규칙(click-thr
 const setDanceCmdCooldownAt = deps.setDanceCmdCooldownAt;   // 쓰는 함수
 const setMoveModeJustToggled = deps.setMoveModeJustToggled;   // 쓰는 함수
 const setMoveMode = deps.setMoveMode;   // 쓰는 함수
+const chipSide = deps.chipSide;   // 📍 메뉴 버튼 자리 고른 값(shared/chip-side.js — 규칙 · 저장은 그쪽)
+let _chipRight = false;   // 지금 오른쪽에 놓였나(auto 되돌아오기 여유 판정에 쓴다)
+let _underH = 26;         // 이름표 아래(가로)일 때 잰 묶음 높이 — 오른쪽(세로)일 때는 못 재서 마지막 값
 function hexToRgba(hex,a){ const n=hex.replace('#',''); const r=parseInt(n.substr(0,2),16),g=parseInt(n.substr(2,2),16),b=parseInt(n.substr(4,2),16); return `rgba(${r},${g},${b},${a})`; }
 /* ── 세로 배열 A안 팝업 위치 계산 ──────────────────────────────────────
    상태·더보기 캐스케이드 메뉴는 세로 툴바 옆으로 튀어나옴. 툴바가 캐릭터 좌/우 어디에 있든
@@ -397,12 +400,29 @@ function updateMyStatusChipPosition(){
   let labelBottom = cyFeet;
   _labels.forEach(_r => { labelBottom = Math.max(labelBottom, _r.bottom); });
   const GAP = 6;
-  const px0 = cx - chipW0/2;          // 캐릭터 가운데
-  const py0 = labelBottom + GAP;      // 바 아래가 아니라 '이름표 아래'
-  // 화면 밖으로 나가지 않게 clamp — 위에서 잰 크기(chipRect0)를 쓴다. 그 뒤로 쓰기가 없어 다시 재도 같은 값이다.
-  const chipW = chipW0, chipH = chipH0;
-  const px=Math.max(8, Math.min(innerWidth-chipW-8, px0));
-  const py=Math.max(8, Math.min(innerHeight-chipH-8, py0));
+  /* 📍 자리 고르기(shared/chip-side.js) — 이름표 아래(가로) 또는 몸 오른쪽(세로).
+     auto 는 이름표 아래에 놓으면 창 아래 끝(작업표시줄 위)을 넘을 때만 오른쪽.
+     ⚠️ 높이는 묶음(#myChipGroup)으로 잰다 — 칩 전체는 열린 이모티콘 상자까지 들어가 판정이 흔들린다. */
+  const group = document.getElementById('myChipGroup');
+  if(!_chipRight && group){ const gh = group.getBoundingClientRect().height; if(gh) _underH = gh; }
+  const right = chipSide.wantRight({ mode: chipSide.mode(), underBottom: labelBottom + GAP + _underH, limit: innerHeight - chipSide.EDGE, wasRight: _chipRight });
+  let chipW = chipW0, chipH = chipH0;
+  if(right !== _chipRight){
+    _chipRight = right;
+    chip.classList.toggle('side-right', right);
+    const r1 = chip.getBoundingClientRect();   // 모양이 바뀐 프레임에만 다시 잰다
+    chipW = r1.width || chipW; chipH = r1.height || chipH;
+  }
+  let px, py;
+  if(right){
+    const halfPx = charPxH * (_m.halfW / _m.topY);   // 화면상 몸 반폭(키와 같은 비율)
+    const side = chipSide.placeSide({ bodyLeft: cx - halfPx, bodyRight: cx + halfPx, centerY: cy, chipW, chipH, viewW: innerWidth, viewH: innerHeight, gap: GAP });
+    px = side.left; py = side.top;
+  } else {
+    // 화면 밖으로 나가지 않게 clamp — 위에서 잰 크기(chipRect0)를 쓴다. 그 뒤로 쓰기가 없어 다시 재도 같은 값이다.
+    px = Math.max(8, Math.min(innerWidth-chipW-8, cx - chipW/2));   // 캐릭터 가운데
+    py = Math.max(8, Math.min(innerHeight-chipH-8, labelBottom + GAP));   // 바 아래가 아니라 '이름표 아래'
+  }
   // 캐릭터 위치(투영결과+오프셋)를 따라감 — "프로그램 이동"으로 캐릭터를 옮겨도 정확히 따라옴
   chip.style.left=px+'px';
   chip.style.right='auto';

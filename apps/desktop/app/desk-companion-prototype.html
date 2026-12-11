@@ -2427,6 +2427,10 @@
   #myChatBtn .cbTxt, #myDemojiBtn .cbTxt{font-size:11px;font-weight:bold;}
   /* 이웃 버튼끼리 테두리를 겹친다 */
   #myChipGroup > *+*{margin-left:-2px;}
+  /* 📍 캐릭터 오른쪽(shared/chip-side.js) — 세로로 쌓고 글자는 빼서 몸 옆 폭을 줄인다 */
+  #myStatusChip.side-right #myChipGroup{flex-direction:column;}
+  #myStatusChip.side-right #myChipGroup > *+*{margin-left:0;margin-top:-2px;}
+  #myStatusChip.side-right #myChatBtn .cbTxt, #myStatusChip.side-right #myDemojiBtn .cbTxt{display:none;}
 
   /* 🔔💬🫧 이모지 대신 들어가는 그림 — app.js 의 _applyUiIcons 가 부팅 때 <img> 로 채운다.
      ★ 스팬 안에는 **예전 이모지를 그대로 적어 둔다**. 스크립트가 안 돌면 그게 보일 뿐이고
@@ -3006,6 +3010,7 @@
   /* [−] 100% [+] [↺] — 버튼이 줄면 글자가 세로로 깨져서(제보) 줄지 않게 */
   #focusSettingsPanel .fs-stepper{display:flex;align-items:center;gap:4px;flex-shrink:0;}
   #focusSettingsPanel .fs-stepper .fs-toggle-btn{white-space:nowrap;flex-shrink:0;width:26px;padding-left:0;padding-right:0;}
+  #focusSettingsPanel #fsChipSide .fs-toggle-btn{width:auto;padding-left:6px;padding-right:6px;}   /* 글자 단추 셋(자동 · 아래 · 오른쪽) */
   #focusSettingsPanel .fs-stepper-val{min-width:36px;text-align:center;font-weight:bold;}
   /* 광고 배너 — 관리자가 등록한 이미지 기본 표시. 라이선스 보유자는 우클릭으로 자기 이미지(로컬)로 교체 가능 */
   .fs-adbanner-wrap{margin:10px 0 8px;}
@@ -5830,6 +5835,15 @@
       <div class="fs-toggle-row">
         <span>레벨/이름 표시</span>
         <button class="fs-toggle-btn fs-switch" id="fsNameplateToggle" type="button">켜짐</button>
+      </div>
+      <!-- 📍 캐릭터 메뉴 버튼 자리 — 자동(작업표시줄 근처에서만 오른쪽) · 이름표 아래 · 오른쪽(shared/chip-side.js) -->
+      <div class="fs-toggle-row">
+        <span>메뉴 버튼 자리</span>
+        <span class="fs-stepper" id="fsChipSide" role="radiogroup" aria-label="메뉴 버튼 자리">
+          <button class="fs-toggle-btn" data-side="auto" type="button" role="radio" title="평소엔 이름표 아래, 작업표시줄에 가까우면 오른쪽">자동</button>
+          <button class="fs-toggle-btn" data-side="under" type="button" role="radio">아래</button>
+          <button class="fs-toggle-btn" data-side="right" type="button" role="radio">오른쪽</button>
+        </span>
       </div>
       <!-- 🫧 남의 자리비움 그림 — 끄면 이 PC 화면에서 남의 그림을 세우지 않는다(그림 없는 자리비움 모양 · 내 그림은 그대로 · room/away-pic.js _awayPicFor) -->
       <div class="fs-toggle-row">
@@ -8939,6 +8953,7 @@
 <script src="parts/shared/json-store.js"></script>   <!-- 💾 localStorage JSON 칸 읽기 · 쓰기 한 곳(window.TwJsonStore) — 책상 프리셋 저장 · animal.js · app.js 보다 먼저 -->
 <script src="parts/room/seat-pin.js"></script>   <!-- 🪑 방에서 내 자리 «맨 오른쪽 고정»(window.TwSeatPin) — app.js 보다 먼저 -->
 <script src="parts/shared/device-toggle.js"></script>   <!-- 이 PC 의 켜고 끄는 화면 설정 하나(window.TwDeviceToggle) — 설정 창과 그 설정을 읽는 기능이 같이 쓴다 · app.js 보다 먼저 -->
+<script src="parts/shared/chip-side.js"></script>   <!-- 캐릭터 메뉴 버튼 자리 규칙 · 고른 값(window.TwChipSide) — 설정 창 · 상태칩이 같이 쓴다 · app.js 보다 먼저 -->
 <script src="parts/shared/nav.js"></script>   <!-- 🧭 창 열기 통로(설정 창 · 마이홈 · 방 나가기를 부탁하는 한 곳) — 쓰는 모듈 · app.js 보다 먼저 -->
 <script src="parts/room/invite-notice.js"></script>   <!-- 🙋 마지막으로 받은 방 초대 한 줄(window.TwInviteNotice) — 🔔 일정 알림 줄 · 알림콩 · app.js 보다 먼저 -->
 <script src="parts/room/friend-visit.js"></script>   <!-- 🏠 친구 방에 놀러 가기(window.TwFriendVisit) — app.js 보다 먼저 -->

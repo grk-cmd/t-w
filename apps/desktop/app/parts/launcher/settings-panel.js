@@ -73,6 +73,7 @@ const setNameplateEnabled = deps.setNameplateEnabled;   // 쓰는 함수
 const statusBubbleEnabled = deps.statusBubbleEnabled;   // 💭 머리 위 상태 말풍선 — 읽는 함수(overhead.js)
 const setStatusBubbleEnabled = deps.setStatusBubbleEnabled;   // 쓰는 함수 — 저장도 overhead.js 가 한다
 const stickerLayer = deps.stickerLayer;   // 🎨 마이홈 스티커 보이기(shared/device-toggle.js) — 저장도 그쪽이 한다
+const chipSide = deps.chipSide;   // 📍 메뉴 버튼 자리(shared/chip-side.js) — 저장도 그쪽이 한다
 const awayOthers = deps.awayOthers;   // 🫧 남의 자리비움 그림 보기(shared/device-toggle.js) — 저장도 그쪽이 한다
 const setRoomSeatMode = deps.setRoomSeatMode;   // 쓰는 함수
 const setSeatEqualizeOn = deps.setSeatEqualizeOn;   // 쓰는 함수
@@ -445,6 +446,7 @@ const fsWin = (function bindFocusSettings(){
     if(dotBtn){ dotBtn.textContent = dotRenderEnabled()?'켜짐':'꺼짐'; dotBtn.classList.toggle('on', dotRenderEnabled()); }
     const npBtn=document.getElementById('fsNameplateToggle');
     if(npBtn){ npBtn.textContent = nameplateEnabled()?'켜짐':'꺼짐'; npBtn.classList.toggle('on', nameplateEnabled()); }
+    document.querySelectorAll('#fsChipSide [data-side]').forEach(b=>{ const on = b.dataset.side === chipSide.mode(); b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
     const awBtn=document.getElementById('fsAwayOthersToggle');
     if(awBtn){ awBtn.textContent = awayOthers.on()?'켜짐':'꺼짐'; awBtn.classList.toggle('on', awayOthers.on()); }
     const sbBtn=document.getElementById('fsStatusBubbleToggle');
@@ -564,6 +566,7 @@ const fsWin = (function bindFocusSettings(){
     localStorage.setItem('tw.nameplate', nameplateEnabled()?'1':'0');
     refreshToggleBtns();
   };
+  document.querySelectorAll('#fsChipSide [data-side]').forEach(b=>{ b.onclick=()=>{ chipSide.set(b.dataset.side); refreshToggleBtns(); }; });
   const awBtn=document.getElementById('fsAwayOthersToggle');
   if(awBtn) awBtn.onclick=()=>{ awayOthers.set(!awayOthers.on()); refreshToggleBtns(); };
   const sbBtn=document.getElementById('fsStatusBubbleToggle');
