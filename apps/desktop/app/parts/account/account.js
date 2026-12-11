@@ -515,7 +515,7 @@ function refreshAccountTab(){
       if(!(window.companion && companion.signInWithGoogle)){ sayG('이 버전에서는 구글을 연결할 수 없어요', 'err'); return; }
       gl.disabled = true; say('구글 창을 여는 중…', 'info');
       const r = await _acctLinkGoogle();
-      if(!r.ok){ if(r.canceled) say('', 'info'); else sayG(r.reason || '구글을 연결하지 못했어요. 다시 시도해 주세요', 'err'); gl.disabled = false; return; }
+      if(!r.ok){ if(r.canceled || r.notified) say('', 'info'); else sayG(r.reason || '구글을 연결하지 못했어요. 다시 시도해 주세요', 'err'); gl.disabled = false; return; }
       try{ await _acctMethodsRender(true); }catch(_){}
       sayG('✅ 구글이 연결됐어요. 이제 구글로도 로그인할 수 있어요.', 'ok');
     };
@@ -528,7 +528,7 @@ function refreshAccountTab(){
       gc.disabled = true;
       const r = await _acctChangeGoogle(m.googleEmail, (t)=>say(t, 'info'));
       gc.disabled = false;
-      if(r.canceled){ say('', 'info'); return; }
+      if(r.canceled || r.notified){ say('', 'info'); return; }   // notified — 구글 창이 던져 E-ACC-10 을 이미 띄웠다
       if(!r.ok){
         /* 사용자 조건(다른 구글 · 이미 쓰임 · 비밀번호)은 안내만 · 진짜 실패는 에러코드 */
         if(r.err){ say(r.reason, 'err'); TwErrorCodes.notify('E-ACC-06', r.reason); }
@@ -544,7 +544,7 @@ function refreshAccountTab(){
 })();
 
 /* 🔗 [연결하기] — 구글 고르기 · 묻기 → 서버 POST /v2/me/google(USER_REAUTH_REQUIRED 면 _withRecentLogin 이 다시 확인 뒤 한 번 더) → 이 세션 providerData 새로 받기.
-   돌려주는 것: { ok } | { ok:false, canceled } | { ok:false, reason } */
+   돌려주는 것: { ok } | { ok:false, canceled } | { ok:false, reason } | { ok:false, notified }(구글 창이 던짐 — 번호는 이미 떴다) */
 async function _acctLinkGoogle(){
   const g = await googleConfirmMod.pickForLink();
   if(!g.ok) return g;
@@ -555,7 +555,7 @@ async function _acctLinkGoogle(){
 }
 
 /* 🔁 구글 계정 바꾸기 — 같은 계정(유저 코드 그대로)의 구글 연결만 새 구글로. 서버 PUT /v2/me/google 이 떼고 붙이기를 한 요청으로 한다.
-   from = 지금 연결된 구글 주소 · step(글) = 단계 안내. 돌려주는 것: { ok, email } | { ok:false, canceled? , reason, err? }
+   from = 지금 연결된 구글 주소 · step(글) = 단계 안내. 돌려주는 것: { ok, email } | { ok:false, canceled? , notified? , reason, err? }
    err = 사람이 고칠 수 없는 실패(에러코드로 알린다) — 아래 code 는 안내 한 줄로 끝낸다 */
 async function _acctChangeGoogle(from, step){
   const USER_CODES = ['USER_GOOGLE_IN_USE', 'USER_GOOGLE_MISMATCH', 'USER_GOOGLE_SAME', 'USER_GOOGLE_NONE', 'USER_GOOGLE_TOKEN_INVALID', 'USER_NO_PASSWORD_LOGIN', 'USER_REAUTH_REQUIRED'];

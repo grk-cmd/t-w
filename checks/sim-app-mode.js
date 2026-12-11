@@ -29,7 +29,7 @@ function build(src, o){
   const ls = mkLauncherState(); if(o.myHomeOpen) ls.setMyHomeOpen(true);
   const deps = {
     applyCharToSeat: (s, d) => log.push('apply:' + (d && d.name)), applyDesktopRunClass: () => log.push('runClass'), createSeat: () => ({ group: {}, id: 'me' }),
-    curSlot: () => st.curSlot, myhomeStore: { flush: () => log.push('mhFlush') },
+    curSlot: () => st.curSlot, myhomeStore: { flush: () => log.push('mhFlush') }, notifyError: (c) => log.push('err:' + c),
     layoutSeats: () => log.push('layout'), launcherState: ls,
     overheadMod: { removeSeatLabels: (s) => log.push('rmLabels') }, Presence: () => ({ active: () => !!st.presence, friendsObj: () => ({ f: 1 }), myDef: () => st.presence && st.presence.def, updateDef: (d) => log.push('updateDef:' + d.name) }),
     renderLauncher: () => log.push('renderLauncher'), rideBenchMod: { _resetIdeskRestore: () => log.push('resetIdesk'), unmountBench: () => {} },
@@ -37,7 +37,7 @@ function build(src, o){
     seatPanelMod: { selectSeat: (s) => log.push('select'), renderSeatTabs: () => log.push('tabs'), setManual: (v) => log.push('manual:' + v) },
     seats, settingsMod: { extraSeatSlots: () => st.extra, addExtraSeat: (i) => log.push('extra:' + i), closeSettings: () => log.push('closeSettings') }, slots,
     statusChipMod: { _tabHintTimer: () => st.hint, setTabHintTimer: (t) => { st.hint = t; } },
-    closeWardrobe: () => log.push('closeWardrobe'), commitMyHomePage: (f) => log.push('commitMyHome:' + f), _bgmDestroy: () => log.push('bgmDestroy'), _mhDsClose: () => log.push('dsClose'),
+    closeWardrobe: () => log.push('closeWardrobe'), commitMyHomePage: (f) => { if(o.commitThrows) throw new Error('commit'); log.push('commitMyHome:' + f); }, _bgmDestroy: () => log.push('bgmDestroy'), _mhDsClose: () => log.push('dsClose'),
     toast: (m) => log.push('toast:' + m),
   };
   const win = {};
@@ -101,6 +101,8 @@ say('§3 backToLauncher');
   chk(b.log.includes('resetIdesk') && b.log.includes('renderLauncher') && !b.log.some(l => /Sync:/.test(l)) && b.log[b.log.length - 1] === 'runClass', '런처를 다시 그린 뒤 창 크기를 맞춘다(포커스 · 달성표 · 가챠는 서버가 원본 — 런처 경계에서 맞추지 않는다)');
   b = build(SRC); b.mod.backToLauncher();
   chk(!b.log.some(l => l === 'closeWardrobe' || l.startsWith('commitMyHome') || l === 'mhFlush'), '꾸미기 · 마이홈이 안 켜져 있으면 닫기 부름이 없다');
+  b = build(SRC, { commitThrows: true }); b.els.myHomeOverlay = mkEl(); b.els.myHomeOverlay.classList.add('on'); b.ls.setMyHomeOpen(true); b.mod.backToLauncher();
+  chk(b.log.filter(l => l === 'err:E-MH-30').length === 1 && !b.els.myHomeOverlay.classList.contains('on') && b.ls.myHomeOpen() === false && b.els.launcher.classList.contains('on'), '★ 마이홈 저장이 던지면 E-MH-30 한 번 · 마이홈은 그대로 닫고 런처로 간다');
   b = build(SRC, { seats: [] }); b.st.hint = 77; b.mod.backToLauncher();
   chk(b.st.hint === null, 'Tab 힌트 타이머가 남아 있으면 지운다');
 }
@@ -117,6 +119,8 @@ say('§5 mutation test');
   chk(!!m3s && (() => { const b = build(m3s); b.mod.backToLauncher(); return !b.log.includes('closeSettings'); })(), '런처로 돌아갈 때 설정 창을 안 닫으면 빨강');
   const m4 = brk(" myhomeStore.flush();", "");
   chk(!!m4 && (() => { const b = build(m4); b.els.myHomeOverlay = mkEl(); b.els.myHomeOverlay.classList.add('on'); b.mod.backToLauncher(); return !b.log.includes('mhFlush'); })(), '마이홈 닫을 때 상태 주인 flush 를 빼면 빨강');
+  const m6 = brk("myhomeStore.flush(); }catch(e){ notifyError('E-MH-30', e); }", "myhomeStore.flush(); }catch(_){}");
+  chk(!!m6 && (() => { const b = build(m6, { commitThrows: true }); b.els.myHomeOverlay = mkEl(); b.els.myHomeOverlay.classList.add('on'); b.mod.backToLauncher(); return !b.log.includes('err:E-MH-30'); })(), '마이홈 저장 실패를 삼키면 빨강');
   const m5 = brk("closeWardrobe(); }catch(_){} }", "}catch(_){} }");
   chk(!!m5 && (() => { const b = build(m5); b.els.wardrobePanel = mkEl(); b.els.wardrobePanel.classList.add('on'); b.mod.backToLauncher(); return !b.log.includes('closeWardrobe'); })(), '꾸미기 창을 closeWardrobe 로 닫지 않으면 빨강');
 }

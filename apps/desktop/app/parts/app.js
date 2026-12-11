@@ -247,7 +247,7 @@ function getMyUserId(){
   try{ return localStorage.getItem(MY_USER_ID_KEY) || null; }catch(e){ return null; }
 }
 /* 🗂️ 계정별 로컬 칸 한 벌 — 계정 코드는 부를 때마다 getMyUserId 로 읽는다(shared/account-store.js). 쓰는 모듈에는 deps 로, 마이홈 바탕화면(myhome-desktop.js)은 이 전역 이름으로 받는다. */
-const accountStoreMod = TwAccountStore.createAccountStore({ storage: localStorage, getAccountCode: getMyUserId, isWriteLocked: ()=>acctStateMod._acctDetached(), notifyError: (...a)=>TwErrorCodes.notify(...a) });
+const accountStoreMod = TwAccountStore.createAccountStore({ storage: localStorage, getAccountCode: getMyUserId, isWriteLocked: ()=>acctStateMod._acctDetached(), notifyError: (...a)=>TwErrorCodes.notify(...a) }); const glbFailOnce = TwFailOnce.createFailOnce({ code: 'E-CHAR-30', notify: (...a)=>TwErrorCodes.notify(...a) });   // 좌석 · 런처 · 꾸미기 GLB 실패를 자산마다 한 번(같은 인스턴스)
 /* 🗂️ JSON 칸 읽기 · 쓰기(shared/json-store.js)를 계정 칸 위에 얹은 한 벌 — 책상 · 동물 프리셋이 쓴다(닫혀 있으면 읽기 null · 쓰기는 «저장 못 함» 결과). animal.js 는 이 전역 이름으로 받는다. */
 const accountJsonStoreMod = TwJsonStore.createJsonStore({ storage: ()=>accountStoreMod.asStorage({ quiet: true }) });   // 프리셋은 쓰기 실패를 자기 번호로 알린다(E-CHAR-01 · 04)
 /* 🪪 uid 를 **기록하는** 한 입구 — 서버가 돌려준 계정 코드만 적는다(account.js _enterAccount). 성공하면 true. */
@@ -426,7 +426,7 @@ const roomSyncMod = TwRoomSync.createRoomSync({
   newCanvas: (...a)=>newCanvas(...a),
   twNav: twNav,
   savedDesks: ()=>commissionMod.savedDesks(),
-  toast: (...a)=>toast(...a),
+  toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a),
   diagNote: (...a)=>{ if(window.companion && companion.diagNote) companion.diagNote(...a); },   // 브라우저 미리보기 · 검사엔 companion 이 없다
 });
 
@@ -1100,7 +1100,7 @@ const wdDeskPreview = TwWdDeskPreview.createWdDeskPreview({
 const wardrobeMod = TwWardrobe.createWardrobe({
   deskPreview: wdDeskPreview,
   setDeskPos: (...a)=>deskPlaceMod.setDeskPos(...a),
-  accountStore: accountStoreMod,
+  accountStore: accountStoreMod, glbFailOnce: glbFailOnce,
   NO_DESK_ID: NO_DESK_ID,
   layoutSeats: (...a)=>layoutSeats(...a),
   ANIMAL_RUN_SCALE: ANIMAL_RUN_SCALE,
@@ -1353,7 +1353,7 @@ const deviceRegisterMod = TwDeviceRegister.createDeviceRegister({
 /* 본문은 device-lost.js 로 옮겼다(앱 FSD 46번).
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const deviceLostMod = TwDeviceLost.createDeviceLost({
-  twNav: twNav,
+  twNav: twNav, notifyError: (...a)=>TwErrorCodes.notify(...a),
   continueHere: ()=>deviceRegisterMod.ensure().then((r)=>{ if(r !== 'ok') return false; TwRtHub.store.start({ claim: true }); return true; }),   // 등록 → realtime 연결 하나로 다시(login-flow 를 부르지 않는다 — 그쪽이 이 화면을 부른다)
 });
 
@@ -1562,7 +1562,7 @@ const mallangMod = TwMallang.createMallang({
      app.js 에 두고 값으로. isAdmin 은 이 줄보다 뒤에 선언되는 let 이라 읽는 함수로.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
 /* 🏠 친구 방에 놀러 가기 — 방 코드 누르기 · 묻는 창 · 이동은 friend-visit.js. 여기는 연결만. */
-const friendVisit = window.TwFriendVisit ? TwFriendVisit.createFriendVisit({ document, escHtml, toast, twNav,
+const friendVisit = window.TwFriendVisit ? TwFriendVisit.createFriendVisit({ document, escHtml, toast, twNav, notifyError: (...a)=>TwErrorCodes.notify(...a),
   getFriend: fid => _myHomeFriends[fid], refreshFriend: fid => friendsSubMod.refreshPresence([fid]), roomTagOf: (...a)=>inboxMod.friendRoomTag(...a), friendInRoom: (...a)=>inboxMod.friendInRoom(...a), isSecretCode: c => TwRoomState.isSecretCode(c),
   myRoom: () => (typeof Presence !== 'undefined' && Presence.roomCode) ? Presence.roomCode() : null,
   inRoom: () => typeof Presence !== 'undefined' && Presence.active(),
@@ -2986,7 +2986,7 @@ const firstRunMod = TwFirstRun013.createFirstRun({
 const googleConfirmMod = TwGoogleConfirm.createGoogleConfirm({
   storage: localStorage,
   friendCodeKey: MY_FRIEND_CODE_KEY,
-  signInWithGoogle: ()=>companion.signInWithGoogle(),
+  signInWithGoogle: ()=>companion.signInWithGoogle(), notifyError: (...a)=>TwErrorCodes.notify(...a),
 });
 /* 본문은 license-gate.js 로 옮겼다(앱 FSD 31번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
@@ -3267,7 +3267,7 @@ const creatorFlowMod = TwCreatorFlow.createCreatorFlow({
 creatorFlowMod.onItemsStep(()=>deskSetupMod.renderCrItems());   // 5단계 아이템 목록 — 구독으로 잇는다(creator-flow ↔ desk-setup 순환 없게)
 /* 본문은 creator/creator-open.js 로 옮겼다(앱 FSD · app.js 분리 M21). 생성기 여는 입구 · 런처 다시 그리기의 주인이다. 뒤에서 선언되는 값은 읽는 · 쓰는 함수로 다룬다. */
 const creatorOpenMod = TwCreatorOpen.createCreatorOpen({
-  acctStateMod: acctStateMod,
+  acctStateMod: acctStateMod, notifyError: (...a)=>TwErrorCodes.notify(...a),
   closeWardrobe: (...a)=>window.closeWardrobe(...a),
   _editRoute: _editRoute,
   _syncCrColorSwatches: _syncCrColorSwatches,
@@ -3373,7 +3373,7 @@ const creatorSaveMod = TwCreatorSave.createCreatorSave({
 /* 본문은 launcher/launcher-preview.js 로 옮겼다(C 구역 떼기 · w3). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const launcherPrevMod = TwLauncherPreview.createLauncherPreview({
-  CHAR_Z: CHAR_Z,
+  CHAR_Z: CHAR_Z, glbFailOnce: glbFailOnce,
   FrameBudget: FrameBudget,
   renderQuality: ()=>_renderQuality,
   blinkTiming: TwBlinkTiming,
@@ -3479,7 +3479,7 @@ const DEFAULT_CHAR_Z_EXTRA_OFFSET = 0;
 /* 본문은 character/char-apply.js 로 옮겼다(앱 FSD · app.js 분리 M12). 원래 자리인 여기서 만든다 — window.rebuildAnimalSeats · window.registerAnimalEar 가 예전과 같은 때 걸린다.
    다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다. */
 const charApplyMod = TwCharApply.createCharApply({
-  _attachHumanEars: _attachHumanEars,
+  _attachHumanEars: _attachHumanEars, glbFailOnce: glbFailOnce,
   _syncHumanEarRig: _syncHumanEarRig,
   ANIMAL_RUN_SCALE: ANIMAL_RUN_SCALE,
   applyDeskItemsTo: applyDeskItemsTo,
@@ -3550,7 +3550,7 @@ const appModeMod = TwAppMode.createAppMode({
   createSeat: createSeat,
   curSlot: ()=>curSlot,
   layoutSeats: (...a)=>layoutSeats(...a),
-  myhomeStore: myhomeStoreMod,
+  myhomeStore: myhomeStoreMod, notifyError: (...a)=>TwErrorCodes.notify(...a),
   launcherState: launcherStateMod,
   overheadMod: overheadMod,
   Presence: ()=>Presence,
@@ -4334,7 +4334,7 @@ const catalogSyncMod = TwCatalogSync.createCatalogSync({
 /* 본문은 character/desk-visual.js 로 옮겼다(구역 떼기 C · w2). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const deskVisualMod = TwDeskVisual.createDeskVisual({
-  DEFAULT_DESK_OVERRIDE_ID: DEFAULT_DESK_OVERRIDE_ID,
+  DEFAULT_DESK_OVERRIDE_ID: DEFAULT_DESK_OVERRIDE_ID, glbFailOnce: glbFailOnce,
   NO_DESK_ID: NO_DESK_ID,
   _applyItemMatTone: (...a)=>lightToneMod._applyItemMatTone(...a),
   _idleItemPivots: _idleItemPivots,
