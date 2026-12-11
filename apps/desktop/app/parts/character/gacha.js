@@ -255,7 +255,7 @@ function pruneUnownedGachaParts(){
   // 2) 저장 슬롯 — 지금 앉아 있지 않은 캐릭터는 위 순회가 못 본다
   try{ slots.forEach(d => { n += _pruneDef(d).length; }); }catch(e){ console.warn('[가챠] 슬롯 정리 실패', e); }
   // 3) 꾸미기 초안 — 열어둔 채로 정리되면 창을 닫을 때(commitWdDraft) 되살아난다
-  try{ if(wdDraftDef()) n += _pruneDef(wdDraftDef()).length; }catch(_){}
+  if(wdDraftDef()) n += _pruneDef(wdDraftDef()).length;
   if(!n) return 0;
   try{ saveSlots(); }catch(_){}
   try{
