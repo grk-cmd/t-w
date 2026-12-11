@@ -98,7 +98,7 @@ function mkEnv(opt, mod){
     escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     invites: port,
     startRoom: async (c) => { env.started.push(c); },
-    doLeaveRoom: async (o) => { env.left.push(o); env.active = false; },
+    doLeaveRoom: async (o) => { env.left.push(o); if(env.leaveThrows) throw new Error('leave'); env.active = false; },
     friendInRoom: (f) => !!f.room,
     myHomeFriends: () => env.friends,
     friendsNotice: () => env.notice,
@@ -349,6 +349,20 @@ await sec('── 5. 방 초대 받기', async () => {
   e.popup().children[0].querySelector('[data-a="ok"]').onclick();
   await flush(); await flush();
   chk(e.left.length === 1 && e.started[1] === 'RQ', '방에 없으면 나가지 않고 바로 그 방으로');
+  /* 나가기가 던지면 — 번호(E-ROOM-11) 한 번 · 새 방 입장은 지금처럼 이어 간다(멈출지는 사용자가 정할 일) */
+  {
+    const runLeaveFail = async (mod) => {
+      const q = mkEnv({}, mod); q.mk(); q.active = true; q.leaveThrows = true;
+      q.subs[0].cb({ y: { ts: q.now, fromName: '나비', roomCode: 'RL' } });
+      q.popup().children[0].querySelector('[data-a="ok"]').onclick();
+      await flush(); await flush();
+      return q;
+    };
+    const q = await runLeaveFail();
+    chk(q.errs.join() === 'E-ROOM-11' && q.left.length === 1 && q.started.join() === 'RL' && !q.api.busy(), '★ 수락 뒤 나가기가 던지면 — E-ROOM-11 한 번 · 그래도 그 방으로(지금처럼) · busy 풀림');
+    const qm = await runLeaveFail(MOD.replace("}catch(e){ TwErrorCodes.notify('E-ROOM-11', e); }", '}catch(_){}'));
+    chk(qm.errs.length === 0 && MOD.includes("TwErrorCodes.notify('E-ROOM-11', e)"), '  mutation test — 나가기 실패를 삼키면 번호가 안 떠서 위 ★ 가 빨강');
+  }
   // 10분 — 거절하지 않고 창만 닫는다
   e.toasts = []; e.flashes = []; e.outs = [];
   e.subs[0].cb({ y: { ts: e.now, fromName: '나비', roomCode: 'RT' } });

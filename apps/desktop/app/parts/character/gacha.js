@@ -257,7 +257,7 @@ function pruneUnownedGachaParts(){
   // 3) 꾸미기 초안 — 열어둔 채로 정리되면 창을 닫을 때(commitWdDraft) 되살아난다
   try{ if(wdDraftDef()) n += _pruneDef(wdDraftDef()).length; }catch(_){}
   if(!n) return 0;
-  try{ saveSlots(); }catch(_){}
+  try{ saveSlots(); }catch(e){ notifyError('E-CHAR-29', e); }
   try{
     const me = findMySeat();
     if(me && typeof Presence !== 'undefined' && Presence.active()) Presence.updateDef(me.charDef);

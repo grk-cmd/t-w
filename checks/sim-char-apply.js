@@ -31,7 +31,8 @@ function build(src, o){
   const inst = o.inst === undefined ? { faceMat: {}, root: { userData: {} }, upMat: { color: { set(c){ log.push('up:' + c); } } }, loMat: { color: { set(c){ log.push('lo:' + c); } } } } : o.inst;
   const deps = {
     ANIMAL_RUN_SCALE: 0.6, DEFAULT_DESK_OVERRIDE_ID: 'defDesk',
-    BASE_ANIMS: () => state.baseAnims, assetCodeMod: () => ({ parseGlbFull: async () => ({ scene: {}, animations: [] }), parseGlbBytes: async () => ({}) }),
+    BASE_ANIMS: () => state.baseAnims, assetCodeMod: () => ({ parseGlbFull: async (b) => { if(o.badGlb && o.badGlb.includes(b)) throw new Error('bad glb'); return { scene: {}, animations: [] }; }, parseGlbBytes: async () => ({}) }),
+    notifyError: (c) => log.push('err:' + c),
     _attachHumanEars: (r, d) => log.push('humanEars'), _syncHumanEarRig: (s) => log.push('syncHumanEar'),
     applyDeskItemsTo: (s, items) => log.push('deskItems'), applyEquippedPartsToSeat: (s, d) => { log.push('parts'); return Promise.resolve(); }, applyPartXf: (s, c) => log.push('xf:' + c),
     b64ToBuf: (b) => b, clampCharY: (v) => Math.max(0, Math.min(0.6, +v || 0)),
@@ -172,6 +173,29 @@ say('§5 mutation test');
   const m7 = brk("seat.userY=clampCharY(xf.y);", "seat.userY=xf.y;");
   chk(!!m7 && (() => { const b = build(m7); const s = mkSeat({}); b.mod.applyCharToSeat(s, { xf: { y: 9 } }); return s.userY === 9; })(), '높이 상한을 빼면 빨강');
 }
+/* 코드 아이템 GLB 를 못 풀면 — E-CHAR-30 한 번(좌석을 다시 그려도 · 여럿이 한꺼번에 실패해도) · 하나가 풀리면 다시 알릴 수 있다 */
+const itemFailRows = async (src) => {
+  const r = [], t = (ok, msg) => r.push([!!ok, msg]);
+  const wait = () => new Promise(res => setTimeout(res, 5));
+  const bad = ['B1', 'B2', 'B3'];
+  const b = build(src, { badGlb: bad });
+  b.mod.applyCharToSeat(mkSeat({}), { customItems: { x1: { name: 'a', glb: 'B1' }, x2: { name: 'b', glb: 'B2' } } }); await wait();
+  b.mod.applyCharToSeat(mkSeat({}), { customItems: { x1: { name: 'a', glb: 'B1' } } }); await wait();
+  t(b.log.filter(l => l === 'err:E-CHAR-30').length === 1, '★ 코드 아이템 GLB 가 여럿 · 여러 번 실패해도 E-CHAR-30 은 한 번');
+  b.mod.applyCharToSeat(mkSeat({}), { customItems: { ok1: { name: 'c', glb: 'OK' } } }); await wait();
+  b.mod.applyCharToSeat(mkSeat({}), { customItems: { x3: { name: 'd', glb: 'B3' } } }); await wait();
+  t(b.log.filter(l => l === 'err:E-CHAR-30').length === 2, '  하나가 풀린 뒤 또 실패하면 다시 알린다');
+  return r;
+};
+pending.push((async () => {
+  (await itemFailRows(SRC)).forEach(([ok, msg]) => chk(ok, msg));
+  for(const [name, a, b] of [
+    ['실패를 삼킴', "catch(e){ if(!_itemGlbFailing){ _itemGlbFailing=true; notifyError('E-CHAR-30', e); } }", 'catch(e){}'],
+    ['실패마다 띄움', "if(!_itemGlbFailing){ _itemGlbFailing=true; notifyError('E-CHAR-30', e); }", "notifyError('E-CHAR-30', e);"],
+    ['풀려도 한 번 표시를 안 풂', ' _itemGlbFailing=false;}', '}'],
+  ]){ const m = SRC.replace(a, b); let bad; try{ bad = (await itemFailRows(m)).some(([ok]) => !ok); }catch(_){ bad = true; }
+    chk(m !== SRC && bad, 'mutation test — 코드 아이템 GLB ' + name + ' → 빨강'); }
+})());
 Promise.all(pending).then(() => {
   say('');
   say((fail ? '✗' : '✓') + ' 통과 ' + pass + ' · 실패 ' + fail);

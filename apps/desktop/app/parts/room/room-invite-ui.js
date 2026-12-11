@@ -269,7 +269,7 @@ function _bindRoomInviteReceiver(session){
     showRoomInvitePopup(TwPersonName.shown(inv.fromName), inv.roomCode, async (accepted)=>{
       if(accepted === true && inv.roomCode){
         // 이미 다른 방이면 나간 뒤 이동
-        try{ if(typeof Presence!=='undefined' && Presence.active()) await doLeaveRoom({ wipeChat: true }); }catch(_){}
+        try{ if(typeof Presence!=='undefined' && Presence.active()) await doLeaveRoom({ wipeChat: true }); }catch(e){ TwErrorCodes.notify('E-ROOM-11', e); }   // 못 나가도 새 방 입장은 이어 간다(멈출지는 아직 정하지 않음)
         startRoom(inv.roomCode);
       }
       _roomInviteBusy = false;

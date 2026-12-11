@@ -20,7 +20,7 @@ if(!MOD || !FB_SRC || !BT_SRC || !GATE_SRC){ say('  ? 원본 못 찾음 — laun
 /* 😴 shared/idle-gate.js 진짜 파일 — MO 는 부르는 쪽 가짜(없으면 아무것도 안 하는 것) */
 const loadGate = (MO) => { const w = { MutationObserver: MO || class { observe(){} disconnect(){} } }; new Function('window', 'module', GATE_SRC)(w, undefined); return w.TwIdleGate; };
 
-const FN_DEPS = ["_quickHash","_setDeskMatColor","allDeskItems","applyDeskColorToCustom","applyDeskItemsTo","applyEquippedPartsToSeat","applyStaticHandRest","b64ToBuf","buildDesk","clampCharY","clearHolderDeskItems","defToBase","equipDeskItem","extractBonesInto","getCommissionScene","measureBodyBox","registerCustomItem","renderLauncher","setDeskPos","setDeskScale","setFaceMap","swapDeskVisual","addRunLights"];
+const FN_DEPS = ["_quickHash","notifyError","_setDeskMatColor","allDeskItems","applyDeskColorToCustom","applyDeskItemsTo","applyEquippedPartsToSeat","applyStaticHandRest","b64ToBuf","buildDesk","clampCharY","clearHolderDeskItems","defToBase","equipDeskItem","extractBonesInto","getCommissionScene","measureBodyBox","registerCustomItem","renderLauncher","setDeskPos","setDeskScale","setFaceMap","swapDeskVisual","addRunLights"];
 const VAL_DEPS = ["CHAR_Z","FrameBudget","blinkTiming","RIG_TURN","commSceneCache","scene","slots"];
 const GET_DEPS = ["assetCodeMod","customItems","slotSaveMod","renderQuality"];
 const SET_DEPS = [];
@@ -206,5 +206,37 @@ say('── 6. 3D 를 못 만들 때(gl-context 가 null) — 던지지 않고 �
   chk(!run(MOD.replace('_lcThumbJob=null;if(!lRenderer)return;', '_lcThumbJob=null;')), 'mutation test: setLauncherChar 의 가드를 빼면 빨강');
 }
 
-say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
-process.exit(fail ? 1 : 0);
+say('── 7. 미리보기 책상 · 아이템 GLB 를 못 풀면 — E-CHAR-30 한 번(슬롯을 바꿔 다시 그려도) · 하나가 풀리면 다시 알릴 수 있다');
+const glbRows = async (mod) => {
+  const r = [], t = (ok, msg) => r.push([!!ok, msg]);
+  const any = anything(); const notes = []; const st = { bad: true };
+  const doc = new Proxy({}, { get: (o, k) => k === 'getElementById' ? (() => any) : any });
+  const THREE3 = new Proxy({}, { get: (o, k) => k === 'WebGLRenderer' ? function(){ return any; } : any });
+  const parse = async () => { if(st.bad) throw new Error('bad'); return { scene: any, animations: [] }; };
+  let api;
+  try{ api = build(mod, { notifyError: (c) => notes.push(c), customItems: () => ({}), assetCodeMod: () => ({ parseGlbFull: parse, parseGlbBytes: async () => { if(st.bad) throw new Error('bad'); return any; } }),
+    defToBase: () => ({ group: any, faceMat: {}, fT: 1, bT: 2 }) }, { THREE: THREE3, TwGlContext: { make: (cv, o) => new THREE3.WebGLRenderer(o) }, document: doc, performance: { now: () => 0 } }); }
+  catch(e){ t(false, '가짜 런처 만들기 — ' + String(e.message || e).slice(0, 80)); return r; }
+  const wait = () => new Promise(res => setTimeout(res, 5));
+  const def = { deskGlb: 'D', customItems: { a: { name: 'a', glb: 'A' }, b: { name: 'b', glb: 'B' } } };
+  api.ensureLauncherPreview(); api.setLauncherChar(def); await wait(); api.setLauncherChar(def); await wait();
+  t(notes.join() === 'E-CHAR-30', '★ 책상 + 아이템 둘이 못 풀리고 슬롯을 다시 그려도 E-CHAR-30 은 한 번');
+  st.bad = false; api.setLauncherChar(def); await wait();
+  st.bad = true; api.setLauncherChar(def); await wait();
+  t(notes.join() === 'E-CHAR-30,E-CHAR-30', '  하나가 풀린 뒤 또 실패하면 다시 알린다');
+  return r;
+};
+(async () => {
+  (await glbRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
+  for(const [nm, fm] of [
+    ['실패를 삼킴', m => m.replace("notifyError('E-CHAR-30', e); };", '};')],
+    ['실패마다 띄움', m => m.replace('if(_lcGlbFailing) return; _lcGlbFailing = true; ', '')],
+    ['풀려도 한 번 표시를 안 풂', m => m.split(' _lcGlbFailing = false;}').join('}')],
+  ]){
+    const m2 = fm(MOD);
+    let r2; try{ r2 = await glbRows(m2); }catch(_){ r2 = [[false, '던짐']]; }
+    chk(m2 !== MOD && r2.some(([ok]) => !ok), 'mutation test: ' + nm + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
+  }
+  say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
+  process.exit(fail ? 1 : 0);
+})();

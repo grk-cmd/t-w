@@ -52,6 +52,7 @@ function build(src, env){
   VAL_DEPS.forEach(n => { deps[n] = any; });
   GET_DEPS.forEach(n => { deps[n] = () => any; });
   SET_DEPS.forEach(n => { deps['set' + n.replace(/^_+/, '').replace(/^./, c => c.toUpperCase())] = () => {}; });
+  Object.assign(deps, env.deps || {});
   const win = new Proxy({}, { get: (t, k) => k in t ? t[k] : any, set: (t, k, v) => { t[k] = v; return true; } });
   const store = {};
   const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
@@ -537,6 +538,40 @@ function deskTab(mod, dv){
     ['슬라이더가 상수를 안 씀', MOD.replace("mk('밝기', WD_TONE_V_RANGE.min, WD_TONE_V_RANGE.max,", "mk('밝기', 40, 160,")],
   ]){
     let r2; try{ r2 = toneRows(m2); }catch(_){ r2 = [[false, '던짐']]; }
+    chk(m2 !== MOD && r2.some(([ok]) => !ok), '  mutation test: ' + nm + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
+  }
+  /* ── 8. 꾸미기 창을 닫으며 그리기 모드를 끝내다 던지면 — E-CHAR-28(파츠 그림) · 미리보기 커미션 몸을 못 풀면 — E-CHAR-30 */
+  say('── 8. 닫으며 그림 저장 · 미리보기 커미션 몸 실패 — 오류 번호');
+  const failRows = async (mod) => {
+    const r = [], t = (ok, msg) => r.push([!!ok, msg]);
+    const notes = [];
+    const keep = [globalThis.TwErrorCodes, globalThis.TwGlContext, globalThis.devicePixelRatio];
+    globalThis.TwErrorCodes = { notify: (c) => notes.push(c) };
+    try{
+      const pp = { _wdPic: { on: true }, exitWdPicMode: async () => { throw new Error('upload'); } };
+      const m = build(mod, { deps: { partPaintMod: () => pp, findMySeat: () => null } });
+      const ok = await m.commitWdDraft(true);
+      t(ok === false && notes.join() === 'E-CHAR-28', '★ 그리기 모드를 끝내며 던지면 E-CHAR-28 한 번 · 커밋은 그대로 이어 간다');
+      notes.length = 0;
+      const any = anything();
+      const canvas = new Proxy({ clientWidth: 316, clientHeight: 400 }, { get: (o, k) => k in o ? o[k] : any, set: (o, k, v) => { o[k] = v; return true; } });
+      const doc = new Proxy({}, { get: (o, k) => k === 'getElementById' ? ((id) => id === 'wdPreviewCanvas' ? canvas : any) : any });
+      globalThis.TwGlContext = { make: () => any }; globalThis.devicePixelRatio = 1;
+      const seat = { charDef: { isCommission: true, commGlb: 'C', equippedParts: {}, partXfMemory: {} } };
+      const m2 = build(mod, { document: doc, deps: { findMySeat: () => seat, getCommissionScene: async () => { throw new Error('bad glb'); } } });
+      try{ m2.refreshWdPreviewChar().catch(() => {}); }catch(_){}   // 뒤의 await 는 가짜 위에서 안 풀린다 — 실패 알림까지만 기다린다
+      await new Promise(res => setTimeout(res, 10));
+      t(notes.join() === 'E-CHAR-30', '★ 미리보기 커미션 몸 GLB 를 못 풀면 E-CHAR-30');
+    }catch(e){ t(false, '던짐 — ' + String(e && e.message || e).slice(0, 80)); }
+    finally{ [globalThis.TwErrorCodes, globalThis.TwGlContext, globalThis.devicePixelRatio] = keep; }
+    return r;
+  };
+  (await failRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
+  for(const [nm, m2] of [
+    ['그림 저장 실패를 삼킴', MOD.replace("catch(e){ TwErrorCodes.notify('E-CHAR-28', e); }", 'catch(_){}')],
+    ['커미션 몸 실패를 삼킴', MOD.replace("customScene=await getCommissionScene(def.commGlb); }catch(e){ TwErrorCodes.notify('E-CHAR-30', e); }", 'customScene=await getCommissionScene(def.commGlb); }catch(e){}')],
+  ]){
+    let r2; try{ r2 = await failRows(m2); }catch(_){ r2 = [[false, '던짐']]; }
     chk(m2 !== MOD && r2.some(([ok]) => !ok), '  mutation test: ' + nm + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

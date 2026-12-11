@@ -112,7 +112,7 @@ function mkEnv(opt){
     unequipStackablePart: (s, cat, id) => { delete s.stackedPartObjs[cat][id]; },
     unequipPartFromSeat: (s, cat) => { s.unequipped = (s.unequipped || []).concat(cat); },
     applyClothVisibility: () => {},
-    saveSlots: () => { env.saves++; },
+    saveSlots: () => { env.saves++; if(env.saveThrows) throw new Error('save'); },
     findMySeat: () => env.seats[0] || null,
     escHtml: (s) => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'),
     toggleEquip: async (cat, id) => { env.equips.push(cat + ':' + id); },
@@ -340,6 +340,17 @@ await sec('── 4. 받기 — 상태 · 실패 · 경합 · 신호 · 회수',
   chk(e.toasts.some(t => /보유하지 않은 가챠 파츠 2개/.test(t)), '  조용히 벗기지 않는다(안내)');
   e.admin = true; seat.charDef.equippedParts.hat.push({ id: 'g' });
   chk(M.pruneUnownedGachaParts() === 0, '  관리자는 건너뛴다(보유 없이 착용해 검수)'); e.admin = false;
+  /* 벗긴 뒤 저장이 던지면 — E-CHAR-29 한 번(벗긴 것 · 안내는 그대로) */
+  const pruneSaveFail = async (src) => {
+    const q = mkEnv({ saved: [G('g')], src }); q.saveThrows = true;
+    q.seats.push({ remote: false, charDef: { equippedParts: { hat: [{ id: 'g' }] } }, stackedPartObjs: { hat: {} } });
+    q.gs = ST({}); const MQ = q.mk(); await MQ.pullGacha(false);
+    return q;
+  };
+  { const q = await pruneSaveFail();
+    chk(q.errs.join() === 'E-CHAR-29' && q.prunedDef.join() === 'g' && q.toasts.some(t => /보유하지 않은 가챠 파츠 1개/.test(t)), '★ 벗긴 뒤 저장(saveSlots)이 던지면 E-CHAR-29 한 번 · 벗긴 것 · 안내는 그대로');
+    const qm = await pruneSaveFail(MOD.replace("try{ saveSlots(); }catch(e){ notifyError('E-CHAR-29', e); }", 'try{ saveSlots(); }catch(_){}'));
+    chk(qm.errs.length === 0 && MOD.includes("notifyError('E-CHAR-29', e)"), '  mutation test — 저장 실패를 삼키면 번호가 안 떠서 위 ★ 가 빨강'); }
   /* 로그아웃 지우기 */
   e = mkEnv({ saved: [G('a')] }); M = await ready(e, ST({ a: 1 }, { bonus: 2 }));
   M.resetMemory();

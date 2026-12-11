@@ -25,6 +25,7 @@ const licenseAssetBlocked = deps.licenseAssetBlocked;   // 🔒 전용 자산을
 const resolveCatalogGlb = deps.resolveCatalogGlb;   // 카탈로그 레코드에 GLB 채우기(catalog-glb.js — 캐시 → 서버) — 카탈로그 합치기가 GLB 를 기다리지 않아 그릴 때 받는다
 const setDeskScale = deps.setDeskScale;
 const toast = deps.toast;
+const notifyError = deps.notifyError;   // (코드, 오류) — TwErrorCodes.notify
 /* 이 def 로 어떤 책상 몸을 그리나 — 좌석(applyDeskCatalogRefToSeat)과 꾸미기 미리보기(wd-desk-preview.js)가 같은 판단을 쓴다. def 는 캐릭터 def 그대로 준다.
    kind: 'none'(🚫 책상 없음) · 'builtin'(내장 기본 책상 — blocked 가 있으면 라이선스가 없어 막힌 전용 책상) · 'glb'(rec 의 GLB · isDefaultOverride) · 'legacyGlb'(옛 캐릭터 def 에 박힌 책상 GLB — deskGlb)
    책상을 안 골랐으면(deskCatalogId 없음) 옛 deskGlb 가 먼저, 그것도 없으면 관리자가 바꿔 둔 기본 책상(DEFAULT_DESK_OVERRIDE_ID)을 찾는다.
@@ -56,6 +57,8 @@ async function drawDeskGlb(deskGroup, rec, isDefaultOverride, playMode, alive){
   swapDeskVisual(deskGroup,sc,isDefaultOverride, animations, playMode);
   return true;
 }
+/* 좌석 책상 GLB 를 못 그리면 한 번 알린다 — 좌석마다 · 카탈로그가 올 때마다 다시 그려서, 한 번 그려질 때까지는 또 띄우지 않는다 */
+let _deskGlbFailing = false;
 // 좌석의 charDef.deskCatalogId를 보고 지금 카탈로그에 있는 최신 GLB로 책상을 그려줌(없으면 기본 책상)
 async function applyDeskCatalogRefToSeat(seat, def){
   if(!seat || !seat.desk) return;
@@ -80,8 +83,11 @@ async function applyDeskCatalogRefToSeat(seat, def){
       : await drawDeskGlb(seat.desk, plan.rec, plan.isDefaultOverride, plan.rec.playMode, alive);
     if(drawn === null) return;
     setDeskScale(seat.desk, def.deskScale||1, def.deskLenX||1);   // 못 받았어도(false) 크기는 건다 — 다음 카탈로그 받기 · 그리기에서 다시
+    if(drawn) _deskGlbFailing = false;
     if(drawn && def.deskColor) applyDeskColorToCustom(seat.desk,def.deskColor);
-  }catch(e){}
+  }catch(e){
+    if(!_deskGlbFailing){ _deskGlbFailing = true; notifyError('E-CHAR-30', e); }
+  }
 }
 
 /* 커스텀 책상: 기본 책상 메쉬를 숨기고 커스텀 GLB로 교체(앵커는 그대로) */
