@@ -135,8 +135,9 @@
   /* 🗂 내 Storage 폴더 — 서버가 GET /v2/me 로 준 storageFolder. 주인은 로그인 세션(app.js 가 bindStorageFolder 로 읽는 함수를 잇는다).
      모르면 null — 사용자 코드로 대신하지 않고 올리기를 실패로 끝낸다(주소에 남의 계정 코드가 드러나지 않게). */
   let _storageFolderOf = () => null;
+  function _storageFolder(){ return _storageFolderOf() || null; }   // 읽는 곳 한 곳 — 올리기(_myFolder) · firebaseAPI.storageFolder 가 부른다
   function _myFolder(){
-    const f = _storageFolderOf();
+    const f = _storageFolder();
     if(!f) console.warn('[storage] 저장 폴더(storageFolder)를 아직 몰라 올리지 않아요');
     return f || null;
   }
@@ -167,7 +168,7 @@
     /* 내 Storage 폴더를 읽는 함수를 잇는다 — app.js 가 한 번(로그인 세션의 me.storageFolder · 모르면 null) */
     bindStorageFolder(fn){ _storageFolderOf = fn; },
     /* 지금 내 Storage 폴더 | null(모름) — shared/own-image.js 가 deps folder 로 읽는다 */
-    storageFolder(){ return _storageFolderOf() || null; },
+    storageFolder(){ return _storageFolder(); },
     async uploadSlotGlb(key, b64){
       if(!b64 || typeof b64 !== 'string') return { ok:false, reason:'GLB 가 아니에요' };
       const folder = _myFolder();

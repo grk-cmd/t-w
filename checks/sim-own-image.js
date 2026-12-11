@@ -59,6 +59,11 @@ async function judge(S){
     const noDir = await rej(mk({ folder: f }).upload('myhome', { type: 'image/png', bytes }));
     chk(noDir && noDir.code === 'IMAGE_UPLOAD' && noDir.cause && noDir.cause.code === 'NO_FOLDER' && puts.length === 0, '폴더가 ' + what + ' 이면 put 0 · IMAGE_UPLOAD(cause NO_FOLDER) — 사용자 코드로 대신하지 않는다');
   }
+  {   // 읽는 쪽(firebaseAPI)이 아직 없거나 던짐 — 요청 없이 «그림을 못 올림»(오프라인 번호로 새지 않게)
+    const boom = new ReferenceError('firebaseAPI is not defined');
+    const thr = await rej(mk({ folder: () => { throw boom; } }).upload('myhome', { type: 'image/png', bytes }));
+    chk(thr && thr.code === 'IMAGE_UPLOAD' && thr.cause === boom && puts.length === 0, 'folder() 가 던지면 put 0 · IMAGE_UPLOAD(cause 원래 오류)');
+  }
   const badKind = await rej(mk().upload('away', { type: 'image/png', bytes }));
   chk(badKind && badKind.code === 'IMAGE_UPLOAD' && puts.length === 0, '모르는 쓰임 · 형식은 IMAGE_UPLOAD · put 0');
   const denied = await rej(mk({ put: failPut(Object.assign(new Error('403'), { code: 'storage/unauthorized' })) }).upload('clap', { type: 'image/png', bytes }));
@@ -182,15 +187,16 @@ async function runAll(){
     ['OWN', '끊을 때 cancel 을 안 부름', SRC0.OWN.replace("try{ job.cancel(); }catch(_){}", ''), 'cancel'],
     ['OWN', '상한을 늘림', SRC0.OWN.replace('const TIMEOUT_MS = 10000;', 'const TIMEOUT_MS = 600000;'), '10초'],
     ['OWN', '계정이 바뀌어도 올림', SRC0.OWN.replace("if(expectOwner && owner() !== expectOwner) throw codeError('OWNER_CHANGED', '로그인한 사람이 바뀌어 올리지 않았어요');", ''), 'OWNER_CHANGED'],
-    ['OWN', '폴더를 모를 때 사용자 코드로 대신함', SRC0.OWN.replace("const dir = folder();", "const dir = folder() || 'u1234567890';"), 'NO_FOLDER'],
+    ['OWN', '폴더를 모를 때 사용자 코드로 대신함', SRC0.OWN.replace("try{ dir = folder(); }", "try{ dir = folder() || 'u1234567890'; }"), 'NO_FOLDER'],
+    ['OWN', 'folder() 던짐을 안 감쌈', SRC0.OWN.replace("      let dir;\n      try{ dir = folder(); }\n      catch(e){ const err = codeError('IMAGE_UPLOAD', '저장 폴더를 읽지 못해 그림을 올리지 않았어요'); err.cause = e; throw err; }", '      const dir = folder();'), 'folder() 가 던지면'],
     ['OWN', '폴더를 모를 때도 올림', SRC0.OWN.replace("if(!dir){ const err = codeError('IMAGE_UPLOAD', '저장 폴더를 아직 몰라 그림을 올리지 않았어요'); err.cause = codeError('NO_FOLDER', '서버가 storageFolder 를 주지 않았어요'); throw err; }", ''), 'NO_FOLDER'],
     ['FI', '폴더 도우미가 모를 때 코드로 대신함', SRC0.FI.replace('    return f || null;\n  }', "    return f || 'u1234567890';\n  }"), '잇기 전'],
     ['FI', '방 얼굴이 폴더를 몰라도 올림', SRC0.FI.replace("      const folder = _myFolder();\n      if(!folder) return { ok:false };\n", '      const folder = _myFolder();\n'), '방 얼굴'],
     ['FI', '슬롯 GLB 가 폴더를 몰라도 올림', SRC0.FI.replace("      const folder = _myFolder();\n      if(!folder) return { ok:false, reason:'업로드에 실패했어요' };\n      const safeKey = String(key||'glb')", "      const folder = _myFolder();\n      const safeKey = String(key||'glb')"), '슬롯 GLB'],
     ['FI', '이모티콘이 폴더를 몰라도 올림', SRC0.FI.replace("      if(!folder) throw new Error('저장 폴더를 아직 몰라 올리지 않았어요');\n", ''), '이모티콘'],
     ['FI', '자리비움 경로에 다른 값', SRC0.FI.replace('`away/${folder}/away_${Date.now()}.webp`', '`away/${"u1234567890"}/away_${Date.now()}.webp`'), '자리비움 경로'],
-    ['FI', '폴더를 한 번만 읽어 둠', SRC0.FI.replace('  function _myFolder(){\n    const f = _storageFolderOf();', '  let _kept;\n  function _myFolder(){\n    const f = _kept || (_kept = _storageFolderOf());'), '올릴 때마다'],
-    ['FI', 'storageFolder() 가 모를 때 코드로 대신함', SRC0.FI.replace('    storageFolder(){ return _storageFolderOf() || null; },', "    storageFolder(){ return _storageFolderOf() || 'u1234567890'; },"), 'storageFolder()'],
+    ['FI', '폴더를 한 번만 읽어 둠', SRC0.FI.replace('  function _myFolder(){\n    const f = _storageFolder();', '  let _kept;\n  function _myFolder(){\n    const f = _kept || (_kept = _storageFolder());'), '올릴 때마다'],
+    ['FI', 'storageFolder() 가 모를 때 코드로 대신함', SRC0.FI.replace('  function _storageFolder(){ return _storageFolderOf() || null; }', "  function _storageFolder(){ return _storageFolderOf() || 'u1234567890'; }"), 'storageFolder()'],
     ['FI', '경고 없이 넘김', SRC0.FI.replace("    if(!f) console.warn('[storage] 저장 폴더(storageFolder)를 아직 몰라 올리지 않아요');\n", ''), '경고'],
   ];
   for(const [key, name, src, what] of breaks){

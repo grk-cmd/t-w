@@ -12,7 +12,7 @@
        put(path, bytes, type) → { done: Promise<다운로드 URL>, cancel() } — 올리기 · 주소 받기를 TIMEOUT_MS 안에 끝내지 못하면 cancel() 하고 IMAGE_UPLOAD(cause.code TIMEOUT).
        later(fn, ms) → 해제 함수 — 시간 재기(진짜는 TwOwnImage.later · 검사가 바꿔 끼운다).
        img 는 TwImageBytes.inspect 가 통과시킨 { type, bytes } — 형식 · 크기 판정은 부르는 provider 가 먼저 한다.
-       folder() — 내 Storage 폴더(로그인 세션의 me.storageFolder) · 모르면 null. 모르면 사용자 코드로 대신하지 않고 요청 없이 IMAGE_UPLOAD(cause.code NO_FOLDER).
+       folder() — 내 Storage 폴더(로그인 세션의 me.storageFolder) · 모르면 null. 모르면 사용자 코드로 대신하지 않고 요청 없이 IMAGE_UPLOAD(cause.code NO_FOLDER) · 던지면 요청 없이 IMAGE_UPLOAD(cause 원래 오류).
        Storage 가 거절하거나 닿지 못해도 IMAGE_UPLOAD 로 던진다(부르는 provider 의 «그림을 못 올림» 과 같은 번호).
    classic script — 쓰는 provider · app.js 보다 먼저 싣는다. 아무것도 부르지 않는다(Storage 는 put 으로 받는다). */
 (function(){
@@ -53,7 +53,9 @@ function createOwnImage(deps){
     async upload(kind, img, opts){
       const expectOwner = opts && opts.expectOwner;
       if(expectOwner && owner() !== expectOwner) throw codeError('OWNER_CHANGED', '로그인한 사람이 바뀌어 올리지 않았어요');
-      const dir = folder();
+      let dir;
+      try{ dir = folder(); }
+      catch(e){ const err = codeError('IMAGE_UPLOAD', '저장 폴더를 읽지 못해 그림을 올리지 않았어요'); err.cause = e; throw err; }   // 읽는 쪽(firebaseAPI)이 없거나 던짐 — 요청 없이 «그림을 못 올림»
       if(!dir){ const err = codeError('IMAGE_UPLOAD', '저장 폴더를 아직 몰라 그림을 올리지 않았어요'); err.cause = codeError('NO_FOLDER', '서버가 storageFolder 를 주지 않았어요'); throw err; }
       const path = img ? pathOf(kind, dir, newId(), img.type) : null;
       if(!path) throw codeError('IMAGE_UPLOAD', '그림을 올리지 못했어요');
