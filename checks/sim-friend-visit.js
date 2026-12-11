@@ -33,14 +33,14 @@ function mkEl(){
   el.querySelector = (q) => { const k = (q.match(/data-a="(\w+)"/) || [])[1]; if(!k) return null; el._btn = el._btn || {}; return el._btn[k] = el._btn[k] || Object.assign(mkEl(), { k }); };
   return el;
 }
-const env = { toasts:[], started:[], left:0, focused:null, body:mkEl(), friend:null, my:null, inRoom:false, refreshed:[], onRefresh:null };
+const env = { notes:[], leaveThrows:false, toasts:[], started:[], left:0, focused:null, body:mkEl(), friend:null, my:null, inRoom:false, refreshed:[], onRefresh:null };
 const document = { createElement: () => mkEl(), body: env.body };
 const esc = (s) => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const tag = (f) => (f && f.room && String(f.room).indexOf('SCRT-') !== 0) ? String(f.room) : '';
 const NAVF = {}; const navStub = { NAV: { FRIEND_VISIT: 'friendVisit' }, on: (k, fn) => { NAVF[k] = fn; } };
-const FV = V.createFriendVisit({ document, escHtml: esc, toast: (m) => env.toasts.push(m), twNav: navStub,
+const FV = V.createFriendVisit({ document, escHtml: esc, toast: (m) => env.toasts.push(m), twNav: navStub, notifyError: (c) => env.notes.push(c),
   getFriend: () => env.friend, refreshFriend: async (fid) => { env.refreshed.push(fid); if(env.onRefresh) env.onRefresh(); }, roomTagOf: tag, friendInRoom: (f) => !!(f && f.inRoom), isSecretCode: (c) => !!c && String(c).indexOf('SCRT-') === 0, myRoom: () => env.my, inRoom: () => env.inRoom,
-  leaveRoom: async () => { env.left++; env.inRoom = false; env.my = null; }, startRoom: (c) => env.started.push(c),
+  leaveRoom: async () => { env.left++; if(env.leaveThrows) throw new Error('leave'); env.inRoom = false; env.my = null; }, startRoom: (c) => env.started.push(c),
   channelName: (c) => /^PLAY-/.test(c) ? '투게더룸' : /^WORK-/.test(c) ? '워킹룸' : '' });
 const lastBox = () => { const ov = env.body.children[env.body.children.length - 1]; return ov && ov.children[0]; };
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -70,7 +70,31 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   FV.ask('f1'); box = lastBox();
   chk(/WORK-AB12/.test(box.innerHTML) && /나가고 이동해요/.test(box.innerHTML), '★ 다른 방에 있으면 «지금 있는 방(…)에서 나가고 이동해요»');
   box._btn.ok.onclick(); await tick();
-  chk(env.left === 1 && env.started.join() === 'PLAY-MFEG', '★ 나간 뒤(doLeaveRoom) 들어간다 — 초대 수락과 같은 순서');
+  chk(env.left === 1 && env.started.join() === 'PLAY-MFEG' && env.notes.length === 0, '★ 나간 뒤(doLeaveRoom) 들어간다 — 초대 수락과 같은 순서');
+  env.started = []; env.left = 0; env.my = 'WORK-AB12'; env.inRoom = true; env.leaveThrows = true;
+  FV.ask('f1'); box = lastBox(); box._btn.ok.onclick(); await tick(); await tick();
+  chk(env.notes.join() === 'E-ROOM-11' && env.started.length === 0 && env.body.children[env.body.children.length - 1].removed, '★ 나가기가 던지면 — E-ROOM-11 을 한 번 띄우고 새 방에 들어가지 않는다(확인창은 닫힘 · 다시 누르면 됨)');
+  env.leaveThrows = false; env.notes = []; env.left = 0;
+  FV.ask('f1'); box = lastBox(); box._btn.ok.onclick(); await tick(); await tick();
+  chk(env.left === 1 && env.started.join() === 'PLAY-MFEG' && env.notes.length === 0, '  다시 누르면(이번엔 나가짐) 그 방으로 간다');
+  env.started = [];
+  { /* mutation test — 멈추지 않고 입장하면 위 ★ 가 빨강 */
+    const w4 = {}; new Function('window', 'module', MOD.replace("catch(e){ deps.notifyError('E-ROOM-11', e); return; }", "catch(e){ deps.notifyError('E-ROOM-11', e); }"))(w4, undefined);
+    const st4 = [];
+    const F4 = w4.TwFriendVisit.createFriendVisit({ document, escHtml: esc, toast: () => {}, twNav: { NAV: {}, on(){} }, notifyError: () => {}, getFriend: () => ({ name:'x', room:'PLAY-MFEG' }),
+      refreshFriend: async () => {}, roomTagOf: tag, friendInRoom: () => true, isSecretCode: () => false, myRoom: () => 'WORK-AB12', inRoom: () => true, leaveRoom: async () => { throw new Error('leave'); }, startRoom: (c) => st4.push(c), channelName: () => '' });
+    F4.ask('f1'); lastBox()._btn.ok.onclick(); await tick(); await tick();
+    chk(st4.length === 1 && MOD.includes("catch(e){ deps.notifyError('E-ROOM-11', e); return; }"), '  mutation test — 멈추지 않고 입장하면 그 방으로 들어가서 위 ★ 가 빨강');
+  }
+  env.leaveThrows = false; env.notes = []; env.my = null; env.inRoom = false;
+  { /* mutation test — 나가기 실패를 다시 삼키면 번호가 안 뜬다 */
+    const w3 = {}; new Function('window', 'module', MOD.replace("catch(e){ deps.notifyError('E-ROOM-11', e); return; }", 'catch(_){}'))(w3, undefined);
+    const n3 = [];
+    const F3 = w3.TwFriendVisit.createFriendVisit({ document, escHtml: esc, toast: () => {}, twNav: { NAV: {}, on(){} }, notifyError: (c) => n3.push(c), getFriend: () => ({ name:'x', room:'PLAY-MFEG' }),
+      refreshFriend: async () => {}, roomTagOf: tag, friendInRoom: () => true, isSecretCode: () => false, myRoom: () => 'WORK-AB12', inRoom: () => true, leaveRoom: async () => { throw new Error('leave'); }, startRoom: () => {}, channelName: () => '' });
+    F3.ask('f1'); lastBox()._btn.ok.onclick(); await tick(); await tick();
+    chk(n3.length === 0, '  mutation test — 나가기 실패를 삼키면 번호가 안 떠서 위 ★ 가 빨강');
+  }
 
   env.started = []; env.left = 0; env.my = 'PLAY-MFEG'; env.inRoom = true; env.toasts = [];
   const n0 = env.body.children.length; FV.ask('f1');
