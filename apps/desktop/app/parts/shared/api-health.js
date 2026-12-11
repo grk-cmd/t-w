@@ -52,7 +52,7 @@ function createApiHealth(deps){
   function ok(){
     if(!downNow) return;
     downNow = false; sent = 0;
-    if(timer != null){ try{ tClear(timer); }catch(_){} timer = null; }
+    if(timer != null){ tClear(timer); timer = null; }
     say('복귀');
     fns.slice().forEach((fn) => { try{ fn(); }catch(e){ console.warn('[api] 복귀 알림 실패', e); } });
   }
@@ -62,7 +62,7 @@ function createApiHealth(deps){
   }
   function reset(){
     downNow = false; sent = 0;
-    if(timer != null){ try{ tClear(timer); }catch(_){} timer = null; }
+    if(timer != null){ tClear(timer); timer = null; }
   }
   return { down, ok, onRecover, isDown: () => downNow, reset };
 }

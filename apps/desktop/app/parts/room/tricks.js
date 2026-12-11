@@ -560,10 +560,10 @@ window.addEventListener('keydown', e=>{
   if(e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   const t = e.target, tag = (t && t.tagName || '').toLowerCase();
   if(tag === 'input' || tag === 'textarea' || (t && t.isContentEditable)) return;
-  try{ if(creatorOpen()) return; }catch(_){ return; }    // 편집창에서는 그리기 단축키의 영역이다
+  if(creatorOpen()) return;    // 편집창에서는 그리기 단축키의 영역이다
   /* 📷 촬영 창이 열려 있으면 키는 무대의 것이다 — OPEN_MODAL_SEL 이 F1~F5 를 막는 것과 같은 이유.
      이 핸들러는 그 목록을 안 보므로 여기에 한 줄이 더 필요하다. */
-  try{ if(purikuraUi().isOpen()) return; }catch(_){}
+  if(purikuraUi().isOpen()) return;
   if(!_premiumOn()) return;
   if(_bonkAiming){ setBonkAiming(false); return; }
   if(_bonkLeft() <= 0){ toast('오늘은 다 썼어요'); return; }
