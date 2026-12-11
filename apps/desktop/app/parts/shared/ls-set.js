@@ -32,7 +32,7 @@ function _lsSet(key, val){
     console.warn('[저장] ' + key + ' 저장 실패 — 이 설정은 앱을 껐다 켜면 사라집니다', e);
     if(!_lsWarned){
       _lsWarned = true;
-      try{ toast('⚠ 설정을 저장하지 못했어요. 저장 공간이 가득 찼을 수 있어요'); }catch(_){}
+      toast('⚠ 설정을 저장하지 못했어요. 저장 공간이 가득 찼을 수 있어요');
     }
     return false;
   }

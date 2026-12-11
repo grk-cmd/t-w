@@ -71,7 +71,7 @@ function boxFull(){
   if(load !== 'ready') return false;
   const n = boxCount();
   if(n < BOX_MAX) return false;
-  try{ toast('보관함이 가득 찼어요 (' + n + '/' + BOX_MAX + ')'); }catch(_){}
+  toast('보관함이 가득 찼어요 (' + n + '/' + BOX_MAX + ')');
   return true;
 }
 
@@ -192,7 +192,7 @@ async function pullNow(notify, g){
   if(did){
     try{ renderLauncher(); }catch(_){}
     try{ slotSave.slotsReplaced(); }catch(_){}
-    if(wasReady) try{ toast('☁️ 다른 기기에서 바꾼 캐릭터를 받아왔어요. 책상 위 캐릭터는 앱을 다시 실행하면 바뀌어요'); }catch(_){}
+    if(wasReady) toast('☁️ 다른 기기에서 바꾼 캐릭터를 받아왔어요. 책상 위 캐릭터는 앱을 다시 실행하면 바뀌어요');
   }
   changed();
   return 'ready';
@@ -473,7 +473,7 @@ function reportFail(r){
    받기 전에 만든 새 캐릭터는 저장 자리를 몰라 영영 저장되지 않는다 — 막는 것이 서버 값을 지키는 길이다. */
 function requireReady(){
   if(load === 'ready') return true;
-  if(load === 'loading'){ try{ toast('캐릭터를 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요'); }catch(_){} return false; }
+  if(load === 'loading'){ toast('캐릭터를 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요'); return false; }
   pullCloset(true);
   return false;
 }

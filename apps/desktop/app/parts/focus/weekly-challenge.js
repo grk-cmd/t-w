@@ -597,7 +597,7 @@ function _chalRenderRuleList(){
        열자마자 누른 사람이 억울하게 걸린다. */
     const list = (_chalFocusApps === null) ? await _chalRefreshFocusApps() : _chalFocusApps;
     if(!list.length && !mobileState().linked){   // 폰을 연결했으면 폰 앱만으로도 고를 수 있다
-      try{ toast('⚙ 설정(F1)의 포커싱 어플에 프로그램을 먼저 등록해 주세요'); }catch(_){}
+      toast('⚙ 설정(F1)의 포커싱 어플에 프로그램을 먼저 등록해 주세요');
       _chalRenderPick();
       return;
     }
@@ -673,7 +673,7 @@ function _chalRenderRuleList(){
       const el = e.target.closest('.li.one');
       if(!el || !_chalDraft) return;
       if(el.getAttribute('data-all')) _chalSetAll(_chalDraft.cfg, !_chalDraft.cfg.all, pcApps, _chalDraft);
-      else if(!_chalToggleApp(_chalDraft.cfg, _chalPickRows[+el.getAttribute('data-i')], _chalDraft.prevPicks ? _chalDraft.prevPicks.length : 0)){ try{ toast('앱은 ' + FOCUS_APPS.APPS_MAX + '개까지 고를 수 있어요'); }catch(_){} }
+      else if(!_chalToggleApp(_chalDraft.cfg, _chalPickRows[+el.getAttribute('data-i')], _chalDraft.prevPicks ? _chalDraft.prevPicks.length : 0)){ toast('앱은 ' + FOCUS_APPS.APPS_MAX + '개까지 고를 수 있어요'); }
       _chalRenderFocusList(box, pcApps, mobApps);
       _chalRenderSetup();
     };
@@ -723,15 +723,15 @@ function _chalRenderRuleList(){
     /* ⚠️ 마지막 안전망 — 숫자 칸을 비우거나 범위 밖으로 둔 채 바로 [시작]을 누르는 경로가 있다. */
     if(k === 'focus')  c.hours = _chalClampNum(c.hours, 1, 12, 4);
     if(k === 'repeat'){ c.times = _chalClampNum(c.times, 1, 10, 3); c.gap = _chalClampNum(c.gap, 1, 8, 2); }
-    if(k === 'focus' && !c.all && !_chalKeysOf(c).length){ try{ toast('잴 앱을 먼저 골라 주세요'); }catch(_){} return; }
-    if(k === 'repeat' && !String(c.text || '').trim()){ try{ toast('지킬 일을 적어 주세요'); }catch(_){} return; }
+    if(k === 'focus' && !c.all && !_chalKeysOf(c).length){ toast('잴 앱을 먼저 골라 주세요'); return; }
+    if(k === 'repeat' && !String(c.text || '').trim()){ toast('지킬 일을 적어 주세요'); return; }
     if(k === 'repeat') c.text = String(c.text).trim();
     if(k === 'rule'){
       /* 세는 요일 중 비어 있는 날이 있으면 시작을 막는다 — 빈 요일은 체크할 것이 없어 영영 달성이 안 된다. */
       const ph = _chalPh(_chalDraft.phase);
       const from = _chalDraft.editing ? 0 : Math.max(0, store.todayIdx(_chalDraft.phase));
       for(let i = from; i < ph.n; i++){
-        if(!_chalRuleItems(c, i).length){ try{ toast(ph.label[i] + '요일 체크표가 비어 있어요'); }catch(_){} return; }
+        if(!_chalRuleItems(c, i).length){ toast(ph.label[i] + '요일 체크표가 비어 있어요'); return; }
       }
       c.rules = c.rules.map(rows => (rows || []).map(x => String(x || '').trim()).filter(Boolean).slice(0, CHAL_RULE_MAX));
     }
@@ -782,13 +782,13 @@ function _chalRenderRuleList(){
 store.onChange(()=>{ if(_chalIsOpen()) _chalRender(); });
 store.onEvent((e)=>{
   if(e.type === 'reset'){ _chalDraft = null; _chalView = null; _chalBusy = false; if(_chalIsOpen()) _chalRender(); }
-  else if(e.type === 'conflict'){ _chalDraft = null; try{ toast('다른 기기에서 바꾼 내용을 받아왔어요'); }catch(_){} }
-  else if(e.type === 'today'){ try{ toast('👑 오늘 달성! ' + e.count + '일째'); }catch(_){} }
-  else if(e.type === 'repeatFail'){ try{ toast('오늘은 시간이 모자라요. 내일 다시'); }catch(_){} }
+  else if(e.type === 'conflict'){ _chalDraft = null; toast('다른 기기에서 바꾼 내용을 받아왔어요'); }
+  else if(e.type === 'today'){ toast('👑 오늘 달성! ' + e.count + '일째'); }
+  else if(e.type === 'repeatFail'){ toast('오늘은 시간이 모자라요. 내일 다시'); }
   else if(e.type === 'repeatDue'){ if(!_chalPopOpen && _premiumOn()) _chalShowRepeatPopup(); }   // 게이트 ②
   else if(e.type === 'claimed'){
     if(e.settle) _chalShowSettlePopup(e.s, e.early + e.amount, e.early, e.phKey, e.cells);
-    else try{ toast('🎰 뽑기 ' + e.amount + '회를 받았어요. 꾸미기(F2) › 📚 도감에서 뽑을 수 있어요'); }catch(_){}
+    else toast('🎰 뽑기 ' + e.amount + '회를 받았어요. 꾸미기(F2) › 📚 도감에서 뽑을 수 있어요');
   }
 });
 

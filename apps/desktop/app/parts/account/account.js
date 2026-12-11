@@ -508,7 +508,7 @@ function refreshAccountTab(){
        ⇒ ① 사유가 비면 기본 문구 ② 토스트로도 같이 띄운다 ③ 문구 칸을 화면 안으로 끌어온다. */
     const sayG = (t, kind)=>{
       say(t, kind);
-      if(t && kind !== 'info'){ try{ toast(t); }catch(_){} }
+      if(t && kind !== 'info'){ toast(t); }
       try{ const el = $e('acctPwMsg'); if(el && t) el.scrollIntoView({ block:'nearest' }); }catch(_){}
     };
     if(gl) gl.onclick = async ()=>{

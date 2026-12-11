@@ -1940,8 +1940,8 @@ function _plApplyVolSoon(){
       _plPrivate = !!box.checked;
       _plSave();
       /* 문구가 '파도타기에서 사라져요'로만 끝나면 친구도 못 듣는 줄 안다 — 남는 길을 같이 말해준다. */
-      try{ toast(_plPrivate ? '🔒 무작위 파도타기에서 빠졌어요 (친구는 우클릭으로 들을 수 있어요)'
-                            : '🌊 파도타기에 내 목록이 다시 나와요'); }catch(_){}
+      toast(_plPrivate ? '🔒 무작위 파도타기에서 빠졌어요 (친구는 우클릭으로 들을 수 있어요)'
+                       : '🌊 파도타기에 내 목록이 다시 나와요');
     });
   })();
   bind('myPlPlay',  _plTogglePlay);

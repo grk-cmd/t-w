@@ -74,12 +74,12 @@ function _pomoAdvance(){
     _pomoRun.done = (_pomoRun.done || 0) + 1;
     const long = (_pomoRun.done % _pomoCfg.every) === 0;
     _pomoChime();
-    try{ toast(long ? '🍅 ' + _pomoCfg.every + '바퀴 완료! 긴 휴식 ' + _pomoCfg.l + '분' : '🍅 집중 끝! 휴식 ' + _pomoCfg.s + '분'); }catch(_){}
+    toast(long ? '🍅 ' + _pomoCfg.every + '바퀴 완료! 긴 휴식 ' + _pomoCfg.l + '분' : '🍅 집중 끝! 휴식 ' + _pomoCfg.s + '분');
     _pomoStartPhase(long ? 'long' : 'short', false);
   }else{
     if(_pomoRun.phase === 'long') _pomoRun.done = 0;   // 긴 휴식이 끝나면 새 사이클
     _pomoChime();
-    try{ toast(_pomoCfg.auto ? '☕ 휴식 끝! 다음 집중을 시작해요' : '☕ 휴식 끝! ▶ 를 누르면 다음 집중이 시작돼요'); }catch(_){}
+    toast(_pomoCfg.auto ? '☕ 휴식 끝! 다음 집중을 시작해요' : '☕ 휴식 끝! ▶ 를 누르면 다음 집중이 시작돼요');
     _pomoStartPhase('focus', !_pomoCfg.auto);
   }
   try{ _focusShowPush(true); }catch(_){}
