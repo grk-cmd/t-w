@@ -548,7 +548,7 @@ async function judgeOffSeason(src, ck){
   M0.state.setSeason(null); M0.renderGachaDraw(null);
   const st1 = e0.els.gachaDrawStage.textContent || (e0.els.gachaDrawStage.children[0] || {}).textContent || '';
   const bar1 = e0.els.gachaDrawBar.innerHTML;
-  ck(/이번 시즌 정보를 받지 못해/.test(st1) && !/등록되기 전까지|컴플리트/.test(st1) && /이번 시즌 정보를 받지 못했어요$/.test(bar1) && !/종<\/b>|<b><\/b>/.test(bar1), '★ 시즌 모름 — 무대 «이번 시즌 정보를 받지 못해…» · 정보줄에 n종 · 빈 시즌 칸 없음');
+  ck(/이번 시즌 가챠가 등록되지 않아 지금은 뽑을 수 없어요/.test(st1) && !/등록되기 전까지|컴플리트/.test(st1) && /이번 시즌 정보를 받지 못했어요$/.test(bar1) && !/종<\/b>|<b><\/b>/.test(bar1), '★ 시즌 모름 — 무대 «이번 시즌 가챠가 등록되지 않아…» · 정보줄에 n종 · 빈 시즌 칸 없음');
   M.state.setSeason('autumn'); M.state.setAlbum('autumn'); M.renderGachaInv();
   const boo2 = cells(e.els.gachaInvHost.children.find(c => c.id === 'gachaInvGrid')).find(c => c.textContent.includes('유령옷'));
   ck(!!boo2 && !/돌아옴/.test(boo2.textContent) && M.laterMonth('boo') === '' && M.pool().some(p => p.id === 'boo'), '  지금이 가을이면 풀에 있고 «돌아옴» 이 없다');
@@ -564,7 +564,7 @@ await sec('── 7. 시즌 밖 파츠 · «이번 시즌 컴플리트»', async
     ["gachaAlbum.seasonCompleteText(gachaSeasonNow(), _gachaLaterSeasons())", "'이번 시즌 컴플리트예요. 티켓은 그대로 보관돼요.\\n다음 시즌에 쓸 수 있어요.'", '★ 컴플리트 글이 옛 모양(어느 시즌인지 · 덜 모은 시즌을 말하지 않음)'],
     ["function gachaBackMonth(rec){ return gachaAlbum.offSeasonMonth(rec && rec.season, gachaSeasonNow()); }", "function gachaBackMonth(rec){ return ''; }", 'backMonth 가 늘 빈 값'],
     ["'</b> · 뽑을 수 있는 가챠 <b>' + pool.length", "'</b> 가챠 <b>' + pool.length", '★ 정보줄이 옛 모양(«겨울 가챠 2종» 으로 읽힘)'],
-    ["    if(gachaSeasonNow() == null){ _gachaMsg('이번 시즌 정보를 받지 못해 지금은 뽑을 수 없어요.'); return; }", "", '★ 시즌 모름을 «등록 없음» 으로 말함'],
+    ["    if(gachaSeasonNow() == null){ _gachaMsg('이번 시즌 가챠가 등록되지 않아 지금은 뽑을 수 없어요.'); return; }", "", '★ 시즌 모름을 «등록 없음» 으로 말함'],
     ["' · 이번 시즌 <b>' + seasonLabel + '</b> · 뽑을 수 있는 가챠 <b>' + pool.length + '종</b>' : ' · 이번 시즌 정보를 받지 못했어요'", "' · 이번 시즌 <b>' + seasonLabel + '</b> · 뽑을 수 있는 가챠 <b>' + pool.length + '종</b>' : ' · 이번 시즌 <b></b> · 뽑을 수 있는 가챠 <b>' + pool.length + '종</b>'", '시즌 모름에도 n종(상시만 센 수)'],
     ["'현재 뽑을 수 있는 가챠가 없어요.\\n등록되기 전까지 기다려 주세요.'", "'아직 이 시즌에 가챠로 나오는 파츠가 없어요.'", '등록된 가챠가 없을 때 옛 문구'],
   ];

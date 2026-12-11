@@ -919,7 +919,7 @@ function renderGachaDraw(results){
   const left = gachaTicketsLeft(), pool = gachaPool();
   if(left == null){ _gachaUnknownStage(); return; }   // 받기 전 · 못 받음 — 풀(보유분)도 모르니 «컴플리트» · «남은 뽑기 없음» 을 말하지 않는다
   if(!pool.length){
-    if(gachaSeasonNow() == null){ _gachaMsg('이번 시즌 정보를 받지 못해 지금은 뽑을 수 없어요.'); return; }   // 시즌을 모르면 «등록 없음» · «컴플리트» 를 말하지 않는다
+    if(gachaSeasonNow() == null){ _gachaMsg('이번 시즌 가챠가 등록되지 않아 지금은 뽑을 수 없어요.'); return; }   // 시즌을 모르면 «등록 없음» · «컴플리트» 를 말하지 않는다
     _gachaMsg(gachaSeasonParts().length
       ? gachaAlbum.seasonCompleteText(gachaSeasonNow(), _gachaLaterSeasons())
       : '현재 뽑을 수 있는 가챠가 없어요.\n등록되기 전까지 기다려 주세요.');
