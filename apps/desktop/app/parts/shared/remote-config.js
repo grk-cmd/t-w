@@ -120,7 +120,7 @@ function createRemoteConfig(){
   let src = 'default';          // 지금 값의 출처 — 'api' | 'cache' | 'default'
   let opts = null;              // start 가 받은 것 { api, storage, now, win, rt }
   let lastTry = 0, inflight = null;
-  let recoverArmed = false;    // 복귀 다시 묻기를 아직 안 썼다 — 실패 한 묶음에 한 번(복귀로 묻다 또 실패하면 다음 실패 전까지 다시 열지 않는다 · load-state.js 와 같은 규칙)
+  let recover = null;          // 복귀 다시 묻기 — 실패 한 묶음에 한 번(규칙은 load-state.js createRecoverOnce 한 벌) · health 를 넘겼을 때만
   const listeners = [], waiters = [];
   const now = () => (opts && opts.now) ? opts.now() : Date.now();
   const warn = (...a) => { try{ console.warn('[원격 설정]', ...a); }catch(_){} };
@@ -179,16 +179,21 @@ function createRemoteConfig(){
         src = 'api';
         apply(data, false); saveCache(data);
       })
-      .catch((e) => { if(!byRecover) recoverArmed = true; warn('API 를 못 읽음 — ' + (src === 'cache' ? '저장값' : src === 'default' ? '기본값' : '지난 값') + ' 그대로', (e && (e.code || e.message)) || e); })
+      .catch((e) => { if(recover) recover.failed(byRecover ? 'recover' : 'refresh'); warn('API 를 못 읽음 — ' + (src === 'cache' ? '저장값' : src === 'default' ? '기본값' : '지난 값') + ' 그대로', (e && (e.code || e.message)) || e); })
       .then(() => { inflight = null; answer(); return cur; });
     return inflight;
   }
 
-  /** deps: { api(TwApi.client — get(path)), now, win, rt(TwRtHub.store — on('config', fn)), health?(TwApi.health — onRecover(fn)) } — app.js 가 부른다. 두 번 부르면 두 번째는 다시 읽기만. */
+  /** deps: { api(TwApi.client — get(path)), now, win, rt(TwRtHub.store — on('config', fn)), health?(TwApi.health — onRecover(fn)), createRecoverOnce?(TwLoadState.createRecoverOnce — health 를 주면 꼭) } — app.js 가 부른다. 두 번 부르면 두 번째는 다시 읽기만. */
   function start(deps){
     if(opts) return refresh({ maxAgeMs: STALE_MS });
+    if(deps && deps.health && !deps.createRecoverOnce) throw new Error('[원격 설정] health 를 주면 createRecoverOnce 도 필요해요');   // 반쯤 켜진 채 남지 않게 opts 를 채우기 전에
     opts = Object.assign({}, deps || {});
     if(!opts.api) opts.api = null;
+    if(opts.health){
+      /* API 가 돌아왔다 — 이번 실행에 받은 적이 없고(저장값 · 기본값) 받기가 실패해 있으면 한 번 묻는다. 확인 요청(api-health)도 같은 /v2/config 지만 ETag 304 라 본문은 다시 안 받는다 */
+      recover = opts.createRecoverOnce({ health: opts.health, canRecover: () => src !== 'api', reload: () => { refresh({ recover: true }); } });
+    }
     opts.storage = storageOf(opts.win);
     loadCache();
     const p = refresh();
@@ -199,7 +204,7 @@ function createRemoteConfig(){
       if(w && w.addEventListener) w.addEventListener('focus', again);
     }catch(_){}
     if(opts.rt) opts.rt.on('config', () => { refresh(); });   // 서버가 바꿨다는 알림 · 오래 끊겼다 붙음 — 기다리지 않고 묻는다(304 면 그대로)
-    if(opts.health) opts.health.onRecover(() => { if(src === 'api' || !recoverArmed) return; recoverArmed = false; refresh({ recover: true }); });   // API 가 돌아왔다 — 이번 실행에 받은 적이 없고(저장값 · 기본값) 받기가 실패해 있으면 한 번 묻는다. 확인 요청(api-health)도 같은 /v2/config 지만 ETag 304 라 본문은 다시 안 받는다
+    if(recover) recover.bind();
     return p;
   }
 

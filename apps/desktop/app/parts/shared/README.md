@@ -488,10 +488,10 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - **만드는 법**: `TwLoadState.createLoadState({ fetch, onValue?, onChange?, health?, notifyOnce?, notifyRetry?, note? })` — DOM · 타이머 없음. 기능 모듈은 app.js 에서 `createLoadState` 를 deps 로 받는다.
 - **내놓는 것**: `state()` · `value()` · `load(why?)`(겹치면 같은 약속) · `retry()`(사용자 [다시 시도] — ready · loading 이면 요청 0) · `refresh()`(받은 뒤 한 번 더 — ready 일 때만 · 겹치면 하나 · 실패하면 failed · 번호 없음) · `reset()`(세션 끝 — 늦은 답 버림).
 - **다시 받기**: 못 받은 상태(`failed`)일 때만 `health.onRecover`(위 `api-health.js`) 에 한 번 다시 받는다(진단 «복귀로 다시 받음»). 한 번은 **실패 한 묶음에 한 번** — 복귀로 다시 받다 또 실패하면 다음 복귀엔 다시 받지 않고, [다시 시도] · 조용한 받기(`load`) · `refresh` 의 실패나 `reset` 뒤에만 다시 연다(그 endpoint 만 계속 실패하는데 다른 요청이 성공해 복귀가 이어지면 끝없이 돌기 때문 · 검사 `sim-api-recover.js` 가 세 모듈을 이어 30분 요청 수를 센다). 이 틀은 타이머를 두지 않는다. 복귀 구독은 처음 `load` 때 한 번 건다(만들 때 요청 · 구독 0).
-- **복귀 다시 받기 규칙 한 벌**: `TwLoadState.createRecoverOnce({ health, canRecover, reload })` → `bind()` · `failed(why)`(`'recover'` 면 열지 않는다) · `clear()`. 위 «실패 한 묶음에 한 번» 은 이 부품 한 곳에만 있다 — 이 틀도, 받기 상태 모양이 달라(받은 뒤 다시 받아도 `ready` · `locked` · 번호는 서랍을 열 때만) 이 틀을 그대로 쓰지 않는 👑 달성표(`focus/chal-store.js`)도 이것을 쓴다.
+- **복귀 다시 받기 규칙 한 벌**: `TwLoadState.createRecoverOnce({ health, canRecover, reload })` → `bind()` · `failed(why)`(`'recover'` 면 열지 않는다) · `clear()`. 위 «실패 한 묶음에 한 번» 은 이 부품 한 곳에만 있다 — 이 틀도, 받기 상태 모양이 달라(받은 뒤 다시 받아도 `ready` · `locked` · 번호는 서랍을 열 때만) 이 틀을 그대로 쓰지 않는 👑 달성표(`focus/chal-store.js`)와 ⚙️ 원격 설정(`remote-config.js` — 받은 적이 없을 때만 · `start` 의 deps 로 받는다)도 이것을 쓴다.
 - **알림**: `notifyOnce(err)` — reset 뒤 처음 «번호를 띄울» 실패 한 번(`refresh` 실패는 번호 없이 세지 않는다 — 그래서 받은 뒤 새로 받기가 실패하고 그 다음 조용한 받기가 실패하면 그때 한 번 뜬다: 값을 모르게 된 첫 알림이라 뜻한 것). 그 뒤 조용한 실패(복귀 다시 받기 등)는 진단만, 사용자 [다시 시도] 실패만 `notifyRetry(err)`.
 - **진단**(note — 부르는 쪽이 머리를 붙인다): 받기 시작(why) · 받음(why) · 못 받음(why) code= name= · 복귀로 다시 받음 · 새로 받음 · 새로 못 받음. 오류 글 · 값은 적지 않는다.
-- **지금 쓰는 곳**: 포커스 진척(`focus/focus-progress.js`) 하나(`createRecoverOnce` 만은 달성표도). 가챠 · 친구 · 프리미엄 · 원격 설정은 뒤 PR 에서 옮긴다.
+- **지금 쓰는 곳**: 포커스 진척(`focus/focus-progress.js`) 하나(`createRecoverOnce` 만은 달성표 · 원격 설정도). 가챠 · 친구 · 프리미엄 · 원격 설정의 받기 틀 전체(`createLoadState`)는 뒤 PR 에서 옮긴다.
 - 검사: `checks/sim-load-state.js`(실제로 돌림 · 경계값 · mutation test) · `sim-api-recover.js`(진척 · 달성표를 api-client · api-health 와 이어 30분 요청 수).
 
 ## `api-errors.js` — 🧭 서버 오류 봉투 → 할 일 · 오류 번호
@@ -504,7 +504,7 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 
 ## `remote-config.js` — ⚙️ 원격 설정(`GET /v2/config` 하나)
 
-- **책임**: 운영 값(방 상한 · 정원 · 방 연결 시간 · 앱 · 방 최소 버전 · 금칙어 · 초대 게이트 · 제보 · 박수 · 선물 하루 상한)을 서버 `GET /v2/config` 한 곳에서 받아 칸마다 씻어 둔다. 못 받으면 이 PC 저장값(2판) → 기본값. Firebase config 칸은 읽지 않는다. 저장값도 없으면 칸마다 다르다(CLAUDE.md «모르는 값을 그럴듯한 값으로 바꾸지 않는다»): 서버가 판정하는 값(방 상한 `roomLimits` · 정원 `roomMaxPeople` · 제보 · 박수 · 선물 하루 상한)은 `null`(«모름» — 쓰는 쪽은 숫자를 적지 않고 그 값으로 막거나 자르지 않는다), 앱 쪽만 다루는 값 · 설계된 게이트(초대 게이트 `true` · 최소 버전 `null` · 방 연결 시간 · 금칙어 `[]` · 제보 안내 빈 글)는 기본값 그대로. 까닭은 파일 머리말 [모름]. `start` 에 `health`(TwApi.health)를 넘기면 이번 실행에 받은 적이 없을 때 API 복귀 알림에 한 번 다시 묻는다.
+- **책임**: 운영 값(방 상한 · 정원 · 방 연결 시간 · 앱 · 방 최소 버전 · 금칙어 · 초대 게이트 · 제보 · 박수 · 선물 하루 상한)을 서버 `GET /v2/config` 한 곳에서 받아 칸마다 씻어 둔다. 못 받으면 이 PC 저장값(2판) → 기본값. Firebase config 칸은 읽지 않는다. 저장값도 없으면 칸마다 다르다(CLAUDE.md «모르는 값을 그럴듯한 값으로 바꾸지 않는다»): 서버가 판정하는 값(방 상한 `roomLimits` · 정원 `roomMaxPeople` · 제보 · 박수 · 선물 하루 상한)은 `null`(«모름» — 쓰는 쪽은 숫자를 적지 않고 그 값으로 막거나 자르지 않는다), 앱 쪽만 다루는 값 · 설계된 게이트(초대 게이트 `true` · 최소 버전 `null` · 방 연결 시간 · 금칙어 `[]` · 제보 안내 빈 글)는 기본값 그대로. 까닭은 파일 머리말 [모름]. `start` 에 `health`(TwApi.health)와 `createRecoverOnce`(TwLoadState — 실패 한 묶음에 한 번 규칙 한 벌 · health 만 주면 던진다)를 넘기면 이번 실행에 받은 적이 없을 때 API 복귀 알림에 한 번 다시 묻는다.
 - **쓰는 법**: `TwRemoteConfig.store` — `maxPeople()` · `roomLimitOf(채널)` · `inviteGate()` · `roomServerTiming()` · `minAppVer()` · `minRoomVer()` · `bugDailyMax()` · `bannedWords()` · `clapDailyMax()` · `giftDailySendMax()` · `onChange(fn)` · `ready(_, ms)` · `refresh({ maxAgeMs })`.
 - **다시 읽기**: 5분마다 · 창이 다시 보일 때(1분 넘었으면) · realtime 알림 `config`(rt-hub.js — 서버가 바꿨다 · 오래 끊겼다 붙음). 같은 값이면 API 통로가 ETag 304 로 받는다.
 - **얇은 자리**: `existingSignup()` 은 0.13 설정에 칸이 없어 옛 기본값(켜짐)만 돌려준다 — 계정 묶음이 가입 흐름을 서버로 옮기며 걷는다.
