@@ -95,7 +95,7 @@ function createFocusProgress(deps){
   }
 
   /* ── 받기 ── */
-  function diag(line){ try{ note('[집중] ' + line); }catch(_){} }
+  function diag(line){ note('[집중] ' + line); }
   /* 서버 진척 — 받기 틀(shared/load-state.js). 요청 순번(seq)은 올리기 답과 같이 센다 — 더 나중에 보낸 쪽의 답만 진척을 바꾼다(adopt) */
   const ls = createLoadState({
     fetch: () => { const seq = ++reqSeq; return focusApi.fetchProgress(code).then((prog) => ({ prog, seq })); },

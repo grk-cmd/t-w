@@ -30,7 +30,7 @@ function createApiHealth(deps){
   let timer = null;
   const fns = [];
 
-  function say(line){ try{ note('[api] ' + line); }catch(_){} }
+  function say(line){ note('[api] ' + line); }
   function arm(){
     if(timer != null || !downNow) return;
     const ms = delays[Math.min(sent, delays.length - 1)];

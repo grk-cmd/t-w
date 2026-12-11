@@ -189,7 +189,7 @@ function createRoomRt(deps){
 
   const send = (o) => { try{ return !!hub.send(o); }catch(_){ return false; } };
   const ready_ = () => { try{ return !!hub.isReady(); }catch(_){ return false; } };
-  const warn = (...a) => { try{ log.warn('[방]', ...a); }catch(_){} };
+  const warn = (...a) => { log.warn('[방]', ...a); };
 
   // ── 연결 상태 ───────────────────────────────────────────────────────
   function onHubState(s){
