@@ -25,6 +25,11 @@ function offSeasonMonth(partSeason, seasonNow){
   return ALBUM_MONTH[partSeason];
 }
 
+/* 덜 모은 시즌 밖 파츠 안내 한 줄 — 도감 칸 풀이 · 꾸미기 창 🔒 색상 줄이 같이 쓴다(month 가 비면 '') */
+function offSeasonNote(month){
+  return month ? '지금은 가챠에 안 나와요 — ' + month + ' 시즌에 다시 나와요' : '';
+}
+
 /* 뽑기 창 «컴플리트» 글 — 빈 것은 이번 시즌 풀뿐이다. 덜 모은 다른 시즌 파츠(laterSeasons — 그 파츠들의 season)가 있으면
    그 시즌에 다시 나온다고 같이 말한다(«컴플리트» 를 보고 다른 시즌 칸까지 다 모은 줄 알지 않게). */
 function seasonCompleteText(seasonNow, laterSeasons){
@@ -68,7 +73,7 @@ function pageOf(list, id, size){
   return at < 0 ? -1 : Math.floor(at / size);
 }
 
-const api = { ALBUM_KEYS, ALBUM_LABEL, ALBUM_MONTH, ALBUM_THUMBS, isAlbumKey, offSeasonMonth, seasonCompleteText, albumParts, albumList, albumPct, pageCount, clampPage, pageOf };
+const api = { ALBUM_KEYS, ALBUM_LABEL, ALBUM_MONTH, ALBUM_THUMBS, isAlbumKey, offSeasonMonth, offSeasonNote, seasonCompleteText, albumParts, albumList, albumPct, pageCount, clampPage, pageOf };
 if(typeof window !== 'undefined') window.TwGachaAlbum = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

@@ -1087,14 +1087,15 @@ function refreshWdPreviewColorSection(){
     container.appendChild(gh);
     const gp = document.createElement('div'); gp.className='wd-color-locked';
     if(have == null){ gp.textContent = gachaMod().ownedUnknownText(); container.appendChild(gp); _finish(); return; }
+    if(_colRec.noColor){ gp.textContent = '색상 변경이 없는 파츠예요'; container.appendChild(gp); _finish(); return; }   // 바꿀 색이 없다 — 4개 모으기를 예고하지 않는다(도감 칸과 같은 판정)
     gp.textContent = '●'.repeat(have) + '○'.repeat(Math.max(0, gachaMod().DUPES_FOR_COLOR-have))
       + '  ' + have + '/' + gachaMod().DUPES_FOR_COLOR + ' · '
       + (gachaMod().DUPES_FOR_COLOR - have) + '개 더 모으면 색상 변경이 열려요';
     container.appendChild(gp);
-    const back = gachaMod().backMonth(_colId);   // 시즌 밖 파츠는 지금 풀에 없다 — 더 모을 수 있는 때를 같이 보인다
-    if(back){
+    const later = gachaMod().laterNote(_colId);   // 시즌 밖 파츠는 지금 풀에 없다 — 더 모을 수 있는 때를 같이 보인다
+    if(later){
       const gb = document.createElement('div'); gb.className='wd-color-locked';
-      gb.textContent = '지금은 가챠에 안 나와요 — ' + back + ' 시즌에 다시 나와요';
+      gb.textContent = later;
       container.appendChild(gb);
     }
     _finish(); return;

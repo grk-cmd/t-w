@@ -135,11 +135,18 @@ function _poolFor(owned){
     && (owned[p.id] | 0) < gachaDupesFor(p));   // 색 없는 파츠는 1개만 모으면 빠진다
 }
 function gachaPool(){ return _poolFor(gachaOwned); }
-/* 시즌 밖 파츠가 다시 나오는 달('' = 지금 풀에 있거나 상시 · 시즌을 모름) — 도감 칸 · 꾸미기 창 색상 영역 · 컴플리트 글이 같이 본다 */
+/* 시즌 밖 파츠가 다시 나오는 달('' = 지금 풀에 있거나 상시 · 시즌을 모름) — 안 뽑은 도감 칸 */
 function gachaBackMonth(rec){ return gachaAlbum.offSeasonMonth(rec && rec.season, gachaSeasonNow()); }
+/* 더 모을 것이 남은 시즌 밖 파츠가 다시 나오는 달 — 시즌 밖 · 덜 모음(색 없는 파츠는 1개) · 색 안 열림이 다 맞을 때만, 아니면 ''.
+   도감 칸 · 꾸미기 창 🔒 줄 · 컴플리트 글이 모두 이 판정 하나를 본다(그 시즌 풀에도 안 나올 파츠를 «다시 나와요» 라 하지 않게). */
+function gachaLaterMonth(rec){
+  const month = gachaBackMonth(rec);
+  return (month && (gachaOwned[rec.id] | 0) < gachaDupesFor(rec) && !isGachaColorUnlocked(rec.id)) ? month : '';
+}
+const _recOf = id => savedParts().find(p => p.id === id);
 /* 덜 모은 시즌 밖 파츠의 시즌들 — «이번 시즌 컴플리트» 여도 이 파츠들은 그 시즌에 다시 나온다 */
 function _gachaLaterSeasons(){
-  return savedParts().filter(p => isGachaPart(p) && gachaBackMonth(p) && (gachaOwned[p.id] | 0) < gachaDupesFor(p)).map(p => p.season);
+  return savedParts().filter(p => isGachaPart(p) && gachaLaterMonth(p)).map(p => p.season);
 }
 // 이번 시즌에 뽑힐 수 있는 전체(다 모은 것 포함) — 보관함의 "이번 시즌 컴플리트" 판정용
 function gachaSeasonParts(){
@@ -550,17 +557,17 @@ function _renderGachaAlbumGrid(host, list){
         + (isAdmin() && !have ? ' (미보유)' : '');
       cell.appendChild(pip);
       // 덜 모은 시즌 밖 파츠 — 지금 풀에 없어 더 모을 수 없다는 것을 칸에서 보인다(«컴플리트» 인데 3/4 로 남는 칸)
-      const later = backMonth && have < _dup && !isGachaColorUnlocked(rec.id);
+      const later = gachaLaterMonth(rec);
       if(later){
         const bk = document.createElement('div'); bk.className='gc-back';
-        bk.textContent = backMonth + '에 돌아옴';
+        bk.textContent = later + '에 돌아옴';
         cell.appendChild(bk);
       }
       cell.title = (rec.name||'파츠') + ': ' + have + '/' + _dup
         + (rec.noColor ? ' · 색상 변경이 없는 파츠예요'
                        : (isGachaColorUnlocked(rec.id) ? ' · 색상 변경 열림' : ''))
         + '\n' + (GACHA_SEASON_LABEL[rec.season||''] || '') + ' 가챠'
-        + (later ? '\n지금은 가챠에 안 나와요 — ' + backMonth + ' 시즌에 다시 나와요' : '')
+        + (later ? '\n' + gachaAlbum.offSeasonNote(later) : '')
         + '\n눌러서 착용/해제' + (isAdmin() ? '\n더블클릭 = 파츠 수정' : '');
       cell.onclick = async ()=>{
         _gachaSelId = rec.id;                 // 색상 영역이 이 파츠를 따라간다
@@ -1062,7 +1069,8 @@ return {
   isGachaPart,                          // 꾸미기 창 · 카탈로그 · 라이선스 접기가 가챠 파츠를 거른다
   setPartEditor,                        // 🛠 관리자 등록 창을 건다(app.js)
   isGachaColorUnlocked,                 // 꾸미기 미리보기 색상 영역 — 🔒 게이트
-  backMonth: id => gachaBackMonth(savedParts().find(p => p.id === id)),   // 꾸미기 미리보기 🔒 줄 — 시즌 밖이면 다시 나오는 달('' = 지금 풀에 있음)
+  laterMonth: id => { const r = _recOf(id); return r ? gachaLaterMonth(r) : ''; },   // 더 모을 것이 남은 시즌 밖 파츠가 다시 나오는 달('' = 아님)
+  laterNote: id => { const r = _recOf(id); return r ? gachaAlbum.offSeasonNote(gachaLaterMonth(r)) : ''; },   // 꾸미기 미리보기 🔒 줄 — 그 안내 한 줄('' = 없음)
   gachaCount,
   ownedKnown: gachaOwnedKnown,          // 꾸미기 창 — 보유분을 모르면 0/4 · «없음» 대신 ownedUnknownText
   ownedUnknownText: gachaOwnedUnknownText,

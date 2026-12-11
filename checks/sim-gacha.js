@@ -10,7 +10,7 @@
            도감 줄(상시 → 시즌 · 지금 · n / m · 뽑은 그림만) · 도감 칸(12칸 쪽 · ⏮ ◀ ▶ ⏭ · 점선 빈칸 · ??? · n월에 돌아옴 · 누르면 착용 · 우클릭) ·
            ‹ 목록 · 고른 파츠 쪽으로 · 빈 도감은 목록으로 · 관리자 삭제(confirm 뒤 focus) · 서버에서 받기(onAlbumShow)
    ・6절: 뽑기 창 — 연출(잠금 → 결과 → 풀림) · 남은 뽑기 없음 · [도감으로](그 도감 · 그 쪽 · 다시 받지 않음) · 닫기(ESC · 바깥 · blur) · 뽑기 실패(오류) 안내
-   ・7절: 시즌 밖 파츠 — «이번 시즌(겨울) 컴플리트» 글 · 덜 모은 다른 시즌 · 도감 칸 «n월에 돌아옴» · backMonth · mutation test
+   ・7절: 시즌 밖 파츠 — «이번 시즌(겨울) 컴플리트» 글 · 덜 모은 다른 시즌 · 도감 칸 «n월에 돌아옴» · laterMonth · laterNote(시즌 밖 · 덜 모음 · 색 안 열림 한 판정) · mutation test
    ・8절: 모르는 뽑기 수: 받기 전 · 못 받음을 0 회로 그리지 않는다 · mutation test
    html 차례 · app.js 가 만드는 줄은 smoke.js 가 html 대로 싣고 app.js 를 돌려 본다.
    [실행] node checks/run.js sim-gacha */
@@ -518,11 +518,13 @@ await sec('── 6. 뽑기 창', async () => {
 
 /* ── 7. 시즌 밖 파츠 — 뽑기 풀은 지금 시즌만 돈다. «이번 시즌 컴플리트» 여도 덜 모은 다른 시즌 파츠는 «n월에 돌아옴» 을 보인다 · mutation test ── */
 async function judgeOffSeason(src, ck){
-  /* 지금 겨울 — 겨울 w 는 다 모음(풀이 빔) · 가을 boo 3/4(덜 모음) · 가을 nc 색 없음 1/1(다 모음) · 봄 sp 4/4 열림(다 모음) */
-  const e = mkEnv({ src, saved: [G('w', { season: 'winter' }), G('boo', { season: 'autumn', name: '유령옷' }), G('nc', { season: 'autumn', noColor: true }), G('sp', { season: 'spring' })] });
-  const M = await ready(e, ST({ w: 4, boo: 3, nc: 1, sp: 4 }, { season: 'winter', unlocked: { w: true, sp: true }, earned: 20, left: 8 }));
+  /* 지금 겨울 — 겨울 w 는 다 모음(풀이 빔) · 가을 boo 3/4(덜 모음) · 가을 nc 색 없음 1/1(다 모음) · 가을 lf 2/4 인데 서버가 색을 엶 · 봄 sp 4/4 열림(다 모음) */
+  const e = mkEnv({ src, saved: [G('w', { season: 'winter' }), G('boo', { season: 'autumn', name: '유령옷' }), G('nc', { season: 'autumn', noColor: true }), G('sp', { season: 'spring' }), G('lf', { season: 'autumn' })] });
+  const M = await ready(e, ST({ w: 4, boo: 3, nc: 1, sp: 4, lf: 2 }, { season: 'winter', unlocked: { w: true, sp: true, lf: true }, earned: 20, left: 8 }));
   ck(M.pool().length === 0, '지금 시즌(겨울)을 다 모으면 풀이 빈다 — 가을 3/4 는 풀에 없다');
-  ck(M.backMonth('boo') === '9월' && M.backMonth('w') === '' && M.backMonth('zz') === '', 'backMonth — 시즌 밖 파츠는 다시 나오는 달 · 지금 시즌 · 없는 파츠는 ""');
+  ck(M.laterMonth('boo') === '9월' && M.laterMonth('w') === '' && M.laterMonth('zz') === '', 'laterMonth — 덜 모은 시즌 밖 파츠는 다시 나오는 달 · 지금 시즌 · 없는 파츠는 ""');
+  ck(M.laterMonth('nc') === '' && M.laterMonth('sp') === '' && M.laterNote('nc') === '' && M.laterNote('sp') === '' && M.laterMonth('lf') === '', '★ 다 모은 시즌 밖(색 없는 1/1 · 4/4 열림) · 서버가 색을 연 2/4 는 "" — 그 시즌에도 풀에 안 나온다');
+  ck(M.laterNote('boo') === '지금은 가챠에 안 나와요 — 9월 시즌에 다시 나와요' && M.laterNote('zz') === '', 'laterNote — 안내 한 줄(문장은 gacha-album.js offSeasonNote)');
   e.els.gachaGoDraw.onclick();
   const stage = e.els.gachaDrawStage.textContent + e.els.gachaDrawStage.innerHTML;
   ck(/이번 시즌\(❄ 겨울\) 가챠는 컴플리트예요/.test(stage) && /티켓은 그대로 보관돼요/.test(stage), '★ 뽑기 창 — «이번 시즌(❄ 겨울) 가챠는 컴플리트» · 티켓 보관');
@@ -537,15 +539,17 @@ async function judgeOffSeason(src, ck){
   ck(!!sp && !/돌아옴/.test(sp.textContent), '  색이 열린 칸(4/4)에는 없다');
   M.state.setSeason('autumn'); M.state.setAlbum('autumn'); M.renderGachaInv();
   const boo2 = cells(e.els.gachaInvHost.children.find(c => c.id === 'gachaInvGrid')).find(c => c.textContent.includes('유령옷'));
-  ck(!!boo2 && !/돌아옴/.test(boo2.textContent) && M.backMonth('boo') === '' && M.pool().some(p => p.id === 'boo'), '  지금이 가을이면 풀에 있고 «돌아옴» 이 없다');
+  ck(!!boo2 && !/돌아옴/.test(boo2.textContent) && M.laterMonth('boo') === '' && M.pool().some(p => p.id === 'boo'), '  지금이 가을이면 풀에 있고 «돌아옴» 이 없다');
 }
 await sec('── 7. 시즌 밖 파츠 · «이번 시즌 컴플리트»', async () => {
   await judgeOffSeason(null, chk);
   const BREAKS = [
-    ["    const later = backMonth && have < _dup && !isGachaColorUnlocked(rec.id);", "    const later = false;", '★ 덜 모은 시즌 밖 칸에 «n월에 돌아옴» 이 없음(고치기 전 모양)'],
-    ["    const later = backMonth && have < _dup && !isGachaColorUnlocked(rec.id);", "    const later = backMonth && !isGachaColorUnlocked(rec.id);", '다 모은 칸에도 «돌아옴»'],
+    ["      const later = gachaLaterMonth(rec);", "      const later = '';", '★ 덜 모은 시즌 밖 칸에 «n월에 돌아옴» 이 없음(고치기 전 모양)'],
+    ["      const later = gachaLaterMonth(rec);", "      const later = backMonth;", '도감 칸이 따로 판정(다 모은 칸에도 «돌아옴»)'],
+    ["  return (month && (gachaOwned[rec.id] | 0) < gachaDupesFor(rec) && !isGachaColorUnlocked(rec.id)) ? month : '';", "  return (month && !isGachaColorUnlocked(rec.id)) ? month : '';", '★ «덜 모음» 을 안 봄(색 없는 1/1 에도 «다시 나와요»)'],
+    ["  return (month && (gachaOwned[rec.id] | 0) < gachaDupesFor(rec) && !isGachaColorUnlocked(rec.id)) ? month : '';", "  return (month && (gachaOwned[rec.id] | 0) < gachaDupesFor(rec)) ? month : '';", '색이 열린 칸에도 «다시 나와요»'],
+    ["isGachaPart(p) && gachaLaterMonth(p)).map", "isGachaPart(p) && gachaBackMonth(p)).map", '컴플리트 글이 따로 판정(다 모은 다른 시즌도 «다시 나와요»)'],
     ["gachaAlbum.seasonCompleteText(gachaSeasonNow(), _gachaLaterSeasons())", "'이번 시즌 컴플리트예요. 티켓은 그대로 보관돼요.\\n다음 시즌에 쓸 수 있어요.'", '★ 컴플리트 글이 옛 모양(어느 시즌인지 · 덜 모은 시즌을 말하지 않음)'],
-    ["gachaBackMonth(p) && (gachaOwned[p.id] | 0) < gachaDupesFor(p)", "gachaBackMonth(p)", '다 모은 다른 시즌도 «다시 나와요» 로'],
     ["function gachaBackMonth(rec){ return gachaAlbum.offSeasonMonth(rec && rec.season, gachaSeasonNow()); }", "function gachaBackMonth(rec){ return ''; }", 'backMonth 가 늘 빈 값'],
   ];
   const missed = [];
