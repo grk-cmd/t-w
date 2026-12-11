@@ -451,7 +451,7 @@
   html[data-theme="bubble"] .fs-toggle-btn,
   html[data-theme="bubble"] .fs-monitor-btn,
   html[data-theme="bubble"] #myStatusChipBtn,
-  html[data-theme="bubble"] #myChatBtn, html[data-theme="bubble"] #myDemojiBtn,
+  html[data-theme="bubble"] #myChatBtn, html[data-theme="bubble"] #myDemojiBtn, html[data-theme="bubble"] #myPlQuickBtn,
   html[data-theme="bubble"] input, html[data-theme="bubble"] textarea,
   html[data-theme="bubble"] select, html[data-theme="bubble"] button{
     border-radius:var(--win-radius-sm) !important;
@@ -487,7 +487,7 @@
   html[data-theme="bubble"] .lc-btn,
   html[data-theme="bubble"] .fs-toggle-btn,
   html[data-theme="bubble"] #myStatusChipBtn,
-  html[data-theme="bubble"] #myChatBtn, html[data-theme="bubble"] #myDemojiBtn{ background-image:var(--win-btn-grad); }
+  html[data-theme="bubble"] #myChatBtn, html[data-theme="bubble"] #myDemojiBtn, html[data-theme="bubble"] #myPlQuickBtn{ background-image:var(--win-btn-grad); }
   html[data-theme="bubble"] .lc-card,
   html[data-theme="bubble"] .fs-tabpage,
   html[data-theme="bubble"] #focusSettingsPanel{ background-image:var(--win-face-grad); }
@@ -2419,7 +2419,7 @@
     border-radius:50%;background:var(--win-error);border:1px solid #000;}
 
   /* [💬 채팅] · [😊 이모티콘] — 아이콘 + 글자 */
-  #myChatBtn, #myDemojiBtn{
+  #myChatBtn, #myDemojiBtn, #myPlQuickBtn{
     height:26px;padding:0 8px;gap:4px;font-family:var(--tw-font-legacy);font-size:13px;line-height:1;cursor:pointer;white-space:nowrap;
     background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);
     box-shadow: inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2);
@@ -2914,7 +2914,7 @@
      같이 쓰면 메뉴를 닫는 순간 숨김 표시까지 사라진다. */
   #myStatusChipBtn.office-hiding{background:var(--win-select-bg);}
 
-  #myChatBtn:active, #myDemojiBtn:active,
+  #myChatBtn:active, #myDemojiBtn:active, #myPlQuickBtn:active,
   #myChatBtn.on, #myDemojiBtn.on{
     border-color:var(--win-lo-2) var(--win-hi) var(--win-hi) var(--win-lo-2);
     box-shadow: inset 1px 1px 0 var(--win-lo), inset -1px -1px 0 var(--win-face-2);}
@@ -5490,6 +5490,8 @@
     <button id="myChatBtn" type="button" title="채팅" style="display:none;"><span class="ui-ic" data-ic="chat" data-px="16">💬</span><span class="cbTxt">채팅</span><span id="myChatBadge"></span></button>
     <!-- 😊 기본 이모티콘 — 채팅이 없는 워킹룸에서 demoji 하나를 말풍선으로 보냄(라이선스 불필요). -->
     <button id="myDemojiBtn" type="button" title="이모티콘" style="display:none;"><span>😊</span><span class="cbTxt">이모티콘</span></button>
+    <!-- 🎵 플레이리스트 바로가기 — 플레이리스트가 소리를 내는 동안만 보인다(status/playlist.js _plSyncQuickBtn). 누르면 창 열기 -->
+    <button id="myPlQuickBtn" type="button" title="플레이리스트" aria-label="플레이리스트 열기" style="display:none;"><span>🎵</span></button>
     <div id="myStatusChipBtn" role="button" title="메뉴" aria-haspopup="true"><span class="dot" id="myStatusDot"></span><span class="caret" aria-hidden="true">▾</span></div>
   </div>
   <!-- 😊 기본 이모티콘 팔레트 — JS(_buildDemojiPalette)가 DEMOJI_LIST로 버튼을 채움.
