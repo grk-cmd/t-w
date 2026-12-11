@@ -6,6 +6,7 @@
    ・2-2절: ▾ 두 칸 메뉴 — 작은 가짜 DOM 위에서 ▾ 를 눌러 열고 닫기 · 투게더룸이면 춤 · 룰렛 숨김 · 상태 고르면 닫힘 · 커스텀 줄은 상태 안 바꿈
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
    ・4절: 칩 자리 한 번에 칩 크기는 한 번만 잰다(그 사이 쓰기가 없어 두 번째 재기는 같은 값) · mutation test
+   ・4절: 😊 이모티콘 팔레트 자리 — 묶음 · 레벨 바 · 이름표를 덮지 않음(popup-place.js 배선) · mutation test
    [실행] app.js · desk-companion-prototype.html · status-chip.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
 'use strict';
 const fs = require('fs');
@@ -19,7 +20,7 @@ const MOD = ["status-chip.js","parts/status/status-chip.js","app/parts/status/st
 if(!MOD){ say('  ? 원본 못 찾음 — status-chip.js'); process.exit(2); }
 
 const FN_DEPS = ["_charProjSane","_closeChipPopups","_lowestDanceReq","lockedToast","levelUnknown","tellLevelUnknown","_seatHidden","_pickUnlockedDance","_premiumOn","premiumBlocked","_rollRoulette","backToLauncher","measureBodyBox","saveCustomStatusConf","setUserStatus","startMyDance","toast"];
-const VAL_DEPS = ["CUSTOM_STATUS_MAXLEN","_CHIP_POPUPS","camera","chipSide","clickPolicy","renderer","rideBenchMod","seats"];
+const VAL_DEPS = ["CUSTOM_STATUS_MAXLEN","_CHIP_POPUPS","camera","chipSide","popupPlace","clickPolicy","renderer","rideBenchMod","seats"];
 const GET_DEPS = ["settingsPanel","Presence","_charBadWhy","_charBoundsLatest","_danceCmdCooldownAt","_moveModeJustToggled","_officeHidden","chatUiMod","customStatusConf","moveMode","userStatus"];
 const SET_DEPS = ["_charBadWhy","_charBoundsLatest","_danceCmdCooldownAt","_moveModeJustToggled","moveMode"];
 const EXPORTS = ["_positionCascade","_positionInputBelowChar","_repositionOpenChipPopups","_tabHintTimer","setTabHintTimer","_wpTmp3","hexToRgba","otherSeatRegions","otherSeatCircles","setSeatDeskEmoji","uiIconEl","updateMyStatusChipPosition"];   // otherSeatCircles — 🖊️ 남의 좌석 원(동작은 sim-pen-forward.js)
@@ -227,6 +228,45 @@ judgeSide(MOD).forEach(([ok, msg]) => chk(ok, msg));
   for(const [name, m] of sideMuts){
     let red = false;
     try{ red = judgeSide(m).some(([ok]) => !ok); }catch(_){ red = true; }
+    chk(m !== MOD && red, '  mutation test: ' + name + ' → 빨강' + (m === MOD ? ' — 바꿀 글을 못 찾음' : ''));
+  }
+}
+say('── 4. 😊 이모티콘 팔레트 자리 — 묶음 · 레벨 바 · 이름표를 넘겨 덮지 않는 자리에(status/popup-place.js · B-1211-2)');
+/* 창 1000×800 · 캐릭터가 작업표시줄 바로 위 — 레벨 바 → 이름표 → [😊 | ▾] 묶음. 팔레트를 연 채 자리 함수를 돌려 적힌 left/top 을 본다 */
+const PLACE_SRC = ["popup-place.js","parts/status/popup-place.js","app/parts/status/popup-place.js"].map(read).find(Boolean);
+function demojiRun(src, o){
+  const any = anything();
+  const R = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h });
+  const rect = (r) => ({ style: {}, getBoundingClientRect: () => r });
+  const rs = { exp: R(460, 720, 80, 6), np: R(440, 728, 120, 18), group: R(470, 752, 60, 26), btn: R(470, 752, 30, 26) };
+  const box = { style: {}, offsetWidth: 200, offsetHeight: 212, classList: { contains: (c) => c === 'hidden' ? !!(o && o.hidden) : false } };
+  const els = { myDemojiBox: box, myDemojiBtn: rect(rs.btn), myChipGroup: rect(rs.group) };
+  const me = { isMe: true, expBarEl: rect(rs.exp), namePlateEl: Object.assign(rect(rs.np), { style: { display: (o && o.npHidden) ? 'none' : 'block' } }) };
+  const doc = new Proxy({}, { get: (t, k) => k === 'getElementById' ? (id => els[id] || null) : any });
+  const w = {}; new Function('window', 'module', PLACE_SRC)(w, undefined);
+  const mod = build(src, doc, { seats: [me], popupPlace: w.TwPopupPlace });
+  mod._repositionOpenChipPopups();
+  const l = parseFloat(box.style.left), t = parseFloat(box.style.top);
+  const pr = R(l, t, 200, 212);
+  const hit = (r) => w.TwPopupPlace.overlapArea(pr, r) > 0;
+  return { l, t, set: box.style.left !== undefined, hitGroup: hit(rs.group), hitNp: hit(rs.np), hitExp: hit(rs.exp), inView: l >= 8 && t >= 8 && l + 200 <= 992 && t + 212 <= 792 };
+}
+function judgeDemoji(src){
+  const a = demojiRun(src);
+  const h = demojiRun(src, { hidden: true });
+  return a.set && !a.hitGroup && !a.hitNp && !a.hitExp && a.inView && !h.set;
+}
+{
+  const a = demojiRun(MOD);
+  chk(judgeDemoji(MOD), '★ 화면 아래에서 열어도 ▾ 묶음 · 레벨 바 · 이름표를 안 덮고 화면 안 — left ' + a.l + ' · top ' + a.t + ' · 닫혀 있으면 안 건드림');
+  const muts = [
+    ['레벨 바 · 이름표를 안 넘김', MOD.replace('if(me) els.push(me.expBarEl, me.namePlateEl);', '')],
+    ['옛 캐스케이드로 되돌림', MOD.replace('  _positionDemojiBox();', "  _positionCascade(document.getElementById('myDemojiBox'),  document.getElementById('myDemojiBtn'), 'right');")],
+    ['닫혀 있어도 자리 적음', MOD.replace("if(!box || !btn || box.classList.contains('hidden')) return;\n  const me", 'if(!box || !btn) return;\n  const me')],
+  ];
+  for(const [name, m] of muts){
+    let red = false;
+    try{ red = !judgeDemoji(m); }catch(_){ red = true; }
     chk(m !== MOD && red, '  mutation test: ' + name + ' → 빨강' + (m === MOD ? ' — 바꿀 글을 못 찾음' : ''));
   }
 }

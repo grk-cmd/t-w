@@ -2930,7 +2930,7 @@
     pointer-events:none;opacity:0;transition:opacity .12s ease;border-radius:var(--win-radius-el) !important;}
   #myChatBox:not(.hidden), #myCustomStatusBox:not(.hidden){pointer-events:auto;opacity:1;}
 
-  /* ==== 😊 기본 이모티콘 팔레트 — 상태 메뉴와 같은 캐스케이드 위치(JS: _positionCascade) ==== */
+  /* ==== 😊 기본 이모티콘 팔레트 — 버튼 · 레벨 바 · 이름표를 덮지 않는 자리(JS: _positionDemojiBox · popup-place.js) ==== */
   #myDemojiBox{
     position:fixed;z-index:60;
     display:grid;grid-template-columns:repeat(5, 36px);gap:2px;
@@ -8960,6 +8960,7 @@
 <script src="parts/room/seat-pin.js"></script>   <!-- 🪑 방에서 내 자리 «맨 오른쪽 · 맨 왼쪽 고정»(window.TwSeatPin) — app.js 보다 먼저 -->
 <script src="parts/shared/device-toggle.js"></script>   <!-- 이 PC 의 켜고 끄는 화면 설정 하나(window.TwDeviceToggle) — 설정 창과 그 설정을 읽는 기능이 같이 쓴다 · app.js 보다 먼저 -->
 <script src="parts/shared/chip-side.js"></script>   <!-- 캐릭터 메뉴 버튼 자리 규칙 · 고른 값(window.TwChipSide) — 설정 창 · 상태칩이 같이 쓴다 · app.js 보다 먼저 -->
+<script src="parts/status/popup-place.js"></script>   <!-- 😊 칩 팝업(이모티콘 팔레트)을 버튼 · 레벨 바 · 이름표를 덮지 않는 자리에 놓는 규칙(window.TwPopupPlace) — app.js 보다 먼저 -->
 <script src="parts/shared/nav.js"></script>   <!-- 🧭 창 열기 통로(설정 창 · 마이홈 · 방 나가기를 부탁하는 한 곳) — 쓰는 모듈 · app.js 보다 먼저 -->
 <script src="parts/room/invite-notice.js"></script>   <!-- 🙋 마지막으로 받은 방 초대 한 줄(window.TwInviteNotice) — 🔔 일정 알림 줄 · 알림콩 · app.js 보다 먼저 -->
 <script src="parts/room/friend-visit.js"></script>   <!-- 🏠 친구 방에 놀러 가기(window.TwFriendVisit) — app.js 보다 먼저 -->
