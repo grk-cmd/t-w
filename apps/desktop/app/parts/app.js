@@ -981,6 +981,7 @@ const heartbeatMod = TwHeartbeat.createHeartbeat({
 /* ═══ ⚙ 설정 패널 — 포커싱 어플 · 화면 표시 · 캐릭터 크기 · 탭 · 광고 배너 ═══ */
 /* 본문은 settings-panel.js — 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로. ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103) */
 const stickerLayerMod = TwDeviceToggle.createDeviceToggle({ storage: localStorage, key: 'tw.mhStickerLayer' });   // 🎨 마이홈 스티커 보이기(이 PC 설정) — 설정 창 · 스티커 그리기 · 관리 창이 같이 읽는다
+const mallangLayerMod = TwDeviceToggle.createDeviceToggle({ storage: localStorage, key: 'tw.mhMallangLayer' });   // 🧸 마이홈 말랑이 보이기(이 PC 설정) — 설정 창 · 말랑이 화면(제목줄 숨기기 버튼)이 같이 읽는다
 const awayOthersMod = TwDeviceToggle.createDeviceToggle({ storage: localStorage, key: 'tw.awayPicOthers' });   // 🫧 남의 자리비움 그림 보기(이 PC 설정) — 설정 창 · 자리비움 그림이 같이 읽는다
 const settingsMod = TwSettingsPanel.createSettingsPanel({
   settingsAccountStore: accountStoreMod,
@@ -1043,7 +1044,7 @@ const settingsMod = TwSettingsPanel.createSettingsPanel({
   isLauncherShown: (...a)=>isLauncherShown(...a),
   statusBubbleEnabled: ()=>overheadMod.statusBubbleEnabled(),
   setStatusBubbleEnabled: (v)=>{ overheadMod.setStatusBubbleEnabled(v); },
-  stickerLayer: stickerLayerMod,
+  stickerLayer: stickerLayerMod, mallangLayer: mallangLayerMod,
   chipSide: chipSideMod,
   awayOthers: awayOthersMod,
 });
@@ -1550,8 +1551,7 @@ const mallangMod = TwMallang.createMallang({
   getMyUserId: (...a)=>getMyUserId(...a),
   premiumOn: (...a)=>_premiumOn(...a),
   premiumBlocked: (...a)=>acctStateMod.premiumBlocked(...a),
-  mallangStore: mallangStoreMod,
-  giftBox: giftBoxMod,
+  mallangStore: mallangStoreMod, giftBox: giftBoxMod, mallangLayer: mallangLayerMod,
 });
 
 /* ═══ 👥 마이홈 친구 목록 · Ctrl+F 검색 ═══ */

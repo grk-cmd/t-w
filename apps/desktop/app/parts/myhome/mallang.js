@@ -11,7 +11,7 @@
      방문자는 그 집 주인이 등록한 이미지로 자기 화면에 소환(각자 로컬).
    · 모듈 모양: window.TwMallang = { createMallang(deps) } — app.js 가 마이홈 수령함 모듈보다 먼저 만들고,
      마이홈 창(myhome-ui) · 친구 홈 구경(myhome-visit) · 수령함(myhome-inbox)이 deps `mallangMod` 로 받아 부른다.
-     deps 6 — toast · getMyUserId · premiumOn(프리미엄 판정 — app.js _premiumOn) · premiumBlocked(모르면 «확인 중») · mallangStore(칸 상태 주인 — mallang-store.js) · giftBox(선물 상태 주인 — gift-box.js).
+     deps 7 — toast · getMyUserId · premiumOn(프리미엄 판정 — app.js _premiumOn) · premiumBlocked(모르면 «확인 중») · mallangStore(칸 상태 주인 — mallang-store.js) · giftBox(선물 상태 주인 — gift-box.js) · mallangLayer(말랑이 보이기 — shared/device-toggle.js).
      🎁 받은 선물은 선물 상태 주인(gift-box.js)이 서버에서 받아 오고 «내 선물 중 무엇이 화면에 나와야 하나» 도 정한다(onScreen) — 이 파일은 그 목록을 그리고(syncGifts) 🎁 배지를 맡는다. 선물 id 를 따로 들지 않는다.
      화면 자리(MAX_LIVE 동시 상한)는 이 파일의 사실이라 attachScreen 으로 선물함에 알린다. 남의 집에 나온 선물(방문자)은 이 파일이 한 번 그린다.
      🎁 보내기 창도 서버 경로다(giftBox.send · fetchSentToday · fetchSent — 창 상태는 이 파일 안). 보낸 사람 · 이름은 서버가 토큰에서 정한다.
@@ -27,6 +27,7 @@ function createMallang(deps){
   const premiumBlocked = deps.premiumBlocked;   // 프리미엄이 아니라 못 열 때 — 모르면 «라이선스 확인 중» · 아니면 넘긴 잠금(account-state.js)
   const mallangStore = deps.mallangStore;   // 🧸 칸 상태 주인(mallang-store.js) — mine() · view() · add · toggle · remove · pullMine · openView
   const giftBox = deps.giftBox;   // 🎁 선물 상태 주인(gift-box.js) — onScreen() · enterHome · leaveHome · attachScreen · hide · onChange · fetchVisible
+  const mallangLayer = deps.mallangLayer;   // 🧸 말랑이 보이기(shared/device-toggle.js · 이 PC 설정) — 설정 › 디스플레이 «마이홈 말랑이» 와 제목줄 숨기기 버튼이 같은 값
   const LOAD = mallangStore.LOAD;
 
   const MAX_IMGS = mallangStore.SLOTS;   // 등록 칸 수 — 서버 상한 하나(TwGiftApi.LIMITS.SLOTS)
@@ -57,25 +58,27 @@ function createMallang(deps){
   let built = false;
   let visiting = false;      // 남의 마이홈 관람 중인가
 
-  /* 잠깐 숨기기 — 마이홈 제목줄 버튼(#mhMallangHideBtn). 말랑이가 가득해 마이홈이 안 보일 때 판(#mlLayer)만 가린다.
-     내 화면에서만 · 저장 없음 — 집을 옮기거나 마이홈을 닫으면(clearAll) 다시 보인다. 숨긴 동안은 움직임도 멈춘다(그릴 필요가 없다).
-     버튼은 말랑이가 한 마리라도 있을 때만 보인다 — live 를 바꾼 자리는 모두 syncHideBtn() 을 부른다. */
+  /* 숨기기 — 마이홈 제목줄 버튼(#mhMallangHideBtn) · 설정 › 디스플레이 «마이홈 말랑이». 판(#mlLayer)만 가린다.
+     값의 주인은 mallangLayer(이 PC 에 저장) — 다시 누를 때까지 집을 옮기거나 마이홈 · 앱을 다시 열어도 숨긴 채다(B-1130-2).
+     hidden 은 그 값의 사본이고 바꾸는 곳은 아래 onChange 하나다. 숨긴 동안은 움직임도 멈춘다(그릴 필요가 없다).
+     버튼은 말랑이가 있거나 숨겨 둔 동안 보인다 — live 를 바꾼 자리는 모두 syncHideBtn() 을 부른다. */
   const HIDE_BTN_ID = 'mhMallangHideBtn';
   const HIDE_LABEL = { off: '말랑이 숨기기', on: '말랑이 보이기' };
-  let hidden = false;
+  let hidden = !mallangLayer.on();
   function syncHideBtn(){
     const layer = document.getElementById('mlLayer');
     if(layer) layer.classList.toggle('ml-hidden', hidden);
     const b = document.getElementById(HIDE_BTN_ID); if(!b) return;
     b.style.display = (hidden || liveCount() > 0) ? 'inline' : 'none';
     b.textContent = hidden ? HIDE_LABEL.on : HIDE_LABEL.off;
-    b.title = hidden ? '숨긴 말랑이를 다시 보여요' : '떠다니는 말랑이를 잠깐 가려요(이 화면에서만)';
+    b.title = hidden ? '숨긴 말랑이를 다시 보여요' : '떠다니는 말랑이를 가려요 — 다시 누를 때까지(설정 › 디스플레이 «마이홈 말랑이» 와 같아요)';
   }
-  function setHidden(on){
-    hidden = !!on;
+  function setHidden(on){ mallangLayer.set(!on); }   // 저장 · 알림은 mallangLayer — 화면은 아래 onChange 가 맞춘다
+  mallangLayer.onChange((on)=>{
+    hidden = !on;
     if(!hidden && live.length && !rafId) rafId = requestAnimationFrame(tick);
     syncHideBtn();
-  }
+  });
 
   function homeWin(){ return document.getElementById('myHomeWin'); }
   function roomBox(){ return document.getElementById('mhRoomPreview'); }   // 청록 바탕화면 박스
@@ -801,7 +804,6 @@ function createMallang(deps){
     giftBox.leaveHome();   // 🎁 마이홈이 눈앞이 아니다 — 내 선물 목록이 빈다
     if(rafId){ cancelAnimationFrame(rafId); rafId=null; }
     const layer = document.getElementById('mlLayer'); if(layer) layer.innerHTML='';
-    hidden = false;   // 집을 옮기거나 닫으면 다시 보인다(«잠깐» 숨기기)
     syncHideBtn();
   }
 

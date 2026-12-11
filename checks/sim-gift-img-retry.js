@@ -121,7 +121,7 @@ function mkEnv(mallangSrc, retrySrc){
   vm.createContext(ctx);
   vm.runInContext(mallangSrc, ctx, { filename: 'mallang.js' });
   /* app.js 가 만드는 줄과 같은 deps 5 — 칸은 상태 주인(mallang-store.js)에서 */
-  const m = ctx.TwMallang.createMallang({ toast: ctx.toast, getMyUserId: ctx.getMyUserId, premiumOn: ctx._premiumOn, mallangStore: mkStore({ me: MINE }), giftBox: mkBox(gifts) });
+  const m = ctx.TwMallang.createMallang({ toast: ctx.toast, getMyUserId: ctx.getMyUserId, premiumOn: ctx._premiumOn, mallangStore: mkStore({ me: MINE }), giftBox: mkBox(gifts), mallangLayer: { on: () => true, set(){}, onChange: () => () => {} } });
   return { ctx, m, imgs, byId, layer: () => byId.mlLayer };
 }
 const flush = () => new Promise(r => setImmediate(r));
