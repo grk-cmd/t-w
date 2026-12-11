@@ -2,6 +2,7 @@
    실행: node checks/run.js sim-xmas-letter
    ・1절 단추 — 쓰는 기간 [편지 쓰기 (n/1)] · 25일 0시부터 [편지 열람] · 1/6 0시(열람 끝)부터 숨김 · 창은 날짜로 쓰기 / 열람을 고른다
    ・2절 쓰기 — 맡긴 목록 · 마감 D-day · 운영자 확인 안내(html) · 처음이면 바로 편지지 · 새 편지(빈 칸) · 고치기(같은 칸) · 거두기 · 한 통을 맡기면 더 못 씀(상한을 낮추기 전 편지가 여럿이어도 보이고 · 고치고 · 거둔다)
+   ・2-2절 고치는 동안 그 줄은 편지지가 대신한다(런처 창 높이) · 편지 창은 flex 가운데(max-height % 가 트리 창 높이로)
    ・3절 반송 — 사유 표시 · [다시 쓰기] 는 그 글로 편지지를 펴고 빈 칸에 맡기며 fromReturned 로 반송 칸을 실어 보낸다(따로 지우지 않음) · [지우기]
    ・4절 쓰기 실패 — 마감(closed) · 로그인(auth) · 다른 PC 가 먼저(conflict — 다시 읽음) · 서버 바쁨(aborted) 은 안내 · 그 밖은 E-XMAS-05 · 불러오기 실패 E-XMAS-04 · 로그인 안 됨은 안내(오류 코드 없음)
    ・5절 열람 — 봉투 · 열기(글은 textContent) · 추천곡 바 · 읽음(이 PC) · 빨간 점 · ← 다른 편지 · 신고(g-) · 이벤트 끝 뒤 신고는 안내로 막힘 · 받은 편지 없음
@@ -129,6 +130,39 @@ say('── 2절 쓰기');
   chk(wf.N.calls.includes('remove:l4') && rows(wf.els.xmasLwList).length === 1 && wf.els.xmasLwNewRow.hidden, '  ↳ 하나를 거둬도 한 통이 남아 새로는 못 쓴다');
 }
 
+say('── 2-2절 고치는 동안 그 줄은 편지지가 대신한다(B-1207-2 — 줄 · 편지지가 같이 서면 런처 창 높이를 넘어 아래가 잘렸다)');
+{
+  const editCase = async (mod) => {
+    const w = world({ mod, letters: { l1: { text: '맡긴 글', ts: 1 } }, returned: { l2: { reason: 'spam', text: '옛 글', ts: 5 } } });
+    w.api.open(); await settle();
+    const o = { listBefore: rows(w.els.xmasLwList).length, retBefore: rows(w.els.xmasLwRet).length };
+    btn(rows(w.els.xmasLwList)[0], '수정').onclick();
+    o.listEditing = rows(w.els.xmasLwList).length; o.retEditing = rows(w.els.xmasLwRet).length; o.edit = !w.els.xmasLwEdit.hidden;
+    w.els.xmasLwCancel.onclick();
+    o.listAfter = rows(w.els.xmasLwList).length;
+    const wr = world({ mod, returned: { l2: { reason: 'spam', text: '옛 글', ts: 5 }, l3: { reason: 'spam', text: '둘째 반송', ts: 6 } } });
+    wr.api.open(); await settle();
+    btn(rows(wr.els.xmasLwRet)[0], '다시 쓰기').onclick();
+    o.retRewrite = rows(wr.els.xmasLwRet).map(r => r.children[0].textContent).join('|');
+    wr.els.xmasLwCancel.onclick();
+    o.retAfter = rows(wr.els.xmasLwRet).length;
+    return o;
+  };
+  const o = await editCase(null);
+  chk(o.listBefore === 1 && o.listEditing === 0 && o.edit && o.retEditing === 1, '[수정] — 고치는 편지 줄은 목록에서 빠지고 편지지가 펴진다(다른 줄 · 반송 줄은 그대로)');
+  chk(o.listAfter === 1, '  ↳ [취소] — 줄이 돌아온다');
+  chk(o.retRewrite === '반송됨 · 둘째 반송' && o.retAfter === 2, '[다시 쓰기] — 다시 쓰는 반송 줄만 빠지고 [취소] 로 돌아온다');
+  const mutS = (from, to) => { const b = {}; const src = SRC.split(from).join(to); new Function('window', 'module', src)(b, undefined); return src === SRC ? null : b.TwXmasLetter; };
+  const ml = mutS('if (!(editing && editing.lid === l.lid)) list.appendChild(', 'list.appendChild(');
+  const mr = mutS('returned.filter(r => !(editing && editing.retLid === r.lid)).forEach(', 'returned.forEach(');
+  chk(ml && (await editCase(ml)).listEditing === 1, 'mutation test — 고치는 줄을 빼지 않으면 위 [수정] 검사가 빨강');
+  chk(mr && (await editCase(mr)).retRewrite !== '반송됨 · 둘째 반송', 'mutation test — 다시 쓰는 반송 줄을 빼지 않으면 위 [다시 쓰기] 검사가 빨강');
+  /* 편지 창의 max-height(% · 트리 창 안 여백)는 flex 부모에서만 트리 창 높이로 풀린다 — grid(auto 행)면 내용 높이로 풀려 창이 트리 창 밖으로 자란다 */
+  const css = (sel) => { const m = HTML.match(new RegExp('\\n\\s*' + sel.replace(/[.#]/g, '\\$&') + '\\{([^}]*)\\}')); return m ? m[1] : ''; };
+  chk(/display:flex/.test(css('#xmasLetter.on')) && !/display:grid/.test(css('#xmasLetter.on')) && /max-height:calc\(100% - 24px\)/.test(css('#xmasLwWin')),
+    '#xmasLetter.on 은 flex — #xmasLwWin max-height(%) 가 트리 창 높이로 풀린다');
+}
+
 say('── 3절 반송');
 {
   const w = world({ returned: { l2: { reason: 'privacy', text: '내 번호는 010', ts: 5, song: SONG } } });
@@ -164,7 +198,8 @@ say('── 3절 반송');
   w3.api.open(); await settle(); btn(rows(w3.els.xmasLwRet)[0], '다시 쓰기').onclick();
   w3.N.ret.save = { ok: false, code: 'write' };
   w3.els.xmasLwText.ls.input(); await w3.els.xmasLwKeep.onclick(); await settle();
-  chk(!w3.N.calls.some(c => c.startsWith('clearRet')) && w3.S.errs.join() === 'E-XMAS-05' && rows(w3.els.xmasLwRet).length === 1, '  ↳ 맡기기 실패면 반송 표시가 남는다 · E-XMAS-05');
+  const keptEditing = !w3.els.xmasLwEdit.hidden; w3.els.xmasLwCancel.onclick();
+  chk(!w3.N.calls.some(c => c.startsWith('clearRet')) && w3.S.errs.join() === 'E-XMAS-05' && keptEditing && rows(w3.els.xmasLwRet).length === 1, '  ↳ 맡기기 실패면 편지지가 그대로 · [취소] 하면 반송 표시가 남아 있다 · E-XMAS-05');
 }
 
 say('── 4절 쓰기 실패 · 불러오기 실패');

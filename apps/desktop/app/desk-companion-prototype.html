@@ -3255,8 +3255,9 @@
   #lcXmas.xm-dot,#xmasLetterBtn.xm-dot{position:relative;}
   #lcXmas.xm-dot::after,#xmasLetterBtn.xm-dot::after{content:"";position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:#e0342f;box-shadow:0 0 0 1px #fff;}
   /* ✉️ 편지 창 — 트리 창 위에 겹쳐 뜬다(parts/xmas/xmas-letter.js) */
-  #xmasLetter{display:none;position:absolute;inset:0;z-index:2;place-items:center;background:rgba(0,0,0,.18);}
-  #xmasLetter.on{display:grid;}
+  /* flex 로 가운데 — grid(auto 행)에 두면 #xmasLwWin 의 max-height % 가 내용 높이로 풀려 편지 창이 트리 창 밖으로 자라 아래가 잘린다 */
+  #xmasLetter{display:none;position:absolute;inset:0;z-index:2;align-items:center;justify-content:center;background:rgba(0,0,0,.18);}
+  #xmasLetter.on{display:flex;}
   #xmasLwWin{width:min(560px,calc(100% - 24px));max-height:calc(100% - 24px);display:flex;flex-direction:column;}
   #xmasLwBody{overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:0;font-size:12px;line-height:18px;}
   #xmasLwBody section{display:flex;flex-direction:column;gap:8px;}
@@ -3276,7 +3277,7 @@
   .xm-paper{background:#fffdf6;color:#3b3226;border:1px solid #c9bda4;padding:10px 14px 8px;}
   .xm-to,.xm-from{font-size:12px;color:#8a7a62;}
   .xm-from{text-align:right;}
-  #xmasLwText,.xm-text{display:block;width:100%;box-sizing:border-box;border:0;resize:vertical;min-height:168px;padding:0;margin:4px 0;
+  #xmasLwText,.xm-text{display:block;width:100%;box-sizing:border-box;border:0;resize:vertical;min-height:144px;padding:0;margin:4px 0;
     font:13px/24px var(--tw-font-ui, inherit);color:#3b3226;background:repeating-linear-gradient(180deg,transparent 0 23px,#e9dfc9 23px 24px);white-space:pre-wrap;word-break:break-all;}
   .xm-text{min-height:0;}
   #xmasLwText:focus{outline:none;}
