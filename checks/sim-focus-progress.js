@@ -240,11 +240,27 @@ async function judge(S){
   await W.ok(W.gets[1], prog(10, { today: NEXT }));
   chk(W.days[W.days.length - 1].day === '2026-11-14' && W.mod.progress().load === 'ready' && W.notes.length === 0, '  답 → 서버 날을 넘긴다 · 번호 알림 0');
   W.mod.refreshDay(); W.gets[2].rej(new Error('z')); await flush();
-  chk(W.mod.progress().load === 'failed' && W.notes.length === 0 && W.gets.length === 3, '★ 실패 → failed 로만 둔다(설계 7절) · 번호 0 · 되풀이 요청 0');
+  chk(W.mod.progress().load === 'ready' && W.notes.length === 0 && W.gets.length === 3, '★ 실패 → ready 그대로(받아 둔 서버 값을 버리지 않는다 — B-1202-2 · B-1203-3) · 번호 0 · 되풀이 요청 0');
   W.mod.reload(true); await flush();
-  chk(W.gets.length === 4, '  창을 열면(reload) 다시 받는다');
+  chk(W.gets.length === 4 && W.mod.progress().load === 'ready', '  창을 열면(reload) 값을 보인 채 다시 받는다');
   if(W.gets[3]) W.gets[3].res(prog(20, { today: NEXT })); await flush();
-  chk(W.mod.progress().load === 'ready' && W.days[W.days.length - 1].day === '2026-11-14', '  받으면 ready · 새 날'); 
+  chk(W.mod.progress().load === 'ready' && W.mod.progress().totalSec === 20 && W.days[W.days.length - 1].day === '2026-11-14', '  받으면 새 값 · 새 날');
+  /* 절전에서 깬 직후 — 6시를 넘겨 새 날 받기가 실패해도 레벨 297 이 그대로 보이고 기능이 잠기지 않는다 */
+  const L297 = 296 * 3600;
+  W = await world(S).up(L297);
+  chk(W.mod.getFocusLevel() === 297, '레벨 297 로 받음');
+  W.mod.refreshDay(); W.gets[1].rej(Object.assign(new Error('x'), { code: 'INTERNAL' })); await flush();
+  chk(W.mod.getFocusLevel() === 297 && W.mod.isReady() === true && W.mod.focusHours() === 296 && W.mod.shownTotalSec() === L297 && W.notes.length === 0,
+    '★ 새 날 받기 실패(5xx) 뒤에도 레벨 297 · 경험치 바 · 해금 레벨 그대로(null · 1 로 내리지 않는다) · 번호 0');
+  chk(W.diags.some((d) => d === '[집중] 진척 새로 못 받음(day) code=INTERNAL name=Error — 앞 값 유지'), '  진단 한 줄 — 새로 못 받음 · 앞 값 유지');
+  W.add(600);
+  chk(W.accrues.length === 1, '  올리기는 계속된다(600초 칸)');
+  await W.ok(W.accrues[0], okAcc(L297 + 600, 600));
+  chk(W.mod.progress().totalSec === L297 + 600 && W.mod.getFocusLevel() === 297, '  올리기 답이 진척을 새로 준다');
+  W.recover(); await flush();
+  chk(W.gets.length === 3 && W.mod.getFocusLevel() === 297 && W.diags.includes('[집중] 진척 복귀로 새로 받음'), '★ API 복귀 때 값을 숨기지 않고 한 번 다시 받는다');
+  W.gets[2].res(prog(L297 + 3600, { today: NEXT })); await flush();
+  chk(W.mod.getFocusLevel() === 298 && W.days[W.days.length - 1].day === '2026-11-14', '  다시 받으면 새 값(298) · 새 날');
   W = await world(S).up(0);
   W.mod.refreshDay(); W.reset(); W.gets[1].res(prog(5)); await flush();
   chk(W.days[W.days.length - 1] === null, '계정이 바뀐 뒤 늦은 새 날 답은 버린다(서버 날을 다시 채우지 않는다)');
@@ -473,7 +489,8 @@ async function judge(S){
     ['MOD', "    session.onReset(reset);", "", '세션 reset 훅을 안 건다'],
     ['MOD', "    ls.load('start');\n  }", "  }", '시작해도 진척을 안 받음'],
     ['MOD', "    if(seq < appliedSeq){", "    if(false){", '요청 순번을 안 봄'],
-    ['LS', "        st = 'failed'; recover.failed('refresh');\n        say('새로 못 받음 ' + errTag(e));", "        say('새로 못 받음 ' + errTag(e));", '새 날 받기 실패를 failed 로 안 둠'],
+    ['LS', "        stale = true; recover.failed(w);", "        st = 'failed'; recover.failed(w);", '★ 새 날 받기 실패에 받아 둔 레벨을 버림(B-1202-2 · B-1203-3 옛 모양)'],
+    ['LS', "    canRecover: () => st === 'failed' || stale,", "    canRecover: () => st === 'failed',", '새 날 받기 실패 뒤 복귀 때 다시 안 받음'],
     ['LS', "    if(st !== 'ready' || run) return refreshing || Promise.resolve();\n    if(refreshing) return refreshing;", "", '새 날 받기가 받기 전에도 · 겹쳐서 나감'],
     ['MOD', "    health,\n", "", '★ 복귀 알림을 안 넘김(배포 중 켜면 레벨 1 로 남음)'],
     ['MOD', "if(!adopt(r.progress, seq) && p) p.starColor = r.progress.starColor;", "adopt(r.progress, seq);", '늦은 별 색 답의 색을 버림'],
