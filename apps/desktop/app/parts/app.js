@@ -4909,7 +4909,7 @@ const chalStoreMod = TwChalStore.createChalStore({
 });
 const weeklyChal = TwWeeklyChallenge.createWeeklyChallenge({
   chalStore: chalStoreMod,
-  toast: (...a)=>toast(...a),
+  toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a),
   escHtml: (...a)=>escHtml(...a),
   formatHMS: (...a)=>focusLevelMod.formatHMS(...a),
   premiumOn: ()=>_premiumOn(),
