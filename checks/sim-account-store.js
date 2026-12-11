@@ -289,6 +289,12 @@ async function judge(S){
     chk(red(K14) && red(K15), '  mutation test: 상수 · 함수 안에서 정확한 키 뒤에 이어 붙여도 빨강');
     const K16 = brk(PARTS, 'commission.js', 'function loadLocalDesks(){', "['tw.listenMute'].forEach((key)=>accountStore.get(key));\nfunction loadLocalDesks(){");
     chk(!!K16 && keyCalls(K16).unknown.length > 0, '  mutation test: 감싸지 않는 함수의 같은 이름 매개변수로 풀지 않는다(못 알아냄 → 빨강)');
+    const K17 = brk(PARTS, 'commission.js', 'function _readLocal(key){', "function _readLocal(key){ ['tw.listenMute'].forEach((key)=>accountStore.get(key));");
+    chk(!!K17 && keyCalls(K17).unknown.length > 0, '  mutation test: 감싸는 함수 안에서 같은 이름 화살표 매개변수가 받은 키는 바깥 부르기로 풀지 않는다(못 알아냄 → 빨강)');
+    const K18 = brk(PARTS, 'commission.js', 'function loadLocalItems(){', 'function loadPicked(){ return _readLocal(pick()); }\nfunction loadLocalItems(){');
+    chk(!!K18 && keyCalls(K18).unknown.length > 0, '  mutation test: 감싸는 함수를 한 곳이라도 키 모를 인자로 부르면 못 알아냄(빨강)');
+    const K19 = brk(PARTS, 'user-status.js', "accountStoreMod.set('tw.userStatus',", "accountStoreMod.set('tw.userStatus' + '.x',");
+    chk(red(K19), '  mutation test: 글자로 정확한 키 뒤에 이어 붙여도 빨강');
     const K13 = brk(PARTS, 'commission.js', 'accountStore.get(key)', 'accountStore.get(someKey())');
     chk(!!K13 && keyCalls(K13).unknown.length > 0, '  mutation test: 키를 못 알아내는 새 부르기는 빨강(소리 없이 지나가지 않는다)');
   }
