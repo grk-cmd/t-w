@@ -95,7 +95,7 @@ async function judge(S){
     chk(!bad.size, '★ 코드에 쓰인 tw. 이름이 모두 기기 공용 · 계정별 · 접두 · 걷는 옛 키 중 하나에 있다' + (bad.size ? ' — ' + [...bad].join(' · ') : ''));
   }
 
-  /* 1c · 1d 는 디스크의 원본 파일을 훑는다 — 8절 mutation(S 만 바꿈)이 judge 를 다시 돌 때는 건너뛴다(결과가 같고 오래 걸린다) */
+  /* 1c · 1d 는 디스크의 원본 파일을 훑는다 — 8절 mutation 이 judge 를 다시 돌 때는 건너뛴다(8절이 바꾸는 키 표 쪽은 1 · 1b 절이 본다 · 훑기는 오래 걸린다) */
   if(!quiet){
   /* ── 1c · 1d 가 같이 쓰는 도구: 원본 파일 읽기 · 주석 빼기 · 부르기 인자에서 키 알아내기 · 파일 하나 바꾸기(mutation) */
   const PARTS = (() => {
@@ -210,7 +210,7 @@ async function judge(S){
     /* 계정 칸은 계정 키가 아니면 던지고, 감싸는 catch 가 없어 실행 중에야 드러난다 — 여기서 먼저 잡는다.
        보는 길: 계정 칸(get · set · remove · setQuiet)과 그 위 JSON 칸(accountJsonStoreMod — load · save · remove).
        받는 이름은 배선(`이름: accountStoreMod`)과 모듈 입구(`const x = deps.이름`)에서 모은다.
-       키를 못 알아낸 부르기는 빨강이다 — 새 길이 생기면 resolve 를 늘린다(소리 없이 지나가지 않게).
+       키를 못 알아낸 부르기는 빨강이다 — 새 부르기 모양이 생기면 resolve 를 늘린다(소리 없이 지나가지 않게).
        ⚠️ asStorage() 를 다른 모듈에 직접 넘긴 곳(방명록 읽음 표시 접두)은 보지 않는다 — 그 모듈의 검사가 본다. */
     const STORES = [['accountStoreMod', 'get|set|remove|setQuiet'], ['accountJsonStoreMod', 'load|save|remove']];
     const keyCalls = (fs0) => {
