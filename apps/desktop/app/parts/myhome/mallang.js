@@ -15,7 +15,7 @@
      🎁 받은 선물은 선물 상태 주인(gift-box.js)이 서버에서 받아 오고 «내 선물 중 무엇이 화면에 나와야 하나» 도 정한다(onScreen) — 이 파일은 그 목록을 그리고(syncGifts) 🎁 배지를 맡는다. 선물 id 를 따로 들지 않는다.
      화면 자리(MAX_LIVE 동시 상한)는 이 파일의 사실이라 attachScreen 으로 선물함에 알린다. 남의 집에 나온 선물(방문자)은 이 파일이 한 번 그린다.
      🎁 보내기 창도 서버 경로다(giftBox.send · fetchSentToday · fetchSent — 창 상태는 이 파일 안). 보낸 사람 · 이름은 서버가 토큰에서 정한다.
-   검사: checks/sim-mallang-module.js · sim-mallang-store.js · sim-gift-box.js
+   검사: checks/sim-mallang-module.js · sim-mallang-store.js · sim-gift-box.js · sim-mallang-dt.js(주사율과 상관없는 빠르기)
    ═══════════════════════════════════════════════════════════════════════ */
 (function(){
   'use strict';
@@ -47,7 +47,7 @@ function createMallang(deps){
   function liveFull(){ return liveCount() >= MAX_LIVE; }
   const IMG_W = 80;          // 표시 가로폭(px), 세로는 정비율
   const SAVE_W = IMG_W * 2;  // 저장 해상도는 표시의 2배 — 고해상도 화면에서도 또렷하게 (표시 크기는 그대로 80px)
-  const WALK = 0.5;          // 걷기 속도(px/frame)
+  const WALK = 0.5;          // 걷기 속도(px/frame) — 아래 프레임 단위 값은 모두 60fps 한 칸 기준(STEP_MS)
   const GRAV = 0.6;          // 중력 가속도
   const REST_CHANCE = 0.004; // 매 프레임 쉬기 시작 확률
   const REST_MIN = 60, REST_MAX = 180;   // 쉬는 시간(프레임)
@@ -687,12 +687,36 @@ function createMallang(deps){
     syncHideBtn();
   }
 
+  /* ⏱ 움직임은 60fps 한 프레임(STEP_MS)을 한 칸으로 계산한다 — WALK · GRAV · 쉬는 프레임 · 매 프레임 확률이 모두 그 기준이라,
+     rAF 한 번을 한 칸으로 쓰면 144Hz 모니터에서 2.4배 빨라진다(B-1211-1). 지난 시간만큼 칸을 돈다 — 60Hz 면 프레임마다 한 칸.
+     STEP_SLACK_MS: rAF 간격이 16.7ms 앞뒤로 흔들려도 60Hz 에서 0칸 · 2칸이 번갈아 끊겨 보이지 않게 조금 일찍 한 칸을 센다.
+     처음이거나 PAUSE_MS 보다 오래 비었으면(숨김 · 말랑이가 없어 멈춤 · 창이 가려져 rAF 가 멈춤) 몰아서 따라잡지 않고 한 칸만 — 몰아 돌면 순간이동한다. */
+  const STEP_MS = 1000 / 60;
+  const STEP_SLACK_MS = 2;
+  const PAUSE_MS = 250;
+  let _clockT = null;   // 지난 rAF 시각 — 처음엔 null
+  let _clockAcc = 0;    // 아직 안 돈 시간(ms)
+  function stepsFor(now){
+    const dt = (_clockT == null) ? Infinity : now - _clockT;
+    _clockT = now;
+    if(!(dt >= 0) || dt > PAUSE_MS){ _clockAcc = 0; return 1; }
+    _clockAcc += dt;
+    let n = 0;
+    while(_clockAcc >= STEP_MS - STEP_SLACK_MS){ _clockAcc -= STEP_MS; n++; }
+    return n;
+  }
+
   /* ── 애니메이션 루프: 창 안에서 통통 튀기 ── */
-  function tick(){
+  function tick(now){
     const win = homeWin();
     if(!win || hidden){ rafId=null; return; }   // 숨긴 동안은 멈춘다 — 다시 보이면 setHidden 이 깨운다
-    const wrect = win.getBoundingClientRect();
+    const n = stepsFor(now);
+    for(let i=0;i<n;i++) step();
+    rafId = live.length ? requestAnimationFrame(tick) : null;
+  }
 
+  /* 60fps 한 프레임만큼 움직이기 */
+  function step(){
     live.forEach(inst=>{
       if(inst.dragging){ if(inst.climb){ inst.climb=null; setFacing(inst); } return; }
       const fl = floorFor(inst);
@@ -788,8 +812,6 @@ function createMallang(deps){
         }
       }
     }
-
-    rafId = live.length ? requestAnimationFrame(tick) : null;
   }
 
   /* ── 전부 제거 (마이홈 닫힘 등) ── */
