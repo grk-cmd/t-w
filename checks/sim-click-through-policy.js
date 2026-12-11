@@ -199,6 +199,8 @@ chk(!miss.length, '① mousemove · ② 재판정 · ③ 사다리 · pointerdow
   const SC = read('status-chip.js') || read('parts/status/status-chip.js') || read('app/parts/status/status-chip.js') || '';
   chk(/if\(_cvEl && seats\.length && clickPolicy\.charHittable\(\{ officeHidden: _officeHidden\(\) \}\)\)\{/.test(RUN), '  3D 캐릭터 판정은 charHittable 이 거짓이면(회사원 모드 숨김) 아예 안 한다');
   /* 상태칩을 가짜 화면 위에서 실제로 만들어 updateMyStatusChipPosition 을 부른다 — 칩 표시 · main 에 보내는 캐릭터 영역을 본다 */
+  const SIDE = read('chip-side.js') || read('parts/shared/chip-side.js') || read('app/parts/shared/chip-side.js') || '';
+  const chipSide = () => { const w = {}; new Function('window', 'module', SIDE)(w, undefined); return w.TwChipSide.createChipSide({ storage: null }); };   // 메뉴 버튼 자리(shared/chip-side.js) — 처음 값 auto
   const chipRun = (src, hidden) => {
     const anything = () => { const f = function(){ return Q; }; const Q = new Proxy(f, { get: (t, k) => k === Symbol.toPrimitive ? (() => 0) : k === 'then' ? (() => Q) : k === 'length' ? 0 : Q, apply: () => Q, construct: () => Q, set: () => true, has: () => true }); return Q; };
     const any = anything(), sent = [], els = {};
@@ -206,7 +208,7 @@ chk(!miss.length, '① mousemove · ② 재판정 · ③ 사다리 · pointerdow
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100 }), addEventListener(){}, contains: () => false, offsetWidth: 10, offsetHeight: 10 });
     const doc = new Proxy({ getElementById: el, addEventListener(){}, querySelectorAll: () => [], createElement: () => any, body: el('body') }, { get: (t, k) => k in t ? t[k] : any });
     const deps = new Proxy({ clickPolicy: P, _officeHidden: () => hidden.v, seats: [{ isMe: true, expBarEl: null, namePlateEl: null, group: anything(), rig: anything(), desk: anything() }], moveMode: () => false,
-      setCharBoundsLatest: (v) => sent.push(v), setCharBadWhy: () => {}, _charProjSane: () => true, _charBadWhy: () => null, renderer: { domElement: el('cv') }, camera: any }, { get: (t, k) => k in t ? t[k] : (() => any) });
+      setCharBoundsLatest: (v) => sent.push(v), setCharBadWhy: () => {}, _charProjSane: () => true, _charBadWhy: () => null, renderer: { domElement: el('cv') }, camera: any, chipSide: chipSide() }, { get: (t, k) => k in t ? t[k] : (() => any) });
     const win = new Proxy({ innerWidth: 1000, innerHeight: 800 }, { get: (t, k) => k in t ? t[k] : any, set: (t, k, v) => { t[k] = v; return true; } });
     try{
       const api = new Function('window', 'document', 'localStorage', 'navigator', 'THREE', 'setTimeout', 'setInterval', 'requestAnimationFrame', 'innerWidth', 'innerHeight', 'getComputedStyle', 'addEventListener', src + '\nreturn window.TwStatusChip;')
