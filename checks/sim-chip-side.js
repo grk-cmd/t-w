@@ -1,9 +1,9 @@
 /* sim-chip-side.js — 캐릭터 메뉴 버튼 자리 규칙(parts/shared/chip-side.js)을 실제로 돌려 본다
    실행: node checks/run.js sim-chip-side
-   ・1절 고른 값 — 처음 값 auto · 저장된 값 · 모르는 값은 처음 값 · 고르면 저장 · 모르는 값은 던짐 · 바뀔 때만 알림
+   ・1절 고른 값 — 처음 값 auto · 저장된 값 · 모르는 값은 처음 값 · 고르면 저장 · 모르는 값은 던짐
    ・2절 auto 판정 — 아래 자리가 창 끝을 넘을 때만 오른쪽 · 돌아올 땐 여유(HYST) · under/right 는 늘 그대로
    ・3절 오른쪽 자리 — 몸 오른쪽 · 화면 오른쪽 끝이면 몸 왼쪽 · 세로 가운데 · 화면 안으로
-   ・4절 배선 — 상태칩 · 설정 창이 같은 값을 읽는다(app.js · html)
+   ・4절 배선 — 상태칩 · 설정 창이 같은 값을 읽는다(app.js · html) · 칩 자리에 넣는 값은 sim-status-chip 4절이 돌려 본다
    ・5절 mutation test */
 'use strict';
 const fs = require('fs');
@@ -29,13 +29,10 @@ function judge(src){
   const bad = { getItem(){ throw new Error('x'); }, setItem(){ throw new Error('x'); } };
   let b = null; try{ b = mk(bad); b.set('right'); }catch(_){ b = null; }
   t(b && b.mode() === 'right', '저장소가 던져도 서지 않는다(이 실행 동안은 고른 값)');
-  const st = mkStore({}); const a = mk(st); const seen = [];
-  const off = a.onChange((v) => seen.push(v));
-  a.set('right'); a.set('right'); a.set('under');
+  const st = mkStore({}); const a = mk(st);
+  a.set('right'); a.set('under');
   t(st.m[K] === 'under' && a.mode() === 'under', '고르면 저장한다');
-  t(seen.join() === 'right,under', '바뀔 때만 알린다 — ' + seen.join());
-  off(); a.set('auto');
-  t(seen.length === 2, '뗀 뒤엔 알리지 않는다');
+  a.set('auto');
   let threw = false; try{ a.set('left'); }catch(_){ threw = true; }
   t(threw && a.mode() === 'auto', '모르는 자리는 던진다(조용히 저장하지 않음)');
 
@@ -94,7 +91,6 @@ say('── 5절 mutation test');
     ['세로 가운데 아님', SRC.replace('a.centerY - a.chipH / 2', 'a.centerY')],
     ['저장 안 함', SRC.replace('try{ if(storage) storage.setItem(KEY, mode); }catch(_){}', '')],
     ['모르는 값 받음', SRC.replace("if(!MODES.includes(v)) throw new Error('[chip-side] 모르는 자리 — ' + v);", '')],
-    ['같은 값에도 알림', SRC.replace('    if(v === mode) return;\n', '')],
   ];
   for(const [name, m] of muts){
     let red = false;

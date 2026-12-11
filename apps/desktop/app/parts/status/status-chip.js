@@ -420,8 +420,9 @@ function updateMyStatusChipPosition(){
     px = side.left; py = side.top;
   } else {
     // 화면 밖으로 나가지 않게 clamp — 위에서 잰 크기(chipRect0)를 쓴다. 그 뒤로 쓰기가 없어 다시 재도 같은 값이다.
-    px = Math.max(8, Math.min(innerWidth-chipW-8, cx - chipW/2));   // 캐릭터 가운데
-    py = Math.max(8, Math.min(innerHeight-chipH-8, labelBottom + GAP));   // 바 아래가 아니라 '이름표 아래'
+    const E = chipSide.EDGE;
+    px = Math.max(E, Math.min(innerWidth-chipW-E, cx - chipW/2));   // 캐릭터 가운데
+    py = Math.max(E, Math.min(innerHeight-chipH-E, labelBottom + GAP));   // 바 아래가 아니라 '이름표 아래'
   }
   // 캐릭터 위치(투영결과+오프셋)를 따라감 — "프로그램 이동"으로 캐릭터를 옮겨도 정확히 따라옴
   chip.style.left=px+'px';

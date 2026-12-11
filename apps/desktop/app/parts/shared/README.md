@@ -244,7 +244,7 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - 책임: 실행 화면 캐릭터의 메뉴 버튼 묶음(`#myStatusChip`)을 이름표 아래(가로)에 둘지 몸 오른쪽(세로)에 둘지 정하는 규칙과, 이 PC 에서 고른 값(`tw.chipSide` — `auto` 처음 값 · `under` · `right`).
 - `auto`: 이름표 아래에 놓으면 창 아래 끝(작업표시줄 위)을 넘을 때만 오른쪽. 돌아올 때는 `HYST` 만큼 여유가 더 있어야 한다(경계에서 깜빡이지 않게).
 - 오른쪽 자리(`placeSide`): 몸 오른쪽에 붙이고 화면 오른쪽 끝을 넘으면 몸 왼쪽으로 넘긴다. 세로는 캐릭터 클릭 원 가운데.
-- deps: `storage`. 내놓는 것: `mode()` · `set(m)`(모르는 값은 던짐) · `onChange(fn)` · `wantRight` · `placeSide` · `EDGE`.
+- deps: `storage`. 내놓는 것: `mode()` · `set(m)`(모르는 값은 던짐 · 상태칩은 프레임마다 `mode()` 를 읽어 알림이 없다) · `wantRight` · `placeSide` · `EDGE`.
 - 쓰는 곳: 상태칩 배치(`status/status-chip.js` `updateMyStatusChipPosition`) · ⚙ 설정 › 화면 표시 «메뉴 버튼 자리»(`launcher/settings-panel.js`). 설정 창 → 상태칩 순환이 안 생기게 shared 에 둔다.
 - 검사: `sim-chip-side.js`
 

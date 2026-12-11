@@ -169,6 +169,56 @@ function chipRectReads(src, mode, times){
   const r4 = chipRectReads(MOD.replace('if(right !== _chipRight){', 'if(true){'), 'right', 2);
   chk(r4.ns.join() === '2,2', 'mutation test — 매 프레임 다시 재면 ' + r4.ns.join());
 }
+say('── 4. 📍 메뉴 버튼 자리 — 칩 자리 함수를 프레임마다 돌려 본다(shared/chip-side.js 배선)');
+/* 가짜 투영: 캐릭터 가운데 x = 500 · 키 1px(가짜 THREE) — 몸 반폭은 못 잰 값(0.30 / 1.45). 창 1000×800 · 아래 끝 limit = 800 - EDGE.
+   이름표 아래 끝(nb)을 바꿔 가며 class · left 를 본다. 묶음 높이는 가로 26 · 세로 78(칩 rect 높이는 가로 26 · 세로 50). */
+function sideFrames(src, mode, nbs){
+  const any = anything();
+  const cls = new Set();
+  const chip = { style: {}, classList: { contains: (c) => cls.has(c), toggle: (c, f) => { f ? cls.add(c) : cls.delete(c); } },
+    getBoundingClientRect: () => cls.has('side-right') ? { width: 28, height: 50 } : { width: 60, height: 26 } };
+  const group = { getBoundingClientRect: () => ({ height: cls.has('side-right') ? 78 : 26 }) };
+  let nb = 0;
+  const me = { isMe: true, group: { getWorldPosition: (o) => o }, namePlateEl: { style: {}, getBoundingClientRect: () => ({ bottom: nb, height: 14 }) } };
+  const doc = new Proxy({}, { get: (t, k) => k === 'getElementById' ? (id => id === 'myStatusChip' ? chip : id === 'myChipGroup' ? group : null) : any });
+  const side = loadSide().createChipSide({ storage: null });
+  side.set(mode);
+  const mod = build(src, doc, { moveMode: () => false, _officeHidden: () => false, _charBadWhy: () => null, chipSide: side, seats: [me],
+    renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) } } });
+  return nbs.map((v) => { nb = v; mod.updateMyStatusChipPosition(); return { right: cls.has('side-right'), left: parseFloat(chip.style.left), top: parseFloat(chip.style.top) }; });
+}
+function judgeSide(src){
+  const r = [];
+  const t = (ok, msg) => r.push([!!ok, msg]);
+  const L = loadSide(), lim = 800 - L.EDGE, H = L.HYST, under = 6 + 26;   // 아래 자리 끝 = nb + GAP + 묶음 높이
+  const f = sideFrames(src, 'auto', [lim - under, lim - under + 1, lim - under - H + 1, lim - under - H, lim - under]);
+  t(!f[0].right && f[0].left === 500 - 30 && f[0].top === lim - under + 6, 'auto · 아래 자리가 딱 들어가면 이름표 아래 가운데 — ' + JSON.stringify(f[0]));
+  t(f[1].right, 'auto · 1px 넘치면 오른쪽(side-right)');
+  t(f[2].right, 'auto · 여유(HYST)가 덜 생기면 오른쪽 그대로');
+  t(!f[3].right, 'auto · 여유가 생기면 아래로 돌아온다');
+  t(!f[4].right, 'auto · 돌아온 뒤 딱 들어가면 아래 그대로');
+  const half = 0.30 / 1.45;
+  t(Math.abs(f[1].left - (500 + half + 6)) < 1e-9, 'auto · 오른쪽이면 몸 오른쪽 + 6px — ' + f[1].left);
+  const u = sideFrames(src, 'under', [790]), rr = sideFrames(src, 'right', [100]);
+  t(!u[0].right && rr[0].right, 'under · 넘쳐도 아래 · right · 위에서도 오른쪽');
+  return r;
+}
+judgeSide(MOD).forEach(([ok, msg]) => chk(ok, msg));
+{
+  const sideMuts = [
+    ['창 끝을 안 봄', MOD.replace('limit: innerHeight - chipSide.EDGE', 'limit: innerHeight + 99999')],
+    ['오른쪽일 때도 묶음 높이를 잼', MOD.replace('if(!_chipRight && group)', 'if(group)')],
+    ['되돌아오기 여유 없음', MOD.replace('wasRight: _chipRight', 'wasRight: false')],
+    ['몸 오른쪽이 아님', MOD.replace('bodyRight: cx + halfPx', 'bodyRight: cx')],
+    ['아래 자리 끝을 이름표 끝으로', MOD.replace('underBottom: labelBottom + GAP + _underH', 'underBottom: labelBottom')],
+    ['고른 값을 안 봄', MOD.replace('mode: chipSide.mode()', "mode: 'under'")],
+  ];
+  for(const [name, m] of sideMuts){
+    let red = false;
+    try{ red = judgeSide(m).some(([ok]) => !ok); }catch(_){ red = true; }
+    chk(m !== MOD && red, '  mutation test: ' + name + ' → 빨강' + (m === MOD ? ' — 바꿀 글을 못 찾음' : ''));
+  }
+}
 say('── 4. ✨ 커스텀 상태 열기 — 라이선스를 모르면 «프리미엄 전용» 대신 «확인 중»(CLAUDE.md «모르는 값»)');
 /* 함수 하나(_openCustomStatusBox)를 떼어 가짜 deps 로 굴린다 — 프리미엄 갈래는 DOM 을 만지기 전에 끝난다 */
 function openBoxRun(src, gate){

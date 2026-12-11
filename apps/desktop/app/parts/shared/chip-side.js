@@ -35,11 +35,10 @@ function placeSide(a){
   return { left, top, flipped };
 }
 
-/** 고른 값 하나(저장 · 알림). 저장소에 모르는 값이 있으면 처음 값(PC 설정의 처음 값).
+/** 고른 값 하나(저장). 읽는 쪽(상태칩)은 프레임마다 mode() 를 읽어 알림이 없다. 저장소에 모르는 값이 있으면 처음 값(PC 설정의 처음 값).
  *  @param {{ storage: { getItem: Function, setItem: Function } | null }} deps */
 function createChipSide(deps){
   const storage = deps.storage;
-  const fns = [];
   let mode = DEFAULT_MODE;
   try{ const v = storage ? storage.getItem(KEY) : null; if(MODES.includes(v)) mode = v; }catch(_){ mode = DEFAULT_MODE; }
 
@@ -48,14 +47,8 @@ function createChipSide(deps){
     if(v === mode) return;
     mode = v;
     try{ if(storage) storage.setItem(KEY, mode); }catch(_){}
-    fns.slice().forEach(fn => fn(mode));
   }
-  /** 바뀌면 부른다(새 값) — 돌려주는 함수로 뗀다 */
-  function onChange(fn){
-    fns.push(fn);
-    return () => { const i = fns.indexOf(fn); if(i >= 0) fns.splice(i, 1); };
-  }
-  return { mode: () => mode, set, onChange, wantRight, placeSide, EDGE };
+  return { mode: () => mode, set, wantRight, placeSide, EDGE };
 }
 
 const api = Object.freeze({ KEY, MODES, DEFAULT_MODE, EDGE, HYST, wantRight, placeSide, createChipSide });
