@@ -27,15 +27,6 @@ function errTag(e){
   return 'code=' + c + ' name=' + n;
 }
 
-/** @param {{
- *   fetch: () => Promise<any>,                                  // 값 하나 받기 — 못 받으면 던진다
- *   onValue?: (v: any, kind: 'load'|'refresh') => void,        // 받은 값(ready 가 된 뒤에 부른다)
- *   onChange?: () => void,                                      // 상태가 바뀔 때
- *   health?: { onRecover: (fn: () => void) => unknown },        // API 복귀 알림(shared/api-health.js)
- *   notifyOnce?: (err: any) => unknown,                         // reset 뒤 처음 실패 한 번
- *   notifyRetry?: (err: any) => unknown,                        // 사용자 [다시 시도] 실패
- *   note?: (line: string) => unknown,                           // 진단 한 줄
- * }} deps */
 /* 복귀 다시 받기 — 실패 한 묶음에 한 번. 복귀로 다시 받다 또 실패하면 다음 복귀엔 다시 받지 않고, 다른 까닭의 실패 뒤에만 다시 연다
    (그 endpoint 만 계속 실패하는데 다른 요청이 성공해 복귀가 이어지면 끝없이 돌기 때문).
    canRecover() — 지금 다시 받아도 되나(못 받은 상태인가) · reload() — 다시 받기(진단 · 받기는 부르는 쪽이)
@@ -57,6 +48,15 @@ function createRecoverOnce(deps){
   return { bind, failed, clear };
 }
 
+/** @param {{
+ *   fetch: () => Promise<any>,                                  // 값 하나 받기 — 못 받으면 던진다
+ *   onValue?: (v: any, kind: 'load'|'refresh') => void,        // 받은 값(ready 가 된 뒤에 부른다)
+ *   onChange?: () => void,                                      // 상태가 바뀔 때
+ *   health?: { onRecover: (fn: () => void) => unknown },        // API 복귀 알림(shared/api-health.js)
+ *   notifyOnce?: (err: any) => unknown,                         // reset 뒤 처음 실패 한 번
+ *   notifyRetry?: (err: any) => unknown,                        // 사용자 [다시 시도] 실패
+ *   note?: (line: string) => unknown,                           // 진단 한 줄
+ * }} deps */
 function createLoadState(deps){
   const fetchFn = deps.fetch;
   const onValue = deps.onValue || (() => {});

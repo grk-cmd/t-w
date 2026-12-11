@@ -112,8 +112,8 @@ async function judge(S){
   t(x.n.week === 1 && x.n.config === 0 && x.state === 'failed' && x.timers === 0 && x.notes.length === 0,
     '★ 👑 이번 주만 봉투 500 · /v2/config 200 · 30분 — 이번 주 GET ' + x.n.week + ' · 확인 ' + x.n.config + '(상한 1 · 0) · 번호 없음(켤 때는 사용자가 연 것이 아니다) · 타이머 0');
   x = await runChal(S, (p) => (p === W ? 'net' : 'ok'), MIN30);
-  t(x.n.week <= 2 && x.n.config <= 2 && x.timers === 0 && x.state === 'failed',
-    '★ 👑 이번 주만 네트워크로 계속 실패 · /v2/config 200 · 30분 — 복귀 다시 받기는 한 묶음에 한 번: 이번 주 GET ' + x.n.week + ' · 확인 ' + x.n.config + '(상한 2 · 2) · 그 뒤 멈춤');
+  t(x.n.week === 2 && x.n.config === 2 && x.timers === 0 && x.state === 'failed',
+    '★ 👑 이번 주만 네트워크로 계속 실패 · /v2/config 200 · 30분 — 복귀 다시 받기는 한 묶음에 한 번: 이번 주 GET ' + x.n.week + ' · 확인 ' + x.n.config + '(꼭 2 · 2) · 그 뒤 멈춤');
   x = await runChal(S, (p, now) => (now < 45000 ? 'net' : 'ok'), MIN30);
   t(x.state === 'ready' && x.n.week === 2 && x.n.config === 3 && x.timers === 0,
     '★ 👑 켤 때 45초 동안 닿지 않음 → 돌아옴 — 확인 ' + x.n.config + '번 뒤 복귀 → 이번 주 다시 받기 한 번(GET ' + x.n.week + ') → ready · 타이머 0');

@@ -218,6 +218,7 @@ function createChalStore(deps){
   const sendStepSec = deps.sendStepSec;
   if(!(sendStepSec > 0)) throw new Error('[달성표] sendStepSec 가 필요해요');
   const health = deps.health;        // API 복귀 알림(shared/api-health.js) — 못 받은 채면 한 번 다시 받는다
+  if(!health) throw new Error('[달성표] health 가 필요해요');   // 없으면 복귀 다시 받기가 소리 없이 빠진다
   const note = deps.note;            // 진단 한 줄 — 설치본은 콘솔을 못 본다
   const createRecoverOnce = deps.createRecoverOnce;
 
