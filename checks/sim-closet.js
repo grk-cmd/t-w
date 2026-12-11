@@ -117,7 +117,8 @@ function mkEnv(opt){
   env.codec = {
     SLOT_JSON_MAX: 150000,
     _slotGlbCacheLoad: () => ({}), _slotGlbCacheSave: () => { env.caches++; },
-    _slotToServerObj: async (uid, o2) => { env.uploads.push(uid); env.toEntered = true; if(env.toHold) await env.toHold; if(env.imgFail) return null; return Object.assign({}, o2, { via: 'srv' }, env.big ? { pad: 'x'.repeat(160000) } : {}); },
+    _ownDefUrls: async (uid, def) => { env.owned = (env.owned || 0) + 1; if(env.rehostFail) throw Object.assign(new Error('옮기지 못함'), { code: 'PIC_REHOST', fields: ['earPicL'] }); return Object.assign({}, def, { own: uid }); },
+    _slotToServerObj: async (uid, o2) => { env.uploads.push(uid); env.toEntered = true; if(env.toHold) await env.toHold; if(env.imgFail) return null; if(env.rehostFail) throw Object.assign(new Error('옮기지 못함'), { code: 'PIC_REHOST', fields: ['earPicL'] }); return Object.assign({}, o2, { via: 'srv' }, env.big ? { pad: 'x'.repeat(160000) } : {}); },
     _slotFromServerObj: async (def) => { env.fromEntered = true; env.fromCalls = (env.fromCalls || 0) + 1; (env.fromOrder = env.fromOrder || []).push(def.skin); if(env.fromHold) await env.fromHold; if(env.fromFail || (env.failSkin && def.skin === env.failSkin)) throw new Error('그림 받기 실패'); return Object.assign({}, def); },
   };
   const Mod = loadMod(SRC, env);
@@ -308,6 +309,12 @@ await sec('── 3. 쓰기', async () => {
   ({ e, C } = await ready({ slots: ['a'] }));
   e.imgFail = true; e.edit(0, { skin: 'y' }); await e.runTimers();
   chk(e.errs.join() === 'E-CHAR-17' && !e.srv.calls.includes('update:a:1'), '그림을 못 올리면 보내지 않고 E-CHAR-17');
+  ({ e, C } = await ready({ slots: ['a'] }));
+  e.rehostFail = true; e.edit(0, { skin: 'y' }); e.warns = []; await e.runTimers();
+  chk(e.errs.join() === 'E-CHAR-31' && !e.srv.calls.some(c => /^(update|create)/.test(c)), '★ 남의 경로 그림을 내 경로로 못 옮기면(PIC_REHOST) 보내지 않고 E-CHAR-31 (B-1124-3)');
+  chk(e.warns.some(w => w.includes('PIC_REHOST') && w.includes('earPicL')) && C.unsavedCount() === 1, '  걸린 칸 이름이 오류 기록에 남고 · 고침은 못 올린 채 남는다(빼고 보내지 않는다)');
+  e.rehostFail = false; e.edit(0, { skin: 'y2' }); await e.runTimers();
+  chk(e.srv.calls.includes('update:a:1') && C.unsavedCount() === 0, '  다음 고침에서 옮기기가 되면 그대로 올라간다');
   ({ e, C } = await ready({ slots: ['a'] }));
   e.big = true; e.edit(0, { skin: 'y' }); await e.runTimers();
   chk(e.errs.join() === 'E-CHAR-18' && !e.srv.calls.includes('update:a:1'), '150000자를 넘으면 보내지 않고 E-CHAR-18');
@@ -609,6 +616,13 @@ await sec('── 6. 0.13 첫 실행 올리기', async () => {
   ({ e, C } = await ready({ slots: [], ls })); e.imgFail = true;
   r = await C.legacyStep();
   chk(!r.ok && !r.wipe && !e.srv.calls.some(c => c.startsWith('legacySync')), '그림을 못 올리면 보내지도 않고 멈춘다');
+  chk(items.slice(2).every(it => it.def.own === 'u1'), '  보관함 줄 def 도 내 경로로 옮긴 사본을 보낸다(_ownDefUrls · 내 코드)');
+  ({ e, C } = await ready({ slots: [], ls: ls.filter(([k]) => k !== 'deskFriends.slots.v1') })); e.rehostFail = true;
+  r = await C.legacyStep();
+  chk(!r.ok && !r.wipe && /PIC_REHOST/.test(r.reason) && !e.srv.calls.some(c => c.startsWith('legacySync')), '보관함 줄 그림을 못 옮기면 보내지도 않고 멈춘다');
+  ({ e, C } = await ready({ slots: [], ls })); e.rehostFail = true;
+  r = await C.legacyStep();
+  chk(!r.ok && /PIC_REHOST/.test(r.reason) && !e.srv.calls.some(c => c.startsWith('legacySync')), '슬롯 칸 그림을 못 옮기면(던짐) 멈춘다 — 이유에 PIC_REHOST');
   const idle = mkEnv({ slots: [], ls }); const CI = idle.mk();
   r = await CI.legacyStep();
   chk(!r.ok && idle.srv.calls.length === 0, '옷장을 받기 전에는 올리지 않는다');
@@ -714,6 +728,12 @@ await sec('── 7. mutation test', async () => {
     return e.srv.calls.includes('trash:c'); })(), '누른 칸 번호를 그대로 쓰면 받는 중 다른 캐릭터가 휴지통에 간다 — 4-2절이 빨강이 된다');
   S = broke("else if(code === 'AVATAR_DEF_INVALID') notifyError('E-CHAR-27', e);", "");
   chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.srv.fail.update = apiErr('request', 'AVATAR_DEF_INVALID'); e.edit(0, { skin: 'q' }); await e.runTimers(); return e.errs.join() !== 'E-CHAR-27'; }), 'def 거절 갈래를 빼면(E-CHAR-17 로 묶이면) 3절이 빨강이 된다');
+  S = broke("else if(code === 'PIC_REHOST') notifyError('E-CHAR-31', e);", "");
+  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.rehostFail = true; e.edit(0, { skin: 'q' }); await e.runTimers(); return e.errs.join() !== 'E-CHAR-31'; }), '남의 경로 그림 갈래를 빼면(E-CHAR-17 로 묶이면) 3절이 빨강이 된다');
+  S = broke("failNotice(soErr || Object.assign(", "failNotice((null) || Object.assign(");
+  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.rehostFail = true; e.edit(0, { skin: 'q' }); await e.runTimers(); return e.errs.join() !== 'E-CHAR-31'; }), '준비 실패의 원인을 버리면(옛 «그림 올리기 실패» 로 묶으면) 3절이 빨강이 된다');
+  S = broke("    try{ r.def = await codec._ownDefUrls(uc, r.def, faceSt, glbSt); }", "    try{ }");
+  chk(S && await run(S, async (e) => { e.ls.set('deskFriends.chars.v1', JSON.stringify({ cB1: { def: JSON.stringify({ skin: 'b1' }), mtime: 5 } })); const C = e.mk(); await C.pullCloset(false); await C.legacyStep(); return !(e.srv.legacyItems && e.srv.legacyItems[0].def.own === 'u1'); }), '보관함 줄 옮기기를 빼면 6절이 빨강이 된다');
   S = broke("e && (e.code || e.kind), itemsNote(e));", "e && (e.code || e.kind));");
   chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.srv.fail.update = Object.assign(apiErr('request', 'AVATAR_DEF_INVALID'), { items: [{ field: 'f1' }] }); e.edit(0, { skin: 'q' }); e.warns = []; await e.runTimers(); return !e.warns.some(w => w.includes('f1')); }), 'items 를 오류 기록에서 빼면 3절이 빨강이 된다');
   S = broke("setTimeout(() => { saveTimer = null; flushSlots(); }, SAVE_DEBOUNCE_MS)", "setTimeout(() => { saveTimer = null; flushSlots(); }, 0)");
