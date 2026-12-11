@@ -71,7 +71,7 @@ function createMallang(deps){
     const b = document.getElementById(HIDE_BTN_ID); if(!b) return;
     b.style.display = (hidden || liveCount() > 0) ? 'inline' : 'none';
     b.textContent = hidden ? HIDE_LABEL.on : HIDE_LABEL.off;
-    b.title = hidden ? '숨긴 말랑이를 다시 보여요' : '떠다니는 말랑이를 가려요 — 다시 누를 때까지(설정 › 디스플레이 «마이홈 말랑이» 와 같아요)';
+    b.title = hidden ? '숨긴 말랑이를 다시 보여요' : '떠다니는 말랑이를 가려요. 다시 누를 때까지 숨겨요(설정 › 디스플레이 «마이홈 말랑이» 와 같아요)';
   }
   function setHidden(on){ mallangLayer.set(!on); }   // 저장 · 알림은 mallangLayer — 화면은 아래 onChange 가 맞춘다
   mallangLayer.onChange((on)=>{
