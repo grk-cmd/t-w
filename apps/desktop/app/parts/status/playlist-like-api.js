@@ -6,7 +6,7 @@
      · 누르기: POST /v2/playlists/likes { userCode, setNo } → 204. 한 계정 · 한 프리셋 · 한 번은 서버가 지킨다(409 PLAYLIST_LIKE_ALREADY).
    신원은 로그인 토큰 — 본문의 userCode 는 «누구의 목록인가» 라는 데이터 주소일 뿐이다.
    ⚠️ 프리셋 번호는 주인의 프리셋 «자리»(0~2)다. 범위 밖이면 요청 0.
-   deps: authed(TwApi.authed — get · post) · presetKey(TwPlaylistLike.presetKey) · warn(...a)(진단 로그).
+   deps: authed(TwApi.authed — get · post) · presetKey(TwPlaylistLike.presetKey) · presets(TwPlaylistLike.PRESETS — 프리셋 수의 정본) · warn(...a)(진단 로그).
    내보냄: window.TwPlaylistLikeApi = { createPlaylistLikeApi, PATHS, likesOf, likedOf, countsOf } — createPlaylistLikeApi(deps) → {
      read(owner, idx, me) → { count(내 것만 · 남의 것은 null), mine } | null(못 읽음 — 화면이 «불러오지 못했어요» · 수는 안 그림)
      like(owner, idx, me) → { ok, reason?: 'self' | 'already' | 'fail' } — 던지지 않는다
@@ -21,23 +21,23 @@ const PATHS = Object.freeze({
   query: '/v2/playlists/query',
   likes: '/v2/playlists/likes',
 });
-const PRESETS = 3;   // 프리셋 자리 수(0~2 — presetKey 와 같은 범위)
 const ALREADY_CODE = 'PLAYLIST_LIKE_ALREADY';
 const SELF_CODE = 'PLAYLIST_LIKE_SELF';
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /* 내 목록 data → 그 프리셋의 받은 수. 모양이 틀리면 undefined(못 읽음 — 0 으로 바꾸지 않는다) */
+const isCount = (n) => typeof n === 'number' && Number.isInteger(n) && n >= 0;
 function likesOf(d, key){
   if(!isObj(d) || !Array.isArray(d.likes)) return undefined;
   const n = d.likes[Number(key)];
-  return (typeof n === 'number' && Number.isInteger(n) && n >= 0) ? n : undefined;
+  return isCount(n) ? n : undefined;
 }
-/* 내 목록 data → 세 프리셋의 받은 수. 하나라도 모양이 틀리면 undefined(한 칸만 0 으로 채우지 않는다) */
-function countsOf(d){
-  if(!isObj(d) || !Array.isArray(d.likes) || d.likes.length < PRESETS) return undefined;
-  const out = d.likes.slice(0, PRESETS);
-  return out.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0) ? out : undefined;
+/* 내 목록 data → 프리셋 presets 개의 받은 수. 하나라도 모양이 틀리면 undefined(한 칸만 0 으로 채우지 않는다) */
+function countsOf(d, presets){
+  if(!isObj(d) || !Array.isArray(d.likes) || !(presets > 0) || d.likes.length < presets) return undefined;
+  const out = d.likes.slice(0, presets);
+  return out.every(isCount) ? out : undefined;
 }
 /* 남의 목록 data → 그 프리셋에 내가 눌렀나. 모양이 틀리면 undefined */
 function likedOf(d, key){
@@ -49,6 +49,7 @@ function likedOf(d, key){
 function createPlaylistLikeApi(deps){
   const authed = deps.authed;
   const presetKey = deps.presetKey;
+  const presets = deps.presets;
   const warn = deps.warn;
 
   async function read(owner, idx, me){
@@ -87,7 +88,7 @@ function createPlaylistLikeApi(deps){
   async function readCounts(me){
     if(!me) return null;
     try{
-      const counts = countsOf(await authed.get(PATHS.mine, { auth: true }));
+      const counts = countsOf(await authed.get(PATHS.mine, { auth: true }), presets);
       if(counts === undefined){ warn('[플레이리스트 👍] 내 목록에 세 프리셋 likes 가 없어요'); return null; }
       return counts;
     }catch(e){

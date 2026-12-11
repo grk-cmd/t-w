@@ -70,7 +70,7 @@ async function judge(src){
     const L = load(src.mod, 'TwPlaylistLike');
     const P = load(src.api, 'TwPlaylistLikeApi');
     const warns = [];
-    const mk = (S, me) => P.createPlaylistLikeApi({ authed: S.authedFor(me), presetKey: L.presetKey, warn: (...a) => warns.push(a.join(' ')) });
+    const mk = (S, me) => P.createPlaylistLikeApi({ authed: S.authedFor(me), presetKey: L.presetKey, presets: L.PRESETS, warn: (...a) => warns.push(a.join(' ')) });
     /* 1절 */
     const v = L.view;
     r.key = L.presetKey(0) === '0' && L.presetKey('2') === '2' && L.presetKey(3) === null && L.presetKey(-1) === null && L.presetKey(1.5) === null && L.presetKey(null) === null && L.presetKey(undefined) === null;
@@ -104,15 +104,15 @@ async function judge(src){
       && JSON.stringify(otherR) === '{"count":null,"mine":true}' && co[0] === 'POST' && co[1] === '/v2/playlists/query' && JSON.stringify(co[2]) === '{"userCode":"uOOOOOOOO0"}'
       && JSON.stringify(notR) === '{"count":null,"mine":false}';   // 남의 것은 수를 싣지 않는다
     /* 서버가 SELF 로 답해도 self(앱이 친구 코드를 몰라 내 것을 못 가렸을 때) */
-    const pz = P.createPlaylistLikeApi({ authed: { post: async () => { throw apiErr(400, 'PLAYLIST_LIKE_SELF'); }, get: async () => ({}) }, presetKey: L.presetKey, warn: () => {} });
+    const pz = P.createPlaylistLikeApi({ authed: { post: async () => { throw apiErr(400, 'PLAYLIST_LIKE_SELF'); }, get: async () => ({}) }, presetKey: L.presetKey, presets: L.PRESETS, warn: () => {} });
     r.selfServer = (await pz.like(O, 0, A)).reason === 'self';
-    const pf = P.createPlaylistLikeApi({ authed: { post: async () => { throw apiErr(403, 'PLAYLIST_FRIENDS_ONLY'); }, get: async () => ({}) }, presetKey: L.presetKey, warn: () => {} });
+    const pf = P.createPlaylistLikeApi({ authed: { post: async () => { throw apiErr(403, 'PLAYLIST_FRIENDS_ONLY'); }, get: async () => ({}) }, presetKey: L.presetKey, presets: L.PRESETS, warn: () => {} });
     r.friendsOnly = (await pf.like(O, 0, A)).reason === 'fail';   // 친구 공개만 · 🔒 — 서버가 거절 → 실패 안내(E-SYS-04)
     /* 실패 · 모양이 틀림 — 못 읽음(null)이지 0 · false 가 아니다 */
     S.down = true; const nw = warns.length;
     r.fail = (await pa.read(O, 0, A)) === null && (await po.read(O, 0, O)) === null && (await pa.like(B, 0, A)).reason === 'fail' && warns.length === nw + 3;
     S.down = false;
-    const shapeApi = (d) => P.createPlaylistLikeApi({ authed: { get: async () => d, post: async () => d }, presetKey: L.presetKey, warn: () => {} });
+    const shapeApi = (d) => P.createPlaylistLikeApi({ authed: { get: async () => d, post: async () => d }, presetKey: L.presetKey, presets: L.PRESETS, warn: () => {} });
     r.shape = (await shapeApi({ likes: [1] }).read(O, 2, O)) === null && (await shapeApi({}).read(O, 0, O)) === null && (await shapeApi({ likes: [-1, 0, 0] }).read(O, 0, O)) === null
       && (await shapeApi({ likedByMe: [1, 0, 0] }).read(O, 0, A)) === null && (await shapeApi({}).read(O, 0, A)) === null && (await shapeApi(null).read(O, 0, A)) === null
       && (await pa.read(O, 9, A)) === null && (await pa.read(O, 0, '')) === null;
@@ -243,7 +243,7 @@ async function judge(src){
   await brk('서랍에 수를 다시 그리면', { ui: SRC.ui.replace("if(dc) dc.textContent = (v.mode === 'react' && st.loaded && st.failed) ? '반응을 불러오지 못했어요' : '';", "if(dc) dc.textContent = '지금까지 👍 ' + st.count;") }, x => x.open && x.sent);
   await brk('남의 것 view 에 수를 다시 실으면', { mod: SRC.mod.replace("return { mode: 'react', locked,", "return { mode: 'react', count, locked,") }, x => x.view);
   await brk('Esc 를 안 들으면', { ui: SRC.ui.replace("function onKey(e){ if(open && e.key === 'Escape'){ e.stopPropagation(); close(); } }", 'function onKey(){}') }, x => x.close);
-  await brk('세 수 중 틀린 칸을 0 으로 채우면', { api: SRC.api.replace("return out.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0) ? out : undefined;", 'return out.map((n) => Number(n) > 0 ? Math.floor(Number(n)) : 0);') }, x => x.countsShape);
+  await brk('세 수 중 틀린 칸을 0 으로 채우면', { api: SRC.api.replace("return out.every(isCount) ? out : undefined;", 'return out.map((n) => Number(n) > 0 ? Math.floor(Number(n)) : 0);') }, x => x.countsShape);
   await brk('기능이 꺼져도 세 수를 읽으면', { ui: SRC.ui.replace("if(!enabled() || !me) return { mode: 'off' };", "if(!me) return { mode: 'off' };") }, x => x.uiCounts);
   await brk('세 수를 못 읽었을 때 off 로 숨기면', { ui: SRC.ui.replace("return counts ? { mode: 'ok', counts } : { mode: 'fail' };", "return counts ? { mode: 'ok', counts } : { mode: 'off' };") }, x => x.uiCounts);
   await brk('못 읽음을 0 으로 그리면', { mod: SRC.mod.replace('const count = (s.loaded && !s.failed) ? Math.max(0, Number(s.count) || 0) : null;', 'const count = Math.max(0, Number(s.count) || 0);') }, x => x.failRow);

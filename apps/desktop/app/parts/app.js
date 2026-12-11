@@ -887,7 +887,7 @@ const demojiPalMod = TwDemojiPalette.createDemojiPalette({
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
 const playlistApiMod = TwPlaylistApi.createPlaylistApi({ authed: TwApi.authed, random: ()=>Math.random(), warn: (...a)=>console.warn(...a) });   // 🌐 플레이리스트 서버 endpoint(/v2/me/playlist · /v2/playlists/…)
 /* 👍 플레이리스트 반응 — 플레이리스트보다 먼저 만든다(만들 때 소개칸을 그리며 부른다) */
-const plLikeApiMod = TwPlaylistLikeApi.createPlaylistLikeApi({ authed: TwApi.authed, presetKey: TwPlaylistLike.presetKey, warn: (...a)=>console.warn(...a) });   // 🌐 👍 반응 서버 endpoint
+const plLikeApiMod = TwPlaylistLikeApi.createPlaylistLikeApi({ authed: TwApi.authed, presetKey: TwPlaylistLike.presetKey, presets: TwPlaylistLike.PRESETS, warn: (...a)=>console.warn(...a) });   // 🌐 👍 반응 서버 endpoint
 const plLikeUi = TwPlaylistLikeUi.createPlaylistLikeUi({ likeRules: TwPlaylistLike, net: ()=>plLikeApiMod,
   getMyUserId: (...a)=>getMyUserId(...a), notifyError: (...a)=>TwErrorCodes.notify(...a),
   enabled: ()=>TwServerFeatures.on('playlistLike') });
