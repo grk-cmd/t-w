@@ -135,8 +135,8 @@ function _switchRelaunch(onFallback){
   Promise.resolve(loginFlowMod.release(BYE_SWITCH)).catch(()=>{}).then(()=>_acctRelaunchAfterDetach(onFallback));
 }
 function _relaunchSoon(text){
-  try{ toast(text); }catch(_){}
-  _switchRelaunch(()=>{ try{ toast('앱을 완전히 종료했다가 다시 실행해 주세요'); }catch(_){} });
+  toast(text);
+  _switchRelaunch(()=>{ toast('앱을 완전히 종료했다가 다시 실행해 주세요'); });
 }
 
 /* 🎉 [회원가입 설계 §7-J · §4 (가) · 개정 13] 가입 완료 — J(비밀번호) · J2(구글).

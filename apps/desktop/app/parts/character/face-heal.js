@@ -248,7 +248,7 @@ async function repairBlankFaces(){
   const now = Date.now();
   if(fixed && now - _faceRepairToldAt > FACE_TOAST_GAP_MS){
     _faceRepairToldAt = now;
-    try{ toast('얼굴이 잠깐 사라져서 되돌렸어요. 저장된 그림 그대로예요'); }catch(_){}
+    toast('얼굴이 잠깐 사라져서 되돌렸어요. 저장된 그림 그대로예요');
   }
   return fixed;
 }

@@ -128,7 +128,7 @@ function saveSlots(){
   if(_rescued.length){
     console.warn('[슬롯] 🛡️ 빈 그림이 저장되려 해서 막았습니다 — '+_rescued.join(' · ')
       +' / 저장된 원본은 그대로입니다. 화면이 비어 보이면 앱을 다시 켜면 원본이 돌아옵니다.');
-    try{ toast('얼굴 그림이 비어 보여서 저장을 막았어요. 원본은 그대로예요. 앱을 다시 켜면 돌아와요'); }catch(_){}
+    toast('얼굴 그림이 비어 보여서 저장을 막았어요. 원본은 그대로예요. 앱을 다시 켜면 돌아와요');
   }
 }
 /* 🖼️ [얼굴이 사라지는 제보의 수정] 얼굴·감은눈 이미지를 **각각 따로** 복원한다.
@@ -178,7 +178,7 @@ async function applySlotObjs(arr, which){
           _d.animalBlink=o.animalBlink||null; }
         slots[i]=_d;}}catch(e){ console.warn('[슬롯] '+(i+1)+'번 복원 실패', e); }}
   _lastOut = Array.from({length:CHAR_SLOT_MAX}, (_,k)=>(!which || which.has(k)) ? (arr[k]||null) : _lastOut[k]);   // 방금 앉힌 모습이 «직전 저장» — 받은 것을 되받아 저장해도 «달라짐» 이 아니다
-  if(_brokenSlots){ try{ toast('얼굴 이미지를 못 불러온 캐릭터가 있어요. 저장된 원본은 그대로 지켜뒀어요'); }catch(_){} }
+  if(_brokenSlots){ toast('얼굴 이미지를 못 불러온 캐릭터가 있어요. 저장된 원본은 그대로 지켜뒀어요'); }
   /* 🪑 [제보 2] 저장값에 남아 있던 전용 책상·아이템을 여기서 접는다. 복원(32179)은 예전부터
      deskCatalogId 를 조건 없이 그대로 싣는다 — 라이선스 검사가 없던 세 입구 중 하나다.
      ★ 부팅 순서상 카탈로그가 아직 안 왔으면 물러나고, 그때는 도착 콜백이 다시 부른다. 접는 일은 premium-assets.js 가 onLoaded 로 받는다. */
