@@ -4905,7 +4905,7 @@ const chalStoreMod = TwChalStore.createChalStore({
   rolloverToday: ()=>focusTotalMod._rolloverFocusToday(),
   appMode: ()=>launcherStateMod.appMode(),
   addQuitListener: (fn)=>window.addEventListener('beforeunload', fn),
-  sendStepSec: TwFocusProgress.SEND_STEP_SEC,
+  sendStepSec: TwFocusProgress.SEND_STEP_SEC, health: TwApi.health, note: (m)=>{ if(window.companion && companion.diagNote) companion.diagNote(m); },   // 🔁 못 받은 채면 API 복귀 때 한 번 다시
 });
 const weeklyChal = TwWeeklyChallenge.createWeeklyChallenge({
   chalStore: chalStoreMod,
