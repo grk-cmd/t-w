@@ -145,7 +145,8 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
   }
   // 최근 사용 색 5개 저장(계정 칸). foreColor/hiliteColor 각각 히스토리 유지.
   function _mhLoadRecentColors(kind){
-    try{ return JSON.parse(myhomeEditAccountStore.get('tw.mhRecentColors.'+kind)||'[]'); }catch(_){ return []; }
+    const raw = myhomeEditAccountStore.get('tw.mhRecentColors.'+kind);
+    try{ return JSON.parse(raw||'[]'); }catch(_){ return []; }
   }
   function _mhPushRecentColor(kind, hex){
     let arr=_mhLoadRecentColors(kind).filter(c=>c.toLowerCase()!==hex.toLowerCase());

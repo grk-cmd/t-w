@@ -39,8 +39,9 @@ function blankSlot(){
            kills:0, explores:0, outlaws:0, good:0, evil:0, title:null };
 }
 function advLoad(){
+  const raw = advStore.get(ADV_KEY), rawV1 = advStore.get(ADV_KEY_V1);
   try{
-    const d = JSON.parse(advStore.get(ADV_KEY) || 'null');
+    const d = JSON.parse(raw || 'null');
     if(d && Array.isArray(d.slots)){
       const slots = [0,1,2].map(i => Object.assign(blankSlot(), d.slots[i] || {},
         { faceImgs: (function(sd){ const f=Object.assign({a:null,b:null,c:null,d:null},(sd&&sd.faceImgs)||{});
@@ -84,7 +85,7 @@ function advLoad(){
   }catch(_){}
   // v1 마이그레이션
   try{
-    const o = JSON.parse(advStore.get(ADV_KEY_V1) || 'null');
+    const o = JSON.parse(rawV1 || 'null');
     if(o){
       const s0 = blankSlot();
       s0.face = o.face || '🧑‍🚒';
@@ -884,7 +885,7 @@ window.MYHOME_DESKTOP = {
     for(const k of Object.keys(ADV)) delete ADV[k];
     Object.assign(ADV, loaded);
     advStarted = true;
-    try{ if(!advStore.get(ADV_KEY)) advSave(); }catch(_){}
+    if(!advStore.get(ADV_KEY)) advSave();
     if(!advVisiting) advApplyBg();
     mhdWatchStore();   // 바탕화면은 마이홈 창 안에만 보인다 — 받기는 마이홈을 열 때(myhome-page.js pullMine) 한 번이고, 받으면 onChange 가 다시 칠한다(켤 때 서버 읽기는 걷음)
   },
