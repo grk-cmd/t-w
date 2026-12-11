@@ -143,13 +143,7 @@ let _chalPopCur = null;   // { key, ov, res } — 지금 떠 있는 팝업
 const _chalPopQ = [];     // 차례를 기다리는 팝업
 function _chalPopup(key, titleHtml, bodyHtml, buttons){
   if((_chalPopCur && _chalPopCur.key === key) || _chalPopQ.some(p => p.key === key)) return Promise.resolve(null);
-  return new Promise(res => {
-    _chalPopQ.push({ key, titleHtml, bodyHtml, buttons, res });
-    if(!_chalPopCur) _chalPopNext();
-  });
-}
-function _chalPopNext(){
-  const p = _chalPopQ.shift(); if(!p) return;
+  /* 틀은 부를 때 만든다(붙이기만 차례를 기다린다) — 글 조각이 이 함수 인자에서 바로 HTML 로 가야 sim-safe-html 이 부르는 곳까지 따라간다 */
   const ov = document.createElement('div');
   ov.className = 'app-popup-ov';
   ov.style.cssText = 'position:fixed;inset:0;z-index:9600;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;';
@@ -158,14 +152,22 @@ function _chalPopNext(){
     + 'border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);'
     + 'border-radius:var(--win-radius-el);box-shadow:4px 4px 0 rgba(0,0,0,.35);';
   box.innerHTML =
-    '<div style="background:linear-gradient(90deg, var(--win-title-a), var(--win-title-b));color:#fff;padding:5px 8px;font-size:12px;font-weight:bold;">' + p.titleHtml + '</div>'
-    + '<div style="padding:16px 14px;color:var(--ink);font-size:12px;line-height:1.7;">' + p.bodyHtml + '</div>'
+    '<div style="background:linear-gradient(90deg, var(--win-title-a), var(--win-title-b));color:#fff;padding:5px 8px;font-size:12px;font-weight:bold;">' + titleHtml + '</div>'
+    + '<div style="padding:16px 14px;color:var(--ink);font-size:12px;line-height:1.7;">' + bodyHtml + '</div>'
     + '<div style="display:flex;gap:6px;padding:0 14px 14px;justify-content:flex-end;">'
-    + p.buttons.map(b => '<button class="lc-btn' + (b.ghost ? ' ghost' : '') + '" data-a="' + b.a + '" style="min-width:70px;">' + b.t + '</button>').join('')
+    + buttons.map(b => '<button class="lc-btn' + (b.ghost ? ' ghost' : '') + '" data-a="' + b.a + '" style="min-width:70px;">' + b.t + '</button>').join('')
     + '</div>';
-  ov.appendChild(box); document.body.appendChild(ov);
-  _chalPopCur = { key: p.key, ov, res: p.res };
-  box.querySelectorAll('[data-a]').forEach(el => { el.onclick = () => _chalPopClose(el.getAttribute('data-a')); });
+  ov.appendChild(box);
+  return new Promise(res => {
+    _chalPopQ.push({ key, ov, box, res });
+    if(!_chalPopCur) _chalPopNext();
+  });
+}
+function _chalPopNext(){
+  const p = _chalPopQ.shift(); if(!p) return;
+  document.body.appendChild(p.ov);
+  _chalPopCur = { key: p.key, ov: p.ov, res: p.res };
+  p.box.querySelectorAll('[data-a]').forEach(el => { el.onclick = () => _chalPopClose(el.getAttribute('data-a')); });
 }
 function _chalPopClose(a){
   const c = _chalPopCur; if(!c) return;
