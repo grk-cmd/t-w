@@ -736,6 +736,13 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - **만드는 법**: html · `checks/smoke.js` PRELOAD 가 두 모듈보다 먼저 싣는다. 검사가 두 모듈을 `new Function` 으로 실을 때는 이 모듈 값을 `TwPaging` 인자로 넘긴다.
 - **함정**: 쪽 번호는 0 부터(화면에 쓸 때만 +1). 합치기 전 두 벌(꾸미기 창 · 도감)과 실제로 들어오는 입력에서 같은 값을 내야 한다 — 숫자 글(`'2'`)은 두 벌이 달랐지만 들어오는 곳이 없다. 쪽 규칙을 다른 모듈에 다시 쓰지 않는다. 검사 `checks/sim-paging.js`(실제 호출 · 옛 두 벌과 같은 값 · 배선 · mutation test).
 
+## `fail-once.js` — 🔁 자산마다 한 번 알리기
+- **책임**: «같은 자산이 실패하면 한 번만 알리고, 그 자산이 풀리면 표시를 지움» 한 벌(순수 · DOM · 저장 없음 · 도메인을 모른다). 다시 그릴 때마다 같은 자산을 또 풀어 보는 곳이 실패를 화면마다 · 그릴 때마다 또 띄우지 않게.
+- **deps**: `createFailOnce({ code, notify })` — `code` 는 오류 번호(빈 값이면 던짐) · `notify(code, err)` 는 `TwErrorCodes.notify`.
+- **내놓는 것**: `window.TwFailOnce = { createFailOnce, glbKey }` · 인스턴스 `{ fail(key, err) → 처음이면 알리고 true · 이미 알렸으면 false, ok(key) → 그 열쇠만 지움, glbKey }`. `glbKey(b64)` 는 base64 GLB 를 가리키는 열쇠(`glb:길이:끝 64글자`).
+- **쓰는 곳**: app.js 가 E-CHAR-30 인스턴스 하나(`glbFailOnce`)를 만들어 `character/desk-visual.js`(좌석 책상) · `character/char-apply.js`(코드 아이템) · `launcher/launcher-preview.js`(런처 미리보기 책상 · 아이템) · `character/wardrobe.js`(꾸미기 미리보기 커미션 몸)에 deps 로 넘긴다.
+- **함정**: 인스턴스를 모듈마다 따로 만들면 같은 깨진 아이템이 좌석과 런처에서 두 번 뜬다 — 같은 번호는 인스턴스 하나. 열쇠는 자산을 같은 문자열로 가리켜야 한다: 아이템 `'item:'+id` · 카탈로그 책상 `'rec:'+id` · base64 GLB(옛 deskGlb · 커미션 몸) `glbKey(b64)`. 열쇠가 빈 값이면 던진다(조용히 넘어가지 않음). 열쇠 하나뿐인 «이어지는 동안 한 번»(room-sync 얼굴 올리기 · 만들기 창 한 번 열 때 한 번)은 이 모듈을 쓰지 않는다. 검사 `checks/sim-fail-once.js`.
+
 ## `slot-thumb.js` — 🖼️ 캐릭터 칸 섬네일 고르기
 - **책임**: 캐릭터 칸 섬네일로 무엇을 보일지 정하는 한 규칙(순수 함수). 이 PC 에서 찍은 그림(`thumb`) → 서버 섬네일(`thumbUrl`) → (`withFace` 만) 얼굴 그림.
 - **내놓는 것**: `window.TwSlotThumb = { FIELDS, FACE_FIELDS, snapshot(def, safeUrl), withFace(def, safeUrl) }` — `safeUrl` 은 `TwSafeHtml.safeUrl`. deps 없음.

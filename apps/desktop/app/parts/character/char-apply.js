@@ -32,6 +32,7 @@ const deskPlaceMod = deps.deskPlaceMod;   // 읽는 함수
 const deskVisualMod = deps.deskVisualMod;   // 읽는 함수
 const fitModel = deps.fitModel;
 const getCommissionScene = deps.getCommissionScene;   // 함수
+const glbFailOnce = deps.glbFailOnce;   // E-CHAR-30 자산마다 한 번(shared/fail-once.js) — 코드 아이템 열쇠는 'item:'+id(런처 미리보기와 같음)
 const instantiateBase = deps.instantiateBase;   // 함수
 const lightToneMod = deps.lightToneMod;
 const matToneMod = deps.matToneMod;
@@ -329,7 +330,7 @@ function applyCharToSeat(seat,def){
   
   
   (async()=>{  
-    if(def.customItems){ for(const id in def.customItems){ if(!customItems()[id]){ const c=def.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); deskItemsMod().registerCustomItem(id,c.name,c.glb,sc,'',animations);}catch(e){} } } }
+    if(def.customItems){ for(const id in def.customItems){ if(!customItems()[id]){ const c=def.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); deskItemsMod().registerCustomItem(id,c.name,c.glb,sc,'',animations); glbFailOnce.ok('item:'+id);}catch(e){ glbFailOnce.fail('item:'+id, e); } } } }
     deskVisualMod().applyDeskCatalogRefToSeat(seat, def);   // 고른 책상 · 옛 deskGlb · 관리자가 바꿔 둔 기본 책상 · 내장 기본 책상 — 갈래는 desk-visual.js deskBodyPlan 한 곳
     // ★ 새 아이템 목록을 적용하기 전에 기존에 붙어있던 아이템을 먼저 확실히 뗌 — 이 단계가 없어서
     //   실행 중인 캐릭터를 우클릭으로 수정할 때(특히 아이템을 끄거나 다른 걸로 바꿀 때) 예전 아이템이

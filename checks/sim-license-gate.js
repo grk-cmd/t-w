@@ -441,7 +441,7 @@ const breaks = [
   ['[다른 계정]을 무시', m => m.replace("        if(r && r.other){", "        if(false){")],
   ['연결 뒤 로그인 정보를 안 새로 받음', m => m.replace("        try{ await firebaseAPI.authReload(); }catch(_){}\n        if(warn)", "        if(warn)")],
   ['연결 실패에도 새로 받음', m => m.replace("          gBtn.disabled = false; return;\n        }", "          try{ await firebaseAPI.authReload(); }catch(_){} gBtn.disabled = false; return;\n        }")],
-  ['구글 창을 닫아도 연결', m => m.replace("        if(!g.ok){ say(g.canceled ? '' : g.reason, true); gBtn.disabled = false; return; }", "")],
+  ['구글 창을 닫아도 연결', m => m.replace("        if(!g.ok){ say(g.canceled || g.notified ? '' : g.reason, true); gBtn.disabled = false; return; }", "")],
 ];
 for(const [name, fm] of breaks){
   const m2 = fm(MOD);
