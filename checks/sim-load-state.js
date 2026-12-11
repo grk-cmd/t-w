@@ -5,7 +5,7 @@
    ・2절: 겹친 load 는 같은 약속 · 늦은 답(reset 뒤)은 아무것도 안 바꿈
    ・3절: 알림 — reset 뒤 처음 실패 한 번(notifyOnce) · 이어지는 조용한 실패는 진단만 · [다시 시도] 실패는 notifyRetry · ready · loading 이면 retry 는 요청 0
    ・4절: API 복귀 — failed 일 때만 다시 받기 한 번 · ready · loading · idle 이면 요청 0 · 구독은 처음 load 때 한 번
-   ・5절: refresh — ready 일 때만 · 겹치면 하나 · 실패하면 failed(복귀 때 다시)
+   ・5절: refresh — ready 일 때만 · 겹치면 하나 · 실패해도 ready · 앞 값 그대로(stale — B-1202-2 · B-1203-3) · 복귀 · [다시 시도] 때 값을 숨기지 않고 다시 받음
    ・6절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -105,10 +105,36 @@ async function judge(src){
   t(f1 === f2 && W.gets.length === 2 && W.ls.state() === 'ready', '  ready 일 때 한 번 · 겹치면 하나 · 받는 동안 ready 그대로');
   await W.ok(1, 2);
   t(W.ls.value() === 2 && W.values.join() === 'load:1,refresh:2', '  새 값 · onValue(refresh)');
+  t(W.ls.stale() === false, '  새로 받았으면 stale 아님');
   W.ls.refresh(); await W.bad(2);
-  t(W.ls.state() === 'failed' && W.ls.value() === null && W.once.length === 0 && W.retries.length === 0, '  refresh 실패 → failed · value() null · 번호 없음(사용자가 한 일이 아니다)');
+  t(W.ls.state() === 'ready' && W.ls.value() === 2 && W.ls.stale() === true && W.once.length === 0 && W.retries.length === 0, '★ refresh 실패 → ready · 앞 값(2) 그대로 · stale · 번호 없음(B-1202-2 · B-1203-3 — 서버가 준 값을 버리지 않는다)');
+  t(W.notes.includes('새로 못 받음(day) code=UNAVAILABLE name=Error · 앞 값 유지') && !W.notes.join().includes('비밀'), '  진단 — 새로 못 받음(why) code · 이름 · 앞 값 유지(오류 글 없음)');
+  W.recover();
+  t(W.gets.length === 4 && W.ls.state() === 'ready' && W.ls.value() === 2 && W.notes.includes('복귀로 새로 받음'), '★ stale 이면 복귀 때 한 번 다시 받는다 — 받는 동안에도 ready · 앞 값(숨기지 않는다)');
+  await W.bad(3);
+  t(W.ls.state() === 'ready' && W.ls.value() === 2 && W.ls.stale() === true && W.once.length === 0, '  복귀 새로 받기도 실패 → 그대로 앞 값 · 번호 없음');
   W.recover(); await flush();
-  t(W.gets.length === 4, '  그 뒤 복귀 때 다시 받는다');
+  t(W.gets.length === 4, '★ 복귀로 새로 받다 실패하면 다음 복귀엔 다시 받지 않는다(실패 한 묶음에 한 번)');
+  const rs = W.ls.retry(); await W.bad(4); await rs;
+  t(W.gets.length === 5 && W.ls.value() === 2 && W.ls.stale() === true && W.retries.length === 0, '★ stale 에서 [다시 시도](창 열기)는 새로 받는다 · 실패해도 번호 없음(값은 보이고 있다)');
+  const rs2 = W.ls.retry(); await W.ok(5, 3);
+  t((await rs2) === 'ready' && W.ls.value() === 3 && W.ls.stale() === false && W.values.join() === 'load:1,refresh:2,refresh:3', '★ 다시 받기 성공 → 새 값 · stale 풀림 · onValue(refresh)');
+  W.recover(); await W.ls.retry(); await flush();
+  t(W.gets.length === 6, '  stale 이 풀리면 복귀 · [다시 시도] 모두 요청 0');
+  W.ls.refresh(); await W.bad(6); W.ls.reset();
+  t(W.ls.stale() === false && W.ls.state() === 'idle' && W.ls.value() === null, '  reset 은 stale 도 비운다');
+  W = world(src);
+  W.ls.load('start'); await W.bad(0);
+  t(W.ls.state() === 'failed' && W.ls.value() === null && W.ls.stale() === false, '★ 앞 값 없이(처음 받기) 실패하면 지금처럼 failed · null(모름) — stale 아님');
+  W = world(src);
+  W.ls.load(); await W.ok(0, 1); W.ls.refresh(); await W.bad(1);
+  W.ls.load('quiet');
+  t(W.ls.state() === 'loading' && W.ls.value() === null && W.ls.stale() === false, '  stale 에서 load 를 다시 부르면 받는 중 · value() null · stale 풀림(받기 틀의 load 는 늘 처음부터)');
+  await W.ok(2, 4);
+  t(W.ls.state() === 'ready' && W.ls.value() === 4 && W.ls.stale() === false, '  받으면 새 값');
+  W = world(src, { noHealth: true });
+  W.ls.load(); await W.ok(0, 1); W.ls.refresh(); await W.bad(1);
+  t(W.ls.state() === 'ready' && W.ls.value() === 1 && W.ls.stale() === true, '  health 가 없어도 앞 값은 그대로');
   return r;
 }
 
@@ -120,7 +146,7 @@ async function judge(src){
     ["value: () => (st === 'ready' ? val : null)", "value: () => val", '받지 못했는데 옛 값 · 기본값을 돌려줌'],
     ["    if(run) return run;\n    recover.bind();", "    recover.bind();", '겹친 load 가 요청을 또 보냄'],
     ["        if(g !== gen) return 'skipped';\n        val = v;", "        val = v;", '늦은 답이 reset 뒤 값을 바꿈'],
-    ["    canRecover: () => st === 'failed',", "    canRecover: () => st !== 'loading',", '받았는데도 복귀 때 또 받음'],
+    ["    canRecover: () => st === 'failed' || stale,", "    canRecover: () => st !== 'loading',", '받았는데도 복귀 때 또 받음'],
     ["    if(!armed || !canRecover()) return;", "    if(!canRecover()) return;", '★ 복귀 다시 받기가 실패해도 다음 복귀에 또 받음(끝없이 돎)'],
     ["  function failed(why){ if(why !== 'recover') armed = true; }", "  function failed(why){ armed = true; }", '복귀로 다시 받다 실패해도 다시 엶(끝없이 돎)'],
     ["        recover.failed(w);", "", '실패해도 복귀 다시 받기를 안 엶(못 받은 채 남음)'],
@@ -128,10 +154,18 @@ async function judge(src){
     ["  function bind(){ if(!bound && health){", "  function bind(){ if(health){", 'load 마다 복귀 구독을 또 걺'],
     ["    else if(!notified){ notified = true; notifyOnce(e); }", "    else notifyOnce(e);", '실패마다 번호를 또 띄움'],
     ["    if(why === 'user') notifyRetry(e);\n", "", '[다시 시도] 실패를 안 알림'],
-    ["    st = 'idle'; val = null; run = null; refreshing = null; notified = false;", "    st = 'idle'; val = null; run = null; refreshing = null;", 'reset 이 첫 실패 표시를 안 비움'],
+    ["    st = 'idle'; val = null; run = null; refreshing = null; notified = false; stale = false;", "    st = 'idle'; val = null; run = null; refreshing = null; stale = false;", 'reset 이 첫 실패 표시를 안 비움'],
+    ["    st = 'idle'; val = null; run = null; refreshing = null; notified = false; stale = false;", "    st = 'idle'; val = null; run = null; refreshing = null; notified = false;", 'reset 이 stale 을 안 비움'],
     ["    if(st === 'ready' || st === 'loading') return Promise.resolve(st);\n    return load('user');", "    return load('user');", 'ready 인데 retry 가 또 받음'],
     ["    if(st !== 'ready' || run) return refreshing || Promise.resolve();", "    if(run) return refreshing || Promise.resolve();", '받기 전에도 refresh'],
-    ["        st = 'failed'; recover.failed('refresh');\n        say('새로 못 받음 ' + errTag(e));", "        say('새로 못 받음 ' + errTag(e));", 'refresh 실패에도 ready 그대로(옛 값을 보임)'],
+    ["        stale = true; recover.failed(w);", "        st = 'failed'; recover.failed(w);", '★ 새로 받기 실패에 서버가 준 앞 값을 버림(B-1202-2 · B-1203-3 옛 모양)'],
+    ["        stale = true; recover.failed(w);", "        stale = true;", '새로 받기 실패에 복귀 다시 받기를 안 엶'],
+    ["        stale = true; recover.failed(w);", "        recover.failed(w);", '새로 받기 실패를 stale 로 안 둠(다시 받을 기회가 없음)'],
+    ["    canRecover: () => st === 'failed' || stale,", "    canRecover: () => st === 'failed',", 'stale 이면 복귀 때 안 받음'],
+    ["      else{ say('복귀로 새로 받음'); refresh('recover'); }", "      else{ say('복귀로 새로 받음'); load('recover'); }", 'stale 복귀 받기가 loading 으로 값을 숨김'],
+    ["        val = v; stale = false;", "        val = v;", '새로 받아도 stale 이 안 풀림'],
+    ["    if(st === 'ready' && stale) return refresh('user').then(() => st);\n", "", '[다시 시도] 가 stale 을 다시 안 받음'],
+    ["    const g = gen, w = why || 'quiet';\n    st = 'loading'; stale = false;", "    const g = gen, w = why || 'quiet';\n    st = 'loading';", 'load 가 stale 을 안 비움'],
   ];
   const missed = [];
   for(const [from, to, what] of BREAKS){
