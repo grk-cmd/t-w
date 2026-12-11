@@ -40,6 +40,8 @@ const DEVICE_KEYS = Object.freeze([
   'tw.wdWinPos', 'tw.statusBubble', 'tw.uiFont',
   /* 0.14 — 마이홈 스티커 보이기(이 PC 의 화면 설정) */
   'tw.mhStickerLayer',
+  /* 0.14 — 마이홈 말랑이 보이기(이 PC 의 화면 설정 — 제목줄 숨기기 버튼과 같은 값) */
+  'tw.mhMallangLayer',
   /* 0.14 — 남의 자리비움 그림 보기(이 PC 의 화면 설정) */
   'tw.awayPicOthers',
   /* 0.14 — 꾸미기 ✎ 그리기 줄의 단축키 안내 펼침(이 PC 의 화면 설정) */

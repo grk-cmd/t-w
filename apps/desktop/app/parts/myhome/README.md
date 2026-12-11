@@ -516,6 +516,12 @@ const mallangMod = TwMallang.createMallang({
 - **함정**: 바뀐 뒤 다시 그리기는 위층을 부르지 않고 app.js 가 `onChange` 에 건다(설정 창이 스티커 배치 모듈을 부르면 순환 — `sim-dep-cycles`). 꺼져 있을 때 관리 창을 열면 «숨겨져 있어요» 안내가 뜬다.
 - 검사: `sim-device-toggle.js` · `sim-myhome-sticker-render.js` §1b
 
+## 🧸 마이홈 말랑이 보이기(이 PC 설정)
+- **책임**: 설정 › 디스플레이 «마이홈 말랑이» 와 마이홈 제목줄 «말랑이 숨기기 · 보이기» 버튼이 같이 쓰는 켜짐 · 꺼짐 한 칸(`tw.mhMallangLayer`). 끄면 이 PC 화면에서 떠다니는 말랑이 판(`#mlLayer`)을 가리고 움직임을 멈춘다 — 다시 누를 때까지 집을 옮기거나 마이홈 · 앱을 다시 열어도 숨긴 채다. 서버 값(말랑이 칸 · 선물)은 그대로다.
+- **만드는 법**: 따로 파일이 없다 — app.js 가 설정 창보다 먼저 `TwDeviceToggle.createDeviceToggle({ storage: localStorage, key: 'tw.mhMallangLayer' })` → 설정 창 · `mallang.js` 에 `mallangLayer` 로 넘긴다.
+- **함정**: 값의 주인은 이 토글 하나다. `mallang.js` 의 `hidden` 은 사본이라 바꾸는 곳은 `mallangLayer.onChange` 하나 — 제목줄 버튼도 `mallangLayer.set` 만 부른다(둘이 따로 들면 어긋난다). 숨겨 둔 동안은 말랑이가 없어도 «말랑이 보이기» 버튼이 보인다(다시 켤 길).
+- 검사: `sim-device-toggle.js` · `sim-mallang-hide.js` · `sim-settings-panel.js`
+
 ## myhome-sticker-render.js — 🎨 마이홈 스티커 그리기
 
 - **책임**: `renderMyHomeStickers` — 마이홈 탭에서만 스티커 영역을 보이고 z 순서대로 요소(이미지 · 이모지 · 움직임 · 크기 · 회전 · 링크 · 편집 핸들)를 다시 그린다. 친구 홈 구경에서는 허용된 그림 주소만. 앱 FSD 분리 M19.

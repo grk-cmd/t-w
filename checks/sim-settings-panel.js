@@ -21,7 +21,7 @@ const PF_SRC = ['panel-fit.js', 'parts/shared/panel-fit.js', 'app/parts/shared/p
 if(!MOD){ say('  ? 원본 못 찾음 — settings-panel.js'); process.exit(2); }
 
 const FN_DEPS = ["_chatEsc","adBannerSlides","allDeskItems","applyCharToSeat","applyClothVisibility","backToLauncher","bringWinToFront","createSeat","drawFaceThumb","equipDeskItem","escRegisterWindow","findMySeat","layoutSeats","refreshCharScaleForCurrentDisplay","refreshInviteUI","removeSeatLabels","saveCharScale","saveCurSlot","saveGap","saveSlots","toast","updateCameraOnly","isLauncherShown"];
-const VAL_DEPS = ["settingsAccountStore","GAP_MAX","GAP_MIN","GAP_STEPS","plMod","scene","seats","stickerLayer","awayOthers"];
+const VAL_DEPS = ["settingsAccountStore","GAP_MAX","GAP_MIN","GAP_STEPS","plMod","scene","seats","stickerLayer","mallangLayer","awayOthers"];
 const GET_DEPS = ["MULTIPLAYER_SPACING","Presence","SPACING","_moveModeJustToggled","curSlot","decoPartsVisible","dotRenderEnabled","emojiReactionsEnabled","focusCharScale","isPremium","moveMode","nameplateEnabled","roomSeatMode","seatEqualizeOn","slots","wardrobeMod","statusBubbleEnabled"];
 const SET_DEPS = ["MULTIPLAYER_SPACING","SPACING","_moveModeJustToggled","curSlot","decoPartsVisible","dotRenderEnabled","emojiReactionsEnabled","focusCharScale","moveMode","nameplateEnabled","roomSeatMode","seatEqualizeOn","statusBubbleEnabled"];
 const EXPORTS = ["EXTRA_SEAT_KEY","MY_AD_BANNER_KEY","_saveExtraSeatSlots","loadExtraSeatSlots","addExtraSeat","applyExtraSeatForMode","extraSeatSlots","setExtraSeatSlots","loadAdBannerSlides","refreshFsAdBanner","renderCharSlots","openSettings","closeSettings","placeAtHead","onTabShown","nameplateClamp","nameplatePct"];
@@ -79,6 +79,8 @@ function behave(src){
   SET_DEPS.forEach(n => { deps['set' + n.replace(/^_+/, '').replace(/^./, c => c.toUpperCase())] = () => {}; });
   deps.isLauncherShown = () => launcher;
   deps.focusCharScale = () => 1;
+  const ml = { v: true, on(){ return ml.v; }, set(x){ ml.v = !!x; } };   // 🧸 마이홈 말랑이 보이기 — 제목줄 숨기기 버튼과 같은 값(device-toggle 모양)
+  deps.mallangLayer = ml;
   const win = { companion: undefined, TwSeatPin: undefined, addEventListener: (t, fn) => { if(t === 'resize') resizeFns.push(fn); } };
   const resizeFns = [], roFns = [];
   function ResizeObserver(fn){ return { observe(){ roFns.push(fn); } }; }
@@ -139,6 +141,14 @@ function behave(src){
     t(panel.classList.contains('on'), '방 연결 탭에서 연 방 목록 창(#inviteOverlay) 안 클릭은 설정을 안 닫는다');
     click({ path: [] });
     t(!panel.classList.contains('on'), '다음 바깥 클릭은 닫는다');
+    api.openSettings('display');
+    const mlBtn = els.fsMhMallangToggle;
+    const ml0 = mlBtn && mlBtn.textContent;
+    mlBtn.onclick();
+    const ml1 = [ml.v, mlBtn.textContent, mlBtn.classList.contains('on')];
+    ml.set(true); api.closeSettings(); api.openSettings('display');   // 제목줄 버튼이 다시 보이게 했으면 설정을 열 때 따라온다
+    t(ml0 === '켜짐' && ml1[0] === false && ml1[1] === '꺼짐' && ml1[2] === false && mlBtn.textContent === '켜짐', '★ «마이홈 말랑이» — 누르면 말랑이 보이기 값을 끄고 «꺼짐» · 다른 곳(제목줄)에서 바꾼 값도 열 때 따라온다');
+    api.closeSettings();
     const desc = document.getElementById('fsDescX'); desc.hidden = true;
     const info = document.getElementById('fsInfoX'); info.setAttribute('aria-controls', 'fsDescX');
     const ev = { target: { closest: (sel) => (sel === '.fs-info' ? info : null) } };
@@ -209,6 +219,8 @@ const breaks = [
   ['이름표 끝 안 막음', m => m.replace('Math.max(NAMEPLATE_SIZE.min, Math.min(NAMEPLATE_SIZE.max, ', '(('), null, null],
   ['방 목록 창 예외 빠짐', m => m.replace(/\n[^\n]*'#inviteOverlay',[^\n]*/, ''), null, null],
   ['ⓘ 안 열림', m => m.replace('desc.hidden = !desc.hidden;', ''), null, null],
+  ['말랑이 버튼이 값을 안 바꿈', m => m.replace('mallangLayer.set(!mallangLayer.on());', ''), null, null],
+  ['말랑이 버튼 글자를 안 맞춤', m => m.replace("if(mlBtn){ mlBtn.textContent = mallangLayer.on()?'켜짐':'꺼짐';", "if(mlBtn){ mlBtn.textContent = '켜짐';"), null, null],
 ];
 for(const [name, fm, fa, fh] of breaks){
   const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(SRC) : SRC, h2 = fh ? fh(HTML) : HTML;

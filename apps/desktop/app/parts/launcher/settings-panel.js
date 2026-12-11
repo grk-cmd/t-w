@@ -73,6 +73,7 @@ const setNameplateEnabled = deps.setNameplateEnabled;   // 쓰는 함수
 const statusBubbleEnabled = deps.statusBubbleEnabled;   // 💭 머리 위 상태 말풍선 — 읽는 함수(overhead.js)
 const setStatusBubbleEnabled = deps.setStatusBubbleEnabled;   // 쓰는 함수 — 저장도 overhead.js 가 한다
 const stickerLayer = deps.stickerLayer;   // 🎨 마이홈 스티커 보이기(shared/device-toggle.js) — 저장도 그쪽이 한다
+const mallangLayer = deps.mallangLayer;   // 🧸 마이홈 말랑이 보이기(shared/device-toggle.js) — 마이홈 제목줄 숨기기 버튼과 같은 값 · 저장도 그쪽이 한다
 const chipSide = deps.chipSide;   // 📍 메뉴 버튼 자리(shared/chip-side.js) — 저장도 그쪽이 한다
 const awayOthers = deps.awayOthers;   // 🫧 남의 자리비움 그림 보기(shared/device-toggle.js) — 저장도 그쪽이 한다
 const setRoomSeatMode = deps.setRoomSeatMode;   // 쓰는 함수
@@ -453,6 +454,8 @@ const fsWin = (function bindFocusSettings(){
     if(sbBtn){ sbBtn.textContent = statusBubbleEnabled()?'켜짐':'꺼짐'; sbBtn.classList.toggle('on', statusBubbleEnabled()); }
     const stBtn=document.getElementById('fsMhStickerToggle');
     if(stBtn){ stBtn.textContent = stickerLayer.on()?'켜짐':'꺼짐'; stBtn.classList.toggle('on', stickerLayer.on()); }
+    const mlBtn=document.getElementById('fsMhMallangToggle');
+    if(mlBtn){ mlBtn.textContent = mallangLayer.on()?'켜짐':'꺼짐'; mlBtn.classList.toggle('on', mallangLayer.on()); }
     const eqBtn=document.getElementById('fsSeatEqToggle');
     if(eqBtn){ eqBtn.textContent = seatEqualizeOn()?'켜짐':'꺼짐'; eqBtn.classList.toggle('on', seatEqualizeOn()); }
     const dpBtn=document.getElementById('fsDecoPartsToggle');
@@ -573,6 +576,8 @@ const fsWin = (function bindFocusSettings(){
   if(sbBtn) sbBtn.onclick=()=>{ setStatusBubbleEnabled(!statusBubbleEnabled()); refreshToggleBtns(); };
   const stBtn=document.getElementById('fsMhStickerToggle');
   if(stBtn) stBtn.onclick=()=>{ stickerLayer.set(!stickerLayer.on()); refreshToggleBtns(); };
+  const mlBtn=document.getElementById('fsMhMallangToggle');
+  if(mlBtn) mlBtn.onclick=()=>{ mallangLayer.set(!mallangLayer.on()); refreshToggleBtns(); };
   // 이름표(레벨/이름) 크기 — [−] 100% [+] [↺]. 한 번에 1px, 기본 크기를 100% 로 보인다. CSS 변수(--nameplate-size)로 즉시 반영 · localStorage 에 저장.
   (function bindNameplateSize(){
     const layer=document.getElementById('seatLabelsLayer');
