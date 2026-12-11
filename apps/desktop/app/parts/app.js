@@ -289,7 +289,7 @@ const seatEqMod = TwSeatEqualize.createSeatEqualize({
   setDeskScale: (...a)=>deskPlaceMod.setDeskScale(...a),
   syncSeatDeskZ: (...a)=>deskPlaceMod.syncSeatDeskZ(...a),
 });
-let roomSeatMode = window.TwSeatPin ? TwSeatPin.loadMode(localStorage) : 'row';   // 🪑 방에서 내 자리 — 줄 안에 함께 · 맨 오른쪽 고정(seat-pin.js)
+let roomSeatMode = window.TwSeatPin ? TwSeatPin.loadMode(localStorage) : 'row';   // 🪑 방에서 내 자리 — 줄 안에 함께 · 맨 오른쪽 · 맨 왼쪽 고정(seat-pin.js)
 /* 본문은 character/deco-parts-visibility.js 로 옮겼다(구역 떼기 C · w1). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const decoPartsMod = TwDecoPartsVisibility.createDecoPartsVisibility({

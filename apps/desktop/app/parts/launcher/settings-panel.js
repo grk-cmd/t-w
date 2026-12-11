@@ -458,7 +458,7 @@ const fsWin = (function bindFocusSettings(){
     const dpBtn=document.getElementById('fsDecoPartsToggle');
     if(dpBtn){ dpBtn.textContent = decoPartsVisible()?'켜짐':'꺼짐'; dpBtn.classList.toggle('on', decoPartsVisible()); }
     const rsBtn=document.getElementById('fsRoomSeatModeToggle');
-    if(rsBtn && window.TwSeatPin){ rsBtn.textContent = TwSeatPin.label(roomSeatMode()); rsBtn.classList.toggle('on', roomSeatMode() === TwSeatPin.RIGHT); }
+    if(rsBtn && window.TwSeatPin){ rsBtn.textContent = TwSeatPin.label(roomSeatMode()); rsBtn.classList.toggle('on', TwSeatPin.isPinMode(roomSeatMode())); }
   }
   /* 🪟 창 위치 초기화 — 화면 밖으로 나가 안 보이는 창을 되돌린다.
      [경위] "꾸미기창·파츠 보관함 미리보기가 사라졌다"는 제보. 창 자리는 저마다 localStorage 에
@@ -531,7 +531,7 @@ const fsWin = (function bindFocusSettings(){
        크기는 바뀌었는데 간격은 옛 폭 그대로라 좌석이 겹치거나 벌어진다. */
     layoutSeats();
   };
-  /* 🪑 방에서 내 자리 — 줄 안에 함께(기본) ↔ 맨 오른쪽 고정. 내 화면에서만(서버에 안 쓴다). 고정하면 layoutSeats 가 나를 0번으로 옮긴다. */
+  /* 🪑 방에서 내 자리 — 줄 안에 함께(기본) → 맨 오른쪽 고정 → 맨 왼쪽 고정 차례로. 내 화면에서만(서버에 안 쓴다). 고정 자리로 옮기는 건 layoutSeats. */
   const rsBtn=document.getElementById('fsRoomSeatModeToggle');
   if(rsBtn && window.TwSeatPin) rsBtn.onclick=()=>{
     setRoomSeatMode(TwSeatPin.next(roomSeatMode()));
