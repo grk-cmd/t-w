@@ -30,7 +30,7 @@
 
 ## status-chip.js — 📍 상태칩(이름표 아래 [💬 채팅 | ▾]) · ▾ 두 칸 메뉴
 
-- **책임**: 내 캐릭터 이름표 아래 가운데에 붙는 한 덩이 버튼(`#myChipGroup`)과 ▾ 두 칸 메뉴(`#myChipMore` — 왼쪽 «내 상태» 목록 `#myStatusMenu` · 맨 아래 «런처로», 오른쪽 «바로가기» 일정 알림 · 플레이리스트(같이 듣기) · 설정 F1 · 꾸미기 F2 · 이동 F3 · 마이홈 F4 · 포커스 기록 · 춤추기 · 러시안룰렛). 칩 자리(매 프레임) · 팝업 자리(`_positionCascade`) · 발 밑 입력창 · Tab 접기 · 책상 위 이모지.
+- **책임**: 내 캐릭터 이름표 아래 가운데에 붙는 한 덩이 버튼(`#myChipGroup`)과 ▾ 두 칸 메뉴(`#myChipMore` — 왼쪽 «내 상태» 목록 `#myStatusMenu` · 맨 아래 «런처로», 오른쪽 «바로가기» 일정 알림 · 플레이리스트(같이 듣기) · 설정 F1 · 꾸미기 F2 · 이동 F3 · 마이홈 F4 · 포커스 기록 · 춤추기 · 러시안룰렛). 칩 자리(매 프레임) · 팝업 자리(`_positionCascade` · 😊 팔레트는 `_positionDemojiBox` → popup-place.js) · 발 밑 입력창 · Tab 접기 · 책상 위 이모지.
   - 왼쪽 버튼은 방마다 하나: 투게더룸 `#myChatBtn`(💬 채팅) · 워킹룸 `#myDemojiBtn`(😊 이모티콘) · 혼자면 없음. ▾(`#myStatusChipBtn`) 앞 점은 지금 상태 색(app.js `refreshMyStatusUI`), 안 읽은 일정이 있으면 ▾ 에도 빨간 점(CSS `:has(#myBellBadge.on)`).
 - **내보내는 것**: `updateMyStatusChipPosition` · `_positionCascade` · `_repositionOpenChipPopups` 등(머리 주석 목록).
 - **함정**
@@ -117,3 +117,13 @@
   - 읽기는 «누구의 몇 번 프리셋» 이 바뀔 때만 한 번. 창이 닫혀 있으면 읽지 않는다. 플레이리스트 받기(`playlist-api.js`)와 따로 한 번 더 읽는다 — 그 응답에도 같은 칸이 실려 오지만, 받기 · 파도타기 · 남의 목록 세 길을 고치지 않고 이 화면 한 곳에서 읽는다.
   - `likes` · `likedByMe` 가 없거나 모양이 틀리면 못 읽음(null) — 0 · false 로 바꾸지 않는다. 내 수를 못 읽으면 줄을 숨기고, 남의 것은 서랍에 «반응을 불러오지 못했어요».
   - 검사: `checks/sim-playlist-like.js`(진짜 모듈을 #1100 계약대로 도는 가짜 서버에 돌린다) · `sim-playlist.js`(넘기는 값).
+
+## popup-place.js — 😊 칩 팝업을 덮지 않는 자리에
+
+- **책임**: 칩 팝업(지금은 😊 이모티콘 팔레트 하나)의 자리 고르기 — 순수 함수(DOM 없음). 후보를 차례로 넣어 본다: 버튼 옆(고른 쪽) → 피할 묶음 바깥 옆 → 반대쪽 옆 → 반대쪽 바깥 → 묶음 위 → 묶음 아래. 화면 아래로 넘치는 옆 자리는 버튼 아래 끝에 맞춰 위로 펼친다. 모두 화면 안으로 당긴 뒤 재고, 깨끗한 후보가 없으면(작은 창) 가장 덜 덮는 곳.
+- **만드는 법**: 만들 것 없음 — app.js 가 상태칩을 만들 때 `popupPlace: TwPopupPlace` 로 넘긴다.
+- **내보내는 것**: `placeAvoiding({ anchor, avoid, size, view, prefer })` → `{ left, top, at, overlap }` · `overlapArea(a, b)` · `EDGE`(8) · `GAP`(2).
+  ```js
+  const p = popupPlace.placeAvoiding({ anchor: btn.getBoundingClientRect(), avoid: [groupRect, expBarRect, namePlateRect], size: { w, h }, view: { w: innerWidth, h: innerHeight }, prefer: 'right' });
+  ```
+- **함정**: 상태칩의 `_positionDemojiBox` 가 피할 사각형으로 `#myChipGroup` · 내 좌석 `expBarEl` · `namePlateEl`(숨긴 것은 뺌)을 넘긴다 — 버튼 옆 캐스케이드(`_positionCascade`)로 두면 같은 묶음의 ▾ 상태 버튼을 덮고, 아래에서 밀어 올리면 레벨 · 닉네임까지 덮었다(B-1211-2). ▾ 두 칸 메뉴 · 플레이리스트 · 같이 듣기 창은 예전 캐스케이드 그대로. 열 때와 창 크기가 바뀔 때만 부른다(매 프레임 아님). 검사: `checks/sim-popup-place.js` · `checks/sim-status-chip.js` 4절.

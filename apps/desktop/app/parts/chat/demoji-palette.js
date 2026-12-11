@@ -77,7 +77,7 @@ function sendMyDemoji(id){
   btn.addEventListener('click', e=>{
     e.stopPropagation();
     const willOpen = box.classList.contains('hidden');
-    if(willOpen){ _closeChipPopups('myDemojiBox'); _buildDemojiPalette(); _syncDemojiSfxBtn(); box._cascadeFlipped = false; }   // 새로 열 땐 항상 우측부터 판정
+    if(willOpen){ _closeChipPopups('myDemojiBox'); _buildDemojiPalette(); _syncDemojiSfxBtn(); }
     box.classList.toggle('hidden', !willOpen);
     btn.classList.toggle('on', willOpen);
     if(willOpen) statusChipMod._repositionOpenChipPopups();   // 첫 프레임 위치 즉시 계산(깜빡임 방지)

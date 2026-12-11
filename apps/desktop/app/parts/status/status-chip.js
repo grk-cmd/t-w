@@ -54,6 +54,7 @@ const setDanceCmdCooldownAt = deps.setDanceCmdCooldownAt;   // 쓰는 함수
 const setMoveModeJustToggled = deps.setMoveModeJustToggled;   // 쓰는 함수
 const setMoveMode = deps.setMoveMode;   // 쓰는 함수
 const chipSide = deps.chipSide;   // 📍 메뉴 버튼 자리 고른 값(shared/chip-side.js — 규칙 · 저장은 그쪽)
+const popupPlace = deps.popupPlace;   // 😊 팔레트 자리 규칙(status/popup-place.js — 피할 사각형을 덮지 않는 자리)
 let _chipRight = false;   // 지금 오른쪽에 놓였나(auto 되돌아오기 여유 판정에 쓴다)
 let _underH = 26;         // 이름표 아래(가로)일 때 잰 묶음 높이 — 오른쪽(세로)일 때는 못 재서 마지막 값
 function hexToRgba(hex,a){ const n=hex.replace('#',''); const r=parseInt(n.substr(0,2),16),g=parseInt(n.substr(2,2),16),b=parseInt(n.substr(4,2),16); return `rgba(${r},${g},${b},${a})`; }
@@ -98,6 +99,25 @@ function _positionCascade(menuEl, anchorBtn, preferSide){
   menuEl.style.top  = top + 'px';
   menuEl.style.right = 'auto';
   menuEl.style.bottom = 'auto';
+}
+/* 😊 이모티콘 팔레트 자리 — 버튼 옆 캐스케이드로 두면 같은 묶음의 ▾ 상태 버튼을 덮고, 화면 아래에서 밀어 올리면
+   레벨 바 · 이름표까지 덮는다(B-1211-2). 그래서 묶음 · 레벨 바 · 이름표를 피할 사각형으로 넘겨 자리를 고른다(규칙은 popup-place.js). */
+function _positionDemojiBox(){
+  const box = document.getElementById('myDemojiBox'), btn = document.getElementById('myDemojiBtn');
+  if(!box || !btn || box.classList.contains('hidden')) return;
+  const me = seats.find(s=>s.isMe);
+  const els = [document.getElementById('myChipGroup')];
+  if(me) els.push(me.expBarEl, me.namePlateEl);
+  const avoid = els.filter(el => el && el.style.display !== 'none').map(el => el.getBoundingClientRect());
+  const p = popupPlace.placeAvoiding({
+    anchor: btn.getBoundingClientRect(), avoid,
+    size: { w: box.offsetWidth || 150, h: box.offsetHeight || 100 },   // _positionCascade 와 같은 처음 크기
+    view: { w: innerWidth, h: innerHeight }, prefer: 'right',
+  });
+  box.style.left = p.left + 'px';
+  box.style.top = p.top + 'px';
+  box.style.right = 'auto';
+  box.style.bottom = 'auto';
 }
 /* 🎪 화면 UI(상태칩·메뉴·입력창)가 쓸 '기준 위치'.
    상태칩 → 열려있는 상태/더보기 메뉴(_positionCascade) → 채팅·커스텀상태 입력창이 모두 이 값을 기준으로
@@ -299,7 +319,7 @@ function _positionInputBelowChar(inputEl){
 function _repositionOpenChipPopups(){
   const menuBtn = document.getElementById('myStatusChipBtn');   // ▾ — 두 칸 메뉴와 메뉴 안 버튼이 연 창(🎵 · 🎧)의 기준
   _positionCascade(document.getElementById('myChipMore'), menuBtn, 'right');   // ▾ 두 칸 메뉴 — 우측 우선, 벽 근처에서만 좌측 반전
-  _positionCascade(document.getElementById('myDemojiBox'),  document.getElementById('myDemojiBtn'), 'right');   // 😊 팔레트 — 우측 우선, 벽 근처에서만 좌측 반전
+  _positionDemojiBox();   // 😊 팔레트 — 버튼 · 레벨 바 · 이름표를 덮지 않는 자리
   // 🎵 플레이리스트는 유저가 타이틀바로 옮겨둔 자리가 있으면 그 자리를 쓴다(캐스케이드로 덮으면 옮긴 게 튕겨나간다).
   //   _plHasSavedPos/_plApplyPos 는 playlist.js 가 만들 때 거는 window 고리다 — 만들기 전(이 함수가 더 위에 선언)이면 typeof 로 건너뛴다.
   if(typeof _plHasSavedPos === 'function' && _plHasSavedPos()) _plApplyPos();

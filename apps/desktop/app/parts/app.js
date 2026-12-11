@@ -807,7 +807,7 @@ const winStackMod = TwWinStack.createWinStack({
 /* 본문은 status-chip.js — 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로. ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103) */
 const chipSideMod = TwChipSide.createChipSide({ storage: localStorage });   // 📍 메뉴 버튼 자리(이 PC 설정) — 설정 창 · 상태칩 배치가 같이 읽는다
 const statusChipMod = TwStatusChip.createStatusChip({
-  chipSide: chipSideMod,
+  chipSide: chipSideMod, popupPlace: TwPopupPlace,   // 📍 메뉴 버튼 자리 · 😊 팔레트 자리 규칙(status/popup-place.js)
   settingsPanel: ()=>settingsMod,   // ⚙ 머리 위 자리(placeAtHead) — 설정 창이 열려 있을 때만 부른다
   CUSTOM_STATUS_MAXLEN: userStatusTableMod.CUSTOM_STATUS_MAXLEN,
   Presence: ()=>Presence,
