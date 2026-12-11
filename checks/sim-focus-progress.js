@@ -473,7 +473,7 @@ async function judge(S){
     ['MOD', "    session.onReset(reset);", "", '세션 reset 훅을 안 건다'],
     ['MOD', "    ls.load('start');\n  }", "  }", '시작해도 진척을 안 받음'],
     ['MOD', "    if(seq < appliedSeq){", "    if(false){", '요청 순번을 안 봄'],
-    ['LS', "        st = 'failed'; recoverArmed = true;\n        say('새로 못 받음 ' + errTag(e));", "        say('새로 못 받음 ' + errTag(e));", '새 날 받기 실패를 failed 로 안 둠'],
+    ['LS', "        st = 'failed'; recover.failed('refresh');\n        say('새로 못 받음 ' + errTag(e));", "        say('새로 못 받음 ' + errTag(e));", '새 날 받기 실패를 failed 로 안 둠'],
     ['LS', "    if(st !== 'ready' || run) return refreshing || Promise.resolve();\n    if(refreshing) return refreshing;", "", '새 날 받기가 받기 전에도 · 겹쳐서 나감'],
     ['MOD', "    health,\n", "", '★ 복귀 알림을 안 넘김(배포 중 켜면 레벨 1 로 남음)'],
     ['MOD', "if(!adopt(r.progress, seq) && p) p.starColor = r.progress.starColor;", "adopt(r.progress, seq);", '늦은 별 색 답의 색을 버림'],
