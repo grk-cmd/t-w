@@ -130,7 +130,7 @@ function _checkCircusBalance(now){
       // 탑 참여자(바닥 포함) 중 sleep 인원 세기
       const all = members.concat([bottom]);
       let sleepers = 0;
-      all.forEach(m=>{ try{ if(seatState(m, now)==='sleep') sleepers++; }catch(_){} });
+      all.forEach(m=>{ if(seatState(m, now)==='sleep') sleepers++; });
       if(sleepers >= CIRCUS_PANIC_SLEEPERS){
         if(!bottom._circusPanicAt){
           bottom._circusPanicAt = now;                      // 흔들리기 시작
@@ -154,8 +154,7 @@ function _updateRideChains(now){
       try{ seat.group.updateMatrixWorld(true); }catch(_){}
     });
   }catch(_){}
-  let list;
-  list = seats.filter(s=>s && s.ridingOn && !s.inPreview);
+  const list = seats.filter(s=>s && s.ridingOn && !s.inPreview);
   if(!list.length) return;
   list.sort((a,b)=>_rideDepth(a)-_rideDepth(b));
   list.forEach(seat=>{ if(seat._rideRemeasurePending) _rideRemeasureIfSettled(seat, now); });
