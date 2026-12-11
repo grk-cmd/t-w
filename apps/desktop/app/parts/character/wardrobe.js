@@ -1089,10 +1089,17 @@ function refreshWdPreviewColorSection(){
     container.appendChild(gh);
     const gp = document.createElement('div'); gp.className='wd-color-locked';
     if(have == null){ gp.textContent = gachaMod().ownedUnknownText(); container.appendChild(gp); _finish(); return; }
+    if(_colRec.noColor){ gp.textContent = '색상 변경이 없는 파츠예요'; container.appendChild(gp); _finish(); return; }   // 바꿀 색이 없다 — 4개 모으기를 예고하지 않는다(도감 칸과 같은 판정)
     gp.textContent = '●'.repeat(have) + '○'.repeat(Math.max(0, gachaMod().DUPES_FOR_COLOR-have))
       + '  ' + have + '/' + gachaMod().DUPES_FOR_COLOR + ' · '
       + (gachaMod().DUPES_FOR_COLOR - have) + '개 더 모으면 색상 변경이 열려요';
     container.appendChild(gp);
+    const later = gachaMod().laterNote(_colId);   // 시즌 밖 파츠는 지금 풀에 없다 — 더 모을 수 있는 때를 같이 보인다
+    if(later){
+      const gb = document.createElement('div'); gb.className='wd-color-locked';
+      gb.textContent = later;
+      container.appendChild(gb);
+    }
     _finish(); return;
   }
   // 런처9: 다중 파츠면 현재 활성 인스턴스의 xf/wrapper 사용

@@ -433,10 +433,11 @@
 
 - **책임**: 꾸미기 창 «📚 도감» 탭의 줄 · 쪽 규칙(순수 함수 · DOM · firebase 없음). 도감 = «⭐ 상시» + 시즌(봄 · 여름 · 가을 · 겨울) — 파츠가 하나라도 있는 것만 줄을 세운다. 그리기는 `gacha.js`.
 - **만드는 법**: classic script(`window.TwGachaAlbum`) — html 이 `gacha.js` 앞에(그리고 `shared/paging.js` 뒤에) 싣고, `gacha.js` 가 `const gachaAlbum = TwGachaAlbum;` 로 받는다.
-- **내놓는 것**: `ALBUM_KEYS` · `ALBUM_LABEL` · `ALBUM_THUMBS`(3) · `isAlbumKey` · `albumParts(parts, key)` · `albumList(parts, count)` → `[{ key, label, owned, total, thumbs }]` · `albumPct` · `pageCount` · `clampPage`(둘은 `shared/paging.js` 것을 그대로 다시 내놓음) · `pageOf`.
+- **내놓는 것**: `ALBUM_KEYS` · `ALBUM_LABEL` · `ALBUM_MONTH` · `ALBUM_THUMBS`(3) · `isAlbumKey` · `offSeasonMonth(partSeason, seasonNow)`(시즌 밖 파츠가 다시 나오는 달 — 지금 시즌을 모르면 '') · `offSeasonNote(month)`(«지금은 가챠에 안 나와요. n월 시즌에 다시 나와요» 한 줄) · `seasonCompleteText(seasonNow, laterSeasons)`(뽑기 창 «이번 시즌 컴플리트» 글 — 덜 모은 다른 시즌을 같이 말함) · `albumParts(parts, key)` · `albumList(parts, count)` → `[{ key, label, owned, total, thumbs }]` · `albumPct` · `pageCount` · `clampPage`(둘은 `shared/paging.js` 것을 그대로 다시 내놓음) · `pageOf`.
 - **함정**:
   - 줄 그림은 **뽑은 파츠에서만** 고른다 — 안 뽑은 파츠는 도감 안에서도 «???» 다.
   - 모르는 시즌 이름(rec.season)은 어느 도감에도 넣지 않는다 — 뽑기 풀도 아는 시즌만 돈다.
+  - 뽑기 풀은 **지금 시즌** 파츠만 돈다 — 다른 시즌 파츠는 3/4 여도 «이번 시즌 컴플리트» 가 뜬다. 그래서 덜 모은 시즌 밖 칸 · 꾸미기 창 🔒 색상 줄 · 컴플리트 글이 «n월에 돌아옴» 을 같이 말한다(판정은 `gacha.js` `gachaLaterMonth` 한 곳 — 시즌 밖 · 덜 모음 · 색 안 열림 · 꾸미기 창은 `gachaMod.laterNote(id)` · 문장은 `offSeasonNote`).
   - 도감 화면 흐름: 꾸미기 창(`wardrobe.js`)이 «도감» 탭을 그릴 때 `#gachaInvHost` 를 만들고 `gachaMod.renderGachaInv()` 를 부른다 · 탭이 보이기 시작하면 `gachaMod.onAlbumShow()`(서버와 한 번 맞춤). 단축키는 F2(꾸미기 창) 하나 — 따로 T 키는 없다 · 뽑기 창 [도감으로] 는 창 열기 통로(`twNav.NAV.WARDROBE_ALBUM`).
   - 라이선스가 없으면 꾸미기 창은 «도감» 탭만 연다(다른 탭은 잠금 안내 · [라이선스 등록하러 가기]). 뽑은 가챠 파츠는 카테고리 칸에도 🎰 로 보인다.
   - 검사: `checks/sim-gacha-album.js`(규칙 · 연결 · mutation test) · `checks/sim-gacha.js` 5절(도감 화면) · `checks/sim-wardrobe.js` 2-2절(탭 · 라이선스) · `checks/sim-wardrobe-panel.js` 2-2절(F2 · T 고리 없음 · [도감으로]).
