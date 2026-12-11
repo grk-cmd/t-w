@@ -73,10 +73,22 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   chk(env.left === 1 && env.started.join() === 'PLAY-MFEG' && env.notes.length === 0, '★ 나간 뒤(doLeaveRoom) 들어간다 — 초대 수락과 같은 순서');
   env.started = []; env.left = 0; env.my = 'WORK-AB12'; env.inRoom = true; env.leaveThrows = true;
   FV.ask('f1'); box = lastBox(); box._btn.ok.onclick(); await tick(); await tick();
-  chk(env.notes.join() === 'E-ROOM-11' && env.started.join() === 'PLAY-MFEG', '★ 나가기가 던지면 — E-ROOM-11 을 한 번 띄우고 새 방 입장은 지금처럼 이어 간다');
+  chk(env.notes.join() === 'E-ROOM-11' && env.started.length === 0 && env.body.children[env.body.children.length - 1].removed, '★ 나가기가 던지면 — E-ROOM-11 을 한 번 띄우고 새 방에 들어가지 않는다(확인창은 닫힘 · 다시 누르면 됨)');
+  env.leaveThrows = false; env.notes = []; env.left = 0;
+  FV.ask('f1'); box = lastBox(); box._btn.ok.onclick(); await tick(); await tick();
+  chk(env.left === 1 && env.started.join() === 'PLAY-MFEG' && env.notes.length === 0, '  다시 누르면(이번엔 나가짐) 그 방으로 간다');
+  env.started = [];
+  { /* mutation test — 멈추지 않고 입장하면 위 ★ 가 빨강 */
+    const w4 = {}; new Function('window', 'module', MOD.replace("catch(e){ deps.notifyError('E-ROOM-11', e); return; }", "catch(e){ deps.notifyError('E-ROOM-11', e); }"))(w4, undefined);
+    const st4 = [];
+    const F4 = w4.TwFriendVisit.createFriendVisit({ document, escHtml: esc, toast: () => {}, twNav: { NAV: {}, on(){} }, notifyError: () => {}, getFriend: () => ({ name:'x', room:'PLAY-MFEG' }),
+      refreshFriend: async () => {}, roomTagOf: tag, friendInRoom: () => true, isSecretCode: () => false, myRoom: () => 'WORK-AB12', inRoom: () => true, leaveRoom: async () => { throw new Error('leave'); }, startRoom: (c) => st4.push(c), channelName: () => '' });
+    F4.ask('f1'); lastBox()._btn.ok.onclick(); await tick(); await tick();
+    chk(st4.length === 1 && MOD.includes("catch(e){ deps.notifyError('E-ROOM-11', e); return; }"), '  mutation test — 멈추지 않고 입장하면 그 방으로 들어가서 위 ★ 가 빨강');
+  }
   env.leaveThrows = false; env.notes = []; env.my = null; env.inRoom = false;
   { /* mutation test — 나가기 실패를 다시 삼키면 번호가 안 뜬다 */
-    const w3 = {}; new Function('window', 'module', MOD.replace("catch(e){ deps.notifyError('E-ROOM-11', e); }", 'catch(_){}'))(w3, undefined);
+    const w3 = {}; new Function('window', 'module', MOD.replace("catch(e){ deps.notifyError('E-ROOM-11', e); return; }", 'catch(_){}'))(w3, undefined);
     const n3 = [];
     const F3 = w3.TwFriendVisit.createFriendVisit({ document, escHtml: esc, toast: () => {}, twNav: { NAV: {}, on(){} }, notifyError: (c) => n3.push(c), getFriend: () => ({ name:'x', room:'PLAY-MFEG' }),
       refreshFriend: async () => {}, roomTagOf: tag, friendInRoom: () => true, isSecretCode: () => false, myRoom: () => 'WORK-AB12', inRoom: () => true, leaveRoom: async () => { throw new Error('leave'); }, startRoom: () => {}, channelName: () => '' });

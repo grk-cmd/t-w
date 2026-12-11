@@ -269,7 +269,10 @@ function _bindRoomInviteReceiver(session){
     showRoomInvitePopup(TwPersonName.shown(inv.fromName), inv.roomCode, async (accepted)=>{
       if(accepted === true && inv.roomCode){
         // 이미 다른 방이면 나간 뒤 이동
-        try{ if(typeof Presence!=='undefined' && Presence.active()) await doLeaveRoom({ wipeChat: true }); }catch(e){ TwErrorCodes.notify('E-ROOM-11', e); }   // TODO: 못 나가도 지금은 새 방 입장을 이어 간다 — 나가기 실패 때 입장을 멈출지 정하기
+        /* 못 나가면 들어가지 않는다 — 나간 것이 확실하지 않은 채 들어가면 이전 방에 내 자리가 남을 수 있다.
+           초대는 지우지 않고 남긴다 — 🔔 일정 알림 줄(또는 다음 초대 팝업)에서 다시 누를 수 있게 */
+        try{ if(typeof Presence!=='undefined' && Presence.active()) await doLeaveRoom({ wipeChat: true }); }
+        catch(e){ TwErrorCodes.notify('E-ROOM-11', e); _roomInviteBusy = false; return; }
         startRoom(inv.roomCode);
       }
       _roomInviteBusy = false;

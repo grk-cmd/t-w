@@ -40,7 +40,8 @@ function createFriendVisit(deps){
     const name = f ? TwPersonName.shown(f.name) : '친구';   // 친구 칸이 없으면(그 사이 끊김) «친구»
     if(_codeOf(f, invite) !== code){ toast(name + ' 님이 방을 나갔어요'); return; }
     if(decide(code, deps.myRoom()) === 'same'){ toast('이미 ' + name + ' 님과 같은 방에 있어요'); return; }
-    try{ if(deps.inRoom()) await deps.leaveRoom(); }catch(e){ deps.notifyError('E-ROOM-11', e); }   // TODO: 못 나가도 지금은 새 방 입장을 이어 간다 — 나가기 실패 때 입장을 멈출지 정하기
+    /* 못 나가면 들어가지 않는다 — 나간 것이 확실하지 않은 채 들어가면 이전 방에 내 자리가 남을 수 있다(다시 누르면 된다) */
+    try{ if(deps.inRoom()) await deps.leaveRoom(); }catch(e){ deps.notifyError('E-ROOM-11', e); return; }
     deps.startRoom(code);
   }
 
