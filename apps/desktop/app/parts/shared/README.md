@@ -240,6 +240,14 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - **함정**: 설정 창이 기능 모듈의 값을 읽게 하면 «설정 창 → 기능 모듈» 순환이 된다(`sim-dep-cycles`) — 그래서 값은 여기 두고 둘 다 이것을 읽는다. 키는 `tw.` 로 시작해야 하고(아니면 만들 때 던진다) 기기 칸 목록(`account-store.js`)에도 넣는다.
 - 검사: `sim-device-toggle.js`
 
+## `chip-side.js` — 📍 캐릭터 메뉴 버튼 자리
+- 책임: 실행 화면 캐릭터의 메뉴 버튼 묶음(`#myStatusChip`)을 이름표 아래(가로)에 둘지 몸 오른쪽(세로)에 둘지 정하는 규칙과, 이 PC 에서 고른 값(`tw.chipSide` — `auto` 처음 값 · `under` · `right`).
+- `auto`: 이름표 아래에 놓으면 창 아래 끝(작업표시줄 위)을 넘을 때만 오른쪽. 돌아올 때는 `HYST` 만큼 여유가 더 있어야 한다(경계에서 깜빡이지 않게).
+- 오른쪽 자리(`placeSide`): 몸 오른쪽에 붙이고 화면 오른쪽 끝을 넘으면 몸 왼쪽으로 넘긴다. 세로는 캐릭터 클릭 원 가운데.
+- deps: `storage`. 내놓는 것: `mode()` · `set(m)`(모르는 값은 던짐 · 상태칩은 프레임마다 `mode()` 를 읽어 알림이 없다) · `wantRight` · `placeSide` · `EDGE`.
+- 쓰는 곳: 상태칩 배치(`status/status-chip.js` `updateMyStatusChipPosition`) · ⚙ 설정 › 화면 표시 «메뉴 버튼 자리»(`launcher/settings-panel.js`). 설정 창 → 상태칩 순환이 안 생기게 shared 에 둔다.
+- 검사: `sim-chip-side.js`
+
 ## json-store.js — 💾 localStorage JSON 칸 읽기 · 쓰기 한 곳
 
 - **책임**: 한 키의 JSON 을 읽고(해석) 쓴다. 실패를 삼키지 않고 결과 `{ ok, err, bytes }` 로 돌려준다 — 부르는 쪽이 알릴 수 있게.
@@ -531,7 +539,7 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 
 | 갈래 | 키 | 비고 |
 |---|---|---|
-| (a) 기기 공용 | `tw.deviceId` · `apiBaseUrl` · `realtimeUrl` · `remoteConfig` · `glReloads` · `renderQuality` · `dotRender` · `figureMode` · `officeMode` · `deskPan` · `focusCharScale` · `chipHorz` · `chipCollapsed` · `nameplate` · `nameplateSize` · `theme` · `accent` · `mockRoom` · `updateNoticeDismissedTs` · `chatFontSize` · `chatOpacity` · `chatSfx` · `chatSfxId` · `listenMute` · `listenVol` · `noise.*` · `pkBgmMuted` · `xmasBgmMuted` · `gapSolo` · `gapMulti` · `roomSeatMode` · `focusLogMini` · `annivAreaH` · `adBanner` · `thumbSigs` · `playlistVol/Mini/Loop*/Pos` · `demojiSfx` · `firstRun013`(값이 계정 코드) · `legacyCloset013`(값이 계정 코드 — 옛 캐릭터를 이 PC 에서 올린 표시) · `me`(서버 확인 답 사본) · `glRelaunchAt` · `accountStoreMigrated` · `leftNotice`(로그아웃 · 탈퇴 뒤 다시 켠 로그인 화면이 한 번 보일 안내의 까닭 — 읽으면 지운다) · `tw_chat_win_pos` · `bellWinPos` · `gachaWinPos` · `wdPreviewPos` · `ideskInvPos` · `wdWinPos` · `statusBubble` · `uiFont` · `mhStickerLayer` · `awayPicOthers` · `wdPicHelpOpen` | 이 PC 의 성질(창 자리 · 화질 · 소리 · 모양 취향). 계정을 바꿔도 그대로 |
+| (a) 기기 공용 | `tw.deviceId` · `apiBaseUrl` · `realtimeUrl` · `remoteConfig` · `glReloads` · `renderQuality` · `dotRender` · `figureMode` · `officeMode` · `deskPan` · `focusCharScale` · `chipHorz` · `chipCollapsed` · `nameplate` · `nameplateSize` · `theme` · `accent` · `mockRoom` · `updateNoticeDismissedTs` · `chatFontSize` · `chatOpacity` · `chatSfx` · `chatSfxId` · `listenMute` · `listenVol` · `noise.*` · `pkBgmMuted` · `xmasBgmMuted` · `gapSolo` · `gapMulti` · `roomSeatMode` · `focusLogMini` · `annivAreaH` · `adBanner` · `thumbSigs` · `playlistVol/Mini/Loop*/Pos` · `demojiSfx` · `firstRun013`(값이 계정 코드) · `legacyCloset013`(값이 계정 코드 — 옛 캐릭터를 이 PC 에서 올린 표시) · `me`(서버 확인 답 사본) · `glRelaunchAt` · `accountStoreMigrated` · `leftNotice`(로그아웃 · 탈퇴 뒤 다시 켠 로그인 화면이 한 번 보일 안내의 까닭 — 읽으면 지운다) · `tw_chat_win_pos` · `bellWinPos` · `gachaWinPos` · `wdPreviewPos` · `ideskInvPos` · `wdWinPos` · `statusBubble` · `uiFont` · `mhStickerLayer` · `awayPicOthers` · `wdPicHelpOpen` · `chipSide` | 이 PC 의 성질(창 자리 · 화질 · 소리 · 모양 취향). 계정을 바꿔도 그대로 |
 | (a') 신원 · 로그인 | `tw.myUserId` · `loginEmail` · `loginAuthUid` · `myFriendCode` · `myFriendCodePrev` · `myPrevUserIds` · `invitePassed` · `inviteToken` · `signupPending` · `licenseKey` · `licenseOptOut` · `licenseFullNoticed` · `licenseReqId` | 계정 코드를 정하는 쪽이라 계정 칸에 둘 수 없다. 0.13 에서 서버 로그인 토큰으로 대체될 것은 계정 묶음(B) 몫 |
 | (b) 계정별 — **옮김(이번 PR)** | `focusTodaySec` · `focusTodayDate` · `pomo` · `pomoRun`(뽀모도로 — `pomodoro.js`) · `mobileKey`(폰 연결 키 — `focus-level.js`) · `advZ.v2`(마이홈 바탕화면) · `advZ.v1`(옛 판 읽기 전용) | #582 에서 섞이던 것. 모듈: `focus-total.js` · `focus-level.js` · `myhome-desktop.js` |
 | (b) 계정별 — 포커스 | `focusPendingSec`(서버에 아직 못 올린 집중 시간 — `focus-progress.js`) · `focusShow` · `pomo` · `pomoRun` · `bonkDay` · `dailyPlay.*` | 포커스 · 뽀모 묶음이 옮김. 옛 `focusTotalSec` · `focusSyncedSec` · `starColor` · `danceNotified` · `danceNotifiedFix` · `ideskNotified` 는 서버가 원본이 되어 표에서 뺐고 첫 실행(`first-run-013.js` 포커스 단계)이 지운다 |
