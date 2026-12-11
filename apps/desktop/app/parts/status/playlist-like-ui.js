@@ -5,7 +5,9 @@
    ★ 읽기는 «누구의 몇 번 프리셋» 이 바뀔 때만 한 번(수 하나 · 내 표시 하나) — 다시 그릴 때마다 읽지 않는다.
    ⚠️ 남이 쓴 글은 없다(수 · 고정 문구뿐) — 그래도 textContent 로만 넣는다.
    받는 것(deps): likeRules(TwPlaylistLike — view · presetKey) · net(() => 👍 서버 provider — playlist-like-api.js) ·
-     getMyUserId · notifyError — 번호 · 오류를 받는다. 내보냄: { render(ctx), close() } — playlist.js 가 소개칸을 그릴 때 · 창을 닫을 때 부른다.
+     getMyUserId · notifyError — 번호 · 오류를 받는다. 내보냄: { render(ctx), close(), readCounts() } — playlist.js 가 소개칸을 그릴 때 · 창을 닫을 때 부른다.
+     readCounts() → { mode: 'off' } | { mode: 'ok', counts:[n0, n1, n2] } | { mode: 'fail' } — [프리셋 ▼] 목록이 열 때 한 번 부른다.
+       off 는 «안 그린다»(서버가 반응을 안 받음 · 로그인 전), fail 은 «못 읽음»(목록이 ? 로 드러낸다).
    app.js 보다 먼저 싣는 classic script(window.TwPlaylistLikeUi). */
 (function(){
 const DRAWER_GAP = 4;   // 창과 서랍 사이(px)
@@ -115,12 +117,21 @@ function createPlaylistLikeUi(deps){
     paint();
   }
 
+  /* 내 세 프리셋의 받은 수 — 서버 길이 없거나 내 코드가 없으면 off(읽지 않는다) */
+  async function readCounts(){
+    const me = getMyUserId();
+    if(!enabled() || !me) return { mode: 'off' };
+    let counts = null;
+    try{ counts = await net().readCounts(me); }catch(_){ counts = null; }
+    return counts ? { mode: 'ok', counts } : { mode: 'fail' };
+  }
+
   const reactBtn = $('myPlReact');
   if(reactBtn) reactBtn.addEventListener('click', e => { e.stopPropagation(); setOpen(!open); });
   const likeBtn = $('myPlLikeBtn');
   if(likeBtn) likeBtn.addEventListener('click', e => { e.stopPropagation(); sendLike(); });
 
-  return { render, close };
+  return { render, close, readCounts };
 }
 
 const api = Object.freeze({ createPlaylistLikeUi });

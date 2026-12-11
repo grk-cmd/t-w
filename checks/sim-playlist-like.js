@@ -116,6 +116,18 @@ async function judge(src){
     r.shape = (await shapeApi({ likes: [1] }).read(O, 2, O)) === null && (await shapeApi({}).read(O, 0, O)) === null && (await shapeApi({ likes: [-1, 0, 0] }).read(O, 0, O)) === null
       && (await shapeApi({ likedByMe: [1, 0, 0] }).read(O, 0, A)) === null && (await shapeApi({}).read(O, 0, A)) === null && (await shapeApi(null).read(O, 0, A)) === null
       && (await pa.read(O, 9, A)) === null && (await pa.read(O, 0, '')) === null;
+    /* 세 프리셋 수 한 번에 — [프리셋 ▼] 목록용. 같은 GET 한 번 · 셋 다 옳을 때만 */
+    S.likes[O] = [12, 3, 0];
+    const nc = S.calls.length;
+    const cs = await po.readCounts(O), cc = S.calls[S.calls.length - 1];
+    r.counts = JSON.stringify(cs) === '[12,3,0]' && S.calls.length === nc + 1 && cc[0] === 'GET' && cc[1] === '/v2/me/playlist' && cc[3] && cc[3].auth === true
+      && (await po.readCounts('')) === null && S.calls.length === nc + 1;   // 내 코드가 없으면 요청 0
+    r.countsShape = (await shapeApi({ likes: [1, 2] }).readCounts(O)) === null && (await shapeApi({ likes: [1, -1, 0] }).readCounts(O)) === null
+      && (await shapeApi({ likes: [1, 1.5, 0] }).readCounts(O)) === null && (await shapeApi({}).readCounts(O)) === null && (await shapeApi(null).readCounts(O)) === null
+      && JSON.stringify(await shapeApi({ likes: [0, 0, 0, 9] }).readCounts(O)) === '[0,0,0]';
+    S.down = true; const nw2 = warns.length;
+    r.countsFail = (await po.readCounts(O)) === null && warns.length === nw2 + 1;
+    S.down = false;
     /* 3절 — 서랍 화면 */
     const D = mkDom(); globalThis.document = D.doc; globalThis.window = { innerWidth: 1920 };
     /* ⎋ 앱과 같은 순서 — win-stack(document 캡처 · 먼저 등록)을 먼저 만들고 플레이리스트 창을 올린다 */
@@ -164,6 +176,16 @@ async function judge(src){
     const gone = U.createPlaylistLikeUi({ likeRules: L, net: () => ({ read: async () => null, like: async () => ({ ok: true }) }), getMyUserId: () => A, notifyError: () => {}, enabled: () => true });
     gone.render({ ro: false, ownerId: A, setIdx: 0 }); await flush(); await flush();
     r.failRow = $.myPlLikeRow.style.display === 'none';   // 내 수를 못 읽으면 줄을 숨긴다(0 으로 그리지 않는다)
+    /* readCounts — 켜짐이면 ok · 못 읽음은 fail · 서버 길 없음 · 내 코드 없음은 off(읽지 않는다) */
+    const S4 = makeServer(); S4.likes[A] = [4, 0, 7];
+    const mkUi = (en, me, net) => U.createPlaylistLikeUi({ likeRules: L, net: () => net || mk(S4, A), getMyUserId: () => me, notifyError: () => {}, enabled: () => en });
+    const ok4 = await mkUi(true, A).readCounts();
+    const n4 = S4.calls.length;
+    const off1 = await mkUi(false, A).readCounts(), off2 = await mkUi(true, '').readCounts();
+    const f4 = await mkUi(true, A, { readCounts: async () => null }).readCounts();
+    const t4 = await mkUi(true, A, { readCounts: async () => { throw new Error('x'); } }).readCounts();
+    r.uiCounts = JSON.stringify(ok4) === '{"mode":"ok","counts":[4,0,7]}' && JSON.stringify(off1) === '{"mode":"off"}' && JSON.stringify(off2) === '{"mode":"off"}'
+      && S4.calls.length === n4 && JSON.stringify(f4) === '{"mode":"fail"}' && JSON.stringify(t4) === '{"mode":"fail"}';
   } catch (e) { r.err0 = e && (e.stack || e.message); }
   return r;
 }
@@ -183,6 +205,9 @@ async function judge(src){
   chk(R.readBack, '  읽기 — 주인은 GET /v2/me/playlist 의 likes · 남은 POST /v2/playlists/query 의 likedByMe(수 없음)');
   chk(R.fail, '  서버 오류는 던지지 않고 null · fail · 진단 로그');
   chk(R.shape, '  likes · likedByMe 가 없거나 모양이 틀리면 못 읽음(null) — 0 · false 로 바꾸지 않는다');
+  chk(R.counts, '  세 프리셋 수 — GET /v2/me/playlist 한 번의 likes 셋 · 내 코드가 없으면 요청 0');
+  chk(R.countsShape, '  셋 중 하나라도 모양이 틀리면 못 읽음(null) — 한 칸만 0 으로 채우지 않는다 · 넷째 칸부터는 버린다');
+  chk(R.countsFail, '  서버 오류는 null · 진단 로그');
   chk(R.closedNoRead, '서랍 — 창이 닫혀 있으면(null) 읽지 않고 줄을 숨긴다');
   chk(R.mine, '  내 목록 — 👍 수만 · [💬 반응] 없음');
   chk(R.other, '  남의 목록 — [💬 반응] · 읽기 한 번');
@@ -195,6 +220,7 @@ async function judge(src){
   chk(R.reopenLocked, '  이미 누른 프리셋을 다시 열면 처음부터 «보냈어요 👍»(likedByMe)');
   chk(R.err, '  보내기 실패는 E-SYS-04');
   chk(R.failRow, '  내 수를 못 읽으면 줄을 숨긴다(0 으로 그리지 않는다 — 실패 ≠ 없음)');
+  chk(R.uiCounts, '  readCounts — ok(세 수) · 서버 길 없음 · 내 코드 없음은 off(요청 0) · 못 읽음 · 던짐은 fail');
 
   say('── 4. mutation test');
   const brk = async (label, patch, pick) => {
@@ -217,6 +243,9 @@ async function judge(src){
   await brk('서랍에 수를 다시 그리면', { ui: SRC.ui.replace("if(dc) dc.textContent = (v.mode === 'react' && st.loaded && st.failed) ? '반응을 불러오지 못했어요' : '';", "if(dc) dc.textContent = '지금까지 👍 ' + st.count;") }, x => x.open && x.sent);
   await brk('남의 것 view 에 수를 다시 실으면', { mod: SRC.mod.replace("return { mode: 'react', locked,", "return { mode: 'react', count, locked,") }, x => x.view);
   await brk('Esc 를 안 들으면', { ui: SRC.ui.replace("function onKey(e){ if(open && e.key === 'Escape'){ e.stopPropagation(); close(); } }", 'function onKey(){}') }, x => x.close);
+  await brk('세 수 중 틀린 칸을 0 으로 채우면', { api: SRC.api.replace("return out.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0) ? out : undefined;", 'return out.map((n) => Number(n) > 0 ? Math.floor(Number(n)) : 0);') }, x => x.countsShape);
+  await brk('서버 길이 없어도 세 수를 읽으면', { ui: SRC.ui.replace("if(!enabled() || !me) return { mode: 'off' };", "if(!me) return { mode: 'off' };") }, x => x.uiCounts);
+  await brk('세 수를 못 읽었을 때 off 로 숨기면', { ui: SRC.ui.replace("return counts ? { mode: 'ok', counts } : { mode: 'fail' };", "return counts ? { mode: 'ok', counts } : { mode: 'off' };") }, x => x.uiCounts);
   await brk('못 읽음을 0 으로 그리면', { mod: SRC.mod.replace('const count = (s.loaded && !s.failed) ? Math.max(0, Number(s.count) || 0) : null;', 'const count = Math.max(0, Number(s.count) || 0);') }, x => x.failRow);
 
   say('');

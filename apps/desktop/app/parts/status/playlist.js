@@ -158,6 +158,10 @@ let _plHomePublic = false;
 let _plPrivate = false;
 /* 🔒 서버가 프리셋 나만 보기를 아는가 — 받기(_plPull) 때만 정한다. 계정을 놓으면 다시 모름 */
 let _plLockable = false;
+/* 👍 [프리셋 ▼] 목록에 붙이는 세 프리셋의 받은 수 — 목록을 열 때만 한 번 읽는다(plLikeUi.readCounts).
+   mode: off(안 그림 · 남의 목록 · 서버 길 없음) · loading · ok(counts) · fail(? 로 드러냄). seq 로 늦은 답을 버린다 */
+let _plSetLikes = { mode: 'off' };
+let _plSetLikesSeq = 0;
 /* 🔽 미니미(최소화) — 폭은 그대로, 높이만 접힌 상태. 창을 닫았다 열어도 유지한다. */
 let _plMini = false;
 let _plPubTimer = null;
@@ -1280,12 +1284,25 @@ function _plCloseSetPick(){
 function _plToggleSetPick(){
   const el = _plSetPickEl(); if(!el) return;
   if(el.classList.contains('on')){ _plCloseSetPick(); return; }
+  _plLoadSetLikes();
   _plRenderSetPick();
   el.classList.add('on');
   const b = document.getElementById('myPlSetBtn');
   if(b){ b.classList.add('on'); b.setAttribute('aria-expanded', 'true'); }
 }
-/* 세 줄을 그린다 — [지금 보는 표시] 이름 [♪ 재생 중] [n곡].
+/* 👍 목록을 열 때 한 번 — 내 목록일 때만 읽고, 답이 오면 목록이 아직 열려 있을 때만 다시 그린다 */
+function _plLoadSetLikes(){
+  const my = ++_plSetLikesSeq;
+  if(_plReadOnly()){ _plSetLikes = { mode: 'off' }; return; }
+  _plSetLikes = { mode: 'loading' };
+  plLikeUi.readCounts().then(r => {
+    if(my !== _plSetLikesSeq) return;
+    _plSetLikes = r;
+    const el = _plSetPickEl();
+    if(el && el.classList.contains('on')) _plRenderSetPick();
+  });
+}
+/* 세 줄을 그린다 — [지금 보는 표시] 이름 [♪ 재생 중] [👍 n] [n곡].
    ⚠️ 부르는 자리는 둘뿐이다 — 열 때(_plToggleSetPick)와, **열려 있는 동안** 다시 그릴 때(_plRender).
      닫혀 있을 때도 부르면 열지도 않은 UI 를 매 렌더마다 만든다. */
 function _plRenderSetPick(){
@@ -1338,6 +1355,15 @@ function _plRenderSetPick(){
       const now = document.createElement('span');
       now.className = 'now'; now.textContent = '♪'; now.title = '지금 이 프리셋에서 나오고 있어요';
       row.appendChild(now);
+    }
+    /* 👍 받은 수 — 내 목록에서만(남의 수는 주인만 본다). 읽는 중엔 비우고, 못 읽으면 0 이 아니라 ? */
+    if(!_plReadOnly() && (_plSetLikes.mode === 'ok' || _plSetLikes.mode === 'fail')){
+      const lc = document.createElement('span');
+      const ok = _plSetLikes.mode === 'ok';
+      lc.className = 'lc' + (ok ? '' : ' fail');
+      lc.textContent = '👍 ' + (ok ? _plSetLikes.counts[i] : '?');
+      lc.title = ok ? _plSetLabel(i) + '이 받은 «노래가 좋아요» 수' : '좋아요 수를 불러오지 못했어요';
+      row.appendChild(lc);
     }
     const cnt = document.createElement('span');
     cnt.className = 'cnt'; cnt.textContent = s.items.length + '곡';
