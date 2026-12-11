@@ -1,6 +1,7 @@
 /* sim-account-store.js — 🗂️ 계정별 로컬 칸(shared/account-store.js) 검사 (#582)
    ・1절: 키 표 — 기기 공용 / 계정별이 겹치지 않음 · 옮긴 키는 계정별 표 안 · 접두사
    ・1c절: 계정 칸으로 옮긴 키(MOVED_KEYS · 접두)를 PC 칸으로 직접 만지는 모듈이 없다(파일 전체 린트) · mutation test
+   ・1d절: 계정 칸에 넘기는 이름은 계정 키다(배선에서 받는 이름을 모아 파일 전체 린트) · mutation test
    ・2절: 칸 — 계정 A / B 가 안 섞임 · 계정이 바뀌면 같은 코드로 다른 칸 · 지우기도 제 칸만
    ・3절: 로그인 전(코드 없음 · 모양 밖) — 읽기 null · 쓰기 false · 저장소에 아무것도 안 씀
    ・4절: 기기 공용 키 · 모르는 키는 던진다(계정과 무관 — 계정 칸에 안 들어간다)
@@ -142,6 +143,55 @@ async function judge(S){
     const B6 = brk('commission.js', 'accountStore.setQuiet(SAVED_ITEM_KEY,', 'localStorage.setItem(SAVED_ITEM_KEY,');
     chk(!!B4 && rawUses(B4).length > 0, '  mutation test: 동물 프리셋을 PC 칸 JSON 칸(TwJsonStore.load)으로 바꾸면 빨강');
     chk(!!B5 && rawUses(B5).length > 0 && !!B6 && rawUses(B6).length > 0, '  mutation test: 쉼표로 이은 둘째 선언 상수(pomodoro POMO_RUN_KEY · commission SAVED_ITEM_KEY)를 PC 칸으로 바꾸면 빨강');
+  }
+
+  say('── 1d. 계정 칸(get · set · remove · setQuiet)에 넘기는 이름은 계정 키다');
+  {
+    /* 계정 칸은 계정 키가 아니면 던진다(코드 버그를 드러내려고). 그 던짐을 감싸던 조용한 catch 를 걷어 냈으니(#1322) 잘못 쓴 키는 실행 중에야 터진다 —
+       여기서 먼저 잡는다. 계정 칸을 받는 이름은 배선(`이름: accountStoreMod`)에서 모은다(새 deps 이름도 따라온다).
+       키는 1c 와 같은 방법으로 알아낸다: 글자 · 같은 파일 상수 · 그 상수를 쓰는 같은 파일 함수. 'tw.x.' + … 처럼 접두로 만드는 키는 접두가 표(ACCOUNT_KEY_PREFIXES)에 있어야 한다. */
+    const root = ['app/parts', 'parts', 'apps/desktop/app/parts'].find((d) => { try{ return fs.statSync(d).isDirectory(); }catch(_){ return false; } });
+    const files = {};
+    (function walk(d){ for(const e of fs.readdirSync(d, { withFileTypes: true })){ const p = d + '/' + e.name; if(e.isDirectory()){ if(e.name !== 'node_modules' && e.name !== 'vendor') walk(p); } else if(/\.js$/.test(e.name)) files[p.replace(/^.*parts\//, '')] = fs.readFileSync(p, 'utf8'); } })(root || '.');
+    const cut = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+    const keyCalls = (fs0) => {
+      const names = new Set(['accountStoreMod']);
+      for(const src of Object.values(fs0)) for(const m of cut(src).matchAll(/\b([A-Za-z_$][\w$]*)\s*:\s*accountStoreMod\b/g)) names.add(m[1]);
+      const recv = new RegExp('(?<![\\w$.])(' + [...names].join('|') + ')\\.(?:get|set|remove|setQuiet)\\(\\s*([^,)]+)', 'g');
+      const out = { ok: 0, bad: [], unknown: [] };
+      for(const [f, src] of Object.entries(fs0)){
+        if(/(^|\/)account-store\.js$/.test(f)) continue;
+        const t = cut(src);
+        const consts = {};
+        for(const m of t.matchAll(/(?:\b(?:const|let|var)|,)\s*([A-Za-z_$][\w$]*)\s*=\s*['"`](tw[._][^'"`]*)['"`]/g)) consts[m[1]] = m[2];
+        const fnKey = {};
+        for(const m of t.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{([^{}]*)\}/g)){
+          const lit = /['"`](tw[._][^'"`]*)['"`]/.exec(m[2]); if(lit){ fnKey[m[1]] = lit[1]; continue; }
+          const id = Object.keys(consts).find((c) => new RegExp('\\b' + c + '\\b').test(m[2])); if(id) fnKey[m[1]] = consts[id];
+        }
+        for(const m of t.matchAll(recv)){
+          const a = m[2].trim(); let k = null;
+          const lit = /^['"`](tw[._][^'"`]*)/.exec(a);
+          if(lit) k = lit[1];
+          else { const id = /^([A-Za-z_$][\w$]*)/.exec(a); if(id) k = consts[id[1]] || fnKey[id[1]] || null; }
+          if(!k){ out.unknown.push(f + ' ' + a); continue; }
+          if(M.isAccountKey(k) || M.ACCOUNT_KEY_PREFIXES.includes(k)) out.ok++; else out.bad.push(f + ' ' + k);
+        }
+      }
+      return out;
+    };
+    const r = keyCalls(files);
+    chk(r.ok >= 40, '계정 칸 부르기에서 키를 알아냈다(' + r.ok + '곳 · 못 알아낸 인자 ' + r.unknown.length + '곳 — 다른 모듈 상수 등)');
+    chk(!r.bad.length, '★ 계정 칸에 넘기는 이름이 모두 계정 키(또는 표에 있는 접두)' + (r.bad.length ? ' — ' + r.bad.join(' · ') : ''));
+    const brk = (f, from, to, base) => { base = base || files; const k = Object.keys(base).find((x) => x === f || x.endsWith('/' + f)); if(!k || base[k].indexOf(from) < 0) return null; return Object.assign({}, base, { [k]: base[k].replace(from, to) }); };
+    const K1 = brk('room-entry.js', "const SECRET_MUSIC_KEY = 'tw.secretRoomMusic';", "const SECRET_MUSIC_KEY = 'tw.listenMute';");
+    const K2 = brk('interaction-desk.js', "const ACTIVE_IDESK_KEY = 'tw.activeInteractionDesk';", "const ACTIVE_IDESK_KEY = 'tw.ideskInvPos';");
+    const K3 = brk('myhome-edit.js', "myhomeEditAccountStore.get('tw.mhRecentColors.'+kind)", "myhomeEditAccountStore.get('tw.mhRecentColorz.'+kind)");
+    const K4 = brk('user-status.js', "accountStoreMod.set('tw.userStatus',", "accountStoreMod.set('tw.statusBubble',");
+    chk([K1, K2, K3, K4].every((x) => !!x && keyCalls(x).bad.length > 0), '  mutation test: 상수(시크릿룸 음악 · 상호작용 책상) · 접두(마이홈 최근 색) · 글자(내 상태)를 기기 키 · 모르는 접두로 바꾸면 빨강');
+    const K5 = brk('scheduler.js', "const ANNIV_VIEW_KEY = 'tw.annivView';", "const ANNIV_VIEW_KEY = 'tw.annivAreaH';");
+    const K6 = K5 && brk('app.js', 'scheduleAccountStore: accountStoreMod', 'scheduleAccountStore: otherStore', K5);
+    chk(!!K5 && keyCalls(K5).bad.length > 0 && !!K6 && keyCalls(K6).bad.length === 0, '  mutation test: 배선에서 모은 이름(scheduleAccountStore)의 부르기를 본다 · 그 배선이 계정 칸이 아니면 보지 않는다');
   }
 
   say('── 2. 계정 A / B 칸');
