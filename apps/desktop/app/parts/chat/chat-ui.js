@@ -1348,12 +1348,12 @@ async function _onEmojiFilePicked(file){
       });
     }
   }catch(_){ toast('이미지를 읽지 못했어요'); return; }
-  // 저장 — 그림은 Storage(users/{내 코드}/emojis/{칸}) · 칸은 API(PUT /v2/me/emojis/{칸})
+  // 저장 — 그림은 Storage(users/{내 Storage 폴더}/emojis/{칸}) · 칸은 API(PUT /v2/me/emojis/{칸})
   const me = myCode();
   if(!(me && window.firebaseAPI && firebaseAPI.uploadEmojiImage)){ toast('서버에 연결된 뒤 등록할 수 있어요'); return; }
   toast('이모티콘 등록 중…');
   let url = null;
-  try{ url = await firebaseAPI.uploadEmojiImage(me, slot, dataUrl, isGif); }catch(_){ url = null; }
+  try{ url = await firebaseAPI.uploadEmojiImage(slot, dataUrl, isGif); }catch(_){ url = null; }
   const r = url ? await chatNet.putEmoji(slot, cmd, url) : { ok:false };
   if(r && r.ok){ _emojiCache[slot]={cmd,url,gif:isGif}; _renderEmojiPanel(); toast('이모티콘을 등록했어요'); }
   else { try{ TwErrorCodes.notify('E-CHAT-05', r && r.code); }catch(_){} }

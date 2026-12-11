@@ -249,7 +249,7 @@ async function _awayPick(file){
     const prep = await _awayPrepare(file);
     if(prep.err === 'bad'){ msg = '그림 파일을 읽지 못했어요. PNG 를 골라 주세요.'; err = true; return; }
     if(prep.err === 'big'){ msg = '못 올렸어요. 줄이고 압축해도 300KB 를 넘었어요. 이전 그림 그대로예요.'; err = true; return; }
-    const up = await api.uploadAwayImg(uid, prep.dataUrl);
+    const up = await api.uploadAwayImg(prep.dataUrl);
     if(!up || !up.ok){ msg = '못 올렸어요. ' + ((up && up.reason) || '업로드에 실패했어요') + '. 이전 그림 그대로예요.'; err = true; return; }
     let sv = null;
     try{ sv = await userApi().setAwayImage(up.url, awayImgSz); }

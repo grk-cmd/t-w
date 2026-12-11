@@ -46,7 +46,7 @@ function mkWorld(src, opt){
     /* 얼굴 올리기 — 내용 해시 이름. 같은 이름은 캐시(st)에서 */
     _storageFaceUrlOne: async (uid, st, key, dataUrl) => { if(typeof dataUrl !== 'string' || !dataUrl) return null; const ck = key + ':' + hash(dataUrl); if(st[ck]) return st[ck]; w.faceUp.push(key + '_' + hash(dataUrl)); if(w.failKey === key) return null; st[ck] = 'https://st/users/' + uid + '/' + key + '_' + hash(dataUrl) + '.png'; return st[ck]; },
     slotToObj: (x) => Object.assign({}, x, { _norm: 1 }),
-    uploadGlb: async (uid, key, b64) => { w.uploads.push(key); if(w.failKey === 'glb') return { ok: false }; return { ok: true, url: 'https://st/users/' + uid + '/slotglb_' + key + '.glb' }; },
+    uploadGlb: async (key, b64) => { w.uploads.push(key); if(w.failKey === 'glb') return { ok: false }; return { ok: true, url: 'https://st/users/' + (o.folder || 'uA') + '/slotglb_' + key + '.glb' }; },   // 폴더는 firebase-init 이 정한다(o.folder — 칸을 가르는 표시)
   });
   w.ctx = ctx;
   return w;
@@ -124,7 +124,7 @@ async function behave(src){
   /* 여러 칸을 같이 불러도 동시에 4개까지 · 먼저 부른 칸의 받기가 먼저 시작한다(느린 망에서 모두가 같이 시간 상한에 걸리지 않게) */
   w = mkWorld(src, { delay: 5 });
   const sA = await mkWorld(src).codec._slotToServerObj('uA', OBJ(), {}, {});
-  const sB = await mkWorld(src).codec._slotToServerObj('uB', OBJ(), {}, {});
+  const sB = await mkWorld(src, { folder: 'uB' }).codec._slotToServerObj('uB', OBJ(), {}, {});
   await Promise.all([w.codec._slotFromServerObj(sA), w.codec._slotFromServerObj(sB)]);
   const firstB = w.fetched.findIndex((u) => u.includes('/uB/')), lastA = w.fetched.map((u) => u.includes('/uA/')).lastIndexOf(true);
   t(w.fetched.length >= 16 && w.maxIn <= 4 && firstB > lastA, '★ 두 칸을 같이 불러도 동시에 4개 이하(' + w.maxIn + ') · 먼저 부른 칸(uA)의 받기가 다 시작된 뒤에 다음 칸(uB)');
