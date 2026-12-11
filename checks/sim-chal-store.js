@@ -19,6 +19,7 @@ const pick = (names) => names.map(read).find((v) => v != null);
 const SRC0 = {
   MOD: pick(['chal-store.js', 'parts/focus/chal-store.js', 'app/parts/focus/chal-store.js']),
   API: pick(['focus-api.js', 'parts/focus/focus-api.js', 'app/parts/focus/focus-api.js']),
+  LS: pick(['load-state.js', 'parts/shared/load-state.js', 'app/parts/shared/load-state.js']),   // 복귀 다시 받기 규칙(createRecoverOnce) 한 벌
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const m = { exports: {} }; new Function('module', 'window', src)(m, undefined); return m.exports; };
@@ -57,7 +58,7 @@ function world(S, o){
     chalApi: o.api ? o.api(W) : api, focusPure: S.FP, chalCell: cell,
     notifyError: (c, e) => W.notes.push(c), premiumOn: () => W.premium, serverDay: () => W.day, rolloverToday: () => { W.rolled++; },
     now: () => W.now, appMode: () => W.mode, addQuitListener: (fn) => { W.quit = fn; }, sendStepSec: 600,
-    health: { onRecover: (fn) => { W.recoverFns.push(fn); } }, note: (m) => W.diag.push(m),
+    health: { onRecover: (fn) => { W.recoverFns.push(fn); } }, note: (m) => W.diag.push(m), createRecoverOnce: S.LS.createRecoverOnce,
   });
   W.recover = async () => { W.recoverFns.forEach((f) => f()); await flush(); };
   mod.onEvent((e) => W.events.push(e));
@@ -540,6 +541,11 @@ async function judge(S){
   W.mod.openDrawer(); await flush(); W.gets[2].rej(err('E')); await flush();
   await W.recover();
   chk(W.gets.length === 4, '  서랍을 열어 다시 실패하면 복귀 다시 받기가 다시 열린다');
+  // 실패 뒤 서랍으로 받아 ready — 복귀 다시 받기가 열려 있어도 받은 상태면 받지 않는다
+  W = world(S); W.day = today(); W.start(); W.gets[0].rej(err('E')); await flush();
+  W.mod.openDrawer(); await flush(); await W.ok(W.gets[1], week());
+  await W.recover();
+  chk(W.mod.view().load === 'ready' && W.gets.length === 2, '실패 뒤 서랍으로 받았으면(ready) 복귀가 와도 다시 받지 않는다');
   // 계정이 바뀐 뒤의 복귀는 아무것도 안 한다
   W = world(S); W.day = today(); W.start(); W.gets[0].rej(err('E')); await flush();
   W.reset(); await W.recover();
@@ -619,8 +625,8 @@ async function judge(S){
 }
 
 (async () => {
-  const P = load(SRC0.MOD), FP = load(SRC0.API);
-  const S = { P, FP };
+  const P = load(SRC0.MOD), FP = load(SRC0.API), LS = load(SRC0.LS);
+  const S = { P, FP, LS };
   await judge(S);
 
   say('── 9. mutation test');
@@ -629,9 +635,11 @@ async function judge(S){
     ["      clearPending(d, ph);   // 옛 앱이 남긴", "      // 옛 앱이 남긴", '📋 바로 적용 때 같은 단계의 옛 다음 날 목표를 남김'],
     ["      if(sameGoal(next, cur)) return { when: 'same' };", "", '바뀐 요일이 없어도 «바로 적용» 이라 함'],
     ["const rows = i === todayIdx0 ? (cur.rules || {})[d] : (next.rules || {})[d];", "const rows = (next.rules || {})[d];", '📋 수정이 오늘 요일 줄까지 바꿈'],
-    ["if(!healthBound){ healthBound = true; health.onRecover(recovered); }", "", '복귀 알림을 안 걺(B-1209-5)'],
-    ["if(!started || load !== 'failed' || !recoverArmed) return;", "if(!started) return;", '복귀마다 무조건 다시 받음'],
-    ["      if(why !== 'recover') recoverArmed = true;", "      recoverArmed = true;", '복귀로 다시 받다 실패해도 또 다시 받음(끝없이)'],
+    ["    recover.bind();   // 한 번만 건다", "    // 한 번만 건다", '복귀 알림을 안 걺(B-1209-5)'],
+    ["canRecover: () => started && load === 'failed',", "canRecover: () => started,", '받은 상태(ready)에서도 복귀 때 다시 받음'],
+    ["      recover.failed(why);", "", '실패해도 복귀 다시 받기를 안 엶(B-1209-5)'],
+    ["  function failed(why){ if(why !== 'recover') armed = true; }", "  function failed(why){ armed = true; }", '복귀로 다시 받다 실패해도 또 다시 받음(끝없이)', 'LS'],
+    ["    if(!armed || !canRecover()) return;", "    if(!canRecover()) return;", '복귀마다 무조건 다시 받음(실패 한 묶음에 한 번이 아님)', 'LS'],
     ["if(prev.iso !== weekBefore(week.isoWeek) || prev.load === 'idle') loadPrev(true);", "loadPrev(true);", '못 받은 지난 주를 그릴 때마다 다시 받음(P3)'],
     ["if(w.version < week.version) return false;", "", '옛 판의 늦은 답을 막지 않음'],
     ["lane = p.then(() => {}, (e) => { console.warn('[달성표] 쓰기 줄 오류', e); });", "lane = Promise.resolve();", '쓰기 줄을 끊음(겹침)'],
@@ -666,14 +674,15 @@ async function judge(S){
   ];
   let total = 0, caught = 0;
   quiet = true;
-  for(const [a, b, why] of BREAKS){
+  for(const [a, b, why, where] of BREAKS){
     total++;
-    if(!SRC0.MOD.includes(a)){ quiet = false; say('  ? mutation test 대상 글을 못 찾음 — ' + why); fail++; quiet = true; continue; }
+    const key = where === 'LS' ? 'LS' : 'MOD';
+    if(!SRC0[key].includes(a)){ quiet = false; say('  ? mutation test 대상 글을 못 찾음 — ' + why); fail++; quiet = true; continue; }
     qfail = 0;
     try{
-      const P2 = load(SRC0.MOD.replace(a, b));
+      const P2 = key === 'MOD' ? load(SRC0.MOD.replace(a, b)) : P, LS2 = key === 'LS' ? load(SRC0.LS.replace(a, b)) : LS;
       let t;
-      await Promise.race([judge({ P: P2, FP }), new Promise((_, rej) => { t = setTimeout(() => rej(new Error('멈춤')), 4000); })]);   // 깨진 글이 약속을 영영 안 푸는 경우도 빨강
+      await Promise.race([judge({ P: P2, FP, LS: LS2 }), new Promise((_, rej) => { t = setTimeout(() => rej(new Error('멈춤')), 4000); })]);   // 깨진 글이 약속을 영영 안 푸는 경우도 빨강
       clearTimeout(t);
     }catch(e){ qfail++; }
     if(qfail > 0) caught++;

@@ -14,6 +14,7 @@
    진단(note — 부르는 쪽이 머리를 붙인다): 받기 시작(why) · 받음(why) · 못 받음(why) code= name= · 복귀로 다시 받음 · 새로 받음 · 새로 못 받음. 오류 글 · 값은 적지 않는다.
    ★ 복귀 구독은 처음 load 때 건다(만들 때는 요청 · 구독 · 타이머 0). health 가 없으면 복귀 다시 받기도 없다.
    ★ DOM · 타이머 없음. 지금 쓰는 곳은 포커스 진척(focus/focus-progress.js) 하나 — 다른 서버 값은 뒤 PR 에서 옮긴다.
+   ★ «복귀 때 실패 한 묶음에 한 번» 규칙은 createRecoverOnce 한 벌 — 이 틀과 상태 모양이 다른 달성표(focus/chal-store.js)도 이것을 쓴다(규칙이 두 벌로 갈리지 않게).
    classic script(window.TwLoadState) — 쓰는 모듈 · app.js 보다 먼저 싣는다. */
 (function(){
 'use strict';
@@ -35,6 +36,27 @@ function errTag(e){
  *   notifyRetry?: (err: any) => unknown,                        // 사용자 [다시 시도] 실패
  *   note?: (line: string) => unknown,                           // 진단 한 줄
  * }} deps */
+/* 복귀 다시 받기 — 실패 한 묶음에 한 번. 복귀로 다시 받다 또 실패하면 다음 복귀엔 다시 받지 않고, 다른 까닭의 실패 뒤에만 다시 연다
+   (그 endpoint 만 계속 실패하는데 다른 요청이 성공해 복귀가 이어지면 끝없이 돌기 때문).
+   canRecover() — 지금 다시 받아도 되나(못 받은 상태인가) · reload() — 다시 받기(진단 · 받기는 부르는 쪽이)
+   bind() — 복귀 구독을 한 번 건다 · failed(why) — 받기가 실패했다('recover' 면 열지 않는다) · clear() — 세션이 끝날 때 */
+/** @param {{ health?: { onRecover: (fn: () => void) => unknown } | null, canRecover: () => boolean, reload: () => unknown }} deps */
+function createRecoverOnce(deps){
+  const health = deps.health || null;
+  const canRecover = deps.canRecover;
+  const reload = deps.reload;
+  let armed = false, bound = false;
+  function fire(){
+    if(!armed || !canRecover()) return;
+    armed = false;
+    reload();
+  }
+  function bind(){ if(!bound && health){ bound = true; health.onRecover(fire); } }
+  function failed(why){ if(why !== 'recover') armed = true; }
+  function clear(){ armed = false; }
+  return { bind, failed, clear };
+}
+
 function createLoadState(deps){
   const fetchFn = deps.fetch;
   const onValue = deps.onValue || (() => {});
@@ -45,8 +67,7 @@ function createLoadState(deps){
   const note = deps.note || (() => {});
 
   let st = 'idle', val = null, gen = 0, run = null, refreshing = null;
-  let notified = false, bound = false;
-  let recoverArmed = false;   // 복귀 다시 받기를 아직 안 썼다 — 실패 한 묶음에 한 번(복귀로 다시 받다 실패하면 [다시 시도] · 조용한 받기 · reset 뒤에만 다시 연다)
+  let notified = false;
 
   function say(line){ try{ note(line); }catch(_){} }
   function changed(){ try{ onChange(); }catch(e){ console.warn('[load-state] 알림 실패', e); } }
@@ -54,16 +75,15 @@ function createLoadState(deps){
     if(why === 'user') notifyRetry(e);
     else if(!notified){ notified = true; notifyOnce(e); }
   }
-  function recovered(){
-    if(st !== 'failed' || !recoverArmed) return;   // 받는 중 · 받음 · 받기 전 · 이 실패 묶음에서 이미 한 번 썼으면 아무것도 안 한다
-    recoverArmed = false;
-    say('복귀로 다시 받음');
-    load('recover');
-  }
+  const recover = createRecoverOnce({
+    health,
+    canRecover: () => st === 'failed',   // 받는 중 · 받음 · 받기 전이면 아무것도 안 한다
+    reload: () => { say('복귀로 다시 받음'); load('recover'); },
+  });
 
   function load(why){
     if(run) return run;
-    if(!bound && health){ bound = true; health.onRecover(recovered); }
+    recover.bind();
     const g = gen, w = why || 'quiet';
     st = 'loading';
     say('받기 시작(' + w + ')');
@@ -79,7 +99,7 @@ function createLoadState(deps){
       }catch(e){
         if(g !== gen) return 'skipped';
         st = 'failed';
-        if(w !== 'recover') recoverArmed = true;   // 복귀로 다시 받다 실패한 것이면 다음 복귀엔 다시 받지 않는다(끝없이 돌지 않게)
+        recover.failed(w);
         say('못 받음(' + w + ') ' + errTag(e));
         failedOnce(e, w);
         return 'failed';
@@ -106,7 +126,7 @@ function createLoadState(deps){
         try{ onValue(v, 'refresh'); }catch(e){ console.warn('[load-state] 값 받기 실패', e); }
       }catch(e){
         if(g !== gen) return;
-        st = 'failed'; recoverArmed = true;
+        st = 'failed'; recover.failed('refresh');
         say('새로 못 받음 ' + errTag(e));   // 번호는 안 띄운다 — 받은 뒤의 «한 번 더» 는 사용자가 한 일이 아니다(포커스 설계 7절) · 복귀 때 다시 받는다
       }finally{
         if(g === gen){ refreshing = null; changed(); }
@@ -116,13 +136,14 @@ function createLoadState(deps){
   }
   function reset(){
     gen++;
-    st = 'idle'; val = null; run = null; refreshing = null; notified = false; recoverArmed = false;
+    st = 'idle'; val = null; run = null; refreshing = null; notified = false;
+    recover.clear();
   }
 
   return { state: () => st, value: () => (st === 'ready' ? val : null), load, retry, refresh, reset };
 }
 
-const api = { createLoadState, errTag };
+const api = { createLoadState, createRecoverOnce, errTag };
 if(typeof window !== 'undefined') window.TwLoadState = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

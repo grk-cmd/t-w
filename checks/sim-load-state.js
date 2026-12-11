@@ -118,20 +118,20 @@ async function judge(src){
   say('── 6. mutation test');
   const BREAKS = [
     ["value: () => (st === 'ready' ? val : null)", "value: () => val", '받지 못했는데 옛 값 · 기본값을 돌려줌'],
-    ["    if(run) return run;\n    if(!bound", "    if(!bound", '겹친 load 가 요청을 또 보냄'],
+    ["    if(run) return run;\n    recover.bind();", "    recover.bind();", '겹친 load 가 요청을 또 보냄'],
     ["        if(g !== gen) return 'skipped';\n        val = v;", "        val = v;", '늦은 답이 reset 뒤 값을 바꿈'],
-    ["    if(st !== 'failed' || !recoverArmed) return;", "    if(st === 'loading' || !recoverArmed) return;", '받았는데도 복귀 때 또 받음'],
-    ["    if(st !== 'failed' || !recoverArmed) return;", "    if(st !== 'failed') return;", '★ 복귀 다시 받기가 실패해도 다음 복귀에 또 받음(끝없이 돎)'],
-    ["        if(w !== 'recover') recoverArmed = true;", "        recoverArmed = true;", '복귀로 다시 받다 실패해도 다시 엶(끝없이 돎)'],
-    ["        if(w !== 'recover') recoverArmed = true;", "", '실패해도 복귀 다시 받기를 안 엶(못 받은 채 남음)'],
-    ["    if(!bound && health){ bound = true; health.onRecover(recovered); }", "", '복귀 구독을 안 걺(못 받은 채 남음)'],
-    ["    if(!bound && health){ bound = true; health.onRecover(recovered); }", "    if(health){ health.onRecover(recovered); }", 'load 마다 복귀 구독을 또 걺'],
+    ["    canRecover: () => st === 'failed',", "    canRecover: () => st !== 'loading',", '받았는데도 복귀 때 또 받음'],
+    ["    if(!armed || !canRecover()) return;", "    if(!canRecover()) return;", '★ 복귀 다시 받기가 실패해도 다음 복귀에 또 받음(끝없이 돎)'],
+    ["  function failed(why){ if(why !== 'recover') armed = true; }", "  function failed(why){ armed = true; }", '복귀로 다시 받다 실패해도 다시 엶(끝없이 돎)'],
+    ["        recover.failed(w);", "", '실패해도 복귀 다시 받기를 안 엶(못 받은 채 남음)'],
+    ["    recover.bind();\n    const g = gen", "    const g = gen", '복귀 구독을 안 걺(못 받은 채 남음)'],
+    ["  function bind(){ if(!bound && health){", "  function bind(){ if(health){", 'load 마다 복귀 구독을 또 걺'],
     ["    else if(!notified){ notified = true; notifyOnce(e); }", "    else notifyOnce(e);", '실패마다 번호를 또 띄움'],
     ["    if(why === 'user') notifyRetry(e);\n", "", '[다시 시도] 실패를 안 알림'],
     ["    st = 'idle'; val = null; run = null; refreshing = null; notified = false;", "    st = 'idle'; val = null; run = null; refreshing = null;", 'reset 이 첫 실패 표시를 안 비움'],
     ["    if(st === 'ready' || st === 'loading') return Promise.resolve(st);\n    return load('user');", "    return load('user');", 'ready 인데 retry 가 또 받음'],
     ["    if(st !== 'ready' || run) return refreshing || Promise.resolve();", "    if(run) return refreshing || Promise.resolve();", '받기 전에도 refresh'],
-    ["        st = 'failed'; recoverArmed = true;\n        say('새로 못 받음 ' + errTag(e));", "        say('새로 못 받음 ' + errTag(e));", 'refresh 실패에도 ready 그대로(옛 값을 보임)'],
+    ["        st = 'failed'; recover.failed('refresh');\n        say('새로 못 받음 ' + errTag(e));", "        say('새로 못 받음 ' + errTag(e));", 'refresh 실패에도 ready 그대로(옛 값을 보임)'],
   ];
   const missed = [];
   for(const [from, to, what] of BREAKS){
