@@ -536,14 +536,17 @@ function createChalStore(deps){
       return { ok: true };
     });
   }
+  /* 늘 { ok, reason } 을 돌려준다 — [보상 받기] 가 답을 읽는다(받는 중에 또 누르면 busy · 받을 칸이 없으면 ok) */
   function claimAll(){
-    if(!started || claiming || load !== 'ready' || !week || !(week.claimable || []).length) return Promise.resolve();
+    if(!started || load !== 'ready' || !week) return Promise.resolve({ ok: false, reason: 'idle' });
+    if(claiming) return Promise.resolve({ ok: false, reason: 'busy' });
+    if(!(week.claimable || []).length) return Promise.resolve({ ok: true });
     claiming = true;
     return enqueue(async (g) => {
       try{
         for(const c of ((week && week.claimable) || []).slice()){
           const w = week;
-          if(!w) return { ok: false };
+          if(!w) return { ok: false, reason: 'stale' };
           if(!(w.claimable || []).some((x) => x.slot === c.slot)) continue;   // 앞 칸을 받으며 닫힌 짝 칸
           const r = await api.claimReward(code, w.isoWeek, c.slot);
           if(g !== gen) return { ok: false, reason: 'stale' };
