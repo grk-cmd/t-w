@@ -457,6 +457,20 @@ async function behave(src){
           '★ 닫은 뒤 온 답으로 닫힌 목록을 다시 그리지 않는다');
     }
     {
+      const e = E({}); e.srv = srv3(); const m = e.mk();
+      let res; e.likeCountsP = new Promise(r => { res = r; });
+      await openPick(e);
+      m.reset();
+      res({ mode: 'ok', counts: [12, 3, 0] }); await flush(); await flush();
+      const late = lcs(e).every(x => x === '');
+      e.likeCountsP = null; e.likeCounts = { mode: 'ok', counts: [7, 7, 7] };
+      await openPick(e); await flush(); await flush();
+      const kept = e.byId.myPlSetPick.children.length;
+      m.reset();
+      chk(late && kept > 0 && !e.byId.myPlSetPick.children.some(r => r.querySelector('.lc')),
+          '★ 계정을 놓으면(reset) 앞 계정의 👍 수 · 늦게 온 답이 새 목록에 그려지지 않는다');
+    }
+    {
       const e = E({}); e.srv = srv3(); e.mk(); e.likeCounts = { mode: 'fail' };
       await openPick(e); await flush(); await flush();
       chk(lcs(e).join('|') === '👍 ?|👍 ?|👍 ?' && e.byId.myPlSetPick.children[0].querySelector('.lc').className === 'lc fail',
@@ -1090,6 +1104,7 @@ async function runAll(PL){
     ['PL', "  if(_plReadOnly()){ _plSetLikes = { mode: 'off' }; return; }\n", "", '남의 목록에서도 👍 수를 읽음'],
     ['PL', "    if(my !== _plSetLikesSeq) return;\n", "", '늦게 온 앞 👍 답이 새 수를 덮음'],
     ['PL', "    if(el && el.classList.contains('on')) _plRenderSetPick();", "    _plRenderSetPick();", '닫힌 [프리셋 ▼] 목록을 👍 답으로 다시 그림'],
+    ['PL', "  _plSetLikesSeq++; _plSetLikes = { mode: 'off' };", "", '계정이 바뀌어도 앞 계정 👍 수가 남음'],
     ['PL', "(_plSetLikes.mode === 'ok' || _plSetLikes.mode === 'fail')", "_plSetLikes.mode !== 'off'", '읽는 중에도 👍 ? 를 그림'],
     ['PL', "  const on = _plPlaying && _plNow >= 0;\n  q.style.display", "  const on = _plNow >= 0;\n  q.style.display", '[🎵] 가 일시정지에도 남음'],
     ['PL', "  _plSyncQuickBtn();\n", "", '[🎵] 가 재생 상태를 안 따라감'],
