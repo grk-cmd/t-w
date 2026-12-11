@@ -17,11 +17,15 @@ if(!HTML){ say('  ? 원본 못 찾음: desk-companion-prototype.html'); process.
 const MOD = ["launcher-preview.js","parts/launcher/launcher-preview.js","app/parts/launcher/launcher-preview.js"].map(read).find(Boolean);
 const GATE_SRC = ["idle-gate.js","parts/shared/idle-gate.js","app/parts/shared/idle-gate.js"].map(read).find(Boolean);
 if(!MOD || !FB_SRC || !BT_SRC || !GATE_SRC){ say('  ? 원본 못 찾음 — launcher-preview.js · frame-budget.js · blink-timing.js · idle-gate.js'); process.exit(2); }
+/* E-CHAR-30 자산마다 한 번 — 진짜 shared/fail-once.js(app.js 가 만드는 인스턴스와 같은 모양) */
+const FO_SRC = ["fail-once.js","parts/shared/fail-once.js","app/parts/shared/fail-once.js"].map(read).find(Boolean);
+if(!FO_SRC){ say('  ? 원본 못 찾음 — fail-once.js'); process.exit(2); }
+const mkFailOnce = (notify) => { const w = {}; new Function('window', 'module', FO_SRC)(w, undefined); return w.TwFailOnce.createFailOnce({ code: 'E-CHAR-30', notify }); };
 /* 😴 shared/idle-gate.js 진짜 파일 — MO 는 부르는 쪽 가짜(없으면 아무것도 안 하는 것) */
 const loadGate = (MO) => { const w = { MutationObserver: MO || class { observe(){} disconnect(){} } }; new Function('window', 'module', GATE_SRC)(w, undefined); return w.TwIdleGate; };
 
-const FN_DEPS = ["_quickHash","notifyError","_setDeskMatColor","allDeskItems","applyDeskColorToCustom","applyDeskItemsTo","applyEquippedPartsToSeat","applyStaticHandRest","b64ToBuf","buildDesk","clampCharY","clearHolderDeskItems","defToBase","equipDeskItem","extractBonesInto","getCommissionScene","measureBodyBox","registerCustomItem","renderLauncher","setDeskPos","setDeskScale","setFaceMap","swapDeskVisual","addRunLights"];
-const VAL_DEPS = ["CHAR_Z","FrameBudget","blinkTiming","RIG_TURN","commSceneCache","scene","slots"];
+const FN_DEPS = ["_quickHash","_setDeskMatColor","allDeskItems","applyDeskColorToCustom","applyDeskItemsTo","applyEquippedPartsToSeat","applyStaticHandRest","b64ToBuf","buildDesk","clampCharY","clearHolderDeskItems","defToBase","equipDeskItem","extractBonesInto","getCommissionScene","measureBodyBox","registerCustomItem","renderLauncher","setDeskPos","setDeskScale","setFaceMap","swapDeskVisual","addRunLights"];
+const VAL_DEPS = ["glbFailOnce","CHAR_Z","FrameBudget","blinkTiming","RIG_TURN","commSceneCache","scene","slots"];
 const GET_DEPS = ["assetCodeMod","customItems","slotSaveMod","renderQuality"];
 const SET_DEPS = [];
 const EXPORTS = ["ensureLauncherPreview","lHolder","lRenderer","launcherLoop","setLauncherChar","sizeLauncherPreview","startLauncherLoop"];
@@ -215,7 +219,8 @@ const glbRows = async (mod) => {
   const parse = async (b) => { if(bad.has(b)) throw new Error('bad'); return { scene: any, animations: [] }; };
   const DESK_SC = { desk: true };
   let api;
-  try{ api = build(mod, { notifyError: (c) => notes.push(c), customItems: () => ({}), b64ToBuf: (b) => b,
+  const fo = mkFailOnce((c) => notes.push(c));
+  try{ api = build(mod, { glbFailOnce: fo, customItems: () => ({}), b64ToBuf: (b) => b,
     swapDeskVisual: (d, sc) => { if(sc) swapped.push(sc); },
     assetCodeMod: () => ({ parseGlbFull: parse, parseGlbBytes: async (b) => { if(bad.has(b)) throw new Error('bad'); return DESK_SC; } }),
     defToBase: () => ({ group: any, faceMat: {}, fT: 1, bT: 2 }) }, { THREE: THREE3, TwGlContext: { make: (cv, o) => new THREE3.WebGLRenderer(o) }, document: doc, performance: { now: () => 0 } }); }
@@ -239,17 +244,19 @@ const glbRows = async (mod) => {
   const TWO = { customItems: { b: { name: 'b', glb: 'B' }, c: { name: 'c', glb: 'C' } } };
   await draw(TWO); await draw(TWO);
   t(notes.join() === 'E-CHAR-30,E-CHAR-30', '  서로 다른 아이템이 깨지면 아이템마다 한 번(10초 거름은 TwErrorCodes 몫)');
+  bad.add('D'); await draw(DESK);
+  t(notes.length === 3 && fo.fail('item:b', null) === false && fo.fail(fo.glbKey('D'), null) === false && notes.length === 3, '★ 열쇠는 item:id · 책상은 glbKey — 좌석(char-apply · desk-visual)이 같은 인스턴스로 같은 자산을 또 못 풀어도 다시 안 뜬다');
   return r;
 };
 (async () => {
   (await glbRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
   for(const [nm, fm] of [
-    ['실패를 삼킴', m => m.replace("notifyError('E-CHAR-30', e); };", '};')],
-    ['실패마다 띄움', m => m.replace('if(_lcGlbFailed.has(key)) return; ', '')],
-    ['풀려도 한 번 표시를 안 풂', m => m.split(" _lcGlbFailed.delete(_lcDeskKey(def.deskGlb));}").join('}')],
-    ['책상 실패를 삼킴', m => m.replace("catch(e){ _lcGlbFail(_lcDeskKey(def.deskGlb), e); }", 'catch(e){}')],
-    ['자산마다가 아니라 하나로 묶음(책상이 풀리면 아이템 표시도 풂)', m => m.replace(" _lcGlbFailed.delete(_lcDeskKey(def.deskGlb));}", ' _lcGlbFailed.clear();}')],
+    ['아이템 실패를 삼킴', m => m.replace("catch(e){ glbFailOnce.fail('item:'+id, e); }", 'catch(e){}')],
+    ['책상이 풀려도 한 번 표시를 안 풂', m => m.replace(" glbFailOnce.ok(glbFailOnce.glbKey(def.deskGlb));}", '}')],
+    ['책상 실패를 삼킴', m => m.replace("catch(e){ glbFailOnce.fail(glbFailOnce.glbKey(def.deskGlb), e); }", 'catch(e){}')],
+    ['책상 · 아이템을 한 열쇠로 묶음', m => m.split("glbFailOnce.glbKey(def.deskGlb)").join("'item:'+'x'").split("'item:'+id").join("'item:'+'x'")],
     ['아이템 열쇠가 자산을 안 가림', m => m.split("'item:'+id").join("'item'")],
+    ['책상 열쇠가 좌석과 다름', m => m.split("glbFailOnce.glbKey(def.deskGlb)").join("('desk:'+def.deskGlb)")],
   ]){
     const m2 = fm(MOD);
     let r2; try{ r2 = await glbRows(m2); }catch(_){ r2 = [[false, '던짐']]; }

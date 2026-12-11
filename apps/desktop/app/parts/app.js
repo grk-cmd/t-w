@@ -247,7 +247,7 @@ function getMyUserId(){
   try{ return localStorage.getItem(MY_USER_ID_KEY) || null; }catch(e){ return null; }
 }
 /* 🗂️ 계정별 로컬 칸 한 벌 — 계정 코드는 부를 때마다 getMyUserId 로 읽는다(shared/account-store.js). 쓰는 모듈에는 deps 로, 마이홈 바탕화면(myhome-desktop.js)은 이 전역 이름으로 받는다. */
-const accountStoreMod = TwAccountStore.createAccountStore({ storage: localStorage, getAccountCode: getMyUserId, isWriteLocked: ()=>acctStateMod._acctDetached(), notifyError: (...a)=>TwErrorCodes.notify(...a) });
+const accountStoreMod = TwAccountStore.createAccountStore({ storage: localStorage, getAccountCode: getMyUserId, isWriteLocked: ()=>acctStateMod._acctDetached(), notifyError: (...a)=>TwErrorCodes.notify(...a) }); const glbFailOnce = TwFailOnce.createFailOnce({ code: 'E-CHAR-30', notify: (...a)=>TwErrorCodes.notify(...a) });   // 좌석 · 런처 · 꾸미기 GLB 실패를 자산마다 한 번(같은 인스턴스)
 /* 🗂️ JSON 칸 읽기 · 쓰기(shared/json-store.js)를 계정 칸 위에 얹은 한 벌 — 책상 · 동물 프리셋이 쓴다(닫혀 있으면 읽기 null · 쓰기는 «저장 못 함» 결과). animal.js 는 이 전역 이름으로 받는다. */
 const accountJsonStoreMod = TwJsonStore.createJsonStore({ storage: ()=>accountStoreMod.asStorage({ quiet: true }) });   // 프리셋은 쓰기 실패를 자기 번호로 알린다(E-CHAR-01 · 04)
 /* 🪪 uid 를 **기록하는** 한 입구 — 서버가 돌려준 계정 코드만 적는다(account.js _enterAccount). 성공하면 true. */
@@ -1099,7 +1099,7 @@ const wdDeskPreview = TwWdDeskPreview.createWdDeskPreview({
 const wardrobeMod = TwWardrobe.createWardrobe({
   deskPreview: wdDeskPreview,
   setDeskPos: (...a)=>deskPlaceMod.setDeskPos(...a),
-  accountStore: accountStoreMod,
+  accountStore: accountStoreMod, glbFailOnce: glbFailOnce,
   NO_DESK_ID: NO_DESK_ID,
   layoutSeats: (...a)=>layoutSeats(...a),
   ANIMAL_RUN_SCALE: ANIMAL_RUN_SCALE,
@@ -3373,7 +3373,7 @@ const creatorSaveMod = TwCreatorSave.createCreatorSave({
 /* 본문은 launcher/launcher-preview.js 로 옮겼다(C 구역 떼기 · w3). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const launcherPrevMod = TwLauncherPreview.createLauncherPreview({
-  CHAR_Z: CHAR_Z, notifyError: (...a)=>TwErrorCodes.notify(...a),
+  CHAR_Z: CHAR_Z, glbFailOnce: glbFailOnce,
   FrameBudget: FrameBudget,
   renderQuality: ()=>_renderQuality,
   blinkTiming: TwBlinkTiming,
@@ -3479,7 +3479,7 @@ const DEFAULT_CHAR_Z_EXTRA_OFFSET = 0;
 /* 본문은 character/char-apply.js 로 옮겼다(앱 FSD · app.js 분리 M12). 원래 자리인 여기서 만든다 — window.rebuildAnimalSeats · window.registerAnimalEar 가 예전과 같은 때 걸린다.
    다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다. */
 const charApplyMod = TwCharApply.createCharApply({
-  _attachHumanEars: _attachHumanEars, notifyError: (...a)=>TwErrorCodes.notify(...a),
+  _attachHumanEars: _attachHumanEars, glbFailOnce: glbFailOnce,
   _syncHumanEarRig: _syncHumanEarRig,
   ANIMAL_RUN_SCALE: ANIMAL_RUN_SCALE,
   applyDeskItemsTo: applyDeskItemsTo,
@@ -4334,7 +4334,7 @@ const catalogSyncMod = TwCatalogSync.createCatalogSync({
 /* 본문은 character/desk-visual.js 로 옮겼다(구역 떼기 C · w2). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const deskVisualMod = TwDeskVisual.createDeskVisual({
-  DEFAULT_DESK_OVERRIDE_ID: DEFAULT_DESK_OVERRIDE_ID, notifyError: (...a)=>TwErrorCodes.notify(...a),
+  DEFAULT_DESK_OVERRIDE_ID: DEFAULT_DESK_OVERRIDE_ID, glbFailOnce: glbFailOnce,
   NO_DESK_ID: NO_DESK_ID,
   _applyItemMatTone: (...a)=>lightToneMod._applyItemMatTone(...a),
   _idleItemPivots: _idleItemPivots,

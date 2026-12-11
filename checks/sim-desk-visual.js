@@ -15,10 +15,14 @@ const SRC = read('app.js'), HTML = read('desk-companion-prototype.html');
 if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
 const MOD = ["desk-visual.js","parts/character/desk-visual.js","app/parts/character/desk-visual.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — desk-visual.js'); process.exit(2); }
+/* E-CHAR-30 자산마다 한 번 — 진짜 shared/fail-once.js 를 실어 넘긴다(app.js 가 만드는 인스턴스와 같은 모양) */
+const FO_SRC = ["fail-once.js","parts/shared/fail-once.js","app/parts/shared/fail-once.js"].map(read).find(Boolean);
+if(!FO_SRC){ say('  ? 원본 못 찾음 — fail-once.js'); process.exit(2); }
+const mkFailOnce = (notify) => { const w = {}; new Function('window', 'module', FO_SRC)(w, undefined); return w.TwFailOnce.createFailOnce({ code: 'E-CHAR-30', notify }); };
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
-const FN_DEPS = ["_applyItemMatTone","_setDeskMatColor","b64ToBuf","setDeskScale","toast","notifyError","licenseAssetBlocked","resolveCatalogGlb"];
-const VAL_DEPS = ["DEFAULT_DESK_OVERRIDE_ID","NO_DESK_ID","_idleItemPivots","activeItemMixers","assetCodeMod","commissionMod"];
+const FN_DEPS = ["_applyItemMatTone","_setDeskMatColor","b64ToBuf","setDeskScale","toast","licenseAssetBlocked","resolveCatalogGlb"];
+const VAL_DEPS = ["glbFailOnce","DEFAULT_DESK_OVERRIDE_ID","NO_DESK_ID","_idleItemPivots","activeItemMixers","assetCodeMod","commissionMod"];
 const GET_DEPS = [];
 const SET_DEPS = [];
 const EXPORTS = ["applyDeskCatalogRefToSeat","applyDeskColor","applyDeskColorToCustom","deskBodyPlan","deskColorMats","drawDeskGlb","drawDeskLegacyGlb","hideDeskBody","swapDeskVisual"];
@@ -104,7 +108,7 @@ say('── 4. 동작 — 책상 모양');
       b64ToBuf: (b) => 'buf:' + b,
       commissionMod: { savedDesks: () => o.desks || [] },
       toast: (m) => log.toast.push(m),
-      notifyError: (c) => log.err.push(c),
+      glbFailOnce: o.failOnce || mkFailOnce((c) => log.err.push(c)),
       resolveCatalogGlb: async (r) => { log.resolve = (log.resolve || 0) + 1; if(o.resolveHold) await o.resolveHold(r); if(o.resolveFail) return null; r.glb = 'G-' + r.id; return r.glb; },
       isPremium: !!o.premium, isAdmin: !!o.admin, premiumKnown: o.known !== false,
     };
@@ -202,14 +206,16 @@ say('── 4. 동작 — 책상 모양');
         const L3 = load({ src, desks: [{ id: 'P', glb: 'X' }, { id: 'R', glb: 'Z' }], parseThrows: true });
         await L3.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'P' }); await L3.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'R' });
         t(L3.log.err.join() === 'E-CHAR-30,E-CHAR-30', '  서로 다른 책상이 깨지면 책상마다 한 번(10초 거름은 TwErrorCodes 몫)');
+        const errs4 = [], fo4 = mkFailOnce((c) => errs4.push(c)), L4 = load({ src, parseThrows: true, failOnce: fo4 });
+        await L4.api.applyDeskCatalogRefToSeat(seat(), { deskGlb: 'G' });
+        t(errs4.join() === 'E-CHAR-30' && fo4.fail(fo4.glbKey('G'), null) === false && errs4.length === 1, '★ 옛 deskGlb 열쇠는 glbKey — 런처 미리보기가 같은 책상을 또 못 풀어도(같은 인스턴스) 다시 안 뜬다');
         return r; };
       (await onceRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
       for(const [name, a, b] of [
-        ['실패를 삼킴', "    if(!_deskGlbFailed.has(key)){ _deskGlbFailed.add(key); notifyError('E-CHAR-30', e); }\n", ''],
-        ['실패마다 띄움', "    if(!_deskGlbFailed.has(key)){ _deskGlbFailed.add(key); notifyError('E-CHAR-30', e); }", "    notifyError('E-CHAR-30', e);"],
-        ['그려져도 한 번 표시를 안 풂', '    if(drawn) _deskGlbFailed.delete(key);\n', ''],
-        ['자산마다가 아니라 하나로 묶음(멀쩡한 좌석이 표시를 풂)', '    if(drawn) _deskGlbFailed.delete(key);', '    if(drawn) _deskGlbFailed.clear();'],
+        ['실패를 삼킴', "    glbFailOnce.fail(key, e);\n", ''],
+        ['그려져도 한 번 표시를 안 풂', '    if(drawn) glbFailOnce.ok(key);\n', ''],
         ['열쇠가 자산을 안 가림', "  const key = deskAssetKey(plan);", "  const key = 'desk';"],
+        ['옛 deskGlb 열쇠가 런처와 다름', "glbFailOnce.glbKey(plan.glb)", "'legacy:'+plan.glb.length"],
       ]){ const m = MOD.replace(a, b); let bad; try{ bad = (await onceRows(m)).some(([ok]) => !ok); }catch(_){ bad = true; }
         chk(m !== MOD && bad, '  mutation test — ' + name + ' → 빨강'); }
     }

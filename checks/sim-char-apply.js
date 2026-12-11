@@ -13,6 +13,10 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const SRC = read('character/char-apply.js');
 if(!SRC){ say('  ? 원본 못 찾음 — char-apply.js'); process.exit(2); }
+/* E-CHAR-30 자산마다 한 번 — 진짜 shared/fail-once.js 를 실어 넘긴다(app.js 가 만드는 인스턴스와 같은 모양) */
+const FO_SRC = read('shared/fail-once.js');
+if(!FO_SRC){ say('  ? 원본 못 찾음 — fail-once.js'); process.exit(2); }
+const mkFailOnce = (notify) => { const w = {}; new Function('window', 'module', FO_SRC)(w, undefined); return w.TwFailOnce.createFailOnce({ code: 'E-CHAR-30', notify }); };
 
 const pending = [];
 const quat = () => ({ cloned: true, clone(){ return { cloned: true }; } });
@@ -32,7 +36,7 @@ function build(src, o){
   const deps = {
     ANIMAL_RUN_SCALE: 0.6, DEFAULT_DESK_OVERRIDE_ID: 'defDesk',
     BASE_ANIMS: () => state.baseAnims, assetCodeMod: () => ({ parseGlbFull: async (b) => { if(o.badGlb && o.badGlb.includes(b)) throw new Error('bad glb'); return { scene: {}, animations: [] }; }, parseGlbBytes: async () => ({}) }),
-    notifyError: (c) => log.push('err:' + c),
+    glbFailOnce: o.failOnce || mkFailOnce((c) => log.push('err:' + c)),
     _attachHumanEars: (r, d) => log.push('humanEars'), _syncHumanEarRig: (s) => log.push('syncHumanEar'),
     applyDeskItemsTo: (s, items) => log.push('deskItems'), applyEquippedPartsToSeat: (s, d) => { log.push('parts'); return Promise.resolve(); }, applyPartXf: (s, c) => log.push('xf:' + c),
     b64ToBuf: (b) => b, clampCharY: (v) => Math.max(0, Math.min(0.6, +v || 0)),
@@ -188,15 +192,18 @@ const itemFailRows = async (src) => {
   bad.splice(0, 1); b.mod.applyCharToSeat(mkSeat({}), { customItems: X1 }); await wait();
   bad.push('B1'); b.mod.applyCharToSeat(mkSeat({}), { customItems: X1 }); await wait();
   t(errs() === 3, '  그 아이템이 한 번 풀린 뒤 또 실패하면 다시 알린다');
+  const n5 = [], fo5 = mkFailOnce((c) => n5.push(c)), b5 = build(src, { badGlb: ['B9'], failOnce: fo5 });
+  b5.mod.applyCharToSeat(mkSeat({}), { customItems: { q9: { name: 'q', glb: 'B9' } } }); await wait();
+  t(n5.length === 1 && fo5.fail('item:q9', null) === false && n5.length === 1, '★ 열쇠는 item:id — 런처 미리보기가 같은 인스턴스로 같은 아이템을 또 못 풀어도 다시 안 뜬다');
   return r;
 };
 pending.push((async () => {
   (await itemFailRows(SRC)).forEach(([ok, msg]) => chk(ok, msg));
   for(const [name, a, b] of [
-    ['실패를 삼킴', "catch(e){ if(!_itemGlbFailed.has(id)){ _itemGlbFailed.add(id); notifyError('E-CHAR-30', e); } }", 'catch(e){}'],
-    ['실패마다 띄움', "if(!_itemGlbFailed.has(id)){ _itemGlbFailed.add(id); notifyError('E-CHAR-30', e); }", "notifyError('E-CHAR-30', e);"],
-    ['풀려도 한 번 표시를 안 풂', ' _itemGlbFailed.delete(id);}', '}'],
-    ['아이템마다가 아니라 하나로 묶음', ' _itemGlbFailed.delete(id);}', ' _itemGlbFailed.clear();}'],
+    ['실패를 삼킴', "catch(e){ glbFailOnce.fail('item:'+id, e); }", 'catch(e){}'],
+    ['풀려도 한 번 표시를 안 풂', " glbFailOnce.ok('item:'+id);}", '}'],
+    ['아이템마다가 아니라 하나로 묶음', "catch(e){ glbFailOnce.fail('item:'+id, e); }", "catch(e){ glbFailOnce.fail('item', e); }"],
+    ['열쇠가 런처와 다름', "catch(e){ glbFailOnce.fail('item:'+id, e); }", "catch(e){ glbFailOnce.fail('seat-item:'+id, e); }"],
   ]){ const m = SRC.replace(a, b); let bad; try{ bad = (await itemFailRows(m)).some(([ok]) => !ok); }catch(_){ bad = true; }
     chk(m !== SRC && bad, 'mutation test — 코드 아이템 GLB ' + name + ' → 빨강'); }
 })());

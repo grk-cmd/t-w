@@ -44,7 +44,7 @@ const setFaceMap = deps.setFaceMap;
 const slotSaveMod = deps.slotSaveMod;   // 읽는 함수
 const slots = deps.slots;
 const swapDeskVisual = deps.swapDeskVisual;
-const notifyError = deps.notifyError;   // (코드, 오류) — TwErrorCodes.notify
+const glbFailOnce = deps.glbFailOnce;   // E-CHAR-30 자산마다 한 번(shared/fail-once.js — 좌석과 같은 인스턴스 · 같은 열쇠)
 /* --- 런처 미리보기 렌더러 --- */
 let lRenderer=null,lScene=null,lCam=null,lChar=null,lBlinkOn=false,lHolder=null,lDeskMat=null,lScaleHint=1;
 let lCharBaseY=0;   // 런처 미리보기 캐릭터의 기준 y — 발바닥이 y=0에 오도록 실측 정렬한 값 (둥둥 애니의 중심)
@@ -148,11 +148,6 @@ function _lcThumbTake(){
   }catch(e){ try{ console.warn('[런처] 섬네일 찍기 실패', e); }catch(_){} }
   finally{ try{ lChar.group.position.y = y; }catch(_){} }
 }
-/* 미리보기 책상 · 아이템 GLB 를 못 풀면 자산마다 한 번 알린다 — 슬롯을 바꿀 때마다 다시 그려서, 그 자산이 풀릴 때까지는 또 띄우지 않는다.
-   열쇠는 자산(아이템 id · 책상 GLB 끝 글자)이라 같은 슬롯의 다른 자산이 풀려도 깨진 자산의 표시는 남는다 */
-const _lcGlbFailed = new Set();
-const _lcDeskKey = (glb)=>'desk:'+glb.length+':'+glb.slice(-64);
-const _lcGlbFail = (key, e)=>{ if(_lcGlbFailed.has(key)) return; _lcGlbFailed.add(key); notifyError('E-CHAR-30', e); };
 function setLauncherChar(def){_lcThumbJob=null;if(!lRenderer)return;if(lChar){lScene.remove(lChar.group);lChar=null;}
   if(lHolder){ allDeskItems().forEach(d=>{ if(lHolder.deskItems[d.id]) equipDeskItem(lHolder,d,false); });
     swapDeskVisual(lHolder.desk,null); }
@@ -209,8 +204,8 @@ function setLauncherChar(def){_lcThumbJob=null;if(!lRenderer)return;if(lChar){lS
       })();
     }
     (async()=>{
-      if(def.customItems){ for(const id in def.customItems){ if(!customItems()[id]){ const c=def.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); registerCustomItem(id,c.name,c.glb,sc,'',animations); _lcGlbFailed.delete('item:'+id);}catch(e){ _lcGlbFail('item:'+id, e); } } } }
-      if(def.deskGlb&&lHolder){ try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(def.deskGlb)); lHolder.desk.userData.deskScale=def.deskScale||1; swapDeskVisual(lHolder.desk,sc); setDeskScale(lHolder.desk, def.deskScale||1, def.deskLenX||1); if(def.deskColor)applyDeskColorToCustom(lHolder.desk,def.deskColor); _lcGlbFailed.delete(_lcDeskKey(def.deskGlb));}catch(e){ _lcGlbFail(_lcDeskKey(def.deskGlb), e); } }
+      if(def.customItems){ for(const id in def.customItems){ if(!customItems()[id]){ const c=def.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); registerCustomItem(id,c.name,c.glb,sc,'',animations); glbFailOnce.ok('item:'+id);}catch(e){ glbFailOnce.fail('item:'+id, e); } } } }
+      if(def.deskGlb&&lHolder){ try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(def.deskGlb)); lHolder.desk.userData.deskScale=def.deskScale||1; swapDeskVisual(lHolder.desk,sc); setDeskScale(lHolder.desk, def.deskScale||1, def.deskLenX||1); if(def.deskColor)applyDeskColorToCustom(lHolder.desk,def.deskColor); glbFailOnce.ok(glbFailOnce.glbKey(def.deskGlb));}catch(e){ glbFailOnce.fail(glbFailOnce.glbKey(def.deskGlb), e); } }
       if(lHolder) clearHolderDeskItems(lHolder);
       if(def.deskItems&&lHolder) applyDeskItemsTo(lHolder,def.deskItems);
     })();
