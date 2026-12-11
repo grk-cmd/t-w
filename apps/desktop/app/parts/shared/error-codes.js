@@ -125,6 +125,7 @@ const CODES = {
   'E-CHAR-26': { msg: '카탈로그(파츠 · 책상 · 아이템)를 받지 못했어요. 목록이 비어 보일 수 있어요', where: 'character/catalog-api.js — 서버 한 벌 GET /v2/catalog 받기 실패(닿지 못함 · 길 없음 · 모양이 다름 — Firebase 로 물러나지 않음 · 다음 알림 · 연결 복구 때 다시 받음)' },
   'E-CHAR-19': { msg: '입을 수 없는 물건이 있어 저장하지 못했어요. 그 파츠를 벗어 주세요', where: 'character/closet.js — 서버 착용 검사에 걸림 (AVATAR_ITEM_NOT_USABLE)' },
   'E-CHAR-27': { msg: '서버가 이 캐릭터 모양을 받지 않아 저장하지 못했어요. 계속되면 제보해 주세요', where: 'character/closet.js — 서버 def 검사에 걸림 (AVATAR_DEF_INVALID — 서버가 걸린 칸을 items 로 주면 오류 기록(tw-error.log)에 · 이어지는 같은 실패는 한 번만)' },
+  'E-CHAR-28': { msg: '캐릭터 그림을 내 저장 공간으로 옮기지 못해 저장하지 못했어요. 인터넷을 확인해 주세요', where: 'character/closet.js — 저장 직전 def 안의 남의 경로(users/{다른 코드}/) 그림 · GLB 를 내 경로로 다시 올리지 못함 (slot-codec.js _ownDefUrls PIC_REHOST — 받기 · 올리기 실패 · 받을 수 없는 주소 · 이어지는 같은 실패는 한 번만)' },
   'E-MH-04': { msg: '일정을 불러오지 못했어요. 인터넷 연결을 확인하고 안내 글자를 눌러 다시 시도해 주세요', where: 'myhome/scheduler.js — 달력 · 기념일 · D-day · 오늘 일정 · 친구 태그 알림 받기 실패(이어지는 동안 한 번만)' },
   'E-MH-05': { msg: '카드 그림을 올리지 못해 저장하지 않았어요. 다시 눌러 주세요', where: 'myhome/scheduler.js — 기념일 카드 그림 올리기 실패 · 서버가 그림 주소를 거절(IMAGE_UPLOAD · SCHEDULE_INVALID_IMAGE_URL)' },
   'E-MH-06': { msg: '친구만 태그할 수 있어요. 친구 목록을 확인해 주세요', where: 'myhome/scheduler.js — 일정 · 기념일 저장의 그 밖의 태그 거절(SCHEDULE_TAG_SELF 등 — 아무것도 저장되지 않음). 친구가 아닌 사람 태그(SCHEDULE_TAG_NOT_FRIEND)는 번호 없이 안내 토스트' },

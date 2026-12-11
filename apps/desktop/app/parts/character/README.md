@@ -418,7 +418,11 @@
 ## slot-codec.js — 🧬 캐릭터 한 칸 ↔ 서버 def
 
 - **책임**: 화면의 저장 모양(그림 dataURL · GLB base64)을 서버 def(그림 · GLB 는 우리 Storage 주소)로, 그 반대로 바꾼다. 올리는 이름은 «종류_내용해시» 라 같은 그림은 한 번만 올라가고 올린 주소는 이 PC 올리기 캐시(`tw.slotGlbUrls`)에 기억한다 — 맞추기 사본이 아니라 중복 올리기 막이다.
-- **내놓는 것**: `_slotToServerObj`(하나라도 못 올리면 null) · `_slotFromServerObj`(얼굴 · 감은눈이 없으면 던짐) · GLB 캐시 읽기 · 쓰기 · `SLOT_JSON_MAX`(150000자). 검사: `checks/sim-slot-codec.js`.
+- **deps**: `glbUploadCache` · `_quickHash` · `_storageFaceUrlOne` · `slotToObj` · `uploadGlb` · `storageBucket()`(이 앱 버킷) · `diagNote`.
+- **내놓는 것**: `_slotToServerObj`(하나라도 못 올리면 null · 남의 경로 그림을 못 옮기면 `PIC_REHOST` 로 던짐) · `_ownDefUrls` · `_slotFromServerObj`(얼굴 · 감은눈이 없으면 던짐) · GLB 캐시 읽기 · 쓰기 · `SLOT_JSON_MAX`(150000자) · 순수 `TwSlotCodec.userFileOf` · `refOf` · `foreignRefs`. 검사: `checks/sim-slot-codec.js`.
+- **내 경로만 보낸다**: 서버는 def 안의 Storage 주소를 `users/{내 코드}/` 만 받는다(`AVATAR_DEF_INVALID` · `NOT_OWN_PATH`). 불러온 캐릭터 코드 · 예전 코드의 귀 그림 · 파츠 그림(`pic`) · 얼굴 · 섬네일 · GLB 주소가 남의 경로면 `_ownDefUrls` 가 저장 직전에 받아서 내 경로(«머리_내용해시» — 처음 올리던 이름 규칙)로 다시 올리고 주소를 바꾼 사본을 보낸다. 받는 곳은 이 앱 버킷의 다운로드 주소(`alt=media`)뿐이고, 그 밖의 `users/` 주소 · 올리기 실패는 던진다(옷장이 `E-CHAR-28`). 남의 그림을 지우거나 빼고 보내지 않는다.
+  - «원본 주소 → 새 주소» 는 올리기 캐시(`src:원본해시`)에 둔다 — 화면 칸은 원본 주소를 그대로 들고 있어 저장마다 다시 만나기 때문. 캐시 값도 지금 내 경로일 때만 쓴다(코드가 바뀐 계정).
+  - 우리 Storage 의 `users/` 파일이 아닌 주소(다른 호스트 · `assets/`)는 판단 대상이 아니다 — 손대지 않는다.
 
 ## slot-save.js — 💾 슬롯 저장 · 받아 앉히기
 

@@ -134,6 +134,7 @@
 | `E-CHAR-25` | 저장한 아이템 일부를 불러오지 못했어요 | `app.js loadSavedItemsIntoSession` — 확인 뒤 계정 몫 아이템 GLB 등록 실패(깨진 것만 빠지고 나머지는 등록) |
 | `E-CHAR-26` | 카탈로그(파츠 · 책상 · 아이템)를 받지 못했어요. 목록이 비어 보일 수 있어요 | `character/catalog-api.js` — 서버 한 벌 `GET /v2/catalog` 받기 실패(닿지 못함 · 길 없음 · 모양이 다름 — Firebase 로 물러나지 않음 · 다음 알림 · 연결 복구 때 다시 받음) |
 | `E-CHAR-27` | 서버가 이 캐릭터 모양을 받지 않아 저장하지 못했어요. 계속되면 제보해 주세요 | `character/closet.js` — 서버 def 검사에 걸림(`AVATAR_DEF_INVALID`) · 서버가 걸린 칸을 `items` 로 주면 오류 기록(tw-error.log)에 · 이어지는 같은 실패는 한 번만 · 혼자 다시 보내지 않음 |
+| `E-CHAR-28` | 캐릭터 그림을 내 저장 공간으로 옮기지 못해 저장하지 못했어요. 인터넷을 확인해 주세요 | `character/closet.js` — 저장 직전 def 안의 남의 경로(`users/{다른 코드}/` — 불러온 캐릭터 코드 · 예전 코드) 그림 · GLB 를 내 경로로 다시 올리지 못함(`slot-codec.js` `_ownDefUrls` · `PIC_REHOST` — 받기 · 올리기 실패 · 이 앱 버킷의 받기 주소가 아님) · 이어지는 같은 실패는 한 번만 · 남의 그림을 빼고 보내지 않음 |
 | `E-PL-01` | 플레이리스트를 저장하지 못했어요. 고치거나 창을 다시 열면 다시 올려요 | `status/playlist.js` — 내 목록 서버 저장 실패(`_plPublishNow` · `saveMine` failed — 이어지는 동안 한 번만 알림 · 혼자 다시 올리지 않음 — 다음 고침 · 창 열기 · 끌 때 · 로그아웃 때 한 번) |
 | `E-PL-02` | 파도타기는 인터넷 연결이 필요해요 | `status/playlist.js` — 🌊 파도타기 무작위 · 친구 지목에서 목록을 못 불러옴(`_plPeek` · `_plPeekFriend` — `fetchRandom` · `fetchOf` 던짐) |
 | `E-PL-03` | 명함을 못 받았어요. 이름 · 사진이 비어 보일 수 있어요 | `status/playlist.js` — 명함(`fetchPlaylistCard` · 서버 사본) 받기 실패(내 명함 첫 읽기 · 파도타기로 건너간 순간 — Firebase 로 물러나지 않음) |

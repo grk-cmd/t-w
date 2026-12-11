@@ -4113,7 +4113,7 @@ const slotCodecMod = TwSlotCodec.createSlotCodec({
   _quickHash: (...a)=>roomSyncMod._quickHash(...a),
   _storageFaceUrlOne: (...a)=>roomSyncMod._storageFaceUrlOne(...a),
   slotToObj: (...a)=>slotSaveMod.slotToObj(...a),
-  uploadGlb: (...a)=>firebaseAPI.uploadSlotGlb(...a),   // 개인 GLB 는 아직 Storage 직접 올리기 — 주소만 서버 def 에 실린다
+  uploadGlb: (...a)=>firebaseAPI.uploadSlotGlb(...a), storageBucket: ()=>firebaseAPI.storageBucket(), diagNote: (...a)=>{ if(window.companion && companion.diagNote) companion.diagNote(...a); },   // 개인 GLB 는 아직 Storage 직접 올리기 — 주소만 서버 def 에 실린다
 });
 const closetApiMod = TwClosetApi.createClosetApi({
   authed: TwApi.authed,
