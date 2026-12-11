@@ -12,6 +12,7 @@
    맨 앞 칸 userLocal 은 «이 계정이 이 PC 에서 고른 것» 을 계정 칸에서 읽어 채운다(user-local.js) — 모듈이 만들 때 읽던 값이라 다른 기능보다 먼저.
    기능 모듈은 «만들기» 와 «시작» 을 나눠 내놓는다. 만들 때 요청 · 구독 · 타이머 · 계정 칸 읽기를 하지 않고, 시작은 여기서만 부른다.
    ★ 이 모듈이 로그인 세션(shared/session.js)을 만들어 들고 있다(getSession) — 계정 칸 열기는 세션이 하고, 시작 함수는 세 번째 인자로 받는다. 받아 쓰는 기능: focusLevel(startFocus — onReset).
+     내 Storage 폴더(storageFolder() — 세션 me 의 storageFolder · 모르면 null)도 여기서 읽는다 — 그림 올리기가 쓴다.
    ★ 시작 함수는 한 번만 부른다 — begin 을 두 번 부르면 두 번째는 아무것도 안 하고 false(콘솔 경고).
    ★ 로그아웃 차례(멈추기 → 올리기 → 지우기 → 다시 켜기)는 account.js 에 한 곳으로 있다 — 이 모듈은 건드리지 않는다.
    🩺 진단(note — `[app-boot]` 한 줄 · 200자 안): 시작 들어옴 · 건너뛴 까닭 · 계정 칸 열기 결과(PC 코드 있음/없음 · 서버 코드와 같음/다름 — 코드 값은 적지 않는다 · 코드 쓰기 실패는 app.js _setMyUserId 가 `[계정]` 줄로 따로 적는다) ·
@@ -195,9 +196,16 @@ const of = (phase) => STEPS.filter((s) => s[1] === phase).map((s) => s[0]);
     run(name);
   }
 
+  /* 🗂 내 Storage 폴더 — 이번 로그인 세션의 me.storageFolder(서버 GET /v2/me). 그림 올리기(firebase-init · shared/own-image.js)가 부를 때마다 읽는다 — 따로 적어 두지 않는다.
+     세션이 없거나 끝났거나 서버가 안 줬으면 null(모름) — 사용자 코드로 대신하지 않는다(주소에 계정 코드가 드러나지 않게). */
+  function storageFolder(){
+    if(!session || !session.alive()) return null;
+    return session.me.storageFolder || null;
+  }
+
   twNav.on(twNav.NAV.ACCOUNT_ENTERED, begin);
 
-  return { begin, open, getSession: () => session };
+  return { begin, open, getSession: () => session, storageFolder };
 }
 
 window.TwAppBoot = { STEPS, PHASE, LATER_GAP_MS, PAINT_WAIT_MAX_MS, CONNECTING_TOAST_MS, CONNECTING_TEXT, createAppBoot };

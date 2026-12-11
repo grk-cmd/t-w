@@ -59,33 +59,31 @@ const save = () => {
   await step('로그인된 책상', async () => { await wait(15000); await shot('04-desk'); });
   // 얼굴(PNG) · GLB 를 앱의 Storage 길(window.firebaseAPI)로 올리고, 받은 주소를 앱 화면에서 다시 내려받는다(CSP img-src · connect-src 까지)
   await step('얼굴 올리기 · 받기', async () => {
-    const r = await w.evaluate(async (host) => {
-      const me = await (await fetch(`https://${host}/v2/me`, { headers: { Authorization: 'Bearer ' + await window.firebaseAPI.getIdToken() } })).json();
+    const r = await w.evaluate(async () => {
       const c = document.createElement('canvas');
       c.width = c.height = 64;
       const g = c.getContext('2d');
       g.fillStyle = '#f80';
       g.fillRect(0, 0, 64, 64);
-      const up = await window.firebaseAPI.uploadRoomFace(me.data.userCode, 'e2e' + Date.now(), c.toDataURL('image/png'));
+      const up = await window.firebaseAPI.uploadRoomFace('e2e' + Date.now(), c.toDataURL('image/png'));
       if(!up.ok) return { up };
       const size = await new Promise((res) => { const im = new Image(); im.onload = () => res(im.naturalWidth); im.onerror = () => res(-1); im.src = up.url; });
       return { up, size };
-    }, API_HOST);
+    });
     steps.push('     ' + JSON.stringify(r).slice(0, 200));
     if(!r.up.ok || r.size !== 64) throw new Error('얼굴 왕복 실패');
   });
   await step('GLB 올리기 · 받기', async () => {
-    const r = await w.evaluate(async (host) => {
-      const me = await (await fetch(`https://${host}/v2/me`, { headers: { Authorization: 'Bearer ' + await window.firebaseAPI.getIdToken() } })).json();
+    const r = await w.evaluate(async () => {
       // glTF 머리(glTF · 판 2 · 길이 64) 뒤에 알아볼 수 있는 바이트를 채운다
       const bytes = new Uint8Array(64);
       bytes.set([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 64, 0, 0, 0]);
       for(let i = 12; i < 64; i++) bytes[i] = i;
-      const up = await window.firebaseAPI.uploadSlotGlb(me.data.userCode, 'e2e' + Date.now(), btoa(String.fromCharCode(...bytes)));
+      const up = await window.firebaseAPI.uploadSlotGlb('e2e' + Date.now(), btoa(String.fromCharCode(...bytes)));
       if(!up.ok) return { up };
       const got = new Uint8Array(await (await fetch(up.url)).arrayBuffer());
       return { up, same: got.length === 64 && got.every((v, i) => v === bytes[i]) };
-    }, API_HOST);
+    });
     steps.push('     ' + JSON.stringify(r).slice(0, 200));
     if(!r.up.ok || !r.same) throw new Error('GLB 왕복 실패');
   });

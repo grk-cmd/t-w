@@ -73,7 +73,7 @@ say('── 1. 자리비움 그림');
   chk(/function startAwayPic\(me\)/.test(CODE) && /_awaySetLocal\(srv\)/.test(strip(grabFn('startAwayPic'))), '부팅 때 서버 값이 기준(관리자가 내리면 로컬도 비움)');
   if(FI){
     const up = strip(grabFn('uploadAwayImg', FI.replace(/async uploadAwayImg\(/, 'function uploadAwayImg(')));
-    chk(/away\/\$\{userId\}\/away_\$\{Date\.now\(\)\}\.webp/.test(up) && !/_uploadDataUrlIfNeeded/.test(up), 'Storage away/{uid}/away_{시각}.webp · dataURL 폴백 없음');
+    chk(/away\/\$\{folder\}\/away_\$\{Date\.now\(\)\}\.webp/.test(up) && !/_uploadDataUrlIfNeeded/.test(up), 'Storage away/{내 Storage 폴더}/away_{시각}.webp · dataURL 폴백 없음(폴더를 모를 때는 sim-own-image 3절이 돌려 본다)');
   }else{ huh++; say('  ? firebase-init.js 없음 — 통로 검사못함'); }
 }
 

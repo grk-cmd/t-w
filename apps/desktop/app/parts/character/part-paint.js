@@ -1011,7 +1011,6 @@ async function uploadPartPic(dataUrl){
   try{
     if(!dataUrl || !/^data:/.test(dataUrl)) return null;
     if(!window.firebaseAPI || !firebaseAPI.uploadRoomFace) return null;
-    const uid = getMyUserId(); if(!uid) return null;
     /* ⚠️ [2026-09-18] 예전엔 여기서 `tw.roomFaceUrls` 를 **직접** 읽고, 넘치면
        `st = { [ck]: r.url }` 로 **방금 것 하나만 남기고 전부 버렸다.** 같은 저장 키를 얼굴이
        함께 쓰므로 파츠 그림 한 장이 얼굴 URL 을 통째로 날리는 길이었고, 해시가 바뀐 전환기에는
@@ -1019,7 +1018,7 @@ async function uploadPartPic(dataUrl){
     const st = _roomFaceCacheLoad();
     const h = _quickHash(dataUrl), ck = 'pic:' + h;
     if(st[ck]) return st[ck];
-    const r = await firebaseAPI.uploadRoomFace(uid, 'pic_' + h, dataUrl);
+    const r = await firebaseAPI.uploadRoomFace('pic_' + h, dataUrl);
     if(!r || !r.ok) return null;
     st[ck] = r.url;
     _roomFaceCacheSave(st);

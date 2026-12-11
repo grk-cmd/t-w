@@ -2,7 +2,8 @@
    실행:  node checks/run.js sim-app-boot
    ★ 왜 이 검사가 있는가 — 기능마다 «계정 확인 전 · 실패 · 나중에 확인» 을 버티는 장치가 서른 개 생겼고, 검토 때마다 다른 갈래로 같은 구멍이 나왔다.
      시작을 «들어간 뒤» 한 곳으로 모았으니 그 한 곳을 실제로 돌려 본다(가짜 세션 시계 위에서).
-   ・1절: 만들기만 하면 아무것도 안 부른다 · 차례 표(이름 · 때) 그대로 · 내놓는 것 begin · open · getSession
+   ・1절: 만들기만 하면 아무것도 안 부른다 · 차례 표(이름 · 때) 그대로 · 내놓는 것 begin · open · getSession · storageFolder
+   ・1-2절: 🗂 storageFolder() — 세션 me 의 storageFolder · 들어가기 전 · 서버가 안 줌 · 세션이 끝남은 null(사용자 코드로 대신하지 않는다)
    ・2절: 들어감 — 옮기기 → 계정 칸 → 업데이트 확인 통과 → 등록 → FIRST(첫 화면 읽기) → realtime → READY → 첫 화면 뒤 LATER(사이를 두고) · OPEN 은 열 때만
    ・3절: 업데이트 확인을 통과 못 하면(강제) 등록 · 읽기 · realtime · 기능 0 · 등록 [취소] · 계정 칸 못 엶 · 빈 me
    ・4절: 두 번 부르면 무시 · 한 칸이 던져도 다음 칸 · 표와 starts 가 어긋나면 던짐
@@ -94,8 +95,21 @@ async function judge(src) {
   let b = build(src);
   t(!b.err && b.boot && b.ev.length === 0, '만들기만 하면 아무것도 안 부른다(옛 값 옮기기 · realtime · 시작 0)' + (b.err ? ' — ' + b.err.message : ''));
   t(b.win.TwAppBoot && JSON.stringify(b.win.TwAppBoot.STEPS) === JSON.stringify(TABLE), '차례 표 — ' + ORDER.length + '칸 · 첫 화면 ' + FIRST.length + ' · 바로 ' + READY.length + ' · 첫 화면 뒤 ' + LATER.length + ' · 열 때 ' + OPEN.length);
-  t(b.boot && Object.keys(b.boot).join() === 'begin,open,getSession' && Object.keys(b.navFns).join() === 'accountEntered', '내놓는 것은 begin · open · getSession · «계정에 들어감» 알림에 건다');
+  t(b.boot && Object.keys(b.boot).join() === 'begin,open,getSession,storageFolder' && Object.keys(b.navFns).join() === 'accountEntered', '내놓는 것은 begin · open · getSession · storageFolder · «계정에 들어감» 알림에 건다');
   t(b.boot && b.boot.getSession() === null && b.made.length === 0, '  들어가기 전에는 세션이 없다');
+  /* 1-2 */
+  t(b.boot && b.boot.storageFolder() === null, '🗂 들어가기 전에는 Storage 폴더를 모른다(null)');
+  {
+    const F = 'k3v9q2m7x1z8c4b6n0p5';
+    const bf = build(src);
+    await quiet(async () => bf.notify(Object.assign({}, ME, { storageFolder: F })));
+    t(bf.boot.storageFolder() === F, '  들어가면 세션 me 의 storageFolder(서버 GET /v2/me)');
+    bf.made[0].dispose();
+    t(bf.boot.storageFolder() === null, '  세션이 끝나면 null — 앞 계정 폴더로 올리지 않는다');
+    const bn = build(src);
+    await quiet(async () => bn.notify(Object.assign({}, ME, { storageFolder: null })));
+    t(bn.boot.storageFolder() === null && bn.boot.getSession() !== null, '  서버가 안 줬으면 null — 사용자 코드(' + ME.userCode + ')로 대신하지 않는다');
+  }
   /* 2 */
   b = build(src);
   const r1 = await quiet(async () => b.notify(ME));
@@ -274,6 +288,9 @@ async function judge(src) {
     ['계정이 없는 me 로도 시작', (m) => m.replace("if(!me || !me.userCode){ diag('시작 건너뜀 — 계정 없음'); return false; }", '')],
     ['취소해도 그대로 시작', (m) => m.replace("    if(reg === 'canceled'){", "    if(reg === 'never'){")],
     ['실패면 로그인 화면으로 보냄', (m) => m.replace("    if(reg === 'canceled'){", "    if(reg !== 'ok'){")],
+    ['폴더를 모를 때 사용자 코드로 대신함', (m) => m.replace('    return session.me.storageFolder || null;', '    return session.me.storageFolder || session.me.userCode;')],
+    ['끝난 세션의 폴더를 씀', (m) => m.replace('    if(!session || !session.alive()) return null;\n    return session.me.storageFolder', '    if(!session) return null;\n    return session.me.storageFolder')],
+    ['폴더를 처음 값으로 적어 둠', (m) => m.replace('    if(!session || !session.alive()) return null;\n    return session.me.storageFolder || null;', "    return 'k3v9q2m7x1z8c4b6n0p5';")],
   ];
   for (const [name, fm] of breaks) {
     const m2 = fm(MOD);
