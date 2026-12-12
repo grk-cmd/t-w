@@ -34,6 +34,7 @@ const _positionInputBelowChar = deps.positionInputBelowChar;
 const _inboxUnreadCount = deps.inboxUnreadCount;
 const _refreshFriendTabBadge = deps.refreshFriendTabBadge;
 const roomInvite = deps.roomInvite;             // 🙋 마지막 방 초대 한 줄(room/invite-notice.js) — { get() · isNew(seenTs) · subscribe(fn) }
+const schedSpan = TwScheduleSpan;               // 📅 기간 일정 셈 · 달력 바 나누기(schedule-span.js — 순수 함수)
 
 /* ═══════════════════════ 📅 스케줄러 ═══════════════════════
    좌: 월별 달력 (일정 등록/삭제, 일정별 공개 여부, 친구 태그)
@@ -54,7 +55,9 @@ let _gen = 0;                       // reset 마다 오른다 — 앞 계정의 
 let _schedTagTarget = 'sched';      // 지금 태그 팝업이 누구를 위한 것인지: 'sched'(일정) | 'dday'
 let _schedYM        = null;   // 지금 보고 있는 달 'YYYY-MM'
 let _schedSelDD     = null;   // 선택한 날짜 'DD'
-let _schedMonthData = {};     // { DD: { id: {text, public, ts, version, date} } }
+let _schedMonthData = {};     // { DD: { id: {text, public, ts, version, date, endDate} } } — 기간 일정은 걸친 날마다 같은 칸
+let _schedEndSel    = '';     // 📅 «~ 끝나는 날» 칸에 고른 날 'YYYY-MM-DD'(비면 하루 일정)
+let _schedDrag      = null;   // 📅 달력에서 끌어 고른 기간 { a, b }(시작 · 지금 날 'YYYY-MM-DD') — 끌기가 끝나도 일정을 더하거나 풀 때까지 남는다
 let _monthState     = LOAD.IDLE;   // 지금 보는 달(내 것 또는 친구 것)을 받은 상태
 let _monthSeq       = 0;      // 달을 받을 때마다 오른다 — 늦게 온 앞 달 · 앞 사람 답은 버린다
 let _schedDdays     = {};     // { id: {kind, text, date, public, notify, base1, bgColor, bgImg, order, ts} } — 내 보드(서버 값)
@@ -111,13 +114,8 @@ function _todayYMD(){ const t=_todayParts(); return `${t.y}-${_pad2(t.m)}-${_pad
 function _localYMD(ts){ const d=new Date(ts); return `${d.getFullYear()}-${_pad2(d.getMonth()+1)}-${_pad2(d.getDate())}`; }   // 이 기기 시간대의 날짜(_todayYMD 와 같은 셈)
 function _ymOf(y,m){ return `${y}-${_pad2(m)}`; }
 
-/* 날짜 문자열 두 개의 일수 차이 (b - a). 시간대 영향을 없애려고 UTC 기준으로 계산 */
-function _daysBetween(aYMD, bYMD){
-  const [ay,am,ad] = aYMD.split('-').map(Number);
-  const [by,bm,bd] = bYMD.split('-').map(Number);
-  const a = Date.UTC(ay, am-1, ad), b = Date.UTC(by, bm-1, bd);
-  return Math.round((b - a) / 86400000);
-}
+/* 날짜 문자열 두 개의 일수 차이 (b - a) — 기간 일정과 같은 한 벌(schedule-span.js · UTC) */
+const _daysBetween = schedSpan.diffDays;
 
 /* 보는 달 받기 — 달을 옮길 때마다 다시 받는다. 👀 관람 중이면 친구의 달력(서버가 공개한 일정만).
    quiet 는 서버가 «바뀌었다» 고 알려서 조용히 다시 받는 것 — 받는 동안 화면을 비우지 않고, 못 받아도 있던 값을 둔다. */
@@ -166,6 +164,26 @@ function renderSchedCalendar(){
   renderSchedDay();
 }
 
+/* 끌어 고른 기간 — 같은 날이면 null */
+function _schedDragRange(){
+  if(!_schedDrag) return null;
+  const r = schedSpan.rangeOf(_schedDrag.a, _schedDrag.b);
+  return r && r.endDate ? r : null;
+}
+/* 보는 달의 기간 일정 — 걸친 날마다 같은 칸이 있어 id 로 한 번만 */
+function _schedMonthSpans(){
+  const seen = {}, out = [];
+  for(const dd of Object.keys(_schedMonthData)){
+    for(const id of Object.keys(_schedMonthData[dd])){
+      const it = _schedMonthData[dd][id];
+      if(seen[id] || !schedSpan.isSpan(it)) continue;
+      seen[id] = true;
+      out.push({ id, date: it.date, endDate: it.endDate, text: it.text || '' });
+    }
+  }
+  return out;
+}
+
 function renderSchedGrid(){
   const grid = document.getElementById('mhSchedGrid');
   if(!grid || !_schedYM) return;
@@ -175,57 +193,99 @@ function renderSchedGrid(){
   const daysInMonth = new Date(y, m, 0).getDate();
   const today = _todayParts();
   const isThisMonth = (today.y===y && today.m===m);
+  const range = _schedDragRange();
 
   grid.innerHTML = '';
-  // 앞쪽 빈칸 + 날짜 + 뒤쪽 빈칸(6주 그리드로 높이 안정화)
+  // 앞쪽 빈칸 + 날짜 + 뒤쪽 빈칸. 칸마다 줄 · 열을 박는다 — 기간 바가 같은 줄의 칸들 위에 겹쳐 놓이게
   const totalCells = Math.ceil((startDow + daysInMonth) / 7) * 7;
   for(let i=0; i<totalCells; i++){
     const dnum = i - startDow + 1;
     const cell = document.createElement('div');
+    cell.style.gridRow = String(Math.floor(i / 7) + 1); cell.style.gridColumn = String(i % 7 + 1);
     if(dnum < 1 || dnum > daysInMonth){
       cell.className = 'mh-cell out';
       grid.appendChild(cell);
       continue;
     }
-    const dd = _pad2(dnum);
+    const dd = _pad2(dnum), ymd = `${_schedYM}-${dd}`;
     const dow = i % 7;
+    const inRange = !!range && ymd >= range.date && ymd <= range.endDate;
     cell.className = 'mh-cell' + (dow===0?' sun':'') + (dow===6?' sat':'')
       + (isThisMonth && dnum===today.d ? ' today' : '')
-      + (dd === _schedSelDD ? ' sel' : '');
+      + (inRange ? ' range' : (dd === _schedSelDD ? ' sel' : ''));
     const num = document.createElement('div');
     num.className = 'dnum'; num.textContent = String(dnum);
     cell.appendChild(num);
-    // 일정이 있으면 점 표시 (최대 3개)
-    const items = _schedMonthData[dd] ? Object.keys(_schedMonthData[dd]) : [];
-    if(items.length){
+    // 하루 일정만 점(최대 3개) — 기간 일정은 바로 그린다
+    const day = _schedMonthData[dd] || {};
+    const singles = Object.keys(day).filter(id => !schedSpan.isSpan(day[id]));
+    if(singles.length){
       const dots = document.createElement('div'); dots.className = 'dots';
-      for(let k=0; k<Math.min(items.length,3); k++){
+      for(let k=0; k<Math.min(singles.length,3); k++){
         const dot = document.createElement('div'); dot.className='dot'; dots.appendChild(dot);
       }
       cell.appendChild(dots);
     }
     cell.onclick = ()=>{ _schedSelDD = dd; renderSchedGrid(); renderSchedDay(); };
+    /* 끌어서 기간 고르기 — 누른 날에서 시작해 손을 뗀 날까지. 같은 날에서 떼면 그냥 누르기 */
+    cell.addEventListener('pointerdown', e=>{
+      if(viewingUserId() || e.button !== 0) return;
+      _schedDrag = { a: ymd, b: ymd }; _schedEndSel = '';
+    });
+    cell.addEventListener('pointerenter', e=>{
+      if(!_schedDrag || !(e.buttons & 1) || _schedDrag.b === ymd) return;
+      _schedDrag.b = ymd; _schedSelDD = _schedDrag.a.slice(8, 10);
+      renderSchedGrid(); renderSchedDay();
+    });
     // ⏳ 우클릭 → 이 날짜로 D-day 추가 (날짜가 이미 정해진 상태로 편집창이 열림)
     cell.addEventListener('contextmenu', e=>{
       e.preventDefault();
       if(viewingUserId()) return;   // 👀 관람: 추가 불가
+      _schedDrag = null;
       _schedSelDD = dd; renderSchedGrid(); renderSchedDay();
-      _ddayOpenEdit(null, 'dday', `${y}-${_pad2(m)}-${dd}`);
+      _ddayOpenEdit(null, 'dday', ymd);
     });
-    cell.title = viewingUserId() ? '클릭: 일정 보기' : '클릭: 일정 보기 · 우클릭: 이 날짜로 D-day 추가';
+    cell.title = viewingUserId() ? '클릭: 일정 보기' : '클릭: 일정 보기 · 끌기: 기간 고르기 · 우클릭: 이 날짜로 D-day 추가';
     grid.appendChild(cell);
+  }
+  _schedDrawBars(grid, startDow, daysInMonth, totalCells / 7);
+}
+/* 📅 기간 바 — 주 줄마다 두 줄까지 · 넘치면 날짜 칸 아래에 «+n». 누르기는 칸이 받는다(바는 pointer-events 없음) */
+function _schedDrawBars(grid, startDow, daysInMonth, weeks){
+  const spans = _schedMonthSpans();
+  if(!spans.length) return;
+  const monthFirst = `${_schedYM}-01`, monthLast = `${_schedYM}-${_pad2(daysInMonth)}`;
+  for(let w=0; w<weeks; w++){
+    const weekStart = schedSpan.addDays(monthFirst, w * 7 - startDow);
+    const from = weekStart < monthFirst ? monthFirst : weekStart;
+    const weekEnd = schedSpan.addDays(weekStart, 6), to = weekEnd > monthLast ? monthLast : weekEnd;
+    const { bars, more } = schedSpan.weekBars(spans, weekStart, from, to);
+    for(const b of bars){
+      const el = document.createElement('div');
+      el.className = `mh-sbar c${b.color} r${b.row}` + (b.cutL ? ' cut-l' : '') + (b.cutR ? ' cut-r' : '');
+      el.style.gridRow = String(w + 1); el.style.gridColumn = `${b.c0 + 1} / ${b.c1 + 2}`;
+      el.textContent = b.text; el.title = b.text;
+      grid.appendChild(el);
+    }
+    for(const c of Object.keys(more)){
+      const el = document.createElement('div');
+      el.className = 'mh-smore';
+      el.style.gridRow = String(w + 1); el.style.gridColumn = String(Number(c) + 1);
+      el.textContent = `+${more[c]}`;
+      grid.appendChild(el);
+    }
   }
 }
 
 /* 서버가 돌려준 새 일정을 보는 달 · 오늘 목록에 얹는다 */
 function _schedPutItem(item){
-  const dd = item.date.slice(8, 10);
-  if(item.date.slice(0, 7) === _schedYM && !viewingUserId()){
-    const day = (_schedMonthData[dd] = _schedMonthData[dd] || {});
-    day[item.id] = { text: item.text, public: item.public, ts: item.ts, version: item.version, date: item.date };
+  const days = (_schedYM && !viewingUserId()) ? schedSpan.daysIn(item, _schedYM) : [];
+  if(days.length){
+    for(const dd of days) (_schedMonthData[dd] = _schedMonthData[dd] || {})[item.id] = schedSpan.dayEntry(item);
     renderSchedGrid(); renderSchedDay();
   }
-  if(item.date === _todayYMD()){
+  const today = _todayYMD();
+  if(schedSpan.daysIn(item, today.slice(0, 7)).includes(today.slice(8, 10))){
     _bellTodayItems = _bellTodayItems.concat([{ id: item.id, text: item.text, ts: item.ts }]);
     refreshBellBadge();
   }
@@ -244,18 +304,43 @@ async function _schedDeleteItem(id){
     return;
   }
   if(gen !== _gen) return;
-  if(_schedMonthData[dd]){ delete _schedMonthData[dd][id]; if(!Object.keys(_schedMonthData[dd]).length) delete _schedMonthData[dd]; }
+  for(const d of Object.keys(_schedMonthData)){   // 기간 일정은 걸친 날마다 있다
+    if(!_schedMonthData[d][id]) continue;
+    delete _schedMonthData[d][id];
+    if(!Object.keys(_schedMonthData[d]).length) delete _schedMonthData[d];
+  }
   _bellTodayItems = _bellTodayItems.filter(x => x.id !== id);
   renderSchedGrid(); renderSchedDay(); refreshBellBadge();
+}
+
+/* 📅 «~ 끝나는 날» 칸 · 기간 표시 — 달력에서 끌어 고른 기간이 있으면 칸 대신 그 기간을 보인다. 👀 관람 중엔 숨긴다 */
+function _schedRenderSpanOpts(){
+  const wrap = document.getElementById('mhSchedEndWrap'), endEl = document.getElementById('mhSchedEnd'), info = document.getElementById('mhSchedSpanInfo');
+  if(!wrap || !endEl || !info) return;
+  const range = _schedDragRange();
+  const start = _schedSelDD ? `${_schedYM}-${_schedSelDD}` : '';
+  wrap.style.display = (viewingUserId() || range || !start) ? 'none' : '';
+  if(start){ endEl.min = schedSpan.addDays(start, 1); }
+  if(_schedEndSel && !(start && schedSpan.isSpan({ date: start, endDate: _schedEndSel }))) _schedEndSel = '';   // 시작일을 바꿔 끝이 앞으로 오면 하루 일정으로
+  endEl.value = _schedEndSel;
+  const r = range || (_schedEndSel ? { date: start, endDate: _schedEndSel } : null);
+  info.textContent = '';
+  if(!r || viewingUserId()) return;
+  info.appendChild(document.createTextNode(`${schedSpan.diffDays(r.date, r.endDate) + 1}일 · `));
+  const off = document.createElement('span'); off.className = 'mh-sclear'; off.textContent = range ? '풀기' : '하루로';
+  off.onclick = ()=>{ _schedDrag = null; _schedEndSel = ''; renderSchedGrid(); renderSchedDay(); };
+  info.appendChild(off);
 }
 
 function renderSchedDay(){
   const titleEl = document.getElementById('mhSchedDayTitle');
   const listEl  = document.getElementById('mhSchedDayList');
   if(!titleEl || !listEl) return;
+  _schedRenderSpanOpts();   // 고른 날이 없어도 — 달을 옮기거나 계정을 놓은 뒤 앞 끝날 · 기간 표시가 남지 않게
   if(!_schedSelDD){ titleEl.textContent = '날짜를 선택하세요'; listEl.innerHTML=''; return; }
   const [y,m] = _schedYM.split('-').map(Number);
-  titleEl.textContent = `${m}월 ${Number(_schedSelDD)}일 일정`;
+  const range = _schedDragRange();
+  titleEl.textContent = range ? `${schedSpan.spanLabel(range, '')} 기간 일정 더하기 (${schedSpan.diffDays(range.date, range.endDate) + 1}일)` : `${m}월 ${Number(_schedSelDD)}일 일정`;
 
   const items = _schedMonthData[_schedSelDD] || {};
   const ids = Object.keys(items).sort((a,b)=> (items[a].ts||0) - (items[b].ts||0));
@@ -275,6 +360,8 @@ function renderSchedDay(){
     const row = document.createElement('div'); row.className='mh-si';
     const t = document.createElement('div'); t.className='t'; t.textContent = it.text||''; t.title = it.text||'';
     row.appendChild(t);
+    const sl = schedSpan.spanLabel(it, `${_schedYM}-${_schedSelDD}`);
+    if(sl){ const sp = document.createElement('span'); sp.className='span'; sp.textContent = sl; row.appendChild(sp); }
     if(it.public){ const p=document.createElement('span'); p.className='pub'; p.textContent='공개'; row.appendChild(p); }
     if(viewingUserId()){ listEl.appendChild(row); return; }   // 👀 관람: 삭제 × 없이 표시만
     const x = document.createElement('span'); x.className='x'; x.textContent='×'; x.title='삭제';
@@ -324,10 +411,10 @@ const ANNIV_VIEW_KEY = 'tw.annivView';
 /* 모르는 값 · 빈 값은 타일형 — 고른 적 없는 사람은 화면이 예전 그대로다. */
 function _annivViewOf(raw){ return raw === 'list' ? 'list' : 'tile'; }
 function _annivView(){
-  try{ return _annivViewOf(scheduleAccountStore.get(ANNIV_VIEW_KEY)); }catch(e){ return 'tile'; }
+  return _annivViewOf(scheduleAccountStore.get(ANNIV_VIEW_KEY));
 }
 function _setAnnivView(v){
-  try{ scheduleAccountStore.set(ANNIV_VIEW_KEY, _annivViewOf(v)); }catch(e){}
+  scheduleAccountStore.set(ANNIV_VIEW_KEY, _annivViewOf(v));
   renderAnnivCards();
 }
 function _syncAnnivViewBtns(view){
@@ -875,7 +962,7 @@ function _applyAnnivHeight(px){
     m += delta;
     if(m < 1){ m = 12; y--; } else if(m > 12){ m = 1; y++; }
     _schedYM = _ymOf(y,m);
-    _schedSelDD = null;
+    _schedSelDD = null; _schedDrag = null; _schedEndSel = '';
     _schedMonthData = {};
     loadMonth();
     renderSchedCalendar();
@@ -884,7 +971,7 @@ function _applyAnnivHeight(px){
   if(nextBtn) nextBtn.addEventListener('click', ()=>shiftMonth(1));
   if(todayBtn) todayBtn.addEventListener('click', ()=>{
     const t=_todayParts();
-    _schedYM = _ymOf(t.y, t.m); _schedSelDD = _pad2(t.d);
+    _schedYM = _ymOf(t.y, t.m); _schedSelDD = _pad2(t.d); _schedDrag = null; _schedEndSel = '';
     _schedMonthData = {};
     loadMonth();
     renderSchedCalendar();
@@ -953,11 +1040,14 @@ function _applyAnnivHeight(px){
     if(!text) return;
     if(_monthState !== LOAD.READY){ toast(LOCK_TEXT); return; }   // 받기 전에는 고치지 못하게 잠근다
     const isPublic = !!(pubChk && pubChk.checked);
-    const date = `${_schedYM}-${_schedSelDD}`, tags = _schedTagSel.slice(), gen = _gen;
+    const range = _schedDragRange();
+    const date = range ? range.date : `${_schedYM}-${_schedSelDD}`;
+    const endDate = range ? range.endDate : (schedSpan.isSpan({ date, endDate: _schedEndSel }) ? _schedEndSel : null);
+    const tags = _schedTagSel.slice(), gen = _gen;
     _schedAdding = true;
     let item;
     try{
-      item = await scheduleApi.createItem(getMyUserId(), { date, text, public: isPublic, tagFriends: tags });
+      item = await scheduleApi.createItem(getMyUserId(), { date, endDate, text, public: isPublic, tagFriends: tags });
     }catch(e){
       _schedAdding = false;
       if(gen === _gen) _writeFail(e);   // 입력칸 · 태그는 그대로 둔다 — 다시 누르면 된다
@@ -965,12 +1055,22 @@ function _applyAnnivHeight(px){
     }
     _schedAdding = false;
     if(gen !== _gen) return;
+    _schedDrag = null; _schedEndSel = '';
     _schedPutItem(item);
     toast(tags.length ? `일정을 추가하고 친구 ${tags.length}명에게 알렸어요` : '일정을 추가했어요');
     if(input && input.value.trim() === text) input.value = '';
     _schedTagSel = []; refreshTagInfo();
   };
   if(addBtn) addBtn.addEventListener('click', doAddSched);
+  /* 📅 기간 — «~ 끝나는 날» 칸 · 달력에서 끌기가 끝남 */
+  const endEl = document.getElementById('mhSchedEnd');
+  if(endEl) endEl.addEventListener('change', ()=>{ _schedEndSel = endEl.value || ''; _schedDrag = null; renderSchedDay(); });
+  document.addEventListener('pointerup', ()=>{
+    if(!_schedDrag) return;
+    if(_schedDrag.a === _schedDrag.b){ _schedDrag = null; return; }   // 같은 날에서 뗐다 — 그냥 누르기(칸 onclick 이 고른다)
+    renderSchedGrid(); renderSchedDay();
+    if(input) input.focus();
+  });
   if(input) input.addEventListener('keydown', e=>{ if(e.key==='Enter') doAddSched(); });
 
   // ── 📌 D-day 편집 모달 ──
@@ -1533,7 +1633,7 @@ async function loadVisit(friendId){
   renderDdays();
 }
 /* 구경 중 다시 받던 것을 멈춘다 — 늦게 오는 답은 _visitSeq · _visitRound 가 버린다 */
-function _visitStop(){ _visitSeq++; _visitRound++; _visitRefreshing = false; _visitAgain = false; _visitFriend = null; }
+function _visitStop(){ _visitSeq++; _visitRound++; _visitRefreshing = false; _visitAgain = false; _visitFriend = null; _schedDrag = null; _schedEndSel = ''; }   // 내 달력에서 고른 기간은 구경 달력에 남기지 않는다
 
 /* 구경 중인 친구의 달력(보는 달) · 보드를 조용히 다시 받는다 — 사용자가 연 받기가 아니라서 실패해도 번호 없이 지금 화면을 둔다.
    받는 중에 또 오면 끝난 뒤 한 번만 더 받는다(받는 중 값이 알림보다 먼저일 수 있어서). */
@@ -1580,7 +1680,7 @@ function reset(){
   _schedDdays = {}; _boardState = LOAD.IDLE;
   _schedDdaysVisit = null; _visitBoardState = LOAD.IDLE;
   _bellNotices = {}; _bellTodayItems = [];
-  _schedTagSel = []; _loadFailing = false; _schedAdding = false;
+  _schedTagSel = []; _loadFailing = false; _schedAdding = false; _schedDrag = null; _schedEndSel = '';
   _syncPublicLock(document.getElementById('mhSchedPublic'), document.getElementById('mhSchedPublicHint'), 0);   // 앞 계정에서 태그하다 만 공개 잠금을 푼다
   scheduleApi.reset();
   const grid = document.getElementById('mhSchedGrid');

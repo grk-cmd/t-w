@@ -50,6 +50,7 @@ const redoF = deps.redoF;
 const reopenAnimalFromCreator = deps.reopenAnimalFromCreator;
 const slots = deps.slots;
 const toast = deps.toast;   // 함수
+const notifyError = deps.notifyError;   // (코드, 오류) — TwErrorCodes.notify
 /* 생성기 여는 입구 — 동물 생성기 · 종족 선택창 · 친구 추가 · 런처가 부르고, 동물이면 동물 생성기로 되돌리는 연결 자리라 app.js 에 둔다
    (creator-flow.js 로 옮기면 animal.js ↔ 생성기 모듈 순환이 생긴다). 3D 는 creatorPrevMod · 단계는 creatorFlowMod. */
 function openCreator(mode){
@@ -102,6 +103,9 @@ function openCreator(mode){
   if(crState.cBase){ creatorPrevMod.applyCreatorXform(); creatorPrevMod.clearCreatorItems(); creatorPrevMod.clearCreatorParts();   /* 🪑 이전 세션의 '책상 위' 파츠까지 걷어낸다(아래 applyEquippedPartsToSeat 가 다시 붙인다) */
     if(crState.cDesk)crState.cDesk.userData.deskScale=crState.cDeskScale; deskVisualMod().swapDeskVisual(crState.cDesk,null);
     (async()=>{
+      /* 책상 · 아이템 GLB 를 못 받거나 못 풀면 — 이번 열기에서 한 번만(책상 + 아이템 여럿이 한꺼번에 실패할 수 있다) */
+      let glbNoted = false;
+      const glbFail = (e)=>{ if(glbNoted) return; glbNoted = true; notifyError('E-CHAR-30', e); };
       if(src&&src.deskCatalogId===NO_DESK_ID){ crState.activeCustomDeskId=NO_DESK_ID; deskVisualMod().hideDeskBody(crState.cDesk); }
       else if(src&&src.deskCatalogId){
         const m=commissionMod().savedDesks().find(d=>d.id===src.deskCatalogId);
@@ -110,28 +114,28 @@ function openCreator(mode){
         if(m && acctStateMod.licenseAssetBlocked(m)){ toast('🔒 "'+(m.name||'이 책상')+'"은(는) 라이선스 보유자만 사용할 수 있어요. 기본 책상으로 열어요'); }
         else if(m){
           if(!m.glb && m.glbUrl){
-            try{ await catalogGlbMod().resolveCatalogGlb(m); }catch(_){}
+            await catalogGlbMod().resolveCatalogGlb(m);
           }
           try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(m.glb)); crState.cDeskGlbB64=m.glb; crState.cDeskTemplate=sc; crState.activeCustomDeskId=m.id;
-            deskVisualMod().swapDeskVisual(crState.cDesk,sc); deskVisualMod().applyDeskColorToCustom(crState.cDesk,crState.cDeskColor); }catch(e){}
+            deskVisualMod().swapDeskVisual(crState.cDesk,sc); deskVisualMod().applyDeskColorToCustom(crState.cDesk,crState.cDeskColor); }catch(e){ glbFail(e); }
         }
       } else if(src&&src.deskGlb){ crState.cDeskGlbB64=src.deskGlb; try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(src.deskGlb)); crState.cDeskTemplate=sc; deskVisualMod().swapDeskVisual(crState.cDesk,sc); deskVisualMod().applyDeskColorToCustom(crState.cDesk,crState.cDeskColor);
         const m=commissionMod().savedDesks().find(d=>d.glb===src.deskGlb); if(m) crState.activeCustomDeskId=m.id;
-      }catch(e){} } else {
+      }catch(e){ glbFail(e); } } else {
         const ov=commissionMod().savedDesks().find(d=>d.id===DEFAULT_DESK_OVERRIDE_ID);
         if(ov){
           if(!ov.glb && ov.glbUrl){
-            try{ await catalogGlbMod().resolveCatalogGlb(ov); }catch(_){}
+            await catalogGlbMod().resolveCatalogGlb(ov);
           }
           try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(ov.glb)); deskVisualMod().swapDeskVisual(crState.cDesk,sc,true); deskVisualMod().applyDeskColorToCustom(crState.cDesk,crState.cDeskColor);
             // ★ 코드베이스의 다른 swapDeskVisual 호출부(8381·8399·8407·9241·13717·13720·13721)는 전부
             //   직후에 setCreatorDeskScale로 크기를 다시 먹인다. 이 '기본 책상 override' 분기만 빠져 있어서
             //   교체 전 스케일 상태에 의존하고 있었다 — 실행 경로(applyDeskCatalogRefToSeat)와 동일하게 맞춤.
             deskPlaceMod().setCreatorDeskScale(crState.cDeskScale);
-          }catch(e){ console.warn('[생성기] 기본 책상 GLB 파싱 실패', e); }
+          }catch(e){ glbFail(e); }   // 기본 책상 교체본을 못 풂 — 내장 기본 책상 그대로
         }
       }
-      if(src&&src.customItems){ for(const id in src.customItems){ const c=src.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); deskItemsMod().registerCustomItem(id,c.name,c.glb,sc,c.icon||'',animations);}catch(e){} } }
+      if(src&&src.customItems){ for(const id in src.customItems){ const c=src.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); deskItemsMod().registerCustomItem(id,c.name,c.glb,sc,c.icon||'',animations);}catch(e){ glbFail(e); } } }
       await loadSavedItemsIntoSession();   // localStorage에 저장된 아이템 모두 customItems에 등록
       if(src&&src.deskItems) applyDeskItemsTo(crState.cBase, src.deskItems);
       if(crState.crStep===5) deskSetupMod.renderCrItems();

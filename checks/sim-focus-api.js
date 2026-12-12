@@ -50,7 +50,8 @@ const mk = (src, routes, who) => {
 const W = '/v2/me/focus/challenges/2026-W46';
 const ROUTES = () => ({
   'GET /v2/me/focus': prog(), 'POST /v2/me/focus/accruals': prog({ totalSec: 7800, acceptedSec: 600 }), 'PATCH /v2/me/focus': (b) => prog({ starColor: b.starColor }),
-  ['GET ' + W]: chal(), 'GET /v2/me/focus/challenges/current': chal(), ['PUT ' + W]: chal({ version: 4 }), 'POST /v2/me/focus/challenges/today': chal({ version: 5 }),
+  ['GET ' + W]: chal(), 'GET /v2/me/focus/challenges/current': chal({ todayFocusSec: 1200 }),
+  'POST /v2/me/focus/challenges/today/accruals': chal({ version: 6, todayFocusSec: 1800, acceptedSec: 540 }), ['PUT ' + W]: chal({ version: 4 }), 'POST /v2/me/focus/challenges/today': chal({ version: 5 }),
   ['POST ' + W + '/rewards/WEEKDAY_EARLY']: { amount: 1 }, 'POST /v2/me/focus/mobile-link': { key: 'KEY123' }, 'DELETE /v2/me/focus/mobile-link': null,
 });
 
@@ -157,6 +158,28 @@ async function judge(S){
     const old = load(LIB).editBody(9, load(LIB).challengeOf(chal({ weekdayGoal: { kind: 'FOCUS', hours: 2, app: 'win:a.exe', label: 'a' } })));
     chk(JSON.stringify(old.weekdayGoal) === JSON.stringify({ kind: 'FOCUS', hours: 2, app: 'win:a.exe', label: 'a' }), '  옛 모양(앱 하나)은 칸을 더하지 않고 그대로');
 
+    {
+      const C = load(LIB).challengeOf;
+      chk(C(chal({ todayFocusSec: 3600 })).todayFocusSec === 3600 && C(chal({ todayFocusSec: 0 })).todayFocusSec === 0, '🎯 오늘 초(todayFocusSec · 모든 PC 합)를 읽는다 · 0 은 0(서버가 아는 «쌓은 것 없음»)');
+      chk(C(chal({ todayFocusSec: null })).todayFocusSec === null && C(chal()).todayFocusSec === null && C(chal({ todayFocusSec: 'x' })).todayFocusSec === null && C(chal({ todayFocusSec: -5 })).todayFocusSec === null, '  다른 주(null) · 칸 없음 · 모양 틀림은 null(모름) — 0 으로 바꾸지 않는다');
+      const a = mk(LIB, ROUTES());
+      chk((await a.m.accrueToday('ME01', 600, '2026-11-14')).status === 'stale' && a.authed.log.length === 0, '오늘 초 올리기 — 달성표를 읽기 전엔 요청 0 · stale');
+      const cur = await a.m.fetchChallenge('ME01');
+      chk(cur.todayFocusSec === 1200, '  이번 주 받기 답의 오늘 초');
+      a.authed.log.length = 0;
+      const ac = await a.m.accrueToday('ME01', 600, '2026-11-14');
+      const lg = a.authed.log[0] || {};
+      chk(ac.status === 'ok' && ac.acceptedSec === 540 && ac.challenge.todayFocusSec === 1800 && ac.challenge.version === 6 && lg.method === 'POST' && lg.path === '/v2/me/focus/challenges/today/accruals' && JSON.stringify(lg.body) === JSON.stringify({ deltaSec: 600, day: '2026-11-14' }) && lg.opts.expectOwner === 'ME01',
+        '★ POST …/challenges/today/accruals { deltaSec, day } → 달성표 한 벌 + acceptedSec · 읽은 주인과 묶음');
+      a.authed.log.length = 0;
+      const bad = [await a.m.accrueToday('ME01', 0, 'd'), await a.m.accrueToday('ME01', 86401, 'd'), await a.m.accrueToday('ME01', 1.5, 'd')];
+      chk(bad.every((x) => x.status === 'failed' && x.err.code === 'FOCUS_INVALID_DELTA') && a.authed.log.length === 0, '  1 ~ 86400 정수가 아니면 요청 없이 failed(FOCUS_INVALID_DELTA)');
+      chk((await a.m.accrueToday('ME01', 86400, 'd')).status === 'ok', '  86400(하루)은 보낸다');
+      const sh = mk(LIB, Object.assign(ROUTES(), { 'POST /v2/me/focus/challenges/today/accruals': chal({ version: 6 }) }));
+      await sh.m.fetchChallenge('ME01');
+      chk((await sh.m.accrueToday('ME01', 60, 'd')).status === 'failed', '  답에 acceptedSec 가 없으면 failed(모양)');
+    }
+
     const sc = mk(LIB, Object.assign(ROUTES(), { 'POST /v2/me/focus/challenges/today': apiErr(409, 'FOCUS_CHALLENGE_NOT_STARTED'), ['POST ' + W + '/rewards/WEEKDAY_EARLY']: apiErr(409, 'FOCUS_REWARD_NOT_YET'), ['PUT ' + W]: apiErr(409, 'CONCURRENT_UPDATE') }));
     await sc.m.fetchChallenge('ME01', '2026-W46');
     const F = load(LIB).failOf;
@@ -200,6 +223,11 @@ async function runAll(){
     ['프리미엄 갈래를 지움', S.API.replace("PREMIUM_REQUIRED: KIND.PREMIUM,", ""), 'premium'],
     ['모양 틀림을 통과시킴', S.API.replace("version === undefined || !today || !rewards", "version === undefined || !rewards"), '모양'],
     ['목표를 옛 칸만 남겨 읽음', S.API.replace("const goal = (g) => isObj(g) && typeof g.kind === 'string' ? g : null;", "const goal = (g) => isObj(g) && typeof g.kind === 'string' ? { kind: g.kind, hours: g.hours, app: g.app, label: g.label } : null;"), 'apps · all'],
+    ['오늘 초 경로 틀림', S.API.replace("BASE + '/challenges/today/accruals'", "BASE + '/challenges/today/accrual'"), 'today/accruals'],
+    ['오늘 초에 day 를 안 실음', S.API.replace("{ deltaSec, day }, o)", "{ deltaSec }, o)"), 'day'],
+    ['오늘 초 하루 상한을 안 봄', S.API.replace("deltaSec > LIMITS.TODAY_DELTA_MAX", "false"), '86400'],
+    ['모르는 오늘 초를 0 으로', S.API.replace("nat(d.todayFocusSec) === undefined ? null :", "nat(d.todayFocusSec) === undefined ? 0 :"), 'null'],
+    ['받은 몫이 없어도 통과', S.API.replace("return (c && accepted !== undefined) ?", "return c ?"), 'acceptedSec'],
     ['서버가 정할 칸을 본문에 실음', S.API.replace("    version,\n    weekdayGoal: g(o.weekdayGoal)", "    version, days: o.days,\n    weekdayGoal: g(o.weekdayGoal)"), '고치는 칸만'],
   ];
   for(const [name, src, what] of breaks){

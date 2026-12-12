@@ -1,5 +1,5 @@
 /* seat-layout.js — 🪑 좌석 줄 배치 — 책상 폭을 재서 좌석마다 자리(targetX)를 잡고 줄 가운데 · 폭을 카메라에 넘긴다
-   책임: 좌석 줄 자리 계산 하나 — 평준화 반영 → 맨 오른쪽 고정 → 이동 오프셋 다시 검사 → 책상(작거나 없으면 · 🚫 «책상 없음» 이면 캐릭터 몸 + 여유)과 책상 사이 여백을 일정하게 targetX → 줄 가운데 · 폭을 캐시하고 카메라 모듈에 넘김.
+   책임: 좌석 줄 자리 계산 하나 — 평준화 반영 → 맨 오른쪽 · 왼쪽 고정 → 이동 오프셋 다시 검사 → 책상(작거나 없으면 · 🚫 «책상 없음» 이면 캐릭터 몸 + 여유)과 책상 사이 여백을 일정하게 targetX → 줄 가운데 · 폭을 캐시하고 카메라 모듈에 넘김.
    받는 deps: seats(값) · _rideBottom(ride-chain.js) · syncSeatEqualize · renderSeatTabs · clampDeskPan · seatDeskHalfWidth · measureCharBox(함수) · roomSeatMode · deskPanX/Y · SPACING · MULTIPLAYER_SPACING · seatCameraMod(읽는 함수) · setDeskPanX/Y · setCachedRowCenter/Span(쓰는 함수).
    내보내는 것: layoutAndNotify() — app.js 의 layoutSeats() 가 부른다(layoutSeatRow() 뒤에 onLaidOut 알림) · onLaidOut(fn) — 배치 뒤 할 일 걸기 · layoutSeatRow() — 계산만 · seatHalfWidth(s) — 좌석 반폭(같은 규칙 · 평준화 가두기가 받는다) · slotIndexAt(x, seat) — 책상 끌기가 그 좌석을 넣을 번호(칸마다 설 자리를 셈해 x 에서 가장 가까운 칸).
    ⚠️ app.js 에 같은 이름의 얇은 layoutSeats() 를 남겨 둔다 — 모든 부르는 곳 · 다른 모듈 deps 가 그 이름을 본다. 데스크탑 창 크기 맞춤은 onLaidOut 에 건다.
@@ -114,7 +114,7 @@ function layoutSeatRow(){
   /* 🪑 좌석 간격·카메라 줌은 바로 아래에서 **책상 폭을 실측**한다. 평준화로 책상이 커지거나
      작아졌다면 그 전에 반영돼 있어야 간격이 한 박자 늦지 않는다. 바뀐 좌석이 없으면 숫자 비교뿐이다. */
   syncSeatEqualize();
-  // 🪑 맨 오른쪽 고정이면 방에서 나를 0번(맨 오른쪽)으로 — 다른 사람이 들어온 뒤에도(seat-pin.js)
+  // 🪑 고정이면 방에서 나를 0번(맨 오른쪽) · 마지막 번호(맨 왼쪽)로 — 다른 사람이 들어온 뒤에도(seat-pin.js)
   if(window.TwSeatPin && TwSeatPin.pinFirst(seats, roomSeatMode())) renderSeatTabs();
   // ★ 인원이 바뀔 때마다 이동 오프셋을 안전 범위로 다시 당긴다 — 구석에 걸어 둔 채 인원이 늘면 화면 밖으로 밀린다.
   { const _c = clampDeskPan(deskPanX(), deskPanY()); setDeskPanX(_c.x); setDeskPanY(_c.y); }

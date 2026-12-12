@@ -194,7 +194,7 @@ async function judgeSeats(src){
     ['남의 주소를 안 거름', "const fu = TwSafeHtml.safeUrl(d.faceUrl,'image'), bu = TwSafeHtml.safeUrl(d.blinkUrl,'image');", "const fu = d.faceUrl, bu = d.blinkUrl;"],
     ['다시 받을 때 표식 주소를 안 씀', "const _loadRemote = (u)=> TwImgRetry.loadWithRetry(loadImgCors, u);", "const _loadRemote = loadImgCors;"],
     ['내 칸 복구가 직전 저장 모양을 안 봄', "    const prev = lastOut();", "    const prev = null;"],
-    ['리셋 진단을 안 남김', "  try{ diagNote(line); }catch(_){}\n  if(blank.length)", "  if(blank.length)"],
+    ['리셋 진단을 안 남김', "  diagNote(line);\n  if(blank.length)", "  if(blank.length)"],
   ];
   for(const [name, a, b] of sb){
     const m2 = MOD.replace(a, b);

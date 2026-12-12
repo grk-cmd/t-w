@@ -88,5 +88,34 @@ say('── 5. 소리 자료 · 재생 상수');
   chk(SND.length < 700 * 1024, '자료 파일 700KB 미만(' + Math.round(SND.length / 1024) + 'KB)');
 }
 
+say('── 6. 오디오 장치 상태(audioState — 소리 진단 줄이 읽는다)');
+{
+  /* 새 판에서 돌린다 — 첫 제스처 전에는 장치가 없고(null), 제스처 뒤에는 AudioContext 상태를 그대로 돌려준다 */
+  const run = (src) => {
+    const hs = {};
+    const node = () => ({ gain:{ value:0, setTargetAtTime(){} }, threshold:{}, knee:{}, ratio:{}, attack:{}, release:{}, connect(){} });
+    class AC { constructor(){ this.state = 'suspended'; this.destination = {}; this.currentTime = 0; }
+      createGain(){ return node(); } createDynamicsCompressor(){ return node(); }
+      resume(){ this.state = 'running'; return Promise.resolve(); } decodeAudioData(){ return Promise.resolve({}); } }
+    const c = Object.assign({}, ctx, { setInterval:()=>1, AudioContext:AC, TW_NOISE_SOUNDS:{} });
+    c.window = c;
+    c.addEventListener = (ev, fn)=>{ hs[ev] = fn; };
+    vm.createContext(c);
+    vm.runInContext(src, c, { filename:'noise.js' });
+    const mod = c.TwNoise.createNoise({ officeModeMod: c.officeModeMod, seats: [], findMySeat: ()=>null, seatState: ()=>'idle', hiddenSeatsMod: c.hiddenSeatsMod, Presence: c.Presence });
+    const r = { api: !!(mod && typeof mod.audioState === 'function') };
+    if(!r.api) return r;
+    r.before = mod.audioState();
+    hs.pointerdown();
+    r.after = mod.audioState();
+    return r;
+  };
+  const r = run(NZ);
+  chk(r.api && r.before === null, 'createNoise 가 audioState 를 내놓는다 · 첫 제스처 전에는 장치가 없어 null');
+  chk(r.after === 'running', '  제스처 뒤에는 AudioContext 상태를 그대로(만들고 깨움 → running)');
+  const broken = run(NZ.replace('  return { audioState: ()=> ctx ? ctx.state : null };\n', ''));
+  chk(!broken.api, 'mutation test — audioState 를 안 돌려주면 6절이 빨강');
+}
+
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

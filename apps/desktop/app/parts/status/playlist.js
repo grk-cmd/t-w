@@ -58,7 +58,6 @@ const escRegisterWindow = deps.escRegisterWindow;
 const _escEditable = deps.escEditable;
 const plApi = deps.playlistApi;                      // 🌐 서버 목록 provider(playlist-api.js) — 내 목록 읽기 · 저장 · 파도타기
 const plLikeUi = deps.playlistLikeUi;                // 👍 반응 — [💬 반응] 서랍 · 내 목록의 👍 수(playlist-like-ui.js)
-// TODO: 👍 반응은 아직 Firebase DB(playlistLikes)를 직접 읽고 쓴다 — 0.13 은 DB 쓰기가 잠겨 서버 경로로 옮겨야 한다
 /* ═══ 🎵 상태칩 플레이리스트 ═════════════════════════════════════════════
    유튜브 링크를 여러 개 담아 순서대로 듣는 목록 + 🌊 남의 목록으로 파도타기 + 재생.
 
@@ -159,6 +158,10 @@ let _plHomePublic = false;
 let _plPrivate = false;
 /* 🔒 서버가 프리셋 나만 보기를 아는가 — 받기(_plPull) 때만 정한다. 계정을 놓으면 다시 모름 */
 let _plLockable = false;
+/* 👍 [프리셋 ▼] 목록에 붙이는 세 프리셋의 받은 수 — 목록을 열 때만 한 번 읽는다(plLikeUi.readCounts).
+   mode: off(안 그림 · 남의 목록 · 기능 꺼짐 playlistLike off) · loading · ok(counts) · fail(? 로 드러냄). seq 로 늦은 답을 버린다 */
+let _plSetLikes = { mode: 'off' };
+let _plSetLikesSeq = 0;
 /* 🔽 미니미(최소화) — 폭은 그대로, 높이만 접힌 상태. 창을 닫았다 열어도 유지한다. */
 let _plMini = false;
 let _plPubTimer = null;
@@ -461,8 +464,8 @@ function _plNormalizeSets(raw){
 }
 /* 이 기기 설정(보는 프리셋 · 반복 · 음량 · 미니미)만 저장하고, 목록 · 한마디 · 공개는 서버에 올린다(_plPublish — 안 바뀌었으면 건너뜀) */
 function _plSave(){
+  playlistAccountStore.set('tw.playlistCur', String(_plCur));
   try{
-    playlistAccountStore.set('tw.playlistCur', String(_plCur));
     localStorage.setItem('tw.playlistLoopOn', _plOn ? '1' : '0');
     localStorage.setItem('tw.playlistLoopKind', String(_plKind));
     // 옛 키도 같이 써 둔다 — 이전 버전으로 되돌아가도 "반복이 꺼진 채"가 되지 않는다.
@@ -542,6 +545,7 @@ function _plReset(){
   _plLoaded = false; _plPubSig = null; _plPullFailed = false; _plPullMerged = false; _plPullBusyUid = null;
   _plSets = _plBlankSets(); _plBio = ''; _plHomePublic = false; _plPrivate = false; _plLockable = false;
   _plSel = -1; _plView = null; _plNowView = null;
+  _plSetLikesSeq++; _plSetLikes = { mode: 'off' };   // 앞 계정으로 보낸 👍 수 읽기의 답이 새 계정 목록에 그려지지 않게
   _plRender();
 }
 /* 서버에 올린 내용의 지문 — 올린 것 · 받은 것을 견줘 같으면 쓰지 않는다.
@@ -938,6 +942,7 @@ function _plRender(){
   if(volIn) volIn.title = '음량 ' + _plVol + '%';
   const playBtn = document.getElementById('myPlPlay');
   if(playBtn) playBtn.classList.toggle('playing', _plPlaying && _plNow >= 0);
+  _plSyncQuickBtn();
   /* 🎵 곡 제목 흐르기 판정은 다음 프레임으로 미룬다 — 이 함수는 팝업이 아직 .hidden 인 상태에서도
      불리는데(열기 토글이 _plRender를 먼저 부른다), 숨어 있는 동안 폭은 0이라 지금 재면 항상
      '넘치지 않음'으로 나온다. 다음 프레임엔 .hidden 이 벗겨져 있어 실제 폭으로 잴 수 있다. */
@@ -1280,12 +1285,25 @@ function _plCloseSetPick(){
 function _plToggleSetPick(){
   const el = _plSetPickEl(); if(!el) return;
   if(el.classList.contains('on')){ _plCloseSetPick(); return; }
+  _plLoadSetLikes();
   _plRenderSetPick();
   el.classList.add('on');
   const b = document.getElementById('myPlSetBtn');
   if(b){ b.classList.add('on'); b.setAttribute('aria-expanded', 'true'); }
 }
-/* 세 줄을 그린다 — [지금 보는 표시] 이름 [♪ 재생 중] [n곡].
+/* 👍 목록을 열 때 한 번 — 내 목록일 때만 읽고, 답이 오면 목록이 아직 열려 있을 때만 다시 그린다 */
+function _plLoadSetLikes(){
+  const my = ++_plSetLikesSeq;
+  if(_plReadOnly()){ _plSetLikes = { mode: 'off' }; return; }
+  _plSetLikes = { mode: 'loading' };
+  plLikeUi.readCounts().then(r => {
+    if(my !== _plSetLikesSeq) return;
+    _plSetLikes = r;
+    const el = _plSetPickEl();
+    if(el && el.classList.contains('on')) _plRenderSetPick();
+  });
+}
+/* 세 줄을 그린다 — [지금 보는 표시] 이름 [♪ 재생 중] [👍 n] [n곡].
    ⚠️ 부르는 자리는 둘뿐이다 — 열 때(_plToggleSetPick)와, **열려 있는 동안** 다시 그릴 때(_plRender).
      닫혀 있을 때도 부르면 열지도 않은 UI 를 매 렌더마다 만든다. */
 function _plRenderSetPick(){
@@ -1338,6 +1356,15 @@ function _plRenderSetPick(){
       const now = document.createElement('span');
       now.className = 'now'; now.textContent = '♪'; now.title = '지금 이 프리셋에서 나오고 있어요';
       row.appendChild(now);
+    }
+    /* 👍 받은 수 — 내 목록에서만(남의 수는 주인만 본다). 읽는 중엔 비우고, 못 읽으면 0 이 아니라 ? */
+    if(!_plReadOnly() && (_plSetLikes.mode === 'ok' || _plSetLikes.mode === 'fail')){
+      const lc = document.createElement('span');
+      const ok = _plSetLikes.mode === 'ok';
+      lc.className = 'lc' + (ok ? '' : ' fail');
+      lc.textContent = '👍 ' + (ok ? _plSetLikes.counts[i] : '?');
+      lc.title = ok ? _plSetLabel(i) + ': 받은 «노래가 좋아요» 수' : '좋아요 수를 불러오지 못했어요';
+      row.appendChild(lc);
     }
     const cnt = document.createElement('span');
     cnt.className = 'cnt'; cnt.textContent = s.items.length + '곡';
@@ -1802,11 +1829,30 @@ function _plApplyVolSoon(){
   [120, 300, 600, 1000, 1600, 2400].forEach(ms => _plVolReT.push(setTimeout(_plApplyVol, ms)));
 }
 
+/* 🎵 칩 줄 바로가기 — 플레이리스트가 소리를 내는 동안만 보인다(일시정지 · 멈춤 · 다른 주인이 창을 가져가면 숨김).
+   같이 듣기 · 마이홈 BGM 은 띄우지 않는다 — 그때는 _plNow 가 -1 이다. 마우스를 올리면 지금 곡 제목 */
+function _plSyncQuickBtn(){
+  const q = document.getElementById('myPlQuickBtn');
+  if(!q) return;
+  const on = _plPlaying && _plNow >= 0;
+  q.style.display = on ? 'inline-flex' : 'none';
+  const it = on ? _plNowItems()[_plNow] : null;
+  q.title = it ? '🎵 ' + (it.title || it.url || it.id) : '플레이리스트';
+}
+
 (function bindMyPlaylist(){
   const btn = document.getElementById('myPlBtn'), box = document.getElementById('myPlaylistBox');
   if(!btn || !box) return;
   _plLoad();
-  btn.addEventListener('click', e=>{
+  /* 🎵 칩 줄 바로가기 — 창 열기만(열려 있으면 맨 앞으로). 닫기는 창의 ✕ · ESC · ▾ 메뉴의 [🎵 플레이리스트] */
+  const quick = document.getElementById('myPlQuickBtn');
+  if(quick) quick.addEventListener('click', e=>{
+    e.stopPropagation();
+    if(box.classList.contains('hidden')) openOrClose(e);
+    else bringWinToFront('myStatusChip');
+  });
+  btn.addEventListener('click', openOrClose);
+  function openOrClose(e){
     e.stopPropagation();
     const willOpen = box.classList.contains('hidden');
     // 👤 내 사진·레벨은 창을 처음 열 때 한 번만 읽는다(마이홈을 안 열어본 세션에도 소개칸이 채워지게)
@@ -1818,7 +1864,7 @@ function _plApplyVolSoon(){
     //   (칩째 올린다 — bringWinToFront 주석 참고)
     if(willOpen) bringWinToFront('myStatusChip');
     if(willOpen) _repositionOpenChipPopups();   // 첫 프레임 위치 즉시 계산(깜빡임 방지). 옮겨둔 자리가 있으면 그쪽을 씀
-  });
+  }
   const head = document.getElementById('myPlHead');
   if(head){
     head.addEventListener('pointerdown', _plHeadPointerDown);
@@ -1941,8 +1987,8 @@ function _plApplyVolSoon(){
       _plPrivate = !!box.checked;
       _plSave();
       /* 문구가 '파도타기에서 사라져요'로만 끝나면 친구도 못 듣는 줄 안다 — 남는 길을 같이 말해준다. */
-      try{ toast(_plPrivate ? '🔒 무작위 파도타기에서 빠졌어요 (친구는 우클릭으로 들을 수 있어요)'
-                            : '🌊 파도타기에 내 목록이 다시 나와요'); }catch(_){}
+      toast(_plPrivate ? '🔒 무작위 파도타기에서 빠졌어요 (친구는 우클릭으로 들을 수 있어요)'
+                       : '🌊 파도타기에 내 목록이 다시 나와요');
     });
   })();
   bind('myPlPlay',  _plTogglePlay);

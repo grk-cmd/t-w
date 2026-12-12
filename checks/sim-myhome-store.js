@@ -51,6 +51,16 @@ function mk(srv0, opt){
       return answer(() => (srv.designErr ? srv.designErr : ++srv.pageVersion)); },
     putDesktop: (v, d) => { log.push('PUT desktop v' + v + ' ' + JSON.stringify(Object.keys(d))); srv.desktops = srv.desktops || []; srv.desktops.push(clone(d));
       return answer(() => { if(srv.deskErr) return srv.deskErr.shift ? (srv.deskErr.length ? srv.deskErr.shift() : (srv.desktop = clone(d), ++srv.desktopVersion)) : srv.deskErr; srv.desktop = clone(d); return ++srv.desktopVersion; }); },
+    putPreset: (v, i, p) => { log.push('PUT preset ' + i + ' v' + v); srv.presetsSent = srv.presetsSent || []; srv.presetsSent.push(clone(p));
+      return answer(() => { if(srv.presetErr) return srv.presetErr; srv.page.themePresets[i] = Object.assign(clone(p), { name: 'S' + p.name }); return ++srv.pageVersion; }); },   // 서버가 칸을 씻는다(이름에 S) — 다시 받은 값을 쓰는지 본다
+    applyPreset: (v, i) => { log.push('POST apply ' + i + ' v' + v);
+      return answer(() => {
+        if(srv.applyErr) return srv.applyErr;
+        const pr = srv.page.themePresets[i];
+        srv.page.theme = clone(pr.theme); srv.page.themePresetCur = i;
+        if(pr.page){ srv.page.avatar = pr.page.avatar; srv.page.stickers = clone(pr.page.stickers); }
+        return { page: clone(srv.page), version: ++srv.pageVersion };
+      }); },
     uploadImage: (d) => { log.push('POST image'); return answer(() => (srv.upErr ? srv.upErr : 'https://img/up' + log.length + '.png')); },
     reset: () => { log.push('api reset'); },
   };
@@ -570,6 +580,77 @@ async function judge(withBreak){
     chk(count(own.log, /^error/) === 0, '주인 바뀜(OWNER_CHANGED)은 조용히 버림');
   }
 
+  say('── 8. 👑 프리셋 한 칸 저장 · 적용(B-1117-2)');
+  {
+    const P1 = { name: '봄', theme: { tab: '#1' }, bg: null, img: true, page: { avatar: 'https://s/a.png', stickers: { k: stk('k') } } };
+    const e = await ready(mk());
+    const w1 = e.st.setField('bio', 'x');
+    const r1 = await e.st.savePreset(1, P1); await w1;
+    const iPatch = e.log.indexOf('PATCH v5 ["bio"]'), iPut = e.log.indexOf('PUT preset 1 v6');
+    chk(r1 === 'ok' && iPatch >= 0 && iPut > iPatch && e.log[iPut + 1] === 'GET mine' && e.srv.presetsSent[0].page.avatar === 'https://s/a.png',
+      '★ 칸 저장 — 못 보낸 고침(PATCH)을 먼저 · 그다음 PUT …/presets/1(판 이어 감) · 다시 받기');
+    chk(e.st.page().themePresets[1].name === 'S봄' && e.st.mine().pageVersion === 7 && e.st.page().bio === 'x', '  다시 받은 칸(서버가 씻은 값) · 판을 쓴다');
+    const r2 = await e.st.applyPreset(1);
+    chk(r2 === 'ok' && e.log.slice(-1)[0] === 'POST apply 1 v7' && count(e.log, /^GET mine$/) === 2 && e.st.page().avatar === 'https://s/a.png' && Object.keys(e.st.page().stickers).join() === 'k'
+      && e.st.page().themePresetCur === 1 && e.st.mine().pageVersion === 8, '★ 적용 — POST …/apply 한 번 · 응답 페이지(사진 · 스티커 · 고른 칸) · 판을 그대로 쓴다(다시 받지 않음)');
+    const rt = await ready(mk({ patchErr: [apiErr(503, 'X')] }));
+    await rt.st.setField('bio', 'q');   // 한 번 실패 — 고침이 남는다(혼자 다시 안 보냄)
+    chk(await rt.st.savePreset(0, P1) === 'ok' && count(rt.log, /^PATCH/) === 2 && rt.log.indexOf('PUT preset 0 v6') > rt.log.lastIndexOf('PATCH v5 ["bio"]') && rt.srv.page.bio === 'q', '  앞서 실패해 남은 고침도 칸 저장 전에 한 번 보낸다');
+    /* 실패 · 409 · 받기 실패 */
+    const f = await ready(mk({ presetErr: apiErr(400, 'MYHOME_INVALID_IMAGE_URL') }));
+    chk(await f.st.savePreset(0, P1) === 'failed' && f.log.includes('error E-MH-28') && count(f.log, /^GET mine$/) === 1 && f.st.page().themePresets[0] === null, '칸 저장 거절 → E-MH-28 · 다시 받지 않음 · 화면 그대로');
+    const full = await ready(mk({ presetErr: apiErr(409, 'MYHOME_STICKER_FULL') }));
+    chk(await full.st.savePreset(0, P1) === 'failed' && full.log.some((l) => /^toast 스티커는/.test(l)), '  스티커 상한(409 MYHOME_STICKER_FULL) → 안내(번호 없음)');
+    const cf = await ready(mk({ presetErr: apiErr(409, 'CONCURRENT_UPDATE') }));
+    chk(await cf.st.savePreset(0, P1) === 'conflict' && count(cf.log, /^GET mine$/) === 2 && cf.st.mine().load === 'ready' && count(cf.log, /^toast 다른 기기에서/) === 1, '  409 → 다시 받기(받은 값) · conflict · «받아왔어요» 한 번(누른 동작이 버려졌다)');
+    const lf = await ready(mk());
+    lf.srv.mineErr = apiErr(503, 'X');
+    chk(await lf.st.savePreset(0, P1) === 'failed' && lf.st.mine().load === 'failed' && lf.log.includes('error E-MH-20') && await lf.st.setField('bio', 'z') === 'locked', '  저장 뒤 다시 받기가 실패 → 잠금 · E-MH-20(판이 바뀐 줄만 안다)');
+    const ae = await ready(mk({ applyErr: apiErr(404, 'MYHOME_PRESET_EMPTY') }));
+    chk(await ae.st.applyPreset(2) === 'failed' && ae.log.includes('error E-MH-29') && ae.st.mine().pageVersion === 5, '빈 칸 적용(404 MYHOME_PRESET_EMPTY) → E-MH-29 · 그대로');
+    const ac = await ready(mk({ applyErr: apiErr(409, 'CONCURRENT_UPDATE') }));
+    chk(await ac.st.applyPreset(0) === 'conflict' && count(ac.log, /^GET mine$/) === 2 && count(ac.log, /^toast 다른 기기에서/) === 1, '  적용 409 → 다시 받기 · «받아왔어요» 한 번');
+    const pr = await ready(mk({ applyErr: apiErr(403, 'PREMIUM_REQUIRED') }));
+    chk(await pr.st.applyPreset(0) === 'failed' && pr.log.includes('common PREMIUM_REQUIRED') && !pr.log.includes('error E-MH-29'), '  프리미엄 아님 → 공통 번호');
+    /* 앞 저장이 실패해 고침이 남았으면 적용하지 않는다(적용 뒤 옛 그림을 다시 보내면 400) */
+    const left = await ready(mk({ patchErr: apiErr(503, 'X') }));
+    await left.st.setField('bio', 'y');
+    const nPost = count(left.log, /^POST apply/);
+    chk(await left.st.applyPreset(0) === 'failed' && count(left.log, /^POST apply/) === nPost && left.log.includes('error E-MH-29') && left.st.page().bio === 'y', '★ 못 보낸 고침이 남으면(다시 보내도 실패) 적용 요청 0 · E-MH-29 · 고침은 남는다');
+    /* 칸을 저장하는 사이 디자인을 고쳐도 기다리던 디자인이 그 칸을 옛 값으로 덮지 않는다 */
+    const race = await ready(mk({ auto: false }));
+    const sp = race.st.savePreset(0, P1); await tick();
+    const dz = race.st.setDesign({ theme: { tab: '#9' }, presets: race.st.page().themePresets, presetCur: 0 });
+    for(let i = 0; i < 4; i++) await race.release();
+    await sp; await dz;
+    const sent = race.srv.designs && race.srv.designs[race.srv.designs.length - 1];
+    chk(!!sent && sent.presets[0] && sent.presets[0].name === 'S봄', '★ 칸 저장 사이 고친 디자인 — 그 칸은 서버가 받은 값으로 보낸다(옛 빈 칸으로 덮지 않음)');
+    /* 적용을 누른 때부터 답이 올 때까지 고치기를 잠근다(사용자 결정) — 그사이 고친 디자인이 적용한 테마를 덮지 않게 */
+    const mid = await ready(mk({ auto: false, page: { avatar: null, bio: 'b', postTitle: 't', post: 'p', bgm: null, bg: null, stickers: {}, theme: null, themePresets: [{ name: 'a', theme: { tab: '#1' }, bg: null, img: true }, null, null], themePresetCur: 0 } }));
+    const ap = mid.st.applyPreset(0); await tick();
+    const wb = await mid.st.setField('bio', '쓰는 중');
+    const wd = await mid.st.setDesign({ theme: { tab: '#OLD' }, presetCur: 1 });
+    chk(wb === 'locked' && wd === 'locked' && !mid.st.canEdit() && mid.log.includes('toast ' + mid.st.MSG.applying), '★ 적용 답을 기다리는 동안 — 글 · 디자인 고치기 잠금(«바꾸는 중» 안내) · canEdit false');
+    for(let i = 0; i < 3; i++) await mid.release();
+    chk(await ap === 'ok' && count(mid.log, /^PUT design|^PATCH/) === 0 && mid.st.page().theme.tab === '#1' && mid.st.page().themePresetCur === 0 && mid.st.canEdit(), '  답이 오면 풀림 · 적용한 테마 · 고른 칸이 그대로(옛 디자인 PUT 없음)');
+    const wa = mid.st.setField('bio', '뒤'); await tick(); await mid.release(); await wa;
+    chk(mid.log.includes('PATCH v6 ["bio"]'), '  풀린 뒤 고침은 새 판으로 보낸다');
+    const fl = await ready(mk({ applyErr: apiErr(503, 'X') }));
+    chk(await fl.st.applyPreset(0) === 'failed' && fl.st.canEdit(), '  적용이 실패해도 잠금이 풀린다');
+    /* 잠금 · 올리는 중 · 계정을 놓음 */
+    const lk = mk();
+    chk(await lk.st.savePreset(0, P1) === 'locked' && await lk.st.applyPreset(0) === 'locked' && lk.log.length === 0, '받기 전엔 잠김(요청 0)');
+    const up = await ready(mk({ auto: false }));
+    const pa = up.st.setAvatar('data:image/png;base64,AA'); await tick();
+    chk(await up.st.applyPreset(0) === 'busy' && count(up.log, /^POST apply/) === 0, '  그림을 올리는 중이면 busy(요청 0)');
+    await up.release(2); await pa;
+    const rs = await ready(mk({ auto: false }));
+    const ra = rs.st.applyPreset(0); await tick(); rs.st.reset(); await rs.release();
+    chk(await settled(ra) === 'stale' && rs.st.mine().load === 'idle', '  적용 도중 계정을 놓으면 stale · 답을 버린다');
+    rs.srv.auto = true; await rs.st.pullMine();
+    chk(rs.st.canEdit() === true && await rs.st.setField('bio', 'n') === 'ok', '  놓은 뒤 다시 받으면 잠금이 풀려 있다(다음 계정이 영영 잠기지 않게)');
+  }
+
   void brk;
 }
 
@@ -599,6 +680,15 @@ async function judge(withBreak){
     ['setDesign 이 바깥 배경을 안 이어 가면', (s) => s.replace('snap.bg = pending.design.bg;', '')],
     ['안 고친 글 칸까지 넘기면(409 뒤 다른 기기 글을 덮음)', (s) => s.replace('if(!own(pending.fields, k) && J(mineView[k]) === J(v)) continue;', '')],
     ['바탕화면을 자기 판이 아니라 페이지 판으로 보내면', (s) => s.replace('api.putDesktop(server.desktopVersion, body)', 'api.putDesktop(server.version, body)')],
+    ['프리셋 전에 못 보낸 고침을 안 보내면', (s) => s.replace('    if(hasWork(pending)) kickRaw();   // 줄에서 이 일보다 앞에 선다', '')],
+    ['고침이 남았는데도 적용하면', (s) => s.replace("if(hasWork(pending)){ SITE.presetApply(); return R('failed'); }", '')],
+    ['칸 저장 뒤 다시 받지 않으면', (s) => s.replace('try{ got = await fetchChecked(); }\n      catch(e){\n        if(g !== gen) return R(\'stale\');\n        load = LOAD.FAILED;   // 판이', 'try{ got = { page: server.page, pageVersion: server.version, desktop: server.desktop, desktopVersion: server.desktopVersion }; }\n      catch(e){\n        if(g !== gen) return R(\'stale\');\n        load = LOAD.FAILED;   // 판이')],
+    ['적용 중 잠금을 빼면(기다리는 사이 디자인이 적용을 덮음)', (s) => s.replace("    if(applying){ toast(MSG.applying); return 'locked'; }\n", '')],
+    ['계정을 놓아도 적용 잠금을 안 풀면', (s) => s.replace('busy.clear(); delete preview.avatar; applying = false;', 'busy.clear(); delete preview.avatar;')],
+    ['적용이 끝나도 잠금을 안 풀면', (s) => s.replace("if(lock && g === gen){ applying = false; emit(); }", '')],
+    ['프리셋 409 에 알리지 않으면', (s) => s.replace("if(g === gen && r.status === 'conflict') toastMerged();", '')],
+    ['기다리던 디자인의 칸을 안 고치면', (s) => s.replace('pending.design.presets[i] = clone(got.page.themePresets[i]);', '')],
+    ['프리셋 409 를 그냥 실패로', (s) => s.replace('if(failOf(e).kind === KIND.CONFLICT){', 'if(false){')],
     ['스티커 w · h 를 정수로 안 만들면', (s) => s.replace('s.w = Math.max(1, Math.min(400, Math.round(Number(s.w) || 1)));', 's.w = Number(s.w);')],
   ];
   const origLoad = S.ST;

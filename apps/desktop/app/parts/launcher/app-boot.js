@@ -111,7 +111,7 @@ const of = (phase) => STEPS.filter((s) => s[1] === phase).map((s) => s[0]);
   const ran = new Set();      // 이번 세션에 시작한 칸
   const asked = new Set();    // 통과 전에 열어 달라고 한 OPEN 칸 — 통과하면 시작한다
   const ERR_CODE = /^[A-Za-z0-9_/-]{1,40}$/, ERR_NAME = /^[A-Za-z]{1,40}$/;
-  function diag(line){ try{ note(('[app-boot] ' + line).slice(0, 200)); }catch(_){} }
+  function diag(line){ note(('[app-boot] ' + line).slice(0, 200)); }
   /* 오류 모양만 — 이름 · code(모양이 맞을 때). 글 · 값은 적지 않는다 */
   const errTag = (e) => 'name=' + (e && typeof e.name === 'string' && ERR_NAME.test(e.name) ? e.name : '-') + ' code=' + (e && typeof e.code === 'string' && ERR_CODE.test(e.code) ? e.code : '-');
   function failed(label, e){ console.warn('[app-boot] ' + label + ' 실패', e); diag(label + ' 실패 ' + errTag(e)); }

@@ -177,7 +177,9 @@ async function _acctPreflight(uid, opt){
   const push = (label, reason, kind) => items.push({ label, reason, kind });
   /* 로컬 개수부터 — 오프라인이어도 «무엇이 사라지는지» 는 말할 수 있어야 한다. */
   let nSlots = 0, gapMin = 0;
-  try{ nSlots = closetMod().unsavedCount(); }catch(_){}   // 서버에 아직 못 올린 고침이 있는 캐릭터 수(받기 전이면 0 — 쓴 것이 없다)
+  /* 받기 전이면 0(쓴 것이 없다) — 던지면 «모름»: 0 으로 치지 않고 막는다(위 ⚠️ 와 같은 까닭) */
+  try{ nSlots = closetMod().unsavedCount(); }
+  catch(e){ notifyError('E-ACC-09', e); push('캐릭터', '다 저장됐는지 확인하지 못했어요', 'unknown'); }
   const hasSlots = nSlots > 0;
   const lblSlots = '캐릭터 ' + nSlots + '개';
   const api = window.firebaseAPI;
@@ -209,18 +211,22 @@ async function _acctPreflight(uid, opt){
 function _wipeAccountLocal(){
   setAcctDetached(true);
   for(const k of ACCOUNT_LOCAL_KEYS()){ try{ localStorage.removeItem(k); }catch(_){} }
-  /* 메모리 — 위 주석 참고. 각 값은 그 모듈의 «빈 기기» 초기값과 같다. */
-  try{ setFocusTodaySec(0); }catch(_){}
-  try{ if(window.firebaseAPI && firebaseAPI.chatHistory) firebaseAPI.chatHistory.wipeAll(); }catch(_){}   // 💬 이 PC 대화 저장(chat-history.js)
-  try{ gachaMod().resetMemory(); }catch(_){}   // 🎰 가챠 — 서버에서 받아 온 보유분 · 뽑기 수 · 구독 표시를 비운다(gacha.js)
-  try{ closetMod().resetCloset(); setExtraSeatSlots([]); }catch(_){}   // 🧬 옷장 — 메모리 · 받은 판 기억을 비우고 진행 중인 받기 · 쓰기의 답을 버린다(closet.js)
-  try{ plMod.st.cur = 0; plMod.reset(); }catch(_){}   // 🎵 playlist.js — 목록 · 한마디 · 공개를 비우고 새 계정 것을 받기 전까지 안 올림
-  try{ mhScheduler.reset(); }catch(_){}   // 📅 scheduler.js — 일정 · 디데이 · 알림을 비우고 받기 전으로
-  try{ myhomeStore.reset(); }catch(_){}   // 🏠 myhome-store.js — 내 홈 · 보던 집 · 못 올린 고침을 비우고 늦게 온 답을 버린다
-  try{ bookshelfStore.reset(); }catch(_){}   // 📚 bookshelf-store.js — 책 · 판 · 보는 집을 비우고 늦게 온 답을 버린다
-  try{ giftBox.reset(); }catch(_){}   // 🎁 gift-box.js — 선물함 · 서버 신호 구독을 비우고 늦게 온 답을 버린다
-  try{ mallangStore.reset(); }catch(_){}   // 🧸 mallang-store.js — 칸 · 판 · 보는 집을 비우고 늦게 온 답을 버린다
-  try{ bugBoardReset(); }catch(_){}   // 🐞 bug-board-ui.js — 배지 · 목록 · 연 글 · 쓰던 글을 비우고 늦게 온 답을 버린다
+  /* 메모리 — 위 주석 참고. 각 값은 그 모듈의 «빈 기기» 초기값과 같다.
+     한 칸이 던져도 나머지는 비우고, 못 비운 칸은 이름과 함께 한 번 알린다(E-ACC-08 — 조용히 삼키면 빠진 deps 같은 고장이 안 보인다). */
+  const failed = [];
+  const step = (name, fn) => { try{ fn(); }catch(e){ failed.push(name + ': ' + ((e && e.message) || e)); } };
+  step('focusToday', () => setFocusTodaySec(0));
+  step('chatHistory', () => { if(window.firebaseAPI && firebaseAPI.chatHistory) firebaseAPI.chatHistory.wipeAll(); });   // 💬 이 PC 대화 저장(chat-history.js)
+  step('gacha', () => gachaMod().resetMemory());   // 🎰 가챠 — 서버에서 받아 온 보유분 · 뽑기 수 · 구독 표시를 비운다(gacha.js)
+  step('closet', () => { closetMod().resetCloset(); setExtraSeatSlots([]); });   // 🧬 옷장 — 메모리 · 받은 판 기억을 비우고 진행 중인 받기 · 쓰기의 답을 버린다(closet.js)
+  step('playlist', () => { plMod.st.cur = 0; plMod.reset(); });   // 🎵 playlist.js — 목록 · 한마디 · 공개를 비우고 새 계정 것을 받기 전까지 안 올림
+  step('scheduler', () => mhScheduler.reset());   // 📅 scheduler.js — 일정 · 디데이 · 알림을 비우고 받기 전으로
+  step('myhome', () => myhomeStore.reset());   // 🏠 myhome-store.js — 내 홈 · 보던 집 · 못 올린 고침을 비우고 늦게 온 답을 버린다
+  step('bookshelf', () => bookshelfStore.reset());   // 📚 bookshelf-store.js — 책 · 판 · 보는 집을 비우고 늦게 온 답을 버린다
+  step('giftBox', () => giftBox.reset());   // 🎁 gift-box.js — 선물함 · 서버 신호 구독을 비우고 늦게 온 답을 버린다
+  step('mallang', () => mallangStore.reset());   // 🧸 mallang-store.js — 칸 · 판 · 보는 집을 비우고 늦게 온 답을 버린다
+  step('bugBoard', () => bugBoardReset());   // 🐞 bug-board-ui.js — 배지 · 목록 · 연 글 · 쓰던 글을 비우고 늦게 온 답을 버린다
+  if(failed.length) notifyError('E-ACC-08', failed.join(' · '));
   /* isPremium(메모리)은 안 건드린다 — 700ms 뒤 재시작이고, 그 사이 책상을 다시 그릴 이유가 없다.
      다음 부팅의 initLicense 가 빈 키를 보고 기본으로 시작한다. */
 }
@@ -502,14 +508,14 @@ function refreshAccountTab(){
        ⇒ ① 사유가 비면 기본 문구 ② 토스트로도 같이 띄운다 ③ 문구 칸을 화면 안으로 끌어온다. */
     const sayG = (t, kind)=>{
       say(t, kind);
-      if(t && kind !== 'info'){ try{ toast(t); }catch(_){} }
+      if(t && kind !== 'info'){ toast(t); }
       try{ const el = $e('acctPwMsg'); if(el && t) el.scrollIntoView({ block:'nearest' }); }catch(_){}
     };
     if(gl) gl.onclick = async ()=>{
       if(!(window.companion && companion.signInWithGoogle)){ sayG('이 버전에서는 구글을 연결할 수 없어요', 'err'); return; }
       gl.disabled = true; say('구글 창을 여는 중…', 'info');
       const r = await _acctLinkGoogle();
-      if(!r.ok){ if(r.canceled) say('', 'info'); else sayG(r.reason || '구글을 연결하지 못했어요. 다시 시도해 주세요', 'err'); gl.disabled = false; return; }
+      if(!r.ok){ if(r.canceled || r.notified) say('', 'info'); else sayG(r.reason || '구글을 연결하지 못했어요. 다시 시도해 주세요', 'err'); gl.disabled = false; return; }
       try{ await _acctMethodsRender(true); }catch(_){}
       sayG('✅ 구글이 연결됐어요. 이제 구글로도 로그인할 수 있어요.', 'ok');
     };
@@ -522,7 +528,7 @@ function refreshAccountTab(){
       gc.disabled = true;
       const r = await _acctChangeGoogle(m.googleEmail, (t)=>say(t, 'info'));
       gc.disabled = false;
-      if(r.canceled){ say('', 'info'); return; }
+      if(r.canceled || r.notified){ say('', 'info'); return; }   // notified — 구글 창이 던져 E-ACC-10 을 이미 띄웠다
       if(!r.ok){
         /* 사용자 조건(다른 구글 · 이미 쓰임 · 비밀번호)은 안내만 · 진짜 실패는 에러코드 */
         if(r.err){ say(r.reason, 'err'); TwErrorCodes.notify('E-ACC-06', r.reason); }
@@ -538,7 +544,7 @@ function refreshAccountTab(){
 })();
 
 /* 🔗 [연결하기] — 구글 고르기 · 묻기 → 서버 POST /v2/me/google(USER_REAUTH_REQUIRED 면 _withRecentLogin 이 다시 확인 뒤 한 번 더) → 이 세션 providerData 새로 받기.
-   돌려주는 것: { ok } | { ok:false, canceled } | { ok:false, reason } */
+   돌려주는 것: { ok } | { ok:false, canceled } | { ok:false, reason } | { ok:false, notified }(구글 창이 던짐 — 번호는 이미 떴다) */
 async function _acctLinkGoogle(){
   const g = await googleConfirmMod.pickForLink();
   if(!g.ok) return g;
@@ -549,7 +555,7 @@ async function _acctLinkGoogle(){
 }
 
 /* 🔁 구글 계정 바꾸기 — 같은 계정(유저 코드 그대로)의 구글 연결만 새 구글로. 서버 PUT /v2/me/google 이 떼고 붙이기를 한 요청으로 한다.
-   from = 지금 연결된 구글 주소 · step(글) = 단계 안내. 돌려주는 것: { ok, email } | { ok:false, canceled? , reason, err? }
+   from = 지금 연결된 구글 주소 · step(글) = 단계 안내. 돌려주는 것: { ok, email } | { ok:false, canceled? , notified? , reason, err? }
    err = 사람이 고칠 수 없는 실패(에러코드로 알린다) — 아래 code 는 안내 한 줄로 끝낸다 */
 async function _acctChangeGoogle(from, step){
   const USER_CODES = ['USER_GOOGLE_IN_USE', 'USER_GOOGLE_MISMATCH', 'USER_GOOGLE_SAME', 'USER_GOOGLE_NONE', 'USER_GOOGLE_TOKEN_INVALID', 'USER_NO_PASSWORD_LOGIN', 'USER_REAUTH_REQUIRED'];

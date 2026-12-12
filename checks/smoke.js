@@ -339,6 +339,8 @@ PRELOAD.push('paging.js');
 PRELOAD.push('server-features.js');
 /* person-name.js — 🏷️ 사람 이름을 화면 글로(window.TwPersonName). 이름을 그리는 모듈 · app.js 가 부를 때 읽는다. */
 PRELOAD.push('person-name.js');
+/* fail-once.js — 🔁 자산마다 한 번 알리기(window.TwFailOnce · 순수). app.js 가 account-store 줄에서 E-CHAR-30 인스턴스를 만드므로 그보다 먼저. */
+PRELOAD.push('fail-once.js');
 /* account-store.js — 🗂️ 계정별 로컬 칸(window.TwAccountStore). app.js 가 getMyUserId 바로 뒤에서 만들므로 그보다 먼저. */
 PRELOAD.push('account-store.js');
 /* session.js — 🔐 로그인 세션 하나(window.TwSession). app.js 가 app-boot 에 넘기는 newSession 이 부를 때 읽는다 — app-boot.js 보다 먼저. */
@@ -352,7 +354,7 @@ PRELOAD.push('skeleton-share.js');
 /* img-retry.js — 🖼 남의 그림 한 번 더 받을 주소(window.TwImgRetry). room-sync.js · animal.js · myhome-inbox.js · mallang.js 가 부를 때 읽는다. */
 PRELOAD.push('img-retry.js');
 PRELOAD.push('image-bytes.js', 'own-image.js', 'request-id.js');   // 🖼 data: 그림 → 바이트 판정 · 🔁 요청 번호 — schedule-api.js 가 app.js 에서 넘겨 받는다
-PRELOAD.push('schedule-api.js');   // 🌐 일정 · 디데이 서버 경로 provider — app.js 가 로그인 통로를 넘겨 만든다
+PRELOAD.push('schedule-span.js', 'schedule-api.js');   // 📅 기간 일정 셈(schedule-api 가 읽음) · 🌐 일정 · 디데이 서버 경로 provider — app.js 가 로그인 통로를 넘겨 만든다
 /* scheduler.js — 📅 스케줄러 · 🔔 일정 알림(앱 FSD 1번). app.js 는 없어도 빈 껍데기로 돌지만, 그러면 모듈이 만들 때 하는 일
    (버튼 연결 · 알림 구독 · 자정 타이머)을 아무도 안 굴린다 — 여기서 같이 싣고 굴린다.
    ⚠️ 윗줄 모양은 sim-wd-ear.js 가 글자 그대로 본다 — 목록에 끼우지 말고 여기서 붙인다. */
@@ -423,6 +425,7 @@ PRELOAD.push('inbox-sections.js');
 PRELOAD.push('mallang-sent.js');
 /* gift-save.js — 💾 선물 그림 저장. app.js 가 수령함 모듈을 만들 때 TwGiftSave.createGiftSave 를 부르므로 진짜가 먼저 있게. */
 PRELOAD.push('gift-save.js');
+PRELOAD.push('friend-groups.js');   // 👥 친구 목록 묶음 규칙(순수) — 수령함 모듈이 만들 때 TwFriendGroups 를 받는다
 PRELOAD.push('myhome-inbox.js');
 /* inbox-api.js · mail-feed.js · notice-api.js · notice-feed.js — 📩 우편 · 📢 공지 서버 경로와 받아 들고 있는 한 벌. app.js 가 만들 때 TwInboxApi · TwMailFeed · TwNoticeApi · TwNoticeFeed 를 부른다. */
 PRELOAD.push('inbox-api.js');
@@ -439,7 +442,8 @@ PRELOAD.push('xmas-api.js');     // 🎄 크리스마스 서버 endpoint provide
 PRELOAD.push('bgm-diag.js');   // 🔍 소리 진단 줄 — app.js 가 만들 때 TwBgmDiag 를 부른다
 /* playlist.js — 🎵 상태칩 플레이리스트(앱 FSD 16번). 같은 까닭 — 만들 때 하는 일(🪟 창 위치 초기화 등록 · 저장값 읽기 · 버튼 · ESC · 끌기 연결 · 미니미 ·
    300ms 폴링 · BGM 신호 구독 · 음량 한 번 · window 고리)과 app.js 가 원래 자리에서 부르는 createPlaylist 를 같이 굴린다. */
-PRELOAD.push('playlist-like.js');      // 👍 반응 규칙 · provider — app.js 가 TwPlaylistLike 를 값으로 넘긴다(스텁이면 화면 모양이 안 돈다)
+PRELOAD.push('playlist-like.js');      // 👍 반응 규칙 — app.js 가 TwPlaylistLike 를 값으로 넘긴다(스텁이면 화면 모양이 안 돈다)
+PRELOAD.push('playlist-like-api.js');  // 👍 반응 서버 provider — app.js 가 만든다
 PRELOAD.push('playlist-like-ui.js');   // 👍 반응 서랍 — app.js 가 플레이리스트보다 먼저 만든다(순서가 틀리면 TDZ 로 선다)
 PRELOAD.push('playlist.js');
 /* admin/admin-api.js — 🛠️ 앱 관리자 창의 서버 경로 provider. app.js 가 만들 때 TwAdminApi 를 부른다. */
@@ -496,6 +500,10 @@ PRELOAD.push('chat-ui.js');
 PRELOAD.push('nav.js');
 /* device-toggle.js — 이 PC 의 켜고 끄는 화면 설정 하나. app.js 가 설정 창을 만들기 전에 createDeviceToggle 을 부른다. */
 PRELOAD.push('device-toggle.js');
+/* chip-side.js — 📍 캐릭터 메뉴 버튼 자리 규칙 · 고른 값. app.js 가 상태칩 · 설정 창을 만들기 전에 createChipSide 를 부른다. */
+PRELOAD.push('chip-side.js');
+/* popup-place.js — 😊 팔레트 자리 규칙(순수). app.js 가 상태칩을 만들 때 TwPopupPlace 를 넘긴다. */
+PRELOAD.push('popup-place.js');
 /* demoji-catalog.js — 😊 기본 이모티콘 목록(맨 아래 고정 표). chat-ui 를 만드는 줄이 TwDemojiCatalog 를 넘기므로 먼저 싣는다. */
 PRELOAD.push('demoji-catalog.js');
 /* account-state.js — 🪪 계정 핵심 상태(모듈 순환 끊기 5). 같은 까닭 — 초대 게이트 · 계정 · 내 정보 · 포커스 레벨이 만들 때 이 모듈의 알림 자리(onPremiumChanged)를 받는다. */

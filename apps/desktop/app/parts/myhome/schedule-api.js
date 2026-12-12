@@ -8,9 +8,10 @@
          imageBytes — TwImageBytes(shared/image-bytes.js — inspect(dataUrl, { types, maxBytes }) → 올릴 바이트 판정)
          newId() → 요청 번호(TwRequestId.newId) · warn(...a)
    내보냄: createScheduleApi(deps) → {
-     fetchMonth(uid, ym) → Promise<{ DD: { id: { text, public, ts, version, date } } }> — 일정이 없어도 {}(빈 달 ≠ 못 읽음). 못 읽으면 던진다.
+     fetchMonth(uid, ym) → Promise<{ DD: { id: { text, public, ts, version, date, endDate } } }> — 일정이 없어도 {}(빈 달 ≠ 못 읽음). 못 읽으면 던진다.
+       기간 일정(endDate)은 그 달에 걸친 날마다 같은 칸으로 들어 있다 — 앞 달에서 시작한 것도.
      fetchMonthOf(userCode, ym) → 같은 모양(공개한 일정만). 못 읽으면 던진다.
-     createItem(uid, { date, text, public, tagFriends }) → Promise<{ id, date, text, public, version }> — 친구를 태그하면 서버가 공개로 바꾼다.
+     createItem(uid, { date, endDate?, text, public, tagFriends }) → Promise<{ id, date, endDate, text, public, version }> — 친구를 태그하면 서버가 공개로 바꾼다. endDate 가 date 보다 뒤면 기간 일정.
      deleteItem(uid, id, version) → Promise<void> — 이미 없으면 성공.
      fetchBoard(uid) → Promise<{ ddayId: { kind, text, date, public, notify, base1, bgColor, bgImg, order, ts } }> — 비어도 {}. 못 읽으면 던진다.
      fetchBoardOf(userCode) → 같은 모양(공개한 장만).
@@ -27,6 +28,7 @@
    검사: checks/sim-schedule-api.js */
 (function(){
 'use strict';
+const schedSpan = TwScheduleSpan;   // 📅 날짜 모양 · 기간 · 걸친 날 — 스케줄러와 같은 한 벌(schedule-span.js)
 
 const PATHS = Object.freeze({
   month: (ym) => '/v2/me/schedules?month=' + encodeURIComponent(ym),
@@ -48,7 +50,6 @@ const CONFLICT_STATUS = 409;
 const CONCURRENT_CODE = 'CONCURRENT_UPDATE';   // 다른 기기가 먼저 고쳤다 — 같은 409 라도 SCHEDULE_DDAY_FULL(상한)은 판이 그대로다
 const NOT_RECEIVED_CODE = 'NOT_RECEIVED';
 const IMAGE_UPLOAD_CODE = 'IMAGE_UPLOAD';
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -59,29 +60,31 @@ const shapeError = () => Object.assign(new Error('응답 모양이 달라요'), 
 const codeError = (code, message) => Object.assign(new Error(message || code), { code });
 const msOf = (iso) => { const t = Date.parse(iso); return isFinite(t) ? t : 0; };
 
-/* 일정 한 줄 → 화면 한 줄. 모양이 틀리면 undefined */
+/* 일정 한 줄 → 화면 한 줄. 모양이 틀리면 undefined.
+   endDate — 기간 일정의 끝나는 날(date 보다 뒤) · 하루 일정은 null. 칸이 없으면(기간 일정을 모르는 서버) 하루 일정이다. */
 function itemOf(raw){
-  if(!isObj(raw) || typeof raw.id !== 'string' || !raw.id || typeof raw.date !== 'string' || !DATE_RE.test(raw.date)
+  if(!isObj(raw) || typeof raw.id !== 'string' || !raw.id || !schedSpan.isDate(raw.date)
     || typeof raw.text !== 'string' || !isVis(raw.visibility) || !fin(raw.version)) return undefined;
-  return { id: raw.id, date: raw.date, text: raw.text, public: raw.visibility === 'PUBLIC', version: raw.version, ts: msOf(raw.createdAt) };
+  const end = raw.endDate;
+  if(end != null && (!schedSpan.isDate(end) || end < raw.date)) return undefined;
+  return { id: raw.id, date: raw.date, endDate: schedSpan.isSpan({ date: raw.date, endDate: end }) ? end : null, text: raw.text, public: raw.visibility === 'PUBLIC', version: raw.version, ts: msOf(raw.createdAt) };
 }
-/* 한 달 목록 → { DD: { id: 칸 } }. ts 는 서버가 준 만든 시각(ms) — 없거나 깨지면 0(오래된 것). 모양이 틀리면 undefined */
+/* 한 달 목록 → { DD: { id: 칸 } } — 기간 일정은 걸친 날마다 같은 칸을 둔다(그날 목록 · 🔔 오늘 일정이 그대로 읽게).
+   ts 는 서버가 준 만든 시각(ms) — 없거나 깨지면 0(오래된 것). 모양이 틀리면 undefined */
 function monthOf(list, ym){
   if(!Array.isArray(list)) return undefined;
   const byDay = {};
   for(const raw of list){
     const it = itemOf(raw);
     if(!it) return undefined;
-    if(it.date.slice(0, 7) !== ym) continue;
-    const dd = it.date.slice(8, 10);
-    (byDay[dd] = byDay[dd] || {})[it.id] = { text: it.text, public: it.public, ts: it.ts, version: it.version, date: it.date };
+    for(const dd of schedSpan.daysIn(it, ym)) (byDay[dd] = byDay[dd] || {})[it.id] = schedSpan.dayEntry(it);
   }
   return byDay;
 }
 
 /* 디데이 한 장 → 화면 한 장. 모양이 틀리면 undefined */
 function ddayOf(raw, kind, order){
-  if(!isObj(raw) || typeof raw.ddayId !== 'string' || !raw.ddayId || typeof raw.text !== 'string' || typeof raw.date !== 'string' || !DATE_RE.test(raw.date)
+  if(!isObj(raw) || typeof raw.ddayId !== 'string' || !raw.ddayId || typeof raw.text !== 'string' || !schedSpan.isDate(raw.date)
     || !isVis(raw.visibility) || typeof raw.notify !== 'boolean' || typeof raw.countFromOne !== 'boolean') return undefined;
   return { kind, text: raw.text, date: raw.date, public: raw.visibility === 'PUBLIC', notify: raw.notify, base1: raw.countFromOne,
     bgColor: str(raw.bgColor) || null, bgImg: str(raw.bgImage) || null, order, ts: msOf(raw.createdAt) };
@@ -143,7 +146,7 @@ function boardBody(version, ddays, tag){
 function bellOf(raw){
   if(!isObj(raw) || raw.kind !== BELL_KIND || typeof raw.id !== 'string' || !raw.id || !isObj(raw.payload)) return null;
   const date = str(raw.payload.date);
-  if(!DATE_RE.test(date)) return null;
+  if(!schedSpan.isDate(date)) return null;
   return { fromId: str(raw.payload.from), fromName: str(raw.payload.fromName), text: str(raw.body), date, ts: msOf(raw.createdAt) };
 }
 
@@ -192,6 +195,7 @@ function createScheduleApi(deps){
     const tags = Array.isArray(o.tagFriends) ? o.tagFriends.slice(0, LIMITS.TAGS) : [];
     const body = { requestId: newId(), date: o.date, text: str(o.text).slice(0, LIMITS.TEXT), visibility: o.public ? 'PUBLIC' : 'PRIVATE' };   // 태그하면 서버가 공개로 바꾼다 — 화면이 이미 «공개» 를 켜 둔 채 보낸다(앱이 몰래 바꾸지 않는다)
     if(tags.length) body.tagFriends = tags;
+    if(schedSpan.isSpan(o)) body.endDate = o.endDate;   // 기간 일정 — 상한(1년)은 서버가 본다(넘으면 400)
     const it = itemOf(await authed.post(PATHS.create, body, { expectOwner: read.owner }));
     if(!it) throw shapeError();
     return it;

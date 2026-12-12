@@ -47,7 +47,7 @@ app.js 안에 남은 구역(남기는 이유는 `docs/APP_FSD_MAP.md` «남기�
 | `room-sync.js` | 방으로 보내는 def(직렬화 · 델타) · poke 신선도 · 자리비움 자동 퇴장 · 서버 모듈 감시견 | fb 12 |
 | `room-invite-ui.js` | 투게더룸 친구 초대 · 초대 받기 팝업 | fb 6 |
 | `friend-visit.js` | 친구 방에 놀러 가기(마이홈 친구 목록의 방 코드) | — |
-| `seat-pin.js` · `hidden-seats.js` | 내 자리 맨 오른쪽 고정 · 워킹룸 숨기기 | — |
+| `seat-pin.js` · `hidden-seats.js` | 내 자리 맨 오른쪽 · 왼쪽 고정 · 워킹룸 숨기기 | — |
 | `ride-bench.js` · `interaction-desk.js` | 올라타기(탑) · 벤치 · 상호작용 책상 · 춤 목록 · 재주 상수 | — |
 | `tricks.js` · `dice-games.js` · `roulette.js` · `floaters.js` | 깜짝쇼 · 때리기 · 주사위 · 하루 횟수 · 러시안룰렛 · 이모지 떠오르기 | fb 2 · 2 |
 | `overhead.js` · `away-pic.js` | 머리 위 말풍선 · 이름표 · 공지 배너 · 자리비움 그림 | fb 2 |

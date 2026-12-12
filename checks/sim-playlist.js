@@ -81,7 +81,7 @@ function mkEl(tag, env){
 }
 const IDS = ['myPlBtn', 'myPlaylistBox', 'myPlHead', 'myPlTitle', 'myPlClose', 'myPlMin', 'myPlList', 'myPlCount', 'myPlAdd', 'myPlBack', 'myPlSetBar', 'myPlSetBtn',
   'myPlSetNm', 'myPlSetPick', 'myPlFriendPick', 'myPlPeek', 'myPlPrivWrap', 'myPlPriv', 'myPlPlay', 'myPlStop', 'myPlNext', 'myPlLoop', 'myPlVol', 'myPlProfile',
-  'myPlNick', 'myPlLv', 'myPlAva', 'myPlHeadAva', 'myPlPubWrap', 'myPlPub', 'myPlHint', 'myPlBioView', 'myPlBioEdit', 'myPlNow'];
+  'myPlNick', 'myPlLv', 'myPlAva', 'myPlHeadAva', 'myPlPubWrap', 'myPlPub', 'myPlHint', 'myPlBioView', 'myPlBioEdit', 'myPlNow', 'myPlQuickBtn'];
 function mkEnv(o){
   o = o || {};
   const env = { likes: [], acctReads: [], refreshed: [], onRefresh: null, t: 1000000, timers: [], tid: 0, calls: [], toasts: [], store: new Map(Object.entries(o.store || {})), esc: [], prompts: (o.prompts || []).slice(),
@@ -169,7 +169,8 @@ function mkEnv(o){
       playlistApi, fetchPlaylistCard, notifyError: (c, err) => { env.errors.push(c); env.errArgs.push(err); },
       /* 계정 칸 — 같은 store 위에(이 검사는 키 이름으로만 본다). 만들 때는 읽지 않고 확인 뒤 loadLocal 이 읽는다(아래) */
       playlistAccountStore: { get: (k) => { env.acctReads.push(k); return env.store.has(k) ? env.store.get(k) : null; }, set: (k, v) => { env.store.set(k, String(v)); return true; } },
-      playlistLikeUi: { render: (c) => env.likes.push(c ? JSON.stringify(c) : 'null'), close: () => {} },   // 👍 반응 칸 — 무엇을 넘기는지만 적는다(화면은 sim-playlist-like)
+      playlistLikeUi: { render: (c) => env.likes.push(c ? JSON.stringify(c) : 'null'), close: () => {},   // 👍 반응 칸 — 무엇을 넘기는지만 적는다(화면은 sim-playlist-like)
+        readCounts: () => { env.countReads = (env.countReads || 0) + 1; return env.likeCountsP || Promise.resolve(env.likeCounts || { mode: 'off' }); } },   // [프리셋 ▼] 의 세 수 — 답은 검사가 정한다
     }, extra || {}));
     env.madeReads = env.acctReads.length;
     env.m.loadLocal();   // 확인 뒤(userLocal 칸) — 고른 목록 번호를 계정 칸에서 읽는다
@@ -351,6 +352,30 @@ async function behave(src){
     chk(m.state().now === -1 && e.toasts[0] === '이 기능은 앱을 재시작한 후에 사용할 수 있어요', 'companion 이 없으면(옛 preload) 재생하지 않고 알린다');
   }
 
+  say('── 4-1. 🎵 캐릭터 버튼 줄 바로가기 — 소리 날 때만');
+  {
+    const e = E({ store: { 'tw.playlistSets': setsOf(songs(3)) } }); const m = await e.mk();
+    const q = e.byId.myPlQuickBtn, box = e.byId.myPlaylistBox;
+    chk(q.style.display !== 'inline-flex', '재생 전 — [🎵] 숨김');
+    m.playFrom(1);
+    const it = songs(3)[1];
+    chk(q.style.display === 'inline-flex' && q.title === '🎵 ' + (it.title || it.url || it.id), '  재생 중 — [🎵] 보임 · 툴팁에 지금 곡');
+    chk(box.classList.contains('hidden'), '  (창은 아직 닫혀 있다)');
+    const f0 = e.front.length;
+    q.fire('click');
+    chk(!box.classList.contains('hidden') && e.front.length > f0, '  누르면 창이 열린다');
+    const f1 = e.front.length;
+    q.fire('click');
+    chk(!box.classList.contains('hidden') && e.front.length > f1, '  열린 채 누르면 닫지 않고 맨 앞으로');
+    e.byId.myPlPlay.fire('click');
+    chk(!m.state().playing && q.style.display === 'none', '  ▐▐ 일시정지 — [🎵] 사라짐');
+    e.byId.myPlPlay.fire('click');
+    chk(q.style.display === 'inline-flex', '  ▶ 이어서 — 다시 보임');
+    e.cb.mode('home');
+    chk(q.style.display === 'none', '  창 소유권이 마이홈 BGM 으로 — 사라짐(플레이리스트만)');
+    m.playFrom(0); e.byId.myPlStop.fire('click');
+    chk(q.style.display === 'none', '  ■ 멈춤 — 사라짐');
+  }
   say('── 4-2. 🔒 프리셋 나만 보기(서버가 잠금을 알 때만)');
   {
     const srv2 = (extra) => Object.assign({ sets: [{ name: '메인', items: songs(2) }, { name: 'b', items: songs(1, 'b') }, { name: '', items: [] }], bio: '', homePublic: false, private: false }, extra || {});
@@ -384,6 +409,85 @@ async function behave(src){
     {
       const e = E({}); e.srv = srv2({ sets: [{ name: '메인', items: songs(1), locked: true }, { name: '', items: [] }, { name: '', items: [] }] }); const m = e.mk(); await open(e);
       chk(m.state().sets[0].locked === true && !rows(e).some(r => r.querySelector('lk')), '  잠긴 벌이 와도 서버가 모르면 단추는 안 보인다(잠금 표시는 그대로 지닌다)');
+    }
+  }
+
+  say('── 4-3. 👍 [프리셋 ▼] 목록에 프리셋마다 받은 수(내 목록만 · 열 때 한 번)');
+  {
+    const srv3 = () => ({ sets: [{ name: '공부할 때', items: songs(2) }, { name: '잠잘 때', items: songs(1, 'b') }, { name: '', items: [] }], bio: '', homePublic: false, private: false });
+    const openPick = async (e) => { await e.advance(4300); e.byId.myPlBtn.fire('click'); e.byId.myPlSetBtn.fire('click'); };
+    const lcs = (e) => e.byId.myPlSetPick.children.map(r => { const x = r.querySelector('.lc'); return x ? x.textContent : ''; });
+    {
+      const e = E({}); e.srv = srv3(); e.mk();
+      let res; e.likeCountsP = new Promise(r => { res = r; });
+      await openPick(e);
+      const loading = lcs(e).join('|');
+      res({ mode: 'ok', counts: [12, 3, 0] }); await flush(); await flush();
+      chk(loading === '||' && lcs(e).join('|') === '👍 12|👍 3|👍 0' && e.countReads === 1,
+          '열면 세 수를 한 번 읽어 줄마다 «👍 n»(0 도 그린다) · 읽는 중엔 비운다');
+      const row0 = e.byId.myPlSetPick.children[0];
+      chk(row0.querySelector('.lc').title.indexOf('공부할 때') === 0, '  툴팁에 그 프리셋 이름');
+      const ed = e.byId.myPlSetPick.children[2].querySelector('.ed'); ed.fire('click');
+      const box = e.byId.myPlSetPick.children[2].querySelector('.edin'); box.value = '새 이름'; box.fire('keydown', { key: 'Enter' });
+      await flush();
+      chk(e.countReads === 1 && lcs(e).join('|') === '👍 12|👍 3|👍 0', '  열려 있는 동안 다시 그려도 다시 읽지 않는다');
+      e.byId.myPlSetBtn.fire('click'); e.likeCountsP = null; e.likeCounts = { mode: 'ok', counts: [13, 3, 0] };
+      e.byId.myPlSetBtn.fire('click'); await flush(); await flush();
+      chk(e.countReads === 2 && lcs(e)[0] === '👍 13', '  닫았다 다시 열면 새로 읽는다');
+    }
+    {
+      const e = E({}); e.srv = srv3(); e.mk();
+      let res1; e.likeCountsP = new Promise(r => { res1 = r; });
+      await openPick(e);
+      e.byId.myPlSetBtn.fire('click');
+      e.likeCountsP = Promise.resolve({ mode: 'ok', counts: [13, 3, 0] });
+      e.byId.myPlSetBtn.fire('click'); await flush(); await flush();
+      res1({ mode: 'ok', counts: [12, 3, 0] }); await flush(); await flush();
+      chk(e.countReads === 2 && lcs(e).join('|') === '👍 13|👍 3|👍 0', '★ 닫았다 다시 연 뒤 늦게 온 앞 답은 버린다(새 수를 옛 수로 덮지 않음)');
+    }
+    {
+      const e = E({}); e.srv = srv3(); e.mk();
+      let res; e.likeCountsP = new Promise(r => { res = r; });
+      await openPick(e);
+      e.byId.myPlSetBtn.fire('click');
+      const before = e.byId.myPlSetPick.children.slice();
+      res({ mode: 'ok', counts: [12, 3, 0] }); await flush(); await flush();
+      const after = e.byId.myPlSetPick.children;
+      chk(!e.byId.myPlSetPick.classList.contains('on') && after.length === before.length && after.every((c, i) => c === before[i]),
+          '★ 닫은 뒤 온 답으로 닫힌 목록을 다시 그리지 않는다');
+    }
+    {
+      const e = E({}); e.srv = srv3(); const m = e.mk();
+      let res; e.likeCountsP = new Promise(r => { res = r; });
+      await openPick(e);
+      m.reset();
+      res({ mode: 'ok', counts: [12, 3, 0] }); await flush(); await flush();
+      const late = lcs(e).every(x => x === '');
+      e.likeCountsP = null; e.likeCounts = { mode: 'ok', counts: [7, 7, 7] };
+      await openPick(e); await flush(); await flush();
+      const kept = e.byId.myPlSetPick.children.length;
+      m.reset();
+      chk(late && kept > 0 && !e.byId.myPlSetPick.children.some(r => r.querySelector('.lc')),
+          '★ 계정을 놓으면(reset) 앞 계정의 👍 수 · 늦게 온 답이 새 목록에 그려지지 않는다');
+    }
+    {
+      const e = E({}); e.srv = srv3(); e.mk(); e.likeCounts = { mode: 'fail' };
+      await openPick(e); await flush(); await flush();
+      chk(lcs(e).join('|') === '👍 ?|👍 ?|👍 ?' && e.byId.myPlSetPick.children[0].querySelector('.lc').className === 'lc fail',
+          '★ 못 읽으면 0 이 아니라 «👍 ?»(실패 ≠ 없음)');
+    }
+    {
+      const e = E({}); e.srv = srv3(); e.mk(); e.likeCounts = { mode: 'off' };
+      await openPick(e); await flush(); await flush();
+      chk(lcs(e).join('|') === '||' && e.countReads === 1, '  기능이 꺼졌으면(off) 아무것도 안 붙인다');
+    }
+    {
+      const e = E({}); e.srv = srv3(); e.mk(); e.likeCounts = { mode: 'ok', counts: [5, 5, 5] };
+      await e.advance(4300); e.byId.myPlBtn.fire('click');
+      e.randomPl = { uid: 'U9', name: '하늘', items: songs(2, 'h'), setName: '' };
+      e.byId.myPlPeek.fire('click'); await flush(); await flush();
+      e.byId.myPlSetBtn.fire('click'); await flush(); await flush();
+      chk(!e.countReads && lcs(e).every(x => x === ''), '  남의 목록(파도타기)에서는 읽지도 붙이지도 않는다(수는 주인만 본다)');
     }
   }
 
@@ -996,6 +1100,15 @@ async function runAll(PL){
 
   say('── 9. mutation test');
   const BREAKS = [
+    ['PL', "lc.textContent = '👍 ' + (ok ? _plSetLikes.counts[i] : '?');", "lc.textContent = '👍 ' + (ok ? _plSetLikes.counts[i] : 0);", '👍 수를 못 읽었는데 0 으로 그림'],
+    ['PL', "  if(_plReadOnly()){ _plSetLikes = { mode: 'off' }; return; }\n", "", '남의 목록에서도 👍 수를 읽음'],
+    ['PL', "    if(my !== _plSetLikesSeq) return;\n", "", '늦게 온 앞 👍 답이 새 수를 덮음'],
+    ['PL', "    if(el && el.classList.contains('on')) _plRenderSetPick();", "    _plRenderSetPick();", '닫힌 [프리셋 ▼] 목록을 👍 답으로 다시 그림'],
+    ['PL', "  _plSetLikesSeq++; _plSetLikes = { mode: 'off' };", "", '계정이 바뀌어도 앞 계정 👍 수가 남음'],
+    ['PL', "(_plSetLikes.mode === 'ok' || _plSetLikes.mode === 'fail')", "_plSetLikes.mode !== 'off'", '읽는 중에도 👍 ? 를 그림'],
+    ['PL', "  const on = _plPlaying && _plNow >= 0;\n  q.style.display", "  const on = _plNow >= 0;\n  q.style.display", '[🎵] 가 일시정지에도 남음'],
+    ['PL', "  _plSyncQuickBtn();\n", "", '[🎵] 가 재생 상태를 안 따라감'],
+    ['PL', "    if(box.classList.contains('hidden')) openOrClose(e);\n    else bringWinToFront('myStatusChip');", "    openOrClose(e);", '열린 창에서 [🎵] 를 누르면 창이 닫힘'],
     ['PL', "  const n = star ? star.lv : parseInt(lv, 10);\n  if(!star && !(n >= 1)){", "  const n = star ? star.lv : Math.max(1, parseInt(lv, 10) || 1);\n  if(lv == null && !star){", '잘못된 레벨(0 · 글자)을 Lv.1 배지로(옛 `|| 1`)'],
     ['PL', "  if(notice){   // 못 받음 · 받는 중", "  if(false){   // 못 받음 · 받는 중", '못 받은 친구 목록을 «아직 친구가 없어요» · 옛 목록으로 그림'],
     ['PL', "? s.items.filter(x => x && x.id).slice(0, PL_MAX).map(", "? s.items.filter(x => x && x.id).map(", '관문이 20곡으로 안 깎음'],
@@ -1045,7 +1158,7 @@ async function runAll(PL){
     ['PL', '  _plClear(_plPullT); _plPullT = null;   // 다시 시도 사슬은 하나만', '  _plPullT = null;', '다시 받기 사슬이 갈라짐'],
     ['PL', '  _plSets = _plNormalizeSets(srv.sets);\n  _plCur', '  _plSets = srv.sets;\n  _plCur', '서버 값을 관문 없이 앉힘'],
     ['PL', '  _plPrivate = !!srv.private;\n', '', '서버의 비공개를 안 받음'],
-    ['PL', "    playlistAccountStore.set('tw.playlistCur', String(_plCur));", "    playlistAccountStore.set('tw.playlistCur', String(_plCur)); localStorage.setItem('tw.playlistSets', JSON.stringify(_plSets));", '목록을 이 기기에도 씀'],
+    ['PL', "  playlistAccountStore.set('tw.playlistCur', String(_plCur));", "  playlistAccountStore.set('tw.playlistCur', String(_plCur)); localStorage.setItem('tw.playlistSets', JSON.stringify(_plSets));", '목록을 이 기기에도 씀'],
     ['PL', "    _plSets = _plBlankSets();\n    _plCur = 0; _plNowSet = 0;", "    _plSets = _plNormalizeSets(JSON.parse(localStorage.getItem('tw.playlistSets') || 'null'));\n    _plCur = 0; _plNowSet = 0;", '이 기기 옛 목록을 읽음'],
     ['PL', "    _plCur = 0; _plNowSet = 0;   // 고른 목록 번호는", "    _plCur = _plSetIdx(playlistAccountStore.get('tw.playlistCur')); _plNowSet = _plCur;   // 고른 목록 번호는", '고른 목록 번호를 만들 때 읽음'],
     ['PL', "  if(sig === _plPubSig) return;\n  const gen", "  const gen", '안 바뀌어도 서버에 씀'],

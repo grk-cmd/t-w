@@ -115,7 +115,7 @@ function mkCloset(clock, opt){
     // laneBusy — 처음 받기만 끝나고 그 뒤 받기는 안 끝난다(옷장 줄에 멈춘 일이 서 있는 상태)
     load: () => { loads++; if(o.laneBusy && loads > 1) return new Promise(() => {}); return Promise.resolve({ slots: [null, null, null, null, null], avatars: [], defs: {} }); },
     create: (slot) => { env.calls.push('create:' + slot); if(o.createHang) return new Promise(() => {}); return new Promise(r => clock.setTimeout(() => { env.log.push('create-done'); r({ avatarId: 'n' + slot, version: 1 }); }, o.createMs || 400)); },
-    update: async () => ({ version: 2 }), move: async () => ({}), trash: async () => [], trashPage: async () => ({ items: [], nextCursor: null }), restore: async () => ({}), legacySync: async () => ({}), fetchOne: async () => ({}), reset(){},
+    update: async () => ({ version: 2 }), move: async () => ({}), trash: async () => [], trashPage: async () => ({ items: [], nextCursor: null }), restore: async () => ({}), legacySync: async () => ({}), fetchOne: async () => ({}), reset(){}, failOf: (e) => ({ code: (e && e.code) || '', items: [], kind: '' }),
   };
   const codec = { SLOT_JSON_MAX: 150000, _slotGlbCacheLoad: () => ({}), _slotGlbCacheSave(){}, _slotToServerObj: async (uid, x) => Object.assign({}, x), _slotFromServerObj: async (d) => d };
   const ctx = { window: {}, JSON, Object, Array, Number, String, Error, Promise, Math, Date, Set, isFinite, console: { warn(){}, log(){} }, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout };

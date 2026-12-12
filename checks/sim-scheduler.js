@@ -19,10 +19,11 @@ let pass = 0, fail = 0, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['scheduler.js', 'schedule-api.js', 'image-bytes.js', 'api-errors.js', 'net-ready.js', 'invite-notice.js', 'account.js'];   // invite-notice.js — 🙋 마지막 방 초대 한 줄(진짜 모듈을 무대 저장소에 얹는다)
+const need = ['scheduler.js', 'schedule-api.js', 'schedule-span.js', 'image-bytes.js', 'api-errors.js', 'net-ready.js', 'invite-notice.js', 'account.js'];   // invite-notice.js — 🙋 마지막 방 초대 한 줄(진짜 모듈을 무대 저장소에 얹는다)
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const MOD = SRC['scheduler.js'];
+const SPAN = (() => { const w = {}; new Function('window', 'module', SRC['schedule-span.js'])(w, undefined); return w.TwScheduleSpan; })();   // 📅 기간 일정 셈 — 진짜 모듈
 const INV = (() => { const w = {}; new Function('window', 'module', SRC['invite-notice.js'])(w, undefined); return w.TwInviteNotice; })();
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sec = async (title, fn) => { say(title); try{ await fn(); }catch(e){ chk(false, '이 절을 못 돌았다 — ' + (e && e.stack || e)); } };
@@ -98,16 +99,17 @@ function mkEnv(opt){
   const els = {};
   els.bellWin = mkEl('div', 'bellWin'); els.bellWin.style.display = 'none';
   const ls = new Map();
-  const timers = [], toasts = [], errs = [], escWins = [], winListeners = {}, rt = {};
+  const timers = [], toasts = [], errs = [], escWins = [], winListeners = {}, docListeners = {}, rt = {};
   const win = {
     firebaseAPI: opt.noApi ? undefined : {},
     addEventListener: (t, fn) => { (winListeners[t] = winListeners[t] || []).push(fn); },
   };
   const document = {
     getElementById: id => (opt.only && !opt.only.includes(id)) ? null : (els[id] = els[id] || mkEl('div', id)),
-    createElement: tag => mkEl(tag),
+    createElement: tag => mkEl(tag), createTextNode: (t) => { const n = mkEl('#text'); n._text = String(t); return n; },
     querySelector: (q) => (opt.qs && opt.qs[q]) || null, querySelectorAll: () => [],
-    addEventListener(){}, removeEventListener(){},
+    addEventListener(t, fn){ (docListeners[t] = docListeners[t] || []).push(fn); },
+    removeEventListener(t, fn){ docListeners[t] = (docListeners[t] || []).filter(f => f !== fn); },
     body: mkEl('body'),
   };
   const localStorage = { getItem: k => ls.has(k) ? ls.get(k) : null, setItem: (k, v) => ls.set(k, String(v)), removeItem: k => ls.delete(k) };
@@ -115,9 +117,9 @@ function mkEnv(opt){
   const setTimeoutF = opt.nowTimers ? (fn) => { fn(); return 0; } : setTimeout;
   const noop = () => {};
   new Function('window', 'module', 'document', 'localStorage', 'setInterval', 'requestAnimationFrame', 'innerWidth', 'innerHeight', 'setTimeout',
-    'TwSafeHtml', SRC['net-ready.js'] + '\nvar TwNetReady = window.TwNetReady;\n' + (opt.src || MOD))
-    (win, undefined, document, localStorage, setInterval, noop, 1280, 800, setTimeoutF, { cssUrl: (u) => 'url(' + u + ')' });
-  const apiMod = {}; new Function('window', 'module', opt.apiSrc || SRC['schedule-api.js'])(apiMod, undefined);
+    'TwSafeHtml', 'TwScheduleSpan', SRC['net-ready.js'] + '\nvar TwNetReady = window.TwNetReady;\n' + (opt.src || MOD))
+    (win, undefined, document, localStorage, setInterval, noop, 1280, 800, setTimeoutF, { cssUrl: (u) => 'url(' + u + ')' }, SPAN);
+  const apiMod = {}; new Function('window', 'module', 'TwScheduleSpan', opt.apiSrc || SRC['schedule-api.js'])(apiMod, undefined, SPAN);
   const scheduleApi = apiMod.TwScheduleApi.createScheduleApi({
     authed, newId: () => 'req-abcdefgh-' + authed.log.length,
     imageBytes: (() => { const w = {}; new Function('window', 'module', SRC['image-bytes.js'])(w, undefined); return w.TwImageBytes; })(),
@@ -145,7 +147,7 @@ function mkEnv(opt){
   });
   if(!opt.noStart) S.startSchedule(session);   // 계정 확인 뒤 app-boot 가 한 번 부르는 시작(만들 때는 받기 · 신호 · 타이머가 없다)
   const calls = (m, re) => authed.log.filter(x => x.method === m && re.test(x.path));
-  return { S, session, scheduleApi, win, els, ls, timers, toasts, errs, escWins, winListeners, g, st, routes, authed, rt, calls, el: id => document.getElementById(id) };
+  return { S, session, scheduleApi, win, els, ls, timers, toasts, errs, escWins, winListeners, g, docUp: () => (docListeners.pointerup || []).forEach(fn => fn({})), st, routes, authed, rt, calls, el: id => document.getElementById(id) };
 }
 const gridCards = (E) => E.el('mhDdayGrid').children.filter(c => c.classList.contains('mh-dcard') && !c.classList.contains('add'));
 const dayCells = (E) => E.el('mhSchedGrid').children.filter(c => !c.classList.contains('out'));
@@ -169,6 +171,87 @@ async function staleBell(src, asserts){
   const ok2 = e1 && e1.code === 'NOT_RECEIVED' && e2 && e2.code === 'NOT_RECEIVED' && E.calls('DELETE', /./).length === 0 && E.calls('POST', /./).length === 0;
   chk(ok1, '계정이 바뀌는 사이 늦게 온 🔔 · 오늘 일정 답은 버린다 — 뱃지 0 · 알림 목록 빈 칸 · 토스트 0');
   chk(ok2, '  reset 뒤 읽기 없이는 알림 지우기 · 일정 쓰기가 NOT_RECEIVED(요청 0) — 늦게 끝난 읽기도 «받음» 기억을 되살리지 않는다');
+}
+/* 📅 기간 일정 한 바퀴 — 4-2절과 mutation test 가 같이 돈다 */
+async function spanFlow(src){
+  const D = (n) => YM + '-' + pad(n);
+  const span = (id, a, b, text) => Object.assign(item(id, a, text), { endDate: b });
+  let sid = 0;
+  const E = mkEnv({ src, routes: { 'GET /v2/me/schedules': [span('s1', D(1), D(3), '여행'), item('o1', D(2), '치과')],
+    'POST /v2/me/schedules': (b) => Object.assign(item('sp' + (++sid), b.date, b.text, b.visibility, 1), b.endDate ? { endDate: b.endDate } : {}),
+    'DELETE /v2/me/schedules/:id': null } });
+  await tick(); E.S.renderSchedCalendar(); await tick();
+  const grid = E.el('mhSchedGrid'), day = E.el('mhSchedDayList');
+  const bars = () => grid.children.filter(c => c.className.startsWith('mh-sbar'));
+  const dow1 = new Date(Number(YM.slice(0, 4)), Number(YM.slice(5)) - 1, 1).getDay();
+  const want = dow1 + 2 >= 7 ? 2 : 1;   // 1일이 금 · 토면 3일까지가 다음 주로 넘어간다
+  chk(bars().length === want && bars().every(b => b.textContent === '여행') && bars()[0].style.gridRow === '1' && bars()[0].style.gridColumn === (dow1 + 1) + ' / ' + (Math.min(dow1 + 2, 6) + 2),
+      '기간 일정은 바 — 걸친 주마다 한 개 · 시작 칸부터 끝 칸까지(gridColumn)');
+  const c = dayCells(E);
+  chk(c[0].children.length === 1 && c[1].children.length === 2 && c[1].children[1].children.length === 1, '  점은 하루 일정만(1일 점 없음 · 2일 점 1개 — 기간 일정은 점으로 세지 않는다)');
+  c[1].click(); await tick();
+  chk(day.textContent.includes('여행') && day.textContent.includes('치과') && day.textContent.includes('2일째'), '  걸친 날 목록에 그 일정이 «m/d~m/d · n일째» 와 같이 뜬다');
+  /* A — «~ 끝나는 날» 칸 */
+  dayCells(E)[9].click(); await tick();
+  const wrap = E.el('mhSchedEndWrap'), end = E.el('mhSchedEnd'), info = E.el('mhSchedSpanInfo');
+  chk(wrap.style.display === '' && end.min === D(11) && end.value === '' && info.textContent === '', 'A — 날을 고르면 «~ 끝나는 날» 칸(고른 날 다음날부터) · 비면 하루 일정');
+  end.value = D(12); end.fire('change');
+  chk(info.textContent === '3일 · 하루로', '  끝날을 고르면 «3일 · 하루로»');
+  E.el('mhSchedInput').value = '캠프'; E.el('mhSchedAddBtn').fire('click'); await tick();
+  const pA = E.calls('POST', /./).pop();
+  chk(pA.body.date === D(10) && pA.body.endDate === D(12) && end.value === '' && info.textContent === '', '  더하기 → POST { date: 10일 · endDate: 12일 } · 끝날 칸을 비운다');
+  dayCells(E)[10].click(); await tick();
+  chk(day.textContent.includes('캠프'), '  돌려받은 기간 일정이 걸친 날(11일)에도 얹힌다');
+  dayCells(E)[19].click(); end.value = D(25); end.fire('change'); dayCells(E)[21].click(); await tick();
+  chk(dayCells(E)[19].classList.contains('sel') === false && end.value === D(25) && info.textContent === '4일 · 하루로', '  끝날보다 앞 날로 옮기면 끝날은 그대로(22일~25일)');
+  dayCells(E)[26].click(); await tick();
+  chk(end.value === '' && info.textContent === '', '  끝날 뒤로 옮기면 하루 일정으로 돌아간다');
+  dayCells(E)[2].click(); end.value = D(6); end.fire('change');
+  E.el('mhSchedNext').fire('click'); await tick();
+  chk(end.value === '' && info.textContent === '' && wrap.style.display === 'none', '  달을 옮기면 끝날 칸 · 기간 표시도 비우고 숨긴다(고른 날이 없음)');
+  E.el('mhSchedPrev').fire('click'); await tick(); dayCells(E)[2].click(); await tick();
+  /* B — 끌어서 고르기 */
+  const c2 = dayCells(E);
+  c2[14].fire('pointerdown', { button: 0 }); c2[16].fire('pointerenter', { buttons: 1 }); E.docUp(); await tick();
+  chk(dayCells(E).filter(x => x.classList.contains('range')).length === 3 && E.el('mhSchedDayTitle').textContent.includes('기간 일정 더하기 (3일)') && wrap.style.display === 'none' && info.textContent === '3일 · 풀기',
+      'B — 15일에서 17일로 끌면 세 칸이 범위 · 제목 «기간 일정 더하기 (3일)» · 끝날 칸은 숨기고 «풀기»');
+  { const c = dayCells(E); c[20].fire('pointerdown', { button: 0 }); E.docUp(); c[20].click(); }
+  chk(dayCells(E).filter(x => x.classList.contains('range')).length === 0 && dayCells(E)[20].classList.contains('sel') && wrap.style.display === '', '  범위가 있을 때 다른 날을 누르면 범위를 풀고 그날을 고른다');
+  { const c = dayCells(E); c[14].fire('pointerdown', { button: 0 }); c[16].fire('pointerenter', { buttons: 1 }); E.docUp(); }
+  E.el('mhSchedInput').value = '연수'; E.el('mhSchedAddBtn').fire('click'); await tick();
+  const pB = E.calls('POST', /./).pop();
+  chk(pB.body.date === D(15) && pB.body.endDate === D(17) && dayCells(E).filter(x => x.classList.contains('range')).length === 0, '  더하기 → POST { 15일 ~ 17일 } · 범위를 푼다');
+  const c3 = dayCells(E);
+  c3[4].fire('pointerdown', { button: 0 }); E.docUp(); c3[4].click(); await tick();
+  chk(dayCells(E)[4].classList.contains('sel') && !E.el('mhSchedDayTitle').textContent.includes('기간'), '  같은 날에서 떼면 그냥 누르기(그날을 고른다)');
+  c3[6].fire('pointerdown', { button: 0 }); c3[8].fire('pointerenter', { buttons: 0 }); E.docUp(); await tick();
+  chk(dayCells(E).filter(x => x.classList.contains('range')).length === 0, '  단추를 뗀 채 지나가면 범위를 넓히지 않는다');
+  /* 지우기 — 걸친 날 모두에서 */
+  dayCells(E)[15].click(); await tick();
+  day.children.find(r => r.textContent.includes('연수')).children.find(x => x.className === 'x').onclick(); await tick();
+  dayCells(E)[14].click(); await tick(); const l15 = day.textContent;
+  dayCells(E)[16].click(); await tick(); const l17 = day.textContent;
+  chk(E.calls('DELETE', /schedules\/sp2\?/).length === 1 && !l15.includes('연수') && !l17.includes('연수'), '× → 걸친 날(15 · 17일) 목록에서 모두 뺀다');
+  /* 👀 범위를 남긴 채 구경을 시작해도 친구 달력에는 남지 않는다 */
+  { const c = dayCells(E); c[1].fire('pointerdown', { button: 0 }); c[3].fire('pointerenter', { buttons: 1 }); E.docUp(); await tick(); }
+  chk(dayCells(E).filter(x => x.classList.contains('range')).length === 3, '구경 전 — 2~4일 범위를 골라 둠');
+  E.routes['GET /v2/schedules/f1'] = [item('fv', D(5), '친구 일정', 'PUBLIC', 1)]; E.routes['GET /v2/ddays/f1'] = { cards: [], banners: [] };
+  E.g.viewing = 'f1'; E.S.startVisit('f1'); await tick(30);
+  dayCells(E)[4].click(); await tick();
+  chk(dayCells(E).filter(x => x.classList.contains('range')).length === 0 && dayCells(E)[4].classList.contains('sel') && day.textContent.includes('친구 일정') && !E.el('mhSchedDayTitle').textContent.includes('기간'),
+      '👀 구경을 시작하면 고른 기간을 푼다 — 친구 달력에서 날을 고를 수 있고 그날 친구 일정이 보인다');
+  /* 👀 관람 중엔 끌기 · 끝날 칸 없음 */
+  dayCells(E)[1].fire('pointerdown', { button: 0 }); dayCells(E)[2].fire('pointerenter', { buttons: 1 }); E.docUp();
+  E.S.renderSchedCalendar(); await tick();
+  chk(dayCells(E).filter(x => x.classList.contains('range')).length === 0 && wrap.style.display === 'none', '👀 관람 중 — 끌어도 범위가 생기지 않고 끝날 칸은 숨긴다');
+  /* 오늘이 걸친 기간 일정 → 🔔 오늘 일정 */
+  const T = mkEnv({ src, routes: { 'POST /v2/me/schedules': (b) => Object.assign(item('t-span', b.date, b.text, b.visibility, 1), { endDate: b.endDate }) } });
+  await tick(); T.S.renderSchedCalendar(); await tick();
+  if(DD === '01'){ T.el('mhSchedPrev').fire('click'); await tick(); const cs = dayCells(T); cs[cs.length - 1].click(); }   // 시작이 늘 오늘보다 앞이게
+  else dayCells(T)[Number(DD) - 2].click(); T.el('mhSchedEnd').value = SPAN.addDays(TODAY, 1); T.el('mhSchedEnd').fire('change');
+  T.el('mhSchedInput').value = '출장'; T.el('mhSchedAddBtn').fire('click'); await tick();
+  T.S.renderBellList();
+  chk(T.calls('POST', /./).pop().body.endDate === SPAN.addDays(TODAY, 1) && T.el('bellList').textContent.includes('출장'), '오늘이 걸친 기간 일정을 더하면 🔔 오늘 일정에 뜬다');
 }
 async function rej(p){ try{ await p; return null; }catch(e){ return e; } }
 
@@ -422,6 +505,10 @@ await sec('── 4. 달력', async () => {
   E.routes['GET /v2/me/schedules'] = () => [item('z', nextYM + '-05', '다른 기기에서 고침', 'PRIVATE', 2)];
   E.rt.schedule[0]({ kind: 'schedule' }); await tick();
   chk(E.calls('GET', /schedules\?month=/).length >= k0 + 1 && E.el('mhSchedDayList').textContent.includes('다른 기기에서 고침'), '서버 알림(schedule) → 보는 달을 조용히 다시 받아 그린다');
+});
+
+await sec('── 4-2. 📅 기간 일정 — 바 · «~ 끝나는 날» · 끌어 고르기 · 지우기 · 오늘 알림', async () => {
+  await spanFlow();
 });
 
 await sec('── 5. 기념일 · D-day', async () => {
@@ -977,7 +1064,17 @@ await sec('── 9. mutation test (빨강이 나야 한다)', async () => {
     E.g.viewing = 'f1'; E.S.renderDdays();
     chk(!E.el('mhDdayGrid').textContent.includes('늦게 온 친구'), 'x');
   });
-  await broken('쓰는 사이 구경을 시작해도 내 일정을 친구 달력에 얹는다', (x) => x.replace("if(item.date.slice(0, 7) === _schedYM && !viewingUserId()){", "if(item.date.slice(0, 7) === _schedYM){"), async (src) => {
+  await broken('기간 일정도 점으로 센다', (x) => x.replace('!schedSpan.isSpan(day[id])', 'true'), async (src) => { await spanFlow(src); });
+  await broken('돌려받은 기간 일정을 시작날에만 얹는다', (x) => x.replace('? schedSpan.daysIn(item, _schedYM) : [];', '? [item.date.slice(8, 10)] : [];'), async (src) => { await spanFlow(src); });
+  await broken('«~ 끝나는 날» 을 보내지 않는다', (x) => x.replace('(schedSpan.isSpan({ date, endDate: _schedEndSel }) ? _schedEndSel : null)', 'null'), async (src) => { await spanFlow(src); });
+  await broken('단추를 뗀 채 지나가도 범위를 넓힌다', (x) => x.replace('!(e.buttons & 1) || ', ''), async (src) => { await spanFlow(src); });
+  await broken('구경 중에도 끌어 범위를 만든다', (x) => x.replace('if(viewingUserId() || e.button !== 0) return;\n      _schedDrag', 'if(e.button !== 0) return;\n      _schedDrag'), async (src) => { await spanFlow(src); });
+  await broken('구경을 시작해도 내 달력에서 고른 기간이 남는다', (x) => x.replace("_visitFriend = null; _schedDrag = null; _schedEndSel = ''; }", '_visitFriend = null; }'), async (src) => { await spanFlow(src); });
+  await broken('지울 때 고른 날에서만 뺀다', (x) => x.replace('for(const d of Object.keys(_schedMonthData)){', 'for(const d of [_schedSelDD]){'), async (src) => { await spanFlow(src); });
+  await broken('오늘이 걸친 기간 일정을 🔔 에 안 넣는다', (x) => x.replace('if(schedSpan.daysIn(item, today.slice(0, 7)).includes(today.slice(8, 10))){', 'if(item.date === today){'), async (src) => { await spanFlow(src); });
+  await broken('고른 날이 없으면 앞 끝날 · 기간 표시를 남긴다', (x) => x.replace("  _schedRenderSpanOpts();   // 고른 날이 없어도", "  if(_schedSelDD) _schedRenderSpanOpts();   // 고른 날이 없어도"), async (src) => { await spanFlow(src); });
+  await broken('끝날이 시작날 앞이 돼도 남긴다', (x) => x.replace('if(_schedEndSel && !(start && schedSpan.isSpan({ date: start, endDate: _schedEndSel }))) _schedEndSel = \'\';', ''), async (src) => { await spanFlow(src); });
+  await broken('쓰는 사이 구경을 시작해도 내 일정을 친구 달력에 얹는다', (x) => x.replace("const days = (_schedYM && !viewingUserId()) ?", "const days = _schedYM ?"), async (src) => {
     const slow = deferred();
     const E = mkEnv({ src, routes: { 'GET /v2/me/schedules': [], 'GET /v2/schedules/f1': [], 'GET /v2/me/ddays': BOARD(), 'GET /v2/ddays/f1': { cards: [], banners: [] }, 'POST /v2/me/schedules': () => slow.p } });
     E.S.renderSchedCalendar(); await tick(20);

@@ -64,7 +64,7 @@ const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 맨 앞에 붙
      사용자가 방금 튼 음악을 배경음악이 다시 재우지 않게(다음에 창을 열면 다시 난다) */
   song.onPlay((on, taken) => { if (!on && taken) return; bgm.duck(on); });
   paintBgmBtn();
-  const letter = deps.letterMod.createXmasLetter({ doc, win, rules, net, song, serverNow, schedule: () => sch(), toast, notifyError, escRegisterWindow: deps.escRegisterWindow,
+  const letter = deps.letterMod.createXmasLetter({ doc, rules, net, song, serverNow, schedule: () => sch(), toast, notifyError, escRegisterWindow: deps.escRegisterWindow,
     storage: deps.storage, onDot: (on) => btn.classList.toggle('xm-dot', on) });
 
   let treeNo = 0, mine = null, ornList = [], chosen = { kind: 'star', img: null }, lastHangAt = NaN, busy = false, seq = 0;

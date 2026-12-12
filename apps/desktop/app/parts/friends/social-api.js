@@ -1,5 +1,5 @@
 /* social-api.js — 👥 친구 · 친구 요청 · 명함 api provider (검사 sim-social-api.js)
-   책임: 내 친구 목록(GET /v2/me/friends) · 친구 한 명(GET …/{code}) · 끊기(DELETE …/{code}) ·
+   책임: 내 친구 목록(GET /v2/me/friends) · 친구 한 명(GET …/{code}) · 끊기(DELETE …/{code}) · ⭐ 즐겨찾기(PUT /v2/me/friends/favorite) ·
      친구 요청 목록(GET /v2/me/friend-requests) · 보내기(POST) · 수락 · 거절(POST …/{from}/accept · reject) · 취소(DELETE …/{to}) ·
      명함 묶음(GET /v2/myhomes/cards?codes=). 서버 모양(userCode · ISO 시각 · displayName · cycle …)을 화면 모양
      (친구 칸 name · level · cyc · clv · starC · bio · avatar · 시각 ms)으로 맞추는 곳은 여기뿐이다.
@@ -9,7 +9,9 @@
    deps: authed — 로그인 API 통로(TwApi.authed — get(path, { auth, onOwner }) · post · del(…, { expectOwner }) → Promise<data> · ETag 는 통로가 맡는다)
          warn(...a)(진단 로그)
    내보냄: createSocialApi(deps) → {
-     fetchFriends() → Promise<[{ userCode, addedAt, lastSeenAt }]>   오래 사귄 순 · addedAt ms · lastSeenAt ms | null(기록 없음). 못 읽으면 던진다
+     fetchFriends() → Promise<[{ userCode, addedAt, lastSeenAt, favorite? }]>   오래 사귄 순 · addedAt ms · lastSeenAt ms | null(기록 없음) ·
+       favorite = 내가 즐겨찾기 했나(서버가 참/거짓을 실을 때만 · 없으면 필드 없음 — «모름»). 못 읽으면 던진다
+     setFavorite(userCode, favorite) → Promise<boolean>   켜고 끄기 — 본문 { userCode, favorite } · 서버가 저장한 값을 돌려준다(같은 값을 다시 보내도 같은 결과)
      fetchFriend(userCode) → Promise<{ userCode, addedAt, lastSeenAt } | null>   null = 친구가 아님(요청 중 · 나 · 없는 사람)
      removeFriend(userCode) → Promise<void>
      fetchRequests() → Promise<{ received:[{ userCode, requestedAt, message? }], sent:[{ userCode, requestedAt }] }>   요청이 먼저 생긴 순 · requestedAt ms ·
@@ -31,6 +33,7 @@ const enc = (c) => encodeURIComponent(c);
 const PATHS = Object.freeze({
   friends: '/v2/me/friends',
   friend: (userCode) => '/v2/me/friends/' + enc(userCode),
+  favorite: '/v2/me/friends/favorite',
   requests: '/v2/me/friend-requests',
   request: (userCode) => '/v2/me/friend-requests/' + enc(userCode),
   accept: (from) => '/v2/me/friend-requests/' + enc(from) + '/accept',
@@ -76,12 +79,15 @@ function failOf(err, errs){
   return { kind, code: t.code, message: str(err && err.message) };
 }
 
-/* 친구 한 줄 { userCode, addedAt, lastSeenAt } → { userCode, addedAt(ms), lastSeenAt(ms | null) }. 코드 · 친구가 된 시각이 없으면 undefined */
+/* 친구 한 줄 { userCode, addedAt, lastSeenAt, favorite } → { userCode, addedAt(ms), lastSeenAt(ms | null), favorite? }. 코드 · 친구가 된 시각이 없으면 undefined.
+   favorite 은 참/거짓일 때만 싣는다 — 없거나 다른 모양이면 «모름»(false 로 꾸미지 않는다) */
 function friendOf(raw){
   if(!isObj(raw) || !nonEmpty(raw.userCode)) return undefined;
   const addedAt = msOrNull(raw.addedAt);
   if(addedAt === null) return undefined;
-  return { userCode: raw.userCode, addedAt, lastSeenAt: msOrNull(raw.lastSeenAt) };
+  const f = { userCode: raw.userCode, addedAt, lastSeenAt: msOrNull(raw.lastSeenAt) };
+  if(typeof raw.favorite === 'boolean') f.favorite = raw.favorite;
+  return f;
 }
 /* GET /v2/me/friends(배열) → 같은 차례의 배열. 깨진 줄 · 겹친 코드는 뺀다 · 배열이 아니면 undefined */
 function friendsOf(d){
@@ -152,7 +158,7 @@ function chunk(list, n){
 }
 
 /** @param {{ authed: { get: (path: string, opts?: object) => Promise<any>, post: (path: string, body: object, opts?: object) => Promise<any>,
- *     del: (path: string, opts?: object) => Promise<any> }, warn: (...a: any[]) => void }} deps
+ *     put: (path: string, body: object, opts?: object) => Promise<any>, del: (path: string, opts?: object) => Promise<any> }, warn: (...a: any[]) => void }} deps
  *   authed 는 로그인 API 통로(TwApi.authed — 토큰 · ETag 는 통로가 맡는다) · warn 은 진단 로그 */
 function createSocialApi(deps){
   const authed = deps.authed;
@@ -208,6 +214,13 @@ function createSocialApi(deps){
     fetchFriends: async () => need(friendsOf(await readMine(PATHS.friends))),
     fetchFriend,
     removeFriend: async (userCode) => { const c = needCode(userCode); await write('끊기', (o) => authed.del(PATHS.friend(c), o)); },
+    setFavorite: async (userCode, favorite) => {
+      const c = needCode(userCode);
+      if(typeof favorite !== 'boolean') throw codeError('INVALID_REQUEST', '즐겨찾기 값은 참/거짓만');
+      const d = await write('즐겨찾기', (o) => authed.put(PATHS.favorite, { userCode: c, favorite }, o));
+      if(!isObj(d) || typeof d.favorite !== 'boolean') throw shapeError();
+      return d.favorite;
+    },
     fetchRequests: async () => need(requestsOf(await readMine(PATHS.requests))),
     sendRequest: async (to, message) => { const c = needCode(to); await write('요청 보내기', (o) => authed.post(PATHS.requests, requestBodyOf(c, message), o)); },
     acceptRequest: async (from) => { const c = needCode(from); await write('수락', (o) => authed.post(PATHS.accept(c), {}, o)); },

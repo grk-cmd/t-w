@@ -73,6 +73,8 @@ const setNameplateEnabled = deps.setNameplateEnabled;   // 쓰는 함수
 const statusBubbleEnabled = deps.statusBubbleEnabled;   // 💭 머리 위 상태 말풍선 — 읽는 함수(overhead.js)
 const setStatusBubbleEnabled = deps.setStatusBubbleEnabled;   // 쓰는 함수 — 저장도 overhead.js 가 한다
 const stickerLayer = deps.stickerLayer;   // 🎨 마이홈 스티커 보이기(shared/device-toggle.js) — 저장도 그쪽이 한다
+const mallangLayer = deps.mallangLayer;   // 🧸 마이홈 말랑이 보이기(shared/device-toggle.js) — 마이홈 제목줄 숨기기 버튼과 같은 값 · 저장도 그쪽이 한다
+const chipSide = deps.chipSide;   // 📍 메뉴 버튼 자리(shared/chip-side.js) — 저장도 그쪽이 한다
 const awayOthers = deps.awayOthers;   // 🫧 남의 자리비움 그림 보기(shared/device-toggle.js) — 저장도 그쪽이 한다
 const setRoomSeatMode = deps.setRoomSeatMode;   // 쓰는 함수
 const setSeatEqualizeOn = deps.setSeatEqualizeOn;   // 쓰는 함수
@@ -445,18 +447,21 @@ const fsWin = (function bindFocusSettings(){
     if(dotBtn){ dotBtn.textContent = dotRenderEnabled()?'켜짐':'꺼짐'; dotBtn.classList.toggle('on', dotRenderEnabled()); }
     const npBtn=document.getElementById('fsNameplateToggle');
     if(npBtn){ npBtn.textContent = nameplateEnabled()?'켜짐':'꺼짐'; npBtn.classList.toggle('on', nameplateEnabled()); }
+    document.querySelectorAll('#fsChipSide [data-side]').forEach(b=>{ const on = b.dataset.side === chipSide.mode(); b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
     const awBtn=document.getElementById('fsAwayOthersToggle');
     if(awBtn){ awBtn.textContent = awayOthers.on()?'켜짐':'꺼짐'; awBtn.classList.toggle('on', awayOthers.on()); }
     const sbBtn=document.getElementById('fsStatusBubbleToggle');
     if(sbBtn){ sbBtn.textContent = statusBubbleEnabled()?'켜짐':'꺼짐'; sbBtn.classList.toggle('on', statusBubbleEnabled()); }
     const stBtn=document.getElementById('fsMhStickerToggle');
     if(stBtn){ stBtn.textContent = stickerLayer.on()?'켜짐':'꺼짐'; stBtn.classList.toggle('on', stickerLayer.on()); }
+    const mlBtn=document.getElementById('fsMhMallangToggle');
+    if(mlBtn){ mlBtn.textContent = mallangLayer.on()?'켜짐':'꺼짐'; mlBtn.classList.toggle('on', mallangLayer.on()); }
     const eqBtn=document.getElementById('fsSeatEqToggle');
     if(eqBtn){ eqBtn.textContent = seatEqualizeOn()?'켜짐':'꺼짐'; eqBtn.classList.toggle('on', seatEqualizeOn()); }
     const dpBtn=document.getElementById('fsDecoPartsToggle');
     if(dpBtn){ dpBtn.textContent = decoPartsVisible()?'켜짐':'꺼짐'; dpBtn.classList.toggle('on', decoPartsVisible()); }
     const rsBtn=document.getElementById('fsRoomSeatModeToggle');
-    if(rsBtn && window.TwSeatPin){ rsBtn.textContent = TwSeatPin.label(roomSeatMode()); rsBtn.classList.toggle('on', roomSeatMode() === TwSeatPin.RIGHT); }
+    if(rsBtn && window.TwSeatPin){ rsBtn.textContent = TwSeatPin.label(roomSeatMode()); rsBtn.classList.toggle('on', TwSeatPin.isPinMode(roomSeatMode())); }
   }
   /* 🪟 창 위치 초기화 — 화면 밖으로 나가 안 보이는 창을 되돌린다.
      [경위] "꾸미기창·파츠 보관함 미리보기가 사라졌다"는 제보. 창 자리는 저마다 localStorage 에
@@ -522,14 +527,14 @@ const fsWin = (function bindFocusSettings(){
   const eqBtn=document.getElementById('fsSeatEqToggle');
   if(eqBtn) eqBtn.onclick=()=>{
     setSeatEqualizeOn(!seatEqualizeOn());
-    try{ settingsAccountStore.set('tw.seatEq', seatEqualizeOn()?'1':'0'); }catch(_){}
+    settingsAccountStore.set('tw.seatEq', seatEqualizeOn()?'1':'0');
     refreshToggleBtns();
     /* ⚠️ syncSeatEqualize 를 직접 부르지 않고 layoutSeats 를 부른다 — 그 안에서 동기화가 먼저 돌고,
        이어서 바뀐 책상 폭으로 좌석 간격·카메라 줌까지 다시 잡힌다. 여기서 동기화만 하면
        크기는 바뀌었는데 간격은 옛 폭 그대로라 좌석이 겹치거나 벌어진다. */
     layoutSeats();
   };
-  /* 🪑 방에서 내 자리 — 줄 안에 함께(기본) ↔ 맨 오른쪽 고정. 내 화면에서만(서버에 안 쓴다). 고정하면 layoutSeats 가 나를 0번으로 옮긴다. */
+  /* 🪑 방에서 내 자리 — 줄 안에 함께(기본) → 맨 오른쪽 고정 → 맨 왼쪽 고정 차례로. 내 화면에서만(서버에 안 쓴다). 고정 자리로 옮기는 건 layoutSeats. */
   const rsBtn=document.getElementById('fsRoomSeatModeToggle');
   if(rsBtn && window.TwSeatPin) rsBtn.onclick=()=>{
     setRoomSeatMode(TwSeatPin.next(roomSeatMode()));
@@ -541,14 +546,14 @@ const fsWin = (function bindFocusSettings(){
   const dpBtn=document.getElementById('fsDecoPartsToggle');
   if(dpBtn) dpBtn.onclick=()=>{
     setDecoPartsVisible(!decoPartsVisible());
-    try{ settingsAccountStore.set('tw.decoParts', decoPartsVisible()?'1':'0'); }catch(_){}
+    settingsAccountStore.set('tw.decoParts', decoPartsVisible()?'1':'0');
     refreshToggleBtns();
     try{ seats.forEach(s => applyClothVisibility(s)); }catch(_){}
   };
   const emojiBtn=document.getElementById('fsEmojiToggle');
   if(emojiBtn) emojiBtn.onclick=()=>{
     setEmojiReactionsEnabled(!emojiReactionsEnabled());
-    try{ settingsAccountStore.set('tw.emojiReactions', emojiReactionsEnabled()?'1':'0'); }catch(_){}
+    settingsAccountStore.set('tw.emojiReactions', emojiReactionsEnabled()?'1':'0');
     refreshToggleBtns();
   };
   const dotBtn=document.getElementById('fsDotToggle');
@@ -564,12 +569,15 @@ const fsWin = (function bindFocusSettings(){
     localStorage.setItem('tw.nameplate', nameplateEnabled()?'1':'0');
     refreshToggleBtns();
   };
+  document.querySelectorAll('#fsChipSide [data-side]').forEach(b=>{ b.onclick=()=>{ chipSide.set(b.dataset.side); refreshToggleBtns(); }; });
   const awBtn=document.getElementById('fsAwayOthersToggle');
   if(awBtn) awBtn.onclick=()=>{ awayOthers.set(!awayOthers.on()); refreshToggleBtns(); };
   const sbBtn=document.getElementById('fsStatusBubbleToggle');
   if(sbBtn) sbBtn.onclick=()=>{ setStatusBubbleEnabled(!statusBubbleEnabled()); refreshToggleBtns(); };
   const stBtn=document.getElementById('fsMhStickerToggle');
   if(stBtn) stBtn.onclick=()=>{ stickerLayer.set(!stickerLayer.on()); refreshToggleBtns(); };
+  const mlBtn=document.getElementById('fsMhMallangToggle');
+  if(mlBtn) mlBtn.onclick=()=>{ mallangLayer.set(!mallangLayer.on()); refreshToggleBtns(); };
   // 이름표(레벨/이름) 크기 — [−] 100% [+] [↺]. 한 번에 1px, 기본 크기를 100% 로 보인다. CSS 변수(--nameplate-size)로 즉시 반영 · localStorage 에 저장.
   (function bindNameplateSize(){
     const layer=document.getElementById('seatLabelsLayer');
@@ -684,11 +692,8 @@ let _fsAdSlides=[], _fsAdIdx=0, _fsAdTimer=null;
 function refreshFsAdBanner(){
   const img=document.getElementById('fsAdBannerImg'); if(!img) return;
   if(_fsAdTimer){ clearInterval(_fsAdTimer); _fsAdTimer=null; }
-  try{
-    const mine = settingsAccountStore.get(MY_AD_BANNER_KEY);
-    const mineSrc = TwSafeHtml.safeUrl(mine, 'image');
-    if(mineSrc){ img.src=mineSrc; img.style.display='block'; return; }   // 개인 이미지는 고정 하나(슬라이드 아님)
-  }catch(e){}
+  const mineSrc = TwSafeHtml.safeUrl(settingsAccountStore.get(MY_AD_BANNER_KEY), 'image');
+  if(mineSrc){ img.src=mineSrc; img.style.display='block'; return; }   // 개인 이미지는 고정 하나(슬라이드 아님)
   _fsAdSlides = loadAdBannerSlides(); _fsAdIdx=0;
   if(!_fsAdSlides.length){ img.style.display='none'; return; }
   const show=()=>{ img.src=TwSafeHtml.safeUrl(_fsAdSlides[_fsAdIdx % _fsAdSlides.length].img, 'image'); };   // 서버 광고 그림 — 허용된 그림 주소만
@@ -717,7 +722,7 @@ function refreshFsAdBanner(){
     const f=e.target.files[0]; if(!f) return;
     const reader=new FileReader();
     reader.onload=()=>{
-      try{ if(!settingsAccountStore.set(MY_AD_BANNER_KEY, reader.result)) throw new Error('not saved'); refreshFsAdBanner(); toast('배너 이미지를 등록했어요'); }
+      try{ if(!settingsAccountStore.setQuiet(MY_AD_BANNER_KEY, reader.result)) throw new Error('not saved'); refreshFsAdBanner(); toast('배너 이미지를 등록했어요'); }
       catch(err){ toast('저장 공간이 부족해요'); }
     };
     reader.readAsDataURL(f);
@@ -732,12 +737,12 @@ const EXTRA_SEAT_KEY = 'tw.extraSeatSlots';   // 저장 형식: JSON 배열, 예
 let extraSeatSlots = [];   // 만들 때는 비어 있다 — 계정 칸은 확인 전엔 닫혀 있다. 확인 뒤 loadExtraSeatSlots 가 읽는다(launcher/user-local.js)
 function loadExtraSeatSlots(){
   extraSeatSlots = [];
+  const raw = settingsAccountStore.get(EXTRA_SEAT_KEY);
   try{
-    const raw = settingsAccountStore.get(EXTRA_SEAT_KEY);
     if(raw){ const arr=JSON.parse(raw); if(Array.isArray(arr)) extraSeatSlots = arr.filter(n=>Number.isInteger(n)); }
-  }catch(e){}
+  }catch(e){}   // 깨진 저장본은 추가 자리 없음
 }
-function _saveExtraSeatSlots(){ try{ settingsAccountStore.set(EXTRA_SEAT_KEY, JSON.stringify(extraSeatSlots)); }catch(e){} }
+function _saveExtraSeatSlots(){ settingsAccountStore.set(EXTRA_SEAT_KEY, JSON.stringify(extraSeatSlots)); }
 
 // 저장된 def를 가진 아이템의 desk item(화분/머그컵/책 등)을 전부 제거 — 캐릭터 교체 시 이전 캐릭터의
 // 책상 아이템이 새 캐릭터에 그대로 남아있는 걸 방지(applyDeskItemsTo는 "새 def에 있는 것만" 추가할 뿐

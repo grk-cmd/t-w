@@ -111,7 +111,7 @@ function pruneUnownedLicenseAssets(){
   try{ slots().forEach(d => { const h = _holdDef(d); n += (h.desk?1:0) + h.items.length; }); }
   catch(e){ console.warn('[라이선스] 슬롯 정리 실패', e); }
   // 3) 생성기가 열려 있으면 그 초안도 — 안 그러면 완료를 누를 때 crDone 이 되살린다
-  try{ if(typeof cBase() !== 'undefined' && cBase() && cBase().charDef){ const h = _holdDef(cBase().charDef); n += (h.desk?1:0) + h.items.length; } }catch(_){}
+  if(typeof cBase() !== 'undefined' && cBase() && cBase().charDef){ const h = _holdDef(cBase().charDef); n += (h.desk?1:0) + h.items.length; }
   if(!n) return 0;
   /* 저장하지 않는다 — 접기는 이 PC 의 화면 · 방 전송만이다. 계정의 캐릭터는 여러 PC 가 같이 쓰므로, 접은 모양을 저장하면
      라이선스 없는 PC 가 공용 캐릭터에서 책상을 지우고 라이선스 있는 PC 가 되돌리기를 되풀이한다. 저장 모양은 withHeldAssets 가 되돌려 만든다. */
@@ -459,7 +459,7 @@ function resetLocal(){ savedParts = savedParts.filter(p=>p.fromCatalog); }
 function _normPartRec(p){ if(p && p.gacha && !p.stackable) p.stackable = true; return p; }
 function persistSavedParts(){
   // 이 계정 몫(fromCatalog 아닌 것 — base64 glb 포함)만 계정 칸에 쓴다. 카탈로그 몫은 서버가 원본이고 catalog-api.js 가 서버 한 벌로 채운다.
-  if(!accountStore.set(SAVED_PARTS_KEY, JSON.stringify(savedParts.filter(p=>!p.fromCatalog)))){ console.warn('[파츠] 계정 칸에 쓰지 못했어요'); notifyError('E-CHAR-24'); }
+  if(!accountStore.setQuiet(SAVED_PARTS_KEY, JSON.stringify(savedParts.filter(p=>!p.fromCatalog)))){ console.warn('[파츠] 계정 칸에 쓰지 못했어요'); notifyError('E-CHAR-24'); }
 }
 function partsInCat(cat){ return savedParts.filter(p=>p.cat===cat); }
 /* 🎰 카테고리 상한은 "꾸미기 창에 진열되는 파츠"의 상한이다.

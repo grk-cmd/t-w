@@ -60,6 +60,8 @@ const renderMhProfileRail = deps.renderMhProfileRail;   // (제거된 프로필 
 const mallangMod = deps.mallangMod;                        // 🧸 말랑이(mallang.js) — 선물 보내기 창
 const giftBox = deps.giftBox;                              // 🎁 선물 상태 주인(gift-box.js) — 선물함 값 · ⭐ · 치움 · 지우기
 const removeFriend = deps.removeFriend;                // 👥 친구 끊기(friends-port — 서버면 서버 경로 · 아니면 옛 경로)
+const setFavorite = deps.setFavorite;                  // ⭐ 즐겨찾기 켜고 끄기(friends-sub.js — 서버에 쓰고 목록을 다시 그린다 · 실패는 E-FR-08)
+const friendGroups = TwFriendGroups;                   // 👥 묶음 나누기 규칙(friend-groups.js — 순수 함수)
 let _mhSelectedFriend = null;   // (구 DM 자리) 지금은 사용하지 않지만 다른 곳에서 참조할 수 있어 유지
 function _inboxBcReadSet(){ try{ return new Set(JSON.parse(localStorage.getItem(INBOX_BC_READ_KEY)||'[]')); }catch(e){ return new Set(); } }
 function _inboxBcMarkRead(id){ try{ const s=_inboxBcReadSet(); s.add(id); localStorage.setItem(INBOX_BC_READ_KEY, JSON.stringify([...s])); }catch(e){} }
@@ -233,11 +235,8 @@ function renderMyHomeFriendList(){
        마침표도 뺐다 — 등폭에서 점 하나가 숫자 한 칸을 통째로 먹는다. */
     return '<span class="mh-flv '+escHtml(lvBadgeClass(n))+'"><i class="lvp">Lv</i>'+escHtml(n)+'</span>';
   };
-  const byName=(a,b)=>(_myHomeFriends()[a].name||'').localeCompare(_myHomeFriends()[b].name||'');
-  const online = shown.filter(id=>_myHomeFriends()[id].online).sort(byName);
-  const offline = shown.filter(id=>!_myHomeFriends()[id].online).sort(byName);
   list.innerHTML='';
-  // 목업처럼 "온라인 — N" / "오프라인 — N" 섹션으로 나눠 표시
+  // ⭐ 즐겨찾기 · 온라인 · 오프라인 묶음(friend-groups.js) — 묶음마다 «이름 · N»
   const addGroup=(label, arr)=>{
     if(!arr.length) return;
     const head=document.createElement('div'); head.className='mh-fgroup'; head.textContent=label+' · '+arr.length;
@@ -271,6 +270,7 @@ function renderMyHomeFriendList(){
           <span class="mh-fname">${_mhHl(TwPersonName.shown(f.name), _q)}${_lvBadge(f.level, f)}${inRoom?' 🏠':''}</span>
           <span class="mh-fsub">${escHtml(sub)}</span>
         </span>${pill}
+        ${typeof f.favorite === 'boolean' ? `<span class="mh-ffav${f.favorite ? ' on' : ''}" title="${f.favorite ? '즐겨찾기 빼기' : '즐겨찾기'}">${f.favorite ? '⭐' : '☆'}</span>` : ''}
         <span class="mh-fremove" title="친구 삭제">✕</span>`;
       // 마이홈2-B: 아바타 클릭 → 그 친구의 마이홈으로 진입 (읽기 전용)
       const avatarEl=row.querySelector('.mh-favatar');
@@ -294,6 +294,9 @@ function renderMyHomeFriendList(){
       }
       const visitEl = row.querySelector('.mh-fpill-code.go');   // 🏠 방 코드 누르기 → 놀러 가기 창
       if(visitEl) visitEl.addEventListener('click', e=>{ e.stopPropagation(); friendVisit.ask(fid); });
+      /* ⭐ 즐겨찾기 — favorite 을 모르면(서버가 안 실음) 단추를 안 그린다 */
+      const favEl = row.querySelector('.mh-ffav');
+      if(favEl) favEl.addEventListener('click', e=>{ e.stopPropagation(); setFavorite(fid, !f.favorite); });
       row.querySelector('.mh-fremove').onclick=async (e)=>{
         e.stopPropagation();
         if(!confirm('이 친구를 목록에서 삭제할까요?')){ window.focus(); return; } window.focus();
@@ -318,8 +321,7 @@ function renderMyHomeFriendList(){
       list.appendChild(row);
     });
   };
-  addGroup('온라인', online);
-  addGroup('오프라인', offline);
+  for(const g of friendGroups.groupsOf(shown, id=>_myHomeFriends()[id])) addGroup(g.label, g.ids);
   renderMhChat();
 }
 /* 📩 수령함 렌더 — 태그 필터 + 목록. 클릭하면 본문이 펼쳐지고 자동으로 읽음 처리.

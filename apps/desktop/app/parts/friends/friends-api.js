@@ -2,15 +2,17 @@
    책임: 포트(friends-port.js)가 부르는 모양 하나로 서버 친구 데이터를 낸다. 서버 경로 자체(경로 · 모양 맞춤 · 오류 갈래)는 social-api.js 가 맡고,
      여기는 «목록 + 명함 → 친구 칸» 합치기 · 알림(friends · card)을 받으면 다시 받기뿐이다. 다시 묻지 않는다 — 못 받으면 던지거나 onError 로 알린다
      (다시 받기는 목록을 다시 열 때 · realtime 알림이 올 때 · 연결이 오래 끊겼다 붙을 때). 던지면 포트가 옛 경로(Firebase)로 넘긴다(목록 · 한 명 받기).
-   deps: social — createSocialApi 가 돌려준 것(social-api.js — fetchFriends · fetchFriend · fetchCards · removeFriend) ·
+   deps: social — createSocialApi 가 돌려준 것(social-api.js — fetchFriends · fetchFriend · fetchCards · removeFriend · setFavorite) ·
          rt — 알림 걸기(TwRtHub.store.on('friends' | 'card', fn)) · warn(...a)(진단 로그)
    내보냄: createFriendsApi(deps) → {
      listFriends(myId, opts) → Promise<{ 친구id: 친구 }>    opts.idsOnly — 명함은 받지 않는다(판정용 · addedAt 만)
      readFriend(fid) → Promise<친구 | null>               친구가 아니거나 명함이 없으면 null
-     watchList(myId, onChange, onError) → 해제 함수        처음 한 번 + friends 알림마다 다시 받아 onChange({ 친구id: { addedAt } }) · 못 받으면 onError(e)
+     watchList(myId, onChange, onError) → 해제 함수        처음 한 번 + friends 알림마다 다시 받아 onChange({ 친구id: { addedAt, favorite? } }) · 못 받으면 onError(e)
+                                                          (⭐ favorite 은 목록 칸에만 싣는다 — 이름 받기(listFriends)에는 안 실어 값의 주인이 하나다)
      watchProfile(myId, ids, onChange) → 해제 함수         처음 한 번 + card 알림(그 친구가 ids 안일 때)마다 onChange({ 친구id: { name, level, cyc, clv, starC } })
      readProfile(fid) → Promise<프로필>                    한 번 새로 읽기 — 명함이 없으면 던진다
      removeFriend(fid) → Promise<void>                    끊기 — 이미 친구가 아니면 끝난 것으로 본다
+     setFavorite(fid, favorite) → Promise<boolean>        ⭐ 켜고 끄기 — 서버가 저장한 값
    }
      순수: friendOf(card) · profileOf(card) (TwFriendsApi 위)
    친구 하나: { addedAt, name, level, cyc, clv, starC, bio, avatar } — 접속 상태는 realtime(friends-presence-rt.js). «마지막 접속» 은 화면에 안 쓴다(설계 D3-Q1 안 넣음).
@@ -67,7 +69,7 @@ function createFriendsApi(deps){
         const list = await social.fetchFriends();
         if(isDead()) return;
         const out = {};
-        for(const f of list) out[f.userCode] = { addedAt: f.addedAt };
+        for(const f of list) out[f.userCode] = ('favorite' in f) ? { addedAt: f.addedAt, favorite: f.favorite } : { addedAt: f.addedAt };
         onChange(out);
       }catch(e){ if(!isDead() && onError) onError(e); }
     });
@@ -110,7 +112,7 @@ function createFriendsApi(deps){
     catch(e){ if(!(e && e.code === 'SOCIAL_NOT_FRIEND')) throw e; }
   }
 
-  return { listFriends, readFriend, watchList, watchProfile, readProfile, removeFriend };
+  return { listFriends, readFriend, watchList, watchProfile, readProfile, removeFriend, setFavorite: (fid, on) => social.setFavorite(fid, on) };
 }
 
 const api = { createFriendsApi, friendOf, profileOf };

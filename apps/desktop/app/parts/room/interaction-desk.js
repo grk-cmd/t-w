@@ -203,7 +203,7 @@ function startMyDance(def, opts){
     //   댄스배틀(춤 교체) 때는 state가 이미 'dance'라 setState가 no-op → broadcastRide로 스타일 변경을 반드시 밀어줌.
     if(typeof Presence()!=='undefined' && Presence().active()){
       if(Presence().setState) Presence().setState('dance');
-      if(Presence().broadcastRide) try{ Presence().broadcastRide(); }catch(_){}
+      if(Presence().broadcastRide) Presence().broadcastRide();
     }
     // 🕺 방 전원 동참 — 방의 각 친구를 poke('dance:스타일')로 찔러 각자 화면에서 그 캐릭터도 춤추게.
     //   (머리 위에 얹은 동물(ridingOn)은 수신 측에서 건너뛰어 타고 있는 자세 그대로 유지)
@@ -226,8 +226,8 @@ function _deskDefById(id){ return INTERACTION_DESKS.find(d=>d.id===id) || null; 
 function isDeskUnlocked(def){ return unlockGate(def) === 'ok'; }
 // 현재 내가 쓰는 상호작용 책상 id(교체 방식) — 계정 칸 보관.
 const ACTIVE_IDESK_KEY = 'tw.activeInteractionDesk';
-function getActiveInteractionDeskId(){ try{ return accountStore.get(ACTIVE_IDESK_KEY) || null; }catch(_){ return null; } }
-function setActiveInteractionDeskId(id){ try{ if(id) accountStore.set(ACTIVE_IDESK_KEY, id); else accountStore.remove(ACTIVE_IDESK_KEY); }catch(_){} }
+function getActiveInteractionDeskId(){ return accountStore.get(ACTIVE_IDESK_KEY) || null; }
+function setActiveInteractionDeskId(id){ if(id) accountStore.set(ACTIVE_IDESK_KEY, id); else accountStore.remove(ACTIVE_IDESK_KEY); }
 
 /* 🐾 "남의 캐릭터는 못 올려요" 토스트 스로틀 — 드래그를 연달아 시도해도 토스트가 쌓이지 않게. */
 let _rideDenyToastAt = 0;

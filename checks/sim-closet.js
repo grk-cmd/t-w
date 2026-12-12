@@ -19,6 +19,10 @@ const FILE = [__dirname, process.cwd()].flatMap(d => ['closet.js', 'parts/charac
   .map(p => path.join(d, p))).find(p => fs.existsSync(p));
 if(!FILE){ say('  ? 원본 못 찾음 — closet.js'); process.exit(2); }
 const SRC = fs.readFileSync(FILE, 'utf8');
+/* 가짜 api 의 failOf 는 진짜(closet-api.js 순수 failOf)를 쓴다 — 모양이 어긋나지 않게 */
+const API_FILE = ['closet-api.js', 'character/closet-api.js'].map(p => path.join(path.dirname(FILE), p)).find(p => fs.existsSync(p));
+if(!API_FILE){ say('  ? 원본 못 찾음 — closet-api.js'); process.exit(2); }
+const realFailOf = (() => { const c = { window: {}, Math, JSON, Object, Array, Number, String, Error, Promise, Date, isFinite, encodeURIComponent }; vm.createContext(c); vm.runInContext(fs.readFileSync(API_FILE, 'utf8'), c); return c.window.TwClosetApi.failOf; })();
 const APPTXT = (() => { const f = ['app.js', 'parts/app.js', 'app/parts/app.js', 'apps/desktop/app/parts/app.js'].flatMap(p => [path.dirname(FILE), process.cwd(), __dirname].map(d => path.join(d, p))).find(p => fs.existsSync(p)); return f ? fs.readFileSync(f, 'utf8') : ''; })();
 const flush = () => new Promise(r => setImmediate(r));
 const apiErr = (kind, code) => Object.assign(new Error(kind), { kind, code: code || '' });
@@ -27,7 +31,7 @@ const shiftA = (e) => { const h = e.srv.avatars.find(x => x.avatarId === 'a'); h
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
 function loadMod(src, env){
-  const ctx = { window: {}, JSON, Object, Array, Number, String, Error, Promise, Math, Date, Set, isFinite, console: { warn(){}, log(){} },
+  const ctx = { window: {}, JSON, Object, Array, Number, String, Error, Promise, Math, Date, Set, isFinite, console: { warn: (...a) => (env.warns = env.warns || []).push(a.map(String).join(' ')), log(){} },
     setTimeout: (fn, ms) => { env.timers.push({ fn, ms }); return env.timers.length; }, clearTimeout: (t) => { env.timers[t - 1] = null; } };
   vm.createContext(ctx); vm.runInContext(src, ctx);
   return ctx.window.TwCloset;
@@ -44,6 +48,7 @@ function mkServer(opt){
   const closet = () => clone({ slots: srv.slots, avatars: srv.avatars, defs: Object.fromEntries(srv.slots.filter(Boolean).map(id => [id, srv.defs[id]])) });
   const maybeFail = (name) => { if(srv.fail[name]) throw srv.fail[name]; };
   srv.api = {
+    failOf: realFailOf,
     load: async () => { srv.calls.push('load'); if(srv.loadHold) await srv.loadHold; maybeFail('load'); return closet(); },
     fetchOne: async (id) => { srv.calls.push('fetchOne:' + id); maybeFail('fetchOne'); const h = srv.avatars.find(a => a.avatarId === id); return { def: srv.defs[id], version: h.version, place: h.place }; },
     create: async (slot, def) => { srv.calls.push('create:' + slot); maybeFail('create'); const id = 'new' + slot; add(id, 'SLOT', slot, def, 1); return { avatarId: id, version: 1 }; },
@@ -112,7 +117,8 @@ function mkEnv(opt){
   env.codec = {
     SLOT_JSON_MAX: 150000,
     _slotGlbCacheLoad: () => ({}), _slotGlbCacheSave: () => { env.caches++; },
-    _slotToServerObj: async (uid, o2) => { env.uploads.push(uid); env.toEntered = true; if(env.toHold) await env.toHold; if(env.imgFail) return null; return Object.assign({}, o2, { via: 'srv' }, env.big ? { pad: 'x'.repeat(160000) } : {}); },
+    _ownDefUrls: async (uid, def) => { env.owned = (env.owned || 0) + 1; if(env.rehostFail) throw Object.assign(new Error('옮기지 못함'), { code: 'PIC_REHOST', fields: ['earPicL'] }); return Object.assign({}, def, { own: uid }); },
+    _slotToServerObj: async (uid, o2) => { env.uploads.push(uid); env.toEntered = true; if(env.toHold) await env.toHold; if(env.imgFail) return null; if(env.rehostFail) throw Object.assign(new Error('옮기지 못함'), { code: 'PIC_REHOST', fields: ['earPicL'] }); return Object.assign({}, o2, { via: 'srv' }, env.big ? { pad: 'x'.repeat(160000) } : {}); },
     _slotFromServerObj: async (def) => { env.fromEntered = true; env.fromCalls = (env.fromCalls || 0) + 1; (env.fromOrder = env.fromOrder || []).push(def.skin); if(env.fromHold) await env.fromHold; if(env.fromFail || (env.failSkin && def.skin === env.failSkin)) throw new Error('그림 받기 실패'); return Object.assign({}, def); },
   };
   const Mod = loadMod(SRC, env);
@@ -290,8 +296,25 @@ await sec('── 3. 쓰기', async () => {
   e.srv.fail.update = apiErr('auth', 'OWNER_CHANGED'); e.edit(0, { skin: 'u' }); await e.runTimers();
   chk(e.errs.length === 2, '  계정이 바뀌는 중(OWNER_CHANGED)은 조용히 버린다');
   ({ e, C } = await ready({ slots: ['a'] }));
+  e.srv.fail.update = Object.assign(apiErr('request', 'AVATAR_DEF_INVALID'), { items: [{ field: 'parts.hat', reason: 'unknown' }] }); e.edit(0, { skin: 'y' });
+  e.warns = []; await e.runTimers();
+  chk(e.errs.join() === 'E-CHAR-27', '서버가 def 를 받지 않으면(AVATAR_DEF_INVALID) E-CHAR-17 이 아니라 E-CHAR-27');
+  chk(e.warns.some(w => w.includes('AVATAR_DEF_INVALID') && w.includes('parts.hat')), '  서버가 준 items 가 오류 기록(경고 줄)에 같이 남는다');
+  ({ e, C } = await ready({ slots: ['a'] }));
+  e.srv.fail.update = Object.assign(apiErr('request', 'AVATAR_DEF_INVALID'), { items: [{ field: 'x'.repeat(500) }] }); e.edit(0, { skin: 'y' });
+  e.warns = []; await e.runTimers();
+  chk(e.warns.length === 1 && e.warns[0].length < 300 && e.warns[0].endsWith('…'), '  긴 items 는 200자에서 자른다');
+  e.srv.fail.update = apiErr('request', 'AVATAR_DEF_INVALID'); e.edit(0, { skin: 'z' }); e.warns = []; await e.runTimers();
+  chk(e.warns.length === 1 && !e.warns[0].includes('{') && e.errs.length === 1, '  items 가 없으면 코드만 남기고 · 같은 실패는 다시 안 띄운다');
+  ({ e, C } = await ready({ slots: ['a'] }));
   e.imgFail = true; e.edit(0, { skin: 'y' }); await e.runTimers();
   chk(e.errs.join() === 'E-CHAR-17' && !e.srv.calls.includes('update:a:1'), '그림을 못 올리면 보내지 않고 E-CHAR-17');
+  ({ e, C } = await ready({ slots: ['a'] }));
+  e.rehostFail = true; e.edit(0, { skin: 'y' }); e.warns = []; await e.runTimers();
+  chk(e.errs.join() === 'E-CHAR-31' && !e.srv.calls.some(c => /^(update|create)/.test(c)), '★ 남의 경로 그림을 내 경로로 못 옮기면(PIC_REHOST) 보내지 않고 E-CHAR-31 (B-1124-3)');
+  chk(e.warns.some(w => w.includes('PIC_REHOST') && w.includes('earPicL')) && C.unsavedCount() === 1, '  걸린 칸 이름이 오류 기록에 남고 · 고침은 못 올린 채 남는다(빼고 보내지 않는다)');
+  e.rehostFail = false; e.edit(0, { skin: 'y2' }); await e.runTimers();
+  chk(e.srv.calls.includes('update:a:1') && C.unsavedCount() === 0, '  다음 고침에서 옮기기가 되면 그대로 올라간다');
   ({ e, C } = await ready({ slots: ['a'] }));
   e.big = true; e.edit(0, { skin: 'y' }); await e.runTimers();
   chk(e.errs.join() === 'E-CHAR-18' && !e.srv.calls.includes('update:a:1'), '150000자를 넘으면 보내지 않고 E-CHAR-18');
@@ -593,6 +616,13 @@ await sec('── 6. 0.13 첫 실행 올리기', async () => {
   ({ e, C } = await ready({ slots: [], ls })); e.imgFail = true;
   r = await C.legacyStep();
   chk(!r.ok && !r.wipe && !e.srv.calls.some(c => c.startsWith('legacySync')), '그림을 못 올리면 보내지도 않고 멈춘다');
+  chk(items.slice(2).every(it => it.def.own === 'u1'), '  보관함 줄 def 도 내 경로로 옮긴 사본을 보낸다(_ownDefUrls · 내 코드)');
+  ({ e, C } = await ready({ slots: [], ls: ls.filter(([k]) => k !== 'deskFriends.slots.v1') })); e.rehostFail = true;
+  r = await C.legacyStep();
+  chk(!r.ok && !r.wipe && /PIC_REHOST/.test(r.reason) && !e.srv.calls.some(c => c.startsWith('legacySync')), '보관함 줄 그림을 못 옮기면 보내지도 않고 멈춘다');
+  ({ e, C } = await ready({ slots: [], ls })); e.rehostFail = true;
+  r = await C.legacyStep();
+  chk(!r.ok && /PIC_REHOST/.test(r.reason) && !e.srv.calls.some(c => c.startsWith('legacySync')), '슬롯 칸 그림을 못 옮기면(던짐) 멈춘다 — 이유에 PIC_REHOST');
   const idle = mkEnv({ slots: [], ls }); const CI = idle.mk();
   r = await CI.legacyStep();
   chk(!r.ok && idle.srv.calls.length === 0, '옷장을 받기 전에는 올리지 않는다');
@@ -696,6 +726,16 @@ await sec('── 7. mutation test', async () => {
     await C.pullCloset(false); shiftA(e); let rl; e.srv.loadHold = new Promise(r => { rl = r; }); e.srv.calls.length = 0;
     const pp = C.pullCloset(false); await flush(); await flush(); const op1 = C.trashSlot(1); await flush(); e.srv.loadHold = null; rl(); await pp; await op1; await flush();
     return e.srv.calls.includes('trash:c'); })(), '누른 칸 번호를 그대로 쓰면 받는 중 다른 캐릭터가 휴지통에 간다 — 4-2절이 빨강이 된다');
+  S = broke("else if(code === 'AVATAR_DEF_INVALID') notifyError('E-CHAR-27', e);", "");
+  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.srv.fail.update = apiErr('request', 'AVATAR_DEF_INVALID'); e.edit(0, { skin: 'q' }); await e.runTimers(); return e.errs.join() !== 'E-CHAR-27'; }), 'def 거절 갈래를 빼면(E-CHAR-17 로 묶이면) 3절이 빨강이 된다');
+  S = broke("else if(code === 'PIC_REHOST') notifyError('E-CHAR-31', e);", "");
+  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.rehostFail = true; e.edit(0, { skin: 'q' }); await e.runTimers(); return e.errs.join() !== 'E-CHAR-31'; }), '남의 경로 그림 갈래를 빼면(E-CHAR-17 로 묶이면) 3절이 빨강이 된다');
+  S = broke("failNotice(soErr || Object.assign(", "failNotice((null) || Object.assign(");
+  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.rehostFail = true; e.edit(0, { skin: 'q' }); await e.runTimers(); return e.errs.join() !== 'E-CHAR-31'; }), '준비 실패의 원인을 버리면(옛 «그림 올리기 실패» 로 묶으면) 3절이 빨강이 된다');
+  S = broke("    try{ r.def = await codec._ownDefUrls(uc, r.def, faceSt, glbSt); }", "    try{ }");
+  chk(S && await run(S, async (e) => { e.ls.set('deskFriends.chars.v1', JSON.stringify({ cB1: { def: JSON.stringify({ skin: 'b1' }), mtime: 5 } })); const C = e.mk(); await C.pullCloset(false); await C.legacyStep(); return !(e.srv.legacyItems && e.srv.legacyItems[0].def.own === 'u1'); }), '보관함 줄 옮기기를 빼면 6절이 빨강이 된다');
+  S = broke("e && (e.code || e.kind), itemsNote(e));", "e && (e.code || e.kind));");
+  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.srv.fail.update = Object.assign(apiErr('request', 'AVATAR_DEF_INVALID'), { items: [{ field: 'f1' }] }); e.edit(0, { skin: 'q' }); e.warns = []; await e.runTimers(); return !e.warns.some(w => w.includes('f1')); }), 'items 를 오류 기록에서 빼면 3절이 빨강이 된다');
   S = broke("setTimeout(() => { saveTimer = null; flushSlots(); }, SAVE_DEBOUNCE_MS)", "setTimeout(() => { saveTimer = null; flushSlots(); }, 0)");
   chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.edit(0, { skin: 'q' }); return e.timers.filter(Boolean)[0].ms !== 3000; }), '묶음 시간을 없애면 3절이 빨강이 된다');
 });

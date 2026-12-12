@@ -201,7 +201,7 @@ function openPartRegister(cat, editRec){
         const rec=savedParts().find(p=>p.id===_partRegEditId);
         // 로컬 rec 에 glb 가 없으면(캐시엔 glbUrl 만 있다) 썸네일 · 색 판정에 쓸 GLB 를 받아 온다
         if(rec && !rec.glb && rec.glbUrl){
-          try{ await resolveCatalogGlb(rec); }catch(_){}
+          await resolveCatalogGlb(rec);
         }
         glbB64 = rec && rec.glb;
       }

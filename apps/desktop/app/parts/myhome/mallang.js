@@ -11,11 +11,11 @@
      방문자는 그 집 주인이 등록한 이미지로 자기 화면에 소환(각자 로컬).
    · 모듈 모양: window.TwMallang = { createMallang(deps) } — app.js 가 마이홈 수령함 모듈보다 먼저 만들고,
      마이홈 창(myhome-ui) · 친구 홈 구경(myhome-visit) · 수령함(myhome-inbox)이 deps `mallangMod` 로 받아 부른다.
-     deps 6 — toast · getMyUserId · premiumOn(프리미엄 판정 — app.js _premiumOn) · premiumBlocked(모르면 «확인 중») · mallangStore(칸 상태 주인 — mallang-store.js) · giftBox(선물 상태 주인 — gift-box.js).
+     deps 7 — toast · getMyUserId · premiumOn(프리미엄 판정 — app.js _premiumOn) · premiumBlocked(모르면 «확인 중») · mallangStore(칸 상태 주인 — mallang-store.js) · giftBox(선물 상태 주인 — gift-box.js) · mallangLayer(말랑이 보이기 — shared/device-toggle.js).
      🎁 받은 선물은 선물 상태 주인(gift-box.js)이 서버에서 받아 오고 «내 선물 중 무엇이 화면에 나와야 하나» 도 정한다(onScreen) — 이 파일은 그 목록을 그리고(syncGifts) 🎁 배지를 맡는다. 선물 id 를 따로 들지 않는다.
      화면 자리(MAX_LIVE 동시 상한)는 이 파일의 사실이라 attachScreen 으로 선물함에 알린다. 남의 집에 나온 선물(방문자)은 이 파일이 한 번 그린다.
      🎁 보내기 창도 서버 경로다(giftBox.send · fetchSentToday · fetchSent — 창 상태는 이 파일 안). 보낸 사람 · 이름은 서버가 토큰에서 정한다.
-   검사: checks/sim-mallang-module.js · sim-mallang-store.js · sim-gift-box.js
+   검사: checks/sim-mallang-module.js · sim-mallang-store.js · sim-gift-box.js · sim-mallang-dt.js(주사율과 상관없는 빠르기)
    ═══════════════════════════════════════════════════════════════════════ */
 (function(){
   'use strict';
@@ -27,6 +27,7 @@ function createMallang(deps){
   const premiumBlocked = deps.premiumBlocked;   // 프리미엄이 아니라 못 열 때 — 모르면 «라이선스 확인 중» · 아니면 넘긴 잠금(account-state.js)
   const mallangStore = deps.mallangStore;   // 🧸 칸 상태 주인(mallang-store.js) — mine() · view() · add · toggle · remove · pullMine · openView
   const giftBox = deps.giftBox;   // 🎁 선물 상태 주인(gift-box.js) — onScreen() · enterHome · leaveHome · attachScreen · hide · onChange · fetchVisible
+  const mallangLayer = deps.mallangLayer;   // 🧸 말랑이 보이기(shared/device-toggle.js · 이 PC 설정) — 설정 › 디스플레이 «마이홈 말랑이» 와 제목줄 숨기기 버튼이 같은 값
   const LOAD = mallangStore.LOAD;
 
   const MAX_IMGS = mallangStore.SLOTS;   // 등록 칸 수 — 서버 상한 하나(TwGiftApi.LIMITS.SLOTS)
@@ -47,7 +48,7 @@ function createMallang(deps){
   function liveFull(){ return liveCount() >= MAX_LIVE; }
   const IMG_W = 80;          // 표시 가로폭(px), 세로는 정비율
   const SAVE_W = IMG_W * 2;  // 저장 해상도는 표시의 2배 — 고해상도 화면에서도 또렷하게 (표시 크기는 그대로 80px)
-  const WALK = 0.5;          // 걷기 속도(px/frame)
+  const WALK = 0.5;          // 걷기 속도(px/frame) — 아래 프레임 단위 값은 모두 60fps 한 칸 기준(STEP_MS)
   const GRAV = 0.6;          // 중력 가속도
   const REST_CHANCE = 0.004; // 매 프레임 쉬기 시작 확률
   const REST_MIN = 60, REST_MAX = 180;   // 쉬는 시간(프레임)
@@ -57,29 +58,31 @@ function createMallang(deps){
   let built = false;
   let visiting = false;      // 남의 마이홈 관람 중인가
 
-  /* 잠깐 숨기기 — 마이홈 제목줄 버튼(#mhMallangHideBtn). 말랑이가 가득해 마이홈이 안 보일 때 판(#mlLayer)만 가린다.
-     내 화면에서만 · 저장 없음 — 집을 옮기거나 마이홈을 닫으면(clearAll) 다시 보인다. 숨긴 동안은 움직임도 멈춘다(그릴 필요가 없다).
-     버튼은 말랑이가 한 마리라도 있을 때만 보인다 — live 를 바꾼 자리는 모두 syncHideBtn() 을 부른다. */
+  /* 숨기기 — 마이홈 제목줄 버튼(#mhMallangHideBtn) · 설정 › 디스플레이 «마이홈 말랑이». 판(#mlLayer)만 가린다.
+     값의 주인은 mallangLayer(이 PC 에 저장) — 다시 누를 때까지 집을 옮기거나 마이홈 · 앱을 다시 열어도 숨긴 채다(B-1130-2).
+     hidden 은 그 값의 사본이고 바꾸는 곳은 아래 onChange 하나다. 숨긴 동안은 움직임도 멈춘다(그릴 필요가 없다).
+     버튼은 말랑이가 있거나 숨겨 둔 동안 보인다 — live 를 바꾼 자리는 모두 syncHideBtn() 을 부른다. */
   const HIDE_BTN_ID = 'mhMallangHideBtn';
   const HIDE_LABEL = { off: '말랑이 숨기기', on: '말랑이 보이기' };
-  let hidden = false;
+  let hidden = !mallangLayer.on();
   function syncHideBtn(){
     const layer = document.getElementById('mlLayer');
     if(layer) layer.classList.toggle('ml-hidden', hidden);
     const b = document.getElementById(HIDE_BTN_ID); if(!b) return;
     b.style.display = (hidden || liveCount() > 0) ? 'inline' : 'none';
     b.textContent = hidden ? HIDE_LABEL.on : HIDE_LABEL.off;
-    b.title = hidden ? '숨긴 말랑이를 다시 보여요' : '떠다니는 말랑이를 잠깐 가려요(이 화면에서만)';
+    b.title = hidden ? '숨긴 말랑이를 다시 보여요' : '떠다니는 말랑이를 가려요. 다시 누를 때까지 숨겨요(설정 › 디스플레이 «마이홈 말랑이» 와 같아요)';
   }
-  function setHidden(on){
-    hidden = !!on;
+  function setHidden(on){ mallangLayer.set(!on); }   // 저장 · 알림은 mallangLayer — 화면은 아래 onChange 가 맞춘다
+  mallangLayer.onChange((on)=>{
+    hidden = !on;
     if(!hidden && live.length && !rafId) rafId = requestAnimationFrame(tick);
     syncHideBtn();
-  }
+  });
 
   function homeWin(){ return document.getElementById('myHomeWin'); }
   function roomBox(){ return document.getElementById('mhRoomPreview'); }   // 청록 바탕화면 박스
-  function myId(){ try{ return getMyUserId(); }catch(_){ return null; } }
+  function myId(){ return getMyUserId(); }
   function hasLicense(){ return !!premiumOn(); }   // deps 로 받은 읽는 함수 — 던짐을 «아님» 으로 삼키지 않는다(모름은 premiumBlocked)
   function esc(s){ return TwSafeHtml.text(s); }   // 마크업 글자 안에 넣을 값 — 공용(shared/safe-html.js)
 
@@ -687,12 +690,36 @@ function createMallang(deps){
     syncHideBtn();
   }
 
+  /* ⏱ 움직임은 60fps 한 프레임(STEP_MS)을 한 칸으로 계산한다 — WALK · GRAV · 쉬는 프레임 · 매 프레임 확률이 모두 그 기준이라,
+     rAF 한 번을 한 칸으로 쓰면 144Hz 모니터에서 2.4배 빨라진다(B-1211-1). 지난 시간만큼 칸을 돈다 — 60Hz 면 프레임마다 한 칸.
+     STEP_SLACK_MS: rAF 간격이 16.7ms 앞뒤로 흔들려도 60Hz 에서 0칸 · 2칸이 번갈아 끊겨 보이지 않게 조금 일찍 한 칸을 센다.
+     처음이거나 PAUSE_MS 보다 오래 비었으면(숨김 · 말랑이가 없어 멈춤 · 창이 가려져 rAF 가 멈춤) 몰아서 따라잡지 않고 한 칸만 — 몰아 돌면 순간이동한다. */
+  const STEP_MS = 1000 / 60;
+  const STEP_SLACK_MS = 2;
+  const PAUSE_MS = 250;
+  let _clockT = null;   // 지난 rAF 시각 — 처음엔 null
+  let _clockAcc = 0;    // 아직 안 돈 시간(ms)
+  function stepsFor(now){
+    const dt = (_clockT == null) ? Infinity : now - _clockT;
+    _clockT = now;
+    if(!(dt >= 0) || dt > PAUSE_MS){ _clockAcc = 0; return 1; }
+    _clockAcc += dt;
+    let n = 0;
+    while(_clockAcc >= STEP_MS - STEP_SLACK_MS){ _clockAcc -= STEP_MS; n++; }
+    return n;
+  }
+
   /* ── 애니메이션 루프: 창 안에서 통통 튀기 ── */
-  function tick(){
+  function tick(now){
     const win = homeWin();
     if(!win || hidden){ rafId=null; return; }   // 숨긴 동안은 멈춘다 — 다시 보이면 setHidden 이 깨운다
-    const wrect = win.getBoundingClientRect();
+    const n = stepsFor(now);
+    for(let i=0;i<n;i++) step();
+    rafId = live.length ? requestAnimationFrame(tick) : null;
+  }
 
+  /* 60fps 한 프레임만큼 움직이기 */
+  function step(){
     live.forEach(inst=>{
       if(inst.dragging){ if(inst.climb){ inst.climb=null; setFacing(inst); } return; }
       const fl = floorFor(inst);
@@ -788,8 +815,6 @@ function createMallang(deps){
         }
       }
     }
-
-    rafId = live.length ? requestAnimationFrame(tick) : null;
   }
 
   /* ── 전부 제거 (마이홈 닫힘 등) ── */
@@ -801,7 +826,6 @@ function createMallang(deps){
     giftBox.leaveHome();   // 🎁 마이홈이 눈앞이 아니다 — 내 선물 목록이 빈다
     if(rafId){ cancelAnimationFrame(rafId); rafId=null; }
     const layer = document.getElementById('mlLayer'); if(layer) layer.innerHTML='';
-    hidden = false;   // 집을 옮기거나 닫으면 다시 보인다(«잠깐» 숨기기)
     syncHideBtn();
   }
 

@@ -322,10 +322,10 @@
 ## seat-panel.js — 🎚️ 좌석 탭 · 상태 버튼
 
 - **책임**: 실행 화면 좌석 패널의 그리기 — 좌석 탭(나 · 친구 이름 + 상태 이모지) · 좌석 고르기(안내 글 · 슬라이더 값 채움) · 상태 자동/수동 버튼(만들 때 버튼 줄에 클릭을 건다). 슬라이더 · 모델 파일 입력의 이벤트 연결은 app.js 에 둔다(모델 싣기 · layoutSeats 를 불러 모듈끼리 순환이 생기므로).
-- **만드는 법**: `TwSeatPanel.createSeatPanel({ seats, activity, triggerPet, selected: ()=>selected, setSelected: (v)=>{ selected = v; } })`.
+- **만드는 법**: `TwSeatPanel.createSeatPanel({ seats, activity, triggerPet, selected: ()=>selected, setSelected: (v)=>{ selected = v; }, setManualState: (s)=>{ seatStateMod.setManual(s); } })`.
 - **내보내는 것**
   - `renderSeatTabs()` · `selectSeat(seat)` · `setInfo(seat, html)`(고른 좌석일 때만 안내 글) · `setManual(state | null)`.
-  - `manual()` — 수동으로 고른 상태(없으면 null). 프레임 루프가 본다.
+  - 손으로 고른 상태 값의 주인은 `status/seat-state.js`(`manual()` · `setManual`) — `setManual` 은 버튼 그림을 바꾸고 `setManualState` 로 넘긴다.
   - DOM: `dot` · `stateLabel` · `sliders`.
   ```js
   seatPanelMod.selectSeat(seat); seatPanelMod.renderSeatTabs();
@@ -395,7 +395,7 @@
 
 - **책임**: 내 캐릭터 옷장(슬롯 5칸 · 보관함 20 · 휴지통)의 서버 endpoint(`/v2/me/avatars…`) — 옷장 받기(슬롯 캐릭터 def 까지 한 번에) · 캐릭터 하나 읽기 · 만들기 · 고치기 · 슬롯 ↔ 보관함 옮기기 · 휴지통 보내기 · 휴지통 목록 · 되살리기 · 첫 실행 올리기(legacy-sync). 칸 수 · 상한 · 휴지통 기한은 서버가 정한다.
 - **deps**: `authed`(`TwApi.authed`) · `newRequestId`.
-- **내보내는 것**: `createClosetApi(deps)` → `{ load, fetchOne, create, update, move, trash, trashPage, restore, legacySync, reset }` · 순수 `headOf` · `closetOf` · `trashOf` · `failOf`.
+- **내보내는 것**: `createClosetApi(deps)` → `{ load, fetchOne, create, update, move, trash, trashPage, restore, legacySync, reset, failOf }` · 순수 `headOf` · `closetOf` · `trashOf` · `failOf`.
 - **함정**: 읽은 토큰 주인과 쓰기를 묶는다(읽기 전엔 쓰지 않음) · 고치기는 받은 판(baseVersion)을 싣는다 — 낡은 판이어도 서버가 받고 앞 모습을 휴지통 «연동 교체» 로 남긴다(409 가 아니다) · 실패는 서버 code 그대로 던지고 혼자 다시 보내지 않는다 · 옷장 응답은 슬롯 칸과 def 짝이 맞아야 쓴다(모자라면 «못 읽음»). 검사: `checks/sim-closet-api.js`.
 
 ## closet.js — 🧬 옷장 (서버 원본)
@@ -418,7 +418,11 @@
 ## slot-codec.js — 🧬 캐릭터 한 칸 ↔ 서버 def
 
 - **책임**: 화면의 저장 모양(그림 dataURL · GLB base64)을 서버 def(그림 · GLB 는 우리 Storage 주소)로, 그 반대로 바꾼다. 올리는 이름은 «종류_내용해시» 라 같은 그림은 한 번만 올라가고 올린 주소는 이 PC 올리기 캐시(`tw.slotGlbUrls`)에 기억한다 — 맞추기 사본이 아니라 중복 올리기 막이다.
-- **내놓는 것**: `_slotToServerObj`(하나라도 못 올리면 null) · `_slotFromServerObj`(얼굴 · 감은눈이 없으면 던짐) · GLB 캐시 읽기 · 쓰기 · `SLOT_JSON_MAX`(150000자). 검사: `checks/sim-slot-codec.js`.
+- **deps**: `glbUploadCache` · `_quickHash` · `_storageFaceUrlOne` · `slotToObj` · `uploadGlb(key, b64)`(내 Storage 폴더에 — 폴더는 firebase-init 이 정한다) · `storageBucket()`(이 앱 버킷) · `storageFolder()`(서버가 준 내 Storage 폴더 · 모르면 null) · `diagNote`.
+- **내놓는 것**: `_slotToServerObj`(하나라도 못 올리면 null · 남의 경로 그림을 못 옮기면 `PIC_REHOST` 로 던짐) · `_ownDefUrls` · `_slotFromServerObj`(얼굴 · 감은눈이 없으면 던짐) · GLB 캐시 읽기 · 쓰기 · `SLOT_JSON_MAX`(150000자) · 순수 `TwSlotCodec.userFileOf` · `refOf` · `foreignRefs`. 검사: `checks/sim-slot-codec.js`.
+- **내 경로만 보낸다**: 서버는 def 안의 Storage 주소를 `users/{내 코드}/` 와 `users/{내 storageFolder}/`(#1342) 만 받는다(`AVATAR_DEF_INVALID` · `NOT_OWN_PATH`). 그래서 둘 다 «내 경로» 로 보고, 폴더를 모르면 폴더 주소를 내 것으로 짐작하지 않는다. 불러온 캐릭터 코드 · 예전 코드의 귀 그림 · 파츠 그림(`pic`) · 얼굴 · 섬네일 · GLB 주소가 남의 경로면 `_ownDefUrls` 가 저장 직전에 받아서 내 폴더(«머리_내용해시» — 처음 올리던 이름 규칙)로 다시 올리고 주소를 바꾼 사본을 보낸다. 받는 곳은 이 앱 버킷의 다운로드 주소(`alt=media`)뿐이고, 그 밖의 `users/` 주소 · 올리기 실패는 던진다(옷장이 `E-CHAR-31`). 남의 그림을 지우거나 빼고 보내지 않는다.
+  - «원본 주소 → 새 주소» 는 올리기 캐시(`src:원본해시`)에 둔다 — 화면 칸은 원본 주소를 그대로 들고 있어 저장마다 다시 만나기 때문. 캐시 값도 지금 내 경로일 때만 쓴다(코드가 바뀐 계정).
+  - 우리 Storage 의 `users/` 파일이 아닌 주소(다른 호스트 · `assets/`)는 판단 대상이 아니다 — 손대지 않는다.
 
 ## slot-save.js — 💾 슬롯 저장 · 받아 앉히기
 
@@ -429,10 +433,11 @@
 
 - **책임**: 꾸미기 창 «📚 도감» 탭의 줄 · 쪽 규칙(순수 함수 · DOM · firebase 없음). 도감 = «⭐ 상시» + 시즌(봄 · 여름 · 가을 · 겨울) — 파츠가 하나라도 있는 것만 줄을 세운다. 그리기는 `gacha.js`.
 - **만드는 법**: classic script(`window.TwGachaAlbum`) — html 이 `gacha.js` 앞에(그리고 `shared/paging.js` 뒤에) 싣고, `gacha.js` 가 `const gachaAlbum = TwGachaAlbum;` 로 받는다.
-- **내놓는 것**: `ALBUM_KEYS` · `ALBUM_LABEL` · `ALBUM_THUMBS`(3) · `isAlbumKey` · `albumParts(parts, key)` · `albumList(parts, count)` → `[{ key, label, owned, total, thumbs }]` · `albumPct` · `pageCount` · `clampPage`(둘은 `shared/paging.js` 것을 그대로 다시 내놓음) · `pageOf`.
+- **내놓는 것**: `ALBUM_KEYS` · `ALBUM_LABEL` · `ALBUM_MONTH` · `ALBUM_THUMBS`(3) · `isAlbumKey` · `offSeasonMonth(partSeason, seasonNow)`(시즌 밖 파츠가 다시 나오는 달 — 지금 시즌을 모르면 '') · `offSeasonNote(month)`(«지금은 가챠에 안 나와요. n월 시즌에 다시 나와요» 한 줄) · `seasonCompleteText(seasonNow, laterSeasons)`(뽑기 창 «이번 시즌 컴플리트» 글 — 덜 모은 다른 시즌을 같이 말함) · `albumParts(parts, key)` · `albumList(parts, count)` → `[{ key, label, owned, total, thumbs }]` · `albumPct` · `pageCount` · `clampPage`(둘은 `shared/paging.js` 것을 그대로 다시 내놓음) · `pageOf`.
 - **함정**:
   - 줄 그림은 **뽑은 파츠에서만** 고른다 — 안 뽑은 파츠는 도감 안에서도 «???» 다.
   - 모르는 시즌 이름(rec.season)은 어느 도감에도 넣지 않는다 — 뽑기 풀도 아는 시즌만 돈다.
+  - 뽑기 풀은 **지금 시즌** 파츠만 돈다 — 다른 시즌 파츠는 3/4 여도 «이번 시즌 컴플리트» 가 뜬다. 그래서 덜 모은 시즌 밖 칸 · 꾸미기 창 🔒 색상 줄 · 컴플리트 글이 «n월에 돌아옴» 을 같이 말한다(판정은 `gacha.js` `gachaLaterMonth` 한 곳 — 시즌 밖 · 덜 모음 · 색 안 열림 · 꾸미기 창은 `gachaMod.laterNote(id)` · 문장은 `offSeasonNote`).
   - 도감 화면 흐름: 꾸미기 창(`wardrobe.js`)이 «도감» 탭을 그릴 때 `#gachaInvHost` 를 만들고 `gachaMod.renderGachaInv()` 를 부른다 · 탭이 보이기 시작하면 `gachaMod.onAlbumShow()`(서버와 한 번 맞춤). 단축키는 F2(꾸미기 창) 하나 — 따로 T 키는 없다 · 뽑기 창 [도감으로] 는 창 열기 통로(`twNav.NAV.WARDROBE_ALBUM`).
   - 라이선스가 없으면 꾸미기 창은 «도감» 탭만 연다(다른 탭은 잠금 안내 · [라이선스 등록하러 가기]). 뽑은 가챠 파츠는 카테고리 칸에도 🎰 로 보인다.
   - 검사: `checks/sim-gacha-album.js`(규칙 · 연결 · mutation test) · `checks/sim-gacha.js` 5절(도감 화면) · `checks/sim-wardrobe.js` 2-2절(탭 · 라이선스) · `checks/sim-wardrobe-panel.js` 2-2절(F2 · T 고리 없음 · [도감으로]).

@@ -2105,6 +2105,8 @@ function _resetWindowToLauncher(why){
    ★ 렌더러가 죽으면(정상 종료 · 강제 종료 제외) **한 번만** 다시 불러온다. 계속 죽는 PC 에서 무한 재시작으로 CPU 를 태우지 않게
      횟수를 묶는다 — 두 번째부터는 기록만 한다. */
 let _rendererReloads = 0, _childGoneHooked = false;
+/* 🔍 소리 진단 — 앱 전체 소리를 내는 오디오 서비스 프로세스가 죽은 횟수 · 마지막 까닭(플레이리스트 · 백색소음 진단 줄이 읽는다) */
+const _audioProcGone = { n: 0, reason: '' };
 const RENDERER_AUTO_RELOAD_MAX = 1;
 const _unresponsiveSince = new WeakMap();   // 창 → 'unresponsive' 가 시작된 시각(ms). 'responsive' 가 오면 지운다 — 두 번째 실행 판정(_secondInstanceAction)이 본다
 function _watchRendererHealth(win){
@@ -2143,6 +2145,7 @@ function _watchRendererHealth(win){
   if(!_childGoneHooked){
     _childGoneHooked = true;
     app.on('child-process-gone', (e, d) => {
+      if(d && /audio/i.test(String(d.serviceName || '') + ' ' + String(d.name || ''))){ _audioProcGone.n++; _audioProcGone.reason = String(d.reason || '?'); }
       if(d && d.reason && d.reason !== 'clean-exit' && d.reason !== 'killed') _errorLog.write('CRASH', ((d && d.type) || '?') + ' 종료', 'reason=' + d.reason + ' exitCode=' + d.exitCode + (d.name ? ' name=' + d.name : ''));
       _diagLog('[프로세스] ' + ((d && d.type) || '?') + ' 종료 — reason=' + ((d && d.reason) || '?') + ' exitCode=' + (d && d.exitCode)
         + (d && d.name ? ' name=' + d.name : '') + (d && d.serviceName ? ' service=' + d.serviceName : ''));
@@ -3113,6 +3116,15 @@ function _setupMainOnce() {
        남는데, 답에 얹어 보내면 그 경우를 못 보여 준다. 그래서 «답 없음 · 기다리는 확인 수» 도 같이 보낸다.
      ⚠️ 읽어서 보내기만 한다 — 음소거를 정하는 것은 아래 게이트 그대로다. */
   let bgmGateMutedSince = 0, bgmGateFail = 0, bgmGatePending = 0, bgmGateLastReply = 0, bgmGateStart = 0, bgmGateLastD = null, bgmDiagTick = 0;
+  /* 유튜브 창 렌더러가 응답 없음(unresponsive)이 된 때 · 죽은 횟수 · 까닭 — 창을 새로 만들 때(bgmOpen) 비운다.
+     «게이트 답 없음» 이 페이지가 멈춘 것인지, 렌더러가 죽은 것인지를 가른다. */
+  let bgmPageHungSince = 0, bgmPageGone = 0, bgmPageGoneReason = '';
+  /* 앱 전체 소리 진단 — Rosetta(x64 판을 애플 실리콘에서) 로 도는가 · 오디오 서비스가 죽었나. 플레이리스트가 없어도 진단 줄이 묻는다 */
+  function bgmAppAudioDiag(){
+    return { rosetta: app.runningUnderARM64Translation === true, arch: process.arch,
+      audioGone: _audioProcGone.n, audioGoneReason: _audioProcGone.reason };
+  }
+  ipcMain.handle('companion:audioDiag', () => bgmAppAudioDiag());
   /* 새 곡 문서가 열렸나(did-navigate). bgmExec 는 로딩을 기다리지 않아서, 열리기 전에 물으면 **앞 곡 문서**가 답한다 —
      그 답으로 음소거를 풀면 새 곡 첫소리(광고 · 100% 음량)가 샌다. 열리기 전에는 묻지 않고 음소거를 그대로 둔다. */
   let bgmGateReady = false, bgmGateGen = 0;   // gen — 앞 곡 때 보낸 확인의 답이 늦게 와도 버린다
@@ -3127,7 +3139,8 @@ function _setupMainOnce() {
         gateMuted: wc.isAudioMuted(), audible: wc.isCurrentlyAudible(),
         mutedMs: bgmGateMutedSince ? now - bgmGateMutedSince : 0, fail: bgmGateFail,
         pending: bgmGatePending, noReplyMs: now - (bgmGateLastReply || bgmGateStart),
-      }));
+        pageHungMs: bgmPageHungSince ? now - bgmPageHungSince : 0, pageGone: bgmPageGone, pageGoneReason: bgmPageGoneReason,
+      }, bgmAppAudioDiag()));
     }catch(_){}
   }
   function bgmStartAdGate(){
@@ -3501,6 +3514,13 @@ function _setupMainOnce() {
       cb({ requestHeaders: h });
     });
     bgmWin.setBrowserView(bgmView);
+    bgmPageHungSince = 0; bgmPageGone = 0; bgmPageGoneReason = '';
+    bgmView.webContents.on('unresponsive', () => { if(!bgmPageHungSince) bgmPageHungSince = Date.now(); _diagLog('[BGM] 유튜브 창 응답 없음(unresponsive)'); });
+    bgmView.webContents.on('responsive', () => { bgmPageHungSince = 0; _diagLog('[BGM] 유튜브 창 응답 재개(responsive)'); });
+    bgmView.webContents.on('render-process-gone', (e, d) => {
+      bgmPageGone++; bgmPageGoneReason = String((d && d.reason) || '?');
+      _diagLog('[BGM] 유튜브 창 렌더러 종료 — reason=' + bgmPageGoneReason + ' exitCode=' + (d && d.exitCode));
+    });
     bgmLayoutView();
     bgmView.webContents.loadURL(url);
     bgmStartAdGate();   // ★ 로드 시작과 동시에 OS 레벨 음소거 + 광고 감시 시작 (광고 소리 0초 누출)

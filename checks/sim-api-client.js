@@ -612,6 +612,41 @@ async function gateCases(M){
       ok(ev.length === 0, '★ 4xx(404 · 401 · 400) · notReady(503 *_NOT_READY) 는 알리지 않는다 — ' + ev.join());
       c.forgetSession();
       ok(ev.join() === 'reset', '  계정을 놓으면(forgetSession) health.reset()');
+      {
+        /* 토큰 받기 실패 — 절전에서 막 깨 인터넷이 없으면 토큰 갱신이 먼저 실패한다(B-1209-5). 요청은 안 나가도 «닿지 않음» 이다 */
+        const tv = [], hv = { down: () => tv.push('down'), ok: () => tv.push('ok'), reset(){} };
+        const tf = mkFetch(() => res(200, { success: true, data: 1 }));
+        const mk = (getToken) => M.createApiClient({ baseUrl: PROD, fetch: tf, timeoutMs: 40, backoffMs: 0, getToken, health: hv });
+        const thr = () => Promise.reject(new Error('auth/network-request-failed'));
+        const eg = await err(mk(thr).get('/t1', { auth: true }));
+        ok(eg && eg.kind === 'unavailable' && eg.code === 'TOKEN_UNREACHABLE' && tv.join() === 'down' && tf.calls.length === 0, '★ 로그인 읽기 — 토큰 받기가 던지면 TOKEN_UNREACHABLE · health.down(요청 0) — ' + tv.join());
+        tv.length = 0; const ew = await err(mk(thr).put('/t2', {}));
+        ok(ew && ew.code === 'TOKEN_UNREACHABLE' && tv.join() === 'down' && tf.calls.length === 0, '★ 쓰기 — 토큰 받기가 던지면 TOKEN_UNREACHABLE · health.down — ' + tv.join());
+        tv.length = 0; const eh = await err(mk(() => new Promise(() => {})).get('/t3', { auth: true }));
+        ok(eh && eh.code === 'TIMEOUT' && tv.join() === 'down', '★ 로그인 읽기 — 토큰 받기가 멈추면 TIMEOUT · health.down — ' + tv.join());
+        tv.length = 0; const en = await err(mk(async () => null).get('/t4', { auth: true }));
+        const en2 = await err(mk(async () => null).post('/t5', {}));
+        ok(en && en.kind === 'auth' && en.code === 'NO_TOKEN' && en2 && en2.code === 'NO_TOKEN' && tv.length === 0, '  로그인 안 함(토큰 null)은 그대로 NO_TOKEN · 알리지 않음 — ' + tv.join());
+      }
+      {
+        /* 확인(probeOf) — 토큰만 계속 실패하면(공개 읽기는 됨) 복귀하지 않고 간격이 는다 · 토큰이 되면 복귀 한 번 */
+        const q = [], fT = (fn, ms) => { const h = { fn, ms }; q.push(h); return h; }, cT = (h) => { const i = q.indexOf(h); if(i >= 0) q.splice(i, 1); };
+        const step = async () => { const n = q.shift(); n.fn(); for(let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); return n.ms; };
+        const tk = { mode: 'throw' };
+        const pf = mkFetch(() => res(200, { success: true, data: 1 }));
+        let pc = null, recov = 0;
+        const ph = H.createApiHealth({ probe: M.probeOf(() => pc), setTimeout: fT, clearTimeout: cT });
+        pc = M.createApiClient({ baseUrl: PROD, fetch: pf, timeoutMs: 40, backoffMs: 0, health: ph,
+          getToken: () => (tk.mode === 'throw' ? Promise.reject(new Error('auth/network-request-failed')) : Promise.resolve(tk.mode === 'null' ? null : 't')) });
+        ph.onRecover(() => { recov++; pc.get('/again', { auth: true }).catch(() => {}); });   // 받는 쪽처럼 복귀 때 다시 받는다
+        await err(pc.get('/x', { auth: true }));
+        const gaps = [await step(), await step(), await step()];
+        ok(recov === 0 && ph.isDown() && gaps.join() === '10000,30000,60000' && pf.calls.length === 0, '★ 토큰만 계속 실패하면 확인이 공개 읽기를 보내지 않고 복귀도 없다 · 간격이 는다(끝없이 돌지 않음) — ' + gaps.join() + ' · 복귀 ' + recov + ' · 요청 ' + pf.calls.length);
+        tk.mode = 'ok'; await step();
+        ok(recov === 1 && !ph.isDown() && pf.calls.some((c) => /\/v2\/config$/.test(c.url)), '★ 토큰이 다시 되면 확인(공개 읽기) 성공 → 복귀 한 번');
+        tk.mode = 'null'; const r0 = recov; ph.down(); await step();
+        ok(recov === r0 + 1 && !ph.isDown(), '  로그인 안 함(토큰 null)이면 토큰 받기는 지나가고 공개 읽기로 복귀');
+      }
       const c2 = M.createApiClient({ baseUrl: PROD, fetch: mkFetch(() => res(500, { success: false })), backoffMs: 0 });
       ok(!!(await err(c2.get('/x'))), '  health 가 없는 통로(검사 · 다른 통로)는 그대로');
       const w = { localStorage: memStore({}), TwMaintenance: { store: { touch(){} } }, TwDeviceId: { store: { get: () => 'd' } }, TwEtagStore: { createEtagStore: () => ({ load: async () => null, save(){}, clear(){} }) }, TwApiHealth: H, fetch: async () => res(200, { success: true, data: 1 }) };
@@ -629,6 +664,11 @@ async function gateCases(M){
       ["const isUnreachable = (e) => e instanceof ApiError && e.kind === 'unavailable' && !e.answered && e.code !== 'NOT_MODIFIED';", "const isUnreachable = (e) => e instanceof ApiError && (e.kind === 'unavailable' || e.kind === 'notReady');", 'notReady(서버는 답함)도 닿지 않음으로'],
       ["e.kind === 'unavailable' && !e.answered && e.code !== 'NOT_MODIFIED';", "e.kind === 'unavailable' && e.code !== 'NOT_MODIFIED';", '★ 봉투로 답한 5xx 도 닿지 않음으로(끝없이 확인 · 다시 받기)'],
       [", answered: isObj(body) && typeof body.success === 'boolean' };", " };", '봉투로 답했는지 안 적음'],
+      [".catch((e) => { if(health && isUnreachable(e)) health.down(); throw e; }).then((a) => {", ".then((a) => {", '로그인 읽기의 토큰 받기 실패를 안 알림(절전 뒤 복귀가 안 옴)'],
+      ["      catch(e){ if(e instanceof ApiError) throw e; throw tokenUnreachable(); }", "      catch(e){ if(e instanceof ApiError) throw e; tok = null; }", '로그인 읽기 — 토큰 받기가 던지면 NO_TOKEN(로그인 풀림)으로'],
+      ["catch(_){ throw tokenUnreachable(); } }", "catch(_){ tok = null; } }", '쓰기 — 토큰 받기가 던지면 NO_TOKEN 으로'],
+      ["const probeOf = (c) => () => c().checkToken().then(() => c().get(PROBE_PATH));", "const probeOf = (c) => () => c().get(PROBE_PATH);", '확인이 토큰 받기를 건너뜀(토큰만 막히면 10초마다 끝없이 복귀)'],
+      ["    if(!tok) throw new ApiError('auth', 0, 'NO_TOKEN',", "    if(!tok) throw new ApiError('unavailable', 0, 'NO_TOKEN',", '로그인 안 함도 닿지 않음으로(끝없이 확인)'],
     ];
     const missed = [];
     for(const [from, to, what] of HB){

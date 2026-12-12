@@ -119,6 +119,7 @@ function mkEnv(src, o){
     premiumBlocked: (locked) => { if(o.unknown){ log.push('told 확인 중'); return 'unknown'; } if(locked) locked(); return 'locked'; },
     mallangStore,
     giftBox,
+    mallangLayer: { on: () => true, set(){}, onChange: () => () => {} },   // 🧸 말랑이 보이기 — 숨기기는 sim-mallang-hide
   };
   if(o.windowPremium !== undefined) ctx._premiumOn = () => o.windowPremium;
   vm.createContext(ctx);

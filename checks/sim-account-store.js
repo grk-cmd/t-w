@@ -1,6 +1,7 @@
 /* sim-account-store.js — 🗂️ 계정별 로컬 칸(shared/account-store.js) 검사 (#582)
    ・1절: 키 표 — 기기 공용 / 계정별이 겹치지 않음 · 옮긴 키는 계정별 표 안 · 접두사
    ・1c절: 계정 칸으로 옮긴 키(MOVED_KEYS · 접두)를 PC 칸으로 직접 만지는 모듈이 없다(파일 전체 린트) · mutation test
+   ・1d절: 계정 칸(· 그 위 JSON 칸)에 넘기는 이름은 계정 키다 · 키를 못 알아낸 부르기도 빨강(파일 전체 린트) · mutation test
    ・2절: 칸 — 계정 A / B 가 안 섞임 · 계정이 바뀌면 같은 코드로 다른 칸 · 지우기도 제 칸만
    ・3절: 로그인 전(코드 없음 · 모양 밖) — 읽기 null · 쓰기 false · 저장소에 아무것도 안 씀
    ・4절: 기기 공용 키 · 모르는 키는 던진다(계정과 무관 — 계정 칸에 안 들어간다)
@@ -18,6 +19,7 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const pick = (names) => names.map(read).find((v) => v != null);
 const at = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + f];
 const SRC0 = {
+  SETTINGS: pick(at('settings-panel.js', 'launcher')),
   STORE: pick(at('account-store.js', 'shared')),
   TOTAL: pick(at('focus-total.js', 'focus')),
   LEVEL: pick(at('focus-level.js', 'focus')),
@@ -44,7 +46,7 @@ async function judge(S){
   try{ M = load(S.STORE); }catch(e){ chk(false, '싣다 던짐 — ' + e.message); return; }
   if(!M || typeof M.createAccountStore !== 'function'){ chk(false, 'window.TwAccountStore.createAccountStore 가 없다'); return; }
   const mk = (st, codeRef, lock, closed) => {
-    const s0 = M.createAccountStore({ storage: st, getAccountCode: () => codeRef.v, isWriteLocked: () => !!(lock && lock.v) });
+    const s0 = M.createAccountStore({ storage: st, getAccountCode: () => codeRef.v, isWriteLocked: () => !!(lock && lock.v), notifyError: () => {} });
     if(closed) return s0;
     /* 계정 확인을 통과해 열린 뒤(app-boot)와 같게 — 이 검사들은 코드를 바꿔 가며 쓰므로 부를 때마다 지금 코드로 연다 */
     const op = () => { const w0 = console.warn; console.warn = () => {}; const keep = codeRef.v; if(!keep) codeRef.v = A; s0.open(codeRef.v); codeRef.v = keep; console.warn = w0; };   // 코드가 아직 없는 PC 도 «연 뒤» 모양으로(코드 없음은 열림과 별개로 거절돼야 한다)
@@ -93,54 +95,209 @@ async function judge(S){
     chk(!bad.size, '★ 코드에 쓰인 tw. 이름이 모두 기기 공용 · 계정별 · 접두 · 걷는 옛 키 중 하나에 있다' + (bad.size ? ' — ' + [...bad].join(' · ') : ''));
   }
 
-  say('── 1c. 계정 칸으로 옮긴 키(MOVED_KEYS · 접두)를 PC 칸(localStorage)으로 직접 읽고 쓰는 곳이 없다');
-  {
-    /* 옮긴 키를 어느 모듈이 localStorage 로 바로 만지면 계정 A 의 값이 PC 칸에 남아 계정 B 에게 보인다(계정 데이터 섞임).
-       모듈마다 따로 보던 글자 줄(6d)을 표(MOVED_KEYS · MOVED_KEY_PREFIXES) 한 벌로 묶은 린트다. 파일 전체를 훑는다.
-       인자가 글자 · 같은 파일 상수 · 그 상수를 쓰는 같은 파일 함수(_chatReadKeyOf 등)면 키를 알아낸다. */
+  /* 1c · 1d 는 디스크의 원본 파일을 훑는다 — 8절 mutation 이 judge 를 다시 돌 때는 건너뛴다(8절이 바꾸는 키 표 쪽은 1 · 1b 절이 본다 · 훑기는 오래 걸린다) */
+  if(!quiet){
+  /* ── 1c · 1d 가 같이 쓰는 도구: 원본 파일 읽기 · 주석 빼기 · 부르기 인자에서 키 알아내기 · 파일 하나 바꾸기(mutation) */
+  const PARTS = (() => {
     const root = ['app/parts', 'parts', 'apps/desktop/app/parts'].find((d) => { try{ return fs.statSync(d).isDirectory(); }catch(_){ return false; } });
     const files = {};
     (function walk(d){ for(const e of fs.readdirSync(d, { withFileTypes: true })){ const p = d + '/' + e.name; if(e.isDirectory()){ if(e.name !== 'node_modules' && e.name !== 'vendor') walk(p); } else if(/\.js$/.test(e.name)) files[p.replace(/^.*parts\//, '')] = fs.readFileSync(p, 'utf8'); } })(root || '.');
+    return files;
+  })();
+  const cut = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+  const ID = '[A-Za-z_$][\\w$]*';
+  /* 여는 괄호 바로 뒤(i)부터 닫는 괄호까지 — 맨 위 쉼표로 나눈 인자 글 */
+  const argsAt = (t, i) => {
+    const out = []; let d = 0, q = null, s = i;
+    for(let k = i; k < t.length; k++){
+      const c = t[k];
+      if(q){ if(c === '\\') k++; else if(c === q) q = null; continue; }
+      if(c === '\'' || c === '"' || c === '`'){ q = c; continue; }
+      if(c === '(' || c === '[' || c === '{') d++;
+      else if(c === ')' || c === ']' || c === '}'){ if(d === 0){ out.push(t.slice(s, k).trim()); return out; } d--; }
+      else if(c === ',' && d === 0){ out.push(t.slice(s, k).trim()); s = k + 1; }
+    }
+    return out;
+  };
+  /* 여는 괄호 바로 뒤(i)부터 짝이 맞는 닫는 괄호 자리(글자 안은 건너뜀) */
+  const closeAt = (t, i) => {
+    let d = 0, q = null;
+    for(let k = i; k < t.length; k++){
+      const c = t[k];
+      if(q){ if(c === '\\') k++; else if(c === q) q = null; continue; }
+      if(c === '\'' || c === '"' || c === '`'){ q = c; continue; }
+      if(c === '(' || c === '[' || c === '{') d++;
+      else if(c === ')' || c === ']' || c === '}'){ if(d === 0) return k; d--; }
+    }
+    return t.length;
+  };
+  /* 파일 전체의 키 상수(다른 모듈의 `모듈.상수` 를 찾을 때 — 이름이 한 파일에만 있을 때만 쓴다) */
+  const allConsts = (fs0) => {
+    const seen = {};
+    for(const src of Object.values(fs0)) for(const m of cut(src).matchAll(new RegExp('(?:\\b(?:const|let|var)|,)\\s*(' + ID + ')\\s*=\\s*[\'"`](tw[._][^\'"`$]*)[\'"`]', 'g'))) (seen[m[1]] = seen[m[1]] || new Set()).add(m[2]);
+    const one = {};
+    for(const [n, s] of Object.entries(seen)) if(s.size === 1) one[n] = [...s][0];
+    return one;
+  };
+  /* 파일 하나의 인자 → 키. 글자 · 같은 파일 상수 · 그 상수를 돌려주는 같은 파일 함수 · `모듈.상수` ·
+     감싸는 함수의 매개변수(그 함수를 부르는 같은 파일 줄의 같은 자리 인자를 따라간다 — 세 단계까지).
+     돌려주는 값: [{ k, concat }] (concat = 뒤에 + · ${ 로 이어 붙임) · 못 알아내면 null */
+  const keyResolver = (t, global) => {
+    /* 상수 · 함수가 키 뒤에 무엇을 이어 붙이면(+ · ${) concat — 정확한 키 + 꼬리는 계정 키가 아니다 */
+    const consts = {};
+    for(const m of t.matchAll(new RegExp('(?:\\b(?:const|let|var)|,)\\s*(' + ID + ')\\s*=\\s*([\'"`])(tw[._][^\'"`$]*)(\\$\\{|[\'"`]\\s*\\+)?', 'g'))) consts[m[1]] = { k: m[3], c: !!m[4] };
+    const fnKey = {};
+    for(const m of t.matchAll(new RegExp('function\\s+(' + ID + ')\\s*\\([^)]*\\)\\s*\\{([^{}]*)\\}', 'g'))){
+      const lit = /['"`](tw[._][^'"`$]*)(\$\{|['"`]\s*\+)?/.exec(m[2]); if(lit){ fnKey[m[1]] = { k: lit[1], c: !!lit[2] }; continue; }
+      const id = Object.keys(consts).find((c) => new RegExp('\\b' + c.replace(/\$/g, '\\$') + '\\b').test(m[2]));
+      if(id) fnKey[m[1]] = { k: consts[id].k, c: consts[id].c || new RegExp('\\b' + id.replace(/\$/g, '\\$') + '\\s*\\+').test(m[2]) };
+    }
+    /* 매개변수가 있는 함수 정의: function f(a, b){ · const f = (a, b) => · const f = function(a, b){ */
+    const defs = [];
+    for(const m of t.matchAll(new RegExp('(?:function\\s+(' + ID + ')\\s*\\(|(?:const|let|var)\\s+(' + ID + ')\\s*=\\s*(?:function\\s*)?\\()([^)]*)\\)', 'g'))){
+      const end = m.index + m[0].length;
+      /* 본문 끝 — { } 짝 · 화살표 식 본문이면 ; · 줄 끝까지 */
+      const head = /^\s*(?:=>\s*)?/.exec(t.slice(end))[0], b0 = end + head.length;
+      let bodyEnd = b0;
+      if(t[b0] === '{'){ bodyEnd = closeAt(t, b0 + 1); }
+      else { const e0 = t.slice(b0).search(/[;\n]/); bodyEnd = e0 < 0 ? t.length : b0 + e0; }
+      defs.push({ name: m[1] || m[2], at: m.index, end, bodyEnd, params: m[3].split(',').map((p) => p.trim().replace(/\s*=.*$/, '')) });
+    }
+    const resolve = (a, pos, depth) => {
+      const tail = (rest) => /^\s*(\+|\$\{)/.test(rest) || /\$\{/.test(rest);
+      const lit = /^(['"`])(tw[._][^'"`$]*)/.exec(a);
+      if(lit) return [{ k: lit[2], concat: tail(a.slice(lit[0].length)) || /^\s*\+/.test(a.slice(a.indexOf(lit[1], 1) + 1)) }];
+      const dot = new RegExp('^' + ID + '\\.(' + ID + ')').exec(a);
+      if(dot) return global[dot[1]] ? [{ k: global[dot[1]], concat: /^\s*\+/.test(a.slice(dot[0].length)) }] : null;
+      const idm = new RegExp('^(' + ID + ')').exec(a);
+      if(!idm) return null;
+      const id = idm[1], concat = /^\s*\+/.test(a.slice(id.length));
+      const kc = consts[id] || fnKey[id];
+      if(kc) return [{ k: kc.k, concat: kc.c || concat }];
+      if(depth >= 3) return null;
+      /* 부르는 자리를 감싸는 함수의 매개변수일 때만 따라간다 — 그 사이에 더 가까운 같은 이름(화살표 매개변수 · 지역 선언)이 있으면 못 알아냄 */
+      const def = defs.filter((d) => d.end <= pos && pos < d.bodyEnd && d.params.includes(id)).pop();
+      if(!def) return null;
+      const E = id.replace(/\$/g, '\\$');
+      if(new RegExp('(?:[(,]\\s*' + E + '\\s*[,)][^;{}]*?=>|\\b' + E + '\\s*=>|\\b(?:const|let|var)\\s+' + E + '\\b|function\\s*[\\w$]*\\s*\\([^)]*\\b' + E + '\\b)').test(t.slice(def.end, pos))) return null;
+      const n = def.params.indexOf(id), out = [];
+      for(const m of t.matchAll(new RegExp('(?<![\\w$.])' + def.name.replace(/\$/g, '\\$') + '\\s*\\(', 'g'))){
+        if(m.index >= def.at && m.index < def.end) continue;   // 정의 자리
+        const arg = argsAt(t, m.index + m[0].length)[n];
+        if(arg === undefined) continue;
+        const r0 = resolve(arg, m.index, depth + 1);
+        if(!r0) return null;
+        r0.forEach((x) => out.push({ k: x.k, concat: x.concat || concat }));
+      }
+      return out.length ? out : null;
+    };
+    return (a, pos) => resolve(a, pos, 0);
+  };
+  const brk = (base, f, from, to) => { const k = Object.keys(base).find((x) => x === f || x.endsWith('/' + f)); if(!k || base[k].indexOf(from) < 0) return null; return Object.assign({}, base, { [k]: base[k].replace(from, to) }); };
+
+  say('── 1c. 계정 칸으로 옮긴 키(MOVED_KEYS · 접두)를 PC 칸(localStorage)으로 직접 읽고 쓰는 곳이 없다');
+  {
+    /* 옮긴 키를 어느 모듈이 localStorage 로 바로 만지면 계정 A 의 값이 PC 칸에 남아 계정 B 에게 보인다(계정 데이터 섞임). 파일 전체를 훑는다. */
     const moved = (k) => M.MOVED_KEYS.includes(k) || M.MOVED_KEY_PREFIXES.some((p) => k.startsWith(p));
-    const cut = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
     const rawUses = (fs0) => {
-      const out = [];
+      const out = [], global = allConsts(fs0);
       for(const [f, src] of Object.entries(fs0)){
         if(/(^|\/)(account-store|first-run-013)\.js$/.test(f)) continue;   // 칸 자체 · 옛 키 옮기기는 PC 칸을 읽는 것이 일이다
         const t = cut(src);
         if(t.indexOf('localStorage.') < 0 && t.indexOf('TwJsonStore.') < 0) continue;
-        const consts = {};
-        /* const A = 'tw…', B = 'tw…'; 처럼 쉼표로 이은 둘째 선언도 잡는다 */
-        for(const m of t.matchAll(/(?:\b(?:const|let|var)|,)\s*([A-Za-z_$][\w$]*)\s*=\s*['"`](tw[._][^'"`]*)['"`]/g)) consts[m[1]] = m[2];
-        const fnKey = {};
-        for(const m of t.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{([^{}]*)\}/g)){
-          const lit = /['"`](tw[._][^'"`]*)['"`]/.exec(m[2]); if(lit){ fnKey[m[1]] = lit[1]; continue; }
-          const id = Object.keys(consts).find((c) => new RegExp('\\b' + c + '\\b').test(m[2])); if(id) fnKey[m[1]] = consts[id];
-        }
+        const resolve = keyResolver(t, global);
         /* PC 칸 직접: localStorage.(get|set|remove)Item · PC 칸 위 JSON 칸(TwJsonStore.load|save|remove · 계정 칸 위는 accountJsonStoreMod) */
-        for(const m of t.matchAll(/(?:\blocalStorage\.(?:get|set|remove)Item|(?<![\w$.])TwJsonStore\.(?:load|save|remove))\(\s*([^,)]+)/g)){
-          const a = m[1].trim(); let k = null;
-          const lit = /^['"`](tw[._][^'"`]*)/.exec(a);
-          if(lit) k = lit[1];
-          else { const id = /^([A-Za-z_$][\w$]*)/.exec(a); if(id) k = consts[id[1]] || fnKey[id[1]] || null; }
-          if(k && moved(k)) out.push(f + ' ' + k);
+        for(const m of t.matchAll(/(?:\blocalStorage\.(?:get|set|remove)Item|(?<![\w$.])TwJsonStore\.(?:load|save|remove))\(/g)){
+          const a = argsAt(t, m.index + m[0].length)[0] || '';
+          (resolve(a, m.index) || []).forEach((x) => { if(moved(x.k)) out.push(f + ' ' + x.k); });
         }
       }
       return out;
     };
-    const used = rawUses(files);
-    chk(Object.keys(files).length > 50, '원본 파일을 훑었다(' + Object.keys(files).length + '개)');
+    const used = rawUses(PARTS);
+    chk(Object.keys(PARTS).length > 50, '원본 파일을 훑었다(' + Object.keys(PARTS).length + '개)');
     chk(!used.length, '★ 계정 칸으로 옮긴 키를 PC 칸으로 직접 만지는 곳이 0' + (used.length ? ': ' + used.join(' · ') : ''));
-    const brk = (f, from, to) => { const k = Object.keys(files).find((x) => x.endsWith(f)); if(!k || files[k].indexOf(from) < 0) return null; return Object.assign({}, files, { [k]: files[k].replace(from, to) }); };
-    const B1 = brk('chat-ui.js', 'chatAccountStore.get(_chatReadKeyOf(room))', 'localStorage.getItem(_chatReadKeyOf(room))');
-    const B2 = brk('wardrobe.js', 'accountStore.set(CHAR_RECENT_KEY,', 'localStorage.setItem(CHAR_RECENT_KEY,');
-    const B3 = brk('myhome-edit.js', "myhomeEditAccountStore.get('tw.mhRecentColors.'+kind)", "localStorage.getItem('tw.mhRecentColors.'+kind)");
+    const B1 = brk(PARTS, 'chat-ui.js', 'chatAccountStore.get(_chatReadKeyOf(room))', 'localStorage.getItem(_chatReadKeyOf(room))');
+    const B2 = brk(PARTS, 'wardrobe.js', 'accountStore.set(CHAR_RECENT_KEY,', 'localStorage.setItem(CHAR_RECENT_KEY,');
+    const B3 = brk(PARTS, 'myhome-edit.js', "myhomeEditAccountStore.get('tw.mhRecentColors.'+kind)", "localStorage.getItem('tw.mhRecentColors.'+kind)");
     chk(!!B1 && rawUses(B1).length > 0 && !!B2 && rawUses(B2).length > 0 && !!B3 && rawUses(B3).length > 0, '  mutation test: 채팅 읽음(함수로 만든 키) · 꾸미기 최근 색(상수) · 마이홈 최근 색(접두 글자)을 PC 칸으로 바꾸면 빨강');
-    const B4 = brk('animal.js', 'accountJsonStoreMod.load(ANP_PRESET_KEY', 'TwJsonStore.load(ANP_PRESET_KEY');
-    const B5 = brk('pomodoro.js', 'pomoStore.get(POMO_RUN_KEY)', 'localStorage.getItem(POMO_RUN_KEY)');
-    const B6 = brk('commission.js', 'accountStore.set(SAVED_ITEM_KEY,', 'localStorage.setItem(SAVED_ITEM_KEY,');
+    const B4 = brk(PARTS, 'animal.js', 'accountJsonStoreMod.load(ANP_PRESET_KEY', 'TwJsonStore.load(ANP_PRESET_KEY');
+    const B5 = brk(PARTS, 'pomodoro.js', 'pomoStore.get(POMO_RUN_KEY)', 'localStorage.getItem(POMO_RUN_KEY)');
+    const B6 = brk(PARTS, 'commission.js', 'accountStore.setQuiet(SAVED_ITEM_KEY,', 'localStorage.setItem(SAVED_ITEM_KEY,');
     chk(!!B4 && rawUses(B4).length > 0, '  mutation test: 동물 프리셋을 PC 칸 JSON 칸(TwJsonStore.load)으로 바꾸면 빨강');
     chk(!!B5 && rawUses(B5).length > 0 && !!B6 && rawUses(B6).length > 0, '  mutation test: 쉼표로 이은 둘째 선언 상수(pomodoro POMO_RUN_KEY · commission SAVED_ITEM_KEY)를 PC 칸으로 바꾸면 빨강');
+  }
+
+  say('── 1d. 계정 칸에 넘기는 이름은 계정 키다');
+  {
+    /* 계정 칸은 계정 키가 아니면 던지고, 감싸는 catch 가 없어 실행 중에야 드러난다 — 여기서 먼저 잡는다.
+       보는 길: 계정 칸(get · set · remove · setQuiet)과 그 위 JSON 칸(accountJsonStoreMod — load · save · remove).
+       받는 이름은 배선(`이름: accountStoreMod`)과 모듈 입구(`const x = deps.이름`)에서 모은다.
+       키를 못 알아낸 부르기는 빨강이다 — 새 부르기 모양이 생기면 resolve 를 늘린다(소리 없이 지나가지 않게).
+       ⚠️ asStorage() 를 다른 모듈에 직접 넘긴 곳(방명록 읽음 표시 접두)은 보지 않는다 — 그 모듈의 검사가 본다. */
+    const STORES = [['accountStoreMod', 'get|set|remove|setQuiet'], ['accountJsonStoreMod', 'load|save|remove']];
+    const keyCalls = (fs0) => {
+      const out = { ok: 0, bad: [], unknown: [] }, global = allConsts(fs0);
+      const texts = Object.fromEntries(Object.entries(fs0).map(([f, s]) => [f, cut(s)]));
+      for(const [mod, methods] of STORES){
+        const names = new Set([mod]);
+        for(const t of Object.values(texts)) for(const m of t.matchAll(new RegExp('\\b(' + ID + ')\\s*:\\s*' + mod + '\\b', 'g'))) names.add(m[1]);
+        for(const [f, t] of Object.entries(texts)){
+          if(/(^|\/)(account-store|json-store)\.js$/.test(f)) continue;
+          const local = new Set(names);
+          for(const m of t.matchAll(new RegExp('\\b(?:const|let|var)\\s+(' + ID + ')\\s*=\\s*deps\\.(' + ID + ')\\s*;', 'g'))) if(names.has(m[2])) local.add(m[1]);
+          const recv = new RegExp('(?<![\\w$.])(?:deps\\.)?(?:' + [...local].map((x) => x.replace(/\$/g, '\\$')).join('|') + ')\\.(?:' + methods + ')\\(', 'g');
+          const resolve = keyResolver(t, global);
+          for(const m of t.matchAll(recv)){
+            const a = argsAt(t, m.index + m[0].length)[0] || '';
+            const ks = resolve(a, m.index);
+            if(!ks){ out.unknown.push(f + ' ' + a); continue; }
+            for(const x of ks){
+              const good = x.concat ? M.ACCOUNT_KEY_PREFIXES.includes(x.k) : (M.isAccountKey(x.k) || M.ACCOUNT_KEY_PREFIXES.includes(x.k));
+              if(good) out.ok++; else out.bad.push(f + ' ' + x.k + (x.concat ? ' + …' : ''));
+            }
+          }
+        }
+      }
+      return out;
+    };
+    const r = keyCalls(PARTS);
+    chk(r.ok >= 60, '계정 칸 부르기에서 키를 알아냈다(' + r.ok + '곳)');
+    chk(!r.unknown.length, '★ 키를 못 알아낸 부르기가 0' + (r.unknown.length ? ' — ' + r.unknown.join(' · ') : ''));
+    chk(!r.bad.length, '★ 계정 칸에 넘기는 이름이 모두 계정 키(이어 붙이면 표에 있는 접두)' + (r.bad.length ? ' — ' + r.bad.join(' · ') : ''));
+    const red = (x) => !!x && keyCalls(x).bad.length > 0;
+    const K1 = brk(PARTS, 'room-entry.js', "const SECRET_MUSIC_KEY = 'tw.secretRoomMusic';", "const SECRET_MUSIC_KEY = 'tw.listenMute';");
+    const K2 = brk(PARTS, 'interaction-desk.js', "const ACTIVE_IDESK_KEY = 'tw.activeInteractionDesk';", "const ACTIVE_IDESK_KEY = 'tw.ideskInvPos';");
+    const K3 = brk(PARTS, 'myhome-edit.js', "myhomeEditAccountStore.get('tw.mhRecentColors.'+kind)", "myhomeEditAccountStore.get('tw.mhRecentColorz.'+kind)");
+    const K4 = brk(PARTS, 'user-status.js', "accountStoreMod.set('tw.userStatus',", "accountStoreMod.set('tw.statusBubble',");
+    chk([K1, K2, K3, K4].every(red), '  mutation test: 상수(시크릿룸 음악 · 상호작용 책상) · 접두(마이홈 최근 색) · 글자(내 상태)를 기기 키 · 모르는 접두로 바꾸면 빨강');
+    const K5 = brk(PARTS, 'scheduler.js', "const ANNIV_VIEW_KEY = 'tw.annivView';", "const ANNIV_VIEW_KEY = 'tw.annivAreaH';");
+    const K6 = K5 && brk(K5, 'app.js', 'scheduleAccountStore: accountStoreMod', 'scheduleAccountStore: otherStore');
+    chk(red(K5) && !!K6 && keyCalls(K6).bad.length === r.bad.length, '  mutation test: 배선에서 모은 이름(scheduleAccountStore)의 부르기를 본다 · 그 배선이 계정 칸이 아니면 보지 않는다');
+    const K7 = brk(PARTS, 'chal-store.js', "const TODAY_KEY = 'tw.chalToday'", "const TODAY_KEY = 'tw.listenMute'");
+    chk(red(K7), '  mutation test: 모듈 입구에서 이름을 바꿔 받은 칸(chal-store `cell`)의 키를 기기 키로 바꾸면 빨강');
+    const K8 = brk(PARTS, 'focus-total.js', '_setIfChanged(FOCUS_TODAY_DATE_KEY,', "_setIfChanged('tw.listenMute',");
+    const K9 = brk(PARTS, 'commission.js', '_mergeLocal(savedItems, SAVED_ITEM_KEY)', "_mergeLocal(savedItems, 'tw.listenMute')");
+    chk(red(K8) && red(K9), '  mutation test: 감싸는 함수 인자로 넘긴 키(focus-total `_setIfChanged` · commission `_mergeLocal` → `_readLocal`)를 기기 키로 바꾸면 빨강');
+    const K10 = brk(PARTS, 'user-status-table.js', "const CUSTOM_STATUS_KEY = 'tw.customStatus';", "const CUSTOM_STATUS_KEY = 'tw.listenMute';");
+    const K11 = brk(PARTS, 'desk-preset-store.js', 'jsonStore.load(PRESET_KEY', "jsonStore.load('tw.listenMute'");
+    chk(red(K10) && red(K11), '  mutation test: 다른 모듈 상수(userStatusTableMod.CUSTOM_STATUS_KEY) · 계정 칸 위 JSON 칸(책상 프리셋)을 기기 키로 바꾸면 빨강');
+    const K12 = brk(PARTS, 'myhome-desktop.js', 'advStore.get(ADV_KEY)', "advStore.get(ADV_KEY + '.x')");
+    chk(red(K12), '  mutation test: 정확한 계정 키 뒤에 이어 붙이면 빨강(접두 표에 없는 머리)');
+    const K14 = brk(PARTS, 'myhome-desktop.js', "const ADV_KEY = 'tw.advZ.v2';", "const ADV_KEY = 'tw.advZ.v2' + '.x';");
+    const K15 = brk(PARTS, 'chat-ui.js', 'function _chatReadKeyOf(room){', "function _chatReadKeyOf(room){ return 'tw.playlistCur' + (room || '_');");
+    chk(red(K14) && red(K15), '  mutation test: 상수 · 함수 안에서 정확한 키 뒤에 이어 붙여도 빨강');
+    const K16 = brk(PARTS, 'commission.js', 'function loadLocalDesks(){', "['tw.listenMute'].forEach((key)=>accountStore.get(key));\nfunction loadLocalDesks(){");
+    chk(!!K16 && keyCalls(K16).unknown.length > 0, '  mutation test: 감싸지 않는 함수의 같은 이름 매개변수로 풀지 않는다(못 알아냄 → 빨강)');
+    const K17 = brk(PARTS, 'commission.js', 'function _readLocal(key){', "function _readLocal(key){ ['tw.listenMute'].forEach((key)=>accountStore.get(key));");
+    chk(!!K17 && keyCalls(K17).unknown.length > 0, '  mutation test: 감싸는 함수 안에서 같은 이름 화살표 매개변수가 받은 키는 바깥 부르기로 풀지 않는다(못 알아냄 → 빨강)');
+    const K18 = brk(PARTS, 'commission.js', 'function loadLocalItems(){', 'function loadPicked(){ return _readLocal(pick()); }\nfunction loadLocalItems(){');
+    chk(!!K18 && keyCalls(K18).unknown.length > 0, '  mutation test: 감싸는 함수를 한 곳이라도 키 모를 인자로 부르면 못 알아냄(빨강)');
+    const K19 = brk(PARTS, 'user-status.js', "accountStoreMod.set('tw.userStatus',", "accountStoreMod.set('tw.userStatus' + '.x',");
+    chk(red(K19), '  mutation test: 글자로 정확한 키 뒤에 이어 붙여도 빨강');
+    const K13 = brk(PARTS, 'commission.js', 'accountStore.get(key)', 'accountStore.get(someKey())');
+    chk(!!K13 && keyCalls(K13).unknown.length > 0, '  mutation test: 키를 못 알아내는 새 부르기는 빨강(소리 없이 지나가지 않는다)');
+  }
   }
 
   say('── 2. 계정 A / B 칸');
@@ -274,9 +431,43 @@ async function judge(S){
     chk(r.moved.length === 1 && r.moved[0] === 'tw.chatTab.R1' && st2.o['tw.focusTodaySec'] === '9', '★ 이름만 처리한 옛 처리함을 가진 PC — 이번에 더해진 접두만 새로 옮기고 이미 처리한 이름은 다시 안 본다');
   }
 
+  say('── 5e. PC 쓰기가 실제로 실패하면 E-SYS-10 을 한 번 알린다 — 닫힘 · 놓은 틈의 거절은 알리지 않는다');
+  {
+    const st = mem(); const real = st.setItem.bind(st), realRm = st.removeItem.bind(st); let full = false;
+    st.setItem = (k, v) => { if(full) throw new Error('QuotaExceededError'); real(k, v); };
+    st.removeItem = (k) => { if(full) throw new Error('QuotaExceededError'); realRm(k); };
+    const seen = []; const lock = { v: false }; const code = { v: A };
+    const s0 = M.createAccountStore({ storage: st, getAccountCode: () => code.v, isWriteLocked: () => lock.v, notifyError: (c, e) => seen.push(c) });
+    const w0 = console.warn; console.warn = () => {};
+    chk(s0.set('tw.pomo', '1') === false && seen.length === 0, '열기 전 거절은 알리지 않는다');
+    s0.open(A);
+    chk(s0.set('tw.pomo', '1') === true && seen.length === 0, '써지면 알리지 않는다');
+    full = true;
+    const r1 = s0.set('tw.pomo', '2'), r2 = s0.set('tw.pomoRun', '3'), r3 = s0.remove('tw.pomo');
+    chk(r1 === false && r2 === false && r3 === false && seen.length === 1 && seen[0] === 'E-SYS-10', '쓰기 · 지우기가 던지면 false · 이어지는 실패는 E-SYS-10 한 번만 (' + seen.join(',') + ')');
+    full = false;
+    chk(s0.set('tw.pomo', '4') === true && seen.length === 1, '다시 써지면 알리지 않고 풀린다');
+    full = true; s0.set('tw.pomo', '5');
+    chk(seen.length === 2, '풀린 뒤 또 실패하면 다시 한 번 알린다');
+    full = false; s0.remove('tw.pomoRun'); full = true;
+    chk(s0.remove('tw.pomoRun') === false && seen.length === 3, '지우기가 첫 실패여도 알린다');
+    full = false; s0.remove('tw.pomoRun'); full = true; s0.set('tw.pomo', '5');
+    chk(seen.length === 4, '지우기가 써지면 알림이 풀린다');
+    full = false; s0.set('tw.pomo', '6'); lock.v = true; full = true;
+    chk(s0.set('tw.pomo', '7') === false && seen.length === 4, '계정을 놓은 틈의 거절은 알리지 않는다');
+    lock.v = false; full = true;
+    const q1 = s0.setQuiet('tw.savedDesks', '[]');
+    let thrown = null; try{ s0.asStorage({ quiet: true }).setItem('tw.deskPresets', '[]'); }catch(e){ thrown = e; }
+    chk(q1 === false && thrown && thrown.name === 'AccountStoreRefused' && seen.length === 4, '자기 문구로 알리는 쪽(setQuiet · asStorage({quiet}))은 실패를 받되 E-SYS-10 은 안 뜬다');
+    let t2 = null; try{ s0.asStorage().setItem('tw.deskPresets', '[]'); }catch(e){ t2 = e; }
+    chk(t2 && seen.length === 5, 'asStorage() 기본은 E-SYS-10 을 알린다(방명록 읽음 시각처럼 스스로 알리지 않는 쪽)');
+    full = false;
+    console.warn = w0;
+  }
+
   say('── 5d. asStorage — 저장소를 값으로 받는 모듈(방명록 읽음 시각)용 Storage 모양');
   {
-    const st = mem(); const code = { v: A }; const closed = M.createAccountStore({ storage: st, getAccountCode: () => code.v, isWriteLocked: () => false });
+    const st = mem(); const code = { v: A }; const closed = M.createAccountStore({ storage: st, getAccountCode: () => code.v, isWriteLocked: () => false, notifyError: () => {} });
     const w0 = console.warn; console.warn = () => {};
     const sg = closed.asStorage();
     let threw = null; try{ sg.setItem('tw.mhGbLastRead:uF1', '5'); }catch(e){ threw = e; }
@@ -360,7 +551,7 @@ async function judge(S){
       const st = mem(); st.setItem('tw.focusTodaySec', '600'); st.setItem('tw.advZ.v2', JSON.stringify({ slots: [{}, {}, {}], active: 1, bg: { color: '#123456' } }));
       const io = [];
       const spy = { getItem: (k) => { io.push('R ' + k); return st.getItem(k); }, setItem: (k, v) => { io.push('W ' + k); st.setItem(k, v); }, removeItem: (k) => { io.push('D ' + k); st.removeItem(k); } };
-      const store = load(S.STORE).createAccountStore({ storage: spy, getAccountCode: () => A1, isWriteLocked: () => false });
+      const store = load(S.STORE).createAccountStore({ storage: spy, getAccountCode: () => A1, isWriteLocked: () => false, notifyError: () => {} });
       const T = (() => { const w = {}; new Function('window', 'module', 'localStorage', S.TOTAL)(w, undefined, null); return w.TwFocusTotal; })();
       const total = T.createFocusTotal({ focusTotalStore: store });
       st.setItem('tw.focusTodayDate', '2026-11-13');
@@ -457,7 +648,7 @@ async function judge(S){
     /* 실물 json-store.js 를 계정 칸 위에 얹어 굴린다 — 닫힘 · 열림 · 다른 계정 */
     let J = null;
     try{ const w = {}; new Function('window', 'module', S.JSONSTORE)(w, undefined); J = w.TwJsonStore; }catch(_){}
-    const st2 = mem(); const code2 = { v: A }; const closed = M.createAccountStore({ storage: st2, getAccountCode: () => code2.v, isWriteLocked: () => false });
+    const st2 = mem(); const code2 = { v: A }; const closed = M.createAccountStore({ storage: st2, getAccountCode: () => code2.v, isWriteLocked: () => false, notifyError: () => {} });
     const w0 = console.warn; console.warn = () => {};
     const js = J.createJsonStore({ storage: () => closed.asStorage() });
     const rd0 = js.load('tw.animalPresets', {}), wr0 = js.save('tw.animalPresets', { 1: { name: 'x' } });
@@ -476,10 +667,13 @@ async function judge(S){
     /* 0.13 — 옮기기는 계정 확인 뒤 app-boot 가 서버가 돌려준 코드로 한다(읽는 모듈의 시작보다 앞 — 순서는 sim-app-boot.js). app.js 는 그 연결 한 줄만 둔다. */
     const line = (S.APP.match(/^ {2}migrateLegacy: \(code\)=>accountStoreMod\.migrateLegacy\(code\),$/m) || [])[0];
     chk(!!line && S.APP.split(line).length === 2, '① app.js 에 옮기기 연결이 한 줄 있다(app-boot 가 서버 계정 코드로 부른다)');
+    { const sp = S.SETTINGS;
+      chk(/settingsAccountStore\.setQuiet\(MY_AD_BANNER_KEY,/.test(sp) && !/settingsAccountStore\.set\(MY_AD_BANNER_KEY,/.test(sp), '① 배너 그림은 setQuiet — 실패를 «저장 공간이 부족해요» 로 알려 E-SYS-10 이 겹치지 않는다'); }
+    chk(/TwJsonStore\.createJsonStore\(\{ storage: \(\)=>accountStoreMod\.asStorage\(\{ quiet: true \}\) \}\)/.test(S.APP), '① JSON 칸(프리셋)은 asStorage({ quiet: true }) — 프리셋이 자기 번호로 알려 E-SYS-10 이 겹치지 않는다');
     const mkBoot = (code) => {
       const st = mem(); st.setItem('tw.focusTodaySec', '7777'); st.setItem('tw.advZ.v2', '{"a":1}');
       const M = load(S.STORE);
-      const store = M.createAccountStore({ storage: st, getAccountCode: () => code, isWriteLocked: () => false });
+      const store = M.createAccountStore({ storage: st, getAccountCode: () => code, isWriteLocked: () => false, notifyError: () => {} });
       if(line) new Function('accountStoreMod', 'return ' + line.trim().replace(/^migrateLegacy: /, '').replace(/,$/, ''))(store)(code);
       if(code){ const w0 = console.warn; console.warn = () => {}; store.open(code); console.warn = w0; }   // app-boot 가 옮긴 직후 여는 것까지
       return { st, store };
@@ -536,6 +730,13 @@ await judge(SRC0);
 
 say('── 8. mutation test');
 const BREAKS = [
+  ['STORE', "if(!quiet && !writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }", "", 'PC 쓰기 실패를 알리지 않음'],
+  ['STORE', "if(!quiet && !writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }", "notifyError('E-SYS-10', e);", '이어지는 실패마다 · quiet 에도 알림'],
+  ['STORE', "    writeFailing = false;\n    return true;", "    return true;", '다시 써져도 알림이 안 풀림'],
+  ['STORE', "function remove(key){ return write(key, (c) => storage.removeItem(c), false); }", "function remove(key){ return write(key, (c) => storage.removeItem(c), true); }", '지우기 실패를 알리지 않음'],
+  ['STORE', "const quiet = !!(opts && opts.quiet);", "const quiet = false;", 'asStorage({quiet}) 가 알림을 또 띄움'],
+  ['SETTINGS', "settingsAccountStore.setQuiet(MY_AD_BANNER_KEY,", "settingsAccountStore.set(MY_AD_BANNER_KEY,", '배너 그림 실패에 알림이 두 번'],
+  ['APP', "accountStoreMod.asStorage({ quiet: true })", "accountStoreMod.asStorage()", 'JSON 칸 프리셋 실패에 알림이 두 번'],
   ['APP', "  migrateLegacy: (code)=>accountStoreMod.migrateLegacy(code),\n", "  migrateLegacy: (code)=>{},\n", '부팅 때 옛 값을 안 옮김'],
   ['ACC', "  if(uid) accountLegacyStore.migrateLegacy(uid);\n", "", '로그아웃이 옛 값을 안 옮김'],
   ['ACC', "  if(uid) accountLegacyStore.migrateLegacy(uid);\n  if(uid){\n    const fl = await _acctFlushToServer();", "  if(uid){\n    const fl = await _acctFlushToServer();\n    accountLegacyStore.migrateLegacy(uid);", '로그아웃이 올린 뒤에 옮김(순서 뒤집기)'],
@@ -561,7 +762,7 @@ const BREAKS = [
   ['STORE', "'tw.deskPresets', 'tw.animalPresets',\n  'tw.savedDesks'", "'tw.deskPresets',\n  'tw.savedDesks'", '동물 프리셋이 옮긴 표에서 빠짐'],
   ['STORE', "'tw.savedDesks', 'tw.savedItems', 'tw.savedParts']);   // 코드로", "'tw.savedItems', 'tw.savedParts']);   // 코드로", '저장한 책상이 옮긴 표에서 빠짐'],
   ['STORE', "'tw.savedDesks', 'tw.savedItems', 'tw.savedParts']);   // 코드로", "'tw.savedDesks', 'tw.savedParts']);   // 코드로", '저장한 아이템이 옮긴 표에서 빠짐'],
-  ['STORE', "setItem: (k, v) => { if(!set(k, v)) throw refused(k); }", "setItem: (k, v) => { set(k, v); }", '닫힌 계정 칸에 쓰고도 «저장됨» 으로 둠'],
+  ['STORE', "setItem: (k, v) => { if(!write(k, (c) => storage.setItem(c, String(v)), quiet)) throw refused(k); }", "setItem: (k, v) => { write(k, (c) => storage.setItem(c, String(v)), quiet); }", '닫힌 계정 칸에 쓰고도 «저장됨» 으로 둠'],
   ['STORE', "if(all) handled.push(p);", "handled.push(p);", '못 옮긴 접두도 처리함에 올림'],
   ['STORE', "k.length > p.length && k.startsWith(p)) names.push(k)", "k.startsWith(p)) names.push(k)", '접두만 있는 이름도 옮김'],
   ['STORE', "const todoPrefixes = MOVED_KEY_PREFIXES.filter(p => !done.includes(p));", "const todoPrefixes = [];", '접두 키를 안 옮김'],
@@ -574,16 +775,16 @@ const BREAKS = [
   ['STORE', "  'tw.focusTodaySec', 'tw.focusTodayDate', 'tw.advZ.v2', 'tw.advZ.v1',\n", "  'tw.focusTotalSec', 'tw.focusSyncedSec', 'tw.focusTodaySec', 'tw.focusTodayDate', 'tw.advZ.v2', 'tw.advZ.v1',\n", '걷은 옛 누적 키가 표에 되살아남'],
   ['TOTAL', "_day = _normDay(focusTotalStore.get(FOCUS_TODAY_DATE_KEY));", "_day = _normDay(localStorage.getItem(FOCUS_TODAY_DATE_KEY));", '오늘치를 다시 PC 칸에서 읽음'],
   ['TOTAL', "focusTotalStore.set(k, v);", "localStorage.setItem(k, v);", '누적 모듈이 PC 칸에 씀'],
-  ['MHD', "  try{ advStore.set(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", "  try{ localStorage.setItem(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", '바탕화면이 PC 칸에 저장'],
-  ['STORE', "if(!cell || closedFor(key) || isWriteLocked()) return false;\n    try{ storage.setItem", "if(!cell || closedFor(key)) return false;\n    try{ storage.setItem", '놓은 틈에도 set 이 통과'],
-  ['STORE', "if(!cell || closedFor(key) || isWriteLocked()) return false;\n    try{ storage.setItem", "if(!cell || isWriteLocked()) return false;\n    try{ storage.setItem", '닫힌 동안에도 set 이 통과'],
+  ['MHD', "  advStore.set(ADV_KEY, JSON.stringify(ADV));\n}", "  try{ localStorage.setItem(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", '바탕화면이 PC 칸에 저장'],
+  ['STORE', "if(!cell || closedFor(key) || isWriteLocked()) return false;\n    try{ op(cell); }", "if(!cell || closedFor(key)) return false;\n    try{ op(cell); }", '놓은 틈에도 set 이 통과'],
+  ['STORE', "if(!cell || closedFor(key) || isWriteLocked()) return false;\n    try{ op(cell); }", "if(!cell || isWriteLocked()) return false;\n    try{ op(cell); }", '닫힌 동안에도 set 이 통과'],
   ['STORE', "    if(!cell || closedFor(key)) return null;", "    if(!cell) return null;", '닫힌 동안에도 get 이 통과'],
   ['STORE', "if(!validCode(code) || code !== getAccountCode()){", "if(!validCode(code)){", '다른 코드로도 열림'],
-  ['MHD', "  try{ advStore.set(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", "  try{ localStorage.setItem(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", '바탕화면 저장이 PC 칸(동작 판정)'],
+  ['MHD', "  advStore.set(ADV_KEY, JSON.stringify(ADV));\n}", "  try{ localStorage.setItem(ADV_KEY, JSON.stringify(ADV)); }catch(_){}\n}", '바탕화면 저장이 PC 칸(동작 판정)'],
   ['TOTAL', "  if(!_focusTotalStarted) return _focusTodaySec;   // 계정 칸이", "  // ", '오늘치 롤오버가 확인 전에도 계정 칸을 읽고 씀'],
   ['LEVEL', "  if(!_focusTotalStarted()) return;   // 계정 확인 전", "  // ", '쌓기가 확인 전에도 돎'],
   ['MHD', "const ADV = advDefault();", "const ADV = advLoad();", '바탕화면을 만들 때 읽음'],
-  ['MHD', "  if(!advStarted) return;\n  try{ advStore", "  try{ advStore", '시작 전에도 advSave'],
+  ['MHD', "  if(!advStarted) return;\n  advStore", "  advStore", '시작 전에도 advSave'],
   ['SHARE', "function startFocusShare(){\n  _focusShowPush(true);", "function startFocusShare(){\n  ", '오늘 기록 전시 첫 보내기가 시작에서 빠짐'],
   ['SHARE', "(function bindFocusShow(){", "_focusShowPush(true);\n(function bindFocusShow(){", '오늘 기록 전시 첫 보내기가 만들 때 나감'],
   ['STORE', "    if(opened !== null && opened === getAccountCode()) return false;", "    return false;", '열림 장치를 끔(늘 열림)'],

@@ -135,7 +135,7 @@ if(document.getElementById('progOfficeModeToggle')){
   document.getElementById('progOfficeModeToggle').onclick = ()=>{
     setOfficeMode(!officeMode());
     onOfficeModeChanged();
-    try{ _focusShowPush(true); }catch(_){}   // 📊 회사원 모드면 오늘 기록 전시를 즉시 거둔다(켜면 다시 보냄)
+    _focusShowPush(true);   // 📊 회사원 모드면 오늘 기록 전시를 즉시 거둔다(켜면 다시 보냄)
     let _offNote = '';   // 뒤에 한 줄로 합쳐 알린다 — toast 는 마지막 것만 남는다(덮어쓴다)
     /* 🏢 모드를 켜는 순간 떠 있던 조준을 정리한다 — 안 그러면 십자/🪄 커서가 남고,
        클릭해도 아무 일이 없어 "커서가 고장났다"로 보인다. */

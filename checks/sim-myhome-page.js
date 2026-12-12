@@ -93,13 +93,41 @@ function renderBoxes(src, active, boxHtml, pageBio){
 /* 같은 글이면 안 건드린다 — 칸 값이 load 결과(L:같음)와 다르게 두어, 갈아 끼우면 바로 드러난다 */
 const judgeBoxes = (src) => renderBoxes(src, 'bio', '쓰는 중', '저장된') === '쓰는 중' && renderBoxes(src, null, '같음', '같음') === '같음' && renderBoxes(src, null, '옛', '새') === 'L:새';
 
+/* 상태 주인 알림 — 고치기 잠금(canEdit)만 바뀌어도 다시 그린다(프리셋 적용 중 글 칸 잠금) · 아무것도 안 바뀌면 안 그린다 */
+function storeRenders(src){
+  const any = anything();
+  let lock = true, reads = 0;
+  const doc = { getElementById: () => null, activeElement: null, querySelectorAll: () => [], createElement: () => ({ style: {}, appendChild(){} }) };
+  const deps = {};
+  FN_DEPS.forEach(n => { deps[n] = () => 'x'; }); VAL_DEPS.forEach(n => { deps[n] = any; });
+  deps.getDisplayName = () => '나';
+  deps.mhStateMod = { _mhViewingUserId: () => null, _myHomeData: () => { reads++; return { bio: '', post: '', stickers: {}, postTitle: '' }; }, _mhViewingDisplayName: () => '' };
+  deps.myhomeStore = { canEdit: () => lock, mine: () => ({ load: 'ready' }), page: () => ({ bio: '' }), LOAD: { READY: 'ready', FAILED: 'failed' }, pullMine: () => Promise.resolve(true) };
+  deps.richTextMod = { _mhLoadRT: (v) => v, _mhSaveRT: () => '', _mhUpdateRTCount(){} };
+  deps.myHomeOpen = () => true;
+  const win = new Proxy({}, { get: (t, k) => k in t ? t[k] : any, set: (t, k, v) => { t[k] = v; return true; } });
+  try{
+    const api = new Function('window', 'document', 'localStorage', 'module', 'TwMyHomeHooks', 'TwSafeHtml', src + '\nreturn window.TwMyHomePage;')(win, doc, { getItem: () => null, setItem(){} }, undefined, { call(){}, HOOK: {} }, { safeUrl: () => '' });
+    const m = api.createMyHomePage(deps);
+    const seen = [];
+    const step = () => { const r0 = reads; try{ m.onStoreChange(); }catch(_){} seen.push(reads > r0); };
+    step(); step(); lock = false; step(); step(); lock = true; step();
+    return seen.join();
+  }catch(e){ return 'err ' + e; }
+}
+
 (async () => {
 const rows = judgeAll(MOD);
 rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); chk(ok, msg); });
 say('── 2-2. 받기 — 내 집이면 상태 주인에게 한 번 · 구경 중이면 0');
 chk(await judgeLoad(MOD), '내 집 → 받기 1 · 친구 홈 구경 중 → 받기 0(내 값을 덮지 않는다)');
 chk(judgeBoxes(MOD), '다시 그리기 — 쓰는 중인 글 칸은 그대로 · 같은 글이면 안 건드림 · 다르면 갈아 끼움');
+chk(storeRenders(MOD) === 'true,false,true,false,true', '상태 주인 알림 — 고치기 잠금만 바뀌어도 다시 그림(적용 중 글 칸 잠금) · 같으면 안 그림');
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
+{
+  const m5 = MOD.replace("myhomeStore.mine().load + '|' + myhomeStore.canEdit() + '|' +", "myhomeStore.mine().load + '|' +");
+  chk(m5 !== MOD && storeRenders(m5) !== 'true,false,true,false,true', '잠금을 다시 그리기 판단에서 빼면 — 알림 판정이 빨강');
+}
 {
   const m2 = MOD.replace("  if(mhStateMod._mhViewingUserId()) return;\n  const pulling", "  const pulling");
   chk(m2 !== MOD && !(await judgeLoad(m2)), '구경 중 확인을 빼면 — 받기 0 판정이 빨강');

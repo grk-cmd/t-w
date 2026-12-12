@@ -99,12 +99,12 @@ async function judge(src){
     ["const DELAYS = Object.freeze([10000, 30000, 60000, 120000, 300000]);", "const DELAYS = Object.freeze([10000, 30000, 60000, 120000, 300000, 600000, 1200000]);", '간격 상한(5분)을 없앰'],
     ["    const ms = delays[Math.min(sent, delays.length - 1)];", "    const ms = delays[0];", '간격이 늘지 않음(10초마다)'],
     ["    if(timer != null || !downNow) return;", "    if(!downNow) return;", '실패마다 확인 타이머를 또 걺(여러 개)'],
-    ["    if(timer != null){ try{ tClear(timer); }catch(_){} timer = null; }\n    say('복귀');", "    say('복귀');", '복귀해도 확인 타이머가 남음'],
+    ["    if(timer != null){ tClear(timer); timer = null; }\n    say('복귀');", "    say('복귀');", '복귀해도 확인 타이머가 남음'],
     ["    if(!downNow) return;\n    downNow = false; sent = 0;", "    downNow = false; sent = 0;", '닿는 동안의 성공에도 복귀를 알림'],
     ["    fns.slice().forEach((fn) => { try{ fn(); }catch(e){ console.warn('[api] 복귀 알림 실패', e); } });", "", '복귀를 안 알림'],
     ["    downNow = false; sent = 0;\n    if(timer", "    downNow = false;\n    if(timer", '복귀 뒤 다시 닿지 않으면 간격을 처음부터 안 셈'],
     ["    p.catch(() => {}).then(() => arm());", "    p.catch(() => {});", '확인이 4xx 로 끝나면 멈춤(닿지 않음이 남은 채)'],
-    ["function reset(){\n    downNow = false; sent = 0;\n    if(timer != null){ try{ tClear(timer); }catch(_){} timer = null; }", "function reset(){\n    downNow = false; sent = 0;", 'reset 이 타이머를 안 멈춤'],
+    ["function reset(){\n    downNow = false; sent = 0;\n    if(timer != null){ tClear(timer); timer = null; }", "function reset(){\n    downNow = false; sent = 0;", 'reset 이 타이머를 안 멈춤'],
     ["    say('확인 ' + sent + '번째 · 간격 ' + Math.round(ms / 1000) + '초');", "", '확인 진단 줄을 뺌'],
   ];
   const missed = [];

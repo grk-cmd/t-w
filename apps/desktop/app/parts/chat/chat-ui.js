@@ -291,7 +291,7 @@ const CHAT_JOIN_KEY_PREFIX = 'tw_chat_join:';
 function _chatJoinKeyOf(room){ return CHAT_JOIN_KEY_PREFIX + (room || '_'); }
 function _chatJoinCut(room){
   if(!room) return null;
-  try{ return chatAccountStore.get(_chatJoinKeyOf(room)); }catch(_){ return null; }
+  return chatAccountStore.get(_chatJoinKeyOf(room));
 }
 /* 그 방 목록을 처음 받은 순간 1회 — 이미 표식이 있으면 아무것도 안 한다.
    ⚠️ 부르는 자리는 **대화 목록이 실제로 도착하는 곳**이어야 한다(방에 들어간 순간이 아니라).
@@ -310,11 +310,11 @@ function _noteChatJoin(room, list){
      ★ 새로 설치한 사람에게는 읽음 마커도 없으므로 아무 영향이 없다.
      ⚠️ ''(빈 방·옛 이용자)와 null(아직 안 들어와 봄)의 구분은 그대로 지킨다. */
   if(_loadChatReadMarker(room)){
-    try{ chatAccountStore.set(_chatJoinKeyOf(room), ''); }catch(_){}
+    chatAccountStore.set(_chatJoinKeyOf(room), '');
     return;
   }
   const last = (list||[])[(list||[]).length-1];
-  try{ chatAccountStore.set(_chatJoinKeyOf(room), _chatMsgKey(last) || ''); }catch(_){}
+  chatAccountStore.set(_chatJoinKeyOf(room), _chatMsgKey(last) || '');
 }
 /* 입장 이후만 남긴다 — 화면과 기록 저장이 **같은 목록**을 보게 하는 것이 목적이다.
    (아래 _chatVisibleRows 의 '지우기'와 달리, 이건 파일로 저장해도 안 딸려 나가야 한다) */
@@ -349,11 +349,11 @@ function _chatClearUndo(){
 }
 function _chatReadKeyOf(room){ return CHAT_READ_KEY_PREFIX + (room || '_'); }
 function _loadChatReadMarker(room){
-  try{ return chatAccountStore.get(_chatReadKeyOf(room)) || null; }catch(_){ return null; }
+  return chatAccountStore.get(_chatReadKeyOf(room)) || null;
 }
 function _saveChatReadMarker(room, key){
   if(!room || !key) return;
-  try{ chatAccountStore.set(_chatReadKeyOf(room), key); }catch(_){}
+  chatAccountStore.set(_chatReadKeyOf(room), key);
 }
 /* 🔖 읽음 표시 — «T<서버 시각>:<id>». 순서를 대화 기록과 같은 기준(ts → id, chat-history.js chatOrder)으로 잰다.
    예전엔 «마지막 메시지 id» 를 저장하고 «id > 표시» 로 셌다. 목록은 ts 순인데 push id 는 보낸 사람 PC 시계로 만들어져
@@ -610,10 +610,10 @@ chatNotice.onChange(() => { _chatTabsRender(); _chatOffRefreshUI(); });   // �
 let _chatMyTab = 'general';
 let _chatTabRoom = null;          // _chatMyTab 이 어느 방 것인가 — 방이 바뀌면 그 방의 기억한 탭으로
 const CHAT_TAB_LS_PREFIX = 'tw.chatTab.';   // + 방 코드 → 마지막에 보던 탭 id (#일반이면 지운다)
-function _chatTabLoad(room){ try{ return (room && chatAccountStore.get(CHAT_TAB_LS_PREFIX + room)) || 'general'; }catch(_){ return 'general'; } }
+function _chatTabLoad(room){ return (room && chatAccountStore.get(CHAT_TAB_LS_PREFIX + room)) || 'general'; }
 function _chatTabSave(room, id){
   if(!room) return;
-  try{ if(id && id !== 'general') chatAccountStore.set(CHAT_TAB_LS_PREFIX + room, id); else chatAccountStore.remove(CHAT_TAB_LS_PREFIX + room); }catch(_){}
+  if(id && id !== 'general') chatAccountStore.set(CHAT_TAB_LS_PREFIX + room, id); else chatAccountStore.remove(CHAT_TAB_LS_PREFIX + room);
 }
 /* 방이 바뀌었으면 그 방에서 기억한 탭으로 — 창을 열 때 · 탭 id 를 물을 때(창을 열기 전 말풍선 · presence 도 같은 탭을 보게) */
 function _chatTabSyncRoom(room){
@@ -917,7 +917,7 @@ function _renderChatLog(list){
     if(isNaN(d.getTime())) return '';
     return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
   };
-  let _myUid = null; try{ _myUid = myCode(); }catch(_){}
+  const _myUid = myCode();
   if(_chatHistFail) html.push('<div class="cm-row cm-hist-fail" style="text-align:center;color:#7a2718;">지난 대화를 불러오지 못했어요 <button type="button" class="lc-btn" data-hist-retry="1" style="margin-left:6px;padding:2px 8px;">다시 시도</button></div>');
   rows.forEach((m, i)=>{
     if(i===dividerAt) html.push('<div class="cm-unread-sep" id="cmUnreadSep"><span>여기까지 읽었습니다</span></div>');

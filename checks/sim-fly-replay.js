@@ -18,6 +18,8 @@ const realST = require('timers').setTimeout;
 globalThis.setTimeout = (fn, ms) => realST(fn, ms || 0);
 globalThis.setInterval = () => 0;
 globalThis.clearInterval = () => {};
+/* 방 서버의 내 코드 — 앱은 deps 로 TwRoomRt.store.myCode 를 넘기지만 되살린 app.js 글에는 그 이름이 없다. 이 검사는 남이 때린 것만 보므로 «나 없음»(방 밖과 같은 null) */
+globalThis.myCode = () => null;
 
 const probe = `
 ;globalThis.__P = {

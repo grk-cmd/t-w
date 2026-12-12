@@ -21,7 +21,7 @@ function createVisitPing(deps){
   function start(){
     if(win[VISIT_PING_FLAG]) return false;
     win[VISIT_PING_FLAG] = true;
-    try{ win.setTimeout(()=>{ ping(); }, delayMs); }catch(_){}
+    win.setTimeout(()=>{ ping(); }, delayMs);
     return true;
   }
   return { start };

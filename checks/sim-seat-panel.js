@@ -1,7 +1,7 @@
 /* ═══ 🎚️ sim-seat-panel.js — 🎚️ 좌석 탭 · 상태 버튼 모듈 구조 (2026-10-16 신설 · 구역 떼기 C · w1) ═══════════════
    app.js 의 좌석 패널 본문 을 parts/character/seat-panel.js 로 옮겼다(글자 그대로 · 바뀐 줄 3 — 읽는 · 쓰는 함수로 바꾼 자리). 동작 판정은 원래 검사들이 맡는다(4절 — 가짜 DOM 으로 탭 · 버튼 · 슬라이더).
    여기서는 모듈 모양을 본다(app.js 연결 · html 순서 글자 찾기는 #1221 에서 걷었다).
-   ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(dot · manual · renderSeatTabs · selectSeat · setInfo · setManual · sliders · stateLabel)
+   ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(dot · renderSeatTabs · selectSeat · setInfo · setManual · sliders · stateLabel)
    ・4절: 동작 — 순수 판정 · 가짜 객체로 입력 → 출력 · 경계값(옮기기 전 app.js 글로도 같은 판정이 돈다)
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
    [실행] app.js · desk-companion-prototype.html · seat-panel.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
@@ -20,8 +20,8 @@ if(!MOD){ say('  ? 원본 못 찾음 — seat-panel.js'); process.exit(2); }
 const FN_DEPS = ["activity","triggerPet"];
 const VAL_DEPS = ["seats"];
 const GET_DEPS = ["selected"];
-const SET_DEPS = ["selected"];
-const EXPORTS = ["dot","manual","renderSeatTabs","selectSeat","setInfo","setManual","sliders","stateLabel"];
+const SET_DEPS = ["selected","manualState"];
+const EXPORTS = ["dot","renderSeatTabs","selectSeat","setInfo","setManual","sliders","stateLabel"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -88,7 +88,7 @@ say('── 4. 동작 — 좌석 탭 · 상태 버튼 · 안내');
     ['auto', 'focus', 'pet'].forEach(s => { const b = el('button'); b.dataset.s = s; btns.appendChild(b); });
     const log = [];
     const V = {
-      CHAR_Y_MAX: 0.5, seats: [], slots: {}, sizeFactor: 1, selected: null,
+      CHAR_Y_MAX: 0.5, seats: [], slots: {}, sizeFactor: 1, selected: null, manualState: null,
       seatModelLoadMod: { handleFiles: (f, s) => log.push('files:' + f + ':' + (s && s.n)), resetSeat: (s) => log.push('reset:' + (s && s.n)) },
       slotSaveMod: { saveSlots: () => log.push('saveSlots') },
       activity: () => log.push('activity'), triggerPet: (s) => log.push('pet:' + s.n), fitModel: (s) => log.push('fit:' + s.n), layoutSeats: () => log.push('layout'),
@@ -103,7 +103,7 @@ say('── 4. 동작 — 좌석 탭 · 상태 버튼 · 안내');
       }
       const win = {}; new Function('window', 'module', 'document', MOD)(win, undefined, doc);
       const m = win.TwSeatPanel.createSeatPanel(deps);
-      api = { setInfo: m.setInfo, renderSeatTabs: m.renderSeatTabs, selectSeat: m.selectSeat, setManual: m.setManual, manual: () => m.manual(), sel: () => V.selected, setSel: (v) => { V.selected = v; }, sf: () => V.sizeFactor };
+      api = { setInfo: m.setInfo, renderSeatTabs: m.renderSeatTabs, selectSeat: m.selectSeat, setManual: m.setManual, manual: () => V.manualState, sel: () => V.selected, setSel: (v) => { V.selected = v; }, sf: () => V.sizeFactor };
     } else {
       const a = SRC.indexOf('const dot=document.getElementById'), b = SRC.indexOf("document.getElementById('glbInput')");   // 파일 입력 · 슬라이더 연결은 app.js 에 남는다
       const names = Object.keys(V).filter(n => n !== 'selected' && n !== 'sizeFactor');

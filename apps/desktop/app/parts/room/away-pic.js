@@ -286,7 +286,7 @@ function _awaySzSetLocal(px){
   awayImgSz = px;
   try{ localStorage.setItem(AWAY_SZ_KEY, String(px)); }catch(_){}
   try{ if(typeof Presence !== 'undefined' && Presence.setAwaySz) Presence.setAwaySz(px); }catch(_){}
-  try{ const me = findMySeat(); if(me) me._awayFitAt = 0; }catch(_){}   // 내 화면 즉시 다시 맞춤
+  const me = findMySeat(); if(me) me._awayFitAt = 0;   // 내 화면 즉시 다시 맞춤
 }
 async function _awaySetSz(px){
   if(!_awaySzOk(px) || px === awayImgSz) return;

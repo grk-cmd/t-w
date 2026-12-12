@@ -10,6 +10,7 @@
            도감 줄(상시 → 시즌 · 지금 · n / m · 뽑은 그림만) · 도감 칸(12칸 쪽 · ⏮ ◀ ▶ ⏭ · 점선 빈칸 · ??? · n월에 돌아옴 · 누르면 착용 · 우클릭) ·
            ‹ 목록 · 고른 파츠 쪽으로 · 빈 도감은 목록으로 · 관리자 삭제(confirm 뒤 focus) · 서버에서 받기(onAlbumShow)
    ・6절: 뽑기 창 — 연출(잠금 → 결과 → 풀림) · 남은 뽑기 없음 · [도감으로](그 도감 · 그 쪽 · 다시 받지 않음) · 닫기(ESC · 바깥 · blur) · 뽑기 실패(오류) 안내
+   ・7절: 시즌 밖 파츠 — 정보줄 «뽑을 수 있는 가챠 n종» · 등록된 가챠 없음 · «이번 시즌(겨울) 컴플리트» 글 · 덜 모은 다른 시즌 · 도감 칸 «n월에 돌아옴» · laterMonth · laterNote(시즌 밖 · 덜 모음 · 색 안 열림 한 판정) · mutation test
    ・8절: 모르는 뽑기 수: 받기 전 · 못 받음을 0 회로 그리지 않는다 · mutation test
    html 차례 · app.js 가 만드는 줄은 smoke.js 가 html 대로 싣고 app.js 를 돌려 본다.
    [실행] node checks/run.js sim-gacha */
@@ -112,7 +113,7 @@ function mkEnv(opt){
     unequipStackablePart: (s, cat, id) => { delete s.stackedPartObjs[cat][id]; },
     unequipPartFromSeat: (s, cat) => { s.unequipped = (s.unequipped || []).concat(cat); },
     applyClothVisibility: () => {},
-    saveSlots: () => { env.saves++; },
+    saveSlots: () => { env.saves++; if(env.saveThrows) throw new Error('save'); },
     findMySeat: () => env.seats[0] || null,
     escHtml: (s) => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'),
     toggleEquip: async (cat, id) => { env.equips.push(cat + ':' + id); },
@@ -340,6 +341,17 @@ await sec('── 4. 받기 — 상태 · 실패 · 경합 · 신호 · 회수',
   chk(e.toasts.some(t => /보유하지 않은 가챠 파츠 2개/.test(t)), '  조용히 벗기지 않는다(안내)');
   e.admin = true; seat.charDef.equippedParts.hat.push({ id: 'g' });
   chk(M.pruneUnownedGachaParts() === 0, '  관리자는 건너뛴다(보유 없이 착용해 검수)'); e.admin = false;
+  /* 벗긴 뒤 저장이 던지면 — E-CHAR-29 한 번(벗긴 것 · 안내는 그대로) */
+  const pruneSaveFail = async (src) => {
+    const q = mkEnv({ saved: [G('g')], src }); q.saveThrows = true;
+    q.seats.push({ remote: false, charDef: { equippedParts: { hat: [{ id: 'g' }] } }, stackedPartObjs: { hat: {} } });
+    q.gs = ST({}); const MQ = q.mk(); await MQ.pullGacha(false);
+    return q;
+  };
+  { const q = await pruneSaveFail();
+    chk(q.errs.join() === 'E-CHAR-29' && q.prunedDef.join() === 'g' && q.toasts.some(t => /보유하지 않은 가챠 파츠 1개/.test(t)), '★ 벗긴 뒤 저장(saveSlots)이 던지면 E-CHAR-29 한 번 · 벗긴 것 · 안내는 그대로');
+    const qm = await pruneSaveFail(MOD.replace("try{ saveSlots(); }catch(e){ notifyError('E-CHAR-29', e); }", 'try{ saveSlots(); }catch(_){}'));
+    chk(qm.errs.length === 0 && MOD.includes("notifyError('E-CHAR-29', e)"), '  mutation test — 저장 실패를 삼키면 번호가 안 떠서 위 ★ 가 빨강'); }
   /* 로그아웃 지우기 */
   e = mkEnv({ saved: [G('a')] }); M = await ready(e, ST({ a: 1 }, { bonus: 2 }));
   M.resetMemory();
@@ -513,6 +525,68 @@ await sec('── 6. 뽑기 창', async () => {
     chk(e.errs.join() === want[why] && /남은 뽑기 <b>2회<\/b>/.test(e.els.gachaDrawBar.innerHTML) && e.els.gachaDraw1.disabled === false,
         '  ' + why + ' → ' + want[why] + ' · 남은 뽑기 그대로(2회) · 다시 누를 수 있다');
   }
+});
+
+/* ── 7. 시즌 밖 파츠 — 뽑기 풀은 지금 시즌만 돈다. «이번 시즌 컴플리트» 여도 덜 모은 다른 시즌 파츠는 «n월에 돌아옴» 을 보인다 · mutation test ── */
+async function judgeOffSeason(src, ck){
+  /* 지금 겨울 — 겨울 w 는 다 모음(풀이 빔) · 가을 boo 3/4(덜 모음) · 가을 nc 색 없음 1/1(다 모음) · 가을 lf 2/4 인데 서버가 색을 엶 · 봄 sp 4/4 열림(다 모음) */
+  const e = mkEnv({ src, saved: [G('w', { season: 'winter' }), G('boo', { season: 'autumn', name: '유령옷' }), G('nc', { season: 'autumn', noColor: true }), G('sp', { season: 'spring' }), G('lf', { season: 'autumn' })] });
+  const M = await ready(e, ST({ w: 4, boo: 3, nc: 1, sp: 4, lf: 2 }, { season: 'winter', unlocked: { w: true, sp: true, lf: true }, earned: 20, left: 8 }));
+  ck(M.pool().length === 0, '지금 시즌(겨울)을 다 모으면 풀이 빈다 — 가을 3/4 는 풀에 없다');
+  ck(M.laterMonth('boo') === '9월' && M.laterMonth('w') === '' && M.laterMonth('zz') === '', 'laterMonth — 덜 모은 시즌 밖 파츠는 다시 나오는 달 · 지금 시즌 · 없는 파츠는 ""');
+  ck(M.laterMonth('nc') === '' && M.laterMonth('sp') === '' && M.laterNote('nc') === '' && M.laterNote('sp') === '' && M.laterMonth('lf') === '', '★ 다 모은 시즌 밖(색 없는 1/1 · 4/4 열림) · 서버가 색을 연 2/4 는 "" — 그 시즌에도 풀에 안 나온다');
+  ck(M.laterNote('boo') === '지금은 가챠에 안 나와요. 9월 시즌에 다시 나와요' && M.laterNote('zz') === '', 'laterNote — 안내 한 줄(문장은 gacha-album.js offSeasonNote)');
+  e.els.gachaGoDraw.onclick();
+  const stage = e.els.gachaDrawStage.textContent + e.els.gachaDrawStage.innerHTML;
+  ck(/이번 시즌\(❄ 겨울\) 가챠는 컴플리트예요/.test(stage) && /티켓은 그대로 보관돼요/.test(stage), '★ 뽑기 창 — «이번 시즌(❄ 겨울) 가챠는 컴플리트» · 티켓 보관');
+  ck(/ · 이번 시즌 <b>❄ 겨울<\/b> · 뽑을 수 있는 가챠 <b>0종<\/b>$/.test(e.els.gachaDrawBar.innerHTML), '★ 정보줄 — 시즌 이름과 «뽑을 수 있는 가챠 n종» 을 떼어 적는다(다 모으면 0종)');
+  ck(/덜 모은 파츠는 그 시즌에 다시 나와요: 🍂 가을\(9월\)$/.test(e.els.gachaDrawStage.textContent || (e.els.gachaDrawStage.children[0] || {}).textContent || ''), '★ 덜 모은 가을 파츠는 «🍂 가을(9월)» 에 다시 — 다 모은 봄은 말하지 않는다');
+  e.hostOn = true; M.state.setAlbum('autumn'); M.renderGachaInv();
+  const grid = e.els.gachaInvHost.children.find(c => c.id === 'gachaInvGrid');
+  const boo = cells(grid).find(c => c.textContent.includes('유령옷')), nc = cells(grid).find(c => c.textContent.includes('nc'));
+  ck(!!boo && /●●●○/.test(boo.textContent) && /9월에 돌아옴/.test(boo.textContent) && /9월 시즌에 다시 나와요/.test(boo.title), '★ 도감 — 뽑은 가을 3/4 칸에 «9월에 돌아옴» · 풀이에 «9월 시즌에 다시 나와요»');
+  ck(!!nc && !/돌아옴/.test(nc.textContent) && !/다시 나와요/.test(nc.title), '  다 모은 칸(색 없는 1/1)에는 없다');
+  M.state.setAlbum('spring'); M.renderGachaInv();
+  const sp = cells(e.els.gachaInvHost.children.find(c => c.id === 'gachaInvGrid')).find(c => c.textContent.includes('sp'));
+  ck(!!sp && !/돌아옴/.test(sp.textContent), '  색이 열린 칸(4/4)에는 없다');
+  /* 이번 시즌 · 상시에 등록된 가챠 파츠가 하나도 없음 — «컴플리트» 가 아니라 «등록되기 전까지 기다려» */
+  const e0 = mkEnv({ src, saved: [G('boo0', { season: 'autumn' })] });
+  const M0 = await ready(e0, ST({ boo0: 1 }, { season: 'winter', earned: 5, left: 4 }));
+  e0.els.gachaGoDraw.onclick();
+  const st0 = e0.els.gachaDrawStage.textContent || (e0.els.gachaDrawStage.children[0] || {}).textContent || '';
+  ck(/현재 뽑을 수 있는 가챠가 없어요/.test(st0) && /등록되기 전까지 기다려 주세요/.test(st0) && !/컴플리트/.test(st0) && /뽑을 수 있는 가챠 <b>0종<\/b>/.test(e0.els.gachaDrawBar.innerHTML) && M0.pool().length === 0, '★ 등록된 가챠가 없으면 «현재 뽑을 수 있는 가챠가 없어요 · 등록되기 전까지 기다려 주세요» · 정보줄 0종');
+  /* 보유분은 받았는데 시즌만 모름(서버가 안 보냄 · 모르는 이름) — 풀이 상시만 세므로 n종 · «등록 없음» 을 말하지 않는다 */
+  M0.state.setSeason(null); M0.renderGachaDraw(null);
+  const st1 = e0.els.gachaDrawStage.textContent || (e0.els.gachaDrawStage.children[0] || {}).textContent || '';
+  const bar1 = e0.els.gachaDrawBar.innerHTML;
+  ck(/이번 시즌 가챠가 등록되지 않아 지금은 뽑을 수 없어요/.test(st1) && !/등록되기 전까지|컴플리트/.test(st1) && /이번 시즌 정보를 받지 못했어요$/.test(bar1) && !/종<\/b>|<b><\/b>/.test(bar1), '★ 시즌 모름 — 무대 «이번 시즌 가챠가 등록되지 않아…» · 정보줄에 n종 · 빈 시즌 칸 없음');
+  M.state.setSeason('autumn'); M.state.setAlbum('autumn'); M.renderGachaInv();
+  const boo2 = cells(e.els.gachaInvHost.children.find(c => c.id === 'gachaInvGrid')).find(c => c.textContent.includes('유령옷'));
+  ck(!!boo2 && !/돌아옴/.test(boo2.textContent) && M.laterMonth('boo') === '' && M.pool().some(p => p.id === 'boo'), '  지금이 가을이면 풀에 있고 «돌아옴» 이 없다');
+}
+await sec('── 7. 시즌 밖 파츠 · «이번 시즌 컴플리트»', async () => {
+  await judgeOffSeason(null, chk);
+  const BREAKS = [
+    ["      const later = gachaLaterMonth(rec);", "      const later = '';", '★ 덜 모은 시즌 밖 칸에 «n월에 돌아옴» 이 없음(고치기 전 모양)'],
+    ["      const later = gachaLaterMonth(rec);", "      const later = backMonth;", '도감 칸이 따로 판정(다 모은 칸에도 «돌아옴»)'],
+    ["  return (month && (gachaOwned[rec.id] | 0) < gachaDupesFor(rec) && !isGachaColorUnlocked(rec.id)) ? month : '';", "  return (month && !isGachaColorUnlocked(rec.id)) ? month : '';", '★ «덜 모음» 을 안 봄(색 없는 1/1 에도 «다시 나와요»)'],
+    ["  return (month && (gachaOwned[rec.id] | 0) < gachaDupesFor(rec) && !isGachaColorUnlocked(rec.id)) ? month : '';", "  return (month && (gachaOwned[rec.id] | 0) < gachaDupesFor(rec)) ? month : '';", '색이 열린 칸에도 «다시 나와요»'],
+    ["isGachaPart(p) && gachaLaterMonth(p)).map", "isGachaPart(p) && gachaBackMonth(p)).map", '컴플리트 글이 따로 판정(다 모은 다른 시즌도 «다시 나와요»)'],
+    ["gachaAlbum.seasonCompleteText(gachaSeasonNow(), _gachaLaterSeasons())", "'이번 시즌 컴플리트예요. 티켓은 그대로 보관돼요.\\n다음 시즌에 쓸 수 있어요.'", '★ 컴플리트 글이 옛 모양(어느 시즌인지 · 덜 모은 시즌을 말하지 않음)'],
+    ["function gachaBackMonth(rec){ return gachaAlbum.offSeasonMonth(rec && rec.season, gachaSeasonNow()); }", "function gachaBackMonth(rec){ return ''; }", 'backMonth 가 늘 빈 값'],
+    ["'</b> · 뽑을 수 있는 가챠 <b>' + pool.length", "'</b> 가챠 <b>' + pool.length", '★ 정보줄이 옛 모양(«겨울 가챠 2종» 으로 읽힘)'],
+    ["    if(gachaSeasonNow() == null){ _gachaMsg('이번 시즌 가챠가 등록되지 않아 지금은 뽑을 수 없어요.'); return; }", "", '★ 시즌 모름을 «등록 없음» 으로 말함'],
+    ["' · 이번 시즌 <b>' + seasonLabel + '</b> · 뽑을 수 있는 가챠 <b>' + pool.length + '종</b>' : ' · 이번 시즌 정보를 받지 못했어요'", "' · 이번 시즌 <b>' + seasonLabel + '</b> · 뽑을 수 있는 가챠 <b>' + pool.length + '종</b>' : ' · 이번 시즌 <b></b> · 뽑을 수 있는 가챠 <b>' + pool.length + '종</b>'", '시즌 모름에도 n종(상시만 센 수)'],
+    ["'현재 뽑을 수 있는 가챠가 없어요.\\n등록되기 전까지 기다려 주세요.'", "'아직 이 시즌에 가챠로 나오는 파츠가 없어요.'", '등록된 가챠가 없을 때 옛 문구'],
+  ];
+  const missed = [];
+  for(const [from, to, what] of BREAKS){
+    if(MOD.indexOf(from) < 0){ chk(false, '깨 볼 글을 못 찾음 — ' + what); continue; }
+    let bad = 0;
+    try{ await judgeOffSeason(MOD.split(from).join(to), (ok) => { if(!ok) bad++; }); }catch(_){ bad++; }
+    if(!bad) missed.push(what);
+  }
+  chk(!missed.length, 'mutation test ' + BREAKS.length + '가지를 다 잡는다' + (missed.length ? ' — 못 잡음: ' + missed.join(' · ') : ''));
 });
 
 /* ── 8. 모르는 뽑기 수 — 받기 전 · 못 받음을 0 회로 그리지 않는다(CLAUDE.md «모르는 값») · mutation test ── */

@@ -334,7 +334,7 @@ function loadSkins(){const pngs=window.SKIN_PNGS||{};
        실패를 콘솔에 남기고, 전부 실패하면 사용자에게도 알린다. */
   if(!window.SKIN_PNGS || !Object.keys(pngs).length){
     console.warn('[피부] skin-data.js의 SKIN_PNGS를 찾지 못했습니다 — 피부 텍스처 없이 단색으로 표시됩니다. 빌드에 skin-data.js가 포함됐는지 확인하세요.');
-    try{ toast('피부 텍스처를 불러오지 못했어요. 프로그램을 다시 설치해 주세요'); }catch(_){}
+    toast('피부 텍스처를 불러오지 못했어요. 프로그램을 다시 설치해 주세요');
     return Promise.resolve();
   }
   let failed=0, total=Object.keys(pngs).length;
@@ -344,7 +344,7 @@ function loadSkins(){const pngs=window.SKIN_PNGS||{};
     img.onerror=()=>{ failed++; console.warn('[피부] skin['+idx+'] 이미지 로드 실패'); res(); };
     img.src=pngs[k];}))).then(()=>{
       if(failed) console.warn('[피부] '+failed+'/'+total+'개 실패 — 해당 피부는 단색으로 표시됩니다.');
-      if(failed >= total){ try{ toast('피부 텍스처를 불러오지 못했어요. 프로그램을 다시 설치해 주세요'); }catch(_){} }
+      if(failed >= total){ toast('피부 텍스처를 불러오지 못했어요. 프로그램을 다시 설치해 주세요'); }
     });}
 
 return {

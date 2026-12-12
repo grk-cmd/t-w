@@ -247,6 +247,10 @@ contextBridge.exposeInMainWorld('companion', {
   onBgmDiag(callback) {
     ipcRenderer.on('companion:bgmDiag', (e, d) => callback(d));
   },
+  // 🔍 앱 전체 소리 진단(Rosetta · 오디오 서비스 종료) — 플레이리스트 곡이 없을 때 진단 줄이 묻는다
+  getAudioDiag() {
+    return ipcRenderer.invoke('companion:audioDiag');
+  },
   // ---- 🎧 같이 듣기 — 같은 재생 창의 세 번째 주인('listen'). 열면 마이홈 BGM · 플레이리스트는 진다 ----
   // DJ 의 곡을 start(초)부터 연다(유튜브 주소 t). 반복은 main 이 늘 끈다.
   openListenTrack(url, title, start) {

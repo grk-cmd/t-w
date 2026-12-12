@@ -39,7 +39,8 @@ function build(src, o){
   const win = {};
   const names = ['document', 'localStorage', 'TwSafeHtml', 'window', 'module'];
   new Function(...names, src)(document, localStorage, { cssColor: (c) => 'css:' + c }, win, undefined);
-  const accountStoreMod = { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) };   // 계정 칸(account-store) — 이 시험은 같은 가짜 저장소에 잇는다
+  /* 계정 칸(account-store) — 이 시험은 같은 가짜 저장소에 잇는다. 진짜처럼 PC 저장소가 던지면 읽기 null · 쓰기 false(알림은 account-store 몫 · 던지지 않는다) */
+  const accountStoreMod = { get: (k) => { try{ return localStorage.getItem(k); }catch(_){ return null; } }, set: (k, v) => { try{ localStorage.setItem(k, v); return true; }catch(_){ return false; } } };
   const mod = win.TwUserStatus.createUserStatus({
     accountStoreMod,
     clampCharY: (v) => Math.max(0, Math.min(0.6, +v || 0)),
@@ -67,7 +68,7 @@ say('§1 상태 바꾸기');
   b.mod.setUserStatus('away'); b.mod.setUserStatus(null);
   chk(b.mod.userStatus() === null && b.items.find(i => i.dataset.st === '').classes.has('active'), '비우면 «온라인» 항목이 활성');
   const t = build(SRC, { storeThrows: true }); let th = false; try{ t.mod.setUserStatus('meal'); }catch(_){ th = true; }
-  chk(!th && t.mod.userStatus() === 'meal', '저장소를 못 써도 상태는 바뀐다');
+  chk(!th && t.mod.userStatus() === 'meal', '계정 칸이 못 써도(false) 상태는 바뀐다');
   let l = build(SRC, { store: { 'tw.userStatus': 'away' } }); l.mod.loadUserStatusFromStorage();
   chk(l.mod.userStatus() === 'away' && l.log.pres.length === 0, '불러오기 — 저장된 값을 쓰되 방에는 알리지 않는다');
   l = build(SRC, { store: { 'tw.userStatus': 'ghost' } }); l.mod.loadUserStatusFromStorage();
@@ -77,7 +78,7 @@ say('§1 상태 바꾸기');
   l = build(SRC); l.mod.setUserStatus('meal'); const nPres = l.log.pres.length; l.mod.resetLocal();
   chk(l.mod.userStatus() === null && l.store['tw.userStatus'] === 'meal' && l.log.pres.length === nPres, 'resetLocal — 처음 값으로만(저장 · 방 알림 없음)');
   l = build(SRC, { storeThrows: true }); th = false; try{ l.mod.loadUserStatusFromStorage(); }catch(_){ th = true; }
-  chk(!th && l.mod.userStatus() === null, '저장소 오류는 삼킨다');
+  chk(!th && l.mod.userStatus() === null, '계정 칸이 못 읽으면(null) 상태 없음');
   const na = build(SRC, { noAttach: true }); th = false; try{ na.mod.setUserStatus('meal'); }catch(_){ th = true; }
   chk(th, 'attachStatusHooks 전에 바꾸면 던진다(조용히 방 알림을 건너뛰지 않는다)');
 }

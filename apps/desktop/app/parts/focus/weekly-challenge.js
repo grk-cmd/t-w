@@ -3,7 +3,7 @@
    서랍 화면: 불러오는 중 / 못 불러왔어요 [다시 시도] / 프리미엄 잠김 → 종류 고르기(#chalPick) → 설정(#chalSetup) → 진행 중(#chalRun) · 지난 기록(#chalArc).
    ⚠️ 설정 화면은 _chalRender() 가 다시 그리지 않는다 — 틱이 입력 중인 칸을 덮어쓰면 글자가 사라진다. 설정은 열 때와 값이 바뀔 때만 그린다.
    ⚠️ 게이트: 버튼 클릭 · 🔁반복 알림 · 보상(서버) — isPremium 을 직접 읽지 않는다(TDZ) — premiumOn().
-   deps: chalStore(chal-store.js createChalStore) · toast · escHtml · formatHMS · premiumOn · appMode · mobileState(📱 폰 연결 상태: focus-level.js _mobileChalState)
+   deps: chalStore(chal-store.js createChalStore) · toast · notifyError — TwErrorCodes.notify · escHtml · formatHMS · premiumOn · appMode · mobileState(📱 폰 연결 상태: focus-level.js _mobileChalState)
    내놓는 것: startChallenge(code, me, session)(app-boot) · open · isOpen · focusTick · setKeyPlatform · dayEnded · flush · calc(셈 — 검사용)
    ⚠️ 전역 이름은 TwWeeklyChallenge — 크로미움 내장 전역과 겹치는 이름을 쓰면 typeof 가드가 늘 통과한다(#103).
    검사: checks/sim-weekly-challenge.js · sim-chal-store.js */
@@ -12,6 +12,7 @@
 function createWeeklyChallenge(deps){
 const store = deps.chalStore;
 const toast = deps.toast;
+const notifyError = deps.notifyError;
 const escHtml = deps.escHtml;
 const formatHMS = deps.formatHMS;
 const _premiumOn = deps.premiumOn;              // ⚠️ isPremium 을 직접 읽지 않는다(TDZ) — app.js 의 _premiumOn
@@ -25,7 +26,6 @@ const { PHASE, CELL, ruleItems: _chalRuleItems, FOCUS_APPS, isMobileKey } = TwCh
 const CHAL_RULE_MAX = TwChalStore.RULE_MAX;     // 📋규칙 한 요일당 최대 줄 수
 const _chalPh = (key) => PHASE[key] || PHASE.wd;
 
-let _chalPopOpen = false;
 
 /* 🔑 판정 키 — main.js 의 keysOf 와 **같은 규칙**이다(main.js 'focusKeyOf/keysOf' 주석 참고).
    ⚠️ 두 벌이 있는 이유: 여기는 렌더러라 main.js 를 require 할 수 없고, 새 IPC 채널을 파면
@@ -133,10 +133,17 @@ function _chalSetAll(c, on, pcApps, draft){
 }
 
 
-/* ── 팝업 두 개 — 기존 방 초대 팝업과 같은 배관(app-popup-ov)을 쓴다.
+/* ── 팝업 — 기존 방 초대 팝업과 같은 배관(app-popup-ov)을 쓴다.
    ⚠️ app-popup-ov 클래스가 있어야 마우스 통과 화이트리스트(app.js 의 closest 목록)에 걸린다.
-      빼면 실행 화면에서 클릭이 팝업을 뚫고 뒤로 나간다(audit 검사 2 와 같은 사고). */
-function _chalPopup(titleHtml, bodyHtml, buttons){
+      빼면 실행 화면에서 클릭이 팝업을 뚫고 뒤로 나간다(audit 검사 2 와 같은 사고).
+   ★ 한 번에 하나 — 겹치면 어두운 막(.45)이 쌓이고 아래 팝업은 눌리지 않는다. 떠 있는 동안 온 것은 줄에 두었다가 앞 것이 닫히면 띄운다
+     (닫아서 갈음하지 않는다 — 정산 결과는 한 번뿐인 안내이고, 포기 확인을 몰래 닫으면 누른 사람이 답을 못 한다).
+     같은 key 가 떠 있거나 줄에 있으면 또 띄우지 않고 null 로 끝낸다(포기 연타). 세션 reset 이면 줄을 버린다(_chalPopDrop). */
+let _chalPopCur = null;   // { key, ov, res } — 지금 떠 있는 팝업
+const _chalPopQ = [];     // 차례를 기다리는 팝업
+function _chalPopup(key, titleHtml, bodyHtml, buttons){
+  if((_chalPopCur && _chalPopCur.key === key) || _chalPopQ.some(p => p.key === key)) return Promise.resolve(null);
+  /* 틀은 부를 때 만든다(붙이기만 차례를 기다린다) — 글 조각이 이 함수 인자에서 바로 HTML 로 가야 sim-safe-html 이 부르는 곳까지 따라간다 */
   const ov = document.createElement('div');
   ov.className = 'app-popup-ov';
   ov.style.cssText = 'position:fixed;inset:0;z-index:9600;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;';
@@ -150,13 +157,29 @@ function _chalPopup(titleHtml, bodyHtml, buttons){
     + '<div style="display:flex;gap:6px;padding:0 14px 14px;justify-content:flex-end;">'
     + buttons.map(b => '<button class="lc-btn' + (b.ghost ? ' ghost' : '') + '" data-a="' + b.a + '" style="min-width:70px;">' + b.t + '</button>').join('')
     + '</div>';
-  ov.appendChild(box); document.body.appendChild(ov);
-  _chalPopOpen = true;
+  ov.appendChild(box);
   return new Promise(res => {
-    box.querySelectorAll('[data-a]').forEach(el => {
-      el.onclick = () => { try{ ov.remove(); }catch(_){} _chalPopOpen = false; res(el.getAttribute('data-a')); };
-    });
+    _chalPopQ.push({ key, ov, box, res });
+    if(!_chalPopCur) _chalPopNext();
   });
+}
+function _chalPopNext(){
+  const p = _chalPopQ.shift(); if(!p) return;
+  document.body.appendChild(p.ov);
+  _chalPopCur = { key: p.key, ov: p.ov, res: p.res };
+  p.box.querySelectorAll('[data-a]').forEach(el => { el.onclick = () => _chalPopClose(el.getAttribute('data-a')); });
+}
+function _chalPopClose(a){
+  const c = _chalPopCur; if(!c) return;
+  _chalPopCur = null;
+  c.ov.remove();
+  c.res(a);
+  _chalPopNext();
+}
+/* 세션 reset — 앞 계정의 팝업은 답 없이(null) 닫고 줄도 버린다 */
+function _chalPopDrop(){
+  _chalPopQ.splice(0).forEach(p => p.res(null));
+  _chalPopClose(null);
 }
 function _chalShowRepeatPopup(){
   const g = store.liveGoal(), v = store.view();
@@ -164,10 +187,10 @@ function _chalShowRepeatPopup(){
   const t = v.rec, c = g.cfg;
   const body = '<b>' + escHtml(c.text || '할 일') + '</b>를 해야 해요!'
     + '<div style="font-size:10px;color:var(--ink-soft);margin-top:6px;">오늘 ' + (t.done|0) + ' / ' + (c.times|0) + '회 · 다음 알림 ' + (c.gap|0) + '시간 뒤</div>';
-  _chalPopup('🔁 반복 알림', body, [{a:'ok',t:'했다'},{a:'no',t:'미룬다',ghost:true}]).then(a => { store.repeatAnswer(a === 'ok'); });   // 눌렀든 미뤘든 여기서부터 다시 잰다
+  _chalPopup('repeat', '🔁 반복 알림', body, [{a:'ok',t:'했다'},{a:'no',t:'미룬다',ghost:true}]).then(a => { if(a) store.repeatAnswer(a === 'ok'); });   // 눌렀든 미뤘든 여기서부터 다시 잰다 · null(reset)은 답이 아니다
 }
 
-function _chalShowSettlePopup(s, total, early, phKey, days){
+function _chalShowSettlePopup(key, s, total, early, phKey, days){
   const ph = _chalPh(phKey);
   const names = (days || []).map((v,i) => v === CELL.OK ? ph.label[i] : null).filter(Boolean).join('·');
   const sub = (txt) => '<div style="font-size:10px;color:var(--ink-soft);margin-top:6px;">' + txt + '</div>';
@@ -178,7 +201,7 @@ function _chalShowSettlePopup(s, total, early, phKey, days){
                              + sub(early ? ('먼저 받은 1회까지 이번 ' + ph.name + ' 합계 ' + total + '회예요') : '꾸미기(F2) › 📚 도감에서 뽑을 수 있어요');
   else                  line = '보상 <b>' + total + '회</b>는 이미 받았어요.' + sub('꾸미기(F2) › 📚 도감에서 뽑을 수 있어요');
   const body = (names ? (names + ' ') : '') + '<b>' + s + '일</b>을 지켰어요.<br>' + line;
-  _chalPopup('🏅 이번 ' + ph.name + ' 달성표', body, [{a:'ok',t:'확인'}]);
+  _chalPopup(key, '🏅 이번 ' + ph.name + ' 달성표', body, [{a:'ok',t:'확인'}]);
 }
 
 
@@ -212,12 +235,17 @@ function _chalOpen(on){
   try{ window._focusLogClamp(); }catch(_){}
 }
 function _chalIsOpen(){ const w = _chalEl('focusLogWin'); return !!(w && w.classList.contains('chal-on')); }
-/* 눌렀는데 안 된 까닭을 한 줄로 */
+/* 눌렀는데 안 된 까닭을 한 줄로 — 아무 말이 없으면 눌러도 반응이 없어 보인다.
+   저장 실패(E-FOCUS-05 · 06 · 07)는 store 가 'failed' 를 돌려주기 전에 이미 알렸다 — 여기서 또 알리지 않는다(오류 기록이 두 줄이 된다).
+   'failed' 중 여기서 알리는 것은 달성표를 못 불러온 상태(store 가 보내기 전에 막음)뿐이다. 'conflict' 는 store 이벤트가 알린다. */
 function _chalWhy(r){
   const why = r && r.reason;
   if(why === 'loading') toast('달성표를 서버에서 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요');
   else if(why === 'premium') toast('👑 달성표는 프리미엄 전용이에요');
   else if(why === 'dayChanged') toast('날이 바뀌었어요. 달성표를 닫았다 다시 열어 주세요');
+  else if(why === 'failed' && store.view().load === 'failed') notifyError('E-FOCUS-04');   // 서랍이 [다시 시도] 를 보인다
+  else if(why === 'idle') toast('지금은 달성표를 바꿀 수 없어요. 달성표를 닫았다 다시 열어 주세요');
+  else if(why === 'stale') toast('그사이 달성표가 바뀌었어요. 확인하고 다시 눌러 주세요');
 }
 
 
@@ -397,9 +425,10 @@ function _chalRenderRun(v){
   const box = _chalEl('chalToday');
   if(box){
     if(kind === 'focus'){
-      const goal = Math.max(1, (c.hours|0)) * 3600, cur = Math.min(goal, t.sec || 0);
+      /* 오늘 초는 서버 합(모든 PC) + 이 PC 가 못 올린 초(chal-store todaySec) — 모르면 «불러오는 중» */
+      const goal = Math.max(1, (c.hours|0)) * 3600, sec = v.todaySec, cur = sec === null ? 0 : Math.min(goal, sec);
       box.innerHTML = '<div class="t1">🎯 ' + escHtml(_chalFocusName(c) || '앱') + ' · 하루 ' + (c.hours|0) + '시간</div>'
-        + '<div class="t2">오늘 ' + formatHMS(t.sec || 0) + ' / ' + formatHMS(goal) + '</div>'
+        + '<div class="t2">' + (sec === null ? '오늘 시간을 불러오는 중이에요' : '오늘 ' + formatHMS(sec) + ' / ' + formatHMS(goal)) + '</div>'
         + '<div class="chal-bar"><i style="width:' + Math.round(cur / goal * 100) + '%"></i></div>';
     }else if(kind === 'repeat'){
       const n = c.times | 0, d = Math.min(n, t.done | 0);
@@ -596,7 +625,7 @@ function _chalRenderRuleList(){
        열자마자 누른 사람이 억울하게 걸린다. */
     const list = (_chalFocusApps === null) ? await _chalRefreshFocusApps() : _chalFocusApps;
     if(!list.length && !mobileState().linked){   // 폰을 연결했으면 폰 앱만으로도 고를 수 있다
-      try{ toast('⚙ 설정(F1)의 포커싱 어플에 프로그램을 먼저 등록해 주세요'); }catch(_){}
+      toast('⚙ 설정(F1)의 포커싱 어플에 프로그램을 먼저 등록해 주세요');
       _chalRenderPick();
       return;
     }
@@ -672,7 +701,7 @@ function _chalRenderRuleList(){
       const el = e.target.closest('.li.one');
       if(!el || !_chalDraft) return;
       if(el.getAttribute('data-all')) _chalSetAll(_chalDraft.cfg, !_chalDraft.cfg.all, pcApps, _chalDraft);
-      else if(!_chalToggleApp(_chalDraft.cfg, _chalPickRows[+el.getAttribute('data-i')], _chalDraft.prevPicks ? _chalDraft.prevPicks.length : 0)){ try{ toast('앱은 ' + FOCUS_APPS.APPS_MAX + '개까지 고를 수 있어요'); }catch(_){} }
+      else if(!_chalToggleApp(_chalDraft.cfg, _chalPickRows[+el.getAttribute('data-i')], _chalDraft.prevPicks ? _chalDraft.prevPicks.length : 0)){ toast('앱은 ' + FOCUS_APPS.APPS_MAX + '개까지 고를 수 있어요'); }
       _chalRenderFocusList(box, pcApps, mobApps);
       _chalRenderSetup();
     };
@@ -722,15 +751,15 @@ function _chalRenderRuleList(){
     /* ⚠️ 마지막 안전망 — 숫자 칸을 비우거나 범위 밖으로 둔 채 바로 [시작]을 누르는 경로가 있다. */
     if(k === 'focus')  c.hours = _chalClampNum(c.hours, 1, 12, 4);
     if(k === 'repeat'){ c.times = _chalClampNum(c.times, 1, 10, 3); c.gap = _chalClampNum(c.gap, 1, 8, 2); }
-    if(k === 'focus' && !c.all && !_chalKeysOf(c).length){ try{ toast('잴 앱을 먼저 골라 주세요'); }catch(_){} return; }
-    if(k === 'repeat' && !String(c.text || '').trim()){ try{ toast('지킬 일을 적어 주세요'); }catch(_){} return; }
+    if(k === 'focus' && !c.all && !_chalKeysOf(c).length){ toast('잴 앱을 먼저 골라 주세요'); return; }
+    if(k === 'repeat' && !String(c.text || '').trim()){ toast('지킬 일을 적어 주세요'); return; }
     if(k === 'repeat') c.text = String(c.text).trim();
     if(k === 'rule'){
       /* 세는 요일 중 비어 있는 날이 있으면 시작을 막는다 — 빈 요일은 체크할 것이 없어 영영 달성이 안 된다. */
       const ph = _chalPh(_chalDraft.phase);
       const from = _chalDraft.editing ? 0 : Math.max(0, store.todayIdx(_chalDraft.phase));
       for(let i = from; i < ph.n; i++){
-        if(!_chalRuleItems(c, i).length){ try{ toast(ph.label[i] + '요일 체크표가 비어 있어요'); }catch(_){} return; }
+        if(!_chalRuleItems(c, i).length){ toast(ph.label[i] + '요일 체크표가 비어 있어요'); return; }
       }
       c.rules = c.rules.map(rows => (rows || []).map(x => String(x || '').trim()).filter(Boolean).slice(0, CHAL_RULE_MAX));
     }
@@ -740,8 +769,9 @@ function _chalRenderRuleList(){
     try{ r = _chalDraft.editing ? await store.edit(_chalDraft.phase, k, c, _chalDraft.auto) : await store.start(_chalDraft.phase, k, c, _chalDraft.auto); }
     finally{ _chalBusy = false; if(btn) btn.disabled = false; }
     if(r.ok){
-      /* [수정]은 다음 날 것부터 적용한다(서버가 그날 06:00 에 바꾼다). 오늘 판정에 쓰는 값을 그 자리에서 바꾸면 이미 지난 시간의 기준이 뒤바뀐다. */
-      if(_chalDraft && _chalDraft.editing){ try{ toast('수정한 내용은 내일부터 적용돼요'); }catch(_){} }
+      /* 오늘 판정에 쓰는 값은 그 자리에서 바꾸지 않는다 — 📋 규칙은 오늘 요일만 그대로 두고 나머지를 바로(when 'now'), 🎯 · 🔁 는 하루 전체라 내일부터(chal-store edit) */
+      if(_chalDraft && _chalDraft.editing && r.when === 'now') toast('바꾼 요일은 바로 적용됐어요. 오늘 요일은 내일부터 바꿀 수 있어요');
+      else if(_chalDraft && _chalDraft.editing && r.when === 'next') toast('수정한 내용은 내일부터 적용돼요');
       _chalDraft = null;
     }else{
       if(r.reason === 'dayChanged' || r.reason === 'conflict') _chalDraft = null;   // 오늘이 달라졌거나 서버 값으로 바뀌었다 — 초안은 더 맞지 않는다
@@ -756,7 +786,7 @@ function _chalRenderRuleList(){
     const v = store.view();
     if(!v.active) return;
     /* ⚠️ 포기는 반드시 한 번 묻는다. 서버에는 쉼으로 남고 이미 받은 뽑기는 그대로다. */
-    _chalPopup('👑 달성표 포기', '이번 ' + _chalPh(v.phase).name + ' 달성표를 쉬어요. 남은 보상도 받을 수 없어요.'
+    _chalPopup('giveup', '👑 달성표 포기', '이번 ' + _chalPh(v.phase).name + ' 달성표를 쉬어요. 남은 보상도 받을 수 없어요.'
       + '<br><span style="font-size:10px;color:var(--ink-soft);">이미 받은 뽑기는 그대로예요.</span><br>정말 포기할까요?',
       [{a:'ok',t:'포기하기'},{a:'no',t:'취소',ghost:true}]).then(async a=>{
       if(a !== 'ok') return;
@@ -779,14 +809,14 @@ function _chalRenderRuleList(){
 /* 서버 한 벌이 바뀔 때 · 일이 생길 때 — 서랍이 열려 있으면 다시 그린다 */
 store.onChange(()=>{ if(_chalIsOpen()) _chalRender(); });
 store.onEvent((e)=>{
-  if(e.type === 'reset'){ _chalDraft = null; _chalView = null; _chalBusy = false; if(_chalIsOpen()) _chalRender(); }
-  else if(e.type === 'conflict'){ _chalDraft = null; try{ toast('다른 기기에서 바꾼 내용을 받아왔어요'); }catch(_){} }
-  else if(e.type === 'today'){ try{ toast('👑 오늘 달성! ' + e.count + '일째'); }catch(_){} }
-  else if(e.type === 'repeatFail'){ try{ toast('오늘은 시간이 모자라요. 내일 다시'); }catch(_){} }
-  else if(e.type === 'repeatDue'){ if(!_chalPopOpen && _premiumOn()) _chalShowRepeatPopup(); }   // 게이트 ②
+  if(e.type === 'reset'){ _chalPopDrop(); _chalDraft = null; _chalView = null; _chalBusy = false; if(_chalIsOpen()) _chalRender(); }
+  else if(e.type === 'conflict'){ _chalDraft = null; toast('다른 기기에서 바꾼 내용을 받아왔어요'); }
+  else if(e.type === 'today'){ toast('👑 오늘 달성! ' + e.count + '일째'); }
+  else if(e.type === 'repeatFail'){ toast('오늘은 시간이 모자라요. 내일 다시'); }
+  else if(e.type === 'repeatDue'){ if(!_chalPopCur && _premiumOn()) _chalShowRepeatPopup(); }   // 게이트 ② · 다른 팝업이 떠 있으면 건너뛴다(store 가 다음 틱에 또 알린다)
   else if(e.type === 'claimed'){
-    if(e.settle) _chalShowSettlePopup(e.s, e.early + e.amount, e.early, e.phKey, e.cells);
-    else try{ toast('🎰 뽑기 ' + e.amount + '회를 받았어요. 꾸미기(F2) › 📚 도감에서 뽑을 수 있어요'); }catch(_){}
+    if(e.settle) _chalShowSettlePopup('settle:' + e.slot + (e.prev ? ':prev' : ''), e.s, e.early + e.amount, e.early, e.phKey, e.cells);   // 지난 주 · 이번 주 정산은 다른 팝업
+    else toast('🎰 뽑기 ' + e.amount + '회를 받았어요. 꾸미기(F2) › 📚 도감에서 뽑을 수 있어요');
   }
 });
 

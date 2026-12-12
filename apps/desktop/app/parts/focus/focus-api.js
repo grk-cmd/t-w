@@ -13,6 +13,7 @@
      fetchChallenge(uid, isoWeek) → Promise<달성표 한 벌> — isoWeek 가 없으면 이번 주(서버 시계). 못 읽으면 던진다(PREMIUM_REQUIRED 포함 — failOf 로 가른다)
      saveChallenge(uid, isoWeek, body) → Promise<{ status, challenge?, err? }> — body 는 editBody 가 모양을 맞춘다
      markToday(uid) → Promise<{ status, challenge?, err? }>
+     accrueToday(uid, deltaSec, day) → Promise<{ status, challenge?, acceptedSec?, err? }> — 🎯집중 오늘 초(POST …/challenges/today/accruals · deltaSec 1 ~ 86400 정수, 아니면 요청 없이 failed)
      claimReward(uid, isoWeek, slot) → Promise<{ status, amount?, err? }>
      issueMobileKey(uid) → Promise<{ status, key?, err? }> · unlinkMobile(uid) → Promise<{ status, err? }>
        status = 'ok' | 'stale'(읽은 뒤 로그인한 사람이 바뀌었거나 읽은 적이 없어 보내지 않았다) | 'failed'(err = 서버가 준 오류)
@@ -34,12 +35,13 @@ const PATHS = Object.freeze({
   challenge: (week) => BASE + '/challenges/' + enc(week),
   current: BASE + '/challenges/current',
   today: BASE + '/challenges/today',
+  todayAccruals: BASE + '/challenges/today/accruals',
   reward: (week, slot) => BASE + '/challenges/' + enc(week) + '/rewards/' + enc(slot),
   mobileLink: BASE + '/mobile-link',
   roomAccruals: (room) => '/v2/rooms/' + enc(room) + '/focus/accruals',
 });
 /* 서버 상한과 같은 값 — 넘기면 서버가 FOCUS_INVALID_DELTA 로 거절한다 */
-const LIMITS = Object.freeze({ DELTA_MIN: 1, DELTA_MAX: 604800 });
+const LIMITS = Object.freeze({ DELTA_MIN: 1, DELTA_MAX: 604800, TODAY_DELTA_MAX: 86400 });
 const OWNER_CHANGED_CODE = 'OWNER_CHANGED';   // api-client.js — 쓰기 직전 토큰 주인이 읽을 때와 달라졌다
 const BAD_DELTA_CODE = 'FOCUS_INVALID_DELTA';
 
@@ -91,6 +93,8 @@ function challengeOf(d){
   if(!isObj(d)) return undefined;
   const version = nat(d.version), today = todayOf(d.today), rewards = slotsOf(d.rewards), claimable = slotsOf(d.claimable), uncounted = textsOf(d.uncountedDays);
   if(!str(d.isoWeek) || version === undefined || !today || !rewards || !claimable || !uncounted || !Array.isArray(d.days)) return undefined;
+  /* 오늘 🎯집중 초(모든 PC 합 · 서버가 셈) — 이번 주면 숫자, 다른 주면 null. 칸이 없거나 모양이 틀리면 null(모름) — 0 으로 바꾸지 않는다 */
+  const todayFocusSec = nat(d.todayFocusSec) === undefined ? null : nat(d.todayFocusSec);
   const days = [];
   for(const x of d.days){ if(isObj(x) && typeof x.date === 'string' && x.date) days.push({ date: x.date, done: x.done === true }); }
   const goal = (g) => isObj(g) && typeof g.kind === 'string' ? g : null;
@@ -101,7 +105,7 @@ function challengeOf(d){
     autoNext: d.autoNext === true, autoNextWeekend: d.autoNextWeekend === true,
     skippedWeekday: d.skippedWeekday === true, skippedWeekend: d.skippedWeekend === true,
     weekdayStartedOn: dayOf(d.weekdayStartedOn), weekendStartedOn: dayOf(d.weekendStartedOn),
-    days, uncountedDays: uncounted, rewards, claimable, today,
+    days, uncountedDays: uncounted, rewards, claimable, today, todayFocusSec,
   };
 }
 
@@ -187,6 +191,14 @@ function createFocusApi(deps){
     },
     saveChallenge(uid, isoWeek, body){
       return challengeWrite(uid, '달성표 저장', (o) => authed.put(PATHS.challenge(isoWeek), body, o));
+    },
+    /* 🎯집중 오늘 초 올리기 — day 는 마지막으로 받은 답의 today.day(서버 오늘과 다르면 서버가 0 초를 받는다) */
+    async accrueToday(uid, deltaSec, day){
+      if(!Number.isInteger(deltaSec) || deltaSec < LIMITS.DELTA_MIN || deltaSec > LIMITS.TODAY_DELTA_MAX) return failed(Object.assign(new Error(BAD_DELTA_CODE), { code: BAD_DELTA_CODE, kind: 'request' }));
+      const r = await write('challenge', uid, '달성표 오늘 시간 올리기', (o) => authed.post(PATHS.todayAccruals, { deltaSec, day }, o));
+      if(r.status !== 'ok') return r;
+      const c = challengeOf(r.data), accepted = isObj(r.data) ? nat(r.data.acceptedSec) : undefined;
+      return (c && accepted !== undefined) ? { status: 'ok', challenge: c, acceptedSec: accepted } : failed(shapeError());
     },
     markToday(uid){
       return challengeWrite(uid, '오늘 달성', (o) => authed.post(PATHS.today, undefined, o));

@@ -5,6 +5,8 @@
    ・3절: 화면 — 불러오는 중 · 못 불러옴 [다시 시도] · 잠김 → 서랍 대신 상태 줄 · 진행 중 표 · 선지급 표식 · 종류 고르기(쉬는 중 문구 · 자동 버튼) · 지난 기록
    ・4절: 누름 → store — 시작 · 수정 · 포기 · 자동 · 체크 · [다시 적기] · [보상 받기] · 실패하면 초안을 남긴다
    ・5절: 이벤트 → 알림 — 오늘 달성 · 반복 못 채움 · 보상 받음(선지급 토스트 · 정산 팝업) · 409 알림 · reset
+   ・5-2절: 팝업은 한 번에 하나(B-1117-1) — 연달아 열어도 막 하나 · 앞 것이 닫히면 다음 · 같은 팝업 연타는 한 번 · reset 이 줄을 버림
+   ・5-3절: 눌렀는데 안 된 까닭(_chalWhy) — 저장 실패는 store 가 알린 한 줄뿐(화면이 또 안 알림) · 못 불러옴 E-FOCUS-04 · idle · stale 안내
    ・6절: 🎯집중 쌓기 — 판정 키가 맞을 때만 store 에 더한다 · 다른 플랫폼 조건 · keyAlt
    ・6-2절: 🎯 여러 앱 · 전체 · 폰: 세는 규칙(_chalFocusCounts · «전체» 는 폰 빼고) · 고르기 화면 → store.start 의 cfg → 서버 목표(TwChalStore.serverGoal) · 이름 · 상한
    ・7절: app.js 이음 두 줄(폰 상태 읽는 함수 · 하루 경계) 둠(나머지 배선 글자 찾기는 #1221 에서 걷었다) */
@@ -50,12 +52,13 @@ function mkEl(tag, id){
 /* 가짜 store — 화면이 부르는 동작을 기록하고 view() 를 손으로 정한다 */
 function mkEnv(opt){
   opt = opt || {};
-  const env = { toasts: [], calls: [], popups: [], premium: opt.premium !== false, winL: {}, view: null, arcs: {}, results: {}, onChange: [], onEvent: [], idx: 4, mob: Object.assign({ linked: false, app: '', counting: false }, opt.mob || {}) };
+  const env = { toasts: [], errs: [], calls: [], popups: [], premium: opt.premium !== false, winL: {}, view: null, arcs: {}, results: {}, onChange: [], onEvent: [], idx: 4, mob: Object.assign({ linked: false, app: '', counting: false }, opt.mob || {}) };
   env.view = Object.assign({ load: 'ready', premium: true, day: '2026-11-13', phase: 'wd', week: {}, rec: { sec: 0, done: 0, checks: {}, fail: false, posted: false }, postFailed: false, claimFailed: false, claimable: [],
     goal: null, skipped: false, active: false, auto: false, pending: null, cells: [], s: 0, r: 0, range: '', earlyGot: false, met: false, posted: false }, opt.view || {});
   const els = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? (t[k] || (t[k] = mkEl('div', k))) : undefined) });
   const getEl = id => (opt.noDom ? null : els[id]);
-  const rec = (n) => (...a) => { env.calls.push([n, ...a]); return Promise.resolve(env.results[n] || { ok: true }); };
+  /* storeCode — 진짜 chal-store 처럼 'failed' 를 돌려주기 전에 그 번호를 store 가 이미 알린다 */
+  const rec = (n) => (...a) => { env.calls.push([n, ...a]); const r = env.results[n]; if(r && r.storeCode) env.errs.push(r.storeCode); return Promise.resolve(r || { ok: true }); };
   const store = {
     view: () => env.view, arcView: (p) => env.arcs[p] || { state: 'none' }, todayIdx: () => env.idx, liveGoal: () => (env.view.active ? Object.assign({ ph: env.view.phase }, env.view.goal) : null),
     onChange: (f) => env.onChange.push(f), onEvent: (f) => env.onEvent.push(f), load: () => env.view.load,
@@ -74,7 +77,7 @@ function mkEnv(opt){
   vm.runInContext(opt.src || MOD, ctx, { filename: 'weekly-challenge.js' });
   env.ctx = ctx; env.els = els; env.store = store;
   env.mk = () => ctx.TwWeeklyChallenge.createWeeklyChallenge({
-    chalStore: store, toast: (m) => env.toasts.push(m), escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), formatHMS: (s) => 'T' + s,
+    chalStore: store, toast: (m) => env.toasts.push(m), notifyError: (c) => env.errs.push(c), escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), formatHMS: (s) => 'T' + s,
     premiumOn: () => env.premium, appMode: () => 'run', mobileState: () => env.mob,
     premiumBlocked: (locked) => { if(env.unknown){ env.told = (env.told || 0) + 1; return 'unknown'; } if(locked) locked(); return 'locked'; }, premiumKnown: () => !env.unknown,
   });
@@ -84,8 +87,10 @@ function mkEnv(opt){
 }
 const CELL = { OK: 1, NOW: 0, WAIT: -1, FAIL: -2, SKIP: -3 };
 const goalF = { kind: 'focus', cfg: { key: 'win:chrome.exe', label: 'Chrome', hours: 4 } };
-const runView = (o) => Object.assign({ active: true, goal: goalF, cells: [CELL.OK, CELL.OK, CELL.OK, CELL.NOW, CELL.WAIT], s: 3, r: 2, range: '11/9 ~ 11/13', rec: { sec: 3600, done: 0, checks: {}, fail: false, posted: false } }, o || {});
+const runView = (o) => Object.assign({ active: true, goal: goalF, cells: [CELL.OK, CELL.OK, CELL.OK, CELL.NOW, CELL.WAIT], s: 3, r: 2, range: '11/9 ~ 11/13', todaySec: 3600, rec: { sec: 0, done: 0, checks: {}, fail: false, posted: false } }, o || {});
 const pbox = (p) => p.children[0];   // 팝업 겹판 안의 상자
+const shown = (e) => e.popups.filter(p => !p.removed);   // 지금 화면에 남은 어두운 막
+const press = (p, a) => p && pbox(p).querySelectorAll('[data-a]').find(b => b.getAttribute('data-a') === a).click();
 const sec = async (title, fn) => { say(title); try{ await fn(); }catch(e){ chk(false, '이 절을 못 돌았다 — ' + (e && e.stack || e)); } };
 
 (async () => {
@@ -139,7 +144,9 @@ await sec('── 3. 화면', async () => {
   chk(e.els.chalState.style.display === 'none' && e.els.chalRun.style.display === 'block' && e.els.chalPick.style.display === 'none', '진행 중 — 표 화면');
   chk((wk.match(/chal-day/g) || []).length === 5 && (wk.match(/✓/g) || []).length === 3 && (wk.match(/✗/g) || []).length === 0 && /●/.test(wk) && /월<\/div>/.test(wk) && /금<\/div>/.test(wk), '  칸 5 · ✓ 3 · ● 1 · 요일 라벨');
   chk((wk.match(/chal-pay/g) || []).length === 1, '  선지급을 받았으면 세 번째 ✓ 칸에 표식 하나')
-  chk(/T3600 \/ T14400/.test(e.els.chalToday.innerHTML) && /Chrome/.test(e.els.chalToday.innerHTML) && /3일 달성/.test(e.els.chalRunCount.textContent) && /11\/9 ~ 11\/13/.test(e.els.chalRunRange.innerHTML), '  🎯 오늘 카드 · 달성 일수 · 범위');
+  chk(/T3600 \/ T14400/.test(e.els.chalToday.innerHTML) && /Chrome/.test(e.els.chalToday.innerHTML) && /3일 달성/.test(e.els.chalRunCount.textContent) && /11\/9 ~ 11\/13/.test(e.els.chalRunRange.innerHTML), '  🎯 오늘 카드(오늘 초는 view.todaySec — 서버 합 + 못 올린 초) · 달성 일수 · 범위')
+  e = mkEnv({ view: runView({ todaySec: null }) }); e.mk().open(true);
+  chk(/불러오는 중/.test(e.els.chalToday.innerHTML) && !/T0 \//.test(e.els.chalToday.innerHTML), '  ★ 오늘 초를 모르면(null) «불러오는 중» — 0 으로 그리지 않는다');
   chk(e.els.chalPostBtn.style.display === 'none' && e.els.chalClaimBtn.style.display === 'none', '  평소엔 [다시 적기] · [보상 받기] 가 안 보인다');
   e = mkEnv({ view: runView({ met: true, posted: false, postFailed: true, claimFailed: true, claimable: [{ slot: 'WEEKDAY_EARLY', amount: 1 }] }) }); W = e.mk(); W.open(true);
   chk(e.els.chalPostBtn.style.display === 'inline-block' && e.els.chalClaimBtn.style.display === 'inline-block', '서버에 못 적은 것 — [다시 적기] · [보상 받기] 가 뜬다(D5-Q3)');
@@ -198,9 +205,16 @@ await sec('── 4. 누름 → store', async () => {
   e = mkEnv({ view: runView({ auto: false }) }); W = e.mk(); W.open(true);
   e.els.chalEditBtn.click();
   chk(e.els.chalSetup.style.display === 'block' && e.els.chalStartBtn.textContent === '저장', '[수정] → 설정 화면(저장)');
+  e.results.edit = { ok: true, when: 'next' };
   e.els.chalStartBtn.click(); await flush();
   const ed = e.calls.find(c => c[0] === 'edit');
-  chk(ed && ed[2] === 'focus' && ed[3].hours === 4 && /내일부터/.test(e.toasts.join()), '  [저장] → store.edit · «내일부터 적용» 안내');
+  chk(ed && ed[2] === 'focus' && ed[3].hours === 4 && /내일부터 적용/.test(e.toasts.join()), '  [저장] → store.edit · 다음 날 목표면(when next) «내일부터 적용» 안내');
+  e = mkEnv({ view: runView({ auto: false }) }); W = e.mk(); W.open(true); e.els.chalEditBtn.click();
+  e.results.edit = { ok: true, when: 'now' }; e.els.chalStartBtn.click(); await flush();
+  chk(/바꾼 요일은 바로 적용됐어요/.test(e.toasts.join()) && !/내일부터 적용돼요/.test(e.toasts.join()), '  바로 적용(when now · 📋 규칙)이면 «바꾼 요일은 바로 적용됐어요» — «내일부터» 가 아니다(B-1209-6)');
+  e = mkEnv({ view: runView({ auto: false }) }); W = e.mk(); W.open(true); e.els.chalEditBtn.click();
+  e.results.edit = { ok: true, when: 'same' }; e.els.chalStartBtn.click(); await flush();
+  chk(!/적용/.test(e.toasts.join()), '  목표가 그대로면(when same) 적용 안내 없음');
   e = mkEnv({ view: runView({ pending: { kind: 'focus', cfg: { key: 'win:x.exe', label: 'X', hours: 7 } } }) }); W = e.mk(); W.open(true); e.els.chalEditBtn.click();
   chk(e.els.chalFocusHours.value === '7', '  고칠 때는 걸려 있는 다음 날 목표부터 보여 준다');
   e = mkEnv({ view: runView() }); W = e.mk(); W.open(true);
@@ -236,6 +250,106 @@ await sec('── 5. 이벤트 → 알림', async () => {
   chk(r.calls.some(c => c[0] === 'repeatAnswer' && c[1] === true), '  [했다] → store.repeatAnswer(true)');
   r.premium = false; r.fire({ type: 'repeatDue' }); chk(r.popups.length === 1, '프리미엄이 아니면 반복 알림도 안 띄운다(게이트)');
   e.fire({ type: 'reset' }); chk(true, 'reset 이벤트 — 던지지 않는다');
+});
+
+const popCases = async (src) => {
+  const o = {};
+  let e = mkEnv({ src, view: runView() }); e.mk().open(true);
+  e.els.chalGiveupBtn.click();
+  e.fire({ type: 'claimed', settle: true, slot: 'WEEKDAY_SETTLE', amount: 1, early: 1, s: 4, phKey: 'wd', cells: [1, 1, 1, 1, -2] });
+  o.oneLayer = shown(e).length === 1 && /정말 포기/.test(pbox(shown(e)[0]).innerHTML);
+  press(shown(e)[0], 'no'); await flush();
+  o.nextAfter = shown(e).length === 1 && /가챠 뽑기 1회/.test(pbox(shown(e)[0]).innerHTML) && !e.calls.some(c => c[0] === 'giveUp');
+  press(shown(e)[0], 'ok'); await flush();
+  o.allClosed = shown(e).length === 0;
+  e = mkEnv({ src, view: runView() }); e.mk().open(true);
+  e.els.chalGiveupBtn.click(); e.els.chalGiveupBtn.click();
+  o.dupOne = e.popups.length === 1;
+  press(shown(e)[0], 'ok'); await flush();
+  o.dupOnce = e.calls.filter(c => c[0] === 'giveUp').length === 1 && shown(e).length === 0;
+  o.dup = o.dupOne && o.dupOnce;
+  e = mkEnv({ src, view: runView() }); e.mk().open(true);
+  e.fire({ type: 'claimed', settle: true, slot: 'WEEKDAY_SETTLE', prev: true, amount: 1, early: 0, s: 4, phKey: 'wd', cells: [] });
+  e.fire({ type: 'claimed', settle: true, slot: 'WEEKDAY_SETTLE', amount: 2, early: 0, s: 5, phKey: 'wd', cells: [] });
+  press(shown(e)[0], 'ok'); await flush();
+  o.twoWeeks = e.popups.length === 2 && shown(e).length === 1;
+  e = mkEnv({ src, view: runView() }); e.mk().open(true);
+  e.els.chalGiveupBtn.click();
+  e.fire({ type: 'claimed', settle: true, slot: 'WEEKEND_SETTLE', amount: 1, early: 0, s: 2, phKey: 'we', cells: [] });
+  e.fire({ type: 'reset' }); await flush();
+  o.resetDrop = shown(e).length === 0 && e.popups.length === 1 && !e.calls.some(c => c[0] === 'giveUp');
+  e = mkEnv({ src, view: runView({ goal: { kind: 'repeat', cfg: { text: 'x', times: 3, gap: 2 } }, rec: { done: 1 } }) }); e.mk().open(true);
+  e.fire({ type: 'claimed', settle: true, slot: 'WEEKDAY_SETTLE', amount: 1, early: 0, s: 4, phKey: 'wd', cells: [] });
+  e.fire({ type: 'repeatDue' });
+  o.repeatSkip = e.popups.length === 1;
+  return o;
+};
+await sec('── 5-2. 팝업은 한 번에 하나(B-1117-1)', async () => {
+  const o = await popCases(MOD);
+  chk(o.oneLayer, '포기 확인이 떠 있는데 정산 팝업이 와도 어두운 막은 하나(앞 것이 위에 그대로)');
+  chk(o.nextAfter, '  앞 것을 닫으면 다음 팝업(정산)이 뜬다 · [취소] 는 안 보냄');
+  chk(o.allClosed, '  다 닫으면 막이 남지 않는다');
+  chk(o.dup, '[포기하기] 연타 — 확인 팝업 하나 · 보내기도 한 번');
+  chk(o.twoWeeks, '지난 주 · 이번 주 정산은 다른 팝업 — 차례로 둘 다 보인다');
+  chk(o.resetDrop, 'reset(계정 바뀜) — 떠 있는 것 · 기다리는 것을 다 버린다(앞 계정 포기를 보내지 않음)');
+  chk(o.repeatSkip, '다른 팝업이 떠 있으면 반복 알림은 건너뛴다(store 가 다음 틱에 또 알린다)');
+});
+
+const whyCases = async (src) => {
+  const one = async (btn, res, view, setup) => {
+    const e = mkEnv({ src, view: runView(Object.assign({ goal: goalF }, view || {})) }); e.mk().open(true);
+    if(setup) setup(e);
+    Object.assign(e.results, res);
+    e.els[btn].click(); await flush();
+    if(btn === 'chalGiveupBtn') { press(shown(e)[0], 'ok'); await flush(); }
+    return { errs: e.errs.join(), n: e.errs.length, toasts: e.toasts.join('|') };
+  };
+  return {
+    saveFail: await one('chalGiveupBtn', { giveUp: { ok: false, reason: 'failed', storeCode: 'E-FOCUS-05' } }),
+    autoFail: await one('chalAutoBtn', { setAutoNext: { ok: false, reason: 'failed', storeCode: 'E-FOCUS-05' } }),
+    postFail: await one('chalPostBtn', { retryPost: { ok: false, reason: 'failed', storeCode: 'E-FOCUS-06' } }),
+    claimFail: await one('chalClaimBtn', { claimNow: { ok: false, reason: 'failed', storeCode: 'E-FOCUS-07' } }),
+    loadFail: await one('chalPostBtn', { retryPost: { ok: false, reason: 'failed' } }, null, (e) => { e.view.load = 'failed'; }),
+    idle: await one('chalClaimBtn', { claimNow: { ok: false, reason: 'idle' } }),
+    stale: await one('chalAutoBtn', { setAutoNext: { ok: false, reason: 'stale' } }),
+    conflict: await one('chalAutoBtn', { setAutoNext: { ok: false, reason: 'conflict' } }),
+  };
+};
+await sec('── 5-3. 눌렀는데 안 된 까닭(_chalWhy)', async () => {
+  const w = await whyCases(MOD);
+  chk(w.saveFail.errs === 'E-FOCUS-05' && w.autoFail.errs === 'E-FOCUS-05' && w.postFail.errs === 'E-FOCUS-06' && w.claimFail.errs === 'E-FOCUS-07'
+    && [w.saveFail, w.autoFail, w.postFail, w.claimFail].every(x => x.n === 1), '★ 저장 실패(05 · 06 · 07)는 store 가 알린 한 줄뿐 — 화면이 한 번 더 notify 하지 않는다(errs 길이 1)');
+  chk(w.loadFail.errs === 'E-FOCUS-04' && w.loadFail.n === 1, 'failed · 달성표를 못 불러온 상태(store 가 보내기 전에 막음 · 알림 없음) — 화면이 E-FOCUS-04(달성표를 불러오지 못했어요)');
+  chk(w.idle.toasts === '지금은 달성표를 바꿀 수 없어요. 달성표를 닫았다 다시 열어 주세요' && !w.idle.errs, 'idle — «지금은 달성표를 바꿀 수 없어요. 달성표를 닫았다 다시 열어 주세요»');
+  chk(w.stale.toasts === '그사이 달성표가 바뀌었어요. 확인하고 다시 눌러 주세요' && !w.stale.errs, 'stale — «그사이 달성표가 바뀌었어요. 확인하고 다시 눌러 주세요»');
+  chk(!w.conflict.toasts && !w.conflict.errs, 'conflict — 여기서는 말하지 않는다(store 이벤트가 «다른 기기에서 바꾼 내용을 받아왔어요»)');
+});
+
+await sec('── 5-4. mutation test — 팝업 하나 · 까닭 안내', async () => {
+  const PB = [
+    ['oneLayer', '    if(!_chalPopCur) _chalPopNext();\n', '    _chalPopNext();\n', '떠 있어도 바로 띄움(막이 쌓인다)'],
+    ['dup', "  if((_chalPopCur && _chalPopCur.key === key) || _chalPopQ.some(p => p.key === key)) return Promise.resolve(null);\n", '', '같은 팝업을 또 띄움'],
+    ['resetDrop', "if(e.type === 'reset'){ _chalPopDrop(); ", "if(e.type === 'reset'){ ", 'reset 이 팝업을 안 버림'],
+    ['twoWeeks', "'settle:' + e.slot + (e.prev ? ':prev' : '')", "'settle:' + e.phKey", '지난 주 · 이번 주 정산을 한 팝업으로 봄'],
+    ['nextAfter', '  c.res(a);\n  _chalPopNext();\n', '  c.res(a);\n', '닫아도 다음 팝업을 안 띄움'],
+  ];
+  for(const [k, a, b, why] of PB){
+    if(!MOD.includes(a)){ chk(false, 'mutation test 대상 글을 못 찾음 — ' + why); continue; }
+    chk((await popCases(MOD.replace(a, b)))[k] === false, '  깨면 빨강 — ' + why);
+  }
+  const WB = [
+    ['loadFail', "  else if(why === 'failed' && store.view().load === 'failed') notifyError(", "  else if(why === 'zz') notifyError(", '못 불러온 상태에 아무 말 없음(옛 모양)'],
+    ['saveFail', "else if(why === 'failed' && store.view().load === 'failed') notifyError('E-FOCUS-04');", "else if(why === 'failed') notifyError('E-FOCUS-04');", '저장 실패에도 화면이 또 알림(두 줄)'],
+    ['postFail', "else if(why === 'failed' && store.view().load === 'failed') notifyError('E-FOCUS-04');", "else if(why === 'failed') notifyError(store.view().load === 'failed' ? 'E-FOCUS-04' : 'E-FOCUS-06');", '[다시 적기] 실패를 화면이 또 알림(옛 onFail 모양)'],
+    ['idle', "  else if(why === 'idle') toast(", "  else if(why === 'zz') toast(", 'idle 에 아무 말 없음(옛 모양)'],
+    ['stale', "  else if(why === 'stale') toast(", "  else if(why === 'zz') toast(", 'stale 에 아무 말 없음(옛 모양)'],
+  ];
+  const good = await whyCases(MOD);
+  for(const [k, a, b, why] of WB){
+    if(!MOD.includes(a)){ chk(false, 'mutation test 대상 글을 못 찾음 — ' + why); continue; }
+    const bad = (await whyCases(MOD.replace(a, b)))[k];
+    chk(JSON.stringify(bad) !== JSON.stringify(good[k]), '  깨면 빨강 — ' + why);
+  }
 });
 
 await sec('── 6. 🎯집중 쌓기', async () => {
@@ -350,6 +464,7 @@ await sec('── 8. mutation test', async () => {
     foreign: async (src) => { const e = mkEnv({ src, view: runView() }); const W = e.mk(); W.setKeyPlatform('mac'); W.focusTick({ key: 'win:chrome.exe' }, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
     desktop: async (src) => { const e = mkEnv({ src, view: runView() }); const W = e.mk(); W.focusTick({ key: 'win:chrome.exe', desktop: true }, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
     keep: async (src) => { const e = mkEnv({ src, view: { active: false, goal: null, cells: [] } }); e.mk().open(true); e.els.chalKindRepeat.click(); e.els.chalRepeatText.value = 'a'; e.els.chalRepeatText.fire('input'); e.results.start = { ok: false, reason: 'failed' }; e.els.chalStartBtn.click(); await flush(); return e.els.chalSetup.style.display === 'block'; },
+    now: async (src) => { const e = mkEnv({ src, view: runView({ auto: false }) }); e.mk().open(true); e.els.chalEditBtn.click(); e.results.edit = { ok: true, when: 'now' }; e.els.chalStartBtn.click(); await flush(); return /바꾼 요일은 바로 적용됐어요/.test(e.toasts.join()); },
     notReady: async (src) => { const e = mkEnv({ src, view: { load: 'failed', phase: null } }); e.mk().open(true); return e.els.chalRun.style.display === 'none' && e.els.chalState.style.display === 'block'; },
     allNoMobile: async (src) => { const e = mkEnv({ src, view: runView({ goal: { kind: 'focus', cfg: { all: true, keys: [] } } }), mob: { linked: true, app: 'P', counting: true } }); e.mk().focusTick(null, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
     allReg: async (src) => { const e = mkEnv({ src, view: runView({ goal: { kind: 'focus', cfg: { all: true, keys: [] } } }) }); e.mk().focusTick({ key: 'win:x.exe', isFocusedAppRegistered: false }, 1); return !e.calls.some(c => c[0] === 'addFocusSec'); },
@@ -373,7 +488,8 @@ await sec('── 8. mutation test', async () => {
     ['allPick', "if(!app || !app.key || (c.all && !isMobileKey(app.key))) return true;", "if(!app || !app.key) return true;", '전체일 때 PC 줄이 바뀜'],
     ['cap', "else if(used >= FOCUS_APPS.APPS_MAX) return false;", "", '상한 없이 더함'],
     ['capAll', "const used = c.all ? restorePc + picks.filter(p => isMobileKey(p.key)).length : picks.length;", "const used = c.all ? 0 : picks.length;", '전체일 때 되돌릴 PC 앱 수를 안 봄'],
-    ['keep', "    if(r.ok){\n      /* [수정]은", "    if(true){\n      /* [수정]은", '저장 실패에도 초안을 닫음'],
+    ['keep', "    if(r.ok){\n      /* 오늘 판정에", "    if(true){\n      /* 오늘 판정에", '저장 실패에도 초안을 닫음'],
+    ['now', "r.when === 'now') toast(", "r.when === 'zz') toast(", '바로 적용 안내를 안 띄움(B-1209-6)'],
     ['notReady', "const notReady = v.load !== 'ready' || !v.phase;", "const notReady = false;", '받기 전에도 서랍을 그림'],
     ['giveup', "[{a:'ok',t:'포기하기'},{a:'no',t:'취소',ghost:true}]).then(async a=>{\n      if(a !== 'ok') return;", "[{a:'ok',t:'포기하기'},{a:'no',t:'취소',ghost:true}]).then(async a=>{", '포기를 묻지 않고 보냄'],
   ];

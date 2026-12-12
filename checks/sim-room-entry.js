@@ -247,6 +247,17 @@ const flowRows = async (src) => {
     t(f.log.errs.includes('E-ROOM-08') && !f.log.toasts.some(m => /연결하지 못했어요/.test(m)), '못 붙음(timeout 등) → 오류 번호 E-ROOM-08(문구 토스트 아님 — D8)');
     f = await flow(src, { results: [{ ok: true, others: 0, meta: { channel: 'togetherroom' } }, { ok: true, others: 0, meta: { channel: 'togetherroom' } }], run: (m) => m.startRoom('WORK-AB12') });
     t(f.log.stops === 1 && f.log.starts.map(x => x.code).join() === 'WORK-AB12,PLAY-AB12', '★ 빈 방이 투게더룸으로 열렸는데 접두어가 WORK- 면 PLAY- 로 옮겨 연다(한 번만)');
+    t(!f.log.toasts.some(x => /라이선스가 없어/.test(x)) && f.log.toasts[f.log.toasts.length - 1] === '방에 연결됐어요: PLAY-AB12', '  WORK- → PLAY- 로 옮길 때는 라이선스 안내를 띄우지 않는다(보통 «연결됐어요»)');
+    f = await flow(src, { results: [{ ok: true, others: 0, meta: { channel: 'workingroom' } }, { ok: true, others: 0, meta: { channel: 'workingroom' } }], run: (m) => m.startRoom('PLAY-AB12') });
+    t(f.log.stops === 1 && f.log.starts.map(x => x.code).join() === 'PLAY-AB12,WORK-AB12' && f.log.toasts[f.log.toasts.length - 1] === '라이선스가 없어 워킹룸으로 열었어요: WORK-AB12' && !f.log.toasts.some(x => /방에 연결됐어요/.test(x)), '★ 미보유자가 빈 PLAY- 를 열어 서버가 워킹룸으로 열면 WORK- 로 옮기고, 들어간 뒤 «라이선스가 없어 워킹룸으로 열었어요» 가 마지막 안내(#1258)');
+    f = await flow(src, { results: [{ ok: true, others: 0, meta: { channel: 'workingroom' } }, { ok: false, code: 'channelFull' }], run: (m) => m.startRoom('PLAY-AB12') });
+    t(!f.log.toasts.some(x => /라이선스가 없어/.test(x)) && /워킹룸이 지금 꽉 찼어요/.test(f.log.toasts.join()), '  옮긴 방에 못 들어가면 라이선스 안내는 없고 실패만 알린다');
+    f = await flow(src, { results: [{ ok: true, others: 0, meta: { channel: 'workingroom' } }, { ok: true, others: 2, meta: { channel: 'workingroom' } }], run: (m) => m.startRoom('PLAY-AB12') });
+    t(f.log.toasts[f.log.toasts.length - 1] === '방에 연결됐어요: WORK-AB12', '  옮긴 WORK- 에 이미 사람이 있으면(새로 연 것이 아님) 보통 «연결됐어요»');
+    f = await flow(src, { results: [{ ok: true, others: 0, meta: { channel: 'workingroom' } }, { ok: true, others: 0, meta: { channel: 'workingroom' } }], run: (m) => m.startRoom('COZY-AB12') });
+    t(f.log.starts.map(x => x.code).join() === 'COZY-AB12,WORK-AB12' && !f.log.toasts.some(x => /라이선스가 없어/.test(x)) && f.log.toasts[f.log.toasts.length - 1] === '방에 연결됐어요: WORK-AB12', '  옛 COZY- 빈 방은 자격대로 옮기고 라이선스 안내는 없다');
+    f = await flow(src, { results: [{ ok: true, others: 0, meta: { channel: 'workingroom' } }], run: (m) => m.startRoom('WORK-AB12') });
+    t(f.log.stops === 0 && f.log.starts.map(x => x.code).join() === 'WORK-AB12', '★ 빈 WORK- 를 서버가 워킹룸으로 열면 옮기지 않는다(적은 접두어 그대로)');
     /* 🎧 스위치 끔(지금) — 옛 판 앱이 만든 같이 듣기 방은 들어온 답의 meta 로 보고 바로 나온다 */
     { const w0 = console.warn; console.warn = () => {};
       f = await flow(src, { results: [{ ok: true, others: 2, meta: { channel: 'workingroom', music: true } }], run: (m) => m.startRoom('WORK-AB12') }); console.warn = w0; }
@@ -302,6 +313,12 @@ globalThis.__rsCheck = (async () => {
   (await randomRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
   const broke = await flowRows(MOD.replace("    if(m && (m[1] + '-') !== want){", "    if(false){"));
   chk(broke.some(([ok]) => !ok), 'mutation test: 빈 방 접두어 옮기기를 빼면 입장 흐름이 빨강');
+  const brokeT = await flowRows(MOD.replace("? PLAY_TO_WORK_MSG : undefined", "? undefined : undefined"));
+  chk(brokeT.some(([ok]) => !ok), 'mutation test: PLAY- → WORK- 안내를 빼면 입장 흐름이 빨강');
+  const brokeT2 = await flowRows(MOD.replace("      await startRoom(want + m[2], (m[1]", "      if(m[1] === 'PLAY') toast(PLAY_TO_WORK_MSG);\n      await startRoom(want + m[2], (m[1]").replace("(movedNotice && !r.others) ? (movedNotice + ': ' + code) : ", ""));
+  chk(brokeT2.some(([ok]) => !ok), 'mutation test: 안내를 들어가기 전에 띄우면(«연결됐어요» 가 덮음) 입장 흐름이 빨강');
+  const brokeT3 = await flowRows(MOD.replace("(m[1] + '-' === ROOM_PREFIX.togetherroom && want === ROOM_PREFIX.workingroom)", "(want === ROOM_PREFIX.workingroom)"));
+  chk(brokeT3.some(([ok]) => !ok), 'mutation test: PLAY- 에서 왔는지 안 보면(옛 COZY- 에도 라이선스 안내) 입장 흐름이 빨강');
   const brokeL = await flowRows(MOD.replace('  if(listen.isBlockedRoom(r.meta)){', '  if(false){'));
   chk(brokeL.some(([ok]) => !ok), '같이 듣기 방 막기를 빼면 — 흐름 판정이 빨강');
   const broke2 = await flowRows(MOD.replace("srOpen = _secretOpenFields(true);", "srOpen = undefined;"));

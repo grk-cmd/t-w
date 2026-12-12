@@ -183,7 +183,7 @@ say('── 4. mutation test — 빨강이 나야 한다');
     ['PRES', '상태 복원을 즉시 실행으로 되돌림', (m) => m.replace('function restoreBootStatus(){', '(function _restoreBootStatus(){').replace('function resetBootStatus(){', '})();\n  function resetBootStatus(){')],
     ['PRES', '자리비움 종류를 PC 칸에 씀', (m) => m.replace('presenceAccountStore.set(AWAY_KIND_KEY', 'localStorage.setItem(AWAY_KIND_KEY')],
     ['HID', '숨긴 사람을 만들 때 읽음', (m) => m.replace("const _reportHiddenUids = new Set();", "const _reportHiddenUids = new Set(); try{ JSON.parse(hiddenAccountStore.get('tw.reportHidden') || '[]').forEach(u=>_reportHiddenUids.add(u)); }catch(_){}")],
-    ['HID', '숨긴 사람 load 가 앞 값을 안 비움', (m) => m.replace('  _reportHiddenUids.clear();\n  try{ const _rh', '  try{ const _rh')],
+    ['HID', '숨긴 사람 load 가 앞 값을 안 비움', (m) => m.replace('  _reportHiddenUids.clear();\n  const raw', '  const raw')],
     ['UST', '커스텀 상태를 PC 칸에서 읽음', (m) => m.replace('statusAccountStore.get(CUSTOM_STATUS_KEY)', 'localStorage.getItem(CUSTOM_STATUS_KEY)')],
     ['ACC', '로그아웃이 상태를 지움', (m) => m.replace("  USER_NAME_KEY,   //", "  USER_NAME_KEY, 'tw.userStatus',   //")],
     ['PL', '고른 목록 번호를 만들 때 읽음', (m) => m.replace('_plCur = 0; _plNowSet = 0;', "_plCur = _plSetIdx(playlistAccountStore.get('tw.playlistCur')); _plNowSet = _plCur;")],

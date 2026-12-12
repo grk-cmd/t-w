@@ -24,6 +24,7 @@ const newCanvas = deps.newCanvas;
 const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 방 나가기
 const savedDesks = deps.savedDesks;   // 읽는 함수
 const toast = deps.toast;
+const notifyError = deps.notifyError;   // (코드, 오류) — TwErrorCodes.notify
 const diagNote = deps.diagNote;   // 진단 기록(tw-mouse-diag.log) 한 줄 — 남의 그림을 못 받은 PC 를 제보 때 가른다
 const POKE_FRESH_MS = 30000;   // 이보다 오래된 알림은 재생하지 않는다
 const POKE_SKEW_MS  = 60000;   // 기기 시계가 서버보다 앞설 때의 여유(음수 나이 허용폭)
@@ -221,6 +222,8 @@ async function _storageFaceUrlOne(uid, st, key, cv){
   if(r && r.ok){ st[ck] = r.url; return r.url; }
   return null;
 }
+/* 올리기가 던지면 한 번 알린다 — 입장 · 캐릭터를 바꿀 때마다 다시 불려서, 다시 올라갈 때까지는 또 띄우지 않는다 */
+let _faceUpFailing = false;
 async function ensureRoomFaceUrls(def){
   try{
     if(!def || !window.firebaseAPI || !firebaseAPI.uploadRoomFace) return def;
@@ -240,7 +243,10 @@ async function ensureRoomFaceUrls(def){
       def._aBlinkUrl = await one('aBlink', def.animalBlink);
     }
     _roomFaceCacheSave(st);
-  }catch(_){}
+    _faceUpFailing = false;
+  }catch(e){
+    if(!_faceUpFailing){ _faceUpFailing = true; notifyError('E-ROOM-12', e); }
+  }
   return def;
 }
 function serializeDefForNetwork(def, opts){

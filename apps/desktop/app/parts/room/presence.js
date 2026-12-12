@@ -75,28 +75,26 @@ const Presence=(()=>{
      «곧 나갑니다» 를 그대로 세워두면 거짓말이 된다. _autoExitCancel 은 재진입에 안전하다. */
   function _clearAutoAwayMarks(){
     _autoAwayApplied = false; _preAutoAwayStatus = null; _autoAwayAt = 0;
-    try{ roomSyncMod._autoExitCancel(); }catch(_){}
+    roomSyncMod._autoExitCancel();
   }
   /* 🩹 #1 — 자동/수동 자리비움 종류를 tw.awayKind 에 남겨 재시작 뒤에도 «자동» 이면 마우스로 풀리게 한다.
      ★ 기록이 없는 'away' 는 자동으로 본다(옛 판본이 남긴 값 — 갇힌 사람을 풀어 주는 쪽).
      ⚠️ 6시간 자동 퇴장 시계(_autoAwayAt)는 부팅 시각부터 다시 센다. */
   const AWAY_KIND_KEY = 'tw.awayKind';
   function _saveAwayKind(kind, pre){
-    try{
-      if(kind) presenceAccountStore.set(AWAY_KIND_KEY, JSON.stringify({ k: kind, pre: pre || null }));
-      else presenceAccountStore.remove(AWAY_KIND_KEY);
-    }catch(_){}
+    if(kind) presenceAccountStore.set(AWAY_KIND_KEY, JSON.stringify({ k: kind, pre: pre || null }));
+    else presenceAccountStore.remove(AWAY_KIND_KEY);
   }
   /* 켤 때 상태 복원 — 만들 때가 아니라 확인 뒤(launcher/user-local.js 의 status 조각)에 계정 칸에서 읽는다. 세션이 끝나면 resetBootStatus 로 비운다. */
   function restoreBootStatus(){
     resetBootStatus();
-    let v = null;
-    try{ v = presenceAccountStore.get('tw.userStatus') || null; }catch(_){}
+    const v = presenceAccountStore.get('tw.userStatus') || null;
     if(!v || !USER_STATUSES[v]) return;
     myUserStatus = v;
     if(v !== 'away') return;
+    const rawKind = presenceAccountStore.get(AWAY_KIND_KEY);
     let rec = null;
-    try{ rec = JSON.parse(presenceAccountStore.get(AWAY_KIND_KEY) || 'null'); }catch(_){}
+    try{ rec = JSON.parse(rawKind || 'null'); }catch(_){}
     if(rec && rec.k === 'manual') return;   // 손으로 고른 자리비움 — 그대로 둔다
     _autoAwayApplied = true;
     _preAutoAwayStatus = (rec && rec.pre && USER_STATUSES[rec.pre] && rec.pre !== 'away') ? rec.pre : null;
@@ -157,7 +155,7 @@ const Presence=(()=>{
         _autoAwayApplied = false;
         _preAutoAwayStatus = null;
         _autoAwayAt = 0;
-        try{ roomSyncMod._autoExitCancel(); }catch(_){}   // 🚪 돌아왔으니 «곧 나갑니다» 안내도 거둔다
+        roomSyncMod._autoExitCancel();   // 🚪 돌아왔으니 «곧 나갑니다» 안내도 거둔다
       }
     }
     /* 🚪 [건의 2026-09-12] 자리비움이 6시간에 1분 남았으면 안내창을 띄운다.

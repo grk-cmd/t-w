@@ -121,6 +121,9 @@ app/parts/myhome/mallang.js:REST_MAX | c | 앱 안 화면 · 메모리 상한 �
 app/parts/myhome/mallang.js:WALL_CLIMB_MAXF | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/myhome/mallang.js:WALL_CLIMB_HUG | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/myhome/mallang.js:MSG_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/myhome/mallang.js:STEP_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/myhome/mallang.js:STEP_SLACK_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/myhome/mallang.js:PAUSE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/myhome/myhome-desktop.js:MHD_X0 | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/myhome/myhome-desktop.js:MHD_Y0 | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/myhome/myhome-edit.js:MAXW | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
@@ -128,6 +131,7 @@ app/parts/myhome/myhome-preset.js:MAX | c | 앱 안 화면 · 메모리 상한 �
 app/parts/myhome/myhome-preset.js:NAME_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/myhome/myhome-sticker-layout.js:STICKER_MAX | b | 이전 대상 #1285 · 제안 키 `myhome.limits` · 스티커 5(서버 Sticker.MAX 사본)
 app/parts/myhome/myhome-sticker-rules.js:LINK_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/myhome/schedule-span.js:DAY_MS | c | 단위 환산 불변값
 app/parts/myhome/scheduler.js:DDAY_CARD_IMG_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/myhome/seat-friend-req.js:FRIEND_REQ_ARM_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/realtime/rt-hub.js:START_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
@@ -303,7 +307,6 @@ app/parts/status/bgm-diag.js:NO_REPLY_MS | c | 앱 안 동작 타이밍(대기 �
 app/parts/status/noise.js:NZ_MAX_LAYERS | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/status/noise.js:NZ_TICK_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/status/noise.js:NZ_SUSPEND_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/status/playlist-like.js:RETRY_MAX | c | 앱 안 요청 다시 보내기 횟수(서버 부하 정책 아님 · 사용자 규칙 아님)
 app/parts/status/playlist.js:PL_MAX | b | 이전 대상 #1285 · 제안 키 `playlist.tracksMax` · 세트마다 곡 20(서버 사본)
 app/parts/status/playlist.js:PL_SETS | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/status/playlist.js:PL_BIO_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)

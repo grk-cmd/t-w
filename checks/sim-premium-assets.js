@@ -57,7 +57,8 @@ rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); chk(ok
 say('── 2-2. 저장 파츠 — 카탈로그 몫은 서버가 원본 · 코드로 추가한 몫만 계정 칸(loadLocal · resetLocal · persist)');
 function behave(mod){
   const cells = {}; let open = true; const toasts = [];
-  const accountStore = { get: (k) => (open && k in cells) ? cells[k] : null, set: (k, v) => { if(!open) return false; cells[k] = String(v); return true; } };
+  const accountStore = { get: (k) => (open && k in cells) ? cells[k] : null, set: (k, v) => { if(!open){ toasts.push('E-SYS-10'); return false; } cells[k] = String(v); return true; } };
+  accountStore.setQuiet = (k, v) => { if(!open) return false; cells[k] = String(v); return true; };   // 실제 계정 칸처럼 set 은 실패를 E-SYS-10 으로 알리고 setQuiet 은 안 알린다
   const m = build(mod, { accountStore, notifyError: (x) => toasts.push(x), toast: () => {} });
   const r = {};
   m.setSavedParts([{ id: 'P-cat', fromCatalog: true, glbUrl: 'u', cat: 'hat', name: '카탈로그' }]);   // 구독이 확인보다 먼저 왔다
@@ -69,7 +70,7 @@ function behave(mod){
   m.resetLocal();
   r.reset = m.savedParts().map(p => p.id).join() === 'P-cat';
   open = false; m.persistSavedParts();
-  r.closedLoud = toasts.length === 1;
+  r.closedLoud = toasts.join() === 'E-CHAR-24';   // 자기 번호 하나만 — set 을 쓰면 E-SYS-10 이 겹친다
   open = true; cells['tw.savedParts'] = '{깨짐';
   try{ m.loadLocal(); r.corruptThrows = false; }catch(_){ r.corruptThrows = true; }   // 깨진 칸은 던진다 — 빈 목록으로 숨기지 않는다
   return r;
@@ -87,6 +88,8 @@ function behave(mod){
   chk(b2 && !b2.load, 'mutation test — 옛 칸의 카탈로그 사본까지 읽으면 빨강');
   const b3 = br("JSON.stringify(savedParts.filter(p=>!p.fromCatalog))", "JSON.stringify(savedParts)");
   chk(b3 && !b3.persist, 'mutation test — 카탈로그 몫까지 계정 칸에 쓰면 빨강');
+  const b5 = br("accountStore.setQuiet(SAVED_PARTS_KEY,", "accountStore.set(SAVED_PARTS_KEY,");
+  chk(b5 && !b5.closedLoud, 'mutation test — 파츠를 set 으로 쓰면(E-SYS-10 이 겹침) 빨강');
 }
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [

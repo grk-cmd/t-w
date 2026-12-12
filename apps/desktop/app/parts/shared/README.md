@@ -234,11 +234,19 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - 검사: `sim-win-bgm.js`
 
 ## `device-toggle.js` — 이 PC 의 켜고 끄는 화면 설정 하나
-- **책임**: 설정 › 디스플레이의 켜짐 · 꺼짐 한 칸을 들고 저장한다(기본 켜짐 · `'0'` 이면 꺼짐). 지금 쓰는 곳: «남의 자리비움 그림»(`tw.awayPicOthers`).
+- **책임**: 설정 › 디스플레이의 켜짐 · 꺼짐 한 칸을 들고 저장한다(기본 켜짐 · `'0'` 이면 꺼짐). 지금 쓰는 곳: «남의 자리비움 그림»(`tw.awayPicOthers`) · «마이홈 스티커»(`tw.mhStickerLayer`) · «마이홈 말랑이»(`tw.mhMallangLayer`).
 - **만드는 법**: app.js 가 설정 창보다 먼저 `TwDeviceToggle.createDeviceToggle({ storage: localStorage, key: 'tw.…' })` → 설정 창과 그 설정을 읽는 기능 모듈에 값으로 넘긴다.
 - **내놓는 것**: `on()` · `set(v)`(저장 + 알림) · `onChange(fn)`(바뀔 때만 · 돌려주는 함수로 뗀다).
 - **함정**: 설정 창이 기능 모듈의 값을 읽게 하면 «설정 창 → 기능 모듈» 순환이 된다(`sim-dep-cycles`) — 그래서 값은 여기 두고 둘 다 이것을 읽는다. 키는 `tw.` 로 시작해야 하고(아니면 만들 때 던진다) 기기 칸 목록(`account-store.js`)에도 넣는다.
 - 검사: `sim-device-toggle.js`
+
+## `chip-side.js` — 📍 캐릭터 메뉴 버튼 자리
+- 책임: 실행 화면 캐릭터의 메뉴 버튼 묶음(`#myStatusChip`)을 이름표 아래(가로)에 둘지 몸 오른쪽(세로)에 둘지 정하는 규칙과, 이 PC 에서 고른 값(`tw.chipSide` — `auto` 처음 값 · `under` · `right`).
+- `auto`: 이름표 아래에 놓으면 창 아래 끝(작업표시줄 위)을 넘을 때만 오른쪽. 돌아올 때는 `HYST` 만큼 여유가 더 있어야 한다(경계에서 깜빡이지 않게).
+- 오른쪽 자리(`placeSide`): 몸 오른쪽에 붙이고 화면 오른쪽 끝을 넘으면 몸 왼쪽으로 넘긴다. 세로는 캐릭터 클릭 원 가운데.
+- deps: `storage`. 내놓는 것: `mode()` · `set(m)`(모르는 값은 던짐 · 상태칩은 프레임마다 `mode()` 를 읽어 알림이 없다) · `wantRight` · `placeSide` · `EDGE`.
+- 쓰는 곳: 상태칩 배치(`status/status-chip.js` `updateMyStatusChipPosition`) · ⚙ 설정 › 화면 표시 «메뉴 버튼 자리»(`launcher/settings-panel.js`). 설정 창 → 상태칩 순환이 안 생기게 shared 에 둔다.
+- 검사: `sim-chip-side.js`
 
 ## json-store.js — 💾 localStorage JSON 칸 읽기 · 쓰기 한 곳
 
@@ -452,7 +460,7 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - **토큰**: `TwApi.authed` 의 토큰은 firebase-init.js 가 `TwApi.bindToken(_getIdToken)` 로 잇는다. 로그인 읽기는 토큰을 요청당 한 번만 받고(시간 제한과 겨룸 — 멈춰도 `TIMEOUT`) 그 토큰으로 보낸다. 401 `AUTH_REQUIRED` 면 새 토큰으로 한 번만 다시 — `USER_CODE_NOT_BOUND`(가입 전)는 다시 안 한다.
 - **길 없는 404 = 앱 버그**: 서버에 그 길 자체가 없는 404(`NOT_FOUND` · `DATA_ROUTE_NOT_FOUND` · code 없음)는 kind `noRoute` 다. 쉬기(30초 BACKOFF)에 넣지 않는다 — 같은 통로의 `GET /v2/config`(점검 판정)가 막히지 않게. 그 요청만 실패하고 `console.error` 가 남으며 `api-errors.js` 가 E-NET-09 로 알린다. 자원이 없다는 404(`USER_NOT_FOUND` 등)는 그대로 `request`. 앱이 부르는 길이 서버에 있는지는 `checks/sim-api-routes.js` 가 본다.
 - **멈춤 gate(로그인 통로만)**: `TwApi.authed` 는 서버가 답을 못 하면(5xx · 시간 초과 · 네트워크 · notReady · 봉투 아님) 다음 요청을 바로 보내지 않고 `GATE_MS`(1 · 2 · 4 · 8초 · 실제는 [base/2, base] 로 흩음(jitter) · 동시 실패는 한 번으로 셈)를 기다렸다 보낸다. 성공하면 풀린다. 429 + `Retry-After` 면 그 요청(method + path)만 그때까지 보내지 않고 곧장 429(`retryAfterMs` = 남은 시간 · 상한 `RETRY_AFTER_MAX_MS`)로 끝낸다 — 서버 요청 제한은 endpoint(method + path)마다라 다른 endpoint 는 막지 않는다. Retry-After 없는 429 는 1 · 2 · 4 · 8초 멈춤. 다시 묻는 쪽(로그인 흐름 `retryNow` · 기기 등록 등)은 따로 흩지 않는다(이 한 곳). 공용 읽기 `TwApi.client` 는 gate 없이 그대로 30초 쉬기. 남은 시간은 `gateLeftMs()`. 계정을 놓을 때 `forgetSession()` 이 멈춤 · 429 막힘도 비운다.
-- **닿는가(health)**: 서버가 답하지 못한 실패(네트워크 · 시간 초과 · 봉투가 아닌 응답 — 앞단 Caddy 502/503 페이지)는 `health.down()`, 성공은 `health.ok()` 로 알린다. 4xx · notReady · 기억 없는 304 · **우리 API 가 봉투로 답한 5xx**(`err.answered`)는 알리지 않는다 — 서버는 답했고 그 기능의 실패일 뿐이다. 봉투 5xx 를 세면 그 endpoint 만 계속 500 일 때 «확인 성공 → 복귀 → 다시 받기 → 500» 으로 10초마다 끝없이 돈다(검증 실측 30분 182번). 앱 한 벌은 두 통로가 `TwApi.health`(아래 `api-health.js`) 하나를 쓰고, 확인 요청은 `PROBE_PATH`(`GET /v2/config` — 이미 있는 공개 설정 읽기 · 새 endpoint 없음)를 로그인 통로로 보낸다. 계정을 놓으면(`forgetSession`) `health.reset()`.
+- **닿는가(health)**: 서버가 답하지 못한 실패(네트워크 · 시간 초과 · 봉투가 아닌 응답 — 앞단 Caddy 502/503 페이지)는 `health.down()`, 성공은 `health.ok()` 로 알린다. 4xx · notReady · 기억 없는 304 · **우리 API 가 봉투로 답한 5xx**(`err.answered`)는 알리지 않는다 — 서버는 답했고 그 기능의 실패일 뿐이다. 봉투 5xx 를 세면 그 endpoint 만 계속 500 일 때 «확인 성공 → 복귀 → 다시 받기 → 500» 으로 10초마다 끝없이 돈다(검증 실측 30분 182번). 앱 한 벌은 두 통로가 `TwApi.health`(아래 `api-health.js`) 하나를 쓰고, 확인(`probeOf`)은 로그인 통로로 토큰 받기(`checkToken` — 로그인 안 함이면 그냥 지나감)를 먼저 하고, 되면 `PROBE_PATH`(`GET /v2/config` — 이미 있는 공개 설정 읽기 · 새 endpoint 없음)를 보낸다. 토큰 갱신 실패도 «닿지 않음» 이라, 토큰만 막혔는데 공개 읽기로 «복귀» 하면 같은 모양으로 끝없이 돈다. 계정을 놓으면(`forgetSession`) `health.reset()`.
 - **함정**: 쓰기는 다시 보내지 않는다(통로가 알아서 재시도하지 않음) — 다시 보낼 일은 부르는 쪽이 같은 `requestId`(request-id.js)로. 읽기 시간 제한(`TIMEOUT_MS`)은 짧다 — 본문이 큰 읽기는 `timeoutMs` 를 넘긴다. 실패해도 다른 길로 넘어가지 않는다(부르는 쪽이 오류 번호로 드러낸다).
 - 검사: `checks/sim-api-client.js`.
 
@@ -464,7 +472,7 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 | 상태 | 하는 일 | 진단 줄 |
 |---|---|---|
 | 닿음 | 타이머 없음 · 성공은 아무것도 안 함 | — |
-| 닿지 않음이 됨(`down()` 첫 번 — 네트워크 · 시간 초과 · 봉투 아닌 응답만 · 봉투 5xx 는 아님) | 확인 타이머 하나(여러 기능이 실패해도 하나) | `[api] 닿지 않음` |
+| 닿지 않음이 됨(`down()` 첫 번 — 네트워크 · 시간 초과 · 봉투 아닌 응답 · 로그인 토큰 받기가 던지거나 멈춤(`TOKEN_UNREACHABLE` · `TIMEOUT` — 토큰 null 인 로그인 안 함은 아님)만 · 봉투 5xx 는 아님) | 확인 타이머 하나(여러 기능이 실패해도 하나) | `[api] 닿지 않음` |
 | 확인 n번째 | 간격 10초 · 30초 · 1분 · 2분 · 5분, 그 뒤 5분마다(상한 5분 · `DELAYS`) | `[api] 확인 n번째 · 간격 N초` |
 | 아무 요청 하나 성공(`ok()`) | 타이머 멈춤 · `onRecover` 구독자를 한 번씩 · 다음 닿지 않음은 간격을 처음부터 | `[api] 복귀` |
 | 계정을 놓음(`reset()`) | 타이머 멈춤 · 닿지 않음을 잊음(구독자는 남음) | — |
@@ -478,12 +486,14 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 
 - **책임**: 서버 값 하나의 받기 상태 `idle` · `loading` · `ready` · `failed` 와 그 값. CLAUDE.md «모르는 값을 그럴듯한 값으로 바꾸지 않는다» 를 코드로 지키는 자리다 — `value()` 는 `ready` 일 때만 값을, 그 밖엔 `null` 을 준다(기본값 · 옛 값을 돌려주지 않는다 — B-1128-2 의 «받기 전 레벨 1» 이 그 반대였다).
 - **만드는 법**: `TwLoadState.createLoadState({ fetch, onValue?, onChange?, health?, notifyOnce?, notifyRetry?, note? })` — DOM · 타이머 없음. 기능 모듈은 app.js 에서 `createLoadState` 를 deps 로 받는다.
-- **내놓는 것**: `state()` · `value()` · `load(why?)`(겹치면 같은 약속) · `retry()`(사용자 [다시 시도] — ready · loading 이면 요청 0) · `refresh()`(받은 뒤 한 번 더 — ready 일 때만 · 겹치면 하나 · 실패하면 failed · 번호 없음) · `reset()`(세션 끝 — 늦은 답 버림).
-- **다시 받기**: 못 받은 상태(`failed`)일 때만 `health.onRecover`(위 `api-health.js`) 에 한 번 다시 받는다(진단 «복귀로 다시 받음»). 한 번은 **실패 한 묶음에 한 번** — 복귀로 다시 받다 또 실패하면 다음 복귀엔 다시 받지 않고, [다시 시도] · 조용한 받기(`load`) · `refresh` 의 실패나 `reset` 뒤에만 다시 연다(그 endpoint 만 계속 실패하는데 다른 요청이 성공해 복귀가 이어지면 끝없이 돌기 때문 · 검사 `sim-api-recover.js` 가 세 모듈을 이어 30분 요청 수를 센다). 이 틀은 타이머를 두지 않는다. 복귀 구독은 처음 `load` 때 한 번 건다(만들 때 요청 · 구독 0).
+- **내놓는 것**: `state()` · `value()` · `stale()` · `load(why?)`(겹치면 같은 약속) · `retry()`(사용자 [다시 시도] — loading · stale 아닌 ready 면 요청 0) · `refresh(why?)`(받은 뒤 한 번 더 — ready 일 때만 · 겹치면 하나 · 번호 없음) · `reset()`(세션 끝 — 늦은 답 버림).
+- **상태**: `idle`(받기 전) · `loading`(받는 중) · `ready`(받음) · `failed`(못 받음 — 받은 값이 없다 · `value()` null). 그리고 `ready` 위에 깃발 하나 **`stale()`** — 받은 뒤 새로 받기(`refresh`)가 실패했다. 이때 **상태는 `ready` · 값은 그 앞에 받은 서버 값 그대로**다(방금까지 서버가 준 값은 «모름» 이 아니다 — CLAUDE.md). 쓰는 쪽은 그 값을 계속 보여 주고, 그 값으로 새로 잠그거나 지우는 판단은 하지 않는다(이미 열린 것을 실패 때문에 잠그지도 않는다). 예전엔 새로 받기 한 번 실패로 `failed` · 값 null 이 되어, 절전에서 깬 직후 새 날 받기가 실패하면 레벨 표시가 숨고 레벨 기능이 잠겼다(B-1202-2 · B-1203-3). `stale` 은 새로 받기 · `load` · `reset` 이 성공 · 시작되면 풀린다. 진단 «새로 못 받음(why) code= name= · 앞 값 유지».
+- **다시 받기**: 못 받은 상태(`failed`)이거나 `stale` 일 때만 `health.onRecover`(위 `api-health.js`) 에 한 번 다시 받는다(진단 «복귀로 다시 받음» — `failed` 는 `load`, `stale` 은 값을 숨기지 않게 `refresh('recover')` · «복귀로 새로 받음»). 서버가 봉투로 5xx 를 주는 것은 «닿지 않음» 이 아니라 복귀 알림이 생기지 않는다 — `stale` 은 다음 새 날 받기 · 사용자가 창을 열 때(`retry` → `refresh('user')`, 번호 없음) 다시 받는다. 한 번은 **실패 한 묶음에 한 번** — 복귀로 다시 받다 또 실패하면 다음 복귀엔 다시 받지 않고, [다시 시도] · 조용한 받기(`load`) · `refresh` 의 실패나 `reset` 뒤에만 다시 연다(그 endpoint 만 계속 실패하는데 다른 요청이 성공해 복귀가 이어지면 끝없이 돌기 때문 · 검사 `sim-api-recover.js` 가 세 모듈을 이어 30분 요청 수를 센다). 이 틀은 타이머를 두지 않는다. 복귀 구독은 처음 `load` 때 한 번 건다(만들 때 요청 · 구독 0).
+- **복귀 다시 받기 규칙 한 벌**: `TwLoadState.createRecoverOnce({ health, canRecover, reload })` → `bind()` · `failed(why)`(`'recover'` 면 열지 않는다) · `clear()`. 위 «실패 한 묶음에 한 번» 은 이 부품 한 곳에만 있다 — 이 틀도, 받기 상태 모양이 달라(받은 뒤 다시 받아도 `ready` · `locked` · 번호는 서랍을 열 때만) 이 틀을 그대로 쓰지 않는 👑 달성표(`focus/chal-store.js`)와 ⚙️ 원격 설정(`remote-config.js` — 받은 적이 없을 때만 · `start` 의 deps 로 받는다)도 이것을 쓴다.
 - **알림**: `notifyOnce(err)` — reset 뒤 처음 «번호를 띄울» 실패 한 번(`refresh` 실패는 번호 없이 세지 않는다 — 그래서 받은 뒤 새로 받기가 실패하고 그 다음 조용한 받기가 실패하면 그때 한 번 뜬다: 값을 모르게 된 첫 알림이라 뜻한 것). 그 뒤 조용한 실패(복귀 다시 받기 등)는 진단만, 사용자 [다시 시도] 실패만 `notifyRetry(err)`.
 - **진단**(note — 부르는 쪽이 머리를 붙인다): 받기 시작(why) · 받음(why) · 못 받음(why) code= name= · 복귀로 다시 받음 · 새로 받음 · 새로 못 받음. 오류 글 · 값은 적지 않는다.
-- **지금 쓰는 곳**: 포커스 진척(`focus/focus-progress.js`) 하나. 가챠 · 친구 · 프리미엄 · 원격 설정은 뒤 PR 에서 옮긴다.
-- 검사: `checks/sim-load-state.js`(실제로 돌림 · 경계값 · mutation test).
+- **지금 쓰는 곳**: 포커스 진척(`focus/focus-progress.js`) 하나(`createRecoverOnce` 만은 달성표 · 원격 설정도). 가챠 · 친구 · 프리미엄 · 원격 설정의 받기 틀 전체(`createLoadState`)는 뒤 PR 에서 옮긴다.
+- 검사: `checks/sim-load-state.js`(실제로 돌림 · 경계값 · mutation test) · `sim-api-recover.js`(진척 · 달성표를 api-client · api-health 와 이어 30분 요청 수).
 
 ## `api-errors.js` — 🧭 서버 오류 봉투 → 할 일 · 오류 번호
 
@@ -495,7 +505,7 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 
 ## `remote-config.js` — ⚙️ 원격 설정(`GET /v2/config` 하나)
 
-- **책임**: 운영 값(방 상한 · 정원 · 방 연결 시간 · 앱 · 방 최소 버전 · 금칙어 · 초대 게이트 · 제보 · 박수 · 선물 하루 상한)을 서버 `GET /v2/config` 한 곳에서 받아 칸마다 씻어 둔다. 못 받으면 이 PC 저장값(2판) → 기본값. Firebase config 칸은 읽지 않는다. 저장값도 없으면 칸마다 다르다(CLAUDE.md «모르는 값을 그럴듯한 값으로 바꾸지 않는다»): 서버가 판정하는 값(방 상한 `roomLimits` · 정원 `roomMaxPeople` · 제보 · 박수 · 선물 하루 상한)은 `null`(«모름» — 쓰는 쪽은 숫자를 적지 않고 그 값으로 막거나 자르지 않는다), 앱 쪽만 다루는 값 · 설계된 게이트(초대 게이트 `true` · 최소 버전 `null` · 방 연결 시간 · 금칙어 `[]` · 제보 안내 빈 글)는 기본값 그대로. 까닭은 파일 머리말 [모름]. `start` 에 `health`(TwApi.health)를 넘기면 이번 실행에 받은 적이 없을 때 API 복귀 알림에 한 번 다시 묻는다.
+- **책임**: 운영 값(방 상한 · 정원 · 방 연결 시간 · 앱 · 방 최소 버전 · 금칙어 · 초대 게이트 · 제보 · 박수 · 선물 하루 상한)을 서버 `GET /v2/config` 한 곳에서 받아 칸마다 씻어 둔다. 못 받으면 이 PC 저장값(2판) → 기본값. Firebase config 칸은 읽지 않는다. 저장값도 없으면 칸마다 다르다(CLAUDE.md «모르는 값을 그럴듯한 값으로 바꾸지 않는다»): 서버가 판정하는 값(방 상한 `roomLimits` · 정원 `roomMaxPeople` · 제보 · 박수 · 선물 하루 상한)은 `null`(«모름» — 쓰는 쪽은 숫자를 적지 않고 그 값으로 막거나 자르지 않는다), 앱 쪽만 다루는 값 · 설계된 게이트(초대 게이트 `true` · 최소 버전 `null` · 방 연결 시간 · 금칙어 `[]` · 제보 안내 빈 글)는 기본값 그대로. 까닭은 파일 머리말 [모름]. `start` 에 `health`(TwApi.health)와 `createRecoverOnce`(TwLoadState — 실패 한 묶음에 한 번 규칙 한 벌 · health 만 주면 던진다)를 넘기면 이번 실행에 받은 적이 없을 때 API 복귀 알림에 한 번 다시 묻는다.
 - **쓰는 법**: `TwRemoteConfig.store` — `maxPeople()` · `roomLimitOf(채널)` · `inviteGate()` · `roomServerTiming()` · `minAppVer()` · `minRoomVer()` · `bugDailyMax()` · `bannedWords()` · `clapDailyMax()` · `giftDailySendMax()` · `onChange(fn)` · `ready(_, ms)` · `refresh({ maxAgeMs })`.
 - **다시 읽기**: 5분마다 · 창이 다시 보일 때(1분 넘었으면) · realtime 알림 `config`(rt-hub.js — 서버가 바꿨다 · 오래 끊겼다 붙음). 같은 값이면 API 통로가 ETag 304 로 받는다.
 - **얇은 자리**: `existingSignup()` 은 0.13 설정에 칸이 없어 옛 기본값(켜짐)만 돌려준다 — 계정 묶음이 가입 흐름을 서버로 옮기며 걷는다.
@@ -515,11 +525,12 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 ## `account-store.js` — 🗂️ 계정별 로컬 칸(`tw.u.<계정코드>.<이름>`)
 
 - **책임**: 이 PC 에 남기는 값 중 «그 계정의 것» 을 계정별 칸에 둔다. 같은 PC 에서 계정을 바꾸면 다른 칸이 열릴 뿐이라 계정 전환 때 지우기 · 넘기기 판단이 없다(#582). 계정 데이터 자체는 0.13 부터 서버가 원본 — 여기는 PC 에 남는 값(미러 · 오늘치 · 마크 · 취향 · 캐시)만.
-- **만드는 법**: `const accountStoreMod = TwAccountStore.createAccountStore({ storage: localStorage, getAccountCode: getMyUserId, isWriteLocked: ()=>acctStateMod._acctDetached() });` (app.js `getMyUserId` 바로 뒤). 계정 코드는 **부를 때마다** `getAccountCode()` 로 읽는다 — 값으로 받으면 계정이 바뀐 뒤에도 옛 칸을 쓴다. 쓰는 모듈은 deps 로 받는다(`focusTotalStore` · `focusLevelStore`), 마이홈 바탕화면(`myhome-desktop.js`)은 app.js 의 전역 이름 `accountStoreMod` 를 `advStore` 로 받는다.
-- **내놓는 것**: `get(key)`(글자 또는 null) · `set(key, value)`(true / false) · `remove(key)`(true / false) · `open(code)` · `close()` · `migrateLegacy(code)` · `asStorage()`(Storage 모양 — 닫혀 있으면 읽기 null · 쓰기는 `AccountStoreRefused` 를 던진다. 저장소를 값으로 받는 모듈용) · 표 상수 `DEVICE_KEYS` · `ACCOUNT_KEYS` · `ACCOUNT_KEY_PREFIXES` · `MOVED_KEYS` · `MOVED_KEY_PREFIXES` · `isAccountKey`.
+- **만드는 법**: `const accountStoreMod = TwAccountStore.createAccountStore({ storage: localStorage, getAccountCode: getMyUserId, isWriteLocked: ()=>acctStateMod._acctDetached(), notifyError: (...a)=>TwErrorCodes.notify(...a) });` (app.js `getMyUserId` 바로 뒤). 계정 코드는 **부를 때마다** `getAccountCode()` 로 읽는다 — 값으로 받으면 계정이 바뀐 뒤에도 옛 칸을 쓴다. 쓰는 모듈은 deps 로 받는다(`focusTotalStore` · `focusLevelStore`), 마이홈 바탕화면(`myhome-desktop.js`)은 app.js 의 전역 이름 `accountStoreMod` 를 `advStore` 로 받는다.
+- **내놓는 것**: `get(key)`(글자 또는 null) · `set(key, value)`(true / false) · `remove(key)`(true / false) · `setQuiet(key, value)`(set 과 같되 실패를 알리지 않음 — 아래 «쓰기 실패») · `open(code)` · `close()` · `migrateLegacy(code)` · `asStorage(opts)`(Storage 모양 — 닫혀 있으면 읽기 null · 쓰기는 `AccountStoreRefused` 를 던진다. 저장소를 값으로 받는 모듈용 · `{ quiet: true }` 면 실패를 알리지 않음) · 표 상수 `DEVICE_KEYS` · `ACCOUNT_KEYS` · `ACCOUNT_KEY_PREFIXES` · `MOVED_KEYS` · `MOVED_KEY_PREFIXES` · `isAccountKey`.
 - **로그인 전(코드 없음 · 모양 밖)**: 읽기 null · 쓰기 false · 지우기 false. PC 공용 칸으로 돌려 쓰면 그게 섞임의 뿌리다. 쓰는 쪽은 false 를 «저장 안 됨» 으로 본다(로그인 전엔 남길 계정 값이 없다).
 - **계정을 놓은 틈**: 로그아웃(wipe)이 `_acctDetached` 를 세운 뒤 재시작 전까지 `set` · `remove` 는 거절된다(코드가 바뀐 뒤에도 앱이 도는 동안 다른 계정 칸을 덮지 못하게 — 판단은 `isWriteLocked` 한 곳). 읽기는 된다. 틈을 통과하는 쓰기 길은 없다 — 0.13 은 로그인해야 쓰므로 «로그인 전 몫을 계정 칸으로 넘기기» 가 없다(옛 PC 칸의 값은 `migrateLegacy` 가 한 번만 옮긴다).
 - **기기 공용 키 · 모르는 키는 던진다** — 잘못 쓴 코드를 조용히 넘기지 않는다.
+- **쓰기 실패**: PC 쓰기(`setItem` · `removeItem`)가 던지면(저장 공간이 참 등) 여기서 `E-SYS-10` 을 한 번 알린다 — 이어지는 실패는 다시 써질 때까지 한 번. 닫힘 · 놓은 틈의 거절은 알리지 않는다. 부르는 쪽은 `set` 을 `try` 로 감싸지 않고 다시 알리지도 않는다. 실패를 자기 문구 · 번호로 알리는 쪽(배너 그림 · 저장한 책상 · 아이템 · 파츠 E-CHAR-24 · JSON 칸 프리셋 E-CHAR-01 · 04)만 `setQuiet` · `asStorage({ quiet: true })` 로 쓴다 — 알림이 두 번 뜨지 않게.
 - **`migrateLegacy(code)`**: 이미 깔린 사용자가 0.13 첫 실행 때 PC 칸 값을 그때 로그인한 계정 칸으로 한 번 옮긴다. `MOVED_KEYS` 와 `MOVED_KEY_PREFIXES`(PC 칸을 훑어 접두가 맞는 이름마다 — 한 이름이라도 못 옮기면 그 접두는 «처리함» 에 안 올려 다음에 남은 것만 다시) 만 옮기고(아직 옛 칸을 읽는 키를 옮기면 값이 사라진다) · 계정 칸에 값이 있으면 덮지 않고 · 처리한 키는 PC 칸에서 지우며 · `tw.accountStoreMigrated` 에 처리한 이름을 남겨 두 번 돌지 않는다. 쓰기에 실패한 키는 옛 칸을 지우지 않고 다음에 다시. **부르는 곳 둘**: ① `launcher/app-boot.js begin` — 계정 확인을 통과한 뒤 서버가 확인한 코드로, `open` 직전에 한 번(열기 전에는 칸이 닫혀 있어 먼저 쓴 값이 옮기기를 «kept» 로 막지 못한다 · 계정 칸을 읽는 모듈은 이 뒤 시작에서 읽는다). ② account.js `_detachAccountLocal` — 로그아웃 올리기 · 검문 앞(①에서 못 옮긴 것만 일이 있다 · 두 번째부터는 아무 일도 안 함). 로그인 전 몫을 계정으로 합치는 길은 없다.
 - **새 키를 옮길 때**: 그 묶음이 ① 모듈이 `accountStore.get/set` 만 쓰게 ② `MOVED_KEYS` 에 이름 더하기 ③ 아래 표 «옮김» 으로 ④ `account.js` `ACCOUNT_LOCAL_KEYS` 에서 빼기(계정 칸은 지우지 않는다). ⑤ 그 키를 읽고 쓰는 모듈은 시작 전 입구에서 끝낸다(읽기 · 쓰기 · 서버 요청 없이) — 시작 함수는 `launcher/app-boot.js` STEPS 에 칸이 있어야 한다(만들 때 읽지 않는다). deps 이름은 모듈마다 달리(`xxxStore`) — joinRenderer 가 한 범위로 합치므로 `accountStore` 같은 같은 이름이 둘이면 겹친다.
 - **함정**: 계정 코드를 정하는 값(`tw.myUserId` 등)은 여기 못 둔다(닭과 달걀). 계정 칸은 로그아웃해도 지우지 않는다 — 같은 계정으로 돌아오면 이어진다. `tw.accountStoreMigrated` 후에 `MOVED_KEYS` 에 키가 늘면 그 키만 새로 옮긴다(그 사이 다른 계정이 먼저 로그인했다면 그 계정이 받는다).
@@ -530,7 +541,7 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 
 | 갈래 | 키 | 비고 |
 |---|---|---|
-| (a) 기기 공용 | `tw.deviceId` · `apiBaseUrl` · `realtimeUrl` · `remoteConfig` · `glReloads` · `renderQuality` · `dotRender` · `figureMode` · `officeMode` · `deskPan` · `focusCharScale` · `chipHorz` · `chipCollapsed` · `nameplate` · `nameplateSize` · `theme` · `accent` · `mockRoom` · `updateNoticeDismissedTs` · `chatFontSize` · `chatOpacity` · `chatSfx` · `chatSfxId` · `listenMute` · `listenVol` · `noise.*` · `pkBgmMuted` · `xmasBgmMuted` · `gapSolo` · `gapMulti` · `roomSeatMode` · `focusLogMini` · `annivAreaH` · `adBanner` · `thumbSigs` · `playlistVol/Mini/Loop*/Pos` · `demojiSfx` · `firstRun013`(값이 계정 코드) · `legacyCloset013`(값이 계정 코드 — 옛 캐릭터를 이 PC 에서 올린 표시) · `me`(서버 확인 답 사본) · `glRelaunchAt` · `accountStoreMigrated` · `leftNotice`(로그아웃 · 탈퇴 뒤 다시 켠 로그인 화면이 한 번 보일 안내의 까닭 — 읽으면 지운다) · `tw_chat_win_pos` · `bellWinPos` · `gachaWinPos` · `wdPreviewPos` · `ideskInvPos` · `wdWinPos` · `statusBubble` · `uiFont` · `mhStickerLayer` · `awayPicOthers` · `wdPicHelpOpen` | 이 PC 의 성질(창 자리 · 화질 · 소리 · 모양 취향). 계정을 바꿔도 그대로 |
+| (a) 기기 공용 | `tw.deviceId` · `apiBaseUrl` · `realtimeUrl` · `remoteConfig` · `glReloads` · `renderQuality` · `dotRender` · `figureMode` · `officeMode` · `deskPan` · `focusCharScale` · `chipHorz` · `chipCollapsed` · `nameplate` · `nameplateSize` · `theme` · `accent` · `mockRoom` · `updateNoticeDismissedTs` · `chatFontSize` · `chatOpacity` · `chatSfx` · `chatSfxId` · `listenMute` · `listenVol` · `noise.*` · `pkBgmMuted` · `xmasBgmMuted` · `gapSolo` · `gapMulti` · `roomSeatMode` · `focusLogMini` · `annivAreaH` · `adBanner` · `thumbSigs` · `playlistVol/Mini/Loop*/Pos` · `demojiSfx` · `firstRun013`(값이 계정 코드) · `legacyCloset013`(값이 계정 코드 — 옛 캐릭터를 이 PC 에서 올린 표시) · `me`(서버 확인 답 사본) · `glRelaunchAt` · `accountStoreMigrated` · `leftNotice`(로그아웃 · 탈퇴 뒤 다시 켠 로그인 화면이 한 번 보일 안내의 까닭 — 읽으면 지운다) · `tw_chat_win_pos` · `bellWinPos` · `gachaWinPos` · `wdPreviewPos` · `ideskInvPos` · `wdWinPos` · `statusBubble` · `uiFont` · `mhStickerLayer` · `awayPicOthers` · `wdPicHelpOpen` · `chipSide` | 이 PC 의 성질(창 자리 · 화질 · 소리 · 모양 취향). 계정을 바꿔도 그대로 |
 | (a') 신원 · 로그인 | `tw.myUserId` · `loginEmail` · `loginAuthUid` · `myFriendCode` · `myFriendCodePrev` · `myPrevUserIds` · `invitePassed` · `inviteToken` · `signupPending` · `licenseKey` · `licenseOptOut` · `licenseFullNoticed` · `licenseReqId` | 계정 코드를 정하는 쪽이라 계정 칸에 둘 수 없다. 0.13 에서 서버 로그인 토큰으로 대체될 것은 계정 묶음(B) 몫 |
 | (b) 계정별 — **옮김(이번 PR)** | `focusTodaySec` · `focusTodayDate` · `pomo` · `pomoRun`(뽀모도로 — `pomodoro.js`) · `mobileKey`(폰 연결 키 — `focus-level.js`) · `advZ.v2`(마이홈 바탕화면) · `advZ.v1`(옛 판 읽기 전용) | #582 에서 섞이던 것. 모듈: `focus-total.js` · `focus-level.js` · `myhome-desktop.js` |
 | (b) 계정별 — 포커스 | `focusPendingSec`(서버에 아직 못 올린 집중 시간 — `focus-progress.js`) · `focusShow` · `pomo` · `pomoRun` · `bonkDay` · `dailyPlay.*` | 포커스 · 뽀모 묶음이 옮김. 옛 `focusTotalSec` · `focusSyncedSec` · `starColor` · `danceNotified` · `danceNotifiedFix` · `ideskNotified` 는 서버가 원본이 되어 표에서 뺐고 첫 실행(`first-run-013.js` 포커스 단계)이 지운다 |
@@ -725,6 +736,13 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - **쓰는 곳**: `character/wardrobe-paging.js`(꾸미기 창 파츠 칸) · `character/gacha-album.js`(도감) — 둘 다 실릴 때 `const paging = TwPaging;` 로 받고 `pageCount` · `clampPage` 를 그대로 다시 내놓는다(부르는 곳 `wardrobe.js` · `gacha.js` 는 그대로).
 - **만드는 법**: html · `checks/smoke.js` PRELOAD 가 두 모듈보다 먼저 싣는다. 검사가 두 모듈을 `new Function` 으로 실을 때는 이 모듈 값을 `TwPaging` 인자로 넘긴다.
 - **함정**: 쪽 번호는 0 부터(화면에 쓸 때만 +1). 합치기 전 두 벌(꾸미기 창 · 도감)과 실제로 들어오는 입력에서 같은 값을 내야 한다 — 숫자 글(`'2'`)은 두 벌이 달랐지만 들어오는 곳이 없다. 쪽 규칙을 다른 모듈에 다시 쓰지 않는다. 검사 `checks/sim-paging.js`(실제 호출 · 옛 두 벌과 같은 값 · 배선 · mutation test).
+
+## `fail-once.js` — 🔁 자산마다 한 번 알리기
+- **책임**: «같은 자산이 실패하면 한 번만 알리고, 그 자산이 풀리면 표시를 지움» 한 벌(순수 · DOM · 저장 없음 · 도메인을 모른다). 다시 그릴 때마다 같은 자산을 또 풀어 보는 곳이 실패를 화면마다 · 그릴 때마다 또 띄우지 않게.
+- **deps**: `createFailOnce({ code, notify })` — `code` 는 오류 번호(빈 값이면 던짐) · `notify(code, err)` 는 `TwErrorCodes.notify`.
+- **내놓는 것**: `window.TwFailOnce = { createFailOnce, glbKey }` · 인스턴스 `{ fail(key, err) → 처음이면 알리고 true · 이미 알렸으면 false, ok(key) → 그 열쇠만 지움, glbKey }`. `glbKey(b64)` 는 base64 GLB 를 가리키는 열쇠(`glb:길이:끝 64글자`).
+- **쓰는 곳**: app.js 가 E-CHAR-30 인스턴스 하나(`glbFailOnce`)를 만들어 `character/desk-visual.js`(좌석 책상) · `character/char-apply.js`(코드 아이템) · `launcher/launcher-preview.js`(런처 미리보기 책상 · 아이템) · `character/wardrobe.js`(꾸미기 미리보기 커미션 몸)에 deps 로 넘긴다.
+- **함정**: 인스턴스를 모듈마다 따로 만들면 같은 깨진 아이템이 좌석과 런처에서 두 번 뜬다 — 같은 번호는 인스턴스 하나. 열쇠는 자산을 같은 문자열로 가리켜야 한다: 아이템 `'item:'+id` · 카탈로그 책상 `'rec:'+id` · base64 GLB(옛 deskGlb · 커미션 몸) `glbKey(b64)`. 열쇠가 빈 값이면 던진다(조용히 넘어가지 않음). 열쇠 하나뿐인 «이어지는 동안 한 번»(room-sync 얼굴 올리기 · 만들기 창 한 번 열 때 한 번)은 이 모듈을 쓰지 않는다. 검사 `checks/sim-fail-once.js`.
 
 ## `slot-thumb.js` — 🖼️ 캐릭터 칸 섬네일 고르기
 - **책임**: 캐릭터 칸 섬네일로 무엇을 보일지 정하는 한 규칙(순수 함수). 이 PC 에서 찍은 그림(`thumb`) → 서버 섬네일(`thumbUrl`) → (`withFace` 만) 얼굴 그림.

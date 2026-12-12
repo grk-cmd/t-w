@@ -12,6 +12,7 @@
 (function(){
 
 function createWardrobe(deps){
+const glbFailOnce = deps.glbFailOnce;   // E-CHAR-30 자산마다 한 번(shared/fail-once.js — 좌석 · 런처와 같은 인스턴스)
 const accountStore = deps.accountStore;   // 🗂️ 계정별 칸(shared/account-store.js) — 최근 쓴 색은 이 계정이 이 PC 에서 고른 것
 const ANIMAL_RUN_SCALE = deps.ANIMAL_RUN_SCALE;
 const CHAR_Z = deps.CHAR_Z;
@@ -689,7 +690,7 @@ async function refreshWdPreviewChar(){
     wdPreviewBase=null;
   }
   let customScene=null;
-  if(def.isCommission && def.commGlb){ try{ customScene=await getCommissionScene(def.commGlb); }catch(e){} }
+  if(def.isCommission && def.commGlb){ const ck=glbFailOnce.glbKey(def.commGlb); try{ customScene=await getCommissionScene(def.commGlb); glbFailOnce.ok(ck); }catch(e){ glbFailOnce.fail(ck, e); } }   // 꾸미기를 고칠 때마다 다시 그린다 — 같은 몸이면 풀릴 때까지 한 번
   const base=defToBase(def, customScene);
   const g=base.group;
   g.scale.setScalar((def.xf&&def.xf.s)||1);
@@ -941,7 +942,7 @@ async function _commitWdDraftNow(silent){
   /* 🖍️ 그리던 중에 창이 닫히면(바깥 클릭·X·Escape) 그림도 같이 확정한다.
      이 창은 "닫는 것이 곧 저장"이라 여기서 안 걷어 주면 방금 그린 것만 조용히 사라진다.
      ⚠️ 업로드를 기다린다 — 먼저 await 해야 아래 draft 저장에 URL 이 실린다. */
-  if(partPaintMod()._wdPic.on){ try{ await partPaintMod().exitWdPicMode(true); }catch(_){} }
+  if(partPaintMod()._wdPic.on){ try{ await partPaintMod().exitWdPicMode(true); }catch(e){ TwErrorCodes.notify('E-CHAR-28', e); } }
   const mySeat=findMySeat(); if(!mySeat||!mySeat.charDef) return false;
   const draft=wdDraftDef; if(!draft) return false;   // 편집한 적 없으면(초안 자체가 없으면) 저장할 것도 없음
   /* 🔀 초안의 주인이 지금 주 캐릭터가 아니면(꾸미기를 연 채 캐릭터 교체 · 자리 교체) 원래 주인에게 저장한다.
@@ -997,7 +998,8 @@ async function _commitWdDraftToOwner(draft, silent){
   }
   if(seat && seat.isMe && typeof Presence()!=='undefined' && Presence().active()) Presence().updateDef(src);
   if(!silent) toast('꾸민 내용은 원래 캐릭터에 저장했어요');
-  try{ gachaMod().pruneUnownedGachaParts(); }catch(_){}
+  try{ gachaMod().pruneUnownedGachaParts(); }
+  catch(e){ console.warn('[가챠] 커밋 후 정리 실패', e); }   // _commitWdDraftNow 와 같은 짝 — 정리 실패는 다음 보유분 받기에서 다시 본다
   return true;
 }
 /* 🔀 주 캐릭터가 바뀐 직후 — 열려 있던 꾸미기 초안을 원래 캐릭터에 저장하고, 미리보기를 새 캐릭터로 다시 그린다. */
@@ -1087,10 +1089,17 @@ function refreshWdPreviewColorSection(){
     container.appendChild(gh);
     const gp = document.createElement('div'); gp.className='wd-color-locked';
     if(have == null){ gp.textContent = gachaMod().ownedUnknownText(); container.appendChild(gp); _finish(); return; }
+    if(_colRec.noColor){ gp.textContent = '색상 변경이 없는 파츠예요'; container.appendChild(gp); _finish(); return; }   // 바꿀 색이 없다 — 4개 모으기를 예고하지 않는다(도감 칸과 같은 판정)
     gp.textContent = '●'.repeat(have) + '○'.repeat(Math.max(0, gachaMod().DUPES_FOR_COLOR-have))
       + '  ' + have + '/' + gachaMod().DUPES_FOR_COLOR + ' · '
       + (gachaMod().DUPES_FOR_COLOR - have) + '개 더 모으면 색상 변경이 열려요';
     container.appendChild(gp);
+    const later = gachaMod().laterNote(_colId);   // 시즌 밖 파츠는 지금 풀에 없다 — 더 모을 수 있는 때를 같이 보인다
+    if(later){
+      const gb = document.createElement('div'); gb.className='wd-color-locked';
+      gb.textContent = later;
+      container.appendChild(gb);
+    }
     _finish(); return;
   }
   // 런처9: 다중 파츠면 현재 활성 인스턴스의 xf/wrapper 사용
@@ -1203,13 +1212,13 @@ function buildFreeColorPicker(anchorHex, onPick){
 
   // ★ 런처8: 최근 사용 색 5개 (생성기+꾸미기 공용, 마이홈 팔레트와는 별도) — 계정 칸에 저장.
   const CHAR_RECENT_KEY = 'tw.charColorHistory';
-  function loadRecent(){ try{ return JSON.parse(accountStore.get(CHAR_RECENT_KEY)||'[]'); }catch(_){ return []; } }
+  function loadRecent(){ const raw = accountStore.get(CHAR_RECENT_KEY); try{ return JSON.parse(raw||'[]'); }catch(_){ return []; } }
   function saveRecent(hex){
     hex = (hex||'').toLowerCase(); if(!/^#[0-9a-f]{6}$/.test(hex)) return;
     let arr = loadRecent().filter(c=>c!==hex);
     arr.unshift(hex);
     arr = arr.slice(0,5);
-    try{ accountStore.set(CHAR_RECENT_KEY, JSON.stringify(arr)); }catch(_){}
+    accountStore.set(CHAR_RECENT_KEY, JSON.stringify(arr));
     renderRecent();
   }
   const recentRow=document.createElement('div'); recentRow.className='wd-recent-row';
@@ -1497,6 +1506,8 @@ function _texAvgHex(meshes){
   }catch(_){ return null; }
 }
 
+/* 무늬 파츠(색조 모드) 밝기 슬라이더 범위(%) — 원본 밝기에 곱한다. 하한이 높으면 검은색에 못 닿는다(짙은 회색에서 멈춤). */
+const WD_TONE_V_RANGE = Object.freeze({ min: 10, max: 160 });
 function buildColorRows(cat, xf, wrapper, syncFn){
   const rows=[];
   const colorGroups = wrapper && wrapper.userData && wrapper.userData.colorGroups;
@@ -1553,7 +1564,7 @@ function buildColorRows(cat, xf, wrapper, syncFn){
             색이 안 빠진다. 저장값 s 의 범위도 -1~1 로 넓어졌지만, 옛 저장값은 전부 0 이상이라
             뜻이 그대로다(0=중립, 양수=올림). */
       const rowS = mk('채도', -100, 100, Math.round(_s*100), '%');
-      const rowV = mk('밝기', 40, 160, Math.round(_v*100), '%');
+      const rowV = mk('밝기', WD_TONE_V_RANGE.min, WD_TONE_V_RANGE.max, Math.round(_v*100), '%');
       const swatch = head.querySelector('.wd-adj-swatch');
       let _hsvRAF = null;
       const applyHSV = ()=>{
@@ -2144,6 +2155,7 @@ async function toggleEquip(cat, id){
 
 return {
   ORBIT_DRAG_DIR,
+  WD_TONE_V_RANGE,
   _clearMultiPanelRef,
   _wdAfterMainSwap,
   ALBUM_TAB: WD_ALBUM_TAB,

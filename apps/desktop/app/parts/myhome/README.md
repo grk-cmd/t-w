@@ -52,6 +52,7 @@ mk('👤 친구 신청', ()=>seatFriendReqMod._friendReqAsk(uid, seat));   // �
     notifyError: (...a)=>TwErrorCodes.notify(...a),                   // 놀러 가기 · 파도타기의 접속 상태 한 번 읽기 실패(E-FR-05) 한 번
     watchProfile: (...a)=>friendsPortMod.watchProfile(...a),          // 이름 · 레벨 · 회차 — 접속 상태와 같이 목록이 열려 있는 동안만
     readProfile: (...a)=>friendsPortMod.readProfile(...a),            // 그 친구 프로필 한 번 새로 — 마이홈 구경
+    setFavorite: (...a)=>friendsPortMod.setFavorite(...a),            // ⭐ 즐겨찾기 저장(PUT /v2/me/friends/favorite) — 서버가 돌려준 값을 목록 칸에
     current: ()=>_myHomeFriends,
     setFriends: (v)=>{ _myHomeFriends = v; },
     getMyUserId: (...a)=>getMyUserId(...a),
@@ -66,6 +67,7 @@ mk('👤 친구 신청', ()=>seatFriendReqMod._friendReqAsk(uid, seat));   // �
   `open(key, onUpdate)`(목록이 보이기 시작 — 다시 걸기 · 이름 · 사진 다시 받기 · 접속 상태 듣기 · 열려 있는 동안 바뀌면 onUpdate) · `close(key)`(마지막 목록이 닫히면 접속 상태 구독을 푼다) ·
   `refreshPresence(ids)` → Promise(듣고 있지 않은 친구만 접속 상태 한 번 읽기) ·
   `refreshProfile(fid)` → Promise<bool>(친구면 이름 · 레벨을 새로 — 듣는 중이면 읽지 않고 true · 친구 아니면 false. myhome-visit.js 가 친구 홈을 열 때).
+  `setFavorite(fid, on)` → Promise<bool>(⭐ 켜고 끄기 — 저장했으면 true · 친구 아님 · 그 친구 답 기다리는 중 · 실패면 false. 실패는 E-FR-08, 계정이 바뀌는 틈 · 멈춘 뒤 늦은 답은 조용히 버린다).
   순수(`TwFriendsSub` 위): `noticeFor(status)` · `friendOf(entry, card, pres)` · `mergeFriends(ids, details, presence)` · `NOTICE` · `STATUS` · `SUB_WAIT_MS`.
 - 쓰는 예:
   - 목록을 그리는 쪽: deps 로 `friendsNotice: (...a)=>friendsSubMod.notice(...a)` — 값이 있으면 그 문구만 그리고 끝낸다(myhome-inbox.js · room-invite-ui.js).
@@ -88,6 +90,12 @@ mk('👤 친구 신청', ()=>seatFriendReqMod._friendReqAsk(uid, seat));   // �
   - `_myHomeFriends` 는 못 받은 동안에도 `{}` 다 — 다른 곳(방명록 게이트 · 스케줄러 · 파도타기)은 예전처럼 «없음» 으로 동작한다. 받았는지는 `status()` 로만 안다.
   - 친구 목록 · 접속 상태 · 프로필을 직접 또 걸지 않는다(포트 · 이 모듈 한 곳 — 겹치면 비용이 곱이 된다). 검사: `checks/sim-friends-sub.js` · `checks/sim-friends-port.js` · `checks/sim-friend-profile-live.js`.
 - 내 코드(myId)가 없으면(로그인 전 — `getMyUserId()` 가 null) `start` 입구에서 바로 돌아간다 — 구독 · 읽기 · 다시 걸기 없이 «친구 없음»(`ready` · 빈 목록) · 화면은 main 과 같은 «아직 친구가 없어요». 코드가 생기면 마이홈 시작이 그때 건다.
+
+## `friend-groups.js` — 👥 마이홈 친구 목록 묶음 나누기
+- 책임: 친구 목록을 «⭐ 즐겨찾기 · 온라인 · 오프라인» 세 묶음으로 나눈다(순수 — DOM · 서버 없음). 즐겨찾기는 접속 상태와 상관없이 맨 위 묶음에만 있다(사용자 결정 12-10). 묶음 안은 이름 차례.
+- 내놓는 것: `window.TwFriendGroups = { LABEL, groupsOf }` — `groupsOf(ids, get)` → `[{ key, label, ids }]`(늘 세 묶음 · 이 차례).
+- 쓰는 곳: `myhome-inbox.js` 친구 목록 그리기(전역 `TwFriendGroups` 를 모듈 위에서 받는다 — `inboxSec` 와 같은 모양). ⭐ 단추는 친구 칸에 `favorite` 이 true/false 로 있을 때만 그린다 — 모름(필드 없음)이면 단추가 없다.
+- 함정: `favorite === true` 만 즐겨찾기다 — 모름을 false 로 채우지 않는다(서버 값의 주인은 `friends-sub.js` 목록 칸). 검사: `checks/sim-friend-groups.js`.
 
 ## `inbox-sections.js` — 📩 우편함 칸 나누기 규칙
 
@@ -194,8 +202,9 @@ const helpTabMod = TwHelpTab.createHelpTab({ getTheme: ()=>themeMod.getTheme() }
 
 ## `myhome-preset.js` — 👑 디자인 프리셋 규칙
 
-**책임** — 디자인 스튜디오 프리셋 3칸의 판단 한 벌: «지금 디자인 → 칸»(무엇을 담나) · «칸 → 지금 디자인»(어떻게 얹나) · 저장본 씻기 · 고른 칸 번호 · 그림 키 집합 · 그림 올릴 이름.
-칸 한 벌 = 색 + 그림(theme 의 그림 키 · 바깥 배경 `bg.img`) 통째 — 그림까지 담은 칸은 `img: true` 표시. 표시 없는 칸(그림 담기 전에 저장했거나 옛 앱이 다시 쓴 칸)은 예전 규칙(색만 갈고 지금 그림 그대로).
+**책임** — 디자인 스튜디오 프리셋 3칸의 판단 한 벌: «지금 디자인 → 칸»(무엇을 담나) · 저장본 씻기 · 고른 칸 번호 · 그림 키 집합.
+칸 한 벌 = 색 + 그림(theme 의 그림 키 · 바깥 배경 `bg.img`) 통째 — 그림까지 담은 칸은 `img: true` 표시. «스티커·사진» 을 켜고 담으면 페이지 몫 `page: { avatar, stickers }` 도 칸에 든다(B-1117-2). 체크는 창을 열 때마다 꺼짐 — 몫이 담긴 칸을 끈 채 덮어쓰면 서버가 그 칸의 몫을 지우므로, [저장] 첫 누름이 «지워져요» 안내 · 버튼 표시를 띄운다.
+«칸 → 지금 디자인»(적용)은 서버가 한 번에 한다(`POST /v2/me/myhome/presets/{i}/apply` — `myhome-store.js` `applyPreset`). 규칙은 예전 앱 규칙 그대로: `img:true` 칸은 색 · 그림 통째 · 표시 없는 칸(그림 담기 전에 저장했거나 옛 앱이 다시 쓴 칸)은 색만 갈고 지금 그림 그대로 · 몫이 있으면 사진 · 스티커 통째.
 순수 함수만 — DOM · firebase · `_myHomeData` 를 모르고, 받은 값을 고치지 않고 새 값을 돌려준다.
 
 **만드는 법** — 만들지 않는다(받는 것 없음 · 실릴 때 바로). `myhome-edit.js` · app.js 보다 먼저 싣고, 편집 묶음이 아래층으로 받는다:
@@ -205,20 +214,21 @@ const mhPreset = TwMyHomePreset;   // myhome-edit.js 머리(고리판 TwMyHomeHo
 ```
 
 **내놓는 것** — `MAX`(3) · `NAME_MAX`(8) · `imgKeyOf(row)` · `imgKeys(rows)` → Set · `normalize(raw)` → 3칸 배열 · `cur(raw)` → 0~2 ·
-`snapshot(home, imgKeys, name)` → 칸 한 벌 · `apply(home, preset, imgKeys)` → `{ theme, bg }`(부르는 쪽이 상태 주인 `setDesign` 으로 넘긴다).
+`snapshot(home, imgKeys, name, withPage)` → 칸 한 벌(`withPage === true` 면 몫 `page` 도 — 사진은 Storage 주소만 · 아니면 `null` · 스티커는 올린 그림인 것만).
 그림 올릴 파일 이름은 만들지 않는다 — 서버가 올릴 때마다 새 주소를 준다(예전 `uploadSlot` 은 걷었다).
 
 ```js
-arr[i] = mhPreset.snapshot(_myHomeData(), mhPreset.imgKeys(_MH_DS_ROWS), arr[i] && arr[i].name);   // 저장
-const next = mhPreset.apply(_myHomeData(), p, keys); myhomeStore.setDesign({ theme: next.theme, presets, presetCur, bg: next.bg });   // 불러오기
+myhomeStore.savePreset(i, mhPreset.snapshot(_myHomeData(), mhPreset.imgKeys(_MH_DS_ROWS), arr[i] && arr[i].name, withPage));   // 저장(서버 한 번)
+myhomeStore.applyPreset(i);   // 불러오기(서버 한 번)
 ```
 
-**확장할 때 고칠 자리** — 칸에 담는 것을 늘리면 `snapshot` · `apply` · `normalize` 셋을 같이(옛 앱이 새 저장본을 읽는 길도 `normalize` 가 정한다). 칸 수 · 이름 길이는 `MAX` · `NAME_MAX`.
+**확장할 때 고칠 자리** — 칸에 담는 것을 늘리면 `snapshot` · `normalize` 와 `myhome-api.js` `presetsOf` · `presetBody` 를 같이(적용 규칙은 서버). 몫의 키 차례(`avatar` · `stickers`)는 `presetsOf` 와 같아야 한다 — 디자인 저장이 칸을 글로 견준다. 칸 수 · 이름 길이는 `MAX` · `NAME_MAX`.
 그림 키는 디자인 스튜디오 항목 표(`_MH_DS_ROWS`)에서 뽑는다 — 여기에 따로 적지 않는다.
 
 **함정** — Realtime DB 는 빈 자리가 있는 배열을 `{0:…, 2:…}` 객체로 돌려준다 — `normalize` 를 거치지 않고 배열로 단정하지 말 것.
 그림은 올린 주소만 칸에 담는다(올릴 때마다 새 주소 — 칸끼리 같은 파일을 덮지 않는다). 옛 `design_bg.jpg` 같은 파일을 가리키는 칸은 그대로 둔다. `data:` 그림(옛 base64)은 칸에 담지 않는다 — 칸마다 복사되면 홈 노드가 몇 배로 커진다.
-옛 앱의 씻기는 `bg.img` · `img` 표시를 버린다 — 옛 앱이 새 저장본을 읽으면 그 칸은 «색만» 칸으로 보인다(깨지지 않는다).
+옛 앱의 씻기는 `bg.img` · `img` 표시 · 몫을 버린다 — 옛 앱이 새 저장본을 읽으면 그 칸은 «색만» 칸으로 보인다(깨지지 않는다).
+몫은 서버가 프리셋 칸 옆에 따로 둔다 — 디자인 PUT(`presetsBody`)에는 몫을 싣지 않고, 칸 디자인(테마 · 바깥 배경 · 그림 표시)이 같으면 서버가 몫을 남긴다. 옛 앱이 그 칸을 다른 디자인으로 덮거나 비우면 몫도 지워진다.
 검사: `checks/sim-myhome-preset.js`(입력 → 출력 · 경계값 · 연결 · mutation test).
 
 ## `presence-lock.js` — 🔒 친구 탭 온라인 고정
@@ -331,21 +341,22 @@ TwMyHomeStickerRules.orderedIds(data)          // app.js renderMyHomeStickers
 - **책임**: 내 달력 한 달 읽기 · 일정 쓰기 · 지우기(`GET` · `POST` · `DELETE /v2/me/schedules`) · 남의 공개 일정(`GET /v2/schedules/{userCode}`) · 디데이 보드 통째 읽기 · 통째 저장(`GET` · `PUT /v2/me/ddays`) · 남의 공개 보드(`GET /v2/ddays/{userCode}`) · 친구가 태그한 알림(`GET` · `DELETE /v2/me/notifications` 의 🔔 칸). 서버 모양(`visibility` · `countFromOne` · `bgImage` · `cards` / `banners` 두 목록)을 화면 모양(`public` · `base1` · `bgImg` · `kind` · `order`)으로 맞추는 곳은 여기뿐이다. 신원은 토큰(`/v2/me/…`) — 남의 것은 사용자 코드(경로의 코드는 데이터 주소일 뿐).
 - **만드는 법**: `TwScheduleApi.createScheduleApi({ authed, newId, imageBytes, ownImage, warn })` — app.js 가 스케줄러보다 먼저 만들어 `scheduleApi` deps 로 넘긴다. 그림 넷(마이홈 · 디데이 · 박수 · 말랑이)은 `ownImage`(shared/own-image.js — Storage 내 폴더에 바로)로 올린다.
 - **deps**: `authed`(`TwApi.authed`) · `newId`(`TwRequestId.newId` — 일정 쓰기의 요청 번호) · `imageBytes`(`TwImageBytes`) · `ownImage`(`TwOwnImage` — 카드 그림 올리기) · `warn`.
-- **내보내는 것**: `fetchMonth(uid, ym)` · `fetchMonthOf(userCode, ym)` · `createItem(uid, { date, text, public, tagFriends })` · `deleteItem(uid, id, version)` · `fetchBoard(uid)` · `fetchBoardOf(userCode)` · `saveBoard(uid, ddays, tag)` · `fetchBell(uid)` · `deleteBell(uid, id)` · `orderedIds(ddays, kind)`(그리기와 저장이 같은 순서를 쓰는 순수 함수) · `reset()`. 모두 못 읽으면 던진다 — 빈 달 · 빈 보드 · 알림 없음은 `{}` 로 돌려줘 «못 읽음» 과 가른다.
+- **내보내는 것**: `fetchMonth(uid, ym)` · `fetchMonthOf(userCode, ym)` · `createItem(uid, { date, endDate, text, public, tagFriends })`(`endDate` 는 시작날 뒤일 때만 싣는다) · `deleteItem(uid, id, version)` · `fetchBoard(uid)` · `fetchBoardOf(userCode)` · `saveBoard(uid, ddays, tag)` · `fetchBell(uid)` · `deleteBell(uid, id)` · `orderedIds(ddays, kind)`(그리기와 저장이 같은 순서를 쓰는 순수 함수) · `reset()`. 모두 못 읽으면 던진다 — 빈 달 · 빈 보드 · 알림 없음은 `{}` 로 돌려줘 «못 읽음» 과 가른다.
 - **함정**
   - 보드는 **통째**다 — 한 장을 고쳐도 두 목록(카드 · 배너)을 순서대로 다 보낸다. 새 장은 `ddayId` 를 싣지 않고(UUID 가 아닌 임시 열쇠) 서버가 정한 id · 순서로 돌려준 보드가 정답이다. 배너에는 셈법(`countFromOne`) · 배경이 없다.
   - 저장은 마지막으로 읽은 판을 싣는다. **409 `CONCURRENT_UPDATE` 면 판을 버려** 다시 받기(`fetchBoard`) 전에는 쓰지 못한다(같은 판으로 다시 보내 남의 고침을 덮지 않게). 같은 409 라도 `SCHEDULE_DDAY_FULL`(상한)은 판이 그대로다.
   - 쓰기는 읽은 토큰의 주인과 묶는다(`expectOwner`) — 읽은 뒤 로그인한 사람이 바뀌면 요청 0 으로 `OWNER_CHANGED`. 읽은 적이 없으면(받기 전) `NOT_RECEIVED` — 요청 0.
   - 카드 그림은 `data:` 로 들고 있다가 저장할 때만 올린다(Storage 내 폴더에 바로 — `ownImage.upload('dday', img, { expectOwner })` · png / webp / jpeg · 1MB 이하 · 10초 상한). 1MB 를 넘거나 형식이 아니면 요청 없이, Storage 가 거절하거나 닿지 못해도 `IMAGE_UPLOAD`(→ `E-MH-05`)로 던지고 보드를 보내지 않는다. 계정이 바뀐 것(`OWNER_CHANGED` — 그림도 보드도 요청 0)은 조용히 버린다.
   - 친구를 태그하면 서버가 공개로 바꾸고(provider 는 화면 값 그대로 보낸다 — 스케줄러가 태그할 때 «공개» 체크를 켜고 잠그고 까닭을 보이며, 태그를 빼면 원래 값으로 돌린다), **같은 요청이 알림까지 보낸다**(일정만 되고 알림만 빠지는 일이 없다). 보드는 «이번에 저장한 한 장이 속한 목록의 몇 번째» 로 태그를 싣는다.
+  - 기간 일정(`endDate`): 한 달 읽기는 걸친 날마다 같은 일정을 얹는다(다른 달에서 시작 · 끝나도 이 달에 걸친 날만). `endDate` 가 없거나 `null` 이면 하루 일정, 모양이 틀리거나 시작보다 앞이면 `SHAPE` 로 던진다. 기간 상한(1년)은 서버가 정하고 넘으면 400 — 앱은 상한 값을 들고 있지 않다.
   - 일정의 `ts` 는 서버가 준 `createdAt` 을 ms 로 옮긴 만든 시각이다(없거나 깨지면 0 = 오래된 것). 🔔 뱃지의 «오늘 내 일정» 은 `tw.bellSeenTs` 뒤에 만든 것만 센다.
 - **검사**: `checks/sim-schedule-api.js`(가짜 `authed` 로 실제로 불러 판정 · mutation test).
 
 ## `myhome-api.js` — 🏠 마이홈 서버 경로 provider
 
-- **책임**: 내 마이홈 읽기(`GET /v2/me/myhome` — 페이지 + 바탕화면 한 번) · 남의 마이홈(`GET /v2/myhomes/{userCode}`) · 내 책장(`GET /v2/me/myhome/bookshelf`) · 남의 공개 책(`GET /v2/myhomes/{userCode}/bookshelf`) · 페이지 칸 저장(`PATCH /v2/me/myhome`) · 디자인(`PUT …/design`) · 바탕화면(`PUT …/desktop`) · 책장(`PUT …/bookshelf`) · 그림 올리기(Storage 내 폴더에 바로 — `ownImage.upload('myhome', …)`). 서버 모양(스티커 목록 · `image` · 프리셋 `withImage` · 책 `width` · `titleColor` · `public` · `addedAt` ISO)을 화면 모양(스티커 `{sid:…}` · `img` · `img:true` · `w` · `tcolor` · `pub` · `at` ms)으로 맞추는 곳은 여기뿐이다. 신원은 토큰.
+- **책임**: 내 마이홈 읽기(`GET /v2/me/myhome` — 페이지 + 바탕화면 한 번) · 남의 마이홈(`GET /v2/myhomes/{userCode}`) · 내 책장(`GET /v2/me/myhome/bookshelf`) · 남의 공개 책(`GET /v2/myhomes/{userCode}/bookshelf`) · 페이지 칸 저장(`PATCH /v2/me/myhome`) · 디자인(`PUT …/design`) · 👑 프리셋 한 칸 저장 · 적용(`PUT …/presets/{i}` · `POST …/presets/{i}/apply`) · 바탕화면(`PUT …/desktop`) · 책장(`PUT …/bookshelf`) · 그림 올리기(Storage 내 폴더에 바로 — `ownImage.upload('myhome', …)`). 서버 모양(스티커 목록 · `image` · 프리셋 `withImage` · 책 `width` · `titleColor` · `public` · `addedAt` ISO)을 화면 모양(스티커 `{sid:…}` · `img` · `img:true` · `w` · `tcolor` · `pub` · `at` ms)으로 맞추는 곳은 여기뿐이다. 신원은 토큰.
 - **만드는 법**: `TwMyHomeApi.createMyHomeApi({ authed, imageBytes, ownImage, warn })` — 상태 주인(`myhome-store` · `bookshelf-store`, D2-2 · D2-4)이 받는다.
-- **내보내는 것**: `fetchMine()` → `{ page, pageVersion, desktop, desktopVersion }` · `fetchOf(code)` → `{ page, desktop }` · `fetchBookshelf()` → `{ books, version }` · `fetchBookshelfOf(code)` → `{ books }` · `patchPage(version, fields)` · `putDesign(version, d)` · `putDesktop(version, d)` → 새 `version` · `putBookshelf(version, books)` → `{ books, version }` · `uploadImage(dataUrl)` → `url` · `reset()`. 순수: `homeOf` · `stickersOf` · `stickersBody` · `presetsOf` · `presetsBody` · `desktopOf` · `desktopBody` · `booksOf` · `booksBody` · `failOf` · `PATHS` · `LIMITS`.
+- **내보내는 것**: `fetchMine()` → `{ page, pageVersion, desktop, desktopVersion }` · `fetchOf(code)` → `{ page, desktop }` · `fetchBookshelf()` → `{ books, version }` · `fetchBookshelfOf(code)` → `{ books }` · `patchPage(version, fields)` · `putDesign(version, d)` · `putPreset(version, i, 칸)` · `putDesktop(version, d)` → 새 `version` · `applyPreset(version, i)` → `{ page, version }` · `putBookshelf(version, books)` → `{ books, version }` · `uploadImage(dataUrl)` → `url` · `reset()`. 순수: `homeOf` · `stickersOf` · `stickersBody` · `presetsOf` · `presetsBody` · `desktopOf` · `desktopBody` · `booksOf` · `booksBody` · `failOf` · `PATHS` · `LIMITS`.
 - **함정**
   - `patchPage` 는 `fields` 에 열쇠가 있는 칸만 싣는다(지우기는 `null` · `stickers` 는 그리는 순서 목록 통째 · `clearTheme:true` 는 `theme:null`). 안 바뀐 칸을 실으면 다른 기기의 고침을 덮는다.
   - 쓰기는 읽은 토큰의 주인과 묶는다(`expectOwner`) — 내 홈을 읽은 적이 없으면 `NOT_RECEIVED` · 계정이 바뀌면 `OWNER_CHANGED`, 둘 다 요청 0. 남의 집 읽기는 주인 기억을 안 바꾼다.
@@ -367,7 +378,7 @@ TwMyHomeStickerRules.orderedIds(data)          // app.js renderMyHomeStickers
 ## 마이홈 화면 ↔ 상태 주인(D2-2b) — `myhome-state.js` · `myhome-page.js` · `myhome-visit.js` · `myhome-edit.js` · `myhome-sticker.js` · `myhome-sticker-layout.js`
 
 - **읽기**: 화면은 `mhStateMod._myHomeData()`(= `store.page()` — 얼린 값 · 구경 중이면 그 집 것)를 **그릴 때마다** 읽는다. 값을 직접 고치지 않는다(`_myHomeData().X = …` · `delete …stickers[…]` 없음). `myhome-state.js` 는 예전 이름 그대로 읽는 함수만 내놓는다(쓰는 함수 · `_mhHomeFromServer` · 계정 칸 걷음).
-- **쓰기**: 글 칸 `setFields`(칸에서 벗어남 · 탭 · 창 닫기) · 사진 `setAvatar` · 스티커 `addSticker` · `editSticker`(끌기 · 회전 · 크기는 **놓을 때** 한 번) · `removeSticker` · `moveSticker` · 디자인 `setDesign` · 배경 `setField('bg')` · 초기화 `resetBg` · 그림 올리기 `upload`(주소만 돌려줌). 저장 줄 · 409 · 실패 번호는 전부 상태 주인 몫이라 화면은 «저장했어요» 를 띄우지 않는다. `upload` · `addSticker` 가 `'conflict'`(다시 받는 사이 끝남)를 돌려주면 `'failed'` 처럼 조용히 넘어간다(안내는 상태 주인).
+- **쓰기**: 글 칸 `setFields`(칸에서 벗어남 · 탭 · 창 닫기) · 사진 `setAvatar` · 스티커 `addSticker` · `editSticker`(끌기 · 회전 · 크기는 **놓을 때** 한 번) · `removeSticker` · `moveSticker` · 디자인 `setDesign` · 👑 프리셋 `savePreset(i, 칸)`(못 보낸 고침을 먼저 보내고 PUT 한 칸 → 다시 받기 · E-MH-28) · `applyPreset(i)`(POST …/apply 응답 페이지를 그대로 · 누른 때부터 답이 올 때까지 고치기 잠금 «프리셋으로 바꾸는 중이에요» · 못 보낸 고침이 남으면 적용 안 함 · E-MH-29) · 배경 `setField('bg')` · 초기화 `resetBg` · 그림 올리기 `upload`(주소만 돌려줌). 저장 줄 · 409 · 실패 번호는 전부 상태 주인 몫이라 화면은 «저장했어요» 를 띄우지 않는다. `upload` · `addSticker` 가 `'conflict'`(다시 받는 사이 끝남)를 돌려주면 `'failed'` 처럼 조용히 넘어간다(안내는 상태 주인).
 - **받기**: `loadMyHomePage` = `store.pullMine()`(못 받으면 «마이홈을 못 불러왔어요 [다시 시도]»). 친구 홈 구경은 `store.openView(코드, 이름힌트)` · 돌아오기는 `closeView()` — 내 홈은 사본 없이 그대로라 백업 · 복원이 없다. 이름을 모르면 명함(`social-api.js fetchCards`)으로 한 줄.
 - **사진**: 채팅 · 내 정보 · 플레이리스트 명함은 `store.avatar()`(없으면 `ensureMine({ site:'quiet' })` 한 번). 옛 `firebaseAPI.getMyHome` · `saveMyHome` 은 걷었다(`firebase-init.js`).
 - **바뀐 것**: 스티커 움직임 속도 칸 이름 `animSpd` → `animSpeed`(서버 이름 하나로). 옛 프로필 사진 200,000자 JPEG 되돌리기는 걷었다(서버가 PNG 도 받는다).
@@ -456,6 +467,13 @@ const mallangMod = TwMallang.createMallang({
   - 이 PC 사본(`tw.bookmarks`)은 읽지 않는다 — 첫 실행 `myhome` 단계(`first-run-013.js`)가 지운다(올리지 않음).
 - **검사**: `checks/sim-bookshelf-store.js`(받기 · 저장 차례 · 409 · 실패 한 번 · 50권 · 구경 gen · reset · 배선 · mutation test) · `checks/sim-bookmark.js`(서랍 화면).
 
+## `schedule-span.js` — 📅 기간 일정 셈 (순수 함수)
+
+- **책임**: 날짜 모양(`isDate`) · 날짜 더하기 · 날 수 차이(UTC 로 세서 서머타임에 흔들리지 않음) · 기간인가(`isSpan`) · 그 달에 걸친 날(`daysIn`) · 날마다 얹는 칸 모양(`dayEntry`) · 두 날을 앞뒤로 맞춘 범위(`rangeOf`) · 목록 표시 «12/1~12/3 · 2일째»(`spanLabel`) · 한 주에 그릴 바 자리(`weekBars` — 줄 `MAX_ROWS`=2 까지, 넘치면 날마다 «+n») · 바 색(`colorOf` — id 로 정해 다시 그려도 같은 색). DOM · 서버 없음.
+- **만드는 법**: classic script(`window.TwScheduleSpan`)를 `schedule-api.js` · `scheduler.js` 앞에 싣고 둘 다 `const schedSpan = TwScheduleSpan;` 로 받는다 — 서버 일정 읽기와 새 일정 얹기가 «걸친 날» 을 같은 한 벌로 센다.
+- **함정**: 바는 `pointer-events` 가 없다 — 누르기 · 끌기는 아래 날짜 칸이 받는다. 바 자리는 달력 칸과 같은 CSS grid 의 줄 · 열이라 칸마다 `gridRow` · `gridColumn` 을 박는다.
+- **검사**: `checks/sim-schedule-span.js`(입력 → 출력 · 경계값 · mutation test).
+
 ## `scheduler.js` — 📅 스케줄러 · 🔔 일정 알림 (서버가 원본)
 
 - **책임**: 마이홈 [스케줄러] 탭(달력 · 📌 기념일 카드 · ⏳ D-day 배너) · 🔔 알림창(오늘 일정 · 이정표 기념일 · 친구 태그). 받기 · 쓰기는 `schedule-api.js` 로, 화면과 «오늘 날짜를 이 기기 시간대로 보는» 셈만 여기 있다.
@@ -463,6 +481,7 @@ const mallangMod = TwMallang.createMallang({
 - **내놓는 것**: `renderSchedCalendar` · `renderDdays` · `loadBoard`(로그인 뒤 보드 받기) · `loadMine`(계정 이어받은 뒤 전부 다시 받기) · `reset`(계정을 놓을 때) · `startVisit(친구)` · `endVisit()`(👀 구경) · `refreshBellBadge` · `renderBellList` · `isBellOpen`.
 - **화면 상태**: 달력 · 내 보드 · 친구 보드 각각 받는 중 / 받음 / 못 받음. 받는 중·못 받음은 «빈 목록» 문구가 아니라 «불러오는 중이에요» / «불러오지 못했어요 — 눌러서 다시 시도» 를 그 자리에 보이고(탭을 다시 열어도 다시 받는다), **받기 전에는 쓰기 · 편집창을 잠근다**(받은 값이 덮어 고친 것을 지우지 않게). 받기 실패 알림은 `E-MH-04` 한 번(이어지는 동안).
 - **쓰기**: 일정은 한 번에 하나 — 서버가 돌려준 일정을 달력에 얹는다(달을 통째로 다시 받지 않는다). 보드는 받기와 저장을 `_boardChain` 한 줄로 세운다 — 보내는 중에 또 고쳐도 끝난 뒤의 최신 값에서 이어 보낸다. 409 면 보내지 않고 서버 값을 다시 받아 그린 뒤 `E-NET-05`. 친구가 아닌 사람 태그(`SCHEDULE_TAG_NOT_FRIEND`)는 오류 번호 없이 «친구가 아닌 사람은 태그할 수 없어요» 토스트만(편집창은 그대로), 그 밖의 태그 거절(자기 태그 등)은 `E-MH-06`, 상한 초과는 `E-MH-07`, 카드 그림 문제는 `E-MH-05`. 계정이 바뀌는 중(`OWNER_CHANGED`)은 조용히 버린다.
+- **기간 일정**: 날을 고른 뒤 «~ 끝나는 날» 칸(A) 또는 달력에서 끌어서(B) 고른다. 끌기는 같은 날에서 떼면 그냥 누르기이고, 범위가 있을 때 다른 날을 누르면 범위를 풀고 그날을 고른다(«풀기» 단추도 있다). 👀 구경 중엔 둘 다 없고, 구경을 시작 · 끝낼 때 고른 기간 · 끝날을 비운다(내 범위가 친구 달력에 남지 않게). 돌려받은 기간 일정은 보는 달에 걸친 날마다 얹고, 오늘이 걸쳐 있으면 🔔 오늘 일정에 넣는다. 지우면 걸친 날 모두에서 뺀다. 그리기는 하루 일정만 점, 기간 일정은 바.
 - **함정**
   - 🔔 뱃지는 «오늘 내 일정 · 친구 태그 알림» 모두 만든 시각이 `tw.bellSeenTs` 보다 뒤인 것만 센다. 오늘이 이정표인 D-day 만 «오늘 알림창을 열어 봤는가»(날짜)로 센다.
   - 친구 구경 중 `schedule` 알림이 와도 달력은 건드리지 않는다(내 알림이라서) — 내 보드 · 오늘 일정 · 알림만 다시 받는다. 친구 것은 `friendSchedule` 의 `subject` 가 **지금 구경 중인 친구와 같을 때만** 보는 달 · 보드를 조용히 다시 받는다(아니면 요청 0 · 받는 중에 또 오면 끝난 뒤 한 번 더 · 실패하면 번호 없이 지금 화면 유지 · 구경을 끝냈거나 친구를 옮긴 뒤 늦게 온 답은 버림). 오래 끊겼다 붙을 때(`resync` — 친구 코드 없음)도 지금 구경 중인 친구를 같은 길로 한 번 다시 받는다(구경 중이 아니면 요청 0).
@@ -496,6 +515,12 @@ const mallangMod = TwMallang.createMallang({
 - **만드는 법**: 따로 파일이 없다 — app.js 가 설정 창보다 먼저 `TwDeviceToggle.createDeviceToggle({ storage: localStorage, key: 'tw.mhStickerLayer' })`(`shared/device-toggle.js`) → 설정 창 · 스티커 그리기 · 관리 창에 `stickerLayer` 로 넘긴다.
 - **함정**: 바뀐 뒤 다시 그리기는 위층을 부르지 않고 app.js 가 `onChange` 에 건다(설정 창이 스티커 배치 모듈을 부르면 순환 — `sim-dep-cycles`). 꺼져 있을 때 관리 창을 열면 «숨겨져 있어요» 안내가 뜬다.
 - 검사: `sim-device-toggle.js` · `sim-myhome-sticker-render.js` §1b
+
+## 🧸 마이홈 말랑이 보이기(이 PC 설정)
+- **책임**: 설정 › 디스플레이 «마이홈 말랑이» 와 마이홈 제목줄 «말랑이 숨기기 · 보이기» 버튼이 같이 쓰는 켜짐 · 꺼짐 한 칸(`tw.mhMallangLayer`). 끄면 이 PC 화면에서 떠다니는 말랑이 판(`#mlLayer`)을 가리고 움직임을 멈춘다 — 다시 누를 때까지 집을 옮기거나 마이홈 · 앱을 다시 열어도 숨긴 채다. 서버 값(말랑이 칸 · 선물)은 그대로다.
+- **만드는 법**: 따로 파일이 없다 — app.js 가 설정 창보다 먼저 `TwDeviceToggle.createDeviceToggle({ storage: localStorage, key: 'tw.mhMallangLayer' })` → 설정 창 · `mallang.js` 에 `mallangLayer` 로 넘긴다.
+- **함정**: 값의 주인은 이 토글 하나다. `mallang.js` 의 `hidden` 은 사본이라 바꾸는 곳은 `mallangLayer.onChange` 하나 — 제목줄 버튼도 `mallangLayer.set` 만 부른다(둘이 따로 들면 어긋난다). 숨겨 둔 동안은 말랑이가 없어도 «말랑이 보이기» 버튼이 보인다(다시 켤 길).
+- 검사: `sim-device-toggle.js` · `sim-mallang-hide.js` · `sim-settings-panel.js`
 
 ## myhome-sticker-render.js — 🎨 마이홈 스티커 그리기
 

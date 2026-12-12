@@ -37,7 +37,7 @@ function seatEnv(fnSrc){
     const figureMode = () => figureModeV, focusGateSleep = () => focusGateSleepV, desktopMode = () => desktopModeV;   // 모듈이 읽는 함수로 받는다
     function focusWindowMs(){ return FOCUS_MS; }
     const userStatusMod = { userStatus: () => userStatus };   // 내 상태는 status/user-status.js 가 갖는다(app.js 분리 M9) — 이 시험은 아래 지역 변수를 읽는 함수로 건다
-    const seatPanelMod = { manual: () => null };
+    let manual = null;   // 손으로 고른 상태 — seat-state.js 안의 값(자동)
     const focusLevelMod = () => ({ _mobileOn: () => false });
     ${GATE_DECL}
     ${fnSrc}

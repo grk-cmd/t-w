@@ -48,7 +48,7 @@ function fake(routes){
     if(v instanceof Error) throw v;
     return v;
   };
-  return { log, get: (p, o) => run('GET', p, undefined, o), post: (p, b, o) => run('POST', p, b, o), del: (p, o) => run('DELETE', p, undefined, o) };
+  return { log, get: (p, o) => run('GET', p, undefined, o), post: (p, b, o) => run('POST', p, b, o), put: (p, b, o) => run('PUT', p, b, o), del: (p, o) => run('DELETE', p, undefined, o) };
 }
 const mk = (src, routes) => {
   const authed = fake(Object.assign(ME_ROUTES(), routes || {})), warns = [];
@@ -104,6 +104,26 @@ async function judge(S){
     await rm.m.removeFriend('F/1');
     const d = rm.authed.log.find((x) => x.method === 'DELETE');
     chk(d && d.path === '/v2/me/friends/F%2F1' && d.opts && 'expectOwner' in d.opts, '끊기 — DELETE /v2/me/friends/{code} · 읽은 주인과 묶음');
+  }
+
+  say('── 2-1. ⭐ 즐겨찾기');
+  {
+    const fv = await mk(LIB, { 'GET /v2/me/friends': [fr('A', { favorite: true }), fr('B', { favorite: false }), fr('C'), fr('D', { favorite: 'yes' })] }).m.fetchFriends();
+    chk(fv[0].favorite === true && fv[1].favorite === false && !('favorite' in fv[2]) && !('favorite' in fv[3]), '목록의 favorite — 참/거짓만 싣고 없거나 다른 모양이면 필드 없음(«모름» · false 로 꾸미지 않음)');
+    const w = mk(LIB, { 'PUT /v2/me/friends/favorite': (b) => ({ favorite: b.favorite }) });
+    await w.m.fetchFriends();
+    const on = await w.m.setFavorite('F/1', true);
+    const p = w.authed.log.find((x) => x.method === 'PUT');
+    chk(on === true && p.path === '/v2/me/friends/favorite' && JSON.stringify(p.body) === '{"userCode":"F/1","favorite":true}' && p.opts && 'expectOwner' in p.opts, 'PUT /v2/me/friends/favorite { userCode, favorite } — 코드는 본문(경로 아님) · 읽은 주인과 묶음 · 서버가 저장한 값을 돌려준다');
+    chk((await w.m.setFavorite('F/1', false)) === false, '  끄기도 같은 길');
+    const n0 = w.authed.log.length;
+    chk((await throws(() => w.m.setFavorite('F', 'yes'))).code === 'INVALID_REQUEST' && (await throws(() => w.m.setFavorite('', true))).code === 'NO_USER' && w.authed.log.length === n0, '  참/거짓이 아니거나 코드가 없으면 요청 0');
+    const sh = mk(LIB, { 'PUT /v2/me/friends/favorite': {} }); await sh.m.fetchFriends();
+    chk((await throws(() => sh.m.setFavorite('F', true))).code === 'SHAPE', '  답에 favorite 이 없으면 던진다');
+    const nf = mk(LIB, { 'PUT /v2/me/friends/favorite': apiErr(404, 'SOCIAL_NOT_FRIEND') }); await nf.m.fetchFriends();
+    chk((await throws(() => nf.m.setFavorite('F', true))).code === 'SOCIAL_NOT_FRIEND', '  친구가 아니면 던진다(부르는 쪽이 번호로 알린다)');
+    const pre = mk(LIB, { 'PUT /v2/me/friends/favorite': { favorite: true } });
+    chk((await throws(() => pre.m.setFavorite('F', true))).code === 'NOT_RECEIVED' && !pre.authed.log.some((x) => x.method === 'PUT'), '  내 목록을 받기 전이면 요청 0');
   }
 
   say('── 3. 친구 요청');
@@ -255,7 +275,7 @@ async function runAll(){
     ['친구 아님 말고도 null', S.API.replace("catch(e){ if(e && e.code === NOT_FRIEND_CODE) return null; throw e; }", "catch(e){ return null; }"), 'null 과 다름'],
     ['옛 모양 { friends } 를 받음', S.API.replace("if(!Array.isArray(d)) return undefined;", "if(isObj(d) && Array.isArray(d.friends)) d = d.friends; if(!Array.isArray(d)) return undefined;"), '옛 모양'],
     ['마지막 접속 없음을 0 으로', S.API.replace("lastSeenAt: msOrNull(raw.lastSeenAt) };", "lastSeenAt: msOrNull(raw.lastSeenAt) || 0 };"), 'null'],
-    ['시각을 ms 로 안 바꿈', S.API.replace("return { userCode: raw.userCode, addedAt, lastSeenAt", "return { userCode: raw.userCode, addedAt: raw.addedAt, lastSeenAt"), 'ms'],
+    ['시각을 ms 로 안 바꿈', S.API.replace("const f = { userCode: raw.userCode, addedAt, lastSeenAt", "const f = { userCode: raw.userCode, addedAt: raw.addedAt, lastSeenAt"), 'ms'],
     ['겹친 친구를 그대로', S.API.replace("if(!f || seen.has(f.userCode)) continue;", "if(!f) continue;"), '겹친 코드'],
     ['명함을 나누지 않음', S.API.replace("const LIMITS = Object.freeze({ CARD_CODES: 100 });", "const LIMITS = Object.freeze({ CARD_CODES: 1000 });"), '100개 이하'],
     ['빈 명함 목록에도 요청', S.API.replace("const list = codesOf(Array.isArray(codes) ? codes : []);", "const list = codesOf(Array.isArray(codes) ? codes : []); if(!list.length) await authed.get(PATHS.cards([]), { auth: true });"), '요청 0'],
@@ -264,6 +284,9 @@ async function runAll(){
     ['레벨 0 을 배지로', S.API.replace("(typeof c.level === 'number' && c.level >= 1) ? c.level : null", "(typeof c.level === 'number') ? c.level : null"), '배지 숨김'],
     ['코드를 인코딩 안 함', S.API.replace("const enc = (c) => encodeURIComponent(c);", "const enc = (c) => c;"), '인코딩'],
     ['닿지 못함을 공통으로', S.API.replace("else kind = KIND.SITE;", "else kind = KIND.COMMON;"), 'site'],
+    ['favorite 모름을 false 로', S.API.replace("if(typeof raw.favorite === 'boolean') f.favorite = raw.favorite;", "f.favorite = raw.favorite === true;"), '«모름»'],
+    ['즐겨찾기 코드를 경로에', S.API.replace("authed.put(PATHS.favorite, { userCode: c, favorite }, o)", "authed.put('/v2/me/friends/' + enc(c) + '/favorite', { favorite }, o)"), '본문'],
+    ['즐겨찾기 답 모양을 안 봄', S.API.replace("if(!isObj(d) || typeof d.favorite !== 'boolean') throw shapeError();\n      return d.favorite;", "return favorite;"), 'favorite 이 없으면'],
     ['명함 읽기가 주인을 남김', S.API.replace("need(cardsOf(await authed.get(PATHS.cards(part), { auth: true })))", "need(cardsOf(await readMine(PATHS.cards(part))))"), '주인'],
   ];
   for(const [name, src, what] of breaks){

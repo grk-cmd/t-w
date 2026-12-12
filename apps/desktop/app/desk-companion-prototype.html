@@ -451,7 +451,7 @@
   html[data-theme="bubble"] .fs-toggle-btn,
   html[data-theme="bubble"] .fs-monitor-btn,
   html[data-theme="bubble"] #myStatusChipBtn,
-  html[data-theme="bubble"] #myChatBtn, html[data-theme="bubble"] #myDemojiBtn,
+  html[data-theme="bubble"] #myChatBtn, html[data-theme="bubble"] #myDemojiBtn, html[data-theme="bubble"] #myPlQuickBtn,
   html[data-theme="bubble"] input, html[data-theme="bubble"] textarea,
   html[data-theme="bubble"] select, html[data-theme="bubble"] button{
     border-radius:var(--win-radius-sm) !important;
@@ -487,7 +487,7 @@
   html[data-theme="bubble"] .lc-btn,
   html[data-theme="bubble"] .fs-toggle-btn,
   html[data-theme="bubble"] #myStatusChipBtn,
-  html[data-theme="bubble"] #myChatBtn, html[data-theme="bubble"] #myDemojiBtn{ background-image:var(--win-btn-grad); }
+  html[data-theme="bubble"] #myChatBtn, html[data-theme="bubble"] #myDemojiBtn, html[data-theme="bubble"] #myPlQuickBtn{ background-image:var(--win-btn-grad); }
   html[data-theme="bubble"] .lc-card,
   html[data-theme="bubble"] .fs-tabpage,
   html[data-theme="bubble"] #focusSettingsPanel{ background-image:var(--win-face-grad); }
@@ -2419,7 +2419,7 @@
     border-radius:50%;background:var(--win-error);border:1px solid #000;}
 
   /* [💬 채팅] · [😊 이모티콘] — 아이콘 + 글자 */
-  #myChatBtn, #myDemojiBtn{
+  #myChatBtn, #myDemojiBtn, #myPlQuickBtn{
     height:26px;padding:0 8px;gap:4px;font-family:var(--tw-font-legacy);font-size:13px;line-height:1;cursor:pointer;white-space:nowrap;
     background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);
     box-shadow: inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2);
@@ -2427,6 +2427,10 @@
   #myChatBtn .cbTxt, #myDemojiBtn .cbTxt{font-size:11px;font-weight:bold;}
   /* 이웃 버튼끼리 테두리를 겹친다 */
   #myChipGroup > *+*{margin-left:-2px;}
+  /* 📍 캐릭터 오른쪽(shared/chip-side.js) — 세로로 쌓고 글자는 빼서 몸 옆 폭을 줄인다 */
+  #myStatusChip.side-right #myChipGroup{flex-direction:column;}
+  #myStatusChip.side-right #myChipGroup > *+*{margin-left:0;margin-top:-2px;}
+  #myStatusChip.side-right #myChatBtn .cbTxt, #myStatusChip.side-right #myDemojiBtn .cbTxt{display:none;}
 
   /* 🔔💬🫧 이모지 대신 들어가는 그림 — app.js 의 _applyUiIcons 가 부팅 때 <img> 로 채운다.
      ★ 스팬 안에는 **예전 이모지를 그대로 적어 둔다**. 스크립트가 안 돌면 그게 보일 뿐이고
@@ -2910,11 +2914,11 @@
      같이 쓰면 메뉴를 닫는 순간 숨김 표시까지 사라진다. */
   #myStatusChipBtn.office-hiding{background:var(--win-select-bg);}
 
-  #myChatBtn:active, #myDemojiBtn:active,
-  #myChatBtn.on, #myDemojiBtn.on{
+  #myChatBtn:active, #myDemojiBtn:active, #myPlQuickBtn:active,
+  #myChatBtn.on, #myDemojiBtn.on, #myPlQuickBtn.on{
     border-color:var(--win-lo-2) var(--win-hi) var(--win-hi) var(--win-lo-2);
     box-shadow: inset 1px 1px 0 var(--win-lo), inset -1px -1px 0 var(--win-face-2);}
-  #myChatBtn.on, #myDemojiBtn.on{background:var(--win-select-bg);}
+  #myChatBtn.on, #myDemojiBtn.on, #myPlQuickBtn.on{background:var(--win-select-bg);}
 
   /* ==== 채팅·커스텀 상태 입력창 — 캐릭터 발 밑에 뜸 (JS가 fixed 좌표 지정) ==== */
   #myChatBox, #myCustomStatusBox{
@@ -2926,7 +2930,7 @@
     pointer-events:none;opacity:0;transition:opacity .12s ease;border-radius:var(--win-radius-el) !important;}
   #myChatBox:not(.hidden), #myCustomStatusBox:not(.hidden){pointer-events:auto;opacity:1;}
 
-  /* ==== 😊 기본 이모티콘 팔레트 — 상태 메뉴와 같은 캐스케이드 위치(JS: _positionCascade) ==== */
+  /* ==== 😊 기본 이모티콘 팔레트 — 버튼 · 레벨 바 · 이름표를 덮지 않는 자리(JS: _positionDemojiBox · popup-place.js) ==== */
   #myDemojiBox{
     position:fixed;z-index:60;
     display:grid;grid-template-columns:repeat(5, 36px);gap:2px;
@@ -3006,6 +3010,7 @@
   /* [−] 100% [+] [↺] — 버튼이 줄면 글자가 세로로 깨져서(제보) 줄지 않게 */
   #focusSettingsPanel .fs-stepper{display:flex;align-items:center;gap:4px;flex-shrink:0;}
   #focusSettingsPanel .fs-stepper .fs-toggle-btn{white-space:nowrap;flex-shrink:0;width:26px;padding-left:0;padding-right:0;}
+  #focusSettingsPanel #fsChipSide .fs-toggle-btn{width:auto;padding-left:6px;padding-right:6px;}   /* 글자 단추 셋(자동 · 아래 · 오른쪽) */
   #focusSettingsPanel .fs-stepper-val{min-width:36px;text-align:center;font-weight:bold;}
   /* 광고 배너 — 관리자가 등록한 이미지 기본 표시. 라이선스 보유자는 우클릭으로 자기 이미지(로컬)로 교체 가능 */
   .fs-adbanner-wrap{margin:10px 0 8px;}
@@ -3250,8 +3255,9 @@
   #lcXmas.xm-dot,#xmasLetterBtn.xm-dot{position:relative;}
   #lcXmas.xm-dot::after,#xmasLetterBtn.xm-dot::after{content:"";position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:#e0342f;box-shadow:0 0 0 1px #fff;}
   /* ✉️ 편지 창 — 트리 창 위에 겹쳐 뜬다(parts/xmas/xmas-letter.js) */
-  #xmasLetter{display:none;position:absolute;inset:0;z-index:2;place-items:center;background:rgba(0,0,0,.18);}
-  #xmasLetter.on{display:grid;}
+  /* flex 로 가운데 — grid(auto 행)에 두면 #xmasLwWin 의 max-height % 가 내용 높이로 풀려 편지 창이 트리 창 밖으로 자라 아래가 잘린다 */
+  #xmasLetter{display:none;position:absolute;inset:0;z-index:2;align-items:center;justify-content:center;background:rgba(0,0,0,.18);}
+  #xmasLetter.on{display:flex;}
   #xmasLwWin{width:min(560px,calc(100% - 24px));max-height:calc(100% - 24px);display:flex;flex-direction:column;}
   #xmasLwBody{overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:0;font-size:12px;line-height:18px;}
   #xmasLwBody section{display:flex;flex-direction:column;gap:8px;}
@@ -3271,7 +3277,7 @@
   .xm-paper{background:#fffdf6;color:#3b3226;border:1px solid #c9bda4;padding:10px 14px 8px;}
   .xm-to,.xm-from{font-size:12px;color:#8a7a62;}
   .xm-from{text-align:right;}
-  #xmasLwText,.xm-text{display:block;width:100%;box-sizing:border-box;border:0;resize:vertical;min-height:168px;padding:0;margin:4px 0;
+  #xmasLwText,.xm-text{display:block;width:100%;box-sizing:border-box;border:0;resize:vertical;min-height:144px;padding:0;margin:4px 0;
     font:13px/24px var(--tw-font-ui, inherit);color:#3b3226;background:repeating-linear-gradient(180deg,transparent 0 23px,#e9dfc9 23px 24px);white-space:pre-wrap;word-break:break-all;}
   .xm-text{min-height:0;}
   #xmasLwText:focus{outline:none;}
@@ -3452,7 +3458,7 @@
   #mhSchedDow span{text-align:center;font-size:10px;font-weight:bold;color:var(--ink-soft);padding:3px 0;}
   #mhSchedDow .sun{color:#c0504d;} #mhSchedDow .sat{color:#4a6fa5;}
 
-  #mhSchedGrid{display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;
+  #mhSchedGrid{display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:minmax(44px,1fr);
     flex:1;min-height:160px;}
   .mh-cell{position:relative;cursor:pointer;padding:3px;overflow:hidden;
     display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
@@ -3468,9 +3474,22 @@
   .mh-cell.sel .dnum, .mh-cell.sel.today .dnum{color:#fff;outline-color:#fff;}
   .mh-cell .dnum{font-size:11px;line-height:1.4;color:var(--ink);}
   .mh-cell.sun .dnum{color:#c0504d;} .mh-cell.sat .dnum{color:#4a6fa5;}
-  .mh-cell .dots{display:flex;gap:2px;margin-top:2px;justify-content:center;}
+  .mh-cell .dots{display:flex;gap:2px;justify-content:center;position:absolute;left:0;right:0;bottom:3px;margin:0;}   /* 칸 아래에 붙인다 — 위는 기간 바 자리 */
   .mh-cell .dot{width:4px;height:4px;border-radius:50%;background:var(--win-select);}
   .mh-cell.sel .dot{background:#fff;}
+  .mh-cell.range{background:var(--win-select-bg);}
+  /* 📅 기간 바 — 칸과 같은 줄 · 열에 겹쳐 놓는다(누르기는 칸이 받음) */
+  .mh-sbar{align-self:start;pointer-events:none;margin:19px 1px 0;height:11px;line-height:11px;font-size:9px;color:var(--win-face-2);
+    padding:0 3px;border-radius:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1;}
+  .mh-sbar.r1{margin-top:31px;}
+  .mh-sbar.cut-l{margin-left:0;border-top-left-radius:0;border-bottom-left-radius:0;}
+  .mh-sbar.cut-r{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0;}
+  .mh-sbar.c0{background:var(--win-select);} .mh-sbar.c1{background:var(--win-accent);} .mh-sbar.c2{background:var(--win-private);}   /* 테마 색 세 가지 — 이웃한 바를 가르는 용도 */
+  .mh-smore{align-self:end;pointer-events:none;text-align:center;font-size:9px;color:var(--ink-soft);margin-bottom:1px;z-index:1;}
+  .mh-si .span{font-size:9.5px;color:var(--ink-soft);flex-shrink:0;}
+  #mhSchedEnd{font-family:var(--tw-font-legacy);font-size:10px;padding:0 2px;border:1px solid var(--win-lo);background:none;color:var(--ink);}
+  #mhSchedSpanInfo{color:var(--win-select);font-size:10px;}
+  #mhSchedSpanInfo .mh-sclear{cursor:pointer;text-decoration:underline;}
 
   #mhSchedDay{margin-top:8px;border-top:1px solid #e5e5e5;padding-top:7px;}
   #mhSchedDayTitle{font-size:11px;font-weight:bold;color:var(--ink);margin-bottom:4px;}
@@ -3898,6 +3917,9 @@
   .mh-fpill-code.go:hover{background:#2a4fa8;color:#fff;}
   .mh-fremove{position:absolute;top:2px;right:3px;font-size:9px;color:#c0392b;cursor:pointer;display:none;line-height:1;}
   .mh-frow:hover .mh-fremove{display:block;}
+  /* ⭐ 즐겨찾기 — 켠 친구는 늘 보이고, 안 켠 친구의 ☆ 는 줄에 올렸을 때만(✕ 와 같은 자리 규칙) */
+  .mh-ffav{position:absolute;bottom:2px;right:3px;font-size:10px;color:#c98a00;cursor:pointer;display:none;line-height:1;}
+  .mh-ffav.on, .mh-frow:hover .mh-ffav{display:block;}
   .mh-fempty{text-align:center;color:#999;font-size:10.5px;padding:24px 8px;line-height:1.7;}
   /* 친구 추가 입력줄 — [+ 친구 추가] 버튼을 누르면 펼쳐짐 */
   #mhAddRow{display:none;gap:5px;padding:6px;border-top:1px solid #ccc;background:#fbfbf6;flex-shrink:0;}
@@ -4964,6 +4986,9 @@
   /* 🔒 나만 보기 — 잠긴 줄은 자물쇠가 또렷하고, 공개 줄은 흐린 🔓(누를 수 있다는 표시만) */
   #myPlSetPick .psRow .lk{flex:none;font-size:10px;line-height:1;cursor:pointer;opacity:.35;}
   #myPlSetPick .psRow .lk:hover{opacity:.8;}
+  /* 👍 받은 수 — 곡 수처럼 흐린 작은 글자 · 고른 줄(.cur)은 흰색으로 */
+  #myPlSetPick .psRow .lc{flex:none;font-size:10px;color:var(--ink-soft);white-space:nowrap;}
+  #myPlSetPick .psRow.cur .lc{color:#fff;}
   #myPlSetPick .psRow .lk.on{opacity:1;}
   /* ✏️ [수정] — 버튼 테두리를 주지 않는다(요청). 세 줄짜리 좁은 목록에 상자가
      셋 더 생기면 답답해진다 — 점선 밑줄이 유일한 신호다.
@@ -5468,6 +5493,8 @@
     <button id="myChatBtn" type="button" title="채팅" style="display:none;"><span class="ui-ic" data-ic="chat" data-px="16">💬</span><span class="cbTxt">채팅</span><span id="myChatBadge"></span></button>
     <!-- 😊 기본 이모티콘 — 채팅이 없는 워킹룸에서 demoji 하나를 말풍선으로 보냄(라이선스 불필요). -->
     <button id="myDemojiBtn" type="button" title="이모티콘" style="display:none;"><span>😊</span><span class="cbTxt">이모티콘</span></button>
+    <!-- 🎵 플레이리스트 바로가기 — 플레이리스트가 소리를 내는 동안만 보인다(status/playlist.js _plSyncQuickBtn). 누르면 창 열기 -->
+    <button id="myPlQuickBtn" type="button" title="플레이리스트" aria-label="플레이리스트 열기" style="display:none;"><span>🎵</span></button>
     <div id="myStatusChipBtn" role="button" title="메뉴" aria-haspopup="true"><span class="dot" id="myStatusDot"></span><span class="caret" aria-hidden="true">▾</span></div>
   </div>
   <!-- 😊 기본 이모티콘 팔레트 — JS(_buildDemojiPalette)가 DEMOJI_LIST로 버튼을 채움.
@@ -5815,6 +5842,15 @@
         <span>레벨/이름 표시</span>
         <button class="fs-toggle-btn fs-switch" id="fsNameplateToggle" type="button">켜짐</button>
       </div>
+      <!-- 📍 캐릭터 메뉴 버튼 자리 — 자동(작업표시줄 근처에서만 오른쪽) · 이름표 아래 · 오른쪽(shared/chip-side.js) -->
+      <div class="fs-toggle-row">
+        <span>메뉴 버튼 자리</span>
+        <span class="fs-stepper" id="fsChipSide" role="radiogroup" aria-label="메뉴 버튼 자리">
+          <button class="fs-toggle-btn" data-side="auto" type="button" role="radio" title="평소엔 이름표 아래, 작업표시줄에 가까우면 오른쪽">자동</button>
+          <button class="fs-toggle-btn" data-side="under" type="button" role="radio">아래</button>
+          <button class="fs-toggle-btn" data-side="right" type="button" role="radio">오른쪽</button>
+        </span>
+      </div>
       <!-- 🫧 남의 자리비움 그림 — 끄면 이 PC 화면에서 남의 그림을 세우지 않는다(그림 없는 자리비움 모양 · 내 그림은 그대로 · room/away-pic.js _awayPicFor) -->
       <div class="fs-toggle-row">
         <span>남의 자리비움 그림</span>
@@ -5829,6 +5865,11 @@
       <div class="fs-toggle-row">
         <span>마이홈 스티커</span>
         <button class="fs-toggle-btn fs-switch" id="fsMhStickerToggle" type="button">켜짐</button>
+      </div>
+      <!-- 🧸 마이홈 말랑이 — 끄면 이 PC 화면에서 떠다니는 말랑이를 가린다 · 마이홈 제목줄 «말랑이 숨기기» 와 같은 값(shared/device-toggle.js) -->
+      <div class="fs-toggle-row">
+        <span>마이홈 말랑이</span>
+        <button class="fs-toggle-btn fs-switch" id="fsMhMallangToggle" type="button">켜짐</button>
       </div>
 
       <div class="fs-sep"></div>
@@ -5896,12 +5937,12 @@
       <button class="fs-toggle-btn fs-switch" id="progFigureModeToggle" type="button">꺼짐</button>
     </div>
     <p class="fs-desc" id="fsDescFigure" hidden>포커싱 어플을 지정 안 해도 캐릭터가 항상 깨어있어요. 손을 떼고 있어도 잠들지 않아요. (포커스 시간 · 달성표 집중 시간은 안 쌓여요)</p>
-    <!-- 🪑 방에서 내 자리 — 줄 안에 함께(기본 · 책상 끌기로 누구든 자리 바꿈) / 맨 오른쪽 고정(나는 늘 맨 오른쪽). 글은 seat-pin.js label -->
+    <!-- 🪑 방에서 내 자리 — 줄 안에 함께(기본 · 책상 끌기로 누구든 자리 바꿈) / 맨 오른쪽 · 맨 왼쪽 고정. 글은 seat-pin.js label -->
     <div class="fs-toggle-row">
       <span>방에서 내 자리 <button class="fs-info" type="button" aria-controls="fsDescRoomSeat" aria-expanded="false" title="설명 보기">i</button></span>
       <button class="fs-toggle-btn" id="fsRoomSeatModeToggle" type="button" style="white-space:nowrap;flex-shrink:0;">줄 안에 함께</button>
     </div>
-    <p class="fs-desc" id="fsDescRoomSeat" hidden>맨 오른쪽 고정이면 방에서 내 캐릭터가 늘 줄 맨 오른쪽에 있어요(다른 사람 책상을 끌어도 그 자리엔 못 와요)</p>
+    <p class="fs-desc" id="fsDescRoomSeat" hidden>누를 때마다 줄 안에 함께 → 맨 오른쪽 고정 → 맨 왼쪽 고정으로 바뀌어요. 고정이면 방에서 내 캐릭터가 늘 줄 그 끝에 있어요(다른 사람 책상을 끌어도 그 자리엔 못 와요)</p>
   </div>
 
   <!-- ── 탭 3 · 포커싱 ── -->
@@ -6564,6 +6605,8 @@
               <button id="mhSchedAddBtn" type="button" class="mh-txtbtn">＋ 추가</button>
             </div>
             <div id="mhSchedOpts">
+              <label id="mhSchedEndWrap">~ 끝나는 날 <input id="mhSchedEnd" type="date"></label>
+              <span id="mhSchedSpanInfo"></span>
               <label><input id="mhSchedPublic" type="checkbox"> 친구에게 공개</label>
               <button id="mhSchedTagBtn" type="button" class="mh-txtbtn">👥 친구 태그</button>
               <span id="mhSchedTagInfo"></span>
@@ -8916,11 +8959,14 @@
 <script src="parts/shared/error-codes.js"></script>   <!-- ⚠️ 에러코드 표 · 실패 토스트에 번호 붙이기(window.TwErrorCodes) — 부르는 모듈 · app.js 보다 먼저 -->
 <script src="parts/shared/gl-context.js"></script>   <!-- 🧯 3D 장치(WebGL 렌더러)를 만드는 단 한 곳 — 미리보기는 못 만들어도 던지지 않고 그 창 안에 안내(window.TwGlContext) -->
 <script src="parts/shared/gl-fail-notice.js"></script>   <!-- 🧯 3D 를 못 쓸 때 «다시 켜기» 안내(window.TwGlFailNotice) — error-codes.js 다음 · app.js 보다 먼저 -->
+<script src="parts/shared/fail-once.js"></script>   <!-- 🔁 자산마다 한 번 알리기(window.TwFailOnce — 순수) — app.js 가 E-CHAR-30 인스턴스 하나를 만들어 좌석 · 런처 · 꾸미기에 넘긴다 · app.js 보다 먼저 -->
 <script src="parts/shared/account-store.js"></script>   <!-- 🗂️ 계정별 로컬 칸(window.TwAccountStore — tw.u.<계정코드>.이름) — 포커스 누적 · 마이홈 바탕화면 · app.js 보다 먼저 -->
 <script src="parts/shared/session.js"></script>   <!-- 🔐 로그인 세션 하나(window.TwSession — 타이머 · 구독 · 비우기 훅 · dispose) — launcher/app-boot.js 가 만든다 · app.js 보다 먼저 -->
 <script src="parts/shared/json-store.js"></script>   <!-- 💾 localStorage JSON 칸 읽기 · 쓰기 한 곳(window.TwJsonStore) — 책상 프리셋 저장 · animal.js · app.js 보다 먼저 -->
-<script src="parts/room/seat-pin.js"></script>   <!-- 🪑 방에서 내 자리 «맨 오른쪽 고정»(window.TwSeatPin) — app.js 보다 먼저 -->
+<script src="parts/room/seat-pin.js"></script>   <!-- 🪑 방에서 내 자리 «맨 오른쪽 · 맨 왼쪽 고정»(window.TwSeatPin) — app.js 보다 먼저 -->
 <script src="parts/shared/device-toggle.js"></script>   <!-- 이 PC 의 켜고 끄는 화면 설정 하나(window.TwDeviceToggle) — 설정 창과 그 설정을 읽는 기능이 같이 쓴다 · app.js 보다 먼저 -->
+<script src="parts/shared/chip-side.js"></script>   <!-- 캐릭터 메뉴 버튼 자리 규칙 · 고른 값(window.TwChipSide) — 설정 창 · 상태칩이 같이 쓴다 · app.js 보다 먼저 -->
+<script src="parts/status/popup-place.js"></script>   <!-- 😊 칩 팝업(이모티콘 팔레트)을 버튼 · 레벨 바 · 이름표를 덮지 않는 자리에 놓는 규칙(window.TwPopupPlace) — app.js 보다 먼저 -->
 <script src="parts/shared/nav.js"></script>   <!-- 🧭 창 열기 통로(설정 창 · 마이홈 · 방 나가기를 부탁하는 한 곳) — 쓰는 모듈 · app.js 보다 먼저 -->
 <script src="parts/room/invite-notice.js"></script>   <!-- 🙋 마지막으로 받은 방 초대 한 줄(window.TwInviteNotice) — 🔔 일정 알림 줄 · 알림콩 · app.js 보다 먼저 -->
 <script src="parts/room/friend-visit.js"></script>   <!-- 🏠 친구 방에 놀러 가기(window.TwFriendVisit) — app.js 보다 먼저 -->
@@ -8961,6 +9007,7 @@
 <script src="parts/shared/upload-cache.js"></script>   <!-- 🗂️ 업로드 캐시 상한 규칙 한 곳(window.TwUploadCache) — 방 동기화 · 슬롯 동기화가 deps 로 받음 · app.js 보다 먼저 -->
 <script src="parts/shared/stroke-pointer.js"></script>   <!-- 🖊 그림판 획이 이어지나 · 끊겼나(window.TwStrokePointer) — creator-canvas.js · animal.js 가 deps 로 받는다 · app.js 보다 먼저 -->
 <script src="parts/shared/win-stack.js"></script>   <!-- 🪟 창 겹침 · ESC 스택 — 창 자리 되돌리기 목록(__winPosResetters)을 거는 모듈(스케줄러 · 플레이리스트 · 가챠 · 설정)보다 먼저 · app.js 보다 먼저(app.js 가 원래 자리에서 TwWinStack.createWinStack 로 만든다) -->
+<script src="parts/myhome/schedule-span.js"></script>   <!-- 📅 기간 일정 셈 · 걸친 날 · 달력 바 나누기(순수) — schedule-api.js · scheduler.js 보다 먼저 -->
 <script src="parts/myhome/schedule-api.js"></script>   <!-- 🌐 일정 · 디데이 · 일정 알림 서버 경로 provider — scheduler.js · app.js 보다 먼저(app.js 가 로그인 통로를 넘겨 만든다) -->
 <script src="parts/myhome/myhome-api.js"></script>   <!-- 🏠 마이홈 서버 endpoint(/v2/me/myhome* · /v2/myhomes/{code}* · 그림 올리기) provider — 상태 주인(myhome-store.js)이 부른다 · app.js 보다 먼저 -->
 <script src="parts/myhome/myhome-store.js"></script>   <!-- 🏠 마이홈 상태 주인(내 홈 · 보고 있는 집 — 저장 줄 · 409 · 그림 올리기) — 서버 경로 다음 · app.js 보다 먼저(D2-2) -->
@@ -8996,6 +9043,7 @@
 <script src="parts/shared/drag-scroll.js"></script>   <!-- 🖱 목록 끌어 움직이기 — myhome-inbox.js 보다 먼저 -->
 <script src="parts/myhome/mallang-sent.js"></script>   <!-- 🎁 보낸 말랑이 기록 규칙(순수) — mallang.js · myhome-inbox.js 보다 먼저 -->
 <script src="parts/myhome/gift-save.js"></script>   <!-- 💾 받은 말랑이 선물 그림 저장(window.TwGiftSave) — myhome-inbox.js · app.js 보다 먼저 -->
+<script src="parts/myhome/friend-groups.js"></script>   <!-- 👥 친구 목록 묶음 나누기 규칙(⭐ 즐겨찾기 · 온라인 · 오프라인 — 순수 함수) — myhome-inbox.js · app.js 보다 먼저 -->
 <script src="parts/myhome/myhome-inbox.js"></script>   <!-- 📩 수령함 · 💝 선물함 · 👥 마이홈 친구 목록(Ctrl+F 검색) — app.js 보다 먼저(app.js 가 원래 자리에서 TwMyHomeInbox.createMyHomeInbox 로 만든다) -->
 <script src="parts/myhome/inbox-api.js"></script>   <!-- 📩 우편 서버 endpoint(/v2/me/notifications — 읽기 · 읽음 · 지우기) provider — mail-feed.js · app.js 보다 먼저(app.js 가 로그인 통로를 넘겨 만든다) -->
 <script src="parts/myhome/mail-feed.js"></script>   <!-- 📩 내 우편 한 벌(받는 중 · 못 받음 · 새 우편 알림 · 읽음 · 지우기) — app.js 보다 먼저(app.js 가 inbox-api 와 realtime 알림을 넘겨 만든다) -->
@@ -9003,7 +9051,8 @@
 <script src="parts/launcher/notice-feed.js"></script>   <!-- 📢 공지 한 판(소식 · 업데이트 공지 · 배너를 받아 들고 알림에 다시 받기) — app.js 보다 먼저 -->
 <script src="parts/status/playlist-api.js"></script>   <!-- 🌐 플레이리스트 서버 경로(내 목록 · 파도타기) provider — playlist.js · app.js 보다 먼저(app.js 가 로그인 통로를 넘겨 만든다) -->
 <script src="parts/status/bgm-diag.js"></script>   <!-- 🔍 플레이리스트 소리 진단 줄 — app.js 보다 먼저(app.js 가 TwBgmDiag.createBgmDiag 로 만든다) -->
-<script src="parts/status/playlist-like.js"></script>   <!-- 👍 플레이리스트 반응 규칙 · 서버 읽기 쓰기(window.TwPlaylistLike) — app.js · firebase-init.js 보다 먼저 -->
+<script src="parts/status/playlist-like.js"></script>   <!-- 👍 플레이리스트 반응 규칙(window.TwPlaylistLike) — app.js 보다 먼저 -->
+<script src="parts/status/playlist-like-api.js"></script>   <!-- 👍 반응 서버 provider(window.TwPlaylistLikeApi) — app.js 보다 먼저 -->
 <script src="parts/status/playlist-like-ui.js"></script>   <!-- 👍 반응 서랍 · 👍 수(window.TwPlaylistLikeUi) — app.js 가 플레이리스트보다 먼저 만든다 -->
 <script src="parts/status/playlist.js"></script>   <!-- 🎵 상태칩 플레이리스트(프리셋 · 화면 · 고르기 · 파도타기 · 재생 감시견 · 재생 제어) — app.js 보다 먼저(app.js 가 원래 자리에서 TwPlaylist.createPlaylist 로 만든다) -->
 <script src="parts/admin/admin-api.js"></script>   <!-- 🛠️ 관리자: 앱 관리자 창의 서버 endpoint(/v2/admin — 관리자 확인 · 확성기 · 업데이트 공지 · 런처 배너 · 방 종료) provider — app.js 보다 먼저(app.js 가 TwAdminApi.createAdminApi) -->

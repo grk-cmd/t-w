@@ -4,6 +4,7 @@
    상태: load = idle | loading | ready | failed — 받기는 shared/load-state.js 틀(겹친 받기는 하나 · 늦은 답 버림 · 못 받았으면 API 복귀 때 한 번 다시).
      ready 가 아니면 레벨 · 경험치 바는 비운다(깜빡이는 레벨 1 을 그리지 않는다 — D5-Q5).
      ready 가 아니면 getFocusLevel() 은 null(모름)이다 — 레벨 1 로 치지 않는다(B-1128-2). 해금 판정은 focus-level.js levelGate 한 곳이 «모름» 을 따로 가른다.
+     받은 뒤 새 날 받기(refreshDay)가 실패해도 ready 로 남아 받아 둔 서버 레벨을 그대로 쓴다(서버가 준 값 · 새로 오른 것도 내린 것도 아니다) — 올리기 답이 오면 그 진척으로 바뀐다.
    올리는 곳: 보내는 순간 시크릿룸 #집중이 열린 방(deps.accrualRoom() — 방 코드 · 아니면 null)이면 그 방 endpoint, 아니면 /v2/me — 한 요청은 한 곳으로만 간다.
      서버가 방 endpoint 에서 내 집중을 쌓고 받아들인 초만 방 기록에 더하므로, 같은 초를 두 길로 보내지 않는다(옛 room-focus-sync 처럼 따로 올리지 않는다).
      «방 밖 몫»(outsideRaw — 방 밖에서 쌓은 초 · 켤 때 되살린 몫)은 늘 /v2/me 로 먼저 보낸다 — 방에 들어가도 방 기록에 섞이지 않는다(받기 전 · 보내는 중에 들어가도).
@@ -95,7 +96,7 @@ function createFocusProgress(deps){
   }
 
   /* ── 받기 ── */
-  function diag(line){ try{ note('[집중] ' + line); }catch(_){} }
+  function diag(line){ note('[집중] ' + line); }
   /* 서버 진척 — 받기 틀(shared/load-state.js). 요청 순번(seq)은 올리기 답과 같이 센다 — 더 나중에 보낸 쪽의 답만 진척을 바꾼다(adopt) */
   const ls = createLoadState({
     fetch: () => { const seq = ++reqSeq; return focusApi.fetchProgress(code).then((prog) => ({ prog, seq })); },
@@ -110,12 +111,13 @@ function createFocusProgress(deps){
     note: (line) => diag('진척 ' + line),
   });
   const loadOf = () => (blocked ? 'failed' : ls.state());
-  /* 하루가 바뀐 때(focus-total.js) — 새 날을 한 번 받는다. 받은 뒤에만(그 전엔 시작 받기가 새 날을 준다) · 실패하면 failed(복귀 때 다시 받는다) */
+  /* 하루가 바뀐 때(focus-total.js) — 새 날을 한 번 받는다. 받은 뒤에만(그 전엔 시작 받기가 새 날을 준다).
+     실패해도 ready · 받아 둔 레벨은 그대로(load-state stale — 절전에서 깬 직후 실패로 레벨이 숨고 잠기던 것 B-1202-2 · B-1203-3) · 복귀 · 창 열기 때 다시 받는다 */
   function refreshDay(){
     if(!started) return Promise.resolve();
     return ls.refresh();
   }
-  /* 내 정보 · 포커스 기록창을 열 때 — 못 받은 상태일 때만 다시 받는다(번호 알림 있음) */
+  /* 내 정보 · 포커스 기록창을 열 때 — 못 받은 상태면 다시 받는다(번호 알림 있음) · 새 날 받기가 실패한 채(stale)면 번호 없이 새로 받는다 */
   function reload(userOpened){
     if(!started){
       if(blocked && userOpened === true){ try{ blocked(); }catch(_){} }   // 켜는 차례가 시작을 못 했다 — 받을 수 없으니 그 까닭을 다시 알린다(요청 0)
