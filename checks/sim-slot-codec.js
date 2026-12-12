@@ -4,7 +4,7 @@
           파츠 그림 · 귀 그림의 dataURL 은 뺌 · 하나라도 못 올리면 null(칸을 얼굴 없이 올리지 않는다) · 이미 주소인 값은 그대로 · 원본 객체를 안 바꿈
    ・2절: 올리기 이름 — 내용 해시(다른 그림은 다른 이름 · 같은 그림은 한 번만 올림) · 캐시 합치기 · 상한
    ・3절: 서버에서 — 주소 → dataURL · 얼굴 / 감은눈 없으면 던짐 · GLB 되받기 · 섬네일 비움 · 받기 줄(동시에 4개 · 먼저 부른 칸 먼저) · 멈춤만 끊는 시간 상한 · 하나라도 못 받으면 던짐 · 올리고 되받은 값이 원래 저장 모양과 같다(되받아 저장해도 안 올라가는 핑퐁 없음)
-   ・5절: 내 경로만 보낸다(B-1124-3) — 순수 판단(userFileOf · refOf · foreignRefs: 내 경로 · 남의 경로 · 옛 내 코드 · 다른 버킷 · 받기 주소 아님 · dataURL · 빈 값 · 다른 호스트 · 길이 상한) ·
+   ・5절: 내 경로만 보낸다(B-1124-3) — 순수 판단(userFileOf · refOf · foreignRefs: 내 경로 · 내 storageFolder · 폴더 모름 · 남의 경로 · 옛 내 코드 · 다른 버킷 · 받기 주소 아님 · dataURL · 빈 값 · 다른 호스트 · 길이 상한) ·
           남의 귀 그림 · 파츠 그림 · 얼굴 · 섬네일 · GLB → 받아서 내 경로로 다시 올려 주소를 바꾼 사본 · 같은 원본은 캐시(받기 · 올리기 0) · 모두 내 경로면 요청 0 ·
           받기 · 올리기 실패 · 받을 수 없는 주소 · 버킷 모름 → PIC_REHOST 로 던짐(빼고 보내지 않음) · 진단 기록에 칸 이름 · 개수(주소 · 코드 없음)
    ・4절: mutation test(5절 포함)
@@ -24,7 +24,7 @@ const hash = (s) => 'h2' + String(s).length + String(s).slice(-4);   // 내용�
 
 function mkWorld(src, opt){
   const o = opt || {};
-  const w = { ls: new Map(), uploads: [], faceUp: [], fetched: [], fetchOpts: [], notes: [], failKey: o.failKey || null, inflight: 0, maxIn: 0 };
+  const w = { ls: new Map(), uploads: [], faceUp: [], fetched: [], fetchOpts: [], notes: [], failKey: o.failKey || null, glbOwner: 'uA', inflight: 0, maxIn: 0 };
   /* realUrls — 올린 주소를 진짜 Storage 다운로드 주소 모양으로(5절 — 내 경로 판단이 읽는다). 아니면 옛 가짜 주소(https://st/…) */
   const upUrl = (uid, file) => o.realUrls ? SU(uid, file) : 'https://st/users/' + uid + '/' + file;
   const store = new Map();
@@ -49,10 +49,12 @@ function mkWorld(src, opt){
   w.codec = ctx.window.TwSlotCodec.createSlotCodec({
     glbUploadCache: cacheMod, _quickHash: hash,
     /* 얼굴 올리기 — 내용 해시 이름. 같은 이름은 캐시(st)에서 */
-    _storageFaceUrlOne: async (uid, st, key, dataUrl) => { if(typeof dataUrl !== 'string' || !dataUrl) return null; const ck = key + ':' + hash(dataUrl); if(st[ck]) return st[ck]; w.faceUp.push(key + '_' + hash(dataUrl)); if(w.failKey === key) return null; st[ck] = upUrl(uid, 'roomface_' + key + '_' + hash(dataUrl) + '.png'); return st[ck]; },
+    _storageFaceUrlOne: async (uid, st, key, dataUrl) => { if(typeof dataUrl !== 'string' || !dataUrl) return null; const ck = key + ':' + hash(dataUrl); if(st[ck]) return st[ck]; w.faceUp.push(key + '_' + hash(dataUrl)); if(w.failKey === key) return null; st[ck] = upUrl(o.folder || uid, 'roomface_' + key + '_' + hash(dataUrl) + '.png'); return st[ck]; },
     slotToObj: (x) => Object.assign({}, x, { _norm: 1 }),
-    uploadGlb: async (uid, key, b64) => { w.uploads.push(key); if(w.failKey === 'glb') return { ok: false }; return { ok: true, url: upUrl(uid, 'slotglb_' + key + '.glb') }; },
+    /* 올리는 폴더는 firebase-init 이 정한다 — o.folder 를 주면 그 폴더(서버가 준 storageFolder), 안 주면 GLB 는 w.glbOwner(처음 uA) · 얼굴은 그 칸의 코드(검사용 단순화 · 진짜 앱은 폴더를 모르면 안 올린다) */
+    uploadGlb: async (key, b64) => { w.uploads.push(key); if(w.failKey === 'glb') return { ok: false }; return { ok: true, url: upUrl(o.folder || w.glbOwner, 'slotglb_' + key + '.glb') }; },
     storageBucket: () => (o.bucket === undefined ? 'bk' : o.bucket),
+    storageFolder: () => (o.folder === undefined ? null : o.folder),
     diagNote: (line) => w.notes.push(line),
   });
   w.api = ctx.window.TwSlotCodec;
@@ -134,7 +136,7 @@ async function behave(src){
   /* 여러 칸을 같이 불러도 동시에 4개까지 · 먼저 부른 칸의 받기가 먼저 시작한다(느린 망에서 모두가 같이 시간 상한에 걸리지 않게) */
   w = mkWorld(src, { delay: 5 });
   const sA = await mkWorld(src).codec._slotToServerObj('uA', OBJ(), {}, {});
-  const sB = await mkWorld(src).codec._slotToServerObj('uB', OBJ(), {}, {});
+  const sB = await mkWorld(src, { folder: 'uB' }).codec._slotToServerObj('uB', OBJ(), {}, {});
   await Promise.all([w.codec._slotFromServerObj(sA), w.codec._slotFromServerObj(sB)]);
   const firstB = w.fetched.findIndex((u) => u.includes('/uB/')), lastA = w.fetched.map((u) => u.includes('/uA/')).lastIndexOf(true);
   t(w.fetched.length >= 16 && w.maxIn <= 4 && firstB > lastA, '★ 두 칸을 같이 불러도 동시에 4개 이하(' + w.maxIn + ') · 먼저 부른 칸(uA)의 받기가 다 시작된 뒤에 다음 칸(uB)');
@@ -193,6 +195,11 @@ async function ownPaths(src, t){
   t(A.refOf(SU('uB', 'a.png'), me) === 'foreign' && A.refOf(SU('uOld', 'a.png'), me) === 'foreign', '★ 다른 코드 · 옛 내 코드(코드가 바뀜) = foreign — 경로 속 코드를 «나» 로 보지 않는다');
   t(A.refOf(SU('uA', 'a.png', 'other-bk'), me) === 'blocked' && A.refOf(SU('uB', 'a.png', 'bk', false), me) === 'blocked', '  다른 버킷(내 코드여도) · 받기 주소(alt=media)가 아닌 남의 경로 = blocked(받지 않는다)');
   t(A.refOf('https://already/ear.png', me) === null && A.refOf(D('E'), me) === null && A.refOf(SU('uAA', 'a.png'), me) === 'foreign' && A.refOf(SU('u', 'a.png'), me) === 'foreign', '  다른 호스트 · dataURL 은 null · 코드는 한 글자까지 같아야 mine(uAA · u 는 남)');
+  /* storageFolder(#1342) — 서버는 users/{내 코드}/ 와 users/{내 storageFolder}/ 를 다 내 것으로 받는다 */
+  const meF = { code: 'uA', folder: 'fA', bucket: 'bk' };
+  t(A.refOf(SU('fA', 'a.png'), meF) === 'mine' && A.refOf(SU('uA', 'a.png'), meF) === 'mine', '★ 내 storageFolder · 내 코드(옛 앱이 올린 그림) 둘 다 mine');
+  t(A.refOf(SU('fB', 'a.png'), meF) === 'foreign' && A.refOf(SU('fA', 'a.png'), me) === 'foreign' && A.refOf(SU('fA', 'a.png'), { code: 'uA', folder: null, bucket: 'bk' }) === 'foreign',
+    '★ 남의 폴더 · 폴더를 모를 때의 폴더 주소 = foreign(모르는 폴더를 내 것으로 짐작하지 않는다)');
   const def = { earPicL: SU('uB', 'roomface_pic_1.png'), earPicR: SU('uA', 'roomface_pic_2.png'), thumbUrl: SU('uB', 'roomface_thumb_3.png'), faceUrl: SU('uOld', 'roomface_face_4.png'),
     commGlbUrl: SU('uB', 'slotglb_comm_5.glb'), customItems: { c1: { glbUrl: SU('uB', 'slotglb_item_6.glb') } }, equippedParts: { hat: [{ id: 'h1', xf: { pic: SU('uB', 'roomface_pic_7.png'), s: 1 } }] },
     partXfMemory: { h1: { pic: SU('uB', 'roomface_pic_7.png') } }, other: 'https://already/x.png', n: 3 };
@@ -219,8 +226,16 @@ async function ownPaths(src, t){
   const so2 = await w.codec._slotToServerObj('uA', o, st, gst);
   t(w.fetched.length === nF && w.faceUp.length === nU && so2.earPicL === so.earPicL && w.notes.length === 1, '★ 다음 저장은 캐시(원본 주소 → 새 주소)에서 — 받기 · 올리기 0 · 진단 기록도 더 안 쌓임');
   /* 캐시 값이 지금 내 경로가 아니면(코드가 바뀐 계정) 쓰지 않는다 */
+  w.glbOwner = 'uA2';
   const so3 = await w.codec._slotToServerObj('uA2', o, st, gst);
   t(A.refOf(so3.earPicL, { code: 'uA2', bucket: 'bk' }) === 'mine' && w.fetched.length > nF, '★ 캐시의 새 주소가 다른 코드(uA) 것이면 쓰지 않고 지금 코드(uA2)로 다시 올린다');
+  /* storageFolder 를 알면 다시 올린 주소는 그 폴더 — 저장 때 그 폴더를 내 것으로 본다 */
+  w = mkWorld(src, { realUrls: true, folder: 'fA' });
+  const soF = await w.codec._slotToServerObj('uA', Object.assign(OBJ(), { earPicL: foreign, earPicR: SU('uA', 'roomface_pic_old.png') }), {}, {});
+  t(soF && A.refOf(soF.earPicL, meF) === 'mine' && /users%2FfA%2Froomface_pic_/.test(soF.earPicL) && soF.earPicR === SU('uA', 'roomface_pic_old.png'),
+    '★ 폴더가 있으면 남의 그림은 users/fA/ 로 다시 올리고 · 옛 내 코드 경로 그림은 그대로 보낸다');
+  const soF2 = await w.codec._slotToServerObj('uA', Object.assign(OBJ(), { earPicL: SU('fA', 'roomface_pic_mine.png') }), {}, {});
+  t(soF2 && soF2.earPicL === SU('fA', 'roomface_pic_mine.png') && !w.fetched.includes(SU('fA', 'roomface_pic_mine.png')), '★ 내 폴더 그림은 남의 것으로 보지 않는다 — 받지도 다시 올리지도 않는다');
   /* 모두 내 경로 */
   w = mkWorld(src, { realUrls: true });
   const mine = Object.assign(OBJ(), { earPicL: SU('uA', 'roomface_pic_m.png'), earPicR: SU('uA', 'roomface_pic_n.png') });
@@ -270,7 +285,10 @@ async function ownPaths(src, t){
   ];
   /* 5절 몫 — 5절만 다시 돌린다(받기 줄 · 시간 상한 검사는 오래 걸려 여기선 안 돈다) */
   const bb5 = [
-    ['주인 코드를 안 봄', "  if(f.owner === me.code) return 'mine';", "  return 'mine';"],
+    ['주인 코드를 안 봄', "  if(f.owner === me.code || (me.folder && f.owner === me.folder)) return 'mine';", "  return 'mine';"],
+    ['storageFolder 를 내 것으로 안 봄', "  if(f.owner === me.code || (me.folder && f.owner === me.folder)) return 'mine';", "  if(f.owner === me.code) return 'mine';"],
+    ['내 코드를 내 것으로 안 봄(옛 앱 그림)', "  if(f.owner === me.code || (me.folder && f.owner === me.folder)) return 'mine';", "  if(me.folder && f.owner === me.folder) return 'mine';"],
+    ['저장 때 폴더를 안 넘김', "  const me = { code: uid, folder: storageFolder(), bucket: storageBucket() };", "  const me = { code: uid, bucket: storageBucket() };"],
     ['저장 직전에 옮기지 않음', "  return _ownDefUrls(uid, out, faceSt, glbSt);", "  return out;"],
     ['안쪽 칸을 안 훑음', "    for(const k of Object.keys(v)) walk(v[k], at.concat([k]));", "    if(!at.length) for(const k of Object.keys(v)) if(typeof v[k] === 'string') walk(v[k], [k]);"],
     ['원본 → 새 주소 캐시를 안 씀', "    if(url && refOf(url, me) === 'mine') glbUploadCache.touch(st, ck);", "    if(false){}"],

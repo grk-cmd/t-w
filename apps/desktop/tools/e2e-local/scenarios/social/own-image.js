@@ -13,9 +13,9 @@ const decodePath = (url) => decodeURIComponent(String(url).split('/o/')[1].split
 
 scenario('own-image', async (t) => {
   const a = await t.user('a', { name: '에이' });
-  const me = a.me.userCode;
+  const me = a.me.storageFolder;   // 서버가 준 내 Storage 폴더(사용자 코드가 아니다)
 
-  await t.step('마이홈 사진 — 앱이 users/{내 코드}/mh_… 에 바로 올리고 서버가 그 주소를 저장한다', async () => {
+  await t.step('마이홈 사진 — 앱이 users/{내 Storage 폴더}/mh_… 에 바로 올리고 서버가 그 주소를 저장한다', async () => {
     await openMyHome(a, 'home');
     const png = await dataUrlIn(a, '#3a8', 'image/png');
     const r = await a.eval(async (d) => { const s = await myhomeStoreMod.setAvatar(d); await myhomeStoreMod.flush(); return s; }, png);
@@ -30,7 +30,7 @@ scenario('own-image', async (t) => {
     t.note(decodePath(url));
   });
 
-  await t.step('디데이 카드 그림 — users/{내 코드}/dday_… · 서버가 보드에 저장', async () => {
+  await t.step('디데이 카드 그림 — users/{내 Storage 폴더}/dday_… · 서버가 보드에 저장', async () => {
     const jpg = await dataUrlIn(a, '#c63', 'image/jpeg');
     const today = await a.eval(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
     const out = await a.eval(async ([uid, img, date]) => {
@@ -46,7 +46,7 @@ scenario('own-image', async (t) => {
     t.note(decodePath(card.bgImage));
   });
 
-  await t.step('박수 그림 — 내 방명록을 열고 feed.setImage → users/{내 코드}/clap_… · 서버 겉모습에 저장', async () => {
+  await t.step('박수 그림 — 내 방명록을 열고 feed.setImage → users/{내 Storage 폴더}/clap_… · 서버 겉모습에 저장', async () => {
     await openMyHome(a, 'home');
     const gw = await openChild(a, '#mhGuestbookBtn');
     await until(gw, () => /TOTAL CLAP : \d+/.test((document.getElementById('gbClapTotal') || {}).textContent || ''), null, { timeout: 15000 });   // 방명록을 받은 뒤라야 내 겉모습을 바꿀 수 있다

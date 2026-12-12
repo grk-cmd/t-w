@@ -1075,7 +1075,7 @@ function advUploadImage(slotKey, maxW, maxH, quality, onUrl, viaStore){
         }else if(hasUploader){
           try{
             advToast('이미지를 올리는 중…');
-            const res=await firebaseAPI.uploadUserImage(getMyUserId(), slotKey, dataUrl);
+            const res=await firebaseAPI.uploadUserImage(slotKey, dataUrl);
             if(res&&res.ok){ onUrl(res.url); advToast('저장했어요'); }
             else advToast((res&&res.reason)||'업로드에 실패했어요');
           }catch(_){ advToast('업로드에 실패했어요'); }

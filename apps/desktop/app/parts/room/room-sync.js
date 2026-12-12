@@ -218,7 +218,7 @@ async function _storageFaceUrlOne(uid, st, key, cv){
   const h = _quickHash(dataUrl);
   const ck = key + ':' + h;
   if(st[ck]){ faceUploadCache.touch(st, ck); return st[ck]; }   // 전에 올려둔 그림 — 다시 안 올린다
-  const r = await faceUploadCache.once('face/' + uid + '/' + ck, ()=>firebaseAPI.uploadRoomFace(uid, key + '_' + h, dataUrl));
+  const r = await faceUploadCache.once('face/' + uid + '/' + ck, ()=>firebaseAPI.uploadRoomFace(key + '_' + h, dataUrl));
   if(r && r.ok){ st[ck] = r.url; return r.url; }
   return null;
 }

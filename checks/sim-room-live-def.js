@@ -54,7 +54,7 @@ const tick = () => new Promise(r => realST(r, 20));
 
 let sent = [];
 globalThis.window.firebaseAPI = {
-  uploadRoomFace: async (uid, key) => ({ ok: true, url: 'https://storage.test/' + key + '.png' }),
+  uploadRoomFace: async (key) => ({ ok: true, url: 'https://storage.test/' + key + '.png' }),
 };
 /* 진짜 방 포트를 가짜 연결 위에 — 웹소켓으로 나가는 join · def 를 붙잡는다 */
 function mkHub(){
