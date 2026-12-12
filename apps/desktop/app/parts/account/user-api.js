@@ -68,7 +68,9 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v) => (typeof v === 'string' ? v : '');
 const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
 
-/* 서버 Me → 앱이 쓰는 모양. 꼭 있어야 할 칸(userCode · friendCode · version)이 없으면 null(받은 값을 믿지 않는다). */
+/* 서버 Me → 앱이 쓰는 모양. 꼭 있어야 할 칸(userCode · friendCode · version)이 없으면 null(받은 값을 믿지 않는다).
+   storageFolder — 내 그림을 올리는 Storage 폴더 이름(서버가 정한 무작위 20자 · 주소에 사용자 코드가 드러나지 않게). 없거나 모양이 틀리면 null(모름 — 코드로 대신하지 않는다). */
+const STORAGE_FOLDER_RE = /^[a-z0-9]{20}$/;
 function meFrom(d){
   if(!isObj(d)) return null;
   const userCode = str(d.userCode), friendCode = str(d.friendCode);
@@ -80,6 +82,7 @@ function meFrom(d){
   const away = (awayUrl || awaySize !== null) ? { url: awayUrl, size: awaySize } : null;
   return {
     userCode, friendCode,
+    storageFolder: STORAGE_FOLDER_RE.test(str(d.storageFolder)) ? d.storageFolder : null,
     displayName: str(d.displayName),
     awayImage: away,
     presencePref: { locked: pp.locked === true, online: pp.online !== false },

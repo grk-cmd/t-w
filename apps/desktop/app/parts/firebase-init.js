@@ -132,6 +132,16 @@
     try{ return await getDownloadURL(sref(storage, path)); }catch(_){ return null; }
   }
 
+  /* 🗂 내 Storage 폴더 — 서버가 GET /v2/me 로 준 storageFolder. 주인은 로그인 세션(app.js 가 bindStorageFolder 로 읽는 함수를 잇는다).
+     모르면 null — 사용자 코드로 대신하지 않고 올리기를 실패로 끝낸다(주소에 남의 계정 코드가 드러나지 않게). */
+  let _storageFolderOf = () => null;
+  function _storageFolder(){ return _storageFolderOf() || null; }   // 읽는 곳 한 곳 — 올리기(_myFolder) · firebaseAPI.storageFolder 가 부른다
+  function _myFolder(){
+    const f = _storageFolder();
+    if(!f) console.warn('[storage] 저장 폴더(storageFolder)를 아직 몰라 올리지 않아요');
+    return f || null;
+  }
+
   async function _uploadDataUrlIfNeeded(path, dataUrl){
     if(!dataUrl || typeof dataUrl !== 'string') return dataUrl;
     if(!dataUrl.startsWith('data:')) return dataUrl;   // 이미 URL이거나 빈 값
@@ -155,11 +165,17 @@
        key 는 app.js 가 '종류_내용해시' 로 만든다 — 같은 파일은 같은 경로라 두 번 올라가지 않고,
        다른 파일은 다른 경로라 서로 덮지 않는다(roomface_* 와 같은 규칙).
        ⚠️ 카탈로그 GLB(_uploadGlbIfNeeded)와 경로를 나눈다 — 그쪽은 관리자 카탈로그, 이쪽은 개인 파일. */
-    async uploadSlotGlb(userId, key, b64){
+    /* 내 Storage 폴더를 읽는 함수를 잇는다 — app.js 가 한 번(로그인 세션의 me.storageFolder · 모르면 null) */
+    bindStorageFolder(fn){ _storageFolderOf = fn; },
+    /* 지금 내 Storage 폴더 | null(모름) — shared/own-image.js 가 deps folder 로 읽는다 */
+    storageFolder(){ return _storageFolder(); },
+    async uploadSlotGlb(key, b64){
       if(!b64 || typeof b64 !== 'string') return { ok:false, reason:'GLB 가 아니에요' };
+      const folder = _myFolder();
+      if(!folder) return { ok:false, reason:'업로드에 실패했어요' };
       const safeKey = String(key||'glb').replace(/[^a-zA-Z0-9_.-]/g, '');
       try{
-        const path = `users/${userId}/slotglb_${safeKey}.glb`;
+        const path = `users/${folder}/slotglb_${safeKey}.glb`;
         const have = await _existingUrlIfHashed(path);
         if(have) return { ok:true, url: have };
         const storageRef = sref(storage, path);
@@ -173,20 +189,24 @@
     // 🏊 방 입장용 얼굴/눈감기 PNG를 Storage에 올리고 URL 반환 — 방 payload 다이어트(가) 단계.
     //   예전엔 512 PNG dataURL이 rooms/{code}/{member}/def에 통째로 들어가 모든 참여자가 매번 내려받았음.
     //   Storage는 캐시 헤더(1년)가 붙어 있어 같은 얼굴은 두 번째부터 다운로드가 발생하지 않음.
-    async uploadRoomFace(userId, key, dataUrl){
+    async uploadRoomFace(key, dataUrl){
       if(!dataUrl || !dataUrl.startsWith('data:')) return { ok:false };
+      const folder = _myFolder();
+      if(!folder) return { ok:false };
       const safeKey = String(key||'face').replace(/[^a-zA-Z0-9_-]/g, '');
-      const path = `users/${userId}/roomface_${safeKey}.png`;
+      const path = `users/${folder}/roomface_${safeKey}.png`;
       const have = await _existingUrlIfHashed(path);
       if(have) return { ok:true, url: have };
       const url = await _uploadDataUrlIfNeeded(path, dataUrl);
       if(!url || url.startsWith('data:')) return { ok:false };
       return { ok:true, url };
     },
-    async uploadUserImage(userId, slot, dataUrl){
+    async uploadUserImage(slot, dataUrl){
       if(!dataUrl || !dataUrl.startsWith('data:')) return { ok:false, reason:'이미지가 아니에요' };
+      const folder = _myFolder();
+      if(!folder) return { ok:false, reason:'업로드에 실패했어요' };
       const safeSlot = String(slot||'img').replace(/[^a-zA-Z0-9_-]/g, '');
-      const url = await _uploadDataUrlIfNeeded(`users/${userId}/design_${safeSlot}.jpg`, dataUrl);
+      const url = await _uploadDataUrlIfNeeded(`users/${folder}/design_${safeSlot}.jpg`, dataUrl);
       if(url && url.startsWith('data:')) return { ok:false, reason:'업로드에 실패했어요' };   // 업로드 실패 시 원본이 돌아옴
       return { ok:true, url };
     },
@@ -194,13 +214,15 @@
     /* 📚 마이홈 북마크 책장은 서버 경로(myhome/bookshelf-store.js · myhome-api.js)로 옮겼다 — Firebase 책장 메서드는 없다. */
 
     /* ===== 🫧 자리비움 그림 (2026-09-23 · handoff-2026-09-21-features §2 · 시안 A 확정) =====
-       Storage `away/{uid}/away_{ts}.webp`(규칙: 300KB 미만 · 삭제 허용) → URL 은 서버로(PUT /v2/me/away-image — away-pic.js).
+       Storage `away/{내 Storage 폴더}/away_{ts}.webp`(규칙: 300KB 미만 · 삭제 허용) → URL 은 서버로(PUT /v2/me/away-image — away-pic.js).
        ★ 파일 이름에 시각을 넣는다 — STORAGE_CACHE(1년) 라 같은 이름으로 덮으면 남들이 옛 그림을 계속 본다.
        ★ dataURL 폴백이 없다 — 올리지 못하면 실패로 끝낸다(RTDB 로 새지 않게 · _uploadDataUrlIfNeeded 를 안 쓴다). */
-    async uploadAwayImg(userId, dataUrl){
-      if(!userId || !dataUrl || !String(dataUrl).startsWith('data:image/')) return { ok:false, reason:'이미지가 아니에요' };
+    async uploadAwayImg(dataUrl){
+      if(!dataUrl || !String(dataUrl).startsWith('data:image/')) return { ok:false, reason:'이미지가 아니에요' };
+      const folder = _myFolder();
+      if(!folder) return { ok:false, reason:'업로드에 실패했어요' };
       try{
-        const r = sref(storage, `away/${userId}/away_${Date.now()}.webp`);
+        const r = sref(storage, `away/${folder}/away_${Date.now()}.webp`);
         await uploadString(r, dataUrl, 'data_url', { cacheControl: STORAGE_CACHE, contentType: 'image/webp' });
         return { ok:true, url: await getDownloadURL(r) };
       }catch(e){ console.warn('[away] 업로드 실패', e); return { ok:false, reason:'업로드에 실패했어요' }; }
@@ -233,16 +255,18 @@
       store: createIdbChatStore(typeof indexedDB !== 'undefined' ? indexedDB : null, (firebaseConfig && firebaseConfig.databaseURL) || ''),
       subscribeSince: (room, tab, since, onMsg, onReady, onFail) => window.TwChatRt.store.subscribeSince(room, tab, since, onMsg, onReady, onFail),
       clearLog: (room, tab) => window.TwChatRt.store.clear(room, tab) }),
-    /* 🖼 내 그림 바이트를 그 경로에 올리고 다운로드 주소 — 경로 · 이름 · 시간 상한은 shared/own-image.js 가 정한다(users/{내 코드}/…).
+    /* 🖼 내 그림 바이트를 그 경로에 올리고 다운로드 주소 — 경로 · 이름 · 시간 상한은 shared/own-image.js 가 정한다(users/{내 Storage 폴더}/…).
        → { done: Promise<주소>, cancel() }. 끊을 수 있게 resumable 로 올린다 — 공용 maxUploadRetryTime 은 방 얼굴 · GLB 도 쓰므로 바꾸지 않는다 */
     putOwnFile(path, bytes, contentType){
       const r = sref(storage, path);
       const task = uploadBytesResumable(r, bytes, { cacheControl: STORAGE_CACHE, contentType });
       return { done: task.then(() => getDownloadURL(r)), cancel: () => task.cancel() };
     },
-    /* 😊 내 이모티콘 그림 올리기 — 서버가 받는 자리 users/{내 코드}/emojis/{칸}.png|gif 에만. 칸 저장 · 지우기는 API(chat-rt.js). 반환: 내려받기 주소 */
-    async uploadEmojiImage(userCode, slot, dataUrl, isGif){
-      const storageRef = sref(storage, `users/${userCode}/emojis/${slot | 0}.${isGif ? 'gif' : 'png'}`);
+    /* 😊 내 이모티콘 그림 올리기 — 서버가 받는 자리 users/{내 Storage 폴더}/emojis/{칸}.png|gif 에만. 칸 저장 · 지우기는 API(chat-rt.js). 반환: 내려받기 주소 · 폴더를 모르면 던진다 */
+    async uploadEmojiImage(slot, dataUrl, isGif){
+      const folder = _myFolder();
+      if(!folder) throw new Error('저장 폴더를 아직 몰라 올리지 않았어요');
+      const storageRef = sref(storage, `users/${folder}/emojis/${slot | 0}.${isGif ? 'gif' : 'png'}`);
       await uploadString(storageRef, dataUrl, 'data_url', { cacheControl: STORAGE_CACHE, contentType: isGif ? 'image/gif' : 'image/png' });
       return getDownloadURL(storageRef);
     },

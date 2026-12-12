@@ -3,13 +3,13 @@
      올리는 그림은 «종류_내용해시» 이름이라 같은 그림은 같은 파일(다시 올리지 않음)이고, 올린 주소는 이 PC 의 올리기 캐시(tw.slotGlbUrls · 얼굴은 room-sync)에 기억한다.
      이 캐시는 «이 PC 와 서버를 맞추는 사본» 이 아니라 올리기 중복 막기용이다 — 지워져도 다시 올릴 뿐 값은 서버가 원본이다.
    어디서 왔나: slot-sync.js(0.12 의 기기 간 동기화)에서 변환 부분만 떼었다 — 맞추기 · 충돌 · 백업 · 연동 화면은 서버 원본으로 걷었다. 본문은 그대로.
-   deps: glbUploadCache(shared/upload-cache.js) · _quickHash · _storageFaceUrlOne · slotToObj · uploadGlb(uid, key, b64) → { ok, url } (Storage 올리기) ·
-         storageBucket() — 이 앱의 Storage 버킷(firebase-config.js) · diagNote(line) — 진단 기록 한 줄
+   deps: glbUploadCache(shared/upload-cache.js) · _quickHash · _storageFaceUrlOne · slotToObj · uploadGlb(key, b64) → { ok, url } (내 Storage 폴더에 올리기 — 폴더는 firebase-init 이 로그인 세션에서 읽는다) ·
+         storageBucket() — 이 앱의 Storage 버킷(firebase-config.js) · storageFolder() — 서버가 준 내 Storage 폴더 | null(모름) · diagNote(line) — 진단 기록 한 줄
    내보냄: createSlotCodec(deps) → { FETCH_POOL · SLOT_IMG_FIELDS · SLOT_JSON_MAX · SLOT_GLB_CACHE_KEY · _slotGlbCacheLoad · _slotGlbCacheSave · _slotToServerObj · _slotFromServerObj · _ownDefUrls }
      순수(TwSlotCodec 위): userFileOf(url) · refOf(url, me) · foreignRefs(def, me) — «이 주소가 내 Storage 경로인가» 한 곳
    ⚠️ 서버 def 크기 상한은 150000자(SLOT_JSON_MAX) — 부르는 쪽(closet.js)이 JSON 길이로 먼저 본다.
-   ⚠️ 서버는 def 의 Storage 주소를 «users/{내 코드}/» 만 받는다(AVATAR_DEF_INVALID · NOT_OWN_PATH — 남의 파일을 지우지 않게). 불러온 캐릭터 코드 · 예전 코드의
-     그림은 남의 경로라, 올리기 직전(_ownDefUrls)에 받아서 내 경로로 다시 올린다. 못 옮기면 던진다(PIC_REHOST) — 지우거나 빼고 보내지 않는다.
+   ⚠️ 서버는 def 의 Storage 주소를 «users/{내 코드}/» 와 «users/{내 storageFolder}/» 만 받는다(AVATAR_DEF_INVALID · NOT_OWN_PATH — 남의 파일을 지우지 않게). 불러온 캐릭터 코드 · 예전 코드의
+     그림은 남의 경로라, 올리기 직전(_ownDefUrls)에 받아서 내 폴더로 다시 올린다. 못 옮기면 던진다(PIC_REHOST) — 지우거나 빼고 보내지 않는다.
    classic script — window.TwSlotCodec. 전역 fetch · localStorage · atob/btoa 를 쓴다. */
 (function(){
 
@@ -39,12 +39,12 @@ function userFileOf(v){
   const o = USER_PATH_RE.exec(p); if(!o) return null;
   return { bucket: m[1], owner: o[1], name: o[2], media: u.searchParams.get('alt') === 'media' };
 }
-/* me = { code: 내 코드(로그인 때 서버가 준 값), bucket: 이 앱 버킷 } →
+/* me = { code: 내 코드(로그인 때 서버가 준 값), folder: 내 storageFolder | null(모름), bucket: 이 앱 버킷 } — 서버는 두 폴더를 다 내 것으로 받는다(0.13 · 0.14 앱 호환) →
    null(users/ 파일 아님 — 손대지 않음) · 'mine' · 'foreign'(내 버킷의 남의 경로 — 받아서 다시 올릴 수 있음) · 'blocked'(다른 버킷 · 받기 주소가 아님 — 받지 않는다) */
 function refOf(v, me){
   const f = userFileOf(v); if(!f) return null;
   if(f.bucket !== me.bucket) return 'blocked';
-  if(f.owner === me.code) return 'mine';
+  if(f.owner === me.code || (me.folder && f.owner === me.folder)) return 'mine';
   return f.media ? 'foreign' : 'blocked';
 }
 /* def 안의 남의 경로 주소 전부 → [{ at:[키…], field:'a.b', url, state, kind:'img'|'glb', key }]. 내 코드 · 버킷을 모르면 null(모름 — 가리지 않는다) */
@@ -76,6 +76,7 @@ const _storageFaceUrlOne = deps._storageFaceUrlOne;
 const slotToObj = deps.slotToObj;
 const uploadGlb = deps.uploadGlb;
 const storageBucket = deps.storageBucket;
+const storageFolder = deps.storageFolder;
 const diagNote = deps.diagNote;
 const SLOT_GLB_CACHE_KEY = 'tw.slotGlbUrls';
 const SLOT_JSON_MAX = 150000;                // 서버 def 상한(글자 수) — 서버 규격과 같은 값
@@ -112,7 +113,7 @@ async function _storageGlbUrlOne(uid, st, key, b64){
   const h = _quickHash(b64);
   const ck = key + ':' + h;
   if(st[ck]){ glbUploadCache.touch(st, ck); return st[ck]; }
-  const r = await glbUploadCache.once('glb/' + uid + '/' + ck, ()=>uploadGlb(uid, key + '_' + h, b64));
+  const r = await glbUploadCache.once('glb/' + uid + '/' + ck, ()=>uploadGlb(key + '_' + h, b64));
   if(r && r.ok){ st[ck] = r.url; return r.url; }
   return null;
 }
@@ -165,7 +166,7 @@ async function _fetchImgDataUrl(url){
    «원본 주소 → 새 주소» 는 올리기 캐시(src:원본해시 — 그림은 faceSt · GLB 는 glbSt)에 둔다: 화면 칸은 원본 주소를 그대로 들고 있어 저장마다 다시 만나기 때문.
    캐시 값도 지금 내 경로일 때만 쓴다(코드가 바뀐 계정의 캐시가 옛 코드 주소를 들고 있을 수 있다). 올리기는 캐시 없이(빈 st) — 얼굴 캐시의 옛 코드 주소를 받지 않게. */
 async function _ownDefUrls(uid, def, faceSt, glbSt){
-  const me = { code: uid, bucket: storageBucket() };
+  const me = { code: uid, folder: storageFolder(), bucket: storageBucket() };
   const refs = foreignRefs(def, me);
   if(!refs) throw rehostErr('내 코드나 저장소를 몰라 그림 주소를 가리지 못했어요', []);
   if(!refs.length) return def;

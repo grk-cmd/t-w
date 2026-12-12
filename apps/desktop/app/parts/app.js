@@ -1273,8 +1273,8 @@ const DS_IMG_QUALITY   = 0.82;   // JPEG 품질 — 이 정도면 눈에 띄는 
    함수 deps 도 화살표로 감싼다(부를 때 찾게). ⚠️ 이름을 Scheduler · scheduler 로 짓지 말 것 — 크로미움(Electron) 내장 전역(작업 예약 API)과
      겹쳐 typeof 가드가 늘 통과하고, 모듈이 안 실렸을 때 내장 생성자에 createScheduler 를 부르다 app.js 가 선다. */
 const BELL_SEEN_KEY = 'tw.bellSeenTs';   // 🔔 마지막으로 알림창을 연 시각 — 계정 전환 지움 목록(ACCOUNT_LOCAL_KEYS)도 쓴다
-/* 🖼 내 그림(마이홈 · 디데이 · 박수 · 말랑이)을 Storage 내 폴더에 바로 올리기(shared/own-image.js) — 경로의 코드는 로그인 뒤 서버가 준 내 코드 */
-const ownImageMod = TwOwnImage.createOwnImage({ myCode: ()=>getMyUserId(), newId: ()=>crypto.randomUUID(), put: (...a)=>firebaseAPI.putOwnFile(...a),
+/* 🖼 내 그림(마이홈 · 디데이 · 박수 · 말랑이)을 Storage 내 폴더에 바로 올리기(shared/own-image.js) — 폴더는 firebaseAPI.storageFolder(로그인 세션의 me.storageFolder · 모르면 올리지 않음) */
+const ownImageMod = TwOwnImage.createOwnImage({ folder: ()=>firebaseAPI.storageFolder(), newId: ()=>crypto.randomUUID(), put: (...a)=>firebaseAPI.putOwnFile(...a),
   later: TwOwnImage.later, owner: ()=>firebaseAPI.authCurrentUid() });
 const scheduleApiMod = TwScheduleApi.createScheduleApi({   // 🌐 일정 · 디데이 · 일정 알림 서버 endpoint(/v2/me/schedules · /v2/me/ddays · /v2/me/notifications) — 원본은 서버
   authed: TwApi.authed,
@@ -4103,8 +4103,7 @@ slotSaveMod.onSlotsReplaced(()=>settingsMod.renderCharSlots());
 
 /* ═══ 🧬 옷장 — 슬롯 5칸 · 보관함 · 휴지통 (서버 원본) ═══════════════════════════════════════
    캐릭터는 서버가 원본이다(0.13). 시작할 때 서버 옷장을 받아 slots[] 에 앉히고(closet.js startCloset — 계정 확인 뒤 app-boot),
-   고치면 3초 묶음으로 서버에 쓰고, 슬롯 ↔ 보관함 · 휴지통 · 되살리기는 동작 하나에 요청 하나로 한다. 이 PC 에 캐릭터 저장본 · 보관함 사본 ·
-   고친 시각 · 백업 · 충돌 판정은 없다(0.12 의 slot-sync.js · chars.js 맞추기 장치는 걷었다).
+   고치면 3초 묶음으로 서버에 쓰고, 슬롯 ↔ 보관함 · 휴지통 · 되살리기는 동작 하나에 요청 하나로 한다(이 PC 에 캐릭터 저장본 · 백업 · 충돌 판정은 없다).
    · slot-codec.js — 화면의 캐릭터 한 칸(그림은 dataURL) ↔ 서버 def(그림은 Storage 주소) 바꾸기 + 올리기 캐시
    · closet-api.js — /v2/me/avatars… 서버 경로(provider) · closet.js — 받기 · 쓰기 · 동작 · 0.13 첫 실행 올리기(legacy-sync)
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
@@ -4113,7 +4112,7 @@ const slotCodecMod = TwSlotCodec.createSlotCodec({
   _quickHash: (...a)=>roomSyncMod._quickHash(...a),
   _storageFaceUrlOne: (...a)=>roomSyncMod._storageFaceUrlOne(...a),
   slotToObj: (...a)=>slotSaveMod.slotToObj(...a),
-  uploadGlb: (...a)=>firebaseAPI.uploadSlotGlb(...a), storageBucket: ()=>firebaseAPI.storageBucket(), diagNote: (...a)=>{ if(window.companion && companion.diagNote) companion.diagNote(...a); },   // 개인 GLB 는 아직 Storage 직접 올리기 — 주소만 서버 def 에 실린다
+  uploadGlb: (key, b64)=>firebaseAPI.uploadSlotGlb(key, b64), storageBucket: ()=>firebaseAPI.storageBucket(), storageFolder: ()=>firebaseAPI.storageFolder(), diagNote: (...a)=>{ if(window.companion && companion.diagNote) companion.diagNote(...a); },   // 개인 GLB 는 아직 Storage 직접 올리기 — 주소만 서버 def 에 실린다
 });
 const closetApiMod = TwClosetApi.createClosetApi({
   authed: TwApi.authed,
@@ -5131,6 +5130,7 @@ const appBoot = TwAppBoot.createAppBoot({
     playlist: (code, me, session)=>plMod.start(session),
   },
 });
+TwNetReady.whenNetReady(()=>firebaseAPI.bindStorageFolder(()=>appBoot.storageFolder()));   // 🗂 그림 올리는 Storage 폴더 = 로그인 세션의 me.storageFolder(모르면 null) — 올리는 모듈은 firebaseAPI.storageFolder 로 읽는다(app-boot 를 deps 로 받으면 순환)
 /* 그 창을 처음 열 때 받는 기능(app-boot OPEN) — 플레이리스트 창 → 플레이리스트 */
 TwOpenOnShow.createOpenOnShow({
   open: (name)=>appBoot.open(name),

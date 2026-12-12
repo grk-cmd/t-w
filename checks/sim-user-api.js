@@ -1,5 +1,6 @@
 /* sim-user-api.js — 🪪 계정 provider(account/user-api.js) 검사 — 진짜 API 통로(api-client.js) · 가짜 fetch 로 그대로 돌린다
    ・1절: 내 계정 — GET /v2/me 에 토큰 · 기기 머리 · 모양 맞추기(빠진 칸이면 null) · 401 USER_CODE_NOT_BOUND 는 던진다(없음 ≠ 실패)
+          · 🗂 storageFolder(그림 올리는 Storage 폴더) — 20자 [a-z0-9] 만 받고, 없거나 틀리면 null(모름 · 사용자 코드로 대신하지 않음 · 계정은 그대로)
    ・2절: 가입 — 비밀번호 길은 토큰 없이 { password, requestId, inviteCode? } · 구글 길은 토큰으로 { inviteCode? } · 빈 초대 코드는 안 실음
    ・3절: 고치기 · 비밀번호 · 탈퇴 — PATCH /v2/me · password-login · password · withdrawal-preview(파일 수 모름 = null) · withdrawal { confirm:'탈퇴' }
    ・4절: 초대 · 찾기 — 모양이 틀린 코드는 묻지 않음 · 토큰 없이 확인 · usable · 까닭 · 내 초대 · 새 초대 requestId · 친구코드 찾기
@@ -25,7 +26,8 @@ for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾�
 const load = (src, win) => { const m = { exports: {} }; new Function('module', 'window', src)(win ? undefined : m, win); return win || m.exports; };
 
 const TOKEN = 'h.' + Buffer.from(JSON.stringify({ sub: 'auth1' })).toString('base64') + '.s';
-const ME = { userCode: 'u1234567890', friendCode: 'MATE-AB12', displayName: '나', awayImage: null, presencePref: { locked: true, online: false },
+const FOLDER = 'k3v9q2m7x1z8c4b6n0p5';
+const ME = { userCode: 'u1234567890', friendCode: 'MATE-AB12', storageFolder: FOLDER, displayName: '나', awayImage: null, presencePref: { locked: true, online: false },
   hasPasswordLogin: true, admin: false, premium: true, premiumGraceSec: 86400, version: 3 };
 
 /* 가짜 fetch — 경로마다 답을 정하고 보낸 것을 적는다 */
@@ -61,6 +63,11 @@ async function judge(S){
     chk(me && me.presencePref.locked === true && me.presencePref.online === false && me.hasPasswordLogin === true, '  ↳ 접속 고정 · 비밀번호 로그인 여부');
     const bad = [null, {}, Object.assign({}, ME, { userCode: 'x' }), Object.assign({}, ME, { version: '3' }), Object.assign({}, ME, { friendCode: '' })];
     chk(bad.every((b) => e.UA.meFrom(b) === null), '  ↳ 꼭 있어야 할 칸이 빠지거나 모양이 틀리면 null(받은 값을 믿지 않음)');
+    chk(me && me.storageFolder === FOLDER, '  ↳ 🗂 storageFolder 를 그대로(그림 올리는 Storage 폴더)');
+    const noDir = (v) => { const d = Object.assign({}, ME); if(v === undefined) delete d.storageFolder; else d.storageFolder = v; return e.UA.meFrom(d); };
+    const odd = [undefined, null, '', 'k3v9q2m7x1z8c4b6n0p', 'k3v9q2m7x1z8c4b6n0p5x', 'K3V9Q2M7X1Z8C4B6N0P5', 'k3v9q2m7x1z8c4b6n0/5', 42, { x: 1 }];
+    chk(odd.every((v) => { const m = noDir(v); return m && m.userCode === 'u1234567890' && m.storageFolder === null; }),
+      '  ↳ storageFolder 가 없거나 모양이 틀리면 null(모름) — 사용자 코드로 대신하지 않고, 계정은 그대로 받는다');
     const e2 = mkEnv(S, () => err(401, 'USER_CODE_NOT_BOUND'));
     const x = await threw(e2.ua.me());
     chk(x && x.kind === 'auth' && x.code === 'USER_CODE_NOT_BOUND', '가입 전(401 USER_CODE_NOT_BOUND)은 던진다 — 없음과 실패를 가른다');
@@ -283,6 +290,9 @@ const BREAKS = [
   ['UA', "    if(o.inviteCode) body.inviteCode = o.inviteCode;\n    return meFrom(await api().post('/v2/users', body, { auth: false }));", "    body.inviteCode = o.inviteCode || '';\n    return meFrom(await api().post('/v2/users', body, { auth: false }));", '빈 초대 코드를 실음'],
   ['UA', "const WITHDRAW_CONFIRM = '탈퇴';", "const WITHDRAW_CONFIRM = '삭제';", '탈퇴 확인 글자가 서버와 다름'],
   ['UA', "  if(!/^u[0-9a-z]{8,40}$/i.test(userCode) || !friendCode || typeof d.version !== 'number') return null;", '', '모양이 틀린 계정을 믿음'],
+  ['UA', "    storageFolder: STORAGE_FOLDER_RE.test(str(d.storageFolder)) ? d.storageFolder : null,", "    storageFolder: STORAGE_FOLDER_RE.test(str(d.storageFolder)) ? d.storageFolder : userCode,", 'storageFolder 모름을 사용자 코드로 대신함'],
+  ['UA', "    storageFolder: STORAGE_FOLDER_RE.test(str(d.storageFolder)) ? d.storageFolder : null,", "    storageFolder: str(d.storageFolder) || null,", 'storageFolder 모양을 안 봄'],
+  ['UA', "    storageFolder: STORAGE_FOLDER_RE.test(str(d.storageFolder)) ? d.storageFolder : null,", "", 'storageFolder 를 버림'],
   ['UA', "    if(!INVITE_RE.test(c)) return { usable: false, reason: 'NOT_FOUND', code: c };", '', '틀린 입력을 경로에 실음'],
   ['UA', "      if(!(e && e.kind === 'auth')) throw e;", "      throw e;", '토큰 거절 방문을 버림'],
   ['UA', "      if(!(e && e.kind === 'auth')) throw e;", "", '닿지 못한 방문을 두 번 보냄'],
