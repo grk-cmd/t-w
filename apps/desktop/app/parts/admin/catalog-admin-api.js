@@ -3,19 +3,23 @@
      앱 칸(rec) → 서버 본문 바꾸기도 여기뿐이다(서버 → 앱 쪽은 character/catalog-api.js). 화면은 모른다 — 실패는 던진다(ApiError).
    관리자 판정 · 상한(카테고리당 진열 수 · 파일 크기 · 모양) · 값 거르기는 서버가 한다. 앱이 미리 거절하지 않고 서버 오류를 번호로 보인다.
    고치기에 싣는 version 은 마지막으로 받은 서버 한 벌(catalog.current())에서 읽는다 — 다르면 서버가 409(CONCURRENT_UPDATE)로 거절한다.
-   쓰기가 끝나면 한 벌을 한 번 다시 받는다(catalog.load() — realtime «카탈로그 바뀜» 알림은 흩어서 와서 관리자 본인 화면이 늦는다).
+   쓰기가 끝나면 한 벌을 한 번 다시 받는다(catalog.load() — 서버는 «카탈로그 바뀜» 알림을 보내지 않는다 · 다른 앱은 꾸미기 창 · 생성기 · 뽑기 창을 열 때 다시 묻는다).
+   진열 상태: 새로 만든 물건은 초안(DRAFT — 사용자에게 안 보임)으로 쓰고, 고치기는 서버 줄의 지금 상태를 그대로 되돌려 보낸다. 초안은 publish 로 골라 공개(ACTIVE)한다.
    deps: authed — 로그인 통로(TwApi.authed) · imageBytes — data: 그림 풀기(TwImageBytes — f.thumbDataUrl → 올릴 바이트) · catalog — { current() 마지막 서버 한 벌, load() 다시 받기 }(catalog-api.js) ·
          adminApi — 실패 갈래(failOf · notifyFail — admin-api.js) · apiErrors — 서버 오류 → 번호(TwApiErrors.store) · notifyError — 번호 알림(TwErrorCodes.notify) · toast
    내보냄: createCatalogAdminApi(deps) → {
      savePart(id, f, { create, quiet }) · saveDesk(id, f, { create, quiet }) · saveDeskProp(id, f, { create, quiet }) → Promise<void> — quiet 이면 쓴 뒤 다시 받지 않는다(여럿을 이어 쓸 때 — 끝에서 reload)
        f = 앱 칸 — 파일은 glb · thumbPng(Uint8Array) · thumbDataUrl(구운 data:image/png 글 — 올린 뒤 해시를 싣는다) 또는 modelHash · thumbHash(안 바꾸면 그대로). create 가 아니면 지금 version 으로 고친다.
+     listDrafts() → Promise<[{ kind, id, name, icon, version }]> — 초안 목록(GET /v2/admin/catalog?state=DRAFT — 파츠 · 책상 · 소품만 · 늘 새로) ·
+     publish(items) → Promise<[{ kind, id, ok, code? }]> — 고른 초안 공개(일괄 PUBLISH · 줄마다 결과 · 하나라도 되면 한 벌 다시 받기) ·
+     publishOrReport(items) → Promise<[안 된 줄] | null> — 공개하고 실패는 알린다(요청째 실패면 null · 줄 실패는 code 마다 한 번)
      archive(kind, id) — kind: part · desk · deskProp. 단종(진열에서 내림 · 행은 남음) · saveShelf(scope, ids) — 진열 순서 전체 · saveShelfOrReport(scope, ids) → Promise<bool> — 쓰고 실패는 알린다(true 면 서버가 받았다)
      createCategory(code, { group, label, icon, bone }) · renameCategory(code, { label, icon }) · resetCategory(code) · deleteCategory(code)
      saveUnlock(kind, key, level, label) · unlockOf(kind, key) → { level, label, version } | null
      partFieldsOf(rec, 바꿀 칸) — 서버 줄(rec)을 savePart 의 칸으로(순수 함수와 같은 것) · reload() — 서버 한 벌 다시 받기 · notifyLocalOnly() — 서버에 없는(이 PC 에만 있는) 파츠를 고치려 할 때 E-ADM-12
-     reportFail(err, site) → Promise<갈래> — 실패 알림 한 벌(판이 달라졌으면 다시 받고 «받아왔어요»). 그 밖 실패는 site(item · shelf · category · config)의 번호로. 파일 올리기 실패(err.stage 'asset')는 E-ADM-06
+     reportFail(err, site) → Promise<갈래> — 실패 알림 한 벌(판이 달라졌으면 다시 받고 «받아왔어요»). 그 밖 실패는 site(item · shelf · category · config · draftList · publish)의 번호로. 파일 올리기 실패(err.stage 'asset')는 E-ADM-06
    }
-     순수: SITE_NOTICE · PATHS · PART_FIELDS · DESK_FIELDS · PROP_FIELDS · partFieldsOf · partBody · deskBody · propBody · accessOf
+     순수: SITE_NOTICE · PATHS · LISTING_STATE · PART_FIELDS · DESK_FIELDS · PROP_FIELDS · partFieldsOf · partBody · deskBody · propBody · accessOf
    검사: checks/sim-catalog-admin-api.js */
 (function(){
 'use strict';
@@ -28,6 +32,7 @@ const PATHS = Object.freeze({
   desk: (id) => BASE + '/desks/' + enc(id),
   deskProp: (id) => BASE + '/desk-props/' + enc(id),
   bulk: BASE + '/listings/bulk',
+  drafts: BASE + '?state=DRAFT',
   shelf: (scope) => BASE + '/shelves/' + enc(scope),
   category: (code) => BASE + '/categories/' + enc(code),
   categoryReset: (code) => BASE + '/categories/' + enc(code) + '/reset',
@@ -40,6 +45,8 @@ const PROP_FIELDS = Object.freeze(DESK_FIELDS.concat(['attachTo', 'defaultSize']
 const GLB = 'model/gltf-binary', PNG = 'image/png';
 const HASH_RE = /^[0-9a-f]{64}$/;
 const KIND_LIST = Object.freeze({ part: ['parts', 'partId'], desk: ['desks', 'deskId'], deskProp: ['deskProps', 'deskPropId'] });
+/* 진열 상태 — 서버 ListingState 이름 */
+const LISTING_STATE = Object.freeze({ DRAFT: 'DRAFT', ACTIVE: 'ACTIVE' });
 
 /* 갈래 표에도 공통 표에도 없는 실패 — 쓰던 자리의 번호(error-codes.js). 번호는 글자 그대로 써야 검사가 찾는다 */
 const SITE_NOTICE = Object.freeze({
@@ -48,6 +55,8 @@ const SITE_NOTICE = Object.freeze({
   shelf: (notifyError, e) => notifyError('E-ADM-09', e),
   category: (notifyError, e) => notifyError('E-ADM-10', e),
   config: (notifyError, e) => notifyError('E-ADM-11', e),
+  draftList: (notifyError, e) => notifyError('E-ADM-33', e),
+  publish: (notifyError, e) => notifyError('E-ADM-34', e),
 });
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -61,10 +70,11 @@ function accessOf(licenseOnly, existing){
   if(isObj(existing) && (licenseOnly === undefined || licenseOnly === premium)) return existing;
   return licenseOnly ? { kind: 'entitlement', key: 'premium', display: 'show' } : { kind: 'everyone' };
 }
-/* 진열 — 앱에서 등록 · 고치는 물건은 곧바로 진열한다(초안으로 두지 않는다). 얻는 법은 파츠만 가챠 */
-function listingOf(f){
+/* 진열 — state 는 부르는 쪽이 정한다(만들기 DRAFT · 고치기는 서버 줄의 지금 상태). 모르면 짐작하지 않고 던진다. 얻는 법은 파츠만 가챠 */
+function listingOf(f, state){
+  if(typeof state !== 'string' || !state) throw shapeError();
   return {
-    state: 'ACTIVE',
+    state,
     access: accessOf(f.licenseOnly, f.listingAccess),
     acquisition: f.gacha ? { kind: 'GACHA', season: f.season ? String(f.season).toUpperCase() : 'ALWAYS' } : { kind: 'GIVEN' },
   };
@@ -78,12 +88,12 @@ function partFieldsOf(rec, over){
     listingAccess: rec.listingAccess,
   }, over || {});
 }
-function partBody(f){
+function partBody(f, state){
   const b = {
     name: f.name, icon: f.icon || '', category: f.category, model: f.modelHash,
     glow: !!f.glow, multi: !!f.multi, standalone: !!f.standalone, stackable: !!f.stackable, rideTop: !!f.rideTop,
     animMode: f.animMode === 'active' ? 'active' : 'always', charType: f.charType === 'commission' ? 'commission' : 'default',
-    hides: Array.isArray(f.hides) ? f.hides.slice() : [], listing: listingOf(f),
+    hides: Array.isArray(f.hides) ? f.hides.slice() : [], listing: listingOf(f, state),
   };
   if(f.thumbHash) b.thumb = f.thumbHash;
   if(typeof f.noColor === 'boolean') b.noColor = f.noColor;   // 판정 못 했으면 칸을 빼 서버 기본(false)을 따른다
@@ -93,13 +103,13 @@ function partBody(f){
 }
 /* 책상 · 소품 공통 — 재생 방식. autoPlay 는 playMode 에서 나온다(서버가 어긋나면 400) */
 function playOf(f){ return { playMode: f.playMode || 'click', autoPlay: f.playMode === 'auto', glow: !!f.glow }; }
-function deskBody(f){
-  const b = { name: f.name, icon: f.icon || '', model: f.modelHash, play: playOf(f), listing: listingOf(Object.assign({}, f, { gacha: false })) };
+function deskBody(f, state){
+  const b = { name: f.name, icon: f.icon || '', model: f.modelHash, play: playOf(f), listing: listingOf(Object.assign({}, f, { gacha: false }), state) };
   if(f.thumbHash) b.thumb = f.thumbHash;
   return b;
 }
-function propBody(f){
-  const b = deskBody(f);
+function propBody(f, state){
+  const b = deskBody(f, state);
   b.attachTo = f.attachTo || 'desk';
   b.defaultSize = f.defaultSize;
   return b;
@@ -114,11 +124,18 @@ function createCatalogAdminApi(deps){
     if(!isObj(d)) throw missing('CATALOG_NOT_LOADED', '카탈로그를 아직 못 받았어요');
     return d;
   };
-  /* 고칠 줄의 version — 한 벌에 그 줄이 없으면(다른 곳에서 지움) 서버를 부르지 않고 «없는 물건» 으로 끝낸다 */
-  function versionIn(list, key, id){
+  /* 고칠 줄 — 한 벌에 그 줄이 없으면(다른 곳에서 지움) 서버를 부르지 않고 «없는 물건» 으로 끝낸다 */
+  function rowIn(list, key, id){
     const row = (raw()[list] || []).find((r) => isObj(r) && r[key] === id);
     if(!row || typeof row.version !== 'number') throw missing('CATALOG_ITEM_NOT_FOUND', '카탈로그에 없는 물건이에요');
-    return row.version;
+    return row;
+  }
+  const versionIn = (list, key, id) => rowIn(list, key, id).version;
+  /* 고치기는 서버 줄의 지금 진열 상태를 그대로 보낸다(초안을 고쳐도 초안 · 진열 중이면 진열 중) — 줄에 상태가 없으면 짐작하지 않고 던진다 */
+  function stateOf(row){
+    const s = isObj(row.listing) ? row.listing.state : null;
+    if(typeof s !== 'string' || !s) throw shapeError();
+    return s;
   }
   const done = async (d, opt) => { if(!(opt && opt.quiet)) await catalog.load(); return d; };
 
@@ -147,20 +164,40 @@ function createCatalogAdminApi(deps){
     return authed.put(path, version == null ? body : Object.assign({ version }, body));
   }
 
-  async function savePart(id, f, opt){
+  /* 물건 한 건 쓰기 — 만들기는 version 없이 초안(DRAFT)으로 · 고치기는 지금 version 과 지금 진열 상태로 */
+  async function saveItem(kind, body, id, f, opt){
     const g = await withFiles(f);
-    const v = (opt && opt.create) ? null : versionIn('parts', 'partId', id);
-    await done(await put(PATHS.part(id), partBody(g), v), opt);
+    const row = (opt && opt.create) ? null : rowIn(KIND_LIST[kind][0], KIND_LIST[kind][1], id);
+    const state = row ? stateOf(row) : LISTING_STATE.DRAFT;
+    await done(await put(PATHS[kind](id), body(g, state), row ? row.version : null), opt);
   }
-  async function saveDesk(id, f, opt){
-    const g = await withFiles(f);
-    const v = (opt && opt.create) ? null : versionIn('desks', 'deskId', id);
-    await done(await put(PATHS.desk(id), deskBody(g), v), opt);
+  const savePart = (id, f, opt) => saveItem('part', partBody, id, f, opt);
+  const saveDesk = (id, f, opt) => saveItem('desk', deskBody, id, f, opt);
+  const saveDeskProp = (id, f, opt) => saveItem('deskProp', propBody, id, f, opt);
+
+  /* 초안 목록 — 관리자 목록(늘 no-store)을 초안만 거른다. 앱이 다루는 파츠 · 책상 · 소품만(그림 상품은 웹 관리자). 한 줄이 깨졌으면 그 줄만 뺀다 */
+  async function listDrafts(){
+    const d = await authed.get(PATHS.drafts, { auth: true });   // 관리자 읽기는 auth:true 일 때만 토큰을 싣는다(admin-api.js adminGet 과 같다)
+    if(!isObj(d)) throw shapeError();
+    const out = [];
+    for(const kind of Object.keys(KIND_LIST)){
+      const [list, key] = KIND_LIST[kind];
+      if(!Array.isArray(d[list])) throw shapeError();
+      d[list].forEach((r) => {
+        if(isObj(r) && typeof r[key] === 'string' && r[key] && typeof r.version === 'number' && typeof r.name === 'string' && typeof r.icon === 'string'){
+          out.push({ kind, id: r[key], name: r.name, icon: r.icon, version: r.version });
+        }
+      });
+    }
+    return out;
   }
-  async function saveDeskProp(id, f, opt){
-    const g = await withFiles(f);
-    const v = (opt && opt.create) ? null : versionIn('deskProps', 'deskPropId', id);
-    await done(await put(PATHS.deskProp(id), propBody(g), v), opt);
+  /* 고른 초안 공개 — 일괄 PUBLISH(물건마다 따로 · 줄마다 ok · 안 되면 code). 하나라도 됐으면 한 벌을 다시 받는다 */
+  async function publish(items){
+    if(!items.length) return [];
+    const d = await authed.post(PATHS.bulk, { action: 'PUBLISH', items: items.map((it) => ({ kind: it.kind, id: it.id, version: it.version })) });
+    if(!Array.isArray(d) || d.length !== items.length || !d.every((r) => isObj(r) && (r.ok === true || (r.ok === false && typeof r.code === 'string' && r.code)))) throw shapeError();
+    if(d.some((r) => r.ok)) await done();
+    return d;
   }
 
   /* 단종 — 물건 하나를 일괄 단종 길(줄마다 ok · code)로. 줄이 ok 가 아니면 그 code 로 던진다 */
@@ -217,14 +254,27 @@ function createCatalogAdminApi(deps){
     try{ await saveShelf(scope, ids); return true; }
     catch(e){ await reportFail(e, 'shelf'); return false; }
   }
+  /* 공개 + 실패 알림 — 요청째 실패(옛 서버의 404 · 400 포함)는 번호로 알리고 null. 줄 실패는 그 code 로(같은 code 는 한 번) 알리고 안 된 줄을 돌려준다 */
+  async function publishOrReport(items){
+    let rows;
+    try{ rows = await publish(items); }
+    catch(e){ await reportFail(e, 'publish'); return null; }
+    const bad = rows.filter((r) => !r.ok), seen = new Set();
+    for(const r of bad){
+      if(seen.has(r.code)) continue;
+      seen.add(r.code);
+      await reportFail(missing(r.code, '공개하지 못했어요'), 'publish');
+    }
+    return bad;
+  }
   /* 이 PC 에만 있는 파츠(코드로 추가 — 서버 카탈로그에 없다)를 앱 관리자가 고치려 할 때 — 서버를 부르지 않고 번호로 알린다 */
   const notifyLocalOnly = () => deps.notifyError('E-ADM-12', null);
   const reload = () => catalog.load();
 
-  return { reload, partFieldsOf, notifyLocalOnly, saveShelfOrReport, savePart, saveDesk, saveDeskProp, archive, saveShelf, createCategory, renameCategory, resetCategory, deleteCategory, saveUnlock, unlockOf, reportFail };
+  return { reload, partFieldsOf, notifyLocalOnly, saveShelfOrReport, savePart, saveDesk, saveDeskProp, listDrafts, publish, publishOrReport, archive, saveShelf, createCategory, renameCategory, resetCategory, deleteCategory, saveUnlock, unlockOf, reportFail };
 }
 
-const api = { createCatalogAdminApi, SITE_NOTICE, PATHS, PART_FIELDS, DESK_FIELDS, PROP_FIELDS, partFieldsOf, partBody, deskBody, propBody, accessOf };
+const api = { createCatalogAdminApi, SITE_NOTICE, PATHS, LISTING_STATE, PART_FIELDS, DESK_FIELDS, PROP_FIELDS, partFieldsOf, partBody, deskBody, propBody, accessOf };
 if(typeof window !== 'undefined') window.TwCatalogAdminApi = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

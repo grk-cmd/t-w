@@ -12,6 +12,7 @@
 function createWardrobePanel(deps){
 const wardrobeMod = deps.wardrobeMod;   // 읽는 함수
 const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 뽑기 창 [도감으로] 가 이 통로로 «도감» 탭을 연다
+const refreshCatalog = deps.refreshCatalog;   // 카탈로그 다시 묻기(catalog-api.js refresh — ETag · 받는 중이면 합침) — 열 때 한 번 · 기다리지 않는다
 let open = null, close = null, isOpen = null;   // bindWardrobe 가 채운다 — DOM 이 없으면 비어 있다
 /* 🎨 꾸미기 사이드 패널 — 열고 닫기 + 콘텐츠 렌더 */
 (function bindWardrobe(){
@@ -22,6 +23,7 @@ let open = null, close = null, isOpen = null;   // bindWardrobe 가 채운다 �
   isOpen = ()=>panel.classList.contains('on');
   /* tab — 보일 탭(안 주면 마지막에 본 탭) · opts 는 도감 탭에 그대로(skipSync). 이미 열려 있으면 탭만 바꿔 다시 그린다. */
   open = function(tab, opts){
+    refreshCatalog();   // 화면은 이미 받은 한 벌로 바로 그리고, 바뀌었으면 catalog-sync 가 다시 그린다
     wardrobeMod().selectWdTab(tab, opts);
     wardrobeMod().renderWardrobe();
     panel.classList.add('on');

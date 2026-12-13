@@ -51,10 +51,12 @@ const reopenAnimalFromCreator = deps.reopenAnimalFromCreator;
 const slots = deps.slots;
 const toast = deps.toast;   // 함수
 const notifyError = deps.notifyError;   // (코드, 오류) — TwErrorCodes.notify
+const refreshCatalog = deps.refreshCatalog;   // 카탈로그 다시 묻기(catalog-api.js refresh — ETag · 받는 중이면 합침) — 열 때 한 번 · 기다리지 않는다
 /* 생성기 여는 입구 — 동물 생성기 · 종족 선택창 · 친구 추가 · 런처가 부르고, 동물이면 동물 생성기로 되돌리는 연결 자리라 app.js 에 둔다
    (creator-flow.js 로 옮기면 animal.js ↔ 생성기 모듈 순환이 생긴다). 3D 는 creatorPrevMod · 단계는 creatorFlowMod. */
 function openCreator(mode){
   if(!creatorPrevMod.ensureCreatorPreview()) return;   // 3D 를 못 만들면 열지 않는다(안내 · 실패 번호는 gl-context 가 냄)
+  refreshCatalog();   // 이미 받은 한 벌로 바로 열고, 바뀌었으면 catalog-sync 가 생성기 목록을 다시 그린다
   // ★ 꾸미기 창이 켜진 채로 생성기를 열면 같은 종류의 "떠 있는 채 안 닫힘" 문제가 생길 수 있어 미리 닫음(저장하며 — backToLauncher 와 같다).
   const wp=document.getElementById('wardrobePanel');
   if(wp && wp.classList.contains('on')){ try{ closeWardrobe(); }catch(_){} }

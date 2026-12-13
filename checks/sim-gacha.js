@@ -139,6 +139,7 @@ function mkEnv(opt){
       draw: async (n) => { env.gsDraws.push(n); if(env.gsThrows) throw new Error('깨짐'); if(env.gsFail) return { ok: false, reason: env.gsFail }; return { ok: true, out: env.gsOut, state: JSON.parse(JSON.stringify(env.gs)) }; },
     },
     rtOn: (kind, fn) => { (env.rt[kind] = env.rt[kind] || []).push(fn); return () => { env.unsubs = (env.unsubs || 0) + 1; }; },
+    refreshCatalog: () => { env.catRefresh = (env.catRefresh || 0) + 1; },
   });
   /* 🛠 관리자 등록 · 삭제 — app.js 가 만든 뒤 setPartEditor 로 건다 */
   m.setPartEditor({
@@ -466,6 +467,9 @@ await sec('── 6. 뽑기 창', async () => {
   let M = await ready(e, ST({}, { earned: 2, left: 2 }));
   e.els.gachaGoDraw.onclick();
   chk(M.isDrawOpen() && /gc-cap-wrap idle/.test(e.els.gachaDrawStage.innerHTML), '뽑으러 가기 — 대기 캡슐');
+  chk(e.catRefresh === 1, '★ 뽑기 창을 열 때 카탈로그를 한 번 다시 묻는다(refreshCatalog — 기다리지 않는다 · 서버 «카탈로그 바뀜» 알림은 없다)');
+  { const m2 = MOD.replace("    refreshCatalog();   // 이번 시즌", "    // 이번 시즌"); const e2 = mkEnv({ src: m2, saved: [G('a')] }); await ready(e2, ST({}, { earned: 1, left: 1 })); e2.els.gachaGoDraw.onclick();
+    chk(m2 !== MOD && !e2.catRefresh, '  mutation test — 열 때 다시 묻기를 빼면 빨강'); }
   chk(/남은 뽑기 <b>2회<\/b>/.test(e.els.gachaDrawBar.innerHTML) && e.els.gachaDraw5.textContent === '2연속 뽑기' && !e.els.gachaDraw5.disabled, '정보줄 · 5연속은 남은 수만큼(죽이지 않는다)');
   chk(/남은 뽑기 <b>2회<\/b> · 다음 뽑기 <b>Lv 5<\/b>/.test(e.els.gachaDrawBar.innerHTML), '  뽑기 창 정보줄 — 레벨 1 → «다음 뽑기 Lv 5»');
   e.gs = ST({ a: 1, b: 1 }, { earned: 2, left: 0 });

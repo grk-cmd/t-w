@@ -31,6 +31,7 @@ const notifyError = deps.notifyError;                          // ⚠️ 에러�
 const isGachaPart = deps.isGachaPart;                          // 가챠 파츠인가(rec.gacha) — 카탈로그(premium-assets.js)가 정의한다
 const gachaApi = deps.gachaApi;                                // 🎰 서버 경로 — gacha-api.js(서버가 뽑고 저장 · 원본)
 const rtOn = deps.rtOn;                                        // 🛰 서버가 «바뀌었다» 고 알리는 길(TwRtHub.store.on) → 해제 함수
+const refreshCatalog = deps.refreshCatalog;                    // 카탈로그 다시 묻기(catalog-api.js refresh — ETag · 받는 중이면 합침) — 뽑기 창을 열 때 한 번
 /* 🛠 관리자 파츠 등록 · 삭제 — app.js 가 setPartEditor 로 건다(가챠는 관리자 모듈을 부르지 않는다) */
 let openPartRegister = null, syncPartRegGachaLock = null, deletePart = null;
 function setPartEditor(a){ openPartRegister = a.openPartRegister; syncPartRegGachaLock = a.syncPartRegGachaLock; deletePart = a.deletePart; }
@@ -1020,6 +1021,7 @@ function _gachaDrawOpen(){ const ov=document.getElementById('gachaDrawOverlay');
   if(q('gachaDrawClose')) q('gachaDrawClose').onclick = closeGachaDraw;
   if(q('gachaGoDraw')) q('gachaGoDraw').onclick = ()=>{
     dw.style.display='block';
+    refreshCatalog();   // 이번 시즌 가챠 목록이 바뀌었으면 catalog-sync 가 savedParts 를 바꾼다(기다리지 않는다)
     _gachaRestorePos('draw', q('gachaDrawWin'));
     renderGachaDraw(null);
     if(_gachaLoad === 'failed' || _gachaLoad === 'idle') pullGacha(_gachaLoad === 'failed');   // 못 받았거나 아직 안 받았으면 지금 받는다(못 받음이면 «다시 시도» — 오류 번호도) — 받는 동안 무대는 «불러오는 중»

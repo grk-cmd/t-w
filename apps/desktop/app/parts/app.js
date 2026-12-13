@@ -1082,7 +1082,7 @@ const fnKeysMod = TwFnKeys.createFnKeys({
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const wdPanelMod = TwWardrobePanel.createWardrobePanel({
   wardrobeMod: ()=>wardrobeMod,
-  twNav: twNav,
+  twNav: twNav, refreshCatalog: ()=>catalogApiMod.refresh(),
 });
 
 /* ═══ 👀 꾸미기 미리보기 — 렌더러 · 기즈모 · 창 자리 · 카메라 ═══ */
@@ -3267,7 +3267,7 @@ const creatorFlowMod = TwCreatorFlow.createCreatorFlow({
 creatorFlowMod.onItemsStep(()=>deskSetupMod.renderCrItems());   // 5단계 아이템 목록 — 구독으로 잇는다(creator-flow ↔ desk-setup 순환 없게)
 /* 본문은 creator/creator-open.js 로 옮겼다(앱 FSD · app.js 분리 M21). 생성기 여는 입구 · 런처 다시 그리기의 주인이다. 뒤에서 선언되는 값은 읽는 · 쓰는 함수로 다룬다. */
 const creatorOpenMod = TwCreatorOpen.createCreatorOpen({
-  acctStateMod: acctStateMod, notifyError: (...a)=>TwErrorCodes.notify(...a),
+  acctStateMod: acctStateMod, notifyError: (...a)=>TwErrorCodes.notify(...a), refreshCatalog: ()=>catalogApiMod.refresh(),
   closeWardrobe: (...a)=>window.closeWardrobe(...a),
   _editRoute: _editRoute,
   _syncCrColorSwatches: _syncCrColorSwatches,
@@ -4795,7 +4795,7 @@ const gachaMod = TwGacha.createGacha({
   isGachaPart: (...a)=>premiumMod.isGachaPart(...a),
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   gachaApi: gachaApiMod,
-  rtOn: (kind, fn)=>TwRtHub.store.on(kind, fn),
+  rtOn: (kind, fn)=>TwRtHub.store.on(kind, fn), refreshCatalog: ()=>catalogApiMod.refresh(),
 });
 focusProgressMod.onChange(()=>{ myInfoMod.onProgressChanged(); gachaMod.onFocusHours(focusProgressMod.focusHours()); });   // 진척이 바뀌면 내 정보 머리 · 별 색 구획을 다시 그리고, 서버 누적 시간이 늘면 뽑기 수를 다시 받는다(레벨업엔 서버 신호가 없다)
 /* 🛠 가챠 보관함의 관리자 등록 · 삭제 — 관리자 모듈이 가챠보다 먼저 만들어져 여기서 건다(가챠는 관리자 모듈을 부르지 않는다) */

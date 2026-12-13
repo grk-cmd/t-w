@@ -32,7 +32,7 @@ function build(src, o){
     _syncCrColorSwatches: () => log.push('swatches'), setCustomItems(){}, acctStateMod: { licenseAssetBlocked: (m) => !!(m && m.licenseOnly && o.blocked) }, toast: (m) => log.push('toast:' + m),
     licenseGateMod: { refreshInviteBtn: () => log.push('invite') }, launcherPrevMod: () => ({ ensureLauncherPreview: () => log.push('ensureLauncher'), sizeLauncherPreview: () => log.push('sizeLauncher'), setLauncherChar: (d) => log.push('char:' + (d ? 'def' : 'none')) }),
     launcherCtlMod: () => ({ closeGearMenu: () => log.push('ctl'), renderEmptyState: () => log.push('empty') }),
-    notifyError: (c) => log.push('err:' + c) }, o.deps || {});
+    notifyError: (c) => log.push('err:' + c), refreshCatalog: () => log.push('refresh') }, o.deps || {});
   const g = { window: {}, document: doc, setTimeout, requestAnimationFrame: () => 0, module: undefined, console: { log(){}, warn(){}, error(){} } };
   const names = Object.keys(g);
   new Function(...names, src)(...names.map(n => g[n]));
@@ -47,6 +47,7 @@ say('§1 openCreator');
   b = build(SRC, { launcherOn: true, wardrobeOn: true });
   b.mod.openCreator({ kind: 'slot', edit: false });
   chk(b.log.indexOf('closeWardrobe') > b.log.indexOf('ensure') && b.log.includes('closeWardrobe') && !b.els.wardrobePanel.classList.contains('on'), '꾸미기 창이 켜져 있으면 closeWardrobe 로 닫아 저장하고 패널을 끈다');
+  chk(b.log.filter(l => l === 'refresh').length === 1 && b.log.indexOf('refresh') > b.log.indexOf('ensure'), '★ 열 때 카탈로그를 한 번 다시 묻는다(refreshCatalog — 기다리지 않는다 · 3D 를 못 만들어 안 열면 묻지 않는다 — 위 줄)');
   chk(b.st.mode && b.st.mode.kind === 'slot' && b.st.mode.cameFromLauncher === true, '모드를 기억하고 «런처에서 왔는지» 를 적는다(완료 · 닫기 때 되돌리려고)');
   chk(b.st.open === true && b.els.creatorOverlay.classList.contains('on') && !b.els.launcher.classList.contains('on'), '생성기 열림 · 오버레이 켬 · 런처 끔');
   chk(b.log.includes('clear:face') && b.log.includes('clear:blink') && b.log.includes('swatches') && b.log.includes('lights'), '새로 열 때 그림 레이어를 비우고 색 스와치 · 조명을 맞춘다');
@@ -95,6 +96,8 @@ say('§4 mutation test');
   chk(!!m2 && (() => { const b = build(m2, { wardrobeOn: true }); b.mod.openCreator({ kind: 'slot', edit: false }); return !b.log.includes('closeWardrobe'); })(), '꾸미기 창 저장 닫기를 빼면 빨강');
   const m3 = brk("creatorMode().cameFromLauncher = document.getElementById('launcher').classList.contains('on');", "");
   chk(!!m3 && (() => { const b = build(m3, { launcherOn: true }); b.mod.openCreator({ kind: 'slot', edit: false }); return b.st.mode.cameFromLauncher !== true; })(), '런처에서 왔는지 적기를 빼면 빨강');
+  const m5 = brk("  refreshCatalog();   // 이미 받은", "  // 이미 받은");
+  chk(!!m5 && (() => { const b = build(m5, {}); b.mod.openCreator({ kind: 'slot', edit: false }); return !b.log.includes('refresh'); })(), '열 때 카탈로그 다시 묻기를 빼면 빨강');
   const m4 = brk("  launcherCtlMod().renderEmptyState();\n", "");
   chk(!!m4 && (() => { const b = build(m4, { slots: [null], curSlot: 0 }); b.mod.renderLauncher(); return !b.log.includes('empty'); })(), '빈 칸 안내 다시 그리기를 빼면 빨강');
 }

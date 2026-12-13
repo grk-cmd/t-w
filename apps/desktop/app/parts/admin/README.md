@@ -37,12 +37,13 @@
 
 - **책임**: 파츠 · 책상 · 소품 등록 · 고치기 · 단종 · 진열 순서 · 카테고리 · 레벨 해금을 서버 `/v2/admin/catalog/*` 로 쓰는 요청 모양 한 곳(앱 칸 → 서버 본문 바꾸기도 여기뿐). 관리자 판정 · 상한 · 값 거르기는 서버가 하고 앱은 미리 거절하지 않는다.
 - **만드는 법**: app.js `adminApi` 뒤에서 `const catalogAdmin = TwCatalogAdminApi.createCatalogAdminApi({ authed, catalog: { current, load }, adminApi, apiErrors, notifyError, toast })` — `catalog` 는 `catalogApiMod.current()`(마지막으로 받은 서버 한 벌) · `catalogApiMod.load()`(쓴 뒤 다시 받기)
-- **내보내는 것**: `savePart · saveDesk · saveDeskProp(id, 칸, { create, quiet })` · `archive(kind, id)` · `saveShelf(scope, ids)` · `createCategory · renameCategory · resetCategory · deleteCategory` · `saveUnlock · unlockOf` · `reload` · `reportFail(err, site)`.
+- **내보내는 것**: `savePart · saveDesk · saveDeskProp(id, 칸, { create, quiet })` · `listDrafts()` · `publish(items)` · `publishOrReport(items)` · `archive(kind, id)` · `saveShelf(scope, ids)` · `createCategory · renameCategory · resetCategory · deleteCategory` · `saveUnlock · unlockOf` · `reload` · `reportFail(err, site)`.
 - **함정**
   - 파일(GLB · 썸네일 PNG)을 먼저 올리고(`POST /assets` — 바이트 그대로 · 해시가 돌아온다) 물건을 PUT 한다. 올리기가 실패하면 물건은 쓰지 않고 `E-ADM-06`.
   - 고치기는 마지막으로 받은 한 벌의 `version` 을 싣는다(다르면 409 → 번호 없이 서버 한 벌을 다시 받고 «다른 곳에서 바꾼 내용을 받아왔어요»). 한 벌에 그 줄이 없으면 서버를 부르지 않고 `CATALOG_ITEM_NOT_FOUND`.
-  - PUT 은 물건 통째 교체다 — 안 바꾸는 칸(파일 해시 · 진열 권한 · 기본 위치)도 서버 줄에서 되돌려 보낸다(`partFieldsOf`). 앱에서 등록 · 고친 물건은 곧바로 `ACTIVE` 로 진열한다.
-  - 쓴 뒤 서버 한 벌을 한 번 다시 받는다 — 서버의 «모두에게» 알림은 흩어서 와서 관리자 본인 화면이 늦기 때문이다. 목록이 서버 한 벌로 바뀌면 새 물건이 뜬다.
+  - PUT 은 물건 통째 교체다 — 안 바꾸는 칸(파일 해시 · 진열 권한 · 기본 위치)도 서버 줄에서 되돌려 보낸다(`partFieldsOf`). 새로 만든 물건은 초안(`DRAFT` — 사용자에게 안 보임)으로 쓰고, 고치기는 서버 줄의 지금 진열 상태를 그대로 보낸다(줄에 상태가 없으면 짐작하지 않고 던진다).
+  - 쓴 뒤 서버 한 벌을 한 번 다시 받는다 — 서버는 «카탈로그 바뀜» 알림을 보내지 않는다(관리자 저장마다 모든 앱이 한꺼번에 다시 받아 서버가 버티지 못했다 · 12-13). 다른 앱은 꾸미기 창 · 생성기 · 뽑기 창을 열 때 다시 묻는다. 관리자 한 벌엔 초안도 있어 새 물건이 관리자 화면에 뜬다.
+  - 초안 공개는 `POST /listings/bulk` `PUBLISH`(물건마다 따로 · 줄마다 `ok` · 안 되면 `code`). 목록은 `GET /v2/admin/catalog?state=DRAFT`(관리자 읽기라 `auth:true`) — 파츠 · 책상 · 소품만(그림 상품은 웹 관리자). 실패는 `publishOrReport` 가 알린다 — 요청째 실패(서버 #472 전 옛 서버의 404 · 400 포함)는 `E-ADM-34` · 줄 실패는 code 마다 한 번(판이 달라짐 · 없는 물건은 번호 없이 다시 받기). 목록을 못 받으면 `E-ADM-33`. 창은 `admin-part-register.js`(런처 [📝 초안 공개]).
   - 단종은 일괄 단종 길(`POST /listings/bulk`)에 물건 하나. 진열 순서는 `CATEGORY:{코드}` · `DESK` · `DESK_PROP` 진열대에 순서 전체(줄이 아직 없는 진열대는 version 0).
   - 앱은 이름 · 아이콘만 따로 고치는 화면이 없어 `PATCH …/{kinds}/{id}` 는 쓰지 않는다(편집 창이 모든 칸을 PUT).
   - 검사: `checks/sim-catalog-admin-api.js` · `checks/sim-publish-fields.js`(본문 칸 ↔ 서버 `PART_FIELDS` · 왕복).

@@ -1,7 +1,7 @@
 /* admin-part-register.js — 🛠️ 파츠 · 책상 · 아이템 등록 창 · 파츠 삭제 (관리자)
    app.js 의 «🗂️ 카탈로그 파츠 페이로드 · 파츠 삭제(관리자)» · «🛠️ 파츠 · 책상 · 아이템 등록 모달(관리자)» 두 구역을 옮긴 관리자 모듈이다(관리자 코드 admin 폴더 4번 — docs/APP_FSD_MAP.md).
    ★ 등록 · 고치기 · 삭제(단종)는 서버 카탈로그에 쓴다(deps.catalogAdmin — admin/catalog-admin-api.js). 서버가 받은 뒤에야 화면을 바꾼다 — 못 쓰면 번호로 알리고 이 PC 만 바꾸지 않는다.
-     새 물건은 서버 한 벌이 돌아오면 목록에 뜬다(catalog-sync.js). 파일 크기 · 카테고리당 진열 수 같은 서버 제한은 앱이 미리 거절하지 않는다(서버 오류를 번호로 보인다).
+     새 물건은 초안(사용자에게 안 보임)으로 쓰이고, 관리자 화면에는 서버 한 벌이 돌아오면 뜬다(catalog-sync.js — 관리자 한 벌엔 초안도 있다). 파일 크기 · 카테고리당 진열 수 같은 서버 제한은 앱이 미리 거절하지 않는다(서버 오류를 번호로 보인다).
 
    ★ 뒤에 선언되거나 다시 대입되는 값은 읽는 함수로 받는다 —
      값(PART_CATS · gachaMod ·
@@ -10,6 +10,7 @@
      자리는 파서(typescript)로 찾아 바꿨다 — 주석 · 글자 · 속성 이름(obj.savedParts 같은)은 건드리지 않았다.
    ★ app.js 함수 스물일곱은 app.js 가 화살표로 넘긴다(나중에 선언된 함수도 부를 때 찾는다).
    ★ 밖에서 부르는 이름 넷 — openPartRegister · openDeskRegister · deletePart · syncPartRegGachaLock.
+   ★ 📝 초안 공개 창(런처 [📝 초안 공개] — 고른 초안을 공개)도 여기서 건다 · 밖에서 부르는 이름 없음.
      app.js 는 adminPartReg.이름 으로 부르고, 🎰 gacha.js 에는 예전처럼 deps 로 넘긴다.
    ⚠️ document · window · firebaseAPI · confirm · FileReader · Image · THREE 는 예전처럼 전역 이름으로 쓴다(이 파일은 app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwAdminPartRegister — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
@@ -374,6 +375,75 @@ function openDeskRegister(kind, editId){
     btn.disabled=false; btn.textContent=editing?'수정 완료':'등록';
   };
 })();
+/* 📝 초안 공개 (관리자) — 앱에서 새로 등록한 파츠 · 책상 · 아이템은 초안(사용자에게 안 보임)으로 들어간다(catalog-admin-api.js). 여기서 골라 공개한다.
+   목록은 열 때 · [새로 고침] 때 서버에서 새로 받는다. 공개가 안 된 줄은 «공개 못 했어요» 를 남기고, 알림은 catalogAdmin.publishOrReport 가 번호로 한다. */
+const DRAFT_KIND_LABEL = Object.freeze({ part: '파츠', desk: '책상', deskProp: '아이템' });
+let _draftState = 'idle', _drafts = [], _draftGen = 0, _draftBusy = false;
+const _draftPick = new Set();
+let _draftBad = new Set();
+const _draftKey = (r)=>r.kind+':'+r.id;
+function _draftMsg(text){
+  const d=document.createElement('div'); d.style.cssText='font-size:11px;color:var(--ink-soft);padding:8px 0;'; d.textContent=text; return d;
+}
+function _draftRow(r){
+  const row=document.createElement('label'); row.style.cssText='display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0;color:var(--ink);cursor:pointer;';
+  const box=document.createElement('input'); box.type='checkbox'; box.style.cssText='width:auto;margin:0;';
+  box.checked=_draftPick.has(_draftKey(r));
+  box.onchange=()=>{ if(box.checked) _draftPick.add(_draftKey(r)); else _draftPick.delete(_draftKey(r)); };
+  const txt=document.createElement('span');
+  txt.textContent=DRAFT_KIND_LABEL[r.kind]+' · '+(r.icon ? r.icon+' ' : '')+r.name+(_draftBad.has(_draftKey(r)) ? ' · 공개 못 했어요' : '');
+  row.appendChild(box); row.appendChild(txt);
+  return row;
+}
+function renderDraftList(){
+  const list=document.getElementById('cdList');
+  document.getElementById('cdPublish').disabled = _draftBusy || _draftState!=='ready' || !_drafts.length;
+  if(_draftState==='loading') list.replaceChildren(_draftMsg('불러오는 중…'));
+  else if(_draftState==='failed') list.replaceChildren(_draftMsg('못 불러왔어요. [새로 고침]을 눌러 다시 받아 주세요'));
+  else if(!_drafts.length) list.replaceChildren(_draftMsg('공개할 초안이 없어요'));
+  else list.replaceChildren(..._drafts.map(_draftRow));
+}
+/* 초안 목록 받기 — 늦게 온 앞 요청의 답은 버린다(창을 닫았거나 [새로 고침]을 또 눌렀다) */
+async function loadDrafts(){
+  const g=++_draftGen;
+  _draftState='loading'; _draftPick.clear(); renderDraftList();
+  let rows;
+  try{ rows=await catalogAdmin.listDrafts(); }
+  catch(e){ if(g!==_draftGen) return; _drafts=[]; _draftState='failed'; renderDraftList(); await catalogAdmin.reportFail(e, 'draftList'); return; }
+  if(g!==_draftGen) return;
+  _drafts=rows; _draftState='ready'; renderDraftList();
+}
+async function publishPickedDrafts(){
+  const items=_drafts.filter(r=>_draftPick.has(_draftKey(r)));
+  if(!items.length){ toast('공개할 것을 골라 주세요'); return; }
+  _draftBusy=true; renderDraftList();
+  const bad=await catalogAdmin.publishOrReport(items);
+  _draftBusy=false;
+  if(bad===null){ renderDraftList(); return; }   // 요청째 실패 — 번호는 알렸다 · 고른 것은 그대로
+  _draftBad=new Set(bad.map(_draftKey));
+  if(items.length>bad.length) toast((items.length-bad.length)+'개를 공개했어요');
+  await loadDrafts();
+}
+function openDraftPublish(){
+  const o=document.getElementById('catalogDraftOverlay'); if(!o) return;
+  o.classList.add('on'); o.style.display='flex';
+  _draftBad=new Set();
+  loadDrafts();
+}
+function closeDraftPublish(){
+  const o=document.getElementById('catalogDraftOverlay'); if(!o) return;
+  o.classList.remove('on'); o.style.display='none';
+  _draftGen++;
+}
+(function bindDraftPublish(){
+  const o=document.getElementById('catalogDraftOverlay'); if(!o) return;
+  document.getElementById('lcCatalogDraft').onclick=openDraftPublish;
+  document.getElementById('cdCloseX').onclick=closeDraftPublish;
+  document.getElementById('cdReload').onclick=()=>loadDrafts();
+  document.getElementById('cdPublish').onclick=()=>publishPickedDrafts();
+  document.addEventListener(TwNav.ADMIN_EXIT_EVENT, closeDraftPublish);   // 세션이 끝나면 자기 닫기로
+})();
+
 document.getElementById('deskRegBtn').onclick=()=>openDeskRegister('desk',null);
 document.getElementById('itemRegBtn').onclick=()=>openDeskRegister('item',null);
 
