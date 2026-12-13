@@ -148,6 +148,8 @@ async function behave(src) {
   t(w.calls('equip').length === 1 && !w.calls('grow').length, '카탈로그 아이템은 용량을 안 잰다(id 만 실림)');
   w = world(src, { desks: [{ id: 'a' }, { id: 'b' }], items: [{ id: 'x' }, { id: 'y' }, { id: 'z' }] }); w.out.renderCrItems();
   t(w.E.deskAddCode.style.opacity === '0.4' && /최대 2개/.test(w.E.deskAddCode.title) && w.E.itemAddCode.style.opacity === '0.4', '한도가 차면 «코드로 추가하기» 를 흐리게 · 안내');
+  w = world(src, { desks: [{ id: 'a', fromCatalog: true }, { id: 'b', fromCatalog: true }, { id: 'c' }], items: [{ id: 'x', fromCatalog: true }, { id: 'y', fromCatalog: true }, { id: 'z', fromCatalog: true }, { id: 'm' }] }); w.out.renderCrItems();
+  t(w.E.deskAddCode.style.opacity === '1' && w.E.itemAddCode.style.opacity === '1', '한도는 이 계정 몫만 센다 — 카탈로그 몫이 한도만큼 있어도 «코드로 추가하기» 는 흐리지 않다');
   const wl = world(src, { licDesks: [1] }); wl.out.renderCrItems(); const wla = world(src, { licDesks: [1], admin: true }); wla.out.renderCrItems();
   t(wl.E.crDeskLicenseHint.style.display === 'flex' && wla.E.crDeskLicenseHint.style.display === 'none' && wl.E.deskColor.value === '#ccc' && wl.calls('sync').length === 1, '전용 책상 안내(관리자 빼고) · 색 칸 · 색 견본 맞추기');
 
@@ -202,9 +204,10 @@ async function behave(src) {
 
 (async () => {
   const B = await behave(MOD);
-  B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 책상 카드', 12: '── 2. 아이템 카드', 23: '── 3. 고르기 · 순서 · 갈고리', 30: '── 4. 입구 전제' }; if (s[i]) say(s[i]); chk(ok, msg); });
+  B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 책상 카드', 12: '── 2. 아이템 카드', 24: '── 3. 고르기 · 순서 · 갈고리', 31: '── 4. 입구 전제' }; if (s[i]) say(s[i]); chk(ok, msg); });
   say('── 6. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
+    ['한도에 카탈로그 몫까지 셈', (m) => m.replace('const ownN=(arr)=>arr.filter(p=>!p.fromCatalog).length;', 'const ownN=(arr)=>arr.length;'), null, null],
     ['전용 책상을 모두에게', (m) => m.replace('(isAdmin() || !rec.licenseOnly)', 'true'), null, null],
     ['잠긴 책상도 골라짐', (m) => m.replace("if(deskLocked){ toast('🔒 ", "if(false){ toast('🔒 "), null, null],
     ['카탈로그 책상도 용량 잼', (m) => m.replace('      if(!rec.fromCatalog){\n        const _sz = _creatorSizeGrow(d=>{ d.deskGlb = rec.glb;', '      if(true){\n        const _sz = _creatorSizeGrow(d=>{ d.deskGlb = rec.glb;'), null, null],
