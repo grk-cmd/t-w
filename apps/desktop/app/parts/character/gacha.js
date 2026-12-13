@@ -1024,7 +1024,10 @@ function _gachaDrawOpen(){ const ov=document.getElementById('gachaDrawOverlay');
     refreshCatalog();   // 이번 시즌 가챠 목록이 바뀌었으면 catalog-sync 가 savedParts 를 바꾼다(기다리지 않는다)
     _gachaRestorePos('draw', q('gachaDrawWin'));
     renderGachaDraw(null);
-    if(_gachaLoad === 'failed' || _gachaLoad === 'idle') pullGacha(_gachaLoad === 'failed');   // 못 받았거나 아직 안 받았으면 지금 받는다(못 받음이면 «다시 시도» — 오류 번호도) — 받는 동안 무대는 «불러오는 중»
+    /* 열 때마다 서버 상태(시즌 · 보유 · 남은 수)를 다시 받는다 — 받아 둔 값이 오래되면(시즌이 바뀜 · 가챠 갱신) 풀이 비어 «컴플리트» 로 막혔다.
+       못 받음이면 «다시 시도» 로 오류 번호도. 이미 받은 상태에서 새 값이 오면 _adoptServerState 가 다시 그리지 않으니 여기서 그린다(연출 중이면 그쪽이 그린다). */
+    const wasReady = _gachaLoad === 'ready';
+    pullGacha(_gachaLoad === 'failed').then((r) => { if(wasReady && r === 'ready' && _gachaDrawOpen() && !_gachaDrawing) renderGachaDraw(null); });
   };
   if(q('gachaBackInv')) q('gachaBackInv').onclick = ()=>{
     closeGachaDraw();
