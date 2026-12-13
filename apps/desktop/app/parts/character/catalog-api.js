@@ -3,7 +3,7 @@
  *
  * [왜] #887 이 /v1 → /v2 로 기계적으로 바꾸며 서버에 없는 GET /v2/catalog/{parts·gachaParts·items·desks}?v= 가 생겼다.
  *   서버 정본은 GET /v2/catalog 한 벌 { categories, shelves, parts, desks, deskProps, products, unlocks, season } 이다(CatalogController).
- *   응답에 ETag 와 no-cache 가 있다 — 앱은 켤 때 받고, 꾸미기 창 · 생성기 · 뽑기 창을 열 때 다시 묻는다(refresh — 안 바뀌었으면 304).
+ *   응답에 ETag 와 no-cache 가 있다 — 앱은 켤 때 받는다. 창(꾸미기 · 생성기 · 뽑기)을 열 때는 다시 묻지 않는다(다시 받을 때 안 바뀌었으면 304).
  *   서버의 «카탈로그 바뀜» 알림(realtime notify catalog)은 듣지 않는다 — 관리자 저장마다 모든 앱이 한꺼번에 다시 받아 서버가 버티지 못했다(12-13 · 서버 #472 가 알림을 걷는다).
  *
  * [구조]
@@ -24,11 +24,11 @@
  *
  * [버전 알림 — Firebase catalogMeta 는 걷었다] 설계(contexts/catalog.md §2 «catalogMeta 버전 칸 · IndexedDB 24시간 · API 사본 → 응답 지문 ETag» ·
  *   d13-e-finish §9 · E-2)가 정한 대로다. 서버 한 벌에는 종류별 ver 가 없고(ETag 하나), 서버의 원본은 Postgres 라 Firebase 버전 칸이
- *   서버의 바뀜을 알리지 못한다. 다시 묻는 때는 창을 열 때(refresh)다. 이 PC 의 IndexedDB 캐시(24시간)도 같이 걷었다 —
+ *   서버의 바뀜을 알리지 못한다. 다시 묻는 때는 아래 «못 받으면» 의 다시 받기 · 관리자가 자기 저장 직후(load)뿐이다. 이 PC 의 IndexedDB 캐시(24시간)도 같이 걷었다 —
  *   조건부 요청이 그 일을 한다. (Firebase 쓰기쪽 _catalogUpdate 의 catalogMeta 올림은 옛 앱 호환이라 firebase-init.js 에 남는다.)
  *
  * [못 받으면] Firebase 로 물러나지 않는다(우회 금지). 던진 오류를 오류 번호 E-CHAR-26 으로 드러내고, 목록은 지난번 것을 그대로 둔다(비우지 않는다).
- *   다시 받기는 창을 열 때(refresh) · license 알림(오래 끊겼다 붙은 resync 포함) · realtime 연결이 ready 가 될 때(받기에 실패한 적이 있으면)다. 타이머로 다시 두드리지 않는다.
+ *   다시 받기는 license 알림(오래 끊겼다 붙은 resync 포함) · realtime 연결이 ready 가 될 때(받기에 실패한 적이 있으면)다. 타이머로 다시 두드리지 않는다.
  *
  * [GLB 받기] fetchGlb(url) — 카탈로그가 알려 준 파일 주소를 받아 base64 로 돌려준다(웹 캐시를 거치지 않는다 — 깨진 응답이 캐시에 남지 않게 · E-CHAR-14). 받은 것을 남기는 일은 부르는 쪽(catalog-glb.js).
  *
@@ -248,21 +248,13 @@ function createCatalogApi(deps){
     return btoa(bin);
   }
 
-  /* 창(꾸미기 · 생성기 · 뽑기)을 열 때 — 화면은 이미 받은 한 벌로 바로 그리고, 뒤에서 한 번 묻는다(ETag · 안 바뀌었으면 304 라 다시 넘기지 않는다).
-     받는 중이면 그 요청에 합친다(끝난 뒤 또 묻지 않는다 — load 와 다른 점) · 로그인 전(구독 없음)이면 묻지 않는다 */
-  function refresh(){
-    if(!count()) return Promise.resolve();
-    if(running) return running;
-    return load();
-  }
-
   /* 마지막으로 받은 서버 한 벌 그대로(아직 못 받았으면 null) — 관리자 쓰기가 고칠 물건 · 카테고리 · 진열대 · 해금의 version 을 여기서 읽는다(admin/catalog-admin-api.js) */
   const current = () => raw;
 
   /* 0.13 판이 GLB 를 받던 서버 endpoint 주소(해시 → 주소) — 그 판이 남긴 영구 캐시 줄의 열쇠(catalog-glb.js 가 옛 줄을 찾는다) */
   const legacyGlbUrl = (hash) => assetUrl(hash, 'glb');
 
-  return { subscribe, load, refresh, current, fetchGlb, legacyGlbUrl };
+  return { subscribe, load, current, fetchGlb, legacyGlbUrl };
 }
 
 const mod = { CATALOG_PATH, CATALOG_ASSET_PATH, CATALOG_TIMEOUT_MS, CATALOG_KINDS, unfoldCatalog, createCatalogApi };

@@ -467,9 +467,9 @@ await sec('── 6. 뽑기 창', async () => {
   let M = await ready(e, ST({}, { earned: 2, left: 2 }));
   e.els.gachaGoDraw.onclick();
   chk(M.isDrawOpen() && /gc-cap-wrap idle/.test(e.els.gachaDrawStage.innerHTML), '뽑으러 가기 — 대기 캡슐');
-  chk(e.catRefresh === 1, '★ 뽑기 창을 열 때 카탈로그를 한 번 다시 묻는다(refreshCatalog — 기다리지 않는다 · 서버 «카탈로그 바뀜» 알림은 없다)');
-  { const m2 = MOD.replace("    refreshCatalog();   // 이번 시즌", "    // 이번 시즌"); const e2 = mkEnv({ src: m2, saved: [G('a')] }); await ready(e2, ST({}, { earned: 1, left: 1 })); e2.els.gachaGoDraw.onclick();
-    chk(m2 !== MOD && !e2.catRefresh, '  mutation test — 열 때 다시 묻기를 빼면 빨강'); }
+  chk(!e.catRefresh, '★ 뽑기 창을 열 때 카탈로그를 다시 묻지 않는다(카탈로그는 앱을 켤 때만 받는다 — deps 의 refreshCatalog 는 받지 않는 가짜)');
+  { const m2 = MOD.replace("    dw.style.display='block';\n", "    dw.style.display='block';\n    deps.refreshCatalog();\n"); const e2 = mkEnv({ src: m2, saved: [G('a')] }); await ready(e2, ST({}, { earned: 1, left: 1 })); e2.els.gachaGoDraw.onclick();
+    chk(m2 !== MOD && e2.catRefresh === 1, '  mutation test — 열 때 다시 묻기를 넣으면 빨강'); }
   { const e3 = mkEnv({ saved: [G('a'), G('b')] }); const M3 = await ready(e3, ST({ a: 4, b: 4 }, { earned: 2, left: 2 }));
     const before = e3.gsLoads; e3.gs = ST({ a: 4 }, { earned: 2, left: 2 }); e3.els.gachaGoDraw.onclick(); await flush(); await flush();
     chk(e3.gsLoads === before + 1 && M3.isDrawOpen() && !e3.els.gachaDraw1.disabled, '★ 이미 받은 상태여도 뽑기 창을 열 때 서버 상태를 다시 받고 다시 그린다(받아 둔 값이 오래돼 «컴플리트» 로 막히지 않게)');

@@ -3,7 +3,7 @@
      앱 칸(rec) → 서버 본문 바꾸기도 여기뿐이다(서버 → 앱 쪽은 character/catalog-api.js). 화면은 모른다 — 실패는 던진다(ApiError).
    관리자 판정 · 상한(카테고리당 진열 수 · 파일 크기 · 모양) · 값 거르기는 서버가 한다. 앱이 미리 거절하지 않고 서버 오류를 번호로 보인다.
    고치기에 싣는 version 은 마지막으로 받은 서버 한 벌(catalog.current())에서 읽는다 — 다르면 서버가 409(CONCURRENT_UPDATE)로 거절한다.
-   쓰기가 끝나면 한 벌을 한 번 다시 받는다(catalog.load() — 서버는 «카탈로그 바뀜» 알림을 보내지 않는다 · 다른 앱은 꾸미기 창 · 생성기 · 뽑기 창을 열 때 다시 묻는다).
+   쓰기가 끝나면 한 벌을 한 번 다시 받는다(catalog.load() — 서버는 «카탈로그 바뀜» 알림을 보내지 않는다 · 다른 앱은 켤 때만 받는다).
    진열 상태: 새로 만든 물건은 초안(DRAFT — 사용자에게 안 보임)으로 쓰고, 고치기는 서버 줄의 지금 상태를 그대로 되돌려 보낸다. 초안은 publish 로 골라 공개(ACTIVE)한다.
    deps: authed — 로그인 통로(TwApi.authed) · imageBytes — data: 그림 풀기(TwImageBytes — f.thumbDataUrl → 올릴 바이트) · catalog — { current() 마지막 서버 한 벌, load() 다시 받기 }(catalog-api.js) ·
          adminApi — 실패 갈래(failOf · notifyFail — admin-api.js) · apiErrors — 서버 오류 → 번호(TwApiErrors.store) · notifyError — 번호 알림(TwErrorCodes.notify) · toast
