@@ -69,6 +69,8 @@ const ACCOUNT_KEYS = Object.freeze([
   'tw.inboxBcRead', 'tw.bellSeenTs', 'tw.reportHidden', 'tw.mobileKey',
   /* 0.14 — 👑 내 색(사본 · 못 올림 표시) · 버그 제보 임시저장 · 마지막으로 받은 방 초대 한 줄(아직 옛 PC 칸을 읽는다 — 값 안에 주인 코드를 둔다) */
   'tw.accentCustom', 'tw.accentCustomDirty', 'tw.bugDrafts', 'tw.roomInviteLast',
+  /* 0.14 — 🧬 옷장 표시 전용 스냅샷(서버와 맞춘 슬롯 칸의 서버 def · character/closet-snapshot.js) — 켤 때 런처가 먼저 그리고 서버 옷장이 오면 바뀐다 */
+  'tw.closetSnap',
 ]);
 /* 이름 뒤에 방 · 친구 · 종류가 붙는 키 */
 const ACCOUNT_KEY_PREFIXES = Object.freeze([

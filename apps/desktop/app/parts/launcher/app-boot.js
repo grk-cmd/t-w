@@ -2,7 +2,7 @@
    0.13 의 켜는 순서는 한 줄이다: ① 계정 없이 돌아도 되는 것(창 · 테마 · 그리기 · 입력 · 원격 설정 · 점검 · 카탈로그)은 바로 →
    ② 계정 확인(license-gate.js checkInviteGate → login-flow.js confirm) → 서버 계정으로 이 PC 맞추기(account.js _enterAccount — 계정 코드 확정) →
    ③ 안 바뀐 계정이면 게이트가 nav 로 «계정에 들어감»(NAV.ACCOUNT_ENTERED)을 알리고, 이 모듈이 한 번 —
-   옛 PC 값 옮기기(migrateLegacy) → 계정 칸 열기 → 업데이트 확인 통과(updateGate — 확인은 로그인과 같이 돈다 · 강제면 여기서 멈춤) →
+   옛 PC 값 옮기기(migrateLegacy) → 계정 칸 열기 → 계정 칸만 읽어 그리는 것(OPENED — 옷장 표시 전용 스냅샷) → 업데이트 확인 통과(updateGate — 확인은 로그인과 같이 돈다 · 강제면 여기서 멈춤) →
    이 PC 등록(registerDevice — 계정마다 PC 는 서버가 정한 상한까지) → 첫 화면 읽기(FIRST) → realtime 연결 → 요청 없는 기능(READY) →
    첫 화면을 그린 뒤 안 보이는 읽기(LATER · 사이를 두고) · 창을 열 때(OPEN) — 아래 STEPS 표. 첫 화면 뒤 읽기가 2초 안에 안 끝나면 «접속 중…» 토스트를 띄우고 끝나면 내린다.
    등록을 [취소]하면(상한이 다 찬 계정에서 가장 오래된 기기를 지우지 않음) 등록하지 않고 로그인 화면으로(toLogin) — realtime · 기능을 시작하지 않는다.
@@ -22,12 +22,13 @@
 'use strict';
 
 /* 들어간 뒤 계정 기능을 시작하는 차례 — 이 표의 순서 · 때가 정본이다(deps.starts 의 이름과 어긋나면 만들 때 던진다).
-   때(PHASE): FIRST = 이 PC 등록 뒤 곧바로(첫 화면에 보이는 것 — 캐릭터 · 카탈로그) · READY = 그 뒤 바로(요청 없는 것 · 구독만 거는 것) ·
+   때(PHASE): OPENED = 계정 칸을 연 직후 · 업데이트 확인 전(이 계정 칸만 읽어 화면에 그리는 것 — API 요청 · 서버 쓰기 0 · 강제 업데이트여도 돈다) · FIRST = 이 PC 등록 뒤 곧바로(첫 화면에 보이는 것 — 캐릭터 · 카탈로그) · READY = 그 뒤 바로(요청 없는 것 · 구독만 거는 것) ·
      LATER = 첫 화면을 그린 뒤 하나씩 사이를 두고(안 보이는 읽기 — 한꺼번에 몰려 첫 화면 요청과 다투지 않게) · OPEN = 그 창을 처음 열 때(open(name)).
    ★ 업데이트 확인(로그인과 같이 돈다)이 «로그인으로 넘어가도 됨» 이어야 이 PC 등록(서버 쓰기)부터 시작한다 — 강제 업데이트면 서버 쓰기 · 계정 기능 0.
      FIRST 읽기는 등록 뒤다 — 카탈로그 locked · 옷장 답의 프리미엄 판정이 «등록된 이 기기» 를 본다. */
-const PHASE = Object.freeze({ FIRST: 'first', READY: 'ready', LATER: 'later', OPEN: 'open' });
+const PHASE = Object.freeze({ OPENED: 'opened', FIRST: 'first', READY: 'ready', LATER: 'later', OPEN: 'open' });
 const STEPS = Object.freeze([
+  ['closetSnap', PHASE.OPENED],      // 🧬 옷장 표시 전용 스냅샷 — 지난번 서버 캐릭터를 런처에 먼저 그린다(character/closet-snapshot.js · 그림은 Storage GET · slots 에 넣지 않음)
   ['userLocal', PHASE.FIRST],        // 🗂️ 이 계정이 이 PC 에서 고른 것(현재 슬롯 · 꾸미기 보기 설정 …)을 계정 칸에서 읽어 채움 — 만들 때 읽던 값이라 맨 먼저(user-local.js)
   ['catalog', PHASE.FIRST],          // 🧩 카탈로그 서버 한 벌 받기(저장 목록이 읽힌 뒤 — 합치기가 그 위에 얹힌다 · 서버가 이 사람의 locked 를 정한다)
   ['closet', PHASE.FIRST],           // 🧬 옷장(슬롯 5칸 · 보관함 · 휴지통) 서버에서 받기 — 첫 화면의 캐릭터
@@ -166,6 +167,7 @@ const of = (phase) => STEPS.filter((s) => s[1] === phase).map((s) => s[0]);
       return false;
     }
     const s = session;
+    for(const name of of(PHASE.OPENED)) run(name);   // 업데이트 확인 · 등록 · 첫 화면 읽기를 기다리지 않는다 — 계정 칸만 읽어 그린다
     let go = false;
     try{ go = (await updateGate()) === true; }catch(e){ console.warn('[app-boot] 업데이트 확인 실패', e); }
     if(!go || !s.alive()){ console.warn('[app-boot] 업데이트 확인을 통과하지 못해 계정 기능을 시작하지 않아요'); diag('시작 멈춤 — 업데이트 확인 ' + (go ? '세션 끝남' : '통과 못 함')); return false; }   // 강제 업데이트 — 등록(서버 쓰기)도 하지 않는다
