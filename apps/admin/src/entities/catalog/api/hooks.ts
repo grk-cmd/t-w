@@ -10,7 +10,7 @@ import {
   type ShelfKind,
 } from '../model/shelf';
 import type { CatView } from '../model/category';
-import { CATEGORIES_KEY, deletedShelfKey, kindShelvesKey, SHELF_KEY, shelfKey } from './keys';
+import { CATEGORIES_KEY, kindShelvesKey, SHELF_KEY, shelfKey } from './keys';
 import { useCatalogPort } from './index';
 
 /**
@@ -39,24 +39,6 @@ export function useCatalogShelf(kind: ShelfKind, sort: CatalogSort) {
     queryFn: () => port.shelf(kind, sortKey),
     gcTime: Infinity,
     select,
-  });
-}
-
-/**
- * 한 종류의 삭제됨 목록 — 삭제가 상태인 판(API)에서 «삭제됨» 을 고른 때만 받는다. 같은 종류 키 아래라 그 종류를 다시 받을 때 함께 다시 받는다.
- * Firebase 판은 포트가 null 이라 받지 않는다(화면이 «삭제됨» 을 내지 않는다).
- */
-export function useDeletedShelf(kind: ShelfKind, enabled: boolean) {
-  const port = useCatalogPort();
-  const load = port.deletedShelf;
-  return useQuery({
-    queryKey: deletedShelfKey(kind),
-    queryFn: () => {
-      if (!load) throw new Error('이 판에는 삭제됨 목록이 없어요');
-      return load(kind);
-    },
-    enabled: enabled && load !== null,
-    gcTime: Infinity,
   });
 }
 
