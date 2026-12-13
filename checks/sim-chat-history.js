@@ -295,7 +295,7 @@ run().then(runMemory).then(() => {
   chk(/indexedDB/.test(FI) && /firebaseConfig\.databaseURL/.test(FI), '저장 DB 이름에 DB 주소 — 운영 · dev 가 섞이지 않는다');
   chk(/bindSettings\(document/.test(FI) && /id="progChatHistWipe"/.test(HTML), '설정 › 시스템 [이 PC 에 저장된 대화 지우기]');
   const leave = (APP.match(/async function doLeaveRoom\(opt\)\{[\s\S]*?_clearHiddenSeats\(\);/) || [''])[0];
-  chk(/firebaseAPI\.chatHistory\)\{\s*firebaseAPI\.chatHistory\.dropMemory\(\);/.test(leave), '★ 방을 나가면(튕김 포함) 공용 투게더룸 메모리 기록을 늘 버린다');
+  chk(/const chatHist = window\.firebaseAPI && firebaseAPI\.chatHistory;\s*if\(chatHist\)\{\s*chatHist\.dropMemory\(\);/.test(leave), '★ 방을 나가면(튕김 포함) 공용 투게더룸 메모리 기록을 늘 버린다');
   chk(/session\.onReset\(\(\)=>\{ TwChatRt\.store\.reset\(\); firebaseAPI\.chatHistory\.dropMemory\(\);/.test(APP), '★ 계정이 바뀌면(대화 포트 reset 이 구독을 비움) 메모리 기록도 버린다');
   chk(/opt && opt\.wipeChat === true/.test(leave) && /wipeRoom\(_leftRoom\)/.test(leave), '★ 방 나가기는 opt.wipeChat === true 일 때만 그 방 저장을 지운다(클릭 이벤트가 opt 로 와도 안 지움)');
   chk(/inviteLeave'\)\.onclick=\(\)=>doLeaveRoom\(\{ wipeChat: true \}\)/.test(APP) && /fsInviteLeaveBtn\.onclick=\(\)=>doLeaveRoom\(\{ wipeChat: true \}\)/.test(APP),
