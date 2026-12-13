@@ -2,7 +2,7 @@
    실행: node checks/run.js sim-animal-new
    ・1절 종족 선택 창을 닫고 연다 — 인간 카드처럼. 남겨 두면 창 쌓기가 올린 선택 창(83~)이 동물 만들기 창(56)을 덮는다(B-1119-5)
    ・2절 신규 컨텍스트 — 편집 대상(_editSrcDef · _editSeat)을 비우고 [＋]가 정한 칸을 받는다 · 칸이 숫자가 아니면 null
-   ・3절 카드의 두 길(정상 · 숨김 해금)이 모두 이 한 벌을 부른다 — 카드 안에서 따로 openPreview 를 부르지 않는다
+   (3절 카드의 두 길 글자 줄은 #1221 에서 걷었다)
    ・4절 mutation test
    ・5절 신규 상태 초기화(_resetAnimalState) — 앱을 켜고 처음 열 때(창이 아직 없음)도 끝까지 돌아 «고치던 칸» 표시(creatorMode)를 지운다 */
 'use strict';
@@ -60,12 +60,6 @@ else {
   chk(world(FN, { slot: '3' }).state._targetSlot === null && world(FN, {}).state._targetSlot === null, '칸이 숫자가 아니거나 없으면 null(추측하지 않음)');
 }
 
-say('── 3절 카드의 두 길');
-const CARD = cutFn(SRC, 'initCard') || '';
-const calls = (CARD.match(/\bstartNewAnimal\(\)/g) || []).length;
-chk(calls === 2, '정상 · 숨김 해금 두 길이 모두 startNewAnimal() 을 부른다 (' + calls + ')');
-chk(!/\bopenPreview\(\)/.test(CARD) && !/_resetAnimalState\(\)/.test(CARD), '카드 안에서 따로 열거나 초기화하지 않는다(한 벌만)');
-
 say('── 4절 mutation test');
 if (FN){
   const broken = FN.replace(/\n[^\n]*raceOverlay[^\n]*/, '');
@@ -82,7 +76,8 @@ function reset(code, overlay){
   const r = new Function('console', 'overlay', 'mode',
     "let curFace = 2, curEarL = 'e', curEarR = 'e', earAdjSide = 'R', _blinkTouched = true; const scl = { x: 2, y: 2, all: 2 }, earAdj = {};\n" +
     'const _earAdjNew = () => ({}), pFaceC = null, pBlinkC = null, pEar = {}, P_SZ = 1, model = null, _clearPaintHistory = () => {};\n' +
-    'const creatorMode = () => mode;\n' + MARK + '\n' + code + '\n_resetAnimalState(); return curFace;')(console, overlay, mode);
+    // creatorMode 는 판마다 모양이 다르다 — 읽는 함수(deps) 또는 app.js 의 공용 값. 원본이 쓰는 모양을 그대로 준다
+    (/creatorMode\(\)/.test(code) ? 'const creatorMode = () => mode;\n' : 'const creatorMode = mode;\n') + MARK + '\n' + code + '\n_resetAnimalState(); return curFace;')(console, overlay, mode);
   return { mode, warns, curFace: r };
 }
 if (!RESET || !MARK){ chk(false, 'animal.js 에 _resetAnimalState · markFaceBtns 가 없다'); }
@@ -97,6 +92,17 @@ else {
   const broken = RESET.replace('if(overlay) markFaceBtns();', 'markFaceBtns();');
   const b = reset(broken, null);
   chk(broken !== RESET && b.mode.edit === true && b.warns.length === 1, 'mutation test — 창이 없을 때도 단추를 고치면 던져서 표시가 남는다(위가 잡는 모양)');
+}
+
+say('── 잠금 안내 — 서버 레벨을 못 받았으면 «현재 Lv» 를 뺀다');
+const LOCK = cutFn(SRC, '_lockMsg');
+if (!LOCK){ chk(false, 'animal.js 에 _lockMsg 가 없다'); }
+else {
+  const msg = (src, s) => new Function(src + '\nreturn _lockMsg;')()(50, s);
+  chk(msg(LOCK, 206) === '🔒 동물 캐릭터는 Lv.50 달성 보상이에요 (현재 Lv.206)' && msg(LOCK, 0) === '🔒 동물 캐릭터는 Lv.50 달성 보상이에요 (현재 Lv.0)', '받았으면 «(현재 Lv.N)» 을 붙인다(0 도 숫자)');
+  chk(msg(LOCK, null) === '🔒 동물 캐릭터는 Lv.50 달성 보상이에요' && msg(LOCK, undefined) === '🔒 동물 캐릭터는 Lv.50 달성 보상이에요', '못 받았으면(null) «현재 Lv» 를 뺀다 — 레벨 1 을 그리지 않는다(B-1126-1)');
+  const brk = LOCK.replace("(shown != null ? ' (현재 Lv.'+shown+')' : '')", "' (현재 Lv.'+(shown||1)+')'");
+  chk(brk !== LOCK && msg(brk, null) !== '🔒 동물 캐릭터는 Lv.50 달성 보상이에요', 'mutation test — 못 받았을 때도 Lv 를 적으면 위가 빨강');
 }
 
 say(`\n${fail ? '✗' : '✓'} ${pass} 통과 · ${fail} 실패`);

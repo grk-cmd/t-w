@@ -261,7 +261,7 @@ const clipped=!seat.isPlaceholder&&seat.mixer;
        그대로 두면 한 프레임 전 값을 보게 되어, 캐릭터가 움직일 때 이름표가 바를 파고든다. */
     /* 🌟 회차면 표시 레벨은 **이번 바퀴** 레벨이고 별이 붙는다. 해금 레벨(getFocusLevel · friendLevel)은 표시에만 안 쓴다 (개정 70). */
     if(seat.remote){
-      const st = seat.friendStar || null, lv = st ? st.lv : (seat.friendLevel||1);
+      const st = seat.friendStar || null, lv = st ? st.lv : seat.friendLevel;   // 모르면 null — 이름표는 이름만(Lv.1 로 그리지 않는다)
       expBarMod().updateSeatExpBar(seat, lv, (seat.friendExp==null ? null : seat.friendExp), st);
       overheadMod.setSeatNamePlate(seat, lv, TwPersonName.shown(seat.friendName), st, !!seat.friendUserId && _djNow === seat.friendUserId);
     }
@@ -286,6 +286,7 @@ const clipped=!seat.isPlaceholder&&seat.mixer;
     if(_hidden){ overheadMod.setSeatHeadBubble(seat, null); }   // 🙈 캐릭터 없이 말풍선만 뜨지 않게
     else if(officeModeMod().officeMode()){ overheadMod.setSeatHeadBubble(seat, _chatting ? seat.chatBubbleText : null); }
     else if(_chatting){ overheadMod.setSeatHeadBubble(seat, seat.chatBubbleText); }
+    else if(!overheadMod.statusBubbleEnabled()){ overheadMod.setSeatHeadBubble(seat, null); }   // 설정 › 디스플레이 «상태 말풍선» 끔 — 채팅은 위 갈래로 그대로
     // 💭 상태 갈래만 '생각 말풍선'(동그라미 꼬리). 채팅은 뾰족 꼬리 그대로다.
     else{ overheadMod.setSeatHeadBubble(seat, _conf ? _conf.label : focusLevelMod()._mobileBubbleText(_mobApp), true); }
     updateItemHandTrackers(seat);   // 책상 아이템 안의 hand_L/hand_R 지점을 이번 프레임 손 위치로 갱신

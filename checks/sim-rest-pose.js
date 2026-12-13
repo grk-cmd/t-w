@@ -3,7 +3,7 @@
         미리보기 카메라는 리깅 파츠까지 통째로 재서(원본 박스가 몇 배) 캐릭터가 안 보였다. 제보의 공중부양 자체는 fit-watch.js 경고로 원인을 찾는다.
    ・1절: 진짜 사람 몸(base-glb.js) · 실제 몸 박스 규칙으로 — 누워 떼쓰기 · 뼈에 붙은 리깅 안 된 파츠가 enter 안에서 기본 자세 값 ·
           leave 뒤 그대로 · 기본 자세는 처음 본 모델에서 한 번 · 새 모델은 새로 · (사실) 스키닝 몸은 뼈 자세만으로는 안 뜬다
-   ・2절: 배선 — fitModel 이 재기 전에 enter · finally 에서 leave · 미리보기 카메라는 measureCharBox · html · smoke 에 실림
+   ・2절: 배선 · fitModel 이 재기 전에 enter · finally 에서 leave · 미리보기 카메라는 measureCharBox (html 싣는 순서는 smoke 가 html 목록을 그대로 실어 본다)
    ・3절: mutation test
    [실행] 러너 스테이징(평평한 폴더) 또는 checks/ 에서. */
 'use strict';
@@ -20,9 +20,8 @@ const D = ['.', 'character', 'parts/character', 'app/parts/character', '../apps/
 const MOD = pick(at('rest-pose.js', D)), BM = pick(at('body-measure.js', D)), CM = pick(at('char-measure.js', D));
 const WD = pick(at('wardrobe.js', D));
 const APP = pick(['app.js', 'parts/app.js', 'app/parts/app.js', '../apps/desktop/app/parts/app.js']);
-const HTML = pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html', '../apps/desktop/app/desk-companion-prototype.html']);
 const tp = ['vendor/three/three.min.js', 'three.min.js', 'app/vendor/three/three.min.js', '../apps/desktop/app/vendor/three/three.min.js'].find((p) => fs.existsSync(p));
-for(const [n, v] of [['rest-pose.js', MOD], ['body-measure.js', BM], ['char-measure.js', CM], ['wardrobe.js', WD], ['app.js', APP], ['html', HTML], ['three', tp]]){
+for(const [n, v] of [['rest-pose.js', MOD], ['body-measure.js', BM], ['char-measure.js', CM], ['wardrobe.js', WD], ['app.js', APP], ['three', tp]]){
   if(!v){ say('  ? 원본 못 찾음 — ' + n); process.exit(2); }
 }
 const THREE = require(path.resolve(tp));
@@ -107,12 +106,11 @@ function wired(app){
   const f = cut(app, 'fitModel');
   const iE = f.indexOf('const _rest = restPoseMod.enter(seat);'), iT = f.indexOf('try{', iE), iM = f.indexOf('measureCharBox(m)'),
         iL = f.indexOf('}finally{ restPoseMod.leave(_rest); }'), iU = f.indexOf('measureUnderfootDepth(m)'), iR = f.indexOf('seat.rig.position.copy(sR)');
-  return /const restPoseMod = TwRestPose\.createRestPose\(\);/.test(app) && iE > 0 && iT > iE && iM > iT && iU > iM && iL > iU && iR > iL;
+  return iE > 0 && iT > iE && iM > iT && iU > iM && iL > iU && iR > iL;
 }
 chk(wired(SRC), '★ fitModel — 재기 전에 enter · 크기 · 발바닥 · 발밑 깊이를 잰 뒤 finally 에서 leave · 그다음 rig 되돌리기');
 const camOk = (src) => { const f = cut(src, 'refreshWdPreviewChar'); return /const box=measurePreviewBox\(g\);/.test(f) && !/const box=new THREE\.Box3\(\)\.setFromObject\(g\);/.test(f); };
 chk(camOk(WD), '★ 미리보기 카메라는 보이는 몸 · 일반 파츠(measurePreviewBox — 리깅 원본 · 숨은 메시 뺌)로 — 통째로 재지 않는다(재는 규칙은 sim-char-measure)');
-chk(/parts\/character\/rest-pose\.js[\s\S]*parts\/app\.js/.test(HTML.slice(HTML.indexOf('rest-pose.js') - 40)), '  html 에 app.js 보다 먼저 싣는다(smoke 는 html 목록을 그대로 싣는다)');
 
 say('── 3. mutation test');
 chk(!(await behave(MOD.replace('t.now.forEach(put);', ''))).back, 'leave 가 자세를 안 되돌리면 위 «leave 뒤 그대로» 가 빨강');

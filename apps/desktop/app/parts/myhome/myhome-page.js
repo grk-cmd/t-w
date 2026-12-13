@@ -94,7 +94,7 @@ function renderMyHomePage(){
 let _renderSig = '';
 function onStoreChange(){
   if(!myHomeOpen()) return;
-  const sig = myhomeStore.mine().load + '|' + JSON.stringify(myhomeStore.page());
+  const sig = myhomeStore.mine().load + '|' + myhomeStore.canEdit() + '|' + JSON.stringify(myhomeStore.page());   // 고치기 잠금이 바뀌면(프리셋 적용 중 등) 글 칸 잠금도 다시 그린다
   if(sig === _renderSig) return;
   _renderSig = sig;
   try{ renderMyHomePage(); }catch(e){ console.warn('[마이홈] 다시 그리기 실패', e); }

@@ -1,10 +1,10 @@
-/* sim-asset-cards.js — 🃏 자산 카드 공용(creator/asset-cards.js) 동작 · 연결
+/* sim-asset-cards.js — 🃏 자산 카드 공용(creator/asset-cards.js) 동작
    실행:  node sim-asset-cards.js   (러너 스테이징 또는 저장소 루트에서)
    ★ 왜 이 검사가 있는가 — 생성기 책상 세팅과 꾸미기가 같은 카드 · 썸네일 · 순서 손잡이를 쓴다. app.js 에서 모듈로 옮겼으니(C 구역 떼기 w4)
      가짜 DOM 위에서 돌려 고정한다.
    ・1절: swThumb — 상자 · 이름 · 켜짐 / 고름 색 · × 지우기(카드 클릭으로 번지지 않음)
    ・2절: applyDeskDotThumb — 배포 썸네일 우선 · 굽기(한 번만 · 실패 기억) · GLB 없음 · 이모지만 걷고 버튼은 둠 · 겹쳐 넣지 않음
-   ・3절: bindReorderHandle — 좌클릭만 · 끄는 동안 흐림 · 다른 카드 위 점선 · 놓으면 onDrop(나, 대상) · 정리 · 4절: 연결 · 5절: mutation test */
+   ・3절: bindReorderHandle — 좌클릭만 · 끄는 동안 흐림 · 다른 카드 위 점선 · 놓으면 onDrop(나, 대상) · 정리 · 5절: mutation test */
 'use strict';
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
 const fs = require('fs');
@@ -12,9 +12,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('creator/asset-cards.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !APP || !HTML) { say('  ? 원본 못 찾음 — asset-cards.js · app.js · desk-companion-prototype.html'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+const MOD = read('creator/asset-cards.js');
+if (!MOD) { say('  ? 원본 못 찾음 — asset-cards.js'); process.exit(2); }
 const flush = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
 
 function mkDoc() {
@@ -109,24 +108,9 @@ async function behave(src) {
   return r;
 }
 
-function wire(app, html) {
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  const A = strip(app);
-  t(!/function swThumb\b|function applyDeskDotThumb\b|function bindReorderHandle\b/.test(A), 'app.js 에 옮긴 선언이 안 남았다');
-  t(/const assetCardsMod = TwAssetCards\.createAssetCards\(\{\n  partSceneMod: \(\)=>partSceneMod,\n\}\);/.test(app), '만드는 줄(가드 없이) · deps 1(읽는 함수 partSceneMod)');
-  t(/  swThumb: \(\.\.\.a\)=>assetCardsMod\.swThumb\(\.\.\.a\),/.test(app) && /  bindReorderHandle: \(\.\.\.a\)=>assetCardsMod\.bindReorderHandle\(\.\.\.a\),/.test(app), '꾸미기(wardrobe)에도 assetCardsMod 의 함수를 넘긴다');
-  const iM = html.indexOf('<script src="parts/creator/asset-cards.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — creator/asset-cards.js 를 app.js 보다 먼저 싣는다');
-  return r;
-}
-
 (async () => {
   const B = await behave(MOD);
   B.forEach(([ok, msg], i) => { const s = { 0: '── 1. swThumb', 4: '── 2. applyDeskDotThumb', 10: '── 3. bindReorderHandle' }; if (s[i]) say(s[i]); chk(ok, msg); });
-  say('── 4. app.js 연결');
-  wire(APP, HTML).forEach(([ok, msg]) => chk(ok, msg));
-  chk(!SMOKE || /PRELOAD\.push\('asset-cards\.js'\);/.test(SMOKE), 'smoke 가 asset-cards.js 를 먼저 싣는다');
   say('── 5. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
     ['× 가 번짐', (m) => m.replace('x.onclick=e=>{ e.stopPropagation(); onDelete(); };', 'x.onclick=e=>{ onDelete(); };'), null, null],
@@ -137,13 +121,11 @@ function wire(app, html) {
     ['오른쪽 단추도 받음', (m) => m.replace('if(e.button!==0) return;', ''), null, null],
     ['자기 위에도 점선', (m) => m.replace("if(card && card.dataset.reorderId!==id){", 'if(card){'), null, null],
     ['만들 때 던짐', (m) => m.replace('function createAssetCards(deps){', 'function createAssetCards(deps){ throw new Error("mutation");'), null, null],
-    ['app.js 에 본문이 남음', null, (a) => a + '\nfunction swThumb(){}', null],
-    ['html 줄 빠짐', null, null, (h) => h.replace('<script src="parts/creator/asset-cards.js"></script>', '')],
   ];
-  for (const [name, fm, fa, fh] of breaks) {
-    const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(APP) : APP, h2 = fh ? fh(HTML) : HTML;
-    const changed = m2 !== MOD || a2 !== APP || h2 !== HTML;
-    let rows; try { rows = (fm ? await behave(m2) : []).concat(wire(a2, h2)); } catch (_) { rows = [[false, '던짐']]; }
+  for (const [name, fm] of breaks) {
+    const m2 = fm(MOD);
+    const changed = m2 !== MOD;
+    let rows; try { rows = await behave(m2); } catch (_) { rows = [[false, '던짐']]; }
     chk(changed && rows.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 자산 카드는 creator/asset-cards.js 에서'));

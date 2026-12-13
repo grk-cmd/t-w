@@ -26,6 +26,7 @@ const paintStrokeMod = deps.paintStrokeMod;
 const SKIN_COLORS = deps.SKIN_COLORS;
 const skinCanvases = deps.skinCanvases;
 const skinCanvasFor = deps.skinCanvasFor;
+const strokePointer = deps.strokePointer;   // 🖊 획이 이어지나 · 끊겼나(shared/stroke-pointer.js)
 const toast = deps.toast;   // 함수
 const wardrobeMod = deps.wardrobeMod;
 function _crDropEraser(){ if(crState.crPaintTool) crState.crPaintTool.dropEraser(); else crState.eraser=false; }
@@ -49,6 +50,7 @@ function undo(){const h=curHist();if(!h.length)return;
 function redo(){const rs=curRedo();if(!rs.length)return;
   try{const cur=actC().getContext('2d').getImageData(0,0,CANVAS_SZ,CANVAS_SZ); curHist().push(cur); if(curHist().length>30)curHist().shift();}catch(e){}
   actC().getContext('2d').putImageData(rs.pop(),0,0);blit();}
+function endStroke(){crState.painting=false;crState.lastPX=crState.lastPY=null;crState.lastSX=crState.lastSY=null;}
 function bindPaint(){const cv=document.getElementById('creatorPreview');
   cv.addEventListener('contextmenu',e=>e.preventDefault());
   cv.addEventListener('pointerdown',e=>{
@@ -78,6 +80,7 @@ function bindPaint(){const cv=document.getElementById('creatorPreview');
     /* 🖌 커서 = 지금 도구(붓 + · 페인트통 · 지우개). 단계 이동(gotoStep)이 crosshair 로 되돌려도 움직이면 다시 맞는다. */
     if(crState.crPaintTool && isDrawStep() && !crState.stampMode){ const cu=crState.crPaintTool.cursor(); if(cv.style.cursor!==cu) cv.style.cursor=cu; }
     if(!crState.painting)return;
+    if(!strokePointer.isDown(e)){ endStroke(); return; }   // 뗀 펜(떠 있는 움직임)은 그리지 않는다
     const evs=(typeof e.getCoalescedEvents==='function')?e.getCoalescedEvents():null;
     /* 🖊️ [Mac 제보 2026-09-23] "표정을 그리면 선이 위아래로 튄다."
        getCoalescedEvents 의 점들은 **마지막 것이 이 이벤트 자신**이어야 한다(규격). 그런데 환경에 따라
@@ -95,8 +98,10 @@ function bindPaint(){const cv=document.getElementById('creatorPreview');
       if(!was.moved && isDrawStep() && !crState.stampMode){ if(crState.crStep===3)crState.blinkEdited=true; paintStrokeMod.eyedropFromEvent(e); }
       return;
     }
-    crState.painting=false;crState.lastPX=crState.lastPY=null;crState.lastSX=crState.lastSY=null;
+    endStroke();
   });
+  /* 펜 끌기가 끊기면(pointercancel — pointerup 이 안 온다) 획 · 우클릭 회전을 끝낸다 */
+  strokePointer.onLost(cv, ()=>{ crState._rcOrbit=null; endStroke(); });
   cv.addEventListener('wheel',e=>{e.preventDefault();crState.camDist=Math.max(0.4,Math.min(7,crState.camDist*(e.deltaY>0?1.12:0.89)));creatorPrevMod().updateCreatorCam();},{passive:false});
   // 드래그앤드롭: 이미지 파일을 캔버스에 떨어뜨리면 도장으로 불러옴
   cv.addEventListener('dragover',e=>{e.preventDefault();});
@@ -219,7 +224,7 @@ document.getElementById('blinkResetBtn').addEventListener('click',()=>{ if(crSta
    ★ 확인을 묻지 않는다 — pushHistory 를 먼저 하므로 [↶ 되돌리기]와 Ctrl+Z 로 되돌아온다.
      그게 이 창의 관례고, 팝업을 하나 더 띄우는 것보다 손이 덜 간다. */
 document.getElementById('faceCopyBlinkBtn').addEventListener('click',()=>{ if(crState.crStep!==2)return;
-  if(!crState.blinkEdited){ toast('아직 감은눈을 그린 적이 없어요 — 3단계에서 먼저 그려주세요'); return; }
+  if(!crState.blinkEdited){ toast('아직 감은눈을 그린 적이 없어요. 3단계에서 먼저 그려주세요'); return; }
   pushHistory();   // 표정은 원본이라 덮어쓰기 전에 반드시 되돌릴 자리를 남긴다
   const fx=faceC.getContext('2d'); fx.clearRect(0,0,CANVAS_SZ,CANVAS_SZ); fx.drawImage(blinkC,0,0); blit(); });
 document.getElementById('undoBtn').addEventListener('click',undo);
@@ -329,7 +334,7 @@ function loadSkins(){const pngs=window.SKIN_PNGS||{};
        실패를 콘솔에 남기고, 전부 실패하면 사용자에게도 알린다. */
   if(!window.SKIN_PNGS || !Object.keys(pngs).length){
     console.warn('[피부] skin-data.js의 SKIN_PNGS를 찾지 못했습니다 — 피부 텍스처 없이 단색으로 표시됩니다. 빌드에 skin-data.js가 포함됐는지 확인하세요.');
-    try{ toast('피부 텍스처를 불러오지 못했어요 — 프로그램을 다시 설치해 주세요'); }catch(_){}
+    toast('피부 텍스처를 불러오지 못했어요. 프로그램을 다시 설치해 주세요');
     return Promise.resolve();
   }
   let failed=0, total=Object.keys(pngs).length;
@@ -339,7 +344,7 @@ function loadSkins(){const pngs=window.SKIN_PNGS||{};
     img.onerror=()=>{ failed++; console.warn('[피부] skin['+idx+'] 이미지 로드 실패'); res(); };
     img.src=pngs[k];}))).then(()=>{
       if(failed) console.warn('[피부] '+failed+'/'+total+'개 실패 — 해당 피부는 단색으로 표시됩니다.');
-      if(failed >= total){ try{ toast('피부 텍스처를 불러오지 못했어요 — 프로그램을 다시 설치해 주세요'); }catch(_){} }
+      if(failed >= total){ toast('피부 텍스처를 불러오지 못했어요. 프로그램을 다시 설치해 주세요'); }
     });}
 
 return {

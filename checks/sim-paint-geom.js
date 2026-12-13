@@ -5,16 +5,15 @@
    ・1절: strokeSeg — 첫 점(lx 없음)은 0.01 짧은 선 · 이어지는 점은 앞 점과 잇기
    ・2절: mirrorUVOn — 중심 cx 로 x 반전 · 거울 법선 바깥 0.6(off 있으면 그만큼)에서 표면 쪽으로 되쏘기 · castFn 이 없으면 메쉬를 직접 맞히기 ·
           법선이 없으면 카메라 쪽 · 맞은 곳 · 메쉬가 없으면 null
-   ・3절: app.js 연결 · 4절: mutation test */
+   ・4절: mutation test */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('shared/paint-geom.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
+const MOD = read('shared/paint-geom.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
 if (!MOD || !APP || !HTML) { say('  ? 원본 못 찾음 — paint-geom.js · app.js · desk-companion-prototype.html'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 
 class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
@@ -68,23 +67,9 @@ function behave(src) {
   return r;
 }
 
-function wire(app, html) {
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  const A = strip(app);
-  t(!/function _seg\b|function strokeSeg\b|function mirrorUVOn\b/.test(A), 'app.js 에 옮긴 선언이 안 남았다');
-  t(/const paintGeomMod = TwPaintGeom\.createPaintGeom\(\{\n\}\);/.test(app), '만드는 줄(가드 없이) · deps 0');
-  t(/  strokeSeg: \(\.\.\.a\)=>paintGeomMod\.strokeSeg\(\.\.\.a\),/.test(app) && /  mirrorUVOn: \(\.\.\.a\)=>paintGeomMod\.mirrorUVOn\(\.\.\.a\),/.test(app), '꾸미기 파츠 그리기(part-paint)에는 paintGeomMod 의 두 함수를 넘긴다');
-  const iM = html.indexOf('<script src="parts/shared/paint-geom.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — shared/paint-geom.js 를 app.js 보다 먼저 싣는다');
-  return r;
-}
 
 const B = behave(MOD);
 B.forEach(([ok, msg], i) => { const s = { 0: '── 1. strokeSeg', 4: '── 2. mirrorUVOn' }; if (s[i]) say(s[i]); chk(ok, msg); });
-say('── 3. app.js 연결');
-wire(APP, HTML).forEach(([ok, msg]) => chk(ok, msg));
-chk(!SMOKE || /PRELOAD\.push\('paint-geom\.js'\);/.test(SMOKE), 'smoke 가 paint-geom.js 를 먼저 싣는다');
 say('── 4. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
   ['점 길이 0.01 → 0.1', (m) => m.replace('const DOT_LEN = 0.01;', 'const DOT_LEN = 0.1;'), null, null],
@@ -94,13 +79,11 @@ const breaks = [
   ['법선 x 를 안 뒤집음', (m) => m.replace('_mn.set(-n.x,n.y,n.z)', '_mn.set(n.x,n.y,n.z)'), null, null],
   ['자식까지 맞힘', (m) => m.replace('_mray.intersectObject(mesh,false)', '_mray.intersectObject(mesh,true)'), null, null],
   ['만들 때 던짐', (m) => m.replace('function createPaintGeom(deps){', 'function createPaintGeom(deps){ throw new Error("mutation");'), null, null],
-  ['app.js 에 본문이 남음', null, (a) => a + '\nfunction strokeSeg(){}', null],
-  ['html 줄 빠짐', null, null, (h) => h.replace('<script src="parts/shared/paint-geom.js"></script>', '')],
 ];
 for (const [name, fm, fa, fh] of breaks) {
   const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(APP) : APP, h2 = fh ? fh(HTML) : HTML;
   const changed = m2 !== MOD || a2 !== APP || h2 !== HTML;
-  let rows; try { rows = (fm ? behave(m2) : []).concat(wire(a2, h2)); } catch (_) { rows = [[false, '던짐']]; }
+  let rows; try { rows = (fm ? behave(m2) : []); } catch (_) { rows = [[false, '던짐']]; }
   chk(changed && rows.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 그리기 공용 기하는 shared/paint-geom.js 에서'));

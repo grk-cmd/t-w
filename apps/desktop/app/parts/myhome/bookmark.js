@@ -57,7 +57,7 @@ function createBookmark(deps){
   /* 고침을 서버에 올린다 — 받기 전 · 받는 중에는 잠겨 있다(안내만). 화면은 store 가 바뀌면 다시 그린다 */
   async function bmPut(books){
     const r = await bookshelfStore.put(books);
-    if(r === 'locked') toastOf('책장을 불러오는 중이에요 — 잠시 뒤에 다시 해 주세요');
+    if(r === 'locked') toastOf('책장을 불러오는 중이에요. 잠시 뒤에 다시 해 주세요');
     else if(r === 'full') toastOf('책장이 가득 찼어요 · 한 권을 빼 주세요');
     return r;
   }
@@ -169,7 +169,7 @@ function createBookmark(deps){
   /* ── 링크 열기 ────────────────────────────────────────────────────────── */
   function bmOpenLink(id){
     const it = bmFind(id); if(!it) return;
-    if(!bmUrlOk(it.url)){ toastOf('이 책에는 주소가 없어요 — 우클릭해서 넣을 수 있어요'); return; }
+    if(!bmUrlOk(it.url)){ toastOf('이 책에는 주소가 없어요. 우클릭해서 넣을 수 있어요'); return; }
     try{
       if(window.companion && companion.openBrowser) companion.openBrowser(it.url);
       else toastOf('이 링크는 앱에서만 열 수 있어요');
@@ -477,7 +477,7 @@ function createBookmark(deps){
       const f = imgFile.files && imgFile.files[0]; if(!f) return;
       msg.textContent = '그림을 올리는 중…';
       const prep = await bmPrepImg(f);
-      if(prep.err){ msg.textContent = (prep.err === 'big') ? '그림이 너무 커요 — 줄여도 200KB 를 넘었어요.' : '그림 파일을 읽지 못했어요.'; return; }
+      if(prep.err){ msg.textContent = (prep.err === 'big') ? '그림이 너무 커요. 줄여도 200KB 를 넘었어요.' : '그림 파일을 읽지 못했어요.'; return; }
       const up = await bookshelfStore.uploadImage(prep.dataUrl);
       if(up.stale) return;   // 올리는 사이 계정이 바뀌었다 — 창도 곧 닫힌다
       if(!up.ok){ msg.textContent = '그림을 올리지 못했어요.'; if(!up.notified) notifyError('E-MH-24'); return; }

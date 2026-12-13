@@ -1,12 +1,11 @@
-/* sim-bug-board.js — 🐞 버그제보 게시판 검사(규칙 · 화면)
-   실행:  node sim-bug-board.js   (firebase-database-rules.json · bug-board.js · bug-api.js · bug-board-ui.js · app.js 와 같은 폴더에서)
+/* sim-bug-board.js — 🐞 버그제보 게시판 검사(화면)
+   실행:  node sim-bug-board.js   (bug-board.js · bug-api.js · bug-board-ui.js · app.js 와 같은 폴더에서)
 
    ★ 왜 이 검사가 있는가 — 0.13 에서 게시판의 원본은 서버(/v2/bugs*)다. 화면은 provider(bug-api.js — 검사 sim-bug-api.js)가 준 칸만 보고,
      실패는 갈래 · 번호로, 늦게 온 답은 버리고, 같은 쓰기를 두 번 보내지 않아야 한다. 화면을 몇 개 눌러 봐서는 «늦은 답 덮어씀» · «연타 두 번 올라감» 이 안 잡힌다.
-     컷오버 전까지 Firebase 규칙(bugBoard/*)은 그대로 배포돼 있어 §1 이 그 규칙을 계속 본다.
+     (컷오버 전 Firebase 규칙 bugBoard/* 를 보던 §1 은 컷오버가 끝나 #1221 에서 걷었다)
 
    ★ 무엇을 보는가
-     §1 규칙 — ① prv · ans/prv 읽기가 관리자/본인 조건 ② ans 쓰기가 관리자 전용 ③ list 읽기에 limitToLast 상한 ④ inbox tag 에 bug …(컷오버 전 Firebase 규칙)
      §2 bug-board.js 를 실제로 돌린다 — 입력 확인 · 공개 범위 버튼 조건 · 분류 · 상태가 서버 이름과 같다 · 안내 문구가 갈래 표를 다 덮는다
      §3 연결 — html 순서 · app.js 가 만들고 bugBadge 로 시작 · Firebase 경로(bugBoard) 걷음 · 우편함에서 글 열기
      §4 화면을 가짜 DOM · 가짜 provider 로 굴린다 — 로그인 전 · 시작(배지 한 번 · 타이머 0) · 목록 상태(받음 · 빈 · 못 받음 · 공지 실패) · 필터 gen ·
@@ -17,83 +16,20 @@
      §7 mutation test */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기(이름 없음 → «이름 없음») — 진짜 파일
-const { stripReadGate } = require('./sim-rules-src.js');   // 옛 앱 읽기 막기 조건을 걷고 본다(개정 375)
 const fs = require('fs');
 const vm = require('vm');
 const say = console.log;
 let fail = 0, quiet = false, qfail = 0;
 const chk = (ok, msg) => { if (quiet) { if (!ok) qfail++; return; } if (!ok) fail++; say((ok ? '  ✓ ' : '  ✗ ') + msg); };
-const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'parts/support/' + f, 'parts/shared/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const RULES = stripReadGate(read('firebase-database-rules.json')), BB = read('bug-board.js'), UI = read('bug-board-ui.js'), BAPI = read('bug-api.js');
+const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'parts/support/' + f, 'parts/shared/' + f, 'parts/account/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
+const BB = read('bug-board.js'), UI = read('bug-board-ui.js'), BAPI = read('bug-api.js');
 const AE = read('api-errors.js'), SHS = read('safe-html.js');
 /* 📩 수령함은 parts/myhome/myhome-inbox.js — 우편함에서 글 열기를 거기서 본다 */
 const MI = read('myhome-inbox.js'); if (!MI) { console.log('  ? 원본 못 찾음 — myhome-inbox.js'); process.exit(2); }
 const FB = read('firebase-init.js'), APP = read('app.js') + '\n' + MI, HTML = read('desk-companion-prototype.html'), BOOT = read('app-boot.js');
-if (!RULES || !BB || !UI || !BAPI || !AE || !SHS || !FB || !APP || !HTML || !BOOT) { say('  ? 원본 못 찾음 — 규칙 · bug-board.js · bug-api.js · bug-board-ui.js · api-errors.js · safe-html.js · firebase-init.js · app.js · app-boot.js · HTML'); process.exit(2); }
+if (!BB || !UI || !BAPI || !AE || !SHS || !FB || !APP || !HTML || !BOOT) { say('  ? 원본 못 찾음 — bug-board.js · bug-api.js · bug-board-ui.js · api-errors.js · safe-html.js · firebase-init.js · app.js · app-boot.js · HTML'); process.exit(2); }
 const loadMod = (src) => { const mod = { exports: {} }; new Function('module', 'window', src)(mod, undefined); return mod.exports; };
 const M = loadMod(BB), BLIB = loadMod(BAPI), ERRS = loadMod(AE), SH = loadMod(SHS);
-
-const rules = JSON.parse(RULES).rules;
-const at = (p) => p.split('/').reduce((o, k) => (o && o[k] !== undefined) ? o[k] : undefined, rules);
-const S = (v) => String(v == null ? '' : v);
-const ADMIN = /root\.child\('admins'\)\.child\(auth\.uid\)\.val\(\) === true/;
-
-say('§1 규칙');
-const bb = at('bugBoard') || {};
-chk(!!at('bugBoard/list') && !!at('bugBoard/prv/$authUid') && !!at('bugBoard/ans/pub/$id') && !!at('bugBoard/ans/prv/$id') && !!at('bugBoard/likes/$id/$authUid'),
-  'bugBoard 노드(list · pub · prv · ans · likes)가 있다');
-chk(bb['.read'] === undefined && at('bugBoard/prv')['.read'] === undefined, 'bugBoard · prv 전체 읽기는 열려 있지 않다');
-{
-  const r = S(at('bugBoard/prv/$authUid')['.read']);
-  chk(/auth\.uid === \$authUid/.test(r) && ADMIN.test(r) && /auth != null/.test(r), '① 비공개 글 읽기 = 본인 또는 관리자');
-  const a = S(at('bugBoard/ans/prv/$id')['.read']);
-  chk(/bugBoard\/list\/'\+\$id\+'\/authUid'\)\.val\(\) === auth\.uid/.test(a) && ADMIN.test(a), '① 비공개 답변 읽기 = 그 글의 글쓴이 또는 관리자');
-}
-for (const p of ['bugBoard/ans/pub/$id', 'bugBoard/ans/prv/$id']) {
-  const w = S(at(p)['.write']);
-  chk(ADMIN.test(w) && !/\|\|/.test(w), '② ' + p + ' 쓰기는 관리자만');
-}
-chk(S(bb['.write']) && ADMIN.test(S(bb['.write'])) && !/\|\|/.test(S(bb['.write'])), '  bugBoard 전체 쓰기도 관리자만');
-{
-  const lr = S(at('bugBoard/list')['.read']);
-  const m = lr.match(/query\.limitToLast <= (\d+)/);
-  // 앞의 서버 봇 갈래(apiBots — API 읽기 사본)를 걷고 본다: 사람은 limitToLast ≤ 20 쿼리만
-  const human = lr.replace("(auth != null && root.child('apiBots').child(auth.uid).val() === true) || (", '');
-  chk(!!m && +m[1] <= 20 && /^query\.limitToLast <= \d+ && \(/.test(human), '③ 목록 읽기는 limitToLast ≤ 20 쿼리만 (' + (m ? m[1] : '없음') + ')');
-  chk(/query\.orderByChild == 'authUid' && auth != null && query\.equalTo == auth\.uid/.test(lr), '  「내 글」 은 내 uid 로만 모아 볼 수 있다');
-  const idx = at('bugBoard/list')['.indexOn'] || [];
-  chk(['ts', 'openTs', 'nts', 'authUid'].every(k => idx.includes(k)), '  쓰는 정렬 넷에 색인이 있다');
-}
-{
-  const tag = S(at('inbox/$uid/$msgId')['.validate']);
-  chk(/matches\(\/\^\(notice\|update\|reward\|bug\)\$\/\)/.test(tag), '④ 우편함 tag 에 bug 가 있다 (없으면 알림이 조용히 실패)');
-}
-{
-  const v = S(at('bugBoard/list/$id')['.validate']);
-  chk(/!newData\.child\('title'\)\.exists\(\) \|\| \(newData\.child\('title'\)\.isString\(\)/.test(v) && /title'\)\.val\(\)\.length <= 60/.test(v), '목록의 title 은 공개 · 비공개 모두 받는다(60자)');
-  /* 0.11.2 이하 앱은 비공개 글에도 실명을 보낸다 — 규칙이 «익명» 을 요구하면 그 앱의 비공개 제보가 통째로 거부된다(#116 뒤 운영에서 남).
-     사용자 대부분이 «익명» 을 보내는 앱으로 올라온 뒤 다시 넣는다(TODO: firebase-database-rules.json bugBoard/list/$id .write). */
-  chk(!/newData\.child\('name'\)\.val\(\) === '익명'/.test(S(at('bugBoard/list/$id')['.write'])),
-    '글쓴이 새 글 규칙은 아직 이름 «익명» 을 요구하지 않는다 — 옛 앱(0.11.2 이하)의 비공개 제보가 거부되지 않게');
-  chk(!!at('bugBoard/list/$id/$other') && at('bugBoard/list/$id/$other')['.validate'] === 'false', '  목록에 정해지지 않은 칸은 못 넣는다');
-  const w = S(at('bugBoard/list/$id')['.write']);
-  chk(/newData\.child\('status'\)\.val\(\) === 'new'/.test(w) && /!newData\.child\('notice'\)\.exists\(\)/.test(w), '  글쓴이는 상태 · 공지를 정하지 못한다');
-  const k = S(at('bugBoard/ans/pub/$id/$rid')['.validate']);
-  chk(k.includes("matches(/^https:\\/\\/open\\.kakao\\.com\\//)") && /length <= 300/.test(k), 'kakao 는 https://open.kakao.com/ · 300자');
-  chk(/vis'\)\.val\(\) === 'pub'/.test(k), '  비공개 글에는 공개 답변을 못 단다');
-  const ln = S(at('bugBoard/list/$id/likeN')['.write']);
-  chk(/=== \(data\.exists\(\) \? data\.val\(\) : 0\) \+ 1/.test(ln) && /likes\/'\+\$id\+'\/'\+auth\.uid\)\.val\(\) === true/.test(ln), '👍 수는 +1 만 · 내 공감 표시와 짝으로만');
-  chk(/userAuth/.test(S(at('users/$userId/bugPostCount')['.write'])) && /userAuth/.test(S(at('users/$userId/bugSeen')['.write'])), '하루 작성 수 · 본 시각은 본인만');
-  const wn = w.split('||')[0];
-  chk(/newData\.child\('ts'\)\.val\(\) === now && newData\.child\('openTs'\)\.val\(\) === now/.test(wn) && !/now \+ 60000/.test(w), '글쓴이의 새 글 ts · openTs 는 서버 시각만 (PC 시계와 무관)');
-  chk(!/contains\('운영'\)|contains\('admin'\)/.test(w), '제보 글의 이름은 따로 막지 않는다 (막는 곳은 프로필 이름)');
-  const ba = S((at('bugBoard/list/$id/byAdmin') || {})['.validate']);
-  chk(/newData\.val\(\) === true/.test(ba) && ADMIN.test(ba), '🛡 byAdmin 은 true 만 · 관리자만 넣는다');
-  const dm = at('config/bugDailyMax') || {};
-  chk(dm['.read'] === true && ADMIN.test(S(dm['.write'])) && /newData\.val\(\) >= 1 && newData\.val\(\) <= 100 && newData\.val\(\) % 1 === 0/.test(S(dm['.validate'])) && /admins/.test(S(at('config')['.read'])),
-    '하루 상한 config/bugDailyMax — 누구나 읽기 · 관리자만 쓰기 · 1~100 정수 · config 통째 읽기는 관리자만');
-}
-
 
 say('§2 bug-board.js (실행)');
 chk(M.checkPost({ vis: 'pub', cat: 'bug', title: '', body: 'x' }) === '제목을 적어 주세요' && !!M.checkPost({ vis: 'pub', cat: 'zzz', title: 't', body: 'x' })
@@ -108,10 +44,6 @@ const SERVER_CATS = ['BUG', 'UI', 'ROOM', 'CHAT', 'MYHOME', 'SUGGEST', 'ETC'], S
 chk(M.BUG_CATS.map(c => c[0].toUpperCase()).join() === SERVER_CATS.join() && M.BUG_CATS.find(c => c[0] === 'suggest')[1] === '건의', '분류 일곱 — 서버 이름과 같다 · «건의» 그대로');
 chk(Object.keys(M.BUG_STATUS).map(k => k.toUpperCase()).sort().join() === SERVER_ST.slice().sort().join() && M.BUG_STATUS.review === '검토중', '상태 여섯 — 서버 이름과 같다 · «검토중» 그대로');
 chk(M.BUG_AUTHOR_STATUS.map(x => x[0]).join('|') === 'checking|unfixed|fixed' && M.BUG_AUTHOR_STATUS.find(x => x[0] === 'fixed')[1] === '해결 완료', '글쓴이 버튼 — 확인 중 · 해결 안 됨 · 해결 완료(서버가 글쓴이에게 받는 셋)');
-{
-  const ruleCats = (S(at('bugBoard/list/$id')['.validate']).match(/cat'\)\.val\(\)\.matches\(\/\^\(([^)]*)\)\$\/\)/) || [, ''])[1].split('|');
-  chk(M.BUG_CATS.map(c => c[0]).join('|') === ruleCats.join('|'), '분류 목록이 (컷오버 전) 규칙과도 같다 (' + ruleCats.join(',') + ')');
-}
 chk(M.BUG_PAGE === 8 && M.BUG_PAGE <= BLIB.LIMIT_MAX, '한 쪽 8개(지금 화면 그대로 · 서버 limit 상한 안)');
 {
   const guideCodes = Object.keys(BLIB.ERRORS).filter(k => BLIB.ERRORS[k].action === BLIB.KIND.GUIDE || BLIB.ERRORS[k].action === BLIB.KIND.PRIVATE);
@@ -130,7 +62,7 @@ say('§3 연결');
   chk(!/bugBoard\s*:|createBugBoard|support\/bug-board\.js/.test(FB) && !/firebaseAPI\.bugBoard/.test(APP + UI), 'Firebase 경로 걷음 — firebase-init 에 bugBoard 연결 없음 · 부르는 곳 0');
   chk(/const bugBoardUi = TwBugBoardUi\.createBugBoardUi\(\{/.test(APP) && /bugApi: TwBugApi\.createBugApi\(\{ authed: TwApi\.authed, errs: TwApiErrors, pending: \(\)=>TwRequestId\.createPending\(\) \}\)/.test(APP),
     'app.js 가 게시판을 만든다 — provider 는 로그인 통로 · 공통 표 · 요청 번호 기억');
-  chk(/bugBadge: \(code, me, session\)=>\{ session\.onReset\(\(\)=>bugBoardUi\.reset\(\)\); return bugBoardUi\.start\(\); \}/.test(APP) && /'mhInit',[^\n]*\n(?:\s*'gift',[^\n]*\n)?\s*'bugBadge',/.test(BOOT), '시작은 app-boot STEPS 의 bugBadge(mhInit 다음) 한 곳');
+  chk(/bugBadge: \(code, me, session\)=>\{ session\.onReset\(\(\)=>bugBoardUi\.reset\(\)\); return bugBoardUi\.start\(\); \}/.test(APP) && /\['mhInit', PHASE\.LATER\],[^\n]*\n\s*\['bugBadge', PHASE\.LATER\],/.test(BOOT), '시작은 app-boot STEPS 의 bugBadge(mhInit 다음 · 첫 화면 뒤 LATER) 한 곳');
   chk(/bugBoardReset: \(\.\.\.a\)=>bugBoardUi\.reset\(\.\.\.a\)/.test(APP), '계정을 놓을 때 reset(account.js 가 부른다)');
   chk(/m\.tag === 'bug' && m\.bugId\)\{\s*_inboxOpenId = null; window\._bugBoardOpen\(m\.bugId\)/.test(APP), '우편함에서 누르면 그 글을 연다');
   const noC = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
@@ -187,7 +119,12 @@ function boot(src) {
     setTimeout: () => { env.timers++; return 0; }, setInterval: () => { env.timers++; return 0; },
     Math, JSON, String, Number, Array, Object, Promise, Map, Set, Date, Boolean, Error, RegExp };
   ctx.window = ctx;
-  ctx.TwPersonName = globalThis.TwPersonName; vm.createContext(ctx);
+  ctx.TwPersonName = globalThis.TwPersonName;
+  /* 마이홈 고리판(myhome-hooks.js 와 같은 모양) — 📝 임시저장이 LEAVE_GUARD 를 건다 */
+  const hooks = { HOOK: { LEAVE_GUARD: 'leaveGuard' }, _h: {}, on(n, f) { this._h[n] = f; }, has(n) { return !!this._h[n]; }, call(n, ...a) { return this._h[n](...a); } };
+  ctx.TwMyHomeHooks = hooks; env.hooks = hooks;
+  const ls = {}; ctx.localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } };
+  vm.createContext(ctx);
   vm.runInContext(src, ctx, { filename: 'bug-board-ui.js' });
   const calls = [], impl = {};
   const n = (k) => calls.filter(c => c[0] === k).length;
@@ -197,7 +134,7 @@ function boot(src) {
   const DEF = { list: { items: [], next: null }, notices: [], detail: post('B-1'), write: { number: 'B-9' }, reply: undefined, answer: undefined, reportConfig: { version: 3, notice: '안내', link: 'https://open.kakao.com/o/a' }, saveReportLink: { version: 4, notice: '안내', link: 'https://open.kakao.com/o/new' }, setVis: { vis: 'prv', version: 2 }, like: { likeN: 9, liked: true }, seen: undefined, quota: { dailyMax: 5, usedToday: 0 } };
   for (const k of Object.keys(DEF)) api[k] = (...a) => { calls.push([k, ...a]); return Promise.resolve().then(() => impl[k] ? impl[k](...a) : DEF[k]); };
   const ui = ctx.TwBugBoardUi.createBugBoardUi({ bugApi: api, lib: M, apiErrors: { notify: (e) => env.common.push(e.code) }, notifyError: (c) => { env.codes.push(c); return true; },
-    toast: (m) => env.toasts.push(m), escHtml: (s) => SH.text(s), safeHtml: SH, isAdmin: () => env.admin, bugReportLink: () => env.link || '', rtOn: (k, fn) => { env.rt.push([k, fn]); return () => {}; } });
+    toast: (m) => env.toasts.push(m), escHtml: (s) => SH.text(s), safeHtml: SH, isAdmin: () => env.admin, bugReportLink: () => env.link || '', rtOn: (k, fn) => { env.rt.push([k, fn]); return () => {}; }, getMyUserId: () => env.me === undefined ? 'uA' : env.me });
   const clickAct = (act, ds) => { const b = mkEl('btn'); b.dataset = Object.assign({ act }, ds || {}); els.bbDetailView._L.click[0]({ target: { closest: (s) => s === '[data-act]' ? b : null } }); return b; };
   const clickRow = (id) => els.bbRows._L.click[0]({ target: { closest: (s) => s === '.bb-row[data-id]' ? { dataset: { id } } : null } });
   return { env, el, ui, api, impl, calls, n, ctx, flts, tab, clickAct, clickRow };
@@ -313,11 +250,14 @@ async function judgeUi(src) {
     chk(b.n('write') === 1 && b.calls.find(c => c[0] === 'write')[1].cat === 'bug', '[등록] 연타 — 보내는 동안 한 번만');
     slow.res({ number: 'B-1113-1' }); await flush();
     chk(b.env.toasts.includes('🐞 제보를 등록했어요') && b.calls.filter(c => c[0] === 'detail').pop()[1] === 'B-1113-1', '  성공 — 토스트 · 그 글을 연다');
+    /* 성공하면 글을 연다(글쓰기 칸이 닫힘) — 다시 글쓰기를 열어 같은 글로 보낸다. 🔎 비슷한 제보 찾기는 글쓰기 칸이 떠 있을 때만 이어 간다 */
+    delete b.impl.quota; b.el('bbWriteBtn')._L.click[0](); await flush(); b.env.codes.length = 0;   // 위에서 남은 수를 못 받게 한 것은 되돌린다
+    b.el('bbWriteView').style.display = ''; b.el('bbWTitle').value = 't'; b.el('bbWBody').value = 'b'; b.el('bbWCat').value = 'bug'; b.el('bbWEnv').checked = false;
     b.impl.write = () => { throw apiErr(429, 'BUG_DAILY_LIMIT'); };
-    await submit(); await flush();
+    await submit(); await flush(20);   // 🔎 비슷한 제보 찾기(목록 두 쪽)를 거쳐 보낸다 — 기다림이 몇 번 더 있다
     chk(b.el('bbWErr').textContent === M.GUIDE_TEXT.BUG_DAILY_LIMIT && b.env.codes.length === 0 && b.el('bbWTitle').value === 't', '  429 하루 상한 — 안내 문구(번호 없음) · 입력 그대로');
     b.impl.write = () => { throw apiErr(400, 'BUG_INVALID'); };
-    await submit(); await flush();
+    await submit(); await flush(20);
     chk(b.env.codes.join() === 'E-BUG-03' && b.el('bbWSubmit').disabled === false, '  그 밖 — E-BUG-03 한 번 · [등록] 다시 켬');
   }
   {
@@ -473,6 +413,90 @@ async function judgeUi(src) {
     b.ui.reset();
     chk(form.style.display === 'none', '  reset — 폼을 닫는다');
   }
+}
+
+say('§6-2 비슷한 제보 · 📝 임시저장 (bug-board.js 를 실제로 돌린다)');
+{
+  const W = M.titleWords, Sim = M.titleSimilarity;
+  chk(W('레벨이 안 올라가요').join() === '레벨,올라가' && W('키보드 입력이 안돼요').join() === '키보드,입력' && W('라이선스 문의').join() === '라이선스',
+    '제목 낱말 — 조사 · 말끝 · 흔한 말(문의 · 안돼요)을 뗀다');
+  chk(W('').length === 0 && W(null).length === 0 && W('오류 버그 문제').length === 0 && W('!!! ???').length === 0, '  빈 제목 · 흔한 말뿐 · 기호뿐 → 낱말 없음');
+  chk(Sim('레벨이 안 올라가요', '레벨이 안올라요') >= M.BUG_SIMILAR_MIN && Sim('맥에서 키보드 인식 안됨', '키보드 인식 오류') >= M.BUG_SIMILAR_MIN
+    && Sim('좌석 간격이 넓어요', '여전히 좌석 간격이 넓습니다') >= M.BUG_SIMILAR_MIN, '★ 띄어쓰기 · 말끝 · 앞뒤 말이 달라도 같은 문제는 비슷함');
+  chk(Sim('레벨이 안 올라가요', '플레이리스트 재생이 안 돼요') < M.BUG_SIMILAR_MIN && Sim('라이선스 문의', '') === 0 && Sim('', '') === 0, '  다른 문제 · 빈 제목은 비슷하지 않다');
+  const items = [
+    { id: 'a', ts: 5, title: '레벨이 안올라요' }, { id: 'b', ts: 9, title: '레벨이 안 올라요' }, { id: 'c', ts: 7, title: '레벨이 안 오르는 것 같아요' },
+    { id: 'd', ts: 8, title: '레벨이 안 올라요', notice: true }, { id: 'e', ts: 6, title: '플레이리스트 재생이 안 돼요' }, { id: 'f', ts: 4, title: '레벨 안 올라요' },
+    { id: 'i', ts: 1, title: '레벨이 안 올라가요 ㅠ' }, { id: 'b', ts: 9, title: '레벨이 안 올라요' }, { id: 'g', ts: 3, title: '' }, { id: 'h', ts: 2 }, null,
+  ];
+  const got = M.similarPosts('레벨이 안 올라가요', items).map(it => it.id);
+  chk(M.BUG_SIMILAR_MAX === 3 && got.length === 3 && !got.includes('d') && !got.includes('e') && new Set(got).size === 3, '★ 고르기 — 많아야 3줄 · 공지 · 다른 문제 · 제목 없는 글은 빼고 · 같은 글은 한 번만(' + got.join() + ')');
+  chk(M.similarPosts('레벨이 안 올라가요', items, 1).length === 1 && M.similarPosts('', items).length === 0 && M.similarPosts('레벨', null).length === 0, '  상한 1 · 빈 제목 · 받은 글 없음');
+  chk(M.BUG_SIMILAR_FETCH >= 1 && M.BUG_SIMILAR_FETCH <= 20, '  비교할 글 수는 서버 목록 limit 상한(20) 안');
+  /* mutation test — 규칙을 망가뜨린 모듈로 다시 고르면 위 판정이 깨지는가 */
+  const mut = (from, to) => (BB.includes(from) ? loadMod(BB.replace(from, to)) : null);
+  const red = (X) => {
+    if (!X) return false;   // 바꿔 칠 글을 못 찾음 — 조용히 «통과» 하지 않게 빨강
+    const g = X.similarPosts('레벨이 안 올라가요', items).map(it => it.id);
+    const g2 = X.similarPosts('플레이리스트 재생 문제', items).map(it => it.id);
+    return g.length !== 3 || g.includes('d') || g.includes('e') || new Set(g).size !== 3 || g2.join() !== 'e' || X.titleWords('키보드 입력이 안돼요').join() !== '키보드,입력' || X.titleWords('맥 키보드 입력 오류').join() !== '키보드,입력';
+  };
+  chk(!red(M), '  (mutation test 기준) 지금 규칙은 통과');
+  chk(red(mut('it.id && !it.notice && typeof', 'it.id && typeof')), 'mutation: 공지를 안 빼면 빨강');
+  chk(red(mut('.slice(0, lim).map(x => x.it)', '.map(x => x.it)')), 'mutation: 3줄 상한을 빼면 빨강');
+  chk(red(mut('!seen.has(it.id) && seen.add(it.id)', 'true')), 'mutation: 같은 글을 두 번 넣으면 빨강');
+  chk(red(mut('w.length >= 2 && !SIM_STOP.has(w)', 'w.length >= 2')), 'mutation: 흔한 말을 안 떼면 빨강');
+
+  chk(M.BUG_DRAFT_KEY === 'tw.bugDrafts' && M.BUG_DRAFT_MAX === 3, '📝 이 PC 저장 키 tw. 접두사 · 최대 3개');
+  const one = (id, ts, t, b) => ({ id, ts, cat: 'bug', title: t, body: b || '', vis: 'pub' });
+  const raw = JSON.stringify({ owner: 'CA', items: [one('a', 1, '처음'), one('b', 3, '셋째'), one('c', 2, '', '본문만'), one('d', 4, '', ' '), one('e', 5, '다섯'), { id: 'f' }, null] });
+  const R = M.draftsRead(raw, 'CA');
+  chk(R.length === 3 && R.map(d => d.id).join() === 'e,b,c', '★ 읽기 — 빈 글 · 모양 틀린 줄은 버리고 · 최근 것부터 · 많아야 3개(' + R.map(d => d.id).join() + ')');
+  chk(M.draftsRead(raw, 'CB').length === 0 && M.draftsRead(raw, '').length === 0, '★ 다른 계정(주인 코드가 다름) · 주인 모름이면 빈 것 — 앞 사람 글이 안 보인다');
+  chk(M.draftsRead('{깨짐', 'CA').length === 0 && M.draftsRead(null, 'CA').length === 0 && M.draftsRead('[]', 'CA').length === 0, '  깨진 저장본 · 없음 → 빈 것(던지지 않음)');
+  const big = M.draftsRead(JSON.stringify({ owner: 'CA', items: [one('x', 1, '가'.repeat(99), '나'.repeat(3000))] }), 'CA')[0];
+  chk(big.title.length === M.BUG_TITLE_MAX && big.body.length === M.BUG_BODY_MAX, '  제목 · 본문은 상한까지만 남긴다');
+  let L = [];
+  const e0 = M.draftsSave(L, { title: ' ', body: '' }, 1, 'n0');
+  chk(e0.ok === false && e0.reason === 'empty', '저장 — 빈 글은 저장하지 않는다');
+  for (const [t, ts, id] of [['하나', 10, 'n1'], ['둘', 20, 'n2'], ['셋', 30, 'n3']]) L = M.draftsSave(L, { title: t, body: '', vis: t === '하나' ? 'prv' : 'pub' }, ts, id).list;
+  chk(L.length === 3 && L[0].id === 'n3' && L.find(d => d.id === 'n1').vis === 'prv', '  새 글 셋 — 최근 것부터 · 공개 범위도 남긴다');
+  const full = M.draftsSave(L, { title: '넷', body: '' }, 40, 'n4');
+  chk(full.ok === false && full.reason === 'full', '★ 3개가 찼으면 새 글은 저장하지 않는다');
+  const r1 = M.draftsSave(L, { id: 'n1', title: '하나 고침', body: '본문' }, 50, 'n5');
+  chk(r1.ok && r1.id === 'n1' && r1.list.length === 3 && r1.list[0].id === 'n1', '★ 불러온 글을 다시 저장하면 그 칸을 덮는다(3개가 차 있어도 · 맨 위로)');
+  L = M.draftsRemove(r1.list, 'n2');
+  chk(L.length === 2 && !L.some(d => d.id === 'n2') && M.draftsRemove(L, 'zz').length === 2, '  지우기 — 그 글만 · 없는 id 는 그대로');
+  const back = M.draftsRead(M.draftsWrite(L, 'CA'), 'CA');
+  chk(back.length === 2 && back[0].id === 'n1' && back[0].body === '본문', '  저장본으로 쓰고 다시 읽으면 같다');
+  const ld = { cat: 'bug', title: '제목', body: '본문', vis: 'pub' };
+  chk(M.draftDirty({ title: '', body: ' ' }, null) === false && M.draftDirty({ title: '제목', body: '' }, null) === true
+    && M.draftDirty(Object.assign({}, ld), ld) === false && M.draftDirty(Object.assign({}, ld, { vis: 'prv' }), ld) === true,
+    '★ «쓰던 글» — 비었으면 아님 · 새 글이면 맞음 · 불러온 그대로면 아님 · 고쳤으면 맞음');
+  const redD = (X) => {
+    if (!X) return false;
+    let l = []; for (const t of ['1', '2', '3']) l = X.draftsSave(l, { title: t }, Number(t), 'k' + t).list;
+    return X.draftsRead(raw, 'CB').length !== 0 || X.draftsSave(l, { title: '4' }, 4, 'k4').ok !== false || X.draftDirty(Object.assign({}, ld), ld) !== false;
+  };
+  chk(!redD(M), '  (mutation test 기준) 지금 규칙은 통과');
+  chk(redD(mut('|| !owner || v.owner !== owner ', '')), 'mutation: 주인 코드를 안 보면(앞 사람 글이 보임) 빨강');
+  chk(redD(mut('if(i < 0 && cur.length >= BUG_DRAFT_MAX) return', 'if(false) return')), 'mutation: 3개 상한을 빼면 빨강');
+  chk(redD(mut('  if(!loaded) return true;\n', '  return true;\n')), 'mutation: 불러온 그대로도 «쓰던 글» 로 보면 빨강');
+
+  /* 화면 배선 — 글 위치로 본다(화면 흐름은 §4 가짜 DOM 이 돌린다) */
+  const fnSrc = (name) => (UI.match(new RegExp('function ' + name + '\\([^)]*\\)\\{[\\s\\S]*?\\n  \\}')) || [''])[0];
+  const sw = fnSrc('submitWrite');
+  chk(/if\(!notice && !skipSimilar\)\{/.test(sw) && sw.indexOf('similarTo(p.title)') > sw.indexOf('lib.checkPost(p)') && sw.indexOf('similarTo(p.title)') < sw.indexOf('bugApi.write(p)'),
+    '★ [등록] — 입력 확인 뒤 · 올리기 전에 비슷한 제보를 찾는다(공지 · [그래도 제보하기] 는 건너뜀)');
+  chk(/sim = \[\]; \}/.test(sw) && /if\(sim\.length\)\{ showSimilar\(p\.title\.trim\(\), sim\); return; \}/.test(sw) && sw.indexOf('if(!writing() || seq !== writeSeq) return;') < sw.indexOf('if(sim.length)'),
+    '  못 받으면 창 없이 올리고 · 찾는 동안 떠났으면 버리고 · 있으면 창을 띄우고 멈춘다');
+  chk(/bugApi\.list\(f, null, lib\.BUG_SIMILAR_FETCH\)/.test(fnSrc('similarTo')) && /lib\.similarPosts\(title, items\)/.test(fnSrc('similarTo')), '  비교할 글은 서버 목록(미해결 · 전체) 한 쪽씩 — 규칙은 bug-board.js');
+  chk(/notifyError\('E-BUG-08', e\)/.test(fnSrc('draftsStore')) && /lib\.draftsRead\(raw, draftOwner\(\)\)/.test(fnSrc('draftsLoad')), '  임시저장 읽기는 계정 코드로 거름 · 쓰기 실패는 E-BUG-08');
+  chk(/if\(loaded\)\{ draftsStore\(lib\.draftsRemove\(draftsLoad\(\), loaded\.id\)\); loaded = null; \}/.test(sw) && sw.indexOf('lib.draftsRemove') > sw.indexOf('bugApi.write(p)'),
+    '  등록에 성공하면 불러온 임시글을 지운다(실패면 남김)');
+  chk(/mhHooks\.on\(mhHooks\.HOOK\.LEAVE_GUARD/.test(UI) && /function askLeave\(lead, next, btns\)\{\n\s*if\(!dirty\(\)\)\{ next\(\); return; \}/.test(UI), '★ 마이홈을 닫거나 탭을 옮길 때 쓰던 글이 있으면 묻는다 · 없으면 바로');
+  chk(/'tw\.bugDrafts',/.test(read('account.js') || ''), '  계정을 놓으면 임시저장도 지운다(ACCOUNT_LOCAL_KEYS)');
+  chk(/id="bbDrafts"/.test(HTML) && /id="bbWDraft"/.test(HTML) && /id="bbLeave"/.test(HTML) && /id="bbSimilar"/.test(HTML), 'html — 임시저장 목록 · [임시저장] · «저장할까요?» · «비슷한 제보» 칸');
 }
 
 say('§6 바깥 주소 열기');

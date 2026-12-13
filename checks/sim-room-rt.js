@@ -3,9 +3,9 @@
    ・2절: 연결 전 입장 — 붙으면 그때 join · 연결이 꺼져 있으면 바로 'off' · 안 붙으면 시간 초과
    ・3절: 보내기 — 바뀐 칸만 · 집중 상태 1초에 한 번 · def 따로 · 탭 말풍선 tab:'S1' · 받은 patch 의 탭은 앱 id
    ・4절: 찌르기 — 방 전원 찌르기 all · 나 찌르기 · 끊긴 동안 들고 있다가 다시 붙으면 보냄(15초 넘은 것은 버림)
-   ・5절: 끊김 — 다시 붙으면 resume · resumed 면 전체 다시 · 15초 알림 · 돌아오면 거둠 · 90초 포기(onLost unreachable)
+   ・5절: 끊김 — 다시 붙으면 resume · resumed 면 전체 다시 · RECONNECT_NOTICE_MS(60초) 알림 · 돌아오면 거둠 · 90초 포기(onLost unreachable)
    ・6절: 서버 판정 — 정원 거절 · resumeFailed → 전체 join · meta 기다리기(된 · 거절 · 이미 그 값) · music stale · 밀려남 · 관리자 종료 · 해산
-   ・7절: 방 밖 — random(rid) · peek · 못 물으면 null · 배선(html 차례 · TwRoomRt.store)
+   ・7절: 방 밖 · random(rid) · peek · 못 물으면 null · TwRoomRt.store(html 차례 글자 대조는 걷었다 · smoke 가 html 차례대로 싣는다)
    ・8절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -19,7 +19,6 @@ const SRC0 = {
   RT: pick(at('room-rt.js', 'room')),
   HUB: pick(at('rt-hub.js', 'realtime')),
   LINK: pick(at('realtime-link.js', 'realtime')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadLink = (src) => {
@@ -82,7 +81,7 @@ function mk(S){
     getToken: async () => 'tok', getVersion: async () => '0.13.0', deviceId: () => 'dev-0001', newSession: () => 'sess01',
     now: () => clock.t, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, random: () => 0.5, log: { warn(){} },
   });
-  const rt = R.createRoomRt({ hub, STATE: H.STATE, isDeviceOff: H.isDeviceOff, timing: () => null,
+  const rt = R.createRoomRt({ hub, STATE: H.STATE, isDeviceOff: H.isDeviceOff, noticeMs: H.RECONNECT_NOTICE_MS, timing: () => null,
     now: () => clock.t, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, setInterval: clock.setInterval, clearInterval: clock.clearInterval, log: { warn(){} } });
   return { H, R, hub, rt, clock, socks, last: () => socks[socks.length - 1] };
 }
@@ -233,10 +232,12 @@ async function judge(S){
     const J = await joined(S);
     const { ws, e, hl } = J;
     ws.kill(1006); await tick();
-    await e.clock.advance(14000);
-    chk(hl.L.indexOf('re:true') < 0, '15초 전엔 조용히');
+    const NOTICE = e.H.RECONNECT_NOTICE_MS;
+    chk(NOTICE === 60000, 'rt-hub RECONNECT_NOTICE_MS 60초(방 안 · 런처 띠 같은 값 한 곳 · 서버 배포 끊김이 안 보이게)');
+    await e.clock.advance(NOTICE - 1000);
+    chk(hl.L.indexOf('re:true') < 0, 'RECONNECT_NOTICE_MS 전엔 조용히(서버 배포 끊김)');
     await e.clock.advance(1500);
-    chk(hl.L.indexOf('re:true') >= 0, '15초 넘게 못 돌아오면 «다시 연결 중» 알림');
+    chk(hl.L.indexOf('re:true') >= 0, 'RECONNECT_NOTICE_MS 넘게 못 돌아오면 «다시 연결 중» 알림');
     let ws2 = null;
     for(let i = 0; i < 10 && !ws2; i++){ await e.clock.advance(1000); if(e.socks.length > 1 && !e.last().closed) ws2 = e.last(); }
     ws2 = await readyOn(e);
@@ -248,6 +249,65 @@ async function judge(S){
     // 다시 붙지 못하게 — 소켓을 계속 끊는다
     for(let i = 0; i < 120; i++){ await J2.e.clock.advance(1000); const w = J2.e.last(); if(w && !w.closed) w.kill(1006); }
     chk(J2.hl.L.indexOf('lost:unreachable') >= 0 && J2.e.rt.inRoom() === false, '90초 못 돌아오면 포기(onLost unreachable) · 방 밖');
+    /* 🔒 놓지 않는 방(hooks.keepOnUnreachable — 시크릿룸): 오래 끊겨도 방 안 · 다시 붙으면 resume → 자리가 없으면 전체 입장 */
+    const keepRun = async (SS) => {
+      const e3 = mk(SS); e3.hub.start();
+      const w3 = await readyOn(e3, 'u1');
+      const h3 = hooksLog(); const asked = [];
+      h3.h.keepOnUnreachable = (room) => { asked.push(room); return room === 'SCRT-AB12'; };
+      const p3 = e3.rt.makeProvider(h3.h, { create: null });
+      const jp3 = p3.join('SCRT-AB12', Object.assign({}, ME), () => {}, () => {});
+      await tick();
+      w3.msg({ t: 'welcome', room: 'SCRT-AB12', memberId: 'm1', resume: 'R1', resumed: false, members: MEMBERS, meta: Object.assign({}, META, { secret: true }), music: null, musicSeq: -1, now: e3.clock.t });
+      await settle(jp3, e3.clock);
+      w3.kill(1006); await tick();
+      for(let i = 0; i < 200; i++){ await e3.clock.advance(1000); const w = e3.last(); if(w && !w.closed) w.kill(1006); }
+      const r = { kept: e3.rt.inRoom() === true && h3.L.indexOf('lost:unreachable') < 0, asked: asked.length >= 1 && asked.every(c => c === 'SCRT-AB12') };
+      /* 연결이 돌아온다 — resume 을 보내고, 서버가 자리를 이미 뺐으면(resumeFailed) 전체 입장 */
+      let wb = null;
+      for(let i = 0; i < 40 && !wb; i++){ await e3.clock.advance(1000); const w = e3.last(); if(w && !w.closed) wb = w; }
+      wb = await readyOn(e3);
+      const j1 = wb.all('join')[0];
+      r.resume = !!j1 && j1.resume === 'R1' && j1.room === 'SCRT-AB12';
+      wb.msg({ t: 'error', ref: 'join', code: 'resumeFailed', rid: j1 && j1.rid }); await tick();
+      const j2 = wb.all('join')[1];
+      r.full = !!j2 && j2.resume === undefined && !!j2.me;
+      wb.msg({ t: 'error', ref: 'join', code: 'full', rid: j2 && j2.rid }); await tick();
+      r.refused = h3.L.indexOf('lost:full') >= 0 && e3.rt.inRoom() === false;
+      return r;
+    };
+    const K = await keepRun(S);
+    chk(K.kept && K.asked, '★ 놓지 않는 방(시크릿룸)은 200초 끊겨도 방 안 — onLost 없음 · 판단은 hooks.keepOnUnreachable(방 코드)');
+    chk(K.resume && K.full, '  ↳ 돌아오면 resume → 자리가 없으면(resumeFailed) 전체 입장으로 다시 들어간다');
+    chk(K.refused, '  ↳ 그 입장이 거절되면(정원) 그때 방을 놓는다(onLost full)');
+    /* 보통 방(secret 아님)은 hook 이 있어도 놓는다 · mutation test — 예외 줄을 빼면 시크릿룸도 놓는다 */
+    const noKeep = S.RT.replace("        if(keepsOnUnreachable(P)) return;\n", '');
+    const KM = noKeep !== S.RT ? await keepRun(Object.assign({}, S, { RT: noKeep })) : null;
+    chk(!!KM && KM.kept === false, '  mutation test — 예외 줄을 빼면 시크릿룸도 90초에 놓는다 → 빨강');
+    /* 연결이 멈추는 닫힘(점검 4006) · 이 PC 연결이 끊김(4004)은 시크릿룸이어도 바로 놓는다 — 예외는 «다시 붙는 중» 의 90초 포기에만 */
+    const stopRun = async (SS, code, pre) => {
+      const e4 = mk(SS); e4.hub.start();
+      const w4 = await readyOn(e4, 'u1');
+      const h4 = hooksLog(); h4.h.keepOnUnreachable = () => true;
+      const p4 = e4.rt.makeProvider(h4.h, { create: null });
+      const jp4 = p4.join('SCRT-AB12', Object.assign({}, ME), () => {}, () => {});
+      await tick();
+      w4.msg({ t: 'welcome', room: 'SCRT-AB12', memberId: 'm1', resume: 'R1', resumed: false, members: MEMBERS, meta: META, music: null, musicSeq: -1, now: e4.clock.t });
+      await settle(jp4, e4.clock);
+      if(pre) w4.msg(pre);
+      w4.kill(code); await tick();
+      return { L: h4.L, inRoom: e4.rt.inRoom() };
+    };
+    const SM = await stopRun(S, 4006), SD = await stopRun(S, 4004, { t: 'sessionLost' });
+    chk(SM.L.indexOf('lost:maintenance') >= 0 && SM.inRoom === false && SD.L.indexOf('lost:sessionLost') >= 0 && SD.inRoom === false,
+      '★ 놓지 않는 방이어도 연결이 멈추면(점검) · 이 PC 연결이 끊기면 바로 놓는다');
+    /* room-entry.js 가 거는 판단 — 앱 공용 시크릿룸 판정(room-state.js isSecretCode) 한 곳을 부른다(자리비움 자동 퇴장 예외와 같은 근거) */
+    const ENTRY = pick(at('room-entry.js', 'room')) || '', RSTATE = pick(at('room-state.js', 'room')) || '';
+    const hk = (ENTRY.match(/\n    keepOnUnreachable: (\(room\)=>[^\n]*),\n/) || [])[1];
+    let keepFn = null;
+    try{ const w = {}; new Function('window', RSTATE)(w); keepFn = hk ? new Function('roomState', 'return (' + hk + ');')(w.TwRoomState) : null; }catch(_){}
+    chk(!!keepFn && keepFn('SCRT-AB12') === true && keepFn('PLAY-AB12') === false && keepFn('WORK-AB12') === false && keepFn(null) === false && /roomState\.isSecretCode\(room\)/.test(hk || ''),
+      '★ room-entry — 시크릿룸만 놓지 않는다(공용 판정 isSecretCode) · 보통 방 · 방 코드 없음은 예전처럼 90초에 놓는다');
   }catch(err){ chk(false, '5절 던짐 — ' + err.message); }
 
   say('── 6. 서버 판정');
@@ -379,8 +439,6 @@ async function judge(S){
     const nr = await settle(e2.rt.random(5), e2.clock);
     const np = await settle(e2.rt.peek('WORK-AB12'), e2.clock);
     chk(nr === null && np === null, '  ↳ 못 물으면 null(빈 목록과 다르게)');
-    const h = S.HTML, i = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-    chk(i('room/room-rt.js') > i('realtime/rt-hub.js') && i('room/room-rt.js') > i('shared/remote-config.js') && i('app.js') > i('room/room-rt.js'), 'html — rt-hub.js · remote-config.js → room-rt.js → app.js 차례');
     const R = loadCls(S.RT);
     chk(R.tabToWire('s1') === 'S1' && R.tabToWire('general') === null && R.tabFromWire('S2') === 's2' && R.tabFromWire('GENERAL') === null && R.historyTabOf('general') === 'GENERAL' && R.historyTabOf('s2') === 'S2',
       '탭 바꾸기 한 곳 — s1 ↔ S1 · #일반은 칸 없음 / 기록은 GENERAL');
@@ -408,7 +466,6 @@ const BREAKS = [
   ['RT', "          }else if(m.reason === 'closed'){", "          }else if(false){", '관리자 종료를 모름'],
   ['RT', "serverNow(){ return P.clockOff === null ? null : now() + P.clockOff; },", "serverNow(){ return now() + (P.clockOff || 0); },", '시계를 못 맞췄는데 기기 시계를 내놓음'],
   ['RT', "meta: P.meta, serverNow: P.clockOff === null ? null : now() + P.clockOff }", "meta: P.meta }", '입장 결과에 서버 시각이 빠짐'],
-  ['HTML', '<script src="parts/room/room-rt.js"></script>', '', 'html 에 안 실음'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

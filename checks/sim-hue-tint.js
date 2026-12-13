@@ -2,7 +2,7 @@
    [왜] app.js 의 여섯 이름을 모듈로 옮겼다(글은 0.13 app.js 와 같다). 본문은 캐릭터 코어 — 여기는 옛 이름을 코어로 잇기만 한다.
    ・1절: 여섯 이름이 코어 이름(rgbHexToHsv · isHueTintMesh · ensureHueUniforms · hueOBC · applyHueTint · hsvToHex)으로 인자 그대로 가고 결과를 그대로 돌려준다
    ・2절: 진짜 코어(빌드 사본)로 — hex → HSV → hex 가 이어지고 색조를 걸면 재질에 색조 칸이 생긴다
-   ・3절: 연결(html 순서 · 만드는 줄 · 옛 이름 const 여섯 · app.js 에 본문이 안 남음) · 4절: mutation test
+   ・3절: mutation test · html 차례 · 만드는 줄은 smoke.js 가 html 차례대로 싣고 app.js 를 돌려 본다
    [실행] 러너 스테이징 또는 저장소 루트에서. */
 'use strict';
 const fs = require('fs');
@@ -10,9 +10,9 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('shared/hue-tint.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
+const SRC = read('shared/hue-tint.js');
 const CORE = ['vendor/char-core/char-core.iife.js', 'app/vendor/char-core/char-core.iife.js'].map(read).find(Boolean);
-if(!SRC || !APP || !HTML || !CORE){ say('  ? 원본 못 찾음 — hue-tint.js · app.js · desk-companion-prototype.html · char-core.iife.js'); process.exit(2); }
+if(!SRC || !CORE){ say('  ? 원본 못 찾음: hue-tint.js · char-core.iife.js'); process.exit(2); }
 
 const PAIRS = [['_rgbHexToHsv', 'rgbHexToHsv', 1], ['isHueTintMesh', 'isHueTintMesh', 1], ['_ensureHueUniforms', 'ensureHueUniforms', 1], ['_hueOBC', 'hueOBC', 1], ['applyHueTint', 'applyHueTint', 3], ['_hsvToHex', 'hsvToHex', 3]];
 function build(src, toneCore){
@@ -44,16 +44,7 @@ say('§2 진짜 코어');
   }catch(e){ ok = false; why = String(e && e.message || e).slice(0, 80); }
   chk(ok, '코어 톤에 걸어 여섯 이름이 돈다' + (why ? ' — ' + why : ''));
 }
-say('§3 연결');
-{
-  const iO = HTML.indexOf('<script src="parts/shared/hue-tint.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iO > 0 && iA > iO, 'html — hue-tint.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const hueTintMod = TwHueTint\.createHueTint\(\{\s*lightToneMod: lightToneMod,\s*\}\);/.test(code), 'app.js — 만드는 줄(lightToneMod 하나)');
-  chk(PAIRS.every(([n]) => new RegExp('const ' + n + ' = hueTintMod\\.' + n + ';').test(code)), '  옛 이름 const 여섯');
-  chk(!/function (_rgbHexToHsv|isHueTintMesh|_ensureHueUniforms|_hueOBC|applyHueTint|_hsvToHex)\b|_HUE_GLSL/.test(code), '  app.js 에 본문이 안 남음');
-}
-say('§4 mutation test');
+say('§3 mutation test');
 {
   const brk = (from, to) => { const m = SRC.replace(from, to); return m === SRC ? null : m; };
   const m1 = brk('toneCore.hsvToHex(h, sv, v)', 'toneCore.hsvToHex(h, sv)');

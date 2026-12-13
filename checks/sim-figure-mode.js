@@ -37,7 +37,7 @@ function seatEnv(fnSrc){
     const figureMode = () => figureModeV, focusGateSleep = () => focusGateSleepV, desktopMode = () => desktopModeV;   // 모듈이 읽는 함수로 받는다
     function focusWindowMs(){ return FOCUS_MS; }
     const userStatusMod = { userStatus: () => userStatus };   // 내 상태는 status/user-status.js 가 갖는다(app.js 분리 M9) — 이 시험은 아래 지역 변수를 읽는 함수로 건다
-    const seatPanelMod = { manual: () => null };
+    let manual = null;   // 손으로 고른 상태 — seat-state.js 안의 값(자동)
     const focusLevelMod = () => ({ _mobileOn: () => false });
     ${GATE_DECL}
     ${fnSrc}
@@ -163,7 +163,7 @@ if(SS && AP && SLEEP_M){
   chk(apOld !== AP && !sec2(apOld, true), '쌓기 조건에서 피규어 모드를 빼면(옛 모양) 2절이 빨강');
   const apEnd = AP.replace(/else if\(_focusAccruedLast\) focusProgressMod\(\)\.focusEnded\(\);/, '');
   chk(apEnd !== AP && !sec2(apEnd, true), '집중 끝남 알림을 빼면 2절이 빨강');
-  const apChal = AP.replace(/if\(!officeModeMod\.figureMode\(\) && dt>0 && dt<30 && !pcNotFocusing\) weeklyChal/, 'if(dt>0 && dt<30 && !pcNotFocusing) weeklyChal');
+  const apChal = AP.replace(/if\(!officeModeMod\.figureMode\(\) && dt>0 && dt<30 && \(!pcNotFocusing \|\| mobHere\)\) weeklyChal/, 'if(dt>0 && dt<30 && (!pcNotFocusing || mobHere)) weeklyChal');
   chk(apChal !== AP && !sec2(apChal, true), '달성표 조건에서 피규어 모드를 빼면(옛 모양) 2절이 빨강');
   const ssSelf = SS.replace('return focusGate.gatedPose(_selfAppActive, ', 'return focusGate.gatedPose(false, ');
   chk(ssSelf !== SS && !sec4(ssSelf, AP, true), '투게더워킹 창 줄을 빼면(옛 모양) 4절이 빨강');

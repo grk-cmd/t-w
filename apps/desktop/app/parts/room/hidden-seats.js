@@ -27,10 +27,11 @@ const _reportHiddenUids = new Set();
 /* 만들 때는 비어 있다 — 계정 칸은 확인 전엔 닫혀 있다. 확인 뒤 loadReportHidden 이 읽는다(launcher/user-local.js). 다시 읽으면 앞에 있던 것은 비운다 */
 function loadReportHidden(){
   _reportHiddenUids.clear();
-  try{ const _rh = JSON.parse(hiddenAccountStore.get(REPORT_HIDDEN_KEY) || '[]'); if(Array.isArray(_rh)) _rh.slice(-REPORT_HIDDEN_MAX).forEach(u=>{ if(typeof u === 'string' && u) _reportHiddenUids.add(u); }); }catch(_){}
+  const raw = hiddenAccountStore.get(REPORT_HIDDEN_KEY);
+  try{ const _rh = JSON.parse(raw || '[]'); if(Array.isArray(_rh)) _rh.slice(-REPORT_HIDDEN_MAX).forEach(u=>{ if(typeof u === 'string' && u) _reportHiddenUids.add(u); }); }catch(_){}
 }
 function _reportHiddenSave(){
-  try{ hiddenAccountStore.set(REPORT_HIDDEN_KEY, JSON.stringify(Array.from(_reportHiddenUids).slice(-REPORT_HIDDEN_MAX))); }catch(_){}
+  hiddenAccountStore.set(REPORT_HIDDEN_KEY, JSON.stringify(Array.from(_reportHiddenUids).slice(-REPORT_HIDDEN_MAX)));
 }
 function _seatHidden(seat){
   if(!(seat && seat.remote)) return false;

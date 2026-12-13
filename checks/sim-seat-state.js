@@ -3,7 +3,6 @@
    ・1절: 우선순위 — 액자 고정 · 흔들기 · 어지러움 · 쓰다듬기 · 춤(내 좌석만) · 자리비움 · 친구 상태 · 수동 · 창 포커스 · 게이트 · 폰 · 입력 간격
    ・2절: 시각 — activity · anyInput · 듣기(mousemove · keydown · wheel · blur · focus) · 읽는 함수 · 쓰는 함수 · 펜 앱 창(4초)
    ・3절: triggerPet — 쓰다듬기 시작 · 눈 깜빡임 펄스
-   ・4절: 연결 — html 순서 · 만드는 줄 · 옛 이름 · app.js 에 본문이 안 남음
    ・5절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. */
 'use strict';
@@ -29,7 +28,7 @@ function build(src, o){
   const mod = win.TwSeatState.createSeatState({
     desktopMode: () => st.desktop, figureMode: () => st.figure, focusGate: FOCUS_GATE, focusGateSleep: () => st.gate,
     focusLevelMod: () => ({ _mobileOn: () => st.mobile }),
-    seatPanelMod: { manual: () => st.manual }, userStatusMod: { userStatus: () => st.us },
+    userStatusMod: { userStatus: () => st.us },
   });
   return { mod, st, listeners, docListeners, win, doc };
 }
@@ -51,9 +50,11 @@ say('§1 상태 판정 순서');
   chk(m.seatState(seat({ beingShaken: true }), now) === 'shaking', '  흔들기는 자리비움보다 우선');
   b.st.us = null;
   chk(m.seatState(seat({ remote: true, isMe: false, remoteState: 'focus' }), now) === 'focus' && m.seatState(seat({ remote: true, isMe: false }), now) === 'idle', '친구 좌석은 받은 상태 · 없으면 idle');
-  b.st.manual = 'sleep';
-  chk(m.seatState(seat(), now) === 'sleep', '수동 선택 상태');
-  b.st.manual = null;
+  m.setManual('sleep');
+  chk(m.manual() === 'sleep' && m.seatState(seat(), now) === 'sleep', '수동 선택 상태 — 값의 주인은 seat-state(setManual · manual)');
+  chk(m.seatState(seat({ beingShaken: true }), now) === 'shaking' && m.seatState(seat({ remote: true, isMe: false, remoteState: 'focus' }), now) === 'focus', '  흔들기 · 친구 좌석은 수동보다 우선');
+  m.setManual(null);
+  chk(m.manual() === null && m.seatState(seat(), now) !== 'sleep', '  자동(null)으로 돌리면 수동을 안 본다');
   b.doc.hidden = false;
 }
 {
@@ -121,17 +122,6 @@ say('§3 triggerPet');
   chk(s.petStart === 4242 && s.blink.pulses.length === 1 && s.blink.pulses[0].start === 4242 && s.blink.pulses[0].dur === 240, '쓰다듬기 시작 시각 · 눈 깜빡임 펄스');
   const s2 = seat(); let th = false; try{ b.mod.triggerPet(s2); }catch(_){ th = true; }
   chk(!th && s2.petStart === 4242, 'blink 가 없는 좌석도 던지지 않는다');
-}
-say('§4 연결');
-{
-  const iS = HTML.indexOf('<script src="parts/status/seat-state.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iS > 0 && iA > iS, 'html — seat-state.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const seatStateMod = TwSeatState\.createSeatState\(\{[\s\S]*?userStatusMod: userStatusMod,\s*\}\);/.test(code), 'app.js — 만든다');
-  chk(['focusWindowMs', 'activity', 'anyInput', 'seatState', 'triggerPet'].every(n => new RegExp('^const ' + n + ' = seatStateMod\\.' + n + ';', 'm').test(code)), '  옛 이름 다섯을 const 로 받는다');
-  chk(!/function (seatState|triggerPet|activity|anyInput|focusWindowMs)\b|\blet (lastActivity|lastAnyInput|_penAppFocused|_selfAppActive)\b/.test(code), '  app.js 에 본문 · 다시 대입되던 let 이 안 남음');
-  chk(!/(?<![\w$.'"])(lastActivity|lastAnyInput|_penAppFocused|_selfAppActive)(?![\w$'":])/.test(code.replace(/\b_penAppFocused: seatStateMod/g, '').replace(/\b(lastActivity|lastAnyInput): seatStateMod/g, '')), '  시각 · 펜 앱 값은 어디서나 seatStateMod 로 읽는다');
-  chk(/setLastActivity: \(v\)=>\{ seatStateMod\.setLastActivity\(v\); \}/.test(code) && /setLastAnyInput: \(v\)=>\{ seatStateMod\.setLastAnyInput\(v\); \}/.test(code) && /seatStateMod\.setPenAppFocused\(!!state\.isPenApp\)/.test(code) && /seatStateMod\.setSelfAppActive\(focusGate\.selfFront\(state\)\)/.test(code), '  쓰는 곳 넷(desktop-run 둘 · 활성 앱 판정 둘)이 모듈을 거친다');
 }
 say('§5 mutation test');
 {

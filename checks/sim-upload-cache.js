@@ -1,7 +1,7 @@
 /* sim-upload-cache.js — 🗂️ 업로드 캐시 규칙(shared/upload-cache.js)과 «같은 그림 다시 안 올리기» 길 검사
    ・1절: trim — 상한 이하 그대로 · 넘치면 옛 해시 → 섬네일 10 → 오래 안 쓴 것부터 · 통째로 비우지 않는다 · 빈 값
    ・2절: touch · merge · once(같은 키 동시 업로드는 한 번)
-   ・3절: 쓰는 곳 — 얼굴 · GLB 캐시(쓴 것 맨 뒤 · 같은 업로드 한 번 · 저장 때 합치기) · 업로드(이름이 내용 해시면 있나 먼저) · 런처 섬네일(외모 지문)
+   (3절 «쓰는 곳» 글자 찾기는 #1221 에서 걷었다)
    ・4절: mutation test */
 const fs = require('fs');
 let pass = 0, fail = 0;
@@ -46,31 +46,14 @@ async function judge(src){
   ok.push([threw && again === 1, 'once — 실패하면 그대로 던지고 · 다음 부름은 새로 돈다(실패를 기억하지 않는다)']);
   return ok;
 }
-function judgeUses(room, slot, fi, edit, lcp){
-  const r = strip(room), s = strip(slot), f = strip(fi), e = strip(edit), l = strip(lcp); const ok = [];
-  ok.push([/faceUploadCache\.trim\(st, faceUploadCache\.FACE_CACHE_MAX\)/.test(r) && /faceUploadCache\.trim\(faceUploadCache\.merge\(cur, st\), faceUploadCache\.FACE_CACHE_MAX\)/.test(r), '얼굴 캐시 — 불러올 때 다듬고 · 저장 때 지금 저장본과 합친다']);
-  ok.push([/if\(st\[ck\]\)\{ faceUploadCache\.touch\(st, ck\); return st\[ck\]; \}/.test(r) && /faceUploadCache\.once\('face\/' \+ uid \+ '\/' \+ ck, \(\)=>firebaseAPI\.uploadRoomFace\(/.test(r), '얼굴 업로드 — 쓴 것은 맨 뒤로 · 같은 그림 동시 업로드는 한 번']);
-  ok.push([/glbUploadCache\.trim\(st, glbUploadCache\.GLB_CACHE_MAX\)/.test(s) && /glbUploadCache\.trim\(glbUploadCache\.merge\(cur, st\), glbUploadCache\.GLB_CACHE_MAX\)/.test(s), 'GLB 캐시 — 불러올 때 다듬고 · 저장 때 합친다']);
-  ok.push([/if\(st\[ck\]\)\{ glbUploadCache\.touch\(st, ck\); return st\[ck\]; \}/.test(s) && /glbUploadCache\.once\('glb\/' \+ uid \+ '\/' \+ ck, \(\)=>uploadGlb\(/.test(s), 'GLB 업로드 — 쓴 것은 맨 뒤로 · 같은 파일 동시 업로드는 한 번']);
-  ok.push([!/length\s*>\s*\d+\s*\)\s*\{?\s*(st\s*=\s*\{\}|for\b)/.test(r + s), '두 모듈에 «넘치면 비우기» 를 따로 쓰지 않는다']);
-  const exist = (f.match(/async function _existingUrlIfHashed\(path\)\{[\s\S]*?\n  \}/) || [''])[0];
-  ok.push([/_h2\[0-9a-z\]\+/.test(exist) && /getDownloadURL\(sref\(storage, path\)\)/.test(exist) && /catch\(_\)\{ return null; \}/.test(exist), '업로드 앞 «있나» — 이름이 내용 해시일 때만 · 못 찾으면 null(평소처럼 올린다)']);
-  ok.push([(f.match(/const have = await _existingUrlIfHashed\(path\);\s*if\(have\) return \{ ok:true, url: have \};/g) || []).length === 2, '  ↳ 얼굴(uploadRoomFace) · 슬롯 GLB(uploadSlotGlb) 두 곳이 먼저 묻는다']);
-  ok.push([/if\(sig && job\.def\.thumb && sigs\[_quickHash\(job\.def\.thumb\)\] === sig\) return;/.test(l) && /delete o\.thumb; delete o\.thumbUrl; delete o\.partXfMemory;/.test(l) && /LC_THUMB_SIGS_KEY = 'tw\.thumbSigs'/.test(l), '런처 섬네일 — 외모 지문이 같으면 다시 찍지 않는다 · 지문은 이 PC 에만(tw.thumbSigs)']);
-  return ok;
-}
 (async () => {
 say('── 1·2. 규칙');
 (await judge(SRC)).forEach(([o, m]) => chk(o, m));
-say('── 3. 쓰는 곳');
-judgeUses(ROOM, SLOT, FI, EDIT, LCP).forEach(([o, m]) => chk(o, m));
 say('── 4. mutation test');
 const bad = (rows) => rows.some(([o]) => !o);
 chk(bad(await judge(SRC.replace('  for(let i = 0; i < rest.length - max; i++) delete st[rest[i]];\n  return st;', '  if(rest.length > max) return {};\n  return st;'))), '넘치면 통째로 비우게 되돌리면 빨강');
 chk(bad(await judge(SRC.replace('    if(inflight.has(key)) return inflight.get(key);\n', ''))), '같은 키 동시 업로드 묶기를 빼면 빨강');
 chk(bad(await judge(SRC.replace('if(!(mine && k in mine)) out[k] = stored[k];', ''))), '저장 때 저장본 항목을 버리면 빨강');
-chk(bad(judgeUses(ROOM.replace('faceUploadCache.merge(cur, st)', 'st'), SLOT, FI, EDIT, LCP)), '얼굴 캐시 저장이 합치지 않으면 빨강');
-chk(bad(judgeUses(ROOM, SLOT, FI, EDIT, LCP.replace("if(sig && job.def.thumb && sigs[_quickHash(job.def.thumb)] === sig) return;", ''))), '섬네일 지문 확인을 빼면 빨강');
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);
 })();

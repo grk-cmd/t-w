@@ -26,6 +26,7 @@ const ANIMAL_HAND_REST = deps.ANIMAL_HAND_REST;
 const applyDesktopRunClass = deps.applyDesktopRunClass;
 const renderLauncher = deps.renderLauncher;
 const partPaintMod = deps.partPaintMod;
+const strokePointer = deps.strokePointer;   // 🖊 획이 이어지나 · 끊겼나(shared/stroke-pointer.js)
 const slots = deps.slots;
 const applyCharToSeat = deps.applyCharToSeat;
 const slotSaveMod = deps.slotSaveMod;
@@ -36,6 +37,7 @@ const saveCurSlot = deps.saveCurSlot;
 const LIGHT_PRESET = deps.LIGHT_PRESET;
 const setCurSlot = deps.setCurSlot;   // 쓰는 함수
 const setCreatorOpen = deps.setCreatorOpen;   // 쓰는 함수
+const iDeskMod = deps.iDeskMod;   // 🔒 잠긴 안내 한 벌(room/interaction-desk.js lockedToast · lockedText) — 해금 레벨을 모르면 «해금 정보를 받는 중» · 이 파일은 deps 를 app.js 이름 그대로 받는다(sim-global-deps)
 const accountStoreMod = deps.accountStoreMod;   // 🗂️ 계정 칸(해금 기록 CHEAT_KEY · EVER_KEY)
 const accountJsonStoreMod = deps.accountJsonStoreMod;   // 🗂️ 계정 칸 위 JSON 칸(동물 프리셋)
 (function(){
@@ -43,7 +45,7 @@ const accountJsonStoreMod = deps.accountJsonStoreMod;   // 🗂️ 계정 칸 �
 const ANIMAL_VER='v0.4.0-p6 (860x440 / preview 360)';
 console.log('[동물] animal.js '+ANIMAL_VER);
 
-let UNLOCK_LEVEL = 50;   // ★ 기본값. 관리자가 서버(catalog/gameConfig)에서 바꾸면 아래 setter로 갱신된다.
+let UNLOCK_LEVEL = null;   // ★ 서버 해금 표(catalog unlocks · catalog-sync.js)가 아래 setter 로 앉힌다. 받기 전엔 null(모름) — 50 같은 값으로 대신하지 않는다(카드는 «해금 정보를 받는 중»)
 /* 🔓 숨김 해금 — 종족 선택창에서 L키를 누른 채 동물 카드를 연속 클릭하면 레벨 제한 없이 열린다.
    한 번 해금되면 localStorage에 남아 계속 유지된다. */
 const CHEAT_KEY = 'tw.animalCheatUnlock';
@@ -61,8 +63,9 @@ function _cheatUnlocked(){ return _cheatOn; }
 const EVER_KEY = 'tw.animalEverUnlocked';
 function _everUnlocked(){ return _everOn; }
 function _unlockOk(){
-  if(myLevel() >= UNLOCK_LEVEL){
-    if(!_everOn){ _everOn=true; if(_localLoaded){ try{ accountStoreMod.set(EVER_KEY,'1'); }catch(_){} } }   // 조건 만족 시점에 표시를 남김(계정 칸이 열린 뒤에만 적는다)
+  const lv = myLevel();
+  if(lv != null && UNLOCK_LEVEL != null && lv >= UNLOCK_LEVEL){   // 내 레벨 · 해금 레벨 둘 다 서버 값일 때만 — 하나라도 모르면 영구 표시(EVER_KEY)를 남기지 않는다
+    if(!_everOn){ _everOn=true; if(_localLoaded){ accountStoreMod.set(EVER_KEY,'1'); } }   // 조건 만족 시점에 표시를 남김(계정 칸이 열린 뒤에만 적는다)
     return true;
   }
   return admin() || _cheatUnlocked() || _everUnlocked();
@@ -130,7 +133,9 @@ let _zoom=1.0;      // 휠 줌 (0.5~2.6)
 let panX=0, panY=0; // 방향키 카메라 평행이동
 let scl={x:1, y:1, all:1};
 
-function myLevel(){ try{ return focusLevelMod.getFocusLevel(); }catch(_){ return 1; } }
+function myLevel(){ try{ return focusLevelMod.getFocusLevel(); }catch(_){ return null; } }   // 모르면 null — 레벨 1 로 치지 않는다(B-1128-2)
+/* 잠금 안내 — 서버 레벨을 못 받았으면(shown null) «현재 Lv» 를 적지 않는다(받기 전 1 을 보여 주지 않게) */
+function _lockMsg(unlockLv, shown){ return '🔒 동물 캐릭터는 Lv.'+unlockLv+' 달성 보상이에요' + (shown != null ? ' (현재 Lv.'+shown+')' : ''); }
 function admin(){ try{ return !!isAdmin(); }catch(_){ return false; } }
 
 /* ── 카드 활성화: "공사중" → Lv.100 잠금 카드 ── */
@@ -178,12 +183,11 @@ function initCard(){
   const _unlocked = _unlockOk();
   if(under){
     if(_unlocked){ under.style.display='none'; }
-    else{ under.style.display=''; under.textContent='🔒 Lv.'+UNLOCK_LEVEL+' 달성 시 해금'; }
+    else{ under.style.display=''; under.textContent = iDeskMod.lockedText(UNLOCK_LEVEL, '달성 시 해금'); }
   }
-  card.title = _unlocked ? '동물 캐릭터 만들기' : ('동물 캐릭터 만들기 (Lv.'+UNLOCK_LEVEL+' 보상)');
+  card.title = _unlocked ? '동물 캐릭터 만들기' : (UNLOCK_LEVEL == null ? ('동물 캐릭터 만들기 · ' + iDeskMod.lockedText(null)) : ('동물 캐릭터 만들기 (Lv.'+UNLOCK_LEVEL+' 보상)'));
   card.style.cursor='pointer';
   card.onclick=()=>{
-    const lv=myLevel();
     if(!_unlockOk()){
       // 🔓 숨김 해금 — L키를 누른 채 이 카드를 10번 연속 클릭. 중간에 L을 떼거나 2초 이상 쉬면 리셋.
       if(_lKeyDown){
@@ -192,7 +196,7 @@ function initCard(){
         _cheatLastAt=now; _cheatCount++;
         if(_cheatCount >= CHEAT_CLICKS){
           _cheatCount=0;
-          _cheatOn=true; try{ accountStoreMod.set(CHEAT_KEY,'1'); }catch(_){}
+          _cheatOn=true; accountStoreMod.set(CHEAT_KEY,'1');
           initCard();   // 잠금 안내 문구 갱신
           toast('🔓 동물 캐릭터가 해금됐어요!');
           startNewAnimal();   // 이 경로도 '신규 생성' — 아래 정상 경로와 같은 한 벌
@@ -201,7 +205,9 @@ function initCard(){
         toast('🔓 '+_cheatCount+' / '+CHEAT_CLICKS);
         return;
       }
-      toast('🔒 동물 캐릭터는 Lv.'+UNLOCK_LEVEL+' 달성 보상이에요 (현재 Lv.'+lv+')');
+      if(focusLevelMod.getFocusLevel() == null){ focusLevelMod.tellLevelUnknown(); return; }   // 레벨을 모른다 — «Lv.N 보상» 이 아니다(B-1128-2)
+      if(UNLOCK_LEVEL == null){ toast(iDeskMod.lockedToast(null)); return; }   // 해금 레벨(서버 해금 표)을 아직 모른다 — 레벨 글자를 지어내지 않는다
+      toast(_lockMsg(UNLOCK_LEVEL, focusLevelMod.shownFocusLevel()));
       return;
     }
     startNewAnimal();
@@ -254,7 +260,7 @@ function buildOverlay(){
     +'background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);'
     +'box-shadow:inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2), 3px 3px 0 rgba(0,0,0,.35);'
     +'overflow:hidden;display:flex;flex-direction:column;">'
-    +'<div class="decor-top"><h2>캐릭터 만들기 — 동물</h2><button id="anpClose">×</button></div>'
+    +'<div class="decor-top"><h2>캐릭터 만들기 · 동물</h2><button id="anpClose">×</button></div>'
     +'<div class="decor-body">'
       +'<div class="decor-left" style="width:360px;flex:none;">'
         +'<button id="anpPresetBtn" type="button" title="프리셋 저장/불러오기" style="position:absolute;top:6px;left:6px;z-index:5;padding:4px 8px;font-size:11px;cursor:pointer;background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);font-family:Tahoma,sans-serif;color:var(--ink);">📐 프리셋</button>'
@@ -262,7 +268,7 @@ function buildOverlay(){
         +'<button id="anpResetBtn" title="카메라 앵글 초기화" style="position:absolute;left:8px;bottom:8px;z-index:4;width:28px;height:28px;font-size:14px;line-height:1;cursor:pointer;background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);box-shadow:inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2);color:var(--ink);display:flex;align-items:center;justify-content:center;">↺</button>'
         /* 💡 원색 보기 — 3 표정 · 4 감은눈 탭에서만 보인다(__anpGoTab). 모양은 사람 생성기 #cpFlat 과 같은 CSS. */
         +'<button id="anpFlat" type="button" aria-pressed="false" aria-label="조명 끄고 원색 보기" title="조명 끄고 원색 보기 (L)" style="display:none;">💡</button>'
-        +'<div id="anpFlatBadge" style="display:none;">원색 보기 — 칠한 색 그대로</div>'
+        +'<div id="anpFlatBadge" style="display:none;">원색 보기: 칠한 색 그대로</div>'
         +'<canvas id="anpCv" style="width:360px;height:398px;background:#e9e9ec;cursor:default;"></canvas>'
         +'<div id="anpStampOverlay" style="display:none;">'
           +'<img id="anpStampOverlayImg" draggable="false">'
@@ -312,7 +318,7 @@ function buildOverlay(){
             +'<div class="skin-row" id="anpEarsR" style="flex-wrap:wrap;gap:5px;"></div>'
           +'</div>'
           +'<div class="cr-groupbox" id="anpEarAdjBox" style="display:none;">'
-            +'<span class="cr-groupbox-label"><span id="anpEarAdjSide">왼쪽</span> 귀 — 미리보기에서 직접 조정</span>'
+            +'<span class="cr-groupbox-label"><span id="anpEarAdjSide">왼쪽</span> 귀: 미리보기에서 직접 조정</span>'
             +'<div style="display:flex;gap:4px;margin-bottom:6px;">'
               +'<button class="skin-sw on" id="anpEarSelL" style="flex:1;height:26px;font-size:11px;">◀ 왼쪽 귀</button>'
               +'<button class="skin-sw" id="anpEarSelR" style="flex:1;height:26px;font-size:11px;">오른쪽 귀 ▶</button>'
@@ -520,9 +526,9 @@ function buildOverlay(){
   /* 부위 잠금 3종 — 서로 배타적(라디오처럼). 둘을 동시에 켜면 칠할 곳이 없어지므로
      하나를 켜면 나머지 체크를 해제한다. 같은 걸 다시 누르면 해제(잠금 없음). */
   {
-    const MASKS = [['#anpEarMask','ear','귀만 칠하기 — 귀를 클릭해 색을 칠하세요'],
-                   ['#anpFaceMask','face','얼굴만 칠하기 — 몸과 귀는 잠겼어요'],
-                   ['#anpBodyMask','body','몸만 칠하기 — 얼굴과 귀는 잠겼어요']];
+    const MASKS = [['#anpEarMask','ear','귀만 칠하기: 귀를 클릭해 색을 칠하세요'],
+                   ['#anpFaceMask','face','얼굴만 칠하기: 몸과 귀는 잠겼어요'],
+                   ['#anpBodyMask','body','몸만 칠하기: 얼굴과 귀는 잠겼어요']];
     const boxes = MASKS.map(([sel])=>overlay.querySelector(sel));
     MASKS.forEach(([sel,part,msg],idx)=>{
       const el = boxes[idx]; if(!el) return;
@@ -542,7 +548,7 @@ function buildOverlay(){
     pPushHist();
     _copyPaintSide('face','blink');
     _blinkTouched=true; pBlit(); ['L','R'].forEach(sd=>_blitEar(sd));
-    toast('표정 그림을 가져왔어요 — 눈만 감은 모양으로 고쳐주세요');
+    toast('표정 그림을 가져왔어요. 눈만 감은 모양으로 고쳐주세요');
   };
   /* 🙂 감은눈 → 표정. 바로 위 ⟳ 표정 복사의 **반대 방향**이다.
      ⚠️ 두 버튼은 대칭이 아니다.
@@ -556,7 +562,7 @@ function buildOverlay(){
      ★ 확인을 묻지 않는다 — pPushHist 를 먼저 하므로 [↶ 되돌리기]로 돌아온다(이 창의 관례). */
   const bCb=overlay.querySelector('#anpCopyBlink'); if(bCb) bCb.onclick=()=>{
     if(paintTab!=='face') return;
-    if(!_blinkTouched){ toast('아직 감은눈을 그린 적이 없어요 — 4 감은눈 탭에서 먼저 그려주세요'); return; }
+    if(!_blinkTouched){ toast('아직 감은눈을 그린 적이 없어요. 4 감은눈 탭에서 먼저 그려주세요'); return; }
     pPushHist();   // 표정은 원본이라 덮어쓰기 전에 반드시 되돌릴 자리를 남긴다
     _copyPaintSide('blink','face');
     pBlit(); ['L','R'].forEach(sd=>_blitEar(sd));
@@ -601,15 +607,18 @@ function buildOverlay(){
   cv.addEventListener('pointermove',e=>{
     /* 🖌 커서 = 지금 도구(페인트 탭에서만 · 도장 중엔 기본) */
     { const cu=(paintTab && !aStampMode && aPaintTool) ? aPaintTool.cursor() : 'default'; if(cv.style.cursor!==cu) cv.style.cursor=cu; }
-    if(pPainting){ pPaintEvent(e,false); return; }
+    if(pPainting){ if(!strokePointer.isDown(e)){ pEndStroke(); return; } pPaintEvent(e,false); return; }   // 뗀 펜(떠 있는 움직임)은 그리지 않는다
     if(!dragging) return;
     if(_rcDown && !_rcDown.moved && Math.abs(e.clientX-_rcDown.x)+Math.abs(e.clientY-_rcDown.y)>4) _rcDown.moved=true;
     rotY += (e.clientX-lastX)*0.012;   // 오른쪽 드래그 = 앵글이 오른쪽으로 (사용자 확정 방향)
     rotX = Math.max(-0.55, Math.min(0.9, rotX + (e.clientY-lastY)*0.008));   // 위/아래에서 보기 (과회전 방지 클램프)
     lastX=e.clientX; lastY=e.clientY;
   });
+  const pEndStroke=()=>{ pPainting=false; pLastX=pLastY=null; pLastSX=pLastSY=null; };
+  /* 펜 끌기가 끊기면(pointercancel — pointerup 이 안 온다) 획 · 우클릭 회전을 끝낸다 */
+  strokePointer.onLost(cv, ()=>{ pEndStroke(); _rcDown=null; dragging=false; });
   cv.addEventListener('pointerup',e=>{
-    if(pPainting){ pPainting=false; pLastX=pLastY=null; pLastSX=pLastSY=null; return; }
+    if(pPainting){ pEndStroke(); return; }
     if(dragging && _rcDown && !_rcDown.moved && paintTab) pPickColor(e);   // 우클릭 콕 = 색 추출 (인간과 동일)
     _rcDown=null; dragging=false;
   });
@@ -1501,7 +1510,7 @@ function pFillAll(){
        ⚠️ 잠금의 약속을 한 번 깨는 동작이므로 안내는 반드시 띄운다. 위 pPushHist 덕분에
          Ctrl+Z 한 번으로 되돌아간다 — 안내에 그 사실을 같이 적는다. */
     fill(pActC()); pBlit();
-    toast('얼굴·몸은 텍스처 한 장을 공유해요 — 둘 다 채웠어요 (되돌리기 Ctrl+Z)');
+    toast('얼굴·몸은 텍스처 한 장을 공유해요. 둘 다 채웠어요 (되돌리기 Ctrl+Z)');
     return;
   }
   if(pPartMask==='ear'){   // 귀만 모드: 귀 캔버스만 채움
@@ -1518,7 +1527,7 @@ function pClearAll(){
   pPushHist();
   const clr=(c)=>c.getContext('2d').clearRect(0,0,P_SZ,P_SZ);
   if(pPartMask==='face'||pPartMask==='body'){
-    toast('얼굴·몸은 텍스처 한 장을 공유해요 — 전체 지우기는 잠금을 풀고 써주세요');
+    toast('얼굴·몸은 텍스처 한 장을 공유해요. 전체 지우기는 잠금을 풀고 써주세요');
     return;
   }
   /* 🐾 지우는 것은 **지금 탭의** 귀 캔버스뿐이다. 예전엔 귀가 한 장이라 감은눈 탭에서 전체 지우기를
@@ -1581,9 +1590,9 @@ function _canvasForMesh(mesh){
 }
 /* 🔒 부위 잠금으로 막혔을 때 알린다 — 조용히 아무 일도 안 하면 «고장» 으로 읽힌다(제보: 오른팔이 안 칠해진다).
    붓은 획 하나에 여러 번 막히므로 1.5초에 한 번만. */
-const LOCK_MSG={ ear:'지금은 귀만 칠할 수 있어요 — «귀만» 을 끄면 다른 곳도 칠해요',
-                 face:'지금은 얼굴만 칠할 수 있어요 — «얼굴만» 을 끄면 다른 곳도 칠해요',
-                 body:'지금은 몸만 칠할 수 있어요 — «몸만» 을 끄면 다른 곳도 칠해요' };
+const LOCK_MSG={ ear:'지금은 귀만 칠할 수 있어요. «귀만» 을 끄면 다른 곳도 칠해요',
+                 face:'지금은 얼굴만 칠할 수 있어요. «얼굴만» 을 끄면 다른 곳도 칠해요',
+                 body:'지금은 몸만 칠할 수 있어요. «몸만» 을 끄면 다른 곳도 칠해요' };
 let _lockToastAt=0;
 function _lockToast(){
   const now=Date.now(); if(now-_lockToastAt<1500) return; _lockToastAt=now;
@@ -1700,7 +1709,7 @@ function syncPaintUI(){
     cb.style.display = paintTab==='face' ? '' : 'none';
     cb.disabled = !_blinkTouched;
     cb.title = _blinkTouched ? '감은눈 그림을 표정으로 가져와요 (되돌리기 가능)'
-                             : '아직 감은눈을 그린 적이 없어요 — 4 감은눈 탭에서 먼저 그려주세요';
+                             : '아직 감은눈을 그린 적이 없어요. 4 감은눈 탭에서 먼저 그려주세요';
   }
   if(aPaintTool) aPaintTool.sync();   // 도구 줄 눌림 표시
   const sy=overlay.querySelector('#anpSym'); if(sy) sy.classList.toggle('on', pSym);
@@ -1800,7 +1809,7 @@ function saveAnimalSlot(opts){
     closePreview();
     try{
       openCreator({kind:'seat', seat:seatRef, fromAnimal:true, startStep:_startStep});   // fromAnimal — 동물 생성기로 되돌아가지 않고 책상부터
-      toast('🐾 수정했어요 — 책상·좌석을 확인하고 저장하세요');
+      toast('🐾 수정했어요. 책상·좌석을 확인하고 저장하세요');
     }catch(e){ console.warn('[동물] 책상·좌석 진입 실패',e); }
     return;
   }
@@ -1824,7 +1833,7 @@ function saveAnimalSlot(opts){
       else{
         // 덮어쓸 뻔한 상황 — 저장하지 않고 알린다.
         console.warn('[동물] 저장 위치를 정할 수 없어 중단했습니다 (빈 슬롯 없음, 원본 위치 불명)');
-        toast('저장할 빈 자리가 없어요 — 슬롯을 하나 비우고 다시 시도해 주세요');
+        toast('저장할 빈 자리가 없어요. 슬롯을 하나 비우고 다시 시도해 주세요');
         return;
       }
     }

@@ -15,6 +15,8 @@ function createChatUi(deps){
 const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js)
 const chatAccountStore = deps.chatAccountStore;   // 🗂️ 계정별 칸(shared/account-store.js) — 읽음 표시 · 입장 표시 · 마지막 탭은 이 계정이 이 PC 에서 본 것이라 계정 칸에 둔다(닫혀 있으면 읽기 null · 쓰기 거절)
 const demojiCatalog = deps.demojiCatalog;   // 😊 기본 이모티콘 목록(demoji-catalog.js)
+const chatFocus = deps.chatFocus;   // 📊 시크릿룸 #집중 탭(chat-focus.js — 방 전체 집중 기록 보기)
+const chatNotice = deps.chatNotice;   // 📢 시크릿룸 공지(chat-notice.js — #공지 탭 · 고정 줄 · 공지 쓰기)
 const CHAT_WIN_POS_KEY = deps.CHAT_WIN_POS_KEY;   // 읽는 함수
 const Presence = deps.Presence;   // 읽는 함수
 const _chatDelClose = deps._chatDelClose;
@@ -45,6 +47,7 @@ const chatHistory = deps.chatHistory;   // 읽는 함수 — 💬 대화 기록(
 const myCode = deps.myCode;   // 연결의 나(room-rt.js myCode) — 줄의 글쓴이(userCode)와 견준다
 const isAdmin = deps.isAdmin;   // 읽는 함수
 const isDanceUnlocked = deps.isDanceUnlocked;
+const unlockGate = deps.unlockGate;   // 🔓 춤 문 — 'ok' · 'low' · 'unknown'(내 레벨을 모름 · room/interaction-desk.js)
 const lockedToast = deps.lockedToast;   // 잠긴 안내 글(room/interaction-desk.js — 레벨을 모르면 «해금 정보를 받는 중»)
 const officeMode = deps.officeMode;   // 읽는 함수
 const seats = deps.seats;
@@ -220,12 +223,13 @@ function _chatFlyRefreshUI(){
     b.classList.toggle('sel', (b.getAttribute('data-flysize')||'l') === _chatFlySize);
   });
   // 🎨 Lv.200 — 미달이면 색 고르개를 **자리째** 뺀다(자물쇠를 보여주지 않는다).
-  const lv = (typeof focusLevelMod().getFocusLevel === 'function') ? focusLevelMod().getFocusLevel() : 1;
+  const gate = focusLevelMod().levelGate(FLY_COLOR_LEVEL);
   const sw = document.getElementById('chatFlySwatches');
   if(sw){
-    const okLv = (lv >= FLY_COLOR_LEVEL) || (typeof isAdmin() !== 'undefined' && isAdmin());
+    const admin = (typeof isAdmin() !== 'undefined' && isAdmin());
+    const okLv = gate === 'ok' || admin;
     sw.classList.toggle('on', okLv);
-    if(!okLv) _chatFlyColor = '';   // 레벨이 내려갔는데 색만 남는 일이 없게
+    if(gate === 'low' && !admin) _chatFlyColor = '';   // 레벨이 내려갔는데 색만 남는 일이 없게 — 레벨을 모를 때(unknown)는 고른 색을 지우지 않는다(B-1128-2)
     sw.querySelectorAll('.fsw').forEach(b=>{
       b.classList.toggle('sel', (b.getAttribute('data-flycolor')||'') === _chatFlyColor);
     });
@@ -242,7 +246,7 @@ function sendMyChat(text, fly, flyColor, flySize, tab){
   if(!text) return;
   const mySeat = findMySeat();
   if(fly){
-    const lv = (typeof focusLevelMod().getFocusLevel === 'function') ? focusLevelMod().getFocusLevel() : 1;
+    const lv = focusLevelMod().getFocusLevel();   // 모르면 null — 색 없이 보낸다(_flyColorOk 가 문턱 아래로 본다)
     const col = _flyColorOk(flyColor, lv);
     const sz  = _flySizeOk(flySize);
     if(mySeat) showFlyText(mySeat, text, col, sz);
@@ -287,7 +291,7 @@ const CHAT_JOIN_KEY_PREFIX = 'tw_chat_join:';
 function _chatJoinKeyOf(room){ return CHAT_JOIN_KEY_PREFIX + (room || '_'); }
 function _chatJoinCut(room){
   if(!room) return null;
-  try{ return chatAccountStore.get(_chatJoinKeyOf(room)); }catch(_){ return null; }
+  return chatAccountStore.get(_chatJoinKeyOf(room));
 }
 /* 그 방 목록을 처음 받은 순간 1회 — 이미 표식이 있으면 아무것도 안 한다.
    ⚠️ 부르는 자리는 **대화 목록이 실제로 도착하는 곳**이어야 한다(방에 들어간 순간이 아니라).
@@ -306,11 +310,11 @@ function _noteChatJoin(room, list){
      ★ 새로 설치한 사람에게는 읽음 마커도 없으므로 아무 영향이 없다.
      ⚠️ ''(빈 방·옛 이용자)와 null(아직 안 들어와 봄)의 구분은 그대로 지킨다. */
   if(_loadChatReadMarker(room)){
-    try{ chatAccountStore.set(_chatJoinKeyOf(room), ''); }catch(_){}
+    chatAccountStore.set(_chatJoinKeyOf(room), '');
     return;
   }
   const last = (list||[])[(list||[]).length-1];
-  try{ chatAccountStore.set(_chatJoinKeyOf(room), _chatMsgKey(last) || ''); }catch(_){}
+  chatAccountStore.set(_chatJoinKeyOf(room), _chatMsgKey(last) || '');
 }
 /* 입장 이후만 남긴다 — 화면과 기록 저장이 **같은 목록**을 보게 하는 것이 목적이다.
    (아래 _chatVisibleRows 의 '지우기'와 달리, 이건 파일로 저장해도 안 딸려 나가야 한다) */
@@ -345,11 +349,11 @@ function _chatClearUndo(){
 }
 function _chatReadKeyOf(room){ return CHAT_READ_KEY_PREFIX + (room || '_'); }
 function _loadChatReadMarker(room){
-  try{ return chatAccountStore.get(_chatReadKeyOf(room)) || null; }catch(_){ return null; }
+  return chatAccountStore.get(_chatReadKeyOf(room)) || null;
 }
 function _saveChatReadMarker(room, key){
   if(!room || !key) return;
-  try{ chatAccountStore.set(_chatReadKeyOf(room), key); }catch(_){}
+  chatAccountStore.set(_chatReadKeyOf(room), key);
 }
 /* 🔖 읽음 표시 — «T<서버 시각>:<id>». 순서를 대화 기록과 같은 기준(ts → id, chat-history.js chatOrder)으로 잰다.
    예전엔 «마지막 메시지 id» 를 저장하고 «id > 표시» 로 셌다. 목록은 ts 순인데 push id 는 보낸 사람 PC 시계로 만들어져
@@ -435,7 +439,7 @@ function _setChatMinimized(on){
     win.classList.remove('min');
     if(_chatPreMinH) win.style.height=_chatPreMinH;
     _chatPreMinH = null; _chatMinSinceKey = null;
-    if(btn){ btn.textContent='－'; btn.title='최소화 — 입력칸만 남기기'; }
+    if(btn){ btn.textContent='－'; btn.title='최소화: 입력칸만 남기기'; }
     _setChatBadge(0);
     _renderChatLog(_chatLogCache());           // 접혀 있는 동안 쌓인 것까지 그리고 맨 아래로
     _saveChatWinPos();
@@ -525,6 +529,8 @@ function openChatWindow(){
   /* 💬 탭 — 방이 바뀌었으면 그 방에서 마지막에 보던 탭(이 PC 에 기억 · 없으면 #일반). 같은 방이면 그대로. */
   _chatTabSyncRoom(room);
   _chatSubscribeTab(room);
+  chatNotice.start();    // 📢 시크릿룸이면 공지 구독(창이 열려 있는 동안만)
+  chatFocus.start();     // 📊 #집중 탭 보는 중이면 방이 바뀐 것에 맞춰 다시(구독은 탭을 보는 동안만)
   _chatOffRefreshUI();   // 입력칸 안내문의 #탭 이름을 방 · 탭이 정해진 뒤에 다시
   const inp=document.getElementById('chatInput'); if(inp){ inp.value=''; setTimeout(()=>inp.focus(),0); }
 }
@@ -532,6 +538,8 @@ function closeChatWindow(){
   // 🔖 닫는 시점까지를 읽음 처리 — 다음에 열면 그 아래로 쌓인 메시지에 구분선이 붙는다.
   _markChatRead();
   _chatTabUnreadStop();   // 💬 다른 탭 안 읽음 구독은 창이 열려 있는 동안만
+  chatNotice.stop();      // 📢 공지 구독도 창이 열려 있는 동안만
+  chatFocus.stop();       // 📊 집중 기록 구독 해제
   /* ▁ 최소화한 채로 닫으면 다음에 열 때 입력칸만 뜬다 — "채팅창이 사라졌다"로 읽힌다.
      닫을 때 항상 원래 크기로 되돌린다(높이 복원도 여기서 같이 일어난다). */
   _setChatMinimized(false);
@@ -597,13 +605,15 @@ async function _refreshChatProfile(){
   }
 }
 
+chatFocus.onChange(() => { _chatTabsRender(); _chatOffRefreshUI(); });   // 📊 #집중 탭을 열고 닫으면 탭 줄 · 입력칸 안내문을 다시
+chatNotice.onChange(() => { _chatTabsRender(); _chatOffRefreshUI(); });   // 📢 공지 탭을 열고 닫거나 개수가 바뀌면 탭 줄 · 입력칸 안내문을 다시(공지 모듈은 채팅 모듈을 모른다)
 let _chatMyTab = 'general';
 let _chatTabRoom = null;          // _chatMyTab 이 어느 방 것인가 — 방이 바뀌면 그 방의 기억한 탭으로
 const CHAT_TAB_LS_PREFIX = 'tw.chatTab.';   // + 방 코드 → 마지막에 보던 탭 id (#일반이면 지운다)
-function _chatTabLoad(room){ try{ return (room && chatAccountStore.get(CHAT_TAB_LS_PREFIX + room)) || 'general'; }catch(_){ return 'general'; } }
+function _chatTabLoad(room){ return (room && chatAccountStore.get(CHAT_TAB_LS_PREFIX + room)) || 'general'; }
 function _chatTabSave(room, id){
   if(!room) return;
-  try{ if(id && id !== 'general') chatAccountStore.set(CHAT_TAB_LS_PREFIX + room, id); else chatAccountStore.remove(CHAT_TAB_LS_PREFIX + room); }catch(_){}
+  if(id && id !== 'general') chatAccountStore.set(CHAT_TAB_LS_PREFIX + room, id); else chatAccountStore.remove(CHAT_TAB_LS_PREFIX + room);
 }
 /* 방이 바뀌었으면 그 방에서 기억한 탭으로 — 창을 열 때 · 탭 id 를 물을 때(창을 열기 전 말풍선 · presence 도 같은 탭을 보게) */
 function _chatTabSyncRoom(room){
@@ -738,6 +748,7 @@ function _chatTabsOnMeta(){
     _chatTabUnreadStart(room);
   }
   _chatTabSig = sig;
+  if(_chatWindowIsOpen()){ chatNotice.start(); chatFocus.start(); }   // 📢 방 메타가 온 뒤에야 시크릿룸인 줄 알 수 있는 경우 · 방이 바뀐 경우
   _chatTabsRender();
 }
 /* 탭 줄 — 고정 · 스크롤바 없음. 좁아지면 이름만 줄임표, 인원 · 안 읽음 숫자는 늘 보인다(CSS). */
@@ -753,13 +764,25 @@ function _chatTabsRender(){
   const people = seats.filter(st => st && (st.isMe || st.remote)).map(st => ({ tab: st.isMe ? cur : (st.chatTabId || 'general') }));
   const cnt = ChatTabs.counts(people, _chatTabMeta());
   const host = _chatIsHost();
-  const h = tabs.map(t => {
-    if(_chatTabEdit && _chatTabEdit.mode === 'rename' && _chatTabEdit.id === t.id) return _chatTabEditHtml(t.name);
+  /* 📢 #공지 — 시크릿룸에서만 맨 앞. 채팅 탭이 아니라 «보기 상태»라 저장 · 방송 · 안 읽음이 없다(숫자는 공지 개수). */
+  const noticeOn = chatNotice.isActive();
+  const h = [];
+  if(chatNotice.available()){
+    const nn = chatNotice.count();
+    h.push('<span class="ct-tab ct-notice' + (noticeOn ? ' on' : '') + '" data-tab="notice" title="#공지: 시크릿룸 공지"><span class="ct-name">#공지</span>' + (nn ? '<span class="ct-n">' + Number(nn) + '</span>' : '') + '</span>');
+  }
+  /* 📊 #집중 — #공지 다음. 숫자 없는 보기 탭(집중 기록은 탭을 열어야 읽는다) */
+  const focusOn = chatFocus.isActive();
+  if(chatFocus.available()){
+    h.push('<span class="ct-tab ct-focus' + (focusOn ? ' on' : '') + '" data-tab="focus" title="#집중: 방 전체 집중 기록"><span class="ct-name">#집중</span></span>');
+  }
+  tabs.forEach(t => {
+    if(_chatTabEdit && _chatTabEdit.mode === 'rename' && _chatTabEdit.id === t.id){ h.push(_chatTabEditHtml(t.name)); return; }
     const unk = t.id !== cur && _chatTabUnread[t.id] === null;   // 못 불러옴 — «?» (0 이 아니다)
     const un = t.id === cur ? 0 : (_chatTabUnread[t.id] || 0);
-    return '<span class="ct-tab' + (t.id === cur ? ' on' : '') + '" data-tab="' + escHtml(t.id) + '" title="#' + escHtml(t.name) + '">' +
+    h.push('<span class="ct-tab' + ((t.id === cur && !noticeOn && !focusOn) ? ' on' : '') + '" data-tab="' + escHtml(t.id) + '" title="#' + escHtml(t.name) + '">' +
       '<span class="ct-name">#' + escHtml(t.name) + '</span><span class="ct-n">' + Number(cnt[t.id] || 0) + '</span>' +
-      (unk ? '<span class="ct-unread" title="안 읽은 수를 못 불러왔어요">?</span>' : un ? '<span class="ct-unread">' + (un >= CHAT_TAB_UNREAD_LIMIT ? CHAT_TAB_UNREAD_LIMIT + '+' : Number(un)) + '</span>' : '') + '</span>';
+      (unk ? '<span class="ct-unread" title="안 읽은 수를 못 불러왔어요">?</span>' : un ? '<span class="ct-unread">' + (un >= CHAT_TAB_UNREAD_LIMIT ? CHAT_TAB_UNREAD_LIMIT + '+' : Number(un)) + '</span>' : '') + '</span>');
   });
   if(_chatTabEdit && _chatTabEdit.mode === 'add') h.push(_chatTabEditHtml(''));
   else if(ChatTabs.canAdd(host, _chatTabMeta())) h.push('<span class="ct-add" title="채널 추가 (방장)">+</span>');
@@ -784,7 +807,7 @@ async function _chatTabEditSubmit(){
     r = await _chatTabAdd(room, c.name);
   }else r = await _chatTabRename(room, edit.id, c.name);
   _chatTabEdit = null;
-  if(!(r && r.ok)){ toast((r && r.reason) || '바꾸지 못했어요 — 네트워크를 확인해 주세요'); _chatTabsRender(); return; }
+  if(!(r && r.ok)){ toast((r && r.reason) || '바꾸지 못했어요. 네트워크를 확인해 주세요'); _chatTabsRender(); return; }
   if(edit.mode === 'add' && r.id){
     // 메타가 리스너로 오기 전이라도 바로 그 탭으로 — 캐시에 먼저 넣어 둔다
     try{ const m = window._roomMetaCache = Object.assign({}, window._roomMetaCache || {}); m.tabs = Object.assign({ [r.id]: { name: c.name, ts: Date.now() } }, m.tabs || {}); }catch(_){}   // 이미 온 값(서버 방은 meta 가 먼저 온다)이 이긴다
@@ -813,18 +836,21 @@ function _chatAsk(text, btns){
 }
 function _chatTabMenu(id){
   if(!_chatIsHost()) return;   // 참여자에게는 메뉴가 없다
+  if(id === 'notice' || id === 'focus') return;  // #공지 · #집중 은 이름을 바꾸거나 지우는 탭이 아니다(보기 상태)
   if(id === 'general'){ _chatAsk('#일반은 이름을 바꾸거나 지울 수 없어요.', [{ label:'확인' }]); return; }
   const name = _chatTabName(id);
   _chatAsk('#' + name + ' 채널을 삭제할까요?\n대화 기록도 같이 지워지고, 있던 사람은 #일반으로 옮겨져요.', [
     { label:'이름 바꾸기', run: () => { _chatTabEdit = { mode:'rename', id }; _chatTabsRender(); } },
     { label:'삭제', danger:true, run: async () => {
         const r = await _chatTabDelete(_chatRoomCode(), id);
-        if(!(r && r.ok)) toast('지우지 못했어요 — 네트워크를 확인해 주세요');
+        if(!(r && r.ok)) toast('지우지 못했어요. 네트워크를 확인해 주세요');
         else toast('🗑 #' + name + ' 채널을 지웠어요');
       } },
     { label:'취소' },
   ]);
 }
+/* #공지 · #집중 보기 상태일 때 입력칸 안내문(둘 다 아니면 빈 글 — 원래 안내문을 쓴다) */
+function _chatViewHint(){ return chatNotice.isActive() ? chatNotice.hint() : (chatFocus.isActive() ? chatFocus.hint() : ''); }
 /* 💬 채팅 탭 — 내가 있는 탭은 마지막으로 누른 탭(방마다 localStorage 에 기억).
    방 메타(탭 목록)가 아직 안 왔으면 «지워졌다» 로 보지 않고 기다린다.
    ⚠️ 방장 제한은 **화면 수준**이다(Firebase 방 — `_meta.host` 는 문자열이라 서버가 방장을 검증하지 못한다). 🛰 서버 방은 서버가 방장만 받는다. */
@@ -836,7 +862,12 @@ function _bindChatTabs(){
     const bt = e.target.closest('[data-ct]');
     if(bt){ if(bt.dataset.ct === 'ok') _chatTabEditSubmit(); else { _chatTabEdit = null; _chatTabsRender(); } return; }
     if(e.target.closest('.ct-add')){ if(_chatIsHost()){ _chatTabEdit = { mode:'add' }; _chatTabsRender(); } return; }
-    const t = e.target.closest('.ct-tab'); if(t) _chatSwitchTab(t.dataset.tab);
+    const t = e.target.closest('.ct-tab'); if(!t) return;
+    if(t.dataset.tab === 'notice'){ if(chatFocus.isActive()) chatFocus.close(); chatNotice.open(); return; }
+    if(t.dataset.tab === 'focus'){ if(chatNotice.isActive()) chatNotice.close(); chatFocus.open(); return; }
+    if(chatNotice.isActive()) chatNotice.close();   // 다른 탭을 누르면 공지 · 집중 보기에서 나온다
+    if(chatFocus.isActive()) chatFocus.close();
+    _chatSwitchTab(t.dataset.tab);
   });
   bar.addEventListener('keydown', e => {
     if(!e.target.closest('.ct-edit')) return;
@@ -886,7 +917,7 @@ function _renderChatLog(list){
     if(isNaN(d.getTime())) return '';
     return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
   };
-  let _myUid = null; try{ _myUid = myCode(); }catch(_){}
+  const _myUid = myCode();
   if(_chatHistFail) html.push('<div class="cm-row cm-hist-fail" style="text-align:center;color:#7a2718;">지난 대화를 불러오지 못했어요 <button type="button" class="lc-btn" data-hist-retry="1" style="margin-left:6px;padding:2px 8px;">다시 시도</button></div>');
   rows.forEach((m, i)=>{
     if(i===dividerAt) html.push('<div class="cm-unread-sep" id="cmUnreadSep"><span>여기까지 읽었습니다</span></div>');
@@ -902,7 +933,7 @@ function _renderChatLog(list){
   /* 🔇 잠겨 있으면 목록 끝에 안내줄 — 서버 기록이 아니라 **화면에만** 그린다.
      기록으로 남기면 껐다 켤 때마다 대화 사이에 줄이 쌓이고, 나중에 들어온 사람에게는
      이미 지난 안내가 대화처럼 보인다. 지금 상태는 토글 글자와 입력칸 안내가 이미 말한다. */
-  if(_chatOffOn()) html.push('<div class="cm-row" style="text-align:center;color:#7a2718;">— 방장이 채팅을 껐어요 —</div>');
+  if(_chatOffOn()) html.push('<div class="cm-row" style="text-align:center;color:#7a2718;">방장이 채팅을 껐어요</div>');
   box.innerHTML = html.join('');
   if(_chatHistFail){ const rb = box.querySelector('[data-hist-retry]'); if(rb) rb.onclick = _chatRetryHistory; }
   // 연 직후 첫 렌더에서는 맨 아래가 아니라 구분선이 화면 위쪽에 오도록 맞춘다(안 읽은 것부터 읽게).
@@ -934,9 +965,10 @@ function _chatChipRefresh(){
   chip.classList.toggle('on', on);
   if(!on) return;
   chip.textContent = '새 메시지 ' + _chatHeldN + ' ↓';
-  // 대화 칸 오른쪽 아래 — offset 값이라 창의 transform·화면 배율과 무관하다
-  const win = document.getElementById('chatWindow');
-  if(win) chip.style.bottom = (win.clientHeight - (box.offsetTop + box.offsetHeight) + 8) + 'px';
+  // 대화 칸 오른쪽 아래 — offset 값이라 창의 transform·화면 배율과 무관하다.
+  // ⚠️ 대화 칸은 .chat-msgbox(position:relative) 안이라 offsetTop 은 상자 기준 — 창 기준 자리는 상자의 offsetTop 으로 잰다
+  const win = document.getElementById('chatWindow'), holder = box.parentElement;
+  if(win && holder) chip.style.bottom = (win.clientHeight - (holder.offsetTop + holder.offsetHeight) + 8) + 'px';
 }
 /* 보류해 둔 list 로 그리고 맨 아래로. */
 function _chatFlushHeld(){
@@ -1078,8 +1110,8 @@ const CHAT_OUT_MAX = 1200;
 /* 서버가 줄을 거절한 까닭(chatSay error code) → 안내. 그 밖은 «전송에 실패했어요» */
 const CHAT_SAY_REFUSED = Object.freeze({
   CHAT_TOO_FAST: '⏳ 조금 천천히 보내주세요',
-  CHAT_OFF: '🔇 방장이 채팅을 껐어요 — 😊 🎲 💣 와 /80 · /150 은 쓸 수 있어요',
-  CHAT_TEXT_INVALID: '보낼 수 없는 글이에요 — 너무 길거나 비어 있어요',
+  CHAT_OFF: '🔇 방장이 채팅을 껐어요. 😊 🎲 💣 와 /80 · /150 은 쓸 수 있어요',
+  CHAT_TEXT_INVALID: '보낼 수 없는 글이에요. 너무 길거나 비어 있어요',
 });
 let _chatSameText='', _chatSameCount=0, _chatSameAt=0;
 /* 같은 이모티콘이 연달아 몇 개 붙었는가 — 사이에 글자가 하나라도 있으면 연속이 끊긴다.
@@ -1117,6 +1149,8 @@ function _chatNoteSent(text){
 // 대화창에서 메시지 전송 (Enter)
 function _sendChatWindowMsg(){
   const inp=document.getElementById('chatInput'); if(!inp) return;
+  if(chatFocus.submit()) return;   // 📊 #집중 탭이면 쓸 곳이 없다(안내만 · 친 글은 그대로)
+  if(chatNotice.submit(inp)) return;   // 📢 #공지 탭이면 채팅이 아니라 공지로 올린다(말풍선 · 기록에 안 실린다)
   let text=inp.value.trim(); if(!text) return;
   inp.value='';
   if(window._activeChannel !== 2) return;                 // 투게더룸에서만
@@ -1126,7 +1160,8 @@ function _sendChatWindowMsg(){
     const hit = _parseDanceCmdChain(text);
     if(hit){
       const def = hit.def;
-      if(isDanceUnlocked(def)){
+      const gate = unlockGate(def);
+      if(gate === 'ok'){
         // ⏳ 춤 명령 쿨다운 5초(개인) — 남발 방지. 남이 건 춤(수신)은 쿨다운과 무관하게 언제든 교체됨(댄스배틀).
         //   이어쓰기는 전송 한 번이라 쿨다운도 한 번만 먹는다.
         const nowMs = Date.now();
@@ -1137,6 +1172,7 @@ function _sendChatWindowMsg(){
         setDanceCmdCooldownAt(nowMs);
         startMyDance(def, { cmd: hit.cmd, repeat: hit.repeat });
       }
+      else if(gate === 'unknown') focusLevelMod().tellLevelUnknown();   // 레벨을 모른다 — «Lv.N 필요» 가 아니다(B-1128-2)
       else toast(lockedToast(def.reqLevel, '달성 시 사용할 수 있어요'));
       return;   // 명령은 대화 기록/전송에 싣지 않음
     }
@@ -1153,7 +1189,7 @@ function _sendChatWindowMsg(){
        `(?:de)?emoji` 로 쓰면 'deemoji' 를 찾게 되어 기본 이모티콘이 통째로 안 걸린다. */
     const bare = String(outText).replace(/\[d?emoji:[^\]]*\]/g, '').trim();
     if(bare){
-      toast('🔇 방장이 채팅을 껐어요 — 😊 🎲 💣 와 /80 · /150 은 쓸 수 있어요');
+      toast('🔇 방장이 채팅을 껐어요. 😊 🎲 💣 와 /80 · /150 은 쓸 수 있어요');
       inp.value = text;
       return;
     }
@@ -1196,7 +1232,7 @@ function _saveChatLog(){
   // 🚪 입장 이전 대화는 파일로도 안 나간다 — 화면에서 가려놓고 저장 버튼 한 번으로 다 보이면 의미가 없다.
   //    ⚠️ [지우기]로 접은 것은 그대로 저장된다(예전 동작 유지 — 그건 내가 잠시 접어둔 것뿐이다).
   const lines=_chatSinceJoin(_chatLogCache()).map(m => `${TwPersonName.shown(m.name)} : ${m.text||''}`);
-  const header=`대화 기록 — ${room}\n저장 시각: ${new Date().toLocaleString()}\n${'='.repeat(30)}\n`;
+  const header=`대화 기록 · ${room}\n저장 시각: ${new Date().toLocaleString()}\n${'='.repeat(30)}\n`;
   const blob=new Blob([header+lines.join('\n')], {type:'text/plain;charset=utf-8'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
@@ -1244,7 +1280,7 @@ function _renderEmojiPanel(){
   }
   // ＋ 새 이모티콘 등록 — 기존 등록 흐름(빈 슬롯 → 파일 → 명령어 → 저장) 그대로 재사용
   html += _emojiLoadFailed
-    ? `<button class="emoji-add-btn" data-add="1" title="내 이모티콘을 못 불러왔어요 — 눌러서 다시 시도">↻</button>`
+    ? `<button class="emoji-add-btn" data-add="1" title="내 이모티콘을 못 불러왔어요. 눌러서 다시 시도">↻</button>`
     : `<button class="emoji-add-btn" data-add="1" title="내 이모티콘 등록 (최대 ${EMOJI_SLOTS}개)">＋</button>`;
   grid.innerHTML=html;
 }
@@ -1312,12 +1348,12 @@ async function _onEmojiFilePicked(file){
       });
     }
   }catch(_){ toast('이미지를 읽지 못했어요'); return; }
-  // 저장 — 그림은 Storage(users/{내 코드}/emojis/{칸}) · 칸은 API(PUT /v2/me/emojis/{칸})
+  // 저장 — 그림은 Storage(users/{내 Storage 폴더}/emojis/{칸}) · 칸은 API(PUT /v2/me/emojis/{칸})
   const me = myCode();
   if(!(me && window.firebaseAPI && firebaseAPI.uploadEmojiImage)){ toast('서버에 연결된 뒤 등록할 수 있어요'); return; }
   toast('이모티콘 등록 중…');
   let url = null;
-  try{ url = await firebaseAPI.uploadEmojiImage(me, slot, dataUrl, isGif); }catch(_){ url = null; }
+  try{ url = await firebaseAPI.uploadEmojiImage(slot, dataUrl, isGif); }catch(_){ url = null; }
   const r = url ? await chatNet.putEmoji(slot, cmd, url) : { ok:false };
   if(r && r.ok){ _emojiCache[slot]={cmd,url,gif:isGif}; _renderEmojiPanel(); toast('이모티콘을 등록했어요'); }
   else { try{ TwErrorCodes.notify('E-CHAT-05', r && r.code); }catch(_){} }
@@ -1360,6 +1396,7 @@ return {
   FLY_COLOR_LEVEL,
   _bindChatCopy,
   _bindChatTabs,
+  _chatViewHint,
   _chatClearNow,
   _chatClearUndo,
   _chatFlyColor: ()=>_chatFlyColor,   // 읽는 함수

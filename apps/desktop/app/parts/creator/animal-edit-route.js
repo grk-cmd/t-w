@@ -13,7 +13,7 @@
 
 const DESK_STEP = 5;
 const COMMISSION_LOCK_MSG = '커미션 캐릭터는 수정할 수 없어요.';
-const NO_SLOT_MSG = '저장할 빈 자리가 없어요 — 슬롯을 하나 비우면 책상·좌석으로 갈 수 있어요';
+const NO_SLOT_MSG = '저장할 빈 자리가 없어요. 슬롯을 하나 비우면 책상·좌석으로 갈 수 있어요';
 const STAGE_STEP = { desk: 5, seat: 6 };
 
 /* 생성기를 열 때 — 'animal'(동물 생성기로) · 'desk'(책상 5단계부터) · 'paint'(1단계부터) */

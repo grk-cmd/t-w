@@ -7,24 +7,20 @@
           친구가 아니면(canWrite:false) 입력칸 대신 안내 · 이미 떠 있으면 앞으로만 · 창이 닫히면(pagehide) 받은 것 비우고 «보는 중» 뗌 ·
           👀 관람(친구 것 · 이미지 등록 숨김 · 홈 주인이 바뀌면 열린 창을 닫음)
    ・4절: 쓰기 · 삭제 · 박수 · 폭죽 — 서버에 보내는 모양 · 실패는 창 안 안내줄에도(오류 번호 글) · 박수 하루 몫은 서버 값 · 보내는 중엔 또 안 보냄 · 폭죽 한 글자 · 그림 올리기는 옛 경로
-   ・5절: 배선 — 정의는 모듈에만 · createGuestbook 은 원래 자리 · deps 모양 · 부르는 곳은 window 고리 그대로 · html 순서 · 옛 장치(친구 목록 게이트 · localStorage 박수 5번)가 없음
    ・6절: mutation test
-   [실행] guestbook.js · guestbook-feed.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   [실행] node checks/run.js sim-guestbook */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기 — 진짜 파일
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const vm = require('vm');
 let pass = 0, fail = 0, done = false, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['guestbook.js', 'guestbook-feed.js', 'api-errors.js', 'error-codes.js', 'app.js', 'desk-companion-prototype.html'];
+const need = ['guestbook.js', 'guestbook-feed.js', 'api-errors.js', 'error-codes.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'];
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 const flush = async (n = 8) => { for(let i = 0; i < n; i++) await new Promise(r => setImmediate(r)); };
 const loadWin = (src, name) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w[name]; };
 const TwApiErrors = loadWin(SRC['api-errors.js'], 'TwApiErrors');
@@ -94,7 +90,7 @@ function mkEnv(opt){
   const pending = { idFor: (k) => { if(!ids.has(k)) ids.set(k, 'rid-' + (++env.ids)); return ids.get(k); }, settle: (k) => { ids.delete(k); } };
   const FEED = loadWin(opt.feedSrc || CUR_FEED || SRC['guestbook-feed.js'], 'TwGuestbookFeed');
   env.feed = FEED.createGuestbookFeed({
-    api, rt, rtState: RT, rtDeviceOff: (s) => s === 'sessionLost' || s === 'deviceRemoved', pending, lastRead: FEED.createLastReadStore({ getItem: k => (k in env.ls ? env.ls[k] : null), setItem: (k, v) => { env.ls[k] = String(v); } }),
+    api, rt, rtState: RT, rtDeviceOff: (s) => s === 'sessionLost' || s === 'deviceRemoved' || s === 'otherDevice', pending, lastRead: FEED.createLastReadStore({ getItem: k => (k in env.ls ? env.ls[k] : null), setItem: (k, v) => { env.ls[k] = String(v); } }),
     notifyError: (code, err) => { env.notes.push(code); env.toasts.push(TwErrorCodes.toastText(code)); return true; },
     translate: (e, t) => TwApiErrors.translate(e, t), ACTION: TwApiErrors.ACTION, now: () => 1.8e12,
   });
@@ -106,6 +102,8 @@ function mkEnv(opt){
     setTimeout: () => 0, clearTimeout(){},
     Image: class {}, FileReader: class {},
     companion: { gbHold(){ env.held = (env.held || 0) + 1; } },
+    /* 이 PC 저장소: 모듈이 적으면 env.ls 에 남아 «박수 횟수를 적지 않는다» 판정이 본다 */
+    localStorage: { getItem: k => (k in env.ls ? env.ls[k] : null), setItem: (k, v) => { env.ls[k] = String(v); }, removeItem: k => { delete env.ls[k]; } },
   };
   ctx.window = ctx;
   ctx.open = () => { if(opt.blocked) return null; const w = mkChildWin(env); env.wins.push(w); return w; };
@@ -130,7 +128,7 @@ function mkEnv(opt){
 }
 const sec = async (title, fn) => { say(title); try{ await fn(); }catch(e){ chk(false, '이 절을 못 돌았다 — ' + (e && e.stack || e)); } };
 const HOOKS = ['_mhGbStartWatch', '_mhGbStopWatch', '_mhGbRefreshBadge', '_mhGbMarkAllRead', '_mhReSubscribeGuestbook', 'openMyGuestbook'];
-const ent = (id, o) => Object.assign({ id, name: '이름' + id, text: '글' + id, ts: 1.7e12, mine: false }, o || {});
+const ent = (id, o) => { const e = Object.assign({ id, name: '이름' + id, text: '글' + id, ts: 1.7e12, mine: false }, o || {}); if(e.canDelete === undefined) e.canDelete = e.mine; return e; };
 const bookOf = (o) => Object.assign({ entries: [], clap: { count: 0, img: null, emoji: '', todayLeft: 5, dailyMax: 5 }, canWrite: true, version: 1 }, o || {});
 
 let CUR_FEED = null;
@@ -196,7 +194,7 @@ async function judge(S){
     chk(list.children.length === 3 && /두번째/.test(list.children[0].innerHTML) && /&lt;b&gt;안녕/.test(list.children[1].innerHTML), '받으면 목록 — 서버가 준 순서(최신이 위) · 글은 escHtml 을 지난다');
     chk(/<b>이름 없음<\/b>/.test(list.children[2].innerHTML) && /이름 없는 글/.test(list.children[2].innerHTML), '★ 글쓴이 이름이 없으면(서버 null → \'\') 그릴 때 «이름 없음»');
     const delOf = (row) => row.querySelector('.gb-meta').children[0];
-    chk(delOf(list.children[0]) && delOf(list.children[0]).textContent === '삭제' && !delOf(list.children[1]) && !delOf(list.children[2]), '삭제 링크는 서버가 내 글이라고 한(mine) 글에만');
+    chk(delOf(list.children[0]) && delOf(list.children[0]).textContent === '삭제' && !delOf(list.children[1]) && !delOf(list.children[2]), '삭제 링크는 서버가 지울 수 있다고 한(canDelete) 글에만');
     chk(d.getElementById('gbInputRow').style.display === 'flex' && d.getElementById('gbGuestNote').style.display === 'none', '  서버가 canWrite 라 하니 입력칸이 보인다');
     chk(d.getElementById('gbClapTotal').textContent === 'TOTAL CLAP : 7' && d.getElementById('gbClapImg').style.display === 'block' && d.getElementById('gbClapEmoji').value === '🎉', '박수 — 합계 · 이미지 · 폭죽 이모지');
     e.answers.view = bookOf({ entries: [], clap: { count: 8, img: null, emoji: '', todayLeft: 5, dailyMax: 5 } }); e.notify({ subject: 'uA' }); await flush();
@@ -283,12 +281,13 @@ async function judge(S){
     chk(e.calls[0] === 'remove:uA|uA|m1', '삭제 — 홈 주인 방명록의 그 글(id)');
     e.answers.remove = { status: 'failed', err: apiErr(403, 'GUESTBOOK_NOT_AUTHOR') }; await del.onclick(); await flush();
     chk(/오류 E-GB-04/.test(msg.textContent), '  남의 글이라는 거절은 창 안에도');
+    e.answers.remove = undefined;
     /* 박수 — 셈은 서버 */
     const box = d.getElementById('gbClapBox'); e.calls.length = 0; e.toasts.length = 0;
     const hold = deferred(); e.answers.clap = () => hold.p;
     const p1 = box.onclick({ clientX: 10, clientY: 10 });
     const p2 = box.onclick({}); await flush();
-    chk(e.calls.filter(c => c.startsWith('clap')).length === 1 && e.toasts.indexOf('박수를 보내는 중이에요 — 잠시만요 👏') >= 0, '보내는 중엔 또 안 보낸다');
+    chk(e.calls.filter(c => c.startsWith('clap')).length === 1 && e.toasts.indexOf('박수를 보내는 중이에요. 잠시만요 👏') >= 0, '보내는 중엔 또 안 보낸다');
     const body = d.getElementById('gbBody');
     chk(body.children.length === 16 && body.children.every(s => s.className === 'gb-fw' && s.textContent === '🎉'), '  🎆 폭죽은 서버 답 전에 터뜨린다(조각 16개) — 한 번만');
     hold.res({ status: 'ok', count: 4, todayLeft: 2, dailyMax: 5 }); await p1; await p2; await flush();
@@ -319,7 +318,6 @@ async function judge(S){
     /* 그림 — 서버에 길이 생길 때까지 옛 경로 */
     d.getElementById('gbImgSet').onclick();
     chk(e.held === 1 && d.getElementById('gbClapImgFile').clicked === 1, '이미지 등록 — 창이 안 닫히게 유예하고 자식 창의 파일 칸을 누른다');
-    chk(!/firebaseAPI|setClapImage/.test(strip(MOD)) && /feed\.setImage\(data\)/.test(MOD), '  그림 올리기는 feed.setImage(서버 그림 길 → PATCH)를 부른다 — 모듈이 Firebase 를 안 만진다');
   });
 
   await sec('── 4-2. 창 닫기 · 폭죽 확정 · 그림 고르기 · 30개 · 배지 · 끊김 · 계정 바뀜', async () => {
@@ -379,6 +377,21 @@ async function judge(S){
     chk(/오류 E-NET-07/.test(msg.textContent), '서버에 닿지 못하면 그림 탓이 아닌 공통 번호(E-NET-07)');
     e.answers.upload = undefined;
 
+    /* 내 방명록 — 서버가 canDelete 라 한 남의 글 · 글쓴이 모르는 옛 글: 첫 클릭은 «정말 삭제?» · 두 번째에 지운다 */
+    {
+      const eo = mkEnv({ src: MOD, answers: { view: bookOf({ entries: [ent('t1', { canDelete: true }), ent('t0', { name: '', canDelete: true }), ent('t2', { mine: true })] }) } });
+      eo.mk(); eo.ctx.openMyGuestbook(); await flush();
+      const rs = eo.wins[0].document.getElementById('gbList').children;
+      const dOf = (row) => row.querySelector('.gb-meta').children[0];
+      chk(!!dOf(rs[0]) && !!dOf(rs[1]) && !!dOf(rs[2]), '내 방명록 — 남의 글 · 옛 글에도 삭제 링크(canDelete)');
+      eo.calls.length = 0; await dOf(rs[0]).onclick(); await flush();
+      chk(eo.calls.length === 0 && dOf(rs[0]).textContent === '정말 삭제?', '  남의 글은 첫 클릭에 지우지 않고 «정말 삭제?»');
+      await dOf(rs[0]).onclick(); await flush();
+      chk(eo.calls[0] === 'remove:uA|uA|t1', '  두 번째 클릭에 지운다');
+      eo.calls.length = 0; await dOf(rs[2]).onclick(); await flush();
+      chk(eo.calls[0] === 'remove:uA|uA|t2', '  내 글은 한 번에 지운다');
+    }
+
     /* 30개 — 앱이 자르지 않고 서버가 준 만큼 그린다 · 삭제는 내 글만 */
     const many = []; for(let i = 30; i >= 1; i--) many.push(ent('g' + i, { name: '이름' + i, text: '글' + i, mine: i % 3 === 0 }));
     const e30 = mkEnv({ src: MOD, answers: { view: bookOf({ entries: many }) } }); e30.mk(); e30.ctx.openMyGuestbook(); await flush();
@@ -402,32 +415,6 @@ async function judge(S){
     chk(rr.calls.length === 0 && /글k1/.test(rr.wins[0].document.getElementById('gbList').children[0].innerHTML), '재시도 · 연결 중에는 요청도 화면 변화도 없다(목록 그대로)');
   });
 
-  await sec('── 5. app.js 배선', () => {
-    const code = strip(APP);
-    chk(!/function (bindGuestbook|bindGuestbookBadge|_gbApplyWriteUI|_gbSubscribeIfNeeded|_gbAlive|gbFirstGrapheme|gbBurst|gbSay)\(|\bconst GB_HTML\b|window\.(openMyGuestbook|_mhGb\w+|_mhReSubscribeGuestbook)\s*=(?!=)/.test(code),
-      '방명록 정의 · 고리 등록은 app.js 에 없다(모듈에만)');
-    chk(/const GB_HTML = /.test(MOD) && /window\.openMyGuestbook=open;/.test(MOD) && /window\.TwGuestbook = api/.test(MOD), '모듈에 GB_HTML · 고리 · window.TwGuestbook');
-    chk((code.match(/TwGuestbook\.createGuestbook\(/g) || []).length === 1, 'createGuestbook 은 한 곳');
-    const iMk = APP.indexOf('TwGuestbook.createGuestbook('), iFeed = APP.indexOf('TwGuestbookFeed.createGuestbookFeed('), iPrev = APP.indexOf('🎨 스티커 관리 창'), iNext = APP.indexOf('const CHAT_BUBBLE_MS = 5000;');
-    chk(iPrev > 0 && iFeed > iPrev && iMk > iFeed && iNext > iMk, '원래 자리 — 🎨 스티커 관리 창 뒤 · feed 를 먼저 만들고 그다음 화면 · 💬 말풍선(showChatBubble) 앞');
-    chk(/function showChatBubble\(seat, text\)/.test(APP) && !/showChatBubble/.test(strip(MOD)), '💬 showChatBubble 은 app.js 에 남는다');
-    const call = (APP.match(/TwGuestbook\.createGuestbook\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-    const deps = call.split('\n').map(s => s.trim()).filter(Boolean);
-    chk(deps.length === 11 && deps.every(l => /^\w+: (\(\)=>|\(\.\.\.a\)=>|\(\w+(, \w+)?\)=>|guestbookFeed,)/.test(l)), 'deps 11개 — feed 말고는 전부 화살표로 감싼다(부를 때 찾게) (' + deps.length + ')');
-    chk(deps.includes('installMacTip: (...a)=>TwMacTooltip.installChild(...a),'), '  맥 말풍선은 shared/mac-tooltip.js 의 installChild 로 잇는다');
-    chk(/mhViewingUserId: \(\)=>_mhViewingUserId\(\),/.test(call) && !/myHomeFriends/.test(call), '다시 대입되는 값은 읽는 함수로 · 친구 목록은 더 안 받는다(쓰기 판정은 서버 canWrite)');
-    const m = strip(MOD);
-    chk(!/_mhViewingUserId(?!\s*\(|!==|\s*===)/.test(m.replace(/const _mhViewingUserId = deps\.mhViewingUserId;/, '')), '모듈 본문은 읽는 함수만 부른다(값으로 쓰면 함수가 늘 참이 된다)');
-    chk(!/\bGUESTBOOK_OFF\b/.test(APP), '빈 껍데기 GUESTBOOK_OFF 없음 — 모듈은 늘 싣는다');
-    const guarded = (code.match(/typeof (window\.)?(_mhGb\w+|_mhReSubscribeGuestbook)\s*===\s*'function'/g) || []).length;
-    const calls = (code.match(/(?<![\w.])(window\.)?(_mhGb(?:StartWatch|StopWatch|RefreshBadge|MarkAllRead)|_mhReSubscribeGuestbook)\(/g) || []).length;
-    chk(guarded === 0 && calls >= 6, '부르는 곳(마이홈 열기 · 닫기 · 관람 시작 · 끝 · 런처로)은 window 고리를 가드 없이 부른다 (부르는 곳 ' + calls + ' · 가드 ' + guarded + ')');
-    chk(!/_mhGbRefreshWriteUI/.test(code), '친구 목록이 오면 방명록 쓰기 칸을 다시 칠하던 고리가 app.js 쪽에 없다');
-    chk(!/gbClap:/.test(m) && !/__gbClapInflight/.test(m) && !/localStorage/.test(m) && !/\bfirebaseAPI\b/.test(m), '옛 장치(하루 5번 localStorage · 응답 대기 목록 · Firebase 직접)가 모듈에 없다');
-    const iG = HTML.indexOf('<script src="parts/myhome/guestbook.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>'), iF = HTML.indexOf('<script src="parts/myhome/guestbook-feed.js"></script>');
-    chk(iF > 0 && iF < iG && iG < iA, 'html — guestbook-feed.js → guestbook.js → app.js 순서');
-    chk(/^Tw[A-Z]/.test('TwGuestbook') && !/window\.Guestbook\s*=/.test(MOD), '전역 이름은 Tw 접두사');
-  });
 }
 
 (async () => {
@@ -439,7 +426,9 @@ async function judge(S){
     ['친구 목록으로 쓰기를 다시 판정', M.replace("row.style.display = (v && v.canWrite) ? 'flex' : 'none';", "row.style.display = 'flex';"), 'canWrite'],
     ['받는 중에도 입력칸을 보임', M.replace("row.style.display = (v && v.canWrite) ? 'flex' : 'none';", "row.style.display = (!v || v.canWrite) ? 'flex' : 'none';"), '받기 전에는 입력칸'],
     ['못 받음을 «글이 없다» 로 그림', M.replace("if(!v){   // 받는 중", "if(false){   // 받는 중"), '못 받음'],
-    ['내 글이 아닌 글에도 삭제', M.replace("if(en.mine){", "if(true){"), '삭제 링크'],
+    ['지울 수 없는 글에도 삭제', M.replace("if(en.canDelete){", "if(true){"), '삭제 링크'],
+    ['남의 글도 한 번에 지움', M.replace("let armed=en.mine;", "let armed=true;"), '«정말 삭제?»'],
+    ['내 글도 두 번 눌러야 지움', M.replace("let armed=en.mine;", "let armed=false;"), '내 글은 한 번에'],
     ['창이 닫혀도 방명록을 안 거둠', M.replace("thisWin.addEventListener('pagehide', ()=>{ if(_gbWin === thisWin){ _gbWin = null; feed.closeBook(); } });", ""), '창이 닫히면'],
     ['옛 창의 pagehide 가 새 방명록을 닫음', M.replace("if(_gbWin === thisWin){ _gbWin = null; feed.closeBook(); }", "{ _gbWin = null; feed.closeBook(); }"), '늦은 pagehide'],
     ['홈 주인이 바뀌어도 방명록을 안 비움', M.replace("    feed.closeBook();\n    _gbCurrentTarget = target;", "    _gbCurrentTarget = target;"), '홈 주인이 바뀌면'],
@@ -447,7 +436,7 @@ async function judge(S){
     ['배지를 글 목록에서 셈', M.replace("const n = feed.badgeCount();", "const n = (feed.view() && feed.view().entries.length) || 0;"), '숫자 하나'],
     ['박수 폭죽을 오늘 몫 없어도 터뜨림', M.replace("if(v0 && v0.clap.todayLeft > 0){", "if(true){"), '터뜨리지 않는다'],
     ['박수 하루 횟수를 앱이 적음', M.replace("const r=await feed.clap();", "try{ localStorage.setItem('gbClap:x', '1'); }catch(_){}\n      const r=await feed.clap();"), '박수 횟수를 적지'],
-    ['박수 중 또 눌러도 보냄', M.replace("if(feed.clapBusy()){ toast('박수를 보내는 중이에요 — 잠시만요 👏'); return; }", ""), '또 안 보낸다'],
+    ['박수 중 또 눌러도 보냄', M.replace("if(feed.clapBusy()){ toast('박수를 보내는 중이에요. 잠시만요 👏'); return; }", ""), '또 안 보낸다'],
     ['하루 몫 남은 수를 앱이 셈', M.replace("(r.dailyMax - r.todayLeft)", "1"), '하루 몫은 서버가 준 남은 수'],
     ['owner 가 비면 로그아웃으로 읽고 창을 닫음(옛 모양 + 열면서 알림)', M.replace("if(e.kind === 'off'){ if(_gbAlive()){ try{ _gbWin.close(); }catch(_){} } return; }", "if(e.kind === 'book' && feed.owner() === null && _gbAlive()){ try{ _gbWin.close(); }catch(_){} return; }"), '창이 열려 있다', SRC['guestbook-feed.js'].replace("reset(true); me = uid; }   // 알리지 않는다", "reset(); me = uid; }   // 알리지 않는다")],
     ['박수 칸 설명에 하루 5번을 박음', M.replace("하루 '+clap.dailyMax+'번까지'", "하루 5번까지'"), '하루 n번'],

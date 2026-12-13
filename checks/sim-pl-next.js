@@ -1,5 +1,5 @@
 /* sim-pl-next.js — ⏭ 플레이리스트 '다음 곡' 규약 검사
-   실행:  node sim-pl-next.js   (app.js · desk-companion-prototype.html 과 같은 폴더에서)
+   실행:  node checks/run.js sim-pl-next
 
    ★ 왜 이 검사가 있는가 — 다음 곡으로 가는 길이 **둘**이 되었다.
      ① 자동 진행(_plNext) — 곡이 끝나면 main 이 신호를 보낸다
@@ -15,6 +15,9 @@
      _plSkipNext 안에서 0 으로 지우면 못 트는 곡만 있는 목록에서 **무한 루프**가 된다.
      그래서 지우는 것은 사람이 누른 경로(버튼 핸들러)뿐이다.
 
+   ★ (§1 소스 대조 걷음) 버튼 자리 · 클래스 · aria 글자 대조는 걷었다. ⏭ 버튼이 실패 수를 지우는지 · 멈추면 꺼지는지는
+     sim-playlist.js 4절이 버튼을 눌러 본다. 여기는 두 함수를 나란히 돌리는 §2 만 남는다.
+
    ⚠ 실제 재생은 여기서 못 본다(유튜브 자식창은 main.js 쪽이다). 여기서 지키는 것은 분기 규약뿐이다. */
 'use strict';
 const fs = require('fs');
@@ -24,7 +27,6 @@ const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f]) if (f
 const PL = read('playlist.js');
 if (!PL) { console.log('  ? 원본 못 찾음 — playlist.js'); process.exit(2); }
 const SRC  = fs.readFileSync('app.js', 'utf8') + '\n' + PL;
-const HTML = fs.readFileSync('desk-companion-prototype.html', 'utf8');
 const say = console.log;
 let fail = 0;
 const chk = (c, m) => { say((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fail++; };
@@ -43,41 +45,7 @@ function cut(name){
 say('=== ⏭ 플레이리스트 다음 곡 규약 검사 ===');
 say('');
 
-/* ── §1. 소스 대조 ───────────────────────────────────────────────── */
-say('· §1 소스 대조 — 버튼이 붙었고, 두 길이 한 곳만 다른가');
-
-chk(/id="myPlNext"/.test(HTML), '⏭ 버튼이 HTML 에 있다');
-{
-  const bar = HTML.slice(HTML.indexOf('<div id="myPlBar">'), HTML.indexOf('</div>', HTML.indexOf('<div id="myPlBar">')) + 6);
-  const iStop = bar.indexOf('myPlStop'), iNext = bar.indexOf('myPlNext'), iLoop = bar.indexOf('myPlLoop');
-  chk(iStop > -1 && iNext > iStop && iLoop > iNext,
-      '★ 자리가 ■ 정지 **다음**, 🔁 반복 **앞**이다 (제보의 그 자리)');
-  chk(/id="myPlNext"[^>]*class="plBtn"|class="plBtn"[^>]*id="myPlNext"/.test(bar),
-      '공용 버튼 클래스(plBtn)를 쓴다 — 혼자 다르게 보이지 않는다');
-  chk(/id="myPlNext"[^>]*aria-label/.test(bar), 'aria-label 이 있다 (아이콘만 있는 버튼)');
-}
-
 const auto = cut('_plNext'), manual = cut('_plSkipNext');
-chk(/PL_KIND_ONE/.test(auto),  '★ 자동 진행은 한 곡 반복을 **본다**');
-chk(!/PL_KIND_ONE/.test(manual),
-    '★ 사람이 누른 길은 한 곡 반복을 **안 본다** — 같은 곡이 다시 시작하지 않는다');
-chk(/_plSkipNext\s*\(/.test(auto),
-    '★ 자동 진행이 그 다음은 사람 쪽과 **같은 함수**를 지난다 — 규칙이 두 벌이 되지 않는다');
-
-// 갈라지면 안 되는 것들 — 둘이 같은 판단을 해야 한다
-chk(/PL_KIND_SHUF/.test(manual), '셔플은 양쪽 다 같은 가방(_plShufPick)에서 뽑는다');
-chk(/if\(!_plOn\)\{[\s\S]{0,80}_plStop\(\)/.test(manual),
-    "★ 반복이 꺼져 있으면 마지막 곡에서 멈춘다 — 손으로 눌러도 '처음으로' 예외를 만들지 않았다");
-
-// 실패 카운터를 지우는 자리 — 사람이 누른 쪽 하나뿐이어야 한다
-chk(!/_plErrStreak\s*=/.test(manual),
-    '★ _plSkipNext 안에서는 실패 카운터를 지우지 않는다 — 지우면 무한 루프가 된다');
-chk(/bind\('myPlNext'[\s\S]{0,120}_plErrStreak\s*=\s*0[\s\S]{0,60}_plSkipNext\(\)/.test(SRC),
-    '★ 대신 버튼 핸들러가 지운다 — 손으로 넘긴 뒤 남은 정상 곡에서 멈추지 않는다');
-
-// 활성 조건 — ■ 와 같아야 한다(넘길 '지금 곡'이 있어야 뜻이 있다)
-chk(/\['myPlNext',\s*_plNow >= 0\]/.test(SRC),
-    "★ 재생 중일 때만 눌린다 — ■ 정지와 같은 조건");
 
 say('');
 
@@ -136,12 +104,7 @@ chk(run({items:items3, now:1, on:true, kind:1, via:'_plSkipNext'}) === 'play:2',
 /* (ㄹ-2) 🆕 _plPlayNow 여야 한다 — 이름만 바뀐 게 아니라 **규약이다.**
    ★ 다른 프리셋을 열어 둔 채 한 곡 반복이 돌면, _plPlayFrom 은 '그 목록의 같은 번호',
      즉 엉뚱한 곡을 연다. 보고 있는 목록 기준으로 여는 _plPlayNow 여야 한다.
-     이 sim 이 죽어 있는 동안 app.js 에서 바뀐 것이라, 되돌아가도 아무도 모를 자리다. */
-chk(/_plPlayNow\s*\(/.test(auto) && !/_plPlayFrom\s*\(/.test(auto),
-    '★ 자동 진행의 한 곡 반복이 _plPlayNow 를 쓴다 (_plPlayFrom 이면 다른 프리셋의 같은 번호가 열린다)');
-chk(/_plPlayNow\s*\(/.test(manual) && !/_plPlayFrom\s*\(/.test(manual),
-    '★ ⏭ 쪽도 _plPlayNow 를 쓴다');
-
+     위 run() 의 가짜 환경에는 _plPlayNow 만 있다. _plPlayFrom 으로 되돌아가면 부르는 순간 던져 빨강이 된다. */
 /* (ㄹ-3) 🆕 프리셋 갈아타기는 **_plSkipNext 첫 줄**에서만 일어난다.
    ★ 지금 곡은 이미 끝났고 여기서부터가 '다음 곡'이라, 새 프리셋이 효력을 갖는 유일한 자리다.
      true 를 돌려주면 그 자리에서 끝나야 한다 — 이어서 다음 칸까지 열면 프리셋을 갈아탄 뒤

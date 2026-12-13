@@ -6,7 +6,7 @@
    ・4절: 붙이기 — head 본을 따라 움직인다 · 같은 쪽 콜백 두 번이면 하나만 · 늦게 온 콜백은 버린다 · 크기 측정 제외 표식
           · 움직이는 중에 달아도 바인드 기준 · readAdj 역함수
    ・5절: 대칭 그리기 — mirrorUv 를 실제 귀 GLB 다섯 종으로(정점 짝 · 거울 자리) · 종류가 다르면 null · 그림칸
-   ・6절: 배선 — html 로드 순서 · animal.js 가 귀 파서를 내준다
+   ・6절: 배선: animal.js 가 귀 파서(window.parseAnimalEar)를 내준다(빠지면 사람 귀가 조용히 안 붙는다) · html 로드 순서는 smoke.js 가 html 차례대로 싣고 app.js 를 돌려 본다
    [실행] human-ear.js · animal.js · base-glb.js · animal-glb.js · ears-glb.js · desk-companion-prototype.html 이 있는 폴더에서.
      three 는 vendor/three/three.min.js 를 쓴다. */
 'use strict';
@@ -15,7 +15,7 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['human-ear.js', 'animal.js', 'base-glb.js', 'animal-glb.js', 'ears-glb.js', 'desk-companion-prototype.html'];
+const need = ['human-ear.js', 'animal.js', 'base-glb.js', 'animal-glb.js', 'ears-glb.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const threePath = ['vendor/three/three.min.js', 'three.min.js'].find(p => fs.existsSync(p));
@@ -230,10 +230,9 @@ const wP = HE.findWrap(r1, 'L');
 chk(wP && Array.isArray(wP.userData.picMeshes) && wP.userData.picMeshes.length === 1 && wP.userData.picMeshes[0].isMesh, '붙은 귀에 그림칸(picMeshes) — 꾸미기 그리기가 파츠와 같은 배관을 탄다');
 
 say('── 6. 배선');
-const HTML = SRC['desk-companion-prototype.html'];
-const iH = HTML.indexOf('<script src="parts/character/human-ear.js">'), iApp = HTML.indexOf('<script src="parts/app.js">');
-chk(iH > 0 && iH < iApp, 'html — human-ear.js 가 app.js 보다 먼저');
-chk(/\nwindow\.parseAnimalEar=_parseEar;/.test(A), 'animal.js 가 귀 파서(parseAnimalEar)를 내준다 — 파싱 캐시 공유');
+const exportsParser = (a) => /\nwindow\.parseAnimalEar=_parseEar;/.test(a);
+chk(exportsParser(A), '★ animal.js 가 귀 파서(parseAnimalEar)를 내준다: 파싱 캐시 공유');
+chk(!exportsParser(A.replace('\nwindow.parseAnimalEar=_parseEar;', '\n')), '  mutation test: 내주는 줄을 빼면 빨강');
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

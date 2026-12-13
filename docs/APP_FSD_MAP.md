@@ -82,7 +82,7 @@ shared 는 머리를 달기 전 0.7% 였다 — 공용 도구가 따로 구역 �
   ```
   올려야만 할 때는 `--allow-increase`, 새 구역 머리가 꼭 필요하면(이름만 바꾼 경우 포함) `--allow-new-section` — 왜 이 파일이어야 하는지 PR 본문에 적는다.
   섞인 구역에 **머리만 새로 다는** PR 은 머리 줄만큼 줄 수가 늘어 둘 다 쓴다(`--write-baseline --allow-new-section --allow-increase` — 상한이 머리 줄 수만큼만 오른다).
-- 기준선 파일 `checks/app-size-baseline.json` 은 검사 파일이 아니라 `CHECKS.md` §3 해시 대상이 아니다(`ui-tokens-baseline.json` 과 같은 방식). 바뀌면 PR diff 로 본다.
+- 기준선 파일 `checks/app-size-baseline.json` 은 `ui-tokens-baseline.json` 과 같은 방식이다. 바뀌면 PR diff 로 본다.
 
 ### 줄 수 말고 «조립만» — `checks/sim-app-wiring.js`
 
@@ -109,7 +109,7 @@ app.js 에서 모듈로 옮기는 PR(제목에 «app.js 분리» · «동작 무
 (`creator-flat-view.js` · `wd-ear.js` 가 본보기). 옮긴 모듈에는 `sim-<이름>.js` 를 붙여 node 로 실행해 본다.
 
 ⚠️ 옮길 때 같이 볼 것
-- **app.js 글을 읽는 검사**가 많다(`fs.readFileSync('app.js')` 로 함수 몸통을 찾는 sim). 옮긴 함수를 찾는 검사는 새 파일을 읽게 고친다 — 아래 «먼저 볼 검사». 고치면 `CHECKS.md` §3 해시 · 개정 번호도 같은 커밋에.
+- **app.js 글을 읽는 검사**가 많다(`fs.readFileSync('app.js')` 로 함수 몸통을 찾는 sim). 옮긴 함수를 찾는 검사는 새 파일을 읽게 고친다 — 아래 «먼저 볼 검사».
 - 맨 앞 칸에서 **부팅 때 바로 도는 줄**(구독 시작 · 이벤트 연결)은 실행 순서가 바뀐다. `createXxx` 는 app.js 의 원래 자리에서 부른다.
 - 구역 밖에서 쓰는 이름(«밖에서 쓰는 이름»)은 `const xxx = Xxx.createXxx(…)` 의 반환값으로 내놓고 부르는 쪽을 `xxx.이름` 으로 바꾼다.
 - 한 PR 에 여러 구역(1,000 ~ 2,000줄 · «옮기기 규약» 절). 옮긴 뒤 `npm run check` 의 `sim-app-size` 톱니가 빨개지면 상한을 내린다.

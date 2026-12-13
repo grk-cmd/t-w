@@ -7,7 +7,7 @@
    ・2절: advApplyFolderHide — 내 집은 내 설정, 남의 집은 **그 집 주인** 설정. ✔ 표시는 내 설정만.
    ・3절: 서버 기록 — 상태 주인이 통째 PUT(sim-myhome-store) · 여기서는 옛 경로가 없고 부르는 자리만 본다.
    ・4절: iconSrc 걸러내기 — 바깥 주소 · 상위 폴더 · 스크립트는 받지 않는다.
-   [실행] myhome-desktop.js · firebase-database-rules.json 이 있는 폴더에서. */
+   [실행] myhome-desktop.js 가 있는 폴더에서. */
 'use strict';
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
 const fs = require('fs');

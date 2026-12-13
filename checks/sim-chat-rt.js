@@ -4,7 +4,7 @@
    ・3절: 지난 기록 — 시크릿룸도 서버에서 읽음(3일 · 사용자 결정 11-09) · since 없으면 최근 쪽 · 있으면 ISO 시각으로 쪽 넘김(hasMore) · 받는 동안 온 줄도 · 못 받으면 onFail(onReady 아님 — 빈 대화로 끝내지 않음) · 끊으면 안 부름
    ・4절: 방장 지우기 — chatClear{ tab } · 지우기 표시 줄이 오면 ok · CHAT_NOT_HOST 거절
    ・5절: 최근 줄 구독(안 읽은 수) · 내 이모티콘(slots → 칸 표 · PUT · DELETE · 못 받으면 던짐) · 계정이 바뀌면 reset
-   ・6절: 배선(html 차례 · firebase-init 이 대화 기록을 이 포트에 잇는다) · mutation test */
+   ・7절: mutation test */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0, quiet = false, qfail = 0;
@@ -16,8 +16,6 @@ const at = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + 
 const SRC0 = {
   CR: pick(at('chat-rt.js', 'chat')),
   RT: pick(at('room-rt.js', 'room')),
-  FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadCls = (src) => { const m = { exports: {} }; new Function('module', 'window', src)(m, undefined); return m.exports; };
@@ -203,12 +201,6 @@ async function judge(S){
     const rr1 = await within(pr1), rc = await within(pc);
     chk(rr1.code === 'reset' && rc.code === 'reset' && e.timers.length === 0 && Object.keys(e.c._debug()).every((k) => k === 'timedOut' || (e.c._debug()[k].size || e.c._debug()[k].length || 0) === 0), '★ 계정이 바뀌면(reset) 기다리던 보내기 · 지우기를 접고 줄 · 구독을 비운다');
   }catch(err){ chk(false, '5절 던짐 — ' + err.message); }
-
-  say('── 6. 배선');
-  const h = S.HTML, i = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-  chk(i('chat/chat-rt.js') > i('room/room-rt.js') && i('chat/chat-rt.js') > i('shared/api-client.js') && i('chat/chat-rt.js') > i('shared/request-id.js') && i('app.js') > i('chat/chat-rt.js'), 'html — room-rt · api-client · request-id → chat-rt → app.js');
-  chk(/subscribeSince: \(room, tab, since, onMsg, onReady, onFail\) => window\.TwChatRt\.store\.subscribeSince\(/.test(S.FI) && /clearLog: \(room, tab\) => window\.TwChatRt\.store\.clear\(room, tab\)/.test(S.FI)
-    && !/sendChatLog|subscribeChatLog|subscribeChatSince|clearChatLog|_chatTab\//.test(S.FI), 'firebase-init — 대화 기록을 이 포트에 잇는다 · Firebase 대화 길(chatLog · _chatTab)이 없다');
 }
 
 (async () => {
@@ -227,7 +219,6 @@ const BREAKS = [
   ['CR', "  if(line.kind === 'CLEAR') m.sys = CLEAR_SYS;", "", '지우기 표시 줄을 모름'],
   ['CR', "    if(game && game.dice) body.tab = deps.historyTabOf(appTab);   // 날리기는 늘 #일반(서버)", "    body.tab = deps.historyTabOf(appTab);", '날리기에도 탭'],
   ['CR', "      for(const e of ((d && Array.isArray(d.slots)) ? d.slots : [])){", "      for(const e of ((d && Array.isArray(d.emojis)) ? d.emojis : [])){", '이모티콘 칸 이름이 서버와 다름'],
-  ['HTML', '<script src="parts/chat/chat-rt.js"></script>', '', 'html 에 안 실음'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

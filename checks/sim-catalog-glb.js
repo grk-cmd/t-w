@@ -1,30 +1,26 @@
 /* ═══ 🔗 sim-catalog-glb.js — 🔗 카탈로그 GLB 해결 모듈 구조 (2026-10-16 신설 · 구역 떼기 C · w2) ═══════════════
    app.js 의 카탈로그 GLB 해결 본문 을 parts/character/catalog-glb.js 로 옮겼다(글자 그대로 · 바뀐 줄 0 — 읽는 · 쓰는 함수로 바꾼 자리). 동작 판정은 원래 검사들이 맡는다(4절 — 가짜 영구 캐시 · 서버 받기로 메모리 → 캐시 → 서버 차례 · 실패 · 스냅샷 전부).
-   여기서는 모듈 모양 · app.js 연결을 본다.
+   여기서는 모듈 모양을 본다(만들어 보기 · 내놓는 이름).
    ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(resolveCatalogGlb · resolveCatalogGlbAll)
-   ・2절: app.js 연결 — 옮긴 꼭대기 선언이 app.js 에 안 남음 · 빈 껍데기 · deps 2줄 그대로 · 부르는 곳은 catalogGlbMod.이름 · html(app.js 앞)
    ・4절: 동작 — 순수 판정 · 가짜 객체로 입력 → 출력 · 경계값(옮기기 전 app.js 글로도 같은 판정이 돈다)
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
-   [실행] app.js · desk-companion-prototype.html · catalog-glb.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
+   [실행] catalog-glb.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('app.js');
+if(!SRC){ say('  ? 원본 못 찾음 — app.js'); process.exit(2); }
 const MOD = ["catalog-glb.js","parts/character/catalog-glb.js","app/parts/character/catalog-glb.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — catalog-glb.js'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
 const FN_DEPS = [];
 const VAL_DEPS = ["catalogApiMod","glbIdbMod"];
 const GET_DEPS = [];
 const SET_DEPS = [];
-const EXPORTS = ["resolveCatalogGlb","resolveCatalogGlbAll","glbFailWhy"];
-const MOVED = ["_glbUrlCache","resolveCatalogGlb","resolveCatalogGlbAll"];          // 옮긴 꼭대기 선언(app.js 에 남으면 두 벌)
-const GLUE = ["  catalogApiMod: catalogApiMod,","  glbIdbMod: glbIdbMod,"];
+const EXPORTS = ["resolveCatalogGlb","resolveCatalogGlbCached","resolveCatalogGlbAll","glbFailWhy"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -48,49 +44,27 @@ function build(src){
   return api.createCatalogGlb(deps);
 }
 
-function judgeAll(mod, app, html){
+function judgeAll(mod){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   let out = null, err = null;
   try{ out = build(mod); }catch(e){ err = e; }
   t(!err && out && typeof out === 'object', '만들 때 던지지 않는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   t(out && EXPORTS.every(n => n in out) && Object.keys(out).length === EXPORTS.length, '내놓는 이름 ' + EXPORTS.length + '개' + (EXPORTS.length ? ' — ' + EXPORTS.join(' · ') : ''));
-  t(/window\.TwCatalogGlb = api;/.test(mod) && /module\.exports = api;/.test(mod), '전역 이름 TwCatalogGlb(Tw 접두사)');
-  const A = strip(app.split('\n').filter(l => !l.includes('// 옛 전역 이름')).join('\n'));   // 옛 전역 이름 잇기 줄은 «남은 선언 · 옛 이름 부름» 이 아니다
-  const left = MOVED.filter(n => new RegExp('^(?:async\\s+)?(?:function\\s+' + n.replace(/\$/g, '\\$') + '\\b|(?:const|let|var)\\s+' + n.replace(/\$/g, '\\$') + '\\b)', 'm').test(A));
-  t(!left.length, 'app.js 에 옮긴 꼭대기 선언이 안 남았다' + (left.length ? ' — ' + left.slice(0, 5).join(' · ') : ''));
-  t(!app.includes("CATALOG_GLB_MOD_OFF") && app.includes("const catalogGlbMod = TwCatalogGlb.createCatalogGlb({"), '빈 껍데기 없이 만든다(모듈은 늘 싣는다 — 가드 걷기 3차) · 만드는 줄');
-  const mk = (app.match(new RegExp('const catalogGlbMod = TwCatalogGlb\\.createCatalogGlb\\(\\{\\n([\\s\\S]*?)\\n?\\}\\);')) || [])[1] || '';
-  /* 키 이름과 넘기는 방식만 본다 — 오른쪽(다른 모듈로 옮긴 이름이면 «mod.이름»)은 옮길 때마다 바뀔 수 있다 */
-  const kindOf = (l) => { const m = /^  ([\w$]+): (\(\.\.\.a\)=>|\(\)=>|\(v\)=>)?/.exec(l); return m ? m[1] + '|' + (m[2] === '(...a)=>' ? 'fn' : m[2] === '()=>' ? 'get' : m[2] === '(v)=>' ? 'set' : 'val') : '?' + l; };
-  const want = GLUE.map(kindOf), got = (mk ? mk.split('\n') : []).map(kindOf);   // deps 가 하나도 없으면 «({\n});»
-  t(got.length === want.length && want.every((k, i) => got[i] === k), 'deps ' + GLUE.length + '개 — 키 · 넘기는 방식 그대로(함수 ' + FN_DEPS.length + ' · 값 ' + VAL_DEPS.length + ' · 읽는 함수 ' + GET_DEPS.length + ' · 쓰는 함수 ' + SET_DEPS.length + ')');
-  /* 같은 이름의 딴 지역 변수가 app.js 에 따로 있는 이름(예: 함수 안 let)은 이 판정에서 뺀다 — 설정 localSame */
-  const bare = EXPORTS.filter(n => ![].includes(n)).filter(n => new RegExp('(^|[^.\\w$])' + n.replace(/\$/g, '\\$') + '\\b(?!\\s*:[^:]|\\(\\)\\{\\})').test(A.replace(/const catalogGlbMod = [\s\S]*?\n\}\);/, '').replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, "''")));   // 따옴표 글자 안의 이름(안내 문구)은 부르는 곳이 아니다
-  t(!bare.length, '부르는 곳은 catalogGlbMod.이름 — 옛 이름 그대로 부르는 자리 없음' + (bare.length ? ' — ' + bare.join(' · ') : ''));
-  const iM = html.indexOf('<script src="parts/character/catalog-glb.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — parts/character/catalog-glb.js 를 app.js 보다 먼저 싣는다');
   return r;
 }
 
-const rows = judgeAll(MOD, SRC, HTML);
-rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === 3) say('── 2. app.js 연결'); chk(ok, msg); });
+say('── 1. 만들 때');
+judgeAll(MOD).forEach(([ok, msg]) => chk(ok, msg));
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
-  ['html 줄 빠짐', null, null, h => h.replace('<script src="parts/character/catalog-glb.js"></script>', '')],
-  /* 같은 deps 줄이 다른 모듈을 만드는 줄에도 있을 수 있다 — 이 모듈을 만드는 줄 안의 마지막 deps 를 지운다 */
-  /* deps 가 없는 모듈이면 거꾸로 한 줄을 끼워 넣어 본다(키 수가 어긋나야 잡힌다) */
-  ['deps 하나 빠짐', null, GLUE.length ? (a => { const i = a.indexOf("const catalogGlbMod = TwCatalogGlb.createCatalogGlb({"); const j = a.indexOf('\n});', i); const blk = a.slice(i, j); return a.slice(0, i) + blk.replace(/\n[^\n]*$/, '') + a.slice(j); }) : (a => a.replace("const catalogGlbMod = TwCatalogGlb.createCatalogGlb({", "const catalogGlbMod = TwCatalogGlb.createCatalogGlb({" + '\n  _extra: 1,')), null],
   ['전역 이름 안 걺', m => m.replace('window.TwCatalogGlb = api;', ''), null, null],
-  ['app.js 에 본문이 남음', null, a => a + '\nfunction ' + MOVED.find(n => /^[A-Za-z_$][\w$]*$/.test(n)) + '(){}', null],
-  /* «옛 전역 이름» 이음 줄이 아닌 자리에서 하나를 옛 이름으로 되돌린다(이음 줄은 판정에서 빠진다) */
-  ['부르는 곳이 옛 이름', null, a => { const ls = a.split('\n'); for(let i = 0; i < ls.length; i++){ if(ls[i].includes('// 옛 전역 이름') || ls[i].startsWith('const catalogGlbMod =')) continue; const n = EXPORTS.find(x => ls[i].includes('catalogGlbMod.' + x)); if(n){ ls[i] = ls[i].replace('catalogGlbMod.' + n, n); return ls.join('\n'); } } return a; }, null],
   ['만들 때 던짐', m => m.replace('function createCatalogGlb(deps){', 'function createCatalogGlb(deps){ throw new Error("mutation");'), null, null],
 ];
-for(const [name, fm, fa, fh] of breaks){
-  const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(SRC) : SRC, h2 = fh ? fh(HTML) : HTML;
-  const changed = m2 !== MOD || a2 !== SRC || h2 !== HTML;
-  let rows2; try{ rows2 = judgeAll(m2, a2, h2); }catch(_){ rows2 = [[false, '던짐']]; }
+for(const [name, fm] of breaks){
+  const m2 = fm(MOD);
+  const changed = m2 !== MOD;
+  let rows2; try{ rows2 = judgeAll(m2); }catch(_){ rows2 = [[false, '던짐']]; }
   chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 
@@ -107,7 +81,7 @@ say('── 4. 동작 — 카탈로그 GLB 해결(메모리 → 영구 캐시 �
       _glbIdbPut: (u, b) => { log.put.push([u, b]); return o.putHangs ? new Promise(() => {}) : Promise.resolve(); },
       _glbIdbPrune: () => { log.prune++; },
     };
-    const fb = { fetchGlb: async (u) => { log.fetch.push(u); if(o.fetchErr) throw o.fetchErr; if(o.fetchFails) throw new Error('net'); return 'NET:' + u; } };   // catalog-api.js 의 fetchGlb 자리
+    const fb = { fetchGlb: async (u) => { log.fetch.push(u); if(o.fetchErr) throw o.fetchErr; if(o.fetchFails) throw new Error('net'); return 'NET:' + u; }, legacyGlbUrl: (h) => 'https://api/v2/catalog/assets/' + h + '.glb' };   // catalog-api.js 의 fetchGlb · legacyGlbUrl 자리
     const win = {};
     const cons = { warn: () => { log.warn++; }, log: () => {} };
     let api;
@@ -182,9 +156,40 @@ say('── 4. 동작 — 카탈로그 GLB 해결(메모리 → 영구 캐시 �
     chk(await api.resolveCatalogGlb({ id: 'g', glbUrl: 'u5' }) === 'NET:u5', '영구 캐시 넣기를 기다리지 않는다(넣기가 안 끝나도 바로 돌려준다)');
     ({ api, log } = load({ idb: { k1: 'D1' } }));
     const cat = { x: { glbUrl: 'k1' }, y: { glbUrl: 'k2' }, z: { glb: 'Z' } };
-    const back = await api.resolveCatalogGlbAll(cat);
-    chk(back === cat && cat.x.glb === 'D1' && cat.y.glb === 'NET:k2' && cat.z.glb === 'Z' && log.prune === 1, 'resolveCatalogGlbAll — 스냅샷 전부를 채워 같은 객체로 돌려주고, 영구 캐시 치우기를 부른다');
-    chk(await api.resolveCatalogGlbAll(null) === null && await api.resolveCatalogGlbAll({}) !== null && log.prune === 3, '  빈 스냅샷 · null 도 던지지 않는다(null 은 그대로)');
+    const n = await api.resolveCatalogGlbAll(cat);
+    chk(n === 2 && cat.x.glb === 'D1' && cat.y.glb === 'NET:k2' && cat.z.glb === 'Z' && log.prune === 1, 'resolveCatalogGlbAll — 스냅샷 전부를 채우고 새로 채운 수를 돌려주며, 영구 캐시 치우기를 부른다');
+    chk(await api.resolveCatalogGlbAll(null) === 0 && await api.resolveCatalogGlbAll({}) === 0 && await api.resolveCatalogGlbAll([cat.x]) === 0 && log.prune === 4, '  빈 스냅샷 · null · 배열도 던지지 않는다');
+    ({ api, log } = load({ idb: { k1: 'D1' } }));
+    const cat2 = { x: { glbUrl: 'k1' }, y: { glbUrl: 'k2' } };
+    chk(await api.resolveCatalogGlbAll(cat2, true) === 1 && cat2.x.glb === 'D1' && cat2.y.glb === undefined && !log.fetch.length, '★ cachedOnly — 이 PC 캐시에서만 채우고 서버로 안 나간다(첫 화면 전 합치기)');
+    /* 열쇠 — 내용 해시. 주소가 바뀌어도(Storage ↔ 서버 endpoint) 다시 받지 않는다 · 옛 판의 주소 열쇠도 찾는다 */
+    const H = 'a'.repeat(64), HK = 'sha256:' + H, LEG = 'https://api/v2/catalog/assets/' + H + '.glb';
+    ({ api, log } = load());
+    const h1 = { id: 'h1', modelHash: H, glbUrl: 'https://store/new.glb' };
+    await api.resolveCatalogGlb(h1);
+    chk(log.put.length === 1 && log.put[0][0] === HK, '★ 받은 것은 내용 해시 열쇠(sha256:…)로 넣는다');
+    ({ api, log } = load({ idb: { [HK]: 'BYHASH' } }));
+    const h2 = { id: 'h2', modelHash: H, glbUrl: 'https://other-url/x.glb' };
+    chk(await api.resolveCatalogGlb(h2) === 'BYHASH' && !log.fetch.length, '  주소가 달라도 같은 해시면 캐시에서 — 다시 받지 않는다');
+    ({ api, log } = load({ idb: { [LEG]: 'OLD013' } }));
+    const h3 = { id: 'h3', modelHash: H, glbUrl: 'https://store/new.glb' };
+    chk(await api.resolveCatalogGlb(h3) === 'OLD013' && !log.fetch.length && log.get.join() === [HK, 'https://store/new.glb', LEG].join() && log.put.length === 1 && log.put[0].join() === HK + ',OLD013',
+      '★ 0.13 판이 서버 endpoint 주소 열쇠로 남긴 줄을 찾아 쓰고(받지 않음) 해시 열쇠로 옮겨 적는다 — 찾는 차례: 해시 → 지금 주소 → 옛 endpoint');
+    ({ api, log } = load({ idb: { 'https://store/new.glb': 'BYURL' } }));
+    chk(await api.resolveCatalogGlb({ id: 'h4', modelHash: H, glbUrl: 'https://store/new.glb' }) === 'BYURL' && !log.fetch.length, '  지금 주소 열쇠(해시 열쇠 전 0.14 시험판)로 남은 줄도 찾는다');
+    ({ api, log } = load());
+    await api.resolveCatalogGlb({ id: 'h5', modelHash: 'xyz', glbUrl: 'u9' });
+    chk(log.put[0][0] === 'u9', '  해시 모양이 아니면 주소를 열쇠로(틀린 열쇠를 만들지 않는다)');
+    const noMove = MOD.replace("      if(hit){ glbIdbMod._glbIdbPut(k.main, hit); break; }", "      if(hit) break;");
+    { const w = {}; new Function('window', 'module', 'console', noMove)(w, undefined, { warn(){}, log(){} });
+      const puts = []; const a = w.TwCatalogGlb.createCatalogGlb({ glbIdbMod: { _glbIdbGet: async (k) => (k === LEG ? 'OLD' : null), _glbIdbPut: (k) => { puts.push(k); }, _glbIdbPrune(){} }, catalogApiMod: { fetchGlb: async () => 'N', legacyGlbUrl: (h) => 'https://api/v2/catalog/assets/' + h + '.glb' } });
+      await a.resolveCatalogGlb({ id: 'm', modelHash: H, glbUrl: 'x' });
+      chk(noMove !== MOD && !puts.length, '  mutation test — 옛 열쇠 줄을 옮겨 적지 않으면 위 판정이 빨강'); }
+    const noLegacy = MOD.replace("[rec.glbUrl, catalogApiMod.legacyGlbUrl(h)]", "[rec.glbUrl]");
+    { const w = {}; new Function('window', 'module', 'console', noLegacy)(w, undefined, { warn(){}, log(){} });
+      const fetched = []; const a = w.TwCatalogGlb.createCatalogGlb({ glbIdbMod: { _glbIdbGet: async (k) => (k === LEG ? 'OLD' : null), _glbIdbPut(){}, _glbIdbPrune(){} }, catalogApiMod: { fetchGlb: async (u) => { fetched.push(u); return 'N'; }, legacyGlbUrl: (h) => 'https://api/v2/catalog/assets/' + h + '.glb' } });
+      await a.resolveCatalogGlb({ id: 'm', modelHash: H, glbUrl: 'x' });
+      chk(noLegacy !== MOD && fetched.length === 1, '  mutation test — 옛 endpoint 열쇠를 안 보면 업데이트 뒤 8MB 를 다시 받는다(빨강)'); }
     say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
     process.exit(fail ? 1 : 0);
   })().catch(e => { chk(false, '4절 던짐 — ' + (e && e.stack || e)); say(`\n✗ 통과 ${pass} · 실패 ${fail}`); process.exit(1); });

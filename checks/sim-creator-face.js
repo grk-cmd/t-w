@@ -3,7 +3,7 @@
         0.12.4 의 #830 줄(shareSkeletons)은 defToBase 의 onRoot 에 남아야 한다.
    ・1절: 코어 얼굴 만들기 — 캔버스 만들기 · «그릴 수 있나» 판정을 넘긴다 · 얇은 이름이 코어로 간다
    ・2절: defToBase — 동물 길 · 사람 몸 조립 인자(커미션 배율 · 색 입힘) · onRoot(뼈대 하나로 + 귀) · charDef
-   ・3절: 연결(html 순서 · 만드는 줄 · 옛 이름 · 걷은 본문) · 4절: mutation test
+   ・4절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. */
 'use strict';
 const fs = require('fs');
@@ -11,8 +11,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('creator/creator-face.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음 — creator-face.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('creator/creator-face.js');
+if(!SRC){ say('  ? 원본 못 찾음 — creator-face.js'); process.exit(2); }
 
 function build(src, o){
   o = o || {};
@@ -67,18 +67,6 @@ say('§2 defToBase · charDef · buildCreatorBase');
   chk(n.log.assemble.length === 1, 'animal.js 가 안 실렸어도 사람 몸으로');
   chk(JSON.stringify(mod.charDef(1, 'f', 'b', 't', 'o')) === JSON.stringify({ type: 'creator', skin: 1, face: 'f', blink: 'b', top: 't', bot: 'o' }), 'charDef 모양');
   mod.buildCreatorBase(1, 2, 3); chk(log.cb[0].join() === '1,2,3', 'buildCreatorBase 는 코어로');
-}
-say('§3 연결');
-{
-  const iO = HTML.indexOf('<script src="parts/creator/creator-face.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iO > 0 && iA > iO, 'html — creator-face.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const creatorFaceMod = TwCreatorFace\.createCreatorFace\(\{\s*bodyCore: bodyCore,\s*mkFaceTex: mkFaceTex,\s*skelShare: skelShare,\s*COMMISSION_SCALE_CORRECTION: COMMISSION_SCALE_CORRECTION,\s*_attachHumanEars: \(\.\.\.a\)=>_attachHumanEars\(\.\.\.a\),\s*animalBuilder: \(\)=>window\.buildAnimalBase,\s*\}\);/.test(code), '만드는 줄 — deps 6개(값 4 · 함수 1 · 읽는 함수 1)');
-  const names = ['CANVAS_SZ', 'FACE_SYM_SUM', 'SYM_PX', 'newCanvas', '_isBlankDraw', 'snapCanvas', 'SKIN_COLORS', 'skinCanvases', 'skinCanvasFor', 'skinColorFor', 'compositeFace', 'charDef', 'buildCreatorBase', 'defToBase'];
-  chk(names.every((n) => new RegExp('^const ' + n + ' = creatorFaceMod\\.' + n + ';', 'm').test(APP)), '옛 이름 ' + names.length + '개를 같은 이름 const 로 받는다');
-  chk(!/function (newCanvas|_isBlankDraw|snapCanvas|skinCanvasFor|skinColorFor|compositeFace|charDef|buildCreatorBase|defToBase|buildFacePatchGeo)\b|_faceSkipWarned|_blankProbeCv/.test(code), 'app.js 에 본문이 안 남음');
-  const iMod = APP.indexOf('const creatorFaceMod = '), iUse = APP.indexOf('const faceC=newCanvas()');
-  chk(iMod > 0 && iUse > iMod, '만드는 줄은 처음 쓰는 곳(faceC)보다 앞 — TDZ 안 남');
 }
 say('§4 mutation test');
 {

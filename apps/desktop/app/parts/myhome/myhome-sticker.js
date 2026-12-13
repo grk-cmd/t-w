@@ -43,6 +43,7 @@ const _mhStickerEditSid = deps.mhStickerEditSid;         // ✎ 지금 편집모
 const _setMhStickerEditSid = deps.setMhStickerEditSid;
 const _setMhStickerDragDist = deps.setMhStickerDragDist; // 드래그 이동거리 — app.js 의 let(드래그 직후 링크 안 엶)
 const STICKER_MAX = deps.stickerMax;
+const stickerLayer = deps.stickerLayer;                     // 🎨 스티커 보이기(shared/device-toggle.js) — 설정 › 디스플레이 «마이홈 스티커»
 const STICKER_BASE = deps.stickerBase;
 const STICKER_ROT_SNAP = deps.stickerRotSnap;
 const stRules = TwMyHomeStickerRules;                    // 🔒 잠금 · 순서 규칙(같은 폴더 · 순수 함수)
@@ -57,6 +58,7 @@ const stRules = TwMyHomeStickerRules;                    // 🔒 잠금 · 순�
 function openStickerMgr(){
   if(_mhViewingUserId()){ toast('친구 홈에서는 스티커를 관리할 수 없어요'); return; }
   const ov=document.getElementById('mhStickerMgrOverlay'); if(!ov) return;
+  if(!stickerLayer.on()) toast('스티커가 숨겨져 있어요. 설정 › 디스플레이 «마이홈 스티커» 를 켜면 보여요');   // 붙이거나 옮겨도 안 보이는 까닭을 알린다
   ov.classList.add('on');
   renderStickerMgr();
 }
@@ -134,7 +136,7 @@ function renderStickerMgr(){
     /* ★ 편집은 관리 창을 닫고 스티커 자체로 넘긴다 — 이동·크기·회전은 실제 화면에서 봐야 맞출 수 있다.
        화면 밖에 있던 스티커라면 먼저 창 안으로 당긴 뒤 편집모드로 들어간다(안 그러면 또 안 보인다).
        ⚠️ ◎(_mhBringStickerIn)는 잠긴 것을 건너뛰어서 여기선 직접 당긴다 — 창 밖의 잠긴 스티커를 고칠 길은 ✎ 뿐이다. */
-    mk(btns, '✎', locked ? '편집 (잠금은 그대로 — 끌어서는 안 움직여요)' : '편집 (이동·크기·회전)', ()=>{
+    mk(btns, '✎', locked ? '편집 (잠금은 그대로라 끌어서는 안 움직여요)' : '편집 (이동·크기·회전)', ()=>{
       if(_mhStickerOutOfView(s)){ const t=_mhClampStickerPos(Object.assign({}, s)); myhomeStore.editSticker(sid, { x: t.x, y: t.y }); }
       closeStickerMgr();
       renderMyHomeStickers();

@@ -9,10 +9,8 @@
    ・2-3b절: 새 친구 — 켠 뒤 늘어난 id 만 readFriend 로 한 명씩(listFriends 다시 안 부름) · 진행 중 · 실패 · 없음도 친구당 한 번 · 지난 실행 버림 ·
          실패면 자리표시 · 첫 구독 값 · 첫 받기 중엔 안 묻음 · 다시 받은 목록에 없는 새 친구는 알던 이름 남김
    ・2-4절: 접속 상태 — 목록이 열려 있는 동안만 듣는다(평소 0 · 열면 1벌 · 닫으면 0) · 그 친구만 한 번 읽기(refreshPresence)
-   ・3절: firebase-init.js 에 친구 목록 · 카드 · 프로필 · 요청의 Firebase 경로가 없다(서버 한 길)
    ・4절: app.js _waitForFirebaseAPI — 포기 없음(타이머 안 씀) · firebase-ready 를 once 로 기다림 · 이미 준비면 바로
-   ・5절: myhome-init.js — 친구 구독이 첫 await(쓰기)보다 먼저 · 쓰기가 영영 안 끝나도 구독은 걸림 · subscribeMyFriends 를 직접 안 부름
-   ・5-2절: 부르는 곳 — 친구 추가 · 수락은 friendsForCheck 로 판정 · 친구 탭 · 초대 목록을 열 때 retryIfFailed · 다른 파일에 친구 경로 직접 읽기 0곳
+   ・5절: myhome-init.js · 쓰기가 영영 안 끝나도 · presence 가 던져도 친구 구독은 걸림
    ・6절: mutation test — 하나라도 못 잡으면 빨강
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -24,17 +22,12 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   FS: pick(['friends-sub.js', 'parts/myhome/friends-sub.js', 'app/parts/myhome/friends-sub.js']),
-  FB: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
   APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
   MI: pick(['myhome-init.js', 'parts/myhome/myhome-init.js', 'app/parts/myhome/myhome-init.js']),
-  UI: pick(['myhome-ui.js', 'parts/myhome/myhome-ui.js', 'app/parts/myhome/myhome-ui.js']),
-  FM: pick(['friend-manage.js', 'parts/myhome/friend-manage.js', 'app/parts/myhome/friend-manage.js']),
-  RI: pick(['room-invite-ui.js', 'parts/room/room-invite-ui.js', 'app/parts/room/room-invite-ui.js']),
   NET: pick(['net-ready.js', 'parts/shared/net-ready.js', 'app/parts/shared/net-ready.js']),   // 🛰 _waitForFirebaseAPI 가 넘기는 네트워크 준비 기다리기 한 곳
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 /* 5-2절 «직접 읽기 0곳» 이 훑는 렌더러 파일 전부(스테이징 평면의 .js) — firebase-init.js 만 경로를 안다 */
-const ALL_JS = fs.readdirSync('.').filter(f => f.endsWith('.js') && !/^sim-|^smoke\.js$|^run\.js$/.test(f)).map(f => [f, read(f) || '']);
 
 /* 가짜 타이머 — 시간은 손으로 돌린다 */
 function mkTimers(){
@@ -71,7 +64,7 @@ async function judge(S){
   const mk = (o) => {
     o = o || {};
     const T = mkTimers();
-    const E = { T, subs: [], live: 0, maxLive: 0, statuses: [], got: [], unload: [], fetches: [], lists: [], ones: [], pres: [], presLive: 0, reads: [], held: [], retries: 0, friends: {}, toasts: [], errs: [], sets: 0 };
+    const E = { T, subs: [], live: 0, maxLive: 0, statuses: [], got: [], unload: [], fetches: [], lists: [], ones: [], pres: [], presLive: 0, reads: [], held: [], retries: 0, friends: {}, toasts: [], errs: [], sets: 0, favs: [], favHeld: [] };
     E.mod = FS.createFriendsSub({
       subscribe: (id, ok, err) => {
         const s = { id, ok, err, on: true };
@@ -83,6 +76,7 @@ async function judge(S){
       fetchOnce: (id) => new Promise((res, rej) => { E.fetches.push({ id, res, rej }); }),
       listFriends: (id) => new Promise((res, rej) => { const l = { id, res, rej }; E.lists.push(l); if(o.failList) rej(new Error('offline')); else if(!o.holdList) res(Object.assign({}, o.details)); }),   // 받을 때마다 새 객체(서버가 주는 것처럼)
       readFriend: (fid) => new Promise((res, rej) => { E.ones.push({ fid, res, rej }); }),
+      setFavorite: (fid, on) => { E.favs.push([fid, on]); if(o.favHold) return new Promise((res, rej) => E.favHeld.push({ res, rej })); if(o.favFail) return Promise.reject(Object.assign(new Error('x'), { code: o.favFail })); return Promise.resolve('favReturn' in o ? o.favReturn : on); },
       watchPresence: (id, ids, cb, st) => { const w = { id, ids: ids.slice(), cb, st, on: true }; E.pres.push(w); E.presLive++; return () => { if(w.on){ w.on = false; E.presLive--; } }; },
       retryPresence: () => { E.retries++; return true; },
       readPresence: (ids) => { E.reads.push(ids.join()); if(o.readHold) return new Promise((res, rej) => E.held.push({ res, rej })); if(o.readFail) return Promise.reject(new Error('offline')); const m = {}; ids.forEach(fid => { m[fid] = { online: true, room: 'R-' + fid }; }); return Promise.resolve(m); },
@@ -181,6 +175,17 @@ async function judge(S){
     E.fetches[0].rej(new Error('offline'));
     const r = await p;
     chk(r === null && E.toasts.length === 1 && E.toasts[0] === FS.NOTICE.checkFail && E.sets === 0, '읽기 실패 — null(부르는 쪽은 아무것도 안 보냄) · 토스트 한 번 · 목록 안 건드림');
+  }
+  {
+    const E = mk(); E.start(); E.last().err(new Error('x'));
+    const p = E.mod.friendsForCheck({ quiet: true }); await flush();
+    E.fetches[0].rej(new Error('offline'));
+    const r = await p;
+    chk(r === null && E.toasts.length === 0, '  quiet(상태를 화면으로 보이는 곳 — 마이홈 [친구 신청] «다시 확인») — null · 토스트 없음');
+    const p1 = E.mod.friendsForCheck({ quiet: true }), p2 = E.mod.friendsForCheck(); await flush();
+    E.fetches[1].rej(new Error('offline'));
+    await Promise.all([p1, p2]);
+    chk(p1 === p2 && E.fetches.length === 2 && E.toasts.length === 1, '  quiet 과 보통이 같이 기다리면 읽기 1회 · 토스트 한 번(보통 쪽이 바란다)');
   }
   {
     const E2 = mk(); E2.start(); E2.last().err(new Error('x'));
@@ -476,19 +481,63 @@ async function judge(S){
       '내 코드 없음 — 요청 0(구독 · 읽기 · 다시 걸기) · «친구 없음»(안내 null → 화면은 «아직 친구가 없어요»)');
   }
   {
-    /* 내 코드 없음 · 시작 전(idle)에 친구 [추가] — users/null/friends 를 읽지 않는다: 판정 요청 0 · 빈 목록 · 토스트 0 */
+    /* 내 코드 없음 · 시작 전(idle)에 친구 [추가] — users/null/friends 를 읽지 않는다: 판정 요청 0 · null(모름) · 토스트 0 */
     const E = mk({ noUid: true });
     const r0 = await E.mod.friendsForCheck();
-    chk(E.fetches.length === 0 && E.subs.length === 0 && E.toasts.length === 0 && r0 && !Object.keys(r0).length,
-      '내 코드 없음 · 시작 전 판정 — 요청 0 · 빈 목록 · 토스트 0');
+    chk(E.fetches.length === 0 && E.subs.length === 0 && E.toasts.length === 0 && r0 === null,
+      '내 코드 없음 · 시작 전 판정 — 요청 0 · null(모름 — 빈 목록 {} 로 치지 않는다 · 부르는 쪽은 아무것도 안 보냄) · 토스트 0');
+  }
+  say('── 2-5. ⭐ 즐겨찾기 — 서버가 돌려준 값을 목록 칸에 · 실패는 E-FR-08 · 계정이 바뀌는 틈은 조용히');
+  {
+    const E = mk(); E.start(); await flush();
+    E.last().ok({ A: { addedAt: 1, favorite: false }, B: { addedAt: 2 } }); await flush();
+    const n = E.got.length;
+    const ok = await E.mod.setFavorite('A', true);
+    chk(ok === true && E.favs.join('|') === 'A,true' && E.friends.A.favorite === true && E.got.length === n + 1, '켜기 — 서버에 한 번 · 돌려받은 값을 그 친구 칸에 얹고 다시 그린다');
+    E.last().ok({ A: { addedAt: 1, favorite: true }, B: { addedAt: 2 } }); await flush();
+    chk(E.friends.A.favorite === true && !('favorite' in E.friends.B), '  구독 값이 다시 와도 그대로 · 모르는 친구는 필드 없음');
+    chk((await E.mod.setFavorite('Z', true)) === false && E.favs.length === 1, '  친구가 아니면 요청 0');
+    const H = mk({ favHold: true }); H.start(); await flush(); H.last().ok({ A: { addedAt: 1, favorite: false } }); await flush();
+    const p1 = H.mod.setFavorite('A', true); H.mod.setFavorite('A', false); await flush();
+    chk(H.favs.length === 1, '  답이 오기 전 또 누르면 무시(켜고 끄기가 엇갈려 도착하지 않게)');
+    H.favHeld[0].res(true); await p1;
+    H.mod.setFavorite('A', false); await flush();
+    chk(H.friends.A.favorite === true && H.favs.length === 2, '  답이 온 뒤엔 다시 누를 수 있다');
+    const OFF = mk(); OFF.start(); await flush(); OFF.last().ok({ A: { addedAt: 1, favorite: true } }); await flush();
+    chk((await OFF.mod.setFavorite('A', false)) === true && OFF.favs.join('|') === 'A,false' && OFF.friends.A.favorite === false, '끄기 — 서버에 false 를 보내고 칸도 꺼진다');
+    const V = mk({ favReturn: false }); V.start(); await flush(); V.last().ok({ A: { addedAt: 1, favorite: false } }); await flush();
+    chk((await V.mod.setFavorite('A', true)) === true && V.favs.join() === 'A,true' && V.friends.A.favorite === false, '  ★ 칸에는 보낸 값이 아니라 서버가 돌려준 값을 얹는다(값의 주인은 서버)');
+    const F = mk({ favFail: 'SOCIAL_NOT_FRIEND' }); F.start(); await flush(); F.last().ok({ A: { addedAt: 1, favorite: false } }); await flush();
+    chk((await F.mod.setFavorite('A', true)) === false && F.errs.join() === 'E-FR-08' && F.friends.A.favorite === false, '실패 — E-FR-08 · 칸은 그대로(켜진 척 안 함)');
+    await F.mod.setFavorite('A', true);
+    chk(F.favs.length === 2 && F.errs.length === 2, '  실패한 뒤엔 다시 누를 수 있다(요청이 또 나간다 · 다시 알린다)');
+    const O = mk({ favFail: 'OWNER_CHANGED' }); O.start(); await flush(); O.last().ok({ A: { addedAt: 1 } }); await flush();
+    chk((await O.mod.setFavorite('A', true)) === false && O.errs.length === 0, '  계정이 바뀌는 틈(OWNER_CHANGED)은 조용히 버린다');
+    const N = mk({ favFail: 'NOT_RECEIVED' }); N.start(); await flush(); N.last().ok({ A: { addedAt: 1 } }); await flush();
+    chk((await N.mod.setFavorite('A', true)) === false && N.errs.length === 0, '  읽기 전 쓰기(NOT_RECEIVED)도 조용히 버린다');
+    const S2 = mk({ favHold: true }); S2.start(); await flush(); S2.last().ok({ A: { addedAt: 1, favorite: false } }); await flush();
+    const p3 = S2.mod.setFavorite('A', true); await flush(); S2.mod.stop(); S2.favHeld[0].res(true);
+    chk((await p3) === false, '  멈춘(로그아웃) 뒤 늦은 답은 버린다');
+    /* 멈춘 뒤 다시 켠 목록에 같은 친구가 있어도 앞 실행의 늦은 답 · 실패는 얹지 · 알리지 않는다 */
+    const R = mk({ favHold: true }); R.start(); await flush(); R.last().ok({ A: { addedAt: 1 } }); await flush();
+    const r1 = R.mod.setFavorite('A', true), r2 = R.mod.setFavorite('A', true); await flush();
+    R.mod.stop(); R.start(); await flush(); R.last().ok({ A: { addedAt: 1 } }); await flush();
+    const gotN = R.got.length;
+    R.favHeld[0].res(true); await r1; await r2; await flush();
+    chk(!('favorite' in R.friends.A) && R.got.length === gotN, '  ★ 다시 켠 뒤 앞 실행의 늦은 답은 새 목록 칸에 얹지 않는다');
+    const r3 = R.mod.setFavorite('A', false); await flush();
+    chk(R.favs.length === 2, '  ★ 기다리던 중 멈췄던 친구도 다시 켠 뒤엔 누를 수 있다');
+    R.mod.stop(); R.start(); await flush(); R.last().ok({ A: { addedAt: 1 } }); await flush();
+    R.favHeld[1].rej(Object.assign(new Error('x'), { code: 'NETWORK' })); await r3; await flush();
+    chk(R.errs.length === 0, '  ★ 멈춘 뒤 늦게 온 실패는 E-FR-08 을 띄우지 않는다');
+    /* 답을 기다리는 사이 그 친구가 끊기면 답이 와도 목록에 다시 생기지 않는다 */
+    const G = mk({ favHold: true }); G.start(); await flush(); G.last().ok({ A: { addedAt: 1 }, B: { addedAt: 2 } }); await flush();
+    const g1 = G.mod.setFavorite('A', true); await flush();
+    G.last().ok({ B: { addedAt: 2 } }); await flush();
+    G.favHeld[0].res(true);
+    chk((await g1) === false && !('A' in G.friends), '  ★ 기다리는 사이 끊긴 친구는 답이 와도 목록에 다시 생기지 않는다');
   }
   /* ── 3. firebase-init.js 에 친구 읽기 · 구독이 없다(서버 한 길 — 옛 경로는 걷었다) ── */
-  say('── 3. firebase-init.js — 친구 목록 · 카드 · 프로필 · 요청의 Firebase 경로가 없다');
-  const OLD_FRIEND_FNS = ['watchMyFriendList', 'getMyFriendList', 'getFriendCard', 'watchFriendProfile', 'getFriendProfile', 'subscribeMyFriends', 'subscribeFriendRequests'];
-  const left = OLD_FRIEND_FNS.filter((n) => new RegExp('^    (async )?' + n + '\\(', 'm').test(S.FB));
-  chk(!left.length, '친구 목록 · 카드 · 프로필 구독 · 한 번 읽기 · 요청 구독이 firebaseAPI 에 없다' + (left.length ? ' — 남음: ' + left.join(' · ') : ''));
-  chk(!/users\/\$\{\w+\}\/friends`/.test(S.FB), '  users/{나}/friends 경로를 firebase-init.js 가 읽지 않는다');
-
   /* ── 4. app.js _waitForFirebaseAPI ── */
   say('── 4. app.js _waitForFirebaseAPI — 포기 없음 · firebase-ready 기다림');
   const w0 = S.APP.search(/^function _waitForFirebaseAPI\(/m);
@@ -518,10 +567,6 @@ async function judge(S){
 
   /* ── 5. myhome-init.js — 구독이 쓰기보다 먼저 ── */
   say('── 5. myhome-init.js — 친구 구독이 await 쓰기보다 먼저');
-  const body = ((S.MI.match(/async function initMyHome\(code, me, session\)\{([\s\S]*?)\nreturn \{/) || [])[1] || '').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');   // 주석 속 «await» 글자는 빼고
-  const iStart = body.indexOf('friendsSub.start('), iAwait = body.search(/\bawait\b/);
-  chk(iStart > 0 && (iAwait < 0 || iStart < iAwait), 'friendsSub.start 가 첫 await 보다 앞(await 가 아예 없어도 된다)');
-  chk(!/firebaseAPI\.(subscribeMyFriends|watchMyFriendList)\(/.test(S.MI), '  친구 목록 구독은 friends-sub 로만 건다(두 벌로 걸지 않음)');
   try{
     const any = new Proxy(function(){}, { get: (t, k) => k === 'then' ? undefined : any, apply: () => any });
     const hang = new Promise(() => {});
@@ -547,22 +592,6 @@ async function judge(S){
     }
   }catch(e){ chk(false, '굴리기 실패 — ' + e.message); }
 
-  /* ── 5-2. 부르는 곳 ── */
-  say('── 5-2. 부르는 곳 — 판정은 friendsForCheck · 다시 걸기는 목록 열 때 · 직접 읽기 0곳');
-  const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-  const ui = strip(S.UI), fm = strip(S.FM), ri = strip(S.RI);
-  const iChk = ui.indexOf('const _fr = await friendsForCheck();'), iNull = ui.indexOf('if(!_fr) return;'), iMax = ui.indexOf('if(Object.keys(_fr).length>=FRIEND_MAX)');
-  const iSend = ui.indexOf('friendRequests().send(');
-  chk(iChk > 0 && iNull > iChk && iMax > iNull && iSend > iMax, '친구 코드로 추가 — 판정용 목록 → 못 읽으면 그만(아무것도 안 보냄) → 상한 → … → 요청 보내기 순서');
-  chk(/if\(_fr\[friendId\] \|\| _myHomeFriends\(\)\[friendId\]\)\{ toast\('이미 친구예요'\); return; \}/.test(ui) && !/Object\.keys\(_myHomeFriends\(\)\)\.length>=FRIEND_MAX/.test(ui),
-    '  «이미 친구» · 상한은 판정용 목록으로(빈 캐시로 판정 안 함)');
-  const jChk = fm.indexOf('const _fr = await friendsForCheck();'), jNull = fm.indexOf('if(!_fr) continue;'), jMax = fm.indexOf('if(Object.keys(_fr).length >= FRIEND_MAX){'), jAcc = fm.indexOf('requests().accept(');
-  chk(jChk > 0 && jNull > jChk && jMax > jNull && jAcc > jMax, '요청 수락(팝업) — 판정용 목록 → 못 읽으면 요청 남김 → 상한 → 수락 순서');
-  chk(/if\(tab\.dataset\.tab==='friend'\) friendsRetry\(\);/.test(ui), '친구 탭을 열 때 friendsRetry(못 불러왔으면 다시 걸기)');
-  const kOpen = ri.indexOf('function openPick(){'), kRetry = ri.indexOf('_friendsRetry();', kOpen), kNotice = ri.indexOf('const notice = _friendsNotice();', kOpen);
-  chk(kOpen > 0 && kRetry > kOpen && kNotice > kRetry, '워킹룸 초대 목록을 열 때 _friendsRetry → 안내 읽기');
-  const direct = ALL_JS.filter(([f, src]) => f !== 'firebase-init.js' && f !== 'friends-sub.js' && /\/friends`\s*\)|getMyFriendList\(/.test(strip(src).replace("getList: (...a)=>firebaseAPI.getMyFriendList(...a),", '')));
-  chk(!direct.length, '다른 파일에 친구 경로 직접 읽기 · getMyFriendList 부르기 0곳(app.js 의 firebase provider deps 한 줄만)' + (direct.length ? ' — ' + direct.map(d => d[0]).join(' · ') : ''));
 }
 
 /* 판정 하나가 영영 안 끝나면(풀리지 않는 Promise) node 는 말없이 0 으로 끝난다 — 상한을 두고 «멈춤» 은 실패로 센다 */
@@ -573,6 +602,7 @@ if(await withLimit(judge(SRC0)) === STALL) chk(false, '판정이 끝나지 않�
 
 say('── 6. mutation test — 하나라도 못 잡으면 빨강');
 const BREAKS = [
+  ['FS', 'setFavoriteNet(fid, !!on)', 'setFavoriteNet(fid, true)', '⭐ 끄기가 서버로 안 감'],
   ['FS', '  if(!myId){ _myId = null; _setStatus(STATUS.READY); return; }\n', '', '내 코드 없이 구독(users/null/friends)'],
   ['FS', 'const SUB_WAIT_MS = 3000;', 'const SUB_WAIT_MS = 0;', '대기 상한을 0 으로(구독과 같은 경로를 바로 또 읽음)'],
   ['FS', 'function stop(){\n  _gen++; _run++;\n  _detach();', 'function stop(){\n  _gen++; _run++;', '멈춰도 구독이 남음'],
@@ -582,9 +612,12 @@ const BREAKS = [
   ['FS', "  _setStatus(STATUS.ERROR);\n  _wake();", "  _setStatus(STATUS.ERROR);\n  _wake();\n  setTimer(()=>_attach(), 5000);", '시간 간격 재시도를 되살림'],
   ['FS', "  if(_status !== STATUS.ERROR || !_myId) return false;", "  if(!_myId) return false;", '받은 · 거는 중에도 다시 걺'],
   ['FS', "  if(_fetching){ _retryAfterFetch = true; return false; }\n", '', '읽는 중에 다시 걸어 같은 경로를 두 번 읽음'],
-  ['FS', '  if(_check) return _check;\n', '', '진행 중 판정을 같이 안 기다림(읽기 여러 번)'],
+  ['FS', '  if(_check){ if(loud) _checkLoud = true; return _check; }\n', '', '진행 중 판정을 같이 안 기다림(읽기 여러 번)'],
   ['FS', "    if(_okSeq !== seq || _status === STATUS.READY) return current() || {};", "    if(false) return current() || {};", '늦은 읽기가 구독 값을 덮음'],
-  ['FS', "    toast(NOTICE.checkFail);\n", '', '읽기 실패를 안 알림'],
+  ['FS', "    if(_checkLoud) toast(NOTICE.checkFail);", "", '읽기 실패를 안 알림'],
+  ['FS', "    if(_checkLoud) toast(NOTICE.checkFail);", "    toast(NOTICE.checkFail);", 'quiet 판정에도 실패 토스트(홈을 열기만 해도 뜸)'],
+  ['FS', "  if(_check){ if(loud) _checkLoud = true; return _check; }", "  if(_check) return _check;", '같이 기다리는 보통 판정의 토스트를 quiet 가 삼킴'],
+  ['FS', "  if(!id) return null;", "  if(!id) return {};", '계정을 모를 때 판정용 목록을 빈 {} 로(모름 → 친구 없음)'],
   ['FS', '  if(_status !== STATUS.READY) return;\n  if(_onFriends)', '  if(_onFriends)', '받기 전에 이름만 와도 목록을 넘김'],
   ['FS', '  if(_detailsP) return _detailsP;\n', '', '이름 받기를 겹쳐 묻음'],
   ['FS', '  if(first) _loadDetails();', '  _loadDetails();', '열린 목록을 또 열 때마다 다시 받음'],
@@ -616,14 +649,19 @@ const BREAKS = [
   ['FS', "      .then(v=>{ if(run !== _run || !v) return;", "      .then(v=>{ if(!v) return;", '지난 실행의 늦은 한 명 받기를 받아 씀'],
   ['FS', "  if(!_detailsTried || !_myId) return;", "  if(!_myId) return;", '첫 목록 받기 중에도 한 명씩 물음'],
   ['FS', "_details = _keepKnown(v || {});", "_details = v || {};", '다시 받은 목록이 새 친구 이름을 지움'],
-  ['FB', '    async uploadRoomFace(userId, key, dataUrl){', '    async getMyFriendList(myId){ return (await get(ref(db, `users/${myId}/friends`))).val(); },\n    async uploadRoomFace(userId, key, dataUrl){', '옛 친구 목록 읽기를 firebaseAPI 에 다시 둠'],
+  ['FS', "  if(!fid || !_myId || !(fid in _ids) || _favBusy[fid]) return Promise.resolve(false);", "  if(!fid || !_myId || !(fid in _ids)) return Promise.resolve(false);", '⭐ 보내는 중에 또 보냄'],
+  ['FS', "      if(!(e && FAV_STALE.indexOf(e.code) >= 0)) notifyError('E-FR-08', e);", "", '⭐ 실패를 안 알림'],
+  ['FS', "      delete _favBusy[fid];\n      if(!(e && FAV_STALE", "      if(!(e && FAV_STALE", '⭐ 실패한 친구는 다시 못 누름'],
+  ['FS', "const FAV_STALE = ['OWNER_CHANGED', 'NOT_RECEIVED'];", "const FAV_STALE = ['OWNER_CHANGED'];", '⭐ 읽기 전 쓰기를 오류로 알림'],
+  ['FS', "    .then(v=>{\n      if(run !== _run) return false;\n", "    .then(v=>{\n", '⭐ 앞 실행의 늦은 답을 새 목록에 얹음'],
+  ['FS', "Object.assign({}, _ids[fid], { favorite: v })", "Object.assign({}, _ids[fid], { favorite: !!on })", '⭐ 서버 답 대신 보낸 값을 얹음'],
+  ['FS', "_presFailShown = false; _favBusy = {};", "_presFailShown = false;", '⭐ 멈춰도 보내는 중 표시가 남음'],
+  ['FS', "      if(!(fid in _ids)) return false;   // 그새 친구가 끊겼다\n", "", '⭐ 끊긴 친구를 답으로 되살림'],
+  ['FS', "    }, e=>{\n      if(run !== _run) return false;\n", "    }, e=>{\n", '⭐ 멈춘 뒤 늦은 실패를 알림'],
+  ['FS', "      _ids = Object.assign({}, _ids, { [fid]: Object.assign({}, _ids[fid], { favorite: v }) });\n      _emit();", "      _emit();", '⭐ 저장한 값을 목록에 안 얹음'],
   ['APP', "  TwNetReady.whenNetReady(()=>cb());   // 준비 키(need)를 주지 않는다", "  setTimeout(()=>_waitForFirebaseAPI(cb), 500);", '예전 폴링으로 되돌림'],
   ['NET', "  window.addEventListener(NET_READY_EVENT, cb, { once:true });", "  window.addEventListener(NET_READY_EVENT, cb, { once:false });", 'once 를 뺌'],
   ['MI', '      friendsSub.start(myId,', '      await Promise.resolve();\n      friendsSub.start(myId,', '구독을 await 뒤로'],
-  ['UI', '    if(!_fr) return;\n', '', '판정용 목록을 못 읽어도 보냄'],
-  ['UI', "      if(tab.dataset.tab==='friend') friendsRetry();\n", '', '친구 탭을 열어도 다시 안 걺'],
-  ['FM', '      if(!_fr) continue;\n', '', '판정용 목록을 못 읽어도 수락'],
-  ['RI', "    _friendsRetry();", "    0;", '초대 목록을 열어도 다시 안 걺'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

@@ -26,12 +26,17 @@ kit.scenario(__filename, async (t) => {
       t.ok(`${u.label} 두 좌석 x 가 다름 ${JSON.stringify(s.map((x) => x.x))}`, Math.abs(s[0].x - s[1].x) > 0.2);
     }
   });
-  await t.step('a: 설정 › 캐릭터 «방에서 내 자리» 를 맨 오른쪽 고정 → 내 좌석이 줄 0번(맨 오른쪽)', async () => {
+  await t.step('a: 설정 › 캐릭터 «방에서 내 자리» 를 맨 오른쪽 고정 → 내 좌석이 줄 0번(맨 오른쪽) · 맨 왼쪽 고정 → 마지막 번호', async () => {
     await a.press('#fsRoomSeatModeToggle');
     t.eq('저장', await a.eval(() => localStorage.getItem('tw.roomSeatMode')), 'right');
     await t.until('0번이 나', () => a.eval(() => seats.length === 2 && !seats[0].remote), 5000);
     const x = await a.seats();
     t.ok('맨 오른쪽 ' + JSON.stringify(x.map((s) => [s.remote, s.x])), x[0].x > x[1].x);
+    await a.press('#fsRoomSeatModeToggle');
+    t.eq('맨 왼쪽 저장', await a.eval(() => localStorage.getItem('tw.roomSeatMode')), 'left');
+    await t.until('마지막 번호가 나', () => a.eval(() => seats.length === 2 && !seats[1].remote), 5000);
+    const y = await a.seats();
+    t.ok('맨 왼쪽 ' + JSON.stringify(y.map((s) => [s.remote, s.x])), y[1].x < y[0].x);
     await a.press('#fsRoomSeatModeToggle');
     t.eq('되돌림', await a.eval(() => localStorage.getItem('tw.roomSeatMode')), 'row');
   });

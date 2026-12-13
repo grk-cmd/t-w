@@ -57,7 +57,7 @@ function failReason(err){
   if(QUOTA_NAMES.indexOf(err.name) >= 0) return '저장 공간이 부족해요';
   return String(err.name || err.message || err).slice(0, 40);
 }
-function saveFailText(err){ return '프리셋을 저장하지 못했어요 — ' + failReason(err); }
+function saveFailText(err){ return '프리셋을 저장하지 못했어요: ' + failReason(err); }
 /* 콘솔 진단 한 줄 — 키 · 크기 · 오류 이름 · 칸 번호(없으면 -). */
 function diagLine(op, key, res, slot){
   const r = res || {};

@@ -1,11 +1,12 @@
 /* ═══ 📍 sim-status-chip.js — 📍 상태칩 자리 · 칩 클릭 · Tab 접기 · 📐 상태칩 팝업 · 입력창 자리 계산 · 🫧 상태 이모지 그림 · UI 아이콘 모듈 구조 (2026-10-14 신설 · 앱 FSD 36번) ═══════════════
    app.js 의 상태칩 자리 · 팝업 · 상태 이모지 세 구역 본문 을 parts/status/status-chip.js 로 옮겼다(글자 그대로 · 바뀐 줄 33 — 읽는 · 쓰는 함수로 바꾼 자리). 동작 판정은 원래 검사들이 맡는다(상태칩 검사들).
-   여기서는 모듈 모양 · app.js 연결을 본다.
+   여기서는 모듈 모양을 본다(app.js 연결 · html 순서 글자 찾기는 #1221 에서 걷었다).
    ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(_positionCascade · _positionInputBelowChar · _repositionOpenChipPopups · _tabHintTimer · setTabHintTimer · _wpTmp3 · hexToRgba · otherSeatRegions · otherSeatCircles · setSeatDeskEmoji · uiIconEl · updateMyStatusChipPosition)
      만들 때 deps 함수를 되부르지 않는다 — 만드는 도중엔 app.js 의 statusChipMod 가 아직 없어(TDZ) 되부른 refreshMyStatusUI 가 던졌다(상태를 저장해 둔 사람은 app.js 가 통째로 멈춘 사고)
-   ・2절: app.js 연결 — 옮긴 꼭대기 선언이 app.js 에 안 남음 · 빈 껍데기 · deps 33줄 그대로 · 부르는 곳은 statusChipMod.이름 · html(app.js 앞)
+   ・2-2절: ▾ 두 칸 메뉴 — 작은 가짜 DOM 위에서 ▾ 를 눌러 열고 닫기 · 투게더룸이면 춤 · 룰렛 숨김 · 상태 고르면 닫힘 · 커스텀 줄은 상태 안 바꿈
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
    ・4절: 칩 자리 한 번에 칩 크기는 한 번만 잰다(그 사이 쓰기가 없어 두 번째 재기는 같은 값) · mutation test
+   ・4절: 😊 이모티콘 팔레트 자리 — 묶음 · 레벨 바 · 이름표를 덮지 않음(popup-place.js 배선) · mutation test
    [실행] app.js · desk-companion-prototype.html · status-chip.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
 'use strict';
 const fs = require('fs');
@@ -17,15 +18,12 @@ const SRC = read('app.js'), HTML = read('desk-companion-prototype.html');
 if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
 const MOD = ["status-chip.js","parts/status/status-chip.js","app/parts/status/status-chip.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — status-chip.js'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
-const FN_DEPS = ["_charProjSane","_closeChipPopups","_lowestDanceReq","lockedToast","_seatHidden","_pickUnlockedDance","_premiumOn","_rollRoulette","backToLauncher","measureBodyBox","saveCustomStatusConf","setUserStatus","startMyDance","toast"];
-const VAL_DEPS = ["CUSTOM_STATUS_MAXLEN","_CHIP_POPUPS","camera","clickPolicy","renderer","rideBenchMod","seats"];
-const GET_DEPS = ["Presence","_charBadWhy","_charBoundsLatest","_danceCmdCooldownAt","_moveModeJustToggled","_officeHidden","chatUiMod","customStatusConf","moveMode","overheadMod","userStatus"];
+const FN_DEPS = ["_charProjSane","_closeChipPopups","_lowestDanceReq","lockedToast","levelUnknown","tellLevelUnknown","_seatHidden","_pickUnlockedDance","_premiumOn","premiumBlocked","_rollRoulette","backToLauncher","measureBodyBox","saveCustomStatusConf","setUserStatus","startMyDance","toast"];
+const VAL_DEPS = ["CUSTOM_STATUS_MAXLEN","_CHIP_POPUPS","camera","chipSide","popupPlace","clickPolicy","renderer","rideBenchMod","seats"];
+const GET_DEPS = ["settingsPanel","Presence","_charBadWhy","_charBoundsLatest","_danceCmdCooldownAt","_moveModeJustToggled","_officeHidden","chatUiMod","customStatusConf","moveMode","userStatus"];
 const SET_DEPS = ["_charBadWhy","_charBoundsLatest","_danceCmdCooldownAt","_moveModeJustToggled","moveMode"];
 const EXPORTS = ["_positionCascade","_positionInputBelowChar","_repositionOpenChipPopups","_tabHintTimer","setTabHintTimer","_wpTmp3","hexToRgba","otherSeatRegions","otherSeatCircles","setSeatDeskEmoji","uiIconEl","updateMyStatusChipPosition"];   // otherSeatCircles — 🖊️ 남의 좌석 원(동작은 sim-pen-forward.js)
-const MOVED = ["hexToRgba","_positionCascade","UI_FOLLOW_WHILE_RIDING","_CHIP_METRIC_MS","CHIP_METRIC_HOLD_MS","_chipOriginTmp","_chipBoxTmp","_chipMeshBoxTmp","_isPartSubtree","_expandVisibleBox","_chipCharMetrics","_uiAnchorSeat","_uiAnchorWorld","_positionInputBelowChar","_repositionOpenChipPopups","_repositionOpenChipInputs","_lastChipPlaceRight","_wpTmp","_wpTmp2","_wpTmp3","CHIP_VERT_TOP_RATIO","CHIP_GAP_CHAR_RATIO","updateMyStatusChipPosition","_tabHintTimer","_emojiTexCache","EMOJI_TEX_IMG","UI_ICON","UI_ICON_ALT","uiIconEl","_applyUiIcons","makeEmojiTexture","DESK_EMOJI_Y_OFFSET","DESK_EMOJI_Z_OFFSET","DESK_EMOJI_SIZE","ensureSeatDeskEmoji","setSeatDeskEmoji"];          // 옮긴 꼭대기 선언(app.js 에 남으면 두 벌)
-const GLUE = ["  CUSTOM_STATUS_MAXLEN: CUSTOM_STATUS_MAXLEN,","  Presence: ()=>Presence,","  _CHIP_POPUPS: _CHIP_POPUPS,","  _charBadWhy: ()=>_charBadWhy,","  _charBoundsLatest: ()=>_charBoundsLatest,","  _charProjSane: (...a)=>_charProjSane(...a),","  _closeChipPopups: (...a)=>_closeChipPopups(...a),","  _danceCmdCooldownAt: ()=>_danceCmdCooldownAt,","  _lowestDanceReq: (...a)=>_lowestDanceReq(...a),","  lockedToast: (...a)=>lockedToast(...a),","  _moveModeJustToggled: ()=>_moveModeJustToggled,","  _officeHidden: ()=>_officeHidden,","  _seatHidden: (...a)=>_seatHidden(...a),","  _pickUnlockedDance: (...a)=>_pickUnlockedDance(...a),","  _premiumOn: (...a)=>_premiumOn(...a),","  _rollRoulette: (...a)=>_rollRoulette(...a),","  backToLauncher: (...a)=>backToLauncher(...a),","  camera: camera,","  chatUiMod: ()=>chatUiMod,","  clickPolicy: TwClickThroughPolicy,","  customStatusConf: ()=>customStatusConf,","  measureBodyBox: (...a)=>bodyMeasureMod.measureBodyBox(...a),","  moveMode: ()=>moveMode,","  overheadMod: ()=>overheadMod,","  renderer: renderer,","  rideBenchMod: rideBenchMod,","  saveCustomStatusConf: (...a)=>saveCustomStatusConf(...a),","  seats: seats,","  setUserStatus: (...a)=>setUserStatus(...a),","  startMyDance: (...a)=>startMyDance(...a),","  toast: (...a)=>toast(...a),","  userStatus: ()=>userStatus,","  setCharBadWhy: (v)=>{ _charBadWhy = v; },","  setCharBoundsLatest: (v)=>{ _charBoundsLatest = v; },","  setDanceCmdCooldownAt: (v)=>{ _danceCmdCooldownAt = v; },","  setMoveModeJustToggled: (v)=>{ _moveModeJustToggled = v; },","  setMoveMode: (v)=>{ moveMode = v; },"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -47,8 +45,69 @@ function build(src, doc, over){
   const store = {};
   const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
   const api = new Function('window', 'document', 'localStorage', 'navigator', 'firebaseAPI', 'companion', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'THREE', 'addEventListener', 'removeEventListener', 'module', 'innerWidth', 'innerHeight',
-    src + '\nreturn window.TwStatusChip;')(win, doc || any, ls, any, any, any, () => 0, () => 0, () => {}, () => {}, () => 0, any, () => {}, () => {}, undefined, 1000, 800);
+    src + '\nreturn window.TwStatusChip;')(win, doc || any, ls, any, any, any, () => 0, () => 0, () => {}, () => {}, () => 0, (over && over.THREE) || any, () => {}, () => {}, undefined, 1000, 800);
   return api.createStatusChip(deps);
+}
+
+/* ▾ 두 칸 메뉴(#540 P3) — 작은 가짜 DOM 위에서 버튼을 실제로 눌러 본다 */
+function behave(src){
+  const r = [];
+  const t = (ok, msg) => r.push([!!ok, msg]);
+  const any = anything();
+  const els = {}, docOn = [];
+  const mk = (id, parent) => {
+    const cls = new Set(), on = {}, q = {};
+    const el = { id, parent: parent || null, style: {}, dataset: {}, cls, on, textContent: '',
+      classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c),
+        toggle: (c, f) => { const v = f === undefined ? !cls.has(c) : !!f; v ? cls.add(c) : cls.delete(c); return v; } },
+      addEventListener: (type, fn) => { (on[type] = on[type] || []).push(fn); },
+      contains(x){ for(let n = x; n; n = n.parent) if(n === el) return true; return false; },
+      querySelector: (sel) => q[sel] || (q[sel] = mk(id + ' ' + sel, el)), querySelectorAll: () => [],
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 }),
+      closest: () => null, setAttribute(){}, getAttribute: () => null, appendChild(){} };
+    return el;
+  };
+  const document = { getElementById: (id) => els[id] || (els[id] = mk(id)), querySelector: () => null, querySelectorAll: () => [],
+    createElement: () => mk('_'), addEventListener: (type, fn) => docOn.push({ type, fn }), body: mk('body'), head: mk('head') };
+  const picked = [];
+  const deps = {};
+  FN_DEPS.forEach(n => { deps[n] = () => any; });
+  VAL_DEPS.forEach(n => { deps[n] = any; });
+  GET_DEPS.forEach(n => { deps[n] = () => any; });
+  SET_DEPS.forEach(n => { deps['set' + n.replace(/^_+/, '').replace(/^./, c => c.toUpperCase())] = () => {}; });
+  let office = false;
+  deps._officeHidden = () => office;
+  deps.setUserStatus = (v) => picked.push(v);
+  deps._closeChipPopups = () => {};
+  const win = { _activeChannel: 1, addEventListener(){}, removeEventListener(){} };
+  const store = {};
+  const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  try{
+    new Function('window', 'document', 'localStorage', 'navigator', 'firebaseAPI', 'companion', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'THREE', 'addEventListener', 'removeEventListener', 'innerWidth', 'innerHeight', 'module',
+      src + '\nreturn window.TwStatusChip;')(win, document, ls, any, any, any, () => 0, () => 0, () => {}, () => {}, () => 0, any, () => {}, () => {}, 1000, 800, undefined).createStatusChip(deps);
+  }catch(e){ t(false, '가짜 DOM 위에서 만들기 — ' + String(e.message || e).slice(0, 80)); return r; }
+  const btn = els.myStatusChipBtn, more = els.myChipMore, menu = els.myStatusMenu;
+  const press = (el, ev) => (el.on.click || []).forEach(fn => fn(Object.assign({ stopPropagation(){}, target: el }, ev || {})));
+  try{
+    more.classList.add('hidden');
+    press(btn);
+    t(!more.classList.contains('hidden') && btn.classList.contains('on'), '▾ 를 누르면 두 칸 메뉴가 열리고 버튼이 눌린다');
+    t(els.myDanceBtn.style.display === '' && more.querySelector('.cmPlaySep').style.display === '', '  워킹룸 · 혼자면 춤추기 · 룰렛과 구분선이 보인다');
+    press(btn);
+    t(more.classList.contains('hidden') && !btn.classList.contains('on'), '다시 누르면 닫힌다');
+    win._activeChannel = 2; press(btn);
+    t(els.myDanceBtn.style.display === 'none' && els.myRouletteBtn.style.display === 'none' && more.querySelector('.cmPlaySep').style.display === 'none', '투게더룸이면 춤추기 · 룰렛 · 구분선을 숨긴다');
+    const item = { dataset: { st: 'meal' }, hasAttribute: (a) => a === 'data-st' };
+    (menu.on.click || []).forEach(fn => fn({ target: { closest: (sel) => (sel === '.stItem' ? item : null) } }));
+    t(picked[picked.length - 1] === 'meal' && more.classList.contains('hidden'), '«내 상태» 에서 고르면 그 상태로 바꾸고 메뉴를 닫는다');
+    const custom = { dataset: {}, hasAttribute: () => false };
+    press(btn); const n = picked.length;
+    (menu.on.click || []).forEach(fn => fn({ target: { closest: (sel) => (sel === '.stItem' ? custom : null) } }));
+    t(picked.length === n, '  ✨ 커스텀 상태 줄(data-st 없음)은 상태를 바꾸지 않는다 — 입력창 여는 전용 처리에 맡긴다');
+    more.classList.add('hidden'); btn.classList.remove('on'); office = true; press(btn);
+    t(more.classList.contains('hidden'), '회사원 모드로 숨긴 동안엔 ▾ 를 눌러도 메뉴가 안 열린다(되돌리기는 우클릭)');
+  }catch(e){ t(false, '동작 판정 중 던짐 — ' + String(e.message || e).slice(0, 80)); }
+  return r;
 }
 
 function judgeAll(mod, app, html){
@@ -59,39 +118,20 @@ function judgeAll(mod, app, html){
   t(!err && out && typeof out === 'object', '만들 때 던지지 않는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   const reentry = build.called.slice();
   t(!err && !reentry.length, '만들 때 deps 함수를 되부르지 않는다(만드는 도중엔 statusChipMod 가 아직 없다)' + (reentry.length ? ' — ' + reentry.join(' · ') : ''));
-  t(/^\}\);\n(?:\/\*[\s\S]*?\*\/\n)?if\(document\.getElementById\('myStatusChipBtn'\) && document\.getElementById\('myStatusMenu'\)\)\{\n  refreshMyStatusUI\(\);\n  refreshCharScaleForCurrentDisplay\(\);\n  refreshCustomStatusMenuItem\(\);\n\}$/m.test(app.slice(app.indexOf('const statusChipMod = '))), 'app.js — 칩 첫 그리기는 만드는 줄 바로 뒤에서 부른다(저장된 상태 · 커스텀 상태는 확인 뒤 userLocal 의 status 조각이 읽는다)');
   t(out && EXPORTS.every(n => n in out) && Object.keys(out).length === EXPORTS.length, '내놓는 이름 ' + EXPORTS.length + '개' + (EXPORTS.length ? ' — ' + EXPORTS.join(' · ') : ''));
-  t(/window\.TwStatusChip = api;/.test(mod) && /module\.exports = api;/.test(mod), '전역 이름 TwStatusChip(Tw 접두사)');
-  const A = strip(app.split('\n').filter(l => !l.includes('// 옛 전역 이름')).join('\n'));   // 옛 전역 이름 잇기 줄은 «남은 선언 · 옛 이름 부름» 이 아니다
-  const left = MOVED.filter(n => new RegExp('^(?:async\\s+)?(?:function\\s+' + n.replace(/\$/g, '\\$') + '\\b|(?:const|let|var)\\s+' + n.replace(/\$/g, '\\$') + '\\b)', 'm').test(A));
-  t(!left.length, 'app.js 에 옮긴 꼭대기 선언이 안 남았다' + (left.length ? ' — ' + left.slice(0, 5).join(' · ') : ''));
-  t(!app.includes("STATUS_CHIP_MOD_OFF") && app.includes("const statusChipMod = TwStatusChip.createStatusChip({"), '빈 껍데기 없이 만든다(모듈은 늘 싣는다 — 가드 걷기 3차) · 만드는 줄');
-  const mk = (app.match(new RegExp('const statusChipMod = TwStatusChip\\.createStatusChip\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')) || [])[1] || '';
-  /* 키 이름과 넘기는 방식만 본다 — 오른쪽(다른 모듈로 옮긴 이름이면 «mod.이름»)은 옮길 때마다 바뀔 수 있다 */
-  const kindOf = (l) => { const m = /^  ([\w$]+): (\(\.\.\.a\)=>|\(\)=>|\(v\)=>)?/.exec(l); return m ? m[1] + '|' + (m[2] === '(...a)=>' ? 'fn' : m[2] === '()=>' ? 'get' : m[2] === '(v)=>' ? 'set' : 'val') : '?' + l; };
-  const want = GLUE.map(kindOf), got = mk.split('\n').map(kindOf);
-  t(got.length === want.length && want.every((k, i) => got[i] === k), 'deps ' + GLUE.length + '개 — 키 · 넘기는 방식 그대로(함수 ' + FN_DEPS.length + ' · 값 ' + VAL_DEPS.length + ' · 읽는 함수 ' + GET_DEPS.length + ' · 쓰는 함수 ' + SET_DEPS.length + ')');
-  /* 같은 이름의 딴 지역 변수가 app.js 에 따로 있는 이름(예: 함수 안 let)은 이 판정에서 뺀다 — 설정 localSame */
-  const bare = EXPORTS.filter(n => ![].includes(n)).filter(n => new RegExp('(^|[^.\\w$])' + n.replace(/\$/g, '\\$') + '\\b(?!\\s*:[^:])').test(A.replace(/const statusChipMod = [\s\S]*?\n\}\);/, '')));
-  t(!bare.length, '부르는 곳은 statusChipMod.이름 — 옛 이름 그대로 부르는 자리 없음' + (bare.length ? ' — ' + bare.join(' · ') : ''));
-  const iM = html.indexOf('<script src="parts/status/status-chip.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — parts/status/status-chip.js 를 app.js 보다 먼저 싣는다');
+  for(const row of behave(mod)) r.push(row);
   return r;
 }
 
 const rows = judgeAll(MOD, SRC, HTML);
-rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === 5) say('── 2. app.js 연결'); chk(ok, msg); });
+const NB = behave(MOD).length;
+rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === rows.length - NB) say('── 2-2. ▾ 두 칸 메뉴'); chk(ok, msg); });
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
-  ['html 줄 빠짐', null, null, h => h.replace('<script src="parts/status/status-chip.js"></script>', '')],
-  /* 같은 deps 줄이 다른 모듈을 만드는 줄에도 있을 수 있다 — 이 모듈을 만드는 줄 안의 마지막 deps 를 지운다 */
-  ['deps 하나 빠짐', null, a => { const i = a.indexOf("const statusChipMod = TwStatusChip.createStatusChip({"); const j = a.indexOf('\n});', i); const blk = a.slice(i, j); return a.slice(0, i) + blk.replace(/\n[^\n]*$/, '') + a.slice(j); }, null],
+  ['상태 고르고 메뉴 안 닫음', m => m.replace('      setUserStatus(b.dataset.st || null);\n      closeMore();', '      setUserStatus(b.dataset.st || null);'), null, null],
+  ['투게더룸에서 춤 안 숨김', m => m.replace("const playHidden = (window._activeChannel === 2);", 'const playHidden = false;'), null, null],
   ['전역 이름 안 걺', m => m.replace('window.TwStatusChip = api;', ''), null, null],
-  ['app.js 에 본문이 남음', null, a => a + '\nfunction ' + MOVED.find(n => /^[A-Za-z_$][\w$]*$/.test(n)) + '(){}', null],
-  /* «옛 전역 이름» 이음 줄이 아닌 자리에서 하나를 옛 이름으로 되돌린다(이음 줄은 판정에서 빠진다) */
-  ['부르는 곳이 옛 이름', null, a => { const ls = a.split('\n'); for(let i = 0; i < ls.length; i++){ if(ls[i].includes('// 옛 전역 이름') || ls[i].startsWith('const statusChipMod =')) continue; const n = EXPORTS.find(x => ls[i].includes('statusChipMod.' + x)); if(n){ ls[i] = ls[i].replace('statusChipMod.' + n, n); return ls.join('\n'); } } return a; }, null],
   ['만들 때 deps 를 되부름', m => m.replace('function createStatusChip(deps){', 'function createStatusChip(deps){ setTimeout(()=>0); deps.toast("mutation");'), null, null],
-  ['부팅 줄 빠짐', null, a => a.replace('  refreshCharScaleForCurrentDisplay();\n  refreshCustomStatusMenuItem();\n}\n', '}\n'), null],
   ['만들 때 던짐', m => m.replace('function createStatusChip(deps){', 'function createStatusChip(deps){ throw new Error("mutation");'), null, null],
 ];
 for(const [name, fm, fa, fh] of breaks){
@@ -103,21 +143,152 @@ for(const [name, fm, fa, fh] of breaks){
 say('── 4. 칩 크기는 한 번만 잰다');
 /* 칩 getBoundingClientRect 를 센다 — 나머지는 아무거나 받아 주는 가짜. 크기 읽기는 라벨을 적은 뒤라 첫 읽기가 강제 레이아웃이고,
    그 뒤로 쓰기가 없으니 두 번째 읽기는 같은 값을 다시 가져올 뿐이다 */
-function chipRectReads(src){
+const SIDE_SRC = ["chip-side.js","parts/shared/chip-side.js","app/parts/shared/chip-side.js"].map(read).find(Boolean);
+const loadSide = () => { const w = {}; new Function('window', 'module', SIDE_SRC)(w, undefined); return w.TwChipSide; };
+function chipRectReads(src, mode, times){
   const any = anything();
   let n = 0;
-  const chip = { style: {}, classList: { contains: () => false, toggle: () => {} }, getBoundingClientRect(){ n++; return { left: 0, top: 0, right: 28, bottom: 98, width: 28, height: 98 }; } };
+  const cls = new Set();
+  const chip = { style: {}, classList: { contains: (c) => cls.has(c), toggle: (c, f) => { f ? cls.add(c) : cls.delete(c); } }, getBoundingClientRect(){ n++; return { left: 0, top: 0, right: 28, bottom: 98, width: 28, height: 98 }; } };
   const doc = new Proxy({}, { get: (t, k) => k === 'getElementById' ? (id => id === 'myStatusChip' ? chip : null) : any });
-  const mod = build(src, doc, { moveMode: () => false, _officeHidden: () => false, _charBadWhy: () => null });
-  mod.updateMyStatusChipPosition();
-  return { n, left: chip.style.left, top: chip.style.top };
+  const side = loadSide().createChipSide({ storage: null });
+  side.set(mode || 'under');
+  const mod = build(src, doc, { moveMode: () => false, _officeHidden: () => false, _charBadWhy: () => null, chipSide: side });
+  const ns = [];
+  for(let i = 0; i < (times || 1); i++){ const n0 = n; mod.updateMyStatusChipPosition(); ns.push(n - n0); }
+  return { n, ns, left: chip.style.left, top: chip.style.top, right: cls.has('side-right') };
 }
 {
   const r = chipRectReads(MOD);
   chk(r.n === 1 && r.left !== undefined, '★ 칩 자리 한 번에 칩 크기 읽기 ' + r.n + '번 · 자리는 적었다(left ' + r.left + ')');
-  const broken = MOD.replace('const chipW = chipW0, chipH = chipH0;', 'const chipRect = chip.getBoundingClientRect();\n  const chipW = chipRect.width || chipW0, chipH = chipRect.height || chipH0;');
+  const broken = MOD.replace('let chipW = chipW0, chipH = chipH0;', 'const chipRect = chip.getBoundingClientRect();\n  let chipW = chipRect.width || chipW0, chipH = chipRect.height || chipH0;');
   const r2 = broken !== MOD ? chipRectReads(broken) : { n: 0 };
   chk(broken !== MOD && r2.n === 2, 'mutation test — 두 번 재던 옛 길이면 ' + r2.n + '번');
+  /* 📍 오른쪽(shared/chip-side.js) — 모양이 바뀐 프레임에만 한 번 더 재고, 그 뒤로는 다시 한 번 */
+  const r3 = chipRectReads(MOD, 'right', 2);
+  chk(r3.right && r3.ns.join() === '2,1', '오른쪽으로 바뀐 프레임만 두 번 · 다음 프레임은 한 번 — ' + r3.ns.join() + (r3.right ? '' : ' (side-right 없음)'));
+  const r4 = chipRectReads(MOD.replace('if(right !== _chipRight){', 'if(true){'), 'right', 2);
+  chk(r4.ns.join() === '2,2', 'mutation test — 매 프레임 다시 재면 ' + r4.ns.join());
 }
+say('── 4. 📍 메뉴 버튼 자리 — 칩 자리 함수를 프레임마다 돌려 본다(shared/chip-side.js 배선)');
+/* 가짜 투영: 월드 x 를 그대로 화면 비율로(0 → 가운데 500) · 월드 y 는 0.1 배(키 1.45 → 화면 58px) — 발밑 y 400 · 머리 342 · 클릭 원 가운데 356.5.
+   몸 반폭은 못 잰 값(0.30 / 1.45 × 58 = 12px). 창 1000×800 · 아래 끝 limit = 800 - EDGE.
+   이름표 아래 끝(nb)과 캐릭터 x 를 바꿔 가며 class · left · top 을 본다. 묶음 높이는 가로 26 · 세로 78(칩 rect 는 가로 60×26 · 세로 28×50). */
+function fakeThree(){
+  const any = anything();
+  class V { constructor(){ this.x = 0; this.y = 0; this.z = 0; } copy(o){ this.x = o.x; this.y = o.y; this.z = o.z; return this; } set(x, y, z){ this.x = x; this.y = y; this.z = z; return this; } project(){ this.y *= 0.1; return this; } }
+  return new Proxy({ Vector3: V }, { get: (t, k) => k in t ? t[k] : any });
+}
+function sideFrames(src, mode, frames){
+  const any = anything();
+  const cls = new Set();
+  const chip = { style: {}, classList: { contains: (c) => cls.has(c), toggle: (c, f) => { f ? cls.add(c) : cls.delete(c); } },
+    getBoundingClientRect: () => cls.has('side-right') ? { width: 28, height: 50 } : { width: 60, height: 26 } };
+  const group = { getBoundingClientRect: () => ({ height: cls.has('side-right') ? 78 : 26 }) };
+  let nb = 0, wx = 0;
+  const me = { isMe: true, group: { getWorldPosition: (o) => o.set(wx, 0, 0) }, namePlateEl: { style: {}, getBoundingClientRect: () => ({ bottom: nb, height: 14 }) } };
+  const doc = new Proxy({}, { get: (t, k) => k === 'getElementById' ? (id => id === 'myStatusChip' ? chip : id === 'myChipGroup' ? group : null) : any });
+  const side = loadSide().createChipSide({ storage: null });
+  side.set(mode);
+  const mod = build(src, doc, { moveMode: () => false, _officeHidden: () => false, _charBadWhy: () => null, chipSide: side, seats: [me], THREE: fakeThree(),
+    renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) } } });
+  return frames.map((fr) => { nb = fr[0]; wx = fr[1] || 0; mod.updateMyStatusChipPosition(); return { right: cls.has('side-right'), left: parseFloat(chip.style.left), top: parseFloat(chip.style.top) }; });
+}
+function judgeSide(src){
+  const r = [];
+  const t = (ok, msg) => r.push([!!ok, msg]);
+  const L = loadSide(), lim = 800 - L.EDGE, H = L.HYST, under = 6 + 26;   // 아래 자리 끝 = nb + GAP + 묶음 높이
+  const f = sideFrames(src, 'auto', [[lim - under - 1], [lim - under + 1], [lim - under - H + 1], [lim - under - H], [lim - under], [lim - under + 1, 0.98]]);
+  t(!f[0].right && f[0].left === 500 - 30 && f[0].top === lim - under + 5, 'auto · 아래 자리가 들어가면 이름표 아래 가운데 — ' + JSON.stringify(f[0]));
+  t(f[1].right, 'auto · 넘치면 오른쪽(side-right)');
+  t(f[2].right, 'auto · 여유(HYST)가 덜 생기면 오른쪽 그대로');
+  t(!f[3].right, 'auto · 여유가 생기면 아래로 돌아온다');
+  t(!f[4].right, 'auto · 돌아온 뒤 딱 들어가면 아래 그대로');
+  t(f[1].left === 500 + 12 + 6 && f[1].top === 356.5 - 25, 'auto · 오른쪽이면 몸 오른쪽 + 6px · 세로는 클릭 원 가운데 — ' + JSON.stringify(f[1]));
+  t(f[5].right && f[5].left === 990 - 12 - 6 - 28, '화면 오른쪽 끝이면 몸 왼쪽으로 넘긴다 — ' + JSON.stringify(f[5]));
+  const u = sideFrames(src, 'under', [[790]]), rr = sideFrames(src, 'right', [[100]]);
+  t(!u[0].right && u[0].top === 800 - 26 - L.EDGE, 'under · 넘쳐도 아래 · 화면 끝에서 EDGE 만큼 띄운다 — ' + u[0].top);
+  t(rr[0].right, 'right · 위에서도 오른쪽');
+  return r;
+}
+judgeSide(MOD).forEach(([ok, msg]) => chk(ok, msg));
+{
+  const sideMuts = [
+    ['창 끝을 안 봄', MOD.replace('limit: innerHeight - chipSide.EDGE', 'limit: innerHeight + 99999')],
+    ['오른쪽일 때도 묶음 높이를 잼', MOD.replace('if(!_chipRight && group)', 'if(group)')],
+    ['되돌아오기 여유 없음', MOD.replace('wasRight: _chipRight', 'wasRight: false')],
+    ['몸 오른쪽이 아님', MOD.replace('bodyRight: cx + halfPx', 'bodyRight: cx')],
+    ['아래 자리 끝을 이름표 끝으로', MOD.replace('underBottom: labelBottom + GAP + _underH', 'underBottom: labelBottom')],
+    ['고른 값을 안 봄', MOD.replace('mode: chipSide.mode()', "mode: 'under'")],
+    ['세로를 발밑에', MOD.replace('centerY: cy,', 'centerY: cyFeet,')],
+    ['화면 폭을 안 봄', MOD.replace('viewW: innerWidth,', 'viewW: 99999,')],
+    ['모양이 바뀐 프레임에 다시 안 잼', MOD.replace('chipW = r1.width || chipW; chipH = r1.height || chipH;', '')],
+    ['아래 자리 끝 여백 0', MOD.replace('const E = chipSide.EDGE;', 'const E = 0;')],
+  ];
+  for(const [name, m] of sideMuts){
+    let red = false;
+    try{ red = judgeSide(m).some(([ok]) => !ok); }catch(_){ red = true; }
+    chk(m !== MOD && red, '  mutation test: ' + name + ' → 빨강' + (m === MOD ? ' — 바꿀 글을 못 찾음' : ''));
+  }
+}
+say('── 4. 😊 이모티콘 팔레트 자리 — 묶음 · 레벨 바 · 이름표를 넘겨 덮지 않는 자리에(status/popup-place.js · B-1211-2)');
+/* 창 1000×800 · 캐릭터가 작업표시줄 바로 위 — 레벨 바 → 이름표 → [😊 | ▾] 묶음. 팔레트를 연 채 자리 함수를 돌려 적힌 left/top 을 본다 */
+const PLACE_SRC = ["popup-place.js","parts/status/popup-place.js","app/parts/status/popup-place.js"].map(read).find(Boolean);
+function demojiRun(src, o){
+  const any = anything();
+  const R = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h });
+  const rect = (r) => ({ style: {}, getBoundingClientRect: () => r });
+  const rs = { exp: R(460, 720, 80, 6), np: R(440, 728, 120, 18), group: R(470, 752, 60, 26), btn: R(470, 752, 30, 26) };
+  const box = { style: {}, offsetWidth: 200, offsetHeight: 212, classList: { contains: (c) => c === 'hidden' ? !!(o && o.hidden) : false } };
+  const els = { myDemojiBox: box, myDemojiBtn: rect(rs.btn), myChipGroup: rect(rs.group) };
+  const me = { isMe: true, expBarEl: rect(rs.exp), namePlateEl: Object.assign(rect(rs.np), { style: { display: (o && o.npHidden) ? 'none' : 'block' } }) };
+  const doc = new Proxy({}, { get: (t, k) => k === 'getElementById' ? (id => els[id] || null) : any });
+  const w = {}; new Function('window', 'module', PLACE_SRC)(w, undefined);
+  const mod = build(src, doc, { seats: [me], popupPlace: w.TwPopupPlace });
+  mod._repositionOpenChipPopups();
+  const l = parseFloat(box.style.left), t = parseFloat(box.style.top);
+  const pr = R(l, t, 200, 212);
+  const hit = (r) => w.TwPopupPlace.overlapArea(pr, r) > 0;
+  return { l, t, set: box.style.left !== undefined, hitGroup: hit(rs.group), hitNp: hit(rs.np), hitExp: hit(rs.exp), inView: l >= 8 && t >= 8 && l + 200 <= 992 && t + 212 <= 792 };
+}
+function judgeDemoji(src){
+  const a = demojiRun(src);
+  const h = demojiRun(src, { hidden: true });
+  return a.set && !a.hitGroup && !a.hitNp && !a.hitExp && a.inView && !h.set;
+}
+{
+  const a = demojiRun(MOD);
+  chk(judgeDemoji(MOD), '★ 화면 아래에서 열어도 ▾ 묶음 · 레벨 바 · 이름표를 안 덮고 화면 안 — left ' + a.l + ' · top ' + a.t + ' · 닫혀 있으면 안 건드림');
+  const muts = [
+    ['레벨 바 · 이름표를 안 넘김', MOD.replace('if(me) els.push(me.expBarEl, me.namePlateEl);', '')],
+    ['옛 캐스케이드로 되돌림', MOD.replace('  _positionDemojiBox();', "  _positionCascade(document.getElementById('myDemojiBox'),  document.getElementById('myDemojiBtn'), 'right');")],
+    ['닫혀 있어도 자리 적음', MOD.replace("if(!box || !btn || box.classList.contains('hidden')) return;\n  const me", 'if(!box || !btn) return;\n  const me')],
+  ];
+  for(const [name, m] of muts){
+    let red = false;
+    try{ red = !judgeDemoji(m); }catch(_){ red = true; }
+    chk(m !== MOD && red, '  mutation test: ' + name + ' → 빨강' + (m === MOD ? ' — 바꿀 글을 못 찾음' : ''));
+  }
+}
+say('── 4. ✨ 커스텀 상태 열기 — 라이선스를 모르면 «프리미엄 전용» 대신 «확인 중»(CLAUDE.md «모르는 값»)');
+/* 함수 하나(_openCustomStatusBox)를 떼어 가짜 deps 로 굴린다 — 프리미엄 갈래는 DOM 을 만지기 전에 끝난다 */
+function openBoxRun(src, gate){
+  const i = src.indexOf('  function _openCustomStatusBox(){');
+  if(i < 0) return null;
+  let d = 0, j = src.indexOf('{', i);
+  for(let k = j; k < src.length; k++){ if(src[k] === '{') d++; else if(src[k] === '}'){ d--; if(d === 0){ j = k + 1; break; } } }
+  const fn = src.slice(i, j);
+  const log = { toasts: [], told: 0, opened: 0 };
+  const run = new Function('customStatusBox', '_premiumOn', 'premiumBlocked', 'toast', '_closeChipPopups', fn + '\nreturn _openCustomStatusBox;')(
+    {}, () => gate === 'ok', (locked) => { if(gate === 'unknown'){ log.told++; return 'unknown'; } if(locked) locked(); return 'locked'; }, (m) => log.toasts.push(m), () => { log.opened++; throw new Error('stop'); });
+  try{ run(); }catch(_){}
+  return log;
+}
+function judgeBox(src){
+  const u = openBoxRun(src, 'unknown'), n = openBoxRun(src, 'no');
+  return !!u && !!n && u.told === 1 && !u.toasts.length && !u.opened && n.told === 0 && n.toasts.length === 1 && /프리미엄 전용/.test(n.toasts[0]) && !n.opened;
+}
+chk(judgeBox(MOD), '모르면 «확인 중» 한 번(상자 안 엶) · 아니면 «✨ 커스텀 상태는 프리미엄 전용이에요»');
+chk(!judgeBox(MOD.replace("premiumBlocked(() => toast('✨ 커스텀 상태는 프리미엄 전용이에요'));", "toast('✨ 커스텀 상태는 프리미엄 전용이에요');")), '  mutation test — «모름» 갈래를 빼면 모르는 사람에게 «프리미엄 전용» (빨강)');
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

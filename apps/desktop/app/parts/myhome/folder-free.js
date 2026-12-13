@@ -148,12 +148,12 @@ function createFolderFree(deps){
     const next = cleanPos(draft), changed = !samePos(next, deps.getPos());
     arranging = false; draft = null;
     bind(false); paint();
-    if(changed){ deps.onSave(next); toast('폴더 배치를 저장했어요 — 놀러 온 친구에게도 이렇게 보여요'); }
+    if(changed){ deps.onSave(next); toast('폴더 배치를 저장했어요. 놀러 온 친구에게도 이렇게 보여요'); }
     apply();
   }
   /* 처음 자리로 — 배치 중이면 고르던 것만 비우고([완료] 때 저장), 아니면 바로 저장. */
   function resetAll(){
-    if(arranging){ draft = {}; apply(); toast('처음 자리로 돌렸어요 — [완료]를 누르면 저장돼요'); return; }
+    if(arranging){ draft = {}; apply(); toast('처음 자리로 돌렸어요. [완료]를 누르면 저장돼요'); return; }
     if(Object.keys(cleanPos(deps.getPos())).length){ deps.onSave({}); apply(); }
   }
   /* 마이홈 창이 어느 길로 닫혀도(✕ · 단축키 · 런처로 전환 등) 배치를 끝낸다 — 닫는 길마다 훅을 심지 않고

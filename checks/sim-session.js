@@ -8,7 +8,7 @@
    ・4절: 두 번 dispose · 끝난 뒤 등록(바로 풀고 경고) · 하나가 던져도 나머지는 돈다 · dispose 도중 등록
    ・5절: 세션 A 를 버리고 새 세션 B — B 는 A 의 것에 영향 없음 · A 의 늦은 답은 막힘(alive · ifAlive)
    ・6절: 계정 칸 열기 — 한 번만 · 못 열면 false · 열었을 때만 닫음 · 끝난 세션은 안 염
-   ・7절: 연결 — html · smoke PRELOAD · app.js 의 newSession · typeof 가드 없음
+   (7절 연결 글자 찾기는 #1221 에서 걷었다 · typeof 가드는 sim-typeof-guards 가 본다)
    ・8절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -17,8 +17,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('shared/session.js'), HTML = read('desk-companion-prototype.html'), APP = read('app.js'), SMOKE = read('smoke.js');
-if (!MOD || !HTML || !APP) { say('  ? 원본 못 찾음 — session.js · desk-companion-prototype.html · app.js'); process.exit(2); }
+const MOD = read('shared/session.js');
+if (!MOD) { say('  ? 원본 못 찾음 — session.js'); process.exit(2); }
 
 /* 가짜 타이머 — 시계를 직접 돌린다. ignoreClear 면 clear 가 안 먹는 고장난 타이머(콜백이 끝난 세션에 새는지 보려고) */
 function fakeTimers(o) {
@@ -166,18 +166,6 @@ function judge(src) {
   say('── 1~6. 세션을 실제로 돌려 본다');
   judge(MOD).forEach(([ok, msg]) => chk(ok, msg));
 
-  say('── 7. 연결 — html · smoke · app.js');
-  {
-    const order = [...HTML.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map((x) => x[1]);
-    const iS = order.indexOf('shared/session.js');
-    chk(iS > 0 && iS < order.indexOf('launcher/app-boot.js') && iS < order.indexOf('app.js'), 'html — session.js 를 app-boot.js · app.js 보다 먼저 싣는다');
-    chk(!SMOKE || /PRELOAD\.push\('session\.js'\)/.test(SMOKE), 'smoke PRELOAD 에 session.js');
-    const m = APP.match(/ {2}newSession: \(me\)=>TwSession\.createSession\(\{([\s\S]*?)\n {2}\}\),/);
-    chk(!!m && /me: me,/.test(m[1]) && /openAccountStore: \(code\)=>accountStoreMod\.open\(code\),/.test(m[1]) && /closeAccountStore: \(\)=>accountStoreMod\.close\(\),/.test(m[1]) && /timers: \{ setInterval/.test(m[1]), 'app.js — app-boot 에 넘기는 newSession 이 me · 계정 칸 열기 / 닫기 · 타이머를 세션에 준다');
-    chk(!/typeof [\w.]+ *[!=]==? *'function'/.test(MOD), 'session.js — 새 typeof 함수 가드가 없다');
-    chk(!/\b(?:window\.)?(?:getMyUserId|localStorage|firebaseAPI)\b/.test(MOD.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')), 'session.js — 도메인 · 저장소를 모른다(deps 로만 받는다)');
-  }
-
   say('── 8. mutation test — 빨강이 나야 한다');
   const breaks = [
     ['dispose 가 타이머를 안 끔', (m) => m.replace("      try{ timers.clearInterval(h); timers.clearTimeout(h); }catch(e){ console.warn('[session ' + id + '] 타이머 끄기 실패', e); }", '')],
@@ -210,12 +198,6 @@ function judge(src) {
     try { red = judge(m2).some(([ok]) => !ok); } catch (_) { red = true; }
     chk(red, name);
   }
-  const htmlBad = HTML.replace('<script src="parts/shared/session.js"></script>', '');
-  const ob = [...htmlBad.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map((x) => x[1]);
-  chk(!(ob.indexOf('shared/session.js') > 0), 'html 에 안 실으면 빨강');
-  const tg = MOD.replace('  const id = ++seq;', "  const id = ++seq; if(typeof timers.setInterval === 'function') timers.setInterval;");
-  chk(/typeof [\w.]+ *[!=]==? *'function'/.test(tg), 'typeof 가드를 넣으면 7절 판정이 빨강');
-
   say((fail ? '✗' : '✓') + ' 통과 ' + pass + ' · 실패 ' + fail);
   process.exit(fail ? 1 : 0);
 })();

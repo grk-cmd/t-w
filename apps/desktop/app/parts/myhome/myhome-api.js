@@ -1,9 +1,10 @@
 /* myhome-api.js — 🏠 마이홈 api provider (검사 sim-myhome-api.js)
    책임: 내 마이홈 읽기(GET /v2/me/myhome — 페이지 + 바탕화면) · 남의 마이홈(GET /v2/myhomes/{userCode}) · 내 책장(GET /v2/me/myhome/bookshelf) · 남의 공개 책(GET /v2/myhomes/{userCode}/bookshelf) ·
-     페이지 칸 저장(PATCH /v2/me/myhome) · 디자인 저장(PUT …/design) · 바탕화면 저장(PUT …/desktop) · 책장 저장(PUT …/bookshelf) · 그림 올리기(POST /v2/me/images?purpose=myhome).
+     페이지 칸 저장(PATCH /v2/me/myhome) · 디자인 저장(PUT …/design) · 프리셋 한 칸 저장 · 적용(PUT · POST …/presets/{i}) · 바탕화면 저장(PUT …/desktop) · 책장 저장(PUT …/bookshelf) · 그림 올리기(Storage 내 폴더에 바로 — shared/own-image.js `myhome`).
      서버 모양(스티커 목록 · image · 프리셋 withImage · 책 width/titleColor/public/image/addedAt ISO)을 화면 모양(스티커 {sid:…} · img · img:true · w/tcolor/pub/img/at ms)으로 맞추는 곳은 여기뿐이다.
    신원: 늘 토큰의 «나» — 본문에 내 코드 · 이름 · 시각을 싣지 않는다. 경로의 코드는 구경하는 집(데이터 주소)일 뿐.
    deps: authed — 로그인 API 통로(TwApi.authed — get(path, { auth, onOwner }) · post · put · patch(…, { expectOwner, rawType }) → Promise<data>)
+         ownImage — TwOwnImage(shared/own-image.js — upload(kind, img, { expectOwner }) → 다운로드 주소 · 그림을 Storage 내 폴더에 바로)
          imageBytes — TwImageBytes(shared/image-bytes.js)
          warn(...a)(진단 로그)
    내보냄: createMyHomeApi(deps) → {
@@ -11,7 +12,9 @@
      fetchOf(userCode) → { page(프리셋 없음), desktop } — 주인 기억을 안 바꾼다.
      fetchBookshelf() → { books, version } · fetchBookshelfOf(userCode) → { books }(공개한 책만)
      patchPage(version, fields) → Promise<version> — fields 에 있는 칸만 싣는다(지우기는 null · stickers 는 {sid:…} 통째 → 그리는 순서 목록 · clearTheme:true 는 theme:null)
-     putDesign(version, { theme, presets, presetCur, bg? }) → Promise<version> — bg 열쇠가 있을 때만 싣는다
+     putDesign(version, { theme, presets, presetCur, bg? }) → Promise<version> — bg 열쇠가 있을 때만 싣는다 · 프리셋의 페이지 몫은 싣지 않는다
+     putPreset(version, i, preset) → Promise<version> — 프리셋 한 칸(PUT …/presets/{i} · 몫 page 는 있을 때만)
+     applyPreset(version, i) → Promise<{ page, version }> — 칸을 서버가 한 번에 적용(POST …/presets/{i}/apply · 테마 · 바깥 배경 · 고른 칸 · 몫이 있으면 사진 · 스티커)
      putDesktop(version, { bg, hideFolders, folderPos }) → Promise<version> — 통째
      putBookshelf(version, books) → Promise<{ books, version }> — 통째(순서 = 목록 순서)
      uploadImage(dataUrl) → Promise<url> — png · webp · jpeg · 8MB 이하. 아니면 요청 없이 IMAGE_UPLOAD 로 던진다.
@@ -33,7 +36,8 @@ const PATHS = Object.freeze({
   desktop: '/v2/me/myhome/desktop',
   bookshelf: '/v2/me/myhome/bookshelf',
   bookshelfOf: (userCode) => '/v2/myhomes/' + enc(userCode) + '/bookshelf',
-  image: '/v2/me/images?purpose=myhome',
+  preset: (i) => '/v2/me/myhome/presets/' + i,
+  presetApply: (i) => '/v2/me/myhome/presets/' + i + '/apply',
 });
 /* 서버 상한과 같은 값 — 업무 상한(스티커 5 · 책 50)은 앱이 먼저 막고, 옛 홈은 그대로 보낸다 */
 const LIMITS = Object.freeze({ STICKERS: 5, BOOKS: 50, PRESETS: 3, FOLDERS: 12, IMAGE_BYTES: 8 * 1024 * 1024 });
@@ -52,6 +56,7 @@ const ERRORS = Object.freeze({
   USER_NOT_FOUND: row(KIND.MISSING),
   MYHOME_TEXT_TOO_LONG: row(KIND.SITE), MYHOME_INVALID_IMAGE_URL: row(KIND.SITE), MYHOME_INVALID_LINK: row(KIND.SITE),
   MYHOME_INVALID_THEME: row(KIND.SITE), MYHOME_INVALID_FOLDER_POS: row(KIND.SITE), MYHOME_INVALID_IMAGE: row(KIND.SITE),
+  MYHOME_PRESET_EMPTY: row(KIND.SITE),
   INVALID_REQUEST: row(KIND.SITE), IMAGE_UPLOAD: row(KIND.SITE), SHAPE: row(KIND.SITE),
   OWNER_CHANGED: row(KIND.STALE), NOT_RECEIVED: row(KIND.STALE),
 });
@@ -132,7 +137,8 @@ function stickersBody(map){
   return out;
 }
 
-/* 서버 프리셋 [{ name, theme, bg, withImage } | null] → 화면 늘 3칸 [{ name, theme, bg, img? } | null] */
+/* 서버 프리셋 [{ name, theme, bg, withImage, page? } | null] → 화면 늘 3칸 [{ name, theme, bg, img?, page? } | null]
+   page = 칸에 담은 페이지 몫 { avatar: 주소|null, stickers: {sid:…} } — 없으면 «색 · 그림만» 칸 */
 function presetsOf(list){
   const out = new Array(LIMITS.PRESETS).fill(null);
   if(!Array.isArray(list)) return out;
@@ -141,10 +147,11 @@ function presetsOf(list){
     if(!isObj(p)) continue;
     out[i] = { name: str(p.name), theme: isObj(p.theme) ? Object.assign({}, p.theme) : {}, bg: bgOf(p.bg) };
     if(p.withImage === true) out[i].img = true;
+    if(isObj(p.page) && Array.isArray(p.page.stickers)) out[i].page = { avatar: nonEmpty(p.page.avatar) ? p.page.avatar : null, stickers: stickersOf(p.page.stickers) };
   }
   return out;
 }
-/* 화면 프리셋 → 서버 본문 늘 3칸(빈 칸 null) */
+/* 화면 프리셋 → 서버 본문 늘 3칸(빈 칸 null) — 페이지 몫(page)은 싣지 않는다: 디자인 PUT 은 몫을 모르고, 칸 디자인이 같으면 서버가 몫을 남긴다 */
 function presetsBody(list){
   const out = [];
   for(let i = 0; i < LIMITS.PRESETS; i++){
@@ -247,6 +254,18 @@ function patchBody(version, fields){
   if(f.clearTheme === true) body.theme = null;
   return body;
 }
+/* 프리셋 한 칸 PUT 본문 — 페이지 몫은 있을 때만(없으면 서버가 그 칸의 몫을 지운다) */
+function presetBody(version, p){
+  const o = p || {};
+  const body = { version, name: str(o.name), theme: isObj(o.theme) ? Object.assign({}, o.theme) : {}, bg: bgBody(o.bg, false), withImage: o.img === true };
+  if(isObj(o.page)) body.page = { avatar: nonEmpty(o.page.avatar) ? o.page.avatar : null, stickers: stickersBody(isObj(o.page.stickers) ? o.page.stickers : {}) };
+  return body;
+}
+/* 프리셋 칸 번호 — 0 ~ PRESETS-1 의 정수만(아니면 요청 0) */
+function slotOf(i){
+  if(!cnt(i) || i >= LIMITS.PRESETS) throw codeError('INVALID_REQUEST', '프리셋 칸 번호가 틀렸어요');
+  return i;
+}
 /* 디자인 PUT 본문 — 테마 · 프리셋 늘 3칸 · 고른 칸. 바깥 배경은 열쇠가 있을 때만 */
 function designBody(version, d){
   const o = d || {};
@@ -258,6 +277,7 @@ function designBody(version, d){
 function createMyHomeApi(deps){
   const authed = deps.authed;
   const imageBytes = deps.imageBytes;
+  const ownImage = deps.ownImage;   // TwOwnImage — Storage 내 폴더에 바로 올리기(shared/own-image.js)
   const warn = deps.warn;
   let owner;          // 마지막으로 내 홈을 읽을 때 쓴 토큰의 주인(undefined = 읽은 적 없음)
   let epoch = 0;      // reset 마다 오른다 — reset 전에 시작한 읽기가 늦게 끝나도 주인 기억을 되살리지 않게
@@ -287,9 +307,7 @@ function createMyHomeApi(deps){
   async function uploadImage(dataUrl){
     const img = imageBytes.inspect(dataUrl, { types: IMAGE_TYPES, maxBytes: LIMITS.IMAGE_BYTES });
     if(!img.ok) throw codeError(IMAGE_UPLOAD_CODE, '그림을 올리지 못했어요');
-    const d = await write('그림 올리기', {}, (o) => authed.post(PATHS.image, img.bytes, Object.assign({ rawType: img.type }, o)));
-    if(!isObj(d) || !nonEmpty(d.url)) throw shapeError();
-    return d.url;
+    return write('그림 올리기', {}, (o) => ownImage.upload('myhome', img, o));
   }
 
   return {
@@ -307,6 +325,14 @@ function createMyHomeApi(deps){
     },
     patchPage: async (version, fields) => { const b = patchBody(version, fields); return versionOf(await write('페이지 저장', b, (o) => authed.patch(PATHS.mine, b, o))); },
     putDesign: async (version, d) => { const b = designBody(version, d); return versionOf(await write('디자인 저장', b, (o) => authed.put(PATHS.design, b, o))); },
+    putPreset: async (version, i, p) => { const b = presetBody(version, p); return versionOf(await write('프리셋 저장', b, (o) => authed.put(PATHS.preset(slotOf(i)), b, o))); },
+    applyPreset: async (version, i) => {
+      const b = { version };
+      const d = await write('프리셋 적용', b, (o) => authed.post(PATHS.presetApply(slotOf(i)), b, o));
+      const page = pageOf(d);
+      if(!page || !page.themePresets || !cnt(d.version)) throw shapeError();   // 프리셋이 빠진 답을 받으면 다음 디자인 저장이 세 칸을 비운다
+      return { page, version: d.version };
+    },
     putDesktop: async (version, d) => { const b = desktopBody(version, d); return versionOf(await write('바탕화면 저장', b, (o) => authed.put(PATHS.desktop, b, o))); },
     putBookshelf: async (version, books) => {
       const b = { version, books: booksBody(books) };

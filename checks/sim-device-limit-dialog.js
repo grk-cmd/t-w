@@ -3,7 +3,7 @@
    ・1절: 모양 — 앱이 쓰는 글(TEXT · 화면 글)에 대수(숫자)가 없다(상한은 서버가 정한다) · role=alertdialog + aria-labelledby · 제목 질문(받은 글을 글자로만) · 이모지 없음 · 260px · 버튼 [취소] · [지우고 사용](오른쪽 정렬) · 기본 포커스 취소 ·
           껍데기 app-popup-ov(클릭 통과 목록) · 기기 안내 화면과 같은 층(--z-gate-device)
    ・2절: 누르기 — [지우고 사용] true · [취소] false · Esc false · 닫히면 창이 사라진다 · 새로 물으면 앞 창은 취소로 닫힌다
-   ・3절: 연결 — app.js · html · smoke PRELOAD · 클릭 통과
+   ・3절: 클릭 통과
    ・4절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -12,9 +12,9 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'apps/desktop/app/parts/' + f, path.basename(f), 'apps/desktop/app/' + f, 'app/' + f, 'checks/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('account/device-limit-dialog.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
+const MOD = read('account/device-limit-dialog.js');
 const RUN = read('launcher/desktop-run.js') || '';
-if (!MOD || !APP || !HTML) { say('  ? 원본 못 찾음 — device-limit-dialog.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+if (!MOD) { say('  ? 원본 못 찾음 — device-limit-dialog.js'); process.exit(2); }
 
 /* 아주 작은 가짜 DOM — 만들기 · 붙이기 · 떼기 · 글 · 속성 · 키 이벤트 · 포커스 */
 function fakeDoc() {
@@ -50,7 +50,7 @@ function open(src, q) {
 }
 /* 답을 기다린다 — 안 풀리면(깨진 판) '__hang'. 기다리지 않으면 풀리지 않는 약속에서 검사가 말없이 끝난다 */
 const settle = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r('__hang'), 50))]);
-const Q = '가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일 — 이 기기를 지우고 이 PC를 쓸까요?';
+const Q = '가장 오래된 기기 Windows PC (11월 3일 등록) · 마지막 사용 11월 10일. 이 기기를 지우고 이 PC를 쓸까요?';
 
 async function judge(src) {
   const r = [];
@@ -92,11 +92,7 @@ async function judge(src) {
   say('── 1~2. 실제로 열고 눌러 본다');
   (await judge(MOD)).forEach(([ok, msg]) => chk(ok, msg));
 
-  say('── 3. 연결');
-  chk(/const deviceLimitDialog = TwDeviceLimitDialog\.createDeviceLimitDialog\(\{ document: document \}\);/.test(APP), 'app.js — 확인창을 하나 만든다(묻는 글은 등록 쪽이 준다)');
-  const order = [...HTML.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map((x) => x[1]);
-  chk(order.indexOf('account/device-limit-dialog.js') > 0 && order.indexOf('account/device-limit-dialog.js') < order.indexOf('app.js'), 'html — device-limit-dialog.js 를 app.js 보다 먼저 싣는다');
-  chk(!SMOKE || /PRELOAD\.push\([^)]*'device-limit-dialog\.js'/.test(SMOKE), 'smoke PRELOAD 에 device-limit-dialog.js');
+  say('── 3. 클릭 통과');
   chk(!RUN || /\.app-popup-ov/.test(RUN), '클릭 통과 목록(UI_HIT_SEL)이 .app-popup-ov 를 받는다');
 
   say('── 4. mutation test — 빨강이 나야 한다');

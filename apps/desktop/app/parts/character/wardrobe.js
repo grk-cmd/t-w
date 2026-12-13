@@ -1,17 +1,18 @@
-/* wardrobe.js — 🎨 꾸미기 창 — 미리보기 · 초안 · 상세조정 · 색 줄 · 창 그리기 · 파츠 착용
+/* wardrobe.js — 🎨 꾸미기 창 — 미리보기 · 초안 · 상세조정 · 색 줄 · 창 그리기 · 파츠 착용 · 탭(머리 … 책상 · 📚 도감)
+   ★ «📚 도감» 탭은 가챠 칸(gacha.js 가 #gachaInvHost 에 그린다) · 라이선스가 없으면 도감만 열고 다른 탭은 잠금 안내(wdLicensed).
    app.js 꾸미기 다섯 구역(👀 미리보기 · 📝 초안 · 🎛️ 상세조정 · 🎨 색 줄 · 🎨 창 그리기 · 파츠 착용) 본문을 그대로 옮긴 모듈이다(앱 FSD 29번 — docs/APP_FSD_MAP.md).
-   동작은 옮기기 전과 같다.
-   ★ 아래 본문은 app.js 에 있던 글 그대로다(들여쓰기도 · 덩이 5개를 원래 차례로 · 사이에 빈 줄 하나). 바뀐 줄은 70줄 —
-     PART_CATS · PART_DEFAULT_OFFSET · PART_GROUPS · Presence · WD_DESK_TAB · gachaMod · isAdmin · partPaintMod · savedParts · slots 를 이름() 으로 읽는다(모듈을 만드는 줄보다 뒤에 선언되거나 app.js 가 다시 대입하는 값이라 읽는 함수로 받는다).
+   ★ 본문은 app.js 에 있던 글에서 시작했다(들여쓰기도 · 덩이 5개를 원래 차례로). 옮길 때 바꾼 줄 —
+     PART_CATS · PART_DEFAULT_OFFSET · PART_GROUPS · Presence · WD_DESK_TAB · gachaMod · isAdmin · isPremium · partPaintMod · savedParts · slots 를 이름() 으로 읽는다(모듈을 만드는 줄보다 뒤에 선언되거나 app.js 가 다시 대입하는 값이라 읽는 함수로 받는다).
      받을 이름 · 바꿀 자리는 파서(typescript)로 골랐다 — 주석 · 글자 · 속성 이름은 그대로.
    ★ app.js 함수 51개는 화살표로 받는다(나중에 선언된 함수도 부를 때 찾는다).
-   ★ 밖에서 부르는 이름: ORBIT_DRAG_DIR · _clearMultiPanelRef · _wdAfterMainSwap · activeWdAdj · buildFreeColorPicker · clampWdPreviewIntoView · commitWdDraft · createWardrobeAdjPanel · currentWdTab · detachWdGizmo · ensureWdDraft · ensureWdGizmo · placeWdPreview · refreshWdPreviewChar · refreshWdPreviewColorSection · relinkDraftSrc · renderWardrobe · setWdGizmoMode · sizeWdPreview · syncWdGizmoToXf · syncWdPreviewOwner · toggleEquip · updateWdCam · updateWdGizmoForActivePanel · wdCam · wdDraftDef · wdGizmo · wdGizmoMode · wdPreviewBase · wdPreviewSavedPos · wdScene — app.js 는 wardrobeMod.이름 으로 부른다.
+   ★ 밖에서 부르는 이름: ORBIT_DRAG_DIR · _clearMultiPanelRef · _wdAfterMainSwap · activeWdAdj · buildFreeColorPicker · commitWdDraft · createWardrobeAdjPanel · currentWdTab · detachWdGizmo · ensureWdDraft · ensureWdGizmo · placeWdWindows · refreshWdPreviewChar · refreshWdPreviewColorSection · relinkDraftSrc · renderWardrobe · setWdGizmoMode · syncWdGizmoToXf · syncWdPreviewOwner · toggleEquip · updateWdCam · updateWdGizmoForActivePanel · wdCam · wdDraftDef · wdGizmo · wdGizmoMode · wdPreviewBase · wdWinSavedPos · wdScene — app.js 는 wardrobeMod.이름 으로 부른다.
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwWardrobe — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-wardrobe.js */
 (function(){
 
 function createWardrobe(deps){
+const glbFailOnce = deps.glbFailOnce;   // E-CHAR-30 자산마다 한 번(shared/fail-once.js — 좌석 · 런처와 같은 인스턴스)
 const accountStore = deps.accountStore;   // 🗂️ 계정별 칸(shared/account-store.js) — 최근 쓴 색은 이 계정이 이 PC 에서 고른 것
 const ANIMAL_RUN_SCALE = deps.ANIMAL_RUN_SCALE;
 const CHAR_Z = deps.CHAR_Z;
@@ -51,7 +52,11 @@ const floorClampWrapper = deps.floorClampWrapper;
 const gachaMod = deps.gachaMod;   // 읽는 함수
 const getCommissionScene = deps.getCommissionScene;
 const groupOfCat = deps.groupOfCat;
+const hueShiftHex = deps.hueShiftHex;
 const isAdmin = deps.isAdmin;   // 읽는 함수
+const isPremium = deps.isPremium;   // 읽는 함수 — 라이선스(«도감» 말고 다른 탭은 라이선스가 있어야 쓴다)
+const premiumKnown = deps.premiumKnown;   // () => 서버가 프리미엄을 확인해 줬나 — 아니면 isPremium=false 는 «아님» 이 아니라 «모름»(account-state.js)
+const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 라이선스 안내의 [라이선스 등록하러 가기]
 const isDeskPartCat = deps.isDeskPartCat;
 const isHueTintMesh = deps.isHueTintMesh;
 const measureCharBox = deps.measureCharBox;
@@ -76,9 +81,9 @@ const savedParts = deps.savedParts;   // 읽는 함수
 const seats = deps.seats;
 const setPartEntryInstanceXf = deps.setPartEntryInstanceXf;
 const slots = deps.slots;   // 읽는 함수
+const tintPartMesh = deps.tintPartMesh;
 const toast = deps.toast;
 const unequipStackablePart = deps.unequipStackablePart;
-const DEFAULT_DESK_OVERRIDE_ID = deps.DEFAULT_DESK_OVERRIDE_ID;
 const NO_DESK_ID = deps.NO_DESK_ID;   // 🚫 «책상 없음» 예약 id(desk-visual.js 가 그린다)
 const layoutSeats = deps.layoutSeats;   // 책상이 생기거나 없어지면 좌석 줄 자리를 다시 잡는다
 const DESK_LICENSE_HOLD = deps.DESK_LICENSE_HOLD;   // 읽는 함수
@@ -88,14 +93,18 @@ const DESK_SCALE_MIN = deps.DESK_SCALE_MIN;   // 읽는 함수
 const _humanEarMat = deps._humanEarMat;
 const _humanEarPic = deps._humanEarPic;
 const applyDeskCatalogRefToSeat = deps.applyDeskCatalogRefToSeat;
-const applyDeskColorToCustom = deps.applyDeskColorToCustom;
 const applyDeskDotThumb = deps.applyDeskDotThumb;
 const clampDeskScale = deps.clampDeskScale;
 const humanEar = deps.humanEar;
 const resolveCatalogGlb = deps.resolveCatalogGlb;
 const glbFailWhy = deps.glbFailWhy;   // 책상 받기 실패 이유 — E-CHAR-13 진단 줄(catalog-glb.js)
 const setDeskScale = deps.setDeskScale;
+const setDeskPos = deps.setDeskPos;
+const deskPreview = deps.deskPreview;   // 🪑 미리보기의 책상 몸 · 위치 계산(wd-desk-preview.js)
+const deskColorMats = deps.deskColorMats;   // 이 좌석 책상에서 색을 받는 재질(desk-visual.js) — 없으면 «책상 색» 칸을 숨긴다
+const applyDeskColor = deps.applyDeskColor;   // 그 재질들을 칠한다(desk-visual.js)
 const swThumb = deps.swThumb;
+const paging = deps.paging;   // 📄 파츠 칸 페이지 · 이름 찾기 규칙(wardrobe-paging.js — 순수)
 /* 🎨 꾸미기 미리보기 — 꾸미기 패널 옆에 뜨는 정적 3D 미리보기.
    ★ 실제 실행 화면처럼 타이핑/졸음 등 절차적 애니메이션까지는 재현하지 않고(모델이 그대로 서 있는 정적
    미리보기), 몸통+꾸미기 파츠가 어떻게 보이는지만 확인하는 용도 — defToBase/applyEquippedPartsToSeat
@@ -126,7 +135,7 @@ const wdEar = (typeof WdEar === 'undefined' || !humanEar) ? WD_EAR_OFF : WdEar.c
 /* 🛠 관리자 파츠 등록 · 삭제 — 관리자 모듈(admin-part-register.js)이 자기를 만들 때 건다. 꾸미기는 관리자 모듈을 부르지 않는다 */
 let _adminPartActions = null;
 function setAdminPartActions(a){ _adminPartActions = a; }
-/* 책상 값을 내 캐릭터에 쓰고 화면·저장·전파까지 한 번에 — 카드와 슬라이더가 같이 쓴다.
+/* 책상을 바꿔 내 캐릭터에 쓰고 화면·저장·전파까지 한 번에 — 책상 카드가 쓴다(색 · 크기 · 길이 조절은 _wdTuneDesk).
    relayout: 책상을 바꾸는 카드(기본 · 책상 없음 · 전용)는 책상 폭이 크게 바뀐다 — 책상을 다 그린 **뒤에** 좌석 줄을 다시 잡는다
    (기본 책상 교체본 · 전용 책상은 GLB 를 풀고서야 noDesk 가 내려가서, 바로 잡으면 좁은 자리가 남는다). */
 function _wdApplyDeskChange(mutate, relayout){
@@ -135,18 +144,60 @@ function _wdApplyDeskChange(mutate, relayout){
   const def = seat.charDef;
   mutate(def);
   let drawn = null;
-  try{
-    if(def.deskCatalogId) drawn = applyDeskCatalogRefToSeat(seat, def);
-    else drawn = applyDeskCatalogRefToSeat(seat, {deskCatalogId:DEFAULT_DESK_OVERRIDE_ID, deskScale:def.deskScale, deskLenX:def.deskLenX, deskColor:def.deskColor});
-  }catch(_){}
+  try{ drawn = applyDeskCatalogRefToSeat(seat, def); }catch(_){}   // 기본 책상 교체본 갈래는 deskBodyPlan(def 그대로 넘긴다)
   if(relayout) Promise.resolve(drawn).catch(()=>{}).then(()=>layoutSeats());
-  try{ if(seat.desk){ setDeskScale(seat.desk, def.deskScale||DESK_SCALE_DEFAULT(), def.deskLenX||1); if(def.deskColor) applyDeskColorToCustom(seat.desk, def.deskColor); } }catch(_){}
-  // 미리보기는 draft 를 본다 — 같은 값을 적어 주지 않으면 창 안에서만 옛 책상이 남는다
-  try{ if(wdDraftDef && wdDraftDef._srcDef === def){ wdDraftDef.deskCatalogId=def.deskCatalogId; wdDraftDef.deskScale=def.deskScale; wdDraftDef.deskLenX=def.deskLenX; wdDraftDef.deskColor=def.deskColor; wdDraftDef[DESK_LICENSE_HOLD()]=def[DESK_LICENSE_HOLD()]; } }catch(_){}
-  try{ saveSlots(); }catch(_){}
-  try{ if(seat.isMe && typeof Presence()!=='undefined' && Presence().active()) Presence().updateDef(def); }catch(_){}
-  try{ if(typeof refreshWdPreviewChar==='function') refreshWdPreviewChar(); }catch(_){}
+  Promise.resolve(drawn).catch(()=>{}).then(()=>_wdSyncDeskColorRow(seat));   // 책상을 다 그려야 색 받는 재질이 정해진다
+  try{ if(seat.desk){ setDeskScale(seat.desk, def.deskScale||DESK_SCALE_DEFAULT(), def.deskLenX||1); if(def.deskColor) applyDeskColor(seat, def.deskColor); } }catch(_){}
+  _wdCommitDesk(seat, def);
+  refreshWdPreviewChar();
   return def;
+}
+function _wdSyncDeskColorRow(seat){
+  const row = document.getElementById('wdDeskColorRow');
+  if(row) row.style.display = deskColorMats(seat).length ? 'flex' : 'none';
+}
+/* 책상 값을 초안 · 저장 · 방에 싣는다 — 책상 바꾸기(_wdApplyDeskChange)와 조절(_wdTuneDesk)이 같이 쓴다 */
+function _wdCommitDesk(seat, def){
+  // 미리보기는 draft 를 본다 — 같은 값을 적어 주지 않으면 창 안에서만 옛 책상이 남는다
+  if(wdDraftDef && wdDraftDef._srcDef === def){ wdDraftDef.deskCatalogId=def.deskCatalogId; wdDraftDef.deskScale=def.deskScale; wdDraftDef.deskLenX=def.deskLenX; wdDraftDef.deskColor=def.deskColor; wdDraftDef.deskPos=def.deskPos; wdDraftDef[DESK_LICENSE_HOLD()]=def[DESK_LICENSE_HOLD()]; }
+  saveSlots();
+  if(seat.isMe && Presence().active()) Presence().updateDef(def);
+}
+/* 색 · 크기 · 길이 조절 — 책상 GLB 를 다시 풀거나 미리보기 캐릭터를 다시 만들지 않고 값만 바꾼다.
+   ⚠️ 색 고르기 창 · 슬라이더는 끄는 동안 input 을 수십 번 낸다 — 그때마다 책상을 다시 그리면 책상 · 미리보기가 깜빡인다. 미리보기는 놓을 때(change) 한 번 다시 그린다. */
+function _wdTuneDesk(mutate){
+  const seat = findMySeat();
+  if(!seat || !seat.charDef || !seat.desk) return null;
+  const def = seat.charDef;
+  mutate(def);
+  setDeskScale(seat.desk, def.deskScale||DESK_SCALE_DEFAULT(), def.deskLenX||1);
+  if(def.deskColor) applyDeskColor(seat, def.deskColor);
+  deskPreview.tune(def);
+  _wdCommitDesk(seat, def);
+  return def;
+}
+/* 🪑 책상 탭 — 미리보기의 책상을 기즈모로 옮긴다(이동만). 끄는 동안은 내 좌석 책상만 같이 옮기고, 놓을 때 저장 · 방 전파 · 좌석 줄 다시 잡기 */
+function _wdDeskTabOn(){ return currentWdTab === WD_DESK_TAB() && wdLicensed(); }   // 잠긴 탭(라이선스 없음)에서는 손잡이를 붙이지 않는다
+function _wdSetDeskPos(pos){
+  const seat = findMySeat();
+  if(!seat || !seat.charDef || !seat.desk || !pos) return null;
+  if(deskPreview.isZero(pos)) delete seat.charDef.deskPos; else seat.charDef.deskPos = pos;   // 0 이면 칸을 두지 않는다(생성기 저장과 같은 모양)
+  setDeskPos(seat.desk, seat.charDef.deskPos);
+  return seat;
+}
+function _wdDeskDragged(){ _wdSetDeskPos(deskPreview.readPos()); }
+function _wdDeskDropped(){
+  const seat = _wdSetDeskPos(deskPreview.readPos());
+  if(!seat) return;
+  _wdCommitDesk(seat, seat.charDef);
+  layoutSeats();   // 좌우로 밀었으면 좌석 간격을 다시 잡는다
+}
+function _wdDeskPosReset(){
+  const seat = _wdSetDeskPos(deskPreview.resetPos());
+  if(!seat) return;
+  _wdCommitDesk(seat, seat.charDef);
+  layoutSeats();
+  updateWdGizmoForActivePanel();   // 기즈모 손잡이도 제자리로
 }
 function renderWdDeskSection(wrap){
   const seat = findMySeat();
@@ -165,7 +216,7 @@ function renderWdDeskSection(wrap){
   addCode.onclick=()=>{ openAssetImport('desk'); };
   actions.appendChild(addCode); head.appendChild(actions); sec.appendChild(head);
 
-  const grid=document.createElement('div'); grid.className='wd-grid';
+  const grid=document.createElement('div'); grid.className='wd-desk-grid';
   /* «쓰지 않음» — 전용 책상을 벗고 기본으로 돌아가는 길. 이 칸이 없으면 한 번 고른 사람이 갇힌다. */
   const none=swThumb('기본 책상', !def.deskCatalogId, '↺');
   none.classList.add('none-card');
@@ -213,13 +264,14 @@ function renderWdDeskSection(wrap){
   const box=document.createElement('div');
   box.style.cssText='display:flex;flex-direction:column;gap:7px;padding:8px;background:var(--win-face-2);border:2px solid;border-color:var(--win-lo) var(--win-hi) var(--win-hi) var(--win-lo);';
 
-  const rowColor=document.createElement('div'); rowColor.style.cssText='display:flex;align-items:center;gap:8px;';
+  const rowColor=document.createElement('div'); rowColor.id='wdDeskColorRow'; rowColor.style.cssText='display:'+(deskColorMats(seat).length?'flex':'none')+';align-items:center;gap:8px;';
   const labColor=document.createElement('label'); labColor.htmlFor='wdDeskColor'; labColor.textContent='책상 색';
   labColor.style.cssText='font-size:11px;width:56px;flex-shrink:0;';
   const inColor=document.createElement('input'); inColor.type='color'; inColor.id='wdDeskColor';
   inColor.value=def.deskColor||'#c9a36a';
   inColor.style.cssText='width:46px;height:22px;padding:0;cursor:pointer;';
-  inColor.oninput=()=>{ _wdApplyDeskChange(d=>{ d.deskColor=inColor.value; }); };
+  inColor.oninput=()=>{ _wdTuneDesk(d=>{ d.deskColor=inColor.value; }); };
+  inColor.onchange=()=>{ refreshWdPreviewChar(); };
   rowColor.appendChild(labColor); rowColor.appendChild(inColor); box.appendChild(rowColor);
 
   const mkRange=(id,label,min,max,step,val,apply)=>{
@@ -230,17 +282,23 @@ function renderWdDeskSection(wrap){
     inp.min=min; inp.max=max; inp.step=step; inp.value=val;
     inp.style.cssText='flex:1;min-width:0;';
     inp.oninput=()=>apply(parseFloat(inp.value));
+    inp.onchange=()=>{ refreshWdPreviewChar(); };
     row.appendChild(lab); row.appendChild(inp); box.appendChild(row);
   };
   mkRange('wdDeskScale','책상 크기',DESK_SCALE_MIN(),DESK_SCALE_MAX(),0.01, def.deskScale||DESK_SCALE_DEFAULT(),
-    v=>{ _wdApplyDeskChange(d=>{ d.deskScale=clampDeskScale(v); }); });
+    v=>{ _wdTuneDesk(d=>{ d.deskScale=clampDeskScale(v); }); });
   mkRange('wdDeskLenX','책상 길이',0.5,2,0.05, def.deskLenX||1,
-    v=>{ _wdApplyDeskChange(d=>{ d.deskLenX=v; }); });
+    v=>{ _wdTuneDesk(d=>{ d.deskLenX=v; }); });
 
   const posHint=document.createElement('p');
   posHint.style.cssText='margin:0;font-size:10px;line-height:1.6;color:var(--ink-soft);';
-  posHint.textContent='책상 위치는 캐릭터 만들기 5단계의 기즈모에서 맞춰요.';
-  box.appendChild(posHint);
+  posHint.textContent='책상 위치는 미리보기의 화살표를 끌어 옮겨요.';
+  const rowPos=document.createElement('div'); rowPos.style.cssText='display:flex;align-items:center;gap:8px;';
+  const posReset=document.createElement('button'); posReset.type='button'; posReset.id='wdDeskPosReset'; posReset.className='wd-add-code'; posReset.textContent='위치 초기화';
+  posReset.onclick=()=>{ _wdDeskPosReset(); };
+  posHint.style.flex='1';
+  rowPos.appendChild(posHint); rowPos.appendChild(posReset);
+  box.appendChild(rowPos);
   sec.appendChild(box);
   wrap.appendChild(sec);
 }
@@ -270,6 +328,10 @@ function ensureWdPreview(){
   //   → 0.85(중간값)로 실측 보정. 실행 화면과 체감 밝기가 최대한 비슷하게 맞춘 값.
   // ★ 조명 위치를 실행 화면과 동일하게 (0,5,0) 정수리 위로 — 얼굴 텍스처 조명 방향 통일(요청사항) · 뒤쪽 냉색 바운스 · 정면 필도 실행 화면과 같다
   addRunLights(wdScene, { keyPos: [0, 5, 0], backBounce: true });
+  /* 캔버스 크기는 CSS 가 정한다 — 아래 줄(기즈모 · 귀 · 색 · 그리기)이 생기고 사라지면 바뀐다. 그림판 크기 · 카메라 비율은 여기 한 곳에서만 맞춘다.
+     ⚠️ 줄을 켜고 끄는 곳마다 맞추던 예전 방식은 한 곳을 빠뜨리면 캐릭터가 늘어나 보였다. 맞춘 뒤 바로 그린다(크기를 바꾸면 그림판이 지워진다). */
+  sizeWdPreview();
+  new ResizeObserver(()=>{ sizeWdPreview(); wdPreviewLoop(); }).observe(canvas);
 }
 
 // ★ 꾸미기 미리보기 기즈모 — 상세조정 패널이 열려있는 파츠에 이동/회전/크기 핸들을 띄워서
@@ -283,9 +345,9 @@ function ensureWdGizmo(){
   }
   wdGizmo = new THREE.TransformControls(wdCam, wdRenderer.domElement);
   wdGizmo.setSize(3.2);   // 런처1-1: 기즈모 두 배(1.6 → 3.2)
-  wdGizmo.addEventListener('objectChange', ()=>{ if(wdEar.isActive()) wdEar.onGizmoChange(); else syncWdGizmoToXf(); });
+  wdGizmo.addEventListener('objectChange', ()=>{ if(wdEar.isActive()) wdEar.onGizmoChange(); else if(_wdDeskTabOn()) _wdDeskDragged(); else syncWdGizmoToXf(); });
   // 드래그가 끝나는 순간에만(매 프레임이 아니라) 상세조정 패널의 숫자 표시를 다시 그림 — 무거운 재렌더를 드래그 중엔 피함
-  wdGizmo.addEventListener('dragging-changed', e=>{ if(!e.value) renderWardrobe(); });
+  wdGizmo.addEventListener('dragging-changed', e=>{ if(e.value) return; if(_wdDeskTabOn()) _wdDeskDropped(); renderWardrobe(); });
   wdScene.add(wdGizmo);
 }
 let wdGizmoInstanceIdx = 0;   // 런처9: 다중 파츠일 때 지금 조정 중인 인스턴스 (0 = main / 1+ = extra)
@@ -398,8 +460,23 @@ function setWdGizmoMode(mode){
 function updateWdGizmoForActivePanel(){
   const bar=document.getElementById('wdGizmoBar');
   /* 🐾 귀 탭은 파츠가 아니라 귀에 핸들을 붙인다(wd-ear.js) — 조정할 귀 줄도 거기서 그린다 */
-  if(wdEar.isActive()){ wdGizmoCat=null; wdGizmoPartId=null; wdEar.syncGizmo(); try{ partPaintMod().refreshWdPicUI(); }catch(_){} updateWdCam(); sizeWdPreview(); return; }
-  if(wdEar.hideRow()){ updateWdCam(); sizeWdPreview(); }   // 귀 탭에서 막 나왔다 — 구도·캔버스 크기 되돌림
+  if(wdEar.isActive()){ wdGizmoCat=null; wdGizmoPartId=null; wdEar.syncGizmo(); try{ partPaintMod().refreshWdPicUI(); }catch(_){} updateWdCam(); return; }
+  if(wdEar.hideRow()) updateWdCam();   // 귀 탭에서 막 나왔다 — 구도 되돌림
+  /* 🪑 책상 몸은 책상 묶음 탭(책상 · 책상 위)에서만 보인다 — 다른 탭에서는 옷을 가린다. 책상 탭이면 그 몸에 이동 손잡이를 붙인다 */
+  deskPreview.setShown(currentWdGroup === 'desk');
+  updateWdCam();   // 책상 묶음 탭 구도로 들어가거나 나온다
+  if(_wdDeskTabOn()){
+    if(bar) bar.style.display='none';
+    wdGizmoCat=null; wdGizmoPartId=null;
+    ensureWdGizmo();
+    const body = deskPreview.body();
+    if(wdGizmo){
+      if(body){ wdGizmo.attach(body); wdGizmo.setMode('translate'); wdGizmo.showX = wdGizmo.showY = wdGizmo.showZ = true; }   // wdGizmoMode 는 안 바꾼다 — 파츠로 돌아가면 고른 모드 그대로
+      else wdGizmo.detach();
+    }
+    try{ partPaintMod().refreshWdPicUI(); }catch(_){}
+    return;
+  }
   if(activeWdAdj && activeWdAdj.cat){
     if(bar) bar.style.display='flex';
     // 런처9: 다중 파츠의 활성 인스턴스도 복원 (renderWardrobe로 패널 재생성돼도 유지)
@@ -466,104 +543,77 @@ function updateWdGizmoForActivePanel(){
   // (초기화는 우클릭 조정 패널의 라디오+↺에서 항목별로 — 툴바 ↺는 요청에 따라 제거)
 })();
 
-/* 📐 미리보기 창 자리 — 공용 배치기.
-   [왜 필요한가] 이 패널의 기본 자리는 CSS 의 `right:352px · width:320px` 로, **꾸미기 창이 오른쪽에
-     붙어 있다**는 레이아웃을 전제로 한 값이다. 가챠 보관함처럼 정중앙에 뜨는 창과 같이 쓰면
-     창 너비가 1704px 미만일 때 반드시 겹치고, z-index 로 순서만 정하면 어느 쪽이 위로 오든
-     한쪽은 가려진다(제보: "왼쪽 미리보기만 안 보인다").
-   ⚠️ 드래그 위치는 localStorage('tw.wdPreviewPos')에 저장되는데, 저장할 땐 그때의 창 크기로
-     clamp 하고 **복원할 땐 안 했다.** 창이 작아지거나 해상도·배율이 바뀌면 그 좌표가 화면 밖이라
-     패널이 통째로 안 보인다 — 재설치(=저장값 소멸)로만 고쳐지던 종류의 증상이다.
-   ★ 크기를 재야 하므로 패널이 보이는 상태(.on)에서만 동작한다. */
-const WD_PREVIEW_POS_KEY = 'tw.wdPreviewPos';
-function wdPreviewSavedPos(){
+/* 📐 꾸미기 창 · 미리보기 창 자리 — 두 창은 한 몸으로 화면 가운데에 뜨고(규칙은 wardrobe-place.js), 어느 쪽 제목줄을 끌어도 같이 움직인다.
+   자리 기억은 꾸미기 창 왼쪽 위 하나(tw.wdWinPos). 크기를 재야 하므로 꾸미기 창이 보일 때(.on)만 맞춘다. */
+const WD_WIN_POS_KEY = 'tw.wdWinPos';
+function wdWinSavedPos(){
   try{
-    const s = JSON.parse(localStorage.getItem(WD_PREVIEW_POS_KEY) || 'null');
-    return (s && typeof s.x === 'number' && typeof s.y === 'number') ? s : null;
+    const s = JSON.parse(localStorage.getItem(WD_WIN_POS_KEY) || 'null');
+    return TwWardrobePlace.isPos(s) ? s : null;
   }catch(_){ return null; }
 }
-function placeWdPreview(x, y){
-  const p = document.getElementById('wdPreviewPanel'); if(!p) return;
-  const r = p.getBoundingClientRect();
-  const w = r.width || 320, h = r.height || 420;
-  p.style.left = Math.max(8, Math.min(innerWidth  - w - 8, x)) + 'px';
-  p.style.top  = Math.max(8, Math.min(innerHeight - h - 8, y)) + 'px';
-  p.style.right = 'auto'; p.style.transform = 'none';
+/* saved — 꾸미기 창 왼쪽 위(안 주면 기억한 자리 · 기억도 없으면 가운데). 화면 밖이면 안으로 당긴다. */
+function placeWdWindows(saved){
+  const panel = document.getElementById('wardrobePanel');
+  const prev = document.getElementById('wdPreviewPanel');
+  if(!panel || !prev || !panel.classList.contains('on')) return null;
+  const pr = panel.getBoundingClientRect(), vr = prev.getBoundingClientRect();
+  const at = TwWardrobePlace.placeGroup({
+    vw: innerWidth, vh: innerHeight,
+    panel: { w: pr.width, h: pr.height },
+    preview: { w: vr.width || 320, h: vr.height || 420 },
+    saved: saved === undefined ? wdWinSavedPos() : saved,
+  });
+  panel.style.left = at.panel.x + 'px'; panel.style.top = at.panel.y + 'px';
+  prev.style.left = at.preview.x + 'px'; prev.style.top = at.preview.y + 'px';
+  return at;
 }
-function clampWdPreviewIntoView(){
-  const p = document.getElementById('wdPreviewPanel');
-  if(!p || !p.classList.contains('on')) return;      // 숨은 상태에서는 크기를 못 잰다
-  const r = p.getBoundingClientRect(); if(!r.width) return;
-  if(r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight) return;
-  placeWdPreview(r.left, r.top);
-}
-/* 창 크기가 바뀌면 다시 끌어온다 — 저장값이 옛 화면 크기 기준일 수 있다. */
-addEventListener('resize', ()=>{ try{ clampWdPreviewIntoView(); }catch(_){} });
+/* 창 크기가 바뀌면 다시 끌어온다 — 기억한 자리가 옛 화면 크기 기준일 수 있다. */
+addEventListener('resize', ()=>{ try{ placeWdWindows(); }catch(_){} });
 
-/* 👀 미리보기 패널의 주인이 둘이다 — 꾸미기(#wardrobePanel)와 파츠보관함(#gachaInvOverlay).
-   [제보] "파츠보관함 미리보기창이 안 보인다 · 창 위치 초기화를 눌러도 여전히 안 보인다"
-   [경위] 두 창이 같은 패널 하나를 나눠 쓰는데, 각자 자기가 닫힐 때 **조건 없이** .on 을 뗐다.
-     · 꾸미기가 열린 채로 보관함 안을 클릭하면 꾸미기의 '바깥 클릭 자동 닫기'가 발동한다
-       (그 예외 목록에 보관함 오버레이가 빠져 있었다). 그러면 아직 보관함이 열려 있는데도
-       미리보기가 사라진다.
-     · 반대로 보관함을 닫으면 꾸미기가 열려 있어도 미리보기가 사라진다.
-     반대 방향은 이미 막혀 있었다(_GACHA_KEEP 에 #wardrobePanel·#wdPreviewPanel 이 들어 있다) —
-     한쪽만 상대를 알고 있던 비대칭이 원인이다.
-   ⚠️ 위치 초기화가 안 듣는 이유가 여기 있다. .on 이 없으면 clampWdPreviewIntoView 는 크기를 잴 수
-     없어 즉시 반환하고, resetAllWinPositions 가 지우는 것은 좌표뿐이다 — 애초에 위치 문제가 아니라
-     '표시' 문제라서 좌표를 아무리 되돌려도 화면에는 변화가 없다.
-   ★ 그래서 '누가 닫혔는가'가 아니라 **'지금 이 패널을 필요로 하는 창이 하나라도 있는가'**로 판정한다.
-   ★ z-index 도 같은 자리에서 정한다 — 보관함(.gacha-ov 는 122)이 열려 있으면 그 위로 올리고,
-     보관함이 닫히면 꾸미기 기준(CSS 54)으로 되돌린다. 되돌리지 않으면 꾸미기 창에서도 계속 122 위에 남는다. */
+/* 👀 미리보기 패널은 꾸미기 창(#wardrobePanel)이 열려 있는 동안만 보인다(도감도 꾸미기 창의 탭이다).
+   ⚠️ 미리보기를 먼저 보이게 해야 placeWdWindows 가 두 창 크기를 잰다. */
 function syncWdPreviewOwner(){
   const wp = document.getElementById('wdPreviewPanel'); if(!wp) return;
-  const wardrobeOn = !!document.querySelector('#wardrobePanel.on');
-  const invOn = gachaMod().isInvOpen()
-             || gachaMod().isDrawOpen();
-  if(!wardrobeOn && !invOn){ wp.classList.remove('on'); wp.style.zIndex=''; return; }
+  if(!document.querySelector('#wardrobePanel.on')){ wp.classList.remove('on'); return; }
   wp.classList.add('on');
-  wp.style.zIndex = invOn ? '123' : '';
-  try{ clampWdPreviewIntoView(); }catch(_){}
+  try{ placeWdWindows(); }catch(_){}
 }
 
-// ★ 요청사항: 미리보기 창을 드래그로 옮길 수 있게 — 타이틀바(👀 미리보기)를 잡고 끌면 이동되고,
-//   옮긴 위치는 localStorage에 저장해서 다음에 창을 열어도 그 자리에 그대로 뜸.
-(function bindWdPreviewDrag(){
-  const panel=document.getElementById('wdPreviewPanel'); if(!panel) return;
-  const handle=panel.querySelector('.wd-top'); if(!handle) return;
-  handle.style.cursor='move';
-  const POS_KEY=WD_PREVIEW_POS_KEY;
-  try{
-    const saved=wdPreviewSavedPos();
-    if(saved){
-      panel.style.left=saved.x+'px'; panel.style.top=saved.y+'px';
-      panel.style.right='auto'; panel.style.transform='none';
-      // 여기서는 아직 display:none 이라 크기를 못 잰다 — 실제 clamp 는 창을 열 때 한다.
-    }
-  }catch(e){}
-  let dragging=false, startX=0, startY=0, startLeft=0, startTop=0;
-  handle.addEventListener('pointerdown', e=>{
-    if(e.target.closest('button')) return;   // 혹시 타이틀바에 버튼이 생기더라도 그건 드래그 시작 안 함
-    dragging=true; handle.setPointerCapture(e.pointerId);
-    const rect=panel.getBoundingClientRect();
-    startX=e.clientX; startY=e.clientY; startLeft=rect.left; startTop=rect.top;
-    panel.style.left=rect.left+'px'; panel.style.top=rect.top+'px';
-    panel.style.right='auto'; panel.style.transform='none';
+/* 🖱️ 끌어 옮기기 — 꾸미기 창 · 미리보기 창 제목줄 어느 쪽을 잡아도 두 창이 같이 움직이고, 놓으면 자리를 기억한다. */
+(function bindWdWindowsDrag(){
+  const panel = document.getElementById('wardrobePanel');
+  const prev = document.getElementById('wdPreviewPanel');
+  if(!panel || !prev) return;
+  let drag = null;
+  [panel, prev].forEach(win=>{
+    const handle = win.querySelector('.wd-top'); if(!handle) return;
+    handle.style.cursor = 'move';
+    handle.addEventListener('pointerdown', e=>{
+      if(e.target.closest('button')) return;   // ✕ 는 끌기가 아니다
+      const r = panel.getBoundingClientRect();
+      drag = { id: e.pointerId, handle, sx: e.clientX, sy: e.clientY, x: r.left, y: r.top, last: null };
+      handle.setPointerCapture(e.pointerId);
+    });
+    handle.addEventListener('pointermove', e=>{
+      if(!drag || drag.handle !== handle) return;
+      drag.last = placeWdWindows({ x: drag.x + (e.clientX - drag.sx), y: drag.y + (e.clientY - drag.sy) });
+    });
+    const end = ()=>{
+      if(!drag || drag.handle !== handle) return;
+      const at = drag.last; drag = null;
+      if(!at) return;   // 누르기만 하고 안 움직였다
+      try{ localStorage.setItem(WD_WIN_POS_KEY, JSON.stringify(at.panel)); }catch(_){}
+    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
   });
-  handle.addEventListener('pointermove', e=>{
-    if(!dragging) return;
-    const rect=panel.getBoundingClientRect();
-    let nx=startLeft+(e.clientX-startX), ny=startTop+(e.clientY-startY);
-    nx=Math.max(0, Math.min(innerWidth-rect.width, nx));
-    ny=Math.max(0, Math.min(innerHeight-rect.height, ny));
-    panel.style.left=nx+'px'; panel.style.top=ny+'px';
-  });
-  const endDrag=()=>{
-    if(!dragging) return; dragging=false;
-    try{ localStorage.setItem(POS_KEY, JSON.stringify({x:parseFloat(panel.style.left), y:parseFloat(panel.style.top)})); }catch(e){}
-  };
-  handle.addEventListener('pointerup', endDrag);
-  handle.addEventListener('pointercancel', endDrag);
+  /* 탭을 바꿔 창 높이가 달라지면 지금 자리 그대로 화면 안으로만 당긴다(가운데로 다시 맞추면 탭마다 창이 튄다) */
+  new ResizeObserver(()=>{
+    if(drag || !panel.classList.contains('on')) return;
+    const r = panel.getBoundingClientRect();
+    placeWdWindows({ x: r.left, y: r.top });
+  }).observe(panel);
 })();
 
 function sizeWdPreview(){
@@ -586,11 +636,14 @@ let wdCamCenter=new THREE.Vector3(), wdCamLookY=0, wdCamBaseDist=1;
    (사용자가 휠·방향키로 맞춘 값은 그대로 두고 그 위에 얹는다) */
 const WD_EAR_CAM_LIFT = 0.12, WD_EAR_CAM_ZOOM = 1.18;
 function _wdEarCamOn(){ try{ return wdEar.isActive(); }catch(_){ return false; } }
+const WD_DESK_CAM_ZOOM = 1.6, WD_DESK_CAM_LIFT = -0.12;   // 책상 묶음 탭 구도 — 거리 배율 · 보는 높이(기준 거리의 몫 · 음수 = 아래)
 function updateWdCam(){
   if(!wdCam) return;
   const _ear = _wdEarCamOn();
-  const dist = wdCamBaseDist * wdZoomMul * (_ear ? WD_EAR_CAM_ZOOM : 1);
-  const _lift = _ear ? wdCamBaseDist * WD_EAR_CAM_LIFT : 0;
+  /* 🪑 책상 묶음 탭 — 캐릭터 기준 구도로는 발밑의 책상이 화면 밖이다. 물러나고 조금 내려서 책상까지 담는다 */
+  const _desk = !_ear && currentWdGroup === 'desk';
+  const dist = wdCamBaseDist * wdZoomMul * (_ear ? WD_EAR_CAM_ZOOM : _desk ? WD_DESK_CAM_ZOOM : 1);
+  const _lift = _ear ? wdCamBaseDist * WD_EAR_CAM_LIFT : _desk ? wdCamBaseDist * WD_DESK_CAM_LIFT : 0;
   // ★ 위/아래 방향키 — 예전엔 카메라 "각도"(하이앵글/로우앵글)를 바꿔서 일정 범위 이상 넘어가면
   //   더 이상 안 움직이는 것처럼 보였음. 요청대로 각도는 고정하고 카메라 자체의 "높이"만 위아래로
   //   옮기는 방식으로 변경 — 카메라와 보는 지점(lookAt)을 같이 옮겨서 각도는 그대로 유지됨.
@@ -628,6 +681,7 @@ async function refreshWdPreviewChar(){
   ensureWdPreview(); if(!wdRenderer) return;
   const mySeat=findMySeat(); if(!mySeat||!mySeat.charDef) return;
   const def=ensureWdDraft(); if(!def) return;
+  deskPreview.dispose();
   if(wdPreviewBase){
     wdScene.remove(wdPreviewBase.group);
     // 🪑 미리보기용 책상 자리도 같이 치운다 — 안 치우면 미리보기를 열 때마다 빈 Group 이 쌓이고,
@@ -636,7 +690,7 @@ async function refreshWdPreviewChar(){
     wdPreviewBase=null;
   }
   let customScene=null;
-  if(def.isCommission && def.commGlb){ try{ customScene=await getCommissionScene(def.commGlb); }catch(e){} }
+  if(def.isCommission && def.commGlb){ const ck=glbFailOnce.glbKey(def.commGlb); try{ customScene=await getCommissionScene(def.commGlb); glbFailOnce.ok(ck); }catch(e){ glbFailOnce.fail(ck, e); } }   // 꾸미기를 고칠 때마다 다시 그린다 — 같은 몸이면 풀릴 때까지 한 번
   const base=defToBase(def, customScene);
   const g=base.group;
   g.scale.setScalar((def.xf&&def.xf.s)||1);
@@ -693,7 +747,7 @@ async function refreshWdPreviewChar(){
      이 미리보기는 그 함수를 안 타므로 여기서 직접 심는다. 없으면 핀이 ratio=1 로 떨어져
      이 화면에서만 '책상 위' 파츠가 책상 크기 슬라이더를 따라간다(= 고치려던 그 증상). */
   _wdDeskGrp.userData.deskScaleBase = _wdS;
-  _wdDeskGrp.scale.set(_wdS * _wdLx * _wdAnim, _wdS * _wdAnim, _wdS * _wdAnim);   // setDeskScale 과 같은 식
+  { const _sc = deskPreview.scaleOf(def, _wdAnim); _wdDeskGrp.scale.set(_sc.x, _sc.y, _sc.z); }   // setDeskScale 과 같은 식 — 미리보기 책상 몸과 한 곳(wd-desk-preview.js)
   /* ★ 캐릭터의 앞뒤·좌우 이동값(xf.z · xf.x)까지 셈에 넣어야 한다.
      [경위] 실행 화면에서는 캐릭터가 CHAR_Z 에 **더해** xf.z 만큼 더 움직인다(fitModel 의
        m.position.z += userZ). 그런데 이 미리보기는 캐릭터를 늘 z=0 에 세운다 — xf.z 를 안 쓴다.
@@ -727,19 +781,19 @@ async function refreshWdPreviewChar(){
        어긋나는 상대는 **생성기**였다 — 기즈모로 옮긴 양이 두 화면에서 2.5배로 들어갔다.
      ⚠️ deskPosBase 에는 곱하지 않는다 — 그건 파츠 핀이 상쇄에 쓰는 100% 단위 원본이고,
        핀 쪽 나눗셈(syncDeskPartAnchor)이 자기 배율을 따로 곱한다. 여기서 미리 곱하면 두 번 걸린다. */
-  if(def.deskPos){ _wdDeskGrp.position.x += (+def.deskPos.x||0) * _wdAnim;
-                   _wdDeskGrp.position.y += (+def.deskPos.y||0) * _wdAnim;
-                   _wdDeskGrp.position.z += (+def.deskPos.z||0) * _wdAnim;
-    /* 📌 여기는 setDeskPos 를 안 타고 position 에 직접 더한다(위 좌표에는 deskPos 말고도
-       CHAR_Z·xf 보정이 섞여 있어서 position 전체를 상쇄하면 안 된다). 그래서 '상쇄해야 할
-       몫'만 따로 적어 둔다 — 파츠 핀은 오직 이 값만 본다. */
-    _wdDeskGrp.userData.deskPosBase = { x:+def.deskPos.x||0, y:+def.deskPos.y||0, z:+def.deskPos.z||0 }; }
+  /* 📌 setDeskPos 를 안 탄다 — 위 좌표(base0)에는 CHAR_Z · xf 보정이 섞여 있어 position 전체를 상쇄하면 안 된다.
+     deskPos 를 얹는 식 · 파츠 핀이 볼 상쇄 몫(deskPosBase)은 책상 몸과 한 곳(wd-desk-preview.js placeDeskPos) */
+  const _wdBase0 = { x:_wdDeskGrp.position.x, y:_wdDeskGrp.position.y, z:_wdDeskGrp.position.z };
+  deskPreview.placeDeskPos(_wdDeskGrp, _wdBase0, def.deskPos, _wdAnim);
   const _wdDesk = new THREE.Group();
   _wdDesk.name = 'deskAnchor';
   _wdDesk.position.set(0, WD_PREVIEW_DESK_Y, WD_PREVIEW_DESK_Z);   // buildDesk 와 같은 좌표
   _wdDesk.scale.set(1/_wdLx, 1, 1);                                 // setDeskScale 과 같은 상쇄
   _wdDeskGrp.add(_wdDesk);
   wdScene.add(_wdDeskGrp);
+  /* 🪑 책상 몸(wd-desk-preview.js) — 위 빈 그룹의 자리 · 크기를 그대로 받는다. GLB 는 늦게 오니 다 그린 뒤 손잡이를 다시 붙인다 */
+  deskPreview.setShown(currentWdGroup === 'desk');
+  deskPreview.rebuild({ scene:wdScene, def, anchorGroup:_wdDeskGrp, base0:_wdBase0, anim:_wdAnim }).catch(()=>{}).then(()=>{ if(_wdDeskTabOn()) updateWdGizmoForActivePanel(); });
   wdPreviewBase = { group:g, root:base.root, bones, boneRest, equippedPartObjs:{}, charDef:def, isMe:false,
     deskAnchor:_wdDesk, deskGroup:_wdDeskGrp,
     // ★ defToBase가 이제 이 참조들을 같이 반환하므로 그대로 옮겨줌 — 이게 없으면 applyClothVisibility가
@@ -764,7 +818,6 @@ async function refreshWdPreviewChar(){
   wdCamCenter.copy(center);
   wdCamLookY = center.y+size.y*0.12;
   wdCamBaseDist = Math.max(size.y,0.5)*1.5;
-  sizeWdPreview();
   updateWdCam();
   refreshWdPreviewColorSection();
 }
@@ -871,7 +924,7 @@ function wdPreviewLoop(){
   }, true);   // ★ 캡처 단계에서 먼저 가로채서, 혹시 다른 곳에서 ArrowUp을 먼저 처리하고 멈춰버리는 걸 방지
 })();
 // ★ 요청사항: 저장 버튼을 없애고, 꾸미기 창을 닫을 때(바깥 클릭/X/Escape 전부) 자동으로 저장되게 함.
-/* ★ 커밋 직렬화 — 보관함 닫힘(closeGachaInv)과 꾸미기 닫힘(close)이 연달아 부르면
+/* ★ 커밋 직렬화 — 꾸미기 닫힘(close)과 주 캐릭터 교체(_wdAfterMainSwap)가 연달아 부르면
    두 commitWdDraft 가 겹칠 수 있다(둘 다 await 없이 부른다). 같은 draft·같은 좌석을 만지므로
    겹치면 안 되고, 겹침을 막는 것이지 커밋을 건너뛰면 안 된다(닫힘 = 저장이다) —
    진행 중인 커밋을 들고 있다가 이어 붙인다. */
@@ -889,7 +942,7 @@ async function _commitWdDraftNow(silent){
   /* 🖍️ 그리던 중에 창이 닫히면(바깥 클릭·X·Escape) 그림도 같이 확정한다.
      이 창은 "닫는 것이 곧 저장"이라 여기서 안 걷어 주면 방금 그린 것만 조용히 사라진다.
      ⚠️ 업로드를 기다린다 — 먼저 await 해야 아래 draft 저장에 URL 이 실린다. */
-  if(partPaintMod()._wdPic.on){ try{ await partPaintMod().exitWdPicMode(true); }catch(_){} }
+  if(partPaintMod()._wdPic.on){ try{ await partPaintMod().exitWdPicMode(true); }catch(e){ TwErrorCodes.notify('E-CHAR-28', e); } }
   const mySeat=findMySeat(); if(!mySeat||!mySeat.charDef) return false;
   const draft=wdDraftDef; if(!draft) return false;   // 편집한 적 없으면(초안 자체가 없으면) 저장할 것도 없음
   /* 🔀 초안의 주인이 지금 주 캐릭터가 아니면(꾸미기를 연 채 캐릭터 교체 · 자리 교체) 원래 주인에게 저장한다.
@@ -911,13 +964,13 @@ async function _commitWdDraftNow(silent){
   saveSlots();   // 적용 중 def 가 정리됐으면(옷 겹침 등) 한 번 더 — 그대로면 아무 일 없다
   if(mySeat.isMe && typeof Presence()!=='undefined' && Presence().active()){
     Presence().updateDef(def);
-    if(!silent) toast('저장했어요 — 같은 방 친구에게 바로 반영돼요');
+    if(!silent) toast('저장했어요. 같은 방 친구에게 바로 반영돼요');
   } else if(!silent){
     toast('저장했어요');
   }
   /* 🎰 착용이 확정되는 자리에서도 한 번 본다 — 초안(wdDraftDef)이 회수보다 오래 열려 있었으면
      여기서 def 로 되살아난다. 보유한 파츠만 착용할 수 있으므로 방금 유저가 고른 것이
-     여기서 벗겨지는 일은 없다(보관함의 잠긴 칸에는 onclick 자체가 없다). */
+     여기서 벗겨지는 일은 없다(도감의 안 뽑은 칸에는 onclick 자체가 없다). */
   try{ gachaMod().pruneUnownedGachaParts(); }
   catch(e){ console.warn('[가챠] 커밋 후 정리 실패', e); }
   return true;
@@ -945,14 +998,15 @@ async function _commitWdDraftToOwner(draft, silent){
   }
   if(seat && seat.isMe && typeof Presence()!=='undefined' && Presence().active()) Presence().updateDef(src);
   if(!silent) toast('꾸민 내용은 원래 캐릭터에 저장했어요');
-  try{ gachaMod().pruneUnownedGachaParts(); }catch(_){}
+  try{ gachaMod().pruneUnownedGachaParts(); }
+  catch(e){ console.warn('[가챠] 커밋 후 정리 실패', e); }   // _commitWdDraftNow 와 같은 짝 — 정리 실패는 다음 보유분 받기에서 다시 본다
   return true;
 }
 /* 🔀 주 캐릭터가 바뀐 직후 — 열려 있던 꾸미기 초안을 원래 캐릭터에 저장하고, 미리보기를 새 캐릭터로 다시 그린다. */
 function _wdAfterMainSwap(){
   if(!wdDraftDef) return;
-  const wd = document.getElementById('wardrobePanel'), gi = document.getElementById('gachaInvOverlay');
-  const editing = (wd && wd.classList.contains('on')) || (gi && gi.style.display && gi.style.display !== 'none');
+  const wd = document.getElementById('wardrobePanel');
+  const editing = !!(wd && wd.classList.contains('on'));
   /* 창이 닫혀 있으면 닫힐 때 이미 저장됐다 — 다시 쓰지 않고 남은 초안만 버린다(다른 경로가 옛 초안을 읽지 않게). */
   if(!editing){ wdDraftDef = null; return; }
   commitWdDraft(true).then(()=>{
@@ -973,16 +1027,15 @@ function refreshWdPreviewColorSection(){
   partPaintMod().setWdActivePartRef(null);   // 🖍️ 아래에서 대상이 정해지면 채운다 — 조기 return 은 "대상 없음"이 맞다
   const _finish = ()=>{
     const _nowShown = container.style.display!=='none';
-    if(_nowShown!==_wasShown){ sizeWdPreview(); updateWdCam(); }
+    if(_nowShown!==_wasShown) updateWdCam();
     // 🖍️ 어느 경로로 끝나든 그림칸 UI 를 같이 맞춘다(연필 버튼·그리기 줄).
     try{ partPaintMod().refreshWdPicUI(); }catch(_){}
   };
   if(!wdPreviewBase || !wdPreviewBase.equippedPartObjs){ container.style.display='none'; _finish(); return; }
   const def = wdPreviewBase.charDef;
   let cat, entry;
-  /* 🎰 파츠 보관함이 열려 있으면 이 영역은 '지금 보고 있는 가챠 파츠'의 것이다.
-     ⚠️ 안 그러면 꾸미기 창에서 마지막으로 보던 탭(currentWdTab)의 파츠 색상이 그대로 뜬다 —
-        보관함에서 가챠 파츠를 누르고 있는데 엉뚱한 모자 색이 나오는 화면이 된다. */
+  /* 🎰 «도감» 탭이면 이 영역은 '도감에서 고른 가챠 파츠'의 것이다 — 안 그러면 마지막으로 보던 카테고리 탭의
+     파츠 색상이 그대로 뜬다(도감에서 파츠를 누르고 있는데 엉뚱한 모자 색). */
   if(gachaMod().isInvOpen()){
     const gRec = gachaMod().selId() ? savedParts().find(p=>p.id===gachaMod().selId()) : null;
     if(!gRec){ container.style.display='none'; _finish(); return; }
@@ -1001,6 +1054,8 @@ function refreshWdPreviewColorSection(){
     }
   } else {
     if(!currentWdTab){ container.style.display='none'; _finish(); return; }
+    /* 🔒 라이선스가 없으면 카테고리 탭은 잠금 안내뿐이다 — 착용해 둔 꾸미기 파츠의 색 · 그리기를 여기서 열지 않는다 */
+    if(!wdLicensed()){ container.style.display='none'; _finish(); return; }
     cat = currentWdTab;
     /* 🎨 **어느 파츠를 만지는가를 id 하나로 먼저 정한다.** 아래에서 entry(저장 대상)와
          wrapper(색칠 대상)를 둘 다 이 id 로 되찾는다.
@@ -1027,16 +1082,24 @@ function refreshWdPreviewColorSection(){
   const _colId = partEntryId(entry);
   const _colRec = _colId ? savedParts().find(p=>p.id===_colId) : null;
   if(gachaMod().isGachaPart(_colRec) && !gachaMod().isGachaColorUnlocked(_colId)){
-    const have = gachaMod().gachaCount(_colId);
+    const have = gachaMod().ownedKnown() ? gachaMod().gachaCount(_colId) : null;   // 받기 전 · 못 받음이면 «모름» — 0 개로 적지 않는다
     container.style.display='flex';
     const gh = document.createElement('div'); gh.className='wd-preview-color-head';
     gh.textContent = '🔒 ' + (_colRec.name || '이 파츠') + ' 색상';
     container.appendChild(gh);
     const gp = document.createElement('div'); gp.className='wd-color-locked';
+    if(have == null){ gp.textContent = gachaMod().ownedUnknownText(); container.appendChild(gp); _finish(); return; }
+    if(_colRec.noColor){ gp.textContent = '색상 변경이 없는 파츠예요'; container.appendChild(gp); _finish(); return; }   // 바꿀 색이 없다 — 4개 모으기를 예고하지 않는다(도감 칸과 같은 판정)
     gp.textContent = '●'.repeat(have) + '○'.repeat(Math.max(0, gachaMod().DUPES_FOR_COLOR-have))
-      + '  ' + have + '/' + gachaMod().DUPES_FOR_COLOR + ' — '
+      + '  ' + have + '/' + gachaMod().DUPES_FOR_COLOR + ' · '
       + (gachaMod().DUPES_FOR_COLOR - have) + '개 더 모으면 색상 변경이 열려요';
     container.appendChild(gp);
+    const later = gachaMod().laterNote(_colId);   // 시즌 밖 파츠는 지금 풀에 없다 — 더 모을 수 있는 때를 같이 보인다
+    if(later){
+      const gb = document.createElement('div'); gb.className='wd-color-locked';
+      gb.textContent = later;
+      container.appendChild(gb);
+    }
     _finish(); return;
   }
   // 런처9: 다중 파츠면 현재 활성 인스턴스의 xf/wrapper 사용
@@ -1149,13 +1212,13 @@ function buildFreeColorPicker(anchorHex, onPick){
 
   // ★ 런처8: 최근 사용 색 5개 (생성기+꾸미기 공용, 마이홈 팔레트와는 별도) — 계정 칸에 저장.
   const CHAR_RECENT_KEY = 'tw.charColorHistory';
-  function loadRecent(){ try{ return JSON.parse(accountStore.get(CHAR_RECENT_KEY)||'[]'); }catch(_){ return []; } }
+  function loadRecent(){ const raw = accountStore.get(CHAR_RECENT_KEY); try{ return JSON.parse(raw||'[]'); }catch(_){ return []; } }
   function saveRecent(hex){
     hex = (hex||'').toLowerCase(); if(!/^#[0-9a-f]{6}$/.test(hex)) return;
     let arr = loadRecent().filter(c=>c!==hex);
     arr.unshift(hex);
     arr = arr.slice(0,5);
-    try{ accountStore.set(CHAR_RECENT_KEY, JSON.stringify(arr)); }catch(_){}
+    accountStore.set(CHAR_RECENT_KEY, JSON.stringify(arr));
     renderRecent();
   }
   const recentRow=document.createElement('div'); recentRow.className='wd-recent-row';
@@ -1426,6 +1489,25 @@ function createWardrobeAdjPanel(cat, id) {
 //   syncFn은 색을 바꾼 뒤 호출할 콜백(위치조정 패널에서는 위치도 다시 반영하는 sync, 미리보기
 //   전용 섹션에서는 딱히 할 일이 없으면 빈 함수를 넘기면 됨).
 
+/* 색조 행 스와치에 보일 «이 파츠의 대표 색» — 텍스처를 1×1 로 줄여 평균을 읽는다. 텍스처 파츠의 재질 색은 대개 흰색이라
+   그 색을 돌리면 스와치가 늘 흰색으로 남는다. 못 읽으면(그림이 아직 없음 등) null — 부르는 쪽이 재질 색으로. */
+function _texAvgHex(meshes){
+  const m = meshes.find(x=>x.material && x.material.map && x.material.map.image);
+  if(!m) return null;
+  const img = m.material.map.image;
+  if(!(img.width > 0 && img.height > 0)) return null;
+  const cv = document.createElement('canvas'); cv.width = 1; cv.height = 1;
+  const cx = cv.getContext('2d');
+  if(!cx) return null;
+  try{
+    cx.drawImage(img, 0, 0, 1, 1);
+    const d = cx.getImageData(0, 0, 1, 1).data;   // 교차 출처 그림이면 던진다 — 스와치만 재질 색으로
+    return '#' + [d[0], d[1], d[2]].map(n=>n.toString(16).padStart(2, '0')).join('');
+  }catch(_){ return null; }
+}
+
+/* 무늬 파츠(색조 모드) 밝기 슬라이더 범위(%) — 원본 밝기에 곱한다. 하한이 높으면 검은색에 못 닿는다(짙은 회색에서 멈춤). */
+const WD_TONE_V_RANGE = Object.freeze({ min: 10, max: 160 });
 function buildColorRows(cat, xf, wrapper, syncFn){
   const rows=[];
   const colorGroups = wrapper && wrapper.userData && wrapper.userData.colorGroups;
@@ -1459,6 +1541,10 @@ function buildColorRows(cat, xf, wrapper, syncFn){
       let _h = _hsv0 ? (_hsv0.h||0) : 0;
       let _s = _hsv0 ? (_hsv0.s||0) : 0;
       let _v = _hsv0 ? (_hsv0.v==null?1:_hsv0.v) : 1;
+      /* 새로 고르는 값은 «돌리기»(0° = 원본 · 무늬의 여러 색이 같이 돈다). rot 없이 저장된 옛 값은 «덮기» 그대로 둔다 —
+         바꾸면 이미 꾸민 파츠 색이 달라진다. ↺ 로 되돌리면 그 뒤로는 돌리기. */
+      let _rot = _hsv0 ? !!_hsv0.rot : true;
+      const _avg = _texAvgHex(meshes) || ('#'+firstOrig);
       colorRow.style.flexDirection = 'column'; colorRow.style.alignItems = 'stretch'; colorRow.style.gap = '3px';
       const mk = (lab, min, max, val, unit)=>{
         const r = document.createElement('div'); r.className = 'wd-adj-row';
@@ -1470,7 +1556,7 @@ function buildColorRows(cat, xf, wrapper, syncFn){
       const head = document.createElement('div');
       head.className = 'wd-adj-row';
       head.innerHTML = `<span class="wd-adj-lab">${label}</span>`
-                     + `<span class="wd-adj-swatch" style="flex:1;background:${TwSafeHtml.cssColor(curColor)};"></span>`
+                     + `<span class="wd-adj-swatch" style="flex:1;background:${TwSafeHtml.cssColor(xf.color[key] || _avg)};"></span>`
                      + `<button class="wd-adj-reset" title="원본 색으로">↺</button>`;
       const rowH = mk('색조', 0, 359, Math.round(_h*360), '°');
       /* 🎚️ 채도만 양음(-100~100)이다. 가운데 0 이 '원본 그대로'이고, 왼쪽 끝이 회색이다.
@@ -1478,25 +1564,18 @@ function buildColorRows(cat, xf, wrapper, syncFn){
             색이 안 빠진다. 저장값 s 의 범위도 -1~1 로 넓어졌지만, 옛 저장값은 전부 0 이상이라
             뜻이 그대로다(0=중립, 양수=올림). */
       const rowS = mk('채도', -100, 100, Math.round(_s*100), '%');
-      const rowV = mk('밝기', 40, 160, Math.round(_v*100), '%');
+      const rowV = mk('밝기', WD_TONE_V_RANGE.min, WD_TONE_V_RANGE.max, Math.round(_v*100), '%');
       const swatch = head.querySelector('.wd-adj-swatch');
       let _hsvRAF = null;
       const applyHSV = ()=>{
         xf.colorHSV = xf.colorHSV || {};
-        xf.colorHSV[key] = { h:_h, s:_s, v:_v };
-        const hex = _hsvToHex(_h, _s, _v);
-        xf.color[key] = hex;                 // 표시용·플랫 메쉬용 사본
+        const hsv = _rot ? { h:_h, s:_s, v:_v, rot:1 } : { h:_h, s:_s, v:_v };
+        xf.colorHSV[key] = hsv;
+        // 표시용 사본 — 돌리기는 텍스처 평균색을 같은 규칙으로 돌린 색, 덮기는 예전처럼 고른 색조 그대로
+        const hex = _rot ? hueShiftHex(_avg, hsv) : _hsvToHex(_h, _s, _v);
+        xf.color[key] = hex;
         swatch.style.background = TwSafeHtml.cssColor(hex);
-        meshes.forEach(m=>{
-          if(!m.material) return;
-          if(isHueTintMesh(m)){ applyHueTint(m, hex, xf.colorHSV[key]); m.material.needsUpdate = true; return; }
-          if(m.material.color) m.material.color.set(hex);
-          if(m.material.emissive){
-            const baseFlat = baseFlatOf(m.material);
-            m.material.emissive.set(hex).multiplyScalar(baseFlat);
-          }
-          m.material.needsUpdate = true;
-        });
+        meshes.forEach(m=>tintPartMesh(m, hex, hsv));
         // 드래그 중 매 입력마다 저장하면 무거워진다 — 화면은 즉시, 저장은 프레임당 한 번.
         if(_hsvRAF) return;
         _hsvRAF = requestAnimationFrame(()=>{ _hsvRAF=null; syncFn(); });
@@ -1511,7 +1590,7 @@ function buildColorRows(cat, xf, wrapper, syncFn){
       head.querySelector('.wd-adj-reset').onclick = ()=>{
         delete xf.color[key];
         if(xf.colorHSV) delete xf.colorHSV[key];
-        _h = 0; _s = 0; _v = 1;
+        _h = 0; _s = 0; _v = 1; _rot = true;
         rowH.querySelector('input').value = 0;   rowH.querySelector('.wd-adj-num').textContent = '0°';
         rowS.querySelector('input').value = 0;   rowS.querySelector('.wd-adj-num').textContent = '0%';
         rowV.querySelector('input').value = 100; rowV.querySelector('.wd-adj-num').textContent = '100%';
@@ -1527,7 +1606,7 @@ function buildColorRows(cat, xf, wrapper, syncFn){
           }
           m.material.needsUpdate = true;
         });
-        swatch.style.background = '#'+firstOrig;
+        swatch.style.background = TwSafeHtml.cssColor(_avg);
         syncFn();
       };
       const box = document.createElement('div');
@@ -1626,6 +1705,51 @@ function buildColorRows(cat, xf, wrapper, syncFn){
 
 let currentWdTab = null;   // 현재 선택된 꾸미기 서브카테고리 탭 — null이면 첫 카테고리로 자동 지정
 let currentWdGroup = null; // ★ Phase 2: 현재 선택된 상위 그룹 (head/cloth/deco/hand)
+/* 📄 분류마다 보던 페이지(0 부터) — 이 화면에서만 기억한다(저장 안 함). 찾는 중의 페이지는 따로 — 찾기를 비우면 보던 페이지로 돌아간다.
+   찾는 말은 분류를 바꾸면 비운다. */
+const _wdPageByCat = new Map();
+let _wdFind = { cat:null, q:'', page:0 };
+/* 📚 «도감» — PART_CATS 에 없는 가상 탭(책상 · 귀와 같은 방식). 칸은 gacha.js 가 #gachaInvHost 에 그린다. */
+const WD_ALBUM_TAB = 'album';
+const WD_ALBUM_GROUP = { group:'album', icon:'📚', label:'도감' };
+/* 라이선스가 없으면 «도감» 만 쓴다 — 다른 탭은 잠금 안내를 그린다(관리자는 다 연다).
+   'ok' | 'no' | 'unknown' — 서버가 아직 확인하지 않았으면(premiumKnown) «없음» 으로 치지 않는다: 잠금 안내 · [라이선스 등록하러 가기] 대신 «확인 중» 을 그리고,
+   «도감» 으로 옮기지도 않는다. 확인이 오면 license-gate.js _refreshPremiumGatedUI 가 renderWardrobe 를 다시 부른다(onPremiumChanged). CLAUDE.md «모르는 값». */
+function wdLicenseState(){
+  if(isPremium() || isAdmin()) return 'ok';
+  return premiumKnown() ? 'no' : 'unknown';
+}
+function wdLicensed(){ return wdLicenseState() === 'ok'; }
+
+/* 탭 고르기 — 꾸미기 창을 열 때(F2 · [도감으로]) 와 «도감» 탭 버튼이 부른다. tab 을 안 주면 마지막에 본 탭.
+   처음 여는데 라이선스가 없으면 «도감» 으로 연다(잠긴 탭부터 보이지 않게).
+   «도감» 이 보이기 시작하면 가챠가 서버와 한 번 맞춘다(onAlbumShow — opts 는 그대로 넘긴다). */
+/* ⚠️ «처음» 은 currentWdTab 이 비었는지로 보면 안 된다 — 카탈로그가 도착하면 창이 닫힌 채 renderWardrobe 가 돌아 기본 탭(모자)을 채워 둔다. */
+let _wdOpened = false;
+function selectWdTab(tab, opts){
+  if(tab && tab !== currentWdTab){ currentWdTab = tab; activeWdAdj = null; _clearMultiPanelRef(); }   // 다른 탭의 상세조정 패널이 남지 않게
+  else if(!tab && !_wdOpened && wdLicenseState() === 'no') currentWdTab = WD_ALBUM_TAB;   // 모르면 옮기지 않는다 — 확인 뒤 «없음» 이면 그 탭이 잠금 안내를 그린다
+  _wdOpened = true;
+  if(currentWdTab === WD_ALBUM_TAB) gachaMod().onAlbumShow(opts);
+}
+function isAlbumTab(){ return currentWdTab === WD_ALBUM_TAB; }
+
+/* 🔒 라이선스 없는 탭 — 안내와 [라이선스 등록하러 가기](설정 › 정보) */
+function renderWdLocked(wrap){
+  const box=document.createElement('div'); box.className='wd-empty wd-locked';
+  box.innerHTML='<span class="ic">🔒</span>꾸미기 파츠는 라이선스를 등록하면 쓸 수 있어요.<br>뽑은 가챠 파츠는 «📚 도감» 탭에서 입을 수 있어요.';
+  const go=document.createElement('button'); go.type='button'; go.className='wd-locked-go';
+  go.textContent='라이선스 등록하러 가기';
+  go.onclick=()=>twNav.go(twNav.NAV.PROGRAM_SETTINGS, 'license');
+  box.appendChild(go);
+  wrap.appendChild(box);
+}
+/* ⏳ 라이선스를 아직 모르는 탭 — 잠금도 등록 안내도 아니다(서버 확인이 오면 다시 그린다) */
+function renderWdLicenseUnknown(wrap){
+  const box=document.createElement('div'); box.className='wd-empty wd-license-unknown';
+  box.innerHTML='<span class="ic">⏳</span>라이선스를 확인하는 중이에요…';
+  wrap.appendChild(box);
+}
 
 function renderWardrobe(){
   const wrap=document.getElementById('wardrobeContent');
@@ -1636,6 +1760,8 @@ function renderWardrobe(){
   const def=ensureWdDraft();
   const equipped=(def&&def.equippedParts)||{};
 
+  const panel=document.getElementById('wardrobePanel');
+  if(panel) panel.classList.toggle('wd-album', currentWdTab === WD_ALBUM_TAB);
   /* 🪑 파츠가 하나도 없어도 «책상» 탭은 열려야 한다 — 전용 책상만 등록된 기기가 있을 수 있다. */
   if(savedParts().length===0 && !isAdmin() && !_wdLicenseDesks().length){
     if(tabsWrap) tabsWrap.innerHTML='';
@@ -1649,22 +1775,24 @@ function renderWardrobe(){
      안 빼면 그 탭을 고르는 순간 첫 카테고리(모자)로 튕긴다. */
   /* 🐾 동물로 바뀌었는데 귀 탭이면 머리 첫 칸(모자)으로 돌린다 — 동물은 생성기에서 귀를 정한다 */
   if(currentWdTab === wdEar.TAB && !wdEar.available(def)) currentWdTab = (partsInGroup('head')[0] || PART_CATS()[0]).cat;
-  if(currentWdTab !== wdEar.TAB && currentWdTab !== WD_DESK_TAB() && (!currentWdTab || !PART_CATS().find(c=>c.cat===currentWdTab))) currentWdTab = PART_CATS()[0].cat;
-  currentWdGroup = (currentWdTab === WD_DESK_TAB()) ? 'desk' : (currentWdTab === wdEar.TAB) ? 'head' : (groupOfCat(currentWdTab) || PART_GROUPS()[0].group);
+  if(currentWdTab !== WD_ALBUM_TAB && currentWdTab !== wdEar.TAB && currentWdTab !== WD_DESK_TAB() && (!currentWdTab || !PART_CATS().find(c=>c.cat===currentWdTab))) currentWdTab = PART_CATS()[0].cat;
+  currentWdGroup = (currentWdTab === WD_ALBUM_TAB) ? 'album' : (currentWdTab === WD_DESK_TAB()) ? 'desk' : (currentWdTab === wdEar.TAB) ? 'head' : (groupOfCat(currentWdTab) || PART_GROUPS()[0].group);
 
   if(tabsWrap){
     tabsWrap.innerHTML='';
     // 1단계: 상위 그룹 탭
     const groupRow=document.createElement('div'); groupRow.className='wd-group-row';
-    PART_GROUPS().forEach(g=>{
+    [...PART_GROUPS(), WD_ALBUM_GROUP].forEach(g=>{
       const btn=document.createElement('button');
       btn.className='wd-tab-btn wd-group-btn'+(g.group===currentWdGroup?' on':'');
       btn.textContent=g.icon+' '+g.label;
       btn.onclick=()=>{
+        if(g.group==='album' && currentWdGroup==='album') return;   // 도감을 또 누르면 그대로(서버 읽기가 늘지 않게)
         currentWdGroup=g.group;
         // 그룹 바뀌면 그 그룹의 첫 서브카테고리로 자동 이동
         /* 🪑 책상 그룹의 첫 칸은 «책상»(가상 탭)이다 — 시안에서 정한 순서(◉ 책상 · ○ 책상 위). */
-        if(g.group === 'desk'){ currentWdTab = WD_DESK_TAB(); }
+        if(g.group === 'album'){ selectWdTab(WD_ALBUM_TAB); }
+        else if(g.group === 'desk'){ currentWdTab = WD_DESK_TAB(); }
         else { const firstSub = partsInGroup(g.group)[0]; if(firstSub) currentWdTab = firstSub.cat; }
         activeWdAdj=null; _clearMultiPanelRef();
         renderWardrobe();
@@ -1672,8 +1800,9 @@ function renderWardrobe(){
       groupRow.appendChild(btn);
     });
     tabsWrap.appendChild(groupRow);
-    // 2단계: 하위 카테고리 탭 (선택된 그룹의 하위만)
+    // 2단계: 하위 카테고리 탭 (선택된 그룹의 하위만) — 도감 · 라이선스 없는 탭에는 없다
     const subRow=document.createElement('div'); subRow.className='wd-sub-row';
+    if(currentWdGroup === 'album' || !wdLicensed()) subRow.hidden = true;
     if(currentWdGroup === 'desk'){
       /* 🪑 책상 **본체** — 같은 그룹의 «책상 위»(deskitem)와 나란히 서지만 배관이 다르다(WD_DESK_TAB 주석). */
       const dbtn=document.createElement('button');
@@ -1700,6 +1829,23 @@ function renderWardrobe(){
     tabsWrap.appendChild(subRow);
   }
 
+  /* 📚 «도감» — 칸은 gacha.js 가 그린다(라이선스 없이도 연다). */
+  if(currentWdTab === WD_ALBUM_TAB){
+    wrap.innerHTML='';
+    const host=document.createElement('div'); host.id='gachaInvHost';
+    wrap.appendChild(host);
+    gachaMod().renderGachaInv();
+    refreshWdPreviewColorSection();
+    return;
+  }
+  if(!wdLicensed()){
+    if(currentWdTab === wdEar.TAB) currentWdTab = (partsInGroup('head')[0] || PART_CATS()[0]).cat;   // 귀 핸들 · 조정 줄이 잠금 안내 옆에 열리지 않게
+    wrap.innerHTML='';
+    if(wdLicenseState() === 'unknown') renderWdLicenseUnknown(wrap); else renderWdLocked(wrap);
+    refreshWdPreviewColorSection();
+    updateWdGizmoForActivePanel();
+    return;
+  }
   /* 🪑 «책상» 가상 탭 — 파츠 그리드 배관을 타지 않고 여기서 갈라진다(WD_DESK_TAB 주석). */
   /* 🐾 «귀» 가상 탭 — 기즈모·조정할 귀 줄은 updateWdGizmoForActivePanel 이 wd-ear.js 로 넘긴다.
      책상 탭도 같이 맞춘다 — 안 부르면 귀 탭에서 넘어올 때 귀 핸들·줄이 남는다. */
@@ -1712,15 +1858,17 @@ function renderWardrobe(){
   }
   const info = PART_CATS().find(c=>c.cat===currentWdTab);
   wrap.innerHTML='';
-  /* 🎰 가챠 파츠는 여기 안 나온다 — 뽑아서 얻고 [파츠 보관함](T키)에서 착용한다.
-     ⚠️ 이건 "내가 가진 것만 보여준다"가 아니다. 그 필터는 기존 유저가 쓰던 파츠를 잃게 만든다.
-        여기서 거르는 것은 gacha 플래그가 켜진 파츠뿐이고, 지금 등록된 파츠 중에는 하나도 없다
-        (= 기존 유저의 화면은 한 칸도 안 바뀐다). partsInCat 자체는 안 건드린다 —
-        관리자 등록 시 카테고리 상한 계산에는 가챠 파츠도 같이 세어야 하기 때문이다. */
-  const list=partsInCat(info.cat).filter(p=>!gachaMod().isGachaPart(p));
+  /* 🎰 가챠 파츠는 **뽑은 것만** 여기에도 보인다(🎰 표시) — 안 뽑은 것은 «도감» 에서만(???).
+     ⚠️ 거르는 것은 가챠 파츠뿐이다 — 꾸미기 파츠를 «가진 것만» 으로 거르면 기존 유저가 쓰던 파츠를 잃는다.
+     partsInCat 자체는 안 건드린다(관리자 등록 때 카테고리 상한 계산에는 가챠 파츠도 같이 센다). */
+  const list=partsInCat(info.cat).filter(p=>!gachaMod().isGachaPart(p) || gachaMod().gachaCount(p.id)>0);
+  /* 보유분을 받기 전 · 못 받음 — 뽑은 가챠 파츠를 «없음» 으로 지우지 않고 그 자리에 «불러오는 중 · 못 불러왔어요» 한 줄을 둔다(받으면 gacha.js 가 다시 그린다) */
+  const _gachaUnknown = !gachaMod().ownedKnown() && partsInCatFor(info.cat, true).length > 0;
   const sec=document.createElement('div'); sec.className='wd-cat';
   const head=document.createElement('div'); head.className='wd-cat-head';
-  head.innerHTML='<h3>'+escHtml(info.icon)+' '+escHtml(info.label)+'</h3>';  const actions=document.createElement('div'); actions.className='wd-cat-head-actions';
+  const h3=document.createElement('h3'); h3.textContent=info.icon+' '+info.label+' · '+list.length+'개';
+  head.appendChild(h3);
+  const actions=document.createElement('div'); actions.className='wd-cat-head-actions';
   const addCode=document.createElement('button'); addCode.className='wd-add-code'; addCode.textContent='+ 코드로 추가';
   addCode.title='코드+비밀번호로 받은 커미션 파츠를 이 기기에만 추가해요';
   addCode.onclick=()=>openAssetImport('part', info.cat);
@@ -1741,11 +1889,17 @@ function renderWardrobe(){
     if(gcnt){
       const note=document.createElement('div');
       note.style.cssText='font-size:10px;color:var(--ink-soft);opacity:.85;margin:-2px 2px 6px;';
-      note.textContent='🎰 가챠 전용 '+gcnt+'개는 여기 안 보여요 — 파츠 보관함(T)에서 관리해요';
+      note.textContent='🎰 가챠 파츠 '+gcnt+'개. 여기엔 뽑은 것만 보여요 · 등록 · 수정은 «📚 도감» 탭에서';
       sec.appendChild(note);
     }
   }
-  if(list.length===0 && !isAdmin()){
+  if(_gachaUnknown){
+    const gnote=document.createElement('div'); gnote.className='wd-gacha-unknown';
+    gnote.style.cssText='font-size:11px;color:var(--ink-soft);margin:-2px 2px 6px;';
+    gnote.textContent='🎰 '+gachaMod().ownedUnknownText();
+    sec.appendChild(gnote);
+  }
+  if(list.length===0 && !isAdmin() && !_gachaUnknown){
     const empty=document.createElement('div'); empty.className='wd-empty';
     empty.innerHTML='<span class="ic">'+escHtml(info.icon)+'</span>아직 등록된 '+escHtml(info.label)+' 파츠가 없어요.';
     sec.appendChild(empty);
@@ -1773,8 +1927,17 @@ function renderWardrobe(){
       ? '<img class="wd-thumb" src="'+escHtml(TwSafeHtml.safeUrl(_thumbSrc,'image'))+'" alt="">'
       : '<span>'+escHtml(rec.icon||info.icon)+'</span>';
     card.innerHTML = thumbHtml + '<span class="nm">'+escHtml(rec.name||'파츠')+'</span>';
+    const isGacha = gachaMod().isGachaPart(rec);
+    // 🎰 뽑은 가챠 파츠 — 우상단에 🎰(가챠는 stackable 이 강제라 🔗 대신)
+    if(isGacha){
+      const gBadge = document.createElement('div');
+      gBadge.className = 'wd-card-stack-badge wd-card-gacha';
+      gBadge.textContent = '🎰';
+      gBadge.title = '가챠에서 뽑은 파츠예요. 도감에서도 입을 수 있어요';
+      card.appendChild(gBadge);
+    }
     // 🔗 다른 파츠와 함께 착용 가능한 파츠는 우상단에 뱃지 표시
-    if(rec.stackable){
+    else if(rec.stackable){
       const stackBadge = document.createElement('div');
       stackBadge.className = 'wd-card-stack-badge';
       stackBadge.textContent = '🔗';
@@ -1789,7 +1952,8 @@ function renderWardrobe(){
       else activeWdAdj = {cat: info.cat, id: rec.id};
       renderWardrobe();
     };
-    if(isAdmin()){
+    /* 관리자 삭제 · 수정 · 순서는 꾸미기 파츠만 — 가챠 파츠는 «도감» 탭에서 관리한다. */
+    if(isAdmin() && !isGacha){
       const x=document.createElement('div'); x.className='wd-card-x'; x.textContent='×';
       x.onclick=ev=>{ ev.stopPropagation(); activeWdAdj=null; _adminPartActions.deletePart(rec.id); };
       card.appendChild(x);
@@ -1806,14 +1970,25 @@ function renderWardrobe(){
     }
   };
 
-  // 섹션 1 — 기본 캐릭터
-  if(defaultList.length || !isAdmin()){
-    const dv=document.createElement('div'); dv.className='wd-divider';
-    dv.innerHTML='<span>기본 캐릭터</span><div class="wd-divider-line"></div>';
-    sec.appendChild(dv);
-    const grid=document.createElement('div'); grid.className='wd-grid';
-    /* 🎰 [안 함] 의 선택 표시는 **꾸미기 파츠만** 본다. 가챠 파츠는 이 창에 안 보이므로,
-       보관함에서 착용한 파츠 하나 때문에 [안 함] 이 안 켜지면 "안 함을 눌렀는데 표시가 안 된다" 가 된다.
+  /* 🔍 이름으로 찾기 — 칸 목록만 다시 그린다(입력칸을 다시 만들면 한글 조합 · 커서가 끊긴다). */
+  if(_wdFind.cat !== info.cat) _wdFind = { cat:info.cat, q:'', page:0 };
+  const find=document.createElement('label'); find.className='wd-find';
+  const findIc=document.createElement('span'); findIc.className='wd-find-ic'; findIc.textContent='🔍'; findIc.setAttribute('aria-hidden','true');
+  const findIn=document.createElement('input'); findIn.type='search'; findIn.className='wd-find-in win98sunken';
+  findIn.placeholder='이름으로 찾기'; findIn.value=_wdFind.q; findIn.setAttribute('aria-label', info.label+' 이름으로 찾기');
+  find.appendChild(findIc); find.appendChild(findIn);
+  sec.appendChild(find);
+  const body=document.createElement('div'); body.className='wd-cat-body';
+  sec.appendChild(body);
+
+  const withDefault = !!(defaultList.length || !isAdmin());
+  const SECTION_HEAD = {
+    default:   '<span>기본 캐릭터</span><div class="wd-divider-line"></div>',
+    commission:'<span>커미션 전용</span><span class="wd-divider-badge">🔒</span><div class="wd-divider-line"></div>',
+  };
+  const renderNoneCard = (grid)=>{
+    /* 🎰 [안 함] 의 선택 표시는 **꾸미기 파츠만** 본다 — [안 함] 은 가챠 파츠를 벗기지 않으므로(toggleEquip),
+       가챠 파츠 하나 때문에 [안 함] 이 안 켜지면 "안 함을 눌렀는데 표시가 안 된다" 가 된다.
        (toggleEquip 의 [안 함] 처리와 판정 기준을 반드시 같이 맞춰야 한다 — 조회 실패는 '가챠로 취급'.) */
     const _wornWardrobe = entriesForCat(def, info.cat).some(e=>{
       const eid = partEntryId(e); if(!eid) return false;
@@ -1824,19 +1999,52 @@ function renderWardrobe(){
     noneCard.textContent='안 함';
     noneCard.onclick=()=>{ activeWdAdj=null; _clearMultiPanelRef(); toggleEquip(info.cat,null); };
     grid.appendChild(noneCard);
-    defaultList.forEach(rec=>renderPartCard(rec, grid));
-    sec.appendChild(grid);
-  }
-
-  // 섹션 2 — 커미션 전용 (있을 때만 표시)
-  if(commissionList.length){
-    const dv=document.createElement('div'); dv.className='wd-divider';
-    dv.innerHTML='<span>커미션 전용</span><span class="wd-divider-badge">🔒</span><div class="wd-divider-line"></div>';
-    sec.appendChild(dv);
-    const grid=document.createElement('div'); grid.className='wd-grid';
-    commissionList.forEach(rec=>renderPartCard(rec, grid));
-    sec.appendChild(grid);
-  }
+  };
+  /* 페이지를 넘기거나 찾는 말이 바뀌면 이것만 다시 돈다. 상세조정 중인 칸이 안 보이는 페이지로 가면 조정을 닫는다
+     (안 닫으면 보이지 않는 칸의 손잡이가 미리보기에 남는다). */
+  const drawBody = ()=>{
+    body.innerHTML='';
+    const searching = !!paging.normQuery(_wdFind.q);
+    const cells = paging.buildCells({ defaultList, commissionList, withDefault, query:_wdFind.q });
+    if(searching && !cells.length){
+      const none=document.createElement('div'); none.className='wd-find-none'; none.textContent='찾는 파츠가 없어요';
+      body.appendChild(none);
+    }
+    const view = paging.pageView(cells, searching ? _wdFind.page : (_wdPageByCat.get(info.cat) || 0), paging.PAGE_SIZE);
+    if(searching) _wdFind.page = view.page; else _wdPageByCat.set(info.cat, view.page);
+    view.groups.forEach(g=>{
+      const dv=document.createElement('div'); dv.className='wd-divider';
+      dv.innerHTML=SECTION_HEAD[g.section];
+      body.appendChild(dv);
+      const grid=document.createElement('div'); grid.className='wd-grid';
+      g.cells.forEach(c=>{ if(c.kind === 'none') renderNoneCard(grid); else renderPartCard(c.rec, grid); });
+      body.appendChild(grid);
+    });
+    if(activeWdAdj && !view.groups.some(g=>g.cells.some(c=>c.rec && c.rec.id === activeWdAdj.id))){ activeWdAdj = null; _clearMultiPanelRef(); }
+    if(view.pages > 1){
+      const pg=document.createElement('div'); pg.className='wd-pg';
+      const go = (to)=>{
+        if(searching) _wdFind.page = to; else _wdPageByCat.set(info.cat, to);
+        drawBody(); updateWdGizmoForActivePanel();
+      };
+      const btn = (label, to, title, on)=>{
+        const b=document.createElement('button'); b.type='button'; b.className='wd-pg-btn win98raised'+(on?' on':'');
+        b.textContent=label; b.title=title;
+        if(on) b.setAttribute('aria-current','page');
+        if(to < 0 || to >= view.pages || on) b.disabled = true; else b.onclick=()=>go(to);
+        pg.appendChild(b);
+      };
+      btn('◀', view.page-1, '앞 페이지', false);
+      paging.pagerItems(view.page, view.pages).forEach(it=>{
+        if(it === '…'){ const gap=document.createElement('span'); gap.className='wd-pg-gap'; gap.textContent='…'; pg.appendChild(gap); }
+        else btn(String(it+1), it, (it+1)+' 페이지', it === view.page);
+      });
+      btn('▶', view.page+1, '다음 페이지', false);
+      body.appendChild(pg);
+    }
+  };
+  findIn.oninput=()=>{ _wdFind.q = findIn.value; _wdFind.page = 0; drawBody(); updateWdGizmoForActivePanel(); };
+  drawBody();
 
   wrap.appendChild(sec);
   refreshWdPreviewColorSection();
@@ -1861,9 +2069,7 @@ async function toggleEquip(cat, id){
     /* [안 함] — 이 카테고리의 **꾸미기 파츠만** 정리한다. 🎰 가챠 파츠는 남긴다.
        [경위] 예전엔 delete def.equippedParts[cat] + unequipPartFromSeat(.., true) 로 카테고리를
          통째로 비웠다. 가챠 파츠는 stackable 강제라 같은 카테고리 컨테이너에 들어가므로,
-         보관함(T)에서 착용한 파츠가 꾸미기 창의 [안 함] 한 번에 같이 벗겨졌다(제보).
-         꾸미기 창은 애초에 가챠 파츠를 한 칸도 안 보여주므로(renderWardrobe 의 !isGachaPart 필터),
-         여기서 벗기는 것은 유저가 보고 있지도 않은 것을 건드리는 셈이다.
+         도감에서 착용한 가챠 파츠가 [안 함] 한 번에 같이 벗겨졌다(제보). 가챠 파츠는 그 칸(🎰)을 눌러 벗는다.
        ⚠️ savedParts 조회 실패는 '남긴다'로 떨어뜨린다 — 카탈로그 동기화 직전에 조회가 빈 경우
          '가챠 아님'으로 단정하면 착용 파츠를 지우는 사고가 된다(pruneSeatPartsAgainstDef 가 그랬다).
          못 지우면 유저가 한 번 더 누르면 되지만, 지워버린 것은 되돌릴 방법이 없다. */
@@ -1949,24 +2155,26 @@ async function toggleEquip(cat, id){
 
 return {
   ORBIT_DRAG_DIR,
+  WD_TONE_V_RANGE,
   _clearMultiPanelRef,
   _wdAfterMainSwap,
+  ALBUM_TAB: WD_ALBUM_TAB,
+  selectWdTab,
+  isAlbumTab,
   activeWdAdj: ()=>activeWdAdj,   // 읽는 함수
   setActiveWdAdj: (v)=>{ activeWdAdj = v; },   // 쓰는 함수 — app.js 가 비운다
   buildFreeColorPicker,
-  clampWdPreviewIntoView,
   commitWdDraft,
   createWardrobeAdjPanel,
   currentWdTab: ()=>currentWdTab,   // 읽는 함수
   detachWdGizmo,
   ensureWdDraft,
   ensureWdGizmo,
-  placeWdPreview,
+  placeWdWindows,
   refreshWdPreviewChar,
   refreshWdPreviewColorSection,
   renderWardrobe,
   setWdGizmoMode,
-  sizeWdPreview,
   syncWdGizmoToXf,
   syncWdPreviewOwner,
   toggleEquip,
@@ -1980,7 +2188,7 @@ return {
   wdGizmo: ()=>wdGizmo,   // 읽는 함수
   wdGizmoMode: ()=>wdGizmoMode,   // 읽는 함수
   wdPreviewBase: ()=>wdPreviewBase,   // 읽는 함수
-  wdPreviewSavedPos,
+  wdWinSavedPos,
   wdScene: ()=>wdScene,   // 읽는 함수
 };
 }

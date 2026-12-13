@@ -98,7 +98,7 @@ function pruneUnownedLicenseAssets(){
       if(!hit.desk && !hit.items.length) return;
       n += (hit.desk ? 1 : 0) + hit.items.length;
       if(hit.desk){
-        applyDeskCatalogRefToSeat(s, {deskCatalogId:DEFAULT_DESK_OVERRIDE_ID, deskScale:s.charDef.deskScale, deskLenX:s.charDef.deskLenX, deskColor:s.charDef.deskColor});
+        applyDeskCatalogRefToSeat(s, s.charDef);   // 접은 뒤 def 그대로 — 기본 책상(교체본)은 deskBodyPlan 이 고른다
       }
       hit.items.forEach(id => {
         const d = deskItemDef(id);
@@ -111,7 +111,7 @@ function pruneUnownedLicenseAssets(){
   try{ slots().forEach(d => { const h = _holdDef(d); n += (h.desk?1:0) + h.items.length; }); }
   catch(e){ console.warn('[라이선스] 슬롯 정리 실패', e); }
   // 3) 생성기가 열려 있으면 그 초안도 — 안 그러면 완료를 누를 때 crDone 이 되살린다
-  try{ if(typeof cBase() !== 'undefined' && cBase() && cBase().charDef){ const h = _holdDef(cBase().charDef); n += (h.desk?1:0) + h.items.length; } }catch(_){}
+  if(typeof cBase() !== 'undefined' && cBase() && cBase().charDef){ const h = _holdDef(cBase().charDef); n += (h.desk?1:0) + h.items.length; }
   if(!n) return 0;
   /* 저장하지 않는다 — 접기는 이 PC 의 화면 · 방 전송만이다. 계정의 캐릭터는 여러 PC 가 같이 쓰므로, 접은 모양을 저장하면
      라이선스 없는 PC 가 공용 캐릭터에서 책상을 지우고 라이선스 있는 PC 가 되돌리기를 되풀이한다. 저장 모양은 withHeldAssets 가 되돌려 만든다. */
@@ -459,14 +459,14 @@ function resetLocal(){ savedParts = savedParts.filter(p=>p.fromCatalog); }
 function _normPartRec(p){ if(p && p.gacha && !p.stackable) p.stackable = true; return p; }
 function persistSavedParts(){
   // 이 계정 몫(fromCatalog 아닌 것 — base64 glb 포함)만 계정 칸에 쓴다. 카탈로그 몫은 서버가 원본이고 catalog-api.js 가 서버 한 벌로 채운다.
-  if(!accountStore.set(SAVED_PARTS_KEY, JSON.stringify(savedParts.filter(p=>!p.fromCatalog)))){ console.warn('[파츠] 계정 칸에 쓰지 못했어요'); notifyError('E-CHAR-24'); }
+  if(!accountStore.setQuiet(SAVED_PARTS_KEY, JSON.stringify(savedParts.filter(p=>!p.fromCatalog)))){ console.warn('[파츠] 계정 칸에 쓰지 못했어요'); notifyError('E-CHAR-24'); }
 }
 function partsInCat(cat){ return savedParts.filter(p=>p.cat===cat); }
 /* 🎰 카테고리 상한은 "꾸미기 창에 진열되는 파츠"의 상한이다.
    [증상] 가챠 파츠를 등록하려는데 "이 카테고리는 최대 12개까지예요"로 막힌다(제보).
    [원인] 상한을 partsInCat(=그 카테고리 전부)으로 셌다. 그런데 가챠 파츠는 renderWardrobe에서
-          통째로 걸러져(!isGachaPart) 꾸미기 창에 아예 안 나오고, 파츠 보관함의 **스크롤 목록**에만
-          뜬다 — 진열 칸을 하나도 안 쓰는데 칸 수에는 같이 세어졌다. 그래서 모자처럼 꾸미기 파츠가
+          카테고리 칸이 아니라 도감(꾸미기 창 «도감» 탭)에 진열된다(카테고리 칸에는 뽑은 것만 🎰 로 덧붙는다)
+          — 진열 칸을 하나도 안 쓰는데 칸 수에는 같이 세어졌다. 그래서 모자처럼 꾸미기 파츠가
           이미 찬 카테고리에서는 가챠 파츠를 한 개도 등록할 수 없었고, 반대로 가챠를 몇 개 등록해두면
           그만큼 꾸미기 칸이 줄었다.
    [대응] 두 통을 따로 센다. 세는 기준은 "지금 등록하려는 것이 가챠인가"이므로, 상한 검사보다

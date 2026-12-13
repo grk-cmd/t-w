@@ -24,38 +24,46 @@
 ## focus-progress.js — ⏱ 포커스 진척(서버 값 · 못 올린 초)
 
 **책임** — 레벨 · 회차 · 별 색은 서버가 준 값 그대로 들고(`load`: idle · loading · ready · failed), 이 PC 는 «아직 못 올린 초»(`pendingSec` · 계정 칸 `tw.focusPendingSec`)만 쌓아 정해진 때 한 번에 올린다. 앱이 누적에서 레벨을 다시 세지 않는다 — 레벨 막대만 `shownTotalSec()`(서버 누적 + 못 올린 몫).
-**deps** — `focusApi`(`createFocusApi`) · `focusStore`(계정 칸) · `notifyError` · `setServerDay`(서버 «오늘» → `focus-total.js`) · `addQuitListener`.
-**내놓는 것** — `startFocus(code, me, session)`(app-boot `focusLevel` 차례 — `session.onReset` 으로 reset) · `progress()` · `isReady()` · `getFocusLevel()` · `myFocusShow()` · `getStarColor()` · `setStarColor(hex)` · `shownTotalSec()` · `unsentSec()` · `addSeconds(sec)` · `focusEnded()` · `flushPending()`(로그아웃 올리기) · `reload(userOpened)` · `whenReady()`(폰 키 만들기 · 끊기가 먼저 부른다 — 받는 중이면 기다리고 못 받았으면 한 번 더 받아 true/false) · `refreshDay()`(하루가 바뀐 때 새 날 한 번) · `legacyAccrue(sec)`(첫 실행의 옛 누적) · `onChange(fn)`.
+**deps** — `focusApi`(`createFocusApi`) · `focusStore`(계정 칸) · `notifyError` · `setServerDay`(서버 «오늘» → `focus-total.js`) · `addQuitListener` · `health`(API 복귀 알림 `TwApi.health` — `shared/api-health.js`) · `createLoadState`(받기 틀 `shared/load-state.js`) · `note`(진단 한 줄 `[집중]` — 시작 · 받기 시작 · 받음 · 못 받음(오류 code · 이름만)).
+**내놓는 것** — `startFocus(code, me, session)`(app-boot `focusLevel` 차례 — `session.onReset` 으로 reset) · `blockStart(tell)`(app-boot 가 계정 기능을 못 시작함 — `failed` 로 두고 [다시 시도] 는 `tell()` 로 그 까닭(E-ACC-07)을 다시 알림 · 요청 0) · `progress()` · `isReady()` · `getFocusLevel()`(모르면 null) · `focusHours()`(서버가 받은 누적 시간 · 정수 시간 · 999 상한 없음 · 모르면 null — 가챠 다시 받기) · `myFocusShow()` · `getStarColor()` · `setStarColor(hex)` · `shownTotalSec()` · `unsentSec()` · `addSeconds(sec)` · `focusEnded()` · `flushPending()`(로그아웃 올리기) · `reload(userOpened)` · `whenReady()`(폰 키 만들기 · 끊기가 먼저 부른다 — 받는 중이면 기다리고 못 받았으면 한 번 더 받아 true/false) · `refreshDay()`(하루가 바뀐 때 새 날 한 번) · `legacyAccrue(sec)`(첫 실행의 옛 누적) · `onChange(fn)`.
 **올리는 때** — 주기 · 재시도 타이머 없음. ① 미전송분이 600초 칸을 넘을 때 ② 더해서 3600초(다음 레벨) 경계를 넘을 때 ③ 집중이 끝날 때(60초 이상) ④ 켤 때 · 로그아웃 올리기 · 앱 끄기. 실패하면 다음 때까지 기다린다.
 **함정**
 - 한 줄: 올리는 중이면 `again` 만 켠다. `sent` 를 잡고 답이 오면 `pendingSec -= sent` — 서버가 덜 받아도(`acceptedSec < sent`) 보낸 만큼 뺀다(서버 상한이 원본). 보내는 동안 쌓인 몫은 남는다.
 - 늦은 답: `session.onReset` 이 `gen` 을 올려 옛 계정 답은 아무것도 못 바꾼다. 요청 순번(`reqSeq`)이 앞선 요청의 늦은 답이 진척을 덮는 것을 막는다 — 다만 늦게 온 답의 누적이 더 크면 그 몫은 받고(누적은 서버에서 줄지 않는다), 별 색 답의 색은 늘 받는다.
-- 새 날 받기(`refreshDay`): `ready` 일 때만, 겹치면 하나로, 실패하면 번호 없이 `failed` 로만 두고 되풀이하지 않는다(설계 7절 — 다음에 창을 열 때 다시 받는다).
-- 받기 전(idle · loading · failed)에는 레벨 배지 · 경험치 바를 그리지 않는다(`isReady()` · 막대 null). 해금 레벨은 받기 전 1.
-- 번호: `E-FOCUS-01`(사용자가 연 창에서 다시 받기 실패) · `-02`(올리기 실패 — 이어지면 한 번) · `-03`(별 색 실패 — 이전 색으로).
+- 새 날 받기(`refreshDay`): `ready` 일 때만, 겹치면 하나로, 실패하면 번호 없이 **`ready` · 받아 둔 레벨 그대로**(load-state `stale`) 두고 되풀이하지 않는다(설계 7절 — 다음에 창을 열 때 · API 복귀 때 다시 받는다). 레벨 배지 · 경험치 바 · 레벨 기능 문은 그 서버 값을 계속 쓴다 — 예전엔 `failed` 로 바뀌어 절전에서 깬 직후 레벨 표시가 숨고 기능이 잠겼다(B-1202-2 · B-1203-3). 올리기는 계속되고 올리기 답이 진척 · 서버 날을 새로 준다.
+- 받기 전(idle · loading · failed)에는 레벨 배지 · 경험치 바를 그리지 않는다(`isReady()` · 막대 null). **`getFocusLevel()` 도 null(모름)** — 레벨 1 로 치지 않는다(B-1128-2: 서버 레벨 297 인 사람이 받기 전 1 로 잠겨 💣 · 색 · 춤이 «레벨 N 필요» 로 막혔다). 기능 문은 `focus-level.js` `levelGate` 가 «모름» 을 따로 가른다.
+- 받기는 `shared/load-state.js` 틀 위에 있다(겹친 받기 하나 · 늦은 답 버림 · 받기 전 값 null). 첫 실패(켤 때 등)는 번호 `E-FOCUS-10` 한 번, 사용자가 연 창 · [다시 시도](`reload(true)`)의 실패는 `E-FOCUS-01`.
+- **API 복귀 때 한 번 다시 받기**(설계된 것): API 배포 중(30초~1분)에 켜면 켤 때 받기가 실패하고 앱은 서버가 돌아온 때를 몰라 레벨 1 로 남았다(B-1128-2 · 여러 사용자). 이 모듈은 타이머를 두지 않는다 — 닿지 않는 동안 확인 요청 하나를 간격(10초 · 30초 · 1분 · 2분 · 5분, 그 뒤 5분마다)으로 보내는 것은 `shared/api-health.js` 한 곳이고, 복귀 알림이 오면 `load === 'failed'` 일 때만 한 번 다시 받는다(진단 `[집중] 진척 복귀로 다시 받음` · 번호 없음 · 실패 한 묶음에 한 번 — 복귀로 다시 받다 또 실패하면 [다시 시도] 전까지 다시 안 받는다). 서버가 봉투로 500 을 주는 것은 «닿지 않음» 이 아니라서 확인 · 복귀가 생기지 않는다. ready · loading 이면 아무것도 안 한다. 새 날 받기(`refreshDay`) 실패는 `ready` 로 두고(`stale` · 번호 없음 — 설계 7절) 복귀 때 값을 숨기지 않은 채 다시 받는다.
+- 번호: `E-FOCUS-10`(켤 때 받기 실패) · `E-FOCUS-01`(사용자가 연 창에서 다시 받기 실패) · `-02`(올리기 실패 — 이어지면 한 번) · `-03`(별 색 실패 — 이전 색으로).
 검사: `checks/sim-focus-progress.js`.
 
 ## chal-store.js — 👑 달성표 상태(서버 한 주 한 벌)
 
 **책임** — 이번 주 한 벌(`GET …/challenges/current`)을 받아 들고, 쓰기 셋(PUT 한 벌 · POST 오늘 달성 · POST 보상 칸)을 **주 한 줄**로 세워 보내고, «오늘 목표를 채웠나»(이 PC 만 아는 앱 사용 시간 · 🔁 [했다] · 📋 체크)를 판정하고, 서버가 열어 준 보상 칸(`claimable`)을 받는다. 오늘 · 주 · 단계 · 보상 양 · 쉬는 날 · «안 센 날» · 다음 날 목표 적용은 모두 서버 값이다.
 **상태** — `load`: idle · loading · ready · failed · locked(`PREMIUM_REQUIRED` — 실패 아님). 받기 전에는 쓰지도 판정하지도 않는다. 오늘 진행은 계정 칸 `tw.chalToday`(`{ day, sec, done, checks, anchor, fail, posted }` — 서버 날이 달라지면 새로 시작).
-**deps** — `chalApi`(`createFocusApi`) · `focusPure`(`TwFocusApi`) · `chalCell`(계정 칸) · `notifyError` · `premiumOn` · `serverDay` · `rolloverToday` · `now` · `appMode` · `addQuitListener`.
-**내놓는 것** — `startChal(code, me, session)` · `view()` · `arcView(단계)` · `start` · `edit` · `setAutoNext` · `giveUp` · `retryPost` · `claimNow` · `addFocusSec` · `check` · `repeatAnswer` · `openDrawer` · `reload` · `dayEnded` · `tick` · `adoptLegacyToday` · `flush` · `onChange` · `onEvent`. 순수 셈(`TwChalStore`): 날 글자 → 요일 · 단계 · 주의 월요일 · 지난 주 이름 · 칸 · 서버 목표 ↔ 화면 목표.
+**deps** — `chalApi`(`createFocusApi`) · `focusPure`(`TwFocusApi`) · `chalCell`(계정 칸) · `notifyError` · `premiumOn` · `serverDay` · `rolloverToday` · `now` · `appMode` · `addQuitListener` · `sendStepSec`(못 올린 🎯집중 초를 올리는 간격 — `TwFocusProgress.SEND_STEP_SEC` 와 같은 값) · `health`(API 복귀 알림 `TwApi.health`) · `note`(진단 한 줄 `[달성표]`) · `createRecoverOnce`(복귀 다시 받기 규칙 `TwLoadState.createRecoverOnce`).
+**내놓는 것** — `startChal(code, me, session)` · `view()` · `arcView(단계)` · `start` · `edit` · `setAutoNext` · `giveUp` · `retryPost` · `claimNow` · `addFocusSec` · `check` · `repeatAnswer` · `openDrawer` · `reload` · `dayEnded` · `tick` · `adoptLegacyToday` · `flush` · `onChange` · `onEvent`. 순수 셈(`TwChalStore`): 날 글자 → 요일 · 단계 · 주의 월요일 · 지난 주 이름 · 칸 · 서버 목표 ↔ 화면 목표 · `FOCUS_APPS`(🎯 앱 상한 · 폰 키 접두사 · `ALL_COUNTS_MOBILE`) · `isMobileKey`.
+**🎯 집중 목표 모양** — 서버(v0.3.6) `{ kind: 'FOCUS', hours, app, label, apps?: [{ key, label }], all? }`. 앱 하나 · 전체 아님이면 옛 모양 그대로 보낸다(`apps` · `all` 없음: 0.13 앱의 `sameGoal` 과 같게). 여러 개 · 전체면 `apps`(PC 앱 먼저 · 폰 앱 뒤 · 겹친 key 하나로 · 8개 · 키 100자 · 이름 40자)와 첫째 앱 값의 `app` · `label`: 0.13 앱은 `app` 하나로 센다. 전체도 고른 그때 PC 목록을 `apps` 에 적는다. 자동 · 포기 같은 다른 칸만 고치는 PUT 은 서버 목표를 받은 그대로 다시 싣는다(`apps` · `all` 이 지워지지 않는다).
+**🎯 오늘 초(모든 PC 합)** — 주인은 서버(`todayFocusSec` · 두 PC 가 같은 시각에 쌓으면 한 번만 · #1146). `rec.sec` 는 이 PC 가 «아직 못 올린 초» 뿐이고, 화면 · 판정은 `todayFocusSec + rec.sec`(서버 값을 모르면 `view().todaySec` 이 null — «불러오는 중»). 올리기는 `POST …/challenges/today/accruals { deltaSec, day }` — 못 올린 초가 `sendStepSec` 칸을 넘을 때 · 목표를 넘는 순간 · 서랍을 열 때 · 목표 저장 뒤 · 하루 끝 직전 틱 · 켤 때 · 앱 끌 때(기다리지 않음). 답의 `acceptedSec` 가 보낸 몫보다 적어도 보낸 만큼 뺀다(다시 보내지 않음). 목표를 채우면 서버가 같은 답에서 «오늘 달성» 을 적는다 — 🎯집중은 앱이 `POST …/today` 를 보내지 않는다(📋 · 🔁 만). 실패는 `E-FOCUS-11` 한 번 · 못 올린 초는 계정 칸에 남는다.
+**[수정] 적용 때** — `edit` 은 `{ ok, when }` 을 돌려준다. 📋 규칙 → 📋 규칙은 오늘 요일 줄만 지금 것으로 두고 나머지 요일을 바로 목표에 적는다(`ruleKeepToday` · `when: 'now'` · 바뀐 줄이 없으면 `'same'`) — 다음 날 목표로 미루면 단계 마지막 날의 수정은 다음 날이 다른 단계라 들어가지 않는다. 같은 단계의 다음 날 목표는 지운다(06:00 에 덮지 않게). 그 밖(🎯 · 🔁 · 종류 바꿈)은 하루 전체가 오늘 판정에 쓰여 다음 날 목표(`pendingGoal` · `when: 'next'`), 같으면 `when: 'same'`. 단계 마지막 날의 🎯 · 🔁 수정이 다음 단계로 넘어가는 문제는 아직 그대로다.
+**API 복귀 때 한 번 다시 받기**(설계된 것 — 규칙은 `shared/load-state.js` `createRecoverOnce` 한 벌을 포커스 진척과 같이 쓴다): 절전에서 깬 직후 하루 경계 받기가 닿지 못하면 `failed` 로 남아, 서랍을 열거나 앱을 다시 켜기 전까지 🎯 시간이 쌓이지 않고 ✓ 도 적히지 않았다(B-1209-5). 타이머를 두지 않는다 — 닿지 않는 동안의 확인 요청은 `shared/api-health.js` 한 곳이고, 복귀 알림이 오면 `load === 'failed'` 일 때만 한 번 다시 받는다(번호 없음 · 진단 `[달성표] API 복귀로 이번 주 다시 받음`). 실패 한 묶음에 한 번 — 복귀로 다시 받다 또 실패하면 서랍을 열거나 [다시 시도] 전까지 다시 받지 않는다(그 endpoint 만 계속 실패할 때 끝없이 돌지 않게). 서버가 봉투로 500 을 주는 것은 «닿지 않음» 이 아니라 복귀가 생기지 않는다 — 서랍의 «못 불러옴 [다시 시도]» 가 남는다.
 **지난 주 보상** — 새 주를 받으면 지난 주를 한 번 받아 열린 칸(월 06:00 에 열리는 주말 정산 · 앱을 못 켠 토 · 일의 평일 정산 · 0.12 에서 못 받은 것)을 지난 주 경로로 받는다. 서버 `claimable` 은 물은 주 것만 담기 때문이다.
 **함정** — 409 는 덮지 않고 잠근 뒤 그 주를 받아 온다(다시 보내지 않음). 같은 하루 경계에서 이번 주를 다시 받는 것은 3번까지다(PC 시계가 서버보다 빠를 때). 목표를 «포기» 하면 목표를 지우지 않고 그 단계를 쉬게 한다 — 다음 주 자동 시작이 이어받는다. 20초 틱은 요청을 되풀이하지 않는다(판정 · 반복 알림 · 경계 훑기만).
 검사: `checks/sim-chal-store.js`.
 
 ## weekly-challenge.js — 👑 달성표 화면
 
-**책임** — 서랍(불러오는 중 · 못 불러옴 [다시 시도] · 프리미엄 잠김 · 종류 고르기 · 설정 · 진행 중 · 지난 기록) · 팝업(🔁 반복 · 🏅 정산) · 🎯 집중 시간 쌓기(판정 키가 맞을 때만 `store.addFocusSec`). 상태는 `chal-store.js`.
-**deps** — `chalStore` · `toast` · `escHtml` · `formatHMS` · `premiumOn` · `appMode`. app.js 가 저장소를 먼저 만들어 넘긴다.
+**책임** — 서랍(불러오는 중 · 못 불러옴 [다시 시도] · 프리미엄 잠김 · 종류 고르기 · 설정 · 진행 중 · 지난 기록) · 팝업(🔁 반복 · 🏅 정산) · 🎯 집중 시간 쌓기(`_chalFocusCounts` 가 참일 때만 `store.addFocusSec`). 상태는 `chal-store.js`.
+**🎯 여러 앱 · 전체 · 폰** — 고르기 목록은 «포커싱 어플 전체» 한 줄 · F1 포커싱 어플 줄 · 폰 줄(이 PC 가 폰을 연결했을 때만: `mobile:*` 폰 아무 앱 · 마지막 신호의 앱 `mobile:{앱}`)이다. 고른 것은 `cfg.keys` · `cfg.labels`(같은 차례) · 전체는 `cfg.all`. 세는 규칙은 `_chalFocusCounts` 한 곳: 여러 개는 하나라도 맞으면 그 시간을 한 번 센다 · 전체는 main 의 `isFocusedAppRegistered`(레벨과 같은 기준) · 폰 키는 이 PC 가 폰 시간을 세는 때(`_mobileCountsHere`)만 · **«전체» 는 폰을 세지 않는다**(`TwChalStore.FOCUS_APPS.ALL_COUNTS_MOBILE` 거짓: 폰은 줄을 따로 골라야 센다 · 주인 확인 전 기본값). «오늘 달성» 은 이렇게 쌓인 초로만 판정한다(`chal-store.js isMet`). 이름은 «첫째 외 n개» · «포커싱 어플 전체». 상한 8개(서버 `APPS_MAX`).
+**deps** — `chalStore` · `toast` · `notifyError`(`TwErrorCodes.notify`) · `escHtml` · `formatHMS` · `premiumOn` · `appMode` · `mobileState`(`focus-level.js _mobileChalState`: `{ linked, app, counting }`). app.js 가 저장소를 먼저 만들어 넘긴다.
 **내놓는 것** — `startChallenge` · `dayEnded` · `flush` · `open` · `isOpen` · `focusTick` · `setKeyPlatform` · `calc`.
-**함정** — 설정 화면은 틱이 다시 그리지 않는다(입력 중 글자가 사라짐). 서버에 못 적은 것은 서랍 버튼으로만 다시 보낸다(`[다시 적기]` · `[보상 받기]`). `_chalKeysOf` 는 `main.js keysOf` 와 같은 규칙의 한 벌이다(`sim-keysof-twin.js`).
+**함정** — 설정 화면은 틱이 다시 그리지 않는다(입력 중 글자가 사라짐). 서버에 못 적은 것은 서랍 버튼으로만 다시 보낸다(`[다시 적기]` · `[보상 받기]`). `_chalKeysOf` 는 `main.js keysOf` 와 같은 규칙의 한 벌이다(`sim-keysof-twin.js`). 팝업(`_chalPopup`)은 한 번에 하나 — 떠 있는 동안 온 것은 줄에 세우고 같은 key 는 다시 안 띄우며, 세션 reset 이면 줄을 버린다. 저장 실패 번호(E-FOCUS-05 · 06 · 07)는 store 가 알린다 — 화면(`_chalWhy`)은 못 불러온 상태(E-FOCUS-04)와 idle · stale 안내만.
 검사: `checks/sim-weekly-challenge.js`.
 
 ## focus-level.js — ⭐ 레벨 표시 이름 · 오늘치 쌓기 · 태블릿
 
-**책임** — `addFocusSeconds`(오늘 시간 · 이번 실행 시간에 더하고 올릴 몫으로 넘김) · 서버 값을 읽는 이름(`getFocusLevel` · `myFocusShow` · `myStarOut` · `getStarColor` · `setStarColor` — 값의 주인은 `focus-progress.js`) · 남의 별 모양(`starFromRemote`) · 별 문자열(`lvStarStr`) · 📱 폰 연결(서버 경로 — 아래).
+**책임** — `addFocusSeconds`(오늘 시간 · 이번 실행 시간에 더하고 올릴 몫으로 넘김) · 서버 값을 읽는 이름(`getFocusLevel` · `shownFocusLevel` — 같은 값 · 받기 전 · 받는 중 · 못 받으면 null · `myFocusShow` · `myStarOut` · `getStarColor` · `setStarColor` — 값의 주인은 `focus-progress.js`) · 남의 별 모양(`starFromRemote`) · 별 문자열(`lvStarStr`) · 📱 폰 연결(서버 경로 — 아래).
+**🔓 레벨 문** — 레벨로 여는 기능(💣 날리기 · 날리기 색 · 춤 · 상호작용 책상 · 동물 캐릭터)은 `levelGate(min)` → `'ok'` · `'low'`(모자람 — 원래 «Lv.N 필요» 안내) · `'unknown'`(서버 레벨을 모름) 으로 가른다. `'unknown'` 이면 `tellLevelUnknown()` — 못 받았으면 «레벨을 불러오지 못했어요 [다시 시도]»(`reload(true)`), 받기 전 · 받는 중이면 «레벨을 불러오는 중이에요». 받은 뒤의 동작은 그대로다. 춤 · 책상은 `room/interaction-desk.js` `unlockGate(def)` 가 같은 세 값을 돌려준다.
 **📱 폰 연결** — 폰 상태는 realtime `mobileFocus{ on, app, at }` 그대로(`startMobile(code, me, session)` 이 `onMessage` 를 걸고 1분 표시 틱을 세션 타이머로 둔다 · `ready` 뒤 서버가 4시간 안의 마지막을 다시 보내 주므로 따로 묻지 않는다). 4시간 상한은 `at`(서버 시각) 기준. 키는 서버가 만들고(`POST /v2/me/focus/mobile-link` · 원문은 그 답에만) 계정 칸 `tw.mobileKey` 에 둔다(QR 다시 보기 · 0.12 의 `{ u, k }` 도 읽음). 만들기 · 끊기(`DELETE`)는 읽은 진척의 주인과 묶이므로 `progress.whenReady()` 뒤에 부르고, 못 받았으면 요청 없이 `E-FOCUS-08` · `-09`. 단추는 끝날 때까지 잠근다.
 **함정** — Firebase 프로필 · 마크 · 해금 안내 우편은 걷었다(해금 안내는 서버 알림). 계정 확인 전에는 쌓지 않는다(`_focusTotalStarted`).
 검사: `checks/sim-focus-level.js`(모양) · `checks/sim-mobile-focus.js`(폰 연결 동작).
@@ -66,3 +74,14 @@
 **하루 경계** — 앱이 날짜를 셈하지 않는다. 날 글자는 서버 `today.day`, 오늘 시간이 0 으로 돌아가는 때는 서버 `dayEndsAt`(한국 06:00 — PC 시간대와 무관). 지나면 요청 없이 0 · 날 글자 비움 · `onDayEnd` 구독자에게 한 번 알림(app.js 가 `focus-progress.js` 의 새 날 받기에 잇는다 — 서로 deps 로 부르면 순환). 서버 답이 오면 날이 같을 때만 이어 쌓는다(0 채움 없는 옛 글자 `2026-11-4` 도 같은 날).
 **함정** — 앱 날짜 셈(`_dayShifted` · `_focusDayStr` · `DAY_START_HOUR`)은 없다 — 오늘 시간 · 달성표 모두 서버 날(`serverDay()`)을 읽는다.
 검사: `checks/sim-focus-total.js`(모양) · `checks/sim-focus-day.js`(경계 동작).
+
+## `room-focus-api.js` — 📊 시크릿룸 #집중 서버 provider
+
+**책임** — 방 집중 기록 읽기 `GET /v2/rooms/{방}/focus` → `{ today, optedIn, rows:[{ userCode, name, todaySec, weekSec, totalSec }] }` 을 화면 모양 `{ today, optedIn, rows:[{ id, name, today, week, total }] }` 으로 · 켜고 끄기 `PUT …/focus/me { optedIn }` · 내 기록 지우기 `DELETE …/focus/me`. 서버 v0.3.6 `RoomFocusController`.
+
+**쌓기는 여기에 없다** — 시크릿룸 안의 집중 시간은 `focus-progress.js` 가 내 집중 쌓기와 **한 요청**으로 `POST /v2/rooms/{방}/focus/accruals { deltaSec }` 에 보낸다(`focus-api.js accrue(uid, sec, room)` · deps `accrualRoom`). 서버가 내 집중을 먼저 쌓고 받아들인 초만 방에 더한다(켜지 않았거나 방에 없으면 방에는 0 · 답의 `roomAcceptedSec`). 그래서 같은 초가 `/v2/me/focus/accruals` 와 방 endpoint 둘로 나가지 않는다. «방 밖 몫»(방 밖에서 쌓은 초 · 켤 때 되살린 몫)은 따로 세어 늘 `/v2/me` 로 먼저 보내고(방에 들어가는 순간 곧바로 한 번), 나가거나 방을 옮길 때는 따로 보내지 않는다(남은 몫은 보내는 순간의 곳으로 · 방에서 방으로 바로 옮기면 앞 방 몫은 `/v2/me` 로). 시크릿룸 안에서는 올리는 칸을 60초로 줄인다(`ROOM_SEND_STEP_SEC` · #집중 탭이 60초마다 읽는다).
+
+**실패** — 던지지 않고 `{ ok:false, code, reason?, common?, err }`. 번역은 `TwApiErrors.translate(err, ERRORS)` — 기능 표(방에 없음 · 시크릿룸 아님 · 끝난 방)는 `reason` 토스트, 공통 code 는 공통 번호, 그 밖은 화면의 자리 번호(`E-CHAT-07` 지우기 · `E-CHAT-08` 켜고 끄기).
+
+검사: `checks/sim-chat-focus.js`(provider 절) · `checks/sim-focus-progress.js`(쌓는 곳 · 두 길 없음).
+

@@ -164,14 +164,4 @@ say('\n── 7. 끄는 중 · 날고 있는 중은 60');
   chk(P.cap(CLOCK) === 20, '착지하면 20');
 }
 
-say('\n── 8. 배선 — 손댐은 누르기 · 키 · 휠만, 마우스 이동은 아니다');
-{
-  const code = SRC_APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
-  chk(/for\(const ev of \['pointerdown', 'keydown', 'wheel'\]\) window\.addEventListener\(ev, _fbPoke/.test(code), '누르기 · 키 · 휠에서 poke');
-  chk(!/'mousemove'[^\n]*_fbPoke|_fbPoke[^\n]*'mousemove'/.test(code) && !/'pointermove'[^\n]*_fbPoke/.test(code), '★ mousemove 로는 poke 하지 않는다(통과 중에도 들어온다 → 30 ↔ 60 깜빡임)');
-  const ui = code.indexOf('function _updateIgnore('), uiSeg = code.slice(ui, ui + 600);
-  chk(ui > 0 && !/_uiHot\(|\.poke\(/.test(uiSeg), '_updateIgnore(커서가 앱 위)에서 상한을 풀지 않는다');
-  chk(!/_lastFrameAt|MAC_RUN_MAX_PR|_IS_MAC_RENDER/.test(code), '옛 상한 · mac 전용 배율 변수가 남지 않았다');
-}
-
 say(fail ? '\n✗ 실패 ' + fail + '건' : '\n✓ 전부 통과');

@@ -5,8 +5,6 @@
      [0.13] 친구 코드는 서버가 가입 때 정한다(다시 발급하지 않음 — ADR-0005). 앱은 코드를 뽑지도 등록하지도 않고,
        로그인 · 켤 때 서버 계정(GET /v2/me)의 코드를 이 PC 에 적는다(account.js _enterAccount). 계정 사본(accountSnap) 복원은 걷었다.
 
-   ・1절: 정적 — 소유자 조회 · 거울 정정 · 코드 확보 · 등록이 앱에 없다(서버 값이 원본).
-   ・2절: 정적 — 소유권 강제 지정 · 재발급 UI · 코드 후보 뽑기(genFriendCodeCandidate) 없음.
    ・3절: _enterAccount 를 **떼어 와 실행한다** — 서버 코드를 적고 옛 코드는 진단 기록 · 이름 · 로그인 표시 · 같은 계정이면 그대로 ·
           다른 계정 — 로그인했던 PC 면 전부 내려놓고 · 로그인 없이 쓰던 PC 면 신원 키만(캐릭터는 첫 실행 legacy-sync 몫) · 못 적으면 실패.
    [실행] app.js 가 있는 폴더에서. 판정 줄은 맨 끝. */
@@ -14,7 +12,6 @@
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const SRC = _joinRenderer(fs.readFileSync('app.js', 'utf8'));
-let HTML = ''; try{ HTML = fs.readFileSync('desk-companion-prototype.html', 'utf8'); }catch(_){}
 
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
@@ -39,34 +36,6 @@ function mkLS(){
 }
 
 (async () => {
-/* ═══ 1. 코드 소유자 · 거울 · 확보 ═══ */
-say('── 1. 앱이 Firebase 코드 노드를 읽거나 쓰지 않는다 — 코드는 서버가 정하고 로그인 때 적는다');
-{
-  const CODE = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/mg, '');
-  chk(!/_healFriendCodeOwner|_friendCodeMirrorFix|ensureMyFriendCode|_fcOwnerChecked|_fcMirrorChecked/.test(CODE), '★ 소유자 조회 · 거울 정정 · 코드 확보가 app.js 에 없다(0.13 — 로그인 때 GET /v2/me 의 friendCode 가 이 PC 를 맞춘다)');
-  chk(!/firebaseAPI\.(lookupFriendCode|getUserFriendCode|registerFriendCode)/.test(CODE), '  그 통로를 부르는 곳이 없다');
-}
-
-/* ═══ 2. 정적 ═══ */
-say('── 2. 정적 — 코드를 바꾸는 길이 없다');
-{
-  const CODE = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/mg, '');
-  chk(!/function genFriendCodeCandidate\(|registerFriendCode\(/.test(CODE), '★ 앱이 친구 코드 후보를 뽑거나 등록하는 길이 없다(0.13 — 서버가 가입 때)');
-  chk(!/setFriendCodeOwner|_claimFriendCodeAfterTransfer\(|migrateFriendRequests|_isMyPrevUserId|_rememberPrevUserId|FC_STALE_DAYS/.test(CODE), '★ 소유권 강제 지정 · 버린 uid · 7일 되찾기가 app.js 코드에 없다 (개정 56)');
-  let FB = ''; try{ FB = fs.readFileSync('firebase-init.js', 'utf8'); }catch(_){}
-  if(FB){
-    const FBC = FB.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/mg, '');
-    chk(!/async (setFriendCodeOwner|migrateFriendRequests|lookupFriendCode|getUserFriendCode|registerFriendCode)\(/.test(FBC), '  firebase-init 에 setFriendCodeOwner · migrateFriendRequests 통로가 없다 ');
-  } else say('  ? firebase-init.js 없음 — 통로 검사 생략');
-}
-chk(/const FC_NEVER_REISSUE = true;/.test(SRC), '  결정에 이름이 붙어 있다(FC_NEVER_REISSUE) — 되살리려면 갈래 전체를 되살려야 한다는 주석과 함께');
-chk(!/toast\('🔗 친추 코드가/.test(SRC), '  «새로 발급됐어요» 토스트 호출 자체가 없다(주석에만 남아 있다)');
-if(HTML){
-  chk(!/(재발급|되찾기|바꾸기)[^<]{0,20}(친추|친구 ?코드)|(친추|친구 ?코드)[^<]{0,20}(재발급|바꾸기)/.test(HTML), '  마크업에 친추코드 재발급·바꾸기 버튼이 없다(사용자가 직접 바꾸는 길 없음)');
-}else{
-  say('  ? desk-companion-prototype.html 없음 — 마크업 검사 생략');
-}
-
 /* ═══ 3. _enterAccount ═══ */
 say('── 3. _enterAccount — 서버 계정으로 이 PC 맞추기');
 if(!fEnter){

@@ -4,7 +4,7 @@
    ・1절: 순수 함수 — httpsOf 입력 → 출력 · 경계값(빈 값 · 앞 공백 · 대문자 · data: · javascript:)
    ・2절: 불러 보기 — 바꾼 주소만 · 같은 주소는 한 번 · 못 받으면 onFail · 받으면 조용히
    ・3절: 실제 그리는 곳 — advApplyBg(바탕화면) · applyMyHomeBg(창 바깥)를 떼어 돌린다. 남의 집에서는 안내하지 않는다
-   ・4절: 연결 — html 이 쓰는 모듈보다 먼저 싣는다 · 에러 번호가 표에 있다
+   ・4절: 에러 번호가 표에 있다(html 순서 글자 찾기는 #1221 에서 걷었다, sim-firebase-left · smoke 가 본다)
    ・5절: mutation test
    [실행] node checks/run.js sim-mh-bg-url */
 'use strict';
@@ -16,7 +16,7 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const SRC = {
   mod: read('myhome/mh-bg-url.js'), safe: read('shared/safe-html.js'), desk: read('myhome/myhome-desktop.js'),
-  edit: read('myhome/myhome-edit.js'), html: read('desk-companion-prototype.html'), codes: read('shared/error-codes.js'),
+  edit: read('myhome/myhome-edit.js'), codes: read('shared/error-codes.js'),
 };
 for (const k of Object.keys(SRC)) if (SRC[k] == null) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 
@@ -103,14 +103,10 @@ function judge(src){
 say('── 1~3. 규칙 · 불러 보기 · 그리는 곳');
 judge(SRC).forEach(([ok, msg]) => chk(ok, msg));
 
-say('── 4. 연결');
-const at = (s) => SRC.html.indexOf('<script src="parts/' + s + '"');
-chk(at('myhome/mh-bg-url.js') > at('shared/safe-html.js') && at('shared/safe-html.js') > 0 && at('myhome/mh-bg-url.js') > at('shared/error-codes.js'), 'html — safe-html · error-codes 뒤에 싣는다');
-chk(at('myhome/mh-bg-url.js') < at('myhome/myhome-edit.js') && at('myhome/mh-bg-url.js') < at('myhome/myhome-desktop.js') && at('myhome/mh-bg-url.js') < at('app.js'), 'html — myhome-edit · myhome-desktop · app.js 보다 먼저');
+say('── 4. 에러 번호');
 const codes = { exports: {} };
 new Function('window', 'module', SRC.codes)(undefined, codes);
 chk(!!codes.exports.CODES['E-MH-02'] && /https/.test(codes.exports.CODES['E-MH-02'].msg), '에러 번호 E-MH-02 가 표에 있고 «https» 안내를 담는다');
-chk(/TwErrorCodes\.notify\('E-MH-02'/.test(SRC.mod), '모듈의 안내는 E-MH-02 로 낸다');
 
 say('── 5. mutation test');
 const breaks = [

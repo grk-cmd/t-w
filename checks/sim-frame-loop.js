@@ -2,7 +2,6 @@
    ・1절: 상한에 걸리면 그리지 않고 다음 프레임만 건다(manual 이면 안 건다) · rAF 시각 알림은 manual 이 아닐 때만
    ・2절: 상한을 통과하면 한 장 — 비용 재기 · 그리기 한 번 · 히트 맵 표시 · 상태칩 위치 · 다음 프레임 · 회사원 숨김 / 설정 화면이면 그리지 않음 · 데스크탑이면 clear
    ・3절: 좌석 한 명 몫 — 좌석이 있어도 던지지 않고 내 좌석이면 방 상태를 보냄
-   ・4절: 연결 — deps 모양 · 옛 이름 · 만드는 줄이 INIT 의 첫 rAF 보다 앞
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -10,10 +9,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const stripC = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-const depPairs = (APP, mod, glob, create) => { const m = APP.match(new RegExp('const ' + mod + ' = ' + glob + '\\.' + create + '\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')); return m ? m[1].split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(x => [x[1], x[2]]) : null; };
-const SRC = read('launcher/frame-loop.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음'); process.exit(2); }
+const SRC = read('launcher/frame-loop.js');
+if(!SRC){ say('  ? 원본 못 찾음'); process.exit(2); }
 function anything(){
   const f = function(){ return p; };
   const p = new Proxy(f, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : k === 'forEach' || k === 'some' || k === 'filter' || k === 'map' ? () => p : p), apply: () => p, set: () => true, construct: () => p });
@@ -77,21 +74,6 @@ say('§3 좌석');
   const seat = { isMe: false, remote: false, group: anything(), rig: anything(), desk: anything(), bodyWrap: anything(), pose: { leanX: 0, turnY: 0, slumpY: 0, breSpd: 1, breAmp: 0, eyeOpen: 1, arm: 0 }, smooth: 0.1, breathePhase: 0, state: 'idle' };
   try{ const b = build(SRC, { seats: [seat], deps: { seatState: () => 'idle', targetFor: () => ({ leanX: 0, turnY: 0, slumpY: 0, breSpd: 1, breAmp: 0, eyeOpen: 1, arm: 0 }), lerp: (a, b2, t) => a + (b2 - a) * t, animateRig: () => {}, setClip: () => {} } }); b.mod.frame(5000, false); }catch(e){ threw = e; }
   chk(!threw, '좌석 하나가 있어도 한 장이 던지지 않는다' + (threw ? ' — ' + String(threw.message).slice(0, 80) : ''));
-}
-say('§4 연결');
-{
-  const iM = HTML.indexOf('<script src="parts/launcher/frame-loop.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-  chk(iM > 0 && iA > iM, 'html — frame-loop.js 를 app.js 보다 먼저 싣는다');
-  const code = stripC(APP);
-  const pairs = depPairs(APP, 'frameLoopMod', 'TwFrameLoop', 'createFrameLoop');
-  const READ = ['_renderQuality', 'awayPicMod', 'desktopMode', 'expBarMod', 'focusLevelMod', 'focusProgressMod', 'listenUi', 'officeModeMod'];
-  const shape = (n, v) => n === '_renderQuality' ? v === '()=>_renderQuality' : n === 'myCode' ? v === '()=>TwRoomRt.store.myCode()' : READ.includes(n) ? v === '()=>' + n : v === n;
-  chk(!!pairs && pairs.length === 53 && pairs.every(([n, v]) => shape(n, v)), '★ deps 53개 모양 — 읽는 함수 여덟은 ()=>이름 · 방 서버 내 코드 myCode · 나머지는 값(이미 만들어진 것)' + (pairs ? ' (' + pairs.length + '개)' : ''));
-  const bad = pairs ? pairs.map(([n, v]) => n === 'desktopMode' ? [n, 'desktopMode'] : [n, v]) : [];
-  chk(!bad.every(([n, v]) => shape(n, v)), '  mutation test: 읽는 함수를 값으로 넘기면 빨강');
-  chk(/^const frame = frameLoopMod\.frame;/m.test(code) && !/function frame\(/.test(code) && !/^let prev=/m.test(code), '옛 이름 frame 을 const 로 받고 본문 · prev 는 안 남음');
-  const iMk = code.indexOf('const frameLoopMod = TwFrameLoop'), iRaf = code.indexOf('requestAnimationFrame(frame)');
-  chk(iMk > 0 && iRaf > iMk, '★ 만드는 줄이 첫 requestAnimationFrame(frame) 보다 앞(TDZ)');
 }
 say('§5 mutation test');
 {

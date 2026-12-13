@@ -6,26 +6,22 @@
    ・1절: 만들 때 — 버튼을 한 번씩 건다 · 돌려주는 이름 · 서버는 안 부른다
    ・2절: 라이선스(서버 경로 · D11-3) — 목록(서버 검색 · 쪽 · 총 수) · 회수 · 삭제(licenseId + version · 409 다시 받기) · 대기 요청(받기 · 발급 · 일괄) · 새 키 · 친구코드로 발급(MATE · COZY 차례 · 이미 있음 → 한 장 더) · 옛 답 버림 · 못 받음 번호
    ・4절: 카테고리 — 읽는 함수로 받은 목록(다시 대입된 뒤)을 그린다 · 이름 바꾸기 · 되돌리기 · 추가 · 삭제는 서버 카탈로그(catalogAdmin) · 덮어쓴 이름만 ↺
-   ・5절: app.js 연결 — 본문이 안 남음 · 빈 껍데기 셋 · 원래 자리 · deps · 바깥에서 부르던 곳(adminCategory · adminLicense) · 사용자 쪽 팝업은 app.js 에 · html 순서
+   (5절 app.js 연결 글자 줄은 #1221 에서 걷었다 · 싣는 순서는 smoke.js 가 본다)
    ・6절: mutation test — 모듈 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
-   [실행] app.js · desk-companion-prototype.html · admin-license.js · admin-notice.js · admin-category.js 가 있는 폴더에서
+   [실행] admin-license.js · admin-category.js 가 있는 폴더에서
      (러너 스테이징이면 깊은 자리에서 끌어올린다). */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기(이름 없음 → «이름 없음») — 진짜 파일
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = _joinRenderer(read('app.js')), HTML = read('desk-companion-prototype.html');
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
 const part = (n) => [n, 'parts/admin/' + n, 'app/parts/admin/' + n].map(read).find(Boolean);
 const M = { lic: part('admin-license.js'), cat: part('admin-category.js') };
 for(const [k, n] of [['lic', 'admin-license.js'], ['cat', 'admin-category.js']])
   if(!M[k]){ say('  ? 원본 못 찾음 — ' + n); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 
 /* ── 가짜 DOM ── */
 function makeDom(){
@@ -84,7 +80,7 @@ function mkApi(st){
 }
 const LIC_DEPS = (api) => ({ adminApi: api, apiErrors: { notify: (e, t) => api.shown.push(['notify', e && e.code, t && t.MARK]) }, notifyError: (c, e) => api.shown.push(['num', c, e && e.code]) });
 
-async function judgeAll(m, app, html){
+async function judgeAll(m){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   /* ── 1 · 2. 라이선스 ── */
@@ -192,36 +188,14 @@ async function judgeAll(m, app, html){
     t(cc.map(c => c[0]).join() === 'createCategory,reportFail' && cc[1][1] === 'category', '서버가 거절하면 번호로 알린다(조용히 넘기지 않는다)');
     ccFail.on = false;
   }
-  /* ── 5. app.js 연결 ── */
-  const A = strip(app);
-  t(!/function renderLicenseGenList|function renderLicenseReqList|function renderCategoryManager|bindLicenseGrantByCode|publishCustomCat\(|publishCatOverride\(/.test(A),
-    'app.js 에 옮긴 본문이 남지 않았다');
-  t(/function _showUpdateNoticeOnce\(/.test(A), '사용자 쪽(공지 한 판을 처음 받았을 때 업데이트 공지 팝업)은 app.js 에 남았다');
-  t(!/\bADMIN_LICENSE_OFF\b/.test(app) && !/\bADMIN_NOTICE_OFF\b/.test(app) && !/\bADMIN_CATEGORY_OFF\b/.test(app), '빈 껍데기 없이 만든다(모듈은 늘 싣는다 — 가드 걷기 3차)');
-  const deps = (name) => ((app.match(new RegExp('const ' + name + ' = (?:\\(typeof \\w+ === \'undefined\'\\) \\? \\w+ : )?\\w+\\.create\\w+\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')) || [])[1] || '')
-    .split('\n').map(l => l.trim()).filter(Boolean);
-  const dl = deps('adminLicense'), dc = deps('adminCategory');
-  t(dl.length === 4 && dl.includes('adminApi: adminApi,') && dl.includes('apiErrors: TwApiErrors.store,') && dc.length === 6, 'deps — 라이선스 넷(toast · adminApi · apiErrors · notifyError) · 카테고리 여섯(서버 쓰기 길 catalogAdmin 포함)');
-  t(['partGroups: ()=>PART_GROUPS,', 'partCats: ()=>PART_CATS,', 'partCatOverrides: ()=>partCatOverrides,'].every(l => dc.includes(l)),
-    '카테고리 deps — PART_GROUPS(뒤에서 선언) · PART_CATS · partCatOverrides(다시 대입)는 읽는 함수로');
-  const h130 = app.indexOf('/* ═══ 🛠️ 라이선스 발급 · 공지 · 업데이트 안내(관리자) ═══ */'), h131 = app.indexOf('// ===== Phase 3: 관리자 카테고리 관리 =====');
-  t(h130 > 0 && app.indexOf('const adminLicense =') > h130 && app.indexOf('const adminLicense =') < h131
-    && app.indexOf('const adminCategory =') > h131, '만드는 줄은 원래 자리(두 구역 머리 아래)');
-  t((A.match(/if\(typeof adminCategory\.renderCategoryManager==='function'\) adminCategory\.renderCategoryManager\(\);/g) || []).length === 1
-    && !/typeof renderCategoryManager/.test(A), '🔄 카탈로그 동기화가 adminCategory.renderCategoryManager 로 부른다(카테고리 한 벌 구독 하나) — 옛 typeof 는 늘 거짓이 되므로 남기면 안 된다');
-  t(/renderLicenseGenList: \(\.\.\.a\)=>adminLicense\.renderLicenseGenList\(\.\.\.a\),/.test(app), '📄 엑셀 일괄 발급이 목록을 다시 그릴 때 adminLicense.renderLicenseGenList');
-  t(['TwAdminLicense', 'TwAdminCategory'].every((g, i) => new RegExp('window\\.' + g + ' = api;').test([m.lic, m.cat][i])), '전역 이름 Tw 접두사 둘');
-  const iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(['admin-license', 'admin-category'].every(n => { const i = html.indexOf('<script src="parts/admin/' + n + '.js"></script>'); return i > 0 && i < iA; }),
-    'html — 둘 다 app.js 보다 먼저 싣는다');
   return r;
 }
 
 (async () => {
-  const rows = await judgeAll(M, SRC, HTML);
-  const sec = ['── 1 · 2. 라이선스', '── 1 · 4. 카테고리', '── 5. app.js 연결'];
+  const rows = await judgeAll(M);
+  const sec = ['── 1 · 2. 라이선스', '── 1 · 4. 카테고리'];
   let k = 0;
-  const cut = [0, rows.findIndex(([, m]) => m.startsWith('카테고리')), rows.findIndex(([, m]) => m.startsWith('app.js 에 옮긴'))];
+  const cut = [0, rows.findIndex(([, m]) => m.startsWith('카테고리'))];
   rows.forEach(([ok, msg], i) => { if(cut.includes(i) && i >= 0) say(sec[k++]); chk(ok, msg); });
 
   say('── 6. mutation test — 하나라도 못 잡으면 빨강');
@@ -235,17 +209,12 @@ async function judgeAll(m, app, html){
     ['카테고리 목록을 값으로 붙잡음', { cat: s => s.replace('const PART_CATS = deps.partCats;', 'const PART_CATS = (()=>{ const v = deps.partCats(); return ()=>v; })();') }],
     ['카테고리 서버 쓰기 안 함', { cat: s => s.replace("await catalogAdmin.resetCategory(c.cat);", "await Promise.resolve(c.cat);") }],
     ['카테고리 실패를 삼킴', { cat: s => { const t0 = "await catalogAdmin.reportFail(e, 'category');"; const x = s.lastIndexOf(t0); return s.slice(0, x) + s.slice(x + t0.length); } }],
-    ['옛 typeof 로 부름', { app: s => s.replace("if(typeof adminCategory.renderCategoryManager==='function') adminCategory.renderCategoryManager();", "if(typeof renderCategoryManager==='function') renderCategoryManager();") }],
-    ['html 줄 빠짐', { html: s => s.replace('<script src="parts/admin/admin-license.js"></script>', '') }],
-    ['app.js 에 본문이 남음', { app: s => s + '\nfunction renderLicenseReqList(all){}' }],
-    ['deps 하나 빠짐', { app: s => s.replace('  partCatOverrides: ()=>partCatOverrides,\n', '') }],
   ];
   for(const [name, f] of breaks){
     const m2 = { lic: f.lic ? f.lic(M.lic) : M.lic, cat: f.cat ? f.cat(M.cat) : M.cat };
-    const a2 = f.app ? f.app(SRC) : SRC, h2 = f.html ? f.html(HTML) : HTML;
-    const changed = m2.lic !== M.lic || m2.cat !== M.cat || a2 !== SRC || h2 !== HTML;
+    const changed = m2.lic !== M.lic || m2.cat !== M.cat;
     let rows2 = [];
-    try{ rows2 = await judgeAll(m2, a2, h2); }catch(_){ rows2 = [[false, '던짐']]; }
+    try{ rows2 = await judgeAll(m2); }catch(_){ rows2 = [[false, '던짐']]; }
     chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

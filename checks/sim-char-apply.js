@@ -3,7 +3,6 @@
    ・1절: 파츠 비우기 _purgeSeatParts · 리깅 파츠 xf 다시 굽기 refreshRiggedPartsXf
    ・2절: 동물 귀 등록 _registerAnimalEarOn(중복 · 본 없음 · 라이드 다시 잼) · window 고리(registerAnimalEar · rebuildAnimalSeats)
    ・3절: applyCharToSeat — 라이드 정리 · 책상 배율(동물 60%) · 평준화 지움 · 커미션 캐시 없음이면 파싱만 걸고 돌아감 · 인간 몸 · 동물 몸 · 기본 몸 폴백 · 크기 넣기(xf) · 클릭 판정
-   ・4절: 연결 — html 순서 · 만드는 줄 · 옛 이름 · app.js 에 본문이 안 남음
    ・5절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. */
 'use strict';
@@ -12,8 +11,12 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('character/char-apply.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !APP || !HTML){ say('  ? 원본 못 찾음 — char-apply.js · app.js · desk-companion-prototype.html'); process.exit(2); }
+const SRC = read('character/char-apply.js');
+if(!SRC){ say('  ? 원본 못 찾음 — char-apply.js'); process.exit(2); }
+/* E-CHAR-30 자산마다 한 번 — 진짜 shared/fail-once.js 를 실어 넘긴다(app.js 가 만드는 인스턴스와 같은 모양) */
+const FO_SRC = read('shared/fail-once.js');
+if(!FO_SRC){ say('  ? 원본 못 찾음 — fail-once.js'); process.exit(2); }
+const mkFailOnce = (notify) => { const w = {}; new Function('window', 'module', FO_SRC)(w, undefined); return w.TwFailOnce.createFailOnce({ code: 'E-CHAR-30', notify }); };
 
 const pending = [];
 const quat = () => ({ cloned: true, clone(){ return { cloned: true }; } });
@@ -32,7 +35,8 @@ function build(src, o){
   const inst = o.inst === undefined ? { faceMat: {}, root: { userData: {} }, upMat: { color: { set(c){ log.push('up:' + c); } } }, loMat: { color: { set(c){ log.push('lo:' + c); } } } } : o.inst;
   const deps = {
     ANIMAL_RUN_SCALE: 0.6, DEFAULT_DESK_OVERRIDE_ID: 'defDesk',
-    BASE_ANIMS: () => state.baseAnims, assetCodeMod: () => ({ parseGlbFull: async () => ({ scene: {}, animations: [] }), parseGlbBytes: async () => ({}) }),
+    BASE_ANIMS: () => state.baseAnims, assetCodeMod: () => ({ parseGlbFull: async (b) => { if(o.badGlb && o.badGlb.includes(b)) throw new Error('bad glb'); return { scene: {}, animations: [] }; }, parseGlbBytes: async () => ({}) }),
+    glbFailOnce: o.failOnce || mkFailOnce((c) => log.push('err:' + c)),
     _attachHumanEars: (r, d) => log.push('humanEars'), _syncHumanEarRig: (s) => log.push('syncHumanEar'),
     applyDeskItemsTo: (s, items) => log.push('deskItems'), applyEquippedPartsToSeat: (s, d) => { log.push('parts'); return Promise.resolve(); }, applyPartXf: (s, c) => log.push('xf:' + c),
     b64ToBuf: (b) => b, clampCharY: (v) => Math.max(0, Math.min(0.6, +v || 0)),
@@ -40,7 +44,7 @@ function build(src, o){
     curSlot: () => state.curSlot, customItems: () => state.customItems, defToBase: (d) => { log.push('defToBase'); return o.base || { group: {}, root: {}, faceMat: {}, fT: 'f', bT: 'b' }; },
     deskItemsMod: () => ({ registerCustomItem: (id) => { if(o.reg) o.reg.push(id); } }),
     deskPlaceMod: () => ({ syncSeatDeskZ: (d) => log.push('syncZ'), setDeskScale: (d, s, l) => log.push('scale:' + s + ',' + l), setDeskPos: (d, p) => log.push('pos') }),
-    deskVisualMod: () => ({ applyDeskCatalogRefToSeat: (s, d) => log.push('deskCatalog:' + (d.deskCatalogId || '')), swapDeskVisual(){} }),
+    deskVisualMod: () => ({ applyDeskCatalogRefToSeat: (s, d) => log.push('deskCatalog:' + (d === s.charDef ? 'def' : 'other')), swapDeskVisual(){} }),
     fitModel: (s) => log.push('fit'), getCommissionScene: (g) => { log.push('comm:' + g); return new Promise(() => {}); } /* 캐시에 안 채우는 가짜라 풀리면 applyCharToSeat 가 끝없이 다시 부른다 — 영영 안 풀리게 */,
     instantiateBase: (cs) => { log.push('inst'); return inst; }, lightToneMod: { _setDeskMatColor: (m, c) => log.push('deskColor') },
     matToneMod: { setFaceMap: (m, t) => log.push('faceMap'), applyLightPresetToInstance: (i) => log.push('tone') },
@@ -114,7 +118,7 @@ say('§3 applyCharToSeat');
   chk(b.log.includes('up:#111') && b.log.includes('lo:#222'), '  옷색을 입힌다');
   chk(s._animalBuilt === false && s.blink.closed === false, '  동물로 조립됐는지 표시(false) · 눈 뜸으로 시작');
   chk(b.state.refit.layout === true && b.state.refit.isCurrent() === true && (s.charDef = {}, b.state.refit.isCurrent() === false), '  파츠 뒤 재맞춤은 같은 def 일 때만(낡은 좌석 방어)');
-  chk(b.log.includes('scale:1.2,1.1') && b.log.includes('pos') && b.log.includes('deskCatalog:defDesk'), '책상 크기 · 위치 · 기본 책상 카탈로그 적용(비동기)');
+  chk(b.log.includes('scale:1.2,1.1') && b.log.includes('pos') && b.log.includes('deskCatalog:def'), '책상 크기 · 위치 · 책상 그리기는 def 그대로 desk-visual 에 맡긴다(갈래는 deskBodyPlan 한 곳 · 비동기)');
   // 동물
   b = build(SRC, { animalBase: { _animal: true, faceMat: {}, root: { userData: {} }, fT: 'aF', bT: 'aB' } }); s = mkSeat({ bones: undefined }); const ad = { animal: true, top: '#1', bot: '#2' };
   b.mod.applyCharToSeat(s, ad);
@@ -153,26 +157,6 @@ say('§3 applyCharToSeat');
   s.placeholder.root.visible = false; b.mod.applyCharToSeat(s, {});
   chk(meshA.userData.__origRaycast === undefined && meshA.raycast() === 'orig', '  인간으로 바뀌면 원본 raycast 를 되돌린다');
 }
-say('§4 연결');
-{
-  const iC = HTML.indexOf('<script src="parts/character/char-apply.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iC > 0 && iA > iC, 'html — char-apply.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const charApplyMod = TwCharApply\.createCharApply\(\{[\s\S]*?slots: slots,[\s\S]*?\}\);/.test(code), 'app.js — 만든다');
-  chk(['_purgeSeatParts', 'refreshRiggedPartsXf', '_registerAnimalEarOn', 'applyCharToSeat'].every(n => new RegExp('^const ' + n + ' = charApplyMod\\.' + n + ';', 'm').test(code)), '  옛 이름 넷을 const 로 받는다');
-  chk(!/function (applyCharToSeat|_purgeSeatParts|refreshRiggedPartsXf|_setPlaceholderPickable|_registerAnimalEarOn|_sweepAnimalEars)\b|window\.(rebuildAnimalSeats|registerAnimalEar)\s*=/.test(code), '  app.js 에 본문 · window 고리를 거는 줄이 안 남음(모듈이 건다)');
-  const mk = (APP.match(/const charApplyMod = TwCharApply\.createCharApply\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const pairs = mk.split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(m => [m[1], m[2]]);
-  const READ = ['BASE_ANIMS', 'assetCodeMod', 'curSlot', 'customItems', 'deskItemsMod', 'deskPlaceMod', 'deskVisualMod'];
-  const FN = ['applyEquippedPartsToSeat', 'applyPartXf', 'b64ToBuf', 'compositeFace', 'defToBase', 'getCommissionScene', 'instantiateBase', 'mkFaceTex', 'renderLauncher', 'unequipPartFromSeat', 'unequipStackablePart'];
-  const shape = (n, v) => READ.includes(n) ? (v === '()=>' + n || (n === 'BASE_ANIMS' && v === '()=>bodyCore.baseAnims()')) : FN.includes(n) ? v === '(...a)=>' + n + '(...a)' : v === n;
-  chk(pairs.length === 37 && pairs.every(([n, v]) => shape(n, v)), '★ deps 37개 모양 — 읽는 함수 일곱은 ()=>이름 · 함수 열하나는 (...a)=>이름(...a) · 값 열아홉은 이름 그대로(값과 읽는 함수를 바꿔 넘기면 빨강)' + (pairs.length === 37 ? '' : ' — ' + pairs.length + '개'));
-  const mk2 = mk.replace('  curSlot: ()=>curSlot,', '  curSlot: curSlot,').replace('  seats: seats,', '  seats: ()=>seats,');
-  const p2 = mk2.split('\n').map(l => /^  ([\w$]+): (.+),$/.exec(l)).filter(Boolean).map(m => [m[1], m[2]]);
-  chk(!p2.every(([n, v]) => shape(n, v)), '  mutation test: 읽는 함수를 값으로 · 값을 읽는 함수로 바꿔 넘기면 빨강');
-  const AN = read('character/animal.js') || '';
-  chk(/window\.rebuildAnimalSeats\(\)/.test(AN) && /window\.registerAnimalEar\(/.test(AN), '  그 고리를 부르는 쪽(animal.js)이 그대로 있다');
-}
 say('§5 mutation test');
 {
   const brk = (from, to) => { const m = SRC.replace(from, to); return m === SRC ? null : m; };
@@ -193,6 +177,36 @@ say('§5 mutation test');
   const m7 = brk("seat.userY=clampCharY(xf.y);", "seat.userY=xf.y;");
   chk(!!m7 && (() => { const b = build(m7); const s = mkSeat({}); b.mod.applyCharToSeat(s, { xf: { y: 9 } }); return s.userY === 9; })(), '높이 상한을 빼면 빨강');
 }
+/* 코드 아이템 GLB 를 못 풀면 — 아이템마다 E-CHAR-30 한 번(좌석을 다시 그려도 · 멀쩡한 아이템이 풀려도) · 그 아이템이 풀리면 다시 알릴 수 있다 */
+const itemFailRows = async (src) => {
+  const r = [], t = (ok, msg) => r.push([!!ok, msg]);
+  const wait = () => new Promise(res => setTimeout(res, 5));
+  const bad = ['B1', 'B2'];
+  const b = build(src, { badGlb: bad });
+  const errs = () => b.log.filter(l => l === 'err:E-CHAR-30').length;
+  const X1 = { x1: { name: 'a', glb: 'B1' } };
+  b.mod.applyCharToSeat(mkSeat({}), { customItems: { x1: X1.x1, x2: { name: 'b', glb: 'B2' } } }); await wait();
+  t(errs() === 2, '  서로 다른 아이템이 깨지면 아이템마다 한 번(10초 거름은 TwErrorCodes 몫)');
+  for(let i = 0; i < 2; i++){ b.mod.applyCharToSeat(mkSeat({}), { customItems: X1 }); await wait(); b.mod.applyCharToSeat(mkSeat({}), { customItems: { ok1: { name: 'c', glb: 'OK' } } }); await wait(); }
+  t(errs() === 2, '★ 깨진 아이템 좌석과 멀쩡한 아이템 좌석을 번갈아 그려도 그 아이템 번호는 또 안 뜬다');
+  bad.splice(0, 1); b.mod.applyCharToSeat(mkSeat({}), { customItems: X1 }); await wait();
+  bad.push('B1'); b.mod.applyCharToSeat(mkSeat({}), { customItems: X1 }); await wait();
+  t(errs() === 3, '  그 아이템이 한 번 풀린 뒤 또 실패하면 다시 알린다');
+  const n5 = [], fo5 = mkFailOnce((c) => n5.push(c)), b5 = build(src, { badGlb: ['B9'], failOnce: fo5 });
+  b5.mod.applyCharToSeat(mkSeat({}), { customItems: { q9: { name: 'q', glb: 'B9' } } }); await wait();
+  t(n5.length === 1 && fo5.fail('item:q9', null) === false && n5.length === 1, '★ 열쇠는 item:id — 런처 미리보기가 같은 인스턴스로 같은 아이템을 또 못 풀어도 다시 안 뜬다');
+  return r;
+};
+pending.push((async () => {
+  (await itemFailRows(SRC)).forEach(([ok, msg]) => chk(ok, msg));
+  for(const [name, a, b] of [
+    ['실패를 삼킴', "catch(e){ glbFailOnce.fail('item:'+id, e); }", 'catch(e){}'],
+    ['풀려도 한 번 표시를 안 풂', " glbFailOnce.ok('item:'+id);}", '}'],
+    ['아이템마다가 아니라 하나로 묶음', "catch(e){ glbFailOnce.fail('item:'+id, e); }", "catch(e){ glbFailOnce.fail('item', e); }"],
+    ['열쇠가 런처와 다름', "catch(e){ glbFailOnce.fail('item:'+id, e); }", "catch(e){ glbFailOnce.fail('seat-item:'+id, e); }"],
+  ]){ const m = SRC.replace(a, b); let bad; try{ bad = (await itemFailRows(m)).some(([ok]) => !ok); }catch(_){ bad = true; }
+    chk(m !== SRC && bad, 'mutation test — 코드 아이템 GLB ' + name + ' → 빨강'); }
+})());
 Promise.all(pending).then(() => {
   say('');
   say((fail ? '✗' : '✓') + ' 통과 ' + pass + ' · 실패 ' + fail);

@@ -322,7 +322,7 @@ function PupilColors({ s, act }: { s: CreatorState; act: (a: Action) => void }) 
           <div key={side}>
             <p className="sub-l">{side === 'L' ? c.left : c.right}</p>
             <Swatches
-              label={`${c.colorLabel} — ${side === 'L' ? c.left : c.right}`}
+              label={`${c.colorLabel}: ${side === 'L' ? c.left : c.right}`}
               colors={EYE_COLORS}
               value={s.pupilColor[side]}
               onPick={(col) => act({ t: 'pupilColor', side, color: col })}
@@ -401,7 +401,7 @@ function AccBox({
               <button
                 type="button"
                 className="btn"
-                aria-label={`${c.accRemove} — ${findAcc(a.id)?.name[lang] ?? a.id}`}
+                aria-label={`${c.accRemove}: ${findAcc(a.id)?.name[lang] ?? a.id}`}
                 onClick={() => {
                   ops.act({ t: 'accRemove', uid: a.uid });
                   if (selected?.uid === a.uid) onSelect(null);

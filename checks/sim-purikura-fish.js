@@ -4,17 +4,17 @@
    ・3절: 다시 놓기 — 이웃 넷 섞기(계단 없음) · 가장자리 살짝 어둡게 · 투명도는 그대로
    ・4절: applyFilter 한 갈래 — 태그 붙은 딴 캔버스 · willReadFrequently · 결과 판 재사용
    ・5절: 업데이트 안 한 참가자 — 자리 잡을 때 내 필터 판(fx)을 서버에 알림(photoOpen) · 방장에게 «○○님은 업데이트가 필요해서 필터 없이 찍혀요»
-   ・6절: (옛 Firebase 규칙 — 앱은 더 안 쓴다. 규칙을 걷는 묶음이 이 절도 걷는다) meta/filter 에 fish · slots/$i 에 fx
+   (옛 0.12 규칙 meta/filter · slots/$i/fx 를 보던 6절은 #1221 에서 걷었다)
    ・7절: app.js · html 배선 — 줄 일곱 칸 · 자리가 바뀌면 안내를 다시
    ⚠️ 실제 무대 · 사진은 2026-10-08 헤드리스 크로미움에서 확인했다.
-   [실행] purikura-net.js · purikura-rt.js · firebase-database-rules.json · app.js · purikura-ui.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   [실행] purikura-net.js · purikura-rt.js · app.js · purikura-ui.js · desk-companion-prototype.html 이 있는 폴더에서. */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['purikura-net.js', 'purikura-rt.js', 'firebase-database-rules.json', 'app.js', 'purikura-ui.js', 'desk-companion-prototype.html'];
+const need = ['purikura-net.js', 'purikura-rt.js', 'app.js', 'purikura-ui.js', 'desk-companion-prototype.html'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const P = require(require('path').resolve('purikura-net.js'));
@@ -125,18 +125,6 @@ sec('── 5. 업데이트 안 한 참가자', () => {
   const sess = RT.exports.createPhotoSession({ hub, api: { get(){} }, P, serverNow: () => 0 });
   sess.open('R1', { userCode: 'me' });
   chk(sent.length === 1 && sent[0].t === 'photoOpen' && sent[0].fx === P.FILTER_REV && P.FILTER_REV >= 1, '★ 자리를 잡을 때 내 필터 판(fx)을 photoOpen 에 싣는다 — 안 실으면 모든 참가자가 «업데이트 필요» 로 보인다');
-});
-
-sec('── 6. 규칙', () => {
-  const R = JSON.parse(SRC['firebase-database-rules.json']).rules;
-  const ph = R.rooms.$room._photo;
-  const run = (expr, val) => new Function('newData', 'return (' + expr + ');')({ val: () => val, isNumber: () => typeof val === 'number' });
-  const fv = ph.meta.filter['.validate'];
-  chk(P.filterList().every(f => run(fv, f.id)), '목록의 일곱 필터를 모두 받는다');
-  chk(run(fv, 'toon') && !run(fv, 'fishy') && !run(fv, 'x'), '옛 앱의 «만화» 는 그대로 받고 · 모르는 값은 거부');
-  const fxv = (ph.slots.$i.fx || {})['.validate'];
-  chk(!!fxv && run(fxv, 1) && run(fxv, 0) && !run(fxv, '1') && !run(fxv, -1) && !run(fxv, 1000), 'slots/$i/fx — 숫자 0~99 만');
-  chk(ph.slots.$i.$other && ph.slots.$i.$other['.validate'] === false, '그 밖의 칸은 여전히 막힌다');
 });
 
 sec('── 7. app.js · html', () => {

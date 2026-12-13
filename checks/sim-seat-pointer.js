@@ -5,7 +5,6 @@
    ・3절: 누르기 · 끌기 — 조준 가로채기 · 숨긴 좌석 · 캐릭터는 흔들기 · 책상은 슬롯 이동 · 6px 아래는 쓰다듬기
    ・4절: 쓰다듬기 · 어지러움 — 하트 · 남의 좌석 알림 · 내 좌석 알림(쓰로틀) · 어지러움 확정 · 던져도 drag 가 풀린다(try/finally)
    ・5절: 안전망 — blur · pointercancel 로 drag · beingShaken 풀기 · 전역 마우스 NDC
-   ・6절: 연결 — html 순서 · 만드는 줄 · 옛 이름 · drag 읽는 곳 · app.js 에 본문이 안 남음
    ・7절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. */
 'use strict';
@@ -14,8 +13,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('room/seat-pointer.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html'), PIN = read('room/seat-pin.js');
-if(!SRC || !APP || !HTML || !PIN){ say('  ? 원본 못 찾음 — seat-pointer.js · app.js · desk-companion-prototype.html · seat-pin.js'); process.exit(2); }
+const SRC = read('room/seat-pointer.js'), PIN = read('room/seat-pin.js');
+if(!SRC || !PIN){ say('  ? 원본 못 찾음 — seat-pointer.js · seat-pin.js'); process.exit(2); }
 const PINMOD = (() => { const w = {}; new Function('window', 'module', PIN)(w, undefined); return w.TwSeatPin; })();   // 진짜 맨 오른쪽 고정 규칙(가짜는 mode 를 안 봐서 함수째 넘기는 실수를 놓쳤다)
 
 class V3 { constructor(x, y, z){ this.x = x || 0; this.y = y || 0; this.z = z || 0; } clone(){ return new V3(this.x, this.y, this.z); } sub(o){ this.x -= o.x; this.y -= o.y; this.z -= o.z; return this; } negate(){ this.x = -this.x; this.y = -this.y; this.z = -this.z; return this; } }
@@ -166,17 +165,6 @@ say('§5 안전망');
   chk(Math.abs(b.mod.mouseNdcX() - 0) < 1e-9 && Math.abs(b.mod.mouseNdcY() - 0.5) < 1e-9, '전역 마우스 NDC(가운데 0 · 위쪽 +)');
   b.wl.mousemove({ clientX: 100, clientY: 0 });
   chk(b.mod.mouseNdcX() === 1 && b.mod.mouseNdcY() === 1, '  오른쪽 위 모서리 = (1, 1)');
-}
-say('§6 연결');
-{
-  const iP = HTML.indexOf('<script src="parts/room/seat-pointer.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iP > 0 && iA > iP, 'html — seat-pointer.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const seatPointerMod = TwSeatPointer\.createSeatPointer\(\{[\s\S]*?triggerPet: triggerPet,\s*\}\);/.test(code), 'app.js — 만든다');
-  chk(['ray', 'ndc', 'seatFromObject'].every(n => new RegExp('^const ' + n + ' = seatPointerMod\\.' + n + ';', 'm').test(code)), '  옛 이름 셋을 const 로 받는다');
-  chk(!/function (classifyHit|worldX|seatFromObject|clearDragStuck|_beginLabelSlotDrag)\b|\blet (drag|mouseNdcX|mouseNdcY)\b|canvas\.addEventListener\('(pointerdown|pointermove|pointerup|contextmenu)'/.test(code), '  app.js 에 본문 · 다시 대입되던 let · 캔버스 듣기가 안 남음');
-  chk(!/(?<![\w$.'"])drag(?![\w$'":])/.test(code.replace(/seatPointerMod\.drag\(\)/g, '')), '  끄는 중 상태는 어디서나 seatPointerMod.drag() 로 읽는다');
-  chk(/beginDrag: seatPointerMod\._beginLabelSlotDrag,/.test(code), '  이름표 끌기가 이 모듈의 시작 함수를 쓴다');
 }
 say('§7 mutation test');
 {

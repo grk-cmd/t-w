@@ -252,11 +252,13 @@ function sync(){
 const box = $('listenBox');
 const plBtn = $('myPlBtn');
 function isOpen(){ return !!box && !box.classList.contains('hidden'); }
-function openWin(){ if(!box || !plBtn) return; closeChipPopups('listenBox'); box.classList.remove('hidden'); plBtn.classList.add('on'); positionPopup(box, plBtn); paint(); }
+function openWin(){ if(!box || !plBtn) return; closeChipPopups('listenBox'); box.classList.remove('hidden'); plBtn.classList.add('on'); positionPopup(box, $('myStatusChipBtn')); paint(); }   // 🎧 는 ▾ 메뉴 안 줄이라 창은 ▾ 옆에
 function closeWin(){ if(!box) return; box.classList.add('hidden'); if(plBtn) plBtn.classList.remove('on'); }
 function paintButton(){
   if(!plBtn) return;
-  plBtn.textContent = room ? '🎧' : '🎵';
+  const ic = plBtn.querySelector('.ic'), txt = plBtn.querySelector('.plbTxt');
+  if(ic) ic.textContent = room ? '🎧' : '🎵';
+  if(txt) txt.textContent = room ? '같이 듣기' : '플레이리스트';
   plBtn.title = room ? '같이 듣기' : '플레이리스트';
 }
 function fmt(sec){ const s = Math.max(0, Math.floor(sec)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
@@ -275,7 +277,7 @@ function stateText(dj, me){
   const t = now();
   const ended = !!music && t !== null && model.isEnded(music, t);
   if(!dj && (!music || ended)) return isSecretRoom() ? 'DJ(방 주인)가 없어서 쉬는 중이에요' : 'DJ 가 없어서 쉬는 중이에요';
-  if(!music) return dj === me ? '내 플레이리스트가 비어 있어요 — 곡을 담으면 바로 틀어요' : 'DJ 가 아직 곡을 고르지 않았어요';
+  if(!music) return dj === me ? '내 플레이리스트가 비어 있어요. 곡을 담으면 바로 틀어요' : 'DJ 가 아직 곡을 고르지 않았어요';
   if(music.paused) return '⏸ DJ 가 잠시 멈췄어요';
   if(!dj) return 'DJ 가 없어서 이 곡이 끝나면 쉬어요';
   return '';
@@ -283,7 +285,7 @@ function stateText(dj, me){
 function paint(){
   if(!isOpen()) return;
   const me = myId(), dj = djId(), isDj = !!me && dj === me;
-  $('lsTitle').textContent = (music && music.title) || '—';
+  $('lsTitle').textContent = (music && music.title) || '-';
   $('lsDj').textContent = (dj ? '🎧 DJ ' + nameOf(dj) : 'DJ 없음') + ' · 듣는 사람 ' + (memberIds().length + 1) + '명';
   const msg = stateText(dj, me);
   $('lsMsg').textContent = msg;

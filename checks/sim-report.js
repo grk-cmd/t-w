@@ -1,6 +1,6 @@
 /* ═══ 🚩 sim-report.js — 신고 서버 경로 · 신고하기 모듈 둘 ═══════════════
    report-api.js(신고 provider — POST /v2/reports · 관리자 /v2/admin/reports*) · report.js(신고 창 · 공용 도우미 · 팝업 칸) · admin/admin-report.js(관리자 신고 목록).
-   신고 규칙 · 문구는 sim-report-away.js 가 본다. 여기서는 provider 본문 · 신고 창의 성공 / 실패 · 팝업 칸 나눠 쓰기 · app.js 연결을 본다 — 가짜 DOM · 가짜 통로 위에서 굴린다.
+   신고 규칙 · 문구는 sim-report-away.js 가 본다. 여기서는 provider 본문 · 신고 창의 성공 / 실패 · 팝업 칸 나눠 쓰기를 본다 · 가짜 DOM · 가짜 통로 위에서 굴린다.
    ・0절: report-api.js — 사유 이름 → 서버 종류 이름 표 · 본문 = { target, kind, note? }(내 이름 · 코드 없음) · 틀린 값은 요청 0 · 실패는 그대로 던짐 ·
           failOf — 기능 표 갈래 · 공통 code · 닿지 못함 → common · 그 밖 → site(진짜 api-errors.js 로)
    ・1절: report.js — 내놓는 이름 · 정보 없는 좌석 · 나 자신 · 기타는 글 필요 · 보내는 동안 [신고] 꺼짐 · 성공 = 숨김 · 창 닫힘 ·
@@ -9,9 +9,9 @@
    ・2절: 관리자 신고 목록 — provider(서버 줄 → 화면 줄 · 쪽 · 문제없음 · 그림 내리기 · 갈래) · 관리자 아니면 안 염(다시 대입된 isAdmin) ·
           열면 신고 창이 닫히고 팝업 칸을 이어받음 · 받음 / 빈 목록 / 못 받음(E-ADM-30 · [다시 시도]) · 공통 code 는 공통 표 · [더 보기] ·
           [문제없음](E-ADM-31) · [그림 내리기](REPORT_IMAGE_CHANGED → 다시 받기 · 그 밖 E-ADM-32) · 닫은 창에 늦은 답 안 그림 · ESC 로 닫힘
-   ・3절: app.js 연결 — 본문이 안 남음 · 빈 껍데기 둘(관리자 목록은 report.js 없으면 안 만듦) · deps · 원래 자리 · 메뉴는 reportMod.openDialog · html
+   ・3절: admin-report.js 는 Firebase 경로를 부르지 않는다(app.js 연결 · html 순서 글자 대조는 걷었다. 싣는 순서 · 만드는 줄은 smoke 가 html 차례대로 실어 app.js 를 돌려 본다)
    ・4절: mutation test
-   [실행] app.js · desk-companion-prototype.html · report.js · admin-report.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
+   [실행] node checks/run.js sim-report */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기(이름 없음 → «이름 없음») — 진짜 파일
 const fs = require('fs');
@@ -19,10 +19,6 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-/* 좌석 우클릭 메뉴는 room/seat-menu.js 로 옮겼다(C 구역 떼기 w4) — 메뉴 글을 app.js 글에 이어 붙여 읽는다(신고는 읽는 함수 reportMod() 를 거친다) */
-const _MENU = ['seat-menu.js', 'parts/room/seat-menu.js', 'app/parts/room/seat-menu.js'].map(read).find(Boolean) || '';
-const _APP = read('app.js'), SRC = _APP && (_APP + '\n' + _MENU), HTML = read('desk-companion-prototype.html');
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
 const REP = ['report.js', 'parts/support/report.js', 'app/parts/support/report.js'].map(read).find(Boolean);
 const RAPI = ['report-api.js', 'parts/support/report-api.js', 'app/parts/support/report-api.js'].map(read).find(Boolean);
 const AERR = ['api-errors.js', 'parts/shared/api-errors.js', 'app/parts/shared/api-errors.js'].map(read).find(Boolean);
@@ -101,7 +97,7 @@ const srvTarget = (code, o) => Object.assign({ target: code, displayName: '이�
   ] }, o || {});
 const errs = (calls) => calls.filter(c => c[0] === 'notifyError');
 
-async function judgeAll(rep, adm, app, html, rapi){
+async function judgeAll(rep, adm, rapi){
   const r = [];
   const t = (ok, msg) => r.push(ok === '§' ? ['§', msg] : [!!ok, msg]);
   const st = { me: 'me1', admin: false };
@@ -251,7 +247,7 @@ async function judgeAll(rep, adm, app, html, rapi){
   t(gets(B.calls).length === 1 && ovUser.removed && ovAdm && ovAdm !== ovUser && ovAdm.attached, '다시 대입된 isAdmin 을 읽고 · 열면 신고 창은 닫히고 팝업 칸을 이어받는다 · 목록 받기 한 번');
   const T1 = texts(el1);
   t(btnsIn(el1, '문제없음').length === 2 && btnsIn(el1, '그림 내리기').length === 1 && /이름ua/.test(T1) && /🚩 3명/.test(T1)
-    && /· 이름 없음 #0002 — 기타 · 욕설/.test(T1) && /· 갑옛 #1111 — 닉네임/.test(T1) && /· 병 #3333 — 기타/.test(T1) && /서로 다른 3명 이상이 신고한 사람만 보여요 · 2명 넘게/.test(T1)
+    && /· 이름 없음 #0002: 기타 · 욕설/.test(T1) && /· 갑옛 #1111: 닉네임/.test(T1) && /· 병 #3333: 기타/.test(T1) && /서로 다른 3명 이상이 신고한 사람만 보여요 · 2명 넘게/.test(T1)
     && T1.indexOf('#0002') < T1.indexOf('#1111'),
     '받음 — 사람마다 이름 · 수 · 신고자 줄(최근 것이 위 · 신고할 때 이름 · 친구 코드 뒷자리 — 없으면 사용자 코드 뒷자리 · 이름 없으면 «이름 없음») · 우리 Storage 그림만 [그림 내리기] · total 없으면 머리 «2명 넘게»');
   t(el1.some(x => x.textContent === 'FC-ua') && !el1.some(x => x.textContent === 'ua'), '대상 코드 — 친구 코드(사용자 코드 아님)');
@@ -340,33 +336,14 @@ async function judgeAll(rep, adm, app, html, rapi){
   const esc = R.esc(); t(typeof esc === 'function', 'ESC 처리도 팝업 칸에 걸린다');
   const ovE = R.ov(); esc({ key: 'Escape', stopPropagation(){} });
   t(ovE.removed && !R.ov() && !R.esc(), 'ESC — 관리자 목록을 닫고 팝업 칸을 비운다');
-  /* 3. app.js 연결 */
-  t('§', '── 3. app.js 연결');
-  const AP = strip(app);
-  t(!/function _openReportDialog|function _openReportAdmin|function _reportAdminRows|function _reportBox|var REPORT_KINDS|bindReportAdmin/.test(AP), 'app.js 에 옮긴 본문이 남지 않았다');
-  t(!/\bREPORT_OFF\b/.test(app) && !/\bADMIN_REPORT_OFF\b/.test(app) && /const adminReport = TwAdminReport\.createAdminReport\(\{/.test(app),
-    '빈 껍데기 없음 — 신고 창 · 관리자 목록 모두 늘 만든다(모듈은 늘 싣는다 — 가드 걷기 3차)');
-  const block = (name) => ((app.match(new RegExp('const ' + name + ' = [^\\n]*\\{\\n([\\s\\S]*?)\\n\\}\\);')) || [])[1] || '').split('\n').map(l => l.trim()).filter(Boolean);
-  const dr = block('reportMod'), da = block('adminReport');
-  t(dr.length === 9 && dr.includes('reportHiddenUids: hiddenSeatsMod._reportHiddenUids,') && dr.some(l => l.startsWith('reportApi: TwReportApi.createReportApi({ authed: TwApi.authed, errs: TwApiErrors }),'))
-    && dr.includes('apiErrors: TwApiErrors.store,') && dr.includes('notifyError: (...a)=>TwErrorCodes.notify(...a),') && !dr.some(l => /getDisplayName|myFriendCodeKey/.test(l)),
-    'deps — 신고 창 아홉(숨김 Set 은 값 · 신고 서버 경로 · 공통 표 · 오류 번호 · 내 이름 · 친구 코드 키 없음)');
-  t(da.length === 14 && da.includes('isAdmin: ()=>isAdmin,') && da.includes('setReportOv: (...a)=>reportMod.setOv(...a),') && da.includes('kinds: reportMod.KINDS,')
-    && da.some(l => l.startsWith('adminApi: TwReportApi.createAdminReportApi({ authed: TwApi.authed, errs: TwApiErrors }),')) && da.includes('apiErrors: TwApiErrors.store,')
-    && da.includes('notifyError: (...a)=>TwErrorCodes.notify(...a),'),
-    'deps — 관리자 목록 열넷(isAdmin 은 읽는 함수 · 팝업 칸 · 창 틀은 reportMod 를 거침 · 관리자 서버 경로 · 공통 표 · 오류 번호)');
-  t(!/firebaseAPI|listReports|clearReports|getUserBrief|setAwayImg|deleteStorageUrl/.test(strip(adm)), 'admin-report.js — Firebase 경로를 부르지 않는다(목록 · 비우기 · 그림 내리기 모두 서버 경로)');
-  const iH = app.indexOf('/* ═══ 🚩 신고하기'), iR = app.indexOf('const reportMod ='), iA2 = app.indexOf('const adminReport =');
-  t(iH > 0 && iR > iH && iA2 > iR, '만드는 줄은 원래 자리 · report.js 먼저');
-  t(/mk\('🚩 신고하기…', \(\)=>reportMod(?:\(\))?\.openDialog\(seat\)\)/.test(AP) && !/_openReportDialog\(/.test(AP), '좌석 우클릭 메뉴는 reportMod.openDialog');
-  const iApi = html.indexOf('<script src="parts/support/report-api.js"></script>'), iCli = html.indexOf('<script src="parts/shared/api-client.js"></script>');
-  const iRep = html.indexOf('<script src="parts/support/report.js"></script>'), iAdm = html.indexOf('<script src="parts/admin/admin-report.js"></script>'), iApp = html.indexOf('<script src="parts/app.js"></script>');
-  t(iCli > 0 && iApi > iCli && iRep > iApi && iAdm > iRep && iApp > iAdm, 'html — api-client.js → report-api.js → report.js → admin-report.js → app.js');
+  /* 3. 관리자 신고 목록은 서버 경로만 */
+  t('§', '── 3. admin-report.js 는 Firebase 를 부르지 않는다');
+  t(!/firebaseAPI|listReports|clearReports|getUserBrief|setAwayImg|deleteStorageUrl/.test(strip(adm)), 'admin-report.js: Firebase 경로를 부르지 않는다(목록 · 비우기 · 그림 내리기 모두 서버 경로)');
   return r;
 }
 
 (async () => {
-  const rows = await judgeAll(REP, ADM, SRC, HTML, RAPI);
+  const rows = await judgeAll(REP, ADM, RAPI);
   rows.forEach(([ok, msg]) => { if(ok === '§') say(msg); else chk(ok, msg); });
   say('── 4. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
@@ -405,15 +382,11 @@ async function judgeAll(rep, adm, app, html, rapi){
     ['신고할 때 이름(nameSnapshot) 무시', { rapi: s => s.replace('str(r.nameSnapshot) || str(r.displayName)', 'str(r.displayName)') }],
     ['total 무시', { adm: s => s.replace('const total = pg.total;', 'const total = null;') }],
     ['옛 [더 보기] 답도 그림', { adm: s => s.replace("      if(!live(g)) return;\n      more.disabled = false;\n      add(p2);", "      more.disabled = false;\n      add(p2);") }],
-    ['관리자 서버 경로 deps 빠짐', { app: s => s.replace(/  adminApi: TwReportApi\.createAdminReportApi[^\n]*\n/, '') }],
-    ['메뉴가 옛 이름', { app: s => s.replace('()=>reportMod().openDialog(seat)', '()=>_openReportDialog(seat)') }],
-    ['html 순서 틀림', { html: s => s.replace('<script src="parts/support/report.js"></script>', '').replace('<script src="parts/app.js"></script>', '<script src="parts/support/report.js"></script>\n<script src="parts/app.js"></script>') }],
-    ['deps 하나 빠짐', { app: s => s.replace('  setReportEsc: (...a)=>reportMod.setEsc(...a),\n', '') }],
   ];
   for(const [name, f] of breaks){
-    const r2 = f.rep ? f.rep(REP) : REP, a2 = f.adm ? f.adm(ADM) : ADM, p2 = f.app ? f.app(SRC) : SRC, h2 = f.html ? f.html(HTML) : HTML, q2 = f.rapi ? f.rapi(RAPI) : RAPI;
-    const changed = r2 !== REP || a2 !== ADM || p2 !== SRC || h2 !== HTML || q2 !== RAPI;
-    let rows2; try{ rows2 = await judgeAll(r2, a2, p2, h2, q2); }catch(_){ rows2 = [[false, '던짐']]; }
+    const r2 = f.rep ? f.rep(REP) : REP, a2 = f.adm ? f.adm(ADM) : ADM, q2 = f.rapi ? f.rapi(RAPI) : RAPI;
+    const changed = r2 !== REP || a2 !== ADM || q2 !== RAPI;
+    let rows2; try{ rows2 = await judgeAll(r2, a2, q2); }catch(_){ rows2 = [[false, '던짐']]; }
     chk(changed && rows2.some(([ok]) => ok === false), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

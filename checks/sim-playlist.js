@@ -11,19 +11,18 @@
    ・5절: 파도타기 · 담기 · 비공개 · 서버 사본 — 무작위 · 친구 지목 · ← 내 목록(곡은 계속) · 담기 · 3초 debounce · 지문 · 빈 목록이면 지움 · 🔒
    ・6절: 🐕 재생 감시견 — 신호 없음 30초 · 끝에서 신호 놓침(정상 종료) · 끝에 선 채 재생 없음(실패) · 일시정지 중엔 판정 안 함 · 실패가 목록 길이면 멈춤
    ・7절: 상태 묶음 · window 고리 — st 의 getter · setter 가 모듈 상태와 같은 칸 · 창 위치 고리
-   ・8절: app.js 배선 — 정의는 모듈에만 · 만드는 곳 한 곳 · 원래 자리(머리 다섯 · 👤 · 🏅 는 남김) · deps 모양 · 빈 껍데기 · 부르는 곳 · html 순서 · 전역 이름
-   ・9절: mutation test — 모듈 · app.js · html 글을 조금씩 망가뜨려 2~8절이 잡아내는지(이 검사가 헛돌지 않는지) 스스로 확인
-   [실행] playlist.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
+   ・(8절 걷음) app.js 배선 글자 대조(정의 위치 · 만드는 곳 · 원래 자리 · deps 모양 · 부르는 곳 · html 순서)와 그 mutation test. 싣는 순서 · 만드는 줄은 smoke 가 html 차례대로 실어 app.js 를 돌려 본다.
+   ・9절: mutation test. 모듈 글을 조금씩 망가뜨려 2~7절이 잡아내는지(이 검사가 헛돌지 않는지) 스스로 확인
+   [실행] node checks/run.js sim-playlist */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기 — 진짜 파일
 globalThis.TwSafeHtml = require([__dirname, process.cwd()].flatMap(d => ['safe-html.js', 'parts/shared/safe-html.js', 'app/parts/shared/safe-html.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🛡️ 모듈이 부르는 공용 씻기 — 진짜 파일
-const _MI_JOIN = require('./sim-renderer-src.js').joinRenderer;   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 let pass = 0, fail = 0, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['playlist.js', 'app.js', 'desk-companion-prototype.html'];
+const need = ['playlist.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ console.log('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 /* 😴 shared/idle-gate.js 진짜 파일 — 가짜 MutationObserver 는 위 가짜 DOM 의 _mo 에 건다 */
@@ -82,10 +81,10 @@ function mkEl(tag, env){
 }
 const IDS = ['myPlBtn', 'myPlaylistBox', 'myPlHead', 'myPlTitle', 'myPlClose', 'myPlMin', 'myPlList', 'myPlCount', 'myPlAdd', 'myPlBack', 'myPlSetBar', 'myPlSetBtn',
   'myPlSetNm', 'myPlSetPick', 'myPlFriendPick', 'myPlPeek', 'myPlPrivWrap', 'myPlPriv', 'myPlPlay', 'myPlStop', 'myPlNext', 'myPlLoop', 'myPlVol', 'myPlProfile',
-  'myPlNick', 'myPlLv', 'myPlAva', 'myPlHeadAva', 'myPlPubWrap', 'myPlPub', 'myPlHint', 'myPlBioView', 'myPlBioEdit', 'myPlNow'];
+  'myPlNick', 'myPlLv', 'myPlAva', 'myPlHeadAva', 'myPlPubWrap', 'myPlPub', 'myPlHint', 'myPlBioView', 'myPlBioEdit', 'myPlNow', 'myPlQuickBtn'];
 function mkEnv(o){
   o = o || {};
-  const env = { acctReads: [], refreshed: [], onRefresh: null, t: 1000000, timers: [], tid: 0, calls: [], toasts: [], store: new Map(Object.entries(o.store || {})), esc: [], prompts: (o.prompts || []).slice(),
+  const env = { likes: [], acctReads: [], refreshed: [], onRefresh: null, t: 1000000, timers: [], tid: 0, calls: [], toasts: [], store: new Map(Object.entries(o.store || {})), esc: [], prompts: (o.prompts || []).slice(),
     titles: o.titles || {}, cards: {}, rand: 0.5, front: [], chipClosed: [], reposition: 0, home: [], friends: o.friends || {}, cb: {}, warns: [], errors: [], errArgs: [] };
   const byId = {};
   const doc = {
@@ -159,9 +158,10 @@ function mkEnv(o){
     env.m = win.TwPlaylist.createPlaylist(Object.assign({
       toast: (m) => env.toasts.push(String(m)), getMyUserId: () => 'ME01', getDisplayName: () => '나나',
       asyncPrompt: async (p) => { env.calls.push('prompt ' + p.title); return env.prompts.length ? env.prompts.shift() : null; },
-      getFocusLevel: () => 42, myFocusShow: () => null, starFromRemote: (c) => (c && c.star) ? { cyc: 2, lv: 7, color: c.star } : null,
+      shownFocusLevel: () => 42, myFocusShow: () => null, starFromRemote: (c) => (c && c.star) ? { cyc: 2, lv: 7, color: c.star } : null,
       lvBadgeClass: (n) => 'lv' + n, lvStarBadgeClass: () => 'lv-star lvx', lvStarStr: (n) => '★' + n, starPaint: () => {},
       myhomeAvatar: () => (env.homeLoaded && env.homeData && env.homeData.avatar) || null, myHomeFriends: () => env.friends,
+      friendsNotice: () => (env.friendsNoticeV || null),
       friendsRefreshPresence: (ids) => { env.refreshed.push(ids.slice().sort().join()); return Promise.resolve().then(() => { if(env.onRefresh) env.onRefresh(); }); },
       openFriendHomeView: (uid, nm) => env.home.push(uid + ' ' + nm),
       closeChipPopups: (id) => env.chipClosed.push(id), repositionOpenChipPopups: () => { env.reposition++; },
@@ -169,6 +169,8 @@ function mkEnv(o){
       playlistApi, fetchPlaylistCard, notifyError: (c, err) => { env.errors.push(c); env.errArgs.push(err); },
       /* 계정 칸 — 같은 store 위에(이 검사는 키 이름으로만 본다). 만들 때는 읽지 않고 확인 뒤 loadLocal 이 읽는다(아래) */
       playlistAccountStore: { get: (k) => { env.acctReads.push(k); return env.store.has(k) ? env.store.get(k) : null; }, set: (k, v) => { env.store.set(k, String(v)); return true; } },
+      playlistLikeUi: { render: (c) => env.likes.push(c ? JSON.stringify(c) : 'null'), close: () => {},   // 👍 반응 칸 — 무엇을 넘기는지만 적는다(화면은 sim-playlist-like)
+        readCounts: () => { env.countReads = (env.countReads || 0) + 1; return env.likeCountsP || Promise.resolve(env.likeCounts || { mode: 'off' }); } },   // [프리셋 ▼] 의 세 수 — 답은 검사가 정한다
     }, extra || {}));
     env.madeReads = env.acctReads.length;
     env.m.loadLocal();   // 확인 뒤(userLocal 칸) — 고른 목록 번호를 계정 칸에서 읽는다
@@ -290,6 +292,7 @@ async function behave(src){
     e.byId.myPlBtn.fire('click');
     e.byId.myPlPlay.fire('click');
     chk(e.last('open') === 'open https://www.youtube.com/watch?v=' + songs(3)[0].id + ' | 🎵 플레이리스트' && m.state().now === 0 && m.state().playing, '▶ — 첫 곡을 연다(창 제목 = 목록 이름)');
+    chk(e.byId.myPlNext.disabled === false && e.byId.myPlStop.disabled === false, '  재생 중이면 ⏭ · ■ 가 눌린다');
     chk(e.calls.indexOf('loop false') >= 0 && e.calls.indexOf('loop false') < e.calls.indexOf(e.last('open')), '  🔁 loop 여부는 곡을 열기 **전에** 알린다');
     const v0 = e.count('vol');
     chk(e.calls.indexOf(e.last('open')) < e.calls.lastIndexOf('vol 0.3'), '  🔊 곡을 열고 바로 음량을 보낸다');
@@ -341,6 +344,7 @@ async function behave(src){
     chk(m.state().now === -1, '  창이 닫혔다 — 재생 표시를 내린다');
     m.playFrom(1); e.byId.myPlStop.fire('click');
     chk(m.state().now === -1 && e.last('closeBgm'), '■ — 창을 닫고 멈춤');
+    chk(e.byId.myPlNext.disabled === true && e.byId.myPlStop.disabled === true, '  ★ 멈추면 ⏭ 도 ■ 와 같이 꺼진다(넘길 지금 곡이 없다)');
   }
   {
     const e = E({ noCompanion: true, store: { 'tw.playlistSets': setsOf(songs(2)) } }); const m = await e.mk();
@@ -348,6 +352,30 @@ async function behave(src){
     chk(m.state().now === -1 && e.toasts[0] === '이 기능은 앱을 재시작한 후에 사용할 수 있어요', 'companion 이 없으면(옛 preload) 재생하지 않고 알린다');
   }
 
+  say('── 4-1. 🎵 캐릭터 버튼 줄 바로가기 — 소리 날 때만');
+  {
+    const e = E({ store: { 'tw.playlistSets': setsOf(songs(3)) } }); const m = await e.mk();
+    const q = e.byId.myPlQuickBtn, box = e.byId.myPlaylistBox;
+    chk(q.style.display !== 'inline-flex', '재생 전 — [🎵] 숨김');
+    m.playFrom(1);
+    const it = songs(3)[1];
+    chk(q.style.display === 'inline-flex' && q.title === '🎵 ' + (it.title || it.url || it.id), '  재생 중 — [🎵] 보임 · 툴팁에 지금 곡');
+    chk(box.classList.contains('hidden'), '  (창은 아직 닫혀 있다)');
+    const f0 = e.front.length;
+    q.fire('click');
+    chk(!box.classList.contains('hidden') && e.front.length > f0, '  누르면 창이 열린다');
+    const f1 = e.front.length;
+    q.fire('click');
+    chk(!box.classList.contains('hidden') && e.front.length > f1, '  열린 채 누르면 닫지 않고 맨 앞으로');
+    e.byId.myPlPlay.fire('click');
+    chk(!m.state().playing && q.style.display === 'none', '  ▐▐ 일시정지 — [🎵] 사라짐');
+    e.byId.myPlPlay.fire('click');
+    chk(q.style.display === 'inline-flex', '  ▶ 이어서 — 다시 보임');
+    e.cb.mode('home');
+    chk(q.style.display === 'none', '  창 소유권이 마이홈 BGM 으로 — 사라짐(플레이리스트만)');
+    m.playFrom(0); e.byId.myPlStop.fire('click');
+    chk(q.style.display === 'none', '  ■ 멈춤 — 사라짐');
+  }
   say('── 4-2. 🔒 프리셋 나만 보기(서버가 잠금을 알 때만)');
   {
     const srv2 = (extra) => Object.assign({ sets: [{ name: '메인', items: songs(2) }, { name: 'b', items: songs(1, 'b') }, { name: '', items: [] }], bio: '', homePublic: false, private: false }, extra || {});
@@ -384,33 +412,118 @@ async function behave(src){
     }
   }
 
+  say('── 4-3. 👍 [프리셋 ▼] 목록에 프리셋마다 받은 수(내 목록만 · 열 때 한 번)');
+  {
+    const srv3 = () => ({ sets: [{ name: '공부할 때', items: songs(2) }, { name: '잠잘 때', items: songs(1, 'b') }, { name: '', items: [] }], bio: '', homePublic: false, private: false });
+    const openPick = async (e) => { await e.advance(4300); e.byId.myPlBtn.fire('click'); e.byId.myPlSetBtn.fire('click'); };
+    const lcs = (e) => e.byId.myPlSetPick.children.map(r => { const x = r.querySelector('.lc'); return x ? x.textContent : ''; });
+    {
+      const e = E({}); e.srv = srv3(); e.mk();
+      let res; e.likeCountsP = new Promise(r => { res = r; });
+      await openPick(e);
+      const loading = lcs(e).join('|');
+      res({ mode: 'ok', counts: [12, 3, 0] }); await flush(); await flush();
+      chk(loading === '||' && lcs(e).join('|') === '👍 12|👍 3|👍 0' && e.countReads === 1,
+          '열면 세 수를 한 번 읽어 줄마다 «👍 n»(0 도 그린다) · 읽는 중엔 비운다');
+      const row0 = e.byId.myPlSetPick.children[0];
+      chk(row0.querySelector('.lc').title.indexOf('공부할 때') === 0, '  툴팁에 그 프리셋 이름');
+      const ed = e.byId.myPlSetPick.children[2].querySelector('.ed'); ed.fire('click');
+      const box = e.byId.myPlSetPick.children[2].querySelector('.edin'); box.value = '새 이름'; box.fire('keydown', { key: 'Enter' });
+      await flush();
+      chk(e.countReads === 1 && lcs(e).join('|') === '👍 12|👍 3|👍 0', '  열려 있는 동안 다시 그려도 다시 읽지 않는다');
+      e.byId.myPlSetBtn.fire('click'); e.likeCountsP = null; e.likeCounts = { mode: 'ok', counts: [13, 3, 0] };
+      e.byId.myPlSetBtn.fire('click'); await flush(); await flush();
+      chk(e.countReads === 2 && lcs(e)[0] === '👍 13', '  닫았다 다시 열면 새로 읽는다');
+    }
+    {
+      const e = E({}); e.srv = srv3(); e.mk();
+      let res1; e.likeCountsP = new Promise(r => { res1 = r; });
+      await openPick(e);
+      e.byId.myPlSetBtn.fire('click');
+      e.likeCountsP = Promise.resolve({ mode: 'ok', counts: [13, 3, 0] });
+      e.byId.myPlSetBtn.fire('click'); await flush(); await flush();
+      res1({ mode: 'ok', counts: [12, 3, 0] }); await flush(); await flush();
+      chk(e.countReads === 2 && lcs(e).join('|') === '👍 13|👍 3|👍 0', '★ 닫았다 다시 연 뒤 늦게 온 앞 답은 버린다(새 수를 옛 수로 덮지 않음)');
+    }
+    {
+      const e = E({}); e.srv = srv3(); e.mk();
+      let res; e.likeCountsP = new Promise(r => { res = r; });
+      await openPick(e);
+      e.byId.myPlSetBtn.fire('click');
+      const before = e.byId.myPlSetPick.children.slice();
+      res({ mode: 'ok', counts: [12, 3, 0] }); await flush(); await flush();
+      const after = e.byId.myPlSetPick.children;
+      chk(!e.byId.myPlSetPick.classList.contains('on') && after.length === before.length && after.every((c, i) => c === before[i]),
+          '★ 닫은 뒤 온 답으로 닫힌 목록을 다시 그리지 않는다');
+    }
+    {
+      const e = E({}); e.srv = srv3(); const m = e.mk();
+      let res; e.likeCountsP = new Promise(r => { res = r; });
+      await openPick(e);
+      m.reset();
+      res({ mode: 'ok', counts: [12, 3, 0] }); await flush(); await flush();
+      const late = lcs(e).every(x => x === '');
+      e.likeCountsP = null; e.likeCounts = { mode: 'ok', counts: [7, 7, 7] };
+      await openPick(e); await flush(); await flush();
+      const kept = e.byId.myPlSetPick.children.length;
+      m.reset();
+      chk(late && kept > 0 && !e.byId.myPlSetPick.children.some(r => r.querySelector('.lc')),
+          '★ 계정을 놓으면(reset) 앞 계정의 👍 수 · 늦게 온 답이 새 목록에 그려지지 않는다');
+    }
+    {
+      const e = E({}); e.srv = srv3(); e.mk(); e.likeCounts = { mode: 'fail' };
+      await openPick(e); await flush(); await flush();
+      chk(lcs(e).join('|') === '👍 ?|👍 ?|👍 ?' && e.byId.myPlSetPick.children[0].querySelector('.lc').className === 'lc fail',
+          '★ 못 읽으면 0 이 아니라 «👍 ?»(실패 ≠ 없음)');
+    }
+    {
+      const e = E({}); e.srv = srv3(); e.mk(); e.likeCounts = { mode: 'off' };
+      await openPick(e); await flush(); await flush();
+      chk(lcs(e).join('|') === '||' && e.countReads === 1, '  기능이 꺼졌으면(off) 아무것도 안 붙인다');
+    }
+    {
+      const e = E({}); e.srv = srv3(); e.mk(); e.likeCounts = { mode: 'ok', counts: [5, 5, 5] };
+      await e.advance(4300); e.byId.myPlBtn.fire('click');
+      e.randomPl = { uid: 'U9', name: '하늘', items: songs(2, 'h'), setName: '' };
+      e.byId.myPlPeek.fire('click'); await flush(); await flush();
+      e.byId.myPlSetBtn.fire('click'); await flush(); await flush();
+      chk(!e.countReads && lcs(e).every(x => x === ''), '  남의 목록(파도타기)에서는 읽지도 붙이지도 않는다(수는 주인만 본다)');
+    }
+  }
+
   say('── 5. 파도타기 · 담기 · 비공개 · 서버 사본');
   {
     const e = E({ store: { 'tw.playlistSets': setsOf(songs(2)) }, friends: { F1: { name: '민서', online: true }, F2: { name: '가람' } } }); const m = await e.mk();
     e.byId.myPlBtn.fire('click');
     m.playFrom(1);
-    e.randomPl = { uid: 'U9', name: '하늘', items: songs(4, 'h'), bio: '안녕하세요', homePublic: true, setName: '밤 노래' };
+    e.randomPl = { uid: 'U9', name: '하늘', items: songs(4, 'h'), bio: '안녕하세요', homePublic: true, setName: '밤 노래', setIdx: 2 };
     e.cards.U9 = { level: 12, avatar: 'https://x/a.png' };
     e.byId.myPlPeek.fire('click'); await flush(); await flush();
     chk(e.last('random') === 'random null' && m.state().view.uid === 'U9' && m.state().sel === -1 && m.state().now === 1, '🌊 [파도타기] — 남의 목록 · 고른 곡 초기화 · 듣던 곡은 계속');
     chk(e.byId.myPlTitle.textContent === '🎵 [하늘]의 「밤 노래」' && e.byId.myPlCount.textContent === '4곡' && e.byId.myPlAdd.style.display === 'none' && e.byId.myPlBack.style.display === '', '  창 제목 · 곡 수 · ＋ 숨김 · ← 내 목록');
     chk(e.byId.myPlList.children[0].querySelector('.plRowGrab') && e.byId.myPlSetBar.style.display === 'none', '  곡 행마다 📥 담기 · 프리셋 줄은 숨김');
     chk(e.byId.myPlNick.textContent === '하늘' && e.byId.myPlAva.classList.contains('go'), '  명함 — 이름 · 공개 홈이면 사진을 누를 수 있다');
+    chk(e.likes.slice(-1)[0] === JSON.stringify({ ro: true, ownerId: 'U9', setIdx: 2 }), '👍 반응 칸 — 남의 목록이면 그 사람 · 그 프리셋 자리를 넘긴다');
     e.byId.myPlAva.fire('click');
     chk(e.home[0] === 'U9 하늘', '  사진 → 그 사람 마이홈 구경');
     e.doc.fire('keydown', { key: 'Delete', target: e.doc.body });
     chk(e.randomPl.items.length === 4, '  남의 목록에서는 Delete 가 아무것도 안 한다');
     m.st.sel = 2;
     m.grabTo(0);
-    chk(m.state().sets[0].items.length === 3 && m.state().sets[0].items[2].id === songs(4, 'h')[2].id && /담았어요 — 3\/20/.test(e.toasts.slice(-1)[0]), '📥 담기 — 고른 프리셋에 복사 · 보던 프리셋은 그대로');
+    chk(m.state().sets[0].items.length === 3 && m.state().sets[0].items[2].id === songs(4, 'h')[2].id && /담았어요 · 3\/20/.test(e.toasts.slice(-1)[0]), '📥 담기 — 고른 프리셋에 복사 · 보던 프리셋은 그대로');
     m.grabTo(0);
     chk(m.state().sets[0].items.length === 3 && /이미 담긴 곡이에요/.test(e.toasts.slice(-1)[0]), '  같은 곡은 또 안 담긴다');
     m.playFrom(0);
     chk(m.state().nowView && m.state().nowView.uid === 'U9' && e.last('open').indexOf('[하늘]의 「밤 노래」') > 0, '  남의 곡을 틀면 트는 출처도 그쪽');
     e.byId.myPlBack.fire('click');
     chk(m.state().view === null && m.state().nowView.uid === 'U9' && m.state().now === 0, '← 내 목록 — 보기만 되돌린다(남의 곡은 계속)');
+    chk(e.likes.slice(-1)[0] === JSON.stringify({ ro: false, ownerId: 'ME01', setIdx: m.state().cur }), '  👍 반응 칸 — 내 목록이면 나 · 지금 고른 프리셋(수만 보인다)');
     m.st.sel = 0; m.grabTo(1);
     chk(m.state().sets[1].items.length === 0, '  내 목록에서는 담기가 아무것도 안 한다(읽기 전용일 때만)');
+    e.friendsNoticeV = '친구 목록을 불러오지 못했어요.\n잠시 후 다시 시도할게요';   // 친구 목록을 못 받음 — 화면 캐시는 옛 값 · 처음 값({})일 수 있다
+    e.byId.myPlPeek.fire('contextmenu'); await flush();
+    { const k = e.byId.myPlFriendPick.children; chk(k.length === 1 && k[0].textContent === e.friendsNoticeV, '🌊 우클릭 — 친구 목록을 못 받았으면 friends-sub 안내 한 칸(«아직 친구가 없어요» · 옛 목록 아님)'); }
+    e.byId.myPlPeek.fire('contextmenu'); e.friendsNoticeV = null; e.refreshed.length = 0;
     e.onRefresh = () => { e.friends.F2.online = true; e.friends.F1.online = false; };
     e.byId.myPlPeek.fire('contextmenu');
     let fr = e.byId.myPlFriendPick.children;
@@ -423,6 +536,11 @@ async function behave(src){
     e.plOf = {};
     fr.find(r => r.textContent.indexOf('가람') >= 0).fire('click'); await flush();
     chk(e.toasts.slice(-1)[0] === '가람 님은 아직 공개한 목록이 없어요', '  목록이 없는 친구는 그렇다고 말한다');
+    e.plOf = { F1: { uid: 'F1', items: songs(1, 'f'), setName: '', setIdx: 1 } };
+    e.byId.myPlPeek.fire('contextmenu'); e.byId.myPlFriendPick.children.find(r => r.textContent.indexOf('민서') >= 0).fire('click'); await flush();
+    chk(e.likes.slice(-1)[0] === JSON.stringify({ ro: true, ownerId: 'F1', setIdx: 1 }), '  👍 친구 파도타기도 프리셋 자리를 넘긴다(setIdx)');
+    e.byId.myPlClose.fire('click');
+    chk(e.likes.slice(-1)[0] === 'null', '  창을 닫으면 반응 칸을 비운다(읽지 않는다)');
   }
   {
     const e = E({ store: { 'tw.playlistSets': setsOf(songs(2)) } }); const m = await e.mk();
@@ -916,6 +1034,8 @@ async function behave(src){
     chk(lv.className === 'mh-flv lv34' && lv.textContent === 'Lv34', '🏅 레벨 배지(plMod.fillLv) — 친구 목록과 같은 함수');
     m.fillLv(lv, null, null);
     chk(lv.className === '' && lv.textContent === '', '  레벨을 모르면 숨긴다');
+    { const bad = [0, 'x', -3].map(v => { m.fillLv(lv, v, null); return lv.className === '' && lv.textContent === ''; });
+      chk(bad.every(Boolean), '  잘못된 레벨(0 · 글자 · 음수)도 숨긴다 — Lv.1 로 그리지 않는다'); }
     chk(m.ytVideoId('https://youtu.be/abcdefghijk?t=3') === 'abcdefghijk' && m.ytVideoId('https://www.youtube.com/shorts/abcdefghijk') === 'abcdefghijk' && m.ytVideoId('x') === null, '🔗 유튜브 id 파서(마이홈 BGM 과 한 벌)');
   }
   say('── 7-2. 😴 재생 창 사각형 폴링 — 닫혀 있고 off 를 보냈으면 잔다 · 열리면 다시');
@@ -952,61 +1072,12 @@ async function behave(src){
   }
 }
 
-function wiring(PL, APP, HTML){
-  say('── 8. app.js 배선');
-  const A = strip(APP);
-  const defs = /^(?:async )?function (_pl\w+|_ytVideoId|_ytFetchTitle)\(|^(?:let|const) (_pl\w+|PL_\w+|_PL_\w+)\b/m;
-  chk(!defs.test(A) && defs.test(PL), '플레이리스트 정의(_pl* · PL_* · 유튜브 파서)는 모듈에만');
-  const oldUse = A.match(/[^.\w$'](_plSets|_plCur|_plNowSet|_plSel|_plNow|_plView|_plNowView|_plBio|_plHomePublic|_plPrivate|_plPubSig|_plPlaying|_plLastBoundsKey|_plRender|_plSave|_plPublish|_plNormalizeSets|_plSetIdx|_plBlankSets|_plPubSigOf|_plMine|_plFillLv|_ytVideoId|PL_MAX|PL_BIO_MAX|PL_TITLE_MAX)\b(?!\s*:)/);
-  chk(!oldUse, '  app.js 는 옛 이름을 부르지 않는다(전부 plMod.이름 · plMod.st)' + (oldUse ? ' — ' + oldUse[1] : ''));
-  chk(/window\.TwPlaylist = api/.test(PL) && (A.match(/TwPlaylist\.createPlaylist\(/g) || []).length === 1, '모듈은 window.TwPlaylist · 만드는 곳은 한 곳');
-  const H = (t) => APP.indexOf('/* ═══ ' + t + ' ═══ */');
-  const i27 = H('🎵 상태칩 플레이리스트'), iMk = APP.indexOf('TwPlaylist.createPlaylist('),
-    i30 = APP.indexOf('/* ═══ 🏅 레벨 티어'), iTier = APP.indexOf('\nconst LV_TIERS = '), i34 = APP.indexOf('/* ═══ 🩺 렌더러 생존 신호'), i26 = APP.indexOf('/* ═══ 😊 기본 이모티콘');
-  chk(i26 > 0 && i27 > i26 && iMk > i27 && i30 > iMk && iTier > i30 && i34 > iTier,
-    '원래 자리 — 만드는 줄은 🎵 상태칩 플레이리스트 머리 아래 · 🏅 레벨 티어는 그 뒤 그대로(옮긴 몫의 빈 머리는 0.13 에서 걷음)');
-  const call = (APP.match(/TwPlaylist\.createPlaylist\(\{([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = call.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('//'));
-  const fnNames = [['toast', 'toast'], ['getMyUserId', 'getMyUserId'], ['getDisplayName', 'getDisplayName'], ['asyncPrompt', 'asyncPrompt'], ['getFocusLevel', 'getFocusLevel'],
-    ['myFocusShow', 'myFocusShow'], ['starFromRemote', 'starFromRemote'], ['lvBadgeClass', 'lvBadgeClass'], ['lvStarBadgeClass', 'lvStarBadgeClass'], ['lvStarStr', 'lvStarStr'],
-    ['starPaint', '_starPaint'], ['openFriendHomeView', 'openFriendHomeView'], ['closeChipPopups', '_closeChipPopups'], ['repositionOpenChipPopups', '_repositionOpenChipPopups'],
-    ['bringWinToFront', 'bringWinToFront'], ['escRegisterWindow', 'escRegisterWindow'], ['escEditable', '_escEditable'], ['friendsRefreshPresence', 'friendsSubMod.refreshPresence']];
-  const want = fnNames.map(([k, f]) => k + ': (...a)=>' + f + '(...a),').concat(['playlistAccountStore: accountStoreMod,', 'myhomeAvatar: ()=>myhomeStoreMod.avatar(),', 'myHomeFriends: ()=>_myHomeFriends,', 'playlistApi: playlistApiMod,', 'fetchPlaylistCard: (...a)=>apiPublicReadsMod.fetchPlaylistCard(...a),', 'notifyError: (...a)=>TwErrorCodes.notify(...a),']);
-  const miss = want.filter(w => !deps.includes(w));
-  chk(deps.length === 24 && !miss.length, 'deps 24개 — 함수 19는 화살표 · 다시 대입되는 let 하나는 읽는 함수 · 내 사진은 마이홈 상태 주인 · 서버 경로 provider · 계정 칸 (' + deps.length + (miss.length ? ' · 없음 ' + miss[0] : '') + ')');
-  const decl = (n) => APP.indexOf('\nlet ' + n + ' = ');
-  chk(['_myHomeFriends'].every(n => decl(n) > iMk), '  _myHomeFriends 는 만드는 줄보다 뒤에 선언 — 값이면 TDZ');
-  const usedIn = (re) => [...new Set((A.match(re) || []).map(s => s.split('.').pop()))];
-  const used = usedIn(/plMod\.(?!st\.)\w+/g).filter(n => n !== 'st');
-  const off = (APP.match(/const PLAYLIST_OFF = \{([\s\S]*?)\};   \/\//) || [])[1] || '';
-  const offMiss = used.filter(n => !new RegExp('\\b' + n + '(\\(\\)\\{\\}|:)').test(off));
-  const stUsed = usedIn(/plMod\.st\.\w+|\bpl\.\w+/g).filter(n => !/^(st|some|map)$/.test(n));
-  const stMiss = stUsed.filter(n => !new RegExp('\\b' + n + ':').test(off));
-  chk(!/\bPLAYLIST_OFF\b/.test(APP), '빈 껍데기 PLAYLIST_OFF 없음 — 모듈은 늘 싣는다(가드 걷기 3차)');
-  const rets = ((PL.match(/\nreturn \{([\s\S]*?)\n\};/) || [])[1] || '').split('// 검사용')[0];
-  chk(used.every(n => new RegExp('\\b' + n + '\\b').test(rets)), '  모듈이 그 이름을 내놓는다');
-  const stKeys = ((PL.match(/\nconst st = \{([\s\S]*?)\n\};/) || [])[1] || '');
-  chk(stUsed.every(n => new RegExp('get ' + n + '\\(\\)').test(stKeys) && new RegExp('set ' + n + '\\(v\\)').test(stKeys)), '  상태 묶음이 밖에서 쓰는 칸을 다 갖는다 (' + stUsed.join(' · ') + ')');
-  const uses = ['plMod.st.lastBoundsKey = \'\'; plMod.syncBgmBounds();', 'ytVideoId: (...a)=>plMod.ytVideoId(...a),', 'plRender: (...a)=>plMod.render(...a),',
-    'plPlaying: ()=>plMod.st.playing,', 'setPlPlaying: v=>{ plMod.st.playing = v; },', 'plMod.fillLv(lv, n, st);',
-    'plMod.reset();', 'plMod.st.cur = 0; plMod.reset();'];
-  const lost = uses.filter(u => A.indexOf(u) < 0);
-  chk(!lost.length, '부르는 곳 — 화면 배율 · 마이홈 BGM · 📷 스티커사진 · 로그아웃 · 내 정보 배지' + (lost.length ? ' (없음 ' + lost.join(' · ') + ')' : ''));
-  chk(/if\(typeof _plHasSavedPos === 'function' && _plHasSavedPos\(\)\) _plApplyPos\(\);/.test(A) && /window\._plHasSavedPos = _plHasSavedPos; window\._plApplyPos = _plApplyPos; window\._plSyncBgmBounds = _plSyncBgmBounds;/.test(PL),
-    '  상태칩 팝업 자리(만드는 줄보다 위에 선언)는 window 고리 + typeof 로');
-  const iI = HTML.indexOf('<script src="parts/myhome/myhome-inbox.js"></script>'), iP = HTML.indexOf('<script src="parts/status/playlist.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>'),
-    iN = HTML.indexOf('<script src="parts/status/noise.js"></script>');
-  chk(iI > 0 && iP > iI && iA > iP && iN > 0 && iN < iA, 'html — playlist.js 를 app.js 보다 먼저(myhome-inbox.js 뒤) · noise.js 도 app.js 보다 먼저(M23 — app.js 가 끝에서 만든다)');
-  chk(/TwPlaylist/.test(PL) && !/window\.(Playlist|PlayList)\s*=/.test(PL) && !/\bplMod\b/.test(HTML.replace(/<!--[\s\S]*?-->/g, '')), '전역 이름은 Tw 접두사 · 연결 상수(plMod)는 DOM id 와 겹치지 않는다');
-}
-
-async function runAll(PL, APP, HTML){
+async function runAll(PL){
   try{ await behave(PL); }catch(err){ chk(false, '실행 오류 — ' + (err && err.stack || err).toString().split('\n').slice(0, 3).join(' | ')); }
-  try{ wiring(PL, APP, HTML); }catch(err){ chk(false, '배선 검사 오류 — ' + (err && err.message || err)); }
 }
 
 (async () => {
-  const PL = SRC['playlist.js'], APP = _MI_JOIN(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'];
+  const PL = SRC['playlist.js'];
   say('── 1. 만들 때');
   {
     const win = {};
@@ -1025,10 +1096,21 @@ async function runAll(PL, APP, HTML){
     }
     chk(e.store.size === 1 && e.byId.myPlaylistBox.classList.contains('hidden') && e.toasts.length === 0 && e.front.length === 0, '  저장소를 안 쓰고 창은 닫힌 채 · 토스트 없음');
   }
-  await runAll(PL, APP, HTML);
+  await runAll(PL);
 
   say('── 9. mutation test');
   const BREAKS = [
+    ['PL', "lc.textContent = '👍 ' + (ok ? _plSetLikes.counts[i] : '?');", "lc.textContent = '👍 ' + (ok ? _plSetLikes.counts[i] : 0);", '👍 수를 못 읽었는데 0 으로 그림'],
+    ['PL', "  if(_plReadOnly()){ _plSetLikes = { mode: 'off' }; return; }\n", "", '남의 목록에서도 👍 수를 읽음'],
+    ['PL', "    if(my !== _plSetLikesSeq) return;\n", "", '늦게 온 앞 👍 답이 새 수를 덮음'],
+    ['PL', "    if(el && el.classList.contains('on')) _plRenderSetPick();", "    _plRenderSetPick();", '닫힌 [프리셋 ▼] 목록을 👍 답으로 다시 그림'],
+    ['PL', "  _plSetLikesSeq++; _plSetLikes = { mode: 'off' };", "", '계정이 바뀌어도 앞 계정 👍 수가 남음'],
+    ['PL', "(_plSetLikes.mode === 'ok' || _plSetLikes.mode === 'fail')", "_plSetLikes.mode !== 'off'", '읽는 중에도 👍 ? 를 그림'],
+    ['PL', "  const on = _plPlaying && _plNow >= 0;\n  q.style.display", "  const on = _plNow >= 0;\n  q.style.display", '[🎵] 가 일시정지에도 남음'],
+    ['PL', "  _plSyncQuickBtn();\n", "", '[🎵] 가 재생 상태를 안 따라감'],
+    ['PL', "    if(box.classList.contains('hidden')) openOrClose(e);\n    else bringWinToFront('myStatusChip');", "    openOrClose(e);", '열린 창에서 [🎵] 를 누르면 창이 닫힘'],
+    ['PL', "  const n = star ? star.lv : parseInt(lv, 10);\n  if(!star && !(n >= 1)){", "  const n = star ? star.lv : Math.max(1, parseInt(lv, 10) || 1);\n  if(lv == null && !star){", '잘못된 레벨(0 · 글자)을 Lv.1 배지로(옛 `|| 1`)'],
+    ['PL', "  if(notice){   // 못 받음 · 받는 중", "  if(false){   // 못 받음 · 받는 중", '못 받은 친구 목록을 «아직 친구가 없어요» · 옛 목록으로 그림'],
     ['PL', "? s.items.filter(x => x && x.id).slice(0, PL_MAX).map(", "? s.items.filter(x => x && x.id).map(", '관문이 20곡으로 안 깎음'],
     ['PL', "out[i].name  = (typeof s.name === 'string') ? s.name.slice(0, PL_TITLE_MAX) : '';", 'out[i].name  = String(s.name || \'\').slice(0, PL_TITLE_MAX);', '깨진 이름을 «[object Object]» 로'],
     ['PL', "if(mine.some(x => x.id === vid)){", 'if(false){', '같은 곡이 또 들어감'],
@@ -1036,6 +1118,7 @@ async function runAll(PL, APP, HTML){
     ['PL', '  _plSyncLoop();   // 🔁 반드시 열기 **전에**', '  // 🔁 반드시 열기 **전에**', 'loop 여부를 곡 열기 전에 안 알림'],
     ['PL', "  [120, 300, 600, 1000, 1600, 2400].forEach(ms => _plVolReT.push(setTimeout(_plApplyVol, ms)));", '', '새 곡 음량 재전송이 빠짐'],
     ['PL', "  if(_plOn && _plKind === PL_KIND_ONE){ _plPlayNow(_plNow); return; }\n  _plSkipNext();", '  _plSkipNext();', '자동 진행이 한 곡 반복을 안 봄'],
+    ['PL', "               ['myPlNext', _plNow >= 0],", "               ['myPlNext', true],", '⏭ 가 멈춘 상태에서도 켜져 있음'],
     ['PL', "bind('myPlNext',  ()=>{ _plErrStreak = 0; _plSkipNext(); });", "bind('myPlNext',  ()=>{ _plSkipNext(); });", '⏭ 이 실패 수를 안 지움'],
     ['PL', '    if(kind === \'loop\'){ _plErrStreak = 0; return; }', '', 'loop 신호마다 곡을 다시 엶'],
     ['PL', '  if(_plAdoptCurSet()) return;', '', '프리셋 갈아타기가 안 됨'],
@@ -1075,10 +1158,9 @@ async function runAll(PL, APP, HTML){
     ['PL', '  _plClear(_plPullT); _plPullT = null;   // 다시 시도 사슬은 하나만', '  _plPullT = null;', '다시 받기 사슬이 갈라짐'],
     ['PL', '  _plSets = _plNormalizeSets(srv.sets);\n  _plCur', '  _plSets = srv.sets;\n  _plCur', '서버 값을 관문 없이 앉힘'],
     ['PL', '  _plPrivate = !!srv.private;\n', '', '서버의 비공개를 안 받음'],
-    ['PL', "    playlistAccountStore.set('tw.playlistCur', String(_plCur));", "    playlistAccountStore.set('tw.playlistCur', String(_plCur)); localStorage.setItem('tw.playlistSets', JSON.stringify(_plSets));", '목록을 이 기기에도 씀'],
+    ['PL', "  playlistAccountStore.set('tw.playlistCur', String(_plCur));", "  playlistAccountStore.set('tw.playlistCur', String(_plCur)); localStorage.setItem('tw.playlistSets', JSON.stringify(_plSets));", '목록을 이 기기에도 씀'],
     ['PL', "    _plSets = _plBlankSets();\n    _plCur = 0; _plNowSet = 0;", "    _plSets = _plNormalizeSets(JSON.parse(localStorage.getItem('tw.playlistSets') || 'null'));\n    _plCur = 0; _plNowSet = 0;", '이 기기 옛 목록을 읽음'],
     ['PL', "    _plCur = 0; _plNowSet = 0;   // 고른 목록 번호는", "    _plCur = _plSetIdx(playlistAccountStore.get('tw.playlistCur')); _plNowSet = _plCur;   // 고른 목록 번호는", '고른 목록 번호를 만들 때 읽음'],
-    ['APP', "  try{ plMod.st.cur = 0; plMod.reset(); }", "  try{ plMod.st.cur = 0; }", '로그아웃이 목록을 안 비움'],
     ['PL', "  if(sig === _plPubSig) return;\n  const gen", "  const gen", '안 바뀌어도 서버에 씀'],
     ['PL', "  if(!_plLoaded || getMyUserId() !== uid0) return Promise.resolve();\n  if(_plPubBusy)", "  if(getMyUserId() !== uid0) return Promise.resolve();\n  if(_plPubBusy)", '받기 전에 서버에 올림'],
     ['PL', "  if(!_plLoaded || getMyUserId() !== uid0) return Promise.resolve();\n  if(_plPubBusy)", "  if(!_plLoaded) return Promise.resolve();\n  if(_plPubBusy)", '올리기 대기 중 계정이 바뀌어도 앞 목록을 올림'],
@@ -1117,16 +1199,14 @@ async function runAll(PL, APP, HTML){
     ['PL', '    if(poll.wake()) _plSyncBgmBounds();', '', '열어도 폴링을 안 깨움'],
     ['PL', '  get private(){ return _plPrivate; },     set private(v){ _plPrivate = v; },', '  get private(){ return _plPrivate; },', '상태 묶음의 쓰기가 빠짐'],
     ['PL', "if(typeof window !== 'undefined') window.TwPlaylist = api;", "if(typeof window !== 'undefined') window.Playlist = api;", '전역 이름에 Tw 가 없음'],
-    ['APP', '  myHomeFriends: ()=>_myHomeFriends,', '  myHomeFriends: _myHomeFriends,', '친구 목록을 값으로(TDZ · 옛 것)'],
-    ['HTML', '<script src="parts/status/playlist.js"></script>', '', 'html 이 모듈을 안 실음'],
   ];
   const caught = [];
   for(const [where, from, to, what] of BREAKS){
-    const s = { PL, APP, HTML };
+    const s = { PL };
     if(s[where].indexOf(from) < 0){ chk(false, '깨 볼 글을 못 찾음 — ' + what); continue; }
     s[where] = s[where].split(from).join(to);
     quiet = true; qfail = 0;
-    await runAll(s.PL, s.APP, s.HTML);
+    await runAll(s.PL);
     quiet = false;
     caught.push([what, qfail]);
   }

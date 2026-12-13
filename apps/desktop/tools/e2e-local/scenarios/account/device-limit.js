@@ -27,7 +27,7 @@ K.scenario('device-limit', async (t) => {
   });
   const pc = await t.app('pc-new');
   const q = () => K.text(pc.w, '#devLimitQ');
-  const expectQ = '가장 오래된 기기 Windows PC (' + dateKo(oldest.claimedAt) + ' 등록) · 마지막 사용 ' + dateKo(oldest.lastSeenAt) + ' — 이 기기를 지우고 이 PC를 쓸까요?';
+  const expectQ = '가장 오래된 기기 Windows PC (' + dateKo(oldest.claimedAt) + ' 등록) · 마지막 사용 ' + dateKo(oldest.lastSeenAt) + '. 이 기기를 지우고 이 PC를 쓸까요?';
   // 로그아웃된 PC 에서 로그인하면 계정을 맞추며 다시 켠다 — 등록(과 확인창)은 다시 켠 뒤
   const login = async () => {
     await K.waitShown(pc.w, '#inviteGateFc', 30000);

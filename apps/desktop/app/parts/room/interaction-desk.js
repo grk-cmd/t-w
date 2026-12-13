@@ -6,7 +6,7 @@
      Presence · focusLevelMod · isAdmin 를 이름() 으로 읽는다(모듈을 만드는 줄보다 뒤에 선언되거나 app.js 가 다시 대입하는 값이라 읽는 함수로 받는다).
      받을 이름 · 바꿀 자리는 파서(typescript)로 골랐다 — 주석 · 글자 · 속성 이름은 그대로.
    ★ app.js 함수 1개는 화살표로 받는다(나중에 선언된 함수도 부를 때 찾는다).
-   ★ 밖에서 부르는 이름: DANCE_MOVES · IDESK_ENABLED · INTERACTION_DESKS · TRICK_IN_S · TRICK_SPIN_S · TRICK_TURBO_STYLE · _danceCmdCooldownAt · _deskDefById · _lowestDanceReq · _parseDanceCmdChain · _pickUnlockedDance · _rideDenyToastAt · _trickArmBase · _trickArmSpread · _trickEaseIn · _trickLegPose · _trickTurns · findRideTarget · getActiveInteractionDeskId · isDanceUnlocked · isDeskUnlocked · setActiveInteractionDeskId · startMyDance — app.js 는 iDeskMod.이름 으로 부른다.
+   ★ 밖에서 부르는 이름: DANCE_MOVES · IDESK_ENABLED · INTERACTION_DESKS · TRICK_IN_S · TRICK_SPIN_S · TRICK_TURBO_STYLE · _danceCmdCooldownAt · _deskDefById · _lowestDanceReq · _parseDanceCmdChain · _pickUnlockedDance · _rideDenyToastAt · _trickArmBase · _trickArmSpread · _trickEaseIn · _trickLegPose · _trickTurns · findRideTarget · getActiveInteractionDeskId · isDanceUnlocked · isDeskUnlocked · unlockGate · unlockLevelUnknown · tellUnlockLevelUnknown · lockedToast · lockedText · setActiveInteractionDeskId · startMyDance — app.js 는 iDeskMod.이름 으로 부른다.
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwInteractionDesk — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-interaction-desk.js */
@@ -133,13 +133,17 @@ function _parseDanceCmdChain(text){
   return def ? { def, cmd: parts[0], repeat: parts.length } : null;
 }
 let _danceCmdCooldownAt = 0;   // ⏳ 춤 명령 개인 쿨다운(10초) 타임스탬프
-function isDanceUnlocked(def){
-  if(!def) return false;
-  if(typeof isAdmin()!=='undefined' && isAdmin()) return true;
-  if(def.reqLevel == null) return false;   // 서버 해금 표를 아직 못 받았다 — 잠가 둔다
-  const lv=(typeof focusLevelMod().getFocusLevel==='function')?focusLevelMod().getFocusLevel():1;
-  return lv >= def.reqLevel;
+/* 🔓 춤 · 상호작용 책상의 문 — 'ok' · 'low'(레벨이 모자람 · 서버 해금 표를 아직 못 받음 — lockedToast 가 가른다) · 'unknown'(내 서버 레벨을 모름 — tellLevelUnknown · B-1128-2) */
+function unlockGate(def){
+  if(!def) return 'low';
+  if(typeof isAdmin()!=='undefined' && isAdmin()) return 'ok';
+  if(def.reqLevel == null) return focusLevelMod().getFocusLevel() == null ? 'unknown' : 'low';   // 서버 해금 표를 아직 못 받았다 — 잠가 둔다
+  return focusLevelMod().levelGate(def.reqLevel);
 }
+function isDanceUnlocked(def){ return unlockGate(def) === 'ok'; }
+/* 내 레벨을 모르나 · 그 안내 — 춤 · 책상을 쓰는 방 모듈(ride-bench · status-chip)이 레벨 모듈을 직접 받지 않게 여기서 잇는다(순환 없이 — sim-dep-cycles) */
+const unlockLevelUnknown = () => focusLevelMod().getFocusLevel() == null;   // 이름은 focus-level.js 와 겹치지 않게(검사가 모듈을 한 파일로 이어 읽는다)
+const tellUnlockLevelUnknown = () => focusLevelMod().tellLevelUnknown();
 /* 서버 해금 표({ 종류: { 열쇠: { level } } })를 춤 · 상호작용 책상의 reqLevel 에 앉힌다 — 코드에 박힌 레벨은 없다(원본은 서버 한 곳).
    표에 없는 줄은 앉히지 않고 알린다(그 항목은 잠긴 채다). 한 벌이 바뀔 때마다 다시 앉는다. */
 function applyUnlocks(unlocks){
@@ -164,8 +168,13 @@ function _lowestDanceReq(){
   return DANCE_MOVES.reduce((m, d)=>d.reqLevel == null ? m : (m == null ? d.reqLevel : Math.min(m, d.reqLevel)), null);   // 하나도 못 받았으면 null(= 모름 — 안내 글은 lockedToast)
 }
 /* 잠긴 안내 글 한 곳 — 레벨을 알면 «Lv.N …», 서버 표를 아직 못 받아 모르면 «해금 정보를 받는 중» 으로 드러낸다(레벨 글자를 지어내지 않는다). tail = 뒤에 붙는 말 */
+const LOCKED_UNKNOWN_TEXT = '🔒 해금 정보를 받는 중이에요';
 function lockedToast(level, tail){
-  return (level == null) ? '🔒 해금 정보를 받는 중이에요 — 잠시 뒤 다시 해 주세요' : '🔒 Lv.' + level + ' ' + tail;
+  return (level == null) ? LOCKED_UNKNOWN_TEXT + '. 잠시 뒤 다시 해 주세요' : '🔒 Lv.' + level + ' ' + tail;
+}
+/* 카드 띠 · 제목처럼 «다시 해 주세요» 꼬리가 없는 자리 — 같은 한 벌(동물 카드 animal.js) */
+function lockedText(level, tail){
+  return (level == null) ? LOCKED_UNKNOWN_TEXT : '🔒 Lv.' + level + ' ' + tail;
 }
 /* 카드에 붙이는 레벨 글자 — 모르면 «?» */
 function levelText(level){
@@ -194,7 +203,7 @@ function startMyDance(def, opts){
     //   댄스배틀(춤 교체) 때는 state가 이미 'dance'라 setState가 no-op → broadcastRide로 스타일 변경을 반드시 밀어줌.
     if(typeof Presence()!=='undefined' && Presence().active()){
       if(Presence().setState) Presence().setState('dance');
-      if(Presence().broadcastRide) try{ Presence().broadcastRide(); }catch(_){}
+      if(Presence().broadcastRide) Presence().broadcastRide();
     }
     // 🕺 방 전원 동참 — 방의 각 친구를 poke('dance:스타일')로 찔러 각자 화면에서 그 캐릭터도 춤추게.
     //   (머리 위에 얹은 동물(ridingOn)은 수신 측에서 건너뛰어 타고 있는 자세 그대로 유지)
@@ -214,17 +223,11 @@ function startMyDance(def, opts){
 }
 function _deskDefById(id){ return INTERACTION_DESKS.find(d=>d.id===id) || null; }
 // 이 책상이 해금됐나 — 레벨 충족 or 관리자.
-function isDeskUnlocked(def){
-  if(!def) return false;
-  if(typeof isAdmin()!=='undefined' && isAdmin()) return true;
-  if(def.reqLevel == null) return false;   // 서버 해금 표를 아직 못 받았다 — 잠가 둔다
-  const lv = (typeof focusLevelMod().getFocusLevel==='function') ? focusLevelMod().getFocusLevel() : 1;
-  return lv >= def.reqLevel;
-}
+function isDeskUnlocked(def){ return unlockGate(def) === 'ok'; }
 // 현재 내가 쓰는 상호작용 책상 id(교체 방식) — 계정 칸 보관.
 const ACTIVE_IDESK_KEY = 'tw.activeInteractionDesk';
-function getActiveInteractionDeskId(){ try{ return accountStore.get(ACTIVE_IDESK_KEY) || null; }catch(_){ return null; } }
-function setActiveInteractionDeskId(id){ try{ if(id) accountStore.set(ACTIVE_IDESK_KEY, id); else accountStore.remove(ACTIVE_IDESK_KEY); }catch(_){} }
+function getActiveInteractionDeskId(){ return accountStore.get(ACTIVE_IDESK_KEY) || null; }
+function setActiveInteractionDeskId(id){ if(id) accountStore.set(ACTIVE_IDESK_KEY, id); else accountStore.remove(ACTIVE_IDESK_KEY); }
 
 /* 🐾 "남의 캐릭터는 못 올려요" 토스트 스로틀 — 드래그를 연달아 시도해도 토스트가 쌓이지 않게. */
 let _rideDenyToastAt = 0;
@@ -270,9 +273,13 @@ return {
   getActiveInteractionDeskId,
   isDanceUnlocked,
   isDeskUnlocked,
+  unlockGate,
+  unlockLevelUnknown,
+  tellUnlockLevelUnknown,
   applyUnlocks,
   levelText,
   lockedToast,
+  lockedText,
   setActiveInteractionDeskId,
   startMyDance,
 };

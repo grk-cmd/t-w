@@ -1,14 +1,13 @@
-/* sim-chat-history.js — 💬 대화 기록(서버 3일 · 이 PC 저장 · 커서 이어 받기) — chat-history.js · firebase-init 연결 · app.js 배선 · 규칙 · 서버 함수 · 처리방침
+/* sim-chat-history.js — 💬 대화 기록(서버 3일 · 이 PC 저장 · 커서 이어 받기) — chat-history.js · firebase-init 연결 · app.js 배선 · 처리방침
    실행:  node sim-chat-history.js   (러너 스테이징 또는 저장소 루트에서)
    ★ 왜 이 검사가 있는가 — 기록을 «지우는» 길이 여럿이라(방장 지우기 · 채널 삭제 · 직접 나감 · 서버 3일) 하나만 어긋나도
      «재부팅하면 대화가 사라졌다» 또는 «지운 대화가 다시 보인다» 가 된다. 지우면 안 되는 길(서버 3일 · 튕김)과 지워야 하는 길을 가짜 저장소로 굴린다.
    ・1절: 순수 함수 — 순서(ts 먼저) · 합치기(나중 것이 이김) · 지우기 표시 · 커서 · 채널 · 저장하는 방
    ・2절: 기록 열기 — 첫 받기 전엔 안 그림(입장 컷) · 저장 → 다시 열면 저장분 먼저 + 그 뒤만 · 지우기 표시 · 투게더룸은 저장 안 함 · 채널 정리 · 방 지우기 · 채널마다 최근 300줄
-   ・3절: 연결 · 배선 — firebase-init(ts 커서 · 지운 줄은 안 넘김) · app.js(직접 나갈 때만 지움) · 규칙 ts 색인 · 설정 버튼
-   ・4절: 서버 함수 — 3일 · 300줄 값이 앱과 같다 · 표시 줄은 남긴다 · 300줄 넘는 옛 줄 지우기(같은 ts 경계) · 방 종류별 보관 일수(config/chatKeepDays) ·
-          300줄 정리는 서울 04시 실행만 · 매시간 예약 · 규칙 범위 · 처리방침 문구 */
+   ・3절: 연결 · 배선 — firebase-init(ts 커서 · 지운 줄은 안 넘김) · app.js(직접 나갈 때만 지움) · 설정 버튼
+   ・4절: 처리방침 문구 · 앱의 보관 값(3일 · 300줄)
+   (옛 Functions chat-expire.js · 규칙 config/chatKeepDays 를 보던 4절 줄은 #1221 에서 걷었다. 0.13 은 서버가 지운다) */
 'use strict';
-const { stripReadGate } = require('./sim-rules-src.js');   // 옛 앱 읽기 막기 조건을 걷고 본다(개정 375)
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const path = require('path');
@@ -18,10 +17,9 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const find = (...c) => { for (const f of c) for (const d of ['', 'parts/', 'app/parts/', 'app/', 'hosting/', 'hosting/help/']) if (fs.existsSync(d + f)) return d + f; return null; };
 const read = (...c) => { const f = find(...c); return f ? fs.readFileSync(f, 'utf8') : null; };
 const MOD = read('chat-history.js'), FI = read('firebase-init.js'), APP = _joinRenderer(read('app.js')), HTML = read('desk-companion-prototype.html');
-const RULES_SRC = stripReadGate(read('firebase-database-rules.json')), FX = read('functions/index.js'), PRIV = read('privacy.html');
-const EXP_PATH = find('functions/chat-expire.js');
-if (!MOD || !FI || !APP || !HTML || !RULES_SRC || !FX || !PRIV || !EXP_PATH) {
-  say('  ? 원본 못 찾음 — chat-history.js · firebase-init.js · app.js · desk-companion-prototype.html · firebase-database-rules.json · functions/index.js · functions/chat-expire.js · privacy.html');
+const PRIV = read('privacy.html');
+if (!MOD || !FI || !APP || !HTML || !PRIV) {
+  say('  ? 원본 못 찾음 — chat-history.js · firebase-init.js · app.js · desk-companion-prototype.html · privacy.html');
   process.exit(2);
 }
 const M = new Function(MOD.replace(/^export (function|const) /mg, '$1 ') +
@@ -181,68 +179,9 @@ run().then(() => {
     'app.js 배선 — 열기 · 방장 지우기 · 채널 정리 · 계정 놓기');
   /* 규칙 chatLog · _chatTab 색인은 0.13 앱이 안 쓴다(대화는 API · realtime) — 규칙을 걷는 묶음이 같이 걷는다 */
 
-  say('§4 서버 함수 · 처리방침');
-  const X = require(path.resolve(EXP_PATH));
-  chk(X.CHAT_SERVER_KEEP_MS === M.CHAT_SERVER_KEEP_MS && M.CHAT_SERVER_KEEP_MS === 3 * 24 * 3600 * 1000 && X.CLEAR_SYS === M.CLEAR_SYS, '서버 보관 3일 · 표시 값이 앱과 같다');
-  chk(X.CHAT_KEEP_MAX === M.CHAT_KEEP_MAX, '★ 서버 줄 수 상한이 앱과 같다 (' + X.CHAT_KEEP_MAX + ')');
-  const updates = [];
-  /* 가짜 기록 — ts 순 정렬 · endAt · limitToLast 만 */
-  const reads = [];
-  const mkDb = (rowsOf, valOf) => ({ ref: (p) => {
-    const rows = () => rowsOf(p).slice().sort((a, b) => (a.v.ts ?? -1) - (b.v.ts ?? -1));
-    const snap = (arr) => ({ forEach: (fn) => arr.forEach(x => fn({ key: x.key, val: () => x.v })) });
-    return {
-      orderByChild: () => ({ endAt: (cut) => ({ get: async () => snap(rows().filter(x => (x.v.ts ?? -1) <= cut)) }),
-                             limitToLast: (k) => ({ get: async () => snap(rows().slice(-k)) }) }),
-      get: async () => { reads.push(p); const v = valOf ? valOf(p) : undefined; return { val: () => (v === undefined ? null : v) }; },
-      update: async (u) => { updates.push({ p, u }); } };
-  } });
-  const fakeDb = mkDb(() => [{ key: 'o1', v: { ts: 1 } }, { key: 'c', v: { ts: 2, sys: 'clr' } }]);
-  return X.expireLog(fakeDb, 'rooms/R/chatLog', 10).then(async n => {
-    chk(n === 1 && updates.length === 1 && 'o1' in updates[0].u && !('c' in updates[0].u), '★ 3일 지난 줄은 지우고 방장 지우기 표시 줄은 남긴다');
-    // 300줄 상한 — 표시 줄 하나 + 305줄. 경계 줄(k0004 · 지움)과 남길 첫 줄(k0005)이 같은 ts
-    const big = [{ key: 'c', v: { ts: 0, sys: 'clr' } }].concat(Array.from({ length: 305 }, (_, i) => ({ key: 'k' + String(i).padStart(4, '0'), v: { ts: 100 + (i === 4 ? 5 : i) } })));
-    updates.length = 0;
-    const t = await X.trimLog(mkDb(() => big), 'rooms/R/chatLog');
-    const del = updates.length ? Object.keys(updates[0].u) : [];
-    chk(t === 5 && del.length === 5 && !del.includes('c') && del.every(k => k < 'k0005'),
-      '★ 기록마다 최근 ' + X.CHAT_KEEP_MAX + '줄을 넘는 옛 줄을 지운다 — 표시 줄은 남기고, 같은 ts 경계에서 남길 줄은 안 지운다');
-    updates.length = 0;
-    const t2 = await X.trimLog(mkDb(() => big.slice(0, 300)), 'rooms/R/chatLog');
-    chk(t2 === 0 && updates.length === 0, '  ' + X.CHAT_KEEP_MAX + '줄 이하면 아무것도 안 지운다');
-    updates.length = 0;
-    const sum = await X.runChatExpire(fakeDb, 10 + X.CHAT_SERVER_KEEP_MS, async (p) => (p === 'rooms' ? { R: true } : p === 'rooms/R' ? { chatLog: true, _chatTab: true } : { s1: true }), { trim: true });
-    chk(sum.rooms === 1 && sum.logs === 2 && sum.failed === 0, '방마다 #일반 · 채널 기록을 본다(shallow 로 키만)');
-    chk(!reads.some(p => /_meta|roomDir/.test(p)), '★ 종류별 칸이 없으면 방 종류를 안 읽는다(설정이 비면 예전과 같은 다운로드)');
-
-    // 방 종류별 보관 일수 — 범위 밖 값 · 0 · 소수는 버린다
-    const D = 24 * 3600 * 1000;
-    const pol = X.keepPolicy({ default: 2, secret: 1, workingroom: 0, togetherroom: 31, couple: 1.5 });
-    chk(pol.defMs === 2 * D && JSON.stringify(pol.byKind) === JSON.stringify({ secret: D }), 'keepPolicy — default · 종류별 · 범위(1~30 정수) 밖은 없는 것으로');
-    chk(X.keepPolicy(null).defMs === X.CHAT_SERVER_KEEP_MS, '설정이 없으면 3일');
-
-    // 시크릿룸 1일 · 워킹룸(방 서버 방) 기본 3일 · 종류 모르는 방 기본 — 1.5일 된 줄
-    const now = 100 * D;
-    const old15 = [{ key: 'm', v: { ts: now - 1.5 * D } }];
-    const kdb = mkDb(() => old15, (p) => ({ 'config/chatKeepDays': { secret: 1, workingroom: 3 }, 'roomDir/W/meta/channel': 'workingroom' })[p]);
-    updates.length = 0; reads.length = 0;
-    const ks = await X.runChatExpire(kdb, now, async (p) => (p === 'rooms' ? { 'SCRT-AB12': true, W: true, Z: true } : { chatLog: true }), { trim: false });
-    const hit = updates.map(u => u.p).sort();
-    chk(JSON.stringify(hit) === '["rooms/SCRT-AB12/chatLog"]', '★ 시크릿룸만 1일 — 방 서버 워킹룸(roomDir) · 종류 모르는 방은 3일이라 1.5일 된 줄을 남긴다');
-    chk(!reads.includes('rooms/SCRT-AB12/_meta/channel') && reads.includes('rooms/W/_meta/channel') && reads.includes('roomDir/W/meta/channel'),
-      '종류 — 시크릿룸은 코드로 · 나머지는 rooms/_meta 다음 roomDir/meta 한 칸씩');
-    chk(ks.trimmed === 0 && ks.trim === false, '300줄 정리는 trim 일 때만(매시간 실행은 지우기만)');
-    const H = 3600 * 1000, base = Date.UTC(2026, 9, 14);
-    const trimAt = async (ms) => (await X.runChatExpire(mkDb(() => []), ms, async () => null)).trim;
-    chk(await trimAt(base + (4 - 9 + 24) % 24 * H + 30 * 60000) === true && await trimAt(base + 30 * 60000) === false, '기본 trim — 서울 04시 실행만 true');
-    return sum;
-  }).then(() => {
-    chk(/exports\.chatExpire = onSchedule\(\{ schedule: '30 \* \* \* \*', timeZone: 'Asia\/Seoul'/.test(FX) && /require\('\.\/chat-expire'\)\.runChatExpire/.test(FX), '매시간 30분 예약 함수(functions/index.js)');
-    const KD = JSON.parse(RULES_SRC).rules.config.chatKeepDays;
-    chk(KD && KD['.read'] === true && /admins/.test(KD['.write']) && /\^\[a-z\]\{1,20\}\$/.test(KD.$kind['.validate']) && /<= 30/.test(KD.$kind['.validate']) && />= 1/.test(KD.$kind['.validate']) && X.KEEP_DAYS_MIN === 1 && X.KEEP_DAYS_MAX === 30,
-      '★ 규칙 config/chatKeepDays — 관리자만 쓰기 · 종류 이름 열어 둠(영소문자) · 1~30 이 함수와 같다');
-    chk(/3일/.test(PRIV) && /이 PC|이용자 PC/.test(PRIV) && /대화 기록/.test(PRIV), '처리방침 — 서버 3일 · PC 저장 · 지우는 법');
-    say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 대화는 서버 3일 · 이 PC 에 채널마다 최근 300줄 남고, 지울 때만 지운다'));
-    process.exit(fail ? 1 : 0);
-  });
+  say('§4 처리방침 · 보관 값');
+  chk(M.CHAT_SERVER_KEEP_MS === 3 * 24 * 3600 * 1000 && M.CHAT_KEEP_MAX === 300, '앱 보관 값 — 서버 3일 · 이 PC 채널마다 300줄');
+  chk(/3일/.test(PRIV) && /이 PC|이용자 PC/.test(PRIV) && /대화 기록/.test(PRIV), '처리방침 — 서버 3일 · PC 저장 · 지우는 법');
+  say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 대화는 서버 3일 · 이 PC 에 채널마다 최근 300줄 남고, 지울 때만 지운다'));
+  process.exit(fail ? 1 : 0);
 }).catch(e => { say('  ✗ 검사가 던졌다: ' + (e && e.stack || e)); process.exit(1); });

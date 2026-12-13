@@ -20,10 +20,11 @@ const curSlot = deps.curSlot;   // 읽는 함수
 const decryptCode = deps.decryptCode;
 const encryptCode = deps.encryptCode;
 const focusLevelMod = deps.focusLevelMod;   // 읽는 함수
+const lockedToast = deps.lockedToast;   // 🔒 잠긴 안내 한 벌(room/interaction-desk.js) — 해금 레벨을 모르면 «해금 정보를 받는 중»
 const gachaMod = deps.gachaMod;   // 읽는 함수
 const isAdmin = deps.isAdmin;   // 읽는 함수
 const isPremium = deps.isPremium;   // 읽는 함수
-const premiumKnown = deps.premiumKnown;   // 읽는 함수 — 서버가 프리미엄을 확인해 준 적이 있나(account-state.js)
+const premiumBlocked = deps.premiumBlocked;   // 프리미엄이 아니라 못 열 때 — 모르면 «라이선스 확인 중» 을 알리고 'unknown'(account-state.js)
 const layoutSeats = deps.layoutSeats;
 const loadCharGLB = deps.loadCharGLB;
 const overheadMod = deps.overheadMod;
@@ -65,7 +66,7 @@ document.getElementById('codeCancel').onclick=()=>document.getElementById('codeO
 async function importCloneCode(v, p, forceSlot){
   /* 서버가 프리미엄을 확인해 주기 전(모름)에는 불러오지 않는다 — 아래에서 «프리미엄 아님» 으로 읽으면 파츠를 지우고 저장해 되돌릴 수 없다.
      코드 불러오기는 사용자가 누를 때만 도는 길이라(커미션 불러오기 commission-import.js 도 여기로 온다) 안내만 하고 일찍 끝낸다. */
-  if(!premiumKnown()){ toast('라이선스 확인 중이에요 — 잠시 뒤 다시 눌러 주세요'); return false; }
+  if(!isPremium() && premiumBlocked() === 'unknown') return false;   // 모르면 «라이선스 확인 중»(글은 account-state.js 한 곳) · 확인된 «아님» 이면 아래 파츠 걸러 내기로
   if(!(window.crypto&&crypto.subtle)){toast('이 환경에선 암호화를 쓸 수 없어요 (로컬/앱에서 열어주세요)');return false;}
   /* 🔬 진단 — **이 한 줄이 제보를 못 풀게 하고 있었다.**
      decryptCode() 는 (1) 형식 판별 (2) base64 (3) AES 복호 (4) JSON (5) 얼굴 이미지 로드
@@ -84,9 +85,9 @@ async function importCloneCode(v, p, forceSlot){
                  '· 코드길이=' + v.length, '· 머리=' + v.slice(0, 12),
                  '· 채워진 슬롯=' + slots.filter(Boolean).length + '/' + CHAR_SLOT_MAX,
                  _codeErr);
-    if(_m === 'format') toast('복제 코드 형식이 아니에요 — 파일을 다시 확인해 주세요');
+    if(_m === 'format') toast('복제 코드 형식이 아니에요. 파일을 다시 확인해 주세요');
     else if(_m === 'type') toast('캐릭터 복제 코드가 아니에요 (책상·아이템 코드일 수 있어요)');
-    else if(/이미지/.test(_m)) toast('코드는 열렸는데 얼굴 그림을 못 읽었어요 — 콘솔의 [복제코드] 줄을 알려주세요');
+    else if(/이미지/.test(_m)) toast('코드는 열렸는데 얼굴 그림을 못 읽었어요. 콘솔의 [복제코드] 줄을 알려주세요');
     else toast('암호가 틀렸거나 코드가 손상됐어요');
     return false;
   }
@@ -96,16 +97,20 @@ async function importCloneCode(v, p, forceSlot){
     // ★ animal.js는 IIFE로 감싸져 있어 UNLOCK_LEVEL·myLevel 등이 이 파일에서는 보이지 않는다.
     //   그래서 animal.js가 window에 노출한 판정 창구를 쓰고, 없을 때만 같은 기준으로 직접 계산한다.
     //   (typeof 가드만 두면 전부 'undefined'로 떨어져 레벨 0으로 판정 → 모두가 못 불러오게 된다)
-    const _ulv = window._animalUnlockLevel || 50;
-    const _lv  = (typeof focusLevelMod().getFocusLevel==='function') ? focusLevelMod().getFocusLevel() : 0;
+    const _ulv = window._animalUnlockLevel;   // 서버 해금 표를 받기 전엔 null(모름) — 50 으로 치지 않는다
+    const _lv  = focusLevelMod().getFocusLevel();   // 못 받았으면 null(모름 — B-1128-2)
     let _ok;
     if(typeof window._animalUnlocked === 'function') _ok = window._animalUnlocked();
+    else if(_lv == null || _ulv == null) _ok = isAdmin();   // 둘 중 하나라도 모르면 레벨로는 열지 않는다
     else _ok = (_lv >= _ulv) || isAdmin();   // animal.js 가 없으면 숨김 해금 기록(계정 칸 — animal.js 가 든다)을 알 수 없다 — 레벨 · 관리자만
-    if(!_ok){ toast('🔒 동물 캐릭터는 Lv.'+_ulv+' 달성 후 불러올 수 있어요 (현재 Lv.'+_lv+')'); return false; }
+    const _shown = focusLevelMod().shownFocusLevel();   // 못 받았으면 null — 현재 레벨을 적지 않는다
+    if(!_ok && _lv == null){ focusLevelMod().tellLevelUnknown(); return false; }   // 레벨을 모른다 — «Lv.N 필요» 가 아니다(B-1128-2)
+    if(!_ok && _ulv == null){ toast(lockedToast(null)); return false; }   // 해금 레벨을 아직 모른다 — 레벨 글자를 지어내지 않는다
+    if(!_ok){ toast('🔒 동물 캐릭터는 Lv.'+_ulv+' 달성 후 불러올 수 있어요' + (_shown != null ? ' (현재 Lv.'+_shown+')' : '')); return false; }
   }
   // ★ 런처7: 라이선스 미발급자가 파츠 포함 캐릭터를 복제 받으면 파츠는 제거하고 저장 (파츠는 라이선스 전용).
   //   원본 파일에는 그대로 두고, 이 유저가 저장하는 슬롯에만 반영.
-  /* 🎰 단, **가챠 파츠는 남긴다** — 보관함/가챠는 라이선스 없이도 쓸 수 있게 열렸으므로(toggleGachaInv),
+  /* 🎰 단, **가챠 파츠는 남긴다** — 도감(꾸미기 창 «도감» 탭)과 가챠는 라이선스 없이도 쓸 수 있게 열렸으므로,
        여기서 통째로 지우면 자기가 뽑아서 쓰던 파츠가 코드 한 번 불러왔다고 사라진다.
      ⚠️ savedParts 조회 실패(카탈로그 동기화 직전)는 '남긴다'로 떨어뜨린다 — toggleEquip 의 [안 함]
        분기와 같은 원칙. 못 지운 건 유저가 다시 벗으면 되지만, 지워버린 건 되돌릴 방법이 없다. */
@@ -157,7 +162,7 @@ document.getElementById('codeFileInput').addEventListener('change', e=>{
        DCC1. 로 시작하지 않으면 암호 문제가 아니라 **파일 문제**다. */
     console.log('[복제코드] 파일 읽음 — 이름='+f.name+' 크기='+f.size+
                 ' 글자수='+_txt.length+' 머리='+_txt.slice(0,12));
-    if(!/^DCC1\./.test(_txt)) toast('파일을 불러왔지만 복제 코드 형식이 아니에요 — 파일이 맞는지 확인해 주세요');
+    if(!/^DCC1\./.test(_txt)) toast('파일을 불러왔지만 복제 코드 형식이 아니에요. 파일이 맞는지 확인해 주세요');
     else toast('파일을 불러왔어요');
   };
   reader.onerror=()=>toast('파일을 읽지 못했어요');
@@ -181,7 +186,7 @@ document.getElementById('exportSave').onclick=()=>{
   const blob=new Blob([v],{type:'text/plain'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='복제코드.txt';
   document.body.appendChild(a); a.click(); a.remove();
-  toast('파일로 저장했어요 — 채팅보다 파일 전달을 추천해요');
+  toast('파일로 저장했어요. 채팅보다 파일 전달을 추천해요');
 };
 document.getElementById('exportCancel').onclick=()=>document.getElementById('exportOverlay').classList.remove('on');
 

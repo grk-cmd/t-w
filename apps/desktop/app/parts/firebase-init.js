@@ -10,7 +10,7 @@
   import { getDatabase, ref as _dbRef, get as _sdkGet, forceWebSockets } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";   // 남은 DB 읽기는 점검 칸(config/maintenance) 하나
   // Storage: 큰 base64 데이터(GLB 등)를 Realtime Database에서 빼내 스토리지에 두고 URL만 저장 (Firebase 사용량 절감)
   import {
-    getStorage, ref as _stRef, uploadString, getDownloadURL, deleteObject
+    getStorage, ref as _stRef, uploadString, uploadBytesResumable, getDownloadURL, deleteObject
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
   /* 🔑 Auth — 구글 계정으로 신원을 서버가 보증하게 만든다.
      ★ 왜 필요한가 — 이 앱의 신원은 지금까지 localStorage 의 `tw.myUserId` 한 줄뿐이었다.
@@ -24,8 +24,8 @@
        (identitytoolkit / securetoken 이 그 아래다). 토큰 교환은 main.js(Node)가 하므로
        렌더러 CSP 와 무관하다. script-src 도 gstatic 이 이미 있다. */
   import {
-    getAuth, signInWithCredential, GoogleAuthProvider, signInWithEmailAndPassword,
-    linkWithCredential, reauthenticateWithCredential, EmailAuthProvider,
+    getAuth, signInWithCredential, GoogleAuthProvider, signInWithEmailAndPassword, getAdditionalUserInfo, deleteUser,
+    reauthenticateWithCredential, EmailAuthProvider,
     signOut as fbSignOut, setPersistence, browserLocalPersistence, onAuthStateChanged
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
   import { firebaseConfig } from "./firebase-config.js";
@@ -132,6 +132,16 @@
     try{ return await getDownloadURL(sref(storage, path)); }catch(_){ return null; }
   }
 
+  /* 🗂 내 Storage 폴더 — 서버가 GET /v2/me 로 준 storageFolder. 주인은 로그인 세션(app.js 가 bindStorageFolder 로 읽는 함수를 잇는다).
+     모르면 null — 사용자 코드로 대신하지 않고 올리기를 실패로 끝낸다(주소에 남의 계정 코드가 드러나지 않게). */
+  let _storageFolderOf = () => null;
+  function _storageFolder(){ return _storageFolderOf() || null; }   // 읽는 곳 한 곳 — 올리기(_myFolder) · firebaseAPI.storageFolder 가 부른다
+  function _myFolder(){
+    const f = _storageFolder();
+    if(!f) console.warn('[storage] 저장 폴더(storageFolder)를 아직 몰라 올리지 않아요');
+    return f || null;
+  }
+
   async function _uploadDataUrlIfNeeded(path, dataUrl){
     if(!dataUrl || typeof dataUrl !== 'string') return dataUrl;
     if(!dataUrl.startsWith('data:')) return dataUrl;   // 이미 URL이거나 빈 값
@@ -155,11 +165,17 @@
        key 는 app.js 가 '종류_내용해시' 로 만든다 — 같은 파일은 같은 경로라 두 번 올라가지 않고,
        다른 파일은 다른 경로라 서로 덮지 않는다(roomface_* 와 같은 규칙).
        ⚠️ 카탈로그 GLB(_uploadGlbIfNeeded)와 경로를 나눈다 — 그쪽은 관리자 카탈로그, 이쪽은 개인 파일. */
-    async uploadSlotGlb(userId, key, b64){
+    /* 내 Storage 폴더를 읽는 함수를 잇는다 — app.js 가 한 번(로그인 세션의 me.storageFolder · 모르면 null) */
+    bindStorageFolder(fn){ _storageFolderOf = fn; },
+    /* 지금 내 Storage 폴더 | null(모름) — shared/own-image.js 가 deps folder 로 읽는다 */
+    storageFolder(){ return _storageFolder(); },
+    async uploadSlotGlb(key, b64){
       if(!b64 || typeof b64 !== 'string') return { ok:false, reason:'GLB 가 아니에요' };
+      const folder = _myFolder();
+      if(!folder) return { ok:false, reason:'업로드에 실패했어요' };
       const safeKey = String(key||'glb').replace(/[^a-zA-Z0-9_.-]/g, '');
       try{
-        const path = `users/${userId}/slotglb_${safeKey}.glb`;
+        const path = `users/${folder}/slotglb_${safeKey}.glb`;
         const have = await _existingUrlIfHashed(path);
         if(have) return { ok:true, url: have };
         const storageRef = sref(storage, path);
@@ -173,20 +189,24 @@
     // 🏊 방 입장용 얼굴/눈감기 PNG를 Storage에 올리고 URL 반환 — 방 payload 다이어트(가) 단계.
     //   예전엔 512 PNG dataURL이 rooms/{code}/{member}/def에 통째로 들어가 모든 참여자가 매번 내려받았음.
     //   Storage는 캐시 헤더(1년)가 붙어 있어 같은 얼굴은 두 번째부터 다운로드가 발생하지 않음.
-    async uploadRoomFace(userId, key, dataUrl){
+    async uploadRoomFace(key, dataUrl){
       if(!dataUrl || !dataUrl.startsWith('data:')) return { ok:false };
+      const folder = _myFolder();
+      if(!folder) return { ok:false };
       const safeKey = String(key||'face').replace(/[^a-zA-Z0-9_-]/g, '');
-      const path = `users/${userId}/roomface_${safeKey}.png`;
+      const path = `users/${folder}/roomface_${safeKey}.png`;
       const have = await _existingUrlIfHashed(path);
       if(have) return { ok:true, url: have };
       const url = await _uploadDataUrlIfNeeded(path, dataUrl);
       if(!url || url.startsWith('data:')) return { ok:false };
       return { ok:true, url };
     },
-    async uploadUserImage(userId, slot, dataUrl){
+    async uploadUserImage(slot, dataUrl){
       if(!dataUrl || !dataUrl.startsWith('data:')) return { ok:false, reason:'이미지가 아니에요' };
+      const folder = _myFolder();
+      if(!folder) return { ok:false, reason:'업로드에 실패했어요' };
       const safeSlot = String(slot||'img').replace(/[^a-zA-Z0-9_-]/g, '');
-      const url = await _uploadDataUrlIfNeeded(`users/${userId}/design_${safeSlot}.jpg`, dataUrl);
+      const url = await _uploadDataUrlIfNeeded(`users/${folder}/design_${safeSlot}.jpg`, dataUrl);
       if(url && url.startsWith('data:')) return { ok:false, reason:'업로드에 실패했어요' };   // 업로드 실패 시 원본이 돌아옴
       return { ok:true, url };
     },
@@ -194,13 +214,15 @@
     /* 📚 마이홈 북마크 책장은 서버 경로(myhome/bookshelf-store.js · myhome-api.js)로 옮겼다 — Firebase 책장 메서드는 없다. */
 
     /* ===== 🫧 자리비움 그림 (2026-09-23 · handoff-2026-09-21-features §2 · 시안 A 확정) =====
-       Storage `away/{uid}/away_{ts}.webp`(규칙: 300KB 미만 · 삭제 허용) → URL 은 서버로(PUT /v2/me/away-image — away-pic.js).
+       Storage `away/{내 Storage 폴더}/away_{ts}.webp`(규칙: 300KB 미만 · 삭제 허용) → URL 은 서버로(PUT /v2/me/away-image — away-pic.js).
        ★ 파일 이름에 시각을 넣는다 — STORAGE_CACHE(1년) 라 같은 이름으로 덮으면 남들이 옛 그림을 계속 본다.
        ★ dataURL 폴백이 없다 — 올리지 못하면 실패로 끝낸다(RTDB 로 새지 않게 · _uploadDataUrlIfNeeded 를 안 쓴다). */
-    async uploadAwayImg(userId, dataUrl){
-      if(!userId || !dataUrl || !String(dataUrl).startsWith('data:image/')) return { ok:false, reason:'이미지가 아니에요' };
+    async uploadAwayImg(dataUrl){
+      if(!dataUrl || !String(dataUrl).startsWith('data:image/')) return { ok:false, reason:'이미지가 아니에요' };
+      const folder = _myFolder();
+      if(!folder) return { ok:false, reason:'업로드에 실패했어요' };
       try{
-        const r = sref(storage, `away/${userId}/away_${Date.now()}.webp`);
+        const r = sref(storage, `away/${folder}/away_${Date.now()}.webp`);
         await uploadString(r, dataUrl, 'data_url', { cacheControl: STORAGE_CACHE, contentType: 'image/webp' });
         return { ok:true, url: await getDownloadURL(r) };
       }catch(e){ console.warn('[away] 업로드 실패', e); return { ok:false, reason:'업로드에 실패했어요' }; }
@@ -233,9 +255,18 @@
       store: createIdbChatStore(typeof indexedDB !== 'undefined' ? indexedDB : null, (firebaseConfig && firebaseConfig.databaseURL) || ''),
       subscribeSince: (room, tab, since, onMsg, onReady, onFail) => window.TwChatRt.store.subscribeSince(room, tab, since, onMsg, onReady, onFail),
       clearLog: (room, tab) => window.TwChatRt.store.clear(room, tab) }),
-    /* 😊 내 이모티콘 그림 올리기 — 서버가 받는 자리 users/{내 코드}/emojis/{칸}.png|gif 에만. 칸 저장 · 지우기는 API(chat-rt.js). 반환: 내려받기 주소 */
-    async uploadEmojiImage(userCode, slot, dataUrl, isGif){
-      const storageRef = sref(storage, `users/${userCode}/emojis/${slot | 0}.${isGif ? 'gif' : 'png'}`);
+    /* 🖼 내 그림 바이트를 그 경로에 올리고 다운로드 주소 — 경로 · 이름 · 시간 상한은 shared/own-image.js 가 정한다(users/{내 Storage 폴더}/…).
+       → { done: Promise<주소>, cancel() }. 끊을 수 있게 resumable 로 올린다 — 공용 maxUploadRetryTime 은 방 얼굴 · GLB 도 쓰므로 바꾸지 않는다 */
+    putOwnFile(path, bytes, contentType){
+      const r = sref(storage, path);
+      const task = uploadBytesResumable(r, bytes, { cacheControl: STORAGE_CACHE, contentType });
+      return { done: task.then(() => getDownloadURL(r)), cancel: () => task.cancel() };
+    },
+    /* 😊 내 이모티콘 그림 올리기 — 서버가 받는 자리 users/{내 Storage 폴더}/emojis/{칸}.png|gif 에만. 칸 저장 · 지우기는 API(chat-rt.js). 반환: 내려받기 주소 · 폴더를 모르면 던진다 */
+    async uploadEmojiImage(slot, dataUrl, isGif){
+      const folder = _myFolder();
+      if(!folder) throw new Error('저장 폴더를 아직 몰라 올리지 않았어요');
+      const storageRef = sref(storage, `users/${folder}/emojis/${slot | 0}.${isGif ? 'gif' : 'png'}`);
       await uploadString(storageRef, dataUrl, 'data_url', { cacheControl: STORAGE_CACHE, contentType: isGif ? 'image/gif' : 'image/png' });
       return getDownloadURL(storageRef);
     },
@@ -253,17 +284,19 @@
     /* 지금 로그인 → { uid, anonymous } | null — login-flow.js 의 판정 재료 */
     authUser(){ const u = auth && auth.currentUser; return u ? { uid: u.uid, anonymous: !!u.isAnonymous } : null; },
 
-    /* 구글 ID 토큰으로 로그인 → { ok, uid, email } | { ok:false, reason } */
+    /* 구글 ID 토큰으로 로그인 → { ok, uid, fresh, email } | { ok:false, reason } — fresh = 이 로그인으로 Auth 사용자가 새로 생김 */
     async authSignInWithGoogle(idToken){
       if(!auth) return { ok:false, reason:'로그인 기능을 쓸 수 없어요 (초기화 실패)' };
       if(!idToken) return { ok:false, reason:'구글 토큰이 없어요' };
       try{
         const cred = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
-        return { ok:true, uid: cred.user.uid, email: cred.user.email || null };
+        let fresh = false;
+        try{ const info = getAdditionalUserInfo(cred); fresh = !!(info && info.isNewUser); }catch(_){}
+        return { ok:true, uid: cred.user.uid, fresh, email: cred.user.email || null };
       }catch(e){
         const c = String((e && e.code) || e || '');
         if(c.includes('operation-not-allowed')) return { ok:false, reason:'Firebase 콘솔에서 [Google] 로그인을 켜주세요' };
-        if(c.includes('network')) return { ok:false, reason:'네트워크 오류 — 연결을 확인해주세요' };
+        if(c.includes('network')) return { ok:false, reason:'네트워크 오류: 연결을 확인해주세요' };
         return { ok:false, reason:'구글 계정 확인에 실패했어요 (' + (c || '알 수 없음') + ')' };
       }
     },
@@ -279,30 +312,27 @@
       }catch(e){
         const k = String((e && e.code) || e || '');
         if(k.includes('operation-not-allowed')) return { ok:false, reason:'Firebase 콘솔에서 [이메일/비밀번호] 로그인을 켜주세요' };
-        if(k.includes('too-many-requests')) return { ok:false, reason:'시도가 너무 많았어요 — 잠시 뒤 다시 해 주세요' };
-        if(k.includes('network')) return { ok:false, reason:'네트워크 오류 — 연결을 확인해주세요' };
+        if(k.includes('too-many-requests')) return { ok:false, reason:'시도가 너무 많았어요. 잠시 뒤 다시 해 주세요' };
+        if(k.includes('network')) return { ok:false, reason:'네트워크 오류: 연결을 확인해주세요' };
         if(k.includes('invalid-credential') || k.includes('wrong-password') || k.includes('user-not-found') || k.includes('invalid-email') || k.includes('invalid-login'))
           return { ok:false, reason:'친구 코드나 비밀번호가 맞지 않아요' };
         return { ok:false, reason:'로그인에 실패했어요 (' + (k || '알 수 없음') + ')' };
       }
     },
-    /* 🔗 지금 로그인(비밀번호로 가입)에 구글을 **붙인다** — 같은 authUid 그대로. 그 구글이 이미 다른 계정 것이면 거절(자동 병합 없음).
-       TODO: 서버 경로가 없다(지도 6장 ⑧) — 생기면 서버 경로로 옮긴다. */
-    async authLinkGoogle(idToken){
-      if(!auth || !auth.currentUser) return { ok:false, reason:'로그인 상태가 아니에요 — 다시 시도해 주세요' };
-      try{
-        const cred = await linkWithCredential(auth.currentUser, GoogleAuthProvider.credential(idToken));
-        const g = (cred.user.providerData || []).find(p => p && p.providerId === 'google.com');
-        return { ok:true, email: (g && g.email) || null };
-      }catch(e){
-        const k = String((e && e.code) || e || '');
-        if(k.includes('credential-already-in-use') || k.includes('email-already-in-use')) return { ok:false, reason:'이 구글 계정은 이미 다른 계정에 쓰이고 있어요' };
-        if(k.includes('provider-already-linked')) return { ok:true, already:true, email:null };
-        if(k.includes('network')) return { ok:false, reason:'네트워크 오류 — 연결을 확인해주세요' };
-        return { ok:false, reason:'구글을 연결하지 못했어요 (' + (k || '알 수 없음') + ')' };
-      }
+    /* 🔄 서버가 로그인 수단을 바꾼 뒤(구글 붙이기 · 바꾸기 — /v2/me/google) 이 세션의 providerData 를 새로 받는다 — 계정 탭이 다시 그린다.
+       붙이기 · 바꾸기는 서버가 한다(앱이 Firebase 에 직접 붙이면 서버가 «남의 계정 구글» 을 가르지 못한다). → { ok } | { ok:false, reason } */
+    async authReload(){
+      if(!auth || !auth.currentUser) return { ok:false, reason:'로그인 상태가 아니에요. 다시 시도해 주세요' };
+      try{ await auth.currentUser.reload(); return { ok:true }; }
+      catch(_){ return { ok:false, reason:'로그인 정보를 새로 받지 못했어요. 앱을 다시 시작하면 보여요' }; }
     },
     async authSignOut(){ if(auth){ try{ await fbSignOut(auth); }catch(_){} } },
+    /* 방금 만든 구글 로그인(서버 계정 없음)의 Auth 사용자를 지운다 — 지금 로그인이 그 uid 일 때만. 지우면 로그인도 풀린다 → { ok } */
+    async authDeleteNewLogin(uid){
+      const cu = auth && auth.currentUser;
+      if(!cu || !uid || cu.uid !== uid) return { ok:false };
+      try{ await deleteUser(cu); return { ok:true }; }catch(_){ return { ok:false }; }
+    },
 
     /* 🔐 로그인 수단 — 계정 탭이 «구글 · 친구 코드+비밀번호» 를 보인다. authProviders() → null(세션 없음) | { authUid, anonymous, google, googleEmail, password, passwordEmail } */
     authProviders(){ return _providersOf(auth && auth.currentUser); },
@@ -310,7 +340,7 @@
        이메일은 이 세션이 가진 비밀번호 로그인의 것(authProviders().passwordEmail — 친구 코드 로그인이 만드는 모양과 같다).
        → { ok:true } | { ok:false, wrong:true }(비밀번호가 다름 — 창에서 다시 입력) | { ok:false, reason } */
     async authReauthPassword(password){
-      if(!auth || !auth.currentUser) return { ok:false, reason:'로그인이 풀려 있어요 — 앱을 다시 시작해 주세요' };
+      if(!auth || !auth.currentUser) return { ok:false, reason:'로그인이 풀려 있어요. 앱을 다시 시작해 주세요' };
       const pv = _providersOf(auth.currentUser);
       if(!pv || !pv.passwordEmail || !password) return { ok:false, reason:'비밀번호로 확인할 수 없는 계정이에요' };
       try{
@@ -319,22 +349,22 @@
       }catch(e){
         const k = String((e && e.code) || e || '');
         if(k.includes('wrong-password') || k.includes('invalid-credential') || k.includes('invalid-login')) return { ok:false, wrong:true };
-        if(k.includes('too-many-requests')) return { ok:false, reason:'시도가 너무 많았어요 — 잠시 뒤 다시 해 주세요' };
-        if(k.includes('network')) return { ok:false, reason:'네트워크 오류 — 연결을 확인해주세요' };
+        if(k.includes('too-many-requests')) return { ok:false, reason:'시도가 너무 많았어요. 잠시 뒤 다시 해 주세요' };
+        if(k.includes('network')) return { ok:false, reason:'네트워크 오류: 연결을 확인해주세요' };
         return { ok:false, reason:'비밀번호 확인에 실패했어요 (' + (k || '알 수 없음') + ')' };
       }
     },
     /* 구글로 다시 확인(5분 안 로그인이 필요한 일 — 비밀번호 붙이기 · 바꾸기 · 탈퇴) — 지금 세션을 **바꾸지 않고** 최근 로그인만 새로 한다.
        다른 구글을 고르면 user-mismatch */
     async authReauthGoogle(idToken){
-      if(!auth || !auth.currentUser) return { ok:false, reason:'로그인이 풀려 있어요 — 앱을 다시 시작해 주세요' };
+      if(!auth || !auth.currentUser) return { ok:false, reason:'로그인이 풀려 있어요. 앱을 다시 시작해 주세요' };
       try{
         await reauthenticateWithCredential(auth.currentUser, GoogleAuthProvider.credential(idToken));
         return { ok:true };
       }catch(e){
         const k = String((e && e.code) || e || '');
         if(k.includes('user-mismatch')) return { ok:false, reason:'이 계정에 연결된 구글 계정으로 골라 주세요' };
-        if(k.includes('network')) return { ok:false, reason:'네트워크 오류 — 연결을 확인해주세요' };
+        if(k.includes('network')) return { ok:false, reason:'네트워크 오류: 연결을 확인해주세요' };
         return { ok:false, reason:'구글 확인에 실패했어요 (' + (k || '알 수 없음') + ')' };
       }
     },

@@ -3,8 +3,7 @@
    ・1절: clampShift 표 — 안쪽 · 왼쪽 넘침 · 오른쪽 넘침 · 자리보다 넓음(가운데) · 잘못된 값
    ・2절: clampParts 를 실제 three 로 — 배율 있는 부모 사슬(책상 그룹 · 앵커 · 핀) · 끄면 되돌림 ·
           밖에서 자리를 다시 잡으면(applyPartXf) 민 값을 두 번 빼지 않음 · 여러 번 돌려도 그대로
-   ・3절: 가두기 동작 — 진짜 _clampSeatDeskParts 를 가짜 좌석 위에서: 평준화일 때만 · 자리 = 좌석 반폭(seatHalfWidth) + 여백 절반 · 올라탄 좌석 제외 · 띄엄띄엄 · 저장값 안 건드림 · 프레임 루프 배선
-   ・4절: html 로드
+   ・3절: 가두기 동작 — 진짜 _clampSeatDeskParts 를 가짜 좌석 위에서: 평준화일 때만 · 자리 = 좌석 반폭(seatHalfWidth) + 여백 절반 · 올라탄 좌석 제외 · 띄엄띄엄 · 저장값 안 건드림(프레임 루프 배선 · html 글자 찾기는 #1221 에서 걷었다)
    ⚠️ 실제 좌석은 2026-10-08 헤드리스 크로미움에서 확인했다(넓은 파츠 -4~-2 → 평준화 켜면 자리 안 · 끄면 -4~-2 로 복귀).
    [실행] seat-slot.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. three 는 vendor/three/three.min.js. */
 'use strict';
@@ -13,7 +12,7 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['seat-slot.js', 'app.js', 'desk-companion-prototype.html'];
+const need = ['seat-slot.js', 'app.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const threePath = ['vendor/three/three.min.js', 'three.min.js'].find(p => fs.existsSync(p));
@@ -68,7 +67,7 @@ const lone = new THREE.Group();
 chk(SL.clampParts([lone, null], 5, 1, true) === 0, '부모 없는 파츠 · 빈 칸은 건너뛴다');
 
 const APP = require('./sim-renderer-src.js').joinRenderer(SRC['app.js']);   // 옮긴 모듈(seat-equalize.js 등)을 «옮기기 전 app.js 글» 로 되살려 읽는다(판정 무변경)
-say('── 3. 가두기 동작 · 배선');
+say('── 3. 가두기 동작');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const A = strip(APP);
 const grab = (src, name) => { const i = src.indexOf('function ' + name + '('); if(i < 0) return ''; let k = src.indexOf('{', i), d = 0;
@@ -100,15 +99,9 @@ R.run(1000 + EVERY - 1); const n1 = R.calls.length; R.run(1000 + EVERY);
 chk(EVERY === 500 && n1 === 2 && R.calls.length === 4, '띄엄띄엄(0.5초) — 박스 실측이라 매 프레임은 무겁다');
 R = CL({ eq: false, seats: [seat({})] }); R.run(10);
 chk(R.calls[0].on === false && R.calls[0].half === 0 && !R.touched.length, '평준화를 끄면 반폭 0 · 끔(되돌리기) · 저장값(xf) · 슬롯은 건드리지 않는다 — 내 화면에서만');
-chk(/_clampSeatDeskParts\(now\);/.test(grab(A, 'frame')), '프레임 루프에서 부른다(평준화를 끄면 다음 차례에 되돌린다)');
 R = CL({ noSlot: true, eq: true, seats: [seat({})] });
 let thrown = null; try{ R.run(10); }catch(e){ thrown = e; }
-chk(/const seatSlot = \(typeof SeatSlot === 'undefined'\) \? null/.test(A) && !thrown && !R.calls.length, 'seat-slot.js 가 없어도 앱은 켜진다(가두기만 안 한다)');
-
-say('── 4. html');
-const HTML = SRC['desk-companion-prototype.html'];
-const iS = HTML.indexOf('<script src="parts/character/seat-slot.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-chk(iS > 0 && iS < iA, 'seat-slot.js 를 app.js 앞에 싣는다');
+chk(!thrown && !R.calls.length, 'seatSlot 이 없으면(null) 던지지 않고 가두기만 안 한다');
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

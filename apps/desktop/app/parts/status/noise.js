@@ -37,7 +37,7 @@ const findMySeat = deps.findMySeat;
 const seatState = deps.seatState;
 const hiddenSeatsMod = deps.hiddenSeatsMod;
 const Presence = deps.Presence;
-(function(){
+return (function(){
   'use strict';
 
   /* ── 상수 ───────────────────────────────────────────────────────────── */
@@ -104,7 +104,7 @@ const Presence = deps.Presence;
     if(nzOthers){
       list.forEach(s=>{
         if(!s || !s.remote || !s.remoteNoise) return;
-        try{ if(hiddenSeatsMod._seatHidden(s)) return; }catch(_){}
+        if(hiddenSeatsMod._seatHidden(s)) return;
         let f = false;
         try{ f = (seatState(s, now) === 'focus'); }catch(_){}
         inp.others.push({ kind:s.remoteNoise, focus:f });
@@ -285,6 +285,8 @@ const Presence = deps.Presence;
     _debug: ()=>({ kind:nzKind, vol:nzVol, others:nzOthers, fold:nzFold, ctx: ctx ? ctx.state : null,
                    layers: Object.fromEntries(Object.entries(layer).map(([k, L])=>[k, L.cur])) }),
   };
+  // 🔍 소리 진단 줄(bgm-diag.js)이 읽는다 — 오디오 장치(AudioContext) 상태 · 아직 안 만들었으면 null
+  return { audioState: ()=> ctx ? ctx.state : null };
 })();
 }
 

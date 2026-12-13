@@ -3,7 +3,7 @@
    줄 모양은 sim-frame-budget · sim-gpu-timer · sim-run-cost-diag 가 «옮기기 전 app.js 글» 로 본다. 여기서는 모듈 모양 · 연결 · 한 번 돌려 본 동작을 본다.
    ・1절: 만들 때 — 던지지 않는다 · 60초 타이머 하나 · 내놓는 이름(없음)
    ・2절: 돌려 보기 — 실행 화면이 아니어도 1분 몫(히트 맵 그림자 운행 포함)을 비운다 · 실행 화면이면 [비용] → [프레임] 두 줄 · 그 뒤에 [지도] 줄들(판정이 없던 분은 없음) · 다시 대입되는 값은 그때 값 · 프레임 상한 모듈이 없으면 아무것도 안 한다
-   ・3절: app.js 연결 — 1분 타이머가 app.js 에 안 남음 · deps 15줄 그대로 · 만드는 줄은 쓰는 값 선언 뒤 · html(app.js 앞)
+   ・(3절 걷음) app.js 연결 · html 싣는 순서 글자 대조 · smoke 가 html 차례대로 싣고 app.js 를 돌린다(TDZ 포함) · sim-global-names · sim-dep-cycles
    ・4절: mutation test
    [실행] 스테이징(node checks/run.js run-diag-minute) 또는 저장소 루트에서. */
 'use strict';
@@ -12,18 +12,10 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = ['app.js', 'app/parts/app.js'].map(read).find(Boolean), HTML = ['desk-companion-prototype.html', 'app/desk-companion-prototype.html'].map(read).find(Boolean);
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
 const MOD = ['run-diag-minute.js', 'parts/launcher/run-diag-minute.js', 'app/parts/launcher/run-diag-minute.js'].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — run-diag-minute.js'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
 const EXPORTS = [];
-const GLUE = ['  Presence: Presence,', '  _FB: _FB,', '  _bodyHidden: (...a)=>hiddenSeatsMod._bodyHidden(...a),', '  _frameBudget: _frameBudget,', '  _frameCap: (...a)=>_frameCap(...a),',
-  '  _frameJsStats: _frameJsStats,', '  _gpuTimer: _gpuTimer,', '  _renderQuality: ()=>_renderQuality,', '  _runLowered: ()=>_runLowered,', '  canvas: canvas,', '  hitShadow: hitShadow,', '  key: key,',
-  '  renderer: renderer,', '  runCost: runCost,', '  scene: scene,', '  seats: seats,'];
-const MAKE = 'const runDiagMinuteMod = TwRunDiagMinute.createRunDiagMinute({';
-const DECLS = ['const hitShadow = TwHitShadow.createHitShadow();', 'const _FB = ', 'const _frameBudget = ', 'const _gpuTimer = ', 'const _frameJsStats = ', 'const runCost = TwRunCostDiag.page;', 'const Presence = ', 'const hiddenSeatsMod = '];   // 값으로 넘기는 것 — 만드는 줄보다 먼저
 
 /* 가짜 환경에서 만들고 타이머를 손으로 한 번씩 돌린다. noFB = 프레임 상한 모듈 없음(_frameBudget null) */
 function build(src, opt){
@@ -65,7 +57,7 @@ function build(src, opt){
   return { out, timers, notes, took, seen, st, tick: () => timers[0] && timers[0].fn() };
 }
 
-function judgeAll(mod, app, html){
+function judgeAll(mod){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   let b = null, err = null;
@@ -73,7 +65,6 @@ function judgeAll(mod, app, html){
   t(!err && b && b.out && typeof b.out === 'object', '만들 때 던지지 않는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   t(b && b.timers.length === 1 && b.timers[0].ms === 60000, '만들 때 60초 타이머 하나' + (b ? ' — 받은 값: ' + b.timers.map(x => x.ms).join(',') : ''));
   t(b && b.out && EXPORTS.every(n => n in b.out) && Object.keys(b.out).length === EXPORTS.length, '내놓는 이름 ' + EXPORTS.length + '개');
-  t(/window\.TwRunDiagMinute = api;/.test(mod) && /module\.exports = api;/.test(mod), '전역 이름 TwRunDiagMinute(Tw 접두사)');
   /* 2절 — 돌려 보기 */
   let off = null, on = null, nofb = null, sh = null, mp = null;
   try{
@@ -90,42 +81,27 @@ function judgeAll(mod, app, html){
   t(on && / · gpu\/js\/42\/0$/.test(on.notes[1] || '') && sh && / · gpu\/js\/42\/7$/.test(sh.notes[1] || ''), '  그림자 수는 빛이 그림자를 만들 때만 센다(아니면 0)');
   t(on && on.seen.seats && on.seen.seats.length === 2 && on.seen.hidden === 1 && JSON.stringify(on.seen.room) === JSON.stringify(['ROOM', 2, false]), '  [비용] 줄 — 좌석 · 몸 숨김 판정 · 방 종류(코드 · 채널 · 서버 provider 여부)');
   t(nofb && nofb.notes.length === 0 && nofb.took.gpu === 0 && nofb.took.run === 0 && nofb.took.map === 0, '프레임 상한 모듈이 없으면(null) 아무것도 안 한다(옮기기 전과 같음)');
-  /* 3절 — 연결 */
-  const A = strip(app);
-  t(!/\},\s*60000\);/.test(A) && !/takeMinute\(/.test(A) && !/companion\.diagNote\(_FB\.diagLine/.test(A), 'app.js 에 1분 타이머 · takeMinute · [프레임] 줄이 안 남았다');
-  const mk = (app.match(/const runDiagMinuteMod = TwRunDiagMinute\.createRunDiagMinute\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  t(mk === GLUE.join('\n'), 'deps ' + GLUE.length + '개 — 그대로(함수 2 · 읽는 함수 2 · 값 12)');
-  const i = app.indexOf(MAKE), late = DECLS.filter(d => { const k = app.indexOf(d); return k < 0 || k > i; });
-  t(i > 0 && !late.length, '만드는 줄은 값으로 넘기는 선언 뒤(TDZ 없음)' + (late.length ? ' — ' + late.join(' · ') : ''));
-  const M = strip(mod);
-  t(!/hiddenSeatsMod/.test(M) && !/\bm\.q = _renderQuality;/.test(M) && !/m\.lowered = _runLowered;/.test(M), '모듈은 숨김 모듈을 직접 안 부르고 · 다시 대입되는 값은 이름() 으로 읽는다');
-  const iM = html.indexOf('<script src="parts/launcher/run-diag-minute.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — parts/launcher/run-diag-minute.js 를 app.js 보다 먼저 싣는다');
   return r;
 }
 
-const rows = judgeAll(MOD, SRC, HTML);
-rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === 4) say('── 2. 돌려 보기'); if(i === 11) say('── 3. app.js 연결'); chk(ok, msg); });
+const rows = judgeAll(MOD);
+rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === 3) say('── 2. 돌려 보기'); chk(ok, msg); });
 say('── 4. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
-  ['html 줄 빠짐', null, null, h => h.replace('<script src="parts/launcher/run-diag-minute.js"></script>', '')],
-  ['deps 하나 빠짐', null, a => a.replace('\n  key: key,\n', '\n'), null],
-  ['전역 이름 안 걺', m => m.replace('window.TwRunDiagMinute = api;', ''), null, null],
-  ['만들 때 던짐', m => m.replace('function createRunDiagMinute(deps){', 'function createRunDiagMinute(deps){ throw new Error("mutation");'), null, null],
-  ['실행 화면 확인을 비우기 앞으로', m => m.replace("    if(!document.body.classList.contains('runmode')) return;\n", '').replace('    const t = performance.now();\n', "    if(!document.body.classList.contains('runmode')) return;\n    const t = performance.now();\n"), null, null],
-  ['두 줄 차례 바뀜', m => { const a = m.match(/\n    companion\.diagNote\(TwRunCostDiag\.line[^\n]*/)[0], b = m.match(/\n    companion\.diagNote\(_FB\.diagLine[^\n]*/)[0]; return m.replace(a, '\u0000').replace(b, a).replace('\u0000', b); }, null, null],
-  ['읽는 함수를 값처럼 씀', m => m.replace('m.q = _renderQuality();', 'm.q = _renderQuality;'), null, null],
-  ['[지도] 줄을 안 적음', m => m.replace(/\n    for\(const l of TwHitShadow\.lines\(hitMapMin\)\) companion\.diagNote\(l\);[^\n]*/, ''), null, null],
-  ['지도 몫을 실행 화면일 때만 비움', m => m.replace('    const hitMapMin = hitShadow.take();\n', '').replace("    if(!(window.companion && companion.diagNote)) return;\n", "    if(!(window.companion && companion.diagNote)) return;\n    const hitMapMin = hitShadow.take();\n"), null, null],
-  ['그림자 조건 빠짐', m => m.replace('cost.casters = key.castShadow ? TwGpuTimer.countCasters(scene) : 0;', 'cost.casters = TwGpuTimer.countCasters(scene);'), null, null],
-  ['app.js 에 1분 타이머가 다시 생김', null, a => a + '\nsetInterval(()=>{}, 60000);', null],
-  ['만드는 줄이 값 선언보다 앞', null, a => { const i = a.indexOf('/* 🩺 1분 진단 줄'), j = a.indexOf('\n});', a.indexOf(MAKE)) + 4; const blk = a.slice(i, j); const rest = a.slice(0, i) + a.slice(j); const k = rest.indexOf('const _FB = '); return rest.slice(0, k) + blk + '\n' + rest.slice(k); }, null],
+  ['전역 이름 안 걺', m => m.replace('window.TwRunDiagMinute = api;', '')],
+  ['만들 때 던짐', m => m.replace('function createRunDiagMinute(deps){', 'function createRunDiagMinute(deps){ throw new Error("mutation");')],
+  ['실행 화면 확인을 비우기 앞으로', m => m.replace("    if(!document.body.classList.contains('runmode')) return;\n", '').replace('    const t = performance.now();\n', "    if(!document.body.classList.contains('runmode')) return;\n    const t = performance.now();\n")],
+  ['두 줄 차례 바뀜', m => { const a = m.match(/\n    companion\.diagNote\(TwRunCostDiag\.line[^\n]*/)[0], b = m.match(/\n    companion\.diagNote\(_FB\.diagLine[^\n]*/)[0]; return m.replace(a, '\u0000').replace(b, a).replace('\u0000', b); }],
+  ['읽는 함수를 값처럼 씀', m => m.replace('m.q = _renderQuality();', 'm.q = _renderQuality;')],
+  ['[지도] 줄을 안 적음', m => m.replace(/\n    for\(const l of TwHitShadow\.lines\(hitMapMin\)\) companion\.diagNote\(l\);[^\n]*/, '')],
+  ['지도 몫을 실행 화면일 때만 비움', m => m.replace('    const hitMapMin = hitShadow.take();\n', '').replace("    if(!(window.companion && companion.diagNote)) return;\n", "    if(!(window.companion && companion.diagNote)) return;\n    const hitMapMin = hitShadow.take();\n")],
+  ['그림자 조건 빠짐', m => m.replace('cost.casters = key.castShadow ? TwGpuTimer.countCasters(scene) : 0;', 'cost.casters = TwGpuTimer.countCasters(scene);')],
 ];
-for(const [name, fm, fa, fh] of breaks){
-  let m2 = MOD, a2 = SRC, h2 = HTML;
-  try{ m2 = fm ? fm(MOD) : MOD; a2 = fa ? fa(SRC) : SRC; h2 = fh ? fh(HTML) : HTML; }catch(_){}
-  const changed = m2 !== MOD || a2 !== SRC || h2 !== HTML;
-  let rows2; try{ rows2 = judgeAll(m2, a2, h2); }catch(_){ rows2 = [[false, '던짐']]; }
+for(const [name, fm] of breaks){
+  let m2 = MOD;
+  try{ m2 = fm(MOD); }catch(_){}
+  const changed = m2 !== MOD;
+  let rows2; try{ rows2 = judgeAll(m2); }catch(_){ rows2 = [[false, '던짐']]; }
   chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

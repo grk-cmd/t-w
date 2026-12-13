@@ -6,7 +6,7 @@
    ・3절: 업데이트 공지 — 열 때 지금 공지를 채우고 그 id 를 기억(받는 동안 잠금 → 풀림) · 못 받아도 열림 + 오류 번호 + «내리기» 는 잠긴 채 · 제목/본문 둘 다 있어야 올림 ·
         올리면 응답 id 를 기억 · 실패하면 창 유지 · 내리기는 확인 뒤 기억한 id 로 요청 한 번(GET 0번) · 기억한 것이 없으면 안 내림 · 취소하면 서버 안 부름 ·
         창을 빠르게 닫고 다시 열면(openGen) 늦게 온 옛 받기 답이 폼을 덮지도 잠금을 먼저 풀지도 않음
-   ・4절: 배선 — Firebase 직접 쓰기가 남지 않음 · app.js deps(adminApi · apiErrors) · 사용자 팝업은 app.js 에 남음
+   (4절 배선 글자 줄은 #1221 에서 걷었다 · Firebase 로 되돌아가면 firebaseAPI 없는 무대에서 2절 실행 판정이 빨개진다)
    ・5절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -18,10 +18,8 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   MOD: pick(['admin-notice.js', 'parts/admin/admin-notice.js', 'app/parts/admin/admin-notice.js']),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 
 function makeDom(){
   const els = {};
@@ -50,7 +48,7 @@ function build(src, o){
 const apiErr = (code) => Object.assign(new Error(code), { code, status: 400 });
 const flush = () => new Promise((r) => setImmediate(r));
 
-async function judge(S, app){
+async function judge(S){
   say('── 1. 만들 때');
   {
     const B = build(S.MOD, {});
@@ -165,20 +163,11 @@ async function judge(S, app){
     chk(c.updateNoticeTitle.value !== 't', '닫은 뒤에 온 답도 폼에 쓰지 않는다');
   }
 
-  say('── 4. 배선');
-  {
-    const M = strip(S.MOD), A = strip(app);
-    chk(!/\bfirebaseAPI\b/.test(M), '모듈이 Firebase 를 직접 부르지 않는다(adminApi 로)');
-    const dep = (A.match(/const adminNotice = TwAdminNotice\.createAdminNotice\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-    const lines = dep.split('\n').map((l) => l.trim()).filter(Boolean);
-    chk(lines.length === 3 && lines.includes('adminApi: adminApi,') && lines.includes('apiErrors: TwApiErrors.store,'), 'app.js deps — toast · adminApi · apiErrors');
-    chk(/function _showUpdateNoticeOnce\(/.test(A), '사용자 쪽 업데이트 공지 팝업은 app.js 에 남았다');
-  }
 }
 
 async function runAll(){
   const S = SRC0;
-  await judge(S, S.APP);
+  await judge(S);
   say('── 5. mutation test');
   const breaks = [
     ['빈 글도 보냄', { MOD: S.MOD.replace("if(!t){ toast('공지 문구를 입력해주세요'); return; }", '') }, '빈 글'],
@@ -196,13 +185,12 @@ async function runAll(){
     ['올린 id 를 기억 안 함', { MOD: S.MOD.replace("shownId = id; syncClear();", "") }, '응답 id'],
     ['확인 없이 내림', { MOD: S.MOD.replace("if(!confirm('현재 업데이트 공지를 삭제할까요?')){ window.focus(); return; }", '') }, '취소'],
     ['Firebase 로 되돌아감', { MOD: S.MOD.replace("await adminApi.announce(t);", "await firebaseAPI.publishAnnounce(t, 60000);") }, 'Firebase'],
-    ['app.js deps 빠짐', { APP: S.APP.replace("  adminApi: adminApi,\n  apiErrors: TwApiErrors.store,\n});\n\n// 유저", "});\n\n// 유저") }, 'deps'],
   ];
   for(const [name, over, what] of breaks){
     const key = Object.keys(over)[0];
     if(over[key] === S[key]){ chk(false, name + ' — 바꿀 글을 못 찾음'); continue; }
     quiet = true; qfail = 0;
-    try{ await judge(Object.assign({}, S, over), over.APP || S.APP); }catch(_){ qfail++; }
+    try{ await judge(Object.assign({}, S, over)); }catch(_){ qfail++; }
     quiet = false;
     chk(qfail > 0, name + ' → 빨강(' + what + ')');
   }

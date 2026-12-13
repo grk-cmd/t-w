@@ -3,8 +3,8 @@
    ★ 왜 이 검사가 있는가 — «파츠가 바뀌었다 → 장착 끝 기다리기 → fitModel → layoutSeats → 올라탄 사람 높이» 가 길마다 따로 쓰여 있어서
      어떤 길은 거부를 안 받고(.then 에 catch 없음 · await 에 try 없음) 어떤 길은 올라탄 사람 높이를 안 쟀다. 한 함수로 묶고 길마다 그 함수를 부르게 고정한다.
    ・1절: 순서 — 기다리기 → (같은 좌석인지) → fitModel → layoutSeats(원할 때만) → 올라탄 사람 높이 · 장착이 실패해도 다시 맞춘다 · 모델 없음 · 낡은 좌석
-   ・2절: 길마다 이 함수를 부른다 — 꾸미기 저장 두 곳 · 친구 파츠 변경 · 좌석 다시 짓기 · 카탈로그 늦게 붙은 파츠 · 관리자 다시 등록 / 옛 «.then(fitModel)» 이 남지 않음 / html · app.js 연결
-   ・3절: 파츠 떼기 — 다음 프레임에 한 번(같은 프레임 여러 번 → 한 번) · 실행 화면 좌석만 · 진짜 app.js 떼기 함수가 부른다 · 가챠 회수 · 카탈로그 삭제 · 관리자 삭제 · 친구 화면 빼기가 그 함수를 지난다
+   (2절 «길마다 이 함수를 부른다» 글자 찾기와 3절의 떼는 길 · deps 글자 찾기는 #1221 에서 걷었다)
+   ・3절: 파츠 떼기 — 다음 프레임에 한 번(같은 프레임 여러 번 → 한 번) · 실행 화면 좌석만 · 진짜 app.js 떼기 함수가 부른다
      [제보] 칠판(rideTop)을 낀 사람 위에 동물이 탄 채 칠판을 빼면, 남의 화면에서 동물이 재실행 전까지 떠 있었다 — 떼는 길에 높이 다시 재기가 없었다.
    ・4절: mutation test */
 'use strict';
@@ -15,12 +15,9 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const SRC = {
-  MOD: read('room/seat-refit.js'), APP: read('app.js'), CA: read('character/char-apply.js'), PE: read('character/part-equip.js'),   // 파츠 떼기 · 대조는 app.js 분리 T6 에서 part-equip.js 로 옮겼다
-     // applyCharToSeat 는 app.js 분리 M12 에서 char-apply.js 로 옮겼다
-  HTML: read('desk-companion-prototype.html'),
-  WD: read('character/wardrobe.js'), RE: read('room/room-entry.js'), CS: read('character/catalog-sync.js'), AP: read('admin/admin-part-register.js'),
+  MOD: read('room/seat-refit.js'), PE: read('character/part-equip.js'),   // 파츠 떼기 · 대조는 app.js 분리 T6 에서 part-equip.js 로 옮겼다
 };
-if (Object.values(SRC).some(v => !v)) { say('  ? 원본 못 찾음 — seat-refit.js · app.js · desk-companion-prototype.html · wardrobe.js · room-entry.js · catalog-sync.js · admin-part-register.js'); process.exit(2); }
+if (Object.values(SRC).some(v => !v)) { say('  ? 원본 못 찾음 — seat-refit.js · part-equip.js'); process.exit(2); }
 
 function build(mod, seats) {
   const log = [], frames = [];
@@ -89,36 +86,6 @@ async function judge(src) {
     const U2 = new Function('const seatRefitMod = undefined;' + grabFn(src.PE, '_refitAfterUnequip') + '\nreturn _refitAfterUnequip;');
     try { U2()({ n: 'x' }); r.uSafe = true; } catch (_) { r.uSafe = false; }
   } catch (e) { r.err = String(e && e.message || e); }
-  /* 2절 — 길마다 */
-  const CALL = /refitSeatAfterParts\(\s*(\w+)\s*,\s*\{\s*wait:\s*([^\n]*)/g;
-  const calls = (t) => [...t.matchAll(CALL)].map(m => ({ seat: m[1], rest: m[2] }));
-  const wd = calls(src.WD);
-  r.wdNow = wd.some(c => c.seat === 'mySeat' && /^applyEquippedPartsToSeat\(mySeat, def\)/.test(c.rest)) && /await refitSeatAfterParts\(mySeat,/.test(src.WD);
-  r.wdOwner = wd.some(c => c.seat === 'seat' && /^applyEquippedPartsToSeat\(seat, src\)/.test(c.rest)) && /await refitSeatAfterParts\(seat,/.test(src.WD);
-  r.re = calls(src.RE).some(c => c.seat === 's' && /^applyEquippedPartsToSeat\(s, fdef\), layout: true, isCurrent: \(\)=>s\.charDef===fdef/.test(c.rest));
-  r.app = calls(src.CA || '').some(c => c.seat === 'seat' && /^applyEquippedPartsToSeat\(seat, def\), layout: true, isCurrent: \(\)=>seat\.charDef===def/.test(c.rest));
-  r.cs = calls(src.CS).some(c => c.seat === 's' && /^Promise\.all\(_pending\./.test(c.rest) && /layout: true/.test(c.rest));
-  r.ap = calls(src.AP).some(c => c.seat === 's' && /^Promise\.resolve\(equipPartOnSeat\(s, c, rec,/.test(c.rest));
-  /* 옛 모양 — 장착 뒤 .then 안에서 fitModel 을 직접 부르던 줄이 실행 화면 좌석 길에 남지 않는다(생성기 미리보기 fitCreator 는 다른 함수) */
-  const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-  r.noOldThen = [src.APP, src.CA || '', src.RE, src.CS, src.AP].every(t => !/\.then\(\(\)=>\{[^}]{0,200}\bfitModel\(/.test(strip(t)));
-  r.noOldAwait = !/await applyEquippedPartsToSeat\((mySeat|seat), (def|src)\);/.test(strip(src.WD));
-  r.deps = [src.WD, src.RE, src.CS, src.AP].every(t => /^const refitSeatAfterParts = deps\.refitSeatAfterParts;$/m.test(t));
-  const order = [...src.HTML.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map(m => m[1]);
-  r.html = order.indexOf('room/seat-refit.js') >= 0 && order.indexOf('room/seat-refit.js') < order.indexOf('app.js');
-  const iMk = src.APP.indexOf('const seatRefitMod = TwSeatRefit.createSeatRefit({'), iRb = src.APP.indexOf('const rideBenchMod = TwRideBench.createRideBench(');
-  r.made = iMk > 0 && iRb > 0 && iRb < iMk;
-  /* 올라탄 사람 높이 다시 재기는 만든 바로 뒤에 알림으로 건다(rideBenchMod 를 deps 로 받으면 새 순환 — sim-dep-cycles) */
-  r.hook = /\nseatRefitMod\.onRefitted\(\(s\)=>\{ rideBenchMod\._remeasureRideArm\(s\); rideBenchMod\._remeasureRideHeadTop\(s\); \}\);/.test(src.APP) && !/rideBenchMod/.test(src.MOD.replace(/\/\*[\s\S]*?\*\//g, ''));
-  r.passed = (src.APP.match(/\n  refitSeatAfterParts: \(\.\.\.a\)=>seatRefitMod\.refitSeatAfterParts\(\.\.\.a\),/g) || []).length === 4;
-  const mk = (src.APP.match(/const seatRefitMod = TwSeatRefit\.createSeatRefit\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  r.mkDeps = /^  requestFrame: \(\.\.\.a\)=>requestAnimationFrame\(\.\.\.a\),$/m.test(mk) && /^  seats: seats,$/m.test(mk);
-  /* 떼는 길 — 가챠 회수 · 카탈로그 삭제 · 관리자 삭제는 떼기 함수를 부르고, 친구 화면 빼기는 pruneSeatPartsAgainstDef(→ 떼기 함수)를 지난다 */
-  const GA = read('character/gacha.js') || '';
-  const pg = grabFn(GA, 'pruneUnownedGachaParts'), mc = grabFn(src.CS, 'mergeCatalogIntoSavedParts'), dp = grabFn(src.AP, 'deletePart'), pr = grabFn(src.PE, 'pruneSeatPartsAgainstDef');
-  r.paths = /unequipStackablePart\(s, h\.cat, h\.id\)/.test(pg) && /unequipPartFromSeat\(s, h\.cat\)/.test(pg)
-    && /unequipPartFromSeat\(s,c\)/.test(mc) && /unequipStackablePart\(s, c, id\)/.test(dp) && /unequipPartFromSeat\(s, c\)/.test(dp)
-    && /unequipPartFromSeat\(seat, cat, false\)/.test(pr) && /unequipStackablePart\(seat, cat, id\)/.test(pr) && /pruneSeatPartsAgainstDef\(s, fdef\)/.test(src.RE);
   return r;
 }
 
@@ -132,16 +99,6 @@ async function judge(src) {
   chk(R.noModel && R.noSeat, '좌석 · 모델이 없으면 맨 앞에서 돌아간다');
   chk(R.fitThrows, 'fitModel 이 던져도 올라탄 사람 높이는 잰다(layoutSeats 는 같은 try 라 건너뜀 — 예전 줄과 같다) · 건 할 일 하나가 던져도 다음 것은 돈다');
 
-  say('── 2. 길마다 이 함수를 부른다');
-  chk(R.wdNow && R.wdOwner, '꾸미기 저장 — 주 캐릭터 · 원래 주인 두 곳(await)');
-  chk(R.re, '친구 파츠 변경(room-entry.js) — layout · 같은 def 인지 확인');
-  chk(R.app, '좌석 다시 짓기(char-apply.js applyCharToSeat) — layout · 같은 def 인지 확인');
-  chk(R.cs, '카탈로그가 늦게 와 붙은 파츠(catalog-sync.js) — 다 붙은 뒤 · layout');
-  chk(R.ap, '관리자 파츠 다시 등록(admin-part-register.js) — 다시 붙인 뒤');
-  chk(R.noOldThen && R.noOldAwait, '장착 뒤 fitModel 을 직접 부르던 옛 줄이 남지 않는다');
-  chk(R.deps && R.passed, '네 모듈은 deps 로 받는다 · app.js 가 넷 다 넘긴다');
-  chk(R.html && R.made, 'html — seat-refit.js 를 app.js 보다 먼저 · app.js 는 rideBenchMod 뒤에서 만든다');
-  chk(R.hook, 'app.js 가 만든 바로 뒤 탄 동물 팔 높이 · 올라탄 사람 높이 다시 재기(_remeasureRideArm · _remeasureRideHeadTop)를 onRefitted 로 건다 — 모듈은 rideBenchMod 를 모른다');
   chk(R.riding, '남의 머리에 탄 좌석을 다시 맞추면 그 대상(ridingOn) 위 높이도 다시 잰다 — 판단은 이 모듈 한 곳');
 
   say('── 3. 파츠 떼기 — 다음 프레임에 한 번');
@@ -151,8 +108,6 @@ async function judge(src) {
   chk(R.dropPending, '  그 프레임 전에 장착 뒤 다시 맞추기가 돌았으면 프레임 몫은 건너뛴다(두 번 안 잰다)');
   chk(R.uStack && R.uNone && R.uPart, '★ 진짜 app.js 떼기 함수 — 무언가 뗐을 때만 다시 맞추기를 부탁한다(겹쳐 단 파츠 · 일반 파츠 · 카테고리 통째)');
   chk(R.uSafe, '  다시 맞추기 모듈이 아직 없을 때 떼도 떼기는 끝난다');
-  chk(R.mkDeps, '  app.js 는 requestAnimationFrame · 실행 화면 좌석(seats)을 넘긴다');
-  chk(R.paths, '가챠 회수 · 카탈로그 삭제 · 관리자 파츠 삭제 · 친구 화면 파츠 빼기(pruneSeatPartsAgainstDef)가 그 떼기 함수를 지난다');
 
   say('── 4. mutation test');
   const BREAK = [
@@ -167,11 +122,6 @@ async function judge(src) {
     ['겹쳐 단 파츠를 떼도 안 부름', { PE: SRC.PE.replace('  _sweepOrphanPartWrappers(seat);\n  _refitAfterUnequip(seat);\n}', '  _sweepOrphanPartWrappers(seat);\n}') }, 'uStack'],
     ['카테고리를 떼도 안 부름', { PE: SRC.PE.replace('  if(removed) _refitAfterUnequip(seat);\n', '') }, 'uPart'],
     ['모듈이 없을 때 떼기가 던짐', { PE: SRC.PE.replace('  try{ seatRefitMod.requestRefit(seat); }catch(_){}', '  seatRefitMod.requestRefit(seat);') }, 'uSafe'],
-    ['app.js 가 높이 다시 재기를 안 검', { APP: SRC.APP.replace(/\nseatRefitMod\.onRefitted\([^\n]*/, '') }, 'hook'],
-    ['꾸미기 저장이 옛 줄로', { WD: SRC.WD.replace('await refitSeatAfterParts(mySeat, { wait: applyEquippedPartsToSeat(mySeat, def) });', 'await applyEquippedPartsToSeat(mySeat, def);\n  try{ if(mySeat && mySeat.gltfRoot) fitModel(mySeat); }catch(_){}') }, 'wdNow'],
-    ['친구 파츠 변경이 옛 .then 으로', { RE: SRC.RE.replace(/refitSeatAfterParts\(s, \{ wait: applyEquippedPartsToSeat\(s, fdef\)[^\n]*/, 'applyEquippedPartsToSeat(s, fdef).then(()=>{ try{ if(s && s.charDef===fdef && s.gltfRoot){ fitModel(s); layoutSeats(); } }catch(_){} });') }, 're'],
-    ['관리자 다시 등록이 함수를 안 부름', { AP: SRC.AP.replace(/refitSeatAfterParts\(s, \{ wait: Promise\.resolve\(equipPartOnSeat\(s, c, rec, \{ stackableXf \}\)\) \}\);/, 'Promise.resolve(equipPartOnSeat(s, c, rec, { stackableXf })).then(()=>{ try{ if(s && s.gltfRoot) fitModel(s); }catch(_){} }).catch(()=>{});') }, 'ap'],
-    ['html 줄 빠짐', { HTML: SRC.HTML.replace(/<script src="parts\/room\/seat-refit\.js"><\/script>/, '') }, 'html'],
   ];
   for (const [name, patch, key] of BREAK) {
     const src = Object.assign({}, SRC, patch);

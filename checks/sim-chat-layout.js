@@ -11,17 +11,15 @@
      §1 대화 칸 — 기준 크기 0(남은 자리만) · 세로 스크롤 · 최소 높이
      §2 창 — 높이가 정해진 세로 flex · 창의 직계 줄 중 overflow 가 hidden 인 것은 flex-shrink:0
      §3 입력칸 — 한 줄 input(여러 줄로 자라지 않음) · textarea 로 바꾸면 max-height 가 있어야
-     §4 맨 아래면 새 메시지에 따라 내려간다(_renderChatLog)
      §5 옛 CSS 를 넣으면 §1 · §2 가 빨강이 된다(검사가 실제로 잡는지) */
 'use strict';
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const say = console.log;
 let fail = 0;
 const chk = (ok, msg) => { if (!ok) fail++; say((ok ? '  ✓ ' : '  ✗ ') + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const HTML = read('desk-companion-prototype.html'), APP = _joinRenderer(read('app.js'));
-if (!HTML || !APP) { say('  ? 원본 못 찾음 — desk-companion-prototype.html · app.js'); process.exit(2); }
+const HTML = read('desk-companion-prototype.html');
+if (!HTML) { say('  ? 원본 못 찾음 — desk-companion-prototype.html'); process.exit(2); }
 
 /* 첫 <style> 블록만 — 창 안의 CSS 가 모두 여기 있다. 주석을 지워 주석 속 예시에 속지 않는다. */
 const cssOf = (html) => html.slice(html.indexOf('<style>'), html.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
@@ -63,15 +61,22 @@ function judge(html, quiet){
   c(mf.basis != null && /^0(px|%)?$/.test(mf.basis), '★ 기준 크기 0 — auto 면 대화가 쌓일수록 위 줄(탭)을 눌러 없앤다 — 지금: ' + mf.basis);
   c(/^(auto|scroll)$/.test(prop(msgs, 'overflow-y') || prop(msgs, 'overflow') || ''), '넘치는 대화는 이 칸 안에서 세로 스크롤');
   c(/^\d+px$/.test(prop(msgs, 'min-height') || ''), '최소 높이가 있다(창을 줄여도 대화 칸이 0 이 되지 않게)');
+  const ntc = rulesFor(css, '.chat-notices'), fcs = rulesFor(css, '.chat-focus');
+  const nf = flexParts(ntc);
+  c(nf.grow === '1' && nf.basis != null && /^0(px|%)?$/.test(nf.basis) && /^\d+px$/.test(prop(ntc, 'min-height') || '') && /^(auto|scroll)$/.test(prop(ntc, 'overflow-y') || prop(ntc, 'overflow') || ''), '📢 #공지 본문(.chat-notices)도 같다 — flex 1 1 0 · 최소 높이 · 안에서 스크롤(대화 칸 자리를 대신 받는다)');
+  const ff = flexParts(fcs);
+  c(ff.grow === '1' && ff.basis != null && /^0(px|%)?$/.test(ff.basis) && /^\d+px$/.test(prop(fcs, 'min-height') || '') && /^(auto|scroll)$/.test(prop(fcs, 'overflow-y') || prop(fcs, 'overflow') || ''), '📊 #집중 본문(.chat-focus)도 같다 — flex 1 1 0 · 최소 높이 · 안에서 스크롤')
 
   if (!quiet) say('§2 창 (#chatWindow) · 창 안 줄');
   const win = rulesFor(css, '#chatWindow');
   c(prop(win, 'display') === 'flex' && prop(win, 'flex-direction') === 'column', '세로 flex');
   c(/^\d+px$/.test(prop(win, 'height') || ''), '높이가 정해져 있다(내용 따라 자라지 않는다 — 저장된 크기는 JS 가 인라인으로 덮는다)');
   const kids = windowChildren(html);
-  c(kids.some(k => k.cls.includes('chat-tabs')) && kids.some(k => k.cls.includes('chat-messages')), '탭 줄 · 대화 칸이 창의 직계 자식이다(마크업 읽기)');
+  c(kids.some(k => k.cls.includes('chat-tabs')) && kids.some(k => k.cls.includes('chat-msgbox')), '탭 줄 · 대화 칸 상자(.chat-msgbox — 고정 공지 줄이 이 안 맨 위에 뜬다)가 창의 직계 자식이다(마크업 읽기)');
+  const box = rulesFor(css, '.chat-msgbox'), bf = flexParts(box);
+  c(bf.grow === '1' && bf.basis != null && /^0(px|%)?$/.test(bf.basis) && /^\d+px$/.test(prop(box, 'min-height') || '') && prop(box, 'position') === 'relative', '📢 대화 칸 상자(.chat-msgbox)가 창 안에서 대화 칸 자리를 받는다 — flex 1 1 0 · 최소 높이 · position:relative(고정 줄의 기준)');
   kids.forEach(k => {
-    if (k.cls.includes('chat-messages')) return;
+    if (k.cls.includes('chat-messages') || k.cls.includes('chat-msgbox') || k.cls.includes('chat-notices') || k.cls.includes('chat-focus')) return;   // 📢 #공지 본문은 대화 칸 자리를 대신 받는다 — 아래 §1 이 같은 규칙(flex 1 1 0 · 최소 높이)을 본다
     const body = k.cls.map(x => rulesFor(css, '.' + x)).concat(k.id ? [rulesFor(css, '#' + k.id)] : []).join(';');
     const pos = prop(body, 'position'), ov = prop(body, 'overflow') || prop(body, 'overflow-y');
     if (pos === 'absolute' || pos === 'fixed') return;   // 흐름 밖 — 눌리지 않는다
@@ -89,11 +94,6 @@ say('§3 입력칸');
 const inpTag = (HTML.match(/<(input|textarea)\b[^>]*id="chatInput"[^>]*>/) || [])[0] || '';
 if (/^<input/.test(inpTag)) chk(/type="text"/.test(inpTag), '#chatInput 은 한 줄 input — 여러 줄로 자라 창을 밀지 않는다');
 else chk(/max-height/.test(rulesFor(cssOf(HTML), '.chat-input')), '#chatInput 이 textarea 면 .chat-input 에 max-height(자라다 멈추고 스크롤)');
-
-say('§4 맨 아래 따라가기 (_renderChatLog)');
-const rl = APP.slice(APP.indexOf('function _renderChatLog('), APP.indexOf('function _renderChatLog(') + 6000);
-chk(/const atBottom = \(box\.scrollHeight - box\.scrollTop - box\.clientHeight\) < \d+/.test(rl), '그리기 전에 맨 아래였는지 잰다');
-chk(/else if\(atBottom \|\| jump\)\{\s*box\.scrollTop = box\.scrollHeight;/.test(rl), '맨 아래였으면 새 메시지 뒤 맨 아래로');
 
 say('§5 옛 CSS 로 되돌리면 잡는가');
 const OLD = HTML

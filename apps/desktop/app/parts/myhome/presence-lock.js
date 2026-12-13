@@ -43,7 +43,7 @@ function createPresenceLock(deps){
       lockBtn.textContent = pref.lock ? '🔒' : '🔓';
       lockBtn.classList.toggle('on', pref.lock);
       lockBtn.setAttribute('aria-pressed', pref.lock ? 'true' : 'false');
-      lockBtn.title = pref.lock ? '고정됨 — 다음에 켤 때도 이 상태로 시작해요(누르면 풀기)' : '누르면 지금 상태로 고정 — 다음에 켤 때도 이 상태로 시작해요';
+      lockBtn.title = pref.lock ? '고정됨. 다음에 켤 때도 이 상태로 시작해요(누르면 풀기)' : '누르면 지금 상태로 고정해요. 다음에 켤 때도 이 상태로 시작해요';
     }
   }
   function save(uid){
@@ -87,7 +87,7 @@ function createPresenceLock(deps){
     paint();
     toast(pref.lock
       ? '🔒 다음에 켤 때도 «' + (online ? '온라인' : '오프라인') + '» 으로 시작해요'
-      : '🔓 고정을 풀었어요 — 다음에 켤 때는 온라인으로 시작해요');
+      : '🔓 고정을 풀었어요. 다음에 켤 때는 온라인으로 시작해요');
   });
   paint();
 

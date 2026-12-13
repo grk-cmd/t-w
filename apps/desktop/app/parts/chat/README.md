@@ -7,8 +7,51 @@
 - 만드는 법: classic script(`window.TwChatRt`) — `rt-hub.js` · `room-rt.js` · `api-client.js` · `request-id.js` 다음 · app.js 보다 먼저. 앱 한 벌 `TwChatRt.store` 를 대화창 · 주사위 · 날리기가 deps `chatNet` 으로 받는다. `firebase-init.js` 의 `chatHistory`(이 PC 화면 캐시 · `chat-history.js`)가 `subscribeSince` · `clear` 를 이 포트에 잇는다.
 - 내놓는 것: `sendText(room, text, tab)` · `sendGame(room, { dice:[a,b] } | { fly: userCode }, tab)` → `{ ok, id, ts }` | `{ ok:false, code }` · `clear(room, tab)` · `subscribeSince(room, tab, since, onMsg, onReady)` · `subscribeLog(room, cb, limit, tab, onFail)`(안 읽은 수 · 처음 받기 실패는 onFail 한 번) · `getEmojis()` · `putEmoji(slot, cmd, imageUrl)` · `deleteEmoji(slot)`.
 - 시크릿룸도 지난 기록을 서버에서 읽는다(서버 3일 보관 · 사용자 결정 11-09 — 이 PC 저장분(IndexedDB)은 그대로 두고 그 뒤만 이어 받는다). 지난 기록을 못 받으면 `subscribeSince` 의 `onFail` 이 불리고 빈 대화로 끝내지 않는다(E-CHAT-02). 대화창은 맨 위에 «지난 대화를 불러오지 못했어요 + [다시 시도]» 한 줄을 그리고, 누르면 같은 방 · 탭을 처음부터 다시 받는다(`_chatRetryHistory` — 실패하면 E-CHAT-02 를 다시 알린다 · 사람이 연 때 · 누른 때만). 내 이모티콘을 못 받으면 `getEmojis` 가 던진다(E-CHAT-04 · 칸을 잠근다). 글 보내기는 자동으로 다시 보내지 않는다 — 시간 초과(`timeout`) 뒤 사용자가 같은 글을 다시 누르면 같은 `requestId`. `reset()` — 계정이 바뀔 때(`session.onReset`) 줄 · 기다리던 요청을 비운다.
-- 함정: `chatLine` 에는 방 코드가 없다 — 지금 방(`roomCode`)의 줄로 본다. `chatSaid` 를 못 받으면(시간 초과) 실패로 끝낸다 — 자동으로 다시 보내지 않는다. 사용자가 같은 글을 같은 방에서 60초 안에 다시 보내면 같은 `requestId`(서버가 처음 줄을 돌려준다). 이모티콘 그림은 Storage `users/{내 코드}/emojis/{칸}.png|gif` 에 올린 주소만 서버가 받는다(`firebaseAPI.uploadEmojiImage`).
+- 함정: `chatLine` 에는 방 코드가 없다 — 지금 방(`roomCode`)의 줄로 본다. `chatSaid` 를 못 받으면(시간 초과) 실패로 끝낸다 — 자동으로 다시 보내지 않는다. 사용자가 같은 글을 같은 방에서 60초 안에 다시 보내면 같은 `requestId`(서버가 처음 줄을 돌려준다). 이모티콘 그림은 Storage `users/{내 Storage 폴더}/emojis/{칸}.png|gif` 에 올린 주소만 서버가 받는다(`firebaseAPI.uploadEmojiImage` — 폴더를 모르면 던지고 `E-CHAT-05`).
 - 검사: `checks/sim-chat-rt.js`.
 
 ## `chat-ui.js` — 대화창 화면
 - 지난 기록은 deps `chatHistory`(읽는 함수 — `chat-history.js` 의 `open` · `syncTabs`) 한 길로 받는다. 기록 모듈이 없거나 열다 던지거나 서버에서 못 받으면 같은 «지난 대화를 불러오지 못했어요 + [다시 시도]» 줄 + `E-CHAT-02` + `console.warn` — 다른 길(최근 줄 구독 `subscribeLog`)로 돌리지 않는다. `subscribeLog` 는 안 읽은 수 세기(뱃지 · 탭 숫자)에만 쓴다 — 그쪽 실패는 `subscribeLog(…, onFail)` 로 알려 와 뱃지 · 탭 숫자를 «?»(모름 — 0 이 아니다)로 보이고 `console.warn` 을 남기며 `E-CHAT-02` 를 방마다 한 번 알린다. 다시 받으면 숫자로 돌아온다.
+
+## `chat-notice.js` · `chat-notice-api.js` — 📢 시크릿룸 공지(#공지 탭 · 고정 한 줄)
+- deps `enabled` — `TwServerFeatures.on('chatNotice')` 가 꺼지면 `available()` false(탭 · 구독 없음). 0.14.2 부터 켜짐 — provider 는 서버 `chat-notice-api.js`(#1098).
+
+**책임** — 시크릿룸 방장이 채팅창의 «#공지» 탭에서 공지를 쓰고 · 고치고 · 지우고 · 📌 하나를 고정한다. 고정한 공지는 모든 채팅 탭 위에 한 줄로 뜨고(길면 마우스를 올려 흘려 읽는다) 누르면 숨고(다른 공지를 고정하거나 고치면 · 채팅창을 다시 열면 다시 뜬다) 다시 보려면 #공지 탭. 공지는 채팅 말풍선 · 기록으로 나가지 않고, 시크릿룸이 아닌 방에는 탭도 줄도 없다. 참여자는 읽기만.
+
+**데이터** — 서버(api `RoomNoticeController`): `GET /v2/rooms/{방}/notices` → `{ notices: [{ id(UUID), text(1~300자), pinned, createdAt }] }`(고정 먼저 · 새 글 먼저 · 비어도 `[]`) · `POST …/notices { text, requestId? }` · `PATCH …/notices/{id} { text?, pinned? }` · `DELETE …/notices/{id}`. 방마다 20개(`CHAT_NOTICE_FULL`) · 고정은 하나(서버가 새로 고정할 때 다른 고정을 푼다) · 방이 끝나면 서버가 지운다. 읽기는 그 방에 있는 사람 · 방장(`CHAT_NOT_IN_ROOM`), 쓰기는 방장만(`CHAT_HOST_ONLY`). 바뀌면 realtime 이 그 방 좌석의 연결에 `notify{ kind:'roomNotices', subject: 방 코드 }` — 앱은 목록을 다시 GET.
+
+**provider `chat-notice-api.js`**(`window.TwChatNoticeApi`) — `subscribe(room, cb)`: 한 번 GET · `roomNotices`(subject 가 그 방) · `resync` 때 다시 GET · 내가 쓴 뒤에도 다시 GET(방장이 좌석에 없으면 알림이 안 온다). 늦게 온 답은 버린다(순번). 읽기 실패면 `cb(null)` 한 번 뒤 그 구독을 끝낸다(알림도 뗀다) — 다음 `start()` 가 다시 건다. 쓰기는 던지지 않고 `{ ok:false, code, reason?, err }` — 번역은 공통 장치 `TwApiErrors.translate(err, ERRORS)` — 기능 표(꽉 참 · 방장 아님 · 이미 지워짐 · 시크릿룸 아님 · 끝난 방)는 `reason` 토스트, 공통 code(로그인 · 너무 잦음 · 잘못된 요청 등)는 `TwApiErrors.store.notify` 공통 번호, 그 밖(닿지 못함 · 모르는 code)은 `E-CHAT-06`. `POST` 의 `requestId` 는 «방 + 글» 마다 하나 — 닿지 못했을 때(`unavailable`)만 같은 번호를 남겨 다시 보내도 두 번 안 올라간다.
+
+**만드는 법** — app.js 가 채팅 모듈보다 먼저 만들어 값으로 넘긴다:
+
+```js
+const chatNoticeMod = TwChatNotice.createChatNotice({ document, escHtml, toast, getMyUserId, roomState: TwRoomState, roomCode: ()=>Presence.roomCode(), notifyError, enabled,
+  apiErrors: TwApiErrors.store,
+  provider: TwChatNoticeApi.createChatNoticeApi({ authed: TwApi.authed, rtOn, pending: ()=>TwRequestId.createPending(), errs: TwApiErrors, warn }) });
+const chatUiMod = TwChatUi.createChatUi({ …, chatNotice: chatNoticeMod, … });
+```
+
+**내놓는 것** — 순수: `list` · `pinnedOf` · `cleanText` · `timeText` · `pinHtml` · `itemHtml` · `listHtml`. 컨트롤러: `start` · `stop`(채팅창 열 때 · 닫을 때) · `open` · `close` · `isActive` · `available` · `count` · `hint` · `submit(inp)`(Enter 가 공지면 true) · `act(name, id)` · `onChange(fn)`.
+
+**함정**
+- 공지 모듈은 채팅 · 잠금 모듈을 **부르지 않는다**(순환 — `sim-dep-cycles`). 채팅 모듈이 `onChange` 로 «탭 줄 · 입력칸 안내문 다시 그리기» 를 걸어 둔다. 방장 · 시크릿룸 판정은 `room-state.js` 한 곳.
+- 남이 쓰는 글이라 화면에는 반드시 `escHtml`(`TwSafeHtml.text`)을 거친다 — 단추 안에 변수째 넣지 않고 그 자리에서 부른다(`audit` 검사 19).
+- «방장만 쓴다» 는 서버가 지킨다(`CHAT_HOST_ONLY`) — 앱은 단추를 안 그리고 입력칸에서 안내만 한다.
+- #공지 는 채팅 탭이 아니라 «보기 상태» — 저장 · 방송 · 안 읽음 숫자가 없고, 채팅 쪽 탭(presence)은 그대로 둔다.
+검사: `checks/sim-chat-notice.js`.
+
+## `chat-focus.js` — 📊 시크릿룸 #집중 탭(방 전체 집중 기록)
+- deps `enabled` — `TwServerFeatures.on('chatFocus')` 가 꺼지면 탭 · 읽기 없음. 0.14.2 부터 켜짐 — provider 는 서버 `focus/room-focus-api.js`(#1099).
+
+**책임** — 채팅창의 «#집중» 탭(#공지 다음 · 시크릿룸에서만)을 열면 방 사람들이 «이 방 기록에 올리기» 를 켜고 쌓은 집중 시간이 보인다 — 방 전체 누적(큰 글씨) · 오늘 / 이번 주 · 사람별 순위(오늘 · 이번 주 · 누적 단추). 내 올리기 켜기 · 끄기 · «내 기록 지우기» 도 여기. 채팅 탭이 아니라 «보기 상태» — 저장 · 방송 · 안 읽음이 없다.
+
+**데이터** — 주인은 서버(api). 오늘 · 이번 주 · 누적은 서버가 센다(6시 경계 · 월요일 시작). 탭을 보는 동안만 열 때 한 번 + 60초마다(`POLL_MS`) `GET /v2/rooms/{방}/focus`. 늦게 온 앞 답 · 다른 방의 답은 순번으로 버린다. 켬 표시(`optedIn`)도 서버 값 — 받기 전 · 못 받았으면 «모름» 이라 체크칸을 눌 수 없게 그린다. 쌓기는 이 파일 몫이 아니다(`focus/README.md` `room-focus-api.js` 절).
+
+**옛 켬 표시 옮기기** — 0.13.2 베타(Firebase 판)는 켬 표시를 이 PC `localStorage` `tw.roomFocus.{내 id}.{방}='1'` 에 두었다. `migrateOptIn()` 이 그 방에 있을 때(방 바뀜 알림 `roomEntryMod.onRoomChanged` · 탭 열기) 한 번 `PUT optedIn=true` 로 옮기고 키를 지운다. 방에 아직 안 잡혔거나(`CHAT_NOT_IN_ROOM`) 닿지 못하면 키를 두고 다음에 다시, 시크릿룸 아님 · 끝난 방이면 지운다.
+
+**만드는 법** — app.js 가 채팅 모듈보다 먼저 `chatFocusMod` 를 만들고 `chatFocus: chatFocusMod` 로 넘긴다: `TwChatFocus.createChatFocus({ …, provider: TwRoomFocusApi.createRoomFocusApi({ authed, errs: TwApiErrors, warn }), apiErrors: TwApiErrors.store, storage: localStorage, setTimer, clearTimer })`.
+
+**내놓는 것** — 순수: `stats` · `rank` · `fmtDur` · `viewHtml`. 컨트롤러: `start`(방이 바뀌면 다시) · `stop`(창 닫을 때) · `open` · `close` · `isActive` · `available` · `hint` · `submit` · `paint` · `onChange` · `act(name, arg)` · `migrateOptIn()`.
+
+**함정** — ① 켠 사람의 **이름과 시간이 방 사람들에게 보인다**(화면에 그렇게 안내한다). ② 쌓인 시간은 깎이지 않고, 지우려면 «내 기록 지우기»(서버가 방에 없어도 내 몫은 지운다). ③ 이름은 남이 쓴 값 · 화면에 넣을 때 반드시 `escHtml`.
+

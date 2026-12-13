@@ -1,7 +1,7 @@
 /* ═══ 📖 sim-guestbook-wiring.js — 방명록이 마이홈 열기 · 닫기 · 런처로 · 친구 홈 구경에 제대로 물려 있는가 ═══════════════
    진짜 guestbook.js · guestbook-feed.js 를 가짜 서버 위에 올리고, 그 고리(window._mhGb* · _mhReSubscribeGuestbook)를 부르는 쪽 —
    myhome-ui.js(마이홈 열기 · ✕) · app.js backToLauncher(런처로) · myhome-visit.js(친구 홈 구경) — 의 진짜 글을 돌려 «서버에 무엇이 나가는가» 를 본다.
-   sim-guestbook.js 는 고리를 직접 부르고, sim-hook-guards · 5절은 «부르는 줄이 있다» 만 본다 — 여기는 부르는 쪽이 실제로 불러 주는지 본다.
+   sim-guestbook.js 는 고리를 직접 부르고, 여기는 부르는 쪽이 실제로 불러 주는지 본다(typeof 가드가 늘지 않는지는 sim-typeof-guards).
    ・1절: 마이홈 열기 — 새 글 수를 서버에서 한 번 받아 배지에 · 두 번 열어도 알림 걸기는 하나 · 앞 칸이 던져도 · 방명록 시작이 던져도 열기는 끝까지
    ・2절: 마이홈 ✕ — 알림 걸기를 떼고 배지를 숨긴다 · 뗀 뒤엔 알림이 와도 안 받는다
    ・3절: 런처로 돌아가기 — 마이홈이 열려 있었으면 감시를 끈다 · 안 열려 있었으면 건드리지 않는다
@@ -128,9 +128,13 @@ function buildUi(env, src, o){
   const win = new Proxy(env.ctx, { get: (t, k) => (k in t ? t[k] : any), set: (t, k, v) => { t[k] = v; return true; } });
   const ls = { getItem: () => null, setItem(){}, removeItem(){} };
   const api = new Function('window', 'document', 'localStorage', 'navigator', 'firebaseAPI', 'companion', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'module', 'TwMyHomeHooks', 'TwDragScroll',
-    src + '\nreturn window.TwMyHomeUi;')(win, doc, ls, any, any, any, () => 0, () => 0, () => {}, () => {}, (fn) => { stats.raf++; fn(); return 0; }, undefined, any, any);
+    src + '\nreturn window.TwMyHomeUi;')(win, doc, ls, any, any, any, () => 0, () => 0, () => {}, () => {}, (fn) => { stats.raf++; fn(); return 0; }, undefined, hooksNoDraft(any), any);
   api.createMyHomeUi(deps);
   return { open: () => win.openMyHome(), close: () => closeBtn._L.click.forEach(fn => fn({})), stats };
+}
+/* 마이홈 고리판 — 📝 버그제보 LEAVE_GUARD(bug-board-ui.js 가 건다)는 «쓰던 글 없음» = false 로 답한다(그래야 ✕ · 탭 옮기기가 바로 닫는다). 나머지 고리는 뭐든 받아 주는 가짜 */
+function hooksNoDraft(any){
+  return new Proxy({}, { get: (t, k) => (k === 'HOOK' ? new Proxy({}, { get: (_, n) => String(n) }) : k === 'call' ? ((name) => (name === 'LEAVE_GUARD' ? false : any)) : any) });
 }
 /* app-mode.js 의 backToLauncher 한 함수만 떼어, 그 안의 이름을 «뭐든 받아 주는 가짜» 위에서 돌린다 — 방명록 고리와 마이홈 창 깃발만 진짜 */
 function cutFn(src, name){
@@ -162,6 +166,7 @@ function buildVisit(env, src){
   /* 가짜 상태 주인 — 구경 받기 · 닫기만(진짜는 sim-myhome-store 가 본다) */
   deps.myhomeStore = { openView: async (code) => { env.viewing = code; return 'ok'; }, closeView: () => { env.viewing = null; }, mine: () => ({ load: 'ready' }), LOAD: { READY: 'ready' }, pullMine: () => Promise.resolve(true), setViewName: () => {} };
   deps.setMyHomeOpen = () => {};
+  deps.friendReqBtn = { refresh(){} };   // 0.14 남의 마이홈 [친구 신청] 버튼 — 구경 열기 · 닫기가 다시 그린다
   const win = new Proxy(env.ctx, { get: (t, k) => (k in t ? t[k] : any), set: (t, k, v) => { t[k] = v; return true; } });
   const ls = { getItem: () => null, setItem(){}, removeItem(){} };
   const api = new Function('window', 'document', 'localStorage', 'navigator', 'firebaseAPI', 'companion', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'THREE', 'addEventListener', 'removeEventListener', 'module', 'TwMyHomeHooks',
