@@ -12,5 +12,5 @@ export function useDeleteEntries() {
   });
 }
 
-/** 지우기가 지우는지 단종하는지 — 단추 · 확인 문구가 쓴다. */
-export const useArchives = (): boolean => useDeleteEntriesPort().archives;
+/** 초안은 삭제 · 진열된 줄은 단종하는 판인지 — 확인 문구가 쓴다. */
+export const useSplits = (): boolean => useDeleteEntriesPort().splits;

@@ -50,6 +50,11 @@ export const API_ERROR_TEXT: Readonly<Record<string, string>> = {
   // 카탈로그
   CATALOG_INVALID_ITEM: '항목 값이 올바르지 않아요',
   CATALOG_ITEM_NOT_FOUND: '없는 물건이에요',
+  CATALOG_NOT_DRAFT: '초안이 아니라서 삭제하지 않았어요. 목록을 새로고침해 주세요',
+  CATALOG_NOT_DELETED: '삭제된 항목이 아니에요. 목록을 새로고침해 주세요',
+  CATALOG_NOT_ARCHIVED: '단종된 항목이 아니에요. 목록을 새로고침해 주세요',
+  CATALOG_ITEM_DELETED: '삭제된 항목이에요. 삭제됨 목록에서 먼저 되살려 주세요',
+  CATALOG_MODEL_FULL: '이 모델에 더 둘 수 없어요',
 };
 
 /** 오류 → 화면 문구. 표에 있으면 그 문구, 서버 오류인데 표에 없으면 서버 `message`, 그 밖은 `fallback`. */

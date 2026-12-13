@@ -4,10 +4,12 @@ export {
   useApplyEdits,
   useCatalogCategories,
   useCatalogShelf,
+  useDeletedShelf,
   useRefreshCatalog,
   useRefreshCategories,
 } from './api/hooks';
 export { useCatalogPort, type CatalogPort } from './api';
+export { runListingBulk, type ListingBulkAction, type ListingBulkResult } from './api/bulk';
 export {
   CATALOG_BASE,
   createServerCatalogPort,

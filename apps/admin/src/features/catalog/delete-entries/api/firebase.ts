@@ -57,11 +57,12 @@ export async function deleteEntries(
 
 export function createFirebaseDeleteEntriesPort(db: Db, files: Files): DeleteEntriesPort {
   return {
-    archives: false,
+    splits: false,
     async remove(entries, rest) {
       const r = await deleteEntries(db, files, entries, rest);
       return {
-        removed: r.removed,
+        deleted: r.removed,
+        archived: 0,
         filesLeft: r.filesLeft,
         failed: [],
         edits: entries.length ? [{ op: 'drop', kind: entries[0].kind, ids: entries.map((e) => e.id) }] : [],
