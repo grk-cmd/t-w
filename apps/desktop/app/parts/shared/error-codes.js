@@ -207,6 +207,8 @@ const CODES = {
   'E-ADM-30': { msg: '신고 목록을 불러오지 못했어요', where: 'admin/admin-report.js — 🚩 신고 목록 열기 · [다시 시도] · [더 보기](GET /v2/admin/reports — 기능 갈래도 공통 code(api-errors.js)도 아닌 실패 · 열 때 · 다시 시도는 «못 불러왔어요 [다시 시도]» · 다시 보내지 않음)' },
   'E-ADM-31': { msg: '신고를 비우지 못했어요', where: 'admin/admin-report.js — [문제없음](POST /v2/admin/reports/dismissals — 그 사람 줄이 ok 가 아님 포함 · [문제없음] 다시 켬)' },
   'E-ADM-32': { msg: '자리비움 그림을 내리지 못했어요', where: 'admin/admin-report.js — [그림 내리기](POST /v2/admin/reports/{target}/take-down — REPORT_IMAGE_CHANGED 는 번호 없이 목록 다시 받기 · 그 밖 실패 · [그림 내리기] 다시 켬)' },
+  'E-ADM-33': { msg: '초안 목록을 불러오지 못했어요', where: 'admin/admin-part-register.js — 📝 초안 공개 창 열기 · [새로 고침](GET /v2/admin/catalog?state=DRAFT — 기능 갈래도 공통 code 도 아닌 실패 · 창에 «못 불러왔어요» · 다시 보내지 않음)' },
+  'E-ADM-34': { msg: '초안을 공개하지 못했어요', where: 'admin/admin-part-register.js — 📝 초안 공개 [선택한 것 공개](POST /v2/admin/catalog/listings/bulk PUBLISH — 요청째 실패(서버 #472 전 옛 서버의 404 · 400 포함) · 줄이 ok 가 아님(CATALOG_NOT_DRAFT 등 · 판이 달라졌거나 없는 물건은 번호 없이 다시 받기) · 같은 code 는 한 번)' },
   'E-GB-01': { msg: '방명록을 불러오지 못했어요. 창의 «다시 시도» 를 눌러 주세요', where: 'myhome/guestbook-feed.js — 방명록 받기 실패(fetchView 던짐 — 창을 열 때 · «다시 시도» 를 누를 때(연 · 누른 받기에서만) · 이어지는 동안 한 번만 알림)' },
   'E-GB-02': { msg: '방명록 글은 1~100자예요', where: 'myhome/guestbook-feed.js — 글 쓰기를 서버가 거절(GUESTBOOK_TEXT_INVALID)' },
   'E-GB-03': { msg: '친구만 방명록을 남길 수 있어요', where: 'myhome/guestbook-feed.js — 글 쓰기를 서버가 거절(GUESTBOOK_NOT_FRIEND — 받아 둔 canWrite 가 낡았을 때)' },

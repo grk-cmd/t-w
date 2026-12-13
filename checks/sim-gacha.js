@@ -139,6 +139,7 @@ function mkEnv(opt){
       draw: async (n) => { env.gsDraws.push(n); if(env.gsThrows) throw new Error('깨짐'); if(env.gsFail) return { ok: false, reason: env.gsFail }; return { ok: true, out: env.gsOut, state: JSON.parse(JSON.stringify(env.gs)) }; },
     },
     rtOn: (kind, fn) => { (env.rt[kind] = env.rt[kind] || []).push(fn); return () => { env.unsubs = (env.unsubs || 0) + 1; }; },
+    refreshCatalog: () => { env.catRefresh = (env.catRefresh || 0) + 1; },
   });
   /* 🛠 관리자 등록 · 삭제 — app.js 가 만든 뒤 setPartEditor 로 건다 */
   m.setPartEditor({
@@ -466,6 +467,16 @@ await sec('── 6. 뽑기 창', async () => {
   let M = await ready(e, ST({}, { earned: 2, left: 2 }));
   e.els.gachaGoDraw.onclick();
   chk(M.isDrawOpen() && /gc-cap-wrap idle/.test(e.els.gachaDrawStage.innerHTML), '뽑으러 가기 — 대기 캡슐');
+  chk(!e.catRefresh, '★ 뽑기 창을 열 때 카탈로그를 다시 묻지 않는다(카탈로그는 앱을 켤 때만 받는다 — deps 의 refreshCatalog 는 받지 않는 가짜)');
+  { const m2 = MOD.replace("    dw.style.display='block';\n", "    dw.style.display='block';\n    deps.refreshCatalog();\n"); const e2 = mkEnv({ src: m2, saved: [G('a')] }); await ready(e2, ST({}, { earned: 1, left: 1 })); e2.els.gachaGoDraw.onclick();
+    chk(m2 !== MOD && e2.catRefresh === 1, '  mutation test — 열 때 다시 묻기를 넣으면 빨강'); }
+  { const e3 = mkEnv({ saved: [G('a'), G('b')] }); const M3 = await ready(e3, ST({ a: 4, b: 4 }, { earned: 2, left: 2 }));
+    const before = e3.gsLoads; e3.gs = ST({ a: 4 }, { earned: 2, left: 2 }); e3.els.gachaGoDraw.onclick(); await flush(); await flush();
+    chk(e3.gsLoads === before + 1 && M3.isDrawOpen() && !e3.els.gachaDraw1.disabled, '★ 이미 받은 상태여도 뽑기 창을 열 때 서버 상태를 다시 받고 다시 그린다(받아 둔 값이 오래돼 «컴플리트» 로 막히지 않게)');
+    const m3 = MOD.replace("    pullGacha(_gachaLoad === 'failed').then(", "    (_gachaLoad === 'failed' || _gachaLoad === 'idle' ? pullGacha(_gachaLoad === 'failed') : Promise.resolve('skipped')).then(");
+    const e4 = mkEnv({ src: m3, saved: [G('a'), G('b')] }); await ready(e4, ST({ a: 4, b: 4 }, { earned: 2, left: 2 }));
+    const b4 = e4.gsLoads; e4.gs = ST({ a: 4 }, { earned: 2, left: 2 }); e4.els.gachaGoDraw.onclick(); await flush(); await flush();
+    chk(m3 !== MOD && e4.gsLoads === b4 && e4.els.gachaDraw1.disabled, '  mutation test — 받아 둔 상태면 다시 받지 않던 모양으로 되돌리면 빨강'); }
   chk(/남은 뽑기 <b>2회<\/b>/.test(e.els.gachaDrawBar.innerHTML) && e.els.gachaDraw5.textContent === '2연속 뽑기' && !e.els.gachaDraw5.disabled, '정보줄 · 5연속은 남은 수만큼(죽이지 않는다)');
   chk(/남은 뽑기 <b>2회<\/b> · 다음 뽑기 <b>Lv 5<\/b>/.test(e.els.gachaDrawBar.innerHTML), '  뽑기 창 정보줄 — 레벨 1 → «다음 뽑기 Lv 5»');
   e.gs = ST({ a: 1, b: 1 }, { earned: 2, left: 0 });
@@ -627,8 +638,8 @@ await sec('── 8. 모르는 뽑기 수(받기 전 · 못 받음)', async () =
     ["  if(left == null){ _gachaUnknownStage(); return; }", "", '무대가 «모름» 을 따로 안 그림'],
     ["rb.id = 'gachaDrawRetry';", "rb.id = 'x';", '무대에 [다시 시도] 가 없음'],
     ["  if(wasUnknown && _gachaDrawOpen() && !_gachaDrawing) renderGachaDraw(null);", "", '받은 뒤 열린 뽑기 창을 안 다시 그림'],
-    ["    if(_gachaLoad === 'failed' || _gachaLoad === 'idle') pullGacha(_gachaLoad === 'failed');", "    if(_gachaLoad === 'failed') pullGacha(true);", '★ 아직 안 받은(idle) 채로 창을 열면 안 받음(«불러오는 중» 에 머묾)'],
-    ["    if(_gachaLoad === 'failed' || _gachaLoad === 'idle') pullGacha(_gachaLoad === 'failed');", "    if(_gachaLoad === 'idle') pullGacha(false);", '못 받은 채로 창을 열어도 안 받음'],
+    ["    pullGacha(_gachaLoad === 'failed').then(", "    (_gachaLoad === 'failed' ? pullGacha(true) : Promise.resolve('skipped')).then(", '★ 아직 안 받은(idle) 채로 창을 열면 안 받음(«불러오는 중» 에 머묾)'],
+    ["    pullGacha(_gachaLoad === 'failed').then(", "    (_gachaLoad === 'idle' ? pullGacha(false) : Promise.resolve('skipped')).then(", '못 받은 채로 창을 열어도 안 받음'],
     ["(left == null ? '🎰 ' + _gachaLeftUnknownText() : ", "(false ? '' : ", '도감 아래 줄이 «0회» 로'],
     ["  if(level == null || !Number.isFinite(n)) return null;\n", "", '★ 모르는 레벨을 0 으로(옛 모양 Number(level) || 0)'],
   ];

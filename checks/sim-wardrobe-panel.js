@@ -70,13 +70,14 @@ function behave(src){
   const twNav = { NAV: { WARDROBE_ALBUM: 'wardrobeAlbum', PROGRAM_SETTINGS: 'programSettings' }, on: (n, fn) => { navFns[n] = fn; }, go: (n, ...a) => { log.push('nav:' + n); return navFns[n] && navFns[n](...a); } };
   const win = { addEventListener: (k, fn) => { (winOn[k] = winOn[k] || []).push(fn); } };
   let api;
-  try{ api = new Function('window', 'document', 'module', src + '\nreturn window.TwWardrobePanel;')(win, document, undefined).createWardrobePanel({ wardrobeMod: () => wm, twNav }); }
+  try{ api = new Function('window', 'document', 'module', src + '\nreturn window.TwWardrobePanel;')(win, document, undefined).createWardrobePanel({ wardrobeMod: () => wm, twNav, refreshCatalog: () => { log.push('refresh'); } }); }   // refreshCatalog 는 받지 않는 dep — 열 때 부르면 아래 판정이 빨강
   catch(e){ t(false, '가짜 DOM 위에서 만들기 — ' + String(e.message || e).slice(0, 80)); return r; }
   const on = () => els.wardrobePanel.classList.contains('on');
   els.myWardrobeBtn.on.click[0]({ stopPropagation(){} });
   t(on() && log.join() === 'tab:-,render' && !log.some(x => /^nav:/.test(x)), 'F2(버튼) — 라이선스 없이도 연다 · 탭은 꾸미기 창이 정한다(마지막에 본 탭) · 설정 창으로 보내지 않는다');
+  t(!log.includes('refresh'), '★ 열 때 카탈로그를 다시 묻지 않는다(카탈로그는 앱을 켤 때만 받는다)');
   els.myWardrobeBtn.on.click[0]({ stopPropagation(){} });
-  t(!on() && log[log.length - 1] === 'commit', '  다시 누르면 닫고 저장');
+  t(!on() && log[log.length - 1] === 'commit' && !log.includes('refresh'), '  다시 누르면 닫고 저장(닫을 때도 카탈로그를 묻지 않는다)');
   t(api && !('toggleAlbum' in api), 'T 단축키 고리가 없다 — 도감은 F2(꾸미기 창)의 «📚 도감» 탭');
   els.myWardrobeBtn.on.click[0]({ stopPropagation(){} });
   docOn.keydown[0]({ key: 'Escape' });
@@ -102,6 +103,7 @@ const behaveBreaks = [
   ['[도감으로] 가 opts 를 버림', m => m.replace('open(wardrobeMod().ALBUM_TAB, opts); });', 'open(wardrobeMod().ALBUM_TAB); });')],
   ['[도감으로] 통로를 안 걺', m => m.replace("twNav.on(twNav.NAV.WARDROBE_ALBUM,", "(()=>0)(twNav.NAV.WARDROBE_ALBUM,")],
   ['다시 연 창이 저장 안 함', m => m.replace("wardrobeMod().commitWdDraft();   // ★", "0;   // ★")],
+  ['열 때 카탈로그를 다시 물음', m => m.replace('  open = function(tab, opts){\n', '  open = function(tab, opts){\n    deps.refreshCatalog();\n')],
 ];
 for(const [name, fm] of behaveBreaks){
   const m2 = fm(MOD);

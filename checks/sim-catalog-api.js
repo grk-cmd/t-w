@@ -5,7 +5,7 @@
    1-B. 파일 주소 — files(해시 → Storage 다운로드 URL)의 맞는 URL(이 앱의 버킷 하나)을 쓰고, 없거나 틀린 URL(http · 다른 호스트 · 다른 판의 버킷 · 다른 해시)은 서버 파일 endpoint ·
         files 가 없으면 옛 모양 그대로 · 틀린 URL 은 앱 실행마다 한 번 warn(해시만 · URL 은 안 찍음) · CSP 가 Storage 호스트를 받는다
    2. 받기 — 길은 GET /v2/catalog 하나 · 구독 셋이 요청 하나 · 새 객체 · 같은 값은 다시 안 넘김 · 늦은 구독자
-   3. 알림 — realtime catalog 알림이 다시 받기 · 받는 중 알림은 한 번 더 · 연결이 ready 가 되면 실패했을 때만 다시
+   3. 다시 묻기 — 창을 열 때는 안 물음(refresh 없음 · 켤 때만) · license 알림(받는 중이면 끝난 뒤 한 번 더) · catalog 알림은 안 들음 · 연결이 ready 가 되면 실패했을 때만 다시
    4. 실패: E-CHAR-26 으로 드러냄(error-codes.js 표에 있는지 실어서 본다) · 지난 목록을 비우지 않음 · Firebase 로 안 물러남
    4-B. 로그인이 끝나면 — 마지막 구독자가 빠지면 값 · 알림 구독을 비운다(다음 로그인이 앞 사람의 locked 를 받지 않는다) · 늦게 온 앞 로그인의 답은 버린다
    6. mutation test(1-B 의 URL 검사 포함)
@@ -197,21 +197,19 @@ const mkData = () => ({
     chk(typeof un === 'function' && (() => { try{ cat.subscribe('x', () => {}); return false; }catch(_){ return true; } })() && env.calls.length === 3, '  ↳ 해제 함수를 돌려준다 · 모르는 종류는 던진다(요청하지 않는다)');
   }
 
-  say('── 3. 알림 — realtime catalog');
+  say('── 3. 다시 묻기 — license 알림 · 창을 열 때 · catalog 알림은 묻지 않는다');
   {
     const env = mkEnv(); const cat = env.make(); const got = [];
+    chk(!('refresh' in cat), '★ 창을 열 때 다시 묻는 refresh 를 내놓지 않는다 — 카탈로그는 앱을 켤 때만 받는다');
     cat.subscribe('desks', (v) => got.push(v)); await flush();
-    chk(typeof env.h.catalog === 'function' && typeof env.h.license === 'function' && env.st.length === 1, '★ 구독하면 realtime 허브의 catalog · license 알림 · 연결 상태를 건다');
+    chk(env.h.catalog === undefined && typeof env.h.license === 'function' && env.st.length === 1, '★ 구독하면 license 알림 · 연결 상태만 건다 — 서버 «카탈로그 바뀜»(catalog) 알림은 듣지 않는다(관리자 저장마다 모든 앱이 한꺼번에 다시 받았다 · 12-13)');
     env.data.desks[1].locked = false; env.h.license({ kind: 'license' }); await flush();
     chk(env.calls.length === 2 && got.length === 2 && got[1].d2.locked === false, '★ 내 라이선스가 바뀌었다는 알림(license) → 다시 받는다 — 서버가 정하는 locked 가 바뀌었다');
-    env.data.desks[1].locked = true; env.data.desks[1].name = '바뀜'; env.calls.length = 1; got.length = 1;
-    env.data.desks[1].name = '알림 뒤 책상'; env.h.catalog({ kind: 'catalog', resync: false }); await flush();
-    chk(env.calls.length === 2 && got.length === 2 && got[1].d2.name === '알림 뒤 책상', '★ catalog 알림 → 다시 묻는다(ETag) · 바뀐 값을 넘긴다');
-    env.h.catalog({ resync: true }); await flush();
+    env.h.license({ resync: true }); await flush();
     chk(env.calls.length === 3, '  ↳ 오래 끊겼다 붙은 알림(resync)도 같은 일');
     let release; env.api.get = async (p, op) => { env.calls.push({ p, op }); await new Promise((r) => { release = r; }); return JSON.parse(JSON.stringify(env.data)); };
-    env.h.catalog({}); env.h.catalog({}); env.h.catalog({}); await flush();
-    chk(env.calls.length === 4, '  ↳ 받는 중에 알림이 여럿 와도 요청은 하나');
+    env.h.license({}); env.h.license({}); env.h.license({}); await flush();
+    chk(env.calls.length === 4, '  ↳ 받는 중에 license 알림이 여럿 와도 요청은 하나');
     release(); await flush(); release && release(); await flush();
     chk(env.calls.length === 5, '  ↳ 받는 중에 온 알림은 끝난 뒤 한 번 더(놓치지 않는다)');
     env.api.get = async (p, op) => { env.calls.push({ p, op }); return JSON.parse(JSON.stringify(env.data)); };
@@ -228,7 +226,7 @@ const mkData = () => ({
     env.fail = null; env.st[0]('ready'); await flush();
     chk(got.length === 1 && got[0].hat1 && env.notes.length === 1, '★ realtime 이 붙으면(ready) 실패했던 받기를 다시 한다 · 성공하면 알림 없음');
     env.fail = Object.assign(new Error('y'), { kind: 'noRoute', code: 'NOT_FOUND' });
-    env.h.catalog({}); await flush();
+    await cat.load(); await flush();
     chk(got.length === 1 && got[0].hat1 && env.notes.length === 2, '  ↳ 길 없음(404 noRoute) 같은 실패도 지난 목록을 비우지 않고 번호로 알린다');
     const bad = mkEnv(); const cb = bad.make(); let n = 0;
     bad.data.parts = 'x'; cb.subscribe('parts', () => { n++; }); await flush();
@@ -249,7 +247,7 @@ const mkData = () => ({
     u1();
     chk(!!cat.current() && env.offs === 0, '★ 구독자가 하나라도 남아 있으면 비우지 않는다');
     u2();
-    chk(cat.current() === null && env.offs === 3 && !env.h.catalog && !env.h.license && env.st.length === 0, '★ 마지막 구독자가 빠지면(세션이 끝남) 받은 값 · catalog · license · 연결 상태 구독을 모두 비운다');
+    chk(cat.current() === null && env.offs === 2 && !env.h.license && env.st.length === 0, '★ 마지막 구독자가 빠지면(세션이 끝남) 받은 값 · license · 연결 상태 구독을 모두 비운다');
     const c = []; env.data.desks[1].locked = false;   // 다음 사람 — 서버가 다르게 정해 준다
     cat.subscribe('desks', (v) => c.push(v)); await flush();
     chk(env.calls.length === 2 && c.length === 1 && c[0].d2.locked === false, '★ 다음 로그인은 새로 받는다 — 앞 사람의 locked 를 받지 않는다');
@@ -291,15 +289,17 @@ const mkData = () => ({
       got[0].hat1 && (got[0].hat1.glb = 'X'); let late = null; cat.subscribe('parts', (v) => { late = v; }); ok(late && !('glb' in late.hat1));
       env.same = true; await cat.load(); await flush(); ok(got.length === 2);
       env.same = false; env.data.desks[0].name = 'N'; await cat.load(); await flush(); ok(got.length === 3);
-      env.h.catalog && env.h.catalog({}); await flush(); ok(env.calls.length >= 4);
+      ok(env.h.catalog === undefined);   // catalog 알림은 듣지 않는다
+      await cat.load(); await flush(); ok(env.calls.length === 4);
       env.fail = new Error('x'); const before = env.notes.length; await cat.load(); await flush(); ok(env.notes.length === before + 1 && env.notes[before][0] === 'E-CHAR-26');
       env.fail = null; const c0 = env.calls.length; env.st[0] && env.st[0]('ready'); await flush(); ok(env.calls.length === c0 + 1);   // 실패한 뒤 연결이 붙으면 다시
-      env.data.desks[0].name = 'M2'; env.h.catalog({}); await flush(); ok(got.some((v) => v.d1 && v.d1.name === 'M2'));   // 같은 객체 재사용이 아니라 바뀐 값이 온다
+      env.data.desks[0].name = 'M2'; await cat.load(); await flush(); ok(got.some((v) => v.d1 && v.d1.name === 'M2'));   // 같은 객체 재사용이 아니라 바뀐 값이 온다
       /* 받는 중에 알림이 또 오면 끝난 뒤 한 번 더 */
       const ov = mkEnv(); const co = ov.make(Mod); let rel = []; const real = ov.api.get;
       ov.api.get = async (p, op) => { ov.calls.push({ p, op }); await new Promise((r) => rel.push(r)); return JSON.parse(JSON.stringify(ov.data)); };
-      co.subscribe('desks', () => {}); await flush(); ov.h.catalog({}); ov.h.catalog({}); await flush();
+      co.subscribe('desks', () => {}); await flush(); ov.h.license({}); ov.h.license({}); await flush();
       ok(ov.calls.length === 1); rel.shift()(); await flush(); await flush(); ok(ov.calls.length === 2); rel.forEach((r) => r()); await flush();
+      ok(!('refresh' in cat));   // 창을 열 때 다시 묻는 길이 없다 — 켤 때만
       return okAll;
     };
     chk(await run(M), '원본은 핵심 동작을 다 지킨다');
@@ -309,7 +309,8 @@ const mkData = () => ({
       ["      if(text === last[kind]) continue;", "", '바뀌지 않은 종류도 다시 넘김'],
       ["try{ onData(clone(cur[kind])); }", "try{ onData(cur[kind]); }", '값을 복제하지 않고 같은 객체를 넘김'],
       ["failed = true; notifyError('E-CHAR-26', e);", "failed = true;", '실패를 번호로 안 알림'],
-      ["rt.on('catalog', () => { load(); }),", "", 'catalog 알림을 안 들음'],
+      ["      rt.on('license', () => { load(); }),", "      rt.on('catalog', () => { load(); }),\n      rt.on('license', () => { load(); }),", 'catalog 알림을 다시 들음(모든 앱이 한꺼번에 다시 받음)'],
+      ["return { subscribe, load, current,", "return { subscribe, load, refresh: load, current,", '창을 열 때 다시 묻는 refresh 를 다시 내놓음'],
       ["    if(data === raw && cur) return;", "    if(cur) return;", '바뀐 값도 304 처럼 넘김'],
       ["    if(running){ again = true; return running; }", "    if(running) return running;", '받는 중에 온 알림을 놓침'],
       ["if(s === 'ready' && failed) load();", "", '연결 복구 때 다시 안 받음'],

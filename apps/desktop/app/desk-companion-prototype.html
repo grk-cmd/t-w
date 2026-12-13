@@ -6884,7 +6884,7 @@
         🎟️ 초대장
       </button>
     </div>
-    <div class="lc-foot"><button id="lcGlbLoad" class="admin-only">암호화 GLB 불러오기</button><span class="admin-only">·</span><button id="lcAssetGen" class="admin-only">📦 책상·아이템 코드 만들기</button><span class="admin-only">·</span><button id="lcCommissionGen" class="admin-only">🎁 커미션 캐릭터 등록</button><span class="admin-only">·</span><button id="lcLicenseGen" class="admin-only">🎟️ 라이선스 키 발급</button><span class="admin-only">·</span><button id="lcAnnounce" class="admin-only">📣 확성기 공지</button><span class="admin-only">·</span><button id="lcUpdateNotice" class="admin-only">📰 업데이트 공지</button><span class="admin-only">·</span><button id="lcCategoryManage" class="admin-only">📁 카테고리 관리</button><span class="admin-only">·</span><button id="lcAdBannerEdit" class="admin-only">📢 광고 배너 편집</button><span class="admin-only">·</span><button id="lcInviteGrant" class="admin-only">🎟️ 유저 초대권 지급</button><span class="admin-only">·</span><button id="lcGameCfg" class="admin-only">⚙️ 게임 설정</button><span class="admin-only">·</span><button id="lcCloseAllRooms" class="admin-only">🛑 전체 방 종료</button><span class="admin-only">·</span><button id="lcReportList" class="admin-only">🚩 신고 목록</button></div>
+    <div class="lc-foot"><button id="lcGlbLoad" class="admin-only">암호화 GLB 불러오기</button><span class="admin-only">·</span><button id="lcAssetGen" class="admin-only">📦 책상·아이템 코드 만들기</button><span class="admin-only">·</span><button id="lcCommissionGen" class="admin-only">🎁 커미션 캐릭터 등록</button><span class="admin-only">·</span><button id="lcLicenseGen" class="admin-only">🎟️ 라이선스 키 발급</button><span class="admin-only">·</span><button id="lcAnnounce" class="admin-only">📣 확성기 공지</button><span class="admin-only">·</span><button id="lcUpdateNotice" class="admin-only">📰 업데이트 공지</button><span class="admin-only">·</span><button id="lcCategoryManage" class="admin-only">📁 카테고리 관리</button><span class="admin-only">·</span><button id="lcCatalogDraft" class="admin-only">📝 초안 공개</button><span class="admin-only">·</span><button id="lcAdBannerEdit" class="admin-only">📢 광고 배너 편집</button><span class="admin-only">·</span><button id="lcInviteGrant" class="admin-only">🎟️ 유저 초대권 지급</button><span class="admin-only">·</span><button id="lcGameCfg" class="admin-only">⚙️ 게임 설정</button><span class="admin-only">·</span><button id="lcCloseAllRooms" class="admin-only">🛑 전체 방 종료</button><span class="admin-only">·</span><button id="lcReportList" class="admin-only">🚩 신고 목록</button></div>
 
     <!-- 🪪 [내 정보] — 런처 화면이 바뀐다(CHECKS 개정 48 · 사용자 결정 · 시안 «런처 전환»). ◀ 로 런처로 돌아간다.
          회원가입 설계 §7 B2 · C4 · D · G 를 이 자리로: 작은 머리(사진 · 닉네임 + 레벨 배지 + [수정] · 친구 코드 + [복사]) · 탭 [보관함] [휴지통](숨김 · E) [계정].
@@ -7688,6 +7688,27 @@
   </div>
 </div>
 <!-- Phase 3: 카테고리 관리 모달 (관리자) -->
+<!-- 📝 초안 공개(관리자) — admin/admin-part-register.js. 앱에서 새로 등록한 물건은 초안이라 사용자에게 안 보인다 · 골라서 공개 -->
+<div id="catalogDraftOverlay" data-admin-win style="position:fixed;inset:0;z-index:var(--z-dialog-admin);display:none;align-items:center;justify-content:center;
+  background:none;pointer-events:none;">
+  <div style="pointer-events:auto;width:420px;max-width:92vw;max-height:88vh;overflow-y:auto;
+    background:var(--win-face); border:2px solid; border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);
+    box-shadow: inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2), 3px 3px 0 rgba(0,0,0,.35);font-family:var(--tw-font-legacy);">
+    <div style="font-weight:bold;font-size:12px;color:#fff;padding:5px 8px;
+      background:linear-gradient(90deg, var(--win-title-a), var(--win-title-b));display:flex;justify-content:space-between;">
+      <span>📝 초안 공개</span>
+      <span id="cdCloseX" style="cursor:pointer;">×</span>
+    </div>
+    <div style="padding:12px 14px;">
+      <div style="font-size:11px;color:var(--ink-soft);margin-bottom:10px;line-height:1.5;">
+        새로 등록한 파츠 · 책상 · 아이템은 초안이라 사용자에게 안 보여요. 골라서 공개하면 모두에게 보여요.
+      </div>
+      <div id="cdList"></div>
+      <div class="code-btns"><button id="cdReload">새로 고침</button><button id="cdPublish">선택한 것 공개</button></div>
+    </div>
+  </div>
+</div>
+
 <div id="categoryManageOverlay" data-admin-win style="position:fixed;inset:0;z-index:var(--z-dialog-admin);display:none;align-items:center;justify-content:center;
   background:none;pointer-events:none;">
   <div style="pointer-events:auto;width:460px;max-width:92vw;max-height:88vh;overflow-y:auto;

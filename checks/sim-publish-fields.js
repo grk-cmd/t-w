@@ -39,21 +39,21 @@ const FULL = {
 
 say('=== 🗂️ 서버 카탈로그 쓰기 칸 검사 ===');
 say('· §1 본문 칸');
-const body = caa.partBody(FULL);
+const body = caa.partBody(FULL, 'ACTIVE');
 chk(caa.PART_FIELDS.join() === SERVER_PART_FIELDS.join(), '앱의 PART_FIELDS 목록이 서버 정본과 같다');
 chk(Object.keys(body).every((k) => SERVER_PART_FIELDS.includes(k)), '★ 본문 칸이 전부 서버가 받는 칸이다(모르는 칸 0 — 보내면 400)' + (Object.keys(body).filter((k) => !SERVER_PART_FIELDS.includes(k)).length ? ' — ' + Object.keys(body).filter((k) => !SERVER_PART_FIELDS.includes(k)).join(', ') : ''));
 chk(Object.values(body).every((v) => v !== undefined), '★ undefined 인 칸이 없다');
-chk(body.listing.state === 'ACTIVE' && body.listing.acquisition.kind === 'GACHA' && body.listing.acquisition.season === 'WINTER' && body.listing.access.display === 'hide' && body.listing.access.kind === 'entitlement',
-  '진열 — 곧바로 ACTIVE · 가챠 시즌은 서버 이름(WINTER · 상시는 ALWAYS) · 서버 진열 권한은 앱이 모르는 표시(hide)까지 그대로');
-chk(caa.partBody(Object.assign({}, FULL, { season: '' })).listing.acquisition.season === 'ALWAYS' && caa.partBody(Object.assign({}, FULL, { gacha: false })).listing.acquisition.kind === 'GIVEN', '  ↳ 상시 가챠 = ALWAYS · 가챠가 아니면 GIVEN');
-const bare = caa.partBody({ name: 'n', category: 'hat', modelHash: H('c'), hides: [] });
+chk(body.listing.state === 'ACTIVE' && caa.partBody(FULL, 'DRAFT').listing.state === 'DRAFT' && body.listing.acquisition.kind === 'GACHA' && body.listing.acquisition.season === 'WINTER' && body.listing.access.display === 'hide' && body.listing.access.kind === 'entitlement',
+  '진열 — 상태는 부르는 쪽이 준 그대로(만들기 DRAFT · 고치기는 서버 줄의 상태) · 가챠 시즌은 서버 이름(WINTER · 상시는 ALWAYS) · 서버 진열 권한은 앱이 모르는 표시(hide)까지 그대로');
+chk(caa.partBody(Object.assign({}, FULL, { season: '' }), 'ACTIVE').listing.acquisition.season === 'ALWAYS' && caa.partBody(Object.assign({}, FULL, { gacha: false }), 'ACTIVE').listing.acquisition.kind === 'GIVEN', '  ↳ 상시 가챠 = ALWAYS · 가챠가 아니면 GIVEN');
+const bare = caa.partBody({ name: 'n', category: 'hat', modelHash: H('c'), hides: [] }, 'DRAFT');
 chk(!('noColor' in bare) && !('thumb' in bare) && !('defaultTransform' in bare) && bare.listing.access.kind === 'everyone' && bare.animMode === 'always',
   '값이 없는 선택 칸(noColor · thumb · defaultTransform)은 아예 빠진다 · 권한 없으면 모두 · 재생은 always');
 
 say('· §2 소스 대조 — 등록 창이 넘기는 칸 ↔ 본문이 읽는 칸');
-const bodySrc = (CAA.match(/function partBody\(f\)\{[\s\S]*?\n\}/) || [''])[0];
+const bodySrc = (CAA.match(/function partBody\(f, state\)\{[\s\S]*?\n\}/) || [''])[0];
 const fieldsSrc = (CAA.match(/function partFieldsOf\(rec, over\)\{[\s\S]*?\n\}/) || [''])[0];
-const reads = new Set([...bodySrc.matchAll(/\bf\.(\w+)/g)].map((m) => m[1]).concat([...(CAA.match(/function listingOf\(f\)\{[\s\S]*?\n\}/) || [''])[0].matchAll(/\bf\.(\w+)/g)].map((m) => m[1])));
+const reads = new Set([...bodySrc.matchAll(/\bf\.(\w+)/g)].map((m) => m[1]).concat([...(CAA.match(/function listingOf\(f, state\)\{[\s\S]*?\n\}/) || [''])[0].matchAll(/\bf\.(\w+)/g)].map((m) => m[1])));
 chk(bodySrc && reads.size >= 15, 'partBody 가 읽는 칸을 읽어냈다 (' + reads.size + '개: ' + [...reads].join(', ') + ')');
 const callM = REG.match(/catalogAdmin\.savePart\(id, \{([\s\S]*?)\}, \{ create: !editing \}\)/);
 chk(!!callM, '등록 창의 savePart 호출을 찾았다');
@@ -80,7 +80,7 @@ chk(back.defaultXf && back.defaultXf.scale === 1.4 && back.defaultXf.pos[1] === 
 chk(back.gacha === true && back.season === 'winter' && back.stackable === true && back.animMode === 'active' && back.noColor === true && back.rideTop === true && back.charType === 'commission',
   '가챠 · 시즌(앱 이름 소문자) · stackable · animMode · noColor · rideTop · charType 이 살아 있다');
 chk(back.hides.join() === 'top,mask' && back.cat === 'hat' && back.modelHash === H('a') && back.thumbHash === H('b') && back.version === 5 && back.listingAccess.display === 'hide', 'hides · 카테고리 · 파일 해시 · version · 진열 권한도 살아 있다');
-const again = caa.partBody(caa.partFieldsOf(back));
+const again = caa.partBody(caa.partFieldsOf(back), 'ACTIVE');
 chk(JSON.stringify(again) === JSON.stringify(body), '★ 서버 줄(rec)을 그대로 되돌려 써도 본문이 같다(썸네일 다시 굽기가 다른 칸을 바꾸지 않는다)');
 const dropped = Object.assign({}, body); delete dropped.defaultTransform;
 chk(fold(dropped).defaultXf === undefined, '★ 한 칸이라도 빼고 쓰면 그 값은 정말 사라진다(PUT = 물건 전체 교체의 증거)');
