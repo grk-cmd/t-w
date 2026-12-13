@@ -2,23 +2,23 @@ import { KIND_LABEL, type CatalogEntry } from '@/entities/catalog';
 import { useEnv, withProdMark } from '@/shared/api';
 import { errorMessage } from '@/shared/lib';
 import { useToast } from '@/shared/ui';
-import type { BringBackAction } from '../api';
-import { useBringBack, useCanBringBack } from '../model/useBringBack';
+import type { ArchiveAction } from '../api';
+import { useArchive, useCanArchive } from '../model/useArchive';
 
 interface Props {
-  action: BringBackAction;
+  action: ArchiveAction;
   entries: CatalogEntry[];
   /** 줄 하나의 단추면 true. */
   single?: boolean;
   onDone?: () => void;
 }
 
-const TEXT: Record<BringBackAction, { verb: string; ask: string; done: string; fail: string }> = {
-  RESTORE: {
-    verb: '되살리기',
-    ask: '를 되살릴까요? 초안으로 돌아가요.',
-    done: '되살렸어요',
-    fail: '되살리지 못했어요',
+const TEXT: Record<ArchiveAction, { verb: string; ask: string; done: string; fail: string }> = {
+  ARCHIVE: {
+    verb: '단종(숨기기)',
+    ask: '를 단종할까요? 모든 사용자에게서 사라지고 행은 남아요. 단종 해제로 다시 진열할 수 있어요.',
+    done: '단종했어요',
+    fail: '단종하지 못했어요',
   },
   UNARCHIVE: {
     verb: '단종 해제',
@@ -28,11 +28,11 @@ const TEXT: Record<BringBackAction, { verb: string; ask: string; done: string; f
   },
 };
 
-export function BringBackButton({ action, entries, single, onDone }: Props) {
+export function ArchiveButton({ action, entries, single, onDone }: Props) {
   const toast = useToast();
   const env = useEnv();
-  const run = useBringBack();
-  const can = useCanBringBack();
+  const run = useArchive();
+  const can = useCanArchive();
   if (!can) return null;
   const t = TEXT[action];
 

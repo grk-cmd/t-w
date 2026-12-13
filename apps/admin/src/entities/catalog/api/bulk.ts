@@ -17,8 +17,8 @@ import {
 import type { CatalogEntry } from '../model/entry';
 import { CATALOG_BASE, ITEM_KIND } from './server';
 
-/** 단종 · 초안 삭제 · 삭제 되살리기 · 단종 해제. */
-export type ListingBulkAction = 'ARCHIVE' | 'DELETE' | 'RESTORE' | 'UNARCHIVE';
+/** 단종 · 행째 삭제 · 단종 해제. */
+export type ListingBulkAction = 'ARCHIVE' | 'DELETE' | 'UNARCHIVE';
 
 export interface ListingBulkResult {
   /** 동작마다 된 줄 수. */
@@ -72,7 +72,7 @@ export async function runListingBulk(
   jobs: readonly { action: ListingBulkAction; entries: readonly CatalogEntry[] }[],
   failText: string,
 ): Promise<ListingBulkResult> {
-  const done: Record<ListingBulkAction, number> = { ARCHIVE: 0, DELETE: 0, RESTORE: 0, UNARCHIVE: 0 };
+  const done: Record<ListingBulkAction, number> = { ARCHIVE: 0, DELETE: 0, UNARCHIVE: 0 };
   const failed: { id: string; reason: string }[] = [];
   const batches = jobs.flatMap((j) =>
     chunks(j.entries, BULK_SEND_MAX).map((batch) => ({ action: j.action, batch })),

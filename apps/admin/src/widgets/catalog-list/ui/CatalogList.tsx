@@ -1,12 +1,10 @@
-import { useMemo, useState, type DragEvent, type ReactNode } from 'react';
+import { useMemo, useState, type DragEvent } from 'react';
 import {
   KIND_LABEL,
   STATE_LABEL,
   shelfScope,
   shelfVersion,
-  useCatalogPort,
   useCatalogShelf,
-  useDeletedShelf,
   useRefreshCatalog,
   type CatalogEntry,
   type ShelfKind,
@@ -16,7 +14,7 @@ import {
 import { DeleteEntriesButton } from '@/features/catalog/delete-entries';
 import { EntryInfoForm } from '@/features/catalog/edit-entry-info';
 import { useReorderEntries } from '@/features/catalog/reorder-entries';
-import { BringBackButton } from '@/features/catalog/bring-back';
+import { ArchiveButton } from '@/features/catalog/archive-entries';
 import { CONFLICT_TEXT } from '@/shared/api';
 import { errorMessage, useSelection } from '@/shared/lib';
 import { RowCheckbox, SelectAllCheckbox, SelectionBar, useToast } from '@/shared/ui';
@@ -89,67 +87,6 @@ function Thumb({ entry }: { entry: CatalogEntry }) {
   );
 }
 
-/** 삭제됨 목록 — 삭제된 초안만(행이 남아 있다). 순서 · 장착 수 · 고치기는 없고 되살리기만 있다. */
-function DeletedList({ kind }: { kind: ShelfKind }) {
-  const { data: shelf, error } = useDeletedShelf(kind, true);
-  const entries = shelf?.entries;
-  const ids = useMemo(() => (entries ?? []).map((e) => e.id), [entries]);
-  const selection = useSelection(ids);
-  const selected = (entries ?? []).filter((e) => selection.isSelected(e.id));
-  return (
-    <>
-      {!!entries?.length && (
-        <SelectionBar
-          count={selected.length}
-          onClear={selection.clear}
-          selectAll={
-            <SelectAllCheckbox
-              allChecked={selection.allChecked}
-              someChecked={selection.someChecked}
-              onChange={selection.toggleAll}
-            />
-          }
-        >
-          <BringBackButton action="RESTORE" entries={selected} onDone={selection.clear} />
-        </SelectionBar>
-      )}
-      <p className={`soft ${styles.hint}`}>
-        삭제한 초안이에요. 되살리면 초안으로 돌아가요. 사용자에게는 보이지 않아요.
-      </p>
-      <div className="list">
-        {error && errorMessage(error, '불러오지 못했어요')}
-        {!error && !entries && '불러오는 중…'}
-        {entries?.length === 0 && '삭제한 항목이 없어요'}
-        {entries?.map((entry) => (
-          <div key={`${entry.kind}/${entry.id}`} className="row">
-            <RowCheckbox
-              label={`${entry.name || entry.id} 선택`}
-              checked={selection.isSelected(entry.id)}
-              onChange={() => selection.toggle(entry.id)}
-            />
-            <Thumb entry={entry} />
-            <span className="grow">
-              <b>
-                {entry.icon} {entry.name || '이름 없음'}
-              </b>
-              <code className="key">{entry.id}</code>
-              <small className="warn">{STATE_LABEL.DELETED}</small>
-            </span>
-            <BringBackButton action="RESTORE" entries={[entry]} single />
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
-
-type View = 'list' | 'deleted';
-
-const VIEW_LABEL: Record<View, string> = {
-  list: '목록',
-  deleted: STATE_LABEL.DELETED,
-};
-
 interface Props {
   kind: ShelfKind;
   /** 이름 · 아이콘 수정 — 책상 · 아이템. */
@@ -157,45 +94,6 @@ interface Props {
 }
 
 export function CatalogList({ kind, editable }: Props) {
-  // 삭제가 상태인 판(API)만 «삭제됨» 목록이 있다 — Firebase 판은 지우면 없어진다.
-  const hasDeleted = useCatalogPort().deletedShelf !== null;
-  const [view, setView] = useState<View>('list');
-  const refresh = useRefreshCatalog();
-  if (view === 'deleted')
-    return (
-      <section className="card">
-        <div className="card-head">
-          <h2>{KIND_LABEL[kind]}</h2>
-          <ViewSelect value={view} onChange={setView} />
-          <button type="button" className="btn" onClick={() => refresh(kind)}>
-            새로고침
-          </button>
-        </div>
-        <DeletedList kind={kind} />
-      </section>
-    );
-  return (
-    <ShelfList
-      kind={kind}
-      editable={editable}
-      viewSelect={hasDeleted ? <ViewSelect value={view} onChange={setView} /> : null}
-    />
-  );
-}
-
-function ViewSelect({ value, onChange }: { value: View; onChange: (v: View) => void }) {
-  return (
-    <select aria-label="보기" value={value} onChange={(e) => onChange(e.target.value as View)}>
-      {(Object.keys(VIEW_LABEL) as View[]).map((v) => (
-        <option key={v} value={v}>
-          {VIEW_LABEL[v]}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-function ShelfList({ kind, editable, viewSelect }: Props & { viewSelect: ReactNode }) {
   const toast = useToast();
   const [sort, setSort] = useState<SortMode>('order');
   const popular = sort === 'popular';
@@ -207,6 +105,7 @@ function ShelfList({ kind, editable, viewSelect }: Props & { viewSelect: ReactNo
   const ids = useMemo(() => (entries ?? []).map((e) => e.id), [entries]);
   const selection = useSelection(ids);
   const selected = (entries ?? []).filter((e) => selection.isSelected(e.id));
+  const activeSelected = selected.filter((e) => e.state === 'ACTIVE');
   const archivedSelected = selected.filter((e) => e.state === 'ARCHIVED');
   const [drag, setDrag] = useState<{ id: string; group: string } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -238,7 +137,6 @@ function ShelfList({ kind, editable, viewSelect }: Props & { viewSelect: ReactNo
       <div className="card-head">
         <h2>{KIND_LABEL[kind]}</h2>
         <span className="soft">{entries && `${entries.length}개`}</span>
-        {viewSelect}
         <select aria-label="정렬" value={sort} onChange={(e) => setSort(e.target.value as SortMode)}>
           {(Object.keys(SORT_LABEL) as SortMode[]).map((mode) => (
             <option key={mode} value={mode}>
@@ -263,9 +161,12 @@ function ShelfList({ kind, editable, viewSelect }: Props & { viewSelect: ReactNo
           }
         >
           <DeleteEntriesButton entries={selected} all={entries} onDone={selection.clear} />
-          {/* 단종 해제는 고른 줄 중 단종만 보낸다 — 단종이 없으면 단추를 내지 않는다(API 판만). */}
+          {/* 단종 · 단종 해제는 고른 줄 중 그 상태인 것만 보낸다 — 없으면 단추를 내지 않는다(API 판만). */}
+          {activeSelected.length > 0 && (
+            <ArchiveButton action="ARCHIVE" entries={activeSelected} onDone={selection.clear} />
+          )}
           {archivedSelected.length > 0 && (
-            <BringBackButton action="UNARCHIVE" entries={archivedSelected} onDone={selection.clear} />
+            <ArchiveButton action="UNARCHIVE" entries={archivedSelected} onDone={selection.clear} />
           )}
         </SelectionBar>
       )}
@@ -336,11 +237,9 @@ function ShelfList({ kind, editable, viewSelect }: Props & { viewSelect: ReactNo
                     )}
                   </>
                 )}
-                {entry.state === 'ARCHIVED' ? (
-                  <BringBackButton action="UNARCHIVE" entries={[entry]} single />
-                ) : (
-                  <DeleteEntriesButton entries={[entry]} all={entries ?? []} single />
-                )}
+                {entry.state === 'ACTIVE' && <ArchiveButton action="ARCHIVE" entries={[entry]} single />}
+                {entry.state === 'ARCHIVED' && <ArchiveButton action="UNARCHIVE" entries={[entry]} single />}
+                <DeleteEntriesButton entries={[entry]} all={entries ?? []} single />
               </div>
             ))}
           </div>

@@ -4,7 +4,6 @@ export {
   useApplyEdits,
   useCatalogCategories,
   useCatalogShelf,
-  useDeletedShelf,
   useRefreshCatalog,
   useRefreshCategories,
 } from './api/hooks';
