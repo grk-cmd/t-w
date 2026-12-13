@@ -90,6 +90,9 @@ async function behave(src) {
   x = await run({ items: [1, 2] }, 'item');
   const x4 = await run({ desks: [1, 2] }, 'desk'), x5 = await run({ parts: [1, 2] }, 'part', 'hat');
   t(/^최대 2개까지 추가할 수 있어요/.test(lastT(x)) && /^최대 2개/.test(lastT(x4)) && /^최대 2개/.test(lastT(x5)) && x.items.length === 2, '종류마다 개수 한도 — 꽉 차면 안 받는다(아이템 · 책상 · 파츠)');
+  x = await run({ desks: [{ id: 'c1', fromCatalog: true }, { id: 'c2', fromCatalog: true }, { id: 'm1' }] }, 'desk');
+  const xOwn = await run({ items: [{ id: 'c1', fromCatalog: true }, { id: 'c2', fromCatalog: true }, { id: 'm1' }] }, 'item');
+  t(x.desks.length === 4 && xOwn.items.length === 4, '책상 · 아이템 개수는 이 계정 몫만 센다 — 카탈로그 몫(fromCatalog)이 한도만큼 있어도 받는다');
   t(JSON.stringify(has(x5, 'inCatFor')) === JSON.stringify(['inCatFor', 'hat', false]), '파츠 개수는 그 칸의 꾸미기 통(가챠 빼고)만 센다');
   x = await run({ sizeFail: true }, 'desk');
   const sz = x.log.sized;
@@ -128,10 +131,12 @@ async function behave(src) {
 
 (async () => {
   const B = await behave(MOD);
-  B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 창 열기 · 닫기', 4: '── 2. 거르기', 13: '── 3. 등록', 18: '── 4. 입구 전제' }; if (s[i]) say(s[i]); chk(ok, msg); });
+  B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 창 열기 · 닫기', 4: '── 2. 거르기', 14: '── 3. 등록', 19: '── 4. 입구 전제' }; if (s[i]) say(s[i]); chk(ok, msg); });
   say('── 6. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
     ['개수 한도 >= → >', (m) => m.replace('if(arr.length>=_maxAssets)', 'if(arr.length>_maxAssets)'), null, null],
+    ['책상 개수에 카탈로그 몫까지 셈', (m) => m.replace("commissionMod().savedDesks().filter(own)", "commissionMod().savedDesks()"), null, null],
+    ['아이템 개수에 카탈로그 몫까지 셈', (m) => m.replace("commissionMod().savedItems().filter(own)", "commissionMod().savedItems()"), null, null],
     ['1MB 검사 없앰', (m) => m.replace("if(u.glbBuf.byteLength>commissionMod().MAX_GLB_BYTES){ toast('GLB가 1MB를 넘어요'); return; }", ''), null, null],
     ['파츠도 가챠까지 셈', (m) => m.replace('premiumMod.partsInCatFor(crState._assetImpCat, false)', 'premiumMod.partsInCatFor(crState._assetImpCat, true)'), null, null],
     ['책상 용량에 지금 책상을 같이 셈', (m) => m.replace("if(kind==='desk'){ delete _rest.deskGlb; delete _rest.deskCatalogId; }", ''), null, null],

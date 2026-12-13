@@ -53,7 +53,9 @@ document.getElementById('assetImpGo').onclick=async()=>{
     // 한도 검사: 같은 종류의 저장 배열 길이 확인
     // ★ 파츠는 꾸미기 통만 센다 — 코드로 받는 커미션 파츠는 언제나 비(非)가챠라, 관리자가 등록해둔
     //   가챠 파츠 때문에 유저의 코드 추가가 막히면 안 된다(등록 쪽과 같은 이유).
-    const arr = (kind==='desk') ? commissionMod().savedDesks() : (kind==='part') ? premiumMod.partsInCatFor(crState._assetImpCat, false) : commissionMod().savedItems();
+    // ★ 책상 · 아이템은 이 계정 몫(코드로 추가한 것)만 센다 — 카탈로그 몫(fromCatalog)은 서버 진열이라 개인 칸 수에 넣지 않는다.
+    const own = (p)=>!p.fromCatalog;
+    const arr = (kind==='desk') ? commissionMod().savedDesks().filter(own) : (kind==='part') ? premiumMod.partsInCatFor(crState._assetImpCat, false) : commissionMod().savedItems().filter(own);
     const _maxAssets = (kind==='desk') ? commissionMod().MAX_CUSTOM_ASSETS : (kind==='part') ? premiumMod.MAX_PARTS_PER_CAT : commissionMod().MAX_CUSTOM_ITEMS;
     if(arr.length>=_maxAssets){ toast('최대 '+_maxAssets+'개까지 추가할 수 있어요. 카드의 X로 지운 뒤 다시 시도해 주세요'); return; }
     const glbB64=codeCryptoMod()._b64(u.glbBuf);
