@@ -17,4 +17,6 @@ export interface CatalogPort {
   shelf(kind: ShelfKind, sort: CatalogSort): Promise<CatalogShelf>;
   /** 카테고리 전부(기본 카테고리 + 운영 추가). */
   categories(): Promise<CatView[]>;
+  /** 한 종류의 삭제된 줄(삭제됨 목록) — 삭제가 상태인 판(API)만. Firebase 판은 지우면 없어져 null. */
+  deletedShelf: ((kind: ShelfKind) => Promise<CatalogShelf>) | null;
 }

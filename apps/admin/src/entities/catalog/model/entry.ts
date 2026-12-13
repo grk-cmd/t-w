@@ -39,13 +39,14 @@ export interface CatalogEntry {
   equip: number | null;
 }
 
-/** 서버 진열 상태 — 초안(관리자만 봄) · 진열 · 단종(모두에게서 사라짐). */
-export type ListingState = 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+/** 서버 진열 상태 — 초안(관리자만 봄) · 진열 · 단종(모두에게서 사라짐) · 삭제됨(초안을 지운 것 · 삭제됨 목록에만 보이고 되살리면 초안). */
+export type ListingState = 'DRAFT' | 'ACTIVE' | 'ARCHIVED' | 'DELETED';
 
 export const STATE_LABEL: Record<ListingState, string> = {
   DRAFT: '초안',
   ACTIVE: '진열 중',
   ARCHIVED: '단종',
+  DELETED: '삭제됨',
 };
 
 export const NO_ORDER = 9999; // 앱 merge 정렬 — order 가 없으면 뒤로

@@ -47,6 +47,7 @@ export function createFirebaseCatalogPort(db: Db): CatalogPort {
   return {
     sort: 'client',
     diagnosable: true,
+    deletedShelf: null,
 
     async shelf(kind): Promise<CatalogShelf> {
       // 파츠 탭은 보통 파츠(parts)와 가챠 파츠(gachaParts)를 한 목록으로 — 앱이 두 통을 order 로 합쳐 보이는 것과 같다.

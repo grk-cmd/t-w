@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { toCatalogRow, type CatalogEntry, type CatView } from '@/entities/catalog';
 import { createServerDeleteEntriesPort } from '@/features/catalog/delete-entries/api/server';
+import { createServerBringBackPort } from '@/features/catalog/bring-back/api/server';
 import { createServerEditEntryInfoPort } from '@/features/catalog/edit-entry-info/api/server';
 import { createServerManageCategoriesPort } from '@/features/catalog/manage-categories/api/server';
 import { createServerReorderEntriesPort } from '@/features/catalog/reorder-entries/api/server';
 import { ApiError, isPortError, PortError, WIRE_SHAPE_CODE } from '@/shared/api';
-import { category, part } from '../shared/catalogFixtures';
+import { category, listing, part } from '../shared/catalogFixtures';
 import { fakeApiOf } from '../shared/fakeApi';
 
 const caught = (promise: Promise<unknown>) => promise.catch((e: unknown) => e);
@@ -258,7 +259,7 @@ describe('카테고리 이름 — API 판', () => {
   });
 });
 
-describe('항목 지우기(단종) — API 판', () => {
+describe('항목 지우기(진열된 줄은 단종) — API 판', () => {
   const entries = [
     toCatalogRow('parts', part('a', { version: 1 }), 'required'),
     toCatalogRow('parts', part('b', { version: 2 }), 'required'),
@@ -280,7 +281,8 @@ describe('항목 지우기(단종) — API 판', () => {
       ],
     });
     expect(r).toEqual({
-      removed: 1,
+      deleted: 0,
+      archived: 1,
       filesLeft: 0,
       failed: [{ id: 'b', reason: '다른 곳에서 바꾼 내용을 받아왔어요' }],
       edits: [{ op: 'refetch', kind: 'parts' }],
@@ -295,7 +297,7 @@ describe('항목 지우기(단종) — API 판', () => {
     });
     const r = await createServerDeleteEntriesPort(s.api).remove(many, many);
     expect(s.calls.map((c) => (c.body as { items: unknown[] }).items.length)).toEqual([100, 100, 30]);
-    expect(r).toMatchObject({ removed: 230, failed: [] });
+    expect(r).toMatchObject({ archived: 230, failed: [] });
   });
 
   it('중간 묶음이 실패하면 된 수와 안 된 줄 · 까닭을 드러낸다', async () => {
@@ -308,7 +310,7 @@ describe('항목 지우기(단종) — API 판', () => {
       },
     });
     const r = await createServerDeleteEntriesPort(s.api).remove(many, many);
-    expect(r.removed).toBe(100);
+    expect(r.archived).toBe(100);
     expect(r.failed).toHaveLength(50);
     expect(r.failed[0].id).toBe('p100');
     expect(r.edits).toEqual([{ op: 'refetch', kind: 'parts' }]);
@@ -325,8 +327,8 @@ describe('항목 지우기(단종) — API 판', () => {
     );
   });
 
-  it('단종하는 판이다', () => {
-    expect(createServerDeleteEntriesPort(fakeApiOf({}).api).archives).toBe(true);
+  it('초안은 삭제 · 진열된 줄은 단종하는 판이다', () => {
+    expect(createServerDeleteEntriesPort(fakeApiOf({}).api).splits).toBe(true);
   });
 
   it('줄이 보낸 순서와 다르면 던진다', async () => {
@@ -350,5 +352,126 @@ describe('항목 지우기(단종) — API 판', () => {
     expect(await caught(createServerDeleteEntriesPort(s.api).remove(entries, entries))).toBeInstanceOf(
       PortError,
     );
+  });
+});
+
+describe('초안 삭제 · 되살리기 — API 판', () => {
+  const draft = (id: string, version = 1) =>
+    toCatalogRow('parts', part(id, { version, listing: listing('DRAFT', 'GIVEN') }), 'required');
+  const active = (id: string) => toCatalogRow('parts', part(id, { version: 4 }), 'required');
+  const archived = (id: string) =>
+    toCatalogRow('parts', part(id, { version: 5, listing: listing('ARCHIVED', 'GIVEN') }), 'required');
+  const okRows = (c: { body?: unknown }) =>
+    (c.body as { items: { kind: string; id: string }[] }).items.map((i) => ({ ...i, ok: true }));
+
+  it('초안은 DELETE · 진열 중 · 단종은 ARCHIVE 로 나눠 보내고(초안 먼저) 삭제 수 · 단종 수를 따로 센다', async () => {
+    const s = fakeApiOf({ 'POST /v2/admin/catalog/listings/bulk': okRows });
+    const picked = [active('a'), draft('d1'), archived('z'), draft('d2', 3)];
+    const r = await createServerDeleteEntriesPort(s.api).remove(picked, picked);
+    expect(s.calls.map((c) => c.body)).toEqual([
+      {
+        action: 'DELETE',
+        items: [
+          { kind: 'part', id: 'd1', version: 1 },
+          { kind: 'part', id: 'd2', version: 3 },
+        ],
+      },
+      {
+        action: 'ARCHIVE',
+        items: [
+          { kind: 'part', id: 'a', version: 4 },
+          { kind: 'part', id: 'z', version: 5 },
+        ],
+      },
+    ]);
+    expect(r).toEqual({
+      deleted: 2,
+      archived: 2,
+      filesLeft: 0,
+      failed: [],
+      edits: [{ op: 'refetch', kind: 'parts' }],
+    });
+  });
+
+  it('초안만 고르면 DELETE 한 번 · 줄마다 안 된 까닭(CATALOG_NOT_DRAFT)을 화면 문구로', async () => {
+    const s = fakeApiOf({
+      'POST /v2/admin/catalog/listings/bulk': () => [
+        { kind: 'part', id: 'd1', ok: true },
+        { kind: 'part', id: 'd2', ok: false, code: 'CATALOG_NOT_DRAFT' },
+      ],
+    });
+    const picked = [draft('d1'), draft('d2')];
+    const r = await createServerDeleteEntriesPort(s.api).remove(picked, picked);
+    expect(s.calls).toHaveLength(1);
+    expect(r.deleted).toBe(1);
+    expect(r.archived).toBe(0);
+    expect(r.failed).toEqual([
+      { id: 'd2', reason: '초안이 아니라서 삭제하지 않았어요. 목록을 새로고침해 주세요' },
+    ]);
+  });
+
+  it('서버가 DELETE 를 모르면(400) 그대로 던지고 단종으로 바꿔 보내지 않는다', async () => {
+    const s = fakeApiOf({
+      'POST /v2/admin/catalog/listings/bulk': (c) => {
+        if ((c.body as { action: string }).action === 'DELETE')
+          throw new ApiError('request', 400, 'INVALID_REQUEST', '요청 값이 올바르지 않아요');
+        return okRows(c);
+      },
+    });
+    const picked = [draft('d1'), active('a')];
+    expect(await caught(createServerDeleteEntriesPort(s.api).remove(picked, picked))).toBeInstanceOf(
+      PortError,
+    );
+    expect(s.calls).toHaveLength(1);
+  });
+
+  it('되살리기 — 고른 줄을 RESTORE 로 보내고 되살린 수 · 안 된 까닭 · 그 종류 다시 받기', async () => {
+    const deleted = toCatalogRow(
+      'parts',
+      part('x', { version: 2, listing: listing('DELETED', 'GIVEN') }),
+      'required',
+    );
+    expect(deleted.state).toBe('DELETED');
+    const s = fakeApiOf({
+      'POST /v2/admin/catalog/listings/bulk': () => [
+        { kind: 'part', id: 'x', ok: true },
+        { kind: 'part', id: 'a', ok: false, code: 'CATALOG_NOT_DELETED' },
+      ],
+    });
+    const r = await createServerBringBackPort(s.api).run('RESTORE', [deleted, active('a')]);
+    expect(s.calls[0].body).toEqual({
+      action: 'RESTORE',
+      items: [
+        { kind: 'part', id: 'x', version: 2 },
+        { kind: 'part', id: 'a', version: 4 },
+      ],
+    });
+    expect(r).toEqual({
+      done: 1,
+      failed: [{ id: 'a', reason: '삭제된 항목이 아니에요. 목록을 새로고침해 주세요' }],
+      edits: [{ op: 'refetch', kind: 'parts' }],
+    });
+  });
+
+  it('단종 해제 — 고른 단종 줄을 UNARCHIVE 로 보내고 안 된 까닭(CATALOG_NOT_ARCHIVED)을 화면 문구로', async () => {
+    const s = fakeApiOf({
+      'POST /v2/admin/catalog/listings/bulk': () => [
+        { kind: 'part', id: 'z', ok: true },
+        { kind: 'part', id: 'a', ok: false, code: 'CATALOG_NOT_ARCHIVED' },
+      ],
+    });
+    const r = await createServerBringBackPort(s.api).run('UNARCHIVE', [archived('z'), active('a')]);
+    expect(s.calls[0].body).toEqual({
+      action: 'UNARCHIVE',
+      items: [
+        { kind: 'part', id: 'z', version: 5 },
+        { kind: 'part', id: 'a', version: 4 },
+      ],
+    });
+    expect(r).toEqual({
+      done: 1,
+      failed: [{ id: 'a', reason: '단종된 항목이 아니에요. 목록을 새로고침해 주세요' }],
+      edits: [{ op: 'refetch', kind: 'parts' }],
+    });
   });
 });
