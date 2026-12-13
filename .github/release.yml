@@ -1,0 +1,6 @@
+# GitHub 가 릴리스 본문 «자세한 변경(PR 목록)» 을 만들 때(release.yml 의 generate-notes) 빼는 PR.
+# 관리자 기능 PR 에는 admin 라벨을 단다 — 공개 릴리스 페이지 · 앱 업데이트 안내에 나오지 않게.
+changelog:
+  exclude:
+    labels:
+      - admin
