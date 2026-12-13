@@ -73,7 +73,7 @@ async function _presetDeskGlb(p){
   const rec = commissionMod().savedDesks().find(d=>d.id===p.deskCatalogId);
   if(!rec) return null;
   if(!rec.glb && rec.glbUrl){
-    try{ await catalogGlbMod().resolveCatalogGlb(rec); }catch(_){}
+    await catalogGlbMod().resolveCatalogGlb(rec);
   }
   return rec.glb || null;
 }
@@ -125,7 +125,7 @@ function applyDeskPreset(p){
     if(ov){
       (async ()=>{
         if(!ov.glb && ov.glbUrl){
-          try{ await catalogGlbMod().resolveCatalogGlb(ov); }catch(_){}
+          await catalogGlbMod().resolveCatalogGlb(ov);
         }
         try{
           const sc = await assetCodeMod().parseGlbBytes(b64ToBuf(ov.glb));
@@ -186,9 +186,9 @@ function renderDeskPresetSlots(){
       + 'color:'+(p?'#333':'#888')+';';
     btn.textContent = (i+1) + (p?' ✓':'');
     btn.title = p ? ('클릭 = 불러오기 / 우클릭 = 덮어쓰기·삭제  (저장 시각: '+new Date(p.ts).toLocaleString()+')')
-                  : ('빈 슬롯 — 우클릭해서 지금 세팅을 여기 저장');
+                  : ('빈 슬롯: 우클릭해서 지금 세팅을 여기 저장');
     btn.onclick = ()=>{
-      if(!p) return toast('빈 슬롯이에요 — 우클릭해서 지금 세팅을 저장할 수 있어요');
+      if(!p) return toast('빈 슬롯이에요. 우클릭해서 지금 세팅을 저장할 수 있어요');
       applyDeskPreset(p);
     };
     btn.oncontextmenu = ev=>{

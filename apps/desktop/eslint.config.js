@@ -8,6 +8,7 @@
    ⚠️ 파일 경로는 이 파일 자리(apps/desktop) 기준이다. 루트에서는 `npm run lint`. */
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 const { builtinRules } = require('eslint/use-at-your-own-risk');
 const restrict = builtinRules.get('no-restricted-syntax');
@@ -133,6 +134,61 @@ const NO_PLACEHOLDER_STORE = PLACEHOLDER.map((ph) => ({
   message: "이름 placeholder(«이름 없음» · shown() · getDisplayName())를 저장 · 전송 값에 싣지 마세요 — 서버 · localStorage · 방에는 이름 그대로(없으면 '')를 보내고, placeholder 는 그릴 때만 만듭니다.",
 }));
 
+/* h. 정책 값을 코드 상수로 두기 — 상한 · 하루 횟수 · 기간 · 재시도 · 최소 버전은 서버 운영 설정(shared/remote-config)으로 받는다.
+   `const 대문자_이름 = 숫자식` 중 이름 마디(LIMIT · MAX · MIN · DAILY · MS · VERSION …)나 바로 위 주석(상한 · 최대 · 하루 …)이
+   정책을 가리키는 것만 본다. 화면 배치 · 움직임 숫자(PX · SIZE · FADE · ANIM …)와 3D 그리기 폴더는 정책이 아니라 뺀다.
+   이미 있는 것은 policy-constants.allow 에 «파일:이름 | a·b·c | 까닭» 으로 둔다(규칙 · 분류는 docs/LINT.md «tw/policy-constant»).
+   옵션 { all: true } 는 목록을 무시하고 다 알린다(checks/sim-lint.js 가 낡은 줄을 찾을 때). */
+const POLICY_ALLOW_FILE = path.join(__dirname, 'policy-constants.allow');
+const POLICY_WORDS = new Set(['LIMIT', 'LIMITS', 'CAP', 'MAX', 'MIN', 'DAILY', 'DAY', 'DAYS', 'PER', 'VERSION', 'VER', 'TTL', 'KEEP',
+  'RETRY', 'RETRIES', 'TRIES', 'ATTEMPT', 'ATTEMPTS', 'QUOTA', 'GRACE', 'TIMEOUT', 'INTERVAL', 'POLL', 'PERIOD', 'COOLDOWN', 'THROTTLE',
+  'EXPIRE', 'EXPIRY', 'STALE', 'MS', 'SEC', 'SECS', 'SECONDS', 'MINUTES', 'HOUR', 'HOURS', 'WAIT', 'DELAY', 'WINDOW', 'IDLE']);
+const LAYOUT_WORDS = new Set(['PX', 'W', 'H', 'X', 'Y', 'Z', 'WIDTH', 'HEIGHT', 'SIZE', 'RADIUS', 'GAP', 'PAD', 'PADDING', 'MARGIN', 'FPS',
+  'ANIM', 'ANIMATION', 'FADE', 'DUR', 'DURATION', 'EASE', 'OPACITY', 'ALPHA', 'SCALE', 'ZOOM', 'ANGLE', 'DEG', 'ROT', 'SPEED', 'BLUR',
+  'FRAME', 'FRAMES', 'TWEEN', 'TRANSITION', 'SCROLL', 'FONT', 'COL', 'COLS', 'ROWS', 'OFFSET', 'BOUNCE', 'SHAKE', 'FLASH', 'BLINK',
+  'HOVER', 'TOOLTIP', 'CAM', 'LERP', 'DPR', 'PIXEL', 'PIXELS', 'VOLUME', 'VOL', 'ZINDEX', 'TOP', 'LEFT', 'RIGHT', 'BOTTOM', 'DEPTH', 'FOV']);
+/* 뜻이 분명한 정책 낱말 — 화면 낱말이 같이 있어도(BAN_DURATION_DAYS · COOLDOWN_H) 정책으로 본다 */
+const POLICY_STRONG = new Set(['LIMIT', 'LIMITS', 'DAILY', 'DAY', 'DAYS', 'HOUR', 'HOURS', 'VERSION', 'TTL', 'RETRY', 'RETRIES',
+  'TRIES', 'ATTEMPT', 'ATTEMPTS', 'QUOTA', 'COOLDOWN', 'THROTTLE', 'EXPIRE', 'EXPIRY', 'KEEP', 'GRACE']);
+const POLICY_COMMENT = /상한|하한|최대|최소|하루|제한|최소 버전|재시도|다시 시도|몇 번|번까지|보관|유효 기간|만료/;
+const POLICY_SKIP_DIR = /^app\/parts\/(character|creator|purikura)\//;   // 3D · 그림 그리기 숫자뿐
+const isNumericExpr = (n) => !!n && (n.type === 'Literal' ? typeof n.value === 'number'
+  : n.type === 'UnaryExpression' ? isNumericExpr(n.argument)
+  : n.type === 'BinaryExpression' ? isNumericExpr(n.left) && isNumericExpr(n.right) : false);
+let policyAllowCache = null;   // 린트 한 번에 한 번만 읽는다
+const readPolicyAllow = () => {
+  if(policyAllowCache) return policyAllowCache;
+  let text = '';
+  try { text = fs.readFileSync(POLICY_ALLOW_FILE, 'utf8'); } catch (_) { /* 없으면 빈 목록 — 모두 알린다 */ }
+  policyAllowCache = new Set(text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => l.split('|')[0].trim()));
+  return policyAllowCache;
+};
+const POLICY_CONSTANT = {
+  meta: { type: 'problem', schema: [{ type: 'object', properties: { all: { type: 'boolean' } }, additionalProperties: false }] },
+  create(context){
+    const rel = path.relative(DESKTOP_DIR, context.filename).split(path.sep).join('/');
+    if(POLICY_SKIP_DIR.test(rel)) return {};
+    const all = !!(context.options[0] && context.options[0].all);
+    const allow = all ? new Set() : readPolicyAllow();
+    const source = context.sourceCode;
+    return {
+      VariableDeclarator(node){
+        if(node.parent.kind !== 'const' || node.id.type !== 'Identifier' || !/^[A-Z][A-Z0-9_]*$/.test(node.id.name)) return;
+        if(!isNumericExpr(node.init)) return;
+        const words = node.id.name.split('_');
+        if(!words.some((w) => POLICY_STRONG.has(w)) && words.some((w) => LAYOUT_WORDS.has(w))) return;
+        const decl = node.parent;
+        const near = [...source.getCommentsBefore(decl), ...source.getCommentsAfter(decl).filter((c) => c.loc.start.line === decl.loc.end.line)]
+          .map((c) => c.value).join(' ');
+        if(!words.some((w) => POLICY_WORDS.has(w)) && !POLICY_COMMENT.test(near)) return;
+        const key = `${rel}:${node.id.name}`;
+        if(allow.has(key)) return;
+        context.report({ node: node.id, message: `정책 값(${key})을 코드 상수로 두지 마세요. 상한 · 하루 횟수 · 기간 · 재시도 · 최소 버전은 서버 운영 설정(SettingKey)으로 만들고 shared/remote-config 로 받습니다. 화면 배치 · 움직임 숫자이거나 형식 · 프로토콜 불변값이면 apps/desktop/policy-constants.allow 에 «${key} | c | 까닭» 을 더합니다(docs/LINT.md).` });
+      },
+    };
+  },
+};
+
 /* ── 파일 무리 ──────────────────────────────────────────────────────────── */
 
 const RENDERER = ['app/parts/**/*.js'];
@@ -173,6 +229,7 @@ module.exports = [
       'no-renderer-import-main': RENDERER_TO_MAIN,
       'no-firebase-data': NO_FIREBASE_DATA,
       'no-placeholder-store': restrict,
+      'policy-constant': POLICY_CONSTANT,
     } } },
     languageOptions: { ecmaVersion: 'latest', sourceType: 'script' },
     /* 옛 코드의 eslint-disable 줄은 여기서 안 켜는 규칙을 가리킨다 — 쓸모없다고 경고하지 않는다 */
@@ -188,6 +245,7 @@ module.exports = [
     'tw/ls-key-prefix': ['error', ...LS_KEY_PREFIX],
     'tw/no-firebase-data': 'error',
     'tw/no-placeholder-store': ['error', ...NO_PLACEHOLDER_STORE],
+    'tw/policy-constant': 'error',
   } },
   { files: FIREBASE_API_OK, rules: { 'tw/no-firebase-api': 'off' } },
 ];

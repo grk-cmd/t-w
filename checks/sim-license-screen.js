@@ -8,7 +8,7 @@
    ・4절: 동작 — 키 등록(빈 칸 · 고칠 수 있는 실패 · 못 고치는 실패 · 로그인 풀림) · 이 기기 해제 · 다른 기기 빼기(이 기기는 거절) · 이 기기 등록(가득 참 안내) · 받기 전 · busy 면 요청 0 + 토스트
    ・5절: 계정 바뀜 — reset 뒤 늦은 답 버림 · 알림 구독 해제
    ・6절: 그리기 — 상태마다 보이는 칸 · 단추 잠김 · 기기 이름은 textContent
-   ・7절: 배선 — app.js 가 모듈을 만든다 · html 차례
+   ・7절: 화면 칸. html 에 구획의 칸이 다 있다 · isShown 이 묻는 창 · 탭 id 가 html 에 있다(만드는 줄 · html 차례는 smoke.js)
    ・8절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -301,7 +301,7 @@ async function drawRows(S){
     const e = env(S, o);
     const f = fakeDom();
     const ls = { getItem: () => null };
-    const ui = load(S.UI, 'createLicenseUi', { document: f.document, localStorage: ls })({ isPremium: () => !!o.premium, licReqMod: () => ({ LICENSE_REQ_ID_KEY: 'k', _showLicenseReqState(){} }), licenseScreenMod: e.screen });
+    const ui = load(S.UI, 'createLicenseUi', { document: f.document, localStorage: ls })({ isPremium: () => !!o.premium, premiumKnown: () => true, licReqMod: () => ({ LICENSE_REQ_ID_KEY: 'k', _showLicenseReqState(){} }), licenseScreenMod: e.screen });
     await fn(e, f, ui);
   };
   const D = (f, id) => f.els[id];
@@ -354,7 +354,7 @@ async function drawRows(S){
     e.screen = e.screen;
     const hostile = L([HERE], {}); hostile.devices[0].name = '<img src=x onerror=alert(1)>';
     const e2 = env(S, { mine: hostile }); const f2 = fakeDom();
-    const ui2 = load(S.UI, 'createLicenseUi', { document: f2.document, localStorage: { getItem: () => null } })({ isPremium: () => true, licReqMod: () => ({ LICENSE_REQ_ID_KEY: 'k', _showLicenseReqState(){} }), licenseScreenMod: e2.screen });
+    const ui2 = load(S.UI, 'createLicenseUi', { document: f2.document, localStorage: { getItem: () => null } })({ isPremium: () => true, premiumKnown: () => true, licReqMod: () => ({ LICENSE_REQ_ID_KEY: 'k', _showLicenseReqState(){} }), licenseScreenMod: e2.screen });
     await ui2.openLicenseUI(); await ticks();
     t(f2.els.licenseDeviceList.children[0].children[0].children[0].textContent.includes('<img') && !/innerHTML/.test(S.UI.replace(/\/\*[\s\S]*?\*\//g, '')), '서버가 준 기기 이름은 textContent 로만 넣는다(innerHTML 없음)');
   });
@@ -365,15 +365,15 @@ function wiringRows(S){
   const rows = [];
   const t = (ok, msg) => rows.push([!!ok, msg]);
   const A = S.APP, H = S.HTML;
-  t(/const licenseScreenMod = TwLicenseScreen\.createLicenseScreen\(\{/.test(A) && A.indexOf('const licenseScreenMod') < A.indexOf('const licenseUiMod') && A.indexOf('const licensePremiumMod') < A.indexOf('const licenseScreenMod'), 'app.js 가 화면 모듈을 만든다 — 판정 모듈 뒤 · 그리는 모듈(license-ui) 앞');
-  const mk = (A.match(/const licenseScreenMod = TwLicenseScreen\.createLicenseScreen\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  t(/licensePremium: licensePremiumMod,/.test(mk) && /licenseApi: TwLicenseApi\.store,/.test(mk) && /rtOn: \(kind, fn\)=>TwRtHub\.store\.on\(kind, fn\),/.test(mk) && /isAdmin: \(\)=>isAdmin,/.test(mk), '  deps — 판정 모듈 · provider · 알림 구독 · 관리자(읽는 함수)');
-  const iP = H.indexOf('<script src="parts/account/license-premium.js"></script>'), iS = H.indexOf('<script src="parts/account/license-screen.js"></script>'), iU = H.indexOf('<script src="parts/account/license-ui.js"></script>'), iA = H.indexOf('<script src="parts/app.js"></script>');
-  t(iP > 0 && iS > iP && iU > iS && iA > iU, 'html — license-screen.js 는 license-premium.js 다음 · license-ui.js · app.js 보다 먼저');
-  t(/openLicenseUI: \(\.\.\.a\)=>licenseUiMod\.openLicenseUI\(\.\.\.a\),/.test(A) && !/refreshLicenseUI: \(\.\.\.a\)=>licenseUiMod\.refreshLicenseUI\(\.\.\.a\),\n  refreshOfficeChipUI/.test(A), '설정 창(program-settings)은 열 때 openLicenseUI(받기 + 그리기)를 부른다');
   const ids = ['licenseStatusBox', 'licenseStatusMsg', 'licenseRetryBtn', 'licenseAdminNote', 'licenseActiveBox', 'licenseActiveTitle', 'licenseDeviceHead', 'licenseDeviceList', 'licenseDeviceNote', 'licenseRegisterThisBtn', 'licenseDeactivateBtn', 'licenseKeyBox', 'licenseKeyInput', 'licenseErrorMsg', 'licenseSubmitBtn'];
   const miss = ids.filter((i) => !new RegExp('id="' + i + '"').test(H));
   t(!miss.length, 'html 에 구획의 칸이 다 있다' + (miss.length ? ' — 없음: ' + miss.join(' · ') : ''));
+  /* «보이는가» 는 실제 창 · 탭 id 로 묻는다 — 없는 id 를 보면 늘 false 라 열린 채 온 알림을 다시 받지 않는다 */
+  const shown = (A.match(/\n  isShown: \(\)=>\{([^\n]*)\},/) || [])[1] || '';
+  const shownIds = [...shown.matchAll(/getElementById\('([\w-]+)'\)/g)].map((m) => m[1]);
+  const lic = H.indexOf('id="licenseStatusBox"'), tab = shownIds[1] ? H.lastIndexOf('id="' + shownIds[1] + '"', lic) : -1;
+  t(shownIds.length === 2 && shownIds.every((i) => new RegExp('id="' + i + '"').test(H)) && tab > 0 && H.indexOf('id="' + shownIds[0] + '"') < tab,
+    'isShown 은 html 에 있는 설정 창 · 탭 id 로 묻고, 라이선스 칸은 그 탭 안에 있다(' + (shownIds.join(' · ') || '없음') + ')');
   return rows;
 }
 
@@ -406,7 +406,6 @@ function wiringRows(S){
     ['동작 중에도 단추가 열려 있음', mut('UI', (s) => s.replace("if(deact) deact.disabled = !v.canAct;", ""))],
     ['가득 차도 [이 기기 등록] 이 열림', mut('UI', (s) => s.replace("reg.disabled = !v.canAct || full;", "reg.disabled = !v.canAct;"))],
     ['등록된 기기 줄에 이 기기 [빼기] 가 보임', mut('UI', (s) => s.replace("if(!d.here){", "if(true){"))],
-    ['html 줄 빠짐', mut('HTML', (s) => s.replace('<script src="parts/account/license-screen.js"></script>', ''))],
   ];
   for(const [name, S2] of breaks){
     const changed = Object.keys(S2).some((k) => S2[k] !== SRC[k]);

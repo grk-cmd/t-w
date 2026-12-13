@@ -59,19 +59,21 @@
 ## catalog-glb.js — 🔗 카탈로그 GLB 해결(glbUrl → rec.glb)
 
 - **책임**: 카탈로그 인덱스엔 `glbUrl` 만 오는데 앱 곳곳은 `rec.glb`(base64)를 본다 — 쓰는 때에 채운다. 차례: 세션 메모리 → 영구 캐시(`shared/glb-idb-cache.js`) → 서버(`catalogApiMod.fetchGlb`).
+  영구 캐시 열쇠는 내용 해시(`sha256:` + `rec.modelHash`) — 주소가 바뀌어도 같은 파일은 다시 받지 않는다. 찾을 때 옛 판의 주소 열쇠(지금 `glbUrl` · 0.13 서버 endpoint `catalogApiMod.legacyGlbUrl(해시)`)도 보고, 찾으면 해시 열쇠로 옮겨 적는다.
 - **만드는 법**: `const catalogGlbMod = TwCatalogGlb.createCatalogGlb({ catalogApiMod, glbIdbMod });`
 - **내보내는 것**
   - `resolveCatalogGlb(rec)` → `Promise<b64 | null>` — 성공하면 `rec.glb` 도 채운다. `rec.glb` 가 이미 있으면 그것.
-  - `resolveCatalogGlbAll(catalogObj)` → 같은 객체 — 스냅샷 전부를 나란히 채우고 영구 캐시 치우기를 부른다.
+  - `resolveCatalogGlbCached(rec)` → 메모리 · 영구 캐시에서만(네트워크 없음).
+  - `resolveCatalogGlbAll(recs, cachedOnly)` → 새로 채운 수 — 스냅샷(객체 · 배열) 전부를 나란히 채우고 영구 캐시 치우기를 부른다. `cachedOnly` 면 서버로 안 나간다.
   - `glbFailWhy(url)` → 글 — 그 주소의 마지막 받기 실패 이유(`net-fail … Nms`(연결이 안 되거나 받는 도중 끊김 — 차단 · DNS · 연결) · `fail … 403 Nms`(응답 번호) · 실패한 적 없으면 빈 글). 책상 카드(만들기 E-CHAR-14 · 꾸미기 책상 탭 E-CHAR-13)가 진단 기록에 싣는다 — 주소 · 토큰은 담지 않는다.
   ```js
-  catalogApiMod.subscribe('parts', async obj => { await catalogGlbMod.resolveCatalogGlbAll(obj); merge(obj); });
+  catalogApiMod.subscribe('items', async obj => { await catalogGlbMod.resolveCatalogGlbAll(obj, true); merge(obj); });   // 첫 화면 전 — 캐시만
   ```
 - **확장할 때 고칠 자리**: 받는 길이 바뀌면 `catalog-api.js` 의 `fetchGlb` 쪽 — 이 모듈은 그대로.
 - **함정**
   - 메모리 · 영구 캐시에서 꺼낼 때도 `rec.glb` 를 채워야 한다 — 빠뜨리면 `rec.glb` 를 보는 곳이 «GLB를 불러올 수 없어요» 로 오탐한다.
   - 실패는 기억하지 않는다(다음에 다시 받는다 — `glbFailWhy` 는 이유만 적어 둘 뿐 막지 않고, 받으면 지운다) · 영구 캐시 넣기는 기다리지 않는다.
-  - 검사: `checks/sim-catalog-glb.js`(4절 — 차례 · 실패 · 다른 rec 채우기 · 스냅샷 전부).
+  - 검사: `checks/sim-catalog-glb.js`(4절 — 차례 · 실패 · 다른 rec 채우기 · 스냅샷 전부 · 캐시만 · 해시 열쇠 · 옛 주소 열쇠 옮기기).
 
 ## catalog-sync.js — 🔄 카탈로그 실시간 동기화
 
@@ -119,7 +121,13 @@
 - **내보내는 것**
   - `swapDeskVisual(deskGroup, template, isDefaultOverride, animations, playMode)` — `template` 이 `null` 이면 기본 책상으로 되돌린다. `playMode`: `'auto'`(바로 반복) · `'idle'`(`_idleItemPivots` 에 넣어 프레임 루프가 정함 — 부르기 전에 `deskGroup.userData.__seat` 를 심는다) · 그 밖(`'click'` — 한 번 · 끝에서 멈춤).
   - `applyDeskColorToCustom(deskGroup, color)` — 모아 둔 `_col` 머티리얼만.
-  - `applyDeskCatalogRefToSeat(seat, def)` → `Promise` — `def.deskCatalogId` 레코드를 찾아 그린다. 없으면 기본 책상. `NO_DESK_ID`(`'__no_desk__'`)면 `hideDeskBody`.
+  - `deskBodyPlan(def, gated)` — 캐릭터 def 를 그대로 받아 어떤 책상 몸을 그리나: `none`(책상 없음) · `builtin`(내장 기본 책상 · 라이선스로 막혔으면 `blocked`) · `glb`(`rec` · `isDefaultOverride`) · `legacyGlb`(옛 def 에 박힌 `deskGlb`). 책상을 안 골랐으면 옛 `deskGlb` 가 먼저, 없으면 관리자가 바꿔 둔 기본 책상을 찾는다. 좌석 · 꾸미기 미리보기가 같이 쓴다.
+  - `drawDeskLegacyGlb(deskGroup, glb, alive)` — 옛 def 의 책상 GLB 를 끼운다(끼움 true · 그 사이 바뀜 null).
+  - char-apply 는 캐릭터 def 를 그대로 넘겨 `applyDeskCatalogRefToSeat` 한 줄만 부른다. 받는 사이 다른 책상으로 바뀌면 늦게 온 GLB 는 끼우지 않는다(옛 `deskGlb` 도 같다).
+  - `drawDeskGlb(deskGroup, rec, isDefaultOverride, playMode, alive)` — GLB 를 받아 끼운다(끼움 true · 못 받음 false · 그 사이 바뀜 null). `playMode` 를 안 주면 mixer 를 만들지 않는다.
+  - `deskColorMats(seat)` — 그 좌석 책상에서 색을 받는 재질(GLB 책상은 `_col` 메쉬 · 내장 기본 책상은 `seat.deskMat` · «책상 없음» 은 빈 목록). 꾸미기 책상 탭이 «책상 색» 칸을 보일지 이것으로 정한다.
+  - `applyDeskColor(seat, color)` — 그 목록을 칠한다(꾸미기 책상 탭의 색 조절 · 책상 바꾸기).
+  - `applyDeskCatalogRefToSeat(seat, def)` → `Promise` — `deskBodyPlan` 이 고른 몸을 그린다(고른 책상 · 옛 `deskGlb` · 관리자가 바꿔 둔 기본 책상 · 내장 기본 책상). `NO_DESK_ID`(`'__no_desk__'`)면 `hideDeskBody`.
   - `hideDeskBody(deskGroup)` — 🚫 책상 없음: 책상 몸(기본 · 커스텀)만 숨기고 `deskAnchor`(책상 위 아이템)는 그대로 · `userData.noDesk = true`(좌석 간격이 몸 폭으로 — `room/seat-layout.js`). `swapDeskVisual` 이 부르면 표시를 내린다.
   ```js
   deskVisualMod.swapDeskVisual(cDesk, sc); deskVisualMod.applyDeskColorToCustom(cDesk, cDeskColor);
@@ -134,6 +142,13 @@
 
 꾸미기 창 · 파츠 · 동물 · 슬롯 · 코드 · 가챠 · 좌석 크기. app.js 가 deps 로 이어 주고, 이 폴더 모듈끼리는 서로의 속을 직접 부르지 않는다.
 절은 모듈마다 하나 — 다른 사람이 만든 절은 건드리지 않고 자기 절만 더한다.
+
+## `wd-desk-preview.js` — 🪑 꾸미기 미리보기의 책상 몸 · 책상 위치
+- **책임**: 꾸미기 미리보기 장면에 «책상 몸» 그룹 하나를 세우고(내장 기본 책상 · GLB 책상 · 옛 `deskGlb` · 책상 없음), 기즈모가 옮긴 자리를 `def.deskPos`(100% 단위)로 바꿔 준다. 미리보기 책상의 크기 식 · deskPos 를 얹는 식도 여기 한 곳이다. 저장 · 방 전파 · 실제 좌석 책상 옮기기 · 기즈모 붙이기는 `wardrobe.js`.
+- **만드는 법**: app.js 가 꾸미기 창보다 먼저 `TwWdDeskPreview.createWdDeskPreview({ buildDesk, deskBodyPlan, drawDeskGlb, drawDeskLegacyGlb, hideDeskBody, applyDeskColor, syncDeskPartAnchor })` → wardrobe deps `deskPreview`.
+- **내놓는 것**: `scaleOf(def, anim)` · `placeDeskPos(group, base0, pos, anim)`(wardrobe.js 의 빈 그룹도 이 둘을 부른다) · `rebuild({ scene, def, anchorGroup, base0, anim })` · `dispose()` · `setShown(on)` · `tune(def)` · `body()` · `readPos()` · `resetPos()` · `isZero(pos)`.
+- **함정**: 미리보기의 책상 그룹은 둘이다 — wardrobe.js 의 빈 그룹(anchorGroup · «책상 위» 파츠 자리)과 이 모듈의 몸 그룹. deskPos 를 빼고 남는 자리(base0 — −CHAR_Z · xf 보정)만 wardrobe.js 가 정해 넘기고, 크기 · deskPos 얹기는 둘 다 이 모듈의 식을 쓴다. 몸 그룹에 `setDeskScale` · `setDeskPos` 를 부르면 좌석 규약(z 보정)으로 자리가 깨진다. `deskPosBase` 에는 배율을 곱하지 않는다(파츠 핀이 따로 곱한다). 높이는 0 아래로 못 가지만 이미 0 아래로 저장된 값은 그 값까지 둔다. 책상 묶음 탭(책상 · 책상 위)에서만 보이고, 손잡이는 책상 탭 · 라이선스가 있을 때만 붙는다.
+- 검사: `sim-wd-desk-preview.js` · `sim-wardrobe.js` 5-2절
 
 ## desk-place.js — 📐 책상 자리 · 크기 · 책상 위 파츠 핀
 
@@ -307,10 +322,10 @@
 ## seat-panel.js — 🎚️ 좌석 탭 · 상태 버튼
 
 - **책임**: 실행 화면 좌석 패널의 그리기 — 좌석 탭(나 · 친구 이름 + 상태 이모지) · 좌석 고르기(안내 글 · 슬라이더 값 채움) · 상태 자동/수동 버튼(만들 때 버튼 줄에 클릭을 건다). 슬라이더 · 모델 파일 입력의 이벤트 연결은 app.js 에 둔다(모델 싣기 · layoutSeats 를 불러 모듈끼리 순환이 생기므로).
-- **만드는 법**: `TwSeatPanel.createSeatPanel({ seats, activity, triggerPet, selected: ()=>selected, setSelected: (v)=>{ selected = v; } })`.
+- **만드는 법**: `TwSeatPanel.createSeatPanel({ seats, activity, triggerPet, selected: ()=>selected, setSelected: (v)=>{ selected = v; }, setManualState: (s)=>{ seatStateMod.setManual(s); } })`.
 - **내보내는 것**
   - `renderSeatTabs()` · `selectSeat(seat)` · `setInfo(seat, html)`(고른 좌석일 때만 안내 글) · `setManual(state | null)`.
-  - `manual()` — 수동으로 고른 상태(없으면 null). 프레임 루프가 본다.
+  - 손으로 고른 상태 값의 주인은 `status/seat-state.js`(`manual()` · `setManual`) — `setManual` 은 버튼 그림을 바꾸고 `setManualState` 로 넘긴다.
   - DOM: `dot` · `stateLabel` · `sliders`.
   ```js
   seatPanelMod.selectSeat(seat); seatPanelMod.renderSeatTabs();
@@ -373,13 +388,14 @@
   - 읽기가 실패하면 던진다(못 읽음 ≠ 빈 보유분). 뽑기는 읽은 토큰의 주인과 묶는다(`expectOwner`) — 읽기 전에는 보내지 않는다.
   - 뽑기가 시간 초과여도 같은 요청을 다시 보내지 않는다. 서버엔 들어갔을 수 있어 사용자가 보관함을 여는 때 다시 받는다.
   - 서버 신호 `collection`(본인)이 오면 `gacha.js` 가 다시 받는다 — 달성표 보상(`bonus`)도 이 길로 온다.
+  - 레벨업에는 서버 신호가 없다. app.js 가 포커스 진척 `onChange` 에서 `gachaMod.onFocusHours(focusProgressMod.focusHours())` 를 부르고, 서버 누적 시간(정수 시간)이 늘면 `gacha.js` 가 다시 받는다(레벨은 999 에서 멈춰 2회차에 안 늘어서 시간을 본다 · 몇 시간마다 한 장인지는 서버만 안다 · 처음 본 값은 기준만 · 모름은 무시 · 세션이 끝나면 기준을 버림).
   - 검사: `checks/sim-gacha-api.js`(요청 모양 · 응답 씻기 · 실패 · 계정 묶기 · mutation test) · `checks/sim-gacha.js`(받기 · 뽑기 · 보관함).
 
 ## closet-api.js — 🧬 옷장 api provider
 
 - **책임**: 내 캐릭터 옷장(슬롯 5칸 · 보관함 20 · 휴지통)의 서버 endpoint(`/v2/me/avatars…`) — 옷장 받기(슬롯 캐릭터 def 까지 한 번에) · 캐릭터 하나 읽기 · 만들기 · 고치기 · 슬롯 ↔ 보관함 옮기기 · 휴지통 보내기 · 휴지통 목록 · 되살리기 · 첫 실행 올리기(legacy-sync). 칸 수 · 상한 · 휴지통 기한은 서버가 정한다.
 - **deps**: `authed`(`TwApi.authed`) · `newRequestId`.
-- **내보내는 것**: `createClosetApi(deps)` → `{ load, fetchOne, create, update, move, trash, trashPage, restore, legacySync, reset }` · 순수 `headOf` · `closetOf` · `trashOf` · `failOf`.
+- **내보내는 것**: `createClosetApi(deps)` → `{ load, fetchOne, create, update, move, trash, trashPage, restore, legacySync, reset, failOf }` · 순수 `headOf` · `closetOf` · `trashOf` · `failOf`.
 - **함정**: 읽은 토큰 주인과 쓰기를 묶는다(읽기 전엔 쓰지 않음) · 고치기는 받은 판(baseVersion)을 싣는다 — 낡은 판이어도 서버가 받고 앞 모습을 휴지통 «연동 교체» 로 남긴다(409 가 아니다) · 실패는 서버 code 그대로 던지고 혼자 다시 보내지 않는다 · 옷장 응답은 슬롯 칸과 def 짝이 맞아야 쓴다(모자라면 «못 읽음»). 검사: `checks/sim-closet-api.js`.
 
 ## closet.js — 🧬 옷장 (서버 원본)
@@ -402,12 +418,53 @@
 ## slot-codec.js — 🧬 캐릭터 한 칸 ↔ 서버 def
 
 - **책임**: 화면의 저장 모양(그림 dataURL · GLB base64)을 서버 def(그림 · GLB 는 우리 Storage 주소)로, 그 반대로 바꾼다. 올리는 이름은 «종류_내용해시» 라 같은 그림은 한 번만 올라가고 올린 주소는 이 PC 올리기 캐시(`tw.slotGlbUrls`)에 기억한다 — 맞추기 사본이 아니라 중복 올리기 막이다.
-- **내놓는 것**: `_slotToServerObj`(하나라도 못 올리면 null) · `_slotFromServerObj`(얼굴 · 감은눈이 없으면 던짐) · GLB 캐시 읽기 · 쓰기 · `SLOT_JSON_MAX`(150000자). 검사: `checks/sim-slot-codec.js`.
+- **deps**: `glbUploadCache` · `_quickHash` · `_storageFaceUrlOne` · `slotToObj` · `uploadGlb(key, b64)`(내 Storage 폴더에 — 폴더는 firebase-init 이 정한다) · `storageBucket()`(이 앱 버킷) · `storageFolder()`(서버가 준 내 Storage 폴더 · 모르면 null) · `diagNote`.
+- **내놓는 것**: `_slotToServerObj`(하나라도 못 올리면 null · 남의 경로 그림을 못 옮기면 `PIC_REHOST` 로 던짐) · `_ownDefUrls` · `_slotFromServerObj`(얼굴 · 감은눈이 없으면 던짐) · GLB 캐시 읽기 · 쓰기 · `SLOT_JSON_MAX`(150000자) · 순수 `TwSlotCodec.userFileOf` · `refOf` · `foreignRefs`. 검사: `checks/sim-slot-codec.js`.
+- **내 경로만 보낸다**: 서버는 def 안의 Storage 주소를 `users/{내 코드}/` 와 `users/{내 storageFolder}/`(#1342) 만 받는다(`AVATAR_DEF_INVALID` · `NOT_OWN_PATH`). 그래서 둘 다 «내 경로» 로 보고, 폴더를 모르면 폴더 주소를 내 것으로 짐작하지 않는다. 불러온 캐릭터 코드 · 예전 코드의 귀 그림 · 파츠 그림(`pic`) · 얼굴 · 섬네일 · GLB 주소가 남의 경로면 `_ownDefUrls` 가 저장 직전에 받아서 내 폴더(«머리_내용해시» — 처음 올리던 이름 규칙)로 다시 올리고 주소를 바꾼 사본을 보낸다. 받는 곳은 이 앱 버킷의 다운로드 주소(`alt=media`)뿐이고, 그 밖의 `users/` 주소 · 올리기 실패는 던진다(옷장이 `E-CHAR-31`). 남의 그림을 지우거나 빼고 보내지 않는다.
+  - «원본 주소 → 새 주소» 는 올리기 캐시(`src:원본해시`)에 둔다 — 화면 칸은 원본 주소를 그대로 들고 있어 저장마다 다시 만나기 때문. 캐시 값도 지금 내 경로일 때만 쓴다(코드가 바뀐 계정).
+  - 우리 Storage 의 `users/` 파일이 아닌 주소(다른 호스트 · `assets/`)는 판단 대상이 아니다 — 손대지 않는다.
 
 ## slot-save.js — 💾 슬롯 저장 · 받아 앉히기
 
 - **책임**: 서버에서 받은 칸을 화면 캐릭터로 앉히고(`applySlotObjs(arr, which)`), `saveSlots` 가 «지금 화면 → 저장 모양» 직렬화 결과(`lastOut`)와 달라졌는지를 알린다(`onSaved`). 이 PC 에 저장하지 않는다. 빈 그림 방어 · 이미지 복원 실패 칸(`_imgBroken`) 저장 제외는 직전 직렬화 결과 기준.
 - **함정**: `which` 로 고른 칸만 앉히면 나머지 칸의 캐릭터 객체는 그대로다(책상 위 좌석이 붙들고 있다). `pullForward(i)` 는 서버가 휴지통 · 보관함 이동 뒤 당기는 것과 같은 규칙. 검사: `checks/sim-slot-save.js`.
+
+## gacha-album.js — 📚 도감 규칙
+
+- **책임**: 꾸미기 창 «📚 도감» 탭의 줄 · 쪽 규칙(순수 함수 · DOM · firebase 없음). 도감 = «⭐ 상시» + 시즌(봄 · 여름 · 가을 · 겨울) — 파츠가 하나라도 있는 것만 줄을 세운다. 그리기는 `gacha.js`.
+- **만드는 법**: classic script(`window.TwGachaAlbum`) — html 이 `gacha.js` 앞에(그리고 `shared/paging.js` 뒤에) 싣고, `gacha.js` 가 `const gachaAlbum = TwGachaAlbum;` 로 받는다.
+- **내놓는 것**: `ALBUM_KEYS` · `ALBUM_LABEL` · `ALBUM_MONTH` · `ALBUM_THUMBS`(3) · `isAlbumKey` · `offSeasonMonth(partSeason, seasonNow)`(시즌 밖 파츠가 다시 나오는 달 — 지금 시즌을 모르면 '') · `offSeasonNote(month)`(«지금은 가챠에 안 나와요. n월 시즌에 다시 나와요» 한 줄) · `seasonCompleteText(seasonNow, laterSeasons)`(뽑기 창 «이번 시즌 컴플리트» 글 — 덜 모은 다른 시즌을 같이 말함) · `albumParts(parts, key)` · `albumList(parts, count)` → `[{ key, label, owned, total, thumbs }]` · `albumPct` · `pageCount` · `clampPage`(둘은 `shared/paging.js` 것을 그대로 다시 내놓음) · `pageOf`.
+- **함정**:
+  - 줄 그림은 **뽑은 파츠에서만** 고른다 — 안 뽑은 파츠는 도감 안에서도 «???» 다.
+  - 모르는 시즌 이름(rec.season)은 어느 도감에도 넣지 않는다 — 뽑기 풀도 아는 시즌만 돈다.
+  - 뽑기 풀은 **지금 시즌** 파츠만 돈다 — 다른 시즌 파츠는 3/4 여도 «이번 시즌 컴플리트» 가 뜬다. 그래서 덜 모은 시즌 밖 칸 · 꾸미기 창 🔒 색상 줄 · 컴플리트 글이 «n월에 돌아옴» 을 같이 말한다(판정은 `gacha.js` `gachaLaterMonth` 한 곳 — 시즌 밖 · 덜 모음 · 색 안 열림 · 꾸미기 창은 `gachaMod.laterNote(id)` · 문장은 `offSeasonNote`).
+  - 도감 화면 흐름: 꾸미기 창(`wardrobe.js`)이 «도감» 탭을 그릴 때 `#gachaInvHost` 를 만들고 `gachaMod.renderGachaInv()` 를 부른다 · 탭이 보이기 시작하면 `gachaMod.onAlbumShow()`(서버와 한 번 맞춤). 단축키는 F2(꾸미기 창) 하나 — 따로 T 키는 없다 · 뽑기 창 [도감으로] 는 창 열기 통로(`twNav.NAV.WARDROBE_ALBUM`).
+  - 라이선스가 없으면 꾸미기 창은 «도감» 탭만 연다(다른 탭은 잠금 안내 · [라이선스 등록하러 가기]). 뽑은 가챠 파츠는 카테고리 칸에도 🎰 로 보인다.
+  - 검사: `checks/sim-gacha-album.js`(규칙 · 연결 · mutation test) · `checks/sim-gacha.js` 5절(도감 화면) · `checks/sim-wardrobe.js` 2-2절(탭 · 라이선스) · `checks/sim-wardrobe-panel.js` 2-2절(F2 · T 고리 없음 · [도감으로]).
+
+## wardrobe-place.js — 📐 꾸미기 창 · 미리보기 창 자리
+
+- **책임**: 🎨 꾸미기 창(`#wardrobePanel`)과 👀 미리보기 창(`#wdPreviewPanel`)을 어디에 둘지(순수 함수 · DOM · 저장 없음). 두 창은 한 몸 — 미리보기는 늘 꾸미기 창 왼쪽에 붙는다. 기억이 없으면 둘을 묶어 화면 가운데.
+- **만드는 법**: classic script(`window.TwWardrobePlace`) — html 이 `wardrobe.js` 앞에 싣고, `wardrobe.js` 가 `TwWardrobePlace.placeGroup` 을 부른다.
+- **내놓는 것**: `GAP`(8) · `MARGIN`(8) · `isPos(s)` · `placeGroup({ vw, vh, panel:{w,h}, preview:{w,h}, saved })` → `{ panel:{x,y}, preview:{x,y} }`.
+- **함정**:
+  - 자리 기억은 꾸미기 창 왼쪽 위 하나(`tw.wdWinPos` — `wardrobe.js` 가 읽고 쓴다). 어느 쪽 제목줄을 끌어도 같이 움직인다.
+  - 화면이 좁아 둘이 다 안 들어가면 꾸미기 창을 먼저 화면 안으로 · 미리보기는 겹쳐도 화면 안으로만.
+  - 검사: `checks/sim-wardrobe-place.js`.
+
+## wardrobe-paging.js — 📄 꾸미기 창 파츠 칸 페이지 · 이름 찾기
+
+- **책임**: 꾸미기 창 파츠 칸의 줄 · 페이지 · 찾기 규칙(순수 함수 · DOM · 저장 없음). 칸 한 줄은 «기본 캐릭터» 묶음([안 함] + 기본 파츠) 다음 «커미션 전용» 묶음 — 페이지는 이 한 줄을 `PAGE_SIZE`(16 = 4열 × 4줄)씩 자른다. 그리기 · 기억한 페이지(분류마다 · 이 화면에서만)는 `wardrobe.js`.
+- **deps**: 없음(실릴 때 `TwPaging` 을 읽는다 — `shared/paging.js` 를 먼저 싣는다). **만드는 법**: classic script(`window.TwWardrobePaging` · `module.exports`) — html · `checks/smoke.js` PRELOAD 가 `wardrobe.js` · app.js 앞에 싣고, app.js 가 `createWardrobe({ paging: TwWardrobePaging })` 로 넘긴다.
+- **내놓는 것**: `PAGE_SIZE` · `PAGER_ALL_MAX`(7) · `normQuery(q)`(앞뒤 공백 떼고 소문자) · `matchName(name, q)` · `buildCells({ defaultList, commissionList, withDefault, query })` → `[{ section:'default'|'commission', kind:'none'|'part', rec }]` · `pageCount(n, size)` · `clampPage(page, n, size)`(둘은 `shared/paging.js` 것을 그대로 다시 내놓음 — 도감과 같은 한 벌) · `pageView(cells, page, size)` → `{ page, pages, groups:[{ section, cells }] }` · `pagerItems(page, pages)` → 번호(0 부터)와 `'…'`.
+- **함정**:
+  - 페이지 번호는 0 부터 — 화면에 쓸 때만 +1.
+  - 묶음 머리(«기본 캐릭터» · «커미션 전용»)는 그 페이지에 칸이 걸친 묶음에만 그린다(`groups`). 묶음마다 따로 페이지를 나누지 않는다 — 한 페이지 칸 수가 늘 16 이하라 창 높이가 정해진다.
+  - 찾는 중에는 [안 함] 을 뺀다(파츠가 아니다) · 이름이 없는 파츠는 안 걸린다(화면의 «파츠» 는 대신 쓰는 글이다).
+  - 기억한 페이지는 그릴 때마다 `clampPage` 로 맞춘다 — 목록이 줄어 그 페이지가 없으면 마지막 페이지.
+  - 열 수(4)는 html `.wd-grid` 와 같이 고친다.
+  - 화면 쪽(`wardrobe.js` renderWardrobe): 찾는 말은 분류를 바꾸면 비운다 · 찾는 중의 페이지는 보던 페이지와 따로 둔다(비우면 보던 페이지로). 입력칸은 다시 만들지 않고 칸 목록(`.wd-cat-body`)만 다시 그린다 — 입력칸을 다시 만들면 한글 조합이 끊긴다. 상세조정 중인 칸이 안 보이는 페이지로 가거나 찾기에서 빠지면 조정을 닫는다.
+  - 검사: `checks/sim-wardrobe-paging.js`(경계값 · 배선 · mutation test) · `checks/sim-wardrobe.js` 2-2절(실제 renderWardrobe 위에서 페이지 · 찾기 · 상세조정 닫기 · 분류를 바꾸면 찾는 말 비우기).
 
 ## face-heal.js — 🛡️ 얼굴 · 좌석 그림 자동 복구
 

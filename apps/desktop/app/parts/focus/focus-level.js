@@ -1,14 +1,25 @@
 /* focus-level.js — ⭐ 포커스 레벨 표시 · 오늘치 쌓기 · 태블릿
    책임: 집중한 초를 오늘치 · 이번 실행 시간에 더하고 서버에 올릴 몫으로 넘긴다(addFocusSeconds) · 서버가 준 레벨 · 별 색을 읽는 이름을 한 곳에 모은다
-     (getFocusLevel · myFocusShow · myStarOut · getStarColor · setStarColor — 값의 주인은 focus-progress.js) · 남의 별 모양 받기(starFromRemote) · 별 문자열(lvStarStr) · 📱 태블릿·폰 포커싱 연결.
+     (getFocusLevel · myFocusShow · myStarOut · getStarColor · setStarColor — 값의 주인은 focus-progress.js) · 🔓 레벨 문(levelGate · tellLevelUnknown — 레벨을 모르면 «모름» 으로 가른다) · 남의 별 모양 받기(starFromRemote) · 별 문자열(lvStarStr) · 📱 태블릿·폰 포커싱 연결.
    레벨 · 회차를 앱이 누적에서 세지 않는다 · 해금 안내 우편은 서버 알림이 한다 · 프로필(Firebase)에 레벨 · 별을 쓰지 않는다.
    ★ 📱 폰 연결은 서버 경로다 — 폰 상태는 realtime `mobileFocus`(on · app · at) 그대로, 키 만들기 · 끊기는 focus-api.js(POST · DELETE /v2/me/focus/mobile-link).
      키 원문은 만들 때 한 번만 오므로 계정 칸 tw.mobileKey 에 둔다(QR 다시 보기). 키 만들기 · 끊기는 «읽은 진척의 주인» 과 묶이므로(expectOwner) 먼저 진척을 받은 뒤에 부른다.
-   ★ 밖에서 부르는 이름: STAR_PALETTE · _mobileBubbleText · _mobileCleanApp · _mobileCountsHere · _mobileOn · _mobileRoomLabel · startMobile · _seatMobileApp · addFocusSeconds · focusCycleOf · formatHMS · getFocusLevel · getStarColor · lvStarStr · myFocusShow · myStarOut · setStarColor · starFromRemote — app.js 는 focusLevelMod.이름 으로 부른다.
+   ★ 밖에서 부르는 이름: (모듈 위) lastSignalText(«마지막 신호» 한 줄 — 순수) · STAR_PALETTE · _mobileBubbleText · _mobileCleanApp · _mobileCountsHere · _mobileChalState · _mobileOn · _mobileRoomLabel · startMobile · _seatMobileApp · addFocusSeconds · focusCycleOf · formatHMS · getFocusLevel · shownFocusLevel · levelGate · tellLevelUnknown · getStarColor · lvStarStr · myFocusShow · myStarOut · setStarColor · starFromRemote — app.js 는 focusLevelMod.이름 으로 부른다.
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwFocusLevel — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-focus-level.js · sim-focus-progress.js · sim-mobile-focus.js */
 (function(){
+
+/* 📱 «마지막 신호» 한 줄 — 순수 함수(검사 sim-mobile-focus). last = { on, app, at }(at = 서버 시각 ms) · now = 서버 시각(모르면 null).
+   «[신호 보내 보기] 는 초록인데 앱을 열면 쉬는 중» 일 때 사용자가 폰 자동화가 신호를 보냈는지 가를 수 있게 한다. 시각을 모르면 시간 말은 뺀다. */
+function lastSignalText(last, now){
+  if(!last || !(Number(last.at) > 0)) return '';
+  const what = (last.app ? last.app + ' ' : '') + (last.on ? '열림' : '닫힘');
+  if(typeof now !== 'number' || !isFinite(now)) return '마지막 신호 · ' + what;
+  const min = Math.max(0, Math.floor((now - last.at) / 60000));
+  const ago = min < 1 ? '방금' : (min < 60 ? min + '분 전' : Math.floor(min / 60) + '시간 전');
+  return '마지막 신호 ' + ago + ' · ' + what;
+}
 
 function createFocusLevel(deps){
 const FOCUS_CYCLE_CAP = deps.FOCUS_CYCLE_CAP;
@@ -35,10 +46,26 @@ function addFocusSeconds(sec){
   if(!_focusTotalStarted()) return;   // 계정 확인 전 — 쌓지도 쓰지도 않는다
   addFocusToday(sec);
   setFocusSessionSec(_focusSessionSec() + (sec));
-  progress.addSeconds(sec);   // 서버에 올릴 몫(미전송분)으로 — 레벨 · 별은 서버가 준 값이다
+  progress.addSeconds(sec);   // 서버에 올릴 몫(미전송분)으로 — 레벨 · 별은 서버가 준 값이다(시크릿룸 방 기록도 같은 요청 · focus-progress.js)
 }
-/* ★ 레벨 · 회차 · 별 색은 서버 값이다(focus-progress.js). 해금 레벨은 서버 레벨(999 에서 멈춤) · 표시용 «이번 바퀴» 레벨과 별은 myFocusShow. */
+/* ★ 레벨 · 회차 · 별 색은 서버 값이다(focus-progress.js). 해금 레벨은 서버 레벨(999 에서 멈춤) · 표시용 «이번 바퀴» 레벨과 별은 myFocusShow.
+   받기 전 · 받는 중 · 못 받았으면 null(모름 — 레벨 1 로 치지 않는다 · B-1128-2). 화면에 적는 이름 shownFocusLevel 도 같은 값이다. */
 const getFocusLevel = () => progress.getFocusLevel();
+const shownFocusLevel = getFocusLevel;
+/* 🔓 레벨 문 — 레벨로 여는 기능은 여기서 가른다. 'ok' · 'low'(레벨이 모자람) · 'unknown'(서버 레벨을 모름 — 모자람이 아니다).
+   'unknown' 이면 «레벨 N 필요» 가 아니라 tellLevelUnknown 으로 알린다(B-1128-2) */
+function levelGate(min){
+  const lv = getFocusLevel();
+  if(lv == null) return 'unknown';
+  return lv >= min ? 'ok' : 'low';
+}
+/* 레벨을 몰라 기능을 열지 못할 때 — 못 받았으면 «불러오지 못했어요 [다시 시도]»(reload(true) — 또 실패하면 E-FOCUS-01) · 받기 전 · 받는 중이면 «불러오는 중» */
+const LEVEL_FAILED_TEXT = '레벨을 불러오지 못했어요';
+const LEVEL_LOADING_TEXT = '레벨을 불러오는 중이에요. 잠시 뒤 다시 해 주세요';
+function tellLevelUnknown(){
+  if(progress.progress().load === 'failed') toast(LEVEL_FAILED_TEXT, null, undefined, { label: '다시 시도', onClick: () => { progress.reload(true); } });
+  else toast(LEVEL_LOADING_TEXT);
+}
 const myFocusShow = () => progress.myFocusShow();
 /* 방에 싣는 모양 — 회차가 없으면 null(= 지운다 · 옛 판은 모름) */
 function myStarOut(){
@@ -93,7 +120,7 @@ const MOBILE_KEY_CELL = 'tw.mobileKey';   // 계정 칸 — 이 PC 가 만든 �
 const MOBILE_KEY_RE = /^[A-Z2-9]{24}$/;
 const MOBILE_APP_MAX = 40;
 const MOBILE_TICK_MS = 60*1000;
-const MOBILE_EMPTY = Object.freeze({ on:false, app:'', since:0, seen:false });
+const MOBILE_EMPTY = Object.freeze({ on:false, app:'', since:0, at:0, seen:false });   // at = 마지막 신호의 서버 시각(설정 칸 «마지막 신호» 줄)
 let _mobileFocus = MOBILE_EMPTY;   // seen = 이번 실행에 폰 신호를 한 번이라도 받았다
 let _mobileKey = null;             // startMobile 이 계정 칸에서 읽는다(만들 때는 계정 칸을 읽지 않는다)
 let mobCode = null, mobGen = 0, mobBusy = false;   // 로그인한 계정 · 계정 바뀜 순번(늦은 답 버림) · 키 만들기 · 끊기 중
@@ -111,6 +138,8 @@ function _mobileOn(){
 /* 폰 시간을 이 PC 에서 쌓는가 — 폰 상태는 계정의 모든 PC 에 오므로, 폰을 연결한 PC(QR 키를 이 PC 계정 칸에 가진 PC) 한 곳에서만 쌓는다.
    PC 마다 쌓으면 PC 수만큼 곱절이 된다. 밀려난 PC 는 서버 시계를 놓아(rt-hub) _mobileOn 부터 거짓이다. */
 function _mobileCountsHere(){ return !!_mobileKey && _mobileOn(); }
+/* 👑 달성표 🎯집중이 읽는 폰 상태. linked: 이 PC 가 폰을 연결했나 · app: 마지막 신호의 앱 이름('' 이면 모름) · counting: 지금 폰 시간을 이 PC 가 세는가 */
+function _mobileChalState(){ return { linked: !!_mobileKey, app: _mobileFocus.app, counting: _mobileCountsHere() }; }
 /* 좌석이 띄울 앱 이름 — 남은 받은 값(remoteMobile), 나는 지금 판정. 자리추가 좌석은 안 띄운다. */
 function _seatMobileApp(seat){
   if(!seat) return '';
@@ -147,7 +176,7 @@ function _mobileApplyState(v){
     _mobileFocus = MOBILE_EMPTY;
   } else {
     const on = v.on === true, at = Number(v.at) || 0;
-    _mobileFocus = { on, app:_mobileCleanApp(v.app), since: on ? at : 0, seen:true };   // at = 서버 시각(서버가 늘 싣는다) — 없으면 시작 시각을 모르는 것이라 켜지 않는다
+    _mobileFocus = { on, app:_mobileCleanApp(v.app), since: on ? at : 0, at, seen:true };   // at = 서버 시각(서버가 늘 싣는다) — 없으면 시작 시각을 모르는 것이라 켜지 않는다
   }
   if(wasOn !== _mobileOn() || wasLabel !== _mobileRoomLabel()) _mobileChanged();
   try{ _mobRenderPanel(); }catch(_){}
@@ -180,7 +209,7 @@ function startMobile(code, me, session){
   session.setInterval(_mobileTick, MOBILE_TICK_MS);
   try{ _mobRenderPanel(); }catch(_){}
 }
-/* ── 📱 설정 › 포커싱어플 칸 + QR 창 (시안 ①~③) ─────────────────────────────
+/* ── 📱 설정 › 포커싱 칸 + QR 창 ─────────────────────────────
    ★ 그리는 곳은 _mobRenderPanel 하나. 상태가 바뀔 때 · 1분마다 · 창을 열 때 부른다.
    ⚠️ 확인은 2단계 누르기(이 파일 관례) — 네이티브 확인창은 투명 오버레이에서 안 보인다(audit 검사 4). */
 function _mobRenderPanel(){
@@ -195,6 +224,7 @@ function _mobRenderPanel(){
     sb = (min < 1 ? '방금 시작' : (min + '분째')) + (paired ? ' · 포커스 시간이 쌓이고 있어요' : ' · 시간은 폰을 연결한 PC에서 쌓여요');
   } else if(paired && _mobileFocus.seen){
     cls = 'rest'; m = '연결됨 · 폰에서 쉬는 중';
+    sb = lastSignalText(_mobileFocus, _mobileNow());   // 자동화가 신호를 안 보냈는지 사용자가 볼 수 있게(그림 앱을 열었는데 이 줄이 안 바뀌면 폰 쪽 설정)
   } else if(paired){
     sb = '폰에서 [신호 보내 보기]를 눌러 보세요';
   }
@@ -219,7 +249,7 @@ function _mobFillWindow(){
   const uid = mobCode, key = _mobileKey;
   const k = document.getElementById('mobLinkKey');
   if(k) k.textContent = key ? ('••••-' + key.slice(-4)) : '••••';
-  if(uid && key && !_mobDrawQr(_mobileLinkUrl(uid, key))) toast('QR 을 그리지 못했어요 — 앱을 다시 시작해 보세요');
+  if(uid && key && !_mobDrawQr(_mobileLinkUrl(uid, key))) toast('QR 을 그리지 못했어요. 앱을 다시 시작해 보세요');
 }
 /* 만들기 · 끊기 중에는 단추를 잠근다(둘이 겹치지 않게) */
 function _mobSetBusy(b){
@@ -286,7 +316,7 @@ function _mobArm(btn, armedText, run){
   const q = document.getElementById('fsMobQr'); if(q) q.onclick = ()=>{ _mobOpenWindow(); };
   _mobArm(document.getElementById('fsMobUnlink'), '한 번 더 누르면 끊겨요', ()=>{ _mobUnlink(); });
   _mobArm(document.getElementById('mobLinkRenew'), '한 번 더 누르면 바뀌어요', async ()=>{
-    if(await _mobMakeKey()){ _mobFillWindow(); toast('새 키를 만들었어요 — 폰에서 다시 설정해 주세요'); }
+    if(await _mobMakeKey()){ _mobFillWindow(); toast('새 키를 만들었어요. 폰에서 다시 설정해 주세요'); }
   });
   const c = document.getElementById('mobLinkCopy');
   if(c) c.onclick = ()=>{
@@ -303,6 +333,7 @@ return {
   _mobileBubbleText,
   _mobileCleanApp,
   _mobileCountsHere,
+  _mobileChalState,
   _mobileOn,
   _mobileRoomLabel,
   startMobile,
@@ -311,6 +342,11 @@ return {
   focusCycleOf,
   formatHMS,
   getFocusLevel,
+  shownFocusLevel,
+  levelGate,
+  tellLevelUnknown,
+  LEVEL_FAILED_TEXT,
+  LEVEL_LOADING_TEXT,
   getStarColor,
   lvStarStr,
   myFocusShow,
@@ -320,7 +356,7 @@ return {
 };
 }
 
-const api = { createFocusLevel };
+const api = { createFocusLevel, lastSignalText };
 if(typeof window !== 'undefined') window.TwFocusLevel = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

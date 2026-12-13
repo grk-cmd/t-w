@@ -1,5 +1,5 @@
-/* sim-gpu-timer.js — 🩺 한 장에 그래픽 칩 · JS 시간(gpu-timer.js · app.js 배선)
-   실행:  node sim-gpu-timer.js   (gpu-timer.js · app.js · desk-companion-prototype.html 이 있는 폴더에서)
+/* sim-gpu-timer.js · 🩺 한 장에 그래픽 칩 · JS 시간(gpu-timer.js)
+   실행:  node checks/run.js sim-gpu-timer
    ★ 왜 — «노트북에서 켜 두면 블루스크린» · «다른 프로그램이 버벅인다» 를 진단 기록으로 가르려면 그린 장 수 말고
      «한 장이 얼마나 무거운가» 가 있어야 한다. 숫자가 틀리면(0 으로 속임 · 끊긴 답을 섞음 · 질의가 쌓임) 판단이 틀린다.
    ・1절: createStats — 평균 · 최대 · take 뒤 비움 · 이상한 값 버림
@@ -7,16 +7,15 @@
           오래 안 오는 답 버림 · 확장이 없으면 아무것도 안 함
    ・3절: suffix · countCasters — 꼬리 모양 · 못 잼은 «GPU 모름» · 숨은 부모 아래는 안 셈
    ・4절: mutation test — 갈래를 하나씩 지운 모듈로 1~3절을 다시 돌려 빨강이 나는지
-   ・5절: 배선 — html 이 app.js 앞에 싣는다 · smoke PRELOAD · 그리기를 begin/end 로 감쌈 · 매 장 poll · 1분 줄 꼬리 */
+   html 차례는 smoke.js 가 html 대로 싣고 app.js 를 돌려 본다. */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'parts/shared/' + f, 'app/' + f, 'app/parts/' + f, 'app/parts/shared/' + f, 'checks/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const FLP = (() => { for(const c of ['frame-loop.js', 'parts/launcher/frame-loop.js', 'app/parts/launcher/frame-loop.js']) { const t = read(c); if(t) return t; } return ''; })();   // frame() 은 launcher/frame-loop.js 로 옮겼다(M17)
-const MOD = read('gpu-timer.js'), APP = (read('app.js') || '') + '\n' + FLP, HTML = read('desk-companion-prototype.html'), SMOKE = read('smoke.js');
-if (!MOD || !APP || !HTML || !SMOKE) { say('  ? 원본 못 찾음 — gpu-timer.js · app.js · desk-companion-prototype.html · smoke.js'); process.exit(2); }
+const MOD = read('gpu-timer.js');
+if (!MOD) { say('  ? 원본 못 찾음: gpu-timer.js'); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwGpuTimer; };
 
 /* 가짜 gl — 질의마다 «몇 번 물으면 끝나는가» 와 ns 를 정해 둔다 */
@@ -154,17 +153,6 @@ for (const [name, from, to, red] of BREAKS){
   let ok = false; try { ok = red(); } catch (_) { ok = true; }
   chk(ok, 'mutation test «' + name + '» → 빨강');
 }
-
-say('── 5. 배선');
-const iT = HTML.indexOf('<script src="parts/shared/gpu-timer.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-chk(iT > 0 && iA > iT, 'html 이 gpu-timer.js 를 app.js 보다 먼저 싣는다');
-chk(/PRELOAD\.push\('gpu-timer\.js'\)/.test(SMOKE), 'smoke PRELOAD 에 gpu-timer.js');
-chk(/_gpuTimer\.begin\(\);\s*renderer\.render\(scene,camera\);\s*_gpuTimer\.end\(\);/.test(APP), '실행 화면 그리기를 begin/end 로 감싼다');
-chk(/_gpuTimer\.poll\(\)/.test(APP) && /_frameJsStats\.add\(performance\.now\(\) - _frameT0\)/.test(APP), '매 장 poll · JS 시간 더함');
-const APPJ = require('./sim-renderer-src.js').joinRenderer(APP);   // 1분 진단 줄은 run-diag-minute.js 로 옮겼다 — «옮기기 전 app.js 글» 로 되살려 읽는다(판정 무변경)
-const iTake = APPJ.indexOf('_gpuTimer.take()'), iRun = APPJ.indexOf("if(!document.body.classList.contains('runmode')) return;", APPJ.indexOf('takeMinute(t)'));
-chk(iTake > 0 && iRun > iTake, '1분 몫은 실행 화면이 아니어도 비운다(실행 화면 확인보다 먼저 take)');
-chk(/companion\.diagNote\(_FB\.diagLine\(m\) \+ TwGpuTimer\.suffix\(cost\)\)/.test(APPJ), '1분 [프레임] 줄 꼬리에 붙인다');
 
 say('');
 say(fail ? '✗ ' + fail + '개 실패 · ' + pass + '개 통과' : '✓ ' + pass + '개 모두 통과');

@@ -5,7 +5,7 @@
 
 ## user-status-table.js — 🍚 상태 표 · 커스텀 상태 저장값
 
-- **책임**: «활동 상태» 의 값 표(밥 · 자리비움 · 빡일중 · 게임 · 커스텀 — 이모지 · 이름 · 점 색 · 동작 깃발)와 커스텀 상태 문구 저장값(`tw.customStatus` 불러오기 · 자르기). DOM · 방 통신 없음(아래층).
+- **책임**: «활동 상태» 의 값 표(밥 · 자리비움 · 집중(`grind` — 옛 이름 «빡일중») · 게임 · 커스텀 — 이모지 · 이름 · 점 색 · 동작 깃발)와 커스텀 상태 문구 저장값(`tw.customStatus` 불러오기 · 자르기). DOM · 방 통신 없음(아래층).
 - **만드는 법**: deps 없음 — `const userStatusTableMod = TwUserStatusTable.createUserStatusTable({` / `});`.
 - **내보내는 것**: `USER_STATUSES` · `CUSTOM_STATUS_KEY` · `CUSTOM_STATUS_MAXLEN`(12) · `loadCustomStatusFromStorage()` · `customStatusConf()` / `setCustomStatusConf(v)`(app.js 의 saveCustomStatusConf 가 쓴다).
   ```js
@@ -26,12 +26,24 @@
   chipPopupsMod._closeChipPopups('myChatBox');   // 채팅을 열기 전에 나머지를 닫는다
   ```
 - **확장할 때 고칠 자리**: 새 칩 팝업은 `_CHIP_POPUPS` 에 `{ box, btn }` 한 줄 — 계속 켜 두는 창이면 `keep:true`(force 일 때만 닫힌다).
-- **함정**: 알림 창(bellWin)은 class 와 함께 `display:none` 도 건다. 지금 커스텀 상태면 커스텀 버튼 ● 를 다시 켠다. 검사: `checks/sim-chip-popups.js`.
+- **함정**: ▾ 두 칸 메뉴 안의 상태 목록(`#myStatusMenu`)은 목록에 넣지 않는다 — 따로 닫으면 메뉴는 열린 채 목록만 사라진다(메뉴째 `myChipMore` 로 여닫는다). 알림 창(bellWin)은 class 와 함께 `display:none` 도 건다. 지금 커스텀 상태면 커스텀 버튼 ● 를 다시 켠다. 검사: `checks/sim-chip-popups.js`.
+
+## status-chip.js — 📍 상태칩(이름표 아래 [💬 채팅 | ▾]) · ▾ 두 칸 메뉴
+
+- **책임**: 내 캐릭터 이름표 아래 가운데에 붙는 한 덩이 버튼(`#myChipGroup`)과 ▾ 두 칸 메뉴(`#myChipMore` — 왼쪽 «내 상태» 목록 `#myStatusMenu` · 맨 아래 «런처로», 오른쪽 «바로가기» 일정 알림 · 플레이리스트(같이 듣기) · 설정 F1 · 꾸미기 F2 · 이동 F3 · 마이홈 F4 · 포커스 기록 · 춤추기 · 러시안룰렛). 칩 자리(매 프레임) · 팝업 자리(`_positionCascade` · 😊 팔레트는 `_positionDemojiBox` → popup-place.js) · 발 밑 입력창 · Tab 접기 · 책상 위 이모지.
+  - 왼쪽 버튼은 방마다 하나: 투게더룸 `#myChatBtn`(💬 채팅) · 워킹룸 `#myDemojiBtn`(😊 이모티콘) · 혼자면 없음. ▾(`#myStatusChipBtn`) 앞 점은 지금 상태 색(app.js `refreshMyStatusUI`), 안 읽은 일정이 있으면 ▾ 에도 빨간 점(CSS `:has(#myBellBadge.on)`).
+- **내보내는 것**: `updateMyStatusChipPosition` · `_positionCascade` · `_repositionOpenChipPopups` 등(머리 주석 목록).
+- **함정**
+  - `#myStatusChipBtn` 은 회사원 모드로 숨겨도 남는 유일한 버튼이고 **우클릭**이 숨김 · 되돌리기다(app.js `bindOfficeHideGesture`). `#myStatusChip` 밖으로 옮기면 클릭 통과 화이트리스트에서 빠져 되돌릴 길이 없다.
+  - 메뉴 안 🎵 · 🎧 줄이 연 창은 그 줄이 아니라 ▾ 옆에 놓는다(🔔 일정 창은 예전처럼 발 밑 · 기억한 자리) — 메뉴가 닫히면 줄 자리가 의미가 없다(listen-ui.js 도 같은 기준).
+  - F키는 메뉴 안 버튼 id(`myFocusGearBtn` · `myWardrobeBtn` · `myMoveBtn` · `myHomeMenuBtn`)를 클릭한다 — id 를 바꾸지 않는다.
+- **검사**: `checks/sim-status-chip.js`(2-2절 — ▾ 열고 닫기 · 투게더룸이면 춤 · 룰렛 숨김 · 상태 고르면 닫힘 · mutation test).
 
 ## bgm-diag.js — 🔍 플레이리스트 소리 진단 줄
 
 - **책임**: «곡은 넘어가는데 소리만 없다» 를 설치본에서 가르는 한 줄(`#myPlDiag` — 음악 줄 아래). main.js 광고 게이트(`bgmStartAdGate`)가 음소거를 정할 때 본 값을 1초마다 `companion:bgmDiag` 로 보내 오면 그린다(페이지가 답을 안 해도 interval 에서 «답 없음 · 기다리는 확인 수» 를 보낸다). 읽기만 한다 — 음소거 · 음량은 게이트가 정한다.
-- **만드는 법**: `TwBgmDiag.createBgmDiag({ companion: window.companion })` — app.js 의 플레이리스트 만드는 줄 바로 아래. 밖에서 부르는 이름 없음.
+- **만드는 법**: `TwBgmDiag.createBgmDiag({ companion: window.companion, noiseState: ()=>noiseMod.audioState() })` — app.js 의 백색소음(`createNoise`) 만드는 줄 바로 아래(장치 상태를 읽어서 그 뒤). 밖에서 부르는 이름 없음.
+- **앱 전체 소리 칸**: 줄 끝에 «앱 x64(Rosetta) · 오디오 프로세스 종료 n회 · 백색소음 장치 running» 을 붙인다 — 플레이리스트와 백색소음이 같이 무음일 때 앱 전체(오디오 서비스 · Rosetta) 문제인지 가른다. main 값은 곡 진단에 실려 오고, 곡이 없으면 아이콘을 누를 때 `companion.getAudioDiag()`(`companion:audioDiag`)로 묻는다. 유튜브 창 렌더러의 응답 없음(`unresponsive`) · 종료(`render-process-gone`)도 곡 진단에 실리고, 응답 없음 2초 · 종료 1회부터 저절로 띄운다. 모르는 값은 «-».
 - **내보내는 것**: 순수 함수 `read(값)` · `suspect(값)`(이 값 하나가 이상한가) · `nextBadSince(since, 값, now)` · `held(since, now)`(5초 이어졌나) · `line(값)` · 기준 `HOLD_MS`(5초) · `PEEK_MS`(10초) · `FAIL_MIN`(8회) · `NO_REPLY_MS`(2초) — 검사가 돌린다.
 - **언제 보이나**: ① 광고가 아닌데 앱 음소거가 안 풀림 · 게이트 확인이 8번 잇달아 실패 · 페이지가 2초 넘게 답을 안 함 — 이 상태가 5초 이어질 때만 저절로(곡을 불러오는 짧은 순간에 번쩍이지 않게) ② 음량 아이콘(`#myPlVolIco`)을 누르면 10초 동안(다시 누르면 처음부터 · 저장 안 함).
 - **함정**: 곡이 닫히거나(`onBgmClosed`) 마이홈 BGM 이 창을 가져가면(`onBgmMode`) 값을 비운다 — 안 비우면 낡은 값이 남는다. «소리 신호 있음» 은 페이지가 소리를 내는가(`isCurrentlyAudible`)라 앱 음소거 중에도 있음일 수 있다. 글은 `textContent` 로만. 검사: `checks/sim-bgm-diag.js`.
@@ -76,15 +88,42 @@
 ## seat-state.js — 🫧 좌석 활동 판정 · 활동 시각 · 쓰다듬기 시작
 
 - **책임**: `seatState(seat, now)` — 좌석 하나의 지금 상태 키(idle · focus · sleep · pet · shaking · dizzy · dance) 정하기. 활동 시각 `lastActivity`(타이핑 모션용 — 포커싱 게이트에 걸림) · `lastAnyInput`(자동 자리비움용 «실제 입력») · 창 포커스 · 펜 앱(집중 창 4초) · 투게더워킹 창이 맨 앞인지. `triggerPet`(쓰다듬기 시작 · 눈 깜빡임 펄스). 앱 FSD 분리 M10 — 만들 때 mousemove · keydown · wheel · visibilitychange · blur · focus 듣기를 한 번 건다.
-- **만드는 법**: `TwSeatState.createSeatState({ desktopMode, figureMode, focusGate, focusGateSleep, focusLevelMod, seatPanelMod, userStatusMod })` — `focusGate` 는 «투게더워킹 창이 앞이면 안 잠듦» 규칙(`focus/focus-gate.js` — `window-mode.js` 와 같은 한 벌).
-- **내보내는 것**: `FOCUS_MS` · `SLEEP_MS` · `PET_MS` · `PEN_FOCUS_MS` · `focusWindowMs` · `activity` · `anyInput` · `seatState` · `triggerPet` · 시각 읽기 `lastActivity()` · `lastAnyInput()` · `penAppFocused()` · 쓰기 `setLastActivity` · `setLastAnyInput` · `setPenAppFocused` · `setSelfAppActive`(`setPenAppFocused` · `setSelfAppActive` 는 `launcher/window-mode.js` `_applyActiveAppState` 가, `setLastActivity` · `setLastAnyInput` 은 `desktop-run.js` 가 건다).
+- **만드는 법**: `TwSeatState.createSeatState({ desktopMode, figureMode, focusGate, focusGateSleep, focusLevelMod, userStatusMod })` — `focusGate` 는 «투게더워킹 창이 앞이면 안 잠듦» 규칙(`focus/focus-gate.js` — `window-mode.js` 와 같은 한 벌).
+- **내보내는 것**: `FOCUS_MS` · `SLEEP_MS` · `PET_MS` · `PEN_FOCUS_MS` · `focusWindowMs` · `activity` · `anyInput` · `seatState` · `triggerPet` · 시각 읽기 `lastActivity()` · `lastAnyInput()` · `penAppFocused()` · 쓰기 `setLastActivity` · `setLastAnyInput` · `setPenAppFocused` · `setSelfAppActive` · 손으로 고른 상태 `manual()` · `setManual(s)`(`setManual` 은 좌석 패널 상태 버튼이 `setManualState` deps 로 부른다 · `setPenAppFocused` · `setSelfAppActive` 는 `launcher/window-mode.js` `_applyActiveAppState` 가, `setLastActivity` · `setLastAnyInput` 은 `desktop-run.js` 가 건다).
 - **함정**
   - `lastActivity` 와 `lastAnyInput` 을 합치지 말 것 — 앞은 포커싱 게이트에 걸려 «타이핑 모션», 뒤는 어떤 앱을 쓰든 «사람이 만지고 있나».
   - 판정 순서가 곧 우선순위다(액자 고정 · 흔들기 · 어지러움 · 쓰다듬기 · 춤 · 자리비움 · 친구 상태 · 수동 · 창 포커스 · 게이트 · 폰 · 입력 간격).
+  - 손으로 고른 상태(`manual`)의 주인은 여기다 — 좌석 패널(`character/seat-panel.js`)이 버튼으로 쓰기만 한다. 패널을 다시 부르지 말 것(서로 부르는 순환이 된다).
   - 검사: `checks/sim-seat-state.js`.
 
 ## noise.js — 🌙 백색소음
 
 - **책임**: 예전엔 app.js 다음 `<script>` 로 실려 app.js 맨 위 이름을 그냥 불렀다. 지금은 `TwNoise.createNoise(deps)` 로 받는다 — app.js 보다 먼저 싣고(html), app.js 끝의 «화면 모듈 둘(M23)» 줄에서 INIT 뒤에 만든다.
 - **받는 deps**: 값 `officeModeMod` · `seats` · `hiddenSeatsMod` · `Presence` · 함수 둘(`findMySeat` · `seatState`).
+- **내놓는 것**: `audioState()` — 오디오 장치(AudioContext) 상태 · 첫 제스처 전에는 `null`. 소리 진단 줄(`bgm-diag.js`)이 읽는다. 15초 동안 아무것도 안 들리면 스스로 `suspended`(쉬는 중)로 두므로 그 값은 정상일 수 있다. 검사: `checks/sim-noise.js` 6절.
 - **함정**: 소리 자료(`noise-sounds.js`)를 이 모듈보다 먼저 싣는다. 검사: `checks/sim-global-deps.js`.
+## playlist-like.js · playlist-like-api.js · playlist-like-ui.js — 👍 플레이리스트 «노래가 좋아요»
+- **책임**: 남의 플레이리스트(프리셋 하나)에 «노래가 좋아요 👍» 를 한 번 남긴다. 받는 사람(주인)만 그 프리셋의 👍 수를 본다 — 누가 눌렀는지는 안 보이고, 누르는 사람에게는 수가 안 보인다(사용자 결정).
+  - `playlist-like.js`(순수 · DOM · 서버 없음): `presetKey` · `view`(무엇을 보일지).
+  - `playlist-like-api.js`(서버 provider · #1100): `createPlaylistLikeApi({ authed, presetKey, warn })` → `{ read, like, readCounts }`. app.js 가 만들어 ui 의 `net` 으로 넘긴다.
+    - 내 수: `GET /v2/me/playlist` 의 `likes[n0, n1, n2]` · 남의 것 «내가 눌렀나»: `POST /v2/playlists/query { userCode }` 의 `likedByMe[bool×3]` · 누르기: `POST /v2/playlists/likes { userCode, setNo }` → 204.
+    - 서버 오류 `409 PLAYLIST_LIKE_ALREADY` → `already`(«보냈어요» 로 잠금) · `400 PLAYLIST_LIKE_SELF` → `self` · 그 밖(403 친구 공개만 · 404 · 닿지 못함) → `fail`(E-SYS-04).
+  - `playlist-like-ui.js`: 소개칸의 반응 줄(내 목록 👍 수 · 남의 목록 [💬 반응]) · 창 옆 서랍. app.js 가 플레이리스트보다 먼저 만들어 `playlistLikeUi` 로 넘긴다.
+- **deps**(ui): `likeRules`(TwPlaylistLike) · `net`(`() => 👍 서버 provider`) · `getMyUserId` · `notifyError` · `enabled`(`TwServerFeatures.on('playlistLike')` — 꺼지면 줄을 숨기고 읽지 않는다).
+- **내놓는 것**(ui): `render({ ro, ownerId, setIdx } | null)` — playlist.js `_plLikeSync` 가 소개칸을 그릴 때 · 창을 열고 닫고 접을 때 부른다(null 이면 읽지 않고 숨김) · `close()` · `readCounts()` → `{ mode: 'off' | 'ok' | 'fail', counts? }` — playlist.js 가 [프리셋 ▼] 목록을 열 때 한 번 불러 줄마다 «👍 n»(못 읽음은 «👍 ?» · off 는 안 그림 · 남의 목록에서는 부르지 않음).
+- **함정**
+  - «한 계정 · 한 프리셋 · 한 번» 과 «수는 주인만» 은 서버가 지킨다(신원은 토큰 · 본문의 userCode 는 «누구의 목록인가» 주소일 뿐). 지우기 · 취소는 없다.
+  - 프리셋 번호는 주인의 프리셋 «자리» 다. 이름 · 곡을 바꿔도 수는 그 자리에 남는다. 범위 밖 · 내 것은 요청을 보내지 않는다.
+  - 읽기는 «누구의 몇 번 프리셋» 이 바뀔 때만 한 번. 창이 닫혀 있으면 읽지 않는다. 플레이리스트 받기(`playlist-api.js`)와 따로 한 번 더 읽는다 — 그 응답에도 같은 칸이 실려 오지만, 받기 · 파도타기 · 남의 목록 세 길을 고치지 않고 이 화면 한 곳에서 읽는다.
+  - `likes` · `likedByMe` 가 없거나 모양이 틀리면 못 읽음(null) — 0 · false 로 바꾸지 않는다. 내 수를 못 읽으면 줄을 숨기고, 남의 것은 서랍에 «반응을 불러오지 못했어요».
+  - 검사: `checks/sim-playlist-like.js`(진짜 모듈을 #1100 계약대로 도는 가짜 서버에 돌린다) · `sim-playlist.js`(넘기는 값).
+
+## popup-place.js — 😊 칩 팝업을 덮지 않는 자리에
+
+- **책임**: 칩 팝업(지금은 😊 이모티콘 팔레트 하나)의 자리 고르기 — 순수 함수(DOM 없음). 후보를 차례로 넣어 본다: 버튼 옆(고른 쪽) → 피할 묶음 바깥 옆 → 반대쪽 옆 → 반대쪽 바깥 → 묶음 위 → 묶음 아래. 화면 아래로 넘치는 옆 자리는 버튼 아래 끝에 맞춰 위로 펼친다. 모두 화면 안으로 당긴 뒤 재고, 깨끗한 후보가 없으면(작은 창) 가장 덜 덮는 곳.
+- **만드는 법**: 만들 것 없음 — app.js 가 상태칩을 만들 때 `popupPlace: TwPopupPlace` 로 넘긴다.
+- **내보내는 것**: `placeAvoiding({ anchor, avoid, size, view, prefer })` → `{ left, top, at, overlap }` · `overlapArea(a, b)` · `EDGE`(8) · `GAP`(2).
+  ```js
+  const p = popupPlace.placeAvoiding({ anchor: btn.getBoundingClientRect(), avoid: [groupRect, expBarRect, namePlateRect], size: { w, h }, view: { w: innerWidth, h: innerHeight }, prefer: 'right' });
+  ```
+- **함정**: 상태칩의 `_positionDemojiBox` 가 피할 사각형으로 `#myChipGroup` · 내 좌석 `expBarEl` · `namePlateEl`(숨긴 것은 뺌)을 넘긴다 — 버튼 옆 캐스케이드(`_positionCascade`)로 두면 같은 묶음의 ▾ 상태 버튼을 덮고, 아래에서 밀어 올리면 레벨 · 닉네임까지 덮었다(B-1211-2). ▾ 두 칸 메뉴 · 플레이리스트 · 같이 듣기 창은 예전 캐스케이드 그대로. 열 때와 창 크기가 바뀔 때만 부른다(매 프레임 아님). 검사: `checks/sim-popup-place.js` · `checks/sim-status-chip.js` 4절.

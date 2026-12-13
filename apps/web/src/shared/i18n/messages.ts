@@ -105,7 +105,6 @@ export interface Messages {
   heroTitleB: string;
   heroLead1: string;
   heroLead2: string;
-  heroCtaDownload: string;
   heroNote: string;
   landName: string;
   landAria: string;
@@ -113,32 +112,45 @@ export interface Messages {
   landSound: string;
   landOk: string;
   newsTitle: string;
+  /** 소식 창 아래 사람 그림 — 이름표의 역할 · 한 번 누를 때 말풍선 대사(차례대로) */
+  crew: Record<'admin' | 'dev', { role: string; lines: readonly string[] }>;
+  /** 💣 펑 — 날아갈 때 · 떨어진 뒤 말풍선 */
+  crewYell: string;
+  crewDizzy: string;
   newsEmpty: string;
+  /** 소식 · 내려받기를 서버에서 받는 중 · 못 받음 · 다시 시도 단추 */
+  newsLoading: string;
+  newsFailed: string;
+  retry: string;
+  /** 📌 고정 글 표시(화면 낭독기용) */
+  newsPinned: string;
   creator: CreatorMessages;
   aboutTitle: string;
-  aboutLead: string;
   aboutWinTitle: string;
   aboutListLabel: string;
   features: readonly Feature[];
   dlTitle: string;
-  dlLead: string;
   dlWinTitle: string;
   dlWindows: string;
   dlMac: string;
   dlSoon: string;
+  /** 관리자가 내려받기를 연 때 — Mac 은 칩마다 파일이 다르다 · 판 번호 줄 */
+  dlMacArm: string;
+  dlMacIntel: string;
+  dlVersion: (v: string) => string;
+  dlChecking: string;
+  dlFailed: string;
   specOs: string;
   specOsValue: string;
   specJoin: string;
   specJoinValue: string;
-  talkWinTitle: string;
-  talkLead: string;
   footerPrivacy: string;
   footerHelp: string;
 }
 
 export const ko: Messages = {
   siteName: '투게더워킹',
-  metaTitle: '투게더워킹 — 책상 위의 작은 친구',
+  metaTitle: '투게더워킹 · 책상 위의 작은 친구',
   metaDescription:
     '내가 만든 캐릭터와 함께 작업하는 Windows · macOS 데스크톱 컴패니언. 집중한 시간만큼 레벨이 오르고, 친구와 같은 방에서 일해요.',
   skipToContent: '본문으로 건너뛰기',
@@ -152,7 +164,6 @@ export const ko: Messages = {
   heroTitleB: '투게더워킹!',
   heroLead1: '내가 만든 캐릭터와 함께 작업해요.',
   heroLead2: '집중한 시간만큼 레벨이 오르고, 새로운 보상이 열려요.',
-  heroCtaDownload: '내려받기',
   heroNote: '초대 코드가 있어야 가입할 수 있어요',
   landName: '투게더랜드',
   landAria: '투게더랜드 (잠겨 있음)',
@@ -160,13 +171,30 @@ export const ko: Messages = {
   landSound: '어딘가에서 새로운 땅을 짓는 소리가 들려요…',
   landOk: '확인',
   newsTitle: '📰 소식 · 업데이트',
+  crewYell: '으아아~!',
+  crewDizzy: '어질어질…',
+  crew: {
+    admin: {
+      role: '관리자',
+      lines: [
+        '투게더워킹에 오신 것을 환영합니다!',
+        '이상하다 분명 취미였는데...',
+        '개발자님은 정말 최고입니다.',
+      ],
+    },
+    dev: { role: '개발자', lines: ['문제가 생기면 맡겨주세요!', '이게 왜이러지', '으아아아'] },
+  },
   newsEmpty: '소식을 준비하고 있어요.',
+  newsLoading: '소식을 불러오는 중이에요…',
+  newsFailed: '소식을 불러오지 못했어요.',
+  retry: '다시 시도',
+  newsPinned: '고정',
   creator: {
     loading: '캐릭터를 불러오는 중…',
     loadFailed: '캐릭터를 불러오지 못했어요. 잠시 뒤 다시 해 주세요.',
     retry: '다시 시도',
     noWebgl: '이 브라우저에서는 3D 미리보기를 열 수 없어요.',
-    previewLabel: '만든 캐릭터 3D 미리보기 — 끌어서 돌려 보세요',
+    previewLabel: '만든 캐릭터의 3D 미리보기예요. 끌어서 돌려 보세요.',
     exprOpen: '기본',
     exprClosed: '감은눈',
     texLabel: '얼굴 텍스처',
@@ -247,8 +275,7 @@ export const ko: Messages = {
       '앱 › 캐릭터 › «코드 입력하기» 에 붙여 넣거나 «📂 파일 불러오기» 로 txt 파일을 고른 뒤 비밀번호를 넣으면 이 캐릭터가 새 칸에 들어와요.',
     close: '닫기',
   },
-  aboutTitle: '책상 위에서 하는 일',
-  aboutLead: '다른 프로그램 위에 켜 두어도 방해되지 않게 작고 조용하게.',
+  aboutTitle: '투게더워킹 소개',
   aboutWinTitle: 'ℹ️ 소개',
   aboutListLabel: '기능 고르기',
   features: [
@@ -290,24 +317,26 @@ export const ko: Messages = {
     },
   ],
   dlTitle: '내려받기',
-  dlLead: '마음에 들었다면 지금 책상에 데려가요.',
   dlWinTitle: '💾 설치',
   dlWindows: 'Windows 내려받기',
   dlMac: 'macOS 내려받기',
   dlSoon: '웹에서 내려받기는 준비 중이에요. 초대받은 분께는 설치 안내를 따로 드려요.',
+  dlMacArm: 'macOS (Apple 실리콘)',
+  dlMacIntel: 'macOS (Intel)',
+  dlVersion: (v) => `버전 ${v}`,
+  dlChecking: '내려받기를 확인하는 중이에요…',
+  dlFailed: '내려받기 정보를 불러오지 못했어요.',
   specOs: '운영체제',
   specOsValue: 'Windows 10 이상 · macOS',
   specJoin: '가입',
   specJoinValue: '초대 코드 필요 · 지금은 새 초대장 발급을 잠시 멈췄어요',
-  talkWinTitle: '💬 같이 이야기해요',
-  talkLead: '쓰는 법 · 자주 묻는 질문은 도움말에서.',
   footerPrivacy: '개인정보 처리방침',
   footerHelp: '도움말',
 };
 
 export const en: Messages = {
   siteName: 'Together Working',
-  metaTitle: 'Together Working — a little friend on your desk',
+  metaTitle: 'Together Working: a little friend on your desk',
   metaDescription:
     'A desktop companion for Windows and macOS: work alongside a character you made. Level up as you focus, and work in the same room with friends.',
   skipToContent: 'Skip to content',
@@ -317,11 +346,10 @@ export const en: Messages = {
   navDownload: 'Download',
   langLabel: 'Language',
   heroEyebrow: 'Desktop companion for Windows · macOS',
-  heroTitleA: 'Never alone at your desk —',
+  heroTitleA: 'Never alone at your desk,',
   heroTitleB: 'Together Working!',
   heroLead1: 'Work alongside a character you made yourself.',
   heroLead2: 'Focus longer to level up and unlock new rewards.',
-  heroCtaDownload: 'Download',
   heroNote: 'An invite code is required to sign up',
   landName: 'Together Land',
   landAria: 'Together Land (locked)',
@@ -329,13 +357,33 @@ export const en: Messages = {
   landSound: 'You can hear something new being built somewhere…',
   landOk: 'OK',
   newsTitle: '📰 News · Updates',
+  crewYell: 'Waaah~!',
+  crewDizzy: 'So dizzy…',
+  crew: {
+    admin: {
+      role: 'Admin',
+      lines: [
+        'Welcome to Together Working!',
+        'Weird… this was supposed to be a hobby…',
+        'Our developer is simply the best.',
+      ],
+    },
+    dev: {
+      role: 'Developer',
+      lines: ['Leave any problems to me!', 'Why is this doing that…', 'Aaaaaagh'],
+    },
+  },
   newsEmpty: 'News is on its way.',
+  newsLoading: 'Loading news…',
+  newsFailed: "Couldn't load the news.",
+  retry: 'Try again',
+  newsPinned: 'Pinned',
   creator: {
     loading: 'Loading the character…',
     loadFailed: "Couldn't load the character. Please try again in a moment.",
     retry: 'Try again',
     noWebgl: "This browser can't show the 3D preview.",
-    previewLabel: 'Your character in 3D — drag to turn it',
+    previewLabel: 'Your character in 3D. Drag to turn it.',
     exprOpen: 'Default',
     exprClosed: 'Eyes closed',
     texLabel: 'Face texture',
@@ -414,11 +462,10 @@ export const en: Messages = {
     exportSave: 'Save as .txt',
     exportSaved: 'Saved',
     exportHow:
-      'In the app, go to Character › “Enter code”, paste it or pick the .txt file with “📂 Load file”, then type the password — the character arrives in a new slot.',
+      'In the app, go to Character › “Enter code”, paste it or pick the .txt file with “📂 Load file”, then type the password. The character arrives in a new slot.',
     close: 'Close',
   },
-  aboutTitle: 'What it does on your desk',
-  aboutLead: 'Small and quiet, so it never gets in the way of your other apps.',
+  aboutTitle: 'About Together Working',
   aboutWinTitle: 'ℹ️ About',
   aboutListLabel: 'Choose a feature',
   features: [
@@ -460,24 +507,26 @@ export const en: Messages = {
     },
   ],
   dlTitle: 'Download',
-  dlLead: 'Like it? Bring it to your desk now.',
   dlWinTitle: '💾 Install',
   dlWindows: 'Download for Windows',
   dlMac: 'Download for macOS',
   dlSoon: 'Downloading from the web is coming soon. Invited users receive install instructions separately.',
+  dlMacArm: 'macOS (Apple silicon)',
+  dlMacIntel: 'macOS (Intel)',
+  dlVersion: (v) => `Version ${v}`,
+  dlChecking: 'Checking downloads…',
+  dlFailed: "Couldn't load the download info.",
   specOs: 'OS',
   specOsValue: 'Windows 10 or later · macOS',
   specJoin: 'Sign-up',
   specJoinValue: 'Invite code required · new invites are paused for now',
-  talkWinTitle: '💬 Talk with us',
-  talkLead: 'How-tos and FAQs are in Help.',
   footerPrivacy: 'Privacy policy',
   footerHelp: 'Help',
 };
 
 export const ja: Messages = {
   siteName: 'トゥゲザーワーキング',
-  metaTitle: 'トゥゲザーワーキング — デスクの上の小さな友だち',
+  metaTitle: 'トゥゲザーワーキング｜デスクの上の小さな友だち',
   metaDescription:
     '自分で作ったキャラクターと一緒に作業する Windows・macOS 対応デスクトップコンパニオン。集中した時間だけレベルが上がり、友だちと同じ部屋で作業できます。',
   skipToContent: '本文へスキップ',
@@ -491,7 +540,6 @@ export const ja: Messages = {
   heroTitleB: 'トゥゲザーワーキング!',
   heroLead1: '自分で作ったキャラクターと一緒に作業しよう。',
   heroLead2: '集中した時間だけレベルが上がり、新しいごほうびが解放されます。',
-  heroCtaDownload: 'ダウンロード',
   heroNote: '登録には招待コードが必要です',
   landName: 'トゥゲザーランド',
   landAria: 'トゥゲザーランド(ロック中)',
@@ -499,13 +547,30 @@ export const ja: Messages = {
   landSound: 'どこかで新しい土地をつくる音が聞こえる…',
   landOk: 'OK',
   newsTitle: '📰 お知らせ・アップデート',
+  crewYell: 'うわあ〜!',
+  crewDizzy: 'くらくら…',
+  crew: {
+    admin: {
+      role: '管理者',
+      lines: [
+        'トゥゲザーワーキングへようこそ！',
+        'おかしいな、趣味のはずだったのに…',
+        '開発者さんは本当に最高です。',
+      ],
+    },
+    dev: { role: '開発者', lines: ['困ったときはお任せください！', 'なんでこうなるの', 'うわあああ'] },
+  },
   newsEmpty: 'お知らせを準備しています。',
+  newsLoading: 'お知らせを読み込んでいます…',
+  newsFailed: 'お知らせを読み込めませんでした。',
+  retry: 'もう一度',
+  newsPinned: '固定',
   creator: {
     loading: 'キャラクターを読み込み中…',
     loadFailed: 'キャラクターを読み込めませんでした。少ししてからもう一度お試しください。',
     retry: 'もう一度',
     noWebgl: 'このブラウザでは 3D プレビューを表示できません。',
-    previewLabel: '作ったキャラクターの 3D プレビュー — ドラッグで回せます',
+    previewLabel: '作ったキャラクターの 3D プレビュー。ドラッグで回せます。',
     exprOpen: '通常',
     exprClosed: '目閉じ',
     texLabel: '顔テクスチャ',
@@ -586,8 +651,7 @@ export const ja: Messages = {
       'アプリの キャラクター ›「コード入力」に貼り付けるか「📂 ファイルを読み込む」でtxtファイルを選び、パスワードを入れると、このキャラクターが新しい枠に入ります。',
     close: '閉じる',
   },
-  aboutTitle: 'デスクの上でできること',
-  aboutLead: 'ほかのアプリの上に置いても邪魔にならない、小さくて静かな存在。',
+  aboutTitle: 'トゥゲザーワーキング紹介',
   aboutWinTitle: 'ℹ️ 紹介',
   aboutListLabel: '機能を選ぶ',
   features: [
@@ -629,17 +693,19 @@ export const ja: Messages = {
     },
   ],
   dlTitle: 'ダウンロード',
-  dlLead: '気に入ったら、今すぐデスクに連れていこう。',
   dlWinTitle: '💾 インストール',
   dlWindows: 'Windows 版をダウンロード',
   dlMac: 'macOS 版をダウンロード',
   dlSoon: 'ウェブからのダウンロードは準備中です。招待された方にはインストール方法を別にお送りします。',
+  dlMacArm: 'macOS(Apple シリコン)',
+  dlMacIntel: 'macOS(Intel)',
+  dlVersion: (v) => `バージョン ${v}`,
+  dlChecking: 'ダウンロードを確認しています…',
+  dlFailed: 'ダウンロード情報を読み込めませんでした。',
   specOs: '対応OS',
   specOsValue: 'Windows 10 以降・macOS',
   specJoin: '登録',
   specJoinValue: '招待コードが必要・現在、新しい招待状の発行を一時停止中',
-  talkWinTitle: '💬 いっしょに話そう',
-  talkLead: '使い方・よくある質問はヘルプで。',
   footerPrivacy: 'プライバシーポリシー',
   footerHelp: 'ヘルプ',
 };

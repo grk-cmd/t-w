@@ -2,7 +2,7 @@
    ・1절: applyDesktopRunClass — 데스크탑이 아니면 아무 일 없음 · 화면을 보고 모드(run · launcher · creator · myhome) · runmode · config 클래스 · 바닥 · 그림자 · main 에 보내는 값
    ・2절: myHomeOpen — 런처 상태(launcher-state.js)의 깃발을 읽는다(이 모듈은 들지 않는다) · 오버레이 .on 이 곧 «마이홈이 떠 있다»
    ・3절: _applyActiveAppState — 상태 없음 · 누적(조건 · 상한) · 집중 끝남 알림 · 달성표 · 플랫폼 · 게이트(focus-gate.js 규칙) · 자기 창 · 펜 앱
-   ・4절: 연결 — 옛 이름 · deps 모양 · 만드는 줄
+   (4절 연결 글자 찾기는 #1221 에서 걷었다)
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -20,8 +20,8 @@ const FOCUS_GATE = (() => { const w = {}; new Function('window', 'module', GATE_
 function mkEl(){ const cl = new Set(); return { classList: { add: (c) => cl.add(c), remove: (c) => cl.delete(c), contains: (c) => cl.has(c), toggle: (c, on) => { on ? cl.add(c) : cl.delete(c); } } }; }
 function build(src, o){
   o = o || {};
-  const els = { launcher: mkEl(), myHomeOverlay: mkEl(), inviteOverlay: mkEl() }; const body = mkEl(); const sent = [];
-  if(o.launcherOn) els.launcher.classList.add('on'); if(o.mhOn) els.myHomeOverlay.classList.add('on'); if(o.lobbyOn) els.inviteOverlay.classList.add('on');
+  const els = { launcher: mkEl(), myHomeOverlay: mkEl(), inviteOverlay: mkEl(), xmasOverlay: mkEl() }; const body = mkEl(); const sent = [];
+  if(o.launcherOn) els.launcher.classList.add('on'); if(o.mhOn) els.myHomeOverlay.classList.add('on'); if(o.lobbyOn) els.inviteOverlay.classList.add('on'); if(o.xmasOn) els.xmasOverlay.classList.add('on');
   const doc = { getElementById: (i) => els[i] || null, body };
   const t = { now: 0 }; const log = [];
   const ls = mkLauncherState(); if(o.appMode) ls.setAppMode(o.appMode);
@@ -53,6 +53,10 @@ say('§1 applyDesktopRunClass');
   chk(b.sent[0][1] === 'run', '실행 화면 안에서 연 마이홈은 창 크기를 안 키운다(run 그대로)');
   b = build(SRC, { launcherOn: true, lobbyOn: true }); b.mod.applyDesktopRunClass();
   chk(b.sent[0][1] === 'myhome' && b.sent[0][2] === null, '★ 런처에서 방 찾기 · 만들기(로비)가 떠 있으면 마이홈 크기 — 넘친 스티커 값은 마이홈일 때만');
+  b = build(SRC, { launcherOn: true, xmasOn: true }); b.mod.applyDesktopRunClass();
+  chk(b.sent[0][1] === 'myhome' && b.sent[0][2] === null, '★ 런처에서 🎄 크리스마스 창이 떠 있으면 마이홈 크기 — 넘친 스티커 값은 없음');
+  b = build(SRC, { xmasOn: true }); b.mod.applyDesktopRunClass();
+  chk(b.sent[0][1] === 'run', '  실행 화면 안에서 연 크리스마스 창은 run 그대로');
   b = build(SRC, { launcherOn: true, creator: true, mhOn: true }); b.mod.applyDesktopRunClass();
   chk(b.sent[0][1] === 'creator', '우선순위 — creator > myhome > launcher > run');
   b = build(SRC, { appMode: 'editseat' }); b.mod.applyDesktopRunClass();
@@ -114,28 +118,13 @@ say('§3 _applyActiveAppState');
   b = build(SRC, {}); b.mod._applyActiveAppState({ hasAnyRegistered: true, isFocusedAppRegistered: true });
   chk(b.st.plat === undefined && b.st.self === false && b.st.pen === false, '구버전 main(key · isSelf 없음)은 플랫폼을 안 정하고 자기 창 false');
 }
-say('§4 연결');
-{
-  const iM = HTML.indexOf('<script src="parts/launcher/window-mode.js">'), iA = HTML.indexOf('<script src="parts/app.js">');
-  chk(iM > 0 && iA > iM, 'html — window-mode.js 를 app.js 보다 먼저 싣는다');
-  const code = stripC(APP);
-  const pairs = depPairs(APP, 'windowModeMod', 'TwWindowMode', 'createWindowMode');
-  const shape = (n, v) => n === 'launcherState' ? v === 'launcherStateMod' : n === 'creatorOpen' ? v === '()=>creatorOpen' : n === 'focusProgressMod' ? v === '()=>focusProgressMod' : n === 'focusGate' ? v === 'TwFocusGate' : n === 'setFocusGateSleep' ? v === '(v)=>{ focusGateSleep = v; }' : v === n;
-  chk(!!pairs && pairs.length === 14 && pairs.every(([n, v]) => shape(n, v)), '★ deps 14개 모양 — 읽는 함수 둘(creatorOpen · focusProgressMod) · 쓰는 함수 하나 · 게이트 규칙 TwFocusGate · 런처 상태 launcherStateMod · 값 아홉(이미 만들어진 것)');
-  const bad = pairs ? pairs.map(([n, v]) => n === 'creatorOpen' ? [n, 'creatorOpen'] : [n, v]) : [];
-  chk(!bad.every(([n, v]) => shape(n, v)), '  mutation test: 읽는 함수를 값으로 넘기면 빨강');
-  chk(/^const _applyActiveAppState = windowModeMod\._applyActiveAppState;/m.test(code) && /^const applyDesktopRunClass = windowModeMod\.applyDesktopRunClass;/m.test(code) && !/function (_applyActiveAppState|applyDesktopRunClass)\b/.test(code) && !/^let myHomeOpen\b/m.test(code), '옛 이름 둘을 const 로 받고 본문 · let 이 안 남음');
-  chk(/setMyHomeOpen: \(v\)=>\{ launcherStateMod\.setMyHomeOpen\(v\); \}/.test(code) && (code.match(/launcherStateMod\.myHomeOpen\(\)/g) || []).length >= 3 && !/windowModeMod\.(set)?[mM]yHomeOpen\b/.test(code), 'myHomeOpen 은 런처 상태의 읽는 · 쓰는 함수로 읽고 쓴다(window-mode 를 바라보지 않음 — 순환)');
-  const iLs = code.indexOf('const launcherStateMod = TwLauncherState.createLauncherState();'), iFm = code.indexOf('const friendManage = TwFriendManage');
-  chk(iLs > 0 && iFm > iLs, '런처 상태는 처음 읽는 모듈(친구 관리)보다 먼저 만든다');
-  const iMk = code.indexOf('const windowModeMod = TwWindowMode'), iDr = code.indexOf('const desktopRunMod = TwDesktopRun');
-  chk(iMk > 0 && iDr > iMk, '만드는 줄이 desktop-run 만드는 줄보다 앞(_applyActiveAppState 를 deps 로 넘기기 전)');
-}
 say('§5 mutation test');
 {
   const brk = (a, c) => { const m = SRC.replace(a, c); return m === SRC ? null : m; };
-  const m1 = brk("const mode = creatorOpen() ? 'creator' : (showMyHomeSized ? 'myhome' : (launcherOn ? 'launcher' : 'run'));", "const mode = creatorOpen() ? 'creator' : (launcherOn ? 'launcher' : 'run');");
+  const m1 = brk("const mode = creatorOpen() ? 'creator' : ((showMyHomeSized || xmasSized) ? 'myhome' : (launcherOn ? 'launcher' : 'run'));", "const mode = creatorOpen() ? 'creator' : (launcherOn ? 'launcher' : 'run');");
   chk(!!m1 && (() => { const b = build(m1, { launcherOn: true, mhOn: true }); b.mod.applyDesktopRunClass(); return b.sent[0][1] === 'launcher'; })(), 'myhome 모드를 빼면 빨강');
+  const m1x = brk("const xmasSized = !!(xmasOv && xmasOv.classList.contains('on')) && launcherOn;", "const xmasSized = false;");
+  chk(!!m1x && (() => { const b = build(m1x, { launcherOn: true, xmasOn: true }); b.mod.applyDesktopRunClass(); return b.sent[0][1] === 'launcher'; })(), '크리스마스 창 크기 판정을 빼면 빨강');
   const m2 = brk("!notFocusingNow && dt>0 && dt<30;", "!notFocusingNow && dt>0;");
   chk(!!m2 && (() => { const b = build(m2, {}); b.t.now = 1000; b.st.last = 900; b.mod._applyActiveAppState({ hasAnyRegistered: true, isFocusedAppRegistered: true }); b.t.now = 35000; b.st.last = 34900; b.mod._applyActiveAppState({ hasAnyRegistered: true, isFocusedAppRegistered: true }); return b.st.secs > 30; })(), 'dt 상한(30초)을 빼면 빨강');
   const m3 = brk("if(!desktopMode) return;", "");

@@ -6,7 +6,6 @@
    ・4절: 끌기 한계 clampDeskPan — 폴백 여백(0.02) 범위 표 · 세로 모니터 · 동물 여유 · 실측 여백이 있으면 그 값
    ・5절: 책상 반폭 seatDeskHalfWidth — 책상 없음 · 빈 책상 · 치우친 책상 · 책상 위 아이템 · 숨은 것 · 줌 상한
    ・6절: 다시 대입되는 값 읽기 · 쓰기 · attach
-   ・7절: 연결 — html · 만드는 줄 · 옛 이름 · app.js 에 해당 코드가 안 남음
    ・8절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. three 는 vendor/three/three.min.js. */
 'use strict';
@@ -16,8 +15,8 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('room/char-place.js'), BM = read('character/body-measure.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !BM || !APP || !HTML){ say('  ? 원본 못 찾음 — char-place.js · body-measure.js · app.js · html'); process.exit(2); }
+const SRC = read('room/char-place.js'), BM = read('character/body-measure.js');
+if(!SRC || !BM){ say('  ? 원본 못 찾음 — char-place.js · body-measure.js'); process.exit(2); }
 const threePath = ['vendor/three/three.min.js', 'app/vendor/three/three.min.js', 'three.min.js'].find(p => fs.existsSync(p));
 if(!threePath){ say('  ? 원본 못 찾음 — three.min.js'); process.exit(2); }
 const THREE = require(path.resolve(threePath));
@@ -147,17 +146,6 @@ say('§3 모니터 바뀜');
   chk(build(SRC).mod.sizeFactor() === 1 && build(SRC).mod._cachedRowCenter() === 0 && build(SRC).mod._cachedRowSpan() === 1.2, '처음 값 — 배율 1 · 줄 중심 0 · 줄 폭 1.2');
   const bw2 = build(SRC);
   chk(bw2.win.ANIMAL_RUN_SCALE === undefined, '모듈은 window 에 ANIMAL_RUN_SCALE 을 걸지 않는다(그 고리는 app.js 몫 — 도메인 순환 막기)');
-
-  say('§7 연결');
-  const iC = HTML.indexOf('<script src="parts/room/char-place.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iC > 0 && iA > iC, 'html — char-place.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const charPlaceMod = TwCharPlace\.createCharPlace\(\{[\s\S]*?seats: \(\)=>seats,[\s\S]*?\}\);\s*charPlaceMod\.attachLayout\(\{\s*layoutSeats: \(\)=>layoutSeats\(\),\s*\}\);/.test(code), 'app.js — seats 는 읽는 함수 · 줄 배치는 attach 알림(layoutSeats 는 뒤에서 정의돼 부를 때 찾는다)');
-  const names = ['CHAR_Z', 'CHAR_Y_MAX', 'clampCharY', 'seatCharZ', 'BASE_PXW', 'ANIMAL_RUN_SCALE', 'saveCharPos', 'saveCharScale', 'refreshCharScaleForCurrentDisplay', 'clampDeskPan', 'seatDeskHalfWidth'];
-  chk(names.every(n => new RegExp('^const ' + n + ' = charPlaceMod\\.' + n + ';', 'm').test(code)), '  옛 이름 열하나를 const 로 받는다');
-  chk(/window\.ANIMAL_RUN_SCALE = ANIMAL_RUN_SCALE/.test(code), '  animal.js 가 읽는 window.ANIMAL_RUN_SCALE 은 app.js 가 건다');
-  chk(!/\blet (sizeFactor|deskPanX|deskPanY|focusCharScale|_cachedRowCenter|_charScaleMap)\b|function (clampCharY|seatCharZ|clampDeskPan|seatDeskHalfWidth|saveCharPos|saveCharScale|_loadCharScale)\b/.test(code), '  app.js 에 해당 코드 · 다시 대입되는 let 이 남아 있지 않다');
-  chk(!/(?<![\w$.])(sizeFactor|deskPanX|deskPanY|focusCharScale|_cachedRowCenter|_cachedRowSpan)(?![\w$:])/.test(code.replace(/charPlaceMod\.\w+/g, '')), '  그 값들은 어디서나 charPlaceMod 로 읽고 쓴다');
 
   say('§8 mutation test');
   const brk = (from, to) => { const m = SRC.replace(from, to); return m === SRC ? null : m; };

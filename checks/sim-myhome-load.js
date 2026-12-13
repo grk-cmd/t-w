@@ -6,7 +6,7 @@
      그래서 창을 다시 열면 프리셋 이름이 자리 번호(1 2 3)로 돌아가고, 다음 자동 저장이 서버의 프리셋까지 지웠다.
      지금은 서버 → 화면 모양 맞추기가 myhome-api.js 한 곳(homeOf · pageOf)이고 값은 상태 주인(myhome-store.js)이 들고 있다.
    ★ 무엇을 보는가
-     §1 불러오기 한 곳 — loadMyHomePage 는 상태 주인 pullMine 으로 받고 · 친구 홈 구경은 openView 로 받는다(칸 목록을 따로 적지 않는다 · 옛 _mhHomeFromServer 없음)
+     (§1 불러오기 한 곳 글자 찾기는 #1221 에서 걷었다, 프리셋 칸은 §2 · §3 이 실제로 돌려 본다)
      §2 서버 → 화면: 화면이 쓰는 칸 전부(상태 주인의 빈 페이지 칸)가 homeOf 결과에 들어 있다
      §3 받기 → 저장 한 바퀴: 프리셋 이름 · 고른 칸이 그대로, 글 하나를 고쳐 저장해도(PATCH) 프리셋을 안 건드리고 디자인을 다시 저장해도 프리셋이 남는다
      §4 프리셋 칸을 빠뜨린 불러오기를 넣으면 §2 · §3 이 빨강이 된다 */
@@ -17,7 +17,7 @@ let fail = 0;
 const chk = (ok, msg) => { if (!ok) fail++; say((ok ? '  ✓ ' : '  ✗ ') + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'app/parts/myhome/' + f, 'parts/myhome/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const SRC = {};
-for (const f of ['myhome-api.js', 'myhome-store.js', 'myhome-page.js', 'myhome-visit.js', 'api-errors.js', 'myhome-sticker-rules.js', 'app.js']) { SRC[f] = read(f); if (!SRC[f]) { say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
+for (const f of ['myhome-api.js', 'myhome-store.js', 'api-errors.js', 'myhome-sticker-rules.js']) { SRC[f] = read(f); if (!SRC[f]) { say('  ? 원본 못 찾음, ' + f); process.exit(2); } }
 const loadMod = (src) => { const m = { exports: {} }; new Function('window', 'module', src)(undefined, m); return m.exports; };
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
@@ -67,13 +67,6 @@ async function judge(apiSrc, quiet){
 }
 
 (async () => {
-  say('§1 불러오기 한 곳');
-  const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  const PAGE = strip(SRC['myhome-page.js']), VISIT = strip(SRC['myhome-visit.js']), APP = strip(SRC['app.js']);
-  chk(/myhomeStore\.pullMine\(/.test(PAGE), 'loadMyHomePage(내 홈)가 상태 주인 pullMine 으로 받는다');
-  chk(/myhomeStore\.openView\(/.test(VISIT), 'openFriendHomeView(친구 홈)가 상태 주인 openView 로 받는다');
-  chk(!/_mhHomeFromServer|getMyHome|saveMyHome/.test(PAGE + VISIT + APP), '옛 칸별 불러오기(_mhHomeFromServer) · firebaseAPI.getMyHome · saveMyHome 이 어디에도 남아 있지 않다');
-  chk(/themePresets:[^\n]*presetsOf/.test(SRC['myhome-api.js']) && /themePresetCur:/.test(SRC['myhome-api.js']), '서버 → 화면 맞추기(pageOf)가 프리셋 두 칸을 싣는다');
   await judge(SRC['myhome-api.js'], false);
 
   say('§4 프리셋 칸을 빠뜨린 불러오기를 넣으면 빨강');

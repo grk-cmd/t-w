@@ -22,11 +22,11 @@ const CODE = Object.freeze({ DEVICE_FULL: 'LICENSE_DEVICE_FULL', NOT_FOUND: 'LIC
 
 /* 서버 code → 키 입력 화면 한 줄. 서버 message 로 가르지 않는다(code 가 계약). */
 const REASONS = Object.freeze({
-  [CODE.NOT_FOUND]: '등록되지 않은 키예요 — 키를 다시 확인해 주세요',
+  [CODE.NOT_FOUND]: '등록되지 않은 키예요. 키를 다시 확인해 주세요',
   [CODE.REVOKED]: '사용이 중지된 키예요',
   [CODE.OWNED_BY_OTHER]: '이미 다른 계정에 등록된 키예요',
   [CODE.ALREADY_HAVE]: '이 계정에는 이미 라이선스가 있어요',
-  [CODE.DEVICE_FULL]: '등록할 수 있는 기기를 모두 썼어요 — 다른 기기를 빼고 다시 해 주세요',
+  [CODE.DEVICE_FULL]: '등록할 수 있는 기기를 모두 썼어요. 다른 기기를 빼고 다시 해 주세요',
 });
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);

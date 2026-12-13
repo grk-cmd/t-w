@@ -5,7 +5,7 @@
    ・2절: 남의 목록 — 경로 · 곡 있는 벌만 무작위(경계: 0 · 1 미만) · 곡 없으면 null · 열어 주지 않음(PLAYLIST_FRIENDS_ONLY) · 없는 사용자(USER_NOT_FOUND)는 null · 그 밖 실패는 던짐
    ・3절: 저장 — 읽은 뒤 토큰 주인이 바뀌면 'stale'(진짜 api-client 로) · 본문 모양(version · tracks · listed) · 상한 깎기 · 판 기억(계정별) · 읽은 판 없으면 안 보냄 · 409 는 'conflict'(다시 보내지 않음) · 실패는 'failed'
    ・3-2절: 🔒 프리셋 나만 보기 — 세 벌 모두 locked 를 주는 서버만 «안다»(lockable) · 아는 서버에만 locked 를 싣는다 · 남의 목록의 잠긴 벌은 고르지 않는다
-   ・4절: 배선 — 부르는 곳이 firebaseAPI 로 플레이리스트를 안 부름 · firebase-init 에 옛 메서드가 없음 · html · smoke 순서
+   (4절 배선 글자 찾기는 #1221 3단계에서 걷었다 · Firebase 새 호출은 린트 tw/no-firebase-data · 싣는 순서는 smoke.js 가 본다)
    ・5절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -18,18 +18,10 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   API: pick(['playlist-api.js', 'parts/status/playlist-api.js', 'app/parts/status/playlist-api.js']),
-  PL: pick(['playlist.js', 'parts/status/playlist.js', 'app/parts/status/playlist.js']),
-  ACC: pick(['account.js', 'parts/account/account.js', 'app/parts/account/account.js']),
-  PUB: pick(['api-public-reads.js', 'parts/shared/api-public-reads.js', 'app/parts/shared/api-public-reads.js']),
-  FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
   AC: pick(['api-client.js', 'parts/shared/api-client.js', 'app/parts/shared/api-client.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwPlaylistApi; };
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 
 const tr = (id, title) => ({ videoId: id, title });
 const serverSet = (name, ...t) => ({ name, tracks: t });
@@ -235,20 +227,6 @@ async function judge(S){
       '  저장 — 읽을 때 서버가 알았으면 싣고(저장 뒤에도 기억) · 몰랐으면 안 싣는다');
   }
 
-  say('── 4. 배선');
-  {
-    const FI = strip(S.FI), PL = strip(S.PL), ACC = strip(S.ACC), PUB = strip(S.PUB), APP = strip(S.APP);
-    const OLD = ['publishMyPlaylist', 'removeMyPlaylist', 'fetchMyPlaylistSets', 'fetchRandomPlaylist', 'fetchPlaylistOf', '_plPickSet'];
-    chk(OLD.every((n) => FI.indexOf(n) < 0), 'firebase-init.js 에 옛 플레이리스트 메서드(내 목록 · 무작위 · 친구)가 없다');
-    chk(OLD.every((n) => PL.indexOf('firebaseAPI.' + n) < 0 && ACC.indexOf('firebaseAPI.' + n) < 0 && PUB.indexOf(n) < 0), '부르는 곳(playlist.js · account.js · api-public-reads.js)이 옛 메서드를 안 부른다');
-    chk(/playlistApi:\s*TwPlaylistApi\.createPlaylistApi\(\{[^}]*authed:\s*TwApi\.authed/.test(APP.replace(/\s+/g, ' ')) || /createPlaylistApi\(\{[^}]*authed:\s*TwApi\.authed/.test(APP.replace(/\s+/g, ' ')), 'app.js 가 로그인 통로(TwApi.authed)로 provider 를 만든다');
-    chk(/const plApi = deps\.playlistApi;/.test(PL) && ['fetchMine(', 'saveMine(', 'fetchRandom(', 'fetchOf('].every((n) => PL.indexOf('plApi.' + n) > 0) && !/playlistApi|plApi/.test(ACC) && /plMod\.reset\(\)/.test(ACC), 'playlist.js 가 deps 로 받은 provider 를 부른다(받기 · 올리기 · 파도타기 둘) · account.js 는 provider 를 몰라서 plMod.reset 만 부른다(받기는 로그인 뒤 다시 켠 부팅이)');
-    chk(/deps\.fetchPlaylistCard/.test(PL) && PL.indexOf('firebaseAPI.fetchPlaylistCard') < 0, '명함(fetchPlaylistCard)은 api-public-reads.js 가 deps 로 준다 — firebaseAPI 를 거치지 않는다');
-    const h = S.HTML, i1 = h.indexOf('<script src="parts/status/playlist-api.js">'), i2 = h.indexOf('<script src="parts/status/playlist.js">'), i3 = h.indexOf('<script src="parts/app.js">');
-    chk(i1 > 0 && i1 < i2 && i2 < i3, 'html — playlist-api.js 가 playlist.js · app.js 보다 먼저');
-    chk(/PRELOAD\.push\('playlist-api\.js'\)/.test(S.SMOKE) && S.SMOKE.indexOf("'playlist-api.js'") < S.SMOKE.indexOf("PRELOAD.push('playlist.js')"), 'smoke PRELOAD — playlist-api.js 가 playlist.js 보다 먼저');
-    chk(!/\btypeof\s+\w+\s*===\s*'function'/.test(strip(S.API)) && !/firebase/i.test(strip(S.API)), 'provider 는 Firebase 를 모르고 «있으면 부르기» 가드가 없다');
-  }
 }
 
 (async () => {
@@ -284,10 +262,6 @@ async function judge(S){
     ['API', "{ expectOwner: read.owner }", "{}", '쓰기를 읽은 토큰 주인과 안 묶음'],
     ['API', "      if(e && e.code === OWNER_CHANGED_CODE){ versions.delete(uid); return 'stale'; }", "", '주인이 바뀌어 막힌 것을 실패로 알림'],
     ['API', "onOwner: (who) => { owner = who; }", "onOwner: () => {}", '읽을 때 토큰 주인을 기억하지 않음'],
-    ['PL', "const plApi = deps.playlistApi;", "const plApi = { fetchMine: async () => null, saveMine: async () => true, fetchRandom: async () => null, fetchOf: async () => null };", '부르는 곳이 provider 를 안 씀'],
-    ['FI', "    async uploadRoomFace(userId, key, dataUrl){", "    async fetchPlaylistOf(uid){ return null; },\n    async uploadRoomFace(userId, key, dataUrl){", 'firebase-init 에 옛 친구 파도타기가 되살아남'],
-    ['HTML', '<script src="parts/status/playlist-api.js"></script>', '', 'html 에서 provider 를 안 실음'],
-    ['SMOKE', "PRELOAD.push('playlist-api.js');", "", 'smoke 가 provider 를 안 싣음'],
   ];
   const caught = [];
   for(const [where, from, to, what] of BREAKS){

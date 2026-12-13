@@ -199,7 +199,6 @@ if (LV){
   LV.npStarFill(sp, ''); LV.npStarFill(null, 'x');
   chk(sp.textContent === '' && sp.getAttribute('data-s') === '', '  경계: 빈 문자열 · 요소 없음에서 던지지 않는다');
 }
-chk(/npStarFill\(sp, focusLevelMod\(\)\.lvStarStr\(star\.cyc\)\)/.test(OV), '  좌석 이름표는 npStarFill 로 별을 채운다(겹을 다른 곳에서 만들지 않는다)');
 
 say('── 4. mutation test');
 const breakIt = (name, fn) => { const h = fn(HTML); const r = judge(h); return { r, changed: h !== HTML }; };

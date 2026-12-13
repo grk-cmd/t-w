@@ -39,8 +39,9 @@ function blankSlot(){
            kills:0, explores:0, outlaws:0, good:0, evil:0, title:null };
 }
 function advLoad(){
+  const raw = advStore.get(ADV_KEY), rawV1 = advStore.get(ADV_KEY_V1);
   try{
-    const d = JSON.parse(advStore.get(ADV_KEY) || 'null');
+    const d = JSON.parse(raw || 'null');
     if(d && Array.isArray(d.slots)){
       const slots = [0,1,2].map(i => Object.assign(blankSlot(), d.slots[i] || {},
         { faceImgs: (function(sd){ const f=Object.assign({a:null,b:null,c:null,d:null},(sd&&sd.faceImgs)||{});
@@ -84,7 +85,7 @@ function advLoad(){
   }catch(_){}
   // v1 마이그레이션
   try{
-    const o = JSON.parse(advStore.get(ADV_KEY_V1) || 'null');
+    const o = JSON.parse(rawV1 || 'null');
     if(o){
       const s0 = blankSlot();
       s0.face = o.face || '🧑‍🚒';
@@ -104,7 +105,7 @@ function advDefault(){
 let advStarted = false;   // 계정 확인을 통과해 계정 칸을 읽은 뒤 true — 그 전에는 저장하지 않는다(빈 기본값이 저장본을 덮지 않게)
 function advSave(){
   if(!advStarted) return;
-  try{ advStore.set(ADV_KEY, JSON.stringify(ADV)); }catch(_){}
+  advStore.set(ADV_KEY, JSON.stringify(ADV));
 }
 /* 🖥️ 바탕화면(배경 · 폴더 숨기기 · 폴더 자리)의 원본은 서버다 — 상태 주인(myhome-store.js)이 받고 PUT desktop 으로 저장한다(자기 판 · 409 는 받은 값 + 알림 · 실패 E-MH-25).
    예전 로컬(tw.advZ.v2 의 bg · bgTs · hideFolders · folderPos)과 서버 advBg 를 «고른 시각(ts)» 으로 맞추던 길(advPullBg · advSaveBgRemote)은 걷었다. */
@@ -120,7 +121,7 @@ const ADV = advDefault();
 const css = `
   /* ── 미니 바탕화면 ── */
   #advDesktop{position:absolute;inset:0;z-index:3;background:#3a8a8a;overflow:hidden;
-    font-family:Tahoma,'맑은 고딕',sans-serif;}
+    font-family:var(--tw-font-legacy);}
   #advDesktop.adv-visiting .adv-icon{opacity:.75;cursor:default;}
   .adv-icon{position:absolute;width:66px;text-align:center;cursor:pointer;user-select:none;}
   .adv-icon .ic{font-size:30px;line-height:1;filter:drop-shadow(1px 1px 0 rgba(0,0,0,.35));}
@@ -185,7 +186,7 @@ const css = `
   .adv-win{position:absolute;z-index:20;background:#c0c0c0;display:none;flex-direction:column;
     border:2px solid;border-color:#fff #000 #000 #fff;
     box-shadow:inset -1px -1px 0 #808080,inset 1px 1px 0 #d4d0c8,3px 3px 0 rgba(0,0,0,.4);
-    font-family:Tahoma,'맑은 고딕',sans-serif;max-width:calc(100% - 12px);max-height:calc(100% - 26px);}
+    font-family:var(--tw-font-legacy);max-width:calc(100% - 12px);max-height:calc(100% - 26px);}
   .adv-win.on{display:flex;}
   /* 📚 host:'side' — 마이홈 창 **바깥**에 붙는 서랍. 자리는 인라인이 아니라 **여기서** 정한다.
      ⚠️ 인라인으로만 두었더니 뒤에 붙는 한 줄(inset:auto)에 쓸려 창 아래로 떨어졌다(제보 2회).
@@ -224,7 +225,7 @@ const css = `
   /* ★ 아이템 설명 툴팁 */
   .adv-tip{position:absolute;z-index:40;display:none;max-width:190px;padding:6px 8px;
     background:rgba(10,14,11,0.98);border:1px solid #3a5a44;border-radius:4px;
-    box-shadow:0 4px 12px rgba(0,0,0,0.65);pointer-events:none;font-family:Tahoma,'맑은 고딕',sans-serif;}
+    box-shadow:0 4px 12px rgba(0,0,0,0.65);pointer-events:none;font-family:var(--tw-font-legacy);}
   .adv-tip.on{display:flex;flex-direction:column;gap:2px;}
   .adv-tip b{font-size:10.5px;color:#e8e8d8;}
   .adv-tip .eff{font-size:10px;color:#5fd06a;}
@@ -354,7 +355,7 @@ const css = `
   /* advPrompt를 거치지 않고 직접 버튼을 채우는 화면(advRenderChoices 등)도 같이 늘어나게 */
   .adv-choices:has(> .adv-choice:nth-child(4)){max-height:186px;}
   .adv-choices.has-chat{max-height:220px;}   /* 💬 탐색 채팅 열림 시 높이 확장 */
-  .adv-choice{text-align:left;font-family:Tahoma,'맑은 고딕',sans-serif;font-size:10px;padding:4px 8px;cursor:pointer;
+  .adv-choice{text-align:left;font-family:var(--tw-font-legacy);font-size:10px;padding:4px 8px;cursor:pointer;
     background:#1a1a1a;color:#dfe;border:1px solid #444;}
   .adv-choice:hover{background:#24302a;border-color:#4a7a5a;}
   .adv-choice .req{float:right;font-size:8.5px;color:#888;}
@@ -600,7 +601,7 @@ const css = `
   .adv-pcell.off .cost{color:#d07070;}
   .adv-pcell .atk{font-size:9px;color:#8fd0a0;line-height:1.25;}
   .adv-pcell .mat{font-size:9px;color:#8a8a8a;line-height:1.3;margin-top:1px;}
-  .adv-panel-back{width:100%;margin-top:7px;font-family:Tahoma,'맑은 고딕',sans-serif;font-size:10px;padding:4px;
+  .adv-panel-back{width:100%;margin-top:7px;font-family:var(--tw-font-legacy);font-size:10px;padding:4px;
     background:#1a1a12;color:#e0c060;border:1px solid #5a5a2a;cursor:pointer;}
   .adv-panel-back:hover{background:#2a2a18;border-color:#8a8a4a;}
   .adv-move-cell.cur{background:#2a2408;border-color:#6a5a20;}
@@ -884,7 +885,7 @@ window.MYHOME_DESKTOP = {
     for(const k of Object.keys(ADV)) delete ADV[k];
     Object.assign(ADV, loaded);
     advStarted = true;
-    try{ if(!advStore.get(ADV_KEY)) advSave(); }catch(_){}
+    if(!advStore.get(ADV_KEY)) advSave();
     if(!advVisiting) advApplyBg();
     mhdWatchStore();   // 바탕화면은 마이홈 창 안에만 보인다 — 받기는 마이홈을 열 때(myhome-page.js pullMine) 한 번이고, 받으면 onChange 가 다시 칠한다(켤 때 서버 읽기는 걷음)
   },
@@ -1074,7 +1075,7 @@ function advUploadImage(slotKey, maxW, maxH, quality, onUrl, viaStore){
         }else if(hasUploader){
           try{
             advToast('이미지를 올리는 중…');
-            const res=await firebaseAPI.uploadUserImage(getMyUserId(), slotKey, dataUrl);
+            const res=await firebaseAPI.uploadUserImage(slotKey, dataUrl);
             if(res&&res.ok){ onUrl(res.url); advToast('저장했어요'); }
             else advToast((res&&res.reason)||'업로드에 실패했어요');
           }catch(_){ advToast('업로드에 실패했어요'); }
@@ -1142,7 +1143,7 @@ function mhdFfInit(){
     room:()=>document.getElementById('mhRoomPreview'), items:mhdFfItems, getPos:mhdFfPos, band, bottomInset:MHD_FF_TASKBAR,
     canArrange:()=> advVisiting ? '남의 집에서는 폴더를 옮길 수 없어요'
                   : !myhomeStore.canEdit() ? '지금은 폴더를 옮길 수 없어요(마이홈을 받는 중이거나 미리보기 중이에요)'
-                  : (mhdDesk().hideFolders ? '폴더 숨기기가 켜져 있어요 — 먼저 꺼 주세요' : ''),
+                  : (mhdDesk().hideFolders ? '폴더 숨기기가 켜져 있어요. 먼저 꺼 주세요' : ''),
     toast:(t)=>{ toast(t); },
     onSave:(pos)=>{ myhomeStore.setDesktop({ folderPos: pos }); },   // 바탕화면 한 벌에 실어 서버로(상태 주인)
     onChange:(on)=>{ const b = document.getElementById('advEnvFreeFolders'); if(b) b.textContent = (on ? '✔ ' : '') + '폴더 자유배치'; }
@@ -1202,29 +1203,30 @@ function mhdSideOpen(id){ const w=document.getElementById(id); return !!(w && w.
 // 게임 창(시뮬·캐릭터세팅) 타이틀바 드래그 → 프로그램 창 이동 (마이홈 타이틀 드래그와 동일 방식)
 function advBindWinDrag(bar){
   if(!bar || bar._advDragBound) return; bar._advDragBound=true; bar.style.cursor='move';
-  let dragging=false, sx=0, sy=0, offX=0, offY=0, osMove=false;
+  let dragging=false, offX=0, offY=0, osMove=false;
   bar.addEventListener('pointerdown', e=>{
     if(e.target.closest && e.target.closest('.x, .adv-bgm-btn')) return;   // 닫기·BGM 버튼은 제외
     //   ★ #3 수정: BGM 버튼이 빠져 있어 스피커를 누르면 창 드래그가 시작되고 preventDefault+포인터캡처로 click이 아예 발생하지 않아 음소거가 안 됐음.
     dragging=true;
     const win=document.getElementById('myHomeWin');
     const launcherOn = !!(document.getElementById('launcher') && document.getElementById('launcher').classList.contains('on'));
-    osMove = !!(launcherOn && window.companion && companion.moveWindow);   // 런처=OS창 이동 / 그 외=마이홈 창 DOM 이동
-    if(osMove){ sx=e.screenX; sy=e.screenY; }
+    osMove = !!(launcherOn && window.companion && companion.dragWindow);   // 런처=OS창 이동 / 그 외=마이홈 창 DOM 이동
+    if(osMove){ companion.dragWindow('start'); }   // 자리는 main 이 마우스 자리로 계산한다(win-drag.js)
     else if(win){ const r=win.getBoundingClientRect(); offX=e.clientX-r.left; offY=e.clientY-r.top; win.style.transform='none'; win.style.left=r.left+'px'; win.style.top=r.top+'px'; }
     try{ bar.setPointerCapture(e.pointerId); }catch(_){}
     e.preventDefault();
   });
   bar.addEventListener('pointermove', e=>{
     if(!dragging) return;
-    if(osMove){ try{ companion.moveWindow(e.screenX-sx, e.screenY-sy); }catch(_){} sx=e.screenX; sy=e.screenY; return; }
+    if(osMove){ companion.dragWindow('move'); return; }
     const win=document.getElementById('myHomeWin'); if(!win) return;
     win.style.left=(e.clientX-offX)+'px'; win.style.top=(e.clientY-offY)+'px';
     if(mhHooks.has(mhHooks.HOOK.SYNC_BGM_BOUNDS)) try{ mhHooks.call(mhHooks.HOOK.SYNC_BGM_BOUNDS); }catch(_){}
   });
-  const end=e=>{ dragging=false; try{ bar.releasePointerCapture(e.pointerId); }catch(_){} };
+  const end=e=>{ if(!dragging) return; if(osMove) companion.dragWindow('end'); dragging=false; try{ bar.releasePointerCapture(e.pointerId); }catch(_){} };
   bar.addEventListener('pointerup', end);
   bar.addEventListener('pointercancel', end);
+  bar.addEventListener('lostpointercapture', end);   // 끄는 중에 막대가 다시 그려지면 pointerup 이 안 온다 — main 의 끌기가 남지 않게
 }
 
 /* ─────────────────────────── 이벤트 ─────────────────────────── */
@@ -1277,7 +1279,7 @@ function advBindEvents(){
     const hide = !mhdDesk().hideFolders;
     myhomeStore.setDesktop({ hideFolders: hide });
     advApplyFolderHide();
-    toast(hide ? '폴더를 숨겼어요 — 방문자에게도 안 보여요' : '폴더를 다시 보여요');
+    toast(hide ? '폴더를 숨겼어요. 방문자에게도 안 보여요' : '폴더를 다시 보여요');
   });
 
   /* 📂 폴더 자유배치 — 켜면 끌어서 옮기기, 다시 누르면(또는 띠의 [완료] · Esc) 저장. */

@@ -48,7 +48,7 @@ function lcDeleteAskStart(){
     ask.appendChild(yes); ask.appendChild(no);
     gearMenu.appendChild(ask);
   }
-  try{ const t=document.getElementById('lcDelAskText'); if(t) t.textContent=closetMod().deleteWords().ask; }catch(_){}
+  const t=document.getElementById('lcDelAskText'); if(t) t.textContent=closetMod().deleteWords().ask;
   ['lcToBox','lcEdit','lcExport','lcGearSep','lcDelete'].forEach(id=>{ const b=document.getElementById(id); if(b) b.style.display='none'; });
   ask.style.display='flex';
 }
@@ -66,7 +66,7 @@ previewWrap.addEventListener('mouseenter',()=>{if(slots[curSlot()])previewWrap.c
 previewWrap.addEventListener('mouseleave',()=>previewWrap.classList.remove('show-go'));
 document.getElementById('lcPreview').addEventListener('click',()=>{if(slots[curSlot()])launchApp({mode:'run'});});
 document.getElementById('lcGear').onclick=e=>{e.stopPropagation();
-  try{ const w=closetMod().deleteWords(); const d=document.getElementById('lcDelete'); if(d) d.textContent=w.btn; e.currentTarget.title=w.gear; }catch(_){}
+  const w=closetMod().deleteWords(); const d=document.getElementById('lcDelete'); if(d) d.textContent=w.btn; e.currentTarget.title=w.gear;
   gearMenu.classList.toggle('on');};
 document.addEventListener('click',()=>closeGearMenu());
 gearMenu.addEventListener('click',e=>e.stopPropagation());
@@ -114,7 +114,7 @@ function renderEmptyState(){
   if(_emptyOrig === null) _emptyOrig = Array.from(em.childNodes, n => n.cloneNode(true));   // 원래 마크업을 노드로 들고 있다가 그대로 되돌린다
   if(st === 'ready'){ if(em.dataset.closet){ em.replaceChildren(..._emptyOrig.map(n => n.cloneNode(true))); em.dataset.closet = ''; em.title = '이 칸에 캐릭터 만들기'; } return; }
   em.dataset.closet = st;
-  em.textContent = st === 'failed' ? '못 불러왔어요 — 눌러서 다시 시도' : '캐릭터를 불러오는 중…';
+  em.textContent = st === 'failed' ? '못 불러왔어요. 눌러서 다시 시도' : '캐릭터를 불러오는 중…';
   em.title = em.textContent;
 }
 

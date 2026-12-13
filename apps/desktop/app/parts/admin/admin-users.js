@@ -114,7 +114,7 @@ const fail = (e, onSite) => { const k = adminApi.notifyFail(e, apiErrors, onSite
         try{
           const r = await adminApi.revokeInvites('all');
           showMsg('', false); closeGrant();
-          toast(`🧹 전체 회수 완료 — ${r.changed}명`);
+          toast(`🧹 전체 회수 완료: ${r.changed}명`);
         }catch(err){ showMsg('전체 회수에 실패했어요', true); fail(err, () => notifyError('E-ADM-27', err)); }
         finally{ busy = false; grantAllBtn.disabled = false; }
       });
@@ -126,7 +126,7 @@ const fail = (e, onSite) => { const k = adminApi.notifyFail(e, apiErrors, onSite
         try{
           const r = await adminApi.grantInvites('all', _grantN);
           showMsg('', false); closeGrant();
-          toast(`📢 전체 지급 완료 — ${r.changed}명에게 ${_grantN}장씩`);
+          toast(`📢 전체 지급 완료: ${r.changed}명에게 ${_grantN}장씩`);
         }catch(err){ showMsg('전체 지급에 실패했어요', true); fail(err, () => notifyError('E-ADM-26', err)); }
         finally{ busy = false; grantAllBtn.disabled = false; }
       });

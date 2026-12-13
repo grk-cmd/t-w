@@ -16,6 +16,7 @@ const applyDesktopRunClass = deps.applyDesktopRunClass;   // 함수
 const closeWardrobe = deps.closeWardrobe;   // 함수 — window 고리(꾸미기 모듈이 건다)
 const commitMyHomePage = deps.commitMyHomePage;   // 함수 — window 고리
 const myhomeStore = deps.myhomeStore;   // 🏠 마이홈 상태 주인 — 닫을 때 못 올린 고침 한 번
+const notifyError = deps.notifyError;   // (코드, 오류) — TwErrorCodes.notify
 const createSeat = deps.createSeat;
 const curSlot = deps.curSlot;   // 읽는 함수
 const layoutSeats = deps.layoutSeats;   // 함수
@@ -54,6 +55,7 @@ function launchApp(opts){ opts=opts||{};
   seatPanelMod.selectSeat(me);seatPanelMod.renderSeatTabs();seatPanelMod.setManual(null);
   launcherState.setAppMode((opts.mode==='edit') ? 'editseat' : 'run');
   applyAppMode();
+  settingsMod.closeSettings();   // ⚙️ 런처에서 연 설정 창(가운데)이 실행 화면에 남지 않게
   document.getElementById('launcher').classList.remove('on');
   if(Presence().active()){
     roomEntryMod().syncFriendSeats(Presence().friendsObj());   // 초대된 친구 복원
@@ -88,6 +90,7 @@ function backToLauncher(){
       _me._benchOwnerSit=false; _me._benchSit=false; if(_me.desk) _me.desk.visible=true; }
   }catch(_){}
   launcherState.setAppMode('run');
+  settingsMod.closeSettings();   // ⚙️ 실행 화면에서 연 설정 창(머리 위)이 런처 위에 남지 않게
   document.getElementById('launcher').classList.add('on');
   // ★ 꾸미기 창이 켜진 채로 런처에 돌아가면 그대로 떠 있던 채 따라오던 문제 — 런처로 돌아갈 땐 항상 닫음.
   //   (이 상태가 이어져서 이후 관리자 모드에서 꾸미기 아이콘이 안 먹히는 것처럼 보이던 문제도 같이 방지됨)
@@ -100,7 +103,7 @@ function backToLauncher(){
   //   commitMyHomePage(true)로 저장까지 처리한 뒤 닫기.
   const mhOv=document.getElementById('myHomeOverlay');
   if(mhOv && mhOv.classList.contains('on')){
-    try{ commitMyHomePage(true); myhomeStore.flush(); }catch(_){}   // 못 올린 고침 한 번(결과는 기다리지 않음)
+    try{ commitMyHomePage(true); myhomeStore.flush(); }catch(e){ notifyError('E-MH-30', e); }   // E-MH-30 은 commitMyHomePage 가 던질 때만 — flush 는 async 라 여기서 안 잡히고 실패는 store 안 E-MH-22
     mhOv.classList.remove('on'); setMyHomeOpen(false);
     _mhGbStopWatch();
     _bgmDestroy();

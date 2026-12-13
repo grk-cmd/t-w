@@ -2,7 +2,7 @@
    ・1절: 공통 code — 진짜 api-client.js 로 만든 실패(가짜 fetch)가 번역표를 지나 맞는 할 일 · 번호가 된다
    ・2절: 기능 표 — 기능의 code 가 먼저 · 같은 code 도 기능 표가 이긴다 · 표에 없는 4xx 는 E-NET-08 · items · retryAfterMs 를 잇는다
    ・3절: 번호 — 표의 번호는 다 error-codes.js 에 있다 · 점검 · 가입 전은 토스트 없음
-   ・4절: 배선 — window.TwApiErrors 한 벌이 TwErrorCodes.notify 를 부를 때 찾는다 · html 차례(error-codes · api-client → api-errors → app.js)
+   ・4절: 배선. window.TwApiErrors 한 벌이 TwErrorCodes.notify 를 부를 때 찾는다 (html 차례 글자 줄은 #1221 에서 걷었다 · 싣는 순서는 smoke.js)
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -16,7 +16,6 @@ const SRC0 = {
   AE: pick(at('api-errors.js', 'shared')),
   AC: pick(at('api-client.js', 'shared')),
   EC: pick(at('error-codes.js', 'shared')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const asModule = (src) => { const m = { exports: {} }; new Function('module', 'window', src)(m, undefined); return m.exports; };
@@ -87,9 +86,6 @@ async function judge(S){
     w.TwErrorCodes = { notify: (...a) => { calls.push(a[0]); return true; } };   // 실릴 땐 없고 부를 때 찾는다
     const t = w.TwApiErrors && w.TwApiErrors.store ? w.TwApiErrors.store.notify({ kind: 'auth', code: 'ACCESS_DENIED' }) : null;
     chk(t && t.action === 'notice' && calls.join() === 'E-NET-02', 'window.TwApiErrors.store — TwErrorCodes.notify 를 부를 때 찾는다');
-    const h = S.HTML, i = (f) => h.indexOf('<script src="parts/shared/' + f + '"></script>');
-    chk(i('error-codes.js') > 0 && i('api-client.js') > i('error-codes.js') && i('api-errors.js') > i('api-client.js') && h.indexOf('<script src="parts/app.js"></script>') > i('api-errors.js'),
-      'html — error-codes.js · api-client.js → api-errors.js → app.js 차례');
   }
 }
 
@@ -109,7 +105,6 @@ const BREAKS = [
   ['AE', "const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);", "const own = (o, k) => !!o && k in o;", '표 찾기가 물려받은 이름에 속음'],
   ['AE', "  api.store = createApiErrors({ notifyError: (...a) => window.TwErrorCodes.notify(...a) });", "  api.store = createApiErrors({ notifyError: window.TwErrorCodes ? window.TwErrorCodes.notify : () => false });", '실릴 때 찾아 붙잡음(부를 때 못 찾음)'],
   ['EC', "  'E-NET-03': {", "  'E-NET-93': {", '번호가 error-codes.js 에 없음'],
-  ['HTML', '<script src="parts/shared/api-errors.js"></script>', '', 'html 에 안 실음'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

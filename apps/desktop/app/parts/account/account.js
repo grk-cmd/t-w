@@ -47,6 +47,7 @@ const giftBox = deps.giftBox;   // 🎁 선물 상태 주인(gift-box.js) — �
 const mallangStore = deps.mallangStore;   // 🧸 말랑이 칸(mallang-store.js) — 로그아웃 올리기(flush) · 계정을 놓을 때 비운다(reset)
 const bugBoardReset = deps.bugBoardReset;   // 🐞 버그제보 게시판(bug-board-ui.js) — 계정을 놓을 때 배지 · 목록 · 쓰던 글을 비운다
 const toast = deps.toast;
+const googleConfirmMod = deps.googleConfirmMod;   // 🔑 구글을 계정에 처음 붙이기 전에 묻기(google-confirm.js)
 const tricksMod = deps.tricksMod;
 const weeklyChal = deps.weeklyChal;   // 읽는 함수
 const loginFlowMod = deps.loginFlowMod;   // 🔑 로그인 흐름(login-flow.js) — 로그인 · 서버 가입 확인 · realtime · 로그아웃
@@ -65,14 +66,14 @@ const setExtraSeatSlots = deps.setExtraSeatSlots;   // 쓰는 함수
    ⚠️ uid 기록은 `_setMyUserId` 하나로. 못 쓰면 실패 — 부르는 쪽이 로그인도 놓는다. */
 const IDENTITY_KEYS = () => [MY_FRIEND_CODE_KEY, MY_FRIEND_CODE_PREV_KEY];
 function _enterAccount(me, login){
-  if(!me || !me.userCode) return { ok:false, reason:'계정을 확인하지 못했어요 — 다시 시도해 주세요' };
+  if(!me || !me.userCode) return { ok:false, reason:'계정을 확인하지 못했어요. 다시 시도해 주세요' };
   let before = null; try{ before = localStorage.getItem(MY_USER_ID_KEY); }catch(_){}
   const switched = before !== me.userCode;
   if(switched && before){
     if(getMyLoginEmail()) _wipeAccountLocal();
     else for(const k of IDENTITY_KEYS()){ try{ localStorage.removeItem(k); }catch(_){} }
   }
-  if(switched && !_setMyUserId(me.userCode)) return { ok:false, reason:'이 기기에 계정을 저장하지 못했어요 — 다시 시도해 주세요' };
+  if(switched && !_setMyUserId(me.userCode)) return { ok:false, reason:'이 기기에 계정을 저장하지 못했어요. 다시 시도해 주세요' };
   try{
     localStorage.setItem(LOGIN_EMAIL_KEY, (login && login.email) || '');
     localStorage.setItem(LOGIN_UID_KEY, (login && login.uid) || '');
@@ -95,7 +96,7 @@ async function _afterLogin(r){
 async function _loginDoGoogle(){
   const r = await loginFlowMod.loginGoogle();
   if(r.ok) return _afterLogin(r);
-  if(r.state === 'signup') return { ok:false, needCode:true, reason:'이 구글 계정으로 가입한 기록이 없어요 — 초대 코드를 넣어 주세요' };
+  if(r.state === 'signup') return { ok:false, needCode:true, reason:'이 구글 계정으로 가입한 기록이 없어요. 초대 코드를 넣어 주세요' };
   return { ok:false, canceled:!!r.canceled, reason:r.reason || (r.canceled ? '' : '로그인에 실패했어요') };
 }
 
@@ -125,6 +126,7 @@ const ACCOUNT_LOCAL_KEYS = ()=>[
   /* 캐릭터는 서버가 원본이라 이 PC 에 지울 저장본이 없다. 올리기 캐시 둘은 users/{uid}/ 경로의 URL 이라
      **다른 uid 가 물려받으면 남의 Storage 를 가리킨다** — 반드시 같이 지운다. 지금 슬롯 · 자리 추가 슬롯은 계정 칸(S-4a)이라 여기 없다. */
   'tw.slotGlbUrls', 'tw.roomFaceUrls',
+  'tw.accentCustom', 'tw.accentCustomDirty',   // 👑 테마 내 색 — 계정 것(로그인 뒤 pullCustom 이 서버 사본을 받아온다) · 못 올린 표시
   /* ⚠️ SLOTS_BAK_KEY(덮어쓰기 직전 백업)는 **일부러 빼 두었다.** 위 ⚠️ 의 「돌아오는 길이 없는
      항목을 여기 넣으면 로그아웃이 곧 삭제」가 그 이유다 — 백업은 정의상 서버에 없는 것이라
      지우면 그것으로 끝이다. 남의 캐릭터를 주워 가는 길은 restoreSlotsBackup 의 uid 대조로 막는다.
@@ -134,6 +136,8 @@ const ACCOUNT_LOCAL_KEYS = ()=>[
   /* 프로필·읽음 표시 — 이름은 스냅샷(r.name), 나머지는 새로 쌓이면 된다. */
   USER_NAME_KEY,   // 커스텀 상태 · 상태 · 자리비움 종류는 계정 칸(S-4a)이라 여기 없다
   BELL_SEEN_KEY, INBOX_BC_READ_KEY, tricksMod.BONK_DAY_KEY,
+  'tw.bugDrafts',              // 📝 버그 제보 임시저장 — 그 계정이 쓰던 글이라 다음 사람에게 남기지 않는다
+  'tw.roomInviteLast',         // 🙋 마지막으로 받은 방 초대 줄(invite-notice.js) — 다음 사람에게 남의 초대가 보이지 않게
 ];
 /* 접두어로 쌓이는 키(방마다 하나)는 계정 칸으로 옮겼다(shared/account-store.js MOVED_KEY_PREFIXES) — 로그아웃이 지우지 않는다. 계정 칸은 칸 이름이 달라 다음 사람에게 섞이지 않는다. */
 
@@ -173,7 +177,9 @@ async function _acctPreflight(uid, opt){
   const push = (label, reason, kind) => items.push({ label, reason, kind });
   /* 로컬 개수부터 — 오프라인이어도 «무엇이 사라지는지» 는 말할 수 있어야 한다. */
   let nSlots = 0, gapMin = 0;
-  try{ nSlots = closetMod().unsavedCount(); }catch(_){}   // 서버에 아직 못 올린 고침이 있는 캐릭터 수(받기 전이면 0 — 쓴 것이 없다)
+  /* 받기 전이면 0(쓴 것이 없다) — 던지면 «모름»: 0 으로 치지 않고 막는다(위 ⚠️ 와 같은 까닭) */
+  try{ nSlots = closetMod().unsavedCount(); }
+  catch(e){ notifyError('E-ACC-09', e); push('캐릭터', '다 저장됐는지 확인하지 못했어요', 'unknown'); }
   const hasSlots = nSlots > 0;
   const lblSlots = '캐릭터 ' + nSlots + '개';
   const api = window.firebaseAPI;
@@ -205,18 +211,22 @@ async function _acctPreflight(uid, opt){
 function _wipeAccountLocal(){
   setAcctDetached(true);
   for(const k of ACCOUNT_LOCAL_KEYS()){ try{ localStorage.removeItem(k); }catch(_){} }
-  /* 메모리 — 위 주석 참고. 각 값은 그 모듈의 «빈 기기» 초기값과 같다. */
-  try{ setFocusTodaySec(0); }catch(_){}
-  try{ if(window.firebaseAPI && firebaseAPI.chatHistory) firebaseAPI.chatHistory.wipeAll(); }catch(_){}   // 💬 이 PC 대화 저장(chat-history.js)
-  try{ gachaMod().resetMemory(); }catch(_){}   // 🎰 가챠 — 서버에서 받아 온 보유분 · 뽑기 수 · 구독 표시를 비운다(gacha.js)
-  try{ closetMod().resetCloset(); setExtraSeatSlots([]); }catch(_){}   // 🧬 옷장 — 메모리 · 받은 판 기억을 비우고 진행 중인 받기 · 쓰기의 답을 버린다(closet.js)
-  try{ plMod.st.cur = 0; plMod.reset(); }catch(_){}   // 🎵 playlist.js — 목록 · 한마디 · 공개를 비우고 새 계정 것을 받기 전까지 안 올림
-  try{ mhScheduler.reset(); }catch(_){}   // 📅 scheduler.js — 일정 · 디데이 · 알림을 비우고 받기 전으로
-  try{ myhomeStore.reset(); }catch(_){}   // 🏠 myhome-store.js — 내 홈 · 보던 집 · 못 올린 고침을 비우고 늦게 온 답을 버린다
-  try{ bookshelfStore.reset(); }catch(_){}   // 📚 bookshelf-store.js — 책 · 판 · 보는 집을 비우고 늦게 온 답을 버린다
-  try{ giftBox.reset(); }catch(_){}   // 🎁 gift-box.js — 선물함 · 서버 신호 구독을 비우고 늦게 온 답을 버린다
-  try{ mallangStore.reset(); }catch(_){}   // 🧸 mallang-store.js — 칸 · 판 · 보는 집을 비우고 늦게 온 답을 버린다
-  try{ bugBoardReset(); }catch(_){}   // 🐞 bug-board-ui.js — 배지 · 목록 · 연 글 · 쓰던 글을 비우고 늦게 온 답을 버린다
+  /* 메모리 — 위 주석 참고. 각 값은 그 모듈의 «빈 기기» 초기값과 같다.
+     한 칸이 던져도 나머지는 비우고, 못 비운 칸은 이름과 함께 한 번 알린다(E-ACC-08 — 조용히 삼키면 빠진 deps 같은 고장이 안 보인다). */
+  const failed = [];
+  const step = (name, fn) => { try{ fn(); }catch(e){ failed.push(name + ': ' + ((e && e.message) || e)); } };
+  step('focusToday', () => setFocusTodaySec(0));
+  step('chatHistory', () => { if(window.firebaseAPI && firebaseAPI.chatHistory) firebaseAPI.chatHistory.wipeAll(); });   // 💬 이 PC 대화 저장(chat-history.js)
+  step('gacha', () => gachaMod().resetMemory());   // 🎰 가챠 — 서버에서 받아 온 보유분 · 뽑기 수 · 구독 표시를 비운다(gacha.js)
+  step('closet', () => { closetMod().resetCloset(); setExtraSeatSlots([]); });   // 🧬 옷장 — 메모리 · 받은 판 기억을 비우고 진행 중인 받기 · 쓰기의 답을 버린다(closet.js)
+  step('playlist', () => { plMod.st.cur = 0; plMod.reset(); });   // 🎵 playlist.js — 목록 · 한마디 · 공개를 비우고 새 계정 것을 받기 전까지 안 올림
+  step('scheduler', () => mhScheduler.reset());   // 📅 scheduler.js — 일정 · 디데이 · 알림을 비우고 받기 전으로
+  step('myhome', () => myhomeStore.reset());   // 🏠 myhome-store.js — 내 홈 · 보던 집 · 못 올린 고침을 비우고 늦게 온 답을 버린다
+  step('bookshelf', () => bookshelfStore.reset());   // 📚 bookshelf-store.js — 책 · 판 · 보는 집을 비우고 늦게 온 답을 버린다
+  step('giftBox', () => giftBox.reset());   // 🎁 gift-box.js — 선물함 · 서버 신호 구독을 비우고 늦게 온 답을 버린다
+  step('mallang', () => mallangStore.reset());   // 🧸 mallang-store.js — 칸 · 판 · 보는 집을 비우고 늦게 온 답을 버린다
+  step('bugBoard', () => bugBoardReset());   // 🐞 bug-board-ui.js — 배지 · 목록 · 연 글 · 쓰던 글을 비우고 늦게 온 답을 버린다
+  if(failed.length) notifyError('E-ACC-08', failed.join(' · '));
   /* isPremium(메모리)은 안 건드린다 — 700ms 뒤 재시작이고, 그 사이 책상을 다시 그릴 이유가 없다.
      다음 부팅의 initLicense 가 빈 키를 보고 기본으로 시작한다. */
 }
@@ -292,9 +302,9 @@ function _acctMethodsMode(pv){
   if(pv.anonymous) return { mode:'none' };
   if(pv.password){
     const code = pv.passwordEmail ? String(pv.passwordEmail).split('@')[0].toUpperCase() : null;
-    return { mode:'c2', google:!!pv.google, warn:!pv.google, code };
+    return { mode:'c2', google:!!pv.google, warn:!pv.google, code, googleEmail:pv.googleEmail || null };
   }
-  if(pv.google) return { mode:'c3', google:true, warn:false, code:null };
+  if(pv.google) return { mode:'c3', google:true, warn:false, code:null, googleEmail:pv.googleEmail || null };
   return { mode:'none' };
 }
 function _acctPwCheck(a, b){
@@ -308,13 +318,13 @@ function _acctPwCode(){
   const c = loginFlowMod.meCache();
   let code = c && c.me ? c.me.friendCode : null;
   if(!code){ try{ code = localStorage.getItem(MY_FRIEND_CODE_KEY); }catch(_){} }
-  return (code && FRIEND_CODE_LOGIN_RE.test(code)) ? { ok:true, code } : { ok:false, reason:'내 친구 코드를 확인하지 못했어요 — 앱을 다시 시작한 뒤 다시 해 주세요' };
+  return (code && FRIEND_CODE_LOGIN_RE.test(code)) ? { ok:true, code } : { ok:false, reason:'내 친구 코드를 확인하지 못했어요. 앱을 다시 시작한 뒤 다시 해 주세요' };
 }
 /* 서버가 «5분 안 로그인» 을 요구하는 일(비밀번호 붙이기 · 바꾸기 · 탈퇴) — USER_REAUTH_REQUIRED 면 구글(구글이 있는 계정)로 다시 확인하고 한 번 더.
    구글이 없는 계정(친구 코드 + 비밀번호만)은 «비밀번호 확인» 창에서 지금 비밀번호를 한 번 더 받는다(틀리면 창 안에 알리고 다시 입력 · 취소면 조용히 끝).
    다시 확인이 되면 원래 요청을 **한 번만** 다시 보낸다 — 서버가 또 거절하면 그 이유를 알리고 멈춘다.
    돌려주는 것: { ok, value } · { ok:false, canceled } · { ok:false, reason } */
-const REAUTH_NO_METHOD = '다시 확인할 로그인 수단이 없어요 — 앱을 다시 시작해 로그인한 뒤 해 주세요';
+const REAUTH_NO_METHOD = '다시 확인할 로그인 수단이 없어요. 앱을 다시 시작해 로그인한 뒤 해 주세요';
 const REAUTH_WRONG = '비밀번호가 맞지 않아요';
 const REAUTH_PW_MAX = 128;   // 비밀번호 입력칸 글자 수 상한
 const REAUTH_PW_TITLE = '비밀번호 확인';
@@ -379,7 +389,7 @@ async function _reloginWithPassword(code, pw, authUid){
 /* C2 — 서버가 바꾸고 이 계정의 모든 로그인을 끊는다 → 이 PC 는 새 비밀번호로 곧바로 다시 로그인(같은 계정). 다시 로그인이 실패해도 바꾸기는 성공(relogged:false). */
 async function _acctChangePassword(pw){
   let pv = null; try{ pv = firebaseAPI.authProviders(); }catch(_){}
-  if(!pv || !pv.passwordEmail) return { ok:false, reason:'비밀번호가 없는 계정이에요 — 먼저 비밀번호를 만들어 주세요' };
+  if(!pv || !pv.passwordEmail) return { ok:false, reason:'비밀번호가 없는 계정이에요. 먼저 비밀번호를 만들어 주세요' };
   const r = await _withRecentLogin(() => userApiMod.changePassword(pw));
   if(!r.ok) return r;
   return { ok:true, relogged: await _reloginWithPassword(String(pv.passwordEmail).split('@')[0], pw, pv.authUid) };
@@ -409,10 +419,18 @@ async function _acctMethodsRender(keepMsg){
   const text = (id, t) => { const el = $e(id); if(el) el.textContent = t; };
   show('acctMGoogleOk', m.google, 'inline');
   show('acctMGoogleLink', !m.google, 'inline-block');
+  /* 🔁 지금 구글(가린 주소) · [바꾸기] — 비밀번호가 있어야 바꾼다(서버 PUT /v2/me/google 도 한 번 더 막는다) */
+  show('acctMGoogleRow2', m.google, 'flex');
+  text('acctMGoogleMail', m.google ? '↳ ' + (googleConfirmMod.maskEmail(m.googleEmail) || '(주소 모름)') : '');
+  /* [바꾸기]는 서버 기능 표로 켜고 끈다(shared/server-features.js googleChange) */
+  const gcOn = TwServerFeatures.on('googleChange');
+  show('acctMGoogleChange', gcOn, 'inline-block');
+  const gc = $e('acctMGoogleChange'); if(gc) gc.disabled = !(gcOn && m.google && !c3);
+  show('acctMGoogleChangeNote', gcOn && m.google && c3);
   const gl = $e('acctMGoogleLink'); if(gl) gl.disabled = false;
   let code = m.code;
   if(!code){ try{ code = localStorage.getItem(MY_FRIEND_CODE_KEY); }catch(_){} }
-  text('acctMCode', code || '—');
+  text('acctMCode', code || '-');
   text('acctMPwState', c3 ? '비밀번호 없음' : '연결됨');
   const ps = $e('acctMPwState'); if(ps) ps.style.color = c3 ? 'var(--ink-soft)' : 'var(--win-ok,#2a7a3f)';
   show('acctMNote', c3);
@@ -465,47 +483,97 @@ function refreshAccountTab(){
       say(c3 ? '' : '서버에서 바꾸는 중이에요…', 'info');
       let r = null;
       try{ r = c3 ? await _acctCreatePassword(a) : await _acctChangePassword(a); }
-      catch(_){ r = { ok:false, reason:'오류가 났어요 — 다시 시도해 주세요' }; }
+      catch(_){ r = { ok:false, reason:'오류가 났어요. 다시 시도해 주세요' }; }
       btn.disabled = false; if(p1) p1.disabled = false; if(p2) p2.disabled = false; btn.textContent = label;
-      if(!r || !r.ok){ say(r && r.canceled ? '' : ((r && r.reason) || '실패했어요 — 다시 시도해 주세요'), 'err'); return; }
+      if(!r || !r.ok){ say(r && r.canceled ? '' : ((r && r.reason) || '실패했어요. 다시 시도해 주세요'), 'err'); return; }
       if(p1) p1.value = ''; if(p2) p2.value = '';
       if(c3){
         try{ await _acctMethodsRender(true); }catch(_){}
         say('✅ 비밀번호를 만들었어요. 이제 친구 코드 ' + (r.code || '') + ' + 비밀번호로도 로그인할 수 있어요.'
-          + (r.relogged ? '' : ' 이 PC는 다시 로그인이 필요할 수 있어요 — 앱을 다시 시작하면 로그인 화면이 나와요.'), 'ok');
+          + (r.relogged ? '' : ' 이 PC는 다시 로그인이 필요할 수 있어요. 앱을 다시 시작하면 로그인 화면이 나와요.'), 'ok');
       } else if(r.relogged){
         say('✅ 비밀번호를 바꿨어요. 다른 PC는 새 비밀번호로 다시 로그인해야 해요.', 'ok');
       } else {
-        say('✅ 비밀번호를 바꿨어요. 이 PC도 다시 로그인이 필요할 수 있어요 — 앱을 다시 시작하면 로그인 화면이 나와요.', 'ok');
+        say('✅ 비밀번호를 바꿨어요. 이 PC도 다시 로그인이 필요할 수 있어요. 앱을 다시 시작하면 로그인 화면이 나와요.', 'ok');
       }
     };
     if(btn) btn.onclick = go;
     if(p1) p1.onkeydown = e=>{ if(e.key === 'Enter'){ if(p2) p2.focus(); } };
     if(p2) p2.onkeydown = e=>{ if(e.key === 'Enter') go(); };
-    /* C2 의 구글 [연결하기] — J 의 [구글도 연결하기]와 같은 일(지금 세션에 붙이기 · authLinkGoogle). 로그인을 바꾸지 않는다. */
+    /* C2 의 구글 [연결하기] — J 의 [구글도 연결하기]와 같은 일(서버 POST /v2/me/google — 같은 계정 · 같은 로그인). 로그인을 바꾸지 않는다.
+       서버가 «5분 안 로그인» 을 요구하면(USER_REAUTH_REQUIRED) _withRecentLogin 이 비밀번호로 다시 확인하고 한 번 더 보낸다. */
     /* 🩹 [2026-10-02 제보 #5] «구글 연결하기를 누르면 창이 뜬 뒤 아무 일도 안 일어난다»
        결과 문구가 비밀번호 칸 **맨 아래** 작은 글씨(acctPwMsg)에만 나와서 화면 밖에 있으면 안 보였다.
        게다가 실패 사유가 비면(signInWithGoogle 예외 · reason 없음) say('') 가 칸을 아예 숨겼다.
        ⇒ ① 사유가 비면 기본 문구 ② 토스트로도 같이 띄운다 ③ 문구 칸을 화면 안으로 끌어온다. */
     const sayG = (t, kind)=>{
       say(t, kind);
-      if(t && kind !== 'info'){ try{ toast(t); }catch(_){} }
+      if(t && kind !== 'info'){ toast(t); }
       try{ const el = $e('acctPwMsg'); if(el && t) el.scrollIntoView({ block:'nearest' }); }catch(_){}
     };
     if(gl) gl.onclick = async ()=>{
-      if(!(window.companion && companion.signInWithGoogle) || !(window.firebaseAPI && firebaseAPI.authLinkGoogle)){ sayG('이 버전에서는 구글을 연결할 수 없어요', 'err'); return; }
+      if(!(window.companion && companion.signInWithGoogle)){ sayG('이 버전에서는 구글을 연결할 수 없어요', 'err'); return; }
       gl.disabled = true; say('구글 창을 여는 중…', 'info');
-      let g = null; try{ g = await companion.signInWithGoogle(); }catch(_){}
-      if(!g || !g.ok){ sayG((g && g.reason) || '구글 로그인 창에서 결과를 받지 못했어요 — 다시 시도해 주세요', 'err'); gl.disabled = false; return; }
-      let r = null; try{ r = await firebaseAPI.authLinkGoogle(g.idToken); }catch(_){ r = { ok:false, reason:'네트워크 오류 — 인터넷 연결을 확인해 주세요' }; }
-      if(!r || !r.ok){ sayG((r && r.reason) || '구글을 연결하지 못했어요', 'err'); gl.disabled = false; return; }
+      const r = await _acctLinkGoogle();
+      if(!r.ok){ if(r.canceled || r.notified) say('', 'info'); else sayG(r.reason || '구글을 연결하지 못했어요. 다시 시도해 주세요', 'err'); gl.disabled = false; return; }
       try{ await _acctMethodsRender(true); }catch(_){}
       sayG('✅ 구글이 연결됐어요. 이제 구글로도 로그인할 수 있어요.', 'ok');
+    };
+    /* 🔁 [바꾸기] — 지금 구글로 확인 → 새 구글 → 묻기 → 바꾸기(서버가 떼고 붙이기를 한 요청으로 — 실패하면 지금 구글 그대로) */
+    const gc = $e('acctMGoogleChange');
+    if(gc) gc.onclick = async ()=>{
+      const m = _acctMethodsLast;
+      if(!m || !m.google) return;
+      if(m.mode !== 'c2'){ sayG('구글을 바꾸려면 먼저 비밀번호를 만들어 주세요', 'err'); return; }
+      gc.disabled = true;
+      const r = await _acctChangeGoogle(m.googleEmail, (t)=>say(t, 'info'));
+      gc.disabled = false;
+      if(r.canceled || r.notified){ say('', 'info'); return; }   // notified — 구글 창이 던져 E-ACC-10 을 이미 띄웠다
+      if(!r.ok){
+        /* 사용자 조건(다른 구글 · 이미 쓰임 · 비밀번호)은 안내만 · 진짜 실패는 에러코드 */
+        if(r.err){ say(r.reason, 'err'); TwErrorCodes.notify('E-ACC-06', r.reason); }
+        else sayG(r.reason || '구글을 바꾸지 못했어요', 'err');
+        return;
+      }
+      try{ await _acctMethodsRender(true); }catch(_){}
+      sayG('✅ 구글 계정을 바꿨어요. 다음부터 ' + googleConfirmMod.maskEmail(r.email) + ' 로 로그인해요.', 'ok');
     };
   };
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind, { once:true });
   else bind();
 })();
+
+/* 🔗 [연결하기] — 구글 고르기 · 묻기 → 서버 POST /v2/me/google(USER_REAUTH_REQUIRED 면 _withRecentLogin 이 다시 확인 뒤 한 번 더) → 이 세션 providerData 새로 받기.
+   돌려주는 것: { ok } | { ok:false, canceled } | { ok:false, reason } | { ok:false, notified }(구글 창이 던짐 — 번호는 이미 떴다) */
+async function _acctLinkGoogle(){
+  const g = await googleConfirmMod.pickForLink();
+  if(!g.ok) return g;
+  const r = await _withRecentLogin(() => userApiMod.linkGoogle(g.idToken));
+  if(!r.ok) return r;
+  try{ await firebaseAPI.authReload(); }catch(_){}
+  return { ok:true };
+}
+
+/* 🔁 구글 계정 바꾸기 — 같은 계정(유저 코드 그대로)의 구글 연결만 새 구글로. 서버 PUT /v2/me/google 이 떼고 붙이기를 한 요청으로 한다.
+   from = 지금 연결된 구글 주소 · step(글) = 단계 안내. 돌려주는 것: { ok, email } | { ok:false, canceled? , notified? , reason, err? }
+   err = 사람이 고칠 수 없는 실패(에러코드로 알린다) — 아래 code 는 안내 한 줄로 끝낸다 */
+async function _acctChangeGoogle(from, step){
+  const USER_CODES = ['USER_GOOGLE_IN_USE', 'USER_GOOGLE_MISMATCH', 'USER_GOOGLE_SAME', 'USER_GOOGLE_NONE', 'USER_GOOGLE_TOKEN_INVALID', 'USER_NO_PASSWORD_LOGIN', 'USER_REAUTH_REQUIRED'];
+  if(!TwServerFeatures.on('googleChange')) return { ok:false, reason:'이 버전에서는 구글을 바꿀 수 없어요' };
+  step('지금 연결된 구글(' + googleConfirmMod.maskEmail(from) + ')을 한 번 골라 확인해 주세요…');
+  const cur = await googleConfirmMod.pickCurrent(from);
+  if(!cur.ok) return cur;
+  step('이제 새로 연결할 구글을 골라 주세요…');
+  const nw = await googleConfirmMod.pickForChange(from);
+  if(!nw.ok) return nw;
+  step('구글 계정을 바꾸는 중…');
+  try{ await userApiMod.changeGoogle(cur.idToken, nw.idToken); }
+  catch(e){ const code = (e && e.code) || ''; return { ok:false, err: USER_CODES.indexOf(code) < 0, code, reason: userApiMod.reasonOf(e) }; }
+  /* 이 PC 를 구글로 로그인했다면 표시 이메일도 새 구글로 — 친구 코드로 로그인했으면({코드}@tw.local) 그대로 */
+  try{ if(googleConfirmMod.sameEmail(localStorage.getItem(LOGIN_EMAIL_KEY), from)) localStorage.setItem(LOGIN_EMAIL_KEY, nw.email || ''); }catch(_){}
+  try{ await firebaseAPI.authReload(); }catch(_){}   // 서버가 바꾼 구글을 이 세션 providerData 로 받는다
+  return { ok:true, email: nw.email };
+}
 
 return {
   _enterAccount,

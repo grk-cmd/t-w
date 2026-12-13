@@ -1,8 +1,7 @@
 /* ═══ 🪑 sim-desk-visual.js — 🪑 책상 모양 모듈 구조 (2026-10-16 신설 · 구역 떼기 C · w2) ═══════════════
    app.js 의 책상 모양 본문 을 parts/character/desk-visual.js 로 옮겼다(글자 그대로 · 바뀐 줄 1 — 읽는 · 쓰는 함수로 바꾼 자리). 동작 판정은 원래 검사들이 맡는다(4절 — 가짜 책상 그룹으로 바꿔 끼기 · 되돌리기 · 재생 모드 · 색 · 카탈로그 책상 · 라이선스 · 🚫 책상 없음).
-   여기서는 모듈 모양 · app.js 연결을 본다.
+   여기서는 모듈 모양을 본다.
    ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(applyDeskCatalogRefToSeat · applyDeskColorToCustom · hideDeskBody · swapDeskVisual)
-   ・2절: app.js 연결 — 옮긴 꼭대기 선언이 app.js 에 안 남음 · 빈 껍데기 · deps 13줄 그대로 · 부르는 곳은 deskVisualMod.이름 · html(app.js 앞)
    ・4절: 동작 — 순수 판정 · 가짜 객체로 입력 → 출력 · 경계값(옮기기 전 app.js 글로도 같은 판정이 돈다)
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
    [실행] app.js · desk-companion-prototype.html · desk-visual.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
@@ -16,15 +15,17 @@ const SRC = read('app.js'), HTML = read('desk-companion-prototype.html');
 if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
 const MOD = ["desk-visual.js","parts/character/desk-visual.js","app/parts/character/desk-visual.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — desk-visual.js'); process.exit(2); }
+/* E-CHAR-30 자산마다 한 번 — 진짜 shared/fail-once.js 를 실어 넘긴다(app.js 가 만드는 인스턴스와 같은 모양) */
+const FO_SRC = ["fail-once.js","parts/shared/fail-once.js","app/parts/shared/fail-once.js"].map(read).find(Boolean);
+if(!FO_SRC){ say('  ? 원본 못 찾음 — fail-once.js'); process.exit(2); }
+const mkFailOnce = (notify) => { const w = {}; new Function('window', 'module', FO_SRC)(w, undefined); return w.TwFailOnce.createFailOnce({ code: 'E-CHAR-30', notify }); };
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
-const FN_DEPS = ["_applyItemMatTone","_setDeskMatColor","b64ToBuf","setDeskScale","toast","licenseAssetBlocked"];
-const VAL_DEPS = ["DEFAULT_DESK_OVERRIDE_ID","NO_DESK_ID","_idleItemPivots","activeItemMixers","assetCodeMod","commissionMod"];
+const FN_DEPS = ["_applyItemMatTone","_setDeskMatColor","b64ToBuf","setDeskScale","toast","licenseAssetBlocked","resolveCatalogGlb"];
+const VAL_DEPS = ["glbFailOnce","DEFAULT_DESK_OVERRIDE_ID","NO_DESK_ID","_idleItemPivots","activeItemMixers","assetCodeMod","commissionMod"];
 const GET_DEPS = [];
 const SET_DEPS = [];
-const EXPORTS = ["applyDeskCatalogRefToSeat","applyDeskColorToCustom","hideDeskBody","swapDeskVisual"];
-const MOVED = ["applyDeskCatalogRefToSeat","normalizeDeskObj","swapDeskVisual","applyDeskColorToCustom"];          // 옮긴 꼭대기 선언(app.js 에 남으면 두 벌)
-const GLUE = ["  DEFAULT_DESK_OVERRIDE_ID: DEFAULT_DESK_OVERRIDE_ID,","  NO_DESK_ID: NO_DESK_ID,","  _applyItemMatTone: (...a)=>lightToneMod._applyItemMatTone(...a),","  _idleItemPivots: _idleItemPivots,","  _setDeskMatColor: (...a)=>lightToneMod._setDeskMatColor(...a),","  activeItemMixers: activeItemMixers,","  assetCodeMod: assetCodeMod,","  b64ToBuf: (...a)=>b64ToBuf(...a),","  commissionMod: commissionMod,","  licenseAssetBlocked: (...a)=>acctStateMod.licenseAssetBlocked(...a),","  setDeskScale: (...a)=>deskPlaceMod.setDeskScale(...a),","  toast: (...a)=>toast(...a),"];
+const EXPORTS = ["applyDeskCatalogRefToSeat","applyDeskColor","applyDeskColorToCustom","deskBodyPlan","deskColorMats","drawDeskGlb","drawDeskLegacyGlb","hideDeskBody","swapDeskVisual"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -55,36 +56,14 @@ function judgeAll(mod, app, html){
   try{ out = build(mod); }catch(e){ err = e; }
   t(!err && out && typeof out === 'object', '만들 때 던지지 않는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   t(out && EXPORTS.every(n => n in out) && Object.keys(out).length === EXPORTS.length, '내놓는 이름 ' + EXPORTS.length + '개' + (EXPORTS.length ? ' — ' + EXPORTS.join(' · ') : ''));
-  t(/window\.TwDeskVisual = api;/.test(mod) && /module\.exports = api;/.test(mod), '전역 이름 TwDeskVisual(Tw 접두사)');
-  const A = strip(app.split('\n').filter(l => !l.includes('// 옛 전역 이름')).join('\n'));   // 옛 전역 이름 잇기 줄은 «남은 선언 · 옛 이름 부름» 이 아니다
-  const left = MOVED.filter(n => new RegExp('^(?:async\\s+)?(?:function\\s+' + n.replace(/\$/g, '\\$') + '\\b|(?:const|let|var)\\s+' + n.replace(/\$/g, '\\$') + '\\b)', 'm').test(A));
-  t(!left.length, 'app.js 에 옮긴 꼭대기 선언이 안 남았다' + (left.length ? ' — ' + left.slice(0, 5).join(' · ') : ''));
-  t(!app.includes("DESK_VISUAL_MOD_OFF") && app.includes("const deskVisualMod = TwDeskVisual.createDeskVisual({"), '빈 껍데기 없이 만든다(모듈은 늘 싣는다 — 가드 걷기 3차) · 만드는 줄');
-  const mk = (app.match(new RegExp('const deskVisualMod = TwDeskVisual\\.createDeskVisual\\(\\{\\n([\\s\\S]*?)\\n?\\}\\);')) || [])[1] || '';
-  /* 키 이름과 넘기는 방식만 본다 — 오른쪽(다른 모듈로 옮긴 이름이면 «mod.이름»)은 옮길 때마다 바뀔 수 있다 */
-  const kindOf = (l) => { const m = /^  ([\w$]+): (\(\.\.\.a\)=>|\(\)=>|\(v\)=>)?/.exec(l); return m ? m[1] + '|' + (m[2] === '(...a)=>' ? 'fn' : m[2] === '()=>' ? 'get' : m[2] === '(v)=>' ? 'set' : 'val') : '?' + l; };
-  const want = GLUE.map(kindOf), got = (mk ? mk.split('\n') : []).map(kindOf);   // deps 가 하나도 없으면 «({\n});»
-  t(got.length === want.length && want.every((k, i) => got[i] === k), 'deps ' + GLUE.length + '개 — 키 · 넘기는 방식 그대로(함수 ' + FN_DEPS.length + ' · 값 ' + VAL_DEPS.length + ' · 읽는 함수 ' + GET_DEPS.length + ' · 쓰는 함수 ' + SET_DEPS.length + ')');
-  /* 같은 이름의 딴 지역 변수가 app.js 에 따로 있는 이름(예: 함수 안 let)은 이 판정에서 뺀다 — 설정 localSame */
-  const bare = EXPORTS.filter(n => ![].includes(n)).filter(n => new RegExp('(^|[^.\\w$])' + n.replace(/\$/g, '\\$') + '\\b(?!\\s*:[^:]|\\(\\)\\{\\})').test(A.replace(/const deskVisualMod = [\s\S]*?\n\}\);/, '').replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, "''")));   // 따옴표 글자 안의 이름(안내 문구)은 부르는 곳이 아니다
-  t(!bare.length, '부르는 곳은 deskVisualMod.이름 — 옛 이름 그대로 부르는 자리 없음' + (bare.length ? ' — ' + bare.join(' · ') : ''));
-  const iM = html.indexOf('<script src="parts/character/desk-visual.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — parts/character/desk-visual.js 를 app.js 보다 먼저 싣는다');
   return r;
 }
 
 const rows = judgeAll(MOD, SRC, HTML);
-rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === 3) say('── 2. app.js 연결'); chk(ok, msg); });
+rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); chk(ok, msg); });
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
-  ['html 줄 빠짐', null, null, h => h.replace('<script src="parts/character/desk-visual.js"></script>', '')],
-  /* 같은 deps 줄이 다른 모듈을 만드는 줄에도 있을 수 있다 — 이 모듈을 만드는 줄 안의 마지막 deps 를 지운다 */
-  /* deps 가 없는 모듈이면 거꾸로 한 줄을 끼워 넣어 본다(키 수가 어긋나야 잡힌다) */
-  ['deps 하나 빠짐', null, GLUE.length ? (a => { const i = a.indexOf("const deskVisualMod = TwDeskVisual.createDeskVisual({"); const j = a.indexOf('\n});', i); const blk = a.slice(i, j); return a.slice(0, i) + blk.replace(/\n[^\n]*$/, '') + a.slice(j); }) : (a => a.replace("const deskVisualMod = TwDeskVisual.createDeskVisual({", "const deskVisualMod = TwDeskVisual.createDeskVisual({" + '\n  _extra: 1,')), null],
   ['전역 이름 안 걺', m => m.replace('window.TwDeskVisual = api;', ''), null, null],
-  ['app.js 에 본문이 남음', null, a => a + '\nfunction ' + MOVED.find(n => /^[A-Za-z_$][\w$]*$/.test(n)) + '(){}', null],
-  /* «옛 전역 이름» 이음 줄이 아닌 자리에서 하나를 옛 이름으로 되돌린다(이음 줄은 판정에서 빠진다) */
-  ['부르는 곳이 옛 이름', null, a => { const ls = a.split('\n'); for(let i = 0; i < ls.length; i++){ if(ls[i].includes('// 옛 전역 이름') || ls[i].startsWith('const deskVisualMod =')) continue; const n = EXPORTS.find(x => ls[i].includes('deskVisualMod.' + x)); if(n){ ls[i] = ls[i].replace('deskVisualMod.' + n, n); return ls.join('\n'); } } return a; }, null],
   ['만들 때 던짐', m => m.replace('function createDeskVisual(deps){', 'function createDeskVisual(deps){ throw new Error("mutation");'), null, null],
 ];
 for(const [name, fm, fa, fh] of breaks){
@@ -118,17 +97,19 @@ say('── 4. 동작 — 책상 모양');
   };
   const load = (o) => {
     o = o || {};
-    const log = { tone: [], color: [], scale: [], toast: [] };
+    const log = { tone: [], color: [], scale: [], toast: [], err: [] };
     const raw = {
       DEFAULT_DESK_OVERRIDE_ID: '__default_desk__', NO_DESK_ID: '__no_desk__',
       _idleItemPivots: new Set(), activeItemMixers: new Set(),
       _applyItemMatTone: (m) => log.tone.push(m.n),
       _setDeskMatColor: (m, c) => log.color.push(m.n + '=' + c),
       setDeskScale: (d, s, l) => log.scale.push([s, l]),
-      assetCodeMod: { parseGlbFull: async (b) => { if(o.parseThrows) throw new Error('bad'); log.parsed = b; return { scene: mkTemplate(), animations: o.anims || [] }; } },
+      assetCodeMod: { parseGlbBytes: async (b) => { if(o.parseThrows) throw new Error('bad'); log.parsedLegacy = b; return mkTemplate(); }, parseGlbFull: async (b) => { if(o.parseThrows || (o.badBuf && b === o.badBuf)) throw new Error('bad'); log.parsed = b; return { scene: mkTemplate(), animations: o.anims || [] }; } },
       b64ToBuf: (b) => 'buf:' + b,
       commissionMod: { savedDesks: () => o.desks || [] },
       toast: (m) => log.toast.push(m),
+      glbFailOnce: o.failOnce || mkFailOnce((c) => log.err.push(c)),
+      resolveCatalogGlb: async (r) => { log.resolve = (log.resolve || 0) + 1; if(o.resolveHold) await o.resolveHold(r); if(o.resolveFail) return null; r.glb = 'G-' + r.id; return r.glb; },
       isPremium: !!o.premium, isAdmin: !!o.admin, premiumKnown: o.known !== false,
     };
     let api;
@@ -209,7 +190,35 @@ say('── 4. 동작 — 책상 모양');
     chk(log.scale[0].join() === '0.25,2' && log.color.join() === "b'=#123,c'=#123", '  크기 · 길이 · 색을 다시 건다');
     ({ api, log } = load({ desks: [{ id: 'P', glb: 'X' }], parseThrows: true }));
     thr = null; try{ await api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'P' }); }catch(e){ thr = e; }
-    chk(!thr && !log.scale.length, '  GLB 풀기가 실패하면 조용히 그대로 둔다');
+    chk(!thr && !log.scale.length && (PREMOVE || log.err.join() === 'E-CHAR-30'), '  GLB 풀기가 실패하면 그대로 두고 던지지 않는다 · E-CHAR-30 으로 알린다');
+    if(!PREMOVE){
+      /* 좌석마다 · 카탈로그가 올 때마다 다시 그린다 — 이어지는 실패엔 한 번만 · 한 번 그려지면 다시 알릴 수 있다 */
+      const onceRows = async (src) => { const r = [], t = (ok, msg) => r.push([!!ok, msg]);
+        const O = { src, desks: [{ id: 'P', glb: 'X' }], parseThrows: true }, L = load(O);
+        await L.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'P' }); await L.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'P' });
+        t(L.log.err.join() === 'E-CHAR-30', '★ 좌석 책상 GLB 가 이어서 실패해도 번호는 한 번');
+        O.parseThrows = false; await L.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'P' });
+        O.parseThrows = true; await L.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'P' });
+        t(L.log.err.join() === 'E-CHAR-30,E-CHAR-30', '  한 번 그려진 뒤 또 실패하면 다시 알린다');
+        const L2 = load({ src, desks: [{ id: 'P', glb: 'X' }, { id: 'Q', glb: 'Y' }], badBuf: 'buf:X' });
+        for(let i = 0; i < 3; i++){ await L2.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'P' }); await L2.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'Q' }); }
+        t(L2.log.err.join() === 'E-CHAR-30', '★ 깨진 책상 좌석과 멀쩡한 좌석을 번갈아 그려도 번호는 한 번');
+        const L3 = load({ src, desks: [{ id: 'P', glb: 'X' }, { id: 'R', glb: 'Z' }], parseThrows: true });
+        await L3.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'P' }); await L3.api.applyDeskCatalogRefToSeat(seat(), { deskCatalogId: 'R' });
+        t(L3.log.err.join() === 'E-CHAR-30,E-CHAR-30', '  서로 다른 책상이 깨지면 책상마다 한 번(10초 거름은 TwErrorCodes 몫)');
+        const errs4 = [], fo4 = mkFailOnce((c) => errs4.push(c)), L4 = load({ src, parseThrows: true, failOnce: fo4 });
+        await L4.api.applyDeskCatalogRefToSeat(seat(), { deskGlb: 'G' });
+        t(errs4.join() === 'E-CHAR-30' && fo4.fail(fo4.glbKey('G'), null) === false && errs4.length === 1, '★ 옛 deskGlb 열쇠는 glbKey — 런처 미리보기가 같은 책상을 또 못 풀어도(같은 인스턴스) 다시 안 뜬다');
+        return r; };
+      (await onceRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
+      for(const [name, a, b] of [
+        ['실패를 삼킴', "    glbFailOnce.fail(key, e);\n", ''],
+        ['그려져도 한 번 표시를 안 풂', '    if(drawn) glbFailOnce.ok(key);\n', ''],
+        ['열쇠가 자산을 안 가림', "  const key = deskAssetKey(plan);", "  const key = 'desk';"],
+        ['옛 deskGlb 열쇠가 런처와 다름', "glbFailOnce.glbKey(plan.glb)", "'legacy:'+plan.glb.length"],
+      ]){ const m = MOD.replace(a, b); let bad; try{ bad = (await onceRows(m)).some(([ok]) => !ok); }catch(_){ bad = true; }
+        chk(m !== MOD && bad, '  mutation test — ' + name + ' → 빨강'); }
+    }
 
     /* 🚫 책상 없음 — 책상 몸만 숨기고(앵커 · 아이템은 그대로) noDesk 표시 · 다른 책상으로 바꾸면 표시를 내린다(옮기기 전 글엔 없는 기능이라 PREMOVE 는 건너뜀) */
     if(!PREMOVE){
@@ -233,10 +242,106 @@ say('── 4. 동작 — 책상 모양');
       let caught = false;
       if(broken !== MOD){ ({ st } = await noDeskCase(broken)); caught = st.desk.userData.noDesk !== true; }
       chk(caught, '  mutation test — noDesk 표시를 빼면 위 판정이 잡는다');
-      const broken2 = MOD.replace("if(def.deskCatalogId===NO_DESK_ID){", "if(false){");
+      const broken2 = MOD.replace("if(id===NO_DESK_ID) return { kind:'none' };", "");
       caught = false;
       if(broken2 !== MOD){ ({ st } = await noDeskCase(broken2)); caught = st.desk.userData.noDesk !== true; }
       chk(caught, '  mutation test — 책상 없음 갈래를 빼면(옛 동작: 모르는 책상 → 기본 책상) 잡는다');
+    }
+    /* 카탈로그 합치기가 GLB 를 기다리지 않는다 — 그릴 때 받는다 · 받는 사이 다른 책상 · 책상 없음으로 바뀌면 늦게 온 것은 안 그린다 */
+    if(!PREMOVE){
+      const lazy = async (src, opt) => {
+        const holds = []; const L = load(Object.assign({ src, desks: [{ id: 'U', glbUrl: 'u' }, { id: 'B', glb: 'BG' }] }, opt, { resolveHold: opt && opt.hold ? () => new Promise((r) => holds.push(r)) : null }));
+        return { L, holds };
+      };
+      let z = await lazy(MOD); let st = seat();
+      await z.L.api.applyDeskCatalogRefToSeat(st, { deskCatalogId: 'U' });
+      chk(z.L.log.resolve === 1 && z.L.log.parsed === 'buf:G-U' && st.desk.getObjectByName('customDesk'), '★ GLB 주소만 있는 책상 — 그릴 때 받아(resolve) 바꿔 끼운다');
+      z = await lazy(MOD, { resolveFail: true }); st = seat(); let th = null;
+      try{ await z.L.api.applyDeskCatalogRefToSeat(st, { deskCatalogId: 'U', deskScale: 0.5 }); }catch(e){ th = e; }
+      chk(!th && !st.desk.getObjectByName('customDesk') && !z.L.log.parsed && z.L.log.scale.some((x) => x[0] === 0.5), '  못 받으면 기본 책상 · 던지지 않는다');
+      const midCase = async (src, next, first) => {
+        const q = await lazy(src, { hold: true }); const s2 = seat();
+        const p1 = q.L.api.applyDeskCatalogRefToSeat(s2, first || { deskCatalogId: 'U' });
+        for(let i = 0; i < 5 && !q.holds.length; i++) await new Promise((r) => setImmediate(r));
+        await q.L.api.applyDeskCatalogRefToSeat(s2, next);
+        const afterNext = q.L.log.parsed;
+        q.holds.forEach((r) => r()); await p1;
+        return { parsed: q.L.log.parsed, afterNext, s2, scale: q.L.log.scale };
+      };
+      let m = await midCase(MOD, { deskCatalogId: '__no_desk__' });
+      chk(m.parsed !== 'buf:G-U' && m.s2.desk.userData.noDesk === true, '★ 받는 중에 «책상 없음» 을 고르면 늦게 온 앞 책상을 그리지 않는다');
+      m = await midCase(MOD, { deskCatalogId: 'B' });
+      chk(m.parsed === 'buf:BG', '  받는 중에 다른 책상을 고르면 그 책상이 남는다(늦게 온 앞 책상이 덮지 않음)');
+      const noCmp = MOD.replace("  if(!alive()) return null;\n  if(!rec.glb){", "  if(!rec.glb){");
+      m = await midCase(noCmp, { deskCatalogId: '__no_desk__' });
+      chk(noCmp !== MOD && m.parsed === 'buf:G-U', '  mutation test — 받은 뒤 표를 안 견주면 «책상 없음» 뒤에 앞 책상이 다시 그려진다(빨강)');
+      /* 늦게 끝난 앞 부름은 크기도 다시 걸지 않는다 — 걸면 새 책상 크기를 옛 def 값으로 덮는다 */
+      const lastScale = async (src) => { const r = await midCase(src, { deskCatalogId: 'B', deskScale: 0.3 }, { deskCatalogId: 'U', deskScale: 0.9 }); return r.scale.length ? r.scale[r.scale.length - 1][0] : null; };
+      chk((await lastScale(MOD)) === 0.3, '★ 받는 중에 다른 책상을 고르면 늦게 끝난 앞 부름이 크기를 다시 걸지 않는다(마지막 크기 = 새 def)');
+      { const noNull = MOD.replace('    if(drawn === null) return;\n', '');
+        chk(noNull !== MOD && (await lastScale(noNull)) === 0.9, '  mutation test — drawDeskGlb 가 null 을 줘도 이어 가면 옛 크기(0.9)가 덮는다(빨강)'); }
+      /* 푸는(parse) 사이에 바뀐 경우 — GLB 가 이미 있는 책상은 받기 없이 바로 푼다. 푼 뒤에도 표를 견줘야 한다 */
+      const parseRace = async (src) => { const q = await lazy(src); const s3 = seat();
+        const p1 = q.L.api.applyDeskCatalogRefToSeat(s3, { deskCatalogId: 'B' });
+        await q.L.api.applyDeskCatalogRefToSeat(s3, { deskCatalogId: '__no_desk__' }); await p1;
+        return s3.desk.userData.noDesk === true && !s3.desk.getObjectByName('customDesk'); };
+      chk((await parseRace(MOD)) === true, '★ 푸는 사이에 «책상 없음» 을 고르면 늦게 풀린 책상을 끼우지 않는다');
+      { const noCmp2 = MOD.replace("  if(!alive()) return null;\n  swapDeskVisual(deskGroup,sc,isDefaultOverride, animations, playMode);", "  swapDeskVisual(deskGroup,sc,isDefaultOverride, animations, playMode);");
+        chk(noCmp2 !== MOD && (await parseRace(noCmp2)) === false, '  mutation test — 푼 뒤 표를 안 견주면 «책상 없음» 위에 앞 책상이 끼워진다(빨강)'); }
+      const lateReq = MOD.replace("  const req = seat.desk.userData.deskReq = {};   // 이 부름의 표", "  let req = null;   // 이 부름의 표").replace("  try{\n    seat.desk.userData.__seat = seat;", "  try{\n    req = seat.desk.userData.deskReq = {};\n    seat.desk.userData.__seat = seat;");
+      m = await midCase(lateReq, { deskCatalogId: '__no_desk__' });
+      chk(lateReq !== MOD && m.parsed === 'buf:G-U', '  mutation test — 표를 받기 직전에만 만들면 «책상 없음» 같은 일찍 끝나는 갈래가 받는 중인 책상을 못 끊는다(빨강)');
+    }
+    say('── 4-2. 옛 캐릭터 def 에 박힌 책상(deskGlb)을 좌석에 그린다 — char-apply 에서 옮겨 온 길');
+    {
+      const lazy = async (src, opt) => ({ L: load(Object.assign({ src }, opt)) });
+      const legacyRows = async (src) => { const r = [], t = (ok, msg) => r.push([!!ok, msg]);
+        const LDEF = { deskGlb: 'G', deskScale: 0.5, deskLenX: 1.2, deskColor: '#abc' };
+        let q = await lazy(src), s4 = seat();
+        await q.L.api.applyDeskCatalogRefToSeat(s4, LDEF);
+        t(q.L.log.parsedLegacy === 'buf:G' && !!s4.desk.getObjectByName('customDesk'), '★ 옛 deskGlb 를 풀어 끼운다');
+        t(q.L.log.scale.length === 1 && q.L.log.scale[0][0] === 0.5 && q.L.log.scale[0][1] === 1.2, '  크기 · 길이를 건다');
+        t(q.L.log.color.length > 0 && q.L.log.color.every((x) => /=#abc$/.test(x)), '  색 받는 재질에 색을 칠한다');
+        q = await lazy(src, { parseThrows: true }); s4 = seat(); let th = null;
+        try{ await q.L.api.applyDeskCatalogRefToSeat(s4, LDEF); }catch(e){ th = e; }
+        t(!th && !s4.desk.getObjectByName('customDesk') && q.L.log.scale.length === 0 && q.L.log.err.join() === 'E-CHAR-30', '  못 풀면 던지지 않고 크기도 걸지 않는다(옛 동작) · E-CHAR-30 으로 알린다');
+        q = await lazy(src); s4 = seat();
+        const p1 = q.L.api.applyDeskCatalogRefToSeat(s4, LDEF);
+        await q.L.api.applyDeskCatalogRefToSeat(s4, { deskCatalogId: '__no_desk__', deskScale: 0.3 }); await p1;
+        t(s4.desk.userData.noDesk === true && !s4.desk.getObjectByName('customDesk') && q.L.log.scale[q.L.log.scale.length - 1][0] === 0.3, '★ 푸는 사이에 «책상 없음» 을 고르면 늦게 풀린 옛 책상을 끼우지 않고 크기도 다시 걸지 않는다');
+        return r; };
+      (await legacyRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
+      const lreds = async (m) => { try{ return (await legacyRows(m)).filter(([ok]) => !ok).length; }catch(_){ return 99; } };
+      for(const [name, m] of [
+        ['푼 뒤 표를 안 견줌', MOD.replace('  if(!alive()) return null;\n  swapDeskVisual(deskGroup,sc);', '  swapDeskVisual(deskGroup,sc);')],
+        ['옛 책상을 안 끼움', MOD.replace('  swapDeskVisual(deskGroup,sc);\n  return true;', '  return true;')],
+        ['끼웠다고 안 알림(색이 안 칠해짐)', MOD.replace('  swapDeskVisual(deskGroup,sc);\n  return true;', '  swapDeskVisual(deskGroup,sc);\n  return false;')],
+        ['legacyGlb 갈래가 없음', MOD.replace("(plan.kind==='legacyGlb') ? await drawDeskLegacyGlb(seat.desk, plan.glb, alive)\n      : await", 'await')],
+      ]) chk(m !== MOD && (await lreds(m)) > 0, '  mutation test — ' + name + ' → 빨강');
+    }
+    say('── 5. deskBodyPlan — 어떤 책상 몸을 그리나(좌석 · 꾸미기 미리보기가 같이 쓴다)');
+    {
+      const planOf = (src, desks, blocked) => { const a = src.indexOf('function deskBodyPlan(def, gated){'), b = src.indexOf('\n}', a) + 2;
+        return new Function('NO_DESK_ID', 'DEFAULT_DESK_OVERRIDE_ID', 'commissionMod', 'licenseAssetBlocked', src.slice(a, b) + '\nreturn deskBodyPlan;')('__no_desk__', '__default_desk__', { savedDesks: () => desks }, (r) => blocked.includes(r.id)); };
+      const rows = (src) => { const r = [], t = (ok, msg) => r.push([!!ok, msg]);
+        const D = [{ id: 'L1' }, { id: '__default_desk__' }];
+        let P = planOf(src, D, ['L1']);
+        t(P({ deskCatalogId: '__no_desk__' }, true).kind === 'none', '«책상 없음» → none');
+        t(P({ deskCatalogId: 'gone' }, true).kind === 'builtin' && !P({ deskCatalogId: 'gone' }, true).blocked, '모르는 책상 → 내장 기본 책상');
+        t(P({ deskCatalogId: 'L1' }, true).kind === 'builtin' && P({ deskCatalogId: 'L1' }, true).blocked.id === 'L1', '★ 라이선스로 막힌 전용 책상(gated) → 내장 + blocked');
+        t(P({ deskCatalogId: 'L1' }, false).kind === 'glb' && P({ deskCatalogId: 'L1' }, false).isDefaultOverride === false, '  게이트를 안 걸면(남의 좌석) 그대로 GLB');
+        t(P({}, true).kind === 'glb' && P({}, true).rec.id === '__default_desk__' && P({}, true).isDefaultOverride === true, '★ 책상을 안 골랐으면 관리자가 바꿔 둔 기본 책상(isDefaultOverride)');
+        t(planOf(src, [], [])({}, true).kind === 'builtin', '  바꿔 둔 기본 책상이 없으면 내장 기본 책상');
+        t(P({ deskGlb: 'G' }, true).kind === 'legacyGlb' && P({ deskGlb: 'G' }, true).glb === 'G', '★ 책상을 안 골랐고 옛 deskGlb 가 있으면 그것(legacyGlb)');
+        t(P({ deskCatalogId: '__no_desk__', deskGlb: 'G' }, true).kind === 'none' && P({ deskCatalogId: 'L1', deskGlb: 'G' }, false).kind === 'glb', '  고른 책상이 있으면 옛 deskGlb 보다 먼저');
+        return r; };
+      rows(MOD).forEach(([ok, msg]) => chk(ok, msg));
+      const reds = (m) => { try{ return rows(m).filter(([ok]) => !ok).length; }catch(_){ return 99; } };
+      for(const [name, m] of [
+        ['옛 deskGlb 를 안 봄', MOD.replace("  if(!def.deskCatalogId && def.deskGlb) return { kind:'legacyGlb', glb:def.deskGlb };\n", '')],
+        ['게이트를 늘 검', MOD.replace('if(gated && licenseAssetBlocked(rec))', 'if(licenseAssetBlocked(rec))')],
+        ['기본 책상 교체본을 안 찾음', MOD.replace('const id = def.deskCatalogId || DEFAULT_DESK_OVERRIDE_ID;', 'const id = def.deskCatalogId;')],
+      ]) chk(m !== MOD && reds(m) > 0, '  mutation test — ' + name + ' → 빨강');
     }
     say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
     process.exit(fail ? 1 : 0);

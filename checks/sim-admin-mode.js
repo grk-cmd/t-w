@@ -5,22 +5,20 @@
    ・2절: 켜기 — 틀린 비밀번호 · 맞아도 구글 로그인 없으면 안 켬 · 맞고 로그인 있어도 서버(/v2/admin/admins/me)가 관리자로 모르면(403) 안 켬 · 서버에 닿지 못해도 안 켬 ·
         확인 중 또 눌러도 한 번 · 다 맞으면 setIsAdmin(true) · body.admin · 버튼 보이기
    ・3절: 끄기 · 진입 — Ctrl+E 는 켜져 있을 때만 끈다 · Ctrl+클릭은 비밀번호 창을 열고 원래 동작을 막는다 · Mac 아닌 곳의 Meta(Win 키)는 무시 · 켜져 있으면 무시
-   ・4절: app.js 연결 — 본문이 안 남음 · isAdmin 선언은 app.js · 빈 껍데기 · deps · 부팅 때 adminMode.refreshAdminVisibility · html(key-input.js 뒤 · app.js 앞)
+   (4절 app.js 연결 글자 줄 · 창 닫기 한 파일 글자 줄은 #1221 에서 걷었다 · 싣는 순서는 smoke.js 가 본다)
    ・5절: mutation test
-   [실행] app.js · desk-companion-prototype.html · admin-mode.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
+   [실행] desk-companion-prototype.html · admin-mode.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
 'use strict';
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 const nodeCrypto = require('crypto');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = _joinRenderer(read('app.js')), HTML = read('desk-companion-prototype.html');
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
+const HTML = read('desk-companion-prototype.html');
+if(!HTML){ say('  ? 원본 못 찾음: desk-companion-prototype.html'); process.exit(2); }
 const MOD = ['admin-mode.js', 'parts/admin/admin-mode.js', 'app/parts/admin/admin-mode.js'].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — admin-mode.js'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 const PW = '시험비번';
 const HASH = nodeCrypto.createHash('sha256').update(PW, 'utf8').digest('hex');
 
@@ -57,7 +55,7 @@ const click = (B, targetId, ev) => {
 };
 const key = (B, ev) => (B.docOn.keydown || []).forEach(x => x.f(Object.assign({ preventDefault(){} }, ev)));
 
-async function judgeAll(src, app, html, platform, repOv){
+async function judgeAll(src, html, platform, repOv){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   const st = { admin: false, uid: null, platform };
@@ -163,36 +161,17 @@ async function judgeAll(src, app, html, platform, repOv){
       'admin-notice.js': ['announceOverlay', 'updateNoticeAdminOverlay'], 'admin-license.js': ['licenseGenOverlay'], 'admin-license-bulk.js': ['licenseXlsxWin'], 'admin-part-register.js': ['partRegOverlay', 'deskRegOverlay'], 'admin-users.js': ['totalStatsOverlay', 'inviteGrantOverlay'], 'admin-report.js': [] };
     const bad = Object.keys(own).filter(f => !src2[f] || !/addEventListener\(TwNav\.ADMIN_EXIT_EVENT/.test(src2[f]));
     t(!bad.length, '창을 여는 관리자 모듈마다 tw-admin-exit 를 듣고 자기 닫기로 닫는다' + (bad.length ? ' — 빠짐: ' + bad.join(',') : ''));
-    t(/_closeList\(\)/.test((src2['admin-report.js'].match(/const onExit[^\n]*/) || [''])[0]) && /function _closeList\(\)\{ _unhookExit\(\); _reportClose\(\); \}/.test(src2['admin-report.js']), '신고 목록 창 — 세션 끝에 _closeList()(리스너 풀기 + _reportClose: Esc 리스너 · 창 칸 정리)로 닫는다(떼어 내지 않는다)');
-    const lit = Object.keys(src2).filter(f => /'tw-admin-exit'|"tw-admin-exit"/.test(src2[f].replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1')));
-    let NAVSRC = ''; for(const d of ['parts/shared', 'app/parts/shared', '.']){ try{ NAVSRC = fs.readFileSync(d + '/nav.js', 'utf8'); break; }catch(_){} }
-    t(lit.length === 0 && /const ADMIN_EXIT_EVENT = 'tw-admin-exit';/.test(NAVSRC) && /ADMIN_EXIT_EVENT \}/.test(NAVSRC), '★ 이벤트 이름 글자는 shared/nav.js 상수 한 곳 — 관리자 모듈은 TwNav.ADMIN_EXIT_EVENT' + (lit.length > 1 ? ' — 흩어짐: ' + lit.join(',') : ''));
-    t(!/data-admin-win'?\)?[^\n]*remove/.test(src2['admin-mode.js'] || '') && !/\.remove\(\);/.test((src2['admin-mode.js'].match(/function _closeAdminWindows[\s\S]*?\n\}/) || [''])[0]), 'admin-mode 의 창 닫기에 DOM 떼기 · 창 인라인 조작이 없다(비밀번호 창만 자기 것)'); }
+  }
   { const dirs = ['parts/admin', 'app/parts/admin', '.']; const used = new Set();
     for(const d of dirs){ let fl = []; try{ fl = fs.readdirSync(d).filter(f => /^admin-[\w-]+\.js$/.test(f)); }catch(_){} fl.forEach(f => { for(const m of fs.readFileSync(d + '/' + f, 'utf8').matchAll(/'(\w+(?:Overlay|Win))'/g)) used.add(m[1]); }); }
     const miss = [...used].filter(id => !st.winIds.includes(id));
     t(used.size >= 10 && !miss.length, '관리자 모듈(parts/admin/*)이 여는 창 id 가 모두 html 에서 data-admin-win 을 가졌다 (' + used.size + '개' + (miss.length ? ' · 빠짐: ' + miss.join(',') : '') + ')'); }
-  /* 4. app.js 연결 */
-  const A = strip(app);
-  t(!/function tryEnterAdmin|function _submitAdminPass|function exitAdmin|function refreshAdminVisibility|bindAdminTrigger|function _sha256Hex|'adminPassOk'/.test(A), 'app.js 에 옮긴 본문이 남지 않았다');
-  t(/^let isAdmin = false;/m.test(app) && /const ADMIN_PASS_HASH = '/.test(app), 'isAdmin 선언 · 비밀번호 해시는 app.js 에(다른 곳도 읽는다)');
-  t(!/\bADMIN_MODE_OFF\b/.test(app), '빈 껍데기 없이 만든다(모듈은 늘 싣는다 — 가드 걷기 3차)');
-  const mk = (app.match(/const adminMode = TwAdminMode\.createAdminMode\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const deps = mk.split('\n').map(l => l.trim()).filter(Boolean);
-  t(deps.length === 10 && deps.includes('session: ()=>appBoot.getSession(),') && deps.includes('identity: ()=>loginFlowMod.identity(),') && deps.includes('adminApi: adminApi,') && deps.includes('twNav: twNav,') && deps.includes('apiErrors: TwApiErrors.store,') && deps.includes('isAdmin: ()=>isAdmin,') && deps.includes('setIsAdmin: (v)=>{ isAdmin = v; },')
-    && deps.includes('adminPassHash: ADMIN_PASS_HASH,'), 'deps 열 — twNav · session · identity ·  isAdmin 은 읽는 함수 + 쓰는 함수 · adminApi · apiErrors');
-  t(/if\(typeof adminMode\.refreshAdminVisibility==='function'\) adminMode\.refreshAdminVisibility\(\);/.test(A) && !/^refreshAdminVisibility\(\);/m.test(A),
-    '부팅 때 adminMode.refreshAdminVisibility 로 관리자 전용 UI 를 숨긴다');
-  t(/adminMode: \(code, me, session\)=>\{ session\.onReset\(\(\)=>twNav\.go\(twNav\.NAV\.ADMIN_EXIT\)\); \},/.test(A) && (A.match(/NAV\.ADMIN_EXIT/g) || []).length === 1, '세션 끝에 관리자 모드 끄기 — app-boot 표 adminMode 칸 한 곳(창 열기 통로로 알림)');
-  t(/window\.TwAdminMode = api;/.test(src), '전역 이름 TwAdminMode(Tw 접두사)');
-  const iK = html.indexOf('<script src="parts/shared/key-input.js"></script>'), iM = html.indexOf('<script src="parts/admin/admin-mode.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iK > 0 && iM > iK && iA > iM, 'html — key-input.js(hotkeyLetter) 뒤 · app.js 앞');
   return r;
 }
 
 (async () => {
-  const rows = await judgeAll(MOD, SRC, HTML, 'Win32');
-  const heads = { 0: '── 1. 만들 때', 2: '── 2. 켜기', 9: '── 3. 끄기 · 진입', 15: '── 3-2. 세션 끝', 19: '── 4. app.js 연결' };
+  const rows = await judgeAll(MOD, HTML, 'Win32');
+  const heads = { 0: '── 1. 만들 때', 2: '── 2. 켜기', 9: '── 3. 끄기 · 진입', 15: '── 3-2. 세션 끝' };
   rows.forEach(([ok, msg], i) => { if(heads[i]) say(heads[i]); chk(ok, msg); });
   /* Mac 에서는 ⌘+클릭으로 열린다 */
   { const st = { admin: false, uid: 'u1', platform: 'MacIntel' }; const B = build(MOD, st); const c = click(B, 'lcDonateBtn', { metaKey: true });
@@ -213,20 +192,14 @@ async function judgeAll(src, app, html, platform, repOv){
     ['창 표식이 빠짐', { html: s => s.replace('id="partRegOverlay" data-admin-win', 'id="partRegOverlay"') }],
     ['관리자 창을 안 닫음', { mod: s => s.replace('  _closeAdminWindows();\n  if(announce)', '  if(announce)') }],
     ['세션 끝 뒤 옛 답이 켬', { mod: s => s.replace('if(g !== gen) return;   // 확인 중에 세션이 끝났다 — 끝난 계정의 답으로', 'if(false) return;   // 확인 중에 세션이 끝났다 — 끝난 계정의 답으로') }],
-    ['app-boot 칸 빠짐', { app: s => s.replace('adminMode: (code, me, session)=>{ session.onReset(()=>twNav.go(twNav.NAV.ADMIN_EXIT)); },', '') }],
     ['Ctrl+E 가 안 끔', { mod: s => s.replace("e.preventDefault(); exitAdmin(); }", "e.preventDefault(); }") }],
     ['Win 키로도 열림', { mod: s => s.replace('if(!(e.ctrlKey || (isMac && e.metaKey))) return;', 'if(!(e.ctrlKey || e.metaKey)) return;') }],
     ['진입 클릭의 원래 동작을 안 막음', { mod: s => s.replace("    e.preventDefault();\n    e.stopPropagation();\n    tryEnterAdmin();", "    tryEnterAdmin();") }],
-    ['부팅 숨기기 빠짐', { app: s => s.replace("if(typeof adminMode.refreshAdminVisibility==='function') adminMode.refreshAdminVisibility();", '') }],
-    ['html 순서 틀림', { html: s => s.replace('<script src="parts/admin/admin-mode.js"></script>', '').replace('<script src="parts/shared/key-input.js"></script>', '<script src="parts/admin/admin-mode.js"></script>\n<script src="parts/shared/key-input.js"></script>') }],
-    ['app.js 에 본문이 남음', { app: s => s + '\nfunction exitAdmin(){}' }],
-    ['deps 하나 빠짐', { app: s => s.replace('  setIsAdmin: (v)=>{ isAdmin = v; },\n', '') }],
-    ['서버 경로 deps 빠짐', { app: s => s.replace('  adminApi: adminApi,\n  apiErrors: TwApiErrors.store,\n});\n/* ═══ 💡', '});\n/* ═══ 💡') }],
   ];
   for(const [name, f] of breaks){
-    const s2 = f.mod ? f.mod(MOD) : MOD, a2 = f.app ? f.app(SRC) : SRC, h2 = f.html ? f.html(HTML) : HTML;
-    const changed = s2 !== MOD || a2 !== SRC || h2 !== HTML || !!f.rep;
-    let rows2; try{ rows2 = await judgeAll(s2, a2, h2, 'Win32', f.rep); }catch(_){ rows2 = [[false, '던짐']]; }
+    const s2 = f.mod ? f.mod(MOD) : MOD, h2 = f.html ? f.html(HTML) : HTML;
+    const changed = s2 !== MOD || h2 !== HTML || !!f.rep;
+    let rows2; try{ rows2 = await judgeAll(s2, h2, 'Win32', f.rep); }catch(_){ rows2 = [[false, '던짐']]; }
     chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

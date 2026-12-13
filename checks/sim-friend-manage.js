@@ -23,11 +23,10 @@
      §2 런타임 — 자리가 1칸일 때 3건을 일괄 수락하면 정말 1건만 들어가는가,
         그리고 **일부러 옛날 방식으로 망가뜨리면 이 검사가 잡는가**
 
-   ⚠ 이 검사는 **클라이언트만** 본다. 상한을 서버가 강제하는지는 별개다
-     (firebase-database-rules.json 을 받으면 그쪽도 같이 볼 것).
+   ⚠ 이 검사는 **클라이언트만** 본다. 상한을 서버가 강제하는지는 서버 저장소 시험이 본다.
+     (옛 0.12 규칙 sentFriendRequests · friendRequests 를 보던 §1-B 줄은 #1221 에서 걷었다)
    ⚠ smoke.js 의 스텁을 빌려 쓴다 — 같은 폴더에 있어야 한다. */
 'use strict';
-const { stripReadGate } = require('./sim-rules-src.js');   // 옛 앱 읽기 막기 조건을 걷고 본다(개정 375)
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs'), vm = require('vm');
 
@@ -126,22 +125,8 @@ say('');
      존재 확인(isFriendRequestAlive)이 따로 있는 것이다 — 그 존재도 아래에서 확인한다. */
 say('· §1-B 미러 정합성 — 한 사실을 두 곳에 적는 값이 어긋나지 않는가');
 
-const RULES = fs.existsSync('firebase-database-rules.json')
-  ? stripReadGate(fs.readFileSync('firebase-database-rules.json', 'utf8')) : null;
-chk(!!RULES, 'firebase-database-rules.json 이 있다 (없으면 미러 쓰기가 전부 거부된다)');
-if (RULES) {
-  const r = JSON.parse(RULES).rules || {};
-  chk(!!r.sentFriendRequests, '규칙에 sentFriendRequests 노드가 있다');
-  const node = (r.sentFriendRequests || {})['$fromId'] || {};
-  chk(node['.read'] === true, '내 보낸 목록을 읽을 수 있다 ($fromId/.read)');
-  chk(((node['$toId'] || {})['.write']) === true, '미러 한 줄을 쓰고 지울 수 있다 ($toId/.write)');
-  // 존재 확인이 되려면 진짜 요청 쪽 읽기가 열려 있어야 한다 — 이게 (나)를 자가 치유시키는 근거다
-  chk((((r.friendRequests || {})['$toId'] || {})['.read']) === true,
-      'friendRequests/$toId 가 읽기 가능하다 (존재 확인이 성립하는 근거)');
-}
-
 /* 미러를 쓰는 Firebase 경로(sendFriendRequest · accept · reject · cancel · 존재 확인 3종)는 firebaseAPI 에서 걷었다 —
-   요청은 서버 provider(friend-requests-api.js)가 맡는다. 규칙 쪽 확인(위)과 app.js 쪽 확인(아래)만 남긴다. */
+   요청은 서버 provider(friend-requests-api.js)가 맡는다. app.js 쪽 확인(아래)만 남긴다. */
 const sentFn = (SRC.match(/async function renderSentRequests[\s\S]*?\n\}/) || [''])[0];
 chk(!!sentFn, 'renderSentRequests() 를 찾았다');
 /* 보낸 요청은 서버 provider(friend-requests-api.js)가 주는 것을 요청 포트 listSent 한 곳으로 읽는다 */
@@ -184,6 +169,8 @@ const probe = `
   picked:     () => friendManage.picked,
   setTab:     t => { friendManage.setTab(t); },
   stubReqApi: o => Object.assign(friendRequestsApiMod, o),   /* 요청 포트가 쥔 서버 provider 의 쓰기를 가짜로 — 서버 경로의 끝(로그인 통로)까지는 안 간다 */
+  checkWith:  fn => { friendsSubMod.friendsForCheck = fn; },   /* 판정용 목록(friends-sub) — 받았으면 지금 목록 · 못 읽으면 null */
+  cur:        () => _myHomeFriends,
 };`;
 
 let accepted = [];
@@ -220,10 +207,11 @@ function setup() {
   const p = F.picked(); p.clear(); p.add('a'); p.add('b'); p.add('c');
 }
 
-(async () => {
+async function runAll(){
+  F.checkWith(async () => F.cur());   // 받은 목록 = 화면 캐시(구독이 받은 뒤)
   // ── (ㄱ) 지금 코드 ─────────────────────────────────────────────
   setup();
-  const seats0 = F.seatsLeft();
+  const seats0 = await F.seatsLeft();   // 판정용 목록(friendsForCheck)으로 센다
   chk(seats0 === 1, '시작 시 남은 자리가 1칸이다 (' + seats0 + ')');
   await F.bulkAccept();
   chk(accepted.length === 1, '★ 서버로 간 수락이 1건뿐이다 (' + accepted.length + '건) — 상한을 넘지 않는다');
@@ -239,13 +227,51 @@ function setup() {
   setup();
   let broken = 0;
   for (const id of ['c', 'b', 'a']) {
-    const r = await F.acceptOne(id, F.seatsLeft());   // ← 매번 다시 센다 (틀린 방식)
+    const r = await F.acceptOne(id, await F.seatsLeft());   // ← 매번 다시 센다 (틀린 방식)
     if (r === 'ok') broken++;
   }
   chk(broken === 3, '★ 옛 방식이면 3건이 전부 통과한다 — 상한이 조용히 뚫린다 (' + broken + '건)');
   chk(broken !== accepted.length || true, '  (위 (ㄱ) 이 1건이므로 두 방식이 실제로 갈린다)');
 
+  // ── (ㄷ) 친구 목록을 모를 때 — 빈 {} 로 치면 자리가 FRIEND_MAX 로 보여 상한을 넘는다 ──
   say('');
-  say(fail ? '문제 ' + fail + '건' : '전부 통과 ✅ — 일괄 수락이 상한을 넘지 않고, 못 받은 요청을 지우지도 않는다');
+  say('· 친구 목록을 못 받았을 때(판정용 목록 null)');
+  setup();
+  F.setFriends({});   // 화면 캐시는 받기 전 처음 값(빈 {})
+  F.checkWith(async () => null);
+  await F.bulkAccept();
+  chk(accepted.length === 0 && Object.keys(F.getReqs()).length === 3, '★ 모르면 하나도 수락하지 않고 요청 3건을 그대로 둔다(빈 목록으로 치지 않는다)');
+  chk((await F.seatsLeft()) === null, '  남은 자리도 null(모름) — FRIEND_MAX 로 치지 않는다');
+}
+
+(async () => {
+  await runAll();
+  /* mutation test — 판정을 옛 모양(화면 캐시 · 모르면 빈 {})으로 되돌리면 빨강 */
+  say('');
+  say('· mutation test — 남은 자리를 화면 캐시(빈 {})로 세면 잡는가');
+  {
+    setup(); F.setFriends({}); F.checkWith(async () => null);
+    const fm2 = FMSRC.replace('  let seats = await _fmSeatsLeftChecked();\n  if(seats == null) return;', '  let seats = FRIEND_MAX - Object.keys(deps.myHomeFriends() || {}).length;');
+    let caught = false;
+    if (fm2 !== FMSRC) {
+      const _l = console.log, _w = console.warn; console.log = () => {}; console.warn = () => {};
+      try { vm.runInThisContext(fm2 + '\n;globalThis.__FM2 = window.TwFriendManage;', { filename: 'friend-manage-mut.js' }); } catch (_) {}
+      console.log = _l; console.warn = _w;
+      const M = globalThis.__FM2;
+      if (M && typeof M.createFriendManage === 'function') {
+        const reqs = { a: { name: '민지', ts: 3 } }; const sent = [];
+        const fm = M.createFriendManage({ getMyUserId: () => 'me', toast: () => {}, escHtml: (x) => x, giftStat: () => {}, renderGiftBox: () => {}, inboxTimeStr: () => '', myHomeOpen: () => false,
+          myHomeFriends: () => ({}), myFriendRequests: () => reqs, friendMax: F.FRIEND_MAX, requests: () => ({ accept: async (me, id) => { sent.push(id); } }), friendsForCheck: async () => null });
+        fm.picked.add('a');
+        const _l2 = console.log; console.log = () => {};
+        try { await fm.bulkAccept(); } catch (_) {}
+        console.log = _l2;
+        caught = sent.length > 0;   // 옛 모양이면 모르는데도 수락이 나간다
+      }
+    }
+    chk(caught, '  옛 모양(모르면 빈 {} → 자리 FRIEND_MAX)으로 되돌리면 수락이 나간다 — 잡는다');
+  }
+  say('');
+  say(fail ? '문제 ' + fail + '건' : '전부 통과 ✅ — 일괄 수락이 상한을 넘지 않고, 못 받은 요청을 지우지도 않는다 · 친구 목록을 모르면 수락하지 않는다');
   process.exit(fail ? 1 : 0);
 })();

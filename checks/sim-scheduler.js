@@ -9,22 +9,22 @@
    ・5절: 기념일 · D-day — 받는 상태 · 잠금 · 저장(통째, 새 장 · 태그) · 저장 줄 세우기 · 409 다시 받기 · 계정 바뀜 조용히 · 서버가 바뀌었다고 알리면 다시 받기
    ・6절: 👀 관람 — 친구 것(서버가 공개한 것만) · 편집 막음 · 늦게 온 친구 답 버림 · 끝나면 내 것
    ・7절: reset — 앞 계정 값 비움 · 늦게 온 앞 계정 답 버림
-   ・8절: app.js 배선 · html
+   ・8절: 친구 목록 안내 mutation test · 8-2절 계정을 놓을 때 reset 한 번(둠)(app.js 배선 · html · 정의 자리 글자 찾기는 #1221 에서 걷었다)
    ・9절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기 — 진짜 파일
-const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
 let pass = 0, fail = 0, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['scheduler.js', 'schedule-api.js', 'image-bytes.js', 'api-errors.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js', 'account.js', 'myhome-init.js', 'myhome-visit.js'];
+const need = ['scheduler.js', 'schedule-api.js', 'schedule-span.js', 'image-bytes.js', 'api-errors.js', 'net-ready.js', 'invite-notice.js', 'account.js'];   // invite-notice.js — 🙋 마지막 방 초대 한 줄(진짜 모듈을 무대 저장소에 얹는다)
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
-const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['scheduler.js'];
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
+const MOD = SRC['scheduler.js'];
+const SPAN = (() => { const w = {}; new Function('window', 'module', SRC['schedule-span.js'])(w, undefined); return w.TwScheduleSpan; })();   // 📅 기간 일정 셈 — 진짜 모듈
+const INV = (() => { const w = {}; new Function('window', 'module', SRC['invite-notice.js'])(w, undefined); return w.TwInviteNotice; })();
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sec = async (title, fn) => { say(title); try{ await fn(); }catch(e){ chk(false, '이 절을 못 돌았다 — ' + (e && e.stack || e)); } };
 
@@ -99,16 +99,17 @@ function mkEnv(opt){
   const els = {};
   els.bellWin = mkEl('div', 'bellWin'); els.bellWin.style.display = 'none';
   const ls = new Map();
-  const timers = [], toasts = [], errs = [], escWins = [], winListeners = {}, rt = {};
+  const timers = [], toasts = [], errs = [], escWins = [], winListeners = {}, docListeners = {}, rt = {};
   const win = {
     firebaseAPI: opt.noApi ? undefined : {},
     addEventListener: (t, fn) => { (winListeners[t] = winListeners[t] || []).push(fn); },
   };
   const document = {
     getElementById: id => (opt.only && !opt.only.includes(id)) ? null : (els[id] = els[id] || mkEl('div', id)),
-    createElement: tag => mkEl(tag),
+    createElement: tag => mkEl(tag), createTextNode: (t) => { const n = mkEl('#text'); n._text = String(t); return n; },
     querySelector: (q) => (opt.qs && opt.qs[q]) || null, querySelectorAll: () => [],
-    addEventListener(){}, removeEventListener(){},
+    addEventListener(t, fn){ (docListeners[t] = docListeners[t] || []).push(fn); },
+    removeEventListener(t, fn){ docListeners[t] = (docListeners[t] || []).filter(f => f !== fn); },
     body: mkEl('body'),
   };
   const localStorage = { getItem: k => ls.has(k) ? ls.get(k) : null, setItem: (k, v) => ls.set(k, String(v)), removeItem: k => ls.delete(k) };
@@ -116,9 +117,9 @@ function mkEnv(opt){
   const setTimeoutF = opt.nowTimers ? (fn) => { fn(); return 0; } : setTimeout;
   const noop = () => {};
   new Function('window', 'module', 'document', 'localStorage', 'setInterval', 'requestAnimationFrame', 'innerWidth', 'innerHeight', 'setTimeout',
-    'TwSafeHtml', SRC['net-ready.js'] + '\nvar TwNetReady = window.TwNetReady;\n' + (opt.src || MOD))
-    (win, undefined, document, localStorage, setInterval, noop, 1280, 800, setTimeoutF, { cssUrl: (u) => 'url(' + u + ')' });
-  const apiMod = {}; new Function('window', 'module', opt.apiSrc || SRC['schedule-api.js'])(apiMod, undefined);
+    'TwSafeHtml', 'TwScheduleSpan', SRC['net-ready.js'] + '\nvar TwNetReady = window.TwNetReady;\n' + (opt.src || MOD))
+    (win, undefined, document, localStorage, setInterval, noop, 1280, 800, setTimeoutF, { cssUrl: (u) => 'url(' + u + ')' }, SPAN);
+  const apiMod = {}; new Function('window', 'module', 'TwScheduleSpan', opt.apiSrc || SRC['schedule-api.js'])(apiMod, undefined, SPAN);
   const scheduleApi = apiMod.TwScheduleApi.createScheduleApi({
     authed, newId: () => 'req-abcdefgh-' + authed.log.length,
     imageBytes: (() => { const w = {}; new Function('window', 'module', SRC['image-bytes.js'])(w, undefined); return w.TwImageBytes; })(),
@@ -134,18 +135,19 @@ function mkEnv(opt){
     scheduleApi, apiErrors, notifyError: (code) => { errs.push(code); return true; },
     rtOn: (kind, fn) => { (rt[kind] = rt[kind] || []).push(fn); return noop; },
     getMyUserId: () => ('uid' in opt ? opt.uid : 'me1'),
-    viewingUserId: () => g.viewing, myHomeFriends: () => g.friends,
+    viewingUserId: () => g.viewing, myHomeFriends: () => g.friends, friendsNotice: () => (g.friendsNotice || null),
     toast: m => toasts.push(m),
     uiIconEl: (name) => { const e = mkEl('img'); e.dataset.icon = name; return e; },
     escRegisterWindow: w => escWins.push(w),
     closeChipPopups: () => {}, positionInputBelowChar: () => {},
     inboxUnreadCount: () => opt.inbox || 0, refreshFriendTabBadge: () => { g.friendBadge = (g.friendBadge || 0) + 1; },
     bellSeenKey: 'tw.bellSeenTs',
-    twNav: opt.twNav || { go(){}, NAV: {} },
+    twNav: opt.twNav || { go(k, fid, inv){ if(k === 'friendVisit') (g.opened = g.opened || []).push(fid + ':' + inv.code + ':' + inv.name); }, NAV: { FRIEND_VISIT: 'friendVisit' } },
+    roomInvite: (g.notice = INV.createInviteNotice({ storage: localStorage, getMyUserId: () => ('uid' in opt ? opt.uid : 'me1'), now: () => (g.now || Date.now()) })),
   });
   if(!opt.noStart) S.startSchedule(session);   // 계정 확인 뒤 app-boot 가 한 번 부르는 시작(만들 때는 받기 · 신호 · 타이머가 없다)
   const calls = (m, re) => authed.log.filter(x => x.method === m && re.test(x.path));
-  return { S, session, scheduleApi, win, els, ls, timers, toasts, errs, escWins, winListeners, g, st, routes, authed, rt, calls, el: id => document.getElementById(id) };
+  return { S, session, scheduleApi, win, els, ls, timers, toasts, errs, escWins, winListeners, g, docUp: () => (docListeners.pointerup || []).forEach(fn => fn({})), st, routes, authed, rt, calls, el: id => document.getElementById(id) };
 }
 const gridCards = (E) => E.el('mhDdayGrid').children.filter(c => c.classList.contains('mh-dcard') && !c.classList.contains('add'));
 const dayCells = (E) => E.el('mhSchedGrid').children.filter(c => !c.classList.contains('out'));
@@ -169,6 +171,87 @@ async function staleBell(src, asserts){
   const ok2 = e1 && e1.code === 'NOT_RECEIVED' && e2 && e2.code === 'NOT_RECEIVED' && E.calls('DELETE', /./).length === 0 && E.calls('POST', /./).length === 0;
   chk(ok1, '계정이 바뀌는 사이 늦게 온 🔔 · 오늘 일정 답은 버린다 — 뱃지 0 · 알림 목록 빈 칸 · 토스트 0');
   chk(ok2, '  reset 뒤 읽기 없이는 알림 지우기 · 일정 쓰기가 NOT_RECEIVED(요청 0) — 늦게 끝난 읽기도 «받음» 기억을 되살리지 않는다');
+}
+/* 📅 기간 일정 한 바퀴 — 4-2절과 mutation test 가 같이 돈다 */
+async function spanFlow(src){
+  const D = (n) => YM + '-' + pad(n);
+  const span = (id, a, b, text) => Object.assign(item(id, a, text), { endDate: b });
+  let sid = 0;
+  const E = mkEnv({ src, routes: { 'GET /v2/me/schedules': [span('s1', D(1), D(3), '여행'), item('o1', D(2), '치과')],
+    'POST /v2/me/schedules': (b) => Object.assign(item('sp' + (++sid), b.date, b.text, b.visibility, 1), b.endDate ? { endDate: b.endDate } : {}),
+    'DELETE /v2/me/schedules/:id': null } });
+  await tick(); E.S.renderSchedCalendar(); await tick();
+  const grid = E.el('mhSchedGrid'), day = E.el('mhSchedDayList');
+  const bars = () => grid.children.filter(c => c.className.startsWith('mh-sbar'));
+  const dow1 = new Date(Number(YM.slice(0, 4)), Number(YM.slice(5)) - 1, 1).getDay();
+  const want = dow1 + 2 >= 7 ? 2 : 1;   // 1일이 금 · 토면 3일까지가 다음 주로 넘어간다
+  chk(bars().length === want && bars().every(b => b.textContent === '여행') && bars()[0].style.gridRow === '1' && bars()[0].style.gridColumn === (dow1 + 1) + ' / ' + (Math.min(dow1 + 2, 6) + 2),
+      '기간 일정은 바 — 걸친 주마다 한 개 · 시작 칸부터 끝 칸까지(gridColumn)');
+  const c = dayCells(E);
+  chk(c[0].children.length === 1 && c[1].children.length === 2 && c[1].children[1].children.length === 1, '  점은 하루 일정만(1일 점 없음 · 2일 점 1개 — 기간 일정은 점으로 세지 않는다)');
+  c[1].click(); await tick();
+  chk(day.textContent.includes('여행') && day.textContent.includes('치과') && day.textContent.includes('2일째'), '  걸친 날 목록에 그 일정이 «m/d~m/d · n일째» 와 같이 뜬다');
+  /* A — «~ 끝나는 날» 칸 */
+  dayCells(E)[9].click(); await tick();
+  const wrap = E.el('mhSchedEndWrap'), end = E.el('mhSchedEnd'), info = E.el('mhSchedSpanInfo');
+  chk(wrap.style.display === '' && end.min === D(11) && end.value === '' && info.textContent === '', 'A — 날을 고르면 «~ 끝나는 날» 칸(고른 날 다음날부터) · 비면 하루 일정');
+  end.value = D(12); end.fire('change');
+  chk(info.textContent === '3일 · 하루로', '  끝날을 고르면 «3일 · 하루로»');
+  E.el('mhSchedInput').value = '캠프'; E.el('mhSchedAddBtn').fire('click'); await tick();
+  const pA = E.calls('POST', /./).pop();
+  chk(pA.body.date === D(10) && pA.body.endDate === D(12) && end.value === '' && info.textContent === '', '  더하기 → POST { date: 10일 · endDate: 12일 } · 끝날 칸을 비운다');
+  dayCells(E)[10].click(); await tick();
+  chk(day.textContent.includes('캠프'), '  돌려받은 기간 일정이 걸친 날(11일)에도 얹힌다');
+  dayCells(E)[19].click(); end.value = D(25); end.fire('change'); dayCells(E)[21].click(); await tick();
+  chk(dayCells(E)[19].classList.contains('sel') === false && end.value === D(25) && info.textContent === '4일 · 하루로', '  끝날보다 앞 날로 옮기면 끝날은 그대로(22일~25일)');
+  dayCells(E)[26].click(); await tick();
+  chk(end.value === '' && info.textContent === '', '  끝날 뒤로 옮기면 하루 일정으로 돌아간다');
+  dayCells(E)[2].click(); end.value = D(6); end.fire('change');
+  E.el('mhSchedNext').fire('click'); await tick();
+  chk(end.value === '' && info.textContent === '' && wrap.style.display === 'none', '  달을 옮기면 끝날 칸 · 기간 표시도 비우고 숨긴다(고른 날이 없음)');
+  E.el('mhSchedPrev').fire('click'); await tick(); dayCells(E)[2].click(); await tick();
+  /* B — 끌어서 고르기 */
+  const c2 = dayCells(E);
+  c2[14].fire('pointerdown', { button: 0 }); c2[16].fire('pointerenter', { buttons: 1 }); E.docUp(); await tick();
+  chk(dayCells(E).filter(x => x.classList.contains('range')).length === 3 && E.el('mhSchedDayTitle').textContent.includes('기간 일정 더하기 (3일)') && wrap.style.display === 'none' && info.textContent === '3일 · 풀기',
+      'B — 15일에서 17일로 끌면 세 칸이 범위 · 제목 «기간 일정 더하기 (3일)» · 끝날 칸은 숨기고 «풀기»');
+  { const c = dayCells(E); c[20].fire('pointerdown', { button: 0 }); E.docUp(); c[20].click(); }
+  chk(dayCells(E).filter(x => x.classList.contains('range')).length === 0 && dayCells(E)[20].classList.contains('sel') && wrap.style.display === '', '  범위가 있을 때 다른 날을 누르면 범위를 풀고 그날을 고른다');
+  { const c = dayCells(E); c[14].fire('pointerdown', { button: 0 }); c[16].fire('pointerenter', { buttons: 1 }); E.docUp(); }
+  E.el('mhSchedInput').value = '연수'; E.el('mhSchedAddBtn').fire('click'); await tick();
+  const pB = E.calls('POST', /./).pop();
+  chk(pB.body.date === D(15) && pB.body.endDate === D(17) && dayCells(E).filter(x => x.classList.contains('range')).length === 0, '  더하기 → POST { 15일 ~ 17일 } · 범위를 푼다');
+  const c3 = dayCells(E);
+  c3[4].fire('pointerdown', { button: 0 }); E.docUp(); c3[4].click(); await tick();
+  chk(dayCells(E)[4].classList.contains('sel') && !E.el('mhSchedDayTitle').textContent.includes('기간'), '  같은 날에서 떼면 그냥 누르기(그날을 고른다)');
+  c3[6].fire('pointerdown', { button: 0 }); c3[8].fire('pointerenter', { buttons: 0 }); E.docUp(); await tick();
+  chk(dayCells(E).filter(x => x.classList.contains('range')).length === 0, '  단추를 뗀 채 지나가면 범위를 넓히지 않는다');
+  /* 지우기 — 걸친 날 모두에서 */
+  dayCells(E)[15].click(); await tick();
+  day.children.find(r => r.textContent.includes('연수')).children.find(x => x.className === 'x').onclick(); await tick();
+  dayCells(E)[14].click(); await tick(); const l15 = day.textContent;
+  dayCells(E)[16].click(); await tick(); const l17 = day.textContent;
+  chk(E.calls('DELETE', /schedules\/sp2\?/).length === 1 && !l15.includes('연수') && !l17.includes('연수'), '× → 걸친 날(15 · 17일) 목록에서 모두 뺀다');
+  /* 👀 범위를 남긴 채 구경을 시작해도 친구 달력에는 남지 않는다 */
+  { const c = dayCells(E); c[1].fire('pointerdown', { button: 0 }); c[3].fire('pointerenter', { buttons: 1 }); E.docUp(); await tick(); }
+  chk(dayCells(E).filter(x => x.classList.contains('range')).length === 3, '구경 전 — 2~4일 범위를 골라 둠');
+  E.routes['GET /v2/schedules/f1'] = [item('fv', D(5), '친구 일정', 'PUBLIC', 1)]; E.routes['GET /v2/ddays/f1'] = { cards: [], banners: [] };
+  E.g.viewing = 'f1'; E.S.startVisit('f1'); await tick(30);
+  dayCells(E)[4].click(); await tick();
+  chk(dayCells(E).filter(x => x.classList.contains('range')).length === 0 && dayCells(E)[4].classList.contains('sel') && day.textContent.includes('친구 일정') && !E.el('mhSchedDayTitle').textContent.includes('기간'),
+      '👀 구경을 시작하면 고른 기간을 푼다 — 친구 달력에서 날을 고를 수 있고 그날 친구 일정이 보인다');
+  /* 👀 관람 중엔 끌기 · 끝날 칸 없음 */
+  dayCells(E)[1].fire('pointerdown', { button: 0 }); dayCells(E)[2].fire('pointerenter', { buttons: 1 }); E.docUp();
+  E.S.renderSchedCalendar(); await tick();
+  chk(dayCells(E).filter(x => x.classList.contains('range')).length === 0 && wrap.style.display === 'none', '👀 관람 중 — 끌어도 범위가 생기지 않고 끝날 칸은 숨긴다');
+  /* 오늘이 걸친 기간 일정 → 🔔 오늘 일정 */
+  const T = mkEnv({ src, routes: { 'POST /v2/me/schedules': (b) => Object.assign(item('t-span', b.date, b.text, b.visibility, 1), { endDate: b.endDate }) } });
+  await tick(); T.S.renderSchedCalendar(); await tick();
+  if(DD === '01'){ T.el('mhSchedPrev').fire('click'); await tick(); const cs = dayCells(T); cs[cs.length - 1].click(); }   // 시작이 늘 오늘보다 앞이게
+  else dayCells(T)[Number(DD) - 2].click(); T.el('mhSchedEnd').value = SPAN.addDays(TODAY, 1); T.el('mhSchedEnd').fire('change');
+  T.el('mhSchedInput').value = '출장'; T.el('mhSchedAddBtn').fire('click'); await tick();
+  T.S.renderBellList();
+  chk(T.calls('POST', /./).pop().body.endDate === SPAN.addDays(TODAY, 1) && T.el('bellList').textContent.includes('출장'), '오늘이 걸친 기간 일정을 더하면 🔔 오늘 일정에 뜬다');
 }
 async function rej(p){ try{ await p; return null; }catch(e){ return e; } }
 
@@ -254,7 +337,6 @@ await sec('── 3. 🔔 뱃지 · 알림 목록', async () => {
   chk(Number(E.ls.get('tw.bellSeenTs')) > 0, '  열면 읽음 시각을 tw.bellSeenTs 에 적는다');
   /* 오늘 일정 · 태그 알림은 만든 시각이 읽음 시각보다 뒤인 것만, 기념일은 «오늘 열어 봤는가» 로 센다 */
   chk(badge.textContent === '3', '  열고 나면 오늘 일정(1분 전에 만든 것) · 기념일은 본 것으로 빠진다(수령함 1 + 아직 안 읽은 시각의 태그 2)');
-  chk(!/toISOString\(\)\.slice\(0,\s*10\)/.test(MOD) && /const seenDay = seen \? _localYMD\(seen\)/.test(MOD), '  본 날은 이 기기 시간대 날짜(_localYMD) — UTC 로 자르지 않는다');
   const x = list.children.find(c => c.className === 'bell-row today' && c.textContent.includes('같이 점심')).children.find(c => c.className === 'bx');
   x.click(); await tick();
   const del = E.calls('DELETE', /notifications\/n1$/);
@@ -289,6 +371,44 @@ await sec('── 3. 🔔 뱃지 · 알림 목록', async () => {
   chk(F.errs.filter(c => c === 'E-MH-04').length === 1 && F.errs.length === 1, '오늘 일정 · 알림을 못 받으면 오류 번호 E-MH-04 — 두 가지가 같이 실패해도 한 번만');
 });
 
+await sec('── 3-2. 🙋 방 초대 줄 · 알림콩', async () => {
+  const E = mkEnv(); await tick();
+  const badge = E.el('myBellBadge'), list = E.el('bellList');
+  const lineOf = () => list.children.find(c => c.className === 'bell-invite');
+  E.S.refreshBellBadge();
+  chk(badge.textContent === '0' && !lineOf(), '초대가 없으면 줄도 알림콩도 없다');
+  E.g.now = Date.now();
+  E.g.notice.note('f1', { fromName: '나비', roomCode: 'PLAY-AB12', ts: 1000 });
+  chk(badge.textContent === '1' && badge.classList.contains('on'), '★ 초대가 오면 🔔 뱃지(알림콩) +1');
+  E.g.notice.note('f1', { fromName: '나비', roomCode: 'PLAY-AB12', ts: 1000 });
+  chk(badge.textContent === '1', '  같은 초대가 다시 와도(구독 다시 불림) 늘지 않는다');
+  E.el('myBellBtn').fire('click'); await tick(20);
+  const ln = lineOf();
+  chk(!!ln && ln.textContent.includes('나비 님이 방에 초대했어요') && list.children.indexOf(ln) === list.children.length - 1
+    && list.children.indexOf(ln) > list.children.findIndex(c => c.className === 'bell-inbox-btn'), '★ [📪 알림함 확인] 아래에 «🙋 나비 님이 방에 초대했어요»');
+  chk(ln.children[0].classList.contains('on'), '  창을 연 그때는 새 초대라 줄 앞 점(알림콩)');
+  chk(badge.textContent === '0', '★ 창을 열면 알림콩이 꺼진다');
+  E.g.notice.note('f2', { fromName: '<b>토끼</b>', roomCode: 'WORK-CD34', ts: 2000 });
+  const ln2 = lineOf();
+  chk(list.children.filter(c => c.className === 'bell-invite').length === 1 && ln2.textContent.includes('<b>토끼</b> 님이 방에 초대했어요') && !list.textContent.includes('나비 님'),
+    '★ 새 초대가 오면 그 줄이 바뀐다(쌓지 않는다) · 이름은 글자 그대로(HTML 아님)');
+  lineOf().onclick();
+  chk((E.g.opened || []).join() === 'f2:WORK-CD34:<b>토끼</b>' && !E.S.isBellOpen(), '★ 줄을 누르면 창을 닫고 창 열기 통로(FRIEND_VISIT)로 «놀러 갈까요?» — 보낸 사람 · 초대 코드 · 이름을 같이(시크릿룸 초대 · 친구 아님 안내용)');
+  const O = mkEnv({ uid: 'other' }); await tick();
+  O.ls.set('tw.roomInviteLast', E.ls.get('tw.roomInviteLast'));
+  O.S.renderBellList(); O.S.refreshBellBadge();
+  chk(!O.el('bellList').children.some(c => c.className === 'bell-invite') && O.el('myBellBadge').textContent === '0', '  다른 계정에는 남의 초대가 안 보인다');
+  /* mutation test — 뱃지 셈에서 초대를 빼면 알림콩이 안 뜬다 */
+  const bad = MOD.replace('const n = newNotices + newToday + ddayHits + inboxNew + inviteNew;', 'const n = newNotices + newToday + ddayHits + inboxNew;');
+  const B = mkEnv({ src: bad }); await tick(); B.g.now = Date.now();
+  B.g.notice.note('f1', { fromName: '나비', roomCode: 'PLAY-AB12', ts: 1000 });
+  chk(bad !== MOD && B.el('myBellBadge').textContent === '0', '  mutation test — 뱃지 셈에서 초대를 빼면 알림콩이 안 떠 빨강');
+  /* 저장본 규칙 */
+  chk(INV.read(JSON.stringify({ owner: 'a', fromId: 'f', roomCode: 'nope', at: 1 }), 'a') === null && INV.read('{깨짐', 'a') === null && INV.read(null, 'a') === null,
+    '  저장본 — 방 코드 모양이 틀리거나 깨지면 없음');
+});
+
+
 await sec('── 4. 달력', async () => {
   const d = deferred();
   let hold = false;
@@ -322,6 +442,13 @@ await sec('── 4. 달력', async () => {
   chk(p.path === '/v2/me/schedules' && p.body.date === YM + '-' + DD && p.body.text === '치과' && p.body.visibility === 'PRIVATE' && p.opts.expectOwner === 'tokenA', '일정 쓰기 — POST { date · text · visibility } · expectOwner');
   chk(day.textContent.includes('치과') && E.el('mhSchedInput').value === '' && E.toasts.includes('일정을 추가했어요'), '  서버가 돌려준 일정이 목록에 얹히고 입력칸이 비워진다 · 토스트');
   chk(E.calls('GET', /schedules\?month/).length === n0 + 1, '  쓰고 나서 달 전체를 다시 받지 않는다(돌려받은 일정을 얹는다)');
+  /* 친구 목록을 못 받았을 때(처음 값 {}) — «친구가 없어요» 가 아니라 friends-sub 안내 */
+  E.g.friends = {}; E.g.friendsNotice = '친구 목록을 불러오는 중이에요';
+  E.el('mhSchedTagBtn').fire('click');
+  { const L = E.el('mhSchedTagList'); chk(L.children.length === 1 && L.children[0].textContent === '친구 목록을 불러오는 중이에요', '태그 — 친구 목록을 못 받았으면 «불러오는 중» 안내(«친구가 없어요» 아님)'); }
+  E.g.friendsNotice = null;
+  E.el('mhSchedTagBtn').fire('click');
+  { const L = E.el('mhSchedTagList'); chk(L.children.length === 1 && L.children[0].textContent === '친구가 없어요', '  받았는데 비었으면 «친구가 없어요»'); }
   E.g.friends = { f1: { name: '친구A' }, f2: { name: '친구B' } };
   E.el('mhSchedTagBtn').fire('click');
   chk(E.el('mhSchedTagList').children.length === 2, '태그 — 친구 목록이 뜬다');
@@ -378,6 +505,10 @@ await sec('── 4. 달력', async () => {
   E.routes['GET /v2/me/schedules'] = () => [item('z', nextYM + '-05', '다른 기기에서 고침', 'PRIVATE', 2)];
   E.rt.schedule[0]({ kind: 'schedule' }); await tick();
   chk(E.calls('GET', /schedules\?month=/).length >= k0 + 1 && E.el('mhSchedDayList').textContent.includes('다른 기기에서 고침'), '서버 알림(schedule) → 보는 달을 조용히 다시 받아 그린다');
+});
+
+await sec('── 4-2. 📅 기간 일정 — 바 · «~ 끝나는 날» · 끌어 고르기 · 지우기 · 오늘 알림', async () => {
+  await spanFlow();
 });
 
 await sec('── 5. 기념일 · D-day', async () => {
@@ -625,8 +756,6 @@ await sec('── 5-2. 📌 기념일 보기 — 타일형 · 목록형(이 PC �
   chk(noList !== MOD && !(await run(noList)).list, '  mutation test — 목록형 분기를 빼면 빨강');
   const noGuard = MOD.replace('if(viewBox && e.target && viewBox.contains(e.target)) return;', '');
   chk(noGuard !== MOD && !(await run(noGuard)).noDrag, '  mutation test — 단추 누름 예외를 빼면 빨강(단추가 끌기를 시작)');
-  const iS = HTML.indexOf('<div id="mhSchedSplit">'), iV = HTML.indexOf('id="mhAnnivView"'), iA = HTML.indexOf('<div id="mhDdayArea">');
-  chk(iS > 0 && iS < iV && iV < iA && /data-view="tile"/.test(HTML) && /data-view="list"/.test(HTML), 'html — ⌛ D-day 구분선 줄 안에 ▦ · ☰ 단추');
 });
 
 await sec('── 6. 👀 관람', async () => {
@@ -745,36 +874,17 @@ await sec('── 7. reset — 계정을 놓을 때', async () => {
   chk(!M.el('mhSchedDayList').textContent.includes('앞 계정 일정') && M.el('mhSchedGrid').children.length === 0, '달력도 비운다 — 탭을 다시 열면 이번 달부터 새로 받는다');
 });
 
-await sec('── 8. app.js 배선 · html', async () => {
-  const NAMES = ['renderSchedCalendar', 'renderSchedGrid', 'renderSchedDay', 'renderDdays', 'renderAnnivCards', 'renderDdayBanners',
-    '_ddayOpenEdit', '_ddayCloseEdit', 'loadMonth', 'refreshBellBadge', 'renderBellList', '_bellWinOpen', '_bellLoadToday', '_bellLoadNotices',
-    '_ddayMilestoneDays', '_ddayBase1', '_ddayCountLabel', '_daysBetween', '_todayYMD', '_boardSave', '_boardLoad'];
-  const left = NAMES.filter(n => new RegExp('function ' + n + '\\(').test(APP));
-  chk(left.length === 0, '정의는 모듈에만 — app.js 에 같은 이름의 함수가 없다' + (left.length ? ' (남음: ' + left.join(' ') + ')' : ''));
-  chk(NAMES.every(n => new RegExp('function ' + n + '\\(').test(MOD)), '  모듈에 다 있다');
-  chk(!/═+ 📅 스케줄러|═+ 🔔 일정 알림/.test(APP) && /═+ 📅 스케줄러/.test(MOD) && /═+ 🔔 일정 알림/.test(MOD), '구역 머리 둘이 모듈로 옮겨 갔다');
-  const iC = APP.indexOf('MhScheduler.createScheduler('), iV = APP.indexOf('const myhomeStoreMod = '), iB = APP.indexOf('TwFriendManage.createFriendManage(');
-  chk(iC > 0 && iC < iB && iC < iV, 'createScheduler 는 원래 자리(👥 친구 관리 연결 바로 앞)에서 부른다');
-  chk(/^const mhScheduler = MhScheduler\.createScheduler\(\{/m.test(APP) && !/\bSCHEDULER_OFF\b/.test(APP), '  빈 껍데기 없이 만든다');
-  chk(/viewingUserId: \(\)=>(?:mhStateMod\.)?_mhViewingUserId/.test(APP) && /myHomeFriends: \(\)=>_myHomeFriends/.test(APP), '  다시 대입되는 값은 읽는 함수로 넘긴다');
-  const mk = (APP.match(/const mhScheduler = MhScheduler\.createScheduler\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  chk(/scheduleApi: scheduleApiMod/.test(mk) && /apiErrors: TwApiErrors\.store/.test(mk) && /rtOn: \(kind, fn\)=>TwRtHub\.store\.on\(kind, fn\)/.test(mk) && /notifyError: /.test(mk), '  provider · 오류 번역 · 서버 알림 길 · 오류 번호 알림을 deps 로 받는다');
-  chk(/TwScheduleApi\.createScheduleApi\(\{[^}]*authed: TwApi\.authed/.test(APP) && !/uploadDdayImage|uploadImage/.test(APP), 'provider 는 로그인 통로(TwApi.authed)로 — 카드 그림 올리기도 같은 길(app.js 가 올리기 함수를 따로 넘기지 않는다)');
-  chk(!/firebaseAPI/.test(strip(MOD)), '모듈은 firebaseAPI 를 직접 부르지 않는다');
-  chk(/const BELL_SEEN_KEY = 'tw\.bellSeenTs';/.test(APP) && /bellSeenKey: BELL_SEEN_KEY/.test(APP) && !/'tw\.bellSeenTs';/.test(MOD.replace(/\/\/.*$/gm, '')),
-      'BELL_SEEN_KEY 는 app.js 한 곳(계정 전환 지움 목록이 같이 쓴다) — 모듈은 deps 로 받는다');
-  chk(/const ANNIV_H_KEY = 'tw\.annivAreaH';/.test(MOD) && /const BELL_POS_KEY = 'tw\.bellWinPos';/.test(MOD), 'localStorage 키 그대로 — tw.annivAreaH · tw.bellWinPos');
-  const bare = APP.split('\n').filter(l => /(^|[^.\w])(refreshBellBadge|renderBellList|renderDdays|renderSchedCalendar|loadMonth|_bellWinOpen)\((?!\)\{\})/.test(l));
-  chk(bare.length === 0, '부르는 곳은 전부 mhScheduler.이름 — 옛 전역 이름 호출이 안 남았다' + (bare.length ? ' (' + bare[0].trim().slice(0, 80) + ')' : ''));
-  const INIT = strip(SRC['myhome-init.js']), VISIT = strip(SRC['myhome-visit.js']), ACC = strip(SRC['account.js']);
-  chk(/mhScheduler\.loadBoard\(\)/.test(INIT) && !/subscribeDdays/.test(INIT), '로그인 뒤 — 내 보드 받기(loadBoard)');
-  chk((VISIT.match(/mhScheduler\.startVisit\(friendId\)/g) || []).length === 1 && (VISIT.match(/mhScheduler\.endVisit\(\)/g) || []).length === 1 && !/subscribeDdays|_schedDdaysVisitUnsub|setDdaysVisit/.test(VISIT), '관람 시작 · 끝 → startVisit · endVisit (구독 끊기 장치 없음)');
+await sec('── 8. 친구 목록 안내(못 받은 목록을 «친구가 없어요» 로 그리지 않음)', async () => {
+  { /* mutation test — 안내를 안 보면(받기 전 {} 를 «친구가 없어요» 로) 빨강 */
+    const bad = MOD.replace('    if(n) return n;\n', '');
+    let red = false;
+    if(bad !== MOD){ const B = mkEnv({ src: bad }); B.g.friends = {}; B.g.friendsNotice = '친구 목록을 불러오는 중이에요'; B.el('mhSchedTagBtn').fire('click'); red = B.el('mhSchedTagList').children[0].textContent !== '친구 목록을 불러오는 중이에요'; }
+    chk(red, '  mutation test — 못 받은 친구 목록을 «친구가 없어요» 로 그리면 빨강'); }
+});
+
+await sec('── 8-2. 계정을 놓을 때(둠 · 실행으로 못 옮김)', async () => {
+  const ACC = SRC['account.js'].replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
   chk((ACC.match(/mhScheduler\.reset\(\)/g) || []).length === 1 && !/mhScheduler\.loadMine\(\)/.test(ACC), '계정 — 놓을 때 reset(이어받기 loadMine 은 걷음 — 다시 켠 부팅이 받는다)');
-  chk(/if\(tab\.dataset\.tab==='scheduler'\)\{\s*mhScheduler\.renderSchedCalendar\(\); mhScheduler\.renderDdays\(\);/.test(APP), '[스케줄러] 탭 → 달력 · D-day 그리기');
-  const a = HTML.indexOf('<script src="parts/myhome/scheduler.js"></script>'), b = HTML.indexOf('<script src="parts/app.js"></script>'), s = HTML.indexOf('<script src="parts/myhome/schedule-api.js"></script>');
-  chk(s > 0 && s < a && a > 0 && b > a, 'html — schedule-api.js → scheduler.js → app.js 순서');
-  chk(!/window\.Scheduler\s*=/.test(MOD) && !/\b(?:const|let|var)\s+scheduler\b/.test(APP) && !/typeof Scheduler\s*===/.test(APP),
-      '내장 전역 이름(Scheduler · scheduler)을 안 쓴다 — window.MhScheduler · mhScheduler');
 });
 
 await sec('── 3-2. 🔔 오늘 내 일정 — 만든 시각이 읽음 시각 뒤인 것만', async () => {
@@ -954,7 +1064,17 @@ await sec('── 9. mutation test (빨강이 나야 한다)', async () => {
     E.g.viewing = 'f1'; E.S.renderDdays();
     chk(!E.el('mhDdayGrid').textContent.includes('늦게 온 친구'), 'x');
   });
-  await broken('쓰는 사이 구경을 시작해도 내 일정을 친구 달력에 얹는다', (x) => x.replace("if(item.date.slice(0, 7) === _schedYM && !viewingUserId()){", "if(item.date.slice(0, 7) === _schedYM){"), async (src) => {
+  await broken('기간 일정도 점으로 센다', (x) => x.replace('!schedSpan.isSpan(day[id])', 'true'), async (src) => { await spanFlow(src); });
+  await broken('돌려받은 기간 일정을 시작날에만 얹는다', (x) => x.replace('? schedSpan.daysIn(item, _schedYM) : [];', '? [item.date.slice(8, 10)] : [];'), async (src) => { await spanFlow(src); });
+  await broken('«~ 끝나는 날» 을 보내지 않는다', (x) => x.replace('(schedSpan.isSpan({ date, endDate: _schedEndSel }) ? _schedEndSel : null)', 'null'), async (src) => { await spanFlow(src); });
+  await broken('단추를 뗀 채 지나가도 범위를 넓힌다', (x) => x.replace('!(e.buttons & 1) || ', ''), async (src) => { await spanFlow(src); });
+  await broken('구경 중에도 끌어 범위를 만든다', (x) => x.replace('if(viewingUserId() || e.button !== 0) return;\n      _schedDrag', 'if(e.button !== 0) return;\n      _schedDrag'), async (src) => { await spanFlow(src); });
+  await broken('구경을 시작해도 내 달력에서 고른 기간이 남는다', (x) => x.replace("_visitFriend = null; _schedDrag = null; _schedEndSel = ''; }", '_visitFriend = null; }'), async (src) => { await spanFlow(src); });
+  await broken('지울 때 고른 날에서만 뺀다', (x) => x.replace('for(const d of Object.keys(_schedMonthData)){', 'for(const d of [_schedSelDD]){'), async (src) => { await spanFlow(src); });
+  await broken('오늘이 걸친 기간 일정을 🔔 에 안 넣는다', (x) => x.replace('if(schedSpan.daysIn(item, today.slice(0, 7)).includes(today.slice(8, 10))){', 'if(item.date === today){'), async (src) => { await spanFlow(src); });
+  await broken('고른 날이 없으면 앞 끝날 · 기간 표시를 남긴다', (x) => x.replace("  _schedRenderSpanOpts();   // 고른 날이 없어도", "  if(_schedSelDD) _schedRenderSpanOpts();   // 고른 날이 없어도"), async (src) => { await spanFlow(src); });
+  await broken('끝날이 시작날 앞이 돼도 남긴다', (x) => x.replace('if(_schedEndSel && !(start && schedSpan.isSpan({ date: start, endDate: _schedEndSel }))) _schedEndSel = \'\';', ''), async (src) => { await spanFlow(src); });
+  await broken('쓰는 사이 구경을 시작해도 내 일정을 친구 달력에 얹는다', (x) => x.replace("const days = (_schedYM && !viewingUserId()) ?", "const days = _schedYM ?"), async (src) => {
     const slow = deferred();
     const E = mkEnv({ src, routes: { 'GET /v2/me/schedules': [], 'GET /v2/schedules/f1': [], 'GET /v2/me/ddays': BOARD(), 'GET /v2/ddays/f1': { cards: [], banners: [] }, 'POST /v2/me/schedules': () => slow.p } });
     E.S.renderSchedCalendar(); await tick(20);

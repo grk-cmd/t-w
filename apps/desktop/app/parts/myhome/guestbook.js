@@ -131,7 +131,7 @@ const errorText = deps.errorText;                         // 오류 번호 → �
     /* 피치·민트는 --acc-d 가 너무 옅어 흰 글씨가 안 읽힌다 — 한 단계 진하게 */
     'html[data-theme=bubble][data-accent=c4]{--gb-clap:#E39BB5;--gb-label:#C9708F;--gb-link:#C9708F;}'+
     'html[data-theme=bubble][data-accent=c5]{--gb-clap:#7CC4B0;--gb-label:#5FA894;--gb-link:#5FA894;}'+
-    'body{margin:0;overflow:hidden;background:var(--win-face-grad,none),var(--win-face,#c0c0c0);font-family:var(--win-font,Tahoma,"Malgun Gothic",sans-serif);height:100vh;box-sizing:border-box;'+
+    'body{margin:0;overflow:hidden;background:var(--win-face-grad,none),var(--win-face,#c0c0c0);font-family:var(--win-font,Tahoma,"Malgun Gothic","Apple SD Gothic Neo",sans-serif);height:100vh;box-sizing:border-box;'+
     'border:2px solid;border-color:var(--win-hi,#fff) var(--win-lo-2,#404040) var(--win-lo-2,#404040) var(--win-hi,#fff);border-radius:var(--win-radius,0px) var(--win-radius,0px) 0 0;color:var(--win-ink,#000);display:flex;flex-direction:column;}'+
     /* [2026-09-16 제보 5 후속 · 시안 A] 플레이리스트 바(#myPlHead)와 같은 문법으로.
        ① margin 을 뺀다 — 2px 여백이 있으면 창 테두리와 바 사이에 흰 선이 보여 «붙어 있지 않은» 인상이 된다.
@@ -183,7 +183,7 @@ const errorText = deps.errorText;                         // 오류 번호 → �
     /* 🚪 외부인 안내 — 입력칸 자리에 대신 들어간다. 자리를 비우면 창 아래가 뭉텅 잘린 것처럼 보인다. */
     '#gbGuestNote{display:none;flex-shrink:0;font-size:10.5px;line-height:1.6;color:var(--win-ink-soft,#555);'+
     'text-align:center;padding:6px 4px;background:var(--gb-note,#eee);border:1px solid;border-color:var(--win-lo-2,#404040) var(--win-hi,#fff) var(--win-hi,#fff) var(--win-lo-2,#404040);border-radius:var(--win-radius-sm,0px);}'+
-    '#gbInput{flex:1;min-width:0;font-family:var(--win-font,Tahoma,"Malgun Gothic",sans-serif);font-size:11px;padding:4px 6px;'+
+    '#gbInput{flex:1;min-width:0;font-family:var(--win-font,Tahoma,"Malgun Gothic","Apple SD Gothic Neo",sans-serif);font-size:11px;padding:4px 6px;'+
     'border:1px solid;border-color:var(--win-lo-2,#404040) var(--win-hi,#fff) var(--win-hi,#fff) var(--win-lo-2,#404040);border-radius:var(--win-radius-sm,0px);}'+
     '#gbSubmit{font-size:11px;padding:4px 10px;cursor:pointer;color:var(--win-ink,#222);background:var(--win-btn-grad,none),var(--win-face,#c0c0c0);'+
     'border:1px solid;border-color:var(--win-hi,#fff) var(--win-lo-2,#404040) var(--win-lo-2,#404040) var(--win-hi,#fff);border-radius:var(--win-radius-el,0px);}'+
@@ -195,7 +195,7 @@ const errorText = deps.errorText;                         // 오류 번호 → �
     '<div id="gbClapRow"><div id="gbClapTotal">TOTAL CLAP : 0</div>'+
     '<div id="gbClapRight"><span id="gbClapFwLbl">폭죽</span>'+
     '<input id="gbClapEmoji" type="text" placeholder="🎉" '+
-    'title="박수를 누르면 여기 넣은 것이 폭죽처럼 터져요 — 아무 이모지나 넣을 수 있고, 비우면 꺼져요&#10;(Windows 키 + . 로 이모지 창)">'+
+    'title="박수를 누르면 여기 넣은 것이 폭죽처럼 터져요. 아무 이모지나 넣을 수 있고, 비우면 꺼져요&#10;(Windows 키 + . 로 이모지 창)">'+
     '<span id="gbImgSet">이미지 등록</span></div></div>'+
     '<div id="gbListLabel">방명록</div><div id="gbList"></div>'+
     '<div id="gbMsg"></div>'+
@@ -285,7 +285,7 @@ const errorText = deps.errorText;                         // 오류 번호 → �
     const clapSrc = clap && TwSafeHtml.safeUrl(clap.img, 'image');   // 그 집 주인이 올린 웹박수 그림 — 허용된 그림 주소만
     if(clapSrc){ if(img){img.src=clapSrc; img.style.display='block';} if(hint) hint.style.display='none'; }
     else { if(img) img.style.display='none'; if(hint) hint.style.display='block'; }
-    const box=d.getElementById('gbClapBox'); if(box && clap) box.title='클릭하면 박수(TOTAL CLAP)가 1 올라가요 — 하루 '+clap.dailyMax+'번까지';   // 하루 몫은 서버 값
+    const box=d.getElementById('gbClapBox'); if(box && clap) box.title='클릭하면 박수(TOTAL CLAP)가 1 올라가요. 하루 '+clap.dailyMax+'번까지';   // 하루 몫은 서버 값
     const t=d.getElementById('gbClapTotal'); if(t) t.textContent='TOTAL CLAP : '+((clap&&clap.count)||0);
     /* 🎆 폭죽 이모지 동기화. ⚠️ 지금 그 칸에 타이핑 중이면 건드리지 않는다 — 서버 알림으로 다시 받은 값이
        방금 친 글자를 옛 값으로 덮어써서 "입력이 씹힌다"가 된다. */
@@ -308,15 +308,19 @@ const errorText = deps.errorText;                         // 오류 번호 → �
       listEl.appendChild(box);
       return;
     }
-    if(!v.entries.length){ listEl.innerHTML='<div class="gb-empty">아직 방명록이 없어요 — 첫 글을 남겨보세요!</div>'; return; }
+    if(!v.entries.length){ listEl.innerHTML='<div class="gb-empty">아직 방명록이 없어요. 첫 글을 남겨보세요!</div>'; return; }
     v.entries.forEach(en=>{   // 서버가 최신 글이 위로 준다
       const row=d.createElement('div'); row.className='gb-row';
       row.innerHTML='<div class="gb-head"><b>'+escHtml(TwPersonName.shown(en.name))+'</b><span class="gb-meta"><span>'+relTime(en.ts)+'</span></span></div>'
         +'<div class="gb-text">'+escHtml(en.text||'')+'</div>';
-      // ★ 내가 쓴 글(서버가 준 mine)만 삭제 링크 표시 — 글쓴이를 모르는 옛 글은 아무도 못 지운다
-      if(en.mine){
+      /* 🗑 삭제 링크 — 서버가 지울 수 있다고 한 글(canDelete — 내 글 · 내 방명록의 모든 글)에만. 판정은 서버가 한다.
+         남이 쓴 글은 첫 클릭에 «정말 삭제?» · 두 번째에 지운다(잘못 눌러 지우지 않게) */
+      if(en.canDelete){
         const del=d.createElement('span'); del.className='gb-del'; del.textContent='삭제';
+        if(!en.mine) del.title='내 방명록이라 남이 쓴 글도 지울 수 있어요';
+        let armed=en.mine;
         del.onclick=async ()=>{
+          if(!armed){ armed=true; del.textContent='정말 삭제?'; return; }
           const r=await feed.remove(en.id);
           if(!r.ok && r.reason==='failed') gbShow(failText(r));   // 오류 번호 알림은 feed 가 이미 띄웠다
         };
@@ -403,7 +407,7 @@ const errorText = deps.errorText;                         // 오류 번호 → �
     // 웹박수 — 클릭하면 TOTAL CLAP +1 (하루 몫 · 셈은 서버 — 남은 수는 서버가 준 todayLeft).
     //   이미지 등록/변경은 아래 "이미지 등록" 링크로 분리(파일 입력은 opener 쪽 hidden input 재사용).
     d.getElementById('gbClapBox').onclick=async (ev)=>{
-      if(feed.clapBusy()){ toast('박수를 보내는 중이에요 — 잠시만요 👏'); return; }   // 응답을 기다리는 동안은 또 보내지 않는다
+      if(feed.clapBusy()){ toast('박수를 보내는 중이에요. 잠시만요 👏'); return; }   // 응답을 기다리는 동안은 또 보내지 않는다
       /* 🎆 폭죽은 서버 응답 전에 터뜨린다 — 네트워크를 기다리면 손가락을 뗀 한참 뒤에 터져서
          내가 누른 것과 연결이 안 된다. 오늘 몫이 없다고 서버가 알려 준 홈에서는 터뜨리지 않는다. */
       const v0=feed.view();

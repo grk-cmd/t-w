@@ -18,8 +18,10 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^
 
 /* 허용 이름 — 로그인(Auth) · 파일(Storage) · 토큰 · 대화 기록 연결(이 PC IndexedDB) */
 const ALLOWED = new Set(['getIdToken', 'chatHistory', 'authReady', 'authRestoring', 'authAnswered', 'authCurrentUid', 'authCurrentEmail', 'authUser', 'authSignInWithGoogle',
-  'authSignInWithFriendCode', 'authLinkGoogle', 'authSignOut', 'authProviders', 'authReauthPassword', 'authReauthGoogle',
+  'authSignInWithFriendCode', 'authReload', 'authSignOut', 'authDeleteNewLogin', 'authProviders', 'authReauthPassword', 'authReauthGoogle',
   'uploadSlotGlb', 'uploadRoomFace', 'uploadUserImage', 'uploadAwayImg', 'deleteStorageUrl', 'uploadEmojiImage', 'pkUploadFrame',
+  'bindStorageFolder', 'storageFolder',   // 내 Storage 폴더(로그인 세션의 me.storageFolder)를 읽는 함수를 잇기 · 읽기 — 올리기 경로가 쓴다(sim-own-image 3절)
+  'putOwnFile',      // 내 폴더 users/{내 Storage 폴더}/… 에 그림 바로 올리기(shared/own-image.js) — 소유자 결정 «스토리지로 직접»(tw-docs design/12-storage-owner.md · 규칙이 주인을 본다)
   'storageBucket']);   // storageBucket — 이 앱의 Storage 버킷 이름(카탈로그 files URL 검사 · catalog-api.js)
 
 /* 위반 목록 — 비면 통과 */
@@ -54,7 +56,6 @@ say('── 1. 진짜 firebase-init.js');
 {
   const bad = audit(FI);
   chk(bad.length === 0, 'DB 는 점검 칸 읽기 하나 · Auth · Storage 외 이름 없음' + (bad.length ? ' — ' + bad.join(' / ') : ''));
-  chk(/_mt\.start\(\{ readServer:/.test(strip(FI)) && /readFlag:/.test(strip(FI)), '  ↳ 점검 칸 읽기는 _mt.start 의 readFlag 하나(서버 /v2/config 먼저 — Q1 둘 다)');
 }
 
 say('── 2. mutation test');

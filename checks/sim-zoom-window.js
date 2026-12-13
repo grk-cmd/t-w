@@ -1,7 +1,7 @@
 /* ═══ 📐 sim-zoom-window.js — 프로그램 크기(줌)를 바꾸면 런처·생성기·마이홈 창도 같이 커진다 (개정 80 신설) ═══════════
    [제보] «프로그램 크기를 키우면 마이홈 크기는 그대로고 화면만 커진다.» 설정 창 크기(MODE_SIZE)가 DIP 고정값이라
      렌더러 줌이 안쪽 내용만 키우고 창은 그대로였다(마이홈 760px × 120% = 912 DIP > 창 800).
-   ・1절: 크기를 정하는 네 자리가 _modeSize(MODE_SIZE × 줌)를 지난다 · 하한 20%
+   (1절 크기를 정하는 네 자리 글자 찾기는 #1221 에서 걷었다)
    ・2절: main.js 함수 원문(_clampZoom · _zoomStep · applyUiZoom · _modeSize · _cfgModeForZoom · _refitConfigForZoom ·
           _fitConfigRect · _configModeNow)을 가짜 창·화면 위에서 돌린다 — 줌 120% → 마이홈 창 960×696 · 다시 100% → 800×580 ·
           작업영역보다 커지면 줄인다 · 실행 화면(run)이면 창을 안 건드린다 · 줄어든 창도 같은 모드로 알아본다
@@ -15,14 +15,6 @@ let MAIN = null; for(const p of ['main.js', path.join(__dirname, 'main.js')]){ t
 if(!MAIN){ say('  ? 원본 못 찾음 — main.js'); process.exit(2); }
 const grab = (name) => { const i = MAIN.indexOf('function ' + name + '('); if(i < 0) return ''; let k = MAIN.indexOf('{', i), d = 0;
   for(; k < MAIN.length; k++){ if(MAIN[k] === '{') d++; else if(MAIN[k] === '}' && --d === 0) return MAIN.slice(i, k + 1); } return ''; };
-
-say('── 1. 크기를 정하는 자리');
-chk(/const UI_ZOOM_MIN = 0\.2, UI_ZOOM_MAX = 2\.0, UI_ZOOM_STEP = 0\.1;/.test(MAIN), '하한 20% · 상한 200% · 10% 단계');
-chk(/const initRect = _fitConfigRect\('launcher', _modeSize\('launcher'\)/.test(MAIN), '첫 창(createWindow)');
-chk(/const sz = _modeSize\(mode\);/.test(MAIN), 'setConfigMode');
-chk(/const rect = _fitConfigRect\(m, _modeSize\(m\), screen\.getDisplayMatching\(b\)/.test(MAIN), '표시 설정 변경(display-metrics-changed)');
-chk(/const mvc = _fitConfigRect\(curMode, _modeSize\(curMode\), target, null\);/.test(MAIN), '모니터 옮기기(moveToDisplay)');
-chk(!/_fitConfigRect\([^,()]+,\s*MODE_SIZE[.\[]/.test(MAIN), 'MODE_SIZE 를 줌 없이 크기로 바로 넘기는 자리가 없다(둘째 인자)');
 
 say('── 2. 실제로 돌려 본다');
 const names = ['_clampZoom', '_zoomStep', 'applyUiZoom', '_modeSize', '_cfgModeForZoom', '_refitConfigForZoom', '_fitConfigRect', '_configModeNow', '_sameRect', '_rememberPos', '_mhPadDip'];

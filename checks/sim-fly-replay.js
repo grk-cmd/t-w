@@ -18,6 +18,8 @@ const realST = require('timers').setTimeout;
 globalThis.setTimeout = (fn, ms) => realST(fn, ms || 0);
 globalThis.setInterval = () => 0;
 globalThis.clearInterval = () => {};
+/* 방 서버의 내 코드 — 앱은 deps 로 TwRoomRt.store.myCode 를 넘기지만 되살린 app.js 글에는 그 이름이 없다. 이 검사는 남이 때린 것만 보므로 «나 없음»(방 밖과 같은 null) */
+globalThis.myCode = () => null;
 
 const probe = `
 ;globalThis.__P = {
@@ -132,7 +134,7 @@ say('\n── 5. 스냅샷 순서 보장 (방 포트 room-rt.js)');
   const hub = { onMessage(t, fn){ (fns[t] = fns[t] || []).push(fn); }, onState(){}, request: async () => null,
     state: () => 'ready', isReady: () => true, userCode: () => 'u_me', send: (m) => { if(m && m.t === 'join') hub.lastJoinRid = m.rid; return true; } };
   const emit = (m) => (fns[m.t] || []).forEach((f) => f(m));
-  const rt = globalThis.TwRoomRt.createRoomRt({ hub, STATE: globalThis.TwRtHub.STATE, isDeviceOff: globalThis.TwRtHub.isDeviceOff });
+  const rt = globalThis.TwRoomRt.createRoomRt({ hub, STATE: globalThis.TwRtHub.STATE, isDeviceOff: globalThis.TwRtHub.isDeviceOff, noticeMs: globalThis.TwRtHub.RECONNECT_NOTICE_MS });
   const delivered = [];
   const pv = rt.makeProvider({ deserializeDef: (d) => new Promise((r) => realST(() => r(d), (d && d.v === 1) ? 40 : 1)) }, null);
   const jp = pv.join('WORK-TEST', { def:{}, name:'나', state:'idle' }, (fr) => { delivered.push(fr); });

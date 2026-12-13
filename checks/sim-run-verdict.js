@@ -35,7 +35,7 @@ function runner(src){
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, 'run.js'), src);
   for(const [n, b] of Object.entries(SIMS)) fs.writeFileSync(path.join(dir, n), b);
-  const r = spawnSync(process.execPath, [path.join(dir, 'run.js'), '--no-verify'], { cwd: root, encoding: 'utf8', timeout: 60000 });
+  const r = spawnSync(process.execPath, [path.join(dir, 'run.js')], { cwd: root, encoding: 'utf8', timeout: 60000 });
   fs.rmSync(root, { recursive: true, force: true });
   const mark = {};
   for(const l of (r.stdout || '').split('\n')){ const m = l.match(/^\s+([✓✗])\s+(sim-t-\S+)/); if(m) mark[m[2]] = m[1]; }

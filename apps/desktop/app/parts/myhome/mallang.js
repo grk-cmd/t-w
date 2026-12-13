@@ -11,11 +11,11 @@
      방문자는 그 집 주인이 등록한 이미지로 자기 화면에 소환(각자 로컬).
    · 모듈 모양: window.TwMallang = { createMallang(deps) } — app.js 가 마이홈 수령함 모듈보다 먼저 만들고,
      마이홈 창(myhome-ui) · 친구 홈 구경(myhome-visit) · 수령함(myhome-inbox)이 deps `mallangMod` 로 받아 부른다.
-     deps 5 — toast · getMyUserId · premiumOn(프리미엄 판정 — app.js _premiumOn) · mallangStore(칸 상태 주인 — mallang-store.js) · giftBox(선물 상태 주인 — gift-box.js).
+     deps 7 — toast · getMyUserId · premiumOn(프리미엄 판정 — app.js _premiumOn) · premiumBlocked(모르면 «확인 중») · mallangStore(칸 상태 주인 — mallang-store.js) · giftBox(선물 상태 주인 — gift-box.js) · mallangLayer(말랑이 보이기 — shared/device-toggle.js).
      🎁 받은 선물은 선물 상태 주인(gift-box.js)이 서버에서 받아 오고 «내 선물 중 무엇이 화면에 나와야 하나» 도 정한다(onScreen) — 이 파일은 그 목록을 그리고(syncGifts) 🎁 배지를 맡는다. 선물 id 를 따로 들지 않는다.
      화면 자리(MAX_LIVE 동시 상한)는 이 파일의 사실이라 attachScreen 으로 선물함에 알린다. 남의 집에 나온 선물(방문자)은 이 파일이 한 번 그린다.
-     🎁 보내기 창도 서버 경로다(giftBox.send · fetchSentToday — 창 상태는 이 파일 안). 보낸 사람 · 이름은 서버가 토큰에서 정한다.
-   검사: checks/sim-mallang-module.js · sim-mallang-store.js · sim-gift-box.js
+     🎁 보내기 창도 서버 경로다(giftBox.send · fetchSentToday · fetchSent — 창 상태는 이 파일 안). 보낸 사람 · 이름은 서버가 토큰에서 정한다.
+   검사: checks/sim-mallang-module.js · sim-mallang-store.js · sim-gift-box.js · sim-mallang-dt.js(주사율과 상관없는 빠르기)
    ═══════════════════════════════════════════════════════════════════════ */
 (function(){
   'use strict';
@@ -24,8 +24,10 @@ function createMallang(deps){
   const toast = deps.toast;
   const getMyUserId = deps.getMyUserId;
   const premiumOn = deps.premiumOn;   // 👑 프리미엄 판정(app.js _premiumOn) — 전역 window._premiumOn 을 읽지 않는다
+  const premiumBlocked = deps.premiumBlocked;   // 프리미엄이 아니라 못 열 때 — 모르면 «라이선스 확인 중» · 아니면 넘긴 잠금(account-state.js)
   const mallangStore = deps.mallangStore;   // 🧸 칸 상태 주인(mallang-store.js) — mine() · view() · add · toggle · remove · pullMine · openView
   const giftBox = deps.giftBox;   // 🎁 선물 상태 주인(gift-box.js) — onScreen() · enterHome · leaveHome · attachScreen · hide · onChange · fetchVisible
+  const mallangLayer = deps.mallangLayer;   // 🧸 말랑이 보이기(shared/device-toggle.js · 이 PC 설정) — 설정 › 디스플레이 «마이홈 말랑이» 와 제목줄 숨기기 버튼이 같은 값
   const LOAD = mallangStore.LOAD;
 
   const MAX_IMGS = mallangStore.SLOTS;   // 등록 칸 수 — 서버 상한 하나(TwGiftApi.LIMITS.SLOTS)
@@ -46,7 +48,7 @@ function createMallang(deps){
   function liveFull(){ return liveCount() >= MAX_LIVE; }
   const IMG_W = 80;          // 표시 가로폭(px), 세로는 정비율
   const SAVE_W = IMG_W * 2;  // 저장 해상도는 표시의 2배 — 고해상도 화면에서도 또렷하게 (표시 크기는 그대로 80px)
-  const WALK = 0.5;          // 걷기 속도(px/frame)
+  const WALK = 0.5;          // 걷기 속도(px/frame) — 아래 프레임 단위 값은 모두 60fps 한 칸 기준(STEP_MS)
   const GRAV = 0.6;          // 중력 가속도
   const REST_CHANCE = 0.004; // 매 프레임 쉬기 시작 확률
   const REST_MIN = 60, REST_MAX = 180;   // 쉬는 시간(프레임)
@@ -56,30 +58,32 @@ function createMallang(deps){
   let built = false;
   let visiting = false;      // 남의 마이홈 관람 중인가
 
-  /* 잠깐 숨기기 — 마이홈 제목줄 버튼(#mhMallangHideBtn). 말랑이가 가득해 마이홈이 안 보일 때 판(#mlLayer)만 가린다.
-     내 화면에서만 · 저장 없음 — 집을 옮기거나 마이홈을 닫으면(clearAll) 다시 보인다. 숨긴 동안은 움직임도 멈춘다(그릴 필요가 없다).
-     버튼은 말랑이가 한 마리라도 있을 때만 보인다 — live 를 바꾼 자리는 모두 syncHideBtn() 을 부른다. */
+  /* 숨기기 — 마이홈 제목줄 버튼(#mhMallangHideBtn) · 설정 › 디스플레이 «마이홈 말랑이». 판(#mlLayer)만 가린다.
+     값의 주인은 mallangLayer(이 PC 에 저장) — 다시 누를 때까지 집을 옮기거나 마이홈 · 앱을 다시 열어도 숨긴 채다(B-1130-2).
+     hidden 은 그 값의 사본이고 바꾸는 곳은 아래 onChange 하나다. 숨긴 동안은 움직임도 멈춘다(그릴 필요가 없다).
+     버튼은 말랑이가 있거나 숨겨 둔 동안 보인다 — live 를 바꾼 자리는 모두 syncHideBtn() 을 부른다. */
   const HIDE_BTN_ID = 'mhMallangHideBtn';
   const HIDE_LABEL = { off: '말랑이 숨기기', on: '말랑이 보이기' };
-  let hidden = false;
+  let hidden = !mallangLayer.on();
   function syncHideBtn(){
     const layer = document.getElementById('mlLayer');
     if(layer) layer.classList.toggle('ml-hidden', hidden);
     const b = document.getElementById(HIDE_BTN_ID); if(!b) return;
     b.style.display = (hidden || liveCount() > 0) ? 'inline' : 'none';
     b.textContent = hidden ? HIDE_LABEL.on : HIDE_LABEL.off;
-    b.title = hidden ? '숨긴 말랑이를 다시 보여요' : '떠다니는 말랑이를 잠깐 가려요(이 화면에서만)';
+    b.title = hidden ? '숨긴 말랑이를 다시 보여요' : '떠다니는 말랑이를 가려요. 다시 누를 때까지 숨겨요(설정 › 디스플레이 «마이홈 말랑이» 와 같아요)';
   }
-  function setHidden(on){
-    hidden = !!on;
+  function setHidden(on){ mallangLayer.set(!on); }   // 저장 · 알림은 mallangLayer — 화면은 아래 onChange 가 맞춘다
+  mallangLayer.onChange((on)=>{
+    hidden = !on;
     if(!hidden && live.length && !rafId) rafId = requestAnimationFrame(tick);
     syncHideBtn();
-  }
+  });
 
   function homeWin(){ return document.getElementById('myHomeWin'); }
   function roomBox(){ return document.getElementById('mhRoomPreview'); }   // 청록 바탕화면 박스
-  function myId(){ try{ return getMyUserId(); }catch(_){ return null; } }
-  function hasLicense(){ try{ return !!premiumOn(); }catch(_){ return false; } }
+  function myId(){ return getMyUserId(); }
+  function hasLicense(){ return !!premiumOn(); }   // deps 로 받은 읽는 함수 — 던짐을 «아님» 으로 삼키지 않는다(모름은 premiumBlocked)
   function esc(s){ return TwSafeHtml.text(s); }   // 마크업 글자 안에 넣을 값 — 공용(shared/safe-html.js)
 
   /* ── 폴더 + 레이어 DOM 주입 ── */
@@ -160,7 +164,7 @@ function createMallang(deps){
         will-change:transform;touch-action:none;}
       #mlLayer .ml-guy img{width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none;}
       #mlLayer .ml-guy .ml-msg{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:6px;
-        max-width:150px;width:max-content;background:#fff;color:#222;font-family:Tahoma,'맑은 고딕',sans-serif;font-size:11px;
+        max-width:150px;width:max-content;background:#fff;color:#222;font-family:var(--tw-font-legacy);font-size:11px;
         line-height:1.45;padding:5px 8px;border:1px solid #555;border-radius:7px;box-shadow:1px 1px 0 rgba(0,0,0,.25);
         white-space:pre-wrap;word-break:break-word;text-align:center;pointer-events:none;opacity:0;transition:opacity .15s;}
       #mlLayer .ml-guy .ml-msg.on{opacity:1;}
@@ -286,7 +290,7 @@ function createMallang(deps){
       }).catch(()=>{ toast('이미지를 불러오지 못했어요'); });
       return;
     }
-    if(!inp){ toast('이미지를 불러올 수 없어요 — 앱을 재시작해 주세요'); return; }
+    if(!inp){ toast('이미지를 불러올 수 없어요. 앱을 재시작해 주세요'); return; }
     inp.onchange = async ()=>{
       const file = inp.files && inp.files[0]; inp.value=''; if(!file) return;
       _registerImage(file);
@@ -686,12 +690,36 @@ function createMallang(deps){
     syncHideBtn();
   }
 
+  /* ⏱ 움직임은 60fps 한 프레임(STEP_MS)을 한 칸으로 계산한다 — WALK · GRAV · 쉬는 프레임 · 매 프레임 확률이 모두 그 기준이라,
+     rAF 한 번을 한 칸으로 쓰면 144Hz 모니터에서 2.4배 빨라진다(B-1211-1). 지난 시간만큼 칸을 돈다 — 60Hz 면 프레임마다 한 칸.
+     STEP_SLACK_MS: rAF 간격이 16.7ms 앞뒤로 흔들려도 60Hz 에서 0칸 · 2칸이 번갈아 끊겨 보이지 않게 조금 일찍 한 칸을 센다.
+     처음이거나 PAUSE_MS 보다 오래 비었으면(숨김 · 말랑이가 없어 멈춤 · 창이 가려져 rAF 가 멈춤) 몰아서 따라잡지 않고 한 칸만 — 몰아 돌면 순간이동한다. */
+  const STEP_MS = 1000 / 60;
+  const STEP_SLACK_MS = 2;
+  const PAUSE_MS = 250;
+  let _clockT = null;   // 지난 rAF 시각 — 처음엔 null
+  let _clockAcc = 0;    // 아직 안 돈 시간(ms)
+  function stepsFor(now){
+    const dt = (_clockT == null) ? Infinity : now - _clockT;
+    _clockT = now;
+    if(!(dt >= 0) || dt > PAUSE_MS){ _clockAcc = 0; return 1; }
+    _clockAcc += dt;
+    let n = 0;
+    while(_clockAcc >= STEP_MS - STEP_SLACK_MS){ _clockAcc -= STEP_MS; n++; }
+    return n;
+  }
+
   /* ── 애니메이션 루프: 창 안에서 통통 튀기 ── */
-  function tick(){
+  function tick(now){
     const win = homeWin();
     if(!win || hidden){ rafId=null; return; }   // 숨긴 동안은 멈춘다 — 다시 보이면 setHidden 이 깨운다
-    const wrect = win.getBoundingClientRect();
+    const n = stepsFor(now);
+    for(let i=0;i<n;i++) step();
+    rafId = live.length ? requestAnimationFrame(tick) : null;
+  }
 
+  /* 60fps 한 프레임만큼 움직이기 */
+  function step(){
     live.forEach(inst=>{
       if(inst.dragging){ if(inst.climb){ inst.climb=null; setFacing(inst); } return; }
       const fl = floorFor(inst);
@@ -787,8 +815,6 @@ function createMallang(deps){
         }
       }
     }
-
-    rafId = live.length ? requestAnimationFrame(tick) : null;
   }
 
   /* ── 전부 제거 (마이홈 닫힘 등) ── */
@@ -800,7 +826,6 @@ function createMallang(deps){
     giftBox.leaveHome();   // 🎁 마이홈이 눈앞이 아니다 — 내 선물 목록이 빈다
     if(rafId){ cancelAnimationFrame(rafId); rafId=null; }
     const layer = document.getElementById('mlLayer'); if(layer) layer.innerHTML='';
-    hidden = false;   // 집을 옮기거나 닫으면 다시 보인다(«잠깐» 숨기기)
     syncHideBtn();
   }
 
@@ -911,24 +936,30 @@ function createMallang(deps){
 
   /* ── 🎁 선물 보내기 (친구 우클릭 → myhome-inbox.js 가 호출) ──
      한도(하루 보내기 · 받는 집 정원 · 메시지 길이)는 서버 값이다 — dailyMax · recipientCap 은 응답 숫자, 메시지 상한은 giftBox.MESSAGE_MAX.
-     창 상태 pop = { to, name, sent:{count,dailyMax}|null, theirs:{visibleCount,recipientCap}|null, busy } — 창 안에서만 산다(열 때 받고 · 닫으면 버림). */
+     창 상태 pop = { to, name, sent:{count,dailyMax}|null, theirs:{visibleCount,recipientCap}|null, history:[보낸 말랑이]|null, again:Set(또 보내기로 한 그림), busy } — 창 안에서만 산다(열 때 받고 · 닫으면 버림).
+     🎁 이미 이 친구에게 보낸 그림(보낸 말랑이 기록의 recipientCode · 원본 그림이 같은 것)은 칸 구석에 «보냄» · 누르면 «또 보낼까요?» 를 묻는다(막지 않는다).
+       기록을 못 받으면(history null) 표시 없이 묻지 않고 보낸다 — 판정은 서버. */
   let giftPop = null;
   const MSG_MAX = giftBox.MESSAGE_MAX;
-  /* 열기 — 내 칸 · 오늘 보낸 수 · 상대 집 선물 수를 나란히 받는다(서로 다른 자원). 내 칸을 못 받으면 E-GIFT-07 · 창을 열지 않는다.
-     남은 수 · 상대 수를 못 받으면 «확인하지 못했어요» 만 적고 막지 않는다(판정은 서버) */
+  /* 열기 — 내 칸 · 오늘 보낸 수 · 상대 집 선물 수 · 보낸 말랑이 기록을 나란히 받는다(서로 다른 자원). 내 칸을 못 받으면 E-GIFT-07 · 창을 열지 않는다.
+     남은 수 · 상대 수 · 기록을 못 받으면 막지 않는다(판정은 서버 — 남은 수 · 상대 수는 «확인하지 못했어요», 기록은 «보냄» 표시 없이) */
   async function openGift(friendId, friendName){
-    if(!hasLicense()){ toast('👑 말랑이 선물은 라이선스 보유자 전용이에요'); return; }
+    if(!hasLicense()){ premiumBlocked(() => toast('👑 말랑이 선물은 라이선스 보유자 전용이에요')); return; }   // 라이선스를 모르면 «전용이에요» 가 아니다
     const seq = houseSeq;
-    const [ok, sent, theirs] = await Promise.all([
+    const [ok, sent, theirs, history] = await Promise.all([
       mallangStore.pullMine({ site: 'sendOpen' }),
       giftBox.fetchSentToday(),
       giftBox.fetchVisible(friendId),
+      giftBox.fetchSent(),
     ]);
     if(!ok || seq !== houseSeq) return;
     if(!mallangStore.mine().slots.length){ toast('먼저 내 말랑이를 등록하세요'); return; }   // 켜고 끔과 상관없이 등록된 것 전부 선물 가능
     buildGiftPopup(friendId, friendName, sent.ok ? { count: sent.count, dailyMax: sent.dailyMax } : null,
-      theirs.ok ? { visibleCount: theirs.visibleCount, recipientCap: theirs.recipientCap } : null);
+      theirs.ok ? { visibleCount: theirs.visibleCount, recipientCap: theirs.recipientCap } : null, history.ok ? history.items : null);
   }
+  /* 이 친구에게 이 그림을 보낸 가장 최근 기록 — 기록은 서버가 최신순으로 준다. 받는 사람이 탈퇴했으면 recipientCode 가 null 이라 맞지 않는다.
+     기록은 서버가 남긴 최근 30개 안에서만 본다 — 그보다 오래 전에 보낸 그림에는 «보냄» 이 없다 */
+  const sentBefore = (p, url) => (p.history ? p.history.find((s) => !!s.recipientCode && s.recipientCode === p.to && s.imageUrl === url) || null : null);
 
   const giftFull = (p) => !!(p.theirs && p.theirs.visibleCount >= p.theirs.recipientCap);
   const giftRemain = (p) => (p.sent ? Math.max(0, p.sent.dailyMax - p.sent.count) : null);
@@ -955,6 +986,7 @@ function createMallang(deps){
       const cell = document.createElement('div'); cell.className='ml-gcell';
       const gsrc = TwSafeHtml.safeUrl(item.imageUrl, 'image');
       if(gsrc){ const gim = TwImgRetry.retryOnError(document.createElement('img')); gim.src = gsrc; gim.alt = ''; cell.appendChild(gim); }
+      if(sentBefore(p, item.imageUrl)){ const mk = document.createElement('i'); mk.className = 'ml-sent'; mk.textContent = '보냄'; cell.appendChild(mk); }
       cell.addEventListener('click', ()=>sendGift(p, item));
       grid.appendChild(cell);
     });
@@ -964,6 +996,9 @@ function createMallang(deps){
     /* 흐리게 만든 것만으로는 부족하다 — 창을 열어둔 채 시간이 지나면 값이 낡는다. 보내기 직전에 한 번 더 본다(요청 없음) */
     const why = giftBlock(p);
     if(why){ toast(why); return; }
+    const before = sentBefore(p, item.imageUrl);
+    if(before && !p.again.has(item.imageUrl)){ askAgain(p, item, before); return; }
+    hideAgain();
     p.busy = true; renderGiftGrid(p);
     const inp = document.getElementById('mlGiftMsg');
     const r = await giftBox.send(p.to, { mallang: item, message: inp ? inp.value : '' });
@@ -974,6 +1009,20 @@ function createMallang(deps){
     if(r.kind === 'changed') mallangStore.pullMine();   // 누른 그림이 서버 칸에 없다(저장 전 새 칸 · 다른 기기에서 바꿈) — 칸을 다시 받으면 구독이 격자를 다시 그린다. 안내는 gift-box 가 E-GIFT-08 로 냈다
     renderGiftGrid(p);   // 격자를 다시 켠다
   }
+  /* 🎁 이미 보낸 그림 — 막지 않고 묻는다. [또 보내기] 를 누르면 이 창에서는 그 그림을 다시 묻지 않는다 */
+  function askAgain(p, item, before){
+    const box = document.getElementById('mlGiftAgain'); if(!box) return;
+    const d = new Date(before.sentAt), when = (d.getMonth()+1)+'-'+String(d.getDate()).padStart(2,'0');
+    box.innerHTML = '<b>이미 보낸 말랑이예요</b><br>'+esc(TwPersonName.shown(p.name))+' 님에게 '+esc(when)+' 에 보냈어요. 그래도 또 보낼까요?'+
+      '<div class="ml-again-btns"><button type="button" id="mlAgainNo">취소</button><button type="button" id="mlAgainGo"><b>또 보내기</b></button></div>';
+    box.style.display = 'block';
+    document.getElementById('mlAgainNo').addEventListener('click', hideAgain);
+    document.getElementById('mlAgainGo').addEventListener('click', ()=>{ if(giftPop !== p) return; p.again.add(item.imageUrl); sendGift(p, item); });
+  }
+  function hideAgain(){
+    const box = document.getElementById('mlGiftAgain'); if(!box) return;
+    box.style.display = 'none'; box.innerHTML = '';
+  }
   function closeGiftPopup(){
     giftPop = null;
     if(giftOff){ giftOff(); giftOff = null; }
@@ -981,16 +1030,17 @@ function createMallang(deps){
   }
   let giftOff = null;   // 칸 저장이 끝나면 격자를 다시 그리는 구독 해제
 
-  function buildGiftPopup(friendId, friendName, sent, theirs){
+  function buildGiftPopup(friendId, friendName, sent, theirs, history){
     const win = homeWin(); if(!win) return;
     closeGiftPopup();
-    const p = giftPop = { to: friendId, name: friendName, sent, theirs, busy: false };
+    const p = giftPop = { to: friendId, name: friendName, sent, theirs, history, again: new Set(), busy: false };
     const pop = document.createElement('div');
     pop.id = 'mlGift';
     pop.innerHTML =
       '<div class="ml-hd"><span>🎁 '+esc(TwPersonName.shown(friendName))+'에게 말랑이 선물</span><span class="x" id="mlGiftClose">×</span></div>'+
       '<div class="ml-bd">'+giftNote(p)+
       '<div id="mlGiftGrid"></div>'+
+      '<div class="ml-again" id="mlGiftAgain" style="display:none;"></div>'+
       '<div class="ml-msgrow"><label>함께 보낼 메시지 (선택)</label>'+
       '<input id="mlGiftMsg" type="text" maxlength="'+MSG_MAX+'" placeholder="비워두면 말풍선이 뜨지 않아요">'+
       '<div class="ml-msgcnt"><span id="mlGiftMsgCnt">0</span> / '+MSG_MAX+'</div></div>'+
@@ -1025,6 +1075,14 @@ function createMallang(deps){
         display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;}
       #mlGiftGrid .ml-gcell:hover{outline:2px solid #1084d0;}
       #mlGiftGrid .ml-gcell img{max-width:100%;max-height:100%;}
+      /* 🎁 이미 이 친구에게 보낸 그림 — 칸 구석 «보냄» · 누르면 아래 «또 보낼까요?» */
+      #mlGiftGrid .ml-gcell{position:relative;}
+      #mlGiftGrid .ml-sent{position:absolute;right:2px;bottom:2px;font-style:normal;font-size:9px;padding:0 3px;color:#7a2718;background:#fbe6de;border:1px solid #d9a99a;}
+      #mlGift .ml-again{margin-top:8px;font-size:10.5px;line-height:1.5;color:var(--ink);background:#fffbe8;padding:6px;
+        border:1px solid;border-color:var(--win-lo) var(--win-hi) var(--win-hi) var(--win-lo);}
+      #mlGift .ml-again-btns{display:flex;gap:6px;margin-top:6px;}
+      #mlGift .ml-again-btns button{flex:1;font-family:var(--tw-font-legacy);font-size:11px;padding:2px 0;cursor:pointer;background:var(--win-face);
+        border:2px solid;border-color:#fff #000 #000 #fff;}
       #mlGift .ml-msgrow{margin-top:9px;}
       #mlGift .ml-msgrow label{display:block;font-size:10.5px;color:#333;margin-bottom:3px;}
       #mlGift .ml-msgrow input{width:100%;box-sizing:border-box;font-family:var(--tw-font-legacy);font-size:11px;padding:3px 4px;

@@ -47,7 +47,7 @@ app.js 안에 남은 구역(남기는 이유는 `docs/APP_FSD_MAP.md` «남기�
 | `room-sync.js` | 방으로 보내는 def(직렬화 · 델타) · poke 신선도 · 자리비움 자동 퇴장 · 서버 모듈 감시견 | fb 12 |
 | `room-invite-ui.js` | 투게더룸 친구 초대 · 초대 받기 팝업 | fb 6 |
 | `friend-visit.js` | 친구 방에 놀러 가기(마이홈 친구 목록의 방 코드) | — |
-| `seat-pin.js` · `hidden-seats.js` | 내 자리 맨 오른쪽 고정 · 워킹룸 숨기기 | — |
+| `seat-pin.js` · `hidden-seats.js` | 내 자리 맨 오른쪽 · 왼쪽 고정 · 워킹룸 숨기기 | — |
 | `ride-bench.js` · `interaction-desk.js` | 올라타기(탑) · 벤치 · 상호작용 책상 · 춤 목록 · 재주 상수 | — |
 | `tricks.js` · `dice-games.js` · `roulette.js` · `floaters.js` | 깜짝쇼 · 때리기 · 주사위 · 하루 횟수 · 러시안룰렛 · 이모지 떠오르기 | fb 2 · 2 |
 | `overhead.js` · `away-pic.js` | 머리 위 말풍선 · 이름표 · 공지 배너 · 자리비움 그림 | fb 2 |
@@ -102,7 +102,7 @@ app.js 안에 남은 구역(남기는 이유는 `docs/APP_FSD_MAP.md` «남기�
 | `chars.js` · `slot-save.js` · `slot-sync.js` | 캐릭터 보관함(chars) · 슬롯 저장 · 기기 간 동기화 | fb 33 · 15 |
 | `char-code.js` · `code-crypto.js` · `asset-code.js` · `commission.js` | 복제 코드 · 암호화 · 에셋 코드 · 커미션 zip · 저장 책상 / 아이템 | — |
 | `face-heal.js` · `def-size.js` · `seat-slot.js` | 얼굴 자동 복구 · def 용량 상한 · 좌석 안 파츠 가두기 | — |
-| `gacha.js` | 파츠 가챠 · 보관함 · 뽑기 창 | fb 5 |
+| `gacha.js` · `gacha-album.js` | 파츠 가챠 · 도감(꾸미기 창 탭) · 뽑기 창 · 도감 규칙 | fb 5 |
 | `catalog-api.js` (classic) | 카탈로그(파츠 · 책상 · 아이템)를 로그인 뒤 서버 한 벌 `GET /v2/catalog`(ETag · realtime catalog · license 알림 · 서버 `locked` 그대로)에서 받아 앱 모양으로 펼침 · GLB 받기 | app.js 가 만든다 |
 
 ## 6. 🎨 `creator/` — 생성기 ✅ 옮김(폴더 12번)

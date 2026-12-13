@@ -333,8 +333,14 @@ const PRELOAD = ['human-ear.js', 'wd-ear.js'];
 /* mac-tooltip.js — 💬 맥 설명 말풍선. 싣기만 하면 맥에서 스스로 건다(smoke 무대는 맥이 아니라 안 건다). */
 PRELOAD.push('mac-tooltip.js');
 PRELOAD.push('safe-html.js');
+/* paging.js — 📄 쪽 나누기 규칙(window.TwPaging · 순수). gacha-album.js · wardrobe-paging.js 가 실릴 때 읽으므로 그 둘보다 먼저. */
+PRELOAD.push('paging.js');
+/* server-features.js — 서버가 아직 안 받는 0.14 기능 표(window.TwServerFeatures). app.js · 모듈이 입구를 닫을 때 읽는다. */
+PRELOAD.push('server-features.js');
 /* person-name.js — 🏷️ 사람 이름을 화면 글로(window.TwPersonName). 이름을 그리는 모듈 · app.js 가 부를 때 읽는다. */
 PRELOAD.push('person-name.js');
+/* fail-once.js — 🔁 자산마다 한 번 알리기(window.TwFailOnce · 순수). app.js 가 account-store 줄에서 E-CHAR-30 인스턴스를 만드므로 그보다 먼저. */
+PRELOAD.push('fail-once.js');
 /* account-store.js — 🗂️ 계정별 로컬 칸(window.TwAccountStore). app.js 가 getMyUserId 바로 뒤에서 만들므로 그보다 먼저. */
 PRELOAD.push('account-store.js');
 /* session.js — 🔐 로그인 세션 하나(window.TwSession). app.js 가 app-boot 에 넘기는 newSession 이 부를 때 읽는다 — app-boot.js 보다 먼저. */
@@ -347,8 +353,8 @@ PRELOAD.push('idle-gate.js');
 PRELOAD.push('skeleton-share.js');
 /* img-retry.js — 🖼 남의 그림 한 번 더 받을 주소(window.TwImgRetry). room-sync.js · animal.js · myhome-inbox.js · mallang.js 가 부를 때 읽는다. */
 PRELOAD.push('img-retry.js');
-PRELOAD.push('image-bytes.js', 'request-id.js');   // 🖼 data: 그림 → 바이트 판정 · 🔁 요청 번호 — schedule-api.js 가 app.js 에서 넘겨 받는다
-PRELOAD.push('schedule-api.js');   // 🌐 일정 · 디데이 서버 경로 provider — app.js 가 로그인 통로를 넘겨 만든다
+PRELOAD.push('image-bytes.js', 'own-image.js', 'request-id.js');   // 🖼 data: 그림 → 바이트 판정 · 🔁 요청 번호 — schedule-api.js 가 app.js 에서 넘겨 받는다
+PRELOAD.push('schedule-span.js', 'schedule-api.js');   // 📅 기간 일정 셈(schedule-api 가 읽음) · 🌐 일정 · 디데이 서버 경로 provider — app.js 가 로그인 통로를 넘겨 만든다
 /* scheduler.js — 📅 스케줄러 · 🔔 일정 알림(앱 FSD 1번). app.js 는 없어도 빈 껍데기로 돌지만, 그러면 모듈이 만들 때 하는 일
    (버튼 연결 · 알림 구독 · 자정 타이머)을 아무도 안 굴린다 — 여기서 같이 싣고 굴린다.
    ⚠️ 윗줄 모양은 sim-wd-ear.js 가 글자 그대로 본다 — 목록에 끼우지 말고 여기서 붙인다. */
@@ -366,13 +372,17 @@ PRELOAD.push('scheduler.js');
 /* chal-store.js · weekly-challenge.js — 👑 달성표 상태(서버 한 주 한 벌) · 화면(앱 FSD 2번). 같은 까닭 — 화면이 만들 때 하는 일(버튼 연결)을 같이 굴린다. 저장소가 먼저. */
 PRELOAD.push('chal-store.js');
 PRELOAD.push('weekly-challenge.js');
-/* pk-bgm.js — 🎵 스티커사진 창 BGM. purikura-ui.js 가 만들 때 부르므로 그보다 먼저. */
-PRELOAD.push('pk-bgm.js');
+/* bgm-hush.js — 🔇 듣던 유튜브 BGM 재우기 · 되살리기. purikura-ui.js 가 만들 때 부르므로 그보다 먼저. */
+PRELOAD.push('bgm-hush.js');
+/* win-bgm.js — 🎵 창 배경음악(스티커사진 · 크리스마스). purikura-ui.js 가 만들 때 부르므로 그보다 먼저. */
+PRELOAD.push('win-bgm.js');
 /* purikura-ui.js — 📷 스티커사진 창(앱 FSD 3번). 같은 까닭 — 만들 때 하는 일(_pkWire: 버튼 · 창 끌기 · ⎋ 사다리 등록)을 같이 굴린다. */
 PRELOAD.push('purikura-rt.js');   // 📷 스티커사진 세션 포트 — app.js _purikura() 가 처음 부를 때 만든다
 PRELOAD.push('purikura-ui.js');
 /* focus-api.js · focus-progress.js — ⏱ 포커스 서버 경로 provider · 진척(서버 값 · 못 올린 초). app.js 가 로그인 통로를 넘겨 만든다. */
 PRELOAD.push('focus-api.js');
+PRELOAD.push('api-health.js');   // 🩺 API 가 닿는가(TwApiHealth) — api-client.js 가 만든다
+PRELOAD.push('load-state.js');   // 📦 서버 값 받는 틀(TwLoadState) — app.js 가 focus-progress 에 넘긴다
 PRELOAD.push('focus-progress.js');
 /* guestbook-api.js · guestbook-feed.js — 📖 방명록 서버 경로와 받아 들고 있는 한 벌. app.js 가 만들 때 TwGuestbookApi · TwGuestbookFeed 를 부른다. */
 PRELOAD.push('guestbook-api.js');
@@ -387,13 +397,15 @@ PRELOAD.push('pomodoro.js');
 /* myhome-sticker-rules.js — 🔒 스티커 잠금 · 순서 규칙(순수 함수). 관리 창 · 편집 묶음이 만들 때 TwMyHomeStickerRules 를 받으므로 먼저. */
 PRELOAD.push('myhome-sticker-rules.js');
 PRELOAD.push('myhome-sticker.js');
-/* gacha.js — 🎰 파츠 가챠 코어 · 파츠 보관함(T) · 뽑기 창(앱 FSD 8번). 같은 까닭 — 만들 때 하는 일(보유분 · 보너스 읽기 · 부팅 동기화 4.2초 · 10분 tick · 창 버튼 · ESC · 바깥 클릭 연결)을 같이 굴린다. */
+/* gacha.js — 🎰 파츠 가챠 코어 · 도감(꾸미기 창 «도감» 탭) · 뽑기 창(앱 FSD 8번). 같은 까닭 — 만들 때 하는 일(뽑기 창 버튼 · ESC · 바깥 클릭 연결)을 같이 굴린다. */
 PRELOAD.push('gacha-api.js');   // 🎰 가챠 서버 경로 — app.js 가 만들 때 TwGachaApi 를 부른다
+PRELOAD.push('gacha-album.js');    // 📚 도감 규칙(순수) — gacha.js 가 만들 때 TwGachaAlbum 을 읽는다
 PRELOAD.push('gacha.js');
 /* myhome-edit.js — 🏠 마이홈 페이지 편집 묶음 · 👑 디자인 스튜디오 · 프리셋(앱 FSD 7-2). 같은 까닭 — 만들 때 하는 일(버튼 · 입력칸 연결 · window 고리 · BGM 창 구독)을 같이 굴린다. */
 PRELOAD.push('myhome-edit.js');
 /* room-invite-ui.js — 🙋 투게더룸 친구 초대 · 🚪 방 초대 받기 팝업(앱 FSD 10번). 같은 까닭 — 만들 때 하는 일(친구 고르기 창 버튼 · 끌기 · resize 연결 · 초대 수신 구독 또는 firebase-ready 기다림)을 같이 굴린다. */
 PRELOAD.push('room-invite-ui.js');
+PRELOAD.push('invite-notice.js');   // 🙋 마지막 방 초대 한 줄 — app.js 가 마이홈 스케줄러보다 먼저 만든다
 /* focus-log.js — 🕒 포커스 기록 팝업(앱 FSD 13번). 같은 까닭 — 만들 때 하는 일(버튼 · ESC 등록 · window._focusLogClamp · 매초 갱신 · 타이틀바 끌기 연결)을 같이 굴린다. */
 PRELOAD.push('focus-log.js');
 /* chat-window.js — 💬 대화창 배선(앱 FSD 14번). 같은 까닭 — 만들 때 하는 일(버튼 · 메뉴 · 끌기 · 크기 손잡이 · ESC · 입력 · 이모티콘 그리드 연결 · 저장값 반영 · 복사 · 탭 묶기)을 같이 굴린다. */
@@ -409,8 +421,11 @@ PRELOAD.push('run-cost-diag.js');
 /* myhome-inbox.js — 📩 수령함 · 💝 선물함 · 👥 마이홈 친구 목록(앱 FSD 15번). 같은 까닭 — 만들 때 하는 일(상태 초기값)과 app.js 가 원래 자리에서 부르는 createMyHomeInbox 를 같이 굴린다. */
 /* inbox-sections.js — 📩 우편함 칸 나누기 규칙(순수 함수). 수령함 모듈이 만들 때 TwInboxSections 를 받으므로 진짜가 먼저 있게. */
 PRELOAD.push('inbox-sections.js');
+/* mallang-sent.js — 🎁 보낸 말랑이 기록 규칙(순수) — myhome-inbox.js · mallang.js 가 부를 때 읽는다 */
+PRELOAD.push('mallang-sent.js');
 /* gift-save.js — 💾 선물 그림 저장. app.js 가 수령함 모듈을 만들 때 TwGiftSave.createGiftSave 를 부르므로 진짜가 먼저 있게. */
 PRELOAD.push('gift-save.js');
+PRELOAD.push('friend-groups.js');   // 👥 친구 목록 묶음 규칙(순수) — 수령함 모듈이 만들 때 TwFriendGroups 를 받는다
 PRELOAD.push('myhome-inbox.js');
 /* inbox-api.js · mail-feed.js · notice-api.js · notice-feed.js — 📩 우편 · 📢 공지 서버 경로와 받아 들고 있는 한 벌. app.js 가 만들 때 TwInboxApi · TwMailFeed · TwNoticeApi · TwNoticeFeed 를 부른다. */
 PRELOAD.push('inbox-api.js');
@@ -422,9 +437,14 @@ PRELOAD.push('help-site.js');
 PRELOAD.push('help-tab.js');
 /* bgm-diag.js — 🔍 플레이리스트 소리 진단 줄. app.js 가 TwBgmDiag.createBgmDiag 로 만든다. */
 PRELOAD.push('playlist-api.js');   // 🌐 플레이리스트 서버 경로 provider — app.js 가 로그인 통로(TwApi.authed)를 넘겨 만든다
+PRELOAD.push('xmas-rules.js');   // 🎄 크리스마스 규칙(날짜 한 벌 scheduleOf) — xmas-api 가 받는다
+PRELOAD.push('xmas-api.js');     // 🎄 크리스마스 서버 endpoint provider — app.js 가 로그인 통로(TwApi.authed)를 넘겨 만든다
 PRELOAD.push('bgm-diag.js');   // 🔍 소리 진단 줄 — app.js 가 만들 때 TwBgmDiag 를 부른다
 /* playlist.js — 🎵 상태칩 플레이리스트(앱 FSD 16번). 같은 까닭 — 만들 때 하는 일(🪟 창 위치 초기화 등록 · 저장값 읽기 · 버튼 · ESC · 끌기 연결 · 미니미 ·
    300ms 폴링 · BGM 신호 구독 · 음량 한 번 · window 고리)과 app.js 가 원래 자리에서 부르는 createPlaylist 를 같이 굴린다. */
+PRELOAD.push('playlist-like.js');      // 👍 반응 규칙 — app.js 가 TwPlaylistLike 를 값으로 넘긴다(스텁이면 화면 모양이 안 돈다)
+PRELOAD.push('playlist-like-api.js');  // 👍 반응 서버 provider — app.js 가 만든다
+PRELOAD.push('playlist-like-ui.js');   // 👍 반응 서랍 — app.js 가 플레이리스트보다 먼저 만든다(순서가 틀리면 TDZ 로 선다)
 PRELOAD.push('playlist.js');
 /* admin/admin-api.js — 🛠️ 앱 관리자 창의 서버 경로 provider. app.js 가 만들 때 TwAdminApi 를 부른다. */
 PRELOAD.push('admin-api.js');
@@ -453,6 +473,8 @@ PRELOAD.push('report-api.js', 'report.js', 'admin-report.js');
 PRELOAD.push('my-info.js');
 /* slot-codec.js · closet-api.js · closet.js — 🧬 옷장(서버 원본). 같은 까닭 — 만들 때 하는 일(없음)과 app.js 가 원래 자리에서 부르는 create 셋을 같이 굴린다. */
 PRELOAD.push('slot-codec.js', 'closet-api.js', 'closet.js');
+/* slot-thumb.js — 🖼️ 캐릭터 칸 섬네일 고르기 한 규칙(순수). 설정 패널 · 내 정보가 전역 이름으로 쓴다 */
+PRELOAD.push('slot-thumb.js');
 /* away-pic.js — 🫧 자리비움 그림(앱 FSD 22번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createAwayPic 를 같이 굴린다. */
 PRELOAD.push('away-pic.js');
 /* myhome-ui.js — 🏠 마이홈 창 버튼 연결(앱 FSD 22번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createMyHomeUi 를 같이 굴린다. */
@@ -468,9 +490,20 @@ PRELOAD.push('part-paint.js');
 /* focus-level.js — ⭐ 포커스 레벨 · 공유 · 태블릿(앱 FSD 26번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createFocusLevel 를 같이 굴린다. */
 PRELOAD.push('focus-level.js');
 /* chat-ui.js — 💬 채팅 — 날리기 · 읽음 · 탭 · 복사 · 이모티콘(앱 FSD 24번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createChatUi 를 같이 굴린다. */
+/* chat-notice.js — 📢 시크릿룸 공지. app.js 가 채팅 모듈보다 먼저 TwChatNotice.createChatNotice 로 만들므로 진짜가 먼저 있게. */
+PRELOAD.push('chat-notice-api.js');   // 📢 공지 서버 provider(app.js 가 TwChatNoticeApi 로 만든다)
+PRELOAD.push('chat-notice.js');
+PRELOAD.push('room-focus-api.js');   // 📊 #집중 서버 provider(app.js 가 TwRoomFocusApi 로 만든다)
+PRELOAD.push('chat-focus.js');   // 📊 시크릿룸 #집중 탭
 PRELOAD.push('chat-ui.js');
 /* nav.js — 🧭 창 열기 통로(모듈 순환 끊기 6). 같은 까닭 — 창 모듈이 만들 때 여는 함수를 걸고 부르는 쪽이 이름으로 부탁한다(빈 껍데기면 부탁이 아무 일도 안 한다). */
 PRELOAD.push('nav.js');
+/* device-toggle.js — 이 PC 의 켜고 끄는 화면 설정 하나. app.js 가 설정 창을 만들기 전에 createDeviceToggle 을 부른다. */
+PRELOAD.push('device-toggle.js');
+/* chip-side.js — 📍 캐릭터 메뉴 버튼 자리 규칙 · 고른 값. app.js 가 상태칩 · 설정 창을 만들기 전에 createChipSide 를 부른다. */
+PRELOAD.push('chip-side.js');
+/* popup-place.js — 😊 팔레트 자리 규칙(순수). app.js 가 상태칩을 만들 때 TwPopupPlace 를 넘긴다. */
+PRELOAD.push('popup-place.js');
 /* demoji-catalog.js — 😊 기본 이모티콘 목록(맨 아래 고정 표). chat-ui 를 만드는 줄이 TwDemojiCatalog 를 넘기므로 먼저 싣는다. */
 PRELOAD.push('demoji-catalog.js');
 /* account-state.js — 🪪 계정 핵심 상태(모듈 순환 끊기 5). 같은 까닭 — 초대 게이트 · 계정 · 내 정보 · 포커스 레벨이 만들 때 이 모듈의 알림 자리(onPremiumChanged)를 받는다. */
@@ -482,15 +515,21 @@ PRELOAD.push('login-diag.js');   // 🩺 켤 때 로그인 진단(window.TwLogin
 PRELOAD.push('auth-barrier.js');   // 🚧 로그인 복원 대기선(window.TwAuthBarrier) — firebase-init.js 가 만든다(html 에서 그보다 먼저)
 /* license-api.js · license-premium.js — 🔑 프리미엄 판정. app.js 가 계정 핵심 상태 · 초대 게이트 뒤에서 createLicensePremium 을 부르므로 그보다 먼저. */
 PRELOAD.push('license-api.js', 'license-premium.js', 'license-screen.js');
+/* google-confirm.js — 🔑 구글을 계정에 처음 붙이기 전에 묻기. app.js 가 초대 게이트 · 계정을 만들기 전에 createGoogleConfirm 으로 만든다. */
+PRELOAD.push('google-confirm.js');
 /* license-gate.js — 🎟️ 초대장 · 라이선스(앱 FSD 31번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createLicenseGate 를 같이 굴린다. */
 PRELOAD.push('license-gate.js');
 /* account.js — 🔑 계정(앱 FSD 23번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createAccount 를 같이 굴린다. */
 PRELOAD.push('account.js');
 /* wardrobe.js — 🎨 꾸미기 창(앱 FSD 29번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createWardrobe 를 같이 굴린다. */
+PRELOAD.push('wardrobe-place.js');   // 📐 꾸미기 · 미리보기 창 자리 규칙(순수) — wardrobe.js 가 TwWardrobePlace 를 읽는다
+PRELOAD.push('wardrobe-paging.js');   // 📄 꾸미기 창 파츠 칸 페이지 · 찾기 규칙(순수) — app.js 가 wardrobe.js 에 deps 로 넘긴다
 PRELOAD.push('wardrobe.js');
 /* settings-panel.js — ⚙ 설정 패널(앱 FSD 27번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createSettingsPanel 를 같이 굴린다. */
-/* panel-fit.js — 📐 아래 기준 창을 화면 안으로. settings-panel.js · status-chip.js 가 부른다. */
+/* panel-fit.js — 📐 창을 화면 안으로(아래 기준 · 왼쪽 위 기준). settings-panel.js · status-chip.js · 크리스마스 창(deps)이 부른다. */
 PRELOAD.push('panel-fit.js');
+/* os-drag.js — 🪟 런처 화면에서 창을 앱 창째 끌기. 크리스마스 창(deps)이 부른다. */
+PRELOAD.push('os-drag.js');
 PRELOAD.push('settings-panel.js');
 /* update-flow.js — 🔄 켤 때 업데이트 흐름. app.js 가 초대 게이트 앞에서 createUpdateFlow 를 만들고 desktop-run.js 가 whenStageDone 을 받으므로 먼저 싣는다. */
 PRELOAD.push('update-flow.js');
@@ -551,6 +590,10 @@ PRELOAD.push('chat-prefs.js');
 PRELOAD.push('rich-text.js');
 /* win-stack.js — 🪟 창 겹침 · ESC 스택(앱 FSD 42번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createWinStack 를 같이 굴린다. */
 PRELOAD.push('win-stack.js');
+/* stroke-pointer.js — 🖊 그림판 획 판정(window.TwStrokePointer). app.js 가 만들 때 deps 로 넘긴다. */
+PRELOAD.push('stroke-pointer.js');
+/* wd-desk-preview.js — 🪑 꾸미기 미리보기의 책상 몸(window.TwWdDeskPreview). app.js 가 꾸미기 창보다 먼저 만든다. */
+PRELOAD.push('wd-desk-preview.js');
 /* sfx.js — 🔊 효과음 공장(앱 FSD 42번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createSfx 를 같이 굴린다. */
 PRELOAD.push('sfx.js');
 /* face-heal.js — 얼굴 자동 복구(앱 FSD 43번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createFaceHeal 를 같이 굴린다. */
@@ -565,10 +608,16 @@ PRELOAD.push('ad-banner.js');
 PRELOAD.push('user-local.js');
 /* app-boot.js — 🚀 켜는 순서 한 곳. app.js 가 만드는 createAppBoot 를 같이 굴린다(차례 표와 starts 이름이 어긋나면 던진다). */
 PRELOAD.push('app-boot.js');
+/* open-on-show.js — 🪟 창이 보이면 그 창의 기능 시작 부탁(app.js 가 app-boot 뒤에 만든다). */
+PRELOAD.push('open-on-show.js');
 /* fn-keys.js — 함수키 단축키(앱 FSD 43번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createFnKeys 를 같이 굴린다. */
 PRELOAD.push('fn-keys.js');
 /* hidden-seats.js — 워킹룸 숨기기(앱 FSD 43번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createHiddenSeats 를 같이 굴린다. */
 PRELOAD.push('hidden-seats.js');
+/* font-choice.js · font-ui.js — 🔤 창 글꼴 규칙(순수) · 칸(app.js 가 테마 뒤에서 만든다) */
+PRELOAD.push('font-choice.js', 'font-ui.js');
+/* theme-custom.js — 👑 내 색 규칙(순수) — theme-ui · theme 가 만들 때 읽는다 */
+PRELOAD.push('theme-custom.js');
 /* theme-ui.js — 테마(앱 FSD 44번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createThemeUi 를 같이 굴린다. */
 PRELOAD.push('theme-ui.js');
 /* myhome-sticker-layout.js — 마이홈 스티커 배치(앱 FSD 44번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createMyHomeStickerLayout 를 같이 굴린다. */
@@ -666,6 +715,8 @@ PRELOAD.push('admin-thumbs.js');
 PRELOAD.push('mat-tone.js');
 /* seat-friend-req.js — 🙋 좌석 우클릭 친구 신청(C 구역 떼기 w4). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createSeatFriendReq 를 같이 굴린다. */
 PRELOAD.push('seat-friend-req.js');
+/* friend-req-btn.js — 🙋 남의 마이홈 [친구 신청](app.js 가 친구 홈 구경보다 먼저 만든다) */
+PRELOAD.push('friend-req-btn.js');
 /* glb-idb-cache.js — 💾 GLB 영구 캐시(IndexedDB)(구역 떼기 C · w2). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createGlbIdbCache 를 같이 굴린다. */
 PRELOAD.push('glb-idb-cache.js');
 /* catalog-glb.js — 🔗 카탈로그 GLB 해결(glbUrl → rec.glb)(구역 떼기 C · w2). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createCatalogGlb 를 같이 굴린다. */
@@ -820,6 +871,21 @@ PRELOAD.push('part-xf.js');
 PRELOAD.push('part-equip.js');
 /* run-boot.js — 🚀 켜는 차례 표. app.js 가 원래 자리에서 createRunBoot 로 만든다. */
 PRELOAD.push('run-boot.js');
+/* PRELOAD 는 손으로 적은 목록이라, html 에서 그 파일의 <script> 줄이 빠져도 여기서 따로 실어 초록이 된다.
+   진짜 앱은 html 이 싣지 않으면 app.js 첫 줄에서 «정의 안 됨» 으로 선다. 그래서 PRELOAD 의 파일마다
+   html 이 app.js 앞에서 classic 스크립트(module · defer · async 아님)로 싣는지 먼저 본다. */
+(function preloadInHtml(){
+  const htmlPath = ['desk-companion-prototype.html', path.join(path.dirname(FILE), 'desk-companion-prototype.html'), path.join('app', 'desk-companion-prototype.html')].find(x => fs.existsSync(x));
+  if (!htmlPath) { say('? 원본 못 찾음 — desk-companion-prototype.html'); process.exit(2); }
+  const html = fs.readFileSync(htmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  /* 태그 전체에서 본다 — type="module" · defer · async 가 src 뒤에 있어도 app.js 보다 늦게 돈다 */
+  const tags = [...html.matchAll(/<script\b([^>]*)>/g)].map(m => ({ attrs: m[1], src: (/\bsrc="([^"]+\.js)"/.exec(m[1]) || [])[1] }))
+    .filter(t => t.src).map(t => ({ mod: /type="module"/.test(t.attrs) || /(?:^|\s)(?:defer|async)(?=\s|=|$)/.test(t.attrs.replace(/\bsrc="[^"]*"/, '')), name: t.src.split('/').pop() }));
+  const iApp = tags.findIndex(t => t.name === 'app.js');
+  const before = new Set(tags.slice(0, iApp < 0 ? 0 : iApp).filter(t => !t.mod).map(t => t.name));
+  const missing = PRELOAD.filter(f => !before.has(path.basename(f)));
+  if (missing.length) failed = failed || { where: 'html', err: new Error('html 이 app.js 앞에서 싣지 않는 파일: ' + missing.join(' · ') + ' (smoke PRELOAD 에는 있다)') };
+})();
 for (const f of PRELOAD) {
   const p = [f, path.join(path.dirname(FILE), f), path.join(path.dirname(FILE), 'admin', f), path.join(path.dirname(FILE), 'parts', 'admin', f)].find(x => fs.existsSync(x));
   if (!p) { say('? 원본 못 찾음 — ' + f); process.exit(2); }

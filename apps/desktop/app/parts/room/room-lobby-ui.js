@@ -8,13 +8,13 @@
 
 const CHANNEL_LABEL = Object.freeze({ workingroom: '워킹룸', togetherroom: '투게더룸' });
 const TEXT = Object.freeze({
-  empty: '지금 공개된 방이 없어요 — 처음으로 방을 열어 보세요',
+  empty: '지금 공개된 방이 없어요. 처음으로 방을 열어 보세요',
   emptyOpen: '빈자리 있는 공개 방이 없어요',
-  missing: '방 목록이 아직 준비되지 않았어요 — 잠시 후 다시 불러와 주세요',
-  stale: '목록이 늦게 갱신되고 있어요 — 인원은 조금 다를 수 있어요',
-  noQuick: '지금 들어갈 수 있는 공개 방이 없어요 — 방을 만들어 보세요',
+  missing: '방 목록이 아직 준비되지 않았어요. 잠시 후 다시 불러와 주세요',
+  stale: '목록이 늦게 갱신되고 있어요. 인원은 조금 다를 수 있어요',
+  noQuick: '지금 들어갈 수 있는 공개 방이 없어요. 방을 만들어 보세요',
   togetherLocked: '투게더룸은 라이선스가 있어야 만들 수 있어요',
-  quickFailed: '방 목록을 못 불러왔어요 — 다시 불러온 뒤 눌러 주세요',
+  quickFailed: '방 목록을 못 불러왔어요. 다시 불러온 뒤 눌러 주세요',
 });
 
 /**
@@ -25,6 +25,8 @@ const TEXT = Object.freeze({
  *   twNav: typeof window.TwNav,
  *   maxPeople: () => number,
  *   isLicensed: () => boolean,
+ *   premiumBlocked: (locked?: () => void) => 'unknown'|'locked',
+ *   premiumKnown: () => boolean,
  *   isBlocked: (card: { music: boolean }) => boolean,
  *   joinRoom: (code: string) => Promise<void>,
  *   openCreate: (channel: string) => void,
@@ -41,6 +43,8 @@ const inRoom = deps.inRoom;   // 방 안이면 모달은 «연결된 방» 화�
 const twNav = deps.twNav;     // 방을 나와 로비가 다시 보이면 room-entry 가 NAV.ROOM_LOBBY 로 알린다(서로를 모르게)
 const maxPeople = deps.maxPeople;
 const isLicensed = deps.isLicensed;
+const premiumBlocked = deps.premiumBlocked;   // 프리미엄이 아니라 못 열 때 — 모르면 «라이선스 확인 중» · 아니면 넘긴 잠금(account-state.js)
+const premiumKnown = deps.premiumKnown;   // 읽는 함수 — 서버가 프리미엄을 확인해 줬나(아니면 «아님» 이 아니라 «모름»)
 const joinRoom = deps.joinRoom;
 const isBlocked = deps.isBlocked;   // 🎧 들어가지 못하는 방인가(listen-model.js isBlockedRoom) — 목록에서 뺀다
 const openCreate = deps.openCreate;
@@ -81,9 +85,9 @@ function cardEl(c){
   box.appendChild(el('span', 'lb-title' + (c.titleIsDefault ? ' dim' : ''), c.title));
   top.appendChild(box);
   mid.appendChild(top);
-  mid.appendChild(el('span', 'lb-host', c.host ? c.hostLabel + ' ' + c.host : c.hostLabel + ' —'));
+  mid.appendChild(el('span', 'lb-host', c.host ? c.hostLabel + ' ' + c.host : c.hostLabel + ' -'));
   body.appendChild(mid);
-  body.appendChild(el('span', 'lb-count', c.n + '/' + c.max));
+  body.appendChild(el('span', 'lb-count', c.max != null ? c.n + '/' + c.max : c.n + '명'));   // 정원을 모르면 인원만
   b.appendChild(body);
   if(!c.full) b.onclick = () => join(c.code);
   return b;
@@ -130,7 +134,7 @@ function paint(){
   $('lobbyPage').textContent = (pg.page + 1) + ' / ' + pg.pages;
   $('lobbyPrev').disabled = pg.page <= 0;
   $('lobbyNext').disabled = pg.page >= pg.pages - 1;
-  $('lobbyCreate').title = (st.channel === 'togetherroom' && !isLicensed()) ? TEXT.togetherLocked : '';
+  $('lobbyCreate').title = (st.channel === 'togetherroom' && !isLicensed() && premiumKnown()) ? TEXT.togetherLocked : '';
   st.cards = r.list;
   st.state = st.loading ? null : r.state;
   measureTitles();
@@ -163,7 +167,8 @@ async function paintSecret(){
   $('lobbySecretJoin').onclick = () => join(s.code);
   let g = null;
   try{ g = await provider.secretGuests(s.code); }catch(_){ g = null; }
-  if(my === st.secretSeq && g != null) $('lobbySecretCount').textContent = '손님 ' + g + '/' + Math.max(0, maxPeople() - 1);
+  const cap = maxPeople();
+  if(my === st.secretSeq && g != null) $('lobbySecretCount').textContent = '손님 ' + g + (cap != null ? '/' + Math.max(0, cap - 1) : '');   // 정원을 모르면 손님 수만
 }
 
 // 연달아 눌러도 한 번 — 막기는 room-entry joinRoom 한 곳(코드 칸 · 최근 방과 같은 깃발)
@@ -193,7 +198,7 @@ $('lobbyRefresh').onclick = () => refresh();
 $('lobbyPrev').onclick = () => { st.page--; paint(); };
 $('lobbyNext').onclick = () => { st.page++; paint(); };
 $('lobbyCreate').onclick = () => {
-  if(st.channel === 'togetherroom' && !isLicensed()){ toast(TEXT.togetherLocked); return; }
+  if(st.channel === 'togetherroom' && !isLicensed()){ premiumBlocked(() => toast(TEXT.togetherLocked)); return; }   // 라이선스를 모르면 «있어야 만들 수 있어요» 가 아니다
   openCreate(st.channel);
 };
 $('lobbyQuick').onclick = () => {

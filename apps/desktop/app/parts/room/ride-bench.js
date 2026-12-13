@@ -69,6 +69,8 @@ const charLiftWorld = deps.charLiftWorld;
 const diagNote = deps.diagNote;   // 진단 기록(tw-mouse-diag.log) 한 줄 — 설치본은 콘솔을 못 보니 제보 때 이 파일로 높이 값을 본다
 const getActiveInteractionDeskId = deps.getActiveInteractionDeskId;
 const isDeskUnlocked = deps.isDeskUnlocked;
+const unlockGate = deps.unlockGate;   // 🔓 책상 문 — 'ok' · 'low' · 'unknown'(내 레벨을 모름 · room/interaction-desk.js)
+const tellLevelUnknown = deps.tellLevelUnknown;   // 레벨을 몰라 못 열 때 안내(못 받았으면 [다시 시도])
 const levelText = deps.levelText;   // 카드 레벨 글자(room/interaction-desk.js)
 const lockedToast = deps.lockedToast;   // 잠긴 안내 글
 const isPartByRigOrName = deps.isPartByRigOrName;
@@ -128,7 +130,7 @@ function _checkCircusBalance(now){
       // 탑 참여자(바닥 포함) 중 sleep 인원 세기
       const all = members.concat([bottom]);
       let sleepers = 0;
-      all.forEach(m=>{ try{ if(seatState(m, now)==='sleep') sleepers++; }catch(_){} });
+      all.forEach(m=>{ if(seatState(m, now)==='sleep') sleepers++; });
       if(sleepers >= CIRCUS_PANIC_SLEEPERS){
         if(!bottom._circusPanicAt){
           bottom._circusPanicAt = now;                      // 흔들리기 시작
@@ -152,10 +154,10 @@ function _updateRideChains(now){
       try{ seat.group.updateMatrixWorld(true); }catch(_){}
     });
   }catch(_){}
-  let list;
-  try{ list = seats.filter(s=>s && s.ridingOn && !s.inPreview); }catch(_){ return; }
+  const list = seats.filter(s=>s && s.ridingOn && !s.inPreview);
   if(!list.length) return;
   list.sort((a,b)=>_rideDepth(a)-_rideDepth(b));
+  list.forEach(seat=>{ if(seat._rideRemeasurePending) _rideRemeasureIfSettled(seat, now); });
   list.forEach(seat=>{
     _positionRideSeat(seat, now);
     try{ seat.group.updateMatrixWorld(true); }catch(_){}
@@ -707,6 +709,23 @@ function _measureHostHeadTop(hostSeat, headNode){
     return (isFinite(h) && h > 0) ? h : null;
   }catch(_){ return null; }
 }
+/* 🌀 재도 되는 자세인가 — 날기 · 맞아 납작 · 흔들기 · 어지러움 · 쓰다듬기 · 춤 중에는 몸이 틀어져 머리 · 팔 높이가 낮게 잡힌다.
+   그 값이 남으면 다음 다시 재기(파츠 · 귀가 바뀔 때)까지 위 동물이 머리에 파묻힌 채로 있었다(런처를 다녀와야 풀림).
+   그래서 그 동안은 재지 않고(얹을 때는 재되) «다시 재야 함» 만 남겨 둘 다 가만해진 첫 프레임에 다시 잰다. 자세 판정은 seatState 한 곳. */
+const RIDE_UNSETTLED_STATES = ['shaking', 'dizzy', 'pet', 'dance'];
+function _rideSettled(s, now){
+  if(!s) return true;
+  if(s.fly || s.bonkStart || s.beingShaken || s.pinned) return false;
+  if(s.bodyWrap && s.bodyWrap.rotation && s.bodyWrap.rotation.x !== 0) return false;   // 춤(누워 떼쓰기 등)이 끝나도 몸이 몇 프레임 젖혀진 채 돌아온다 — 0 이 된 뒤에 잰다
+  return !RIDE_UNSETTLED_STATES.includes(seatState(s, now));
+}
+function _rideRemeasureIfSettled(seat, now){
+  const host = seat.ridingOn;
+  if(!host || !_rideSettled(seat, now) || !_rideSettled(host, now)) return;
+  seat._rideRemeasurePending = false;
+  _remeasureRideArm(seat);
+  _remeasureRideHeadTop(host);
+}
 /* 🐰 대상 머리 꼭대기를 **한 번 더** 재서 이미 올라타 있는 좌석들에 다시 심는다.
    [경위] 동물 귀는 별도 GLB 라 비동기로 붙는데, _measureHostHeadTop 은 mountRide 에서 **1회**만 돈다.
      귀가 붙기 전에 얹히면 귀 없는 높이가 캐시로 남아 위 캐릭터가 귀 사이에 파묻힌 채로 있고,
@@ -721,6 +740,7 @@ function _remeasureRideHeadTop(hostSeat){
   let riders = [];
   try{ riders = _rideRiders(hostSeat); }catch(_){ return; }
   if(!riders.length) return;   // 아무도 안 타고 있으면 잴 이유가 없다(다음 mountRide 가 잰다)
+  if(!_rideSettled(hostSeat, performance.now())){ riders.forEach(r=>{ r._rideRemeasurePending = true; }); return; }
   try{
     const headNode = (hostSeat.bones && hostSeat.bones.head) ? hostSeat.bones.head : hostSeat.headAnchor;
     const v = _measureHostHeadTop(hostSeat, headNode);
@@ -752,6 +772,7 @@ function _keepRidePartTop(rider, vp, key){
    실패하면(null) 옛 값을 둔다. */
 function _remeasureRideArm(seat){
   if(!seat || !seat.ridingOn || seat._circusOn) return;
+  if(!_rideSettled(seat, performance.now())){ seat._rideRemeasurePending = true; return; }
   const h = _measureAnimalArmH(seat);
   if(h == null){ diagNote('[올라타기] 팔 높이 다시 재기 실패 — 옛 값 그대로'); return; }
   seat._rideArmH = h;
@@ -782,7 +803,7 @@ function mountRide(animalSeat, hostSeat){
     return false;
   }
   if(animalSeat._animalBuilt === false){
-    if(!animalSeat.remote) toast('🐾 동물 모습을 준비하는 중이에요 — 잠시 뒤 다시 올려주세요');
+    if(!animalSeat.remote) toast('🐾 동물 모습을 준비하는 중이에요. 잠시 뒤 다시 올려주세요');
     return false;
   }
   /* ★ 대상에게 이미 누가 올라타 있으면 '그 위'로 올린다.
@@ -815,11 +836,9 @@ function mountRide(animalSeat, hostSeat){
      ★ _checkCircusBalance 의 청소만으로도 '해체됐던 탑'은 막히지만, 조는 사람이 있어
        **타이머가 실제로 흐르는 중에** 한 층을 더 올리는 경우는 여기서만 막을 수 있다.
      ★ 조는 사람이 그대로면 다음 프레임에 타이머가 다시 시작된다 — 유예를 주는 것뿐, 판정을 없애지 않는다. */
-  try{
-    const _b = _rideBottom(hostSeat);
-    if(_b) _b._circusPanicAt = 0;
-    seats.forEach(x=>{ if(x && _rideIsAbove(x, _b)) x._circusPanicAt = 0; });
-  }catch(_){}
+  const _b = _rideBottom(hostSeat);
+  if(_b) _b._circusPanicAt = 0;
+  seats.forEach(x=>{ if(x && _rideIsAbove(x, _b)) x._circusPanicAt = 0; });
   // 🎪 묘기 자세의 '방향'과 '딛는 발'을 매번 새로 뽑는다 — 안 지우면 좌석에 남아 다시 쌓아도 늘 같은 모습.
   //   (한 번 정해진 값은 올라타 있는 동안 고정되므로 매 프레임 튀지 않는다)
   animalSeat._circusYawDir = undefined;
@@ -841,6 +860,8 @@ function mountRide(animalSeat, hostSeat){
      고르는 것은 _positionRideSeat 이고, 여기서는 값만 남긴다. */
   animalSeat._rideHeadTopPart = (hostSeat._headTopPart != null) ? hostSeat._headTopPart : null;
   animalSeat._rideHeadTopPartKey = _rideTopPartKey(hostSeat);
+  { const _now = performance.now();   // 🌀 틀어진 자세로 잰 값이면 가만해진 뒤 다시 잰다(_rideSettled)
+    animalSeat._rideRemeasurePending = !(_rideSettled(animalSeat, _now) && _rideSettled(hostSeat, _now)); }
   // 🔍 진단 — "머리 위에 얹으면 뜬다"의 원인 항 특정용.
   //   ★ armH에는 반드시 _sizeMul(=RIDE_ARM_SIZE_FOLLOW 반영)을 곱한 값을 봐야 한다.
   //     앞서 이걸 빼고 찍는 바람에 실제보다 낮은 offY가 보고됐다.
@@ -870,7 +891,7 @@ function mountRide(animalSeat, hostSeat){
   //   친구의 상태 변화마다 내 presence 쓰기가 한 번씩 더 나간다(불필요한 서버 비용·왕복).
   if(!animalSeat.remote){
     if(!_rideQuietToast) toast('🐾 머리 위에 올라탔어요! (한 번 클릭하면 내려와요)');   // 🗼 탑이 내려앉으며 다시 태울 땐 조용히
-    try{ broadcastRide(); }catch(_){}
+    broadcastRide();
   }
   /* 🐾 이 좌석은 이제 자리 계산에서 빠진다(layoutSeats 의 placed 주석) — 남은 좌석이 그 자리를
      메우도록 즉시 다시 깐다. 안 부르면 올라간 뒤에도 빈자리가 그대로 남는다. */
@@ -935,7 +956,7 @@ function unmountRide(animalSeat){
   //   되돌린다(y·z는 아무도 복원하지 않음). 그래서 내려놓으면 공중에 뜬 채로 남아 있었음 — 여기서 직접 복원.
   try{ if(animalSeat.group){ animalSeat.group.position.y = 0; animalSeat.group.position.z = 0;
        animalSeat.group.quaternion.identity(); animalSeat.group.rotation.set(0,0,0); } }catch(_){}   // 머리 회전을 따라가며 바뀐 자세도 원복
-  if(!animalSeat.remote){ try{ broadcastRide(); }catch(_){} }   // 내 조작일 때만 전송(위 mountRide 주석 참고)
+  if(!animalSeat.remote){ broadcastRide(); }   // 내 조작일 때만 전송(위 mountRide 주석 참고)
   /* ⚠️ 내려오면 자리가 **즉시** 돌아와야 한다 — ridingOn 만 끊고 재배치를 안 하면
      내려온 캐릭터가 남의 자리에 겹쳐 선다(자리 계산에서 빠져 있던 좌석이니 다시 끼워 넣어야 한다). */
   try{ layoutSeats(); }catch(_){}
@@ -1004,10 +1025,12 @@ function equipInteractionDesk(deskId){
   const def = _deskDefById(deskId);
   const me = seats.find(s=>s.isMe);
   if(!def || !me) return false;
-  if(!isDeskUnlocked(def)){ toast(lockedToast(def.reqLevel, '달성 시 해금돼요')); return false; }
+  const gate = unlockGate(def);
+  if(gate === 'unknown'){ tellLevelUnknown(); return false; }   // 레벨을 모른다 — «Lv.N 필요» 가 아니다(B-1128-2)
+  if(gate !== 'ok'){ toast(lockedToast(def.reqLevel, '달성 시 해금돼요')); return false; }
   attachBenchToSeat(me, def.seats, def.id);
   setActiveInteractionDeskId(def.id);
-  try{ broadcastRide(); }catch(_){}
+  broadcastRide();
   toast('🪑 '+def.name+'(으)로 바꿨어요');
   return true;
 }
@@ -1018,7 +1041,7 @@ function unequipInteractionDesk(){
   me._benchOwnerSit = false; me._benchSit = false;   // 앉기 해제
   if(me.desk) me.desk.visible = true;   // 개인 책상 복귀
   setActiveInteractionDeskId(null);
-  try{ broadcastRide(); }catch(_){}
+  broadcastRide();
 }
 // 드래그로 놓은 rider가 앉을 가장 가까운 빈 슬롯을 찾는다.
 function findBenchSlot(riderSeat){
@@ -1054,7 +1077,7 @@ function mountBench(riderSeat, hostSeat, slotIndex){
   if(riderSeat.desk) riderSeat.desk.visible = false;   // 개인 책상 숨김(동물 올라타기와 동일 스펙)
   if(!riderSeat.remote){
     toast('🪑 벤치에 앉았어요! (다시 드래그하면 일어나요)');
-    try{ broadcastRide(); }catch(_){}
+    broadcastRide();
   }
   return true;
 }
@@ -1064,7 +1087,7 @@ function unmountBench(riderSeat){
   if(host.benchOccupants && host.benchOccupants[slot]===riderSeat) delete host.benchOccupants[slot];
   riderSeat.seatedOn = null; riderSeat.seatSlot = null; riderSeat._benchSit = false;
   if(riderSeat.desk) riderSeat.desk.visible = true;    // 개인 책상 복구
-  if(!riderSeat.remote){ try{ broadcastRide(); }catch(_){} }
+  if(!riderSeat.remote){ broadcastRide(); }
 }
 // 내 벤치 제거 — 앉아있던 사람들 자동 하차 + 개인 책상 복귀.
 function removeMyBench(){ unequipInteractionDesk(); }
@@ -1080,9 +1103,10 @@ function restoreInteractionDesk(){
     const id = getActiveInteractionDeskId();
     if(!id){ _ideskRestored = true; return; }
     const def = _deskDefById(id);
+    if(def && (def.reqLevel == null || unlockGate(def) === 'unknown')) return;   // 해금 표 · 내 레벨을 아직 모른다 — 저장값을 지우지 않고 다음 호출 때 다시 본다(B-1128-2)
     if(def && isDeskUnlocked(def)){
       attachBenchToSeat(me, def.seats, def.id);
-      try{ broadcastRide(); }catch(_){}
+      broadcastRide();
     } else {
       setActiveInteractionDeskId(null);   // 해금 아니면 저장값 정리
     }
@@ -1101,7 +1125,7 @@ function renderIdeskInventory(){
   const activeId = getActiveInteractionDeskId();
   grid.innerHTML = '';
   INTERACTION_DESKS().forEach(def=>{
-    const unlocked = isDeskUnlocked(def);
+    const gate = unlockGate(def), unlocked = gate === 'ok';   // 'unknown' = 내 레벨을 모름 — 잠긴 칸으로 그리되 누르면 «불러오지 못함» 안내(B-1128-2)
     const cell = document.createElement('div');
     cell.className = 'idesk-cell' + (unlocked?'':' locked') + (activeId===def.id?' active':'');
     // 썸네일: 번들 PNG(thumb)가 있으면 이미지, 없으면 이모지 플레이스홀더
@@ -1117,6 +1141,7 @@ function renderIdeskInventory(){
       const req=document.createElement('div'); req.className='idesk-req'; req.textContent=levelText(def.reqLevel); cell.appendChild(req);
     }
     cell.onclick = ()=>{
+      if(gate === 'unknown'){ tellLevelUnknown(); return; }
       if(!unlocked){ toast(lockedToast(def.reqLevel, '달성 시 해금돼요')); return; }
       if(activeId===def.id){ unequipInteractionDesk(); }   // 이미 쓰는 걸 다시 누르면 기본으로
       else equipInteractionDesk(def.id);

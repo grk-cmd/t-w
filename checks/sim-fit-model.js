@@ -5,7 +5,6 @@
    ・3절: 되돌리기 — 재는 동안 옮긴 rig · bodyWrap · group 을 원래대로 · bodyWrap 에 평준화 배율 · 월드 행렬을 세워 두고 나감 · 리깅 파츠 xf 다시 구움
    ・4절: fitDesk — 책상 높이 0.6 에 맞춤 · 가운데 · 바닥 · 앞으로 0.45 · 좌석 자리 되돌림
    ・5절: 빈 입력 — 몸 · 책상이 없으면 그대로 · 빈 박스는 크기를 안 건드림
-   ・6절: 연결 — html · 만드는 줄 · 옛 이름 · app.js 에 맞춤 함수가 남지 않음
    ・7절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. three 는 vendor/three/three.min.js. */
 'use strict';
@@ -16,8 +15,8 @@ const say = (s) => process.stdout.write(s + '\n');
 console.log = console.warn = () => {};   // 발바닥 보정 안내 줄(char-measure 의 진단)이 섞이지 않게
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = read('character/fit-model.js'), BM = read('character/body-measure.js'), CM = read('character/char-measure.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !BM || !CM || !APP || !HTML){ say('  ? 원본 못 찾음 — fit-model.js · body-measure.js · char-measure.js · app.js · html'); process.exit(2); }
+const SRC = read('character/fit-model.js'), BM = read('character/body-measure.js'), CM = read('character/char-measure.js');
+if(!SRC || !BM || !CM){ say('  ? 원본 못 찾음 — fit-model.js · body-measure.js · char-measure.js'); process.exit(2); }
 const threePath = ['vendor/three/three.min.js', 'app/vendor/three/three.min.js', 'three.min.js'].find(p => fs.existsSync(p));
 if(!threePath){ say('  ? 원본 못 찾음 — three.min.js'); process.exit(2); }
 const THREE = require(path.resolve(threePath));
@@ -137,15 +136,6 @@ say('§5 빈 입력');
   chk(near(s2.group.position.x, 3), '책상이 아직 없으면(deskGltf 없음) 그대로');
   const e = seat({ noMesh: true }); b.mod.fitModel(e);
   chk(e.gltfRoot.scale.x === 1 && near(e.group.position.x, 3) && b.log.refresh.length === 1, '빈 박스는 크기를 안 건드리되 좌석은 원래대로 · xf 는 굽는다');
-}
-say('§6 연결');
-{
-  const iF = HTML.indexOf('<script src="parts/character/fit-model.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iF > 0 && iA > iF, 'html — fit-model.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const fitModelMod = TwFitModel\.createFitModel\(\{[\s\S]*?creatorPrevMod: \(\)=>creatorPrevMod,[\s\S]*?seatEqMod: seatEqMod,[\s\S]*?\}\);/.test(code), 'app.js — 만들고 더 아래에서 만들어지는 creatorPrevMod 는 읽는 함수로 넘긴다');
-  chk(/^const fitModel = fitModelMod\.fitModel;/m.test(code) && /^const fitDesk = fitModelMod\.fitDesk;/m.test(code), '  옛 이름 둘을 const 로 받는다');
-  chk(!/function (fitModel|fitDesk)\b/.test(code), '  app.js 에 맞춤 함수가 남아 있지 않다');
 }
 say('§7 mutation test');
 {

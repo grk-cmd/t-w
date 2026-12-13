@@ -164,7 +164,7 @@ document.getElementById('crDone').addEventListener('click',()=>{
   // ★ 최종 방어 — 신규 생성인데 그 칸에 이미 다른 캐릭터가 있으면 덮어쓰지 않고 중단한다(확인 창 아님).
   if(!creatorMode().edit && slots[target]){
     console.warn('[슬롯] 신규 생성 저장 중단 — 대상 칸에 이미 캐릭터가 있음', {target:target, creatorMode:creatorMode()});
-    toast('그 칸에 이미 캐릭터가 있어요 — 런처에서 빈 칸을 골라 다시 시도해 주세요'); return;
+    toast('그 칸에 이미 캐릭터가 있어요. 런처에서 빈 칸을 골라 다시 시도해 주세요'); return;
   }
   slots[target]=def;   // 서버에 올리는 것은 saveSlots 뒤 closet.js 가 한다(새 칸은 만들기 · 있는 칸은 고치기)
   setCurSlot(target);slotSaveMod().saveSlots();saveCurSlot();

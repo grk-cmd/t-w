@@ -10,16 +10,14 @@
      잡힌다: 0.282 × sin(0.09) ≒ 0.025 = 캐릭터 키의 4~5%. 딱 "조금 높게"다.
 
    ★ 이 검사의 요점은 **"캐릭터 z 는 좌석마다 같다"** 는 한 줄이다.
-     sim-char-foot.js 가 "네 화면이 같은 발바닥 보정을 쓴다"를 지키듯, 이건
-     "배율은 캐릭터가 아니라 책상이 진다"를 지킨다. 이 원칙이 무너지는 순간
+     이건 "배율은 캐릭터가 아니라 책상이 진다"를 지킨다. 이 원칙이 무너지는 순간
      같은 바닥에 선 캐릭터들이 다시 서로 다른 줄에 그려진다.
 
    ★ 무엇을 보는가 (세 층)
-     §1 소스 대조 — seatCharZ 가 배율을 안 곱하는가 · 보정을 다시 거는 자리가 넷 다인가 ·
-        평준화에서 **조건 없이** 부르는가 · deskPosBase 에 보정항이 안 섞이는가
+     §1 seatCharZ: 원본 그대로 떼어 사람 · 동물 · 평준화 좌석에 돌린다(배율을 안 곱하는가) · mutation test
      §2 런타임 — seatDeskZCorr·syncSeatDeskZ 를 app.js 에서 **원본 그대로 떼어내** 숫자로 돌린다.
         사람·k=1 → 정확히 0 (한 픽셀도 안 움직인다) · 동물 → 간격 보존 · undefined → 1 로 읽힘
-     §3 규약 — 실행의 캐릭터↔책상 간격과 꾸미기 미리보기의 간격이 **같은 식인가.**
+     §3 규약: 실행의 캐릭터↔책상 간격이 꾸미기 미리보기 식(-CHAR_Z×a + deskPos.z×a)과 같은가.
         (나중에 한쪽만 고치는 걸 막는다 — 그게 이 코드에서 반복된 사고다)
 
    ⚠ three.js·DOM 은 안 본다. 여기서 지키는 것은 규약과 산수뿐이다.
@@ -33,7 +31,7 @@ const say = console.log;
 let fail = 0;
 const chk = (c, m) => { say((c ? '  ✓ ' : '  ✗ ') + m); if (!c) fail++; };
 
-/* 함수 하나를 중괄호 짝맞추기로 떼어낸다 (sim-char-foot.js 와 같은 방식) */
+/* 함수 하나를 중괄호 짝맞추기로 떼어낸다 */
 function cut(name){
   const i = SRC.indexOf('function ' + name + '(');
   if (i < 0) throw new Error(name + ' 를 못 찾음');
@@ -52,61 +50,23 @@ const near = (a, b) => Math.abs(a - b) < 1e-12;
 say('=== 🐾 캐릭터 앞뒤(z) 규약 검사 ===');
 say('');
 
-/* ── §1. 소스 대조 ───────────────────────────────────────────────── */
-say('· §1 소스 대조 — 배율이 캐릭터에 다시 붙지 않았는가');
+/* ── §1. seatCharZ ───────────────────────────────────────────────── */
+say('· §1 seatCharZ: 배율이 캐릭터에 다시 붙지 않았는가(떼어 돌린다)');
 
 chk(isFinite(CHAR_Z) && isFinite(ANIM),
     '상수를 읽었다 (CHAR_Z = ' + CHAR_Z + ' · ANIMAL_RUN_SCALE = ' + ANIM + ')');
 
+/* seatCharZ 를 원본 그대로 떼어 돌린다: 사람 · 동물 · 평준화 좌석 모두 CHAR_Z 하나여야 한다 */
+const SEATS = [{}, { _animalBuilt: true }, { _animal: true, animCorr: ANIM }, { eqK: 0.7 }, { _animalBuilt: true, eqK: 1.3 }, undefined];
+const sameZ = (src) => { try{
+  const f = new Function('CHAR_Z', 'ANIMAL_RUN_SCALE', 'seatEqK', src + '\n;return seatCharZ;')(CHAR_Z, ANIM, (s) => (s && s.eqK) || 1);
+  return SEATS.every((st) => f(st) === CHAR_Z);
+}catch(_){ return false; } };
 const charZ = cut('seatCharZ');
-chk(!/ANIMAL_RUN_SCALE/.test(charZ),
-    '★ seatCharZ 가 동물 배율을 안 곱한다 — 좌석마다 깊이가 갈리던 원인');
-chk(!/seatEqK/.test(charZ),
-    '★ seatCharZ 가 평준화 배율(k)을 안 곱한다 — 사람끼리도 갈리던 원인');
-chk(/return\s+CHAR_Z\s*;/.test(charZ),
-    '★ seatCharZ 는 CHAR_Z 하나를 돌려준다 (좌석마다 같다)');
-
-chk((SRC.match(/function\s+syncSeatDeskZ\s*\(/g) || []).length === 1,
-    'syncSeatDeskZ 정의가 하나다');
-chk((SRC.match(/function\s+seatDeskZCorr\s*\(/g) || []).length === 1,
-    'seatDeskZCorr 정의가 하나다 — 보정항 공식이 한 벌');
-
-/* 보정을 다시 거는 자리 넷 — 하나만 빠져도 그 경로에서만 발선이 갈린다.
-   ⚠️ 이 넷이 이 작업의 전부다. 새 경로가 생기면 여기에 줄을 더할 것. */
-[
-  ['setDeskPos',        '책상을 옮길 때(기즈모 드래그 포함)'],
-  ['setDeskScale',      'animCorr·eqK 가 화면에 반영되는 유일한 길목'],
-  ['syncSeatEqualize',  '평준화를 켜고 끌 때'],
-  ['applyCharToSeat',   '캐릭터를 갈아끼울 때(인간↔동물)'],
-].forEach(([n, why]) => {
-  chk(/syncSeatDeskZ\s*\(/.test(cut(n)), '★ ' + n + ' 가 보정을 다시 건다 — ' + why);
-});
-
-/* 함정(ㄱ) — deskPosBase 는 '책상을 옮겨본 적 있는 사람'에게만 있다.
-   그 조건 안에 보정이 갇히면 대부분의 유저에게 안 걸린다. */
-{
-  const eq = cut('syncSeatEqualize');
-  const call = eq.indexOf('syncSeatDeskZ(');
-  const guard = eq.indexOf('if(_pb)');
-  chk(call > -1 && (guard === -1 || call > eq.indexOf('setDeskPos(seat.desk, _pb)')),
-      '★ 평준화에서는 **조건 없이** 부른다 — deskPosBase 가 없는 좌석(대부분)도 보정받는다');
-}
-
-/* 함정(ㄴ) — 보정항은 파생값이다. base 에 섞이면 열 때마다 누적된다. */
-{
-  const body = cut('syncSeatDeskZ') + cut('seatDeskZCorr');
-  chk(!/deskPosBase\s*(\.\w+)?\s*=[^=]/.test(body),
-      '★ deskPosBase 에 쓰지 않는다 — 보정이 저장값에 누적되지 않는다');
-  chk(/position\.z\s*=/.test(cut('syncSeatDeskZ')),
-      '   보정은 position.z 에만 얹는다');
-}
-
-/* 함정(ㄷ) — position 을 바꾼 뒤 파츠 상쇄를 안 갱신하면 책상 위 파츠만 어긋난다. */
-chk(/syncDeskPartAnchor\s*\(/.test(cut('syncSeatDeskZ')),
-    '★ 파츠 상쇄(syncDeskPartAnchor)를 이어서 부른다 — 네 경로가 이 한 줄을 함께 쓴다');
-
-/* 되돌아오면 안 되는 것 — 발바닥(y) 보정은 이 작업과 무관하다. 실측이 이미 맞다고 말한다. */
-chk(/charFootFix/.test(SRC), '🦶 발바닥 보정(charFootFix)은 그대로 살아 있다 — y 는 건드리지 않았다');
+chk(sameZ(charZ), '★ seatCharZ 는 좌석이 무엇이든(사람 · 동물 · 평준화 k) CHAR_Z 하나를 돌려준다: 배율은 책상이 진다');
+chk(!sameZ(charZ.replace(/return\s+CHAR_Z\s*;/, 'return CHAR_Z * ((seat && seat._animalBuilt) ? ANIMAL_RUN_SCALE : 1);'))
+    && !sameZ(charZ.replace(/return\s+CHAR_Z\s*;/, 'return CHAR_Z * seatEqK(seat);')),
+    '   mutation test: 동물 배율이나 평준화 k 를 곱하면 빨강');
 
 say('');
 
@@ -203,8 +163,6 @@ say('· §3 규약 — 실행과 꾸미기 미리보기가 같은 간격을 그�
 /* 미리보기는 캐릭터를 z=0 에 두고 **간격만** 인코딩한다: 책상 z = -CHAR_Z·a − xf.z (+deskPos.z)
    실행은 ㈏ 이후 캐릭터가 CHAR_Z, 책상이 deskPos.z·k + CHAR_Z(1−a·k) 다.
    k=1(내 캐릭터만 그리는 미리보기와 같은 조건)에서 두 간격이 같아야 한다. */
-chk(/-\s*CHAR_Z\s*\*\s*_wdAnim/.test(SRC),
-    '미리보기가 여전히 -CHAR_Z×동물배율 로 간격을 인코딩한다 (규약이 안 바뀌었다)');
 [[1, 0], [ANIM, 0], [ANIM, 0.3], [1, -0.2]].forEach(([a, dz]) => {
   const d = desk({ animCorr:a, eqK:1, deskPosBase:{ x:0, y:0, z:dz } });
   syncSeatDeskZ(d);

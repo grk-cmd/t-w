@@ -19,6 +19,8 @@ const OUT = HELP + '/search.json';
 const FAQ_PAGE = HELP + '/faq.html';
 const WORDS = 'docs/help-search/words.json';
 const FAQ = 'docs/help-search/faq.json';
+// FAQ 질문 앞 꼬리표 — 어느 컴퓨터 이야기인지(«[mac] 맥에서 안 열려요») · 연동은 태블릿 · 폰 연결. 새 꼬리표는 여기에 더한다 · 없거나 모르는 값이면 만들 때 멈춘다
+const FAQ_TAGS = ['공통', 'Windows', 'mac', '연동'];
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' };
 const decode = (s) => s.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, k) => ENT[k]);
@@ -35,23 +37,27 @@ function header(cur){
 }
 const withHeader = (html, cur) => html.replace(/<header class="bar">[\s\S]*?<\/header>/, header(cur));
 
-/* FAQ 페이지 — 질문 하나에 소제목 하나 · 답 · 그 내용이 있는 자리 링크 */
+/* FAQ 페이지 — 질문 하나에 소제목 하나 · 답 · 그 내용이 있는 자리 링크(+ 함께 볼 자리 more) */
 function faqPage(faq, pages, chunks){
+  const link = (p, a) => {
+    const pg = pages.find(x => x.s === p);
+    const c = a ? chunks.find(c => c.p === p && c.a === a) : null;
+    const where = p + '. ' + pg.t + (c ? ' › ' + c.h : '');
+    return '<p><a class="xref" href="/' + p + (a ? '#' + a : '') + '">🔗 ' + esc(where) + '</a></p>';
+  };
   const items = faq.map((f, i) => {
-    const head = '<h2 id="f' + (i + 1) + '">' + esc(f.q[0]) + '</h2>\n<p>' + esc(f.t) + '</p>';
-    if (f.p === 'faq') return head;
-    const pg = pages.find(p => p.s === f.p);
-    const c = f.a ? chunks.find(c => c.p === f.p && c.a === f.a) : null;
-    const where = f.p + '. ' + pg.t + (c ? ' › ' + c.h : '');
-    return head + '\n<p><a class="xref" href="/' + f.p + (f.a ? '#' + f.a : '') + '">🔗 ' + esc(where) + '</a></p>';
+    // 서랍(details) — 닫힌 채 질문만 보이고 누르면 답이 펴진다. 검색 결과 · 주소의 #fN 으로 오면 search.js 가 그 서랍을 편다
+    const head = '<details class="faq">\n<summary><span class="faq-n">Q' + (i + 1) + '.</span><h2 id="f' + (i + 1) + '">' + esc(f.h) + '</h2></summary>\n<p>' + esc(f.t) + '</p>';
+    const links = (f.p === 'faq' ? [] : [link(f.p, f.a)]).concat((f.m || []).map(x => link(x.p, x.a)));
+    return head + (links.length ? '\n' + links.join('\n') : '') + '\n</details>';
   }).join('\n\n');
   return ['<!doctype html>', '<html lang="ko">', '<head>', '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="referrer" content="no-referrer">',
-    '<title>자주 묻는 질문 — 투게더워킹 도움말</title>',
+    '<title>자주 묻는 질문 · 투게더워킹 도움말</title>',
     '<link rel="stylesheet" href="/tokens.css">', '<link rel="stylesheet" href="/fonts/nanum-gothic.css">', '<link rel="stylesheet" href="/help.css">',
     '<script src="/theme.js"></script>', '<script src="/embed.js" defer></script>', '<script src="/search.js" defer></script>',
     '</head>', '<body>', header('faq'), '<main>', '<h1>자주 묻는 질문</h1>',
-    '<p class="lead">많이 물어보는 것을 모았어요. 더 자세한 설명은 아래 링크에서 볼 수 있어요.</p>', '',
+    '<p class="lead">자주 들어오는 질문을 모았어요. 문의 없이 빠르게 해결해보세요!</p>', '',
     items, '',
     '<p class="foot">찾는 내용이 없으면 위 검색창에 물어보거나 마이홈 › 버그제보에 남겨 주세요.</p>',
     '</main>', '</body>', '</html>', ''].join('\n');
@@ -102,16 +108,21 @@ function build(root = process.cwd()){
   const words = JSON.parse(read(WORDS));
   // 편이 없는 FAQ(맥 설치처럼 도움말 편에 없는 것)는 FAQ 페이지의 그 질문 자리로 간다
   const faq = JSON.parse(read(FAQ)).map((f, i) => {
-    if (!f.page) return { q: f.q, t: f.a, p: 'faq', a: 'f' + (i + 1) };
-    const page = pages.find(p => p.s === f.page);
-    if (!page) throw new Error(FAQ + ' ' + (i + 1) + '번 — 없는 편 «' + f.page + '»');
-    let a = '';
-    if (f.section){
-      const c = chunks.find(c => c.p === f.page && c.a && cleanHead(c.h.split(' › ').pop()) === f.section);
-      if (!c) throw new Error(FAQ + ' ' + (i + 1) + '번 — ' + f.page + ' 편에 «' + f.section + '» 소제목이 없다');
-      a = c.a;
-    }
-    return { q: f.q, t: f.a, p: f.page, a };
+    if (FAQ_TAGS.indexOf(f.tag) < 0) throw new Error(FAQ + ' ' + (i + 1) + '번 — 꼬리표(tag)가 없거나 모르는 값 «' + f.tag + '» (' + FAQ_TAGS.join(' · ') + ')');
+    const h = '[' + f.tag + '] ' + f.q[0];
+    // 편 · 소제목 이름 → 자리(id). 없는 편 · 소제목이면 만들 때 멈춘다(링크가 빈 곳으로 가지 않게)
+    const at = (pageSlug, section) => {
+      if (!pages.some(p => p.s === pageSlug)) throw new Error(FAQ + ' ' + (i + 1) + '번 — 없는 편 «' + pageSlug + '»');
+      if (!section) return '';
+      const c = chunks.find(c => c.p === pageSlug && c.a && cleanHead(c.h.split(' › ').pop()) === section);
+      if (!c) throw new Error(FAQ + ' ' + (i + 1) + '번 — ' + pageSlug + ' 편에 «' + section + '» 소제목이 없다');
+      return c.a;
+    };
+    // 함께 볼 자리(more) — FAQ 페이지에만 링크를 더 단다(검색 답은 첫 자리 하나)
+    const m = (f.more || []).map(x => ({ p: x.page, a: at(x.page, x.section) }));
+    const extra = m.length ? { m } : {};
+    if (!f.page) return Object.assign({ q: f.q, h, t: f.a, p: 'faq', a: 'f' + (i + 1) }, extra);
+    return Object.assign({ q: f.q, h, t: f.a, p: f.page, a: at(f.page, f.section) }, extra);
   });
   files[HELP + '/index.html'] = withHeader(read(HELP + '/index.html'), 'help');
   files[FAQ_PAGE] = faqPage(faq, pages, chunks);
@@ -120,7 +131,7 @@ function build(root = process.cwd()){
   return files;
 }
 
-module.exports = { build, withIds, withHeader, chunksOf, OUT, FAQ_PAGE };
+module.exports = { build, withIds, withHeader, chunksOf, OUT, FAQ_PAGE, FAQ_TAGS };
 
 if (require.main === module){
   const root = path.resolve(__dirname, '..');

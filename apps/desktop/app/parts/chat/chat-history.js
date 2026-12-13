@@ -202,7 +202,7 @@ export function createChatHistory(deps){
   const wipeAll = () => store ? store.wipeAll() : Promise.resolve(null);
   const count = () => store ? store.count() : Promise.resolve(0);
 
-  /* 설정 › 시스템 [저장된 대화 지우기] — 첫 누름은 몇 줄인지 보여 주고, 한 번 더 눌러야 지운다(되돌릴 수 없다). */
+  /* 설정 › 정보 [저장된 대화 지우기] — 첫 누름은 몇 줄인지 보여 주고, 한 번 더 눌러야 지운다(되돌릴 수 없다). */
   function bindSettings(doc, toast){
     const b = doc && doc.getElementById('progChatHistWipe'); if(!b) return;
     const label = b.textContent;
@@ -211,13 +211,13 @@ export function createChatHistory(deps){
       if(!armed){
         const n = await count();
         if(!n){ if(toast) toast('이 PC 에 저장된 대화가 없어요'); return; }
-        armed = true; b.textContent = '대화 ' + n + '줄 — 한 번 더 누르면 지워요';
+        armed = true; b.textContent = '대화 ' + n + '줄. 한 번 더 누르면 지워요';
         timer = later(() => { armed = false; b.textContent = label; }, 5000);
         return;
       }
       armed = false; clearTimeout(timer); b.textContent = label;
       await wipeAll();
-      if(toast) toast('🗑 이 PC 에 저장된 대화를 지웠어요 — 서버에 남은 최근 3일은 다시 받아요');
+      if(toast) toast('🗑 이 PC 에 저장된 대화를 지웠어요. 서버에 남은 최근 3일은 다시 받아요');
     });
   }
   return { open, clear, syncTabs, wipeRoom, wipeAll, count, bindSettings, bindChannel };

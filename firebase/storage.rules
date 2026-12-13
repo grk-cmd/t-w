@@ -43,6 +43,11 @@ service firebase.storage {
           && request.resource.contentType in ['image/png', 'image/webp', 'image/jpeg'];
     }
 
+    // 옛 계정 원본(암호문 · 열쇠는 서버에만) — 서버 봇만 한 객체씩 받는다. 목록 · 쓰기 · 지우기는 없다(올리기는 관리자가 규칙 밖에서).
+    match /legacy/{file} {
+      allow get: if isBot();
+    }
+
     // 옛 카탈로그 파일 — 0.13 부터 쓰는 곳이 없다(카탈로그 파일은 assets/). 남은 파일의 주소가 있어 읽기는 둔다.
     match /catalog/{allPaths=**} {
       allow get: if true;
@@ -75,6 +80,13 @@ service firebase.storage {
                         || ownImageOk(file, 'dday', 'png|webp|jpg', 1024 * 1024)
                         || ownImageOk(file, 'clap', 'png|webp|jpg', 512 * 1024)
                         || ownImageOk(file, 'mallang', 'png|webp', 1024 * 1024));
+      // 슬롯 GLB(firebase-init.js uploadSlotGlb — slotglb_{종류}_{해시}.glb · model/gltf-binary)만 10MB. 다른 이름은 위 넓은 블록의 2MB 미만.
+      // 앱은 내용 해시를 붙인 이름으로만 올려(규칙은 내용을 못 본다) 만들기 · 덮어쓰기(write)를 연다 — 2MB 미만 덮어쓰기는 넓은 블록에서도 된다. 지우기는 넓은 블록이 맡는다.
+      allow write: if request.resource != null
+                   && file.matches('slotglb_[A-Za-z0-9_.-]+[.]glb')
+                   && request.resource.size <= 10 * 1024 * 1024
+                   && request.resource.contentType == 'model/gltf-binary'
+                   && (isBot() || isOwner(userId));
     }
     match /users/{userId}/giftimg/{file} {
       allow write: if isBot()

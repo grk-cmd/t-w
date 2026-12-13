@@ -7,7 +7,7 @@
    ・4-2절: 작별 · 살아 있음 — bye(leave 는 부르는 쪽) → 서버 닫힘 기다림 1초 · 못 받으면 앱이 닫음 · quit 은 바로 닫음 · ping 5초 · 다시 붙는 중엔 바로 한 번
    ・4-3절: 조용함 확인 — ready 인 채 15초 아무것도 못 받으면 ping · 5초 안에 pong 없으면 끊기 · 받은 메시지가 15초를 다시 셈 · stop · bye · quit · 끊김 뒤 타이머 없음 · 다시 붙어도 하나
    ・5절: 그 밖의 메시지 · 요청 — onMessage(방 메시지 자리 포함) · request 의 rid 짝 · send 는 ready 일 때만
-   ・6절: 순수 · 배선 — 주소(운영 · dev · 시험 주소) · 세션 id 모양 · window.TwRtHub · bind 전 start 는 던짐 · html 차례 · firebase-init bind
+   ・6절: 순수 · 배선 · 주소(운영 · dev · 시험 주소) · 세션 id 모양 · window.TwRtHub · bind 전 start 는 던짐 · rt-bind 를 실어 bind 를 본다 · html 이 rt-bind 를 module 로 firebase-init 다음에 싣는다(smoke.js 는 module 스크립트를 싣지 않아 여기서만 본다 · 둔다)
    ・7절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -20,19 +20,32 @@ const at = (f, dir) => [f, 'parts/' + dir + '/' + f, 'app/parts/' + dir + '/' + 
 const SRC0 = {
   HUB: pick(at('rt-hub.js', 'realtime')),
   LINK: pick(at('realtime-link.js', 'realtime')),
-  FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
   RB: pick(at('rt-bind.js', 'realtime')),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
   API: pick(at('api-client.js', 'shared')),
+  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 const loadLink = (src) => {
   const names = [...src.matchAll(/^export (?:const|function|async function) (\w+)/gm)].map((m) => m[1]);
   return new Function('Buffer', src.replace(/^export (const|function|async function) /gm, '$1 ') + '\nreturn {' + names.join(',') + '};')(Buffer);
 };
 const loadHub = (src, win) => { const m = { exports: {} }; new Function('module', 'window', src)(win ? undefined : m, win); return win ? win.TwRtHub : m.exports; };
 
+/* rt-bind.js(ES 모듈)를 import 두 줄만 인자로 바꿔 가짜 window 위에서 실어 본다 · bind 에 넘긴 것 · start 를 불렀는지 */
+function bindRun(rbSrc){
+  const LINK = function createRealtimeLink(){};
+  const binds = [], tokens = [];
+  let starts = 0;
+  const w = { TwRtHub: { store: { bind: (d) => binds.push(d), start: () => { starts++; } } }, firebaseAPI: { getIdToken: (f) => { tokens.push(f); return 'tok'; } } };
+  const body = rbSrc.replace(/^import \{ createRealtimeLink \} from "\.\/realtime-link\.js";$/m, '').replace(/^import \{ sharedAppVersion \} from "\.\.\/shared\/app-version\.js";$/m, '');
+  if(/^import /m.test(body)) return { ok: false, starts, why: '모르는 import 가 있다' };
+  try{ new Function('window', 'createRealtimeLink', 'sharedAppVersion', body)(w, LINK, () => ({ ready: 'v-ready' })); }catch(e){ return { ok: false, starts, why: '던짐 ' + String(e.message || e).slice(0, 60) }; }
+  const d = binds[0];
+  if(binds.length !== 1 || !d) return { ok: false, starts, why: 'bind ' + binds.length + '번' };
+  const tok = typeof d.getToken === 'function' ? d.getToken(true) : null;
+  const ok = d.createLink === LINK && tok === 'tok' && tokens.length === 1 && tokens[0] === true && typeof d.getVersion === 'function' && d.getVersion() === 'v-ready';
+  return { ok, starts, why: ok ? '' : '넘긴 값이 다르다' };
+}
 const tick = async () => { for(let i = 0; i < 20; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
 function mkClock(){
   const c = { t: 1_800_000_000_000, q: [], id: 0, skew: 0 };   // skew — PC 시계(now)만 앞뒤로 옮김 · 타이머는 그대로
@@ -156,6 +169,30 @@ async function judge(S){
     e.hub.stop();
     chk(e.hub.serverNow() === null, '★ 연결을 끝내면 다시 null(로그인마다 새로 — 앞 계정 값이 남지 않는다)');
   }
+  say('── 2-0-1. 서버 시계 알림(onClock) — 맞추는 순간 · 다시 붙을 때마다 · 놓을 때(화면이 첫 ready 를 1분씩 기다리지 않게)');
+  {
+    const e = mk(S);
+    const seen = [];
+    const off = e.hub.onClock(() => seen.push(e.hub.serverNow()));
+    e.hub.start();
+    await tick(); const ws = e.last(); ws.open(); await tick();
+    chk(seen.length === 0, 'ready 전에는 부르지 않는다');
+    ws.msg({ t: 'ready', pv: 4, now: e.clock.t + 5000, userCode: 'u1', graceMs: 20000 }); await tick();
+    chk(seen.length === 1 && seen[0] === e.clock.t + 5000, '★ ready.now 를 맞춘 그 자리에서 부른다 — 부른 쪽은 serverNow() 로 바로 서버 시각을 읽는다');
+    ws.kill(1006); await tick();
+    chk(seen.length === 1, '  ↳ 사고로 끊겨도(다시 붙는 중) 시계는 그대로 — 부르지 않는다');
+    await e.clock.advance(1000); await tick(); const ws2 = e.last(); ws2.open(); await tick();
+    ws2.msg({ t: 'ready', pv: 4, now: e.clock.t + 7000, userCode: 'u1', graceMs: 20000 }); await tick();
+    chk(seen.length === 2 && seen[1] === e.clock.t + 7000, '★ 다시 붙은 ready 마다 다시 맞추고 부른다');
+    e.hub.stop();
+    chk(seen.length === 3 && seen[2] === null, '★ 연결을 끝내 시계를 놓으면 한 번(serverNow 는 null)');
+    e.hub.stop();
+    chk(seen.length === 3, '  ↳ 이미 놓은 시계를 또 놓으면 부르지 않는다');
+    off();
+    e.hub.start(); await tick(); const ws3 = e.last(); ws3.open(); await tick();
+    ws3.msg({ t: 'ready', pv: 4, now: e.clock.t, userCode: 'u1', graceMs: 20000 }); await tick();
+    chk(seen.length === 3, '풀면(돌려준 함수) 더 부르지 않는다');
+  }
 
   say('── 3. 알림 표');
   {
@@ -253,7 +290,13 @@ async function judge(S){
       chk(r2.hub.state() === 'deviceRemoved', '  ↳ 메시지 없이 닫혀도 까닭으로 가른다');
       const r3 = mk(S); r3.hub.start(); const w3 = await readyOn(r3);
       w3.msg({ t: 'sessionLost' }); w3.kill(4004, 'sessionLost'); await tick();
-      chk(r3.hub.state() === 'sessionLost', '  ↳ 까닭이 sessionLost(또는 없음)면 옛 뜻 그대로 sessionLost'); }
+      chk(r3.hub.state() === 'sessionLost', '  ↳ 까닭이 sessionLost(또는 없음)면 옛 뜻 그대로 sessionLost');
+      const r4 = mk(S); r4.hub.start(); const w4 = await readyOn(r4);
+      w4.msg({ t: 'sessionLost' }); w4.kill(4004, 'otherDevice'); await tick(); await r4.clock.advance(30000);
+      chk(r4.hub.state() === 'otherDevice' && r4.socks.length === 1, '★ 4004 + 까닭 otherDevice — 다른 PC 가 지금 쓰는 PC: 멈춤(otherDevice) · 다시 안 붙음 · sessionLost 와 다른 상태');
+      const r5 = mk(S); r5.hub.start(); const w5 = await readyOn(r5);
+      w5.kill(4004, 'otherDevice'); await tick(); await r5.clock.advance(30000);
+      chk(r5.hub.state() === 'otherDevice', '  ↳ 메시지 없이 닫혀도 까닭으로 가른다(otherDevice)'); }
     chk(c.hub.serverNow() === null, '★ 밀려 멈추면 서버 시계도 놓는다(밀려난 PC 가 폰 집중 시간을 쌓지 않게)');
     { const sid = c.hub.session();
       c.hub.start({ claim: true });
@@ -279,11 +322,11 @@ async function judge(S){
     const SERVER = { bye: 1000, restart: 1001, tooLarge: 1009, auth: 4001, protocol: 4003, sessionLost: 4004, unavailable: 4005, maintenance: 4006, accountGone: 4007, helloTimeout: 4008 };
     chk(JSON.stringify(H.CLOSE_CODES) === JSON.stringify(SERVER) && !Object.values(H.CLOSE_CODES).includes(4002), '닫힘 번호 표 — 서버 표와 같은 이름 · 값(4002 없음)');
     const want = [[null, 'reconnect'], [1000, 'end'], [1001, 'restart'], [1006, 'reconnect'], [1009, 'reconnect'], [1011, 'reconnect'], [1999, 'reconnect'],
-      [4001, 'auth'], [4002, 'unknown'], [4003, 'update'], [4004, 'sessionLost'], [4004, 'deviceRemoved', 'deviceRemoved'], [4004, 'sessionLost', 'sessionLost'], [4005, 'unavailable'], [4006, 'maintenance'], [4007, 'accountGone'], [4008, 'reconnect'],
+      [4001, 'auth'], [4002, 'unknown'], [4003, 'update'], [4004, 'sessionLost'], [4004, 'deviceRemoved', 'deviceRemoved'], [4004, 'otherDevice', 'otherDevice'], [4004, 'sessionLost', 'sessionLost'], [4005, 'unavailable'], [4006, 'maintenance'], [4007, 'accountGone'], [4008, 'reconnect'],
       [4000, 'unknown'], [4999, 'unknown'], [5000, 'reconnect']];
     const bad = want.filter(([c, act, why]) => H.closeAction(c, why) !== act).map(([c, act, why]) => c + (why ? '/' + why : '') + '→' + H.closeAction(c, why) + '(' + act + ')');
-    chk(typeof H.isDeviceOff === 'function' && H.isDeviceOff('sessionLost') && H.isDeviceOff('deviceRemoved') && !['ready', 'off', 'retrying', 'authFailed', 'closed', 'accountGone'].some(H.isDeviceOff),
-      '★ isDeviceOff — «서버가 이 PC 연결을 끝냄» 판정 한 곳(sessionLost · deviceRemoved 만)');
+    chk(typeof H.isDeviceOff === 'function' && H.isDeviceOff('sessionLost') && H.isDeviceOff('deviceRemoved') && H.isDeviceOff('otherDevice') && !['ready', 'off', 'retrying', 'authFailed', 'closed', 'accountGone'].some(H.isDeviceOff),
+      '★ isDeviceOff — «서버가 이 PC 연결을 끝냄» 판정 한 곳(sessionLost · deviceRemoved · otherDevice 만)');
     chk(!bad.length, 'closeAction — 코드마다 처리 한 곳(모르는 1000번대 · 번호 없음은 다시 · 모르는 4000번대는 멈춤)' + (bad.length ? ' — ' + bad.join(' ') : ''));
     /* 멈추는 번호 — 상태 · 더 안 붙음 */
     const stopOn = async (code, want) => {
@@ -364,15 +407,15 @@ async function judge(S){
       chk(D(0, 0) === 0 && D(0, 0.999999) <= 60000 && D(0, 0.999999) > 59000 && mx.slice(1).every(([a, b]) => a <= 120000 && b >= 30000) && D(1, 0) === 60000 && D(2, 0) === 120000 && D(7, 0) === 120000 && D(7, 1) === 60000,
         '  ↳ unavailableDelayMs — 첫 시도 [0, 60초] · 그다음 [30, 60] · [60, 120]초 · 상한 120초 — ' + mx.map((x) => x.join('~')).join(' '));
     }
-    { /* 1001 — 첫 시도를 0~30초 흩고 그 연결은 ready 를 35초 기다린다 */
+    { /* 1001 — 첫 시도를 0~5초 흩고 그 연결은 ready 를 35초 기다린다 */
       const r = mk(S); r.hub.start(); const w = await readyOn(r);
       w.kill(1001); await tick();
-      await r.clock.advance(14999);
-      chk(r.socks.length === 1 && r.hub.state() === 'retrying', '1001 — 재시작: 흩기 가운데(random 0.5)면 15초 전엔 안 붙는다(백오프 1초가 아님)');
+      await r.clock.advance(2499);
+      chk(r.socks.length === 1 && r.hub.state() === 'retrying', '1001 — 재시작: 흩기 가운데(random 0.5)면 2.5초 전엔 안 붙는다(백오프 1초가 아님)');
       await r.clock.advance(1); await tick();
-      chk(r.socks.length === 2, '  ↳ 15초에 다시 연다');
+      chk(r.socks.length === 2, '  ↳ 2.5초에 다시 연다');
       r.last().open(); await r.clock.advance(34000);
-      chk(!r.last().closed, '  ↳ 그 연결은 ready 를 35초까지 기다린다(서버가 ready 를 0~30초 흩음)');
+      chk(!r.last().closed, '  ↳ 그 연결은 ready 를 35초까지 기다린다(서버가 ready 를 흩음 · 옛 서버 0~30초)');
       await r.clock.advance(1001);
       chk(r.last().closed && r.hub.state() === 'retrying', '  ↳ 35초 넘으면 끊고 백오프로');
       const rnd = [0, 0.999];
@@ -386,7 +429,7 @@ async function judge(S){
         let at = null; for(let i = 0; i < 400 && at == null; i++){ await c.advance(100); if(socks.length > 1) at = i * 100 + 100; }
         spread.push(at);
       }
-      chk(spread[0] <= 100 && spread[1] >= 29900 && spread[1] <= 30000, '  ↳ 흩기 폭 0~30초(random 0 → 곧바로 · 0.999 → 30초 근처) — ' + spread.join(' · '));
+      chk(spread[0] <= 100 && spread[1] >= 4990 && spread[1] <= 5000, '  ↳ 흩기 폭 0~5초(random 0 → 곧바로 · 0.999 → 5초 근처) — ' + spread.join(' · '));
     }
     { /* ready 전 error auth 도 4001 로 센다 — 두 번이면 멈춤(전엔 끝없이 다시 붙었다) */
       const q = mk(S); q.hub.start(); await tick();
@@ -635,10 +678,6 @@ async function judge(S){
       chk(calls.join() === 'quit,alive,alive', '창 신호 — beforeunload → quit · online · 깨어남(companion.onWake) → checkAlive');
       chk((evs.beforeunload || []).length === 1 && (evs.online || []).length === 1 && typeof wakeFn === 'function', '  ↳ 앱 한 벌은 실릴 때 건다');
     }
-    const h = S.HTML, i = (f) => h.indexOf('<script src="parts/' + f + '"></script>');
-    chk(i('shared/request-id.js') > 0 && i('shared/device-id.js') > i('shared/request-id.js') && i('realtime/rt-hub.js') > i('shared/device-id.js') && i('app.js') > i('realtime/rt-hub.js'),
-      'html — request-id.js · device-id.js → rt-hub.js → app.js 차례');
-    chk(i('shared/api-client.js') > 0 && i('shared/api-client.js') < i('realtime/rt-hub.js'), 'html — api-client.js(envOf) 가 rt-hub.js 보다 먼저');
     { /* 앱 한 벌이 고르는 주소 — dev 앱이면 dev · 그 밖은 운영 · 판정은 api-client 의 envOf 를 바꾸면 따라 바뀐다(따로 판정 안 함) */
       const urlOf = (companion, envOf) => {
         const w2 = Object.assign({}, w, { companion: Object.assign({ onWake(){} }, companion || {}) });
@@ -653,9 +692,11 @@ async function judge(S){
       chk(urlOf({ firebaseEnv: 'dev' }) === H.REALTIME_URLS.dev && urlOf(undefined) === H.REALTIME_URLS.prod, '앱 한 벌 — dev 앱은 dev 주소 · 그 밖은 운영 주소');
       chk(urlOf({ firebaseEnv: 'dev' }, () => 'prod') === H.REALTIME_URLS.prod, '  ↳ 판정은 TwApi.envOf 를 따른다(따로 판정하지 않는다)');
     }
-    chk(/window\.TwRtHub\.store\.bind\(\{\s*createLink: createRealtimeLink,\s*getToken: \(force\) => window\.firebaseAPI\.getIdToken\(force\),\s*getVersion: \(\) => appVer\.ready,\s*\}\);/.test(strip(S.RB)), 'rt-bind — 연결 공통부 · 토큰 · 버전을 bind');
-    chk(!/\.start\(/.test(strip(S.RB).split('window.TwRtHub.store.bind')[1]), '  ↳ 켜기는 여기서 안 한다(로그인 흐름 몫)');
-    chk(/<script type="module" src="parts\/firebase-init\.js"><\/script>\s*<script type="module" src="parts\/realtime\/rt-bind\.js"><\/script>/.test(S.HTML), '  ↳ html 이 rt-bind 를 module 로 firebase-init 다음에 싣는다');
+    { const b = bindRun(S.RB);
+      chk(b.ok, 'rt-bind · 실어 보면 연결 공통부 · 토큰(force 를 넘김) · 버전을 bind 한 번' + (b.why ? ' · ' + b.why : ''));
+      chk(b.ok && b.starts === 0, '  ↳ 켜기는 여기서 안 한다(로그인 흐름 몫)');
+    }
+    chk(/<script type="module" src="parts\/firebase-init\.js"><\/script>\s*<script type="module" src="parts\/realtime\/rt-bind\.js"><\/script>/.test(S.HTML), 'html 이 rt-bind 를 module 로 firebase-init 다음에 싣는다(빠지면 realtime 이 통째로 안 붙는다 · smoke.js 는 module 을 안 본다)');
   }
 }
 
@@ -664,9 +705,9 @@ await judge(SRC0);
 
 say('── 7. mutation test');
 const BREAKS = [
-  ['HUB', "    started = false; lostAt = null; userCode = null; sessionId = null; clockOff = null;\n    clearPong();\n    if(link) link.close();", "    started = false; lostAt = null; userCode = null; clockOff = null;\n    clearPong();\n    if(link) link.close();", 'stop 이 세션 id 를 안 비움(다음 로그인이 앞 id 를 씀)'],
-  ['HUB', "    started = false; lostAt = null; userCode = null; sessionId = null; clockOff = null;\n    clearPong(); clearKeep();", "    started = false; lostAt = null; userCode = null; clockOff = null;\n    clearPong(); clearKeep();", 'bye 가 세션 id 를 안 비움(로그아웃 뒤 같은 id)'],
-  ['HUB', "    started = false; sessionId = null; clockOff = null;\n    clearPong();\n    link.send({ t: 'bye', why: BYE_WHY.QUIT });", "    started = false; clockOff = null;\n    clearPong();\n    link.send({ t: 'bye', why: BYE_WHY.QUIT });", 'quit 이 세션 id 를 안 비움'],
+  ['HUB', "    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null);\n    clearPong();\n    if(link) link.close();", "    started = false; lostAt = null; userCode = null; setClock(null);\n    clearPong();\n    if(link) link.close();", 'stop 이 세션 id 를 안 비움(다음 로그인이 앞 id 를 씀)'],
+  ['HUB', "    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null);\n    clearPong(); clearKeep();", "    started = false; lostAt = null; userCode = null; setClock(null);\n    clearPong(); clearKeep();", 'bye 가 세션 id 를 안 비움(로그아웃 뒤 같은 id)'],
+  ['HUB', "    started = false; sessionId = null; setClock(null);\n    clearPong();\n    link.send({ t: 'bye', why: BYE_WHY.QUIT });", "    started = false; setClock(null);\n    clearPong();\n    link.send({ t: 'bye', why: BYE_WHY.QUIT });", 'quit 이 세션 id 를 안 비움'],
   ['HUB', "    if(sessionId === null) sessionId = sessionIdOf(deps.newSession());", "    sessionId = sessionIdOf(deps.newSession());", '시작마다 새 id(다시 붙기 · 여기서 계속도 바뀜)'],
   ['HUB', "        if(phase === 'open' && claimNext) o.claim = true;", "        o.claim = true;", '다시 붙기 · 토큰 갱신에도 claim(밀려난 앱이 남을 밈)'],
   ['HUB', "    authFails = 0; claimNext = false;", "    authFails = 0;", '다시 붙을 때 또 차지'],
@@ -678,11 +719,15 @@ const BREAKS = [
   ['HUB', "      if(authFails > 1){ stopWith(STATE.AUTH_FAILED); return; }", "", '4001 을 끝없이 다시'],
   ['HUB', "    if(act === ACTION.AUTH || fatal === 'auth') link.markAuthRetry();   // 다음 열기는 새 토큰", "", '4001 뒤 옛 토큰으로 다시'],
   ['HUB', "    if(act === ACTION.AUTH){", "    if(act === ACTION.AUTH || fatal === 'auth'){", '토큰 못 받음(오프라인)도 4001 처럼 세어 멈춤'],
-  ['HUB', "    if(sawSessionLost){ sawSessionLost = false; stopWith(act === ACTION.DEVICE_REMOVED ? STATE.DEVICE_REMOVED : STATE.SESSION_LOST); return; }", "", '밀려남 메시지 뒤 번호 없이 끊겨도 멈춰야 함'],
-  ['HUB', "stopWith(act === ACTION.DEVICE_REMOVED ? STATE.DEVICE_REMOVED : STATE.SESSION_LOST)", "stopWith(STATE.SESSION_LOST)", '지워진 PC 를 «다른 창» 으로 봄(까닭을 안 가름)'],
+  ['HUB', "    if(sawSessionLost){ sawSessionLost = false; stopWith(act === ACTION.DEVICE_REMOVED || act === ACTION.OTHER_DEVICE ? STOP_STATES[act] : STATE.SESSION_LOST); return; }", "", '밀려남 메시지 뒤 번호 없이 끊겨도 멈춰야 함'],
+  ['HUB', "stopWith(act === ACTION.DEVICE_REMOVED || act === ACTION.OTHER_DEVICE ? STOP_STATES[act] : STATE.SESSION_LOST)", "stopWith(STATE.SESSION_LOST)", '지워진 PC 를 «다른 창» 으로 봄(까닭을 안 가름)'],
+  ['HUB', "act === ACTION.DEVICE_REMOVED || act === ACTION.OTHER_DEVICE ? STOP_STATES[act]", "act === ACTION.DEVICE_REMOVED ? STOP_STATES[act]", '다른 PC 가 쓰는 중을 «다른 창» 으로 봄(otherDevice 를 안 가름)'],
   ['HUB', "  if(code === CLOSE_CODES.sessionLost && reason === CLOSE_REASONS.deviceRemoved) return ACTION.DEVICE_REMOVED;\n", "", 'closeAction 이 까닭을 안 봄'],
-  ['HUB', "const isDeviceOff = (s) => s === STATE.SESSION_LOST || s === STATE.DEVICE_REMOVED;", "const isDeviceOff = (s) => s === STATE.SESSION_LOST;", 'isDeviceOff 가 지워진 PC 를 빠뜨림'],
-  ['HUB', "  function stopWith(s){ started = false; clockOff = null; setState(s); }", "  function stopWith(s){ started = false; setState(s); }", '밀려 멈춰도 서버 시계를 들고 있음(밀린 PC 가 폰 시간을 쌓음)'],
+  ['HUB', "  if(code === CLOSE_CODES.sessionLost && reason === CLOSE_REASONS.otherDevice) return ACTION.OTHER_DEVICE;\n", "", 'closeAction 이 otherDevice 를 안 봄'],
+  ['HUB', "const isDeviceOff = (s) => s === STATE.SESSION_LOST || s === STATE.DEVICE_REMOVED || s === STATE.OTHER_DEVICE;", "const isDeviceOff = (s) => s === STATE.SESSION_LOST || s === STATE.DEVICE_REMOVED;", 'isDeviceOff 가 다른 PC 가 쓰는 중을 빠뜨림'],
+  ['HUB', "const isDeviceOff = (s) => s === STATE.SESSION_LOST || s === STATE.DEVICE_REMOVED || s === STATE.OTHER_DEVICE;", "const isDeviceOff = (s) => s === STATE.SESSION_LOST || s === STATE.OTHER_DEVICE;", 'isDeviceOff 가 지워진 PC 를 빠뜨림'],
+  ['HUB', "  function stopWith(s){ started = false; setClock(null); setState(s); }", "  function stopWith(s){ started = false; setState(s); }", '밀려 멈춰도 서버 시계를 들고 있음(밀린 PC 가 폰 시간을 쌓음)'],
+  ['HUB', "    clockOff = off;\n    for(const fn of clockFns.slice())", "    clockOff = off;\n    if(off === null) for(const fn of clockFns.slice())", 'ready 가 서버 시계를 맞춰도 알리지 않음(크리스마스 버튼이 1분 늦게 보임)'],
   ['HUB', "    session();   // 끝낸 연결 뒤 첫 start", "    sessionId = sessionIdOf(deps.newSession());   // 끝낸 연결 뒤 첫 start", 'start 가 등록한 세션 id 를 버리고 새로 뽑음'],
   ['HUB', "[CLOSE_CODES.protocol]: ACTION.UPDATE,", "  [CLOSE_CODES.protocol]: ACTION.RECONNECT,", '판이 달라도 계속 붙음'],
   ['HUB', "[CLOSE_CODES.maintenance]: ACTION.MAINTENANCE,", "  [CLOSE_CODES.maintenance]: ACTION.RECONNECT,", '점검인데 끝없이 다시 붙음'],
@@ -733,8 +778,10 @@ const BREAKS = [
   ['HUB', "    if(link) link.close();\n    setState(STATE.OFF);", "    setState(STATE.OFF);", 'stop 이 연결을 안 닫음'],
   ['LINK', "const base = { t: 'hello', pv: deps.pv, token: tk, ver: helloVer };", "const base = { t: 'hello', pv: deps.pv, token: tk, userId: 'u1', ver: helloVer };", 'pv 2 hello 에 userId(서버가 모르는 칸 — badRequest)'],
   ['HUB', "const PV = 4;", "const PV = 3;", 'pv 3 으로 붙음(서버가 4003 으로 닫음 — 이름 · 레벨을 앱이 싣던 판)'],
-  ['HTML', '<script src="parts/realtime/rt-hub.js"></script>', '', 'html 에 안 실음'],
   ['RB', "  createLink: createRealtimeLink,\n", '', 'rt-bind 가 연결 만들기를 안 건넴'],
+  ['HTML', '<script type="module" src="parts/realtime/rt-bind.js"></script>', '', 'html 이 rt-bind 를 안 실음'],
+  ['RB', "  getToken: (force) => window.firebaseAPI.getIdToken(force),", "  getToken: () => window.firebaseAPI.getIdToken(),", 'rt-bind 가 새 토큰 요청(force)을 안 넘김'],
+  ['RB', "  getVersion: () => appVer.ready,\n});", "  getVersion: () => appVer.ready,\n});\nwindow.TwRtHub.store.start();", 'rt-bind 가 스스로 켬'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

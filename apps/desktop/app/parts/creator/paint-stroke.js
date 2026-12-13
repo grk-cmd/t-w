@@ -82,7 +82,7 @@ function bucketFromEvent(e, erase){ if(!isDrawStep()||!crState.cBase||!crState.c
   if(!hit){ toast('얼굴을 눌러 채워요'); return false; }   // 빈 곳 · 옷에 가려진 곳
   const ctx=actC().getContext('2d'), g=hit.object&&hit.object.geometry;
   const n=crState.crPaintTool.bucket({ ctx, geometry:g, size:CANVAS_SZ, faceIndex:hit.faceIndex, uv:hit.uv, color:crState.brushColor, erase, pushHistory });
-  if(!n){ toast('여기는 채울 자리가 없어요 — 얼굴을 눌러 주세요'); return false; }
+  if(!n){ toast('여기는 채울 자리가 없어요. 얼굴을 눌러 주세요'); return false; }
   if(crState.symmetry){ const m=mirrorUV(hit); if(m) crState.crPaintTool.bucket({ ctx, geometry:g, size:CANVAS_SZ, uv:m, color:crState.brushColor, erase }); }
   if(crState.crStep===3) crState.blinkEdited=true;
   blit();

@@ -1,7 +1,7 @@
 /*
  * 방 목록 로비 검사 — 모듈을 그대로 불러 돌린다(가짜 DOM · 가짜 provider).
  * 1. room-lobby-model.js(카드 · 상태 · 정렬 · 거르기 · 번호 · 쪽 · 빠른시작)  2. room-lobby-provider.js(API 목록 → 모델 모양 · 내 시크릿룸 · 세션 기억 · 손님 수 peek)
- * 3. room-lobby-ui.js(열기 · 그리기 · 위 띠 · 못 불러옴 · 탭 · 빠른시작 · 들어가기 · 만들기 · 시크릿룸 줄 · 글로만 그림 · 방 안 · 주기 갱신 없음)  4. 배선(html · app.js · firebase-init)  5. mutation test
+ * 3. room-lobby-ui.js(열기 · 그리기 · 위 띠 · 못 불러옴 · 탭 · 빠른시작 · 들어가기 · 만들기 · 시크릿룸 줄 · 글로만 그림 · 방 안 · 주기 갱신 없음)  4. 화면은 innerHTML 을 안 씀(html 차례 · app.js · firebase-init · 오류 번호 글자 대조는 걷었다 · 번호는 sim-error-codes)  5. mutation test
  * 설계: docs/ROOM_LOBBY.md 1 · 2.2 · 3
  */
 'use strict';
@@ -12,7 +12,6 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
 const RS_SRC = need('room-settings.js'), M_SRC = need('room-lobby-model.js'), P_SRC = need('room-lobby-provider.js'), U_SRC = need('room-lobby-ui.js');
 const NOBLOCK = () => false;   // 막는 방 없음(같이 듣기 스위치가 켜진 때와 같다)
-const HTML = need('desk-companion-prototype.html'), APP = need('app.js'), FI = need('firebase-init.js'), EC = need('error-codes.js');
 const classic = (src, name, extra) => { const w = Object.assign({}, extra || {}); new Function('window', src)(w); return w[name]; };
 const RS = classic(RS_SRC, 'TwRoomSettings');
 const model = (src) => classic(src, 'TwRoomLobbyModel', { TwRoomSettings: RS });
@@ -163,13 +162,14 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     const timers = new Map(); let tid = 0;
     global.setInterval = (f) => { timers.set(++tid, f); return tid; };
     global.clearInterval = (id) => { timers.delete(id); };
-    const U = classic(U_SRC, 'TwRoomLobbyUi');
+    const U = classic(o.src || U_SRC, 'TwRoomLobbyUi');
     U.createRoomLobbyUi({
       model: M,
       provider: { listRooms: async (ch) => { log.lists.push(ch); return typeof o.list === 'function' ? o.list(ch) : (o.list === undefined ? node : o.list); },
         mySecretRoom: async () => o.secret ? { code: o.secret.code, name: o.secret.name } : null,
         secretGuests: async () => (o.secret ? o.secret.guests : null) },
-      inRoom: () => !!o.inRoom, twNav: nav, maxPeople: () => 10, isLicensed: () => !!o.licensed,
+      inRoom: () => !!o.inRoom, twNav: nav, maxPeople: () => (o.cap === undefined ? 10 : o.cap), isLicensed: () => !!o.licensed,
+      premiumBlocked: (locked) => { if(o.unknown){ log.told = (log.told || 0) + 1; return 'unknown'; } if(locked) locked(); return 'locked'; }, premiumKnown: () => !o.unknown,
       isBlocked: o.isBlocked || NOBLOCK,
       joinRoom: async (c) => { log.joins.push(c); await tick(); },
       openCreate: (ch) => log.creates.push(ch), toast: (m) => log.toasts.push(m), notifyError: (c) => log.errors.push(c),
@@ -222,6 +222,23 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   await tick(); await tick();
   t.$('lobbyCreate').onclick();
   chk(t.log.lists.join() === 'workingroom,togetherroom' && t.log.creates.length === 1 && /라이선스/.test(t.log.toasts.pop()), '★ 투게더룸 탭 — 다시 읽고 · 보유자가 아니면 만들기 대신 안내');
+  /* ★ 모르는 값 — 라이선스 · 정원을 서버에서 못 받았으면 짐작하지 않는다(CLAUDE.md «모르는 값») */
+  async function unknownProbe(src){
+    const u = await mkUi({ src, unknown: true, cap: null, secret: { code: 'SCRT-ABCD', name: '우리', guests: 2 } });
+    await u.open();
+    const cs = u.$('lobbyGrid').children;
+    const cc = cs.find((c) => c.textContent.includes('CC33'));   // 방 최대 인원(max)이 없는 방 — 정원을 모르면 칸 수를 모른다
+    const capOk = cs.length === 5 && cs.every((c) => !/\/null|\/0\b/.test(c.textContent)) && !!cc && !cc.disabled && !cc.className.includes('full') && /7명/.test(cc.textContent)
+      && u.$('lobbySecretCount').textContent === '손님 2';
+    u.$('lobbyTabTogether').onclick(); await tick(); await tick();
+    const titleOk = u.$('lobbyCreate').title === '';
+    u.$('lobbyCreate').onclick();
+    const tellOk = u.log.told === 1 && !u.log.toasts.length && !u.log.creates.length;
+    return { capOk, titleOk, tellOk };
+  }
+  { const r0 = await unknownProbe();
+    chk(r0.capOk, '★ 정원을 모르면 방 최대 인원이 없는 카드는 «n명» 만 · «가득 참» 으로 막지 않는다(판정은 방 서버 — 방 max 가 있는 방은 그대로) · 시크릿룸 줄은 손님 수만');
+    chk(r0.titleOk && r0.tellOk, '★ 라이선스를 모르면 투게더룸 [방 만들기] 가 «라이선스가 있어야» 대신 «확인 중» 한 번(창도 안 연다)'); }
 
   t = await mkUi({ list: null });
   await t.open();
@@ -272,15 +289,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   chk(titles.length === 2 && titles[0].classList.contains('long') && /^-\d+px$/.test(titles[0].style.v['--lb-d'] || '') && !titles[1].classList.contains('long'), '★ 긴 제목만 long(마우스를 올리면 흐름) · 흐를 거리를 잰다');
   delete global.document;
 
-  say('── 4. 배선');
-  chk(/<div id="lobbyMain">/.test(HTML) && !/id="chCardWorking"/.test(HTML) && !/id="inviteChannelPick"/.test(HTML), 'html: 채널 카드 대신 로비(#lobbyMain)');
-  const order = ['room/room-lobby-model.js', 'room/room-lobby-provider.js', 'room/room-lobby-ui.js', 'app.js'].map((f) => HTML.indexOf('<script src="parts/' + f + '"'));
-  chk(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), '  스크립트 순서: model → provider → ui → app.js');
-  chk(/TwRoomLobbyUi\.createRoomLobbyUi\(\{/.test(APP) && /openCreate: \(ch\)=>roomCreateUi\.open\(ch\)/.test(APP) && /joinRoom: \(code\)=>roomEntryMod\.joinRoom\(code\),/.test(APP)
-    && /isBlocked: \(card\)=>TwListenModel\.isBlockedRoom\(card\),/.test(APP), '  app.js 가 만들고 방 만들기 창 · 입장으로 잇는다');
-  chk(/TwRoomLobbyProvider\.createRoomLobbyProvider\(\{ apiGet: \(p, o\)=>TwApi\.authed\.get\(p, o\), peek: \(code\)=>TwRoomRt\.store\.peek\(code\),/.test(APP), '  app.js: 로비 provider 에 로그인 API 통로 · 방 포트 peek 을 넘긴다');
-  chk(!/getRoomLobby|roomLobby\b/.test(FI), '  firebase-init 에 로비 사본(roomLobby) 읽기가 없다');
-  chk(/'E-ROOM-03'/.test(EC), '  오류 번호 E-ROOM-03 이 표에 있다');
+  say('── 4. 화면은 innerHTML 을 안 쓴다');
   chk(!/innerHTML/.test(U_SRC), '★ 로비 화면은 innerHTML 을 안 쓴다 — 남이 쓴 제목 · 닉네임은 글로만');
 
   say('── 5. mutation test');
@@ -301,6 +310,13 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       const pv3 = classic(noGen, 'TwRoomLobbyProvider').createRoomLobbyProvider({ apiGet: async () => { await gt; return { code: 'SCRT-AAAA' }; }, peek: async () => null, roomCode: () => null, myUserId: () => who, now: () => now });
       const rd = pv3.mySecretRoom(); who = 'B'; pv3.reset(); rel(); let ok = true; try{ await rd; }catch(_){ ok = false; }
       chk(noGen !== P_SRC && ok, '세대 확인을 빼면 2절 «읽는 중 계정이 바뀌면 던진다» 가 빨강'); }
+    { const um = U_SRC.replace("premiumBlocked(() => toast(TEXT.togetherLocked));", 'toast(TEXT.togetherLocked);');
+      chk(um !== U_SRC && !(await unknownProbe(um)).tellOk, '★ 모르는 라이선스에 «라이선스가 있어야» 를 띄우면 3절 «확인 중» 이 빨강'); }
+    { const um = U_SRC.replace("c.max != null ? c.n + '/' + c.max : c.n + '명'", "c.n + '/' + c.max");
+      chk(um !== U_SRC && !(await unknownProbe(um)).capOk, '모르는 정원을 «n/null» 로 적으면 3절이 빨강'); }
+    { const RS2 = RS_SRC.replace('  if(cap == null) return mOk ? m : null;\n', '');
+      const rs2 = classic(RS2, 'TwRoomSettings'); const m2 = classic(M_SRC, 'TwRoomLobbyModel', { TwRoomSettings: rs2 });
+      chk(RS2 !== RS_SRC && m2.cardsFrom(node, { now, cap: null, isBlocked: NOBLOCK }).list.some((c) => c.full && c.n < 10), '★ 모르는 정원을 0 으로 치면(roomCap — Math.min(m, null)) 1절 카드가 «가득 참» 으로 빨강'); }
     const noCap = model(M_SRC.replace('const max = roomCap({ max: r.max }, cap);', 'const max = Number.isInteger(r.max) ? r.max : cap;'));
     chk(noCap.cardsFrom(node, { now, cap: 10, isBlocked: NOBLOCK }).list.find((c) => c.code === 'WORK-FF66').max !== 10, '정원 규칙(roomCap)을 안 거치면 1절 «정원보다 큰 max» 가 빨강');
   }

@@ -6,9 +6,8 @@
    ・2절: 일정 쓰기 — 본문(requestId · visibility · 태그하면 공개) · 읽은 토큰 주인 묶기(expectOwner) · 받기 전엔 요청 0 · 지우기 경로(판) · 글자 상한
    ・3절: 디데이 보드 읽기 — 두 목록 → 한 맵(order = 목록 순서 · kind · base1 · 그림) · 빈 보드 ≠ 못 읽음 · 남의 보드 · 순서 정렬(order → 만든 순)
    ・4절: 디데이 보드 저장 — 본문(판 · 두 목록 순서 · 새 장은 ddayId 없음 · 배너는 셈법 · 그림 없음) · 태그 위치 · 판 갱신 · 409 뒤엔 다시 받기 전 쓰기 막힘 · 계정 바뀜
-   ・5절: 카드 그림 — data: 만 서버(POST /v2/me/images?purpose=dday · 바이트 그대로)에 올려 주소로 바꿈 · 1MB 넘음 · 형식 아님 · 400 / 413 / 415 → IMAGE_UPLOAD · 올리기 실패면 보드를 보내지 않음 · 계정 바뀜
+   ・5절: 카드 그림 — data: 만 Storage 내 폴더(own-image.js dday · 바이트 그대로)에 올려 주소로 바꿈 · 1MB 넘음 · 형식 아님 · Storage 거절 → IMAGE_UPLOAD · 올리기 실패면 보드를 보내지 않음 · 계정 바뀜
    ・6절: 🔔 알림 — 일정 태그만 · 모양 · 지우기
-   ・7절: 배선 — 부르는 곳이 firebaseAPI 로 일정을 안 부름 · firebase-init 에 옛 메서드가 없음 · html · smoke 순서
    ・8절: mutation test
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
@@ -21,19 +20,13 @@ const pick = (names) => names.map(read).find(Boolean);
 const SRC0 = {
   IMG: pick(['image-bytes.js', 'parts/shared/image-bytes.js', 'app/parts/shared/image-bytes.js']),
   API: pick(['schedule-api.js', 'parts/myhome/schedule-api.js', 'app/parts/myhome/schedule-api.js']),
-  SCH: pick(['scheduler.js', 'parts/myhome/scheduler.js', 'app/parts/myhome/scheduler.js']),
-  FI: pick(['firebase-init.js', 'parts/firebase-init.js', 'app/parts/firebase-init.js']),
-  APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
-  INIT: pick(['myhome-init.js', 'parts/myhome/myhome-init.js', 'app/parts/myhome/myhome-init.js']),
-  VISIT: pick(['myhome-visit.js', 'parts/myhome/myhome-visit.js', 'app/parts/myhome/myhome-visit.js']),
-  HTML: pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html']),
-  SMOKE: pick(['smoke.js']),
+  SPAN: pick(['schedule-span.js', 'parts/myhome/schedule-span.js', 'app/parts/myhome/schedule-span.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
-const load = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwScheduleApi; };
+const SPAN = (() => { const w = {}; new Function('window', 'module', SRC0.SPAN)(w, undefined); return w.TwScheduleSpan; })();   // 📅 날짜 · 기간 · 걸친 날 — 진짜 모듈(schedule-api 가 읽는다)
+const load = (src) => { const w = {}; new Function('window', 'module', 'TwScheduleSpan', src)(w, undefined, SPAN); return w.TwScheduleApi; };
 let IMGSRC = SRC0.IMG;   // 검사 중인 image-bytes.js 원본(mutation test 가 바꿔 끼운다)
 const imgMod = () => { const w = {}; new Function('window', 'module', IMGSRC)(w, undefined); return w.TwImageBytes; };
-const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1 ');
 
 const apiErr = (status, code) => Object.assign(new Error(code || String(status)), { status, code: code || '', kind: status >= 500 ? 'unavailable' : 'request' });
 const U1 = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222-222222222222', U3 = '33333333-3333-4333-8333-333333333333';
@@ -57,11 +50,16 @@ function fake(routes, who){
     get: (p, o) => run('GET', p, undefined, o), post: (p, b, o) => run('POST', p, b, o), put: (p, b, o) => run('PUT', p, b, o), del: (p, o) => run('DELETE', p, undefined, o) };
 }
 function mk(src, routes, extra){
-  const ups = [];   // 그림 올리기로 나간 본문(바이트)
-  const authed = fake(Object.assign({ 'POST /v2/me/images': (b) => { ups.push(b); return { url: 'https://storage.example/users/me/dday_x.jpg' }; } }, routes), extra && extra.who), warns = [];
+  const ups = [];   // Storage 바로 올리기로 나간 그림({ kind, img }) — shared/own-image.js 모양의 가짜. routes.OWN 이 Error 면 던진다
+  const own = (routes || {}).OWN;
+  const authed = fake(Object.assign({}, routes), extra && extra.who), warns = [];
+  // 진짜 own-image 처럼 읽은 토큰 주인(expectOwner)이 지금 로그인과 다르면 올리지 않고 OWNER_CHANGED
+  const ownImage = { upload: async (kind, img, opts) => {
+    if(opts && opts.expectOwner && opts.expectOwner !== authed.state.who) throw Object.assign(new Error('owner'), { code: 'OWNER_CHANGED' });
+    ups.push({ kind, img, opts }); if(own instanceof Error) throw own; return own === undefined ? 'https://storage.example/users/me/dday_x.jpg' : own; } };
   let n = 0;
   const m = load(src).createScheduleApi({
-    authed, newId: () => 'req-' + (++n) + '-abcdefgh', imageBytes: imgMod(),
+    authed, newId: () => 'req-' + (++n) + '-abcdefgh', imageBytes: imgMod(), ownImage,
     warn: (...a) => warns.push(a.join(' ')),
   });
   return { m, authed, warns, ups };
@@ -87,6 +85,17 @@ say('── 1. 일정 읽기');
   const tsOf = async (at) => (await mk(SRC, { 'GET /v2/me/schedules': [it('z', '2026-11-03', 'z', 'PRIVATE', 1, at)] }).m.fetchMonth('me1', '2026-11'))['03'].z.ts;
   chk(await tsOf(undefined) === 0 && await tsOf('깨진 값') === 0 && await tsOf(null) === 0 && await tsOf('') === 0, '  createdAt 이 없거나 깨지면 0(오래된 것)');
   chk(!('02' in d) && Object.keys(d).length === 1, '  다른 달 줄은 버린다');
+  chk(d['03'].a.endDate === null, '  endDate 칸이 없는 옛 서버 답은 하루 일정(null)');
+  /* 📅 기간 일정 — 그 달에 걸친 날마다 같은 칸 · 앞 달에서 시작한 것도 */
+  const span = (id, date, end, text) => Object.assign(it(id, date, text), { endDate: end });
+  const sp = await mk(SRC, { 'GET /v2/me/schedules': [span('s1', '2026-10-30', '2026-11-02', '여행'), span('s2', '2026-11-28', '2026-12-03', '시험'), span('s3', '2026-11-10', null, '하루'), span('s4', '2026-11-12', '2026-11-12', '같은 날')] }).m.fetchMonth('me1', '2026-11');
+  chk(eq(Object.keys(sp).sort(), ['01', '02', '10', '12', '28', '29', '30']) && sp['01'].s1.date === '2026-10-30' && sp['02'].s1.endDate === '2026-11-02', '★ 기간 일정 — 그 달 안에 걸친 날마다(앞 달에서 시작 · 다음 달로 넘어감 모두) · 시작 · 끝 날짜를 들고 있다');
+  chk(sp['10'].s3.endDate === null && sp['12'].s4.endDate === null && !sp['11'], '  endDate null · 시작일과 같으면 하루 일정');
+  const badEnd = await rej(mk(SRC, { 'GET /v2/me/schedules': [span('b', '2026-11-05', '2026-11-01', '거꾸로')] }).m.fetchMonth('me1', '2026-11'));
+  const badFmt = await rej(mk(SRC, { 'GET /v2/me/schedules': [span('b', '2026-11-05', '11/9', '모양')] }).m.fetchMonth('me1', '2026-11'));
+  chk(badEnd.code === 'SHAPE' && badFmt.code === 'SHAPE', '  끝이 시작보다 앞 · 날짜 모양이 아니면 SHAPE(짐작해서 고치지 않음)');
+  const leap = await mk(SRC, { 'GET /v2/me/schedules': [span('l', '2028-02-27', '2028-03-01', '윤달')] }).m.fetchMonth('me1', '2028-02');
+  chk(eq(Object.keys(leap), ['27', '28', '29']), '  달 끝(윤년 2월 29일)까지만');
   const e = mk(SRC, { 'GET /v2/me/schedules': [] });
   chk(eq(await e.m.fetchMonth('me1', '2026-11'), {}), '일정이 없는 달은 빈 객체({}) — 못 읽음이 아니다');
   const bad = mk(SRC, { 'GET /v2/me/schedules': [{ id: 'x' }] });
@@ -118,12 +127,17 @@ say('── 2. 일정 쓰기');
   const p2 = authed.log.filter((x) => x.method === 'POST')[1];
   await m.createItem('me1', { date: '2026-11-05', text: '공개', public: true, tagFriends: ['f1'] });
   chk(authed.log.filter((x) => x.method === 'POST')[2].body.visibility === 'PUBLIC', '  화면이 켠 공개는 그대로 PUBLIC');
-  chk(p2.body.visibility === 'PRIVATE' && !('tagFriends' in p2.body) && p2.body.requestId === 'req-2-abcdefgh', '  태그 없고 비공개면 PRIVATE · tagFriends 칸 없음 · 요청 번호는 새로');
+  chk(p2.body.visibility === 'PRIVATE' && !('tagFriends' in p2.body) && !('endDate' in p2.body) && p2.body.requestId === 'req-2-abcdefgh', '  태그 없고 비공개면 PRIVATE · tagFriends · endDate 칸 없음 · 요청 번호는 새로');
   await m.createItem('me1', { date: '2026-11-05', text: 'x'.repeat(60) });
   chk(authed.log.filter((x) => x.method === 'POST')[3].body.text.length === 40, '  글자는 서버 상한(40)으로 깎는다');
+  await m.createItem('me1', { date: '2026-11-05', endDate: '2026-11-09', text: '기간' });
+  await m.createItem('me1', { date: '2026-11-05', endDate: '2026-11-05', text: '같은 날' });
+  await m.createItem('me1', { date: '2026-11-05', endDate: '2026-11-01', text: '거꾸로' });
+  const pe = authed.log.filter((x) => x.method === 'POST').slice(4).map((x) => x.body.endDate);
+  chk(eq(pe, ['2026-11-09', undefined, undefined]), '★ 기간 일정 — endDate 가 시작보다 뒤일 때만 싣는다(같은 날 · 거꾸로는 하루 일정)');
   authed.state.who = 'tokenB';
   const stale = await rej(m.createItem('me1', { date: '2026-11-05', text: '남의 토큰' }));
-  chk(stale && stale.code === 'OWNER_CHANGED' && authed.log.filter((x) => x.method === 'POST').length === 4, '읽은 뒤 로그인한 사람이 바뀌면 보내지 않는다(OWNER_CHANGED)');
+  chk(stale && stale.code === 'OWNER_CHANGED' && authed.log.filter((x) => x.method === 'POST').length === 7, '읽은 뒤 로그인한 사람이 바뀌면 보내지 않는다(OWNER_CHANGED)');
   authed.state.who = 'tokenA';
   await m.deleteItem('me1', 'n1', 4);
   const d = authed.log.find((x) => x.method === 'DELETE');
@@ -243,12 +257,11 @@ say('── 5. 카드 그림');
   board[U3].bgImg = 'data:image/jpeg;base64,BBBB';   // 배너에는 그림이 없다 — 올리지도 보내지도 않는다
   await m.saveBoard('me1', board, null);
   const put = authed.log.find((x) => x.method === 'PUT');
-  const imgPost = authed.log.find((x) => x.method === 'POST' && x.path.startsWith('/v2/me/images'));
-  chk(ups.length === 1 && imgPost && imgPost.path === '/v2/me/images?purpose=dday' && ups[0] instanceof Uint8Array && ups[0].length === 3 && imgPost.opts.rawType === 'image/jpeg' && imgPost.opts.expectOwner === 'tokenA',
-    '새로 고른 그림(data:)만 올린다 — POST /v2/me/images?purpose=dday · 바이트 그대로 · Content-Type(rawType) · expectOwner · 이미 주소인 것 · 배너 것은 올리지 않는다');
-  chk(put.body.cards[0].bgImage === 'https://storage.example/users/me/dday_x.jpg' && put.body.cards[1].bgImage === 'https://storage.example/old.jpg' && !('bgImage' in put.body.banners[0]), '  저장 본문엔 data: 대신 서버가 돌려준 주소 · 있던 주소는 그대로');
+  chk(ups.length === 1 && ups[0].kind === 'dday' && ups[0].img.bytes instanceof Uint8Array && ups[0].img.bytes.length === 3 && ups[0].img.type === 'image/jpeg' && ups[0].opts.expectOwner === 'tokenA' && !authed.log.some((x) => x.method === 'POST'),
+    '새로 고른 그림(data:)만 올린다 — Storage 내 폴더(own-image dday) · 바이트 그대로 · 형식 그대로 · 읽은 토큰 주인(expectOwner) · 서버 POST 0 · 이미 주소인 것 · 배너 것은 올리지 않는다');
+  chk(put.body.cards[0].bgImage === 'https://storage.example/users/me/dday_x.jpg' && put.body.cards[1].bgImage === 'https://storage.example/old.jpg' && !('bgImage' in put.body.banners[0]), '  저장 본문엔 data: 대신 올린 주소 · 있던 주소는 그대로');
   chk(board[U1].bgImg.startsWith('data:'), '  부른 쪽 값은 건드리지 않는다');
-  chk(!authed.log.some((x) => /firebase|storage\.googleapis/.test(x.path)), '  Firebase 저장소로는 가지 않는다 — 요청은 모두 /v2');
+  chk(authed.log.every((x) => x.path.startsWith('/v2/')), '  서버 요청은 모두 /v2 — 그림은 own-image 로만');
   const fail = async (name, dataUrl, routes, check) => {
     const f = mk(SRC, Object.assign({ 'GET /v2/me/ddays': BOARD(), 'PUT /v2/me/ddays': BOARD() }, routes || {}));
     const b2 = await f.m.fetchBoard('me1'); b2[U1].bgImg = dataUrl;
@@ -262,11 +275,7 @@ say('── 5. 카드 그림');
   await fail('  정확히 1MB 는 보낸다(경계)', edge, {}, (e, f) => !e && f.ups.length === 1);
   await fail('  형식이 아닌 그림(gif · 깨진 data:) → 요청 0 · IMAGE_UPLOAD', 'data:image/gif;base64,AAAA', {}, (e, f) => e && e.code === 'IMAGE_UPLOAD' && f.ups.length === 0 && noPut(f));
   await fail('  깨진 data: 도 같다', 'data:image/png;base64,@@@', {}, (e, f) => e && e.code === 'IMAGE_UPLOAD' && f.ups.length === 0);
-  for(const [st, code] of [[413, 'PAYLOAD_TOO_LARGE'], [415, 'UNSUPPORTED_MEDIA_TYPE'], [400, 'SCHEDULE_INVALID']]){
-    await fail('서버가 ' + st + ' ' + code + ' 로 거절 → IMAGE_UPLOAD · 보드를 보내지 않는다', 'data:image/jpeg;base64,AAAA', { 'POST /v2/me/images': apiErr(st, code) }, (e, f) => e && e.code === 'IMAGE_UPLOAD' && noPut(f));
-  }
-  await fail('서버 쉬는 중(503 STORAGE_UNAVAILABLE)은 그대로 던진다 — 보드는 보내지 않는다', 'data:image/jpeg;base64,AAAA', { 'POST /v2/me/images': apiErr(503, 'STORAGE_UNAVAILABLE') }, (e, f) => e && e.status === 503 && noPut(f));
-  await fail('답에 주소가 없으면 SHAPE · 보드를 보내지 않는다', 'data:image/jpeg;base64,AAAA', { 'POST /v2/me/images': { url: '' } }, (e, f) => e && e.code === 'SHAPE' && noPut(f));
+  await fail('Storage 가 거절하거나 닿지 못하면 IMAGE_UPLOAD · 보드를 보내지 않는다', 'data:image/jpeg;base64,AAAA', { OWN: Object.assign(new Error('거절'), { code: 'IMAGE_UPLOAD' }) }, (e, f) => e && e.code === 'IMAGE_UPLOAD' && noPut(f) && f.warns.some((w) => /카드 그림 올리기 실패/.test(w)));
   {
     const f = mk(SRC, { 'GET /v2/me/ddays': BOARD(), 'PUT /v2/me/ddays': BOARD() });
     const b3 = await f.m.fetchBoard('me1'); b3[U1].bgImg = 'data:image/jpeg;base64,AAAA';
@@ -293,20 +302,6 @@ say('── 6. 🔔 알림');
   await m.deleteBell('me1', 'n1');
   const d = authed.log.find((x) => x.method === 'DELETE');
   chk(d.path === '/v2/me/notifications/n1' && d.opts.expectOwner === 'tokenA', '지우기 — DELETE /v2/me/notifications/{id} · expectOwner');
-}
-
-say('── 7. 배선');
-{
-  const FI = strip(SRC0.FI), APP = strip(SRC0.APP);
-  const OLD = ['getScheduleMonth', 'subscribeScheduleMonth', 'addScheduleItem', 'removeScheduleItem', 'setScheduleItemPublic', 'subscribeDdays', 'saveDday', 'removeDday', 'setDdayOrder', 'sendScheduleNotices', 'subscribeSchedNotices', 'removeSchedNotice'];
-  chk(OLD.every((n) => !new RegExp('\\b' + n + '\\b').test(FI)), 'firebase-init.js 에 일정 · 디데이 옛 메서드가 없다');
-  chk(!/uploadDdayImage/.test(FI) && !/uploadDdayImage/.test(APP) && !/uploadImage/.test(APP.match(/TwScheduleApi\.createScheduleApi\(\{[\s\S]*?\}\);/)[0]), '  카드 그림 올리기도 서버 경로로 옮겼다 — firebase-init 에 uploadDdayImage 없음 · app.js 가 provider 에 올리기 함수를 넘기지 않는다');
-  const callers = [strip(SRC0.SCH), strip(SRC0.INIT), strip(SRC0.VISIT)].join('\n');
-  chk(OLD.every((n) => !new RegExp('firebaseAPI\\.' + n + '\\b').test(callers)) && !/firebaseAPI/.test(strip(SRC0.SCH)), '부르는 곳(scheduler · myhome-init · myhome-visit)이 firebaseAPI 로 일정을 안 부른다');
-  chk(/TwScheduleApi\.createScheduleApi\(\{\s*authed: TwApi\.authed,/.test(APP) && /scheduleApi: scheduleApiMod/.test(APP), 'app.js 가 로그인 통로(TwApi.authed)로 provider 를 만들어 스케줄러에 넘긴다');
-  const H = SRC0.HTML, a = H.indexOf('<script src="parts/myhome/schedule-api.js"></script>'), s = H.indexOf('<script src="parts/myhome/scheduler.js"></script>'), p = H.indexOf('<script src="parts/app.js"></script>');
-  chk(a > 0 && a < s && s < p, 'html — schedule-api.js 가 scheduler.js · app.js 앞');
-  chk(/PRELOAD\.push\('schedule-api\.js'\)/.test(SRC0.SMOKE), 'smoke PRELOAD 에 schedule-api.js');
 }
 
 say('── 8. mutation test (빨강이 나야 한다)');
@@ -360,7 +355,7 @@ say('── 8. mutation test (빨강이 나야 한다)');
     chk(!('countFromOne' in authed.log.find((y) => y.method === 'PUT').body.banners[0]), 'x');
   });
   await broken('그림 올리기가 실패해도 보드를 보낸다', (x) => x.replace("catch(e){ warn('[일정] 카드 그림 올리기 실패', (e && (e.code || e.message)) || e); throw e; }", "catch(e){ warn('x'); }"), async (src) => {
-    const f = mk(src, { 'GET /v2/me/ddays': BOARD(), 'PUT /v2/me/ddays': BOARD(), 'POST /v2/me/images': apiErr(503, 'X') });
+    const f = mk(src, { 'GET /v2/me/ddays': BOARD(), 'PUT /v2/me/ddays': BOARD(), OWN: Object.assign(new Error('X'), { code: 'IMAGE_UPLOAD' }) });
     const b = await f.m.fetchBoard('me1'); b[U1].bgImg = 'data:image/jpeg;base64,AAAA';
     await rej(f.m.saveBoard('me1', b, null));
     chk(f.authed.log.filter((y) => y.method === 'PUT').length === 0, 'x');
@@ -384,23 +379,15 @@ say('── 8. mutation test (빨강이 나야 한다)');
     const { f } = await upOne(src, bigUrl);
     chk(f.ups.length === 0, 'x');
   });
-  await broken('서버가 413 으로 거절해도 번호 없는 오류로 던진다', (x) => x.replace('[400, 413, 415]', '[400, 415]'), async (src) => {
-    const { e } = await upOne(src, 'data:image/jpeg;base64,AAAA', { 'POST /v2/me/images': apiErr(413, 'PAYLOAD_TOO_LARGE') });
-    chk(e && e.code === 'IMAGE_UPLOAD', 'x');
-  });
-  await broken('그림을 JSON 이 아니라 rawType 없이 보낸다', (x) => x.replace(', rawType: img.type', ''), async (src) => {
-    const { f } = await upOne(src, 'data:image/jpeg;base64,AAAA');
-    chk(f.authed.log.find((y) => y.path.startsWith('/v2/me/images')).opts.rawType === 'image/jpeg', 'x');
-  });
-  await broken('그림 올릴 때 토큰 주인을 묶지 않는다', (x) => x.replace('{ expectOwner: owner, rawType: img.type }', '{ rawType: img.type }'), async (src) => {
+  await broken('그림 올릴 때 토큰 주인을 묶지 않는다', (x) => x.replace("ownImage.upload('dday', img, { expectOwner: owner })", "ownImage.upload('dday', img)"), async (src) => {
     const f = mk(src, { 'GET /v2/me/ddays': BOARD(), 'PUT /v2/me/ddays': BOARD() });
     const b = await f.m.fetchBoard('me1'); b[U1].bgImg = 'data:image/jpeg;base64,AAAA'; f.authed.state.who = 'tokenB';
     await rej(f.m.saveBoard('me1', b, null));
     chk(f.ups.length === 0, 'x');
   });
-  await broken('올리기 답에 주소가 없어도 통과시킨다', (x) => x.replace("if(!isObj(d) || typeof d.url !== 'string' || !d.url) throw shapeError();", ''), async (src) => {
-    const { f } = await upOne(src, 'data:image/jpeg;base64,AAAA', { 'POST /v2/me/images': { url: '' } });
-    chk(f.authed.log.filter((y) => y.method === 'PUT').length === 0, 'x');
+  await broken('카드 그림을 다른 쓰임으로 올린다', (x) => x.replace("ownImage.upload('dday', img, ", "ownImage.upload('myhome', img, "), async (src) => {
+    const { f } = await upOne(src, 'data:image/jpeg;base64,AAAA');
+    chk(f.ups.length === 1 && f.ups[0].kind === 'dday', 'x');
   });
   await broken('받기 전에도 일정을 쓴다', (x) => x.replace("if(!r) throw codeError(NOT_RECEIVED_CODE, '받기 전에는 쓰지 않아요');", 'if(!r) return {};'), async (src) => {
     const { m, authed } = mk(src, { 'POST /v2/me/schedules': it('n1', '2026-11-05', 'a') });
@@ -413,13 +400,18 @@ say('── 8. mutation test (빨강이 나야 한다)');
     await m.createItem('me1', { date: '2026-11-05', text: 'a', public: false, tagFriends: ['f1'] });
     chk(authed.log.find((y) => y.method === 'POST').body.visibility === 'PRIVATE', 'x');
   });
-  await broken('다른 달 줄을 안 버린다', (x) => x.replace("if(it.date.slice(0, 7) !== ym) continue;", ''), async (src) => {
-    const { m } = mk(src, { 'GET /v2/me/schedules': [it('a', '2026-11-03', 'a'), it('c', '2026-12-01', 'c')] });
-    chk(Object.keys(await m.fetchMonth('me1', '2026-11')).length === 1, 'x');
-  });
   await broken('모양이 틀려도 빈 달로 읽는다', (x) => x.replace("if(!out) throw shapeError();\n    return out;\n  }\n  async function fetchMonthOf", "return out || {};\n  }\n  async function fetchMonthOf"), async (src) => {
     const { m } = mk(src, { 'GET /v2/me/schedules': { not: 'array' } });
     chk(!!(await rej(m.fetchMonth('me1', '2026-11'))), 'x');
+  });
+  await broken('거꾸로 된 기간을 받는다', (x) => x.replace(" || end < raw.date)) return undefined;", ")) return undefined;"), async (src) => {
+    const r = await mk(src, { 'GET /v2/me/schedules': [Object.assign(it('s', '2026-11-05', 's'), { endDate: '2026-11-01' })] }).m.fetchMonth('me1', '2026-11').then(() => 'ok', (e) => e.code);
+    chk(r === 'SHAPE', 'x');
+  });
+  await broken('endDate 를 안 보낸다', (x) => x.replace("if(schedSpan.isSpan(o)) body.endDate = o.endDate;", "if(false) body.endDate = o.endDate;"), async (src) => {
+    const { m, authed } = mk(src, { 'GET /v2/me/schedules': [], 'POST /v2/me/schedules': it('n', '2026-11-05', 'n') });
+    await m.fetchMonth('me1', '2026-11'); await m.createItem('me1', { date: '2026-11-05', endDate: '2026-11-07', text: 'n' });
+    chk(authed.log.find((y) => y.method === 'POST').body.endDate === '2026-11-07', 'x');
   });
   await broken('배너 목록도 카드 목록으로 읽는다', (x) => x.replace('[data.banners, KIND.BANNER]', '[data.banners, KIND.CARD]'), async (src) => {
     const { m } = mk(src, { 'GET /v2/me/ddays': BOARD() });

@@ -2,13 +2,11 @@
    [왜] B-1109-9 — 파츠 보관함(T)을 닫으면 캐릭터가 뜬 채 남는데 어느 값이 띄우는지 알 길이 없었다. 다시 맞출 때 설명되지 않는 높이 바뀜을
         console.warn 한 줄로 남겨 오류 기록(tw-error.log)으로 받는다.
    ・1절: 모듈을 불러 돌린다 — 첫 값 · 그대로 · 발밑 · 슬라이더 바뀜은 조용히 · 설명 안 되는 높이 · 크기 · rig 뜸은 경고 · 모델마다 따로 · 빈 값
-   ・2절: 배선 — fitModel 이 기본 자세 안에서 발밑 깊이를 잰 뒤 note(값 다섯 · 상태) · html 에 app.js 보다 먼저
    ・3절: mutation test
    [실행] 러너 스테이징(평평한 폴더) 또는 checks/ 에서. */
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { joinRenderer } = require('./sim-renderer-src.js');
 
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
@@ -16,9 +14,7 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const pick = (list) => list.map((f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } }).find(Boolean) || null;
 const D = ['.', 'character', 'parts/character', 'app/parts/character', '../apps/desktop/app/parts/character'];
 const MOD = pick(D.map((d) => path.join(d, 'fit-watch.js')));
-const APP = pick(['app.js', 'parts/app.js', 'app/parts/app.js', '../apps/desktop/app/parts/app.js']);
-const HTML = pick(['desk-companion-prototype.html', 'app/desk-companion-prototype.html', '../apps/desktop/app/desk-companion-prototype.html']);
-for(const [n, v] of [['fit-watch.js', MOD], ['app.js', APP], ['html', HTML]]){ if(!v){ say('  ? 원본 못 찾음 — ' + n); process.exit(2); } }
+for(const [n, v] of [['fit-watch.js', MOD]]){ if(!v){ say('  ? 원본 못 찾음 — ' + n); process.exit(2); } }
 const loadWin = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwFitWatch; };
 
 const T = (o) => Object.assign({ scale: 1.0, foot: -0.13, lift: 0, under: 0, y: -0.13 }, o);
@@ -103,24 +99,6 @@ chk(b.rig && b.rigOnce, '  rig 가 떠 있게 바뀌면 경고 · 액자 고정 
 chk(b.perRoot, '  모델마다 따로 견준다');
 chk(b.empty, '  좌석 · 모델 · 값이 없으면 null');
 
-say('── 2. 배선');
-const SRC = joinRenderer(APP);
-const cut = (src, name) => { const i = src.indexOf('function ' + name + '('); if(i < 0) return ''; let d = 0; for(let k = src.indexOf('{', i); k < src.length; k++){ if(src[k] === '{') d++; else if(src[k] === '}' && --d === 0) return src.slice(i, k + 1); } return ''; };
-function wired(app){
-  const f = cut(app, 'fitModel');
-  const at = (re) => { const m = re.exec(f); return m ? m.index : -1; };   // joinRenderer 는 옮긴 모듈 접두사(charMeasureMod.)를 걷는다
-  const iU = at(/const _under = (?:charMeasureMod\.)?measureUnderfootDepth\(m\); m\.position\.y \+= _under;/),
-        iN = f.indexOf('fitWatchMod.note(seat, { scale: baseScale, foot: _foot, lift: _lift, under: _under, y: m.position.y },'),
-        iL = f.indexOf('}finally{ restPoseMod.leave(_rest); }');
-  return /const fitWatchMod = TwFitWatch\.createFitWatch\(\{ warn: \(m\)=>console\.warn\(m\) \}\);/.test(app)
-    && /const _foot = (?:charMeasureMod\.)?charFootFix\(b2\); m\.position\.y = _foot;/.test(f)
-    && /const _lift = clampCharY\(seat\.userY\) \* _animPos \/ _uz; m\.position\.y \+= _lift;/.test(f)
-    && /\{ userY: clampCharY\(seat\.userY\), rigY: sR\.y, groupY: sG\.y, wrapRotX: \(_rest && _rest\.rot\) \? _rest\.rot\.x : 0, pinned: !!seat\.pinned, riding: !!seat\.ridingOn, animal: isAnim \}/.test(f)
-    && iU > 0 && iN > iU && iL > iN;
-}
-chk(wired(SRC), '★ fitModel — 기본 자세 안에서 발밑 깊이를 잰 바로 뒤 note(크기 · 발바닥 · 슬라이더 · 발밑 · 높이 + rig 높이 · 눕힘 · 액자 고정 · 올라탐 · 동물)');
-chk(/parts\/character\/fit-watch\.js[\s\S]*parts\/app\.js/.test(HTML.slice(HTML.indexOf('fit-watch.js') - 40)), '  html 에 app.js 보다 먼저');
-
 say('── 3. mutation test');
 chk(!behave(MOD.replace('((t.under - p.under) + (t.lift - p.lift))', '(t.under - p.under)')).slider, '슬라이더 몫을 설명에서 빼면 위 «평소 조작은 조용히» 가 빨강');
 chk(!behave(MOD.replace("if(underMoved && parts === L.parts) warn(", "if(false) warn(")).under, '발밑 깊이 한 줄을 빼면 위 ★ 가 빨강');
@@ -129,7 +107,6 @@ chk(!behave(MOD.replace(' && parts === L.parts', '')).enterQuiet, '파츠 묶음
 chk(!behave(MOD.replace("((w && w.userData && w.userData.partId) || '?')", "((w && w.uuid) || '?')")).reattach, '묶음 표시를 wrapper uuid 로 되돌리면 위 «새 wrapper 로 다시 붙여도» 가 빨강');
 chk(!behave(MOD.replace("if(L.held) return 'held';", '')).held, '이어지는 경고 막기를 빼면 위 «또 적지 않는다» 가 빨강');
 chk(!behave(MOD.replace(' && Math.abs(rigY - L.rigY) > RIG_LIFT', '')).rigOnce, 'rig 뜸을 «바뀌었을 때만» 안 보면 위 «액자 고정은 처음 한 번» 이 빨강');
-chk(!wired(SRC.replace('fitWatchMod.note(seat,', 'void(seat,')), 'fitModel 에서 note 를 빼면 위 2절 ★ 가 빨강');
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

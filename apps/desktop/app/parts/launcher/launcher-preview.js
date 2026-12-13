@@ -12,6 +12,7 @@
 function createLauncherPreview(deps){
 const CHAR_Z = deps.CHAR_Z;
 const FrameBudget = deps.FrameBudget;
+const renderQuality = deps.renderQuality;   // 읽는 함수 — 실행 화면 화질(«최저» 면 미리보기도 덜 그린다)
 const blinkTiming = deps.blinkTiming;
 const RIG_TURN = deps.RIG_TURN;
 const addRunLights = deps.addRunLights;
@@ -43,6 +44,7 @@ const setFaceMap = deps.setFaceMap;
 const slotSaveMod = deps.slotSaveMod;   // 읽는 함수
 const slots = deps.slots;
 const swapDeskVisual = deps.swapDeskVisual;
+const glbFailOnce = deps.glbFailOnce;   // E-CHAR-30 자산마다 한 번(shared/fail-once.js — 좌석과 같은 인스턴스 · 같은 열쇠)
 /* --- 런처 미리보기 렌더러 --- */
 let lRenderer=null,lScene=null,lCam=null,lChar=null,lBlinkOn=false,lHolder=null,lDeskMat=null,lScaleHint=1;
 let lCharBaseY=0;   // 런처 미리보기 캐릭터의 기준 y — 발바닥이 y=0에 오도록 실측 정렬한 값 (둥둥 애니의 중심)
@@ -202,8 +204,8 @@ function setLauncherChar(def){_lcThumbJob=null;if(!lRenderer)return;if(lChar){lS
       })();
     }
     (async()=>{
-      if(def.customItems){ for(const id in def.customItems){ if(!customItems()[id]){ const c=def.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); registerCustomItem(id,c.name,c.glb,sc,'',animations);}catch(e){} } } }
-      if(def.deskGlb&&lHolder){ try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(def.deskGlb)); lHolder.desk.userData.deskScale=def.deskScale||1; swapDeskVisual(lHolder.desk,sc); setDeskScale(lHolder.desk, def.deskScale||1, def.deskLenX||1); if(def.deskColor)applyDeskColorToCustom(lHolder.desk,def.deskColor);}catch(e){} }
+      if(def.customItems){ for(const id in def.customItems){ if(!customItems()[id]){ const c=def.customItems[id]; try{ const {scene:sc,animations}=await assetCodeMod().parseGlbFull(b64ToBuf(c.glb)); registerCustomItem(id,c.name,c.glb,sc,'',animations); glbFailOnce.ok('item:'+id);}catch(e){ glbFailOnce.fail('item:'+id, e); } } } }
+      if(def.deskGlb&&lHolder){ try{ const sc=await assetCodeMod().parseGlbBytes(b64ToBuf(def.deskGlb)); lHolder.desk.userData.deskScale=def.deskScale||1; swapDeskVisual(lHolder.desk,sc); setDeskScale(lHolder.desk, def.deskScale||1, def.deskLenX||1); if(def.deskColor)applyDeskColorToCustom(lHolder.desk,def.deskColor); glbFailOnce.ok(glbFailOnce.glbKey(def.deskGlb));}catch(e){ glbFailOnce.fail(glbFailOnce.glbKey(def.deskGlb), e); } }
       if(lHolder) clearHolderDeskItems(lHolder);
       if(def.deskItems&&lHolder) applyDeskItemsTo(lHolder,def.deskItems);
     })();
@@ -217,7 +219,7 @@ function setLauncherChar(def){_lcThumbJob=null;if(!lRenderer)return;if(lChar){lS
     applyBase(null);
   }
 }
-/* 런처 미리보기도 상한(FPS_LAUNCHER)까지만 그린다 — 상한이 없으면 모니터 주사율(120 · 144Hz)만큼 그려
+/* 런처 미리보기도 상한(화질 줄의 launcher — 기본 FPS_LAUNCHER)까지만 그린다 — 상한이 없으면 모니터 주사율(120 · 144Hz)만큼 그려
    런처 화면 GPU 부하가 실행 화면의 3~4배가 된다. */
 const _lBudget = FrameBudget.createFrameBudget({ now: ()=>performance.now() });
 /* 깜빡임은 실행 화면 좌석과 같은 시간표(blink-timing.js — 실제 시각으로 센다). 런처가 숨어 있는 동안은 비워 두어,
@@ -225,7 +227,7 @@ const _lBudget = FrameBudget.createFrameBudget({ now: ()=>performance.now() });
 let lBlink=null;
 /* 한 장 그리기 — 런처가 열려 있을 때만 불린다(열림 판정 · 숨길 때 시간표 비우기는 아래 startLauncherLoop). */
 function launcherLoop(now){
-  if(lRenderer&&_lBudget.admit(now, FrameBudget.FPS_LAUNCHER)){
+  if(lRenderer&&_lBudget.admit(now, FrameBudget.fpsFor(renderQuality()).launcher)){
     if(lChar){if(!lBlink) lBlink=blinkTiming.createBlink(now);
       blinkTiming.scheduleBlinks(lBlink, now);
       const shut=blinkTiming.eyeClose(lBlink, now) > blinkTiming.SHUT_AT;

@@ -11,7 +11,6 @@
 (function(){
 
 function createLicenseGate(deps){
-const DEFAULT_DESK_OVERRIDE_ID = deps.DEFAULT_DESK_OVERRIDE_ID;
 const FRIEND_CODE_LOGIN_RE = deps.FRIEND_CODE_LOGIN_RE;   // 읽는 함수
 const _loginDoFriendCode = deps._loginDoFriendCode;
 const _loginDoGoogle = deps._loginDoGoogle;
@@ -29,9 +28,14 @@ const creatorOpen = deps.creatorOpen;   // 읽는 함수
 const getMyUserId = deps.getMyUserId;
 const refreshAccountTab = deps.refreshAccountTab;
 const refreshCustomStatusMenuItem = deps.refreshCustomStatusMenuItem;
+const googleConfirmMod = deps.googleConfirmMod;   // 🔑 구글을 붙이기 전에 묻기(google-confirm.js)
+const refreshTheme = deps.refreshTheme;   // 👑 테마 내 색 — 프리미엄일 때만 보인다(다시 걸고 설정 칸 다시 그리기)
+const refreshFont = deps.refreshFont;   // 🔤 창 글꼴 — 내 PC 글꼴은 프리미엄일 때만(다시 걸고 칸 다시 그리기)
 const refreshLicenseUI = deps.refreshLicenseUI;
+const paintLicenseLabel = deps.paintLicenseLabel;   // 런처 [라이선스] 단추 글(license-ui.js) — 모르면 «확인 중»
 const refreshLauncherPreview = deps.refreshLauncherPreview;   // 런처가 열려 있으면 미리보기(전용 책상 · 아이템)를 다시 그린다
 const renderCrItems = deps.renderCrItems;
+const renderWardrobe = deps.renderWardrobe;   // 👕 꾸미기 창 다시 그리기 — 프리미엄을 확인하면 «라이선스 확인 중» 탭을 지금 값으로
 const seats = deps.seats;
 const toast = deps.toast;
 const onPremiumChanged = deps.onPremiumChanged;
@@ -58,7 +62,7 @@ async function checkInviteGate(){
 async function _afterConfirm(c){
   if(c.state === 'in'){
     const r = _enterAccount(c.me, loginFlowMod.identity());
-    if(r.ok && r.switched){ _relaunchSoon('🔑 계정을 맞췄어요 — 앱을 다시 시작하는 중이에요…'); return true; }
+    if(r.ok && r.switched){ _relaunchSoon('🔑 계정을 맞췄어요. 앱을 다시 시작하는 중이에요…'); return true; }
     if(r.ok){ _entered(c.me); return true; }
     return await _showInviteGate();
   }
@@ -73,8 +77,8 @@ function _entered(me){ twNav.go(twNav.NAV.ACCOUNT_ENTERED, me); }
 /* 카드 글 — 서버에 닿지 못함 · 저장된 로그인 확인을 기다리는 중(버튼 없음) · 기다림 상한을 넘김(버튼) */
 const OFFLINE_TEXT = {
   offline: { title: '서버에 연결할 수 없어요', desc: '인터넷 연결을 확인하고 다시 시도해 주세요', retry: true },
-  restoreWait: { title: '연결 중', desc: '로그인을 확인하는 중이에요 — 잠시만 기다려 주세요', retry: false },
-  restoreSlow: { title: '연결 중', desc: '로그인을 확인하는 중이에요 — 답이 늦어요. 다시 시도를 눌러 주세요', retry: true },
+  restoreWait: { title: '연결 중', desc: '로그인을 확인하는 중이에요. 잠시만 기다려 주세요', retry: false },
+  restoreSlow: { title: '연결 중', desc: '로그인을 확인하는 중이에요. 답이 늦어요. 다시 시도를 눌러 주세요', retry: true },
 };
 const _offlineTextOf = (c)=>(c && c.restoring ? OFFLINE_TEXT.restoreSlow : OFFLINE_TEXT.offline);
 /* 같은 오버레이의 카드를 글 t 로 띄운다 → 띄웠으면 true(마크업이 없으면 false) */
@@ -120,7 +124,7 @@ function _showOfflineGate(first){
         last = r;
         _offlineCard(_offlineTextOf(r));
         if(r.restoring){ say('아직 로그인을 확인하지 못했어요'); return; }   // 서버 요청 실패가 아니다 — 오류 번호 없음 · 로그인은 그대로
-        say(r.limited ? '요청이 많아요 — 잠시 뒤 다시 눌러 주세요' : '아직 연결되지 않았어요');
+        say(r.limited ? '요청이 많아요. 잠시 뒤 다시 눌러 주세요' : '아직 연결되지 않았어요');
         notifyError('E-ACC-03', r.reason);
       }
     };
@@ -131,14 +135,15 @@ function _switchRelaunch(onFallback){
   Promise.resolve(loginFlowMod.release(BYE_SWITCH)).catch(()=>{}).then(()=>_acctRelaunchAfterDetach(onFallback));
 }
 function _relaunchSoon(text){
-  try{ toast(text); }catch(_){}
-  _switchRelaunch(()=>{ try{ toast('앱을 완전히 종료했다가 다시 실행해 주세요'); }catch(_){} });
+  toast(text);
+  _switchRelaunch(()=>{ toast('앱을 완전히 종료했다가 다시 실행해 주세요'); });
 }
 
 /* 🎉 [회원가입 설계 §7-J · §4 (가) · 개정 13] 가입 완료 — J(비밀번호) · J2(구글).
    opts: { code, google, dim, startLabel } · 돌려주는 약속은 [시작하기]를 누를 때 풀린다(부르는 쪽이 재시작 또는 닫기).
    ★ 되찾기 코드는 없다((가)) — 비밀번호를 잊으면 로그인돼 있는 PC 의 계정 탭에서 바꾼다.
-   ★ [구글도 연결하기]는 **지금 세션에 구글을 붙인다**(authLinkGoogle · 같은 authUid) — 로그인을 바꾸는 _loginDoGoogle 과 다르다. */
+   ★ [구글도 연결하기]는 **지금 세션에 구글을 붙인다**(서버 POST /v2/me/google · 같은 authUid) — 로그인을 바꾸는 _loginDoGoogle 과 다르다. */
+const LINK_REAUTH_LATER = '로그인한 지 오래됐어요. 나중에 내 정보 › 계정 탭에서 [연결하기]로 붙여 주세요';
 function _showSignupDone(opts){
   const o = opts || {};
   return new Promise(resolve=>{
@@ -148,7 +153,7 @@ function _showSignupDone(opts){
     const intro = $e('sdIntro'), codeEl = $e('sdCode'), pwNote = $e('sdPwNote'), warn = $e('sdWarn');
     const gNote = $e('sdGoogleNote'), msg = $e('sdMsg'), start = $e('sdStart'), gBtn = $e('sdGoogle');
     const say = (t, isErr)=>{ if(!msg) return; msg.textContent = t || ''; msg.style.color = isErr ? 'var(--win-error)' : 'var(--ink-soft)'; msg.style.display = t ? 'block' : 'none'; };
-    if(codeEl) codeEl.textContent = o.code || '—';
+    if(codeEl) codeEl.textContent = o.code || '-';
     if(intro) intro.innerHTML = o.google ? '가입됐어요! 다음부터는 <b>구글로 로그인</b>하면 돼요.' : '가입됐어요! 이제 이 아이디로 어느 컴퓨터에서든 로그인할 수 있어요.';
     if(pwNote) pwNote.style.display = o.google ? 'none' : 'block';
     if(warn) warn.style.display = o.google ? 'none' : 'block';
@@ -165,12 +170,17 @@ function _showSignupDone(opts){
     if(gBtn){
       gBtn.disabled = false;
       gBtn.onclick = async ()=>{
-        if(!(window.companion && companion.signInWithGoogle) || !(window.firebaseAPI && firebaseAPI.authLinkGoogle)){ say('이 버전에서는 구글을 연결할 수 없어요 — 나중에 계정 탭에서 연결해 주세요', true); return; }
+        if(!(window.companion && companion.signInWithGoogle)){ say('이 버전에서는 구글을 연결할 수 없어요. 나중에 계정 탭에서 연결해 주세요', true); return; }
         gBtn.disabled = true; say('구글 창을 여는 중…', false);
-        let g = null; try{ g = await companion.signInWithGoogle(); }catch(_){}
-        if(!g || !g.ok){ say((g && g.reason) || '', true); gBtn.disabled = false; return; }
-        let r = null; try{ r = await firebaseAPI.authLinkGoogle(g.idToken); }catch(_){ r = { ok:false, reason:'네트워크 오류 — 인터넷 연결을 확인해 주세요' }; }
-        if(!r || !r.ok){ say((r && r.reason) || '구글을 연결하지 못했어요', true); gBtn.disabled = false; return; }
+        const g = await googleConfirmMod.pickForLink();
+        if(!g.ok){ say(g.canceled || g.notified ? '' : g.reason, true); gBtn.disabled = false; return; }   // notified — 구글 창이 던져 E-ACC-10 을 이미 띄웠다
+        /* 방금 가입했으니 «5분 안 로그인» 안이다 — 넘겼으면(USER_REAUTH_REQUIRED) 계정 탭에서 다시 하게 한다(여기는 비밀번호 확인 창이 없다) */
+        try{ await userApiMod.linkGoogle(g.idToken); }
+        catch(e){
+          say(e && e.code === 'USER_REAUTH_REQUIRED' ? LINK_REAUTH_LATER : (userApiMod.reasonOf(e) || '구글을 연결하지 못했어요'), true);
+          gBtn.disabled = false; return;
+        }
+        try{ await firebaseAPI.authReload(); }catch(_){}
         if(warn) warn.style.display = 'none';
         gBtn.textContent = '✅ 구글 연결됨';
         say('구글이 연결됐어요. 이제 구글로도 로그인할 수 있어요.', false);
@@ -209,7 +219,7 @@ function _showInviteGate(){
     const openSignup = (inviteCode)=>{
       const hCard = document.getElementById('inviteGateCard');
       const aCard = document.getElementById('signupCard');
-      if(!aCard){ showMsg('가입 화면을 열지 못했어요 — 앱을 다시 실행해 주세요', true); return; }
+      if(!aCard){ showMsg('가입 화면을 열지 못했어요. 앱을 다시 실행해 주세요', true); return; }
       if(hCard) hCard.style.display = 'none';
       aCard.style.display = 'block';
       const codeEl = document.getElementById('signupCode');
@@ -226,7 +236,7 @@ function _showInviteGate(){
         if(r.existing){
           /* 이미 가입된 구글이었다 — 새로 만든 게 없으니 완료 화면 없이 그 계정으로 */
           if(!e.switched){ say('', false); close(); _entered(r.me); resolve(true); return; }
-          say('✅ 이미 가입된 구글 계정이에요 — 그 계정으로 들어갈게요. 앱을 다시 시작하는 중이에요…', false);
+          say('✅ 이미 가입된 구글 계정이에요. 그 계정으로 들어갈게요. 앱을 다시 시작하는 중이에요…', false);
           _switchRelaunch(()=> say('✅ 앱을 완전히 종료했다가 다시 실행해 주세요.', false));
           return;
         }
@@ -243,16 +253,18 @@ function _showInviteGate(){
         if(a !== b){ say('비밀번호가 서로 달라요.', true); if(pw2) pw2.focus(); return; }
         busy(true); say('가입하는 중…', false);
         let r = null;
-        try{ r = await loginFlowMod.joinPassword({ inviteCode, password:a }); }catch(_){ r = { ok:false, reason:'네트워크 오류 — 인터넷 연결을 확인해 주세요' }; }
+        try{ r = await loginFlowMod.joinPassword({ inviteCode, password:a }); }catch(_){ r = { ok:false, reason:'네트워크 오류: 인터넷 연결을 확인해 주세요' }; }
         if(r && r.ok){ done(r, 'password'); return; }
-        say((r && r.reason) || '가입하지 못했어요 — 다시 시도해 주세요', true);
+        say((r && r.reason) || '가입하지 못했어요. 다시 시도해 주세요', true);
         busy(false);
       };
       const goG = async ()=>{
         busy(true); say('구글 창을 여는 중…', false);
         let r = null;
-        try{ r = await loginFlowMod.joinGoogle({ inviteCode }); }catch(_){ r = { ok:false, reason:'네트워크 오류 — 인터넷 연결을 확인해 주세요' }; }
+        try{ r = await loginFlowMod.joinGoogle({ inviteCode }); }catch(_){ r = { ok:false, reason:'네트워크 오류: 인터넷 연결을 확인해 주세요' }; }
         if(r && r.ok){ done(r, 'google'); return; }
+        /* 묻기에서 [다른 계정으로 로그인] — 가입 카드를 닫고 로그인 카드로(구글 · 친구 코드로 다시 고른다) */
+        if(r && r.other){ say('', false); busy(false); aCard.style.display = 'none'; if(hCard) hCard.style.display = ''; ok.disabled = false; showLogin('다른 계정으로 로그인해 주세요', false); return; }
         say((r && !r.canceled && r.reason) || '', true);
         busy(false);
       };
@@ -308,7 +320,7 @@ function _showInviteGate(){
       if(pw.length < 6){ showLogin('비밀번호를 입력해 주세요 (6자 이상)', true); if(pwInp) pwInp.focus(); return; }
       fcBtn.disabled = true; showLogin('확인 중…', false);
       let r = null;
-      try{ r = await _loginDoFriendCode(code, pw); }catch(_){ r = { ok:false, reason:'네트워크 오류 — 인터넷 연결을 확인해 주세요' }; }
+      try{ r = await _loginDoFriendCode(code, pw); }catch(_){ r = { ok:false, reason:'네트워크 오류: 인터넷 연결을 확인해 주세요' }; }
       if(!r || !r.ok){ showLogin((r && r.reason) || '로그인에 실패했어요', true); fcBtn.disabled = false; return; }
       if(r.switched){ if(fcInp) fcInp.disabled = true; if(pwInp) pwInp.disabled = true; }
       finish(r, (t)=>showLogin(t, false));
@@ -326,7 +338,7 @@ function _showInviteGate(){
       try{ r = await _loginDoGoogle(); }catch(_){ r = { ok:false, reason:'로그인 중 오류가 났어요' }; }
       gate.disabled = false;
       if(!r || !r.ok){
-        if(r && r.needCode){ showLogin('초대 코드를 넣어 주세요 — 이 구글 계정으로 가입한 기록이 없어요', true); wantGoogle = true; try{ inp.focus(); }catch(_){} return; }
+        if(r && r.needCode){ showLogin('초대 코드를 넣어 주세요. 이 구글 계정으로 가입한 기록이 없어요', true); wantGoogle = true; try{ inp.focus(); }catch(_){} return; }
         showLogin(r && r.canceled ? '' : ((r && r.reason) || '로그인에 실패했어요'), true);
         return;
       }
@@ -435,7 +447,7 @@ async function _inviteConfirmIssue(){
       const code = (document.getElementById('inviteIssuedCode')||{}).textContent || '';
       if(!code || code==='-') return;
       try{ navigator.clipboard.writeText(code); toast('초대 코드를 복사했어요'); }
-      catch(e){ toast('복사에 실패했어요 — 직접 선택해서 복사해 주세요'); }
+      catch(e){ toast('복사에 실패했어요. 직접 선택해서 복사해 주세요'); }
     });
   }
 
@@ -444,6 +456,7 @@ async function _inviteConfirmIssue(){
 /* 프리미엄 여부가 바뀔 때 그에 따라 잠금/해제되는 UI를 다시 그림 — 바꾸는 쪽은 서버 확인을 반영하는 license-premium.js */
 onPremiumChanged(_refreshPremiumGatedUI);   // 프리미엄이 바뀌면(account-state.js _setPremium) 내 좌석 책상 · 아이템 · 전용 칸을 다시 그린다
 function _refreshPremiumGatedUI(){
+  try{ paintLicenseLabel(); }catch(e){ console.warn('[라이선스] 런처 단추 글 다시 그리기 실패', e); }   // «확인 중» → 등록됨 · 등록(처음 확인될 때도 온다 — account-state.js _setPremium)
   refreshCustomStatusMenuItem();   // ✨ 커스텀 상태 메뉴 항목
   try{ if(typeof awayPicMod()._awayRenderUI === 'function') awayPicMod()._awayRenderUI(null); }catch(_){}        // 👑 자리비움 그림 등록 칸(프리미엄 전용)
   /* 🪑 저장값(접어 둔 책상 · 아이템)을 맞추는 일은 여기서 하지 않는다 — 그 기준인 서버 locked 는 카탈로그를 다시 받아야 바뀌므로(realtime license → 다시 받기)
@@ -452,8 +465,7 @@ function _refreshPremiumGatedUI(){
     if(typeof seats!=='undefined' && Array.isArray(seats)){
       seats.forEach(s=>{
         if(!s || !s.isMe || s.remote || !s.charDef) return;
-        if(s.charDef.deskCatalogId){ applyDeskCatalogRefToSeat(s, s.charDef); }
-        else if(!s.charDef.deskGlb){ applyDeskCatalogRefToSeat(s, {deskCatalogId:DEFAULT_DESK_OVERRIDE_ID, deskScale:s.charDef.deskScale, deskLenX:s.charDef.deskLenX, deskColor:s.charDef.deskColor}); }
+        if(s.charDef.deskCatalogId || !s.charDef.deskGlb) applyDeskCatalogRefToSeat(s, s.charDef);   // 기본 책상 교체본 갈래는 deskBodyPlan(def 그대로 넘긴다)
         if(s.charDef.deskItems) applyDeskItemsTo(s, s.charDef.deskItems);
       });
     }
@@ -461,6 +473,9 @@ function _refreshPremiumGatedUI(){
   try{ refreshLauncherPreview(); }catch(e){ console.warn('[라이선스] 런처 미리보기 다시 그리기 실패', e); }   // 확인이 오기 전에 그려진 미리보기도 지금 값으로
   // 생성기가 열려 있으면 책상 카드의 🔒 도 지금 값으로 다시 그린다
   try{ if(typeof creatorOpen()!=='undefined' && creatorOpen()) renderCrItems(); }catch(_){}
+  try{ renderWardrobe(); }catch(e){ console.warn('[라이선스] 꾸미기 창 다시 그리기 실패', e); }   // 👕 «라이선스 확인 중» 탭 → 지금 값(파츠 칸 · 잠금 안내 — wardrobe.js wdLicenseState)
+  try{ refreshTheme(); }catch(_){}   // 부팅 중 테마 모듈이 아직 없으면 건너뛴다 — 그 뒤 첫 applyTheme 가 지금 값으로 건다
+  try{ refreshFont(); }catch(_){}    // 같은 까닭 — 글꼴 모듈도 테마 뒤에서 만든다
 }
 
 return {

@@ -16,7 +16,7 @@ const P = require('./purikura-net.js');
 /* ⚠️ 하루 상한을 **숫자로 적지 않는다.** 예전에는 200 을 스무 군데에 박아 뒀는데, 상한이
    400 으로 바뀌자 검사가 열다섯 줄을 한꺼번에 틀렸다고 우겼다 — 코드는 멀쩡한데 검사만 낡은,
    audit 검사 17 이 막으려는 바로 그 모양이다. 상한은 purikura-net.js 한 곳에서만 나오고
-   (CAP_PER_DAY), 규칙 파일의 400 과 맞는지는 sim-purikura-rules.js 가 따로 본다. */
+   (CAP_PER_DAY). 옛 0.12 규칙 파일의 400 과 견주던 sim-purikura-rules.js 는 #1221 에서 걷었다. */
 
 let fail = 0;
 const say = console.log;

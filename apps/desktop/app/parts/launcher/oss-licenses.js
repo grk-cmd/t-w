@@ -133,7 +133,7 @@ function createOssLicenses(deps){
           loading = null;   // 다음에 열 때 다시 해 본다
           parts.cap.textContent = '';
           parts.list.textContent = '';
-          parts.list.appendChild(el('div', 'oss-msg', '불러오지 못했어요 — 앱을 다시 켠 뒤 열어 주세요.'));
+          parts.list.appendChild(el('div', 'oss-msg', '불러오지 못했어요. 앱을 다시 켠 뒤 열어 주세요.'));
           return;
         }
         parts.cap.textContent = '이 프로그램이 쓰는 오픈소스 ' + data.items.length + '개예요. 이름을 누르면 홈페이지가 열려요.';

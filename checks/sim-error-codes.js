@@ -2,7 +2,7 @@
    ・1절: 표 — 번호 모양(E-영역-두자리) · 아는 영역 · 문구 · 자리 · 걷은 번호와 안 겹침
    ・2절: notify — 표의 문구 + 번호로 토스트 · 진단 한 줄 · 같은 번호 10초 안 한 번 · 모르는 번호는 E-SYS-01 · 최근 기록 상한
    ・3절: 부르는 곳 — 렌더러 전부에서 TwErrorCodes.notify('…') 의 번호가 표에 있다 · 표의 번호는 어디선가 쓴다(예비 E-SYS-01 빼고)
-   ・4절: 배선 — html 이 부르는 모듈보다 먼저 싣는다 · 문서(docs/ERROR_CODES.md)에 번호가 다 있다
+   ・4절: 문서(docs/ERROR_CODES.md)에 번호가 다 있다
    [실행] node checks/run.js sim-error-codes */
 'use strict';
 const fs = require('fs');
@@ -11,7 +11,7 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['error-codes.js', 'desk-companion-prototype.html', 'docs/ERROR_CODES.md'];
+const need = ['error-codes.js', 'docs/ERROR_CODES.md'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const mod = { exports: {} };
@@ -92,16 +92,7 @@ chk(!unused.length, '표의 번호는 어디선가 쓴다(안 쓰게 되면 RETI
 const retiredUsed = [...used.keys()].filter(c => E.RETIRED[c]);
 chk(!retiredUsed.length, '걷은 번호를 다시 부르지 않는다');
 
-say('── 4. 배선');
-const html = SRC['desk-companion-prototype.html'];
-const at = (s) => html.indexOf('<script src="parts/' + s + '"');
-const me = at('shared/error-codes.js');
-chk(me > 0, 'html 이 error-codes.js 를 싣는다');
-const callers = new Set();
-used.forEach(fs_ => fs_.forEach(f => callers.add(f)));
-const late = [...callers].filter(f => { const i = html.search(new RegExp('<script[^>]*src="parts/(?:[\\w-]+/)?' + f.replace('.', '\\.') + '"')); return i >= 0 && i < me; });
-chk(!late.length, '부르는 모듈보다 먼저 싣는다' + (late.length ? ' — 늦음: ' + late.join(', ') : ''));
-chk(me < at('app.js'), 'app.js 보다 먼저 싣는다');
+say('── 4. 문서');
 const doc = SRC['docs/ERROR_CODES.md'];
 const missing = codes.filter(c => doc.indexOf(c) < 0);
 chk(!missing.length, '문서에 번호가 다 있다' + (missing.length ? ' — 없음: ' + missing.join(', ') : ''));

@@ -65,6 +65,7 @@ function _roomJoined(code){ const meta = window._roomMetaCache || null; _roomJoi
 const mySecretRoom = deps.mySecretRoom;   // 내 시크릿룸 판정(room-lobby-provider.js — 로비와 같은 한 곳)
 const roomSettings = deps.roomSettings;   // 방 설정 규칙(room-settings.js — 최대 인원 · 방장 닉네임)
 const listen = deps.listen;   // 🎧 같이 듣기 스위치 한 벌(listen-model.js — ENABLED · isBlockedRoom · BLOCKED_TEXT). 여기서 다시 판단하지 않는다
+const roomState = deps.roomState;   // 🧭 방 공용 판정(room-state.js) — 시크릿룸 코드인가
 const roomRt = deps.roomRt;   // 🛰 방 포트(room-rt.js TwRoomRt.store) — 입장 · 랜덤 · 들여다보기 · 연결의 나(myCode)
 const seatSyncDiff = TwSeatSyncDiff;   // 🪑 줄 배치를 다시 할지 정하는 규칙(seat-sync-diff.js — 순수 모듈)
 let _lastSyncSnap = null;   // 지난번 맞춘 뒤의 모양 — 줄 배치가 필요 없는 변화(상태 · 경험치 …)는 값만 적고 넘어간다
@@ -90,7 +91,7 @@ const ROOM_LOST_MSG = Object.freeze({
 });
 const ROOM_LOST_QUIET = Object.freeze(['off', 'maintenance', 'accountGone', 'hubClosed', 'sessionLost']);   // sessionLost — 기기 안내 화면이 따로 뜬다(login-flow)
 const ROOM_REPLACED_TEXT = '다른 PC에서 이 방에 들어왔어요';
-const DEVICE_BLOCKED_TEXT = '이 PC가 지금 서버에 연결돼 있지 않아요 — 안내 창의 버튼을 눌러 주세요';
+const DEVICE_BLOCKED_TEXT = '이 PC가 지금 서버에 연결돼 있지 않아요. 안내 창의 버튼을 눌러 주세요';
 function makeRoomProvider(create){
   return roomRt.makeProvider({
     serializeDef: serializeDefForNetwork,
@@ -107,15 +108,21 @@ function makeRoomProvider(create){
       if(ROOM_LOST_QUIET.indexOf(code) < 0){ if(ROOM_LOST_MSG[code]) toast(ROOM_LOST_MSG[code]); else TwErrorCodes.notify('E-ROOM-10', code); }
       Promise.resolve(doLeaveRoom()).catch(()=>{});
     },
-    // 끊긴 지 15초가 넘었다(true) · 다시 붙었다(false) — room-rt.js RECONNECT_NOTICE_MS
+    /* 🔒 시크릿룸은 오래 끊겨도(절전 · 인터넷 끊김) 방을 놓지 않는다 — 다시 붙으면 같은 방으로 들어간다. 지인끼리 쓰는 방이라 자리 선점 문제가 없다(자리비움 자동 퇴장 예외와 같은 까닭) */
+    keepOnUnreachable: (room)=>roomState.isSecretCode(room),
+    // 끊긴 지 rt-hub RECONNECT_NOTICE_MS 가 넘었다(true) · 다시 붙었다(false)
     onReconnecting: (on)=>{ toast(on ? '📡 서버 연결이 끊겨 다시 연결하는 중이에요…' : '서버에 다시 연결됐어요'); },
   }, { create });
 }
 const ROOM_CONNECTING_TOAST_MS = 1000;   // 이만큼 지나도 못 붙었으면 «연결 중» 을 보인다(바로 붙으면 안 띄운다)
 /* 입장 실패 코드(room-rt join · 서버 규약 7장) → 안내 문구. 판정 거절만 문구 · 그 밖은 null(E-ROOM-08) */
 function _roomJoinMessage(code, isSecret){
-  if(code === 'full') return isSecret ? ('이 방은 손님 자리가 다 찼어요(방장 자리 제외 최대 '+(maxPeople()-1)+'명)')
-                                      : ('이 방은 이미 가득 찼어요(최대 '+maxPeople()+'명)');
+  if(code === 'full'){
+    const cap = maxPeople();   // 모르면 숫자를 적지 않는다(판정은 서버가 했다)
+    if(cap == null) return isSecret ? '이 방은 손님 자리가 다 찼어요' : '이 방은 이미 가득 찼어요';
+    return isSecret ? ('이 방은 손님 자리가 다 찼어요(방장 자리 제외 최대 '+(cap-1)+'명)')
+                    : ('이 방은 이미 가득 찼어요(최대 '+cap+'명)');
+  }
   if(code === 'channelFull'){
     const ch = window._pendingRoomChannel || (_myRoomLicensed() ? 'togetherroom' : 'workingroom');
     return _channelFullMsg(ch);
@@ -281,9 +288,12 @@ function _applyRemoteRides(){
 }
 /* 부르는 곳(provider 변경 · app.js 친구 복원)은 이것을 부른다 — 본문은 그대로 두고 걸린 시간만 잰다 */
 const syncFriendSeatsTimed = runCost.timed('sync', syncFriendSeats);
+/* 상대 레벨(방에 실린 값) — 1 이상 정수만, 아니면 null(모름 · 구버전). 1 로 대신하지 않는다(이름표는 이름만) */
+function _remoteLevel(v){ return (typeof v === 'number' && Number.isInteger(v) && v >= 1) ? v : null; }
 function syncFriendSeats(friends){
   friends=friends||{};
-  const ids=Object.keys(friends).slice(0, maxPeople()-1);   // 친구는 최대 9(나 제외)
+  const _cap=maxPeople();
+  const ids=_cap == null ? Object.keys(friends) : Object.keys(friends).slice(0, _cap-1);   // 친구는 정원-1(나 제외) · 정원을 모르면 자르지 않는다(방에 누가 있는지는 방 서버가 정했다)
   const have={}; seats.filter(s=>s.remote).forEach(s=>{ have[s.friendId]=s; });
   Object.keys(have).forEach(id=>{ if(!friends[id]){ const s=have[id]; scene.remove(s.group); removeSeatLabels(s); const ix=seats.indexOf(s); if(ix>=0)seats.splice(ix,1); } });
   ids.forEach(id=>{ let s=have[id];
@@ -358,7 +368,7 @@ function syncFriendSeats(friends){
     s.remoteAwayImg=awayPicMod()._awayUrlOk(friends[id].awayImg) ? friends[id].awayImg : null;   // 🫧 자리비움 그림(Storage URL 만)
     s.remoteAwaySz=awayPicMod()._awaySzOk(friends[id].awaySz) ? friends[id].awaySz : null;          // 📏 그 그림의 화면 크기(없으면 기본 · 구버전)
     s.remoteNoise=(typeof friends[id].noise === 'string' && /^(pencil|keyboard|page)$/.test(friends[id].noise)) ? friends[id].noise : null;   // 🌙 백색소음 종류 — 모르는 값은 버린다(parts/noise.js 가 읽는다)
-    s.friendLevel=friends[id].level||1;
+    s.friendLevel=_remoteLevel(friends[id].level);   // 모르는 값(구버전 · 빈 칸)은 null — Lv.1 로 치지 않는다
     s.friendStar=focusLevelMod().starFromRemote(friends[id]);   // 🌟 회차 · 이번 바퀴 레벨 · 색(모르는 값은 버린다 · 옛 판은 null)
     /* ⭐ 상대 경험치 진행도(0~12칸). 구버전 상대는 이 필드가 없어서 undefined → null로 두고 바를 안 그린다.
        0으로 채우면 상대가 "방금 레벨업했다"로 잘못 읽힌다. */
@@ -457,13 +467,15 @@ function syncFriendSeats(friends){
 /* 초대 UI 연결 */
 /* 🏷️ [2026-10-02 #9] 방 코드 접두어를 채널로 가른다 — 워킹룸 WORK- · 투게더룸 PLAY- (예전: 둘 다 COZY-).
    ★ 접두어는 «이 방이 지금 어느 채널인가»를 코드에 드러내는 표시다. 채널의 진짜 출처는 여전히
-     서버 `rooms/$room/_meta.channel` 이고, 둘이 갈라지는 유일한 순간(빈 방 승격)에는 startRoom 이
-     코드 쪽을 채널에 맞춰 바꾼다(_roomPrefixSwap).
+     서버 `rooms/$room/_meta.channel` 이다. 빈 방의 채널은 방 서버가 정하고, 코드 접두어와 갈라지면
+     startRoom 이 코드 쪽을 채널에 맞춰 바꾼다.
    ⚠️ COZY- 는 **옛 방**이다. 사람이 남아 있는 동안은 그대로 들어갈 수 있고(구버전이 아직 거기 있다),
      비면 들어가는 사람의 자격대로 WORK-/PLAY- 로 옮겨 연다 — 자동 이관.
    ⚠️ 친구코드(MATE-/옛 COZY-)와는 별개다. 그쪽 COZY 하위호환(_friendCodeCandidates 등)은 건드리지 말 것. */
 const ROOM_PREFIX = { workingroom:'WORK-', togetherroom:'PLAY-' };
 const ROOM_CODE_RE = /^(COZY|WORK|PLAY)-([A-Z0-9]{4})$/;
+/* 미보유자가 빈 PLAY- 를 열면 서버가 워킹룸으로 연다 — 같은 4자리 WORK- 로 옮겨 열며 알린다 */
+const PLAY_TO_WORK_MSG = '라이선스가 없어 워킹룸으로 열었어요';
 /* 코드 본문(접두어 뺀 4자리) — 규칙 rooms/$room 이 XXXX-XXXX 만 받는다. 다른 길이로 들어가면 쓰기가 전부 조용히 거절돼 아무도 없는 방이 된다. */
 const ROOM_CODE_BODY_RE = /^[A-Z0-9]{4}$/;
 /* 들어갈 수 있는 방 코드 모양인가 — 공개 방(ROOM_CODE_RE) · 시크릿룸(SCRT- + 4자리). 최근 방(recent-rooms.js)이 기록 · 저장본을 거를 때 deps 로 받는다. */
@@ -472,7 +484,7 @@ function isRoomCode(code){
   return ROOM_CODE_RE.test(code) || (code.startsWith('SCRT-') && ROOM_CODE_BODY_RE.test(code.slice(5)));
 }
 function _roomPrefixFor(channel){ return ROOM_PREFIX[channel] || ROOM_PREFIX.workingroom; }
-/* 빈 방을 열 때 내가 갖게 될 채널의 접두어 — 빈 방 승격 규칙(보유자=투게더룸)과 **같은 판정**이어야 한다. */
+/* 접두어를 고르지 않았을 때 붙일 접두어 — 내 자격대로(보유자=투게더룸 · 입력칸 라벨 처음 값 · 서버의 옛 COZY- 판정과 같다). */
 function _myRoomPrefix(){
   const lic = (typeof isPremium()!=='undefined' && isPremium()) || (typeof isAdmin()!=='undefined' && isAdmin());
   return _roomPrefixFor(lic ? 'togetherroom' : 'workingroom');
@@ -500,11 +512,11 @@ function _srFmtDate(ms){
    코드를 공유받은 친구는 칸이 안 보여도 된다 — COZY 칸에 «1234*» 로 넣으면 시크릿룸으로 간다. */
 /* 🎧 «내 시크릿룸을 같이 듣기로 열기» — 이 기기의 계정 칸에 기억(로그아웃해도 남고 같은 계정이 돌아오면 이어진다). 주인이 빈 방을 열 때 _meta.music 으로 쓴다. */
 const SECRET_MUSIC_KEY = 'tw.secretRoomMusic';
-function _secretMusicOn(){ try{ return roomEntryAccountStore.get(SECRET_MUSIC_KEY) === '1'; }catch(_){ return false; } }
+function _secretMusicOn(){ return roomEntryAccountStore.get(SECRET_MUSIC_KEY) === '1'; }
 /* 🎧 시크릿룸을 «연다» — 주인이 들어갈 때 같이 듣기 선택을 늘 싣는다. 비어 있는 방을 여는 때인지는 서버가 가른다(join.create 는 방이 없을 때만 보고,
    시크릿룸 music 은 주인이 연 때만 받는다 — 손님이 먼저 열면 같이 듣기가 아니고, 이미 열린 방의 듣던 곡은 지워지지 않는다). → { music } | undefined */
 function _secretOpenFields(isOwner){ return isOwner ? { music: listen.ENABLED && _secretMusicOn() } : undefined; }
-{ const c=document.getElementById('fsSecretMusic'); if(c) c.addEventListener('change', ()=>{ try{ roomEntryAccountStore.set(SECRET_MUSIC_KEY, c.checked ? '1' : '0'); }catch(_){} }); }
+{ const c=document.getElementById('fsSecretMusic'); if(c) c.addEventListener('change', ()=>{ roomEntryAccountStore.set(SECRET_MUSIC_KEY, c.checked ? '1' : '0'); }); }
 function _refreshSecretRoomUI(){
   const w=document.getElementById('fsInviteSecretWrap'); const inp=document.getElementById('fsInviteSecretCode');
   if(!w) return;
@@ -557,7 +569,8 @@ function _warnSecretExpiry(expiresAt, nowMs){
   const left = Math.ceil((expiresAt - nowMs) / 86400000);
   if(left <= SECRET_EXPIRY_WARN_DAYS) toast('🔒 이 시크릿룸은 ' + left + '일 뒤 만료돼요 (' + _srFmtDate(expiresAt) + ')');
 }
-async function startRoom(code){
+/** @param {string} code  @param {string} [movedNotice] 빈 방을 옮겨 열 때 «연결됐어요» 대신 띄울 안내(새로 열었을 때만) */
+async function startRoom(code, movedNotice){
   if(window._deviceSessionLost){ toast(DEVICE_BLOCKED_TEXT); return; }   // 🖥️ 이 PC 연결이 끊긴 동안(device-lost.js)
   const myDef=slots[curSlot()]||slots.find(Boolean);
   if(!myDef){ toast('먼저 내 캐릭터를 만들어 주세요'); return; }
@@ -603,18 +616,19 @@ async function startRoom(code){
     _clearPendingCreate();
     return;
   }
-  /* 빈 방을 열었는데 접두어가 채널과 다르면 같은 4자리의 맞는 접두어 방으로 옮긴다(PLAY-AB12 빈 방에 미보유자 → WORK-AB12, 반대도 같다).
-     옮긴 코드는 접두어가 내 자격과 맞으므로 다시 옮기지 않는다. 만들기 · 시크릿룸은 여기 오지 않는다. */
+  /* 빈 방을 열었는데 접두어가 채널과 다르면 같은 4자리의 맞는 접두어 방으로 옮긴다 — 코드 접두어가 늘 채널을 드러내게.
+     미보유자가 빈 PLAY- 를 열면 워킹룸이 되므로 WORK- 로 옮기고, 옮긴 방에 들어간 뒤 안내한다(토스트가 한 칸이라 먼저 띄우면 «연결됐어요» 가 덮는다).
+     옮긴 코드는 접두어와 채널이 맞으므로 다시 옮기지 않는다. 만들기 · 시크릿룸은 여기 오지 않는다. */
   if(!creating && !isSecret && !r.others && r.meta){
     const m = ROOM_CODE_RE.exec(code), want = _roomPrefixFor(r.meta.channel);
     if(m && (m[1] + '-') !== want){
       await Presence.stop();
       console.log('[방] 빈 방이라 코드를 채널에 맞춰 옮겨 엽니다 —', code, '→', want + m[2]);
-      await startRoom(want + m[2]);
+      await startRoom(want + m[2], (m[1] + '-' === ROOM_PREFIX.togetherroom && want === ROOM_PREFIX.workingroom) ? PLAY_TO_WORK_MSG : undefined);
       return;
     }
   }
-  refreshInviteUI(); toast('방에 연결됐어요: '+code);
+  refreshInviteUI(); toast((movedNotice && !r.others) ? (movedNotice + ': ' + code) : ('방에 연결됐어요: ' + code));
   _clearPendingCreate();
   _roomJoined(code);
   if(mineSecret){   // 만료 안내는 서버 시각으로 견준다(PC 시계가 틀린 사람에게 어긋나지 않게) — 방 서버 시각은 들어간 뒤에 맞춰진다
@@ -668,12 +682,13 @@ function roomLimitOf(channel){ return _rcStore().roomLimitOf(channel); }
 /* 꽉 찼을 때 문구 — 서버 channelFull(방 만들기 · 빈 방 열기)이 쓴다. */
 function _channelFullMsg(channel){
   const limit = roomLimitOf(channel), name = CHANNEL_NAMES[channel] || '방';
-  return `${name}이 지금 꽉 찼어요(${limit}/${limit}) — 잠시 후 다시 시도해 주세요`;
+  return `${name}이 지금 꽉 찼어요${limit != null ? `(${limit}/${limit})` : ''}. 잠시 후 다시 시도해 주세요`;   // 상한을 모르면 숫자 없이(판정은 서버 channelFull)
 }
-/* 설정이 바뀌면 «최대 N명» 자리만 고친다(읽기 없음). */
+/* 설정이 바뀌면 «(최대 N명)» 자리만 고친다(읽기 없음). 정원을 모르면 비운다(«최대 10명» 으로 짐작하지 않는다). */
 function _paintMaxPeople(){
-  const n = String(maxPeople());
-  document.querySelectorAll('[data-tw-max-people]').forEach(el=>{ el.textContent = n; });
+  const n = maxPeople();
+  const t = n == null ? '' : '(최대 ' + n + '명)';
+  document.querySelectorAll('[data-tw-max-people]').forEach(el=>{ el.textContent = t; });
 }
 (function _watchRemoteRoomConfig(){
   const s = _rcStore(); if(!s) return;
@@ -723,7 +738,7 @@ async function doHopRandomRoom(){
     const cands = await _randomRooms(12);
     if(cands === null){ TwErrorCodes.notify('E-ROOM-01'); return; }
     const target = cands.find(c => c !== cur);
-    if(!target){ toast('지금은 옮겨갈 다른 방이 없어요 — 조금 뒤에 다시 눌러보세요 🎲'); return; }
+    if(!target){ toast('지금은 옮겨갈 다른 방이 없어요. 조금 뒤에 다시 눌러보세요 🎲'); return; }
     await doLeaveRoom({ wipeChat: true });
     await startRoom(target);
     if(!Presence.active()) TwErrorCodes.notify('E-ROOM-02');   // 입장이 막혀 방 밖에 남았다 — 나갔다는 사실만이라도 알린다
@@ -742,7 +757,7 @@ async function doHopRandomRoom(){
    연결을 기다리는 몇 초 사이 다른 것을 또 누르면 startRoom 이 겹쳐 돈다.
    ⚠️ startRoom 안에서 다시 부르는 startRoom(빈 방 접두어 옮김)은 이 막기를 거치지 않는다 — 막으면 스스로 막힌다. */
 let _joiningRoom = false;
-const JOINING_MSG = '방에 들어가는 중이에요 — 잠시만 기다려 주세요';
+const JOINING_MSG = '방에 들어가는 중이에요. 잠시만 기다려 주세요';
 /* 입장 중이면 안내하고 true — 막힌 누름이 아무 일 없이 넘어가 «눌렀는데 반응이 없다» 로 보이지 않게 */
 function _joinBusy(){
   if(!_joiningRoom) return false;

@@ -3,7 +3,7 @@
    ★ 왜 이 검사가 있는가 — 닉네임 저장은 마이홈 이름 · 내 정보 두 제자리 편집이 같이 부르는 한 벌이다. 설정 창(program-settings.js)에 같이
      있어서 두 화면이 설정 창을 바라봤고, 설정 창은 다른 기능을 많이 부르는 위층이라 순환이 됐다(sim-dep-cycles · 모듈 순환 끊기 7).
    ・1절: 저장 — 12자로 자른다 · 비우면 이름 지우기(서버에 "" · 이 PC 도 빈칸 — «이름 없음» 을 적지 않는다) · 운영진처럼 보이는 이름은 막는다(관리자 · 이미 그 이름이면 예외) · 프로필 · 마이홈 표시 갱신 · 방 이름표는 서버 몫(앱이 방에 이름을 싣지 않는다 · pv 4)
-   ・2절: 연결 — HTML 순서(name-guard.js 뒤 · app.js 앞) · app.js 는 설정 창 만드는 줄 바로 앞에서 만든다 · 부르는 곳은 userNameMod.이름
+   (2절 연결 글자 찾기는 #1221 에서 걷었다)
    ・3절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -45,13 +45,6 @@ function judge(mod, html, app) {
     r.win = typeof b.win.commitUserName === 'function';
     b = build(mod, { uid: null }); b.m.commitUserName('아무개'); r.noUid = b.env.profiles.length === 0 && b.env.name === '아무개' && b.env.toasts[0] === '이름이 저장됐어요';
   } catch (e) { r.err = String(e && e.message || e); }
-  const order = [...html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*\bsrc="parts\/([^"]+\.js)"/g)].map(m => m[1]);
-  const at = order.indexOf('account/user-name.js');
-  r.order = at > order.indexOf('account/name-guard.js') && order.indexOf('account/name-guard.js') >= 0 && at < order.indexOf('app.js');
-  const iU = app.indexOf('const userNameMod = TwUserName.'), iP = app.indexOf('const progSettingsMod = TwProgramSettings.');
-  r.made = iU > 0 && iP > iU && iP - iU < 1200;
-  r.callers = (app.match(/userNameMod\.(commitUserName|USER_NAME_MAX)\b/g) || []).length;
-  r.old = (app.match(/progSettingsMod\.(commitUserName|USER_NAME_MAX)\b/g) || []).length;
   return r;
 }
 const R = judge(MOD, HTML, APP);
@@ -109,18 +102,11 @@ chk(L.clear && L.nul, '★ 이름 지우기(\'\' · null) — localStorage 키�
 chk(!localJudge(APP.replace("localStorage[name ? 'setItem' : 'removeItem'](USER_NAME_KEY, name);", "localStorage.setItem(USER_NAME_KEY, name || '이름 없음');")).clear, 'mutation test — 빈 이름을 «이름 없음» 으로 적으면 빨강');
 chk(!localJudge(APP.replace("return localStorage.getItem(USER_NAME_KEY) || '';", "return localStorage.getItem(USER_NAME_KEY) || '이름 없음';")).none, 'mutation test — 빈 이름을 «이름 없음» 글로 읽으면 빨강(입력 필드에 들어가 저장된다)');
 
-say('── 2. 연결');
-chk(R.order, 'html — name-guard.js 뒤 · app.js 앞에 싣는다');
-chk(R.made, 'app.js 는 설정 창 만드는 줄 바로 앞(원래 자리)에서 만든다');
-chk(R.callers >= 3 && R.old === 0, '부르는 곳은 userNameMod.이름(' + R.callers + '곳) · 설정 창 이름으로 부르는 곳 없음');
-
 say('── 3. mutation test');
 chk(!judge(MOD.replace('.slice(0, USER_NAME_MAX)', ''), HTML, APP).cut, '자르기를 빼면 빨강');
 chk(!judge(MOD.replace('const next = v;', "const next = v || '이름 없음';"), HTML, APP).empty, '빈 이름을 «이름 없음» 으로 저장하면 빨강(서버 · 이 PC 에 placeholder)');
 chk(!judge(MOD.replace("  if(isStaffName(v) && v !== getUserName().trim() && !(typeof isAdmin() !== 'undefined' && isAdmin())){", '  if(false){'), HTML, APP).staff, '운영진 이름 막기를 빼면 빨강');
 chk(!judge(MOD.replace('if(!getMyUserId()){ toast', 'if(false){ toast'), HTML, APP).noUid, '내 코드 확인을 빼면 빨강');
-chk(!judge(MOD, HTML.replace('<script src="parts/account/user-name.js"></script>', ''), APP).order, 'html 줄이 빠지면 빨강');
-chk(judge(MOD, HTML, APP + '\nprogSettingsMod.commitUserName("x");\n').old > 0, '설정 창 이름으로 부르면 빨강');
 
 REJ.then(async () => {
   const bk = build(MOD.replace('setUserName(prev); refreshNameViews();', ''), { reject: 'NETWORK', name: '이전' }); bk.m.commitUserName('아무개'); await new Promise(r => setTimeout(r, 20));

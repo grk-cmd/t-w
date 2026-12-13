@@ -1,7 +1,7 @@
 /* ═══ 🩺 sim-update-diag.js — 업데이트 진단(apps/desktop/update-diag.js · main.js 배선) ═══════════════
    [왜] «업데이트를 받기 시작하면 먹통» 제보(B-1110-6)를 진단 기록 한 장으로 가르게 — electron-updater 의 자기 기록 · 받는 % · 오류를 남긴다.
    ・1절: 모듈을 불러 돌린다 — logger 세 갈래 · debug 버림 · 홈 폴더 → ~ · 줄바꿈 · 길이 상한 · 진행은 10% 칸마다 · reset
-   ・2절: 배선 — main.js 가 autoUpdater.logger 를 걸고 진행 · 새 판에서 부른다 · 설치 목록(package.json files)
+   ・2절: 설치 목록(package.json files · main.js 배선 글자 찾기는 #1221 에서 걷었다)
    ・3절: mutation test
    [실행] 러너 스테이징(평평한 폴더) 또는 checks/ 에서. */
 'use strict';
@@ -58,11 +58,7 @@ chk(b.text, '  받은 양 · 전체 · 속도를 적는다');
 chk(b.reset, '  새 판을 찾으면(reset) 0% 부터 다시 적는다');
 chk(b.edge, '  빈 값은 0 · 100 넘는 값은 100');
 
-say('── 2. 배선');
-chk(/require\('\.\/update-diag'\)/.test(MAIN) && /autoUpdater\.logger = _updateDiag\.logger;/.test(MAIN), "★ main.js — autoUpdater.logger 를 진단 기록으로");
-chk(/autoUpdater\.on\('download-progress', \(p\) => \{ _updateDiag\.progress\(p\);/.test(MAIN), '  받는 중마다 progress');
-chk(/autoUpdater\.on\('update-available', \(info\) => \{ _updateDiag\.reset\(\);/.test(MAIN), '  새 판을 찾으면 reset');
-chk(/createUpdateDiag\(\{ log: \(m\) => _diagLog\(m\), home: require\('os'\)\.homedir\(\) \}\)/.test(MAIN), '  기록은 _diagLog · 홈 폴더를 넘긴다');
+say('── 2. 설치 목록');
 chk(/"update-diag\.js"/.test(PKG), '설치 목록(package.json files)에 update-diag.js — 빠지면 설치본이 켜지지 않는다');
 
 say('── 3. mutation test');

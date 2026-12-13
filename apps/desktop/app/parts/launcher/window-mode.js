@@ -47,8 +47,9 @@ function _applyActiveAppState(state){
      ★ 새 타이머를 만들지 않는 이유: dt 는 _focusLastTick 을 소비해서 나온다. 밖에서 따로 재면
        같은 구간을 두 번 세거나 서로 _focusLastTick 을 리셋해서 둘 다 틀린다.
      ★ _focusWasActive(=등록된 포커스 앱이 활성)를 조건에 안 거는 이유: 그건 평생 누적치용 게이트다.
-       달성표는 사용자가 고른 exe 하나만 보므로, 그 앱이 포커싱 어플 슬롯에서 빠져도 계속 세야 한다. */
-  if(!officeModeMod.figureMode() && dt>0 && dt<30 && !pcNotFocusing) weeklyChal.focusTick(state, dt);   // 📱 폰 시간은 안 넣는다(exe 기준 · 이번 범위 밖)
+       달성표는 사용자가 고른 앱만 보므로, 그 앱이 포커싱 어플 슬롯에서 빠져도 계속 세야 한다.
+     📱 폰 시간은 이 PC 가 폰 시간을 세는 때(mobHere)만 넘긴다: PC 를 안 쓰는 중이면 state 대신 null(폰 키만 맞춰 본다 · weekly-challenge.js _chalFocusCounts). */
+  if(!officeModeMod.figureMode() && dt>0 && dt<30 && (!pcNotFocusing || mobHere)) weeklyChal.focusTick(pcNotFocusing ? null : state, dt);
   /* 이 기기의 플랫폼 접두사를 main 이 보낸 키에서 배운다 — 렌더러가 스스로 판단하지 않는다.
      구버전 main 은 key 를 안 보내므로 null 로 남고, 그때는 플랫폼 판정을 아예 안 한다. */
   if(state.key) weeklyChal.setKeyPlatform(String(state.key).split(':')[0] || null);
@@ -72,6 +73,8 @@ function applyDesktopRunClass(){ if(!desktopMode) return;
   const lobbyOv = document.getElementById('inviteOverlay');
   const lobbyOn = !!(lobbyOv && lobbyOv.classList.contains('on'));
   const showMyHomeSized = (mhOn || lobbyOn) && launcherOn;
+  const xmasOv = document.getElementById('xmasOverlay');   // 🎄 크리스마스 창도 런처에서 열리면 마이홈 크기(스티커 여백 없이)
+  const xmasSized = !!(xmasOv && xmasOv.classList.contains('on')) && launcherOn;
   const config = launcherOn || creatorOpen();
   const runOverlay = launcherState.appMode()==='run' && !config;
   document.body.classList.toggle('runmode', runOverlay);
@@ -79,7 +82,7 @@ function applyDesktopRunClass(){ if(!desktopMode) return;
   if(typeof floor!=='undefined') floor.visible = !runOverlay;        // 투명 오버레이일 땐 바닥 숨김(데스크톱 비침)
   key.castShadow = FrameBudget.castShadowFor(runOverlay);   // 바닥이 없으니 그림자도 안 만든다(frame-budget.js)
   // 화면 종류에 따라 창 크기가 달라야 함: 생성기는 넓게, 마이홈(런처에서 열렸을 때)도 넓게, 런처는 카드 크기, 실행은 전체화면
-  const mode = creatorOpen() ? 'creator' : (showMyHomeSized ? 'myhome' : (launcherOn ? 'launcher' : 'run'));
+  const mode = creatorOpen() ? 'creator' : ((showMyHomeSized || xmasSized) ? 'myhome' : (launcherOn ? 'launcher' : 'run'));
   // 🎨 런처 마이홈 — 창 밖으로 나간 스티커만큼 창을 넓혀 달라고 같이 보낸다(_mhStickerOverhang)
   const extra = (mode === 'myhome' && mhOn) ? mhStLayoutMod._mhStickerOverhang() : null;
   if(window.companion&&companion.setConfigMode) companion.setConfigMode(config, mode, extra);

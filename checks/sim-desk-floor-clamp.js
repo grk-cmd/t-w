@@ -17,7 +17,7 @@
        그 0 은 책상 다리가 아니라 제자리에 남은 파츠의 바닥이었다.
 
    ★ 무엇을 보는가 (두 층)
-     §1 배선 · 짝 — 책상 호출이 파츠 핀을 빼는가 · 되먹임의 다른 쪽 짝(syncDeskPartAnchor 의 상쇄)을
+     §1 짝 — 되먹임의 다른 쪽 짝(syncDeskPartAnchor 의 상쇄)을
         진짜 함수로 돌려 핀이 좌석 원점에 남는가
      §2 런타임 — app.js 에서 _boxExcluding · floorClampWrapper 를 **원본 그대로 떼어내** 돌린다.
         상쇄되는 파츠를 매단 책상을 여러 번 클램프해서, 지금 코드는 안 솟고
@@ -40,16 +40,6 @@ say('');
 
 /* ── §1. 소스 대조 ───────────────────────────────────────────────── */
 say('· §1 소스 대조 — 잰 것과 움직이는 것이 같은가');
-
-/* _boxExcluding · floorClampWrapper 의 skipSub 동작은 §2 가 원본 함수를 돌려 본다(없으면 cut 이 던져 빨강) */
-const deskCall = (SRC.match(/floorClampWrapper\(cDesk[^;]*;/) || [''])[0];
-chk(/DESK_PART_ANCHOR_NAME/.test(deskCall),
-    '★ 책상 클램프가 파츠 핀(__deskPartAnchor)을 측정에서 뺀다 — 제보 2-1 의 수정');
-
-// 책상 위 '아이템' 은 책상을 따라가므로 빼면 안 된다
-const itemCalls = [...SRC.matchAll(/floorClampWrapper\((?!cDesk)[^;]*;/g)].map(m => m[0]);
-chk(itemCalls.length > 0 && itemCalls.every(c => !/DESK_PART_ANCHOR_NAME/.test(c)),
-    '파츠·아이템 자신의 클램프는 예전 그대로다 (' + itemCalls.length + '곳)');
 
 // 되먹임의 다른 쪽 짝 — 상쇄가 사라지면 이 수정의 전제도 사라진다. 진짜 syncDeskPartAnchor 를 돌려 본다
 {

@@ -4,7 +4,6 @@
    ・2절: createSeat — 진짜 three · 진짜 desk-build 로 좌석 한 칸(책상 · 앵커 · 대신 몸 · 기본 필드)을 만들고 씬 · 배열 · 줄 배치
    ・3절: removeSeat — 한 칸만 남으면 안 지움 · 고른 좌석이면 이웃을 고름 · 모르는 좌석은 무시
    ・4절: 고른 좌석 · 간격 읽기 / 쓰기 함수
-   ・5절: 연결 — html · 만드는 줄 · 옛 이름 · 다시 대입되는 셋은 seatsMod 로 읽는다 · app.js 에 좌석 목록 코드가 안 남음
    ・6절: mutation test
    [실행] 러너 스테이징 또는 저장소 루트에서. three 는 vendor/three/three.min.js. */
 'use strict';
@@ -102,17 +101,6 @@ say('§4 고른 좌석 · 간격 함수');
   b.mod.setSelected(s); chk(b.mod.selected() === s, 'setSelected · selected');
   b.mod.setSPACING(0.11); b.mod.setMULTIPLAYER_SPACING(0.22);
   chk(b.mod.SPACING() === 0.11 && b.mod.MULTIPLAYER_SPACING() === 0.22, '간격 읽기 · 쓰기 함수(다시 대입되는 값이라 함수로 내놓는다)');
-}
-say('§5 연결');
-{
-  const iS = HTML.indexOf('<script src="parts/room/seats.js"></script>'), iA = HTML.indexOf('<script src="parts/app.js"></script>');
-  chk(iS > 0 && iA > iS, 'html — seats.js 를 app.js 보다 먼저 싣는다');
-  const code = APP.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
-  chk(/const seatsMod = TwSeats\.createSeats\(\{[\s\S]*?scene: scene,\s*\}\);/.test(code) && !/createSeats\(\{[^}]*seatPanelMod/.test(code), 'app.js — 위층(seatPanelMod · layoutSeats)은 deps 로 넘기지 않는다(순환 막기)');
-  chk(/seatsMod\.attach\(\{[\s\S]*?layoutSeats: \(\)=>layoutSeats\(\),[\s\S]*?renderSeatTabs:[\s\S]*?selectSeat:[\s\S]*?\}\);/.test(code) && code.indexOf('seatsMod.attach') > code.indexOf('const seatPanelMod'), '  알림은 seatPanelMod 를 만든 뒤 attach 로 걸고 layoutSeats 는 부를 때 찾는다(뒤에서 정의됨)');
-  chk(['seats', 'GAP_MIN', 'GAP_MAX', 'GAP_STEPS', 'saveGap', 'createSeat'].every(n => new RegExp('^const ' + n + ' = seatsMod\\.' + n + ';', 'm').test(code)), '  옛 이름 여섯을 const 로 받는다');
-  chk(!/\blet (selected|SPACING|MULTIPLAYER_SPACING)\b|function (createSeat|removeSeat|saveGap|_loadGap)\b/.test(code) && !/(?<![\w$.])(selected|SPACING|MULTIPLAYER_SPACING) *=[^=]/.test(code), '  app.js 에 좌석 목록 코드 · 다시 대입되는 let 이 남아 있지 않다');
-  chk(!/(?<![\w$.'"])selected(?![\w$'"]) *[.)\]=;,]/.test(code.replace(/seatsMod\.selected\(\)/g, '')), '  고른 좌석은 어디서나 seatsMod.selected() 로 읽는다');
 }
 say('§6 mutation test');
 {

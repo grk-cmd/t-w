@@ -1,11 +1,13 @@
 /* sim-user-api.js — 🪪 계정 provider(account/user-api.js) 검사 — 진짜 API 통로(api-client.js) · 가짜 fetch 로 그대로 돌린다
    ・1절: 내 계정 — GET /v2/me 에 토큰 · 기기 머리 · 모양 맞추기(빠진 칸이면 null) · 401 USER_CODE_NOT_BOUND 는 던진다(없음 ≠ 실패)
+          · 🗂 storageFolder(그림 올리는 Storage 폴더) — 20자 [a-z0-9] 만 받고, 없거나 틀리면 null(모름 · 사용자 코드로 대신하지 않음 · 계정은 그대로)
    ・2절: 가입 — 비밀번호 길은 토큰 없이 { password, requestId, inviteCode? } · 구글 길은 토큰으로 { inviteCode? } · 빈 초대 코드는 안 실음
    ・3절: 고치기 · 비밀번호 · 탈퇴 — PATCH /v2/me · password-login · password · withdrawal-preview(파일 수 모름 = null) · withdrawal { confirm:'탈퇴' }
    ・4절: 초대 · 찾기 — 모양이 틀린 코드는 묻지 않음 · 토큰 없이 확인 · usable · 까닭 · 내 초대 · 새 초대 requestId · 친구코드 찾기
    ・5절: 방문 기록 — 토큰이 있으면 싣고 · 토큰이 없거나 거절되면 토큰 없이 한 번 더 · 닿지 못함은 던짐
+   ・5-2절: 👑 내 색 — GET · PUT /v2/me/theme-custom · provider 가 읽은 판을 싣는다 · 409 → conflict(판을 버리고 다음엔 먼저 읽음) · 403 · 닿지 못함 → failed
    ・6절: 문구 표 — 아는 code · 닿지 못함 · 그 밖 · 초대 까닭
-   ・7절: 배선 — window.TwUserApi.store · html 차례(api-client · request-id 다음 · app.js 앞)
+   ・7절: window.TwUserApi.store(html 차례 글자 찾기는 #1221 에서 걷었다)
    ・8절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -24,7 +26,8 @@ for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾�
 const load = (src, win) => { const m = { exports: {} }; new Function('module', 'window', src)(win ? undefined : m, win); return win || m.exports; };
 
 const TOKEN = 'h.' + Buffer.from(JSON.stringify({ sub: 'auth1' })).toString('base64') + '.s';
-const ME = { userCode: 'u1234567890', friendCode: 'MATE-AB12', displayName: '나', awayImage: null, presencePref: { locked: true, online: false },
+const FOLDER = 'k3v9q2m7x1z8c4b6n0p5';
+const ME = { userCode: 'u1234567890', friendCode: 'MATE-AB12', storageFolder: FOLDER, displayName: '나', awayImage: null, presencePref: { locked: true, online: false },
   hasPasswordLogin: true, admin: false, premium: true, premiumGraceSec: 86400, version: 3 };
 
 /* 가짜 fetch — 경로마다 답을 정하고 보낸 것을 적는다 */
@@ -60,6 +63,11 @@ async function judge(S){
     chk(me && me.presencePref.locked === true && me.presencePref.online === false && me.hasPasswordLogin === true, '  ↳ 접속 고정 · 비밀번호 로그인 여부');
     const bad = [null, {}, Object.assign({}, ME, { userCode: 'x' }), Object.assign({}, ME, { version: '3' }), Object.assign({}, ME, { friendCode: '' })];
     chk(bad.every((b) => e.UA.meFrom(b) === null), '  ↳ 꼭 있어야 할 칸이 빠지거나 모양이 틀리면 null(받은 값을 믿지 않음)');
+    chk(me && me.storageFolder === FOLDER, '  ↳ 🗂 storageFolder 를 그대로(그림 올리는 Storage 폴더)');
+    const noDir = (v) => { const d = Object.assign({}, ME); if(v === undefined) delete d.storageFolder; else d.storageFolder = v; return e.UA.meFrom(d); };
+    const odd = [undefined, null, '', 'k3v9q2m7x1z8c4b6n0p', 'k3v9q2m7x1z8c4b6n0p5x', 'K3V9Q2M7X1Z8C4B6N0P5', 'k3v9q2m7x1z8c4b6n0/5', 42, { x: 1 }];
+    chk(odd.every((v) => { const m = noDir(v); return m && m.userCode === 'u1234567890' && m.storageFolder === null; }),
+      '  ↳ storageFolder 가 없거나 모양이 틀리면 null(모름) — 사용자 코드로 대신하지 않고, 계정은 그대로 받는다');
     const e2 = mkEnv(S, () => err(401, 'USER_CODE_NOT_BOUND'));
     const x = await threw(e2.ua.me());
     chk(x && x.kind === 'auth' && x.code === 'USER_CODE_NOT_BOUND', '가입 전(401 USER_CODE_NOT_BOUND)은 던진다 — 없음과 실패를 가른다');
@@ -123,6 +131,18 @@ async function judge(S){
     const e2 = mkEnv(S, () => err(403, 'USER_REAUTH_REQUIRED'));
     const x = await threw(e2.ua.withdraw());
     chk(x && x.code === 'USER_REAUTH_REQUIRED', '  ↳ 오래된 로그인은 던진다(부르는 쪽이 다시 확인 뒤 한 번 더)');
+  }
+
+  say('── 3-2. 구글 붙이기 · 바꾸기 — POST · PUT /v2/me/google');
+  {
+    const e = mkEnv(S, (r) => (r.path === '/v2/me/google') ? ok(ME) : null);
+    const a = await e.ua.linkGoogle('g-new');
+    chk(e.sent[0].method === 'POST' && JSON.stringify(e.sent[0].body) === '{"googleIdToken":"g-new"}' && e.sent[0].auth && a && a.userCode === ME.userCode, '붙이기 POST { googleIdToken } → 바뀐 Me');
+    const b = await e.ua.changeGoogle('g-old', 'g-new');
+    chk(e.sent[1].method === 'PUT' && e.sent[1].body.currentGoogleIdToken === 'g-old' && e.sent[1].body.newGoogleIdToken === 'g-new' && b && b.version === ME.version, '바꾸기 PUT { currentGoogleIdToken, newGoogleIdToken } → 바뀐 Me');
+    const e2 = mkEnv(S, () => err(409, 'USER_GOOGLE_IN_USE'));
+    const x = await threw(e2.ua.linkGoogle('g'));
+    chk(x && x.code === 'USER_GOOGLE_IN_USE' && /다른 계정/.test(e2.UA.reasonOf(x)), '  ↳ 이미 다른 계정의 구글 — 던지고 문구 한 줄');
   }
 
   say('── 4. 초대 · 찾기');
@@ -194,11 +214,61 @@ async function judge(S){
     chk(x && x.kind === 'unavailable' && e4.sent.length === 1, '닿지 못하면 한 번만 보내고 던진다(부르는 쪽이 삼킨다)');
   }
 
+  say('── 5-2. 👑 내 색');
+  {
+    const CX = { default: { a: '#112233', b: '#445566' } };
+    let ver = 4, answer409 = false, answer403 = false;
+    const e = mkEnv(S, (r) => {
+      if(r.path !== '/v2/me/theme-custom') return null;
+      if(r.method === 'GET') return ok({ themeCustom: CX, version: ver });
+      if(answer409) return err(409, 'CONCURRENT_UPDATE');
+      if(answer403) return err(403, 'PREMIUM_REQUIRED');
+      ver = r.body.version + 1;
+      return ok({ themeCustom: r.body.themeCustom, version: ver });
+    });
+    const t = await e.ua.getTheme();
+    chk(t && t.version === 4 && t.themeCustom.default.a === '#112233' && e.sent[0].method === 'GET' && e.sent[0].auth === 'Bearer ' + TOKEN, 'GET /v2/me/theme-custom — 토큰 · { themeCustom, version }');
+    const p = await e.ua.putTheme(4, {});
+    chk(p && p.version === 5 && JSON.stringify(e.sent[1].body) === JSON.stringify({ version: 4, themeCustom: {} }) && e.sent[1].method === 'PUT', '  PUT — { version, themeCustom } 그대로 · 새 판');
+    const U = load(S.UA);
+    chk(U.themeFrom({ themeCustom: CX }) === null && JSON.stringify(U.themeFrom({ version: 0 })) === JSON.stringify({ themeCustom: {}, version: 0 }), '  판이 없으면 null(믿지 않음) · themeCustom 이 없으면 {}');
+
+    const sync = U.createThemeCustomSync(e.ua);
+    e.sent.length = 0; ver = 7;
+    const r0 = await sync.save('uA', CX);
+    chk(r0 === U.THEME_SAVED && e.sent.length === 2 && e.sent[0].method === 'GET' && e.sent[1].body.version === 7, 'provider — 판을 모르면 먼저 읽고 그 판으로 쓴다');
+    const r1 = await sync.save('uA', CX);
+    chk(r1 === U.THEME_SAVED && e.sent.length === 3 && e.sent[2].body.version === 8, '  쓴 뒤에는 받은 판으로 다음 쓰기(다시 읽지 않음)');
+    e.sent.length = 0;
+    const l = await sync.load('uA');
+    chk(l && l.default.a === '#112233' && e.sent.length === 1, '  load — 서버 사본(판은 provider 가 든다)');
+    answer409 = true;
+    const r2 = await sync.save('uA', CX);
+    chk(r2 === U.THEME_CONFLICT, '  409 CONCURRENT_UPDATE → conflict');
+    answer409 = false; e.sent.length = 0; ver = 20;
+    await sync.save('uA', CX);
+    chk(e.sent[0].method === 'GET' && e.sent[1].body.version === 20, '  409 뒤에는 판을 버리고 다시 읽은 판으로');
+    answer403 = true;
+    chk(await sync.save('uA', CX) === U.THEME_FAILED, '  403 PREMIUM_REQUIRED → failed(못 올림 — 지금처럼 E-SYS-02)');
+    answer403 = false;
+    e.sent.length = 0; ver = 30;
+    await sync.load('uA');
+    e.sent.length = 0; ver = 40;
+    await sync.save('uB', CX);
+    chk(e.sent.length === 2 && e.sent[0].method === 'GET' && e.sent[1].body.version === 40, '  계정이 바뀌면(uid 다름) 앞 사람 판을 싣지 않고 먼저 읽는다');
+    const e2 = mkEnv(S, () => ({ status: 503, body: null }));
+    const s2 = U.createThemeCustomSync(e2.ua);
+    chk(await s2.load('uA') === null && await s2.save('uA', CX) === U.THEME_FAILED, '  닿지 못하면 load null(못 읽음 ≠ 없음) · save failed');
+  }
+
   say('── 6. 문구 표');
   {
     const U = load(S.UA);
     chk(U.reasonOf({ kind: 'request', code: 'USER_WEAK_PASSWORD' }).indexOf('6자') >= 0, '아는 code — 표의 문구');
+    chk(/가입을 마치지 못했어요/.test(U.reasonOf({ kind: 'request', status: 503, code: 'USER_STORAGE_OWNER_UNAVAILABLE' })), '  가입 때 Storage 주인 문서를 못 씀(503 USER_STORAGE_OWNER_UNAVAILABLE) — 가입이 안 됐다고 · 다시 해 보라고');
     chk(U.reasonOf({ kind: 'unavailable', code: 'NETWORK' }) === U.OFFLINE_REASON && U.reasonOf(null) === U.OFFLINE_REASON, '닿지 못함 · 오류 없음 — 연결 확인 문구');
+    chk(['USER_GOOGLE_IN_USE', 'USER_GOOGLE_TOKEN_INVALID', 'USER_LOGIN_DELETED', 'USER_GOOGLE_MISMATCH', 'USER_GOOGLE_SAME', 'USER_GOOGLE_NONE', 'USER_GOOGLE_ALREADY_LINKED']
+      .every(c => U.reasonOf({ kind: 'request', code: c }) !== U.UNKNOWN_REASON), '구글 연결 · 바꾸기 · 지운 로그인 code 마다 문구가 있다(#1101)');
     chk(U.reasonOf({ kind: 'request', code: 'SOMETHING_NEW' }) === U.UNKNOWN_REASON, '모르는 code — 처리 못 함 문구(서버 message 를 그대로 쓰지 않음)');
     chk(U.inviteReasonOf('EXPIRED').indexOf('기한') >= 0 && U.inviteReasonOf('???') !== '', '초대 까닭 — 기한 · 모르는 까닭도 한 줄');
   }
@@ -208,12 +278,6 @@ async function judge(S){
     const win = { TwApi: { authed: null }, TwRequestId: { newId: () => 'x' } };
     load(S.UA, win);
     chk(win.TwUserApi && win.TwUserApi.store && typeof win.TwUserApi.store.me === 'function', 'window.TwUserApi.store — 앱 한 벌(통로는 부를 때 찾음)');
-    const H = S.HTML;
-    const iUA = H.indexOf('<script src="parts/account/user-api.js"></script>');
-    const iAC = H.indexOf('<script src="parts/shared/api-client.js"></script>');
-    const iRI = H.indexOf('<script src="parts/shared/request-id.js"></script>');
-    const iApp = H.indexOf('<script src="parts/app.js"');
-    chk(iUA > iAC && iUA > iRI && iApp > iUA && iAC > 0, 'html — api-client · request-id 다음 · app.js 앞');
   }
 }
 
@@ -226,12 +290,19 @@ const BREAKS = [
   ['UA', "    if(o.inviteCode) body.inviteCode = o.inviteCode;\n    return meFrom(await api().post('/v2/users', body, { auth: false }));", "    body.inviteCode = o.inviteCode || '';\n    return meFrom(await api().post('/v2/users', body, { auth: false }));", '빈 초대 코드를 실음'],
   ['UA', "const WITHDRAW_CONFIRM = '탈퇴';", "const WITHDRAW_CONFIRM = '삭제';", '탈퇴 확인 글자가 서버와 다름'],
   ['UA', "  if(!/^u[0-9a-z]{8,40}$/i.test(userCode) || !friendCode || typeof d.version !== 'number') return null;", '', '모양이 틀린 계정을 믿음'],
+  ['UA', "    storageFolder: STORAGE_FOLDER_RE.test(str(d.storageFolder)) ? d.storageFolder : null,", "    storageFolder: STORAGE_FOLDER_RE.test(str(d.storageFolder)) ? d.storageFolder : userCode,", 'storageFolder 모름을 사용자 코드로 대신함'],
+  ['UA', "    storageFolder: STORAGE_FOLDER_RE.test(str(d.storageFolder)) ? d.storageFolder : null,", "    storageFolder: str(d.storageFolder) || null,", 'storageFolder 모양을 안 봄'],
+  ['UA', "    storageFolder: STORAGE_FOLDER_RE.test(str(d.storageFolder)) ? d.storageFolder : null,", "", 'storageFolder 를 버림'],
   ['UA', "    if(!INVITE_RE.test(c)) return { usable: false, reason: 'NOT_FOUND', code: c };", '', '틀린 입력을 경로에 실음'],
   ['UA', "      if(!(e && e.kind === 'auth')) throw e;", "      throw e;", '토큰 거절 방문을 버림'],
   ['UA', "      if(!(e && e.kind === 'auth')) throw e;", "", '닿지 못한 방문을 두 번 보냄'],
   ['UA', "  if(code && Object.prototype.hasOwnProperty.call(REASONS, code)) return REASONS[code];", "  if(err && err.message) return err.message;", '서버 message 를 그대로 보여 줌'],
   ['UA', "{ password: String(password || '') })); }", "{ pw: String(password || '') })); }", '비밀번호 붙이기 칸 이름이 다름'],
-  ['HTML', '<script src="parts/account/user-api.js"></script>', '', 'html 에 안 실음'],
+  ['UA', "      return e && e.code === 'CONCURRENT_UPDATE' ? THEME_CONFLICT : THEME_FAILED;", "      return THEME_FAILED;", '내 색 409 를 못 가름'],
+  ['UA', "    if(!(held && held.uid === uid) && (await load(uid)) === null) return THEME_FAILED;", "    if(!held && (await load(uid)) === null) return THEME_FAILED;", '내 색 다른 계정의 판을 실음'],
+  ['UA', "    if(!(held && held.uid === uid) && (await load(uid)) === null) return THEME_FAILED;", "", '내 색 판을 모르는 채 씀'],
+  ['UA', "    }catch(e){\n      held = null;", "    }catch(e){", '내 색 409 뒤에도 옛 판을 씀'],
+  ['UA', "      held = r ? { uid, version: r.version } : null;", "", '내 색 쓴 뒤 판을 안 바꿈'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

@@ -4,7 +4,6 @@
    ★ 왜 이 검사가 있는가 — `if(typeof window.X==='function') window.X()` · `typeof X !== 'undefined'` 같은 가드는 X 를 거는
      모듈이 안 실리거나 이름이 바뀌어도 조용히 아무 일도 안 하게 만든다(오류 없이 기능만 빠진다). 지금 있는 것은
      기준선(파일별 개수)으로 두고 **새로 생기는 가드만** 막는다. 걷어서 줄었으면 같은 PR 에서 --write-baseline 으로 내린다.
-     sim-hook-guards.js(정해진 window 고리는 가드 0)와 따로 돈다 — 그쪽은 표의 고리, 이쪽은 전체 개수.
    ・세는 것: app/parts/**\/*.js(vendor/ 빼고) 의 `typeof 이름 (===|!==|==|!=) 'function'|'undefined'` (이름은 a.b.c 꼴 포함 · 앞뒤 바뀐 꼴도).
      안 세는 것: 값 모양 검사('string' · 'number' · 'object' · 'boolean') · 환경 검사(ENV 표 — `typeof window` 그 자체 등) · 주석 안 · EXEMPT 표.
    ・기준선은 파일별 개수(줄 번호는 흔들려서 안 씀). 구역을 옮겨 파일만 바뀌고 합계가 같으면 --write-baseline 으로 다시 쓴다

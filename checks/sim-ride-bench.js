@@ -1,31 +1,26 @@
 /* ═══ 🗼 sim-ride-bench.js — 🗼 올라타기(탑) · 벤치 좌석 자리 잡기 · 🪑 멀티좌석 책상(2·3인승 벤치 모듈 구조 (2026-10-14 신설 · 앱 FSD 30번) ═══════════════
    app.js 의 «🗼 올라타기» · «🪑 멀티좌석 책상» 두 구역 본문 을 parts/room/ride-bench.js 로 옮겼다(글자 그대로 · 바뀐 줄 6 — 읽는 · 쓰는 함수로 바꾼 자리). 동작 판정은 원래 검사들이 맡는다(올라타기 · 벤치를 보던 검사들).
-   여기서는 모듈 모양 · app.js 연결을 본다.
+   여기서는 모듈 모양을 본다. (app.js 연결 글자 절은 #1221 3단계에서 걷었다 · 이름 실종은 sim-global-names · 싣는 순서 · 만드는 줄은 smoke.js 가 본다)
    ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(_checkCircusBalance · _remeasureRideArm · _remeasureRideHeadTop · _resetIdeskRestore · _rideBottom · _rideDepth · _rideIsAbove · _rideLeaveTower · _rideRiders · _updateRideChains · attachBenchToSeat · findBenchSlot · mountBench · mountRide · restoreInteractionDesk · toggleIdeskInventory · unmountBench · unmountRide)
-   ・2절: app.js 연결 — 옮긴 꼭대기 선언이 app.js 에 안 남음 · 빈 껍데기 · deps 69줄 그대로(진단 기록 diagNote · 몸 재기 measureBodyBox · isPartByRigOrName 더함) · 부르는 곳은 rideBenchMod.이름 · html(app.js 앞)
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
    ・4절: 올라탄 높이 다시 재기 — 실패하면 옛 높이 그대로 · 진단 기록 한 줄 / 성공하면 탄 좌석 모두 새 값 · 다음 프레임 검증 줄(작은 가짜 THREE · mutation test)
    ・6절: 탑 맨 아래 사람이 나가면 위층도 바닥으로 — 높이 0 · 묘기 자세 풀림 · 내 좌석이면 «내렸다» 방송(mutation test)
-   [실행] app.js · desk-companion-prototype.html · ride-bench.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
+   ・7절: 날기 · 맞기 · 흔들기 · 어지러움 · 춤(끝난 뒤 몸이 젖혀진 채 돌아오는 동안도) · 쓰다듬기 중에는 재지 않고 «다시 재야 함» — 둘 다 가만해진 첫 프레임에 한 번 다시 잰다(mutation test)
+   [실행] ride-bench.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const SRC = read('app.js'), HTML = read('desk-companion-prototype.html');
-if(!SRC || !HTML){ say('  ? 원본 못 찾음 — app.js · desk-companion-prototype.html'); process.exit(2); }
 const MOD = ["ride-bench.js","parts/room/ride-bench.js","app/parts/room/ride-bench.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — ride-bench.js'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
-const FN_DEPS = ["_collapseRideTower","_deskDefById","_measureAnimalArmH","_measureCircusFootOff","_rideBottom","_rideHostSpinY","broadcastRide","charLiftWorld","diagNote","getActiveInteractionDeskId","isDeskUnlocked","levelText","lockedToast","isPartByRigOrName","layoutSeats","measureBodyBox","measureHeadBoxNoParts","seatScale","seatState","setActiveInteractionDeskId","toast"];
+const FN_DEPS = ["_collapseRideTower","_deskDefById","_measureAnimalArmH","_measureCircusFootOff","_rideBottom","_rideHostSpinY","broadcastRide","charLiftWorld","diagNote","getActiveInteractionDeskId","isDeskUnlocked","unlockGate","tellLevelUnknown","levelText","lockedToast","isPartByRigOrName","layoutSeats","measureBodyBox","measureHeadBoxNoParts","seatScale","seatState","setActiveInteractionDeskId","toast"];
 const VAL_DEPS = ["ANIMAL_RUN_SCALE","CIRCUS_FOOT_CENTER","CIRCUS_FOOT_SINK","CIRCUS_FOOT_Z","CIRCUS_FOOT_Z_FROM_TOP","CIRCUS_MIN_DEPTH","CIRCUS_PANIC_MS","CIRCUS_PANIC_SLEEPERS","CIRCUS_SWAY_CALM","CIRCUS_SWAY_PANIC","CIRCUS_SWAY_SPEED","CIRCUS_TOP_SLAB","CIRCUS_TREMOR_AMP","CIRCUS_TREMOR_AT","CIRCUS_TREMOR_CALMDOWN","CIRCUS_TREMOR_SPD","CIRCUS_YAW_MAX","CIRCUS_YAW_MIN","CIRCUS_YAW_RANDOM","CIRCUS_Z_DEPTH_K_ON_ANIMAL","RIDE_ARM_SINK","RIDE_ARM_SINK_ON_ANIMAL","RIDE_ARM_SIZE_FOLLOW","RIDE_FOLLOW_HEAD_TILT","RIDE_HEAD_OFFSET_Y","RIDE_HEAD_OFFSET_Z","RIDE_HEAD_OFFSET_Z_ON_ANIMAL","RIDE_MAX_STACK","RIDE_PART_CENTER_MARGIN","RIDE_Z_DEPTH_K_ON_ANIMAL","_rideAwayP","_rideAwayS","_rideAxisY","_rideFootOff","_rideOff","_rideQC","_rideQD","_rideQP","_rideQR","_rideQSpin","_rideQY","_rideTmp","_rideWP","matWood","matWoodD","seats"];
 const GET_DEPS = ["IDESK_ENABLED","INTERACTION_DESKS","Presence","savedParts"];
 const SET_DEPS = [];
 const EXPORTS = ["_checkCircusBalance","_remeasureRideArm","_remeasureRideHeadTop","_resetIdeskRestore","_rideBottom","_rideDepth","_rideIsAbove","_rideLeaveTower","_rideRiders","_updateRideChains","attachBenchToSeat","findBenchSlot","mountBench","mountRide","restoreInteractionDesk","toggleIdeskInventory","closeIdeskInventory","isIdeskOpen","unmountBench","unmountRide"];
-const MOVED = ["_checkCircusBalance","_updateRideChains","_benchWP","_benchQ","_benchGP","_positionBenchSeat","_positionRideSeat","_rideDepth","_rideIsAbove","_rideRiders","_rideBottom","_partAllowsRideTop","_measureRideablePartTop","_measureHostHeadTop","_remeasureRideArm","_remeasureRideHeadTop","mountRide","_rideQuietToast","_rideLeaveTower","unmountRide","BENCH_SNAP_DIST","buildPrimitiveBench","_readBenchSlots","attachBenchToSeat","equipInteractionDesk","unequipInteractionDesk","findBenchSlot","mountBench","unmountBench","removeMyBench","_ideskRestored","restoreInteractionDesk","_resetIdeskRestore","_ideskInRoom","renderIdeskInventory","openIdeskInventory","closeIdeskInventory","_ideskOpen","toggleIdeskInventory","IDESK_POS_KEY","_saveIdeskPos","_restoreIdeskPos"];          // 옮긴 꼭대기 선언(app.js 에 남으면 두 벌)
-const GLUE = ["  ANIMAL_RUN_SCALE: ANIMAL_RUN_SCALE,","  CIRCUS_FOOT_CENTER: CIRCUS_FOOT_CENTER,","  CIRCUS_FOOT_SINK: CIRCUS_FOOT_SINK,","  CIRCUS_FOOT_Z: CIRCUS_FOOT_Z,","  CIRCUS_FOOT_Z_FROM_TOP: CIRCUS_FOOT_Z_FROM_TOP,","  CIRCUS_MIN_DEPTH: CIRCUS_MIN_DEPTH,","  CIRCUS_PANIC_MS: CIRCUS_PANIC_MS,","  CIRCUS_PANIC_SLEEPERS: CIRCUS_PANIC_SLEEPERS,","  CIRCUS_SWAY_CALM: CIRCUS_SWAY_CALM,","  CIRCUS_SWAY_PANIC: CIRCUS_SWAY_PANIC,","  CIRCUS_SWAY_SPEED: CIRCUS_SWAY_SPEED,","  CIRCUS_TOP_SLAB: CIRCUS_TOP_SLAB,","  CIRCUS_TREMOR_AMP: CIRCUS_TREMOR_AMP,","  CIRCUS_TREMOR_AT: CIRCUS_TREMOR_AT,","  CIRCUS_TREMOR_CALMDOWN: CIRCUS_TREMOR_CALMDOWN,","  CIRCUS_TREMOR_SPD: CIRCUS_TREMOR_SPD,","  CIRCUS_YAW_MAX: CIRCUS_YAW_MAX,","  CIRCUS_YAW_MIN: CIRCUS_YAW_MIN,","  CIRCUS_YAW_RANDOM: CIRCUS_YAW_RANDOM,","  CIRCUS_Z_DEPTH_K_ON_ANIMAL: CIRCUS_Z_DEPTH_K_ON_ANIMAL,","  IDESK_ENABLED: ()=>IDESK_ENABLED,","  INTERACTION_DESKS: ()=>INTERACTION_DESKS,","  Presence: ()=>Presence,","  RIDE_ARM_SINK: RIDE_ARM_SINK,","  RIDE_ARM_SINK_ON_ANIMAL: RIDE_ARM_SINK_ON_ANIMAL,","  RIDE_ARM_SIZE_FOLLOW: RIDE_ARM_SIZE_FOLLOW,","  RIDE_FOLLOW_HEAD_TILT: RIDE_FOLLOW_HEAD_TILT,","  RIDE_HEAD_OFFSET_Y: RIDE_HEAD_OFFSET_Y,","  RIDE_HEAD_OFFSET_Z: RIDE_HEAD_OFFSET_Z,","  RIDE_HEAD_OFFSET_Z_ON_ANIMAL: RIDE_HEAD_OFFSET_Z_ON_ANIMAL,","  RIDE_MAX_STACK: RIDE_MAX_STACK,","  RIDE_PART_CENTER_MARGIN: RIDE_PART_CENTER_MARGIN,","  RIDE_Z_DEPTH_K_ON_ANIMAL: RIDE_Z_DEPTH_K_ON_ANIMAL,","  _collapseRideTower: (...a)=>_collapseRideTower(...a),","  _deskDefById: (...a)=>_deskDefById(...a),","  _measureAnimalArmH: (...a)=>_measureAnimalArmH(...a),","  _measureCircusFootOff: (...a)=>_measureCircusFootOff(...a),","  _rideAwayP: _rideAwayP,","  _rideAwayS: _rideAwayS,","  _rideAxisY: _rideAxisY,","  _rideBottom: (...a)=>_rideBottom(...a),","  _rideFootOff: _rideFootOff,","  _rideHostSpinY: (...a)=>_rideHostSpinY(...a),","  _rideOff: _rideOff,","  _rideQC: _rideQC,","  _rideQD: _rideQD,","  _rideQP: _rideQP,","  _rideQR: _rideQR,","  _rideQSpin: _rideQSpin,","  _rideQY: _rideQY,","  _rideTmp: _rideTmp,","  _rideWP: _rideWP,","  broadcastRide: (...a)=>broadcastRide(...a),","  charLiftWorld: (...a)=>charLiftWorld(...a),","  diagNote: (...a)=>diagNote(...a),","  getActiveInteractionDeskId: (...a)=>getActiveInteractionDeskId(...a),","  isDeskUnlocked: (...a)=>isDeskUnlocked(...a),","  levelText: (...a)=>levelText(...a),","  lockedToast: (...a)=>lockedToast(...a),","  isPartByRigOrName: (...a)=>bodyMeasureMod.isPartByRigOrName(...a),","  layoutSeats: (...a)=>layoutSeats(...a),","  matWood: matWood,","  matWoodD: matWoodD,","  measureBodyBox: (...a)=>bodyMeasureMod.measureBodyBox(...a),","  measureHeadBoxNoParts: (...a)=>measureHeadBoxNoParts(...a),","  savedParts: ()=>savedParts,","  seatScale: (...a)=>seatScale(...a),","  seatState: (...a)=>seatState(...a),","  seats: seats,","  setActiveInteractionDeskId: (...a)=>setActiveInteractionDeskId(...a),","  toast: (...a)=>toast(...a),"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -49,47 +44,27 @@ function build(src, over, three){
   return api.createRideBench(Object.assign(deps, over || {}));
 }
 
-function judgeAll(mod, app, html){
+function judgeAll(mod){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   let out = null, err = null;
   try{ out = build(mod); }catch(e){ err = e; }
   t(!err && out && typeof out === 'object', '만들 때 던지지 않는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   t(out && EXPORTS.every(n => n in out) && Object.keys(out).length === EXPORTS.length, '내놓는 이름 ' + EXPORTS.length + '개' + (EXPORTS.length ? ' — ' + EXPORTS.join(' · ') : ''));
-  t(/window\.TwRideBench = api;/.test(mod) && /module\.exports = api;/.test(mod), '전역 이름 TwRideBench(Tw 접두사)');
-  const A = strip(app);
-  const left = MOVED.filter(n => new RegExp('^(?:async\\s+)?(?:function\\s+' + n.replace(/\$/g, '\\$') + '\\b|(?:const|let|var)\\s+' + n.replace(/\$/g, '\\$') + '\\b)', 'm').test(A));
-  t(!left.length, 'app.js 에 옮긴 꼭대기 선언이 안 남았다' + (left.length ? ' — ' + left.slice(0, 5).join(' · ') : ''));
-  t(!app.includes("RIDE_BENCH_MOD_OFF") && app.includes("const rideBenchMod = TwRideBench.createRideBench({"), '빈 껍데기 없이 만든다(모듈은 늘 싣는다 — 가드 걷기 3차) · 만드는 줄');
-  const mk = (app.match(new RegExp('const rideBenchMod = TwRideBench\\.createRideBench\\(\\{\\n([\\s\\S]*?)\\n\\}\\);')) || [])[1] || '';
-  /* 키 이름과 넘기는 방식만 본다 — 오른쪽(다른 모듈로 옮긴 이름이면 «mod.이름»)은 옮길 때마다 바뀔 수 있다 */
-  const kindOf = (l) => { const m = /^  ([\w$]+): (\(\.\.\.a\)=>|\(\)=>|\(v\)=>)?/.exec(l); return m ? m[1] + '|' + (m[2] === '(...a)=>' ? 'fn' : m[2] === '()=>' ? 'get' : m[2] === '(v)=>' ? 'set' : 'val') : '?' + l; };
-  const want = GLUE.map(kindOf), got = mk.split('\n').map(kindOf);
-  t(got.length === want.length && want.every((k, i) => got[i] === k), 'deps ' + GLUE.length + '개 — 키 · 넘기는 방식 그대로(함수 ' + FN_DEPS.length + ' · 값 ' + VAL_DEPS.length + ' · 읽는 함수 ' + GET_DEPS.length + ' · 쓰는 함수 ' + SET_DEPS.length + ')');
-  const bare = EXPORTS.filter(n => new RegExp('(^|[^.\\w$])' + n.replace(/\$/g, '\\$') + '\\b(?!\\s*:[^:])').test(A.replace(/const rideBenchMod = [\s\S]*?\n\}\);/, '')));
-  t(!bare.length, '부르는 곳은 rideBenchMod.이름 — 옛 이름 그대로 부르는 자리 없음' + (bare.length ? ' — ' + bare.join(' · ') : ''));
-  const iM = html.indexOf('<script src="parts/room/ride-bench.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — parts/room/ride-bench.js 를 app.js 보다 먼저 싣는다');
   return r;
 }
 
-const rows = judgeAll(MOD, SRC, HTML);
-rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); if(i === 3) say('── 2. app.js 연결'); chk(ok, msg); });
+const rows = judgeAll(MOD);
+rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); chk(ok, msg); });
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
-  ['html 줄 빠짐', null, null, h => h.replace('<script src="parts/room/ride-bench.js"></script>', '')],
-  /* 같은 deps 줄이 다른 모듈을 만드는 줄에도 있을 수 있다 — 이 모듈을 만드는 줄 안의 마지막 deps 를 지운다 */
-  ['deps 하나 빠짐', null, a => { const i = a.indexOf("const rideBenchMod = TwRideBench.createRideBench({"); const j = a.indexOf('\n});', i); const blk = a.slice(i, j); return a.slice(0, i) + blk.replace(/\n[^\n]*$/, '') + a.slice(j); }, null],
-  ['전역 이름 안 걺', m => m.replace('window.TwRideBench = api;', ''), null, null],
-  ['app.js 에 본문이 남음', null, a => a + '\nfunction ' + MOVED.find(n => /^[A-Za-z_$][\w$]*$/.test(n)) + '(){}', null],
-  /* app.js 에 남은 부르는 자리 하나를 옛 이름으로 되돌린다 — 첫 이름을 부르던 곳이 다른 모듈로 옮겨 갔을 수 있어 남은 이름 중에서 고른다 */
-  ['부르는 곳이 옛 이름', null, a => { const n = EXPORTS.find(x => a.includes('rideBenchMod.' + x)); return n ? a.replace('rideBenchMod.' + n, n) : a; }, null],
-  ['만들 때 던짐', m => m.replace('function createRideBench(deps){', 'function createRideBench(deps){ throw new Error("mutation");'), null, null],
+  ['전역 이름 안 걺', m => m.replace('window.TwRideBench = api;', '')],
+  ['만들 때 던짐', m => m.replace('function createRideBench(deps){', 'function createRideBench(deps){ throw new Error("mutation");')],
 ];
-for(const [name, fm, fa, fh] of breaks){
-  const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(SRC) : SRC, h2 = fh ? fh(HTML) : HTML;
-  const changed = m2 !== MOD || a2 !== SRC || h2 !== HTML;
-  let rows2; try{ rows2 = judgeAll(m2, a2, h2); }catch(_){ rows2 = [[false, '던짐']]; }
+for(const [name, fm] of breaks){
+  const m2 = fm(MOD);
+  const changed = m2 !== MOD;
+  let rows2; try{ rows2 = judgeAll(m2); }catch(_){ rows2 = [[false, '던짐']]; }
   chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say('── 4. 올라탄 높이 다시 재기가 실패하면 진단 기록에 남긴다(설치본은 콘솔을 못 본다)');
@@ -274,6 +249,119 @@ judgeTowerDrop(MOD).forEach(([ok, msg]) => chk(ok, msg));
   const m2 = MOD.replace('      up.ridingOn = animalSeat;\n      unmountRide(up);', '      up.ridingOn = null;\n      unmountRide(up);');
   let rows2; try{ rows2 = judgeTowerDrop(m2); }catch(_){ rows2 = [[false, '던짐']]; }
   chk(m2 !== MOD && rows2.some(([ok]) => !ok), 'mutation test — 탄 대상을 비운 채 하차를 부르면(옛 모양) 빨강' + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
+}
+say('── 7. 날기 · 맞기 · 흔들기 · 어지러움 · 춤 중에는 재지 않고 «다시 재야 함» — 둘 다 가만해진 첫 프레임에 다시 잰다(머리 위 동물이 파묻힌 채 남던 것)');
+function judgeSettle(src){
+  const r = [];
+  const t = (ok, msg) => r.push([!!ok, msg]);
+  try{
+    let arm = 0.7;
+    const state = new Map();   // 좌석 → seatState 가 돌려줄 자세
+    const mk = (o) => Object.assign({ charDef: { animal: true }, remote: true, desk: null, group: { position: { x: 0, y: 0, z: 0, copy(){} }, quaternion: { identity(){}, copy(){} }, updateMatrixWorld(){} } }, o);
+    const host = mk({ charDef: {} });
+    const rider = mk({});
+    const seats = [host, rider];
+    const heads = [];
+    const mod = build(src, { seats, diagNote: () => {}, _measureAnimalArmH: () => arm, seatScale: () => 1, layoutSeats: () => {}, RIDE_MAX_STACK: 5,
+      _rideBottom: (x) => { let b = x, g = 0; while(b && b.ridingOn && g++ < 16) b = b.ridingOn; return b; },
+      seatState: (s) => state.get(s) || 'idle' });
+    /* ① 대상이 날아가는 중에 얹힘 — 얹기는 되고 «다시 재야 함» */
+    host.fly = { t0: 0 };
+    const ok = mod.mountRide(rider, host);
+    t(ok === true && rider.ridingOn === host && rider._rideArmH === 0.7 && rider._rideRemeasurePending === true, '★ 대상이 나는 중에 얹으면 — 얹기는 되고(팔 0.7) «다시 재야 함» 표시');
+    /* ② 아직 날고 있으면 프레임이 돌아도 다시 재지 않는다 */
+    arm = 0.5;
+    try{ mod._updateRideChains(1000); }catch(_){}
+    t(rider._rideArmH === 0.7 && rider._rideRemeasurePending === true, '  아직 나는 중 — 프레임이 돌아도 재지 않는다');
+    /* ③ 둘 다 가만해진 첫 프레임 — 다시 잰다 · 표시 내림 · 검증 줄 */
+    host.fly = null;
+    try{ mod._updateRideChains(2000); }catch(_){}
+    t(rider._rideArmH === 0.5 && rider._rideRemeasurePending === false, '★ 가만해진 첫 프레임 — 다시 잼(팔 0.7 → 0.5) · 표시 내림');
+    arm = 0.3;
+    try{ mod._updateRideChains(3000); }catch(_){}
+    t(rider._rideArmH === 0.5, '  그다음 프레임부터는 다시 재지 않는다(매 프레임 재면 이름표가 떤다)');
+    /* ④ 탄 동물이 어지러운 중에 팔 다시 재기가 불림 — 옛 값 그대로 · 표시 */
+    state.set(rider, 'dizzy');
+    mod._remeasureRideArm(rider);
+    t(rider._rideArmH === 0.5 && rider._rideRemeasurePending === true, '★ 어지러운 중 다시 재기 — 옛 팔 높이 그대로 · «다시 재야 함»');
+    state.delete(rider);
+    try{ mod._updateRideChains(4000); }catch(_){}
+    t(rider._rideArmH === 0.3 && rider._rideRemeasurePending === false, '  어지러움이 풀리면 — 다시 잼(0.5 → 0.3)');
+    /* ⑤ 대상이 맞아 납작한 중에 머리 다시 재기가 불림 — 옛 머리 높이 그대로 · 탄 좌석 모두 표시 */
+    rider._rideHeadTop = 0.42;
+    host.bonkStart = 1;
+    mod._remeasureRideHeadTop(host);
+    t(rider._rideHeadTop === 0.42 && rider._rideRemeasurePending === true, '★ 대상이 맞아 납작한 중 머리 다시 재기 — 옛 머리 높이 그대로 · «다시 재야 함»');
+    /* ⑥ 흔들기 · 춤 · 쓰다듬기도 같다 */
+    host.bonkStart = 0;
+    const each = [['흔들기', (s) => { s.beingShaken = true; }, (s) => { s.beingShaken = false; }], ['춤', (s) => state.set(s, 'dance'), (s) => state.delete(s)], ['쓰다듬기', (s) => state.set(s, 'pet'), (s) => state.delete(s)]];
+    for(const [name, on, off] of each){
+      rider._rideRemeasurePending = false; rider._rideArmH = 0.9; arm = 0.6;
+      on(rider); mod._remeasureRideArm(rider); const kept = rider._rideArmH === 0.9 && rider._rideRemeasurePending === true; off(rider);
+      t(kept, '  ' + name + ' 중 — 재지 않고 «다시 재야 함»');
+    }
+    /* ⑥-2 춤은 끝났지만 몸이 아직 젖혀진 채 돌아오는 중(bodyWrap 회전) — 재지 않고, 0 이 되면 잰다 */
+    rider._rideRemeasurePending = false; rider._rideArmH = 0.9; arm = 0.6; rider.bodyWrap = { rotation: { x: -1.125 } };
+    mod._remeasureRideArm(rider);
+    const tilted = rider._rideArmH === 0.9 && rider._rideRemeasurePending === true;
+    rider.bodyWrap.rotation.x = 0;
+    try{ mod._updateRideChains(5000); }catch(_){}
+    t(tilted && rider._rideArmH === 0.6 && rider._rideRemeasurePending === false, '★ 춤이 끝나도 몸이 젖혀진 채면 재지 않음 · 몸이 바로 서면 잼');
+    /* ⑦ 가만한 자세(잠 · 집중)는 그대로 잰다 */
+    rider._rideRemeasurePending = false; rider._rideArmH = 0.9; arm = 0.6; state.set(rider, 'sleep');
+    mod._remeasureRideArm(rider);
+    t(rider._rideArmH === 0.6 && rider._rideRemeasurePending === false, '  잠 · 집중처럼 가만한 자세는 바로 잰다(예전 그대로)');
+  }catch(e){ t(false, '돌려 보다 던짐 — ' + String(e.message || e).slice(0, 100)); }
+  return r;
+}
+judgeSettle(MOD).forEach(([ok, msg]) => chk(ok, msg));
+for(const [name, a, b] of [
+  ['날기를 안 봄', 'if(s.fly || s.bonkStart', 'if(s.bonkStart'],
+  ['몸 기울기를 안 봄', '  if(s.bodyWrap && s.bodyWrap.rotation && s.bodyWrap.rotation.x !== 0) return false;', ''],
+  ['어지러움을 안 봄', "const RIDE_UNSETTLED_STATES = ['shaking', 'dizzy', 'pet', 'dance'];", "const RIDE_UNSETTLED_STATES = ['shaking', 'pet', 'dance'];"],
+  ['얹을 때 표시 안 함', '    animalSeat._rideRemeasurePending = !(_rideSettled(animalSeat, _now) && _rideSettled(hostSeat, _now)); }', '    }'],
+  ['가만해져도 다시 안 잼', '  list.forEach(seat=>{ if(seat._rideRemeasurePending) _rideRemeasureIfSettled(seat, now); });\n', ''],
+  ['다시 잰 뒤 표시를 안 내림', '  seat._rideRemeasurePending = false;\n  _remeasureRideArm(seat);', '  _remeasureRideArm(seat);'],
+  ['머리 다시 재기가 자세를 안 봄', "  if(!_rideSettled(hostSeat, performance.now())){ riders.forEach(r=>{ r._rideRemeasurePending = true; }); return; }\n", ''],
+]){
+  const m2 = MOD.replace(a, b);
+  let rows2; try{ rows2 = judgeSettle(m2); }catch(_){ rows2 = [[false, '던짐']]; }
+  chk(m2 !== MOD && rows2.some(([ok]) => !ok), 'mutation test — ' + name + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
+}
+/* 8절: 상호작용 책상 — 내 레벨을 모를 때(B-1128-2). 장착은 «불러오지 못함» 안내(잠금 안내가 아니다) · 복원은 저장된 책상을 지우지 않고 다음 호출 때 다시 본다 */
+say('── 8. 상호작용 책상 — 레벨 모름(B-1128-2)');
+function judgeDeskUnknown(src){
+  const r = [], t = (ok, msg) => r.push([!!ok, msg]);
+  const st = { gate: 'unknown', sets: [], told: 0, toasts: [] };
+  const def = { id: 'bench2', seats: 2, reqLevel: 60 };
+  const out = build(src, {
+    IDESK_ENABLED: () => true, seats: [{ isMe: true }], getActiveInteractionDeskId: () => 'bench2', _deskDefById: () => def,
+    unlockGate: () => st.gate, isDeskUnlocked: () => st.gate === 'ok', setActiveInteractionDeskId: (v) => st.sets.push(v),
+    tellLevelUnknown: () => { st.told++; }, toast: (m) => st.toasts.push(m), lockedToast: (l, tail) => '🔒 Lv.' + l + ' ' + tail,
+  });
+  out.restoreInteractionDesk(); out.restoreInteractionDesk();
+  t(st.sets.length === 0, '★ 복원 — 레벨을 모르면 저장된 책상(tw.activeInteractionDesk)을 지우지 않는다(다음 호출 때 다시 본다)');
+  st.gate = 'low'; out.restoreInteractionDesk();
+  t(st.sets.join() === '' && st.sets.length === 1 && st.sets[0] === null, '  레벨을 받았는데 모자라면 원래대로 저장값을 정리한다(한 번)');
+  out.restoreInteractionDesk();
+  t(st.sets.length === 1, '  정리 뒤에는 다시 안 본다(복원은 한 번)');
+  const st2 = { sets: [] }, def2 = { id: 'bench2', seats: 2, reqLevel: null };
+  const out2 = build(src, { IDESK_ENABLED: () => true, seats: [{ isMe: true }], getActiveInteractionDeskId: () => 'bench2', _deskDefById: () => def2,
+    unlockGate: () => 'low', isDeskUnlocked: () => false, setActiveInteractionDeskId: (v) => st2.sets.push(v), tellLevelUnknown: () => {}, toast: () => {}, lockedToast: () => '' });
+  out2.restoreInteractionDesk(); out2.restoreInteractionDesk();
+  t(st2.sets.length === 0, '★ 복원 — 서버 해금 표를 아직 못 받았으면(reqLevel null) 저장된 책상을 지우지 않는다(모름 → 지움이 아니다)');
+  def2.reqLevel = 60; out2.restoreInteractionDesk();
+  t(st2.sets.length === 1 && st2.sets[0] === null, '  해금 표를 받았는데 모자라면 그때 정리한다');
+  return r;
+}
+judgeDeskUnknown(MOD).forEach(([ok, msg]) => chk(ok, msg));
+{
+  const m2 = MOD.replace("    if(def && (def.reqLevel == null || unlockGate(def) === 'unknown')) return;", "    if(def && unlockGate(def) === 'unknown') return;");
+  const m3 = MOD.replace("    if(def && (def.reqLevel == null || unlockGate(def) === 'unknown')) return;", "    if(def && def.reqLevel == null) return;");
+  { let rows3; try{ rows3 = judgeDeskUnknown(m3); }catch(_){ rows3 = [[false, '던짐']]; }
+    chk(m3 !== MOD && rows3.some(([ok]) => !ok), 'mutation test — 레벨을 모를 때 저장된 책상을 지우면 빨강'); }
+  let rows2; try{ rows2 = judgeDeskUnknown(m2); }catch(_){ rows2 = [[false, '던짐']]; }
+  chk(m2 !== MOD && rows2.some(([ok]) => !ok), 'mutation test — 해금 표를 못 받았을 때 저장된 책상을 지우면 빨강' + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

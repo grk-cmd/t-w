@@ -121,18 +121,19 @@ const PK_JUMP_V0  = 10.47;    // 점프 초속(월드단위/초) — 높이 1.40
    ⚠️ 이 값은 «모델의 기본 각»에 딸린 값이다. 캐릭터 리그의 기본 각을 바꾸면 여기도 같이 봐야 한다.
      맞지 않는 캐릭터가 있으면 Q·E 로 돌려 쓰면 된다 — 그래서 손잡이를 함께 붙였다. */
 const PK_BODY_YAW = 0.28;     // 정면을 보게 되돌리는 기준 각(라디안)
-/* 🎵 촬영 창 BGM — 재생 · 멈춤 · 끄기 기억은 pk-bgm.js. 경로는 «있는 곳 먼저»(때리기 · 클릭 소리와 같은 관례). */
-const PK_BGM_SRC = ['parts/purikura-bgm.mp3', 'purikura-bgm.mp3'];
+/* 🎵 촬영 창 BGM — 재생 · 멈춤 · 끄기 기억은 shared/win-bgm.js. 폴더는 «있는 곳 먼저»(때리기 · 클릭 소리와 같은 관례). */
+const PK_BGM_TRACKS = ['purikura-bgm.mp3'];
+const PK_BGM_DIRS = ['parts/', ''];
+const PK_BGM_MUTE_KEY = 'tw.pkBgmMuted';
 const PK_BGM_VOL = 0.32;      // 유튜브 BGM 보다 조금 낮게 — 셔터 카운트다운을 덮으면 안 된다
 const PK_TURN_SPD = 2.0;      // Q·E 로 도는 속도(라디안/초) — 한 바퀴에 약 3.1초
 
 /* 🎵 BGM — 창이 열려 있는 동안만.
-   ★ 유튜브 BGM(마이홈·플레이리스트)은 **창 하나를 공유**한다(bgmMode). 그래서 재우는 것은
-     `companion.pauseBgm()` **한 번**이면 되고, 대신 «누가 나고 있었는지»를 기억해 뒀다가 닫을 때 그쪽만 되살린다.
-   ⚠️ 되살릴 때 «그 사이에 사용자가 직접 다시 튼 경우»를 확인한다. 그때 또 resume 을 부르면 두 소리가 겹친다. */
-const pkBgm = TwPkBgm.createPkBgm({
+   듣던 유튜브 BGM(마이홈 · 플레이리스트)은 열 때 재우고 닫을 때 재웠던 쪽만 되살린다(shared/bgm-hush.js). */
+const pkBgm = TwWinBgm.createWinBgm({
   Audio: (typeof Audio === 'undefined') ? null : Audio,
-  srcs: PK_BGM_SRC, volume: PK_BGM_VOL,
+  tracks: PK_BGM_TRACKS, dirs: PK_BGM_DIRS, volume: PK_BGM_VOL, muteKey: PK_BGM_MUTE_KEY, tag: '스티커사진',
+  others: TwWinBgm.NO_OTHERS,   // 듣던 BGM 은 꺼 둔 PC 에서도 재운다 — 아래 _pkHushOthers 가 여닫을 때 따로
   storage: localStorage,
   save: (k, v)=>_lsSet(k, v),
   officeMode: ()=>officeMode(),
@@ -144,30 +145,15 @@ function _pkBgmBtnSync(){
   b.textContent = pkBgm.label();
   b.classList.toggle('off', pkBgm.isMuted());
 }
-/* 남의 BGM 재우기 / 깨우기 */
-function _pkHushOthers(){
-  PK.hushed = null;
-  if(!(window.companion && companion.pauseBgm)) return;
-  const pl   = !!_plPlaying();
-  const home = !!mhHooks.call(mhHooks.HOOK.BGM_PLAYING);
-  if(!pl && !home) return;
-  try{ companion.pauseBgm(); }catch(_){}
-  /* 각자의 «지금 나는 중» 표시도 내려 준다 — 안 내리면 ▶ 버튼이 재생 중인 척한다. */
-  if(pl){ _setPlPlaying(false); _plRender(); }
-  if(home) mhHooks.call(mhHooks.HOOK.BGM_SET_PLAYING, false);
-  PK.hushed = { pl:pl, home:home };
-}
-function _pkUnhushOthers(){
-  const h = PK.hushed; PK.hushed = null;
-  if(!h || !(window.companion && companion.resumeBgm)) return;
-  /* 그 사이에 사용자가 직접 다시 틀었으면 건드리지 않는다 — 또 resume 하면 겹친다. */
-  const plNow   = !!_plPlaying();
-  const homeNow = !!mhHooks.call(mhHooks.HOOK.BGM_PLAYING);
-  if(plNow || homeNow) return;
-  try{ companion.resumeBgm(); }catch(_){}
-  if(h.pl){ _setPlPlaying(true); _plRender(); }
-  if(h.home) mhHooks.call(mhHooks.HOOK.BGM_SET_PLAYING, true);
-}
+/* 남의 BGM 재우기 / 깨우기 — 규칙은 shared/bgm-hush.js 한 곳(크리스마스 창도 같이 쓴다). 재운 쪽은 PK.hushed 에 든다 */
+const pkBgmHush = TwBgmHush.createBgmHush({
+  companion: ()=>window.companion,
+  plPlaying: ()=>_plPlaying(), setPlPlaying: v=>_setPlPlaying(v), plRender: ()=>_plRender(),
+  homePlaying: ()=>!!mhHooks.call(mhHooks.HOOK.BGM_PLAYING),
+  setHomePlaying: v=>{ mhHooks.call(mhHooks.HOOK.BGM_SET_PLAYING, v); },
+});
+function _pkHushOthers(){ PK.hushed = pkBgmHush.hush(); }
+function _pkUnhushOthers(){ const h = PK.hushed; PK.hushed = null; pkBgmHush.unhush(h); }
 const PK_GRAVITY  = 39.2;     // 중력(월드단위/초²) — 9.8 의 4배. ⚠️ PK_JUMP_V0 와 한 세트다
 /* 컷 수의 상한. Purikura.cutsFor 가 주는 값이 세로 [1,4] · 가로 [1,2,4] 라 4 가 끝이다.
    ⚠️ 「지금 고른 컷 수(PK.cuts)」와 헷갈리지 말 것. 이건 «있을 수 있는 최대»이고,
@@ -208,7 +194,7 @@ function _pkNow(){
 }
 /* 자리 잡기가 안 된 까닭(세션 포트 reason) → 안내. 이 셋은 «실패» 가 아니라 지금 상태라 번호 없이 알린다. 그 밖(timeout · notReady · error)은 E-PK-02 */
 const PK_OPEN_REFUSED = Object.freeze({
-  busy: '📷 지금 촬영 중이에요 — 끝나면 들어갈 수 있어요',
+  busy: '📷 지금 촬영 중이에요. 끝나면 들어갈 수 있어요',
   full: '자리가 다 찼어요 (4명까지)',
   notInRoom: '방에 들어간 뒤에 쓸 수 있어요',
 });
@@ -314,7 +300,7 @@ function closePurikura(force){
        같은 버튼을 4초 안에 한 번 더 누르면 닫힌다. */
   if(!force && PK.state === 'deco' && _pkdDirty() && !(PKD.closeArm && Date.now()-PKD.closeArm < 4000)){
     PKD.closeArm = Date.now();
-    toast('저장하지 않은 꾸미기가 사라져요 — 한 번 더 누르면 닫혀요');
+    toast('저장하지 않은 꾸미기가 사라져요. 한 번 더 누르면 닫혀요');
     return false;
   }
   _pkCloseDeco();
@@ -336,7 +322,7 @@ function closePurikura(force){
 
 function _pkSetQuota(q){
   PK.quota = q;
-  const el = _pkEl('pkQuota'); if(el) el.textContent = '오늘 ' + (q ? q.label : '—');
+  const el = _pkEl('pkQuota'); if(el) el.textContent = '오늘 ' + (q ? q.label : '-');
   const sb = _pkEl('pkStartBtn');
   if(sb && PK.state === 'lobby') sb.disabled = !PK.host || !(q && q.ok);
 }
@@ -367,7 +353,7 @@ function _pkPaintOrient(){
       if(had){ if(!confirm('방향을 바꾸면 프레임 규격의 가로세로가 뒤집혀서 다시 올려야 해요. 바꿀까요?')){ window.focus(); return; } window.focus(); }
       const next = P.fallbackCut(k, PK.cuts);
       /* ★ 세로형에는 2컷이 없다. 말없이 바뀌면 "내가 고른 게 아닌데"가 된다 — 먼저 알린다. */
-      if(next !== PK.cuts) toast('세로형에는 2컷이 없어요 — ' + next + '컷으로 바꿨어요');
+      if(next !== PK.cuts) toast('세로형에는 2컷이 없어요. ' + next + '컷으로 바꿨어요');
       PK.orient = k; PK.cuts = next; _pkClearUp(); if(had) _pkWipeFrames();
       _pkPushConfig(); _pkPaintAll(); _pkSizeStage();
     };
@@ -400,7 +386,7 @@ function _pkPaintCuts(){
   });
   const note = _pkEl('pkCutNote');
   if(note) note.textContent = (PK.orient === 'p')
-    ? '세로형에 2컷은 없어요 — 무대가 좁아 네 명이 서로 가려져요'
+    ? '세로형에 2컷은 없어요. 무대가 좁아 네 명이 서로 가려져요'
     : '가로형은 세로형을 90도 돌린 배치예요';
 }
 
@@ -480,8 +466,8 @@ function _pkPaintBg(){
     const nm = PK.bgSel.map(id=>P.bgOf(id).name).join(' · ');
     note.textContent = !PK.host ? ''
       : (PK.bgSel.length === 1
-          ? '«' + nm + '» — 같이 찍는 분들도 이 배경으로 찍혀요.'
-          : '«' + nm + '» ' + PK.bgSel.length + '개 — 컷마다 골고루 섞여요. 넷 다 같은 순서로 나옵니다.');
+          ? '«' + nm + '»: 같이 찍는 분들도 이 배경으로 찍혀요.'
+          : '«' + nm + '» ' + PK.bgSel.length + '개. 컷마다 골고루 섞여요. 넷 다 같은 순서로 나옵니다.');
   }
 }
 
@@ -533,11 +519,11 @@ function _pkPaintFilterNote(){
   const lag = (PK.host && P.filterLaggards) ? P.filterLaggards(PK.members, PK.filter, myCode()) : [];
   const lagMsg = lag.length ? lag.map((n) => TwPersonName.shown(n)).join(' · ') + '님은 업데이트가 필요해서 필터 없이 찍혀요' : '';
   const msg = _pkEl('pkFilterMsg');
-  if(msg) msg.textContent = locked ? '곧 찍어요 — 이번 컷은 이대로'
+  if(msg) msg.textContent = locked ? '곧 찍어요. 이번 컷은 이대로'
                           : (PK.host ? lagMsg : '방장이 고른 필터예요');
   const note = _pkEl('pkFilterNote');
   if(note) note.textContent = PK.host
-    ? (lagMsg || '«' + P.filterOf(PK.filter).name + '» — 사진에 그대로 구워져서 꾸미기에서는 못 되돌려요.')
+    ? (lagMsg || '«' + P.filterOf(PK.filter).name + '»: 사진에 그대로 구워져서 꾸미기에서는 못 되돌려요.')
     : '방장이 고른 필터로 함께 찍혀요.';
 }
 /* 필터를 고른 순간. ★ 촬영 중과 로비가 **다른 길로 나간다.**
@@ -546,7 +532,7 @@ function _pkPaintFilterNote(){
 function _pkSetFilter(id){
   const P = _pkP(), pk = _purikura();
   if(!PK.host || !P.filterAllowed(id)) return;
-  if(_pkFilterLocked()){ toast('곧 찍어요 — 이번 컷이 끝나면 바꿀 수 있어요'); return; }
+  if(_pkFilterLocked()){ toast('곧 찍어요. 이번 컷이 끝나면 바꿀 수 있어요'); return; }
   PK.filter = id;
   _pkPaintFilter(); _pkFxSync();
   if(PK.state === 'shooting'){
@@ -648,7 +634,7 @@ function _pkPaintUp(){
   PK.up.length = PK.cuts;
   for(let i=0;i<PK.cuts;i++) if(PK.up[i] === undefined) PK.up[i] = null;
   const spec = _pkEl('pkUpSpec');
-  if(spec) spec.textContent = '— 장당 ' + W + ' × ' + H + ' PNG · ' + PK.cuts + '장';
+  if(spec) spec.textContent = '장당 ' + W + ' × ' + H + ' PNG · ' + PK.cuts + '장';
   grid.style.gridTemplateColumns = 'repeat(' + Math.min(PK.cuts,4) + ',1fr)';
   grid.innerHTML = '';
   /* 미리보기 «높이»에 상한을 둔다.
@@ -700,8 +686,8 @@ function _pkPaintUp(){
   const n = PK.up.filter(Boolean).length;
   const note = _pkEl('pkLockNote');
   if(note) note.textContent = n
-    ? ('올린 프레임 ' + n + '/' + PK.cuts + '장 — 안 올린 칸은 «' + PK_BASICS[PK.basic].name + '» 으로 찍혀요. 같이 들어온 분도 이대로 찍어요.')
-    : ('아직 올린 프레임이 없어요 — 전부 «' + PK_BASICS[PK.basic].name + '» 으로 찍혀요.');
+    ? ('올린 프레임 ' + n + '/' + PK.cuts + '장. 안 올린 칸은 «' + PK_BASICS[PK.basic].name + '» 으로 찍혀요. 같이 들어온 분도 이대로 찍어요.')
+    : ('아직 올린 프레임이 없어요. 전부 «' + PK_BASICS[PK.basic].name + '» 으로 찍혀요.');
   const ko = _pkEl('pkKoBlack'); if(ko) ko.disabled = !PK.host;
 }
 
@@ -771,11 +757,11 @@ function _pkPickFrame(i){
           /* ⚠️ 여기서 dataURL 로 폴백하지 말 것 — 그 값이 RTDB 로 가면 다운로드 단가가 40배다.
              (firebase-init.js 의 pkUploadFrame 주석 참고) 못 올렸으면 나만 보고 넘어간다. */
           console.warn('[스티커사진] 프레임 업로드 실패', e);
-          toast('프레임을 올리지 못했어요 — 나한테만 보여요');
+          toast('프레임을 올리지 못했어요. 나한테만 보여요');
         }
       }, 'image/webp', 0.9);
     };
-    img.onerror = ()=>{ URL.revokeObjectURL(url); toast('이 파일은 읽지 못했어요 — PNG 나 JPG 를 올려주세요'); };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); toast('이 파일은 읽지 못했어요. PNG 나 JPG 를 올려주세요'); };
     img.src = url;
   };
   inp.click();
@@ -853,7 +839,7 @@ function _pkPaintSlots(){
      좌표를 계속 써서 무대에서 두 사람이 겹쳤다). 한 번만 알리고 판단은 유저에게 맡긴다. */
   if(pk3 && pk3.mySlot() < 0 && !PK.lostWarned){
     PK.lostWarned = true;
-    toast('자리를 잃었어요 — 창을 닫았다 다시 열어 주세요');
+    toast('자리를 잃었어요. 창을 닫았다 다시 열어 주세요');
   }
   _pkSyncChars();
 }
@@ -1937,8 +1923,8 @@ function _pkWaitCut(i){
   const ce = _pkEl('pkCount'); if(ce){ ce.textContent = String(PK_COUNT_SEC); ce.classList.remove('hot'); }
   const lb = _pkEl('pkLockbar');
   if(lb) lb.textContent = PK.host
-    ? '📷 를 누르면 ' + PK_COUNT_SEC + '초를 셉니다 — 남은 컷 ' + (PK.cuts - i) + '장'
-    : '방장이 📷 를 누르면 ' + PK_COUNT_SEC + '초를 셉니다 — 남은 컷 ' + (PK.cuts - i) + '장';
+    ? '📷 를 누르면 ' + PK_COUNT_SEC + '초를 셉니다. 남은 컷 ' + (PK.cuts - i) + '장'
+    : '방장이 📷 를 누르면 ' + PK_COUNT_SEC + '초를 셉니다. 남은 컷 ' + (PK.cuts - i) + '장';
 }
 function _pkNextCut(i){                       // 방장 전용 — 다음 컷을 «연다»
   if(i >= PK.cuts){ _pkFinish(); return; }
@@ -1961,7 +1947,7 @@ function _pkRunCountdown(i, at){
   PK.waitCut = -1;
   _pkSyncCam();                  // 📷 버튼이 «세는 중»으로 바뀐다 (다시 그리지 않는다)
   const lb = _pkEl('pkLockbar');
-  if(lb) lb.textContent = '🔒 세는 중에는 창을 닫을 수 없어요 — 남은 컷 ' + (PK.cuts - i) + '장';
+  if(lb) lb.textContent = '🔒 세는 중에는 창을 닫을 수 없어요. 남은 컷 ' + (PK.cuts - i) + '장';
   clearInterval(PK.timer);
   PK.timer = setInterval(()=>{
     const now = _pkNow();
@@ -2155,13 +2141,13 @@ async function _pkFinish(){
   if(PK.host && pk) pk.setDone();
   const ce = _pkEl('pkCount'); if(ce){ ce.textContent = '✓'; ce.classList.remove('hot'); }
   const lb = _pkEl('pkLockbar');
-  if(lb) lb.textContent = '✅ 촬영 끝 — 꾸미기로 넘어갑니다';
+  if(lb) lb.textContent = '✅ 촬영 끝. 꾸미기로 넘어갑니다';
   try{ PK.sheet = await _pkComposeSheet(); }catch(e){ console.warn('[스티커사진] 시트 합성 실패', e); }
   window._pkSheet = PK.sheet || null;
   /* 시트를 못 만들었으면 꾸미기로 넘어가지 않는다 — 빈 시트에 스티커만 붙이게 된다.
      이 경우는 촬영 자체가 헛것이므로 여기서 멈추고 안내한다. */
   if(!PK.sheet){
-    if(lb) lb.textContent = '사진을 합치지 못했어요 — 창을 닫고 다시 찍어 주세요';
+    if(lb) lb.textContent = '사진을 합치지 못했어요. 창을 닫고 다시 찍어 주세요';
     return;
   }
   _pkOpenDeco();
@@ -2488,7 +2474,7 @@ function _pkdSetPen(on){
   if(tm) tm.classList.toggle('on', !PKD.penOn);
   if(cv) cv.style.cursor = PKD.penOn ? 'crosshair' : '';
   if(host) host.classList.toggle('penmode', PKD.penOn);
-  if(b){ b.textContent = PKD.penOn ? '✏️ 그리는 중 — 스티커는 안 움직여요' : '✋ 옮기는 중';
+  if(b){ b.textContent = PKD.penOn ? '✏️ 그리는 중이라 스티커는 안 움직여요' : '✋ 옮기는 중';
          b.classList.toggle('pen', PKD.penOn); }
   if(PKD.penOn) _pkdSelect(null);
 }
@@ -2573,7 +2559,7 @@ function _pkdSave(){
     o.restore();
   });
   out.toBlob(b=>{
-    if(!b){ toast('저장하지 못했어요 — 잠시 뒤에 다시 눌러 주세요'); return; }
+    if(!b){ toast('저장하지 못했어요. 잠시 뒤에 다시 눌러 주세요'); return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(b);
     a.download = '스티커사진_' + _pkStamp() + '.png';
@@ -2616,7 +2602,7 @@ function _pkBindWinDrag(){
   let dragging = false, offX = 0, offY = 0;
   bar.addEventListener('pointerdown', e=>{
     /* 닫기 버튼은 드래그 시작 안 함 — 타이틀바가 손잡이라 빼주지 않으면 누를 때마다 창이 끌린다
-       (#chatCloseBtn·#gachaInvHead 와 같은 관례). */
+       (#chatCloseBtn·#gachaDrawHead 와 같은 관례). */
     if(e.target.closest && e.target.closest('#pkCloseBtn, #pkBgmBtn')) return;
     dragging = true;
     const r = win.getBoundingClientRect();
@@ -2649,7 +2635,7 @@ function _pkBindWinDrag(){
   const lb = _pkEl('pkLeaveBtn'); if(lb) lb.onclick = e=>{ e.stopPropagation(); closePurikura(false); };
   const sb = _pkEl('pkStartBtn'); if(sb) sb.onclick = e=>{ e.stopPropagation(); _pkStart(); };
   const ko = _pkEl('pkKoBlack');
-  if(ko) ko.onchange = ()=>{ if(PK.up.some(Boolean)) toast('이미 올린 프레임에는 적용되지 않아요 — 다시 올려주세요'); };
+  if(ko) ko.onchange = ()=>{ if(PK.up.some(Boolean)) toast('이미 올린 프레임에는 적용되지 않아요. 다시 올려주세요'); };
   /* 🎨 꾸미기 — 저장 버튼은 **이 하나뿐**이다. 촬영이 끝난 자리에 하나 더 두면
      «어느 것이 완성본인가»가 갈린다(그래서 촬영 쪽에는 안 붙였다). */
   const tp = _pkEl('pkToolPen');  if(tp) tp.onclick = e=>{ e.stopPropagation(); _pkdSetPen(true); };

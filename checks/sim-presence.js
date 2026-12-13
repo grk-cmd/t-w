@@ -7,7 +7,6 @@
    ・3절: 방 입장 · payload — join 칸 · 방 코드 돌려줌 · friends 콜백 · 같은 값은 다시 안 보냄 · 거르기(소음 · 그림 크기 · 이름)
    ・4절: 채팅 · poke · 나가기 — 140자 · 탭 · 날리기 칸 · poke 중복 / 지난 값 거르기 · 쓰다듬기 · stop
    ・5절: 자동 자리비움 — 20분 무반응이면 away(auto) · 돌아오면 직전 상태 · 밥 · 게임은 건너뜀 · 손으로 고르면 manual
-   ・6절: app.js 연결 — 옮긴 선언이 app.js 에 안 남음 · deps 17줄 · 옛 전역 이름 한 줄 · html(app.js 앞) · smoke · 되살리기 도우미
    ・7절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -16,9 +15,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const MOD = read('room/presence.js'), APP = read('app.js'), HTML = read('desk-companion-prototype.html');
-const SMOKE = read('smoke.js') || read('checks/smoke.js'), RSRC = read('sim-renderer-src.js') || read('checks/sim-renderer-src.js');
 if (!MOD || !APP || !HTML) { say('  ? 원본 못 찾음 — presence.js · app.js · desk-companion-prototype.html'); process.exit(2); }
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
 const FN_DEPS = ['toast', 'triggerPet'];
 const VAL_DEPS = ['USER_STATUSES', 'presenceAccountStore', 'chatUiMod', 'floatersMod', 'iDeskMod', 'roomSyncMod', 'seats', 'tricksMod'];
@@ -203,22 +200,6 @@ async function behave(src) {
   return r;
 }
 
-function wire(app, html) {
-  const r = [];
-  const t = (ok, msg) => r.push([!!ok, msg]);
-  const A = strip(app.split('\n').filter((l) => !l.includes('// 옛 전역 이름')).join('\n'));
-  t(!/^const Presence\s*=\s*\(\(\)=>/m.test(A) && !/function _autoAwayCheck\b/.test(A), 'app.js 에 옮긴 본문(const Presence=(()=>{ … })이 안 남았다');
-  const mk = (app.match(/const presenceMod = TwPresence\.createPresence\(\{\n([\s\S]*?)\n\}\);/) || [])[1] || '';
-  const kindOf = (l) => { const m = /^  ([\w$]+): (\(\.\.\.a\)=>|\(\)=>)?/.exec(l); return m ? m[1] + '|' + (m[2] === '(...a)=>' ? 'fn' : m[2] === '()=>' ? 'get' : 'val') : '?' + l; };
-  const want = [...FN_DEPS.map((n) => n + '|fn'), ...VAL_DEPS.map((n) => n + '|val'), ...GET_DEPS.map((n) => n + '|get')].sort();
-  const got = mk ? mk.split('\n').map(kindOf).sort() : [];
-  t(got.length === 17 && want.every((k, i) => got[i] === k), '만드는 줄(가드 없이) · deps 17개 — 함수 2 · 값 8 · 읽는 함수 7');
-  t(/^const Presence = presenceMod\.Presence;\s+\/\/ 옛 전역 이름/m.test(app) && app.indexOf('const Presence = presenceMod.Presence;') > app.indexOf('const presenceMod = TwPresence.createPresence('), '옛 전역 이름 한 줄(만드는 줄 바로 뒤)');
-  t(!/presenceMod\.Presence\b/.test(A.replace('const Presence = presenceMod.Presence;', '')), 'app.js 나머지는 Presence.이름 그대로(presenceMod.Presence 를 직접 부르지 않는다)');
-  const iM = html.indexOf('<script src="parts/room/presence.js"></script>'), iA = html.indexOf('<script src="parts/app.js"></script>');
-  t(iM > 0 && iA > iM, 'html — room/presence.js 를 app.js 보다 먼저 싣는다');
-  return r;
-}
 
 (async () => {
   console.warn = () => {};   // 모듈이 남기는 경고(입장 멈춤 등)는 판정과 무관 — 출력만 줄인다
@@ -228,10 +209,6 @@ function wire(app, html) {
     if (secs[i]) say(secs[i]);
     chk(ok, msg);
   });
-  say('── 6. app.js 연결');
-  wire(APP, HTML).forEach(([ok, msg]) => chk(ok, msg));
-  chk(!SMOKE || /PRELOAD\.push\('presence\.js'\);/.test(SMOKE), 'smoke 가 presence.js 를 먼저 싣는다');
-  chk(!RSRC || /file: 'presence\.js', mod: 'presenceMod', glob: 'TwPresence'/.test(RSRC), '되살리기 도우미(sim-renderer-src) 목록에 있다');
 
   say('── 7. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
@@ -247,16 +224,11 @@ function wire(app, html) {
     ['manual 기록 무시', (m) => m.replace("if(rec && rec.k === 'manual') return;", ''), null, null],
     ['provider 없이 가짜 방으로 떨어짐', (m) => m.replace('if(!_srv && !roomEntryMod()._mockRoomAllowed()){', 'if(false){'), null, null],
     ['만들 때 던짐', (m) => m.replace('function createPresence(deps){', 'function createPresence(deps){ throw new Error("mutation");'), null, null],
-    ['app.js 에 본문이 남음', null, (a) => a + '\nconst Presence=(()=>{ return {}; })();', null],
-    /* presence 를 만드는 줄 안의 것을 지운다 — 같은 deps 줄이 다른 모듈(seat-panel 등)을 만드는 줄에도 있다 */
-    ['deps 하나 빠짐', null, (a) => { const i = a.indexOf('const presenceMod = TwPresence.createPresence({'); const j = a.indexOf('\n});', i) + 1; return a.slice(0, i) + a.slice(i, j).replace('  triggerPet: (...a)=>triggerPet(...a),\n', '') + a.slice(j); }, null],
-    ['옛 전역 이름 줄 빠짐', null, (a) => a.replace(/^const Presence = presenceMod\.Presence;.*\n/m, ''), null],
-    ['html 줄 빠짐', null, null, (h) => h.replace('<script src="parts/room/presence.js"></script>', '')],
   ];
   for (const [name, fm, fa, fh] of breaks) {
     const m2 = fm ? fm(MOD) : MOD, a2 = fa ? fa(APP) : APP, h2 = fh ? fh(HTML) : HTML;
     const changed = m2 !== MOD || a2 !== APP || h2 !== HTML;
-    let rows; try { rows = (fm ? await behave(m2) : []).concat(wire(a2, h2)); } catch (_) { rows = [[false, '던짐']]; }
+    let rows; try { rows = (fm ? await behave(m2) : []); } catch (_) { rows = [[false, '던짐']]; }
     chk(changed && rows.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
   }
   say('\n' + (fail ? '✗ 통과 ' + pass + ' · 실패 ' + fail : '전부 통과 ✅ ' + pass + ' — 방 접속 상태는 room/presence.js 에서'));

@@ -1,5 +1,5 @@
 /* sim-chat-tabs.js — 💬 채팅 탭(채널) 분리 검사
-   실행:  node sim-chat-tabs.js   (chat-tabs.js · app.js · firebase-init.js · desk-companion-prototype.html · firebase-database-rules.json 과 같은 폴더에서)
+   실행:  node sim-chat-tabs.js   (chat-tabs.js · app.js · firebase-init.js · desk-companion-prototype.html 과 같은 폴더에서)
 
    ★ 왜 이 검사가 있는가 — 탭은 구버전과 같은 방을 쓴다. 조용히 새는 자리가 둘이다.
      ① 영화 탭의 말풍선 · 날리기를 예전 `chat` field 로 보내면 **구버전은 탭을 모르니 방 전원에게 띄운다.**
@@ -9,7 +9,8 @@
      §1 chat-tabs.js 실행 — 목록 · [+] 조건(방장 · 3개) · 이름 · 지워진 탭 → #일반 · 탭별 인원 · 경로
      §2 송수신 — ① 일반 외 탭은 chat field 를 안 쓴다(실행) ② 수신부가 chatTab.tab 을 내 탭과 비교
      §3 화면 — ③ [+] 표시가 canAdd(방장 · 상한) ⑤ 탭 줄에 가로 스크롤 없음 · 줄임표 · #chatWindow 안 확인창
-     §4 규칙 · 정리 — ④ tabs 개수 상한 · _chatTab 검증이 chatLog 와 같은 식 · presence tab/chatTab · 빈 방 정리 */
+     §4 정리 — 탭 만들기 · 이름 · 지우기는 방 포트 meta 하나
+     (옛 0.12 규칙 rooms/$room/_meta/tabs · _chatTab · 멤버 tab 과 옛 Functions 빈 방 정리를 보던 줄은 #1221 에서 걷었다) */
 'use strict';
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
 const fs = require('fs');
@@ -17,8 +18,8 @@ const say = console.log;
 let fail = 0;
 const chk = (ok, msg) => { if (!ok) fail++; say((ok ? '  ✓ ' : '  ✗ ') + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const CT = read('chat-tabs.js'), APP = _joinRenderer(read('app.js')), FB = read('firebase-init.js'), HTML = read('desk-companion-prototype.html'), RULES = read('firebase-database-rules.json');
-if (!CT || !APP || !FB || !HTML || !RULES) { say('  ? 원본 못 찾음 — chat-tabs.js · app.js · firebase-init.js · HTML · 규칙'); process.exit(2); }
+const CT = read('chat-tabs.js'), APP = _joinRenderer(read('app.js')), FB = read('firebase-init.js'), HTML = read('desk-companion-prototype.html');
+if (!CT || !APP || !FB || !HTML) { say('  ? 원본 못 찾음 — chat-tabs.js · app.js · firebase-init.js · HTML'); process.exit(2); }
 
 say('§1 chat-tabs.js (실행)');
 const mod = { exports: {} };
@@ -114,22 +115,7 @@ chk(/chatHistory\.clear\(room, (?:chatUiMod\(\)\.)?_chatMyTabId\(\)\)/.test(APP)
   chk(/_chatReadRoom !== _chatMarkKey\(room, _chatMyTabId\(\)\)\)\{[^}]*_chatSubscribeTab\(room\); _chatOffRefreshUI\(\);/.test(APP), '  메타가 온 뒤 기억한 탭이 풀리면 #일반으로 열어 둔 구독을 그 탭으로 옮긴다');
 }
 
-say('§4 규칙 · 정리');
-const rules = JSON.parse(RULES).rules.rooms.$room;
-chk(!/numChildren/.test(RULES), '★ 규칙에 numChildren 이 없다 — RTDB 규칙에 없는 함수라 규칙 전체가 거부된다');
-chk(rules._meta.tabs && /\$tabId\.matches\(\/\^s\[12\]\$\/\)/.test(rules._meta.tabs.$tabId['.validate']), '④ _meta.tabs 는 s1 · s2 두 자리만 — #일반 제외 2개까지가 구조로 막힌다');
-const tv = rules._meta.tabs && rules._meta.tabs.$tabId && rules._meta.tabs.$tabId['.validate'];
-chk(!!tv && /length <= 10/.test(tv), '  탭 이름 10자');
-const ctv = rules._chatTab && rules._chatTab.$tabId && rules._chatTab.$tabId.$msgId && rules._chatTab.$tabId.$msgId['.validate'];
-chk(!!ctv && ctv === rules.chatLog.$msgId['.validate'], '④ _chatTab 기록 검증이 chatLog 와 같은 식 (text ≤ 1200)');
-chk(!rules.chatTab, '  규칙에 `chatTab`(밑줄 없는) 자리는 없다');
-const mv = rules.$memberId['.validate'];
-chk(/newData\.child\('tab'\)\.val\(\)\.length <= 16/.test(mv) && /newData\.child\('chatTab'\)\.child\('text'\)\.val\(\)\.length <= 140/.test(mv), 'presence tab · chatTab 검증 (text ≤ 140)');
-{
-  const FN = read('functions/room-stats.js') || '';
-  chk(!/_finalCleanup/.test(FB) && /if \(keys && keys\._chatTab\) await db\.ref\('rooms\/' \+ code \+ '\/_chatTab'\)\.remove\(\);/.test(FN),
-      '빈 방 정리 — 탭 기록은 서버 함수가 _meta 와 함께 걷는다(앱 퇴장은 안 지운다 · sim-room-meta-cleanup.js)');
-}
+say('§4 정리');
 chk(!/addChatTab|deleteChatTab|renameChatTab/.test(FB) && /sp\.setMeta\(\{ tabs: \{ \[id\]: null \} \}\)/.test(APP) && /ChatTabs\.freeSlot\(_chatTabMeta\(\)\)/.test(APP),
   '탭 만들기 · 이름 · 지우기는 방 포트 meta 하나(방장만 · 서버가 판정 · 만들거나 지우면 서버가 그 탭 기록을 비운다)');
 

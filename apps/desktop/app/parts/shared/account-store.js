@@ -23,7 +23,7 @@ const DEVICE_KEYS = Object.freeze([
   'tw.figureMode', 'tw.officeMode', 'tw.deskPan', 'tw.focusCharScale', 'tw.chipHorz', 'tw.chipCollapsed',
   'tw.nameplate', 'tw.nameplateSize', 'tw.theme', 'tw.accent', 'tw.mockRoom', 'tw.updateNoticeDismissedTs',
   'tw.chatFontSize', 'tw.chatOpacity', 'tw.chatSfx', 'tw.chatSfxId', 'tw.listenMute', 'tw.listenVol',
-  'tw.noise.fold', 'tw.noise.kind', 'tw.noise.others', 'tw.noise.vol', 'tw.pkBgmMuted', 'tw.gapSolo', 'tw.gapMulti',
+  'tw.noise.fold', 'tw.noise.kind', 'tw.noise.others', 'tw.noise.vol', 'tw.pkBgmMuted', 'tw.xmasBgmMuted', 'tw.gapSolo', 'tw.gapMulti',
   'tw.roomSeatMode', 'tw.focusLogMini', 'tw.annivAreaH', 'tw.adBanner', 'tw.thumbSigs',
   'tw.playlistVol', 'tw.playlistMini', 'tw.playlistLoop', 'tw.playlistLoopKind', 'tw.playlistLoopMode', 'tw.playlistLoopOn', 'tw.playlistPos',
   'tw_chat_win_pos', 'tw.bellWinPos', 'tw.gachaWinPos', 'tw.wdPreviewPos', 'tw.ideskInvPos',
@@ -36,6 +36,18 @@ const DEVICE_KEYS = Object.freeze([
   'tw.demojiSfx', 'tw.firstRun013', 'tw.me', 'tw.glRelaunchAt', 'tw.accountStoreMigrated',
   /* 로그아웃 · 탈퇴 뒤 앱을 다시 켜면 로그인 화면에서 한 번 보일 안내의 까닭(logout · withdraw) — 신원을 놓은 뒤라 계정 칸이 아니라 기기 칸이고, 보이면 바로 지운다(account-state.js) */
   'tw.leftNotice',
+  /* 0.14 — 꾸미기 창 자리 · 머리 위 상태 말풍선 켜기 · 창 글꼴(이 PC 의 화면 설정) */
+  'tw.wdWinPos', 'tw.statusBubble', 'tw.uiFont',
+  /* 0.14 — 마이홈 스티커 보이기(이 PC 의 화면 설정) */
+  'tw.mhStickerLayer',
+  /* 0.14 — 마이홈 말랑이 보이기(이 PC 의 화면 설정 — 제목줄 숨기기 버튼과 같은 값) */
+  'tw.mhMallangLayer',
+  /* 0.14 — 남의 자리비움 그림 보기(이 PC 의 화면 설정) */
+  'tw.awayPicOthers',
+  /* 0.14 — 꾸미기 ✎ 그리기 줄의 단축키 안내 펼침(이 PC 의 화면 설정) */
+  'tw.wdPicHelpOpen',
+  /* 0.14 — 캐릭터 메뉴 버튼 자리(이 PC 의 화면 설정) */
+  'tw.chipSide',
 ]);
 
 /* 계정별 — 그 사람의 기록 · 고른 것 · 보관 · 캐시. 아직 옛 PC 칸을 읽는 것도 포함(표 · 옮길 묶음은 shared/README.md). */
@@ -55,10 +67,13 @@ const ACCOUNT_KEYS = Object.freeze([
   'tw.playlistCur', 'tw.secretRoomMusic', 'tw.annivView',
   'tw.userName', 'tw.customStatus', 'tw.userStatus', 'tw.awayKind', 'tw.awayImg', 'tw.awaySz', 'tw.myAdBannerImg',
   'tw.inboxBcRead', 'tw.bellSeenTs', 'tw.reportHidden', 'tw.mobileKey',
+  /* 0.14 — 👑 내 색(사본 · 못 올림 표시) · 버그 제보 임시저장 · 마지막으로 받은 방 초대 한 줄(아직 옛 PC 칸을 읽는다 — 값 안에 주인 코드를 둔다) */
+  'tw.accentCustom', 'tw.accentCustomDirty', 'tw.bugDrafts', 'tw.roomInviteLast',
 ]);
 /* 이름 뒤에 방 · 친구 · 종류가 붙는 키 */
 const ACCOUNT_KEY_PREFIXES = Object.freeze([
   'tw.mhRecentColors.', 'tw.mhGbLastRead:', 'tw.chatTab.', 'tw.dailyPlay.', 'tw_chat_read:', 'tw_chat_join:',
+  'tw.roomFocus.', 'tw.xmasGotRead.',   // 0.14 — 시크릿룸 #집중 · 크리스마스 편지 읽음(아직 옛 PC 칸)
 ]);
 
 /* 이미 계정 칸에서 읽고 쓰는 키 — migrateLegacy 가 PC 칸에서 옮기는 대상. */
@@ -81,11 +96,12 @@ function isAccountKey(key){
 function validCode(code){ return typeof code === 'string' && CODE_RE.test(code); }
 function cellName(code, key){ return CELL_PREFIX + code + '.' + key.replace(/^tw\./, ''); }
 
-/** @param {{ storage: Storage, getAccountCode: () => (string|null), isWriteLocked: () => boolean }} deps */
+/** @param {{ storage: Storage, getAccountCode: () => (string|null), isWriteLocked: () => boolean, notifyError: (code: string, err: any) => void }} deps */
 function createAccountStore(deps){
   const storage = deps.storage;
   const getAccountCode = deps.getAccountCode;
   const isWriteLocked = deps.isWriteLocked;   // 계정을 놓은 틈(코드가 바뀌었는데 앱은 재시작 전)에는 쓰기를 거절한다
+  const notifyError = deps.notifyError;       // PC 쓰기가 실제로 실패했을 때(저장 공간이 참 등) — 닫힘 · 놓은 틈의 거절은 정상이라 알리지 않는다
 
   /* 🔓 열림 — 서버가 계정을 확인해 준 뒤(launcher/app-boot.js begin, 옛 값 옮기기 직후)에만 열린다. 처음엔 닫힘:
      읽기 null · 쓰기 거절 + 키마다 한 번 경고. 확인 전에 먼저 쓴 값이 옛 PC 값 옮기기를 «kept» 로 막고 옛 값을 지우던 일을 장치로 막는다.
@@ -118,22 +134,36 @@ function createAccountStore(deps){
     try{ return storage.getItem(cell); }catch(_){ return null; }
   }
   /* 쓰기 거절 판단은 이 한 곳 — set · remove 가 본다. */
-  function set(key, value){
+  /* PC 쓰기 실패는 여기서 알린다 — 부르는 쪽마다 false 를 보게 하면 같은 판단이 스무 곳에 생긴다. 이어지는 실패는 다시 써질 때까지 한 번만.
+     실패를 자기 문구로 알리는 쪽(배너 그림 · 저장한 책상 · 파츠 · JSON 칸 프리셋)은 quiet 로 써서 알림이 두 번 뜨지 않게 한다. */
+  let writeFailing = false;
+  function write(key, op, quiet){
     const cell = cellOf(key);
     if(!cell || closedFor(key) || isWriteLocked()) return false;
-    try{ storage.setItem(cell, String(value)); return true; }catch(_){ return false; }
+    try{ op(cell); }
+    catch(e){
+      if(!quiet && !writeFailing){ writeFailing = true; notifyError('E-SYS-10', e); }
+      return false;
+    }
+    writeFailing = false;
+    return true;
   }
-  function remove(key){
-    const cell = cellOf(key);
-    if(!cell || closedFor(key) || isWriteLocked()) return false;
-    try{ storage.removeItem(cell); return true; }catch(_){ return false; }
-  }
+  function set(key, value){ return write(key, (c) => storage.setItem(c, String(value)), false); }
+  function remove(key){ return write(key, (c) => storage.removeItem(c), false); }
+  /* 실패를 부르는 쪽이 알릴 때 — 알리지 않고 false 만 */
+  function setQuiet(key, value){ return write(key, (c) => storage.setItem(c, String(value)), true); }
 
   /* Storage 모양(getItem · setItem · removeItem)으로 보여 준다 — 저장소를 값으로 받는 모듈용(JSON 칸 json-store.js · 방명록 읽음 시각).
-     닫혀 있으면 읽기 null · 쓰기는 던진다(진짜 Storage 가 못 쓸 때 던지는 것과 같게 — 받는 쪽이 «저장 못 함» 을 안다). 계정별 키가 아니면 get · set 처럼 던진다. */
-  function asStorage(){
+     닫혀 있으면 읽기 null · 쓰기는 던진다(진짜 Storage 가 못 쓸 때 던지는 것과 같게 — 받는 쪽이 «저장 못 함» 을 안다). 계정별 키가 아니면 get · set 처럼 던진다.
+     { quiet: true } — 던짐을 받아 자기 문구로 알리는 쪽(JSON 칸)은 E-SYS-10 을 또 띄우지 않는다. */
+  function asStorage(opts){
+    const quiet = !!(opts && opts.quiet);
     const refused = (k) => { const e = new Error('[계정 칸] 쓰지 못했다 — ' + k); e.name = 'AccountStoreRefused'; return e; };
-    return { getItem: (k) => get(k), setItem: (k, v) => { if(!set(k, v)) throw refused(k); }, removeItem: (k) => { if(!remove(k)) throw refused(k); } };
+    return {
+      getItem: (k) => get(k),
+      setItem: (k, v) => { if(!write(k, (c) => storage.setItem(c, String(v)), quiet)) throw refused(k); },
+      removeItem: (k) => { if(!write(k, (c) => storage.removeItem(c), quiet)) throw refused(k); },
+    };
   }
   function readMigrated(){
     try{ const a = JSON.parse(storage.getItem(MIGRATED_KEY) || '[]'); return Array.isArray(a) ? a : []; }catch(_){ return []; }
@@ -184,7 +214,7 @@ function createAccountStore(deps){
     return res;
   }
 
-  return { get, set, remove, open, close, migrateLegacy, asStorage };
+  return { get, set, remove, setQuiet, open, close, migrateLegacy, asStorage };
 }
 
 const api = { CELL_PREFIX, MIGRATED_KEY, DEVICE_KEYS, ACCOUNT_KEYS, ACCOUNT_KEY_PREFIXES, MOVED_KEYS, MOVED_KEY_PREFIXES, isAccountKey, cellName, createAccountStore };
