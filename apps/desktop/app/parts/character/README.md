@@ -413,7 +413,22 @@
   - 받은 옷장은 칸 그림을 다 받은 뒤에만 판(known) · 칸 차지 표시 · 머리 목록을 적는다 — 한 칸이라도 못 받으면 아무것도 바꾸지 않는다.
   - 보관함 → 슬롯 앞에서 못 올린 새 캐릭터를 먼저 올린다(서버는 첫 빈 칸에 넣는데 그 칸이 새 캐릭터 칸일 수 있다). 못 올리면 옮기지 않는다(`why: 'dirty'`).
   - 계정 바뀜: `resetCloset` 이 세대(gen)를 올리고 줄을 새로 시작한다 — 옛 계정 일은 gen 이 달라 아무것도 적지 않고 끝난다. 첫 실행 올리기는 내 코드까지 같은지 본다(다른 계정 옷장에 넣지 않는다).
-  - 검사: `checks/sim-closet.js` · 화면 쪽 `checks/sim-my-info-box.js` · `checks/sim-launcher-controls.js`.
+  - `serverSlots()` — `'ready'` 일 때만 서버와 맞춘 칸(known)의 id 와 서버 def(받은 것 · 서버가 받은 쓰기)를 내놓는다. 받기 전 · 실패 · 비운 뒤에는 null(빈 칸으로 표시 전용 스냅샷을 덮지 않게). 이 모듈은 스냅샷을 모른다.
+  - 검사: `checks/sim-closet.js`(8절 — 스냅샷과 같이 굴려 «보이는 동안 서버에 안 쓴다») · 화면 쪽 `checks/sim-my-info-box.js` · `checks/sim-launcher-controls.js`.
+
+## closet-snapshot.js — 🧬 옷장 표시 전용 스냅샷
+
+- **왜(설계된 것)**: 0.14 부터 옷장은 서버가 원본이라 켤 때 런처 캐릭터가 `/v2/me` → 업데이트 확인 → 이 PC 등록 → 카탈로그 · 옷장 받기를 다 기다린 뒤에야 보였다(Cloudflare 를 거쳐 요청마다 0.5~1.5초 — 빈 런처 3~6초). 그래서 서버와 맞춘 슬롯 칸의 서버 def 를 이 계정 칸(`tw.closetSnap` · `shared/account-store.js`)에 적어 두고, 다음에 켤 때 계정 칸이 열리자마자(app-boot `OPENED` 칸 `closetSnap`) 지금 칸 캐릭터를 런처에 먼저 그린다. 서버 옷장이 오면 그것으로 바뀐다(서버가 늘 이긴다).
+- **표시 전용 — 지키는 것**
+  - 그린 캐릭터는 `slots[]` 에 넣지 않는다. 저장(`saveSlots` · 옷장 쓰기) · 편집 · 휴지통 · 보관함 이동 · 누르면 실행 · [＋] 는 `slots[]` 만 보므로 스냅샷이 서버로 갈 길이 없다. 이 모듈은 `slots` 배열 · 저장 · 서버 쓰기를 deps 로 받지 않는다 — 칸이 찼는지 묻는 `slotFilled(i)` 만(`sim-closet-snapshot.js` 가 받는 이름을 센다).
+  - 맨 위층이다 — 옷장 · 런처 그리기 쪽 모듈은 이 모듈을 모른다. app.js 가 옷장 `onChange` 에 `sync` 를, `renderLauncher`(creator-open.js 그리기) 바로 뒤에 `paint` 를 건다(`sim-dep-cycles` — 순환을 만들지 않게).
+  - 옷장이 처음 받는 동안(`idle` · `loading`)만 보인다. `ready` 면 서버 것만, `failed` 면 오늘처럼 «못 불러왔어요 · 다시 시도» — 지난 캐릭터로 실패를 가리지 않는다. 한 번 `ready` · `failed` 를 보면 이번 세션에는 다시 보이지 않는다.
+  - 합치기 · 충돌 판정 · 다시 시도 · TTL 없음 — 보이는 시간이 첫 받기 한 번뿐이고 서버 답이 늘 덮는다. 방 · realtime 으로 보내지 않는다(남에게는 서버 옷장에서 온 `slots[]` 만 간다).
+  - 다른 계정: 계정 칸이라 다른 계정의 스냅샷은 읽히지 않는다. 세션이 끝나면(`reset`) 보이던 캐릭터와 받는 중이던 그림 답을 버린다(gen).
+- **실패**: 스냅샷이 없으면 오늘과 같다(«불러오는 중»). 글이 깨졌거나 모양이 틀리면 · 그림을 못 받으면 `console.warn` + 진단 한 줄(`diagNote` — `[옷장 스냅샷] …`)을 종류마다 한 번 남기고 쓰지 않는다. 계정 칸에 못 적으면(저장 공간) 옛 스냅샷을 지운다.
+- **deps**: `accountStore`(account-store — get · setQuiet · remove) · `decode`(slot-codec `_slotFromServerObj` — 지금 칸 하나만 · Storage 그림 GET) · `closetState()` · `serverSlots()`(closet.js) · `curSlot()` · `slotFilled(i)` · `launcherPrevMod()`(setLauncherChar) · `CHAR_SLOT_MAX` · `note` · 전역 `document`(#lcEmpty · #lcPreview).
+- **내놓는 것**: `sync()`(옷장 onChange — 보이다 `ready` · `failed` 가 되면 내리고, `ready` 면 적는다 · 같은 글이면 안 씀) · `remember(slotIds, defsById)` · `show()`(app-boot `closetSnap` 한 번) · `paint()`(renderLauncher 뒤 — 빈 칸이고 보일 때만 그림) · `displayAt(i)` · `reset()` · `KEY`. 순수: `pack` · `unpack`.
+- **함정**: 지금 칸(`curSlot`)은 `closetSnap` 시작이 계정 칸에서 읽는다(`userLocal` 이 나중에 같은 값을 다시 읽는다). 카탈로그가 오기 전이라 카탈로그 파츠는 서버 옷장이 오면 붙는다. 검사: `checks/sim-closet-snapshot.js` · `checks/sim-closet.js` 8절.
 
 ## slot-codec.js — 🧬 캐릭터 한 칸 ↔ 서버 def
 
