@@ -314,7 +314,7 @@
   },
   "app/parts/room/room-entry.js": {
     "tw/no-firebase-api": {
-      "count": 4
+      "count": 3
     },
     "tw/no-timer": {
       "count": 3
