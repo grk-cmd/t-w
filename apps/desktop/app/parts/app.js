@@ -5105,7 +5105,7 @@ const appBoot = TwAppBoot.createAppBoot({
     roomInvite: (code, me, session)=>{
       roomInviteUi.startReceive(session);
       session.on(TwRtHub.store.on('license', ()=>roomLobbyProvider.reset()));
-      session.onReset(()=>{ TwChatRt.store.reset(); roomLobbyProvider.reset(); if(_pkSession) _pkSession.reset(); });
+      session.onReset(()=>{ TwChatRt.store.reset(); firebaseAPI.chatHistory.dropMemory(); roomLobbyProvider.reset(); if(_pkSession) _pkSession.reset(); });
     },
     awayPic: (code, me)=>awayPicMod.startAwayPic(me),   // 🫧 자리비움 그림 · 크기 — 서버(me.awayImage)가 기준
     desktopBg: (code)=>window.MYHOME_DESKTOP.startBgSync(code),

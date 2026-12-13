@@ -4,6 +4,7 @@
      «재부팅하면 대화가 사라졌다» 또는 «지운 대화가 다시 보인다» 가 된다. 지우면 안 되는 길(서버 3일 · 튕김)과 지워야 하는 길을 가짜 저장소로 굴린다.
    ・1절: 순수 함수 — 순서(ts 먼저) · 합치기(나중 것이 이김) · 지우기 표시 · 커서 · 채널 · 저장하는 방
    ・2절: 기록 열기 — 첫 받기 전엔 안 그림(입장 컷) · 저장 → 다시 열면 저장분 먼저 + 그 뒤만 · 지우기 표시 · 투게더룸은 저장 안 함 · 채널 정리 · 방 지우기 · 채널마다 최근 300줄
+     2-2: 공용 투게더룸 메모리 — 방 · 탭마다 한 번만 받기 · 닫힌 동안 온 줄 · 나가면 버림 · 실패 뒤 다시 열면 받기 · 2-3: mutation test
    ・3절: 연결 · 배선 — firebase-init(ts 커서 · 지운 줄은 안 넘김) · app.js(직접 나갈 때만 지움) · 설정 버튼
    ・4절: 처리방침 문구 · 앱의 보관 값(3일 · 300줄)
    (옛 Functions chat-expire.js · 규칙 config/chatKeepDays 를 보던 4절 줄은 #1221 에서 걷었다. 0.13 은 서버가 지운다) */
@@ -22,8 +23,9 @@ if (!MOD || !FI || !APP || !HTML || !PRIV) {
   say('  ? 원본 못 찾음 — chat-history.js · firebase-init.js · app.js · desk-companion-prototype.html · privacy.html');
   process.exit(2);
 }
-const M = new Function(MOD.replace(/^export (function|const) /mg, '$1 ') +
+const load = (src) => new Function(src.replace(/^export (function|const) /mg, '$1 ') +
   '\nreturn { CHAT_SERVER_KEEP_MS, CHAT_CURSOR_MARGIN_MS, CHAT_FIRST_LIMIT, CHAT_KEEP_MAX, CLEAR_SYS, CLEAR_MARK, chatOrder, mergeMsgs, applyClear, capList, sinceOf, keepsLocal, tabsToDrop, createChatHistory };')();
+const M = load(MOD);
 
 say('§1 순수 함수');
 const m = (id, ts, o) => Object.assign({ id, ts, name: 'a', text: id }, o || {});
@@ -158,7 +160,133 @@ async function run(){
   chk(cl.list.length === 2 && cl.dropped.length === 0, '  상한 안이면 그대로');
 }
 
-run().then(() => {
+/* §2-2 공용 투게더룸 메모리 — 방 · 탭마다 한 번만 받고, 닫힌 동안 온 줄도 들고, 방을 나가면 버린다.
+   결과를 { 이름: 참 } 으로 돌려준다 — 같은 시나리오를 일부러 깬 모듈(mutants)에도 굴려 빨강이 나는지 본다. */
+async function memScenario(Mod){
+  const out = {};
+  const store = memStore();
+  let chan = 'togetherroom';
+  const subs = [];
+  const H = Mod.createChatHistory({
+    store, channel: () => chan,
+    subscribeSince: (room, tab, since, onMsg, onReady, onFail) => { const s = { room, tab, since, onMsg, onReady, onFail, off: false }; subs.push(s); return () => { s.off = true; }; },
+    clearLog: async () => ({ ok: true }),
+    setTimeout: (f) => { Promise.resolve().then(f); return 1; },
+  });
+  const R = 'PLAY-MM01';
+  let got = [];
+  let close = H.open(R, 'general', l => got.push(l.map(x => x.id).join()));
+  await tick();
+  const g = subs[0];
+  g.onMsg(m('a', 1000)); g.onMsg(m('b', 2000)); g.onReady();
+  await tick(); await tick();
+  out.firstFetch = subs.length === 1 && g.since === null && got[got.length - 1] === 'a,b';
+  close();
+  out.subAliveAfterClose = !g.off;
+  g.onMsg(m('c', 3000));   // 대화창이 닫힌 동안 온 줄
+  await tick(); await tick();
+  got = [];
+  close = H.open(R, 'general', l => got.push(l.map(x => x.id).join()));
+  out.reopenImmediate = got[0] === 'a,b,c';   // 기다리지 않고 바로(같은 호출 안에서) 그린다 — 닫힌 동안 온 c 도
+  await tick(); await tick();
+  out.reopenNoRequest = subs.length === 1;
+  g.onMsg(m('d', 4000)); await tick(); await tick();
+  out.liveWhileOpen = got[got.length - 1] === 'a,b,c,d';
+  close();
+  out.notStored = ![...store.msgs.keys()].some(k => k.startsWith(R));
+  // 탭 바꾸기 — 탭마다 한 번
+  close = H.open(R, 's1', () => {});
+  await tick();
+  out.tabOwnFetch = subs.length === 2 && subs[1].tab === 's1';
+  subs[1].onMsg(m('s', 1)); subs[1].onReady(); await tick(); await tick();
+  close();
+  got = [];
+  close = H.open(R, 'general', l => got.push(l.map(x => x.id).join()));
+  const backNow = got[0];
+  await tick(); await tick();
+  out.tabBackNoRequest = subs.length === 2 && backNow === 'a,b,c,d';
+  // 방장 지우기 표시 줄 — 메모리 목록에서도 앞을 버린다
+  g.onMsg({ id: 'z', ts: 5000, name: '알림', text: '🗑', sys: 'clr' }); await tick(); await tick();
+  out.clearApplies = got[got.length - 1] === 'z';
+  close();
+  // 채널 삭제 — 그 탭 메모리를 버리고, 다시 열면 다시 받는다
+  await H.syncTabs(R, { s1: { name: 'x', ts: 10 } });
+  out.tabKeptWhileListed = !subs[1].off;
+  await H.syncTabs(R, {});
+  out.tabDeleteDrops = subs[1].off && !g.off;
+  H.open(R, 's1', () => {})(); await tick();
+  out.tabDeleteRefetch = subs.length === 3 && subs[2].tab === 's1';
+  // 방을 나감 — 메모리를 버리고, 다시 들어오면 한 번 다시 받는다
+  H.dropMemory();
+  out.leaveUnsubs = g.off && subs[2].off;
+  got = [];
+  H.open(R, 'general', l => got.push(l.map(x => x.id).join()));
+  await tick();
+  out.leaveRefetch = subs.length === 4 && subs[3].since === null && got.length === 0;
+  subs[3].onReady(); await tick(); await tick();
+  // 다른 방에 들어감 — 앞 방 메모리는 버린다
+  H.open('PLAY-OT02', 'general', () => {}); await tick();
+  out.otherRoomDrops = subs[3].off && subs.length === 5;
+  // 첫 받기 실패 — «못 불러옴» 을 알리고, 저절로 다시 받지 않으며, 다음에 열 때 다시 받는다
+  const fails = [];
+  H.open('PLAY-FA03', 'general', () => {}, () => fails.push(1)); await tick();
+  const sf = subs[subs.length - 1], before = subs.length;
+  sf.onFail(); await tick(); await tick();
+  out.failNotifies = fails.length === 1 && sf.off && subs.length === before;
+  H.open('PLAY-FA03', 'general', () => {}, () => fails.push(1)); await tick();
+  out.failRefetchOnOpen = subs.length === before + 1 && subs[subs.length - 1].since === null;
+  // 상한 — 메모리도 채널마다 최근 CHAT_KEEP_MAX 줄
+  let last = null;
+  H.open('PLAY-BIG4', 'general', l => { last = l; }); await tick();
+  const sb = subs[subs.length - 1];
+  for (let i = 0; i < Mod.CHAT_KEEP_MAX + 5; i++) sb.onMsg(m('m' + String(i).padStart(5, '0'), 1000 + i));
+  sb.onReady(); await tick(); await tick();
+  out.memCap = last && last.length === Mod.CHAT_KEEP_MAX && last[0].id === 'm00005';
+  // 저장하는 방(워킹룸 · 시크릿룸)은 그대로 — 닫으면 끊고, 다시 열면 저장 뒤를 다시 받는다
+  const cs = H.open('SCRT-PS05', 'general', () => {}); await tick();
+  const sp = subs[subs.length - 1];
+  cs();
+  out.persistedClosesSub = sp.room === 'SCRT-PS05' && sp.off;
+  const n0 = subs.length;
+  const cp = H.open('SCRT-PS05', 'general', () => {}); await tick();
+  out.persistedReopenFetches = subs.length === n0 + 1;
+  cp();
+  chan = 'workingroom';
+  return out;
+}
+const MEM_LABEL = {
+  firstFetch: '방에 들어와 처음 열면 한 번 받는다(since=null)', subAliveAfterClose: '★ 대화창을 닫아도 구독은 열어 둔다(닫힌 동안 온 줄을 받으려고)',
+  reopenNoRequest: '★ 다시 열면 서버에 묻지 않는다', reopenImmediate: '★ 다시 열면 메모리를 바로 그린다 — 닫힌 동안 온 줄까지',
+  liveWhileOpen: '연 뒤 새 줄도 그대로 붙는다', notStored: '이 PC 에는 여전히 저장하지 않는다',
+  tabOwnFetch: '다른 탭은 그 탭에서 처음 한 번 받는다', tabBackNoRequest: '★ 앞 탭으로 돌아오면 묻지 않고 바로 그린다',
+  clearApplies: '방장 지우기 표시 줄 — 메모리에서도 그 앞을 버린다', tabKeptWhileListed: '채널이 남아 있으면 메모리를 둔다',
+  tabDeleteDrops: '★ 채널이 지워지면 그 탭 메모리만 버린다', tabDeleteRefetch: '지운 자리 탭을 다시 열면 다시 받는다',
+  leaveUnsubs: '★ 방을 나가면(dropMemory) 구독을 모두 끊는다', leaveRefetch: '★ 다시 들어오면 처음 한 번 다시 받는다(받기 전엔 안 그림)',
+  otherRoomDrops: '다른 방을 열면 앞 방 메모리를 버린다', failNotifies: '★ 첫 받기 실패 — onFail 한 번 · 구독을 끊고 저절로 다시 받지 않는다',
+  failRefetchOnOpen: '★ 실패한 뒤 다시 열면 다시 받는다(받은 것으로 치지 않았다)', memCap: '메모리도 채널마다 최근 ' + M.CHAT_KEEP_MAX + '줄',
+  persistedClosesSub: '저장하는 방은 그대로 — 닫으면 구독을 끊는다', persistedReopenFetches: '저장하는 방은 그대로 — 다시 열면 저장 뒤를 받는다',
+};
+async function runMemory(){
+  say('§2-2 공용 투게더룸 메모리 기록');
+  const r = await memScenario(M);
+  for (const k of Object.keys(MEM_LABEL)) chk(r[k] === true, MEM_LABEL[k]);
+  say('§2-3 mutation test — 아래를 되돌리면 §2-2 가 빨강이어야 한다');
+  const mutants = [
+    ['메모리 길을 빼면(열 때마다 받기 — 예전)', ['if(!keep(room)) return openMemory(room, tab, onList, onFail);', ''], ['reopenNoRequest']],
+    ['닫을 때 구독도 끊으면', ['return () => { box.views.delete(view); };', 'return () => { box.views.delete(view); dropTab(tab); };'], ['subAliveAfterClose', 'reopenNoRequest']],
+    ['방을 나갈 때 안 버리면', ['for(const t of Array.from(mem.keys())) dropTab(t);\n    memRoom = null; memTabs = {};', ''], ['leaveUnsubs', 'leaveRefetch']],
+    ['실패를 받은 것으로 치면', ['const views = Array.from(box.views);\n        dropTab(tab);', 'const views = Array.from(box.views);'], ['failRefetchOnOpen']],
+    ['채널 삭제에 메모리를 안 버리면', ['drop.forEach(dropTab);', ''], ['tabDeleteDrops', 'tabDeleteRefetch']],
+  ];
+  for (const [name, [from, to], must] of mutants) {
+    if (MOD.indexOf(from) < 0) { chk(false, 'mutation test — 원본에서 바꿀 글을 못 찾음: ' + name); continue; }
+    let mr = {};
+    try { mr = await memScenario(load(MOD.replace(from, to))); } catch (_) { mr = {}; }
+    chk(must.every(k => mr[k] !== true), 'mutation test — ' + name + ' → ' + must.join(' · ') + ' 빨강');
+  }
+}
+
+run().then(runMemory).then(() => {
   say('§3 연결 · 배선');
   chk(/import \{ createChatHistory, createIdbChatStore \} from "\.\/(?:(?:\.\.\/)?[\w-]+\/)?chat-history\.js"/.test(FI),
     'firebase-init 은 chat-history.js 를 연결만');
@@ -167,6 +295,8 @@ run().then(() => {
   chk(/indexedDB/.test(FI) && /firebaseConfig\.databaseURL/.test(FI), '저장 DB 이름에 DB 주소 — 운영 · dev 가 섞이지 않는다');
   chk(/bindSettings\(document/.test(FI) && /id="progChatHistWipe"/.test(HTML), '설정 › 시스템 [이 PC 에 저장된 대화 지우기]');
   const leave = (APP.match(/async function doLeaveRoom\(opt\)\{[\s\S]*?_clearHiddenSeats\(\);/) || [''])[0];
+  chk(/firebaseAPI\.chatHistory\)\{\s*firebaseAPI\.chatHistory\.dropMemory\(\);/.test(leave), '★ 방을 나가면(튕김 포함) 공용 투게더룸 메모리 기록을 늘 버린다');
+  chk(/session\.onReset\(\(\)=>\{ TwChatRt\.store\.reset\(\); firebaseAPI\.chatHistory\.dropMemory\(\);/.test(APP), '★ 계정이 바뀌면(대화 포트 reset 이 구독을 비움) 메모리 기록도 버린다');
   chk(/opt && opt\.wipeChat === true/.test(leave) && /wipeRoom\(_leftRoom\)/.test(leave), '★ 방 나가기는 opt.wipeChat === true 일 때만 그 방 저장을 지운다(클릭 이벤트가 opt 로 와도 안 지움)');
   chk(/inviteLeave'\)\.onclick=\(\)=>doLeaveRoom\(\{ wipeChat: true \}\)/.test(APP) && /fsInviteLeaveBtn\.onclick=\(\)=>doLeaveRoom\(\{ wipeChat: true \}\)/.test(APP),
     '[나가기] 버튼 둘 — 지운다');
