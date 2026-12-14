@@ -7,12 +7,13 @@
 <title>광고 문의 · 투게더워킹</title>
 <link rel="icon" href="/icons/tw-mini.png">
 <link rel="canonical" href="https://together-working.com/advertise/">
-<meta name="description" content="투게더워킹 PC 앱 배너 광고 안내. 배너 자리, 이미지 규격, 보내 주실 것, 문의 방법.">
+<meta name="description" content="투게더워킹 PC 앱 배너 광고 안내. 월간 이용자 약 5,900명. 배너 자리, 이미지 규격, 진행 방법, 문의.">
 <!-- 광고 문의 페이지(together-working.com/advertise) — 홈페이지(apps/web) 빌드가 public/ 을 그대로 복사해 올린다. React 화면 밖의 따로 선 정적 페이지.
      홈페이지 CSP(firebase.json home 칸)가 style-src · script-src 'self' 라 인라인 style · script 를 쓰지 않는다(CSS 는 advertise.css).
      내용은 앱 코드에 맞춰 적었다 — 슬라이드 모양 { img, link } · 최대 3장(admin AD_SLOTS) · 4초 순환(launcher/ad-banner.js · settings-panel.js) ·
      이미지 https 만 · png/jpeg/webp/gif(shared/safe-html.js) · 런처 카드 안에서 가로 꽉 채움 · 세로는 그림 비율대로 ·
      라이선스 사용자는 설정 창 배너만 자기 그림으로 바꿈(settings-panel.js MY_AD_BANNER_KEY). 위 값이 바뀌면 여기도 고친다.
+     이용자 수 · 그래프는 웹 관리자 지표(MAU 30일 · DAU 12월 평균 · 실행 수 일평균 · 날짜별 숫자)를 손으로 옮긴다 — 기준 달과 함께 1~2달마다 고친다.
      launcher.png 는 런처 실제 화면 — 배너 자리는 .spot 상자가 덮는다(그때 걸린 배너 글이 보이지 않게). -->
 <link rel="stylesheet" href="/advertise/advertise.css">
 </head>
@@ -27,6 +28,12 @@
       <h1>투게더워킹 앱 첫 화면에<br>광고를 게재할 수 있습니다</h1>
       <p>투게더워킹은 책상 위에 캐릭터를 두고 함께 일하는 PC 앱입니다.</p>
       <p>앱을 켜면 처음 보이는 메인 화면 맨 아래에 배너 자리가 있습니다. 배너를 누르면 광고 링크가 앱 안의 작은 브라우저 창으로 열립니다.</p>
+      <dl class="stats">
+        <div><dt>월간 이용자</dt><dd>약 5,900명</dd></div>
+        <div><dt>하루 이용자</dt><dd>약 3,400명</dd></div>
+        <div><dt>하루 앱 실행</dt><dd>약 4,700회</dd></div>
+      </dl>
+      <p class="stats-note">2026년 12월 기준 · 로그인한 이용자 · 하루 값은 평균</p>
       <a class="cta" href="mailto:gorokeeeee@naver.com?subject=%5B%EA%B4%91%EA%B3%A0%20%EB%AC%B8%EC%9D%98%5D">광고 문의하기</a>
       <span class="cta-sub">이미지 파일과 연결할 링크를 함께 보내 주세요.</span>
     </div>
@@ -38,6 +45,15 @@
       <figcaption>실제 앱 메인 화면</figcaption>
     </figure>
   </div>
+
+  <section>
+    <h2>이용 추이</h2>
+    <p class="lead">하루 이용자(DAU) · 2026년 11월 15일 ~ 12월 13일</p>
+    <figure class="chart">
+      <svg class="chart-svg" viewBox="0 0 880 260" role="img" aria-label="하루 이용자 수 막대그래프, 2026년 11월 15일부터 12월 13일까지. 대부분 하루 3,200명에서 3,800명 사이."><line x1="48" x2="872" y1="230.0" y2="230.0" stroke="#e3e6ec"/><text x="40" y="234.0" text-anchor="end" font-size="11" fill="#5b6475">0</text><line x1="48" x2="872" y1="175.5" y2="175.5" stroke="#e3e6ec"/><text x="40" y="179.5" text-anchor="end" font-size="11" fill="#5b6475">1,000</text><line x1="48" x2="872" y1="121.0" y2="121.0" stroke="#e3e6ec"/><text x="40" y="125.0" text-anchor="end" font-size="11" fill="#5b6475">2,000</text><line x1="48" x2="872" y1="66.5" y2="66.5" stroke="#e3e6ec"/><text x="40" y="70.5" text-anchor="end" font-size="11" fill="#5b6475">3,000</text><line x1="48" x2="872" y1="12.0" y2="12.0" stroke="#e3e6ec"/><text x="40" y="16.0" text-anchor="end" font-size="11" fill="#5b6475">4,000</text><rect x="52.5" y="31.1" width="19.3" height="198.9" rx="2" fill="#000080"><title>11/15 · 3,649명</title></rect><text x="62.2" y="250" text-anchor="middle" font-size="11" fill="#5b6475">11/15</text><rect x="81.0" y="30.7" width="19.3" height="199.3" rx="2" fill="#000080"><title>11/16 · 3,657명</title></rect><rect x="109.4" y="34.2" width="19.3" height="195.8" rx="2" fill="#000080"><title>11/17 · 3,593명</title></rect><rect x="137.8" y="33.0" width="19.3" height="197.0" rx="2" fill="#000080"><title>11/18 · 3,614명</title></rect><rect x="166.2" y="35.8" width="19.3" height="194.2" rx="2" fill="#000080"><title>11/19 · 3,564명</title></rect><text x="175.9" y="250" text-anchor="middle" font-size="11" fill="#5b6475">11/19</text><rect x="194.6" y="36.7" width="19.3" height="193.3" rx="2" fill="#000080"><title>11/20 · 3,546명</title></rect><rect x="223.0" y="74.0" width="19.3" height="156.0" rx="2" fill="#000080"><title>11/21 · 2,863명</title></rect><rect x="251.4" y="140.7" width="19.3" height="89.3" rx="2" fill="#000080"><title>11/22 · 1,639명</title></rect><rect x="279.9" y="68.7" width="19.3" height="161.3" rx="2" fill="#000080"><title>11/23 · 2,959명</title></rect><text x="289.5" y="250" text-anchor="middle" font-size="11" fill="#5b6475">11/23</text><rect x="308.3" y="55.1" width="19.3" height="174.9" rx="2" fill="#000080"><title>11/24 · 3,210명</title></rect><rect x="336.7" y="50.8" width="19.3" height="179.2" rx="2" fill="#000080"><title>11/25 · 3,288명</title></rect><rect x="365.1" y="53.9" width="19.3" height="176.1" rx="2" fill="#000080"><title>11/26 · 3,231명</title></rect><rect x="393.5" y="53.7" width="19.3" height="176.3" rx="2" fill="#000080"><title>11/27 · 3,235명</title></rect><text x="403.2" y="250" text-anchor="middle" font-size="11" fill="#5b6475">11/27</text><rect x="421.9" y="56.6" width="19.3" height="173.4" rx="2" fill="#000080"><title>11/28 · 3,182명</title></rect><rect x="450.3" y="37.8" width="19.3" height="192.2" rx="2" fill="#000080"><title>11/29 · 3,526명</title></rect><rect x="478.8" y="43.8" width="19.3" height="186.2" rx="2" fill="#000080"><title>11/30 · 3,417명</title></rect><rect x="507.2" y="37.7" width="19.3" height="192.3" rx="2" fill="#000080"><title>12/1 · 3,529명</title></rect><text x="516.8" y="250" text-anchor="middle" font-size="11" fill="#5b6475">12/1</text><rect x="535.6" y="42.3" width="19.3" height="187.7" rx="2" fill="#000080"><title>12/2 · 3,444명</title></rect><rect x="564.0" y="47.2" width="19.3" height="182.8" rx="2" fill="#000080"><title>12/3 · 3,355명</title></rect><rect x="592.4" y="51.9" width="19.3" height="178.1" rx="2" fill="#000080"><title>12/4 · 3,268명</title></rect><rect x="620.8" y="52.8" width="19.3" height="177.2" rx="2" fill="#000080"><title>12/5 · 3,252명</title></rect><text x="630.5" y="250" text-anchor="middle" font-size="11" fill="#5b6475">12/5</text><rect x="649.2" y="48.3" width="19.3" height="181.7" rx="2" fill="#000080"><title>12/6 · 3,334명</title></rect><rect x="677.6" y="48.4" width="19.3" height="181.6" rx="2" fill="#000080"><title>12/7 · 3,333명</title></rect><rect x="706.1" y="39.3" width="19.3" height="190.7" rx="2" fill="#000080"><title>12/8 · 3,499명</title></rect><rect x="734.5" y="43.3" width="19.3" height="186.7" rx="2" fill="#000080"><title>12/9 · 3,425명</title></rect><text x="744.1" y="250" text-anchor="middle" font-size="11" fill="#5b6475">12/9</text><rect x="762.9" y="37.5" width="19.3" height="192.5" rx="2" fill="#000080"><title>12/10 · 3,533명</title></rect><rect x="791.3" y="40.5" width="19.3" height="189.5" rx="2" fill="#000080"><title>12/11 · 3,477명</title></rect><rect x="819.7" y="39.5" width="19.3" height="190.5" rx="2" fill="#000080"><title>12/12 · 3,495명</title></rect><rect x="848.1" y="24.1" width="19.3" height="205.9" rx="2" fill="#000080"><title>12/13 · 3,778명</title></rect><text x="857.8" y="250" text-anchor="middle" font-size="11" fill="#5b6475">12/13</text></svg>
+      <figcaption>11/21 ~ 11/22는 서버 이전 점검으로 이용이 줄었던 날입니다.</figcaption>
+    </figure>
+  </section>
 
   <section>
     <h2>이미지 규격</h2>
