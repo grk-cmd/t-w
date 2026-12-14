@@ -3,7 +3,7 @@ import { useState } from 'react';
 import {
   flagConfirmText,
   SIGNUP_FLAG_META,
-  SIGNUP_FLAGS,
+  useSignupFlagPort,
   useSignupFlags,
   type SignupFlag,
 } from '@/entities/signup-flag';
@@ -17,14 +17,17 @@ type Message = { text: string; error: boolean } | null;
 // config/flags — 앱이 가입 화면에서 읽는 스위치. 칸이 없으면 켜진 것으로 본다.
 export function SignupFlagsCard() {
   const env = useEnv();
-  const { data: flags, error, isPending } = useSignupFlags();
+  const { data: from, error, isPending } = useSignupFlags();
+  const flags = from?.value;
   const save = useSetSignupFlag();
+  const { flags: shown } = useSignupFlagPort();
   const [message, setMessage] = useState<Message>(null);
 
   const toggle = (flag: SignupFlag, value: boolean) => {
+    if (!from) return;
     if (!confirm(withProdMark(env, flagConfirmText(flag, value)))) return;
     save.mutate(
-      { flag, value },
+      { flag, from, value },
       {
         onSuccess: () =>
           setMessage({
@@ -43,7 +46,7 @@ export function SignupFlagsCard() {
       {error ? (
         <p className="msg err">{errorMessage(error, '불러오기 실패')}</p>
       ) : (
-        SIGNUP_FLAGS.map((flag) => {
+        shown.map((flag) => {
           const m = SIGNUP_FLAG_META[flag];
           return (
             <div key={flag} className={styles.item}>

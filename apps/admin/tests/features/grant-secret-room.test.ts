@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addMonths } from '@/entities/secret-room';
-import { grantSecretRoom, prepareSecretGrant, secretRoomMessage } from '@/features/license/grant-secret-room';
+import { secretRoomMessage } from '@/features/license/grant-secret-room';
+import { grantSecretRoom, prepareSecretGrant } from '@/features/license/grant-secret-room/api/firebase';
 import { fakeDb, withoutAudits } from '../shared/fakeDb';
 
 const NOW = new Date(2026, 4, 10, 12).getTime();
@@ -39,6 +40,14 @@ describe('시크릿룸 발급 — 확인', () => {
       },
     });
     expect(withoutAudits(writes)).toEqual([]);
+  });
+
+  it('name 이 공백뿐 · 옛 placeholder 이면 방 이름은 빈 문자열', async () => {
+    for (const stored of ['   ', '(이름 없음)']) {
+      const { db } = fakeDb({ ...alive, 'users/u1/profile/name': stored });
+      const r = await prepareSecretGrant(db, input({ months: '3' }), NOW, () => 'SCRT-ZZZZ');
+      expect(r.ok && r.plan.name).toBe('');
+    }
   });
 
   it('입력 오류는 아무것도 읽기 전에 막는다', async () => {
@@ -116,6 +125,8 @@ describe('시크릿룸 발급 — 쓰기', () => {
       ok: true,
       code: 'SCRT-NEW1',
       period: '영구',
+      recipient: 'u1',
+      recipientName: '철수',
       sent: true,
       linked: true,
       expiredOld: 'SCRT-OLD1',

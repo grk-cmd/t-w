@@ -20,11 +20,4 @@
 
 .tools select {
   max-width: 100%;
-  padding: 6px 8px;
-  font: inherit;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color-scheme: light dark;
 }

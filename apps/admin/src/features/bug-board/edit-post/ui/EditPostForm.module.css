@@ -7,13 +7,6 @@
 .text {
   width: 100%;
   min-height: 140px;
-  padding: 8px 10px;
-  font: inherit;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  resize: vertical;
 }
 
 .row {
@@ -27,16 +20,6 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-.select {
-  padding: 6px 8px;
-  font: inherit;
-  font-size: 13px;
-  color: var(--ink);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 6px;
 }
 
 .actions {

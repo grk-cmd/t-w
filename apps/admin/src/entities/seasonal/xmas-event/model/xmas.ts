@@ -1,5 +1,5 @@
 /*
- * 🎄 크리스마스 이벤트(2026 · 일회성 — 이벤트가 끝나면 걷는다 · 이슈 #1097) 관리자 쪽 모양.
+ * 🎄 크리스마스 이벤트(2026 · 일회성 — 이벤트가 끝나면 지운다 · 이슈 #1097) 관리자 쪽 모양.
  * 원본은 자체 서버(api xmas 컨텍스트 · 설계 tw-docs docs/design/11-xmas.md 6-5) — 서버 응답을 화면 모양으로 맞추는 곳은 여기뿐.
  *   GET /v2/admin/xmas                    요약(서버 시각 now · 반송 마감 returnCutoff …)
  *   GET /v2/admin/xmas/letter-authors     편지를 맡긴 사람(키셋 쪽 넘기기)
@@ -170,8 +170,6 @@ export function imageUrl(bucket: string, id: unknown): string | null {
   if (typeof id !== 'string' || !IMAGE_ID.test(id) || !/^[a-z0-9][a-z0-9.-]*$/.test(bucket)) return null;
   return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/xmas%2F${id}.png?alt=media`;
 }
-/** 이 프로젝트의 Storage 버킷(앱 firebase-config 와 같은 이름) */
-export const bucketOf = (projectId: string) => `${projectId}.firebasestorage.app`;
 
 /** GET /v2/admin/xmas/reports/{key} → 화면 모양. 대상이 이미 없으면 ornament · received 가 null. */
 export function reportDetailOf(d: unknown, bucket: string): ReportDetail {

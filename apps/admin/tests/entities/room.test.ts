@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   allRoomCodes,
-  closeRooms,
   closeRoomsWrite,
   filterRooms,
   formatAgo,
-  getLiveRooms,
   ghostCodes,
   isMemberKey,
   isRoomAlive,
@@ -14,10 +12,7 @@ import {
   normalizeRoomCode,
   orphanCodes,
   parseLiveRooms,
-  probeRoom,
-  probeRooms,
   ROOM_LIVE_MS,
-  ROOM_TOTAL_LIMITS,
   roomRows,
   roomStateOf,
   roomStatsSummary,
@@ -25,7 +20,9 @@ import {
   countRoomStates,
   serverOf,
 } from '@/entities/room';
+import { closeRooms, getLiveRooms, probeRoom, probeRooms } from '@/entities/room/api/firebase';
 import { fakeDb, withoutAudits } from '../shared/fakeDb';
+import { unusedWrites } from '../shared/fakeApi';
 
 const NOW = 1_000_000;
 
@@ -190,7 +187,7 @@ describe('rooms 키만 보고 — 고아 · 시크릿룸 · 인원', () => {
     db.get = (path) => (read.push(path), get(path));
     const people = [
       { userId: 'uMINSU0001', name: '민수' },
-      { userId: null, name: '' }, // 모양이 틀린 칸은 빈 이름 · null
+      { userId: null, name: null }, // 형식이 틀린 필드는 null
     ];
     expect(await probeRoom(db, 'WORK-A', false)).toEqual({ members: 2, lastSeen: null, people });
     expect(read.sort()).toEqual([
@@ -238,8 +235,7 @@ describe('방 서버 줄 — roomIndex 에 srv 가 있는 줄', () => {
     'WORK-FB01': { lastSeen: NOW - 200_000 },
   };
 
-  it('전체 상한 기본값은 채널마다 300 (config/roomLimits 가 없을 때)', () => {
-    expect(ROOM_TOTAL_LIMITS).toEqual({ workingroom: 300, togetherroom: 300 });
+  it('방 서버 이름 — srv 칸', () => {
     expect(serverOf(index['WORK-SRV1'])).toBe('realtime-1');
     expect(serverOf({ srv: '' })).toBeNull();
     expect(serverOf(index['WORK-FB01'])).toBeNull();
@@ -380,11 +376,7 @@ describe('방 서버 목록 — 시크릿룸 · 사람 합치기 · 찾기', () 
 
   it('API 가 없는 환경(dev)은 null · 모양이 틀리면 던진다', async () => {
     expect(await getLiveRooms(null)).toBeNull();
-    const api = (data: unknown) => ({
-      get: async () => data as never,
-      send: async () => data as never,
-      upload: async () => data as never,
-    });
+    const api = (data: unknown) => ({ get: async () => data as never, ...unusedWrites });
     expect((await getLiveRooms(api(live)))?.rooms.length).toBe(2);
     await expect(getLiveRooms(api({ nope: 1 }))).rejects.toThrow('모양');
   });

@@ -4,11 +4,12 @@ import {
   inGroup,
   LOG_GROUPS,
   useAdminLog,
+  useAdminLogPort,
   useRefreshAdminLog,
   whoLabel,
   type LogGroup,
 } from '@/entities/admin-log';
-import { useDb } from '@/shared/api';
+import { useMyUid } from '@/shared/api';
 import { errorMessage, formatDate, readPageSize, usePaging } from '@/shared/lib';
 import { Pager } from '@/shared/ui';
 import styles from './AdminLogList.module.css';
@@ -16,7 +17,8 @@ import styles from './AdminLogList.module.css';
 const LIST_KEY = 'adminLog';
 
 export function AdminLogList() {
-  const me = useDb().uid();
+  const me = useMyUid();
+  const { groups } = useAdminLogPort();
   const [group, setGroup] = useState<LogGroup>('all');
   const [limit, setLimit] = useState(() => readPageSize(LIST_KEY));
   const { data, error, isPlaceholderData } = useAdminLog(limit);
@@ -42,7 +44,7 @@ export function AdminLogList() {
         </button>
       </div>
       <div className={styles.chips}>
-        {LOG_GROUPS.map((g) => (
+        {LOG_GROUPS.filter((g) => groups.includes(g.id)).map((g) => (
           <button
             key={g.id}
             type="button"
@@ -54,7 +56,7 @@ export function AdminLogList() {
           </button>
         ))}
       </div>
-      <div className="list tall">
+      <div className="list">
         {error && errorMessage(error, '기록을 불러오지 못했어요')}
         {!error && !items && '불러오는 중…'}
         {items && list.length === 0 && !data?.hasMore && '기록이 없어요'}
@@ -67,7 +69,7 @@ export function AdminLogList() {
               {e.detail && <span className="note">{e.detail}</span>}
             </span>
             <small className="soft" title={e.by}>
-              {whoLabel(e.by, me)}
+              {e.byName && e.by !== me ? e.byName : whoLabel(e.by, me)}
             </small>
           </div>
         ))}

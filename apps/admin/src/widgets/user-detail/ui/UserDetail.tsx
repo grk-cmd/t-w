@@ -1,25 +1,32 @@
 import { useState, type ReactNode } from 'react';
-import { inviterKind, useIssuedInvites, useUserInvite } from '@/entities/invite';
+import { inviterKind } from '@/entities/invite';
 import { REPORT_ADMIN_MIN, useUserReportCount } from '@/entities/report';
 import { formatDay, secretRoomState, useUserSecretRoom } from '@/entities/secret-room';
 import {
   currentVer,
   isBadLicense,
+  ONLINE_UNKNOWN_LABEL,
+  onlineUnknownText,
   LICENSE_LABEL,
-  realName,
   useUserBrief,
+  useInvitees,
+  useIssuedInvites,
+  useUserDetail,
   useUserFocusSec,
+  useUserInvite,
   useUserName,
+  useUserPort,
   useUserPresence,
   verLabel,
+  type UserDetail as UserDetailView,
   type UserRow,
 } from '@/entities/user';
 import { DeleteAccountButton } from '@/features/user/delete-account';
 import { ResetPasswordButton } from '@/features/user/reset-password';
 import { GrantInvitesButton } from '@/features/user/grant-invites';
-import { useSameLicenseUsers, useUserByCode } from '@/features/user/user-rows';
-import { copyText, formatDate, formatHours } from '@/shared/lib';
-import { useModalDialog, useToast } from '@/shared/ui';
+import { useSameLicenseUsers, useUserByCode, useUsersByCode } from '@/features/user/user-rows';
+import { copyText, formatDate, formatHours, realName, useKeysetPaging } from '@/shared/lib';
+import { Pager, PersonName, useModalDialog, useToast } from '@/shared/ui';
 import styles from './UserDetail.module.css';
 
 interface Q<T> {
@@ -198,7 +205,7 @@ function Badges({ row }: { row: UserRow }) {
   );
 }
 
-function Body({ row, onOpen, onDeleted }: Omit<Props, 'onClose' | 'row'> & { row: UserRow }) {
+function FirebaseBody({ row, onOpen, onDeleted }: Omit<Props, 'onClose' | 'row'> & { row: UserRow }) {
   const uid = row.userCode;
   const toast = useToast();
   const brief = useUserBrief(uid);
@@ -215,7 +222,7 @@ function Body({ row, onOpen, onDeleted }: Omit<Props, 'onClose' | 'row'> & { row
     <>
       <Section title="계정 정보">
         <Field label="이름">
-          {name ?? <span className="soft">{brief.isLoading ? '…' : '이름 없음'}</span>}
+          {brief.isLoading && !name ? <span className="soft">…</span> : <PersonName name={name} />}
         </Field>
         <Field label="친구코드">
           <code className="key">{row.friendCode ?? '—'}</code>
@@ -340,6 +347,297 @@ function Body({ row, onOpen, onDeleted }: Omit<Props, 'onClose' | 'row'> & { row
   );
 }
 
+// ── API 판 — 한 사람 몫을 서버가 한 번에 준다. 줄(row)에 있는 칸은 바로, 상세에만 있는 칸은 받는 대로 ──
+
+/** 접속 칸 — online 이 null 이면 «꺼짐» 이 아니라 «모름». */
+function ServerPresence({ row, room }: { row: UserRow; room: string | null | undefined }) {
+  const p = row.live?.presence;
+  if (!p) return <span className="soft">읽지 못함</span>;
+  const seen = p.lastSeen ? formatDate(p.lastSeen) : '—';
+  if (p.online === null) return <span className="soft">{onlineUnknownText(seen)}</span>;
+  if (!p.online) return <>{seen}</>;
+  return <span className={styles.online}>접속 중{room && <code className="key"> · {room}</code>}</span>;
+}
+
+function ServerBadges({ row }: { row: UserRow }) {
+  const detail = useUserDetail(row.userCode);
+  const online = row.live?.presence.online;
+  return (
+    <div className={styles.badges}>
+      {online === null ? (
+        <span className={styles.badge}>{ONLINE_UNKNOWN_LABEL}</span>
+      ) : online ? (
+        <span className={`${styles.badge} ${styles.badgeOk}`}>● 접속 중</span>
+      ) : (
+        <span className={styles.badge}>오프라인</span>
+      )}
+      {row.license && (
+        <span
+          className={`${styles.badge} ${isBadLicense(row.licenseState) ? styles.badgeWarn : styles.badgeAccent}`}
+        >
+          라이선스 · {LICENSE_LABEL[row.licenseState]}
+        </span>
+      )}
+      {!!detail.data?.openReports && (
+        <span
+          className={`${styles.badge} ${detail.data.openReports >= REPORT_ADMIN_MIN ? styles.badgeWarn : ''}`}
+        >
+          신고 {detail.data.openReports}명
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** 사용자코드 목록 → 이름 링크. 이름을 받기 전에는 코드, 받지 못한 사람은 코드 그대로. */
+function ServerPeople({ codes, onOpen }: { codes: string[]; onOpen: (uid: string) => void }) {
+  const found = useUsersByCode(codes);
+  return (
+    <>
+      {codes.map((code) => {
+        const known = found.data?.get(code);
+        return known ? (
+          <UserLink key={code} row={known} onOpen={onOpen} />
+        ) : (
+          <code key={code} className="key soft">
+            {code}
+          </code>
+        );
+      })}
+    </>
+  );
+}
+
+/** 이 사람의 초대 코드로 들어온 사람 — 서버가 이름을 함께 준다(쪽마다 따로 묻지 않는다). `summary` 는 코드 수 줄. */
+function ServerInvitees({
+  uid,
+  onOpen,
+  summary,
+}: {
+  uid: string;
+  onOpen: (uid: string) => void;
+  summary: ReactNode;
+}) {
+  const query = useInvitees(uid);
+  const paging = useKeysetPaging(query, 'invitees');
+  return (
+    <>
+      <div className={styles.invitees}>
+        {query.isPending && <span className="soft">…</span>}
+        {query.isError && <span className="soft">읽지 못함</span>}
+        {paging.items.map((p) =>
+          p.name !== null || p.friendCode !== null ? (
+            <button key={p.userCode} type="button" className={styles.link} onClick={() => onOpen(p.userCode)}>
+              {p.name ?? p.friendCode}
+            </button>
+          ) : (
+            <code key={p.userCode} className="key soft">
+              {p.userCode}
+            </code>
+          ),
+        )}
+        {summary}
+      </div>
+      <Pager paging={paging} more={paging.more} />
+    </>
+  );
+}
+
+function ServerJoined({ invitedBy, onOpen }: { invitedBy: string | null; onOpen: (uid: string) => void }) {
+  const kind = inviterKind(invitedBy);
+  if (kind === 'existing' || !invitedBy) return <>기존</>;
+  if (kind === 'admin') return <>초대 · 관리자</>;
+  return (
+    <>
+      초대 · <ServerPeople codes={[invitedBy]} onOpen={onOpen} />
+    </>
+  );
+}
+
+function ServerSecretRoom({ q }: { q: Q<UserDetailView> }) {
+  const [now] = useState(Date.now);
+  return (
+    <Loaded q={q}>
+      {(d) => {
+        const room = d.secretRoom;
+        if (!room) return '—';
+        const exp = room.expiresAt;
+        return (
+          <>
+            <code className="key">{room.code}</code>
+            {room.name && <small>{room.name}</small>}
+            {exp === null && <small>영구</small>}
+            {exp !== null && exp > now && <small>{formatDay(exp)} 까지</small>}
+            {exp !== null && exp <= now && <small className="warn">만료 · {formatDay(exp)}</small>}
+          </>
+        );
+      }}
+    </Loaded>
+  );
+}
+
+function ServerBody({ row, onOpen, onDeleted }: Omit<Props, 'onClose' | 'row'> & { row: UserRow }) {
+  const uid = row.userCode;
+  const toast = useToast();
+  const detail = useUserDetail(uid);
+  const live = row.live;
+  const who = row.name ?? row.friendCode ?? uid;
+  const copy = async () => toast((await copyText(uid)) ? '사용자코드를 복사했어요' : '복사하지 못했어요');
+  const copyAuthUid = async (authUid: string) =>
+    toast((await copyText(authUid)) ? '로그인 UID 를 복사했어요' : '복사하지 못했어요');
+
+  return (
+    <>
+      <Section title="계정 정보">
+        <Field label="이름">
+          <PersonName name={row.name} />
+        </Field>
+        <Field label="친구코드">
+          <code className="key">{row.friendCode ?? '—'}</code>
+        </Field>
+        <Field label="사용자코드">
+          <code className="key">{uid}</code>
+          <button type="button" className={styles.mini} onClick={copy}>
+            복사
+          </button>
+        </Field>
+        <Field label="로그인 UID">
+          <Loaded q={detail}>
+            {(d) => (
+              <>
+                <code className="key">{d.authUid}</code>
+                <button type="button" className={styles.mini} onClick={() => void copyAuthUid(d.authUid)}>
+                  복사
+                </button>
+              </>
+            )}
+          </Loaded>
+        </Field>
+      </Section>
+
+      <Section title="라이선스">
+        <Field label="키">
+          {row.license && <code className="key">{row.license}</code>}
+          <small className={isBadLicense(row.licenseState) ? 'warn' : 'soft'}>
+            {LICENSE_LABEL[row.licenseState]}
+          </small>
+        </Field>
+      </Section>
+
+      <Section title="활동">
+        <Field label="마지막 접속">
+          <ServerPresence row={detail.data?.row ?? row} room={detail.data?.room} />
+        </Field>
+        <Field label="앱 버전">
+          {live ? (
+            (live.presence.ver ?? <span className="soft">{verLabel(currentVer(live.presence, row))}</span>)
+          ) : (
+            <span className="soft">읽지 못함</span>
+          )}
+        </Field>
+        <Field label="집중">{formatHours(row.focusTotalSec)}</Field>
+      </Section>
+
+      <Section title="가입 · 초대">
+        {live ? (
+          <>
+            <Field label="가입일">{live.invite.joinedAt ? formatDate(live.invite.joinedAt) : '—'}</Field>
+            <Field label="경로">
+              <ServerJoined invitedBy={live.invite.invitedBy} onOpen={onOpen} />
+            </Field>
+            <Field label="들어온 코드">
+              {live.invite.inviteCode ? (
+                <>
+                  <code className="key">{live.invite.inviteCode}</code>
+                  {live.invite.inviteMemo && <small> {live.invite.inviteMemo}</small>}
+                </>
+              ) : (
+                '—'
+              )}
+            </Field>
+            <Field label="초대권">
+              {live.invite.invitesLeft === null ? '—' : `${live.invite.invitesLeft}장`}
+              <GrantInvitesButton uid={uid} who={who} />
+            </Field>
+          </>
+        ) : (
+          <Field label="가입">
+            <span className="soft">읽지 못함</span>
+          </Field>
+        )}
+        <Field label="초대한 사람">
+          <Loaded q={detail}>
+            {(d) => {
+              if (d.issuedInviteCount === 0) return <>없음</>;
+              const unused = d.issuedInviteCount - d.usedInviteCount;
+              return (
+                <ServerInvitees
+                  uid={uid}
+                  onOpen={onOpen}
+                  summary={
+                    <small className="soft">
+                      코드 {d.issuedInviteCount}개 · 안 씀 {unused}
+                    </small>
+                  }
+                />
+              );
+            }}
+          </Loaded>
+        </Field>
+      </Section>
+
+      <Section title="신고 · 그림">
+        <Field label="받은 신고">
+          <Loaded q={detail}>
+            {(d) => (
+              <span className={d.openReports >= REPORT_ADMIN_MIN ? 'warn' : undefined}>
+                {d.openReports}명
+              </span>
+            )}
+          </Loaded>
+        </Field>
+        <Field label="자리비움 그림">
+          <Loaded q={detail}>
+            {(d) =>
+              d.awayImage ? (
+                <a
+                  className={styles.thumb}
+                  href={d.awayImage.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="원본 크게 보기"
+                >
+                  <img src={d.awayImage.url} alt={`${who} 님의 자리비움 그림`} />
+                </a>
+              ) : (
+                <span className="soft">없음</span>
+              )
+            }
+          </Loaded>
+        </Field>
+      </Section>
+
+      <Section title="시크릿룸">
+        <Field label="코드">
+          <ServerSecretRoom q={detail} />
+        </Field>
+      </Section>
+
+      <Section title="로그인">
+        <Field label="비밀번호">
+          <ResetPasswordButton code={uid} friendCode={row.friendCode} />
+        </Field>
+      </Section>
+
+      <Section title="삭제 요청" danger>
+        <Field label="계정 삭제">
+          <DeleteAccountButton code={uid} onDeleted={onDeleted} />
+        </Field>
+      </Section>
+    </>
+  );
+}
+
 interface Props {
   /** 열 사람. null 이면 닫힌다. */
   row: UserRow | null;
@@ -354,6 +652,7 @@ interface Props {
 export function UserDetail({ row, onOpen, onClose, onDeleted }: Props) {
   // 안에 있는 초대권 지급 · 계정 삭제 창의 close 는 훅이 걸러 낸다 — 이 창 자신의 것만 받는다.
   const { dialogProps } = useModalDialog({ open: row !== null, onClose });
+  const serverDetail = useUserPort().kind === 'detail';
 
   const title = row ? `${whoOf(row)} 상세` : '사용자 상세';
 
@@ -375,8 +674,18 @@ export function UserDetail({ row, onOpen, onClose, onDeleted }: Props) {
           닫기
         </button>
       </div>
-      {row && <Badges row={row} />}
-      {row && <Body key={row.userCode} row={row} onOpen={onOpen} onDeleted={onDeleted} />}
+      {row &&
+        (serverDetail ? (
+          <>
+            <ServerBadges row={row} />
+            <ServerBody key={row.userCode} row={row} onOpen={onOpen} onDeleted={onDeleted} />
+          </>
+        ) : (
+          <>
+            <Badges row={row} />
+            <FirebaseBody key={row.userCode} row={row} onOpen={onOpen} onDeleted={onDeleted} />
+          </>
+        ))}
     </dialog>
   );
 }
