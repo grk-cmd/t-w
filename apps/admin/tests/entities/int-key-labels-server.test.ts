@@ -6,6 +6,7 @@ import { INT_KEY_LABELS } from '@/entities/server/ops-config';
 // 서버에 키를 더하거나 이름을 바꾸면 이 사본도 같은 PR 에서 고친다.
 const SERVER_INT_KEYS: Readonly<Record<string, readonly string[] | null>> = {
   'room.closeFinish': ['afterSec', 'maxAttempts'],
+  'room.chatStoreRetry': ['count', 'intervalMs'],
   'audit.keepYears': null,
   'schedule.spanMaxDays': null,
   'schedule.queryMaxDays': null,

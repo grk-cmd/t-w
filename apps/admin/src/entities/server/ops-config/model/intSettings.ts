@@ -184,6 +184,10 @@ export const INT_KEY_LABELS: Readonly<Record<string, IntKeyLabel>> = {
     label: '방 닫기 마무리',
     fields: { afterSec: ['집기까지 기다림', '초'], maxAttempts: ['최대 시도', '번'] },
   },
+  'room.chatStoreRetry': {
+    label: '채팅 저장 다시 하기',
+    fields: { count: ['최대 다시 하기', '번'], intervalMs: ['간격(n번째는 n배)', 'ms'] },
+  },
   'xmas.limits': {
     label: '크리스마스 행사',
     fields: { letterMax: ['편지 최대', '통'], hangCooldownMs: ['장식 바꾸기 간격', 'ms'] },
