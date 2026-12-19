@@ -534,6 +534,8 @@ say('\n── 5. 유튜브 오류 화면 — 넘기기 전에 문구 · 위치�
       chk(m.split('|').slice(3).join('|').length === 200, '문구는 200자에서 자른다');
       const H = makePage(200); makeMain(H, { mode: 'home' }).bgmForcePlay(); H.err = '오류'; H.steps(4);
       chk(H.count(/^TWPL:(errinfo|err)/) === 0, '마이홈 BGM 은 예전처럼 오류 신호를 보내지 않는다');
+      const A = makePage(200); makeMain(A).bgmForcePlay(); A.ad = true; A.err = '오류'; A.steps(2);
+      chk(/^TWPL:errinfo:\d+\|200\|1\|오류$/.test(A.msgs.find(x => /^TWPL:errinfo:/.test(x)) || ''), '광고 중에 뜬 오류는 광고 칸이 1 이다');
     }
     /* 5-2. main — errinfo 는 진단 기록에만, 그 밖의 신호는 예전처럼 렌더러로 */
     const R = makeRelay(MAIN);
