@@ -20,4 +20,4 @@ export function useGrantInvitesPort(): GrantInvitesPort {
   );
 }
 
-export type { GrantInvitesPort, RunOpts } from './port';
+export type { GrantInvitesPort, ManyCodesOpts, ManyCodesResult, RunOpts } from './port';

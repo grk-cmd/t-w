@@ -111,3 +111,30 @@ export function useSetGroupInviteStopped() {
     onSettled: reload,
   });
 }
+
+/**
+ * 엑셀 일괄 — 코드를 n 개 만든다. 만든 코드는 멈추거나 실패해도 남도록 `codes` 에 쌓는다(결과 파일에 그대로 붙인다).
+ */
+export function useCreateManyInviteCodes() {
+  const port = useGrantInvitesPort();
+  const [codes, setCodes] = useState<string[]>([]);
+  const stopRef = useRef(false);
+  const mutation = useMutation({
+    mutationFn: (n: number) => {
+      stopRef.current = false;
+      setCodes([]);
+      return port.createManyCodes(n, {
+        onCodes: (made) => setCodes((prev) => [...prev, ...made]),
+        shouldStop: () => stopRef.current,
+      });
+    },
+  });
+  const stop = () => {
+    stopRef.current = true;
+  };
+  const reset = () => {
+    setCodes([]);
+    mutation.reset();
+  };
+  return { ...mutation, codes, stop, reset };
+}
