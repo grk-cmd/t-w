@@ -10,13 +10,13 @@
      watchList(myId, onChange, onError) → 해제 함수         onChange({ 친구id: { addedAt, favorite? } }) — 추가 · 삭제 · ⭐
      removeFriend(myId, fid) → Promise<void>              친구 끊기(못 하면 던진다)
      setFavorite(fid, favorite) → Promise<boolean>        ⭐ 즐겨찾기 켜고 끄기 — 서버가 저장한 값(못 하면 던진다)
-     watchPresence(myId, ids, onChange, onStatus) → 해제 함수   onChange({ 친구id: { online, lastSeen, room, inRoom } }) — 목록이 열려 있는 동안만 · onStatus('waiting' | 'live' | 'failed')
+     watchPresence(myId, ids, onChange, onStatus) → 해제 함수   onChange({ 친구id: { online, lastSeen, room, inRoom, locked } }) — 목록이 열려 있는 동안만 · onStatus('waiting' | 'live' | 'failed')
      retryPresence() → bool                               듣기가 못 받음(failed)이면 한 번 다시 묻는다 — 목록을 다시 열 때
      readPresence(ids) → Promise<{ 친구id: 접속 상태 }>      한 번 읽기(100명씩 나눠) — 목록이 닫혀 있을 때 그 친구들만 · 못 받으면 던진다
      watchProfile(myId, ids, onChange) → 해제 함수          onChange({ 친구id: { name, level, cyc, clv, starC } }) — 목록이 열려 있는 동안만(접속 상태와 같은 수명)
      readProfile(fid) → Promise<{ name, level, cyc, clv, starC }>   한 번 새로 읽기(기억 안 씀) — 목록이 닫혀 있을 때 그 친구 마이홈 구경
    }
-   친구 하나: { addedAt, name, level, cyc, clv, starC, bio, avatar, online, lastSeen, room, inRoom } — 없는 칸은 그 provider 가 모르는 값.
+   친구 하나: { addedAt, name, level, cyc, clv, starC, bio, avatar, online, lastSeen, room, inRoom, locked } — 없는 칸은 그 provider 가 모르는 값.
    검사: checks/sim-friends-port.js */
 (function(){
 'use strict';

@@ -1855,14 +1855,32 @@
   .rc-form .rc-pub input{margin:0;cursor:pointer;}
   .rc-form .rc-pub-hint{margin:3px 0 0 20px;}
   .rc-form [hidden]{display:none;}
+  .rc-form .rc-pw-entry{margin:6px 0 2px 20px;}
+  .rc-form .rc-pw-entry .room-pw-pins{justify-content:flex-start;}
+  .rc-form #rcPw:disabled+span{opacity:.45;}
+  .ri-box .ri-pw-entry .room-pw-pins{justify-content:flex-start;}
   /* 방 안 정보 칸 제목 줄 · [방 설정](room-info-ui.js) */
-  #riBox{margin-bottom:8px;}
-  #riBox[hidden],#riEdit[hidden],#riPanel[hidden]{display:none;}
-  #riBox .ri-head{display:flex;align-items:center;gap:8px;min-width:0;}
-  #riBox .ri-title{flex:1;min-width:0;font-size:13px;color:var(--tw-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  #riBox .ri-title.dim{color:var(--tw-ink-soft);font-weight:normal;}
-  #riBox .ri-edit{flex:none;width:auto;padding:5px 10px;margin:0;}
-  #riPanel{margin-top:8px;padding:10px;border:1px solid var(--tw-line);border-radius:var(--win-radius-el);background:var(--tw-bg-face-2);}
+  .ri-box{margin-bottom:8px;}
+  .ri-box[hidden],.ri-box .ri-edit[hidden],.ri-box .ri-panel[hidden],.ri-box [hidden]{display:none;}
+  .ri-box .ri-head{display:flex;align-items:center;gap:8px;min-width:0;}
+  .ri-box .ri-title{flex:1;min-width:0;font-size:13px;color:var(--tw-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .ri-box .ri-title.dim{color:var(--tw-ink-soft);font-weight:normal;}
+  .ri-box .ri-edit{flex:none;width:auto;padding:5px 10px;margin:0;}
+  /* «✓ 저장됐어요» — room-info-ui.js 가 show 를 다시 붙이면 잠깐 보였다 사라진다(타이머 없이 CSS 로) */
+  .ri-box .ri-saved{flex:none;font-size:11px;color:var(--tw-ink-soft);opacity:0;pointer-events:none;}
+  .ri-box .ri-saved.show{animation:riSaved 2.4s ease forwards;}
+  @keyframes riSaved{0%{opacity:0;}10%{opacity:1;}75%{opacity:1;}100%{opacity:0;}}
+  .ri-box .ri-pw{margin-top:10px;}
+  .ri-box .ri-pw-line{display:flex;align-items:center;gap:6px;font-size:12px;}
+  .ri-box .ri-pw-lbl{flex:none;color:var(--tw-ink);}
+  .ri-box .ri-pw-state{flex:1;color:var(--tw-ink-soft);}
+  .ri-box .ri-pw-state.on{color:var(--tw-ink);font-weight:bold;}
+  .ri-box .ri-pw-btn{flex:none;width:auto;padding:3px 10px;margin:0;font-size:11px;}
+  .ri-box .ri-pw-btn:disabled{opacity:.45;cursor:default;}
+  .ri-box .ri-pw-entry{margin:8px 0 2px;}
+  .ri-box .ri-pw-confirm{margin-top:8px;padding:8px;font-size:11.5px;border:1px solid var(--tw-line);border-radius:var(--win-radius-el);background:var(--tw-bg-face);}
+  .ri-box .ri-pw-lic{color:var(--tw-ink-soft);}
+  .ri-box .ri-panel{margin-top:8px;padding:10px;border:1px solid var(--tw-line);border-radius:var(--win-radius-el);background:var(--tw-bg-face-2);}
 
     .race-card .race-underwork{position:absolute;left:-14%;right:-14%;top:46%;transform:rotate(-11deg);
     background:var(--win-error);color:#fff;font-family:var(--tw-font-legacy);font-weight:bold;font-size:13px;text-align:center;padding:5px 0;letter-spacing:1px;}
@@ -6011,6 +6029,43 @@
       <label id="fsSecretMusicRow" style="display:none;margin-top:4px;font-size:12px;"><input type="checkbox" id="fsSecretMusic"> 🎧 내 시크릿룸을 같이 듣기로 열기 <small style="color:var(--ink-soft);">(다음에 방을 열 때부터)</small></label>
     </div>
     <div id="fsInviteActive" style="display:none;">
+      <!-- 🏷️ 방 제목 · [⚙ 방 설정](방장만) — room-info-ui.js(방 창 riBox 와 같은 칸 · 같이 바뀐다) -->
+      <div id="fsRiBox" class="ri-box" hidden>
+        <div class="ri-head"><b id="fsRiTitle" class="ri-title"></b><span id="fsRiSaved" class="ri-saved" aria-live="polite">✓ 저장됐어요</span><button type="button" class="lc-btn ghost ri-edit" id="fsRiEdit" hidden>⚙ 방 설정</button></div>
+        <div id="fsRiPanel" class="rc-form ri-panel" hidden>
+          <div class="rc-row">
+            <label class="rc-lbl" for="fsRiTitleIn">방 제목</label>
+            <div class="rc-line">
+              <input id="fsRiTitleIn" class="code-pass" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="비우면 «방장 닉네임 님의 방»">
+              <span id="fsRiTitleCount" class="rc-count">0/20</span>
+            </div>
+            <div id="fsRiTitleErr" class="rc-err" role="alert"></div>
+          </div>
+          <div id="fsRiOpenRow">
+            <label class="rc-pub"><input type="checkbox" id="fsRiOpen"><span>방 목록에 공개</span></label>
+            <div id="fsRiOpenHint" class="rc-hint rc-pub-hint"></div>
+          </div>
+          <div id="fsRiPwRow" class="ri-pw">
+            <div class="ri-pw-line"><span class="ri-pw-lbl">🔒 비밀번호 👑</span><span id="fsRiPwState" class="ri-pw-state"></span>
+              <button type="button" id="fsRiPwSet" class="ri-pw-btn"></button><button type="button" id="fsRiPwOff" class="ri-pw-btn" hidden>해제</button></div>
+            <div id="fsRiPwEntry" class="ri-pw-entry" hidden>
+              <div class="room-pw-pins" id="fsRiPwPins">
+                <input class="room-pw-pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="첫째 숫자">
+                <input class="room-pw-pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="둘째 숫자">
+                <input class="room-pw-pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="셋째 숫자">
+                <input class="room-pw-pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="넷째 숫자">
+              </div>
+            </div>
+            <div id="fsRiPwConfirm" class="ri-pw-confirm" hidden>
+              <div>비밀번호를 해제할까요? 누구나 코드로 바로 들어올 수 있어요.</div>
+              <div class="code-btns"><button type="button" id="fsRiPwConfirmNo">취소</button><button type="button" id="fsRiPwConfirmYes">해제</button></div>
+            </div>
+            <div id="fsRiPwHint" class="rc-hint"></div>
+            <div id="fsRiPwLic" class="rc-hint ri-pw-lic" hidden></div>
+            <div id="fsRiPwErr" class="rc-err" role="alert"></div>
+          </div>
+        </div>
+      </div>
       <p style="margin-bottom:6px;">연결된 방: <b id="fsInviteRoomLbl">-</b> <a href="#" id="fsInviteRoomCopy" style="color:var(--win-select);text-decoration:underline;font-size:11px;">복사</a> <span id="fsInviteFriendCnt" style="color:var(--ink-soft);"></span></p>
       <button class="lc-btn" id="fsInviteFriendBtn" style="margin-bottom:6px;">🙋 친구 초대하기</button>
       <button class="lc-btn ghost" id="fsInviteLeave" style="margin-bottom:6px;">연결 끊기</button>
@@ -8826,6 +8881,19 @@
         </div>
         <label class="rc-pub"><input type="checkbox" id="rcOpen" checked><span>방 목록에 공개</span></label>
         <div id="rcOpenHint" class="rc-hint rc-pub-hint"></div>
+        <div id="rcPwRow">
+          <label class="rc-pub"><input type="checkbox" id="rcPw"><span>🔒 비밀번호 걸기 👑</span></label>
+          <div id="rcPwEntry" class="rc-pw-entry" hidden>
+            <div class="room-pw-pins" id="rcPwPins">
+              <input class="room-pw-pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="첫째 숫자">
+              <input class="room-pw-pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="둘째 숫자">
+              <input class="room-pw-pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="셋째 숫자">
+              <input class="room-pw-pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="넷째 숫자">
+            </div>
+          </div>
+          <div id="rcPwHint" class="rc-hint rc-pub-hint"></div>
+          <div id="rcPwErr" class="rc-err rc-pub-hint" role="alert"></div>
+        </div>
         <div id="rcMusicRow">
           <label class="rc-pub"><input type="checkbox" id="rcMusic"><span>🎧 같이 듣기 방</span></label>
           <div class="rc-hint rc-pub-hint">방장이 DJ 가 되어 자기 플레이리스트를 다 같이 들어요 · 만든 뒤엔 못 바꿔요</div>
@@ -8834,10 +8902,10 @@
       </div>
     </div>
     <div id="inviteActive" style="display:none;">
-      <!-- 🏷️ 방 제목 · [방 설정](방장만) — room-info-ui.js -->
-      <div id="riBox" hidden>
-        <div class="ri-head"><b id="riTitle" class="ri-title"></b><button type="button" class="lc-btn ghost ri-edit" id="riEdit" hidden>⚙ 방 설정</button></div>
-        <div id="riPanel" class="rc-form" hidden>
+      <!-- 🏷️ 방 제목 · [⚙ 방 설정](방장만 · 자동 저장) — room-info-ui.js(같은 칸이 F1 방 연결 탭에 fsRi 로 하나 더) -->
+      <div id="riBox" class="ri-box" hidden>
+        <div class="ri-head"><b id="riTitle" class="ri-title"></b><span id="riSaved" class="ri-saved" aria-live="polite">✓ 저장됐어요</span><button type="button" class="lc-btn ghost ri-edit" id="riEdit" hidden>⚙ 방 설정</button></div>
+        <div id="riPanel" class="rc-form ri-panel" hidden>
           <div class="rc-row">
             <label class="rc-lbl" for="riTitleIn">방 제목</label>
             <div class="rc-line">
@@ -8850,7 +8918,25 @@
             <label class="rc-pub"><input type="checkbox" id="riOpen"><span>방 목록에 공개</span></label>
             <div id="riOpenHint" class="rc-hint rc-pub-hint"></div>
           </div>
-          <div class="code-btns"><button type="button" id="riCancel">취소</button><button type="button" id="riSave">저장</button></div>
+          <div id="riPwRow" class="ri-pw">
+            <div class="ri-pw-line"><span class="ri-pw-lbl">🔒 비밀번호 👑</span><span id="riPwState" class="ri-pw-state"></span>
+              <button type="button" id="riPwSet" class="ri-pw-btn"></button><button type="button" id="riPwOff" class="ri-pw-btn" hidden>해제</button></div>
+            <div id="riPwEntry" class="ri-pw-entry" hidden>
+              <div class="room-pw-pins" id="riPwPins">
+                <input class="room-pw-pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="첫째 숫자">
+                <input class="room-pw-pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="둘째 숫자">
+                <input class="room-pw-pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="셋째 숫자">
+                <input class="room-pw-pin" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="넷째 숫자">
+              </div>
+            </div>
+            <div id="riPwConfirm" class="ri-pw-confirm" hidden>
+              <div>비밀번호를 해제할까요? 누구나 코드로 바로 들어올 수 있어요.</div>
+              <div class="code-btns"><button type="button" id="riPwConfirmNo">취소</button><button type="button" id="riPwConfirmYes">해제</button></div>
+            </div>
+            <div id="riPwHint" class="rc-hint"></div>
+            <div id="riPwLic" class="rc-hint ri-pw-lic" hidden></div>
+            <div id="riPwErr" class="rc-err" role="alert"></div>
+          </div>
         </div>
       </div>
       <p style="margin-bottom:6px;">연결된 방: <b id="inviteRoomLbl">-</b> <a href="#" id="inviteRoomCopy" style="color:var(--win-select);text-decoration:underline;font-size:11px;">복사</a> <span id="inviteFriendCnt" style="color:var(--ink-soft);"></span></p>
@@ -9175,6 +9261,7 @@
 <script src="parts/room/listen-provider.js"></script>   <!-- 🎧 같이 듣기 곡 칸 읽기 · 쓰기 · 서버 시각(window.TwListenProvider — 방 포트 위) -->
 <script src="parts/room/listen-ui.js"></script>   <!-- 🎧 같이 듣기 창(window.TwListenUi) — app.js 가 방 입장 모듈보다 먼저 만든다 -->
 <script src="parts/room/room-pw.js"></script>   <!-- 🔒 잠긴 방 입장 규칙(window.TwRoomPw — 순수) — room-pw-ui.js · app.js 보다 먼저 -->
+<script src="parts/room/pw-pins.js"></script>   <!-- 🔢 비밀번호 숫자 네 칸 입력(window.TwPwPins) — room-pw.js 뒤 · 비밀번호 창 · 방 만들기 · 방 설정보다 먼저 -->
 <script src="parts/room/room-pw-ui.js"></script>   <!-- 🔒 비밀번호 창(window.TwRoomPwUi) — app.js 가 방 입장 모듈을 만들 때 같이 만든다 -->
 <script src="parts/room/room-info-ui.js"></script>   <!-- 🏷️ 방 안 제목 줄 · [방 설정](window.TwRoomInfoUi) — app.js 가 방 입장 모듈보다 먼저 만든다 -->
 <script src="parts/room/room-lobby-model.js"></script>   <!-- 🗂️ 방 목록 로비 규칙(window.TwRoomLobbyModel — 카드 · 정렬 · 쪽 · 빠른시작) -->

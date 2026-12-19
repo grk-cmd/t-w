@@ -1,7 +1,7 @@
 /* room-lobby-provider.js — 🗂️ 방 목록 로비가 읽는 것(채널 목록 · 내 시크릿룸 · 손님 수)을 한 곳에서.
    목록은 API GET /v2/rooms/lobby?channel= — realtime 서버가 지금 연 방(공개 · 사람 있음 · 시크릿룸 뺌)을 그대로 준다(저장 · 캐시 없음).
    내 시크릿룸은 GET /v2/me/secret-room(없으면 null) · 손님 수는 방 포트 peek(들어가지 않고 보기).
-   화면(room-lobby-ui.js)은 이 모양만 안다 — 목록은 room-lobby-model.js 의 사본 모양 { at, rooms: { 코드: { t, n, max, hn, mu, since } } } 로 바꿔 넘긴다.
+   화면(room-lobby-ui.js)은 이 모양만 안다 — 목록은 room-lobby-model.js 의 사본 모양 { at, rooms: { 코드: { t, n, max, hn, mu, lk, since } } } 로 바꿔 넘긴다.
    classic script(window.TwRoomLobbyProvider) — app.js 가 createRoomLobbyProvider(deps). 검사: checks/sim-room-lobby-ui.js */
 (function(){
 
@@ -26,7 +26,7 @@ const msOf = (v) => {
   return isFinite(t) ? t : null;
 };
 
-/** API 로비 답 { at, rooms:[{ code, title, people, max, hostName, music, since }] } → 사본 모양 { at(ms), rooms: { 코드: { t, n, max, hn, mu, since } } } · 모양이 틀리면 null */
+/** API 로비 답 { at, rooms:[{ code, title, people, max, hostName, music, since, locked }] } → 사본 모양 { at(ms), rooms: { 코드: { t, n, max, hn, mu, lk, since } } } · 모양이 틀리면 null */
 function lobbyOf(d){
   if(!d || typeof d !== 'object' || !Array.isArray(d.rooms)) return null;
   const at = msOf(d.at);
@@ -40,6 +40,7 @@ function lobbyOf(d){
       max: Number.isInteger(r.max) ? r.max : undefined,
       hn: (typeof r.hostName === 'string') ? r.hostName : '',
       mu: r.music === true,
+      lk: r.locked === true,   // 🔒 비밀번호 걸린 방(#962) — 없으면(옛 서버) 안 잠김으로 그린다 · 판정은 방 서버
       since: msOf(r.since) || 0,
     };
   }

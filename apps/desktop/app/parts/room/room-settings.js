@@ -65,9 +65,10 @@ function hostNameOf(name){
   return s || null;
 }
 
-/** 방 서버 join 의 create — { channel, open, title?, max?, music? }. 방 만들기 창이 고른 값(extra = room-entry _pendingExtra)에서
- *  빈 제목 · 범위 밖 최대 인원 · 꺼진 같이 듣기는 칸째 뺀다(서버는 모르는 칸 · 틀린 모양을 통째로 거절한다). hostName 은 서버가 정한다 — 싣지 않는다.
- *  @param {string} channel  @param {boolean} open  @param {{ title?: string|null, max?: number, music?: boolean }|null} extra */
+/** 방 서버 join 의 create — { channel, open, title?, max?, music?, pw? }. 방 만들기 창이 고른 값(extra = room-entry _pendingExtra)에서
+ *  빈 제목 · 범위 밖 최대 인원 · 꺼진 같이 듣기 · 없는 비밀번호는 칸째 뺀다(서버는 모르는 칸 · 틀린 모양을 통째로 거절한다). hostName 은 서버가 정한다 — 싣지 않는다.
+ *  🔒 pw 는 방을 만들 때 바로 잠그려고 싣는다(들어간 뒤 따로 걸면 그 사이 안 잠긴 방으로 로비 · 랜덤에 보인다). 4자리 확인은 넣는 쪽(room-entry roomPw.isPw) · 서버(badRequest).
+ *  @param {string} channel  @param {boolean} open  @param {{ title?: string|null, max?: number, music?: boolean, pw?: string|null }|null} extra */
 function serverCreateOf(channel, open, extra){
   const out = { channel, open: !!open };
   const e = extra || {};
@@ -75,6 +76,7 @@ function serverCreateOf(channel, open, extra){
   if(title && title.length <= TITLE_MAX) out.title = title;
   if(Number.isInteger(e.max) && e.max >= ROOM_MAX_MIN && e.max <= ROOM_MAX_MAX) out.max = e.max;
   if(e.music === true) out.music = true;
+  if(typeof e.pw === 'string' && e.pw) out.pw = e.pw;
   return out;
 }
 

@@ -276,6 +276,7 @@ const RCM = require(path.resolve(where('remote-config.js')));
     chk(miss.length === 0, '함수들이 있다' + (miss.length ? ' — 없음: ' + miss.join(', ') : ''));
     if(miss.length) return finish();
     const RS = (() => { const w = {}; Function('window', read('room-settings.js'))(w); return w.TwRoomSettings; })();
+    const RST = (() => { const w = {}; Function('window', read('room-state.js'))(w); return w.TwRoomState; })();   // _myRoomLicensed 가 부르는 라이선스 판정 한 곳
     const SRC = [
       "const CHANNEL_NAMES = { workingroom: '워킹룸', togetherroom: '투게더룸' };",
       "const ROOM_JOIN_BUSY_MSG = '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요';",
@@ -287,7 +288,7 @@ const RCM = require(path.resolve(where('remote-config.js')));
       const st = RCM.createRemoteConfig();
       if(o.limits) st.set('roomLimits', o.limits);
       if(o.max) st.set('roomMaxPeople', o.max);
-      return Function('window', '_rcStore', 'isPremium', 'isAdmin', 'roomSettings', SRC)({ _pendingRoomChannel: o.pending || null }, () => st, () => !!o.premium, () => false, RS);
+      return Function('window', '_rcStore', 'isPremium', 'isAdmin', 'roomSettings', 'roomState', SRC)({ _pendingRoomChannel: o.pending || null }, () => st, !!o.premium, false, RS, RST);   // 옮기기 전 글에서 isPremium · isAdmin 은 app.js 의 값(let)이다
     };
     chk(/투게더룸이 지금 꽉 찼어요\(77\/77\)/.test(mk({ premium: true, limits: { workingroom: 300, togetherroom: 77 } })('channelFull', false)), '★ channelFull — 빈 방(만들기 아님)이면 내 자격의 채널 · 설정 상한');
     chk(/워킹룸이 지금 꽉 찼어요\(20\/20\)/.test(mk({ pending: 'workingroom', premium: true, limits: { workingroom: 20, togetherroom: 300 } })('channelFull', false)), '  ↳ 만들기면 고른 채널');

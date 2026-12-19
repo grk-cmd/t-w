@@ -85,6 +85,12 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   const list = M.cardsFrom(node, { now, cap: 10, isBlocked: NOBLOCK }).list;
   chk(M.pickQuick(list, 0) === 'WORK-CC33' && M.pickQuick(list, 0.999) === 'WORK-AA11', '빠른시작: 빈자리 있는 방 중에서만');
   chk(M.pickQuick(list.filter((c) => c.full), 0.5) === null && M.pickQuick([], 0) === null, '  빈자리 없으면 null');
+  {
+    const lk = M.cardsFrom({ at: now, rooms: { 'WORK-LK11': { t: '잠김', n: 1, max: 8, hn: '자물쇠', lk: true, since: 1 }, 'WORK-OP22': { t: '열림', n: 1, max: 8, hn: '열쇠', since: 2 } } }, { now, cap: 10, isBlocked: NOBLOCK }).list;
+    const card = lk.find((c) => c.code === 'WORK-LK11'), card2 = lk.find((c) => c.code === 'WORK-OP22');
+    chk(card.locked === true && card2.locked === false && M.cardOf('X', { n: 1, lk: 'yes' }, 10).locked === false, '★ 🔒 lk:true 인 방만 locked(옛 서버 · 틀린 모양은 안 잠김으로)');
+    chk([0, 0.5, 0.999].every((r) => M.pickQuick(lk, r) === 'WORK-OP22') && M.pickQuick(lk.filter((c) => c.locked), 0) === null, '★ 빠른시작은 비밀번호 걸린 방을 고르지 않는다(서버 랜덤 참여와 같다)');
+  }
 
   say('── 2. room-lobby-provider.js');
   /* 가짜 API(로그인 통로 get) · 가짜 peek — 길마다 답 · 몇 번 물었는지 */
@@ -104,6 +110,13 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       && t.log.gets[0][0] === '/v2/rooms/lobby?channel=workingroom' && t.log.gets[0][1].auth === true && t.log.gets[0][1].timeoutMs > 0,
       '★ GET /v2/rooms/lobby?channel= (로그인 통로 · 시간 제한) — 배열 답을 로비 모델 모양 { at(ms), rooms: { 코드: { t, n, max, hn, mu, since } } } 으로');
     chk(M.cardsFrom(v, { now, cap: 10, isBlocked: NOBLOCK }).list.length === 2, '  모델이 그대로 카드 2장으로 그린다');
+    {
+      const lkSrv = { at, rooms: [{ code: 'WORK-LK11', title: '', people: 1, max: 4, hostName: '', music: false, since, locked: true }, { code: 'WORK-LK22', title: '', people: 1, max: 4, hostName: '', music: false, since }] };
+      const lv = await mkP(P_SRC, { get: { '/v2/rooms/lobby': lkSrv } }).pv.listRooms('workingroom');
+      chk(lv.rooms['WORK-LK11'].lk === true && lv.rooms['WORK-LK22'].lk === false, '★ 🔒 locked:true → lk · 칸이 없으면(옛 서버) 안 잠김');
+      const noLk = P_SRC.replace("      lk: r.locked === true,", "      lk: false,");
+      chk(noLk !== P_SRC && (await mkP(noLk, { get: { '/v2/rooms/lobby': lkSrv } }).pv.listRooms('workingroom')).rooms['WORK-LK11'].lk !== true, '  mutation test — locked 를 안 옮기면 위 줄이 빨강');
+    }
     t = mkP(P_SRC, {});
     chk((await t.pv.listRooms('workingroom')) === null, '★ 못 받으면 null — 빈 목록과 다르게(«불러오지 못했어요»)');
     t = mkP(P_SRC, { get: { '/v2/rooms/lobby': { at: 'x', rooms: {} } } });
@@ -287,6 +300,12 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   await t.open();
   const titles = t.$('lobbyGrid').querySelectorAll('lb-title');
   chk(titles.length === 2 && titles[0].classList.contains('long') && /^-\d+px$/.test(titles[0].style.v['--lb-d'] || '') && !titles[1].classList.contains('long'), '★ 긴 제목만 long(마우스를 올리면 흐름) · 흐를 거리를 잰다');
+  t = await mkUi({ list: { at: now, rooms: { 'WORK-AA11': { t: '잠긴 방', n: 1, max: 4, lk: true }, 'WORK-BB22': { t: '열린 방', n: 2, max: 4 } } } });
+  await t.open();
+  {
+    const ts = t.$('lobbyGrid').querySelectorAll('lb-title').map((x) => x.textContent);
+    chk(ts.includes('🔒 잠긴 방') && ts.includes('열린 방'), '★ 🔒 비밀번호 걸린 방은 카드 제목 앞에 🔒(누를 수는 있다 — 입장 때 비밀번호 창)');
+  }
   delete global.document;
 
   say('── 4. 화면은 innerHTML 을 안 쓴다');
@@ -300,6 +319,9 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     chk(noShape !== P_SRC && (await mkP(noShape, { get: { '/v2/rooms/lobby': { at: 'x', rooms: {} } } }).pv.listRooms('workingroom')) !== null, '모양 확인을 빼면 2절 «답 모양이 틀리면 null» 이 빨강');
     const noFail = model(M_SRC.replace("if(!node) return { state: 'failed', list: [], total: 0, open: 0, ageMs: null };", "if(!node) node = { at: o.now, rooms: {} };"));
     chk(noFail.cardsFrom(null, { now, cap: 10, isBlocked: NOBLOCK }).state !== 'failed', '못 읽음을 빈 목록으로 뭉개면 1절 «failed» 가 빨강');
+    const noQuickLock = model(M_SRC.replace("const open = list.filter((c) => !c.full && !c.locked);", "const open = list.filter((c) => !c.full);"));
+    const qList = noQuickLock.cardsFrom({ at: now, rooms: { 'WORK-LK11': { n: 1, max: 8, lk: true, since: 1 } } }, { now, cap: 10, isBlocked: NOBLOCK }).list;
+    chk(noQuickLock.pickQuick(qList, 0) !== null, '잠긴 방 거르기를 빼면 1절 «빠른시작은 비밀번호 걸린 방을 고르지 않는다» 가 빨강');
     const noMe = P_SRC.replace("e.count - (roomCode() === code ? 1 : 0)", "e.count");
     chk(noMe !== P_SRC && (await mkP(noMe, { inRoom: 'SCRT-ABCD', peek: { exists: true, count: 3 } }).pv.secretGuests('SCRT-ABCD')) !== 2, '나를 빼지 않으면 2절 «손님 수» 가 빨강');
     const noMemo = P_SRC.replace("  if(!owned){", "  if(true){");

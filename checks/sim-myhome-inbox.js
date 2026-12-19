@@ -638,6 +638,13 @@ async function behave(src){
       e.calls.length = n0; e.friends = keep; m.renderMyHomeFriendList(); }
     rows()[0].fire('click', {});
     chk(/mh-fpill">온라인<\/span>/.test(rows()[0].innerHTML) && !/SCRT/.test(list.children.map(c => c.innerHTML).join('')), '★ 시크릿룸 친구는 코드를 아예 안 보인다');
+    { const keep = e.friends;
+      e.friends = { k1: { name: 'Kai', online: true, room: 'PLAY-LK01', inRoom: true, locked: true }, k2: { name: 'Lee', online: true, room: 'PLAY-OP02', inRoom: true, locked: false } };
+      m.renderMyHomeFriendList();
+      rows()[0].fire('click', {}); const rK = rows()[0];   // 방 코드 칸은 고른 줄에만 그린다
+      rows()[1].fire('click', {}); const rL = rows()[1];
+      chk(/mh-fpill-code[^>]*>🔒 PLAY-LK01<\/span>/.test(rK.innerHTML) && /mh-fpill-code[^>]*>PLAY-OP02<\/span>/.test(rL.innerHTML), '★ 🔒 — 비밀번호 걸린 방(locked)만 방 코드 앞에 붙는다');
+      e.friends = keep; m.renderMyHomeFriendList(); }
     rows()[0].fire('contextmenu', {});
     chk(e.calls.includes('openGift f2 alice') && /우클릭: 말랑이 선물/.test(rows()[0].title), '우클릭 — 말랑이 선물 창');
     // 삭제
@@ -754,6 +761,7 @@ async function runAll(MI){
     ['MI', 'setFavorite(fid, !f.favorite);', 'setFavorite(fid, f.favorite);', '⭐ 누르면 반대값이 아니라 같은 값'],
     ['MI', "e=>{ e.stopPropagation(); setFavorite(fid, !f.favorite); }", "e=>{ setFavorite(fid, !f.favorite); }", '⭐ 누름이 줄 선택으로 번짐'],
     ['MI', 'setInboxFilter: (v)=>{ _inboxFilter = v; },', '', 'setInboxFilter 를 안 내놓음'],
+    ['MI', "(f.locked?'🔒 ':'')+escHtml(roomTag)", "escHtml(roomTag)", '친구 방 코드 앞 🔒 가 빠짐'],
     ['MI', "if(typeof window !== 'undefined') window.TwMyHomeInbox = api;", "if(typeof window !== 'undefined') window.MyHomeInbox = api;", '전역 이름에 Tw 가 없음'],
   ];
   const caught = [];

@@ -137,7 +137,7 @@ function _roomJoinMessage(code, isSecret){
   return null;   // 판정이 아닌 실패(unavailable · timeout · off · notReady · 모르는 code) — 부르는 쪽이 E-ROOM-08 번호로 알린다
 }
 /* 빈 방을 열 때 채널을 정하는 자격 — 보유자(라이선스 · 관리자)면 투게더룸(서버도 같은 판정 · 접두어 고르기에 쓴다). */
-function _myRoomLicensed(){ return !!((typeof isPremium()!=='undefined' && isPremium()) || (typeof isAdmin()!=='undefined' && isAdmin())); }
+function _myRoomLicensed(){ return roomState.isLicensed(isPremium(), isAdmin()); }   // 판정은 방 설정 칸과 같은 한 곳(room-state.js)
 /* 랜덤 입장 후보 — 서버가 «공개 · 사람 있음 · 정원 안 찬» 워킹룸만 준다. 못 물으면 null(빈 목록 [] 과 다르게 그린다). */
 function _randomRooms(limit){ return roomRt.random(limit, 'workingroom'); }
 
@@ -488,8 +488,7 @@ function isRoomCode(code){
 function _roomPrefixFor(channel){ return ROOM_PREFIX[channel] || ROOM_PREFIX.workingroom; }
 /* 접두어를 고르지 않았을 때 붙일 접두어 — 내 자격대로(보유자=투게더룸 · 입력칸 라벨 처음 값 · 서버의 옛 COZY- 판정과 같다). */
 function _myRoomPrefix(){
-  const lic = (typeof isPremium()!=='undefined' && isPremium()) || (typeof isAdmin()!=='undefined' && isAdmin());
-  return _roomPrefixFor(lic ? 'togetherroom' : 'workingroom');
+  return _roomPrefixFor(_myRoomLicensed() ? 'togetherroom' : 'workingroom');
 }
 function genRoomCode(channel){ const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s=_roomPrefixFor(channel); for(let i=0;i<4;i++)s+=a[Math.floor(Math.random()*a.length)]; return s; }
 function presenceChanged(friends){
@@ -603,6 +602,7 @@ async function startRoom(code, movedNotice){
   }
   // 방 만들기 창이 고른 값 — 공개는 두 채널 모두 · 제목 · 최대 인원 · 같이 듣기(방장 이름은 서버가 정한다)
   const create = roomSettings.serverJoinCreate(creating, window._pendingRoomChannel, !!window._pendingRoomOpen, _pendingExtra, srOpen);
+  const createPw = !!(create && create.pw);   // 🔒 만들기 창이 고른 비밀번호 — join create 에 실어 만들 때 바로 잠근다
   _clearHiddenSeats();   // 🙈 숨김은 그 방에 있는 동안만
   const t = setTimeout(()=>{ if(!roomRt.isReady()) toast('📡 서버에 연결하는 중…'); }, ROOM_CONNECTING_TOAST_MS);
   let r, pw = null;
@@ -647,6 +647,7 @@ async function startRoom(code, movedNotice){
   refreshInviteUI(); toast((movedNotice && !r.others) ? (movedNotice + ': ' + code) : ('방에 연결됐어요: ' + code));
   _clearPendingCreate();
   _roomJoined(code);
+  if(createPw && !r.others && !(r.meta && r.meta.locked === true)) TwErrorCodes.notify('E-ROOM-13', 'notLocked');   // 서버가 안 걸었다(라이선스 등) — 방은 열린 채라 알린다(방 설정에서 다시 건다)
   if(mineSecret){   // 만료 안내는 서버 시각으로 견준다(PC 시계가 틀린 사람에게 어긋나지 않게) — 방 서버 시각은 들어간 뒤에 맞춰진다
     const sp = Presence.serverProvider();
     const srvMs = sp ? sp.serverNow() : null;
@@ -712,7 +713,7 @@ function _paintMaxPeople(){
   _paintMaxPeople();
 })();
 
-/* 방 만들기 창이 고른 값 { title, max, music } — startRoom 의 만들기 갈래가 한 번 쓰고 비운다(join.create). */
+/* 방 만들기 창이 고른 값 { title, max, music, pw? } — startRoom 의 만들기 갈래가 한 번 쓰고 비운다(join.create — pw 도 실어 만들 때 바로 잠근다). */
 let _pendingExtra = null;
 /* 만들기 표시 셋(채널 · 공개 · 고른 값)을 한 번에 비운다 — 다음 입장이 지난 만들기 값을 물려받지 않게 */
 function _clearPendingCreate(){ window._pendingRoomChannel = null; window._pendingRoomOpen = false; _pendingExtra = null; }
@@ -725,7 +726,7 @@ async function _createRoomInChannel(channel, settings){
   window._pendingRoomChannel = channel;
   window._pendingRoomOpen = !!(settings && settings.open);
   _pendingExtra = { max: roomSettings.clampMax(settings && settings.max, maxPeople()),
-    title: (settings && settings.title) || null, music: !!(settings && settings.music) };
+    title: (settings && settings.title) || null, music: !!(settings && settings.music), pw: (settings && roomPw.isPw(settings.pw)) ? settings.pw : null };
   await startRoom(genRoomCode(channel));   // 🏷️ 채널대로 WORK-/PLAY-
 }
 /* 🎲 랜덤 참여 — 코드 없이 '참여'를 누르면 여기로 온다. 후보는 서버가 정원 · 생존을 알고 고른 것이라 따로 확인하지 않는다. */

@@ -103,6 +103,11 @@ async function judge(S){
     const c = M.presenceOf({ online: false, lastSeen: 5, room: 'PLAY-1', inRoom: true }), d = M.presenceOf(null), f = M.presenceOf({ online: 'yes', lastSeen: -3 });
     chk(a.online && a.lastSeen === 9 && a.room === 'PLAY-1' && a.inRoom === true && b.room === null && b.inRoom === false && b.lastSeen === 0, 'presenceOf — 온라인 · 마지막 · 방 · 방에 있음(시크릿룸은 방 null 이어도 inRoom true 가 올 수 있다)');
     chk(!c.online && c.room === null && c.inRoom === false && c.lastSeen === 5 && !d.online && d.lastSeen === 0 && !f.online && f.lastSeen === 0, '  ↳ 오프라인이면 방 없음 · 모양이 틀리면 오프라인 · lastSeen 모르면 0');
+    {
+      const L = M.presenceOf({ online: true, room: 'PLAY-1', inRoom: true, locked: true }), N = M.presenceOf({ online: true, room: null, inRoom: true, locked: true });
+      const F = M.presenceOf({ online: false, room: 'PLAY-1', locked: true }), O = M.presenceOf({ online: true, room: 'PLAY-1', inRoom: true });
+      chk(L.locked === true && N.locked === false && F.locked === false && O.locked === false && a.locked === false, '★ 🔒 locked — 방 코드를 보일 때만(시크릿룸 · 오프라인 · 칸 없음이면 false)');
+    }
     chk(M.PRESENCE_IDS_MAX === 100, '상수(모듈 위) — 한 번에 100명(서버 상한 · 친구 상한)');
     chk(JSON.stringify(M.chunk([], 100)) === '[]' && M.chunk(ids(1), 100).length === 1 && M.chunk(ids(100), 100).length === 1 && M.chunk(ids(101), 100).map((x) => x.length).join() === '100,1'
       && M.chunk(ids(250), 100).map((x) => x.length).join() === '100,100,50', 'chunk — 0 · 1 · 100 · 101 · 250 (경계)');
@@ -304,6 +309,7 @@ await judge(SRC0);
 say('── 6. mutation test — 하나라도 못 잡으면 빨강');
 const BREAKS = [
   ['PRT', 'chunk(want, PRESENCE_IDS_MAX).map(', '[want].map(', '100명을 넘겨도 나누지 않음'],
+  ['PRT', "locked: !!(online && typeof p.room === 'string' && p.room && p.locked === true),", 'locked: p.locked === true,', '★ 🔒 방 코드가 없는데도(시크릿룸 · 오프라인) 잠김을 실음'],
   ['PRT', 'const want = Array.from(new Set((ids || []).filter(Boolean)));', 'const want = (ids || []);', '겹침 · 빈 값을 안 거름'],
   ['PRT', "if(!u) throw new Error('접속 상태를 받지 못했어요');", 'if(!u) continue;', '못 받아도 빈 값으로 «받음»'],
   ['PRT', 'w.offs.push(rt.onState(() => { if(!w.dead) w.ask(); }));', '', '다시 붙어도 watch 를 안 보냄'],

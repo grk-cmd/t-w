@@ -202,6 +202,7 @@ const lmOf = (src) => { const w = {}; new Function('window', src)(w); return w.T
 const LM_OFF = lmOf(LM_SRC), LM_ON = lmOf(LM_SRC.replace('const ENABLED = false;', 'const ENABLED = true;'));
 /* 🔒 잠긴 방 입장 규칙(room-pw.js — 진짜 파일) */
 const RPW = (() => { const src = ["room-pw.js","parts/room/room-pw.js","app/parts/room/room-pw.js"].map(read).find(Boolean); const w = {}; new Function('window', src)(w); return w.TwRoomPw; })();
+const RST = (() => { const src = ["room-state.js","parts/room/room-state.js","app/parts/room/room-state.js"].map(read).find(Boolean); const w = {}; new Function('window', src)(w); return w.TwRoomState; })();
 async function flow(src, o){
   const any = anything();
   const log = { starts: [], toasts: [], stops: 0, peeks: [], errs: [], asks: [], closes: 0, askTok: [], closeTok: [], takeTok: [], rets: [] };
@@ -215,7 +216,7 @@ async function flow(src, o){
     start: async (code, def, cb, opts) => { if(o.throwAt === log.starts.length) throw new Error('start'); log.starts.push({ code, create: opts && opts.provider && opts.provider.create, pw: opts && opts.provider && opts.provider.pw }); const r = results.shift() || { ok: true, others: 1, meta: { channel: 'workingroom' } }; active = !!r.ok; return r; },
     stop: async () => { log.stops++; active = false; },
     active: () => active, roomCode: () => null,
-    serverProvider: () => (o.srvNow === undefined ? any : { serverNow: () => o.srvNow }),
+    serverProvider: () => (o.sp ? o.sp(log) : o.srvNow === undefined ? any : { serverNow: () => o.srvNow }),
   }, { get: (t, k) => (k in t ? t[k] : any) });
   deps.roomRt = { makeProvider: (h, po) => ({ create: (po && po.create) || null, pw: (po && po.pw) || null }), peek: async (c) => { log.peeks.push(c); return o.peek === undefined ? { exists: false, count: 0 } : o.peek; },
     random: async () => (o.random === undefined ? [] : o.random), isReady: () => true, myCode: () => 'u1' };
@@ -223,6 +224,7 @@ async function flow(src, o){
   deps.toast = (m) => { log.toasts.push(m); };
   const answers = (o.pwAnswers || []).slice();
   deps.roomPw = RPW;
+  deps.roomState = RST;   // 🧭 방장 · 시크릿룸 · 라이선스 판정(room-state.js — 진짜 파일)
   deps.roomPwUi = { ask: async (code, view, tok) => { log.asks.push(view.kind + (view.lock ? ':' + view.lock : '')); log.askTok.push(tok); return answers.length ? answers.shift() : null; }, close: (tok) => { log.closes++; log.closeTok.push(tok); }, takeOver: (tok) => { log.takeTok.push(tok); } };
   deps.slots = [{ skin: 1 }]; deps.curSlot = () => 0;
   deps.roomSettings = RS;
@@ -276,6 +278,20 @@ const flowRows = async (src) => {
     const c = f.log.starts[0] && f.log.starts[0].create;
     t(f.log.starts.length === 1 && /^PLAY-[A-Z0-9]{4}$/.test(f.log.starts[0].code) && JSON.stringify(c) === '{"channel":"togetherroom","open":true,"title":"수다","max":4,"music":true}', '★ 만들기 → PLAY- 코드 · join.create 에 고른 값');
     t(f.win._pendingRoomChannel === null && f.win._pendingRoomOpen === false, '  들어간 뒤 만들기 표시를 비운다');
+    /* 🔒 만들기 창이 고른 비밀번호 — join create 에 실어 만들 때 바로 잠근다 · 들어온 meta 에 locked 가 없으면 E-ROOM-13 */
+    const spOk = (lg) => ({ setMeta: async (x) => { (lg.metas = lg.metas || []).push(x); return { ok: true }; } });
+    const lockedNew = [{ ok: true, others: 0, meta: { channel: 'workingroom', locked: true } }];
+    f = await flow(src, { sp: spOk, results: lockedNew, run: (m) => m.doCreateRoomInChannel('workingroom', { title: '', open: true, pw: '0420' }) });
+    t(f.log.starts.length === 1 && f.log.starts[0].create && f.log.starts[0].create.pw === '0420' && f.log.starts[0].pw === null && !f.log.metas && !f.log.errs.length,
+      '★ 🔒 만들기 + 비밀번호 → join.create.pw 에 싣는다(입장 pw 아님 · 들어간 뒤 meta 로 따로 걸지 않는다)');
+    f = await flow(src, { sp: spOk, run: (m) => m.doCreateRoomInChannel('workingroom', { title: '', open: true }) });
+    t(!('pw' in (f.log.starts[0].create || {})) && !f.log.errs.length, '  비밀번호를 안 고르면 create 에 pw 가 없다');
+    f = await flow(src, { sp: spOk, results: [{ ok: true, others: 0, meta: { channel: 'workingroom' } }], run: (m) => m.doCreateRoomInChannel('workingroom', { title: '', open: true, pw: '0420' }) });
+    t(f.log.errs.join() === 'E-ROOM-13' && f.log.toasts.some((x) => /방에 연결됐어요/.test(x)) && !f.log.metas, '★ 들어온 meta 에 locked 가 없으면(서버가 안 걸었다) E-ROOM-13 — 방에는 들어가 있다(방 설정에서 다시 건다)');
+    f = await flow(src, { sp: spOk, results: [{ ok: true, others: 2, meta: { channel: 'workingroom' } }], run: (m) => m.doCreateRoomInChannel('workingroom', { title: '', open: true, pw: '0420' }) });
+    t(!f.log.errs.length, '  코드가 겹쳐 남의 방에 들어갔으면(others) 알리지 않는다 — create 가 안 쓰였다');
+    f = await flow(src, { sp: spOk, results: [{ ok: false, code: 'channelFull' }], run: (m) => m.doCreateRoomInChannel('workingroom', { title: '', open: true, pw: '0420' }) });
+    t(!f.log.errs.includes('E-ROOM-13'), '  못 들어갔으면 E-ROOM-13 이 아니다');
     f = await flow(src, { mySecret: { code: 'SCRT-AB12', name: 'x', expiresAt: null }, run: (m) => m.startRoom('SCRT-AB12') });
     t(f.log.peeks.length === 0 && JSON.stringify(f.log.starts[0].create) === '{"channel":"togetherroom","music":false}', '★ R2 — 내 시크릿룸이면 방 인원을 묻지(peek) 않고 주인이 create { togetherroom · music } 를 늘 싣는다');
     f = await flow(src, { mySecret: { code: 'SCRT-AB12' }, peek: { exists: true, count: 2 }, run: (m) => m.startRoom('SCRT-AB12') });
@@ -358,6 +374,14 @@ globalThis.__rsCheck = (async () => {
   const brokePw5 = await flowRows(MOD.replace("  const pwTurn = {};", "  const pwTurn = window;"));
   const brokePw6 = await flowRows(MOD.replace("  roomPwUi.takeOver(pwTurn);\n", ""));
   chk(brokePw6.some(([ok]) => !ok), 'mutation test: 🔒 새 입장이 창을 안 가져가면 입장 흐름이 빨강');
+  for(const [from, to, what] of [
+    ["  if(createPw && !r.others && !(r.meta && r.meta.locked === true)) TwErrorCodes.notify('E-ROOM-13', 'notLocked');", "", '안 잠긴 채 만들어진 것을 안 알린다'],
+    ["  if(createPw && !r.others && !(r.meta && r.meta.locked === true))", "  if(createPw && !(r.meta && r.meta.locked === true))", '남의 방에 들어간 때도 E-ROOM-13'],
+    [", pw: (settings && roomPw.isPw(settings.pw)) ? settings.pw : null };", " };", '고른 비밀번호를 안 싣는다'],
+  ]){
+    const m = MOD.indexOf(from) >= 0 ? await flowRows(MOD.split(from).join(to)) : null;
+    chk(!!m && m.some(([ok]) => !ok), 'mutation test: 🔒 ' + what + ' → 입장 흐름이 빨강' + (m ? '' : ' (글 못 찾음)'));
+  }
   const brokePw7 = await flowRows(MOD.replace("return { pwCancelled: true }; }", "return; }"));
   chk(brokePw7.some(([ok]) => !ok), 'mutation test: 🔒 창에서 멈춘 것을 안 알리면 입장 흐름이 빨강');
   chk(brokePw5.some(([ok]) => !ok), 'mutation test: 🔒 입장마다 표를 새로 안 만들면 입장 흐름이 빨강');

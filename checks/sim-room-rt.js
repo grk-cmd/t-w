@@ -370,6 +370,23 @@ async function judge(S){
     w2.msg({ t: 'error', code: 'forbidden', ref: 'meta' });
     const fr = await settle(fp, J.e.clock);
     chk(fr && fr.ok === false && fr.code === 'forbidden', '  ↳ 거절은 { ok:false, code }');
+    {   /* 🔒 비밀번호(#962) — meta 에 돌아오지 않으니(locked 만) «이미 그 값» 을 볼 수 없다 · 늘 보낸다 */
+      const n0 = w2.all('meta').length;
+      const pp = J.p.setMeta({ pw: '0420' }); await tick();
+      const pm = w2.lastOf('meta');
+      chk(w2.all('meta').length === n0 + 1 && pm.pw === '0420' && !('title' in pm), '★ setMeta({ pw }) → meta{ pw } 만');
+      w2.msg({ t: 'meta', rid: pm.rid, meta: Object.assign({}, META, { title: '제목', locked: true }) });
+      const pr = await settle(pp, J.e.clock);
+      chk(pr && pr.ok === true, '  ↳ 바뀐 meta(locked) 가 오면 ok');
+      const pp2 = J.p.setMeta({ pw: '0420' }); await tick();
+      chk(w2.all('meta').length === n0 + 2 && w2.lastOf('meta').pw === '0420', '★ 같은 비밀번호로 다시 바꿔도 보낸다(이미 그 값인지 앱은 모른다)');
+      w2.msg({ t: 'meta', rid: w2.lastOf('meta').rid, meta: Object.assign({}, META, { title: '제목', locked: true }) }); await settle(pp2, J.e.clock);
+      const pn = J.p.setMeta({ pw: null }); await tick();
+      chk(w2.all('meta').length === n0 + 3 && w2.lastOf('meta').pw === null, '★ setMeta({ pw: null }) → 풀기(pw: null 을 싣는다)');
+      w2.msg({ t: 'error', code: 'forbidden', ref: 'meta', rid: w2.lastOf('meta').rid }); await settle(pn, J.e.clock);
+      const bad = await settle(J.p.setMeta({ pw: 1234 }), J.e.clock);
+      chk(bad.ok === false && bad.code === 'notReady' && w2.all('meta').length === n0 + 3, '  숫자(문자열 아님)는 안 싣는다 — 실을 칸이 없으면 notReady');
+    }
     /* ★ 답 · 오류는 rid 로만 짝짓는다 — rid 없는 meta(방 전원에게 가는 사본)는 상태만 바꾸고 내 요청을 끝내지 않는다 · 낡은 rid 는 버린다 */
     {
       const w0 = console.warn; let warns = 0; J.e.warns = J.e.warns || 0;
@@ -462,6 +479,7 @@ await judge(SRC0);
 
 say('── 8. mutation test');
 const BREAKS = [
+  ['RT', "        if(fields && (fields.pw === null || typeof fields.pw === 'string')) want.pw = fields.pw;", "        if(fields && typeof fields.pw === 'string') want.pw = fields.pw;", '★ 비밀번호 풀기(null)를 안 보냄'],
   ['RT', "    out[k] = (k === 'tab') ? tabToWire(o[k]) : o[k];", "    out[k] = o[k];", '탭을 앱 id 그대로 보냄(서버 badRequest)'],
   ['RT', "  if(typeof v.userCode === 'string') v.userId = v.userCode;", "", '친구 객체에 userId 없음(올라타기 · 벤치가 사람을 못 찾음)'],
   ['RT', "const MEMBER_FIELDS = Object.freeze(['state',", "const MEMBER_FIELDS = Object.freeze(['lic', 'state',", 'lic 를 실음(서버 badRequest)'],

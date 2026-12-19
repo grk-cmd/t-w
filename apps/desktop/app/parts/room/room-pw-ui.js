@@ -13,19 +13,22 @@
 /**
  * @param {{
  *   roomPw: typeof window.TwRoomPw,
+ *   pwPins: typeof window.TwPwPins,
  * }} deps
  */
 function createRoomPwUi(deps){
 const roomPw = deps.roomPw;
+const pwPins = deps.pwPins;   // 네 칸 입력 규칙(pw-pins.js) — 만들기 창 · 방 설정과 같은 한 벌
 const $ = (id) => document.getElementById(id);
 const pins = () => Array.from(document.querySelectorAll('#roomPwPins .room-pw-pin'));
 let pending = null;   // 지금 답을 기다리는 ask 의 resolve — 하나뿐
 let owner = null;     // 지금 창을 띄운 입장의 표
 let checking = false; // 보냈고 서버 답을 기다리는 중
 const dropped = new WeakSet();   // 새 입장에 창을 빼앗긴 표
+let pinBox = null;    // pwPins.attach 결과 — bind 가 채운다
 
-function value(){ return pins().map((p) => p.value).join(''); }
-function clearPins(){ pins().forEach((p) => { p.value = ''; }); }
+function value(){ return pinBox.value(); }
+function clearPins(){ pinBox.clear(); }
 function paintOk(view){ $('roomPwOk').disabled = !view.canEnter || !roomPw.isPw(value()); }
 function finish(v){
   const r = pending; pending = null;
@@ -44,14 +47,13 @@ function ask(code, view, who){
   msg.textContent = view.text;
   msg.classList.toggle('err', view.kind !== 'ask');
   clearPins();
-  pins().forEach((p) => { p.disabled = !view.canEnter; });
+  pinBox.setDisabled(!view.canEnter);
   $('roomPwOk').hidden = !view.canEnter;
   $('roomPwCancel').textContent = view.canEnter ? '취소' : '닫기';
   $('roomPwOverlay').classList.add('on');
   $('roomPwOverlay').dataset.kind = view.kind;
   paintOk(view);
-  const first = pins()[0];
-  if(view.canEnter && first) first.focus();
+  if(view.canEnter) pinBox.focus();
   return new Promise((res) => { pending = res; });
 }
 function setChecking(on){
@@ -80,7 +82,7 @@ function curView(){ return { canEnter: $('roomPwOverlay').dataset.kind !== 'lock
 function submit(){
   const v = value();
   if(!pending || !curView().canEnter || !roomPw.isPw(v)) return;
-  pins().forEach((p) => { p.disabled = true; });   // 서버 답이 올 때까지 — 다음 ask 가 다시 연다
+  pinBox.setDisabled(true);   // 서버 답이 올 때까지 — 다음 ask 가 다시 연다
   $('roomPwOk').disabled = true;
   const msg = $('roomPwMsg');
   msg.textContent = roomPw.TEXT.checking;
@@ -90,25 +92,7 @@ function submit(){
 }
 
 function bind(){
-  const list = pins();
-  list.forEach((p, i) => {
-    p.addEventListener('input', () => {
-      const d = roomPw.digitsOnly(p.value);
-      if(d.length > 1){   // 붙여넣기 · 빠른 입력 — 이 칸부터 차례로 채운다
-        for(let k = 0; k < d.length && i + k < list.length; k++) list[i + k].value = d[k];
-        const next = list[Math.min(i + d.length, list.length - 1)];
-        if(next) next.focus();
-      }else{
-        p.value = d;
-        if(d && list[i + 1]) list[i + 1].focus();
-      }
-      paintOk(curView());
-    });
-    p.addEventListener('keydown', (e) => {
-      if(e.key === 'Backspace' && !p.value && list[i - 1]){ e.preventDefault(); list[i - 1].value = ''; list[i - 1].focus(); paintOk(curView()); }
-      else if(e.key === 'Enter'){ e.stopPropagation(); submit(); }
-    });
-  });
+  pinBox = pwPins.attach(pins(), { onChange: () => paintOk(curView()), onEnter: submit });
   $('roomPwOk').addEventListener('click', submit);
   $('roomPwCancel').addEventListener('click', userClose);
   $('roomPwClose').addEventListener('click', userClose);

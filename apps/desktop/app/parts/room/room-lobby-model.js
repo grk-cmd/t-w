@@ -1,5 +1,5 @@
 /* room-lobby-model.js — 🗂️ 방 목록 로비 규칙(목록 → 카드 · 거르기 · 정렬 · 쪽 · 빠른시작) — 순수 함수 · DOM · firebase 없음.
-   목록 모양은 { at, rooms: { 코드: { t, n, max, hn, mu, since } } } — room-lobby-provider.js 가 API(GET /v2/rooms/lobby) 답을 이 모양으로 바꿔 넘긴다.
+   목록 모양은 { at, rooms: { 코드: { t, n, max, hn, mu, lk, since } } } — room-lobby-provider.js 가 API(GET /v2/rooms/lobby) 답을 이 모양으로 바꿔 넘긴다.
    정렬은 설계(docs/ROOM_LOBBY.md 1장)대로 입장 가능 먼저 → 인원 많은 순 → 오래 열린 순. 방 번호는 이 순서의 번호다(방 코드 아님).
    classic script(window.TwRoomLobbyModel) — room-settings.js 뒤 · room-lobby-ui.js · app.js 보다 먼저. 검사: checks/sim-room-lobby-ui.js */
 (function(){
@@ -24,6 +24,7 @@ function cardOf(code, row, cap){
     host: hn,
     hostLabel: r.mu === true ? '현재 DJ' : '현재 방장',
     music: r.mu === true,
+    locked: r.lk === true,   // 🔒 — 카드 제목 앞에 붙이고 빠른시작에서 뺀다(서버 랜덤 참여와 같다)
     n, max,
     full: max != null && n >= max,   // 정원을 모르면 «가득» 으로 치지 않는다(판정은 방 서버)
     since: Number(r.since) || 0,
@@ -59,9 +60,9 @@ function pageOf(list, page){
   return { items: list.slice(p * PER_PAGE, p * PER_PAGE + PER_PAGE), page: p, pages };
 }
 
-/** 빠른시작 — 빈자리 있는 방 중 하나(rand 는 0 이상 1 미만). 없으면 null. */
+/** 빠른시작 — 빈자리 있고 비밀번호가 없는 방 중 하나(rand 는 0 이상 1 미만). 없으면 null. */
 function pickQuick(list, rand){
-  const open = list.filter((c) => !c.full);
+  const open = list.filter((c) => !c.full && !c.locked);
   if(!open.length) return null;
   return open[Math.min(open.length - 1, Math.floor(rand * open.length))].code;
 }
