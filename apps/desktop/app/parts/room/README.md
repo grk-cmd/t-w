@@ -272,7 +272,7 @@ overheadMod.setSeatMenu((...a)=>seatMenuMod._seatCtxMenu(...a));   // 이름표 
 
 **책임** — 방 만들기 / 참여하기 모달 안의 `#roomCreatePanel`(제목 · 방 종류 · 최대 인원 · 방 목록 공개 · 🔒 비밀번호 · 🎧 같이 듣기). 채널 카드를 누르면 카드 · 코드 칸 대신 보이고, [방 만들기] 를 누르면 제목을 확인해 `onCreate(채널, { title, max, open, music, pw? })` 를 부른다. 투게더룸은 보유자만.
 
-🔒 «비밀번호 걸기 👑» 를 체크하면 숫자 네 칸(보이는 칸 · `pw-pins.js`)이 열린다. 네 자리가 안 차면 만들지 않고 칸 아래 글. 라이선스가 없다고 확인된 사람은 칸이 흐리고 «👑 프리미엄 라이선스가 있어야 걸 수 있어요» · 모르면 체크할 때 «확인 중»(`premiumBlocked`). 고른 4자리는 `settings.pw` 로 넘기고, 방 입장 모듈이 **들어간 뒤** `meta.pw` 로 건다(join create 에는 싣지 않는다 — 방 서버 create 는 모르는 칸을 거절). 못 걸면 `E-ROOM-13`(방에는 들어가 있다 · 방 설정에서 다시 건다).
+🔒 «비밀번호 걸기 👑» 를 체크하면 숫자 네 칸(보이는 칸 · `pw-pins.js`)이 열린다. 네 자리가 안 차면 만들지 않고 칸 아래 글. 라이선스가 없다고 확인된 사람은 칸이 흐리고 «👑 프리미엄 라이선스가 있어야 걸 수 있어요» · 모르면 체크할 때 «확인 중»(`premiumBlocked`). 고른 4자리는 `settings.pw` 로 넘기고, 방 입장 모듈이 **join create 의 `pw`** 로 실어 만들 때 바로 잠근다(들어간 뒤 `meta.pw` 로 따로 걸면 그 사이 안 잠긴 방으로 로비 · 빠른시작 · 랜덤에 보인다). 들어온 답의 meta 에 `locked` 가 없으면(서버가 라이선스 등으로 안 걸었다) `E-ROOM-13`(방에는 들어가 있다 · 방 설정에서 다시 건다). 코드가 겹쳐 남의 방에 들어간 때(`others`)는 create 가 안 쓰여 알리지 않는다.
 
 **만드는 법** — app.js 의 방 입장 모듈(`roomEntryMod`) 바로 뒤:
 
@@ -291,7 +291,7 @@ TwRoomCreateUi.createRoomCreateUi({
 - 모달(#inviteOverlay) 안이라 클릭 통과 목록(`UI_HIT_SEL`)을 늘리지 않는다 — 창을 모달 밖으로 빼면 거기에 더해야 눌린다.
 - 만들기를 room-entry 가 부르면 room-entry ↔ 이 모듈이 서로를 부르는 순환이 된다(`sim-dep-cycles`) — 창은 로비가 deps `openCreate` 로 연다.
 - 금칙어는 원격 설정 `bannedWords`(API `/v2/config` 의 `room.bannedWords` — Firebase 로 넘어가는 경로는 없다) — API 가 이 칸을 아직 안 주면 앱은 거르지 못하고, 목록에는 realtime 서버가 로비 답을 만들 때 한 번 더 거른다(걸린 제목은 비워서 «○○ 님의 방»).
-- 비밀번호는 창을 열 때 · 닫을 때 칸을 비운다(넣은 숫자를 창 밖에 두지 않는다). 만들고 `meta.pw` 가 닿기 전 잠깐은 잠기지 않은 방이다(서버 create 가 pw 를 받지 않는 동안).
+- 비밀번호는 창을 열 때 · 닫을 때 칸을 비운다(넣은 숫자를 창 밖에 두지 않는다). ⚠️ `create.pw` 를 모르는 옛 방 서버는 create 를 통째로 거절한다 — 방 서버가 먼저 나가야 한다(배포 순서 realtime → api → 앱).
 
 검사: `checks/sim-room-settings.js`(4-2 · 5) · 만든 뒤 걸기는 `checks/sim-room-entry.js`.
 

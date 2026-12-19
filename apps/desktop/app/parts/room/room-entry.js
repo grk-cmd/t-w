@@ -602,7 +602,7 @@ async function startRoom(code, movedNotice){
   }
   // 방 만들기 창이 고른 값 — 공개는 두 채널 모두 · 제목 · 최대 인원 · 같이 듣기(방장 이름은 서버가 정한다)
   const create = roomSettings.serverJoinCreate(creating, window._pendingRoomChannel, !!window._pendingRoomOpen, _pendingExtra, srOpen);
-  const createPw = (creating && _pendingExtra && roomPw.isPw(_pendingExtra.pw)) ? _pendingExtra.pw : null;   // 🔒 만들기 창이 고른 비밀번호 — join create 에는 없어 들어간 뒤 meta.pw 로 건다
+  const createPw = !!(create && create.pw);   // 🔒 만들기 창이 고른 비밀번호 — join create 에 실어 만들 때 바로 잠근다
   _clearHiddenSeats();   // 🙈 숨김은 그 방에 있는 동안만
   const t = setTimeout(()=>{ if(!roomRt.isReady()) toast('📡 서버에 연결하는 중…'); }, ROOM_CONNECTING_TOAST_MS);
   let r, pw = null;
@@ -647,7 +647,7 @@ async function startRoom(code, movedNotice){
   refreshInviteUI(); toast((movedNotice && !r.others) ? (movedNotice + ': ' + code) : ('방에 연결됐어요: ' + code));
   _clearPendingCreate();
   _roomJoined(code);
-  if(createPw) await _lockNewRoom(createPw);
+  if(createPw && !r.others && !(r.meta && r.meta.locked === true)) TwErrorCodes.notify('E-ROOM-13', 'notLocked');   // 서버가 안 걸었다(라이선스 등) — 방은 열린 채라 알린다(방 설정에서 다시 건다)
   if(mineSecret){   // 만료 안내는 서버 시각으로 견준다(PC 시계가 틀린 사람에게 어긋나지 않게) — 방 서버 시각은 들어간 뒤에 맞춰진다
     const sp = Presence.serverProvider();
     const srvMs = sp ? sp.serverNow() : null;
@@ -728,13 +728,6 @@ async function _createRoomInChannel(channel, settings){
   _pendingExtra = { max: roomSettings.clampMax(settings && settings.max, maxPeople()),
     title: (settings && settings.title) || null, music: !!(settings && settings.music), pw: (settings && roomPw.isPw(settings.pw)) ? settings.pw : null };
   await startRoom(genRoomCode(channel));   // 🏷️ 채널대로 WORK-/PLAY-
-}
-/* 🔒 만든 방에 비밀번호 걸기 — 서버가 방장 · 라이선스를 본다(forbidden). 못 걸었으면 방은 열린 채라 알린다(방 설정에서 다시 걸 수 있다). */
-async function _lockNewRoom(pw){
-  const sp = Presence.serverProvider();
-  let res = null;
-  try{ res = sp ? await sp.setMeta({ pw }) : { ok: false, code: 'notInRoom' }; }catch(e){ res = { ok: false, code: e }; }
-  if(!(res && res.ok)) TwErrorCodes.notify('E-ROOM-13', res && res.code);
 }
 /* 🎲 랜덤 참여 — 코드 없이 '참여'를 누르면 여기로 온다. 후보는 서버가 정원 · 생존을 알고 고른 것이라 따로 확인하지 않는다. */
 async function doJoinRandomRoom(){

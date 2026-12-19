@@ -292,7 +292,7 @@ say('── 5. room-entry — doCreateRoomInChannel 이 고른 값을 싣는다'
   let r = run({ ch: 'togetherroom', settings: { title: '수다', max: 4, open: true, music: true } });
   chk(r.win._pendingRoomChannel === 'togetherroom' && r.win._pendingRoomOpen === true && r.log.started[0] === 'PLAY-AB12', '★ 투게더룸도 공개(open)를 싣는다');
   chk(JSON.stringify(r.extra) === '{"max":4,"title":"수다","music":true,"pw":null}', '★ 고른 값 { 최대 인원 · 제목 · 같이 듣기 · 비밀번호(없으면 null) } — 방장 닉네임은 서버가 정한다');
-  chk(run({ ch: 'workingroom', settings: { title: '', open: true, pw: '0042' } }).extra.pw === '0042', '★ 🔒 고른 비밀번호를 싣는다(들어간 뒤 meta.pw 로 건다)');
+  chk(run({ ch: 'workingroom', settings: { title: '', open: true, pw: '0042' } }).extra.pw === '0042', '★ 🔒 고른 비밀번호를 싣는다(join create 로 간다)');
   chk(run({ ch: 'workingroom', settings: { title: '', open: true, pw: '42' } }).extra.pw === null && run({ ch: 'workingroom', settings: { title: '', open: true, pw: 1234 } }).extra.pw === null, '  4자리 숫자 문자열이 아니면 싣지 않는다');
   r = run({ ch: 'workingroom', settings: { title: '', max: 99, open: false }, cap: 6 });
   chk(JSON.stringify(r.extra) === '{"max":6,"title":null,"music":false,"pw":null}' && r.win._pendingRoomOpen === false, '  빈 제목은 null · 최대 인원은 정원 안으로');
@@ -307,7 +307,8 @@ say('── 5-2. 방 서버 만들기 칸(serverCreateOf) · room-entry 가 싣�
 {
   const c = RS.serverCreateOf('togetherroom', true, { title: ' 수다 ', max: 4, hostName: '말랑', music: true });
   chk(JSON.stringify(c) === '{"channel":"togetherroom","open":true,"title":"수다","max":4,"music":true}', '★ 제목(앞뒤 공백 걷음) · 최대 인원 · 같이 듣기 · 공개 — 방장 이름은 안 싣는다(서버가 정함) (' + JSON.stringify(c) + ')');
-  chk(!('pw' in RS.serverCreateOf('workingroom', true, { pw: '1234' })), '★ 🔒 비밀번호는 join create 에 싣지 않는다(방 서버 create 는 모르는 칸을 거절 · 들어간 뒤 meta.pw)');
+  chk(RS.serverCreateOf('workingroom', true, { pw: '1234' }).pw === '1234', '★ 🔒 비밀번호는 join create 에 싣는다(만들 때 바로 잠근다)');
+  chk(!('pw' in RS.serverCreateOf('workingroom', true, { pw: null })) && !('pw' in RS.serverCreateOf('workingroom', true, { pw: '' })) && !('pw' in RS.serverCreateOf('workingroom', true, {})), '  비밀번호가 없으면 칸째 뺀다');
   chk(JSON.stringify(RS.serverCreateOf('workingroom', false, { title: null, max: 6, hostName: null, music: false })) === '{"channel":"workingroom","open":false,"max":6}', '  빈 제목 · 꺼진 같이 듣기는 칸째 뺀다(서버는 틀린 모양을 통째로 거절)');
   chk(!('max' in RS.serverCreateOf('workingroom', true, { max: 1 })) && !('max' in RS.serverCreateOf('workingroom', true, { max: 51 })) && RS.serverCreateOf('workingroom', true, { max: 2 }).max === 2
     && RS.serverCreateOf('workingroom', true, { max: 50 }).max === 50 && !('max' in RS.serverCreateOf('workingroom', true, { max: 4.5 })), '  최대 인원 경계 2 · 50 · 범위 밖 · 소수는 뺀다');
