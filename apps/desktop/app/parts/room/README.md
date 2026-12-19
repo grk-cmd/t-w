@@ -335,11 +335,11 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 - `secret-remember-ui.js` — [⚙ 방 설정] 안 줄(두 칸 `ri` · `fsRi`). 칸이 열리면(`onPanel`) 내 시크릿룸인가를 `mySecretRoom()`(로비 · 방 입장과 같은 한 곳)으로 보고, 맞으면 목록을 읽는다. «🔑 들어온 사람이 코드를 기억» 켬 / 끔 · «기억한 사람 (n)» · [친구 아닌 사람 모두 체크] · 줄(체크 · 이름 · «친구» · MM-DD) · «n명 골랐어요» · [선택 지우기] · [모두 지우기] — 모두 자동 저장.
 - 최근 방(`recent-rooms.js`)은 시크릿룸 줄에 `key`(서버 열쇠 id — 코드가 아님)를 함께 적는다 — `recordJoined` 가 바로 적고 `learnKey` 답을 그 줄에 붙인다. `recent-rooms-ui.js` 는 key 가 있는 줄에 🔑 를 그리고 누르면 `openKey` 로 코드를 받아 들어간다.
 
-**만드는 법** — app.js 가 방 설정 칸 바로 뒤에서:
+**만드는 법** — app.js 가 방 입장 모듈 뒤 · 최근 방 바로 앞에서(코드 판정 `roomEntryMod.isRoomCode` 를 받으려고):
 
 ```js
-const secretRemember = TwSecretRemember.createSecretRemember({ api: TwApi.authed });
-TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRoom, roomCode, onPanel: roomInfoUi.onPanel,
+const secretRemember = TwSecretRemember.createSecretRemember({ api: TwApi.authed, isRoomCode: roomEntryMod.isRoomCode, isSecretCode: TwRoomState.isSecretCode });
+TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRoom, roomCode, isSecretCode: TwRoomState.isSecretCode, onPanel: roomInfoUi.onPanel,
   friends: ()=>(friendsSubMod.status() === 'ready' ? _myHomeFriends : null), flashSaved: (p)=>roomInfoUi.flashSavedOf(p), notifyError });
 ```
 

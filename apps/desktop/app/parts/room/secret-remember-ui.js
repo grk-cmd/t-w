@@ -5,7 +5,7 @@
    끄면 서버가 기억한 사람을 모두 지운다(다시 켜면 빈 목록부터) — 칸 아래 안내 글이 말한다.
    «친구» 표시 · [친구 아닌 사람 모두 체크] 는 친구 목록을 받았을 때만(모르면 표시 없음 · 단추 흐림).
    이름은 남이 정한 값이라 textContent 로만 넣는다.
-   classic script(window.TwSecretRememberUi) — app.js 가 방 설정 칸 바로 뒤에서 createSecretRememberUi(deps) · 밖에서 부르는 이름 없음. 검사: checks/sim-secret-remember.js */
+   classic script(window.TwSecretRememberUi) — app.js 가 방 입장 모듈 뒤(최근 방 바로 앞)에서 createSecretRememberUi(deps) · 밖에서 부르는 이름 없음. 검사: checks/sim-secret-remember.js */
 (function(){
 
 const VIEWS = Object.freeze(['ri', 'fsRi']);   // 칸 id 머리 — room-info-ui.js VIEWS 와 같다
