@@ -66,22 +66,22 @@ function mkDom(){
 const items = (el, p) => el(p + 'RemRows').children.filter((c) => c.className === 'ri-rem-item');
 const itemCb = (it) => it.children[0];
 
-const MEM = (n) => ({ remember: true, members: Array.from({ length: n }, (_, i) => ({ userId: 'u' + i, name: '이름' + i, at: Date.UTC(2026, 11, 1 + i, 3) })) });
+const MEM = (n) => ({ remember: true, members: Array.from({ length: n }, (_, i) => ({ id: 'u' + i, name: '이름' + i, at: Date.UTC(2026, 11, 1 + i, 3), friend: i === 1 })) });
 
 let curUi = null;   // judgeUi 가 돌리는 원본(mutation test 때 바꾼 글)
 function mkUi(o){
   const el = mkDom();
-  const st = Object.assign({ mine: { code: 'SCRT-AB12' }, code: 'SCRT-AB12', friends: { u1: {} }, data: MEM(3) }, o || {});
+  const st = Object.assign({ mine: { code: 'SCRT-AB12' }, code: 'SCRT-AB12', data: MEM(3) }, o || {});
   const log = { errors: [], flashed: [], set: [], forget: [], members: 0, mine: 0 };
   const remember = {
     members: async () => { log.members++; if(st.membersErr) throw st.membersErr; if(st.hold) return new Promise((res) => st.hold.push(res)); return st.data; },
     setRemember: async (on) => { log.set.push(on); if(st.saveErr) throw st.saveErr; st.data = on ? { remember: true, members: st.data.members } : { remember: false, members: [] }; return st.data; },
-    forget: async (who) => { log.forget.push(who); if(st.saveErr) throw st.saveErr; st.data = { remember: true, members: who === 'all' ? [] : st.data.members.filter((m) => !who.includes(m.userId)) }; return st.data; },
+    forget: async (who) => { log.forget.push(who); if(st.saveErr) throw st.saveErr; st.data = { remember: true, members: who === 'all' ? [] : st.data.members.filter((m) => !who.includes(m.id)) }; return st.data; },
   };
   const UI = classic(curUi || SRC.ui, 'TwSecretRememberUi');
   const panelFns = [];
   UI.createSecretRememberUi({
-    remember, roomCode: () => st.code, isSecretCode, friends: () => st.friends, onPanel: (fn) => panelFns.push(fn),
+    remember, roomCode: () => st.code, isSecretCode, onPanel: (fn) => panelFns.push(fn),
     mySecretRoom: async () => { log.mine++; if(st.mineErr) throw st.mineErr; return st.mine; },
     flashSaved: (p) => log.flashed.push(p), notifyError: (c) => log.errors.push(c),
   });
@@ -103,9 +103,9 @@ async function judgeMod(src){
     t(M.isKey('a'.repeat(64)) && !M.isKey('') && !M.isKey(null) && !M.isKey('a/b'), 'isKey — 64자까지 · 빈 글 · null · 빗금은 아님(주소에 넣는다)');
     const isSR = (c) => isRoomCode(c) && isSecretCode(c);
     t(M.codeOf({ code: 'SCRT-AB12' }, isSR) === 'SCRT-AB12' && M.codeOf({ code: 'WORK-AB12' }, isSR) === null && M.codeOf({ code: 'SCRT-ab12' }, isSR) === null && M.codeOf({}, isSR) === null && M.codeOf(null, isSR) === null, 'codeOf — 시크릿룸 코드만(방 코드 판정 한 곳)');
-    const mo = M.membersOf({ remember: true, members: [{ userId: 'a', name: '가', at: 1 }, { userId: 'b', name: 7, at: '2026-12-02T00:00:00Z' }, { userId: '', name: 'x' }, null, { userId: 'a', name: '중복', at: 9 }, { userId: 'c', name: '나'.repeat(50) }] });
-    t(mo && mo.members.map((m) => m.userId).join() === 'b,a,c' && mo.members[0].name === '' && mo.members[2].name.length === 40 && mo.members[2].at === null,
-      'membersOf — 최근 순 · 빈 id · null · 중복은 버림 · 이름이 글이 아니면 빈 글 · 40자 · 날짜 글도 읽음');
+    const mo = M.membersOf({ remember: true, members: [{ id: 'a', name: '가', at: 1, friend: true }, { id: 'b', name: 7, at: '2026-12-02T00:00:00Z', friend: false }, { id: '', name: 'x', friend: false }, null, { id: 'a', name: '중복', at: 9, friend: false }, { id: 'c', name: '나'.repeat(50), friend: false }, { id: 'd', name: 'd', at: 5 }, { userId: 'e', name: 'e', friend: false }] });
+    t(mo && mo.members.map((m) => m.id).join() === 'b,a,c' && mo.members[0].name === '' && mo.members[2].name.length === 40 && mo.members[2].at === null && mo.members[1].friend === true && mo.members[0].friend === false,
+      'membersOf — 최근 순 · 빈 id · null · 중복 · friend 없는 줄 · id 없는 줄은 버림 · 이름이 글이 아니면 빈 글 · 40자 · 날짜 글도 읽음 · friend 그대로');
     t(M.membersOf({ members: [] }) === null && M.membersOf({ remember: true }) === null && M.membersOf(null) === null && M.membersOf({ remember: false, members: [] }).remember === false,
       '  깃발 없음 · 목록 없음 · null → null(«기억 안 함» 으로 치지 않는다)');
     /* 2 */
@@ -117,22 +117,22 @@ async function judgeMod(src){
     a = mkApi({ 'POST /v2/me/secret-keys': { remembered: true } }); S = M.createSecretRemember({ api: a.api, ...CODES });
     threw = null; try{ await S.learn('SCRT-AB12'); }catch(e){ threw = e; }
     t(!!threw, '  모양이 틀린 답은 던진다(🔑 를 짐작해 붙이지 않는다)');
-    a = mkApi({ 'GET /v2/me/secret-keys/K%2B1': { code: 'SCRT-ZZ99' }, 'GET /v2/me/secret-keys/K1': { code: 'SCRT-ZZ99' } });
+    a = mkApi({ 'POST /v2/me/secret-keys/open': (b) => (b.key === 'K1' ? { code: 'SCRT-ZZ99' } : null) });
     S = M.createSecretRemember({ api: a.api, ...CODES });
-    t(await S.open('K1') === 'SCRT-ZZ99' && a.calls[0].path === '/v2/me/secret-keys/K1', '★ open — 열쇠로 코드를 받는다');
+    t(await S.open('K1') === 'SCRT-ZZ99' && a.calls[0].path === '/v2/me/secret-keys/open' && a.calls[0].body.key === 'K1' && a.calls[0].opts.auth === true, '★ open — 열쇠는 본문으로(경로에 넣지 않음) 보내고 코드를 받는다');
     t(await S.open('K+1') === null && a.calls.length === 1, '  모양이 틀린 열쇠는 묻지 않고 null');
-    a = mkApi({ 'GET /v2/me/secret-keys/K1': apiErr(404, 'SECRET_KEY_GONE') }); S = M.createSecretRemember({ api: a.api, ...CODES });
+    a = mkApi({ 'POST /v2/me/secret-keys/open': apiErr(404, 'SECRET_KEY_GONE') }); S = M.createSecretRemember({ api: a.api, ...CODES });
     t(await S.open('K1') === null, '★ 404 SECRET_KEY_GONE → «지워짐»(null)');
     for(const [e, what] of [[apiErr(404, 'NOT_FOUND'), '다른 404(없는 route)'], [apiErr(500, ''), '서버 오류'], [apiErr(401, 'AUTH_REQUIRED'), '로그인']]){
-      a = mkApi({ 'GET /v2/me/secret-keys/K1': e }); S = M.createSecretRemember({ api: a.api, ...CODES });
+      a = mkApi({ 'POST /v2/me/secret-keys/open': e }); S = M.createSecretRemember({ api: a.api, ...CODES });
       threw = null; try{ await S.open('K1'); }catch(x){ threw = x; }
       t(threw === e, '  ' + what + ' 는 «지워짐» 이 아니라 던진다');
     }
-    a = mkApi({ 'GET /v2/me/secret-keys/K1': { code: 'nope' } }); S = M.createSecretRemember({ api: a.api, ...CODES });
+    a = mkApi({ 'POST /v2/me/secret-keys/open': { code: 'nope' } }); S = M.createSecretRemember({ api: a.api, ...CODES });
     threw = null; try{ await S.open('K1'); }catch(x){ threw = x; }
     t(!!threw, '  코드 모양이 틀린 답은 던진다');
     a = mkApi({ 'GET /v2/me/secret-room/remembered': MEM(2), 'PATCH /v2/me/secret-room': (b) => ({ remember: b.remember, members: [] }),
-      'POST /v2/me/secret-room/remembered/forget': (b) => ({ remember: true, members: b.all ? [] : [{ userId: 'z', name: 'z' }] }) });
+      'POST /v2/me/secret-room/remembered/forget': (b) => ({ remember: true, members: b.all ? [] : [{ id: 'z', name: 'z', friend: false }] }) });
     S = M.createSecretRemember({ api: a.api, ...CODES });
     t((await S.members()).members.length === 2, '방장 목록 읽기');
     const off = await S.setRemember(false);
@@ -140,7 +140,7 @@ async function judgeMod(src){
     await S.setRemember('yes');
     t(a.calls[2].body.remember === false, '  참 값만 켬');
     await S.forget(['u1', '', 3, 'u2']);
-    t(JSON.stringify(a.calls[3].body) === '{"userIds":["u1","u2"]}', '★ 선택 지우기 — 글 id 만 보낸다');
+    t(JSON.stringify(a.calls[3].body) === '{"ids":["u1","u2"]}', '★ 선택 지우기 — 글 id 만 보낸다');
     await S.forget('all');
     t(JSON.stringify(a.calls[4].body) === '{"all":true}', '★ 모두 지우기 — { all: true }');
     threw = null; try{ await S.forget([]); }catch(x){ threw = x; }
@@ -160,7 +160,7 @@ async function judgeUi(src){
   try{
     const U = classic(src, 'TwSecretRememberUi');
     t(U.mmdd(Date.UTC(2026, 0, 5, 3)) === '01-05' && U.mmdd(null) === '' && U.mmdd(NaN) === '', 'mmdd — 두 자리씩 · 모르면 빈 글');
-    t(U.strangersOf([{ userId: 'a' }, { userId: 'b' }], { a: 1 }).join() === 'b' && U.strangersOf([{ userId: 'a' }], null) === null, 'strangersOf — 친구 아닌 사람 · 친구 목록을 모르면 null');
+    t(U.strangersOf([{ id: 'a', friend: true }, { id: 'b', friend: false }]).join() === 'b' && U.strangersOf([{ id: 'a', friend: true }]).length === 0, 'strangersOf — 서버 friend 가 거짓인 사람만');
 
     let u = mkUi({ code: 'WORK-AB12', mineErr: new Error('down') });
     u.ui.open('ri');
@@ -215,9 +215,14 @@ async function judgeUi(src){
     u = mkUi({ mineErr: new Error('down') }); u.ui.open('ri'); await settle();
     t(!u.el('riRemRow').hidden && u.el('riRemState').textContent === '불러오지 못했어요' && u.log.members === 0, '  내 시크릿룸인지 못 읽어도 «불러오지 못했어요»(없는 것으로 치지 않는다)');
 
-    /* 친구 목록 모름 */
-    u = mkUi({ friends: null }); u.ui.open('ri'); await settle();
-    t(u.el('riRemPickStrangers').disabled && !/친구/.test(u.el('riRemRows').textContent), '★ 친구 목록을 모르면 친구 표시 없음 · [친구 아닌 사람 모두 체크] 흐림');
+    /* 친구 표시 · 친구 아닌 사람 고르기 — 서버 friend 값 */
+    u = mkUi(); u.ui.open('ri'); await settle();
+    const tagged = items(u.el, 'ri').map((it) => it.children.some((c) => c.className === 'ri-rem-friend'));
+    t(tagged.filter(Boolean).length === 1 && tagged[items(u.el, 'ri').findIndex((it) => it.children[1]._text === '이름1')], '★ friend 가 참인 줄에만 «친구» 표시');
+    u.el('riRemPickStrangers').onclick();
+    t(u.el('riRemPicked').textContent === '2명 골랐어요', '★ [친구 아닌 사람 모두 체크] — friend 가 거짓인 둘');
+    u = mkUi({ data: { remember: true, members: [{ id: 'f', name: 'f', at: 1, friend: true }] } }); u.ui.open('ri'); await settle();
+    t(u.el('riRemPickStrangers').disabled, '  모두 친구면 단추 흐림');
 
     /* 닫기 — 늦게 온 답은 버린다 */
     u = mkUi(); u.ui.open('ri'); u.ui.close('ri'); await settle();
@@ -235,7 +240,7 @@ async function judgeUi(src){
     t(u.el('riRemList').hidden && u.el('fsRiRemList').hidden && u.log.flashed.join() === 'fsRi', '  두 칸이 열려 있으면 한쪽에서 바꾼 값이 다른 쪽에도 · 저장 표시는 바꾼 칸에');
 
     /* 이름은 글로만 */
-    u = mkUi({ data: { remember: true, members: [{ userId: 'x', name: '<img src=x onerror=alert(1)>', at: null }] } }); u.ui.open('ri'); await settle();
+    u = mkUi({ data: { remember: true, members: [{ id: 'x', name: '<img src=x onerror=alert(1)>', at: null, friend: false }] } }); u.ui.open('ri'); await settle();
     t(items(u.el, 'ri')[0].children[1]._text === '<img src=x onerror=alert(1)>', '★ 남이 정한 이름은 글로만(innerHTML 을 쓰면 가짜 DOM 이 던진다)');
 
     /* 체크 하나 */
@@ -260,7 +265,9 @@ async function judgeUi(src){
     ['mod', "catch(e){ if(e && e.status === 404 && e.code === GONE_CODE) return null; throw e; }", "catch(e){ return null; }", '어떤 실패든 «지워짐» 으로 침'],
     ['mod', "if(!d.remembered) return { remembered: false, key: null };", "if(!d.remembered) return { remembered: false, key: d.key || null };", '기억 안 함인데 열쇠를 씀'],
     ['mod', "if(!d || typeof d !== 'object' || typeof d.remember !== 'boolean' || !Array.isArray(d.members)) return null;", "if(!d) return null;", '목록 답 모양을 안 봄'],
-    ['mod', "    if(members.some((x) => x.userId === m.userId)) continue;\n", '', '같은 사람이 두 줄'],
+    ['mod', "    if(members.some((x) => x.id === m.id)) continue;\n", '', '같은 사람이 두 줄'],
+    ['mod', " || typeof m.friend !== 'boolean') continue;", ") continue;", 'friend 없는 줄을 받음'],
+    ['mod', "api.post(OPEN_PATH, { key }, opts)", "api.get(KEYS_PATH + '/' + key, opts)", '열쇠를 경로에 넣음'],
     ['mod', "{ remember: on === true }", "{ remember: !!on }", '참 값이 아닌 것도 켬'],
     ['ui', "if(!mine || mine.code !== roomCode()){", "if(!mine){", '남의 시크릿룸에서도 줄이 보임'],
     ['ui', "  if(!isSecretCode(roomCode())){ st = { status: 'idle', data: null }; paintAll(); return; }", "", '시크릿룸이 아닌 방에서도 줄이 깜빡이고 실패가 남음'],
@@ -268,10 +275,10 @@ async function judgeUi(src){
     ['ui', "  v.el('RemOn').disabled = !ready;", "  v.el('RemOn').disabled = false;", '모를 때 켬 / 끔을 누를 수 있음'],
     ['ui', "catch(e){ notifyError('E-ROOM-16', e); paintAll(); return; }", "catch(e){ return; }", '저장 실패를 안 알리고 안 되돌림'],
     ['ui', "  if(g !== gen) return;\n  st = next;", "  st = next;", '닫은 뒤 늦게 온 답을 그림'],
-    ['ui', "  if(!friends) return null;", "  if(!friends) return [];", '친구 목록을 모를 때 «친구 아님» 으로 침'],
-    ['ui', "if(fr && Object.prototype.hasOwnProperty.call(fr, m.userId)){", "if(true){", '모두에게 친구 표시'],
+    ['ui', "  return members.filter((m) => !m.friend).map((m) => m.id);", "  return members.map((m) => m.id);", '친구까지 «친구 아님» 으로 고름'],
+    ['ui', "    if(m.friend){", "    if(true){", '모두에게 친구 표시'],
     ['ui', "name.textContent = m.name;", "name.innerHTML = m.name;", '이름을 HTML 로 넣음'],
-    ['ui', "  for(const id of Array.from(v.picked)) if(!d.members.some((m) => m.userId === id)) v.picked.delete(id);\n", "", '지운 뒤에도 고름이 남음'],
+    ['ui', "  for(const id of Array.from(v.picked)) if(!d.members.some((m) => m.id === id)) v.picked.delete(id);\n", "", '지운 뒤에도 고름이 남음'],
     ['ui', "  v.el('RemRetry').hidden = st.status !== 'failed';", "  v.el('RemRetry').hidden = true;", '[다시 시도] 가 없음'],
     ['ui', "  list.hidden = !(d && d.remember);", "  list.hidden = !d;", '끈 뒤에도 목록이 보임'],
   ];

@@ -1,15 +1,17 @@
 /* secret-remember.js — 🔑 시크릿룸 코드 기억(B-1129-5): 들어온 사람이 다음부터 코드 없이 들어가게 — API endpoint 호출 · 답 모양.
    주인은 API+DB(시크릿룸 기록에 «기억 켬» 깃발 · 기억한 사람 목록) — 이 PC 는 진짜 코드를 저장하지 않는다(#1070 그대로).
    [손님] 남의 시크릿룸에 들어가면 POST /v2/me/secret-keys { code } → { remembered, key? }. key 는 코드가 아닌 서버의 열쇠 id —
-     최근 방 줄(recent-rooms.js)에 남겨 🔑 를 그리고, 누르면 GET /v2/me/secret-keys/<key> → { code } 로 그 코드를 받아 들어간다.
+     최근 방 줄(recent-rooms.js)에 남겨 🔑 를 그리고, 누르면 POST /v2/me/secret-keys/open { key } → { code } 로 그 코드를 받아 들어간다(열쇠는 경로에 넣지 않는다 — 접속 로그에 남는다).
      방장이 기억을 지웠거나 껐거나 코드가 바뀌었으면 404(SECRET_KEY_GONE) → «지워짐»(null) — 줄의 key 를 버리고 코드를 묻는다.
-   [방장] GET /v2/me/secret-room/remembered → { remember, members:[{ userId, name, at }] } · PATCH /v2/me/secret-room { remember }
-     (끄면 서버가 목록을 모두 지운다) · POST /v2/me/secret-room/remembered/forget { userIds } 또는 { all: true } → 새 { remember, members }.
+   [방장] GET /v2/me/secret-room/remembered → { remember, members:[{ id, name, at, friend }] } · PATCH /v2/me/secret-room { remember }
+     (끄면 서버가 목록을 모두 지운다) · POST /v2/me/secret-room/remembered/forget { ids } 또는 { all: true }
+     id 는 서버가 만든 기억 한 줄의 id(손님 userCode 가 아니다) · friend 는 서버가 정한 «방장의 친구인가». → 새 { remember, members }.
    실패는 던진다(화면이 «불러오지 못했어요» · 오류 번호로) — 빈 목록 · «기억 안 함» 으로 바꾸지 않는다.
    classic script(window.TwSecretRemember) — app.js 가 createSecretRemember(deps). 검사: checks/sim-secret-remember.js */
 (function(){
 
 const KEYS_PATH = '/v2/me/secret-keys';
+const OPEN_PATH = '/v2/me/secret-keys/open';
 const OWNER_PATH = '/v2/me/secret-room';
 const MEMBERS_PATH = '/v2/me/secret-room/remembered';
 const FORGET_PATH = '/v2/me/secret-room/remembered/forget';
@@ -33,17 +35,17 @@ function learnOf(d){
   return isKey(d.key) ? { remembered: true, key: d.key } : null;
 }
 
-/** GET secret-keys/<key> 답 → 코드 · 모양이 틀리면 null. isSecretRoomCode 는 방 코드 판정 한 곳(room-entry isRoomCode + room-state isSecretCode) */
+/** POST secret-keys/open 답 → 코드 · 모양이 틀리면 null. isSecretRoomCode 는 방 코드 판정 한 곳(room-entry isRoomCode + room-state isSecretCode) */
 function codeOf(d, isSecretRoomCode){ return (d && typeof d === 'object' && isSecretRoomCode(d.code)) ? d.code : null; }
 
-/** 방장 목록 답 → { remember, members:[{ userId, name, at }] }(최근 순) · 모양이 틀리면 null. 이상한 줄은 버린다. */
+/** 방장 목록 답 → { remember, members:[{ id, name, at, friend }] }(최근 순) · 모양이 틀리면 null. 이상한 줄은 버린다. */
 function membersOf(d){
   if(!d || typeof d !== 'object' || typeof d.remember !== 'boolean' || !Array.isArray(d.members)) return null;
   const members = [];
   for(const m of d.members){
-    if(!m || typeof m.userId !== 'string' || !m.userId) continue;
-    if(members.some((x) => x.userId === m.userId)) continue;
-    members.push({ userId: m.userId, name: (typeof m.name === 'string') ? m.name.slice(0, NAME_MAX) : '', at: msOf(m.at) });
+    if(!m || typeof m.id !== 'string' || !m.id || typeof m.friend !== 'boolean') continue;
+    if(members.some((x) => x.id === m.id)) continue;
+    members.push({ id: m.id, name: (typeof m.name === 'string') ? m.name.slice(0, NAME_MAX) : '', at: msOf(m.at), friend: m.friend });
   }
   members.sort((a, b) => (b.at || 0) - (a.at || 0));
   return { remember: d.remember, members };
@@ -77,7 +79,7 @@ function createSecretRemember(deps){
   async function open(key){
     if(!isKey(key)) return null;
     let d;
-    try{ d = await api.get(KEYS_PATH + '/' + encodeURIComponent(key), opts); }
+    try{ d = await api.post(OPEN_PATH, { key }, opts); }
     catch(e){ if(e && e.status === 404 && e.code === GONE_CODE) return null; throw e; }
     const code = codeOf(d, isSecretRoomCode);
     if(!code) throw shapeError('open');
@@ -97,10 +99,10 @@ function createSecretRemember(deps){
     return r;
   }
 
-  /** 고른 사람 지우기(userIds) · 'all' 이면 모두 → 새 { remember, members } */
+  /** 고른 사람 지우기(ids) · 'all' 이면 모두 → 새 { remember, members } */
   async function forget(who){
-    const body = (who === 'all') ? { all: true } : { userIds: Array.isArray(who) ? who.filter((x) => typeof x === 'string' && x) : [] };
-    if(body.userIds && !body.userIds.length) throw new Error('secret-remember: 지울 사람이 없어요');
+    const body = (who === 'all') ? { all: true } : { ids: Array.isArray(who) ? who.filter((x) => typeof x === 'string' && x) : [] };
+    if(body.ids && !body.ids.length) throw new Error('secret-remember: 지울 사람이 없어요');
     const r = membersOf(await api.post(FORGET_PATH, body, opts));
     if(!r) throw shapeError('forget');
     return r;
@@ -109,6 +111,6 @@ function createSecretRemember(deps){
   return { learn, open, members, setRemember, forget };
 }
 
-window.TwSecretRemember = Object.freeze({ KEYS_PATH, OWNER_PATH, MEMBERS_PATH, FORGET_PATH, GONE_CODE, isKey, learnOf, codeOf, membersOf, createSecretRemember });
+window.TwSecretRemember = Object.freeze({ KEYS_PATH, OPEN_PATH, OWNER_PATH, MEMBERS_PATH, FORGET_PATH, GONE_CODE, isKey, learnOf, codeOf, membersOf, createSecretRemember });
 
 })();

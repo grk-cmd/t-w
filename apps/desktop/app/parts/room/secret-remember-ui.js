@@ -3,7 +3,7 @@
    내 시크릿룸인가는 로비 · 방 입장과 같은 한 곳(room-lobby-provider.js mySecretRoom)으로 가른다 — 코드가 지금 방과 같을 때만 줄이 보인다.
    값의 주인은 서버(secret-remember.js) — 못 읽으면 «불러오지 못했어요 · 다시 시도»(켬 / 끔을 짐작해 그리지 않는다) · 저장 실패는 E-ROOM-16 으로 알리고 서버 값으로 되돌린다.
    끄면 서버가 기억한 사람을 모두 지운다(다시 켜면 빈 목록부터) — 칸 아래 안내 글이 말한다.
-   «친구» 표시 · [친구 아닌 사람 모두 체크] 는 친구 목록을 받았을 때만(모르면 표시 없음 · 단추 흐림).
+   «친구» 표시 · [친구 아닌 사람 모두 체크] 는 서버가 준 줄마다의 friend 값으로(앱은 손님 userCode 를 받지 않는다).
    이름은 남이 정한 값이라 textContent 로만 넣는다.
    classic script(window.TwSecretRememberUi) — app.js 가 방 입장 모듈 뒤(최근 방 바로 앞)에서 createSecretRememberUi(deps) · 밖에서 부르는 이름 없음. 검사: checks/sim-secret-remember.js */
 (function(){
@@ -25,22 +25,20 @@ function mmdd(ms){
   return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
-/** 친구 아닌 사람들의 id — 친구 목록을 모르면 null */
-function strangersOf(members, friends){
-  if(!friends) return null;
-  return members.filter((m) => !Object.prototype.hasOwnProperty.call(friends, m.userId)).map((m) => m.userId);
+/** 친구 아닌 사람들의 id */
+function strangersOf(members){
+  return members.filter((m) => !m.friend).map((m) => m.id);
 }
 
 /**
  * @param {{
- *   remember: { members(): Promise<{ remember: boolean, members: { userId: string, name: string, at: number|null }[] }>,
+ *   remember: { members(): Promise<{ remember: boolean, members: { id: string, name: string, at: number|null, friend: boolean }[] }>,
  *               setRemember(on: boolean): Promise<{ remember: boolean, members: object[] }>,
  *               forget(who: string[]|'all'): Promise<{ remember: boolean, members: object[] }> },
  *   mySecretRoom: () => Promise<{ code: string }|null>,   // 읽기 실패는 던진다(room-lobby-provider.js)
  *   roomCode: () => string|null,
  *   isSecretCode: (code: unknown) => boolean,             // 시크릿룸 코드인가(room-state.js — 한 곳)
  *   onPanel: (fn: (prefix: string, open: boolean) => void) => void,   // [⚙ 방 설정] 칸 열림 · 닫힘 알림(room-info-ui.js)
- *   friends: () => Record<string, unknown>|null,          // 못 받았으면 null(모름)
  *   flashSaved: (prefix: string) => void,                 // «✓ 저장됐어요»(room-info-ui.js)
  *   notifyError: (code: string, err?: unknown) => void,
  * }} deps
@@ -51,7 +49,6 @@ const mySecretRoom = deps.mySecretRoom;
 const roomCode = deps.roomCode;
 const isSecretCode = deps.isSecretCode;
 const onPanel = deps.onPanel;
-const friends = deps.friends;
 const flashSaved = deps.flashSaved;
 const notifyError = deps.notifyError;
 
@@ -78,11 +75,9 @@ function paintView(v){
   const list = v.el('RemList');
   list.hidden = !(d && d.remember);
   if(list.hidden) return;
-  for(const id of Array.from(v.picked)) if(!d.members.some((m) => m.userId === id)) v.picked.delete(id);
-  const fr = friends();
+  for(const id of Array.from(v.picked)) if(!d.members.some((m) => m.id === id)) v.picked.delete(id);
   v.el('RemCount').textContent = TEXT.count(d.members.length);
-  const strangers = strangersOf(d.members, fr);
-  v.el('RemPickStrangers').disabled = !strangers || !strangers.length;
+  v.el('RemPickStrangers').disabled = !strangersOf(d.members).length;
   const rows = v.el('RemRows');
   rows.textContent = '';
   if(!d.members.length){
@@ -91,11 +86,11 @@ function paintView(v){
   }
   for(const m of d.members){
     const lab = document.createElement('label'); lab.className = 'ri-rem-item';
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = v.picked.has(m.userId);
-    cb.onchange = () => { if(cb.checked) v.picked.add(m.userId); else v.picked.delete(m.userId); paintPicked(v); };
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = v.picked.has(m.id);
+    cb.onchange = () => { if(cb.checked) v.picked.add(m.id); else v.picked.delete(m.id); paintPicked(v); };
     const name = document.createElement('span'); name.className = 'ri-rem-name'; name.textContent = m.name;
     lab.appendChild(cb); lab.appendChild(name);
-    if(fr && Object.prototype.hasOwnProperty.call(fr, m.userId)){
+    if(m.friend){
       const tag = document.createElement('span'); tag.className = 'ri-rem-friend'; tag.textContent = TEXT.friend;
       lab.appendChild(tag);
     }
@@ -174,7 +169,7 @@ for(const v of views){
   v.el('RemOn').onchange = () => { const on = v.el('RemOn').checked; save(v, () => remember.setRemember(on)); };
   v.el('RemRetry').onclick = () => { load(); };
   v.el('RemPickStrangers').onclick = () => {
-    const ids = st.status === 'ready' ? strangersOf(st.data.members, friends()) : null;
+    const ids = st.status === 'ready' ? strangersOf(st.data.members) : null;
     if(!ids) return;
     for(const id of ids) v.picked.add(id);
     paintView(v);
