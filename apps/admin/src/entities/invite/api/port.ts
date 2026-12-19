@@ -15,6 +15,6 @@ export interface InvitePort {
   find(code: string): Promise<InviteFound>;
   /** 개인 초대 코드로 가입한 수 · 상한. `features.personalSignups` 가 거짓인 판은 부르지 않는다. */
   personalSignups(): Promise<PersonalSignups>;
-  /** 이 판이 할 수 있는 것 — `find`: 코드 하나 찾기 · 이름 검색, `personalSignups`: 개인 초대 가입 수(둘 다 API 판만). */
+  /** 이 판이 할 수 있는 것 — `find`: 코드 하나 찾기 · 이름 검색, `personalSignups`: 신규 가입 수(둘 다 API 판만). */
   readonly features: { find: boolean; personalSignups: boolean };
 }

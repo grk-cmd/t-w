@@ -8,6 +8,6 @@ export interface PersonalSignups {
 export const isPersonalSignupsFull = (s: PersonalSignups) => s.count >= s.max;
 
 export const personalSignupsText = (s: PersonalSignups) =>
-  `개인 초대 가입 ${s.count.toLocaleString('ko-KR')} / ${s.max.toLocaleString('ko-KR')}`;
+  `신규 가입 ${s.count.toLocaleString('ko-KR')} / ${s.max.toLocaleString('ko-KR')}`;
 
 export const PERSONAL_SIGNUPS_FULL_TEXT = '다 찼어요 — 개인 초대장 만들기와 그 초대장으로 가입이 막혀요';
