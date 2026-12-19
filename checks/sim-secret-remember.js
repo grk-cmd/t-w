@@ -1,7 +1,7 @@
 /*
- * 🔑 시크릿룸 코드 기억(B-1129-5) 검사 — room/secret-remember.js(서버 길 · 답 모양) · room/secret-remember-ui.js([⚙ 방 설정] 안 줄)를 그대로 불러 돌린다.
+ * 🔑 시크릿룸 코드 기억(B-1129-5) 검사 — room/secret-remember.js(API endpoint 호출 · 답 모양) · room/secret-remember-ui.js([⚙ 방 설정] 안 줄)를 그대로 불러 돌린다.
  * 1. 답 모양(learnOf · codeOf · membersOf — 틀린 모양 · 경계값)
- * 2. 서버 길(가짜 api) — 손님 열쇠 받기 · 열쇠로 코드 받기(404 SECRET_KEY_GONE 만 «지워짐» · 그 밖은 던짐) · 방장 목록 · 켬 / 끔 · 지우기
+ * 2. API endpoint(가짜 api) — 손님 열쇠 받기 · 열쇠로 코드 받기(404 SECRET_KEY_GONE 만 «지워짐» · 그 밖은 던짐) · 방장 목록 · 켬 / 끔 · 지우기
  * 3. 화면(가짜 DOM) — 내 시크릿룸일 때만 · 불러오는 중 · 못 읽음 + 다시 시도 · 켬 / 끔 저장 · 친구 표시 · 친구 아닌 사람 체크 · 선택 / 모두 지우기 · 실패 되돌림 · 이름은 글로만
  * 4. mutation test
  */
@@ -33,14 +33,14 @@ console.warn = (...a) => warns.push(a.map(String).join(' '));   // 화면이 남
 process.on('unhandledRejection', () => { stray++; });
 const apiErr = (status, code) => Object.assign(new Error('api'), { status, code });
 
-/* 가짜 api — 부른 것을 적고, 길마다 정한 답(함수면 불러서) */
+/* 가짜 api — 부른 것을 적고, endpoint 마다 정한 답(함수면 불러서) */
 function mkApi(answers){
   const calls = [];
   const go = (method) => (path, body, opts) => {
     if(method === 'GET'){ opts = body; body = undefined; }
     calls.push({ method, path, body, opts });
     const a = answers[method + ' ' + path];
-    if(a === undefined) return Promise.reject(new Error('정하지 않은 길 ' + method + ' ' + path));
+    if(a === undefined) return Promise.reject(new Error('정하지 않은 endpoint ' + method + ' ' + path));
     try{ const v = (typeof a === 'function') ? a(body) : a; return (v instanceof Error) ? Promise.reject(v) : Promise.resolve(v); }
     catch(e){ return Promise.reject(e); }
   };
@@ -123,7 +123,7 @@ async function judgeMod(src){
     t(await S.open('K+1') === null && a.calls.length === 1, '  모양이 틀린 열쇠는 묻지 않고 null');
     a = mkApi({ 'GET /v2/me/secret-keys/K1': apiErr(404, 'SECRET_KEY_GONE') }); S = M.createSecretRemember({ api: a.api, ...CODES });
     t(await S.open('K1') === null, '★ 404 SECRET_KEY_GONE → «지워짐»(null)');
-    for(const [e, what] of [[apiErr(404, 'NOT_FOUND'), '다른 404(길 없음)'], [apiErr(500, ''), '서버 오류'], [apiErr(401, 'AUTH_REQUIRED'), '로그인']]){
+    for(const [e, what] of [[apiErr(404, 'NOT_FOUND'), '다른 404(없는 route)'], [apiErr(500, ''), '서버 오류'], [apiErr(401, 'AUTH_REQUIRED'), '로그인']]){
       a = mkApi({ 'GET /v2/me/secret-keys/K1': e }); S = M.createSecretRemember({ api: a.api, ...CODES });
       threw = null; try{ await S.open('K1'); }catch(x){ threw = x; }
       t(threw === e, '  ' + what + ' 는 «지워짐» 이 아니라 던진다');
@@ -250,7 +250,7 @@ async function judgeUi(src){
 }
 
 (async () => {
-  say('── 1 ~ 2. 답 모양 · 서버 길');
+  say('── 1 ~ 2. 답 모양 · API endpoint');
   (await judgeMod(SRC.mod)).forEach(([ok, m]) => chk(ok, m));
   say('── 3. 화면');
   (await judgeUi(SRC.ui)).forEach(([ok, m]) => chk(ok, m));

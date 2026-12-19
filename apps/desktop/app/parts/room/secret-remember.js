@@ -1,4 +1,4 @@
-/* secret-remember.js — 🔑 시크릿룸 코드 기억(B-1129-5): 들어온 사람이 다음부터 코드 없이 들어가게 — 서버 길 · 답 모양.
+/* secret-remember.js — 🔑 시크릿룸 코드 기억(B-1129-5): 들어온 사람이 다음부터 코드 없이 들어가게 — API endpoint 호출 · 답 모양.
    주인은 API+DB(시크릿룸 기록에 «기억 켬» 깃발 · 기억한 사람 목록) — 이 PC 는 진짜 코드를 저장하지 않는다(#1070 그대로).
    [손님] 남의 시크릿룸에 들어가면 POST /v2/me/secret-keys { code } → { remembered, key? }. key 는 코드가 아닌 서버의 열쇠 id —
      최근 방 줄(recent-rooms.js)에 남겨 🔑 를 그리고, 누르면 GET /v2/me/secret-keys/<key> → { code } 로 그 코드를 받아 들어간다.

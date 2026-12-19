@@ -331,7 +331,7 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 ## secret-remember.js · secret-remember-ui.js — 🔑 시크릿룸 코드 기억(B-1129-5)
 
 **책임** — 방장이 켜 두면 내 시크릿룸에 한 번 들어온 사람은 다음부터 최근 방 줄(🔑)을 눌러 코드 없이 들어간다. 값의 주인은 API+DB(시크릿룸 기록의 «기억 켬» 깃발 · 기억한 사람 목록) — 계정에 붙어 PC 를 바꿔도 같고, 방장이 지우면 모든 PC 에서 지워진다. 이 PC 는 여전히 진짜 코드를 저장하지 않는다(#1070).
-- `secret-remember.js` — 서버 길 · 답 모양. 손님: `learn(code)`(`POST /v2/me/secret-keys { code }` → `{ remembered, key? }` · 방장 본인은 늘 `remembered:false` — 목록에 들지 않고 F1 시크릿룸 칸으로 들어간다) · `open(key)`(`GET /v2/me/secret-keys/<key>` → `{ code }` · 404 `SECRET_KEY_GONE` 은 «지워짐» `null` · 그 밖은 던짐). 방장: `members()`(`GET /v2/me/secret-room/remembered` → `{ remember, members:[{ userId, name, at }] }`) · `setRemember(on)`(`PATCH /v2/me/secret-room { remember }` — 끄면 서버가 목록을 모두 지운다) · `forget(ids | 'all')`(`POST /v2/me/secret-room/remembered/forget`). 모양이 틀린 답은 던진다.
+- `secret-remember.js` — API endpoint 호출 · 답 모양. 손님: `learn(code)`(`POST /v2/me/secret-keys { code }` → `{ remembered, key? }` · 방장 본인은 늘 `remembered:false` — 목록에 들지 않고 F1 시크릿룸 칸으로 들어간다) · `open(key)`(`GET /v2/me/secret-keys/<key>` → `{ code }` · 404 `SECRET_KEY_GONE` 은 «지워짐» `null` · 그 밖은 던짐). 방장: `members()`(`GET /v2/me/secret-room/remembered` → `{ remember, members:[{ userId, name, at }] }`) · `setRemember(on)`(`PATCH /v2/me/secret-room { remember }` — 끄면 서버가 목록을 모두 지운다) · `forget(ids | 'all')`(`POST /v2/me/secret-room/remembered/forget`). 모양이 틀린 답은 던진다.
 - `secret-remember-ui.js` — [⚙ 방 설정] 안 줄(두 칸 `ri` · `fsRi`). 칸이 열리면(`onPanel`) 내 시크릿룸인가를 `mySecretRoom()`(로비 · 방 입장과 같은 한 곳)으로 보고, 맞으면 목록을 읽는다. «🔑 들어온 사람이 코드를 기억» 켬 / 끔 · «기억한 사람 (n)» · [친구 아닌 사람 모두 체크] · 줄(체크 · 이름 · «친구» · MM-DD) · «n명 골랐어요» · [선택 지우기] · [모두 지우기] — 모두 자동 저장.
 - 최근 방(`recent-rooms.js`)은 시크릿룸 줄에 `key`(서버 열쇠 id — 코드가 아님)를 함께 적는다 — `recordJoined` 가 바로 적고 `learnKey` 답을 그 줄에 붙인다. `recent-rooms-ui.js` 는 key 가 있는 줄에 🔑 를 그리고 누르면 `openKey` 로 코드를 받아 들어간다.
 
@@ -345,7 +345,7 @@ TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRo
 
 최근 방 deps 에 `learnKey: (code)=>secretRemember.learn(code).then(r=>r.key)` · UI deps 에 `openKey: (key)=>secretRemember.open(key)` · 둘 다 `notifyError`.
 
-**내놓는 것** — `TwSecretRemember`: 길 상수 · `isKey`(열쇠 id 모양 — 이 한 곳) · `learnOf` · `codeOf` · `membersOf` · `createSecretRemember(deps)` → `{ learn, open, members, setRemember, forget }`. `TwSecretRememberUi`: `mmdd` · `strangersOf` · `createSecretRememberUi(deps)`(밖에서 부르는 이름 없음 — `onPanel` 알림으로만 돈다).
+**내놓는 것** — `TwSecretRemember`: endpoint 상수 · `isKey`(열쇠 id 모양 — 이 한 곳) · `learnOf` · `codeOf` · `membersOf` · `createSecretRemember(deps)` → `{ learn, open, members, setRemember, forget }`. `TwSecretRememberUi`: `mmdd` · `strangersOf` · `createSecretRememberUi(deps)`(밖에서 부르는 이름 없음 — `onPanel` 알림으로만 돈다).
 
 **실패**
 - 시크릿룸 밖(공개 · 워킹룸)에서는 줄째 없고 아무것도 묻지 않는다. 시크릿룸 안에서 방장 목록을 못 읽으면(내 시크릿룸인지 못 읽은 것 포함) «불러오지 못했어요 [다시 시도]» — 켬 / 끔을 짐작해 그리지 않고 못 누른다. 저장 실패는 `E-ROOM-16` · 칸은 서버 값으로 되돌린다.
