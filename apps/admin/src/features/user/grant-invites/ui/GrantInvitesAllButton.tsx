@@ -53,19 +53,17 @@ export function GrantInvitesAllButton() {
   return (
     <>
       <div className={styles.revokeRow}>
-        <label className={styles.since}>
-          <small className="soft">
-            {GRANT_BEFORE_READY
-              ? '이 시각 이전 가입자만(KST · 비우면 전체)'
-              : '이 시각 이전 가입자만 — 서버 준비 중이라 아직 쓸 수 없어요'}
-          </small>
-          <input
-            type="datetime-local"
-            value={before}
-            disabled={!GRANT_BEFORE_READY || loading || running}
-            onChange={(e) => setBefore(e.target.value)}
-          />
-        </label>
+        {GRANT_BEFORE_READY && (
+          <label className={styles.since}>
+            <small className="soft">이 시각 이전 가입자만(KST · 비우면 전체)</small>
+            <input
+              type="datetime-local"
+              value={before}
+              disabled={loading || running}
+              onChange={(e) => setBefore(e.target.value)}
+            />
+          </label>
+        )}
         <button type="button" className="btn" disabled={loading || !beforeTarget} onClick={() => void show()}>
           {loading ? '대상 읽는 중…' : '전체 초대권 지급'}
         </button>
