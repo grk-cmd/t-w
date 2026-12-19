@@ -214,9 +214,11 @@ async function clearPw(v){
   const res = await send({ pw: null });
   afterSave(v, res, (x) => showPwError(v, x.code === 'forbidden' ? PW_TEXT.forbidden : x.why));
 }
-/* [걸기] · [변경] · [해제] 앞 — 라이선스가 확인되지 않았으면 «확인 중» 만(아님이면 단추가 꺼져 있다) */
+/* [걸기] · [변경] · [해제] 앞 — 라이선스가 확인되지 않았으면 «확인 중» 만.
+   칸을 연 뒤에 «아님» 으로 확인됐으면(그때는 다시 그리지 않았다) 지금 흐림 · 안내 글로 다시 그린다 — 누르고도 아무 반응이 없지 않게 */
 function licensedOrAsk(){
   if(isLicensed()) return true;
+  if(premiumKnown()){ const m = meta(); for(const v of views) paintPw(v, m); return false; }
   premiumBlocked();
   return false;
 }
