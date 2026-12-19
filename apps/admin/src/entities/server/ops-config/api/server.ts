@@ -52,10 +52,10 @@ const DAILY_LIMITS: readonly IntGroup[] = [
 // 버그 제보 하루 상한 — 서버 설정 키 `bug.dailyMax`(1~100 · 기본 5 · 관리자 글은 세지 않음). 화면은 버그 제보 상한 카드.
 const BUG_DAILY_MAX = dailyLimit('bug.dailyMax', '버그 제보 하루 상한', 1, 100, 5, '건');
 
-// 개인 초대 가입 상한 — 서버 설정 키 `invite.personalSignupMax`(1~1,000,000 · 기본 3000). 하루가 아니라 전체 수다.
+// 신규 가입 상한 — 서버 설정 키 `invite.personalSignupMax`(1~1,000,000 · 기본 3000). 하루가 아니라 전체 수다.
 const PERSONAL_SIGNUP_MAX = dailyLimit(
   'invite.personalSignupMax',
-  '개인 초대 가입 상한',
+  '신규 가입 상한',
   1,
   1_000_000,
   3000,

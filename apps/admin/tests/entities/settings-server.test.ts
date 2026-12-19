@@ -410,7 +410,7 @@ describe('서버 운영 설정', () => {
     expect(s.rows.get('gift.dailySendMax')!.value).toBe(30);
   });
 
-  it('개인 초대 가입 상한: 키 invite.personalSignupMax 하나(1~1,000,000 · 기본 3000)를 읽고 그 키로 쓴다', async () => {
+  it('신규 가입 상한: 키 invite.personalSignupMax 하나(1~1,000,000 · 기본 3000)를 읽고 그 키로 쓴다', async () => {
     const s = fakeServer();
     const ops = createServerOpsConfigPort(s.api);
     const group = ops.groups.personalSignupMax!;

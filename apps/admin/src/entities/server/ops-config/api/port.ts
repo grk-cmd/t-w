@@ -11,7 +11,7 @@ export interface OpsGroups {
   dailyLimits: readonly IntGroup[] | null;
   /** 버그 제보 하루 상한(서버 키 `bug.dailyMax` · 칸 하나 `value`) — API 판에만 있다. Firebase 판은 null(카드가 `config/bugDailyMax` 를 그대로 쓴다). */
   bugDailyMax: IntGroup | null;
-  /** 개인 초대 가입 상한(서버 키 `invite.personalSignupMax` · 칸 하나 `value` · 하루가 아닌 전체 수) — API 판에만 있다. Firebase 판은 null. */
+  /** 신규 가입 상한(서버 키 `invite.personalSignupMax` · 칸 하나 `value` · 하루가 아닌 전체 수) — API 판에만 있다. Firebase 판은 null. */
   personalSignupMax: IntGroup | null;
   /** 새 가입자 초대권(서버 키 `invite.newcomerInvites` · 칸 하나 `value`) — API 판에만 있다. Firebase 판은 null. 화면은 ✉️ 초대장. */
   newcomerInvites: IntGroup | null;

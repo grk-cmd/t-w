@@ -49,7 +49,7 @@ export function useInviteFound(code: string | null) {
   });
 }
 
-/** 개인 초대 가입 수 · 상한 — 판이 못 하는 일이면(`features.personalSignups` 거짓) 읽지 않는다. */
+/** 신규 가입 수 · 상한 — 판이 못 하는 일이면(`features.personalSignups` 거짓) 읽지 않는다. */
 export function usePersonalSignups() {
   const port = useInvitePort();
   return useQuery({
@@ -59,7 +59,7 @@ export function usePersonalSignups() {
   });
 }
 
-/** 이 판에서 개인 초대 가입 수를 읽을 수 있나. */
+/** 이 판에서 신규 가입 수를 읽을 수 있나. */
 export function usePersonalSignupsReadable() {
   return useInvitePort().features.personalSignups;
 }

@@ -8,7 +8,7 @@ import { fakeApiOf } from '../shared/fakeApi';
 const caught = (promise: Promise<unknown>) => promise.catch((e: unknown) => e);
 const PATH = 'GET /v2/admin/invite-quotas/personal-signups';
 
-describe('개인 초대 가입 수 — 응답 읽기', () => {
+describe('신규 가입 수 — 응답 읽기', () => {
   it('count · max 를 그대로 읽는다', () => {
     expect(toPersonalSignups({ count: 120, max: 3000 })).toEqual({ count: 120, max: 3000 });
   });
@@ -60,9 +60,9 @@ describe('개인 초대 가입 수 — 응답 읽기', () => {
   });
 });
 
-describe('개인 초대 가입 수 — 글', () => {
+describe('신규 가입 수 — 글', () => {
   it('N / MAX', () => {
-    expect(personalSignupsText({ count: 1234, max: 3000 })).toBe('개인 초대 가입 1,234 / 3,000');
+    expect(personalSignupsText({ count: 1234, max: 3000 })).toBe('신규 가입 1,234 / 3,000');
   });
 
   it('상한보다 적으면 다 차지 않음', () => {
