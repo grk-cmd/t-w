@@ -305,6 +305,7 @@ function createRoomRt(deps){
       msg.me = Object.assign(pickFields(P.current), { def: P.def });
       if(msg.me.tab == null) delete msg.me.tab;   // #일반은 칸 없음
       if(P.create) msg.create = P.create;
+      if(P.pw) msg.pw = P.pw;   // 🔒 잠긴 방 — 비밀번호 창에서 받은 4자리(서버가 확인 · 이 연결이 끝나면 버린다)
       P.sent = Object.assign({}, P.current);
       P.defDirty = false;
     }
@@ -345,12 +346,22 @@ function createRoomRt(deps){
     try{ if(P.hooks.onLost) P.hooks.onLost(code); }catch(_){}
   }
 
+  /* 입장 거절 → 결과. 🔒 비밀번호 거절은 남은 횟수 · 막힘 끝 · 막힘 종류를 같이 넘긴다(room-pw.js 가 글로 바꾼다) */
+  function joinRefusal(m){
+    const r = { ok: false, code: m.code };
+    if(m.code === 'pwWrong'){
+      if(m.left !== undefined) r.left = m.left;
+      if(m.until !== undefined) r.until = m.until;
+      if(m.lock !== undefined) r.lock = m.lock;
+    }
+    return r;
+  }
   function onError(P, m){
     if(m.ref === 'join'){
       if(m.rid !== P.joinRid){ warn('낡은 입장 오류를 버립니다(rid 가 지금 입장 요청과 다름) —', m.code, m.rid === undefined ? '없음' : m.rid); return; }
       if(m.code === 'resumeFailed'){ sendJoin(P, true); return; }   // 자리가 없다 — 전체 상태로 다시
       P.awaitingWelcome = false;
-      if(P.joinWaiter && !P.joined){ finishJoin(P, { ok: false, code: m.code }); return; }
+      if(P.joinWaiter && !P.joined){ finishJoin(P, joinRefusal(m)); return; }
       if(P.inRoom) lost(P, m.code);   // 다시 붙는 중에 정원 · 기간 등으로 막혔다
       return;
     }
@@ -605,10 +616,10 @@ function createRoomRt(deps){
   }
 
   /** hooks: serializeDef · deserializeDef · retryDefAfter · getExp · onMeta(meta, prev) · onDisband · onReplaced · onLost(code) ·
-   *    onReconnecting(on) · onJoined(room) · onLeft(room) · keepOnUnreachable(room) → 참이면 오래 끊겨도 방을 놓지 않는다 — 모두 선택. opts.create — 방 만들기 칸(join.create). */
+   *    onReconnecting(on) · onJoined(room) · onLeft(room) · keepOnUnreachable(room) → 참이면 오래 끊겨도 방을 놓지 않는다 — 모두 선택. opts.create — 방 만들기 칸(join.create) · opts.pw — 🔒 비밀번호(join.pw). */
   function makeProvider(hooks, opts){
     const P = {
-      hooks: hooks || {}, create: (opts && opts.create) || null,
+      hooks: hooks || {}, create: (opts && opts.create) || null, pw: (opts && opts.pw) || null,
       room: null, memberId: null, resume: null,
       inRoom: false, joined: false, leaving: false, leftNotified: false, awaitingWelcome: false, sentAnyJoin: false,
       current: {}, sent: {}, def: null, defDirty: false, held: { chat: [], poke: [] },
@@ -619,7 +630,7 @@ function createRoomRt(deps){
     };
     return {
       kind: 'server',
-      /* 입장 — { ok:true, memberId, others, meta } 또는 { ok:false, code }(full · channelFull · secretClosed · forbidden · title · version ·
+      /* 입장 — { ok:true, memberId, others, meta } 또는 { ok:false, code }(full · channelFull · secretClosed · forbidden · title · version · pwRequired · pwWrong{ left, until, lock } ·
          unavailable · timeout · off · auth · sessionLost · left). me 의 userId · lic 는 싣지 않는다. */
       join(room, me, changeCb, onPoked){
         P.room = room; P.changeCb = changeCb; P.onPoked = onPoked || null;

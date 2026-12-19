@@ -555,6 +555,8 @@ PRELOAD.push('room-create-ui.js');   // 🏷️ 방 만들기 창(TwRoomCreateUi
 PRELOAD.push('listen-model.js');   // 🎧 같이 듣기 규칙(TwListenModel)
 PRELOAD.push('listen-provider.js');   // 🎧 같이 듣기 곡 칸 읽기 · 쓰기(TwListenProvider)
 PRELOAD.push('listen-ui.js');   // 🎧 같이 듣기 창(TwListenUi)
+PRELOAD.push('room-pw.js');   // 🔒 잠긴 방 입장 규칙(TwRoomPw — 순수)
+PRELOAD.push('room-pw-ui.js');   // 🔒 비밀번호 창(TwRoomPwUi)
 PRELOAD.push('room-info-ui.js');   // 🏷️ 방 안 제목 줄 · [방 설정](TwRoomInfoUi)
 PRELOAD.push('room-lobby-model.js');   // 🗂️ 방 목록 로비 규칙(TwRoomLobbyModel)
 PRELOAD.push('room-lobby-provider.js');   // 🗂️ 로비가 읽는 것(TwRoomLobbyProvider)
