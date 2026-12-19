@@ -331,6 +331,7 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 - 입력한 비밀번호는 provider(`P.pw`)에 그 방에 있는 동안 남아 다시 붙을 때도 실린다 — 저장하지 않는다.
 - 맞혔는데 방이 가득 찼으면 창을 닫고 «가득 찼어요» 안내(보통 `full` 길).
 - 막힘은 «들어가기» 가 꺼지고 «닫기» 만 남는다.
+- 바탕화면 실행 화면에서 눌리려면 창 상자 `#roomPwModal` 이 클릭 받는 목록(`launcher/desktop-run.js` `UI_HIT_SEL`)에 있어야 한다 — 겉판 `#roomPwOverlay` 는 화면 전체라 넣지 않는다. 함수키 막기(`fn-keys.js` `OPEN_MODAL_SEL`)에는 `#roomPwOverlay.on`.
 - 창은 하나라 주인(입장마다 새 표 `pwTurn`)을 둔다 — 초대 수락 · 놀러 가기는 입장 깃발을 거치지 않아 겹칠 수 있다. 새 입장이 시작되면(`takeOver`) 떠 있던 남의 창은 닫히고 그 입장은 `null` 을 받아 멈춘다(새 입장이 이긴다). 빼앗긴 표로 다시 묻는 `ask` 는 창을 띄우지 않는다. `close(표)` 는 지금 주인일 때만 닫는다.
 - 보낸 뒤 서버 답까지는 «확인하는 중…» — 취소 · ✕ · Esc 를 막는다(보낸 뒤 취소는 지킬 수 없다 — 맞으면 이미 들어간다).
 - 초대 수락에서 비밀번호 창을 취소하면 초대는 남긴다(`pwCancelled` — 다시 누를 수 있게).

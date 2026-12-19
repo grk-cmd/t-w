@@ -13,7 +13,11 @@ const need = (names) => { for(const f of names){ try{ return fs.readFileSync(f, 
 const SRC0 = {
   PW: need(['room-pw.js', 'parts/room/room-pw.js', 'app/parts/room/room-pw.js']),
   UI: need(['room-pw-ui.js', 'parts/room/room-pw-ui.js', 'app/parts/room/room-pw-ui.js']),
+  RUN: need(['desktop-run.js', 'parts/launcher/desktop-run.js', 'app/parts/launcher/desktop-run.js']),
+  KEYS: need(['fn-keys.js', 'parts/launcher/fn-keys.js', 'app/parts/launcher/fn-keys.js']),
 };
+/* 목록 상수(문자열)를 그대로 꺼내 선택자 하나하나로 나눈다 */
+const selList = (src, name) => { const m = new RegExp('const ' + name + " = '([^']*)'").exec(src); return m ? m[1].split(',').map((x) => x.trim()) : null; };
 const classic = (src, name, w) => { w = w || {}; new Function('window', src)(w); return w[name]; };
 /* 가짜 window — 창이 거는 keydown(캡처)만 받아 둔다 · key 를 쏘면 막혔는지(stopPropagation)를 돌려준다 */
 const mkWin = () => { const L = []; return { addEventListener(t, f, cap){ if(t === 'keydown') L.push({ f, cap: !!cap }); }, _L: L,
@@ -52,6 +56,10 @@ const type = (dom, i, v) => { dom.pins[i].value = v; dom.pins[i].fire('input'); 
 
 async function judge(S){
   const PW = classic(S.PW, 'TwRoomPw');
+  say('── 0. 바탕화면 실행 화면');
+  const hit = selList(S.RUN, 'UI_HIT_SEL'), keys = selList(S.KEYS, 'OPEN_MODAL_SEL');
+  chk(!!hit && hit.includes('#roomPwModal') && !hit.includes('#roomPwOverlay'), '★ 창 상자(#roomPwModal)가 클릭 받는 목록(UI_HIT_SEL)에 있다 — 화면 전체를 덮는 겉판은 넣지 않는다(뒤로 클릭이 새지도 막히지도 않게)');
+  chk(!!keys && keys.includes('#roomPwOverlay.on'), '  창이 떠 있으면 함수키 단축키가 다른 창을 열지 않는다(OPEN_MODAL_SEL)');
   say('── 1. 거절 → 창 모양');
   const at = new Date(2026, 11, 19, 21, 40).getTime();
   const v1 = PW.viewOf({ ok: false, code: 'pwRequired' });
@@ -167,6 +175,9 @@ async function judge(S){
     ['UI', "  if(pending) finish(null);   // 앞 질문이", "  // 앞 질문이", '겹친 질문을 안 끝냄'],
     ['UI', "        if(d && list[i + 1]) list[i + 1].focus();", "", '다음 칸으로 안 넘어감'],
     ['UI', "  if(who !== owner) return;", "", '주인을 안 보고 닫음(겹친 입장이 남의 창을 닫음)'],
+    ['RUN', "#codeModal, #roomPwModal, ", "#codeModal, ", '실행 화면에서 창이 안 눌림(클릭이 뒤로 샘)'],
+    ['RUN', "#codeModal, #roomPwModal, ", "#codeModal, #roomPwModal, #roomPwOverlay, ", '겉판까지 넣어 화면 전체가 막힘'],
+    ['KEYS', "#roomPwOverlay.on, ", "", '창이 떠 있어도 함수키가 다른 창을 엶'],
     ['UI', "function userClose(){ if(!checking) closeNow(); }", "function userClose(){ closeNow(); }", '보낸 뒤에도 취소가 먹음'],
     ['UI', "  if(who && dropped.has(who)) return Promise.resolve(null);\n", "", '빼앗긴 입장이 창을 다시 띄움'],
     ['UI', "  dropped.add(owner);\n  closeNow();", "", '새 입장이 남의 창을 안 닫음'],
