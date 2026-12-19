@@ -50,7 +50,7 @@ const emailHits = (grid: Grid, col: number) => grid.filter((r) => EMAIL_RE.test(
  * 시트 → 줄마다 «코드를 만들 줄인가».
  * 머리 줄 = 이메일이 처음 나오는 줄 바로 위의 줄(그 위의 제목 줄들은 건너뛴다). 이메일이 첫 줄부터 나오면 머리 줄이 없다.
  * 이메일 칸은 머리 줄의 «이메일» 낱말로 찾되 여럿이면(«메일 수신» 등) 이메일이 가장 많은 칸, 낱말이 없으면 이메일이 가장 많은 열.
- * «초대 코드» 칸은 머리 낱말로, 없으면 초대 코드처럼 생긴 값이 든 열로 찾는다(머리 줄 없는 결과 파일을 다시 올린 경우).
+ * «초대 코드» 칸은 머리 낱말로 찾는다. 머리 줄이 없는 파일만 찬 칸이 모두 초대 코드 모양인 열로 찾는다(머리 줄 없는 결과 파일을 다시 올린 경우).
  * 이메일 열을 못 찾으면 null. 빈 줄은 건너뛴다(결과 파일에는 그대로 남는다).
  */
 export function mapCodeSheet(grid: Grid, options: { dupFirst: boolean }): CodeSheet | null {
@@ -72,8 +72,12 @@ export function mapCodeSheet(grid: Grid, options: { dupFirst: boolean }): CodeSh
   if (emailCol < 0) return null;
   const nameCol = head.findIndex((c, i) => i !== emailCol && NAME_HEAD.test(c));
   const headCode = head.findIndex((c) => CODE_HEAD_RE.test(c));
-  const codeCol =
-    headCode >= 0 ? headCode : cols.findIndex((c) => grid.some((r) => INVITE_CODE_RE.test(cell(r, c))));
+  // 머리 줄이 없을 때만 값으로 찾는다 — 그 열의 찬 칸이 모두 초대 코드 모양일 때만(메모 칸에 코드 한 칸이 섞인 열을 잡지 않게).
+  const allCodes = (c: number) => {
+    const values = grid.map((r) => cell(r, c)).filter(Boolean);
+    return values.length > 0 && values.every((v) => INVITE_CODE_RE.test(v));
+  };
+  const codeCol = hasHeader ? headCode : cols.findIndex(allCodes);
 
   const rows: CodeRow[] = [];
   const seen = new Map<string, number>();

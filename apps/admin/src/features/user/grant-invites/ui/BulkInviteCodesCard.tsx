@@ -65,27 +65,33 @@ export function BulkInviteCodesCard() {
   const unsaved = create.codes.length > 0 && !saved;
   useEffect(() => {
     if (phase !== 'running' && !unsaved) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    const ask = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = ''; // 옛 브라우저는 이 값이 있어야 묻는다
+    };
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
   }, [phase, unsaved]);
 
-  // 관리자 안에서 다른 페이지로 옮기면 이 카드가 사라진다 — 그때까지 만든 코드를 파일로 내려 준다(만들기는 훅이 멈춘다).
-  const latest = useRef<{
-    file: typeof file;
-    sheet: typeof sheet;
-    rows: typeof rows;
-    unsaved: boolean;
-  } | null>(null);
+  // 관리자 안에서 다른 페이지로 옮기면 이 카드가 사라진다(만들기는 훅이 멈춘다) — 아직 못 받은 코드를 결과 파일로 내려 준다.
+  // 진행 중이던 묶음은 떠난 뒤에 끝나므로, 만들기가 끝나기를 기다렸다가 그때까지 만든 코드 전부로 쓴다.
+  const latest = useRef({ file, sheet, saved });
   useEffect(() => {
-    latest.current = { file, sheet, rows, unsaved };
+    latest.current = { file, sheet, saved };
   });
+  const running = useRef<Promise<unknown> | null>(null);
+  const { made } = create;
   useEffect(
     () => () => {
       const last = latest.current;
-      if (last?.unsaved && last.file && last.sheet) void download(last.file, last.sheet, last.rows);
+      const finish = () => {
+        if (last.saved || !last.file || !last.sheet || !made.current.length) return;
+        void download(last.file, last.sheet, attachCodes(last.sheet.rows, made.current)).catch(() => {});
+      };
+      if (running.current) void running.current.then(finish, finish);
+      else finish();
     },
-    [],
+    [made],
   );
 
   const reset = () => {
@@ -133,7 +139,9 @@ export function BulkInviteCodesCard() {
     setFailed('');
     setPhase('running');
     try {
-      const r = await create.mutateAsync(todo);
+      const pending = create.mutateAsync(todo);
+      running.current = pending;
+      const r = await pending;
       toast(
         r.stopped
           ? `멈췄어요 · ${r.codes.length}개까지 만들었어요`
@@ -143,6 +151,7 @@ export function BulkInviteCodesCard() {
       // 도중에 끊겼다 — 그때까지 만든 코드는 줄에 붙어 있다(결과 파일로 받은 뒤 그 파일을 다시 올리면 이어서 만든다).
       setFailed(errorMessage(e, '코드를 만들지 못했어요'));
     }
+    running.current = null;
     setPhase('done');
   };
 

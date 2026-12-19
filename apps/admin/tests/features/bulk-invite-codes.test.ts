@@ -149,6 +149,44 @@ describe('초대 코드 엑셀 — 시트 읽기', () => {
     ]);
   });
 
+  it('머리 줄이 있으면 값으로 코드 칸을 찾지 않는다 — 메모 칸에 코드 한 칸이 섞여도 줄이 빠지지 않는다', () => {
+    const g = [
+      ['이메일', '닉네임', '메모'],
+      ['a@x.com', '가', 'JK7P(6)'],
+      ['b@x.com', '나', 'INVT-ABCD-EFGH'],
+      ['c@x.com', '다', '-'],
+    ];
+    const sheet = mapCodeSheet(g, DUP)!;
+    expect(sheet.codeCol).toBe(-1);
+    expect(sheet.rows.map((r) => r.st)).toEqual(['make', 'make', 'make']);
+    // 결과 파일에서 «메모» 머리와 값은 그대로 · 코드 칸은 닉네임 옆에 새로
+    expect(codeResultGrid(g, sheet, attachCodes(sheet.rows, ['C1', 'C2', 'C3']))[0]).toEqual([
+      '이메일',
+      '닉네임',
+      CODE_HEAD,
+      '메모',
+    ]);
+  });
+
+  it('머리 줄 없는 파일도 찬 칸이 모두 코드 모양인 열만 코드 칸으로 본다', () => {
+    const mixed = mapCodeSheet(
+      [
+        ['a@x.com', 'INVT-ABCD-EFGH'],
+        ['b@x.com', '메모'],
+      ],
+      DUP,
+    )!;
+    expect([mixed.codeCol, mixed.rows.map((r) => r.st)]).toEqual([-1, ['make', 'make']]);
+    const pure = mapCodeSheet(
+      [
+        ['a@x.com', 'INVT-ABCD-EFGH'],
+        ['b@x.com', ''],
+      ],
+      DUP,
+    )!;
+    expect([pure.codeCol, pure.rows.map((r) => r.st)]).toEqual([1, ['has', 'make']]);
+  });
+
   it('이메일이 하나도 없는 파일은 첫 줄을 머리 줄로 보고 줄마다 까닭을 보인다', () => {
     expect(
       st([
