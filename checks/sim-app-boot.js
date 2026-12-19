@@ -4,7 +4,7 @@
      시작을 «들어간 뒤» 한 곳으로 모았으니 그 한 곳을 실제로 돌려 본다(가짜 세션 시계 위에서).
    ・1절: 만들기만 하면 아무것도 안 부른다 · 차례 표(이름 · 때) 그대로 · 내놓는 것 begin · open · getSession · storageFolder
    ・1-2절: 🗂 storageFolder() — 세션 me 의 storageFolder · 들어가기 전 · 서버가 안 줌 · 세션이 끝남은 null(사용자 코드로 대신하지 않는다)
-   ・2절: 들어감 — 옮기기 → 계정 칸 → 업데이트 확인 통과 → 등록 → FIRST(첫 화면 읽기) → realtime → READY → 첫 화면 뒤 LATER(사이를 두고) · OPEN 은 열 때만
+   ・2절: 들어감 — 옮기기 → 계정 칸 → OPENED(계정 칸만 읽어 그림 · 업데이트 확인을 안 기다림) → 업데이트 확인 통과 → 등록 → FIRST(첫 화면 읽기) → realtime → READY → 첫 화면 뒤 LATER(사이를 두고) · OPEN 은 열 때만
    ・3절: 업데이트 확인을 통과 못 하면(강제) 등록 · 읽기 · realtime · 기능 0 · 등록 [취소] · 계정 칸 못 엶 · 빈 me
    ・4절: 두 번 부르면 무시 · 한 칸이 던져도 다음 칸 · 표와 starts 가 어긋나면 던짐
    ・5절: «접속 중…» — 첫 화면 뒤 LATER 읽기가 2초 안에 안 끝나면 띄우고 끝나면 내림 · 빨리 끝나면 안 띄움 · 첫 화면이 3초 넘게 안 그려져도 LATER 는 시작
@@ -22,12 +22,13 @@ const MOD = read('launcher/app-boot.js'), APP = read('app.js');
 if (!MOD || !APP) { say('  ? 원본 못 찾음 — app-boot.js · app.js'); process.exit(2); }
 
 /* 정본 차례 · 때 — app-boot.js STEPS 와 같아야 한다(바꾸려면 여기와 app-boot.js · app.js starts 를 같이) */
+const OPENED = ['closetSnap'];   // 계정 칸을 연 직후 · 업데이트 확인 전 — 계정 칸만 읽어 그리는 것(옷장 표시 전용 스냅샷)
 const FIRST = ['userLocal', 'catalog', 'closet'];
 const READY = ['focusTotal', 'focusShare', 'pomodoro', 'gift', 'roomInvite', 'awayPic', 'desktopBg', 'licensePremium', 'xmas', 'adminMode'];
 const LATER = ['focusLevel', 'weeklyChal', 'mhInit', 'bugBadge', 'scheduler', 'ddays', 'gacha', 'invites', 'appVersion', 'xmasDates', 'firstRun', 'licenseAutoRegister', 'catalogGlb'];
 const OPEN = ['playlist'];   // 디데이(🔔 배지가 센다) · 가챠(못 가진 가챠 파츠 벗기기)는 창을 열 때로 미루면 화면 · 동작이 바뀌어 LATER
-const ORDER = [...FIRST, ...READY, ...LATER, ...OPEN];
-const TABLE = [...FIRST.map((n) => [n, 'first']), ...READY.map((n) => [n, 'ready']), ...LATER.map((n) => [n, 'later']), ...OPEN.map((n) => [n, 'open'])];
+const ORDER = [...OPENED, ...FIRST, ...READY, ...LATER, ...OPEN];
+const TABLE = [...OPENED.map((n) => [n, 'opened']), ...FIRST.map((n) => [n, 'first']), ...READY.map((n) => [n, 'ready']), ...LATER.map((n) => [n, 'later']), ...OPEN.map((n) => [n, 'open'])];
 
 /* 가짜 시계 — 세션 타이머 · 기다림을 손으로 돌린다 */
 function mkClock(){
@@ -94,7 +95,7 @@ async function judge(src) {
   /* 1 */
   let b = build(src);
   t(!b.err && b.boot && b.ev.length === 0, '만들기만 하면 아무것도 안 부른다(옛 값 옮기기 · realtime · 시작 0)' + (b.err ? ' — ' + b.err.message : ''));
-  t(b.win.TwAppBoot && JSON.stringify(b.win.TwAppBoot.STEPS) === JSON.stringify(TABLE), '차례 표 — ' + ORDER.length + '칸 · 첫 화면 ' + FIRST.length + ' · 바로 ' + READY.length + ' · 첫 화면 뒤 ' + LATER.length + ' · 열 때 ' + OPEN.length);
+  t(b.win.TwAppBoot && JSON.stringify(b.win.TwAppBoot.STEPS) === JSON.stringify(TABLE), '차례 표 — ' + ORDER.length + '칸 · 계정 칸 연 직후 ' + OPENED.length + ' · 첫 화면 ' + FIRST.length + ' · 바로 ' + READY.length + ' · 첫 화면 뒤 ' + LATER.length + ' · 열 때 ' + OPEN.length);
   t(b.boot && Object.keys(b.boot).join() === 'begin,open,getSession,storageFolder' && Object.keys(b.navFns).join() === 'accountEntered', '내놓는 것은 begin · open · getSession · storageFolder · «계정에 들어감» 알림에 건다');
   t(b.boot && b.boot.getSession() === null && b.made.length === 0, '  들어가기 전에는 세션이 없다');
   /* 1-2 */
@@ -113,8 +114,8 @@ async function judge(src) {
   /* 2 */
   b = build(src);
   const r1 = await quiet(async () => b.notify(ME));
-  const pre = ['migrate:u1', 'open:u1', 'gate', 'register', ...FIRST.map((n) => 'start:' + n + ':u1:u1'), 'online', ...READY.map((n) => 'start:' + n + ':u1:u1')];
-  t(r1[0] === true && b.ev.join() === pre.join(), '들어감 — 옮기기 → 계정 칸 → 업데이트 확인 → 등록 → 첫 화면 읽기(FIRST) → realtime → 바로(READY) · 첫 화면 전엔 LATER 0');
+  const pre = ['migrate:u1', 'open:u1', ...OPENED.map((n) => 'start:' + n + ':u1:u1'), 'gate', 'register', ...FIRST.map((n) => 'start:' + n + ':u1:u1'), 'online', ...READY.map((n) => 'start:' + n + ':u1:u1')];
+  t(r1[0] === true && b.ev.join() === pre.join(), '들어감 — 옮기기 → 계정 칸 → OPENED(스냅샷) → 업데이트 확인 → 등록 → 첫 화면 읽기(FIRST) → realtime → 바로(READY) · 첫 화면 전엔 LATER 0');
   await b.clock.run(100);
   t(!startsOf(b.ev).some((n) => LATER.includes(n)), '  첫 화면을 그리기 전(0.1초)에는 안 보이는 읽기(LATER)를 시작하지 않는다');
   b.paint(); await b.clock.run(1);
@@ -132,6 +133,9 @@ async function judge(src) {
   b = build(src, { gateHold: true });
   await quiet(async () => { const p = b.notify(ME); await flushAll(); b.boot.open('playlist'); await flushAll(); const before = startsOf(b.ev).includes('playlist'); b.gate(true); await p; await flushAll(); b.ev.push('before:' + before); });
   t(b.ev.includes('before:false') && startsOf(b.ev).includes('playlist'), '  업데이트 확인 전에 연 창(OPEN)은 통과한 뒤 시작한다');
+  b = build(src, { gateHold: true });
+  await quiet(async () => { b.notify(ME); await flushAll(); });
+  t(startsOf(b.ev).join() === OPENED.join() && b.made[0] === b.given[0] && !b.ev.includes('register'), '★ OPENED(옷장 스냅샷)는 업데이트 확인 · 등록을 기다리지 않고 계정 칸을 연 직후 같은 세션으로 시작한다(그 밖은 0)');
   b = build(src);
   b.boot.open('playlist');
   await quiet(async () => { await b.notify(ME); await flushAll(); });
@@ -140,7 +144,7 @@ async function judge(src) {
   b = build(src, { gate: false });
   const rg = await quiet(async () => b.notify(ME));
   await b.clock.run(5000); b.paint(); await b.clock.run(5000);
-  t(rg[0] === false && startsOf(b.ev).length === 0 && !b.ev.includes('register') && !b.ev.includes('online') && rg[1].some((w) => /업데이트 확인을 통과하지 못해/.test(w)), '★ 업데이트 확인을 통과 못 하면(강제) 이 PC 등록(서버 쓰기) · 읽기 · realtime · 기능 0');
+  t(rg[0] === false && startsOf(b.ev).join() === OPENED.join() && !b.ev.includes('register') && !b.ev.includes('online') && rg[1].some((w) => /업데이트 확인을 통과하지 못해/.test(w)), '★ 업데이트 확인을 통과 못 하면(강제) 이 PC 등록(서버 쓰기) · 읽기 · realtime · 기능 0 — 계정 칸만 읽어 그리는 OPENED(' + OPENED.join() + ')만 이미 돌았다');
   b.boot.open('playlist'); await flushAll();
   t(!startsOf(b.ev).includes('playlist'), '  그때 창을 열어도 시작하지 않는다');
   b = build(src, { gate: false });
@@ -149,7 +153,7 @@ async function judge(src) {
   t(!startsOf(b.ev).includes('playlist'), '  들어가기 전에 연 창도 강제 업데이트면 시작하지 않는다');
   b = build(src, { reg: 'canceled' });
   const rc = await quiet(async () => b.notify(ME));
-  t(rc[0] === false && b.ev.join() === 'migrate:u1,open:u1,gate,register,dispose,toLogin' && b.boot.getSession() === null, '★ 등록 [취소] — 세션을 끝내고 로그인 화면 · 첫 화면 읽기도 0');
+  t(rc[0] === false && b.ev.join() === 'migrate:u1,open:u1,start:closetSnap:u1:u1,gate,register,dispose,toLogin' && b.boot.getSession() === null, '★ 등록 [취소] — 세션을 끝내고 로그인 화면 · 첫 화면 읽기도 0');
   for (const [lab, opt] of [['실패', { reg: 'failed' }], ['던짐', { regThrow: true }]]) {
     b = build(src, opt);
     const rf = await quiet(async () => b.notify(ME));
@@ -258,6 +262,9 @@ async function judge(src) {
     ['가챠를 창 열 때로', (m) => m.replace("  ['gacha', PHASE.LATER],", "  ['gacha', PHASE.OPEN],")],
     ['등록을 업데이트 확인 전에', (m) => m.replace("    let reg = 'failed';\n    try{ reg = await registerDevice(); }", "    let reg = 'failed';").replace("    const s = session;\n    let go = false;", "    const s = session;\n    let reg = 'failed';\n    try{ reg = await registerDevice(); }catch(_){}\n    let go = false;")],
     ['토스트를 첫 화면 전부터 잼', (m) => m.replace("    await Promise.race([Promise.resolve(whenPainted()).catch(() => {}), nap(s, PAINT_WAIT_MAX_MS)]);\n    if(!s.alive()) return;\n    let release", "    let release").replace("    try{\n      for(const name of of(PHASE.LATER)){", "    await Promise.race([Promise.resolve(whenPainted()).catch(() => {}), nap(s, PAINT_WAIT_MAX_MS)]);\n    try{\n      for(const name of of(PHASE.LATER)){")],
+    ['OPENED 를 업데이트 확인 뒤로', (m) => m.replace("    for(const name of of(PHASE.OPENED)) run(name);", '').replace('    ready = true;\n', "    ready = true;\n    for(const name of of(PHASE.OPENED)) run(name);\n")],
+    ['OPENED 를 계정 칸 열기 전에', (m) => m.replace("    for(const name of of(PHASE.OPENED)) run(name);", '').replace("    guard('옛 값 옮기기', () => migrateLegacy(code));\n", "    guard('옛 값 옮기기', () => migrateLegacy(code));\n    for(const name of of(PHASE.OPENED)) run(name);\n")],
+    ['스냅샷을 FIRST 로', (m) => m.replace("  ['closetSnap', PHASE.OPENED],", "  ['closetSnap', PHASE.FIRST],")],
     ['업데이트 확인을 안 기다림', (m) => m.replace("    try{ go = (await updateGate()) === true; }", "    try{ go = true; updateGate(); }")],
     ['업데이트 확인 전에 realtime', (m) => m.replace("    const s = session;\n", "    const s = session;\n    guard('realtime 연결', () => goOnline());\n")],
     ['첫 화면을 안 기다림', (m) => m.replace("    await Promise.race([Promise.resolve(whenPainted()).catch(() => {}), nap(s, PAINT_WAIT_MAX_MS)]);", "")],

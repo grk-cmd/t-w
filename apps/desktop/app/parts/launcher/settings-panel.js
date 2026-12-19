@@ -704,7 +704,7 @@ function refreshFsAdBanner(){
   const img=document.getElementById('fsAdBannerImg');
   const fileInput=document.getElementById('fsAdBannerFileInput');
   if(!img||!fileInput) return;
-  // 클릭 — 관리자가 등록한 배너 링크가 있으면 앱 안의 작은 브라우저 창으로 열기(시스템 브라우저 대신).
+  // 클릭 — 관리자가 등록한 배너 링크가 있으면 시스템 기본 브라우저로 연다(companion.openBrowser · shell.openExternal).
   // 라이선스 유저의 개인 이미지는 이미지만 바꾸는 용도라 별도 링크가 없음 — 지금 보이는 슬라이드의 링크를 재사용.
   img.addEventListener('click', ()=>{
     try{

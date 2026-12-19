@@ -7,6 +7,8 @@
    ・5절: 계정 바뀜 — 비우면 진행 중인 받기 · 쓰기가 새 계정을 건드리지 않음
    ・6절: 0.13 첫 실행 올리기(legacySync)
    ・7절: mutation test
+   ・8절: 표시 전용 스냅샷(closet-snapshot.js) — 'ready' 일 때만 서버와 맞춘 칸을 넘김 · 쓰기 뒤 서버가 받은 def · 받기 전 · 실패 · 비운 뒤엔 안 넘김 ·
+     진짜 스냅샷 모듈과 같이 굴려 «스냅샷이 보이는 동안 누르기 · 저장 · 끄기 올리기가 서버에 아무것도 안 쓴다 · 서버 답이 오면 바뀐다» + mutation test
    [실행] 저장소 루트에서 node checks/run.js sim-closet */
 'use strict';
 const path = require('path');
@@ -22,6 +24,11 @@ const SRC = fs.readFileSync(FILE, 'utf8');
 /* 가짜 api 의 failOf 는 진짜(closet-api.js 순수 failOf)를 쓴다 — 모양이 어긋나지 않게 */
 const API_FILE = ['closet-api.js', 'character/closet-api.js'].map(p => path.join(path.dirname(FILE), p)).find(p => fs.existsSync(p));
 if(!API_FILE){ say('  ? 원본 못 찾음 — closet-api.js'); process.exit(2); }
+const SNAP_FILE = ['closet-snapshot.js', 'character/closet-snapshot.js'].map(p => path.join(path.dirname(FILE), p)).find(p => fs.existsSync(p));
+if(!SNAP_FILE){ say('  ? 원본 못 찾음 — closet-snapshot.js'); process.exit(2); }
+const SNAP_SRC = fs.readFileSync(SNAP_FILE, 'utf8');
+const loadSnap = (src, doc) => { const c = { window: {}, document: doc, JSON, Object, Array, Number, String, Error, Promise, Set, console: { warn(){}, log(){} } }; vm.createContext(c); vm.runInContext(src, c); return c.window.TwClosetSnapshot; };
+const fakeDoc = () => { const els = {}; return { els, getElementById: (id) => (els[id] = els[id] || { style: {} }) }; };
 const realFailOf = (() => { const c = { window: {}, Math, JSON, Object, Array, Number, String, Error, Promise, Date, isFinite, encodeURIComponent }; vm.createContext(c); vm.runInContext(fs.readFileSync(API_FILE, 'utf8'), c); return c.window.TwClosetApi.failOf; })();
 const APPTXT = (() => { const f = ['app.js', 'parts/app.js', 'app/parts/app.js', 'apps/desktop/app/parts/app.js'].flatMap(p => [path.dirname(FILE), process.cwd(), __dirname].map(d => path.join(d, p))).find(p => fs.existsSync(p)); return f ? fs.readFileSync(f, 'utf8') : ''; })();
 const flush = () => new Promise(r => setImmediate(r));
@@ -93,7 +100,9 @@ function fakeSession(env){
   };
 }
 /* 만든 옷장에 세션을 붙인다 — 받기만 보는 검사도 저장 타이머가 세션에 걸리게(시작을 부르지 않아도) */
-function withSession(env, C){ C.session = fakeSession(env); C.useSession(C.session); return C; }
+function withSession(env, C){ C.session = fakeSession(env); C.useSession(C.session); track(env, C); return C; }
+/* 표시 전용 스냅샷이 읽는 것 — 옷장이 바뀔 때마다 serverSlots() 를 읽어 둔다(app.js 가 onChange 에 closetSnapMod.sync 를 거는 것과 같다) */
+function track(env, C){ if(typeof C.serverSlots !== 'function') return; C.onChange(() => { const s = C.serverSlots(); if(s) (env.snaps = env.snaps || []).push({ ids: s.ids.slice(), defs: clone(s.defs) }); }); }
 function mkEnv(opt){
   const o = opt || {};
   const env = { timers: [], errs: [], toasts: [], renders: 0, replaced: 0, rt: {}, uid: o.uid === null ? null : 'u1', creator: false, caches: 0, uploads: [], ls: new Map(o.ls || []), relinked: [] };
@@ -647,6 +656,95 @@ await sec('── 6. 0.13 첫 실행 올리기', async () => {
   chk(e.srv.legacyItems.length === 25 && e.srv.legacyItems[2].legacyCid === 'cc29', '25줄까지 — 슬롯이 먼저 · 남는 자리는 보관함 최근 순');
 });
 
+/* 스냅샷 + 옷장을 같이 — 계정 칸은 코드마다 따로인 가짜(store.code 를 바꾸면 다른 계정 칸) */
+function mkSnapRig(opt){
+  const o = opt || {};
+  const e = mkEnv({ slots: ['a', 'b'], box: ['x'] });
+  const cells = o.cells || new Map();
+  const store = { code: o.code || 'u1', get: (k) => cells.has(store.code + k) ? cells.get(store.code + k) : null, setQuiet: (k, v) => { cells.set(store.code + k, String(v)); return true; }, remove: (k) => { cells.delete(store.code + k); return true; } };
+  const doc = fakeDoc(); e.doc = doc; e.drawn = [];
+  const S = loadSnap(o.snapSrc || SNAP_SRC, doc);
+  let C = null;
+  const snap = S.createClosetSnapshot({ accountStore: store, decode: async (def) => clone(def), closetState: () => C.state(), serverSlots: () => C.serverSlots(), curSlot: () => 0, slotFilled: (i) => !!e.slots[i],
+    launcherPrevMod: () => ({ setLauncherChar: (d) => e.drawn.push(d) }), CHAR_SLOT_MAX: 5, note: () => {} });
+  const M = loadMod(o.closetSrc || SRC, e);
+  C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave,
+    getMyUserId: () => 'u1', rtOn: () => () => {}, toast: (m) => e.toasts.push(m), notifyError: (c) => e.errs.push(c), renderLauncher: () => {}, creatorOpen: () => false, curSlot: () => 0,
+    storage: { getItem: () => null, setItem(){}, removeItem(){}, key: () => null, length: 0 } }));
+  C.onChange(snap.sync);
+  if(o.seed !== false) cells.set(store.code + S.KEY, S.pack(['a', 'b', null, null, null], { a: { skin: 'SNAP-a' }, b: { skin: 'SNAP-b' } }, 5));
+  return { e, C, snap, S, store, cells };
+}
+/* 스냅샷이 보이는 동안 사용자가 할 수 있는 것을 다 누른다 — 서버에 나간 요청(받기 말고)을 돌려준다 */
+async function pokeWhileSnapshot(r){
+  const { e, C } = r;
+  const out = [];
+  out.push(C.requireReady());
+  out.push((await C.moveToBox(0)).why, (await C.trashSlot(0)).why, (await C.boxToSlot('x')).why, (await C.trashBox(['x'])).why, (await C.restore('t1')).why);
+  out.push(C.flushUnsaved());
+  C.flushSlots();   // 줄에 서서 받기 뒤에 돈다(받기를 쥐고 있어 기다리지 않는다) — 받은 뒤 writes 로 본다
+  await e.runTimers();
+  return { out, writes: e.srv.calls.filter(c => c !== 'load') };
+}
+async function snapScenario(r){
+  const { e, C, snap } = r;
+  let rel; e.srv.loadHold = new Promise(x => { rel = x; });
+  C.startCloset(C.session);
+  const shown = await snap.show();
+  const during = { shown, at0: snap.displayAt(0), slots: e.slots.slice(), out: e.slotSave.lastOut().slice(), drawn: e.drawn.slice(), empty: e.doc.els.lcEmpty && e.doc.els.lcEmpty.style.display };
+  const poked = await pokeWhileSnapshot(r);
+  e.srv.loadHold = null; rel(); for(let n = 0; n < 10; n++) await flush();
+  await e.runTimers();
+  return { during, poked, after: { at0: snap.displayAt(0), slot0: e.slots[0], writes: e.srv.calls.filter(c => c !== 'load'), state: C.state() } };
+}
+
+await sec('── 8. 표시 전용 스냅샷 — 옷장이 넘기는 것', async () => {
+  let e = mkEnv({ slots: ['a', 'b'] }); let C = e.mk();
+  let rel; e.srv.loadHold = new Promise(x => { rel = x; });
+  const p = C.pullCloset(false); await flush();
+  chk(!e.snaps && C.state() === 'loading', '받는 동안(loading)에는 스냅샷에 아무것도 넘기지 않는다');
+  e.srv.loadHold = null; rel(); await p;
+  const last = () => e.snaps[e.snaps.length - 1];
+  chk(e.snaps && JSON.stringify(last().ids) === JSON.stringify(['a', 'b', null, null, null]) && last().defs.a.skin === 'a' && last().defs.b.skin === 'b' && Object.keys(last().defs).length === 2,
+    "'ready' 가 되면 서버와 맞춘 칸 id 와 그 칸의 서버 def 만 넘긴다(보관함 x 는 안 넘김)");
+  e.edit(0, { skin: 'q' }); await e.runTimers();
+  chk(last().defs.a.skin === 'q' && last().defs.a.via === 'srv', '  내 고침을 서버가 받으면 그 칸 def 는 서버에 보낸 def 로 바뀐다');
+  e.edit(2, { skin: 'n' }); await e.runTimers();
+  chk(last().ids[2] === 'new2' && last().defs.new2 && last().defs.new2.skin === 'n', '  새 캐릭터를 서버가 만들면 그 id · def 가 들어간다');
+  await C.moveToBox(0);
+  chk(JSON.stringify(last().ids) === JSON.stringify(['b', 'new2', null, null, null]) && !last().defs.a, '  보관함으로 옮기면 칸이 당겨지고 옮긴 캐릭터는 빠진다');
+  await C.boxToSlot('a');
+  chk(last().ids.includes('a') && last().defs.a && last().defs.a.skin === 'q', '  보관함에서 슬롯으로 올리면 서버가 돌려준 def 가 들어간다');
+  await C.trashSlot(0);
+  chk(!last().ids.includes('b') && !last().defs.b, '  휴지통으로 옮기면 빠진다');
+  const n = e.snaps.length; C.resetCloset(); await flush();
+  chk(e.snaps.length === n, '  계정을 놓으면(reset · idle) 넘기지 않는다 — 빈 칸으로 스냅샷을 덮지 않는다');
+  e = mkEnv({ slots: ['a'] }); C = e.mk(); e.srv.fail.load = apiErr('unavailable'); await C.pullCloset(true);
+  chk(C.state() === 'failed' && !e.snaps, '첫 받기가 실패(failed)하면 넘기지 않는다 — 지난 스냅샷을 그대로 둔다');
+  e = mkEnv({ slots: ['a', 'b'] }); C = e.mk(); e.cur = 1; e.failSkin = 'a'; await C.pullCloset(false);
+  chk(C.state() === 'failed' && !e.snaps, '  칸 그림 하나라도 못 받은 첫 받기(failed)도 넘기지 않는다');
+});
+
+await sec('── 8-2. 표시 전용 스냅샷 — 보이는 동안 서버에 쓰지 않는다 · 서버가 이긴다', async () => {
+  const r = mkSnapRig();
+  const res = await snapScenario(r);
+  chk(res.during.shown === 'shown' && res.during.at0 && res.during.at0.skin === 'SNAP-a' && res.during.drawn.length === 1 && res.during.drawn[0].skin === 'SNAP-a' && res.during.empty === 'none', '서버 답 전에 계정 칸의 스냅샷으로 지금 칸 캐릭터를 미리보기에 그린다(«불러오는 중» 칸은 가림)');
+  chk(res.during.slots.every(x => x === null) && res.during.out.every(x => x === null), '  ★ 스냅샷 캐릭터는 slots[] · 저장 모양(lastOut)에 들어가지 않는다');
+  chk(res.poked.out[0] === false && res.poked.out.slice(1, 6).every(w => w === 'off') && res.poked.out[6] === null, '  만들기 · 편집(requireReady) · 보관함 이동 · 휴지통 · 슬롯 올리기 · 여러 개 휴지통 · 되살리기는 모두 막힌다(off) — ' + res.poked.out.join(','));
+  chk(res.poked.writes.length === 0, '  ★ 그동안 저장 · 끄기 전 올리기 · 타이머까지 돌려도 서버 요청은 받기 하나뿐 — ' + (res.poked.writes.join(',') || '없음'));
+  chk(res.after.state === 'ready' && res.after.slot0 && res.after.slot0.skin === 'a' && res.after.at0 === null, '★ 서버 답이 오면 서버 캐릭터로 바뀌고 스냅샷은 더 안 보인다(서버가 이긴다)');
+  chk(res.after.writes.length === 0, '  ★ 받은 뒤 저장 타이머를 돌려도 아무것도 올리지 않는다 — 스냅샷이 서버로 갈 길이 없다');
+  const after = r.S.unpack(r.cells.get('u1' + r.S.KEY), 5);
+  chk(after && after.defs.a.skin === 'a' && after.defs.b.skin === 'b', '  받은 뒤 계정 칸의 스냅샷도 서버 것으로 바뀐다');
+  const o = mkSnapRig({ code: 'u2', cells: r.cells, seed: false });
+  let rel; o.e.srv.loadHold = new Promise(x => { rel = x; }); o.C.startCloset(o.C.session);
+  chk(await o.snap.show() === 'none' && o.snap.displayAt(0) === null, '★ 다른 계정(u2) 칸에는 u1 의 스냅샷이 보이지 않는다');
+  o.e.srv.loadHold = null; rel();
+  const f = mkSnapRig(); f.e.srv.fail.load = apiErr('unavailable');
+  f.C.startCloset(f.C.session); await f.snap.show(); for(let n = 0; n < 10; n++) await flush();
+  chk(f.C.state() === 'failed' && f.snap.displayAt(0) === null && f.e.drawn[f.e.drawn.length - 1] === null && f.e.doc.els.lcEmpty.style.display === 'flex' && f.e.doc.els.lcPreview.style.display === 'none' && f.e.srv.calls.filter(c => c !== 'load').length === 0, "  옷장을 못 받으면(failed) 스냅샷을 내리고 «못 불러왔어요 · 다시 시도» 로 — 지난 캐릭터로 실패를 가리지 않는다");
+});
+
 await sec('── 7. mutation test', async () => {
   const broke = (from, to) => { const s = SRC.replace(from, to); return s === SRC ? null : s; };
   const run = async (src, fn) => { const e = mkEnv({ slots: ['a', 'b'], box: ['x'] }); const M = loadMod(src, e); e.mk = () => withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave,
@@ -738,6 +836,20 @@ await sec('── 7. mutation test', async () => {
   chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.srv.fail.update = Object.assign(apiErr('request', 'AVATAR_DEF_INVALID'), { items: [{ field: 'f1' }] }); e.edit(0, { skin: 'q' }); e.warns = []; await e.runTimers(); return !e.warns.some(w => w.includes('f1')); }), 'items 를 오류 기록에서 빼면 3절이 빨강이 된다');
   S = broke("setTimeout(() => { saveTimer = null; flushSlots(); }, SAVE_DEBOUNCE_MS)", "setTimeout(() => { saveTimer = null; flushSlots(); }, 0)");
   chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.edit(0, { skin: 'q' }); return e.timers.filter(Boolean)[0].ms !== 3000; }), '묶음 시간을 없애면 3절이 빨강이 된다');
+  S = broke("  if(load !== 'ready') return null;\n  const ids", "  const ids");
+  chk(S && await run(S, async (e) => { const C = e.mk(); e.srv.fail.load = apiErr('unavailable'); await C.pullCloset(true); return !!e.snaps; }), "'ready' 가 아닐 때도 스냅샷에 넘기면(실패 · 비움이 빈 칸으로 덮음) 8절이 빨강이 된다");
+  S = broke("          known[i] = { avatarId: id, version: r.version, sig };\n          srvDefs.set(id, so);\n", "          known[i] = { avatarId: id, version: r.version, sig };\n");
+  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.edit(0, { skin: 'q' }); await e.runTimers(); return e.snaps[e.snaps.length - 1].defs.a.skin !== 'q'; }), '쓰기 뒤 서버가 받은 def 를 안 적으면(옛 모습이 남음) 8절이 빨강이 된다');
+  S = broke("      if(p.id) srvDefs.set(p.id, p.def);", "");
+  chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); const l = e.snaps[e.snaps.length - 1]; return !l.defs.a; }), '받은 칸의 서버 def 를 안 적으면 8절이 빨강이 된다');
+  {
+    const SB = SNAP_SRC.replace("  if(SHOW_STATES.includes(closetState())) return true;", "  return true;");
+    let red = SB === SNAP_SRC ? false : (await snapScenario(mkSnapRig({ snapSrc: SB }))).after.at0 !== null;
+    chk(red, '스냅샷이 옷장 상태를 안 보면(받은 뒤에도 스냅샷을 그림) 8-2절이 빨강이 된다');
+    const seedRig = () => { const r = mkSnapRig(); const show = r.snap.show; r.snap.show = async () => { const v = await show(); r.e.edit(0, r.snap.displayAt(0)); return v; }; return r; };
+    red = (await snapScenario(seedRig())).after.writes.some(w => w.startsWith('create') || w.startsWith('update'));
+    chk(red, '★ 스냅샷을 slots[] 에 넣으면(seed — 이 설계가 하지 않는 것) 옷장이 «못 올린 새 캐릭터» 로 보고 서버에 만든다 — 8-2절이 빨강이 된다');
+  }
 });
 
 say('');

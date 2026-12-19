@@ -201,7 +201,7 @@ TwNetReady.whenNetReady(()=>noticeFeed.start());   // 켤 때 한 번 — 계정
 
 ## `app-boot.js` — 🚀 켜는 순서 한 곳
 
-**책임** — 0.13 의 켜는 순서를 한 줄로 고정한다. ① 계정 없이 돌아도 되는 것(창 · 테마 · 그리기 · 입력 · 원격 설정 · 점검 · 백색소음)은 바로 · 업데이트 · 공지 확인(`update-flow.js runBeforeLogin`)도 바로 시작하고 로그인과 같이 돈다 → ② 계정 확인(`license-gate.js checkInviteGate` → `login-flow.js confirm`) → 서버 계정으로 이 PC 맞추기(`account.js _enterAccount`) → ③ 안 바뀐 계정이면 게이트가 `twNav.go(NAV.ACCOUNT_ENTERED, me)` 로 알리고, 이 모듈이 한 번 — **옛 PC 값 옮기기 → 세션 + 계정 칸 열기 → 업데이트 확인 통과(`updateGate` — 강제 업데이트면 여기서 멈춘다 · 서버 쓰기 0) → 이 PC 등록(`registerDevice` — [취소]면 세션을 끝내고 `toLogin`) → 첫 화면 읽기(FIRST) → realtime(`goOnline`) → 요청 없는 기능(READY) → 첫 화면을 그린 뒤 안 보이는 읽기(LATER · 칸 사이 `LATER_GAP_MS`) · 그 창을 열 때(OPEN · `open(name)`)**. 로그인 필요 · 가입 필요 · 서버 안 됨이면 ③ 은 안 돈다. 로그아웃 차례는 `account.js` 한 곳.
+**책임** — 0.13 의 켜는 순서를 한 줄로 고정한다. ① 계정 없이 돌아도 되는 것(창 · 테마 · 그리기 · 입력 · 원격 설정 · 점검 · 백색소음)은 바로 · 업데이트 · 공지 확인(`update-flow.js runBeforeLogin`)도 바로 시작하고 로그인과 같이 돈다 → ② 계정 확인(`license-gate.js checkInviteGate` → `login-flow.js confirm`) → 서버 계정으로 이 PC 맞추기(`account.js _enterAccount`) → ③ 안 바뀐 계정이면 게이트가 `twNav.go(NAV.ACCOUNT_ENTERED, me)` 로 알리고, 이 모듈이 한 번 — **옛 PC 값 옮기기 → 세션 + 계정 칸 열기 → 계정 칸만 읽어 그리는 것(OPENED · 업데이트 확인을 안 기다림) → 업데이트 확인 통과(`updateGate` — 강제 업데이트면 여기서 멈춘다 · 서버 쓰기 0) → 이 PC 등록(`registerDevice` — [취소]면 세션을 끝내고 `toLogin`) → 첫 화면 읽기(FIRST) → realtime(`goOnline`) → 요청 없는 기능(READY) → 첫 화면을 그린 뒤 안 보이는 읽기(LATER · 칸 사이 `LATER_GAP_MS`) · 그 창을 열 때(OPEN · `open(name)`)**. 로그인 필요 · 가입 필요 · 서버 안 됨이면 ③ 은 안 돈다. 로그아웃 차례는 `account.js` 한 곳.
 
 **«접속 중…»** — 첫 화면 뒤 LATER 읽기(다 시작하고 나간 API 요청이 끝날 때까지 — `api-client.js whenIdle`)가 `CONNECTING_TOAST_MS`(2초) 안에 안 끝나면 `toast.js hold` 로 아래 토스트를 띄우고, 끝나면 내린다. 실패는 각 기능의 오류 번호 길 그대로.
 
@@ -210,6 +210,7 @@ TwNetReady.whenNetReady(()=>noticeFeed.start());   // 켤 때 한 번 — 계정
 **차례 표(`STEPS`) — 이름 · 때(PHASE)가 정본이다**
 | 때 | 이름 |
 |---|---|
+| OPENED — 계정 칸을 연 직후 · 업데이트 확인 전(API 요청 · 서버 쓰기 0 · 강제 업데이트여도 돈다) | closetSnap(옷장 표시 전용 스냅샷 — `character/closet-snapshot.js` · 그림은 Storage GET · `slots` 에 넣지 않음) |
 | FIRST — 등록 뒤 곧바로(카탈로그 locked · 옷장 프리미엄 판정이 등록된 기기를 본다) | userLocal · catalog · closet |
 | READY — 그 뒤 바로(요청 없음 · 구독만) | focusTotal · focusShare · pomodoro · gift · roomInvite · awayPic · desktopBg · licensePremium · adminMode |
 | LATER — 첫 화면 뒤 하나씩 | focusLevel · weeklyChal · mhInit · bugBadge · scheduler · ddays(🔔 배지가 센다) · gacha(못 가진 가챠 파츠 벗기기) · invites · appVersion · firstRun · licenseAutoRegister · catalogGlb(카탈로그 GLB 다 받아 두기 · 맨 끝) |

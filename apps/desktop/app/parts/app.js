@@ -3312,10 +3312,9 @@ const creatorOpenMod = TwCreatorOpen.createCreatorOpen({
   toast: (...a)=>toast(...a),
 });
 const openCreator = creatorOpenMod.openCreator;   // 옛 전역 이름
-const renderLauncher = creatorOpenMod.renderLauncher;   // 옛 전역 이름
+const closetSnapMod = TwClosetSnapshot.createClosetSnapshot({ accountStore: accountStoreMod, decode: (def)=>slotCodecMod._slotFromServerObj(def), closetState: ()=>closetMod.state(), serverSlots: ()=>closetMod.serverSlots(), curSlot: ()=>curSlot, slotFilled: (i)=>!!slots[i], launcherPrevMod: ()=>launcherPrevMod, CHAR_SLOT_MAX: CHAR_SLOT_MAX, note: (m)=>{ if(window.companion && companion.diagNote) companion.diagNote(m); } });   // 🧬 옷장 표시 전용 스냅샷(character/closet-snapshot.js — 맨 위층 · slots 에 넣지 않음)
+const renderLauncher = ()=>{ creatorOpenMod.renderLauncher(); closetSnapMod.paint(); };   // 옛 전역 이름 — 옷장을 처음 받는 동안 빈 칸이면 표시 전용 스냅샷을 그린다
 
-/* (C 구역 떼기 · w3) 이 자리의 본문도 creator/creator-preview.js 로 옮겼다 — 만드는 줄은 첫 자리. */
-/* (C 구역 떼기 · w3) 이 자리의 본문도 creator/creator-flow.js 로 옮겼다 — 만드는 줄은 첫 자리. */
 /* 본문은 creator/creator-save.js 로 옮겼다(C 구역 떼기 · w3). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const creatorSaveMod = TwCreatorSave.createCreatorSave({
@@ -4141,7 +4140,7 @@ const closetMod = TwCloset.createCloset({
   curSlot: ()=>curSlot,
   storage: localStorage,
 });
-closetMod.onChange(()=>{ myInfoMod._miBoxChanged(); launcherCtlMod.renderEmptyState(); });   // 옷장이 바뀌면 [내 정보] 보관함 줄을 다시 그린다 — 내 정보가 옷장보다 먼저 만들어져 여기서 건다
+closetMod.onChange(()=>{ myInfoMod._miBoxChanged(); launcherCtlMod.renderEmptyState(); closetSnapMod.sync(); });   // 옷장이 바뀌면 [내 정보] 보관함 줄 · 표시 전용 스냅샷(내리기 · 적기) — 내 정보가 옷장보다 먼저 만들어져 여기서 건다
 /* 앱을 끄기 전 — main 이 끄기를 붙잡고 물으면 못 올린 캐릭터 고침을 올리고 기다린 뒤 답한다(상한 8초 · 없으면 바로 · shared/leave-flush.js) */
 TwLeaveFlush.addQuitJob(closetMod.flushUnsaved);
 window.addEventListener('beforeunload', ()=>{ closetMod.flushSlots(); });   // 다시 읽기(새로 고침)처럼 끄기를 거치지 않는 내림 — 결과를 기다리지 않는다
@@ -5096,6 +5095,7 @@ const appBoot = TwAppBoot.createAppBoot({
   starts: {
     userLocal: (code, me, session)=>userLocalMod.start(session),
     catalog: (code, me, session)=>catalogSyncMod.start(session),   // 🧩 카탈로그 서버 한 벌 받기 — 로그인 뒤(서버가 이 사람의 locked 를 정한다) · 세션이 끝나면 풀고 비운다
+    closetSnap: (code, me, session)=>{ curSlot = _loadCurSlot(); session.onReset(closetSnapMod.reset); return closetSnapMod.show(); },   // 지금 칸은 userLocal 이 다시 읽는 같은 값(계정 칸)
     closet: (code, me, session)=>closetMod.startCloset(session),
     /* 🏠 마이홈 시작 — 받은 친구 요청 구독 · 우편 구독은 initMyHome 이 세션에 건다. 친구 목록 구독(friendsSub) · 내 접속 표시 구독(presenceSelf)은 시작이 다른 곳(마이홈 · 접속 고정)이라 비우기만 여기서 건다 */
     focusTotal: (code, me, session)=>{ session.onReset(()=>focusTotalMod.setFocusTodaySec(0)); focusTotalMod.startFocusTotal(); },   // 오늘치 메모리는 세션이 끝나면 0 으로
@@ -5105,7 +5105,7 @@ const appBoot = TwAppBoot.createAppBoot({
     roomInvite: (code, me, session)=>{
       roomInviteUi.startReceive(session);
       session.on(TwRtHub.store.on('license', ()=>roomLobbyProvider.reset()));
-      session.onReset(()=>{ TwChatRt.store.reset(); roomLobbyProvider.reset(); if(_pkSession) _pkSession.reset(); });
+      session.onReset(()=>{ TwChatRt.store.reset(); firebaseAPI.chatHistory.dropMemory(); roomLobbyProvider.reset(); if(_pkSession) _pkSession.reset(); });
     },
     awayPic: (code, me)=>awayPicMod.startAwayPic(me),   // 🫧 자리비움 그림 · 크기 — 서버(me.awayImage)가 기준
     desktopBg: (code)=>window.MYHOME_DESKTOP.startBgSync(code),

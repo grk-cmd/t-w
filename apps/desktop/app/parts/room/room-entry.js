@@ -872,7 +872,11 @@ window._onRoomDisbanded = function(){
    연결 끊김 · 정원 초과 · 다른 기기 로그인 같은 «튕김» 은 다시 들어오면 이어져야 해서 안 지운다(chat-history.js). */
 async function doLeaveRoom(opt){
   const _leftRoom = (typeof Presence!=='undefined' && Presence.roomCode) ? Presence.roomCode() : null;
-  if(opt && opt.wipeChat === true && _leftRoom && window.firebaseAPI && firebaseAPI.chatHistory) firebaseAPI.chatHistory.wipeRoom(_leftRoom);
+  const chatHist = window.firebaseAPI && firebaseAPI.chatHistory;
+  if(chatHist){
+    chatHist.dropMemory();   // 공용 투게더룸 메모리 기록 — 튕김이어도 버린다(다시 들어오면 처음 한 번 다시 받는다)
+    if(opt && opt.wipeChat === true && _leftRoom) chatHist.wipeRoom(_leftRoom);
+  }
   _clearHiddenSeats();   // 🙈 방을 나가면 숨김 목록도 비운다
   await Presence.stop();   // 서버에 내 항목 삭제가 반영된 뒤 진행 — 바로 재접속해도 내가 복제되어 보이는 문제 방지
   window._activeChannel = 1;          // ★ 방을 나가면 채널 원복 → 채팅 훅(===2) 자동 비활성

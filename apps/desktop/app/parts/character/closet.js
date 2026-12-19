@@ -10,11 +10,13 @@
      일마다 시작할 때의 gen 을 쥐고, 계정을 놓으면(gen 이 바뀜) 그 일은 아무것도 적지 않고 끝난다. 계정을 놓으면 줄도 새로 시작한다.
      같이 고친 충돌은 409 가 아니다 — 받은 판(known.version)을 실어 보내면 서버가 받는다.
      받기 중 내가 아직 못 올린 고침이 있는 칸은 덮지 않는다(그 칸은 올릴 때 서버가 앞 모습을 휴지통에 남긴다).
+   표시 전용 스냅샷: serverSlots() 가 'ready' 일 때만 서버와 맞춘 칸(known)의 id · 서버 def 를 내놓는다 — closet-snapshot.js 가 onChange 마다 읽어 적는다(다음에 켤 때 런처가 먼저 그린다).
+     이 모듈은 스냅샷을 모른다. 스냅샷은 slots[] 에 들어오지 않고, 이 모듈의 쓰기는 slots[] · lastOut 만 보며 받기 전에는 아무것도 쓰지 않으니 스냅샷이 서버로 갈 길이 없다.
    실패(저장 · 옮기기 · 받기)는 오류 번호로 한 번만 알린다(E-CHAR-16~19 · 남의 경로 그림을 못 옮김 E-CHAR-31) — 이어지는 같은 실패는 다시 안 띄운다.
    deps: closetApi · codec(slot-codec.js) · roomFaceCache{ load, save } · slots · CHAR_SLOT_MAX · slotSave{ applySlotObjs, lastOut, onSaved, pullForward, _relinkSeatsToSlots, slotsReplaced } ·
          getMyUserId · rtOn · toast · notifyError · renderLauncher · creatorOpen · curSlot(읽는 함수) · migrate 에 쓰는 storage(localStorage)
    내놓는 것: startCloset(session) · useSession(session) · pullCloset(notify) · state() · boxItems() · boxCount() · boxFull() · moveToBox(i) · boxToSlot(avatarId) · trashSlot(i) · trashBox(ids) ·
-     trashRows() · restore(trashId) · onChange(fn) · resetCloset() · legacyStep() · unsavedCount() · flushSlots() · flushUnsaved() · waitFlush() · requireReady() · BOX_MAX · deleteWords() · reportFail(r)
+     trashRows() · restore(trashId) · onChange(fn) · resetCloset() · legacyStep() · unsavedCount() · flushSlots() · flushUnsaved() · waitFlush() · requireReady() · BOX_MAX · deleteWords() · reportFail(r) · serverSlots()
    ⚠️ 전역 이름은 TwCloset. 만들 때는 요청 · 구독 · 타이머를 하지 않는다 — 시작은 startCloset 한 번(app-boot — 구독 · 저장 모으기 타이머 · 비우기는 세션이 쥔다).
    검사: checks/sim-closet.js */
 (function(){
@@ -44,6 +46,7 @@ const DELETE_WORDS = Object.freeze({ btn: '휴지통 이동', ask: '휴지통으
 
 let heads = [];                                          // 서버 머리 전부(슬롯 + 보관함)
 const known = new Array(CHAR_SLOT_MAX).fill(null);       // 칸마다 마지막으로 서버와 맞춘 { avatarId, version, sig }
+const srvDefs = new Map();                               // known 칸 캐릭터의 서버 def(받은 것 · 서버가 받은 쓰기) — 표시 전용 스냅샷에만 쓴다
 let load = 'idle';                                       // 'idle' | 'loading' | 'ready' | 'failed'
 const taken = new Set();   // 새 캐릭터를 올리려다 «그 칸에 이미 있다»(AVATAR_SLOT_TAKEN)고 거절당한 칸 — 다음 받기가 서버 캐릭터로 앉힌다
 let unsubRt = null;   // 서버 신호 구독 해제 함수 — 계정이 바뀌면 풀어 구독이 겹치지 않게
@@ -60,6 +63,13 @@ let pullRunning = false, pullAgain = false, againNotify = false;   // 받는 중
 function onChange(fn){ changeFns.push(fn); }
 function changed(){ changeFns.forEach(fn => { try{ fn(); }catch(e){ console.warn('[옷장] 알림 실패', e); } }); }
 
+/* 서버와 맞춘 칸의 id · 서버 def(표시 전용 스냅샷이 적는다) — 'ready' 가 아니면 null(받기 전 · 실패 · 비운 뒤의 빈 칸으로 스냅샷을 덮지 않게) */
+function serverSlots(){
+  if(load !== 'ready') return null;
+  const ids = known.map(k => k ? k.avatarId : null);
+  for(const id of [...srvDefs.keys()]) if(!ids.includes(id)) srvDefs.delete(id);
+  return { ids, defs: Object.fromEntries(srvDefs) };
+}
 const sigOf = (o) => { try{ return JSON.stringify(o); }catch(_){ return null; } };
 const isDirty = (i) => { const o = slotSave.lastOut()[i]; if(!o) return false; const k = known[i]; return !k || k.sig !== sigOf(o); };
 
@@ -120,7 +130,8 @@ async function applyCloset(c, g){
       which.add(p.i);
       objs[p.i] = p.obj || null;
       if(!p.same) skipRelink.add(p.i);                                // 다른 캐릭터가 됐거나 비웠다 — 책상 위 좌석은 다음 실행에 바뀐다
-      known[p.i] = p.id ? { avatarId: p.id, version: p.version, sig: sigOf(p.obj) } : null;   // 받은 모양으로 적는다 — 앉히는 중 onLoaded(가챠 회수 등)가 고친 칸은 «고침» 으로 남아 올라간다
+      known[p.i] = p.id ? { avatarId: p.id, version: p.version, sig: sigOf(p.obj) } : null;
+      if(p.id) srvDefs.set(p.id, p.def);   // 받은 모양으로 적는다 — 앉히는 중 onLoaded(가챠 회수 등)가 고친 칸은 «고침» 으로 남아 올라간다
       taken.delete(p.i);
     }
     const oldSlots = slots.slice();
@@ -268,12 +279,14 @@ async function flushNow(){
           const r = await closetApi.create(i, so);
           if(g !== gen) return failed;
           known[i] = { avatarId: r.avatarId, version: r.version, sig };
+          srvDefs.set(r.avatarId, so);
           heads = heads.filter(h => h.avatarId !== r.avatarId).concat([{ avatarId: r.avatarId, place: 'SLOT', slot: i, version: r.version, thumbUrl: so.thumbUrl || null, faceUrl: so.faceUrl || null, updatedAt: Date.now(), legacyCid: null }]);
         }else{
           const id = k.avatarId;
           const r = await closetApi.update(id, k.version, so);
           if(g !== gen) return failed;
           known[i] = { avatarId: id, version: r.version, sig };
+          srvDefs.set(id, so);
         }
         saveFailShown = false;
       }catch(e){
@@ -406,6 +419,7 @@ function boxToSlot(avatarId){
     const objs = new Array(CHAR_SLOT_MAX).fill(null); objs[at] = obj;
     const head = heads.find(h => h.avatarId === avatarId);
     known[at] = { avatarId, version: head.version, sig: sigOf(obj) };
+    srvDefs.set(avatarId, c.defs[avatarId]);
     await slotSave.applySlotObjs(objs, new Set([at]));
     try{ renderLauncher(); }catch(_){}
     slotSave.slotsReplaced();
@@ -500,7 +514,7 @@ function startCloset(session){
 /* 로그아웃 · 계정 바뀜 — 메모리를 비운다(이 PC 에 남는 캐릭터 저장본은 없다). 구독은 여기서 푼다. */
 function resetCloset(){
   if(saveTimer){ sess.clearTimeout(saveTimer); saveTimer = null; }
-  taken.clear(); heads = []; known.fill(null); load = 'idle'; gen++;
+  taken.clear(); heads = []; known.fill(null); srvDefs.clear(); load = 'idle'; gen++;
   saveFailShown = false; started = false; busy = false;
   laneTail = Promise.resolve(); queuedPull = null; queuedNotify = false; pullRunning = false; pullAgain = false; againNotify = false;   // 옛 계정 일은 gen 이 달라 스스로 끝난다 — 새 계정 일은 그것을 기다리지 않는다
   if(unsubRt){ unsubRt(); unsubRt = null; }
@@ -595,7 +609,7 @@ return {
   boxItems, boxCount, boxFull, BOX_MAX,
   moveToBox, boxToSlot, trashSlot, trashBox, trashRows, restore, reportFail,
   deleteWords: () => DELETE_WORDS,
-  legacyStep, flushSlots, flushUnsaved, waitFlush, unsavedCount, requireReady,
+  legacyStep, flushSlots, flushUnsaved, waitFlush, unsavedCount, requireReady, serverSlots,
   test: { known: () => known.slice(), heads: () => heads.slice(), isDirty },
 };
 }

@@ -251,10 +251,11 @@ function renderCrItems(){
       pager.style.display='none';
     }
   }
-  // 한도 표시: 6개 다 차면 "+ 코드로 추가하기" 비활성화 느낌
+  // 한도 표시: 이 계정 몫(코드로 추가한 것)이 다 차면 "+ 코드로 추가하기" 를 흐리게 — 카탈로그 몫은 세지 않는다(asset-import 와 같다)
   const dac=document.getElementById('deskAddCode'), iac=document.getElementById('itemAddCode');
-  if(dac){ const full=commissionMod().savedDesks().length>=commissionMod().MAX_CUSTOM_ASSETS; dac.style.opacity=full?'0.4':'1'; dac.title=full?'최대 '+commissionMod().MAX_CUSTOM_ASSETS+'개. 카드 X로 지운 뒤 추가하세요':''; }
-  if(iac){ const full=commissionMod().savedItems().length>=commissionMod().MAX_CUSTOM_ITEMS; iac.style.opacity=full?'0.4':'1'; iac.title=full?'최대 '+commissionMod().MAX_CUSTOM_ITEMS+'개. 카드 X로 지운 뒤 추가하세요':''; }
+  const ownN=(arr)=>arr.filter(p=>!p.fromCatalog).length;
+  if(dac){ const full=ownN(commissionMod().savedDesks())>=commissionMod().MAX_CUSTOM_ASSETS; dac.style.opacity=full?'0.4':'1'; dac.title=full?'최대 '+commissionMod().MAX_CUSTOM_ASSETS+'개. 카드 X로 지운 뒤 추가하세요':''; }
+  if(iac){ const full=ownN(commissionMod().savedItems())>=commissionMod().MAX_CUSTOM_ITEMS; iac.style.opacity=full?'0.4':'1'; iac.title=full?'최대 '+commissionMod().MAX_CUSTOM_ITEMS+'개. 카드 X로 지운 뒤 추가하세요':''; }
 }
 /* 진열 순서 바꾸기 — 서버 진열대(DESK_PROP · DESK)에 순서 전체를 먼저 보내고, 서버가 받은 뒤에야 이 PC 순서를 바꾼다(못 쓰면 번호로 알리고 화면은 그대로).
    서버 카탈로그에 있는 것만 보낸다(로컬 전용은 서버가 모르는 물건이다) */

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>광고 문의 · 투게더워킹</title>
+<link rel="icon" href="/icons/tw-mini.png">
+<link rel="canonical" href="https://together-working.com/advertise/">
+<meta name="description" content="투게더워킹 PC 앱 배너 광고 안내. 월간 이용자 약 5,900명. 배너 자리, 이미지 규격, 진행 방법, 문의.">
+<!-- 광고 문의 페이지(together-working.com/advertise) — 홈페이지(apps/web) 빌드가 public/ 을 그대로 복사해 올린다. React 화면 밖의 따로 선 정적 페이지.
+     홈페이지 CSP(firebase.json home 칸)가 style-src · script-src 'self' 라 인라인 style · script 를 쓰지 않는다(CSS 는 advertise.css).
+     내용은 앱 코드에 맞춰 적었다 — 슬라이드 모양 { img, link } · 최대 3장(admin AD_SLOTS) · 4초 순환(launcher/ad-banner.js · settings-panel.js) ·
+     이미지 https 만 · png/jpeg/webp/gif(shared/safe-html.js) · 런처 카드 안에서 가로 꽉 채움 · 세로는 그림 비율대로 ·
+     라이선스 사용자는 설정 창 배너만 자기 그림으로 바꿈(settings-panel.js MY_AD_BANNER_KEY). 위 값이 바뀌면 여기도 고친다.
+     이용자 수 · 그래프는 웹 관리자 지표(MAU 30일 · DAU 12월 평균 · 실행 수 일평균 · 날짜별 숫자)를 손으로 옮긴다 — 기준 달과 함께 1~2달마다 고친다.
+     launcher.png 는 런처 실제 화면 — 배너 자리는 .spot 상자가 덮는다(그때 걸린 배너 글이 보이지 않게). 상자 안 세 장은 CSS 로 4초마다 넘긴다(앱과 같은 간격).
+     advertise.js 는 화면에 들어올 때 숫자 · 그래프를 움직이기만 한다 — 스크립트가 없거나 움직임 줄이기면 처음부터 끝 값이 보인다. -->
+<link rel="stylesheet" href="/advertise/advertise.css">
+</head>
+<body>
+<header><div class="wrap">
+  <span class="brand">Together <span>Working</span> <em>| 광고 문의</em></span>
+</div></header>
+
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <h1>투게더워킹 앱 첫 화면에<br>광고를 게재할 수 있습니다</h1>
+      <p>투게더워킹은 책상 위에 캐릭터를 두고 함께 일하는 PC 앱입니다.</p>
+      <p>앱을 켜면 처음 보이는 메인 화면 맨 아래에 배너 자리가 있습니다. 배너를 누르면 광고 링크가 이용자 컴퓨터의 기본 브라우저(크롬 · 웨일 · 엣지 등)에서 열립니다.</p>
+      <dl class="stats">
+        <div><dt><b>MAU</b> 월간 이용자</dt><dd>약 <span class="num" data-count="5900">5,900</span>명</dd></div>
+        <div><dt><b>DAU</b> 하루 이용자</dt><dd>약 <span class="num" data-count="3400">3,400</span>명</dd></div>
+        <div><dt>하루 앱 실행</dt><dd>약 <span class="num" data-count="4700">4,700</span>회</dd></div>
+      </dl>
+      <p class="stats-note">2026년 12월 기준, 로그인한 이용자 수 (하루 값은 평균)</p>
+      <a class="cta" href="mailto:contact@together-working.com?subject=%5B%EA%B4%91%EA%B3%A0%20%EB%AC%B8%EC%9D%98%5D">광고 문의하기</a>
+      <span class="cta-sub">이미지 파일과 연결할 링크를 함께 보내 주세요.</span>
+    </div>
+    <figure class="shot">
+      <div class="frame">
+        <img src="/advertise/launcher.png" width="632" height="1190" alt="투게더워킹 메인 화면. 맨 아래에 가로로 긴 배너 자리가 있습니다.">
+        <div class="spot" aria-hidden="true">
+          <div class="slide s1">광고 노출 위치<small>840 × 280</small></div>
+          <div class="slide s2">광고 2<small>4초마다 다음 광고로</small></div>
+          <div class="slide s3">광고 3<small>최대 3개까지</small></div>
+        </div>
+      </div>
+      <figcaption>실제 앱 메인 화면</figcaption>
+    </figure>
+  </div>
+
+  <section>
+    <h2>이용 추이</h2>
+    <p class="lead">하루 이용자(DAU), 2026년 11월 15일 ~ 12월 13일</p>
+    <figure class="chart">
+      <svg class="chart-svg" viewBox="0 0 880 260" role="img" aria-label="하루 이용자 수 막대그래프, 2026년 11월 15일부터 12월 13일까지. 대부분 하루 3,200명에서 3,800명 사이."><line x1="48" x2="872" y1="230.0" y2="230.0" stroke="#e3e6ec"/><text x="40" y="234.0" text-anchor="end" font-size="11" fill="#5b6475">0</text><line x1="48" x2="872" y1="175.5" y2="175.5" stroke="#e3e6ec"/><text x="40" y="179.5" text-anchor="end" font-size="11" fill="#5b6475">1,000</text><line x1="48" x2="872" y1="121.0" y2="121.0" stroke="#e3e6ec"/><text x="40" y="125.0" text-anchor="end" font-size="11" fill="#5b6475">2,000</text><line x1="48" x2="872" y1="66.5" y2="66.5" stroke="#e3e6ec"/><text x="40" y="70.5" text-anchor="end" font-size="11" fill="#5b6475">3,000</text><line x1="48" x2="872" y1="12.0" y2="12.0" stroke="#e3e6ec"/><text x="40" y="16.0" text-anchor="end" font-size="11" fill="#5b6475">4,000</text><rect x="52.5" y="31.1" width="19.3" height="198.9" rx="2" fill="#000080"><title>11/15 3,649명</title></rect><text x="62.2" y="250" text-anchor="middle" font-size="11" fill="#5b6475">11/15</text><rect x="81.0" y="30.7" width="19.3" height="199.3" rx="2" fill="#000080"><title>11/16 3,657명</title></rect><rect x="109.4" y="34.2" width="19.3" height="195.8" rx="2" fill="#000080"><title>11/17 3,593명</title></rect><rect x="137.8" y="33.0" width="19.3" height="197.0" rx="2" fill="#000080"><title>11/18 3,614명</title></rect><rect x="166.2" y="35.8" width="19.3" height="194.2" rx="2" fill="#000080"><title>11/19 3,564명</title></rect><text x="175.9" y="250" text-anchor="middle" font-size="11" fill="#5b6475">11/19</text><rect x="194.6" y="36.7" width="19.3" height="193.3" rx="2" fill="#000080"><title>11/20 3,546명</title></rect><rect x="223.0" y="74.0" width="19.3" height="156.0" rx="2" fill="#000080"><title>11/21 2,863명</title></rect><rect x="251.4" y="140.7" width="19.3" height="89.3" rx="2" fill="#000080"><title>11/22 1,639명</title></rect><rect x="279.9" y="68.7" width="19.3" height="161.3" rx="2" fill="#000080"><title>11/23 2,959명</title></rect><text x="289.5" y="250" text-anchor="middle" font-size="11" fill="#5b6475">11/23</text><rect x="308.3" y="55.1" width="19.3" height="174.9" rx="2" fill="#000080"><title>11/24 3,210명</title></rect><rect x="336.7" y="50.8" width="19.3" height="179.2" rx="2" fill="#000080"><title>11/25 3,288명</title></rect><rect x="365.1" y="53.9" width="19.3" height="176.1" rx="2" fill="#000080"><title>11/26 3,231명</title></rect><rect x="393.5" y="53.7" width="19.3" height="176.3" rx="2" fill="#000080"><title>11/27 3,235명</title></rect><text x="403.2" y="250" text-anchor="middle" font-size="11" fill="#5b6475">11/27</text><rect x="421.9" y="56.6" width="19.3" height="173.4" rx="2" fill="#000080"><title>11/28 3,182명</title></rect><rect x="450.3" y="37.8" width="19.3" height="192.2" rx="2" fill="#000080"><title>11/29 3,526명</title></rect><rect x="478.8" y="43.8" width="19.3" height="186.2" rx="2" fill="#000080"><title>11/30 3,417명</title></rect><rect x="507.2" y="37.7" width="19.3" height="192.3" rx="2" fill="#000080"><title>12/1 3,529명</title></rect><text x="516.8" y="250" text-anchor="middle" font-size="11" fill="#5b6475">12/1</text><rect x="535.6" y="42.3" width="19.3" height="187.7" rx="2" fill="#000080"><title>12/2 3,444명</title></rect><rect x="564.0" y="47.2" width="19.3" height="182.8" rx="2" fill="#000080"><title>12/3 3,355명</title></rect><rect x="592.4" y="51.9" width="19.3" height="178.1" rx="2" fill="#000080"><title>12/4 3,268명</title></rect><rect x="620.8" y="52.8" width="19.3" height="177.2" rx="2" fill="#000080"><title>12/5 3,252명</title></rect><text x="630.5" y="250" text-anchor="middle" font-size="11" fill="#5b6475">12/5</text><rect x="649.2" y="48.3" width="19.3" height="181.7" rx="2" fill="#000080"><title>12/6 3,334명</title></rect><rect x="677.6" y="48.4" width="19.3" height="181.6" rx="2" fill="#000080"><title>12/7 3,333명</title></rect><rect x="706.1" y="39.3" width="19.3" height="190.7" rx="2" fill="#000080"><title>12/8 3,499명</title></rect><rect x="734.5" y="43.3" width="19.3" height="186.7" rx="2" fill="#000080"><title>12/9 3,425명</title></rect><text x="744.1" y="250" text-anchor="middle" font-size="11" fill="#5b6475">12/9</text><rect x="762.9" y="37.5" width="19.3" height="192.5" rx="2" fill="#000080"><title>12/10 3,533명</title></rect><rect x="791.3" y="40.5" width="19.3" height="189.5" rx="2" fill="#000080"><title>12/11 3,477명</title></rect><rect x="819.7" y="39.5" width="19.3" height="190.5" rx="2" fill="#000080"><title>12/12 3,495명</title></rect><rect class="last" x="848.1" y="24.1" width="19.3" height="205.9" rx="2" fill="#1084d0"><title>12/13 3,778명</title></rect><text class="last-label" x="857.8" y="17" text-anchor="middle" font-size="12" font-weight="700" fill="#1084d0">3,778명</text><text x="857.8" y="250" text-anchor="middle" font-size="11" fill="#5b6475">12/13</text></svg>
+      <figcaption>11/21 ~ 11/22는 서버 이전 점검으로 이용이 줄었던 날입니다.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>이미지 규격</h2>
+    <p class="lead">앱에서는 가로 약 280px로 축소되어 표시됩니다. 문구는 크고 짧게 넣어 주세요.</p>
+    <div class="cards">
+      <div class="card"><p class="k">크기</p><p class="v">840 × 280px</p><p>가로 : 세로 = 3 : 1</p></div>
+      <div class="card"><p class="k">파일 형식</p><p class="v">PNG, JPG, WebP, GIF</p><p>움직이는 GIF도 그대로 재생됩니다</p></div>
+      <div class="card"><p class="k">파일 용량</p><p class="v">1MB 이하</p><p>용량이 작을수록 빠르게 표시됩니다</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>진행 방법</h2>
+    <p class="lead">보내 주신 파일은 운영팀이 직접 등록합니다.</p>
+    <ol class="steps">
+      <li><b>이메일로 보내기</b><span>배너 이미지 파일을 첨부하고, 배너를 눌렀을 때 열릴 링크를 적어 주세요. 링크 없이 이미지만 게시할 수도 있습니다.</span></li>
+      <li><b>확인</b><span>규격과 내용을 확인한 뒤 회신드립니다. 비율이 3 : 1이 아니면 수정을 요청드릴 수 있습니다.</span></li>
+      <li><b>게시</b><span>등록 즉시 모든 사용자의 메인 화면에 노출됩니다.</span></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>참고 사항</h2>
+    <ul class="notes">
+      <li>배너 자리에는 광고가 최대 3개까지 게시되며, 4초마다 다음 광고로 넘어갑니다.</li>
+      <li>게임 화면에서 연 설정 창 위쪽에도 같은 배너가 표시됩니다. 단, 라이선스 사용자는 설정 창 배너를 개인 이미지로 바꿀 수 있습니다. 메인 화면 배너는 바꿀 수 없습니다.</li>
+      <li>링크는 <code>https://</code>로 시작하는 주소를 권장합니다.</li>
+      <li>외부 이미지 주소는 받지 않습니다. 이미지는 파일로 보내 주세요.</li>
+    </ul>
+  </section>
+
+  <section class="contact">
+    <h2>광고 문의</h2>
+    <p>문의 사항과 광고 파일은 이메일로 보내 주세요.</p>
+    <a class="cta" href="mailto:contact@together-working.com?subject=%5B%EA%B4%91%EA%B3%A0%20%EB%AC%B8%EC%9D%98%5D">contact@together-working.com</a>
+  </section>
+</main>
+
+<footer>© Together Working &nbsp;|&nbsp; <a href="https://help.together-working.com/privacy">개인정보 처리방침</a></footer>
+<script src="/advertise/advertise.js" defer></script>
+</body>
+</html>
