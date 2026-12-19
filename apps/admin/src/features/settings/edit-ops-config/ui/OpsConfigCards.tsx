@@ -243,8 +243,8 @@ export function PersonalSignupMaxCard() {
     <section className="card">
       <h2>{group.fields[0].label}</h2>
       <p className="soft">
-        신규 가입 상한은 하루가 아니라 전체 수예요. 초대 코드 종류와 상관없이 새 가입을 모두 세요. 다 차면 새 가입과
-        개인 초대장 만들기가 막혀요(지금 수는 ✉️ 초대장 화면).
+        신규 가입 상한은 하루가 아니라 전체 수예요. 초대 코드 종류와 상관없이 새 가입을 모두 세요. 다 차면 새
+        가입과 개인 초대장 만들기가 막혀요(지금 수는 ✉️ 초대장 화면).
       </p>
       <IntGroupForm
         title={group.fields[0].label}
