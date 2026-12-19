@@ -46,6 +46,7 @@ allow('purikura-ui.js', '📷 판 모양 고정 표(세로형 · 가로형 · �
 allow('purikura-ui.js', '이 기기 카메라로 찍은 사진(canvas data:)', ['d']);
 allow('chat-ui.js', '다른 파일의 씻은 마크업 도우미 — overhead.js _officeDemojiHtml(씻은 글에서 아는 이모티콘만 그림) · 주사위 SVG(숫자)', ['_officeDemojiHtml(html)', '_diceSvg(parseInt(n,10),26)']);
 allow('chat-ui.js', '채팅 글 — _renderChatText 가 마커를 토큰으로 빼고 남은 글을 TwSafeHtml.linkify(씻기 + 주소 칸)로 만든다(sim-chat-ui 에서 굴려 봄)', ['m.text']);
+allow('bug-board-ui.js', '📎 글쓴이 답글 작은 그림 줄 — bug-images.js thumbsHtml 이 safeUrl(image) 를 지난 주소만 attr 로 넣어 만든다(sim-bug-images 에서 굴려 봄)', ['bugImages.thumbsHtml(a.id, a.images)']);
 allow('overhead.js', '주사위 SVG — 1~6 숫자로 만든 고정 그림', ['_diceSvg(parseInt(n,10), 30)']);
 allow('overhead.js', '회사원 모드 라벨 — _officeLabelHtml 이 이스케이프해 만든 HTML(닉네임 span)', ['text']);
 allow('seat-panel.js', '다른 파일이 만든 좌석 안내 마크업(내 캐릭터 정보)', ['html']);

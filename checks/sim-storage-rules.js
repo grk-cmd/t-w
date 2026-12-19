@@ -10,7 +10,7 @@
      xmas/ 는 누구나 한 객체씩 받고(get) · 목록 · 쓰기 · 지우기는 봇만 · PNG 16KB 까지(0.14 서버 xmas — tw-docs 11-xmas.md 11장).
      사람 폴더(users · away · bookmarks · purikura)는 주인만 쓴다 — Firestore 에뮬레이터에 storageOwners/{코드} = { uid } 를 깔고
      storage 규칙의 firestore.get 이 실제로 풀리는지(주인 통과 · 남 · 로그인 없음 · 문서 없는 코드 거절)를 본다(tw-docs 12-storage-owner.md 4장 표).
-     바로 올리는 그림 이름(mh · dday · clap · mallang)은 이름마다 형식 · 상한(서버 판정과 같다)만 — 넓은 블록의 «2MB 미만 아무 형식» 으로는 주인이 못 쓴다.
+     바로 올리는 그림 이름(mh · dday · clap · mallang · bug)은 이름마다 형식 · 상한(서버 판정과 같다)만 — 넓은 블록의 «2MB 미만 아무 형식» 으로는 주인이 못 쓴다.
      그림 넷은 주인이 새로 만들기만(덮어쓰기 · 지우기는 봇만 — 서버가 저장 때 본 내용이 바뀌지 않게 · t-w-server #358).
      슬롯 GLB(slotglb_*.glb · uploadSlotGlb)만 10MB · model/gltf-binary · 폴더 바로 아래 — 다른 이름의 GLB 는 넓은 블록의 2MB 그대로.
      mutation test: 지우기 항을 뺀 규칙 · 봇 검사를 뺀 규칙 · 봇 마이홈 상한을 뺀 규칙 · 주인 검사를 «로그인만» 으로 바꾼 규칙 · 그림 이름 제외를 뺀 규칙이 각각 다르게 판정되는지 본다.
@@ -88,7 +88,7 @@ const zeroTwelve = [   // 0.12 앱이 올리는 자리
 function mainCases() {
   const own = (p, size, ct) => [`주인 — ${p}`, 'up', p, size, ct, true, USER];
   return [
-    ...['users/u1/dday_del.png', 'users/u1/mh_old.png', 'users/u1/mallang_old.png', 'users/u1/clap_old.png', 'users/u1/del.png', 'users/u1/del2.png', 'users/u1/del3.png', 'users/u1/slotglb_del.glb', 'users/u1/giftimg/del.png', 'catalog/del.glb', 'catalog/read.glb', 'away/u1/del.webp', 'away/u1/del2.webp', 'bookmarks/u1/del.webp', 'bookmarks/u1/del2.webp',
+    ...['users/u1/dday_del.png', 'users/u1/mh_old.png', 'users/u1/mallang_old.png', 'users/u1/clap_old.png', 'users/u1/bug_old.jpg', 'users/u1/del.png', 'users/u1/del2.png', 'users/u1/del3.png', 'users/u1/slotglb_del.glb', 'users/u1/giftimg/del.png', 'catalog/del.glb', 'catalog/read.glb', 'away/u1/del.webp', 'away/u1/del2.webp', 'bookmarks/u1/del.webp', 'bookmarks/u1/del2.webp',
       'purikura/R/u1/del.webp', 'purikura/R/u1/del2.webp', 'assets/del.png', 'assets/read.png', 'xmas/del.png', 'xmas/read.png', 'users/u1/read.png', 'legacy/read.enc'].map(seed),
     // 옛 앱(0.13.x)이 쓰는 자리 — 경로 · 이름 · 형식 그대로(firebase-init.js)
     own('users/u1/slotglb_desk_h2abc.glb', MB, 'model/gltf-binary'),
@@ -106,6 +106,7 @@ function mainCases() {
     own('users/u1/dday_0193a.png', MB, 'image/png'),
     own('users/u1/clap_0193a.webp', 512 * KB, 'image/webp'),
     own('users/u1/mallang_0193a.png', MB, 'image/png'),
+    own('users/u1/bug_0193a.jpg', 2 * MB, 'image/jpeg'),   // 0.15 버그제보 답글 사진
     ['users — 주인도 마이홈 그림 8MB 넘으면 거절', 'up', 'users/u1/mh_big.png', 8 * MB + 1, 'image/png', false, USER],
     // 바로 올리는 그림 넷은 이름마다 서버 판정과 같은 형식 · 상한만 — 넓은 블록의 «2MB 미만 아무 형식» 으로는 못 쓴다(서버가 이 주소를 남에게도 보여 준다)
     ['users — 주인 mh_ 작은 HTML 도 거절', 'up', 'users/u1/mh_s.png', 10, 'text/html', false, USER],
@@ -120,6 +121,12 @@ function mainCases() {
     ['users — 주인 mallang_ WebP 1MB 통과', 'up', 'users/u1/mallang_w.webp', MB, 'image/webp', true, USER],
     ['users — 주인 mallang_ 1MB 넘으면 거절', 'up', 'users/u1/mallang_big.png', MB + 1, 'image/png', false, USER],
     ['users — 주인 mallang_ HTML 거절', 'up', 'users/u1/mallang_h.png', 10, 'text/html', false, USER],
+    ['users — 주인 bug_ 2MB 넘으면 거절', 'up', 'users/u1/bug_big.jpg', 2 * MB + 1, 'image/jpeg', false, USER],
+    ['users — 주인 bug_ PNG 거절(JPG 만 — 앱이 줄여 JPG 로)', 'up', 'users/u1/bug_p.png', 10, 'image/png', false, USER],
+    ['users — 주인 bug_ HTML 거절', 'up', 'users/u1/bug_h.jpg', 10, 'text/html', false, USER],
+    ['users — 주인 bug_ 0바이트 거절', 'up', 'users/u1/bug_z.jpg', 0, 'image/jpeg', false, USER],
+    ['users — 주인이 bug_ 를 덮어쓰기 거절(update)', 'up', 'users/u1/bug_old.jpg', 10, 'image/jpeg', false, USER],
+    ['users — 남의 폴더 bug_ 거절', 'up', 'users/u2/bug_x.jpg', 10, 'image/jpeg', false, USER],
     ['users — 주인도 그 이름은 폴더 아래로 숨기지 못함(dday_x/…)', 'up', 'users/u1/dday_x/a.png', 10, 'text/html', false, USER],
     ['users — 서버 봇은 0.13 앱 몫 그대로(dday_ 2MB 미만)', 'up', 'users/u1/dday_bot2.png', MB + 10, 'image/png', true, BOT],
     // 그림 넷은 주인이 새로 만들기만 — 서버가 주소를 저장할 때 본 내용이 그 뒤에 바뀌지 않게(t-w-server #358). 덮어쓰기 · 지우기는 봇만

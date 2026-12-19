@@ -15,6 +15,7 @@ const FEATURES = Object.freeze({
   friendReqMsg: true,               // 남의 마이홈 [친구 신청] 사유 칸(myhome/friend-req-btn.js) — 서버 POST · GET /v2/me/friend-requests 의 message(t-w-server #364)
   themeCustomSave: true,            // 👑 테마 «내 색» 계정 저장(이 PC 저장은 늘 한다 — shared/theme-ui.js) · 서버 GET · PUT /v2/me/theme-custom
   inviteHostOnly: false,            // 🙋 투게더룸 · 시크릿룸 «방장만 초대»(room/invite-perm.js) — realtime 방 meta.inviteAll · roomInvite 거절 ROOM_INVITE_HOST_ONLY(서버 작업 요청 이슈)
+  bugImages: false,                 // 🐞 버그제보 사진 첨부(support/bug-images.js) — 운영자 «사진 요청» · 글쓴이 답글 사진 최대 4장(서버 작업 요청 #1382)
 });
 
 function on(name){

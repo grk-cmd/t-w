@@ -3,7 +3,7 @@
      Storage 규칙이 «경로의 폴더가 이 로그인의 것인가» 를 본다(tw-docs design/12-storage-owner.md). 서버는 받은 주소가 내 폴더 · 그 쓰임 이름인지만 본다.
      규칙은 계정이 바뀐 것을 못 막는다 — 경로의 폴더도 지금 계정 것이라, 앞 계정 화면에서 고른 그림이 새 계정 폴더로 간다. 그래서 읽은 계정(expectOwner)을 올리기 직전에 견준다.
    [이름] users/{내 Storage 폴더}/{머리}_{무작위 id}.{확장자} — 폴더는 서버가 GET /v2/me 로 준 storageFolder(주소에 사용자 코드가 드러나지 않게).
-     머리는 서버 검사와 같다(mh · dday · clap · mallang). 올릴 때마다 새 이름(1년 캐시라 덮으면 옛 그림이 보인다).
+     머리는 서버 검사와 같다(mh · dday · clap · mallang · bug). 올릴 때마다 새 이름(1년 캐시라 덮으면 옛 그림이 보인다).
    [내보냄] window.TwOwnImage
      KINDS — 쓰임 → 이름 머리
      pathOf(kind, folder, id, type) → 경로 | null(모르는 쓰임 · 형식 · 빈 폴더)
@@ -18,7 +18,7 @@
 (function(){
 'use strict';
 
-const KINDS = Object.freeze({ myhome: 'mh', dday: 'dday', clap: 'clap', mallang: 'mallang' });
+const KINDS = Object.freeze({ myhome: 'mh', dday: 'dday', clap: 'clap', mallang: 'mallang', bug: 'bug' });   // bug — 버그제보 답글 사진(support/bug-images.js · Storage 규칙 bug_ JPG 2MB)
 const EXT = Object.freeze({ 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' });
 const SAFE = /^[A-Za-z0-9_-]{1,64}$/;
 // Storage SDK 는 올리기를 10분 · 주소 받기를 2분까지 다시 해서, 망이 끊기면 «올리는 중» 이 안 풀린다 — 0.13 서버 올리기(WRITE_TIMEOUT_MS)와 같은 10초로 끊는다

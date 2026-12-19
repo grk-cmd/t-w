@@ -850,6 +850,7 @@ PRELOAD.push('creator-canvas.js');
 /* creator-face.js — 🙂 생성기 얼굴 · 피부 캔버스 · 몸 만들기. app.js 가 원래 자리에서 createCreatorFace 로 만든다. */
 PRELOAD.push('creator-face.js');
 /* bug-board-ui.js — 🐞 버그제보 게시판 화면. app.js 가 만든다(🚩 신고 다음 — bugBoardUi). */
+PRELOAD.push('bug-images.js');   // 📎 버그제보 답글 사진(window.TwBugImages) — app.js 가 bugBoardUi 에 넘긴다
 PRELOAD.push('bug-board-ui.js');
 /* noise.js — 🌙 백색소음. app.js 가 INIT 뒤에서 createNoise 로 만든다(M23). */
 PRELOAD.push('noise.js');

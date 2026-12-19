@@ -34,6 +34,7 @@ const GUIDE_TEXT = Object.freeze({
   BUG_NOTICE_ADMIN_ONLY: '공지는 관리자만 쓸 수 있어요',
   BUG_PRIVATE: '🔒 비공개 제보예요',
   BUG_PRIVATE_ANSWER_ONLY: '비공개 글이라 답변도 비공개로만 달 수 있어요',
+  BUG_IMAGES_NOT_ASKED: '사진은 운영자가 요청한 뒤 첫 답글에만 붙일 수 있어요',
 });
 const ANSWER_CONFLICT_TEXT = '다른 관리자가 먼저 답했어요. 새 답변을 확인해 주세요';
 const CONFIG_CONFLICT_TEXT = '다른 곳에서 바꾼 내용을 받아왔어요';
@@ -94,6 +95,45 @@ function draftDirty(d, loaded){
   return ['cat', 'title', 'body', 'vis'].some(k => String(d[k] || '') !== String(loaded[k] || ''));
 }
 
+/* 📎 답글 사진 — 운영자가 답변에 «사진 요청» 을 달면 글쓴이의 다음 답글 하나에 사진을 붙인다(붙여도 되는지는 서버가 canAttachImages 로 정한다).
+   원본(5MB 까지)을 긴 변 1600px JPG 로 줄여 올린다. 올린 파일 상한 2MB 는 Storage 규칙(bug_ · jpg) · 서버와 같은 값 — 하나만 바꾸지 않는다.
+   사진은 글쓴이 · 운영자만 본다(공개 글이어도 — 주소는 서버가 그 둘에게만 준다). */
+const BUG_IMG_MAX = 4;
+const BUG_IMG_SRC_MAX = 5 * 1024 * 1024;
+const BUG_IMG_OUT_MAX = 2 * 1024 * 1024;
+const BUG_IMG_SIDE = 1600;
+const BUG_IMG_QUALITY = Object.freeze([0.85, 0.7, 0.55]);   // 줄인 JPG 가 상한을 넘으면 차례로 낮춰 다시
+const BUG_IMG_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/webp']);
+const BUG_IMG_TEXT = Object.freeze({
+  asked: '📎 운영자가 사진을 요청했어요',
+  askedMine: '📎 운영자가 사진을 요청했어요 · 아래 답글에 사진을 ' + BUG_IMG_MAX + '장까지 붙일 수 있어요',
+  askBox: '📎 사진 첨부 요청 · 글쓴이가 다음 답글에 사진을 ' + BUG_IMG_MAX + '장까지 붙일 수 있어요',
+  pickHead: '📎 사진 첨부',
+  pickNote: BUG_IMG_MAX + '장까지 · JPG · PNG · WEBP · 한 장 5MB까지 · 글쓴이와 운영자만 봐요',
+  wait: '사진을 줄이는 중이에요. 잠시 뒤에 눌러 주세요',
+  hidden: (n) => '🔒 사진 ' + n + '장 · 글쓴이와 운영자만 볼 수 있어요',
+  expired: '사진은 보관 기간이 지나 지웠어요',
+  format: 'JPG · PNG · WEBP 사진만 붙일 수 있어요',
+  big: '사진 한 장은 5MB까지예요',
+  full: '사진은 ' + BUG_IMG_MAX + '장까지 붙일 수 있어요',
+  unreadable: '사진을 읽지 못했어요. 다른 사진을 골라 주세요',
+  uploading: (i, n) => '사진 올리는 중 ' + i + ' / ' + n,
+});
+/* 긴 변을 side 에 맞춘 크기 — 작으면 그대로(키우지 않는다). 모양이 틀리면 null */
+function fitSize(w, h, side){
+  if(!(w > 0) || !(h > 0) || !isFinite(w) || !isFinite(h) || !(side > 0)) return null;
+  const k = Math.min(1, side / Math.max(w, h));
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+}
+/* 고른 파일 하나를 받아도 되나 — have = 이미 붙인 수. 되면 null · 아니면 BUG_IMG_TEXT 의 문구 */
+function checkPick(file, have){
+  if(!(have < BUG_IMG_MAX)) return BUG_IMG_TEXT.full;
+  if(!file || BUG_IMG_TYPES.indexOf(file.type) < 0) return BUG_IMG_TEXT.format;
+  if(!(file.size > 0)) return BUG_IMG_TEXT.unreadable;
+  if(file.size > BUG_IMG_SRC_MAX) return BUG_IMG_TEXT.big;
+  return null;
+}
+
 /* 🔎 비슷한 제보 — 새 제보를 올리기 전 «이미 제보되어 있어요» 창에 띄울 글을 고른다(순수 계산).
    제목을 낱말로 나눠 조사 · 흔한 말(오류 · 안 돼요 …)을 떼고, 두 글자씩 끊은 조각이 얼마나 겹치는지(0~1)로 본다 —
    «레벨이 안 올라가요» · «레벨이 안올라요» 처럼 띄어쓰기 · 말끝이 달라도 잡히게. 공지는 비교하지 않는다. */
@@ -129,7 +169,8 @@ function similarPosts(title, items, max){
 const out = { BUG_PAGE, BUG_ANON, BUG_TITLE_MAX, BUG_BODY_MAX, BUG_ENV_MAX, BUG_ANS_MAX, BUG_CATS, BUG_STATUS, BUG_AUTHOR_STATUS, KAKAO_RE,
   BUG_VIS_NOTE, BUG_VIS_LOCKED, GUIDE_TEXT, ANSWER_CONFLICT_TEXT, CONFIG_CONFLICT_TEXT, KAKAO_LINK_RULE, checkPost, canChangeVis,
   BUG_DRAFT_KEY, BUG_DRAFT_MAX, draftIsEmpty, draftsRead, draftsWrite, draftsSave, draftsRemove, draftDirty,
-  BUG_SIMILAR_MAX, BUG_SIMILAR_MIN, BUG_SIMILAR_FETCH, titleWords, titleSimilarity, similarPosts };
+  BUG_SIMILAR_MAX, BUG_SIMILAR_MIN, BUG_SIMILAR_FETCH, titleWords, titleSimilarity, similarPosts,
+  BUG_IMG_MAX, BUG_IMG_SRC_MAX, BUG_IMG_OUT_MAX, BUG_IMG_SIDE, BUG_IMG_QUALITY, BUG_IMG_TYPES, BUG_IMG_TEXT, fitSize, checkPick };
 if(typeof window !== 'undefined') window.TwBugBoard = out;
 if(typeof module !== 'undefined' && module.exports) module.exports = out;
 })();
