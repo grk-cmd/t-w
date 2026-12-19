@@ -127,11 +127,15 @@ async function judge(S){
     const p4b = ui.ask('PLAY-4821', PW.viewOf({ code: 'pwWrong', left: 0, lock: 'user', until: at }));
     win.key('Escape');
     chk(await within(p4b) === null && !el('roomPwOverlay').classList.contains('on'), '★ 막힘(칸이 꺼져 초점 없음)에서도 Esc → null · 창 닫힘');
-    const p5 = ui.ask('A', PW.viewOf({ code: 'pwRequired' }));
-    const p6 = ui.ask('B', PW.viewOf({ code: 'pwRequired' }));
+    const oA = {}, oB = {};
+    const p5 = ui.ask('A', PW.viewOf({ code: 'pwRequired' }), oA);
+    const p6 = ui.ask('B', PW.viewOf({ code: 'pwRequired' }), oB);
     chk(await within(p5) === null && el('roomPwCode').textContent === 'B', '앞 질문이 남은 채 다시 물으면 앞 것은 취소로 끝낸다(겹쳐 기다리지 않음)');
-    ui.close();
-    chk(await within(p6) === null && !el('roomPwOverlay').classList.contains('on'), 'close → 기다리던 질문은 null · 창을 닫는다');
+    ui.close(oA);
+    let s6 = false; p6.then(() => { s6 = true; }); await tick();
+    chk(!s6 && el('roomPwOverlay').classList.contains('on') && el('roomPwCode').textContent === 'B', '★ 창을 빼앗긴 입장(A)이 close 해도 지금 창(B)은 그대로');
+    ui.close(oB);
+    chk(await within(p6) === null && !el('roomPwOverlay').classList.contains('on'), 'close(지금 주인) → 기다리던 질문은 null · 창을 닫는다');
   }
 }
 
@@ -149,8 +153,9 @@ async function judge(S){
     ['UI', "  clearPins();\n  if(r) r(v);", "  if(r) r(v);", '보낸 뒤 칸에 숫자가 남음'],
     ['UI', "  if(pending) finish(null);   // 앞 질문이", "  // 앞 질문이", '겹친 질문을 안 끝냄'],
     ['UI', "        if(d && list[i + 1]) list[i + 1].focus();", "", '다음 칸으로 안 넘어감'],
+    ['UI', "  if(who !== owner) return;", "", '주인을 안 보고 닫음(겹친 입장이 남의 창을 닫음)'],
     ['UI', "  window.addEventListener('keydown', (e) => {", "  ((e) => {", 'Esc 를 창에서 안 받음(막힘에서 Esc 가 안 먹음)'],
-    ['UI', "    e.preventDefault(); e.stopPropagation();\n    close();", "    close();", 'Esc 를 막지 않음(아래 창도 같이 닫힘)'],
+    ['UI', "    e.preventDefault(); e.stopPropagation();\n    closeNow();", "    closeNow();", 'Esc 를 막지 않음(아래 창도 같이 닫힘)'],
     ['UI', "    if(e.key !== 'Escape' || !$('roomPwOverlay').classList.contains('on')) return;", "    if(e.key !== 'Escape') return;", '닫힌 창이 Esc 를 가로챔'],
   ];
   const caught = [];

@@ -204,7 +204,7 @@ const LM_OFF = lmOf(LM_SRC), LM_ON = lmOf(LM_SRC.replace('const ENABLED = false;
 const RPW = (() => { const src = ["room-pw.js","parts/room/room-pw.js","app/parts/room/room-pw.js"].map(read).find(Boolean); const w = {}; new Function('window', src)(w); return w.TwRoomPw; })();
 async function flow(src, o){
   const any = anything();
-  const log = { starts: [], toasts: [], stops: 0, peeks: [], errs: [], asks: [], closes: 0 };
+  const log = { starts: [], toasts: [], stops: 0, peeks: [], errs: [], asks: [], closes: 0, askTok: [], closeTok: [] };
   const deps = {};
   FN_DEPS.forEach(n => { deps[n] = () => any; });
   VAL_DEPS.forEach(n => { deps[n] = any; });
@@ -212,7 +212,7 @@ async function flow(src, o){
   let active = false;
   const results = (o.results || []).slice();
   deps.Presence = new Proxy({
-    start: async (code, def, cb, opts) => { log.starts.push({ code, create: opts && opts.provider && opts.provider.create, pw: opts && opts.provider && opts.provider.pw }); const r = results.shift() || { ok: true, others: 1, meta: { channel: 'workingroom' } }; active = !!r.ok; return r; },
+    start: async (code, def, cb, opts) => { if(o.throwAt === log.starts.length) throw new Error('start'); log.starts.push({ code, create: opts && opts.provider && opts.provider.create, pw: opts && opts.provider && opts.provider.pw }); const r = results.shift() || { ok: true, others: 1, meta: { channel: 'workingroom' } }; active = !!r.ok; return r; },
     stop: async () => { log.stops++; active = false; },
     active: () => active, roomCode: () => null,
     serverProvider: () => (o.srvNow === undefined ? any : { serverNow: () => o.srvNow }),
@@ -223,7 +223,7 @@ async function flow(src, o){
   deps.toast = (m) => { log.toasts.push(m); };
   const answers = (o.pwAnswers || []).slice();
   deps.roomPw = RPW;
-  deps.roomPwUi = { ask: async (code, view) => { log.asks.push(view.kind + (view.lock ? ':' + view.lock : '')); return answers.length ? answers.shift() : null; }, close: () => { log.closes++; } };
+  deps.roomPwUi = { ask: async (code, view, tok) => { log.asks.push(view.kind + (view.lock ? ':' + view.lock : '')); log.askTok.push(tok); return answers.length ? answers.shift() : null; }, close: (tok) => { log.closes++; log.closeTok.push(tok); } };
   deps.slots = [{ skin: 1 }]; deps.curSlot = () => 0;
   deps.roomSettings = RS;
   deps.listen = o.listen || LM_OFF;
@@ -301,6 +301,12 @@ const flowRows = async (src) => {
     t(f.log.starts.length === 1 && f.log.errs.length === 0 && f.log.toasts.length === 0 && f.log.closes >= 1, '  취소하면 다시 들어가지 않는다(오류 번호 없음)');
     f = await flow(src, { results: [{ ok: false, code: 'pwRequired' }, { ok: false, code: 'full' }], pwAnswers: ['0427'], run: (m) => m.startRoom('PLAY-AB12') });
     t(f.log.starts.length === 2 && f.log.closes >= 1 && /가득 찼어요/.test(f.log.toasts.join()), '  맞았는데 꽉 찼으면 창을 닫고 «가득 찼어요» 안내');
+    const g = await flow(src, { results: [{ ok: false, code: 'pwRequired' }, { ok: false, code: 'pwRequired' }], pwAnswers: [null, null], run: async (m) => { await m.startRoom('PLAY-AB12'); await m.startRoom('PLAY-CD34'); } });
+    const [ta, tb] = g.log.askTok;
+    t(ta && tb && ta !== tb && g.log.closeTok.length === 2 && g.log.closeTok[0] === ta && g.log.closeTok[1] === tb, '  ★ 입장마다 창 주인 표가 따로 · 닫을 땐 자기 표로(겹친 입장이 남의 창을 닫지 않게)');
+    let threw = false;
+    const h = await flow(src, { results: [{ ok: false, code: 'pwRequired' }], pwAnswers: ['0427'], throwAt: 1, run: (m) => m.startRoom('PLAY-AB12').catch(() => { threw = true; }) });
+    t(threw && h.log.closeTok.length === 1 && h.log.closeTok[0] === h.log.askTok[0], '  다시 입장이 던져도 창을 닫는다(칸이 꺼진 채 남지 않게)');
   }catch(e){ t(false, '흐름이 던짐 — ' + String(e && e.message || e).slice(0, 120)); }
   return r;
 };
@@ -341,8 +347,12 @@ globalThis.__rsCheck = (async () => {
   chk(brokePw.some(([ok]) => !ok), 'mutation test: 🔒 넣은 비밀번호를 다시 입장에 안 실으면 입장 흐름이 빨강');
   const brokePw2 = await flowRows(MOD.replace("    if(!pwView) break;", "    break;"));
   chk(brokePw2.some(([ok]) => !ok), 'mutation test: 🔒 비밀번호 거절을 창 없이 실패로 끝내면 입장 흐름이 빨강');
-  const brokePw3 = await flowRows(MOD.replace("  roomPwUi.close();   // 들어갔거나", "  // 들어갔거나"));
+  const brokePw3 = await flowRows(MOD.replace("  }finally{ roomPwUi.close(pwTurn); }", "  }finally{}"));
   chk(brokePw3.some(([ok]) => !ok), 'mutation test: 🔒 들어간 뒤 창을 안 닫으면 입장 흐름이 빨강');
+  const brokePw4 = await flowRows(MOD.replace("  }finally{ roomPwUi.close(pwTurn); }", "  }finally{ roomPwUi.close(); }"));
+  chk(brokePw4.some(([ok]) => !ok), 'mutation test: 🔒 주인 표 없이 창을 닫으면(남의 창도 닫힘) 입장 흐름이 빨강');
+  const brokePw5 = await flowRows(MOD.replace("  const pwTurn = {};", "  const pwTurn = window;"));
+  chk(brokePw5.some(([ok]) => !ok), 'mutation test: 🔒 입장마다 표를 새로 안 만들면 입장 흐름이 빨강');
   const broke2 = await flowRows(MOD.replace("srOpen = _secretOpenFields(true);", "srOpen = undefined;"));
   chk(broke2.some(([ok]) => !ok), 'mutation test: 시크릿룸 «주인이 연다» 를 빼면 입장 흐름이 빨강');
   const broke3 = await flowRows(MOD.replace("  const s = await mySecretRoom();\n  return (s && s.code === code) ? s : null;", "  let s = null;\n  try{ s = await mySecretRoom(); }catch(_){ s = null; }\n  return (s && s.code === code) ? s : null;"));

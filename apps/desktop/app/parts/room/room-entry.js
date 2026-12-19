@@ -601,16 +601,19 @@ async function startRoom(code, movedNotice){
   _clearHiddenSeats();   // 🙈 숨김은 그 방에 있는 동안만
   const t = setTimeout(()=>{ if(!roomRt.isReady()) toast('📡 서버에 연결하는 중…'); }, ROOM_CONNECTING_TOAST_MS);
   let r, pw = null;
-  /* 🔒 잠긴 방 — 서버가 비밀번호를 물으면(pwRequired · pwWrong) 창에서 받아 다시 들어간다. 창은 입장이 끝날 때까지 떠 있다(틀리면 칸만 비운다) */
-  for(;;){
-    try{ r = await Presence.start(code, myDef, presenceChanged, { provider: makeRoomProvider(create, pw) }); }
-    finally{ clearTimeout(t); }
-    const pwView = roomPw.viewOf(r);
-    if(!pwView) break;
-    pw = await roomPwUi.ask(code, pwView);
-    if(pw === null){ roomPwUi.close(); _clearPendingCreate(); refreshInviteUI(); return; }   // 취소 · 막힘에서 닫기
-  }
-  roomPwUi.close();   // 들어갔거나 다른 까닭으로 막혔다(정원 등 — 아래 안내)
+  /* 🔒 잠긴 방 — 서버가 비밀번호를 물으면(pwRequired · pwWrong) 창에서 받아 다시 들어간다. 창은 입장이 끝날 때까지 떠 있다(틀리면 칸만 비운다).
+     pwTurn 은 이 입장이 띄운 창의 주인 표 — 초대 수락 · 놀러 가기가 겹쳐 창을 가져가면 이 입장은 그 창을 닫지 않는다 */
+  const pwTurn = {};
+  try{
+    for(;;){
+      try{ r = await Presence.start(code, myDef, presenceChanged, { provider: makeRoomProvider(create, pw) }); }
+      finally{ clearTimeout(t); }
+      const pwView = roomPw.viewOf(r);
+      if(!pwView) break;
+      pw = await roomPwUi.ask(code, pwView, pwTurn);
+      if(pw === null){ _clearPendingCreate(); refreshInviteUI(); return; }   // 취소 · 막힘에서 닫기 · 겹친 입장이 창을 가져감
+    }
+  }finally{ roomPwUi.close(pwTurn); }   // 들어갔거나 · 다른 까닭으로 막혔거나(정원 등 — 아래 안내) · 던졌거나 — 내 창일 때만 닫힌다
   if(!(r && r.ok)){
     const why = _roomJoinMessage(r && r.code, isSecret);
     if(why) toast(why); else TwErrorCodes.notify('E-ROOM-08', r && r.code);
