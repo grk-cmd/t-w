@@ -2885,6 +2885,32 @@ function _setupMainOnce() {
   function bgmPanelMode(m){ return m === 'playlist' || m === 'listen' || m === 'xmas'; }
   // 주입 스크립트의 TWPL 신호를 renderer 로 넘길 채널 — 받는 쪽이 한 곳이게 모드마다 나눈다. 마이홈은 신호를 안 쓴다.
   function bgmSignalChannel(m){ return m === 'playlist' ? 'companion:bgmTrackEnd' : m === 'listen' ? 'companion:listenSignal' : null; }
+  /* 유튜브 오류 화면 진단 — 페이지가 넘기기 직전에 보내는 한 줄(bgmForcePlay). 렌더러로 넘기지 않고 진단 기록에만 적는다.
+     ⚠️ 렌더러는 모르는 신호를 «곡이 끝났다» 로 읽어 곡을 한 번 더 넘긴다 — bgmRelaySignal 에서 반드시 여기서 끝낸다.
+     ⚠️ 문구는 페이지가 준 값이다 — 길이 · 줄바꿈을 자르고, 숫자 칸은 숫자로만 읽는다. */
+  const BGM_ERRINFO = 'TWPL:errinfo:';
+  function bgmErrInfoLine(msg, url, mode){
+    const p = String(msg).slice(BGM_ERRINFO.length).split('|');
+    const num = (x) => (/^\d+$/.test(String(x)) ? String(Number(x)) : '?');
+    const text = p.slice(3).join('|').replace(/\s+/g, ' ').trim().slice(0, 200);
+    let vid = '';
+    try{ vid = new URL(String(url)).searchParams.get('v') || ''; }catch(_){}
+    if(!/^[\w-]{1,20}$/.test(vid)) vid = '';
+    return '[BGM] 유튜브 오류 화면 → 다음 곡 · 모드=' + mode + ' · 영상=' + (vid || '(모름)') + ' · 위치 ' + num(p[0]) + '/' + num(p[1]) + '초'
+      + ' · 광고=' + (p[2] === '1' ? '예' : '아니오') + ' · 문구=«' + (text || '(없음)') + '»';
+  }
+  function bgmRelaySignal(ch, msg){
+    if(msg.indexOf(BGM_ERRINFO) === 0){
+      let url = '';
+      try{ url = bgmView.webContents.getURL(); }catch(_){}
+      _diagLog(bgmErrInfoLine(msg, url, bgmMode));
+      return;
+    }
+    try{
+      if(mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed())
+        mainWindow.webContents.send(ch, msg.slice(5));
+    }catch(_){}
+  }
   /* 🔊 음량 0~1 — 플레이리스트 슬라이더가 정한다.
      ⚠️ 감시 루프(bgmForcePlay)가 매 tick마다 v.volume 을 강제로 되돌리기 때문에, 여기서 한 번
        set 하는 것만으로는 1초 안에 지워진다. 그래서 페이지 전역 __bgmVol 을 두고 루프가 그 값을
@@ -3319,7 +3345,12 @@ function _setupMainOnce() {
          ⚠️ 광고 중에는 손대지 않는다(위 마이홈5-1 — 광고 video 에 loop 이 걸리면 같은 광고가 무한 재생된다). */
       '  } else if(!isAd && v.loop !== WANT_LOOP){ try{ v.loop = WANT_LOOP; }catch(_){} }'+
       // 재생할 수 없는 영상(비공개·삭제·지역차단·임베드 금지) — 다음 곡으로 넘기라고 알린다
-      '  if(PL && document.querySelector(".ytp-error")) twplSay("err");'+
+      /* 넘기기 전에 유튜브가 띄운 오류 문구 · 재생 위치를 한 번 보낸다(main 이 진단 기록에 적는다 — bgmRelaySignal).
+         영영 못 트는 영상과 재생 도중 잠깐 뜬 오류를 지금은 가르지 못해서, 가를 근거를 모은다. */
+      '  if(PL && !sent){ var er=document.querySelector(".ytp-error"); if(er){'+
+      '    try{ console.log("TWPL:errinfo:" + Math.floor(v.currentTime||0) + "|" + (isFinite(v.duration) ? Math.floor(v.duration) : -1)'+
+      '      + "|" + (isAd?1:0) + "|" + String(er.textContent||"").replace(/\\s+/g," ").slice(0,200)); }catch(_){}'+
+      '    twplSay("err"); } }'+
       // ★ 자동재생 다음 영상 꺼두기 — YouTube 계정 설정과 무관하게 클라이언트 사이드로 확실히 OFF.
       '  var autoplayBtn = document.querySelector(".ytp-autonav-toggle-button[aria-checked=true]");'+
       '  if(autoplayBtn) try{ autoplayBtn.click(); }catch(_){}'+
@@ -3547,10 +3578,7 @@ function _setupMainOnce() {
                 : (ev && typeof ev.message === 'string' ? ev.message : '');
       if(msg.indexOf('TWPL:') !== 0) return;
       _twplHeard = true;   // 🐕 신호가 오고 있다 — 아래 재주입 타이머의 근거
-      try{
-        if(mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed())
-          mainWindow.webContents.send(ch, msg.slice(5));
-      }catch(_){}
+      bgmRelaySignal(ch, msg);
     });
     bgmWin.on('resize', bgmLayoutView);
     bgmWin.on('move', bgmLayoutView);   // ★ 마이홈 따라 위치가 바뀔 때도 뷰 크기 재계산 (누락돼 있어 창이 계속 커 보이던 버그)
