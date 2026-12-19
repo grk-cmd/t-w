@@ -68,16 +68,15 @@ const PW_TEXT = Object.freeze({
 
 function banned(){ return bannedWords.cleanBannedList(rcStore().bannedWords()); }
 
-/* 칸 하나(방 창 · F1 탭) — id 머리 p 로 칸을 찾는다. 그 화면이 html 에 없으면 null(검사의 가짜 DOM 이 한 곳만 만들 때). */
+/* 칸 하나(방 창 · F1 탭) — id 머리 p 로 칸을 찾는다. 두 칸은 html 에 늘 있다(없으면 el() 이 던져 smoke · sim 에서 드러난다). */
 function makeView(p){
-  if(!$(p + 'Box')) return null;
   const v = { p, el: (k) => $(p + k), pins: null };
   v.pins = pwPins.attach(Array.from(document.querySelectorAll('#' + p + 'PwPins .room-pw-pin')), {
     onChange: (val) => { if(roomPw.isPw(val)) savePw(v, val); },
   });
   return v;
 }
-const views = VIEWS.map(makeView).filter(Boolean);
+const views = VIEWS.map(makeView);
 
 let saving = Promise.resolve();   // 저장은 한 줄로 — 빨리 두 번 바꾸면 차례대로(앞 답을 받고 다음을 보낸다)
 

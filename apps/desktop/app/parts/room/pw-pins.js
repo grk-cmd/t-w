@@ -2,7 +2,7 @@
    입장 비밀번호 창(room-pw-ui.js) · 방 만들기 창(room-create-ui.js) · 방 설정(room-info-ui.js)이 같은 칸 규칙을 쓴다 — 칸마다 다시 쓰지 않는다.
    ★ 밖에서 부르는 이름: attach(list, { onChange, onEnter }) → { value(), clear(), focus(), setDisabled(on) }
      onChange(값) — 칸이 바뀔 때마다(넷 다 찼는지는 부르는 쪽이 roomPw.isPw 로 본다) · onEnter() — Enter.
-   ⚠️ 넣은 숫자는 칸 밖에 두지 않는다(저장 · 기록 금지) — 부르는 쪽이 보내고 바로 clear().
+   ⚠️ 넣은 숫자는 칸 밖에 두지 않는다(저장 · 기록 금지) — 부르는 쪽이 보내고 바로 clear(). 만들기 창은 고른 값을 join 이 끝날 때까지만 room-entry `_pendingExtra` 에 두고 비운다.
    classic script(window.TwPwPins) — room-pw.js 뒤 · 쓰는 모듈 · app.js 보다 먼저. 검사: checks/sim-room-pw.js */
 (function(){
 
