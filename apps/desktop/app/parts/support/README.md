@@ -30,14 +30,14 @@
 ## bug-board.js — 🐞 버그제보 규칙(classic script `window.TwBugBoard`)
 - 책임: 게시판 화면 · provider 가 같이 보는 상수 · 순수 함수 — 한 쪽 크기(`BUG_PAGE` 8 · 서버 `limit` 로 보냄) · 입력 상한(제목 60 · 본문 2000 · 환경 120 · 답글 1000 — 서버와 같음) · 분류 일곱(`BUG_CATS` — «건의» 포함) · 상태 여섯(`BUG_STATUS` — «검토중» 포함) · 글쓴이 상태 셋 · 오픈카톡 주소 판정 · 공개 범위 안내 문구 · 서버 거절 code 별 안내 문구(`GUIDE_TEXT`).
 - 내놓는 것: 위 상수 · `checkPost(p)`(새 글 입력 확인 — 문제없으면 null) · `canChangeVis(post)`(내 글 · 공지 아님 · 댓글 0 — 서버 공개 범위 바꾸기와 같은 조건).
-  📎 답글 사진 — `BUG_IMG_MAX` 4 · 원본 `BUG_IMG_SRC_MAX` 5MB · 줄인 JPG `BUG_IMG_OUT_MAX` 2MB(Storage 규칙 · 서버와 같음) · 긴 변 `BUG_IMG_SIDE` 1600 · 화질 차례 `BUG_IMG_QUALITY` · 받는 종류 `BUG_IMG_TYPES` · 문구 `BUG_IMG_TEXT` · `fitSize(w, h, side)` · `checkPick(file, have)`.
+  📎 답글 사진 — 원본 `BUG_IMG_SRC_MAX` 5MB · 줄인 JPG `BUG_IMG_OUT_MAX` 2MB(Storage 규칙과 짝 · provider 도 이 값) · 장 수는 앱에 없다(서버가 글마다 `imagesMax`) · 긴 변 `BUG_IMG_SIDE` 1600 · 화질 차례 `BUG_IMG_QUALITY` · 받는 종류 `BUG_IMG_TYPES` · 문구 `BUG_IMG_TEXT` · `fitSize(w, h, side)` · `checkPick(file, have, max)`.
 - 함정: 분류 · 상태 열쇠는 서버 이름(`BUG` · `REVIEW` …)의 소문자다 — 하나 늘리면 서버 값과 같이. 요청 · DOM · 저장을 모른다.
 - 검사: `checks/sim-bug-board.js` 2절.
 
 ## bug-api.js — 🐞 버그제보 provider(classic script `window.TwBugApi`)
 - 책임: 게시판 서버 경로 한 벌 — 목록(`GET /v2/bugs?filter=&limit=&cursor=` · 공지 `filter=notices`) · 글(`GET /v2/bugs/{number}`) · 새 글(`POST /v2/bugs`) · 답글(`POST …/{number}/replies`) · 관리자 답변(`POST /v2/admin/bugs/{number}/answers`) · 오픈카톡 기본 링크(`GET /v2/admin/config` 의 `bug.report` 줄 · `PUT /v2/admin/config/bug.report`) · 공개 범위(`PATCH …/{number}/visibility`) · 👍(`PUT …/{number}/like`) · 봤음(`PUT /v2/me/bugs/{number}/seen`) · 오늘 남은 수(`GET /v2/me/bugs/quota`) · 새 답변 배지 수(`GET /v2/me/bugs/unseen-count`).
   서버 모양(대문자 이름 · ISO 시각 · `author`) → 화면 모양(`vis` 'pub'|'prv' · 소문자 `cat` · `status` · ms · `anon` · `authorReplied`)은 여기 한 곳(`rowOf` · `postOf`).
-- deps: `authed`(`TwApi.authed`) · `errs`(`TwApiErrors` — `translate` · `COMMON`) · `pending`(요청 번호 기억 만들기 — `TwRequestId.createPending`) · `imageBytes`(`TwImageBytes`) · `ownImage`(`TwOwnImage` 인스턴스 — 📎 답글 사진).
+- deps: `authed`(`TwApi.authed`) · `errs`(`TwApiErrors` — `translate` · `COMMON`) · `pending`(요청 번호 기억 만들기 — `TwRequestId.createPending`) · `imageBytes`(`TwImageBytes`) · `ownImage`(`TwOwnImage` 인스턴스 — 📎 답글 사진) · `lib`(`TwBugBoard` — 줄인 사진 파일 상한).
 - 내놓는 것: `createBugApi(deps)` → `{ KIND, ERRORS, list, notices, detail, write, reply, uploadImage, answer, reportConfig, saveReportLink, setVis, like, seen, quota, refreshBadge, badgeCount, failOf, reset }`. 순수: `rowOf` · `postOf` · `pageOf` · `quotaOf` · `writeBody` · `failOf(err, errs)` · `PATHS` · `KIND` · `ERRORS` · `LIMIT_MAX`.
   `failOf` 갈래 — `guide`(안내 문구 · 번호 없음) · `missing`(없는 글) · `private`(남의 비공개 글) · `conflict`(그사이 바뀜) · `common`(공통 code · 닿지 못함) · `site`(그 자리 번호).
 - 함정:
@@ -46,7 +46,7 @@
   - 실패는 ApiError 를 그대로 던진다(빈 목록으로 돌리지 않는다). 다시 보내지 않는다. 응답 모양이 틀리면 code `SHAPE`, 보내기 전 틀린 값은 `INVALID`(요청 0).
   - 배지 수는 `reset` 마다 오르는 epoch 로 묶는다 — 계정을 놓기 전에 보낸 받기의 늦은 답이 새 계정 수를 덮지 않게.
   - 👍 는 응답의 `{ likeCount, liked }` 로 그린다(본 수 + 1 이 아니다 — 본 뒤 다른 사람이 누른 것까지 맞게). 모양이 틀리면 던진다.
-  - 📎 답글 사진(서버 작업 요청 #1382) — 관리자 답변 `askImages`(켤 때만 실음) · 글 `canAttachImages` → `canAttach` · 글쓴이 답글 `images:[{url}]`(글쓴이 · 운영자에게만) · `imageCount`(남에게는 수만) · `imagesExpired`(고친 뒤 30일 지나 지움) → `images` · `imageN` · `imagesGone`. 답글 본문 `images` 는 있을 때만 싣는다.
+  - 📎 답글 사진(서버 작업 요청 #1382) — 관리자 답변 `askImages`(켤 때만 실음) · 글 `canAttachImages` → `canAttach` · `imagesMax` → `imageMax`(붙일 수 있는데 장 수가 없으면 SHAPE — 모르는 상한으로 칸을 열지 않는다 · 답글 사진 수도 이 값까지) · 글쓴이 답글 `images:[{url}]`(글쓴이 · 운영자에게만) · `imageCount`(남에게는 수만) · `imagesExpired`(고친 뒤 30일 지나 지움) → `images` · `imageN` · `imagesGone`. 답글 본문 `images` 는 있을 때만 싣는다.
     `uploadImage(number, dataUrl)` 는 그 글을 읽을 때 쓴 토큰의 주인(`onOwner`)으로만 올린다(own-image.js `bug` — `users/{폴더}/bug_{id}.jpg`) — 글을 안 읽었으면 요청 없이 `NOT_RECEIVED`, JPG 2MB 가 아니면 요청 없이 `IMAGE_UPLOAD`.
     ⚠️ 사진을 올린 뒤 답글이 끝내 실패하면 그 파일은 Storage 에 남는다(글쓴이는 `bug_` 파일을 지울 수 없다 — 규칙이 만들기만 받는다). 서버가 답글에 달리지 않은 `bug_` 파일을 하루 뒤 지운다(서버 작업 요청 #1382).
 - 검사: `checks/sim-bug-api.js`.
@@ -54,8 +54,8 @@
 ## bug-images.js — 📎 버그제보 답글 사진 화면 조각(classic script `window.TwBugImages`)
 - 책임: 답글 칸의 사진 고르기 칸(누르기 · 끌어다 놓기 · 빼기 · «n / 4») · 원본을 긴 변 1600px JPG 로 줄이기 · 차례로 올리기(올린 주소는 칸이 기억) · 글쓴이 답글의 작은 그림 줄 · 크게 보기(◀ ▶ · ← → · Esc).
 - deps: `lib`(`TwBugBoard`) · `safeHtml`(`TwSafeHtml` — 주소는 `safeUrl(…, 'image')` 를 지난 것만) · `shrink`(`TwBugImages.shrink` — 검사는 바꿔 끼운다) · `warn`.
-- 내놓는 것: `createBugImages(deps)` → `{ picker(root, errEl) → { count, busy, upload(send, onStep) }, thumbsHtml(cid, urls), openViewer(urls, i), closeViewer, viewerOpen }`. 순수: `pickQuality(encode, qualities, max)` · `dataUrlBytes(u)`.
-- 함정: 서버 경로를 모른다(올리기는 부르는 쪽이 넘긴 `send` — `bugApi.uploadImage`). 크게 보기 `#bbImgView` 는 `.bb-sim` 칸이라 ESC 스택(`ESC_YIELD_SEL`)이 양보하고 이 파일의 캡처 키 처리가 닫는다. 작은 그림 · 크게 보기는 같은 `safeList` 번호를 쓴다.
+- 내놓는 것: `createBugImages(deps)` → `{ picker(root, errEl, max) → { count, busy, upload(send, onStep) }, thumbsHtml(cid, urls), openViewer(urls, i), closeViewer, viewerOpen }`. 순수: `pickQuality(encode, qualities, max)` · `dataUrlBytes(u)`.
+- 함정: 서버 경로를 모른다(올리기는 부르는 쪽이 넘긴 `send` — `bugApi.uploadImage`). 크게 보기 `#bbImgView` 는 `.bb-sim` 칸이라 ESC 스택(`ESC_YIELD_SEL`)이 양보하고 이 파일의 캡처 키 처리가 닫는다. 작은 그림 · 크게 보기는 같은 `safeList` 번호를 쓴다. 올리는 동안은 칸을 잠근다(× · ＋ · 끌어 놓기) — 그새 뺀 사진이 실리거나 새로 고른 사진이 빠지지 않게. `max` 는 서버 값(`post.imageMax`).
 - 검사: `checks/sim-bug-images.js`.
 
 ## bug-board-ui.js — 🐞 버그제보 게시판 화면(classic script `window.TwBugBoardUi`)

@@ -4,11 +4,13 @@
    [줄이기] 원본(JPG · PNG · WEBP · 5MB 까지)을 긴 변 1600px JPG 로. 투명한 곳은 흰 바탕(JPG 는 투명이 없어 검게 나온다).
      줄인 것이 2MB(Storage 규칙 · 서버 상한)를 넘으면 화질을 차례로 낮춘다(bug-board.js BUG_IMG_QUALITY) · 그래도 넘으면 던진다.
    [올리기] 사진마다 한 번만 — 올린 주소는 고르기 칸이 기억해, 답글 등록이 실패한 뒤 다시 눌러도 같은 사진을 또 올리지 않는다.
+     올리는 동안은 칸을 잠근다(× · ＋ · 끌어 놓기 막음) — 그새 뺀 사진이 답글에 실리거나 새로 고른 사진이 빠지지 않게.
+   [장 수] max 는 서버가 글마다 준 값(post.imageMax) — 앱에 박아 두지 않는다.
    [보이기] 주소는 safeHtml.safeUrl(…, 'image') 를 지난 것만 그린다. 작은 그림 · 크게 보기는 같은 목록(safeList)의 번호를 쓴다.
    ⚠️ 크게 보기(#bbImgView)는 .bb-sim 칸 — ESC 스택(shared/win-stack.js ESC_YIELD_SEL)이 이 칸이 보이는 동안 마이홈을 닫지 않고 양보하고, 여기 키 처리가 닫는다.
    [내보냄] window.TwBugImages = { pickQuality, dataUrlBytes, shrink, createBugImages }
      shrink(file, lib) → Promise<data:image/jpeg> — 브라우저 줄이기(createImageBitmap · canvas). app.js 가 deps.shrink 로 넘긴다(검사는 바꿔 끼운다).
-     createBugImages({ lib, safeHtml, shrink, warn }) → { picker(root, errEl), thumbsHtml(cid, urls), openViewer(urls, i), closeViewer(), viewerOpen() }
+     createBugImages({ lib, safeHtml, shrink, warn }) → { picker(root, errEl, max), thumbsHtml(cid, urls), openViewer(urls, i), closeViewer(), viewerOpen() }
    classic script — bug-board.js 다음 · bug-board-ui.js · app.js 보다 먼저 싣는다. */
 (function(){
 'use strict';
@@ -44,7 +46,7 @@ async function shrink(file, lib){
     if(!u) throw new Error('줄여도 ' + lib.BUG_IMG_OUT_MAX + '바이트를 넘어요');
     return u;
   }finally{
-    if(bmp.close) bmp.close();
+    bmp.close();
   }
 }
 
@@ -66,11 +68,12 @@ function createBugImages(deps){
   /* 그려도 되는 주소만 — 작은 그림 · 크게 보기가 같은 번호를 쓴다 */
   const safeList = (urls) => (Array.isArray(urls) ? urls : []).map((u) => safeHtml.safeUrl(u, 'image')).filter(Boolean);
 
-  /* 📎 고르기 칸 — root 안에 그린다. 고른 사진은 바로 줄여 미리 보인다. errEl 에 «왜 못 붙였나» 를 적는다 */
-  function picker(root, errEl){
+  /* 📎 고르기 칸 — root 안에 그린다. 고른 사진은 바로 줄여 미리 보인다. errEl 에 «왜 못 붙였나» 를 적는다 · max = 붙일 수 있는 장 수(서버 값) */
+  function picker(root, errEl, max){
     const items = [];   // { dataUrl, url(올렸으면 주소) }
     let working = 0;    // 줄이는 중인 수
-    root.innerHTML = '<div class="bb-att-h">' + safeHtml.text(T.pickHead) + ' <b class="bb-att-n"></b> <small>' + safeHtml.text(T.pickNote) + '</small></div>' +
+    let sending = false;   // 올리는 중 — 칸을 잠근다
+    root.innerHTML = '<div class="bb-att-h">' + safeHtml.text(T.pickHead) + ' <b class="bb-att-n"></b> <small>' + safeHtml.text(T.pickNote(max)) + '</small></div>' +
       '<div class="bb-att-grid"></div>' +
       '<input type="file" class="bb-att-file" accept="' + safeHtml.attr(lib.BUG_IMG_TYPES.join(',')) + '" multiple hidden>';
     const grid = root.querySelector('.bb-att-grid'), input = root.querySelector('.bb-att-file'), nEl = root.querySelector('.bb-att-n');
@@ -84,7 +87,8 @@ function createBugImages(deps){
         img.src = safeHtml.safeUrl(it.dataUrl, 'image'); img.alt = '붙인 사진 ' + (i + 1);
         const x = document.createElement('button');
         x.type = 'button'; x.className = 'bb-att-x'; x.textContent = '×'; x.title = '사진 빼기';
-        x.addEventListener('click', () => { items.splice(items.indexOf(it), 1); draw(); });
+        x.disabled = sending;
+        x.addEventListener('click', () => { if(sending) return; items.splice(items.indexOf(it), 1); draw(); });
         cell.append(img, x);
         grid.appendChild(cell);
       });
@@ -94,20 +98,21 @@ function createBugImages(deps){
         cell.textContent = '줄이는 중…';
         grid.appendChild(cell);
       }
-      if(items.length + working < lib.BUG_IMG_MAX){
+      if(!sending && items.length + working < max){
         const add = document.createElement('button');
         add.type = 'button'; add.className = 'bb-att-add'; add.textContent = '＋ 사진 고르기';
         add.title = '여기에 끌어다 놓아도 돼요';
         add.addEventListener('click', () => input.click());
         grid.appendChild(add);
       }
-      nEl.textContent = items.length + ' / ' + lib.BUG_IMG_MAX;
+      nEl.textContent = items.length + ' / ' + max;
     }
     /* 하나씩 — 고를 수 없는 파일은 까닭을 적고 건너뛴다 */
     async function add(files){
+      if(sending) return;
       errEl.textContent = '';
       for(const f of Array.from(files || [])){
-        const why = lib.checkPick(f, items.length + working);
+        const why = lib.checkPick(f, items.length + working, max);
         if(why){ errEl.textContent = why; continue; }
         working++; draw();
         try{ items.push({ dataUrl: await shrinkFile(f, lib), url: null }); }
@@ -126,13 +131,17 @@ function createBugImages(deps){
       busy: () => working > 0,
       /* 아직 안 올린 사진만 차례로 올리고 전부의 주소를 돌려준다. 하나라도 실패하면 던진다(올린 것은 기억 — 다시 누르면 남은 것만) */
       async upload(send, onStep){
-        const list = items.slice();
-        for(let i = 0; i < list.length; i++){
-          if(list[i].url) continue;
-          onStep(i + 1, list.length);
-          list[i].url = await send(list[i].dataUrl);
+        sending = true; draw();
+        try{
+          for(let i = 0; i < items.length; i++){
+            if(items[i].url) continue;
+            onStep(i + 1, items.length);
+            items[i].url = await send(items[i].dataUrl);
+          }
+          return items.map((it) => it.url);
+        }finally{
+          sending = false; draw();
         }
-        return list.map((it) => it.url);
       },
     };
   }

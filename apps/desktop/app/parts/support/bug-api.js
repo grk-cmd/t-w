@@ -6,9 +6,9 @@
      — 관리자 판정은 서버. 앱 isAdmin 은 화면을 가리는 깃발일 뿐이다. seenLastAnswerAt = 글을 열 때 받은 post.lastAnswerIso(서버 글자 그대로 — 다시 만들지 않는다).
    [모양] list(filter, cursor, limit) → { items:[row], next } · notices() → [row] · detail(number) → post
      row = { number, vis, cat, title, status, notice, byAdmin, anon, name, mine, likeN, ansN, createdAt, answeredAt, authorReplied, unseen }
-     post = row 의 글 칸 + { body, env, canReply, canAttach, liked, version, comments:[{ id, byAuthor, text, kakao, vis, st, at, askImages, images, imageN, imagesGone }] }
+     post = row 의 글 칸 + { body, env, canReply, canAttach, imageMax(canAttach 일 때 서버가 준 장 수 · 아니면 null), liked, version, comments:[{ id, byAuthor, text, kakao, vis, st, at, askImages, images, imageN, imagesGone }] }
        askImages = 운영자 답변의 «사진 요청» · images = 글쓴이 답글 사진 주소(글쓴이 · 운영자에게만 온다 — 남에게는 [] 와 imageN 만) · imagesGone = 보관 기간이 지나 지움
-     write(p) → { number } · reply(number, { text, status, images })(images = uploadImage 가 준 주소 0~IMAGES_MAX 개)
+     write(p) → { number } · reply(number, { text, status, images })(images = uploadImage 가 준 주소 — 그 글의 imageMax 개까지)
      uploadImage(number, dataUrl) → 주소 — JPG · OUT_MAX 이하만(아니면 요청 없이 IMAGE_UPLOAD) · Storage 내 폴더(own-image.js bug) · 그 글을 읽을 때의 로그인 주인으로만 · setVis(number, version, vis) → { vis, version } · like(number) → { likeN, liked }(누른 뒤 서버의 수) · seen(number) → Promise<void>
      quota() → { dailyMax(관리자는 null), usedToday } · refreshBadge() → Promise<정수> · badgeCount() → 정수 | null(모름) · reset()
      failOf(err) → { kind, code } — 화면은 서버 code 를 모르고 갈래만 본다(KIND).
@@ -42,9 +42,7 @@ const VIS_OF = Object.freeze({ PUBLIC: 'pub', PRIVATE: 'prv' });
 const WRITE_KEY = 'write';
 const replyKey = (n) => 'reply:' + n;
 const answerKey = (n) => 'answer:' + n;
-/* 답글 사진 — 서버 · Storage 규칙(bug_ · jpg · 2MB)과 같은 값. 화면 상한(bug-board.js BUG_IMG_MAX · BUG_IMG_OUT_MAX)과 같은지는 sim-bug-api 가 본다 */
-const IMAGES_MAX = 4;
-const IMAGE_OUT_MAX = 2 * 1024 * 1024;
+/* 답글 사진 — 장 수는 서버가 글마다 준다(imagesMax). 파일 크기 상한은 deps.lib.BUG_IMG_OUT_MAX(Storage 규칙과 짝 — bug-board.js 한 곳) */
 const IMAGE_TYPES = Object.freeze(['image/jpeg']);
 const IMAGE_UPLOAD_CODE = 'IMAGE_UPLOAD', NOT_READ_CODE = 'NOT_RECEIVED';
 
@@ -117,7 +115,7 @@ function pageOf(d){
 /* 답글 사진 칸 → 주소 목록. 칸이 없으면 [](사진 없는 답글 · 옛 서버) · 있는데 모양이 틀리면 null */
 function imagesOf(v){
   if(v === undefined) return [];
-  if(!Array.isArray(v) || v.length > IMAGES_MAX || !v.every((x) => isObj(x) && nonEmpty(x.url))) return null;
+  if(!Array.isArray(v) || !v.every((x) => isObj(x) && nonEmpty(x.url))) return null;
   return v.map((x) => x.url);
 }
 /* 댓글 하나 → 화면 칸. 글쓴이 답글은 공개 범위 칸이 없어 글의 공개 범위를 따른다.
@@ -125,7 +123,7 @@ function imagesOf(v){
 function commentOf(c, postVis){
   if(!isObj(c) || !nonEmpty(c.id) || (c.kind !== 'ADMIN_ANSWER' && c.kind !== 'AUTHOR_REPLY')) return null;
   const images = imagesOf(c.images);
-  if(!images || (c.imageCount !== undefined && !(cnt(c.imageCount) && c.imageCount <= IMAGES_MAX && c.imageCount >= images.length))) return null;
+  if(!images || (c.imageCount !== undefined && !(cnt(c.imageCount) && c.imageCount >= images.length))) return null;
   return { id: c.id, byAuthor: c.kind === 'AUTHOR_REPLY', text: str(c.text), kakao: nonEmpty(c.kakaoLink) ? c.kakaoLink : null,
     vis: own(VIS_OF, c.visibility) ? VIS_OF[c.visibility] : postVis, st: low(c.statusAfter), at: msOf(c.createdAt),
     askImages: c.askImages === true, images, imageN: cnt(c.imageCount) ? c.imageCount : images.length, imagesGone: c.imagesExpired === true };
@@ -137,7 +135,10 @@ function postOf(d){
   const comments = d.comments.map((c) => commentOf(c, h.vis));
   if(comments.some((x) => !x)) throw shapeError('댓글');
   comments.sort((a, b) => a.at - b.at);
-  return Object.assign(h, { body: str(d.body), env: nonEmpty(d.env) ? d.env : null, canReply: d.canReply === true, canAttach: d.canAttachImages === true,
+  /* 붙일 수 있다면 몇 장까지도 서버가 준다 — 없으면 모르는 채로 칸을 열지 않고 던진다 */
+  const canAttach = d.canAttachImages === true;
+  if(canAttach && !(cnt(d.imagesMax) && d.imagesMax >= 1)) throw shapeError('사진 장 수');
+  return Object.assign(h, { body: str(d.body), env: nonEmpty(d.env) ? d.env : null, canReply: d.canReply === true, canAttach, imageMax: canAttach ? d.imagesMax : null,
     likeN: cnt(d.likeCount) ? d.likeCount : 0, liked: d.liked === true, version: d.version, comments,
     lastAnswerIso: nonEmpty(d.lastAnswerAt) ? d.lastAnswerAt : null });
 }
@@ -169,6 +170,7 @@ const queryOf = (o) => '?' + Object.keys(o).filter((k) => o[k] != null).map((k) 
  *   pending: () => { idFor: (key: string) => string, settle: (key: string) => void },   // 요청 번호 기억 만들기(TwRequestId.createPending)
  *   imageBytes: { inspect: (u: string, o: { types: string[], maxBytes: number }) => { ok: boolean } },   // TwImageBytes — data: 그림 → 바이트 판정
  *   ownImage: { upload: (kind: string, img: object, o: { expectOwner: string }) => Promise<string> },   // TwOwnImage — Storage 내 폴더에 바로
+ *   lib: { BUG_IMG_OUT_MAX: number },   // TwBugBoard — 줄인 사진 파일 상한(Storage 규칙과 짝 · 한 곳)
  * }} deps */
 function createBugApi(deps){
   const authed = deps.authed;
@@ -176,7 +178,10 @@ function createBugApi(deps){
   const newPending = deps.pending;
   const imageBytes = deps.imageBytes;
   const ownImage = deps.ownImage;
-  const owners = new Map();   // 글 번호 → 그 글을 읽을 때 쓴 토큰의 주인 — 사진은 그 주인의 폴더에만 올린다(계정이 바뀐 뒤 앞 화면에서 올리지 않게)
+  const lib = deps.lib;
+  /* 글 번호 → { who: 그 글을 읽을 때 쓴 토큰의 주인, max: 그때 서버가 준 사진 장 수(null = 못 붙임) }
+     사진은 그 주인의 폴더에만 올리고(계정이 바뀐 뒤 앞 화면에서 올리지 않게) · 답글 사진 수는 그 장 수까지 */
+  const owners = new Map();
   let ids = newPending();
   let epoch = 0;        // reset 마다 오른다 — 앞 계정의 늦은 배지 답이 새 계정 수를 덮지 않게
   let badge = null;     // 새 답변 배지 수(null = 아직 모름)
@@ -208,7 +213,7 @@ function createBugApi(deps){
     const at = epoch;
     let who;
     const post = postOf(await authed.get(PATHS.one(number), { auth: true, onOwner: (w) => { who = w; } }));
-    if(at === epoch) owners.set(number, who);
+    if(at === epoch) owners.set(number, { who, max: post.imageMax });
     return post;
   }
   async function write(p){
@@ -222,7 +227,9 @@ function createBugApi(deps){
     const status = str(a && a.status).toUpperCase(), text = str(a && a.text).trim();
     const images = a && a.images !== undefined ? a.images : [];
     if(!status) throw invalid('상태');
-    if(!Array.isArray(images) || images.length > IMAGES_MAX || !images.every(nonEmpty)) throw invalid('사진');
+    const seen = owners.get(number);
+    if(!Array.isArray(images) || !images.every(nonEmpty)) throw invalid('사진');
+    if(images.length && !(seen && seen.max && images.length <= seen.max)) throw invalid('사진 장 수');
     await once(replyKey(number), (id) => {
       const body = { requestId: id, text, status };
       if(images.length) body.images = images.slice();
@@ -232,9 +239,9 @@ function createBugApi(deps){
   /* 답글 사진 하나 올리기 → 주소. 글을 읽지 않았으면 · JPG 가 아니거나 크면 요청 없이 던진다 */
   async function uploadImage(number, dataUrl){
     if(!nonEmpty(number) || !owners.has(number)) throw codeError(NOT_READ_CODE, '글을 받기 전에는 사진을 올리지 않아요');
-    const img = imageBytes.inspect(dataUrl, { types: IMAGE_TYPES, maxBytes: IMAGE_OUT_MAX });
+    const img = imageBytes.inspect(dataUrl, { types: IMAGE_TYPES, maxBytes: lib.BUG_IMG_OUT_MAX });
     if(!img.ok) throw codeError(IMAGE_UPLOAD_CODE, '사진을 올리지 못했어요 — ' + img.why);
-    return ownImage.upload('bug', img, { expectOwner: owners.get(number) });
+    return ownImage.upload('bug', img, { expectOwner: owners.get(number).who });
   }
   async function setVis(number, version, vis){
     if(!nonEmpty(number) || !cnt(version) || !own(VIS, vis)) throw invalid('공개 범위');
@@ -301,7 +308,7 @@ function createBugApi(deps){
   };
 }
 
-const out = { PATHS, KIND, ERRORS, VIS, VIS_OF, LIMIT_MAX, IMAGES_MAX, IMAGE_OUT_MAX, IMAGE_TYPES, reportConfigOf, rowOf, postOf, pageOf, quotaOf, writeBody, failOf, createBugApi };
+const out = { PATHS, KIND, ERRORS, VIS, VIS_OF, LIMIT_MAX, IMAGE_TYPES, reportConfigOf, rowOf, postOf, pageOf, quotaOf, writeBody, failOf, createBugApi };
 if(typeof window !== 'undefined') window.TwBugApi = out;
 if(typeof module !== 'undefined' && module.exports) module.exports = out;
 })();

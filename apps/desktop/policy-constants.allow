@@ -326,6 +326,8 @@ app/parts/support/bug-api.js:LIMIT_MAX | c | 앱 안 화면 · 메모리 상한 
 app/parts/support/bug-board.js:BUG_TITLE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/support/bug-board.js:BUG_BODY_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/support/bug-board.js:BUG_ENV_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/support/bug-board.js:BUG_IMG_SRC_MAX | c | 📎 고르는 원본 파일 크기 상한(앱 안 입력 형식 — 줄이기 전 · 서버는 원본을 받지 않는다)
+app/parts/support/bug-board.js:BUG_IMG_OUT_MAX | c | 📎 줄인 사진 파일 크기 — Storage 규칙 bug_ jpg 크기와 짝인 형식 계약(규칙과 같이 바꾼다 · sim-bug-images 가 같은지 본다)
 app/parts/support/bug-board.js:BUG_ANS_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/support/bug-board.js:BUG_DRAFT_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/support/bug-board.js:BUG_SIMILAR_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)

@@ -218,13 +218,13 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
       h.push('<div class="bb-ans' + (a.vis === 'prv' ? ' prv' : '') + '"><div class="bb-ans-h">🛡 운영자 답변<span class="bb-ans-v">' +
         (a.vis === 'prv' ? '🔒 비공개' : '공개') + ' · ' + fmtDate(a.at, true) + '</span></div><div class="bb-ans-t">' + linked(a.text) + '</div>' +
         ((a.kakao && lib.KAKAO_RE.test(a.kakao)) ? '<div class="bb-kakao"><button type="button" data-kakao="' + esc(a.kakao) + '">💬 오픈카톡으로 이야기하기</button><small>' + esc(a.kakao) + '</small></div>' : '') +
-        ((a.askImages && imagesOn()) ? '<div class="bb-ask-note">' + esc(d.mine && d.canAttach ? IMG.askedMine : IMG.asked) + '</div>' : '') +
+        ((a.askImages && imagesOn()) ? '<div class="bb-ask-note">' + esc(d.mine && d.canAttach ? IMG.askedMine(d.imageMax) : IMG.asked) + '</div>' : '') +
         '</div>');
     });
     if(admin()) h.push(adminForm(d));
     else if(d.canReply) h.push(visForm(d) + authorForm(d));
     box.innerHTML = h.join('');
-    pick = $('bbAtt') ? bugImages.picker($('bbAtt'), $('bbRErr')) : null;
+    pick = $('bbAtt') ? bugImages.picker($('bbAtt'), $('bbRErr'), d.imageMax) : null;
   }
   /* 글쓴이 답글의 사진 — 주소가 오면(글쓴이 · 운영자) 작은 그림 · 수만 오면(남) 잠금 한 줄 · 보관 기간이 지났으면 지움 한 줄 */
   function imagesHtml(a){
