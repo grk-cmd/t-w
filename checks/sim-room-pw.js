@@ -1,6 +1,7 @@
 /*
  * 🔒 잠긴 방 입장 — 비밀번호 규칙(room-pw.js) · 비밀번호 창(room-pw-ui.js)을 그대로 불러 돌린다(가짜 DOM).
  * 1. 거절 → 창 모양(물음 · 틀림 · 막힘 두 가지 · 모르는 막힘 · 경계값)  2. 숫자 확인  3. 창(네 칸 · 붙여넣기 · 되돌리기 · Enter · Esc · 막힘 · 겹친 질문)
+ * 네 칸 입력 규칙은 pw-pins.js(방 만들기 · 방 설정도 같은 것).
  * 4. mutation test. 입장 흐름(다시 입장 · 창 닫기)은 sim-room-entry.js, 방 포트(join.pw · 거절 칸)는 sim-room-rt.js 가 본다.
  * 설계: #962 설계 시트 · 방 비밀번호 화면 시안 1번
  */
@@ -13,6 +14,7 @@ const need = (names) => { for(const f of names){ try{ return fs.readFileSync(f, 
 const SRC0 = {
   PW: need(['room-pw.js', 'parts/room/room-pw.js', 'app/parts/room/room-pw.js']),
   UI: need(['room-pw-ui.js', 'parts/room/room-pw-ui.js', 'app/parts/room/room-pw-ui.js']),
+  PINS: need(['pw-pins.js', 'parts/room/pw-pins.js', 'app/parts/room/pw-pins.js']),
   RUN: need(['desktop-run.js', 'parts/launcher/desktop-run.js', 'app/parts/launcher/desktop-run.js']),
   KEYS: need(['fn-keys.js', 'parts/launcher/fn-keys.js', 'app/parts/launcher/fn-keys.js']),
 };
@@ -49,7 +51,8 @@ function mkUi(S){
   global.document = dom;
   const PW = classic(S.PW, 'TwRoomPw');
   const win = mkWin();
-  const ui = classic(S.UI, 'TwRoomPwUi', win).createRoomPwUi({ roomPw: PW });
+  const PINS = classic(S.PINS, 'TwPwPins', { TwRoomPw: PW });   // 네 칸 입력 규칙(pw-pins.js) — 방 만들기 · 방 설정과 같은 한 벌
+  const ui = classic(S.UI, 'TwRoomPwUi', win).createRoomPwUi({ roomPw: PW, pwPins: PINS });
   return { ui, dom, el: dom.getElementById, PW, win };
 }
 const type = (dom, i, v) => { dom.pins[i].value = v; dom.pins[i].fire('input'); };
@@ -173,7 +176,7 @@ async function judge(S){
     ['UI', "  if(!pending || !curView().canEnter || !roomPw.isPw(v)) return;", "  if(!pending) return;", '막힘 · 덜 찬 칸도 보냄'],
     ['UI', "  clearPins();\n  if(r) r(v);", "  if(r) r(v);", '보낸 뒤 칸에 숫자가 남음'],
     ['UI', "  if(pending) finish(null);   // 앞 질문이", "  // 앞 질문이", '겹친 질문을 안 끝냄'],
-    ['UI', "        if(d && list[i + 1]) list[i + 1].focus();", "", '다음 칸으로 안 넘어감'],
+    ['PINS', "        if(d && list[i + 1]) list[i + 1].focus();", "", '다음 칸으로 안 넘어감'],
     ['UI', "  if(who !== owner) return;", "", '주인을 안 보고 닫음(겹친 입장이 남의 창을 닫음)'],
     ['RUN', "#codeModal, #roomPwModal, ", "#codeModal, ", '실행 화면에서 창이 안 눌림(클릭이 뒤로 샘)'],
     ['RUN', "#codeModal, #roomPwModal, ", "#codeModal, #roomPwModal, #roomPwOverlay, ", '겉판까지 넣어 화면 전체가 막힘'],

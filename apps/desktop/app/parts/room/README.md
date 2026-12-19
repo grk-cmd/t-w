@@ -270,14 +270,17 @@ overheadMod.setSeatMenu((...a)=>seatMenuMod._seatCtxMenu(...a));   // 이름표 
 
 ## room-create-ui.js — 방 만들기 창
 
-**책임** — 방 만들기 / 참여하기 모달 안의 `#roomCreatePanel`(제목 · 방 종류 · 최대 인원 · 방 목록 공개). 채널 카드를 누르면 카드 · 코드 칸 대신 보이고, [방 만들기] 를 누르면 제목을 확인해 `onCreate(채널, { title, max, open })` 를 부른다. 투게더룸은 보유자만.
+**책임** — 방 만들기 / 참여하기 모달 안의 `#roomCreatePanel`(제목 · 방 종류 · 최대 인원 · 방 목록 공개 · 🔒 비밀번호 · 🎧 같이 듣기). 채널 카드를 누르면 카드 · 코드 칸 대신 보이고, [방 만들기] 를 누르면 제목을 확인해 `onCreate(채널, { title, max, open, music, pw? })` 를 부른다. 투게더룸은 보유자만.
+
+🔒 «비밀번호 걸기 👑» 를 체크하면 숫자 네 칸(보이는 칸 · `pw-pins.js`)이 열린다. 네 자리가 안 차면 만들지 않고 칸 아래 글. 라이선스가 없다고 확인된 사람은 칸이 흐리고 «👑 프리미엄 라이선스가 있어야 걸 수 있어요» · 모르면 체크할 때 «확인 중»(`premiumBlocked`). 고른 4자리는 `settings.pw` 로 넘기고, 방 입장 모듈이 **들어간 뒤** `meta.pw` 로 건다(join create 에는 싣지 않는다 — 방 서버 create 는 모르는 칸을 거절). 못 걸면 `E-ROOM-13`(방에는 들어가 있다 · 방 설정에서 다시 건다).
 
 **만드는 법** — app.js 의 방 입장 모듈(`roomEntryMod`) 바로 뒤:
 
 ```js
 TwRoomCreateUi.createRoomCreateUi({
-  roomSettings: TwRoomSettings, bannedWords: TwBannedWords, rcStore: ()=>acctStateMod._rcStore(),
-  maxPeople: ()=>maxPeople(), isLicensed: ()=>roomEntryMod._myRoomLicensed(),   // 보유자 판정은 방 입장 모듈 한 곳
+  roomSettings: TwRoomSettings, bannedWords: TwBannedWords, rcStore: ()=>acctStateMod._rcStore(), roomPw: TwRoomPw, pwPins: TwPwPins,
+  maxPeople: ()=>maxPeople(), isLicensed: ()=>roomEntryMod._myRoomLicensed(),   // 판정은 room-state.js isLicensed 한 곳
+  premiumBlocked, premiumKnown, listenEnabled: TwListenModel.ENABLED,
   onCreate: (ch, settings)=>roomEntryMod.doCreateRoomInChannel(ch, settings),
 });
 ```
@@ -288,32 +291,39 @@ TwRoomCreateUi.createRoomCreateUi({
 - 모달(#inviteOverlay) 안이라 클릭 통과 목록(`UI_HIT_SEL`)을 늘리지 않는다 — 창을 모달 밖으로 빼면 거기에 더해야 눌린다.
 - 만들기를 room-entry 가 부르면 room-entry ↔ 이 모듈이 서로를 부르는 순환이 된다(`sim-dep-cycles`) — 창은 로비가 deps `openCreate` 로 연다.
 - 금칙어는 원격 설정 `bannedWords`(API `/v2/config` 의 `room.bannedWords` — Firebase 로 넘어가는 경로는 없다) — API 가 이 칸을 아직 안 주면 앱은 거르지 못하고, 목록에는 realtime 서버가 로비 답을 만들 때 한 번 더 거른다(걸린 제목은 비워서 «○○ 님의 방»).
+- 비밀번호는 창을 열 때 · 닫을 때 칸을 비운다(넣은 숫자를 창 밖에 두지 않는다). 만들고 `meta.pw` 가 닿기 전 잠깐은 잠기지 않은 방이다(서버 create 가 pw 를 받지 않는 동안).
 
-검사: `checks/sim-room-settings.js`.
+검사: `checks/sim-room-settings.js`(4-2 · 5) · 만든 뒤 걸기는 `checks/sim-room-entry.js`.
 
-## room-info-ui.js — 방 안 제목 줄 · [방 설정]
+## room-info-ui.js — 방 안 제목 줄 · [⚙ 방 설정](자동 저장)
 
-**책임** — 방 안 정보 칸(`#inviteActive`) 맨 위 방 제목 줄과, 현재 방장에게만 보이는 [⚙ 방 설정](제목 · 공개 바꾸기). 제목은 `_meta.title` 을 `displayTitle` 로 그린다(금칙어 · 빈 제목 → 기본값). 저장은 deps `saveInfo` 한 곳 — 방 포트 `meta{ title, open }`(provider `setMeta` · 방장만 · 서버가 판정). 서버 거절(`title` 금칙어 · `forbidden` 방장 아님)은 칸 아래 글로, 그 밖의 실패는 `E-ROOM-04`.
+**책임** — 방 제목 줄과, 현재 방장에게만 보이는 [⚙ 방 설정](제목 · 공개 · 🔒 비밀번호). **같은 칸이 두 곳**에 있다 — 방 창(`#inviteActive` · 칸 id 머리 `ri`) · F1 설정 › 방 연결 탭(`#fsInviteActive` · `fsRi`). 둘은 같은 meta 를 그리고, 한쪽에서 저장하면 서버 meta 가 돌아와 `paint()` 가 다른 쪽도 다시 채운다(치고 있는 제목 칸은 덮지 않는다).
+
+저장은 [저장] 단추 없이 바로 — 제목은 Enter · 칸을 벗어날 때(Esc 는 서버 값으로 되돌림 · 창은 안 닫음) · 공개는 누르면 · 비밀번호는 넷째 숫자를 치면 · 해제는 확인창 «비밀번호를 해제할까요? …» 에서. 보내는 칸은 바꾼 것 하나뿐이고 저장은 한 줄로(앞 답을 받고 다음을 보낸다). 되면 «✓ 저장됐어요»(CSS 애니메이션으로 잠깐 — 타이머 없음), 실패하면 칸을 서버 값으로 되돌린다 — 까닭 있는 거절(`title` 금칙어 · `forbidden`)은 칸 아래 글, 그 밖은 `E-ROOM-04`.
+
+🔒 비밀번호: 서버는 비밀번호를 내려보내지 않는다 — `meta.locked` 만 보고 «걸려 있음 [변경][해제]» / «없음 [걸기]». 라이선스가 없다고 확인되면 단추가 흐리고 안내 글 · 모르면 누를 때 «확인 중». 시크릿룸은 비밀번호 · 공개 줄이 없다.
 
 **만드는 법** — app.js 에서 방 입장 모듈보다 먼저:
 
 ```js
-const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings, bannedWords: TwBannedWords, rcStore: ()=>acctStateMod._rcStore(),
+const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings, roomPw: TwRoomPw, pwPins: TwPwPins, bannedWords: TwBannedWords, rcStore: ()=>acctStateMod._rcStore(),
   isHost: ()=>TwRoomState.isHost(window._roomMetaCache, TwRoomRt.store.myCode()), isSecretRoom: ()=>TwRoomState.isSecretCode(…),   // 채팅 잠금과 같은 판정(room-state.js)
   roomCode: ()=>(Presence.active() ? Presence.roomCode() : null), meta: ()=>window._roomMetaCache,
+  isLicensed: ()=>TwRoomState.isLicensed(isPremium, isAdmin), premiumKnown, premiumBlocked,
   saveInfo: (room, info)=>(Presence.serverProvider() ? Presence.serverProvider().setMeta(info) : Promise.resolve({ ok:false, code:'notInRoom' })),
   notifyError: (...a)=>TwErrorCodes.notify(...a) });
-// … createRoomEntry({ …, paintRoomInfo: ()=>{ roomInfoUi.paint(); listenUi.sync(); } })   // 같이 듣기도 같은 자리(listen-ui.js)
+// … createRoomEntry({ …, paintRoomInfo: ()=>roomInfoUi.paint() })
 ```
 
 **내놓는 것** — `paint()`. 방 입장 모듈이 들어감 · 나감(`refreshInviteUI`) · 서버 meta 때 부른다.
 
 **함정**
-- 서버가 «방장만» 을 지킨다(`forbidden`) — 화면의 방장 판정은 버튼을 보일지만 정한다.
-- 방 포트 setMeta 는 이미 그 값이면 보내지 않고 바로 ok 다 — 바뀐 게 없으면 서버가 meta 를 안 보낼 수 있어 기다리면 시간 초과로 끝난다.
-- 시크릿룸은 «공개» 칸이 없고 공개를 쓰지 않는다(목록에 원래 안 나온다).
+- 서버가 «방장만» · 라이선스를 지킨다(`forbidden`) — 화면의 판정은 단추를 보일지 · 흐릴지만 정한다.
+- 라이선스 판정을 `roomEntryMod._myRoomLicensed` 로 받으면 방 입장 → 이 모듈 → 방 입장 순환(`sim-dep-cycles`) — 판정은 `room-state.js` `isLicensed` 한 곳에서 둘 다 부른다.
+- 방 포트 setMeta 는 이미 그 값이면 보내지 않고 바로 ok 다(서버가 meta 를 안 보낼 수 있어서). 비밀번호는 meta 에 없어 늘 보낸다.
 - `_roomMetaCache` 를 이 모듈이 고쳐 쓰지 않는다(`sim-room-state` — 쓰는 곳은 정해져 있다) — 저장 뒤 제목 줄은 서버가 방 전원에게 보내는 meta 가 다시 그린다.
 - 최대 인원 · 같이 듣기는 만들 때만 정한다(설계 5.1).
+- 칸 html 은 두 벌(`ri*` · `fsRi*`)이다 — 칸을 더하면 둘 다에. 스타일은 `.ri-box` 하나.
 
 검사: `checks/sim-room-info-ui.js`.
 
@@ -321,7 +331,7 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 
 **책임** — `room-pw.js` 는 순수 규칙: 비밀번호 모양(숫자 4자리 `isPw`) · 서버 거절 → 화면 상태(`viewOf`). `pwRequired` → «물음», `pwWrong` 에 `lock`(`user` 나만 막힘 · `room` 방 전체 막힘) 또는 `left===0` → «막힘»(문구 두 갈래 + `HH:MM 뒤에 다시`), 그 밖의 `pwWrong` → «틀림(남은 n번)». 그 밖의 결과는 `null`(비밀번호와 상관없음). `room-pw-ui.js` 는 숫자 네 칸 창(`#roomPwOverlay`) — 숫자만 · 다음 칸으로 · 붙여 넣기 나눠 담기 · 빈 칸 Backspace 는 앞 칸 · Enter 는 넷 다 찼을 때만 · Esc 닫기(창이 떠 있으면 window 캡처로 받는다 — 막힘이면 칸이 꺼져 초점이 없다 · ESC 스택에 걸면 방 입장 → 이 창 → win-stack 순환).
 
-**만드는 법** — app.js 의 방 입장 모듈 deps 에: `roomPw: TwRoomPw, roomPwUi: TwRoomPwUi.createRoomPwUi({ roomPw: TwRoomPw })`.
+**만드는 법** — app.js 의 방 입장 모듈 deps 에: `roomPw: TwRoomPw, roomPwUi: TwRoomPwUi.createRoomPwUi({ roomPw: TwRoomPw, pwPins: TwPwPins })`. 네 칸 입력 규칙(숫자만 · 다음 칸 · 붙여넣기 · ← · Enter)은 `pw-pins.js`(`TwPwPins.attach(칸 넷, { onChange, onEnter })` → `{ value, clear, focus, setDisabled }`) 한 벌 — 방 만들기 창 · 방 설정도 같은 것을 쓴다(room-pw.js 뒤에 싣는다).
 
 **내놓는 것** — `TwRoomPw`: `PW_LEN` · `TEXT` · `isPwCode` · `isPw` · `digitsOnly` · `clockText` · `viewOf`. 창: `ask(code, view, owner)` → 넣은 비밀번호(문자열) 또는 `null`(취소 · 닫기 · 다른 입장이 창을 가져감) · `close(owner)`(지금 주인일 때만 닫음) · `takeOver(owner)`(새 입장이 시작될 때 — 남의 창을 닫는다). `startRoom` 은 비밀번호 창에서 멈췄으면 `{ pwCancelled: true }` 를 돌려준다.
 
@@ -363,7 +373,7 @@ room-entry 는 이 모듈을 모른다 — «방에 연결됨» 알림(`onRoomJo
 ## room-lobby-model.js · room-lobby-provider.js · room-lobby-ui.js — 방 목록 로비
 
 **책임**
-- `room-lobby-model.js`(순수 · 정원은 `TwRoomSettings.roomCap` — room-settings.js 뒤에 싣는다) — 채널 목록(`{ at, rooms: { 코드: { t, n, max, hn, mu, since } } }` — provider 가 API 답을 이 모양으로 바꾼다) → 카드 · 상태(`failed` 못 읽음 · `missing` at 없음 · `stale` at 이 3분 넘게 뒤짐 · `ok`) · 정렬(입장 가능 → 인원 많은 순 → 오래 열린 순) · «빈자리 있는 방» 거르기 · 번호 · 쪽(12장) · 빠른시작 고르기.
+- `room-lobby-model.js`(순수 · 정원은 `TwRoomSettings.roomCap` — room-settings.js 뒤에 싣는다) — 채널 목록(`{ at, rooms: { 코드: { t, n, max, hn, mu, lk, since } } }` — `lk` 는 🔒 비밀번호 걸린 방: 카드 제목 앞 🔒 · 빠른시작에서 뺌 — provider 가 API 답을 이 모양으로 바꾼다) → 카드 · 상태(`failed` 못 읽음 · `missing` at 없음 · `stale` at 이 3분 넘게 뒤짐 · `ok`) · 정렬(입장 가능 → 인원 많은 순 → 오래 열린 순) · «빈자리 있는 방» 거르기 · 번호 · 쪽(12장) · 빠른시작 고르기.
 - `room-lobby-provider.js` — 로비가 읽는 것 한 곳: `listRooms(채널)`(API `GET /v2/rooms/lobby?channel=` — realtime 서버가 지금 연 공개 방 · 못 받거나 모양이 틀리면 `null`) · `mySecretRoom()`(`GET /v2/me/secret-room` → `{ code, name, expiresAt }` — 로그인마다 한 번 읽고 기억 · 만료 전만 · `null` 은 «없음» 뿐 — 읽기 실패 · 읽는 중 계정이 바뀜은 던진다. 비우는 일은 `reset()`(session.onReset · license 알림)만, uid 를 견주어 스스로 비우지 않는다) · `secretGuests(코드)`(손님 수 — 방 포트 `peek` · 내가 그 방 안이면 나를 뺀다 · 로비 줄만 부른다). F1 «멀티모드» 탭의 시크릿룸 칸 · 방 입장(내 시크릿룸이면 주인이 늘 `create{ music }` 를 싣는다 — 비었는지는 서버가 가른다)도 deps `mySecretRoom` 으로 같은 판정을 쓴다. 방 입장은 내 방인지 읽기가 실패하면 손님으로 들어가지 않고 `E-ROOM-08` 로 멈춘다.
 - `room-lobby-ui.js` — 방 찾기 · 만들기 모달 안 `#lobbyMain`: 탭 · 거르기 · 카드(위 띠 «입장 가능» / «가득 참») · 쪽 · [방 만들기] · [빠른시작] · 아래 줄 방 코드 칸과 [입장](room-entry 가 건다 — 빈 칸이면 «방 코드를 입력하세요» 만 · 랜덤 입장은 [빠른시작] 하나) · «내 시크릿룸» 줄. 모달을 열 때 · [새로 고침] · 탭을 바꿀 때만 읽는다(주기 갱신 없음) — 방 안이면(모달이 «연결된 방» 화면) 읽지 않는다.
 

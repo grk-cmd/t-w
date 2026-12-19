@@ -2,6 +2,7 @@
  * 방 설정(제목 · 최대 인원 · 방장 닉네임 · 공개)과 방 만들기 창 검사 — 모듈을 그대로 불러 돌린다.
  * 1. banned-words.js 판정(두 길로 실림)  2. room-settings.js(순수)
  * 4. room-create-ui.js(가짜 DOM)  5. room-entry doCreateRoomInChannel  6. firebase-init 쓰기(setRoomChannel · claimHostIfVacant · claimEmptyRoom)
+ * 4-2. 방 만들기 창 🔒 비밀번호 걸기 줄(라이선스 · 모름 · 덜 참 · 다시 열기)
  * 7. remote-config bannedWords  8. mutation test
  * (옛 0.12 규칙 config/bannedWords · rooms/$room/_meta 와 상한을 견주던 줄 · 3절은 #1221 에서 걷었다)
  * 설계: docs/ROOM_LOBBY.md 1 · 2.1 · 5.2
@@ -15,6 +16,7 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
 const BW_APP = need('banned-words.js');
 const RS_SRC = need('room-settings.js'), UI_SRC = need('room-create-ui.js'), RE_SRC = need('room-entry.js'), FI = need('firebase-init.js');
+const PW_SRC = need('room-pw.js'), PINS_SRC = need('pw-pins.js');   // 🔒 비밀번호 걸기 줄 — 4자리 규칙 · 네 칸 입력
 const RCM = require(path.resolve('remote-config.js'));
 
 function takeFn(src, head){
@@ -84,19 +86,22 @@ say('── 4. room-create-ui.js — 가짜 DOM');
     const el = (id) => els[id] || (els[id] = { id, hidden: id === 'roomCreatePanel', disabled: false, checked: false, value: '', textContent: '', focus(){}, listeners: {},
       classList: { s: new Set(), toggle(c, on){ on ? this.s.add(c) : this.s.delete(c); }, contains(c){ return this.s.has(c); } },
       addEventListener(t, f){ this.listeners[t] = f; } });
-    global.document = { getElementById: el };
+    const pins = [0, 1, 2, 3].map((i) => el('pin' + i));
+    global.document = { getElementById: el, querySelectorAll: (sel) => (sel === '#rcPwPins .room-pw-pin' ? pins : []) };
     global.window = {};
+    new Function('window', PW_SRC)(global.window);
+    new Function('window', PINS_SRC)(global.window);
     new Function('window', o.src || UI_SRC)(global.window);
     const made = [];
     let lic = !!o.licensed, cap = o.cap === undefined ? (o.capNull ? null : 10) : o.cap, answered = !!o.answered, unknownLic = !!o.unknownLic, told = 0, refreshes = 0, release = null;
     const changeFns = [], readyQ = [];
     const ui = global.window.TwRoomCreateUi.createRoomCreateUi({
-      roomSettings: RS, bannedWords: BW,
+      roomSettings: RS, bannedWords: BW, roomPw: global.window.TwRoomPw, pwPins: global.window.TwPwPins,
       rcStore: () => ({ bannedWords: () => o.banned || [], answered: () => answered, ready: (w, ms) => new Promise((res) => { readyQ.push(res); }), refresh: () => { refreshes++; return new Promise((res) => { release = res; }); }, onChange: (fn) => { changeFns.push(fn); } }),
       maxPeople: () => (cap === undefined ? 10 : cap), isLicensed: () => lic, listenEnabled: o.listen !== false, onCreate: (ch, s) => made.push([ch, s]),
       premiumBlocked: (locked) => { if(unknownLic){ told++; return 'unknown'; } if(locked) locked(); return 'locked'; }, premiumKnown: () => !unknownLic,
     });
-    return { ui, el, made, setLic: (v) => { lic = v; }, setCap: (v) => { cap = v; changeFns.forEach((f) => f({}, 'roomMaxPeople')); }, setAnswered: (v) => { answered = v; },
+    return { ui, el, made, pins, type: (v) => { [...v].forEach((d, i) => { pins[i].value = d; pins[i].listeners.input(); }); }, setLic: (v) => { lic = v; }, setCap: (v) => { cap = v; changeFns.forEach((f) => f({}, 'roomMaxPeople')); }, setAnswered: (v) => { answered = v; },
       setUnknownLic: (v) => { unknownLic = v; }, firstAnswer: () => { answered = true; readyQ.splice(0).forEach((f) => f()); },   /* 첫 답이 왔다(실패 — 값은 그대로라 onChange 없음) */ told: () => told, refreshes: () => refreshes, release: () => release && release() };
   }
   let t = mk({ cap: 8 });
@@ -199,6 +204,67 @@ say('── 4. room-create-ui.js — 가짜 DOM');
     if(rr[key]) cuMissed.push(what);
   }
   chk(!cuMissed.length, 'mutation test ' + CU_BREAKS.length + '가지를 다 잡는다' + (cuMissed.length ? ' — 못 잡음: ' + cuMissed.join(' · ') : ''));
+
+  say('── 4-2. 방 만들기 창 — 🔒 비밀번호 걸기');
+  /* 시안: «방 목록에 공개» 아래 줄 · 체크하면 숫자 네 칸(보이는 칸) · 라이선스 없으면 흐리게 + 안내 · 모르면 체크할 때 «확인 중» */
+  async function pwCase(src){
+    const out = {};
+    let u = mk({ src, licensed: true });
+    u.ui.open('workingroom');
+    out.closed = u.el('rcPw').checked === false && u.el('rcPwEntry').hidden === true && u.el('rcPw').disabled === false;
+    u.el('rcPw').checked = true; u.el('rcPw').onchange();
+    out.opens = u.el('rcPwEntry').hidden === false && u.el('rcPwHint').textContent === '숫자 4자리 · 방이 빌 때까지 유지돼요';
+    u.type('12');
+    u.el('rcCreate').onclick();
+    out.needFour = u.made.length === 0 && u.el('rcPwErr').textContent === '비밀번호 숫자 4자리를 넣어 주세요' && !u.el('roomCreatePanel').hidden;
+    u.type('1234');
+    out.errClears = u.el('rcPwErr').textContent === '';
+    u.el('rcCreate').onclick();
+    out.sends = u.made.length === 1 && u.made[0][1].pw === '1234';
+    out.wipes = u.pins.every((p) => p.value === '');
+    u.ui.open('workingroom');
+    out.reopen = u.el('rcPw').checked === false && u.el('rcPwEntry').hidden === true;
+    u.el('rcCreate').onclick();
+    out.noPw = u.made.length === 2 && !('pw' in u.made[1][1]);
+    u = mk({ src, licensed: false });
+    u.ui.open('workingroom');
+    out.dim = u.el('rcPw').disabled === true && u.el('rcPwHint').textContent === '👑 프리미엄 라이선스가 있어야 걸 수 있어요';
+    u.el('rcPw').checked = true; u.type('1234'); u.el('rcTitle').oninput();   // 막힌 칸이 어떻게든 켜져도
+    u.el('rcCreate').onclick();
+    out.dimNoPw = u.made.length === 1 && !('pw' in u.made[0][1]);
+    u = mk({ src, unknownLic: true });
+    u.ui.open('workingroom');
+    out.unknown = u.el('rcPw').disabled === false;
+    u.el('rcPw').checked = true; u.el('rcPw').onchange();
+    out.unknown = out.unknown && u.told() === 1 && u.el('rcPw').checked === false && u.el('rcPwEntry').hidden === true;
+    return out;
+  }
+  const pc = await pwCase();
+  chk(pc.closed, '처음엔 꺼진 채 · 네 칸 숨김');
+  chk(pc.opens, '★ 체크하면 네 칸이 열리고 «숫자 4자리 · 방이 빌 때까지 유지돼요»');
+  chk(pc.needFour, '★ 네 자리가 안 차면 만들지 않고 칸 아래 «숫자 4자리를 넣어 주세요»');
+  chk(pc.errClears, '  다시 치면 문구를 지운다');
+  chk(pc.sends && pc.wipes, '★ 네 자리 → onCreate 설정에 pw · 창을 닫으며 칸을 비운다(숫자를 남기지 않는다)');
+  chk(pc.reopen && pc.noPw, '  다시 열면 꺼진 채 · 끄고 만들면 pw 칸이 없다');
+  chk(pc.dim && pc.dimNoPw, '★ 라이선스가 없다고 확인됨 — 칸이 흐리고 «👑 프리미엄 라이선스가 있어야 걸 수 있어요» · 켜져 있어도 pw 를 싣지 않는다');
+  chk(pc.unknown, '★ 라이선스를 모르면 칸을 잠그지 않고 체크할 때 «확인 중» 안내(체크는 풀린다)');
+  const PW_BREAKS = [
+    ["    if(!roomPw.isPw(pw)){ $('rcPwErr').textContent = PW_TEXT.need; pins.focus(); return; }", "", 'needFour', '★ 덜 찬 비밀번호로도 만듦'],
+    ["    settings.pw = pw;", "", 'sends', '★ 고른 비밀번호를 안 넘김'],
+    ["function close(){ setShown(false); pins.clear(); }", "function close(){ setShown(false); }", 'wipes', '★ 닫아도 칸에 숫자가 남음'],
+    ["  $('rcPw').checked = false;   // 비밀번호는 늘 꺼진 채로 연다", "  // 비밀번호는 늘 꺼진 채로 연다", 'reopen', '다시 열면 앞 체크가 남음'],
+    ["  const dim = !isLicensed() && premiumKnown();\n  if(dim){ $('rcPw').checked = false; }", "  const dim = !isLicensed() && premiumKnown();", 'dimNoPw', '★ 라이선스 없는 사람의 켜진 칸으로 pw 를 실음'],
+    ["  const dim = !isLicensed() && premiumKnown();", "  const dim = !isLicensed();", 'unknown', '★ 모르는 라이선스에 칸을 잠금'],
+    ["  if($('rcPw').checked && !isLicensed()){ $('rcPw').checked = false; premiumBlocked(); }", "", 'unknown', '모르는 라이선스로 체크가 그대로 켜짐'],
+    ["  $('rcPwEntry').hidden = !on;", "  $('rcPwEntry').hidden = true;", 'opens', '체크해도 칸이 안 열림'],
+  ];
+  const pwMissed = [];
+  for(const [from, to, key, what] of PW_BREAKS){
+    if(UI_SRC.indexOf(from) < 0){ pwMissed.push('글 못 찾음: ' + what); continue; }
+    let rr; try{ rr = await pwCase(UI_SRC.split(from).join(to)); }catch(_){ rr = {}; }
+    if(rr[key]) pwMissed.push(what);
+  }
+  chk(!pwMissed.length, 'mutation test ' + PW_BREAKS.length + '가지를 다 잡는다' + (pwMissed.length ? ' — 못 잡음: ' + pwMissed.join(' · ') : ''));
   delete global.document; delete global.window;
 }
 
@@ -209,17 +275,20 @@ say('── 5. room-entry — doCreateRoomInChannel 이 고른 값을 싣는다'
   const run = (o) => {
     const win = {};
     const log = { started: [] };
-    const f = new Function('window', 'genRoomCode', 'startRoom', 'roomSettings', 'maxPeople',
+    const PW = (() => { const w = {}; new Function('window', PW_SRC)(w); return w.TwRoomPw; })();
+    const f = new Function('window', 'genRoomCode', 'startRoom', 'roomSettings', 'maxPeople', 'roomPw',
       'let _pendingExtra = null;\n' + fn + '\nreturn { go: _createRoomInChannel, extra: () => _pendingExtra };')(
-      win, (ch) => (ch === 'togetherroom' ? 'PLAY-' : 'WORK-') + 'AB12', (c) => log.started.push(c), RS, () => (o.cap === undefined ? 10 : o.cap));
+      win, (ch) => (ch === 'togetherroom' ? 'PLAY-' : 'WORK-') + 'AB12', (c) => log.started.push(c), RS, () => (o.cap === undefined ? 10 : o.cap), PW);
     f.go(o.ch, o.settings);
     return { win, log, extra: f.extra() };
   };
   let r = run({ ch: 'togetherroom', settings: { title: '수다', max: 4, open: true, music: true } });
   chk(r.win._pendingRoomChannel === 'togetherroom' && r.win._pendingRoomOpen === true && r.log.started[0] === 'PLAY-AB12', '★ 투게더룸도 공개(open)를 싣는다');
-  chk(JSON.stringify(r.extra) === '{"max":4,"title":"수다","music":true}', '★ 고른 값 { 최대 인원 · 제목 · 같이 듣기 } — 방장 닉네임은 서버가 정한다');
+  chk(JSON.stringify(r.extra) === '{"max":4,"title":"수다","music":true,"pw":null}', '★ 고른 값 { 최대 인원 · 제목 · 같이 듣기 · 비밀번호(없으면 null) } — 방장 닉네임은 서버가 정한다');
+  chk(run({ ch: 'workingroom', settings: { title: '', open: true, pw: '0042' } }).extra.pw === '0042', '★ 🔒 고른 비밀번호를 싣는다(들어간 뒤 meta.pw 로 건다)');
+  chk(run({ ch: 'workingroom', settings: { title: '', open: true, pw: '42' } }).extra.pw === null && run({ ch: 'workingroom', settings: { title: '', open: true, pw: 1234 } }).extra.pw === null, '  4자리 숫자 문자열이 아니면 싣지 않는다');
   r = run({ ch: 'workingroom', settings: { title: '', max: 99, open: false }, cap: 6 });
-  chk(JSON.stringify(r.extra) === '{"max":6,"title":null,"music":false}' && r.win._pendingRoomOpen === false, '  빈 제목은 null · 최대 인원은 정원 안으로');
+  chk(JSON.stringify(r.extra) === '{"max":6,"title":null,"music":false,"pw":null}' && r.win._pendingRoomOpen === false, '  빈 제목은 null · 최대 인원은 정원 안으로');
   chk(!/getRoomCount|roomLimitOf\(channel\)/.test(fn), '  방 개수를 앱이 세지 않는다(상한은 서버 channelFull)');
   r = run({ ch: 'workingroom', settings: { title: '', open: true }, cap: null });
   const r2 = run({ ch: 'workingroom', settings: { title: '', max: 30, open: true }, cap: null });
@@ -231,6 +300,7 @@ say('── 5-2. 방 서버 만들기 칸(serverCreateOf) · room-entry 가 싣�
 {
   const c = RS.serverCreateOf('togetherroom', true, { title: ' 수다 ', max: 4, hostName: '말랑', music: true });
   chk(JSON.stringify(c) === '{"channel":"togetherroom","open":true,"title":"수다","max":4,"music":true}', '★ 제목(앞뒤 공백 걷음) · 최대 인원 · 같이 듣기 · 공개 — 방장 이름은 안 싣는다(서버가 정함) (' + JSON.stringify(c) + ')');
+  chk(!('pw' in RS.serverCreateOf('workingroom', true, { pw: '1234' })), '★ 🔒 비밀번호는 join create 에 싣지 않는다(방 서버 create 는 모르는 칸을 거절 · 들어간 뒤 meta.pw)');
   chk(JSON.stringify(RS.serverCreateOf('workingroom', false, { title: null, max: 6, hostName: null, music: false })) === '{"channel":"workingroom","open":false,"max":6}', '  빈 제목 · 꺼진 같이 듣기는 칸째 뺀다(서버는 틀린 모양을 통째로 거절)');
   chk(!('max' in RS.serverCreateOf('workingroom', true, { max: 1 })) && !('max' in RS.serverCreateOf('workingroom', true, { max: 51 })) && RS.serverCreateOf('workingroom', true, { max: 2 }).max === 2
     && RS.serverCreateOf('workingroom', true, { max: 50 }).max === 50 && !('max' in RS.serverCreateOf('workingroom', true, { max: 4.5 })), '  최대 인원 경계 2 · 50 · 범위 밖 · 소수는 뺀다');

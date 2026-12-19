@@ -82,7 +82,7 @@ function cardEl(c){
   const top = el('span', 'lb-top');
   if(c.music) top.appendChild(el('span', 'lb-tag', '같이 듣기'));
   const box = el('span', 'lb-title-box');
-  box.appendChild(el('span', 'lb-title' + (c.titleIsDefault ? ' dim' : ''), c.title));
+  box.appendChild(el('span', 'lb-title' + (c.titleIsDefault ? ' dim' : ''), (c.locked ? '🔒 ' : '') + c.title));   // 🔒 비밀번호 걸린 방 — 누르면 입장 때 비밀번호 창
   top.appendChild(box);
   mid.appendChild(top);
   mid.appendChild(el('span', 'lb-host', c.host ? c.hostLabel + ' ' + c.host : c.hostLabel + ' -'));

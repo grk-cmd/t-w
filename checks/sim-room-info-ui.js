@@ -1,7 +1,8 @@
 /*
- * 방 안 정보 칸 — 제목 줄 · [방 설정](방장만 · 제목 · 공개 바꾸기) 검사 — 모듈을 그대로 불러 돌린다(가짜 DOM).
- * 1. room-settings.js 의 보일 제목(displayTitle) · 공개 안내  2. room-info-ui.js 그리기(방 밖 · 방 서버 · 방장 / 손님 · 금칙어 · 글로만)
- * 3. 바꾸기(열기 · 저장 · 금칙어 · 길이 · 시크릿룸 · 실패 · 연타 · 그새 방장이 바뀜)  4. room-state 방장 · 시크릿룸 판정 · 로비 카드 제목  5. mutation test
+ * 방 안 정보 칸 — 제목 줄 · [⚙ 방 설정](방장만 · 제목 · 공개 · 🔒 비밀번호 · 자동 저장) 검사 — 모듈을 그대로 불러 돌린다(가짜 DOM).
+ * 1. room-settings.js 의 보일 제목(displayTitle) · 공개 안내  2. room-info-ui.js 그리기(방 밖 · 방장 / 손님 · 금칙어 · 글로만 · 방 창과 F1 탭 두 곳)
+ * 3. 자동 저장(제목 Enter · 벗어남 · Esc 되돌림 · 금칙어 · 공개 · 시크릿룸 · 실패 되돌림 · 차례 · 그새 방장이 바뀜)
+ * 3-2. 🔒 비밀번호(걸기 · 변경 · 해제 확인 · 라이선스 없음 · 모름 · 거절)  4. room-state 판정 · 로비 카드  5. mutation test
  * (배선 글자 절은 #1221 3단계에서 걷었다 · 싣는 순서 · 만드는 줄은 smoke.js · 이름 실종은 sim-global-names 가 본다)
  * 설계: docs/ROOM_LOBBY.md 5.1 · 5.2
  */
@@ -12,7 +13,7 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
 const BW_SRC = need('banned-words.js'), RS_SRC = need('room-settings.js'), UI_SRC = need('room-info-ui.js');
-const M_SRC = need('room-lobby-model.js');
+const M_SRC = need('room-lobby-model.js'), PW_SRC = need('room-pw.js'), PINS_SRC = need('pw-pins.js');
 const classic = (src, name, extra) => { const w = Object.assign({}, extra || {}); new Function('window', src)(w); return w[name]; };
 const BW = classic(BW_SRC, 'TwBannedWords');
 const RS = classic(RS_SRC, 'TwRoomSettings');
@@ -29,31 +30,51 @@ function takeFn(src, head){
   return null;
 }
 
-/* 가짜 DOM — 이 칸이 쓰는 만큼만. innerHTML 을 쓰면 던진다(남이 쓴 제목은 글로만) */
+/* 가짜 DOM — 이 칸이 쓰는 만큼만. innerHTML 을 쓰면 던진다(남이 쓴 제목은 글로만). 두 칸(ri · fsRi)이 다 있다 */
+const HIDDEN0 = /^(ri|fsRi)(Box|Edit|Panel|PwEntry|PwConfirm|PwOff|PwLic)$/;
 function mkDom(){
   const els = {};
-  const el = (id) => els[id] || (els[id] = { id, hidden: ['riBox', 'riEdit', 'riPanel'].includes(id), disabled: false, checked: false, value: '', textContent: '', title: '',
-    focused: 0, focus(){ this.focused++; }, className: '',
-    get innerHTML(){ throw new Error('innerHTML 금지'); }, set innerHTML(v){ throw new Error('innerHTML 금지'); },
-    classList: { _s: new Set(), toggle(c, on){ on ? this._s.add(c) : this._s.delete(c); }, contains(c){ return this._s.has(c); } } });
-  return { doc: { getElementById: el }, el };
+  const doc = { activeElement: null };
+  const mkEl = (id) => {
+    const L = {};
+    const e = { id, hidden: HIDDEN0.test(id), disabled: false, checked: false, value: '', textContent: '', title: '', offsetWidth: 1,
+      focused: 0, focus(){ this.focused++; doc.activeElement = this; },
+      blur(){ if(doc.activeElement === this) doc.activeElement = null; if(this.onblur) this.onblur(); },
+      addEventListener(t, f){ (L[t] = L[t] || []).push(f); }, fire(t, ev){ (L[t] || []).forEach((f) => f(Object.assign({ preventDefault(){}, stopPropagation(){} }, ev || {}))); },
+      get innerHTML(){ throw new Error('innerHTML 금지'); }, set innerHTML(v){ throw new Error('innerHTML 금지'); },
+      classList: { _s: new Set(), add(c){ this._s.add(c); }, remove(c){ this._s.delete(c); }, toggle(c, on){ on ? this._s.add(c) : this._s.delete(c); }, contains(c){ return this._s.has(c); } } };
+    return e;
+  };
+  const el = (id) => els[id] || (els[id] = mkEl(id));
+  const pins = { ri: [0, 1, 2, 3].map((i) => el('riPin' + i)), fsRi: [0, 1, 2, 3].map((i) => el('fsRiPin' + i)) };
+  doc.getElementById = el;
+  doc.querySelectorAll = (sel) => { const m = /^#(ri|fsRi)PwPins \.room-pw-pin$/.exec(sel); return m ? pins[m[1]] : []; };
+  return { doc, el, pins };
 }
+const PW = classic(PW_SRC, 'TwRoomPw');
+const PINS = classic(PINS_SRC, 'TwPwPins', { TwRoomPw: PW });
 
 function mkUi(o, src){
-  const { doc, el } = mkDom();
+  const { doc, el, pins } = mkDom();
   global.document = doc;
-  const st = Object.assign({ me: 'u1', code: 'COZY-AB12', meta: { host: 'u1', title: '마감방', hostName: '도토리', open: true }, banned: [], save: async () => ({ ok: true }) }, o || {});
-  const log = { saves: [], errors: [] };
+  const st = Object.assign({ me: 'u1', code: 'COZY-AB12', meta: { host: 'u1', title: '마감방', hostName: '도토리', open: true }, banned: [], lic: true, known: true,
+    save: async () => ({ ok: true }) }, o || {});
+  const log = { saves: [], errors: [], asked: 0 };
   const UI = classic(src || UI_SRC, 'TwRoomInfoUi');
   const ui = UI.createRoomInfoUi({
-    roomSettings: RS, bannedWords: BW, rcStore: () => ({ bannedWords: () => st.banned }),
-    // 방장 · 시크릿룸 판정은 app.js 가 채팅 잠금(chat-lock.js _chatIsHost · _chatIsSecretRoom)을 넘긴다 — 여기선 같은 모양으로
+    roomSettings: RS, bannedWords: BW, roomPw: PW, pwPins: PINS, rcStore: () => ({ bannedWords: () => st.banned }),
     isHost: () => !!(st.meta && st.me && st.meta.host === st.me), isSecretRoom: () => /^SCRT-/.test(st.code || ''), roomCode: () => st.code, meta: () => st.meta,
+    isLicensed: () => st.lic, premiumKnown: () => st.known, premiumBlocked: () => { log.asked++; return 'unknown'; },
     saveInfo: async (room, info) => { log.saves.push([room, info]); return st.save(room, info); },
     notifyError: (c) => log.errors.push(c),
   });
-  return { ui, el, st, log };
+  /* 서버가 바뀐 meta 를 돌려준 것처럼 — 저장이 성공하면 meta 를 고쳐 paint(room-entry 가 meta 때 부르는 것과 같다) */
+  const echo = (info) => { st.meta = Object.assign({}, st.meta, info.title !== undefined ? { title: info.title } : {}, info.open !== undefined ? { open: info.open } : {},
+    'pw' in info ? { locked: info.pw !== null } : {}); if('pw' in info && info.pw === null) delete st.meta.locked; ui.paint(); };
+  const typePw = (v, p) => { const list = pins[p || 'ri']; [...v].forEach((d, i) => { list[i].value = d; list[i].fire('input'); }); };
+  return { ui, el, st, log, echo, pins, typePw, doc };
 }
+const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
 
 (async () => {
   say('── 1. room-settings.js — 보일 제목 · 공개 안내');
@@ -70,13 +91,14 @@ function mkUi(o, src){
   say('── 2. 그리기');
   let t = mkUi();
   t.ui.paint();
-  chk(!t.el('riBox').hidden && t.el('riTitle').textContent === '마감방' && !t.el('riTitle').classList.contains('dim') && !t.el('riEdit').hidden, '방장 — 제목 줄 · [방 설정] 이 보인다');
+  chk(!t.el('riBox').hidden && t.el('riTitle').textContent === '마감방' && !t.el('riTitle').classList.contains('dim') && !t.el('riEdit').hidden, '방장 — 제목 줄 · [⚙ 방 설정] 이 보인다');
+  chk(!t.el('fsRiBox').hidden && t.el('fsRiTitle').textContent === '마감방' && !t.el('fsRiEdit').hidden, '★ F1 방 연결 탭에도 같은 줄 · 같은 버튼(지금 방장만)');
   t = mkUi({ me: 'u2' }); t.ui.paint();
-  chk(!t.el('riBox').hidden && t.el('riEdit').hidden, '★ 손님 — 제목만 보이고 [방 설정] 은 숨는다');
+  chk(!t.el('riBox').hidden && t.el('riEdit').hidden && t.el('fsRiEdit').hidden, '★ 손님 — 제목만 보이고 [방 설정] 은 두 곳 모두 숨는다');
   t = mkUi({ me: null }); t.ui.paint();
   chk(t.el('riEdit').hidden, '  내 코드를 모르면 방장으로 안 본다');
   t = mkUi({ code: null }); t.ui.paint();
-  chk(t.el('riBox').hidden, '방 밖이면 줄째 숨는다');
+  chk(t.el('riBox').hidden && t.el('fsRiBox').hidden, '방 밖이면 줄째 숨는다');
   t = mkUi({ meta: null }); t.ui.paint();
   chk(t.el('riBox').hidden, '  meta 를 아직 못 받았으면 숨는다');
   t = mkUi({ meta: { host: 'u1', title: '', hostName: '도토리' } }); t.ui.paint();
@@ -86,57 +108,121 @@ function mkUi(o, src){
   t = mkUi({ meta: { host: 'u2', title: '<img src=x onerror=alert(1)>', hostName: '' } }); t.ui.paint();
   chk(t.el('riTitle').textContent === '<img src=x onerror=alert(1)>', '★ 남이 쓴 제목은 글로만(innerHTML 을 쓰면 가짜 DOM 이 던진다)');
 
-  say('── 3. 바꾸기');
+  say('── 3. 자동 저장');
   t = mkUi(); t.ui.paint();
   t.el('riEdit').onclick();
   chk(!t.el('riPanel').hidden && t.el('riTitleIn').value === '마감방' && t.el('riOpen').checked && !t.el('riOpenRow').hidden && t.el('riTitleCount').textContent === '3/20', '[방 설정] → 지금 제목 · 공개로 칸이 열린다');
   chk(t.el('riOpenHint').textContent === RS.OPEN_HINT.on, '  공개 안내는 방 만들기 창과 같은 글');
-  t.el('riTitleIn').value = '  새 제목  '; t.el('riOpen').checked = false;
-  await t.el('riSave').onclick(); await tick();
-  chk(t.log.saves.length === 1 && t.log.saves[0][0] === 'COZY-AB12' && t.log.saves[0][1].title === '새 제목' && t.log.saves[0][1].open === false && t.el('riPanel').hidden, '★ 저장 — 제목(앞뒤 공백 걷음) · 공개를 그 방에 쓰고 칸을 닫는다');
-  t.el('riEdit').onclick(); t.el('riTitleIn').value = '';
-  await t.el('riSave').onclick();
-  chk(t.log.saves[1][1].title === '', '  빈 제목도 저장(칸을 지워 기본값으로)');
+  chk(t.doc.activeElement === t.el('riTitleIn'), '  열면 제목 칸에 초점');
+  t.el('riTitleIn').value = '  새 제목  ';
+  t.el('riTitleIn').onkeydown({ key: 'Enter', preventDefault(){}, stopPropagation(){} });
+  await settle();
+  chk(t.log.saves.length === 1 && t.log.saves[0][0] === 'COZY-AB12' && JSON.stringify(t.log.saves[0][1]) === '{"title":"새 제목"}' && !t.el('riPanel').hidden, '★ 제목 Enter → 그 칸만 바로 저장(앞뒤 공백 걷음) · 칸은 열린 채');
+  chk(t.el('riSaved').classList.contains('show'), '★ 저장되면 «✓ 저장됐어요»');
+  t.echo(t.log.saves[0][1]);
+  t.el('riTitleIn').focus(); t.el('riTitleIn').blur(); await settle();
+  chk(t.log.saves.length === 1, '  바뀐 게 없으면 벗어나도 보내지 않는다');
+  t.el('riTitleIn').focus(); t.el('riTitleIn').value = '딴 제목'; t.el('riTitleIn').blur(); await settle();
+  chk(t.log.saves.length === 2 && t.log.saves[1][1].title === '딴 제목', '★ 칸을 벗어나면(blur) 저장');
+  t.el('riTitleIn').focus(); t.el('riTitleIn').value = '치다 만 제목';
+  let esc = { key: 'Escape', stopped: false, preventDefault(){}, stopPropagation(){ this.stopped = true; } };
+  t.el('riTitleIn').onkeydown(esc);
+  chk(t.el('riTitleIn').value === t.st.meta.title && esc.stopped && !t.el('riPanel').hidden, '★ Esc → 서버 값으로 되돌림 · 창은 안 닫힘(Esc 를 위로 안 넘김)');
+  t.el('riTitleIn').blur(); await settle();
+  chk(t.log.saves.length === 2, '  되돌린 뒤 벗어나도 보내지 않는다');
   t = mkUi({ banned: ['바보'] }); t.ui.paint(); t.el('riEdit').onclick();
-  t.el('riTitleIn').value = '바보방';
-  await t.el('riSave').onclick();
-  chk(t.log.saves.length === 0 && t.el('riTitleErr').textContent === RS.TITLE_ERROR_TEXT.banned && !t.el('riPanel').hidden, '★ 금칙어 — 저장하지 않고 칸 아래에 문구(토스트 · 오류 번호 아님)');
+  t.el('riTitleIn').value = '바보방'; t.el('riTitleIn').blur(); await settle();
+  chk(t.log.saves.length === 0 && t.el('riTitleErr').textContent === RS.TITLE_ERROR_TEXT.banned && t.el('riTitleIn').value === '바보방', '★ 금칙어 — 저장하지 않고 빨간 글 · 친 글은 둔다(고치게)');
   t.el('riTitleIn').oninput();
   chk(t.el('riTitleErr').textContent === '', '  고치기 시작하면 문구가 지워진다');
-  t.el('riTitleIn').value = 'ㄱ'.repeat(21);
-  await t.el('riSave').onclick();
+  t.el('riTitleIn').value = 'ㄱ'.repeat(21); t.el('riTitleIn').blur(); await settle();
   chk(t.log.saves.length === 0 && t.el('riTitleErr').textContent === RS.TITLE_ERROR_TEXT.long, '  21자는 «20자까지»');
+  t = mkUi(); t.ui.paint(); t.el('riEdit').onclick();
+  t.el('riOpen').checked = false; t.el('riOpen').onchange(); await settle();
+  chk(t.log.saves.length === 1 && JSON.stringify(t.log.saves[0][1]) === '{"open":false}' && t.el('riOpenHint').textContent === RS.OPEN_HINT.off, '★ 공개를 누르면 바로 저장(그 칸만) · 안내도 바뀐다');
   t = mkUi({ code: 'SCRT-AB12' }); t.ui.paint(); t.el('riEdit').onclick();
-  t.el('riTitleIn').value = '우리 방';
-  await t.el('riSave').onclick();
-  chk(t.el('riOpenRow').hidden && !('open' in t.log.saves[0][1]), '★ 시크릿룸 — 공개 칸이 없고 공개는 쓰지 않는다(목록에 원래 안 나옴)');
+  t.el('riOpen').onchange(); await settle();
+  chk(t.el('riOpenRow').hidden && t.el('riPwRow').hidden && t.log.saves.length === 0, '★ 시크릿룸 — 공개 · 비밀번호 줄이 없고 공개는 쓰지 않는다');
   t = mkUi({ save: async () => ({ ok: false }) }); t.ui.paint(); t.el('riEdit').onclick();
-  await t.el('riSave').onclick();
-  chk(t.log.errors.join() === 'E-ROOM-04' && !t.el('riPanel').hidden && !t.el('riSave').disabled, '★ 저장 실패 → E-ROOM-04 · 칸은 그대로(다시 누를 수 있게)');
+  t.el('riOpen').checked = false; t.el('riOpen').onchange(); await settle();
+  chk(t.log.errors.join() === 'E-ROOM-04' && t.el('riOpen').checked === true && !t.el('riPanel').hidden && !t.el('riSaved').classList.contains('show'), '★ 저장 실패 → E-ROOM-04 · 칸을 서버 값으로 되돌린다(공개 다시 켬)');
   t = mkUi({ save: async () => { throw new Error('net'); } }); t.ui.paint(); t.el('riEdit').onclick();
-  await t.el('riSave').onclick();
-  chk(t.log.errors.join() === 'E-ROOM-04', '  던져도 같은 길');
-  for(const [code, text] of [['title', RS.TITLE_ERROR_TEXT.banned], ['forbidden', '지금 방장만 바꿀 수 있어요']]){
-    t = mkUi({ save: async () => ({ ok: false, code }) }); t.ui.paint(); t.el('riEdit').onclick();
-    await t.el('riSave').onclick();
-    chk(!t.log.errors.length && t.el('riTitleErr').textContent === text && !t.el('riPanel').hidden, '★ 방 서버 거절(' + code + ') → 칸 아래 글 · 오류 번호 아님 · 칸은 그대로');
-  }
-  let release;
-  t = mkUi({ save: () => new Promise((r) => { release = () => r({ ok: true }); }) }); t.ui.paint(); t.el('riEdit').onclick();
-  t.el('riSave').onclick(); t.el('riSave').onclick();
-  chk(t.log.saves.length === 1 && t.el('riSave').disabled, '  저장 중 연타는 한 번만');
-  release(); await tick();
+  t.el('riTitleIn').value = '새'; t.el('riTitleIn').blur(); await settle();
+  chk(t.log.errors.join() === 'E-ROOM-04' && t.el('riTitleIn').value === '마감방', '  던져도 같은 길(제목도 서버 값으로)');
+  t = mkUi({ save: async () => ({ ok: false, code: 'title' }) }); t.ui.paint(); t.el('riEdit').onclick();
+  t.el('riTitleIn').value = '서버금칙'; t.el('riTitleIn').blur(); await settle();
+  chk(!t.log.errors.length && t.el('riTitleErr').textContent === RS.TITLE_ERROR_TEXT.banned && t.el('riTitleIn').value === '서버금칙', '★ 방 서버 금칙어 거절 → 칸 아래 글 · 오류 번호 아님 · 친 글은 둔다');
+  t = mkUi({ save: async () => ({ ok: false, code: 'forbidden' }) }); t.ui.paint(); t.el('riEdit').onclick();
+  t.el('riOpen').checked = false; t.el('riOpen').onchange(); await settle();
+  chk(!t.log.errors.length && t.el('riTitleErr').textContent === '지금 방장만 바꿀 수 있어요' && t.el('riOpen').checked === true, '★ forbidden → «지금 방장만 바꿀 수 있어요» · 칸은 서버 값으로');
+  let release = [];
+  t = mkUi({ save: () => new Promise((r) => { release.push(() => r({ ok: true })); }) }); t.ui.paint(); t.el('riEdit').onclick();
+  t.el('riOpen').checked = false; t.el('riOpen').onchange();
+  t.el('riOpen').checked = true; t.el('riOpen').onchange();
+  await settle();
+  chk(t.log.saves.length === 1, '★ 저장은 한 줄로 — 앞 답을 받기 전엔 다음을 안 보낸다');
+  release.shift()(); await settle();
+  chk(t.log.saves.length === 2 && t.log.saves[1][1].open === true, '  앞 답이 오면 다음 것을 보낸다(마지막 값이 서버에 남는다)');
+  release.shift()(); await settle();
   t = mkUi(); t.ui.paint(); t.el('riEdit').onclick();
   t.st.meta = { host: 'u2', title: '마감방', hostName: '말랑' }; t.ui.paint();
   chk(t.el('riPanel').hidden && t.el('riEdit').hidden, '★ 그새 방장이 넘어가면(승계) 열린 칸이 닫히고 버튼이 사라진다');
   t = mkUi(); t.ui.paint(); t.el('riEdit').onclick();
-  t.st.meta = { host: 'u2' };
-  await t.el('riSave').onclick();
-  chk(t.log.saves.length === 0, '  다시 그리기 전에 눌러도 방장이 아니면 쓰지 않는다');
+  t.st.meta = { host: 'u2', title: '마감방' };
+  t.el('riOpen').onchange(); await settle();
+  chk(t.log.saves.length === 0, '  다시 그리기 전에 바꿔도 방장이 아니면 쓰지 않는다');
   t = mkUi({ me: 'u2' }); t.ui.paint(); t.el('riEdit').onclick();
   chk(t.el('riPanel').hidden, '  손님은 버튼을 눌러도(숨김을 우회해도) 칸이 안 열린다');
   t = mkUi(); t.ui.paint(); t.el('riEdit').onclick(); t.el('riEdit').onclick();
   chk(t.el('riPanel').hidden, '  [방 설정] 을 다시 누르면 닫힌다');
+  t = mkUi(); t.ui.paint(); t.el('riEdit').onclick(); t.el('fsRiEdit').onclick();
+  t.el('fsRiOpen').checked = false; t.el('fsRiOpen').onchange(); await settle(); t.echo(t.log.saves[0][1]);
+  chk(t.el('riOpen').checked === false && t.el('riOpenHint').textContent === RS.OPEN_HINT.off, '★ F1 탭에서 바꾸면 방 창 칸도 같이 바뀐다(meta 가 돌아와 다시 그림)');
+  t.el('riTitleIn').focus(); t.el('riTitleIn').value = '치는 중';
+  t.st.meta = Object.assign({}, t.st.meta, { title: '딴 데서 바꿈' }); t.ui.paint();
+  chk(t.el('riTitleIn').value === '치는 중' && t.el('fsRiTitleIn').value === '딴 데서 바꿈', '  지금 치고 있는 제목 칸은 덮지 않는다(다른 칸은 새 값)');
+
+  say('── 3-2. 🔒 비밀번호');
+  t = mkUi(); t.ui.paint(); t.el('riEdit').onclick();
+  chk(!t.el('riPwRow').hidden && t.el('riPwState').textContent === '없음' && t.el('riPwSet').textContent === '걸기' && t.el('riPwOff').hidden && t.el('riPwEntry').hidden && t.el('riPwLic').hidden,
+    '안 걸린 방 — «없음 [걸기]» · [해제] 없음 · 네 칸 숨김');
+  chk(t.el('riPwHint').textContent === '변경하면 지금 방에 있는 사람만 다시 묻지 않아요', '  안내 «변경하면 지금 방에 있는 사람만 다시 묻지 않아요»');
+  t.el('riPwSet').onclick();
+  chk(!t.el('riPwEntry').hidden && t.doc.activeElement === t.pins.ri[0] && t.el('riPwHint').textContent === '숫자 4자리를 넣으면 바로 저장돼요', '★ [걸기] → 네 칸이 열리고 첫 칸에 초점');
+  t.typePw('123'); await settle();
+  chk(t.log.saves.length === 0, '  세 자리까지는 보내지 않는다');
+  t.typePw('1234'); await settle();
+  chk(t.log.saves.length === 1 && JSON.stringify(t.log.saves[0][1]) === '{"pw":"1234"}', '★ 넷째 숫자를 치면 바로 저장(그 칸만)');
+  chk(t.el('riPwEntry').hidden && t.pins.ri.every((p) => p.value === '') && t.el('riSaved').classList.contains('show'), '★ 저장되면 칸을 닫고 숫자를 비운다 · «✓ 저장됐어요»');
+  t.el('fsRiEdit').onclick();   // F1 탭 칸도 열어 둔다
+  t.echo(t.log.saves[0][1]);
+  chk(t.el('riPwState').textContent === '걸려 있음' && t.el('riPwSet').textContent === '변경' && !t.el('riPwOff').hidden && t.el('fsRiPwState').textContent === '걸려 있음', '★ meta.locked → «걸려 있음 [변경][해제]» · F1 탭도');
+  t.el('riPwOff').onclick();
+  chk(!t.el('riPwConfirm').hidden && t.log.saves.length === 1, '★ [해제] → 확인창부터(바로 풀지 않는다)');
+  t.el('riPwConfirmNo').onclick();
+  chk(t.el('riPwConfirm').hidden && t.log.saves.length === 1, '  확인창 [취소] → 그대로');
+  t.el('riPwOff').onclick(); t.el('riPwConfirmYes').onclick(); await settle();
+  chk(t.log.saves.length === 2 && JSON.stringify(t.log.saves[1][1]) === '{"pw":null}' && t.el('riPwConfirm').hidden, '★ 확인창 [해제] → pw:null');
+  t.echo(t.log.saves[1][1]);
+  chk(t.el('riPwState').textContent === '없음' && t.el('riPwOff').hidden, '  풀리면 «없음 [걸기]»');
+  t = mkUi({ meta: { host: 'u1', title: '', open: true, locked: true } }); t.ui.paint(); t.el('riEdit').onclick();
+  t.el('riPwSet').onclick(); t.typePw('9999'); await settle();
+  chk(t.log.saves.length === 1 && t.log.saves[0][1].pw === '9999', '★ [변경] — 이미 걸려 있어도 새 숫자를 보낸다');
+  t = mkUi({ lic: false }); t.ui.paint(); t.el('riEdit').onclick();
+  chk(t.el('riPwSet').disabled && t.el('riPwOff').disabled && !t.el('riPwLic').hidden, '★ 라이선스가 없다고 확인됨 — 단추가 흐리고 «👑 프리미엄 라이선스가 있어야 걸거나 변경할 수 있어요»');
+  t = mkUi({ lic: false, known: false }); t.ui.paint(); t.el('riEdit').onclick();
+  chk(!t.el('riPwSet').disabled && t.el('riPwLic').hidden, '★ 라이선스를 모르면 잠그지 않는다');
+  t.el('riPwSet').onclick();
+  chk(t.log.asked === 1 && t.el('riPwEntry').hidden, '  모를 때 누르면 «확인 중» 만 · 칸은 안 열린다');
+  t = mkUi({ save: async () => ({ ok: false, code: 'forbidden' }) }); t.ui.paint(); t.el('riEdit').onclick();
+  t.el('riPwSet').onclick(); t.typePw('1234'); await settle();
+  chk(!t.log.errors.length && /라이선스/.test(t.el('riPwErr').textContent) && t.el('riTitleErr').textContent === '' && t.pins.ri.every((p) => p.value === ''), '★ 거절(forbidden) → 비밀번호 줄 아래 글 · 숫자는 비운다');
+  t = mkUi({ save: async () => ({ ok: false }) }); t.ui.paint(); t.el('riEdit').onclick();
+  t.el('riPwSet').onclick(); t.typePw('1234'); await settle();
+  chk(t.log.errors.join() === 'E-ROOM-04' && t.el('riPwState').textContent === '없음', '  그 밖의 실패 → E-ROOM-04 · 서버 값 그대로');
+  t = mkUi(); t.ui.paint(); t.el('riEdit').onclick(); t.el('riPwSet').onclick(); t.typePw('12');
+  t.el('riEdit').onclick();
+  chk(t.el('riPwEntry').hidden && t.pins.ri.every((p) => p.value === ''), '  칸을 닫으면 치다 만 숫자도 비운다');
   delete global.document;
 
   say('── 4. 방장 · 시크릿룸 판정 · 로비 카드 제목');
@@ -145,6 +231,10 @@ function mkUi(o, src){
     chk(RSt.isHost({ host: 'u1' }, 'u1') && !RSt.isHost({ host: 'u1' }, 'u2') && !RSt.isHost({ host: 'u1' }, null) && !RSt.isHost(null, 'u1') && !RSt.isHost({}, undefined),
       'room-state.js 방장 판정 — 내 코드를 모르거나 meta 가 없으면 아니다');
     chk(RSt.isSecretCode('SCRT-AB12') && !RSt.isSecretCode('COZY-AB12') && !RSt.isSecretCode(null) && !RSt.isSecretCode('xSCRT-1'), '  시크릿룸 코드 판정');
+    chk(RSt.isLicensed(true, false) && RSt.isLicensed(false, true) && !RSt.isLicensed(false, false) && !RSt.isLicensed(undefined, undefined) && !RSt.isLicensed(1, 'yes'),
+      '★ 방 라이선스 = 프리미엄이거나 관리자(참 값만 — 방 입장 · 방 설정 칸이 같은 한 곳)');
+    const RSt2 = classic(need('room-state.js').replace("isLicensed(premium, admin){ return premium === true || admin === true; }", "isLicensed(premium, admin){ return premium === true; }"), 'TwRoomState');
+    chk(!RSt2.isLicensed(false, true), '  mutation test — 관리자를 빼면 위 줄이 빨강');
   }
   {
     const M = classic(M_SRC, 'TwRoomLobbyModel', { TwRoomSettings: RS });
@@ -154,19 +244,32 @@ function mkUi(o, src){
 
   say('── 5. mutation test');
   {
-    const noHost = UI_SRC.replace('$(\'riEdit\').hidden = !host;', '$(\'riEdit\').hidden = false;');
-    const b1 = mkUi({ me: 'u2' }, noHost); b1.ui.paint();
-    chk(noHost !== UI_SRC && !b1.el('riEdit').hidden, '방장 확인을 빼면 2절 «손님은 버튼이 숨는다» 가 빨강');
+    const BREAKS = [
+      ["    v.el('Edit').hidden = !host;", "    v.el('Edit').hidden = false;", async (u) => { u = mkUi({ me: 'u2' }, u); u.ui.paint(); return !u.el('riEdit').hidden; }, '손님에게 버튼이 보임'],
+      ["  if(r.title === ((typeof m.title === 'string') ? m.title.trim() : '')) return;   // 바뀐 게 없다", "", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riTitleIn').blur(); await settle(); return u.log.saves.length > 0; }, '바뀐 게 없어도 보냄'],
+      ["  if(!r.ok){ showError(v, roomSettings.TITLE_ERROR_TEXT[r.reason]); return; }", "", async (src) => { const u = mkUi({ banned: ['바보'] }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riTitleIn').value = '바보'; u.el('riTitleIn').blur(); await settle(); return u.log.saves.length > 0; }, '★ 금칙어 제목도 보냄'],
+      ["  if(isSecretRoom()) return;\n", "", async (src) => { const u = mkUi({ code: 'SCRT-AB12' }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riOpen').onchange(); await settle(); return u.log.saves.length > 0; }, '★ 시크릿룸에 공개를 씀'],
+      ["  if(m) fillForm(v, m);   // 실패 — 서버 값으로 되돌린다", "", async (src) => { const u = mkUi({ save: async () => ({ ok: false }) }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riOpen').checked = false; u.el('riOpen').onchange(); await settle(); return u.el('riOpen').checked === false; }, '★ 실패해도 칸이 안 돌아감'],
+      ["  const p = saving.then(run, run);", "  const p = run();", async (src) => { const rel = []; const u = mkUi({ save: () => new Promise((r) => rel.push(r)) }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riOpen').onchange(); u.el('riOpen').onchange(); await settle(); return u.log.saves.length > 1; }, '★ 저장이 겹쳐 나감(차례 없음)'],
+      ["    onChange: (val) => { if(roomPw.isPw(val)) savePw(v, val); },", "    onChange: (val) => { savePw(v, val); },", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riPwSet').onclick(); u.typePw('1'); await settle(); return u.log.saves.length > 0; }, '★ 덜 찬 비밀번호를 보냄'],
+      ["  v.el('PwRow').hidden = isSecretRoom();", "  v.el('PwRow').hidden = false;", async (src) => { const u = mkUi({ code: 'SCRT-AB12' }, src); u.ui.paint(); u.el('riEdit').onclick(); return !u.el('riPwRow').hidden; }, '★ 시크릿룸에 비밀번호 줄'],
+      ["  v.el('PwConfirm').hidden = false;", "  clearPw(v);", async (src) => { const u = mkUi({ meta: { host: 'u1', locked: true } }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riPwOff').onclick(); await settle(); return u.log.saves.length > 0; }, '★ 확인 없이 해제'],
+      ["function noLicense(){ return !isLicensed() && premiumKnown(); }", "function noLicense(){ return !isLicensed(); }", async (src) => { const u = mkUi({ lic: false, known: false }, src); u.ui.paint(); u.el('riEdit').onclick(); return u.el('riPwSet').disabled; }, '★ 모르는 라이선스에 잠금'],
+      ["function noLicense(){ return !isLicensed() && premiumKnown(); }", "function noLicense(){ return false; }", async (src) => { const u = mkUi({ lic: false }, src); u.ui.paint(); u.el('riEdit').onclick(); return !u.el('riPwSet').disabled; }, '라이선스 없어도 단추가 살아 있음'],
+      ["  if(isLicensed()) return true;", "  return true;", async (src) => { const u = mkUi({ lic: false, known: false }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riPwSet').onclick(); return !u.el('riPwEntry').hidden; }, '모를 때도 칸이 열림'],
+      ["  closePwEntry(v);\n  afterSave", "  afterSave", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riPwSet').onclick(); u.typePw('1234'); await settle(); return u.pins.ri.some((p) => p.value !== ''); }, '★ 보낸 뒤 숫자가 칸에 남음'],
+      ["  if(document.activeElement !== v.el('TitleIn')) v.el('TitleIn').value", "  v.el('TitleIn').value", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riTitleIn').focus(); u.el('riTitleIn').value = '치는 중'; u.ui.paint(); return u.el('riTitleIn').value !== '치는 중'; }, '치는 중인 제목을 덮음'],
+      ["    if(!v.el('Panel').hidden) fillForm(v, m);   // 다른 곳(다른 칸 · 서버)에서 바뀐 값", "", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.st.meta = Object.assign({}, u.st.meta, { open: false }); u.ui.paint(); return u.el('riOpen').checked === true; }, '★ 다른 곳에서 바뀐 값이 안 보임(두 곳이 어긋남)'],
+    ];
+    const missed = [];
+    for(const [from, to, broken, what] of BREAKS){
+      if(UI_SRC.indexOf(from) < 0){ missed.push('글 못 찾음: ' + what); continue; }
+      let r; try{ r = await broken(UI_SRC.split(from).join(to)); }catch(_){ r = true; }
+      if(!r) missed.push(what);
+    }
+    chk(!missed.length, 'mutation test ' + BREAKS.length + '가지를 다 잡는다' + (missed.length ? ' — 못 잡음: ' + missed.join(' · ') : ''));
     const noBan = classic(RS_SRC.replace('if(title && !(bw && banned && bw.hasBannedWord(title, banned)))', 'if(title)'), 'TwRoomSettings');
     chk(noBan.displayTitle('바보방', '도토리', ['바보'], BW).text === '바보방', '금칙어 거르기를 빼면 1절 «금칙어 제목은 기본값» 이 빨강');
-    const noSecret = UI_SRC.replace("if(!isSecretRoom()) info.open = $('riOpen').checked;", "info.open = $('riOpen').checked;");
-    const b3 = mkUi({ code: 'SCRT-AB12' }, noSecret); b3.ui.paint(); b3.el('riEdit').onclick();
-    await b3.el('riSave').onclick();
-    chk(noSecret !== UI_SRC && ('open' in b3.log.saves[0][1]), '시크릿룸 거르기를 빼면 3절 «공개는 쓰지 않는다» 가 빨강');
-    const noWhy = UI_SRC.replace('const why = res && SERVER_REFUSED_TEXT[res.code];', 'const why = null;');
-    const b4 = mkUi({ save: async () => ({ ok: false, code: 'title' }) }, noWhy); b4.ui.paint(); b4.el('riEdit').onclick();
-    await b4.el('riSave').onclick();
-    chk(noWhy !== UI_SRC && b4.log.errors.join() === 'E-ROOM-04', '서버 거절 글을 빼면 3절 «칸 아래 글» 이 빨강');
     delete global.document;
   }
 

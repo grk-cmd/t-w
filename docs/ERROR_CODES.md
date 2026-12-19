@@ -98,7 +98,7 @@
 | `E-ROOM-01` | 방 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요 | `room/room-entry.js` — 랜덤 참여 · 갈아타기(`findRandomRooms`) |
 | `E-ROOM-02` | 방을 옮기지 못했어요. 참여를 다시 눌러 주세요 | `room/room-entry.js` — 갈아타기 뒤 방 밖에 남음 |
 | `E-ROOM-03` | 방 목록을 불러오지 못했어요. 다시 불러오기를 눌러 주세요 | `room/room-lobby-ui.js` — 로비 목록 API(`GET /v2/rooms/lobby`) 읽기 실패(닿지 못함 · 답 모양이 틀림) |
-| `E-ROOM-04` | 방 설정을 저장하지 못했어요. 잠시 후 다시 눌러 주세요 | `room/room-info-ui.js` — 방 안 [방 설정] 제목 · 공개 쓰기(`setRoomInfo`) 실패 |
+| `E-ROOM-04` | 방 설정을 저장하지 못했어요. 잠시 후 다시 눌러 주세요 | `room/room-info-ui.js` — 방 안 · F1 방 연결 탭 [⚙ 방 설정] 제목 · 공개 · 비밀번호 자동 저장(방 서버 `meta`) 실패 |
 | `E-ROOM-05` | 같이 듣기 곡을 바꾸지 못했어요. 잠시 후 다시 눌러 주세요 | `room/listen-ui.js` — DJ 의 곡 칸(`rooms/{방}/_music`) 쓰기 실패 |
 | `E-ROOM-06` | 이 곡은 여기서 틀 수 없어요. 다음 곡을 기다려 주세요 | `room/listen-ui.js` — 재생 창이 곡을 못 틂(유튜브 재생 불가 · 지역 제한) |
 | `E-ROOM-08` | 방에 들어가지 못했어요. 잠시 후 다시 눌러 주세요 | `room/room-entry.js` — 입장 판정이 아닌 실패(unavailable · timeout · off · 모르는 code) · 시크릿룸 입장 때 내 방인지 읽기 실패(손님으로 들어가지 않고 멈춤) |
@@ -106,6 +106,7 @@
 | `E-ROOM-10` | 서버 연결이 끊겨 방에서 나왔어요. 다시 들어와 주세요 | `room/room-entry.js` — 방 안에서 90초 넘게 못 붙어 방을 놓음(onLost unreachable) |
 | `E-ROOM-11` | 지금 방에서 제대로 나가지 못했어요. 이상하면 앱을 다시 켜 주세요 | `room/room-invite-ui.js` · `room/friend-visit.js` — 방 초대 수락 · 친구 방 놀러 가기 전 `doLeaveRoom` 이 던짐(새 방에 들어가지 않고 멈춤 — 초대는 남겨 다시 누를 수 있음) · `account/device-lost.js` — 이 PC 연결이 끊겨 방 나가기(`NAV.LEAVE_ROOM`)가 던짐 |
 | `E-ROOM-12` | 내 캐릭터 그림을 올리지 못했어요. 같은 방 친구에게 그림이 안 보일 수 있어요 | `room/room-sync.js` — `ensureRoomFaceUrls`(방 입장 · 캐릭터 바뀜)의 얼굴 · 동물 그림 올리기가 던짐 · 이어지는 실패는 다시 올라갈 때까지 한 번만 |
+| `E-ROOM-13` | 방은 만들었지만 비밀번호를 걸지 못했어요. ⚙ 방 설정에서 다시 걸어 주세요 | `room/room-entry.js` — 방 만들기 창에서 고른 비밀번호를 들어간 뒤 `meta.pw` 로 걸기 실패(forbidden · 시간 초과 · 연결) |
 | `E-CHAT-01` | 대화를 보내지 못했어요. 다시 보내 주세요 | `chat/chat-ui.js · room/dice-games.js · room/tricks.js` — chatSay 실패(거절 까닭이 있는 것은 안내 문구) |
 | `E-CHAT-02` | 지난 대화를 불러오지 못했어요 | `chat/chat-rt.js subscribeSince` — 지난 기록 GET 실패(대화창을 열 때 · 방 안 다시 연결 때만 알림 · 안 읽은 수 구독 실패는 방마다 한 번) |
 | `E-CHAT-03` | 대화 기록을 지우지 못했어요 | `chat/chat-prefs.js` — 방장 [지우기] 실패 |

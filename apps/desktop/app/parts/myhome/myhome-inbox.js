@@ -255,8 +255,9 @@ function renderMyHomeFriendList(){
          ★ 판정을 한 군데(_friendRoomTag)로 모은다 — 배지와 🏠 가 따로 판단하면 한쪽만 고쳐진다. */
       const roomTag = _friendRoomTag(f);
       const inRoom  = _friendInRoom(f);   // 🏠 — 시크릿룸이어도 붙는다(코드만 안 붙는다)
+      /* 🔒 f.locked — 그 방에 비밀번호(#962 · 서버가 방 코드를 보일 때만 싣는다). 코드 앞 표시만 — 놀러 가기는 같은 코드로 들어가 비밀번호 창을 받는다 */
       const pill = fid===_mhSelectedFriend
-        ? `<span class="mh-fpill">${f.online ? ('온라인'+(roomTag?' · <span class="mh-fpill-code'+(friendVisit?' go" title="클릭하면 놀러 가요':'')+'">'+escHtml(roomTag)+'</span>':'')) : '오프라인'}</span>` : '';
+        ? `<span class="mh-fpill">${f.online ? ('온라인'+(roomTag?' · <span class="mh-fpill-code'+(friendVisit?' go" title="클릭하면 놀러 가요':'')+'">'+(f.locked?'🔒 ':'')+escHtml(roomTag)+'</span>':'')) : '오프라인'}</span>` : '';
       /* 🛡️ 아바타 칸은 **속성에 보간을 쓰지 않는다.** `title` 은 남이 정한 닉네임이고
            `src` 는 남의 `users/$fid/home/avatar`(20만 자까지 허용되는 문자열)다. 둘 다
            예전엔 `title="…${…}…"` · `src="${…}"` 로 문자열에 박혀 있었는데, 그때 쓰던 헬퍼

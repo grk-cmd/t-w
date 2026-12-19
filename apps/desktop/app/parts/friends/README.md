@@ -19,11 +19,11 @@
   - `watchList(myId, onChange, onError)` → 해제 함수 — onChange({ 친구id: { addedAt, favorite?, … } }) — `favorite` 은 서버가 true/false 로 줄 때만(모름이면 필드 없음).
   - `setFavorite(fid, favorite)` → Promise<boolean> — ⭐ 즐겨찾기 저장(`PUT /v2/me/friends/favorite {userCode, favorite}`) · 서버가 저장한 값. 서버는 이 변경에 `friends` 알림을 보내지 않아 friends-sub 가 돌려받은 값을 목록 칸에 얹는다.
   - `removeFriend(myId, fid)` → Promise — 친구 끊기(`DELETE /v2/me/friends/{code}`). 못 하면 던진다.
-  - `watchPresence(myId, ids, onChange, onStatus)` → 해제 함수 — onChange({ 친구id: { online, lastSeen, room, inRoom } }) · onStatus(`'waiting'` | `'live'` | `'failed'`) · `retryPresence()` → 듣기가 못 받음이면 한 번 다시. 목록이 열려 있는 동안만 건다(friends-sub.js).
+  - `watchPresence(myId, ids, onChange, onStatus)` → 해제 함수 — onChange({ 친구id: { online, lastSeen, room, inRoom, locked } }) · onStatus(`'waiting'` | `'live'` | `'failed'`) · `retryPresence()` → 듣기가 못 받음이면 한 번 다시. 목록이 열려 있는 동안만 건다(friends-sub.js).
   - `readPresence(ids)` → Promise<{ 친구id: 접속 상태 }> — 목록이 닫혀 있을 때 그 친구들만 요청 하나로(놀러 가기 · 파도타기 친구 고르기). 못 받으면 던진다.
   - `watchProfile(myId, ids, onChange)` → 해제 함수 — onChange({ 친구id: { name, level, cyc, clv, starC } }). 접속 상태와 같은 조건 · 같은 수명(목록이 열려 있는 동안 · friends-sub.js).
   - `readProfile(fid)` → Promise<프로필> — 한 번 새로 읽기. 목록이 닫혀 있을 때 그 친구 마이홈 구경(friends-sub `refreshProfile`).
-  - 친구 하나의 모양: `{ addedAt, name, level, cyc, clv, starC, bio, avatar, online, lastSeen, room, inRoom }` — 없는 칸은 그 provider 가 모르는 값.
+  - 친구 하나의 모양: `{ addedAt, name, level, cyc, clv, starC, bio, avatar, online, lastSeen, room, inRoom, locked }` — 없는 칸은 그 provider 가 모르는 값. `locked` 는 그 방에 🔒 비밀번호(방 코드를 보일 때만 · 친구 목록 방 코드 앞 🔒).
 - 쓰는 예: friends-sub.js deps — `subscribe: (...a)=>friendsPortMod.watchList(...a)` · `fetchOnce: (id)=>friendsPortMod.listFriends(id, { idsOnly:true })` · `readFriend: (...a)=>friendsPortMod.readFriend(...a)`.
 - 확장할 때: provider 를 갈아 끼우려면 같은 함수를 가진 객체로 만들어 포트 deps 에 넘긴다. 화면 쪽은 고치지 않는다.
 - 함정: 포트 위(도메인 · 화면)에서 `firebaseAPI` 친구 함수를 직접 부르지 않는다(sim-friends-port 3절이 센다).

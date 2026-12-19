@@ -3,7 +3,7 @@
      듣기는 watch 하나(서버가 «바뀐 친구만» 알려 준다 — 친구마다 따로 구독하지 않는다). 타이머로 되풀이 묻지 않는다 —
      다시 보내는 때는 연결이 다시 붙었을 때(서버의 듣기는 연결에 묶여 있다)와 사용자가 연 · 누른 때(retryWatch)뿐.
    내보냄: createFriendsPresenceRt(deps) → {
-     readPresence(ids) → Promise<{ 친구id: { online, lastSeen, room, inRoom } }>   못 받으면 던진다(빈 값과 다르다) · 친구가 아닌 id 는 서버가 빼서 결과에도 없다
+     readPresence(ids) → Promise<{ 친구id: { online, lastSeen, room, inRoom, locked } }>   못 받으면 던진다(빈 값과 다르다) · 친구가 아닌 id 는 서버가 빼서 결과에도 없다
      watchPresence(ids, onChange, onStatus) → 해제 함수   onChange({ 친구id: 접속 상태 }) — 처음 전체 + 그 뒤 바뀐 친구 · onStatus(WAITING | LIVE | FAILED) 필수
      retryWatch() → bool   지금 듣기가 못 받음(FAILED)이면 watch 를 한 번 다시 보낸다 — 사용자가 목록을 다시 열 때
    }
@@ -31,6 +31,7 @@ function presenceOf(raw){
     lastSeen: (typeof p.lastSeen === 'number' && p.lastSeen > 0) ? p.lastSeen : 0,
     room: (online && typeof p.room === 'string' && p.room) ? p.room : null,
     inRoom: online && p.inRoom === true,
+    locked: !!(online && typeof p.room === 'string' && p.room && p.locked === true),   // 🔒 그 방에 비밀번호(방 코드를 보일 때만 온다 · #962)
   };
 }
 function chunk(ids, n){
