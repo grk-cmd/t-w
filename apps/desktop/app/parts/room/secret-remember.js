@@ -15,8 +15,7 @@ const MEMBERS_PATH = '/v2/me/secret-room/remembered';
 const FORGET_PATH = '/v2/me/secret-room/remembered/forget';
 const GONE_CODE = 'SECRET_KEY_GONE';
 const TIMEOUT_MS = 5000;
-const KEY_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const SECRET_RE = /^SCRT-[A-Z0-9]{4}$/;
+const KEY_RE = /^[A-Za-z0-9_-]{1,64}$/;   // 열쇠 id 모양 — 이 한 곳(최근 방 줄은 모양을 보지 않고 open 이 거른다)
 const NAME_MAX = 40;
 
 const isKey = (k) => typeof k === 'string' && KEY_RE.test(k);
@@ -34,8 +33,8 @@ function learnOf(d){
   return isKey(d.key) ? { remembered: true, key: d.key } : null;
 }
 
-/** GET secret-keys/<key> 답 → 코드 · 모양이 틀리면 null */
-function codeOf(d){ return (d && typeof d === 'object' && typeof d.code === 'string' && SECRET_RE.test(d.code)) ? d.code : null; }
+/** GET secret-keys/<key> 답 → 코드 · 모양이 틀리면 null. isSecretRoomCode 는 방 코드 판정 한 곳(room-entry isRoomCode + room-state isSecretCode) */
+function codeOf(d, isSecretRoomCode){ return (d && typeof d === 'object' && isSecretRoomCode(d.code)) ? d.code : null; }
 
 /** 방장 목록 답 → { remember, members:[{ userId, name, at }] }(최근 순) · 모양이 틀리면 null. 이상한 줄은 버린다. */
 function membersOf(d){
@@ -54,16 +53,21 @@ function shapeError(what){ return new Error('secret-remember: ' + what + ' 답 �
 
 /**
  * @param {{
+ *   isRoomCode: (code: unknown) => boolean,     // 방 코드 모양(room-entry.js — 한 곳)
+ *   isSecretCode: (code: unknown) => boolean,   // 시크릿룸 코드인가(room-state.js — 한 곳)
  *   api: { get(path: string, opts: object): Promise<any>, post(path: string, body: object, opts: object): Promise<any>, patch(path: string, body: object, opts: object): Promise<any> },   // 로그인 API 통로(TwApi.authed) — 실패는 ApiError 로 던진다
  * }} deps
  */
 function createSecretRemember(deps){
   const api = deps.api;
+  const isRoomCode = deps.isRoomCode;
+  const isSecretCode = deps.isSecretCode;
+  const isSecretRoomCode = (c) => isRoomCode(c) && isSecretCode(c);
   const opts = { auth: true, timeoutMs: TIMEOUT_MS };
 
   /** 남의 시크릿룸에 들어온 뒤 — 기억해 줬으면 { remembered:true, key } · 아니면 { remembered:false, key:null } */
   async function learn(code){
-    if(!SECRET_RE.test(code)) throw new Error('secret-remember: 시크릿룸 코드가 아니에요');
+    if(!isSecretRoomCode(code)) throw new Error('secret-remember: 시크릿룸 코드가 아니에요');
     const r = learnOf(await api.post(KEYS_PATH, { code }, opts));
     if(!r) throw shapeError('learn');
     return r;
@@ -75,7 +79,7 @@ function createSecretRemember(deps){
     let d;
     try{ d = await api.get(KEYS_PATH + '/' + encodeURIComponent(key), opts); }
     catch(e){ if(e && e.status === 404 && e.code === GONE_CODE) return null; throw e; }
-    const code = codeOf(d);
+    const code = codeOf(d, isSecretRoomCode);
     if(!code) throw shapeError('open');
     return code;
   }

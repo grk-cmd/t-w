@@ -38,6 +38,7 @@ function strangersOf(members, friends){
  *               forget(who: string[]|'all'): Promise<{ remember: boolean, members: object[] }> },
  *   mySecretRoom: () => Promise<{ code: string }|null>,   // 읽기 실패는 던진다(room-lobby-provider.js)
  *   roomCode: () => string|null,
+ *   isSecretCode: (code: unknown) => boolean,             // 시크릿룸 코드인가(room-state.js — 한 곳)
  *   onPanel: (fn: (prefix: string, open: boolean) => void) => void,   // [⚙ 방 설정] 칸 열림 · 닫힘 알림(room-info-ui.js)
  *   friends: () => Record<string, unknown>|null,          // 못 받았으면 null(모름)
  *   flashSaved: (prefix: string) => void,                 // «✓ 저장됐어요»(room-info-ui.js)
@@ -48,6 +49,7 @@ function createSecretRememberUi(deps){
 const remember = deps.remember;
 const mySecretRoom = deps.mySecretRoom;
 const roomCode = deps.roomCode;
+const isSecretCode = deps.isSecretCode;
 const onPanel = deps.onPanel;
 const friends = deps.friends;
 const flashSaved = deps.flashSaved;
@@ -112,6 +114,7 @@ function paintAll(){ for(const v of views) paintView(v); }
 
 async function load(){
   const g = ++gen;
+  if(!isSecretCode(roomCode())){ st = { status: 'idle', data: null }; paintAll(); return; }   // 시크릿룸이 아니면 줄째 없다(묻지도 않는다)
   st = { status: 'loading', data: null };
   paintAll();
   let next;

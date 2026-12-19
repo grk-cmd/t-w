@@ -17,11 +17,10 @@ const MAX = 3;
 const KEY_PREFIX = 'tw.recentRooms.';
 const TITLE_MAX = 40;
 const SECRET_MASK = 'SCRT-****';   // 시크릿룸 줄에 적는 코드 — 진짜 코드는 저장하지 않는다
-const KEY_RE = /^[A-Za-z0-9_-]{1,64}$/;   // 🔑 서버 열쇠 id 모양(secret-remember.js isKey 와 같은 규칙 — 여기는 저장본 씻기)
-/* 줄 하나 — key 는 시크릿룸(가린 줄)에만 · 모양이 맞을 때만 */
+/* 줄 하나 — key 는 시크릿룸(가린 줄)에만. 열쇠 모양은 여기서 보지 않는다(secret-remember.js isKey 한 곳 — open 이 틀린 열쇠를 «지워짐» 으로 거른다) */
 function rowOf(code, title, at, key){
   const row = { code, title, at };
-  if(code === SECRET_MASK && typeof key === 'string' && KEY_RE.test(key)) row.key = key;
+  if(code === SECRET_MASK && typeof key === 'string' && key) row.key = key;
   return row;
 }
 /* 같은 줄인가 — 공개 방은 코드로 · 시크릿룸(가린 줄)은 코드가 다 같으니 제목까지 */

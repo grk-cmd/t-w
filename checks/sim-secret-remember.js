@@ -11,8 +11,19 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
-const SRC = { mod: need('secret-remember.js'), ui: need('secret-remember-ui.js') };
+const SRC = { mod: need('secret-remember.js'), ui: need('secret-remember-ui.js'), entry: need('room-entry.js'), state: need('room-state.js') };
 const classic = (src, name) => { const w = {}; new Function('window', src)(w); return w[name]; };
+/* 방 코드 판정 — room-entry 의 진짜 isRoomCode · room-state 의 진짜 isSecretCode(한 곳) */
+function grabFn(src, head){
+  const i = src.indexOf(head); if(i < 0) return null;
+  let k = src.indexOf('{', i + head.length - 1), d = 0;
+  for(; k < src.length; k++){ if(src[k] === '{') d++; else if(src[k] === '}' && --d === 0) return src.slice(i, k + 1); }
+  return null;
+}
+const grabLine = (src, head) => { const i = src.indexOf(head); return i < 0 ? null : src.slice(i, src.indexOf('\n', i)); };
+const isRoomCode = new Function([grabLine(SRC.entry, 'const ROOM_CODE_RE ='), grabLine(SRC.entry, 'const ROOM_CODE_BODY_RE ='), grabFn(SRC.entry, 'function isRoomCode(code){')].join('\n') + '\nreturn isRoomCode;')();
+const isSecretCode = classic(SRC.state, 'TwRoomState').isSecretCode;
+const CODES = { isRoomCode, isSecretCode };
 const settle = async () => { for(let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 /* 화면 처리기 · 비동기 그리기 안에서 던진 것 — 검사가 죽지 않고 빨강으로 세게 */
@@ -61,7 +72,7 @@ let curUi = null;   // judgeUi 가 돌리는 원본(mutation test 때 바꾼 글
 function mkUi(o){
   const el = mkDom();
   const st = Object.assign({ mine: { code: 'SCRT-AB12' }, code: 'SCRT-AB12', friends: { u1: {} }, data: MEM(3) }, o || {});
-  const log = { errors: [], flashed: [], set: [], forget: [], members: 0 };
+  const log = { errors: [], flashed: [], set: [], forget: [], members: 0, mine: 0 };
   const remember = {
     members: async () => { log.members++; if(st.membersErr) throw st.membersErr; if(st.hold) return new Promise((res) => st.hold.push(res)); return st.data; },
     setRemember: async (on) => { log.set.push(on); if(st.saveErr) throw st.saveErr; st.data = on ? { remember: true, members: st.data.members } : { remember: false, members: [] }; return st.data; },
@@ -70,8 +81,8 @@ function mkUi(o){
   const UI = classic(curUi || SRC.ui, 'TwSecretRememberUi');
   const panelFns = [];
   UI.createSecretRememberUi({
-    remember, roomCode: () => st.code, friends: () => st.friends, onPanel: (fn) => panelFns.push(fn),
-    mySecretRoom: async () => { if(st.mineErr) throw st.mineErr; return st.mine; },
+    remember, roomCode: () => st.code, isSecretCode, friends: () => st.friends, onPanel: (fn) => panelFns.push(fn),
+    mySecretRoom: async () => { log.mine++; if(st.mineErr) throw st.mineErr; return st.mine; },
     flashSaved: (p) => log.flashed.push(p), notifyError: (c) => log.errors.push(c),
   });
   /* [⚙ 방 설정] 칸이 열림 · 닫힘을 알리는 것처럼(room-info-ui.js onPanel) */
@@ -90,7 +101,8 @@ async function judgeMod(src){
     t(M.learnOf({ remembered: true }) === null && M.learnOf({ remembered: true, key: '<x>' }) === null && M.learnOf({ remembered: 'yes' }) === null && M.learnOf(null) === null && M.learnOf({ remembered: true, key: 'a'.repeat(65) }) === null,
       '  기억한다면서 열쇠가 없음 · 틀린 열쇠 · 글 깃발 · null · 65자 → null(던질 거리)');
     t(M.isKey('a'.repeat(64)) && !M.isKey('') && !M.isKey(null) && !M.isKey('a/b'), 'isKey — 64자까지 · 빈 글 · null · 빗금은 아님(주소에 넣는다)');
-    t(M.codeOf({ code: 'SCRT-AB12' }) === 'SCRT-AB12' && M.codeOf({ code: 'WORK-AB12' }) === null && M.codeOf({ code: 'SCRT-ab12' }) === null && M.codeOf({}) === null, 'codeOf — 시크릿룸 코드만');
+    const isSR = (c) => isRoomCode(c) && isSecretCode(c);
+    t(M.codeOf({ code: 'SCRT-AB12' }, isSR) === 'SCRT-AB12' && M.codeOf({ code: 'WORK-AB12' }, isSR) === null && M.codeOf({ code: 'SCRT-ab12' }, isSR) === null && M.codeOf({}, isSR) === null && M.codeOf(null, isSR) === null, 'codeOf — 시크릿룸 코드만(방 코드 판정 한 곳)');
     const mo = M.membersOf({ remember: true, members: [{ userId: 'a', name: '가', at: 1 }, { userId: 'b', name: 7, at: '2026-12-02T00:00:00Z' }, { userId: '', name: 'x' }, null, { userId: 'a', name: '중복', at: 9 }, { userId: 'c', name: '나'.repeat(50) }] });
     t(mo && mo.members.map((m) => m.userId).join() === 'b,a,c' && mo.members[0].name === '' && mo.members[2].name.length === 40 && mo.members[2].at === null,
       'membersOf — 최근 순 · 빈 id · null · 중복은 버림 · 이름이 글이 아니면 빈 글 · 40자 · 날짜 글도 읽음');
@@ -98,30 +110,30 @@ async function judgeMod(src){
       '  깃발 없음 · 목록 없음 · null → null(«기억 안 함» 으로 치지 않는다)');
     /* 2 */
     let a = mkApi({ 'POST /v2/me/secret-keys': (b) => (b.code === 'SCRT-AB12' ? { remembered: true, key: 'K1' } : { remembered: false }) });
-    let S = M.createSecretRemember({ api: a.api });
+    let S = M.createSecretRemember({ api: a.api, ...CODES });
     t((await S.learn('SCRT-AB12')).key === 'K1' && a.calls[0].body.code === 'SCRT-AB12' && a.calls[0].opts.auth === true, '★ learn — 코드를 보내고 열쇠를 받는다(로그인 통로)');
     let threw = null; try{ await S.learn('WORK-AB12'); }catch(e){ threw = e; }
     t(threw && a.calls.length === 1, '  시크릿룸 코드가 아니면 보내지 않고 던진다');
-    a = mkApi({ 'POST /v2/me/secret-keys': { remembered: true } }); S = M.createSecretRemember({ api: a.api });
+    a = mkApi({ 'POST /v2/me/secret-keys': { remembered: true } }); S = M.createSecretRemember({ api: a.api, ...CODES });
     threw = null; try{ await S.learn('SCRT-AB12'); }catch(e){ threw = e; }
     t(!!threw, '  모양이 틀린 답은 던진다(🔑 를 짐작해 붙이지 않는다)');
     a = mkApi({ 'GET /v2/me/secret-keys/K%2B1': { code: 'SCRT-ZZ99' }, 'GET /v2/me/secret-keys/K1': { code: 'SCRT-ZZ99' } });
-    S = M.createSecretRemember({ api: a.api });
+    S = M.createSecretRemember({ api: a.api, ...CODES });
     t(await S.open('K1') === 'SCRT-ZZ99' && a.calls[0].path === '/v2/me/secret-keys/K1', '★ open — 열쇠로 코드를 받는다');
     t(await S.open('K+1') === null && a.calls.length === 1, '  모양이 틀린 열쇠는 묻지 않고 null');
-    a = mkApi({ 'GET /v2/me/secret-keys/K1': apiErr(404, 'SECRET_KEY_GONE') }); S = M.createSecretRemember({ api: a.api });
+    a = mkApi({ 'GET /v2/me/secret-keys/K1': apiErr(404, 'SECRET_KEY_GONE') }); S = M.createSecretRemember({ api: a.api, ...CODES });
     t(await S.open('K1') === null, '★ 404 SECRET_KEY_GONE → «지워짐»(null)');
     for(const [e, what] of [[apiErr(404, 'NOT_FOUND'), '다른 404(길 없음)'], [apiErr(500, ''), '서버 오류'], [apiErr(401, 'AUTH_REQUIRED'), '로그인']]){
-      a = mkApi({ 'GET /v2/me/secret-keys/K1': e }); S = M.createSecretRemember({ api: a.api });
+      a = mkApi({ 'GET /v2/me/secret-keys/K1': e }); S = M.createSecretRemember({ api: a.api, ...CODES });
       threw = null; try{ await S.open('K1'); }catch(x){ threw = x; }
       t(threw === e, '  ' + what + ' 는 «지워짐» 이 아니라 던진다');
     }
-    a = mkApi({ 'GET /v2/me/secret-keys/K1': { code: 'nope' } }); S = M.createSecretRemember({ api: a.api });
+    a = mkApi({ 'GET /v2/me/secret-keys/K1': { code: 'nope' } }); S = M.createSecretRemember({ api: a.api, ...CODES });
     threw = null; try{ await S.open('K1'); }catch(x){ threw = x; }
     t(!!threw, '  코드 모양이 틀린 답은 던진다');
     a = mkApi({ 'GET /v2/me/secret-room/remembered': MEM(2), 'PATCH /v2/me/secret-room': (b) => ({ remember: b.remember, members: [] }),
       'POST /v2/me/secret-room/remembered/forget': (b) => ({ remember: true, members: b.all ? [] : [{ userId: 'z', name: 'z' }] }) });
-    S = M.createSecretRemember({ api: a.api });
+    S = M.createSecretRemember({ api: a.api, ...CODES });
     t((await S.members()).members.length === 2, '방장 목록 읽기');
     const off = await S.setRemember(false);
     t(a.calls[1].method === 'PATCH' && a.calls[1].body.remember === false && off.remember === false, '★ 켬 / 끔 — PATCH { remember }');
@@ -133,7 +145,7 @@ async function judgeMod(src){
     t(JSON.stringify(a.calls[4].body) === '{"all":true}', '★ 모두 지우기 — { all: true }');
     threw = null; try{ await S.forget([]); }catch(x){ threw = x; }
     t(!!threw && a.calls.length === 5, '  지울 사람이 없으면 보내지 않는다');
-    a = mkApi({ 'GET /v2/me/secret-room/remembered': { members: [] } }); S = M.createSecretRemember({ api: a.api });
+    a = mkApi({ 'GET /v2/me/secret-room/remembered': { members: [] } }); S = M.createSecretRemember({ api: a.api, ...CODES });
     threw = null; try{ await S.members(); }catch(x){ threw = x; }
     t(!!threw, '  목록 답 모양이 틀리면 던진다(빈 목록으로 치지 않는다)');
   }catch(err){ t(false, '돌리다 오류 — ' + (err && err.message || err)); }
@@ -150,7 +162,13 @@ async function judgeUi(src){
     t(U.mmdd(Date.UTC(2026, 0, 5, 3)) === '01-05' && U.mmdd(null) === '' && U.mmdd(NaN) === '', 'mmdd — 두 자리씩 · 모르면 빈 글');
     t(U.strangersOf([{ userId: 'a' }, { userId: 'b' }], { a: 1 }).join() === 'b' && U.strangersOf([{ userId: 'a' }], null) === null, 'strangersOf — 친구 아닌 사람 · 친구 목록을 모르면 null');
 
-    let u = mkUi({ mine: null });
+    let u = mkUi({ code: 'WORK-AB12', mineErr: new Error('down') });
+    u.ui.open('ri');
+    t(u.el('riRemRow').hidden, '★ 시크릿룸이 아닌 방 — 열자마자도 줄이 안 보인다(«불러오는 중» 깜빡임 없음)');
+    await settle();
+    t(u.el('riRemRow').hidden && u.log.mine === 0 && u.log.members === 0, '  내 시크릿룸을 묻지도 않는다 · 읽기 실패도 안 보인다');
+
+    u = mkUi({ mine: null });
     u.ui.open('ri'); await settle();
     t(u.el('riRemRow').hidden && u.log.members === 0, '★ 내 시크릿룸이 아니면(없음) 줄째 없고 목록을 묻지 않는다');
     u = mkUi({ mine: { code: 'SCRT-ZZ99' } }); u.ui.open('ri'); await settle();
@@ -244,8 +262,9 @@ async function judgeUi(src){
     ['mod', "if(!d || typeof d !== 'object' || typeof d.remember !== 'boolean' || !Array.isArray(d.members)) return null;", "if(!d) return null;", '목록 답 모양을 안 봄'],
     ['mod', "    if(members.some((x) => x.userId === m.userId)) continue;\n", '', '같은 사람이 두 줄'],
     ['mod', "{ remember: on === true }", "{ remember: !!on }", '참 값이 아닌 것도 켬'],
-    ['mod', "if(!SECRET_RE.test(code)) throw", "if(false) throw", '시크릿룸이 아닌 코드도 보냄'],
     ['ui', "if(!mine || mine.code !== roomCode()){", "if(!mine){", '남의 시크릿룸에서도 줄이 보임'],
+    ['ui', "  if(!isSecretCode(roomCode())){ st = { status: 'idle', data: null }; paintAll(); return; }", "", '시크릿룸이 아닌 방에서도 줄이 깜빡이고 실패가 남음'],
+    ['mod', "    if(!isSecretRoomCode(code)) throw", "    if(false) throw", '시크릿룸이 아닌 코드도 보냄'],
     ['ui', "  v.el('RemOn').disabled = !ready;", "  v.el('RemOn').disabled = false;", '모를 때 켬 / 끔을 누를 수 있음'],
     ['ui', "catch(e){ notifyError('E-ROOM-16', e); paintAll(); return; }", "catch(e){ return; }", '저장 실패를 안 알리고 안 되돌림'],
     ['ui', "  if(g !== gen) return;\n  st = next;", "  st = next;", '닫은 뒤 늦게 온 답을 그림'],

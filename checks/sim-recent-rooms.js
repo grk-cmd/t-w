@@ -140,10 +140,10 @@ async function judge(src){
     {
       const K = 'k_AB-12';
       t(add([], 'SCRT-2222', '비밀', 1)[0].key === undefined && M.add([], 'SCRT-2222', '비밀', 1, isC, isS, K)[0].key === K, 'add — 열쇠를 주면 시크릿룸 줄에 붙는다 · 안 주면 없다');
-      t(M.add([], 'WORK-AB2C', 'a', 1, isC, isS, K)[0].key === undefined && M.add([], 'SCRT-2222', 'a', 1, isC, isS, 'bad key!')[0].key === undefined, '  공개 방 줄 · 모양이 틀린 열쇠는 붙이지 않는다');
+      t(M.add([], 'WORK-AB2C', 'a', 1, isC, isS, K)[0].key === undefined && M.add([], 'SCRT-2222', 'a', 1, isC, isS, '')[0].key === undefined && M.add([], 'SCRT-2222', 'a', 1, isC, isS, 7)[0].key === undefined, '  공개 방 줄 · 빈 열쇠 · 글이 아닌 열쇠는 붙이지 않는다(모양은 secret-remember.js 한 곳이 본다)');
       t(add(M.add([], 'SCRT-2222', '비밀', 1, isC, isS, K), 'SCRT-2222', '비밀', 2)[0].key === undefined, '  다시 들어간 줄은 앞 열쇠를 이어 받지 않는다(이번에 서버가 준 것만)');
-      const pk = parse(JSON.stringify([{ code: 'SCRT-****', title: 'a', at: 3, key: K }, { code: 'WORK-AB2C', title: 'b', at: 2, key: K }, { code: 'SCRT-****', title: 'c', at: 1, key: '<x>' }]));
-      t(pk[0].key === K && pk[1].key === undefined && pk[2].key === undefined, 'parse — 열쇠는 가린 줄에 모양이 맞을 때만 읽는다');
+      const pk = parse(JSON.stringify([{ code: 'SCRT-****', title: 'a', at: 3, key: K }, { code: 'WORK-AB2C', title: 'b', at: 2, key: K }, { code: 'SCRT-****', title: 'c', at: 1, key: 5 }]));
+      t(pk[0].key === K && pk[1].key === undefined && pk[2].key === undefined, 'parse — 열쇠는 가린 줄에 글일 때만 읽는다');
       const st3 = new Map(); let u3 = 'U3', c3 = 50; const learned = [], errs = []; let learnAns = K, hold = null;
       const R3 = M.createRecentRooms({ storage: { getItem: (k) => st3.get(k) || null, setItem: (k, v) => st3.set(k, v) }, getMyUserId: () => u3, now: () => c3, isRoomCode: isC, isSecretCode: isS,
         learnKey: (code) => { learned.push(code); if (hold) return hold; if (learnAns instanceof Error) return Promise.reject(learnAns); return Promise.resolve(learnAns); },
@@ -258,7 +258,7 @@ const BREAKS = [
   ['mod', ".concat(list.filter((r) => !sameRow(r, row)))", '.concat(list)', '같은 방이 두 줄로 쌓임'],
   ['mod', "const row = rowOf(isSecret(code) ? SECRET_MASK : code, t, at, key);", "const row = rowOf(code, t, at, key);", '시크릿룸 코드를 그대로 적음'],
   ['mod', "const row = rowOf(isSecret(r.code) ? SECRET_MASK : r.code,", "const row = rowOf(r.code,", '옛 저장본의 시크릿룸 코드를 안 가림'],
-  ['mod', "if(code === SECRET_MASK && typeof key === 'string' && KEY_RE.test(key)) row.key = key;", "if(key) row.key = key;", '공개 방 · 틀린 모양에도 열쇠를 붙임'],
+  ['mod', "if(code === SECRET_MASK && typeof key === 'string' && key) row.key = key;", "if(key) row.key = key;", '공개 방 · 글이 아닌 것에도 열쇠를 붙임'],
   ['mod', "if(!isRoomCode(code) || !isSecretCode(code)) return;\n    let key;", "let key;", '공개 방도 서버에 열쇠를 물음'],
   ['mod', "catch(e){ notifyError('E-ROOM-14', e); return; }", "catch(e){ return; }", '열쇠를 못 받아도 안 알림'],
   ['mod', "if(!key || keyOf() !== k) return;", "if(!key) return;", '계정이 바뀐 뒤에도 열쇠를 붙임'],
