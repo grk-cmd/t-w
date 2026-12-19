@@ -5,14 +5,22 @@ export {
   fetchUserPage,
   fetchUsersByCode,
   fetchUserStats,
+  loadAllRowsFrom,
   queryParams,
   USERS_BATCH,
   USERS_PATH,
   type AllUsersView,
   type LoadAllRows,
-} from './api/userList';
+} from './api/firebase';
+export { serverUserParams } from './api/server';
 export {
-  loadAllRowsFrom,
+  useUserRowsPort,
+  type UserRowsPagedPort,
+  type UserRowsPort,
+  type UserRowsServerPort,
+  type UserServerPage,
+} from './api/index';
+export {
   refreshUsers,
   useAllUsers,
   useRefreshUsers,
@@ -20,6 +28,7 @@ export {
   useSameLicenseUsers,
   useUserByCode,
   useUserPage,
+  useUserPageServer,
   useUsersByCode,
   useUserStats,
 } from './model/useUserRows';

@@ -1,10 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
 import {
+  createFirebaseGrantInvitesPort,
   grantInvites,
   grantInvitesAll,
   revokeInvitesAll,
-  uniqueUserIds,
-} from '@/features/user/grant-invites';
+} from '@/features/user/grant-invites/api/firebase';
+import { isPortError } from '@/shared/api';
+import { uniqueUserIds } from '@/features/user/grant-invites';
+import {
+  GRANT_BEFORE_READY,
+  grantAllLabel,
+  grantAllTarget,
+  REVOKE_SINCE_DEFAULT,
+  revokeAllLabel,
+  revokeAllTarget,
+} from '@/features/user/grant-invites/model/grantInvites';
+import { kstLocalToInstant, kstMinuteLabel } from '@/shared/lib';
 import { fakeDb, withoutAudits } from '../shared/fakeDb';
 
 const left = (uid: string) => `users/${uid}/invite/invitesLeft`;
@@ -143,5 +155,104 @@ describe('초대권 회수 — 0장으로', () => {
     });
     expect(r).toMatchObject({ revoked: 19, failed: 1, stopped: true });
     expect(withoutAudits(writes)).toHaveLength(19);
+  });
+});
+
+describe('전체 지급 · 회수 확인 단추 글자', () => {
+  it('대상 수를 못 읽으면(null) null · 0명 없이 «대상 수 못 읽음»', () => {
+    const labels = [grantAllLabel(null, 2, false), revokeAllLabel(null, false)];
+    for (const l of labels) {
+      expect(l).toBe('대상 수 못 읽음');
+      expect(l).not.toMatch(/null|0명/);
+    }
+  });
+
+  it('읽었으면 수를 보이고, 도는 중이면 진행 글자', () => {
+    expect(grantAllLabel(7, 2, false)).toBe('7명에게 2장씩 지급');
+    expect(revokeAllLabel(7, false)).toBe('7명 초대권 0장으로');
+    expect(grantAllLabel(null, 2, true)).toBe('지급 중…');
+    expect(revokeAllLabel(7, true)).toBe('회수 중…');
+  });
+});
+
+describe('전체 회수 — 이 시각 이후 가입자만', () => {
+  it('칸의 값은 PC 시간대와 상관없이 서울 시각 — UTC 순간(…Z)으로 바꾼다', () => {
+    expect(kstLocalToInstant('2026-11-21T20:00')).toBe('2026-11-21T11:00:00Z');
+    expect(kstLocalToInstant('2026-11-22T08:30:15')).toBe('2026-11-21T23:30:15Z');
+    expect(kstLocalToInstant('2026-01-01T03:00')).toBe('2025-12-31T18:00:00Z');
+    expect(kstMinuteLabel('2026-11-21T11:00:00Z')).toBe('2026-11-21 20:00 KST');
+  });
+
+  it('틀린 값 · 없는 날짜는 null', () => {
+    for (const bad of ['2026-11-21', '2026-11-21 20:00', '2026-02-30T10:00', '2026-11-21T25:00', 'abc'])
+      expect(kstLocalToInstant(bad)).toBeNull();
+  });
+
+  it('처음 값은 0.13 전환 시각 — 그 뒤 가입자만', () => {
+    expect(revokeAllTarget(REVOKE_SINCE_DEFAULT)).toEqual({
+      kind: 'all',
+      joinedSince: '2026-11-21T11:00:00Z',
+    });
+  });
+
+  it('Firebase 판은 가입 시각을 몰라 joinedSince 가 오면 아무것도 쓰지 않고 invalid 로 던진다', async () => {
+    const { db, writes } = fakeDb({ friendCodes: { C1: { userId: 'a' } }, [left('a')]: 3 });
+    const port = createFirebaseGrantInvitesPort(db, new QueryClient());
+    const e = await port
+      .revoke({ kind: 'all', joinedSince: '2026-11-21T11:00:00Z' })
+      .catch((x: unknown) => x);
+    expect(isPortError(e, 'invalid')).toBe(true);
+    expect(writes).toEqual([]);
+  });
+
+  it('전체 지급 — 시각을 비우면 전체 · 넣으면 그 전 가입자만(서버가 받을 때만) · 틀린 값이면 null', () => {
+    expect(grantAllTarget('', true)).toEqual({ kind: 'all' });
+    expect(grantAllTarget('  ', false)).toEqual({ kind: 'all' });
+    expect(grantAllTarget('2026-11-21T20:00', true)).toEqual({
+      kind: 'all',
+      joinedBefore: '2026-11-21T11:00:00Z',
+    });
+    expect(grantAllTarget('2026-02-30T10:00', true)).toBeNull();
+    // 회수의 «이후(같은 시각 포함)» 와 같은 순간을 쓴다 — 지급은 그 순간을 뺀 «이전» 이라 한 사람도 겹치지 않는다
+    expect(grantAllTarget(REVOKE_SINCE_DEFAULT, true)).toMatchObject({
+      joinedBefore: (revokeAllTarget(REVOKE_SINCE_DEFAULT) as { joinedSince: string }).joinedSince,
+    });
+  });
+
+  it('서버가 아직 못 받으면 시각을 넣은 지급은 null — 전원 지급으로 새지 않게 아무것도 보내지 않는다', () => {
+    expect(grantAllTarget('2026-11-21T20:00', false)).toBeNull();
+    // 지금 상수 그대로(인자 없이)도 같은 판정이어야 한다
+    expect(grantAllTarget('2026-11-21T20:00')).toEqual(
+      GRANT_BEFORE_READY ? { kind: 'all', joinedBefore: '2026-11-21T11:00:00Z' } : null,
+    );
+  });
+
+  it('전체 지급 확인 단추는 시각을 골랐으면 수 대신 서울 시각을 적는다', () => {
+    expect(grantAllLabel(7, 2, false, '2026-11-21T11:00:00Z')).toBe(
+      `${kstMinuteLabel('2026-11-21T11:00:00Z')} 이전 가입자에게 2장씩 지급`,
+    );
+    expect(grantAllLabel(null, 2, false, '2026-11-21T11:00:00Z')).toBe('대상 수 못 읽음');
+    expect(grantAllLabel(7, 2, true, '2026-11-21T11:00:00Z')).toBe('지급 중…');
+  });
+
+  it('Firebase 판은 가입 시각을 몰라 joinedBefore 가 오면 아무것도 쓰지 않고 invalid 로 던진다', async () => {
+    const { db, writes } = fakeDb({ friendCodes: { C1: { userId: 'a' } }, [left('a')]: 3 });
+    const port = createFirebaseGrantInvitesPort(db, new QueryClient());
+    const e = await port
+      .grant({ kind: 'all', joinedBefore: '2026-11-21T11:00:00Z' }, 2)
+      .catch((x: unknown) => x);
+    expect(isPortError(e, 'invalid')).toBe(true);
+    expect(writes).toEqual([]);
+  });
+
+  it('비우면 전체 · 틀린 값이면 null(아무것도 보내지 않음)', () => {
+    expect(revokeAllTarget('')).toEqual({ kind: 'all' });
+    expect(revokeAllTarget('  ')).toEqual({ kind: 'all' });
+    expect(revokeAllTarget('2026-02-30T10:00')).toBeNull();
+  });
+
+  it('확인 단추는 시각을 골랐으면 수 대신 서울 시각을 적는다', () => {
+    expect(revokeAllLabel(7, false, '2026-11-21T11:00:00Z')).toBe('2026-11-21 20:00 KST 이후 가입자 0장으로');
+    expect(revokeAllLabel(null, false, '2026-11-21T11:00:00Z')).toBe('대상 수 못 읽음');
   });
 });

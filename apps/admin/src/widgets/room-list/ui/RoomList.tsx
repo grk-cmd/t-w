@@ -13,15 +13,17 @@ import {
   useRefreshRooms,
   useRoomCodes,
   useRoomIndex,
+  useRoomPort,
   useRoomProbes,
   useRoomStats,
   useSnapshotNow,
+  type RoomPerson,
   type RoomRow,
   type RoomState,
 } from '@/entities/room';
 import { CloseRoomButton, CloseSelectedRoomsButton } from '@/features/room/close-room';
-import { errorMessage, formatDate, usePaging, useSelection } from '@/shared/lib';
-import { Pager, RowCheckbox, SelectAllCheckbox, SelectionBar } from '@/shared/ui';
+import { errorMessage, formatDate, shownName, usePaging, useSelection } from '@/shared/lib';
+import { EmptyLine, Pager, RowCheckbox, SelectAllCheckbox, SelectionBar } from '@/shared/ui';
 import styles from './RoomList.module.css';
 
 // 한 칸에 이름을 다 늘어놓지 않는다 — 나머지는 «외 n명» · 전부는 title.
@@ -30,7 +32,7 @@ const PEOPLE_SHOWN = 3;
 function People({ row, pending }: { row: RoomRow; pending: boolean }) {
   if (!row.people) return <span className="soft">{pending ? '…' : '—'}</span>;
   if (!row.people.length) return <span className="soft">—</span>;
-  const label = (p: { name: string; userId: string | null }) => p.name || p.userId || '(이름 없음)';
+  const label = (p: RoomPerson) => shownName(p.name);
   const all = row.people.map((p) => (p.userId ? `${label(p)} (${p.userId})` : label(p))).join('\n');
   const shown = row.people.slice(0, PEOPLE_SHOWN).map(label).join(' · ');
   const more = row.people.length - PEOPLE_SHOWN;
@@ -92,6 +94,7 @@ function StateCounts({ rows }: { rows: readonly RoomRow[] }) {
 }
 
 export function RoomList() {
+  const { features } = useRoomPort();
   const index = useRoomIndex();
   const codes = useRoomCodes();
   const probes = useRoomProbes(index.data, codes.data);
@@ -136,24 +139,22 @@ export function RoomList() {
         </button>
       </div>
 
-      <div className={styles.stats}>
-        {summary ? (
-          <>
-            <span>
-              서버 집계 <b>{summary.total}</b>개 · {CHANNEL_LABEL.workingroom} {summary.workingroom} ·{' '}
-              {CHANNEL_LABEL.togetherroom} {summary.togetherroom}
-              {summary.server &&
-                ` (방 서버 ${summary.server.workingroom + summary.server.togetherroom}개 포함)`}
-            </span>
-            <span className={summary.fresh ? 'soft' : 'warn'}>
-              {summary.at !== null && now !== null ? `${formatAgo(now - summary.at)} 집계` : '집계 시각 없음'}
-              {!summary.fresh && ' · 갱신 멈춤'}
-            </span>
-          </>
-        ) : (
-          <span className="soft">{stats.isLoading ? '집계 불러오는 중…' : '서버 집계 없음'}</span>
-        )}
-      </div>
+      {summary ? (
+        <div className={styles.stats}>
+          <span>
+            서버 집계 <b>{summary.total}</b>개 · {CHANNEL_LABEL.workingroom} {summary.workingroom} ·{' '}
+            {CHANNEL_LABEL.togetherroom} {summary.togetherroom}
+            {summary.server &&
+              ` (방 서버 ${summary.server.workingroom + summary.server.togetherroom}개 포함)`}
+          </span>
+          <span className={summary.fresh ? 'soft' : 'warn'}>
+            {summary.at !== null && now !== null ? `${formatAgo(now - summary.at)} 집계` : '집계 시각 없음'}
+            {!summary.fresh && ' · 갱신 멈춤'}
+          </span>
+        </div>
+      ) : (
+        <EmptyLine>{stats.isLoading ? '집계 불러오는 중…' : '서버 집계 없음'}</EmptyLine>
+      )}
 
       {rows && <StateCounts rows={rows} />}
 
@@ -204,7 +205,7 @@ export function RoomList() {
                 <th>랜덤 공개</th>
                 <th>인원</th>
                 <th>들어간 사람</th>
-                <th>마지막 신호</th>
+                {features.lastSeen && <th>마지막 신호</th>}
                 <th>상태</th>
                 <th />
               </tr>
@@ -212,7 +213,7 @@ export function RoomList() {
             <tbody>
               {list.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="soft">
+                  <td colSpan={features.lastSeen ? 9 : 8} className="soft">
                     {rows.length === 0 ? '열린 방이 없어요' : '찾는 방이 없어요'}
                   </td>
                 </tr>
@@ -250,9 +251,11 @@ export function RoomList() {
                   <td className={styles.people}>
                     <People row={row} pending={row.server ? live.isLoading : !probes.error} />
                   </td>
-                  <td title={row.lastSeen ? formatDate(row.lastSeen) : undefined}>
-                    {row.lastSeen !== null && now !== null ? formatAgo(now - row.lastSeen) : '—'}
-                  </td>
+                  {features.lastSeen && (
+                    <td title={row.lastSeen ? formatDate(row.lastSeen) : undefined}>
+                      {row.lastSeen !== null && now !== null ? formatAgo(now - row.lastSeen) : '—'}
+                    </td>
+                  )}
                   <td>
                     <RoomStateCell row={row} />
                   </td>

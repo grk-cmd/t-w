@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InboxBroadcast } from '@/entities/inbox';
-import { deleteBroadcasts, pinTargets, setBroadcastsPinned } from '@/features/notice/manage-broadcast';
+import { deleteBroadcasts, setBroadcastsPinned } from '@/entities/inbox/api/firebase';
+import { pinTargets } from '@/features/notice/manage-broadcast';
 import { auditsOf, fakeDb, NOW, withoutAudits } from '../shared/fakeDb';
 
 const b = (id: string, pinned: boolean): InboxBroadcast => ({
@@ -15,8 +16,8 @@ const b = (id: string, pinned: boolean): InboxBroadcast => ({
 describe('선택 공지', () => {
   it('고정 · 해제는 상태가 바뀌는 것만 고른다', () => {
     const list = [b('a', true), b('b', false), b('c', false)];
-    expect(pinTargets(list, true)).toEqual(['b', 'c']);
-    expect(pinTargets(list, false)).toEqual(['a']);
+    expect(pinTargets(list, true).map((b) => b.id)).toEqual(['b', 'c']);
+    expect(pinTargets(list, false).map((b) => b.id)).toEqual(['a']);
   });
 
   it('고정은 pinned: true, 해제는 키를 지운다 — 한 묶음, 기록은 묶음마다 한 줄', async () => {

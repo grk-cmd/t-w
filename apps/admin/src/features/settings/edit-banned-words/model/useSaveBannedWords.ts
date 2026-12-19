@@ -1,13 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
-import { saveBannedWords, useRefreshBannedWords } from '@/entities/room';
-import { useDb } from '@/shared/api';
+import { useRefreshBannedWords, useRoomPort } from '@/entities/room';
+import { refreshOnConflict, type Versioned } from '@/shared/api';
 
 export function useSaveBannedWords() {
-  const db = useDb();
+  const port = useRoomPort();
   const refresh = useRefreshBannedWords();
   return useMutation({
-    mutationFn: ({ before, words }: { before: string[]; words: string[] }) =>
-      saveBannedWords(db, before, words),
+    mutationFn: ({ from, words }: { from: Versioned<string[]>; words: string[] }) =>
+      port.saveBannedWords(from, words),
     onSuccess: refresh,
+    onError: refreshOnConflict(refresh),
   });
 }

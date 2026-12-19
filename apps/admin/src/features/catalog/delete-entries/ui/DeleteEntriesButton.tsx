@@ -24,14 +24,18 @@ export function DeleteEntriesButton({ entries, all, single, onDone }: Props) {
     const what = single
       ? `«${entries[0].name || entries[0].id}»`
       : `선택한 ${KIND_LABEL[entries[0].kind]} ${entries.length}개`;
-    if (!confirm(withProdMark(env, `${what} 를 지울까요? 모든 사용자에게서 사라지고 되돌릴 수 없어요.`)))
-      return;
+    const ask = `${what} 를 영구 삭제할까요? 모든 사용자에게서 사라지고 되돌릴 수 없어요.`;
+    if (!confirm(withProdMark(env, ask))) return;
     try {
       const r = await remove.mutateAsync({ entries, rest: all });
-      toast(`${r.removed}개 삭제했어요` + (r.filesLeft ? ` · 파일 ${r.filesLeft}개는 못 지웠어요` : ''));
+      toast(
+        `${r.deleted}개 삭제했어요` +
+          (r.filesLeft ? ` · 파일 ${r.filesLeft}개는 못 지웠어요` : '') +
+          (r.failed.length ? ` · ${r.failed.length}개는 안 됐어요(${r.failed[0].reason})` : ''),
+      );
       onDone?.();
     } catch (e) {
-      toast(errorMessage(e, '삭제하지 못했어요. 지운 항목은 없어요'));
+      toast(errorMessage(e, '삭제하지 못했어요. 바뀐 항목은 없어요'));
     }
   };
 
