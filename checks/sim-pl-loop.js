@@ -105,7 +105,8 @@ function makePage(dur){
     if(sel === 'video') return page.video;
     if(sel.indexOf('#movie_player') === 0) return { classList: { contains: c => c === 'ad-showing' && page.ad } };
     if(sel.indexOf('.ytp-ad-player-overlay') === 0) return page.ad ? {} : null;
-    return null;   // 오류 표시·자동재생 버튼·스킵 버튼·큰 재생 버튼 — 없다
+    if(sel === '.ytp-error') return page.err ? { textContent: page.err } : null;
+    return null;   // 자동재생 버튼·스킵 버튼·큰 재생 버튼 — 없다
   } };
   const ctx = {
     document: doc, Math, isFinite,
@@ -499,6 +500,73 @@ else {
     st2.bgmView = { webContents: { isDestroyed: () => false, mainFrame: { executeJavaScript: c => { P2.run(c); return Promise.resolve(); } } } };
     vm.createContext(st2); vm.runInContext(brokeAd, st2); st2.h({}, 100);
     chk(brokeSrc !== MAIN && ad.currentTime === 100, 'mutation test: 광고 확인을 빼면 광고 위치를 감는다 (4-3 이 잡는다)');
+  }
+}
+
+say('\n── 5. 유튜브 오류 화면 — 넘기기 전에 문구 · 위치를 진단 기록에 (렌더러로는 안 넘긴다)');
+{
+  const ERRC = cutConst(MAIN, 'BGM_ERRINFO'), LINE = cutFn(MAIN, 'bgmErrInfoLine'), RELAY = cutFn(MAIN, 'bgmRelaySignal');
+  if(!FORCE || SHARED.some(x => !x) || !ERRC || !LINE || !RELAY) huh('main.js 에서 오류 진단 부품(BGM_ERRINFO · bgmErrInfoLine · bgmRelaySignal)을 못 오려냈다 — §5 를 건너뛴다');
+  else {
+    /* main 쪽 받는 곳 — 실물 bgmRelaySignal 에 가짜 창 · 가짜 진단 기록을 준다 */
+    const makeRelay = (src, { url = 'https://www.youtube.com/watch?v=jfKfPfyJRdk', mode = 'playlist', win = true } = {}) => {
+      const sent = [], logs = [];
+      const st = { URL, Number, Math, String, bgmMode: mode, _diagLog: m => logs.push(m),
+        bgmView: { webContents: { getURL: () => url } },
+        mainWindow: win ? { isDestroyed: () => false, webContents: { isDestroyed: () => false, send: (c, b) => sent.push([c, b]) } } : null };
+      vm.createContext(st);
+      vm.runInContext([cutConst(src, 'BGM_ERRINFO'), cutFn(src, 'bgmErrInfoLine'), cutFn(src, 'bgmRelaySignal')].join('\n'), st);
+      st.sent = sent; st.logs = logs;
+      return st;
+    };
+    /* 5-1. 페이지 — 오류 화면이 뜨면 errinfo 한 번 → err 한 번, 그 순서로 */
+    const P = makePage(200); const M = makeMain(P);
+    M.bgmForcePlay(); P.steps(20);   // 10초 들었다
+    chk(P.count(/^TWPL:(errinfo|err)/) === 0, '오류 화면이 없으면 errinfo · err 를 보내지 않는다');
+    P.err = '동영상을\n 재생할 수   없습니다|나중에 다시 시도';
+    P.steps(6);
+    const sig = P.msgs.filter(m => /^TWPL:(errinfo|err)/.test(m));
+    chk(sig.length === 2 && /^TWPL:errinfo:/.test(sig[0]) && sig[1] === 'TWPL:err', '오류 화면이 뜨면 errinfo 한 번 뒤에 err 한 번 — 여러 tick 이 지나도 한 벌 (' + sig.length + '개)');
+    chk(/^TWPL:errinfo:10\|200\|0\|동영상을 재생할 수 없습니다\|나중에 다시 시도$/.test(sig[0] || ''), 'errinfo 는 위치|길이|광고|문구 — 줄바꿈 · 겹친 공백은 한 칸으로 (' + sig[0] + ')');
+    {
+      const Q = makePage(200); makeMain(Q).bgmForcePlay(); Q.err = 'x'.repeat(500); Q.steps(2);
+      const m = Q.msgs.find(x => /^TWPL:errinfo:/.test(x)) || '';
+      chk(m.split('|').slice(3).join('|').length === 200, '문구는 200자에서 자른다');
+      const H = makePage(200); makeMain(H, { mode: 'home' }).bgmForcePlay(); H.err = '오류'; H.steps(4);
+      chk(H.count(/^TWPL:(errinfo|err)/) === 0, '마이홈 BGM 은 예전처럼 오류 신호를 보내지 않는다');
+    }
+    /* 5-2. main — errinfo 는 진단 기록에만, 그 밖의 신호는 예전처럼 렌더러로 */
+    const R = makeRelay(MAIN);
+    R.bgmRelaySignal('companion:bgmTrackEnd', sig[0]);
+    chk(R.sent.length === 0 && R.logs.length === 1, '★ errinfo 는 렌더러로 넘기지 않는다 — 넘기면 렌더러가 «곡 끝남» 으로 읽어 한 곡을 더 넘긴다');
+    chk(/영상=jfKfPfyJRdk · 위치 10\/200초 · 광고=아니오 · 문구=«동영상을 재생할 수 없습니다\|나중에 다시 시도»$/.test(R.logs[0] || '') && /모드=playlist/.test(R.logs[0] || ''),
+        '진단 줄에 영상 · 위치 · 광고 · 문구 · 모드가 적힌다 (' + R.logs[0] + ')');
+    R.bgmRelaySignal('companion:bgmTrackEnd', 'TWPL:err'); R.bgmRelaySignal('companion:bgmTrackEnd', 'TWPL:hb:3|200|0|0');
+    chk(R.sent.length === 2 && R.sent[0][1] === 'err' && R.sent[1][1] === 'hb:3|200|0|0' && R.sent[0][0] === 'companion:bgmTrackEnd' && R.logs.length === 1,
+        'err · 하트비트는 예전처럼 접두어를 떼고 렌더러로 간다');
+    const noWin = makeRelay(MAIN, { win: false });
+    let threw = false; try{ noWin.bgmRelaySignal('companion:bgmTrackEnd', 'TWPL:err'); }catch(_){ threw = true; }
+    chk(!threw, '메인 창이 없어도 죽지 않는다');
+    /* 5-3. 경계값 — 페이지가 준 값은 믿지 않는다 */
+    const line = (msg, url) => R.bgmErrInfoLine(msg, url, 'listen');
+    chk(/영상=\(모름\) · 위치 \?\/\?초 · 광고=아니오 · 문구=«\(없음\)»$/.test(line('TWPL:errinfo:', 'not a url')), '빈 값 · 주소 아님 → 모름 · ? · 없음 으로 적는다');
+    chk(/위치 \?\/\?초/.test(line('TWPL:errinfo:abc|-1|1|글', '')) && /광고=예/.test(line('TWPL:errinfo:abc|-1|1|글', '')), '숫자 칸은 숫자로만 — 글자 · 음수(길이 모름)는 ?');
+    chk(/영상=\(모름\)/.test(line('TWPL:errinfo:1|2|0|글', 'https://www.youtube.com/watch?v=' + 'a'.repeat(40))) && /영상=\(모름\)/.test(line('TWPL:errinfo:1|2|0|글', 'https://www.youtube.com/watch?v=a%0Ab')),
+        '영상 id 는 영숫자 · - · _ 20자까지만 적는다');
+    chk(!/[\r\n]/.test(line('TWPL:errinfo:1|2|0|가\n나\r\n다', '')) && line('TWPL:errinfo:1|2|0|' + 'y'.repeat(999), '').length < 330, '문구의 줄바꿈을 지우고 200자에서 자른다 (진단 줄이 여러 줄이 되지 않게)');
+    /* 5-4. mutation test */
+    {
+      const broke = MAIN.replace("      _diagLog(bgmErrInfoLine(msg, url, bgmMode));\n      return;", '      _diagLog(bgmErrInfoLine(msg, url, bgmMode));');
+      const B = makeRelay(broke); B.bgmRelaySignal('companion:bgmTrackEnd', sig[0]);
+      chk(broke !== MAIN && B.sent.length === 1, 'mutation test: errinfo 뒤 return 을 빼면 렌더러로 샌다 (5-2 가 잡는다)');
+      const broke2 = MAIN.replace('if(PL && !sent){ var er=', 'if(PL){ var er=');
+      const st = { bgmMode: 'playlist', bgmVolume: 0.5, bgmPlLoop: false, console: { log(){} }, ipcMain: { on(){} } };
+      const P2 = makePage(200); st.bgmView = { webContents: { isDestroyed: () => false, mainFrame: { executeJavaScript: c => { P2.run(c); return Promise.resolve(); } } } };
+      vm.createContext(st);
+      vm.runInContext([cutFn(broke2, 'bgmExec'), cutConst(broke2, 'BGM_IS_AD_JS'), cutFn(broke2, 'bgmSignalChannel'), cutFn(broke2, 'bgmLoopOn'), cutFn(broke2, 'bgmForcePlay')].join('\n'), st);
+      st.bgmForcePlay(); P2.err = '오류'; P2.steps(6);
+      chk(broke2 !== MAIN && P2.count(/^TWPL:errinfo:/) > 1, 'mutation test: 한 번만 보내는 조건을 빼면 tick 마다 errinfo 가 쌓인다 (5-1 이 잡는다)');
+    }
   }
 }
 
