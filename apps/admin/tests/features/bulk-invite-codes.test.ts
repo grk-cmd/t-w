@@ -168,6 +168,19 @@ describe('초대 코드 엑셀 — 시트 읽기', () => {
     ]);
   });
 
+  it('머리 줄이 있으면 머리가 빈 열에 코드 한 칸만 있어도 코드 칸으로 보지 않는다', () => {
+    const sheet = mapCodeSheet(
+      [
+        ['이메일', '닉네임', ''],
+        ['a@x.com', '가', 'INVT-ABCD-EFGH'],
+        ['b@x.com', '나', ''],
+      ],
+      DUP,
+    )!;
+    expect([sheet.hasHeader, sheet.codeCol]).toEqual([true, -1]);
+    expect(sheet.rows.map((r) => r.st)).toEqual(['make', 'make']);
+  });
+
   it('머리 줄 없는 파일도 찬 칸이 모두 코드 모양인 열만 코드 칸으로 본다', () => {
     const mixed = mapCodeSheet(
       [
