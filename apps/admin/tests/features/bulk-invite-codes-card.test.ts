@@ -91,26 +91,41 @@ describe('초대 코드 일괄 카드 — 화면을 떠날 때', () => {
   });
 
   it('만드는 중에 떠나면 멈추고, 진행 중이던 묶음까지 받은 코드를 줄 순서대로 결과 파일로 내려 준다', async () => {
+    // 첫 묶음을 알린 뒤 둘째 묶음을 «만드는 중» 에 붙잡아 둔다 — 떠난 뒤에 풀어 그 묶음이 그때 끝나게 한다(박자에 기대지 않는다).
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    port.createManyCodes.mockImplementation(
+      async (_n: number, opts: ManyCodesOpts = {}): Promise<ManyCodesResult> => {
+        const codes = ['INVT-1', 'INVT-2'];
+        opts.onCodes?.(codes.slice());
+        await held;
+        codes.push('INVT-3', 'INVT-4');
+        opts.onCodes?.(['INVT-3', 'INVT-4']);
+        return { codes, stopped: opts.shouldStop?.() ?? false };
+      },
+    );
     const card = await mount(people(20));
     expect(card.button('20개 만들기')).toBeTruthy();
     await act(async () => {
       card.button('20개 만들기')!.click();
       await tick();
-      await tick();
     });
     card.unmount();
+    await tick();
     expect(downloads).toEqual([]); // 진행 중인 묶음이 끝나기를 기다린다
+    release();
     const result = (await port.createManyCodes.mock.results[0].value) as ManyCodesResult;
     await tick();
-    expect(result.stopped).toBe(true);
-    expect(result.codes.length).toBeGreaterThan(0);
-    expect(result.codes.length).toBeLessThan(20);
+    expect(result.stopped).toBe(true); // 떠나면서 멈춤 신호가 켜졌다
     expect(downloads).toEqual(['명단_초대코드.xlsx']);
     expect(written[0][0]).toEqual(['이메일', '닉네임', CODE_HEAD]);
     // 떠난 뒤에 끝난 묶음까지 — 만든 코드 전부가 앞줄부터 붙고 나머지는 빈 칸
     expect(codeColumn(written[0])).toEqual([
-      ...result.codes,
-      ...Array.from({ length: 20 - result.codes.length }, () => ''),
+      'INVT-1',
+      'INVT-2',
+      'INVT-3',
+      'INVT-4',
+      ...Array.from({ length: 16 }, () => ''),
     ]);
   });
 
