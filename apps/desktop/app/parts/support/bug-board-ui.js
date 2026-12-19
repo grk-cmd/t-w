@@ -30,7 +30,7 @@
  *   bugReportLink: () => string,                                 // 답변 칸 [💬 오픈카톡] 기본 주소(원격 설정 bugReport.link — 없으면 '')
  *   rtOn: (kind: string, fn: Function) => Function,              // realtime 알림 걸기(TwRtHub.store.on)
  *   getMyUserId: () => string,                                   // 내 유저 코드 — 📝 임시저장 주인(계정마다 따로)
- *   serverFeatures: { on: (name: string) => boolean },           // 서버가 받는 기능 표(TwServerFeatures) — 📎 bugImages
+ *   serverFeatures: { on: (name: string) => boolean },           // 서버가 받는 기능 표(TwServerFeatures) — 📎 bugImages · 🙈 bugAnon
  *   bugImages: ReturnType<typeof window.TwBugImages.createBugImages>,   // 📎 고르기 칸 · 작은 그림 · 크게 보기(bug-images.js)
  * }} deps */
 function createBugBoardUi(deps){
@@ -55,8 +55,8 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
   const admin = () => !!isAdmin();
   const KIND = bugApi.KIND;
   const IMG = lib.BUG_IMG_TEXT;
-  const imagesOn = () => serverFeatures.on('bugImages');
-  const anonOn = () => serverFeatures.on('bugAnon');       // 서버가 공개 제보의 익명(anonymous)을 받는가   // 서버가 사진 요청 · 사진 답글을 받는가 — 물을 때마다 표를 본다
+  const imagesOn = () => serverFeatures.on('bugImages');   // 서버가 사진 요청 · 사진 답글을 받는가 — 물을 때마다 표를 본다
+  const anonOn = () => serverFeatures.on('bugAnon');       // 서버가 공개 제보의 익명(anonymous)을 받는가
 
   /* 그 자리 번호 — 부르는 곳마다 하나(번호는 글자 그대로 — sim-error-codes 가 찾는다) */
   const SITE = Object.freeze({
