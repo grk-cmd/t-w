@@ -1,4 +1,4 @@
-import { INVITE_BULK_MAX } from '@/entities/invite';
+import { INVITE_BULK_MAX, INVITE_CODE_RE } from '@/entities/invite';
 import type { Grid } from '@/shared/sheet';
 
 /** 한 파일 상한 — 넘으면 앞에서부터 이만큼만 읽는다(한 번에 만들 수 있는 코드 수와 같다). */
@@ -28,6 +28,8 @@ export interface CodeRow {
 
 export interface CodeSheet {
   hasHeader: boolean;
+  /** 머리 줄의 자리(0부터) — 없으면 -1. 그 위의 줄(제목)은 읽지 않는다. */
+  headLine: number;
   emailCol: number;
   /** 닉네임 칸 — 없으면 -1. */
   nameCol: number;
@@ -41,37 +43,43 @@ export interface CodeSheet {
 const cell = (row: readonly string[] | undefined, i: number) => (i >= 0 ? (row?.[i] ?? '').trim() : '');
 const isBlank = (row: readonly string[]) => row.every((c) => !c.trim());
 
+/** 그 열에서 이메일처럼 생긴 칸 수. */
+const emailHits = (grid: Grid, col: number) => grid.filter((r) => EMAIL_RE.test(cell(r, col))).length;
+
 /**
- * 시트 → 줄마다 «코드를 만들 줄인가». 머리 줄은 «이메일» · «닉네임» · «초대 코드» 낱말로 찾고,
- * 머리 줄이 없으면(첫 줄에 이메일이 있으면) 이메일처럼 생긴 칸이 가장 많은 열을 이메일로 본다.
+ * 시트 → 줄마다 «코드를 만들 줄인가».
+ * 머리 줄 = 이메일이 처음 나오는 줄 바로 위의 줄(그 위의 제목 줄들은 건너뛴다). 이메일이 첫 줄부터 나오면 머리 줄이 없다.
+ * 이메일 칸은 머리 줄의 «이메일» 낱말로 찾되 여럿이면(«메일 수신» 등) 이메일이 가장 많은 칸, 낱말이 없으면 이메일이 가장 많은 열.
+ * «초대 코드» 칸은 머리 낱말로, 없으면 초대 코드처럼 생긴 값이 든 열로 찾는다(머리 줄 없는 결과 파일을 다시 올린 경우).
  * 이메일 열을 못 찾으면 null. 빈 줄은 건너뛴다(결과 파일에는 그대로 남는다).
  */
 export function mapCodeSheet(grid: Grid, options: { dupFirst: boolean }): CodeSheet | null {
-  const first = grid.find((r) => !isBlank(r));
-  if (!first) return null;
-  const headLine = grid.indexOf(first);
-  const hasHeader = !first.some((c) => EMAIL_RE.test(c.trim()));
-  const find = (re: RegExp) => (hasHeader ? first.findIndex((c) => re.test(c)) : -1);
+  const filled = grid.flatMap((r, i) => (isBlank(r) ? [] : [i]));
+  if (!filled.length) return null;
+  const dataStart = filled.find((i) => grid[i].some((c) => EMAIL_RE.test(c.trim())));
+  // 이메일이 하나도 없으면 첫 줄을 머리 줄로 보고 낱말로만 찾는다(모든 줄이 «이메일 없음 · 모양 아님» 으로 보인다).
+  const headLine = dataStart === undefined ? filled[0] : (filled.filter((i) => i < dataStart).pop() ?? -1);
+  const hasHeader = headLine >= 0;
+  const head = hasHeader ? grid[headLine] : [];
+  const width = Math.max(...grid.map((r) => r.length));
+  const cols = Array.from({ length: width }, (_, i) => i);
+  const byHits = (list: number[]) =>
+    list.reduce((best, c) => (emailHits(grid, c) > emailHits(grid, best) ? c : best), list[0]);
 
-  let emailCol = find(EMAIL_HEAD);
-  if (emailCol < 0) {
-    const width = Math.max(...grid.map((r) => r.length));
-    const hits = Array.from(
-      { length: width },
-      (_, i) => grid.filter((r) => EMAIL_RE.test(cell(r, i))).length,
-    );
-    const best = Math.max(0, ...hits);
-    emailCol = best > 0 ? hits.indexOf(best) : -1;
-  }
+  const named = cols.filter((c) => EMAIL_HEAD.test(head[c] ?? ''));
+  const shaped = cols.filter((c) => emailHits(grid, c) > 0);
+  const emailCol = named.length ? byHits(named) : shaped.length ? byHits(shaped) : -1;
   if (emailCol < 0) return null;
-  const nameCol = find(NAME_HEAD);
-  const codeCol = find(CODE_HEAD_RE);
+  const nameCol = head.findIndex((c, i) => i !== emailCol && NAME_HEAD.test(c));
+  const headCode = head.findIndex((c) => CODE_HEAD_RE.test(c));
+  const codeCol =
+    headCode >= 0 ? headCode : cols.findIndex((c) => grid.some((r) => INVITE_CODE_RE.test(cell(r, c))));
 
   const rows: CodeRow[] = [];
   const seen = new Map<string, number>();
   let cut = false;
   grid.forEach((r, i) => {
-    if (isBlank(r) || (hasHeader && i === headLine)) return;
+    if (isBlank(r) || i <= headLine) return;
     if (rows.length >= CODE_SHEET_MAX_ROWS) {
       cut = true;
       return;
@@ -87,7 +95,7 @@ export function mapCodeSheet(grid: Grid, options: { dupFirst: boolean }): CodeSh
     else rows.push({ ...base, st: code ? 'has' : 'make' });
     if (EMAIL_RE.test(email) && !seen.has(key)) seen.set(key, line);
   });
-  return { hasHeader, emailCol, nameCol, codeCol, rows, cut };
+  return { hasHeader, headLine, emailCol, nameCol, codeCol, rows, cut };
 }
 
 /** 코드를 만들 줄만 — 만든 코드는 이 순서대로 붙인다. */
@@ -109,9 +117,8 @@ export function attachCodes(rows: readonly CodeRow[], codes: readonly string[]):
 export function codeResultGrid(grid: Grid, sheet: CodeSheet, rows: readonly CodeRow[]): Grid {
   const byLine = new Map(rows.map((r) => [r.line, r.code]));
   const insertAt = Math.max(sheet.emailCol, sheet.nameCol) + 1;
-  const first = grid.find((r) => !isBlank(r));
   return grid.map((r, i) => {
-    const isHead = sheet.hasHeader && r === first;
+    const isHead = i === sheet.headLine;
     const value = isHead ? CODE_HEAD : (byLine.get(i + 1) ?? '');
     const out = r.slice();
     if (sheet.codeCol >= 0) {

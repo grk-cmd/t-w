@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { resetKeyset } from '@/shared/lib';
 import {
   GROUP_INVITES_KEY,
@@ -132,6 +132,8 @@ export function useCreateManyInviteCodes() {
   const stop = () => {
     stopRef.current = true;
   };
+  // 화면을 떠나면(다른 페이지로) 더 만들지 않는다 — 안 그러면 받는 사람과 짝지을 화면 없이 코드만 끝까지 만들어진다.
+  useEffect(() => stop, []);
   const reset = () => {
     setCodes([]);
     mutation.reset();

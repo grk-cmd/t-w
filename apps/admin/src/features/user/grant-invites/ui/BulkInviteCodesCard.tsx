@@ -12,7 +12,9 @@ import {
   codeResultGrid,
   mapCodeSheet,
   rowsToMake,
+  type CodeRow,
   type CodeRowStatus,
+  type CodeSheet,
 } from '../model/codeSheet';
 import { useCreateManyInviteCodes } from '../model/useGrantInvites';
 import styles from './BulkInviteCodesCard.module.css';
@@ -24,6 +26,14 @@ const LABEL: Record<CodeRowStatus, string> = {
   bademail: '✗ 이메일 모양 아님',
   dup: '✗ 같은 이메일',
 };
+
+/** 결과 파일 — 원본 줄에 «초대 코드» 칸을 붙여 내려받는다. */
+async function download(file: { name: string; grid: Grid }, sheet: CodeSheet, rows: readonly CodeRow[]) {
+  downloadBytes(
+    await writeXlsx(codeResultGrid(file.grid, sheet, rows), '초대 코드'),
+    codeFileName(file.name),
+  );
+}
 
 type Phase = 'idle' | 'reading' | 'preview' | 'running' | 'done';
 const IDLE_INFO = '.xlsx · .csv';
@@ -40,6 +50,7 @@ export function BulkInviteCodesCard() {
   const [file, setFile] = useState<{ name: string; grid: Grid } | null>(null);
   const [dupFirst, setDupFirst] = useState(true);
   const [failed, setFailed] = useState('');
+  const [saved, setSaved] = useState(false);
 
   const sheet = useMemo(() => (file ? mapCodeSheet(file.grid, { dupFirst }) : null), [file, dupFirst]);
   // 만든 코드는 «만들 줄» 에 앞에서부터 붙는다 — 멈추거나 실패해도 받은 만큼은 줄에 남는다.
@@ -50,19 +61,39 @@ export function BulkInviteCodesCard() {
   const paging = usePaging(rows, 'bulkInviteCodes');
   const busy = phase === 'reading' || phase === 'running';
 
-  // 만드는 중에 창을 닫으면 만든 코드를 파일로 못 받는다 — 브라우저가 한 번 묻게 한다.
+  // 만든 코드를 아직 파일로 못 받았다 — 이 동안 창을 닫으면 «어느 이메일에 어느 코드» 짝을 잃는다.
+  const unsaved = create.codes.length > 0 && !saved;
   useEffect(() => {
-    if (phase !== 'running') return;
+    if (phase !== 'running' && !unsaved) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
-  }, [phase]);
+  }, [phase, unsaved]);
+
+  // 관리자 안에서 다른 페이지로 옮기면 이 카드가 사라진다 — 그때까지 만든 코드를 파일로 내려 준다(만들기는 훅이 멈춘다).
+  const latest = useRef<{
+    file: typeof file;
+    sheet: typeof sheet;
+    rows: typeof rows;
+    unsaved: boolean;
+  } | null>(null);
+  useEffect(() => {
+    latest.current = { file, sheet, rows, unsaved };
+  });
+  useEffect(
+    () => () => {
+      const last = latest.current;
+      if (last?.unsaved && last.file && last.sheet) void download(last.file, last.sheet, last.rows);
+    },
+    [],
+  );
 
   const reset = () => {
     setPhase('idle');
     setFile(null);
     setInfo(IDLE_INFO);
     setFailed('');
+    setSaved(false);
     create.reset();
     paging.setPage(1);
   };
@@ -80,9 +111,14 @@ export function BulkInviteCodesCard() {
       return;
     }
     const mapped = mapCodeSheet(grid, { dupFirst });
-    if (!mapped || !mapped.rows.length) {
+    if (!mapped) {
       setPhase('idle');
       setInfo(`⚠ ${picked.name} · 이메일 열을 찾지 못했어요(첫 줄에 «이메일» 을 적어 주세요)`);
+      return;
+    }
+    if (!mapped.rows.length) {
+      setPhase('idle');
+      setInfo(`⚠ ${picked.name} · 코드를 만들 줄이 없어요`);
       return;
     }
     setFile({ name: picked.name, grid });
@@ -113,8 +149,8 @@ export function BulkInviteCodesCard() {
   const save = async () => {
     if (!file || !sheet) return;
     try {
-      const bytes = await writeXlsx(codeResultGrid(file.grid, sheet, rows), '초대 코드');
-      downloadBytes(bytes, codeFileName(file.name));
+      await download(file, sheet, rows);
+      setSaved(true);
     } catch {
       toast('결과 파일을 만들지 못했어요');
     }

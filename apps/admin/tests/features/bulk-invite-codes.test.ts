@@ -27,7 +27,14 @@ describe('초대 코드 엑셀 — 시트 읽기', () => {
       ],
       DUP,
     )!;
-    expect(sheet).toMatchObject({ hasHeader: true, emailCol: 2, nameCol: 1, codeCol: -1, cut: false });
+    expect(sheet).toMatchObject({
+      hasHeader: true,
+      headLine: 0,
+      emailCol: 2,
+      nameCol: 1,
+      codeCol: -1,
+      cut: false,
+    });
     expect(sheet.rows).toEqual([
       { line: 2, email: 'a@x.com', name: '고로케', code: '', st: 'make' },
       { line: 3, email: 'b@x.com', name: '파니니', code: '', st: 'make' },
@@ -91,6 +98,66 @@ describe('초대 코드 엑셀 — 시트 읽기', () => {
       ['make', ''],
     ]);
     expect(rowsToMake(sheet.rows).map((r) => r.line)).toEqual([3]);
+  });
+
+  it('맨 위 제목 줄은 건너뛰고, 이메일이 처음 나오는 줄 바로 위를 머리 줄로 본다', () => {
+    const sheet = mapCodeSheet(
+      [['2026 후원자 명단'], [], ['닉네임', '이메일'], ['가', 'a@x.com'], ['나', 'b@x.com']],
+      DUP,
+    )!;
+    expect(sheet).toMatchObject({ hasHeader: true, headLine: 2, emailCol: 1, nameCol: 0 });
+    expect(sheet.rows.map((r) => [r.line, r.st, r.name])).toEqual([
+      [4, 'make', '가'],
+      [5, 'make', '나'],
+    ]);
+  });
+
+  it('«메일» 이 든 머리 칸이 여럿이면 이메일이 가장 많은 칸을 고른다', () => {
+    const sheet = mapCodeSheet(
+      [
+        ['메일 수신', '이메일', '닉네임'],
+        ['Y', 'a@x.com', '가'],
+        ['N', 'b@x.com', '나'],
+      ],
+      DUP,
+    )!;
+    expect(sheet.emailCol).toBe(1);
+    expect(
+      st([
+        ['메일 수신', '이메일'],
+        ['Y', 'a@x.com'],
+      ]),
+    ).toEqual(['make']);
+  });
+
+  it('머리 줄 없는 결과 파일을 다시 올려도 코드 칸을 알아보고 이미 받은 줄은 건너뛴다', () => {
+    const g = [
+      ['가', 'a@x.com'],
+      ['나', 'b@x.com'],
+      ['다', 'c@x.com'],
+    ];
+    const s1 = mapCodeSheet(g, DUP)!;
+    expect(s1).toMatchObject({ hasHeader: false, headLine: -1, codeCol: -1 });
+    const first = codeResultGrid(g, s1, attachCodes(s1.rows, ['INVT-AAAA-AAAA', 'INVT-BBBB-BBBB']));
+    const s2 = mapCodeSheet(first, DUP)!;
+    expect(s2.codeCol).toBe(2);
+    expect(s2.rows.map((r) => r.st)).toEqual(['has', 'has', 'make']);
+    expect(codeResultGrid(first, s2, attachCodes(s2.rows, ['INVT-CCCC-CCCC']))).toEqual([
+      ['가', 'a@x.com', 'INVT-AAAA-AAAA'],
+      ['나', 'b@x.com', 'INVT-BBBB-BBBB'],
+      ['다', 'c@x.com', 'INVT-CCCC-CCCC'],
+    ]);
+  });
+
+  it('이메일이 하나도 없는 파일은 첫 줄을 머리 줄로 보고 줄마다 까닭을 보인다', () => {
+    expect(
+      st([
+        ['이메일', '닉네임'],
+        ['', '가'],
+        ['없음', '나'],
+      ]),
+    ).toEqual(['noemail', 'bademail']);
+    expect(mapCodeSheet([['이메일', '닉네임']], DUP)!.rows).toEqual([]);
   });
 
   it(`상한 ${CODE_SHEET_MAX_ROWS}줄 — 넘으면 앞에서부터만 읽고 잘렸다고 알린다`, () => {
@@ -164,6 +231,16 @@ describe('초대 코드 엑셀 — 코드 붙이기 · 결과 파일', () => {
     const g = [['가', 'a@x.com']];
     const s = mapCodeSheet(g, DUP)!;
     expect(codeResultGrid(g, s, attachCodes(s.rows, ['C1']))).toEqual([['가', 'a@x.com', 'C1']]);
+  });
+
+  it('제목 줄이 있는 파일 — «초대 코드» 머리 글자는 머리 줄에 붙고 제목 줄은 그대로', () => {
+    const g = [['후원자 명단'], ['이메일', '닉네임'], ['a@x.com', '가']];
+    const s = mapCodeSheet(g, DUP)!;
+    expect(codeResultGrid(g, s, attachCodes(s.rows, ['C1']))).toEqual([
+      ['후원자 명단', '', ''],
+      ['이메일', '닉네임', CODE_HEAD],
+      ['a@x.com', '가', 'C1'],
+    ]);
   });
 
   it('결과 파일 이름', () => {
@@ -261,6 +338,23 @@ describe('초대 코드 많이 만들기 — API 판', () => {
       createServerGrantInvitesPort(s.api).createManyCodes(30, { onCodes: (c) => got.push(...c) }),
     ).rejects.toThrow();
     expect(got).toHaveLength(10);
+  });
+
+  it('서버에 닿지 못해 끊기면 다음에 같은 묶음을 같은 요청 번호로 다시 보낸다(두 번 만들어지지 않게)', async () => {
+    let n = 0;
+    const s = fakeApiOf({
+      [INVITES]: (c) => {
+        if (++n === 2) throw new ApiError('unavailable', 0, 'NETWORK', '닿지 못함');
+        return answer(c);
+      },
+    });
+    const port = createServerGrantInvitesPort(s.api);
+    await expect(port.createManyCodes(20)).rejects.toThrow();
+    await port.createManyCodes(10);
+    const ids = s.calls.map((c) => (c.body as { requestId: string }).requestId);
+    expect(ids).toHaveLength(3);
+    expect(ids[2]).toBe(ids[1]);
+    expect(ids[1]).not.toBe(ids[0]);
   });
 
   it('범위 밖 개수는 보내지 않는다', async () => {
