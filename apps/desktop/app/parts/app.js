@@ -5103,9 +5103,9 @@ const appBoot = TwAppBoot.createAppBoot({
     pomodoro: (code, me, session)=>pomodoro.startPomodoro(code, me, session),
     gift: (code, me, session)=>{ session.on(giftBoxMod.listen()); session.onReset(()=>{ giftBoxMod.reset(); mallangStoreMod.reset(); mallangMod.reset(); }); },   // 🎁 서버 신호 `gifts` 만 건다(요청 0 — 받기는 마이홈을 열 때)
     roomInvite: (code, me, session)=>{
-      roomInviteUi.startReceive(session);
+      roomInviteUi.startReceive(session); firebaseAPI.chatHistory.setAccount(code);   // 💬 이 PC 대화 저장 칸 = 확인된 계정(chat-history.js)
       session.on(TwRtHub.store.on('license', ()=>roomLobbyProvider.reset()));
-      session.onReset(()=>{ TwChatRt.store.reset(); firebaseAPI.chatHistory.dropMemory(); roomLobbyProvider.reset(); if(_pkSession) _pkSession.reset(); });
+      session.onReset(()=>{ TwChatRt.store.reset(); firebaseAPI.chatHistory.dropMemory(); firebaseAPI.chatHistory.setAccount(null); roomLobbyProvider.reset(); if(_pkSession) _pkSession.reset(); });
     },
     awayPic: (code, me)=>awayPicMod.startAwayPic(me),   // 🫧 자리비움 그림 · 크기 — 서버(me.awayImage)가 기준
     desktopBg: (code)=>window.MYHOME_DESKTOP.startBgSync(code),

@@ -168,10 +168,11 @@ function createChatRt(deps){
   }
 
   /** chat-history.js 의 subscribeSince — since 가 null 이면 마지막 PAGE_LIMIT 줄, 숫자면 그 시각 이후 전부(쪽 넘김).
-   *  새 줄마다 onMsg(줄) · 처음 받기가 끝나면 onReady() 한 번 · 못 받으면 onReady 대신 onFail(오류) 한 번. 반환: 끊는 함수. 받는 동안 온 줄도 놓치지 않는다(같은 id 는 하나로). */
+   *  새 줄마다 onMsg(줄) · 처음 받기가 끝나면 onReady(cover) 한 번 · 못 받으면 onReady 대신 onFail(오류) 한 번. 반환: 끊는 함수. 받는 동안 온 줄도 놓치지 않는다(같은 id 는 하나로).
+   *  cover = { complete, until } — complete: 서버가 «더 없음» 까지 돌려줌 · 아니면(PAGE_MAX 에서 멈춤) until = 마지막으로 받은 ts(그 뒤는 안 받았다). */
   function subscribeSince(room, appTab, since, onMsg, onReady, onFail){
     const tab = deps.tabFromWire(deps.historyTabOf(appTab)) || 'general';
-    let closed = false;
+    let closed = false, cover = null;
     const sub = { room, tab, fn: (m) => { if(!closed) onMsg(m); } };
     subs.add(sub);
     (async () => {
@@ -179,22 +180,24 @@ function createChatRt(deps){
         if(typeof since !== 'number'){
           const p = await page(room, appTab, null, PAGE_LIMIT);
           if(!closed) p.lines.forEach(sub.fn);
+          cover = { complete: false, until: null };   // 마지막 쪽만 받았다 — 범위가 아니다
         }else{
-          let at = since;
+          let at = since, complete = false;
           for(let n = 0; n < PAGE_MAX && !closed; n++){
             const p = await page(room, appTab, at, PAGE_LIMIT);
             if(closed) break;
             p.lines.forEach(sub.fn);
-            if(!p.hasMore || !p.lines.length) break;
+            if(!p.hasMore || !p.lines.length){ complete = true; break; }
             at = p.lines[p.lines.length - 1].ts;
           }
+          cover = { complete, until: at };
         }
       }catch(e){
         warn('지난 기록을 못 받음', (e && (e.code || e.message)) || e);
         if(!closed && onFail){ try{ onFail(e); }catch(_){} }   // 빈 대화로 끝내지 않는다 — 부르는 쪽이 «못 불러옴» 을 알린다
         return;
       }
-      if(!closed && onReady) onReady();
+      if(!closed && onReady) onReady(cover);
     })();
     return () => { closed = true; subs.delete(sub); };
   }
