@@ -353,19 +353,22 @@ function showRoomInvitePopup(fromName, roomCode, fromId, cb){
     _flashTaskbar(false); try{ ov.remove(); }catch(_){} cb(val);
   };
   timer = setTimeout(()=>{ done('later'); toast('🙋 초대 창을 닫았어요. 🔔 일정 알림에서 다시 볼 수 있어요'); }, ROOM_INVITE_POPUP_MS);
-  box.querySelector('[data-a="ok"]').onclick = ()=>done(true);
-  box.querySelector('[data-a="no"]').onclick = ()=>done(false);
+  const okBtn = box.querySelector('[data-a="ok"]'), noBtn = box.querySelector('[data-a="no"]');
   const blockBtn = box.querySelector('[data-a="block"]');
+  const lock = (on)=>{ okBtn.disabled = noBtn.disabled = on; if(blockBtn) blockBtn.disabled = on; };
+  okBtn.onclick = ()=>{ if(!okBtn.disabled) done(true); };   // 막는 동안 잠김 — 수락해 방에 든 뒤 «안 받아요» 안내가 늦게 뜨지 않게
+  noBtn.onclick = ()=>{ if(!noBtn.disabled) done(false); };
   if(blockBtn) blockBtn.onclick = async ()=>{
     if(blockBtn.disabled) return;
-    blockBtn.disabled = true;
+    lock(true);
     try{ await blockInviter(fromId); }
     catch(e){
       /* 안 받는 사람이 상한에 닿음 — 고장이 아니라 서버 규칙이라 오류 번호 없이 서버 문구만(상한은 서버가 정한다) */
       if(e && e.code === 'RECEIVE_BLOCK_FULL' && e.message) toast(e.message);
       else TwErrorCodes.notify('E-ROOM-18', e);
-      blockBtn.disabled = false; return;
+      lock(false); return;
     }
+    if(finished) return;   // 그새 창이 닫힘(10분 · 로그아웃) — 닫힌 창의 안내는 띄우지 않는다
     done(false);   // 거절과 같은 길 — 초대를 지운다(서버도 막는 순간 지운다)
     toast(BLOCK_TEXT.done(fromName));
   };

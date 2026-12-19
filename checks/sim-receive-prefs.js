@@ -1,6 +1,6 @@
 /*
  * 🙅 방 초대 · 친구 요청 안 받기(B-1129-7) 검사 — room/receive-prefs.js(API endpoint · 답 모양 · 지금 값) · room/receive-prefs-ui.js(⚙ 설정 › 방 연결 «받기» 묶음)를 그대로 불러 돌린다.
- * 1. 답 모양(prefsOf — 틀린 모양 · 이상한 줄 · 순서 · 이름 길이)
+ * 1. 답 모양(prefsOf — 틀린 모양 · 틀린 줄은 통째로 못 불러옴 · 순서)
  * 2. API endpoint(가짜 api) — 불러오기(idle → loading → ready · 실패는 failed · 겹쳐 부르면 한 번) · 켬 / 끔 · 막기 · 다시 받기 · 코드 모양 · 계정 바뀜(gen)
  * 3. 화면(가짜 DOM) — 기능이 꺼지면 숨김 · 불러오지 않음 · 불러오는 중 · 못 읽음 + 다시 시도 · 켬 / 끔 저장 · 실패 되돌림(E-ROOM-17) · 목록 · 다시 받기 · 이름은 씻어서
  * 4. mutation test
@@ -52,16 +52,19 @@ const sec = async (t, fn) => { say(t); try{ await fn(); }catch(e){ chk(false, '�
 
 await sec('── 1. 답 모양', () => {
   const M = load();
+  const row = (code, name, at) => ({ userCode: code, name, at });
   const ok = M.prefsOf(ans({ roomInvites: false, blockedInviters: [
-    { userCode: ME.a, name: '가', at: '2026-12-01T00:00:00Z' },
-    { userCode: ME.b, name: 'x'.repeat(60), at: '2026-12-03T00:00:00Z' },
-    { userCode: ME.a, name: '겹침', at: '2026-12-05T00:00:00Z' },
-    { userCode: '', name: '빈 코드' }, null, { name: '코드 없음' },
-    { userCode: ME.c, at: 'not a date' },
+    row(ME.a, '가', '2026-12-01T00:00:00Z'), row(ME.b, 'x'.repeat(60), '2026-12-03T00:00:00Z'), row(ME.c, null, '2026-12-02T00:00:00Z'),
   ] }));
   chk(ok && ok.roomInvites === false && ok.friendRequests === true, '켬 / 끔은 서버 값 그대로');
-  chk(ok.blocked.map((b) => b.userCode).join() === [ME.b, ME.a, ME.c].join(), '목록 — 최근 먼저 · 같은 사람은 하나 · 이상한 줄은 버림 · 시각 모름은 맨 뒤');
-  chk(ok.blocked[0].name.length === 40 && ok.blocked[2].name === '' && ok.blocked[2].at === null, '이름은 40자까지 · 없으면 빈 글자 · 시각 모름은 null');
+  chk(ok.blocked.map((b) => b.userCode).join() === [ME.b, ME.c, ME.a].join(), '목록 — 최근 먼저');
+  chk(ok.blocked[0].name.length === 60 && ok.blocked[1].name === '', '이름은 자르지 않는다(화면이 말줄임) · null 은 이름 없음(빈 글자)');
+  const good = row(ME.a, '가', '2026-12-01T00:00:00Z');
+  for(const [rows, why] of [[[good, row(ME.a, '겹침', '2026-12-05T00:00:00Z')], '같은 사람 두 번'], [[good, row('', '빈 코드', '2026-12-01T00:00:00Z')], '빈 코드'],
+    [[good, null], '빈 줄'], [[{ name: '코드 없음', at: '2026-12-01T00:00:00Z' }], '코드 없음'], [[row(ME.c, '가', 'not a date')], '시각 못 읽음'],
+    [[row(ME.c, '가')], '시각 없음'], [[row(ME.c, 7, '2026-12-01T00:00:00Z')], '이름이 숫자'], [[row(ME.c, undefined, '2026-12-01T00:00:00Z')], '이름 칸 없음']]){
+    chk(M.prefsOf(ans({ blockedInviters: rows })) === null, '★ 줄 하나라도 틀리면 통째로 null(고쳐 읽지 않음) — ' + why);
+  }
   for(const [bad, why] of [[null, 'null'], [{}, '빈 것'], [ans({ roomInvites: 'true' }), '켬이 글자'], [ans({ friendRequests: undefined }), '친구 요청 칸 없음'], [ans({ blockedInviters: null }), '목록 없음'], [ans({ blockedInviters: {} }), '목록이 배열 아님']]){
     chk(M.prefsOf(bad) === null, '모양이 다르면 null — ' + why);
   }
@@ -133,6 +136,23 @@ await sec('── 2. API endpoint', async () => {
     const { p: q } = mkPrefs({ 'GET /v2/me/receive-prefs': ans({ roomInvites: false }) });
     await q.load(); q.reset();
     chk(q.state().load === 'idle' && q.state().prefs === null, 'reset — 앞 계정 값을 버리고 idle');
+  }
+  {
+    let release, fail;
+    const { p } = mkPrefs({ 'GET /v2/me/receive-prefs': () => new Promise((r, j) => { release = r; fail = j; }),
+      ['PUT /v2/me/receive-prefs/blocked-inviters/' + ME.a]: ans({ blockedInviters: [{ userCode: ME.a, name: '가', at: '2026-12-01T00:00:00Z' }] }) });
+    const pend = p.load(true);
+    await p.block(ME.a);
+    release(ans());
+    await pend;
+    chk(p.state().load === 'ready' && p.state().prefs.blocked.length === 1, '★ 불러오는 사이 막기가 먼저 끝남 — 늦게 온 옛 답이 덮지 않는다(wseq)');
+    const pend2 = p.load(true);
+    await p.block(ME.a);
+    fail(new Error('늦은 실패'));
+    await pend2; await settle();
+    chk(p.state().load === 'ready' && p.state().prefs.blocked.length === 1, '  늦게 온 불러오기 실패도 방금 쓴 값을 «못 불러옴» 으로 바꾸지 않는다');
+    const pend3 = p.load(true); release(ans()); await pend3;
+    chk(p.state().prefs.blocked.length === 0, '  쓰기가 없던 불러오기는 그대로 받는다');
   }
 });
 
@@ -226,13 +246,13 @@ await sec('── 3. 화면', async () => {
     await t.els.fsRecvListBtn.fire('click');
     await clickData(t.dom, 'unblock', ME.b); await settle();
     chk(t.env.toasts.join() === '나 님의 초대를 다시 받아요' && t.els.fsRecvListBtn.textContent === '안 받는 사람 0명' && t.els.fsRecvList.innerHTML.includes('없어요'), '다시 받기 — 안내 · 목록이 서버 답으로 · 빈 목록은 «없어요»');
-    const nn = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.b, name: '  ' }] }), ['DELETE /v2/me/receive-prefs/blocked-inviters/' + ME.b]: ans() });
+    const nn = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.b, name: '  ', at: '2026-12-01T00:00:00Z' }] }), ['DELETE /v2/me/receive-prefs/blocked-inviters/' + ME.b]: ans() });
     await nn.env.tab('room'); await nn.els.fsRecvListBtn.fire('click');
     const shownEmpty = PERSON.shown('');
     chk(nn.els.fsRecvList.innerHTML.includes(SAFE.text(shownEmpty)), '빈 이름 — 이름 표시 한 곳(person-name.js)의 글로');
     await clickData(nn.dom, 'unblock', ME.b); await settle();
     chk(nn.env.toasts.join() === shownEmpty + ' 님의 초대를 다시 받아요', '빈 이름 다시 받기 안내도 같은 글로');
-    const u = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.b, name: '나' }] }), ['DELETE /v2/me/receive-prefs/blocked-inviters/' + ME.b]: new Error('x') });
+    const u = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.b, name: '나', at: '2026-12-01T00:00:00Z' }] }), ['DELETE /v2/me/receive-prefs/blocked-inviters/' + ME.b]: new Error('x') });
     await u.env.tab('room');
     await clickData(u.dom, 'unblock', ME.b); await settle();
     chk(u.env.errs.join() === 'E-ROOM-17' && u.env.toasts.length === 0 && u.p.state().prefs.blocked.length === 1, '다시 받기 실패 — E-ROOM-17 · 목록 그대로');
@@ -241,13 +261,19 @@ await sec('── 3. 화면', async () => {
 
 await sec('── 4. mutation test', async () => {
   const mods = [
-    ["if(g === gen) set({ load: 'ready', prefs: p });", "set({ load: 'ready', prefs: p });", async (M) => {
+    ["    if(g !== gen) return p;\n", "", async (M) => {
       let release; const A = mkApi({ 'GET /v2/me/receive-prefs': () => new Promise((r) => { release = r; }) });
       const p = M.createReceivePrefs({ api: A.api, isUserCode: validCode }); const pend = p.load(); p.reset(); release(ans()); await pend;
       return p.state().load === 'idle'; }, '계정 바뀜(gen)을 안 보면 앞 계정 값이 남아 빨강'],
-    ["catch(e){ if(g === gen) set({ load: 'failed', prefs: null });", "catch(e){ if(g === gen) set({ load: 'ready', prefs: { roomInvites: true, friendRequests: true, blocked: [] } });", async (M) => {
+    ["catch(e){ if(g === gen && w === wseq) set({ load: 'failed', prefs: null });", "catch(e){ if(g === gen) set({ load: 'ready', prefs: { roomInvites: true, friendRequests: true, blocked: [] } });", async (M) => {
       const A = mkApi({ 'GET /v2/me/receive-prefs': new Error('x') }); const p = M.createReceivePrefs({ api: A.api, isUserCode: validCode }); await p.load();
       return p.state().load === 'failed'; }, '실패를 «켬 · 빈 목록» 으로 바꾸면 빨강'],
+    ["    else if(w !== wseq) return p;   // 불러오는 사이 쓰기가 먼저 끝남 — 지금 값이 더 새것\n", '', async (M) => {
+      let release; const A = mkApi({ 'GET /v2/me/receive-prefs': () => new Promise((r) => { release = r; }), ['PUT /v2/me/receive-prefs/blocked-inviters/' + ME.a]: ans({ blockedInviters: [{ userCode: ME.a, name: '가', at: '2026-12-01T00:00:00Z' }] }) });
+      const p = M.createReceivePrefs({ api: A.api, isUserCode: validCode }); const pend = p.load(); await p.block(ME.a); release(ans()); await pend;
+      return p.state().prefs.blocked.length === 1; }, '쓰기 차례를 안 보면 늦은 옛 답이 막은 사람을 지워 빨강'],
+    ["    if(blocked.some((x) => x.userCode === b.userCode)) return null;\n", '', async (M) => {
+      return M.prefsOf(ans({ blockedInviters: [{ userCode: ME.a, name: '', at: '2026-12-01T00:00:00Z' }, { userCode: ME.a, name: '', at: '2026-12-01T00:00:00Z' }] })) === null; }, '같은 사람 두 번을 받아들이면 빨강'],
     ["    if(!isUserCode(code)) throw new Error('receive-prefs: 친구 코드가 아니에요');\n", '', async (M) => {
       const A = mkApi({}); const p = M.createReceivePrefs({ api: A.api, isUserCode: validCode }); try{ await p.block('../x'); }catch(_){}
       return A.calls.length === 0; }, '코드 모양을 안 보면 이상한 경로로 요청이 나가 빨강'],
@@ -264,7 +290,7 @@ await sec('── 4. mutation test', async () => {
       const t = mkUi({ 'GET /v2/me/receive-prefs': ans(), 'PATCH /v2/me/receive-prefs': new Error('x') }, { ui }); await t.env.tab('room');
       await t.els.fsRecvInvite.fire('change'); await settle(); return t.env.errs.join() === 'E-ROOM-17'; }, '쓰기 실패를 조용히 넘기면 빨강'],
     ["safeHtml.text(personName.shown(b.name))", "personName.shown(b.name)", async (ui) => {
-      const t = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.a, name: '<i>' }] }) }, { ui }); await t.env.tab('room');
+      const t = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.a, name: '<i>', at: '2026-12-01T00:00:00Z' }] }) }, { ui }); await t.env.tab('room');
       await t.els.fsRecvListBtn.fire('click'); return !t.els.fsRecvList.innerHTML.includes('<i>'); }, '이름을 안 씻으면 빨강'],
   ];
   for(const [from, to, run, why] of uiMods){

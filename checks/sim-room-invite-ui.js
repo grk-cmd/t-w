@@ -10,7 +10,7 @@
            가장 최근 초대를 🔔 일정 알림 줄로(팝업이 떠 있을 때도) ·
            작업표시줄 깜빡임은 팝업과 수명을 같이 · done 은 한 번만
    ・6절: app.js 배선 · 계정이 바뀌면 받기를 놓고 비우는 시작 줄
-   ・8절: 🙅 이 사람 초대 안 받기 — 기능이 꺼지면 글자 없음 · 누르면 그 사람을 막고 거절처럼 닫힘(초대 지움) · 실패면 E-ROOM-18(상한은 서버 문구만) · 팝업 그대로
+   ・8절: 🙅 이 사람 초대 안 받기 — 기능이 꺼지면 글자 없음 · 누르면 그 사람을 막고 거절처럼 닫힘(초대 지움) · 실패면 E-ROOM-18(상한은 서버 문구만) · 팝업 그대로 · 막는 동안 수락 / 거절 잠김 · 닫힌 창엔 늦은 안내 없음
    ・7절: 🙋 방장만 초대 — 막히면 두 버튼 흐림 · 아래 한 줄 · «모름» 은 안 잠금 · 방이 바뀌면 다시 그림 · 그새 막히면 열린 창을 닫음 · 서버 거절 안내
    [실행] room-invite-ui.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
 'use strict';
@@ -112,7 +112,7 @@ function mkEnv(opt, mod){
     inviteNotice: { note: (id, inv) => { env.notes.push(id + ':' + (inv && inv.roomCode)); return true; } },
     invitePerm: ctx.TwInvitePerm, onRoomChanged: (fn) => { env.roomFns.push(fn); },
     serverFeatures: { on: (n) => { if(n === 'receivePrefs') return env.recv; if(n !== 'inviteHostOnly') throw new Error('모르는 기능 ' + n); return env.feature; } },
-    blockInviter: async (code) => { if(env.blockFull){ const er = new Error('안 받는 사람은 100명까지예요'); er.code = 'RECEIVE_BLOCK_FULL'; throw er; } if(env.blockThrows) throw new Error('block'); env.blocked.push(code); },
+    blockInviter: async (code) => { if(env.blockHold) await new Promise((r) => { env.releaseBlock = r; }); if(env.blockFull){ const er = new Error('안 받는 사람은 100명까지예요'); er.code = 'RECEIVE_BLOCK_FULL'; throw er; } if(env.blockThrows) throw new Error('block'); env.blocked.push(code); },
     roomInvite: () => ({ yes: { channel: 2, meta: { host: 'ME' }, isHost: true }, no: { channel: 2, meta: { host: 'H' }, isHost: false }, unknown: { channel: 2, meta: null, isHost: false }, work: { channel: 1, meta: { host: 'H' }, isHost: false } })[env.can],   // 지금 방 모양 — 판정은 진짜 invite-perm.js
   });
     if(!opt.noStart) env.api.startReceive(env.sess());   // 계정 확인 뒤 app-boot 가 한 번 부르는 시작(만들 때는 구독이 없다)
@@ -507,6 +507,30 @@ await sec('── 8. 🙅 이 사람 초대 안 받기', async () => {
   chk(e.blocked.join() === 'uA0000001', '보낸 사람 userCode 로 막는다 — 겹쳐 눌러도 한 번');
   chk(e.cleared.length === 1 && e.cleared[0][1] === 'uA0000001' && e.started.length === 0 && e.api.busy() === false, '막으면 거절처럼 닫힌다 — 초대 지움 · 이동 안 함');
   chk(e.toasts.some(t => t.indexOf('가&lt;b&gt;') < 0 && t.indexOf('다시 받을 수 있어요') >= 0), '안내 — 다시 받는 곳(설정 › 방 연결)');
+  /* 막는 동안 — [수락] · [거절] 잠김 · 그새 창이 닫히면 늦은 안내 없음 */
+  const h = mkEnv(); h.recv = true; h.blockHold = true; h.mk();
+  h.subs[0].cb({ uA0000001: { ts: h.now, fromName: '나', roomCode: 'RA' } });
+  const hb = h.popup().children[0];
+  const hp = hb.querySelector('[data-a="block"]').onclick();
+  hb.querySelector('[data-a="ok"]').onclick(); hb.querySelector('[data-a="no"]').onclick(); await flush();
+  chk(hb.querySelector('[data-a="ok"]').disabled === true && h.started.length === 0 && h.cleared.length === 0, '★ 막는 동안 [수락] · [거절] 이 잠긴다 — 눌러도 방에 들지 않는다');
+  h.releaseBlock(); await hp; await flush();
+  chk(h.cleared.length === 1 && h.toasts.some(t => t.indexOf('다시 받을 수 있어요') >= 0), '  막기가 끝나면 거절처럼 닫히고 안내');
+  const k = mkEnv(); k.recv = true; k.blockHold = true; k.mk();
+  k.subs[0].cb({ uA0000001: { ts: k.now, fromName: '나', roomCode: 'RA' } });
+  const kp = k.popup().children[0].querySelector('[data-a="block"]').onclick(); await flush();
+  k.api.stopReceive(); k.releaseBlock(); await kp; await flush();
+  chk(!k.toasts.some(t => t.indexOf('다시 받을 수 있어요') >= 0), '★ 막는 사이 창이 닫힘(로그아웃) — 늦은 «안 받아요» 안내를 띄우지 않는다');
+  const km = mkEnv(null, MOD.replace("    if(finished) return;   // 그새 창이 닫힘", "    // 뺌")); km.recv = true; km.blockHold = true; km.mk();
+  km.subs[0].cb({ uA0000001: { ts: km.now, fromName: '나', roomCode: 'RA' } });
+  const kmp = km.popup().children[0].querySelector('[data-a="block"]').onclick(); await flush();
+  km.api.stopReceive(); km.releaseBlock(); await kmp; await flush();
+  chk(MOD.includes("    if(finished) return;   // 그새 창이 닫힘") && km.toasts.some(t => t.indexOf('다시 받을 수 있어요') >= 0), '  mutation test: 닫힘을 안 보면 늦은 안내가 떠 빨강');
+  const lm = mkEnv(null, MOD.replace("okBtn.onclick = ()=>{ if(!okBtn.disabled) done(true); };", "okBtn.onclick = ()=>done(true);")); lm.recv = true; lm.blockHold = true; lm.mk();
+  lm.subs[0].cb({ uA0000001: { ts: lm.now, fromName: '나', roomCode: 'RA' } });
+  const lb = lm.popup().children[0]; const lp = lb.querySelector('[data-a="block"]').onclick();
+  lb.querySelector('[data-a="ok"]').onclick(); await flush(); lm.releaseBlock(); await lp; await flush();
+  chk(MOD.includes("if(!okBtn.disabled) done(true);") && lm.started.length + lm.api.busy() > 0, '  mutation test: [수락] 을 안 잠그면 막는 중에 방에 들어 빨강');
   /* mutation test — 막은 뒤 팝업을 닫지 않으면(done 빼기) 초대가 남아 빨강 */
   const m = mkEnv(null, MOD.replace("    done(false);   // 거절과 같은 길", "    // done 뺌")); m.recv = true; m.mk();
   m.subs[0].cb({ uA0000001: { ts: m.now, fromName: '가', roomCode: 'RA' } });
