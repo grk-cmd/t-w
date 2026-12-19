@@ -59,7 +59,7 @@ function mkUi(o, src){
   global.document = doc;
   const st = Object.assign({ me: 'u1', code: 'COZY-AB12', meta: { host: 'u1', title: '마감방', hostName: '도토리', open: true }, banned: [], lic: true, known: true,
     save: async () => ({ ok: true }) }, o || {});
-  const log = { saves: [], errors: [], asked: 0 };
+  const log = { saves: [], errors: [], asked: 0, rem: [] };
   const premFns = [];
   const UI = classic(src || UI_SRC, 'TwRoomInfoUi');
   const ui = UI.createRoomInfoUi({
@@ -70,6 +70,7 @@ function mkUi(o, src){
     saveInfo: async (room, info) => { log.saves.push([room, info]); return st.save(room, info); },
     notifyError: (c) => log.errors.push(c),
   });
+  ui.onPanel((p, open) => log.rem.push((open ? 'open:' : 'close:') + p));
   /* 서버가 바뀐 meta 를 돌려준 것처럼 — 저장이 성공하면 meta 를 고쳐 paint(room-entry 가 meta 때 부르는 것과 같다) */
   const echo = (info) => { st.meta = Object.assign({}, st.meta, info.title !== undefined ? { title: info.title } : {}, info.open !== undefined ? { open: info.open } : {},
     'pw' in info ? { locked: info.pw !== null } : {}); if('pw' in info && info.pw === null) delete st.meta.locked; ui.paint(); };
@@ -238,6 +239,19 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
   chk(t.el('riPwEntry').hidden && t.pins.ri.every((p) => p.value === ''), '  칸을 닫으면 치다 만 숫자도 비운다');
   delete global.document;
 
+  say('── 3-3. 🔑 칸 열림 · 닫힘 알림(onPanel) · 저장 표시');
+  {
+    const u = mkUi({ code: 'SCRT-AB12' }); u.ui.paint();
+    u.el('fsRiEdit').onclick();
+    chk(u.log.rem.includes('open:fsRi') && !u.log.rem.includes('open:ri'), '★ [방 설정] 을 열면 그 칸 머리로 코드 기억 줄에 알린다(다른 칸은 아님)');
+    u.log.rem.length = 0; u.el('fsRiEdit').onclick();
+    chk(u.log.rem.join() === 'close:fsRi', '  다시 누르면(닫힘) 닫힘을 알린다');
+    u.el('riEdit').onclick(); u.log.rem.length = 0; u.st.meta = Object.assign({}, u.st.meta, { host: 'u2' }); u.ui.paint();
+    chk(u.log.rem.includes('close:ri'), '★ 그새 방장이 넘어가 칸이 닫히면 코드 기억 줄도 닫힌다');
+    u.ui.flashSavedOf('fsRi');
+    chk(u.el('fsRiSaved').classList.contains('show') && !u.el('riSaved').classList.contains('show'), '  flashSavedOf — 그 칸에만 «✓ 저장됐어요»');
+  }
+
   say('── 4. 방장 · 시크릿룸 판정 · 로비 카드 제목');
   {
     const RSt = classic(need('room-state.js'), 'TwRoomState');
@@ -276,6 +290,8 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
       ["  closePwEntry(v);\n  afterSave", "  afterSave", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riPwSet').onclick(); u.typePw('1234'); await settle(); return u.pins.ri.some((p) => p.value !== ''); }, '★ 보낸 뒤 숫자가 칸에 남음'],
       ["  if(document.activeElement !== v.el('TitleIn')) v.el('TitleIn').value", "  v.el('TitleIn').value", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riTitleIn').focus(); u.el('riTitleIn').value = '치는 중'; u.ui.paint(); return u.el('riTitleIn').value !== '치는 중'; }, '치는 중인 제목을 덮음'],
       ["    if(!v.el('Panel').hidden) fillForm(v, m);   // 다른 곳(다른 칸 · 서버)에서 바뀐 값", "", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.st.meta = Object.assign({}, u.st.meta, { open: false }); u.ui.paint(); return u.el('riOpen').checked === true; }, '★ 다른 곳에서 바뀐 값이 안 보임(두 곳이 어긋남)'],
+      ["  panelFns.forEach((f) => f(v.p, true));\n", "", async (src) => { const u = mkUi({ code: 'SCRT-AB12' }, src); u.ui.paint(); u.el('riEdit').onclick(); return !u.log.rem.includes('open:ri'); }, '★ 열어도 코드 기억 줄을 안 읽음'],
+      ["  panelFns.forEach((f) => f(v.p, false));", "", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riEdit').onclick(); return !u.log.rem.includes('close:ri'); }, '닫아도 코드 기억 줄이 안 닫힘'],
     ];
     const missed = [];
     for(const [from, to, broken, what] of BREAKS){
