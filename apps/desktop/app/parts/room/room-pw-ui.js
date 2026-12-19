@@ -51,7 +51,7 @@ function ask(code, view, who){
   $('roomPwOverlay').dataset.kind = view.kind;
   paintOk(view);
   const first = pins()[0];
-  if(view.canEnter && first) setTimeout(() => first.focus(), 0);
+  if(view.canEnter && first) first.focus();
   return new Promise((res) => { pending = res; });
 }
 function setChecking(on){
