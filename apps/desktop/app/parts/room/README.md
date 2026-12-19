@@ -256,7 +256,7 @@ overheadMod.setSeatMenu((...a)=>seatMenuMod._seatCtxMenu(...a));   // 이름표 
 
 ## room-settings.js — 방 설정 규칙(제목 · 보일 제목 · 최대 인원 · 방장 닉네임)
 
-**책임** — 방 만들기 창 · 방 안 [방 설정] · 로비 카드 · 입장 정원 검사 · 들어간 뒤 자기 퇴장이 같이 부르는 판정 한 곳(순수 함수 · DOM · firebase 없음). 제목 확인(`checkTitle` — 빈 제목 통과 · 20자 · 금칙어), 보일 제목(`displayTitle` — 비었거나 금칙어면 «닉네임 님의 방» · 닉네임도 없으면 «이름 없는 방»), «공개» 안내 글(`OPEN_HINT`), 최대 인원 고르기(`clampMax` — 2 ~ 정원), 방 정원(`roomCap` — `_meta.max` 와 원격 정원 중 작은 쪽), 방장 닉네임(`hostNameOf`), 방 서버 만들기 칸(`serverCreateOf` — `join.create` 의 `{ channel, open, title?, max?, music? }` · 빈 칸은 뺀다 · 방장 이름은 서버가 정해서 안 싣는다), 방 서버 join 에 실을 create 고르기(`serverJoinCreate` — 만들기면 `serverCreateOf` · 시크릿룸을 주인이 열면 `{ channel: 'togetherroom', music }` · 그 밖은 null).
+**책임** — 방 만들기 창 · 방 안 [방 설정] · 로비 카드 · 입장 정원 검사 · 들어간 뒤 자기 퇴장이 같이 부르는 판정 한 곳(순수 함수 · DOM · firebase 없음). 제목 확인(`checkTitle` — 빈 제목 통과 · 20자 · 금칙어), 보일 제목(`displayTitle` — 비었거나 금칙어면 «닉네임 님의 방» · 닉네임도 없으면 «이름 없는 방»), «공개» 안내 글(`OPEN_HINT`), 최대 인원 고르기(`clampMax` — 2 ~ 정원), 방 정원(`roomCap` — `_meta.max` 와 원격 정원 중 작은 쪽), 방장 닉네임(`hostNameOf`), 방 서버 만들기 칸(`serverCreateOf` — `join.create` 의 `{ channel, open, title?, max?, music?, pw? }` · 빈 칸 · 없는 비밀번호는 뺀다 · `pw` 4자리 확인은 넣는 쪽(room-entry `roomPw.isPw`) · 방장 이름은 서버가 정해서 안 싣는다), 방 서버 join 에 실을 create 고르기(`serverJoinCreate` — 만들기면 `serverCreateOf` · 시크릿룸을 주인이 열면 `{ channel: 'togetherroom', music }` · 그 밖은 null).
 
 **만드는 법** — classic script(`window.TwRoomSettings`)를 app.js · firebase-init.js 보다 먼저 싣는다. room-entry 는 deps `roomSettings` 로, firebase-init(모듈)은 `window.TwRoomSettings` 로 부른다(원격 설정 정원을 `window.TwRemoteConfig` 로 읽는 것과 같은 자리).
 
