@@ -3645,7 +3645,7 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({
   bannedWords: TwBannedWords,
   rcStore: ()=>acctStateMod._rcStore(),
   isHost: ()=>TwRoomState.isHost(window._roomMetaCache, TwRoomRt.store.myCode()),   // 판정은 채팅 잠금과 같은 한 곳(room-state.js)
-  isSecretRoom: ()=>TwRoomState.isSecretCode(Presence.active() ? Presence.roomCode() : null),
+  isSecretRoom: ()=>TwRoomState.isSecretCode(Presence.active() ? Presence.roomCode() : null), invitePerm: TwInvitePerm, inviteRuleOn: ()=>TwServerFeatures.on('inviteHostOnly') && TwInvitePerm.applies(window._activeChannel),   // 🙋 방장만 초대 줄(투게더룸 · 시크릿룸)
   roomCode: ()=>(Presence.active() ? Presence.roomCode() : null),
   meta: ()=>window._roomMetaCache, isLicensed: ()=>TwRoomState.isLicensed(isPremium, isAdmin), premiumKnown: ()=>acctStateMod.premiumKnown(), premiumBlocked: ()=>acctStateMod.premiumBlocked(), onPremiumChanged: acctStateMod.onPremiumChanged,
   saveInfo: (room, info)=>(Presence.serverProvider() ? Presence.serverProvider().setMeta(info) : Promise.resolve({ ok:false, code:'notInRoom' })),   // 방 포트 meta(방장만 · 서버가 판정)
@@ -5043,8 +5043,8 @@ const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({
   friendsRetry: (...a)=>friendsSubMod.retryIfFailed(...a),
   friendsOpen: (...a)=>friendsSubMod.open(...a),
   friendsClose: (...a)=>friendsSubMod.close(...a),
-  presence: Presence,
-  inviteNotice: inviteNotice,
+  presence: Presence, onRoomChanged: (fn)=>roomEntryMod.onRoomChanged(fn), invitePerm: TwInvitePerm,
+  inviteNotice: inviteNotice, canInvite: ()=>TwInvitePerm.canInvite({ enabled: TwServerFeatures.on('inviteHostOnly'), channel: window._activeChannel, meta: window._roomMetaCache, isHost: TwRoomState.isHost(window._roomMetaCache, TwRoomRt.store.myCode()) }),   // 🙋 방장만 초대 — 흐림 · 한 줄
 });
 
 /* 🗂️ 이 계정이 이 PC 에서 고른 것 — 모듈은 처음 값으로 만들고, 계정 칸이 열린 뒤(app-boot 의 userLocal 칸) 여기서 읽어 채운다. 세션이 끝나면 처음 값으로 되돌린다(launcher/user-local.js).

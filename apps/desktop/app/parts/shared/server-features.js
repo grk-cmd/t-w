@@ -14,6 +14,7 @@ const FEATURES = Object.freeze({
   googleChange: true,               // 내 정보 › 구글 계정 [바꾸기](account/account.js _acctChangeGoogle — 서버 PUT /v2/me/google · #1101)
   friendReqMsg: true,               // 남의 마이홈 [친구 신청] 사유 칸(myhome/friend-req-btn.js) — 서버 POST · GET /v2/me/friend-requests 의 message(t-w-server #364)
   themeCustomSave: true,            // 👑 테마 «내 색» 계정 저장(이 PC 저장은 늘 한다 — shared/theme-ui.js) · 서버 GET · PUT /v2/me/theme-custom
+  inviteHostOnly: false,            // 🙋 투게더룸 · 시크릿룸 «방장만 초대»(room/invite-perm.js) — realtime 방 meta.inviteAll · roomInvite 거절 ROOM_INVITE_HOST_ONLY(서버 작업 요청 이슈)
 });
 
 function on(name){
