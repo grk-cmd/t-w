@@ -14,6 +14,7 @@ import {
   wireNullableString,
   wireNumber,
   wireObject,
+  wireOmittable,
   wireString,
   wireTime,
   type Api,
@@ -100,6 +101,34 @@ export function toBugSummary(w: unknown): BugItem {
   return { ...toBase(o), ansN: wireNumber(o.answerCount, `제보 ${String(o.number)} 의 answerCount`) };
 }
 
+/** 사진 주소 — https 만 받는다(새 탭으로 여는 링크라 다른 scheme 은 약속과 다른 응답). */
+function toImageUrl(w: unknown, what: string): string {
+  const url = wireString(wireObject(w, what).url, `${what}.url`);
+  let ok = false;
+  try {
+    ok = new URL(url).protocol === 'https:';
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw wireError(`${what}.url`, 'https 주소');
+  return url;
+}
+
+/**
+ * 글쓴이 답글의 사진 — 관리자에게는 주소(`images: [{ url }]`)를 준다. 사진이 없으면 칸이 없거나 빈 배열,
+ * 보관이 끝나 지웠으면 `imagesExpired: true`(없으면 지우지 않음).
+ */
+function toReplyImages(o: Record<string, unknown>, what: (field: string) => string) {
+  const images = (wireOmittable(o, 'images', (v) => wireArray(v, what('images'))) ?? []).map((v, i) =>
+    toImageUrl(v, what(`images[${i}]`)),
+  );
+  const expired = wireOmittable(o, 'imagesExpired', (v) => wireBool(v, what('imagesExpired'))) ?? false;
+  return {
+    ...(images.length ? { images } : {}),
+    ...(expired ? { imagesExpired: true as const } : {}),
+  };
+}
+
 /** 댓글 한 줄 — 운영자 답변은 공개 범위가 있고, 글쓴이 답글은 글의 공개 범위를 따라 칸이 없다. */
 function toAnswer(w: unknown, post: string, vis: BugVis): BugAnswer {
   const o = wireObject(w, `제보 ${post} 의 댓글`);
@@ -114,6 +143,7 @@ function toAnswer(w: unknown, post: string, vis: BugVis): BugAnswer {
       ...common,
       vis: named(VISIBILITY, o.visibility, what('visibility')),
       ...(kakao !== null ? { kakao } : {}),
+      ...(wireBool(o.askImages, what('askImages')) ? { askImages: true as const } : {}),
     };
   }
   if (kind === 'AUTHOR_REPLY') {
@@ -122,6 +152,7 @@ function toAnswer(w: unknown, post: string, vis: BugVis): BugAnswer {
       vis,
       byAuthor: true,
       ...(after !== null ? { st: named(STATUS, after, what('statusAfter')) } : {}),
+      ...toReplyImages(o, what),
     };
   }
   throw wireError(what('kind'), 'ADMIN_ANSWER · AUTHOR_REPLY');

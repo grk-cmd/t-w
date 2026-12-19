@@ -22,10 +22,17 @@ export function AnswerForm({ item, label }: { item: BugItem; label: string }) {
   const [kakao, setKakao] = useState('');
   const [vis, setVis] = useState<BugVis>(item.vis);
   const [status, setStatus] = useState<BugStatus | ''>('');
+  const [askImages, setAskImages] = useState(false);
   const prvOnly = item.vis === 'prv';
 
   const onSubmit = () => {
-    const input: AnswerInput = { text, kakao, vis: prvOnly ? 'prv' : vis, ...(status ? { status } : {}) };
+    const input: AnswerInput = {
+      text,
+      kakao,
+      vis: prvOnly ? 'prv' : vis,
+      ...(status ? { status } : {}),
+      ...(answer.canAskImages && askImages ? { askImages: true } : {}),
+    };
     const bad = answer.check(input);
     if (bad) return toast(bad);
     answer.mutate(input, {
@@ -34,6 +41,7 @@ export function AnswerForm({ item, label }: { item: BugItem; label: string }) {
         setText('');
         setKakao('');
         setStatus('');
+        setAskImages(false);
         toast('답변 등록 · 알림 발송');
       },
       onError: (e) => toast(errorMessage(e, '답변 등록 실패')),
@@ -57,6 +65,12 @@ export function AnswerForm({ item, label }: { item: BugItem; label: string }) {
         value={kakao}
         onChange={(e) => setKakao(e.target.value)}
       />
+      {answer.canAskImages && (
+        <label className={styles.ask}>
+          <input type="checkbox" checked={askImages} onChange={(e) => setAskImages(e.target.checked)} />
+          📎 사진 첨부 요청 <small className="soft">글쓴이가 다음 답글에 사진을 붙일 수 있어요</small>
+        </label>
+      )}
       <div className={styles.row}>
         <label>
           <input

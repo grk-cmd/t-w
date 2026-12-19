@@ -12,5 +12,5 @@ export function useAnswerPost(item: BugItem, label: string) {
       if (r.ok || r.busy) refresh();
     },
   });
-  return { ...mutation, check: port.check };
+  return { ...mutation, check: port.check, canAskImages: port.canAskImages };
 }

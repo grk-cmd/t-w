@@ -122,6 +122,12 @@ export interface BugAnswer {
   byAuthor?: boolean;
   /** 글쓴이가 답글과 함께 고른 상태. */
   st?: BugStatus;
+  /** 운영자 답변 — 글쓴이에게 다음 답글에 사진을 붙여 달라고 했다(API 판). */
+  askImages?: true;
+  /** 글쓴이 답글에 붙은 사진 주소(올린 순서 · https 만 · API 판). */
+  images?: string[];
+  /** 글쓴이 답글 — 보관 기간이 끝나 서버가 사진을 지웠다(API 판). */
+  imagesExpired?: true;
 }
 
 export const isOpen = (st: BugStatus) =>
@@ -295,6 +301,8 @@ export interface AnswerInput {
   vis: BugVis;
   /** 답변과 함께 바꿀 상태 — 없으면 그대로. */
   status?: BugStatus;
+  /** 글쓴이에게 다음 답글에 사진을 붙여 달라고 한다 — API 판만. */
+  askImages?: boolean;
 }
 
 /** 답변 입력 확인 — 문제없으면 null. */
