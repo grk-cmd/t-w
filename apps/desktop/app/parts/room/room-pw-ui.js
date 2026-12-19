@@ -76,12 +76,19 @@ function bind(){
     p.addEventListener('keydown', (e) => {
       if(e.key === 'Backspace' && !p.value && list[i - 1]){ e.preventDefault(); list[i - 1].value = ''; list[i - 1].focus(); paintOk(curView()); }
       else if(e.key === 'Enter'){ e.stopPropagation(); submit(); }
-      else if(e.key === 'Escape'){ e.stopPropagation(); close(); }
     });
   });
   $('roomPwOk').addEventListener('click', submit);
   $('roomPwCancel').addEventListener('click', close);
   $('roomPwClose').addEventListener('click', close);
+  /* Esc 는 창이 떠 있으면 어디에 초점이 있든 이 창만 닫는다 — 막힘이면 칸이 꺼져 칸의 keydown 이 안 온다.
+     window 캡처라 ESC 스택(win-stack.js · document 캡처)보다 먼저 받아 아래 창(로비 등)이 같이 닫히지 않는다.
+     ESC 스택에 걸지 않는 까닭: 방 입장 모듈 → 이 창 → win-stack 순환이 생긴다(sim-dep-cycles) */
+  window.addEventListener('keydown', (e) => {
+    if(e.key !== 'Escape' || !$('roomPwOverlay').classList.contains('on')) return;
+    e.preventDefault(); e.stopPropagation();
+    close();
+  }, true);
 }
 bind();
 

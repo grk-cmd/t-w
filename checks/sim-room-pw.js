@@ -14,7 +14,10 @@ const SRC0 = {
   PW: need(['room-pw.js', 'parts/room/room-pw.js', 'app/parts/room/room-pw.js']),
   UI: need(['room-pw-ui.js', 'parts/room/room-pw-ui.js', 'app/parts/room/room-pw-ui.js']),
 };
-const classic = (src, name) => { const w = {}; new Function('window', src)(w); return w[name]; };
+const classic = (src, name, w) => { w = w || {}; new Function('window', src)(w); return w[name]; };
+/* 가짜 window — 창이 거는 keydown(캡처)만 받아 둔다 · key 를 쏘면 막혔는지(stopPropagation)를 돌려준다 */
+const mkWin = () => { const L = []; return { addEventListener(t, f, cap){ if(t === 'keydown') L.push({ f, cap: !!cap }); }, _L: L,
+  key(k){ const ev = { key: k, stopped: false, prevented: false, preventDefault(){ this.prevented = true; }, stopPropagation(){ this.stopped = true; } }; L.forEach((h) => h.f(ev)); return ev; } }; };
 const tick = () => new Promise((r) => setTimeout(r, 5));
 /* 약속을 잠깐만 기다린다 — 망가뜨린 판에서 영영 안 풀려도 node 가 조용히 빠지지 않게 */
 const within = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r('__hang'), 50))]);
@@ -41,8 +44,9 @@ function mkUi(S){
   const dom = mkDom();
   global.document = dom;
   const PW = classic(S.PW, 'TwRoomPw');
-  const ui = classic(S.UI, 'TwRoomPwUi').createRoomPwUi({ roomPw: PW });
-  return { ui, dom, el: dom.getElementById, PW };
+  const win = mkWin();
+  const ui = classic(S.UI, 'TwRoomPwUi', win).createRoomPwUi({ roomPw: PW });
+  return { ui, dom, el: dom.getElementById, PW, win };
 }
 const type = (dom, i, v) => { dom.pins[i].value = v; dom.pins[i].fire('input'); };
 
@@ -80,7 +84,7 @@ async function judge(S){
 
   say('── 3. 비밀번호 창');
   {
-    const { ui, dom, el } = mkUi(S);
+    const { ui, dom, el, win } = mkUi(S);
     const p = ui.ask('PLAY-4821', PW.viewOf({ code: 'pwRequired' }));
     await tick();
     chk(el('roomPwOverlay').classList.contains('on') && el('roomPwCode').textContent === 'PLAY-4821' && !el('roomPwMsg').classList.contains('err'), '창을 띄운다 · 방 코드 · 물음은 빨간 글이 아님');
@@ -108,8 +112,11 @@ async function judge(S){
     await tick();
     let settled = false; p3.then(() => { settled = true; }); await tick();
     chk(!settled, '  네 자리가 안 찼으면 Enter 를 눌러도 보내지 않는다');
-    dom.pins[0].fire('keydown', { key: 'Escape' });
+    const e1 = win.key('Escape');
     chk(await within(p3) === null && !el('roomPwOverlay').classList.contains('on'), 'Esc → 취소(null) · 창을 닫는다');
+    chk(win._L.length === 1 && win._L[0].cap && e1.stopped && e1.prevented, '  ★ window 캡처에서 받아 막는다(ESC 스택 · 아래 창이 같이 닫히지 않게)');
+    const e0 = win.key('Escape');
+    chk(!e0.stopped && !e0.prevented, '  창이 닫혀 있으면 Esc 를 건드리지 않는다(다른 창 몫)');
     const p4 = ui.ask('PLAY-4821', PW.viewOf({ code: 'pwWrong', left: 0, lock: 'room', until: at }));
     chk(dom.pins.every((x) => x.disabled) && el('roomPwOk').hidden === true && el('roomPwCancel').textContent === '닫기' && /이 방은 비밀번호 입장을/.test(el('roomPwMsg').textContent), '막힘 → 칸을 잠그고 [들어가기]를 숨긴다 · 버튼은 [닫기]');
     type(dom, 0, '1'); type(dom, 1, '2'); type(dom, 2, '3'); type(dom, 3, '4'); el('roomPwOk').fire('click');
@@ -117,6 +124,9 @@ async function judge(S){
     chk(!s4, '  막힘에서는 (칸을 건드려도) 보내지 않는다');
     el('roomPwCancel').fire('click');
     chk(await within(p4) === null, '  [닫기] → null');
+    const p4b = ui.ask('PLAY-4821', PW.viewOf({ code: 'pwWrong', left: 0, lock: 'user', until: at }));
+    win.key('Escape');
+    chk(await within(p4b) === null && !el('roomPwOverlay').classList.contains('on'), '★ 막힘(칸이 꺼져 초점 없음)에서도 Esc → null · 창 닫힘');
     const p5 = ui.ask('A', PW.viewOf({ code: 'pwRequired' }));
     const p6 = ui.ask('B', PW.viewOf({ code: 'pwRequired' }));
     chk(await within(p5) === null && el('roomPwCode').textContent === 'B', '앞 질문이 남은 채 다시 물으면 앞 것은 취소로 끝낸다(겹쳐 기다리지 않음)');
@@ -139,6 +149,9 @@ async function judge(S){
     ['UI', "  clearPins();\n  if(r) r(v);", "  if(r) r(v);", '보낸 뒤 칸에 숫자가 남음'],
     ['UI', "  if(pending) finish(null);   // 앞 질문이", "  // 앞 질문이", '겹친 질문을 안 끝냄'],
     ['UI', "        if(d && list[i + 1]) list[i + 1].focus();", "", '다음 칸으로 안 넘어감'],
+    ['UI', "  window.addEventListener('keydown', (e) => {", "  ((e) => {", 'Esc 를 창에서 안 받음(막힘에서 Esc 가 안 먹음)'],
+    ['UI', "    e.preventDefault(); e.stopPropagation();\n    close();", "    close();", 'Esc 를 막지 않음(아래 창도 같이 닫힘)'],
+    ['UI', "    if(e.key !== 'Escape' || !$('roomPwOverlay').classList.contains('on')) return;", "    if(e.key !== 'Escape') return;", '닫힌 창이 Esc 를 가로챔'],
   ];
   const caught = [];
   for(const [where, from, to, what] of BREAKS){

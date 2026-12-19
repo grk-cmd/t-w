@@ -319,7 +319,7 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 
 ## room-pw.js · room-pw-ui.js — 🔒 잠긴 방 입장(비밀번호)
 
-**책임** — `room-pw.js` 는 순수 규칙: 비밀번호 모양(숫자 4자리 `isPw`) · 서버 거절 → 화면 상태(`viewOf`). `pwRequired` → «물음», `pwWrong` 에 `lock`(`user` 나만 막힘 · `room` 방 전체 막힘) 또는 `left===0` → «막힘»(문구 두 갈래 + `HH:MM 뒤에 다시`), 그 밖의 `pwWrong` → «틀림(남은 n번)». 그 밖의 결과는 `null`(비밀번호와 상관없음). `room-pw-ui.js` 는 숫자 네 칸 창(`#roomPwOverlay`) — 숫자만 · 다음 칸으로 · 붙여 넣기 나눠 담기 · 빈 칸 Backspace 는 앞 칸 · Enter 는 넷 다 찼을 때만 · Esc 닫기.
+**책임** — `room-pw.js` 는 순수 규칙: 비밀번호 모양(숫자 4자리 `isPw`) · 서버 거절 → 화면 상태(`viewOf`). `pwRequired` → «물음», `pwWrong` 에 `lock`(`user` 나만 막힘 · `room` 방 전체 막힘) 또는 `left===0` → «막힘»(문구 두 갈래 + `HH:MM 뒤에 다시`), 그 밖의 `pwWrong` → «틀림(남은 n번)». 그 밖의 결과는 `null`(비밀번호와 상관없음). `room-pw-ui.js` 는 숫자 네 칸 창(`#roomPwOverlay`) — 숫자만 · 다음 칸으로 · 붙여 넣기 나눠 담기 · 빈 칸 Backspace 는 앞 칸 · Enter 는 넷 다 찼을 때만 · Esc 닫기(창이 떠 있으면 window 캡처로 받는다 — 막힘이면 칸이 꺼져 초점이 없다 · ESC 스택에 걸면 방 입장 → 이 창 → win-stack 순환).
 
 **만드는 법** — app.js 의 방 입장 모듈 deps 에: `roomPw: TwRoomPw, roomPwUi: TwRoomPwUi.createRoomPwUi({ roomPw: TwRoomPw })`.
 
@@ -327,7 +327,8 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 
 **함정**
 - 비밀번호는 realtime 이 확인한다(`join.pw`) — 앱은 모양만 본다. 틀리면 서버 거절이 다시 오고 창은 열린 채 문구만 바뀐다(`startRoom` 이 `viewOf` 가 `null` 일 때까지 되풀이).
-- 방 초대 수락은 `startRoom` 이 끝난 뒤에 초대를 지운다 — 먼저 지우면 서버가 지금 방장의 초대를 못 찾아 비밀번호를 묻는다.
+- 방 초대 수락은 `startRoom` 이 끝난 뒤에 초대를 지운다 — 먼저 지우면 서버가 지금 방장의 초대를 못 찾아 비밀번호를 묻는다. 입장이 던지면 `E-ROOM-08` · 초대는 남긴다.
+- 입력한 비밀번호는 provider(`P.pw`)에 그 방에 있는 동안 남아 다시 붙을 때도 실린다 — 저장하지 않는다.
 - 맞혔는데 방이 가득 찼으면 창을 닫고 «가득 찼어요» 안내(보통 `full` 길).
 - 막힘은 «들어가기» 가 꺼지고 «닫기» 만 남는다.
 

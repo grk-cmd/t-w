@@ -305,7 +305,7 @@ function createRoomRt(deps){
       msg.me = Object.assign(pickFields(P.current), { def: P.def });
       if(msg.me.tab == null) delete msg.me.tab;   // #일반은 칸 없음
       if(P.create) msg.create = P.create;
-      if(P.pw) msg.pw = P.pw;   // 🔒 잠긴 방 — 비밀번호 창에서 받은 4자리(서버가 확인 · 이 연결이 끝나면 버린다)
+      if(P.pw) msg.pw = P.pw;   // 🔒 잠긴 방 — 비밀번호 창에서 받은 4자리(서버가 확인 · 이 방을 나가면 provider 와 함께 버린다 — 다시 붙을 때도 싣는다)
       P.sent = Object.assign({}, P.current);
       P.defDirty = false;
     }
