@@ -488,8 +488,7 @@ function isRoomCode(code){
 function _roomPrefixFor(channel){ return ROOM_PREFIX[channel] || ROOM_PREFIX.workingroom; }
 /* 접두어를 고르지 않았을 때 붙일 접두어 — 내 자격대로(보유자=투게더룸 · 입력칸 라벨 처음 값 · 서버의 옛 COZY- 판정과 같다). */
 function _myRoomPrefix(){
-  const lic = (typeof isPremium()!=='undefined' && isPremium()) || (typeof isAdmin()!=='undefined' && isAdmin());
-  return _roomPrefixFor(lic ? 'togetherroom' : 'workingroom');
+  return _roomPrefixFor(_myRoomLicensed() ? 'togetherroom' : 'workingroom');
 }
 function genRoomCode(channel){ const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s=_roomPrefixFor(channel); for(let i=0;i<4;i++)s+=a[Math.floor(Math.random()*a.length)]; return s; }
 function presenceChanged(friends){

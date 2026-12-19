@@ -94,15 +94,16 @@ say('── 4. room-create-ui.js — 가짜 DOM');
     new Function('window', o.src || UI_SRC)(global.window);
     const made = [];
     let lic = !!o.licensed, cap = o.cap === undefined ? (o.capNull ? null : 10) : o.cap, answered = !!o.answered, unknownLic = !!o.unknownLic, told = 0, refreshes = 0, release = null;
-    const changeFns = [], readyQ = [];
+    const changeFns = [], readyQ = [], premFns = [];
     const ui = global.window.TwRoomCreateUi.createRoomCreateUi({
       roomSettings: RS, bannedWords: BW, roomPw: global.window.TwRoomPw, pwPins: global.window.TwPwPins,
       rcStore: () => ({ bannedWords: () => o.banned || [], answered: () => answered, ready: (w, ms) => new Promise((res) => { readyQ.push(res); }), refresh: () => { refreshes++; return new Promise((res) => { release = res; }); }, onChange: (fn) => { changeFns.push(fn); } }),
       maxPeople: () => (cap === undefined ? 10 : cap), isLicensed: () => lic, listenEnabled: o.listen !== false, onCreate: (ch, s) => made.push([ch, s]),
       premiumBlocked: (locked) => { if(unknownLic){ told++; return 'unknown'; } if(locked) locked(); return 'locked'; }, premiumKnown: () => !unknownLic,
+      onPremiumChanged: (fn) => { premFns.push(fn); },
     });
     return { ui, el, made, pins, type: (v) => { [...v].forEach((d, i) => { pins[i].value = d; pins[i].listeners.input(); }); }, setLic: (v) => { lic = v; }, setCap: (v) => { cap = v; changeFns.forEach((f) => f({}, 'roomMaxPeople')); }, setAnswered: (v) => { answered = v; },
-      setUnknownLic: (v) => { unknownLic = v; }, firstAnswer: () => { answered = true; readyQ.splice(0).forEach((f) => f()); },   /* 첫 답이 왔다(실패 — 값은 그대로라 onChange 없음) */ told: () => told, refreshes: () => refreshes, release: () => release && release() };
+      setUnknownLic: (v) => { unknownLic = v; }, premChanged: () => premFns.forEach((f) => f()), firstAnswer: () => { answered = true; readyQ.splice(0).forEach((f) => f()); },   /* 첫 답이 왔다(실패 — 값은 그대로라 onChange 없음) */ told: () => told, refreshes: () => refreshes, release: () => release && release() };
   }
   let t = mk({ cap: 8 });
   t.ui.open('workingroom');
@@ -237,6 +238,10 @@ say('── 4. room-create-ui.js — 가짜 DOM');
     out.unknown = u.el('rcPw').disabled === false;
     u.el('rcPw').checked = true; u.el('rcPw').onchange();
     out.unknown = out.unknown && u.told() === 1 && u.el('rcPw').checked === false && u.el('rcPwEntry').hidden === true;
+    u.setUnknownLic(false); u.premChanged();   // 창을 연 채 «아님» 으로 확인됨
+    out.lateNo = u.el('rcPw').disabled === true && u.el('rcChTogether').disabled === true && u.el('rcPwHint').textContent === '👑 프리미엄 라이선스가 있어야 걸 수 있어요';
+    u.setLic(true); u.premChanged();   // 열린 채 «있음» 으로 바뀜
+    out.lateYes = u.el('rcPw').disabled === false && u.el('rcChTogether').disabled === false;
     return out;
   }
   const pc = await pwCase();
@@ -248,6 +253,7 @@ say('── 4. room-create-ui.js — 가짜 DOM');
   chk(pc.reopen && pc.noPw, '  다시 열면 꺼진 채 · 끄고 만들면 pw 칸이 없다');
   chk(pc.dim && pc.dimNoPw, '★ 라이선스가 없다고 확인됨 — 칸이 흐리고 «👑 프리미엄 라이선스가 있어야 걸 수 있어요» · 켜져 있어도 pw 를 싣지 않는다');
   chk(pc.unknown, '★ 라이선스를 모르면 칸을 잠그지 않고 체크할 때 «확인 중» 안내(체크는 풀린다)');
+  chk(pc.lateNo && pc.lateYes, '★ 창을 연 뒤 라이선스가 확인되거나 바뀌면(프리미엄 알림) 흐림 · 방 종류 단추를 다시 그린다');
   const PW_BREAKS = [
     ["    if(!roomPw.isPw(pw)){ $('rcPwErr').textContent = PW_TEXT.need; pins.focus(); return; }", "", 'needFour', '★ 덜 찬 비밀번호로도 만듦'],
     ["    settings.pw = pw;", "", 'sends', '★ 고른 비밀번호를 안 넘김'],
@@ -257,6 +263,7 @@ say('── 4. room-create-ui.js — 가짜 DOM');
     ["  const dim = !isLicensed() && premiumKnown();", "  const dim = !isLicensed();", 'unknown', '★ 모르는 라이선스에 칸을 잠금'],
     ["  if($('rcPw').checked && !isLicensed()){ $('rcPw').checked = false; premiumBlocked(); }", "", 'unknown', '모르는 라이선스로 체크가 그대로 켜짐'],
     ["  $('rcPwEntry').hidden = !on;", "  $('rcPwEntry').hidden = true;", 'opens', '체크해도 칸이 안 열림'],
+    ["onPremiumChanged(() => { if(!$('roomCreatePanel').hidden) paint(); });", "", 'lateNo', '★ 연 뒤 라이선스가 바뀌어도 다시 안 그림'],
   ];
   const pwMissed = [];
   for(const [from, to, key, what] of PW_BREAKS){

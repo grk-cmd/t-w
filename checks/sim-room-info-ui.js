@@ -60,11 +60,13 @@ function mkUi(o, src){
   const st = Object.assign({ me: 'u1', code: 'COZY-AB12', meta: { host: 'u1', title: '마감방', hostName: '도토리', open: true }, banned: [], lic: true, known: true,
     save: async () => ({ ok: true }) }, o || {});
   const log = { saves: [], errors: [], asked: 0 };
+  const premFns = [];
   const UI = classic(src || UI_SRC, 'TwRoomInfoUi');
   const ui = UI.createRoomInfoUi({
     roomSettings: RS, bannedWords: BW, roomPw: PW, pwPins: PINS, rcStore: () => ({ bannedWords: () => st.banned }),
     isHost: () => !!(st.meta && st.me && st.meta.host === st.me), isSecretRoom: () => /^SCRT-/.test(st.code || ''), roomCode: () => st.code, meta: () => st.meta,
     isLicensed: () => st.lic, premiumKnown: () => st.known, premiumBlocked: () => { log.asked++; return 'unknown'; },
+    onPremiumChanged: (fn) => { premFns.push(fn); },
     saveInfo: async (room, info) => { log.saves.push([room, info]); return st.save(room, info); },
     notifyError: (c) => log.errors.push(c),
   });
@@ -72,7 +74,8 @@ function mkUi(o, src){
   const echo = (info) => { st.meta = Object.assign({}, st.meta, info.title !== undefined ? { title: info.title } : {}, info.open !== undefined ? { open: info.open } : {},
     'pw' in info ? { locked: info.pw !== null } : {}); if('pw' in info && info.pw === null) delete st.meta.locked; ui.paint(); };
   const typePw = (v, p) => { const list = pins[p || 'ri']; [...v].forEach((d, i) => { list[i].value = d; list[i].fire('input'); }); };
-  return { ui, el, st, log, echo, pins, typePw, doc };
+  const premChanged = () => premFns.forEach((f) => f());   // account-state.js _setPremium 이 돌리는 알림
+  return { ui, el, st, log, echo, pins, typePw, doc, premChanged };
 }
 const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
 
@@ -208,14 +211,22 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
   t = mkUi({ meta: { host: 'u1', title: '', open: true, locked: true } }); t.ui.paint(); t.el('riEdit').onclick();
   t.el('riPwSet').onclick(); t.typePw('9999'); await settle();
   chk(t.log.saves.length === 1 && t.log.saves[0][1].pw === '9999', '★ [변경] — 이미 걸려 있어도 새 숫자를 보낸다');
+  { let done; t = mkUi({ save: () => new Promise((r) => { done = r; }) }); t.ui.paint(); t.el('riEdit').onclick();
+    t.el('riPwSet').onclick(); t.typePw('5678'); await settle();
+    const busy = t.pins.ri.every((p) => p.disabled === true) && t.log.saves.length === 1;
+    done({ ok: true }); await settle();
+    chk(busy && t.pins.ri.every((p) => p.disabled === false), '★ 보내는 동안 네 칸을 잠근다(더 쳐서 두 번 보내지 않게) · 답이 오면 푼다'); }
   t = mkUi({ lic: false }); t.ui.paint(); t.el('riEdit').onclick();
-  chk(t.el('riPwSet').disabled && t.el('riPwOff').disabled && !t.el('riPwLic').hidden, '★ 라이선스가 없다고 확인됨 — 단추가 흐리고 «👑 프리미엄 라이선스가 있어야 걸거나 변경할 수 있어요»');
+  chk(t.el('riPwSet').disabled && t.el('riPwOff').disabled && !t.el('riPwLic').hidden && t.el('riPwLic').textContent === '👑 프리미엄 라이선스가 있어야 걸거나 변경할 수 있어요', '★ 라이선스가 없다고 확인됨 — 단추가 흐리고 «👑 프리미엄 라이선스가 있어야 걸거나 변경할 수 있어요»');
   t = mkUi({ lic: false, known: false }); t.ui.paint(); t.el('riEdit').onclick();
   chk(!t.el('riPwSet').disabled && t.el('riPwLic').hidden, '★ 라이선스를 모르면 잠그지 않는다');
   t.el('riPwSet').onclick();
   chk(t.log.asked === 1 && t.el('riPwEntry').hidden, '  모를 때 누르면 «확인 중» 만 · 칸은 안 열린다');
-  t.st.known = true; t.el('riPwSet').onclick();
-  chk(t.log.asked === 1 && t.el('riPwSet').disabled && !t.el('riPwLic').hidden && t.el('riPwEntry').hidden && !t.el('fsRiPwLic').hidden, '★ 칸을 연 뒤 «아님» 으로 확인됐으면 누를 때 흐림 · 안내 글로 다시 그린다(아무 반응 없음이 아니게)');
+  t.st.known = true; t.premChanged();
+  chk(t.el('riPwSet').disabled && !t.el('riPwLic').hidden && t.el('riPwEntry').hidden, '★ 칸을 연 뒤 «아님» 으로 확인되면(프리미엄 알림) 열린 칸을 흐림 · 안내 글로 다시 그린다');
+  chk(t.el('fsRiPanel').hidden && t.el('fsRiPwLic').hidden, '  닫힌 칸(F1 탭)은 건드리지 않는다 — 열 때 그린다');
+  t.st.lic = true; t.premChanged();
+  chk(!t.el('riPwSet').disabled && !t.el('riPwOff').disabled && t.el('riPwLic').hidden, '★ 열린 채 «아님 → 있음» 으로 바뀌면 단추가 다시 살아난다');
   t = mkUi({ save: async () => ({ ok: false, code: 'forbidden' }) }); t.ui.paint(); t.el('riEdit').onclick();
   t.el('riPwSet').onclick(); t.typePw('1234'); await settle();
   chk(!t.log.errors.length && /라이선스/.test(t.el('riPwErr').textContent) && t.el('riTitleErr').textContent === '' && t.pins.ri.every((p) => p.value === ''), '★ 거절(forbidden) → 비밀번호 줄 아래 글 · 숫자는 비운다');
@@ -257,8 +268,10 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
       ["  v.el('PwRow').hidden = isSecretRoom();", "  v.el('PwRow').hidden = false;", async (src) => { const u = mkUi({ code: 'SCRT-AB12' }, src); u.ui.paint(); u.el('riEdit').onclick(); return !u.el('riPwRow').hidden; }, '★ 시크릿룸에 비밀번호 줄'],
       ["  v.el('PwConfirm').hidden = false;", "  clearPw(v);", async (src) => { const u = mkUi({ meta: { host: 'u1', locked: true } }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riPwOff').onclick(); await settle(); return u.log.saves.length > 0; }, '★ 확인 없이 해제'],
       ["function noLicense(){ return !isLicensed() && premiumKnown(); }", "function noLicense(){ return !isLicensed(); }", async (src) => { const u = mkUi({ lic: false, known: false }, src); u.ui.paint(); u.el('riEdit').onclick(); return u.el('riPwSet').disabled; }, '★ 모르는 라이선스에 잠금'],
+      ["  v.pins.setDisabled(true);\n", "", async (src) => { let done; const u = mkUi({ save: () => new Promise((r) => { done = r; }) }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riPwSet').onclick(); u.typePw('5678'); await settle(); const ok = u.pins.ri.every((p) => p.disabled === true); done({ ok: true }); await settle(); return !ok; }, '보내는 동안 칸을 안 잠금'],
       ["function noLicense(){ return !isLicensed() && premiumKnown(); }", "function noLicense(){ return false; }", async (src) => { const u = mkUi({ lic: false }, src); u.ui.paint(); u.el('riEdit').onclick(); return !u.el('riPwSet').disabled; }, '라이선스 없어도 단추가 살아 있음'],
-      ["  if(premiumKnown()){ const m = meta(); for(const v of views) paintPw(v, m); return false; }", "", async (src) => { const u = mkUi({ lic: false, known: false }, src); u.ui.paint(); u.el('riEdit').onclick(); u.st.known = true; u.el('riPwSet').onclick(); return u.el('riPwLic').hidden; }, '★ 뒤늦게 «아님» 이 확인돼도 다시 안 그림(누르고 반응 없음)'],
+      ["  for(const v of views) if(!v.el('Panel').hidden) paintPw(v, m);", "", async (src) => { const u = mkUi({ lic: false, known: true }, src); u.ui.paint(); u.el('riEdit').onclick(); u.st.lic = true; u.premChanged(); return u.el('riPwSet').disabled; }, '★ 열린 칸이 «아님 → 있음» 을 못 받아 단추가 흐린 채 남음'],
+      ["  for(const v of views) if(!v.el('Panel').hidden) paintPw(v, m);", "  for(const v of views) paintPw(v, m);", async (src) => { const u = mkUi({ lic: false, known: false }, src); u.ui.paint(); u.el('riEdit').onclick(); u.st.known = true; u.premChanged(); return !u.el('fsRiPwLic').hidden; }, '닫힌 칸까지 다시 그림'],
       ["  if(isLicensed()) return true;", "  return true;", async (src) => { const u = mkUi({ lic: false, known: false }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riPwSet').onclick(); return !u.el('riPwEntry').hidden; }, '모를 때도 칸이 열림'],
       ["  closePwEntry(v);\n  afterSave", "  afterSave", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riPwSet').onclick(); u.typePw('1234'); await settle(); return u.pins.ri.some((p) => p.value !== ''); }, '★ 보낸 뒤 숫자가 칸에 남음'],
       ["  if(document.activeElement !== v.el('TitleIn')) v.el('TitleIn').value", "  v.el('TitleIn').value", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riTitleIn').focus(); u.el('riTitleIn').value = '치는 중'; u.ui.paint(); return u.el('riTitleIn').value !== '치는 중'; }, '치는 중인 제목을 덮음'],

@@ -3647,7 +3647,7 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({
   isHost: ()=>TwRoomState.isHost(window._roomMetaCache, TwRoomRt.store.myCode()),   // 판정은 채팅 잠금과 같은 한 곳(room-state.js)
   isSecretRoom: ()=>TwRoomState.isSecretCode(Presence.active() ? Presence.roomCode() : null),
   roomCode: ()=>(Presence.active() ? Presence.roomCode() : null),
-  meta: ()=>window._roomMetaCache, isLicensed: ()=>TwRoomState.isLicensed(isPremium, isAdmin), premiumKnown: ()=>acctStateMod.premiumKnown(), premiumBlocked: ()=>acctStateMod.premiumBlocked(),
+  meta: ()=>window._roomMetaCache, isLicensed: ()=>TwRoomState.isLicensed(isPremium, isAdmin), premiumKnown: ()=>acctStateMod.premiumKnown(), premiumBlocked: ()=>acctStateMod.premiumBlocked(), onPremiumChanged: acctStateMod.onPremiumChanged,
   saveInfo: (room, info)=>(Presence.serverProvider() ? Presence.serverProvider().setMeta(info) : Promise.resolve({ ok:false, code:'notInRoom' })),   // 방 포트 meta(방장만 · 서버가 판정)
   notifyError: (...a)=>TwErrorCodes.notify(...a),
 });
@@ -3721,7 +3721,7 @@ const roomCreateUi = TwRoomCreateUi.createRoomCreateUi({
   maxPeople: ()=>maxPeople(),
   isLicensed: ()=>roomEntryMod._myRoomLicensed(),
   premiumBlocked: (...a)=>acctStateMod.premiumBlocked(...a),
-  premiumKnown: ()=>acctStateMod.premiumKnown(),
+  premiumKnown: ()=>acctStateMod.premiumKnown(), onPremiumChanged: acctStateMod.onPremiumChanged,
   listenEnabled: TwListenModel.ENABLED,
   onCreate: (ch, settings)=>roomEntryMod.doCreateRoomInChannel(ch, settings),
 });

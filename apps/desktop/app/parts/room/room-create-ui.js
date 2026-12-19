@@ -19,6 +19,7 @@
  *   isLicensed: () => boolean,
  *   premiumBlocked: (locked?: () => void) => 'unknown'|'locked',
  *   premiumKnown: () => boolean,
+ *   onPremiumChanged: (fn: () => void) => void,
  *   listenEnabled: boolean,
  *   onCreate: (channel: string, settings: { title: string, max: number, open: boolean, music: boolean, pw?: string }) => void,
  * }} deps
@@ -33,6 +34,7 @@ const maxPeople = deps.maxPeople;
 const isLicensed = deps.isLicensed;
 const premiumBlocked = deps.premiumBlocked;   // 프리미엄이 아니라 못 열 때 — 모르면 «라이선스 확인 중» · 아니면 넘긴 잠금(account-state.js)
 const premiumKnown = deps.premiumKnown;   // 읽는 함수 — 서버가 프리미엄을 확인해 줬나(아니면 «아님» 이 아니라 «모름»)
+const onPremiumChanged = deps.onPremiumChanged;   // «프리미엄이 바뀌었다» 알림(account-state.js) — 열린 창의 흐림 · 방 종류 단추를 다시 그린다
 const onCreate = deps.onCreate;
 const listenEnabled = deps.listenEnabled;   // 🎧 같이 듣기 스위치(listen-model.js ENABLED) — 꺼져 있으면 «같이 듣기 방» 칸을 숨기고 싣지 않는다
 
@@ -133,6 +135,7 @@ $('rcChTogether').onclick = () => { if(isLicensed()){ channel = 'togetherroom'; 
 $('rcMaxDown').onclick = () => { const cap = maxPeople(); if(cap == null || max == null) return; max = roomSettings.clampMax(max - 1, cap); paint(); };
 $('rcMaxUp').onclick = () => { const cap = maxPeople(); if(cap == null || max == null) return; max = roomSettings.clampMax(max + 1, cap); paint(); };
 $('rcOpen').onchange = paint;
+onPremiumChanged(() => { if(!$('roomCreatePanel').hidden) paint(); });   // 창을 연 뒤 라이선스가 확인되거나 바뀌면 흐림을 다시 그린다
 pins = pwPins.attach(Array.from(document.querySelectorAll('#rcPwPins .room-pw-pin')), { onChange: () => { $('rcPwErr').textContent = ''; }, onEnter: submit });
 $('rcPw').onchange = () => {
   if($('rcPw').checked && !isLicensed()){ $('rcPw').checked = false; premiumBlocked(); }   // 모르면 «확인 중»(아님이면 칸이 꺼져 있다)

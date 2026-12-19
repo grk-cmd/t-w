@@ -25,6 +25,7 @@ const VIEWS = Object.freeze(['ri', 'fsRi']);   // 칸 id 머리 — 방 창 · F
  *   isLicensed: () => boolean,
  *   premiumKnown: () => boolean,
  *   premiumBlocked: () => unknown,
+ *   onPremiumChanged: (fn: () => void) => void,
  *   roomCode: () => string|null,
  *   meta: () => { host?: string, title?: string, hostName?: string, open?: boolean, locked?: boolean }|null,
  *   saveInfo: (room: string, info: { title?: string, open?: boolean, pw?: string|null }) => Promise<{ ok: boolean, code?: string }>,
@@ -42,6 +43,7 @@ const isSecretRoom = deps.isSecretRoom;
 const isLicensed = deps.isLicensed;       // 라이선스(프리미엄 · 관리자) — 방 입장 모듈 _myRoomLicensed 와 같은 판정
 const premiumKnown = deps.premiumKnown;   // 서버가 프리미엄을 확인해 줬나(아니면 «아님» 이 아니라 «모름»)
 const premiumBlocked = deps.premiumBlocked;   // 모를 때 누르면 «라이선스 확인 중» 안내(account-state.js)
+const onPremiumChanged = deps.onPremiumChanged;   // «프리미엄이 바뀌었다» 알림(account-state.js) — 열린 칸의 흐림을 다시 그린다
 const roomCode = deps.roomCode;
 const meta = deps.meta;
 const saveInfo = deps.saveInfo;
@@ -104,6 +106,7 @@ function paintPw(v, m){
   v.el('PwSet').disabled = dim;
   v.el('PwOff').disabled = dim;
   v.el('PwLic').hidden = !dim;
+  v.el('PwLic').textContent = dim ? PW_TEXT.noLicense : '';
   if(dim || !locked) v.el('PwConfirm').hidden = true;
   if(dim) closePwEntry(v);
 }
@@ -214,14 +217,18 @@ async function clearPw(v){
   const res = await send({ pw: null });
   afterSave(v, res, (x) => showPwError(v, x.code === 'forbidden' ? PW_TEXT.forbidden : x.why));
 }
-/* [걸기] · [변경] · [해제] 앞 — 라이선스가 확인되지 않았으면 «확인 중» 만.
-   칸을 연 뒤에 «아님» 으로 확인됐으면(그때는 다시 그리지 않았다) 지금 흐림 · 안내 글로 다시 그린다 — 누르고도 아무 반응이 없지 않게 */
+/* [걸기] · [변경] · [해제] 앞 — 라이선스가 확인되지 않았으면 «확인 중» 만(«아님» 이면 단추가 이미 흐려 눌리지 않는다) */
 function licensedOrAsk(){
   if(isLicensed()) return true;
-  if(premiumKnown()){ const m = meta(); for(const v of views) paintPw(v, m); return false; }
   premiumBlocked();
   return false;
 }
+/* 칸을 연 뒤 라이선스가 확인되거나 바뀌면 열린 칸의 비밀번호 줄을 다시 그린다 */
+onPremiumChanged(() => {
+  const m = meta();
+  if(!m) return;
+  for(const v of views) if(!v.el('Panel').hidden) paintPw(v, m);
+});
 
 for(const v of views){
   v.el('Edit').onclick = () => { if(v.el('Panel').hidden) open(v); else close(v); };
