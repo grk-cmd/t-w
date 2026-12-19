@@ -184,6 +184,20 @@ describe('제보 상세 — API 판', () => {
     ]);
   });
 
+  it('운영자 답변에 askImages 칸이 없어도(지금 서버) 글을 읽고 «사진 요청 안 함» 으로 본다', async () => {
+    const withoutAsk = detail();
+    delete (withoutAsk.comments[0] as Record<string, unknown>).askImages;
+    const s = fakeApiOf({ 'GET /v2/bugs/B-1101-1': () => withoutAsk });
+    const post = await createServerBugBoardPort(s.api).post('B-1101-1');
+    expect(post?.answers[0]).toEqual({
+      id: 'c1',
+      vis: 'prv',
+      text: '확인했어요',
+      ts: Date.parse('2026-11-02T03:00:00.123456Z'),
+      kakao: 'https://open.kakao.com/o/x',
+    });
+  });
+
   it('📎 사진 — 운영자 답변의 요청 · 글쓴이 답글의 사진 주소(올린 순서) · 지운 표시', async () => {
     const [ans, rep] = detail().comments;
     const s = fakeApiOf({
@@ -219,11 +233,9 @@ describe('제보 상세 — API 판', () => {
     expect(answers[0]).not.toHaveProperty('images');
   });
 
-  it('📎 운영자 답변의 askImages 가 없거나 · 사진 주소가 https 가 아니거나 · 모양이 다르면 약속과 다른 응답', async () => {
+  it('📎 운영자 답변의 askImages 가 참 · 거짓이 아니거나 · 사진 주소가 https 가 아니거나 · 모양이 다르면 약속과 다른 응답', async () => {
     const [ans, rep] = detail().comments;
-    const { askImages: _, ...noAsk } = ans;
     for (const comments of [
-      [noAsk],
       [{ ...ans, askImages: 'yes' }],
       [{ ...rep, images: [{ url: 'javascript:alert(1)' }] }],
       [{ ...rep, images: [{ url: 'http://x.test/a.jpg' }] }],

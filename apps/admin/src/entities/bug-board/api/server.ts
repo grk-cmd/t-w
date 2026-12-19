@@ -143,7 +143,10 @@ function toAnswer(w: unknown, post: string, vis: BugVis): BugAnswer {
       ...common,
       vis: named(VISIBILITY, o.visibility, what('visibility')),
       ...(kakao !== null ? { kakao } : {}),
-      ...(wireBool(o.askImages, what('askImages')) ? { askImages: true as const } : {}),
+      // 서버가 아직 askImages 를 보내지 않는다 — 칸이 없으면 «사진 요청 안 함»(images 와 같은 규칙)
+      ...((wireOmittable(o, 'askImages', (v) => wireBool(v, what('askImages'))) ?? false)
+        ? { askImages: true as const }
+        : {}),
     };
   }
   if (kind === 'AUTHOR_REPLY') {
