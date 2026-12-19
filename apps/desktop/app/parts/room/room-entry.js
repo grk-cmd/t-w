@@ -713,7 +713,7 @@ function _paintMaxPeople(){
   _paintMaxPeople();
 })();
 
-/* 방 만들기 창이 고른 값 { title, max, music, pw? } — startRoom 의 만들기 갈래가 한 번 쓰고 비운다(join.create · pw 는 들어간 뒤 meta). */
+/* 방 만들기 창이 고른 값 { title, max, music, pw? } — startRoom 의 만들기 갈래가 한 번 쓰고 비운다(join.create — pw 도 실어 만들 때 바로 잠근다). */
 let _pendingExtra = null;
 /* 만들기 표시 셋(채널 · 공개 · 고른 값)을 한 번에 비운다 — 다음 입장이 지난 만들기 값을 물려받지 않게 */
 function _clearPendingCreate(){ window._pendingRoomChannel = null; window._pendingRoomOpen = false; _pendingExtra = null; }

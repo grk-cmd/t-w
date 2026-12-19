@@ -280,7 +280,8 @@ overheadMod.setSeatMenu((...a)=>seatMenuMod._seatCtxMenu(...a));   // 이름표 
 TwRoomCreateUi.createRoomCreateUi({
   roomSettings: TwRoomSettings, bannedWords: TwBannedWords, rcStore: ()=>acctStateMod._rcStore(), roomPw: TwRoomPw, pwPins: TwPwPins,
   maxPeople: ()=>maxPeople(), isLicensed: ()=>roomEntryMod._myRoomLicensed(),   // 판정은 room-state.js isLicensed 한 곳
-  premiumBlocked, premiumKnown, listenEnabled: TwListenModel.ENABLED,
+  premiumBlocked, premiumKnown, onPremiumChanged: acctStateMod.onPremiumChanged,   // 창을 연 뒤 라이선스가 바뀌면 다시 그림
+  listenEnabled: TwListenModel.ENABLED,
   onCreate: (ch, settings)=>roomEntryMod.doCreateRoomInChannel(ch, settings),
 });
 ```
@@ -293,7 +294,7 @@ TwRoomCreateUi.createRoomCreateUi({
 - 금칙어는 원격 설정 `bannedWords`(API `/v2/config` 의 `room.bannedWords` — Firebase 로 넘어가는 경로는 없다) — API 가 이 칸을 아직 안 주면 앱은 거르지 못하고, 목록에는 realtime 서버가 로비 답을 만들 때 한 번 더 거른다(걸린 제목은 비워서 «○○ 님의 방»).
 - 비밀번호는 창을 열 때 · 닫을 때 칸을 비운다(넣은 숫자를 창 밖에 두지 않는다). ⚠️ `create.pw` 를 모르는 옛 방 서버는 create 를 통째로 거절한다 — 방 서버가 먼저 나가야 한다(배포 순서 realtime → api → 앱).
 
-검사: `checks/sim-room-settings.js`(4-2 · 5) · 만든 뒤 걸기는 `checks/sim-room-entry.js`.
+검사: `checks/sim-room-settings.js`(4-2 · 5) · 만들 때 잠금(`join.create.pw`) · `locked` 없음 알림(`E-ROOM-13`)은 `checks/sim-room-entry.js`.
 
 ## room-info-ui.js — 방 안 제목 줄 · [⚙ 방 설정](자동 저장)
 
@@ -309,7 +310,7 @@ TwRoomCreateUi.createRoomCreateUi({
 const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings, roomPw: TwRoomPw, pwPins: TwPwPins, bannedWords: TwBannedWords, rcStore: ()=>acctStateMod._rcStore(),
   isHost: ()=>TwRoomState.isHost(window._roomMetaCache, TwRoomRt.store.myCode()), isSecretRoom: ()=>TwRoomState.isSecretCode(…),   // 채팅 잠금과 같은 판정(room-state.js)
   roomCode: ()=>(Presence.active() ? Presence.roomCode() : null), meta: ()=>window._roomMetaCache,
-  isLicensed: ()=>TwRoomState.isLicensed(isPremium, isAdmin), premiumKnown, premiumBlocked,
+  isLicensed: ()=>TwRoomState.isLicensed(isPremium, isAdmin), premiumKnown, premiumBlocked, onPremiumChanged: acctStateMod.onPremiumChanged,   // 열린 칸의 흐림을 다시 그림
   saveInfo: (room, info)=>(Presence.serverProvider() ? Presence.serverProvider().setMeta(info) : Promise.resolve({ ok:false, code:'notInRoom' })),
   notifyError: (...a)=>TwErrorCodes.notify(...a) });
 // … createRoomEntry({ …, paintRoomInfo: ()=>roomInfoUi.paint() })
