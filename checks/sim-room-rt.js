@@ -387,6 +387,17 @@ async function judge(S){
       const bad = await settle(J.p.setMeta({ pw: 1234 }), J.e.clock);
       chk(bad.ok === false && bad.code === 'notReady' && w2.all('meta').length === n0 + 3, '  숫자(문자열 아님)는 안 싣는다 — 실을 칸이 없으면 notReady');
     }
+    {   /* 🙋 방장만 초대(invite-perm.js) — inviteAll 참 / 거짓만 싣는다 · 칸 없음 = false */
+      const n0 = w2.all('meta').length;
+      const ip = J.p.setMeta({ inviteAll: true }); await tick();
+      const im = w2.lastOf('meta');
+      chk(w2.all('meta').length === n0 + 1 && im.inviteAll === true && !('title' in im), '★ setMeta({ inviteAll: true }) → meta{ inviteAll } 만');
+      w2.msg({ t: 'meta', rid: im.rid, meta: Object.assign({}, META, { title: '제목', inviteAll: true }) });
+      const ir = await settle(ip, J.e.clock);
+      chk(ir && ir.ok === true, '  ↳ 바뀐 meta(inviteAll) 가 오면 ok');
+      const bad = await settle(J.p.setMeta({ inviteAll: 'yes' }), J.e.clock);
+      chk(bad.ok === false && bad.code === 'notReady' && w2.all('meta').length === n0 + 1, '  참 / 거짓이 아니면 안 싣는다');
+    }
     /* ★ 답 · 오류는 rid 로만 짝짓는다 — rid 없는 meta(방 전원에게 가는 사본)는 상태만 바꾸고 내 요청을 끝내지 않는다 · 낡은 rid 는 버린다 */
     {
       const w0 = console.warn; let warns = 0; J.e.warns = J.e.warns || 0;
@@ -470,6 +481,8 @@ async function judge(S){
     const R = loadCls(S.RT);
     chk(R.tabToWire('s1') === 'S1' && R.tabToWire('general') === null && R.tabFromWire('S2') === 's2' && R.tabFromWire('GENERAL') === null && R.historyTabOf('general') === 'GENERAL' && R.historyTabOf('s2') === 'S2',
       '탭 바꾸기 한 곳 — s1 ↔ S1 · #일반은 칸 없음 / 기록은 GENERAL');
+    chk(R.metaMatches({}, { inviteAll: false }) && R.metaMatches({ inviteAll: false }, { inviteAll: false }) && R.metaMatches({ inviteAll: true }, { inviteAll: true }) && !R.metaMatches({}, { inviteAll: true }) && !R.metaMatches({ inviteAll: true }, { inviteAll: false }),
+      '★ meta 에 inviteAll 칸이 없으면 false(방장만)와 같다 — 서버가 칸을 빼고 돌려줘도 끄기 요청이 시간 초과로 끝나지 않게');
     chk(R.MEMBER_FIELDS.indexOf('lic') < 0 && R.MEMBER_FIELDS.indexOf('userId') < 0, '  ↳ 멤버 칸에 lic · userId 없음');
   }catch(err){ chk(false, '7절 던짐 — ' + err.message); }
 }
@@ -480,6 +493,8 @@ await judge(SRC0);
 say('── 8. mutation test');
 const BREAKS = [
   ['RT', "        if(fields && (fields.pw === null || typeof fields.pw === 'string')) want.pw = fields.pw;", "        if(fields && typeof fields.pw === 'string') want.pw = fields.pw;", '★ 비밀번호 풀기(null)를 안 보냄'],
+  ['RT', "    if(k === 'inviteAll') return (meta.inviteAll === true) === want.inviteAll;", "", '★ inviteAll 칸 없음을 false 로 안 봄(끄기가 시간 초과)'],
+  ['RT', "        if(fields && typeof fields.inviteAll === 'boolean') want.inviteAll = fields.inviteAll;", "", '🙋 방장만 초대를 안 보냄'],
   ['RT', "    out[k] = (k === 'tab') ? tabToWire(o[k]) : o[k];", "    out[k] = o[k];", '탭을 앱 id 그대로 보냄(서버 badRequest)'],
   ['RT', "  if(typeof v.userCode === 'string') v.userId = v.userCode;", "", '친구 객체에 userId 없음(올라타기 · 벤치가 사람을 못 찾음)'],
   ['RT', "const MEMBER_FIELDS = Object.freeze(['state',", "const MEMBER_FIELDS = Object.freeze(['lic', 'state',", 'lic 를 실음(서버 badRequest)'],

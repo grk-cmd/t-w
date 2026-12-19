@@ -304,11 +304,14 @@ TwRoomCreateUi.createRoomCreateUi({
 
 🔒 비밀번호: 서버는 비밀번호를 내려보내지 않는다 — `meta.locked` 만 보고 «걸려 있음 [변경][해제]» / «없음 [걸기]». 라이선스가 없다고 확인되면 단추가 흐리고 안내 글 · 모르면 누를 때 «확인 중». 시크릿룸은 비밀번호 · 공개 줄이 없다.
 
+🙋 방장만 초대: 투게더룸 · 시크릿룸에만 «방장만 친구를 초대할 수 있어요» 체크 줄(`riInviteRow` · `fsRiInviteRow`)이 있다 — 켜져 있음 = `meta.inviteAll` 이 참이 아님(처음 값). 누르면 `{ inviteAll: !켬 }` 하나만 저장. 줄을 보일지 · 규칙 · 글은 `invite-perm.js`(`ruleOn` — 서버 기능 표 `inviteHostOnly` · 채널 2).
+
 **만드는 법** — app.js 에서 방 입장 모듈보다 먼저:
 
 ```js
 const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings, roomPw: TwRoomPw, pwPins: TwPwPins, bannedWords: TwBannedWords, rcStore: ()=>acctStateMod._rcStore(),
   isHost: ()=>TwRoomState.isHost(window._roomMetaCache, TwRoomRt.store.myCode()), isSecretRoom: ()=>TwRoomState.isSecretCode(…),   // 채팅 잠금과 같은 판정(room-state.js)
+  invitePerm: TwInvitePerm, serverFeatures: TwServerFeatures, channel: ()=>window._activeChannel,   // 🙋 방장만 초대 줄(켬 / 끔은 invite-perm.js ruleOn)
   roomCode: ()=>(Presence.active() ? Presence.roomCode() : null), meta: ()=>window._roomMetaCache,
   isLicensed: ()=>TwRoomState.isLicensed(isPremium, isAdmin), premiumKnown, premiumBlocked, onPremiumChanged: acctStateMod.onPremiumChanged,   // 열린 칸의 흐림을 다시 그림
   saveInfo: (room, info)=>(Presence.serverProvider() ? Presence.serverProvider().setMeta(info) : Promise.resolve({ ok:false, code:'notInRoom' })),
@@ -519,6 +522,13 @@ roomEntryMod.onRoomChanged(()=>listenUi.sync());
 - **책임**: `FLY_*` 상수 · `_flyRng`(시드 난수 — 같은 시드면 같은 궤적) · `flySeed` · `canFly`(막는 까닭 일곱 — 올라탄 좌석은 `allowTower` 면 허용) · `startFlight`(`seat.fly` 를 채우고 `_flyActive` 를 올림) · `_flyActive`(지금 날고 있는 좌석 수 — 프레임 상한이 비행 동안만 비켜 간다).
 - **만드는 법**: `TwFlyingChair.createFlyingChair({ seats, toast })`. **내보내는 것**: 상수 · `flySeed` · `canFly` · `startFlight`(app.js 가 같은 이름 const 로) · `_flyActive()` · `setFlyActive(v)`.
 - **함정**: `Math.random()` 은 `flySeed` 한 곳뿐이다(검사가 센다). 비행을 매 프레임 움직이는 쪽은 `tricks.js` · 프레임 루프. 검사: `checks/sim-flying-chair.js`.
+## invite-perm.js — 🙋 방 초대 권한(투게더룸 · 시크릿룸은 방장만)
+- **책임**: 규칙 한 곳(순수 함수 · DOM · 서버 통신 없음). 투게더룸(채널 2 · 시크릿룸 포함)은 처음엔 방장만 친구를 초대한다 — 방 meta `inviteAll` 이 `true` 면 누구나(칸이 없거나 false = 방장만). 워킹룸은 규칙 밖(늘 누구나). 화면 글 두 줄 `TEXT.hostOnly`(방 설정 칸) · `TEXT.blocked`(막힌 버튼 아래 · 서버 거절 안내).
+- **만드는 법**: classic script(`window.TwInvitePerm`) — `room-invite-ui.js` · `room-info-ui.js` · app.js 보다 먼저. 만들 것 없이 그대로 쓴다.
+- **내놓는 것**: `canInvite({ features, channel, meta, isHost })` → `'yes' | 'no' | 'unknown'` · `ruleOn(features, channel)` · `hostOnly(meta)` · `applies(channel)` · `FIELD` · `FEATURE` · `TEXT`.
+- **부르는 곳**: `room-invite-ui.js`(버튼 흐림 · 한 줄 — deps `serverFeatures` · `roomInvite`) · `room-info-ui.js`(체크 줄 — deps `serverFeatures` · `channel`). 서버 스위치는 이 파일이 기능 표 `inviteHostOnly`(shared/server-features.js)에 직접 묻는다 — 부르는 쪽이 켬 / 끔을 조합하지 않는다. 서버가 받기 전에는 꺼 두고, 그동안은 지금처럼 누구나.
+- **함정**: 막는 판정은 realtime 방 서버가 한다(방장 아닌 사람의 `roomInvite` → `ROOM_INVITE_HOST_ONLY`). 이 판정은 화면만 그린다. meta 를 아직 못 받았으면 `unknown` — 잠그지 않는다(방장인지도 모른다 · 짐작으로 잠그지 않는다). 검사 `checks/sim-invite-perm.js` · `sim-room-invite-ui.js` 7절 · `sim-room-info-ui.js` 3-3절 · `sim-room-rt.js`(inviteAll 싣기 · 칸 없음 = false).
+
 ## invite-notice.js — 🙋 마지막으로 받은 방 초대 한 줄
 - **책임**: 받은 방 초대 중 가장 최근 것 하나를 이 PC 에 계정마다 남긴다(`tw.roomInviteLast` — 쌓지 않고 덮는다). 🔔 일정 알림 창 맨 아래 줄과 알림콩(뱃지)이 이것을 본다.
 - **deps**: `storage`(localStorage) · `getMyUserId` · `now`. 일정 알림을 모른다 — 줄이 바뀐 것은 듣는 쪽이 `subscribe` 로 받는다(순환 없음 · `sim-dep-cycles`).

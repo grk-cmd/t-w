@@ -2,7 +2,7 @@
  * 방 안 정보 칸 — 제목 줄 · [⚙ 방 설정](방장만 · 제목 · 공개 · 🔒 비밀번호 · 자동 저장) 검사 — 모듈을 그대로 불러 돌린다(가짜 DOM).
  * 1. room-settings.js 의 보일 제목(displayTitle) · 공개 안내  2. room-info-ui.js 그리기(방 밖 · 방장 / 손님 · 금칙어 · 글로만 · 방 창과 F1 탭 두 곳)
  * 3. 자동 저장(제목 Enter · 벗어남 · Esc 되돌림 · 금칙어 · 공개 · 시크릿룸 · 실패 되돌림 · 차례 · 그새 방장이 바뀜)
- * 3-2. 🔒 비밀번호(걸기 · 변경 · 해제 확인 · 라이선스 없음 · 모름 · 거절)  4. room-state 판정 · 로비 카드  5. mutation test
+ * 3-2. 🔒 비밀번호(걸기 · 변경 · 해제 확인 · 라이선스 없음 · 모름 · 거절)  3-3. 🙋 방장만 초대(투게더룸만 · 처음 값 · 켜고 끄기 · 실패 되돌림)  4. room-state 판정 · 로비 카드  5. mutation test
  * (배선 글자 절은 #1221 3단계에서 걷었다 · 싣는 순서 · 만드는 줄은 smoke.js · 이름 실종은 sim-global-names 가 본다)
  * 설계: docs/ROOM_LOBBY.md 5.1 · 5.2
  */
@@ -13,10 +13,11 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
 const BW_SRC = need('banned-words.js'), RS_SRC = need('room-settings.js'), UI_SRC = need('room-info-ui.js');
-const M_SRC = need('room-lobby-model.js'), PW_SRC = need('room-pw.js'), PINS_SRC = need('pw-pins.js');
+const M_SRC = need('room-lobby-model.js'), PW_SRC = need('room-pw.js'), PINS_SRC = need('pw-pins.js'), IP_SRC = need('invite-perm.js');
 const classic = (src, name, extra) => { const w = Object.assign({}, extra || {}); new Function('window', src)(w); return w[name]; };
 const BW = classic(BW_SRC, 'TwBannedWords');
 const RS = classic(RS_SRC, 'TwRoomSettings');
+const IP = classic(IP_SRC, 'TwInvitePerm');
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 function takeFn(src, head){
@@ -57,7 +58,7 @@ const PINS = classic(PINS_SRC, 'TwPwPins', { TwRoomPw: PW });
 function mkUi(o, src){
   const { doc, el, pins } = mkDom();
   global.document = doc;
-  const st = Object.assign({ me: 'u1', code: 'COZY-AB12', meta: { host: 'u1', title: '마감방', hostName: '도토리', open: true }, banned: [], lic: true, known: true,
+  const st = Object.assign({ me: 'u1', code: 'COZY-AB12', meta: { host: 'u1', title: '마감방', hostName: '도토리', open: true }, banned: [], lic: true, known: true, channel: 2, feature: true,
     save: async () => ({ ok: true }) }, o || {});
   const log = { saves: [], errors: [], asked: 0 };
   const premFns = [];
@@ -65,13 +66,14 @@ function mkUi(o, src){
   const ui = UI.createRoomInfoUi({
     roomSettings: RS, bannedWords: BW, roomPw: PW, pwPins: PINS, rcStore: () => ({ bannedWords: () => st.banned }),
     isHost: () => !!(st.meta && st.me && st.meta.host === st.me), isSecretRoom: () => /^SCRT-/.test(st.code || ''), roomCode: () => st.code, meta: () => st.meta,
+    invitePerm: IP, serverFeatures: { on: (n) => { if(n !== 'inviteHostOnly') throw new Error('모르는 기능 ' + n); return st.feature; } }, channel: () => st.channel,   // 서버 기능 표(가짜 — 켬 / 끔) · 채널
     isLicensed: () => st.lic, premiumKnown: () => st.known, premiumBlocked: () => { log.asked++; return 'unknown'; },
     onPremiumChanged: (fn) => { premFns.push(fn); },
     saveInfo: async (room, info) => { log.saves.push([room, info]); return st.save(room, info); },
     notifyError: (c) => log.errors.push(c),
   });
   /* 서버가 바뀐 meta 를 돌려준 것처럼 — 저장이 성공하면 meta 를 고쳐 paint(room-entry 가 meta 때 부르는 것과 같다) */
-  const echo = (info) => { st.meta = Object.assign({}, st.meta, info.title !== undefined ? { title: info.title } : {}, info.open !== undefined ? { open: info.open } : {},
+  const echo = (info) => { st.meta = Object.assign({}, st.meta, info.title !== undefined ? { title: info.title } : {}, info.open !== undefined ? { open: info.open } : {}, info.inviteAll !== undefined ? { inviteAll: info.inviteAll } : {},
     'pw' in info ? { locked: info.pw !== null } : {}); if('pw' in info && info.pw === null) delete st.meta.locked; ui.paint(); };
   const typePw = (v, p) => { const list = pins[p || 'ri']; [...v].forEach((d, i) => { list[i].value = d; list[i].fire('input'); }); };
   const premChanged = () => premFns.forEach((f) => f());   // account-state.js _setPremium 이 돌리는 알림
@@ -238,6 +240,30 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
   chk(t.el('riPwEntry').hidden && t.pins.ri.every((p) => p.value === ''), '  칸을 닫으면 치다 만 숫자도 비운다');
   delete global.document;
 
+  say('── 3-3. 🙋 방장만 초대');
+  t = mkUi(); t.ui.paint(); t.el('riEdit').onclick();
+  chk(!t.el('riInviteRow').hidden && t.el('riInviteLbl').textContent === IP.TEXT.hostOnly && t.el('fsRiInviteLbl').textContent === IP.TEXT.hostOnly, '투게더룸 — [방 설정]에 «방장만 친구를 초대할 수 있어요» 줄(두 곳 · 글은 invite-perm.js)');
+  chk(t.el('riInviteHost').checked === true, '★ 처음 값은 켬(meta 에 칸이 없으면 방장만)');
+  t.el('riInviteHost').checked = false; t.el('riInviteHost').onchange(); await settle();
+  chk(t.log.saves.length === 1 && JSON.stringify(t.log.saves[0][1]) === '{"inviteAll":true}' && t.el('riSaved').classList.contains('show'), '★ 끄면 누르는 즉시 inviteAll:true 하나만 저장 · «✓ 저장됐어요»');
+  t.echo(t.log.saves[0][1]);
+  chk(t.el('riInviteHost').checked === false, '  서버가 돌려준 meta(inviteAll:true)대로 꺼진 채');
+  t.el('riInviteHost').checked = true; t.el('riInviteHost').onchange(); await settle();
+  chk(t.log.saves.length === 2 && t.log.saves[1][1].inviteAll === false, '  다시 켜면 inviteAll:false');
+  t = mkUi({ code: 'SCRT-AB12' }); t.ui.paint(); t.el('riEdit').onclick();
+  chk(!t.el('riInviteRow').hidden && t.el('riOpenRow').hidden, '★ 시크릿룸에도 보인다(공개 줄은 없음)');
+  t = mkUi({ channel: 1 }); t.ui.paint(); t.el('riEdit').onclick(); t.el('riInviteHost').onchange(); await settle();
+  chk(t.el('riInviteRow').hidden && t.log.saves.length === 0, '★ 워킹룸 — 줄이 없고 보내지 않는다(누구나 초대 그대로)');
+  t = mkUi({ feature: false }); t.ui.paint(); t.el('riEdit').onclick(); t.el('riInviteHost').onchange(); await settle();
+  chk(t.el('riInviteRow').hidden && t.log.saves.length === 0, '★ 서버가 아직 안 받음(기능 표 꺼짐) — 줄이 없고 보내지 않는다');
+  t = mkUi({ save: async () => ({ ok: false }) }); t.ui.paint(); t.el('riEdit').onclick();
+  t.el('riInviteHost').checked = false; t.el('riInviteHost').onchange(); await settle();
+  chk(t.el('riInviteHost').checked === true && t.log.errors.join() === 'E-ROOM-04', '  실패 — 서버 값(켬)으로 되돌리고 E-ROOM-04');
+  t = mkUi({ save: async () => ({ ok: false, code: 'forbidden' }) }); t.ui.paint(); t.el('riEdit').onclick();
+  t.el('riInviteHost').checked = false; t.el('riInviteHost').onchange(); await settle();
+  chk(t.el('riInviteHost').checked === true && t.el('riTitleErr').textContent === '지금 방장만 바꿀 수 있어요' && !t.log.errors.length, '  그새 방장이 바뀜(forbidden) — 되돌리고 칸 아래 글');
+  delete global.document;
+
   say('── 4. 방장 · 시크릿룸 판정 · 로비 카드 제목');
   {
     const RSt = classic(need('room-state.js'), 'TwRoomState');
@@ -275,6 +301,11 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
       ["  if(isLicensed()) return true;", "  return true;", async (src) => { const u = mkUi({ lic: false, known: false }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riPwSet').onclick(); return !u.el('riPwEntry').hidden; }, '모를 때도 칸이 열림'],
       ["  closePwEntry(v);\n  afterSave", "  afterSave", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riPwSet').onclick(); u.typePw('1234'); await settle(); return u.pins.ri.some((p) => p.value !== ''); }, '★ 보낸 뒤 숫자가 칸에 남음'],
       ["  if(document.activeElement !== v.el('TitleIn')) v.el('TitleIn').value", "  v.el('TitleIn').value", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riTitleIn').focus(); u.el('riTitleIn').value = '치는 중'; u.ui.paint(); return u.el('riTitleIn').value !== '치는 중'; }, '치는 중인 제목을 덮음'],
+      ["  if(!inviteRuleOn()) return;\n  const res = await send({ inviteAll", "  const res = await send({ inviteAll", async (src) => { const u = mkUi({ channel: 1 }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riInviteHost').onchange(); await settle(); return u.log.saves.length > 0; }, '★ 워킹룸에서도 초대 권한을 씀'],
+      ["const inviteRuleOn = () => invitePerm.ruleOn(serverFeatures, channel());", "const inviteRuleOn = () => invitePerm.applies(channel());", async (src) => { const u = mkUi({ feature: false }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riInviteHost').onchange(); await settle(); return !u.el('riInviteRow').hidden || u.log.saves.length > 0; }, '★ 서버 기능 표를 안 봄(서버가 안 받는데 줄 · 저장)'],
+      ["  v.el('InviteRow').hidden = !inviteRuleOn();", "  v.el('InviteRow').hidden = false;", async (src) => { const u = mkUi({ feature: false }, src); u.ui.paint(); u.el('riEdit').onclick(); return !u.el('riInviteRow').hidden; }, '★ 서버가 안 받는데 줄이 보임'],
+      ["  v.el('InviteHost').checked = invitePerm.hostOnly(m);", "  v.el('InviteHost').checked = m.inviteAll === true;", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); return u.el('riInviteHost').checked !== true; }, '★ 처음 값이 꺼짐으로 보임'],
+      ["send({ inviteAll: !v.el('InviteHost').checked })", "send({ inviteAll: v.el('InviteHost').checked })", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riInviteHost').checked = false; u.el('riInviteHost').onchange(); await settle(); return !(u.log.saves[0] && u.log.saves[0][1].inviteAll === true); }, '★ 뜻이 거꾸로 저장됨'],
       ["    if(!v.el('Panel').hidden) fillForm(v, m);   // 다른 곳(다른 칸 · 서버)에서 바뀐 값", "", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.st.meta = Object.assign({}, u.st.meta, { open: false }); u.ui.paint(); return u.el('riOpen').checked === true; }, '★ 다른 곳에서 바뀐 값이 안 보임(두 곳이 어긋남)'],
     ];
     const missed = [];

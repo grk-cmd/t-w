@@ -8,6 +8,8 @@
      본문의 typeof 가드(typeof startRoom · typeof _friendInRoom · typeof toast)는 예전처럼 늘 통과한다.
      Presence 는 app.js 에서 이 모듈을 만드는 줄보다 앞에 선언되고 다시 대입되지 않는 const 라 값으로 받는다.
    ★ 밖에서 부르는 이름은 없다 — 버튼(#inviteFriendBtn · #fsInviteFriendBtn) 연결과 초대 수신 구독을 전부 만들 때 건다.
+   🙋 방장만 초대(투게더룸 · 시크릿룸): 초대할 수 없으면(canInvite 'no') 두 버튼을 흐리게 하고 아래 한 줄(#inviteHostOnly · #fsInviteHostOnly)을 보인다.
+     들어감 · 나감 · meta 가 바뀔 때(onRoomChanged) 다시 그린다 · 그새 막혔으면 열린 친구 고르기 창을 닫는다. 규칙 · 글은 invite-perm.js, 막는 판정은 서버.
      반환값(showPopup · busy)은 검사용이다.
    ★ createRoomInviteUi 는 app.js 의 원래 자리(INIT 뒤)에서 부른다. 만들 때 바로 도는 것(친구 고르기 창 버튼 · 끌기 · resize 연결,
      firebaseAPI 가 있으면 초대 수신 구독 · 없으면 firebase-ready 를 기다림)이 예전과 같은 순서 · 같은 때에 돈다.
@@ -33,6 +35,11 @@ const _friendsNotice = deps.friendsNotice;     // 읽는 함수 — 친구 목�
 const _friendsRetry = deps.friendsRetry;       // 친구 목록을 못 불러왔으면 다시 건다(초대 목록을 열 때)
 const _friendsOpen = deps.friendsOpen;         // (key, onUpdate) — 목록을 열었다(이름 · 사진 다시 받기 · 바뀌면 onUpdate)
 const _friendsClose = deps.friendsClose;       // (key) — 목록을 닫았다
+const invitePerm = deps.invitePerm;            // 🙋 방장만 초대 글(invite-perm.js)
+const serverFeatures = deps.serverFeatures;    // 서버 기능 표 — 서버가 받기 전엔 늘 누구나(invite-perm.js ruleOn)
+const roomInvite = deps.roomInvite;            // () => { channel, meta, isHost } — 지금 방(window._activeChannel · _roomMetaCache · 방장 판정)
+const canInvite = () => invitePerm.canInvite(Object.assign({ features: serverFeatures }, roomInvite()));   // 'yes' | 'no' | 'unknown'
+const onRoomChanged = deps.onRoomChanged;      // 들어감 · 나감 · meta 가 바뀜(room-entry.js)
 (function bindRoomInvite(){
   const pickOv   = document.getElementById('roomInvitePickOverlay');
   const pickList = document.getElementById('roomInvitePickList');
@@ -229,6 +236,18 @@ const _friendsClose = deps.friendsClose;       // (key) — 목록을 닫았다
   const b2 = document.getElementById('fsInviteFriendBtn');
   if(b1) b1.addEventListener('click', openPick);
   if(b2) b2.addEventListener('click', openPick);
+  /* 🙋 방장만 초대 — 버튼 흐림 · 아래 한 줄. «모름»('unknown')은 잠그지 않는다(서버가 판정). */
+  const hostOnlyPairs = [[b1, document.getElementById('inviteHostOnly')], [b2, document.getElementById('fsInviteHostOnly')]];
+  function paintInvitePerm(){
+    const blocked = canInvite() === 'no';
+    for(const [btn, hint] of hostOnlyPairs){
+      if(btn) btn.disabled = blocked;
+      if(hint){ hint.hidden = !blocked; hint.textContent = blocked ? invitePerm.TEXT.blocked : ''; }
+    }
+    if(blocked && _pick) closePick();
+  }
+  onRoomChanged(paintInvitePerm);
+  paintInvitePerm();
   if(pickClose) pickClose.addEventListener('click', closePick);
   pickOv.addEventListener('mousedown', e=>{ if(e.target===pickOv) closePick(); });
 })();
@@ -244,6 +263,7 @@ const ROOM_INVITE_POPUP_MS = 10 * 60 * 1000;
 /* 보내기 거절 까닭(서버 code) → 안내 문구. 그 밖의 실패는 E-ROOM-09 */
 const INVITE_REFUSED = Object.freeze({
   ROOM_INVITE_NOT_FRIEND: '친구에게만 초대를 보낼 수 있어요',
+  ROOM_INVITE_HOST_ONLY: invitePerm.TEXT.blocked,   // 방장만 초대인 방에서 방장이 아니다(화면이 meta 를 받기 전에 눌렀을 때)
   notReady: '서버에 연결된 뒤 보낼 수 있어요',
 });
 let _popupKill = null;      // 떠 있는 초대 팝업을 콜백 없이 치우는 함수
