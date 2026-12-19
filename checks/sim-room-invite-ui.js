@@ -55,7 +55,7 @@ function mkEnv(opt, mod){
   const env = {
     errs: [], resets: 0, toasts: [], sent: [], cleared: [], left: [], started: [], flashes: [], subs: [], now: 1e12, timers: [], docL: {}, winL: {}, notes: [], outs: [],
     friends: opt.friends === undefined ? {} : opt.friends, notice: opt.notice === undefined ? null : opt.notice, room: opt.room === undefined ? 'ROOM1' : opt.room, active: opt.active !== false,
-    sendFail: false, sendCode: 'x', sendHold: false, can: 'yes', roomFns: [], release: null, opens: [], closes: [], onUpdate: null, winW: 320, winH: 200, winX: 100, winY: 100,
+    sendFail: false, sendCode: 'x', sendHold: false, can: 'yes', feature: true, roomFns: [], release: null, opens: [], closes: [], onUpdate: null, winW: 320, winH: 200, winX: 100, winY: 100,
   };
   const els = {};
   const ids = ['roomInvitePickOverlay', 'roomInvitePickList', 'roomInvitePickClose', 'roomInvitePickHead', 'roomInvitePickWin', 'inviteFriendBtn', 'fsInviteFriendBtn', 'inviteHostOnly', 'fsInviteHostOnly'];
@@ -109,7 +109,9 @@ function mkEnv(opt, mod){
     friendsClose: (key) => { env.closes.push(key); env.onUpdate = null; },
     presence: { active: () => env.active, roomCode: () => env.room },
     inviteNotice: { note: (id, inv) => { env.notes.push(id + ':' + (inv && inv.roomCode)); return true; } },
-    invitePerm: ctx.TwInvitePerm, canInvite: () => env.can, onRoomChanged: (fn) => { env.roomFns.push(fn); },
+    invitePerm: ctx.TwInvitePerm, onRoomChanged: (fn) => { env.roomFns.push(fn); },
+    serverFeatures: { on: (n) => { if(n !== 'inviteHostOnly') throw new Error('모르는 기능 ' + n); return env.feature; } },
+    roomInvite: () => ({ yes: { channel: 2, meta: { host: 'ME' }, isHost: true }, no: { channel: 2, meta: { host: 'H' }, isHost: false }, unknown: { channel: 2, meta: null, isHost: false }, work: { channel: 1, meta: { host: 'H' }, isHost: false } })[env.can],   // 지금 방 모양 — 판정은 진짜 invite-perm.js
   });
     if(!opt.noStart) env.api.startReceive(env.sess());   // 계정 확인 뒤 app-boot 가 한 번 부르는 시작(만들 때는 구독이 없다)
     return env.api; };
@@ -450,6 +452,10 @@ await sec('── 7. 🙋 방장만 초대', async () => {
   chk(both(b, true) && hint(b, true), '★ 막힌 방 — 방 창 · F1 두 버튼 흐림 · 아래에 «' + TEXT.blocked + '»');
   const c = mkEnv(); c.can = 'unknown'; c.mk();
   chk(both(c, false) && hint(c, false), '★ 모름(meta 를 아직 못 받음) — 잠그지 않는다(서버가 판정)');
+  const w = mkEnv(); w.can = 'work'; w.mk();
+  chk(both(w, false) && hint(w, false), '★ 워킹룸 — 방장이 아니어도 그대로');
+  const f = mkEnv(); f.can = 'no'; f.feature = false; f.mk();
+  chk(both(f, false) && hint(f, false), '★ 서버가 아직 안 받음(기능 표 꺼짐) — 막힌 방 모양이어도 지금처럼 누구나');
   a.open();
   chk(a.els.roomInvitePickOverlay.style.display === 'flex', '  (친구 고르기 창을 연 채로)');
   a.can = 'no'; a.roomFns.forEach(f => f());
@@ -462,6 +468,7 @@ await sec('── 7. 🙋 방장만 초대', async () => {
   const BREAKS = [
     ["const blocked = canInvite() === 'no';", "const blocked = canInvite() !== 'yes';", async (m) => { const e = mkEnv(null, m); e.can = 'unknown'; e.mk(); return both(e, false); }, '모름에 잠금'],
     ["  onRoomChanged(paintInvitePerm);\n", "", async (m) => { const e = mkEnv(null, m); e.mk(); e.can = 'no'; e.roomFns.forEach(f => f()); return both(e, true); }, '방이 바뀌어도 안 다시 그림'],
+    ["Object.assign({ features: serverFeatures }, roomInvite())", "Object.assign({ features: { on: () => true } }, roomInvite())", async (m) => { const e = mkEnv(null, m); e.can = 'no'; e.feature = false; e.mk(); return both(e, false); }, '★ 서버 기능 표를 안 봄'],
     ["    if(blocked && _pick) closePick();\n", "", async (m) => { const e = mkEnv(null, m); e.mk(); e.open(); e.can = 'no'; e.roomFns.forEach(f => f()); return e.els.roomInvitePickOverlay.style.display === 'none'; }, '막혀도 창이 열린 채'],
     ["  ROOM_INVITE_HOST_ONLY: invitePerm.TEXT.blocked,", "", async (m) => { const e = mkEnv({ friends: { f1: { name: '도토리', online: true } } }, m); e.mk(); e.open(); e.sendFail = true; e.sendCode = 'ROOM_INVITE_HOST_ONLY'; e.btnOf(0).onclick(); await flush(); await flush(); return e.toasts.includes(TEXT.blocked) && !e.errs.length; }, '서버 거절이 오류 번호로'],
   ];

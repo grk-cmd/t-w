@@ -66,7 +66,7 @@ function mkUi(o, src){
   const ui = UI.createRoomInfoUi({
     roomSettings: RS, bannedWords: BW, roomPw: PW, pwPins: PINS, rcStore: () => ({ bannedWords: () => st.banned }),
     isHost: () => !!(st.meta && st.me && st.meta.host === st.me), isSecretRoom: () => /^SCRT-/.test(st.code || ''), roomCode: () => st.code, meta: () => st.meta,
-    invitePerm: IP, inviteRuleOn: () => st.feature && IP.applies(st.channel),   // app.js 와 같은 모양(서버 기능 표 · 채널)
+    invitePerm: IP, serverFeatures: { on: (n) => { if(n !== 'inviteHostOnly') throw new Error('모르는 기능 ' + n); return st.feature; } }, channel: () => st.channel,   // 서버 기능 표(가짜 — 켬 / 끔) · 채널
     isLicensed: () => st.lic, premiumKnown: () => st.known, premiumBlocked: () => { log.asked++; return 'unknown'; },
     onPremiumChanged: (fn) => { premFns.push(fn); },
     saveInfo: async (room, info) => { log.saves.push([room, info]); return st.save(room, info); },
@@ -302,6 +302,7 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
       ["  closePwEntry(v);\n  afterSave", "  afterSave", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riPwSet').onclick(); u.typePw('1234'); await settle(); return u.pins.ri.some((p) => p.value !== ''); }, '★ 보낸 뒤 숫자가 칸에 남음'],
       ["  if(document.activeElement !== v.el('TitleIn')) v.el('TitleIn').value", "  v.el('TitleIn').value", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riTitleIn').focus(); u.el('riTitleIn').value = '치는 중'; u.ui.paint(); return u.el('riTitleIn').value !== '치는 중'; }, '치는 중인 제목을 덮음'],
       ["  if(!inviteRuleOn()) return;\n  const res = await send({ inviteAll", "  const res = await send({ inviteAll", async (src) => { const u = mkUi({ channel: 1 }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riInviteHost').onchange(); await settle(); return u.log.saves.length > 0; }, '★ 워킹룸에서도 초대 권한을 씀'],
+      ["const inviteRuleOn = () => invitePerm.ruleOn(serverFeatures, channel());", "const inviteRuleOn = () => invitePerm.applies(channel());", async (src) => { const u = mkUi({ feature: false }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riInviteHost').onchange(); await settle(); return !u.el('riInviteRow').hidden || u.log.saves.length > 0; }, '★ 서버 기능 표를 안 봄(서버가 안 받는데 줄 · 저장)'],
       ["  v.el('InviteRow').hidden = !inviteRuleOn();", "  v.el('InviteRow').hidden = false;", async (src) => { const u = mkUi({ feature: false }, src); u.ui.paint(); u.el('riEdit').onclick(); return !u.el('riInviteRow').hidden; }, '★ 서버가 안 받는데 줄이 보임'],
       ["  v.el('InviteHost').checked = invitePerm.hostOnly(m);", "  v.el('InviteHost').checked = m.inviteAll === true;", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); return u.el('riInviteHost').checked !== true; }, '★ 처음 값이 꺼짐으로 보임'],
       ["send({ inviteAll: !v.el('InviteHost').checked })", "send({ inviteAll: v.el('InviteHost').checked })", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riInviteHost').checked = false; u.el('riInviteHost').onchange(); await settle(); return !(u.log.saves[0] && u.log.saves[0][1].inviteAll === true); }, '★ 뜻이 거꾸로 저장됨'],

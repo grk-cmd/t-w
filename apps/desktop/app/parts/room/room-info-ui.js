@@ -4,7 +4,7 @@
    제목은 meta.title — 비었거나 금칙어에 걸리면 «방장 닉네임 님의 방» 기본값으로 그린다(규칙은 room-settings.js displayTitle 한 곳).
    방장이 바뀌면(승계) 새 방장에게 버튼이 보이고 옛 방장의 열린 칸은 닫힌다 — 들어감 · 나감 · meta 가 바뀔 때 room-entry 가 paint() 를 부른다.
    저장은 [저장] 단추 없이 바로 — 제목은 Enter · 칸을 벗어날 때(Esc 는 되돌림) · 공개 · 방장만 초대는 누르면 · 비밀번호는 넷째 숫자를 치면 · 해제는 확인창에서.
-   🙋 방장만 초대: 투게더룸 · 시크릿룸에만 줄이 보인다(규칙 · 글은 invite-perm.js · 서버가 받기 전엔 inviteRuleOn 이 false 라 줄째 없다).
+   🙋 방장만 초대: 투게더룸 · 시크릿룸에만 줄이 보인다(규칙 · 글 · 서버 스위치는 invite-perm.js ruleOn · 서버가 받기 전엔 줄째 없다).
      저장되면 «✓ 저장됐어요»(CSS 로 잠깐 보였다 사라짐) · 실패하면 칸을 서버 값으로 되돌린다(까닭 있는 거절은 칸 아래 글 · 그 밖은 E-ROOM-04).
    🔒 비밀번호(#962): 서버는 비밀번호를 내려보내지 않는다 — meta.locked 만 보고 «걸려 있음 / 없음» 을 그린다. 시크릿룸은 줄째 없다.
      거는 판정(지금 방장 · 라이선스)은 서버가 한다(forbidden) — 화면은 라이선스가 없다고 확인된 사람에게 단추를 흐리게 · 모르면 누를 때 «확인 중».
@@ -24,7 +24,8 @@ const VIEWS = Object.freeze(['ri', 'fsRi']);   // 칸 id 머리 — 방 창 · F
  *   isHost: () => boolean,
  *   isSecretRoom: () => boolean,
  *   invitePerm: typeof window.TwInvitePerm,
- *   inviteRuleOn: () => boolean,
+ *   serverFeatures: typeof window.TwServerFeatures,
+ *   channel: () => unknown,
  *   isLicensed: () => boolean,
  *   premiumKnown: () => boolean,
  *   premiumBlocked: () => unknown,
@@ -44,7 +45,9 @@ const rcStore = deps.rcStore;
 const isHost = deps.isHost;               // 방장 · 시크릿룸 판정은 채팅 잠금과 같은 한 곳(room-state.js TwRoomState)
 const isSecretRoom = deps.isSecretRoom;
 const invitePerm = deps.invitePerm;       // 🙋 방장만 초대 규칙 · 글(invite-perm.js)
-const inviteRuleOn = deps.inviteRuleOn;   // 이 방이 그 규칙을 쓰나(투게더룸 · 시크릿룸 · 서버가 받음)
+const serverFeatures = deps.serverFeatures;   // 서버 기능 표 — 서버가 받기 전엔 줄째 없다(invite-perm.js ruleOn)
+const channel = deps.channel;             // window._activeChannel — 2 투게더룸(시크릿룸 포함)
+const inviteRuleOn = () => invitePerm.ruleOn(serverFeatures, channel());
 const isLicensed = deps.isLicensed;       // 라이선스(프리미엄 · 관리자) — 방 입장 모듈 _myRoomLicensed 와 같은 판정
 const premiumKnown = deps.premiumKnown;   // 서버가 프리미엄을 확인해 줬나(아니면 «아님» 이 아니라 «모름»)
 const premiumBlocked = deps.premiumBlocked;   // 모를 때 누르면 «라이선스 확인 중» 안내(account-state.js)

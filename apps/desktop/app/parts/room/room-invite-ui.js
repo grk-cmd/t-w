@@ -36,7 +36,9 @@ const _friendsRetry = deps.friendsRetry;       // 친구 목록을 못 불러왔
 const _friendsOpen = deps.friendsOpen;         // (key, onUpdate) — 목록을 열었다(이름 · 사진 다시 받기 · 바뀌면 onUpdate)
 const _friendsClose = deps.friendsClose;       // (key) — 목록을 닫았다
 const invitePerm = deps.invitePerm;            // 🙋 방장만 초대 글(invite-perm.js)
-const canInvite = deps.canInvite;              // () => 'yes' | 'no' | 'unknown' — 지금 방에서 내가 초대할 수 있나(invite-perm.js canInvite)
+const serverFeatures = deps.serverFeatures;    // 서버 기능 표 — 서버가 받기 전엔 늘 누구나(invite-perm.js ruleOn)
+const roomInvite = deps.roomInvite;            // () => { channel, meta, isHost } — 지금 방(window._activeChannel · _roomMetaCache · 방장 판정)
+const canInvite = () => invitePerm.canInvite(Object.assign({ features: serverFeatures }, roomInvite()));   // 'yes' | 'no' | 'unknown'
 const onRoomChanged = deps.onRoomChanged;      // 들어감 · 나감 · meta 가 바뀜(room-entry.js)
 (function bindRoomInvite(){
   const pickOv   = document.getElementById('roomInvitePickOverlay');
