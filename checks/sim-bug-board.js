@@ -60,8 +60,8 @@ say('§3 연결');
   chk(iB > 0 && iA > iB && iU > iA && iApp > iU && iAc > 0 && iAc < iA && iRid > 0 && iRid < iA && iNr > 0 && iNr < iU,
     'html — api-client · request-id → bug-board.js → bug-api.js → bug-board-ui.js(net-ready 뒤) → app.js');
   chk(!/bugBoard\s*:|createBugBoard|support\/bug-board\.js/.test(FB) && !/firebaseAPI\.bugBoard/.test(APP + UI), 'Firebase 경로 걷음 — firebase-init 에 bugBoard 연결 없음 · 부르는 곳 0');
-  chk(/const bugBoardUi = TwBugBoardUi\.createBugBoardUi\(\{/.test(APP) && /bugApi: TwBugApi\.createBugApi\(\{ authed: TwApi\.authed, errs: TwApiErrors, pending: \(\)=>TwRequestId\.createPending\(\) \}\)/.test(APP),
-    'app.js 가 게시판을 만든다 — provider 는 로그인 통로 · 공통 표 · 요청 번호 기억');
+  chk(/const bugBoardUi = TwBugBoardUi\.createBugBoardUi\(\{/.test(APP) && /bugApi: TwBugApi\.createBugApi\(\{ authed: TwApi\.authed, errs: TwApiErrors, pending: \(\)=>TwRequestId\.createPending\(\), imageBytes: TwImageBytes, ownImage: ownImageMod, lib: TwBugBoard \}\)/.test(APP),
+    'app.js 가 게시판을 만든다 — provider 는 로그인 통로 · 공통 표 · 요청 번호 기억 · 📎 사진 판정 · 내 폴더 올리기');
   chk(/bugBadge: \(code, me, session\)=>\{ session\.onReset\(\(\)=>bugBoardUi\.reset\(\)\); return bugBoardUi\.start\(\); \}/.test(APP) && /\['mhInit', PHASE\.LATER\],[^\n]*\n\s*\['bugBadge', PHASE\.LATER\],/.test(BOOT), '시작은 app-boot STEPS 의 bugBadge(mhInit 다음 · 첫 화면 뒤 LATER) 한 곳');
   chk(/bugBoardReset: \(\.\.\.a\)=>bugBoardUi\.reset\(\.\.\.a\)/.test(APP), '계정을 놓을 때 reset(account.js 가 부른다)');
   chk(/m\.tag === 'bug' && m\.bugId\)\{\s*_inboxOpenId = null; window\._bugBoardOpen\(m\.bugId\)/.test(APP), '우편함에서 누르면 그 글을 연다');
@@ -102,8 +102,11 @@ function mkEl(id) {
     _L: {}, addEventListener(t, fn) { (this._L[t] || (this._L[t] = [])).push(fn); }, focus() {}, querySelector() { return null; }, appendChild() {} };
 }
 function boot(src) {
-  const env = { admin: false, timers: 0, toasts: [], codes: [], common: [], rt: [] };
+  const env = { admin: false, timers: 0, toasts: [], codes: [], common: [], rt: [], feat: false, pickN: 0, pickBusy: false };
   const els = {}; const el = (id) => els[id] || (els[id] = mkEl(id));
+  /* 글을 그릴 때만 생기는 칸 — 상세 화면 마크업에 그 id 가 있을 때만 찾힌다(📎 고르기 칸 · 사진 요청 칸) */
+  const DYN = { bbAtt: 'id="bbAtt"', bbAAsk: 'id="bbAAsk"' };
+  const find = (id) => (DYN[id] && !(els.bbDetailView && els.bbDetailView.innerHTML.includes(DYN[id]))) ? null : el(id);
   const flts = ['all', 'mine', 'open'].map(f => { const b = mkEl('flt-' + f); b.dataset.f = f; return b; });
   const tab = mkEl('tab'); tab.kids = [];
   tab.querySelector = (s) => tab.kids.find(c => c.className === 'mh-tab-badge') || null;
@@ -111,7 +114,7 @@ function boot(src) {
   tab.click = () => { tab.classList.add('on'); (tab._L.click || []).forEach(f => f()); };
   el('bbDetailView').querySelector = (s) => s === '.bb-rst.on' ? { dataset: { st: 'unfixed' } } : null;
   const document = {
-    readyState: 'complete', addEventListener() {}, getElementById: el, createElement: () => mkEl('new'),
+    readyState: 'complete', addEventListener() {}, getElementById: find, createElement: () => mkEl('new'),
     querySelector: (s) => s === '#myHomeTabs .mh-tab[data-tab="bugreport"]' ? tab : s === 'input[name="bbWVis"]:checked' ? { value: 'pub' } : null,
     querySelectorAll: (s) => s === '#bbListView .bb-flt' ? flts : [],
   };
@@ -131,11 +134,24 @@ function boot(src) {
   const api = { KIND: BLIB.KIND, ERRORS: BLIB.ERRORS, failOf: (e) => BLIB.failOf(e, ERRS), badge: null, resets: 0,
     badgeCount: () => api.badge, reset: () => { api.resets++; api.badge = null; },
     refreshBadge: () => { calls.push(['badge']); return Promise.resolve(impl.badge ? impl.badge() : 2).then(v => { api.badge = v; return v; }); } };
-  const DEF = { list: { items: [], next: null }, notices: [], detail: post('B-1'), write: { number: 'B-9' }, reply: undefined, answer: undefined, reportConfig: { version: 3, notice: '안내', link: 'https://open.kakao.com/o/a' }, saveReportLink: { version: 4, notice: '안내', link: 'https://open.kakao.com/o/new' }, setVis: { vis: 'prv', version: 2 }, like: { likeN: 9, liked: true }, seen: undefined, quota: { dailyMax: 5, usedToday: 0 } };
+  const DEF = { uploadImage: undefined, list: { items: [], next: null }, notices: [], detail: post('B-1'), write: { number: 'B-9' }, reply: undefined, answer: undefined, reportConfig: { version: 3, notice: '안내', link: 'https://open.kakao.com/o/a' }, saveReportLink: { version: 4, notice: '안내', link: 'https://open.kakao.com/o/new' }, setVis: { vis: 'prv', version: 2 }, like: { likeN: 9, liked: true }, seen: undefined, quota: { dailyMax: 5, usedToday: 0 } };
   for (const k of Object.keys(DEF)) api[k] = (...a) => { calls.push([k, ...a]); return Promise.resolve().then(() => impl[k] ? impl[k](...a) : DEF[k]); };
+  impl.uploadImage = (n, d) => 'https://img.example/' + n + '/' + d;
+  /* 📎 bug-images.js 자리 — 고르기 칸은 env.pickN 장을 든 것처럼 · 올리기는 받은 send 를 차례로 부른다 */
+  const imgs = { pickers: [], opened: [], closed: 0 };
+  const bugImages = {
+    picker: (root, errEl, max) => { const p = { root, errEl, max, count: () => env.pickN, busy: () => env.pickBusy,
+      async upload(send, onStep) { const out = []; for (let i = 0; i < env.pickN; i++) { onStep(i + 1, env.pickN); out.push(await send('d' + i)); } return out; } };
+      imgs.pickers.push(p); return p; },
+    thumbsHtml: (cid, urls) => '<i class="thumbs" data-cid="' + cid + '">' + urls.length + '</i>',
+    openViewer: (urls, i) => imgs.opened.push([urls, i]), closeViewer: () => { imgs.closed++; }, viewerOpen: () => false,
+  };
+  env.imgs = imgs;
+  const serverFeatures = { on: (name) => { if (name !== 'bugImages') throw new Error('모르는 기능 ' + name); return env.feat; } };
   const ui = ctx.TwBugBoardUi.createBugBoardUi({ bugApi: api, lib: M, apiErrors: { notify: (e) => env.common.push(e.code) }, notifyError: (c) => { env.codes.push(c); return true; },
-    toast: (m) => env.toasts.push(m), escHtml: (s) => SH.text(s), safeHtml: SH, isAdmin: () => env.admin, bugReportLink: () => env.link || '', rtOn: (k, fn) => { env.rt.push([k, fn]); return () => {}; }, getMyUserId: () => env.me === undefined ? 'uA' : env.me });
-  const clickAct = (act, ds) => { const b = mkEl('btn'); b.dataset = Object.assign({ act }, ds || {}); els.bbDetailView._L.click[0]({ target: { closest: (s) => s === '[data-act]' ? b : null } }); return b; };
+    toast: (m) => env.toasts.push(m), escHtml: (s) => SH.text(s), safeHtml: SH, isAdmin: () => env.admin, bugReportLink: () => env.link || '', rtOn: (k, fn) => { env.rt.push([k, fn]); return () => {}; }, getMyUserId: () => env.me === undefined ? 'uA' : env.me,
+    serverFeatures, bugImages });
+  const clickAct = (act, ds, text) => { const b = mkEl('btn'); b.dataset = Object.assign({ act }, ds || {}); b.textContent = text || ''; els.bbDetailView._L.click[0]({ target: { closest: (s) => s === '[data-act]' ? b : null } }); return b; };
   const clickRow = (id) => els.bbRows._L.click[0]({ target: { closest: (s) => s === '.bb-row[data-id]' ? { dataset: { id } } : null } });
   return { env, el, ui, api, impl, calls, n, ctx, flts, tab, clickAct, clickRow };
 }
@@ -309,6 +325,87 @@ async function judgeUi(src) {
     b.clickRow('B-1'); await flush();
     chk(/data-act="vis" data-vis="prv" disabled>/.test(b.el('bbDetailView').innerHTML) && /운영자 답변이나 내 답글이 달린 글은/.test(b.el('bbDetailView').innerHTML), '  답변이 달린 글은 버튼을 흐리게 · 까닭');
   }
+  /* 📎 답글 사진 — 서버 기능 표(bugImages)가 꺼지면 아무것도 안 그리고 안 싣는다 · 켜지면 사진 먼저 올리고 그 주소를 답글에 */
+  {
+    const IMG = M.BUG_IMG_TEXT;
+    const ask = { id: 'a1', byAuthor: false, text: '사진 주세요', kakao: null, vis: 'pub', st: '', at: 2, askImages: true, images: [], imageN: 0, imagesGone: false };
+    const rep = (o) => Object.assign({ id: 'c2', byAuthor: true, text: '여기요', kakao: null, vis: 'pub', st: 'unfixed', at: 3, askImages: false, images: [], imageN: 0, imagesGone: false }, o);
+    const mineAsked = (n) => post(n, { mine: true, canReply: true, canAttach: true, imageMax: 3, comments: [ask, rep({ images: ['https://img.example/a.jpg', 'https://img.example/b.jpg'], imageN: 2 })] });
+    {
+      const b = boot(src); await b.ui.start();
+      b.impl.detail = mineAsked; b.env.pickN = 2;
+      b.clickRow('B-1'); await flush();
+      const h = b.el('bbDetailView').innerHTML;
+      chk(!/id="bbAtt"/.test(h) && !/bb-ask-note/.test(h) && !/class="thumbs"/.test(h) && b.env.imgs.pickers.length === 0,
+        '📎 기능 꺼짐(bugImages false) — 고르기 칸 · 요청 표시 · 사진 줄 모두 안 그림');
+      b.el('bbRText').value = '답글'; b.clickAct('reply'); await flush();
+      const rc = b.calls.find(c => c[0] === 'reply');
+      chk(b.n('uploadImage') === 0 && !!rc && Array.isArray(rc[2].images) && rc[2].images.length === 0, '  [답글] 사진 올리기 0 · 답글의 사진 없음');
+      b.env.admin = true; b.clickRow('B-1'); await flush();
+      chk(!/id="bbAAsk"/.test(b.el('bbDetailView').innerHTML), '  관리자 답변 칸에 «사진 첨부 요청» 없음');
+      b.el('bbAText').value = '답'; b.clickAct('answer'); await flush();
+      const ac = b.calls.find(c => c[0] === 'answer');
+      chk(!!ac && ac[2].askImages === false, '  답변에 사진 요청을 싣지 않음');
+    }
+    {
+      const b = boot(src); b.env.feat = true; await b.ui.start();
+      b.impl.detail = mineAsked; b.env.pickN = 2;
+      b.clickRow('B-1'); await flush();
+      const h = b.el('bbDetailView').innerHTML;
+      chk(/id="bbAtt"/.test(h) && h.includes(IMG.askedMine(3)) && /class="thumbs" data-cid="c2">2</.test(h) && b.env.imgs.pickers.length === 1 && b.env.imgs.pickers[0].root === b.el('bbAtt') && b.env.imgs.pickers[0].max === 3,
+        '📎 기능 켜짐 · 내 글 · canAttach — 고르기 칸을 만들고 · 요청 표시(내 글 문구) · 내 답글 사진 줄');
+      b.el('bbRText').value = '사진 붙여요';
+      b.env.pickBusy = true; b.clickAct('reply'); await flush();
+      chk(b.el('bbRErr').textContent === IMG.wait && b.n('uploadImage') === 0 && b.n('reply') === 0, '  줄이는 중이면 «잠시 뒤에» · 요청 0');
+      b.env.pickBusy = false;
+      const btn = b.clickAct('reply', null, '답글 등록'); await flush();
+      const ups = b.calls.filter(c => c[0] === 'uploadImage'), rc = b.calls.find(c => c[0] === 'reply');
+      const iUp = b.calls.findIndex(c => c[0] === 'uploadImage'), iRe = b.calls.findIndex(c => c[0] === 'reply');
+      chk(ups.length === 2 && ups.every(c => c[1] === 'B-1') && !!rc && iUp < iRe && rc[2].images.join() === 'https://img.example/B-1/d0,https://img.example/B-1/d1',
+        '  [답글] 사진 두 장을 그 글 번호로 먼저 올리고 · 받은 주소를 차례대로 답글에');
+      const b2 = boot(src); b2.env.feat = true; await b2.ui.start();
+      b2.impl.detail = mineAsked; b2.env.pickN = 1;
+      b2.clickRow('B-1'); await flush();
+      b2.impl.uploadImage = () => { throw Object.assign(new Error('x'), { code: 'IMAGE_UPLOAD' }); };
+      b2.el('bbRText').value = '사진'; const bt = b2.clickAct('reply', null, '답글 등록'); await flush();
+      chk(b2.env.codes.join() === 'E-BUG-09' && b2.n('reply') === 0 && bt.disabled === false && bt.textContent === '답글 등록', '  사진을 못 올림 — E-BUG-09 · 답글은 안 보냄 · 버튼 되살림');
+      b2.impl.uploadImage = undefined; b2.impl.reply = () => { throw apiErr(409, 'BUG_IMAGES_NOT_ASKED'); };
+      b2.clickAct('reply'); await flush();
+      chk(b2.el('bbRErr').textContent === M.GUIDE_TEXT.BUG_IMAGES_NOT_ASKED && b2.env.codes.join() === 'E-BUG-09', '  서버가 «요청 없음» 으로 거절 — 안내 문구(번호 없음)');
+      b2.impl.reply = () => { throw apiErr(400, 'BUG_IMAGE_INVALID'); };
+      b2.clickAct('reply'); await flush();
+      chk(b2.env.codes.join() === 'E-BUG-09,E-BUG-04', '  서버가 사진 주소를 거절 — E-BUG-04');
+      b.clickAct('img', { cid: 'c2', i: '1' });
+      chk(b.env.imgs.opened.length === 1 && b.env.imgs.opened[0][0].join() === 'https://img.example/a.jpg,https://img.example/b.jpg' && b.env.imgs.opened[0][1] === 1,
+        '  작은 그림을 누르면 그 답글의 주소 · 번호로 크게 보기');
+      const c0 = b.env.imgs.closed; b.clickAct('back'); await flush();
+      chk(b.env.imgs.closed > c0, '  목록으로 가면 크게 보기를 닫는다');
+    }
+    {
+      const b = boot(src); b.env.feat = true; await b.ui.start();
+      b.impl.detail = (n) => post(n, { mine: true, canReply: true, canAttach: false, comments: [ask] });
+      b.clickRow('B-1'); await flush();
+      chk(!/id="bbAtt"/.test(b.el('bbDetailView').innerHTML) && b.el('bbDetailView').innerHTML.includes(IMG.asked) && !b.el('bbDetailView').innerHTML.includes('아래 답글에'),
+        '📎 canAttach 아님(이미 사진 답글을 달았음 등) — 고르기 칸 없음 · 요청 표시는 일반 문구');
+      b.el('bbRText').value = '답글'; b.clickAct('reply'); await flush();
+      chk(b.n('uploadImage') === 0 && b.calls.find(c => c[0] === 'reply')[2].images.length === 0, '  [답글] 사진 없이');
+      b.impl.detail = (n) => post(n, { comments: [ask, rep({ id: 'c3', imageN: 3 }), rep({ id: 'c4', imageN: 2, imagesGone: true })] });
+      b.clickRow('B-2'); await flush();
+      const h = b.el('bbDetailView').innerHTML;
+      chk(h.includes(IMG.hidden(3)) && h.includes(IMG.expired) && !/class="thumbs"/.test(h), '  남의 글 — 주소 없이 수만 오면 «🔒 사진 3장» · 지운 사진은 «보관 기간이 지나»');
+    }
+    {
+      const b = boot(src); b.env.feat = true; b.env.admin = true; await b.ui.start();
+      b.impl.detail = (n) => post(n, { lastAnswerIso: '2026-12-01T00:00:00Z' });
+      b.clickRow('B-1'); await flush();
+      chk(/id="bbAAsk"/.test(b.el('bbDetailView').innerHTML), '📎 관리자 답변 칸 — «사진 첨부 요청» 칸');
+      b.el('bbAText').value = '사진 주세요'; b.el('bbAAsk').checked = true; b.clickAct('answer'); await flush();
+      chk(b.calls.find(c => c[0] === 'answer')[2].askImages === true, '  체크하고 등록 — askImages true');
+      b.clickRow('B-1'); await flush();
+      b.el('bbAText').value = '그냥 답'; b.el('bbAAsk').checked = false; b.clickAct('answer'); await flush();
+      chk(b.calls.filter(c => c[0] === 'answer')[1][2].askImages === false, '  안 체크 — askImages false');
+    }
+  }
   {
     const b = boot(src); await b.ui.start();
     const slow = defer(); b.impl.list = () => slow.p;
@@ -344,7 +441,7 @@ async function judgeUi(src) {
     const slow = defer(); b.impl.answer = () => slow.p;
     b.clickAct('answer'); b.clickAct('answer'); await flush();
     const ac = b.calls.find(c => c[0] === 'answer');
-    chk(b.n('answer') === 1 && ac[1] === 'B-3' && JSON.stringify(ac[2]) === JSON.stringify({ seenLastAnswerAt: '2026-11-10T02:00:00Z', text: '고쳤어요', status: 'fixed', kakaoLink: '', vis: 'pub' }),
+    chk(b.n('answer') === 1 && ac[1] === 'B-3' && JSON.stringify(ac[2]) === JSON.stringify({ seenLastAnswerAt: '2026-11-10T02:00:00Z', text: '고쳤어요', status: 'fixed', kakaoLink: '', vis: 'pub', askImages: false }),
       '  연타 한 번 · answer(번호, { 글을 열 때 받은 시각 · 글 · 상태 · 링크 없음 · 공개 })');
     const d0 = b.n('detail'); slow.res(); await flush();
     chk(b.env.toasts.includes('답변을 등록했어요') && b.n('detail') === d0 + 1 && b.env.codes.length === 0, '  성공 — 토스트 · 글 다시 받기 · 알림은 서버 몫(앱이 우편을 쓰지 않는다)');
@@ -547,6 +644,13 @@ chk(/\.ext-link\{[^}]*cursor:pointer/.test(HTML), '  주소 칸 모양(.ext-link
     ['링크 저장에 열 때 받은 판을 안 넘김', UI.replace('bugApi.saveReportLink(linkCfg, link)', 'bugApi.saveReportLink({ version: 0, notice: linkCfg.notice }, link)'), '두 관리자가 덮어씀'],
     ['링크 폼 reset 이 안 닫음', UI.replace("{ const f = $('mhBugEditForm'); if(f) f.style.display = 'none'; }", ''), '다른 계정에 폼이 남음'],
     ['reset 이 provider 를 안 비움', UI.replace('    bugApi.reset();\n', ''), '앞 계정 배지 · 번호가 남음'],
+    ['📎 기능 표를 안 묻고 켬', UI.replace("const imagesOn = () => serverFeatures.on('bugImages');", 'const imagesOn = () => true;'), '서버가 받기 전에 칸이 열림'],
+    ['📎 고르기 칸이 기능 표를 안 봄', UI.replace('((imagesOn() && it.canAttach) ?', '(it.canAttach ?'), '꺼져도 고르기 칸'],
+    ['📎 사진 요청을 늘 켬', UI.replace('askImages: ask };', 'askImages: true };'), '체크 안 해도 요청'],
+    ['📎 사진을 안 올리고 답글', UI.replace('    if(p && p.count()){', '    if(false){'), '사진이 안 실림'],
+    ['📎 사진 실패를 답글 번호로', UI.replace("report(e, 'image', err);", "report(e, 'reply', err);"), 'E-BUG-09 대신 04'],
+    ['📎 사진 실패 뒤에도 답글을 보냄', UI.replace("        if(cur && cur.number === number) report(e, 'image', err);\n        return;", "        if(cur && cur.number === number) report(e, 'image', err);"), '사진 없는 답글이 올라감'],
+    ['📎 화면을 바꿔도 크게 보기를 안 닫음', UI.replace(' bugImages.closeViewer();   // 화면을', '   // 화면을'), '사진이 목록 위에 남음'],
   ];
   for (const [name, src, what] of breaks) {
     if (src === UI) { chk(false, name + ' — 바꿀 글을 못 찾음'); continue; }

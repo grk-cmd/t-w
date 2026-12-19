@@ -6,6 +6,7 @@
    ・3절: 쓰기 — 새 글 본문(내 이름 · 코드 없음 · 공지는 켤 때만) · 요청 번호(닿지 못함 → 같은 번호 · 서버 답 → 새 번호) · 답글 · 공개 범위 · 👍(응답 수 · 모양 틀림 던짐) · 봤음 · 남은 수
    ・4절: 배지 수 — 받으면 기억 · reset 뒤 null · reset 전에 보낸 받기의 늦은 답은 버림
    ・4-2절: 관리자 — 답변(본 시각 · 요청 번호 · 입력 거름) · 오픈카톡 기본 링크 받기 · 저장(판 · 안내 글 그대로)
+   ・4-3절: 📎 답글 사진 — 답변 askImages(켤 때만) · 글 canAttach · 답글 사진 칸 맞춤(주소 · 수 · 지움) · 답글 본문 images(있을 때만) · uploadImage(읽은 주인 · JPG 2MB · 요청 전 거름)
    ・5절: 오류 갈래(failOf — 진짜 api-errors.js 의 translate 로)
    ・6절: mutation test
    [실행] 러너 스테이징(평면)에서. */
@@ -20,11 +21,15 @@ const SRC0 = {
   API: pick(['bug-api.js', 'parts/support/bug-api.js', 'app/parts/support/bug-api.js', 'apps/desktop/app/parts/support/bug-api.js']),
   AE: pick(['api-errors.js', 'parts/shared/api-errors.js', 'app/parts/shared/api-errors.js', 'apps/desktop/app/parts/shared/api-errors.js']),
   RID: pick(['request-id.js', 'parts/shared/request-id.js', 'app/parts/shared/request-id.js', 'apps/desktop/app/parts/shared/request-id.js']),
+  IB: pick(['image-bytes.js', 'parts/shared/image-bytes.js', 'app/parts/shared/image-bytes.js', 'apps/desktop/app/parts/shared/image-bytes.js']),
+  BB: pick(['bug-board.js', 'parts/support/bug-board.js', 'app/parts/support/bug-board.js', 'apps/desktop/app/parts/support/bug-board.js']),
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadMod = (src) => { const mod = { exports: {} }; new Function('module', 'window', src)(mod, undefined); return mod.exports; };
 const ERRS = loadMod(SRC0.AE);
 const RID = loadMod(SRC0.RID);
+const IB = loadMod(SRC0.IB);
+const BB = loadMod(SRC0.BB);
 
 const apiErr = (status, code) => Object.assign(new Error(code || String(status)), { status, code: code || '', kind: status >= 500 ? 'unavailable' : (status === 401 || status === 403) ? 'auth' : 'request' });
 const offline = () => Object.assign(new Error('닿지 못함'), { status: 0, code: '', kind: 'unavailable' });
@@ -45,6 +50,7 @@ function fake(routes){
     const r = routes[key];
     const v = typeof r === 'function' ? r(body, path, opts) : r;
     if(v instanceof Error) throw v;
+    if(opts && opts.onOwner) opts.onOwner(routes.owner || 'uid-1');   // api-client 처럼 — 이 응답에 쓴 토큰의 주인
     return v;
   };
   return { log, get: (p, o) => run('GET', p, undefined, o), post: (p, b, o) => run('POST', p, b, o), put: (p, b, o) => run('PUT', p, b, o),
@@ -53,9 +59,14 @@ function fake(routes){
 const mk = (src, routes) => {
   const authed = fake(routes || {});
   let n = 0;
-  const m = loadMod(src).createBugApi({ authed, errs: ERRS, pending: () => RID.createPending({ newId: () => 'req-id-' + (++n) + '-xxxx' }) });
-  return { m, authed };
+  const ups = [];   // 📎 ownImage.upload 에 넘긴 것
+  const ownImage = { upload: async (kind, img, o) => { ups.push({ kind, img, o }); if(routes && routes.uploadFail) throw routes.uploadFail; return 'https://img.example/' + ups.length + '.jpg'; } };
+  const m = loadMod(src).createBugApi({ authed, errs: ERRS, pending: () => RID.createPending({ newId: () => 'req-id-' + (++n) + '-xxxx' }), imageBytes: IB, ownImage, lib: BB });
+  return { m, authed, ups };
 };
+/* 📎 data: JPG — 바이트 n 개(앞 두 바이트는 JPG 머리) */
+const jpg = (n) => { const b = Buffer.alloc(n, 7); b[0] = 0xff; b[1] = 0xd8; b[2] = 0xff; return 'data:image/jpeg;base64,' + b.toString('base64'); };
+const png = (n) => { const b = Buffer.alloc(n, 7); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b); return 'data:image/png;base64,' + b.toString('base64'); };
 const throws = async (fn) => { try{ await fn(); return null; }catch(e){ return e || {}; } };
 
 async function judge(S){
@@ -261,6 +272,89 @@ async function judge(S){
     chk(!!e && conf.m.failOf(e).kind === lib.KIND.CONFLICT, '  판이 다르면(409 CONCURRENT_UPDATE) 겹침 갈래');
   }
 
+  say('── 4-3. 📎 답글 사진');
+  {
+    const lib = loadMod(S.API);
+    chk(!('IMAGES_MAX' in lib) && !('BUG_IMG_MAX' in BB) && BB.BUG_IMG_OUT_MAX === 2 * 1024 * 1024,
+      '장 수는 앱에 박지 않는다(서버 imagesMax) · 파일 상한 2MB 는 bug-board.js 한 곳(provider 는 deps.lib 로 읽는다)');
+    const { m, authed, ups } = mk(S.API, {
+      owner: 'uid-A',
+      'GET /v2/bugs/B-1': detailRes({ number: 'B-1', canAttachImages: true, imagesMax: 3, comments: [
+        { id: 'a1', kind: 'ADMIN_ANSWER', text: '사진 주세요', visibility: 'PUBLIC', askImages: true, createdAt: '2026-11-10T03:00:00Z' },
+        { id: 'r1', kind: 'AUTHOR_REPLY', text: '여기요', images: [{ url: 'https://img.example/x.jpg' }, { url: 'https://img.example/y.jpg' }], imageCount: 2, createdAt: '2026-11-10T04:00:00Z' },
+        { id: 'r2', kind: 'AUTHOR_REPLY', text: '남에겐', images: [], imageCount: 3, createdAt: '2026-11-10T05:00:00Z' },
+        { id: 'r3', kind: 'AUTHOR_REPLY', text: '지움', images: [], imageCount: 0, imagesExpired: true, createdAt: '2026-11-10T06:00:00Z' },
+        { id: 'r4', kind: 'AUTHOR_REPLY', text: '옛 서버', createdAt: '2026-11-10T07:00:00Z' },
+      ] }),
+      'POST /v2/bugs/B-1/replies': null,
+      'POST /v2/admin/bugs/B-1/answers': null,
+    });
+    const early = await throws(() => m.uploadImage('B-1', jpg(100)));
+    chk(!!early && early.code === 'NOT_RECEIVED' && ups.length === 0, 'uploadImage — 글을 읽기 전엔 요청 없이 NOT_RECEIVED');
+    const p = await m.detail('B-1');
+    const c = (id) => p.comments.find(x => x.id === id);
+    chk(p.canAttach === true && p.imageMax === 3 && c('a1').askImages === true && c('r1').askImages === false, '글 canAttachImages → canAttach · 서버가 준 장 수 imagesMax → imageMax · 답변 askImages');
+    chk(c('r1').images.join() === 'https://img.example/x.jpg,https://img.example/y.jpg' && c('r1').imageN === 2 && c('r1').imagesGone === false,
+      '  글쓴이 · 운영자 — 사진 주소 차례대로 · 수');
+    chk(c('r2').images.length === 0 && c('r2').imageN === 3 && c('r3').imagesGone === true && c('r3').imageN === 0 && c('r4').images.length === 0 && c('r4').imageN === 0,
+      '  남 — 주소 없이 수만 · 지운 사진 표시 · 칸이 없으면(옛 서버) 사진 없음');
+    const noAttach = mk(S.API, { 'GET /v2/bugs/B-2': detailRes({ number: 'B-2' }) });
+    const na = await noAttach.m.detail('B-2');
+    chk(na.canAttach === false && na.imageMax === null, '  canAttachImages 가 없으면 false · 장 수 null(모르면 열지 않는다)');
+    for(const [mx, why] of [[undefined, '없음'], [0, '0'], [2.5, '소수'], ['4', '글자']]){
+      const b = mk(S.API, { 'GET /v2/bugs/B-6': detailRes({ number: 'B-6', canAttachImages: true, imagesMax: mx }) });
+      const e = await throws(() => b.m.detail('B-6'));
+      chk(!!e && e.code === 'SHAPE', '  붙일 수 있다는데 장 수가 ' + why + ' → 던진다(모르는 상한으로 칸을 열지 않는다)');
+    }
+    for(const [bad, why] of [[[{ url: '' }], '빈 주소'], [['https://x'], '주소만(모양 틀림)'], [{ url: 'https://x' }, '배열이 아님']]){
+      const b = mk(S.API, { 'GET /v2/bugs/B-3': detailRes({ number: 'B-3', comments: [{ id: 'r', kind: 'AUTHOR_REPLY', text: 't', images: bad }] }) });
+      const e = await throws(() => b.m.detail('B-3'));
+      chk(!!e && e.code === 'SHAPE', '  사진 칸 모양이 틀리면 던진다 — ' + why);
+    }
+    const lessN = mk(S.API, { 'GET /v2/bugs/B-4': detailRes({ number: 'B-4', comments: [{ id: 'r', kind: 'AUTHOR_REPLY', text: 't', images: [{ url: 'https://x/1' }, { url: 'https://x/2' }], imageCount: 1 }] }) });
+    chk(!!(await throws(() => lessN.m.detail('B-4'))), '  수(imageCount)가 받은 주소보다 작으면 던진다');
+
+    const u = await m.uploadImage('B-1', jpg(1000));
+    chk(u === 'https://img.example/1.jpg' && ups.length === 1 && ups[0].kind === 'bug' && ups[0].img.type === 'image/jpeg' && ups[0].o.expectOwner === 'uid-A',
+      'uploadImage — own-image bug 로 · 글을 읽을 때의 주인으로만(expectOwner)');
+    const big = await throws(() => m.uploadImage('B-1', jpg(2 * 1024 * 1024 + 1)));
+    const edge = await m.uploadImage('B-1', jpg(2 * 1024 * 1024));
+    const pngE = await throws(() => m.uploadImage('B-1', png(100)));
+    chk(!!big && big.code === 'IMAGE_UPLOAD' && !!edge && !!pngE && pngE.code === 'IMAGE_UPLOAD' && ups.length === 2, '  2MB 까지 · 넘으면 · PNG 면 요청 없이 IMAGE_UPLOAD');
+    const failing = mk(S.API, { 'GET /v2/bugs/B-5': detailRes({ number: 'B-5' }), uploadFail: Object.assign(new Error('x'), { code: 'IMAGE_UPLOAD' }) });
+    await failing.m.detail('B-5');
+    const ue = await throws(() => failing.m.uploadImage('B-5', jpg(10)));
+    chk(!!ue && ue.code === 'IMAGE_UPLOAD' && failing.m.failOf(ue).kind === lib.KIND.SITE && failing.m.failOf(Object.assign(new Error('o'), { code: 'OWNER_CHANGED' })).kind === lib.KIND.SITE,
+      '  올리기 실패 · 계정 바뀜은 그 자리 번호 갈래(«닿지 못함» 공통 알림이 아니다)');
+    m.reset();
+    const afterReset = await throws(() => m.uploadImage('B-1', jpg(10)));
+    chk(!!afterReset && afterReset.code === 'NOT_RECEIVED', '  reset 뒤엔 앞 계정이 읽은 글로 올리지 않는다');
+    await m.detail('B-1');
+
+    await m.reply('B-1', { text: '사진', status: 'unfixed', images: ['https://img.example/1.jpg', 'https://img.example/2.jpg'] });
+    await m.reply('B-1', { text: '그냥', status: 'unfixed' });
+    await m.reply('B-1', { text: '빈 목록', status: 'unfixed', images: [] });
+    const rb = authed.log.filter(l => l.method === 'POST' && /replies$/.test(l.path)).map(l => l.body);
+    chk(rb[0].images.join() === 'https://img.example/1.jpg,https://img.example/2.jpg' && !('images' in rb[1]) && !('images' in rb[2]),
+      '답글 본문 — 사진은 있을 때만 싣는다(없으면 예전 본문 그대로)');
+    const n0 = authed.log.length;
+    const r4 = await throws(() => m.reply('B-1', { text: 't', status: 'unfixed', images: [1, 2, 3, 4].map(i => 'https://x/' + i) }));
+    const rEmpty = await throws(() => m.reply('B-1', { text: 't', status: 'unfixed', images: [''] }));
+    chk(!!r4 && r4.code === 'INVALID' && !!rEmpty && authed.log.length === n0, '  서버가 준 장 수(3)를 넘는 넷 · 빈 주소는 요청 없이 INVALID');
+    const noA = mk(S.API, { 'GET /v2/bugs/B-2': detailRes({ number: 'B-2' }), 'POST /v2/bugs/B-2/replies': null });
+    const rNo = await throws(() => noA.m.reply('B-2', { text: 't', status: 'unfixed', images: ['https://x/1'] }));
+    await noA.m.detail('B-2');
+    const rNo2 = await throws(() => noA.m.reply('B-2', { text: 't', status: 'unfixed', images: ['https://x/1'] }));
+    chk(!!rNo && !!rNo2 && rNo2.code === 'INVALID' && noA.authed.log.filter(l => l.method === 'POST').length === 0, '  글을 안 읽었거나 · 붙일 수 없는 글이면 사진 답글은 요청 없이 INVALID');
+
+    await m.answer('B-1', { seenLastAnswerAt: null, text: '사진 주세요', status: 'checking', vis: 'pub', askImages: true });
+    await m.answer('B-1', { seenLastAnswerAt: null, text: '그냥', status: 'checking', vis: 'pub', askImages: false });
+    const ab = authed.log.filter(l => l.method === 'POST' && /answers$/.test(l.path)).map(l => l.body);
+    chk(ab[0].askImages === true && !('askImages' in ab[1]), '관리자 답변 — 사진 요청은 켤 때만 싣는다');
+    const G = m.failOf(apiErr(409, 'BUG_IMAGES_NOT_ASKED')).kind, I = m.failOf(apiErr(400, 'BUG_IMAGE_INVALID')).kind;
+    chk(G === lib.KIND.GUIDE && I === lib.KIND.SITE && typeof BB.GUIDE_TEXT.BUG_IMAGES_NOT_ASKED === 'string', '  사진 요청 없음 → 안내(문구는 bug-board.js) · 주소 거절 → 그 자리 번호');
+  }
+
   say('── 5. 오류 갈래');
   {
     const { m } = mk(S.API, {});
@@ -289,6 +383,16 @@ async function runAll(){
     ['👍 응답 모양을 안 봄', S.API.replace("if(!isObj(d) || !cnt(d.likeCount) || typeof d.liked !== 'boolean') throw shapeError('공감 수');", ''), '모양 틀림 던짐'],
     ['답변에 본 시각을 안 실음', S.API.replace("seenLastAnswerAt: a.seenLastAnswerAt == null ? null : a.seenLastAnswerAt,", ''), '겹침을 서버가 못 가림'],
     ['링크 저장에 판을 안 실음', S.API.replace('{ version: cfg.version, value: { notice: cfg.notice, link: l } }', '{ value: { notice: cfg.notice, link: l } }'), '두 관리자가 덮어씀'],
+    ['📎 사진을 읽은 주인 없이 올림', S.API.replace("{ expectOwner: owners.get(number).who }", '{}'), '계정이 바뀌어도 올라감'],
+    ['📎 글을 안 읽어도 올림', S.API.replace("if(!nonEmpty(number) || !owners.has(number)) throw", 'if(!nonEmpty(number)) throw'), '읽기 전 올리기'],
+    ['📎 reset 이 주인 기억을 안 비움', S.API.replace(' owners.clear(); },', ' },'), '앞 계정 글로 올림'],
+    ['📎 서버 장 수를 안 봄', S.API.replace('images.length <= seen.max', 'true'), '서버 상한을 넘는 사진'],
+    ['📎 장 수 없이도 칸을 엶', S.API.replace("if(canAttach && !(cnt(d.imagesMax) && d.imagesMax >= 1)) throw shapeError('사진 장 수');", ''), '모르는 상한'],
+    ['📎 PNG 도 받음', S.API.replace("const IMAGE_TYPES = Object.freeze(['image/jpeg']);", "const IMAGE_TYPES = Object.freeze(['image/jpeg', 'image/png']);"), 'Storage 규칙이 거절할 것을 올림'],
+    ['📎 사진 없는 답글에도 images 를 실음', S.API.replace('if(images.length) body.images = images.slice();', 'body.images = images.slice();'), '옛 본문이 바뀜'],
+    ['📎 사진 요청을 늘 실음', S.API.replace('if(a.askImages === true) body.askImages = true;', 'body.askImages = a.askImages === true;'), '꺼도 칸이 감'],
+    ['📎 올리기 실패를 공통 갈래로', S.API.replace('[IMAGE_UPLOAD_CODE]: row(KIND.SITE), ', ''), '«닿지 못함» 으로 잘못 알림'],
+    ['📎 canAttach 를 늘 참', S.API.replace('const canAttach = d.canAttachImages === true;', 'const canAttach = true;'), '모르는데 칸을 엶'],
     ['새 글에 내 코드를 실음', S.API.replace('const body = { requestId,', "const body = { code: 'ME', requestId,"), '신원은 토큰에서만'],
   ];
   for(const [name, src, what] of breaks){

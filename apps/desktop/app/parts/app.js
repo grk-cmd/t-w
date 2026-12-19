@@ -4696,8 +4696,8 @@ const adminReport = TwAdminReport.createAdminReport({
 });
 /* 🐞 버그제보 게시판 — 원본은 서버(support/bug-api.js — /v2/bugs*). 만들 때는 버튼만 잇고, 배지 받기는 app-boot STEPS 의 bugBadge(start) · 계정을 놓을 때 reset. */
 const bugBoardUi = TwBugBoardUi.createBugBoardUi({
-  bugApi: TwBugApi.createBugApi({ authed: TwApi.authed, errs: TwApiErrors, pending: ()=>TwRequestId.createPending() }),
-  lib: TwBugBoard,
+  bugApi: TwBugApi.createBugApi({ authed: TwApi.authed, errs: TwApiErrors, pending: ()=>TwRequestId.createPending(), imageBytes: TwImageBytes, ownImage: ownImageMod, lib: TwBugBoard }),
+  lib: TwBugBoard, serverFeatures: TwServerFeatures, bugImages: TwBugImages.createBugImages({ lib: TwBugBoard, safeHtml: TwSafeHtml, shrink: TwBugImages.shrink, warn: (...a)=>console.warn(...a) }),   // 📎 답글 사진
   apiErrors: TwApiErrors.store,
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   toast: (...a)=>toast(...a),
