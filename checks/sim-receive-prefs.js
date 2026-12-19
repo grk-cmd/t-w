@@ -230,7 +230,7 @@ await sec('── 3. 화면', async () => {
     await t.env.tab('room');
     t.els.fsRecvInvite.checked = false;
     const w = t.els.fsRecvInvite.fire('change');
-    chk(t.els.fsRecvInvite.disabled === true && t.els.fsRecvFriend.disabled === true, '저장하는 동안 두 칸을 잠근다');
+    chk(t.els.fsRecvInvite.disabled === true && t.els.fsRecvFriend.disabled === true && t.els.fsRecvInvite.checked === false, '저장하는 동안 두 칸을 잠근다 · 누른 값(끔)은 그대로 보인다');
     await w; await settle();
     chk(t.env.errs.join() === 'E-ROOM-17' && t.els.fsRecvInvite.checked === true && t.els.fsRecvInvite.disabled === false, '실패면 E-ROOM-17 · 칸은 서버 값(켬)으로 되돌린다');
     patchFail = false;
@@ -289,6 +289,10 @@ await sec('── 4. mutation test', async () => {
     ["    catch(e){ notifyError('E-ROOM-17', e); return false; }", "    catch(e){ return false; }", async (ui) => {
       const t = mkUi({ 'GET /v2/me/receive-prefs': ans(), 'PATCH /v2/me/receive-prefs': new Error('x') }, { ui }); await t.env.tab('room');
       await t.els.fsRecvInvite.fire('change'); await settle(); return t.env.errs.join() === 'E-ROOM-17'; }, '쓰기 실패를 조용히 넘기면 빨강'],
+    ["    if(!busy){   // 저장하는 동안은", "    if(true){   // 저장하는 동안은", async (ui) => {
+      let release; const t = mkUi({ 'GET /v2/me/receive-prefs': ans(), 'PATCH /v2/me/receive-prefs': () => new Promise((r) => { release = r; }) }, { ui }); await t.env.tab('room');
+      t.els.fsRecvInvite.checked = false; const w = t.els.fsRecvInvite.fire('change'); const shown = t.els.fsRecvInvite.checked;
+      release(ans({ roomInvites: false })); await w; await settle(); return shown === false; }, '저장 중 옛 값으로 덮으면 «눌렀는데 안 바뀜» 으로 보여 빨강'],
     ["safeHtml.text(personName.shown(b.name))", "personName.shown(b.name)", async (ui) => {
       const t = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.a, name: '<i>', at: '2026-12-01T00:00:00Z' }] }) }, { ui }); await t.env.tab('room');
       await t.els.fsRecvListBtn.fire('click'); return !t.els.fsRecvList.innerHTML.includes('<i>'); }, '이름을 안 씻으면 빨강'],

@@ -70,8 +70,10 @@ function createReceivePrefsUi(deps){
     const p = st.prefs;
     stateEl.hidden = true;
     body.hidden = false;
-    invitesIn.checked = p.roomInvites;
-    friendsIn.checked = p.friendRequests;
+    if(!busy){   // 저장하는 동안은 누른 값을 둔 채 잠근다 — 끝나면 서버 답(성공) · 서버 값(실패)으로 다시 그린다
+      invitesIn.checked = p.roomInvites;
+      friendsIn.checked = p.friendRequests;
+    }
     invitesIn.disabled = friendsIn.disabled = busy;
     listBtn.textContent = TEXT.listBtn(p.blocked.length);
     listBtn.setAttribute('aria-expanded', listOpen ? 'true' : 'false');
