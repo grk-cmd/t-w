@@ -344,7 +344,7 @@ say('── 6. 화면');
     chk(/method:'POST'/.test(HOST) && /'X-Mobile-Key': K/.test(HOST) && /API \+ '\/v2\/focus\/mobile-link\/state'/.test(HOST) && /https:\/\/api\.together-working\.com'/.test(HOST), '  서버 POST /v2/focus/mobile-link/state · 키는 머리(X-Mobile-Key)');
     chk(!/firebasedatabase|\.sv|method:'PUT'|mobileLink\/'/.test(HOST) && !/key: K/.test(HOST), '  Firebase REST endpoint · 본문 키가 없다');
     chk(/신호 보내 보기/.test(HOST) && /iPhone·iPad/.test(HOST) && /갤럭시/.test(HOST), '  시안 ④ 문구(탭 · 테스트)');
-    /* 초록 = 끝 으로 읽히지 않게(B-1125-2 · B-1123-12 · B-1218) — 확인은 두 단계, 버튼 결과 글도 ②로 넘긴다 */
+    /* 초록 = 끝 으로 읽히지 않게(B-1125-2 · B-1123-12) — 확인은 두 단계, 버튼 결과 글도 ②로 넘긴다 */
     { const iBtn = HOST.indexOf('id="test"'), iMsg = HOST.indexOf('id="msg"'), i1 = HOST.indexOf('① PC 연결 확인'), i2 = HOST.indexOf('② 자동화 확인'), iWarn = HOST.indexOf('초록이어도 아직 끝이 아니에요');
       chk(i1 > 0 && i1 < iWarn && iWarn < iBtn && iBtn < iMsg && iMsg < i2, '  확인 두 단계 — ① · «초록이어도 끝이 아니다» 가 버튼 앞, ② 자동화 확인이 결과 줄 뒤');
       const okSay = /put\(true\)\.then\(function\(\)\{\s*say\('([^']*)', 'ok'\)/.exec(HOST);
