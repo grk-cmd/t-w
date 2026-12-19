@@ -128,8 +128,7 @@ function createRecentRooms(deps){
     catch(e){ notifyError('E-ROOM-14', e); return; }
     if(!key || keyOf() !== k) return;   // 기억 안 해 줌 · 그새 계정이 바뀜
     const row = add([], code, title, at, isRoomCode, isSecretCode)[0];
-    const rows = list();
-    if(!rows.some((r) => r.code === row.code && r.title === row.title && r.at === at)) return;   // 그새 다른 입장이 그 줄을 밀어냄
+    const rows = list();   // 그새 다른 입장이 그 줄을 밀어냈으면 맞는 줄이 없어 아무 줄에도 안 붙는다(시크릿룸 줄은 코드가 다 같아 제목 · 시각까지 본다)
     save(k, rows.map((r) => (r.code === row.code && r.title === row.title && r.at === at) ? rowOf(r.code, r.title, r.at, key) : r));
   }
 

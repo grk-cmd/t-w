@@ -164,6 +164,19 @@ async function judge(src){
       t(R3.list()[0].key === undefined && !/k_AB/.test(st3.get('tw.recentRooms.U4')), '★ 답을 기다리는 사이 계정이 바뀜 — 어느 계정에도 열쇠를 붙이지 않는다');
       c3 = 100; await R3.recordJoined('SCRT-QQ22', '셋째');
       t(R3.list()[0].key === K, '  (다시) 열쇠가 붙음');
+      /* 시크릿룸 줄은 코드가 다 «SCRT-****» — 열쇠는 이번 입장 줄에만 */
+      {
+        const st5 = new Map([['tw.recentRooms.U5', JSON.stringify([{ code: 'SCRT-****', title: '옛 비밀', at: 10 }])]]); let h5 = null, c5 = 20;
+        const R5 = M.createRecentRooms({ storage: { getItem: (k) => st5.get(k) || null, setItem: (k, v) => st5.set(k, v) }, getMyUserId: () => 'U5', now: () => c5, isRoomCode: isC, isSecretCode: isS,
+          learnKey: () => (h5 ? new Promise((r) => h5.push(r)) : Promise.resolve('KA')), notifyError: () => {} });
+        await R5.recordJoined('SCRT-AA11', '새 비밀');
+        const l5 = R5.list();
+        t(l5[0].title === '새 비밀' && l5[0].key === 'KA' && l5[1].title === '옛 비밀' && l5[1].key === undefined, '★ 시크릿룸 줄이 여럿 — 열쇠는 이번에 들어간 줄에만(다른 시크릿룸 줄로 남의 방에 들어가지 않게)');
+        h5 = []; c5 = 30; const p5 = R5.recordJoined('SCRT-BB22', '늦는 비밀');
+        c5 = 31; R5.record('SCRT-CC33', '끼어듦1'); c5 = 32; R5.record('SCRT-DD44', '끼어듦2'); c5 = 33; R5.record('SCRT-EE55', '끼어듦3');
+        h5[0]('KB'); await p5;
+        t(R5.list().every((r) => r.key === undefined) && R5.list().length === 3 && !/늦는/.test(st5.get('tw.recentRooms.U5')), '★ 답을 기다리는 사이 그 줄이 밀려남 — 늦은 열쇠를 어느 줄에도 붙이지 않는다');
+      }
       R3.dropKey(K);
       t(R3.list()[0].key === undefined && R3.list()[0].title === '셋째' && R3.list().length === 3, '★ dropKey — 그 줄은 남기고 열쇠만 버린다');
     }
@@ -262,6 +275,8 @@ const BREAKS = [
   ['mod', "if(!isRoomCode(code) || !isSecretCode(code)) return;\n    let key;", "let key;", '공개 방도 서버에 열쇠를 물음'],
   ['mod', "catch(e){ notifyError('E-ROOM-14', e); return; }", "catch(e){ return; }", '열쇠를 못 받아도 안 알림'],
   ['mod', "if(!key || keyOf() !== k) return;", "if(!key) return;", '계정이 바뀐 뒤에도 열쇠를 붙임'],
+  ['mod', "(r.code === row.code && r.title === row.title && r.at === at) ? rowOf(", "(r.code === row.code) ? rowOf(", '다른 시크릿룸 줄에도 열쇠를 붙임'],
+  ['mod', "(r.code === row.code && r.title === row.title && r.at === at) ? rowOf(", "(r.code === row.code && r.at <= at) ? rowOf(", '밀려난 뒤 늦은 열쇠를 다른 줄에 붙임'],
   ['mod', "save(k, rows.map((r) => (r.key === key ? rowOf(r.code, r.title, r.at) : r)));", "save(k, rows.filter((r) => r.key !== key));", 'dropKey 가 줄째 지움'],
   ['ui', "else if(r.key) joinKey(r.key);", "", '🔑 줄도 코드를 물음'],
   ['ui', "(r.key ? '🔑 ' : '') + r.code", "r.code", '🔑 를 안 그림'],
