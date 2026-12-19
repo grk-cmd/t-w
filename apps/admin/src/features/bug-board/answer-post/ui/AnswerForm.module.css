@@ -25,3 +25,9 @@
 .status {
   margin-left: auto;
 }
+
+.ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

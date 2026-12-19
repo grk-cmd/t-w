@@ -45,6 +45,7 @@ const detail = (extra: Record<string, unknown> = {}) => ({
       kakaoLink: 'https://open.kakao.com/o/x',
       visibility: 'PRIVATE',
       statusAfter: 'CHECKING',
+      askImages: false,
       createdAt: '2026-11-02T03:00:00.123456Z',
       updatedAt: '2026-11-02T03:00:00.123456Z',
     },
@@ -181,6 +182,60 @@ describe('제보 상세 — API 판', () => {
         st: 'unfixed',
       },
     ]);
+  });
+
+  it('📎 사진 — 운영자 답변의 요청 · 글쓴이 답글의 사진 주소(올린 순서) · 지운 표시', async () => {
+    const [ans, rep] = detail().comments;
+    const s = fakeApiOf({
+      'GET /v2/bugs/B-1101-1': () =>
+        detail({
+          comments: [
+            { ...ans, askImages: true },
+            {
+              ...rep,
+              images: [
+                { url: 'https://firebasestorage.googleapis.com/a.jpg' },
+                { url: 'https://x.test/b.jpg' },
+              ],
+            },
+            { ...rep, id: 'c3', images: [], imageCount: 0, imagesExpired: true },
+            { ...rep, id: 'c4', images: [], imagesExpired: false },
+          ],
+        }),
+    });
+    const answers = (await createServerBugBoardPort(s.api).post('B-1101-1'))?.answers ?? [];
+    expect(answers[0].askImages).toBe(true);
+    expect(answers[1].images).toEqual([
+      'https://firebasestorage.googleapis.com/a.jpg',
+      'https://x.test/b.jpg',
+    ]);
+    expect(answers[1]).not.toHaveProperty('imagesExpired');
+    expect(answers[2]).toMatchObject({ imagesExpired: true });
+    expect(answers[2]).not.toHaveProperty('images');
+    // 빈 배열 · 지우지 않음은 칸을 두지 않는다(사진 없는 답글과 같다)
+    expect(answers[3]).not.toHaveProperty('images');
+    expect(answers[3]).not.toHaveProperty('imagesExpired');
+    // 요청하지 않은 답변 · 칸이 없는 답글은 지금 모양 그대로
+    expect(answers[0]).not.toHaveProperty('images');
+  });
+
+  it('📎 운영자 답변의 askImages 가 없거나 · 사진 주소가 https 가 아니거나 · 모양이 다르면 약속과 다른 응답', async () => {
+    const [ans, rep] = detail().comments;
+    const { askImages: _, ...noAsk } = ans;
+    for (const comments of [
+      [noAsk],
+      [{ ...ans, askImages: 'yes' }],
+      [{ ...rep, images: [{ url: 'javascript:alert(1)' }] }],
+      [{ ...rep, images: [{ url: 'http://x.test/a.jpg' }] }],
+      [{ ...rep, images: [{ url: '사진' }] }],
+      [{ ...rep, images: ['https://x.test/a.jpg'] }],
+      [{ ...rep, images: { url: 'https://x.test/a.jpg' } }],
+      [{ ...rep, imagesExpired: 'true' }],
+    ]) {
+      const s = fakeApiOf({ 'GET /v2/bugs/B-1101-1': () => detail({ comments }) });
+      const e = await caught(createServerBugBoardPort(s.api).post('B-1101-1'));
+      expect(isPortError(e) && e.code).toBe(WIRE_SHAPE_CODE);
+    }
   });
 
   it('환경 칸이 있으면 content.env 로', async () => {

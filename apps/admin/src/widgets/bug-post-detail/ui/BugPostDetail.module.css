@@ -122,3 +122,20 @@
   padding-left: 10px;
   border-left: 3px solid var(--ok);
 }
+
+/* 글쓴이 답글 사진 — 작은 그림 줄, 누르면 새 탭에서 원본 */
+.images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.images img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}

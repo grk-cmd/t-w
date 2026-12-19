@@ -64,6 +64,18 @@ describe('운영자 답변 등록 — API 판', () => {
     expect(body).not.toHaveProperty('kakaoLink');
   });
 
+  it('📎 사진 첨부 요청 — 켰을 때만 askImages: true 를 싣고, 끄면 칸을 싣지 않는다', async () => {
+    const s = fakeApiOf({ [POST]: () => null });
+    const port = createServerAnswerPostPort(s.api);
+    expect(port.canAskImages).toBe(true);
+    await port.answer(item(), { text: 'a', vis: 'pub', askImages: true }, NO);
+    expect(s.calls[0].body).toMatchObject({ askImages: true });
+    await port.answer(item(), { text: 'b', vis: 'pub', askImages: false }, NO);
+    expect(s.calls[1].body).not.toHaveProperty('askImages');
+    await port.answer(item(), { text: 'c', vis: 'pub' }, NO);
+    expect(s.calls[2].body).not.toHaveProperty('askImages');
+  });
+
   it('글자 수 · 링크 모양은 미리 판정하지 않고 그대로 보낸다 — 400 은 서버 문구로', async () => {
     const port = createServerAnswerPostPort(
       fakeApiOf({

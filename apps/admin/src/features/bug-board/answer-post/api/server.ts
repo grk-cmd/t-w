@@ -1,4 +1,4 @@
-// API 판 — `POST /v2/admin/bugs/{number}/answers { requestId, seenLastAnswerAt, text, status, visibility, kakaoLink? }` — 글쓴이 알림은 서버가 보낸다.
+// API 판 — `POST /v2/admin/bugs/{number}/answers { requestId, seenLastAnswerAt, text, status, visibility, kakaoLink?, askImages? }` — 글쓴이 알림은 서버가 보낸다.
 // `seenLastAnswerAt` 은 답변 칸이 보던 글의 마지막 운영자 답변 시각(서버가 준 글자 그대로) — 그 뒤 다른 관리자가 먼저 답했으면 409 `BUG_ANSWER_CONFLICT` → `busy`.
 // 글자 수 · 링크 모양 · 비공개 글에 공개 답변 같은 판정은 서버가 한다 — 값은 그대로 보내고 400 은 서버 문구로 띄운다.
 import { serverStatus, serverVisibility } from '@/entities/bug-board';
@@ -13,6 +13,7 @@ function build(api: Api | null): AnswerPostPort {
   return {
     // 서버가 판정한다.
     check: () => null,
+    canAskImages: true,
 
     async answer(item, input, label) {
       const kakao = input.kakao?.trim() ?? '';
@@ -23,6 +24,8 @@ function build(api: Api | null): AnswerPostPort {
         status: serverStatus(input.status ?? item.status),
         visibility: serverVisibility(input.vis),
         ...(kakao ? { kakaoLink: kakao } : {}),
+        // 켰을 때만 — 끄면 칸을 싣지 않는다(서버 기본값 false).
+        ...(input.askImages ? { askImages: true } : {}),
       };
       try {
         await portCall(

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BUG_PRV_NOTICE_BODY } from '@/entities/bug-board';
 import { ANSWER_BUSY } from '@/features/bug-board/answer-post';
-import { answerPost } from '@/features/bug-board/answer-post/api/firebase';
+import { ASK_IMAGES_API_ONLY } from '@/features/bug-board/answer-post/model/answerPost';
+import { answerPost, createFirebaseAnswerPostPort } from '@/features/bug-board/answer-post/api/firebase';
 import { changeStatus } from '@/features/bug-board/change-status/api/firebase';
 import { deleteAsk } from '@/features/bug-board/delete-post';
 import { deletePost } from '@/features/bug-board/delete-post/api/firebase';
@@ -61,6 +62,17 @@ describe('답변 등록', () => {
       ok: false,
     });
     expect(await answerPost(db, 'gone', { text: 'a', vis: 'pub' }, 'n')).toMatchObject({ ok: false });
+    expect(writes).toEqual([]);
+  });
+
+  it('📎 사진 첨부 요청은 Firebase 판에 없다 — 칸을 안 보이고, 와도 쓰지 않는다', async () => {
+    const { db, writes } = fakeDb({ 'bugBoard/list/p1': entry() });
+    const port = createFirebaseAnswerPostPort(db);
+    expect(port.canAskImages).toBe(false);
+    const input = { text: 'a', vis: 'pub' as const, askImages: true };
+    expect(port.check(input)).toBe(ASK_IMAGES_API_ONLY);
+    expect(port.check({ ...input, askImages: false })).toBeNull();
+    expect(await answerPost(db, 'p1', input, 'n')).toEqual({ ok: false, reason: ASK_IMAGES_API_ONLY });
     expect(writes).toEqual([]);
   });
 

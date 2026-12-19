@@ -13,7 +13,7 @@ import {
 } from '@/entities/bug-board';
 import { inboxMessageWrite } from '@/entities/inbox';
 import { withAudit, type Db } from '@/shared/api';
-import { ANSWER_BUSY, type AnswerResult } from '../model/answerPost';
+import { ANSWER_BUSY, ASK_IMAGES_API_ONLY, type AnswerResult } from '../model/answerPost';
 import type { AnswerPostPort } from './port';
 
 /**
@@ -30,7 +30,7 @@ export async function answerPost(
   label: string,
   seen?: Pick<BugItem, 'lastReplyTs'>,
 ): Promise<AnswerResult> {
-  const bad = checkAnswer(input);
+  const bad = input.askImages ? ASK_IMAGES_API_ONLY : checkAnswer(input);
   if (bad) return { ok: false, reason: bad };
   const item = await getBugItem(db, id);
   if (!item) return { ok: false, reason: '글 없음 — 삭제됐을 수 있음' };
@@ -55,7 +55,8 @@ export async function answerPost(
 
 export function createFirebaseAnswerPostPort(db: Db): AnswerPostPort {
   return {
-    check: (input) => checkAnswer(input),
+    check: (input) => (input.askImages ? ASK_IMAGES_API_ONLY : checkAnswer(input)),
+    canAskImages: false,
     answer: (item, input, label) => answerPost(db, item.id, input, label, item),
   };
 }
