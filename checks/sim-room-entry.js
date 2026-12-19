@@ -204,7 +204,7 @@ const LM_OFF = lmOf(LM_SRC), LM_ON = lmOf(LM_SRC.replace('const ENABLED = false;
 const RPW = (() => { const src = ["room-pw.js","parts/room/room-pw.js","app/parts/room/room-pw.js"].map(read).find(Boolean); const w = {}; new Function('window', src)(w); return w.TwRoomPw; })();
 async function flow(src, o){
   const any = anything();
-  const log = { starts: [], toasts: [], stops: 0, peeks: [], errs: [], asks: [], closes: 0, askTok: [], closeTok: [] };
+  const log = { starts: [], toasts: [], stops: 0, peeks: [], errs: [], asks: [], closes: 0, askTok: [], closeTok: [], takeTok: [], rets: [] };
   const deps = {};
   FN_DEPS.forEach(n => { deps[n] = () => any; });
   VAL_DEPS.forEach(n => { deps[n] = any; });
@@ -223,7 +223,7 @@ async function flow(src, o){
   deps.toast = (m) => { log.toasts.push(m); };
   const answers = (o.pwAnswers || []).slice();
   deps.roomPw = RPW;
-  deps.roomPwUi = { ask: async (code, view, tok) => { log.asks.push(view.kind + (view.lock ? ':' + view.lock : '')); log.askTok.push(tok); return answers.length ? answers.shift() : null; }, close: (tok) => { log.closes++; log.closeTok.push(tok); } };
+  deps.roomPwUi = { ask: async (code, view, tok) => { log.asks.push(view.kind + (view.lock ? ':' + view.lock : '')); log.askTok.push(tok); return answers.length ? answers.shift() : null; }, close: (tok) => { log.closes++; log.closeTok.push(tok); }, takeOver: (tok) => { log.takeTok.push(tok); } };
   deps.slots = [{ skin: 1 }]; deps.curSlot = () => 0;
   deps.roomSettings = RS;
   deps.listen = o.listen || LM_OFF;
@@ -307,6 +307,10 @@ const flowRows = async (src) => {
     let threw = false;
     const h = await flow(src, { results: [{ ok: false, code: 'pwRequired' }], pwAnswers: ['0427'], throwAt: 1, run: (m) => m.startRoom('PLAY-AB12').catch(() => { threw = true; }) });
     t(threw && h.log.closeTok.length === 1 && h.log.closeTok[0] === h.log.askTok[0], '  다시 입장이 던져도 창을 닫는다(칸이 꺼진 채 남지 않게)');
+    t(g.log.takeTok.length === 2 && g.log.takeTok[0] === ta && g.log.takeTok[1] === tb, '  ★ 입장이 시작되면 자기 표로 창을 가져간다(떠 있던 남의 창은 닫히고 그 입장은 멈춤)');
+    let rets = [];
+    await flow(src, { results: [{ ok: false, code: 'pwRequired' }, { ok: true, others: 2, meta: { channel: 'togetherroom' } }], pwAnswers: [null], run: async (m) => { rets = [await m.startRoom('PLAY-AB12'), await m.startRoom('PLAY-AB12')]; } });
+    t(rets[0] && rets[0].pwCancelled === true && rets[1] === undefined, '  ★ 비밀번호 창에서 멈추면 { pwCancelled } 를 돌려준다(초대 수락이 초대를 남김) · 들어가면 없음');
   }catch(e){ t(false, '흐름이 던짐 — ' + String(e && e.message || e).slice(0, 120)); }
   return r;
 };
@@ -352,6 +356,10 @@ globalThis.__rsCheck = (async () => {
   const brokePw4 = await flowRows(MOD.replace("  }finally{ roomPwUi.close(pwTurn); }", "  }finally{ roomPwUi.close(); }"));
   chk(brokePw4.some(([ok]) => !ok), 'mutation test: 🔒 주인 표 없이 창을 닫으면(남의 창도 닫힘) 입장 흐름이 빨강');
   const brokePw5 = await flowRows(MOD.replace("  const pwTurn = {};", "  const pwTurn = window;"));
+  const brokePw6 = await flowRows(MOD.replace("  roomPwUi.takeOver(pwTurn);\n", ""));
+  chk(brokePw6.some(([ok]) => !ok), 'mutation test: 🔒 새 입장이 창을 안 가져가면 입장 흐름이 빨강');
+  const brokePw7 = await flowRows(MOD.replace("return { pwCancelled: true }; }", "return; }"));
+  chk(brokePw7.some(([ok]) => !ok), 'mutation test: 🔒 창에서 멈춘 것을 안 알리면 입장 흐름이 빨강');
   chk(brokePw5.some(([ok]) => !ok), 'mutation test: 🔒 입장마다 표를 새로 안 만들면 입장 흐름이 빨강');
   const broke2 = await flowRows(MOD.replace("srOpen = _secretOpenFields(true);", "srOpen = undefined;"));
   chk(broke2.some(([ok]) => !ok), 'mutation test: 시크릿룸 «주인이 연다» 를 빼면 입장 흐름이 빨강');

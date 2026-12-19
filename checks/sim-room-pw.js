@@ -97,8 +97,12 @@ async function judge(S){
     const got = await within(p);
     chk(got === '0427' && dom.pins.every((x) => x.value === ''), '[들어가기] → 넣은 네 자리를 돌려주고 칸을 비운다');
     chk(el('roomPwOverlay').classList.contains('on'), '  답을 기다리는 동안 창은 떠 있다(틀리면 같은 창에서)');
+    chk(el('roomPwMsg').textContent === '확인하는 중…' && el('roomPwCancel').disabled === true && el('roomPwOverlay').classList.contains('checking'), '★ 보낸 뒤 «확인하는 중…» · [취소] 꺼짐');
+    el('roomPwCancel').fire('click'); el('roomPwClose').fire('click'); win.key('Escape');
+    chk(el('roomPwOverlay').classList.contains('on'), '  ★ 서버 답까지는 취소 · ✕ · Esc 로 안 닫힌다(보낸 뒤 취소는 지킬 수 없다)');
     const p2 = ui.ask('PLAY-4821', PW.viewOf({ code: 'pwWrong', left: 3 }));
     chk(el('roomPwMsg').classList.contains('err') && /남은 3번/.test(el('roomPwMsg').textContent) && dom.pins.every((x) => !x.disabled), '틀림 → 빨간 글 · 칸이 다시 열린다');
+    chk(el('roomPwCancel').disabled === false && !el('roomPwOverlay').classList.contains('checking'), '  서버 답이 오면 [취소]가 다시 켜진다');
     type(dom, 0, '1234');
     chk(dom.pins.map((x) => x.value).join('') === '1234', '  한 칸에 붙여넣으면 네 칸에 차례로');
     dom.pins[3].fire('keydown', { key: 'Enter' });
@@ -136,6 +140,15 @@ async function judge(S){
     chk(!s6 && el('roomPwOverlay').classList.contains('on') && el('roomPwCode').textContent === 'B', '★ 창을 빼앗긴 입장(A)이 close 해도 지금 창(B)은 그대로');
     ui.close(oB);
     chk(await within(p6) === null && !el('roomPwOverlay').classList.contains('on'), 'close(지금 주인) → 기다리던 질문은 null · 창을 닫는다');
+    const oC = {}, oD = {};
+    const p7 = ui.ask('C', PW.viewOf({ code: 'pwRequired' }), oC);
+    ui.takeOver(oC);
+    let s7 = false; p7.then(() => { s7 = true; }); await tick();
+    chk(!s7 && el('roomPwOverlay').classList.contains('on'), '  자기 표로 takeOver 하면 아무 일 없음');
+    ui.takeOver(oD);
+    chk(await within(p7) === null && !el('roomPwOverlay').classList.contains('on'), '★ 새 입장이 시작되면(takeOver) 남의 창은 null 로 끝나고 닫힌다');
+    const p8 = ui.ask('C', PW.viewOf({ code: 'pwWrong', left: 2 }), oC);
+    chk(await within(p8) === null && !el('roomPwOverlay').classList.contains('on'), '  ★ 빼앗긴 입장이 다시 물어도 창을 안 띄우고 바로 null');
   }
 }
 
@@ -154,8 +167,11 @@ async function judge(S){
     ['UI', "  if(pending) finish(null);   // 앞 질문이", "  // 앞 질문이", '겹친 질문을 안 끝냄'],
     ['UI', "        if(d && list[i + 1]) list[i + 1].focus();", "", '다음 칸으로 안 넘어감'],
     ['UI', "  if(who !== owner) return;", "", '주인을 안 보고 닫음(겹친 입장이 남의 창을 닫음)'],
+    ['UI', "function userClose(){ if(!checking) closeNow(); }", "function userClose(){ closeNow(); }", '보낸 뒤에도 취소가 먹음'],
+    ['UI', "  if(who && dropped.has(who)) return Promise.resolve(null);\n", "", '빼앗긴 입장이 창을 다시 띄움'],
+    ['UI', "  dropped.add(owner);\n  closeNow();", "", '새 입장이 남의 창을 안 닫음'],
     ['UI', "  window.addEventListener('keydown', (e) => {", "  ((e) => {", 'Esc 를 창에서 안 받음(막힘에서 Esc 가 안 먹음)'],
-    ['UI', "    e.preventDefault(); e.stopPropagation();\n    closeNow();", "    closeNow();", 'Esc 를 막지 않음(아래 창도 같이 닫힘)'],
+    ['UI', "    e.preventDefault(); e.stopPropagation();\n    userClose();", "    userClose();", 'Esc 를 막지 않음(아래 창도 같이 닫힘)'],
     ['UI', "    if(e.key !== 'Escape' || !$('roomPwOverlay').classList.contains('on')) return;", "    if(e.key !== 'Escape') return;", '닫힌 창이 Esc 를 가로챔'],
   ];
   const caught = [];

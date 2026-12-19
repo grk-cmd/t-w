@@ -97,7 +97,7 @@ function mkEnv(opt, mod){
     toast: (m) => env.toasts.push(m),
     escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     invites: port,
-    startRoom: async (c) => { env.started.push(c); if(env.startHold) await new Promise((r) => { env.startDone = r; }); if(env.startThrows) throw new Error('start'); },
+    startRoom: async (c) => { env.started.push(c); if(env.startHold) await new Promise((r) => { env.startDone = r; }); if(env.startThrows) throw new Error('start'); return env.startRet; },
     doLeaveRoom: async (o) => { env.left.push(o); if(env.leaveThrows) throw new Error('leave'); env.active = false; },
     friendInRoom: (f) => !!f.room,
     myHomeFriends: () => env.friends,
@@ -371,8 +371,8 @@ await sec('── 5. 방 초대 받기', async () => {
   }
   /* 🔒 초대는 입장이 끝난 뒤에 지운다(방장 초대가 남아야 서버가 비밀번호를 묻지 않는다) · 입장이 던지면 E-ROOM-08 · busy 풀림 · 초대는 남김 */
   {
-    const runStart = async (mod, throws) => {
-      const q = mkEnv({}, mod); q.mk(); q.active = false; q.startHold = true; q.startThrows = !!throws;
+    const runStart = async (mod, throws, ret) => {
+      const q = mkEnv({}, mod); q.mk(); q.active = false; q.startHold = true; q.startThrows = !!throws; q.startRet = ret;
       q.subs[0].cb({ y: { ts: q.now, fromName: '나비', roomCode: 'RP' } });
       q.popup().children[0].querySelector('[data-a="ok"]').onclick();
       await flush(); await flush();
@@ -385,11 +385,14 @@ await sec('── 5. 방 초대 받기', async () => {
     const okThrow = ({ q }) => q.errs.join() === 'E-ROOM-08' && q.cleared.length === 0 && !q.api.busy();
     chk(okOrder(await runStart()), '★ 수락 — 입장이 끝나기 전엔 초대를 안 지우고 busy · 끝난 뒤에 지움');
     chk(okThrow(await runStart(undefined, true)), '★ 입장이 던지면 — E-ROOM-08 한 번 · busy 풀림 · 초대는 남김');
+    const okPwCancel = ({ q }) => q.errs.length === 0 && q.cleared.length === 0 && !q.api.busy();
+    chk(okPwCancel(await runStart(undefined, false, { pwCancelled: true })), '★ 비밀번호 창에서 취소하면 — 초대는 남김(다시 누를 수 있게) · 오류 번호 없음 · busy 풀림');
     for(const [nm, m, ok, th] of [
-      ['입장을 기다리지 않음', MOD.replace('try{ await startRoom(inv.roomCode); }', 'try{ startRoom(inv.roomCode); }'), okOrder, false],
+      ['입장을 기다리지 않음', MOD.replace('try{ res = await startRoom(inv.roomCode); }', 'try{ res = startRoom(inv.roomCode); }'), okOrder, false],
       ['입장 실패를 번호 없이 넘김', MOD.replace("catch(e){ TwErrorCodes.notify('E-ROOM-08', e); _roomInviteBusy = false; return; }", "catch(e){ _roomInviteBusy = false; return; }"), okThrow, true],
       ['입장 실패에 busy 를 안 풂', MOD.replace("catch(e){ TwErrorCodes.notify('E-ROOM-08', e); _roomInviteBusy = false; return; }", "catch(e){ TwErrorCodes.notify('E-ROOM-08', e); return; }"), okThrow, true],
-    ]){ let bad; try{ bad = !ok(await runStart(m, th)); }catch(_){ bad = true; } chk(m !== MOD && bad, '  mutation test — ' + nm + ' → 빨강'); }
+      ['비밀번호 취소에도 초대를 지움', MOD.replace("        if(res && res.pwCancelled){ _roomInviteBusy = false; return; }\n", ""), okPwCancel, 'pw'],
+    ]){ let bad; try{ bad = !ok(await runStart(m, th === 'pw' ? false : th, th === 'pw' ? { pwCancelled: true } : undefined)); }catch(_){ bad = true; } chk(m !== MOD && bad, '  mutation test — ' + nm + ' → 빨강'); }
   }
   // 10분 — 거절하지 않고 창만 닫는다
   e.toasts = []; e.flashes = []; e.outs = [];

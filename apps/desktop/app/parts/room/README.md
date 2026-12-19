@@ -323,7 +323,7 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 
 **만드는 법** — app.js 의 방 입장 모듈 deps 에: `roomPw: TwRoomPw, roomPwUi: TwRoomPwUi.createRoomPwUi({ roomPw: TwRoomPw })`.
 
-**내놓는 것** — `TwRoomPw`: `PW_LEN` · `TEXT` · `isPwCode` · `isPw` · `digitsOnly` · `clockText` · `viewOf`. 창: `ask(code, view, owner)` → 넣은 비밀번호(문자열) 또는 `null`(취소 · 닫기 · 다른 입장이 창을 가져감) · `close(owner)`(지금 주인일 때만 닫음).
+**내놓는 것** — `TwRoomPw`: `PW_LEN` · `TEXT` · `isPwCode` · `isPw` · `digitsOnly` · `clockText` · `viewOf`. 창: `ask(code, view, owner)` → 넣은 비밀번호(문자열) 또는 `null`(취소 · 닫기 · 다른 입장이 창을 가져감) · `close(owner)`(지금 주인일 때만 닫음) · `takeOver(owner)`(새 입장이 시작될 때 — 남의 창을 닫는다). `startRoom` 은 비밀번호 창에서 멈췄으면 `{ pwCancelled: true }` 를 돌려준다.
 
 **함정**
 - 비밀번호는 realtime 이 확인한다(`join.pw`) — 앱은 모양만 본다. 틀리면 서버 거절이 다시 오고 창은 열린 채 문구만 바뀐다(`startRoom` 이 `viewOf` 가 `null` 일 때까지 되풀이).
@@ -331,7 +331,9 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 - 입력한 비밀번호는 provider(`P.pw`)에 그 방에 있는 동안 남아 다시 붙을 때도 실린다 — 저장하지 않는다.
 - 맞혔는데 방이 가득 찼으면 창을 닫고 «가득 찼어요» 안내(보통 `full` 길).
 - 막힘은 «들어가기» 가 꺼지고 «닫기» 만 남는다.
-- 창은 하나라 주인(입장마다 새 표 `pwTurn`)을 둔다 — 초대 수락 · 놀러 가기는 입장 깃발을 거치지 않아 겹칠 수 있다. 뒤 입장이 창을 가져가면 앞 입장은 `null` 을 받고 멈추며, `close(표)` 가 지금 주인일 때만 닫아 뒤 창을 건드리지 않는다.
+- 창은 하나라 주인(입장마다 새 표 `pwTurn`)을 둔다 — 초대 수락 · 놀러 가기는 입장 깃발을 거치지 않아 겹칠 수 있다. 새 입장이 시작되면(`takeOver`) 떠 있던 남의 창은 닫히고 그 입장은 `null` 을 받아 멈춘다(새 입장이 이긴다). 빼앗긴 표로 다시 묻는 `ask` 는 창을 띄우지 않는다. `close(표)` 는 지금 주인일 때만 닫는다.
+- 보낸 뒤 서버 답까지는 «확인하는 중…» — 취소 · ✕ · Esc 를 막는다(보낸 뒤 취소는 지킬 수 없다 — 맞으면 이미 들어간다).
+- 초대 수락에서 비밀번호 창을 취소하면 초대는 남긴다(`pwCancelled` — 다시 누를 수 있게).
 
 검사: `checks/sim-room-pw.js` · 입장 흐름은 `checks/sim-room-entry.js` · 통신은 `checks/sim-room-rt.js`.
 

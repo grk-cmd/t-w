@@ -1532,6 +1532,7 @@
     border:2px solid;border-color:var(--win-lo) var(--win-hi) var(--win-hi) var(--win-lo);border-radius:var(--win-radius-el) !important;}
   .room-pw-pin:disabled{background:var(--win-face-2);}
   #roomPwOverlay[data-kind="wrong"] .room-pw-pin{border-color:var(--win-error) var(--win-hi) var(--win-hi) var(--win-error);}
+  #roomPwOverlay.checking #roomPwClose{opacity:.4;pointer-events:none;}   /* 보낸 뒤 서버 답까지 닫기를 막는다(room-pw-ui.js) */
   #codeModal,#exportModal,#glbEncModal,#glbLoadModal,#assetGenModal,#assetImpModal,#inviteModal{width:420px;max-width:92vw;padding:0 18px 18px;
     background:var(--win-face); border:2px solid; border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);
     box-shadow: inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2), 3px 3px 0 rgba(0,0,0,.35);border-radius:var(--win-radius-el) !important;}

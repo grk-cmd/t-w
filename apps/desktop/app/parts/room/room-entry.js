@@ -571,11 +571,16 @@ function _warnSecretExpiry(expiresAt, nowMs){
   const left = Math.ceil((expiresAt - nowMs) / 86400000);
   if(left <= SECRET_EXPIRY_WARN_DAYS) toast('🔒 이 시크릿룸은 ' + left + '일 뒤 만료돼요 (' + _srFmtDate(expiresAt) + ')');
 }
-/** @param {string} code  @param {string} [movedNotice] 빈 방을 옮겨 열 때 «연결됐어요» 대신 띄울 안내(새로 열었을 때만) */
+/** @param {string} code  @param {string} [movedNotice] 빈 방을 옮겨 열 때 «연결됐어요» 대신 띄울 안내(새로 열었을 때만)
+ *  @returns {Promise<{ pwCancelled: true } | undefined>} 비밀번호 창에서 멈췄으면(취소 · 닫기 · 다른 입장이 창을 가져감) 표시 — 초대 수락이 초대를 남긴다 */
 async function startRoom(code, movedNotice){
   if(window._deviceSessionLost){ toast(DEVICE_BLOCKED_TEXT); return; }   // 🖥️ 이 PC 연결이 끊긴 동안(device-lost.js)
   const myDef=slots[curSlot()]||slots.find(Boolean);
   if(!myDef){ toast('먼저 내 캐릭터를 만들어 주세요'); return; }
+  /* 🔒 pwTurn 은 이 입장이 띄울 비밀번호 창의 주인 표. 새 입장이 시작되면 떠 있는 남의 창은 닫히고 그 입장은 멈춘다(새 입장이 이긴다) —
+     초대 수락 · 놀러 가기는 입장 깃발을 거치지 않아 겹칠 수 있다 */
+  const pwTurn = {};
+  roomPwUi.takeOver(pwTurn);
   /* 🔒 시크릿룸 — 발급 · 기간 · 정원(방장은 정원 밖) · 방장 고정은 서버가 판정한다(secretClosed · full).
      여기서는 «내 방을 아무도 없을 때 연다» 만 가른다 — 그때만 같이 듣기를 정한다(서버는 시크릿룸 create 에서 music 만 본다). */
   const isSecret = /^SCRT-/.test(code);
@@ -601,9 +606,7 @@ async function startRoom(code, movedNotice){
   _clearHiddenSeats();   // 🙈 숨김은 그 방에 있는 동안만
   const t = setTimeout(()=>{ if(!roomRt.isReady()) toast('📡 서버에 연결하는 중…'); }, ROOM_CONNECTING_TOAST_MS);
   let r, pw = null;
-  /* 🔒 잠긴 방 — 서버가 비밀번호를 물으면(pwRequired · pwWrong) 창에서 받아 다시 들어간다. 창은 입장이 끝날 때까지 떠 있다(틀리면 칸만 비운다).
-     pwTurn 은 이 입장이 띄운 창의 주인 표 — 초대 수락 · 놀러 가기가 겹쳐 창을 가져가면 이 입장은 그 창을 닫지 않는다 */
-  const pwTurn = {};
+  /* 🔒 잠긴 방 — 서버가 비밀번호를 물으면(pwRequired · pwWrong) 창에서 받아 다시 들어간다. 창은 입장이 끝날 때까지 떠 있다(틀리면 칸만 비운다) */
   try{
     for(;;){
       try{ r = await Presence.start(code, myDef, presenceChanged, { provider: makeRoomProvider(create, pw) }); }
@@ -611,7 +614,7 @@ async function startRoom(code, movedNotice){
       const pwView = roomPw.viewOf(r);
       if(!pwView) break;
       pw = await roomPwUi.ask(code, pwView, pwTurn);
-      if(pw === null){ _clearPendingCreate(); refreshInviteUI(); return; }   // 취소 · 막힘에서 닫기 · 겹친 입장이 창을 가져감
+      if(pw === null){ _clearPendingCreate(); refreshInviteUI(); return { pwCancelled: true }; }   // 취소 · 막힘에서 닫기 · 겹친 입장이 창을 가져감
     }
   }finally{ roomPwUi.close(pwTurn); }   // 들어갔거나 · 다른 까닭으로 막혔거나(정원 등 — 아래 안내) · 던졌거나 — 내 창일 때만 닫힌다
   if(!(r && r.ok)){

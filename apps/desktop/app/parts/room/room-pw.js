@@ -17,6 +17,7 @@ const TEXT = Object.freeze({
   lockUnknown: '지금은 비밀번호로 들어갈 수 없어요.',   // 서버가 막힘 종류를 안 실었다(옛 서버) — 어느 쪽인지 짐작하지 않는다
   retryAt: (hhmm) => hhmm + ' 뒤에 다시 해 주세요',
   retryLater: '잠시 뒤에 다시 해 주세요',
+  checking: '확인하는 중…',   // 보낸 뒤 서버 답까지 — 이 동안은 취소 · 닫기를 막는다
 });
 
 function isPwCode(code){ return PW_CODES.indexOf(code) >= 0; }
