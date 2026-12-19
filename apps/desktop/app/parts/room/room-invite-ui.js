@@ -9,7 +9,7 @@
      Presence 는 app.js 에서 이 모듈을 만드는 줄보다 앞에 선언되고 다시 대입되지 않는 const 라 값으로 받는다.
    ★ 밖에서 부르는 이름은 없다 — 버튼(#inviteFriendBtn · #fsInviteFriendBtn) 연결과 초대 수신 구독을 전부 만들 때 건다.
    🙅 이 사람 초대 안 받기(B-1129-7): 서버 기능 표 receivePrefs 가 켜져 있으면 받은 초대 팝업 맨 아래에 작은 글자 — 누르면 서버에 막아 두고
-     팝업은 거절처럼 닫힌다(초대도 지운다). 실패하면 E-ROOM-18 · 팝업은 그대로. 다시 받기는 ⚙ 설정 › 방 연결(receive-prefs-ui.js).
+     팝업은 거절처럼 닫힌다(초대도 지운다). 실패하면 E-ROOM-18(상한에 닿음 RECEIVE_BLOCK_FULL 은 서버 문구만) · 팝업은 그대로. 다시 받기는 ⚙ 설정 › 방 연결(receive-prefs-ui.js).
    🙋 방장만 초대(투게더룸 · 시크릿룸): 초대할 수 없으면(canInvite 'no') 두 버튼을 흐리게 하고 아래 한 줄(#inviteHostOnly · #fsInviteHostOnly)을 보인다.
      들어감 · 나감 · meta 가 바뀔 때(onRoomChanged) 다시 그린다 · 그새 막혔으면 열린 친구 고르기 창을 닫는다. 규칙 · 글은 invite-perm.js, 막는 판정은 서버.
      반환값(showPopup · busy)은 검사용이다.
@@ -360,7 +360,12 @@ function showRoomInvitePopup(fromName, roomCode, fromId, cb){
     if(blockBtn.disabled) return;
     blockBtn.disabled = true;
     try{ await blockInviter(fromId); }
-    catch(e){ TwErrorCodes.notify('E-ROOM-18', e); blockBtn.disabled = false; return; }
+    catch(e){
+      /* 안 받는 사람이 상한에 닿음 — 고장이 아니라 서버 규칙이라 오류 번호 없이 서버 문구만(상한은 서버가 정한다) */
+      if(e && e.code === 'RECEIVE_BLOCK_FULL' && e.message) toast(e.message);
+      else TwErrorCodes.notify('E-ROOM-18', e);
+      blockBtn.disabled = false; return;
+    }
     done(false);   // 거절과 같은 길 — 초대를 지운다(서버도 막는 순간 지운다)
     toast(BLOCK_TEXT.done(fromName));
   };

@@ -12,9 +12,10 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
-const SRC = { mod: need('receive-prefs.js'), ui: need('receive-prefs-ui.js'), store: need('account-store.js'), safe: need('safe-html.js'), html: need('desk-companion-prototype.html'), app: need('app.js') };
+const SRC = { mod: need('receive-prefs.js'), ui: need('receive-prefs-ui.js'), store: need('account-store.js'), safe: need('safe-html.js'), person: need('person-name.js'), html: need('desk-companion-prototype.html'), app: need('app.js') };
 const classic = (src, name) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w[name]; };
 const SAFE = classic(SRC.safe, 'TwSafeHtml');
+const PERSON = classic(SRC.person, 'TwPersonName');
 const validCode = classic(SRC.store, 'TwAccountStore').validCode;
 const settle = async () => { for(let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
 const warns = [];
@@ -161,7 +162,7 @@ function mkUi(answers, opt){
   const dom = mkDom();
   const env = { on: opt.on !== false, tabFns: [], toasts: [], errs: [] };
   const UI = classic(opt.ui || SRC.ui, 'TwReceivePrefsUi');
-  const ui = UI.createReceivePrefsUi({ document: dom.document, prefs: p, enabled: () => env.on, onTabShown: (fn) => env.tabFns.push(fn), safeHtml: SAFE,
+  const ui = UI.createReceivePrefsUi({ document: dom.document, prefs: p, enabled: () => env.on, onTabShown: (fn) => env.tabFns.push(fn), safeHtml: SAFE, personName: PERSON,
     toast: (m) => env.toasts.push(m), notifyError: (c) => env.errs.push(c) });
   env.tab = async (k) => { env.tabFns.forEach((fn) => fn(k)); await settle(); };
   return { p, A, dom, env, ui, els: dom.els };
@@ -225,6 +226,12 @@ await sec('── 3. 화면', async () => {
     await t.els.fsRecvListBtn.fire('click');
     await clickData(t.dom, 'unblock', ME.b); await settle();
     chk(t.env.toasts.join() === '나 님의 초대를 다시 받아요' && t.els.fsRecvListBtn.textContent === '안 받는 사람 0명' && t.els.fsRecvList.innerHTML.includes('없어요'), '다시 받기 — 안내 · 목록이 서버 답으로 · 빈 목록은 «없어요»');
+    const nn = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.b, name: '  ' }] }), ['DELETE /v2/me/receive-prefs/blocked-inviters/' + ME.b]: ans() });
+    await nn.env.tab('room'); await nn.els.fsRecvListBtn.fire('click');
+    const shownEmpty = PERSON.shown('');
+    chk(nn.els.fsRecvList.innerHTML.includes(SAFE.text(shownEmpty)), '빈 이름 — 이름 표시 한 곳(person-name.js)의 글로');
+    await clickData(nn.dom, 'unblock', ME.b); await settle();
+    chk(nn.env.toasts.join() === shownEmpty + ' 님의 초대를 다시 받아요', '빈 이름 다시 받기 안내도 같은 글로');
     const u = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.b, name: '나' }] }), ['DELETE /v2/me/receive-prefs/blocked-inviters/' + ME.b]: new Error('x') });
     await u.env.tab('room');
     await clickData(u.dom, 'unblock', ME.b); await settle();
@@ -256,7 +263,7 @@ await sec('── 4. mutation test', async () => {
     ["    catch(e){ notifyError('E-ROOM-17', e); return false; }", "    catch(e){ return false; }", async (ui) => {
       const t = mkUi({ 'GET /v2/me/receive-prefs': ans(), 'PATCH /v2/me/receive-prefs': new Error('x') }, { ui }); await t.env.tab('room');
       await t.els.fsRecvInvite.fire('change'); await settle(); return t.env.errs.join() === 'E-ROOM-17'; }, '쓰기 실패를 조용히 넘기면 빨강'],
-    ["safeHtml.text(b.name || TEXT.noName)", "(b.name || TEXT.noName)", async (ui) => {
+    ["safeHtml.text(personName.shown(b.name))", "personName.shown(b.name)", async (ui) => {
       const t = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.a, name: '<i>' }] }) }, { ui }); await t.env.tab('room');
       await t.els.fsRecvListBtn.fire('click'); return !t.els.fsRecvList.innerHTML.includes('<i>'); }, '이름을 안 씻으면 빨강'],
   ];
@@ -272,7 +279,7 @@ await sec('── 5. 배선', () => {
   chk(['fsRecvBox', 'fsRecvState', 'fsRecvBody', 'fsRecvInvite', 'fsRecvFriend', 'fsRecvInviteLbl', 'fsRecvFriendLbl', 'fsRecvListBtn', 'fsRecvList'].every((id) => SRC.html.includes('id="' + id + '"')), 'html — 묶음 칸이 다 있다');
   const tab = SRC.html.slice(SRC.html.indexOf('id="fsTabMulti"'), SRC.html.indexOf('id="fsTabInfo"'));
   chk(tab.includes('id="fsRecvBox"') && /<div id="fsRecvBox"[^>]*\bhidden\b/.test(tab), '묶음은 ⚙ 설정 › 방 연결 탭 안 · 처음엔 숨김');
-  chk(/session\.onReset\(\(\)=>receivePrefs\.reset\(\)\)/.test(SRC.app) && /blockInviter: \(code\)=>receivePrefs\.block\(code\)/.test(SRC.app) && /enabled: \(\)=>TwServerFeatures\.on\('receivePrefs'\)/.test(SRC.app),
+  chk(/personName: TwPersonName/.test(SRC.app) && /session\.onReset\(\(\)=>receivePrefs\.reset\(\)\)/.test(SRC.app) && /blockInviter: \(code\)=>receivePrefs\.block\(code\)/.test(SRC.app) && /enabled: \(\)=>TwServerFeatures\.on\('receivePrefs'\)/.test(SRC.app),
     'app.js — 계정이 바뀌면 reset · 초대 팝업의 막기 · 서버 기능 표');
 });
 

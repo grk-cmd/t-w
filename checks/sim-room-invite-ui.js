@@ -10,7 +10,7 @@
            가장 최근 초대를 🔔 일정 알림 줄로(팝업이 떠 있을 때도) ·
            작업표시줄 깜빡임은 팝업과 수명을 같이 · done 은 한 번만
    ・6절: app.js 배선 · 계정이 바뀌면 받기를 놓고 비우는 시작 줄
-   ・8절: 🙅 이 사람 초대 안 받기 — 기능이 꺼지면 글자 없음 · 누르면 그 사람을 막고 거절처럼 닫힘(초대 지움) · 실패면 E-ROOM-18 · 팝업 그대로
+   ・8절: 🙅 이 사람 초대 안 받기 — 기능이 꺼지면 글자 없음 · 누르면 그 사람을 막고 거절처럼 닫힘(초대 지움) · 실패면 E-ROOM-18(상한은 서버 문구만) · 팝업 그대로
    ・7절: 🙋 방장만 초대 — 막히면 두 버튼 흐림 · 아래 한 줄 · «모름» 은 안 잠금 · 방이 바뀌면 다시 그림 · 그새 막히면 열린 창을 닫음 · 서버 거절 안내
    [실행] room-invite-ui.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
 'use strict';
@@ -112,7 +112,7 @@ function mkEnv(opt, mod){
     inviteNotice: { note: (id, inv) => { env.notes.push(id + ':' + (inv && inv.roomCode)); return true; } },
     invitePerm: ctx.TwInvitePerm, onRoomChanged: (fn) => { env.roomFns.push(fn); },
     serverFeatures: { on: (n) => { if(n === 'receivePrefs') return env.recv; if(n !== 'inviteHostOnly') throw new Error('모르는 기능 ' + n); return env.feature; } },
-    blockInviter: async (code) => { if(env.blockThrows) throw new Error('block'); env.blocked.push(code); },
+    blockInviter: async (code) => { if(env.blockFull){ const er = new Error('안 받는 사람은 100명까지예요'); er.code = 'RECEIVE_BLOCK_FULL'; throw er; } if(env.blockThrows) throw new Error('block'); env.blocked.push(code); },
     roomInvite: () => ({ yes: { channel: 2, meta: { host: 'ME' }, isHost: true }, no: { channel: 2, meta: { host: 'H' }, isHost: false }, unknown: { channel: 2, meta: null, isHost: false }, work: { channel: 1, meta: { host: 'H' }, isHost: false } })[env.can],   // 지금 방 모양 — 판정은 진짜 invite-perm.js
   });
     if(!opt.noStart) env.api.startReceive(env.sess());   // 계정 확인 뒤 app-boot 가 한 번 부르는 시작(만들 때는 구독이 없다)
@@ -494,7 +494,14 @@ await sec('── 8. 🙅 이 사람 초대 안 받기', async () => {
   e.blockThrows = true;
   await b.onclick(); await flush();
   chk(e.errs.join() === 'E-ROOM-18' && e.cleared.length === 0 && e.api.busy() === true && b.disabled === false, '실패면 E-ROOM-18 · 팝업 그대로 · 초대 안 지움 · 다시 누를 수 있다');
-  e.blockThrows = false;
+  e.blockThrows = false; e.blockFull = true; e.errs.length = 0;
+  await b.onclick(); await flush();
+  chk(!e.errs.length && e.toasts.includes('안 받는 사람은 100명까지예요') && e.cleared.length === 0 && b.disabled === false, '★ 상한에 닿음(RECEIVE_BLOCK_FULL) — 오류 번호 없이 서버 문구 · 팝업 그대로');
+  const fm = mkEnv(null, MOD.replace("if(e && e.code === 'RECEIVE_BLOCK_FULL' && e.message) toast(e.message);\n      else ", '')); fm.recv = true; fm.blockFull = true; fm.mk();
+  fm.subs[0].cb({ uA0000001: { ts: fm.now, fromName: '가', roomCode: 'RA' } });
+  await fm.popup().children[0].querySelector('[data-a="block"]').onclick(); await flush();
+  chk(MOD.includes("e.code === 'RECEIVE_BLOCK_FULL'") && fm.errs.join() === 'E-ROOM-18', '  mutation test: 상한 갈래를 빼면 오류 번호로 떠 빨강');
+  e.blockFull = false;
   const p = b.onclick(); const again = b.onclick();
   await p; await again; await flush(); await flush();
   chk(e.blocked.join() === 'uA0000001', '보낸 사람 userCode 로 막는다 — 겹쳐 눌러도 한 번');

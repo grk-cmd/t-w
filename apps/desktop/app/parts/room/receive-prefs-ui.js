@@ -16,7 +16,6 @@ const TEXT = Object.freeze({
   listEmpty: '초대를 안 받는 사람이 없어요',
   unblock: '다시 받기',
   unblocked: (name) => name + ' 님의 초대를 다시 받아요',
-  noName: '이름 없음',
 });
 
 /**
@@ -26,6 +25,7 @@ const TEXT = Object.freeze({
  *   enabled: () => boolean,                  // 서버 기능 표 receivePrefs
  *   onTabShown: (fn: (tab: string) => void) => void,   // ⚙ 설정 탭을 보일 때(settings-panel.js)
  *   safeHtml: { text(v: unknown): string, attr(v: unknown): string },   // TwSafeHtml
+ *   personName: { shown(name: unknown): string },   // TwPersonName — 빈 이름 표시 한 곳
  *   toast: (msg: string) => void,
  *   notifyError: (code: string, err: unknown) => void,
  * }} deps
@@ -35,6 +35,7 @@ function createReceivePrefsUi(deps){
   const prefs = deps.prefs;
   const enabled = deps.enabled;
   const safeHtml = deps.safeHtml;
+  const personName = deps.personName;
   const esc = safeHtml.attr;   // 속성값(data-code)
   const toast = deps.toast;
   const notifyError = deps.notifyError;
@@ -77,7 +78,7 @@ function createReceivePrefsUi(deps){
     listEl.hidden = !listOpen;
     if(!listOpen) return;
     listEl.innerHTML = p.blocked.length
-      ? p.blocked.map((b) => '<div class="recv-row"><span class="recv-name">' + safeHtml.text(b.name || TEXT.noName) + '</span>' +
+      ? p.blocked.map((b) => '<div class="recv-row"><span class="recv-name">' + safeHtml.text(personName.shown(b.name)) + '</span>' +
           '<button type="button" class="ri-pw-btn" data-recv="unblock" data-code="' + esc(b.userCode) + '"' + (busy ? ' disabled' : '') + '>' +
           safeHtml.text(TEXT.unblock) + '</button></div>').join('')
       : '<div class="rc-hint">' + safeHtml.text(TEXT.listEmpty) + '</div>';
@@ -103,7 +104,7 @@ function createReceivePrefsUi(deps){
       const code = btn.dataset.code;
       const st = prefs.state();
       const who = st.prefs && st.prefs.blocked.find((b) => b.userCode === code);
-      if(await write(() => prefs.unblock(code))) toast(TEXT.unblocked((who && who.name) || TEXT.noName));
+      if(await write(() => prefs.unblock(code))) toast(TEXT.unblocked(personName.shown(who && who.name)));
     }
   });
 

@@ -5024,14 +5024,14 @@ const runBoot = TwRunBoot.createRunBoot({
 });
 runBoot.begin();
 /* ═══════════════ 🙋 투게더룸 친구 초대 ═══════════════ */
-/* 🙋 친구 고르기 창 · 초대 보내기 · 🚪 방 초대 받기(수락 / 거절 팝업 · 3분 자동 거절 · 작업표시줄 깜빡임)는
-   parts/room-invite-ui.js 로 옮겼다(앱 FSD 10번 · docs/APP_FSD_MAP.md).
-   ★ 원래 자리인 여기서 만든다 — 모듈이 만들 때 바로 하는 일(창 버튼 · 끌기 · resize 연결, 초대 수신 구독 또는 firebase-ready 기다림)이
-     예전과 같은 때 돈다. 밖에서 부르는 이름은 없다.
-   함수 deps 는 화살표로 감싼다(부를 때 찾게). _myHomeFriends 는 다시 대입되는 let 이라 읽는 함수로,
-   Presence 는 이 줄보다 앞에 선언되고 다시 대입되지 않는 const 라 값으로 넘긴다.
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
-const receivePrefs = TwReceivePrefs.createReceivePrefs({ api: TwApi.authed, isUserCode: TwAccountStore.validCode }); TwReceivePrefsUi.createReceivePrefsUi({ document, prefs: receivePrefs, enabled: ()=>TwServerFeatures.on('receivePrefs'), onTabShown: (...a)=>settingsMod.onTabShown(...a), safeHtml: TwSafeHtml, toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) });  const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({   // 🙅 방 초대 · 친구 요청 안 받기(room/receive-prefs*.js) · 🙋 친구 초대 · 받은 초대
+/* 원래 자리에서 만든다 — 만들 때 하는 일(창 버튼 · 초대 수신 구독)이 예전과 같은 때 돈다(parts/room/room-invite-ui.js).
+   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler). */
+const receivePrefs = TwReceivePrefs.createReceivePrefs({ api: TwApi.authed, isUserCode: TwAccountStore.validCode });   // 🙅 방 초대 · 친구 요청 안 받기
+TwReceivePrefsUi.createReceivePrefsUi({
+  document, prefs: receivePrefs, enabled: ()=>TwServerFeatures.on('receivePrefs'), onTabShown: (...a)=>settingsMod.onTabShown(...a),
+  safeHtml: TwSafeHtml, personName: TwPersonName, toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a),
+});
+const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({   // 🙋 친구 초대 · 받은 초대
   toast: (...a)=>toast(...a), blockInviter: (code)=>receivePrefs.block(code),
   escHtml: (...a)=>escHtml(...a),
   invites: TwRoomInviteRt.store,

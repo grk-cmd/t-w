@@ -39,7 +39,7 @@ function shapeError(what){ return new Error('receive-prefs: ' + what + ' 답 모
  * @param {{
  *   api: { get(path: string, opts: object): Promise<any>, patch(path: string, body: object, opts: object): Promise<any>,
  *          put(path: string, body: object, opts: object): Promise<any>, del(path: string, opts: object): Promise<any> },   // 로그인 API 통로(TwApi.authed) — 실패는 ApiError 로 던진다
- *   isUserCode: (code: unknown) => boolean,   // 친구 코드 모양(account-state.js — 한 곳)
+ *   isUserCode: (code: unknown) => boolean,   // 친구 코드 모양(shared/account-store.js validCode — 한 곳)
  * }} deps
  */
 function createReceivePrefs(deps){
