@@ -30,7 +30,7 @@
  *   bugReportLink: () => string,                                 // 답변 칸 [💬 오픈카톡] 기본 주소(원격 설정 bugReport.link — 없으면 '')
  *   rtOn: (kind: string, fn: Function) => Function,              // realtime 알림 걸기(TwRtHub.store.on)
  *   getMyUserId: () => string,                                   // 내 유저 코드 — 📝 임시저장 주인(계정마다 따로)
- *   serverFeatures: { on: (name: string) => boolean },           // 서버가 받는 기능 표(TwServerFeatures) — 📎 bugImages
+ *   serverFeatures: { on: (name: string) => boolean },           // 서버가 받는 기능 표(TwServerFeatures) — 📎 bugImages · 🙈 bugAnon
  *   bugImages: ReturnType<typeof window.TwBugImages.createBugImages>,   // 📎 고르기 칸 · 작은 그림 · 크게 보기(bug-images.js)
  * }} deps */
 function createBugBoardUi(deps){
@@ -56,6 +56,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
   const KIND = bugApi.KIND;
   const IMG = lib.BUG_IMG_TEXT;
   const imagesOn = () => serverFeatures.on('bugImages');   // 서버가 사진 요청 · 사진 답글을 받는가 — 물을 때마다 표를 본다
+  const anonOn = () => serverFeatures.on('bugAnon');       // 서버가 공개 제보의 익명(anonymous)을 받는가
 
   /* 그 자리 번호 — 부르는 곳마다 하나(번호는 글자 그대로 — sim-error-codes 가 찾는다) */
   const SITE = Object.freeze({
@@ -405,7 +406,8 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     if(!sel.options.length) sel.innerHTML = lib.BUG_CATS.map(c => '<option value="' + esc(c[0]) + '">' + esc(c[1]) + '</option>').join('');
     $('bbWTitle').value = ''; $('bbWBody').value = ''; $('bbWErr').textContent = '';
     document.querySelectorAll('input[name="bbWVis"]').forEach(r => { r.disabled = false; r.checked = r.value === 'pub'; });
-    $('bbWEnv').checked = true; $('bbWNotice').checked = false;
+    $('bbWEnv').checked = true; $('bbWNotice').checked = false; $('bbWAnon').checked = false;
+    paintAnon();
     loaded = null; writeSeq++;
     show('write');
     renderDrafts();
@@ -460,8 +462,17 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
   let loaded = null;
   let writeSeq = 0;   // 글쓰기를 새로 열 때마다 — 비슷한 제보를 찾는 동안 나갔다 다시 열면 늦게 온 결과를 버린다
   const draftOwner = () => getMyUserId() || '';
+  const pickedVis = () => ((document.querySelector('input[name="bbWVis"]:checked') || {}).value === 'prv' ? 'prv' : 'pub');
+  /* 🙈 익명 체크 — 서버가 받고(bugAnon) · 공개를 골랐고 · 공지가 아닐 때만 보인다. 숨으면 체크도 끈다(숨은 체크로 올라가지 않게) */
+  const anonShown = () => anonOn() && pickedVis() === 'pub' && !(admin() && $('bbWNotice').checked);
+  function paintAnon(){
+    const on = anonShown();
+    $('bbWAnonRow').hidden = !on;
+    if(!on) $('bbWAnon').checked = false;
+  }
+  const anonPicked = () => anonShown() && $('bbWAnon').checked;
   const formNow = () => ({ cat: $('bbWCat').value, title: $('bbWTitle').value, body: $('bbWBody').value,
-    vis: (document.querySelector('input[name="bbWVis"]:checked') || {}).value === 'prv' ? 'prv' : 'pub' });
+    vis: pickedVis(), anon: anonPicked() });
   const writing = () => $('bbWriteView').style.display !== 'none';
   const dirty = () => writing() && lib.draftDirty(formNow(), loaded);
   function draftsLoad(){ let raw = null; try{ raw = localStorage.getItem(lib.BUG_DRAFT_KEY); }catch(_){} return lib.draftsRead(raw, draftOwner()); }
@@ -501,6 +512,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const sel = $('bbWCat'); if([].some.call(sel.options, o => o.value === d.cat)) sel.value = d.cat;   // 없는 분류면 지금 값 그대로
     $('bbWTitle').value = d.title; $('bbWBody').value = d.body;
     document.querySelectorAll('input[name="bbWVis"]').forEach(r => { r.checked = r.value === d.vis; });
+    $('bbWAnon').checked = d.anon === true; paintAnon();
     loaded = d; $('bbWErr').textContent = '';
     renderDrafts();
   }
@@ -540,9 +552,10 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const notice = admin() && $('bbWNotice').checked;
     const p = {
       cat: $('bbWCat').value, title: $('bbWTitle').value, body: $('bbWBody').value,
-      vis: notice ? 'pub' : ((document.querySelector('input[name="bbWVis"]:checked') || {}).value || 'pub'),
+      vis: notice ? 'pub' : pickedVis(),
       notice,
     };
+    if(anonPicked()) p.anon = true;
     const bad = lib.checkPost(p); if(bad){ err.textContent = bad; return; }
     if(!notice && !skipSimilar){
       busy = true; btn.disabled = true; err.textContent = '';   // 찾는 동안도 busy — 연타가 두 번 올리지 않게
@@ -637,6 +650,8 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     $('bbPrev').addEventListener('click', () => { if(cursors.length > 1){ cursors.pop(); loadList(); } });
     $('bbNext').addEventListener('click', () => { if(nextCursor != null){ cursors.push(nextCursor); loadList(); } });
     $('bbWriteBtn').addEventListener('click', openWrite);
+    document.querySelectorAll('input[name="bbWVis"]').forEach(r => r.addEventListener('change', paintAnon));
+    $('bbWNotice').addEventListener('change', paintAnon);
     $('bbWCancel').addEventListener('click', () => askLeave(leaveLead(), () => show('list')));
     $('bbWDraft').addEventListener('click', () => saveDraft($('bbWErr')));
     $('bbDrafts').addEventListener('click', (e) => {

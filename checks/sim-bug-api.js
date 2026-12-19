@@ -161,6 +161,14 @@ async function judge(S){
       '요청 번호 — 성공 뒤 새 번호 · 닿지 못하면 같은 번호(두 번 안 올라감) · 서버가 거절하면 그다음은 새 번호');
     const bad = await throws(() => m.write({ vis: 'secret', cat: 'bug', title: 't', body: 'b' }));
     chk(!!bad && bad.code === 'INVALID' && authed.log.length === 6, '모르는 공개 범위는 요청 없이 던진다');
+    mode = 'ok';
+    await m.write({ vis: 'pub', cat: 'bug', title: 't', body: 'b', anon: true });
+    await m.write({ vis: 'pub', cat: 'bug', title: 't', body: 'b', anon: false });
+    chk(authed.log[6].body.anonymous === true && !('anonymous' in authed.log[7].body), '★ 공개 글 익명 — anon: true 일 때만 anonymous: true(아니면 칸 없음 · 지금과 같음)');
+    const n0 = authed.log.length;
+    const a1 = await throws(() => m.write({ vis: 'prv', cat: 'bug', title: 't', body: 'b', anon: true }));
+    const a2 = await throws(() => m.write({ vis: 'pub', cat: 'bug', title: 't', body: 'b', anon: true, notice: true }));
+    chk(!!a1 && a1.code === 'INVALID' && !!a2 && a2.code === 'INVALID' && authed.log.length === n0, '  비공개 · 공지에 익명은 요청 없이 던진다(서버도 거절)');
   }
   {
     const { m, authed } = mk(S.API, {
@@ -374,6 +382,8 @@ async function runAll(){
   await judge(S);
   say('── 6. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
+    ['익명을 비공개 · 공지에도 실음', S.API.replace("    if(p.vis !== 'pub' || p.notice === true) throw invalid('익명은 공개 제보에만');\n", ''), '규칙 밖 요청'],
+    ['익명을 안 실음', S.API.replace('    body.anonymous = true;\n', ''), '체크해도 이름이 보임'],
     ['줄 맞춤에서 mine 을 뺌', S.API.replace("mine: s.mine === true,", 'mine: false,'), '«내 글» 표시'],
     ['못 받음을 빈 목록으로 돌림', S.API.replace("return pageOf(await get(PATHS.list + queryOf({ filter, limit: n, cursor: nonEmpty(cursor) ? cursor : null })));",
       "try{ return pageOf(await get(PATHS.list + queryOf({ filter, limit: n, cursor: nonEmpty(cursor) ? cursor : null }))); }catch(_){ return { items: [], next: null }; }"), '실패 ≠ 없음'],

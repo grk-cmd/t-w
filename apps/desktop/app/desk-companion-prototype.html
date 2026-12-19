@@ -3892,6 +3892,7 @@
   .bb-row2 .bb-rst.on{border-color:var(--win-lo-2) var(--win-hi) var(--win-hi) var(--win-lo-2);background:var(--win-face-2);font-weight:bold;}
   .bb-new.mine{background:var(--win-accent);}
   .bb-row2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px;}
+  .bb-anon:not([hidden]){display:block;margin:2px 0 0 18px;}
   .bb-row2 select{width:auto;}
   .bb-btn.on{border-color:var(--win-lo-2) var(--win-hi) var(--win-hi) var(--win-lo-2);background:var(--kakao);}
   .bb-kk{display:none;align-items:center;gap:6px;margin-top:6px;padding:5px 8px;background:var(--win-star-bg);border:1px solid var(--win-star);font-size:10.5px;}
@@ -6847,6 +6848,7 @@
           <div class="bb-lbl">공개 범위</div>
           <label><input type="radio" name="bbWVis" value="pub" checked> 공개</label>
           <label><input type="radio" name="bbWVis" value="prv"> 비공개 (나와 관리자만)</label>
+          <label id="bbWAnonRow" class="bb-anon" hidden><input type="checkbox" id="bbWAnon"> 게시판에 이름 숨기기 (익명 · 관리자에게는 보여요)</label>
           <div class="bb-hint">공개 범위는 운영자 답변이나 내 답글이 달리기 전까지만 바꿀 수 있어요.</div>
           <div class="bb-row2">
             <label><input type="checkbox" id="bbWEnv" checked> 앱 버전·OS 같이 보내기</label>
