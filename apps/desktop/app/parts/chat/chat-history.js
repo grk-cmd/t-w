@@ -25,7 +25,7 @@ export const CHAT_SERVER_KEEP_MS = 3 * 24 * 3600 * 1000;   // 서버 보관 — 
 export const CHAT_CURSOR_MARGIN_MS = 60 * 1000;            // 커서를 이만큼 앞에서 다시 받는다(같은 ts · 늦게 확정된 줄) — id 로 겹침을 거른다
 export const CHAT_FIRST_LIMIT = 100;                        // 저장된 것이 없을 때 처음 받는 줄 수 — 예전 본문 구독과 같다
 export const CHAT_KEEP_MAX = 300;                           // 채널마다 남기는 최근 줄 수 — 서버(functions/chat-expire.js) · 이 PC · 화면이 같은 값(검사가 대조)
-export const CHAT_STORE_GRACE_MS = 2 * 60 * 1000;           // 이 PC 가 받은 지 이만큼 안 된 줄은 맞추기에서 지우지 않는다 — 서버는 퍼뜨린 뒤 묶어서 저장한다(0.2초 · 실패하면 다시)
+export const CHAT_STORE_GRACE_MS = 2 * 60 * 1000;           // 이 PC 가 받은 지 이만큼 안 된 줄은 맞추기에서 지우지 않는다 — 서버는 퍼뜨린 뒤 묶어서 저장한다(실패하면 다시). ⚠️ 서버 설정 room.chatStoreRetry 의 최대 재시도 시간보다 커야 맞다(policy-constants.allow b)
 export const CLEAR_SYS = 'clr';
 export const CLEAR_MARK = { name: '알림', text: '🗑 방장이 대화 기록을 지웠어요', sys: CLEAR_SYS };
 const SECRET_ROOM_PREFIX = 'SCRT-';                         // 시크릿룸도 채널은 togetherroom 이다 — 코드로 가른다
@@ -84,13 +84,13 @@ export function accountScope(base, code){
 }
 /* 이어 받은 구간 맞추기 — 지울 이 PC 줄 id.
    before = 받기 전 저장분 · seen = 받는 동안 온 id(지난 기록 + 실시간) · cover = subscribeSince 가 알려 준 받은 범위 { complete, until }
-   지우는 줄: ts 가 [since, 받은 끝] 안 · 받는 동안 안 왔음 · 이 PC 가 받은 지 CHAT_STORE_GRACE_MS 가 지남(at 이 없으면 옛 판이 저장한 줄 — 지난 실행 것)
+   지우는 줄: ts 가 [since, 받은 끝) 안(쪽 상한에서 멈추면 마지막 ts 와 같은 줄은 다음 쪽에 더 있을 수 있어 뺀다) · 받는 동안 안 왔음 · 이 PC 가 받은 지 CHAT_STORE_GRACE_MS 가 지남(at 이 없으면 옛 판이 저장한 줄 — 지난 실행 것)
    받은 범위를 모르면(cover 없음 · 모양 틀림) 하나도 지우지 않는다 — 모르는 것을 «없다» 로 치지 않는다. */
 export function staleLocal(before, seen, since, cover, startedAt){
   if(typeof since !== 'number' || !seen || !cover || typeof cover.complete !== 'boolean') return [];
   const until = cover.complete ? Infinity : cover.until;
   if(typeof until !== 'number') return [];
-  return (before || []).filter(x => x && x.id && typeof x.ts === 'number' && x.ts > 0 && x.ts >= since && x.ts <= until && !seen.has(x.id)
+  return (before || []).filter(x => x && x.id && typeof x.ts === 'number' && x.ts > 0 && x.ts >= since && x.ts < until && !seen.has(x.id)
     && !(typeof x.at === 'number' && startedAt - x.at < CHAT_STORE_GRACE_MS)).map(x => x.id);
 }
 /* 지울 채널 — 저장해 둔 채널(id → 만든 시각) 중 지금 방 메타에 없거나 만든 시각이 다른 것(같은 자리에 새 채널) */
@@ -333,8 +333,9 @@ export function createChatHistory(deps){
   const wipeRoom = (room) => room ? mine(st => st.wipeRoom(room), null) : Promise.resolve(null);
   const wipeAll = () => mine(st => st.wipeAll(), null);
   const count = () => mine(st => st.count(), 0);
-  /* 계정 놓기 — 그 계정 칸만 지운다. 놓는 길이 계정 코드를 먼저 지우므로 코드를 받는다(account.js _wipeAccountLocal) */
-  const wipeAccount = (code) => (storeFor && typeof code === 'string' && code) ? storeOf(code).wipeAll() : Promise.resolve(null);
+  /* 계정 놓기 — 그 계정 칸을 지운다. 놓는 길이 계정 코드를 먼저 지우므로 코드를 받는다(account.js _wipeAccountLocal)
+     ⚠️ 옛 칸을 먼저 이 계정으로 옮긴 뒤 지운다 — 안 열고 놓으면 옛 칸이 남아 다음 계정이 앞 사람 대화를 가져간다(0.14 는 놓을 때 공용 칸을 다 지웠다) */
+  const wipeAccount = (code) => (storeFor && typeof code === 'string' && code) ? storeReady(code).then(st => st.wipeAll()) : Promise.resolve(null);
 
   /* 설정 › 정보 [저장된 대화 지우기] — 첫 누름은 몇 줄인지 보여 주고, 한 번 더 눌러야 지운다(되돌릴 수 없다). */
   function bindSettings(doc, toast){

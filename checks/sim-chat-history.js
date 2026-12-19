@@ -405,9 +405,10 @@ async function reconcileScenario(Mod){
     const T = T0 + 1000000;
     w2.server.push(w2.line('R0', T));
     for (let i = 1; i <= 15; i++) w2.server.push(w2.line('M' + String(i).padStart(2, '0'), T + i * 1000));
-    await Mod.createIdbChatStore(F2.idb, S2).put(ROOM, 'general', [{ id: 'R0', ts: T, name: 'a', text: 'R0' }, { id: 'PA', ts: T + 2500, name: 'a', text: 'a' }, { id: 'PB', ts: T + 10500, name: 'a', text: 'b' }]);
+    await Mod.createIdbChatStore(F2.idb, S2).put(ROOM, 'general', [{ id: 'R0', ts: T, name: 'a', text: 'R0' }, { id: 'PA', ts: T + 2500, name: 'a', text: 'a' }, { id: 'PB', ts: T + 10500, name: 'a', text: 'b' }, { id: 'PC', ts: T + 5000, name: 'a', text: 'c' }]);
     const c2 = await w2.open();
     out.pagingStopped = !w2.ids().includes('PA') && w2.ids().includes('PB') && w2.idbIds(S2).includes('PB');
+    out.pagingEdgeKept = w2.ids().includes('PC');   // 마지막으로 받은 ts(M05)와 같은 줄 — 다음 쪽에 더 있을 수 있다
     c2();
   }
   // 옛 칸(계정 코드 없음) — 처음 여는 계정이 한 번 가져가고 옛 칸은 비운다 · 다음 계정은 못 받는다 · 표시가 있으면 다시 안 가져온다
@@ -430,6 +431,18 @@ async function reconcileScenario(Mod){
     out.markerOnce = !w5.ids().includes('G9') && w5.idbIds('db').includes('G9');
     c3();
   }
+  // 옛 칸이 있는 PC 에서 A 가 대화를 안 열고 놓음 — 다음 계정 B 가 열어도 A 의 지난 줄이 없다(옛 칸도 같이 지움)
+  {
+    const F6 = fakeIdb(), w6 = world(Mod, F6);
+    w6.server.push(w6.line('K1', T0 + 1000));
+    await Mod.createIdbChatStore(F6.idb, 'db').put(ROOM, 'general', [{ id: 'K1', ts: T0 + 1000, name: 'a', text: 'K1' }, { id: 'KA', ts: T0 - 500000, name: 'a', text: 'A 의 옛 줄(구간 앞 — 맞추기로는 안 지워짐)' }]);
+    w6.hist.setAccount(A);
+    await w6.hist.wipeAccount(A); await sleep(10);
+    w6.hist.setAccount(B);
+    const c6 = await w6.open();
+    out.wipeTakesLegacy = !w6.ids().includes('KA') && w6.ids().includes('K1') && w6.idbIds('db').length === 0;
+    c6();
+  }
   return out;
 }
 const REC_LABEL = {
@@ -442,10 +455,12 @@ const REC_LABEL = {
   graceExpiredRemoved: '  여유가 지나도 서버에 없으면(저장 거절 등) 지운다',
   perAccount: '★ 계정마다 저장 칸이 따로 — 다른 계정은 앞 계정 저장분을 못 본다',
   wipeOnlyThatAccount: '★ 계정 놓기(wipeAccount)는 그 계정 칸만 지운다',
-  pagingStopped: '★ 쪽 상한에서 멈추면 마지막으로 받은 ts 까지만 맞춘다(그 뒤 줄은 둔다)',
+  pagingStopped: '★ 쪽 상한에서 멈추면 마지막으로 받은 ts 앞까지만 맞춘다(그 뒤 줄은 둔다)',
+  pagingEdgeKept: '  마지막으로 받은 ts 와 같은 줄도 둔다(다음 쪽에 더 있을 수 있다)',
   legacyAdopt: '★ 옛 칸(계정 코드 없음) — 업데이트 뒤 처음 여는 계정이 가져가고 옛 칸은 비운다',
   legacyOnce: '  다음 계정은 옛 칸에서 받을 것이 없다(서버 것만)',
   markerOnce: '  가져오기 표시가 있으면 다시 가져오지 않는다',
+  wipeTakesLegacy: '★ 대화를 안 열고 계정을 놓아도 옛 칸을 같이 지운다 — 다음 계정이 앞 사람 대화를 못 가져간다',
 };
 async function runReconcile(){
   say('§5 다시 들어올 때 맞추기 · 계정 칸 · 옛 칸 가져오기');
@@ -462,6 +477,8 @@ async function runReconcile(){
     ['계정 칸을 안 가르면', ["return (typeof code === 'string' && code) ? String(base || '') + '#' + code : null;", "return String(base || '');"], ['perAccount']],
     ['옛 칸을 안 가져오면', ['adopted.set(code, legacyScope ? st.adopt(legacyScope) : Promise.resolve(0));', 'adopted.set(code, Promise.resolve(0));'], ['legacyAdopt']],
     ['가져오기 표시를 안 보면', ['if(mark.result) return;', ''], ['markerOnce']],
+    ['계정 놓기가 옛 칸을 남기면', ['storeReady(code).then(st => st.wipeAll())', 'storeOf(code).wipeAll()'], ['wipeTakesLegacy']],
+    ['마지막으로 받은 ts 와 같은 줄도 지우면', ['x.ts < until', 'x.ts <= until'], ['pagingEdgeKept']],
   ];
   for (const [name, [from, to], must] of mutants){
     if (MOD.indexOf(from) < 0){ chk(false, 'mutation test — 원본에서 바꿀 글을 못 찾음: ' + name); continue; }

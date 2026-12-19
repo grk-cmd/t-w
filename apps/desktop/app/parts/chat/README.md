@@ -11,8 +11,8 @@
 - 검사: `checks/sim-chat-rt.js`.
 
 ## `chat-ui.js` — 대화창 화면
-- 이 PC 저장(`chat-history.js` · 워킹룸 · 시크릿룸): 저장 칸 = DB 주소 + 계정 코드(`accountScope`) — 세션 시작에 `setAccount(code)`, 끝에 `setAccount(null)`(app.js `roomInvite` 시작 칸). 걸기 전에는 저장하지 않는다. 계정 코드 없던 옛 칸은 업데이트 뒤 대화를 처음 여는 계정이 한 트랜잭션으로 옮기고 지운다(`adopt` — 그 계정 칸에 표시 줄 `[scope, '', 'adopted']` 를 남겨 다시 안 한다). 계정 놓기는 `wipeAccount(코드)`(account.js `_wipeAccountLocal` 이 코드를 지우기 전에 읽어 넘긴다).
-- 다시 열 때 맞추기(`staleLocal`): 이어 받은 구간 `[since, 받은 끝]` 안에서 받기 전 저장분에 있었는데 받는 동안 안 온 줄은 화면 · 저장에서 지운다 — 받은 지 `CHAT_STORE_GRACE_MS`(2분) 안 된 줄(서버가 묶어서 늦게 저장)은 두고, 구간 앞 줄 · 받기 실패 · 범위를 모름(cover 없음)이면 하나도 지우지 않는다. 줄마다 `at`(이 PC 가 받은 시각)을 같이 저장한다.
+- 이 PC 저장(`chat-history.js` · 워킹룸 · 시크릿룸): 저장 칸 = DB 주소 + 계정 코드(`accountScope`) — 세션 시작에 `setAccount(code)`, 끝에 `setAccount(null)`(app.js `roomInvite` 시작 칸). 걸기 전에는 저장하지 않는다. 계정 코드 없던 옛 칸은 업데이트 뒤 대화를 처음 여는 계정이 한 트랜잭션으로 옮기고 지운다(`adopt` — 그 계정 칸에 표시 줄 `[scope, '', 'adopted']` 를 남겨 다시 안 한다). 계정 놓기는 `wipeAccount(코드)`(account.js `_wipeAccountLocal` 이 코드를 지우기 전에 읽어 넘긴다) — 옛 칸을 먼저 그 계정으로 옮긴 뒤 같이 지운다(안 열고 놓아도 다음 계정에 넘어가지 않게).
+- 다시 열 때 맞추기(`staleLocal`): 이어 받은 구간 `[since, 받은 끝)` 안에서 받기 전 저장분에 있었는데 받는 동안 안 온 줄은 화면 · 저장에서 지운다 — 받은 지 `CHAT_STORE_GRACE_MS`(2분) 안 된 줄(서버가 묶어서 늦게 저장 · 실패하면 다시)은 두고 — ⚠️ 이 값은 서버 설정 `room.chatStoreRetry` 의 최대 재시도 시간(n 번째 intervalMs×n · 범위상 최대 27.5분)보다 커야 맞다. 정책 상수 b(이전 대상 #1285 — 설정을 받아 계산하는 것은 다음), 구간 앞 줄 · 받기 실패 · 범위를 모름(cover 없음)이면 하나도 지우지 않는다. 줄마다 `at`(이 PC 가 받은 시각)을 같이 저장한다.
 - 지난 기록은 deps `chatHistory`(읽는 함수 — `chat-history.js` 의 `open` · `syncTabs`) 한 길로 받는다. 공용 투게더룸(이 PC 에 저장 안 함)은 방에 있는 동안 메모리에 두고 방 · 탭마다 처음 한 번만 서버에서 받는다 — 대화창을 닫아도 그 구독은 열어 두고, 방을 나가거나(`doLeaveRoom` — 튕김 포함) 계정이 바뀌면(`session.onReset`) `dropMemory()` 로 버린다. 기록 모듈이 없거나 열다 던지거나 서버에서 못 받으면 같은 «지난 대화를 불러오지 못했어요 + [다시 시도]» 줄 + `E-CHAT-02` + `console.warn` — 다른 길(최근 줄 구독 `subscribeLog`)로 돌리지 않는다. `subscribeLog` 는 안 읽은 수 세기(뱃지 · 탭 숫자)에만 쓴다 — 그쪽 실패는 `subscribeLog(…, onFail)` 로 알려 와 뱃지 · 탭 숫자를 «?»(모름 — 0 이 아니다)로 보이고 `console.warn` 을 남기며 `E-CHAT-02` 를 방마다 한 번 알린다. 다시 받으면 숫자로 돌아온다.
 
 ## `chat-notice.js` · `chat-notice-api.js` — 📢 시크릿룸 공지(#공지 탭 · 고정 한 줄)

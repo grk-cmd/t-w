@@ -34,7 +34,7 @@ app/parts/chat/chat-focus.js:NAME_MAX | c | 글자 길이 · 크기 형식(입�
 app/parts/chat/chat-history.js:CHAT_SERVER_KEEP_MS | b | 이전 대상 #1285 · 제안 키 `chat.keepDays` · 서버 보관 3일 사본(설정을 받아 써야 함)
 app/parts/chat/chat-history.js:CHAT_FIRST_LIMIT | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/chat/chat-history.js:CHAT_KEEP_MAX | b | 이전 대상 #1285 · 제안 키 `chat.keepLines` · 채널마다 300줄(서버 KEEP_LINES 사본)
-app/parts/chat/chat-history.js:CHAT_STORE_GRACE_MS | c | 앱 안 동작 타이밍(맞추기에서 서버 묶음 저장 지연을 기다리는 여유) · 서버 정책 아님
+app/parts/chat/chat-history.js:CHAT_STORE_GRACE_MS | b | 이전 대상 #1285 · 맞추기 여유 2분 — 서버 설정 `room.chatStoreRetry` 의 최대 재시도 시간(n 번째 intervalMs×n · 최대 27.5분)보다 커야 함(설정을 받아 계산해야 함)
 app/parts/chat/chat-history.js:FLUSH_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/chat/chat-notice-api.js:MAX_PER_ROOM | b | 이전 대상 #1285 · 제안 키 `chat.noticeMaxPerRoom` · 방마다 공지 20(서버 사본)
 app/parts/chat/chat-notice.js:TEXT_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
