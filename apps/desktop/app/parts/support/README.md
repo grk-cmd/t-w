@@ -60,7 +60,7 @@
 
 ## bug-board-ui.js — 🐞 버그제보 게시판 화면(classic script `window.TwBugBoardUi`)
 - 책임: 마이홈 «버그제보» 탭의 목록 → 상세 → 글쓰기 세 화면 · 탭 «새 답변» 배지. 관리자(앱 창 그대로 · 속만 서버)의 답변 칸 · 🔗 오픈카톡 기본 링크 폼도 이 파일 안이다.
-- deps: `bugApi`(`createBugApi` 인스턴스) · `bugReportLink`(원격 설정 `bugReport.link` 읽는 함수 — 답변 칸 [💬 오픈카톡] 기본 주소) · `lib`(`TwBugBoard`) · `apiErrors`(`TwApiErrors.store`) · `notifyError`(`TwErrorCodes.notify`) · `toast` · `escHtml` · `safeHtml`(`TwSafeHtml`) · `isAdmin`(읽는 함수) · `rtOn`(`TwRtHub.store.on`) · `serverFeatures`(`TwServerFeatures` — 📎 `bugImages`) · `bugImages`(`createBugImages` 인스턴스).
+- deps: `bugApi`(`createBugApi` 인스턴스) · `bugReportLink`(원격 설정 `bugReport.link` 읽는 함수 — 답변 칸 [💬 오픈카톡] 기본 주소) · `lib`(`TwBugBoard`) · `apiErrors`(`TwApiErrors.store`) · `notifyError`(`TwErrorCodes.notify`) · `toast` · `escHtml` · `safeHtml`(`TwSafeHtml`) · `isAdmin`(읽는 함수) · `rtOn`(`TwRtHub.store.on`) · `serverFeatures`(`TwServerFeatures` — 📎 `bugImages` · 🙈 `bugAnon`) · `bugImages`(`createBugImages` 인스턴스).
 - 내놓는 것: `createBugBoardUi(deps)` → `{ start, reset, refreshBadge }` — `start` 는 app-boot STEPS 의 `bugBadge`(배지 한 번 · realtime resync 때 한 번 다시), `reset` 은 계정을 놓을 때(account.js). 우편함 고리 `window._bugBoardOpen(번호)` · `window._bugBoardRefreshBadge(번호)` 를 만들 때 건다.
 - 실패: 갈래로 — 안내는 그 칸 문구 · 공통은 공통 번호 · 그 밖은 `E-BUG-01`(목록) · `02`(글) · `03`(등록) · `04`(답글) · `05`(👍) · `06`(공개 범위) · `07`(오늘 남은 수) · `09`(답글 앞 📎 사진 올리기) · 관리자 `20`(답변) · `21`(링크 폼 열기) · `22`(링크 저장). 없는 글 · 남의 비공개 글은 번호 없이 그 화면.
 - 함정:
@@ -68,5 +68,6 @@
   - 시작 전 · reset 뒤엔 받지 않는다(«로그인 뒤에 볼 수 있어요»). 배지를 타이머로 되풀이하지 않는다.
   - 관리자 [답변 등록] 은 글을 열 때 받은 `lastAnswerIso`(서버 글자 그대로)를 `seenLastAnswerAt` 으로 보낸다. 겹치면(409) 글을 다시 받고 쓴 글은 칸에 둔다. 알림은 서버가 글쓴이에게 보낸다(앱이 우편을 쓰지 않는다).
   - 📎 답글 사진은 `serverFeatures.on('bugImages')` 가 참일 때만 — 관리자 답변 칸 «사진 첨부 요청» 칸 · 요청 표시 · 글쓴이 답글 칸의 고르기 칸(`post.canAttach` 일 때) · 사진 줄. [답글 등록] 은 사진을 먼저 다 올리고(하나라도 실패면 `E-BUG-09` · 답글은 안 보냄) 그 주소를 답글에 싣는다.
+  - 🙈 공개 제보 익명은 `serverFeatures.on('bugAnon')` 가 참이고 · 공개를 골랐고 · 공지가 아닐 때만 쓰기 칸에 «게시판에 이름 숨기기» 체크(`bbWAnon` · 처음 값 끔)가 보인다. 숨으면 체크도 끈다(숨은 체크로 올라가지 않게). 고른 것만 `write({ anon: true })` → provider 가 `anonymous: true`(비공개 · 공지와 함께면 요청 없이 던짐). 쓸 때만 고르고 나중에 못 바꾼다. 임시저장에도 남긴다(`draftOf` — 다시 불러와 이름이 보이는 채로 올라가지 않게).
   - 링크 폼은 열 때 받은 설정의 판(`version`) · 안내 글(`notice`)을 저장 때 그대로 싣는다(서버가 두 칸을 한 키로 받는다). 겹치면 다시 받아 칸을 채운다. 관리자 판정은 서버 — `isAdmin` 은 화면 깃발이다.
 - 검사: `checks/sim-bug-board.js`.

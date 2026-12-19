@@ -65,7 +65,7 @@ const BUG_DRAFT_KEY = 'tw.bugDrafts';
 const BUG_DRAFT_MAX = 3;
 const draftOf = (d) => ({ id: String(d.id), ts: Number(d.ts) || 0, cat: typeof d.cat === 'string' ? d.cat.slice(0, 20) : '',
   title: typeof d.title === 'string' ? d.title.slice(0, BUG_TITLE_MAX) : '', body: typeof d.body === 'string' ? d.body.slice(0, BUG_BODY_MAX) : '',
-  vis: d.vis === 'prv' ? 'prv' : 'pub' });
+  vis: d.vis === 'prv' ? 'prv' : 'pub', anon: d.vis !== 'prv' && d.anon === true });   // 익명은 공개 글에만 — 다시 불러와도 체크가 풀려 이름이 보이는 채로 올라가지 않게
 const draftIsEmpty = (d) => !d || (!String(d.title || '').trim() && !String(d.body || '').trim());
 /* 저장본(글자) → 목록. 깨졌거나 · 주인이 다르거나 · 모양이 틀린 줄은 버린다 · 최근 것부터 · 많아야 MAX */
 function draftsRead(raw, owner){
@@ -92,7 +92,7 @@ const draftsRemove = (list, id) => (list || []).filter(x => x.id !== String(id))
 function draftDirty(d, loaded){
   if(draftIsEmpty(d)) return false;
   if(!loaded) return true;
-  return ['cat', 'title', 'body', 'vis'].some(k => String(d[k] || '') !== String(loaded[k] || ''));
+  return ['cat', 'title', 'body', 'vis', 'anon'].some(k => String(d[k] || '') !== String(loaded[k] || ''));
 }
 
 /* 📎 답글 사진 — 운영자가 답변에 «사진 요청» 을 달면 글쓴이의 다음 답글 하나에 사진을 붙인다(붙여도 되는지 · 몇 장까지는 서버가 canAttachImages · imagesMax 로 준다 — 장 수는 정책 값이라 앱에 두지 않는다).
