@@ -162,6 +162,9 @@ async function behave(src) {
   const w3 = world(src, { joinRes: Promise.resolve({ ok: false, code: 'full' }) });
   const r3 = await w3.P.start('R3', {}, null, { provider: w3.provider });
   t(r3 && r3.ok === false && r3.code === 'full' && !w3.P.active(), '방 서버 입장 실패 → { ok:false, code } · 방 밖');
+  const w4 = world(src, { joinRes: Promise.resolve({ ok: false, code: 'pwWrong', left: 0, until: 1234, lock: 'room' }) });
+  const r4 = await w4.P.start('R4', {}, null, { provider: w4.provider });
+  t(r4 && r4.ok === false && r4.code === 'pwWrong' && r4.left === 0 && r4.until === 1234 && r4.lock === 'room' && !w4.P.active(), '🔒 비밀번호 거절은 left · until · lock 을 버리지 않고 넘긴다(막힘 화면 · 남은 횟수)');
 
   /* 🛰 «들어오기 전 알림» 기준은 입장 결과(welcome)의 서버 시각이다 — PC 시계(roomSyncMod._srvNow 가짜 5000)가 아니다 */
   { const wj = world(src, { joinRes: Promise.resolve({ ok: true, others: 0, meta: null, serverNow: 100000 }) });
@@ -223,6 +226,7 @@ async function behave(src) {
     ['만들 때 상태를 읽음', (m) => m.replace('function resetBootStatus(){', 'restoreBootStatus();\n  function resetBootStatus(){'), null, null],
     ['manual 기록 무시', (m) => m.replace("if(rec && rec.k === 'manual') return;", ''), null, null],
     ['provider 없이 가짜 방으로 떨어짐', (m) => m.replace('if(!_srv && !roomEntryMod()._mockRoomAllowed()){', 'if(false){'), null, null],
+    ['비밀번호 거절 칸을 버림', (m) => m.replace("return r ? Object.assign({}, r, { code: r.code || 'fail' }) : { ok:false, code:'fail' };", "return { ok:false, code:(r && r.code) || 'fail' };"), null, null],
     ['만들 때 던짐', (m) => m.replace('function createPresence(deps){', 'function createPresence(deps){ throw new Error("mutation");'), null, null],
   ];
   for (const [name, fm, fa, fh] of breaks) {

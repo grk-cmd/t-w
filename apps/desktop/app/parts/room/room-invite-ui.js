@@ -273,7 +273,12 @@ function _bindRoomInviteReceiver(session){
            초대는 지우지 않고 남긴다 — 🔔 일정 알림 줄(또는 다음 초대 팝업)에서 다시 누를 수 있게 */
         try{ if(typeof Presence!=='undefined' && Presence.active()) await doLeaveRoom({ wipeChat: true }); }
         catch(e){ TwErrorCodes.notify('E-ROOM-11', e); _roomInviteBusy = false; return; }
-        startRoom(inv.roomCode);
+        /* 🔒 입장 결과를 받은 뒤 초대를 지운다 — 먼저 지우면 서버가 «지금 방장 초대» 를 못 찾아 비밀번호를 묻는다.
+           입장이 던지거나 비밀번호 창에서 멈췄으면 초대는 남긴다(🔔 일정 알림 줄 · 다음 초대 팝업에서 다시 누를 수 있게) */
+        let res;
+        try{ res = await startRoom(inv.roomCode); }
+        catch(e){ TwErrorCodes.notify('E-ROOM-08', e); _roomInviteBusy = false; return; }
+        if(res && res.pwCancelled){ _roomInviteBusy = false; return; }
       }
       _roomInviteBusy = false;
       invites.clear(fromId);   // 지우면 남은 초대로 다시 불린다(다음 것을 띄운다)

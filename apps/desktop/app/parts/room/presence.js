@@ -233,7 +233,7 @@ const Presence=(()=>{
     const r = await _joinRes;
     if(!(r && r.ok)){
       if(provider === _srv){ provider = null; room = null; friends = {}; if(onChange) onChange({}); }
-      return { ok:false, code:(r && r.code) || 'fail' };
+      return r ? Object.assign({}, r, { code: r.code || 'fail' }) : { ok:false, code:'fail' };   // 🔒 비밀번호 거절의 left · until · lock 도 그대로
     }
     if(typeof r.serverNow === 'number') _joinedAt = r.serverNow;   // 🛰 들어온 순간의 서버 시각 — 알림 ts(서버가 찍음)와 같은 시계
     else console.warn('[방] 입장 결과에 서버 시각이 없어요 — 알림 ts 를 견줄 수 없습니다');

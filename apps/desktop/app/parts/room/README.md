@@ -317,6 +317,27 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 
 검사: `checks/sim-room-info-ui.js`.
 
+## room-pw.js · room-pw-ui.js — 🔒 잠긴 방 입장(비밀번호)
+
+**책임** — `room-pw.js` 는 순수 규칙: 비밀번호 모양(숫자 4자리 `isPw`) · 서버 거절 → 화면 상태(`viewOf`). `pwRequired` → «물음», `pwWrong` 에 `lock`(`user` 나만 막힘 · `room` 방 전체 막힘) 또는 `left===0` → «막힘»(문구 두 갈래 + `HH:MM 뒤에 다시`), 그 밖의 `pwWrong` → «틀림(남은 n번)». 그 밖의 결과는 `null`(비밀번호와 상관없음). `room-pw-ui.js` 는 숫자 네 칸 창(`#roomPwOverlay`) — 숫자만 · 다음 칸으로 · 붙여 넣기 나눠 담기 · 빈 칸 Backspace 는 앞 칸 · Enter 는 넷 다 찼을 때만 · Esc 닫기(창이 떠 있으면 window 캡처로 받는다 — 막힘이면 칸이 꺼져 초점이 없다 · ESC 스택에 걸면 방 입장 → 이 창 → win-stack 순환).
+
+**만드는 법** — app.js 의 방 입장 모듈 deps 에: `roomPw: TwRoomPw, roomPwUi: TwRoomPwUi.createRoomPwUi({ roomPw: TwRoomPw })`.
+
+**내놓는 것** — `TwRoomPw`: `PW_LEN` · `TEXT` · `isPwCode` · `isPw` · `digitsOnly` · `clockText` · `viewOf`. 창: `ask(code, view, owner)` → 넣은 비밀번호(문자열) 또는 `null`(취소 · 닫기 · 다른 입장이 창을 가져감) · `close(owner)`(지금 주인일 때만 닫음) · `takeOver(owner)`(새 입장이 시작될 때 — 남의 창을 닫는다). `startRoom` 은 비밀번호 창에서 멈췄으면 `{ pwCancelled: true }` 를 돌려준다.
+
+**함정**
+- 비밀번호는 realtime 이 확인한다(`join.pw`) — 앱은 모양만 본다. 틀리면 서버 거절이 다시 오고 창은 열린 채 문구만 바뀐다(`startRoom` 이 `viewOf` 가 `null` 일 때까지 되풀이).
+- 방 초대 수락은 `startRoom` 이 끝난 뒤에 초대를 지운다 — 먼저 지우면 서버가 지금 방장의 초대를 못 찾아 비밀번호를 묻는다. 입장이 던지면 `E-ROOM-08` · 초대는 남긴다.
+- 입력한 비밀번호는 provider(`P.pw`)에 그 방에 있는 동안 남아 다시 붙을 때도 실린다 — 저장하지 않는다.
+- 맞혔는데 방이 가득 찼으면 창을 닫고 «가득 찼어요» 안내(보통 `full` 길).
+- 막힘은 «들어가기» 가 꺼지고 «닫기» 만 남는다.
+- 바탕화면 실행 화면에서 눌리려면 창 상자 `#roomPwModal` 이 클릭 받는 목록(`launcher/desktop-run.js` `UI_HIT_SEL`)에 있어야 한다 — 겉판 `#roomPwOverlay` 는 화면 전체라 넣지 않는다. 함수키 막기(`fn-keys.js` `OPEN_MODAL_SEL`)에는 `#roomPwOverlay.on`.
+- 창은 하나라 주인(입장마다 새 표 `pwTurn`)을 둔다 — 초대 수락 · 놀러 가기는 입장 깃발을 거치지 않아 겹칠 수 있다. 새 입장이 시작되면(`takeOver`) 떠 있던 남의 창은 닫히고 그 입장은 `null` 을 받아 멈춘다(새 입장이 이긴다). 빼앗긴 표로 다시 묻는 `ask` 는 창을 띄우지 않는다. `close(표)` 는 지금 주인일 때만 닫는다.
+- 보낸 뒤 서버 답까지는 «확인하는 중…» — 취소 · ✕ · Esc 를 막는다(보낸 뒤 취소는 지킬 수 없다 — 맞으면 이미 들어간다).
+- 초대 수락에서 비밀번호 창을 취소하면 초대는 남긴다(`pwCancelled` — 다시 누를 수 있게).
+
+검사: `checks/sim-room-pw.js` · 입장 흐름은 `checks/sim-room-entry.js` · 통신은 `checks/sim-room-rt.js`.
+
 ## recent-rooms.js · recent-rooms-ui.js — 🕘 최근 들어간 방
 
 **책임** — 방에 연결되면 코드 · 제목 · 시각을 이 PC 에 남기고(최대 3개 · 같은 방은 맨 앞으로), 로비 코드 칸을 비운 채 누르면 위로 펼쳐 보여 준다. 줄을 누르면 로비 카드와 같은 길(`roomEntryMod.joinRoom` — 입장 중이면 넘김)로 들어간다. 시크릿룸도 남기되 코드는 가린다(아래 «시크릿룸»).

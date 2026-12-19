@@ -322,6 +322,17 @@ async function judge(S){
     const r = await settle(jp, e.clock);
     chk(r && r.ok === false && r.code === 'full' && e.rt.inRoom() === false, '정원 거절 → { ok:false, code:full } · 방 밖');
     {
+      /* 🔒 잠긴 방 — 비밀번호 거절의 남은 횟수 · 막힘 끝 · 막힘 종류를 그대로 넘기고, 다음 입장은 pw 를 싣는다 */
+      const ep = mk(S); ep.hub.start(); const wsp = await readyOn(ep);
+      const pp = ep.rt.makeProvider({}, null); const jpp = pp.join('PLAY-AB12', Object.assign({}, ME), () => {}); await tick();
+      chk(!('pw' in wsp.lastOf('join')), '🔒 비밀번호를 받기 전 입장에는 pw 를 싣지 않는다');
+      wsp.msg({ t: 'error', ref: 'join', code: 'pwWrong', left: 0, until: 1234, lock: 'room', rid: wsp.lastOf('join').rid });
+      const rp = await settle(jpp, ep.clock);
+      chk(rp && rp.ok === false && rp.code === 'pwWrong' && rp.left === 0 && rp.until === 1234 && rp.lock === 'room', '🔒 pwWrong 의 left · until · lock 을 입장 결과로 넘긴다');
+      const pp2 = ep.rt.makeProvider({}, { pw: '0427' }); pp2.join('PLAY-AB12', Object.assign({}, ME), () => {}); await tick();
+      chk(wsp.lastOf('join').pw === '0427', '🔒 opts.pw 로 만든 입장은 join.pw 를 싣는다');
+    }
+    {
       /* ★ welcome · join 오류도 rid 로만 — 지금 입장 요청이 아닌 rid 의 것은 버린다(앞 요청의 늦은 답) */
       const e3 = mk(S); e3.hub.start(); const ws3 = await readyOn(e3);
       const p3 = e3.rt.makeProvider({}, null); const jp3 = p3.join('WORK-AB12', Object.assign({}, ME), () => {}); await tick();
@@ -466,6 +477,9 @@ const BREAKS = [
   ['RT', "          }else if(m.reason === 'closed'){", "          }else if(false){", '관리자 종료를 모름'],
   ['RT', "serverNow(){ return P.clockOff === null ? null : now() + P.clockOff; },", "serverNow(){ return now() + (P.clockOff || 0); },", '시계를 못 맞췄는데 기기 시계를 내놓음'],
   ['RT', "meta: P.meta, serverNow: P.clockOff === null ? null : now() + P.clockOff }", "meta: P.meta }", '입장 결과에 서버 시각이 빠짐'],
+  ['RT', "      if(P.pw) msg.pw = P.pw;", "", '🔒 비밀번호를 받아도 join 에 안 실음'],
+  ['RT', "      if(m.lock !== undefined) r.lock = m.lock;", "", '🔒 막힘 종류(나만 · 방 전체)를 버림'],
+  ['RT', "finishJoin(P, joinRefusal(m)); return; }", "finishJoin(P, { ok: false, code: m.code }); return; }", '🔒 비밀번호 거절의 남은 횟수 · 막힘 끝을 버림'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

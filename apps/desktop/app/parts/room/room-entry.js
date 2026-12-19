@@ -66,6 +66,8 @@ const mySecretRoom = deps.mySecretRoom;   // 내 시크릿룸 판정(room-lobby-
 const roomSettings = deps.roomSettings;   // 방 설정 규칙(room-settings.js — 최대 인원 · 방장 닉네임)
 const listen = deps.listen;   // 🎧 같이 듣기 스위치 한 벌(listen-model.js — ENABLED · isBlockedRoom · BLOCKED_TEXT). 여기서 다시 판단하지 않는다
 const roomState = deps.roomState;   // 🧭 방 공용 판정(room-state.js) — 시크릿룸 코드인가
+const roomPw = deps.roomPw;   // 🔒 잠긴 방 입장 규칙(room-pw.js — 거절 → 창 모양)
+const roomPwUi = deps.roomPwUi;   // 🔒 비밀번호 창(room-pw-ui.js — ask · close)
 const roomRt = deps.roomRt;   // 🛰 방 포트(room-rt.js TwRoomRt.store) — 입장 · 랜덤 · 들여다보기 · 연결의 나(myCode)
 const seatSyncDiff = TwSeatSyncDiff;   // 🪑 줄 배치를 다시 할지 정하는 규칙(seat-sync-diff.js — 순수 모듈)
 let _lastSyncSnap = null;   // 지난번 맞춘 뒤의 모양 — 줄 배치가 필요 없는 변화(상태 · 경험치 …)는 값만 적고 넘어간다
@@ -92,7 +94,7 @@ const ROOM_LOST_MSG = Object.freeze({
 const ROOM_LOST_QUIET = Object.freeze(['off', 'maintenance', 'accountGone', 'hubClosed', 'sessionLost']);   // sessionLost — 기기 안내 화면이 따로 뜬다(login-flow)
 const ROOM_REPLACED_TEXT = '다른 PC에서 이 방에 들어왔어요';
 const DEVICE_BLOCKED_TEXT = '이 PC가 지금 서버에 연결돼 있지 않아요. 안내 창의 버튼을 눌러 주세요';
-function makeRoomProvider(create){
+function makeRoomProvider(create, pw){
   return roomRt.makeProvider({
     serializeDef: serializeDefForNetwork,
     deserializeDef: deserializeDefFromNetwork,
@@ -112,7 +114,7 @@ function makeRoomProvider(create){
     keepOnUnreachable: (room)=>roomState.isSecretCode(room),
     // 끊긴 지 rt-hub RECONNECT_NOTICE_MS 가 넘었다(true) · 다시 붙었다(false)
     onReconnecting: (on)=>{ toast(on ? '📡 서버 연결이 끊겨 다시 연결하는 중이에요…' : '서버에 다시 연결됐어요'); },
-  }, { create });
+  }, { create, pw });
 }
 const ROOM_CONNECTING_TOAST_MS = 1000;   // 이만큼 지나도 못 붙었으면 «연결 중» 을 보인다(바로 붙으면 안 띄운다)
 /* 입장 실패 코드(room-rt join · 서버 규약 7장) → 안내 문구. 판정 거절만 문구 · 그 밖은 null(E-ROOM-08) */
@@ -569,11 +571,16 @@ function _warnSecretExpiry(expiresAt, nowMs){
   const left = Math.ceil((expiresAt - nowMs) / 86400000);
   if(left <= SECRET_EXPIRY_WARN_DAYS) toast('🔒 이 시크릿룸은 ' + left + '일 뒤 만료돼요 (' + _srFmtDate(expiresAt) + ')');
 }
-/** @param {string} code  @param {string} [movedNotice] 빈 방을 옮겨 열 때 «연결됐어요» 대신 띄울 안내(새로 열었을 때만) */
+/** @param {string} code  @param {string} [movedNotice] 빈 방을 옮겨 열 때 «연결됐어요» 대신 띄울 안내(새로 열었을 때만)
+ *  @returns {Promise<{ pwCancelled: true } | undefined>} 비밀번호 창에서 멈췄으면(취소 · 닫기 · 다른 입장이 창을 가져감) 표시 — 초대 수락이 초대를 남긴다 */
 async function startRoom(code, movedNotice){
   if(window._deviceSessionLost){ toast(DEVICE_BLOCKED_TEXT); return; }   // 🖥️ 이 PC 연결이 끊긴 동안(device-lost.js)
   const myDef=slots[curSlot()]||slots.find(Boolean);
   if(!myDef){ toast('먼저 내 캐릭터를 만들어 주세요'); return; }
+  /* 🔒 pwTurn 은 이 입장이 띄울 비밀번호 창의 주인 표. 새 입장이 시작되면 떠 있는 남의 창은 닫히고 그 입장은 멈춘다(새 입장이 이긴다) —
+     초대 수락 · 놀러 가기는 입장 깃발을 거치지 않아 겹칠 수 있다 */
+  const pwTurn = {};
+  roomPwUi.takeOver(pwTurn);
   /* 🔒 시크릿룸 — 발급 · 기간 · 정원(방장은 정원 밖) · 방장 고정은 서버가 판정한다(secretClosed · full).
      여기서는 «내 방을 아무도 없을 때 연다» 만 가른다 — 그때만 같이 듣기를 정한다(서버는 시크릿룸 create 에서 music 만 본다). */
   const isSecret = /^SCRT-/.test(code);
@@ -598,9 +605,18 @@ async function startRoom(code, movedNotice){
   const create = roomSettings.serverJoinCreate(creating, window._pendingRoomChannel, !!window._pendingRoomOpen, _pendingExtra, srOpen);
   _clearHiddenSeats();   // 🙈 숨김은 그 방에 있는 동안만
   const t = setTimeout(()=>{ if(!roomRt.isReady()) toast('📡 서버에 연결하는 중…'); }, ROOM_CONNECTING_TOAST_MS);
-  let r;
-  try{ r = await Presence.start(code, myDef, presenceChanged, { provider: makeRoomProvider(create) }); }
-  finally{ clearTimeout(t); }
+  let r, pw = null;
+  /* 🔒 잠긴 방 — 서버가 비밀번호를 물으면(pwRequired · pwWrong) 창에서 받아 다시 들어간다. 창은 입장이 끝날 때까지 떠 있다(틀리면 칸만 비운다) */
+  try{
+    for(;;){
+      try{ r = await Presence.start(code, myDef, presenceChanged, { provider: makeRoomProvider(create, pw) }); }
+      finally{ clearTimeout(t); }
+      const pwView = roomPw.viewOf(r);
+      if(!pwView) break;
+      pw = await roomPwUi.ask(code, pwView, pwTurn);
+      if(pw === null){ _clearPendingCreate(); refreshInviteUI(); return { pwCancelled: true }; }   // 취소 · 막힘에서 닫기 · 겹친 입장이 창을 가져감
+    }
+  }finally{ roomPwUi.close(pwTurn); }   // 들어갔거나 · 다른 까닭으로 막혔거나(정원 등 — 아래 안내) · 던졌거나 — 내 창일 때만 닫힌다
   if(!(r && r.ok)){
     const why = _roomJoinMessage(r && r.code, isSecret);
     if(why) toast(why); else TwErrorCodes.notify('E-ROOM-08', r && r.code);
