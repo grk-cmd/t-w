@@ -5031,8 +5031,8 @@ runBoot.begin();
    함수 deps 는 화살표로 감싼다(부를 때 찾게). _myHomeFriends 는 다시 대입되는 let 이라 읽는 함수로,
    Presence 는 이 줄보다 앞에 선언되고 다시 대입되지 않는 const 라 값으로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
-const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({
-  toast: (...a)=>toast(...a),
+const receivePrefs = TwReceivePrefs.createReceivePrefs({ api: TwApi.authed, isUserCode: TwAccountStore.validCode }); TwReceivePrefsUi.createReceivePrefsUi({ document, prefs: receivePrefs, enabled: ()=>TwServerFeatures.on('receivePrefs'), onTabShown: (...a)=>settingsMod.onTabShown(...a), safeHtml: TwSafeHtml, toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) });  const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({   // 🙅 방 초대 · 친구 요청 안 받기(room/receive-prefs*.js) · 🙋 친구 초대 · 받은 초대
+  toast: (...a)=>toast(...a), blockInviter: (code)=>receivePrefs.block(code),
   escHtml: (...a)=>escHtml(...a),
   invites: TwRoomInviteRt.store,
   startRoom: (...a)=>roomEntryMod.startRoom(...a),
@@ -5103,7 +5103,7 @@ const appBoot = TwAppBoot.createAppBoot({
     pomodoro: (code, me, session)=>pomodoro.startPomodoro(code, me, session),
     gift: (code, me, session)=>{ session.on(giftBoxMod.listen()); session.onReset(()=>{ giftBoxMod.reset(); mallangStoreMod.reset(); mallangMod.reset(); }); },   // 🎁 서버 신호 `gifts` 만 건다(요청 0 — 받기는 마이홈을 열 때)
     roomInvite: (code, me, session)=>{
-      roomInviteUi.startReceive(session);
+      roomInviteUi.startReceive(session); session.onReset(()=>receivePrefs.reset());   // 🙅 받기 설정은 계정 것 — 앞 계정 값을 버린다
       session.on(TwRtHub.store.on('license', ()=>roomLobbyProvider.reset()));
       session.onReset(()=>{ TwChatRt.store.reset(); firebaseAPI.chatHistory.dropMemory(); roomLobbyProvider.reset(); if(_pkSession) _pkSession.reset(); });
     },

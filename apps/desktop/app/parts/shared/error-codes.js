@@ -98,6 +98,8 @@ const CODES = {
   'E-ROOM-11': { msg: '지금 방에서 제대로 나가지 못했어요. 이상하면 앱을 다시 켜 주세요', where: 'room/room-invite-ui.js · room/friend-visit.js — 방 초대 수락 · 친구 방 놀러 가기 전 doLeaveRoom 이 던짐(새 방에 들어가지 않고 멈춤 — 초대는 남겨 다시 누를 수 있음) · account/device-lost.js — 이 PC 연결이 끊겨 방 나가기(NAV.LEAVE_ROOM)가 던짐' },
   'E-ROOM-12': { msg: '내 캐릭터 그림을 올리지 못했어요. 같은 방 친구에게 그림이 안 보일 수 있어요', where: 'room/room-sync.js — ensureRoomFaceUrls(방 입장 · 캐릭터 바뀜)의 얼굴 · 동물 그림 올리기가 던짐 · 이어지는 실패는 다시 올라갈 때까지 한 번만' },
   'E-ROOM-13': { msg: '방은 만들었지만 비밀번호를 걸지 못했어요. ⚙ 방 설정에서 다시 걸어 주세요', where: 'room/room-entry.js — 방 만들기 창에서 고른 비밀번호를 join create 에 실었는데 들어온 답의 meta 에 locked 가 없음(서버가 라이선스 등으로 안 걸었다)' },
+  'E-ROOM-17': { msg: '받기 설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요', where: 'room/receive-prefs-ui.js — ⚙ 설정 › 방 연결 «받기» 방 초대 받기 · 친구 요청 받기 켬 / 끔(PATCH /v2/me/receive-prefs) · 안 받는 사람 다시 받기(DELETE …/blocked-inviters/<userCode>)가 던짐 · 칸은 서버 값으로 되돌린다' },
+  'E-ROOM-18': { msg: '이 사람의 초대를 막지 못했어요. 잠시 뒤 다시 눌러 주세요', where: 'room/room-invite-ui.js — 받은 초대 팝업 «이 사람 초대 안 받기»(PUT /v2/me/receive-prefs/blocked-inviters/<userCode>)가 던짐 · 팝업 · 초대는 그대로' },
   'E-CHAT-01': { msg: '대화를 보내지 못했어요. 다시 보내 주세요', where: 'chat/chat-ui.js · room/dice-games.js · room/tricks.js — chatSay 실패(거절 까닭이 있는 것은 안내 문구)' },
   'E-CHAT-02': { msg: '지난 대화를 불러오지 못했어요', where: 'chat/chat-ui.js — 지난 기록(chat-rt.js subscribeSince) GET 실패(대화창을 열 때 · 방 안 다시 연결 때만 알림 · 안 읽은 수 구독 실패는 방마다 한 번)' },
   'E-CHAT-03': { msg: '대화 기록을 지우지 못했어요', where: 'chat/chat-prefs.js — 방장 [지우기] 실패' },

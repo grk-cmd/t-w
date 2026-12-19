@@ -18,7 +18,7 @@ for (const f of ['shared/server-features.js', 'app.js', 'desk-companion-prototyp
   SRC[f] = read(f);
   if (SRC[f] == null) { say('  ? 원본 못 찾음 — ' + f); process.exit(2); }
 }
-const NAMES = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave', 'inviteHostOnly', 'bugImages'];
+const NAMES = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave', 'inviteHostOnly', 'bugImages', 'receivePrefs'];
 /* 서버가 받은 기능 — 켜 둔다 · xmas: api xmas 컨텍스트(xmas-api.js · t-w-server #342 · #344 · #346 · #347) · chatNotice: /v2/rooms/{code}/notices(t-w-server v0.3.6 · chat-notice-api.js) · chatFocus: /v2/rooms/{code}/focus(t-w-server v0.3.6 · room-focus-api.js · 쌓기는 focus-progress) · googleChange: PUT /v2/me/google(#1101) · friendReqMsg: POST · GET /v2/me/friend-requests 의 message(t-w-server #364) · themeCustomSave: GET · PUT /v2/me/theme-custom(t-w-server #363) */
 const ON = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave'];
 const loadSF = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwServerFeatures; };
@@ -38,7 +38,7 @@ function judgeTable(src) {
 
 say('── 1. 표');
 const T = judgeTable(SRC['shared/server-features.js']);
-chk(T.names, '이름 아홉(xmas · chatNotice · chatFocus · playlistLike · googleChange · friendReqMsg · themeCustomSave · inviteHostOnly · bugImages)');
+chk(T.names, '이름 열(xmas · chatNotice · chatFocus · playlistLike · googleChange · friendReqMsg · themeCustomSave · inviteHostOnly · bugImages · receivePrefs)');
 chk(T.allOff, '서버가 받은 것(' + ON.join(' · ') + ')만 켜짐 · 나머지는 꺼짐');
 chk(T.throws, '모르는 이름은 던진다(글자를 잘못 쓰면 조용히 꺼진 채 남지 않게)');
 chk(T.frozen, '표와 모듈은 바꿀 수 없다');

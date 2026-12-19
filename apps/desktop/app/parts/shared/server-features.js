@@ -16,6 +16,7 @@ const FEATURES = Object.freeze({
   themeCustomSave: true,            // 👑 테마 «내 색» 계정 저장(이 PC 저장은 늘 한다 — shared/theme-ui.js) · 서버 GET · PUT /v2/me/theme-custom
   inviteHostOnly: false,            // 🙋 투게더룸 · 시크릿룸 «방장만 초대»(room/invite-perm.js) — realtime 방 meta.inviteAll · roomInvite 거절 ROOM_INVITE_HOST_ONLY(서버 작업 요청 이슈)
   bugImages: false,                 // 🐞 버그제보 사진 첨부(support/bug-images.js) — 운영자 «사진 요청» · 글쓴이 답글 사진 최대 4장(서버 작업 요청 #1382)
+  receivePrefs: false,              // 🙅 방 초대 · 친구 요청 안 받기(room/receive-prefs*.js) — /v2/me/receive-prefs · 서버 자동 거절(서버 작업 요청 #1385)
 });
 
 function on(name){

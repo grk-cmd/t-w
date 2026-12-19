@@ -219,7 +219,7 @@ function createAccountStore(deps){
   return { get, set, remove, setQuiet, open, close, migrateLegacy, asStorage };
 }
 
-const api = { CELL_PREFIX, MIGRATED_KEY, DEVICE_KEYS, ACCOUNT_KEYS, ACCOUNT_KEY_PREFIXES, MOVED_KEYS, MOVED_KEY_PREFIXES, isAccountKey, cellName, createAccountStore };
+const api = { CELL_PREFIX, MIGRATED_KEY, DEVICE_KEYS, ACCOUNT_KEYS, ACCOUNT_KEY_PREFIXES, MOVED_KEYS, MOVED_KEY_PREFIXES, isAccountKey, validCode, cellName, createAccountStore };
 if(typeof window !== 'undefined') window.TwAccountStore = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
