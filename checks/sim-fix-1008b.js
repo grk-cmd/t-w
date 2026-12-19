@@ -17,7 +17,7 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/
 const A = strip(APP);
 
 say('── 1. 친구창 방 코드');
-chk(/<span class="mh-fpill-code'\+\(friendVisit\?' go" title="클릭하면 놀러 가요':''\)\+'">'\+escHtml\(roomTag\)\+'<\/span>/.test(A), '방 코드를 mh-fpill-code 로 감싼다 · escHtml 은 그대로 (🏠 놀러 가기 go 표시는 sim-friend-visit)');
+chk(/<span class="mh-fpill-code'\+\(friendVisit\?' go" title="클릭하면 놀러 가요':''\)\+'">'\+\(f\.locked\?'🔒 ':''\)\+escHtml\(roomTag\)\+'<\/span>/.test(A), '방 코드를 mh-fpill-code 로 감싼다 · escHtml 은 그대로 · 🔒 는 고정 글자로 앞에 (🏠 놀러 가기 go 표시는 sim-friend-visit)');
 
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

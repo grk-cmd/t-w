@@ -207,7 +207,7 @@ function joinRenderer(app){
     /* 캐릭터 코어 몸 상태 읽기(«BASE_SCENE: ()=>bodyCore.baseScene(),»)도 오른쪽 글로 — 옮기기 전 let 은 이제 코어 안에 있다 */
     for(const x of glue.matchAll(/^  ([\w$]+): \(\)=>(bodyCore\.[\w$]+\(\)),$/gm)) winGet[x[1]] = x[2];
     const setters = [...glue.matchAll(/^  ([\w$]+): \(v\)=>\{ (?:crState\.)?([\w$]+) = v; \},$/gm)].map(x => [x[1], x[2]]);   // 생성기 상태는 crState.이름 에 대입한다(creator-state.js)
-    for(const x of txt.matchAll(/^  ([\w$]+): \(\)=>([\w$]+),/gm)) retGet.push([m.mod, x[1]]);
+    for(const x of txt.matchAll(/^  ([\w$]+): \(\) ?=> ?([\w$]+),/gm)) retGet.push([m.mod, x[1], x[2]]);   // 키와 모듈 안 이름이 다르면(premiumKnown: ()=>_premiumKnown) 안 이름으로 — 되살린 글에는 그 이름만 있다
     for(const x of txt.matchAll(/^  ([\w$]+): \(v\)=>\{ ([\w$]+) = v; \},/gm)) retSet.push([m.mod, x[1], x[2]]);
     /* 껍데기(IIFE · createX(deps){ … return {…} })를 벗기고 본문만 — 옮긴 선언이 옛 자리처럼 꼭대기에 선다(함수를 돌려 보는 검사용) */
     const h = txt.match(/\nfunction create[\w$]*\(deps\)\{\n/);
@@ -239,7 +239,7 @@ function joinRenderer(app){
   /* 캐릭터 코어 빌드 사본 — html 이 app.js 앞에 싣는 라이브러리라(var TwCharCore) 그대로 맨 앞에 깐다. 되살린 본문이 TwCharCore 를 읽는다. */
   const core = ['vendor/char-core/char-core.iife.js', 'app/vendor/char-core/char-core.iife.js'].map(p => { try{ return fs.readFileSync(p, 'utf8'); }catch(_){ return ''; } }).find(Boolean) || '';
   all = (core ? core + '\n' : '') + pre + all;
-  for(const [mod, n] of retGet) all = all.replace(new RegExp('\\b' + esc(mod) + '\\.' + esc(n) + '\\(\\)', 'g'), n);
+  for(const [mod, n, inner] of retGet) all = all.replace(new RegExp('\\b' + esc(mod) + '\\.' + esc(n) + '\\(\\)', 'g'), inner);
   for(const [mod, set, name] of retSet) all = replaceCalls(all, mod + '.' + set, (arg) => name + ' = ' + arg);
   for(const m of MODULES) all = all.replace(new RegExp('\\b' + esc(m.mod) + '\\.', 'g'), '');
   return all;
