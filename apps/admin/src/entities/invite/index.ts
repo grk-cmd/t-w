@@ -33,6 +33,7 @@ export { listAllGroupInviteUses } from './api/uses';
 export {
   addInvites,
   genInviteCode,
+  INVITE_BULK_MAX,
   INVITE_CODE_MAX,
   INVITE_CODE_RE,
   INVITE_GRANT_MAX,

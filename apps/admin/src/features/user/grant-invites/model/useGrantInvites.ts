@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { resetKeyset } from '@/shared/lib';
 import {
   GROUP_INVITES_KEY,
@@ -110,4 +110,40 @@ export function useSetGroupInviteStopped() {
     // 다른 곳이 먼저 고쳤으면(API 판 409) 줄이 옛 번호를 들고 있다 — onSettled 가 한 번 다시 받는다.
     onSettled: reload,
   });
+}
+
+/**
+ * 엑셀 일괄 — 코드를 n 개 만든다. 만든 코드는 멈추거나 실패해도 남도록 `codes` 에 쌓는다(결과 파일에 그대로 붙인다).
+ */
+export function useCreateManyInviteCodes() {
+  const port = useGrantInvitesPort();
+  const [codes, setCodes] = useState<string[]>([]);
+  // 화면이 사라진 뒤에 도착한 묶음도 잃지 않게 — 상태와 따로 그때그때 쌓는다(떠날 때 결과 파일이 이것을 읽는다).
+  const made = useRef<string[]>([]);
+  const stopRef = useRef(false);
+  const mutation = useMutation({
+    mutationFn: (n: number) => {
+      stopRef.current = false;
+      made.current = [];
+      setCodes([]);
+      return port.createManyCodes(n, {
+        onCodes: (batch) => {
+          made.current = [...made.current, ...batch];
+          setCodes(made.current);
+        },
+        shouldStop: () => stopRef.current,
+      });
+    },
+  });
+  const stop = () => {
+    stopRef.current = true;
+  };
+  // 화면을 떠나면(다른 페이지로) 더 만들지 않는다 — 안 그러면 받는 사람과 짝지을 화면 없이 코드만 끝까지 만들어진다.
+  useEffect(() => stop, []);
+  const reset = () => {
+    made.current = [];
+    setCodes([]);
+    mutation.reset();
+  };
+  return { ...mutation, codes, made, stop, reset };
 }

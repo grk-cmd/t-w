@@ -5,6 +5,7 @@ import {
   clearInvitesLeft,
   createGroupInvite,
   createInviteCode,
+  INVITE_BULK_MAX,
   INVITE_CODE_MAX,
   isGrantCount,
   lastDay,
@@ -20,7 +21,7 @@ import {
   type GrantAllResult,
   type RevokeAllResult,
 } from '../model/grantInvites';
-import type { GrantInvitesPort } from './port';
+import type { GrantInvitesPort, ManyCodesOpts, ManyCodesResult } from './port';
 
 /** 이 판은 모든 칸을 센다 — `null` 이 없다. */
 type Counted<T> = { [K in keyof T]-?: NonNullable<T[K]> };
@@ -167,6 +168,46 @@ export async function createInviteCodes(
   return codes;
 }
 
+/**
+ * 초대 코드를 많이(엑셀 일괄) — 하나씩 차례로 만들고 묶음마다 알린다. 기록은 끝에 한 줄(멈추거나 실패해도 만든 만큼).
+ */
+export async function createManyInviteCodes(
+  db: Db,
+  n: number,
+  opts: ManyCodesOpts = {},
+): Promise<ManyCodesResult> {
+  if (!Number.isInteger(n) || n < 1 || n > INVITE_BULK_MAX)
+    throw new Error(`만들 개수가 범위를 벗어났어요: ${n}`);
+  const codes: string[] = [];
+  let stopped = false;
+  try {
+    while (codes.length < n) {
+      if (opts.shouldStop?.()) {
+        stopped = true;
+        break;
+      }
+      const batch: string[] = [];
+      try {
+        const size = Math.min(INVITE_CODE_MAX, n - codes.length);
+        for (let i = 0; i < size; i++) batch.push(await createInviteCode(db));
+      } finally {
+        // 묶음 도중 실패해도 이미 만든 코드는 살아 있다 — 화면이 잃지 않게 먼저 알린다.
+        codes.push(...batch);
+        if (batch.length) opts.onCodes?.(batch);
+      }
+    }
+  } finally {
+    if (codes.length)
+      await auditAfter(
+        db,
+        'invite.codes',
+        `${codes.length}개`,
+        stopped ? '엑셀 일괄 · 중간에 멈춤' : '엑셀 일괄',
+      );
+  }
+  return { codes, stopped };
+}
+
 // 기록 대상 칸 — 코드는 가입 열쇠라 적지 않고 관리자가 붙인 메모로 가른다.
 const targetOf = (note: string) => note.trim() || '메모 없음';
 
@@ -221,6 +262,7 @@ export function createFirebaseGrantInvitesPort(db: Db, client: QueryClient): Gra
       return revokeInvitesAll(db, uids, { ...opts, scope: target.kind === 'all' ? 'all' : 'selected' });
     },
     createCodes: (n, onCode) => createInviteCodes(db, n, onCode),
+    createManyCodes: (n, opts) => createManyInviteCodes(db, n, opts),
     createGroup: (draft) => createGroupInviteCode(db, draft),
     setGroupStopped: (invite, stop) => setGroupInviteStopped(db, invite, stop),
   };

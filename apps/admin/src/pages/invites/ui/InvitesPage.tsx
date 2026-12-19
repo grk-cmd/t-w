@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  BulkInviteCodesCard,
   CreateInviteCodesButton,
   friendCodesFromRows,
   type FriendCodesOf,
@@ -90,6 +91,7 @@ export function InvitesPage() {
           </div>
         </section>
       </div>
+      <BulkInviteCodesCard />
       <GroupInvitesPanel onOpenUser={open} friendCodesOf={friendCodesOf} />
       <UserDetail
         row={missing ? null : (found.data ?? null)}

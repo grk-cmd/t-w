@@ -5,7 +5,7 @@
 // 한 명짜리 코드 n 개: `POST /v2/admin/invites { requestId, maxUses: 1, count: n }` → `{ code, codes }`. 여러 명 코드: 같은 길에 `{ requestId, maxUses, expiresAt?, memo? }`,
 // 중지 · 다시 열기: `PATCH /v2/admin/invites/{code} { version, paused }` — 번호는 목록이 읽은 줄에 실려 오고 그 사이 다른 관리자가 고쳤으면 409 → `conflict`.
 // 기록 · 남은 장수 계산과 지급 장수 · 코드 개수 · 인원 상한 · 메모 길이 판정은 서버가 한다 — 값은 그대로 보내고 400 은 서버 문구로 띄운다.
-import { type GroupInvite, type GroupInviteDraft } from '@/entities/invite';
+import { INVITE_BULK_MAX, INVITE_CODE_MAX, type GroupInvite, type GroupInviteDraft } from '@/entities/invite';
 import {
   adminPath,
   perApi,
@@ -99,6 +99,22 @@ function build(api: Api | null): GrantInvitesPort {
     if (parsed.length !== sent.length || parsed.some((r, i) => r.id !== sent[i]))
       throw wireError('초대권 결과의 results', '보낸 사람 순서대로 한 줄씩');
     return changed;
+  }
+
+  async function createCodes(n: number, onCode?: (code: string) => void): Promise<string[]> {
+    const body = { maxUses: 1, count: n };
+    const answer = wireObject(
+      await portCall(
+        api,
+        (a) => once(body, (requestId) => a.send<unknown>('POST', INVITES, { body: { requestId, ...body } })),
+        '코드를 만들지 못했어요',
+      ),
+      '초대 코드 결과',
+    );
+    const codes = wireArray(answer.codes, '초대 코드 결과의 codes').map((c) => wireString(c, '초대 코드'));
+    if (codes.length !== n) throw wireError('초대 코드 결과의 codes', `${n}개`);
+    for (const code of codes) onCode?.(code);
+    return codes;
   }
 
   return {
@@ -241,21 +257,20 @@ function build(api: Api | null): GrantInvitesPort {
       return result;
     },
 
-    async createCodes(n, onCode) {
-      const body = { maxUses: 1, count: n };
-      const answer = wireObject(
-        await portCall(
-          api,
-          (a) =>
-            once(body, (requestId) => a.send<unknown>('POST', INVITES, { body: { requestId, ...body } })),
-          '코드를 만들지 못했어요',
-        ),
-        '초대 코드 결과',
-      );
-      const codes = wireArray(answer.codes, '초대 코드 결과의 codes').map((c) => wireString(c, '초대 코드'));
-      if (codes.length !== n) throw wireError('초대 코드 결과의 codes', `${n}개`);
-      for (const code of codes) onCode?.(code);
-      return codes;
+    createCodes,
+
+    async createManyCodes(n, opts = {}) {
+      if (!Number.isInteger(n) || n < 1 || n > INVITE_BULK_MAX)
+        throw new Error(`만들 개수가 범위를 벗어났어요: ${n}`);
+      const codes: string[] = [];
+      while (codes.length < n) {
+        if (opts.shouldStop?.()) return { codes, stopped: true };
+        // 한 요청 = 한 묶음(서버가 받는 count 상한). 닿지 못해 다시 보내면 같은 요청 번호라 두 번 만들어지지 않는다.
+        const batch = await createCodes(Math.min(INVITE_CODE_MAX, n - codes.length));
+        codes.push(...batch);
+        opts.onCodes?.(batch);
+      }
+      return { codes, stopped: false };
     },
 
     async createGroup(draft: GroupInviteDraft) {
