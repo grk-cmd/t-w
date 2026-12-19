@@ -52,7 +52,7 @@
 - 검사: `checks/sim-bug-api.js`.
 
 ## bug-images.js — 📎 버그제보 답글 사진 화면 조각(classic script `window.TwBugImages`)
-- 책임: 답글 칸의 사진 고르기 칸(누르기 · 끌어다 놓기 · 빼기 · «n / 4») · 원본을 긴 변 1600px JPG 로 줄이기 · 차례로 올리기(올린 주소는 칸이 기억) · 글쓴이 답글의 작은 그림 줄 · 크게 보기(◀ ▶ · ← → · Esc).
+- 책임: 답글 칸의 사진 고르기 칸(누르기 · 끌어다 놓기 · 빼기 · «n / 장 수»(장 수는 서버 `imagesMax`)) · 원본을 긴 변 1600px JPG 로 줄이기 · 차례로 올리기(올린 주소는 칸이 기억) · 글쓴이 답글의 작은 그림 줄 · 크게 보기(◀ ▶ · ← → · Esc).
 - deps: `lib`(`TwBugBoard`) · `safeHtml`(`TwSafeHtml` — 주소는 `safeUrl(…, 'image')` 를 지난 것만) · `shrink`(`TwBugImages.shrink` — 검사는 바꿔 끼운다) · `warn`.
 - 내놓는 것: `createBugImages(deps)` → `{ picker(root, errEl, max) → { count, busy, upload(send, onStep) }, thumbsHtml(cid, urls), openViewer(urls, i), closeViewer, viewerOpen }`. 순수: `pickQuality(encode, qualities, max)` · `dataUrlBytes(u)`.
 - 함정: 서버 경로를 모른다(올리기는 부르는 쪽이 넘긴 `send` — `bugApi.uploadImage`). 크게 보기 `#bbImgView` 는 `.bb-sim` 칸이라 ESC 스택(`ESC_YIELD_SEL`)이 양보하고 이 파일의 캡처 키 처리가 닫는다. 작은 그림 · 크게 보기는 같은 `safeList` 번호를 쓴다. 올리는 동안은 칸을 잠근다(× · ＋ · 끌어 놓기) — 그새 뺀 사진이 실리거나 새로 고른 사진이 빠지지 않게. `max` 는 서버 값(`post.imageMax`).
