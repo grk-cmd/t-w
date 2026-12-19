@@ -27,8 +27,9 @@ export interface GrantAllResult {
 /** 여러 명 지급의 범위 — 기록에서 «선택» 과 «전체» 를 가른다. */
 export type GrantScope = 'selected' | 'all';
 
-/** 지급 · 회수의 대상 — 전체이거나 고른 사람들(사용자코드). */
-export type InviteTarget = { kind: 'all' } | { kind: 'picked'; uids: string[] };
+/** 지급의 대상 — 전체이거나 고른 사람들(사용자코드). */
+/** 전체 지급은 `joinedBefore`(UTC 순간 `…Z`)가 있으면 그 시각 이전(같은 시각 제외) 가입자만 — 회수의 `joinedSince`(같은 시각 포함)와 한 사람도 겹치거나 빠지지 않는다. */
+export type InviteTarget = { kind: 'all'; joinedBefore?: string } | { kind: 'picked'; uids: string[] };
 
 /** 회수 대상 — 전체는 `joinedSince`(UTC 순간 `…Z`)가 있으면 그 시각 이후(같은 시각 포함) 가입자만. */
 export type RevokeTarget = { kind: 'all'; joinedSince?: string } | { kind: 'picked'; uids: string[] };
@@ -50,6 +51,27 @@ export function revokeAllTarget(sinceInput: string): RevokeTarget | null {
   return joinedSince === null ? null : { kind: 'all', joinedSince };
 }
 
+/**
+ * «이 시각 이전 가입자에게만 지급» 을 서버가 받는가 — 서버(`POST …/invite-quotas/grants` 의 `joinedBefore`)가 나가면 true 로 바꾼다.
+ * 그 전에 보내면 서버가 모르는 칸을 버리고 전원에게 지급할 수 있어, 화면이 시각을 넣은 지급을 막는다.
+ */
+export const GRANT_BEFORE_READY = false;
+
+/**
+ * «전체 지급» 대상 — 시각 칸(서울 시각 `datetime-local` 값)이 비면 전체, 맞는 값이면 그 전 가입자만.
+ * 틀린 값이거나 서버가 아직 못 받으면(`ready` 가 false) null — 화면이 지급을 막아 아무것도 보내지 않는다.
+ */
+export function grantAllTarget(
+  beforeInput: string,
+  ready: boolean = GRANT_BEFORE_READY,
+): InviteTarget | null {
+  const local = beforeInput.trim();
+  if (!local) return { kind: 'all' };
+  if (!ready) return null;
+  const joinedBefore = kstLocalToInstant(local);
+  return joinedBefore === null ? null : { kind: 'all', joinedBefore };
+}
+
 export interface BatchOpts {
   onProgress?: (done: number, total: number) => void;
   shouldStop?: () => boolean;
@@ -68,10 +90,21 @@ export interface RevokeAllResult {
   stopped: boolean;
 }
 
-/** «전체 지급» 확인 단추 글자 — 대상 수를 못 읽었으면(null) 수를 지어내지 않고 그렇게 말한다. */
-export function grantAllLabel(total: number | null, count: number, running: boolean): string {
+/**
+ * «전체 지급» 확인 단추 글자 — 대상 수를 못 읽었으면(null) 수를 지어내지 않고 그렇게 말한다.
+ * 가입 시각(`joinedBefore`)을 골랐으면 대상 수는 서버가 세므로 수 대신 시각을 적는다.
+ */
+export function grantAllLabel(
+  total: number | null,
+  count: number,
+  running: boolean,
+  joinedBefore?: string,
+): string {
   if (running) return '지급 중…';
-  return total === null ? '대상 수 못 읽음' : `${total}명에게 ${count}장씩 지급`;
+  if (total === null) return '대상 수 못 읽음';
+  return joinedBefore
+    ? `${kstMinuteLabel(joinedBefore)} 이전 가입자에게 ${count}장씩 지급`
+    : `${total}명에게 ${count}장씩 지급`;
 }
 
 /**

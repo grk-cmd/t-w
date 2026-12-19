@@ -9,7 +9,9 @@ import {
 import { isPortError } from '@/shared/api';
 import { uniqueUserIds } from '@/features/user/grant-invites';
 import {
+  GRANT_BEFORE_READY,
   grantAllLabel,
+  grantAllTarget,
   REVOKE_SINCE_DEFAULT,
   revokeAllLabel,
   revokeAllTarget,
@@ -198,6 +200,46 @@ describe('전체 회수 — 이 시각 이후 가입자만', () => {
     const port = createFirebaseGrantInvitesPort(db, new QueryClient());
     const e = await port
       .revoke({ kind: 'all', joinedSince: '2026-11-21T11:00:00Z' })
+      .catch((x: unknown) => x);
+    expect(isPortError(e, 'invalid')).toBe(true);
+    expect(writes).toEqual([]);
+  });
+
+  it('전체 지급 — 시각을 비우면 전체 · 넣으면 그 전 가입자만(서버가 받을 때만) · 틀린 값이면 null', () => {
+    expect(grantAllTarget('', true)).toEqual({ kind: 'all' });
+    expect(grantAllTarget('  ', false)).toEqual({ kind: 'all' });
+    expect(grantAllTarget('2026-11-21T20:00', true)).toEqual({
+      kind: 'all',
+      joinedBefore: '2026-11-21T11:00:00Z',
+    });
+    expect(grantAllTarget('2026-02-30T10:00', true)).toBeNull();
+    // 회수의 «이후(같은 시각 포함)» 와 같은 순간을 쓴다 — 지급은 그 순간을 뺀 «이전» 이라 한 사람도 겹치지 않는다
+    expect(grantAllTarget(REVOKE_SINCE_DEFAULT, true)).toMatchObject({
+      joinedBefore: (revokeAllTarget(REVOKE_SINCE_DEFAULT) as { joinedSince: string }).joinedSince,
+    });
+  });
+
+  it('서버가 아직 못 받으면 시각을 넣은 지급은 null — 전원 지급으로 새지 않게 아무것도 보내지 않는다', () => {
+    expect(grantAllTarget('2026-11-21T20:00', false)).toBeNull();
+    // 지금 상수 그대로(인자 없이)도 같은 판정이어야 한다
+    expect(grantAllTarget('2026-11-21T20:00')).toEqual(
+      GRANT_BEFORE_READY ? { kind: 'all', joinedBefore: '2026-11-21T11:00:00Z' } : null,
+    );
+  });
+
+  it('전체 지급 확인 단추는 시각을 골랐으면 수 대신 서울 시각을 적는다', () => {
+    expect(grantAllLabel(7, 2, false, '2026-11-21T11:00:00Z')).toBe(
+      `${kstMinuteLabel('2026-11-21T11:00:00Z')} 이전 가입자에게 2장씩 지급`,
+    );
+    expect(grantAllLabel(null, 2, false, '2026-11-21T11:00:00Z')).toBe('대상 수 못 읽음');
+    expect(grantAllLabel(7, 2, true, '2026-11-21T11:00:00Z')).toBe('지급 중…');
+  });
+
+  it('Firebase 판은 가입 시각을 몰라 joinedBefore 가 오면 아무것도 쓰지 않고 invalid 로 던진다', async () => {
+    const { db, writes } = fakeDb({ friendCodes: { C1: { userId: 'a' } }, [left('a')]: 3 });
+    const port = createFirebaseGrantInvitesPort(db, new QueryClient());
+    const e = await port
+      .grant({ kind: 'all', joinedBefore: '2026-11-21T11:00:00Z' }, 2)
       .catch((x: unknown) => x);
     expect(isPortError(e, 'invalid')).toBe(true);
     expect(writes).toEqual([]);

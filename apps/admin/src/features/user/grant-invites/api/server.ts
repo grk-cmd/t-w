@@ -1,4 +1,5 @@
 // API 판 — 한 사람 · 전체: `POST /v2/admin/invite-quotas/grants { requestId, target(사용자코드 | "all"), n }`,
+// 전체에 `joinedBefore`(UTC 순간 `…Z`)를 실으면 그 시각 이전(같은 시각 제외) 가입자만.
 // 고른 사람들(≤100): `{ requestId, targets, n }` → 줄마다 `{ id, ok, code?, left? }`. 회수는 `POST …/revocations { target | targets, joinedSince? }`(요청 번호 없음 ·
 // joinedSince 는 UTC 순간 `…Z` — 그 시각 이후(같은 시각 포함) 가입자만 0 장으로).
 // 결과의 대상 수 · 건너뛴 수 · 거둔 장 수는 서버가 센 `targeted` · `skipped` · `taken` 을 그대로 쓴다(웹이 줄을 세지 않는다).
@@ -153,7 +154,9 @@ function build(api: Api | null): GrantInvitesPort {
 
     async grant(target, count, opts: RunOpts = {}) {
       if (target.kind === 'all') {
-        const body = { target: 'all', n: count };
+        const body = target.joinedBefore
+          ? { target: 'all', n: count, joinedBefore: target.joinedBefore }
+          : { target: 'all', n: count };
         const r = toChanged(
           await portCall(
             api,

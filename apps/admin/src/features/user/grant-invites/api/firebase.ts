@@ -249,6 +249,8 @@ export function createFirebaseGrantInvitesPort(db: Db, client: QueryClient): Gra
     // 대상은 단추를 눌렀을 때만 받는다(friendCodes 통째) — 화면을 열기만 해서 받지 않게.
     countAll: async () => (await loadAllUserIds(db, client)).length,
     async grant(target, count, opts = {}) {
+      if (target.kind === 'all' && target.joinedBefore)
+        throw new PortError('invalid', 'Firebase 판은 가입 시각으로 골라 지급할 수 없어요');
       const uids = target.kind === 'all' ? await loadAllUserIds(db, client) : target.uids;
       opts.onProgress?.(0, uids.length);
       return grantInvitesAll(db, uids, count, { ...opts, scope: target.kind === 'all' ? 'all' : 'selected' });

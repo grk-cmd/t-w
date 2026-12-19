@@ -186,6 +186,25 @@ describe('초대권 회수 — API 판', () => {
     expect(s.calls[0].body).toEqual({ target: 'all' });
   });
 
+  it('전체 지급에 joinedBefore 가 있으면 그대로 싣고, 없으면 칸을 싣지 않는다(예전처럼 전체)', async () => {
+    const s = fakeApiOf({ [GRANTS]: () => ({ changed: 2, targeted: 5, skipped: 3 }) });
+    const port = createServerGrantInvitesPort(s.api);
+    expect(await port.grant({ kind: 'all', joinedBefore: '2026-11-21T11:00:00Z' }, 2)).toEqual({
+      total: 5,
+      granted: 2,
+      skipped: 3,
+      failed: 0,
+      stopped: false,
+    });
+    const first = s.calls[0].body as Record<string, unknown>;
+    expect(first).toMatchObject({ target: 'all', n: 2, joinedBefore: '2026-11-21T11:00:00Z' });
+    expect(first).toHaveProperty('requestId');
+    await port.grant({ kind: 'all' }, 2);
+    expect(s.calls[1].body).not.toHaveProperty('joinedBefore');
+    await port.grant({ kind: 'all', joinedBefore: '' }, 2);
+    expect(s.calls[2].body).not.toHaveProperty('joinedBefore');
+  });
+
   it('전체에 joinedSince 가 있으면 그대로 싣고 대상 · 바뀐 · 건너뜀 · 거둔 장 수는 서버 칸', async () => {
     const s = fakeApiOf({ [REVOKES]: () => ({ changed: 2, targeted: 5, skipped: 3, taken: 6 }) });
     expect(
