@@ -6,9 +6,8 @@
    deps(createDayStart):
      api — { fetchDayStart(uid) → Promise<한 벌>(못 읽으면 던짐), saveDayStart(uid, hour) → Promise<{ status, dayStart?, err? }> }(focus-api.js)
      me() — 지금 로그인한 내 코드(없으면 null) · enabled() — 서버 기능 표 `dayStart`
-     onTabShown(fn(탭)) — 설정 창 탭을 보일 때(launcher/settings-panel.js) · 'focus' 탭이면 읽는다
      el(id) — 화면 칸 · now() — ms · toast(글) · notifyError — TwErrorCodes.notify
-   내놓는 것: render() · state()(검사용) — 순수: hourText(h) · endText(today, on) · viewOf(st, now)
+   내놓는 것: tabShown(탭)(app.js 가 설정 창 탭 알림 settingsMod.onTabShown 에 건다 — 'focus' 면 읽는다) · render() · state()(검사용) — 순수: hourText(h) · endText(today, on) · viewOf(st, now)
    ⚠️ 늦은 답은 버린다(gen) — 읽는 중에 바꾸기를 눌렀거나 계정이 바뀌었으면 앞 답이 새 상태를 덮지 않게.
    ⚠️ 쿨다운 거절(FOCUS_DAY_START_COOLDOWN)은 고장이 아니라 안내 — 서버 문구를 번호 없이 보이고 다시 읽는다. */
 (function(){
@@ -148,9 +147,10 @@ function createDayStart(deps){
     el('fsDayNo').onclick = () => { st.asking = false; render(); };
     el('fsDayRetry').onclick = () => load();
   }
-  deps.onTabShown((tab) => { if(tab === 'focus'){ if(st.busy) render(); else load(); } });
+  /* 설정 창 탭을 보일 때 — 포커싱 탭이면 읽는다(보내는 중이면 그리기만 · 답이 새 상태를 덮지 않게) */
+  function tabShown(tab){ if(tab === 'focus'){ if(st.busy) render(); else load(); } }
 
-  return { render, state: () => st };
+  return { tabShown, render, state: () => st };
 }
 
 const api = { createDayStart, hourText, endText, viewOf, COOLDOWN_CODE };

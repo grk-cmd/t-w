@@ -4603,8 +4603,10 @@ const _lsSet = lsSetMod._lsSet;   // 옛 전역 이름
    (피규어 모드면 초기값부터 false로 시작 — 첫 폴링 전까지 잠깐 잠든 것처럼 보이는 지연 방지) */
 let focusGateSleep = !officeModeMod.figureMode();
 /* ===== 포커스 시간 누적 + 레벨 시스템 =====
-   본문은 focus-total.js(오늘 시간 · 서버 날) · 하루 시작 시각은 day-start.js */
-const focusTotalMod = TwFocusTotal.createFocusTotal({ focusTotalStore: accountStoreMod });
+   본문은 focus-total.js · 하루 시작 시각은 day-start.js */
+const focusTotalMod = TwFocusTotal.createFocusTotal({
+  focusTotalStore: accountStoreMod,
+});
 
 /* ═══ 📊 오늘 기록 전시 (2026-09-23 · handoff-2026-09-21-features §3 · 사용자 확정: 🕒 를 눌러 켜고 끈다) ═══
    방 머리 위에 «오늘 H:MM»(초는 안 보냄 · 회사원 모드면 안 보냄) · 본문은 focus-share.js. ⚠️ 이모지 칸은 비운다 — 커스텀 상태 배관이라 이모지를 넣으면 책상 위에도 떴다. 랭킹을 붙일 거면 서버 값이 필요하다. */
@@ -4702,8 +4704,8 @@ const bugBoardUi = TwBugBoardUi.createBugBoardUi({
 /* ⏱ 포커스 진척 — 레벨 · 회차 · 별 색은 서버 값, 이 PC 는 못 올린 초만(focus/focus-progress.js). 시작은 계정 확인 뒤 app-boot 의 focusLevel 차례 */
 const focusApiMod = TwFocusApi.createFocusApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) });   // 진척 · 폰 키가 같은 하나 — 읽은 토큰 주인을 같이 쓴다
 /* 🌅 하루 시작 시각 — 설정 › 포커싱 탭 한 줄(focus/day-start.js · 서버 기능 표 dayStart) · 밖에서 부르는 이름 없음 */
-const dayStartMod = TwDayStart.createDayStart({ api: focusApiMod, me: ()=>TwRoomRt.store.myCode(), enabled: ()=>TwServerFeatures.on('dayStart'), onTabShown: (...a)=>settingsMod.onTabShown(...a),
-  el: (id)=>document.getElementById(id), now: ()=>Date.now(), toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) });
+const dayStartMod = TwDayStart.createDayStart({ api: focusApiMod, me: ()=>TwRoomRt.store.myCode(), enabled: ()=>TwServerFeatures.on('dayStart'), el: (id)=>document.getElementById(id), now: ()=>Date.now(), toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) });
+settingsMod.onTabShown((tab)=>dayStartMod.tabShown(tab));   // 설정 탭 알림은 구독으로 건다(day-start 가 설정 창 모듈을 deps 로 받으면 순환)
 const focusProgressMod = TwFocusProgress.createFocusProgress({
   focusApi: focusApiMod,
   focusStore: accountStoreMod,

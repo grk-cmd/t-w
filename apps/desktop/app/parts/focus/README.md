@@ -23,9 +23,9 @@
 
 ## day-start.js — 🌅 하루 시작 시각(설정 › 포커싱)
 
-**책임** — 내 하루 시작 시각을 서버에서 읽어(`GET /v2/me/focus/day-start`) 설정 › 포커싱 탭 맨 아래 줄에 [−] 시각 [+] · [바꾸기] 로 고르게 하고, 바꾸기 전에 한 번 묻고 보낸다(`PUT`). 범위(`minHour` · `maxHour`) · 쿨다운 날 수 · 다음에 바꿀 수 있는 때 · 적용 전 시각은 모두 서버 값이다. 하루 경계는 앱이 셈하지 않는다 — 바꾼 시각은 서버가 다음 날부터 «오늘»(`dayEndsAt` · `endHour`)에 반영한다.
-**deps** — `api`(`createFocusApi`) · `me` · `enabled`(서버 기능 표 `dayStart`) · `onTabShown`(`settings-panel.js` — 포커싱 탭을 열 때마다 읽는다) · `el` · `now` · `toast` · `notifyError`.
-**내놓는 것** — `createDayStart(deps)` → `render` · `state`(검사용). 순수: `hourText(h)`(0 → «0시» · 오전 · 낮 12시 · 오후) · `endText(today, on)`(포커스 기록창 · 👑 달성표 문구 — 꺼짐이면 «오전 6시», 켜짐이면 `today.endHour`, 모르면 null → 시각 없는 문구) · `viewOf(st, now)`.
+**책임** — 내 하루 시작 시각을 서버에서 읽어(`GET /v2/me/focus/day-start`) 설정 › 포커싱 탭 줄(📱 칸 위)에 [−] 시각 [+] · [바꾸기] 로 고르게 하고, 바꾸기 전에 한 번 묻고 보낸다(`PUT`). 범위(`minHour` · `maxHour`) · 쿨다운 날 수 · 다음에 바꿀 수 있는 때 · 적용 전 시각은 모두 서버 값이다. 하루 경계는 앱이 셈하지 않는다 — 바꾼 시각은 서버가 다음 날부터 «오늘»(`dayEndsAt` · `endHour`)에 반영한다.
+**deps** — `api`(`createFocusApi`) · `me` · `enabled`(서버 기능 표 `dayStart`) · `el` · `now` · `toast` · `notifyError`.
+**내놓는 것** — `createDayStart(deps)` → `tabShown(탭)`(app.js 가 `settingsMod.onTabShown` 구독으로 건다 — deps 로 받으면 설정 창 모듈과 순환) · `render` · `state`(검사용). 순수: `hourText(h)`(0 → «0시» · 오전 · 낮 12시 · 오후) · `endText(today, on)`(포커스 기록창 · 👑 달성표 문구 — 꺼짐이면 «오전 6시», 켜짐이면 `today.endHour`, 모르면 null → 시각 없는 문구) · `viewOf(st, now)`.
 **함정** — 늦은 답은 버린다(`gen` · 계정이 바뀌었으면 앞 계정 답도). 보내는 중엔 탭을 다시 열어도 읽지 않는다. 쿨다운 거절(`FOCUS_DAY_START_COOLDOWN`)은 서버 문구를 번호 없이, 그 밖의 실패는 `E-FOCUS-13` — 둘 다 서버 값을 다시 읽는다. 못 읽으면 `E-FOCUS-12` · [다시 시도](6시로 그리지 않는다).
 검사: `checks/sim-day-start.js`.
 

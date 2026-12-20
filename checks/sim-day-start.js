@@ -29,7 +29,7 @@ function mkEnv(src, opt){
   const ids = ['fsDay', 'fsDayVal', 'fsDayMinus', 'fsDayPlus', 'fsDayApply', 'fsDayNote', 'fsDayRetry', 'fsDayAsk', 'fsDayAskText', 'fsDayYes', 'fsDayNo'];
   const els = {};
   for(const id of ids) els[id] = { hidden: id === 'fsDay' || id === 'fsDayAsk' || id === 'fsDayRetry', disabled: false, textContent: '', onclick: null };
-  const env = { els, gets: [], puts: [], toasts: [], errs: [], tabFns: [], me: 'ME01', on: o.on !== false, now: NOW, getQ: [], putQ: [] };
+  const env = { els, gets: [], puts: [], toasts: [], errs: [], me: 'ME01', on: o.on !== false, now: NOW, getQ: [], putQ: [] };
   /* 서버 답은 줄에 쌓아 두고 손으로 푼다(늦은 답을 만들 수 있게) */
   const api = {
     fetchDayStart: (uid) => new Promise((res, rej) => { env.gets.push(uid); env.getQ.push({ res, rej }); }),
@@ -37,10 +37,10 @@ function mkEnv(src, opt){
   };
   env.mod = D.createDayStart({
     api, me: () => env.me, enabled: () => env.on, el: (id) => els[id],
-    onTabShown: (fn) => env.tabFns.push(fn), now: () => env.now,
+    now: () => env.now,
     toast: (m) => env.toasts.push(m), notifyError: (c, e) => env.errs.push([c, e]),
   });
-  env.tab = (k) => env.tabFns.forEach((f) => f(k));
+  env.tab = (k) => env.mod.tabShown(k);
   env.answer = async (v) => { env.getQ.shift().res(v); await flush(); };
   env.failGet = async (e) => { env.getQ.shift().rej(e || Object.assign(new Error('x'), { status: 503 })); await flush(); };
   env.answerPut = async (r) => { env.putQ.shift()(r); await flush(); };
@@ -174,7 +174,8 @@ function wiring(){
   const sDay = H.indexOf('src="parts/focus/day-start.js"'), sApp = H.indexOf('src="parts/app.js"');
   chk(sDay > 0 && sDay < sApp, '  day-start.js 를 app.js 보다 먼저 싣는다');
   chk(/PRELOAD\.push\('day-start\.js'\)/.test(SM), 'smoke PRELOAD 에 있다');
-  chk(/const dayStartMod = TwDayStart\.createDayStart\(\{ api: focusApiMod, me: \(\)=>TwRoomRt\.store\.myCode\(\), enabled: \(\)=>TwServerFeatures\.on\('dayStart'\), onTabShown: \(\.\.\.a\)=>settingsMod\.onTabShown\(\.\.\.a\)/.test(A), 'app.js — focus-api · 내 코드 · 기능 표 dayStart · 설정 탭 알림으로 만든다');
+  chk(/const dayStartMod = TwDayStart\.createDayStart\(\{ api: focusApiMod, me: \(\)=>TwRoomRt\.store\.myCode\(\), enabled: \(\)=>TwServerFeatures\.on\('dayStart'\), el:/.test(A), 'app.js — focus-api · 내 코드 · 기능 표 dayStart 로 만든다');
+  chk(/settingsMod\.onTabShown\(\(tab\)=>dayStartMod\.tabShown\(tab\)\);/.test(A), '  설정 탭 알림을 구독으로 건다(deps 로 받으면 순환)');
   const endLine = "dayEndText: ()=>TwDayStart.endText(focusTotalMod.serverDay(), TwServerFeatures.on('dayStart'))";
   const block = (re) => { const m = re.exec(A); return m ? m[0] : ''; };
   chk(block(/const focusLog = TwFocusLog\.createFocusLog\(\{[\s\S]*?\n\}\);/).includes(endLine), '  포커스 기록창에 서버 «오늘» 의 끝 시각 글을 넘긴다');
