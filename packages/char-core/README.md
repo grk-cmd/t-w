@@ -4,7 +4,7 @@
 
 | 옮겨 온 것 | 파일 | 앱에서 부르는 곳 |
 |---|---|---|
-| 복제 코드 DCC1(암호 · 칸 싣기 · 되살리기 · base64 · 열쇠 만들기) | `src/clone-code.ts` | `apps/desktop/app/parts/character/code-crypto.js`(그림 다루기 · 커미션 이름은 앱 몫) |
+| 복제 코드 DCC1(암호 · 칸 싣기 · 되살리기 · base64 · 열쇠 만들기) · 공개 코드 DCP1(비밀번호 없음 · 머리로 가름) | `src/clone-code.ts` | `apps/desktop/app/parts/character/code-crypto.js`(그림 다루기 · 커미션 이름은 앱 몫) |
 | 🪣 UV 채우기(메쉬 · 섬 · 여백 몫) | `src/uv-fill.ts` → `TwCharCore.uvFill` | 전역 이름 `UvFill` 그대로(`apps/desktop/app/parts/creator/uv-fill.js` 가 코어에 잇는다) |
 | 🧍 사람 몸(기본 몸 불러오기 · 복제 · 크기 맞추기 · 조립 · 대신 몸) | `src/body.ts` → `TwCharCore.createBody` | `app.js` 의 `bodyCore` — 몸 모델 바이트 · 재질 톤 · 귀 · 커미션 배율은 앱이 넘긴다(`defToBase` · `instantiateBase` · `normalizeModel` 이름 그대로) |
 | 🙂 얼굴 · 피부 그림판(512 캔버스 · 대칭축 · 피부 5종 · 피부 위에 그림 얹기 · «완전히 비었나») | `src/face.ts` → `TwCharCore.createFace` | `app.js` 의 `faceCore` — 이름(`compositeFace` · `newCanvas` · `_isBlankDraw` · `skinCanvases` …) 그대로. 피부 그림 불러오기(`loadSkins`)는 앱 몫 |
@@ -35,7 +35,7 @@ npm -w @tw/char-core run typecheck
 
 ## 판 · 태그
 - 판은 `package.json` 의 semver, 태그는 `char-core@X.Y.Z`. 깨지는 변경(def 모양 · DCC1 · 내보내는 이름)은 큰 판.
-- DCC1 은 읽기 호환을 늘 지킨다 — 옛 코드를 새 코어가 읽는다.
+- DCC1 은 읽기 호환을 늘 지킨다 — 옛 코드를 새 코어가 읽는다. DCP1(0.7.0~)은 DCC1 과 같은 JSON 을 잠그지 않고 base64 로만 싣는다 — `decodeCloneCode` 가 머리로 갈라 비밀번호를 보지 않는다. DCP1 을 모르는 옛 앱은 'format' 으로 거절한다.
 
 ## 함정
 - 경계 검사(`tests/boundary.test.ts`): 앱이 싣는 빌드 사본을 `window` · 저장소 · `firebaseAPI` · `companion` · 네트워크가 덫인 전역 위에서 돌린다 — 코어가 그중 하나라도 건드리면 빨강. 유료 자산 모듈 이름(가챠 · DCK1 · 라이선스 전용 · 에셋 코드 …)이 번들에 들어가도 빨강.
