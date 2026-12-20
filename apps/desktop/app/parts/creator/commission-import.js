@@ -1,6 +1,6 @@
 /* commission-import.js — 🎨 커미션 캐릭터 코드 입력 — 종족 선택창의 [코드로 등록] 패널
    app.js «커미션 캐릭터 코드 입력» 구역 본문을 그대로 옮긴 모듈이다(C 구역 떼기 · w3).
-   빈 칸 [＋] → 종족 선택창에서 연다. 코드 머리글자로 갈라 DCC1(복제 코드)은 importCloneCode 로, DCK1(책상 · 아이템)은 안내만, DCM1(커미션)은 풀어서 그 칸에 등록한다.
+   빈 칸 [＋] → 종족 선택창에서 연다. 코드 머리글자로 갈라 DCC1 · DCP1(복제 코드 · 공개 코드)은 importCloneCode 로, DCK1(책상 · 아이템)은 안내만, DCM1(커미션)은 풀어서 그 칸에 등록한다.
    동작은 옮기기 전과 같다.
    ★ 아래 본문은 app.js 에 있던 글 그대로다(들여쓰기도). 바뀐 줄은 6줄 —
      charCodeMod · commissionMod · curSlot · slotSaveMod 를 이름() 으로 읽는다(모듈을 만드는 줄보다 뒤에 선언되거나 app.js 가 다시 대입하는 값이라 읽는 함수로 받는다). 대입은 setCurSlot(…).
@@ -16,6 +16,8 @@ function createCommissionImport(deps){
 const CANVAS_SZ = deps.CANVAS_SZ;
 const charCodeMod = deps.charCodeMod;   // 읽는 함수
 const charDef = deps.charDef;
+const isCloneCode = deps.isCloneCode;     // 코드 머리가 DCC1 · DCP1 인가(code-crypto.js)
+const isPublicCode = deps.isPublicCode;   // 공개 코드 DCP1 — 비밀번호 없이 불러온다
 const commissionMod = deps.commissionMod;   // 읽는 함수
 const creatorSaveMod = deps.creatorSaveMod;
 const curSlot = deps.curSlot;   // 읽는 함수
@@ -35,18 +37,18 @@ document.getElementById('raceCommCode').onclick=()=>{
   if(willOpen){ document.getElementById('commImpCode').value=''; document.getElementById('commImpPass').value=''; }
 };
 document.getElementById('commImpCancel').onclick=()=>{ document.getElementById('raceCommCodePanel').style.display='none'; };
-/* 이 패널은 빈 칸 [＋] → 종족 선택창에서만 열린다 — 코드 머리글자로 갈라 DCC1(복제 코드)은 importCloneCode 로 그대로 보낸다
+/* 이 패널은 빈 칸 [＋] → 종족 선택창에서만 열린다 — 코드 머리글자로 갈라 DCC1 · DCP1(복제 코드 · 공개 코드)은 importCloneCode 로 그대로 보낸다
    (커미션 코드만 받던 시절엔 복제 코드를 넣으면 «암호가 틀렸다» 로 보였다).
    ⚠️ 복제 코드 등록을 여기서 새로 구현하지 말 것 — 등록 로직이 두 벌이 되면 같은 사고가 난다. */
 document.getElementById('commImpGo').onclick=async()=>{
   const code=document.getElementById('commImpCode').value.trim(), pass=document.getElementById('commImpPass').value;
-  if(!code||!pass){toast('코드와 비밀번호를 입력해 주세요');return;}
+  if(!code||(!pass && !isPublicCode(code))){toast('코드와 비밀번호를 입력해 주세요');return;}   // 공개 코드는 비밀번호 없이
   // 슬롯 공간 확인 (lcCreate 패턴과 동일)
   if(slots.every(s=>s)){toast('캐릭터가 모두 찼습니다');return;}
   const _closeRace=()=>{ document.getElementById('raceCommCodePanel').style.display='none';
                          document.getElementById('raceOverlay').classList.remove('on'); };
-  // ① 캐릭터 복제 코드 — [＋]로 확정된 칸(_raceTargetSlot)에 그대로 앉힌다
-  if(/^DCC1\./.test(code)){
+  // ① 캐릭터 복제 코드 · 공개 코드 — [＋]로 확정된 칸(_raceTargetSlot)에 그대로 앉힌다
+  if(isCloneCode(code)){
     if(await charCodeMod().importCloneCode(code, pass, racePickerMod._raceTargetSlot())) _closeRace();
     return;
   }

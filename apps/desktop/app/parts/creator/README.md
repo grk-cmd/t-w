@@ -49,11 +49,11 @@
 
 ## commission-import.js — 🎨 커미션 캐릭터 코드 입력
 
-- **책임**: 종족 선택창의 [코드로 등록] 패널 — 코드 머리글자로 가른다: `DCC1.`(캐릭터 복제 코드) → `charCodeMod.importCloneCode` 로 그대로,
+- **책임**: 종족 선택창의 [코드로 등록] 패널 — 코드 머리글자로 가른다: `DCC1.` · `DCP1.`(캐릭터 복제 코드 · 비밀번호 없는 공개 코드 — 머리는 `isCloneCode` · `isPublicCode`, code-crypto.js) → `charCodeMod.importCloneCode` 로 그대로(공개 코드는 비밀번호 칸이 비어도 된다),
   `DCK1.`(책상 · 아이템) → 생성기 안으로 가라는 안내만, `DCM1.`(커미션) → 풀어서 빈 칸에 커미션 캐릭터로 등록 → 바로 생성기(책상부터). 그 밖은 «코드 형식이 아니에요».
 - **만드는 법**: `TwCommissionImport.createCommissionImport(deps)` — 만들 때 버튼(`raceCommCode` · `commImpCancel` · `commImpGo`)에 건다.
   값: `slots` · `CANVAS_SZ` · `racePickerMod`(정한 칸) · `creatorSaveMod`(용량 재기) / 읽는 함수: `curSlot` · `charCodeMod` · `charsMod` · `commissionMod` · `slotSaveMod` / 쓰는 함수: `setCurSlot` /
-  함수: `charDef` · `openCreator` · `renderLauncher` · `saveCurSlot` · `toast`.
+  함수: `charDef` · `isCloneCode` · `isPublicCode` · `openCreator` · `renderLauncher` · `saveCurSlot` · `toast`.
 - **내놓는 것**: 없음(버튼에만 건다).
 - **확장할 때**: 코드 종류가 늘면 머리글자 갈래(①②③)에 한 줄씩 — 등록 로직은 그 코드를 맡은 모듈의 함수를 부른다(여기서 새로 구현하지 않는다).
 - **함정**: 칸은 [＋]로 정한 칸이 비어 있을 때만 그 칸, 아니면 첫 빈 칸 · 빈 칸이 없으면 거부(덮어쓰지 않는다). 형식은 미리 걸렀으니 catch 의 실패는 «비밀번호» 로 안내한다.

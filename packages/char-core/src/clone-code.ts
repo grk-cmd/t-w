@@ -171,8 +171,76 @@ export function readPublicPayload(code: unknown): Record<string, unknown> {
   return o;
 }
 
-/** 코드 → def. 머리로 가른다 — DCP1 은 비밀번호를 보지 않고, DCC1 은 비밀번호로 푼다. */
-export async function decodeCloneCode(code: unknown, pass: string): Promise<CloneDefOut> {
-  if (isPublicCode(code)) return defFromPayload(readPublicPayload(code));
-  return defFromPayload(await decryptPayload(code, pass));
+/* 🛡️ 실어 온 JSON 검사 — 서버(공개 코드 갤러리)와 같은 규칙. 코드는 남이 만들어 건넨 글이라 믿지 않는다.
+   clonePayload 가 싣는 칸만 · 그림 칸은 PNG data URL 또는 null · 귀 그림 주소는 null 또는 우리 Storage 버킷 다운로드 URL ·
+   파츠 그림(xf.<파츠>.pic)은 그 둘에 더해 PNG data URL · GLB 칸(deskGlb · commGlb · 맞춤 아이템 glb)은 null 또는 base64 글.
+   ⚠️ clonePayload 에 칸을 더하면 PAYLOAD_KEYS 와 서버 규칙도 같이 고친다. */
+const PAYLOAD_KEYS: ReadonlySet<string> = new Set([
+  't', 'skin', 'top', 'bot', 'xf', 'decor', 'deskColor', 'deskItems', 'deskGlb', 'deskCatalogId', 'deskScale', 'deskPos',
+  'customItems', 'isCommission', 'commName', 'commGlb', 'animal', 'animalFace', 'animalScl', 'animalEarL', 'animalEarR',
+  'animalEarAdj', 'animalBody', 'animalEarPaintL', 'animalEarPaintR', 'animalBlink', 'animalEarBlinkL', 'animalEarBlinkR',
+  'earL', 'earR', 'earAdj', 'earPicL', 'earPicR', 'face', 'blink',
+]);
+const IMAGE_KEYS = ['face', 'blink', ...ANIMAL_TEX] as const;
+const URL_KEYS = ['earPicL', 'earPicR'] as const;
+const GLB_KEYS = ['deskGlb', 'commGlb'] as const;
+const PNG_DATA = 'data:image/png;base64,';
+const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+const STORAGE_HOST = 'https://firebasestorage.googleapis.com/v0/b/';
+const MAX_URL = 1000;
+
+const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isPngDataOrNull = (v: unknown) => v === null || v === undefined || (typeof v === 'string' && v.startsWith(PNG_DATA) && BASE64_RE.test(v.slice(PNG_DATA.length)));
+const isBase64OrNull = (v: unknown) => v === null || v === undefined || (typeof v === 'string' && v.length > 0 && BASE64_RE.test(v));
+
+/** null 이거나 우리 버킷(bucket)의 Storage 다운로드 URL — 경로에 빈 칸 · . · .. 이 없다. bucket 이 없으면 주소는 하나도 받지 않는다. */
+function isOwnUrlOrNull(v: unknown, bucket: string | undefined): boolean {
+  if (v === null || v === undefined) return true;
+  if (typeof v !== 'string' || v.length > MAX_URL || !bucket) return false;
+  const prefix = STORAGE_HOST + bucket + '/o/';
+  if (!v.startsWith(prefix)) return false;
+  let path: string;
+  try {
+    path = decodeURIComponent(v.slice(prefix.length).split('?')[0] as string);
+  } catch {
+    return false;
+  }
+  return path.length > 0 && path.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
+}
+
+function partPicsOk(xf: unknown, bucket: string | undefined): boolean {
+  if (xf === null || xf === undefined) return true;
+  if (!isPlain(xf)) return false;
+  return Object.values(xf).every((part) => !isPlain(part) || isPngDataOrNull(part.pic) || isOwnUrlOrNull(part.pic, bucket));
+}
+
+function customGlbsOk(items: unknown): boolean {
+  if (items === null || items === undefined) return true;
+  const list = Array.isArray(items) ? items : isPlain(items) ? Object.values(items) : null;
+  if (!list) return false;
+  return list.every((it) => !isPlain(it) || isBase64OrNull(it.glb));
+}
+
+/** 실어 온 JSON 이 clonePayload 가 만드는 모양인가 — 서버 공개 코드 검사와 같은 규칙. bucket = 이 앱 · 웹의 Storage 버킷. */
+export function validatePayload(o: unknown, bucket?: string): boolean {
+  if (!isPlain(o) || o.t !== 'creator') return false;
+  if (!Object.keys(o).every((k) => PAYLOAD_KEYS.has(k))) return false;
+  if (!IMAGE_KEYS.every((k) => isPngDataOrNull(o[k]))) return false;
+  if (!URL_KEYS.every((k) => isOwnUrlOrNull(o[k], bucket))) return false;
+  if (!partPicsOk(o.xf, bucket)) return false;
+  if (!GLB_KEYS.every((k) => isBase64OrNull(o[k]))) return false;
+  return customGlbsOk(o.customItems);
+}
+
+export interface DecodeOptions {
+  /** 이 앱 · 웹의 Storage 버킷 — 귀 · 파츠 그림 주소는 이 버킷 것만 받는다. 없으면 주소가 든 코드는 'invalid'. */
+  bucket?: string;
+}
+
+/** 코드 → def. 머리로 가른다 — DCP1 은 비밀번호를 보지 않고, DCC1 은 비밀번호로 푼다.
+    푼 JSON 이 validatePayload 를 어기면 'invalid'(앱이 «코드에 이상한 값이 있어 불러오지 않았어요» 로 가려 안내한다). */
+export async function decodeCloneCode(code: unknown, pass: string, opts?: DecodeOptions): Promise<CloneDefOut> {
+  const o = isPublicCode(code) ? readPublicPayload(code) : await decryptPayload(code, pass);
+  if (!validatePayload(o, opts?.bucket)) throw new Error('invalid');
+  return defFromPayload(o);
 }

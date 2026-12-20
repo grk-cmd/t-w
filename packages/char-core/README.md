@@ -36,6 +36,7 @@ npm -w @tw/char-core run typecheck
 ## 판 · 태그
 - 판은 `package.json` 의 semver, 태그는 `char-core@X.Y.Z`. 깨지는 변경(def 모양 · DCC1 · 내보내는 이름)은 큰 판.
 - DCC1 은 읽기 호환을 늘 지킨다 — 옛 코드를 새 코어가 읽는다. DCP1(0.7.0~)은 DCC1 과 같은 JSON 을 잠그지 않고 base64 로만 싣는다 — `decodeCloneCode` 가 머리로 갈라 비밀번호를 보지 않는다. DCP1 을 모르는 옛 앱은 'format' 으로 거절한다.
+- 불러오기 검사(0.8.0~) — `decodeCloneCode(code, pass, { bucket })` 는 DCC1 · DCP1 모두 푼 JSON 을 `validatePayload(o, bucket)`(서버 공개 코드 검사와 같은 규칙 — `clonePayload` 가 싣는 칸만 · 그림 칸은 PNG data URL 또는 null · 귀 그림 주소는 우리 Storage 버킷 주소 · 파츠 그림은 그 둘 또는 null · GLB 칸은 base64 글 또는 null)로 보고 어기면 'invalid' 로 던진다. 버킷을 넘기지 않으면 주소가 든 코드는 받지 않는다. `clonePayload` 에 칸을 더하면 검사 칸 목록과 서버 규칙도 같이 고친다. 푸는 층(`decryptPayload` · `readPublicPayload` · `defFromPayload`)은 검사하지 않는다 — 읽기 호환 시험이 그 층으로 옛 표본을 본다.
 
 ## 함정
 - 경계 검사(`tests/boundary.test.ts`): 앱이 싣는 빌드 사본을 `window` · 저장소 · `firebaseAPI` · `companion` · 네트워크가 덫인 전역 위에서 돌린다 — 코어가 그중 하나라도 건드리면 빨강. 유료 자산 모듈 이름(가챠 · DCK1 · 라이선스 전용 · 에셋 코드 …)이 번들에 들어가도 빨강.

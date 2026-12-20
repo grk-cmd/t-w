@@ -3449,7 +3449,7 @@ const racePickerMod = TwRacePicker.createRacePicker({
 const commImpMod = TwCommissionImport.createCommissionImport({
   CANVAS_SZ: CANVAS_SZ,
   charCodeMod: ()=>charCodeMod,
-  charDef: (...a)=>charDef(...a),
+  charDef: (...a)=>charDef(...a), isCloneCode: (...a)=>codeCryptoMod.isCloneCode(...a), isPublicCode: (...a)=>codeCryptoMod.isPublicCode(...a),   // 복제 · 공개 코드 머리(code-crypto.js)
   commissionMod: ()=>commissionMod,
   creatorSaveMod: creatorSaveMod,
   curSlot: ()=>curSlot,
@@ -4211,7 +4211,7 @@ const codeCryptoMod = TwCodeCrypto.createCodeCrypto({
   charCore: TwCharCore,
   charDef: (...a)=>charDef(...a),
   loadImg: (...a)=>loadImg(...a),
-  newCanvas: (...a)=>newCanvas(...a),
+  newCanvas: (...a)=>newCanvas(...a), storageBucket: ()=>firebaseAPI.storageBucket(),   // 불러오기 검사 — 귀 · 파츠 그림 주소는 이 버킷 것만
 });
 
 /* ===== 풀 GLB 파일 암호화 (.dcc) ===== */
@@ -4410,7 +4410,7 @@ const charCodeMod = TwCharCode.createCharCode({
   createSeat: (...a)=>createSeat(...a),
   curSlot: ()=>curSlot,
   decryptCode: (...a)=>codeCryptoMod.decryptCode(...a),
-  encryptCode: (...a)=>codeCryptoMod.encryptCode(...a),
+  encryptCode: (...a)=>codeCryptoMod.encryptCode(...a), encodePublic: (...a)=>codeCryptoMod.encodePublic(...a), isPublicCode: (...a)=>codeCryptoMod.isPublicCode(...a), isCloneCode: (...a)=>codeCryptoMod.isCloneCode(...a), notifyError: (...a)=>TwErrorCodes.notify(...a),
   focusLevelMod: ()=>focusLevelMod,
   lockedToast: (...a)=>iDeskMod.lockedToast(...a),
   gachaMod: ()=>gachaMod,
