@@ -36,9 +36,12 @@ function dayText(day){
   const m = /^\d{4}-(\d{1,2})-(\d{1,2})$/.exec(String(day || ''));
   return m ? (+m[1]) + '월 ' + (+m[2]) + '일' : null;
 }
+/* 다음에 바꿀 수 있는 때 — 하루 시작 시각과 같은 한국 시각으로 읽는다(PC 시간대와 섞이지 않게) */
+const KST = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
 function whenText(ms){
-  const d = new Date(ms);
-  return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + hourText(d.getHours()) + (d.getMinutes() ? ' ' + d.getMinutes() + '분' : '');
+  const p = {};
+  for(const x of KST.formatToParts(new Date(ms))) p[x.type] = +x.value;
+  return p.month + '월 ' + p.day + '일 ' + hourText(p.hour) + (p.minute ? ' ' + p.minute + '분' : '');
 }
 
 /* 화면 한 벌 — st = { load: 'idle'|'loading'|'ready'|'failed', v, draft, busy, asking } */
@@ -56,7 +59,7 @@ function viewOf(st, now){
     val: hourText(d),
     minusOff: st.busy || locked || d <= v.minHour,
     plusOff: st.busy || locked || d >= v.maxHour,
-    applyOff: st.busy || locked || d === target,
+    applyOff: st.busy || locked || d === target || d < v.minHour || d > v.maxHour,   // 범위 밖(서버가 범위를 줄인 뒤 옛 값)은 보내지 않는다
     retry: false,
     note: notes.join(' '),
     ask: st.asking && !locked ? hourText(d) + '로 바꿀까요? 다음 날부터 적용되고 ' + v.cooldownDays + '일 동안 다시 못 바꿔요.' : null,
@@ -112,8 +115,8 @@ function createDayStart(deps){
     st.busy = true; st.asking = false;
     render();
     const r = await api.saveDayStart(uid, hour);
+    st.busy = false;   // 답을 버리더라도 보내는 중 표시는 내린다(계정이 바뀐 뒤 탭을 열면 다시 읽게)
     if(g !== gen || me() !== uid) return;
-    st.busy = false;
     if(r.status === 'ok'){ take(r.dayStart, uid); toast('하루 시작 시각을 ' + hourText(hour) + '로 바꿨어요. 다음 날부터 적용돼요'); render(); return; }
     if(r.status === 'failed' && r.err && r.err.code === COOLDOWN_CODE && r.err.message) toast(r.err.message);
     else if(r.status === 'failed') notifyError('E-FOCUS-13', r.err);

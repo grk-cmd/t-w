@@ -74,6 +74,9 @@ async function judge(src){
     const lk = V({ load: 'ready', v: DS({ nextHour: 7, nextFrom: '2026-12-21', changeableAt: lockedAt }), draft: 3 }, NOW);
     chk(lk.val === '오전 7시' && lk.minusOff && lk.plusOff && lk.applyOff && /12월 21일부터 오전 7시에 하루가 시작돼요/.test(lk.note) && /다시 바꿀 수 있어요/.test(lk.note), '쿨다운 중 — 적용 전 시각을 보이고 모두 막힘 · 언제부터인지 · 언제 다시 바꿀 수 있는지');
     chk(!V({ load: 'ready', v: DS({ hour: 7, changeableAt: NOW - 1 }), draft: 6 }, NOW).applyOff, '  쿨다운이 지났으면 다시 열림(서버 changeableAt 기준)');
+    chk(/12월 21일 오후 3시 30분부터 다시 바꿀 수 있어요/.test(V({ load: 'ready', v: DS({ changeableAt: Date.UTC(2026, 11, 21, 6, 30) }), draft: 6 }, NOW).note), '  다시 바꿀 수 있는 때는 한국 시각으로(06:30Z → 오후 3시 30분 · PC 시간대 무관)');
+    const out = V({ load: 'ready', v: DS({ hour: 10, maxHour: 8 }), draft: 9 }, NOW);
+    chk(out.plusOff && out.applyOff && !out.minusOff, '  서버 값이 범위 밖이면(범위를 줄인 뒤 옛 값) 범위 안으로 들어올 때까지 [바꾸기] 막힘');
     chk(V({ load: 'ready', v: DS(), draft: 7, asking: true }, NOW).ask === '오전 7시로 바꿀까요? 다음 날부터 적용되고 7일 동안 다시 못 바꿔요.', '묻기 문구 — 고른 시각 · 다음 날부터 · 쿨다운 날 수');
   }
 
@@ -146,6 +149,14 @@ async function judge(src){
     b.click('fsDayPlus'); b.click('fsDayApply'); b.click('fsDayYes');
     chk(b.puts.length === 0, '  앞 계정 값으로는 보내지 않는다');
 
+    const bz = mkEnv(src);
+    bz.tab('focus'); await bz.answer(DS()); bz.click('fsDayPlus'); bz.click('fsDayApply'); bz.click('fsDayYes');
+    bz.me = 'OTHER';
+    await bz.answerPut({ status: 'ok', dayStart: DS({ nextHour: 7, nextFrom: '2026-12-21' }) });
+    chk(!bz.mod.state().busy && bz.toasts.length === 0, '보내는 중에 계정이 바뀌면 답은 버리되 보내는 중 표시는 내린다');
+    bz.tab('focus');
+    chk(bz.gets.length === 2 && bz.gets[1] === 'OTHER', '  그 뒤 탭을 열면 새 계정으로 다시 읽는다');
+
     const n = mkEnv(src);
     n.me = null; n.tab('focus');
     chk(n.gets.length === 0, '로그인 전이면 읽지 않는다');
@@ -163,7 +174,7 @@ function wiring(){
   const sDay = H.indexOf('src="parts/focus/day-start.js"'), sApp = H.indexOf('src="parts/app.js"');
   chk(sDay > 0 && sDay < sApp, '  day-start.js 를 app.js 보다 먼저 싣는다');
   chk(/PRELOAD\.push\('day-start\.js'\)/.test(SM), 'smoke PRELOAD 에 있다');
-  chk(/TwDayStart\.createDayStart\(\{ api: focusApiMod, me: \(\)=>TwRoomRt\.store\.myCode\(\), enabled: \(\)=>TwServerFeatures\.on\('dayStart'\), onTabShown: \(\.\.\.a\)=>settingsMod\.onTabShown\(\.\.\.a\)/.test(A), 'app.js — focus-api · 내 코드 · 기능 표 dayStart · 설정 탭 알림으로 만든다');
+  chk(/const dayStartMod = TwDayStart\.createDayStart\(\{ api: focusApiMod, me: \(\)=>TwRoomRt\.store\.myCode\(\), enabled: \(\)=>TwServerFeatures\.on\('dayStart'\), onTabShown: \(\.\.\.a\)=>settingsMod\.onTabShown\(\.\.\.a\)/.test(A), 'app.js — focus-api · 내 코드 · 기능 표 dayStart · 설정 탭 알림으로 만든다');
   const endLine = "dayEndText: ()=>TwDayStart.endText(focusTotalMod.serverDay(), TwServerFeatures.on('dayStart'))";
   const block = (re) => { const m = re.exec(A); return m ? m[0] : ''; };
   chk(block(/const focusLog = TwFocusLog\.createFocusLog\(\{[\s\S]*?\n\}\);/).includes(endLine), '  포커스 기록창에 서버 «오늘» 의 끝 시각 글을 넘긴다');
@@ -182,7 +193,7 @@ async function runAll(){
     ['모르면 6시로 짐작', S.replace("hourText(today.endHour) : null;", "hourText(today.endHour) : '오전 6시';"), '모름'],
     ['쿨다운을 안 봄', S.replace("const locked = v.changeableAt !== null && now < v.changeableAt;", 'const locked = false;'), '쿨다운'],
     ['범위를 안 봄', S.replace('d <= v.minHour', 'd < -99'), 'minHour'],
-    ['같은 값도 보냄', S.replace('applyOff: st.busy || locked || d === target,', 'applyOff: st.busy || locked,'), '같은 값'],
+    ['같은 값도 보냄', S.replace('applyOff: st.busy || locked || d === target ||', 'applyOff: st.busy || locked ||'), '같은 값'],
     ['쿨다운 날 수를 박음', S.replace("v.cooldownDays + '일 동안은", "7 + '일 동안은"), '서버 값'],
     ['묻지 않고 바로 보냄', S.replace("if(!viewOf(st, now()).applyOff){ st.asking = true; render(); }", "save();"), '묻기'],
     ['늦은 답을 받음', S.replace("if(g !== gen || me() !== uid) return;\n      take(v, uid);", 'take(v, uid);'), '늦은 답'],
@@ -192,6 +203,9 @@ async function runAll(){
     ['보내는 중에도 읽음', S.replace('if(st.busy) render(); else load();', 'load();'), '보내는 중'],
     ['꺼져 있어도 읽음', S.replace('if(!uid || !enabled()) return;', 'if(!uid) return;'), '요청 0'],
     ['다른 계정 값을 그림', S.replace("const mine = st.uid === me() ? st :", 'const mine = true ? st :'), '계정'],
+    ['계정이 바뀌면 보내는 중이 남음', S.replace("    st.busy = false;   // 답을 버리더라도", "    // 답을 버리더라도").replace("    if(g !== gen || me() !== uid) return;\n    if(r.status === 'ok')", "    if(g !== gen || me() !== uid) return;\n    st.busy = false;\n    if(r.status === 'ok')"), '보내는 중'],
+    ['PC 시간대로 읽음', S.replace("timeZone: 'Asia/Seoul', ", ''), '한국 시각'],
+    ['범위 밖도 보냄', S.replace(" || d < v.minHour || d > v.maxHour,", ','), '범위 밖'],
     ['다른 계정 값으로 보냄', S.replace('|| st.uid !== uid ||', '||'), '앞 계정'],
   ];
   for(const [name, src, what] of breaks){
