@@ -193,6 +193,7 @@ say('── 4. 💭 머리 위 상태 말풍선 — 설정으로 끄기 · 눌�
     const np = mkE(); np.style.display = 'block'; np._bottom = 120;
     const seat = { group: { getWorldPosition(){} }, isMe: o.me !== false, _invertLabels: true, namePlateEl: np };
     m.setSeatHeadBubble(seat, '📱 A', true);
+    if(o.second) m.setSeatHeadBubble(seat, '📱 A', true);   // 둘째 프레임 — 첫 프레임에 잰 크기(높이 10 · 반폭 5)로 본다
     return parseFloat(seat.bubbleEl.style.top);
   };
   const judge5 = (src) => {
@@ -202,8 +203,9 @@ say('── 4. 💭 머리 위 상태 말풍선 — 설정으로 끄기 · 눌�
     const mine = invTop(src, { box: on });
     r.push([mine === 306, '★ 가로로 겹치면 메뉴 아래변(300) + 6 — 메뉴 밑으로 비킨다 — ' + mine]);
     r.push([invTop(src, { box: { left: 200, right: 260, top: 124, bottom: 300 } }) === 126, '가로로 안 겹치면(세로메뉴 · 옆에 둔 메뉴) 그대로']);
-    r.push([invTop(src, { box: { left: 20, right: 80, top: 700, bottom: 726 } }) === 126, '★ 가로로는 겹쳐도 라벨 자리보다 아래에 떨어져 있으면(따로 두기로 화면 아래쪽) 그대로 — 뛰어 내려가지 않는다']);
-    r.push([invTop(src, { box: { left: 20, right: 80, top: 125, bottom: 300 } }) === 306 && invTop(src, { box: { left: 20, right: 80, top: 126, bottom: 300 } }) === 126, '경계 — 칩 위변이 라벨 자리 아래변(126 · 높이 아직 0)보다 위면 겹침, 같거나 아래면 그대로']);
+    r.push([invTop(src, { box: { left: 20, right: 80, top: 700, bottom: 726 }, second: true }) === 126, '★ 가로로는 겹쳐도 라벨 자리보다 아래에 떨어져 있으면(따로 두기로 화면 아래쪽) 그대로 — 뛰어 내려가지 않는다(크기를 안 뒤)']);
+    r.push([invTop(src, { box: { left: 20, right: 80, top: 126, bottom: 300 } }) === 306, '★ 처음 뜨는 프레임(말풍선 높이를 모름)은 위변이 말풍선 자리와 같아도 겹침으로 본다 — 한 프레임 깔렸다 뛰지 않게']);
+    r.push([invTop(src, { box: { left: 20, right: 80, top: 135, bottom: 300 }, second: true }) === 306 && invTop(src, { box: { left: 20, right: 80, top: 136, bottom: 300 }, second: true }) === 126, '경계 — 크기를 안 뒤(높이 10) 칩 위변이 말풍선 아래변(136)보다 위면 겹침, 같거나 아래면 그대로']);
     r.push([invTop(src, { box: { left: 49, right: 80, top: 124, bottom: 300 } }) === 306 && invTop(src, { box: { left: 51, right: 80, top: 124, bottom: 300 } }) === 126, '경계 — 처음 프레임(반폭 아직 0)은 말풍선 가운데가 칩 안이어야 겹침']);
     r.push([invTop(src, { box: on, me: false }) === 126, '남의 말풍선은 내 메뉴를 보지 않는다']);
     r.push([invTop(src, { box: on, chipHidden: true }) === 126, '메뉴가 숨었으면(런처 · 이동 모드) 보지 않는다']);
@@ -218,6 +220,10 @@ say('── 4. 💭 머리 위 상태 말풍선 — 설정으로 끄기 · 눌�
   chk(b7 !== MOD && judge5(b7).some(([ok]) => !ok), '  mutation test — 숨은 메뉴도 피하면 빨강');
   const b8 = MOD.replace('  if(b.top >= top + h) return -Infinity;\n', '');
   chk(b8 !== MOD && judge5(b8).some(([ok]) => !ok), '  mutation test — 아래에 떨어진 메뉴까지 피하면 빨강');
+  const b10 = MOD.replace('el._bxfH == null ? Infinity : el._bxfH)', 'el._bxfH || 0)');
+  chk(b10 !== MOD && judge5(b10).some(([ok]) => !ok), '  mutation test — 처음 프레임에 말풍선 높이를 0 으로 보면 빨강');
+  const b11 = MOD.replace('el._bxfH == null ? Infinity : el._bxfH)', 'Infinity)');
+  chk(b11 !== MOD && judge5(b11).some(([ok]) => !ok), '  mutation test — 크기를 안 뒤에도 높이를 무한으로 보면(아래에 떨어진 메뉴까지 피함) 빨강');
   const b9 = MOD.replace('if(seat.isMe) _bubTop = Math.max(_bubTop, _chipBottomOver(', '_bubTop = Math.max(_bubTop, _chipBottomOver(');
   chk(b9 !== MOD && judge5(b9).some(([ok]) => !ok), '  mutation test — 남의 말풍선까지 내 메뉴를 피하면 빨강');
   /* ── 6. 📢 발밑으로 뒤집힌 공지 띠도 내 메뉴 버튼을 피한다 — 진짜 setSeatNamePlate 가 부르는 공지 갱신을 돌린다 */

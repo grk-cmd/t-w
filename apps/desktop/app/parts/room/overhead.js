@@ -566,8 +566,10 @@ function setSeatHeadBubble(seat, text, think){
                                   _bottomOf(seat.expBarEl));
     _bubTop = Math.max(p.y + BUBBLE_INV_GAP_FEET_PX,
                        isFinite(_labelBottom) ? (_labelBottom + BUBBLE_INV_GAP_LABEL_PX) : -Infinity);
-    /* 내 말풍선만 — 그 자리에서 내 메뉴 버튼과 겹치면 메뉴 밑으로(공지와 같은 판단 · 크기는 지난 프레임에 잰 값) */
-    if(seat.isMe) _bubTop = Math.max(_bubTop, _chipBottomOver(p.x + BUBBLE_X_NUDGE_PX, el._bxfHalfW || 0, _bubTop, el._bxfH || 0) + BUBBLE_INV_GAP_LABEL_PX);
+    /* 내 말풍선만 — 그 자리에서 내 메뉴 버튼과 겹치면 메뉴 밑으로(공지와 같은 판단 · 크기는 지난 프레임에 잰 값).
+       처음 뜨는 프레임은 높이를 모른다 — 무한으로 두어 «칩이 아래에 떨어짐» 판정을 건너뛴다(공지 띠와 같음).
+       ⚠️ 그 한 프레임은 멀리 아래 둔 메뉴까지 피한다 — 흔한 자리(이름표 바로 아래)에서 깔리지 않는 쪽을 골랐다. */
+    if(seat.isMe) _bubTop = Math.max(_bubTop, _chipBottomOver(p.x + BUBBLE_X_NUDGE_PX, el._bxfHalfW || 0, _bubTop, el._bxfH == null ? Infinity : el._bxfH) + BUBBLE_INV_GAP_LABEL_PX);
   }
   /* ↔️ 좌우 위치 — 0 이면 좌석 원점(캐릭터 한가운데)에 정확히 맞는다.
      [경위] 한때 +2px 이 박혀 있었다. 그만큼 오른쪽으로 치우쳐 있었고, 머리 위에 있을 때는
