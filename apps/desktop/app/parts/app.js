@@ -3638,7 +3638,7 @@ const listenUi = TwListenUi.createListenUi({
   },
   djItems: ()=>plMod.mine().slice(),
   stopPersonal: ()=>plMod.stopIfPlaying(),
-  positionPopup: (el, btn)=>statusChipMod._positionCascade(el, btn, statusChipMod.menuSide()),
+  positionPopup: statusChipMod.positionMenuPopup,
   closeChipPopups: (id)=>chipPopupsMod._closeChipPopups(id),
   escRegisterWindow: (...a)=>winStackMod.escRegisterWindow(...a),
   notifyError: (...a)=>TwErrorCodes.notify(...a),

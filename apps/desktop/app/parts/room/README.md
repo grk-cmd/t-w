@@ -423,7 +423,7 @@ TwRoomLobbyUi.createRoomLobbyUi({
 const listenUi = TwListenUi.createListenUi({ model: TwListenModel,
   provider: TwListenProvider.createListenProvider({ server: ()=>Presence.serverProvider(), model: TwListenModel }),
   companion: ()=>window.companion, roomCode, meta, isSecretRoom, myId, memberIds, nameOf,
-  djItems: ()=>plMod.mine().slice(), stopPersonal: ()=>plMod.stopIfPlaying(), positionPopup: (el, btn)=>statusChipMod._positionCascade(el, btn, 'right'),
+  djItems: ()=>plMod.mine().slice(), stopPersonal: ()=>plMod.stopIfPlaying(), positionPopup: statusChipMod.positionMenuPopup,
   escRegisterWindow, notifyError });
 // … const roomEntryMod = createRoomEntry({ … })
 roomEntryMod.onRoomChanged(()=>listenUi.sync());

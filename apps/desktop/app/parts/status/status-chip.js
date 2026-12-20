@@ -6,7 +6,7 @@
      받을 이름 · 바꿀 자리는 파서(typescript)로 골랐다 — 주석 · 글자 · 속성 이름은 그대로.
    ★ app.js 함수 11개는 화살표로 받는다(나중에 선언된 함수도 부를 때 찾는다). 마이홈 시작(initMyHome)은 여기서 안 부른다 — app.js INIT 에서 한 번.
      저장된 상태 불러오기 · 칩 첫 그리기 · 캐릭터 크기 복원도 여기서 안 부른다 — app.js 의 만드는 줄 바로 뒤에서(만드는 도중엔 statusChipMod 가 아직 없어 refreshMyStatusUI 가 던진다).
-   ★ 밖에서 부르는 이름: _positionCascade · _positionInputBelowChar · _repositionOpenChipPopups · menuSide · _tabHintTimer · _wpTmp3 · hexToRgba · otherSeatRegions · otherSeatCircles · setSeatDeskEmoji · uiIconEl · updateMyStatusChipPosition — app.js 는 statusChipMod.이름 으로 부른다.
+   ★ 밖에서 부르는 이름: _positionCascade · _positionInputBelowChar · _repositionOpenChipPopups · positionMenuPopup · _tabHintTimer · _wpTmp3 · hexToRgba · otherSeatRegions · otherSeatCircles · setSeatDeskEmoji · uiIconEl · updateMyStatusChipPosition — app.js 는 statusChipMod.이름 으로 부른다.
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwStatusChip — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-status-chip.js */
@@ -318,6 +318,8 @@ function _positionInputBelowChar(inputEl){
       있어도 숨쉬기 모션 때문에 화면 좌표가 계속 미세하게 흔들린다. 열려 있는 메뉴까지 그 좌표를
       다시 받으면 메뉴가 캐릭터와 함께 떨린다(실제로 그렇게 보였다). 메뉴는 열린 자리에 서 있어야 한다.
       캐릭터를 따라가야 하는 것은 상태칩 자신과 '발 밑' 입력창뿐 — 그건 _repositionOpenChipInputs 로 분리했다. */
+/* ▾ 메뉴 안 버튼이 연 창 — ▾ 메뉴와 같은 쪽(캐릭터 반대편)부터 펼친다 */
+function positionMenuPopup(el, btn){ _positionCascade(el, btn, _menuSide); }
 function _repositionOpenChipPopups(){
   const menuBtn = document.getElementById('myStatusChipBtn');   // ▾ — 두 칸 메뉴와 메뉴 안 버튼이 연 창(🎵 · 🎧)의 기준
   _positionCascade(document.getElementById('myChipMore'), menuBtn, _menuSide);   // ▾ 두 칸 메뉴 — 캐릭터 반대편 우선, 벽 근처에서만 반전
@@ -326,7 +328,7 @@ function _repositionOpenChipPopups(){
   //   _plHasSavedPos/_plApplyPos 는 playlist.js 가 만들 때 거는 window 고리다 — 만들기 전(이 함수가 더 위에 선언)이면 typeof 로 건너뛴다.
   if(typeof _plHasSavedPos === 'function' && _plHasSavedPos()) _plApplyPos();
   else _positionCascade(document.getElementById('myPlaylistBox'), menuBtn, _menuSide);
-  _positionCascade(document.getElementById('listenBox'), menuBtn, _menuSide);   // 같이 듣기 창(옮기기 없음 — 늘 ▾ 옆)
+  positionMenuPopup(document.getElementById('listenBox'), menuBtn);   // 같이 듣기 창(옮기기 없음 — 늘 ▾ 옆)
   _repositionOpenChipInputs();
 }
 /* 매 프레임용 — 캐릭터 발 밑에 붙는 입력창만. 이건 '발 밑'이 기준이라 따라가는 게 맞는 동작이다. */
@@ -956,7 +958,7 @@ return {
   _positionCascade,   // 🎧 같이 듣기 창(room/listen-ui.js)도 상태칩 팝업과 같은 자리 규칙으로 — app.js 가 deps 로 넘긴다
   _positionInputBelowChar,
   _repositionOpenChipPopups,
-  menuSide: ()=>_menuSide,   // 읽는 함수 — 🎧 같이 듣기 창도 ▾ 메뉴와 같은 쪽으로 펼친다
+  positionMenuPopup,   // 🎧 같이 듣기 창(room/listen-ui.js)도 ▾ 메뉴와 같은 쪽으로 펼친다 — app.js 가 deps 로 넘긴다
   _tabHintTimer: ()=>_tabHintTimer,   // 읽는 함수
   setTabHintTimer: (v)=>{ _tabHintTimer = v; },   // 쓰는 함수 — app.js 가 비운다
   _wpTmp3,

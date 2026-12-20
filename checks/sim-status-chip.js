@@ -1,7 +1,7 @@
 /* ═══ 📍 sim-status-chip.js — 📍 상태칩 자리 · 칩 클릭 · Tab 접기 · 📐 상태칩 팝업 · 입력창 자리 계산 · 🫧 상태 이모지 그림 · UI 아이콘 모듈 구조 (2026-10-14 신설 · 앱 FSD 36번) ═══════════════
    app.js 의 상태칩 자리 · 팝업 · 상태 이모지 세 구역 본문 을 parts/status/status-chip.js 로 옮겼다(글자 그대로 · 바뀐 줄 33 — 읽는 · 쓰는 함수로 바꾼 자리). 동작 판정은 원래 검사들이 맡는다(상태칩 검사들).
    여기서는 모듈 모양을 본다(app.js 연결 · html 순서 글자 찾기는 #1221 에서 걷었다).
-   ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(_positionCascade · _positionInputBelowChar · _repositionOpenChipPopups · menuSide · _tabHintTimer · setTabHintTimer · _wpTmp3 · hexToRgba · otherSeatRegions · otherSeatCircles · setSeatDeskEmoji · uiIconEl · updateMyStatusChipPosition)
+   ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(_positionCascade · _positionInputBelowChar · _repositionOpenChipPopups · positionMenuPopup · _tabHintTimer · setTabHintTimer · _wpTmp3 · hexToRgba · otherSeatRegions · otherSeatCircles · setSeatDeskEmoji · uiIconEl · updateMyStatusChipPosition)
      만들 때 deps 함수를 되부르지 않는다 — 만드는 도중엔 app.js 의 statusChipMod 가 아직 없어(TDZ) 되부른 refreshMyStatusUI 가 던졌다(상태를 저장해 둔 사람은 app.js 가 통째로 멈춘 사고)
    ・2-2절: ▾ 두 칸 메뉴 — 작은 가짜 DOM 위에서 ▾ 를 눌러 열고 닫기 · 투게더룸이면 춤 · 룰렛 숨김 · 상태 고르면 닫힘 · 커스텀 줄은 상태 안 바꿈
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
@@ -23,7 +23,7 @@ const FN_DEPS = ["_charProjSane","_closeChipPopups","_lowestDanceReq","lockedToa
 const VAL_DEPS = ["CUSTOM_STATUS_MAXLEN","_CHIP_POPUPS","camera","chipSide","popupPlace","clickPolicy","renderer","rideBenchMod","seats"];
 const GET_DEPS = ["settingsPanel","Presence","_charBadWhy","_charBoundsLatest","_danceCmdCooldownAt","_moveModeJustToggled","_officeHidden","chatUiMod","customStatusConf","moveMode","userStatus"];
 const SET_DEPS = ["_charBadWhy","_charBoundsLatest","_danceCmdCooldownAt","_moveModeJustToggled","moveMode"];
-const EXPORTS = ["_positionCascade","_positionInputBelowChar","_repositionOpenChipPopups","menuSide","_tabHintTimer","setTabHintTimer","_wpTmp3","hexToRgba","otherSeatRegions","otherSeatCircles","setSeatDeskEmoji","uiIconEl","updateMyStatusChipPosition"];   // otherSeatCircles — 🖊️ 남의 좌석 원(동작은 sim-pen-forward.js)
+const EXPORTS = ["_positionCascade","_positionInputBelowChar","_repositionOpenChipPopups","positionMenuPopup","_tabHintTimer","setTabHintTimer","_wpTmp3","hexToRgba","otherSeatRegions","otherSeatCircles","setSeatDeskEmoji","uiIconEl","updateMyStatusChipPosition"];   // otherSeatCircles — 🖊️ 남의 좌석 원(동작은 sim-pen-forward.js)
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -190,16 +190,25 @@ function sideFrames(src, mode, frames, opts){
   const group = { getBoundingClientRect: () => ({ height: cls.has('side-right') ? 78 : 26 }) };
   let nb = 0, wx = 0;
   const me = { isMe: true, group: { getWorldPosition: (o) => o.set(wx, 0, 0) }, namePlateEl: { style: {}, getBoundingClientRect: () => ({ bottom: nb, height: 14 }) } };
-  /* ▾ 버튼은 칩 왼쪽 끝 · 폭 28 — 열린 ▾ 메뉴(폭 150)가 어느 쪽에 붙는지 본다 */
-  const btn = { getBoundingClientRect: () => { const l = parseFloat(chip.style.left); return { left: l, right: l + 28, top: parseFloat(chip.style.top) }; } };
-  const more = { style: {}, offsetWidth: 150, offsetHeight: 100, classList: { contains: () => false } };
-  const els = { myStatusChip: chip, myChipGroup: group, myStatusChipBtn: btn, myChipMore: more };
+  /* ▾ 버튼은 칩 왼쪽 끝 · 폭 28 — ▾ 를 눌러 연 메뉴 · 메뉴 안 버튼이 연 창(폭 150)이 어느 쪽에 붙는지 본다 */
+  const on = {};
+  const btn = { addEventListener: (type, fn) => { (on[type] = on[type] || []).push(fn); }, classList: { toggle(){}, remove(){} },
+    getBoundingClientRect: () => { const l = parseFloat(chip.style.left); return { left: l, right: l + 28, top: parseFloat(chip.style.top) }; } };
+  const pop = (hidden) => { const c = new Set(hidden ? ['hidden'] : []);
+    return { style: {}, offsetWidth: 150, offsetHeight: 100, querySelector: () => null, querySelectorAll: () => [], addEventListener(){},
+      classList: { contains: (x) => c.has(x), add: (x) => c.add(x), remove: (x) => c.delete(x), toggle: (x, f) => { f ? c.add(x) : c.delete(x); } } }; };
+  const more = pop(true), listen = pop(false), plBox = pop(false), other = pop(false);
+  const els = { myStatusChip: chip, myChipGroup: group, myStatusChipBtn: btn, myChipMore: more, myStatusMenu: pop(false), listenBox: listen, myPlaylistBox: plBox };
   const doc = new Proxy({}, { get: (t, k) => k === 'getElementById' ? (id => els[id] || null) : any });
   const side = mkSide(mode, opts);
   const mod = build(src, doc, { moveMode: () => false, _officeHidden: () => false, _charBadWhy: () => null, chipSide: side, seats: [me], THREE: fakeThree(),
     renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) } } });
-  return frames.map((fr) => { nb = fr[0]; wx = fr[1] || 0; mod.updateMyStatusChipPosition(); mod._repositionOpenChipPopups();
-    return { right: cls.has('side-right'), left: parseFloat(chip.style.left), top: parseFloat(chip.style.top), box: chip._box, side: mod.menuSide(), menuLeft: parseFloat(more.style.left) }; });
+  return frames.map((fr) => { nb = fr[0]; wx = fr[1] || 0; mod.updateMyStatusChipPosition();
+    more.classList.add('hidden'); (on.click || []).forEach((fn) => fn({ stopPropagation(){} }));   // ▾ 를 눌러 연다 — 여는 순간 자리
+    const menuLeft = parseFloat(more.style.left);
+    more.style.left = ''; mod._repositionOpenChipPopups(); mod.positionMenuPopup(other, btn);   // 창 크기가 바뀌어 열린 창을 다시 놓는다
+    return { right: cls.has('side-right'), left: parseFloat(chip.style.left), top: parseFloat(chip.style.top), box: chip._box, menuLeft,
+      opened: !more.classList.contains('hidden'), menuLeft2: parseFloat(more.style.left), listenLeft: parseFloat(listen.style.left), plLeft: parseFloat(plBox.style.left), otherLeft: parseFloat(other.style.left) }; });
 }
 function judgeSide(src){
   const r = [];
@@ -236,14 +245,15 @@ function judgeSide(src){
   t(bx(fp[0]), '따로 두기도 놓은 자리 사각형을 남긴다');
   t(fv[0].right && near(fv[0].left, 100) && near(fv[0].top, 80), '따로 두기 · 세로 모양 그대로 둔 자리에 — ' + JSON.stringify(fv[0]));
   /* ▾ 메뉴가 펼칠 쪽 — 메뉴 묶음이 캐릭터 가운데보다 통째로 왼쪽이면 왼쪽(캐릭터 반대편), 아니면 오른쪽 */
-  const opensR = (o) => o.side === 'right' && o.menuLeft === o.left + 28 + 2;
-  const opensL = (o) => o.side === 'left' && o.menuLeft === o.left - 150 - 2;
-  t(opensR(u[0]) && opensR(f[0]) && opensR(rr[0]), '가로메뉴 · 오른쪽 세로메뉴 · ▾ 메뉴는 오른쪽으로 — ' + JSON.stringify([u[0].side, rr[0].side]));
-  t(opensL(lf[0]), '★ 왼쪽 세로메뉴면 ▾ 메뉴도 왼쪽으로(캐릭터를 덮지 않게) — ' + JSON.stringify(lf[0]));
+  const all = (o, v) => o.opened && [o.menuLeft, o.menuLeft2, o.listenLeft, o.plLeft, o.otherLeft].every((x) => x === v);
+  const opensR = (o) => all(o, o.left + 28 + 2);
+  const opensL = (o) => all(o, o.left - 150 - 2);
+  t(opensR(u[0]) && opensR(f[0]) && opensR(rr[0]), '가로메뉴 · 오른쪽 세로메뉴 · ▾ 를 눌러 연 메뉴 · 🎵 · 🎧 는 오른쪽으로 — ' + JSON.stringify([u[0].menuLeft, rr[0].menuLeft]));
+  t(opensL(lf[0]), '★ 왼쪽 세로메뉴면 ▾ 를 눌러 연 메뉴 · 🎵 · 🎧 도 왼쪽으로(캐릭터를 덮지 않게) — ' + JSON.stringify(lf[0]));
   t(opensR(lf[1]), '왼쪽이 화면 끝이라 몸 오른쪽으로 넘어간 메뉴는 오른쪽으로 — ' + JSON.stringify(lf[1]));
   t(opensL(f[5]), '오른쪽이 화면 끝이라 몸 왼쪽으로 넘어간 메뉴는 왼쪽으로 — ' + JSON.stringify(f[5]));
   const fl = sideFrames(src, 'under', [[100]], { free: true, pos: { x: 0.2, y: 0.25 } }), frr = sideFrames(src, 'under', [[100]], { free: true, pos: { x: 0.7, y: 0.25 } });
-  t(opensL(fl[0]) && opensR(frr[0]), '★ 따로 두기 · 캐릭터 왼쪽에 둔 메뉴는 왼쪽, 오른쪽에 둔 메뉴는 오른쪽으로 — ' + JSON.stringify([fl[0].side, frr[0].side]));
+  t(opensL(fl[0]) && opensR(frr[0]), '★ 따로 두기 · 캐릭터 왼쪽에 둔 메뉴는 왼쪽, 오른쪽에 둔 메뉴는 오른쪽으로 — ' + JSON.stringify([fl[0].menuLeft, frr[0].menuLeft]));
   return r;
 }
 judgeSide(MOD).forEach(([ok, msg]) => chk(ok, msg));
@@ -267,7 +277,11 @@ judgeSide(MOD).forEach(([ok, msg]) => chk(ok, msg));
     ['칩 사각형 위변 없음', MOD.replace('top: py, bottom', 'bottom')],
     ['아래 자리 끝 여백 0', MOD.replace('const E = chipSide.EDGE;', 'const E = 0;')],
     ['펼칠 쪽을 안 정함', MOD.replace('  _menuSide = chipSide.menuSide({ chipRight: px + chipW, centerX: cx });\n', '')],
-    ['▾ 메뉴가 늘 오른쪽', MOD.replace("_positionCascade(document.getElementById('myChipMore'), menuBtn, _menuSide);", "_positionCascade(document.getElementById('myChipMore'), menuBtn, 'right');")],
+    ['창 크기가 바뀔 때 ▾ 메뉴가 늘 오른쪽', MOD.replace("_positionCascade(document.getElementById('myChipMore'), menuBtn, _menuSide);", "_positionCascade(document.getElementById('myChipMore'), menuBtn, 'right');")],
+    ['▾ 를 눌러 열 때 늘 오른쪽', MOD.replace('if(willOpen) _positionCascade(more, btn, _menuSide);', "if(willOpen) _positionCascade(more, btn, 'right');")],
+    ['🎵 가 늘 오른쪽', MOD.replace("else _positionCascade(document.getElementById('myPlaylistBox'), menuBtn, _menuSide);", "else _positionCascade(document.getElementById('myPlaylistBox'), menuBtn, 'right');")],
+    ['🎧 가 늘 오른쪽', MOD.replace("function positionMenuPopup(el, btn){ _positionCascade(el, btn, _menuSide); }", "function positionMenuPopup(el, btn){ _positionCascade(el, btn, 'right'); }")],
+    ['다시 놓을 때 🎧 를 안 봄', MOD.replace("  positionMenuPopup(document.getElementById('listenBox'), menuBtn);", '  ;')],
     ['펼칠 쪽을 칩 왼쪽 끝으로', MOD.replace('chipRight: px + chipW, centerX', 'chipRight: px, centerX')],
   ];
   for(const [name, m] of sideMuts){
