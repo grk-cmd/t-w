@@ -194,7 +194,7 @@ function sideFrames(src, mode, frames, opts){
   const side = mkSide(mode, opts);
   const mod = build(src, doc, { moveMode: () => false, _officeHidden: () => false, _charBadWhy: () => null, chipSide: side, seats: [me], THREE: fakeThree(),
     renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) } } });
-  return frames.map((fr) => { nb = fr[0]; wx = fr[1] || 0; mod.updateMyStatusChipPosition(); return { right: cls.has('side-right'), left: parseFloat(chip.style.left), top: parseFloat(chip.style.top) }; });
+  return frames.map((fr) => { nb = fr[0]; wx = fr[1] || 0; mod.updateMyStatusChipPosition(); return { right: cls.has('side-right'), left: parseFloat(chip.style.left), top: parseFloat(chip.style.top), bottom: chip._bottom }; });
 }
 function judgeSide(src){
   const r = [];
@@ -212,6 +212,9 @@ function judgeSide(src){
   const u = sideFrames(src, 'under', [[790]]), rr = sideFrames(src, 'right', [[100]]);
   t(!u[0].right && u[0].top === 800 - 26 - L.EDGE, 'under · 넘쳐도 아래 · 화면 끝에서 EDGE 만큼 띄운다 — ' + u[0].top);
   t(rr[0].right, 'right · 위에서도 오른쪽');
+  /* 🗨️ 이름표 아래 가로 묶음의 아래변을 남긴다(발밑 말풍선이 그 밑으로 비킨다 — overhead.js) · 세로 · 따로 두기는 null */
+  t(u[0].bottom === u[0].top + 26 && f[0].bottom === f[0].top + 26, '가로 · 묶음 아래변(top + 묶음 높이)을 남긴다 — ' + u[0].bottom);
+  t(rr[0].bottom === null && f[1].bottom === null, '세로면 아래변 없음(null)');
   /* 세로메뉴 왼쪽 — 몸 왼쪽 · 화면 왼쪽 끝이면 몸 오른쪽으로 넘긴다 */
   const lf = sideFrames(src, 'left', [[100], [100, -0.98]]);
   t(lf[0].right && lf[0].left === 500 - 12 - 6 - 28 && lf[0].top === 356.5 - 25, 'left · 몸 왼쪽 - 6px · 세로는 클릭 원 가운데 — ' + JSON.stringify(lf[0]));
@@ -225,6 +228,7 @@ function judgeSide(src){
   const fo = sideFrames(src, 'under', [[100]], { free: true, pos: { x: 2, y: -1 } });
   t(fo[0].left === 1000 - 60 - L.EDGE && fo[0].top === L.EDGE, '따로 두기 · 화면 밖 자리는 안쪽으로 당겨 보인다 — ' + JSON.stringify(fo[0]));
   const fv = sideFrames(src, 'right', [[100]], { free: true, pos: { x: 0.1, y: 0.1 } });
+  t(fp[0].bottom === null, '따로 두기면 아래변 없음(null)');
   t(fv[0].right && near(fv[0].left, 100) && near(fv[0].top, 80), '따로 두기 · 세로 모양 그대로 둔 자리에 — ' + JSON.stringify(fv[0]));
   return r;
 }
@@ -244,6 +248,8 @@ judgeSide(MOD).forEach(([ok, msg]) => chk(ok, msg));
     ['세로를 발밑에', MOD.replace('centerY: cy,', 'centerY: cyFeet,')],
     ['화면 폭을 안 봄', MOD.replace('viewW: innerWidth,', 'viewW: 99999,')],
     ['모양이 바뀐 프레임에 다시 안 잼', MOD.replace('chipW = r1.width || chipW; chipH = r1.height || chipH;', '')],
+    ['묶음 아래변을 안 남김', MOD.replace('chip._bottom = (!vert && !chipSide.free()) ? py + _underH : null;', '')],
+    ['세로 · 따로 두기도 아래변을 남김', MOD.replace('chip._bottom = (!vert && !chipSide.free()) ? py + _underH : null;', 'chip._bottom = py + _underH;')],
     ['아래 자리 끝 여백 0', MOD.replace('const E = chipSide.EDGE;', 'const E = 0;')],
   ];
   for(const [name, m] of sideMuts){

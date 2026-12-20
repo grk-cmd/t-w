@@ -377,6 +377,7 @@ function updateMyStatusChipPosition(){
   //    런처가 뜨면 렌더 루프의 setSeatNamePlate 구간이 안 돌거나 nameplateEnabled 판정에 걸려 자동으로 숨는다.
   if(!me || launcherVisible || creatorVisible || moveMode()){
     chip.style.display='none';
+    chip._bottom = null;
     setCharBoundsLatest(null);   // 캐릭터 없음 — 생존 신호는 타이머가 계속 보낸다(위 주석 참고)
     setCharBadWhy(null);         // 🧭 '없다'는 정상이다 — 고장으로 기록하지 않는다
     return;
@@ -455,6 +456,9 @@ function updateMyStatusChipPosition(){
       if(r) chipSide.setFreePos(r);
     }
   }
+  /* 🗨️ 이름표 아래에 붙은 가로 묶음의 아래변 — 캐릭터가 화면 위쪽이라 발밑으로 내려온 내 말풍선이 이 밑으로 비킨다(overhead.js).
+     비키는 쪽은 말풍선 하나뿐이다(칩은 말풍선을 보지 않는다 — 서로 피하면 매 프레임 밀려 흘러내린다). 세로 · 따로 두기는 이름표 아래에 없어 null. */
+  chip._bottom = (!vert && !chipSide.free()) ? py + _underH : null;
   // 캐릭터 위치(투영결과+오프셋)를 따라감 — "프로그램 이동"으로 캐릭터를 옮겨도 정확히 따라옴
   chip.style.left=px+'px';
   chip.style.right='auto';

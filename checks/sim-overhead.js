@@ -139,10 +139,10 @@ say('── 4. 💭 머리 위 상태 말풍선 — 설정으로 끄기 · 눌�
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10, right: 10, bottom: 10 }), offsetWidth: 10, offsetHeight: 10 };
     Object.defineProperty(e, 'textContent', { get(){ return e._t; }, set(v){ e._t = v; } }); Object.defineProperty(e, 'innerHTML', { get(){ return e._t; }, set(v){ e._t = v; } }); return e; };
   const V3 = () => ({ x: 0, y: 0, z: 0, set(){ return this; }, copy(){ return this; }, project(){ return this; }, clone(){ return this; } });
-  const stage = (src, init) => {
+  const stage = (src, init, byId) => {
     const store = Object.assign({}, init || {});
     const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
-    const doc = { body: mkE(), createElement: () => mkE(), getElementById: () => mkE(), querySelector: () => null, querySelectorAll: () => [], addEventListener(){}, documentElement: mkE() };
+    const doc = { body: mkE(), createElement: () => mkE(), getElementById: (id) => (byId && byId[id]) || mkE(), querySelector: () => null, querySelectorAll: () => [], addEventListener(){}, documentElement: mkE() };
     const api = new Function('window', 'document', 'localStorage', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'getComputedStyle', 'THREE', 'module', NET_PRE + src + '\nreturn window.TwOverhead;')(
       { devicePixelRatio: 1, addEventListener(){}, getComputedStyle: () => ({}) }, doc, ls, () => 0, () => {}, () => 0, () => ({}), { Vector3: function(){ return V3(); } }, undefined);
     const m = api.createOverhead({ ANIMAL_RUN_SCALE: 1, _chatEsc: (x) => x, _diceSvg: () => '', _starPaint: () => '', getDisplayName: () => '나', seatScale: () => 1, _wpTmp3: V3(), camera: {}, chatUiMod: {},
@@ -185,6 +185,31 @@ say('── 4. 💭 머리 위 상태 말풍선 — 설정으로 끄기 · 눌�
   chk(b2 !== MOD && scenario(b2).memAfterChatDismiss !== '📱 A', '  mutation test — 채팅 말풍선을 지울 때도 기억하면 상태 기억이 바뀌어 빨강');
   const b3 = MOD.replace("  if(text !== seat._statusDismissedFor){ seat._statusDismissedFor = undefined; return text; }\n  return null;", "  seat._statusDismissedFor = undefined; return text;");
   chk(b3 !== MOD && scenario(b3).back !== '', '  mutation test — 지운 기억을 안 지키면 채팅 뒤 다시 떠 빨강');
+  /* ── 5. 🗨️ 발밑 말풍선(캐릭터가 화면 위쪽 — 라벨 뒤집힘)이 내 메뉴 버튼(이름표 아래 가로 묶음) 밑으로 비킨다 */
+  say('── 5. 🗨️ 발밑 말풍선이 내 메뉴 버튼에 가리지 않는다');
+  const invTop = (src, o) => {
+    const chip = mkE(); chip.style.display = o.chipHidden ? 'none' : 'flex'; chip._bottom = o.chipBottom;
+    const { m } = stage(src, {}, { myStatusChip: chip });
+    const np = mkE(); np.style.display = 'block'; np._bottom = 120;
+    const seat = { group: { getWorldPosition(){} }, isMe: !!o.me, _invertLabels: true, namePlateEl: np };
+    m.setSeatHeadBubble(seat, '📱 A', true);
+    return parseFloat(seat.bubbleEl.style.top);
+  };
+  const judge5 = (src) => {
+    const r = [];
+    const base = invTop(src, { me: true, chipBottom: null });
+    r.push([base === 126, '이름표 아래변(120) + 6 — 메뉴가 이름표 아래에 없으면(세로 · 따로 두기) 이름표 밑 — ' + base]);
+    const mine = invTop(src, { me: true, chipBottom: 300 });
+    r.push([mine === 306, '★ 내 좌석 · 메뉴 아래변(300) + 6 — 메뉴 밑으로 비킨다 — ' + mine]);
+    r.push([invTop(src, { me: false, chipBottom: 300 }) === 126, '남의 좌석은 내 메뉴를 보지 않는다']);
+    r.push([invTop(src, { me: true, chipBottom: 300, chipHidden: true }) === 126, '메뉴가 숨었으면(런처 · 이동 모드) 보지 않는다']);
+    return r;
+  };
+  judge5(MOD).forEach(([ok, msg]) => chk(ok, '  ' + msg));
+  const b5 = MOD.replace("seat.isMe ? _bottomOf(document.getElementById('myStatusChip')) : -Infinity", '-Infinity');
+  chk(b5 !== MOD && judge5(b5).some(([ok]) => !ok), '  mutation test — 메뉴를 안 보면 말풍선이 메뉴에 가려 빨강');
+  const b6 = MOD.replace("seat.isMe ? _bottomOf(document.getElementById('myStatusChip')) : -Infinity", "_bottomOf(document.getElementById('myStatusChip'))");
+  chk(b6 !== MOD && judge5(b6).some(([ok]) => !ok), '  mutation test — 남의 말풍선까지 내 메뉴를 피하면 빨강');
 }
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

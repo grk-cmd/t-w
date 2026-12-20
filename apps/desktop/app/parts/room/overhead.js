@@ -557,7 +557,8 @@ function setSeatHeadBubble(seat, text, think){
       return e._bottom;
     };
     const _labelBottom = Math.max(_bottomOf(seat.namePlateEl), _bottomOf(seat.announceEl),
-                                  _bottomOf(seat.expBarEl));
+                                  _bottomOf(seat.expBarEl),
+                                  seat.isMe ? _bottomOf(document.getElementById('myStatusChip')) : -Infinity);   // 내 메뉴 버튼(이름표 아래 가로 묶음 — status-chip.js 가 남긴다 · 한 프레임 전 값)
     _bubTop = Math.max(p.y + BUBBLE_INV_GAP_FEET_PX,
                        isFinite(_labelBottom) ? (_labelBottom + BUBBLE_INV_GAP_LABEL_PX) : -Infinity);
   }
