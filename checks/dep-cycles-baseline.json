@@ -395,7 +395,6 @@
   "launcher/settings-panel.js > shared/win-stack.js",
   "launcher/settings-panel.js > status/playlist.js",
   "launcher/window-mode.js > focus/focus-level.js",
-  "launcher/window-mode.js > focus/focus-progress.js",
   "launcher/window-mode.js > focus/weekly-challenge.js",
   "launcher/window-mode.js > launcher/office-mode.js",
   "launcher/window-mode.js > myhome/myhome-sticker-layout.js",
