@@ -44,6 +44,15 @@ ipcMain.on('companion:setAdminMode', (e, on) => {
 // dev 는 앱 데이터 폴더를 따로 쓴다. 같이 쓰면 localStorage(uid · 초대 통과 도장 · 슬롯 캐시 등)가 운영과 섞여
 // dev 에서 신규 가입 흐름을 재현할 수 없고, dev 에서 바꾼 로컬 상태가 운영 앱에 남는다. ready 전에 정해야 한다.
 if(FIREBASE_ENV === 'dev') app.setPath('userData', path.join(app.getPath('appData'), app.getName() + '-dev'));
+/* 🖥️ 호환 그리기 방식 — 그리기 방식은 GPU 프로세스가 뜨기 전에만 정할 수 있어 설정 파일을 loadSettings 보다 먼저 여기서 읽는다(gpu-compat.js).
+   ⚠️ userData 를 정한 줄 뒤여야 한다 — dev 는 다른 폴더의 설정 파일을 읽는다. */
+const { createGpuCompat } = require('./gpu-compat');
+const gpuCompat = createGpuCompat({
+  platform: process.platform, readFile: fs.readFileSync, file: path.join(app.getPath('userData'), 'tw-settings.json'),
+  hasSwitch: (s) => app.commandLine.hasSwitch(s), switchValue: (s) => app.commandLine.getSwitchValue(s),
+  appendSwitch: (s, v) => app.commandLine.appendSwitch(s, v),
+});
+gpuCompat.boot();
 
 // 투명 창 지원 활성화 (이건 가벼움 — GPU 합성은 유지해서 렉 없음)
 app.commandLine.appendSwitch('enable-transparent-visuals');
@@ -651,6 +660,7 @@ function saveSettings(){
       overlayGapVer: overlay.GAP_VER,          // 🚚 이 값을 적어야 승격이 두 번 일어나지 않는다
       overlayLayeredAlpha: overlay.alpha(),
       labVideoAsked: _labVideoAsked,          // 🎬 초기화로 꺼진 실험을 «다시 켤까요?» 로 이미 물었는가
+      gpuCompatGl: gpuCompat.saved(),         // 🖥️ 호환 그리기 방식 — 다음 실행부터(gpu-compat.js)
       macMoveAsked: _macMoveAsked,            // 맥: 응용 프로그램 폴더로 옮기기를 이미 물었는가(_offerMoveToApplications)
       launcherPos: savedPos.launcher,         // 🪟 런처 자리 — _rememberPos 가 몰아서 저장(_saveLauncherPosSoon)
       uiZoom }));                              // 🔍 전체 화면 크기 — applyUiZoom 만 바꾼다
@@ -3957,6 +3967,16 @@ function _setupMainOnce() {
     return { ok: true, on: overlay.alpha() > 0 && overlay.alpha() < 255, state: overlay.layeredState() };
   });
 
+  /* 🖥️ 호환 그리기 방식(설정 › 디스플레이) — 저장만 하고 다음 실행부터 적용된다(gpu-compat.js). 못 쓰면 저장값을 되돌리고 ok:false. */
+  ipcMain.handle('companion:getGpuCompat', () => gpuCompat.state());
+  ipcMain.handle('companion:setGpuCompat', (e, on) => {
+    const prev = gpuCompat.saved();
+    gpuCompat.setSaved(on === true);
+    if(!saveSettings()){ gpuCompat.setSaved(prev); return Object.assign({ ok: false }, gpuCompat.state()); }
+    _diagLog('[GPU] 호환 그리기 방식 설정 → ' + (gpuCompat.saved() ? '켜짐' : '꺼짐') + '(다음 실행부터)');
+    return Object.assign({ ok: true }, gpuCompat.state());
+  });
+
   /* 🩺 진단 기록 폴더 열기 — 제보를 받을 때 "이 경로의 파일을 보내주세요" 대신 버튼 하나로.
      ⚠️ 파일을 여는 게 아니라 **폴더를 열고 그 파일을 선택**한다(showItemInFolder). 로그를
        메모장으로 열어 버리면 유저가 내용을 복사해서 붙여넣게 되는데, 그러면 잘려서 온다. */
@@ -4233,6 +4253,7 @@ if (!gotLock) {
     await createHttpCacheReset({ fs, path, dir: app.getPath('userData'), version: app.getVersion(), session: session.defaultSession, log: _diagLog }).run();
     SETTINGS_PATH = path.join(app.getPath('userData'), 'tw-settings.json');
     loadSettings();   // ★ 이전에 선택해둔 모니터 등 복원
+    _diagLog(gpuCompat.bootLine());
     /* 📄 없으면 지금 만든다 — 반드시 loadSettings **뒤**에 부를 것. 앞에서 부르면 파일에 들어
        있던 값을 읽기 전에 기본값으로 덮어써 버린다. */
     _ensureSettingsFile();
