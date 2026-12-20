@@ -15,7 +15,7 @@
        bannedWords([] — 앱이 미리 거르는 것뿐 · 제목 판정은 서버 forbidden/title) · bugReport(빈 글 — 안내 · 링크 미리 채우기만, 없으면 안 보임).
      못 받은 채 남지 않게 API 복귀 알림(shared/api-health.js onRecover)에 이번 실행에 받은 적이 없으면 한 번 다시 묻는다(health 를 넘겼을 때).
    [언제] 켤 때 한 번 · realtime 알림 config(rt-hub.js — 서버가 바꿨다고 알림 · 오래 끊겼다 붙음) · API 복귀(받은 적이 없을 때) · 창이 다시 보일 때(STALE_MS 30분 넘었으면).
-     바뀌면 서버가 알리므로 창이 보일 때 읽기는 알림을 놓쳤을 때의 안전망이다 — 1분이던 것을 30분으로 늘렸다(창을 오갈 때마다 GET 이 나가 요청이 많았다). 주기 다시 읽기는 없다.
+     바뀌면 서버가 알리므로 창이 보일 때 읽기는 알림을 놓쳤을 때의 안전망이다 — 창을 오갈 때마다 읽지 않게 30분 간격. 주기 다시 읽기는 없다.
      refresh({ maxAgeMs }) 는 마지막 시도가 그보다 최근이면 묻지 않는다. 같은 값이면 API 통로가 ETag 304 로 받는다(api-client.js).
    API 는 앱 공통 통로(api-client.js · window.TwApi.client — 시간 제한 · 봉투 · 실패 한 모양 · 죽었을 때 쉬기)로 부른다.
    classic script — api-client.js 다음 · app.js 보다 먼저 싣고(window.TwRemoteConfig), app.js 가 store.start 로 API 통로 · 알림을 잇는다. */
