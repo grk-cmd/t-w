@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useEnv, withProdMark } from '@/shared/api';
 import { errorMessage, kstMinuteLabel } from '@/shared/lib';
-import { GRANT_BEFORE_READY, grantAllLabel, grantAllTarget, type InviteTarget } from '../model/grantInvites';
+import { grantAllLabel, grantAllTarget, type InviteTarget } from '../model/grantInvites';
 import { useCountAllTargets, useGrantInvitesAll } from '../model/useGrantInvites';
 import { CountStepper, InviteDialog } from './InviteDialog';
 import styles from './InviteDialog.module.css';
@@ -53,17 +53,15 @@ export function GrantInvitesAllButton() {
   return (
     <>
       <div className={styles.revokeRow}>
-        {GRANT_BEFORE_READY && (
-          <label className={styles.since}>
-            <small className="soft">이 시각 이전 가입자만(KST · 비우면 전체)</small>
-            <input
-              type="datetime-local"
-              value={before}
-              disabled={loading || running}
-              onChange={(e) => setBefore(e.target.value)}
-            />
-          </label>
-        )}
+        <label className={styles.since}>
+          <small className="soft">이 시각 이전 가입자만(KST · 비우면 전체)</small>
+          <input
+            type="datetime-local"
+            value={before}
+            disabled={loading || running}
+            onChange={(e) => setBefore(e.target.value)}
+          />
+        </label>
         <button type="button" className="btn" disabled={loading || !beforeTarget} onClick={() => void show()}>
           {loading ? '대상 읽는 중…' : '전체 초대권 지급'}
         </button>
