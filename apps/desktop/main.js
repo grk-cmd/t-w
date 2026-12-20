@@ -2899,6 +2899,22 @@ function _setupMainOnce() {
     return '[BGM] 유튜브 오류 화면 → 다음 곡 · 모드=' + mode + ' · 영상=' + (vid || '(모름)') + ' · 위치 ' + num(p[0]) + '/' + num(p[1]) + '초'
       + ' · 광고=' + (p[2] === '1' ? '예' : '아니오') + ' · 문구=«' + (text || '(없음)') + '»';
   }
+  /* 화질 고정 진단 — bgmLowQuality 가 화질을 걸 때마다 보내는 한 줄(TWPL:q:횟수|그때 화질|건 화질).
+     감시 루프 신호가 아니라서 _twplHeard 를 올리지 않고 렌더러로도 넘기지 않는다(console-message 훅에서 먼저 끝낸다).
+     한 곡에서 여러 번 걸리면 유튜브가 되돌리고 있다는 뜻이다 — 10번까지 적고 그 뒤는 10번마다 적는다(기록이 넘치지 않게).
+     ⚠️ 화질 이름은 페이지가 준 값이다 — 영숫자만 적는다. */
+  const BGM_QINFO = 'TWPL:q:';
+  function bgmQualityLine(msg, url, mode){
+    const p = String(msg).slice(BGM_QINFO.length).split('|');
+    if(!/^\d{1,6}$/.test(p[0] || '')) return null;
+    const n = Number(p[0]);
+    if(n < 1 || (n > 10 && n % 10 !== 0)) return null;
+    const name = (x) => (/^[a-z0-9]{1,12}$/.test(String(x)) ? String(x) : '?');
+    let vid = '';
+    try{ vid = new URL(String(url)).searchParams.get('v') || ''; }catch(_){}
+    if(!/^[\w-]{1,20}$/.test(vid)) vid = '';
+    return '[BGM] 화질 고정 ' + n + '번째 · 모드=' + mode + ' · 영상=' + (vid || '(모름)') + ' · ' + name(p[1]) + ' → ' + name(p[2]);
+  }
   function bgmRelaySignal(ch, msg){
     if(msg.indexOf(BGM_ERRINFO) === 0){
       let url = '';
@@ -3264,29 +3280,40 @@ function _setupMainOnce() {
       bgmForcePlay();
     }, ms)));
   }
-  /* 🩹 [2026-10-02 제보 #2] «플레이리스트 음악이 뚝뚝 끊긴다 — 갤럭시북5 프로, 처음부터, 나만»
-     [가설] BGM 창은 사람이 안 보는 창인데도 유튜브가 **고화질 영상을 그대로 디코딩**한다(화질을 낮추는 코드가 0건).
-       같은 앱의 3D 오버레이와 GPU 를 나눠 쓰고, 저전력 코어(EcoQoS)로 밀리는 노트북에서는 영상 프레임이 밀려
-       재생 파이프라인이 버퍼링으로 들어가고 **소리까지 같이 끊긴다.** 오디오 향상·돌비를 꺼도 안 나은 것과 맞는다.
-     [대응] 화질을 144p(tiny)로 묶는다 — 안 보이는 창이라 잃는 것이 없다.
-       ① 플레이어 API(setPlaybackQualityRange·setPlaybackQuality) — 곡이 바뀌거나 광고 뒤 유튜브가 되돌리므로
-          3초마다 다시 건다(값이 이미 tiny 면 아무것도 안 한다).
-       ② 유튜브가 다음 로드에 읽는 저장값(yt-player-quality)도 144 로 둔다 — 첫 몇 초도 고화질로 시작하지 않게.
-     ⚠️ 이 BrowserView 세션 안의 저장값이다. 사용자의 실제 브라우저 유튜브 화질과는 무관하다.
-     ⚠️ 재생·음량·음소거는 건드리지 않는다 — 그 주인은 bgmForcePlay·광고 게이트다(위 규칙).
-     ⚠️ __twLowQ 로 한 번만 건다(dom-ready·did-finish-load 두 번 와도 interval 은 하나). */
+  /* 🩹 BGM 창은 사람이 안 보는 창이라 화질을 그 영상의 가장 낮은 단계로 묶는다 — 고화질 디코딩이
+       3D 오버레이와 GPU 를 나눠 쓰다 밀리면 버퍼링으로 소리까지 끊긴다(2026-10-02 제보).
+     ① 플레이어 API(setPlaybackQualityRange · setPlaybackQuality)로 건다. 광고 · 곡이 바뀐 뒤 유튜브가 되돌리므로 3초마다 본다.
+     ② 유튜브가 다음 로드에 읽는 저장값(yt-player-quality)도 144 로 둔다 — 첫 몇 초도 고화질로 시작하지 않게.
+     ⚠️ 다시 거는 것은 «건 화질이 한 번 자리 잡은 뒤 유튜브가 되돌렸을 때» 뿐이다. 자리 잡지 않았는데 3초마다 다시 걸면
+        걸 때마다 화질 전환이 일어나 3~4초마다 소리가 끊긴다(B-1129-1 — 옛 코드는 tiny 가 없는 영상에서 그렇게 돌았다).
+     ⚠️ 목표는 그 영상이 고를 수 있는 단계 중 가장 낮은 것이다 — 없는 단계(tiny)를 걸면 영영 자리 잡지 않는다.
+     ⚠️ 화질을 걸 때마다 TWPL:q: 한 줄로 알린다 — 진단 기록에만 적고 렌더러로는 넘기지 않는다(console-message 훅).
+     ⚠️ 재생 · 음량 · 음소거는 건드리지 않는다 — 그 주인은 bgmForcePlay · 광고 게이트다.
+     ⚠️ __twLowQ 로 한 번만 건다(dom-ready · did-finish-load 두 번 와도 interval 은 하나). */
   function bgmLowQuality(){
     if(!bgmView || !bgmView.webContents || bgmView.webContents.isDestroyed()) return;
     bgmExec(
       '(function(){'+
       '  try{ var now=Date.now(); localStorage.setItem("yt-player-quality", JSON.stringify({data:JSON.stringify({quality:144,previousQuality:144}),expiration:now+31536000000,creation:now})); }catch(e){}'+
       '  if(window.__twLowQ) return; window.__twLowQ=1;'+
+      // 낮은 순서. 목록에 없는 이름은 고르지 않는다.
+      '  var ORDER=["tiny","small","medium","large","hd720","hd1080","hd1440","hd2160","highres"];'+
+      // want: 지금 목표 단계 · tried: 그 목표로 한 번 걸었나 · held: 건 뒤 자리 잡은 것을 봤나 · sets: 이 페이지에서 건 횟수
+      '  var want="", tried=false, held=false, sets=0;'+
       '  var f=function(){ try{'+
       '    var p=document.querySelector("#movie_player,.html5-video-player"); if(!p) return;'+
-      '    var q=(typeof p.getPlaybackQuality==="function")?p.getPlaybackQuality():"";'+
-      '    if(q==="tiny") return;'+
-      '    if(typeof p.setPlaybackQualityRange==="function") p.setPlaybackQualityRange("tiny","tiny");'+
-      '    if(typeof p.setPlaybackQuality==="function") p.setPlaybackQuality("tiny");'+
+      '    if(typeof p.getAvailableQualityLevels!=="function" || typeof p.getPlaybackQuality!=="function") return;'+
+      '    var lv=p.getAvailableQualityLevels()||[], low="", best=ORDER.length;'+
+      '    for(var i=0;i<lv.length;i++){ var k=ORDER.indexOf(String(lv[i])); if(k>=0 && k<best){ best=k; low=ORDER[k]; } }'+
+      '    if(!low) return;'+   // 화질 목록이 아직 없다(불러오는 중) — 다음 tick 에 본다
+      '    if(low!==want){ want=low; tried=false; held=false; }'+   // 영상 · 광고가 바뀌어 고를 수 있는 단계가 달라졌다
+      '    var q=String(p.getPlaybackQuality()||"");'+
+      '    if(q===want){ held=true; return; }'+
+      '    if(tried && !held) return;'+   // 걸었는데 아직 자리 잡지 않았다 — 다시 걸지 않는다
+      '    tried=true; held=false; sets++;'+
+      '    if(typeof p.setPlaybackQualityRange==="function") p.setPlaybackQualityRange(want,want);'+
+      '    if(typeof p.setPlaybackQuality==="function") p.setPlaybackQuality(want);'+
+      '    console.log("TWPL:q:"+sets+"|"+q+"|"+want);'+
       '  }catch(e){} };'+
       '  f(); setInterval(f, 3000);'+
       '})();'
@@ -3571,12 +3598,20 @@ function _setupMainOnce() {
     /* 🎵 곡 종료·재생불가 신호 수신 — 주입 스크립트의 console.log('TWPL:…')를 renderer로 넘긴다.
        유튜브 자신도 콘솔에 로그를 잔뜩 찍으므로 접두어로 걸러낸다. */
     bgmView.webContents.on('console-message', (ev, level, message)=>{
-      const ch = bgmSignalChannel(bgmMode);
-      if(!ch) return;
       // Electron 31은 (event, level, message, …) 인자를 주지만 상위 버전은 event.message 로 옮겼다 — 둘 다 받는다.
       const msg = (typeof message === 'string') ? message
                 : (ev && typeof ev.message === 'string' ? ev.message : '');
       if(msg.indexOf('TWPL:') !== 0) return;
+      // 화질 고정 진단은 모든 모드에서 기록만 한다 — 감시 루프 신호가 아니다(bgmQualityLine)
+      if(msg.indexOf(BGM_QINFO) === 0){
+        let url = '';
+        try{ url = bgmView.webContents.getURL(); }catch(_){}
+        const line = bgmQualityLine(msg, url, bgmMode);
+        if(line) _diagLog(line);
+        return;
+      }
+      const ch = bgmSignalChannel(bgmMode);
+      if(!ch) return;
       _twplHeard = true;   // 🐕 신호가 오고 있다 — 아래 재주입 타이머의 근거
       bgmRelaySignal(ch, msg);
     });
