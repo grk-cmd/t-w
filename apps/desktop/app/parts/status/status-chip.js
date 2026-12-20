@@ -955,7 +955,7 @@ function setSeatDeskEmoji(seat, em){
 }
 
 return {
-  _positionCascade,   // 🎧 같이 듣기 창(room/listen-ui.js)도 상태칩 팝업과 같은 자리 규칙으로 — app.js 가 deps 로 넘긴다
+  _positionCascade,   // 상태칩 팝업 자리 규칙(펼칠 쪽을 직접 고름) — ▾ 메뉴와 같은 쪽을 따르려면 positionMenuPopup
   _positionInputBelowChar,
   _repositionOpenChipPopups,
   positionMenuPopup,   // 🎧 같이 듣기 창(room/listen-ui.js)도 ▾ 메뉴와 같은 쪽으로 펼친다 — app.js 가 deps 로 넘긴다
