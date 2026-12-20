@@ -5,7 +5,7 @@
    ・3절: 화면 — [웹에서 로그인] → 기본 브라우저로 주소 · 누르는 동안 버튼 잠김 · 실패면 E-ACC-11 · 브라우저 안 엶
           · 목록 불러오는 중 · 빈 목록 문구 · 못 불러옴(E-ACC-12 · [다시 시도] · 빈 목록 문구 아님) · 다시 시도로 회복
           · 줄(기기 이름 textContent · 마지막 사용) · [로그아웃] 하나 → 줄 빠짐 · 실패면 E-ACC-13 · 줄 그대로 · 'gone' 은 번호 없이 빠짐 · [모두 로그아웃]
-          · 늦게 온 앞 요청 답은 버린다
+          · 늦게 온 앞 요청 답은 버린다 · 로그인이 없으면 버튼 줄 · 기기 구획을 숨기고 묻지 않는다(E-ACC-12 없음)
    ・4절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -59,13 +59,14 @@ function mkEl(tag){
 }
 function mkUi(S, api, opt){
   const W = load(S.UI);
-  const ids = ['miWebLogin', 'acctWebSessions', 'acctWebList', 'acctWebMsg', 'acctWebRetry', 'acctWebAll'];
+  const ids = ['miWebLogin', 'miWebLoginRow', 'acctWebSessions', 'acctWebList', 'acctWebMsg', 'acctWebRetry', 'acctWebAll'];
   const els = {}; for(const id of ids) els[id] = mkEl('div');
   const opened = [], errs = [];
   const ui = W.createWebLogin({
     api, loginUrlOf: (opt && opt.loginUrlOf) || load(S.API).loginUrlOf,
     openUrl: (u) => opened.push(u), el: (id) => els[id] || null, make: (t) => mkEl(t),
     notifyError: (code, e) => errs.push(code),
+    signedIn: () => !(opt && opt.signedOut && opt.signedOut()),
   });
   const rows = () => els.acctWebList.children;
   const shown = (id) => els[id].style.display !== 'none';
@@ -181,6 +182,18 @@ async function judge(S){
     f.q[1].res([]); await p2; f.q[0].res(sessionsOf(S)); await p1;
     chk(t.ui.state().sessions.length === 0, '늦게 온 앞 요청의 답은 버린다(나중 요청이 이긴다)');
   }
+  {
+    let out = true;
+    const f = fakeApi(); const t = mkUi(S, f, { signedOut: () => out });
+    chk(t.ui.syncVisible() === false && !t.shown('miWebLoginRow') && !t.shown('acctWebSessions'), '로그인이 없으면 [웹에서 로그인] 줄 · «웹 로그인 기기» 구획을 숨긴다');
+    t.ui.loadSessions(); t.els.miWebLogin.click(); await settle();   // await 하지 않는다 — 망가진 판은 답 없는 요청을 기다린다
+    chk(f.q.length === 0 && t.errs.length === 0 && t.ui.state().load === 'idle', '  ↳ 목록 · 티켓을 묻지 않는다(E-ACC-12 가 뜨지 않는다)');
+    out = false;
+    const p = t.ui.loadSessions();
+    const n = f.q.length;
+    chk(t.shown('miWebLoginRow') && t.shown('acctWebSessions') && f.q[n - 1] && f.q[n - 1].name === 'list', '  ↳ 로그인이 생기면 다시 보이고 묻는다');
+    f.q.forEach((x) => x.res([])); await p;
+  }
 }
 
 async function main(){
@@ -195,7 +208,9 @@ async function main(){
     ['UI', "catch(e){ notifyError('E-ACC-11', e); }", 'catch(e){}', '티켓 실패를 조용히 넘기면 빨강'],
     ['UI', 'if(my !== gen) return;\n      sessions = list;', 'sessions = list;', '늦게 온 답을 받으면 빨강'],
     ['UI', 'name.textContent = s.deviceLabel;', 'name.innerHTML = s.deviceLabel; name._text = s.deviceLabel.replace(/<[^>]+>/g, \'\');', '기기 이름을 HTML 로 넣으면 빨강'],
-    ['UI', 'if(ticketBusy) return;', '', '누르는 동안 다시 누르기를 막지 않으면 빨강'],
+    ['UI', 'if(ticketBusy || !syncVisible()) return;', 'if(!syncVisible()) return;', '누르는 동안 다시 누르기를 막지 않으면 빨강'],
+    ['UI', "if(!syncVisible()){ load = LOAD.IDLE; sessions = null; return; }", 'syncVisible();', '로그인 없이도 목록을 물으면 빨강'],
+    ['UI', "if(row) row.style.display = on ? '' : 'none';", '', '로그인이 없어도 버튼 줄을 보이면 빨강'],
   ];
   for(const [k, from, to, label] of muts){
     if(!SRC0[k].includes(from)){ chk(false, '  mutation 자리를 못 찾음 — ' + label); continue; }

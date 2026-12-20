@@ -47,6 +47,7 @@ const myFocusShow = deps.myFocusShow;
 const openCodeModal = deps.openCodeModal;
 const plMod = deps.plMod;
 const refreshAccountTab = deps.refreshAccountTab;
+const onOpen = deps.onOpen;   // 열 때 — 로그인이 없으면 [웹에서 로그인] 을 숨긴다(web-login.js syncVisible)
 const onAcctTab = deps.onAcctTab;   // 계정 탭을 열 때 — 웹 로그인 기기 목록 받기(web-login.js loadSessions)
 const renderLauncher = deps.renderLauncher;
 const saveCurSlot = deps.saveCurSlot;
@@ -64,6 +65,7 @@ function openMyInfo(tab){
   _miNameEditEnd();
   _miStarOpen = false;                              // 🌟 별 색 구획은 열 때마다 닫힌 채 시작한다(시안 v2 · 개정 69)
   _miRenderHead();
+  onOpen();
   Promise.resolve(retryProgress()).then(onProgressChanged);   // 진척을 못 받았으면 열 때 한 번 다시 받는다
   _miSetTab(tab);
   _miTrashLoad();                                   // 휴지통 탭 글자 «휴지통 N» — 보관함이 열린 PC 에서만 읽는다

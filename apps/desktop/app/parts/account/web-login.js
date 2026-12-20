@@ -7,9 +7,11 @@
          el(id) → Element | null — 화면 칸(document.getElementById)
          make(tag) → Element — 새 칸(document.createElement)
          notifyError — 실패 알림(TwErrorCodes.notify · 번호 · 오류)
-   내보냄: createWebLogin(deps) → { loadSessions() → Promise<void>, state() → { load, sessions } }
+         signedIn() → boolean — 이 PC 에 로그인이 있는가(익명 아님 · firebaseAPI.authUser)
+   내보냄: createWebLogin(deps) → { loadSessions() → Promise<void>, syncVisible() → boolean, state() → { load, sessions } }
+     로그인이 없으면 [웹에서 로그인] 줄(#miWebLoginRow)과 «웹 로그인 기기» 구획을 숨기고 요청하지 않는다(티켓 · 목록이 늘 실패해 E-ACC-12 가 뜨던 것).
      load = 'idle' | 'loading' | 'ready' | 'failed' — 'failed' 는 빈 목록과 다르게 그린다(sessions 는 null · 모름).
-   부르는 곳: my-info.js 가 계정 탭을 열 때 loadSessions(deps onAcctTab). 버튼은 만들 때 건다.
+   부르는 곳: my-info.js 가 열 때 syncVisible(deps onOpen) · 계정 탭을 열 때 loadSessions(deps onAcctTab). 버튼은 만들 때 건다.
    ⚠️ 티켓 · 주소를 로그 · 오류 기록에 넘기지 않는다(notifyError 에는 ApiError 만).
    ⚠️ 기기 이름은 서버가 준 글이다 — textContent 로만 넣는다. */
 (function(){
@@ -39,7 +41,8 @@ function whenText(t){
  *   openUrl: (url: string) => void,
  *   el: (id: string) => any,
  *   make: (tag: string) => any,
- *   notifyError: (code: string, err: unknown) => void
+ *   notifyError: (code: string, err: unknown) => void,
+ *   signedIn: () => boolean
  * }} deps
  *   api 는 web-login-api.js 의 createWebLoginApi · el 은 document.getElementById · make 는 document.createElement · notifyError 는 TwErrorCodes.notify */
 function createWebLogin(deps){
@@ -49,12 +52,22 @@ function createWebLogin(deps){
   const el = deps.el;
   const make = deps.make;
   const notifyError = deps.notifyError;
+  const signedIn = deps.signedIn;
 
   let load = LOAD.IDLE, sessions = null, gen = 0, ticketBusy = false;
   const busy = new Set();   // 끊는 중인 세션 id · '*' = 모두
 
+  /* 로그인이 있을 때만 버튼 줄 · 기기 구획을 보인다 */
+  function syncVisible(){
+    const on = !!signedIn();
+    const row = el('miWebLoginRow'), box = el('acctWebSessions');
+    if(row) row.style.display = on ? '' : 'none';
+    if(box) box.style.display = on ? '' : 'none';
+    return on;
+  }
+
   async function openWebLogin(){
-    if(ticketBusy) return;
+    if(ticketBusy || !syncVisible()) return;
     const btn = el('miWebLogin');
     ticketBusy = true; if(btn) btn.disabled = true;
     try{
@@ -67,6 +80,7 @@ function createWebLogin(deps){
 
   async function loadSessions(){
     const my = ++gen;
+    if(!syncVisible()){ load = LOAD.IDLE; sessions = null; return; }   // 로그인 없음 — 묻지 않는다(늦게 온 앞 답도 gen 으로 버려진다)
     load = LOAD.LOADING; render();
     try{
       const list = await api.listSessions();
@@ -131,6 +145,7 @@ function createWebLogin(deps){
 
   return {
     loadSessions,
+    syncVisible,
     state: () => ({ load, sessions: sessions ? sessions.slice() : null }),
   };
 }
