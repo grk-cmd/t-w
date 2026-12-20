@@ -6,7 +6,11 @@ import {
   decodeCloneCode,
   decryptPayload,
   encodeCloneCode,
+  encodePublicCode,
   encryptPayload,
+  isPublicCode,
+  PUBLIC_CODE_PREFIX,
+  readPublicPayload,
   unb64,
   type CloneDefIn,
 } from '../src/index';
@@ -93,6 +97,57 @@ describe('DCC1 만들기', () => {
     const old = await encryptPayload(JSON.stringify({ t: 'creator', skin: 1, top: 'a', bot: 'b', face: 'F', blink: 'B', animal: true, animalEarPaintL: 'L', animalEarPaintR: 'R' }), 'p');
     const d = await decodeCloneCode(old, 'p');
     expect([d.animalEarBlinkL, d.animalEarBlinkR, d.animalBody, d.animalFace]).toEqual(['L', 'R', null, 0]);
+  });
+});
+
+describe('DCP1 공개 코드', () => {
+  const human: CloneDefIn = { skin: 2, face: cv(PNG), blink: cv(PNG), top: '#a00', bot: '#0a0', earL: 'elf', earPicL: 'https://x/e.png' };
+
+  it('비밀번호 없이 만들고 다시 읽으면 DCC1 과 같은 def 다', async () => {
+    const pub = await encodePublicCode(human, keep);
+    const locked = await encodeCloneCode(human, 'pw', keep);
+    expect(pub.startsWith(PUBLIC_CODE_PREFIX)).toBe(true);
+    expect(await decodeCloneCode(pub, '')).toEqual(await decodeCloneCode(locked, 'pw'));
+  });
+
+  it('비밀번호를 넣어도 보지 않는다', async () => {
+    const pub = await encodePublicCode(human, keep);
+    expect(await decodeCloneCode(pub, 'anything')).toEqual(await decodeCloneCode(pub, ''));
+  });
+
+  it('싣는 JSON 이 DCC1 과 글자 하나까지 같다', async () => {
+    const pub = await encodePublicCode(human, keep);
+    expect(JSON.stringify(readPublicPayload(pub))).toBe(await clonePayload(human, keep));
+  });
+
+  it('한글 · 이모지 칸도 그대로 오간다', async () => {
+    const pub = await encodePublicCode({ ...human, commName: '꿀곰 🐻' }, keep);
+    expect(readPublicPayload(pub).commName).toBe('꿀곰 🐻');
+  });
+
+  it('줄바꿈 · 띄어쓰기가 끼어도 읽는다', async () => {
+    const pub = await encodePublicCode(human, keep);
+    const spaced = PUBLIC_CODE_PREFIX + pub.slice(5).replace(/(.{40})/g, '$1\n  ');
+    expect(await decodeCloneCode(spaced, '')).toEqual(await decodeCloneCode(pub, ''));
+  });
+
+  it('머리로 가른다', async () => {
+    expect(isPublicCode(await encodePublicCode(human, keep))).toBe(true);
+    expect(isPublicCode(await encodeCloneCode(human, 'pw', keep))).toBe(false);
+    for (const bad of ['', 'dcp1.AAAA', 'DCC1.AAAA', null, undefined, 42]) expect(isPublicCode(bad)).toBe(false);
+  });
+
+  it('DCC1 만 읽는 길(decryptPayload)은 DCP1 을 format 으로 거절한다 — 옛 앱이 하는 일', async () => {
+    await expect(decryptPayload(await encodePublicCode(human, keep), 'p')).rejects.toThrow(/^format$/);
+  });
+
+  it('깨진 공개 코드는 format, 캐릭터가 아니면 type', () => {
+    const enc = (txt: string) => PUBLIC_CODE_PREFIX + b64(new TextEncoder().encode(txt));
+    for (const bad of [PUBLIC_CODE_PREFIX, PUBLIC_CODE_PREFIX + '!!!', enc('{not json'), PUBLIC_CODE_PREFIX + b64(new Uint8Array([0xff, 0xfe]))]) {
+      expect(() => readPublicPayload(bad)).toThrow(/^format$/);
+    }
+    for (const bad of [enc('null'), enc('7'), enc('{"t":"desk"}')]) expect(() => readPublicPayload(bad)).toThrow(/^type$/);
+    expect(() => readPublicPayload('DCC1.AAAA')).toThrow(/^format$/);
   });
 });
 

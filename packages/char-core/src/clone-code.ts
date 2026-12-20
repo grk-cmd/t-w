@@ -144,6 +144,35 @@ export function defFromPayload(o: Record<string, unknown>): CloneDefOut {
   return d;
 }
 
+/* 🔓 공개 코드 DCP1 — 'DCP1.' + base64(UTF-8 JSON). 비밀번호 없이 누구나 읽는다(만든 사람이 비밀번호를 걸지 않기로 고른 코드).
+   싣는 칸은 DCC1 과 같은 clonePayload — 잠금만 없다. DCP1 을 모르는 옛 앱(0.14 이하)은 'format' 으로 거절한다. */
+export const PUBLIC_CODE_PREFIX = 'DCP1.';
+
+/** 머리가 DCP1 인가 — 불러오기 창이 비밀번호 칸을 숨길지 정할 때 쓴다. */
+export function isPublicCode(code: unknown): boolean {
+  return typeof code === 'string' && code.startsWith(PUBLIC_CODE_PREFIX);
+}
+
+export async function encodePublicCode(def: CloneDefIn, opts: EncodeOptions): Promise<string> {
+  return PUBLIC_CODE_PREFIX + b64(new TextEncoder().encode(await clonePayload(def, opts)));
+}
+
+/** 공개 코드 → 실어 보낸 JSON. 머리가 아니거나 base64 · JSON 이 깨졌으면 'format', 캐릭터 코드가 아니면 'type'(DCC1 과 같은 오류 글). */
+export function readPublicPayload(code: unknown): Record<string, unknown> {
+  if (!isPublicCode(code)) throw new Error('format');
+  let o: Record<string, unknown>;
+  try {
+    const body = (code as string).slice(PUBLIC_CODE_PREFIX.length).replace(/\s+/g, '');
+    o = JSON.parse(new TextDecoder().decode(unb64(body))) as Record<string, unknown>;
+  } catch {
+    throw new Error('format');
+  }
+  if (!o || typeof o !== 'object' || o.t !== 'creator') throw new Error('type');
+  return o;
+}
+
+/** 코드 → def. 머리로 가른다 — DCP1 은 비밀번호를 보지 않고, DCC1 은 비밀번호로 푼다. */
 export async function decodeCloneCode(code: unknown, pass: string): Promise<CloneDefOut> {
+  if (isPublicCode(code)) return defFromPayload(readPublicPayload(code));
   return defFromPayload(await decryptPayload(code, pass));
 }

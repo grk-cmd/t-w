@@ -1,4 +1,4 @@
-/* @tw/char-core 0.6.0 — 생성 파일 · 고치지 말 것(packages/char-core 에서 npm run build) */
+/* @tw/char-core 0.7.0 — 생성 파일 · 고치지 말 것(packages/char-core 에서 npm run build) */
 "use strict";
 var TwCharCore = (() => {
   var __defProp = Object.defineProperty;
@@ -35,6 +35,7 @@ var TwCharCore = (() => {
     KEY_LIGHT_MUL: () => KEY_LIGHT_MUL,
     LIGHT_PRESET: () => LIGHT_PRESET,
     MAIN_LIGHT_INT: () => MAIN_LIGHT_INT,
+    PUBLIC_CODE_PREFIX: () => PUBLIC_CODE_PREFIX,
     SKIN_COLORS: () => SKIN_COLORS,
     THREE_REVISION: () => THREE_REVISION,
     TONE_FRONT_TOTAL: () => TONE_FRONT_TOTAL,
@@ -52,12 +53,15 @@ var TwCharCore = (() => {
     defFromPayload: () => defFromPayload,
     deriveKey: () => deriveKey,
     encodeCloneCode: () => encodeCloneCode,
+    encodePublicCode: () => encodePublicCode,
     encryptPayload: () => encryptPayload,
     fixMatLighting: () => fixMatLighting,
     flatEmissive: () => flatEmissive,
     frontMap: () => frontMap,
+    isPublicCode: () => isPublicCode,
     padTriangle: () => padTriangle,
     rasterFront: () => rasterFront,
+    readPublicPayload: () => readPublicPayload,
     unb64: () => unb64,
     uvFill: () => uv_fill_exports
   });
@@ -180,7 +184,27 @@ var TwCharCore = (() => {
     }
     return d;
   }
+  var PUBLIC_CODE_PREFIX = "DCP1.";
+  function isPublicCode(code) {
+    return typeof code === "string" && code.startsWith(PUBLIC_CODE_PREFIX);
+  }
+  async function encodePublicCode(def, opts) {
+    return PUBLIC_CODE_PREFIX + b64(new TextEncoder().encode(await clonePayload(def, opts)));
+  }
+  function readPublicPayload(code) {
+    if (!isPublicCode(code)) throw new Error("format");
+    let o;
+    try {
+      const body = code.slice(PUBLIC_CODE_PREFIX.length).replace(/\s+/g, "");
+      o = JSON.parse(new TextDecoder().decode(unb64(body)));
+    } catch {
+      throw new Error("format");
+    }
+    if (!o || typeof o !== "object" || o.t !== "creator") throw new Error("type");
+    return o;
+  }
   async function decodeCloneCode(code, pass) {
+    if (isPublicCode(code)) return defFromPayload(readPublicPayload(code));
     return defFromPayload(await decryptPayload(code, pass));
   }
 
@@ -1499,7 +1523,7 @@ vec3 twHueShift(vec3 rgb, float hue, float sat, float val, float rot){
 
   // src/index.ts
   var THREE_REVISION = "128";
-  var VERSION = "0.6.0";
+  var VERSION = "0.7.0";
   function createCharCore(deps) {
     const THREE = deps?.THREE;
     if (!THREE) throw new Error("char-core: deps.THREE 가 필요하다");
