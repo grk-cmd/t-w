@@ -6,7 +6,7 @@
      받을 이름 · 바꿀 자리는 파서(typescript)로 골랐다 — 주석 · 글자 · 속성 이름은 그대로.
    ★ app.js 함수 11개는 화살표로 받는다(나중에 선언된 함수도 부를 때 찾는다). 마이홈 시작(initMyHome)은 여기서 안 부른다 — app.js INIT 에서 한 번.
      저장된 상태 불러오기 · 칩 첫 그리기 · 캐릭터 크기 복원도 여기서 안 부른다 — app.js 의 만드는 줄 바로 뒤에서(만드는 도중엔 statusChipMod 가 아직 없어 refreshMyStatusUI 가 던진다).
-   ★ 밖에서 부르는 이름: _positionCascade · _positionInputBelowChar · _repositionOpenChipPopups · _tabHintTimer · _wpTmp3 · hexToRgba · otherSeatRegions · otherSeatCircles · setSeatDeskEmoji · uiIconEl · updateMyStatusChipPosition — app.js 는 statusChipMod.이름 으로 부른다.
+   ★ 밖에서 부르는 이름: _positionCascade · _positionInputBelowChar · _repositionOpenChipPopups · menuSide · _tabHintTimer · _wpTmp3 · hexToRgba · otherSeatRegions · otherSeatCircles · setSeatDeskEmoji · uiIconEl · updateMyStatusChipPosition — app.js 는 statusChipMod.이름 으로 부른다.
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwStatusChip — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-status-chip.js */
@@ -57,6 +57,7 @@ const chipSide = deps.chipSide;   // 📍 메뉴 버튼 자리 고른 값(shared
 const popupPlace = deps.popupPlace;   // 😊 팔레트 자리 규칙(status/popup-place.js — 피할 사각형을 덮지 않는 자리)
 let _chipVert = false;    // 지금 세로로 놓였나(auto 되돌아오기 여유 판정에 쓴다)
 let _underH = 26;         // 이름표 아래(가로)일 때 잰 묶음 높이 — 세로일 때는 못 재서 마지막 값
+let _menuSide = 'right'; // ▾ 메뉴가 펼칠 쪽 — 칩을 놓을 때 정한다(chipSide.menuSide · 캐릭터 반대편)
 function hexToRgba(hex,a){ const n=hex.replace('#',''); const r=parseInt(n.substr(0,2),16),g=parseInt(n.substr(2,2),16),b=parseInt(n.substr(4,2),16); return `rgba(${r},${g},${b},${a})`; }
 /* ── 세로 배열 A안 팝업 위치 계산 ──────────────────────────────────────
    상태·더보기 캐스케이드 메뉴는 세로 툴바 옆으로 튀어나옴. 툴바가 캐릭터 좌/우 어디에 있든
@@ -79,6 +80,7 @@ function _positionCascade(menuEl, anchorBtn, preferSide){
     const wantR = (preferSide === 'right');
     const primary  = wantR ? spaceRight : spaceLeft;
     const opposite = wantR ? spaceLeft  : spaceRight;
+    if(menuEl._cascadePrefer !== preferSide){ menuEl._cascadePrefer = preferSide; menuEl._cascadeFlipped = false; }   // 메뉴가 캐릭터 반대편으로 옮겨 가면 반전 기억은 처음부터
     let flipped = menuEl._cascadeFlipped === true;
     if(!flipped && primary < menuW + 6 && opposite >= menuW + 6) flipped = true;
     else if(flipped && primary >= menuW + 30) flipped = false;
@@ -318,13 +320,13 @@ function _positionInputBelowChar(inputEl){
       캐릭터를 따라가야 하는 것은 상태칩 자신과 '발 밑' 입력창뿐 — 그건 _repositionOpenChipInputs 로 분리했다. */
 function _repositionOpenChipPopups(){
   const menuBtn = document.getElementById('myStatusChipBtn');   // ▾ — 두 칸 메뉴와 메뉴 안 버튼이 연 창(🎵 · 🎧)의 기준
-  _positionCascade(document.getElementById('myChipMore'), menuBtn, 'right');   // ▾ 두 칸 메뉴 — 우측 우선, 벽 근처에서만 좌측 반전
+  _positionCascade(document.getElementById('myChipMore'), menuBtn, _menuSide);   // ▾ 두 칸 메뉴 — 캐릭터 반대편 우선, 벽 근처에서만 반전
   _positionDemojiBox();   // 😊 팔레트 — 버튼 · 레벨 바 · 이름표를 덮지 않는 자리
   // 🎵 플레이리스트는 유저가 타이틀바로 옮겨둔 자리가 있으면 그 자리를 쓴다(캐스케이드로 덮으면 옮긴 게 튕겨나간다).
   //   _plHasSavedPos/_plApplyPos 는 playlist.js 가 만들 때 거는 window 고리다 — 만들기 전(이 함수가 더 위에 선언)이면 typeof 로 건너뛴다.
   if(typeof _plHasSavedPos === 'function' && _plHasSavedPos()) _plApplyPos();
-  else _positionCascade(document.getElementById('myPlaylistBox'), menuBtn, 'right');
-  _positionCascade(document.getElementById('listenBox'), menuBtn, 'right');   // 같이 듣기 창(옮기기 없음 — 늘 ▾ 옆)
+  else _positionCascade(document.getElementById('myPlaylistBox'), menuBtn, _menuSide);
+  _positionCascade(document.getElementById('listenBox'), menuBtn, _menuSide);   // 같이 듣기 창(옮기기 없음 — 늘 ▾ 옆)
   _repositionOpenChipInputs();
 }
 /* 매 프레임용 — 캐릭터 발 밑에 붙는 입력창만. 이건 '발 밑'이 기준이라 따라가는 게 맞는 동작이다. */
@@ -459,6 +461,7 @@ function updateMyStatusChipPosition(){
   /* 🗨️ 이번에 놓은 칩 사각형 — 발밑으로 뒤집힌 공지 · 말풍선이 겹치면 이 밑으로 비킨다(overhead.js _chipBottomOver · 다시 재지 않게).
      비키는 쪽은 라벨뿐이다(칩은 라벨을 보지 않는다 — 서로 피하면 매 프레임 밀려 흘러내린다). */
   chip._box = { left: px, right: px + chipW, top: py, bottom: py + chipH };
+  _menuSide = chipSide.menuSide({ chipRight: px + chipW, centerX: cx });
   // 캐릭터 위치(투영결과+오프셋)를 따라감 — "프로그램 이동"으로 캐릭터를 옮겨도 정확히 따라옴
   chip.style.left=px+'px';
   chip.style.right='auto';
@@ -562,7 +565,7 @@ function updateMyStatusChipPosition(){
       }
       more.classList.toggle('hidden', !willOpen);
       btn.classList.toggle('on', willOpen);
-      if(willOpen) _positionCascade(more, btn, 'right');   // 열릴 때만 즉시 위치 계산 — 첫 프레임 깜빡임 방지
+      if(willOpen) _positionCascade(more, btn, _menuSide);   // 열릴 때만 즉시 위치 계산 — 첫 프레임 깜빡임 방지
     });
     // 상태 고르기 — 왼쪽 칸
     menu.addEventListener('click',e=>{
@@ -953,6 +956,7 @@ return {
   _positionCascade,   // 🎧 같이 듣기 창(room/listen-ui.js)도 상태칩 팝업과 같은 자리 규칙으로 — app.js 가 deps 로 넘긴다
   _positionInputBelowChar,
   _repositionOpenChipPopups,
+  menuSide: ()=>_menuSide,   // 읽는 함수 — 🎧 같이 듣기 창도 ▾ 메뉴와 같은 쪽으로 펼친다
   _tabHintTimer: ()=>_tabHintTimer,   // 읽는 함수
   setTabHintTimer: (v)=>{ _tabHintTimer = v; },   // 쓰는 함수 — app.js 가 비운다
   _wpTmp3,

@@ -93,6 +93,11 @@ function judge(src){
   const p4 = S(o({ centerY: 0, bodyLeft: -100, bodyRight: -90, viewW: 120 }));
   t(p4.top === E && p4.left >= E, '위 · 왼쪽으로 넘쳐도 화면 안 — ' + JSON.stringify(p4));
 
+  /* 4-2절 — ▾ 메뉴가 펼칠 쪽 */
+  const M = L.menuSide;
+  t(M({ chipRight: 400, centerX: 430 }) === 'left' && M({ chipRight: 440, centerX: 430 }) === 'right', '메뉴 묶음이 캐릭터 가운데보다 왼쪽이면 왼쪽 · 걸치거나 오른쪽이면 오른쪽');
+  t(M({ chipRight: 430, centerX: 430 }) === 'left' && M({ chipRight: 430.01, centerX: 430 }) === 'right', '경계 — 오른쪽 끝이 가운데와 같으면 왼쪽, 넘으면 오른쪽');
+
   /* 5절 — 따로 둔 자리 */
   const F = L.placeFree;
   const q1 = F({ pos: { x: 0.5, y: 0.25 }, chipW: 60, chipH: 26, viewW: 1000, viewH: 800 });
@@ -152,6 +157,8 @@ say('── 7절 mutation test');
     ['자동 + 따로 두기 허용', SRC.replace("{ mode: s.mode === 'auto' ? 'under' : s.mode, free: true }", '{ mode: s.mode, free: true }')],
     ['저장된 auto + 따로 두기를 믿음', SRC.replace("let free = read(FREE_KEY) === '1' && mode !== 'auto';", "let free = read(FREE_KEY) === '1';")],
     ['화면 밖 자리를 안 당김', SRC.replace('const left = Math.max(EDGE, Math.min(a.viewW - a.chipW - EDGE, a.pos.x * a.viewW));', 'const left = a.pos.x * a.viewW;')],
+    ['펼칠 쪽 경계 <', SRC.replace('return a.chipRight <= a.centerX ? ', 'return a.chipRight < a.centerX ? ')],
+    ['펼칠 쪽 늘 오른쪽', SRC.replace("return a.chipRight <= a.centerX ? 'left' : 'right';", "return 'right';")],
     ['끌기 문턱 없음', SRC.replace('function dragStarted(dx, dy){ return Math.hypot(dx, dy) >= DRAG_MIN; }', 'function dragStarted(){ return true; }')],
     ['끄는 동안도 저장', SRC.replace("if(save !== false) write(POS_KEY", "write(POS_KEY")],
     ['모양 저장 안 함', SRC.replace('if(n.mode !== mode){ mode = n.mode; write(KEY, mode); }', 'if(n.mode !== mode){ mode = n.mode; }')],

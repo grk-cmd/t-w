@@ -249,7 +249,8 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - 세로 자리(`placeSide`): 고른 쪽 몸 옆에 붙이고 그쪽 화면 끝을 넘으면 반대쪽으로 넘긴다. 세로는 캐릭터 클릭 원 가운데.
 - 따로 둔 자리(`placeFree`): 비율을 화면 좌표로 · 모니터가 바뀌어 화면 밖이면 안쪽으로 당겨 보인다(저장값은 그대로). 둔 자리가 없으면(처음 켬 · «처음 자리로» · 창 위치 초기화) 상태칩이 그 프레임의 캐릭터 곁 자리를 둔 자리로 삼는다.
 - 끌기 문턱 `DRAG_MIN`(`dragStarted`) — 이만큼 끌어야 옮긴다(누르다 살짝 밀린 것은 클릭).
-- deps: `storage`. 내놓는 것: `mode()` · `free()` · `freePos()` · `press(단추)`(모르는 단추 · 자리는 던짐) · `setFreePos(p, save)`(끄는 동안은 `save=false` 로 기억만) · `wantVertical` · `placeSide` · `placeFree` · `toRatio` · `dragStarted` · `EDGE`. 상태칩은 프레임마다 읽어 알림이 없다.
+- ▾ 메뉴가 펼칠 쪽(`menuSide`): 메뉴 묶음이 캐릭터 가운데보다 통째로 왼쪽이면 왼쪽(캐릭터 반대편), 아니면 오른쪽. 상태칩이 칩을 놓을 때 정하고, ▾ 메뉴 · 메뉴가 연 창(🎵 · 🎧)이 그쪽부터 펼친다(벽에 닿으면 반대쪽).
+- deps: `storage`. 내놓는 것: `mode()` · `free()` · `freePos()` · `press(단추)`(모르는 단추 · 자리는 던짐) · `setFreePos(p, save)`(끄는 동안은 `save=false` 로 기억만) · `wantVertical` · `placeSide` · `placeFree` · `menuSide` · `toRatio` · `dragStarted` · `EDGE`. 상태칩은 프레임마다 읽어 알림이 없다.
 - 쓰는 곳: 상태칩 배치(`status/status-chip.js` `updateMyStatusChipPosition`) · 끌기(`status/chip-drag.js`) · ⚙ 설정 › 화면 표시 «메뉴 버튼 자리» · 창 위치 초기화(`launcher/settings-panel.js`). 설정 창 → 상태칩 순환이 안 생기게 shared 에 둔다.
 - 검사: `sim-chip-side.js`
 
