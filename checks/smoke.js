@@ -504,6 +504,8 @@ PRELOAD.push('nav.js');
 PRELOAD.push('device-toggle.js');
 /* chip-side.js — 📍 캐릭터 메뉴 버튼 자리 규칙 · 고른 값. app.js 가 상태칩 · 설정 창을 만들기 전에 createChipSide 를 부른다. */
 PRELOAD.push('chip-side.js');
+/* chip-drag.js — 📌 따로 둔 메뉴 끌기. app.js 가 상태칩을 만들기 전에 createChipDrag 를 부른다. */
+PRELOAD.push('chip-drag.js');
 /* popup-place.js — 😊 팔레트 자리 규칙(순수). app.js 가 상태칩을 만들 때 TwPopupPlace 를 넘긴다. */
 PRELOAD.push('popup-place.js');
 /* demoji-catalog.js — 😊 기본 이모티콘 목록(맨 아래 고정 표). chat-ui 를 만드는 줄이 TwDemojiCatalog 를 넘기므로 먼저 싣는다. */

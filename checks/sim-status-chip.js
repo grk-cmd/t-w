@@ -145,14 +145,17 @@ say('── 4. 칩 크기는 한 번만 잰다');
    그 뒤로 쓰기가 없으니 두 번째 읽기는 같은 값을 다시 가져올 뿐이다 */
 const SIDE_SRC = ["chip-side.js","parts/shared/chip-side.js","app/parts/shared/chip-side.js"].map(read).find(Boolean);
 const loadSide = () => { const w = {}; new Function('window', 'module', SIDE_SRC)(w, undefined); return w.TwChipSide; };
+/* 고른 값은 저장소로 넣는다(createChipSide 가 읽는 그대로) — opts: { free, pos } */
+const mkSide = (mode, opts) => { const L = loadSide(), o = opts || {}, m = { [L.KEY]: mode };
+  if(o.free) m[L.FREE_KEY] = '1'; if(o.pos) m[L.POS_KEY] = JSON.stringify(o.pos);
+  return L.createChipSide({ storage: { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } } }); };
 function chipRectReads(src, mode, times){
   const any = anything();
   let n = 0;
   const cls = new Set();
   const chip = { style: {}, classList: { contains: (c) => cls.has(c), toggle: (c, f) => { f ? cls.add(c) : cls.delete(c); } }, getBoundingClientRect(){ n++; return { left: 0, top: 0, right: 28, bottom: 98, width: 28, height: 98 }; } };
   const doc = new Proxy({}, { get: (t, k) => k === 'getElementById' ? (id => id === 'myStatusChip' ? chip : null) : any });
-  const side = loadSide().createChipSide({ storage: null });
-  side.set(mode || 'under');
+  const side = mkSide(mode || 'under');
   const mod = build(src, doc, { moveMode: () => false, _officeHidden: () => false, _charBadWhy: () => null, chipSide: side });
   const ns = [];
   for(let i = 0; i < (times || 1); i++){ const n0 = n; mod.updateMyStatusChipPosition(); ns.push(n - n0); }
@@ -167,7 +170,7 @@ function chipRectReads(src, mode, times){
   /* 📍 오른쪽(shared/chip-side.js) — 모양이 바뀐 프레임에만 한 번 더 재고, 그 뒤로는 다시 한 번 */
   const r3 = chipRectReads(MOD, 'right', 2);
   chk(r3.right && r3.ns.join() === '2,1', '오른쪽으로 바뀐 프레임만 두 번 · 다음 프레임은 한 번 — ' + r3.ns.join() + (r3.right ? '' : ' (side-right 없음)'));
-  const r4 = chipRectReads(MOD.replace('if(right !== _chipRight){', 'if(true){'), 'right', 2);
+  const r4 = chipRectReads(MOD.replace('if(vert !== _chipVert){', 'if(true){'), 'right', 2);
   chk(r4.ns.join() === '2,2', 'mutation test — 매 프레임 다시 재면 ' + r4.ns.join());
 }
 say('── 4. 📍 메뉴 버튼 자리 — 칩 자리 함수를 프레임마다 돌려 본다(shared/chip-side.js 배선)');
@@ -179,7 +182,7 @@ function fakeThree(){
   class V { constructor(){ this.x = 0; this.y = 0; this.z = 0; } copy(o){ this.x = o.x; this.y = o.y; this.z = o.z; return this; } set(x, y, z){ this.x = x; this.y = y; this.z = z; return this; } project(){ this.y *= 0.1; return this; } }
   return new Proxy({ Vector3: V }, { get: (t, k) => k in t ? t[k] : any });
 }
-function sideFrames(src, mode, frames){
+function sideFrames(src, mode, frames, opts){
   const any = anything();
   const cls = new Set();
   const chip = { style: {}, classList: { contains: (c) => cls.has(c), toggle: (c, f) => { f ? cls.add(c) : cls.delete(c); } },
@@ -188,8 +191,7 @@ function sideFrames(src, mode, frames){
   let nb = 0, wx = 0;
   const me = { isMe: true, group: { getWorldPosition: (o) => o.set(wx, 0, 0) }, namePlateEl: { style: {}, getBoundingClientRect: () => ({ bottom: nb, height: 14 }) } };
   const doc = new Proxy({}, { get: (t, k) => k === 'getElementById' ? (id => id === 'myStatusChip' ? chip : id === 'myChipGroup' ? group : null) : any });
-  const side = loadSide().createChipSide({ storage: null });
-  side.set(mode);
+  const side = mkSide(mode, opts);
   const mod = build(src, doc, { moveMode: () => false, _officeHidden: () => false, _charBadWhy: () => null, chipSide: side, seats: [me], THREE: fakeThree(),
     renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) } } });
   return frames.map((fr) => { nb = fr[0]; wx = fr[1] || 0; mod.updateMyStatusChipPosition(); return { right: cls.has('side-right'), left: parseFloat(chip.style.left), top: parseFloat(chip.style.top) }; });
@@ -198,6 +200,7 @@ function judgeSide(src){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
   const L = loadSide(), lim = 800 - L.EDGE, H = L.HYST, under = 6 + 26;   // 아래 자리 끝 = nb + GAP + 묶음 높이
+  const near = (a, b) => Math.abs(a - b) < 0.01;   // 비율로 오가며 생기는 소수점 끝자리
   const f = sideFrames(src, 'auto', [[lim - under - 1], [lim - under + 1], [lim - under - H + 1], [lim - under - H], [lim - under], [lim - under + 1, 0.98]]);
   t(!f[0].right && f[0].left === 500 - 30 && f[0].top === lim - under + 5, 'auto · 아래 자리가 들어가면 이름표 아래 가운데 — ' + JSON.stringify(f[0]));
   t(f[1].right, 'auto · 넘치면 오른쪽(side-right)');
@@ -209,14 +212,32 @@ function judgeSide(src){
   const u = sideFrames(src, 'under', [[790]]), rr = sideFrames(src, 'right', [[100]]);
   t(!u[0].right && u[0].top === 800 - 26 - L.EDGE, 'under · 넘쳐도 아래 · 화면 끝에서 EDGE 만큼 띄운다 — ' + u[0].top);
   t(rr[0].right, 'right · 위에서도 오른쪽');
+  /* 세로메뉴 왼쪽 — 몸 왼쪽 · 화면 왼쪽 끝이면 몸 오른쪽으로 넘긴다 */
+  const lf = sideFrames(src, 'left', [[100], [100, -0.98]]);
+  t(lf[0].right && lf[0].left === 500 - 12 - 6 - 28 && lf[0].top === 356.5 - 25, 'left · 몸 왼쪽 - 6px · 세로는 클릭 원 가운데 — ' + JSON.stringify(lf[0]));
+  t(lf[1].right && near(lf[1].left, 10 + 12 + 6), 'left · 화면 왼쪽 끝이면 몸 오른쪽으로 넘긴다 — ' + JSON.stringify(lf[1]));
+  /* 📌 따로 두기 — 둔 자리가 없으면 그 프레임의 캐릭터 곁 자리를 둔 자리로 삼고, 그 뒤 캐릭터가 움직여도 그대로 */
+  const fr = sideFrames(src, 'under', [[100], [100, 0.5], [300, -0.5]], { free: true });
+  t(!fr[0].right && fr[0].left === 500 - 30 && fr[0].top === 406, '따로 두기 · 처음엔 지금 캐릭터 곁 자리(이름표 아래 = 발밑 400 + 6) — ' + JSON.stringify(fr[0]));
+  t([1, 2].every((i) => near(fr[i].left, fr[0].left) && near(fr[i].top, fr[0].top)), '따로 두기 · 캐릭터가 움직여도 메뉴는 그대로 — ' + JSON.stringify(fr));
+  const fp = sideFrames(src, 'under', [[100, 0.5]], { free: true, pos: { x: 0.5, y: 0.25 } });
+  t(near(fp[0].left, 500) && near(fp[0].top, 200), '따로 두기 · 둔 자리(비율)에 — ' + JSON.stringify(fp[0]));
+  const fo = sideFrames(src, 'under', [[100]], { free: true, pos: { x: 2, y: -1 } });
+  t(fo[0].left === 1000 - 60 - L.EDGE && fo[0].top === L.EDGE, '따로 두기 · 화면 밖 자리는 안쪽으로 당겨 보인다 — ' + JSON.stringify(fo[0]));
+  const fv = sideFrames(src, 'right', [[100]], { free: true, pos: { x: 0.1, y: 0.1 } });
+  t(fv[0].right && near(fv[0].left, 100) && near(fv[0].top, 80), '따로 두기 · 세로 모양 그대로 둔 자리에 — ' + JSON.stringify(fv[0]));
   return r;
 }
 judgeSide(MOD).forEach(([ok, msg]) => chk(ok, msg));
 {
   const sideMuts = [
     ['창 끝을 안 봄', MOD.replace('limit: innerHeight - chipSide.EDGE', 'limit: innerHeight + 99999')],
-    ['오른쪽일 때도 묶음 높이를 잼', MOD.replace('if(!_chipRight && group)', 'if(group)')],
-    ['되돌아오기 여유 없음', MOD.replace('wasRight: _chipRight', 'wasRight: false')],
+    ['세로일 때도 묶음 높이를 잼', MOD.replace('if(!_chipVert && group)', 'if(group)')],
+    ['되돌아오기 여유 없음', MOD.replace('wasVertical: _chipVert', 'wasVertical: false')],
+    ['왼쪽을 안 봄', MOD.replace("prefer: chipSide.mode() === 'left' ? 'left' : 'right'", "prefer: 'right'")],
+    ['따로 두기를 안 봄', MOD.replace('if(chipSide.free()){', 'if(false){')],
+    ['둔 자리 없을 때 고정 안 함', MOD.replace('if(r) chipSide.setFreePos(r);', '')],
+    ['둔 자리를 화면 안으로 안 당김', MOD.replace('const f = chipSide.placeFree({ pos, chipW, chipH, viewW: innerWidth, viewH: innerHeight });', 'const f = { left: pos.x * innerWidth, top: pos.y * innerHeight };')],
     ['몸 오른쪽이 아님', MOD.replace('bodyRight: cx + halfPx', 'bodyRight: cx')],
     ['아래 자리 끝을 이름표 끝으로', MOD.replace('underBottom: labelBottom + GAP + _underH', 'underBottom: labelBottom')],
     ['고른 값을 안 봄', MOD.replace('mode: chipSide.mode()', "mode: 'under'")],
