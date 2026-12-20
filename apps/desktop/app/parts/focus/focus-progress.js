@@ -11,7 +11,8 @@
      방에 들어가는 순간 방 밖 몫이 있으면 곧바로 한 번 올린다. 나가거나 방을 옮길 때는 따로 보내지 않는다 — 남은 몫은 보내는 순간의 곳으로 간다(끝난 방으로 보내지 않게 · 서버는 그때 방에 있나만 본다).
      시크릿룸 안에서는 칸을 60초로 줄인다(ROOM_SEND_STEP_SEC — #집중 탭이 60초마다 읽는 기록이 늦지 않게 · 옛 방 올리기와 같은 1분 · 방 밖 몫은 이 칸에 세지 않는다).
    올리는 때(주기 타이머 없음 · 실패해도 혼자 다시 보내지 않는다): ① 미전송분이 600초 칸(시크릿룸 안 60초)을 넘을 때 ② 더해서 다음 레벨(3600초 경계)을 넘을 때
-     ③ 집중이 끝날 때(미전송분 60초 이상) ④ 시작 · 로그아웃 올리기 · 앱 끄기. 실패하면 다음 때까지 기다린다.
+     ③ 시작 · 로그아웃 올리기 · 앱 끄기. 실패하면 다음 때까지 기다린다.
+     집중이 잠깐 끊길 때(입력이 멈춰 집중 자세를 벗어남)는 보내지 않는다 — 일하는 동안 몇 분마다 요청이 나갔다. 못 올린 초는 계정 칸에 남아 위 때에 간다.
    한 줄(busy/again): 올리는 중에 또 올릴 일이 생기면 again 만 켠다. 보낼 때 sent 를 잡고 답이 오면 pendingSec -= sent —
      그 사이 쌓인 몫은 남고, 서버가 받아 주지 않은 몫(sent - acceptedSec)은 그대로 버려진다(서버 상한이 원본).
    계정 바뀜: startFocus 가 session.onReset(reset) 을 건다 — reset 이 gen 을 올려 늦게 온 답은 아무것도 바꾸지 못한다. 쓰기는 읽은 토큰의 주인(expectOwner)과 묶인다(focus-api.js).
@@ -20,7 +21,7 @@
    진단(note): 시작 · 진척 받기 시작 · 받음 · 못 받음(오류 code · 이름만 — 토큰 · 코드 값은 적지 않는다) · 복귀로 다시 받음 — 요청이 아예 안 나간 PC 를 제보 때 가른다(B-1128-2).
    켜는 차례가 계정 기능을 못 시작하면(app-boot) blockStart(tell) — 받기 전 상태를 failed 로 두고 [다시 시도] 는 tell() 로 그 까닭(번호)을 다시 알린다(받을 수 없으니 요청 0).
    내놓는 것: startFocus(code, me, session) · blockStart(tell) · progress() · isReady() · getFocusLevel()(모르면 null) · focusHours()(서버가 받은 누적 시간 · 999 상한 없음 · 모르면 null) · myFocusShow() · getStarColor() · setStarColor(hex) · shownTotalSec() · unsentSec() ·
-     addSeconds(sec) · focusEnded() · flushPending() · reload(userOpened) · whenReady() · refreshDay() · legacyAccrue(sec) · onChange(fn)
+     addSeconds(sec) · flushPending() · reload(userOpened) · whenReady() · refreshDay() · legacyAccrue(sec) · onChange(fn)
    ⚠️ 전역 이름은 TwFocusProgress. 만들 때는 요청 · 구독 · 타이머를 하지 않는다 — 시작은 startFocus 한 번(app-boot).
    검사: checks/sim-focus-progress.js */
 (function(){
@@ -30,7 +31,6 @@ const PENDING_KEY = 'tw.focusPendingSec';
 const SEND_STEP_SEC = 600;          // 미전송분이 이 칸을 넘을 때마다 한 번(10분)
 const ROOM_SEND_STEP_SEC = 60;      // 시크릿룸 #집중 방 안에서는 1분마다(방 기록이 늦지 않게)
 const LEVEL_SEC = 3600;             // 서버와 같은 식 — 1시간 = 1레벨
-const END_MIN_SEC = 60;             // 집중이 끝났을 때 이만큼 이상 남았으면 올린다
 const DELTA_MAX = 604800;           // 서버 상한(focus-api.js LIMITS.DELTA_MAX 와 같다)
 const STAR_PALETTE = Object.freeze([
   ['#ffd76a', '금'],   ['#ffe066', '레몬'],  ['#ffb86b', '살구'], ['#ff9f43', '주황'],
@@ -189,10 +189,6 @@ function createFocusProgress(deps){
     if(crossStep || crossLevel) send();
     changed();
   }
-  /* 집중 → 쉼 · 자리비움으로 바뀔 때 */
-  function focusEnded(){
-    if(started && loadOf() === 'ready' && unsent() >= END_MIN_SEC) send();
-  }
   /* 받는 중이면 끝나기를 기다리고, 못 받은 상태면 한 번 더 받는다(번호 알림 없음) */
   async function settled(){
     if(ls.state() === 'loading') await ls.load();   // 받는 중이면 같은 약속을 기다린다
@@ -325,12 +321,12 @@ function createFocusProgress(deps){
 
   return {
     startFocus, blockStart, progress, isReady, getFocusLevel, focusHours, myFocusShow, getStarColor, setStarColor, shownTotalSec,
-    unsentSec: unsent, addSeconds, focusEnded, flushPending, reload, whenReady, refreshDay, legacyAccrue, onChange,
+    unsentSec: unsent, addSeconds, flushPending, reload, whenReady, refreshDay, legacyAccrue, onChange,
     STAR_PALETTE, PENDING_KEY,
   };
 }
 
-const api = { createFocusProgress, STAR_PALETTE, PENDING_KEY, SEND_STEP_SEC, ROOM_SEND_STEP_SEC, LEVEL_SEC, END_MIN_SEC };
+const api = { createFocusProgress, STAR_PALETTE, PENDING_KEY, SEND_STEP_SEC, ROOM_SEND_STEP_SEC, LEVEL_SEC };
 if(typeof window !== 'undefined') window.TwFocusProgress = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

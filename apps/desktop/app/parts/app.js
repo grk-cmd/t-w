@@ -4939,7 +4939,6 @@ const windowModeMod = TwWindowMode.createWindowMode({
   desktopMode: desktopMode,
   floor: floor,
   focusGate: TwFocusGate,
-  focusProgressMod: ()=>focusProgressMod,
   setFocusGateSleep: (v)=>{ focusGateSleep = v; },
   focusLevelMod: focusLevelMod,
   focusWindowMs: focusWindowMs,
