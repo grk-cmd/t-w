@@ -139,7 +139,7 @@ say('── 4. 💭 머리 위 상태 말풍선 — 설정으로 끄기 · 눌�
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10, right: 10, bottom: 10 }), offsetWidth: 10, offsetHeight: 10 };
     Object.defineProperty(e, 'textContent', { get(){ return e._t; }, set(v){ e._t = v; } }); Object.defineProperty(e, 'innerHTML', { get(){ return e._t; }, set(v){ e._t = v; } }); return e; };
   const V3 = () => ({ x: 0, y: 0, z: 0, set(){ return this; }, copy(){ return this; }, project(){ return this; }, clone(){ return this; } });
-  const stage = (src, init, byId) => {
+  const stage = (src, init, byId, extra) => {
     const store = Object.assign({}, init || {});
     const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
     const doc = { body: mkE(), createElement: () => mkE(), getElementById: (id) => (byId && byId[id]) || mkE(), querySelector: () => null, querySelectorAll: () => [], addEventListener(){}, documentElement: mkE() };
@@ -147,7 +147,7 @@ say('── 4. 💭 머리 위 상태 말풍선 — 설정으로 끄기 · 눌�
       { devicePixelRatio: 1, addEventListener(){}, getComputedStyle: () => ({}) }, doc, ls, () => 0, () => {}, () => 0, () => ({}), { Vector3: function(){ return V3(); } }, undefined);
     const m = api.createOverhead({ ANIMAL_RUN_SCALE: 1, _chatEsc: (x) => x, _diceSvg: () => '', _starPaint: () => '', getDisplayName: () => '나', seatScale: () => 1, _wpTmp3: V3(), camera: {}, chatUiMod: {},
       renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) } }, seats: [], tricksMod: { BONK_BUBBLE_MARK: '[bonk]' }, focusLevelMod: () => ({}), officeMode: () => false,
-      npStarFill: () => '', rtHub: { store: { onMessage(){} } } });
+      npStarFill: () => '', rtHub: { store: { onMessage(){} } }, ...(extra || {}) });
     return { m, store, api };
   };
   const scenario = (src) => {
@@ -220,6 +220,45 @@ say('── 4. 💭 머리 위 상태 말풍선 — 설정으로 끄기 · 눌�
   chk(b8 !== MOD && judge5(b8).some(([ok]) => !ok), '  mutation test — 아래에 떨어진 메뉴까지 피하면 빨강');
   const b9 = MOD.replace('if(seat.isMe) _bubTop = Math.max(_bubTop, _chipBottomOver(', '_bubTop = Math.max(_bubTop, _chipBottomOver(');
   chk(b9 !== MOD && judge5(b9).some(([ok]) => !ok), '  mutation test — 남의 말풍선까지 내 메뉴를 피하면 빨강');
+  /* ── 6. 📢 발밑으로 뒤집힌 공지 띠도 내 메뉴 버튼을 피한다 — 진짜 setSeatNamePlate 가 부르는 공지 갱신을 돌린다 */
+  say('── 6. 📢 발밑 공지 띠가 내 메뉴 버튼에 가리지 않는다');
+  const annTop = (src, o) => {
+    const chip = mkE(); chip.style.display = o.chipHidden ? 'none' : 'flex'; chip._box = o.box || null;
+    let onAnn = null;
+    const { m } = stage(src, {}, { myStatusChip: chip }, {
+      // 캔버스를 위로 40 밀어 캐릭터 머리가 화면 위쪽(y 10)에 오게 — 라벨이 발밑으로 뒤집힌다
+      renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: -40, width: 100, height: 100 }) } },
+      rtHub: { store: { onMessage(t, fn){ if(t === 'announce') onAnn = fn; } } },
+    });
+    onAnn({ text: '점검', until: Date.now() + 5000 });
+    const np = mkE(); np.offsetWidth = 0; np.offsetHeight = 0;   // 이름표 높이 0 — 이름표 아래변 = 발밑(10) + 5 = 15
+    const ann = mkE(); ann.appendChild(mkE());
+    if(o.unknown){ ann.offsetWidth = 0; ann.offsetHeight = 0; }   // 숨었다 처음 뜨는 프레임 — 크기를 아직 모른다
+    const seat = { group: { getWorldPosition(){} }, isMe: true, namePlateEl: np, announceEl: ann };
+    m.setSeatNamePlate(seat, 1, '나', null, null);
+    return seat._invertLabels ? parseFloat(ann.style.top) : NaN;
+  };
+  const judge6 = (src) => {
+    const r = [];
+    const on = { left: 20, right: 80, top: 21, bottom: 300 };   // 공지 띠 자리(위변 20 · 가운데 x 50)와 겹치는 가로 묶음
+    r.push([annTop(src, {}) === 20, '칩 사각형이 없으면 이름표 아래변(15) + 5']);
+    r.push([annTop(src, { box: on }) === 305, '★ 겹치면 메뉴 아래변(300) + 5 로 내려간다']);
+    r.push([annTop(src, { box: { left: 200, right: 260, top: 21, bottom: 300 } }) === 20, '가로로 안 겹치면 그대로']);
+    r.push([annTop(src, { box: { left: 20, right: 80, top: 700, bottom: 726 } }) === 20, '★ 라벨 자리보다 아래에 떨어진 메뉴(따로 두기)는 피하지 않는다']);
+    r.push([annTop(src, { box: on, chipHidden: true }) === 20, '메뉴가 숨었으면 보지 않는다']);
+    r.push([annTop(src, { box: on, unknown: true }) === 305, '★ 처음 뜨는 프레임(공지 띠 크기를 모름)에도 겹친 메뉴를 피한다']);
+    return r;
+  };
+  judge6(MOD).forEach(([ok, msg]) => chk(ok, '  ' + msg));
+  for(const [name, from, to] of [
+    ['공지 띠가 메뉴를 안 봄', '_top = Math.max(_top, _chipBottomOver(p.x,', '_top = Math.max(_top, -Infinity, (p.x,'],
+    ['공지 띠가 라벨 자리 대신 투영점 · 폭 0 으로 봄', '_chipBottomOver(p.x, ((_as && _as.w) || 200) / 2, _top,', '_chipBottomOver(p.x, 0, p.y,'],
+    ['처음 프레임에 높이를 0 으로 봄', '_as ? _as.h : Infinity', '(_as && _as.h) || 0'],
+  ]){
+    const bad = MOD.replace(from, to);
+    let caught; try{ caught = bad !== MOD && judge6(bad).some(([ok]) => !ok); }catch(_){ caught = true; }
+    chk(caught, '  mutation test — ' + name + ' → 빨강');
+  }
   /* 공지 배너도 같은 함수 하나를 부른다(판단이 두 곳으로 갈라지지 않게) */
   chk((MOD.match(/_chipBottomOver\(/g) || []).length === 3 && !/myStatusChip'\)\.getBoundingClientRect|_chip\.getBoundingClientRect/.test(MOD), '  공지 · 말풍선이 _chipBottomOver 하나를 부른다(칩을 따로 재는 곳 없음)');
 }

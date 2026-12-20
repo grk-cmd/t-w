@@ -274,8 +274,9 @@ function updateSeatAnnounceEl(seat, headY){
          칩을 피하므로 서로 밀어내는 일이 없다(setSeatNamePlate 주석의 그 함정).
        ※ 칩은 프레임 맨 끝에 배치되므로 여기서 읽는 값은 한 프레임 전이다. 칩 자리는 배너와
          무관하게 정해지므로 값이 튀지 않는다. 세로 배치라 가로로 안 겹치면 그냥 넘어간다. */
+    // 숨었다 처음 뜨는 프레임은 크기를 모른다 — 높이를 무한으로 두어 «칩이 아래에 떨어짐» 판정을 건너뛰고 겹치면 비킨다.
     const _as = labelMeasure.size(el, el.className);
-    _top = Math.max(_top, _chipBottomOver(p.x, ((_as && _as.w) || 200) / 2, _top, (_as && _as.h) || 0) + LABEL_INV_GAP_PX);
+    _top = Math.max(_top, _chipBottomOver(p.x, ((_as && _as.w) || 200) / 2, _top, _as ? _as.h : Infinity) + LABEL_INV_GAP_PX);
   }
   el.style.left=p.x+'px'; el.style.top=_top+'px';
   el.classList.toggle('inverted', invert);   // CSS의 transform 방향 뒤집기
