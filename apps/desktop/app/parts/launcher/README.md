@@ -133,11 +133,20 @@ deps 의 함수는 화살표(`(...a)=>f(...a)`), app.js 가 다시 대입하는 
 - **검사**: `checks/sim-settings-panel.js` — 모듈 모양 · app.js 연결 · 여닫기 · 탭 기억 · ⓘ · 이름표 크기 경계 · mutation test.
 
 ## program-settings.js — ⚙️ 설정 창의 «프로그램» 칸
-- **책임**: 설정 창 안의 테마 · 실행 화면 화질 · 자동 실행 · 회사원 · 피규어 모드 · 영상 겹침 실험 · 라이선스 · 프로그램 정보 칸 동작. 창 · 탭은 settings-panel.js 하나다.
+- **책임**: 설정 창 안의 테마 · 실행 화면 화질 · 자동 실행 · 회사원 · 피규어 모드 · 영상 겹침 실험 · 호환 그리기 방식 · 라이선스 · 프로그램 정보 칸 동작. 창 · 탭은 settings-panel.js 하나다.
 - **deps**: `openSettings` · `closeSettings` · `onTabShown`(settings-panel.js) 외 목록은 `checks/sim-program-settings.js` 의 `GLUE`.
 - **내놓는 것**: `refreshTab(탭)` — 탭을 보일 때 그 탭의 칸을 다시 그린다(만들 때 `onTabShown` 에 건다) · `openProgramSettings(탭?)` · `closeProgramSettings()` — 옛 탭 이름(`license` → 정보 · `display` · `system` → 디스플레이)도 받는다. twNav `PROGRAM_SETTINGS` · `PROGRAM_SETTINGS_CLOSE` 를 여기서 건다.
 - **함정**: 영상 겹침 실험 칸은 통로가 있는 앱에서만 보인다 — 영상 · 화면공유가 검어지는 사람이 켜야 하는 해결책이라 지우지 않는다(도움말 5-1).
 - **검사**: `checks/sim-program-settings.js` — 모듈 모양 · 옛 탭 이름 · 탭 다시 그리기 · 버전 칸 · mutation test.
+
+### 🖥️ 호환 그리기 방식(디스플레이 탭 · 윈도우만)
+- **책임**: 화면 전체가 검게 나오고 캐릭터만 보이는 PC 가 켜는 토글. 켜면 다음 실행부터 크로미움 그리기 방식을 OpenGL(`--use-angle=gl`)로 연다. 앱은 검은 화면을 스스로 알아챌 수 없어 사람이 고른다.
+- **값의 주인**: main 의 `apps/desktop/gpu-compat.js` — 설정 파일 `tw-settings.json` 의 `gpuCompatGl`(true 일 때만 켬 · 없거나 깨지면 꺼짐). 그리기 방식은 GPU 프로세스가 뜨기 전에만 정할 수 있어 main 이 `loadSettings` 보다 먼저(app ready 전) 읽고 스위치를 붙인다. 바꾸면 저장만 하고 다음 실행부터 — 화면은 «앱을 다시 켜면 적용돼요» + [지금 다시 켜기](`companion.relaunchApp`).
+- **통로**: `companion.getGpuCompat()` · `setGpuCompat(on)` → `{ ok?, supported, on, active, restart, shortcut }`. 저장 실패면 `ok:false` 이고 값은 그대로 · 화면은 `E-SYS-11`.
+- **함정**
+  - 처음 값을 받기 전 · 못 받음 · 윈도우 아님이면 칸을 숨긴다(꺼짐으로 짐작해 보이지 않는다).
+  - 사람이 바로가기에 `--use-angle` 을 붙였으면 덮지 않는다 — 화면은 그 안내를 보이고 다시 켜기 단추는 없다. 켰는지는 진단 기록 `[GPU] 호환 그리기 방식:` 줄.
+- **검사**: `checks/sim-gpu-compat.js` — 저장값 읽기 · 윈도우만 · 바로가기 · main 읽는 자리 · 저장 · IPC 되돌림 · 화면 · mutation test.
 
 ## run-rect.js — 🖥️ 실행 창 자리 · 🧪 아래 띠 시험 스위치
 

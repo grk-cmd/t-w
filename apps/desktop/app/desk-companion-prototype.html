@@ -5823,6 +5823,14 @@
       <!-- 🎬 «적용 안 됨» 일 때만 보이는 안내 — 글은 program-settings.js LAB_VIDEO_BLOCKED_GUIDE -->
       <p id="progLabVideoWarn" style="display:none;margin:8px 0 0;padding:8px 10px;font-size:10.5px;line-height:1.6;
         color:var(--ink);background:var(--win-face);border:1px dashed var(--ink-soft);white-space:pre-line;"></p>
+      <!-- 🖥️ 호환 그리기 방식 — 화면 전체가 검고 캐릭터만 보이는 PC 용(윈도우 · 다음 실행부터). 처음 값을 받기 전에는 숨긴다(program-settings.js · main gpu-compat.js) -->
+      <div class="fs-toggle-row" id="progGpuCompatRow" style="display:none;margin-top:12px;border-top:1px solid var(--win-lo-2);padding-top:12px;">
+        <span>호환 그리기 방식</span>
+        <button class="fs-toggle-btn" id="progGpuCompatToggle" type="button"></button>
+      </div>
+      <p class="fs-note" id="progGpuCompatHint" style="display:none;">화면 전체가 검게 나오고 캐릭터만 보일 때만 켜세요. 바꾸면 앱을 다시 켜야 적용돼요.</p>
+      <p class="fs-note" id="progGpuCompatNote" style="display:none;"></p>
+      <button class="fs-toggle-btn" id="progGpuCompatRestart" type="button" style="display:none;margin-top:6px;">지금 다시 켜기</button>
     </div>
     <div class="fs-subpage" id="fsSubShow" style="display:none;">
       <div class="fs-toggle-row">

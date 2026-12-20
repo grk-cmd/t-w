@@ -45,6 +45,7 @@
       "devtools-gate.js",
       "google-oauth.js",
       "http-cache-reset.js",
+      "gpu-compat.js",
       "quit-hold.js",
       "update-diag.js",
       "update-recheck.js",

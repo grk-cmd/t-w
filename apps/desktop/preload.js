@@ -323,6 +323,15 @@ contextBridge.exposeInMainWorld('companion', {
     return ipcRenderer.invoke('companion:setLabVideo', !!on);
   },
 
+  // 🖥️ 호환 그리기 방식(OpenGL) — Promise<{supported, on, active, restart, shortcut}> · 바꾸면 다음 실행부터(gpu-compat.js)
+  getGpuCompat() {
+    return ipcRenderer.invoke('companion:getGpuCompat');
+  },
+  // Promise<{ok, supported, on, active, restart, shortcut}> — 못 저장하면 ok:false 이고 값은 그대로
+  setGpuCompat(on) {
+    return ipcRenderer.invoke('companion:setGpuCompat', !!on);
+  },
+
   // 🩺 진단 기록(tw-mouse-diag.log)이 있는 폴더를 파일 탐색기로 연다: Promise<{ok}>
   //   제보를 받을 때 "이 폴더의 파일을 보내주세요" 대신 버튼 하나로 끝내려는 것.
   openDiagFolder() {

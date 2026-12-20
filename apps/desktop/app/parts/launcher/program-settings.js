@@ -235,6 +235,45 @@ if(document.getElementById('progLabVideoToggle')){
   };
 }
 
+/* --- 🖥️ 호환 그리기 방식(디스플레이 탭) — 값은 main(gpu-compat.js)이 가진다 · 바꾸면 다음 실행부터 ---
+   ⚠️ 처음 값을 받기 전 · 받지 못했으면 칸을 숨긴다(꺼짐으로 짐작해 보이지 않는다). 윈도우가 아니면(supported=false) 숨긴다. */
+let _gpuCompat = null;   // main 이 준 마지막 상태 — {supported, on, active, restart, shortcut}
+function _gpuCompatShow(st){
+  const row = document.getElementById('progGpuCompatRow');
+  const btn = document.getElementById('progGpuCompatToggle');
+  const hint = document.getElementById('progGpuCompatHint');
+  const note = document.getElementById('progGpuCompatNote');
+  const again = document.getElementById('progGpuCompatRestart');
+  if(!row || !btn) return;
+  const show = !!(st && st.supported);
+  row.style.display = show ? '' : 'none';
+  if(hint) hint.style.display = show ? '' : 'none';
+  if(!show){ if(note) note.style.display = 'none'; if(again) again.style.display = 'none'; return; }
+  btn.textContent = st.on ? '켜짐' : '꺼짐';
+  btn.classList.toggle('on', st.on);
+  const noteText = st.shortcut
+    ? '지금은 바로가기에 붙인 글자(--use-angle=' + st.shortcut + ')로 켜져 있어요. 이 설정을 켜 두면 다음부터는 글자를 지워도 돼요.'
+    : (st.restart ? '앱을 다시 켜면 적용돼요.' : '');
+  if(note){ note.textContent = noteText; note.style.display = noteText ? '' : 'none'; }
+  if(again) again.style.display = (!st.shortcut && st.restart) ? '' : 'none';
+}
+function refreshGpuCompatUI(){
+  companion.getGpuCompat().then(st=>{ _gpuCompat = st; _gpuCompatShow(st); }).catch(()=>{ _gpuCompat = null; _gpuCompatShow(null); });
+}
+if(document.getElementById('progGpuCompatToggle')){
+  document.getElementById('progGpuCompatToggle').onclick = async ()=>{
+    if(!_gpuCompat) return;   // 처음 값을 아직 못 받음 — 칸이 숨어 있다
+    try{
+      const r = await companion.setGpuCompat(!_gpuCompat.on);
+      if(!r || !r.ok){ TwErrorCodes.notify('E-SYS-11', new Error('설정 파일에 쓰지 못함')); }
+      if(r){ _gpuCompat = r; _gpuCompatShow(r); }
+    }catch(e){ TwErrorCodes.notify('E-SYS-11', e); }
+  };
+}
+if(document.getElementById('progGpuCompatRestart')){
+  document.getElementById('progGpuCompatRestart').onclick = ()=>{ companion.relaunchApp(); };
+}
+
 /* ℹ️ 프로그램 버전 표시 — 정보 탭 · 첫 화면(초대 게이트) 맨 아래. data-app-version 칸을 모두 같은 글로 채운다.
    companion.getAppVersion()은 main의 app.getVersion() = package.json의 version이라
    빌드된 exe와 항상 일치한다(하드코딩하면 릴리스 때마다 어긋난다).
@@ -252,7 +291,7 @@ function refreshAppVersionUI(){
 
 /* 탭을 보일 때 그 탭에 있는 이 모듈 칸을 다시 그린다 — 만들 때 onTabShown 으로 건다 */
 function refreshTab(key){
-  if(key==='display'){ refreshThemeUI(); refreshRenderQualityUI(); refreshAutoLaunchUI(); refreshOfficeModeUI(); refreshLabVideoUI(); }   // 🎬 실제 적용 상태(적용 안 됨)까지 보인다
+  if(key==='display'){ refreshThemeUI(); refreshRenderQualityUI(); refreshAutoLaunchUI(); refreshOfficeModeUI(); refreshLabVideoUI(); refreshGpuCompatUI(); }   // 🎬 실제 적용 상태(적용 안 됨)까지 보인다
   if(key==='char') refreshFigureModeUI();
   if(key==='info'){ openLicenseUI({ ifNeeded: true }); refreshAppVersionUI(); }   // 탭을 보일 때 = 내 라이선스 받기(이미 받았으면 건너뜀) + 그리기
 }
