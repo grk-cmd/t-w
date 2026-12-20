@@ -226,13 +226,15 @@ function ensureSeatAnnounceEl(seat){
    ★ 말풍선 높이 계산(ANNOUNCE_EXTRA)도 반드시 같은 판정을 써야 한다 —
      여기만 숨기면 남의 말풍선이 없는 배너 자리만큼 붕 뜬 채로 남는다. */
 function _seatShowsAnnounce(seat){ return !!(_activeAnnounceText && seat && seat.isMe); }
-/* 🎛️ 발밑으로 뒤집힌 라벨(공지 · 말풍선)이 피할 내 메뉴 버튼 아래변 — 가로로 [x - halfW, x + halfW] 와 겹칠 때만, 아니면 -Infinity.
+/* 🎛️ 발밑으로 뒤집힌 라벨(공지 · 말풍선)이 피할 내 메뉴 버튼 아래변 — 라벨이 놓일 자리 [x ± halfW] × [top, top + h] 와 칩이 겹칠 때만, 아니면 -Infinity.
+   칩이 라벨보다 아래에 떨어져 있으면(따로 두기로 화면 아래쪽에 둠) 비키지 않는다 — 비키면 그 아래까지 뛰어 내려간다.
    칩 사각형은 상태칩이 놓으며 남긴 값(status-chip.js chip._box)이라 한 프레임 전이고 다시 재지 않는다(강제 레이아웃 없음).
    ⚠️ 방향은 한쪽뿐 — 칩은 라벨을 보지 않는다. 같은 판단을 다른 라벨에 따로 쓰지 말고 이것을 부른다. */
-function _chipBottomOver(x, halfW){
+function _chipBottomOver(x, halfW, top, h){
   const chip = document.getElementById('myStatusChip');
   const b = chip && chip.style.display !== 'none' ? chip._box : null;
   if(!b || !(b.right > x - halfW && b.left < x + halfW)) return -Infinity;
+  if(b.top >= top + h) return -Infinity;
   return b.bottom;
 }
 function updateSeatAnnounceEl(seat, headY){
@@ -273,7 +275,7 @@ function updateSeatAnnounceEl(seat, headY){
        ※ 칩은 프레임 맨 끝에 배치되므로 여기서 읽는 값은 한 프레임 전이다. 칩 자리는 배너와
          무관하게 정해지므로 값이 튀지 않는다. 세로 배치라 가로로 안 겹치면 그냥 넘어간다. */
     const _as = labelMeasure.size(el, el.className);
-    _top = Math.max(_top, _chipBottomOver(p.x, ((_as && _as.w) || 200) / 2) + LABEL_INV_GAP_PX);
+    _top = Math.max(_top, _chipBottomOver(p.x, ((_as && _as.w) || 200) / 2, _top, (_as && _as.h) || 0) + LABEL_INV_GAP_PX);
   }
   el.style.left=p.x+'px'; el.style.top=_top+'px';
   el.classList.toggle('inverted', invert);   // CSS의 transform 방향 뒤집기
@@ -560,10 +562,11 @@ function setSeatHeadBubble(seat, text, think){
       return e._bottom;
     };
     const _labelBottom = Math.max(_bottomOf(seat.namePlateEl), _bottomOf(seat.announceEl),
-                                  _bottomOf(seat.expBarEl),
-                                  _chipBottomOver(p.x + BUBBLE_X_NUDGE_PX, el._bxfHalfW || 0));   // 내 메뉴 버튼과 가로로 겹치면 그 밑(공지와 같은 판단)
+                                  _bottomOf(seat.expBarEl));
     _bubTop = Math.max(p.y + BUBBLE_INV_GAP_FEET_PX,
                        isFinite(_labelBottom) ? (_labelBottom + BUBBLE_INV_GAP_LABEL_PX) : -Infinity);
+    /* 내 말풍선만 — 그 자리에서 내 메뉴 버튼과 겹치면 메뉴 밑으로(공지와 같은 판단 · 크기는 지난 프레임에 잰 값) */
+    if(seat.isMe) _bubTop = Math.max(_bubTop, _chipBottomOver(p.x + BUBBLE_X_NUDGE_PX, el._bxfHalfW || 0, _bubTop, el._bxfH || 0) + BUBBLE_INV_GAP_LABEL_PX);
   }
   /* ↔️ 좌우 위치 — 0 이면 좌석 원점(캐릭터 한가운데)에 정확히 맞는다.
      [경위] 한때 +2px 이 박혀 있었다. 그만큼 오른쪽으로 치우쳐 있었고, 머리 위에 있을 때는

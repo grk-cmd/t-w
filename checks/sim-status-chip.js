@@ -213,7 +213,7 @@ function judgeSide(src){
   t(!u[0].right && u[0].top === 800 - 26 - L.EDGE, 'under · 넘쳐도 아래 · 화면 끝에서 EDGE 만큼 띄운다 — ' + u[0].top);
   t(rr[0].right, 'right · 위에서도 오른쪽');
   /* 🗨️ 놓은 칩 사각형을 남긴다(발밑 공지 · 말풍선이 겹치면 그 밑으로 — overhead.js _chipBottomOver) */
-  const bx = (o) => o.box && o.box.left === o.left && o.box.right === o.left + (o.right ? 28 : 60) && o.box.bottom === o.top + (o.right ? 50 : 26);
+  const bx = (o) => o.box && o.box.left === o.left && o.box.top === o.top && o.box.right === o.left + (o.right ? 28 : 60) && o.box.bottom === o.top + (o.right ? 50 : 26);
   t(bx(u[0]) && bx(rr[0]) && bx(f[1]), '놓은 칩 사각형(가로 · 세로 모두)을 남긴다 — ' + JSON.stringify(u[0].box));
   /* 세로메뉴 왼쪽 — 몸 왼쪽 · 화면 왼쪽 끝이면 몸 오른쪽으로 넘긴다 */
   const lf = sideFrames(src, 'left', [[100], [100, -0.98]]);
@@ -248,8 +248,9 @@ judgeSide(MOD).forEach(([ok, msg]) => chk(ok, msg));
     ['세로를 발밑에', MOD.replace('centerY: cy,', 'centerY: cyFeet,')],
     ['화면 폭을 안 봄', MOD.replace('viewW: innerWidth,', 'viewW: 99999,')],
     ['모양이 바뀐 프레임에 다시 안 잼', MOD.replace('chipW = r1.width || chipW; chipH = r1.height || chipH;', '')],
-    ['칩 사각형을 안 남김', MOD.replace('chip._box = { left: px, right: px + chipW, bottom: py + chipH };', '')],
+    ['칩 사각형을 안 남김', MOD.replace('chip._box = { left: px, right: px + chipW, top: py, bottom: py + chipH };', '')],
     ['칩 사각형 아래변이 묶음 위', MOD.replace('bottom: py + chipH };', 'bottom: py };')],
+    ['칩 사각형 위변 없음', MOD.replace('top: py, bottom', 'bottom')],
     ['아래 자리 끝 여백 0', MOD.replace('const E = chipSide.EDGE;', 'const E = 0;')],
   ];
   for(const [name, m] of sideMuts){

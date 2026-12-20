@@ -191,28 +191,35 @@ say('── 4. 💭 머리 위 상태 말풍선 — 설정으로 끄기 · 눌�
     const chip = mkE(); chip.style.display = o.chipHidden ? 'none' : 'flex'; chip._box = o.box || null;
     const { m } = stage(src, {}, { myStatusChip: chip });
     const np = mkE(); np.style.display = 'block'; np._bottom = 120;
-    const seat = { group: { getWorldPosition(){} }, isMe: true, _invertLabels: true, namePlateEl: np };
+    const seat = { group: { getWorldPosition(){} }, isMe: o.me !== false, _invertLabels: true, namePlateEl: np };
     m.setSeatHeadBubble(seat, '📱 A', true);
     return parseFloat(seat.bubbleEl.style.top);
   };
   const judge5 = (src) => {
     const r = [];
-    const on = { left: 20, right: 80, bottom: 300 };   // 말풍선 가운데 x 50(가짜 투영 · 캔버스 100 의 가운데)과 가로로 겹침
+    const on = { left: 20, right: 80, top: 124, bottom: 300 };   // 이름표(아래변 120) 바로 아래 가로 묶음   // 말풍선 가운데 x 50(가짜 투영 · 캔버스 100 의 가운데)과 가로로 겹침
     r.push([invTop(src, {}) === 126, '칩 사각형이 없으면 이름표 아래변(120) + 6']);
     const mine = invTop(src, { box: on });
     r.push([mine === 306, '★ 가로로 겹치면 메뉴 아래변(300) + 6 — 메뉴 밑으로 비킨다 — ' + mine]);
-    r.push([invTop(src, { box: { left: 200, right: 260, bottom: 300 } }) === 126, '가로로 안 겹치면(세로메뉴 · 따로 둔 자리 · 남의 좌석) 그대로']);
-    r.push([invTop(src, { box: { left: 49, right: 80, bottom: 300 } }) === 306 && invTop(src, { box: { left: 51, right: 80, bottom: 300 } }) === 126, '경계 — 처음 프레임(반폭 아직 0)은 말풍선 가운데가 칩 안이어야 겹침']);
+    r.push([invTop(src, { box: { left: 200, right: 260, top: 124, bottom: 300 } }) === 126, '가로로 안 겹치면(세로메뉴 · 옆에 둔 메뉴) 그대로']);
+    r.push([invTop(src, { box: { left: 20, right: 80, top: 700, bottom: 726 } }) === 126, '★ 가로로는 겹쳐도 라벨 자리보다 아래에 떨어져 있으면(따로 두기로 화면 아래쪽) 그대로 — 뛰어 내려가지 않는다']);
+    r.push([invTop(src, { box: { left: 20, right: 80, top: 125, bottom: 300 } }) === 306 && invTop(src, { box: { left: 20, right: 80, top: 126, bottom: 300 } }) === 126, '경계 — 칩 위변이 라벨 자리 아래변(126 · 높이 아직 0)보다 위면 겹침, 같거나 아래면 그대로']);
+    r.push([invTop(src, { box: { left: 49, right: 80, top: 124, bottom: 300 } }) === 306 && invTop(src, { box: { left: 51, right: 80, top: 124, bottom: 300 } }) === 126, '경계 — 처음 프레임(반폭 아직 0)은 말풍선 가운데가 칩 안이어야 겹침']);
+    r.push([invTop(src, { box: on, me: false }) === 126, '남의 말풍선은 내 메뉴를 보지 않는다']);
     r.push([invTop(src, { box: on, chipHidden: true }) === 126, '메뉴가 숨었으면(런처 · 이동 모드) 보지 않는다']);
     return r;
   };
   judge5(MOD).forEach(([ok, msg]) => chk(ok, '  ' + msg));
-  const b5 = MOD.replace("_chipBottomOver(p.x + BUBBLE_X_NUDGE_PX, el._bxfHalfW || 0));", '-Infinity);');
+  const b5 = MOD.replace("if(seat.isMe) _bubTop = Math.max(_bubTop, _chipBottomOver(", "if(false) _bubTop = Math.max(_bubTop, _chipBottomOver(");
   chk(b5 !== MOD && judge5(b5).some(([ok]) => !ok), '  mutation test — 말풍선이 메뉴를 안 보면 가려 빨강');
   const b6 = MOD.replace('if(!b || !(b.right > x - halfW && b.left < x + halfW)) return -Infinity;', 'if(!b) return -Infinity;');
   chk(b6 !== MOD && judge5(b6).some(([ok]) => !ok), '  mutation test — 가로 겹침을 안 보면 빨강');
   const b7 = MOD.replace("const b = chip && chip.style.display !== 'none' ? chip._box : null;", 'const b = chip ? chip._box : null;');
   chk(b7 !== MOD && judge5(b7).some(([ok]) => !ok), '  mutation test — 숨은 메뉴도 피하면 빨강');
+  const b8 = MOD.replace('  if(b.top >= top + h) return -Infinity;\n', '');
+  chk(b8 !== MOD && judge5(b8).some(([ok]) => !ok), '  mutation test — 아래에 떨어진 메뉴까지 피하면 빨강');
+  const b9 = MOD.replace('if(seat.isMe) _bubTop = Math.max(_bubTop, _chipBottomOver(', '_bubTop = Math.max(_bubTop, _chipBottomOver(');
+  chk(b9 !== MOD && judge5(b9).some(([ok]) => !ok), '  mutation test — 남의 말풍선까지 내 메뉴를 피하면 빨강');
   /* 공지 배너도 같은 함수 하나를 부른다(판단이 두 곳으로 갈라지지 않게) */
   chk((MOD.match(/_chipBottomOver\(/g) || []).length === 3 && !/myStatusChip'\)\.getBoundingClientRect|_chip\.getBoundingClientRect/.test(MOD), '  공지 · 말풍선이 _chipBottomOver 하나를 부른다(칩을 따로 재는 곳 없음)');
 }
