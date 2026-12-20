@@ -185,31 +185,36 @@ say('── 4. 💭 머리 위 상태 말풍선 — 설정으로 끄기 · 눌�
   chk(b2 !== MOD && scenario(b2).memAfterChatDismiss !== '📱 A', '  mutation test — 채팅 말풍선을 지울 때도 기억하면 상태 기억이 바뀌어 빨강');
   const b3 = MOD.replace("  if(text !== seat._statusDismissedFor){ seat._statusDismissedFor = undefined; return text; }\n  return null;", "  seat._statusDismissedFor = undefined; return text;");
   chk(b3 !== MOD && scenario(b3).back !== '', '  mutation test — 지운 기억을 안 지키면 채팅 뒤 다시 떠 빨강');
-  /* ── 5. 🗨️ 발밑 말풍선(캐릭터가 화면 위쪽 — 라벨 뒤집힘)이 내 메뉴 버튼(이름표 아래 가로 묶음) 밑으로 비킨다 */
+  /* ── 5. 🗨️ 발밑으로 뒤집힌 말풍선이 내 메뉴 버튼과 가로로 겹치면 그 밑으로(공지 배너와 같은 판단 _chipBottomOver) */
   say('── 5. 🗨️ 발밑 말풍선이 내 메뉴 버튼에 가리지 않는다');
   const invTop = (src, o) => {
-    const chip = mkE(); chip.style.display = o.chipHidden ? 'none' : 'flex'; chip._bottom = o.chipBottom;
+    const chip = mkE(); chip.style.display = o.chipHidden ? 'none' : 'flex'; chip._box = o.box || null;
     const { m } = stage(src, {}, { myStatusChip: chip });
     const np = mkE(); np.style.display = 'block'; np._bottom = 120;
-    const seat = { group: { getWorldPosition(){} }, isMe: !!o.me, _invertLabels: true, namePlateEl: np };
+    const seat = { group: { getWorldPosition(){} }, isMe: true, _invertLabels: true, namePlateEl: np };
     m.setSeatHeadBubble(seat, '📱 A', true);
     return parseFloat(seat.bubbleEl.style.top);
   };
   const judge5 = (src) => {
     const r = [];
-    const base = invTop(src, { me: true, chipBottom: null });
-    r.push([base === 126, '이름표 아래변(120) + 6 — 메뉴가 이름표 아래에 없으면(세로 · 따로 두기) 이름표 밑 — ' + base]);
-    const mine = invTop(src, { me: true, chipBottom: 300 });
-    r.push([mine === 306, '★ 내 좌석 · 메뉴 아래변(300) + 6 — 메뉴 밑으로 비킨다 — ' + mine]);
-    r.push([invTop(src, { me: false, chipBottom: 300 }) === 126, '남의 좌석은 내 메뉴를 보지 않는다']);
-    r.push([invTop(src, { me: true, chipBottom: 300, chipHidden: true }) === 126, '메뉴가 숨었으면(런처 · 이동 모드) 보지 않는다']);
+    const on = { left: 20, right: 80, bottom: 300 };   // 말풍선 가운데 x 50(가짜 투영 · 캔버스 100 의 가운데)과 가로로 겹침
+    r.push([invTop(src, {}) === 126, '칩 사각형이 없으면 이름표 아래변(120) + 6']);
+    const mine = invTop(src, { box: on });
+    r.push([mine === 306, '★ 가로로 겹치면 메뉴 아래변(300) + 6 — 메뉴 밑으로 비킨다 — ' + mine]);
+    r.push([invTop(src, { box: { left: 200, right: 260, bottom: 300 } }) === 126, '가로로 안 겹치면(세로메뉴 · 따로 둔 자리 · 남의 좌석) 그대로']);
+    r.push([invTop(src, { box: { left: 49, right: 80, bottom: 300 } }) === 306 && invTop(src, { box: { left: 51, right: 80, bottom: 300 } }) === 126, '경계 — 처음 프레임(반폭 아직 0)은 말풍선 가운데가 칩 안이어야 겹침']);
+    r.push([invTop(src, { box: on, chipHidden: true }) === 126, '메뉴가 숨었으면(런처 · 이동 모드) 보지 않는다']);
     return r;
   };
   judge5(MOD).forEach(([ok, msg]) => chk(ok, '  ' + msg));
-  const b5 = MOD.replace("seat.isMe ? _bottomOf(document.getElementById('myStatusChip')) : -Infinity", '-Infinity');
-  chk(b5 !== MOD && judge5(b5).some(([ok]) => !ok), '  mutation test — 메뉴를 안 보면 말풍선이 메뉴에 가려 빨강');
-  const b6 = MOD.replace("seat.isMe ? _bottomOf(document.getElementById('myStatusChip')) : -Infinity", "_bottomOf(document.getElementById('myStatusChip'))");
-  chk(b6 !== MOD && judge5(b6).some(([ok]) => !ok), '  mutation test — 남의 말풍선까지 내 메뉴를 피하면 빨강');
+  const b5 = MOD.replace("_chipBottomOver(p.x + BUBBLE_X_NUDGE_PX, el._bxfHalfW || 0));", '-Infinity);');
+  chk(b5 !== MOD && judge5(b5).some(([ok]) => !ok), '  mutation test — 말풍선이 메뉴를 안 보면 가려 빨강');
+  const b6 = MOD.replace('if(!b || !(b.right > x - halfW && b.left < x + halfW)) return -Infinity;', 'if(!b) return -Infinity;');
+  chk(b6 !== MOD && judge5(b6).some(([ok]) => !ok), '  mutation test — 가로 겹침을 안 보면 빨강');
+  const b7 = MOD.replace("const b = chip && chip.style.display !== 'none' ? chip._box : null;", 'const b = chip ? chip._box : null;');
+  chk(b7 !== MOD && judge5(b7).some(([ok]) => !ok), '  mutation test — 숨은 메뉴도 피하면 빨강');
+  /* 공지 배너도 같은 함수 하나를 부른다(판단이 두 곳으로 갈라지지 않게) */
+  chk((MOD.match(/_chipBottomOver\(/g) || []).length === 3 && !/myStatusChip'\)\.getBoundingClientRect|_chip\.getBoundingClientRect/.test(MOD), '  공지 · 말풍선이 _chipBottomOver 하나를 부른다(칩을 따로 재는 곳 없음)');
 }
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);
