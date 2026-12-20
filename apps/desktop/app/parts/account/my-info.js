@@ -47,6 +47,7 @@ const myFocusShow = deps.myFocusShow;
 const openCodeModal = deps.openCodeModal;
 const plMod = deps.plMod;
 const refreshAccountTab = deps.refreshAccountTab;
+const onAcctTab = deps.onAcctTab;   // 계정 탭을 열 때 — 웹 로그인 기기 목록 받기(web-login.js loadSessions)
 const renderLauncher = deps.renderLauncher;
 const saveCurSlot = deps.saveCurSlot;
 const setStarColor = deps.setStarColor;
@@ -100,7 +101,7 @@ function _miSetTab(tab){
     b.style.fontWeight = on ? 'bold' : 'normal';
     b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
-  if(_miTab === 'acct'){ try{ refreshAccountTab(); }catch(_){} }
+  if(_miTab === 'acct'){ try{ refreshAccountTab(); }catch(_){} onAcctTab(); }
   else if(_miTab === 'trash') _miRenderTrash();
   else _miRenderBox();
 }
