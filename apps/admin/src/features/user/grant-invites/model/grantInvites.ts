@@ -54,22 +54,12 @@ export function revokeAllTarget(sinceInput: string): RevokeTarget | null {
 }
 
 /**
- * «이 시각 이전 가입자에게만 지급» 을 서버가 받는가 — 서버(`POST …/invite-quotas/grants` 의 `joinedBefore`)가 나가면 true 로 바꾼다.
- * 그 전에 보내면 서버가 모르는 칸을 버리고 전원에게 지급할 수 있어, 화면이 시각 칸을 숨기고 시각을 넣은 지급을 만들지 않는다.
- */
-export const GRANT_BEFORE_READY = false;
-
-/**
  * «전체 지급» 대상 — 시각 칸(서울 시각 `datetime-local` 값)이 비면 전체, 맞는 값이면 그 전 가입자만.
- * 틀린 값이거나 서버가 아직 못 받으면(`ready` 가 false) null — 화면이 지급을 막아 아무것도 보내지 않는다.
+ * 틀린 값이면 null — 화면이 지급을 막아 아무것도 보내지 않는다(전원 지급으로 새지 않게).
  */
-export function grantAllTarget(
-  beforeInput: string,
-  ready: boolean = GRANT_BEFORE_READY,
-): InviteTarget | null {
+export function grantAllTarget(beforeInput: string): InviteTarget | null {
   const local = beforeInput.trim();
   if (!local) return { kind: 'all' };
-  if (!ready) return null;
   const joinedBefore = kstLocalToInstant(local);
   return joinedBefore === null ? null : { kind: 'all', joinedBefore };
 }
