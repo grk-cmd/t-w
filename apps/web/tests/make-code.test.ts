@@ -6,10 +6,12 @@ import { CREATOR_XF, makeCloneCode, passwordOk } from '@/features/clone-code';
 // 1×1 투명 PNG — 그림 자리를 채우는 가짜(앱은 이 주소를 그대로 캔버스에 그린다)
 const PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+// 깜빡임은 얼굴과 다른 PNG 주소(코어가 그림 칸을 PNG data URL 만 받는다 — validatePayload)
+const PNG_B = 'data:image/png;base64,QkxJTks=';
 const src = (u: string) => ({ toDataURL: () => u });
 
 describe('makeCloneCode — 앱 «코드 입력하기» 가 읽는 모양', () => {
-  const ch = { skin: 3, face: src(PNG), blink: src(PNG + '#b'), top: '#ff9bb3', bot: '#5c6b8a' };
+  const ch = { skin: 3, face: src(PNG), blink: src(PNG_B), top: '#ff9bb3', bot: '#5c6b8a' };
 
   it('코어(앱과 같은 함수)로 되살리면 그대로 — 파츠 · 책상 칸은 없다', async () => {
     const code = await makeCloneCode(ch, 'tw1234');
@@ -21,7 +23,7 @@ describe('makeCloneCode — 앱 «코드 입력하기» 가 읽는 모양', () =
       top: '#ff9bb3',
       bot: '#5c6b8a',
       face: PNG,
-      blink: PNG + '#b',
+      blink: PNG_B,
     });
     for (const k of ['equippedParts', 'deskGlb', 'deskCatalogId', 'deskItems', 'isCommission', 'animal'])
       expect(d[k]).toBeUndefined();

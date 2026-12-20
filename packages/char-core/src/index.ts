@@ -23,8 +23,9 @@ export {
   isPublicCode,
   encodePublicCode,
   readPublicPayload,
+  validatePayload,
 } from './clone-code';
-export type { CloneDefIn, CloneDefOut, DataUrlSource, EncodeOptions } from './clone-code';
+export type { CloneDefIn, CloneDefOut, DataUrlSource, EncodeOptions, DecodeOptions } from './clone-code';
 export * as uvFill from './uv-fill';
 export { createBody, BASE_HEIGHT } from './body';
 export { createFace, CANVAS_SZ, FACE_SYM_SUM, SKIN_COLORS } from './face';
