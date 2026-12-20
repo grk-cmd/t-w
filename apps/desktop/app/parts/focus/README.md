@@ -15,11 +15,19 @@
 
 ## focus-api.js — ⏱ 포커스 · 👑 달성표 · 📱 폰 연결 서버 경로 provider
 
-**책임** — 서버 `/v2/me/focus*`(진척 · 집중 시간 올리기 · 별 색 · 달성표 한 주 · 오늘 달성 · 보상 칸 · 폰 키)를 요청 하나씩 보내고 답을 화면 모양으로 맞추는 한 곳(날 경계 `dayEndsAt` 은 ms). 줄 세우기 · 미전송분 · 상태 주인은 부르는 쪽(D5 다음 단계) 몫이다.
+**책임** — 서버 `/v2/me/focus*`(진척 · 집중 시간 올리기 · 별 색 · 달성표 한 주 · 오늘 달성 · 보상 칸 · 폰 키 · 하루 시작 시각)를 요청 하나씩 보내고 답을 화면 모양으로 맞추는 한 곳(날 경계 `dayEndsAt` 은 ms · `today.endHour` 는 끝나는 시각 0~23, 안 오면 null). 줄 세우기 · 미전송분 · 상태 주인은 부르는 쪽(D5 다음 단계) 몫이다.
 **deps** — `authed`(`TwApi.authed`) · `warn`.
-**내놓는 것** — `createFocusApi(deps)` → `fetchProgress` · `accrue` · `setStarColor` · `fetchChallenge` · `saveChallenge` · `markToday` · `claimReward` · `issueMobileKey` · `unlinkMobile` · `reset`. 순수: `progressOf` · `challengeOf` · `editBody` · `failOf`(`PREMIUM_REQUIRED` 등 갈래) · `PATHS` · `LIMITS`. 읽기는 못 읽으면 던지고, 쓰기는 `{ status: 'ok'|'stale'|'failed', err? }`.
+**내놓는 것** — `createFocusApi(deps)` → `fetchProgress` · `accrue` · `setStarColor` · `fetchChallenge` · `saveChallenge` · `markToday` · `claimReward` · `issueMobileKey` · `unlinkMobile` · `fetchDayStart` · `saveDayStart` · `reset`. 순수: `progressOf` · `challengeOf` · `dayStartOf` · `editBody` · `failOf`(`PREMIUM_REQUIRED` 등 갈래) · `PATHS` · `LIMITS`. 읽기는 못 읽으면 던지고, 쓰기는 `{ status: 'ok'|'stale'|'failed', err? }`.
 **함정** — 쓰기는 읽은 토큰의 주인(`expectOwner`)과 묶는다(읽은 적 없으면 요청 0). 레벨 · 보상 양은 서버가 센다 — 앱이 센 값을 보내지 않는다.
 검사: `checks/sim-focus-api.js`.
+
+## day-start.js — 🌅 하루 시작 시각(설정 › 포커싱)
+
+**책임** — 내 하루 시작 시각을 서버에서 읽어(`GET /v2/me/focus/day-start`) 설정 › 포커싱 탭 줄(📱 칸 위)에 [−] 시각 [+] · [바꾸기] 로 고르게 하고, 바꾸기 전에 한 번 묻고 보낸다(`PUT`). 범위(`minHour` · `maxHour`) · 쿨다운 날 수 · 다음에 바꿀 수 있는 때 · 적용 전 시각은 모두 서버 값이다. 하루 경계는 앱이 셈하지 않는다 — 바꾼 시각은 서버가 다음 날부터 «오늘»(`dayEndsAt` · `endHour`)에 반영한다.
+**deps** — `api`(`createFocusApi`) · `me` · `enabled`(서버 기능 표 `dayStart`) · `el` · `now` · `toast` · `notifyError`.
+**내놓는 것** — `createDayStart(deps)` → `tabShown(탭)`(app.js 가 `settingsMod.onTabShown` 구독으로 건다 — deps 로 받으면 설정 창 모듈과 순환) · `render` · `state`(검사용). 순수: `hourText(h)`(0 → «0시» · 오전 · 낮 12시 · 오후) · `endText(today, on)`(포커스 기록창 · 👑 달성표 문구 — 꺼짐이면 «오전 6시», 켜짐이면 `today.endHour`, 모르면 null → 시각 없는 문구) · `viewOf(st, now)`.
+**함정** — 늦은 답은 버린다(`gen` · 계정이 바뀌었으면 앞 계정 답도). 보내는 중엔 탭을 다시 열어도 읽지 않는다. 쿨다운 거절(`FOCUS_DAY_START_COOLDOWN`)은 서버 문구를 번호 없이, 그 밖의 실패는 `E-FOCUS-13` — 둘 다 서버 값을 다시 읽는다. 못 읽으면 `E-FOCUS-12` · [다시 시도](6시로 그리지 않는다).
+검사: `checks/sim-day-start.js`.
 
 ## focus-progress.js — ⏱ 포커스 진척(서버 값 · 못 올린 초)
 
@@ -71,7 +79,7 @@
 ## focus-total.js — ⏱ 오늘 · 이번 실행 시간 · 서버 «오늘»
 
 **책임** — 오늘 시간(계정 칸 `tw.focusTodaySec` · `tw.focusTodayDate`) · 이번 실행 시간 · 진척 답이 준 서버 «오늘»(`serverDay()` — `{ day, isoWeek, dayEndsAt }`). 누적은 서버 값이라 여기 없다.
-**하루 경계** — 앱이 날짜를 셈하지 않는다. 날 글자는 서버 `today.day`, 오늘 시간이 0 으로 돌아가는 때는 서버 `dayEndsAt`(한국 06:00 — PC 시간대와 무관). 지나면 요청 없이 0 · 날 글자 비움 · `onDayEnd` 구독자에게 한 번 알림(app.js 가 `focus-progress.js` 의 새 날 받기에 잇는다 — 서로 deps 로 부르면 순환). 서버 답이 오면 날이 같을 때만 이어 쌓는다(0 채움 없는 옛 글자 `2026-11-4` 도 같은 날).
+**하루 경계** — 앱이 날짜를 셈하지 않는다. 날 글자는 서버 `today.day`, 오늘 시간이 0 으로 돌아가는 때는 서버 `dayEndsAt`(그 사람의 하루 시작 시각 · 처음 값 한국 06:00 — PC 시간대와 무관 · `day-start.js`). 지나면 요청 없이 0 · 날 글자 비움 · `onDayEnd` 구독자에게 한 번 알림(app.js 가 `focus-progress.js` 의 새 날 받기에 잇는다 — 서로 deps 로 부르면 순환). 서버 답이 오면 날이 같을 때만 이어 쌓는다(0 채움 없는 옛 글자 `2026-11-4` 도 같은 날).
 **함정** — 앱 날짜 셈(`_dayShifted` · `_focusDayStr` · `DAY_START_HOUR`)은 없다 — 오늘 시간 · 달성표 모두 서버 날(`serverDay()`)을 읽는다.
 검사: `checks/sim-focus-total.js`(모양) · `checks/sim-focus-day.js`(경계 동작).
 

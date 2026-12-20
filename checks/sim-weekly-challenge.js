@@ -52,7 +52,7 @@ function mkEl(tag, id){
 /* 가짜 store — 화면이 부르는 동작을 기록하고 view() 를 손으로 정한다 */
 function mkEnv(opt){
   opt = opt || {};
-  const env = { toasts: [], errs: [], calls: [], popups: [], premium: opt.premium !== false, winL: {}, view: null, arcs: {}, results: {}, onChange: [], onEvent: [], idx: 4, mob: Object.assign({ linked: false, app: '', counting: false }, opt.mob || {}) };
+  const env = { toasts: [], errs: [], calls: [], popups: [], premium: opt.premium !== false, winL: {}, view: null, arcs: {}, results: {}, onChange: [], onEvent: [], idx: 4, endText: 'endText' in opt ? opt.endText : '오전 6시', mob: Object.assign({ linked: false, app: '', counting: false }, opt.mob || {}) };
   env.view = Object.assign({ load: 'ready', premium: true, day: '2026-11-13', phase: 'wd', week: {}, rec: { sec: 0, done: 0, checks: {}, fail: false, posted: false }, postFailed: false, claimFailed: false, claimable: [],
     goal: null, skipped: false, active: false, auto: false, pending: null, cells: [], s: 0, r: 0, range: '', earlyGot: false, met: false, posted: false }, opt.view || {});
   const els = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? (t[k] || (t[k] = mkEl('div', k))) : undefined) });
@@ -78,7 +78,7 @@ function mkEnv(opt){
   env.ctx = ctx; env.els = els; env.store = store;
   env.mk = () => ctx.TwWeeklyChallenge.createWeeklyChallenge({
     chalStore: store, toast: (m) => env.toasts.push(m), notifyError: (c) => env.errs.push(c), escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), formatHMS: (s) => 'T' + s,
-    premiumOn: () => env.premium, appMode: () => 'run', mobileState: () => env.mob,
+    premiumOn: () => env.premium, appMode: () => 'run', mobileState: () => env.mob, dayEndText: () => env.endText,
     premiumBlocked: (locked) => { if(env.unknown){ env.told = (env.told || 0) + 1; return 'unknown'; } if(locked) locked(); return 'locked'; }, premiumKnown: () => !env.unknown,
   });
   env.fire = (e) => env.onEvent.forEach(f => f(e));
@@ -414,6 +414,11 @@ await sec('── 6-2. 🎯 여러 앱 · 전체 · 폰', async () => {
   chk(box.style.display === 'block' && /포커싱 어플 전체/.test(box.innerHTML) && /<b>a<\/b>/.test(box.innerHTML) && /<b>b<\/b>/.test(box.innerHTML) && !/📱/.test(box.innerHTML) && e.els.chalFocusPick.textContent === '접기', '고르기: 전체 줄 · PC 앱 줄(체크) · 폰을 연결하지 않았으면 폰 줄 없음');
   box.onclick({ target: pickRow(e, 0) }); box.onclick({ target: pickRow(e, 1) });
   chk(e.els.chalFocusApp.textContent === 'a 외 1개' && /합쳐서/.test(e.els.chalFocusHint.textContent), '  둘을 고르면 «a 외 1개» · 합쳐 잰다는 안내');
+  chk(/^다음 날 오전 6시가 되기 전까지 4시간을 채워 달성하세요!/.test(e.els.chalFocusHint.textContent), '  🌅 하루 끝 시각 글을 받아 쓴다(«다음 날 오전 6시가 되기 전까지»)');
+  { const e7 = await open({ endText: '오전 7시' }); e7.els.chalFocusList.onclick({ target: pickRow(e7, 0) });
+    chk(/^다음 날 오전 7시가 되기 전까지 /.test(e7.els.chalFocusHint.textContent), '  🌅 하루 시작을 7시로 바꾼 사람은 «다음 날 오전 7시가 되기 전까지»'); }
+  { const eN = await open({ endText: null }); eN.els.chalFocusList.onclick({ target: pickRow(eN, 0) });
+    chk(/^하루가 바뀌기 전까지 /.test(eN.els.chalFocusHint.textContent) && !/null/.test(eN.els.chalFocusHint.textContent), '  🌅 끝 시각을 모르면 시각 없는 문구(«하루가 바뀌기 전까지») · 6시로 짐작하지 않는다'); }
   e.els.chalStartBtn.click(); await flush();
   let st = e.calls.find(c => c[0] === 'start');
   let sg = st && e.ctx.TwChalStore.serverGoal('focus', st[3], 'wd');

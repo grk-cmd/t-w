@@ -3,7 +3,7 @@
    서랍 화면: 불러오는 중 / 못 불러왔어요 [다시 시도] / 프리미엄 잠김 → 종류 고르기(#chalPick) → 설정(#chalSetup) → 진행 중(#chalRun) · 지난 기록(#chalArc).
    ⚠️ 설정 화면은 _chalRender() 가 다시 그리지 않는다 — 틱이 입력 중인 칸을 덮어쓰면 글자가 사라진다. 설정은 열 때와 값이 바뀔 때만 그린다.
    ⚠️ 게이트: 버튼 클릭 · 🔁반복 알림 · 보상(서버) — isPremium 을 직접 읽지 않는다(TDZ) — premiumOn().
-   deps: chalStore(chal-store.js createChalStore) · toast · notifyError — TwErrorCodes.notify · escHtml · formatHMS · premiumOn · appMode · mobileState(📱 폰 연결 상태: focus-level.js _mobileChalState)
+   deps: chalStore(chal-store.js createChalStore) · toast · notifyError — TwErrorCodes.notify · escHtml · formatHMS · premiumOn · appMode · dayEndText(오늘 끝 시각 글 · 모르면 null) · mobileState(📱 폰 연결 상태: focus-level.js _mobileChalState)
    내놓는 것: startChallenge(code, me, session)(app-boot) · open · isOpen · focusTick · setKeyPlatform · dayEnded · flush · calc(셈 — 검사용)
    ⚠️ 전역 이름은 TwWeeklyChallenge — 크로미움 내장 전역과 겹치는 이름을 쓰면 typeof 가드가 늘 통과한다(#103).
    검사: checks/sim-weekly-challenge.js · sim-chal-store.js */
@@ -21,6 +21,7 @@ const premiumKnown = deps.premiumKnown;   // 읽는 함수 — 서버가 프리�
 const appMode = deps.appMode;                   // 'run' | … — 읽는 함수(앱 모드의 주인은 launcher/launcher-state.js)
 /** 읽는 함수: 📱 폰 연결 상태 { linked: 이 PC 가 폰을 연결했나, app: 마지막 신호의 앱 이름('' 이면 모름), counting: 지금 폰 시간을 이 PC 가 세는가 } */
 const mobileState = deps.mobileState;
+const dayEndText = deps.dayEndText;   // 읽는 함수 — 오늘이 끝나는 시각 글(«오전 7시» · 모르면 null — day-start.js endText)
 const { PHASE, CELL, ruleItems: _chalRuleItems, FOCUS_APPS, isMobileKey } = TwChalStore;
 
 const CHAL_RULE_MAX = TwChalStore.RULE_MAX;     // 📋규칙 한 요일당 최대 줄 수
@@ -530,7 +531,7 @@ function _chalRenderSetup(force){
     const n = _chalKeysOf(c).length;
     if(hint) hint.textContent = foreign
       ? '이 조건은 다른 기기(' + pcKeys[0].split(':')[0] + ')에서 등록한 거예요. 여기서는 셀 수 없으니 앱을 다시 골라 주세요.'
-      : '다음 날 오전 6시가 되기 전까지 ' + (c.hours|0) + '시간을 채워 달성하세요!'
+      : (dayEndText() ? '다음 날 ' + dayEndText() + '가 되기 전까지 ' : '하루가 바뀌기 전까지 ') + (c.hours|0) + '시간을 채워 달성하세요!'
         + (c.all ? (' 나중에 설정(F1)에 넣은 프로그램도 같이 재요.' + (FOCUS_APPS.ALL_COUNTS_MOBILE ? ' 폰 시간도 같이 재요.' : ' 폰 시간은 폰 줄을 따로 골라야 재요.')) : (n > 1 ? ' 고른 앱 시간을 합쳐서 재요.' : ''));
   }else if(k === 'repeat'){
     const tx = _chalEl('chalRepeatText'), tm = _chalEl('chalRepeatTimes'), gp = _chalEl('chalRepeatGap'), hint = _chalEl('chalRepeatHint');

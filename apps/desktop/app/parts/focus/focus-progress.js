@@ -44,7 +44,7 @@ const starColorOk = (c) => STAR_PALETTE.some((p) => p[0] === c);
  *   focusApi: { fetchProgress: Function, accrue: Function, setStarColor: Function, reset: Function },   // focus-api.js createFocusApi
  *   focusStore: { get: (key: string) => (string|null), set: (key: string, v: string) => boolean, remove: (key: string) => boolean },   // 계정 칸(shared/account-store.js)
  *   notifyError: (code: string, err?: any) => unknown,       // TwErrorCodes.notify
- *   setServerDay: (today: ({ day: string, isoWeek: string, dayEndsAt: number }|null)) => void,   // 서버 «오늘»(focus-total.js)
+ *   setServerDay: (today: ({ day: string, isoWeek: string, dayEndsAt: number, endHour: (number|null) }|null)) => void,   // 서버 «오늘»(focus-total.js)
  *   addQuitListener: (fn: () => void) => void,                // 앱 끌 때(beforeunload)
  *   health: { onRecover: (fn: () => void) => unknown },       // API 복귀 알림(shared/api-health.js — 앱 한 벌 TwApi.health)
  *   createLoadState: Function,                                // 받기 틀(shared/load-state.js TwLoadState.createLoadState)
