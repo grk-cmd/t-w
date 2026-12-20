@@ -3880,7 +3880,10 @@ const accountMod = TwAccount.createAccount({
    ⚠️ 이 페이지는 런처의 일부다 — 팝업 목록(OPEN_MODAL_SEL · 바깥 클릭 닫기 등)에 넣지 않는다. */
 /* 본문은 my-info.js 로 옮겼다(앱 FSD 17번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
+const webLoginMod = TwWebLogin.createWebLogin({ api: TwWebLoginApi.createWebLoginApi({ authed: TwApi.authed }), loginUrlOf: TwWebLoginApi.loginUrlOf, openUrl: (u)=>companion.openBrowser(u), el: (id)=>document.getElementById(id), make: (tag)=>document.createElement(tag), notifyError: (...a)=>TwErrorCodes.notify(...a), signedIn: ()=>{ const u = firebaseAPI.authUser(); return !!u && !u.anonymous; } });   // 🌐 웹에서 로그인 · 계정 탭 웹 로그인 기기(account/web-login.js) — 내 정보보다 먼저
 const myInfoMod = TwMyInfo.createMyInfo({
+  onOpen: ()=>webLoginMod.syncVisible(),   // 열 때 — 로그인이 없으면 [웹에서 로그인] 숨김
+  onAcctTab: ()=>webLoginMod.loadSessions(),   // 계정 탭을 열 때 웹 로그인 기기 목록을 받는다
   EXP_CELLS: ()=>expBarMod.EXP_CELLS,
   EXP_SEC_PER_CELL: ()=>expBarMod.EXP_SEC_PER_CELL,
   EXP_SEC_PER_LEVEL: ()=>expBarMod.EXP_SEC_PER_LEVEL,

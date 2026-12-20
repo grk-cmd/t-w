@@ -7139,6 +7139,10 @@
           </div></div>
         <input id="miAwayFile" type="file" accept="image/png,image/webp,image/*" style="display:none;">
       </div>
+      <!-- 🌐 웹에서 로그인 — 누르면 홈페이지 로그인을 기본 브라우저로 연다(account/web-login.js) -->
+      <div id="miWebLoginRow" style="padding:9px 0;border-bottom:1px solid var(--win-lo-2);box-shadow:0 1px 0 var(--win-hi);">
+        <button id="miWebLogin" class="lc-btn" type="button" style="width:100%;margin:0;">웹에서 로그인</button>
+      </div>
       <div style="display:flex;gap:3px;margin:9px 0 0;">
         <button id="miTabBox" class="mi-tab" type="button" style="flex:1 1 0;font-family:inherit;font-size:11px;color:var(--ink);background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);box-shadow:inset -1px -1px 0 var(--win-lo),inset 1px 1px 0 var(--win-face-2);padding:4px 2px;cursor:pointer;">보관함</button>
         <button id="miTabTrash" class="mi-tab" type="button" style="flex:1 1 0;font-family:inherit;font-size:11px;color:var(--ink);background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);box-shadow:inset -1px -1px 0 var(--win-lo),inset 1px 1px 0 var(--win-face-2);padding:4px 2px;cursor:pointer;display:none;color:#B22222;font-weight:bold;">휴지통</button>
@@ -7224,6 +7228,26 @@
           </div>
         </div>
         <div id="acctMOff" style="display:none;margin-bottom:9px;font-size:10.5px;color:var(--ink-soft);line-height:1.55;">이 PC의 로그인이 풀려 있어요. 앱을 다시 시작하면 로그인 화면이 나와요.</div>
+        <!-- 🌐 웹 로그인 기기 — 목록 · 줄마다 [로그아웃] · [모두 로그아웃] · 비었음 · 못 불러옴. 줄은 account/web-login.js 가 DOM 으로 만든다. -->
+        <style>
+          .acct-web-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;}
+          .acct-web-row + .acct-web-row{border-top:1px solid var(--win-lo-2);}
+          .acct-web-info{min-width:0;}
+          .acct-web-name{font-size:11px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+          .acct-web-sub{font-size:10px;color:var(--ink-soft);line-height:1.5;}
+          .acct-web-out{width:auto !important;margin:0 !important;padding:3px 9px !important;font-size:10.5px !important;flex-shrink:0;}
+        </style>
+        <div id="acctWebSessions" style="margin-bottom:10px;">
+          <div style="font-size:11px;font-weight:bold;color:var(--ink);margin-bottom:5px;">웹 로그인 기기</div>
+          <div style="background:#fff;border:2px solid;border-color:var(--win-lo) var(--win-hi) var(--win-hi) var(--win-lo);">
+            <div id="acctWebList"></div>
+            <div id="acctWebMsg" style="font-size:10.5px;color:var(--ink-soft);line-height:1.55;padding:8px;">불러오는 중…</div>
+          </div>
+          <div style="display:flex;gap:4px;justify-content:flex-end;margin-top:5px;">
+            <button id="acctWebRetry" class="lc-btn" type="button" style="display:none;width:auto;margin:0;padding:3px 9px;font-size:10.5px;">다시 시도</button>
+            <button id="acctWebAll" class="lc-btn" type="button" style="display:none;width:auto;margin:0;padding:3px 9px;font-size:10.5px;">모두 로그아웃</button>
+          </div>
+        </div>
         <button id="acctLogoutBtn" class="lc-btn" style="width:100%;margin-top:0;">이 컴퓨터에서 로그아웃</button>
 
         <!-- 로그아웃 확인 — 계정 연동 해제와 같은 3단계(버튼→확인→종료 안내). -->
@@ -9311,6 +9335,8 @@
 <script src="parts/support/bug-images.js"></script>   <!-- 📎 버그제보 답글 사진 — 고르기 칸 · 줄이기 · 작은 그림 · 크게 보기(window.TwBugImages) — bug-board.js 다음 · bug-board-ui.js · app.js 보다 먼저 -->
 <script src="parts/support/bug-board-ui.js"></script>   <!-- 🐞 버그제보 게시판 화면(window.TwBugBoardUi — app.js 가 만든다) · 버그 제보 탭(오픈카톡 기본 링크) — net-ready.js 뒤 · app.js 보다 먼저 -->
 <script src="parts/shared/slot-thumb.js"></script>   <!-- 🖼️ 캐릭터 칸 섬네일 고르기 한 규칙(window.TwSlotThumb — 순수) — 설정 캐릭터 탭 · 내 정보가 쓴다 -->
+<script src="parts/account/web-login-api.js"></script>   <!-- 🌐 웹 로그인 provider(window.TwWebLoginApi — /v2/me/web-login-tickets · web-sessions) — api-client.js 다음 · app.js 보다 먼저 -->
+<script src="parts/account/web-login.js"></script>   <!-- 🌐 [내 정보] 웹에서 로그인 · 계정 탭 웹 로그인 기기(window.TwWebLogin) — app.js 보다 먼저 -->
 <script src="parts/account/my-info.js"></script>   <!-- 🪪 [내 정보] 화면 — app.js 보다 먼저(app.js 가 원래 자리에서 TwMyInfo.createMyInfo 로 만든다) -->
 <script src="parts/character/slot-codec.js"></script>   <!-- 🧬 캐릭터 한 칸 ↔ 서버 def 바꾸기(window.TwSlotCodec) — app.js 가 만든다 -->
 <script src="parts/character/closet-api.js"></script>   <!-- 🧬 옷장 서버 경로(window.TwClosetApi) — app.js 가 로그인 통로로 만든다 -->

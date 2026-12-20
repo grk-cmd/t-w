@@ -65,6 +65,9 @@ const CODES = {
   'E-ACC-08': { msg: '로그아웃하는 중에 문제가 있었어요. 앱이 다시 켜진 뒤 이상하면 한 번 더 로그아웃해 주세요', where: 'account/account.js — _wipeAccountLocal(로그아웃 · 이 PC 에서 계정이 바뀜(_enterAccount) · 가입 화면(license-gate.js) · 탈퇴)이 메모리를 비우는 칸(가챠 · 옷장 · 플레이리스트 · 일정 · 마이홈 · 책장 · 선물함 · 말랑이 · 버그 제보 등) 중 던진 것이 있음 · 나머지 칸은 비움 · 기록에 칸 이름 · 까닭' },
   'E-ACC-09': { msg: '캐릭터가 다 저장됐는지 확인하지 못했어요. 잠시 뒤 다시 로그아웃해 주세요', where: 'account/account.js — 로그아웃 검문(_acctPreflight)에서 옷장 unsavedCount 가 던짐 · 0 으로 치지 않고 «확인하지 못했어요»(unknown) 로 막음 — 두 번째 누름(강제)으로만 나간다' },
   'E-ACC-10': { msg: '구글 창을 열지 못했어요. 잠시 뒤 다시 해 주세요', where: 'account/google-confirm.js — 구글 연결 · 바꾸기 · 가입 뒤 [구글도 연결하기] 의 구글 창(signInWithGoogle — main IPC)이 던짐 · 결과는 notified 로 돌려 부르는 쪽이 문구를 또 띄우지 않음' },
+  'E-ACC-11': { msg: '웹 로그인 창을 열지 못했어요. 잠시 뒤 다시 눌러 주세요', where: 'account/web-login.js — [내 정보] [웹에서 로그인] 의 티켓 만들기(POST /v2/me/web-login-tickets)가 던짐 · 답에 ticket 이 없음 · 브라우저는 열지 않는다' },
+  'E-ACC-12': { msg: '웹 로그인 기기를 불러오지 못했어요. [다시 시도] 를 눌러 주세요', where: 'account/web-login.js — 계정 탭 «웹 로그인 기기» 목록(GET /v2/me/web-sessions)이 던짐 · 모양이 다름 · 빈 목록으로 그리지 않고 «불러오지 못했어요 [다시 시도]»' },
+  'E-ACC-13': { msg: '웹 로그인 기기를 로그아웃하지 못했어요. 잠시 뒤 다시 눌러 주세요', where: 'account/web-login.js — 계정 탭 «웹 로그인 기기» [로그아웃](DELETE /v2/me/web-sessions/{id}) · [모두 로그아웃](DELETE /v2/me/web-sessions)이 던짐 · 목록은 그대로(이미 없는 세션 USER_WEB_SESSION_NOT_FOUND 는 번호 없이 목록에서 뺀다)' },
   'E-FR-06': { msg: '친구 신청을 보내지 못했어요', where: 'myhome/friend-req-btn.js — 남의 마이홈 [친구 신청] › [신청하기]' },   // E-FR-05 는 0.13.0-server 가 쓴다
   'E-FR-07': { msg: '보낸 친구 요청을 확인하지 못해 보내지 않았어요. 잠시 뒤 다시 해 주세요', where: 'myhome/seat-friend-req.js — 좌석 우클릭 친구 신청 › 보낸 요청이 열려 있나(isFriendRequestAlive — GET 보낸 요청) 읽기 실패 · 빈 사유로 다시 보내면 마이홈에서 적은 사유가 지워지므로 보내지 않음' },
   'E-FR-08': { msg: '즐겨찾기를 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요', where: 'myhome/friends-sub.js — 마이홈 친구 목록 ☆ · ⭐ 누르기(PUT /v2/me/friends/favorite) 실패' },
