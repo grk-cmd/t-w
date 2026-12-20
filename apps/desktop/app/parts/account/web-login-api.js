@@ -48,6 +48,8 @@ function loginUrlOf(ticket){
   return LOGIN_URL + '#t=' + enc(ticket);
 }
 
+/** @param {{ authed: { get: Function, post: Function, del: Function } }} deps
+ *   authed 는 로그인 API 통로(TwApi.authed — get(path, { auth: true }) · post(path, body) · del(path) → Promise<data> · 실패는 ApiError) */
 function createWebLoginApi(deps){
   const authed = deps.authed;
 

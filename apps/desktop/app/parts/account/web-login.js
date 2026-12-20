@@ -33,6 +33,15 @@ function whenText(t){
   return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
 
+/** @param {{
+ *   api: { issueTicket: () => Promise<string>, listSessions: () => Promise<Array<{ id: string, deviceLabel: string, createdAt: number, lastUsedAt: number, expiresAt: number }>>, revoke: (id: string) => Promise<'ok'|'gone'>, revokeAll: () => Promise<void> },
+ *   loginUrlOf: (t: string) => string|null,
+ *   openUrl: (url: string) => void,
+ *   el: (id: string) => any,
+ *   make: (tag: string) => any,
+ *   notifyError: (code: string, err: unknown) => void
+ * }} deps
+ *   api 는 web-login-api.js 의 createWebLoginApi · el 은 document.getElementById · make 는 document.createElement · notifyError 는 TwErrorCodes.notify */
 function createWebLogin(deps){
   const api = deps.api;
   const loginUrlOf = deps.loginUrlOf;
