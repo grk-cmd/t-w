@@ -2,7 +2,7 @@
    규칙(끌기 문턱 · 비율 · 화면 안으로)은 shared/chip-side.js — 여기는 마우스 처리만.
    · 따로 두기일 때만, 왼쪽 단추로 묶음 아무 곳을 눌러 DRAG_MIN 이상 끌어야 옮긴다. 덜 움직이고 놓으면 보통 클릭이다.
    · 옮긴 뒤 따라오는 click 한 번은 먹는다(끌고 놓은 단추가 메뉴를 열지 않게). 그 표시는 다음 mousedown 에서 버린다.
-   · 끄는 동안은 자리를 기억만 하고 놓을 때 저장한다.
+   · 끄는 동안은 자리를 기억만 하고 놓을 때 저장한다. 묶음 안 그림 끌기(dragstart)는 막는다(그림이 끌리면 mousemove 가 끊긴다).
    ⚠️ 클릭 통과 창이라 빨리 끌면 커서가 잠깐 칩 밖으로 나가 mouseup 이 뒤 창으로 샐 수 있다 —
       다음 mousemove 의 buttons 가 0 이면 놓은 것으로 끝낸다. 끄는 동안은 active() 가 desktop-run 의 끌기 표시로 들어가 통과로 바꾸지 않는다.
    deps: chipSide(shared/chip-side.js 의 createChipSide) · doc · win(innerWidth · innerHeight · addEventListener)
@@ -54,6 +54,13 @@ function createChipDrag(deps){
     if(chip){ chip.style.left = f.left + 'px'; chip.style.top = f.top + 'px'; }   // 다음 프레임을 기다리지 않는다 — 커서가 칩 위에 남아야 클릭을 받는다
   }
 
+  /* 묶음 안 그림(💬 아이콘 img)을 누르면 크로미움이 몇 px 안에 그림 끌기를 시작해 mousemove 가 끊긴다 — 따로 두기에선 막는다 */
+  function onDragStart(e){
+    if(!chipSide.free()) return;
+    const group = doc.getElementById('myChipGroup');
+    if(group && group.contains(e.target)) e.preventDefault();
+  }
+
   function onClick(e){
     if(!eatClick) return;
     eatClick = false;
@@ -64,6 +71,7 @@ function createChipDrag(deps){
   win.addEventListener('mousemove', onMove, true);
   win.addEventListener('mouseup', () => { if(press) end(); }, true);
   win.addEventListener('click', onClick, true);
+  win.addEventListener('dragstart', onDragStart, true);
 
   return { active: () => !!(press && press.moved) };
 }

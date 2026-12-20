@@ -31,7 +31,7 @@ function world(src, opts){
   const ls = {};
   const win = { innerWidth: 1000, innerHeight: 800, addEventListener: (t, f) => { (ls[t] = ls[t] || []).push(f); } };
   const api = load(src, 'TwChipDrag').createChipDrag({ chipSide: side, doc, win });
-  const fire = (t, e) => { const ev = Object.assign({ button: 0, buttons: 1, eaten: false, stopPropagation(){ this.eaten = true; }, preventDefault(){} }, e); (ls[t] || []).forEach((f) => f(ev)); return ev; };
+  const fire = (t, e) => { const ev = Object.assign({ button: 0, buttons: 1, eaten: false, prevented: false, stopPropagation(){ this.eaten = true; }, preventDefault(){ this.prevented = true; } }, e); (ls[t] || []).forEach((f) => f(ev)); return ev; };
   return { L, side, store, chip, btn, menu, fire, api };
 }
 
@@ -55,6 +55,12 @@ function judge(src){
     const w = world(src);
     run(w, () => { w.fire('mousedown', { target: w.menu, clientX: 110, clientY: 210 }); w.fire('mousemove', { clientX: 300, clientY: 400 }); });
     t(w.chip.style.left === undefined, '묶음 밖(열린 ▾ 메뉴 · 이모티콘 상자)은 안 끈다');
+  }
+  /* 1-2 · 묶음 안 그림 끌기(💬 아이콘 img) — 따로 두기에선 막고, 아니면 그대로 */
+  {
+    const w = world(src), off = world(src, { free: false });
+    t(w.fire('dragstart', { target: w.btn }).prevented === true, '따로 두기 · 묶음 안 그림 끌기는 막는다(mousemove 가 끊기지 않게)');
+    t(w.fire('dragstart', { target: w.menu }).prevented === false && off.fire('dragstart', { target: off.btn }).prevented === false, '묶음 밖 · 따로 두기가 아니면 그림 끌기를 건드리지 않는다');
   }
   /* 2절 */
   {
@@ -124,6 +130,8 @@ say('── 6절 mutation test');
     ['click 을 계속 먹음', SRC.replace('    eatClick = false;\n    e.stopPropagation();', '    e.stopPropagation();')],
     ['뒤 창에서 놓으면 안 끝냄', SRC.replace("if(e.buttons === 0){ end(); return; }", '')],
     ['남은 click 표시를 안 지움', SRC.replace('    eatClick = false;   // 뒤 창에서', '    // 뒤 창에서')],
+    ['그림 끌기를 안 막음', SRC.replace('if(group && group.contains(e.target)) e.preventDefault();', '')],
+    ['그림 끌기를 늘 막음', SRC.replace("  function onDragStart(e){\n    if(!chipSide.free()) return;", "  function onDragStart(e){")],
     ['active 가 늘 거짓', SRC.replace('return { active: () => !!(press && press.moved) };', 'return { active: () => false };')],
   ];
   for(const [name, m] of muts){
