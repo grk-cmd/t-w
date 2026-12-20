@@ -1856,7 +1856,7 @@ function _plSyncQuickBtn(){
     e.stopPropagation();
     const willOpen = box.classList.contains('hidden');
     // 👤 내 사진·레벨은 창을 처음 열 때 한 번만 읽는다(마이홈을 안 열어본 세션에도 소개칸이 채워지게)
-    if(willOpen){ _closeChipPopups('myPlaylistBox'); box._cascadeFlipped = false; _plLoadMyCard(); _plRetryOnOpen(); _plRender(); }   // 새로 열 땐 항상 우측부터 판정
+    if(willOpen){ _closeChipPopups('myPlaylistBox'); box._cascadeFlipped = false; _plLoadMyCard(); _plRetryOnOpen(); _plRender(); }   // 새로 열 땐 반전 기억 없이 ▾ 메뉴가 펼칠 쪽부터 판정
     box.classList.toggle('hidden', !willOpen);
     btn.classList.toggle('on', willOpen);
     _plLikeSync();   // 👍 반응 칸 — 펼쳐진 뒤에야 읽는다(위 _plRender 는 아직 닫힌 채 돈다)

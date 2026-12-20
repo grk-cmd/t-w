@@ -50,6 +50,14 @@ function placeSide(a){
   return { left, top, flipped };
 }
 
+/** ▾ 메뉴 · 메뉴가 연 창이 펼칠 쪽 — 메뉴 묶음이 캐릭터 가운데보다 통째로 왼쪽에 있으면 왼쪽(캐릭터 반대편), 아니면 오른쪽.
+ *  가로메뉴는 캐릭터 가운데에 걸쳐 늘 오른쪽이다 — 숨쉬기로 가운데가 흔들려도 쪽이 바뀌지 않게 «통째로» 로 본다.
+ *  @param {{ chipRight: number, centerX: number }} a
+ *  @returns {'left'|'right'} */
+function menuSide(a){
+  return a.chipRight <= a.centerX ? 'left' : 'right';
+}
+
 /** 따로 둔 자리(비율) → 화면 좌표. 모니터가 바뀌어 화면 밖이면 안쪽으로 당겨 보인다(저장값은 그대로).
  *  @param {{ pos: { x: number, y: number }, chipW: number, chipH: number, viewW: number, viewH: number }} a
  *  @returns {{ left: number, top: number }} */
@@ -117,12 +125,12 @@ function createChipSide(deps){
     freePos: () => pos,
     press: (btn) => apply(pick({ mode, free }, btn)),
     setFreePos,
-    wantVertical, placeSide, placeFree, toRatio, dragStarted, EDGE,
+    wantVertical, placeSide, placeFree, menuSide, toRatio, dragStarted, EDGE,
   };
 }
 
 const api = Object.freeze({ KEY, FREE_KEY, POS_KEY, MODES, BUTTONS, DEFAULT_MODE, EDGE, HYST, DRAG_MIN,
-  wantVertical, placeSide, placeFree, toRatio, dragStarted, pick, createChipSide });
+  wantVertical, placeSide, placeFree, menuSide, toRatio, dragStarted, pick, createChipSide });
 if(typeof window !== 'undefined') window.TwChipSide = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

@@ -32,7 +32,7 @@
 
 - **책임**: 내 캐릭터 이름표 아래 가운데에 붙는 한 덩이 버튼(`#myChipGroup`)과 ▾ 두 칸 메뉴(`#myChipMore` — 왼쪽 «내 상태» 목록 `#myStatusMenu` · 맨 아래 «런처로», 오른쪽 «바로가기» 일정 알림 · 플레이리스트(같이 듣기) · 설정 F1 · 꾸미기 F2 · 이동 F3 · 마이홈 F4 · 포커스 기록 · 춤추기 · 러시안룰렛). 칩 자리(매 프레임) · 팝업 자리(`_positionCascade` · 😊 팔레트는 `_positionDemojiBox` → popup-place.js) · 발 밑 입력창 · Tab 접기 · 책상 위 이모지.
   - 왼쪽 버튼은 방마다 하나: 투게더룸 `#myChatBtn`(💬 채팅) · 워킹룸 `#myDemojiBtn`(😊 이모티콘) · 혼자면 없음. ▾(`#myStatusChipBtn`) 앞 점은 지금 상태 색(app.js `refreshMyStatusUI`), 안 읽은 일정이 있으면 ▾ 에도 빨간 점(CSS `:has(#myBellBadge.on)`).
-- **내보내는 것**: `updateMyStatusChipPosition` · `_positionCascade` · `_repositionOpenChipPopups` 등(머리 주석 목록).
+- **내보내는 것**: `updateMyStatusChipPosition` · `_positionCascade` · `positionMenuPopup` · `_repositionOpenChipPopups` 등(머리 주석 목록).
 - **함정**
   - `#myStatusChipBtn` 은 회사원 모드로 숨겨도 남는 유일한 버튼이고 **우클릭**이 숨김 · 되돌리기다(app.js `bindOfficeHideGesture`). `#myStatusChip` 밖으로 옮기면 클릭 통과 화이트리스트에서 빠져 되돌릴 길이 없다.
   - 메뉴 안 🎵 · 🎧 줄이 연 창은 그 줄이 아니라 ▾ 옆에 놓는다(🔔 일정 창은 예전처럼 발 밑 · 기억한 자리) — 메뉴가 닫히면 줄 자리가 의미가 없다(listen-ui.js 도 같은 기준).
@@ -126,7 +126,7 @@
   ```js
   const p = popupPlace.placeAvoiding({ anchor: btn.getBoundingClientRect(), avoid: [groupRect, expBarRect, namePlateRect], size: { w, h }, view: { w: innerWidth, h: innerHeight }, prefer: 'right' });
   ```
-- **함정**: 상태칩의 `_positionDemojiBox` 가 피할 사각형으로 `#myChipGroup` · 내 좌석 `expBarEl` · `namePlateEl`(숨긴 것은 뺌)을 넘긴다 — 버튼 옆 캐스케이드(`_positionCascade`)로 두면 같은 묶음의 ▾ 상태 버튼을 덮고, 아래에서 밀어 올리면 레벨 · 닉네임까지 덮었다(B-1211-2). ▾ 두 칸 메뉴 · 플레이리스트 · 같이 듣기 창은 예전 캐스케이드 그대로. 열 때와 창 크기가 바뀔 때만 부른다(매 프레임 아님). 검사: `checks/sim-popup-place.js` · `checks/sim-status-chip.js` 4절.
+- **함정**: 상태칩의 `_positionDemojiBox` 가 피할 사각형으로 `#myChipGroup` · 내 좌석 `expBarEl` · `namePlateEl`(숨긴 것은 뺌)을 넘긴다 — 버튼 옆 캐스케이드(`_positionCascade`)로 두면 같은 묶음의 ▾ 상태 버튼을 덮고, 아래에서 밀어 올리면 레벨 · 닉네임까지 덮었다(B-1211-2). ▾ 두 칸 메뉴 · 플레이리스트 · 같이 듣기 창은 예전 캐스케이드 그대로 — 펼칠 쪽은 칩을 놓을 때 정한 `menuSide`(shared/chip-side.js · 메뉴가 캐릭터 왼쪽이면 왼쪽부터), 같이 듣기 창은 `positionMenuPopup` 으로 받는다. 열 때와 창 크기가 바뀔 때만 부른다(매 프레임 아님). 검사: `checks/sim-popup-place.js` · `checks/sim-status-chip.js` 4절.
 
 ## chip-drag.js — 📌 따로 둔 메뉴 끌어 옮기기
 - 책임: 따로 두기(`shared/chip-side.js` `free()`)일 때 메뉴 버튼 묶음(`#myChipGroup`) 아무 곳을 왼쪽 단추로 눌러 `DRAG_MIN` 이상 끌면 메뉴를 옮긴다. 덜 움직이고 놓으면 보통 클릭이고, 옮긴 뒤 따라오는 click 한 번은 먹는다(놓은 단추가 메뉴를 열지 않게).
