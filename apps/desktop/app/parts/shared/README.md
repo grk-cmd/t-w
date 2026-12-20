@@ -241,11 +241,16 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - 검사: `sim-device-toggle.js`
 
 ## `chip-side.js` — 📍 캐릭터 메뉴 버튼 자리
-- 책임: 실행 화면 캐릭터의 메뉴 버튼 묶음(`#myStatusChip`)을 이름표 아래(가로)에 둘지 몸 오른쪽(세로)에 둘지 정하는 규칙과, 이 PC 에서 고른 값(`tw.chipSide` — `auto` 처음 값 · `under` · `right`).
-- `auto`: 이름표 아래에 놓으면 창 아래 끝(작업표시줄 위)을 넘을 때만 오른쪽. 돌아올 때는 `HYST` 만큼 여유가 더 있어야 한다(경계에서 깜빡이지 않게).
-- 오른쪽 자리(`placeSide`): 몸 오른쪽에 붙이고 화면 오른쪽 끝을 넘으면 몸 왼쪽으로 넘긴다. 세로는 캐릭터 클릭 원 가운데.
-- deps: `storage`. 내놓는 것: `mode()` · `set(m)`(모르는 값은 던짐 · 상태칩은 프레임마다 `mode()` 를 읽어 알림이 없다) · `wantRight` · `placeSide` · `EDGE`.
-- 쓰는 곳: 상태칩 배치(`status/status-chip.js` `updateMyStatusChipPosition`) · ⚙ 설정 › 화면 표시 «메뉴 버튼 자리»(`launcher/settings-panel.js`). 설정 창 → 상태칩 순환이 안 생기게 shared 에 둔다.
+- 책임: 실행 화면 캐릭터의 메뉴 버튼 묶음(`#myStatusChip`) 자리 규칙과, 이 PC 에서 고른 값.
+  - 모양 `tw.chipSide`: `auto`(처음 값) · `under`(가로메뉴 · 이름표 아래) · `right` · `left`(세로메뉴 · 몸 오른쪽 · 왼쪽).
+  - 따로 두기 `tw.chipFree`(`'1'`) · 둔 자리 `tw.chipFreePos`(창 크기에 대한 비율 `{x, y}`). 따로 두기는 가로 · 세로 모양과 같이 켜지고 `auto` 와는 같이 켜지지 않는다.
+- 설정 단추 넷을 누른 다음 값은 `pick` 한 곳: 자동(따로 두기 끔) · 가로메뉴 · 세로메뉴(이미 세로면 오른쪽 ↔ 왼쪽) · 따로 두기(켜고 끔 · `auto` 면 가로로).
+- `auto`: 이름표 아래에 놓으면 창 아래 끝(작업표시줄 위)을 넘을 때만 세로(오른쪽). 돌아올 때는 `HYST` 만큼 여유가 더 있어야 한다(경계에서 깜빡이지 않게).
+- 세로 자리(`placeSide`): 고른 쪽 몸 옆에 붙이고 그쪽 화면 끝을 넘으면 반대쪽으로 넘긴다. 세로는 캐릭터 클릭 원 가운데.
+- 따로 둔 자리(`placeFree`): 비율을 화면 좌표로 · 모니터가 바뀌어 화면 밖이면 안쪽으로 당겨 보인다(저장값은 그대로). 둔 자리가 없으면(처음 켬 · «처음 자리로» · 창 위치 초기화) 상태칩이 그 프레임의 캐릭터 곁 자리를 둔 자리로 삼는다.
+- 끌기 문턱 `DRAG_MIN`(`dragStarted`) — 이만큼 끌어야 옮긴다(누르다 살짝 밀린 것은 클릭).
+- deps: `storage`. 내놓는 것: `mode()` · `free()` · `freePos()` · `press(단추)`(모르는 단추 · 자리는 던짐) · `setFreePos(p, save)`(끄는 동안은 `save=false` 로 기억만) · `wantVertical` · `placeSide` · `placeFree` · `toRatio` · `dragStarted` · `EDGE`. 상태칩은 프레임마다 읽어 알림이 없다.
+- 쓰는 곳: 상태칩 배치(`status/status-chip.js` `updateMyStatusChipPosition`) · 끌기(`status/chip-drag.js`) · ⚙ 설정 › 화면 표시 «메뉴 버튼 자리» · 창 위치 초기화(`launcher/settings-panel.js`). 설정 창 → 상태칩 순환이 안 생기게 shared 에 둔다.
 - 검사: `sim-chip-side.js`
 
 ## json-store.js — 💾 localStorage JSON 칸 읽기 · 쓰기 한 곳

@@ -447,7 +447,13 @@ const fsWin = (function bindFocusSettings(){
     if(dotBtn){ dotBtn.textContent = dotRenderEnabled()?'켜짐':'꺼짐'; dotBtn.classList.toggle('on', dotRenderEnabled()); }
     const npBtn=document.getElementById('fsNameplateToggle');
     if(npBtn){ npBtn.textContent = nameplateEnabled()?'켜짐':'꺼짐'; npBtn.classList.toggle('on', nameplateEnabled()); }
-    document.querySelectorAll('#fsChipSide [data-side]').forEach(b=>{ const on = b.dataset.side === chipSide.mode(); b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
+    const cm = chipSide.mode(), cf = chipSide.free();
+    const chipOn = { auto: cm === 'auto', h: cm === 'under', v: cm === 'right' || cm === 'left', free: cf };
+    document.querySelectorAll('#fsChipSide [data-pick]').forEach(b=>{ const on = chipOn[b.dataset.pick]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    const vBtn = document.querySelector('#fsChipSide [data-pick="v"]');
+    if(vBtn) vBtn.textContent = cm === 'right' ? '세로메뉴 ▶' : cm === 'left' ? '◀ 세로메뉴' : '세로메뉴';
+    const freeRow = document.getElementById('fsChipFreeRow');
+    if(freeRow) freeRow.hidden = !cf;
     const awBtn=document.getElementById('fsAwayOthersToggle');
     if(awBtn){ awBtn.textContent = awayOthers.on()?'켜짐':'꺼짐'; awBtn.classList.toggle('on', awayOthers.on()); }
     const sbBtn=document.getElementById('fsStatusBubbleToggle');
@@ -477,6 +483,7 @@ const fsWin = (function bindFocusSettings(){
     ['tw.wdWinPos','tw.gachaWinPos','tw.ideskInvPos','tw.playlistPos','tw.bellWinPos','tw_chat_win_pos']
       .forEach(k=>{ try{ localStorage.removeItem(k); }catch(_){} });
     (window.__winPosResetters||[]).forEach(fn=>{ try{ fn(); }catch(_){} });
+    chipSide.setFreePos(null);   // 📌 따로 둔 메뉴도 캐릭터 곁으로(다음 프레임에 그 자리로 다시 고정)
     /* 지금 떠 있는 창은 그 자리에서 기본 위치로 돌려놓는다 — 다시 열 때까지 기다리게 하면
        "눌러도 아무 일이 없다"로 보인다. 기본 위치는 CSS 가 정하므로 인라인 값만 지운다. */
     ['wdPreviewPanel','gachaDrawWin','ideskInvWin','myPlaylistBox','bellWin','chatWindow']
@@ -569,7 +576,9 @@ const fsWin = (function bindFocusSettings(){
     localStorage.setItem('tw.nameplate', nameplateEnabled()?'1':'0');
     refreshToggleBtns();
   };
-  document.querySelectorAll('#fsChipSide [data-side]').forEach(b=>{ b.onclick=()=>{ chipSide.set(b.dataset.side); refreshToggleBtns(); }; });
+  document.querySelectorAll('#fsChipSide [data-pick]').forEach(b=>{ b.onclick=()=>{ chipSide.press(b.dataset.pick); refreshToggleBtns(); }; });
+  const chipFreeReset=document.getElementById('fsChipFreeReset');
+  if(chipFreeReset) chipFreeReset.onclick=()=>{ chipSide.setFreePos(null); };   // 다음 프레임에 캐릭터 곁 자리로 다시 고정(status-chip.js)
   const awBtn=document.getElementById('fsAwayOthersToggle');
   if(awBtn) awBtn.onclick=()=>{ awayOthers.set(!awayOthers.on()); refreshToggleBtns(); };
   const sbBtn=document.getElementById('fsStatusBubbleToggle');

@@ -227,6 +227,7 @@ app/parts/shared/blink-timing.js:SINGLES_MIN | c | 앱 안 화면 · 메모리 �
 app/parts/shared/blink-timing.js:SINGLES_SPAN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/blink-timing.js:TRIPLE_STEP_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/blink-timing.js:TRIPLE_TAIL_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/shared/chip-side.js:DRAG_MIN | c | 화면 배치 · 움직임 숫자(끌기 문턱 px · 서버 정책 아님)
 app/parts/shared/dot-render.js:SWEEP_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/env-diag.js:KB_PER_MB | c | 단위 환산 불변값
 app/parts/shared/env-diag.js:STR_MAX | c | 진단 기록 글자 상한(앱 안)

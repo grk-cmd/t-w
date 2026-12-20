@@ -55,8 +55,8 @@ const setMoveModeJustToggled = deps.setMoveModeJustToggled;   // 쓰는 함수
 const setMoveMode = deps.setMoveMode;   // 쓰는 함수
 const chipSide = deps.chipSide;   // 📍 메뉴 버튼 자리 고른 값(shared/chip-side.js — 규칙 · 저장은 그쪽)
 const popupPlace = deps.popupPlace;   // 😊 팔레트 자리 규칙(status/popup-place.js — 피할 사각형을 덮지 않는 자리)
-let _chipRight = false;   // 지금 오른쪽에 놓였나(auto 되돌아오기 여유 판정에 쓴다)
-let _underH = 26;         // 이름표 아래(가로)일 때 잰 묶음 높이 — 오른쪽(세로)일 때는 못 재서 마지막 값
+let _chipVert = false;    // 지금 세로로 놓였나(auto 되돌아오기 여유 판정에 쓴다)
+let _underH = 26;         // 이름표 아래(가로)일 때 잰 묶음 높이 — 세로일 때는 못 재서 마지막 값
 function hexToRgba(hex,a){ const n=hex.replace('#',''); const r=parseInt(n.substr(0,2),16),g=parseInt(n.substr(2,2),16),b=parseInt(n.substr(4,2),16); return `rgba(${r},${g},${b},${a})`; }
 /* ── 세로 배열 A안 팝업 위치 계산 ──────────────────────────────────────
    상태·더보기 캐스케이드 메뉴는 세로 툴바 옆으로 튀어나옴. 툴바가 캐릭터 좌/우 어디에 있든
@@ -420,29 +420,40 @@ function updateMyStatusChipPosition(){
   let labelBottom = cyFeet;
   _labels.forEach(_r => { labelBottom = Math.max(labelBottom, _r.bottom); });
   const GAP = 6;
-  /* 📍 자리 고르기(shared/chip-side.js) — 이름표 아래(가로) 또는 몸 오른쪽(세로).
-     auto 는 이름표 아래에 놓으면 창 아래 끝(작업표시줄 위)을 넘을 때만 오른쪽.
+  /* 📍 자리 고르기(shared/chip-side.js) — 가로메뉴(이름표 아래) · 세로메뉴(몸 오른쪽 · 왼쪽) · 따로 두기(둔 자리에 머묾).
+     auto 는 이름표 아래에 놓으면 창 아래 끝(작업표시줄 위)을 넘을 때만 세로(오른쪽).
      ⚠️ 높이는 묶음(#myChipGroup)으로 잰다 — 칩 전체는 열린 이모티콘 상자까지 들어가 판정이 흔들린다. */
   const group = document.getElementById('myChipGroup');
-  if(!_chipRight && group){ const gh = group.getBoundingClientRect().height; if(gh) _underH = gh; }
-  const right = chipSide.wantRight({ mode: chipSide.mode(), underBottom: labelBottom + GAP + _underH, limit: innerHeight - chipSide.EDGE, wasRight: _chipRight });
+  if(!_chipVert && group){ const gh = group.getBoundingClientRect().height; if(gh) _underH = gh; }
+  const vert = chipSide.wantVertical({ mode: chipSide.mode(), underBottom: labelBottom + GAP + _underH, limit: innerHeight - chipSide.EDGE, wasVertical: _chipVert });
   let chipW = chipW0, chipH = chipH0;
-  if(right !== _chipRight){
-    _chipRight = right;
-    chip.classList.toggle('side-right', right);
+  if(vert !== _chipVert){
+    _chipVert = vert;
+    chip.classList.toggle('side-right', vert);
     const r1 = chip.getBoundingClientRect();   // 모양이 바뀐 프레임에만 다시 잰다
     chipW = r1.width || chipW; chipH = r1.height || chipH;
   }
   let px, py;
-  if(right){
+  if(vert){
     const halfPx = charPxH * (_m.halfW / _m.topY);   // 화면상 몸 반폭(키와 같은 비율)
-    const side = chipSide.placeSide({ bodyLeft: cx - halfPx, bodyRight: cx + halfPx, centerY: cy, chipW, chipH, viewW: innerWidth, viewH: innerHeight, gap: GAP });
+    const side = chipSide.placeSide({ prefer: chipSide.mode() === 'left' ? 'left' : 'right', bodyLeft: cx - halfPx, bodyRight: cx + halfPx, centerY: cy, chipW, chipH, viewW: innerWidth, viewH: innerHeight, gap: GAP });
     px = side.left; py = side.top;
   } else {
     // 화면 밖으로 나가지 않게 clamp — 위에서 잰 크기(chipRect0)를 쓴다. 그 뒤로 쓰기가 없어 다시 재도 같은 값이다.
     const E = chipSide.EDGE;
     px = Math.max(E, Math.min(innerWidth-chipW-E, cx - chipW/2));   // 캐릭터 가운데
     py = Math.max(E, Math.min(innerHeight-chipH-E, labelBottom + GAP));   // 바 아래가 아니라 '이름표 아래'
+  }
+  /* 📌 따로 두기 — 둔 자리가 아직 없으면(처음 켬 · «처음 자리로») 지금 캐릭터 곁 자리를 그대로 둔 자리로 삼는다(켜는 순간 메뉴가 튀지 않게). */
+  if(chipSide.free()){
+    const pos = chipSide.freePos();
+    if(pos){
+      const f = chipSide.placeFree({ pos, chipW, chipH, viewW: innerWidth, viewH: innerHeight });
+      px = f.left; py = f.top;
+    } else {
+      const r = chipSide.toRatio(px, py, innerWidth, innerHeight);
+      if(r) chipSide.setFreePos(r);
+    }
   }
   // 캐릭터 위치(투영결과+오프셋)를 따라감 — "프로그램 이동"으로 캐릭터를 옮겨도 정확히 따라옴
   chip.style.left=px+'px';

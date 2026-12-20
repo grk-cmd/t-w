@@ -806,6 +806,9 @@ const winStackMod = TwWinStack.createWinStack({
 /* ═══ 📐 상태칩 팝업 · 입력창 자리 계산 · 캐릭터 실측 ═══ */
 /* 본문은 status-chip.js — 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로. ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103) */
 const chipSideMod = TwChipSide.createChipSide({ storage: localStorage });   // 📍 메뉴 버튼 자리(이 PC 설정) — 설정 창 · 상태칩 배치가 같이 읽는다
+const chipDragMod = TwChipDrag.createChipDrag({
+  chipSide: chipSideMod, doc: document, win: window,
+});   // 📌 따로 두기 메뉴 끌기
 const statusChipMod = TwStatusChip.createStatusChip({
   chipSide: chipSideMod, popupPlace: TwPopupPlace,   // 📍 메뉴 버튼 자리 · 😊 팔레트 자리 규칙(status/popup-place.js)
   settingsPanel: ()=>settingsMod,   // ⚙ 머리 위 자리(placeAtHead) — 설정 창이 열려 있을 때만 부른다
@@ -4962,7 +4965,7 @@ const desktopRunMod = TwDesktopRun.createDesktopRun({
   camera: camera,
   clickPolicy: TwClickThroughPolicy,
   desktopMode: desktopMode,
-  drag: ()=>seatPointerMod.drag(),
+  drag: ()=>seatPointerMod.drag() || chipDragMod.active(),   // 캐릭터 · 따로 둔 메뉴를 끄는 동안 통과로 바꾸지 않는다
   focusGateSleep: ()=>focusGateSleep,
   hitShadow: hitShadow,
   lastActivity: ()=>seatStateMod.lastActivity(),

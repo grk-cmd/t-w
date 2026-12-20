@@ -127,3 +127,10 @@
   const p = popupPlace.placeAvoiding({ anchor: btn.getBoundingClientRect(), avoid: [groupRect, expBarRect, namePlateRect], size: { w, h }, view: { w: innerWidth, h: innerHeight }, prefer: 'right' });
   ```
 - **함정**: 상태칩의 `_positionDemojiBox` 가 피할 사각형으로 `#myChipGroup` · 내 좌석 `expBarEl` · `namePlateEl`(숨긴 것은 뺌)을 넘긴다 — 버튼 옆 캐스케이드(`_positionCascade`)로 두면 같은 묶음의 ▾ 상태 버튼을 덮고, 아래에서 밀어 올리면 레벨 · 닉네임까지 덮었다(B-1211-2). ▾ 두 칸 메뉴 · 플레이리스트 · 같이 듣기 창은 예전 캐스케이드 그대로. 열 때와 창 크기가 바뀔 때만 부른다(매 프레임 아님). 검사: `checks/sim-popup-place.js` · `checks/sim-status-chip.js` 4절.
+
+## chip-drag.js — 📌 따로 둔 메뉴 끌어 옮기기
+- 책임: 따로 두기(`shared/chip-side.js` `free()`)일 때 메뉴 버튼 묶음(`#myChipGroup`) 아무 곳을 왼쪽 단추로 눌러 `DRAG_MIN` 이상 끌면 메뉴를 옮긴다. 덜 움직이고 놓으면 보통 클릭이고, 옮긴 뒤 따라오는 click 한 번은 먹는다(놓은 단추가 메뉴를 열지 않게).
+- 끄는 동안은 자리를 기억만 하고(`setFreePos(p, false)`) 놓을 때 저장한다. 칩 `left` · `top` 도 그 자리에서 바로 적는다 — 커서가 칩 위에 남아야 클릭 통과 판정이 받기로 남는다.
+- deps: `chipSide` · `doc` · `win`. 내놓는 것: `active()` — app.js 가 desktop-run 의 끌기 표시(`drag`)에 캐릭터 끌기와 같이 넣는다(끄는 동안 통과로 바꾸지 않음).
+- 함정: 빨리 끌면 커서가 잠깐 칩 밖으로 나가 mouseup 이 뒤 창으로 샐 수 있다 — 다음 mousemove 의 `buttons` 가 0 이면 놓은 것으로 끝낸다. 열린 ▾ 메뉴 · 이모티콘 상자 안은 끌지 않는다.
+- 검사: `sim-chip-drag.js`

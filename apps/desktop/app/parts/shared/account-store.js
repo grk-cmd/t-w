@@ -48,6 +48,8 @@ const DEVICE_KEYS = Object.freeze([
   'tw.wdPicHelpOpen',
   /* 0.14 — 캐릭터 메뉴 버튼 자리(이 PC 의 화면 설정) */
   'tw.chipSide',
+  /* 0.15 — 메뉴 버튼 따로 두기 · 둔 자리(이 PC 의 화면 설정) */
+  'tw.chipFree', 'tw.chipFreePos',
 ]);
 
 /* 계정별 — 그 사람의 기록 · 고른 것 · 보관 · 캐시. 아직 옛 PC 칸을 읽는 것도 포함(표 · 옮길 묶음은 shared/README.md). */
