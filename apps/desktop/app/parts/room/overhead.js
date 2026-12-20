@@ -228,7 +228,7 @@ function ensureSeatAnnounceEl(seat){
 function _seatShowsAnnounce(seat){ return !!(_activeAnnounceText && seat && seat.isMe); }
 /* 🎛️ 발밑으로 뒤집힌 라벨(공지 · 말풍선)이 피할 내 메뉴 버튼 아래변 — 라벨이 놓일 자리 [x ± halfW] × [top, top + h] 와 칩이 겹칠 때만, 아니면 -Infinity.
    칩이 라벨보다 아래에 떨어져 있으면(따로 두기로 화면 아래쪽에 둠) 비키지 않는다 — 비키면 그 아래까지 뛰어 내려간다.
-   칩 사각형은 상태칩이 놓으며 남긴 값(status-chip.js chip._box)이라 한 프레임 전이고 다시 재지 않는다(강제 레이아웃 없음).
+   칩 사각형은 상태칩이 놓으며 남긴 값(status-chip.js chip._box — Tab 으로 접었으면 null)이라 한 프레임 전이고 다시 재지 않는다(강제 레이아웃 없음).
    ⚠️ 방향은 한쪽뿐 — 칩은 라벨을 보지 않는다. 같은 판단을 다른 라벨에 따로 쓰지 말고 이것을 부른다. */
 function _chipBottomOver(x, halfW, top, h){
   const chip = document.getElementById('myStatusChip');

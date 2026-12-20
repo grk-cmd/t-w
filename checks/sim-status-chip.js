@@ -203,7 +203,7 @@ function sideFrames(src, mode, frames, opts){
   const side = mkSide(mode, opts);
   const mod = build(src, doc, { moveMode: () => false, _officeHidden: () => false, _charBadWhy: () => null, chipSide: side, seats: [me], THREE: fakeThree(),
     renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) } } });
-  return frames.map((fr) => { nb = fr[0]; wx = fr[1] || 0; mod.updateMyStatusChipPosition();
+  return frames.map((fr) => { nb = fr[0]; wx = fr[1] || 0; if(fr[2] !== undefined) cls[fr[2] ? 'add' : 'delete']('collapsed'); mod.updateMyStatusChipPosition();
     more.classList.add('hidden'); (on.click || []).forEach((fn) => fn({ stopPropagation(){} }));   // ▾ 를 눌러 연다 — 여는 순간 자리
     const menuLeft = parseFloat(more.style.left);
     more.style.left = ''; mod._repositionOpenChipPopups(); mod.positionMenuPopup(other, btn);   // 창 크기가 바뀌어 열린 창을 다시 놓는다
@@ -229,6 +229,10 @@ function judgeSide(src){
   /* 🗨️ 놓은 칩 사각형을 남긴다(발밑 공지 · 말풍선이 겹치면 그 밑으로 — overhead.js _chipBottomOver) */
   const bx = (o) => o.box && o.box.left === o.left && o.box.top === o.top && o.box.right === o.left + (o.right ? 28 : 60) && o.box.bottom === o.top + (o.right ? 50 : 26);
   t(bx(u[0]) && bx(rr[0]) && bx(f[1]), '놓은 칩 사각형(가로 · 세로 모두)을 남긴다 — ' + JSON.stringify(u[0].box));
+  /* Tab 으로 접으면 묶음이 안 보인다 — 사각형을 남기지 않아 발밑 라벨이 빈자리를 피하지 않는다 · 펴면 다시 남긴다 */
+  const cf = sideFrames(src, 'under', [[100], [100, 0, true], [100, 0, false]]);
+  t(bx(cf[0]) && cf[1].box === null && bx(cf[2]), '★ Tab 으로 접으면 칩 사각형을 비우고, 펴면 다시 남긴다 — ' + JSON.stringify(cf.map((x) => x.box)));
+  t(cf[1].left === cf[0].left && cf[1].top === cf[0].top, '  접어도 칩 자리는 그대로(펴면 같은 자리에 보인다)');
   /* 세로메뉴 왼쪽 — 몸 왼쪽 · 화면 왼쪽 끝이면 몸 오른쪽으로 넘긴다 */
   const lf = sideFrames(src, 'left', [[100], [100, -0.98]]);
   t(lf[0].right && lf[0].left === 500 - 12 - 6 - 28 && lf[0].top === 356.5 - 25, 'left · 몸 왼쪽 - 6px · 세로는 클릭 원 가운데 — ' + JSON.stringify(lf[0]));
@@ -272,8 +276,9 @@ judgeSide(MOD).forEach(([ok, msg]) => chk(ok, msg));
     ['세로를 발밑에', MOD.replace('centerY: cy,', 'centerY: cyFeet,')],
     ['화면 폭을 안 봄', MOD.replace('viewW: innerWidth,', 'viewW: 99999,')],
     ['모양이 바뀐 프레임에 다시 안 잼', MOD.replace('chipW = r1.width || chipW; chipH = r1.height || chipH;', '')],
-    ['칩 사각형을 안 남김', MOD.replace('chip._box = { left: px, right: px + chipW, top: py, bottom: py + chipH };', '')],
+    ['칩 사각형을 안 남김', MOD.replace("chip._box = chip.classList.contains('collapsed') ? null : { left: px, right: px + chipW, top: py, bottom: py + chipH };", '')],
     ['칩 사각형 아래변이 묶음 위', MOD.replace('bottom: py + chipH };', 'bottom: py };')],
+    ['접어도 칩 사각형을 남김', MOD.replace("chip._box = chip.classList.contains('collapsed') ? null : {", 'chip._box = {')],
     ['칩 사각형 위변 없음', MOD.replace('top: py, bottom', 'bottom')],
     ['아래 자리 끝 여백 0', MOD.replace('const E = chipSide.EDGE;', 'const E = 0;')],
     ['펼칠 쪽을 안 정함', MOD.replace('  _menuSide = chipSide.menuSide({ chipRight: px + chipW, centerX: cx });\n', '')],
