@@ -1555,6 +1555,12 @@
   #codeOk{} #codeCancel{}
   .code-pass{width:100%;box-sizing:border-box;border:2px solid;border-color:var(--win-lo) var(--win-hi) var(--win-hi) var(--win-lo);
     box-shadow: inset 1px 1px 0 var(--win-lo-2);padding:8px 10px;font-size:12px;font-weight:normal;color:var(--ink);background:#fff;margin-bottom:10px;border-radius:var(--win-radius-el) !important;}
+  /* 복제 코드 만들기 — «비밀번호 걸기» 칸 · 켜고 비었을 때 빨간 칸(char-code.js setPassNeed) · 공개 코드 안내 줄 */
+  .code-lock{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink);margin:0 0 6px;cursor:pointer;}
+  .code-lock input{margin:0;}
+  .code-pass.need{border-color:var(--win-error);}
+  .code-pass.need::placeholder{color:var(--win-error);}
+  .code-note{font-size:11px;color:var(--ink-soft);line-height:1.5;margin-top:8px;}
   /* 방 코드 입력 — 프리픽스 "COZY-"는 고정 라벨로 붙이고 사용자는 뒷자리 4자만 입력.
      .code-pass와 같은 sunken 스타일을 wrapper 자체에 부여해서 프리픽스+input이 하나의 필드처럼 보이게. */
   .room-code-group{display:flex;align-items:stretch;background:#fff;border:2px solid;
@@ -8209,7 +8215,7 @@
 <div id="codeOverlay">
   <div id="codeModal">
     <h2>캐릭터 불러오기</h2>
-    <p>전달받은 복제 코드와 비밀번호를 입력해 주세요. 코드가 길면 채팅으로 붙여넣다 잘릴 수 있으니, <b>.txt 파일</b>로 받았으면 "파일 불러오기"를 눌러주세요.</p>
+    <p>전달받은 복제 코드와 비밀번호를 입력해 주세요. 공개 코드면 비밀번호 없이 불러와요. 코드가 길면 채팅으로 붙여넣다 잘릴 수 있으니, <b>.txt 파일</b>로 받았으면 "파일 불러오기"를 눌러주세요.</p>
     <input id="codePass" class="code-pass" type="text" placeholder="비밀번호" autocomplete="off">
     <div class="code-btns" style="margin-bottom:8px;"><button id="codeFileBtn" type="button">📂 파일 불러오기</button></div>
     <input type="file" id="codeFileInput" accept=".txt" style="display:none;">
@@ -8236,9 +8242,11 @@
 <div id="exportOverlay">
   <div id="exportModal">
     <h2>복제 코드 만들기</h2>
-    <p>비밀번호를 정해 코드를 생성하세요. <b>코드와 비밀번호를 함께</b> 전달하면 상대가 불러올 수 있어요. 코드가 길어서 채팅으로 보내면 잘릴 수 있으니, <b>파일로 저장</b>해서 전달하는 걸 추천해요.</p>
+    <p>비밀번호를 걸면 <b>코드와 비밀번호를 함께</b> 전달해야 상대가 불러올 수 있어요. 걸지 않으면 <b>공개 코드</b>가 되어 코드만 있으면 누구나 불러올 수 있어요(앱 0.15 이상). 코드가 길어서 채팅으로 보내면 잘릴 수 있으니, <b>파일로 저장</b>해서 전달하는 걸 추천해요.</p>
+    <label class="code-lock"><input id="exportLock" type="checkbox"> 비밀번호 걸기</label>
     <input id="exportPass" class="code-pass" type="text" placeholder="비밀번호 입력" autocomplete="off">
     <div class="code-btns"><button id="exportGen">코드 생성</button></div>
+    <div id="exportNote" class="code-note" style="display:none;">공개 코드예요. 코드만 있으면 누구나 불러올 수 있어요(앱 0.15 이상)</div>
     <textarea id="exportText" placeholder="여기에 복제 코드가 생성됩니다" readonly></textarea>
     <div class="code-btns"><button id="exportCancel">닫기</button><button id="exportSave" type="button">📁 파일로 저장</button><button id="exportCopy">복사</button></div>
   </div>
