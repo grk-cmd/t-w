@@ -461,8 +461,9 @@ function updateMyStatusChipPosition(){
     }
   }
   /* 🗨️ 이번에 놓은 칩 사각형 — 발밑으로 뒤집힌 공지 · 말풍선이 겹치면 이 밑으로 비킨다(overhead.js _chipBottomOver · 다시 재지 않게).
-     비키는 쪽은 라벨뿐이다(칩은 라벨을 보지 않는다 — 서로 피하면 매 프레임 밀려 흘러내린다). */
-  chip._box = { left: px, right: px + chipW, top: py, bottom: py + chipH };
+     비키는 쪽은 라벨뿐이다(칩은 라벨을 보지 않는다 — 서로 피하면 매 프레임 밀려 흘러내린다).
+     Tab 으로 접으면 묶음이 투명해져 안 보이므로 남기지 않는다 — 보이지 않는 메뉴를 피해 빈자리만큼 내려가지 않게. */
+  chip._box = chip.classList.contains('collapsed') ? null : { left: px, right: px + chipW, top: py, bottom: py + chipH };
   _menuSide = chipSide.menuSide({ chipRight: px + chipW, centerX: cx });
   // 캐릭터 위치(투영결과+오프셋)를 따라감 — "프로그램 이동"으로 캐릭터를 옮겨도 정확히 따라옴
   chip.style.left=px+'px';
