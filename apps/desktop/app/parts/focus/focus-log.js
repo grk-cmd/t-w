@@ -25,6 +25,7 @@ const _focusTotalSec = deps.focusTotalSec;             // 읽는 함수 — 서�
 const progressLoad = deps.progressLoad;                // 읽는 함수 — 서버 진척 상태('idle' · 'loading' · 'ready' · 'failed')
 const retryProgress = deps.retryProgress;              // 진척을 못 받았으면 열 때 다시 받는다(실패하면 E-FOCUS-01)
 const _focusSessionSec = deps.focusSessionSec;         // 읽는 함수 — app.js 가 다시 대입하는 let(현재 기록)
+const dayEndText = deps.dayEndText;                    // 읽는 함수 — 오늘이 끝나는 시각 글(«오전 7시» · 모르면 null — day-start.js endText)
 const figureMode = deps.figureMode;                    // 읽는 함수 — 피규어 모드면 기록이 멈춘다(app.js _applyActiveAppState) · 안내 줄을 보인다
 /* 포커스 기록 팝업 — [기록 열기] 클릭 시 오늘 누적 포커스 시간(hh:mm:ss)을 보여주고, 타이틀바 드래그로 위치 이동 가능 */
 (function bindFocusLog(){
@@ -75,7 +76,7 @@ const figureMode = deps.figureMode;                    // 읽는 함수 — 피�
   }
 
   /* 'session' = 현재 기록(앱을 켠 시점부터, 재시작하면 0부터)
-     'total'   = 누적 기록 + 오늘 기록(0시~자정 기준, 앱을 껐다 켜도 이어짐)을 두 줄로 함께 표시.
+     'total'   = 누적 기록 + 오늘 기록(서버 «오늘» · 하루 시작 시각 기준, 앱을 껐다 켜도 이어짐)을 두 줄로 함께 표시.
      ★ '오늘 기록'은 저장되는 _focusTodaySec라 재시작해도 이어지고, '현재 기록'은 메모리 전용이라
        앱을 켤 때마다 0부터 시작한다 — 둘의 성격이 달라 누적 탭에 함께 두는 편이 읽기 쉽다. */
   const row2El=document.getElementById('focusLogRow2');
@@ -94,6 +95,7 @@ const figureMode = deps.figureMode;                    // 읽는 함수 — 피�
       captionEl.textContent = mini?'누적':'누적 기록'; timeEl.textContent = total === null ? '--:--:--' : formatHMS(total);
       if(cap2El) cap2El.textContent = mini?'오늘':'오늘 기록';
       if(time2El) time2El.textContent=formatHMS(_rolloverFocusToday());
+      if(row2El){ const e = dayEndText(); row2El.title = e ? '오늘 기록은 ' + e + '에 새로 시작해요' : '오늘 기록은 하루 시작 시각에 새로 시작해요'; }
       toggleBtn.textContent='현재기록';
     }else{
       captionEl.textContent = mini?'현재':'현재 기록'; timeEl.textContent=formatHMS(_focusSessionSec());

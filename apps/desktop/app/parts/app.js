@@ -1065,6 +1065,7 @@ const focusLog = TwFocusLog.createFocusLog({
   retryProgress: (...a)=>focusProgressMod.reload(true),   // 못 받았으면 열 때 다시 받는다(번호 알림 E-FOCUS-01)
   progressLoad: ()=>focusProgressMod.progress().load,
   focusSessionSec: ()=>focusTotalMod._focusSessionSec(),
+  dayEndText: ()=>TwDayStart.endText(focusTotalMod.serverDay(), TwServerFeatures.on('dayStart')),   // «오늘 기록은 오전 7시에 새로 시작해요»
   figureMode: ()=>officeModeMod.figureMode(),
 });
 
@@ -4602,25 +4603,11 @@ const _lsSet = lsSetMod._lsSet;   // 옛 전역 이름
    (피규어 모드면 초기값부터 false로 시작 — 첫 폴링 전까지 잠깐 잠든 것처럼 보이는 지연 방지) */
 let focusGateSleep = !officeModeMod.figureMode();
 /* ===== 포커스 시간 누적 + 레벨 시스템 =====
-   평생 누적 포커스 시간 1시간당 레벨 1 상승, 최대 999레벨(999시간 달성 시 더 안 늘어남).
-   오늘 하루 누적은 [기록 열기] 팝업에 hh:mm:ss로 표시(자정 지나면 0으로 리셋, 레벨엔 영향 없음 — 평생 누적 별도). */
-/* 본문은 focus-total.js 로 옮겼다(앱 FSD 45번). 
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
-const focusTotalMod = TwFocusTotal.createFocusTotal({
-  focusTotalStore: accountStoreMod,
-});
+   본문은 focus-total.js(오늘 시간 · 서버 날) · 하루 시작 시각은 day-start.js */
+const focusTotalMod = TwFocusTotal.createFocusTotal({ focusTotalStore: accountStoreMod });
 
 /* ═══ 📊 오늘 기록 전시 (2026-09-23 · handoff-2026-09-21-features §3 · 사용자 확정: 🕒 를 눌러 켜고 끈다) ═══
-   포커스 기록창 첫 줄(현재/누적 기록) 옆 🕒(#focusLogShowClock)를 누르면 켜짐/꺼짐.
-   켜지면 방 사람들 화면의 내 머리 위에 «오늘 H:MM». **초는 보내지 않는다.** 1분에 한 번 갱신(2026-09-23 요청).
-   ★ 이모지 칸은 비운다 — 커스텀 상태 배관이라 이모지를 넣으면 캐릭터 앞(책상 위)에도 같이 떴다(제보).
-   ★ 배관은 커스텀 상태 그대로(Presence.setFocusShow → _statusOut) — 규칙 · 필드 변경 없음.
-   ★ 상태가 켜져 있으면 그것이 먼저 보이고, 상태를 끄면 기록이 보인다(_statusOut · statusConfFor).
-   ★ 회사원 모드에서는 안 보낸다(토글을 켜 둬도 null). 모드를 켜는 순간 거둔다(progOfficeModeToggle).
-   ★ 켜짐은 기억한다(tw.focusShow) — 설정 성격의 작은 값이라 _lsSet.
-   ⚠️ 값은 보내는 쪽이 정한다(setLevel 과 같은 수준). 랭킹을 붙일 거면 서버 값이 필요하다. */
-/* 본문은 focus-share.js 로 옮겼다(앱 FSD 45번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
+   방 머리 위에 «오늘 H:MM»(초는 안 보냄 · 회사원 모드면 안 보냄) · 본문은 focus-share.js. ⚠️ 이모지 칸은 비운다 — 커스텀 상태 배관이라 이모지를 넣으면 책상 위에도 떴다. 랭킹을 붙일 거면 서버 값이 필요하다. */
 const focusShareMod = TwFocusShare.createFocusShare({
   Presence: Presence,
   _lsSet: (...a)=>_lsSet(...a),
@@ -4714,6 +4701,9 @@ const bugBoardUi = TwBugBoardUi.createBugBoardUi({
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 /* ⏱ 포커스 진척 — 레벨 · 회차 · 별 색은 서버 값, 이 PC 는 못 올린 초만(focus/focus-progress.js). 시작은 계정 확인 뒤 app-boot 의 focusLevel 차례 */
 const focusApiMod = TwFocusApi.createFocusApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) });   // 진척 · 폰 키가 같은 하나 — 읽은 토큰 주인을 같이 쓴다
+/* 🌅 하루 시작 시각 — 설정 › 포커싱 탭 한 줄(focus/day-start.js · 서버 기능 표 dayStart) */
+TwDayStart.createDayStart({ api: focusApiMod, me: ()=>TwRoomRt.store.myCode(), enabled: ()=>TwServerFeatures.on('dayStart'), onTabShown: (...a)=>settingsMod.onTabShown(...a),
+  el: (id)=>document.getElementById(id), now: ()=>Date.now(), toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) });
 const focusProgressMod = TwFocusProgress.createFocusProgress({
   focusApi: focusApiMod,
   focusStore: accountStoreMod,
@@ -4907,6 +4897,7 @@ const chalStoreMod = TwChalStore.createChalStore({
 });
 const weeklyChal = TwWeeklyChallenge.createWeeklyChallenge({
   chalStore: chalStoreMod,
+  dayEndText: ()=>TwDayStart.endText(focusTotalMod.serverDay(), TwServerFeatures.on('dayStart')),   // 🎯집중 «다음 날 오전 7시가 되기 전까지»
   toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a),
   escHtml: (...a)=>escHtml(...a),
   formatHMS: (...a)=>focusLevelMod.formatHMS(...a),

@@ -47,7 +47,7 @@ const chatUiMod = TwChatUi.createChatUi({ …, chatNotice: chatNoticeMod, … })
 
 **책임** — 채팅창의 «#집중» 탭(#공지 다음 · 시크릿룸에서만)을 열면 방 사람들이 «이 방 기록에 올리기» 를 켜고 쌓은 집중 시간이 보인다 — 방 전체 누적(큰 글씨) · 오늘 / 이번 주 · 사람별 순위(오늘 · 이번 주 · 누적 단추). 내 올리기 켜기 · 끄기 · «내 기록 지우기» 도 여기. 채팅 탭이 아니라 «보기 상태» — 저장 · 방송 · 안 읽음이 없다.
 
-**데이터** — 주인은 서버(api). 오늘 · 이번 주 · 누적은 서버가 센다(6시 경계 · 월요일 시작). 탭을 보는 동안만 열 때 한 번 + 60초마다(`POLL_MS`) `GET /v2/rooms/{방}/focus`. 늦게 온 앞 답 · 다른 방의 답은 순번으로 버린다. 켬 표시(`optedIn`)도 서버 값 — 받기 전 · 못 받았으면 «모름» 이라 체크칸을 눌 수 없게 그린다. 쌓기는 이 파일 몫이 아니다(`focus/README.md` `room-focus-api.js` 절).
+**데이터** — 주인은 서버(api). 오늘 · 이번 주 · 누적은 서버가 센다(사람마다 자기 하루 시작 시각 경계 · 월요일 시작 — `focus/day-start.js`). 탭을 보는 동안만 열 때 한 번 + 60초마다(`POLL_MS`) `GET /v2/rooms/{방}/focus`. 늦게 온 앞 답 · 다른 방의 답은 순번으로 버린다. 켬 표시(`optedIn`)도 서버 값 — 받기 전 · 못 받았으면 «모름» 이라 체크칸을 눌 수 없게 그린다. 쌓기는 이 파일 몫이 아니다(`focus/README.md` `room-focus-api.js` 절).
 
 **옛 켬 표시 옮기기** — 0.13.2 베타(Firebase 판)는 켬 표시를 이 PC `localStorage` `tw.roomFocus.{내 id}.{방}='1'` 에 두었다. `migrateOptIn()` 이 그 방에 있을 때(방 바뀜 알림 `roomEntryMod.onRoomChanged` · 탭 열기) 한 번 `PUT optedIn=true` 로 옮기고 키를 지운다. 방에 아직 안 잡혔거나(`CHAT_NOT_IN_ROOM`) 닿지 못하면 키를 두고 다음에 다시, 시크릿룸 아님 · 끝난 방이면 지운다.
 
