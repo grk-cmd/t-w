@@ -840,8 +840,8 @@ async function gateCases(M){
     chk(rdm.includes('"old"'), '  mutation test — 읽는 쪽 세대 확인을 빼면 "old" 가 실린다(빨강)');
     const rb2 = await race(SRC.replace("    if(memoKey && typeof etag === 'string' && etag && gen0 === sessionGen) remember", "    if(memoKey && typeof etag === 'string' && etag) remember"));
     chk(rb2.disk === 1, '  mutation test — 세대를 안 보면 앞 계정 줄이 디스크에 되살아난다(빨강)');
-    chk(JSON.stringify(A.PERSIST_PUBLIC) === JSON.stringify(['/v2/config', '/v2/notices']) && JSON.stringify(A.PERSIST_AUTHED) === JSON.stringify(['/v2/catalog', '/v2/me/avatars', '/v2/me/collection', '/v2/me/focus', '/v2/me/friends', '/v2/me/playlist']),
-      '남기는 길 여덟 — 설정 · 공지(로그인 없음) · 카탈로그 · 옷장 · 보유분 · 포커스 · 친구 · 플레이리스트');
+    chk(JSON.stringify(A.PERSIST_PUBLIC) === JSON.stringify(['/v2/config', '/v2/notices']) && JSON.stringify(A.PERSIST_AUTHED) === JSON.stringify(['/v2/catalog', '/v2/me/avatars', '/v2/me/collection', '/v2/me/focus', '/v2/me/friends', '/v2/me/playlist', '/v2/me/gacha', '/v2/me/myhome', '/v2/me/emojis', '/v2/me/xmas']),
+      '남기는 path 열둘 — 설정 · 공지(로그인 없음) · 카탈로그 · 옷장 · 보유분 · 포커스 · 친구 · 플레이리스트 · 가챠 · 마이홈 · 이모티콘 · 크리스마스(서버가 ETag 를 주는 GET)');
   }
 
   say('\n' + pass + ' · ' + fail);

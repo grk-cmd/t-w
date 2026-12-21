@@ -58,7 +58,8 @@ const DEVICE_HEADER = 'X-Device-Id';
 const PROBE_PATH = '/v2/config';   // 닿지 않는 동안 api-health 가 보내는 확인 요청 — 로그인 없이 읽는 가벼운 공개 설정(점검 창도 읽는 길 · 새 endpoint 를 만들지 않는다)
 /* ETag 기억을 껐다 켜도 남기는 길 — 로그인 없는 읽기 · 로그인 읽기 */
 const PERSIST_PUBLIC = Object.freeze(['/v2/config', '/v2/notices']);
-const PERSIST_AUTHED = Object.freeze(['/v2/catalog', '/v2/me/avatars', '/v2/me/collection', '/v2/me/focus', '/v2/me/friends', '/v2/me/playlist']);
+const PERSIST_AUTHED = Object.freeze(['/v2/catalog', '/v2/me/avatars', '/v2/me/collection', '/v2/me/focus', '/v2/me/friends', '/v2/me/playlist',
+  '/v2/me/gacha', '/v2/me/myhome', '/v2/me/emojis', '/v2/me/xmas']);
 /* 서버에 그 길 자체가 없을 때의 404 code — 자원이 없다는 404(USER_NOT_FOUND 등)와 가른다.
    서버 정본: GlobalExceptionHandler.handleNotFound → ErrorType.NOT_FOUND(404 · code 'NOT_FOUND'). DATA_ROUTE_NOT_FOUND 는 옛 /v1 legacy 의 «맡지 않는 길». */
 const NO_ROUTE_CODES = Object.freeze(['', 'NOT_FOUND', 'DATA_ROUTE_NOT_FOUND']);
