@@ -51,9 +51,11 @@ function world(src, opts){
   const doc = new Proxy({}, { get: (t, k) => k === 'getElementById' ? ((id) => (els[id] || (els[id] = el()))) : anything() });
   const sends = [];          // chatNet.sendText 부름 — { room, msg, tab, resolve }
   const subs = [];           // chatNet.subscribeLog 부름 — { room, cb, limit, tab }
+  const reconnectFns = [];   // chatNet.onReconnect 에 건 함수 — realtime 다시 붙음
   const chatNet = {
     sendText: (room, text, tab) => new Promise((resolve) => sends.push({ room, msg: { text }, tab, resolve })),
     subscribeLog: (room, cb, limit, tab, onFail) => { const s = { room, cb, limit, tab, onFail, off: false }; subs.push(s); return () => { s.off = true; }; },
+    onReconnect: (fn) => { reconnectFns.push(fn); },
   };
   const fb = {};
   let opened = null;          // 대화창 본문 구독(chatHistory.open)
@@ -71,13 +73,13 @@ function world(src, opts){
     officeMode: () => false, findMySeat: () => null, getMyUserId: () => ME, myCode: () => ME, chatNet, chatHistory: () => fb.chatHistory, getDisplayName: () => '나', toast(){},
     _chatEsc: (s) => String(s), escHtml: (s) => String(s),
     _chatLogCache: () => cache, setChatLogCache: (v) => { cache = v; }, _chatLogUnsub: () => null, setChatLogUnsub(){},
-    CHAT_WIN_POS_KEY: () => 'tw.chatWinPos', bringWinToFront(){}, demojiCatalog: { DIR: '', LIST: [], BY_ID: {}, BY_CMD: {} }, chatNotice: { onChange(){}, isActive: () => false, available: () => false, submit: () => false, start(){}, stop(){}, count: () => 0, open(){}, close(){}, hint: () => '' }, chatFocus: { onChange(){}, isActive: () => false, available: () => false, submit: () => false, start(){}, stop(){}, open(){}, close(){}, hint: () => '' }, seats: [], _myHomeData: () => null, isAdmin: () => false,
+    CHAT_WIN_POS_KEY: () => 'tw.chatWinPos', bringWinToFront(){}, demojiCatalog: { DIR: '', LIST: [], BY_ID: {}, BY_CMD: {} }, chatNotice: { onChange(){}, isActive: () => false, available: () => false, submit: () => false, start(){}, stop(){}, closeView(){}, count: () => 0, open(){}, close(){}, hint: () => '' }, chatFocus: { onChange(){}, isActive: () => false, available: () => false, submit: () => false, start(){}, stop(){}, open(){}, close(){}, hint: () => '' }, seats: [], _myHomeData: () => null, isAdmin: () => false,
   }, { get: (t, k) => (k in t ? t[k] : (() => any)) });
   const api = new Function('window', 'document', 'localStorage', 'navigator', 'firebaseAPI', 'ChatTabs', 'companion', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'TwSafeHtml', 'module',
     src + '\nreturn window.TwChatUi;')(win, doc, ls, any, fb, tabsApi, any, () => 0, () => 0, () => {}, () => {}, () => 0, any, undefined);
   const ui = api.createChatUi(deps);
   return {
-    ui, store, els, sends, subs, win, setRoom: (v) => { room = v; },
+    ui, store, els, sends, subs, win, setRoom: (v) => { room = v; }, reconnect: (r) => reconnectFns.forEach((f) => f(r)),
     opened: () => opened,
     readOf: (key) => store['tw_chat_read:' + key] || null,
     type: (text) => { els.chatInput = els.chatInput || el(); els.chatInput.value = text; ui._sendChatWindowMsg(); },
@@ -163,7 +165,7 @@ async function judgeAll(src){
     // 다시 들어옴 — 창은 닫힌 채 뱃지 구독이 서버 진짜 시각 목록을 센다
     w.els.chatOverlay.style.display = 'none';
     w.ui._syncChatBadgeSub(true);
-    const sub = w.subs.filter((s) => !s.off && s.limit === 30 && s.tab === undefined).pop();
+    const sub = w.subs.filter((s) => !s.off && s.limit === 30 && s.tab === 'general').pop();
     sub && sub.cb(before.concat([{ id: '-B', ts: 2000, uid: ME, name: '나', text: '나 간다' }]));
     const badge = w.els.myChatBadge;
     t(!!sub && !badge.classList.contains('on') && badge.textContent === '', '4-2 ★ 다시 들어와 셀 때 내 메시지가 «안 읽음 1» 로 안 잡힌다' + (badge.textContent ? ' — 뱃지 ' + badge.textContent : ''));
@@ -212,14 +214,19 @@ async function judgeAll(src){
     try{
       const w = world(src, { store: { 'tw_chat_read:R1': 'T1000:-A' } });
       w.ui._syncChatBadgeSub(true);
-      const sub = w.subs.filter((s) => !s.off && s.limit === 30 && s.tab === undefined).pop();
+      const sub = w.subs.filter((s) => !s.off && s.limit === 30 && s.tab === 'general').pop();
       sub.onFail(new Error('503'));
       const badge = w.els.myChatBadge;
       t(badge.textContent === '?' && badge.classList.contains('on') && warns.length >= 1, '7-1 ★ 뱃지 구독이 실패하면 «?» 로 보인다(0 으로 지우지 않는다) + console.warn');
-      sub.cb([{ id: '-A', ts: 1000, uid: 'u-x', name: '친구', text: '전' }, { id: '-D', ts: 2100, uid: 'u-x', name: '친구', text: '새 글' }]);
-      t(badge.textContent === '1', '7-2 다시 받으면 숫자로 돌아온다');
+      t(sub.off && w.subs.filter((s) => !s.off && s.tab === 'general').length === 0, '7-1b ★ 실패한 구독은 끊고 저절로 다시 묻지 않는다(타이머 없음)');
+      sub.cb([{ id: '-A', ts: 1000, uid: 'u-x', name: '친구', text: '전' }]);
+      t(badge.textContent === '?', '7-1c 끊은 구독에 늦게 온 줄로 숫자를 세지 않는다(«?» 그대로)');
+      w.reconnect('R1');   // 다음 사건 — realtime 다시 붙음
+      const sub2 = w.subs.filter((s) => !s.off && s.limit === 30 && s.tab === 'general').pop();
+      sub2 && sub2.cb([{ id: '-A', ts: 1000, uid: 'u-x', name: '친구', text: '전' }, { id: '-D', ts: 2100, uid: 'u-x', name: '친구', text: '새 글' }]);
+      t(!!sub2 && sub2 !== sub && badge.textContent === '1', '7-2 다음 사건(다시 붙음)에 한 번 다시 묻고, 받으면 숫자로 돌아온다');
       t(errs.join() === 'E-CHAT-02', '7-2b ★ 뱃지 실패는 E-CHAT-02 를 알린다' + (errs.length !== 1 ? ' — ' + errs.length + '번' : ''));
-      sub.onFail(new Error('503')); sub.onFail(new Error('503'));
+      sub2.onFail(new Error('503')); w.reconnect('R1'); w.subs.filter((s) => !s.off && s.tab === 'general').pop().onFail(new Error('503'));
       t(errs.length === 1, '7-2c ★ 같은 방에서 또 실패해도 E-CHAT-02 는 한 번만 알린다' + (errs.length !== 1 ? ' — ' + errs.length + '번' : ''));
     } finally { globalThis.TwErrorCodes = g0; console.warn = w0; }
   }
@@ -229,14 +236,17 @@ async function judgeAll(src){
     globalThis.TwErrorCodes = { notify: (c) => { if(c === 'E-CHAT-02') errs.push(c); } }; console.warn = () => {};
     try{
       const w = world(src, { store: { 'tw_chat_read:R1': 'T1000:-A', 'tw_chat_read:R1#s1': 'T1000:-A', 'tw_chat_join:R1': '' } });
+      w.ui._syncChatBadgeSub(true);   // 방에 들어옴(매 프레임 칩 갱신) — 탭마다 구독은 창을 열기 전부터
       w.ui.openChatWindow();
       const tabSub = w.subs.filter((s) => !s.off && s.tab === 's1').pop();
       const bar = () => String(w.els.chatTabs && w.els.chatTabs.innerHTML);
       t(!!tabSub && !/ct-unread/.test(bar()), '7-3 아직 안 받은 탭에는 안 읽은 표시가 없다(? 도 숫자도 아님)');
       tabSub.onFail(new Error('503'));
       t(/ct-unread"[^>]*>\?</.test(bar()), '7-4 ★ 탭 구독이 실패하면 그 탭에 «?» 가 보인다');
-      tabSub.cb([{ id: '-A', ts: 1000, uid: 'u-x', name: '친구', text: '전' }, { id: '-D', ts: 2100, uid: 'u-x', name: '친구', text: '새 글' }]);
-      t(/ct-unread">1</.test(bar()) && !/\?</.test(bar()), '7-5 다시 받으면 «?» 가 숫자로 돌아온다');
+      w.ui.closeChatWindow(); w.ui.openChatWindow();   // 다음 사건 — 창을 다시 엶
+      const tabSub2 = w.subs.filter((s) => !s.off && s.tab === 's1').pop();
+      tabSub2 && tabSub2.cb([{ id: '-A', ts: 1000, uid: 'u-x', name: '친구', text: '전' }, { id: '-D', ts: 2100, uid: 'u-x', name: '친구', text: '새 글' }]);
+      t(!!tabSub2 && tabSub2 !== tabSub && /ct-unread">1</.test(bar()) && !/\?</.test(bar()), '7-5 창을 다시 열면 못 받은 탭만 한 번 다시 묻고, 받으면 «?» 가 숫자로 돌아온다');
       t(errs.join() === 'E-CHAT-02', '7-6 ★ 탭 실패도 E-CHAT-02 를 알린다' + (errs.length !== 1 ? ' — ' + errs.length + '번' : ''));
     } finally { globalThis.TwErrorCodes = g0; console.warn = w0; }
   }
@@ -248,10 +258,10 @@ async function judgeAll(src){
   rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1~5. 실제로 돌려 보기'); chk(ok, msg); });
   say('── 7. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
-    ['탭 실패를 «?» 로 그리지 않음', (s) => s.replace("const unk = t.id !== cur && _chatTabUnread[t.id] === null;", 'const unk = false;')],
-    ['뱃지 실패를 알리지 않음(0 으로 보임)', (s) => s.replace("e => { _chatUnreadFailed(room, '', e); _setChatBadge(null); }", 'undefined')],
+    ['탭 실패를 «?» 로 그리지 않음', (s) => s.replace("const unk = t.id !== cur && n === null;", 'const unk = false;')],
+    ['뱃지 실패를 알리지 않음(0 으로 보임)', (s) => s.replace("    e.failed = true; e.list = null; e.dead = true;", "    e.list = null; e.dead = true;")],
     ['안 읽은 수 실패마다 E-CHAT-02 를 알림(한 번 제한 없음)', (s) => s.replace("if(_chatUnreadNotifiedRoom === room) return;", '')],
-    ['안 읽은 수 실패를 E-CHAT-02 로 알리지 않음', (s) => s.replace("TwErrorCodes.notify('E-CHAT-02', e);\n}\nfunction _startChatBadgeSub", "}\nfunction _startChatBadgeSub")],
+    ['안 읽은 수 실패를 E-CHAT-02 로 알리지 않음', (s) => s.replace("TwErrorCodes.notify('E-CHAT-02', e);\n}\nfunction _chatUnreadDrop", "}\nfunction _chatUnreadDrop")],
     ['기록을 못 열면 최근 줄 구독으로 돌림(예전 갈래)', (s) => s.replace('catch(e){ histFail(e); }', 'catch(e){ chatNet.subscribeLog(room, _onList, undefined, tab); }')],
     ['보낸 뒤 읽음 저장 빼기(예전)', (s) => s.replace('if(r && r.ok) _chatMarkSentRead(sendKey, r);', '')],
     ['앞으로만 빼기 — 늘 덮기', (s) => s.replace(/(function _chatMarkSentRead\(key, sent\)\{[\s\S]*?)if\(!old \|\| !CHAT_MARK_RE\.test\(old\) \|\| _chatIsAfter\(sent, old\)\) /, '$1')],

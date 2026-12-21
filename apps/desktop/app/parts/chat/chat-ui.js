@@ -397,15 +397,21 @@ function _chatMarkSentRead(key, sent){
   if(!old || !CHAT_MARK_RE.test(old) || _chatIsAfter(sent, old)) _saveChatReadMarker(key, _chatMarkOf(sent));
 }
 
-/* ── 💬 안 읽은 개수 뱃지 ────────────────────────────────────────────────
-   대화창이 닫혀 있는 동안에만 얇게 구독해서(최근 CHAT_BADGE_LIMIT건) 마커보다 뒤인 메시지를 센다.
-   · 대화창이 열려 있으면 구독을 끊는다 — 본문 구독(100건)과 중복 트래픽을 만들지 않기 위함.
-   · 상한을 넘으면 "30+"로 표시. 정확한 개수보다 트래픽을 아끼는 쪽을 택한 값이라, 숫자만 바꾸면 조절된다.
-   · 그 방 첫 방문(마커 없음)이면 '지금까지는 다 읽은 것'으로 보고 마커만 심는다 — 입장하자마자
+/* ── 💬 안 읽은 수(💬 뱃지 · 탭 숫자) — 방에 있는 동안 탭마다 구독 하나 ─────────────────
+   · 방에 들어오면 탭마다(#일반 + 방장이 만든 탭) 최근 CHAT_BADGE_LIMIT 줄을 한 번 받고, 그 뒤는 대화 포트가 넘겨 주는 새 줄(chatLine)로만 센다.
+     대화창을 열고 닫아도 구독을 끊지 않는다 — 닫을 때 다시 받지 않는다. 방을 나가거나 계정이 바뀌면 끊는다.
+     탭 목록이 바뀌면 새 탭(같은 자리에 새로 만든 탭 포함)만 더 받고 지운 탭만 끊는다.
+   · 💬 뱃지는 대화창이 닫혀 있을 때 #일반 수, 탭 숫자는 보고 있지 않은 탭 수(보고 있는 탭은 0).
+   · 못 받으면 «?»(모름 — 0 이 아니다) · 그 탭 구독은 끊고(앞이 빈 채 새 줄만 세지 않게), 다음 사건(창 열기 · 탭 바꾸기 · realtime 다시 붙음)에
+     그 탭만 한 번 다시 묻는다. 시간으로 다시 묻지 않는다. E-CHAT-02 는 방마다 한 번.
+   · realtime 이 다시 붙으면(chat-rt.js onReconnect) 끊긴 동안의 줄을 서버가 다시 보내 주지 않으니 탭마다 한 번 다시 받는다.
+   · 상한을 넘으면 "30+". 그 방 첫 방문(마커 없음)이면 '지금까지는 다 읽은 것'으로 보고 마커만 심는다 — 입장하자마자
      지난 대화가 전부 안 읽음으로 잡히는 걸 막는다(구분선 동작과 동일한 규칙). */
 const CHAT_BADGE_LIMIT = 30;
-let _chatBadgeUnsub = null;
-let _chatBadgeRoom  = null;
+let _chatUnreadKey  = null;     // 방 + 계정 — 바뀌면 처음부터
+let _chatUnreadRoom = null;
+const _chatUnreadTabs = {};     // tabId → { sig(id:만든 시각), list(null = 받는 중 · 못 받음), failed, unsub }
+let _chatUnreadSig = '';        // 마지막으로 그린 탭 숫자 — 같으면 탭 줄을 다시 그리지 않는다(이름 고치는 칸을 건드리지 않게)
 
 function _chatWindowIsOpen(){
   const ov=document.getElementById('chatOverlay');
@@ -461,10 +467,6 @@ function _setChatBadge(n){
   el.textContent = (n >= CHAT_BADGE_LIMIT) ? (CHAT_BADGE_LIMIT+'+') : String(n);
   el.classList.add('on');
 }
-function _stopChatBadgeSub(){
-  if(_chatBadgeUnsub){ try{ _chatBadgeUnsub(); }catch(_){} _chatBadgeUnsub=null; }
-  _chatBadgeRoom = null;
-}
 /* 안 읽은 수를 못 불러옴 — 숫자 자리는 «?» 로 두고(0 아님) E-CHAT-02 는 방마다 한 번만 알린다(뱃지 · 탭 구독이 한꺼번에 실패해도 여러 번 안 띄운다) */
 let _chatUnreadNotifiedRoom = null;
 function _chatUnreadFailed(room, what, e){
@@ -473,37 +475,104 @@ function _chatUnreadFailed(room, what, e){
   _chatUnreadNotifiedRoom = room;
   TwErrorCodes.notify('E-CHAT-02', e);
 }
-function _startChatBadgeSub(room){
-  if(!room) return;
-  _stopChatBadgeSub();
-  _chatBadgeRoom = room;
-  _chatBadgeUnsub = chatNet.subscribeLog(room, list => {
-    /* 🚪 대화창을 안 열어도 방에 들어와 있으면 이 구독이 먼저 도착한다 — 입장 시점은 여기가 더 정확하다.
-       ⚠️ 이 구독은 최근 CHAT_BADGE_LIMIT 건만 받는다. 그래도 **마지막 키**는 전체 목록의 마지막과
-         같으므로 컷 위치는 정확하다(앞이 잘려도 마지막은 마지막이다). */
-    _noteChatJoin(room, list);
-    const marker = _loadChatReadMarker(room);
-    if(!marker){
-      // 첫 방문 — 지금 시점을 읽음으로 심고 뱃지는 안 띄움
-      const last=_chatLastOf(list); if(last) _saveChatReadMarker(room, _chatMarkOf(last));
-      _setChatBadge(0); return;
-    }
-    let n=0;
-    (list||[]).forEach(m => { if(_chatIsAfter(m, marker)) n++; });
-    _setChatBadge(n);
-  }, CHAT_BADGE_LIMIT, undefined, e => { _chatUnreadFailed(room, '', e); _setChatBadge(null); });
+function _chatUnreadDrop(id){
+  const e = _chatUnreadTabs[id]; if(!e) return;
+  delete _chatUnreadTabs[id];
+  if(e.unsub){ try{ e.unsub(); }catch(_){} }
 }
-/* 매 프레임 호출되는 칩 갱신에서 불림 — 방/창 상태가 바뀔 때만 실제로 구독을 갈아끼운다. */
+function _chatUnreadStop(){
+  Object.keys(_chatUnreadTabs).forEach(_chatUnreadDrop);
+  _chatUnreadKey = null; _chatUnreadRoom = null; _chatUnreadSig = '';
+}
+/* 한 탭 구독 — 앞 구독이 있으면 바꾼다(다시 묻기 · 다시 붙음). 다시 받는 동안은 앞서 받은 목록으로 센다(못 받았던 탭은 «?» 그대로). */
+function _chatUnreadSub(room, t){
+  const prev = _chatUnreadTabs[t.id];
+  _chatUnreadDrop(t.id);
+  const e = { sig: t.id + ':' + t.ts, list: (prev && !prev.failed) ? prev.list : null, failed: !!(prev && prev.failed), unsub: null, dead: false };
+  _chatUnreadTabs[t.id] = e;
+  const key = _chatMarkKey(room, t.id);
+  const unsub = chatNet.subscribeLog(room, list => {
+    if(_chatUnreadTabs[t.id] !== e || e.dead) return;
+    /* 🚪 대화창을 안 열어도 방에 들어와 있으면 이 구독이 먼저 도착한다 — 입장 시점은 여기가 더 정확하다.
+       ⚠️ 최근 CHAT_BADGE_LIMIT 건만 받지만 **마지막 키**는 전체 목록의 마지막과 같으므로 컷 위치는 정확하다.
+       ⚠️ 읽음 마커를 심기 «전» 에 부른다(_noteChatJoin 주석의 순서 전제). */
+    if(t.id === 'general') _noteChatJoin(room, list);
+    if(!_loadChatReadMarker(key)){ const last = _chatLastOf(list); if(last) _saveChatReadMarker(key, _chatMarkOf(last)); }   // 첫 방문 — 지금까지는 읽은 것
+    e.list = list; e.failed = false;
+    _chatUnreadPaint();
+  }, CHAT_BADGE_LIMIT, t.id, err => {
+    if(_chatUnreadTabs[t.id] !== e) return;
+    e.failed = true; e.list = null; e.dead = true;
+    if(e.unsub){ try{ e.unsub(); }catch(_){} e.unsub = null; }
+    _chatUnreadFailed(room, t.id === 'general' ? '' : '#' + t.id, err);
+    _chatUnreadPaint();
+  });
+  if(_chatUnreadTabs[t.id] === e && !e.dead) e.unsub = unsub;
+  else{ try{ unsub(); }catch(_){} }   // 구독이 열자마자 실패를 알렸다
+}
+/* 탭 목록에 맞춘다 — 새 탭만 받고 지운 탭(같은 자리 새 탭 포함)만 끊는다 */
+function _chatUnreadSyncTabs(room){
+  if(!room || _chatUnreadRoom !== room || !window.ChatTabs) return;
+  const tabs = ChatTabs.list(_chatTabMeta());
+  const want = {};
+  tabs.forEach(t => { want[t.id] = t.id + ':' + t.ts; });
+  Object.keys(_chatUnreadTabs).forEach(id => { if(want[id] !== _chatUnreadTabs[id].sig) _chatUnreadDrop(id); });
+  tabs.forEach(t => { if(!_chatUnreadTabs[t.id]) _chatUnreadSub(room, t); });
+  _chatUnreadPaint();
+}
+/* 다음 사건(창 열기 · 탭 바꾸기)에 — 못 받은 탭만 한 번 다시 묻는다 */
+function _chatUnreadRetry(){
+  const room = _chatUnreadRoom;
+  if(!room || !window.ChatTabs) return;
+  ChatTabs.list(_chatTabMeta()).forEach(t => { const e = _chatUnreadTabs[t.id]; if(e && e.failed) _chatUnreadSub(room, t); });
+}
+/* 🔌 realtime 이 같은 방에 다시 붙음 — 끊긴 동안의 줄은 서버가 다시 보내 주지 않는다. 기록은 열어 둔 탭만 그 뒤를(chat-history.js) · 안 읽은 수는 탭마다 한 번 */
+function _chatOnReconnect(room){
+  try{ chatHistory().reconnected(room); }catch(e){ console.warn('[대화] 다시 붙은 뒤 지난 기록을 다시 받지 못했어요', e); }
+  if(!room || room !== _chatUnreadRoom || !window.ChatTabs) return;
+  ChatTabs.list(_chatTabMeta()).forEach(t => _chatUnreadSub(room, t));
+}
+let _chatReconnectOn = false;   // 다시 붙음 알림을 걸었나 — 처음 방에 들어올 때 한 번 건다(대화 포트는 앱 한 벌)
+/* 그 탭 안 읽은 수 — 숫자 · null(못 받음 — «?») · undefined(받는 중 — 아무것도 안 그린다) */
+function _chatUnreadOf(tabId){
+  const room = _chatUnreadRoom, e = _chatUnreadTabs[tabId];
+  if(!room || !e) return undefined;
+  if(e.failed) return null;
+  if(!e.list) return undefined;
+  const mark = _loadChatReadMarker(_chatMarkKey(room, tabId));
+  if(!mark) return 0;
+  return e.list.filter(m => _chatIsAfter(m, mark)).length;
+}
+/* 💬 뱃지(창이 닫혀 있을 때 — 열려 있으면 0 · 접혀 있으면 _syncChatMinBadge) · 탭 숫자(바뀌었을 때만) */
+function _chatUnreadPaint(){
+  if(!_chatWindowIsOpen()) _setChatBadge(_chatUnreadOf('general'));
+  if(!window.ChatTabs) return;
+  const cur = _chatMyTabId();
+  const sig = ChatTabs.list(_chatTabMeta()).map(t => t.id + '=' + (t.id === cur ? 0 : String(_chatUnreadOf(t.id)))).join('|');
+  if(sig === _chatUnreadSig) return;
+  _chatUnreadSig = sig;
+  _chatTabsRender();
+}
+/* 매 프레임 호출되는 칩 갱신에서 불림 — 방 · 계정이 바뀔 때만 구독을 갈아끼운다(창을 열고 닫는 것과 무관). */
 function _syncChatBadgeSub(enabled){
   const room = (typeof Presence()!=='undefined' && Presence().roomCode) ? Presence().roomCode() : null;
-  if(!enabled || !room || _chatWindowIsOpen()){
-    if(_chatBadgeUnsub) _stopChatBadgeSub();
+  if(!enabled || !room){
+    if(_chatUnreadRoom){ _chatUnreadStop(); chatNotice.start(); }   // 방을 나감 — 안 읽은 수 · 📢 공지 구독을 끊는다(공지 start 는 시크릿룸이 아니면 끊는다)
     /* ▁ 최소화 중에는 0 으로 지우지 않는다 — 그때의 뱃지는 본문 구독이 세고 있다
        (_syncChatMinBadge). 여기서 매 프레임 0 을 쓰면 뱃지가 절대 안 뜬다. */
     if(!(_chatWindowIsOpen() && _chatIsMinimized())) _setChatBadge(0);
     return;
   }
-  if(_chatBadgeRoom !== room) _startChatBadgeSub(room);
+  const key = room + '\n' + String(getMyUserId());
+  if(_chatUnreadKey !== key){
+    if(!_chatReconnectOn){ chatNet.onReconnect(_chatOnReconnect); _chatReconnectOn = true; }
+    _chatUnreadStop();
+    _chatUnreadKey = key; _chatUnreadRoom = room;
+    _chatUnreadSyncTabs(room);
+    chatNotice.start();   // 📢 시크릿룸이면 방에 있는 동안 공지 구독(창과 무관)
+    return;
+  }
+  if(_chatWindowIsOpen() && !_chatIsMinimized()) _setChatBadge(0);
 }
 function openChatWindow(){
   const ov=document.getElementById('chatOverlay'); if(!ov) return;
@@ -519,17 +588,17 @@ function openChatWindow(){
   /* 🗑 확인창은 창 안에 있어서 창을 닫아도 열린 상태가 남는다 — 다시 열었을 때 삭제 확인창이
      먼저 떠 있으면 사고다. 여는 자리에서 반드시 닫아 둔다. */
   _chatDelClose();
-  _loadMyEmojis();   // 내 이모티콘 로드(다른 방 가도 유지)
+  _ensureMyEmojis();   // 내 이모티콘 — 계정마다 처음 한 번만 받는다(다른 방 가도 유지 · 못 받았으면 ↻ 누를 때만 다시)
   // 패널은 닫힌 상태로 시작
   const _ep=document.getElementById('chatEmojiWin'); if(_ep) _ep.classList.remove('on');
   // 대화 기록 구독 시작
   const room = (typeof Presence()!=='undefined' && Presence().roomCode) ? Presence().roomCode() : null;
-  _stopChatBadgeSub();   // 본문 구독과 중복되지 않게 뱃지 구독 해제
-  _setChatBadge(0);
+  _setChatBadge(0);      // 💬 뱃지는 창이 닫혀 있을 때만 — 안 읽은 수 구독은 창과 무관하게 그대로 둔다
+  _chatUnreadRetry();    // 못 받은 탭이 있으면 이 사건에 한 번 다시
   /* 💬 탭 — 방이 바뀌었으면 그 방에서 마지막에 보던 탭(이 PC 에 기억 · 없으면 #일반). 같은 방이면 그대로. */
   _chatTabSyncRoom(room);
   _chatSubscribeTab(room);
-  chatNotice.start();    // 📢 시크릿룸이면 공지 구독(창이 열려 있는 동안만)
+  chatNotice.start();    // 📢 시크릿룸이면 공지 구독(방에 있는 동안 — 이미 있으면 그대로 · 못 받았으면 이 사건에 다시)
   chatFocus.start();     // 📊 #집중 탭 보는 중이면 방이 바뀐 것에 맞춰 다시(구독은 탭을 보는 동안만)
   _chatOffRefreshUI();   // 입력칸 안내문의 #탭 이름을 방 · 탭이 정해진 뒤에 다시
   const inp=document.getElementById('chatInput'); if(inp){ inp.value=''; setTimeout(()=>inp.focus(),0); }
@@ -537,8 +606,7 @@ function openChatWindow(){
 function closeChatWindow(){
   // 🔖 닫는 시점까지를 읽음 처리 — 다음에 열면 그 아래로 쌓인 메시지에 구분선이 붙는다.
   _markChatRead();
-  _chatTabUnreadStop();   // 💬 다른 탭 안 읽음 구독은 창이 열려 있는 동안만
-  chatNotice.stop();      // 📢 공지 구독도 창이 열려 있는 동안만
+  chatNotice.closeView(); // 📢 #공지 보기만 접는다 — 공지 구독은 방에 있는 동안 둔다
   chatFocus.stop();       // 📊 집중 기록 구독 해제
   /* ▁ 최소화한 채로 닫으면 다음에 열 때 입력칸만 뜬다 — "채팅창이 사라졌다"로 읽힌다.
      닫을 때 항상 원래 크기로 되돌린다(높이 복원도 여기서 같이 일어난다). */
@@ -546,6 +614,7 @@ function closeChatWindow(){
   _chatCtxClose();
   const ov=document.getElementById('chatOverlay'); if(ov) ov.style.display='none';
   if(_chatLogUnsub()){ try{ _chatLogUnsub()(); }catch(_){} setChatLogUnsub(null); }
+  _chatUnreadPaint();     // 💬 뱃지 — 방금 읽음으로 적은 표시로 메모리에서 다시 센다(다시 받지 않는다)
 }
 // 저장된 위치+크기 복원 (없으면 기본). 화면 밖이면 중앙으로 되돌림(해상도 변경 대비).
 function _restoreChatWinPos(){
@@ -620,9 +689,7 @@ function _chatTabSyncRoom(room){
   if(!room || _chatTabRoom === room) return;
   _chatTabRoom = room; _chatMyTab = _chatTabLoad(room);
 }
-const _chatTabUnread = {};        // tabId → 안 읽은 수 (창이 열려 있는 동안, 보고 있지 않은 탭만)
-let _chatTabUnreadUnsubs = [];
-const CHAT_TAB_UNREAD_LIMIT = 30;
+const CHAT_TAB_UNREAD_LIMIT = CHAT_BADGE_LIMIT;   // 탭 숫자 상한 — 안 읽은 수 구독(_chatUnreadSub)이 받는 줄 수와 같다
 /* 🛰 탭 정의 바꾸기 — 방 포트 meta(방장만 · 서버가 검사). 탭을 만들거나 지우면 서버가 그 탭 기록을 먼저 비운다. 반환 { ok, id?, reason? }. */
 function _chatTabServer(){ try{ return (typeof Presence() !== 'undefined' && Presence().serverProvider && Presence().serverProvider()) || null; }catch(_){ return null; } }
 async function _chatTabAdd(room, name){
@@ -659,13 +726,15 @@ function _chatTabName(id){
   return t ? t.name : '일반';
 }
 function _chatMarkKey(room, tab){ return window.ChatTabs ? ChatTabs.markKey(room, tab) : room; }
-let _chatHistFail = false, _chatHistRoom = null;   // 서버 지난 기록을 못 받음 — 대화 맨 위에 «못 불러왔어요 + [다시 시도]» 한 줄(빈 대화로 그리지 않는다)
+let _chatHistFail = false, _chatHistRoom = null;
+const _chatHistNotified = new Set();   // 방 · 탭 — 지난 기록 실패(E-CHAT-02)를 이미 알림. 같은 방 · 탭은 한 번만(사람이 [다시 시도]를 누르면 다시)   // 서버 지난 기록을 못 받음 — 대화 맨 위에 «못 불러왔어요 + [다시 시도]» 한 줄(빈 대화로 그리지 않는다)
 /* [다시 시도] — 지금 방 · 탭의 기록을 처음부터 다시 받는다(실패하면 E-CHAT-02 를 다시 알린다 — 사람이 누른 때만) */
-function _chatRetryHistory(){ if(_chatHistRoom) _chatSubscribeTab(_chatHistRoom); }
-/* 지금 탭의 기록을 구독한다 — 창을 열 때 · 탭을 바꿀 때 · 다시 시도 */
-function _chatSubscribeTab(room){
+function _chatRetryHistory(){ if(_chatHistRoom) _chatSubscribeTab(_chatHistRoom, true); }
+/* 지금 탭의 기록을 구독한다 — 창을 열 때 · 탭을 바꿀 때 · 다시 시도(byUser) */
+function _chatSubscribeTab(room, byUser){
   const tab = _chatMyTabId();
   const key = _chatMarkKey(room, tab);
+  const loud = byUser === true || !_chatHistNotified.has(key);
   _chatHistFail = false; _chatHistRoom = room;
   // 🔖 이번 세션의 구분선 위치를 여기서 '고정' — 이후 창이 열려 있는 동안 새 메시지가 와도 선은 움직이지 않는다.
   _chatReadRoom = key;
@@ -681,38 +750,14 @@ function _chatSubscribeTab(room){
     if(_chatReadRoom !== key) return;   // 그 사이 탭 · 방을 옮겼다
     _chatHistFail = true;
     console.warn('[대화] 지난 기록을 못 불러왔어요', e);
-    TwErrorCodes.notify('E-CHAT-02', e);
+    if(loud){ _chatHistNotified.add(key); TwErrorCodes.notify('E-CHAT-02', e); }
     try{ _renderChatLog(_chatLogCache()); }catch(err){ console.warn('[대화] 안내 줄을 그리지 못했어요', err); }   // 안내 줄을 그린다
   };
   if(room){
     try{ setChatLogUnsub(chatHistory().open(room, tab, _onList, histFail)); }
     catch(e){ histFail(e); }   // 기록 모듈이 없거나 열다 던짐 — 다른 길로 돌리지 않고 같은 «못 불러옴» 으로
   }
-  _chatTabUnreadStart(room);
   _chatTabsRender();
-}
-/* 보고 있지 않은 탭은 작은 limit 로 가볍게 구독해 숫자만 센다(본문은 받지 않는다). */
-function _chatTabUnreadStop(){
-  _chatTabUnreadUnsubs.forEach(u => { try{ u(); }catch(_){} });
-  _chatTabUnreadUnsubs = [];
-  Object.keys(_chatTabUnread).forEach(k => delete _chatTabUnread[k]);
-}
-function _chatTabUnreadStart(room){
-  _chatTabUnreadStop();
-  if(!room || window._activeChannel !== 2 || !window.ChatTabs) return;
-  const cur = _chatMyTabId();
-  ChatTabs.list(_chatTabMeta()).forEach(t => {
-    if(t.id === cur) return;
-    const key = _chatMarkKey(room, t.id);
-    _chatTabUnreadUnsubs.push(chatNet.subscribeLog(room, list => {
-      let mark = _loadChatReadMarker(key);
-      const last = _chatLastOf(list);
-      // 처음 보는 탭이면 '지금까지는 읽은 것' — 뱃지 구독과 같은 규칙
-      if(!mark && last){ mark = _chatMarkOf(last); _saveChatReadMarker(key, mark); }
-      _chatTabUnread[t.id] = mark ? list.filter(m => _chatIsAfter(m, mark)).length : 0;
-      _chatTabsRender();
-    }, CHAT_TAB_UNREAD_LIMIT, t.id, e => { _chatUnreadFailed(room, '#' + t.id, e); _chatTabUnread[t.id] = null; _chatTabsRender(); }));
-  });
 }
 function _chatSwitchTab(id){
   const room = _chatRoomCode(); if(!room) return;
@@ -722,11 +767,12 @@ function _chatSwitchTab(id){
   _chatMyTab = next; _chatTabRoom = room;
   _chatTabSave(room, next);        // 다음에 이 방에 들어오면(재부팅 포함) 이 탭부터
   _chatSubscribeTab(room);
+  _chatUnreadRetry();              // 못 받은 탭이 있으면 이 사건에 한 번 다시
   _chatOffRefreshUI();             // 입력칸 안내문(#이름)
   _refreshChatMembers();
   if(typeof Presence()!=='undefined' && Presence().broadcastNow) Presence().broadcastNow();   // 내 탭을 방에 알린다
 }
-/* 방 메타가 바뀌었다 — 내 탭이 지워졌으면 #일반으로, 탭 목록이 바뀌었으면 안 읽음 구독을 다시. */
+/* 방 메타가 바뀌었다 — 내 탭이 지워졌으면 #일반으로, 탭 목록이 바뀌었으면 안 읽은 수 구독을 맞춘다(새 탭만 받고 지운 탭만 끊는다). */
 let _chatTabSig = '';
 function _chatTabsOnMeta(){
   if(!window.ChatTabs) return;
@@ -744,11 +790,11 @@ function _chatTabsOnMeta(){
     // 기억한 탭이 메타가 온 뒤에야 풀렸다 — #일반으로 열어 둔 구독을 그 탭으로 옮긴다
     _chatSubscribeTab(room); _chatOffRefreshUI();
     if(typeof Presence()!=='undefined' && Presence().broadcastNow) Presence().broadcastNow();
-  }else if(sig !== _chatTabSig && _chatWindowIsOpen()){
-    _chatTabUnreadStart(room);
   }
+  if(sig !== _chatTabSig) _chatUnreadSyncTabs(room);
   _chatTabSig = sig;
-  if(_chatWindowIsOpen()){ chatNotice.start(); chatFocus.start(); }   // 📢 방 메타가 온 뒤에야 시크릿룸인 줄 알 수 있는 경우 · 방이 바뀐 경우
+  chatNotice.start();   // 📢 방 메타가 온 뒤에야 시크릿룸인 줄 알 수 있는 경우 · 방이 바뀐 경우(이미 그 방 구독이 있으면 그대로)
+  if(_chatWindowIsOpen()) chatFocus.start();
   _chatTabsRender();
 }
 /* 탭 줄 — 고정 · 스크롤바 없음. 좁아지면 이름만 줄임표, 인원 · 안 읽음 숫자는 늘 보인다(CSS). */
@@ -778,8 +824,9 @@ function _chatTabsRender(){
   }
   tabs.forEach(t => {
     if(_chatTabEdit && _chatTabEdit.mode === 'rename' && _chatTabEdit.id === t.id){ h.push(_chatTabEditHtml(t.name)); return; }
-    const unk = t.id !== cur && _chatTabUnread[t.id] === null;   // 못 불러옴 — «?» (0 이 아니다)
-    const un = t.id === cur ? 0 : (_chatTabUnread[t.id] || 0);
+    const n = _chatUnreadOf(t.id);
+    const unk = t.id !== cur && n === null;   // 못 불러옴 — «?» (0 이 아니다)
+    const un = (t.id === cur || typeof n !== 'number') ? 0 : n;   // 받는 중이면 아무것도 안 그린다
     h.push('<span class="ct-tab' + ((t.id === cur && !noticeOn && !focusOn) ? ' on' : '') + '" data-tab="' + escHtml(t.id) + '" title="#' + escHtml(t.name) + '">' +
       '<span class="ct-name">#' + escHtml(t.name) + '</span><span class="ct-n">' + Number(cnt[t.id] || 0) + '</span>' +
       (unk ? '<span class="ct-unread" title="안 읽은 수를 못 불러왔어요">?</span>' : un ? '<span class="ct-unread">' + (un >= CHAT_TAB_UNREAD_LIMIT ? CHAT_TAB_UNREAD_LIMIT + '+' : Number(un)) + '</span>' : '') + '</span>');
@@ -1252,10 +1299,28 @@ const DEMOJI_LIST = demojiCatalog.LIST;
 const DEMOJI_BY_ID = demojiCatalog.BY_ID, DEMOJI_BY_CMD = demojiCatalog.BY_CMD;
 
 
-// 내 이모티콘 로드 (대화창 열 때 1회)
+/* 내 이모티콘 — 계정마다 처음 대화창을 열 때 한 번만 받는다. 등록 · 지우기는 메모리를 바로 고치므로 다시 받지 않는다.
+   못 받으면 ↻ 칸 + E-CHAT-04 한 번 — 다시 받기는 사람이 ↻ · 칸을 누를 때만(창을 다시 열어도 저절로 묻지 않는다). 계정이 바뀌면 비우고 다시. */
+let _emojiFor = null;   // 이 이모티콘이 누구 것인가(계정) — 받는 중 · 받음 · 못 받음 모두
+let _emojiSeq = 0;      // 늦게 온 앞 답(앞 계정 · 앞 누름)은 버린다
+function _ensureMyEmojis(){
+  const me = getMyUserId();
+  if(_emojiFor === me){ _renderEmojiPanel(); return; }
+  _emojiFor = me; _emojiCache = {}; _emojiLoadFailed = false;
+  _loadMyEmojis();
+}
+// 내 이모티콘 받기 — 처음 창을 열 때 · ↻ 누를 때(둘 다 사람이 한 일이라 실패하면 알린다)
 async function _loadMyEmojis(){
-  try{ _emojiCache = await chatNet.getEmojis() || {}; _emojiLoadFailed = false; }
-  catch(e){ _emojiLoadFailed = true; try{ TwErrorCodes.notify('E-CHAT-04', e); }catch(_){} }   // _emojiCache 는 그대로(앞서 받은 것이 있으면 둔다)
+  const seq = ++_emojiSeq;
+  try{
+    const got = await chatNet.getEmojis();
+    if(seq !== _emojiSeq) return;
+    _emojiCache = got; _emojiLoadFailed = false;
+  }catch(e){
+    if(seq !== _emojiSeq) return;
+    _emojiLoadFailed = true;   // _emojiCache 는 그대로(앞서 받은 것이 있으면 둔다)
+    try{ TwErrorCodes.notify('E-CHAT-04', e); }catch(_){}
+  }
   _renderEmojiPanel();
 }
 // 이모티콘 창 렌더 — [기본 32개] → [내 이모티콘(× 삭제)] → [＋ 등록] 인라인 나열

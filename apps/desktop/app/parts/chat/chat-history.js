@@ -6,8 +6,8 @@
  *   그 100줄 밖의 대화는 볼 길이 없었다. 지금은 카카오톡처럼
  *   ・서버  — 3일만 둔다(functions/chat-expire.js 가 매일 지운다 · CHAT_SERVER_KEEP_MS). 채널마다 최근 CHAT_KEEP_MAX 줄을 넘는 것도 그때 지운다
  *   ・이 PC — 워킹룸 · 시크릿룸 대화를 IndexedDB 에 채널마다 최근 CHAT_KEEP_MAX 줄까지 쌓는다(넘으면 옛 줄부터 지움).
- *     공용 투게더룸은 저장하지 않는다(요청 — 공용 방은 기록을 남기지 않음). 대신 방에 있는 동안 이 PC 메모리에만 둔다 —
-     방 · 탭마다 처음 한 번만 서버에서 받고, 그 뒤 줄은 대화창이 닫혀 있어도 받아 둔다(다시 열면 요청 없이 바로 그림). 방을 나가면 버린다(dropMemory)
+ *     공용 투게더룸은 저장하지 않는다(요청 — 공용 방은 기록을 남기지 않음). 두 방 모두 방에 있는 동안 이 PC 메모리에 둔다 —
+     방 · 탭마다 처음 한 번만 받고(시크릿룸은 이 PC 저장 뒤만 서버에서), 그 뒤 줄은 대화창이 닫혀 있어도 받아 둔다(다시 열면 요청 없이 바로 그림). 방을 나가면 버린다(dropMemory)
  *   ・이어 받기 — 저장된 마지막 ts(서버 시각) 이후만 받는다. 순서 · 커서는 push key 가 아니라 ts 다
  *     (key 는 보낸 사람 시계로 만들어져 어긋난다 — firebase-init.js _chatOrder 주석). 그래서 규칙에 ts 색인이 있다.
  * [받은 것은 지우지 않는다] 서버에서 3일이 지나 지워져도(child_removed) 이미 받은 줄은 화면 · 저장에 그대로 둔다.
@@ -139,7 +139,8 @@ export function createIdbChatStore(idb, scope){
    store(createIdbChatStore 모양 · 없으면 저장 없이) · channel() → 지금 방 채널('workingroom' | 'togetherroom')
      — firebase-init 은 채널을 모르므로 room-entry 가 bindChannel 로 firebase-ready 때 건다(걸기 전에는 이 PC 에 저장 쪽)
    setTimeout(검사용 · 없으면 전역)
-   저장하지 않는 방의 메모리는 한 방 것만 든다 — 방을 나가거나 계정이 바뀌면 dropMemory() 를 부른다(room-entry doLeaveRoom · session.onReset). */
+   메모리는 한 방 것만 든다 — 방을 나가거나 계정이 바뀌면 dropMemory() 를 부른다(room-entry doLeaveRoom · session.onReset).
+   realtime 이 다시 붙으면 대화창이 reconnected(방) 를 부른다(chat-rt.js onReconnect). */
 export function createChatHistory(deps){
   const store = deps.store || null;
   const later = deps.setTimeout || ((f, ms) => setTimeout(f, ms));
@@ -147,9 +148,11 @@ export function createChatHistory(deps){
   const keep = (room) => !!store && keepsLocal(room, channelOf ? channelOf() : null);
   function bindChannel(fn){ channelOf = fn; }
 
-  /* ── 저장하지 않는 방(공용 투게더룸)의 메모리 ── 탭 → { list, ready, unsub, views, pend, timer }
-     구독은 대화창을 닫아도 열어 둔다 — 닫힌 동안 온 줄도 메모리에 쌓여야 다시 열 때 요청 없이 그릴 수 있다.
-     첫 받기가 실패하면 탭을 버린다(받은 것이 아니다) — 다음에 열 때 다시 받는다. 저절로 다시 받지 않는다. */
+  /* ── 방에 있는 동안의 메모리 ── 탭 → { list, ready, unsub, views, pend, timer, persist, stale }
+     공용 투게더룸 · 시크릿룸 모두 방 · 탭마다 처음 한 번만 받고, 그 뒤 줄은 대화창을 닫아도 받아 둔다(다시 열면 요청 없이 바로 그림).
+     시크릿룸(persist)은 처음에 이 PC 저장(IndexedDB)을 읽고 그 뒤만 서버에서 받으며, 받은 줄을 저장에도 쓴다 — 저장은 껐다 켤 때를 위한 것이다.
+     첫 받기가 실패하면 탭을 버린다(받은 것이 아니다) — 다음에 열 때 다시 받는다. 저절로 다시 받지 않는다.
+     realtime 이 끊겼다 붙으면(reconnected) 보고 있는 탭은 그 자리에서, 닫힌 탭은 «낡음» 으로 두었다 다음에 열 때 마지막 시각 뒤만 다시 받는다. */
   let memRoom = null, memTabs = {};
   const mem = new Map();
   function dropTab(tab){
@@ -163,72 +166,80 @@ export function createChatHistory(deps){
     memRoom = null; memTabs = {};
   }
   function memRoomIs(room){ if(memRoom !== room){ dropMemory(); memRoom = room; } }
+  /* ⚠️ 저장된 것이 없으면 서버의 첫 받기가 끝날 때까지 그리지 않는다 — 빈 목록을 먼저 그리면 app.js 의 입장 컷이
+     «빈 방에 들어왔다» 로 찍혀 지난 대화가 보여 버린다(_noteChatJoin). */
   function openMemory(room, tab, onList, onFail){
     memRoomIs(room);
-    const box = mem.get(tab) || startMemory(room, tab);
+    let box = mem.get(tab);
+    if(box && box.stale){ box.stale = false; follow(room, tab, box, sinceOf(box.list)); }
+    if(!mem.get(tab)) box = startBox(room, tab);   // 없었거나 · 다시 받기가 열자마자 실패해 버려졌다
     const view = { onList, onFail };
     box.views.add(view);
     if(box.ready) onList(box.list);
     return () => { box.views.delete(view); };
   }
-  function startMemory(room, tab){
-    const box = { list: [], ready: false, unsub: null, views: new Set(), pend: [], timer: null };
+  function startBox(room, tab){
+    const persist = keep(room);
+    const box = { list: [], ready: false, unsub: null, views: new Set(), pend: [], timer: null, persist, stale: false, flush: null };
     mem.set(tab, box);
     const alive = () => mem.get(tab) === box;
-    const flush = () => {
+    box.flush = () => {
       box.timer = null;
-      if(box.pend.length){ box.list = tidy(mergeMsgs(box.list, box.pend)).list; box.pend = []; }
+      if(!alive()) return;
+      if(box.pend.length){
+        const add = box.pend; box.pend = [];
+        const r = tidy(mergeMsgs(box.list, add));
+        box.list = r.list;
+        if(persist){
+          const kept = add.filter(m => r.dropped.indexOf(m.id) < 0);
+          if(kept.length) store.put(room, tab, kept);
+          if(r.dropped.length) store.del(room, tab, r.dropped);
+        }
+      }
       if(box.ready) box.views.forEach(v => v.onList(box.list));
     };
-    box.unsub = deps.subscribeSince(room, tab, null,
-      m => { if(m && m.id && alive()){ box.pend.push(m); if(!box.timer) box.timer = later(flush, FLUSH_MS); } },
-      () => { if(!alive()) return; box.ready = true; flush(); },
-      () => {
+    if(!persist){ follow(room, tab, box, null); return box; }
+    (async () => {
+      const r = tidy((await store.load(room, tab)).sort(chatOrder));
+      if(!alive()) return;
+      box.list = r.list;
+      if(r.dropped.length) store.del(room, tab, r.dropped);
+      if(box.list.length){ box.ready = true; box.views.forEach(v => v.onList(box.list)); }
+      follow(room, tab, box, sinceOf(box.list));
+    })();
+    return box;
+  }
+  /* 서버 구독 — since 가 null 이면 마지막 줄들, 숫자면 그 시각 뒤. 앞 구독이 있으면 끊고 바꾼다(다시 붙음 · 낡은 탭 다시 열기). */
+  function follow(room, tab, box, since){
+    const alive = () => mem.get(tab) === box;
+    if(box.unsub){ try{ box.unsub(); }catch(_){} box.unsub = null; }
+    const unsub = deps.subscribeSince(room, tab, since,
+      m => { if(m && m.id && alive()){ box.pend.push(m); if(!box.timer) box.timer = later(box.flush, FLUSH_MS); } },
+      () => { if(!alive()) return; box.ready = true; box.flush(); },
+      () => {   // 서버 기록을 못 받음 — 이 PC 에 있던 줄은 그대로 보이되 «다 받음» 으로 그리지 않고 알린다(빈 대화로 끝내지 않는다)
         if(!alive()) return;
         const views = Array.from(box.views);
+        if(box.list.length && !box.ready) views.forEach(v => v.onList(box.list));
         dropTab(tab);
         views.forEach(v => { if(v.onFail) v.onFail(); });
       });
-    if(!alive()){ try{ box.unsub(); }catch(_){} }   // 구독이 열자마자 실패를 알렸다
-    return box;
+    if(alive()) box.unsub = unsub;
+    else{ try{ unsub(); }catch(_){} }   // 구독이 열자마자 실패를 알렸다
+  }
+  /* realtime 이 끊겼다 같은 방에 다시 붙음(chat-rt.js onReconnect) — 서버는 끊긴 동안의 줄을 다시 보내 주지 않는다.
+     보고 있는 탭은 지금 마지막 시각 뒤만 다시 받고, 닫힌 탭은 «낡음» 표시만 — 다음에 열 때 받는다. 첫 받기 중인 탭은 그 받기가 맡는다. */
+  function reconnected(room){
+    if(!room || memRoom !== room) return;
+    for(const [tab, box] of Array.from(mem.entries())){
+      if(!box.ready) continue;
+      if(box.views.size) follow(room, tab, box, sinceOf(box.list));
+      else box.stale = true;
+    }
   }
 
-  /* 한 탭의 기록을 연다 — 저장된 것을 먼저 그리고, 그 뒤만 서버에서 이어 받는다. 반환: 닫기 함수
-     저장하지 않는 방은 메모리(openMemory)에서 연다.
-     ⚠️ 저장된 것이 없으면 서버의 첫 받기가 끝날 때까지 그리지 않는다 — 빈 목록을 먼저 그리면 app.js 의 입장 컷이
-       «빈 방에 들어왔다» 로 찍혀 지난 대화가 보여 버린다(_noteChatJoin). */
+  /* 한 탭의 기록을 연다 — 방에 있는 동안 메모리에 둔 것을 그리고(처음이면 받는다), 그 뒤 줄을 이어 받는다. 반환: 닫기 함수(구독은 방을 나갈 때까지 둔다) */
   function open(room, tab, onList, onFail){
-    if(!keep(room)) return openMemory(room, tab, onList, onFail);
-    let list = [], closed = false, ready = false, unsub = null, pend = [], timer = null;
-    const emit = () => { if(!closed) onList(list); };
-    function flush(){
-      timer = null;
-      if(closed || !pend.length){ if(ready) emit(); return; }
-      const add = pend; pend = [];
-      const r = tidy(mergeMsgs(list, add));
-      list = r.list;
-      const kept = add.filter(m => r.dropped.indexOf(m.id) < 0);
-      if(kept.length) store.put(room, tab, kept);
-      if(r.dropped.length) store.del(room, tab, r.dropped);
-      if(ready) emit();
-    }
-    const queue = () => { if(!timer) timer = later(flush, FLUSH_MS); };
-    (async () => {
-      const r = tidy((await store.load(room, tab)).sort(chatOrder));
-      list = r.list;
-      if(r.dropped.length) store.del(room, tab, r.dropped);
-      if(list.length && !closed){ ready = true; emit(); }
-      if(closed) return;
-      unsub = deps.subscribeSince(room, tab, sinceOf(list),
-        m => { if(m && m.id){ pend.push(m); queue(); } },
-        () => { ready = true; flush(); },
-        () => {   // 서버 지난 기록을 못 받음 — 이 PC 에 있던 줄은 그대로 보이되 «다 받음» 으로 그리지 않고 알린다(빈 대화로 끝내지 않는다)
-          if(closed) return;
-          if(list.length){ ready = true; emit(); }
-          if(onFail) onFail();
-        });
-    })();
-    return () => { closed = true; if(unsub){ try{ unsub(); }catch(_){} } };
+    return openMemory(room, tab, onList, onFail);
   }
   /* 방장 [지우기] — 서버가 비우고 지우기 표시 줄(CLEAR)을 방 전원에 보낸다. 각자의 저장은 그 줄을 받으면서 비워진다(꺼져 있던 사람은 다음 접속 때). */
   async function clear(room, tab){
@@ -246,7 +257,9 @@ export function createChatHistory(deps){
       for(const id of Object.keys(t)) if(t[id] && typeof t[id].ts === 'number') memTabs[id] = t[id].ts;
       return drop;
     }
+    memRoomIs(room);
     const drop = tabsToDrop(await store.getTabs(room), t);
+    if(memRoom === room) drop.forEach(dropTab);
     for(const id of drop) await store.wipeTab(room, id);
     for(const id of Object.keys(t)) if(t[id] && typeof t[id].ts === 'number') await store.setTab(room, id, t[id].ts);
     return drop;
@@ -273,5 +286,5 @@ export function createChatHistory(deps){
       if(toast) toast('🗑 이 PC 에 저장된 대화를 지웠어요. 서버에 남은 최근 3일은 다시 받아요');
     });
   }
-  return { open, clear, syncTabs, wipeRoom, wipeAll, count, bindSettings, bindChannel, dropMemory };
+  return { open, clear, syncTabs, wipeRoom, wipeAll, count, bindSettings, bindChannel, dropMemory, reconnected };
 }
