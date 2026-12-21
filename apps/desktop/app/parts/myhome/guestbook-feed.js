@@ -188,6 +188,7 @@ function createGuestbookFeed(deps){
     try{
       if(!view) status = STATUS.LOADING;
       let got;
+      const askedDay = seoulDay(now());   // 보낸 때의 날 — 응답이 자정을 넘어 오면 어제 값을 오늘로 적지 않게(틀려도 «다시 묻는» 쪽)
       try{ got = await api.fetchView(who, ow); }
       catch(e){
         if(gen !== bookGen) return false;   // 그 사이 창을 닫았거나 주인이 바뀌었다 — 앞 방명록의 실패는 알리지 않는다
@@ -197,7 +198,7 @@ function createGuestbookFeed(deps){
         return false;
       }
       if(gen !== bookGen) return false;   // 앞 방명록에서 받은 것 — 버린다
-      view = got; leftDay = seoulDay(now()); status = STATUS.READY; failStreak = false;
+      view = got; leftDay = askedDay; status = STATUS.READY; failStreak = false;
       /* 내 방명록을 보고 있으면 받은 글까지는 읽은 것 — 글 시각은 서버 시계라 PC 시계가 늦어도 «새 글» 로 남지 않게 마지막 읽은 때를 최신 글 시각까지 올린다 */
       if(ow === who && got.entries.length){
         const newest = got.entries.reduce((m, en) => Math.max(m, en.ts), 0);
@@ -281,6 +282,7 @@ function createGuestbookFeed(deps){
     if(view && view.clap.todayLeft === 0 && leftDay === seoulDay(now())) return { ok: false, reason: 'limit' };
     const who = me, ow = owner, key = 'c:' + ow;
     clapping = true;
+    const askedDay = seoulDay(now());   // 보낸 때의 날 — 위 refreshBook 과 같은 까닭
     let r;
     try{ r = await api.clap(who, ow, ids.idFor(key)); }
     finally{ clapping = false; }
@@ -291,7 +293,7 @@ function createGuestbookFeed(deps){
       if(r.err && r.err.code === CLAP_LIMIT_CODE){ refreshBook(); return { ok: false, reason: 'limit' }; }   // 오늘 몫을 다 썼다 — 번호 없는 안내(오류가 아니다)
       return fail(r.err);
     }
-    if(view){ view = Object.assign({}, view, { clap: Object.assign({}, view.clap, { count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) }); leftDay = seoulDay(now()); }
+    if(view){ view = Object.assign({}, view, { clap: Object.assign({}, view.clap, { count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) }); leftDay = askedDay; }
     emit('book');
     return { ok: true, count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax };
   }

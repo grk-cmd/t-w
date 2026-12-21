@@ -256,6 +256,19 @@ async function judge(S){
     await f.clap(); e.calls.length = 0;
     const b3 = await f.clap();
     chk(b3.reason === 'limit' && !e.calls.some((c) => c.startsWith('clap')), '  박수 응답이 남은 0 을 주면 다음 박수는 보내지 않는다');
+    // 자정을 걸친 응답 — 한국 23:59:59.999 에 보낸 박수의 답(남은 0 · 어제 몫)이 00:00 넘어 와도 오늘 0 으로 믿지 않는다
+    e.clock = kstLast; e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 1, dailyMax: 5 } }); await f.refreshBook();
+    const dm = deferred(); e.answers.clap = () => dm.p;
+    const cm = f.clap(); e.clock = kstLast + 1; dm.res({ status: 'ok', count: 12, todayLeft: 0, dailyMax: 5 }); await cm;
+    e.answers.clap = { status: 'ok', count: 13, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
+    const b4 = await f.clap();
+    chk(b4.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  자정을 걸쳐 온 박수 응답의 0 은 보낸 날(어제) 값 — 다음 박수는 서버에 묻는다');
+    const dv = deferred(); e.answers.view = () => dv.p; e.clock = kstLast;
+    const rv = f.refreshBook(); e.clock = kstLast + 1; dv.res(book({ clap: { count: 13, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } })); await rv;
+    e.answers.clap = { status: 'ok', count: 14, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
+    const b5 = await f.clap();
+    chk(b5.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  자정을 걸쳐 온 방명록 받기의 0 도 보낸 날 값 — 다음 박수는 서버에 묻는다');
+    e.answers.view = undefined;
     e.clock = base;
     e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 2, dailyMax: 5 } }); await f.refreshBook();
     // 폭죽 — 남의 방명록에서는 막힘 · 내 것에서만
@@ -387,7 +400,9 @@ async function runAll(){
     ['박수 중복을 막지 않음', S.FEED.replace("if(clapping) return { ok: false, reason: 'busy' };", ""), 'busy'],
     ['남은 박수 0 이어도 보냄', S.FEED.replace("if(view && view.clap.todayLeft === 0 && leftDay === seoulDay(now())) return { ok: false, reason: 'limit' };", ""), '요청 0'],
     ['자정을 UTC 로 가름', S.FEED.replace("(ms + 9 * 3600000)", "(ms)"), '한국 00:00'],
-    ['박수 응답의 날짜를 안 적음', S.FEED.replace("dailyMax: r.dailyMax }) }); leftDay = seoulDay(now()); }", "dailyMax: r.dailyMax }) }); }"), '박수 응답이 남은 0'],
+    ['박수 응답의 날짜를 안 적음', S.FEED.replace("dailyMax: r.dailyMax }) }); leftDay = askedDay; }", "dailyMax: r.dailyMax }) }); }"), '박수 응답이 남은 0'],
+    ['박수 응답 날을 받은 때로 적음', S.FEED.replace("dailyMax: r.dailyMax }) }); leftDay = askedDay; }", "dailyMax: r.dailyMax }) }); leftDay = seoulDay(now()); }"), '자정을 걸쳐 온 박수 응답'],
+    ['방명록 받기 날을 받은 때로 적음', S.FEED.replace("view = got; leftDay = askedDay;", "view = got; leftDay = seoulDay(now());"), '자정을 걸쳐 온 방명록 받기'],
     ['날이 바뀌어도 어제 0 을 믿음', S.FEED.replace("&& leftDay === seoulDay(now())) return { ok: false, reason: 'limit' };", ") return { ok: false, reason: 'limit' };"), '어제 값'],
     ['하루 몫 다 씀을 오류로 띄움', S.FEED.replace("{ refreshBook(); return { ok: false, reason: 'limit' }; }", "{ refreshBook(); return fail(r.err); }"), 'limit'],
     ['박수 수를 앱이 셈', S.FEED.replace("count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });", "count: (view.clap.count || 0) + 1, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });"), '서버 답의 수'],
