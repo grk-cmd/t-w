@@ -353,6 +353,8 @@ async function judge(S){
       const n1 = joinsOf(w).length;
       w.msg({ t: 'error', ref: 'join', code: 'unavailable', rid: joinsOf(w)[n1 - 1].rid }); await tick();
       chk(J.e.rt.inRoom() === true && !J.hl.L.some((x) => x.indexOf('lost:') === 0), '★ 다시 붙은 뒤 입장(resume)이 unavailable → 방을 놓지 않는다(방 화면 그대로)');
+      const reAt = J.hl.L.lastIndexOf('re:true');
+      chk(reAt >= 0 && J.hl.L.lastIndexOf('re:false') < reAt, '★ unavailable 뒤 «다시 연결 중» 을 띄운다(re:true — 입장 전이라 내 칸이 남에게 안 간다)');
       J.p.update({ state: 'idle' }); await tick();
       chk(!w.all('patch').length, '  ↳ 기다리는 동안 바뀐 칸은 안 보낸다(입장 전 — welcome 뒤 보낸다)');
       await J.e.clock.advance(7400); w.msg({ t: 'pong' });
@@ -370,6 +372,7 @@ async function judge(S){
       await tick();
       chk(J.e.rt.inRoom() === true && J.p._state.awaitingWelcome === false && J.p._state.rejoinTries === 0 && w.all('patch').length >= 1,
         '  ↳ 그다음 ok(welcome)면 그대로 방 안 · 다시 입장 횟수를 놓는다 · 기다린 칸을 보낸다');
+      chk(J.hl.L.lastIndexOf('re:false') > J.hl.L.lastIndexOf('re:true'), '  ↳ welcome 이면 «다시 연결 중» 을 거둔다(re:false)');
       chk(loadCls(S.RT).rejoinDelayMs(0, 0) === 5000 && loadCls(S.RT).rejoinDelayMs(0, 0.999) < 10000 && loadCls(S.RT).rejoinDelayMs(9, 0) === 30000 && loadCls(S.RT).rejoinDelayMs(9, 0.999) < 60000,
         '  ↳ rejoinDelayMs — 첫 번째 5~10초 · 끝은 30~60초에서 멈춤');
       /* unavailable 이 아닌 거절은 예전대로 놓는다 */
@@ -572,6 +575,8 @@ const BREAKS = [
   ['RT', "  return Math.round(REJOIN_BACKOFF_MS[Math.min(n, REJOIN_BACKOFF_MS.length - 1)] * (1 + r));", "  return 0;", '다시 입장을 흩지 않고 바로(API 몰림)'],
   ['RT', "  return Math.round(REJOIN_BACKOFF_MS[Math.min(n, REJOIN_BACKOFF_MS.length - 1)] * (1 + r));", "  return Math.round(REJOIN_BACKOFF_MS[0] * (1 + r));", '다시 입장 기다림이 늘지 않음'],
   ['RT', "        P.rejoinTries = 0;\n", "", '입장 ok 뒤에도 다시 입장 횟수가 남음'],
+  ['RT', "        if(P.noticed && ready_()) clearDown(P, true);   // 다시 입장 기다림이 띄운 «다시 연결 중» 을 거둔다\n", "", 'welcome 뒤에도 «다시 연결 중» 이 남음'],
+  ['RT', "    if(!P.noticed && P.hooks.onReconnecting){\n      P.noticed = true;\n      try{ P.hooks.onReconnecting(true); }catch(_){}\n    }\n", "", '다시 입장 기다림에 «다시 연결 중» 이 없음(칸이 안 가는데 보통 방처럼 보임)'],
   ['RT', "      if(k === 'state' && now() - P.lastStateAt < STATE_MIN_GAP_MS){ scheduleState(P); continue; }", "", '집중 상태를 매번 보냄'],
   ['RT', "    if(isRoomWidePoke(type)) msg.all = true;", "", '방 전원 찌르기가 대상에게만'],
   ['RT', "          if(m.reason === 'replaced'){", "          if(false){", '같은 계정이 자리를 가져가도 모름'],

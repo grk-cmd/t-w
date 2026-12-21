@@ -332,6 +332,11 @@ function createRoomRt(deps){
 
   function scheduleRejoin(P){
     clearRejoin(P);
+    /* 연결은 READY 라 «다시 연결 중» 이 걷혔다 — 입장 전이라 내 칸이 남에게 안 가니 다시 띄운다(welcome · 놓음이 clearDown 으로 거둔다) */
+    if(!P.noticed && P.hooks.onReconnecting){
+      P.noticed = true;
+      try{ P.hooks.onReconnecting(true); }catch(_){}
+    }
     const delay = rejoinDelayMs(P.rejoinTries++, rand());
     P.rejoinTimer = tSet(() => {
       P.rejoinTimer = null;
@@ -477,6 +482,7 @@ function createRoomRt(deps){
         P.awaitingWelcome = false;
         P.rejoinTries = 0;
         clearRejoin(P);
+        if(P.noticed && ready_()) clearDown(P, true);   // 다시 입장 기다림이 띄운 «다시 연결 중» 을 거둔다
         const old = P.members;
         P.members = {};
         const mem = m.members || {};
