@@ -4,6 +4,8 @@
    ・3절: 보내기 — 바뀐 칸만 · 집중 상태 1초에 한 번 · def 따로 · 탭 말풍선 tab:'S1' · 받은 patch 의 탭은 앱 id
    ・4절: 찌르기 — 방 전원 찌르기 all · 나 찌르기 · 끊긴 동안 들고 있다가 다시 붙으면 보냄(15초 넘은 것은 버림)
    ・5절: 끊김 — 다시 붙으면 resume · resumed 면 전체 다시 · RECONNECT_NOTICE_MS(60초) 알림 · 돌아오면 거둠 · 90초 포기(onLost unreachable)
+   ・5-2절: API 장애(방 서버는 살아 있음) — 4005 · readyTimeout 으로 못 붙는 동안은 90초에 놓지 않음(2분 · 10분) · 까닭이 바뀌면 예전처럼 놓음 ·
+          다시 붙은 뒤 입장이 unavailable 이면 방 안에 둔 채 흩어 늘리며 다시(5~10 · 10~20초 …) · 다른 거절은 놓음 · 첫 입장의 unavailable 은 예전대로 · 계정 바꾸기(stop)면 놓음 · 시크릿룸도 같게
    ・6절: 서버 판정 — 정원 거절 · resumeFailed → 전체 join · meta 기다리기(된 · 거절 · 이미 그 값) · music stale · 밀려남 · 관리자 종료 · 해산
    ・7절: 방 밖 · random(rid) · peek · 못 물으면 null · TwRoomRt.store(html 차례 글자 대조는 걷었다 · smoke 가 html 차례대로 싣는다)
    ・8절: mutation test */
@@ -81,7 +83,7 @@ function mk(S){
     getToken: async () => 'tok', getVersion: async () => '0.13.0', deviceId: () => 'dev-0001', newSession: () => 'sess01',
     now: () => clock.t, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, random: () => 0.5, log: { warn(){} },
   });
-  const rt = R.createRoomRt({ hub, STATE: H.STATE, isDeviceOff: H.isDeviceOff, noticeMs: H.RECONNECT_NOTICE_MS, timing: () => null,
+  const rt = R.createRoomRt({ hub, STATE: H.STATE, isDeviceOff: H.isDeviceOff, noticeMs: H.RECONNECT_NOTICE_MS, timing: () => null, random: () => 0.5,
     now: () => clock.t, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, setInterval: clock.setInterval, clearInterval: clock.clearInterval, log: { warn(){} } });
   return { H, R, hub, rt, clock, socks, last: () => socks[socks.length - 1] };
 }
@@ -310,6 +312,112 @@ async function judge(S){
       '★ room-entry — 시크릿룸만 놓지 않는다(공용 판정 isSecretCode) · 보통 방 · 방 코드 없음은 예전처럼 90초에 놓는다');
   }catch(err){ chk(false, '5절 던짐 — ' + err.message); }
 
+  say('── 5-2. API 장애 — 방 서버는 살아 있음');
+  try{
+    /* 새로 열리는 소켓을 code 로 끊으며 ms 동안 — API 가 토큰을 확인하지 못하는 동안(4005) · 네트워크 끊김(1006) */
+    const refuse = async (e, ms, code) => { for(let i = 0; i < ms / 1000; i++){ await e.clock.advance(1000); const w = e.last(); if(w && !w.closed) w.kill(code); } };
+    const nextOpen = async (e) => { const n0 = e.socks.length; for(let i = 0; i < 200 && (e.socks.length <= n0 || e.last().closed); i++) await e.clock.advance(1000); return readyOn(e); };
+    const joinsOf = (w) => w.all('join');
+    const run = async (downMs) => {
+      const J = await joined(S);
+      J.ws.kill(4005); await tick();
+      await refuse(J.e, downMs, 4005);
+      const r = { kept: J.e.rt.inRoom() === true && !J.hl.L.some((x) => x.indexOf('lost:') === 0) };
+      const w = await nextOpen(J.e);
+      const j1 = joinsOf(w)[0];
+      r.resume = !!j1 && j1.resume === 'R1';
+      w.msg({ t: 'welcome', room: 'PLAY-AB12', memberId: 'm1', resume: 'R1', resumed: true, members: MEMBERS, meta: META, music: null, musicSeq: -1, now: J.e.clock.t });
+      await tick();
+      r.back = J.e.rt.inRoom() === true && J.hl.L.indexOf('re:false') >= 0;
+      return r;
+    };
+    const A2 = await run(120 * 1000), A10 = await run(600 * 1000);
+    chk(A2.kept && A10.kept, '★ API 가 2분 · 10분 내려가 4005 로만 못 붙는 동안은 90초에 방을 놓지 않는다(onLost 없음 · 방 안)');
+    chk(A2.resume && A2.back && A10.resume && A10.back, '  ↳ API 가 돌아와 붙으면 resume 으로 다시 들어가고 «다시 연결 중» 을 거둔다');
+    { /* hello 뒤 ready 가 안 옴(readyTimeout — rt-hub 가 4005 와 같게 본다)도 놓지 않는다 */
+      const J = await joined(S);
+      J.ws.kill(4005); await tick();
+      for(let i = 0; i < 200; i++){ await J.e.clock.advance(1000); const w = J.e.last(); if(w && !w.closed && !w.opened){ w.opened = true; w.open(); } }
+      chk(J.e.rt.inRoom() === true && !J.hl.L.some((x) => x.indexOf('lost:') === 0), '  ↳ ready 기다림 시간 초과(readyTimeout)로 못 붙는 동안도 놓지 않는다');
+    }
+    { /* 까닭이 바뀜 — 처음 4005 뒤 네트워크 끊김(1006)만 이어지면 예전처럼 90초에 놓는다 */
+      const J = await joined(S);
+      J.ws.kill(4005); await tick();
+      await refuse(J.e, 200 * 1000, 1006);
+      chk(J.hl.L.indexOf('lost:unreachable') >= 0 && J.e.rt.inRoom() === false, '★ 못 붙는 까닭이 API 가 아니면(1006) 예전처럼 놓는다(onLost unreachable)');
+    }
+    { /* 다시 붙은 뒤 입장이 unavailable → 방 안에 둔 채 흩어 늘리며 다시 → ok */
+      const J = await joined(S);
+      J.ws.kill(1006); await tick();
+      const w = await nextOpen(J.e);
+      const n1 = joinsOf(w).length;
+      w.msg({ t: 'error', ref: 'join', code: 'unavailable', rid: joinsOf(w)[n1 - 1].rid }); await tick();
+      chk(J.e.rt.inRoom() === true && !J.hl.L.some((x) => x.indexOf('lost:') === 0), '★ 다시 붙은 뒤 입장(resume)이 unavailable → 방을 놓지 않는다(방 화면 그대로)');
+      J.p.update({ state: 'idle' }); await tick();
+      chk(!w.all('patch').length, '  ↳ 기다리는 동안 바뀐 칸은 안 보낸다(입장 전 — welcome 뒤 보낸다)');
+      await J.e.clock.advance(7400); w.msg({ t: 'pong' });
+      const early = joinsOf(w).length === n1;
+      await J.e.clock.advance(200);
+      const j2 = joinsOf(w)[n1];
+      chk(early && !!j2 && j2.resume === 'R1', '  ↳ 흩은 시간 뒤 다시 입장(첫 번째 5~10초 · 여기선 7.5초) · resume 그대로');
+      w.msg({ t: 'error', ref: 'join', code: 'unavailable', rid: j2 && j2.rid }); await tick();
+      await J.e.clock.advance(14800); w.msg({ t: 'pong' });
+      const early2 = joinsOf(w).length === n1 + 1;
+      await J.e.clock.advance(300);
+      const j3 = joinsOf(w)[n1 + 1];
+      chk(early2 && !!j3, '  ↳ 또 unavailable 이면 더 길게(두 번째 10~20초 · 여기선 15초)');
+      w.msg({ t: 'welcome', room: 'PLAY-AB12', memberId: 'm1', resume: 'R2', resumed: true, members: MEMBERS, meta: META, music: null, musicSeq: -1, now: J.e.clock.t, rid: j3 && j3.rid });
+      await tick();
+      chk(J.e.rt.inRoom() === true && J.p._state.awaitingWelcome === false && J.p._state.rejoinTries === 0 && w.all('patch').length >= 1,
+        '  ↳ 그다음 ok(welcome)면 그대로 방 안 · 다시 입장 횟수를 놓는다 · 기다린 칸을 보낸다');
+      chk(loadCls(S.RT).rejoinDelayMs(0, 0) === 5000 && loadCls(S.RT).rejoinDelayMs(0, 0.999) < 10000 && loadCls(S.RT).rejoinDelayMs(9, 0) === 30000 && loadCls(S.RT).rejoinDelayMs(9, 0.999) < 60000,
+        '  ↳ rejoinDelayMs — 첫 번째 5~10초 · 끝은 30~60초에서 멈춤');
+      /* unavailable 이 아닌 거절은 예전대로 놓는다 */
+      J.ws2 = w;
+      w.kill(1006); await tick();
+      const w2 = await nextOpen(J.e);
+      w2.msg({ t: 'error', ref: 'join', code: 'full', rid: joinsOf(w2)[0].rid }); await tick();
+      chk(J.hl.L.indexOf('lost:full') >= 0 && J.e.rt.inRoom() === false, '  ↳ 다시 입장이 다른 까닭(full)으로 거절되면 예전처럼 놓는다');
+    }
+    { /* 첫 입장의 unavailable 은 예전대로 — { ok:false, code:'unavailable' }(E-ROOM-08) */
+      const e = mk(S); e.hub.start(); const w = await readyOn(e);
+      const p = e.rt.makeProvider({}, null);
+      const jp = p.join('WORK-AB12', Object.assign({}, ME), () => {}); await tick();
+      w.msg({ t: 'error', ref: 'join', code: 'unavailable' });
+      const r = await settle(jp, e.clock);
+      chk(r && r.ok === false && r.code === 'unavailable' && e.rt.inRoom() === false, '첫 입장이 unavailable 이면 예전대로 실패로 돌려준다(방 밖)');
+    }
+    { /* 계정 바꾸기(stop) — API 기다림 중 · 다시 입장 기다림 중 어느 쪽이든 놓고 더 보내지 않는다 */
+      const J = await joined(S);
+      J.ws.kill(4005); await tick();
+      await refuse(J.e, 100 * 1000, 4005);
+      J.e.hub.stop(); await tick();
+      chk(J.hl.L.indexOf('lost:off') >= 0 && J.e.rt.inRoom() === false, '★ API 기다림 중 계정 바꾸기(stop) → 방을 놓는다(lost off)');
+      const K = await joined(S);
+      K.ws.kill(1006); await tick();
+      const w = await nextOpen(K.e);
+      w.msg({ t: 'error', ref: 'join', code: 'unavailable', rid: joinsOf(w)[0].rid }); await tick();
+      K.e.hub.stop(); await tick();
+      const n = K.e.socks.reduce((a, x) => a + x.all('join').length, 0);
+      await K.e.clock.advance(60 * 1000);
+      chk(K.hl.L.indexOf('lost:off') >= 0 && K.e.socks.reduce((a, x) => a + x.all('join').length, 0) === n, '  ↳ 다시 입장 기다림 중 계정 바꾸기 → 놓고 더 입장하지 않는다');
+    }
+    { /* 시크릿룸도 같다 — 원래 놓지 않는 방 · 다시 입장 unavailable 에도 다시 묻는다 */
+      const e = mk(S); e.hub.start(); const w0 = await readyOn(e, 'u1');
+      const h = hooksLog(); h.h.keepOnUnreachable = () => true;
+      const p = e.rt.makeProvider(h.h, { create: null });
+      const jp = p.join('SCRT-AB12', Object.assign({}, ME), () => {}, () => {}); await tick();
+      w0.msg({ t: 'welcome', room: 'SCRT-AB12', memberId: 'm1', resume: 'R1', resumed: false, members: MEMBERS, meta: Object.assign({}, META, { secret: true }), music: null, musicSeq: -1, now: e.clock.t });
+      await settle(jp, e.clock);
+      w0.kill(4005); await tick();
+      await refuse(e, 300 * 1000, 4005);
+      const w = await nextOpen(e);
+      w.msg({ t: 'error', ref: 'join', code: 'unavailable', rid: joinsOf(w)[0].rid }); await tick();
+      await e.clock.advance(8000);
+      chk(e.rt.inRoom() === true && !h.L.some((x) => x.indexOf('lost:') === 0) && joinsOf(w).length === 2, '시크릿룸 — API 기다림 · 다시 입장 unavailable 모두 방 안 · 다시 묻는다');
+    }
+  }catch(err){ chk(false, '5-2절 던짐 — ' + err.message); }
+
   say('── 6. 서버 판정');
   try{
     const e = mk(S);
@@ -459,6 +567,11 @@ const BREAKS = [
   ['RT', "        if(P.joined) sendJoin(P, !P.resume);   // 다시 붙음 — resume 먼저", "        if(P.joined) sendJoin(P, true);", '다시 붙을 때 resume 없이(남에게 나갔다 들어온 것처럼 보임)'],
   ['RT', "      if(m.code === 'resumeFailed'){ sendJoin(P, true); return; }", "", 'resumeFailed 뒤 다시 안 들어감'],
   ['RT', "        lost(P, 'unreachable');", "", '오래 끊겨도 포기 안 함'],
+  ['RT', "        if(waitingOnApi()){ downSince = now(); scheduleDown(P); return; }\n", "", 'API 장애(4005)로 못 붙어도 90초에 방을 놓음(예전)'],
+  ['RT', "      if(m.code === 'unavailable' && P.joined && P.inRoom && !P.leaving){ scheduleRejoin(P); return; }\n", "", '다시 입장 unavailable 에 방을 놓음(예전)'],
+  ['RT', "  return Math.round(REJOIN_BACKOFF_MS[Math.min(n, REJOIN_BACKOFF_MS.length - 1)] * (1 + r));", "  return 0;", '다시 입장을 흩지 않고 바로(API 몰림)'],
+  ['RT', "  return Math.round(REJOIN_BACKOFF_MS[Math.min(n, REJOIN_BACKOFF_MS.length - 1)] * (1 + r));", "  return Math.round(REJOIN_BACKOFF_MS[0] * (1 + r));", '다시 입장 기다림이 늘지 않음'],
+  ['RT', "        P.rejoinTries = 0;\n", "", '입장 ok 뒤에도 다시 입장 횟수가 남음'],
   ['RT', "      if(k === 'state' && now() - P.lastStateAt < STATE_MIN_GAP_MS){ scheduleState(P); continue; }", "", '집중 상태를 매번 보냄'],
   ['RT', "    if(isRoomWidePoke(type)) msg.all = true;", "", '방 전원 찌르기가 대상에게만'],
   ['RT', "          if(m.reason === 'replaced'){", "          if(false){", '같은 계정이 자리를 가져가도 모름'],
