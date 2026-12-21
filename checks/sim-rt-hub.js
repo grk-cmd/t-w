@@ -2,7 +2,7 @@
    ・1절: 켜기 — hello { pv:4 · token · ver · deviceId · session · claim } · userId 없음 · ready 의 userCode · 상태
    ・2절: 늘 붙음 — 끊기면 백오프로 다시 · 다시 붙기 hello 에는 claim 없음 · 세션 · 기기는 같음 · stop 하면 안 붙음
    ・3절: 알림 표 — 건 종류만 · 모르는 종류는 버림 · 모르는 이름을 걸면 던짐 · 끊긴 시간이 ready.graceMs 를 넘으면 건 함수마다 한 번 다시 받기(짧으면 없음)
-   ・3-2절: API 가 닿지 않는 동안(health.isDown) — 알림 · 다시 붙기 메우기를 부르지 않고 모았다가 API 복귀 때 한 번씩(같은 알림은 하나 · HELD_MAX 를 넘으면 다시 받기 하나) · 꺼지면 버림
+   ・3-2절: API 가 닿지 않는 동안(health.isDown) — 알림 · 다시 붙기 메우기를 부르지 않고 모았다가 API 복귀 때 한 번씩(같은 알림은 하나 · HELD_MAX 를 넘으면 다시 받기 하나) · 꺼지면(stop · bye · quit) 버림 · 멈춘 채 복귀하면 다음 ready 에 다시 받기 하나
    ・4절: 닫힘 번호 표 — 서버 표와 같은 이름 · 값 · 코드마다 처리(1000 끝 · 1001 흩어 다시 · 1006 · 1009 · 4008 다시 붙기 · 4005 첫 시도 0~60초 · 그다음 상한 120초 · 잠깐 ready 로는 횟수를 안 놓음 · 4001 새 토큰으로 한 번 ·
           ready 전 error auth 도 4001 로 셈 · 4003 업데이트 · 4004 밀려남 · 4006 점검 · 4007 계정 없음 · 모르는 4000번대 멈춤 · 모르는 1000번대 다시)
    ・4-2절: 작별 · 살아 있음 — bye(leave 는 부르는 쪽) → 서버 닫힘 기다림 1초 · 못 받으면 앱이 닫음 · quit 은 바로 닫음 · ping 5초 · 다시 붙는 중엔 바로 한 번
@@ -300,6 +300,21 @@ async function judge(S){
       h2.recover(); await tick();
       await b.clock.advance(2000); await done;
       chk(bg.length === 0, '★ 작별 뒤(서버 닫힘을 기다리는 사이) 온 알림은 복귀 때도 부르지 않는다 — ' + bg.join());
+    }
+    { /* 멈춘 채(stopWith — 4004 sessionLost 등) API 가 돌아오면 버리지 않고, 유예 안에 다시 시작해 ready 가 되면 다시 받기 한 번 */
+      const h3 = mkHealth(); const s3 = mk(S, null, null, { health: h3 }); const sg = [];
+      s3.hub.on('friends', (n) => sg.push(n.resync));
+      s3.hub.start(); const sw = await readyOn(s3);
+      h3.down = true;
+      sw.msg({ t: 'notify', kind: 'friends' }); await tick();
+      sw.msg({ t: 'sessionLost' }); sw.kill(4004); await tick();
+      h3.recover(); await tick();
+      chk(s3.hub.state() === 'sessionLost' && sg.length === 0, '  ↳ 멈춘 채(sessionLost) API 복귀 — 그 자리에선 부르지 않는다 — ' + sg.join());
+      await s3.clock.advance(1000);
+      s3.hub.start(); await readyOn(s3);
+      chk(sg.join() === 'true', '★ API 다운 → 알림 모음 → 4004 멈춤 → API 복귀 → 유예 안에 다시 시작 · ready → 다시 받기 한 번(그 사이 알림을 잃지 않는다) — ' + sg.join());
+      s3.last().kill(1006); await tick(); await s3.clock.advance(1000); await readyOn(s3);
+      chk(sg.join() === 'true', '  ↳ 다음 짧은 다시 붙기엔 다시 받기를 또 부르지 않는다 — ' + sg.join());
     }
     /* health 가 없으면 예전처럼 늘 바로 */
     const p = mk(S); const pg = [];
@@ -772,10 +787,12 @@ await judge(SRC0);
 say('── 7. mutation test');
 const BREAKS = [
   ['HUB', "      if(holding()) hold(p); else emitKind(m.kind, p);", "      emitKind(m.kind, p);", 'API 가 닿지 않아도 알림을 바로 부름(옛 코드 — 실패할 GET 이 쌓임)'],
-  ['HUB', "      if(holding()){ held.clear(); heldResync = true; }   // API 가 돌아오면 한 번\n      else resync();", "      resync();", 'API 가 닿지 않아도 다시 붙기 메우기를 바로 부름'],
+  ['HUB', "      if(holding()){ held.clear(); heldResync = true; }   // API 가 돌아오면 한 번\n      else { if(owed) dropHeld(); resync(); }", "      resync();", 'API 가 닿지 않아도 다시 붙기 메우기를 바로 부름'],
   ['HUB', "    held.set(k, p);", "    held.set(k + Math.random(), p);", '같은 알림을 하나로 안 모음'],
   ['HUB', "    if(!held.has(k) && held.size >= HELD_MAX){ held.clear(); heldResync = true; return; }", "", '모으는 수에 상한 없음'],
-  ['HUB', "    if(!started){ dropHeld(); return; }", "", '끈 뒤 복귀에도 모은 알림을 부름'],
+  ['HUB', "    if(!started){ held.clear(); heldResync = true; return; }", "", '끈 뒤 복귀에도 모은 알림을 부름'],
+  ['HUB', "    if(!started){ held.clear(); heldResync = true; return; }", "    if(!started){ dropHeld(); return; }", '★ 멈춘 채(sessionLost 등) 복귀하면 모은 알림을 버림 — 유예 안에 다시 붙으면 그 사이 알림을 잃음'],
+  ['HUB', "    }else if(owed){ dropHeld(); resync(); }", "    }", '멈춘 채 복귀한 뒤 다시 붙어도 다시 받기를 안 부름'],
   ['HUB', "  if(health) health.onRecover(release);", "", '복귀 때 모은 알림을 안 부름(놓침)'],
   ['HUB', "    const all = heldResync, list = Array.from(held.values());\n    dropHeld();", "    const all = heldResync, list = Array.from(held.values());", '복귀 뒤 모은 것을 안 비움(다음 복귀에 또 부름)'],
   ['HUB', "    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null); dropHeld();\n    clearPong();\n    if(link) link.close();", "    started = false; lostAt = null; userCode = null; setClock(null); dropHeld();\n    clearPong();\n    if(link) link.close();", 'stop 이 세션 id 를 안 비움(다음 로그인이 앞 id 를 씀)'],
@@ -785,7 +802,7 @@ const BREAKS = [
   ['HUB', "        if(phase === 'open' && claimNext) o.claim = true;", "        o.claim = true;", '다시 붙기 · 토큰 갱신에도 claim(밀려난 앱이 남을 밈)'],
   ['HUB', "    authFails = 0; claimNext = false;", "    authFails = 0;", '다시 붙을 때 또 차지'],
   ['HUB', "    if(gap != null && gap > graceOf(m)){", "    if(gap != null){", '짧게 끊겨도 다 다시 받음(몰림)'],
-  ['HUB', "      else resync();\n", "", '오래 끊겨도 다시 받기 없음(놓친 알림)'],
+  ['HUB', "      else { if(owed) dropHeld(); resync(); }\n", "", '오래 끊겨도 다시 받기 없음(놓친 알림)'],
   ['HUB', "    if(gap != null && gap > graceOf(m)){", "    if(gap != null && gap > 20000){", 'graceMs 대신 박힌 20초'],
   ['HUB', "        if(done.has(fn)) continue;", "", '같은 함수를 종류마다 다시 부름'],
   ['HUB', "      if(!kindFns.has(m.kind)) return;", "      if(!kindFns.has(m.kind)){ emitKind('friends', {}); return; }", '모르는 종류를 다른 데로 흘림'],

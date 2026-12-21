@@ -290,7 +290,7 @@ function createApiClient(deps){
     const lim = limited.get(key);
     if(lim){
       const left = lim.until - now();
-      if(left > 0){
+      if(left > 0 && left <= RETRY_AFTER_MAX_MS){   // 상한보다 크면 PC 시계가 뒤로 간 것 — 상한보다 오래 막지 않고 푼다
         return Promise.reject(lim.status === 429
           ? new ApiError('request', 429, 'TOO_MANY_REQUESTS', '요청이 잦아 잠깐 쉬어요', { retryAfterMs: left })
           : new ApiError('unavailable', 503, 'BACKOFF', 'API 를 잠깐 쉬는 중', { retryAfterMs: left }));

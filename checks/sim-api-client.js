@@ -147,6 +147,12 @@ async function gateCases(M){
     await err(none.c.get('/v2/z', { auth: true })); await none.clk.run(750);
     await err(none.c.get('/v2/z', { auth: true }));
     ok(none.f.calls.length === 2, '  ↳ Retry-After 없는 503 은 멈춤 gate 만(기다린 뒤 다시 보낸다)');
+    const back = mkGate(() => res(429, { success: false, code: 'TOO_MANY_REQUESTS' }, { 'Retry-After': '600' }));
+    back.clk.t = 36000000;   // 켠 지 열 시간
+    await err(back.c.post('/v2/b', {}));
+    back.clk.t -= 3600000;   // PC 시계가 한 시간 뒤로 갔다
+    await err(back.c.post('/v2/b', {}));
+    ok(back.f.calls.length === 2, '  ↳ PC 시계가 뒤로 가도 Retry-After 상한보다 오래 막지 않는다(풀고 보낸다)');
   }
   {
     /* gate 없는 통로(공용 읽기 client)도 Retry-After 는 지킨다 */
@@ -609,6 +615,7 @@ async function gateCases(M){
       ["    if(ms <= 0) return go();", "    return go();", '멈춤 동안에도 바로 보냄'],
       ["      limited.set(key, { until: now() + Math.min(e.retryAfterMs, RETRY_AFTER_MAX_MS), status: e.status });", "", '429 Retry-After 를 안 지킴'],
       ["      limited.set(key, { until: now() + Math.min(e.retryAfterMs, RETRY_AFTER_MAX_MS), status: e.status });", "      limited.set(key, { until: now() + e.retryAfterMs, status: e.status });", 'Retry-After 상한 없음'],
+      ["      if(left > 0 && left <= RETRY_AFTER_MAX_MS){", "      if(left > 0){", 'PC 시계가 뒤로 가면 상한보다 오래 막음'],
       ["    return gated(method + ' ' + path, () => {", "    return gated(method, () => {", '429 가 다른 endpoint 까지 막음'],
       ["  return Math.round(base * (1 - 0.5 * r));\n}\n/* 서버가", "  return base;\n}\n/* 서버가", '멈춤 기다림을 흩지 않음(모든 앱이 같은 때 다시)'],
       ["const GATE_MS = Object.freeze([1000, 2000, 4000, 8000]);", "const GATE_MS = Object.freeze([1000]);", '연달아 실패해도 기다림이 안 늚'],

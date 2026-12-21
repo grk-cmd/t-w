@@ -147,9 +147,10 @@ function createRtHub(deps){
     held.set(k, p);
   }
   function dropHeld(){ held.clear(); heldResync = false; }
-  /* API 복귀 — 모아 둔 알림을 한 번씩. 꺼진 뒤(로그아웃 등)면 버린다 */
+  /* API 복귀 — 모아 둔 알림을 한 번씩. 멈춘 채(stopWith — 세션 잃음 · 다른 기기 등)면 다음 ready 에 전부 다시 받기 한 번으로 미룬다.
+     버리는 것은 stop · bye · quit(dropHeld)뿐 — 유예 안에 다시 붙으면 ready 가 다시 받지 않아, 버리면 그 사이 알림이 사라진다 */
   function release(){
-    if(!started){ dropHeld(); return; }
+    if(!started){ held.clear(); heldResync = true; return; }
     const all = heldResync, list = Array.from(held.values());
     dropHeld();
     if(all){ resync(); return; }
@@ -211,10 +212,11 @@ function createRtHub(deps){
     readyAt = now();
     armKeep(KEEPALIVE_IDLE_MS);   // setState 보다 먼저 — 상태 알림을 받은 쪽이 그 자리에서 끄면 setState(OFF) 가 이 타이머를 푼다
     setState(STATE.READY);
+    const owed = heldResync && !holding();   // 멈춘 채 API 가 돌아왔다(release) — 이번 ready 에 한 번
     if(gap != null && gap > graceOf(m)){
       if(holding()){ held.clear(); heldResync = true; }   // API 가 돌아오면 한 번
-      else resync();
-    }
+      else { if(owed) dropHeld(); resync(); }
+    }else if(owed){ dropHeld(); resync(); }
   }
   function clearPong(){ if(pongTimer){ tClear(pongTimer); pongTimer = null; } }
   function clearKeep(){ if(keepTimer){ tClear(keepTimer); keepTimer = null; } }
