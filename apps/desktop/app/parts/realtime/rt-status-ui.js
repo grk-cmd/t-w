@@ -4,6 +4,7 @@
      방 안은 방 포트(room-rt onReconnecting)가 «다시 연결 중» 을 정한다 — room-entry 가 roomReconnecting(on) 으로 알려 주면 같은 띠를 방에 다시 붙을 때까지 둔다
      (연결은 붙었는데 방 입장이 아직인 동안 · API 를 기다리는 동안도). 방을 놓으면(off) 걷되, 연결이 아직 retrying 이면 방 밖 띠로 그대로 둔다.
      [다시 연결] 띠(closed · 점검)가 떠 있으면 방 띠가 덮지 않는다.
+     구독 차례: room-rt(TwRoomRt.store)가 먼저 hub.onState 를 건다 — READY 에서 room-rt 는 «다시 연결 중» 을 걷지 않고(welcome 에서 false) 이 모듈은 그 뒤 clearBand 에서 방 띠를 남긴다.
      authFailed → E-RT-01 · 로그인 화면(V2) · accountGone → E-RT-02 · 로그아웃 처리 · 로그인 화면(V3 — 탈퇴 중이면 그 흐름이 이미 하므로 건너뜀)
      update → 업데이트 강제 창(V4 — update-flow.js forceProtocol) · maintenance → 점검 창 + [다시 시도](V5 — maintenance-gate.js serverClosed)
      closed(모르는 4000번대) → E-RT-03 · 띠에 [다시 연결](V6). 다시 붙기는 사용자 누름 · 점검 해제 때만 — 타이머로 되풀이하지 않는다.

@@ -144,7 +144,7 @@ async function judge(S){
     chk(isRt(a), '★ 방 안 — 방 포트가 «다시 연결 중» 이면 띠 «서버에 다시 연결하는 중…»(단추 없음)');
     await a.clock.advance(10 * 60000);
     chk(isRt(a), '  ↳ 오래 이어져도 띠가 남는다(토스트처럼 사라지지 않음)');
-    a.set('ready');
+    a.set('ready');   // 실제 차례 — room-rt 가 먼저 구독하지만 READY 에선 false 를 안 부른다(welcome 에서 부른다 · sim-room-rt 5-3절)
     chk(isRt(a), '★ 연결이 붙어도 방 입장 전(다시 입장 기다림 · API 기다림)이면 띠를 남긴다');
     rr(a, false);
     chk(a.band.shown === null, '  ↳ 방에 다시 붙으면(onReconnecting false) 띠를 걷는다');

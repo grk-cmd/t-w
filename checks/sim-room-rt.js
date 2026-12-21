@@ -6,6 +6,8 @@
    ・5절: 끊김 — 다시 붙으면 resume · resumed 면 전체 다시 · RECONNECT_NOTICE_MS(60초) 알림 · 돌아오면 거둠 · 90초 포기(onLost unreachable)
    ・5-2절: API 장애(방 서버는 살아 있음) — 4005 · readyTimeout 으로 못 붙는 동안은 90초에 놓지 않음(2분 · 10분) · 까닭이 바뀌면 예전처럼 놓음 ·
           다시 붙은 뒤 입장이 unavailable 이면 방 안에 둔 채 흩어 늘리며 다시(5~10 · 10~20초 …) · 다른 거절은 놓음 · 첫 입장의 unavailable 은 예전대로 · 계정 바꾸기(stop)면 놓음 · 시크릿룸도 같게
+   ・5-3절: 알림 시간 넘긴 끊김 → READY → 입장 unavailable → 다시 입장 → welcome — welcome 전엔 re:false 없음 · welcome 에서 한 번 ·
+          진짜 rt-status-ui 를 앱과 같은 차례(room-rt 가 먼저 hub.onState 구독)로 묶어 띠가 welcome 까지 한 번도 안 걷히고 «다시 연결됐어요» 는 welcome 때 한 번
    ・6절: 서버 판정 — 정원 거절 · resumeFailed → 전체 join · meta 기다리기(된 · 거절 · 이미 그 값) · music stale · 밀려남 · 관리자 종료 · 해산
    ・7절: 방 밖 · random(rid) · peek · 못 물으면 null · TwRoomRt.store(html 차례 글자 대조는 걷었다 · smoke 가 html 차례대로 싣는다)
    ・8절: mutation test */
@@ -21,6 +23,7 @@ const SRC0 = {
   RT: pick(at('room-rt.js', 'room')),
   HUB: pick(at('rt-hub.js', 'realtime')),
   LINK: pick(at('realtime-link.js', 'realtime')),
+  UI: pick(at('rt-status-ui.js', 'realtime')),   // 5-3절 — 방 안 «다시 연결 중» 띠를 진짜 구독 차례(room-rt 먼저)로 묶어 본다
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 const loadLink = (src) => {
@@ -243,9 +246,10 @@ async function judge(S){
     let ws2 = null;
     for(let i = 0; i < 10 && !ws2; i++){ await e.clock.advance(1000); if(e.socks.length > 1 && !e.last().closed) ws2 = e.last(); }
     ws2 = await readyOn(e);
-    chk(hl.L.indexOf('re:false') >= 0 && ws2.all('join')[0] && ws2.all('join')[0].resume === 'R1', '  ↳ 돌아오면 거두고 resume');
+    chk(hl.L.indexOf('re:false') < 0 && ws2.all('join')[0] && ws2.all('join')[0].resume === 'R1', '  ↳ 연결이 돌아오면(READY) resume · «다시 연결 중» 은 아직 남김(입장 답 전)');
     ws2.msg({ t: 'welcome', room: 'PLAY-AB12', memberId: 'm1', resume: 'R1', resumed: true, members: MEMBERS, meta: META, music: null, musicSeq: -1, now: e.clock.t });
     await tick();
+    chk(hl.L.filter((x) => x === 're:false').length === 1, '  ↳ welcome 에서 거둔다(re:false 한 번)');
     const J2 = await joined(S);
     J2.ws.kill(1006); await tick();
     // 다시 붙지 못하게 — 소켓을 계속 끊는다
@@ -421,6 +425,56 @@ async function judge(S){
     }
   }catch(err){ chk(false, '5-2절 던짐 — ' + err.message); }
 
+  say('── 5-3. 알림 뒤 READY → unavailable → welcome — «다시 연결 중» 은 welcome 까지');
+  try{
+    const J = await joined(S);
+    const U = loadCls(S.UI);
+    /* 앱 차례 — room-rt(store)가 먼저 hub.onState 를 걸고, rt-status-ui 는 app.js 에서 뒤에 만든다. room-entry 처럼 hooks 를 띠 · 토스트에 잇는다 */
+    const seq = [];
+    const band = { shown: null, show(v){ this.shown = v; seq.push('show:' + v.text); }, hide(){ if(this.shown) seq.push('hide'); this.shown = null; } };
+    const ui = U.createRtStatusUi({ rt: J.e.hub, inRoom: () => J.e.rt.inRoom(), band, notifyError: () => {}, toLogin: () => {}, withdrawing: () => false,
+      forceUpdate: () => {}, maintenance: () => {}, noticeMs: J.e.H.RECONNECT_NOTICE_MS, setTimeout: J.e.clock.setTimeout, clearTimeout: J.e.clock.clearTimeout });
+    const L = J.hl.L;
+    const reOn = J.hl.h.onReconnecting, leftOn = J.hl.h.onLeft;
+    J.hl.h.onReconnecting = (on) => { reOn(on); ui.roomReconnecting(on); if(!on) seq.push('toast:다시 연결됐어요'); };
+    J.hl.h.onLeft = (r) => { leftOn(r); ui.roomReconnecting(false); };
+    J.ws.kill(1006); await tick();
+    const NOTICE = J.e.H.RECONNECT_NOTICE_MS;
+    for(let i = 0; i < (NOTICE + 5000) / 1000; i++){ await J.e.clock.advance(1000); const w = J.e.last(); if(w && !w.closed) w.kill(1006); }
+    chk(L.indexOf('re:true') >= 0 && band.shown && band.shown.text === '서버에 다시 연결하는 중…', '알림 시간 넘긴 끊김 → re:true · 띠 «서버에 다시 연결하는 중…»');
+    const n0 = J.e.socks.length;
+    for(let i = 0; i < 200 && (J.e.socks.length <= n0 || J.e.last().closed); i++) await J.e.clock.advance(1000);
+    const w = await readyOn(J.e);
+    const at0 = seq.length;
+    chk(L.indexOf('re:false') < 0 && !!band.shown && seq.slice(at0).indexOf('hide') < 0, '★ 연결이 붙어도(READY) 입장 답 전엔 re:false 없음 · 띠 그대로');
+    w.msg({ t: 'error', ref: 'join', code: 'unavailable' }); await tick();
+    await J.e.clock.advance(8000); w.msg({ t: 'pong' }); await tick();
+    chk(L.indexOf('re:false') < 0 && !!band.shown && w.all('join').length === 2, '★ 입장 unavailable → 흩은 뒤 다시 입장 · 그동안도 re:false 없음 · 띠 그대로');
+    w.msg({ t: 'welcome', room: 'PLAY-AB12', memberId: 'm1', resume: 'R2', resumed: true, members: MEMBERS, meta: META, music: null, musicSeq: -1, now: J.e.clock.t });
+    await tick();
+    const after = seq.slice(seq.indexOf('show:서버에 다시 연결하는 중…'));
+    chk(L.filter((x) => x === 're:false').length === 1 && band.shown === null, '★ welcome 에서 re:false 한 번 · 띠 걷힘');
+    chk(after.filter((x) => x === 'hide').length === 1 && after.filter((x) => x.indexOf('toast:') === 0).length === 1 && after.indexOf('hide') === after.length - 2,
+      '★ 띠가 welcome 까지 한 번도 안 걷히고 «다시 연결됐어요» 토스트는 welcome 때 한 번(깜빡임 · 거짓 토스트 없음) — ' + after.join(' → '));
+    /* 방을 놓으면(다시 입장 기다리다 나가기) — re:false 없이 onLeft 로 띠만 걷는다 */
+    const K = await joined(S);
+    const seq2 = [];
+    const band2 = { shown: null, show(v){ this.shown = v; }, hide(){ this.shown = null; } };
+    const ui2 = U.createRtStatusUi({ rt: K.e.hub, inRoom: () => K.e.rt.inRoom(), band: band2, notifyError: () => {}, toLogin: () => {}, withdrawing: () => false,
+      forceUpdate: () => {}, maintenance: () => {}, noticeMs: K.e.H.RECONNECT_NOTICE_MS, setTimeout: K.e.clock.setTimeout, clearTimeout: K.e.clock.clearTimeout });
+    const r2 = K.hl.h.onReconnecting, l2 = K.hl.h.onLeft;
+    K.hl.h.onReconnecting = (on) => { r2(on); ui2.roomReconnecting(on); if(!on) seq2.push('toast'); };
+    K.hl.h.onLeft = (r) => { l2(r); ui2.roomReconnecting(false); };
+    K.ws.kill(1006); await tick();
+    const n1 = K.e.socks.length;
+    for(let i = 0; i < 200 && (K.e.socks.length <= n1 || K.e.last().closed); i++) await K.e.clock.advance(1000);
+    const w2 = await readyOn(K.e);
+    w2.msg({ t: 'error', ref: 'join', code: 'unavailable' }); await tick();
+    chk(!!band2.shown, '다시 입장 기다림(unavailable) → 띠');
+    await settle(Promise.resolve(K.p.leave && K.p.leave()), K.e.clock);
+    chk(band2.shown === null && !seq2.length && K.hl.L.indexOf('left:PLAY-AB12') >= 0, '  ↳ 그 사이 나가면 onLeft 로 띠만 걷는다(«다시 연결됐어요» 없음)');
+  }catch(err){ chk(false, '5-3절 던짐 — ' + err.message); }
+
   say('── 6. 서버 판정');
   try{
     const e = mk(S);
@@ -575,6 +629,7 @@ const BREAKS = [
   ['RT', "  return Math.round(REJOIN_BACKOFF_MS[Math.min(n, REJOIN_BACKOFF_MS.length - 1)] * (1 + r));", "  return 0;", '다시 입장을 흩지 않고 바로(API 몰림)'],
   ['RT', "  return Math.round(REJOIN_BACKOFF_MS[Math.min(n, REJOIN_BACKOFF_MS.length - 1)] * (1 + r));", "  return Math.round(REJOIN_BACKOFF_MS[0] * (1 + r));", '다시 입장 기다림이 늘지 않음'],
   ['RT', "        P.rejoinTries = 0;\n", "", '입장 ok 뒤에도 다시 입장 횟수가 남음'],
+  ['RT', "      if(P && P.inRoom && P.joined && !P.leaving) clearDownTimers();\n      else clearDown(P, true);", "      clearDown(P, true);", '연결이 붙는 순간(입장 답 전) «다시 연결 중» 을 걷음 — 거짓 «다시 연결됐어요» · 깜빡임(예전)'],
   ['RT', "        if(P.noticed && ready_()) clearDown(P, true);   // 다시 입장 기다림이 띄운 «다시 연결 중» 을 거둔다\n", "", 'welcome 뒤에도 «다시 연결 중» 이 남음'],
   ['RT', "    if(!P.noticed && P.hooks.onReconnecting){\n      P.noticed = true;\n      try{ P.hooks.onReconnecting(true); }catch(_){}\n    }\n", "", '다시 입장 기다림에 «다시 연결 중» 이 없음(칸이 안 가는데 보통 방처럼 보임)'],
   ['RT', "      if(k === 'state' && now() - P.lastStateAt < STATE_MIN_GAP_MS){ scheduleState(P); continue; }", "", '집중 상태를 매번 보냄'],

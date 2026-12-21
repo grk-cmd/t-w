@@ -206,7 +206,10 @@ function createRoomRt(deps){
     const P = active;
     if(s === S.READY){
       downSince = null;
-      clearDown(P, true);
+      /* 방 안이면 알림 · 포기 시계만 푼다 — «다시 연결 중» 은 다시 입장(resume) 답 welcome 에서 거둔다(그 전엔 내 칸이 남에게 안 간다 ·
+         API 가 내려가 입장이 unavailable 이면 거짓 «다시 연결됐어요» 와 깜빡임이 났다). 방을 놓으면 detach 의 onLeft 가 걷는다 */
+      if(P && P.inRoom && P.joined && !P.leaving) clearDownTimers();
+      else clearDown(P, true);
       if(P) clearRejoin(P);   // 아래에서 바로 다시 입장한다
       if(P && P.inRoom && !P.leaving){
         if(P.joined) sendJoin(P, !P.resume);   // 다시 붙음 — resume 먼저
@@ -260,9 +263,12 @@ function createRoomRt(deps){
       }, left);
     }
   }
-  function clearDown(P, back){
+  function clearDownTimers(){
     if(noticeTimer){ tClear(noticeTimer); noticeTimer = null; }
     if(giveUpTimer){ tClear(giveUpTimer); giveUpTimer = null; }
+  }
+  function clearDown(P, back){
+    clearDownTimers();
     if(P && P.noticed){
       P.noticed = false;
       if(back){ try{ if(P.hooks.onReconnecting) P.hooks.onReconnecting(false); }catch(_){} }
@@ -332,7 +338,7 @@ function createRoomRt(deps){
 
   function scheduleRejoin(P){
     clearRejoin(P);
-    /* 연결은 READY 라 «다시 연결 중» 이 걷혔다 — 입장 전이라 내 칸이 남에게 안 가니 다시 띄운다(welcome · 놓음이 clearDown 으로 거둔다) */
+    /* 입장 전이라 내 칸이 남에게 안 간다 — «다시 연결 중» 을 띄운다(이미 떠 있으면 그대로 · welcome 이 clearDown 으로 · 놓음이 onLeft 로 거둔다) */
     if(!P.noticed && P.hooks.onReconnecting){
       P.noticed = true;
       try{ P.hooks.onReconnecting(true); }catch(_){}
