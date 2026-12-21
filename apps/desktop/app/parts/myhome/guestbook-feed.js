@@ -273,6 +273,8 @@ function createGuestbookFeed(deps){
   async function clap(){
     if(!me || !owner) return { ok: false, reason: 'closed' };
     if(clapping) return { ok: false, reason: 'busy' };
+    // 서버가 «오늘 남은 박수 0» 이라고 준 홈은 보내지 않는다 — 보내도 429 로 거절된다(남은 수를 아직 못 받았으면 보낸다)
+    if(view && view.clap.todayLeft === 0) return { ok: false, reason: 'limit' };
     const who = me, ow = owner, key = 'c:' + ow;
     clapping = true;
     let r;

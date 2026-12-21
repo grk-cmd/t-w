@@ -234,6 +234,11 @@ async function judge(S){
     chk(lim.reason === 'limit' && e.notes.length === 0 && e.calls.some((c) => c.startsWith('view:')), '하루 몫을 다 쓰면 limit — 오류가 아니라 안내(번호 없음) · 남은 수를 다시 받는다');
     e.answers.clap = { status: 'failed', err: apiErr(503, 'X') };
     chk((await f.clap()).code === 'E-NET-07', '  닿지 못한 박수는 공통 번호');
+    e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook(); e.calls.length = 0; e.notes.length = 0;
+    e.answers.clap = { status: 'ok', count: 10, todayLeft: 0, dailyMax: 5 };
+    const z = await f.clap();
+    chk(z.reason === 'limit' && e.notes.length === 0 && !e.calls.some((c) => c.startsWith('clap')), '서버가 남은 박수 0 이라고 준 홈은 보내지 않고 limit(요청 0)');
+    e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 2, dailyMax: 5 } }); await f.refreshBook();
     // 폭죽 — 남의 방명록에서는 막힘 · 내 것에서만
     chk((await f.setEmoji('🔥')).reason === 'blocked', '폭죽 — 남의 방명록의 폭죽은 못 바꾼다(내 것만)');
     f.openBook('ME', 'ME'); await flush(); e.calls.length = 0; e.answers.look = undefined;
@@ -361,6 +366,7 @@ async function runAll(){
     ['쓴 뒤 다시 안 받음', S.FEED.replace("    refreshBook();\n    return { ok: true };\n  }\n  async function remove", "    return { ok: true };\n  }\n  async function remove"), '다시 받아 맞춘다'],
     ['닿지 못한 글의 번호를 놓음', S.FEED.replace("if(r.status === 'ok' || (r.status === 'failed' && answered(r.err))) ids.settle(key);\n    if(!same(who, ow)) return { ok: false, reason: 'gone' };\n    if(r.status === 'stale') return { ok: false, reason: 'stale' };\n    if(r.status === 'failed') return fail(r.err);\n    refreshBook();\n    return { ok: true };\n  }\n  async function remove", "ids.settle(key);\n    if(!same(who, ow)) return { ok: false, reason: 'gone' };\n    if(r.status === 'stale') return { ok: false, reason: 'stale' };\n    if(r.status === 'failed') return fail(r.err);\n    refreshBook();\n    return { ok: true };\n  }\n  async function remove"), '같은 번호'],
     ['박수 중복을 막지 않음', S.FEED.replace("if(clapping) return { ok: false, reason: 'busy' };", ""), 'busy'],
+    ['남은 박수 0 이어도 보냄', S.FEED.replace("if(view && view.clap.todayLeft === 0) return { ok: false, reason: 'limit' };", ""), '요청 0'],
     ['하루 몫 다 씀을 오류로 띄움', S.FEED.replace("{ refreshBook(); return { ok: false, reason: 'limit' }; }", "{ refreshBook(); return fail(r.err); }"), 'limit'],
     ['박수 수를 앱이 셈', S.FEED.replace("count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });", "count: (view.clap.count || 0) + 1, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });"), '서버 답의 수'],
     ['남의 방명록 폭죽을 바꿈', S.FEED.replace("if(owner !== me || !view) return { ok: false, reason: 'blocked' };", "if(!view) return { ok: false, reason: 'blocked' };"), '내 것만'],
