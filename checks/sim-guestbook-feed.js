@@ -276,6 +276,17 @@ async function judge(S){
     e.clock = kstLast + 1; e.answers.clap = { status: 'ok', count: 15, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
     const s1 = await f.clap();
     chk(s1.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  PC 시계가 서버보다 빨라도 날은 서버 시계로 — 서버 자정이 지나면 묻는다');
+    // 같은 PC(3초 빠름)에서 자정 직전 연타 — 서버 23:59:58 에 보낸 박수의 답(어제 몫 0)은 서버 자정 뒤 다음 박수 때 묻는다
+    e.clock = kstLast - 2000; e.answers.view = book({ clap: { count: 15, img: null, emoji: '🎉', todayLeft: 1, dailyMax: 5 } }); await f.refreshBook();
+    e.answers.clap = { status: 'ok', count: 16, todayLeft: 0, dailyMax: 5 }; await f.clap();
+    e.clock = kstLast + 1; e.answers.clap = { status: 'ok', count: 17, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
+    const s3 = await f.clap();
+    chk(s3.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  PC 가 빠를 때 자정 직전 박수 응답의 0 도 서버 날로 적는다 — 서버 자정 뒤엔 묻는다');
+    // PC 가 3초 느림 — 서버 자정이 지났는데 PC 는 아직 23:59:58. 막을지는 서버 날로 견준다
+    e.pcSkew = -3000; e.clock = kstLast - 2000; e.answers.view = book({ clap: { count: 17, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook();
+    e.clock = kstLast + 1; e.answers.clap = { status: 'ok', count: 18, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
+    const s4 = await f.clap();
+    chk(s4.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  PC 가 느려도 막을지는 서버 날로 견준다 — 서버 자정 뒤엔 묻는다');
     e.pcSkew = 0;
     // 서버 시계를 모르면(첫 ready 전 · 연결 끝) 남은 0 이어도 막지 않고 보낸다
     e.srvKnown = false; e.answers.view = book({ clap: { count: 15, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook();
@@ -414,6 +425,8 @@ async function runAll(){
     ['박수 중복을 막지 않음', S.FEED.replace("if(clapping) return { ok: false, reason: 'busy' };", ""), 'busy'],
     ['남은 박수 0 이어도 보냄', S.FEED.replace("if(view && view.clap.todayLeft === 0 && leftDay !== null && leftDay === serverDay()) return { ok: false, reason: 'limit' };", ""), '요청 0'],
     ['날을 PC 시계로 가름', S.FEED.replace("const t = rt.serverNow();", "const t = now();"), 'PC 시계가 서버보다'],
+    ['박수 응답 날을 PC 시계로 적음', S.FEED.replace("const askedDay = serverDay();   // 보낸 때의 날 — 위 refreshBook", "const askedDay = seoulDay(now());   // 보낸 때의 날 — 위 refreshBook"), '박수 응답의 0 도 서버 날'],
+    ['막기를 PC 시계로 견줌', S.FEED.replace("leftDay !== null && leftDay === serverDay()", "leftDay !== null && leftDay === seoulDay(now())"), 'PC 가 느려도'],
     ['서버 시계를 몰라도 막음', S.FEED.replace("leftDay !== null && leftDay === serverDay()", "leftDay === serverDay()"), '서버 시계를 모르면'],
     ['자정을 UTC 로 가름', S.FEED.replace("(ms + 9 * 3600000)", "(ms)"), '한국 00:00'],
     ['박수 응답의 날짜를 안 적음', S.FEED.replace("dailyMax: r.dailyMax }) }); leftDay = askedDay; }", "dailyMax: r.dailyMax }) }); }"), '박수 응답이 남은 0'],
