@@ -243,6 +243,19 @@ async function judge(S){
     e.clock = base + DAY; e.calls.length = 0;
     const nd = await f.clap();
     chk(nd.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  받은 뒤 한국 자정이 지나면 그 0 은 어제 값 — 보내서 서버에 묻는다');
+    // 한국 자정 경계 — 한국 23:59:59.999(UTC 14:59:59.999)에 남은 0 을 받으면 그 자리에선 막고, 1ms 뒤 한국 00:00 엔 묻는다
+    const kstLast = Date.UTC(2026, 11, 21, 14, 59, 59, 999);
+    e.clock = kstLast; e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook(); e.calls.length = 0;
+    const b1 = await f.clap();
+    chk(b1.reason === 'limit' && !e.calls.some((c) => c.startsWith('clap')), '  한국 23:59:59 에 받은 0 — 같은 때엔 보내지 않는다');
+    e.clock = kstLast + 1; e.calls.length = 0;
+    const b2 = await f.clap();
+    chk(b2.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  1ms 뒤 한국 00:00 — 날이 바뀌어 묻는다(경계는 UTC 자정이 아니라 한국 자정)');
+    // 박수 응답이 준 남은 0 도 그 날짜로 믿는다 — 다음 박수는 요청 없이 limit
+    e.answers.clap = { status: 'ok', count: 11, todayLeft: 0, dailyMax: 5 }; e.calls.length = 0;
+    await f.clap(); e.calls.length = 0;
+    const b3 = await f.clap();
+    chk(b3.reason === 'limit' && !e.calls.some((c) => c.startsWith('clap')), '  박수 응답이 남은 0 을 주면 다음 박수는 보내지 않는다');
     e.clock = base;
     e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 2, dailyMax: 5 } }); await f.refreshBook();
     // 폭죽 — 남의 방명록에서는 막힘 · 내 것에서만
@@ -373,6 +386,8 @@ async function runAll(){
     ['닿지 못한 글의 번호를 놓음', S.FEED.replace("if(r.status === 'ok' || (r.status === 'failed' && answered(r.err))) ids.settle(key);\n    if(!same(who, ow)) return { ok: false, reason: 'gone' };\n    if(r.status === 'stale') return { ok: false, reason: 'stale' };\n    if(r.status === 'failed') return fail(r.err);\n    refreshBook();\n    return { ok: true };\n  }\n  async function remove", "ids.settle(key);\n    if(!same(who, ow)) return { ok: false, reason: 'gone' };\n    if(r.status === 'stale') return { ok: false, reason: 'stale' };\n    if(r.status === 'failed') return fail(r.err);\n    refreshBook();\n    return { ok: true };\n  }\n  async function remove"), '같은 번호'],
     ['박수 중복을 막지 않음', S.FEED.replace("if(clapping) return { ok: false, reason: 'busy' };", ""), 'busy'],
     ['남은 박수 0 이어도 보냄', S.FEED.replace("if(view && view.clap.todayLeft === 0 && leftDay === seoulDay(now())) return { ok: false, reason: 'limit' };", ""), '요청 0'],
+    ['자정을 UTC 로 가름', S.FEED.replace("(ms + 9 * 3600000)", "(ms)"), '한국 00:00'],
+    ['박수 응답의 날짜를 안 적음', S.FEED.replace("dailyMax: r.dailyMax }) }); leftDay = seoulDay(now()); }", "dailyMax: r.dailyMax }) }); }"), '박수 응답이 남은 0'],
     ['날이 바뀌어도 어제 0 을 믿음', S.FEED.replace("&& leftDay === seoulDay(now())) return { ok: false, reason: 'limit' };", ") return { ok: false, reason: 'limit' };"), '어제 값'],
     ['하루 몫 다 씀을 오류로 띄움', S.FEED.replace("{ refreshBook(); return { ok: false, reason: 'limit' }; }", "{ refreshBook(); return fail(r.err); }"), 'limit'],
     ['박수 수를 앱이 셈', S.FEED.replace("count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });", "count: (view.clap.count || 0) + 1, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });"), '서버 답의 수'],
