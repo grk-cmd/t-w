@@ -1680,6 +1680,7 @@ const mhVisitMod = TwMyHomeVisit.createMyHomeVisit({
   fetchCards: (...a)=>socialNamesApi.fetchCards(...a),
   refreshFriendProfile: (...a)=>friendsSubMod.refreshProfile(...a),   // 👥 친구면 이름 · 레벨을 새로(목록이 닫혀 있어도)
   friendReqBtn: friendReqBtnMod,   // 🙋 이름 옆 [친구 신청] — 관람 화면을 칠할 때 다시 본다
+  paintEditLock: (...a)=>mhPageMod.paintEditLock(...a),   // ✏️ 고치기 단추 잠금(구경 · 미리보기 · 내 홈 못 받음 — myhome-page.js)
 });
 
 /* ═══ 🔬 __mhClickDiag() — "보이는데 안 눌린다"를 한 줄로 가르는 진단 ═══════════
@@ -1723,7 +1724,6 @@ const asyncPromptMod = TwAsyncPrompt.createAsyncPrompt({
 /* 본문은 myhome-sticker-layout.js 로 옮겼다(앱 FSD 44번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const mhStLayoutMod = TwMyHomeStickerLayout.createMyHomeStickerLayout({
-  _mhViewingUserId: ()=>mhStateMod._mhViewingUserId(),
   _myHomeData: ()=>mhStateMod._myHomeData(),
   applyDesktopRunClass: (...a)=>applyDesktopRunClass(...a),
   renderMyHomeStickers: (...a)=>stickerRenderMod.renderMyHomeStickers(...a),

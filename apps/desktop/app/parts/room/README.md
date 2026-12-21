@@ -420,6 +420,7 @@ roomEntryMod.onRoomChanged(()=>listenUi.sync());
 - 내놓는 것: `makeProvider` · `random(limit, channel)` · `peek(code)`(못 물으면 `null`) · `roomCode()`(들어가 있는 방) · `myCode()`(연결의 나 — 방장 · 글쓴이 · 사진 자리 판정은 이 값) · `isReady()` · `inRoom()`.
 - 함정: 연결이 꺼져 있으면(로그인 전 · 로그아웃) 입장은 바로 `off` — 켜기(`TwRtHub.store.start`)는 로그인 흐름 몫이다. `error.ref` 가 방 요청(`join` · `meta` · `music` …)인 것만 받는다 — 대화(`chatSay`) · 사진(`photo*`) · 초대 오류는 그 포트가 받는다.
 - 오래 끊김: 방 안에서 90초 못 돌아오면 그 방을 놓는다(`onLost('unreachable')`). hooks `keepOnUnreachable(room)` 가 참인 방(시크릿룸 — room-entry.js)은 놓지 않고 다시 붙기를 기다린다. 붙으면 resume, 서버가 자리를 뺐으면(`resumeFailed`) 전체 입장, 그 입장이 거절되면 그때 놓는다.
+- API 장애(방 서버는 살아 있음): 90초가 됐을 때 못 붙는 까닭이 서버 바쁨(`hub.waitingOnApi()` — 4005 · ready 기다림 시간 초과)이면 놓지 않고 90초 더 기다린 뒤 다시 본다 — 그 사이 까닭이 바뀌면(1006 등) 그때 예전처럼 놓는다. 방 안에서 다시 붙은 뒤 입장(resume · 전체)이 `unavailable` 이면 방 화면을 둔 채 `rejoinDelayMs`(5~10 · 10~20 · 20~40 · 그 뒤 30~60초 — 흩고 늘림)로 다시 묻는다 · 기다리는 동안 `awaitingWelcome` 그대로(칸은 welcome 뒤 보냄)이고 «다시 연결 중»(`onReconnecting(true)`)을 띄운다 — welcome 이면 거둔다 · welcome 이면 횟수를 놓는다 · 다른 거절은 예전처럼 놓는다 · 첫 입장의 `unavailable` 은 예전대로 `{ ok:false }`(E-ROOM-08). [왜] 12-22 API 장애 때 방 서버는 멀쩡했는데 앱이 90초 · unavailable 한 번에 방을 놓았다. 끊긴 동안 연결이 꺼지면(계정 바꾸기 · 로그아웃 — `stop`) 예전처럼 바로 놓는다.
 - 검사: `checks/sim-room-rt.js`(진짜 rt-hub · 연결 공통부 위에서 · mutation test).
 
 ## `room-invite-rt.js` — 🙋 방 초대 포트(realtime 연결 하나)

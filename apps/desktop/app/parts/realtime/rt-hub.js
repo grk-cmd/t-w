@@ -15,6 +15,7 @@
    [4005 · 서버 바쁨] 서버가 API 로 토큰을 확인하지 못함(4005) · ready 기다림 시간 초과(번호 없이 앱이 끊음 — 같은 «서버가 느림»)는 1 · 2 · 4초로 다시 붙으면 몰림을 키운다. 첫 시도는 0~60초 흩고(jitter),
      그다음은 60 · 120초 기준 [base/2, base](상한 120초). 횟수는 ready 가 UNAVAILABLE_STABLE_MS 넘게 이어진 뒤 끊겼을 때만 놓는다(잠깐 ready 됐다 또 4005 면 계속 늘어난다).
      이 기다림 동안은 checkAlive(online · 깨어남)도 건너뛰지 않는다 — 네트워크가 돌아온 것이 서버가 한가해진 것은 아니다.
+     waitingOnApi() — 마지막 끊김 · 못 붙음이 이 서버 바쁨인가(방 포트가 90초 포기를 미룬다 — 방 서버는 살아 있다). 토큰 갱신 hello 의 unavailable 은 link 가 다시 보낸다(onApiRecover 로 API 복귀 때 바로).
    [작별] bye(why) — 로그아웃 · 탈퇴 · 계정 바꾸기: bye 를 보내고 서버의 닫힘(1000)을 BYE_WAIT_MS 기다린다(못 받으면 앱이 닫음). 방 leave 는 부르는 쪽이 먼저.
      quit() — 앱 끄기(beforeunload): bye{quit} 를 보내고 바로 닫는다. 작별 뒤 서버는 유예 없이 오프라인 · 자리 비움.
    [살아 있음] checkAlive() — 깨어남(main powerMonitor) · 네트워크 돌아옴(online) 때, 그리고 ready 인 채 KEEPALIVE_IDLE_MS 동안 아무 메시지도 못 받았을 때.
@@ -114,6 +115,7 @@ const sessionIdOf = (uuid) => String(uuid).replace(/[^A-Za-z0-9_-]/g, '').slice(
 
 /** @param {{ createLink: Function, WebSocket: Function | null, url: () => string | null, getToken: (force: boolean) => Promise<string | null>,
  *   getVersion: () => (string | Promise<string>), deviceId: () => string, newSession: () => string,   // newSession — 연결마다 새 세션 id 를 뽑는다(stop · bye · quit 뒤 처음 start 에서)
+ *   onApiRecover?: (fn: () => void) => unknown,   // API 복귀 알림(shared/api-health.js onRecover) — 갱신 hello 가 unavailable 이었으면 link 가 바로 한 번 다시 보낸다
  *   now?: () => number, setTimeout?: Function, clearTimeout?: Function, random?: () => number, log?: { warn: Function },
  *   health?: { isDown: () => boolean, onRecover: (fn: () => void) => unknown } | null }} deps   // health — API 가 닿는가(TwApi.health) · 없으면 알림을 늘 바로 부른다 */
 function createRtHub(deps){
@@ -127,6 +129,7 @@ function createRtHub(deps){
   let started = false, claimNext = false, authFails = 0, lostAt = null, sawSessionLost = false;
   let unavailFails = 0, readyAt = null;   // 서버 바쁨으로 다시 붙은 횟수 · 이 연결이 ready 된 때
   let busyUntil = 0;   // 서버 바쁨 기다림이 끝나는 때 — 그 전엔 checkAlive 가 기다림을 건너뛰지 않는다
+  let lastUnavailable = false;   // 마지막 끊김 · 못 붙음이 서버 바쁨(4005 · readyTimeout)인가 — ready · stop 이 놓는다. 방 포트가 «방 포기» 를 미룰지 본다
   let sessionId = null;   // 이 연결의 세션 id — start 가 비어 있을 때 뽑고, 연결을 끝낸 stop · bye · quit 이 비운다(다음 로그인은 새 id)
   let state = STATE.OFF, userCode = null, lastClose = null;
   let clockOff = null;   // 서버 시계 − PC 시계(ms) — ready.now 로 맞춘다(연결이 ready 될 때마다). 아직 못 맞췄으면 null(PC 시계로 대신하지 않는다)
@@ -210,6 +213,7 @@ function createRtHub(deps){
     lostAt = null;
     lastInAt = now();
     readyAt = now();
+    lastUnavailable = false;
     armKeep(KEEPALIVE_IDLE_MS);   // setState 보다 먼저 — 상태 알림을 받은 쪽이 그 자리에서 끄면 setState(OFF) 가 이 타이머를 푼다
     setState(STATE.READY);
     const owed = heldResync && !holding();   // 멈춘 채 API 가 돌아왔다(release) — 이번 ready 에 한 번
@@ -248,6 +252,7 @@ function createRtHub(deps){
     busyUntil = 0;
     /* hello 뒤 ready 기다림 시간 초과(link fatal 'readyTimeout' · 번호 없음) — 서버가 느린 것이라 4005 와 같게. 소켓도 못 연 'timeout' 은 그대로 1~15초 */
     const act = (fatal === 'readyTimeout' && typeof closeCode !== 'number') ? ACTION.UNAVAILABLE : closeAction(closeCode, closeReason);
+    lastUnavailable = act === ACTION.UNAVAILABLE;
     if(sawSessionLost){ sawSessionLost = false; stopWith(act === ACTION.DEVICE_REMOVED || act === ACTION.OTHER_DEVICE ? STOP_STATES[act] : STATE.SESSION_LOST); return; }
     if(STOP_STATES[act]){ stopWith(STOP_STATES[act]); return; }
     if(act === ACTION.AUTH){
@@ -277,7 +282,7 @@ function createRtHub(deps){
         return o;
       },
       requestKinds: REQUEST_KINDS.slice(), answers: Object.assign({}, ANSWERS),
-      idleCloseMs: 0, busy: () => true, reconnectWanted: () => started,
+      idleCloseMs: 0, busy: () => true, reconnectWanted: () => started, onApiRecover: deps.onApiRecover,
       hooks: { onReady, onMessage: onServerMessage, onClosed },
       now: deps.now, setTimeout: deps.setTimeout, clearTimeout: deps.clearTimeout, random: deps.random, log: deps.log,
     });
@@ -300,6 +305,7 @@ function createRtHub(deps){
   }
   /* 끄기 — 로그아웃 · 계정을 놓을 때. 다시 켜면 처음부터(놓친 알림 메우기 없음 — 그때는 화면을 새로 받는다). */
   function stop(){
+    lastUnavailable = false;
     started = false; lostAt = null; userCode = null; sessionId = null; setClock(null); dropHeld();
     clearPong();
     if(link) link.close();
@@ -368,6 +374,8 @@ function createRtHub(deps){
     serverNow: () => (clockOff === null ? null : now() + clockOff),
     isReady: () => state === STATE.READY,
     lastCloseCode: () => lastClose,
+    /* 지금 끊긴 까닭이 서버 바쁨(API 가 토큰을 확인하지 못함 — 4005 · ready 기다림 시간 초과)인가 — 방 포트가 90초 포기를 미룬다(room-rt.js) */
+    waitingOnApi: () => lastUnavailable,
   };
 }
 
@@ -397,6 +405,7 @@ if(typeof window !== 'undefined'){
     deviceId: () => window.TwDeviceId.store.get(),
     newSession: () => window.TwRequestId.newId(),
     health: window.TwApi.health,   // api-client.js 가 먼저 실린다 · 만들기에 실패했으면 null(알림을 늘 바로 부른다)
+    onApiRecover: (fn) => { if(window.TwApi.health) window.TwApi.health.onRecover(fn); },   // health 는 api-client.js 가 API 통로를 못 만들면 null — 그땐 갱신 다시 보내기가 흩은 시간 타이머만으로 돈다
   });
   /* rt-bind.js 가 한 번 — { createLink(realtime-link.js), getToken(force), getVersion() } */
   hub.bind = (o) => { bound = o; };

@@ -33,6 +33,7 @@ const myhomeStore = deps.myhomeStore;   // 🏠 상태 주인(myhome-store.js) �
 const fetchCards = deps.fetchCards;   // (codes) → Promise<{ code: 명함 }> — 이름을 모르는 사람 이름 한 줄(D3 social-api.js)
 const refreshFriendProfile = deps.refreshFriendProfile;   // (fid) → Promise<bool> — 친구면 이름 · 레벨을 새로 읽어 목록에 얹는다(friends-sub.js)
 const friendReqBtn = deps.friendReqBtn;   // 🙋 이름 옆 [친구 신청](friend-req-btn.js) — refresh(관람 uid, 이름)
+const paintEditLock = deps.paintEditLock;   // ✏️ 고치기 단추 잠금(myhome-page.js) — 구경 · 미리보기 · 내 홈 못 받음을 한 판단(mhStateMod._mhLoadView)으로
 async function openFriendHomeView(friendId, nameHint){
   if(!friendId || friendId===getMyUserId()) return;
   /* 그 집 페이지 + 바탕화면을 한 번에 받는다 — 못 받으면 지금 보던 집 그대로(E-MH-21 은 store 가 띄운다) · 없는 사람은 서버 문구 안내.
@@ -131,7 +132,6 @@ function _mhPaintVisitUI(){
   const visiting = realVisit || !!window._mhPreviewMode;
   const badge=document.getElementById('mhVisitBadge'); if(badge) badge.style.display = realVisit?'inline':'none';
   const back=document.getElementById('mhBackHomeBtn');  if(back) back.style.display = realVisit?'inline':'none';
-  const edit=document.getElementById('mhEditHomeBtn'); if(edit) edit.style.display = visiting?'none':'inline';
   const label=document.getElementById('mhTitleLabel');
   if(label){
     if(realVisit){
@@ -142,22 +142,14 @@ function _mhPaintVisitUI(){
   // 미리보기 종료 버튼 표시
   const prevExit=document.getElementById('mhPreviewExitBtn');
   if(prevExit) prevExit.style.display = window._mhPreviewMode ? 'inline' : 'none';
-  const prevBtn=document.getElementById('mhPreviewBtn');
-  if(prevBtn) prevBtn.style.display = (realVisit || window._mhPreviewMode) ? 'none' : 'inline';
-  // 관람 모드에선 마이홈 본문의 편집 UI들을 잠금 — contenteditable, 스티커 추가, BGM 등록 등.
-  document.querySelectorAll('#myHomeWin [contenteditable]').forEach(el=>{ el.setAttribute('contenteditable', visiting?'false':'true'); el.style.opacity = visiting?'0.85':''; });
-  const stickerAdd=document.getElementById('mhStickerAddBtn'); if(stickerAdd) stickerAdd.style.display = visiting?'none':'';
+  // 내 홈 고치기 단추(글 칸 · 스티커 · BGM · 사진 · 툴바 · 제목 · 마이홈 수정 · 환경 설정 · 👁 방문자 시점) — 판단과 칠하기는 myhome-page.js 한 곳
+  paintEditLock();
   // 👀 스케줄러 입력 UI — 관람 중 숨김 (일정 입력창/추가/공개 체크/친구 태그)
   ['mhSchedInput','mhSchedAddBtn','mhSchedTagBtn','mhSchedTagInfo'].forEach(sid=>{
     const el=document.getElementById(sid); if(el) el.style.display = visiting?'none':'';
   });
   const pubChkEl=document.getElementById('mhSchedPublic');   // label로 감싸져 있어 label째 숨김
   if(pubChkEl && pubChkEl.closest('label')) pubChkEl.closest('label').style.display = visiting?'none':'';
-  const bgmSet=document.getElementById('mhBgmSet'); if(bgmSet) bgmSet.style.display = visiting?'none':'';
-  // 스티커 삭제 버튼도 숨김
-  document.querySelectorAll('.mh-sticker-del').forEach(el=>{ el.style.display = visiting?'none':''; });
-  // 아바타 변경 버튼(있으면) 잠금
-  const avatarBtn=document.getElementById('mhAvatarChangeBtn'); if(avatarBtn) avatarBtn.style.display = visiting?'none':'';
   /* 🏷️ 닉네임 「수정」 링크 — 편집 중이면 관람이 아니어도 계속 숨긴다(입력칸이 그 자리를 쓰고 있다).
      관람으로 넘어갔다면 열려 있던 입력칸을 **취소로** 접는다.
      ⚠️ 값을 비우고 blur 하면 안 된다 — blur 는 저장 경로라 그 순간 이름이 지워진다.
@@ -167,19 +159,6 @@ function _mhPaintVisitUI(){
   if(nameEditLink) nameEditLink.style.display = (visiting || document.getElementById('mhMyNameInput')) ? 'none' : '';
   // 🙋 친구도 아니고 보낸 요청도 없는 남의 홈이면 이름 옆 [친구 신청] — 내 홈 · 미리보기는 숨김
   friendReqBtn.refresh(realVisit ? _mhViewingUserId() : null, realVisit ? _mhViewingDisplayName() : null);
-  // 관람 중엔 리치텍스트 툴바(B/I/폰트/색/IMG/URL 등) 자체를 숨김 — 어차피 편집 불가.
-  document.querySelectorAll('.mh-rt-toolbar').forEach(t=>{ t.style.display = visiting?'none':''; });
-  // 프로필 사진 클릭으로 파일 다이얼로그가 뜨는 것도 관람 중엔 막음
-  const avatarBig=document.getElementById('mhAvatarBig'); if(avatarBig) avatarBig.style.pointerEvents = visiting?'none':'';
-  // 게시글 제목 편집 툴팁도 관람 중엔 감춤 — 실제 편집도 _mhBeginPostTitleEdit 에서 가드됨
-  const postTitle=document.getElementById('mhPostTitle');
-  if(postTitle){
-    postTitle.title = visiting ? '' : '더블클릭해서 제목 수정';
-    postTitle.style.cursor = visiting ? 'default' : '';
-  }
-  // ✏️ 제목 수정 버튼 — 관람·미리보기 중엔 숨김(다른 편집 UI 와 같은 기준)
-  const postTitleEdit=document.getElementById('mhPostTitleEditBtn');
-  if(postTitleEdit) postTitleEdit.style.display = visiting ? 'none' : '';
 }
 window.openFriendHomeView = openFriendHomeView;
 

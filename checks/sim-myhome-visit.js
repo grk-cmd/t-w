@@ -15,7 +15,7 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const MOD = ["myhome-visit.js","parts/myhome/myhome-visit.js","app/parts/myhome/myhome-visit.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — myhome-visit.js'); process.exit(2); }
 
-const FN_DEPS = ["applyDesktopRunClass","getMyUserId","loadMyHomePage","renderMyHomePage","toast","_mhViewingDisplayName","fetchCards","refreshFriendProfile"];
+const FN_DEPS = ["applyDesktopRunClass","getMyUserId","loadMyHomePage","renderMyHomePage","toast","_mhViewingDisplayName","fetchCards","refreshFriendProfile","paintEditLock"];
 const VAL_DEPS = ["mallangMod","mhScheduler","myhomeStore","friendReqBtn"];
 const GET_DEPS = ["_myHomeFriends","myHomeOpen","_mhViewingUserId","_mhViewingName"];
 const SET_DEPS = ["myHomeOpen"];
@@ -66,7 +66,7 @@ async function judgeVisit(src){
     renderMyHomePage: () => { L.renders++; },
     _mhViewingUserId: () => env.viewing, _mhViewingName: () => env.name, _mhViewingDisplayName: () => env.name,
     myhomeStore: { openView: async (code) => { env.viewing = code; return 'ok'; }, closeView: () => { env.viewing = null; }, mine: () => ({ load: 'ready' }), LOAD: { READY: 'ready' }, pullMine: () => Promise.resolve(true), setViewName: (n) => { env.name = n; } },
-    fetchCards: async () => ({}), refreshFriendProfile: async () => { env.name = '새이름'; return true; }, friendReqBtn: { refresh(){} },
+    fetchCards: async () => ({}), refreshFriendProfile: async () => { env.name = '새이름'; return true; }, friendReqBtn: { refresh(){} }, paintEditLock(){},
   };
   const api = new Function('window', 'document', 'localStorage', 'navigator', 'firebaseAPI', 'companion', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'THREE', 'addEventListener', 'removeEventListener', 'module', 'TwMyHomeHooks',
     src + '\nreturn window.TwMyHomeVisit;')(win, any, any, any, any, any, () => 0, () => 0, () => {}, () => {}, () => 0, any, () => {}, () => {}, undefined, any);

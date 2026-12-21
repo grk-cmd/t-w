@@ -9,6 +9,7 @@
    ・4-3절: 조용함 확인 — ready 인 채 15초 아무것도 못 받으면 ping · 5초 안에 pong 없으면 끊기 · 받은 메시지가 15초를 다시 셈 · stop · bye · quit · 끊김 뒤 타이머 없음 · 다시 붙어도 하나
    ・5절: 그 밖의 메시지 · 요청 — onMessage(방 메시지 자리 포함) · request 의 rid 짝 · send 는 ready 일 때만
    ・6절: 순수 · 배선 · 주소(운영 · dev · 시험 주소) · 세션 id 모양 · window.TwRtHub · bind 전 start 는 던짐 · rt-bind 를 실어 bind 를 본다 · html 이 rt-bind 를 module 로 firebase-init 다음에 싣는다(smoke.js 는 module 스크립트를 싣지 않아 여기서만 본다 · 둔다)
+   ・4-4절: 서버 바쁨 까닭(waitingOnApi — 방 포트가 90초 포기를 미룬다) · API 복귀 알림을 연결 공통부에 잇는다(onApiRecover — 갱신 unavailable 뒤 바로 한 번)
    ・7절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -703,6 +704,32 @@ async function judge(S){
     }
   }
 
+  say('── 4-4. 서버 바쁨 까닭(waitingOnApi) · API 복귀 알림(onApiRecover)');
+  {
+    const u = mk(S);
+    u.hub.start(); const uw = await readyOn(u);
+    chk(u.hub.waitingOnApi() === false, 'ready 면 waitingOnApi false');
+    uw.kill(4005); await tick();
+    chk(u.hub.waitingOnApi() === true, '★ 4005(API 가 토큰을 확인하지 못함)로 끊김 → waitingOnApi true(방 포트가 90초 포기를 미룬다)');
+    await waitNewSock(u, u.socks.length); u.last().kill(1006); await tick();
+    chk(u.hub.waitingOnApi() === false, '  ↳ 다음 시도가 다른 까닭(1006)으로 끊기면 false');
+    await waitNewSock(u, u.socks.length); u.last().open(); await u.clock.advance(5001); await tick();
+    chk(u.hub.waitingOnApi() === true, '  ↳ hello 뒤 ready 기다림 시간 초과(readyTimeout)도 서버 바쁨 → true');
+    await waitNewSock(u, u.socks.length); await readyOn(u);
+    chk(u.hub.waitingOnApi() === false, '  ↳ 다시 ready 면 false');
+    u.last().kill(4005); await tick(); u.hub.stop();
+    chk(u.hub.waitingOnApi() === false, '  ↳ stop(계정 바꾸기 · 로그아웃) 뒤엔 false');
+    /* API 복귀 알림 — hub 가 연결 공통부에 넘긴다: 갱신 hello 가 unavailable 이었으면 복귀 때 바로 한 번 */
+    const fns = [];
+    const r = mk(S, null, null, { onApiRecover: (fn) => { fns.push(fn); } });
+    r.hub.start(); const rw = await readyOn(r);
+    for(let i = 0; i < 300; i++){ rw.msg({ t: 'pong' }); await r.clock.advance(10 * 1000); }   // 조용함 확인(15초)에 끊기지 않게 10초마다 받는다 · 첫 갱신은 50분 뒤
+    const n0 = rw.all('hello').length;
+    rw.msg({ t: 'error', code: 'unavailable', ref: 'hello' }); await tick();
+    fns.forEach((f) => f()); await tick();
+    chk(fns.length === 1 && n0 === 2 && rw.all('hello').length === 3, '★ onApiRecover 를 연결 공통부에 잇는다 — 갱신 unavailable 뒤 API 복귀에 갱신 hello 한 번');
+  }
+
   say('── 5. 그 밖의 메시지 · 요청');
   {
     const e = mk(S);
@@ -798,6 +825,9 @@ const BREAKS = [
   ['HUB', "    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null); dropHeld();\n    clearPong();\n    if(link) link.close();", "    started = false; lostAt = null; userCode = null; setClock(null); dropHeld();\n    clearPong();\n    if(link) link.close();", 'stop 이 세션 id 를 안 비움(다음 로그인이 앞 id 를 씀)'],
   ['HUB', "    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null); dropHeld();\n    clearPong(); clearKeep();", "    started = false; lostAt = null; userCode = null; setClock(null); dropHeld();\n    clearPong(); clearKeep();", 'bye 가 세션 id 를 안 비움(로그아웃 뒤 같은 id)'],
   ['HUB', "    started = false; sessionId = null; setClock(null); dropHeld();\n    clearPong();\n    link.send({ t: 'bye', why: BYE_WHY.QUIT });", "    started = false; setClock(null); dropHeld();\n    clearPong();\n    link.send({ t: 'bye', why: BYE_WHY.QUIT });", 'quit 이 세션 id 를 안 비움'],
+  ['HUB', "    lastUnavailable = act === ACTION.UNAVAILABLE;\n", "", '서버 바쁨 까닭을 안 남김(방이 API 장애에도 90초에 나감)'],
+  ['HUB', "  function stop(){\n    lastUnavailable = false;\n", "  function stop(){\n", 'stop(계정 바꾸기) 뒤에도 서버 바쁨이라 답함'],
+  ['HUB', "      idleCloseMs: 0, busy: () => true, reconnectWanted: () => started, onApiRecover: deps.onApiRecover,", "      idleCloseMs: 0, busy: () => true, reconnectWanted: () => started,", 'API 복귀 알림을 연결 공통부에 안 넘김'],
   ['HUB', "    if(sessionId === null) sessionId = sessionIdOf(deps.newSession());", "    sessionId = sessionIdOf(deps.newSession());", '시작마다 새 id(다시 붙기 · 여기서 계속도 바뀜)'],
   ['HUB', "        if(phase === 'open' && claimNext) o.claim = true;", "        o.claim = true;", '다시 붙기 · 토큰 갱신에도 claim(밀려난 앱이 남을 밈)'],
   ['HUB', "    authFails = 0; claimNext = false;", "    authFails = 0;", '다시 붙을 때 또 차지'],
