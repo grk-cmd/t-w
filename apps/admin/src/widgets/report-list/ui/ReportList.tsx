@@ -1,14 +1,15 @@
 import { reportReason, type ReportTarget } from '@/entities/report';
-import { realName, useUserBrief } from '@/entities/user';
+import { useUserBrief } from '@/entities/user';
 import { ReportActions } from '@/features/user/moderate-report';
-import { formatDate, type Selection } from '@/shared/lib';
+import { formatDate, realName, shownName, type Selection } from '@/shared/lib';
 import { RowCheckbox } from '@/shared/ui';
 import styles from './ReportList.module.css';
 
 // 신고된 사람 한 명당 이름 · 친구코드 · 그림 세 칸만 읽는다 — 목록에 뜬 사람(3명 이상 신고)만.
+// API 판은 서버가 목록에 실어 주므로(`item.card`) 따로 읽지 않는다.
 function ReportRow({ item, selection }: { item: ReportTarget; selection: Selection }) {
-  const brief = useUserBrief(item.target);
-  const b = brief.data;
+  const brief = useUserBrief(item.target, !item.card);
+  const b = item.card ?? brief.data;
   const name = realName(b?.name);
   const who = name ?? b?.friendCode ?? item.target;
 
@@ -30,14 +31,14 @@ function ReportRow({ item, selection }: { item: ReportTarget; selection: Selecti
       </div>
       <div className={styles.body}>
         <span className="grow">
-          <b>{name ?? (brief.isLoading ? '…' : '이름 없음')}</b>
+          <b>{brief.isLoading && !name ? '…' : shownName(name)}</b>
           <code className="key">{b?.friendCode ?? item.target}</code>
-          <b className="warn">🚩 {item.reports.length}명</b>
+          <b className="warn">🚩 {item.openCount ?? item.reports.length}명</b>
         </span>
         <ul className={styles.reasons}>
           {item.reports.map((r, i) => (
             <li key={i}>
-              {r.nick || '이름 없음'} #{r.code4 || '----'} · {reportReason(r)}
+              {shownName(r.nick)} #{r.code4 || '----'} · {reportReason(r)}
               {r.ts ? <small className="soft"> · {formatDate(r.ts)}</small> : null}
             </li>
           ))}

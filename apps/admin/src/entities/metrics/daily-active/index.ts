@@ -1,4 +1,5 @@
-export { getDayMetrics, getRecentMetrics, useRecentMetrics, useRefreshTodayMetrics } from './api/metrics';
+export { useMetricsSummary, useRecentMetrics, useRefreshTodayMetrics } from './api/hooks';
+export { useMetricsPort, type MetricsPort } from './api/index';
 export {
   hasIpRecord,
   hasRecord,
@@ -8,10 +9,10 @@ export {
   METRICS_DAYS,
   METRICS_SUMMARY,
   metricsSummary,
+  type ActiveUsers,
   seriesStats,
   toDaySummary,
   toVisits,
-  uniqueUsers,
   type DayMetrics,
   type DaySummary,
   type MetricsSummary,

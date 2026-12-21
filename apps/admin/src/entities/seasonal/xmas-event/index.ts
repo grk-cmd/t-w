@@ -4,6 +4,7 @@ export {
   listLetterAuthors,
   listXmasReports,
   needApi,
+  XMAS_ADMIN_BASE,
   NoApiError,
   useForgetXmasReport,
   useLetterAuthors,
@@ -16,7 +17,6 @@ export {
 } from './api/xmas';
 export {
   authorsPageOf,
-  bucketOf,
   canReturn,
   clockOf,
   imageUrl,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkBroadcast, listBroadcasts, sendBroadcast, sortBroadcasts } from '@/entities/inbox';
+import { checkBroadcast, sortBroadcasts } from '@/entities/inbox';
+import { listBroadcasts, sendBroadcast } from '@/entities/inbox/api/firebase';
 import { fakeDb, withoutAudits, NOW } from '../shared/fakeDb';
 
 const msg = { tag: 'update' as const, title: ' 새 버전 ', body: ' 고친 점 ' };
@@ -46,7 +47,7 @@ describe('수령함 전체 공지', () => {
     expect(list.map((b) => b.id)).toEqual(['pin', 'new', 'old']);
     expect(list[0]).toEqual({ id: 'pin', tag: 'notice', title: '고정', body: '', ts: 2, pinned: true });
     expect(hasMore).toBe(false);
-    expect(await listBroadcasts(fakeDb().db)).toEqual({ items: [], hasMore: false });
+    expect(await listBroadcasts(fakeDb().db)).toEqual({ items: [], hasMore: false, total: null });
     expect(sortBroadcasts({})).toEqual([]);
   });
 

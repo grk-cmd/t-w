@@ -1,0 +1,14 @@
+.empty,
+.error {
+  margin: 10px 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  color: var(--soft);
+}
+
+.error {
+  color: var(--danger);
+}

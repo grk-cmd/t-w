@@ -1,11 +1,4 @@
 export {
-  closeRooms,
-  getLiveRooms,
-  getRoomCodes,
-  getRoomIndex,
-  probeRoom,
-  probeRooms,
-  serverNow,
   useLiveRooms,
   useRefreshRooms,
   useRoomCodes,
@@ -14,6 +7,8 @@ export {
   useRoomStats,
   useSnapshotNow,
 } from './api/room';
+// Firebase 판에만 있는 유령 방 청소가 쓴다 — D12-Z 에서 그 화면과 함께 걷는다.
+export { closeRooms, getRoomIndex, probeRoom, serverNow } from './api/firebase';
 export {
   allRoomCodes,
   CHANNEL_LABEL,
@@ -32,7 +27,6 @@ export {
   parseLiveRooms,
   ROOM_LIVE_MS,
   ROOM_STATS_FRESH_MS,
-  ROOM_TOTAL_LIMITS,
   roomChannel,
   roomRows,
   roomStateOf,
@@ -54,16 +48,8 @@ export {
   type RoomStats,
   type RoomStatsSummary,
 } from './model/room';
-export {
-  getRoomLimits,
-  getRoomMaxPeople,
-  roomLimitChanges,
-  saveRoomLimits,
-  saveRoomMaxPeople,
-  useRefreshRoomConfig,
-  useRoomLimits,
-  useRoomMaxPeople,
-} from './api/roomConfig';
+export { useRefreshRoomConfig, useRoomLimits, useRoomMaxPeople } from './api/roomConfig';
+export { useRoomPort, type CloseResult, type RoomPort } from './api/index';
 export {
   isRoomMaxPeople,
   isRoomTotalLimit,
@@ -77,10 +63,12 @@ export {
   ROOM_MAX_PEOPLE_PATH,
   ROOM_TOTAL_LIMIT_MAX,
   ROOM_TOTAL_LIMIT_MIN,
+  roomLimitChanges,
   roomMaxPeopleOf,
   totalLimitOf,
+  type RoomLimits,
 } from './model/roomConfig';
-export { getBannedWords, saveBannedWords, useBannedWords, useRefreshBannedWords } from './api/bannedWords';
+export { useBannedWords, useRefreshBannedWords } from './api/bannedWords';
 export {
   BANNED_WORD_MAX_LEN,
   BANNED_WORDS_MAX,
@@ -90,7 +78,7 @@ export {
   parseBannedWords,
   type BannedWordsInput,
 } from './model/bannedWords';
-export { getChatKeep, saveChatKeep, useChatKeep, useRefreshChatKeep } from './api/chatKeep';
+export { useChatKeep, useRefreshChatKeep } from './api/chatKeep';
 export {
   CHAT_KEEP_DEFAULT,
   CHAT_KEEP_KINDS,

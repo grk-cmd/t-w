@@ -67,7 +67,6 @@ app/parts/focus/focus-level.js:MOBILE_TICK_MS | c | 앱 안 동작 타이밍(대
 app/parts/focus/focus-progress.js:SEND_STEP_SEC | b | 이전 대상 #1285 · 제안 키 `focus.sendStepSec` · 집중 시간 올리기 10분마다
 app/parts/focus/focus-progress.js:ROOM_SEND_STEP_SEC | b | 이전 대상 #1285 · 제안 키 `focus.sendStepSec` · 시크릿룸 #집중 1분마다
 app/parts/focus/focus-progress.js:LEVEL_SEC | c | 레벨 계산식 · 서버 FocusLevel.SECONDS_PER_LEVEL 과 같은 값(서버도 c)
-app/parts/focus/focus-progress.js:END_MIN_SEC | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/focus/focus-progress.js:DELTA_MAX | c | 서버 FocusProgress.MAX_DELTA_SEC 와 같은 요청 형식 상한(앱 고장 판정 · 서버도 c)
 app/parts/focus/focus-share.js:FOCUS_SHOW_MS | b | 이전 대상 #1285 · 제안 키 `focus.shareSec` · 집중 공유 1분마다
 app/parts/focus/focus-total.js:FOCUS_LEVEL_CAP_HOURS | c | 레벨 계산식 · 서버 FocusLevel.MAX_LEVEL 과 같은 데이터 모델 범위(바꾸면 저장된 누적의 해석이 바뀜 · 서버도 c)

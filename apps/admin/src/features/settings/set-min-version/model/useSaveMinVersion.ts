@@ -1,13 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
-import { saveMinVersion, useRefreshMinVersion, type MinVersionKind } from '@/entities/min-version';
-import { useDb } from '@/shared/api';
+import { useMinVersionPort, useRefreshMinVersion, type MinVersionKind } from '@/entities/min-version';
+import { refreshOnConflict, type Versioned } from '@/shared/api';
 
 export function useSaveMinVersion(kind: MinVersionKind) {
-  const db = useDb();
+  const port = useMinVersionPort();
   const refresh = useRefreshMinVersion(kind);
   return useMutation({
-    mutationFn: ({ version, before }: { version: string; before: string | null }) =>
-      saveMinVersion(db, kind, version, before),
+    mutationFn: ({ from, version }: { from: Versioned<string | null>; version: string }) =>
+      port.save(kind, from, version),
     onSuccess: refresh,
+    onError: refreshOnConflict(refresh),
   });
 }

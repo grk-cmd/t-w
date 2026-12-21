@@ -10,7 +10,6 @@ import {
   BUG_NO_RE,
   getBugDailyMax,
   isStaffPost,
-  parseBugDailyMax,
   saveBugDailyMax,
   BUG_PRV_NOTICE_BODY,
   checkAnswer,
@@ -51,10 +50,7 @@ const item = (extra: Partial<BugItem> = {}): BugItem => ({
 });
 
 describe('하루 상한 · 운영진 글', () => {
-  it('상한 입력 — 1~100 정수만', () => {
-    expect(parseBugDailyMax(' 7 ')).toBe(7);
-    expect(parseBugDailyMax('100')).toBe(100);
-    for (const bad of ['0', '101', '2.5', '-1', 'x', '']) expect(parseBugDailyMax(bad)).toBeNull();
+  it('상한 기본값 5', () => {
     expect(BUG_DAILY_MAX_DEFAULT).toBe(5);
   });
 
@@ -339,6 +335,7 @@ describe('관리자 화면 글쓴이 이름 — 비공개 글은 «익명 (닉�
     expect(bugAuthorName({ vis: 'prv', name: '익명' }, null)).toBe('익명');
     expect(bugAuthorName({ vis: 'prv', name: '익명' }, '   ')).toBe('익명');
     expect(bugAuthorName({ vis: 'prv', name: '' }, '고로케')).toBe('이름 없음 (고로케)');
+    expect(bugAuthorName({ vis: 'pub', name: null }, undefined)).toBe('이름 없음');
   });
   it('닉네임을 읽는 건 비공개 글이고 글쓴이 코드가 있을 때만(공개 글은 읽지 않는다)', () => {
     expect(needsAuthorLookup({ vis: 'prv', code: 'MATE-AB12' })).toBe(true);

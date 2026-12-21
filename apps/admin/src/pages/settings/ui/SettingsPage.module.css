@@ -1,0 +1,56 @@
+/* 한 칸이 420px 보다 좁아지면 1열. 위아래 간격은 카드의 margin-bottom 이 맡는다(빈 칸이 생겨도 틈이 안 벌어진다). */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  column-gap: 14px;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+/* 짝 없이 남은 카드(넓은 칸 앞 · 맨 끝의 홀수 번째)도 한 줄을 다 쓴다 — 오른쪽 빈칸을 두지 않는다.
+   칸이 많아야 2열(본문 1200px · 칸 420px)이라 홀짝으로 충분하다. */
+.grid > :not(.wide):nth-child(odd of :not(.wide)):is(:last-child, :has(+ .wide)) {
+  grid-column: 1 / -1;
+}
+
+/* 기능별 구역 — 구역 제목은 카드 제목(15px)보다 한 단계 크게, 구역 사이는 넓게. */
+.section {
+  margin-top: 22px;
+  scroll-margin-top: 12px;
+}
+
+.sectionTitle {
+  margin: 0 0 10px;
+  padding-bottom: 6px;
+  font-size: 17px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* 목차 — 구역으로 스크롤하는 버튼. 좁은 화면에서는 줄을 바꿔 다음 줄로 넘긴다. */
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.toc button {
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.toc button:hover {
+  border-color: var(--accent);
+}
+
+/* 다른 화면 · 탭을 가리키는 한 줄 — 카드 아래 간격(14px)에 맞춘다. */
+.pointer {
+  margin: 0 0 14px;
+}

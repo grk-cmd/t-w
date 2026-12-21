@@ -16,6 +16,8 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const INVITE_CODE_RE = /^INVT-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
 /** 관리자가 한 번에 만드는 초대 코드 수. */
 export const INVITE_CODE_MAX = 10;
+/** 엑셀 일괄로 한 번에 만드는 초대 코드 수 — 한 묶음(INVITE_CODE_MAX)씩 나눠 만든다. */
+export const INVITE_BULK_MAX = 5000;
 /**
  * 웹에서 만든 코드의 issuedBy — 앱은 관리자 userCode 를 넣지만 웹 관리자는 Auth 계정이라 userCode 가 없다.
  * invites 는 누구나 읽으므로 이메일 같은 개인 정보는 넣지 않는다. 받는 쪽 앱은 이 값을 invitedBy 로 적기만 한다.

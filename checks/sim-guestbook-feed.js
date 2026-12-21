@@ -49,7 +49,9 @@ function mkEnv(src, opt){
     on: (k, fn) => { (env.kinds[k] = env.kinds[k] || []).push(fn); return () => { const a = env.kinds[k], i = a.indexOf(fn); if(i >= 0) a.splice(i, 1); }; },
     onState: (fn) => { env.states.push(fn); return () => { const i = env.states.indexOf(fn); if(i >= 0) env.states.splice(i, 1); }; },
     send: (m) => { env.sent.push(JSON.stringify(m)); return env.connected; },
+    serverNow: () => (env.srvKnown ? env.clock : null),   // 서버 시계 — env.clock 이 서버 시각 · PC 시계는 env.clock + env.pcSkew
   };
+  env.clock = 5000; env.pcSkew = 0; env.srvKnown = true;
   const mod = loadWin(src, 'TwGuestbookFeed');
   const pendingIds = new Map();
   const pending = { idFor: (k) => { if(!pendingIds.has(k)) pendingIds.set(k, 'rid-' + (++env.ids)); return pendingIds.get(k); }, settle: (k) => { pendingIds.delete(k); }, has: (k) => pendingIds.has(k) };
@@ -57,7 +59,7 @@ function mkEnv(src, opt){
     api, rt, rtState: RT, rtDeviceOff: (s) => s === RT.SESSION_LOST || s === RT.DEVICE_REMOVED || s === RT.OTHER_DEVICE, pending,
     lastRead: { get: (u) => env.lastRead[u] || 0, set: (u, t) => { env.lastRead[u] = t; } },
     notifyError: (code, err) => { env.notes.push(code + (err && err.code ? ':' + err.code : '')); return true; },
-    translate: (e, t) => TwApiErrors.translate(e, t), ACTION: TwApiErrors.ACTION, now: () => 5000,
+    translate: (e, t) => TwApiErrors.translate(e, t), ACTION: TwApiErrors.ACTION, now: () => env.clock + env.pcSkew,
   });
   env.feed.onChange((e) => env.events.push(e.kind));
   env.notify = (n) => (env.kinds.guestbook || []).slice().forEach((fn) => fn(n));
@@ -234,6 +236,66 @@ async function judge(S){
     chk(lim.reason === 'limit' && e.notes.length === 0 && e.calls.some((c) => c.startsWith('view:')), '하루 몫을 다 쓰면 limit — 오류가 아니라 안내(번호 없음) · 남은 수를 다시 받는다');
     e.answers.clap = { status: 'failed', err: apiErr(503, 'X') };
     chk((await f.clap()).code === 'E-NET-07', '  닿지 못한 박수는 공통 번호');
+    e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook(); e.calls.length = 0; e.notes.length = 0;
+    e.answers.clap = { status: 'ok', count: 10, todayLeft: 0, dailyMax: 5 };
+    const z = await f.clap();
+    chk(z.reason === 'limit' && e.notes.length === 0 && !e.calls.some((c) => c.startsWith('clap')), '서버가 남은 박수 0 이라고 준 홈은 보내지 않고 limit(요청 0)');
+    const DAY = 86400000, base = e.clock;
+    e.clock = base + DAY; e.calls.length = 0;
+    const nd = await f.clap();
+    chk(nd.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  받은 뒤 한국 자정이 지나면 그 0 은 어제 값 — 보내서 서버에 묻는다');
+    // 한국 자정 경계 — 한국 23:59:59.999(UTC 14:59:59.999)에 남은 0 을 받으면 그 자리에선 막고, 1ms 뒤 한국 00:00 엔 묻는다
+    const kstLast = Date.UTC(2026, 11, 21, 14, 59, 59, 999);
+    e.clock = kstLast; e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook(); e.calls.length = 0;
+    const b1 = await f.clap();
+    chk(b1.reason === 'limit' && !e.calls.some((c) => c.startsWith('clap')), '  한국 23:59:59 에 받은 0 — 같은 때엔 보내지 않는다');
+    e.clock = kstLast + 1; e.calls.length = 0;
+    const b2 = await f.clap();
+    chk(b2.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  1ms 뒤 한국 00:00 — 날이 바뀌어 묻는다(경계는 UTC 자정이 아니라 한국 자정)');
+    // 박수 응답이 준 남은 0 도 그 날짜로 믿는다 — 다음 박수는 요청 없이 limit
+    e.answers.clap = { status: 'ok', count: 11, todayLeft: 0, dailyMax: 5 }; e.calls.length = 0;
+    await f.clap(); e.calls.length = 0;
+    const b3 = await f.clap();
+    chk(b3.reason === 'limit' && !e.calls.some((c) => c.startsWith('clap')), '  박수 응답이 남은 0 을 주면 다음 박수는 보내지 않는다');
+    // 자정을 걸친 응답 — 한국 23:59:59.999 에 보낸 박수의 답(남은 0 · 어제 몫)이 00:00 넘어 와도 오늘 0 으로 믿지 않는다
+    e.clock = kstLast; e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 1, dailyMax: 5 } }); await f.refreshBook();
+    const dm = deferred(); e.answers.clap = () => dm.p;
+    const cm = f.clap(); e.clock = kstLast + 1; dm.res({ status: 'ok', count: 12, todayLeft: 0, dailyMax: 5 }); await cm;
+    e.answers.clap = { status: 'ok', count: 13, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
+    const b4 = await f.clap();
+    chk(b4.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  자정을 걸쳐 온 박수 응답의 0 은 보낸 날(어제) 값 — 다음 박수는 서버에 묻는다');
+    const dv = deferred(); e.answers.view = () => dv.p; e.clock = kstLast;
+    const rv = f.refreshBook(); e.clock = kstLast + 1; dv.res(book({ clap: { count: 13, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } })); await rv;
+    e.answers.clap = { status: 'ok', count: 14, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
+    const b5 = await f.clap();
+    chk(b5.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  자정을 걸쳐 온 방명록 받기의 0 도 보낸 날 값 — 다음 박수는 서버에 묻는다');
+    e.answers.view = undefined;
+    // PC 시계가 서버보다 3초 빠름 — 서버 23:59:58(PC 00:00:01)에 받은 0 은 서버 어제 몫. 서버 자정이 지나면 묻는다
+    e.pcSkew = 3000; e.clock = kstLast - 2000;
+    e.answers.view = book({ clap: { count: 14, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook();
+    e.clock = kstLast + 1; e.answers.clap = { status: 'ok', count: 15, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
+    const s1 = await f.clap();
+    chk(s1.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  PC 시계가 서버보다 빨라도 날은 서버 시계로 — 서버 자정이 지나면 묻는다');
+    // 같은 PC(3초 빠름)에서 자정 직전 연타 — 서버 23:59:58 에 보낸 박수의 답(어제 몫 0)은 서버 자정 뒤 다음 박수 때 묻는다
+    e.clock = kstLast - 2000; e.answers.view = book({ clap: { count: 15, img: null, emoji: '🎉', todayLeft: 1, dailyMax: 5 } }); await f.refreshBook();
+    e.answers.clap = { status: 'ok', count: 16, todayLeft: 0, dailyMax: 5 }; await f.clap();
+    e.clock = kstLast + 1; e.answers.clap = { status: 'ok', count: 17, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
+    const s3 = await f.clap();
+    chk(s3.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  PC 가 빠를 때 자정 직전 박수 응답의 0 도 서버 날로 적는다 — 서버 자정 뒤엔 묻는다');
+    // PC 가 3초 느림 — 서버 자정이 지났는데 PC 는 아직 23:59:58. 막을지는 서버 날로 견준다
+    e.pcSkew = -3000; e.clock = kstLast - 2000; e.answers.view = book({ clap: { count: 17, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook();
+    e.clock = kstLast + 1; e.answers.clap = { status: 'ok', count: 18, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
+    const s4 = await f.clap();
+    chk(s4.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  PC 가 느려도 막을지는 서버 날로 견준다 — 서버 자정 뒤엔 묻는다');
+    e.pcSkew = 0;
+    // 서버 시계를 모르면(첫 ready 전 · 연결 끝) 남은 0 이어도 막지 않고 보낸다
+    e.srvKnown = false; e.answers.view = book({ clap: { count: 15, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook();
+    e.answers.clap = { status: 'ok', count: 16, todayLeft: 3, dailyMax: 5 }; e.calls.length = 0;
+    const s2 = await f.clap();
+    chk(s2.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  서버 시계를 모르면 남은 0 이어도 보내서 묻는다(모르는 날로 막지 않는다)');
+    e.srvKnown = true; e.answers.view = undefined;
+    e.clock = base;
+    e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 2, dailyMax: 5 } }); await f.refreshBook();
     // 폭죽 — 남의 방명록에서는 막힘 · 내 것에서만
     chk((await f.setEmoji('🔥')).reason === 'blocked', '폭죽 — 남의 방명록의 폭죽은 못 바꾼다(내 것만)');
     f.openBook('ME', 'ME'); await flush(); e.calls.length = 0; e.answers.look = undefined;
@@ -361,6 +423,16 @@ async function runAll(){
     ['쓴 뒤 다시 안 받음', S.FEED.replace("    refreshBook();\n    return { ok: true };\n  }\n  async function remove", "    return { ok: true };\n  }\n  async function remove"), '다시 받아 맞춘다'],
     ['닿지 못한 글의 번호를 놓음', S.FEED.replace("if(r.status === 'ok' || (r.status === 'failed' && answered(r.err))) ids.settle(key);\n    if(!same(who, ow)) return { ok: false, reason: 'gone' };\n    if(r.status === 'stale') return { ok: false, reason: 'stale' };\n    if(r.status === 'failed') return fail(r.err);\n    refreshBook();\n    return { ok: true };\n  }\n  async function remove", "ids.settle(key);\n    if(!same(who, ow)) return { ok: false, reason: 'gone' };\n    if(r.status === 'stale') return { ok: false, reason: 'stale' };\n    if(r.status === 'failed') return fail(r.err);\n    refreshBook();\n    return { ok: true };\n  }\n  async function remove"), '같은 번호'],
     ['박수 중복을 막지 않음', S.FEED.replace("if(clapping) return { ok: false, reason: 'busy' };", ""), 'busy'],
+    ['남은 박수 0 이어도 보냄', S.FEED.replace("if(view && view.clap.todayLeft === 0 && leftDay !== null && leftDay === serverDay()) return { ok: false, reason: 'limit' };", ""), '요청 0'],
+    ['날을 PC 시계로 가름', S.FEED.replace("const t = rt.serverNow();", "const t = now();"), 'PC 시계가 서버보다'],
+    ['박수 응답 날을 PC 시계로 적음', S.FEED.replace("const askedDay = serverDay();   // 보낸 때의 날 — 위 refreshBook", "const askedDay = seoulDay(now());   // 보낸 때의 날 — 위 refreshBook"), '박수 응답의 0 도 서버 날'],
+    ['막기를 PC 시계로 견줌', S.FEED.replace("leftDay !== null && leftDay === serverDay()", "leftDay !== null && leftDay === seoulDay(now())"), 'PC 가 느려도'],
+    ['서버 시계를 몰라도 막음', S.FEED.replace("leftDay !== null && leftDay === serverDay()", "leftDay === serverDay()"), '서버 시계를 모르면'],
+    ['자정을 UTC 로 가름', S.FEED.replace("(ms + 9 * 3600000)", "(ms)"), '한국 00:00'],
+    ['박수 응답의 날짜를 안 적음', S.FEED.replace("dailyMax: r.dailyMax }) }); leftDay = askedDay; }", "dailyMax: r.dailyMax }) }); }"), '박수 응답이 남은 0'],
+    ['박수 응답 날을 받은 때로 적음', S.FEED.replace("dailyMax: r.dailyMax }) }); leftDay = askedDay; }", "dailyMax: r.dailyMax }) }); leftDay = serverDay(); }"), '자정을 걸쳐 온 박수 응답'],
+    ['방명록 받기 날을 받은 때로 적음', S.FEED.replace("view = got; leftDay = askedDay;", "view = got; leftDay = serverDay();"), '자정을 걸쳐 온 방명록 받기'],
+    ['날이 바뀌어도 어제 0 을 믿음', S.FEED.replace("&& leftDay !== null && leftDay === serverDay()) return { ok: false, reason: 'limit' };", ") return { ok: false, reason: 'limit' };"), '어제 값'],
     ['하루 몫 다 씀을 오류로 띄움', S.FEED.replace("{ refreshBook(); return { ok: false, reason: 'limit' }; }", "{ refreshBook(); return fail(r.err); }"), 'limit'],
     ['박수 수를 앱이 셈', S.FEED.replace("count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });", "count: (view.clap.count || 0) + 1, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });"), '서버 답의 수'],
     ['남의 방명록 폭죽을 바꿈', S.FEED.replace("if(owner !== me || !view) return { ok: false, reason: 'blocked' };", "if(!view) return { ok: false, reason: 'blocked' };"), '내 것만'],

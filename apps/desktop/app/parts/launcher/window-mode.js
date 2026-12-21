@@ -12,7 +12,6 @@ const creatorOpen = deps.creatorOpen;   // 읽는 함수
 const desktopMode = deps.desktopMode;
 const floor = deps.floor;
 const focusGate = deps.focusGate;   // 😴 «투게더워킹 창이 앞이면 안 잠듦» 규칙(focus/focus-gate.js)
-const focusProgressMod = deps.focusProgressMod;   // 읽는 함수 — 집중이 끝나면 못 올린 몫을 올린다
 const setFocusGateSleep = deps.setFocusGateSleep;   // 쓰는 함수
 const focusLevelMod = deps.focusLevelMod;
 const focusWindowMs = deps.focusWindowMs;
@@ -22,7 +21,7 @@ const mhStLayoutMod = deps.mhStLayoutMod;
 const officeModeMod = deps.officeModeMod;
 const seatStateMod = deps.seatStateMod;
 const weeklyChal = deps.weeklyChal;
-let _focusLastTick=performance.now(), _focusWasActive=false, _focusAccruedLast=false;
+let _focusLastTick=performance.now(), _focusWasActive=false;
 function _applyActiveAppState(state){
   if(!state) return;
   const now=performance.now(), dt=(now-_focusLastTick)/1000; _focusLastTick=now;
@@ -41,8 +40,6 @@ function _applyActiveAppState(state){
   /* 🧸 피규어 모드면 쌓지 않는다 — 직전 폴링 값(_focusWasActive)이 아니라 지금 값을 봐서, 켠 순간부터 멈춘다. */
   const accruing = !officeModeMod.figureMode() && _focusWasActive && !notFocusingNow && dt>0 && dt<30;
   if(accruing) focusLevelMod.addFocusSeconds(dt);
-  else if(_focusAccruedLast) focusProgressMod().focusEnded();   // 집중 → 쉼 · 자리비움 — 못 올린 몫이 60초 이상이면 올린다
-  _focusAccruedLast = accruing;
   /* 👑 달성표 🎯집중 — "오늘 그 앱을 몇 초 썼나"를 같은 dt 로 여기서 센다.
      ★ 새 타이머를 만들지 않는 이유: dt 는 _focusLastTick 을 소비해서 나온다. 밖에서 따로 재면
        같은 구간을 두 번 세거나 서로 _focusLastTick 을 리셋해서 둘 다 틀린다.

@@ -3,21 +3,16 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import {
-  decodeCsv,
-  grantRow,
   issuedIndex,
   judge,
-  lookupRows,
   mapRows,
-  parseCsv,
-  readXlsx,
   resultSheet,
   rowNote,
-  runBulkGrant,
   wasIssued,
-  writeXlsx,
   type PlanRow,
 } from '@/features/license/bulk-grant';
+import { decodeCsv, parseCsv, readXlsx, writeXlsx } from '@/shared/sheet';
+import { grantRow, lookupRows, runBulkGrant } from '@/features/license/bulk-grant/api/firebase';
 import { fakeDb, withoutAudits } from '../shared/fakeDb';
 
 const buf = (u8: Uint8Array) => u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) as ArrayBuffer;
@@ -142,18 +137,20 @@ describe('일괄 발급 — 행 판정', () => {
       row({ line: 5, base: 'key' }),
     ];
     const idx = issuedIndex({ k: { note: '친구코드 COZY-CD34' } });
-    expect(judge(rows, { dupFirst: true, reissue: false }, idx).map((r) => [r.st, r.dupOf])).toEqual([
+    expect(
+      judge(rows, { dupFirst: true, reissue: false }, (r) => wasIssued(idx, r.code)).map((r) => [
+        r.st,
+        r.dupOf,
+      ]),
+    ).toEqual([
       ['send', undefined],
       ['dup', 2],
       ['issued', undefined],
       ['key', undefined],
     ]);
-    expect(judge(rows, { dupFirst: false, reissue: true }, idx).map((r) => r.st)).toEqual([
-      'send',
-      'send',
-      'send',
-      'key',
-    ]);
+    expect(
+      judge(rows, { dupFirst: false, reissue: true }, (r) => wasIssued(idx, r.code)).map((r) => r.st),
+    ).toEqual(['send', 'send', 'send', 'key']);
   });
 
   it('이미 키가 있는 행의 코드도 뒷 행 중복 판정에 센다', () => {
@@ -190,9 +187,9 @@ describe('일괄 발급 — 조회 · 발급', () => {
     ]);
     expect(rows.map((r) => [r.base, r.code, r.uid, r.name])).toEqual([
       ['send', 'COZY-AB12', 'u1', '철수'],
-      ['nouser', '', null, ''],
-      ['badcode', '', null, ''],
-      ['key', '', null, ''],
+      ['nouser', '', null, null],
+      ['badcode', '', null, null],
+      ['key', '', null, null],
       ['haskey', 'COZY-AB12', 'u1', '철수'],
     ]);
     expect(withoutAudits(writes)).toEqual([]);
