@@ -1,6 +1,8 @@
 /* sim-rt-status-ui.js — 🛰 realtime 끊김 화면(realtime/rt-status-ui.js) 검사 — 가짜 연결 · 띠 · 시계로 상태마다 돌리고, 진짜 rt-hub 위에서도 한 번
    ・1절: 상태 → 할 일 — 다시 연결 중 띠(방 밖 · RECONNECT_NOTICE_MS · 한 번 붙은 뒤에만 · 붙으면 사라짐) · authFailed E-RT-01 → 로그인 · accountGone E-RT-02 → 로그인(탈퇴 중엔 없음) ·
           update → 강제 업데이트 창 · maintenance → 점검 창(다시 시도 = claim 없이 start) · closed E-RT-03 + [다시 연결] · sessionLost 는 아무것도 안 함
+   ・1-2절: 방 안 «다시 연결 중»(roomReconnecting — room-entry ← room-rt onReconnecting) — 다시 붙을 때까지 띠 · 연결이 붙어도 방 입장 전이면 남김 ·
+          방을 놓을 때 연결이 아직 retrying 이면 방 밖 띠로 남김 · [다시 연결] 띠(closed · 점검)를 덮지도 걷지도 않음 · off 면 걷음(오너 결정 12-22)
    ・2절: 진짜 rt-hub · realtime-link 위에서 — 서버가 4999 로 닫으면 띠 · 4001 두 번이면 로그인 · 1006 이 RECONNECT_NOTICE_MS 넘으면 띠
    ・3절: 띠 화면 — 글은 textContent · 단추는 있을 때만
    ・4절: 클릭 통과 목록 #rtBand(app.js 가 만드는 줄 · html 차례의 글자 대조는 걷었다 · smoke 가 html 차례대로 싣는다)
@@ -131,6 +133,55 @@ async function judge(S){
     chk(rb.band.shown && rb.band.shown.button === '다시 연결', '  ↳ «다시 연결 중» 띠가 떠 있다가 멈추면 [다시 연결] 띠로 바뀐다');
   }
 
+  say('── 1-2. 방 안 «다시 연결 중»(오너 결정 12-22 — 다시 붙을 때까지 계속 보이게)');
+  {
+    const RT = '서버에 다시 연결하는 중…';
+    const isRt = (r) => !!(r.band.shown && r.band.shown.text === RT && !r.band.shown.button);
+    const rr = (r, on) => { if(typeof r.ui.roomReconnecting === 'function') r.ui.roomReconnecting(on); };
+    chk(typeof rig(U).ui.roomReconnecting === 'function', 'createRtStatusUi 가 roomReconnecting(on) 을 내놓는다(room-entry 가 부른다)');
+    const a = rig(U, { inRoom: true });
+    a.set('ready'); a.set('retrying'); await a.clock.advance(NOTICE); rr(a, true);
+    chk(isRt(a), '★ 방 안 — 방 포트가 «다시 연결 중» 이면 띠 «서버에 다시 연결하는 중…»(단추 없음)');
+    await a.clock.advance(10 * 60000);
+    chk(isRt(a), '  ↳ 오래 이어져도 띠가 남는다(토스트처럼 사라지지 않음)');
+    a.set('ready');
+    chk(isRt(a), '★ 연결이 붙어도 방 입장 전(다시 입장 기다림 · API 기다림)이면 띠를 남긴다');
+    rr(a, false);
+    chk(a.band.shown === null, '  ↳ 방에 다시 붙으면(onReconnecting false) 띠를 걷는다');
+    const j = rig(U, { inRoom: true });
+    j.set('ready'); rr(j, true);
+    chk(isRt(j), '  ↳ 연결은 붙어 있는데 다시 입장을 기다리는 중(scheduleRejoin)에도 띠');
+    j.state.inRoom = false; rr(j, false);
+    chk(j.band.shown === null, '  ↳ 그 사이 방을 놓으면(나가기 · 방 잃음 — onLeft) 띠를 걷는다');
+    const c = rig(U, { inRoom: true });
+    c.set('ready'); c.set('retrying'); await c.clock.advance(NOTICE); rr(c, true);
+    c.state.inRoom = false; rr(c, false);
+    chk(isRt(c), '★ 방을 놓았는데 연결이 아직 retrying 이면 띠를 그대로(방 밖 «다시 연결 중» 으로 이어짐)');
+    c.set('ready');
+    chk(c.band.shown === null, '  ↳ 그 뒤 붙으면 걷는다');
+    const k = rig(U, { inRoom: true });
+    k.set('ready'); k.set('retrying'); await k.clock.advance(NOTICE); rr(k, true); k.set('closed');
+    chk(k.band.shown && k.band.shown.text === '서버 연결이 끊겼어요' && k.band.shown.button === '다시 연결', '★ 방 띠가 떠 있다가 멈추면(closed) [다시 연결] 띠로 바뀐다');
+    rr(k, false);
+    chk(k.band.shown && k.band.shown.button === '다시 연결', '  ↳ 방을 놓아도(onLeft) [다시 연결] 띠는 걷지 않는다');
+    rr(k, true);
+    chk(k.band.shown && k.band.shown.button === '다시 연결', '  ↳ 방 «다시 연결 중» 이 [다시 연결] 띠를 덮지 않는다');
+    const m = rig(U, { inRoom: true });
+    m.set('ready'); m.set('retrying'); await m.clock.advance(NOTICE); rr(m, true); m.set('maintenance');
+    m.state.inRoom = false; rr(m, false);
+    chk(m.has('maint') && m.band.shown === null, '  ↳ 점검(maintenance) — 점검 창 · 방을 놓으면 방 띠는 걷는다');
+    m.state.dismiss();
+    chk(m.band.shown && m.band.shown.text === '서버 점검 중이에요', '  ↳ 점검 창을 닫으면 «서버 점검 중이에요» [다시 연결](예전 그대로)');
+    const o = rig(U, { inRoom: true });
+    o.set('ready'); o.set('retrying'); await o.clock.advance(NOTICE); rr(o, true); o.set('off');
+    chk(o.band.shown === null, '★ 로그아웃 · 계정 바꿈(off) — 방 띠를 걷는다(방 포트의 알림을 기다리지 않음)');
+    o.set('connecting'); o.set('ready');
+    chk(o.band.shown === null, '  ↳ 다시 켜도 방 띠가 되살아나지 않는다');
+    const out = rig(U);
+    out.set('ready'); out.set('retrying'); await out.clock.advance(NOTICE + 1000); rr(out, false);
+    chk(isRt(out), '  ↳ 방 밖 띠는 roomReconnecting(false) 가 걷지 않는다(방 띠만 걷음)');
+  }
+
   say('── 2. 진짜 rt-hub 위에서');
   {
     const L = loadLink(S.LINK), H = loadMod(S.HUB);
@@ -200,9 +251,15 @@ await judge(SRC0);
 
 say('── 5. mutation test');
 const BREAKS = [
-  ['UI', "        if(rt.state() === S.RETRYING && !deps.inRoom()) band.show(", "        if(rt.state() === S.RETRYING) band.show(", '방 안에서도 띠'],
+  ['UI', "        if(rt.state() === S.RETRYING && !deps.inRoom()) showRetrying(", "        if(rt.state() === S.RETRYING) showRetrying(", '방 안에서도 띠'],
   ['UI', "      if(bandTimer || !sawReady) return;", "      if(bandTimer) return;", '켜는 중에도 «다시 연결» 띠'],
-  ['UI', "[S.OFF]: () => { sawReady = false; clearBand(); }", "[S.OFF]: () => { clearBand(); }", '끈(off) 뒤에도 «붙은 적 있음» 이 남아 띠'],
+  ['UI', "[S.OFF]: () => { sawReady = false; roomDown = false; clearBand(); }", "[S.OFF]: () => { roomDown = false; clearBand(); }", '끈(off) 뒤에도 «붙은 적 있음» 이 남아 띠'],
+  ['UI', "[S.OFF]: () => { sawReady = false; roomDown = false; clearBand(); }", "[S.OFF]: () => { sawReady = false; clearBand(); }", '로그아웃(off) 뒤에도 방 띠가 남음'],
+  ['UI', "    if(roomDown){ if(bandKind !== 'room') showRetrying('room'); return; }\n", "", '연결이 붙으면 방 입장 전이어도 방 띠를 걷음(옛 코드처럼 사라짐)'],
+  ['UI', "    if(roomDown){ if(bandKind !== 'stopped') showRetrying('room'); return; }", "    if(roomDown){ return; }", '방 안 «다시 연결 중» 띠를 안 띄움(옛 코드 — 토스트만)'],
+  ['UI', "    if(roomDown){ if(bandKind !== 'stopped') showRetrying('room'); return; }", "    if(roomDown){ showRetrying('room'); return; }", '방 띠가 [다시 연결] 띠를 덮음'],
+  ['UI', "    if(bandKind !== 'room') return;\n", "", '방을 놓으면 [다시 연결] · 방 밖 띠까지 걷음'],
+  ['UI', "    if(sawReady && rt.state() === S.RETRYING){ bandKind = 'retrying'; return; }\n", "", '방을 놓았는데 아직 끊겨 있어도 띠가 사라짐'],
   ['UI', "      }, noticeMs);", "      }, 1000);", '짧은 끊김에도 띠(noticeMs 를 안 씀)'],
   ['UI', "    [S.READY]: () => { sawReady = true; clearBand(); },", "    [S.READY]: () => { sawReady = true; },", '붙어도 띠가 남음'],
   ['UI', "    if(bandTimer){ deps.clearTimeout(bandTimer); bandTimer = null; }\n", "", '붙어도 띠 타이머가 남아 띠'],
@@ -216,8 +273,8 @@ const BREAKS = [
   ['UI', "deps.maintenance(() => rt.start({ claim: false }), showMaintBand);", "rt.start({ claim: false });", '점검이면 창 없이 바로 다시 붙음'],
   ['UI', "deps.maintenance(() => rt.start({ claim: false }), showMaintBand);", "deps.maintenance(() => rt.start({ claim: false }));", '점검 창을 닫으면 [다시 연결] 띠가 없음'],
   ['UI', "      notifyError('E-RT-03');\n", "", '모르는 닫힘에 번호 없음'],
-  ['UI', "      band.show({ text: TEXT.CLOSED, button: TEXT.RECONNECT }, reconnect);", "      reconnect();", '모르는 닫힘에 저절로 다시 붙음'],
-  ['UI', "  const reconnect = () => { band.hide(); rt.start({ claim: false }); };", "  const reconnect = () => { band.hide(); };", '[다시 연결] 이 안 붙음'],
+  ['UI', "      showBand('stopped', { text: TEXT.CLOSED, button: TEXT.RECONNECT }, reconnect);", "      reconnect();", '모르는 닫힘에 저절로 다시 붙음'],
+  ['UI', "  const reconnect = () => { bandKind = null; band.hide(); rt.start({ claim: false }); };", "  const reconnect = () => { bandKind = null; band.hide(); };", '[다시 연결] 이 안 붙음'],
   ['UI', "      els.text.textContent = v.text;", "      els.text.innerHTML = v.text;", '띠 글을 HTML 로'],
   ['DR', "#rtBand, ", "", '클릭 통과 목록에 띠 없음'],
 ];

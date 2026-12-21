@@ -67,6 +67,7 @@ const roomSettings = deps.roomSettings;   // 방 설정 규칙(room-settings.js 
 const listen = deps.listen;   // 🎧 같이 듣기 스위치 한 벌(listen-model.js — ENABLED · isBlockedRoom · BLOCKED_TEXT). 여기서 다시 판단하지 않는다
 const roomState = deps.roomState;   // 🧭 방 공용 판정(room-state.js) — 시크릿룸 코드인가
 const roomRt = deps.roomRt;   // 🛰 방 포트(room-rt.js TwRoomRt.store) — 입장 · 랜덤 · 들여다보기 · 연결의 나(myCode)
+const roomReconnecting = deps.roomReconnecting;   // 🛰 방 안 «다시 연결 중» 띠 켜고 끄기(realtime/rt-status-ui.js roomReconnecting — 방 밖 띠와 같은 #rtBand)
 const seatSyncDiff = TwSeatSyncDiff;   // 🪑 줄 배치를 다시 할지 정하는 규칙(seat-sync-diff.js — 순수 모듈)
 let _lastSyncSnap = null;   // 지난번 맞춘 뒤의 모양 — 줄 배치가 필요 없는 변화(상태 · 경험치 …)는 값만 적고 넘어간다
 /* 서버 meta { channel, host(userCode), open, chatOff, secret, tabs, title?, max?, hostName?, music?, since } → 방 공용 상태 · 방장이 나로 바뀌면 알림 */
@@ -110,8 +111,11 @@ function makeRoomProvider(create){
     },
     /* 🔒 시크릿룸은 오래 끊겨도(절전 · 인터넷 끊김) 방을 놓지 않는다 — 다시 붙으면 같은 방으로 들어간다. 지인끼리 쓰는 방이라 자리 선점 문제가 없다(자리비움 자동 퇴장 예외와 같은 까닭) */
     keepOnUnreachable: (room)=>roomState.isSecretCode(room),
-    // 끊긴 지 rt-hub RECONNECT_NOTICE_MS 가 넘었다(true) · 다시 붙었다(false)
-    onReconnecting: (on)=>{ toast(on ? '📡 서버 연결이 끊겨 다시 연결하는 중이에요…' : '서버에 다시 연결됐어요'); },
+    /* 끊긴 지 rt-hub RECONNECT_NOTICE_MS 가 넘었다 · 다시 입장을 기다린다(true) · 다시 붙었다(false).
+       켜진 동안 띠 «서버에 다시 연결하는 중…» 를 계속 둔다(토스트는 몇 초 뒤 사라져 «괜찮다» 로 읽혔다) — 다시 붙으면 걷고 토스트로 알린다 */
+    onReconnecting: (on)=>{ roomReconnecting(on); if(!on) toast('서버에 다시 연결됐어요'); },
+    /* 방을 놓음(나가기 · 방 잃음 · 다른 PC 가 이어받음 · 로그아웃) — 방 포트는 이때 onReconnecting(false) 를 부르지 않는다(«다시 붙음» 이 아니라서) · 띠만 걷는다 */
+    onLeft: ()=>{ roomReconnecting(false); },
   }, { create });
 }
 const ROOM_CONNECTING_TOAST_MS = 1000;   // 이만큼 지나도 못 붙었으면 «연결 중» 을 보인다(바로 붙으면 안 띄운다)

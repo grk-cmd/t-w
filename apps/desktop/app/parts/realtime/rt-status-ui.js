@@ -1,6 +1,9 @@
 /* rt-status-ui.js — 🛰 realtime 연결 상태 → 사용자에게 보이는 것(설계 04-realtime-disconnect 4-D-7 V1~V6) (검사 sim-rt-status-ui.js)
    [왜] 연결 하나(rt-hub.js)는 닫힘 번호로 «다시 붙기 · 멈춤» 만 가른다. 멈춘 뒤 무엇을 보일지 · 어디로 보낼지는 화면 몫이라 여기 한 곳에 둔다.
-   [상태별] retrying 이 noticeMs(rt-hub RECONNECT_NOTICE_MS) 넘게 이어지고 방 밖이면 런처 위 작은 띠 «서버에 다시 연결하는 중…»(V1 — 붙으면 사라짐 · 방 안은 방 화면이 알린다)
+   [상태별] retrying 이 noticeMs(rt-hub RECONNECT_NOTICE_MS) 넘게 이어지고 방 밖이면 런처 위 작은 띠 «서버에 다시 연결하는 중…»(V1 — 붙으면 사라짐)
+     방 안은 방 포트(room-rt onReconnecting)가 «다시 연결 중» 을 정한다 — room-entry 가 roomReconnecting(on) 으로 알려 주면 같은 띠를 방에 다시 붙을 때까지 둔다
+     (연결은 붙었는데 방 입장이 아직인 동안 · API 를 기다리는 동안도). 방을 놓으면(off) 걷되, 연결이 아직 retrying 이면 방 밖 띠로 그대로 둔다.
+     [다시 연결] 띠(closed · 점검)가 떠 있으면 방 띠가 덮지 않는다.
      authFailed → E-RT-01 · 로그인 화면(V2) · accountGone → E-RT-02 · 로그아웃 처리 · 로그인 화면(V3 — 탈퇴 중이면 그 흐름이 이미 하므로 건너뜀)
      update → 업데이트 강제 창(V4 — update-flow.js forceProtocol) · maintenance → 점검 창 + [다시 시도](V5 — maintenance-gate.js serverClosed)
      closed(모르는 4000번대) → E-RT-03 · 띠에 [다시 연결](V6). 다시 붙기는 사용자 누름 · 점검 해제 때만 — 타이머로 되풀이하지 않는다.
@@ -33,12 +36,19 @@ function createRtStatusUi(deps){
   const band = deps.band;
   const notifyError = deps.notifyError;
   let bandTimer = null, sawReady = false, signingOut = false;
+  let bandKind = null;     // 지금 띠: null · 'retrying'(방 밖) · 'room'(방 안 다시 연결 중) · 'stopped'(closed · 점검 — [다시 연결])
+  let roomDown = false;    // 방 포트가 «다시 연결 중» 이라고 알렸다(roomReconnecting) — 방에 다시 붙거나 방을 놓을 때까지
+  const showBand = (kind, view, onPress) => { bandKind = kind; band.show(view, onPress); };
+  const showRetrying = (kind) => showBand(kind, { text: TEXT.RETRYING, button: null }, () => {});
 
   /* 멈춘 뒤 다시 붙기 — 사용자 누름 · 점검 해제. 이 기기가 지금 세션이므로 claim 없이(남을 밀지 않는다) */
-  const reconnect = () => { band.hide(); rt.start({ claim: false }); };
-  const showMaintBand = () => band.show({ text: TEXT.MAINTENANCE, button: TEXT.RECONNECT }, reconnect);   // 점검 창을 닫아도 다시 붙을 길을 남긴다
+  const reconnect = () => { bandKind = null; band.hide(); rt.start({ claim: false }); };
+  const showMaintBand = () => showBand('stopped', { text: TEXT.MAINTENANCE, button: TEXT.RECONNECT }, reconnect);   // 점검 창을 닫아도 다시 붙을 길을 남긴다
+  /* 연결 상태가 바뀌면 띠를 걷는다 — 방 안 «다시 연결 중» 은 연결 상태가 아니라 방 포트가 정하므로 남긴다(연결이 붙어도 방 입장은 아직일 수 있다) */
   function clearBand(){
     if(bandTimer){ deps.clearTimeout(bandTimer); bandTimer = null; }
+    if(roomDown){ if(bandKind !== 'room') showRetrying('room'); return; }
+    bandKind = null;
     band.hide();
   }
   /* 로그인 화면으로 보내기는 한 번만(그 뒤 앱이 다시 켜진다) — 처음이면 true */
@@ -50,13 +60,13 @@ function createRtStatusUi(deps){
   /* 상태 → 할 일 표 */
   const ON = {
     [S.READY]: () => { sawReady = true; clearBand(); },
-    [S.OFF]: () => { sawReady = false; clearBand(); },
+    [S.OFF]: () => { sawReady = false; roomDown = false; clearBand(); },   // 로그아웃 · 계정 바꿈 — 방도 함께 놓는다(방 띠를 남기지 않는다)
     [S.CONNECTING]: () => { clearBand(); },
     [S.RETRYING]: () => {
       if(bandTimer || !sawReady) return;   // 한 번도 붙지 못한 켜는 중엔 «다시» 연결이 아니다(서버에 닿지 못한 화면이 따로 있다)
       bandTimer = deps.setTimeout(() => {
         bandTimer = null;
-        if(rt.state() === S.RETRYING && !deps.inRoom()) band.show({ text: TEXT.RETRYING, button: null }, () => {});
+        if(rt.state() === S.RETRYING && !deps.inRoom()) showRetrying('retrying');
       }, noticeMs);
     },
     [S.AUTH_FAILED]: () => { clearBand(); if(beginSignOut()){ notifyError('E-RT-01'); deps.toLogin(); } },
@@ -66,11 +76,21 @@ function createRtStatusUi(deps){
     [S.CLOSED]: () => {
       clearBand();
       notifyError('E-RT-03');
-      band.show({ text: TEXT.CLOSED, button: TEXT.RECONNECT }, reconnect);
+      showBand('stopped', { text: TEXT.CLOSED, button: TEXT.RECONNECT }, reconnect);
     },
   };
   const off = rt.onState((s) => { const fn = ON[s]; if(fn) fn(); });
-  return { dispose(){ off(); clearBand(); } };
+  /* 방 안 «다시 연결 중»(room-entry ← room-rt onReconnecting · 방을 놓으면 false).
+     켜짐: [다시 연결] 띠가 없으면 «서버에 다시 연결하는 중…» 을 띄운다. 꺼짐: 방 띠만 걷는다 — 연결이 아직 retrying 이면 방 밖 띠로 남긴다 */
+  function roomReconnecting(on){
+    roomDown = !!on;
+    if(roomDown){ if(bandKind !== 'stopped') showRetrying('room'); return; }
+    if(bandKind !== 'room') return;
+    if(sawReady && rt.state() === S.RETRYING){ bandKind = 'retrying'; return; }
+    bandKind = null;
+    band.hide();
+  }
+  return { roomReconnecting, dispose(){ off(); roomDown = false; clearBand(); } };
 }
 
 /* 띠 — 런처 위 가운데 작은 창 한 줄(업데이트 띠 updateReadyBanner 와 같은 창 모양 · 그 띠는 아래라 겹치지 않게 위에).

@@ -3078,8 +3078,8 @@ const appVersionSyncMod = TwAppVersionSync.createAppVersionSync({
   block: (my, highest)=>updateFlowMod.forceAccount(highest),
   warn: (...a)=>console.warn(...a),
 });
-/* 🛰 realtime 끊김 화면(realtime/rt-status-ui.js) — 다시 연결 중 띠 · 로그인 풀림 · 계정 로그아웃 · 업데이트 강제 · 점검 · 모르는 닫힘 */
-TwRtStatusUi.createRtStatusUi({
+/* 🛰 realtime 끊김 화면(realtime/rt-status-ui.js) — 다시 연결 중 띠(방 안은 room-entry 가 roomReconnecting 으로 알림) · 로그인 풀림 · 계정 로그아웃 · 업데이트 강제 · 점검 · 모르는 닫힘 */
+const rtStatusUi = TwRtStatusUi.createRtStatusUi({
   rt: TwRtHub.store, inRoom: ()=>Presence.active(), band: TwRtStatusUi.createRtBandDom(document), noticeMs: TwRtHub.RECONNECT_NOTICE_MS,
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   toLogin: ()=>accountMod._loginDoLogout({ force:true }).then(()=>acctStateMod._acctRelaunchAfterDetach(null)),   // 다시 켜면 게이트가 로그인 화면
@@ -3704,6 +3704,7 @@ const roomEntryMod = TwRoomEntry.createRoomEntry({
   roomSettings: TwRoomSettings,
   roomState: TwRoomState,
   roomRt: TwRoomRt.store,
+  roomReconnecting: (on)=>rtStatusUi.roomReconnecting(on),   // 🛰 방 안 «다시 연결 중» 띠(rt-status-ui — 방 밖 띠와 같은 #rtBand)
   runCost: runCost,   // 🩺 좌석 맞춤 시간(1분 [비용] 줄)
 });
 roomEntryMod.onRoomChanged(()=>listenUi.sync());   // 🎧 같이 듣기가 방 입장 모듈을 몰라도 되게(위층이 건다)
