@@ -566,7 +566,7 @@ function wiring(S, loud){
       await e.box.enterHome();
       chk(count(e.log, /^GET box$/) === n + 1, '신호 받기 실패 뒤 들어오면 한 번 받는다');
     });
-    await mut('쓰기가 결과를 모르게 실패해도 다음 들어오기가 건너뛰면', "    if(st.load === LOAD.READY) missed = true;   // 결과를 모른다", '    // 결과를 모른다', async (S) => {
+    await mut('쓰기가 결과를 모르게 실패해도 다음 들어오기가 건너뛰면', "    if(st.load === LOAD.READY) missed = true;   // 번호를 내는 실패 전부", '    // 번호를 내는 실패 전부', async (S) => {
       const e = mk(S); screenOf(e); await e.box.enterHome(); e.srv.hideErr = apiErr(0, 'TIMEOUT');
       await e.box.hide('a'); e.box.leaveHome(); e.srv.hideErr = null; const n = count(e.log, /^GET box$/);
       await e.box.enterHome();

@@ -7,7 +7,7 @@
      pending 은 id → 하는 일('hide' · 'show' · 'star' · 'remove') — 일이 끝나면(성공 · 실패 모두) 지운다.
    🎁 마이홈 화면(stage): «내 선물 중 무엇이 화면에 나와야 하나» 는 이 모듈 하나가 정한다(onScreen). mallang.js 는 그 목록을 그리기만 하고 선물 id 를 따로 들지 않는다.
      onScreen() = 받은 줄에서 치우지 않은 것 + 치우는 중(pending hide)이 아닌 것. 마이홈이 눈앞(enterHome)이고 그 뒤 받기가 한 번 성공(fresh)해야 목록이 있고, 아니면 빈 목록이다.
-     enterHome 은 아직 못 받았을 때(idle · failed · 받는 중)만 받는다 — ready 면 받은 줄이 곧 fresh 다(그 뒤 바뀜은 서버 신호 `gifts` 가 받는다).
+     enterHome 은 아직 못 받았을 때(idle · failed · 받는 중) · ready 에서 받기나 쓰기가 실패했을 때(missed)만 받는다 — ready 면 받은 줄이 곧 fresh 다(그 뒤 바뀜은 서버 신호 `gifts` 가 받는다).
      낙관(요청 전에 화면을 바꿈)은 치움 하나뿐 — 다시 부르기 · ⭐ · 지우기는 성공해야 바꾼다. 안 되는 답(실패 · 안내)은 일을 지우기만 하면 목록이 서버 값으로 돌아간다(손으로 다시 띄우지 않는다).
      선물 PATCH · DELETE 에는 판(version)이 없다 — 409 길이 없다. GIFT_NOT_FOUND → 안내 + 받기 한 번.
      화면 자리(상한 MAX_LIVE)는 화면의 사실이다 — mallang.js 가 attachScreen({ room(), has(id) }) 로 한 번 알려 준다. 못 들어간 선물은 «나와야 함» 으로 남고 다음 emit 에 다시 시도한다(보정 요청 없음).
@@ -73,7 +73,7 @@ function createGiftBox(deps){
   let laneTail = Promise.resolve();
   const inLane = (job) => { const p = laneTail.then(job); laneTail = p.catch(() => {}); return p; };
   let queued = null, queuedNotify = false;   // 줄에 서서 아직 시작하지 않은 받기
-  let missed = false;   // ready 에서 받기(신호 · resync)가 실패했다 — 받아 둔 줄은 그대로 보이고, 다음 enterHome 이 한 번 받는다
+  let missed = false;   // ready 에서 받기(신호 · resync) 또는 쓰기가 번호를 내며 실패했다 — 받아 둔 줄은 그대로 보이고, 다음 enterHome 이 한 번 받는다
   let unsub = null;
 
   function emit(){
@@ -188,7 +188,7 @@ function createGiftBox(deps){
       if(f.code === 'GIFT_STARRED' || f.code === 'GIFT_STAR_FULL') pull(false);   // 화면이 서버와 어긋났다 — 한 번 맞춘다
       return f.code === 'GIFT_STARRED' ? 'starred' : (f.code === 'GIFT_STAR_FULL' ? 'full' : 'guide');
     }
-    if(st.load === LOAD.READY) missed = true;   // 결과를 모른다(시간 초과 · 5xx) — 서버엔 반영됐을 수 있고 자기 쓰기엔 신호가 없다. 다음 enterHome 이 맞춘다
+    if(st.load === LOAD.READY) missed = true;   // 번호를 내는 실패 전부 — 결과를 모를 수 있고(시간 초과 · 5xx) 자기 쓰기엔 신호가 없다. 다음 enterHome 이 맞춘다
     report(e, site);
     return 'failed';
   }
@@ -261,7 +261,7 @@ function createGiftBox(deps){
   function attachScreen(s){ screen = { room: s.room, has: s.has }; }
   function enterHome(){
     homeSeq++;
-    /* 이미 받았고 줄에 선 받기도 없다 — 서버 신호(gifts)가 받은 줄을 맞춰 두므로 다시 받지 않는다(요청 0). 신호 받기가 실패했으면(missed) 받는다 */
+    /* 이미 받았고 줄에 선 받기도 없다 — 서버 신호(gifts)가 받은 줄을 맞춰 두므로 다시 받지 않는다(요청 0). 신호 받기나 쓰기가 실패했으면(missed) 받는다 */
     if(st.load === LOAD.READY && !queued && !missed){
       stage.on = true; stage.fresh = true;
       emit();
