@@ -34,7 +34,7 @@ const _mhSaveRT = deps.mhSaveRT;                         // 📝 리치 텍스�
 const _mhUpdateRTCount = deps.mhUpdateRTCount;
 const _mhClampStickerPos = deps.mhClampStickerPos;       // 📐 스티커를 창 안으로 — app.js
 const _mhViewingDisplayName = deps.mhViewingDisplayName; // 👀 관람 중인 친구 이름 · 관람 화면 잠금 — app.js
-const _mhApplyVisitUI = deps.mhApplyVisitUI;
+const _mhPaintVisitUI = deps.mhPaintVisitUI;   // 관람 화면 칠하기만(myhome-visit.js — 자료를 다시 받지 않는다)
 const _ytVideoId = deps.ytVideoId;                       // 🎵 유튜브 주소 → 영상 id(플레이리스트와 한 벌) — app.js
 const applyThemeToChildDoc = deps.applyThemeToChildDoc;  // 🎨 자식 창에 테마 토큰 — app.js
 const watchMaintenanceInput = deps.watchMaintenanceInput; // 🛠 이 창에서 누른 서버 동작에도 점검 창(maintenance-gate.js)
@@ -420,12 +420,12 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
       nameEl.textContent = _mhViewingUserId() ? _mhViewingDisplayName() : getDisplayName();
       nameEl.style.display='';
       /* ⚠️ 순서가 중요하다. 입력칸을 **먼저 걷고** 나서 물어야 한다 —
-         _mhApplyVisitUI 는 "입력칸이 아직 있으면 링크를 숨긴다"로 판정하므로,
+         _mhPaintVisitUI 는 "입력칸이 아직 있으면 링크를 숨긴다"로 판정하므로,
          남겨 둔 채 부르면 편집이 끝났는데도 「수정」이 영영 안 돌아온다. */
       inp.remove();
       /* 링크를 '' 로 되돌리지 않고 판정을 쥔 곳에 다시 묻는다 — 편집하는 사이에 관람 모드로
          넘어갔을 수 있고, 그러면 숨겨야 할 링크가 되살아난다. */
-      _mhApplyVisitUI();
+      _mhPaintVisitUI();
     };
     inp.addEventListener('keydown', e=>{
       if(e.key==='Enter') inp.blur();
