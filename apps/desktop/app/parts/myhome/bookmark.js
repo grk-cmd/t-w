@@ -17,9 +17,10 @@
 (function(){
   'use strict';
 
-/** @param {{ bookshelfStore: object, toast: (msg: string) => void, buildFreeColorPicker: (cur: string, onPick: (c: string) => void) => HTMLElement }} deps */
+/** @param {{ bookshelfStore: object, toast: (msg: string) => void, getMyUserId: () => string|null, buildFreeColorPicker: (cur: string, onPick: (c: string) => void) => HTMLElement }} deps */
 function createBookmark(deps){
   const bookshelfStore = deps.bookshelfStore;
+  const getMyUserId = deps.getMyUserId;   // 👁 미리보기(내 집을 방문자 시점으로)인지 가른다 — 그때는 내 책장의 공개 책(남의 집 경로 요청 0)
   const toast = deps.toast;
   const notifyError = deps.notifyError;   // TwErrorCodes.notify — 그림 올리기 실패 번호(E-MH-24)
   const buildFreeColorPicker = deps.buildFreeColorPicker;
@@ -558,7 +559,7 @@ function createBookmark(deps){
         if(!v){ bmVisit = null; bookshelfStore.closeView(); D.setFolderVisible('bookmark', true); bmRender(); return; }
         bmVisit = { uid: ownerId || null };
         D.setFolderVisible('bookmark', false);
-        bookshelfStore.openView(ownerId);
+        bookshelfStore.openView(ownerId, !!ownerId && ownerId === getMyUserId());
       },
     });
     /* 책장 상태가 바뀔 때마다 다시 그린다(받기 · 저장 · 409 · 계정 놓기). 구경 중 폴더는 공개 책이 있거나 못 받았을 때만 보인다(없는 사람 · 빈 책장은 숨김). */

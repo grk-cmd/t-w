@@ -1,6 +1,7 @@
 /* guestbook-feed.js — 📖 방명록 한 벌 — 새 글 배지 · 열어 둔 방명록 · 글 쓰기 · 지우기 · 박수 · 폭죽 (검사 sim-guestbook-feed.js)
    책임: 방명록의 «원본은 서버» — 앱은 받아서 보여 줄 뿐 세지도 정리하지도 않는다.
-     · 새 글 배지: 마이홈을 열 때 «마지막으로 연 때 뒤 글 수» 숫자 하나만 받는다(글 목록을 상시 받지 않는다). 서버가 방명록이 바뀌었다고 알리면 숫자만 다시 받는다.
+     · 새 글 배지: 세션에서 마이홈을 처음 열 때 «마지막으로 연 때 뒤 글 수» 숫자 하나만 받는다(글 목록을 상시 받지 않는다). 서버가 방명록이 바뀌었다고 알리면 · 다시 붙으면(READY) 숫자만 다시 받는다.
+       켜 둔 배지는 마이홈을 닫아도 알림을 듣는다 — 다시 열 때는 받은 숫자를 그대로 쓴다(요청 0). 못 받았거나 연결이 끊겨 거둔 뒤면 열 때 다시 받는다.
      · 열어 둔 방명록(창이 떠 있는 동안): 열 때 받고, 서버 알림(guestbook · 남의 방명록은 guestbookWatch 로 «보는 중» 을 알려야 온다)이 오면 다시 받는다.
        창을 닫으면 «보는 중» 을 떼고 받은 것을 비운다.
      · 글 쓰기 가능 여부(canWrite) · 하루 박수 남은 수(todayLeft) · 글 30개 정리는 전부 서버가 정한 값이다.
@@ -14,7 +15,7 @@
          notifyError — 오류 번호로 알리는 함수(TwErrorCodes.notify) · translate(err, table) · ACTION — TwApiErrors
          now() — 시각(ms)
    내보냄: createGuestbookFeed(deps) → {
-     startBadge(uid) · stopBadge() · refreshBadge() · badgeCount() · markRead() — 배지(markRead = 지금까지 다 읽음)
+     startBadge(uid)(받은 숫자가 있으면 요청 0) · stopBadge() · refreshBadge() · badgeCount() · markRead() — 배지(markRead = 지금까지 다 읽음)
      openBook(uid, owner) → boolean · closeBook() · refreshBook({ manual }?) → Promise<boolean> · view() · status() · owner() — 열어 둔 방명록
      write(text) · remove(id) · clap() · setEmoji(v) · setImage(dataUrl) → Promise<{ ok, reason?, code?, ... }> — clapBusy() = 박수 답을 기다리는 중인가
      onChange(fn) → 해제 함수 — fn({ kind:'badge'|'book'|'off' }) — 'off' = 연결을 끈 것(로그아웃)에서만
@@ -69,6 +70,7 @@ function createGuestbookFeed(deps){
   let offKind = null, offState = null;
   /* 배지 */
   let badgeOn = false, badgeNum = 0, badgeGen = 0, badgeFlying = false, badgeAgain = false;
+  let badgeKnown = false;   // 지금 계정의 숫자를 받았다(받은 뒤 알림 · READY 가 맞춘다) — 마이홈을 다시 열 때 받지 않는다
   /* 열어 둔 방명록 */
   // 박수의 «하루» 는 서버가 한국 자정에 바꾼다(GuestbookPolicy.clapDay) — 한국은 일광 절약 시간이 없어 +9시간으로 날을 가른다
   const seoulDay = (ms) => Math.floor((ms + 9 * 3600000) / 86400000);
@@ -125,7 +127,7 @@ function createGuestbookFeed(deps){
   /* 연결이 끊겨 받은 것을 믿을 수 없다 — 받은 값 · 늦은 답만 거둔다. 내 코드 · 배지 켜짐 · 열어 둔 주인 · 알림 걸기는 그대로(다시 붙으면 READY 가 받는다) */
   function release(){
     bookGen++; badgeGen++;
-    view = null; failStreak = false; manualNext = false; watching = false; badgeNum = 0;
+    view = null; failStreak = false; manualNext = false; watching = false; badgeNum = 0; badgeKnown = false;
     status = owner ? STATUS.ERROR : STATUS.IDLE;   // 열어 둔 창은 «불러오지 못했어요 · 다시 시도» 로
     emit('book'); emit('badge');
   }
@@ -134,7 +136,7 @@ function createGuestbookFeed(deps){
   function reset(silent){
     bookGen++; badgeGen++;
     owner = null; view = null; status = STATUS.IDLE; failStreak = false; manualNext = false; watching = false;
-    badgeOn = false; badgeNum = 0; me = null;
+    badgeOn = false; badgeNum = 0; badgeKnown = false; me = null;
     unhookIfIdle();
     if(!silent){ emit('book'); emit('badge'); }
   }
@@ -149,9 +151,12 @@ function createGuestbookFeed(deps){
     try{
       let n;
       try{ n = await api.fetchNewCount(who, lastRead.get(who)); }
-      catch(_){ return false; }   // 배지는 덤 — 못 받으면 있던 숫자 그대로(알림으로 자동 받은 것이라 오류 번호 없음 · api 가 진단 기록)
+      catch(_){   // 배지는 덤 — 못 받으면 있던 숫자 그대로(알림으로 자동 받은 것이라 오류 번호 없음 · api 가 진단 기록)
+        if(gen === badgeGen && who === me) badgeKnown = false;   // 다음에 마이홈을 열 때 다시 받는다
+        return false;
+      }
       if(gen !== badgeGen || who !== me) return false;   // 그 사이 다 읽음 · 끔 · 계정이 바뀜 — 늦은 답은 버린다
-      badgeNum = n; ok = true;
+      badgeNum = n; badgeKnown = true; ok = true;
       emit('badge');
     }finally{
       badgeFlying = false;
@@ -164,10 +169,11 @@ function createGuestbookFeed(deps){
     if(uid !== me){ reset(); me = uid; }
     badgeOn = true;
     hook();
+    if(badgeKnown){ emit('badge'); return; }   // 받은 숫자가 있다 — 화면만 다시 그린다(요청 0)
     refreshBadge();
   }
   function stopBadge(){
-    badgeOn = false; badgeNum = 0; badgeGen++;
+    badgeOn = false; badgeNum = 0; badgeKnown = false; badgeGen++;
     unhookIfIdle();
     emit('badge');
   }

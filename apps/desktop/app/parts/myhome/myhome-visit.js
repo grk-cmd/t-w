@@ -6,7 +6,9 @@
      받을 이름 · 바꿀 자리는 파서(typescript)로 골랐다 — 주석 · 글자 · 속성 이름은 그대로.
    ★ app.js 함수 5개는 화살표로 받는다(나중에 선언된 함수도 부를 때 찾는다).
    ★ 마이홈 공용 상태(지금 그리는 페이지 · 관람 중 uid · 이름)는 myhome-state.js 가 store 를 비추는 읽는 함수로 내놓는다(모듈 순환 끊기 4) — 쓰는 함수는 없다.
-   ★ 밖에서 부르는 이름: _mhApplyVisitUI · closeFriendHomeView · openFriendHomeView — app.js 는 mhVisitMod.이름 으로 부른다.
+   ★ 밖에서 부르는 이름: _mhApplyVisitUI · _mhPaintVisitUI · closeFriendHomeView · openFriendHomeView — app.js 는 mhVisitMod.이름 으로 부른다.
+   ★ 집이 바뀔 때(구경 시작 · 끝 · 👁 미리보기 켜고 끄기)만 _mhApplyVisitUI — 바탕화면 · 말랑이에 알려 그 집 자료를 맞춘다.
+     이름이 늦게 바뀐 때 · 닉네임 편집이 끝난 때는 _mhPaintVisitUI — 제목줄 · 버튼 · 잠금만 다시 칠한다(자료를 다시 받지 않는다).
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwMyHomeVisit — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-myhome-visit.js */
@@ -68,7 +70,7 @@ async function openFriendHomeView(friendId, nameHint){
     Promise.resolve(refreshFriendProfile ? refreshFriendProfile(friendId) : false).catch(()=>false).then(fresh=>{
       if(_mhViewingUserId() !== friendId) return;
       if(fresh){
-        if(_mhViewingDisplayName() !== shownName){ _mhApplyVisitUI(); renderMyHomePage(); }
+        if(_mhViewingDisplayName() !== shownName){ _mhPaintVisitUI(); renderMyHomePage(); }   // 이름만 바뀌었다 — 그 집 자료는 이미 받았다
         return;
       }
       if(!_mhViewingName() && !(_myHomeFriends()[friendId] && _myHomeFriends()[friendId].name)){
@@ -76,7 +78,7 @@ async function openFriendHomeView(friendId, nameHint){
           const n = cards && cards[friendId] && cards[friendId].name;
           if(_mhViewingUserId() !== friendId || !n) return;
           myhomeStore.setViewName(String(n));
-          _mhApplyVisitUI(); renderMyHomePage();
+          _mhPaintVisitUI(); renderMyHomePage();
         }).catch(()=>{});   // 이름을 모르면 «친구»(지금 폴백) · 번호 없음
       }
     });
@@ -86,7 +88,8 @@ async function openFriendHomeView(friendId, nameHint){
     mhScheduler.startVisit(friendId);
   }catch(e){ console.warn('친구 마이홈 로드 실패', e); toast('불러오지 못했어요'); }
 }
-function closeFriendHomeView(){
+/* opts.closing — 마이홈 창을 닫는 길(closeAll)에서 부른다. 곧 창이 닫히니(말랑이 onClose) 내 말랑이 · 선물을 다시 띄우지 않는다 */
+function closeFriendHomeView(opts){
   if(!_mhViewingUserId()) return;
   myhomeStore.closeView();   // 이름 힌트도 같이 비운다 — 내 홈은 사본 없이 그대로 있다(백업 · 복원 없음)
   /* 내 홈을 받은 적이 없거나 못 받았으면(방에서 곧장 친구 홈으로 들어온 세션) 지금 한 번 받는다 — 못 올린 고침이 있으면 store 가 받지 않는다. */
@@ -95,15 +98,15 @@ function closeFriendHomeView(){
   }else{
     myhomeStore.pullMine({ site: 'quiet' });   // 돌아올 때 한 번(ETag) — 같으면 304 · 번호 없음(보던 값 그대로)
   }
-  _mhApplyVisitUI();
+  _mhApplyVisitUI({ closing: !!(opts && opts.closing) });
   renderMyHomePage();
   window._mhReSubscribeGuestbook();
   window._mhGbRefreshBadge();   // 자기 홈 복귀 → 뱃지 다시 계산
   // 👀 스케줄러 원복 — 내 달력·내 D-day로
   mhScheduler.endVisit();
 }
-// 관람 모드 UI 갱신 — 타이틀 라벨/배지/버튼 + 편집 UI 잠금
-function _mhApplyVisitUI(){
+// 관람 모드 전환 — 바탕화면 · 말랑이에 지금 집을 알리고(그 집 자료) 화면을 다시 칠한다. opts.closing 이면 말랑이는 건너뛴다(창이 닫힌다)
+function _mhApplyVisitUI(opts){
   // 실제 방문(다른 사람 홈) 또는 방문자 시점 미리보기(내 홈) — 둘 다 편집 UI를 잠근다.
   const realVisit = !!_mhViewingUserId();
   const visiting = realVisit || !!window._mhPreviewMode;
@@ -114,10 +117,18 @@ function _mhApplyVisitUI(){
   try{ if(window._advApplyVisitUI) window._advApplyVisitUI(visiting, realVisit ? _mhViewingUserId() : getMyUserId()); }
   catch(e){ console.error('[바탕화면] 관람모드 적용 실패', e); }
   // 🧸 말랑이: 실제 방문이면 그 집 주인 이미지로, 미리보기·내 집이면 내 것으로
-  try{
-    Promise.resolve(mallangMod.applyVisit(visiting, realVisit ? _mhViewingUserId() : getMyUserId()))
-      .catch(e=>console.error('[말랑이] 관람모드 적용 실패', e));
-  }catch(e){ console.error('[말랑이] 관람모드 적용 실패', e); }
+  if(!(opts && opts.closing)){
+    try{
+      Promise.resolve(mallangMod.applyVisit(visiting, realVisit ? _mhViewingUserId() : getMyUserId()))
+        .catch(e=>console.error('[말랑이] 관람모드 적용 실패', e));
+    }catch(e){ console.error('[말랑이] 관람모드 적용 실패', e); }
+  }
+  _mhPaintVisitUI();
+}
+// 관람 모드 화면 칠하기 — 타이틀 라벨/배지/버튼 + 편집 UI 잠금(요청 없음)
+function _mhPaintVisitUI(){
+  const realVisit = !!_mhViewingUserId();
+  const visiting = realVisit || !!window._mhPreviewMode;
   const badge=document.getElementById('mhVisitBadge'); if(badge) badge.style.display = realVisit?'inline':'none';
   const back=document.getElementById('mhBackHomeBtn');  if(back) back.style.display = realVisit?'inline':'none';
   const edit=document.getElementById('mhEditHomeBtn'); if(edit) edit.style.display = visiting?'none':'inline';
@@ -174,6 +185,7 @@ window.openFriendHomeView = openFriendHomeView;
 
 return {
   _mhApplyVisitUI,
+  _mhPaintVisitUI,
   closeFriendHomeView,
   openFriendHomeView,
 };

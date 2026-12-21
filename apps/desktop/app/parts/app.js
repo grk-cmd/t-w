@@ -1541,7 +1541,7 @@ const socialNamesApi = TwSocialApi.createSocialApi({ authed: TwApi.authed, warn:
 /* 📚 마이홈 북마크 서랍(myhome/bookmark.js) — 바탕화면이 준비되면(MYHOME_DESKTOP.onReady) 폴더로 붙는다. */
 TwBookmark.createBookmark({
   bookshelfStore: bookshelfStoreMod,
-  toast: (...a)=>toast(...a),
+  toast: (...a)=>toast(...a), getMyUserId: (...a)=>getMyUserId(...a),   // 👁 미리보기면 내 책장의 공개 책
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   buildFreeColorPicker: (...a)=>wardrobeMod.buildFreeColorPicker(...a),
 });
@@ -1796,7 +1796,7 @@ const myHomeEdit = TwMyHomeEdit.createMyHomeEdit({
   mhUpdateRTCount: (...a)=>richTextMod._mhUpdateRTCount(...a),
   mhClampStickerPos: (...a)=>mhStLayoutMod._mhClampStickerPos(...a),
   mhViewingDisplayName: (...a)=>mhStateMod._mhViewingDisplayName(...a),
-  mhApplyVisitUI: (...a)=>mhVisitMod._mhApplyVisitUI(...a),
+  mhPaintVisitUI: (...a)=>mhVisitMod._mhPaintVisitUI(...a),   // 닉네임 편집 끝 — 칠하기만(자료 다시 받기 없음)
   ytVideoId: (...a)=>plMod.ytVideoId(...a),
   applyThemeToChildDoc: (...a)=>themeUiMod.applyThemeToChildDoc(...a),
   watchMaintenanceInput: (...a)=>TwMaintenance.store.watchInput(...a),
@@ -1826,7 +1826,7 @@ const myHomeEdit = TwMyHomeEdit.createMyHomeEdit({
 /* 📖 방명록(새 글 배지 · 독립 팝업 창 — 웹박수 · 폭죽 · 글 목록 · 쓰기)은 parts/guestbook.js 로 옮겼다(앱 FSD 4번 · docs/APP_FSD_MAP.md).
    ★ 원래 자리인 여기서 만든다 — 모듈이 만들 때 바로 하는 일(#mhGuestbookBtn 클릭 연결 · window 고리 등록)이 예전과 같은 때 돈다.
    함수 deps 는 화살표로 감싼다(부를 때 찾게). _mhViewingUserId 는 다시 대입되는 let 이라 읽는 함수로 넘긴다.
-   부르는 곳은 예전처럼 window 고리(_mhGbStartWatch · _mhGbStopWatch · _mhGbRefreshBadge · _mhReSubscribeGuestbook · openMyGuestbook)를 typeof 로 보고 부른다 — 모듈이 없으면 고리가 없어 조용히 넘어간다.
+   부르는 곳은 예전처럼 window 고리(_mhGbStartWatch · _mhGbRefreshBadge · _mhReSubscribeGuestbook · openMyGuestbook)를 typeof 로 보고 부른다 — 모듈이 없으면 고리가 없어 조용히 넘어간다.
    💬 showChatBubble(머리 위 말풍선)은 방명록이 아니라 바로 아래에 남겼다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
 const guestbookFeed = TwGuestbookFeed.createGuestbookFeed({   // 🌐 방명록 · 웹박수 서버 endpoint(/v2/guestbooks · /v2/me/guestbook) — 원본은 서버. 받기 · 쓰기 · 알림은 feed 가 한다

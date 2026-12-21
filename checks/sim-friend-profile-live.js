@@ -197,7 +197,7 @@ const BREAKS = [
   ['FS', "  if(_presKey && _presKey.split(',').indexOf(fid) >= 0) return Promise.resolve(true);\n", "", '듣는 중에도 다시 읽음'],
   ['FS', "  if(!fid || !_myId || !(fid in _ids)) return Promise.resolve(false);", "  if(!fid || !_myId) return Promise.resolve(false);", '친구 아닌 사람도 읽음'],
   ['MV', "    Promise.resolve(refreshFriendProfile ? refreshFriendProfile(friendId) : false)", "    Promise.resolve(false)", '마이홈 구경이 새 이름을 안 받음'],
-  ['MV', "        if(_mhViewingDisplayName() !== shownName){ _mhApplyVisitUI(); renderMyHomePage(); }", "", '새 이름이 와도 다시 안 그림'],
+  ['MV', "        if(_mhViewingDisplayName() !== shownName){ _mhPaintVisitUI(); renderMyHomePage(); }", "", '새 이름이 와도 다시 안 그림'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){

@@ -301,10 +301,30 @@ async function judge(S){
     chk(ons(g) === '' && sg.on.size === 0, '마이홈을 나가면 목록이 비고 화면에서 걷힌다');
     const re = mk(S, { auto: false }); scr(re);
     const p0 = re.box.pull(false); await re.release(); await p0;
+    const n0re = count(re.log, /^GET box$/);
     const ent = re.box.enterHome(); await flush();
-    chk(ons(re) === '', '다시 들어온 직후 — 받기가 끝나기 전엔 옛 값으로 그리지 않는다(fresh)');
-    await re.release(); await ent;
-    chk(ons(re) === 'a,b', '  받기가 성공하면 목록이 생긴다');
+    chk(ons(re) === 'a,b' && count(re.log, /^GET box$/) === n0re && re.waits.length === 0, '이미 받았으면 다시 들어와도 받지 않고(요청 0) 받은 줄로 바로 그린다 — 그 뒤 바뀜은 신호가 받는다');
+    while(re.waits.length) await re.release();   // 깨진 판(또 받음)도 끝까지 돌게
+    await ent;
+    re.box.leaveHome(); re.srv.items.push(gift('d', 400)); re.box.listen(); re.signal(); await re.release();
+    re.box.enterHome(); await flush();
+    chk(ons(re) === 'a,b,d' && re.waits.length === 0, '  마이홈 밖에서 온 신호로 받은 것이 다시 들어올 때 보인다(요청 0)');
+    const qd = mk(S, { auto: false }); scr(qd);
+    const q0 = qd.box.pull(false); await qd.release(); await q0;
+    qd.box.star('a', true); await flush(); qd.box.listen(); qd.signal();   // 앞 일(⭐) 뒤에 신호 받기가 줄에 서 있다
+    const qe = qd.box.enterHome(); await flush();
+    chk(ons(qd) === '', '  줄에 선 받기가 있으면 그 받기가 끝나기 전엔 옛 값으로 그리지 않는다(fresh)');
+    await qd.release(); await qd.release(); await qe;
+    chk(ons(qd) === 'a,b', '    받기가 성공하면 목록이 생긴다');
+    const fl = mk(S, { boxErr: apiErr(503, 'X') }); scr(fl);
+    await fl.box.enterHome(); fl.srv.boxErr = null;
+    await fl.box.enterHome();
+    chk(count(fl.log, /^GET box$/) === 2 && ons(fl) === 'a,b', '  못 받았으면 다시 들어올 때 다시 받는다');
+    /* 👁 미리보기 — 방문자에게 보이는 내 선물(받은 줄 · 요청 0) */
+    const vm = mk(S); scr(vm);
+    chk(vm.box.visibleMine() === null, '미리보기 — 받기 전엔 모른다(null · 빈 목록이 아니다)');
+    await vm.box.pull(false); const nvm = vm.log.length;
+    chk((vm.box.visibleMine() || []).map((x) => x.id).join() === 'a,b' && Object.keys(vm.box.visibleMine()[0]).join() === 'id,imageUrl,message' && vm.log.length === nvm, '  받은 뒤엔 치우지 않은 것만(서버의 «그 집에 나온 선물» 과 같은 규칙) · 요청 0');
     const pre = mk(S, { auto: false }); scr(pre);
     const first = pre.box.pull(false); await flush();
     const ent2 = pre.box.enterHome();
@@ -511,9 +531,19 @@ function wiring(S, loud){
     const fFresh = async (S) => {
       const e = mk(S, { auto: false }); screenOf(e);
       const p0 = e.box.pull(false); await e.release(); await p0;
+      e.box.star('a', true); await flush(); e.box.listen(); e.signal();   // 줄에 선 받기
       e.box.enterHome(); await flush();
       chk(e.box.onScreen().length === 0, '들어온 직후 받기 전엔 빈다');
     };
+    await mut('들어올 때 ready 여도 또 받으면', 'if(st.load === LOAD.READY && !queued){', 'if(false){', async (S) => {
+      const e = mk(S); screenOf(e); await e.box.pull(false);
+      await e.box.enterHome();
+      chk(count(e.log, /^GET box$/) === 1, '이미 받았으면 들어올 때 요청 0');
+    });
+    await mut('미리보기가 치운 선물도 보이면', '.filter((x) => !x.hidden).filter(', '.filter(', async (S) => {
+      const e = mk(S); await e.box.pull(false);
+      chk(e.box.visibleMine().every((x) => x.id !== 'c'), '미리보기에 치운 선물은 안 보인다');
+    });
     await mut('onScreen 이 치우는 중(pending hide)을 안 보면', " && pending.get(x.id) !== 'hide'", '', fHide);
     await mut('다시 부르기를 낙관으로 하면(요청 전에 hidden=false)', 'try{ await api.hide(id, false); }', '{ const c0 = find(id); if(c0) c0.hidden = false; emit(); }\n      try{ await api.hide(id, false); }', async (S) => {
       const e = mk(S, { hideErr: apiErr(503, 'X') }); const sc = screenOf(e); await e.box.enterHome();
