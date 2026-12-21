@@ -144,6 +144,7 @@ function createRtHub(deps){
   let heldResync = false;   // 그 동안 다시 붙기 메우기가 있었거나 HELD_MAX 를 넘었다 — 복귀 때 전부 다시 받기 한 번
   const holding = () => !!health && health.isDown();
   function hold(p){
+    if(!started) return;   // 끈 뒤(bye 가 서버 닫힘을 기다리는 사이 등) 온 알림은 앞 계정 일 — 모으지 않는다
     if(heldResync) return;
     const k = p.kind + '|' + p.subject + '|' + p.section;
     if(!held.has(k) && held.size >= HELD_MAX){ held.clear(); heldResync = true; return; }

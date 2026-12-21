@@ -291,16 +291,43 @@ async function judge(S){
     e.last().msg({ t: 'notify', kind: 'friends' }); await tick();
     e.hub.stop(); hl.recover(); await tick();
     chk(got.length === 0, '★ 끈 뒤(stop — 로그아웃 · 계정 바꾸기)의 복귀는 모은 알림을 부르지 않는다');
+    e.hub.start(); await readyOn(e);
+    chk(got.length === 0, '  ↳ 다시 start → ready 에도 다시 받기 0(모은 것을 stop 이 버렸다) — ' + got.join('|'));
+    { /* quit 도 같다 */
+      const hq = mkHealth(); const q = mk(S, null, null, { health: hq }); const qg = [];
+      q.hub.on('friends', (n) => qg.push(n.resync));
+      q.hub.start(); const qw = await readyOn(q);
+      hq.down = true;
+      qw.msg({ t: 'notify', kind: 'friends' }); await tick();
+      q.hub.quit(); hq.recover(); await tick();
+      q.hub.start(); await readyOn(q);
+      chk(qg.length === 0, '★ quit 뒤 복귀 · 다시 start → ready 에 부르기 · 다시 받기 0 — ' + qg.join());
+    }
+    { /* 유예 밖으로 붙어 다시 받기를 했으면 모은 알림은 비운다 — 흩은 복귀가 같은 알림을 또 부르지 않게 */
+      const hr = mkHealth(); const r = mk(S, null, null, { health: hr }); const rg = [];
+      r.hub.on('friends', (n) => rg.push(n.resync));
+      r.hub.start(); const rw = await readyOn(r);
+      hr.down = true;
+      rw.msg({ t: 'notify', kind: 'friends' }); await tick();
+      r.last().kill(1006); await tick();
+      hr.down = false;   // API 는 닿지만 흩은 복귀 알림은 아직
+      await r.clock.advance(21000); await readyOn(r);
+      hr.recover(); await tick();
+      chk(rg.join() === 'true', '★ 유예 밖 다시 붙기 → 다시 받기 한 번 · 뒤이은 복귀가 모은 알림을 또 부르지 않음 — ' + rg.join());
+    }
     { /* 작별(bye) 뒤 서버 닫힘을 기다리는 사이에 온 알림도 — 복귀 때 앞 계정 일로 부르지 않는다 */
       const h2 = mkHealth(); const b = mk(S, null, null, { health: h2 }); const bg = [];
       b.hub.on('friends', (n) => bg.push(n.resync));
       b.hub.start(); const bw = await readyOn(b);
       h2.down = true;
+      bw.msg({ t: 'notify', kind: 'friends', section: 'BEFORE' }); await tick();   // 작별 전에 모은 것
       const done = b.hub.bye('logout');
       bw.msg({ t: 'notify', kind: 'friends' }); await tick();
       h2.recover(); await tick();
       await b.clock.advance(2000); await done;
       chk(bg.length === 0, '★ 작별 뒤(서버 닫힘을 기다리는 사이) 온 알림은 복귀 때도 부르지 않는다 — ' + bg.join());
+      b.hub.start(); await readyOn(b);
+      chk(bg.length === 0, '★ 그 뒤 다시 start → ready(계정 바꾸기 포함)에 다시 받기 0 — ' + bg.join());
     }
     { /* 멈춘 채(stopWith — 4004 sessionLost 등) API 가 돌아오면 버리지 않고, 유예 안에 다시 시작해 ready 가 되면 다시 받기 한 번 */
       const h3 = mkHealth(); const s3 = mk(S, null, null, { health: h3 }); const sg = [];
@@ -832,6 +859,11 @@ const BREAKS = [
   ['HUB', "    held.set(k, p);", "    held.set(k + Math.random(), p);", '같은 알림을 하나로 안 모음'],
   ['HUB', "    if(!held.has(k) && held.size >= HELD_MAX){ held.clear(); heldResync = true; return; }", "", '모으는 수에 상한 없음'],
   ['HUB', "    if(!started){ if(held.size){ held.clear(); heldResync = true; } return; }", "", '끈 뒤 복귀에도 모은 알림을 부름'],
+  ['HUB', "    if(!started) return;   // 끈 뒤", "    // 끈 뒤", '★ bye 가 서버 닫힘을 기다리는 사이 온 알림을 모음(다음 로그인 첫 ready 에 다시 받기 — 3회차 head 모양)'],
+  ['HUB', "    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null); dropHeld();\n    clearPong();\n    if(link) link.close();", "    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null);\n    clearPong();\n    if(link) link.close();", 'stop 이 모은 알림을 안 버림'],
+  ['HUB', "    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null); dropHeld();\n    clearPong(); clearKeep();", "    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null);\n    clearPong(); clearKeep();", 'bye 가 모은 알림을 안 버림'],
+  ['HUB', "    started = false; sessionId = null; setClock(null); dropHeld();", "    started = false; sessionId = null; setClock(null);", 'quit 이 모은 알림을 안 버림'],
+  ['HUB', "      else { dropHeld(); resync(); }", "      else { resync(); }", '유예 밖 다시 받기 뒤에도 모은 알림이 남음(흩은 복귀가 또 부름)'],
   ['HUB', "    if(!started){ if(held.size){ held.clear(); heldResync = true; } return; }", "    if(!started){ held.clear(); heldResync = true; return; }", '★ 모은 것이 없어도 멈춘 채 복귀하면 다음 ready 에 resync(켜기 전 · stop 뒤 복귀 → 첫 받기와 겹쳐 두 번 · 2회차 head 모양)'],
   ['HUB', "    if(!started){ if(held.size){ held.clear(); heldResync = true; } return; }", "    if(!started){ dropHeld(); return; }", '★ 멈춘 채(sessionLost 등) 복귀하면 모은 알림을 버림 — 유예 안에 다시 붙으면 그 사이 알림을 잃음'],
   ['HUB', "    }else if(owed){ dropHeld(); resync(); }", "    }", '멈춘 채 복귀한 뒤 다시 붙어도 다시 받기를 안 부름'],
