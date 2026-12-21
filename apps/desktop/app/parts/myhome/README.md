@@ -158,7 +158,7 @@ mailFeed.onChange((e)=>mhInitMod.onMailChanged(e));   // 받은 뒤 화면 · �
 
 **책임** — `guestbook-api.js` 는 서버 모양(`authorName` · `createdAt` · `clap.imageUrl` · `canWrite` · `version`)을 화면 모양(`{ name, ts, img, canWrite… }`)으로 맞추는 provider 한 곳(`/v2/guestbooks/{userCode}` · `/v2/me/guestbook`).
 `guestbook-feed.js` 는 받아 들고 있는 한 벌 — 새 글 배지(숫자 하나) · 열어 둔 방명록 · 글 쓰기 · 지우기 · 박수 · 폭죽. `guestbook.js` 는 화면(배지 · 독립 팝업 창)만.
-글 30개 정리 · 박수 하루 몫(`todayLeft`) · 쓸 수 있는지(`canWrite` — 주인이거나 친구)는 전부 서버가 정한 값이다. 앱이 세지도 정리하지도 판정하지도 않는다. 다만 서버가 준 `todayLeft` 가 0 인 홈에서는 박수를 보내지 않고 바로 `limit` 을 돌려준다(보내도 429). 남은 수를 아직 못 받았거나, 그 값을 받으려고 보낸 뒤 한국 자정이 지났으면(서버의 박수 «하루» 경계) 보내서 서버에 묻는다. 날은 PC 시계가 아니라 서버 시계(`rt.serverNow()` — realtime ready 로 맞춘 값)로 가르고, 서버 시계를 모르면 막지 않는다.
+글 30개 정리 · 박수 하루 몫(`todayLeft`) · 남은 수가 다시 차는 때(`resetAt`) · 쓸 수 있는지(`canWrite` — 주인이거나 친구)는 전부 서버가 정한 값이다. 앱이 세지도 정리하지도 판정하지도 않는다. 다만 서버가 준 `todayLeft` 가 0 인 홈에서는 서버가 준 `resetAt`(보기 · 박수 답의 `clap.resetAt` — UTC ISO 시각, `guestbook-api.js` 가 ms 로 읽음 · 못 읽으면 null) 전까지 박수를 보내지 않고 바로 `limit` 을 돌려준다(보내도 429). 지금 시각은 PC 시계가 아니라 서버 시계(`rt.serverNow()` — realtime ready 로 맞춘 값)로 보고, `resetAt` 이 되면(같은 ms 포함) 보내서 서버에 묻는다. 날 경계(한국 자정)를 앱이 세지 않는다. `resetAt` 이 null(옛 요청 기록을 다시 돌려준 박수 답 · 틀린 모양)이거나 서버 시계를 모르면 막지 않고 보낸다. 박수 답의 `resetAt` 은 열어 둔 방명록의 값을 바꾼다(null 이면 null 로).
 
 **받는 때** — 배지: 마이홈을 열 때 `GET /v2/me/guestbook/summary?since=<마지막으로 연 때>` 한 번, 그 뒤 realtime `guestbook` 알림(`subject` = 내 코드) · 오래 끊겼다 붙을 때만. 방명록: 창을 열 때 `GET`, 열려 있는 동안 알림이 오면 다시 `GET`(ETag).
 남의 방명록은 열 때 realtime `guestbookWatch{ owner }` 로 «보는 중» 을 알려야 알림이 오고, 창을 닫으면 `guestbookUnwatch`. 혼자 되풀이해서 받지 않는다 — 못 받으면 창의 «다시 시도» 뿐.

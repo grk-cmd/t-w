@@ -5,7 +5,7 @@
    ・2절: 열어 둔 방명록 — 열 때 받음(받는 중 → 받음) · 남의 방명록은 «보는 중» 을 알림(내 것은 안 알림) · 알림이 오면 다시 받음 · 닫으면 비우고 떼기 ·
           주인을 갈아타면 앞 것의 늦은 답을 버림 · 못 받음(연 받기만 번호 한 번) vs 받은 뒤 실패(목록은 그대로) · 연결이 다시 붙으면 알림 다시 걸고 한 번 받음
    ・3절: 쓰기 — canWrite 가 아니면 보내지 않음 · 글 쓰기/지우기 뒤 다시 받음 · 서버 거절을 이름으로 번호에(글자 수 · 친구 아님 · 닿지 못함) · 닿지 못한 글은 같은 번호로 다시 ·
-          박수(보내는 중 또 누르면 busy · 하루 몫 다 쓰면 limit 은 오류 번호 없음 · 서버 답의 수) · 폭죽(내 것만 · null 로 끔 · 409 면 다시 받고 번호)
+          박수(보내는 중 또 누르면 busy · 하루 몫 다 쓰면 limit 은 오류 번호 없음 · 서버 답의 수 · 남은 0 은 서버가 준 resetAt 전까지만 막음 — 서버 시계로 견줌 · 모르면 보냄) · 폭죽(내 것만 · null 로 끔 · 409 면 다시 받고 번호)
    ・4절: 끝 — 연결이 끝나면(로그아웃 등) 스스로 비움 · 계정이 바뀌면 앞 계정 것을 비움 · 늦게 온 앞 계정 답은 버림
    ・5절: createLastReadStore(계정 칸 · 깨진 값 · 막힌 저장소) · rt-hub 상태 표가 이 검사가 나눈 상태와 같다
    ・6절: mutation test
@@ -236,64 +236,52 @@ async function judge(S){
     chk(lim.reason === 'limit' && e.notes.length === 0 && e.calls.some((c) => c.startsWith('view:')), '하루 몫을 다 쓰면 limit — 오류가 아니라 안내(번호 없음) · 남은 수를 다시 받는다');
     e.answers.clap = { status: 'failed', err: apiErr(503, 'X') };
     chk((await f.clap()).code === 'E-NET-07', '  닿지 못한 박수는 공통 번호');
-    e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook(); e.calls.length = 0; e.notes.length = 0;
-    e.answers.clap = { status: 'ok', count: 10, todayLeft: 0, dailyMax: 5 };
+    // 남은 0 이 다시 차는 때(resetAt)는 서버가 준다 — 앱은 서버 시계로 그때와 견줄 뿐 날 경계를 세지 않는다
+    const DAY = 86400000, base = e.clock, R = Date.UTC(2026, 11, 21, 15, 0, 0);   // 다음 한국 자정(UTC 15:00)
+    const spent = (o) => book({ clap: Object.assign({ count: 9, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5, resetAt: R }, o || {}) });
+    const clapReqs = () => e.calls.filter((c) => c.startsWith('clap')).length;
+    e.clock = R - 1; e.answers.view = spent(); await f.refreshBook(); e.calls.length = 0; e.notes.length = 0;
+    e.answers.clap = { status: 'ok', count: 10, todayLeft: 4, dailyMax: 5, resetAt: R + DAY };
     const z = await f.clap();
-    chk(z.reason === 'limit' && e.notes.length === 0 && !e.calls.some((c) => c.startsWith('clap')), '서버가 남은 박수 0 이라고 준 홈은 보내지 않고 limit(요청 0)');
-    const DAY = 86400000, base = e.clock;
-    e.clock = base + DAY; e.calls.length = 0;
-    const nd = await f.clap();
-    chk(nd.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  받은 뒤 한국 자정이 지나면 그 0 은 어제 값 — 보내서 서버에 묻는다');
-    // 한국 자정 경계 — 한국 23:59:59.999(UTC 14:59:59.999)에 남은 0 을 받으면 그 자리에선 막고, 1ms 뒤 한국 00:00 엔 묻는다
-    const kstLast = Date.UTC(2026, 11, 21, 14, 59, 59, 999);
-    e.clock = kstLast; e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook(); e.calls.length = 0;
-    const b1 = await f.clap();
-    chk(b1.reason === 'limit' && !e.calls.some((c) => c.startsWith('clap')), '  한국 23:59:59 에 받은 0 — 같은 때엔 보내지 않는다');
-    e.clock = kstLast + 1; e.calls.length = 0;
-    const b2 = await f.clap();
-    chk(b2.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  1ms 뒤 한국 00:00 — 날이 바뀌어 묻는다(경계는 UTC 자정이 아니라 한국 자정)');
-    // 박수 응답이 준 남은 0 도 그 날짜로 믿는다 — 다음 박수는 요청 없이 limit
-    e.answers.clap = { status: 'ok', count: 11, todayLeft: 0, dailyMax: 5 }; e.calls.length = 0;
-    await f.clap(); e.calls.length = 0;
-    const b3 = await f.clap();
-    chk(b3.reason === 'limit' && !e.calls.some((c) => c.startsWith('clap')), '  박수 응답이 남은 0 을 주면 다음 박수는 보내지 않는다');
-    // 자정을 걸친 응답 — 한국 23:59:59.999 에 보낸 박수의 답(남은 0 · 어제 몫)이 00:00 넘어 와도 오늘 0 으로 믿지 않는다
-    e.clock = kstLast; e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 1, dailyMax: 5 } }); await f.refreshBook();
-    const dm = deferred(); e.answers.clap = () => dm.p;
-    const cm = f.clap(); e.clock = kstLast + 1; dm.res({ status: 'ok', count: 12, todayLeft: 0, dailyMax: 5 }); await cm;
-    e.answers.clap = { status: 'ok', count: 13, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
-    const b4 = await f.clap();
-    chk(b4.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  자정을 걸쳐 온 박수 응답의 0 은 보낸 날(어제) 값 — 다음 박수는 서버에 묻는다');
-    const dv = deferred(); e.answers.view = () => dv.p; e.clock = kstLast;
-    const rv = f.refreshBook(); e.clock = kstLast + 1; dv.res(book({ clap: { count: 13, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } })); await rv;
-    e.answers.clap = { status: 'ok', count: 14, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
-    const b5 = await f.clap();
-    chk(b5.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  자정을 걸쳐 온 방명록 받기의 0 도 보낸 날 값 — 다음 박수는 서버에 묻는다');
-    e.answers.view = undefined;
-    // PC 시계가 서버보다 3초 빠름 — 서버 23:59:58(PC 00:00:01)에 받은 0 은 서버 어제 몫. 서버 자정이 지나면 묻는다
-    e.pcSkew = 3000; e.clock = kstLast - 2000;
-    e.answers.view = book({ clap: { count: 14, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook();
-    e.clock = kstLast + 1; e.answers.clap = { status: 'ok', count: 15, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
-    const s1 = await f.clap();
-    chk(s1.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  PC 시계가 서버보다 빨라도 날은 서버 시계로 — 서버 자정이 지나면 묻는다');
-    // 같은 PC(3초 빠름)에서 자정 직전 연타 — 서버 23:59:58 에 보낸 박수의 답(어제 몫 0)은 서버 자정 뒤 다음 박수 때 묻는다
-    e.clock = kstLast - 2000; e.answers.view = book({ clap: { count: 15, img: null, emoji: '🎉', todayLeft: 1, dailyMax: 5 } }); await f.refreshBook();
-    e.answers.clap = { status: 'ok', count: 16, todayLeft: 0, dailyMax: 5 }; await f.clap();
-    e.clock = kstLast + 1; e.answers.clap = { status: 'ok', count: 17, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
-    const s3 = await f.clap();
-    chk(s3.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  PC 가 빠를 때 자정 직전 박수 응답의 0 도 서버 날로 적는다 — 서버 자정 뒤엔 묻는다');
-    // PC 가 3초 느림 — 서버 자정이 지났는데 PC 는 아직 23:59:58. 막을지는 서버 날로 견준다
-    e.pcSkew = -3000; e.clock = kstLast - 2000; e.answers.view = book({ clap: { count: 17, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook();
-    e.clock = kstLast + 1; e.answers.clap = { status: 'ok', count: 18, todayLeft: 4, dailyMax: 5 }; e.calls.length = 0;
-    const s4 = await f.clap();
-    chk(s4.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  PC 가 느려도 막을지는 서버 날로 견준다 — 서버 자정 뒤엔 묻는다');
-    e.pcSkew = 0;
+    chk(z.reason === 'limit' && e.notes.length === 0 && clapReqs() === 0, '서버가 남은 박수 0 이라고 준 홈은 resetAt 전까지 보내지 않고 limit(요청 0)');
+    e.clock = R; e.calls.length = 0;
+    const at = await f.clap();
+    chk(at.ok && clapReqs() === 1, '  resetAt 이 되면(같은 ms) 보내서 서버에 묻는다');
+    e.clock = R - 1; e.answers.view = spent(); await f.refreshBook(); e.clock = R + DAY; e.calls.length = 0;
+    const after = await f.clap();
+    chk(after.ok && clapReqs() === 1, '  resetAt 이 지난 뒤에도 보낸다(그 0 은 지난 몫)');
     // 서버 시계를 모르면(첫 ready 전 · 연결 끝) 남은 0 이어도 막지 않고 보낸다
-    e.srvKnown = false; e.answers.view = book({ clap: { count: 15, img: null, emoji: '🎉', todayLeft: 0, dailyMax: 5 } }); await f.refreshBook();
-    e.answers.clap = { status: 'ok', count: 16, todayLeft: 3, dailyMax: 5 }; e.calls.length = 0;
-    const s2 = await f.clap();
-    chk(s2.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  서버 시계를 모르면 남은 0 이어도 보내서 묻는다(모르는 날로 막지 않는다)');
-    e.srvKnown = true; e.answers.view = undefined;
+    e.clock = R - 1; e.answers.view = spent(); await f.refreshBook(); e.srvKnown = false; e.calls.length = 0;
+    const unk = await f.clap();
+    chk(unk.ok && clapReqs() === 1, '  서버 시계를 모르면 남은 0 이어도 보내서 묻는다(모르는 시각으로 막지 않는다)');
+    e.srvKnown = true;
+    // resetAt 을 모르면(null — 옛 요청 기록을 다시 돌려준 답 · 틀린 모양) 막지 않는다
+    e.answers.view = spent({ resetAt: null }); await f.refreshBook(); e.calls.length = 0;
+    const nul = await f.clap();
+    chk(nul.ok && clapReqs() === 1, '  resetAt 을 모르면(null) 남은 0 이어도 보내서 묻는다');
+    // PC 시계가 서버보다 3초 빠름 — PC 로는 resetAt 이 지났지만 서버로는 아직 — 막는다. 3초 느림 — 서버로 지났으면 보낸다
+    e.pcSkew = 3000; e.clock = R - 1; e.answers.view = spent(); await f.refreshBook(); e.calls.length = 0;
+    const fast = await f.clap();
+    chk(fast.reason === 'limit' && clapReqs() === 0, '  PC 시계가 빨라도 서버 시계로 견준다 — 서버로 resetAt 전이면 막는다');
+    e.pcSkew = -3000; e.clock = R; e.calls.length = 0;
+    const slow = await f.clap();
+    chk(slow.ok && clapReqs() === 1, '  PC 시계가 느려도 서버 시계로 견준다 — 서버로 resetAt 이 되면 보낸다');
+    e.pcSkew = 0;
+    // 박수 응답이 준 남은 0 · resetAt 이 열어 둔 방명록을 고친다 — 다음 박수는 그 resetAt 전까지 요청 없이 limit
+    e.clock = R + 1000; e.answers.view = spent({ todayLeft: 1 }); await f.refreshBook();
+    e.answers.clap = { status: 'ok', count: 11, todayLeft: 0, dailyMax: 5, resetAt: R + DAY }; await f.clap(); e.calls.length = 0;
+    chk(f.view().clap.todayLeft === 0 && f.view().clap.resetAt === R + DAY, '  박수 응답의 남은 수 · resetAt 을 방명록에 그대로 쓴다');
+    const b3 = await f.clap();
+    chk(b3.reason === 'limit' && clapReqs() === 0, '  박수 응답이 남은 0 을 주면 다음 박수는 그 resetAt 전까지 보내지 않는다');
+    e.clock = R + DAY; e.answers.clap = { status: 'ok', count: 12, todayLeft: 4, dailyMax: 5, resetAt: R + 2 * DAY }; e.calls.length = 0;
+    const b4 = await f.clap();
+    chk(b4.ok && clapReqs() === 1, '  박수 응답의 resetAt 이 되면 보낸다');
+    // 박수 응답의 resetAt 이 null(옛 요청 기록을 다시 돌려줌)이면 남은 0 이어도 다음 박수는 묻는다
+    e.answers.clap = { status: 'ok', count: 13, todayLeft: 0, dailyMax: 5, resetAt: null }; await f.clap();
+    e.answers.clap = { status: 'ok', count: 14, todayLeft: 3, dailyMax: 5, resetAt: R + 2 * DAY }; e.calls.length = 0;
+    const b5 = await f.clap();
+    chk(b5.ok && clapReqs() === 1, '  박수 응답의 resetAt 이 null 이면 남은 0 이어도 다음 박수는 서버에 묻는다');
+    e.answers.view = undefined;
     e.clock = base;
     e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 2, dailyMax: 5 } }); await f.refreshBook();
     // 폭죽 — 남의 방명록에서는 막힘 · 내 것에서만
@@ -423,18 +411,15 @@ async function runAll(){
     ['쓴 뒤 다시 안 받음', S.FEED.replace("    refreshBook();\n    return { ok: true };\n  }\n  async function remove", "    return { ok: true };\n  }\n  async function remove"), '다시 받아 맞춘다'],
     ['닿지 못한 글의 번호를 놓음', S.FEED.replace("if(r.status === 'ok' || (r.status === 'failed' && answered(r.err))) ids.settle(key);\n    if(!same(who, ow)) return { ok: false, reason: 'gone' };\n    if(r.status === 'stale') return { ok: false, reason: 'stale' };\n    if(r.status === 'failed') return fail(r.err);\n    refreshBook();\n    return { ok: true };\n  }\n  async function remove", "ids.settle(key);\n    if(!same(who, ow)) return { ok: false, reason: 'gone' };\n    if(r.status === 'stale') return { ok: false, reason: 'stale' };\n    if(r.status === 'failed') return fail(r.err);\n    refreshBook();\n    return { ok: true };\n  }\n  async function remove"), '같은 번호'],
     ['박수 중복을 막지 않음', S.FEED.replace("if(clapping) return { ok: false, reason: 'busy' };", ""), 'busy'],
-    ['남은 박수 0 이어도 보냄', S.FEED.replace("if(view && view.clap.todayLeft === 0 && leftDay !== null && leftDay === serverDay()) return { ok: false, reason: 'limit' };", ""), '요청 0'],
-    ['날을 PC 시계로 가름', S.FEED.replace("const t = rt.serverNow();", "const t = now();"), 'PC 시계가 서버보다'],
-    ['박수 응답 날을 PC 시계로 적음', S.FEED.replace("const askedDay = serverDay();   // 보낸 때의 날 — 위 refreshBook", "const askedDay = seoulDay(now());   // 보낸 때의 날 — 위 refreshBook"), '박수 응답의 0 도 서버 날'],
-    ['막기를 PC 시계로 견줌', S.FEED.replace("leftDay !== null && leftDay === serverDay()", "leftDay !== null && leftDay === seoulDay(now())"), 'PC 가 느려도'],
-    ['서버 시계를 몰라도 막음', S.FEED.replace("leftDay !== null && leftDay === serverDay()", "leftDay === serverDay()"), '서버 시계를 모르면'],
-    ['자정을 UTC 로 가름', S.FEED.replace("(ms + 9 * 3600000)", "(ms)"), '한국 00:00'],
-    ['박수 응답의 날짜를 안 적음', S.FEED.replace("dailyMax: r.dailyMax }) }); leftDay = askedDay; }", "dailyMax: r.dailyMax }) }); }"), '박수 응답이 남은 0'],
-    ['박수 응답 날을 받은 때로 적음', S.FEED.replace("dailyMax: r.dailyMax }) }); leftDay = askedDay; }", "dailyMax: r.dailyMax }) }); leftDay = serverDay(); }"), '자정을 걸쳐 온 박수 응답'],
-    ['방명록 받기 날을 받은 때로 적음', S.FEED.replace("view = got; leftDay = askedDay;", "view = got; leftDay = serverDay();"), '자정을 걸쳐 온 방명록 받기'],
-    ['날이 바뀌어도 어제 0 을 믿음', S.FEED.replace("&& leftDay !== null && leftDay === serverDay()) return { ok: false, reason: 'limit' };", ") return { ok: false, reason: 'limit' };"), '어제 값'],
+    ['남은 박수 0 이어도 보냄', S.FEED.replace("if(clapSpent()) return { ok: false, reason: 'limit' };", ""), '요청 0'],
+    ['resetAt 을 PC 시계로 견줌', S.FEED.replace("const t = rt.serverNow();\n    return t !== null", "const t = now();\n    return t !== null"), 'PC 시계가 빨라도'],
+    ['서버 시계를 몰라도 막음', S.FEED.replace("return t !== null && t < view.clap.resetAt;", "return t === null || t < view.clap.resetAt;"), '서버 시계를 모르면'],
+    ['resetAt 을 몰라도 막음', S.FEED.replace("if(!view || view.clap.todayLeft !== 0 || view.clap.resetAt === null) return false;", "if(!view || view.clap.todayLeft !== 0) return false;\n    if(view.clap.resetAt === null) return true;"), 'resetAt 을 모르면'],
+    ['resetAt 같은 ms 에도 막음', S.FEED.replace("t < view.clap.resetAt;", "t <= view.clap.resetAt;"), '같은 ms'],
+    ['resetAt 이 지나도 0 을 믿음', S.FEED.replace("return t !== null && t < view.clap.resetAt;", "return true;"), '지난 몫'],
+    ['박수 응답의 resetAt 을 안 씀', S.FEED.replace("dailyMax: r.dailyMax, resetAt: r.resetAt }) });", "dailyMax: r.dailyMax }) });"), '박수 응답의 남은 수 · resetAt'],
     ['하루 몫 다 씀을 오류로 띄움', S.FEED.replace("{ refreshBook(); return { ok: false, reason: 'limit' }; }", "{ refreshBook(); return fail(r.err); }"), 'limit'],
-    ['박수 수를 앱이 셈', S.FEED.replace("count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });", "count: (view.clap.count || 0) + 1, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });"), '서버 답의 수'],
+    ['박수 수를 앱이 셈', S.FEED.replace("{ count: r.count, todayLeft: r.todayLeft,", "{ count: (view.clap.count || 0) + 1, todayLeft: r.todayLeft,"), '서버 답의 수'],
     ['남의 방명록 폭죽을 바꿈', S.FEED.replace("if(owner !== me || !view) return { ok: false, reason: 'blocked' };", "if(!view) return { ok: false, reason: 'blocked' };"), '내 것만'],
     ['폭죽 끄기를 빈 글로 보냄', S.FEED.replace("v === '' ? null : v", "v"), 'null'],
     ['409 를 다시 받지 않음', S.FEED.replace("if(t.action === deps.ACTION.REFETCH || (err && err.code === NOT_FRIEND_CODE)) refreshBook();", ""), '다시 받고'],
