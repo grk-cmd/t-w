@@ -151,7 +151,7 @@ function cutFn(src, name){
 function runBackToLauncher(env, src, mhOpen){
   const any = env.any;
   const ov = { on: mhOpen, classList: { contains: () => ov.on, remove(){ ov.on = false; }, add(){} } };
-  const O = { document: { getElementById: (id) => (id === 'myHomeOverlay' ? ov : any) }, window: env.win, myHomeOpen: !!mhOpen, Symbol, _mhGbStopWatch: () => env.ctx._mhGbStopWatch() };
+  const O = { document: { getElementById: (id) => (id === 'myHomeOverlay' ? ov : any) }, window: env.win, myHomeOpen: !!mhOpen, Symbol, __gbStop: () => env.feed.stopBadge() };
   const S = new Proxy(O, { has: () => true, get: (t, k) => (k === Symbol.unscopables ? undefined : (k in t ? t[k] : any)), set: (t, k, v) => { t[k] = v; return true; } });
   new Function('S', 'with(S){ return (' + cutFn(src, 'backToLauncher') + ')(); }')(S);
   return ov;
@@ -177,8 +177,9 @@ function buildVisit(env, src){
 const sec = async (title, fn) => { say(title); try{ await fn(); }catch(e){ chk(false, '이 절을 못 돌았다 — ' + (e && e.stack || e)); } };
 const quietErr = async (fn) => { const ce = console.error, cw = console.warn; console.error = () => {}; console.warn = () => {}; try{ return await fn(); } finally{ console.error = ce; console.warn = cw; } };
 /* 전역 이름으로 부르는 쪽(myhome-ui · app.js)이 보는 방명록 고리 — 만들 때가 아니라 부를 때 찾는다 */
-const hookGlobals = (env, over) => { Object.assign(globalThis, { _mhGbStartWatch: () => env.ctx._mhGbStartWatch(), _mhGbStopWatch: () => env.ctx._mhGbStopWatch() }, over || {}); };
-const unhook = () => { delete globalThis._mhGbStartWatch; delete globalThis._mhGbStopWatch; };
+/* __gbStop — mutation test 가 «닫을 때 감시를 끄던 옛 길» 을 끼워 넣을 때만 부른다 */
+const hookGlobals = (env, over) => { Object.assign(globalThis, { _mhGbStartWatch: () => env.ctx._mhGbStartWatch(), __gbStop: () => env.feed.stopBadge() }, over || {}); };
+const unhook = () => { delete globalThis._mhGbStartWatch; delete globalThis.__gbStop; };
 
 async function judge(S){
   await sec('── 1. 마이홈 열기 → 새 글 수 받기', async () => {
@@ -205,17 +206,18 @@ async function judge(S){
     } finally{ unhook(); }
   });
 
-  await sec('── 2. 마이홈 ✕ → 감시 끄기', async () => {
+  await sec('── 2. 마이홈 ✕ → 감시는 이어지고 다시 열 때 요청 0', async () => {
     const e = mkEnv(); hookGlobals(e); try{
       const ui = buildUi(e, S.ui);
       ui.open(); await flush(); e.calls.length = 0;
       ui.close();
-      chk((e.kinds.guestbook || []).length === 0 && e.states.length === 0, '✕ 로 닫으면 서버 알림 걸기를 모두 뗀다');
-      chk(e.badge.classList.contains('hidden'), '  배지는 숨는다');
-      e.notify({ subject: 'uA' }); await flush();
-      chk(e.calls.length === 0, '  뗀 뒤엔 알림이 와도 새 글 수를 안 받는다');
+      chk((e.kinds.guestbook || []).length === 1 && e.states.length === 1 && e.calls.length === 0, '✕ 로 닫아도 서버 알림 걸기는 둔다(요청 0)');
       ui.open(); await flush();
-      chk(e.calls.join() === 'count:uA|0' && !e.badge.classList.contains('hidden'), '  다시 열면 다시 받는다');
+      chk(e.calls.length === 0 && e.badge.textContent === '4' && !e.badge.classList.contains('hidden'), '  다시 열면 받은 숫자를 쓴다(요청 0)');
+      ui.close(); e.answers.count = 7; e.notify({ subject: 'uA' }); await flush();
+      chk(e.calls.join() === 'count:uA|0', '  닫힌 동안 내 방명록 알림이 오면 숫자만 받는다');
+      e.calls.length = 0; ui.open(); await flush();
+      chk(e.calls.length === 0 && e.badge.textContent === '7', '    다시 열면 그 숫자(요청 0)');
     } finally{ unhook(); }
   });
 
@@ -224,9 +226,9 @@ async function judge(S){
       const ui = buildUi(e, S.ui); ui.open(); await flush();
       e.calls.length = 0;
       const ov = runBackToLauncher(e, S.app, true);
-      chk(!ov.on && (e.kinds.guestbook || []).length === 0 && e.badge.classList.contains('hidden'), '마이홈이 열려 있다 런처로 가면 방명록 감시를 끄고 배지를 숨긴다');
-      e.notify({ subject: 'uA' }); await flush();
-      chk(e.calls.length === 0, '  그 뒤 알림이 와도 안 받는다');
+      chk(!ov.on && (e.kinds.guestbook || []).length === 1 && e.calls.length === 0, '마이홈이 열려 있다 런처로 가면 창만 닫는다 — 방명록 감시는 이어진다(요청 0)');
+      ui.open(); await flush();
+      chk(e.calls.length === 0, '  다시 열면 받은 숫자를 쓴다(요청 0)');
     } finally{ unhook(); }
     const n = mkEnv(); hookGlobals(n); try{
       n.feed.startBadge('uA'); await flush();
@@ -270,13 +272,13 @@ async function judge(S){
   await judge(S);
   say('── 5. mutation test');
   const cut = (src, a, b) => src.replace(a, b);
-  const UI_START = "_step('방명록 뱃지', ()=>{ _mhGbStartWatch(); });", UI_STOP = "_step('방명록 뱃지', ()=>{ _mhGbStopWatch(); });";
+  const UI_START = "_step('방명록 뱃지', ()=>{ _mhGbStartWatch(); });";
   const breaks = [
     ['마이홈을 열어도 배지 감시를 안 켬', { ui: cut(S.ui, UI_START, '') }, '새 글 수 하나만'],
     ['방명록 시작을 칸으로 안 감쌈(던지면 열기가 멈춤)', { ui: cut(S.ui, UI_START, '_mhGbStartWatch();') }, '열기는 끝까지'],
     ['앞 칸을 칸으로 안 감쌈(던지면 배지가 안 켜짐)', { ui: cut(S.ui, "_step('마이홈 페이지', ()=>{ loadMyHomePage(); });", 'loadMyHomePage();') }, '앞 칸'],
-    ['마이홈을 닫아도 감시를 안 끔', { ui: cut(S.ui, UI_STOP, '') }, '모두 뗀다'],
-    ['런처로 갈 때 감시를 안 끔', { app: cut(S.app, /(mhOv\.classList\.remove\('on'\); setMyHomeOpen\(false\);\s*)_mhGbStopWatch\(\);/, '$1') }, '런처로 가면'],
+    ['마이홈을 닫을 때 감시를 끔', { ui: cut(S.ui, "_step('말랑이 정리', ()=>{ mallangMod.onClose(); });", "_step('말랑이 정리', ()=>{ mallangMod.onClose(); }); __gbStop();") }, '걸기는 둔다'],
+    ['런처로 갈 때 감시를 끔', { app: cut(S.app, "mhOv.classList.remove('on'); setMyHomeOpen(false);", "mhOv.classList.remove('on'); setMyHomeOpen(false); __gbStop();") }, '감시는 이어진다'],
     ['친구 홈에 들어가도 열린 창을 안 닫음', { visit: cut(S.visit, /(const r = await myhomeStore\.openView[\s\S]*?)window\._mhReSubscribeGuestbook\(\);/, '$1') }, '열려 있던 내 방명록 창'],
     ['친구 홈에 들어가도 배지를 안 숨김', { visit: cut(S.visit, 'window._mhGbRefreshBadge();   // 관람 모드', '// 관람 모드') }, '배지는 숨긴다'],
     ['내 홈으로 돌아와도 창을 안 닫음', { visit: S.visit.replace(/window\._mhReSubscribeGuestbook\(\);\n  window\._mhGbRefreshBadge\(\);   \/\/ 자기 홈 복귀/, 'window._mhGbRefreshBadge();   // 자기 홈 복귀') }, '친구 방명록 창을 닫는다'],

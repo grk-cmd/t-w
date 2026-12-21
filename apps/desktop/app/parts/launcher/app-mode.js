@@ -105,7 +105,6 @@ function backToLauncher(){
   if(mhOv && mhOv.classList.contains('on')){
     try{ commitMyHomePage(true); myhomeStore.flush(); }catch(e){ notifyError('E-MH-30', e); }   // E-MH-30 은 commitMyHomePage 가 던질 때만 — flush 는 async 라 여기서 안 잡히고 실패는 store 안 E-MH-22
     mhOv.classList.remove('on'); setMyHomeOpen(false);
-    _mhGbStopWatch();
     _bgmDestroy();
     _mhDsClose();
   }
