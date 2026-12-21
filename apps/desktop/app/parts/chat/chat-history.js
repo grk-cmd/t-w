@@ -148,11 +148,12 @@ export function createChatHistory(deps){
   const keep = (room) => !!store && keepsLocal(room, channelOf ? channelOf() : null);
   function bindChannel(fn){ channelOf = fn; }
 
-  /* ── 방에 있는 동안의 메모리 ── 탭 → { list, ready, unsub, views, pend, timer, persist, stale }
+  /* ── 방에 있는 동안의 메모리 ── 탭 → { list, ready, unsub, views, pend, timer, persist, staleSince }
      공용 투게더룸 · 시크릿룸 모두 방 · 탭마다 처음 한 번만 받고, 그 뒤 줄은 대화창을 닫아도 받아 둔다(다시 열면 요청 없이 바로 그림).
      시크릿룸(persist)은 처음에 이 PC 저장(IndexedDB)을 읽고 그 뒤만 서버에서 받으며, 받은 줄을 저장에도 쓴다 — 저장은 껐다 켤 때를 위한 것이다.
      첫 받기가 실패하면 탭을 버린다(받은 것이 아니다) — 다음에 열 때 다시 받는다. 저절로 다시 받지 않는다.
-     realtime 이 끊겼다 붙으면(reconnected) 보고 있는 탭은 그 자리에서, 닫힌 탭은 «낡음» 으로 두었다 다음에 열 때 마지막 시각 뒤만 다시 받는다. */
+     realtime 이 끊겼다 붙으면(reconnected) 보고 있는 탭은 그 자리에서, 닫힌 탭은 다시 붙을 때의 마지막 시각(staleSince)을 적어 두었다 다음에 열 때 그 뒤를 받는다.
+     ⚠️ 열 때의 list 로 since 를 다시 재면 안 된다 — 닫힌 탭 구독은 살아 있어 다시 붙은 뒤 온 줄이 list 에 들어오고, 그 시각 뒤만 받으면 끊긴 동안의 줄이 빠진다. */
   let memRoom = null, memTabs = {};
   const mem = new Map();
   function dropTab(tab){
@@ -171,7 +172,7 @@ export function createChatHistory(deps){
   function openMemory(room, tab, onList, onFail){
     memRoomIs(room);
     let box = mem.get(tab);
-    if(box && box.stale){ box.stale = false; follow(room, tab, box, sinceOf(box.list)); }
+    if(box && box.staleSince !== undefined){ const since = box.staleSince; box.staleSince = undefined; follow(room, tab, box, since); }
     if(!mem.get(tab)) box = startBox(room, tab);   // 없었거나 · 다시 받기가 열자마자 실패해 버려졌다
     const view = { onList, onFail };
     box.views.add(view);
@@ -180,7 +181,7 @@ export function createChatHistory(deps){
   }
   function startBox(room, tab){
     const persist = keep(room);
-    const box = { list: [], ready: false, unsub: null, views: new Set(), pend: [], timer: null, persist, stale: false, flush: null };
+    const box = { list: [], ready: false, unsub: null, views: new Set(), pend: [], timer: null, persist, staleSince: undefined, flush: null };
     mem.set(tab, box);
     const alive = () => mem.get(tab) === box;
     box.flush = () => {
@@ -227,13 +228,13 @@ export function createChatHistory(deps){
     else{ try{ unsub(); }catch(_){} }   // 구독이 열자마자 실패를 알렸다
   }
   /* realtime 이 끊겼다 같은 방에 다시 붙음(chat-rt.js onReconnect) — 서버는 끊긴 동안의 줄을 다시 보내 주지 않는다.
-     보고 있는 탭은 지금 마지막 시각 뒤만 다시 받고, 닫힌 탭은 «낡음» 표시만 — 다음에 열 때 받는다. 첫 받기 중인 탭은 그 받기가 맡는다. */
+     보고 있는 탭은 지금 마지막 시각 뒤만 다시 받고, 닫힌 탭은 지금의 since 만 적어 둔다 — 다음에 열 때 받는다(두 번 붙어도 처음 적은 값을 둔다). 첫 받기 중인 탭은 그 받기가 맡는다. */
   function reconnected(room){
     if(!room || memRoom !== room) return;
     for(const [tab, box] of Array.from(mem.entries())){
       if(!box.ready) continue;
       if(box.views.size) follow(room, tab, box, sinceOf(box.list));
-      else box.stale = true;
+      else if(box.staleSince === undefined) box.staleSince = sinceOf(box.list);
     }
   }
 

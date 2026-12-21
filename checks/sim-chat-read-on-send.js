@@ -56,6 +56,7 @@ function world(src, opts){
     sendText: (room, text, tab) => new Promise((resolve) => sends.push({ room, msg: { text }, tab, resolve })),
     subscribeLog: (room, cb, limit, tab, onFail) => { const s = { room, cb, limit, tab, onFail, off: false }; subs.push(s); return () => { s.off = true; }; },
     onReconnect: (fn) => { reconnectFns.push(fn); },
+    leftRoom: () => {},
   };
   const fb = {};
   let opened = null;          // 대화창 본문 구독(chatHistory.open)

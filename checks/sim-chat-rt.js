@@ -226,6 +226,12 @@ async function judge(S){
     d.c.onReconnect((r) => got3.push(r));
     d.state('retrying'); d.emit({ t: 'welcome', room: 'PLAY-ZZ99' });
     chk(got3.length === 0, '  다른 방 welcome 은 다시 붙음이 아니다');
+    const l = mk(S); const got4 = [];
+    l.c.onReconnect((r) => got4.push(r));
+    l.emit({ t: 'welcome', room: 'PLAY-AB12' });
+    l.state('retrying'); l.setRoom(null); l.c.leftRoom();
+    l.state('ready'); l.setRoom('PLAY-AB12'); l.emit({ t: 'welcome', room: 'PLAY-AB12' });
+    chk(got4.length === 0, '★ 끊긴 채 방을 나갔다 나중에 같은 방에 새로 들어온 welcome 은 다시 붙음이 아니다(leftRoom)');
   }catch(err){ chk(false, '6절 던짐 — ' + err.message); }
 }
 
@@ -246,6 +252,7 @@ const BREAKS = [
   ['CR', "    if(game && game.dice) body.tab = deps.historyTabOf(appTab);   // 날리기는 늘 #일반(서버)", "    body.tab = deps.historyTabOf(appTab);", '날리기에도 탭'],
   ['CR', "    if(!was || !m || m.room !== was) return;", "    if(!m || m.room !== deps.roomCode()) return;", '첫 입장 welcome 도 다시 붙음으로 봄'],
   ['CR', "hub.onState((s) => { if(s !== 'ready'){ const r = deps.roomCode(); if(r) lostRoom = r; } });", "", '끊김을 안 봄(다시 붙음을 모름)'],
+  ['CR', "  function leftRoom(){ lostRoom = null; }", "  function leftRoom(){}", '방을 나가도 끊긴 방을 기억함'],
   ['CR', "      for(const e of ((d && Array.isArray(d.slots)) ? d.slots : [])){", "      for(const e of ((d && Array.isArray(d.emojis)) ? d.emojis : [])){", '이모티콘 칸 이름이 서버와 다름'],
 ];
 const caught = [];

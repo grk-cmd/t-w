@@ -557,7 +557,10 @@ function _chatUnreadPaint(){
 function _syncChatBadgeSub(enabled){
   const room = (typeof Presence()!=='undefined' && Presence().roomCode) ? Presence().roomCode() : null;
   if(!enabled || !room){
-    if(_chatUnreadRoom){ _chatUnreadStop(); chatNotice.start(); }   // 방을 나감 — 안 읽은 수 · 📢 공지 구독을 끊는다(공지 start 는 시크릿룸이 아니면 끊는다)
+    if(_chatUnreadRoom){   // 방을 나감 — 안 읽은 수 · 📢 공지 구독을 끊는다(공지 start 는 시크릿룸이 아니면 끊는다)
+      _chatUnreadStop(); chatNotice.start();
+      chatNet.leftRoom();   // 끊긴 채 나갔으면 다음 입장 welcome 을 다시 붙음으로 세지 않게
+    }
     /* ▁ 최소화 중에는 0 으로 지우지 않는다 — 그때의 뱃지는 본문 구독이 세고 있다
        (_syncChatMinBadge). 여기서 매 프레임 0 을 쓰면 뱃지가 절대 안 뜬다. */
     if(!(_chatWindowIsOpen() && _chatIsMinimized())) _setChatBadge(0);
@@ -567,6 +570,7 @@ function _syncChatBadgeSub(enabled){
   if(_chatUnreadKey !== key){
     if(!_chatReconnectOn){ chatNet.onReconnect(_chatOnReconnect); _chatReconnectOn = true; }
     _chatUnreadStop();
+    _chatHistNotified.clear();   // 방에 들어옴 · 계정이 바뀜 — 기록 실패 알림은 한 번 머무는 동안 한 번
     _chatUnreadKey = key; _chatUnreadRoom = room;
     _chatUnreadSyncTabs(room);
     chatNotice.start();   // 📢 시크릿룸이면 방에 있는 동안 공지 구독(창과 무관)
@@ -726,8 +730,8 @@ function _chatTabName(id){
   return t ? t.name : '일반';
 }
 function _chatMarkKey(room, tab){ return window.ChatTabs ? ChatTabs.markKey(room, tab) : room; }
-let _chatHistFail = false, _chatHistRoom = null;
-const _chatHistNotified = new Set();   // 방 · 탭 — 지난 기록 실패(E-CHAT-02)를 이미 알림. 같은 방 · 탭은 한 번만(사람이 [다시 시도]를 누르면 다시)   // 서버 지난 기록을 못 받음 — 대화 맨 위에 «못 불러왔어요 + [다시 시도]» 한 줄(빈 대화로 그리지 않는다)
+let _chatHistFail = false, _chatHistRoom = null;   // 서버 지난 기록을 못 받음 — 대화 맨 위에 «못 불러왔어요 + [다시 시도]» 한 줄(빈 대화로 그리지 않는다)
+const _chatHistNotified = new Set();   // 방 · 탭 — 지난 기록 실패(E-CHAT-02)를 이미 알림. 방에 한 번 머무는 동안 한 번(사람이 [다시 시도]를 누르면 다시 · 방 · 계정이 바뀌면 비움)
 /* [다시 시도] — 지금 방 · 탭의 기록을 처음부터 다시 받는다(실패하면 E-CHAT-02 를 다시 알린다 — 사람이 누른 때만) */
 function _chatRetryHistory(){ if(_chatHistRoom) _chatSubscribeTab(_chatHistRoom, true); }
 /* 지금 탭의 기록을 구독한다 — 창을 열 때 · 탭을 바꿀 때 · 다시 시도(byUser) */

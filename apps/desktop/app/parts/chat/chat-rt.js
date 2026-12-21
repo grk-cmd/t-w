@@ -107,6 +107,8 @@ function createChatRt(deps){
     reconnectFns.push(fn);
     return () => { const i = reconnectFns.indexOf(fn); if(i >= 0) reconnectFns.splice(i, 1); };
   }
+  /* 방을 나감(대화창이 알린다) — 끊긴 채 나갔으면 남은 lostRoom 이 나중에 같은 방에 새로 들어온 welcome 을 다시 붙음으로 세지 않게 */
+  function leftRoom(){ lostRoom = null; }
 
   hub.onMessage('chatLine', (msg) => { const m = fromWire(msg && msg.line); if(m) deliver(m, msg && msg.rid); });
   hub.onMessage('chatSaid', (msg) => {
@@ -261,7 +263,7 @@ function createChatRt(deps){
     live.clear(); liveRoom = null; subs.clear(); timedOut.clear(); lostRoom = null;
   }
 
-  return { sendText, sendGame, clear, subscribeSince, subscribeLog, getEmojis, putEmoji, deleteEmoji, onReconnect, reset,
+  return { sendText, sendGame, clear, subscribeSince, subscribeLog, getEmojis, putEmoji, deleteEmoji, onReconnect, leftRoom, reset,
     _debug: () => ({ live, subs, pendingSay, pendingClear, timedOut }) };
 }
 

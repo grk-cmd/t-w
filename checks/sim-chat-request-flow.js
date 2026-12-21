@@ -84,6 +84,8 @@ function world(S, o){
   let clock = 2000000;
   const say_ = (tab, who) => { const l = wireLine(tab, clock += 1000, who); srv.lines[tab].push(l); emit({ t: 'chatLine', line: l }); return l; };
   const lineWhileDown = (tab) => { const l = wireLine(tab, clock += 1000); srv.lines[tab].push(l); return l; };   // 끊긴 동안 — 퍼뜨림을 못 받음
+  const lose = () => stateFns.forEach((f) => f('retrying'));
+  const back = () => { stateFns.forEach((f) => f('ready')); emit({ t: 'welcome', room }); };
   const reconnect = () => { stateFns.forEach((f) => f('retrying')); stateFns.forEach((f) => f('ready')); emit({ t: 'welcome', room, resumed: true }); };
 
   const store = {};
@@ -119,7 +121,7 @@ function world(S, o){
   const tabUnread = (id) => { const h = String(els.chatTabs ? els.chatTabs.innerHTML : ''); const m = new RegExp('data-tab="' + id + '"[^]*?</span></span>').exec(h); if(!m) return null; const u = /ct-unread[^>]*>([^<]*)</.exec(m[0]); return u ? u[1] : ''; };
   const open = async () => { ui.openChatWindow(); await tick(); };
   const close = async () => { ui.closeChatWindow(); await tick(); frame(); };
-  return { ui, srv, gets, chats, emojis, badge, tabUnread, frame, open, close, say: say_, lineWhileDown, reconnect, errs, notice, els, cache: () => cache,
+  return { ui, srv, gets, chats, emojis, badge, tabUnread, frame, open, close, say: say_, lineWhileDown, reconnect, lose, back, errs, notice, els, cache: () => cache,
     setMe: (v) => { me = v; }, setRoom: (v) => { room = v; }, H, M: HM };
 }
 
@@ -211,6 +213,21 @@ async function judgeAll(S){
     t(v.errs.slice(e0).filter((c) => c === 'E-CHAT-02').length === 1, '3-9 ★ 같은 방 · 탭이면 다시 실패해도 알림은 한 번');
     v.ui._chatRetryHistory ? v.ui._chatRetryHistory() : null;
     await v.close();
+    // 방을 나갔다 다시 들어오면 — 기록 실패 알림은 한 번 머무는 동안 한 번이라 다시 알린다
+    v.setRoom(null); v.ui._syncChatBadgeSub(false);
+    v.srv.down = false; v.setRoom('PLAY-AB12'); v.frame(); await tick();
+    v.srv.down = true;
+    const e1 = v.errs.length;
+    await v.open();
+    t(v.errs.slice(e1).filter((c) => c === 'E-CHAT-02').length === 1, '3-10 방을 나갔다 다시 들어오면 기록 실패를 다시 한 번 알린다');
+    await v.close();
+    // 끊긴 채 방을 나갔다 나중에 같은 방에 들어옴 — 첫 welcome 은 다시 붙음이 아니다(탭마다 30줄 한 번만)
+    const u = world(S);
+    u.frame(); await tick();
+    u.lose(); u.setRoom(null); u.ui._syncChatBadgeSub(false);
+    const n0 = u.chats().length;
+    u.setRoom('PLAY-AB12'); u.frame(); u.back(); await tick();
+    t(u.chats().length === n0 + 3, '3-11 ★ 끊긴 채 나갔다 같은 방에 다시 들어와도 안 읽은 수는 탭마다 한 번(다시 붙음으로 또 받지 않음) — ' + (u.chats().length - n0));
   }
   /* 4절 — 내 이모티콘 */
   {
@@ -259,6 +276,8 @@ async function judgeAll(S){
     ['기록 실패를 열 때마다 알림', 'UI', "const loud = byUser === true || !_chatHistNotified.has(key);", "const loud = true;"],
     ['창을 닫으면 공지 구독을 끊음(예전)', 'UI', "  chatNotice.closeView(); // 📢", "  chatNotice.stop(); // 📢"],
     ['시크릿룸 기록을 열 때마다 받음(예전)', 'HIST', "    return openMemory(room, tab, onList, onFail);\n  }", "    dropTab(tab); return openMemory(room, tab, onList, onFail);\n  }"],
+    ['방에 다시 들어와도 기록 실패 알림 기억', 'UI', "    _chatHistNotified.clear();   // 방에 들어옴", "    // 방에 들어옴"],
+    ['방을 나가도 끊긴 방 기억', 'UI', "      chatNet.leftRoom();   // 끊긴 채", "      // 끊긴 채"],
     ['다시 붙음을 알리지 않음', 'CR', "    for(const fn of reconnectFns.slice()){ try{ fn(was); }", "    for(const fn of [].slice()){ try{ fn(was); }"],
   ];
   for(const [name, where, from, to] of breaks){
