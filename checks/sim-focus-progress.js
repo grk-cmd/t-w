@@ -5,7 +5,7 @@
    ・2절: 보내는 때 — 599 → 0번 · 600 → 1번 · 레벨 경계(3600)를 넘기는 순간 1번 · 켤 때 남은 몫 · 받기 전에는 안 보냄
    ・2-2절: 잠깐 쉬며 일하는 1시간 — 진짜 window-mode.js _applyActiveAppState 가 쌓아 넘긴다(집중 90초 · 쉼 20초 되풀이) · 올리기는 7번 이하(600초 칸 6 + 레벨 경계 1) · 쉼마다 보내지 않는다
    ・3절: 한 줄 — 보내는 중 1초씩 쌓기 → 남은 몫 = 쌓인 것 − 보낸 것 · busy 면 again 한 번 · acceptedSec < sent 면 나머지를 버림
-   ・4절: 실패 — 미전송분 그대로 · E-FOCUS-02 한 번(이어지는 실패 · 성공하면 풀림) · 타이머 0 · 혼자 다시 보내지 않음
+   ・4절: 실패 — 미전송분 그대로 · E-FOCUS-02 한 번(이어지는 실패 · 성공하면 풀림) · 타이머 0 · 혼자 다시 보내지 않음 · API 복귀에 한 번(또 실패면 번호 없이 남김)
    ・5절: 계정 바뀜 — reset 뒤 늦은 답(GET · 올리기 · 별 색)은 아무것도 안 바꾼다 · A 로 읽고 B 로 바뀐 뒤 쓰기 → 요청 0(진짜 focus-api)
    ・6절: 별 색 — 바로 보이고 · 한 줄 · 실패하면 이전 색 + E-FOCUS-03 · 받기 전 · 팔레트 밖은 거절
    ・7절: 읽기 — 해금 레벨 = 서버 레벨 · 별 모양 · 레벨 막대용 합계(받기 전 null) · 로그아웃 올리기 · 앱 끄기 · 옛 누적 올리기
@@ -170,7 +170,7 @@ async function judge(S){
   W = world(S);
   chk(W.recoverFns.length === 0, '만들 때는 복귀 알림을 구독하지 않는다');
   W.start();
-  chk(W.recoverFns.length === 1, '  시작(첫 받기)에서 한 번 건다');
+  chk(W.recoverFns.length === 2, '  시작(첫 받기)에서 한 번씩 건다(다시 받기 · 못 올린 몫 올리기)');
   W.gets[0].rej(Object.assign(new Error('x'), { code: 'UNAVAILABLE' })); await flush();
   const nN = W.notes.length;
   W.recover(); await flush();
@@ -309,6 +309,23 @@ async function judge(S){
   W.add(600);
   await W.ok(W.accrues[3], { status: 'failed', err: new Error('x') });
   chk(W.notes.join() === 'E-FOCUS-02,E-FOCUS-02', '  ★ 성공한 뒤의 새 실패는 다시 알린다(성공이 푼다)');
+  /* API 복귀(0.14.7) — 못 올린 몫을 한 번 올린다. 또 실패하면 몫은 그대로 · 번호 다시 안 띄움 · 혼자 되풀이 안 함 */
+  W = await world(S).up(0);
+  W.add(600);
+  await W.ok(W.accrues[0], { status: 'failed', err: new Error('503') });
+  W.recover(); await flush();
+  chk(W.accrues.length === 2 && W.accrues[1].n === 600, '★ API 복귀 → 못 올린 몫을 한 번 올린다');
+  await W.ok(W.accrues[1], { status: 'failed', err: new Error('503') });
+  chk(W.mod.unsentSec() === 600 && W.notes.length === 1 && W.timers === 0 && W.accrues.length === 2, '  또 실패하면 몫 그대로 · 번호 다시 안 띄움 · 혼자 다시 안 보냄');
+  W.recover(); await flush();
+  await W.ok(W.accrues[2], okAcc(600, 600));
+  chk(W.mod.unsentSec() === 0, '  다음 복귀에 올라간다');
+  W.recover(); await flush();
+  chk(W.accrues.length === 3, '  못 올린 몫이 없으면 복귀에도 요청 0');
+  W.add(600); W.add(10); W.recover(); await flush();
+  chk(W.accrues.length === 4, '  올리는 중 복귀 → 겹쳐 보내지 않는다(한 줄)');
+  await W.ok(W.accrues[3], okAcc(1200, 600)); await flush();
+  chk(W.accrues.length === 4 && W.mod.unsentSec() === 10, '  올리는 중 복귀가 «한 번 더» 를 남기지 않는다(남은 몫은 다음 때)');
   W = await world(S).up(0);
   W.add(600);
   await W.ok(W.accrues[0], { status: 'stale' });
@@ -519,6 +536,8 @@ async function judge(S){
     ['LS', "    canRecover: () => st === 'failed' || stale,", "    canRecover: () => st === 'failed',", '새 날 받기 실패 뒤 복귀 때 다시 안 받음'],
     ['LS', "    if(st !== 'ready' || run) return refreshing || Promise.resolve();\n    if(refreshing) return refreshing;", "", '새 날 받기가 받기 전에도 · 겹쳐서 나감'],
     ['MOD', "    health,\n", "", '★ 복귀 알림을 안 넘김(배포 중 켜면 레벨 1 로 남음)'],
+    ['MOD', "      health.onRecover(resendHeld);\n", "", '★ API 복귀에 못 올린 몫을 안 올림(0.14.7)'],
+    ['MOD', "    if(!started || busy || loadOf() !== 'ready' || unsent() < 1) return;", "    if(!started || loadOf() !== 'ready' || unsent() < 1) return;", '올리는 중 복귀가 «한 번 더» 를 남김'],
     ['MOD', "if(!adopt(r.progress, seq) && p) p.starColor = r.progress.starColor;", "adopt(r.progress, seq);", '늦은 별 색 답의 색을 버림'],
     ['MOD', "  const shownTotalSec = () => (loadOf() === 'ready' ? p.totalSec + unsent() : null);", "  const shownTotalSec = () => (loadOf() === 'ready' ? p.totalSec : null);", '레벨 막대용 합계에 못 올린 몫을 안 더함'],
     ['MOD', "  const getFocusLevel = () => (loadOf() === 'ready' ? p.level : null);", "  const getFocusLevel = () => (loadOf() === 'ready' ? Math.min(p.level, 50) : null);", '레벨을 앱이 다시 셈'],

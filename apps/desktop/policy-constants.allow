@@ -141,6 +141,7 @@ app/parts/realtime/rt-hub.js:BYE_WAIT_MS | c | 앱 안 동작 타이밍(대기 �
 app/parts/realtime/rt-hub.js:PONG_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/realtime/rt-hub.js:RECONNECT_NOTICE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/realtime/rt-hub.js:KEEPALIVE_IDLE_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/realtime/rt-hub.js:HELD_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/room/dice-games.js:DAILY_PLAY_MAX | b | 이전 대상 #1285 · 제안 키 `room.diceDailyMax` · 주사위 놀이 하루 6번
 app/parts/room/floaters.js:MY_PET_ECHO_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/flying-chair.js:FLY_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
@@ -210,6 +211,7 @@ app/parts/room/tricks.js:BONK_FLAT_MS | c | 앱 안 동작 타이밍(대기 · �
 app/parts/room/tricks.js:BONK_SPRING_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/tricks.js:BONK_DIZZY_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/tricks.js:BONK_DAILY_MAX | b | 이전 대상 #1285 · 제안 키 `room.bonkDailyMax` · 뿅망치 하루 30번
+app/parts/shared/api-health.js:RECOVER_SPREAD_MS | c | 앱 안 동작 타이밍(복귀 알림을 흩는 폭 — rt-hub RESTART_SPREAD_MS · UNAVAILABLE_SPREAD_MS 와 같은 종류) · 서버 정책 아님
 app/parts/shared/api-client.js:TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/api-client.js:WRITE_TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/api-client.js:BACKOFF_MS | b | 이전 대상 #1285 · 제안 키 `api.clientBackoffSec` · 서버 오류 뒤 앱이 쉬는 30초(앱 수천 대의 서버 부하 조절)

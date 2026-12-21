@@ -1534,7 +1534,7 @@ const myhomeStoreMod = TwMyHomeStore.createMyHomeStore({
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   toast: (...a)=>toast(...a),
   previewOn: ()=>!!window._mhPreviewMode,   // 👁 방문자 시점 미리보기 중엔 고치지 않는다
-  rules: TwMyHomeStickerRules,
+  rules: TwMyHomeStickerRules, health: TwApi.health,   // 🔁 health — API 복귀 때 못 보낸 고침을 한 번
 });
 window.addEventListener('beforeunload', ()=>{ myhomeStoreMod.flush(); });   // 앱을 끌 때 못 올린 고침 한 번(결과를 기다리지 않음)
 const socialNamesApi = TwSocialApi.createSocialApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) });   // 🌐 친구 홈 구경 때 이름을 모르는 사람의 이름 한 줄(명함) — 읽기만
@@ -4139,7 +4139,7 @@ const closetMod = TwCloset.createCloset({
   renderLauncher: (...a)=>renderLauncher(...a),
   creatorOpen: ()=>creatorOpen,
   curSlot: ()=>curSlot,
-  storage: localStorage,
+  storage: localStorage, health: TwApi.health,   // 🔁 health — API 복귀 때 못 올린 고침을 한 번
 });
 closetMod.onChange(()=>{ myInfoMod._miBoxChanged(); launcherCtlMod.renderEmptyState(); closetSnapMod.sync(); });   // 옷장이 바뀌면 [내 정보] 보관함 줄 · 표시 전용 스냅샷(내리기 · 적기) — 내 정보가 옷장보다 먼저 만들어져 여기서 건다
 /* 앱을 끄기 전 — main 이 끄기를 붙잡고 물으면 못 올린 캐릭터 고침을 올리고 기다린 뒤 답한다(상한 8초 · 없으면 바로 · shared/leave-flush.js) */

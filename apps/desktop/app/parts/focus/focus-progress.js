@@ -189,6 +189,12 @@ function createFocusProgress(deps){
     if(crossStep || crossLevel) send();
     changed();
   }
+  /* API 복귀(shared/api-health.js — 0~10초 흩은 뒤) — 못 올린 몫이 있으면 한 번 올린다. 또 실패하면 몫은 그대로 · 번호도 다시 안 띄우고 다음 올리는 때(칸 넘김 · 끄기)를 기다린다 */
+  function resendHeld(){
+    if(!started || busy || loadOf() !== 'ready' || unsent() < 1) return;
+    diag('API 복귀 — 못 올린 몫 ' + unsent() + '초 한 번 올림');
+    send();
+  }
   /* 받는 중이면 끝나기를 기다리고, 못 받은 상태면 한 번 더 받는다(번호 알림 없음) */
   async function settled(){
     if(ls.state() === 'loading') await ls.load();   // 받는 중이면 같은 약속을 기다린다
@@ -307,6 +313,7 @@ function createFocusProgress(deps){
     if(!quitBound){
       quitBound = true;
       addQuitListener(() => { if(started && loadOf() === 'ready' && unsent() >= 1) send(); });   // 기다리지 않는다 — 못 보낸 몫은 계정 칸에 남아 다음 켤 때 보낸다
+      health.onRecover(resendHeld);
     }
     diag('시작 — 못 올린 몫 ' + unsent() + '초');
     ls.load('start');
