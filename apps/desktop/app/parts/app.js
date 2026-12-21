@@ -3704,9 +3704,9 @@ const roomEntryMod = TwRoomEntry.createRoomEntry({
   roomSettings: TwRoomSettings,
   roomState: TwRoomState,
   roomRt: TwRoomRt.store,
-  roomReconnecting: (on)=>rtStatusUi.roomReconnecting(on),   // 🛰 방 안 «다시 연결 중» 띠(rt-status-ui — 방 밖 띠와 같은 #rtBand)
   runCost: runCost,   // 🩺 좌석 맞춤 시간(1분 [비용] 줄)
 });
+roomEntryMod.onRoomReconnecting((on)=>rtStatusUi.roomReconnecting(on));   // 🛰 방 안 «다시 연결 중» 띠(rt-status-ui — 방 밖 띠와 같은 #rtBand)
 roomEntryMod.onRoomChanged(()=>listenUi.sync());   // 🎧 같이 듣기가 방 입장 모듈을 몰라도 되게(위층이 건다)
 roomEntryMod.onRoomChanged(()=>{ chatFocusMod.migrateOptIn(); });   // 📊 옛 켬 표시(tw.roomFocus.*)를 그 방에 들어왔을 때 서버로 한 번
 // 🕘 최근 들어간 방 — 연결되면 기록하고, 로비 코드 칸을 누르면 펼친다(room/recent-rooms*.js)

@@ -2,7 +2,7 @@
    방 통신은 room-rt.js 방 포트 하나(realtime 연결 위 · 서버 통신 규약 pv 4). 정원 · 채널 · 방 상한 · 시크릿룸 입장 · 승계 · 해산 · 버전은 서버가 판정한다 —
    여기서는 입장 결과({ ok, code })를 문구로 바꾸고, 빈 방 접두어 맞추기 · 시크릿룸 «내 방을 비어 있을 때 열기»(같이 듣기)만 가른다.
    ★ 밖에서 부르는 이름: CHANNEL_NAMES · ROOM_PREFIX · _mockRoomAllowed · _srFmtDate · doLeaveRoom · makeMockProvider · refreshInviteUI · startRoom · syncFriendSeats ·
-     doCreateRoomInChannel · _myRoomLicensed · onRoomChanged — app.js 는 roomEntryMod.이름 으로 부른다.
+     doCreateRoomInChannel · _myRoomLicensed · onRoomChanged · onRoomReconnecting — app.js 는 roomEntryMod.이름 으로 부른다.
    ⚠️ document · window · localStorage 등 브라우저 전역은 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwRoomEntry — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-room-entry.js */
@@ -62,12 +62,15 @@ function _roomChanged(){ paintRoomInfo(); _roomChangedFns.forEach(f => f()); }
 const _roomJoinedFns = [];
 function onRoomJoined(fn){ _roomJoinedFns.push(fn); }
 function _roomJoined(code){ const meta = window._roomMetaCache || null; _roomJoinedFns.forEach(f => f(code, meta)); }
+/* 🛰 방 안 «다시 연결 중» 켜고 끄기 — 위층(app.js)이 onRoomReconnecting 으로 rt-status-ui 띠(#rtBand)를 건다. 이 모듈은 띠를 모른다(순환 막기). */
+const _roomReconnectingFns = [];
+function onRoomReconnecting(fn){ _roomReconnectingFns.push(fn); }
+function roomReconnecting(on){ _roomReconnectingFns.forEach(f => f(on)); }
 const mySecretRoom = deps.mySecretRoom;   // 내 시크릿룸 판정(room-lobby-provider.js — 로비와 같은 한 곳)
 const roomSettings = deps.roomSettings;   // 방 설정 규칙(room-settings.js — 최대 인원 · 방장 닉네임)
 const listen = deps.listen;   // 🎧 같이 듣기 스위치 한 벌(listen-model.js — ENABLED · isBlockedRoom · BLOCKED_TEXT). 여기서 다시 판단하지 않는다
 const roomState = deps.roomState;   // 🧭 방 공용 판정(room-state.js) — 시크릿룸 코드인가
 const roomRt = deps.roomRt;   // 🛰 방 포트(room-rt.js TwRoomRt.store) — 입장 · 랜덤 · 들여다보기 · 연결의 나(myCode)
-const roomReconnecting = deps.roomReconnecting;   // 🛰 방 안 «다시 연결 중» 띠 켜고 끄기(realtime/rt-status-ui.js roomReconnecting — 방 밖 띠와 같은 #rtBand)
 const seatSyncDiff = TwSeatSyncDiff;   // 🪑 줄 배치를 다시 할지 정하는 규칙(seat-sync-diff.js — 순수 모듈)
 let _lastSyncSnap = null;   // 지난번 맞춘 뒤의 모양 — 줄 배치가 필요 없는 변화(상태 · 경험치 …)는 값만 적고 넘어간다
 /* 서버 meta { channel, host(userCode), open, chatOff, secret, tabs, title?, max?, hostName?, music?, since } → 방 공용 상태 · 방장이 나로 바뀌면 알림 */
@@ -1033,6 +1036,7 @@ return {
   syncFriendSeats: syncFriendSeatsTimed,
   onRoomChanged,   // 🔔 «방이 바뀜» 알림 걸기 — 🎧 같이 듣기
   onRoomJoined,    // 🔔 «방에 연결됨» 알림 걸기 — 🕘 최근 방
+  onRoomReconnecting,   // 🛰 방 안 «다시 연결 중» 알림 걸기 — rt-status-ui 띠
   isRoomCode,      // 방 코드 모양 판정(공개 방 · 시크릿룸) — 🕘 최근 방
   secretCodeFrom,  // 친 글 → 시크릿룸 코드 — 🕘 최근 방의 코드 입력 창
   joinRoom,        // 사람이 누른 입장(겹치면 안내하고 넘김 · _joiningRoom 한 깃발) — 로비 카드 · 🕘 최근 방
