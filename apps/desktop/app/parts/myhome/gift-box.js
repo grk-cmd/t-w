@@ -188,6 +188,7 @@ function createGiftBox(deps){
       if(f.code === 'GIFT_STARRED' || f.code === 'GIFT_STAR_FULL') pull(false);   // 화면이 서버와 어긋났다 — 한 번 맞춘다
       return f.code === 'GIFT_STARRED' ? 'starred' : (f.code === 'GIFT_STAR_FULL' ? 'full' : 'guide');
     }
+    if(st.load === LOAD.READY) missed = true;   // 결과를 모른다(시간 초과 · 5xx) — 서버엔 반영됐을 수 있고 자기 쓰기엔 신호가 없다. 다음 enterHome 이 맞춘다
     report(e, site);
     return 'failed';
   }

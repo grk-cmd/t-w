@@ -331,6 +331,14 @@ async function judge(S){
     chk(count(ms.log, /^GET box$/) === nms + 1 && ons(ms) === 'a,b,d', '    그 뒤 다시 들어오면 한 번 받아 새 선물이 뜬다');
     await ms.box.enterHome();
     chk(count(ms.log, /^GET box$/) === nms + 1, '    받기가 성공하면 다음 들어오기는 다시 요청 0');
+    const wt = mk(S); scr(wt);
+    await wt.box.enterHome(); wt.srv.hideErr = apiErr(0, 'TIMEOUT');
+    const wr = await wt.box.hide('a');
+    wt.box.leaveHome(); wt.srv.hideErr = null; const nwt = count(wt.log, /^GET box$/);
+    await wt.box.enterHome();
+    chk(wr === 'failed' && count(wt.log, /^GET box$/) === nwt + 1, '  ready 에서 쓰기가 결과를 모르게 실패하면(시간 초과) 다음 들어오기가 한 번 받아 서버와 맞춘다');
+    wt.box.leaveHome(); await wt.box.enterHome();
+    chk(count(wt.log, /^GET box$/) === nwt + 1, '    그 뒤 들어오기는 다시 요청 0');
     /* 👁 미리보기 — 방문자에게 보이는 내 선물(받은 줄 · 요청 0) */
     const vm = mk(S); scr(vm);
     chk(vm.box.visibleMine() === null, '미리보기 — 받기 전엔 모른다(null · 빈 목록이 아니다)');
@@ -557,6 +565,12 @@ function wiring(S, loud){
       e.srv.boxErr = null; const n = count(e.log, /^GET box$/);
       await e.box.enterHome();
       chk(count(e.log, /^GET box$/) === n + 1, '신호 받기 실패 뒤 들어오면 한 번 받는다');
+    });
+    await mut('쓰기가 결과를 모르게 실패해도 다음 들어오기가 건너뛰면', "    if(st.load === LOAD.READY) missed = true;   // 결과를 모른다", '    // 결과를 모른다', async (S) => {
+      const e = mk(S); screenOf(e); await e.box.enterHome(); e.srv.hideErr = apiErr(0, 'TIMEOUT');
+      await e.box.hide('a'); e.box.leaveHome(); e.srv.hideErr = null; const n = count(e.log, /^GET box$/);
+      await e.box.enterHome();
+      chk(count(e.log, /^GET box$/) === n + 1, '쓰기 시간 초과 뒤 들어오면 한 번 받는다');
     });
     await mut('받기가 성공해도 «다시 받아야 함» 을 안 지우면', 'st.load = LOAD.READY; missed = false;', 'st.load = LOAD.READY;', async (S) => {
       const e = mk(S); screenOf(e); await e.box.enterHome(); e.box.leaveHome();
