@@ -1534,7 +1534,7 @@ const myhomeStoreMod = TwMyHomeStore.createMyHomeStore({
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   toast: (...a)=>toast(...a),
   previewOn: ()=>!!window._mhPreviewMode,   // 👁 방문자 시점 미리보기 중엔 고치지 않는다
-  rules: TwMyHomeStickerRules,
+  rules: TwMyHomeStickerRules, health: TwApi.health,   // 🔁 health — API 복귀 때 못 보낸 고침을 한 번
 });
 window.addEventListener('beforeunload', ()=>{ myhomeStoreMod.flush(); });   // 앱을 끌 때 못 올린 고침 한 번(결과를 기다리지 않음)
 const socialNamesApi = TwSocialApi.createSocialApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) });   // 🌐 친구 홈 구경 때 이름을 모르는 사람의 이름 한 줄(명함) — 읽기만
@@ -1680,6 +1680,7 @@ const mhVisitMod = TwMyHomeVisit.createMyHomeVisit({
   fetchCards: (...a)=>socialNamesApi.fetchCards(...a),
   refreshFriendProfile: (...a)=>friendsSubMod.refreshProfile(...a),   // 👥 친구면 이름 · 레벨을 새로(목록이 닫혀 있어도)
   friendReqBtn: friendReqBtnMod,   // 🙋 이름 옆 [친구 신청] — 관람 화면을 칠할 때 다시 본다
+  paintEditLock: (...a)=>mhPageMod.paintEditLock(...a),   // ✏️ 고치기 단추 잠금(구경 · 미리보기 · 내 홈 못 받음 — myhome-page.js)
 });
 
 /* ═══ 🔬 __mhClickDiag() — "보이는데 안 눌린다"를 한 줄로 가르는 진단 ═══════════
@@ -1723,7 +1724,6 @@ const asyncPromptMod = TwAsyncPrompt.createAsyncPrompt({
 /* 본문은 myhome-sticker-layout.js 로 옮겼다(앱 FSD 44번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const mhStLayoutMod = TwMyHomeStickerLayout.createMyHomeStickerLayout({
-  _mhViewingUserId: ()=>mhStateMod._mhViewingUserId(),
   _myHomeData: ()=>mhStateMod._myHomeData(),
   applyDesktopRunClass: (...a)=>applyDesktopRunClass(...a),
   renderMyHomeStickers: (...a)=>stickerRenderMod.renderMyHomeStickers(...a),
@@ -3078,8 +3078,8 @@ const appVersionSyncMod = TwAppVersionSync.createAppVersionSync({
   block: (my, highest)=>updateFlowMod.forceAccount(highest),
   warn: (...a)=>console.warn(...a),
 });
-/* 🛰 realtime 끊김 화면(realtime/rt-status-ui.js) — 다시 연결 중 띠 · 로그인 풀림 · 계정 로그아웃 · 업데이트 강제 · 점검 · 모르는 닫힘 */
-TwRtStatusUi.createRtStatusUi({
+/* 🛰 realtime 끊김 화면(realtime/rt-status-ui.js) — 다시 연결 중 띠(방 안은 room-entry 가 roomReconnecting 으로 알림) · 로그인 풀림 · 계정 로그아웃 · 업데이트 강제 · 점검 · 모르는 닫힘 */
+const rtStatusUi = TwRtStatusUi.createRtStatusUi({
   rt: TwRtHub.store, inRoom: ()=>Presence.active(), band: TwRtStatusUi.createRtBandDom(document), noticeMs: TwRtHub.RECONNECT_NOTICE_MS,
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   toLogin: ()=>accountMod._loginDoLogout({ force:true }).then(()=>acctStateMod._acctRelaunchAfterDetach(null)),   // 다시 켜면 게이트가 로그인 화면
@@ -3706,6 +3706,7 @@ const roomEntryMod = TwRoomEntry.createRoomEntry({
   roomRt: TwRoomRt.store,
   runCost: runCost,   // 🩺 좌석 맞춤 시간(1분 [비용] 줄)
 });
+roomEntryMod.onRoomReconnecting((on)=>rtStatusUi.roomReconnecting(on));   // 🛰 방 안 «다시 연결 중» 띠(rt-status-ui — 방 밖 띠와 같은 #rtBand)
 roomEntryMod.onRoomChanged(()=>listenUi.sync());   // 🎧 같이 듣기가 방 입장 모듈을 몰라도 되게(위층이 건다)
 roomEntryMod.onRoomChanged(()=>{ chatFocusMod.migrateOptIn(); });   // 📊 옛 켬 표시(tw.roomFocus.*)를 그 방에 들어왔을 때 서버로 한 번
 // 🕘 최근 들어간 방 — 연결되면 기록하고, 로비 코드 칸을 누르면 펼친다(room/recent-rooms*.js)
@@ -4138,7 +4139,7 @@ const closetMod = TwCloset.createCloset({
   renderLauncher: (...a)=>renderLauncher(...a),
   creatorOpen: ()=>creatorOpen,
   curSlot: ()=>curSlot,
-  storage: localStorage,
+  storage: localStorage, health: TwApi.health,   // 🔁 health — API 복귀 때 못 올린 고침을 한 번
 });
 closetMod.onChange(()=>{ myInfoMod._miBoxChanged(); launcherCtlMod.renderEmptyState(); closetSnapMod.sync(); });   // 옷장이 바뀌면 [내 정보] 보관함 줄 · 표시 전용 스냅샷(내리기 · 적기) — 내 정보가 옷장보다 먼저 만들어져 여기서 건다
 /* 앱을 끄기 전 — main 이 끄기를 붙잡고 물으면 못 올린 캐릭터 고침을 올리고 기다린 뒤 답한다(상한 8초 · 없으면 바로 · shared/leave-flush.js) */

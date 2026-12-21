@@ -147,7 +147,7 @@ async function judge(S){
     const run = async (friends, refresh, opts) => {
       const L = { renders: 0, titles: [], nameReads: 0 };
       const emptyP = { avatar: null, bio: '', postTitle: '', post: '', bgm: null, bg: null, stickers: {}, theme: null, themePresets: null, themePresetCur: null };
-      const store = load(S.MST, 'TwMyHomeStore').createMyHomeStore({   // 진짜 상태 주인 — 가짜 서버 경로 위에서(집 받기만 쓴다)
+      const store = load(S.MST, 'TwMyHomeStore').createMyHomeStore({ health: { onRecover: () => () => {} },   // 진짜 상태 주인 — 가짜 서버 경로 위에서(집 받기만 쓴다)
         api: { fetchMine: async () => ({ page: emptyP, pageVersion: 1, desktop: { bg: null, hideFolders: false, folderPos: {} }, desktopVersion: 1 }),
           fetchOf: async () => ({ page: emptyP, desktop: { bg: null, hideFolders: false, folderPos: {} } }), patchPage(){}, putDesign(){}, uploadImage(){}, reset(){} },
         lib: load(S.MA, 'TwMyHomeApi'), errs: load(S.AE, 'TwApiErrors'), apiErrors: { notify(){} }, notifyError: () => true, toast(){}, previewOn: () => false, rules: load(S.RU, 'TwMyHomeStickerRules') });
@@ -164,6 +164,7 @@ async function judge(S){
         myhomeStore: store, fetchCards: async (codes) => { L.nameReads++; return { [codes[0]]: { name: '서버이름' } }; },
         refreshFriendProfile: refresh,
         friendReqBtn: { refresh(){} },   // 🙋 이름 옆 [친구 신청] — 이 검사는 이름 · 다시 그리기만 본다(단추는 sim-friend-req-btn)
+        paintEditLock(){},   // ✏️ 고치기 단추 잠금(myhome-page.js) — 이 검사 밖(sim-myhome-load-fail)
       });
       await mod.openFriendHomeView((opts && opts.fid) || 'f1', opts && opts.hint);
       await flush(); await flush();

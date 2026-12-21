@@ -1,6 +1,6 @@
 /* ═══ 🛰 sim-room-entry.js — 🚪 방 입장 · 나가기 · 승계 · 해산 · 방 만들기 · 랜덤 참여 모듈(room/room-entry.js — 앱 FSD 33번 · 0.13 방 포트 하나) ═══════════════
    모듈 모양 · 입장 흐름(가짜 방 포트 · 가짜 Presence 위에서 실제로 굴린다)을 본다.
-   ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(CHANNEL_NAMES · ROOM_PREFIX · _mockRoomAllowed · _srFmtDate · doLeaveRoom · makeMockProvider · refreshInviteUI · startRoom · syncFriendSeats · onRoomChanged · onRoomJoined · isRoomCode · joinRoom · doCreateRoomInChannel · _myRoomLicensed)
+   ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(CHANNEL_NAMES · ROOM_PREFIX · _mockRoomAllowed · _srFmtDate · doLeaveRoom · makeMockProvider · refreshInviteUI · startRoom · syncFriendSeats · onRoomChanged · onRoomJoined · onRoomReconnecting · isRoomCode · joinRoom · doCreateRoomInChannel · _myRoomLicensed)
    ・(옛 2절 app.js 연결 · html 순서 글자 검사는 걷었다 · #1221 3단계 · smoke.js · sim-global-names · sim-dep-cycles 가 본다)
    ・3절: mutation test · 모듈을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
    [실행] app.js · desk-companion-prototype.html · room-entry.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
@@ -27,7 +27,7 @@ const FN_DEPS = ["_chatNotifyIncoming","_clearHiddenSeats","_demojiNotifyIncomin
 const VAL_DEPS = ["listen","roomEntryAccountStore","FLOATER_BURST","Presence","chatUiMod","rideBenchMod","roomRt","roomSettings","roomState","scene","seats","settingsMod","slots","tricksMod","twNav","runCost"];
 const GET_DEPS = ["EXP_CELLS","awayPicMod","curSlot","focusLevelMod","isAdmin","isPremium","officeMode","myCode"];
 const SET_DEPS = [];
-const EXPORTS = ["doCreateRoomInChannel","_myRoomLicensed","CHANNEL_NAMES","ROOM_PREFIX","_mockRoomAllowed","_srFmtDate","doLeaveRoom","makeMockProvider","refreshInviteUI","startRoom","syncFriendSeats","onRoomChanged","onRoomJoined","isRoomCode","secretCodeFrom","joinRoom"];
+const EXPORTS = ["doCreateRoomInChannel","_myRoomLicensed","CHANNEL_NAMES","ROOM_PREFIX","_mockRoomAllowed","_srFmtDate","doLeaveRoom","makeMockProvider","refreshInviteUI","startRoom","syncFriendSeats","onRoomChanged","onRoomJoined","onRoomReconnecting","isRoomCode","secretCodeFrom","joinRoom"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -202,7 +202,7 @@ const lmOf = (src) => { const w = {}; new Function('window', src)(w); return w.T
 const LM_OFF = lmOf(LM_SRC), LM_ON = lmOf(LM_SRC.replace('const ENABLED = false;', 'const ENABLED = true;'));
 async function flow(src, o){
   const any = anything();
-  const log = { starts: [], toasts: [], stops: 0, peeks: [], errs: [] };
+  const log = { starts: [], toasts: [], stops: 0, peeks: [], errs: [], band: [], hooks: null };
   const deps = {};
   FN_DEPS.forEach(n => { deps[n] = () => any; });
   VAL_DEPS.forEach(n => { deps[n] = any; });
@@ -215,7 +215,7 @@ async function flow(src, o){
     active: () => active, roomCode: () => null,
     serverProvider: () => (o.srvNow === undefined ? any : { serverNow: () => o.srvNow }),
   }, { get: (t, k) => (k in t ? t[k] : any) });
-  deps.roomRt = { makeProvider: (h, po) => ({ create: (po && po.create) || null }), peek: async (c) => { log.peeks.push(c); return o.peek === undefined ? { exists: false, count: 0 } : o.peek; },
+  deps.roomRt = { makeProvider: (h, po) => { log.hooks = h; return { create: (po && po.create) || null }; }, peek: async (c) => { log.peeks.push(c); return o.peek === undefined ? { exists: false, count: 0 } : o.peek; },
     random: async () => (o.random === undefined ? [] : o.random), isReady: () => true, myCode: () => 'u1' };
   deps.mySecretRoom = async () => { if(o.mySecretFail) throw new Error('secret-room read failed'); return o.mySecret || null; };
   deps.toast = (m) => { log.toasts.push(m); };
@@ -231,6 +231,7 @@ async function flow(src, o){
   const api = new Function('window', 'document', 'localStorage', 'navigator', 'firebaseAPI', 'companion', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'THREE', 'addEventListener', 'removeEventListener', 'module',
     NET_PRE + src + '\nreturn window.TwRoomEntry;')(win, any, ls, any, any, undefined, () => 0, () => 0, () => {}, () => {}, () => 0, any, () => {}, () => {}, undefined);
   const m = api.createRoomEntry(deps);
+  if(m.onRoomReconnecting) m.onRoomReconnecting((on) => { log.band.push(on); });
   await o.run(m);
   for(let k = 0; k < 10; k++) await Promise.resolve();
   return { log, win };
@@ -285,6 +286,17 @@ const flowRows = async (src) => {
       t(f.log.starts.length === 0 && f.log.errs.join() === 'E-ROOM-08' && warned >= 1, '★ 내 시크릿룸 읽기가 실패하면 입장을 멈춘다(start 0) · E-ROOM-08 · console.warn — 손님으로 들어가지 않는다'); }
     f = await flow(src, { mySecret: null, run: (m) => m.startRoom('SCRT-AB12') });
     t(f.log.starts.length === 1 && f.log.errs.length === 0, '  진짜 «내 방 없음»(null)은 그대로 손님으로 들어간다(입장 판정은 서버)');
+    /* 🛰 방 안 «다시 연결 중» — 켜진 동안 띠(rt-status-ui roomReconnecting)를 계속 둔다 · 다시 붙으면 걷고 토스트 · 방을 놓으면 걷기만(오너 결정 12-22) */
+    f = await flow(src, { run: async (m) => { await m.startRoom('WORK-AB12'); } });
+    const h = f.log.hooks || {}, n0 = f.log.toasts.length;
+    if(h.onReconnecting) h.onReconnecting(true);
+    t(f.log.band.join() === 'true' && f.log.toasts.length === n0, '★ 방 안 다시 연결 중(onReconnecting true) → 띠 켬(roomReconnecting true) · 몇 초 뒤 사라지는 토스트가 아니다');
+    if(h.onReconnecting) h.onReconnecting(false);
+    t(f.log.band.join() === 'true,false' && f.log.toasts[f.log.toasts.length - 1] === '서버에 다시 연결됐어요', '  다시 붙음(false) → 띠 걷고 토스트 «서버에 다시 연결됐어요»');
+    if(h.onReconnecting) h.onReconnecting(true);
+    const n1 = f.log.toasts.length;
+    if(h.onLeft) h.onLeft('WORK-AB12');
+    t(f.log.band.join() === 'true,false,true,false' && f.log.toasts.length === n1, '★ 방을 놓음(나가기 · 방 잃음 · 로그아웃 — onLeft) → 띠를 걷는다 · «다시 연결됐어요» 는 안 띄운다');
   }catch(e){ t(false, '흐름이 던짐 — ' + String(e && e.message || e).slice(0, 120)); }
   return r;
 };
@@ -325,6 +337,10 @@ globalThis.__rsCheck = (async () => {
   chk(broke2.some(([ok]) => !ok), 'mutation test: 시크릿룸 «주인이 연다» 를 빼면 입장 흐름이 빨강');
   const broke3 = await flowRows(MOD.replace("  const s = await mySecretRoom();\n  return (s && s.code === code) ? s : null;", "  let s = null;\n  try{ s = await mySecretRoom(); }catch(_){ s = null; }\n  return (s && s.code === code) ? s : null;"));
   chk(broke3.some(([ok]) => !ok), 'mutation test: 읽기 실패를 «내 방 아님» 으로 삼키면 입장 흐름이 빨강');
+  const brokeB = await flowRows(MOD.replace("onReconnecting: (on)=>{ roomReconnecting(on); if(!on) toast('서버에 다시 연결됐어요'); },", "onReconnecting: (on)=>{ toast(on ? '📡 서버 연결이 끊겨 다시 연결하는 중이에요…' : '서버에 다시 연결됐어요'); },"));
+  chk(MOD.includes("roomReconnecting(on); if(!on)") && brokeB.some(([ok]) => !ok), 'mutation test: 옛 코드(방 안 다시 연결 중을 토스트로만)로 되돌리면 입장 흐름이 빨강');
+  const brokeB2 = await flowRows(MOD.replace("    onLeft: ()=>{ roomReconnecting(false); },\n", ""));
+  chk(MOD.includes("    onLeft: ()=>{ roomReconnecting(false); },\n") && brokeB2.some(([ok]) => !ok), 'mutation test: 방을 놓을 때 띠를 안 걷으면 입장 흐름이 빨강');
 })();
 const breaks = [
   ['전역 이름 안 걺', m => m.replace('window.TwRoomEntry = api;', ''), null, null],

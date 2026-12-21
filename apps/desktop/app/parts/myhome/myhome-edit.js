@@ -83,7 +83,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
   const avatarBig=document.getElementById('mhAvatarBig');
   const avatarInput=document.getElementById('mhAvatarInput');
   if(avatarBig && avatarInput){
-    avatarBig.addEventListener('click', ()=>avatarInput.click());
+    avatarBig.addEventListener('click', ()=>{ if(!myhomeStore.canEdit()){ myhomeStore.setFields({}); return; } avatarInput.click(); });   // 받기 전 · 못 받음 · 구경엔 파일 선택을 열지 않는다(안내는 상태 주인)
     avatarInput.addEventListener('change', ()=>{
       const file=avatarInput.files[0]; if(!file) return;
       const img=new Image();
@@ -301,7 +301,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
   const stickerAddBtn=document.getElementById('mhStickerAddBtn');
   const stickerFile=document.getElementById('mhStickerFileInput');
   if(stickerAddBtn && stickerFile){
-    stickerAddBtn.addEventListener('click', ()=>{ myHomeSticker.open(); });
+    stickerAddBtn.addEventListener('click', ()=>{ if(!myhomeStore.canEdit()){ myhomeStore.setFields({}); return; } myHomeSticker.open(); });   // 못 받은 홈엔 관리 창을 열지 않는다
     const pickNewSticker = ()=>{
       if(!myhomeStore.canEdit()){ myhomeStore.setFields({}); return; }   // 빈 쓰기로 상태 주인의 안내(받는 중이에요 · 잠김)만 띄운다
       if(Object.keys(_myHomeData().stickers||{}).length>=STICKER_MAX){
@@ -357,7 +357,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     }, true);
     zone.addEventListener('mousedown', e=>{
       downToAdd = !e.button && passToAdd(e);
-      if(_mhViewingUserId() || window._mhPreviewMode) return;   // ★ 관람/미리보기 중에는 스티커를 만질 수 없음
+      if(!myhomeStore.canEdit()) return;   // ★ 관람 · 미리보기 · 받기 전 · 못 받음엔 스티커를 만질 수 없음(판단은 상태 주인)
       if(downToAdd) return;                                      // 버튼으로 넘길 클릭 — 끌지 않는다
       const el=e.target.closest('.mh-sticker'); if(!el) return;
       if(mhStickerRules.isLocked((_myHomeData().stickers||{})[el.dataset.sid])) return;   // 🔒 잠긴 스티커는 끌리지 않는다
@@ -449,11 +449,10 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
   }
   /* ★ "게시글 제목" 인라인 편집 — 더블클릭과 ✏️ 수정 버튼이 **같은 함수 한 벌**을 부른다.
        진입부를 두 벌로 쓰면 반드시 갈라진다(한쪽만 관람 모드 가드가 빠지는 식으로).
-     ⚠️ 관람 모드(_mhViewingUserId)뿐 아니라 방문자 시점 미리보기(_mhPreviewMode)에서도 막는다 —
-        _mhApplyVisitUI 가 편집 UI 를 잠그는 기준(visiting)과 같아야 한다. */
+     ⚠️ 관람 · 방문자 시점 미리보기 · 내 홈을 못 받음(받기 전 · 실패)에서 막는다 — 상태 주인의 canEdit 한 판단(myhome-page.js paintEditLock 이 단추를 숨기는 기준과 같다). */
   function _mhBeginPostTitleEdit(){
     const titleSpan=document.getElementById('mhPostTitle'); if(!titleSpan) return;
-    if(_mhViewingUserId() || window._mhPreviewMode) return;   // 관람·미리보기에선 편집 불가
+    if(!myhomeStore.canEdit()){ myhomeStore.setFields({}); return; }   // 관람 · 미리보기 · 받기 전 · 못 받음엔 편집 불가(안내는 상태 주인)
     if(document.getElementById('mhPostTitleInput')) return;  // 이미 편집 중
     const editBtn=document.getElementById('mhPostTitleEditBtn');
     const cur=_myHomeData().postTitle||'';
@@ -586,6 +585,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
   if(bgmPlay) bgmPlay.addEventListener('click', ()=>{ _bgmPlaying ? _bgmPause() : _bgmStart(); });
   const bgmSet=document.getElementById('mhBgmSet');
   if(bgmSet) bgmSet.addEventListener('click', async ()=>{
+    if(!myhomeStore.canEdit()){ myhomeStore.setFields({}); return; }   // 못 받은 홈의 빈 BGM 을 «지금 값» 으로 보여 주지 않는다
     const cur=(_myHomeData().bgm&&_myHomeData().bgm.url)||'';
     const url=await asyncPrompt({title:'배경음악', message:'배경음악으로 쓸 유튜브 링크를 입력하세요\n(비우고 확인 = 삭제)', defaultValue:cur, placeholder:'https://youtu.be/…'});
     if(url===null) return;
@@ -687,6 +687,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     // 👑 진입 분기: 라이선스 보유자(또는 관리자)는 프리미엄 디자인 스튜디오, 그 외에는 기존 드롭다운
     editBtn.addEventListener('click', e=>{
       e.stopPropagation();
+      if(!myhomeStore.canEdit()){ myhomeStore.setFields({}); return; }   // 못 받은 홈의 빈 디자인으로 스튜디오 · 메뉴를 열지 않는다
       if(isPremium() || isAdmin()){ bgMenu.classList.remove('on'); _mhOpenDesignStudio(); return; }
       premiumBlocked(() => bgMenu.classList.toggle('on'));   // 무료 메뉴 — 라이선스를 모르면 짐작해 열지 않고 «확인 중»
     });
