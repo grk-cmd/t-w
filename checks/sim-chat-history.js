@@ -289,6 +289,49 @@ async function memScenario(Mod){
   rgf.onFail(); await tick();
   out.reconnectFailNotifies = rf.length >= 1 && rgf.off;
   dropAll(H);
+  const newest = () => subs[subs.length - 1];
+  const stored = (room, id) => store.msgs.has(room + '\u0001general\u0001' + id);
+  const ticks = async () => { await tick(); await tick(); };
+  // 닫힌 시크릿룸 탭 → 다시 붙음 → 새 줄 → 방을 나감 → 다시 열기 — 저장에 구멍이 없어 끊기기 전 마지막 시각 뒤부터 받는다
+  H.open('SCRT-GP06', 'general', () => {})(); await ticks();
+  const ga = newest(); ga.onMsg(m('a6', 100000)); ga.onReady(); await ticks();
+  H.reconnected('SCRT-GP06');
+  ga.onMsg(m('c6', 400000)); await ticks();
+  out.gapNotStored = stored('SCRT-GP06', 'a6') && !stored('SCRT-GP06', 'c6');
+  H.dropMemory();
+  H.open('SCRT-GP06', 'general', () => {}); await ticks();
+  out.gapRefetchAfterLeave = newest().room === 'SCRT-GP06' && newest().since === 100000 - Mod.CHAT_CURSOR_MARGIN_MS;
+  dropAll(H);
+  // 열린 시크릿룸 탭 → 다시 붙음 → 새 줄 → 다시 받기 실패 — 새 줄은 저장하지 않았고 다시 열면 구멍부터
+  H.open('SCRT-GP09', 'general', () => {}); await ticks();
+  const ha = newest(); ha.onMsg(m('a9', 100000)); ha.onReady(); await ticks();
+  H.reconnected('SCRT-GP09');
+  const hb = newest(); hb.onMsg(m('c9', 400000)); await ticks();
+  out.heldWhileGap = stored('SCRT-GP09', 'a9') && !stored('SCRT-GP09', 'c9');
+  hb.onFail(); await ticks();
+  H.open('SCRT-GP09', 'general', () => {}); await ticks();
+  out.failKeepsGap = newest().since === 100000 - Mod.CHAT_CURSOR_MARGIN_MS;
+  newest().onMsg(m('b9', 200000)); newest().onMsg(m('c9', 400000)); newest().onReady(); await ticks();
+  out.gapFilledStored = stored('SCRT-GP09', 'b9') && stored('SCRT-GP09', 'c9');
+  dropAll(H);
+  // 열린 탭 → 다시 붙음(GET 붙잡음) → 새 줄 → 또 다시 붙음 — 두 번째 받기도 끊기기 전 마지막 시각 뒤부터(b 를 건너뛰지 않음)
+  let olist = [];
+  H.open('PLAY-GP07', 'general', l => { olist = l.map(x => x.id); }); await ticks();
+  const oa = newest(); oa.onMsg(m('a7', 100000)); oa.onReady(); await ticks();
+  H.reconnected('PLAY-GP07');
+  const ob = newest(); ob.onMsg(m('c7', 400000)); await ticks();
+  H.reconnected('PLAY-GP07');
+  const oc = newest();
+  out.overlapKeepsGap = ob.off && oc !== ob && oc.since === 100000 - Mod.CHAT_CURSOR_MARGIN_MS;
+  oc.onMsg(m('b7', 200000)); oc.onReady(); await ticks();
+  out.overlapFills = olist.join() === 'a7,b7,c7';
+  dropAll(H);
+  // 첫 받기 중에 창을 닫고 다시 붙음 — 건너뛰지 않고 다시 받는다
+  H.open('PLAY-GP08', 'general', () => {})(); await ticks();
+  const fa = newest();
+  H.reconnected('PLAY-GP08');
+  out.reconnectDuringFirstFetch = fa.off && newest() !== fa && newest().room === 'PLAY-GP08' && newest().since === null;
+  dropAll(H);
   chan = 'workingroom';
   return out;
 }
@@ -307,6 +350,14 @@ const MEM_LABEL = {
   reconnectOtherRoomIgnored: '다른 방의 다시 붙음은 건드리지 않는다', reconnectOpenTab: '★ 다시 붙으면 보고 있는 탭은 마지막 시각 뒤만 다시 받는다(처음부터 아님)',
   reconnectMerges: '다시 받은 줄은 겹치지 않고 붙는다', reconnectClosedTabWaits: '★ 닫힌 탭은 다시 붙어도 지금 받지 않는다(낡음 표시만)',
   staleRefetchOnOpen: '★ 낡은 탭은 다음에 열 때 마지막 시각 뒤만 받는다', staleOnce: '낡음은 한 번 받으면 풀린다',
+  gapNotStored: '★ 시크릿룸 — 다시 붙은 뒤 gap 을 채우기 전 온 줄은 저장하지 않는다(저장에 구멍이 안 생김)',
+  gapRefetchAfterLeave: '★ 닫힌 시크릿룸 탭 → 다시 붙음 → 새 줄 → 방을 나감 → 다시 열기 — 끊기기 전 마지막 시각 뒤부터 받는다',
+  heldWhileGap: '열린 시크릿룸 탭도 gap 을 채우기 전 새 줄은 저장하지 않는다',
+  failKeepsGap: '★ 다시 받기가 실패해 탭을 버려도 다시 열면 구멍부터 받는다',
+  gapFilledStored: 'gap 을 채우면 그동안 둔 줄까지 저장한다',
+  overlapKeepsGap: '★ 다시 받는 중(GET 붙잡음) 새 줄 → 또 다시 붙음 — 끊기기 전 마지막 시각 뒤부터 다시 받는다',
+  overlapFills: '그 받기가 끝나면 끊긴 동안 줄(b)까지 다 있다',
+  reconnectDuringFirstFetch: '★ 첫 받기 중에 다시 붙으면 건너뛰지 않고 다시 받는다',
   staleKeepsGap: '★ 닫힌 탭 → 다시 붙음 → 60초 넘게 뒤 새 줄 → 다시 열기 — 다시 붙을 때의 시각 뒤부터 받는다(끊긴 동안 줄이 빠지지 않음)',
   reconnectFailNotifies: '다시 받기가 실패하면 «못 불러옴» 을 알리고 탭을 버린다',
 };
@@ -317,11 +368,14 @@ async function runMemory(){
   say('§2-3 mutation test — 아래를 되돌리면 §2-2 가 빨강이어야 한다');
   const mutants = [
     ['열 때마다 받으면(예전)', ['    return openMemory(room, tab, onList, onFail);\n  }', '    dropTab(tab); return openMemory(room, tab, onList, onFail);\n  }'], ['reopenNoRequest', 'persistedReopenNoRequest']],
-    ['다시 붙어도 안 받으면', ['if(box.views.size) follow(room, tab, box, sinceOf(box.list));', ''], ['reconnectOpenTab']],
-    ['다시 붙으면 처음부터 받으면', ['if(box.views.size) follow(room, tab, box, sinceOf(box.list));', 'if(box.views.size) follow(room, tab, box, null);'], ['reconnectOpenTab']],
-    ['닫힌 탭도 다시 붙을 때 바로 받으면', ['      else if(box.staleSince === undefined) box.staleSince = sinceOf(box.list);', '      else follow(room, tab, box, sinceOf(box.list));'], ['reconnectClosedTabWaits']],
-    ['낡은 탭을 열 때 안 받으면', ['if(box && box.staleSince !== undefined){ const since = box.staleSince; box.staleSince = undefined; follow(room, tab, box, since); }', ''], ['staleRefetchOnOpen']],
-    ['낡은 탭을 열 때의 목록으로 since 를 재면(끊긴 동안 줄이 빠짐)', ['follow(room, tab, box, since); }', 'follow(room, tab, box, sinceOf(box.list)); }'], ['staleKeepsGap']],
+    ['다시 붙어도 안 받으면', ['if(box.views.size || box.fetching) follow(room, tab, box);', 'if(box.views.size || box.fetching){}'], ['reconnectOpenTab']],
+    ['다시 붙으면 처음부터 받으면', ['const since = earlier(box.gap, sinceOf(box.list));', 'const since = null;'], ['reconnectOpenTab']],
+    ['닫힌 탭도 다시 붙을 때 바로 받으면', ['      else box.gap = earlier(box.gap, sinceOf(box.list));', '      else follow(room, tab, box);'], ['reconnectClosedTabWaits']],
+    ['낡은 탭을 열 때 안 받으면', ['if(box && box.gap !== undefined && !box.fetching && !box.loading) follow(room, tab, box);', ''], ['staleRefetchOnOpen']],
+    ['since 를 list 로만 재면(끊긴 동안 줄이 빠짐)', ['const since = earlier(box.gap, sinceOf(box.list));', 'const since = sinceOf(box.list);'], ['staleKeepsGap', 'overlapKeepsGap']],
+    ['gap 을 채우기 전 줄도 저장하면', ['          if(box.gap !== undefined) box.held.push(...kept);\n          else if(kept.length) store.put(room, tab, kept);', '          if(kept.length) store.put(room, tab, kept);'], ['gapNotStored', 'gapRefetchAfterLeave', 'heldWhileGap', 'failKeepsGap']],
+    ['채운 뒤 둔 줄을 저장하지 않으면', ['        if(box.persist && kept.length) store.put(room, tab, kept);', ''], ['gapFilledStored']],
+    ['받는 중인 닫힌 탭은 다시 붙음을 건너뛰면', ['if(box.views.size || box.fetching) follow(room, tab, box);', 'if(box.views.size) follow(room, tab, box);'], ['reconnectDuringFirstFetch']],
     ['닫을 때 구독도 끊으면', ['return () => { box.views.delete(view); };', 'return () => { box.views.delete(view); dropTab(tab); };'], ['subAliveAfterClose', 'reopenNoRequest']],
     ['방을 나갈 때 안 버리면', ['for(const t of Array.from(mem.keys())) dropTab(t);\n    memRoom = null; memTabs = {};', ''], ['leaveUnsubs', 'leaveRefetch']],
     ['실패를 받은 것으로 치면', ['if(box.list.length && !box.ready) views.forEach(v => v.onList(box.list));\n        dropTab(tab);', 'if(box.list.length && !box.ready) views.forEach(v => v.onList(box.list));'], ['failRefetchOnOpen']],

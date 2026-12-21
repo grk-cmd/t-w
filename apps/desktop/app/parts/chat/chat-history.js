@@ -148,18 +148,28 @@ export function createChatHistory(deps){
   const keep = (room) => !!store && keepsLocal(room, channelOf ? channelOf() : null);
   function bindChannel(fn){ channelOf = fn; }
 
-  /* ── 방에 있는 동안의 메모리 ── 탭 → { list, ready, unsub, views, pend, timer, persist, staleSince }
+  /* ── 방에 있는 동안의 메모리 ── 탭 → { list, ready, unsub, views, pend, timer, persist, gap, fetching, loading, held, sub }
      공용 투게더룸 · 시크릿룸 모두 방 · 탭마다 처음 한 번만 받고, 그 뒤 줄은 대화창을 닫아도 받아 둔다(다시 열면 요청 없이 바로 그림).
      시크릿룸(persist)은 처음에 이 PC 저장(IndexedDB)을 읽고 그 뒤만 서버에서 받으며, 받은 줄을 저장에도 쓴다 — 저장은 껐다 켤 때를 위한 것이다.
      첫 받기가 실패하면 탭을 버린다(받은 것이 아니다) — 다음에 열 때 다시 받는다. 저절로 다시 받지 않는다.
-     realtime 이 끊겼다 붙으면(reconnected) 보고 있는 탭은 그 자리에서, 닫힌 탭은 다시 붙을 때의 마지막 시각(staleSince)을 적어 두었다 다음에 열 때 그 뒤를 받는다.
-     ⚠️ 열 때의 list 로 since 를 다시 재면 안 된다 — 닫힌 탭 구독은 살아 있어 다시 붙은 뒤 온 줄이 list 에 들어오고, 그 시각 뒤만 받으면 끊긴 동안의 줄이 빠진다. */
+     gap — 아직 못 채운 가장 이른 since(없으면 undefined · null 은 «최근 줄부터»). 받기를 시작할 때 적고, 그 받기가 onReady 에 닿을 때만 지운다.
+     realtime 이 끊겼다 붙으면(reconnected) gap 을 가장 이른 값으로 두고, 보고 있는 탭 · 받는 중인 탭은 지금, 닫힌 탭은 다음에 열 때 gap 부터 받는다.
+     ⚠️ since 를 list 로만 재면 안 된다 — 다시 붙은 뒤 온 줄이 list 에 먼저 들어와 끊긴 동안의 줄을 건너뛴다(받기가 끊기고 다시 시작할 때도 같다).
+     ⚠️ 시크릿룸은 gap 이 있는 동안 받은 줄을 메모리(held)에만 두고 gap 이 채워질 때 한꺼번에 저장한다 — 저장에 구멍이 생기지 않게
+        (저장 뒤 줄만 먼저 쓰면 다음 켤 때 sinceOf(저장) 이 구멍을 건너뛴다). 채우기 전에 방을 나가거나 앱을 끄면 저장은 구멍 앞에서 끝나 다음에 그 뒤부터 받는다. */
   let memRoom = null, memTabs = {};
   const mem = new Map();
+  /* 둘 중 더 이른 since — undefined 는 «없음», null 은 «최근 줄부터»(가장 이름) */
+  function earlier(a, b){
+    if(a === undefined) return b;
+    if(b === undefined) return a;
+    if(a === null || b === null) return null;
+    return Math.min(a, b);
+  }
   function dropTab(tab){
     const e = mem.get(tab);
     if(!e) return;
-    mem.delete(tab); e.views.clear();
+    mem.delete(tab); e.views.clear(); e.held = [];
     if(e.unsub){ try{ e.unsub(); }catch(_){} }
   }
   function dropMemory(){
@@ -172,7 +182,7 @@ export function createChatHistory(deps){
   function openMemory(room, tab, onList, onFail){
     memRoomIs(room);
     let box = mem.get(tab);
-    if(box && box.staleSince !== undefined){ const since = box.staleSince; box.staleSince = undefined; follow(room, tab, box, since); }
+    if(box && box.gap !== undefined && !box.fetching && !box.loading) follow(room, tab, box);   // 닫힌 동안 다시 붙었다 — 못 채운 gap 부터
     if(!mem.get(tab)) box = startBox(room, tab);   // 없었거나 · 다시 받기가 열자마자 실패해 버려졌다
     const view = { onList, onFail };
     box.views.add(view);
@@ -181,7 +191,8 @@ export function createChatHistory(deps){
   }
   function startBox(room, tab){
     const persist = keep(room);
-    const box = { list: [], ready: false, unsub: null, views: new Set(), pend: [], timer: null, persist, staleSince: undefined, flush: null };
+    const box = { list: [], ready: false, unsub: null, views: new Set(), pend: [], timer: null, persist,
+      gap: undefined, fetching: false, loading: persist, held: [], sub: 0, flush: null };
     mem.set(tab, box);
     const alive = () => mem.get(tab) === box;
     box.flush = () => {
@@ -193,48 +204,61 @@ export function createChatHistory(deps){
         box.list = r.list;
         if(persist){
           const kept = add.filter(m => r.dropped.indexOf(m.id) < 0);
-          if(kept.length) store.put(room, tab, kept);
-          if(r.dropped.length) store.del(room, tab, r.dropped);
+          if(r.dropped.length){ box.held = box.held.filter(m => r.dropped.indexOf(m.id) < 0); store.del(room, tab, r.dropped); }
+          if(box.gap !== undefined) box.held.push(...kept);
+          else if(kept.length) store.put(room, tab, kept);
         }
       }
       if(box.ready) box.views.forEach(v => v.onList(box.list));
     };
-    if(!persist){ follow(room, tab, box, null); return box; }
+    if(!persist){ follow(room, tab, box); return box; }
     (async () => {
       const r = tidy((await store.load(room, tab)).sort(chatOrder));
       if(!alive()) return;
-      box.list = r.list;
+      box.list = r.list; box.loading = false;
       if(r.dropped.length) store.del(room, tab, r.dropped);
       if(box.list.length){ box.ready = true; box.views.forEach(v => v.onList(box.list)); }
-      follow(room, tab, box, sinceOf(box.list));
+      follow(room, tab, box);
     })();
     return box;
   }
-  /* 서버 구독 — since 가 null 이면 마지막 줄들, 숫자면 그 시각 뒤. 앞 구독이 있으면 끊고 바꾼다(다시 붙음 · 낡은 탭 다시 열기). */
-  function follow(room, tab, box, since){
+  /* 서버 구독 — gap(못 채운 since)과 list 의 마지막 시각 중 이른 쪽부터 받는다(null 이면 마지막 줄들). 앞 구독이 있으면 끊고 바꾸되 gap 은 둔다. */
+  function follow(room, tab, box){
     const alive = () => mem.get(tab) === box;
     if(box.unsub){ try{ box.unsub(); }catch(_){} box.unsub = null; }
+    const since = earlier(box.gap, sinceOf(box.list));
+    box.gap = since; box.fetching = true;
+    const sub = ++box.sub;
+    const mine = () => alive() && box.sub === sub;
     const unsub = deps.subscribeSince(room, tab, since,
       m => { if(m && m.id && alive()){ box.pend.push(m); if(!box.timer) box.timer = later(box.flush, FLUSH_MS); } },
-      () => { if(!alive()) return; box.ready = true; box.flush(); },
+      () => {
+        if(!mine()) return;
+        box.ready = true; box.flush();
+        box.gap = undefined; box.fetching = false;   // gap 을 채웠다 — 그동안 메모리에 둔 줄을 이제 저장
+        const kept = box.held.filter(m => box.list.some(x => x.id === m.id));
+        box.held = [];
+        if(box.persist && kept.length) store.put(room, tab, kept);
+      },
       () => {   // 서버 기록을 못 받음 — 이 PC 에 있던 줄은 그대로 보이되 «다 받음» 으로 그리지 않고 알린다(빈 대화로 끝내지 않는다)
-        if(!alive()) return;
+        if(!mine()) return;
         const views = Array.from(box.views);
         if(box.list.length && !box.ready) views.forEach(v => v.onList(box.list));
         dropTab(tab);
         views.forEach(v => { if(v.onFail) v.onFail(); });
       });
-    if(alive()) box.unsub = unsub;
+    if(alive() && box.sub === sub) box.unsub = unsub;
     else{ try{ unsub(); }catch(_){} }   // 구독이 열자마자 실패를 알렸다
   }
   /* realtime 이 끊겼다 같은 방에 다시 붙음(chat-rt.js onReconnect) — 서버는 끊긴 동안의 줄을 다시 보내 주지 않는다.
-     보고 있는 탭은 지금 마지막 시각 뒤만 다시 받고, 닫힌 탭은 지금의 since 만 적어 둔다 — 다음에 열 때 받는다(두 번 붙어도 처음 적은 값을 둔다). 첫 받기 중인 탭은 그 받기가 맡는다. */
+     gap 을 가장 이른 값으로 두고, 보고 있는 탭 · 받는 중인 탭은 지금 다시 받고, 닫힌 탭은 다음에 열 때 받는다.
+     이 PC 저장을 읽는 중인 탭은 읽은 뒤의 첫 받기가 맡는다. */
   function reconnected(room){
     if(!room || memRoom !== room) return;
     for(const [tab, box] of Array.from(mem.entries())){
-      if(!box.ready) continue;
-      if(box.views.size) follow(room, tab, box, sinceOf(box.list));
-      else if(box.staleSince === undefined) box.staleSince = sinceOf(box.list);
+      if(box.loading) continue;
+      if(box.views.size || box.fetching) follow(room, tab, box);
+      else box.gap = earlier(box.gap, sinceOf(box.list));
     }
   }
 
