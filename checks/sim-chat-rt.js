@@ -27,7 +27,8 @@ function mk(S, o){
   o = o || {};
   const R = loadCls(S.RT), C = loadCls(S.CR);
   const fns = {}, sent = [], gets = [], puts = [], dels = [], timers = [];
-  const hub = { onMessage(t, fn){ (fns[t] = fns[t] || []).push(fn); }, send(m){ if(o.offline) return false; sent.push(m); return true; }, isReady: () => true };
+  const stateFns = [];
+  const hub = { onMessage(t, fn){ (fns[t] = fns[t] || []).push(fn); }, onState(fn){ stateFns.push(fn); }, send(m){ if(o.offline) return false; sent.push(m); return true; }, isReady: () => true };
   const emit = (m) => (fns[m.t] || []).forEach((f) => f(m));
   const api = {
     get: async (path, opts) => { gets.push([path, opts]); const h = o.get; if(typeof h === 'function') return h(path); if(h === undefined) throw Object.assign(new Error('down'), { kind: 'unavailable' }); return h; },
@@ -39,7 +40,8 @@ function mk(S, o){
   const c = C.createChatRt({ hub, api, roomCode: () => room, now: () => nowFn(), historyTabOf: R.historyTabOf, tabFromWire: R.tabFromWire, newRequestId: () => 'req-' + String(++rid).padStart(4, '0'),
     setTimeout: (f, ms) => { const h = { f, ms }; timers.push(h); return h; }, clearTimeout: (h) => { const i = timers.indexOf(h); if(i >= 0) timers.splice(i, 1); }, log: { warn(){} } });
   const fire = () => { const t = timers.shift(); if(t) t.f(); };
-  return { setNow: (f) => { nowFn = f; }, C, R, c, emit, sent, gets, puts, dels, timers, fire, setRoom: (r) => { room = r; } };
+  const state = (v) => stateFns.forEach((f) => f(v));
+  return { setNow: (f) => { nowFn = f; }, state, C, R, c, emit, sent, gets, puts, dels, timers, fire, setRoom: (r) => { room = r; } };
 }
 const LINE = (id, o) => Object.assign({ id, tab: 'GENERAL', kind: 'TEXT', userCode: 'u2', name: '친구', text: '안녕', ts: '2026-10-29T01:00:00.000Z' }, o || {});
 
@@ -201,6 +203,36 @@ async function judge(S){
     const rr1 = await within(pr1), rc = await within(pc);
     chk(rr1.code === 'reset' && rc.code === 'reset' && e.timers.length === 0 && Object.keys(e.c._debug()).every((k) => k === 'timedOut' || (e.c._debug()[k].size || e.c._debug()[k].length || 0) === 0), '★ 계정이 바뀌면(reset) 기다리던 보내기 · 지우기를 접고 줄 · 구독을 비운다');
   }catch(err){ chk(false, '5절 던짐 — ' + err.message); }
+
+  say('── 6. 다시 붙음(onReconnect) — 끊긴 동안 놓친 줄을 대화창이 그 뒤만 다시 받게');
+  try{
+    const e = mk(S); const got = [];
+    e.c.onReconnect((r) => got.push(r));
+    e.emit({ t: 'welcome', room: 'PLAY-AB12' });
+    chk(got.length === 0, '★ 첫 입장 welcome 은 다시 붙음이 아니다');
+    e.state('retrying'); e.state('connecting'); e.state('ready');
+    chk(got.length === 0, '  연결만 다시 ready — 방 welcome 전에는 아직 아니다');
+    e.emit({ t: 'welcome', room: 'PLAY-AB12', resumed: true });
+    chk(got.length === 1 && got[0] === 'PLAY-AB12', '★ 방 안에서 끊겼다 같은 방 welcome(resumed) → 한 번');
+    e.emit({ t: 'welcome', room: 'PLAY-AB12' });
+    chk(got.length === 1, '  다음 welcome 은 끊김 없이 오면 다시 부르지 않는다');
+    e.state('retrying'); e.emit({ t: 'welcome', room: 'PLAY-AB12' });
+    chk(got.length === 2, '  resume 실패 뒤 전체 입장(resumed 없음) welcome 도 다시 붙음');
+    const o = mk(S, { room: null }); const got2 = [];
+    o.c.onReconnect((r) => got2.push(r));
+    o.state('retrying'); o.setRoom('PLAY-AB12'); o.state('ready'); o.emit({ t: 'welcome', room: 'PLAY-AB12' });
+    chk(got2.length === 0, '★ 방 밖에서 끊겼다 붙은 뒤 들어간 첫 welcome 은 다시 붙음이 아니다');
+    const d = mk(S); const got3 = [];
+    d.c.onReconnect((r) => got3.push(r));
+    d.state('retrying'); d.emit({ t: 'welcome', room: 'PLAY-ZZ99' });
+    chk(got3.length === 0, '  다른 방 welcome 은 다시 붙음이 아니다');
+    const l = mk(S); const got4 = [];
+    l.c.onReconnect((r) => got4.push(r));
+    l.emit({ t: 'welcome', room: 'PLAY-AB12' });
+    l.state('retrying'); l.setRoom(null); l.c.leftRoom();
+    l.state('ready'); l.setRoom('PLAY-AB12'); l.emit({ t: 'welcome', room: 'PLAY-AB12' });
+    chk(got4.length === 0, '★ 끊긴 채 방을 나갔다 나중에 같은 방에 새로 들어온 welcome 은 다시 붙음이 아니다(leftRoom)');
+  }catch(err){ chk(false, '6절 던짐 — ' + err.message); }
 }
 
 (async () => {
@@ -218,6 +250,9 @@ const BREAKS = [
   ['CR', "    const c = typeof msg.rid === 'string' ? pendingClear.get(msg.rid) : null;", "    const c = pendingClear.values().next().value;", '지우기 오류를 첫 대기자에게 붙임(rid 로 짝짓지 않음)'],
   ['CR', "  if(line.kind === 'CLEAR') m.sys = CLEAR_SYS;", "", '지우기 표시 줄을 모름'],
   ['CR', "    if(game && game.dice) body.tab = deps.historyTabOf(appTab);   // 날리기는 늘 #일반(서버)", "    body.tab = deps.historyTabOf(appTab);", '날리기에도 탭'],
+  ['CR', "    if(!was || !m || m.room !== was) return;", "    if(!m || m.room !== deps.roomCode()) return;", '첫 입장 welcome 도 다시 붙음으로 봄'],
+  ['CR', "hub.onState((s) => { if(s !== 'ready'){ const r = deps.roomCode(); if(r) lostRoom = r; } });", "", '끊김을 안 봄(다시 붙음을 모름)'],
+  ['CR', "  function leftRoom(){ lostRoom = null; }", "  function leftRoom(){}", '방을 나가도 끊긴 방을 기억함'],
   ['CR', "      for(const e of ((d && Array.isArray(d.slots)) ? d.slots : [])){", "      for(const e of ((d && Array.isArray(d.emojis)) ? d.emojis : [])){", '이모티콘 칸 이름이 서버와 다름'],
 ];
 const caught = [];

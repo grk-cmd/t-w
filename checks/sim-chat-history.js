@@ -82,8 +82,14 @@ async function run(){
   await tick(); await tick();
   chk(store.msgs.size === 2 && [...store.msgs.values()].find(x => x.id === 'b').ts === 2500, 'ts 가 확정되면 같은 줄을 고쳐 쓴다(겹치지 않음)');
   close();
-  chk(subs[0].off, '닫으면 구독도 끊는다');
-  // 다시 열기 — 서버에선 a 가 3일 지나 지워졌다고 치자(구독은 지운 줄을 안 넘긴다)
+  chk(!subs[0].off, '★ 닫아도 구독은 방에 있는 동안 둔다(이 PC 에 저장하는 방도 — 다시 열 때마다 받지 않는다)');
+  got = [];
+  close = H.open('WORK-AB12', 'general', l => got.push(l.map(x => x.id).join()));
+  chk(got[0] === 'a,b' && subs.length === 1, '★ 다시 열면 요청 없이 메모리에서 바로 그린다');
+  close();
+  H.dropMemory();   // 방을 나감(튕김 포함) — 다시 들어오면 저장분 + 그 뒤만
+  chk(subs[0].off, '방을 나가면(dropMemory) 구독을 끊는다');
+  // 다시 들어와 열기 — 서버에선 a 가 3일 지나 지워졌다고 치자(구독은 지운 줄을 안 넘긴다)
   got = [];
   close = H.open('WORK-AB12', 'general', l => got.push(l.map(x => x.id).join()));
   await tick(); await tick();
@@ -92,6 +98,13 @@ async function run(){
   subs[1].onMsg(m('b', 2500)); subs[1].onMsg(m('c', 3000)); subs[1].onReady();
   await tick(); await tick();
   chk(got[got.length - 1] === 'a,b,c' && store.msgs.size === 3, '여유 구간에서 다시 온 줄은 겹치지 않고 새 줄만 붙는다');
+  // 방장 지우기
+  const r = await H.clear('WORK-AB12', 'general');
+  chk(r.ok && sent.length === 1 && sent[0].room === 'WORK-AB12' && sent[0].tab === 'general', '방장 [지우기] — 서버에 지우기만 부탁한다(표시 줄은 서버가 방 전원에 보낸다)');
+  subs[1].onMsg({ id: 'z', ts: 4000, name: '알림', text: '🗑', sys: 'clr' });
+  await tick(); await tick();
+  chk(got[got.length - 1] === 'z' && store.msgs.size === 1, '★ 표시 줄을 받으면 그 앞을 화면 · 저장에서 모두 지운다(꺼져 있던 사람은 다음 접속 때 같은 길)');
+  close();
   // 지난 기록을 못 받음 — 빈 대화로 끝내지 않는다(D5)
   {
     const fails = []; let lst = [];
@@ -102,13 +115,6 @@ async function run(){
     chk(fails.length === 1 && lst.length === 0, '★ 서버 지난 기록을 못 받으면 onFail 을 부른다 — 받음(onReady)으로 그리지 않는다');
     cl();
   }
-  // 방장 지우기
-  const r = await H.clear('WORK-AB12', 'general');
-  chk(r.ok && sent.length === 1 && sent[0].room === 'WORK-AB12' && sent[0].tab === 'general', '방장 [지우기] — 서버에 지우기만 부탁한다(표시 줄은 서버가 방 전원에 보낸다)');
-  subs[1].onMsg({ id: 'z', ts: 4000, name: '알림', text: '🗑', sys: 'clr' });
-  await tick(); await tick();
-  chk(got[got.length - 1] === 'z' && store.msgs.size === 1, '★ 표시 줄을 받으면 그 앞을 화면 · 저장에서 모두 지운다(꺼져 있던 사람은 다음 접속 때 같은 길)');
-  close();
   // 투게더룸
   chan = 'togetherroom';
   got = [];
@@ -162,6 +168,7 @@ async function run(){
 
 /* §2-2 공용 투게더룸 메모리 — 방 · 탭마다 한 번만 받고, 닫힌 동안 온 줄도 들고, 방을 나가면 버린다.
    결과를 { 이름: 참 } 으로 돌려준다 — 같은 시나리오를 일부러 깬 모듈(mutants)에도 굴려 빨강이 나는지 본다. */
+function dropAll(H){ H.dropMemory(); }
 async function memScenario(Mod){
   const out = {};
   const store = memStore();
@@ -242,15 +249,89 @@ async function memScenario(Mod){
   for (let i = 0; i < Mod.CHAT_KEEP_MAX + 5; i++) sb.onMsg(m('m' + String(i).padStart(5, '0'), 1000 + i));
   sb.onReady(); await tick(); await tick();
   out.memCap = last && last.length === Mod.CHAT_KEEP_MAX && last[0].id === 'm00005';
-  // 저장하는 방(워킹룸 · 시크릿룸)은 그대로 — 닫으면 끊고, 다시 열면 저장 뒤를 다시 받는다
-  const cs = H.open('SCRT-PS05', 'general', () => {}); await tick();
+  // 시크릿룸(이 PC 에 저장하는 방)도 방에 있는 동안 메모리 — 닫아도 구독을 두고 다시 열면 묻지 않는다
+  const cs = H.open('SCRT-PS05', 'general', () => {}); await tick(); await tick();
   const sp = subs[subs.length - 1];
+  sp.onMsg(m('p1', 100000)); sp.onReady(); await tick(); await tick();
   cs();
-  out.persistedClosesSub = sp.room === 'SCRT-PS05' && sp.off;
+  out.persistedKeepsSub = sp.room === 'SCRT-PS05' && !sp.off;
   const n0 = subs.length;
-  const cp = H.open('SCRT-PS05', 'general', () => {}); await tick();
-  out.persistedReopenFetches = subs.length === n0 + 1;
-  cp();
+  const pgot = [];
+  H.open('SCRT-PS05', 'general', l => pgot.push(l.map(x => x.id).join())); await tick();
+  out.persistedReopenNoRequest = subs.length === n0 && pgot[0] === 'p1';
+  out.persistedStored = [...store.msgs.keys()].some(k => k.startsWith('SCRT-PS05\u0001general'));
+  // 다시 붙음 — 보고 있는 탭은 지금 마지막 시각 뒤만 · 닫힌 탭은 «낡음» 으로 두었다 다음에 열 때
+  H.open('SCRT-PS05', 's1', () => {})(); await tick(); await tick();
+  const s1 = subs[subs.length - 1];
+  s1.onMsg(m('q1', 200000)); s1.onReady(); await tick(); await tick();
+  const n1 = subs.length;
+  H.reconnected('PLAY-NO99');
+  out.reconnectOtherRoomIgnored = subs.length === n1;
+  H.reconnected('SCRT-PS05');
+  const rg = subs[subs.length - 1];
+  out.reconnectOpenTab = subs.length === n1 + 1 && rg.tab === 'general' && rg.since === 100000 - Mod.CHAT_CURSOR_MARGIN_MS && sp.off;
+  rg.onMsg(m('p1', 100000)); rg.onMsg(m('p2', 300000)); rg.onReady(); await tick(); await tick();
+  out.reconnectMerges = pgot[pgot.length - 1] === 'p1,p2';
+  out.reconnectClosedTabWaits = subs.length === n1 + 1 && !s1.off;
+  // 닫힌 탭 구독은 살아 있다 — 다시 붙은 뒤 60초 넘게 지나 새 줄이 와도, 열 때는 다시 붙을 때의 시각 뒤부터(끊긴 동안 줄을 받으려고)
+  s1.onMsg(m('q9', 500000)); await tick(); await tick();
+  H.open('SCRT-PS05', 's1', () => {}); await tick();
+  const rs = subs[subs.length - 1];
+  out.staleRefetchOnOpen = subs.length === n1 + 2 && rs.tab === 's1' && s1.off;
+  out.staleKeepsGap = rs.since === 200000 - Mod.CHAT_CURSOR_MARGIN_MS;
+  H.open('SCRT-PS05', 's1', () => {}); await tick();
+  out.staleOnce = subs.length === n1 + 2;
+  // 다시 받기 실패 — «못 불러옴» 을 알리고 탭을 버린다(다음에 열 때 다시)
+  const rf = [];
+  H.open('SCRT-PS05', 'general', () => {}, () => rf.push(1));
+  H.reconnected('SCRT-PS05');
+  const rgf = subs.filter(x => x.tab === 'general').pop();
+  rgf.onFail(); await tick();
+  out.reconnectFailNotifies = rf.length >= 1 && rgf.off;
+  dropAll(H);
+  const newest = () => subs[subs.length - 1];
+  const stored = (room, id) => store.msgs.has(room + '\u0001general\u0001' + id);
+  const ticks = async () => { await tick(); await tick(); };
+  // 닫힌 시크릿룸 탭 → 다시 붙음 → 새 줄 → 방을 나감 → 다시 열기 — 저장에 구멍이 없어 끊기기 전 마지막 시각 뒤부터 받는다
+  H.open('SCRT-GP06', 'general', () => {})(); await ticks();
+  const ga = newest(); ga.onMsg(m('a6', 100000)); ga.onReady(); await ticks();
+  H.reconnected('SCRT-GP06');
+  ga.onMsg(m('c6', 400000)); await ticks();
+  out.gapNotStored = stored('SCRT-GP06', 'a6') && !stored('SCRT-GP06', 'c6');
+  H.dropMemory();
+  H.open('SCRT-GP06', 'general', () => {}); await ticks();
+  out.gapRefetchAfterLeave = newest().room === 'SCRT-GP06' && newest().since === 100000 - Mod.CHAT_CURSOR_MARGIN_MS;
+  dropAll(H);
+  // 열린 시크릿룸 탭 → 다시 붙음 → 새 줄 → 다시 받기 실패 — 새 줄은 저장하지 않았고 다시 열면 구멍부터
+  H.open('SCRT-GP09', 'general', () => {}); await ticks();
+  const ha = newest(); ha.onMsg(m('a9', 100000)); ha.onReady(); await ticks();
+  H.reconnected('SCRT-GP09');
+  const hb = newest(); hb.onMsg(m('c9', 400000)); await ticks();
+  out.heldWhileGap = stored('SCRT-GP09', 'a9') && !stored('SCRT-GP09', 'c9');
+  hb.onFail(); await ticks();
+  H.open('SCRT-GP09', 'general', () => {}); await ticks();
+  out.failKeepsGap = newest().since === 100000 - Mod.CHAT_CURSOR_MARGIN_MS;
+  newest().onMsg(m('b9', 200000)); newest().onMsg(m('c9', 400000)); newest().onReady(); await ticks();
+  out.gapFilledStored = stored('SCRT-GP09', 'b9') && stored('SCRT-GP09', 'c9');
+  dropAll(H);
+  // 열린 탭 → 다시 붙음(GET 붙잡음) → 새 줄 → 또 다시 붙음 — 두 번째 받기도 끊기기 전 마지막 시각 뒤부터(b 를 건너뛰지 않음)
+  let olist = [];
+  H.open('PLAY-GP07', 'general', l => { olist = l.map(x => x.id); }); await ticks();
+  const oa = newest(); oa.onMsg(m('a7', 100000)); oa.onReady(); await ticks();
+  H.reconnected('PLAY-GP07');
+  const ob = newest(); ob.onMsg(m('c7', 400000)); await ticks();
+  H.reconnected('PLAY-GP07');
+  const oc = newest();
+  out.overlapKeepsGap = ob.off && oc !== ob && oc.since === 100000 - Mod.CHAT_CURSOR_MARGIN_MS;
+  oc.onMsg(m('b7', 200000)); oc.onReady(); await ticks();
+  out.overlapFills = olist.join() === 'a7,b7,c7';
+  dropAll(H);
+  // 첫 받기 중에 창을 닫고 다시 붙음 — 건너뛰지 않고 다시 받는다
+  H.open('PLAY-GP08', 'general', () => {})(); await ticks();
+  const fa = newest();
+  H.reconnected('PLAY-GP08');
+  out.reconnectDuringFirstFetch = fa.off && newest() !== fa && newest().room === 'PLAY-GP08' && newest().since === null;
+  dropAll(H);
   chan = 'workingroom';
   return out;
 }
@@ -264,7 +345,21 @@ const MEM_LABEL = {
   leaveUnsubs: '★ 방을 나가면(dropMemory) 구독을 모두 끊는다', leaveRefetch: '★ 다시 들어오면 처음 한 번 다시 받는다(받기 전엔 안 그림)',
   otherRoomDrops: '다른 방을 열면 앞 방 메모리를 버린다', failNotifies: '★ 첫 받기 실패 — onFail 한 번 · 구독을 끊고 저절로 다시 받지 않는다',
   failRefetchOnOpen: '★ 실패한 뒤 다시 열면 다시 받는다(받은 것으로 치지 않았다)', memCap: '메모리도 채널마다 최근 ' + M.CHAT_KEEP_MAX + '줄',
-  persistedClosesSub: '저장하는 방은 그대로 — 닫으면 구독을 끊는다', persistedReopenFetches: '저장하는 방은 그대로 — 다시 열면 저장 뒤를 받는다',
+  persistedKeepsSub: '★ 시크릿룸(이 PC 저장)도 닫아도 구독을 둔다', persistedReopenNoRequest: '★ 시크릿룸도 다시 열면 묻지 않고 메모리를 바로 그린다',
+  persistedStored: '시크릿룸은 받은 줄을 이 PC 에도 저장한다(껐다 켤 때)',
+  reconnectOtherRoomIgnored: '다른 방의 다시 붙음은 건드리지 않는다', reconnectOpenTab: '★ 다시 붙으면 보고 있는 탭은 마지막 시각 뒤만 다시 받는다(처음부터 아님)',
+  reconnectMerges: '다시 받은 줄은 겹치지 않고 붙는다', reconnectClosedTabWaits: '★ 닫힌 탭은 다시 붙어도 지금 받지 않는다(낡음 표시만)',
+  staleRefetchOnOpen: '★ 낡은 탭은 다음에 열 때 마지막 시각 뒤만 받는다', staleOnce: '낡음은 한 번 받으면 풀린다',
+  gapNotStored: '★ 시크릿룸 — 다시 붙은 뒤 gap 을 채우기 전 온 줄은 저장하지 않는다(저장에 구멍이 안 생김)',
+  gapRefetchAfterLeave: '★ 닫힌 시크릿룸 탭 → 다시 붙음 → 새 줄 → 방을 나감 → 다시 열기 — 끊기기 전 마지막 시각 뒤부터 받는다',
+  heldWhileGap: '열린 시크릿룸 탭도 gap 을 채우기 전 새 줄은 저장하지 않는다',
+  failKeepsGap: '★ 다시 받기가 실패해 탭을 버려도 다시 열면 구멍부터 받는다',
+  gapFilledStored: 'gap 을 채우면 그동안 둔 줄까지 저장한다',
+  overlapKeepsGap: '★ 다시 받는 중(GET 붙잡음) 새 줄 → 또 다시 붙음 — 끊기기 전 마지막 시각 뒤부터 다시 받는다',
+  overlapFills: '그 받기가 끝나면 끊긴 동안 줄(b)까지 다 있다',
+  reconnectDuringFirstFetch: '★ 첫 받기 중에 다시 붙으면 건너뛰지 않고 다시 받는다',
+  staleKeepsGap: '★ 닫힌 탭 → 다시 붙음 → 60초 넘게 뒤 새 줄 → 다시 열기 — 다시 붙을 때의 시각 뒤부터 받는다(끊긴 동안 줄이 빠지지 않음)',
+  reconnectFailNotifies: '다시 받기가 실패하면 «못 불러옴» 을 알리고 탭을 버린다',
 };
 async function runMemory(){
   say('§2-2 공용 투게더룸 메모리 기록');
@@ -272,10 +367,18 @@ async function runMemory(){
   for (const k of Object.keys(MEM_LABEL)) chk(r[k] === true, MEM_LABEL[k]);
   say('§2-3 mutation test — 아래를 되돌리면 §2-2 가 빨강이어야 한다');
   const mutants = [
-    ['메모리 길을 빼면(열 때마다 받기 — 예전)', ['if(!keep(room)) return openMemory(room, tab, onList, onFail);', ''], ['reopenNoRequest']],
+    ['열 때마다 받으면(예전)', ['    return openMemory(room, tab, onList, onFail);\n  }', '    dropTab(tab); return openMemory(room, tab, onList, onFail);\n  }'], ['reopenNoRequest', 'persistedReopenNoRequest']],
+    ['다시 붙어도 안 받으면', ['if(box.views.size || box.fetching) follow(room, tab, box);', 'if(box.views.size || box.fetching){}'], ['reconnectOpenTab']],
+    ['다시 붙으면 처음부터 받으면', ['const since = earlier(box.gap, sinceOf(box.list));', 'const since = null;'], ['reconnectOpenTab']],
+    ['닫힌 탭도 다시 붙을 때 바로 받으면', ['      else box.gap = earlier(box.gap, sinceOf(box.list));', '      else follow(room, tab, box);'], ['reconnectClosedTabWaits']],
+    ['낡은 탭을 열 때 안 받으면', ['if(box && box.gap !== undefined && !box.fetching && !box.loading) follow(room, tab, box);', ''], ['staleRefetchOnOpen']],
+    ['since 를 list 로만 재면(끊긴 동안 줄이 빠짐)', ['const since = earlier(box.gap, sinceOf(box.list));', 'const since = sinceOf(box.list);'], ['staleKeepsGap', 'overlapKeepsGap']],
+    ['gap 을 채우기 전 줄도 저장하면', ['          if(box.gap !== undefined) box.held.push(...kept);\n          else if(kept.length) store.put(room, tab, kept);', '          if(kept.length) store.put(room, tab, kept);'], ['gapNotStored', 'gapRefetchAfterLeave', 'heldWhileGap', 'failKeepsGap']],
+    ['채운 뒤 둔 줄을 저장하지 않으면', ['        if(box.persist && kept.length) store.put(room, tab, kept);', ''], ['gapFilledStored']],
+    ['받는 중인 닫힌 탭은 다시 붙음을 건너뛰면', ['if(box.views.size || box.fetching) follow(room, tab, box);', 'if(box.views.size) follow(room, tab, box);'], ['reconnectDuringFirstFetch']],
     ['닫을 때 구독도 끊으면', ['return () => { box.views.delete(view); };', 'return () => { box.views.delete(view); dropTab(tab); };'], ['subAliveAfterClose', 'reopenNoRequest']],
     ['방을 나갈 때 안 버리면', ['for(const t of Array.from(mem.keys())) dropTab(t);\n    memRoom = null; memTabs = {};', ''], ['leaveUnsubs', 'leaveRefetch']],
-    ['실패를 받은 것으로 치면', ['const views = Array.from(box.views);\n        dropTab(tab);', 'const views = Array.from(box.views);'], ['failRefetchOnOpen']],
+    ['실패를 받은 것으로 치면', ['if(box.list.length && !box.ready) views.forEach(v => v.onList(box.list));\n        dropTab(tab);', 'if(box.list.length && !box.ready) views.forEach(v => v.onList(box.list));'], ['failRefetchOnOpen']],
     ['채널 삭제에 메모리를 안 버리면', ['drop.forEach(dropTab);', ''], ['tabDeleteDrops', 'tabDeleteRefetch']],
   ];
   for (const [name, [from, to], must] of mutants) {
