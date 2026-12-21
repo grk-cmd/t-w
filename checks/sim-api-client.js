@@ -124,6 +124,42 @@ async function gateCases(M){
     ok(before && c.gateLeftMs() === 0 && f.calls.length === 3, '★ 계정을 놓으면(forgetSession) 멈춤 · 429 막힘을 비운다 — 다음 계정에 앞 계정의 막힘(최대 10분)이 남지 않게');
   }
   {
+    /* 503 + Retry-After — 429 처럼 그 endpoint(method + path)만 그때까지 보내지 않는다 · 서버 전체가 바쁜 신호라 멈춤 gate 도 건다 · 읽기 · 쓰기 같음 */
+    const { c, f, clk } = mkGate((url) => (/devices$/.test(url) ? res(503, { success: false, code: 'UNAVAILABLE' }, { 'Retry-After': '20' }) : res(200, { success: true, data: 5 })));
+    const w1 = await err(c.post('/v2/me/devices', {}));
+    ok(w1 && w1.kind === 'unavailable' && w1.status === 503 && w1.retryAfterMs === 20000 && c.gateLeftMs() === 750,
+      '★ 503 Retry-After(쓰기) — retryAfterMs 20000 · 멈춤 gate 도 건다(750ms) — ' + (w1 && w1.retryAfterMs) + ' · ' + c.gateLeftMs());
+    await clk.run(750);
+    const w2 = await err(c.post('/v2/me/devices', {}));
+    ok(w2 && w2.kind === 'unavailable' && w2.status === 503 && w2.code === 'BACKOFF' && w2.retryAfterMs === 19250 && f.calls.length === 1,
+      '★ 503 Retry-After — 그 endpoint 는 지날 때까지 보내지 않고 곧장 unavailable · BACKOFF(retryAfterMs = 남은 시간 · 요청 0) — ' + (w2 && w2.code) + ' · ' + (w2 && w2.retryAfterMs));
+    ok((await c.post('/v2/other', {})) === 5 && f.calls.length === 2, '  ↳ 다른 endpoint 는 막지 않는다');
+    await err(c.get('/v2/me/devices', { auth: true }));
+    ok(f.calls.length === 3, '  ↳ 같은 path 라도 method 가 다르면(GET) 막지 않는다(보낸다)');
+    await clk.run(19250);
+    await err(c.post('/v2/me/devices', {}));
+    ok(f.calls.length === 4, '  ↳ Retry-After 가 지나면 다시 보낸다');
+    const big = mkGate(() => res(503, { success: false }, { 'Retry-After': '99999' }));
+    await err(big.c.get('/v2/y', { auth: true })); await big.clk.run(1000);
+    const eb = await err(big.c.get('/v2/y', { auth: true }));
+    ok(eb && eb.code === 'BACKOFF' && eb.retryAfterMs === M.RETRY_AFTER_MAX_MS - 1000 && big.f.calls.length === 1, '  ↳ 503 도 Retry-After 상한(' + M.RETRY_AFTER_MAX_MS + 'ms)');
+    const none = mkGate(() => res(503, { success: false }));
+    await err(none.c.get('/v2/z', { auth: true })); await none.clk.run(750);
+    await err(none.c.get('/v2/z', { auth: true }));
+    ok(none.f.calls.length === 2, '  ↳ Retry-After 없는 503 은 멈춤 gate 만(기다린 뒤 다시 보낸다)');
+  }
+  {
+    /* gate 없는 통로(공용 읽기 client)도 Retry-After 는 지킨다 */
+    const f = mkFetch((url, init, n) => (n === 1 ? res(503, { success: false }, { 'Retry-After': '5' }) : res(200, { success: true, data: 6 })));
+    let t = 0;
+    const c = M.createApiClient({ baseUrl: PROD, fetch: f, backoffMs: 0, now: () => t });
+    await err(c.get('/v2/config'));
+    const e2 = await err(c.get('/v2/config'));
+    ok(e2 && e2.code === 'BACKOFF' && e2.retryAfterMs === 5000 && f.calls.length === 1, '★ 공용 읽기(gate 없음)도 503 Retry-After 동안 그 endpoint 를 보내지 않는다');
+    t = 5000;
+    ok((await c.get('/v2/config')) === 6 && f.calls.length === 2, '  ↳ 지나면 다시 보낸다');
+  }
+  {
     const f = mkFetch((url, init, n) => (n === 1 ? res(503, { success: false }) : res(200, { success: true, data: 3 })));
     const c = M.createApiClient({ baseUrl: PROD, fetch: f, getToken: async () => 't', backoffMs: 0 });
     await err(c.post('/v2/x', {}));
@@ -554,7 +590,11 @@ async function gateCases(M){
       ["      if(!(o.auth && e instanceof ApiError && e.status === 401 && e.code === 'AUTH_REQUIRED')) throw e;", "      if(!(e instanceof ApiError && e.status === 401)) throw e;", '가입 전 · 로그인 없는 401 도 다시 보냄'],
       ["    if(status === 404 && NO_ROUTE_CODES.indexOf(code) >= 0){", "    if(status === 404){", '자원 없음 404 를 길 없음으로'],
       ["throw new ApiError('noRoute', status,", "throw new ApiError('unavailable', status,", '길 없는 404 를 닿지 못함(30초 쉬기)으로 되돌림'],
-      ["retryAfterMs: status === 429 ? retryAfterMsOf(headerOf(res, 'Retry-After')) : null", "retryAfterMs: null", 'Retry-After 를 버림'],
+      ["retryAfterMs: (status === 429 || status === 503) ? retryAfterMsOf(headerOf(res, 'Retry-After')) : null", "retryAfterMs: null", 'Retry-After 를 버림'],
+      ["retryAfterMs: (status === 429 || status === 503) ? retryAfterMsOf(headerOf(res, 'Retry-After')) : null", "retryAfterMs: status === 429 ? retryAfterMsOf(headerOf(res, 'Retry-After')) : null", '503 Retry-After 를 버림(옛 코드)'],
+      ["    if(e instanceof ApiError && (e.status === 429 || e.status === 503) && e.retryAfterMs != null){", "    if(e instanceof ApiError && e.status === 429 && e.retryAfterMs != null){", '503 은 Retry-After 를 안 지킴'],
+      ["    const lim = limited.get(key);\n    if(lim){", "    const lim = gate && limited.get(key);\n    if(lim){", 'gate 없는 통로는 Retry-After 를 안 지킴(옛 코드)'],
+      ["    if(e instanceof ApiError && e.status === 429 && e.retryAfterMs != null) return;   // 그 endpoint", "    if(e instanceof ApiError && (e.status === 429 || e.status === 503) && e.retryAfterMs != null) return;   // 그 endpoint", '503 Retry-After 에 멈춤 gate 를 안 검'],
       ["    o.auth = o.auth !== false;", "", '쓰기가 로그인 없이 감'],
       ["    authed = createApiClient({ baseUrl, fetch: fetchFn, onRequest: touch, backoffMs: 0,", "    authed = createApiClient({ baseUrl, fetch: fetchFn, onRequest: touch,", '로그인 통로가 쉬기를 씀'],
       ["if(method !== 'GET' && !(method === 'DELETE' && o.body === undefined)){", "if(method !== 'GET'){", '본문 없는 DELETE 에 null 본문'],
@@ -567,8 +607,8 @@ async function gateCases(M){
       ["{ gateUntil = 0; gateFails = 0; return data; }", "{ return data; }", '성공해도 멈춤이 안 풀림'],
       ["{ gateUntil = 0; gateFails = 0; return data; }", "{ gateUntil = 0; return data; }", '성공해도 연속 실패 수가 남음'],
       ["    if(ms <= 0) return go();", "    return go();", '멈춤 동안에도 바로 보냄'],
-      ["      limited.set(key, now() + Math.min(e.retryAfterMs, RETRY_AFTER_MAX_MS));", "", '429 Retry-After 를 안 지킴'],
-      ["      limited.set(key, now() + Math.min(e.retryAfterMs, RETRY_AFTER_MAX_MS));", "      limited.set(key, now() + e.retryAfterMs);", 'Retry-After 상한 없음'],
+      ["      limited.set(key, { until: now() + Math.min(e.retryAfterMs, RETRY_AFTER_MAX_MS), status: e.status });", "", '429 Retry-After 를 안 지킴'],
+      ["      limited.set(key, { until: now() + Math.min(e.retryAfterMs, RETRY_AFTER_MAX_MS), status: e.status });", "      limited.set(key, { until: now() + e.retryAfterMs, status: e.status });", 'Retry-After 상한 없음'],
       ["    return gated(method + ' ' + path, () => {", "    return gated(method, () => {", '429 가 다른 endpoint 까지 막음'],
       ["  return Math.round(base * (1 - 0.5 * r));\n}\n/* 서버가", "  return base;\n}\n/* 서버가", '멈춤 기다림을 흩지 않음(모든 앱이 같은 때 다시)'],
       ["const GATE_MS = Object.freeze([1000, 2000, 4000, 8000]);", "const GATE_MS = Object.freeze([1000]);", '연달아 실패해도 기다림이 안 늚'],
@@ -643,8 +683,10 @@ async function gateCases(M){
         const gaps = [await step(), await step(), await step()];
         ok(recov === 0 && ph.isDown() && gaps.join() === '10000,30000,60000' && pf.calls.length === 0, '★ 토큰만 계속 실패하면 확인이 공개 읽기를 보내지 않고 복귀도 없다 · 간격이 는다(끝없이 돌지 않음) — ' + gaps.join() + ' · 복귀 ' + recov + ' · 요청 ' + pf.calls.length);
         tk.mode = 'ok'; await step();
+        ok(recov === 0 && !ph.isDown() && q.length === 1, '  복귀 알림은 흩은 한 때(api-health RECOVER_SPREAD_MS)에 — 그 자리에서 부르지 않는다');
+        await step();
         ok(recov === 1 && !ph.isDown() && pf.calls.some((c) => /\/v2\/config$/.test(c.url)), '★ 토큰이 다시 되면 확인(공개 읽기) 성공 → 복귀 한 번');
-        tk.mode = 'null'; const r0 = recov; ph.down(); await step();
+        tk.mode = 'null'; const r0 = recov; ph.down(); await step(); await step();
         ok(recov === r0 + 1 && !ph.isDown(), '  로그인 안 함(토큰 null)이면 토큰 받기는 지나가고 공개 읽기로 복귀');
       }
       const c2 = M.createApiClient({ baseUrl: PROD, fetch: mkFetch(() => res(500, { success: false })), backoffMs: 0 });

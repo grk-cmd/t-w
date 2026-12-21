@@ -5,7 +5,7 @@
      kind 'noRoute'     — 서버에 그 길 자체가 없는 404(code NOT_FOUND · DATA_ROUTE_NOT_FOUND · 빈 code). 서버가 죽은 것이 아니라 «앱이 없는 길을 부른 버그» 다 —
                           그 요청만 실패시키고 console.error 로 크게 남긴다. 쉬기(BACKOFF)에 넣지 않는다(같은 통로의 /v2/config 점검 판정까지 막지 않게).
      kind 'notReady'    — 서버는 살아 있지만 사본이 아직 없음(code 가 *_NOT_READY).
-     kind 'auth'        — 401/403. kind 'request' — 그 밖의 4xx(그 자원이 없다는 404 포함 · 429 는 retryAfterMs).
+     kind 'auth'        — 401/403. kind 'request' — 그 밖의 4xx(그 자원이 없다는 404 포함 · 429 는 retryAfterMs). 503 + Retry-After 도 retryAfterMs(kind 는 'unavailable').
      err.code 는 서버 봉투의 code(기계가 읽는 이름 — 문구 message 로 가르지 않는다) · err.items 는 실패에 걸린 줄(있을 때만 · 없으면 null).
      앱 오류 번호 · 할 일(로그인 화면 · 점검 창 · 다시 받기)로 바꾸는 표는 api-errors.js 한 곳.
      실패하면 다른 길로 넘어가지 않는다 — 부르는 쪽이 오류 번호(TwErrorCodes)로 드러낸다.
@@ -23,10 +23,12 @@
    [로그인] 토큰은 deps.getToken(force). 없으면(null — 로그인 안 함) 보내지 않고 'auth'(code NO_TOKEN). 받기가 던지거나 멈추면
      토큰 갱신이 서버에 닿지 못한 것이라(절전에서 막 깨 인터넷이 아직 없음 등) 'unavailable'(TOKEN_UNREACHABLE · TIMEOUT)로 health 에 알린다. 401 AUTH_REQUIRED 면 새 토큰으로 한 번만 다시.
      로그인 요청에는 이 기기 id 머리 X-Device-Id(device-id.js — 프리미엄은 «이 기기» 판정)를 싣는다.
-   [쉬기] 'unavailable' 이면 BACKOFF_MS 동안 묻지 않고 곧장 'unavailable'(code BACKOFF) — 읽기만. 로그인 통로(authed)는 쉬지 않는다.
+   [쉬기] 'unavailable' 이면 BACKOFF_MS 동안 묻지 않고 곧장 'unavailable'(code BACKOFF) — 읽기만. 로그인 통로(authed)는 쉬지 않는다(대신 멈춤 gate).
    [멈춤 gate] gate:true 인 통로(authed)만 — 서버가 답을 못 하면(5xx · 시간 초과 · 네트워크 · notReady) 다음 요청을 바로 보내지 않고 GATE_MS 만큼 기다렸다 보낸다
-     (연달아 실패하면 늘고 · 실제 기다림은 [base/2, base] 로 흩는다(jitter) · 성공하면 풀린다). 429 + Retry-After 면 그 요청(method + path)만 그때까지 보내지 않고
-     곧장 429(retryAfterMs = 남은 시간)로 끝낸다 — 서버 요청 제한은 endpoint(method + path)마다라 다른 endpoint 는 막지 않는다. Retry-After 없는 429 는 위 멈춤. 다시 묻는 쪽(login-flow retryNow 등)이 따로 흩지 않아도 되게 여기 한 곳.
+     (연달아 실패하면 늘고 · 실제 기다림은 [base/2, base] 로 흩는다(jitter) · 성공하면 풀린다). Retry-After 없는 429 도 위 멈춤. 다시 묻는 쪽(login-flow retryNow 등)이 따로 흩지 않아도 되게 여기 한 곳.
+   [Retry-After] 두 통로 모두 — 429 · 503 에 Retry-After 가 있으면 그 요청(method + path)만 그때까지(RETRY_AFTER_MAX_MS 상한) 보내지 않고 곧장 끝낸다
+     (429 는 kind 'request' code TOO_MANY_REQUESTS · 503 은 kind 'unavailable' code BACKOFF — retryAfterMs = 남은 시간). 다른 endpoint 는 막지 않는다.
+     503 은 서버 전체가 바쁜 신호라 위 멈춤 gate 도 같이 건다 · 429 는 그 endpoint 의 요청 제한일 뿐이라 걸지 않는다.
    [닿는가] health(shared/api-health.js)에 알린다 — 서버가 답하지 못한 실패(네트워크 · 시간 초과 · 봉투가 아닌 응답 — 앞단 502/503 페이지)는 down() · 성공은 ok().
      4xx · notReady · 우리 API 가 봉투로 답한 5xx 는 알리지 않는다(그 기능의 실패 — err.answered).
      닿지 않는 동안 확인(probeOf — 토큰 받기 + PROBE_PATH 공개 읽기)을 health 가 간격을 두고 하나만 보낸다 · 복귀 알림은 TwApi.health.onRecover. 계정을 놓으면(forgetSession) health.reset().
@@ -154,7 +156,7 @@ function createApiClient(deps){
   }
   let downUntil = 0;
   let gateUntil = 0, gateFails = 0;   // 멈춤 gate — 이 때까지 보내지 않고 기다린다 · 연속 실패 수
-  const limited = new Map();          // method + ' ' + path → 429 Retry-After 가 끝나는 때
+  const limited = new Map();          // method + ' ' + path → { until, status } — 429 · 503 Retry-After 가 끝나는 때
   let active = 0;                     // 지금 나가 있는 요청 수(읽기 · 쓰기) — whenIdle
   const idleWaiters = [];
   /* 요청 하나를 센다 — 끝나면(성공 · 실패) 빼고, 0 이 되면 기다리던 쪽을 푼다 */
@@ -237,7 +239,7 @@ function createApiClient(deps){
     }
     const code = (isObj(body) && typeof body.code === 'string') ? body.code : '';
     const msg = (isObj(body) && typeof body.message === 'string') ? body.message : '';
-    const extra = { items: isObj(body) ? body.items : null, retryAfterMs: status === 429 ? retryAfterMsOf(headerOf(res, 'Retry-After')) : null, answered: isObj(body) && typeof body.success === 'boolean' };
+    const extra = { items: isObj(body) ? body.items : null, retryAfterMs: (status === 429 || status === 503) ? retryAfterMsOf(headerOf(res, 'Retry-After')) : null, answered: isObj(body) && typeof body.success === 'boolean' };
     if(/_NOT_READY$/.test(code)) throw new ApiError('notReady', status, code, msg, extra);
     if(status === 401 || status === 403) throw new ApiError('auth', status, code, msg, extra);
     if(status >= 500 || !status) throw new ApiError('unavailable', status, code, msg || ('API 오류 (' + status + ')'), extra);
@@ -262,28 +264,39 @@ function createApiClient(deps){
       onRequest();
       return once(path, ms, Object.assign({}, o, { force: true }));
     });
-    const q = health ? p.then((data) => { health.ok(); return data; }, (e) => { if(isUnreachable(e)) health.down(); throw e; }) : p;   // [닿는가] — 4xx 는 알리지 않는다
-    return gate ? q.then((data) => { gateUntil = 0; gateFails = 0; return data; }, (e) => { gateAfter(e, o.method + ' ' + path); throw e; }) : q;
+    const key = o.method + ' ' + path;
+    const q = (health ? p.then((data) => { health.ok(); return data; }, (e) => { if(isUnreachable(e)) health.down(); throw e; }) : p)   // [닿는가] — 4xx 는 알리지 않는다
+      .catch((e) => { holdAfter(e, key); throw e; });   // [Retry-After] — 두 통로 모두
+    return gate ? q.then((data) => { gateUntil = 0; gateFails = 0; return data; }, (e) => { gateAfter(e); throw e; }) : q;
   }
 
-  /* 멈춤 gate — 실패 하나를 보고 다음 요청을 늦춘다. 같은 멈춤 동안 실패한 다른 요청(동시에 나간 것)은 한 번으로 센다 */
-  function gateAfter(e, key){
-    if(e instanceof ApiError && e.status === 429 && e.retryAfterMs != null){
-      limited.set(key, now() + Math.min(e.retryAfterMs, RETRY_AFTER_MAX_MS));
-      return;
+  /* [Retry-After] 429 · 503 이 Retry-After 를 주면 그 endpoint 만 그때까지 보내지 않는다 */
+  function holdAfter(e, key){
+    if(e instanceof ApiError && (e.status === 429 || e.status === 503) && e.retryAfterMs != null){
+      limited.set(key, { until: now() + Math.min(e.retryAfterMs, RETRY_AFTER_MAX_MS), status: e.status });
     }
+  }
+  /* 멈춤 gate — 실패 하나를 보고 다음 요청을 늦춘다. 같은 멈춤 동안 실패한 다른 요청(동시에 나간 것)은 한 번으로 센다 */
+  function gateAfter(e){
+    if(e instanceof ApiError && e.status === 429 && e.retryAfterMs != null) return;   // 그 endpoint 의 요청 제한 — holdAfter 가 그 endpoint 만 막았다
     if(!(isServerDown(e) || (e instanceof ApiError && e.status === 429)) || gateUntil > now()) return;   // Retry-After 없는 429 도 멈춤
     gateFails++;
     gateUntil = now() + gatePauseMs(gateFails, random());
   }
-  /* go() 를 멈춤이 끝난 뒤 부른다 — 멈춤이 없으면 그 자리에서. 기다리는 사이 멈춤이 늘었으면 다시 기다린다. 이 endpoint(method + path)가 429 로 막혀 있으면 보내지 않고 429 로 끝낸다 */
+  /* go() 를 멈춤이 끝난 뒤 부른다 — 멈춤이 없으면 그 자리에서. 기다리는 사이 멈춤이 늘었으면 다시 기다린다.
+     이 endpoint(method + path)가 Retry-After 로 막혀 있으면(두 통로 모두) 보내지 않고 429 · 503 으로 끝낸다 */
   function gated(key, go){
-    if(!gate) return go();
-    const until = limited.get(key);
-    if(until != null){
-      if(until > now()) return Promise.reject(new ApiError('request', 429, 'TOO_MANY_REQUESTS', '요청이 잦아 잠깐 쉬어요', { retryAfterMs: until - now() }));
+    const lim = limited.get(key);
+    if(lim){
+      const left = lim.until - now();
+      if(left > 0){
+        return Promise.reject(lim.status === 429
+          ? new ApiError('request', 429, 'TOO_MANY_REQUESTS', '요청이 잦아 잠깐 쉬어요', { retryAfterMs: left })
+          : new ApiError('unavailable', 503, 'BACKOFF', 'API 를 잠깐 쉬는 중', { retryAfterMs: left }));
+      }
       limited.delete(key);
     }
+    if(!gate) return go();
     const ms = gateUntil - now();
     if(ms <= 0) return go();
     return new Promise((r) => tSet(r, ms)).then(() => gated(key, go));
