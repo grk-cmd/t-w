@@ -379,7 +379,12 @@ TwMyHomeStickerRules.orderedIds(data)          // app.js renderMyHomeStickers
 
 - **읽기**: 화면은 `mhStateMod._myHomeData()`(= `store.page()` — 얼린 값 · 구경 중이면 그 집 것)를 **그릴 때마다** 읽는다. 값을 직접 고치지 않는다(`_myHomeData().X = …` · `delete …stickers[…]` 없음). `myhome-state.js` 는 예전 이름 그대로 읽는 함수만 내놓는다(쓰는 함수 · `_mhHomeFromServer` · 계정 칸 걷음).
 - **쓰기**: 글 칸 `setFields`(칸에서 벗어남 · 탭 · 창 닫기) · 사진 `setAvatar` · 스티커 `addSticker` · `editSticker`(끌기 · 회전 · 크기는 **놓을 때** 한 번) · `removeSticker` · `moveSticker` · 디자인 `setDesign` · 👑 프리셋 `savePreset(i, 칸)`(못 보낸 고침을 먼저 보내고 PUT 한 칸 → 다시 받기 · E-MH-28) · `applyPreset(i)`(POST …/apply 응답 페이지를 그대로 · 누른 때부터 답이 올 때까지 고치기 잠금 «프리셋으로 바꾸는 중이에요» · 못 보낸 고침이 남으면 적용 안 함 · E-MH-29) · 배경 `setField('bg')` · 초기화 `resetBg` · 그림 올리기 `upload`(주소만 돌려줌). 저장 줄 · 409 · 실패 번호는 전부 상태 주인 몫이라 화면은 «저장했어요» 를 띄우지 않는다. `upload` · `addSticker` 가 `'conflict'`(다시 받는 사이 끝남)를 돌려주면 `'failed'` 처럼 조용히 넘어간다(안내는 상태 주인).
-- **받기**: `loadMyHomePage` = `store.pullMine()`(못 받으면 «마이홈을 못 불러왔어요 [다시 시도]»). 친구 홈 구경은 `store.openView(코드, 이름힌트)` · 돌아오기는 `closeView()` — 내 홈은 사본 없이 그대로라 백업 · 복원이 없다. 이름을 모르면 명함(`social-api.js fetchCards`)으로 한 줄.
+- **받기**: `loadMyHomePage` = `store.pullMine()`. 받은 상태 → 화면 모양은 `mhStateMod._mhLoadView()`(순수 판단 `TwMyHomeState.loadViewOf`) 한 곳이다.
+  - 받은 값(판 `pageVersion`)이 하나도 없으면(받는 중 · 실패 · 계정이 바뀌어 비움) 빈 페이지를 그리지 않는다 — 본문(`#mhHomeLeft` · `#mhHomeRight`)을 숨기고(`#mhPageHome.mh-blank`) 그 자리에 «마이홈을 불러오는 중이에요…» 또는 «마이홈을 못 불러왔어요 [다시 시도]». 방명록 단추는 홈 자료와 따로 받아 남긴다.
+  - 지난번에 받은 값이 있는데 다시 받기가 실패했으면 값은 그대로 보이고 위 띠에 [다시 시도].
+  - 고치기 단추(글 칸 · 툴바 · [+ 스티커] · BGM · 사진 · 제목 [수정] · [마이홈 수정] · 바탕화면 [환경 설정])는 `paintEditLock` 이 남의 집 · 미리보기 · 못 받음일 때 숨긴다(그리기마다 · `_mhPaintVisitUI` 가 부른다). 진입로(사진 · 스티커 관리 창 · 끌기 · 제목 · BGM · [마이홈 수정])도 `store.canEdit()` 을 본다. 닉네임 「수정」 · 일정 입력은 홈 자료와 따로라 구경 · 미리보기만 본다.
+  - «적어보세요» 안내(CSS `:empty:before`)는 글 칸이 열려 있을 때(`contenteditable="true"`)만 — 못 받은 홈 · 남의 빈 소개에는 안 뜬다.
+  - 검사: `checks/sim-myhome-load-fail.js`. 친구 홈 구경은 `store.openView(코드, 이름힌트)` · 돌아오기는 `closeView()` — 내 홈은 사본 없이 그대로라 백업 · 복원이 없다. 이름을 모르면 명함(`social-api.js fetchCards`)으로 한 줄.
 - **한 방문에 자료는 한 번**: 집이 바뀔 때(구경 시작 · 끝 · 👁 미리보기 켜고 끄기)만 `_mhApplyVisitUI` — 바탕화면(책장 `onVisit`) · 말랑이(`applyVisit`)에 알려 그 집 자료를 맞춘다. 이름이 늦게 바뀐 때 · 닉네임 편집이 끝난 때는 `_mhPaintVisitUI`(제목줄 · 버튼 · 잠금만). 마이홈 창을 닫는 길의 돌아오기(`closeFriendHomeView({ closing: true })`)는 말랑이를 다시 띄우지 않는다.
 - **사진**: 채팅 · 내 정보 · 플레이리스트 명함은 `store.avatar()`(없으면 `ensureMine({ site:'quiet' })` 한 번). 옛 `firebaseAPI.getMyHome` · `saveMyHome` 은 걷었다(`firebase-init.js`).
 - **바뀐 것**: 스티커 움직임 속도 칸 이름 `animSpd` → `animSpeed`(서버 이름 하나로). 옛 프로필 사진 200,000자 JPEG 되돌리기는 걷었다(서버가 PNG 도 받는다).
