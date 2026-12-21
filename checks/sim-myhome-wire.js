@@ -59,7 +59,7 @@ async function runReal(S, o){
     fetchOf: async (c) => { log.push('GET of ' + c); const h = lib.homeOf(clone(friend)); return { page: h.page, desktop: h.desktop }; },
     patchPage: async (v, f) => { log.push('PATCH ' + JSON.stringify(Object.keys(f))); return v + 1; }, putDesign: async (v) => v + 1, uploadImage: async () => 'https://a/u.png', reset: () => {},
   };
-  const store = loadMod(S['myhome-store.js']).createMyHomeStore({ api, lib, errs: loadMod(S['api-errors.js']), apiErrors: { notify: () => {} }, notifyError: () => true, toast: () => {}, previewOn: () => false, rules: loadMod(S['myhome-sticker-rules.js']) });
+  const store = loadMod(S['myhome-store.js']).createMyHomeStore({ health: { onRecover: () => () => {} }, api, lib, errs: loadMod(S['api-errors.js']), apiErrors: { notify: () => {} }, notifyError: () => true, toast: () => {}, previewOn: () => false, rules: loadMod(S['myhome-sticker-rules.js']) });
   const win = {};
   const stMod = new Function('window', 'module', S['myhome-state.js'] + '\nreturn window.TwMyHomeState;')(win, undefined);
   const st = stMod.createMyHomeState({ _myHomeFriends: () => ({}), myhomeStore: store });

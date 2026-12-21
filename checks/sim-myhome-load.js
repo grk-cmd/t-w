@@ -41,7 +41,7 @@ async function judge(apiSrc, quiet){
     putDesign: async (v, d) => { log.push(['PUT', clone(d)]); return v + 1; },
     uploadImage: async () => 'https://x/u.png', reset: () => {},
   };
-  const store = loadMod(SRC['myhome-store.js']).createMyHomeStore({ api, lib, errs: loadMod(SRC['api-errors.js']), apiErrors: { notify: () => {} }, notifyError: () => true, toast: () => {}, previewOn: () => false, rules });
+  const store = loadMod(SRC['myhome-store.js']).createMyHomeStore({ health: { onRecover: () => () => {} }, api, lib, errs: loadMod(SRC['api-errors.js']), apiErrors: { notify: () => {} }, notifyError: () => true, toast: () => {}, previewOn: () => false, rules });
 
   if (!quiet) say('§2 서버 → 화면: 화면이 쓰는 칸이 전부 있다');
   const keys = Object.keys(store.mine().page);
@@ -60,7 +60,7 @@ async function judge(apiSrc, quiet){
   await store.setDesign({ theme: { tab: '#abcdef' } });
   const put = log.find((l) => l[0] === 'PUT');
   c(!!put && put[1].presets && put[1].presets[0] && put[1].presets[0].name === '봄' && put[1].presets[2].name === '겨울' && put[1].presetCur === 2, '디자인을 다시 저장해도(프리셋을 안 넘겨도) 프리셋 · 고른 칸이 그대로 실린다');
-  const blank = loadMod(SRC['myhome-store.js']).createMyHomeStore({ api, lib, errs: loadMod(SRC['api-errors.js']), apiErrors: { notify: () => {} }, notifyError: () => true, toast: () => {}, previewOn: () => false, rules });
+  const blank = loadMod(SRC['myhome-store.js']).createMyHomeStore({ health: { onRecover: () => () => {} }, api, lib, errs: loadMod(SRC['api-errors.js']), apiErrors: { notify: () => {} }, notifyError: () => true, toast: () => {}, previewOn: () => false, rules });
   c(blank.page().bio === '' && blank.page().avatar === null && blank.page().themePresets === null && blank.page().themePresetCur === null && JSON.stringify(blank.page().stickers) === '{}', '받기 전 빈 홈은 기본값(프리셋 없음)');
   c(!JSON.stringify(blank.page()).includes('undefined'), 'undefined 칸 없음');
   return bad;

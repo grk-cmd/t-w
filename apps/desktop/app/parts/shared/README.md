@@ -482,6 +482,7 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - **내놓는 것**: `down()` · `ok()` · `onRecover(fn)` → 떼는 함수 · `isDown()` · `reset()` · `DELAYS` · `RECOVER_SPREAD_MS`.
 - **구독자**: 못 받은 값 다시 받기(`load-state.js` · 달성표 · 원격 설정) · 닿지 않는 동안 모아 둔 realtime 알림(`realtime/rt-hub.js`).
 - **함정**: 확인이 4xx 로 끝나면(복귀도 내려감도 아님) 닿지 않음이 남아 다음 간격으로 이어 간다. 복귀 알림은 다시 받기 계기일 뿐 — 받는 쪽은 자기 상태(못 받음)를 보고 거른다.
+- **못 보낸 쓰기(0.14.7)**: 데이터를 쥔 자동 쓰기 — 🎯 집중 진척(`focus/focus-progress.js`) · 👑 달성표 오늘 초(`focus/chal-store.js`) · 🏠 마이홈 고침(`myhome/myhome-store.js`) · 🧬 옷장 고침(`character/closet.js`) — 는 복귀 알림에 못 보낸 것을 한 번 보낸다. 또 실패하면 데이터는 그대로 두고 번호를 다시 띄우지 않으며, 다음 평소 때(칸 넘김 · 다음 고침 · 끄기)를 기다린다. 사용자가 누른 쓰기는 건드리지 않는다.
 - 검사: `checks/sim-api-health.js`(가짜 시계 · 간격 경계 · mutation test).
 
 ## `load-state.js` — 📦 서버 값 하나를 받는 틀
