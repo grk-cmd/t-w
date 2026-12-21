@@ -317,6 +317,20 @@ async function judge(S){
       s3.last().kill(1006); await tick(); await s3.clock.advance(1000); await readyOn(s3);
       chk(sg.join() === 'true', '  ↳ 다음 짧은 다시 붙기엔 다시 받기를 또 부르지 않는다 — ' + sg.join());
     }
+    { /* 모은 알림이 없으면 멈춘 채 복귀해도 아무것도 남기지 않는다 — 첫 받기와 겹쳐 두 번 나가지 않게 */
+      const h4 = mkHealth(); const s4 = mk(S, null, null, { health: h4 }); const g4 = [];
+      s4.hub.on('friends', (n) => g4.push(n.resync));
+      h4.recover(); await tick();   // (a) 켜기 전 복귀
+      s4.hub.start(); await readyOn(s4);
+      chk(g4.length === 0, '★ 켜기 전 API 복귀 → 첫 ready 에 다시 받기 0 — ' + g4.join());
+      s4.hub.stop(); h4.recover(); await tick();   // (b) stop 뒤 복귀
+      s4.hub.start(); await readyOn(s4);
+      chk(g4.length === 0, '★ stop 뒤 API 복귀 → 다시 시작한 ready 에 다시 받기 0 — ' + g4.join());
+      const w4 = s4.last(); w4.msg({ t: 'sessionLost' }); w4.kill(4004); await tick();
+      h4.recover(); await tick(); await s4.clock.advance(1000);
+      s4.hub.start(); await readyOn(s4);
+      chk(g4.length === 0, '  ↳ 모은 것 없이 멈춤(4004) 뒤 복귀 → 다시 시작한 ready 에 다시 받기 0 — ' + g4.join());
+    }
     /* health 가 없으면 예전처럼 늘 바로 */
     const p = mk(S); const pg = [];
     p.hub.on('friends', (n) => pg.push(n.resync));
@@ -814,11 +828,12 @@ await judge(SRC0);
 say('── 7. mutation test');
 const BREAKS = [
   ['HUB', "      if(holding()) hold(p); else emitKind(m.kind, p);", "      emitKind(m.kind, p);", 'API 가 닿지 않아도 알림을 바로 부름(옛 코드 — 실패할 GET 이 쌓임)'],
-  ['HUB', "      if(holding()){ held.clear(); heldResync = true; }   // API 가 돌아오면 한 번\n      else { if(owed) dropHeld(); resync(); }", "      resync();", 'API 가 닿지 않아도 다시 붙기 메우기를 바로 부름'],
+  ['HUB', "      if(holding()){ held.clear(); heldResync = true; }   // API 가 돌아오면 한 번\n      else { dropHeld(); resync(); }", "      resync();", 'API 가 닿지 않아도 다시 붙기 메우기를 바로 부름'],
   ['HUB', "    held.set(k, p);", "    held.set(k + Math.random(), p);", '같은 알림을 하나로 안 모음'],
   ['HUB', "    if(!held.has(k) && held.size >= HELD_MAX){ held.clear(); heldResync = true; return; }", "", '모으는 수에 상한 없음'],
-  ['HUB', "    if(!started){ held.clear(); heldResync = true; return; }", "", '끈 뒤 복귀에도 모은 알림을 부름'],
-  ['HUB', "    if(!started){ held.clear(); heldResync = true; return; }", "    if(!started){ dropHeld(); return; }", '★ 멈춘 채(sessionLost 등) 복귀하면 모은 알림을 버림 — 유예 안에 다시 붙으면 그 사이 알림을 잃음'],
+  ['HUB', "    if(!started){ if(held.size){ held.clear(); heldResync = true; } return; }", "", '끈 뒤 복귀에도 모은 알림을 부름'],
+  ['HUB', "    if(!started){ if(held.size){ held.clear(); heldResync = true; } return; }", "    if(!started){ held.clear(); heldResync = true; return; }", '★ 모은 것이 없어도 멈춘 채 복귀하면 다음 ready 에 resync(켜기 전 · stop 뒤 복귀 → 첫 받기와 겹쳐 두 번 · 2회차 head 모양)'],
+  ['HUB', "    if(!started){ if(held.size){ held.clear(); heldResync = true; } return; }", "    if(!started){ dropHeld(); return; }", '★ 멈춘 채(sessionLost 등) 복귀하면 모은 알림을 버림 — 유예 안에 다시 붙으면 그 사이 알림을 잃음'],
   ['HUB', "    }else if(owed){ dropHeld(); resync(); }", "    }", '멈춘 채 복귀한 뒤 다시 붙어도 다시 받기를 안 부름'],
   ['HUB', "  if(health) health.onRecover(release);", "", '복귀 때 모은 알림을 안 부름(놓침)'],
   ['HUB', "    const all = heldResync, list = Array.from(held.values());\n    dropHeld();", "    const all = heldResync, list = Array.from(held.values());", '복귀 뒤 모은 것을 안 비움(다음 복귀에 또 부름)'],
@@ -832,7 +847,7 @@ const BREAKS = [
   ['HUB', "        if(phase === 'open' && claimNext) o.claim = true;", "        o.claim = true;", '다시 붙기 · 토큰 갱신에도 claim(밀려난 앱이 남을 밈)'],
   ['HUB', "    authFails = 0; claimNext = false;", "    authFails = 0;", '다시 붙을 때 또 차지'],
   ['HUB', "    if(gap != null && gap > graceOf(m)){", "    if(gap != null){", '짧게 끊겨도 다 다시 받음(몰림)'],
-  ['HUB', "      else { if(owed) dropHeld(); resync(); }\n", "", '오래 끊겨도 다시 받기 없음(놓친 알림)'],
+  ['HUB', "      else { dropHeld(); resync(); }   // 다시 받기가 모은 알림까지 덮는다 — 흩는 사이 복귀가 또 부르지 않게\n", "", '오래 끊겨도 다시 받기 없음(놓친 알림)'],
   ['HUB', "    if(gap != null && gap > graceOf(m)){", "    if(gap != null && gap > 20000){", 'graceMs 대신 박힌 20초'],
   ['HUB', "        if(done.has(fn)) continue;", "", '같은 함수를 종류마다 다시 부름'],
   ['HUB', "      if(!kindFns.has(m.kind)) return;", "      if(!kindFns.has(m.kind)){ emitKind('friends', {}); return; }", '모르는 종류를 다른 데로 흘림'],

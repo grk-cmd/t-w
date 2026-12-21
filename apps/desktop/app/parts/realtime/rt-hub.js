@@ -153,7 +153,7 @@ function createRtHub(deps){
   /* API 복귀 — 모아 둔 알림을 한 번씩. 멈춘 채(stopWith — 세션 잃음 · 다른 기기 등)면 다음 ready 에 전부 다시 받기 한 번으로 미룬다.
      버리는 것은 stop · bye · quit(dropHeld)뿐 — 유예 안에 다시 붙으면 ready 가 다시 받지 않아, 버리면 그 사이 알림이 사라진다 */
   function release(){
-    if(!started){ held.clear(); heldResync = true; return; }
+    if(!started){ if(held.size){ held.clear(); heldResync = true; } return; }   // 모은 것이 없으면(켜기 전 · stop 뒤) 아무것도 안 남긴다
     const all = heldResync, list = Array.from(held.values());
     dropHeld();
     if(all){ resync(); return; }
@@ -219,7 +219,7 @@ function createRtHub(deps){
     const owed = heldResync && !holding();   // 멈춘 채 API 가 돌아왔다(release) — 이번 ready 에 한 번
     if(gap != null && gap > graceOf(m)){
       if(holding()){ held.clear(); heldResync = true; }   // API 가 돌아오면 한 번
-      else { if(owed) dropHeld(); resync(); }
+      else { dropHeld(); resync(); }   // 다시 받기가 모은 알림까지 덮는다 — 흩는 사이 복귀가 또 부르지 않게
     }else if(owed){ dropHeld(); resync(); }
   }
   function clearPong(){ if(pongTimer){ tClear(pongTimer); pongTimer = null; } }
