@@ -168,6 +168,7 @@ function buildVisit(env, src){
   deps.myhomeStore = { openView: async (code) => { env.viewing = code; return 'ok'; }, closeView: () => { env.viewing = null; }, mine: () => ({ load: 'ready' }), LOAD: { READY: 'ready' }, pullMine: () => Promise.resolve(true), setViewName: () => {} };
   deps.setMyHomeOpen = () => {};
   deps.friendReqBtn = { refresh(){} };   // 0.14 남의 마이홈 [친구 신청] 버튼 — 구경 열기 · 닫기가 다시 그린다
+  deps.paintEditLock = () => {};   // ✏️ 고치기 단추 잠금(myhome-page.js) — 이 검사 밖(sim-myhome-load-fail)
   const win = new Proxy(env.ctx, { get: (t, k) => (k in t ? t[k] : any), set: (t, k, v) => { t[k] = v; return true; } });
   const ls = { getItem: () => null, setItem(){}, removeItem(){} };
   const api = new Function('window', 'document', 'localStorage', 'navigator', 'firebaseAPI', 'companion', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'THREE', 'addEventListener', 'removeEventListener', 'module', 'TwMyHomeHooks',
