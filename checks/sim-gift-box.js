@@ -320,6 +320,17 @@ async function judge(S){
     await fl.box.enterHome(); fl.srv.boxErr = null;
     await fl.box.enterHome();
     chk(count(fl.log, /^GET box$/) === 2 && ons(fl) === 'a,b', '  못 받았으면 다시 들어올 때 다시 받는다');
+    const ms = mk(S); scr(ms);
+    await ms.box.enterHome(); ms.box.leaveHome();
+    ms.srv.items.push(gift('d', 400)); ms.srv.boxErr = apiErr(503, 'X');
+    ms.box.listen(); ms.signal(); await flush(); await flush();
+    const nms = count(ms.log, /^GET box$/);
+    chk(ms.box.box().load === 'ready' && ids(ms.box) === 'a,b★,c(치움)', '  ready 에서 신호 받기가 실패해도 받아 둔 줄은 그대로(ready · «못 불러옴» 아님)');
+    ms.srv.boxErr = null;
+    await ms.box.enterHome();
+    chk(count(ms.log, /^GET box$/) === nms + 1 && ons(ms) === 'a,b,d', '    그 뒤 다시 들어오면 한 번 받아 새 선물이 뜬다');
+    await ms.box.enterHome();
+    chk(count(ms.log, /^GET box$/) === nms + 1, '    받기가 성공하면 다음 들어오기는 다시 요청 0');
     /* 👁 미리보기 — 방문자에게 보이는 내 선물(받은 줄 · 요청 0) */
     const vm = mk(S); scr(vm);
     chk(vm.box.visibleMine() === null, '미리보기 — 받기 전엔 모른다(null · 빈 목록이 아니다)');
@@ -535,10 +546,24 @@ function wiring(S, loud){
       e.box.enterHome(); await flush();
       chk(e.box.onScreen().length === 0, '들어온 직후 받기 전엔 빈다');
     };
-    await mut('들어올 때 ready 여도 또 받으면', 'if(st.load === LOAD.READY && !queued){', 'if(false){', async (S) => {
+    await mut('들어올 때 ready 여도 또 받으면', 'if(st.load === LOAD.READY && !queued && !missed){', 'if(false){', async (S) => {
       const e = mk(S); screenOf(e); await e.box.pull(false);
       await e.box.enterHome();
       chk(count(e.log, /^GET box$/) === 1, '이미 받았으면 들어올 때 요청 0');
+    });
+    await mut('ready 에서 신호 받기가 실패해도 다음 들어오기가 건너뛰면', 'else if(st.load === LOAD.READY) missed = true;', '', async (S) => {
+      const e = mk(S); screenOf(e); await e.box.enterHome(); e.box.leaveHome();
+      e.srv.boxErr = apiErr(503, 'X'); e.box.listen(); e.signal(); await flush(); await flush();
+      e.srv.boxErr = null; const n = count(e.log, /^GET box$/);
+      await e.box.enterHome();
+      chk(count(e.log, /^GET box$/) === n + 1, '신호 받기 실패 뒤 들어오면 한 번 받는다');
+    });
+    await mut('받기가 성공해도 «다시 받아야 함» 을 안 지우면', 'st.load = LOAD.READY; missed = false;', 'st.load = LOAD.READY;', async (S) => {
+      const e = mk(S); screenOf(e); await e.box.enterHome(); e.box.leaveHome();
+      e.srv.boxErr = apiErr(503, 'X'); e.box.listen(); e.signal(); await flush(); await flush();
+      e.srv.boxErr = null; await e.box.enterHome(); e.box.leaveHome(); const n = count(e.log, /^GET box$/);
+      await e.box.enterHome();
+      chk(count(e.log, /^GET box$/) === n, '다시 받은 뒤 들어오기는 요청 0');
     });
     await mut('미리보기가 치운 선물도 보이면', '.filter((x) => !x.hidden).filter(', '.filter(', async (S) => {
       const e = mk(S); await e.box.pull(false);

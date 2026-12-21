@@ -73,6 +73,7 @@ function createGiftBox(deps){
   let laneTail = Promise.resolve();
   const inLane = (job) => { const p = laneTail.then(job); laneTail = p.catch(() => {}); return p; };
   let queued = null, queuedNotify = false;   // 줄에 서서 아직 시작하지 않은 받기
+  let missed = false;   // ready 에서 받기(신호 · resync)가 실패했다 — 받아 둔 줄은 그대로 보이고, 다음 enterHome 이 한 번 받는다
   let unsub = null;
 
   function emit(){
@@ -127,13 +128,14 @@ function createGiftBox(deps){
     catch(e){
       if(g !== gen) return 'stale';
       if(st.load === LOAD.LOADING) st.load = LOAD.FAILED;
+      else if(st.load === LOAD.READY) missed = true;
       if(notify) report(e, 'pull');
       emit();
       return 'failed';
     }
     if(g !== gen) return 'stale';
     st.items = got.items; st.unseenCount = got.unseenCount; st.starCount = got.starCount; st.boxKeep = got.boxKeep; st.starMax = got.starMax;
-    st.load = LOAD.READY;
+    st.load = LOAD.READY; missed = false;
     if(stage.on && hs === homeSeq) stage.fresh = true;
     emit();
     return 'ready';
@@ -258,8 +260,8 @@ function createGiftBox(deps){
   function attachScreen(s){ screen = { room: s.room, has: s.has }; }
   function enterHome(){
     homeSeq++;
-    /* 이미 받았고 줄에 선 받기도 없다 — 서버 신호(gifts)가 받은 줄을 맞춰 두므로 다시 받지 않는다(요청 0) */
-    if(st.load === LOAD.READY && !queued){
+    /* 이미 받았고 줄에 선 받기도 없다 — 서버 신호(gifts)가 받은 줄을 맞춰 두므로 다시 받지 않는다(요청 0). 신호 받기가 실패했으면(missed) 받는다 */
+    if(st.load === LOAD.READY && !queued && !missed){
       stage.on = true; stage.fresh = true;
       emit();
       return Promise.resolve('ready');
@@ -351,7 +353,7 @@ function createGiftBox(deps){
     st.load = LOAD.IDLE; st.items = []; st.unseenCount = null; st.starCount = null; st.boxKeep = null; st.starMax = null;
     pending = new Map();   // 옛 계정 일의 finally 는 gen 이 달라 새 Map 을 건드리지 않는다
     stage.on = false; stage.fresh = false;
-    queued = null; queuedNotify = false;
+    queued = null; queuedNotify = false; missed = false;
     laneTail = Promise.resolve();   // 옛 계정 일은 gen 이 달라 스스로 끝난다 — 새 계정 일은 그것을 기다리지 않는다
     if(unsub) unsub();
     emit();
