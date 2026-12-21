@@ -1,12 +1,21 @@
 import { useMutation } from '@tanstack/react-query';
-import { saveBugReport, useRefreshBugReport } from '@/entities/bug-report';
-import { useDb } from '@/shared/api';
+import { useBugReportPort, useRefreshBugReport, type BugReport } from '@/entities/bug-report';
+import { refreshOnConflict, type Versioned } from '@/shared/api';
 
 export function useSaveBugReport() {
-  const db = useDb();
+  const port = useBugReportPort();
   const refresh = useRefreshBugReport();
   return useMutation({
-    mutationFn: ({ notice, link }: { notice: string; link: string }) => saveBugReport(db, notice, link),
+    mutationFn: ({
+      from,
+      notice,
+      link,
+    }: {
+      from: Versioned<BugReport | null>;
+      notice: string;
+      link: string;
+    }) => port.save(from, notice, link),
     onSuccess: refresh,
+    onError: refreshOnConflict(refresh),
   });
 }

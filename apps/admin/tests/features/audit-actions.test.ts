@@ -1,22 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { publishAnnounce } from '@/entities/notice/announce';
+import { publishAnnounce } from '@/entities/notice/announce/api/firebase';
 import type { CatalogEntry } from '@/entities/catalog';
-import { sendBroadcast } from '@/entities/inbox';
+import { sendBroadcast } from '@/entities/inbox/api/firebase';
 import { createLicense } from '@/entities/license';
 import { closeRooms } from '@/entities/room';
 import { deleteEntries } from '@/features/catalog/delete-entries';
-import { approveRequest, approveRequests, rejectRequest } from '@/features/license/approve-request';
-import { grantRow, type PlanRow } from '@/features/license/bulk-grant';
-import { grantByFriendCode } from '@/features/license/grant-by-code';
-import { removeKeys, revokeKeys } from '@/features/license/revoke-key';
-import { closeAllRooms } from '@/features/room/close-room';
+import {
+  approveRequest,
+  approveRequests,
+  rejectRequest,
+} from '@/features/license/approve-request/api/firebase';
+import type { PlanRow } from '@/features/license/bulk-grant';
+import { grantRow } from '@/features/license/bulk-grant/api/firebase';
+import { grantByFriendCode } from '@/features/license/grant-by-code/api/firebase';
+import { removeKeys, revokeKeys } from '@/features/license/revoke-key/api/firebase';
+import { closeAllRooms } from '@/entities/room/api/firebase';
 import {
   createInviteCodes,
   grantInvites,
   grantInvitesAll,
   revokeInvitesAll,
-} from '@/features/user/grant-invites';
-import { dismissReportsMany, takeDownAwayImg } from '@/features/user/moderate-report';
+} from '@/features/user/grant-invites/api/firebase';
+import { dismissReportsMany, takeDownAwayImg } from '@/features/user/moderate-report/api/firebase';
 import { auditsOf, fakeDb, type Write } from '../shared/fakeDb';
 import { fakeFiles } from '../shared/fakeFiles';
 

@@ -286,8 +286,8 @@ TwNetReady.whenNetReady(()=>noticeFeed.start());   // 켤 때 한 번 — 계정
 
 ## window-mode.js — 🪟 창 모드 정하기 · 활성 앱 판정
 
-- **책임**: `_applyActiveAppState`(포커싱 어플 폴링 결과로 누적 시간 · 게이트 · 달성표 · 자기 창 · 펜 앱을 갱신) · `applyDesktopRunClass`(화면 · 런처 상태의 앱 모드 · 마이홈 열림을 보고 `runmode` · `config` 클래스 · 바닥 · 그림자를 정하고 main 에 창 모드 creator · myhome · launcher · run 을 보낸다). 집중이 끝나면(쌓던 → 안 쌓음) `focusProgressMod.focusEnded()` 로 못 올린 몫을 올린다 · 로비(`#inviteOverlay`)가 떠 있어도 마이홈 크기로 연다.
-- **만드는 법**: `TwWindowMode.createWindowMode({ … 14개 })` — 읽는 함수 둘(`creatorOpen` · `focusProgressMod`) · 쓰는 함수 하나(`setFocusGateSleep`) · 런처 상태 `launcherState`(읽기만) · 값 열(`focusGate` — «투게더워킹 창이 앞이면 안 잠듦» 규칙, `focus/focus-gate.js` 포함). 원래 자리(데스크탑 실행 화면 구역 머리 앞)에서 만든다.
+- **책임**: `_applyActiveAppState`(포커싱 어플 폴링 결과로 누적 시간 · 게이트 · 달성표 · 자기 창 · 펜 앱을 갱신) · `applyDesktopRunClass`(화면 · 런처 상태의 앱 모드 · 마이홈 열림을 보고 `runmode` · `config` 클래스 · 바닥 · 그림자를 정하고 main 에 창 모드 creator · myhome · launcher · run 을 보낸다). 로비(`#inviteOverlay`)가 떠 있어도 마이홈 크기로 연다.
+- **만드는 법**: `TwWindowMode.createWindowMode({ … 13개 })` — 읽는 함수 하나(`creatorOpen`) · 쓰는 함수 하나(`setFocusGateSleep`) · 런처 상태 `launcherState`(읽기만) · 값 열(`focusGate` — «투게더워킹 창이 앞이면 안 잠듦» 규칙, `focus/focus-gate.js` 포함). 원래 자리(데스크탑 실행 화면 구역 머리 앞)에서 만든다.
 - **내보내는 것**: `_applyActiveAppState` · `applyDesktopRunClass`(app.js 가 같은 이름 const 로).
 - **함정**: `applyDesktopRunClass` 는 «누군가 불러줘야» 한다 — 오버레이를 여는 새 길이 생기면 여기도 부를 것. 여는 쪽 플래그가 아니라 화면(오버레이 `.on`)을 본다. 검사: `checks/sim-window-mode.js`.
 

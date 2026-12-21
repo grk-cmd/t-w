@@ -7,12 +7,20 @@ test('광고 배너 — 이미지가 있는 칸만 배열로 통째로 저장한
     catalog: { adBanner: [{ img: 'https://ads.example/old.png', link: 'https://old.example' }] },
   });
   await openMenu(page, 'settings');
+  // 광고 배너는 설정 화면의 따로 된 탭이다 — 처음엔 설정 탭이 열려 있다.
   const banner = card(page, '광고 배너');
+  await expect(page.locator('section.card', { hasText: '광고 배너' })).toBeHidden();
+  await page.getByRole('tab', { name: '광고 배너' }).click();
   const imgs = banner.getByPlaceholder('이미지 주소 (https)');
   const links = banner.getByPlaceholder('링크 (선택)');
   await expect(imgs.nth(0)).toHaveValue('https://ads.example/old.png');
 
   await imgs.nth(2).fill('http://ads.example/plain.png');
+  // 탭을 오가도 저장 전 값이 남는다.
+  await page.getByRole('tab', { name: '설정' }).click();
+  await expect(banner).toBeHidden();
+  await page.getByRole('tab', { name: '광고 배너' }).click();
+  await expect(imgs.nth(2)).toHaveValue('http://ads.example/plain.png');
   await banner.getByRole('button', { name: '게시' }).click();
   await expect(banner.getByText('이미지 주소는 https:// 로 시작해야 해요')).toBeVisible();
   expect(await dbGet('catalog/adBanner')).toEqual([
@@ -131,72 +139,47 @@ const RELEASES = [
     published_at: '2026-10-04T00:00:00Z',
     draft: false,
     prerelease: true,
-    assets: [{ name: 'beta.yml', download_count: 5 }],
   },
   {
     tag_name: 'v0.10.2',
-    published_at: new Date(Date.now() - 5 * 3_600_000 - 60_000).toISOString(),
+    published_at: '2026-10-01T00:00:00Z',
     draft: false,
     prerelease: false,
-    assets: [
-      { name: 'Together-Working-Setup-0.10.2.exe', download_count: 1234 },
-      { name: 'Together-Working-Setup-0.10.2.exe.blockmap', download_count: 999 },
-      { name: 'latest.yml', download_count: 5678 },
-      { name: 'Together-Working-0.10.2-arm64.dmg', download_count: 30 },
-      { name: 'Together-Working-0.10.2-x64.dmg', download_count: 7 },
-    ],
   },
   {
     tag_name: 'v0.9.8',
     published_at: '2026-09-01T00:00:00Z',
     draft: false,
     prerelease: false,
-    assets: [
-      { name: 'Together.Working-0.9.8-arm64.dmg', download_count: 3 },
-      { name: 'Together.Working-0.9.8-x64.dmg', download_count: 2 },
-    ],
   },
 ];
 
-// 실제 GitHub 는 부르지 않는다 — 가짜 응답을 돌려주고, 부른 주소만 확인한다.
-test('릴리스 다운로드 — 정식 릴리스만 파일별 수를 보여 준다', async ({ page, seed }) => {
-  const calls: string[] = [];
-  await page.route('https://api.github.com/**', (route) => {
-    calls.push(route.request().url());
-    return route.fulfill({ json: RELEASES });
-  });
+// 설정은 기능별 구역 — Firebase 판에는 정수 설정 목록 · 하루 한도가 없어 «친구 · 선물 · 방명록» · «집중 · 일정» 구역이 없다.
+test('설정 구역 — 기능별 순서 · 빈 구역은 숨김 · 목차를 누르면 그 구역으로', async ({ page, seed }) => {
   await seed();
   await openMenu(page, 'settings');
-  const releases = card(page, '릴리스 다운로드');
-  const rows = releases.locator('tbody tr');
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText('0.10.2');
-  await expect(rows.nth(0)).toContainText('Latest');
-  await expect(rows.nth(0)).toContainText('공개 후 5시간');
-  await expect(rows.nth(0).locator('td').nth(2)).toHaveText('1,234');
-  await expect(rows.nth(0).locator('td').nth(3)).toHaveText('37 (arm64 30 · x64 7)');
-  await expect(rows.nth(0).locator('td').nth(4)).toHaveText('5,678');
-  await expect(rows.nth(1).locator('td').nth(3)).toHaveText('5 (arm64 3 · x64 2)');
-  await expect(releases).not.toContainText('beta');
-  expect(calls).toHaveLength(1);
-  expect(calls[0]).toMatch(/^https:\/\/api\.github\.com\/repos\/grk-cmd\/t-w\/releases\?per_page=\d+$/);
+  const toc = page.getByRole('navigation', { name: '설정 목차' });
+  await expect(toc.getByRole('button')).toHaveText([
+    '🚪 방',
+    '✉️ 가입 · 초대',
+    '🐞 제보',
+    '📱 앱',
+    '🛠️ 서버 운영',
+  ]);
+  await expect(page.getByRole('heading', { name: '🎁 친구 · 선물 · 방명록' })).toHaveCount(0);
 
-  await releases.getByRole('button', { name: '새로고침' }).click();
-  await expect.poll(() => calls.length).toBe(2);
-});
+  // 카드가 제 구역 안에 있다.
+  const room = page.getByRole('region', { name: '🚪 방' });
+  await expect(room.getByRole('heading', { name: '방 입장 최소 버전' })).toBeVisible();
+  await expect(room.getByRole('heading', { name: '방 서버 타이밍' })).toBeVisible();
+  await expect(room.getByRole('heading', { name: '방 서버 프레임 상한' })).toBeVisible();
+  const app = page.getByRole('region', { name: '📱 앱' });
+  await expect(app.getByRole('heading', { name: '앱 최소 버전' })).toBeVisible();
+  await expect(app.getByRole('heading', { name: '게임 설정' })).toBeVisible();
+  const signup = page.getByRole('region', { name: '✉️ 가입 · 초대' });
+  await expect(signup.getByRole('link', { name: '✉️ 초대장' })).toHaveAttribute('href', '#/invites');
 
-test('릴리스 다운로드 — 요청 한도 · 실패는 짧게 알리고 다른 카드는 그대로', async ({ page, seed }) => {
-  let status = 403;
-  await page.route('https://api.github.com/**', (route) =>
-    route.fulfill({ status, json: { message: 'API rate limit exceeded' } }),
-  );
-  await seed({ config: { minRoomVer: '1.4.2' } });
-  await openMenu(page, 'settings');
-  const releases = card(page, '릴리스 다운로드');
-  await expect(releases.getByText('GitHub 요청 한도 — 잠시 뒤 새로고침')).toBeVisible();
-  await expect(card(page, '방 입장 최소 버전').locator('code.key')).toHaveText('1.4.2');
-
-  status = 500;
-  await releases.getByRole('button', { name: '새로고침' }).click();
-  await expect(releases.getByText('불러오지 못했어요')).toBeVisible();
+  const ops = page.getByRole('region', { name: '🛠️ 서버 운영' });
+  await toc.getByRole('button', { name: '🛠️ 서버 운영' }).click();
+  await expect(ops.getByRole('heading', { name: '서버 운영 설정' })).toBeInViewport();
 });

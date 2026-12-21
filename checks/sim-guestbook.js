@@ -84,6 +84,7 @@ function mkEnv(opt){
   const rt = {
     on: (k, fn) => { (env.kinds[k] = env.kinds[k] || []).push(fn); return () => { const a = env.kinds[k], i = a.indexOf(fn); if(i >= 0) a.splice(i, 1); }; },
     onState: (fn) => { env.states.push(fn); return () => { const i = env.states.indexOf(fn); if(i >= 0) env.states.splice(i, 1); }; },
+    serverNow: () => null,   // 서버 시계 모름 — 방명록 feed 는 이때 박수를 막지 않는다
     send: (m) => { env.sent.push(JSON.stringify(m)); return true; },
   };
   const ids = new Map();
