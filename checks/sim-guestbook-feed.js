@@ -50,6 +50,7 @@ function mkEnv(src, opt){
     onState: (fn) => { env.states.push(fn); return () => { const i = env.states.indexOf(fn); if(i >= 0) env.states.splice(i, 1); }; },
     send: (m) => { env.sent.push(JSON.stringify(m)); return env.connected; },
   };
+  env.clock = 5000;
   const mod = loadWin(src, 'TwGuestbookFeed');
   const pendingIds = new Map();
   const pending = { idFor: (k) => { if(!pendingIds.has(k)) pendingIds.set(k, 'rid-' + (++env.ids)); return pendingIds.get(k); }, settle: (k) => { pendingIds.delete(k); }, has: (k) => pendingIds.has(k) };
@@ -57,7 +58,7 @@ function mkEnv(src, opt){
     api, rt, rtState: RT, rtDeviceOff: (s) => s === RT.SESSION_LOST || s === RT.DEVICE_REMOVED || s === RT.OTHER_DEVICE, pending,
     lastRead: { get: (u) => env.lastRead[u] || 0, set: (u, t) => { env.lastRead[u] = t; } },
     notifyError: (code, err) => { env.notes.push(code + (err && err.code ? ':' + err.code : '')); return true; },
-    translate: (e, t) => TwApiErrors.translate(e, t), ACTION: TwApiErrors.ACTION, now: () => 5000,
+    translate: (e, t) => TwApiErrors.translate(e, t), ACTION: TwApiErrors.ACTION, now: () => env.clock,
   });
   env.feed.onChange((e) => env.events.push(e.kind));
   env.notify = (n) => (env.kinds.guestbook || []).slice().forEach((fn) => fn(n));
@@ -238,6 +239,11 @@ async function judge(S){
     e.answers.clap = { status: 'ok', count: 10, todayLeft: 0, dailyMax: 5 };
     const z = await f.clap();
     chk(z.reason === 'limit' && e.notes.length === 0 && !e.calls.some((c) => c.startsWith('clap')), '서버가 남은 박수 0 이라고 준 홈은 보내지 않고 limit(요청 0)');
+    const DAY = 86400000, base = e.clock;
+    e.clock = base + DAY; e.calls.length = 0;
+    const nd = await f.clap();
+    chk(nd.ok && e.calls.filter((c) => c.startsWith('clap')).length === 1, '  받은 뒤 한국 자정이 지나면 그 0 은 어제 값 — 보내서 서버에 묻는다');
+    e.clock = base;
     e.answers.view = book({ clap: { count: 9, img: null, emoji: '🎉', todayLeft: 2, dailyMax: 5 } }); await f.refreshBook();
     // 폭죽 — 남의 방명록에서는 막힘 · 내 것에서만
     chk((await f.setEmoji('🔥')).reason === 'blocked', '폭죽 — 남의 방명록의 폭죽은 못 바꾼다(내 것만)');
@@ -366,7 +372,8 @@ async function runAll(){
     ['쓴 뒤 다시 안 받음', S.FEED.replace("    refreshBook();\n    return { ok: true };\n  }\n  async function remove", "    return { ok: true };\n  }\n  async function remove"), '다시 받아 맞춘다'],
     ['닿지 못한 글의 번호를 놓음', S.FEED.replace("if(r.status === 'ok' || (r.status === 'failed' && answered(r.err))) ids.settle(key);\n    if(!same(who, ow)) return { ok: false, reason: 'gone' };\n    if(r.status === 'stale') return { ok: false, reason: 'stale' };\n    if(r.status === 'failed') return fail(r.err);\n    refreshBook();\n    return { ok: true };\n  }\n  async function remove", "ids.settle(key);\n    if(!same(who, ow)) return { ok: false, reason: 'gone' };\n    if(r.status === 'stale') return { ok: false, reason: 'stale' };\n    if(r.status === 'failed') return fail(r.err);\n    refreshBook();\n    return { ok: true };\n  }\n  async function remove"), '같은 번호'],
     ['박수 중복을 막지 않음', S.FEED.replace("if(clapping) return { ok: false, reason: 'busy' };", ""), 'busy'],
-    ['남은 박수 0 이어도 보냄', S.FEED.replace("if(view && view.clap.todayLeft === 0) return { ok: false, reason: 'limit' };", ""), '요청 0'],
+    ['남은 박수 0 이어도 보냄', S.FEED.replace("if(view && view.clap.todayLeft === 0 && leftDay === seoulDay(now())) return { ok: false, reason: 'limit' };", ""), '요청 0'],
+    ['날이 바뀌어도 어제 0 을 믿음', S.FEED.replace("&& leftDay === seoulDay(now())) return { ok: false, reason: 'limit' };", ") return { ok: false, reason: 'limit' };"), '어제 값'],
     ['하루 몫 다 씀을 오류로 띄움', S.FEED.replace("{ refreshBook(); return { ok: false, reason: 'limit' }; }", "{ refreshBook(); return fail(r.err); }"), 'limit'],
     ['박수 수를 앱이 셈', S.FEED.replace("count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });", "count: (view.clap.count || 0) + 1, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });"), '서버 답의 수'],
     ['남의 방명록 폭죽을 바꿈', S.FEED.replace("if(owner !== me || !view) return { ok: false, reason: 'blocked' };", "if(!view) return { ok: false, reason: 'blocked' };"), '내 것만'],

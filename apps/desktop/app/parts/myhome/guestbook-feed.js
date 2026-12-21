@@ -70,6 +70,9 @@ function createGuestbookFeed(deps){
   /* 배지 */
   let badgeOn = false, badgeNum = 0, badgeGen = 0, badgeFlying = false, badgeAgain = false;
   /* 열어 둔 방명록 */
+  // 박수의 «하루» 는 서버가 한국 자정에 바꾼다(GuestbookPolicy.clapDay) — 한국은 일광 절약 시간이 없어 +9시간으로 날을 가른다
+  const seoulDay = (ms) => Math.floor((ms + 9 * 3600000) / 86400000);
+  let leftDay = null;   // view.clap.todayLeft 를 서버에서 받은 날(seoulDay)
   let owner = null, status = STATUS.IDLE, view = null, bookGen = 0, bookFlying = false, bookAgain = false, failStreak = false, manualNext = false;
   let watching = false, clapping = false, looking = false;
 
@@ -194,7 +197,7 @@ function createGuestbookFeed(deps){
         return false;
       }
       if(gen !== bookGen) return false;   // 앞 방명록에서 받은 것 — 버린다
-      view = got; status = STATUS.READY; failStreak = false;
+      view = got; leftDay = seoulDay(now()); status = STATUS.READY; failStreak = false;
       /* 내 방명록을 보고 있으면 받은 글까지는 읽은 것 — 글 시각은 서버 시계라 PC 시계가 늦어도 «새 글» 로 남지 않게 마지막 읽은 때를 최신 글 시각까지 올린다 */
       if(ow === who && got.entries.length){
         const newest = got.entries.reduce((m, en) => Math.max(m, en.ts), 0);
@@ -273,8 +276,9 @@ function createGuestbookFeed(deps){
   async function clap(){
     if(!me || !owner) return { ok: false, reason: 'closed' };
     if(clapping) return { ok: false, reason: 'busy' };
-    // 서버가 «오늘 남은 박수 0» 이라고 준 홈은 보내지 않는다 — 보내도 429 로 거절된다(남은 수를 아직 못 받았으면 보낸다)
-    if(view && view.clap.todayLeft === 0) return { ok: false, reason: 'limit' };
+    // 서버가 «오늘 남은 박수 0» 이라고 준 홈은 보내지 않는다 — 보내도 429 로 거절된다.
+    //   남은 수를 아직 못 받았거나 받은 뒤 날이 바뀌었으면(그 0 은 어제 값) 보내서 서버에 묻는다
+    if(view && view.clap.todayLeft === 0 && leftDay === seoulDay(now())) return { ok: false, reason: 'limit' };
     const who = me, ow = owner, key = 'c:' + ow;
     clapping = true;
     let r;
@@ -287,7 +291,7 @@ function createGuestbookFeed(deps){
       if(r.err && r.err.code === CLAP_LIMIT_CODE){ refreshBook(); return { ok: false, reason: 'limit' }; }   // 오늘 몫을 다 썼다 — 번호 없는 안내(오류가 아니다)
       return fail(r.err);
     }
-    if(view) view = Object.assign({}, view, { clap: Object.assign({}, view.clap, { count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });
+    if(view){ view = Object.assign({}, view, { clap: Object.assign({}, view.clap, { count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) }); leftDay = seoulDay(now()); }
     emit('book');
     return { ok: true, count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax };
   }
