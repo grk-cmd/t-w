@@ -8,17 +8,17 @@
          imageBytes — TwImageBytes(shared/image-bytes.js — inspect(dataUrl, { types, maxBytes }) → 올릴 바이트 판정)
          warn(...a)(진단 로그)
    내보냄: createGuestbookApi(deps) → {
-     fetchView(uid, owner) → Promise<{ entries:[{ id, name, text, ts, mine, canDelete }](최신이 위), clap:{ count, img, emoji, todayLeft, dailyMax }, canWrite, version }>
-       — 글이 없어도 entries:[](빈 방명록 ≠ 못 읽음). 못 읽으면 던진다. 같은 판이면 api-client 가 ETag(304)로 기억한 값을 돌려준다.
+     fetchView(uid, owner) → Promise<{ entries:[{ id, name, text, ts, mine, canDelete }](최신이 위), clap:{ count, img, emoji, todayLeft, dailyMax, resetAt }, canWrite, version }>
+       — 글이 없어도 entries:[](빈 방명록 ≠ 못 읽음). 못 읽으면 던진다. resetAt = 남은 수가 다시 차는 때(ms · 서버 UTC ISO 를 읽은 값) · 없거나 틀린 모양이면 null(모름). 같은 판이면 api-client 가 ETag(304)로 기억한 값을 돌려준다.
      fetchNewCount(uid, since) → Promise<number> — 내 방명록에서 since(ms) 뒤에 쓴 글 수. 못 읽으면 던진다.
      write(uid, owner, text, requestId) → Promise<{ status, entry?, err? }>
      remove(uid, owner, id) → Promise<{ status, err? }>
-     clap(uid, owner, requestId) → Promise<{ status, count?, todayLeft?, dailyMax?, err? }>
+     clap(uid, owner, requestId) → Promise<{ status, count?, todayLeft?, dailyMax?, resetAt?, err? }> — resetAt 은 보기와 같다(옛 요청 기록을 다시 돌려준 답은 null)
      uploadImage(uid, dataUrl) → Promise<{ status, url?, err? }> — 512KB 이하 png/webp/jpeg 만(넘으면 요청 없이 failed)
      changeLook(uid, version, { clapEmoji?, clapImageUrl? }) → Promise<{ status, err? }> — 칸이 null 이면 지움 · 칸이 없으면 그대로
        status = 'ok' | 'stale'(읽은 뒤 로그인한 사람이 바뀌었거나 읽은 적이 없어 보내지 않았다) | 'failed'(err = 서버가 준 오류)
    }
-     순수: entryOf · viewOf · PATHS (TwGuestbookApi 위)
+     순수: entryOf · viewOf · instantOf · PATHS (TwGuestbookApi 위)
    ⚠️ 쓰기는 «읽은 토큰의 주인» 과 묶는다(expectOwner) — 로그인이 바뀌는 틈에 앞 계정의 화면에서 누른 것이 새 계정 토큰으로 나가지 않게.
    ⚠️ 글 쓰기 · 박수는 requestId 를 실어 보낸다(같은 일을 다시 보내도 한 번만 — 번호를 만드는 쪽은 feed).
    ⚠️ 박수 그림은 먼저 uploadImage(Storage 내 폴더에 바로 — shared/own-image.js `clap` → url) 한 뒤 그 url 을 changeLook 의 clapImageUrl 로 보낸다(두 요청 · 서버가 우리 Storage 주소만 받는다).
@@ -46,6 +46,8 @@ const OWNER_CHANGED_CODE = 'OWNER_CHANGED';   // api-client.js — 쓰기 직전
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const count = (v) => (typeof v === 'number' && isFinite(v) && v >= 0) ? Math.floor(v) : undefined;
+/* 서버 시각(UTC ISO-8601 글자) → ms. 글자가 아니거나 못 읽으면 null(모름) — 지어내지 않는다 */
+const instantOf = (v) => { if(typeof v !== 'string') return null; const t = Date.parse(v); return isFinite(t) ? t : null; };
 const shapeError = () => Object.assign(new Error('응답 모양이 달라요'), { code: 'SHAPE' });
 
 /* 서버 글 한 줄 → 화면 글. 모양이 틀리면(id · 글 없음) undefined.
@@ -66,7 +68,7 @@ function viewOf(d){
   for(const it of d.entries){ const e = entryOf(it); if(e) entries.push(e); }
   return {
     entries,
-    clap: { count: n, img: typeof d.clap.imageUrl === 'string' ? d.clap.imageUrl : null, emoji: typeof d.clap.emoji === 'string' ? d.clap.emoji : '', todayLeft: left, dailyMax: max },
+    clap: { count: n, img: typeof d.clap.imageUrl === 'string' ? d.clap.imageUrl : null, emoji: typeof d.clap.emoji === 'string' ? d.clap.emoji : '', todayLeft: left, dailyMax: max, resetAt: instantOf(d.clap.resetAt) },
     canWrite: d.canWrite, version,
   };
 }
@@ -129,7 +131,7 @@ function createGuestbookApi(deps){
       if(r.status !== 'ok') return r;
       const d = r.data, n = isObj(d) ? count(d.count) : undefined, left = isObj(d) ? count(d.todayLeft) : undefined, max = isObj(d) ? count(d.dailyMax) : undefined;
       if(n === undefined || left === undefined || max === undefined) return { status: 'failed', err: shapeError() };
-      return { status: 'ok', count: n, todayLeft: left, dailyMax: max };
+      return { status: 'ok', count: n, todayLeft: left, dailyMax: max, resetAt: instantOf(d.resetAt) };
     },
     /* 박수 그림 올리기 — data: 그림 → Storage 내 폴더(own-image.js `clap`) → { status, url?, err? }.
        형식 · 512KB 를 넘으면 요청 없이 failed(IMAGE_INVALID · PAYLOAD_TOO_LARGE). Storage 거절 · 닿지 못함은 err.code IMAGE_UPLOAD */
@@ -149,7 +151,7 @@ function createGuestbookApi(deps){
   };
 }
 
-const api = { createGuestbookApi, entryOf, viewOf, PATHS, LIMITS };
+const api = { createGuestbookApi, entryOf, viewOf, instantOf, PATHS, LIMITS };
 if(typeof window !== 'undefined') window.TwGuestbookApi = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
