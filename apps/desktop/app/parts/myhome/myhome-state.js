@@ -4,7 +4,7 @@
    ★ 값의 주인은 myhome-store.js 다 — 여기는 읽는 함수만 내놓는다(예전 이름 그대로라 읽는 모듈을 한 번에 다 고치지 않는다). 쓰는 함수는 없다 — 바꾸려면 store 의 동작 함수.
      _myHomeData() 는 얼려 둔 값이다(관람 중이면 그 집 것 · 받기 전엔 빈 페이지).
    ★ 밖에서 부르는 이름: _mhLoadView · _mhViewingDisplayName · _mhViewingName · _mhViewingUserId · _myHomeData · _myHomeLoaded — app.js 는 mhStateMod.이름 으로 부른다.
-   ★ _mhLoadView() — 내 홈을 받은 상태를 화면 모양 하나로(순수 판단은 loadViewOf). 페이지 그리기 · 고치기 단추 잠금 · 제목줄이 모두 이것만 본다.
+   ★ _mhLoadView() — 내 홈을 받은 상태를 화면 모양 하나로(순수 판단은 loadViewOf). 페이지 그리기(안내 · 본문 숨김)와 고치기 단추 잠금(paintEditLock)이 이것을 본다. 제목줄 · 일정 입력은 구경 · 미리보기만 따로 본다(myhome-visit.js).
    ⚠️ 전역 이름은 TwMyHomeState — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    app.js · 읽는 모듈보다 먼저 싣는 classic script. */
 (function(){

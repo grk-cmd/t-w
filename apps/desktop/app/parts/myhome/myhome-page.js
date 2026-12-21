@@ -62,7 +62,6 @@ function paintEditLock(){
   document.querySelectorAll('#myHomeWin [contenteditable]').forEach(el=>{ el.setAttribute('contenteditable', editable); el.style.opacity = v.visiting ? '0.85' : ''; });
   show(document.getElementById('mhStickerAddBtn'));
   show(document.getElementById('mhBgmSet'));
-  document.querySelectorAll('.mh-sticker-del').forEach(show);
   show(document.getElementById('mhAvatarChangeBtn'));
   document.querySelectorAll('.mh-rt-toolbar').forEach(show);   // 리치텍스트 툴바(B/I/폰트/색/IMG/URL · 글자 수) — 어차피 편집 불가
   show(document.getElementById('mhPostTitleEditBtn'));

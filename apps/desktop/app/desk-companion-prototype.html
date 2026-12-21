@@ -4246,7 +4246,7 @@
   /* ── 마이홈 탭: 좌(프로필) / 우(방 미리보기 + 게시글) — 목업 비율에 맞춤 ── */
   #mhPageHome.on{display:flex;gap:36px;height:440px;position:relative;}
   /* 🏠 내 홈 받은 상태 안내(myhome-page.js renderLoadState) — 다시 받기 실패는 위 띠, 받은 값이 없으면 본문 대신 한가운데(방명록 단추는 홈 자료와 따로라 남긴다) */
-  #mhLoadFail{position:absolute;top:0;left:0;right:0;z-index:4;padding:8px;text-align:center;font-size:12px;}
+  #mhLoadFail{position:absolute;top:0;left:0;right:0;z-index:4;padding:8px;text-align:center;font-size:12px;background:var(--win-face);border-bottom:1px solid rgba(0,0,0,.2);}   /* 띠가 사진 · 바탕화면 위에 겹쳐도 읽히게 */
   #mhLoadFail.mh-load-blank{bottom:0;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;}
   #mhPageHome.mh-blank #mhHomeLeft,#mhPageHome.mh-blank #mhHomeRight > :not(#mhHomeTopRow){display:none;}
   #mhHomeLeft{width:200px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;

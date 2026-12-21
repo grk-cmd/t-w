@@ -8,7 +8,8 @@
      받은 값 없음 → 본문 숨김(mh-blank) · 안내 «불러오는 중» / «못 불러왔어요 [다시 시도]» · 고치기 단추 전부 숨김 · 글 칸 잠금
      받은 뒤 실패 → 값은 보이고 위 띠 + [다시 시도] · 고치기 단추 숨김 / 받음 → 안내 없음 · 단추 보임 · 글 칸 열림 / [다시 시도] → 받기 한 번
    ・3절: 화면 규칙 — «적어보세요» 는 글 칸이 열려 있을 때만(CSS) · 고치기 진입로(사진 · 스티커 · 제목 · BGM · 마이홈 수정)가 상태 주인 canEdit 을 본다
-   ・4절: mutation test */
+   ・4절: 스티커 — 진짜 myhome-sticker-layout.js(_mhCanEditStickers) + myhome-sticker-render.js 로 그린다. 받은 뒤 실패 · 미리보기 · 남의 집이면 우클릭 편집 · × · ✨ · 핸들을 만들지 않는다
+   ・5절: mutation test */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -17,7 +18,8 @@ const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'apps/desktop/app/parts/' + f, 'app/' + f, 'apps/desktop/app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const STATE = read('myhome/myhome-state.js'), PAGE = read('myhome/myhome-page.js'), EDIT = read('myhome/myhome-edit.js'), HTML = read('desk-companion-prototype.html');
-if (!STATE || !PAGE || !EDIT || !HTML) { say('  ? 원본 못 찾음 — myhome-state.js · myhome-page.js · myhome-edit.js · desk-companion-prototype.html'); process.exit(2); }
+const LAYOUT = read('myhome/myhome-sticker-layout.js'), RENDER = read('myhome/myhome-sticker-render.js');
+if (!STATE || !PAGE || !EDIT || !HTML || !LAYOUT || !RENDER) { say('  ? 원본 못 찾음 — myhome-state.js · myhome-page.js · myhome-edit.js · myhome-sticker-layout.js · myhome-sticker-render.js · desk-companion-prototype.html'); process.exit(2); }
 
 /* ── 가짜 DOM — 이 검사가 보는 id · class 만 ── */
 function el(id, tag) {
@@ -159,7 +161,53 @@ say('── 2. 진짜 페이지 그리기');
 judgePage(STATE, PAGE).forEach(([ok, m]) => chk(ok, m));
 say('── 3. 화면 규칙');
 judgeRules(HTML, EDIT).forEach(([ok, m]) => chk(ok, m));
-say('── 4. mutation test — 하나라도 못 잡으면 빨강');
+/* ── 4절: 스티커 — 고칠 수 있나(store.canEdit) 하나로 편집 요소를 만드는가 ── */
+function anyProxy(){ const f = function(){ return P; }; const P = new Proxy(f, { get: (t, k) => k === Symbol.toPrimitive ? (() => '') : k === 'then' ? undefined : P, apply: () => P, construct: () => P, set: () => true, has: () => true }); return P; }
+function sEl(tag){
+  const cl = new Set();
+  const e = { tag, children: [], style: {}, dataset: {}, className: '', textContent: '', title: '', _l: {},
+    classList: { add: (c) => cl.add(c), remove: (c) => cl.delete(c), contains: (c) => cl.has(c), toggle: (c, on) => { on ? cl.add(c) : cl.delete(c); } },
+    appendChild(c){ e.children.push(c); return c; }, addEventListener(t, f){ e._l[t] = f; } };
+  Object.defineProperty(e, 'innerHTML', { get: () => '', set(v){ if(v === '') e.children = []; } });
+  return e;
+}
+function stickerRender(layoutSrc, renderSrc, st){
+  const store = { canEdit: () => st.load === 'ready' && !st.owner && !st.preview, editSticker(){}, removeSticker: () => Promise.resolve('ok') };
+  const any = anyProxy();
+  const win = new Proxy({}, { get: (t, k) => (k in t ? t[k] : any), set: (t, k, v) => { t[k] = v; return true; } });
+  const layApi = new Function('window', 'document', 'localStorage', 'module', 'TwMyHomeHooks', layoutSrc + '\nreturn window.TwMyHomeStickerLayout;')(win, any, any, undefined, any);
+  const layout = layApi.createMyHomeStickerLayout({ _mhViewingUserId: () => st.owner, _myHomeData: () => ({}), applyDesktopRunClass(){}, renderMyHomeStickers(){}, myhomeStore: store });
+  const zone = sEl('div'), log = [];
+  const doc = { getElementById: (id) => (id === 'mhStickerZone' ? zone : null), querySelector: () => ({ dataset: { tab: 'home' } }), createElement: (t) => sEl(t) };
+  const rw = {};
+  const rules = { orderedIds: (d) => Object.keys(d), isLocked: () => false, isLinkUrl: () => false };
+  new Function('window', 'document', 'TwMyHomeStickerRules', 'TwSafeHtml', 'module', renderSrc)(rw, doc, rules, { safeUrl: (u) => u }, undefined);
+  const shim = { STICKER_BASE: 100, _mhFitWindowSafe(){}, _mhStickersData: () => ({ a: { emoji: '⭐' } }), _mhCanEditStickers: () => layout._mhCanEditStickers(), _mhStickerTransform: () => '', _mhStickerEditSid: () => null, _mhOpenStickerAnim(){} };
+  const sticker = { editEnd(){}, editStart: (sid) => log.push('editStart:' + sid), bindResize: () => log.push('resize'), bindDrag: () => log.push('drag'), bindRotate: () => log.push('rotate') };
+  rw.TwMyHomeStickerRender.createMyHomeStickerRender({ mhPageMod: { _mhStickerDragDist: () => 0 }, mhStLayoutMod: shim, myHomeSticker: () => sticker, myhomeStore: store, stickerLayer: { on: () => true } }).renderMyHomeStickers();
+  const el = zone.children[0];
+  if(el && el._l.contextmenu) el._l.contextmenu({ preventDefault(){}, stopPropagation(){} });
+  const parts = el ? el.children.map((c) => c.className) : [];
+  return { editable: log.includes('editStart:a') || parts.includes('mh-sticker-del') || parts.includes('mh-sticker-anim') || log.includes('resize') || log.includes('drag'), drawn: !!el };
+}
+function judgeStickers(layoutSrc, renderSrc){
+  const r = []; const t = (ok, m) => r.push([!!ok, m]);
+  let a, b, c, d;
+  try{
+    a = stickerRender(layoutSrc, renderSrc, { load: 'ready' });
+    b = stickerRender(layoutSrc, renderSrc, { load: 'failed' });
+    c = stickerRender(layoutSrc, renderSrc, { load: 'ready', preview: true });
+    d = stickerRender(layoutSrc, renderSrc, { load: 'ready', owner: 'F1' });
+  }catch(e){ t(false, '스티커 그리기가 던지지 않는다 — ' + String(e && e.message || e).slice(0, 80)); return r; }
+  t(a.drawn && a.editable, '받음 → 우클릭 편집 · × · ✨ · 핸들 · 끌기가 생긴다');
+  t(b.drawn && !b.editable, '받은 뒤 다시 받기 실패 → 스티커는 보이고 우클릭 편집 · × · ✨ · 핸들 · 끌기는 없다');
+  t(c.drawn && !c.editable, '👁 미리보기 → 스티커 편집 요소 없음');
+  t(d.drawn && !d.editable, '남의 집 → 스티커 편집 요소 없음');
+  return r;
+}
+say('── 4. 스티커 편집 잠금');
+judgeStickers(LAYOUT, RENDER).forEach(([ok, m]) => chk(ok, m));
+say('── 5. mutation test — 하나라도 못 잡으면 빨강');
 const mut = [
   ['받은 값이 없어도 빈 홈을 그림', () => judgeView(STATE.replace("if(!s.received) return", "if(false) return")).concat(judgePage(STATE.replace("if(!s.received) return", "if(false) return"), PAGE))],
   ['받은 뒤 실패에 고치기를 안 잠금', () => judgeView(STATE.replace("editLocked: visiting || !!s.failed", "editLocked: visiting")).concat(judgePage(STATE.replace("editLocked: visiting || !!s.failed", "editLocked: visiting"), PAGE))],
@@ -172,6 +220,7 @@ const mut = [
   ['«적어보세요» 를 늘 띄움', () => judgeRules(HTML.replace('#mhBioBox[contenteditable="true"]:empty:before', '#mhBioBox:empty:before'), EDIT)],
   ['사진 클릭 가드를 뺌', () => judgeRules(HTML, EDIT.replace("avatarBig.addEventListener('click', ()=>{ if(!myhomeStore.canEdit()){ myhomeStore.setFields({}); return; } avatarInput.click(); });", "avatarBig.addEventListener('click', ()=>avatarInput.click());"))],
 ];
+mut.push(['스티커 편집을 남의 집 여부로만 판단(옛 코드)', () => judgeStickers(LAYOUT.replace('function _mhCanEditStickers(){ return myhomeStore.canEdit(); }', 'function _mhCanEditStickers(){ return !deps._mhViewingUserId(); }'), RENDER)]);
 for (const [name, run] of mut) {
   let rows; try { rows = run(); } catch (_) { rows = [[false, '던짐']]; }
   chk(rows.some(([ok]) => !ok), name);
