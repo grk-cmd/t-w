@@ -8,7 +8,7 @@
      받기 실패의 오류 번호는 사용자가 연 · 누른 받기(manual)에서만 띄운다(알림으로 자동 받다 실패하면 상태만 error).
      쓰기는 서버가 «됐다» 한 뒤에 화면을 고친다 — 글 쓰기 · 지우기 · 폭죽은 다시 받아 맞추고, 박수는 서버 답의 수를 쓴다.
    deps: api — createGuestbookApi 가 돌려준 것(guestbook-api.js)
-         rt — { on(kind, fn)→해제, onState(fn)→해제, send(msg) }(TwRtHub.store) · rtState — TwRtHub.STATE · rtDeviceOff — TwRtHub.isDeviceOff
+         rt — { on(kind, fn)→해제, onState(fn)→해제, send(msg), serverNow()→ms|null(서버 시계 · 박수 «하루» 가르기) }(TwRtHub.store) · rtState — TwRtHub.STATE · rtDeviceOff — TwRtHub.isDeviceOff
          pending — TwRequestId.createPending() (같은 일 다시 보내기는 같은 번호)
          lastRead — createLastReadStore 가 돌려준 것({ get(uid), set(uid, ts) } — «마지막으로 방명록을 연 때»)
          notifyError — 오류 번호로 알리는 함수(TwErrorCodes.notify) · translate(err, table) · ACTION — TwApiErrors
@@ -70,6 +70,12 @@ function createGuestbookFeed(deps){
   /* 배지 */
   let badgeOn = false, badgeNum = 0, badgeGen = 0, badgeFlying = false, badgeAgain = false;
   /* 열어 둔 방명록 */
+  // 박수의 «하루» 는 서버가 한국 자정에 바꾼다(GuestbookPolicy.clapDay) — 한국은 일광 절약 시간이 없어 +9시간으로 날을 가른다
+  const seoulDay = (ms) => Math.floor((ms + 9 * 3600000) / 86400000);
+  /* 날은 서버 시계(realtime ready.now 로 맞춘 값)로 가른다 — PC 시계가 몇 초만 빨라도 자정 직전 서버의 어제 0 을 오늘로 적어 하루 내내 막는다.
+     서버 시계를 모르면(첫 ready 전 · 연결 끝) null — 그때는 막지 않고 보낸다 */
+  const serverDay = () => { const t = rt.serverNow(); return t === null ? null : seoulDay(t); };
+  let leftDay = null;   // view.clap.todayLeft 를 받으려고 보낸 날(serverDay)
   let owner = null, status = STATUS.IDLE, view = null, bookGen = 0, bookFlying = false, bookAgain = false, failStreak = false, manualNext = false;
   let watching = false, clapping = false, looking = false;
 
@@ -185,6 +191,7 @@ function createGuestbookFeed(deps){
     try{
       if(!view) status = STATUS.LOADING;
       let got;
+      const askedDay = serverDay();   // 보낸 때의 날 — 응답이 자정을 넘어 오면 어제 값을 오늘로 적지 않게(틀려도 «다시 묻는» 쪽)
       try{ got = await api.fetchView(who, ow); }
       catch(e){
         if(gen !== bookGen) return false;   // 그 사이 창을 닫았거나 주인이 바뀌었다 — 앞 방명록의 실패는 알리지 않는다
@@ -194,7 +201,7 @@ function createGuestbookFeed(deps){
         return false;
       }
       if(gen !== bookGen) return false;   // 앞 방명록에서 받은 것 — 버린다
-      view = got; status = STATUS.READY; failStreak = false;
+      view = got; leftDay = askedDay; status = STATUS.READY; failStreak = false;
       /* 내 방명록을 보고 있으면 받은 글까지는 읽은 것 — 글 시각은 서버 시계라 PC 시계가 늦어도 «새 글» 로 남지 않게 마지막 읽은 때를 최신 글 시각까지 올린다 */
       if(ow === who && got.entries.length){
         const newest = got.entries.reduce((m, en) => Math.max(m, en.ts), 0);
@@ -273,8 +280,12 @@ function createGuestbookFeed(deps){
   async function clap(){
     if(!me || !owner) return { ok: false, reason: 'closed' };
     if(clapping) return { ok: false, reason: 'busy' };
+    // 서버가 «오늘 남은 박수 0» 이라고 준 홈은 보내지 않는다 — 보내도 429 로 거절된다.
+    //   남은 수를 아직 못 받았거나 받은 뒤 날이 바뀌었으면(그 0 은 어제 값) 보내서 서버에 묻는다
+    if(view && view.clap.todayLeft === 0 && leftDay !== null && leftDay === serverDay()) return { ok: false, reason: 'limit' };
     const who = me, ow = owner, key = 'c:' + ow;
     clapping = true;
+    const askedDay = serverDay();   // 보낸 때의 날 — 위 refreshBook 과 같은 까닭
     let r;
     try{ r = await api.clap(who, ow, ids.idFor(key)); }
     finally{ clapping = false; }
@@ -285,7 +296,7 @@ function createGuestbookFeed(deps){
       if(r.err && r.err.code === CLAP_LIMIT_CODE){ refreshBook(); return { ok: false, reason: 'limit' }; }   // 오늘 몫을 다 썼다 — 번호 없는 안내(오류가 아니다)
       return fail(r.err);
     }
-    if(view) view = Object.assign({}, view, { clap: Object.assign({}, view.clap, { count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });
+    if(view){ view = Object.assign({}, view, { clap: Object.assign({}, view.clap, { count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) }); leftDay = askedDay; }
     emit('book');
     return { ok: true, count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax };
   }
