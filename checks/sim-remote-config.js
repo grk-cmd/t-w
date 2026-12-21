@@ -43,7 +43,7 @@ const RCM = require(path.resolve(where('remote-config.js')));
   const memStore = (init) => { const m = Object.assign({}, init || {}); return { m, getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; };
   /* GET /v2/config 의 data — 서버가 앱에 주는 묶음 모양 */
   const DATA = { room: { limits: { workingroom: 600, togetherroom: 400 }, maxPeople: 12, timing: { joinWaitMs: 20000, clientGiveUpMs: 1000 }, minVersion: '0.13.1', bannedWords: ['나쁜말'] },
-    app: { minVersion: '0.13.0' }, user: { inviteGate: false }, bug: { dailyMax: 9 }, guestbook: { clapDailyMax: 7 }, gift: { dailySendMax: 3 } };
+    app: { minVersion: '0.13.0', notifyVersion: '0.15.1' }, user: { inviteGate: false }, bug: { dailyMax: 9 }, guestbook: { clapDailyMax: 7 }, gift: { dailySendMax: 3 } };
   const okRes = (data, status, hdr) => ({ ok: (status || 200) < 300, status: status || 200, headers: { get: (k) => (hdr || {})[k] || null }, json: async () => ({ success: true, data }) });
   const mkFetch = (fn) => { const calls = []; const f = async (url, init) => { calls.push({ url, init }); return fn(url, init, calls.length); }; f.calls = calls; return f; };
   const API = require(path.resolve(where('api-client.js')));
@@ -92,10 +92,13 @@ const RCM = require(path.resolve(where('remote-config.js')));
     const V = RCM.cleanMinVersion;
     chk(JSON.stringify(V({ app: ' 0.11.4 ', room: 7 })) === '{"app":"0.11.4","room":null}' && V({ app: 'x'.repeat(21) }).app === null && V(null).app === null && V({ app: '' }).app === null,
       '최소 버전 — 20자까지 글자만(숫자 · 빈 글자 · 너무 긴 값 · 없음 → 없음)');
+    chk(RCM.cleanNotifyVersion('0.15.1') === '0.15.1' && RCM.cleanNotifyVersion('10.0.12') === '10.0.12'
+      && [undefined, null, '', 'v0.15.1', '0.15', '0.15.1-beta.1', ' 0.15.1', '1.2.3.4', 15, '1'.repeat(19) + '.1.1'].every((v) => RCM.cleanNotifyVersion(v) === null),
+      '알릴 버전 — x.y.z 글자만 · 그 밖(v 붙음 · 두 마디 · 꼬리 · 공백 · 네 마디 · 숫자 · 20자 넘음 · 없음)은 null(모름)');
     chk(JSON.stringify(RCM.cleanBannedWords(['나쁜말', '', 3, '가'.repeat(21), '욕'])) === '["나쁜말","욕"]' && JSON.stringify(RCM.cleanBannedWords({ 0: '가' })) === '[]', '금칙어 — 글자 칸만 · 20자까지 · 배열만(서버는 배열로 준다)');
     const f = RCM.fieldsOf(DATA);
     chk(JSON.stringify(f.roomLimits) === JSON.stringify(DATA.room.limits) && f.roomMaxPeople === 12 && f.inviteGate === false && f.bugDailyMax === 9 && f.clapDailyMax === 7 && f.giftDailySendMax === 3
-      && f.minVersion.app === '0.13.0' && f.minVersion.room === '0.13.1' && f.roomServerTiming.joinWaitMs === 20000 && f.bannedWords[0] === '나쁜말', '★ 서버 묶음 모양 풀기 — room · app · user · bug · guestbook · gift 를 칸마다');
+      && f.minVersion.app === '0.13.0' && f.minVersion.room === '0.13.1' && f.roomServerTiming.joinWaitMs === 20000 && f.bannedWords[0] === '나쁜말' && f.notifyVersion === '0.15.1', '★ 서버 묶음 모양 풀기 — room · app · user · bug · guestbook · gift 를 칸마다');
     chk(JSON.stringify(RCM.fieldsOf(null).minVersion) === '{}' && RCM.fieldsOf({ room: 3 }).roomLimits === undefined, '  ↳ 묶음이 없거나 객체가 아니면 그 칸은 없음(기본값으로)');
 
     const BR = RCM.cleanBugReport;
@@ -126,6 +129,7 @@ const RCM = require(path.resolve(where('remote-config.js')));
     const t0 = Date.now();
     const v = await r.ready(['inviteGate'], 80);
     chk(Date.now() - t0 >= 70 && v.inviteGate === true, 'ready — 답이 없으면 시간 초과 뒤 지금 값(기본값)으로 간다');
+    chk(s.notifyAppVer() === '0.15.1' && RCM.createRemoteConfig().notifyAppVer() === null && seen.includes('notifyVersion'), '알릴 버전 — 받으면 notifyAppVer() · notifyVersion 이름으로 알린다 · 못 받았으면 null');
     chk(RCM.store && typeof RCM.store.start === 'function', '앱 한 벌(store)이 있다');
   }
 
@@ -155,6 +159,7 @@ const RCM = require(path.resolve(where('remote-config.js')));
     chk(s.roomLimitOf('workingroom') === 600 && s.maxPeople() === 12 && s.inviteGate() === false && s.bugDailyMax() === 9 && s.answered() && s.source() === 'cache',
       '★ API 를 못 받으면 저장값(방 상한 · 정원 · 스위치 · 제보 상한)');
     chk(s.minAppVer() === null && s.minRoomVer() === null, '★ 최소 버전은 저장값을 쓰지 않는다(못 받으면 막지 않는다)');
+    chk(s.notifyAppVer() === null, '★ 알릴 버전도 저장값을 쓰지 않는다(지난 실행의 알림으로 다시 묻지 않는다)');
     s = RCM.createRemoteConfig();
     await quiet(() => s.start({ api: mkApi(down), win: { localStorage: memStore({ 'tw.remoteConfig': JSON.stringify({ data: { roomMaxPeople: 30, roomLimits: { workingroom: 9 } } }) }) } }));
     chk(s.maxPeople() === null && s.roomLimitOf('workingroom') === null && s.source() === 'default', '  ↳ 옛 판(평평한 칸 · 판 표시 없음)이 남긴 저장값은 읽지 않는다');
@@ -338,9 +343,9 @@ const RCM = require(path.resolve(where('remote-config.js')));
       let M; try{ M = loadRc(src); }catch(_){ return 99; }
       try{
         const s1 = M.createRemoteConfig();
-        await s1.start({ api: mkApi(mkFetch(() => okRes(DATA))), win: { localStorage: memStore() } });        ok(s1.maxPeople() === 12 && s1.minAppVer() === '0.13.0' && s1.minRoomVer() === '0.13.1' && s1.clapDailyMax() === 7 && s1.giftDailySendMax() === 3 && s1.inviteGate() === false);
+        await s1.start({ api: mkApi(mkFetch(() => okRes(DATA))), win: { localStorage: memStore() } });        ok(s1.maxPeople() === 12 && s1.minAppVer() === '0.13.0' && s1.minRoomVer() === '0.13.1' && s1.clapDailyMax() === 7 && s1.giftDailySendMax() === 3 && s1.inviteGate() === false && s1.notifyAppVer() === '0.15.1');
         const s2 = M.createRemoteConfig();
-        await s2.start({ api: mkApi(mkFetch(() => { throw new TypeError('x'); })), win: { localStorage: memStore({ 'tw.remoteConfig': JSON.stringify({ v: 2, at: 1, data: DATA }) }) } });        ok(s2.maxPeople() === 12 && s2.minAppVer() === null);
+        await s2.start({ api: mkApi(mkFetch(() => { throw new TypeError('x'); })), win: { localStorage: memStore({ 'tw.remoteConfig': JSON.stringify({ v: 2, at: 1, data: DATA }) }) } });        ok(s2.maxPeople() === 12 && s2.minAppVer() === null && s2.notifyAppVer() === null);
         const s3 = M.createRemoteConfig();
         await s3.start({ api: mkApi(mkFetch(() => { throw new TypeError('x'); })), win: { localStorage: memStore({ 'tw.remoteConfig': JSON.stringify({ data: { room: { maxPeople: 30 } } }) }) } });        ok(s3.maxPeople() === null && s3.roomLimitOf('workingroom') === null && s3.bugDailyMax() === null && s3.clapDailyMax() === null && s3.giftDailySendMax() === null && s3.inviteGate() === true);
         const s4 = M.createRemoteConfig();
@@ -349,8 +354,17 @@ const RCM = require(path.resolve(where('remote-config.js')));
         const s5 = M.createRemoteConfig();
         await s5.start({ api: mkApi(mkFetch(() => { n++; return okRes(DATA); })), win: { localStorage: memStore() }, rt: { on: (k, fn) => { hooks[k] = fn; } } });        if(hooks.config) await hooks.config({}); await new Promise((r) => setTimeout(r, 0));
         ok(n === 2);
+        /* 관리자가 알릴 버전을 바꿈 → realtime config 알림 → 다시 읽어 notifyVersion 이름으로 알린다 */
+        { const h = {}; let cur = DATA; const keys = [];
+          const s10 = M.createRemoteConfig();
+          await s10.start({ api: mkApi(mkFetch(() => okRes(cur))), win: { localStorage: memStore() }, rt: { on: (k, fn) => { h[k] = fn; } } });
+          s10.onChange((c, k) => keys.push(k));
+          cur = Object.assign({}, DATA, { app: { minVersion: '0.13.0', notifyVersion: '0.15.2' } });
+          if(h.config) await h.config({}); await new Promise((r) => setTimeout(r, 0));
+          ok(s10.notifyAppVer() === '0.15.2' && keys.join() === 'notifyVersion'); }
         ok(await visRun(M, 29 * 60 * 1000) === 0 && await visRun(M, 30 * 60 * 1000 + 1) === 1);   // 창이 다시 보일 때 — 30분
         ok(M.cleanTiming({ joinWaitMs: 2999 }).joinWaitMs === 10000 && M.cleanClapDailyMax(101) === null);
+        ok(M.cleanNotifyVersion('v0.15.1') === null && M.cleanNotifyVersion('0.15.1') === '0.15.1' && M.createRemoteConfig().notifyAppVer() === null);
         ok(M.createRemoteConfig().roomLimitOf('togetherroom') === null && M.cleanRoomLimits({ workingroom: 0 }).workingroom === null && M.cleanMaxPeople(51) === null);
         { const s7 = M.createRemoteConfig(); s7.set('roomLimits', { workingroom: 300 }); ok(s7.roomLimitOf('togetherroom') === null && s7.roomLimitOf('???') === 300); }
         /* API 복귀 — 이번 실행에 받은 적이 없으면 한 번 묻는다 · 받은 뒤엔 묻지 않는다 */
@@ -387,7 +401,11 @@ const RCM = require(path.resolve(where('remote-config.js')));
     }
     chk((await probe(RC)) === 0, '원본은 핵심 동작을 다 지킨다');
     const BREAKS = [
-      ["    for(const k of KEYS){ if(fromCache && k === 'minVersion') continue; set(k, f[k]); }", "    for(const k of KEYS){ set(k, f[k]); }", '저장값의 최소 버전으로 막음'],
+      ["    for(const k of KEYS){ if(fromCache && FRESH_ONLY.indexOf(k) >= 0) continue; set(k, f[k]); }", "    for(const k of KEYS){ set(k, f[k]); }", '저장값의 최소 버전으로 막음'],
+      ["const FRESH_ONLY = Object.freeze(['minVersion', 'notifyVersion']);", "const FRESH_ONLY = Object.freeze(['minVersion']);", '저장값의 알릴 버전으로 다시 물음'],
+      ["notifyVersion: pick(d.app, 'notifyVersion'),", "notifyVersion: pick(d.app, 'minVersion'),", '알릴 버전을 최소 버전 칸에서 읽음'],
+      ["/^\\d+\\.\\d+\\.\\d+$/.test(raw)", "raw.length > 0", '알릴 버전 모양을 안 봄'],
+      ["  notifyVersion: null,             // 관리자가 알린 새 판", "  notifyVersion: '0.0.0',             // 관리자가 알린 새 판", '모르는 알릴 버전을 지어냄'],
       ["      if(!isObj(c) || c.v !== CACHE_VERSION || !looksLikeConfig(c.data)) return false;", "      if(!isObj(c)) return false;", '옛 모양 저장값을 읽음'],
       ["        if(!looksLikeConfig(data)) throw new Error('설정 모양이 아님');", "", '엉뚱한 응답을 받은 값으로 봄'],
       ["    if(opts.rt) opts.rt.on('config', () => { refresh(); });", "", 'realtime 알림을 안 들음'],

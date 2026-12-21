@@ -296,6 +296,7 @@ app/parts/shared/update-flow.js:VER_MAX | c | 글자 길이 · 크기 형식(입
 app/parts/shared/update-flow.js:MIN_READ_TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/update-flow.js:UPDATE_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/update-flow.js:NOTICE_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/shared/update-flow.js:NOTIFY_SPREAD_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/upload-cache.js:FACE_CACHE_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/upload-cache.js:GLB_CACHE_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/upload-cache.js:THUMB_CACHE_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
