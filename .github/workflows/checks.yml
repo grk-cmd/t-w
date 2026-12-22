@@ -47,7 +47,7 @@ jobs:
           # 수동 실행 · 비교 대상 없음(첫 push · 강제 push 로 사라진 커밋)은 전부
           [ "$EVENT" = workflow_dispatch ] && all '수동 실행'
           { [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; } && all '비교할 커밋 없음'
-          files=$(git diff --name-only "$BASE" HEAD)
+          files=$(git diff --no-renames --name-only "$BASE" HEAD)  # 이름 바꾸기는 옛 경로도 보이게
           printf '%s\n' "$files"
           # 워크플로 · 저장소 설정이 바뀌면 전부
           grep -qE '^\.github/' <<< "$files" && all '.github 바뀜'

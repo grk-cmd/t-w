@@ -4,8 +4,8 @@
      release-start 는 가장 가까운 통과 조상을 찾아, 그 뒤가 앱 검사가 안 보는 파일만일 때만 건너뛴다.
      건너뛰면 안 되는 때(코드가 섞임 · 조회 실패 · 기록 없음)에 건너뛰면 검사 안 한 판이 나간다.
    ・1절: ci-app-changed.sh 판정 — 문서만 · 코드 섞임 · .github · 검사가 읽는 문서 · 관리자 · 홈페이지
-   ・2절: ci-check-skip.sh — 임시 git 저장소 + 가짜 gh 로 머리 통과 · 문서만 · 코드 섞임 · 조회 실패 · 기록 없음 · 20 커밋 넘음
-   ・3절: mutation test — 바뀐 파일을 안 봄 · 조회 실패를 «기록 없음» 으로 · 검사가 읽는 문서를 빼먹음
+   ・2절: ci-check-skip.sh — 임시 git 저장소 + 가짜 gh 로 머리 통과 · 문서만 · 코드 섞임 · 앱 코드 옮김 · 조회 실패 · 기록 없음 · 20 커밋 넘음
+   ・3절: mutation test — 바뀐 파일을 안 봄 · 조회 실패를 «기록 없음» 으로 · --no-renames 빼기 · 검사가 읽는 문서를 빼먹음
    ⚠️ 이 파일에는 .md 이름을 따옴표로 쓰지 않는다 — ci-app-changed.sh 가 checks/*.js 에서 따옴표 붙은 문서 이름을 찾으므로
      여기 쓰면 그 문서가 «검사가 읽는 문서» 가 된다. 문서 이름은 백틱으로만 쓴다. */
 'use strict';
@@ -123,6 +123,12 @@ function skipTable(appSrc, skipSrc) {
   { const R = repo(appSrc, skipSrc);
     R.pass(R.commit('apps/desktop/app/a.js', 'x')); R.commit('.github/workflows/w.yml', 'a');
     add('통과 조상 뒤 .github → 돌림', false, R.run()); rm(R.d); }
+  // 라-2: 통과 조상 뒤 앱 코드를 건너뛰는 폴더로 옮김(이름 바꾸기 — 옛 경로도 봐야 한다)
+  { const R = repo(appSrc, skipSrc);
+    R.pass(R.commit('apps/desktop/app/a.js', 'x'.repeat(200)));
+    fs.mkdirSync(path.join(R.d, 'apps', 'web'), { recursive: true });
+    execSync('git mv apps/desktop/app/a.js apps/web/a.js && git commit -q -m mv', { cwd: R.d });
+    add('통과 조상 뒤 앱 코드를 apps/web/ 로 옮김 → 돌림', false, R.run()); rm(R.d); }
   // 마: 머리 조회 실패(조상은 통과)
   { const R = repo(appSrc, skipSrc);
     R.pass(R.commit('apps/desktop/app/a.js', 'x')); R.broken(R.commit(`docs/x.md`, 'a'));
@@ -155,6 +161,7 @@ const mut = (src, from, to) => { if (!src.includes(from)) return null; return sr
 const M = [
   ['바뀐 파일을 안 봄(통과 조상만 있으면 건너뜀)', 'skip', mut(SKIP_SRC, 'if [ "$APP" = false ]', 'if true')],
   ['조회 실패를 «기록 없음» 으로', 'skip', mut(SKIP_SRC, '[ "$rc" = 2 ] && {', '[ "$rc" = 9 ] && {')],
+  ['--no-renames 빼기', 'skip', mut(SKIP_SRC, 'git diff --no-renames --name-only', 'git diff --name-only')],
   ['Skipped job 을 통과로', 'skip', mut(SKIP_SRC, '[ "$job" = success ] || return 1', 'true')],
   ['검사가 읽는 문서를 빼먹음', 'app', mut(APP_SRC, 'if ! grep -qsF', 'if ! false')],
   ['.github 를 안 봄', 'app', mut(APP_SRC, '.github/*)', '.nothing/*)')],
