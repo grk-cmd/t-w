@@ -27,7 +27,7 @@ const FN_DEPS = ["_chatNotifyIncoming","_clearHiddenSeats","_demojiNotifyIncomin
 const VAL_DEPS = ["listen","roomEntryAccountStore","FLOATER_BURST","Presence","chatUiMod","rideBenchMod","roomRt","roomSettings","roomState","scene","seats","settingsMod","slots","tricksMod","twNav","runCost","roomPw","roomPwUi"];
 const GET_DEPS = ["EXP_CELLS","awayPicMod","curSlot","focusLevelMod","isAdmin","isPremium","officeMode","myCode"];
 const SET_DEPS = [];
-const EXPORTS = ["doCreateRoomInChannel","_myRoomLicensed","CHANNEL_NAMES","ROOM_PREFIX","_mockRoomAllowed","_srFmtDate","doLeaveRoom","makeMockProvider","refreshInviteUI","startRoom","syncFriendSeats","onRoomChanged","onRoomJoined","isRoomCode","secretCodeFrom","joinRoom"];
+const EXPORTS = ["doCreateRoomInChannel","_myRoomLicensed","CHANNEL_NAMES","ROOM_PREFIX","_mockRoomAllowed","_srFmtDate","doLeaveRoom","makeMockProvider","refreshInviteUI","startRoom","syncFriendSeats","onRoomChanged","onRoomJoined","isRoomCode","secretCodeFrom","joinRoom","joinRoomWith"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -324,6 +324,12 @@ const flowRows = async (src) => {
     const h = await flow(src, { results: [{ ok: false, code: 'pwRequired' }], pwAnswers: ['0427'], throwAt: 1, run: (m) => m.startRoom('PLAY-AB12').catch(() => { threw = true; }) });
     t(threw && h.log.closeTok.length === 1 && h.log.closeTok[0] === h.log.askTok[0], '  다시 입장이 던져도 창을 닫는다(칸이 꺼진 채 남지 않게)');
     t(g.log.takeTok.length === 2 && g.log.takeTok[0] === ta && g.log.takeTok[1] === tb, '  ★ 입장이 시작되면 자기 표로 창을 가져간다(떠 있던 남의 창은 닫히고 그 입장은 멈춤)');
+    /* 코드를 받는 사이 초대 수락 · 놀러 가기(깃발을 안 거치는 startRoom)가 시작됨 */
+    let cur = null;
+    const late = await flow(src, { run: async (m) => { let give; const p = m.joinRoomWith(() => new Promise((res) => { give = res; })); await m.startRoom('PLAY-IN22'); give('SCRT-AB12'); cur = await p; } });
+    t(late.log.starts.map(x => x.code).join() === 'PLAY-IN22' && late.log.stops === 0 && cur === false, '★ 🔑 코드를 받는 사이 다른 방에 들어갔으면 늦게 온 코드를 버린다(그 방에 남는다)');
+    const alone = await flow(src, { run: async (m) => { cur = await m.joinRoomWith(async () => 'SCRT-AB12'); } });
+    t(alone.log.starts.map(x => x.code).join() === 'SCRT-AB12' && cur === true, '  겹친 입장이 없으면 받은 코드로 들어간다');
     let rets = [];
     await flow(src, { results: [{ ok: false, code: 'pwRequired' }, { ok: true, others: 2, meta: { channel: 'togetherroom' } }], pwAnswers: [null], run: async (m) => { rets = [await m.startRoom('PLAY-AB12'), await m.startRoom('PLAY-AB12')]; } });
     t(rets[0] && rets[0].pwCancelled === true && rets[1] === undefined, '  ★ 비밀번호 창에서 멈추면 { pwCancelled } 를 돌려준다(초대 수락이 초대를 남김) · 들어가면 없음');
@@ -381,6 +387,10 @@ globalThis.__rsCheck = (async () => {
   ]){
     const m = MOD.indexOf(from) >= 0 ? await flowRows(MOD.split(from).join(to)) : null;
     chk(!!m && m.some(([ok]) => !ok), 'mutation test: 🔒 ' + what + ' → 입장 흐름이 빨강' + (m ? '' : ' (글 못 찾음)'));
+  }
+  for(const [from, to, what] of [['if(code && current) await', 'if(code) await', '늦게 온 코드로도 들어감'], ['  _joinSeq += 1;\n', '', '입장이 차례 번호를 안 올림']]){
+    const m = MOD.indexOf(from) >= 0 ? await flowRows(MOD.replace(from, to)) : null;
+    chk(!!m && m.some(([ok]) => !ok), 'mutation test — ' + what + ' → 빨강');
   }
   const brokePw7 = await flowRows(MOD.replace("return { pwCancelled: true }; }", "return; }"));
   chk(brokePw7.some(([ok]) => !ok), 'mutation test: 🔒 창에서 멈춘 것을 안 알리면 입장 흐름이 빨강');

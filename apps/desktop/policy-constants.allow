@@ -207,6 +207,8 @@ app/parts/room/seat-camera.js:PITCH | c | 앱 안 화면 · 메모리 상한 또
 app/parts/room/seat-camera.js:SIDE_PERSP | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/room/seat-layout.js:ROW_SPAN_MIN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/room/seat-layout.js:BODY_ROOM | c | 3D 자리 배치 여유(화면 값)
+app/parts/room/secret-remember.js:NAME_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/room/secret-remember.js:TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/tricks.js:EGG_WINDOW_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/tricks.js:BONK_FLAT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/tricks.js:BONK_SPRING_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님

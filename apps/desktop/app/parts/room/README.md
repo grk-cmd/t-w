@@ -319,7 +319,7 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 // … createRoomEntry({ …, paintRoomInfo: ()=>roomInfoUi.paint() })
 ```
 
-**내놓는 것** — `paint()`. 방 입장 모듈이 들어감 · 나감(`refreshInviteUI`) · 서버 meta 때 부른다.
+**내놓는 것** — `paint()`(방 입장 모듈이 들어감 · 나감(`refreshInviteUI`) · 서버 meta 때 부른다) · `onPanel(fn)`(칸 열림 · 닫힘 알림 `(칸 머리, 열렸나)` — 🔑 코드 기억 줄이 받는다) · `flashSavedOf(칸 머리)`(«✓ 저장됐어요»).
 
 **함정**
 - 서버가 «방장만» · 라이선스를 지킨다(`forbidden`) — 화면의 판정은 단추를 보일지 · 흐릴지만 정한다.
@@ -330,6 +330,41 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 - 칸 html 은 두 벌(`ri*` · `fsRi*`)이다 — 칸을 더하면 둘 다에. 스타일은 `.ri-box` 하나.
 
 검사: `checks/sim-room-info-ui.js`.
+
+## secret-remember.js · secret-remember-ui.js — 🔑 시크릿룸 코드 기억(B-1129-5)
+
+**책임** — 방장이 켜 두면 내 시크릿룸에 한 번 들어온 사람은 다음부터 최근 방 줄(🔑)을 눌러 코드 없이 들어간다. 값의 주인은 API+DB(시크릿룸 기록의 «기억 켬» 깃발 · 기억한 사람 목록) — 계정에 붙어 PC 를 바꿔도 같고, 방장이 지우면 모든 PC 에서 지워진다. 이 PC 는 여전히 진짜 코드를 저장하지 않는다(#1070).
+- `secret-remember.js` — API endpoint 호출 · 답 모양. 손님: `learn(code)`(`POST /v2/me/secret-keys { code }` → `{ remembered, key? }` · 방장 본인은 늘 `remembered:false` — 목록에 들지 않고 F1 시크릿룸 칸으로 들어간다) · `open(key)`(`POST /v2/me/secret-keys/open { key }` → `{ code }` · 열쇠는 경로에 넣지 않는다 — 접속 로그에 남는다 · 404 `SECRET_KEY_GONE` 은 «지워짐» `null` · 그 밖은 던짐). 방장: `members()`(`GET /v2/me/secret-room/remembered` → `{ remember, members:[{ id, name, at, friend }] }` — `id` 는 서버가 만든 기억 한 줄의 id(손님 userCode 를 받지 않는다) · `friend` 는 서버가 정한 «방장의 친구인가») · `setRemember(on)`(`PATCH /v2/me/secret-room { remember }` — 끄면 서버가 목록을 모두 지운다) · `forget(ids | 'all')`(`POST /v2/me/secret-room/remembered/forget { ids }` 또는 `{ all: true }`). 모양이 틀린 답은 던진다.
+- `secret-remember-ui.js` — [⚙ 방 설정] 안 줄(두 칸 `ri` · `fsRi`). 칸이 열리면(`onPanel`) 내 시크릿룸인가를 `mySecretRoom()`(로비 · 방 입장과 같은 한 곳)으로 보고, 맞으면 목록을 읽는다. «🔑 들어온 사람이 코드를 기억» 켬 / 끔 · «기억한 사람 (n)» · [친구 아닌 사람 모두 체크] · 줄(체크 · 이름 · «친구» · MM-DD) · «n명 골랐어요» · [선택 지우기] · [모두 지우기] — 모두 자동 저장.
+- 최근 방(`recent-rooms.js`)은 시크릿룸 줄에 `key`(서버 열쇠 id — 코드가 아님)를 함께 적는다 — `recordJoined` 가 바로 적고 `learnKey` 답을 그 줄에 붙인다. `recent-rooms-ui.js` 는 key 가 있는 줄에 🔑 를 그리고 누르면 `openKey` 로 코드를 받아 들어간다.
+
+**만드는 법** — app.js 가 방 입장 모듈 뒤 · 최근 방 바로 앞에서(코드 판정 `roomEntryMod.isRoomCode` 를 받으려고):
+
+```js
+const secretRemember = TwSecretRemember.createSecretRemember({ api: TwApi.authed, isRoomCode: roomEntryMod.isRoomCode, isSecretCode: TwRoomState.isSecretCode });
+TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRoom, roomCode, isSecretCode: TwRoomState.isSecretCode, onPanel: roomInfoUi.onPanel,
+  flashSaved: (p)=>roomInfoUi.flashSavedOf(p), notifyError });
+```
+
+최근 방 deps 에 `learnKey: (code)=>secretRemember.learn(code).then(r=>r.key)` · UI deps 에 `openKey: (key)=>secretRemember.open(key)` · 둘 다 `notifyError`.
+
+**내놓는 것** — `TwSecretRemember`: endpoint 상수 · `isKey`(열쇠 id 모양 — 이 한 곳) · `learnOf` · `codeOf` · `membersOf` · `createSecretRemember(deps)` → `{ learn, open, members, setRemember, forget }`. `TwSecretRememberUi`: `mmdd` · `strangersOf` · `createSecretRememberUi(deps)`(밖에서 부르는 이름 없음 — `onPanel` 알림으로만 돈다).
+
+**실패**
+- 시크릿룸 밖(공개 · 워킹룸)에서는 줄째 없고 아무것도 묻지 않는다. 시크릿룸 안에서 방장 목록을 못 읽으면(내 시크릿룸인지 못 읽은 것 포함) «불러오지 못했어요 [다시 시도]» — 켬 / 끔을 짐작해 그리지 않고 못 누른다. 저장 실패는 `E-ROOM-16` · 칸은 서버 값으로 되돌린다.
+- 들어온 뒤 열쇠를 못 받으면 `E-ROOM-14` — 줄은 🔑 없이 남는다(다음엔 코드를 묻는다). 🔑 줄에서 코드를 못 받으면 `E-ROOM-15`(묻지도 버리지도 않는다 — 다시 누르면 된다). «지워짐» 은 실패가 아니다 — 줄의 key 를 버리고 «코드 기억이 지워졌어요» 로 코드를 묻는다.
+
+**함정**
+- 🔑 는 지난번 서버가 준 값이다 — 그 사이 방장이 지웠으면 누를 때 «지워짐» 으로 알게 된다. 로비를 열 때마다 서버에 묻지 않는다(요청을 늘리지 않게).
+- 다시 들어간 줄은 앞 key 를 이어 받지 않는다(이번 입장에서 서버가 준 것만). 답을 기다리는 사이 계정이 바뀌면 붙이지 않는다.
+- room-info-ui 가 이 모듈을 deps 로 받으면 순환(`sim-dep-cycles`) — 칸 열림 · 닫힘은 `onPanel` 알림으로 받는다.
+- 이름은 남이 정한 값 — textContent 로만. 닉네임이 없는 사람(서버 `name: null`)은 `TwPersonName.shown` 으로 «이름 없음».
+- 목록 답은 통째 모양이 틀리면 던지고, 한 사람 줄만 틀리면(id · friend 없음) 그 줄만 뺀다(`membersOf`).
+- «친구» 표시는 서버가 준 `friend` 값 그대로 — 앱의 친구 목록과 맞대 보지 않는다(손님 userCode 를 받지 않는다).
+- 🔑 줄은 코드를 받는 동안도 «입장 중» 이다 — room-entry `joinRoomWith` 안에서 받는다. 초대 수락 · 놀러 가기는 이 깃발을 거치지 않으므로, 받는 사이 다른 입장이 시작됐으면(`_joinSeq`) 늦게 온 코드를 버린다. 둘 중 하나라도 빠지면 그 사이 들어간 방에서 시크릿룸으로 끌려간다.
+- 목록 읽기는 가고 있는 저장이 끝난 뒤에 — 저장 중에 칸을 닫았다 열면 저장 전 값이 남는다.
+
+검사: `checks/sim-secret-remember.js` · 최근 방 쪽은 `checks/sim-recent-rooms.js`.
 
 ## room-pw.js · room-pw-ui.js — 🔒 잠긴 방 입장(비밀번호)
 
@@ -356,22 +391,22 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 
 **책임** — 방에 연결되면 코드 · 제목 · 시각을 이 PC 에 남기고(최대 3개 · 같은 방은 맨 앞으로), 로비 코드 칸을 비운 채 누르면 위로 펼쳐 보여 준다. 줄을 누르면 로비 카드와 같은 길(`roomEntryMod.joinRoom` — 입장 중이면 넘김)로 들어간다. 시크릿룸도 남기되 코드는 가린다(아래 «시크릿룸»).
 
-**시크릿룸** — 코드를 남기지 않는다. `SCRT-****`(`SECRET_MASK`)와 제목 · 시각만 적고, 그 줄을 누르면 코드 4자리를 물어(`askCode` — 인앱 입력 창) room-entry 의 `secretCodeFrom`(시크릿룸 칸과 같은 한 규칙)으로 만든 코드로 들어간다(맞는지는 서버가 가른다). 코드를 모르고 들어와 본 사람(친구 방 놀러가기 등)이 최근 방으로 다시 들어가지 못하게 하려는 것이다. 옛 판이 남긴 진짜 코드는 `list()` 가 읽을 때 가린 줄로 바꿔 다시 저장한다. UI deps 에 `secretMask` · `secretCodeFrom` · `askCode` 가 더 있다.
+**시크릿룸** — 코드를 남기지 않는다. `SCRT-****`(`SECRET_MASK`)와 제목 · 시각만 적고, 그 줄을 누르면 코드 4자리를 물어(`askCode` — 인앱 입력 창) room-entry 의 `secretCodeFrom`(시크릿룸 칸과 같은 한 규칙)으로 만든 코드로 들어간다(맞는지는 서버가 가른다). 코드를 모르고 들어와 본 사람(친구 방 놀러가기 등)이 최근 방으로 다시 들어가지 못하게 하려는 것이다. 옛 판이 남긴 진짜 코드는 `list()` 가 읽을 때 가린 줄로 바꿔 다시 저장한다. UI deps 에 `secretMask` · `secretCodeFrom` · `askCode` 가 더 있다. 방장이 코드 기억을 켠 시크릿룸은 줄에 서버 열쇠 `key` 가 붙어 🔑 로 그리고 묻지 않고 들어간다(위 «secret-remember.js» 절).
 
 **만드는 법** — app.js 가 방 입장 모듈 바로 뒤에서:
 
 ```js
-const recentRooms = TwRecentRooms.createRecentRooms({ storage: localStorage, getMyUserId, now, isRoomCode: roomEntryMod.isRoomCode });
-roomEntryMod.onRoomJoined((code, meta)=>recentRooms.record(code, TwRoomSettings.displayTitle(meta && meta.title, meta && meta.hostName,
+const recentRooms = TwRecentRooms.createRecentRooms({ storage: localStorage, getMyUserId, now, isRoomCode: roomEntryMod.isRoomCode, isSecretCode, learnKey, notifyError });
+roomEntryMod.onRoomJoined((code, meta)=>recentRooms.recordJoined(code, TwRoomSettings.displayTitle(meta && meta.title, meta && meta.hostName,
   TwBannedWords.cleanBannedList(acctStateMod._rcStore().bannedWords()), TwBannedWords).text));
-TwRecentRoomsUi.createRecentRoomsUi({ document, recent: recentRooms, agoText: TwRecentRooms.agoText, now, joinRoom: (code)=>roomEntryMod.joinRoom(code) });
+TwRecentRoomsUi.createRecentRoomsUi({ document, recent: recentRooms, agoText: TwRecentRooms.agoText, now, joinRoom: (code)=>roomEntryMod.joinRoom(code), joinRoomWith: (getCode)=>roomEntryMod.joinRoomWith(getCode), …, openKey, notifyError });
 ```
 
 room-entry 는 이 모듈을 모른다 — «방에 연결됨» 알림(`onRoomJoined`)에 위층이 건다(`onRoomChanged` 와 같은 방식).
 
-**내놓는 것** — `parse(raw, isCode)` · `add(list, code, title, at, isCode)` · `agoText(ms)`(순수 — 방 코드 모양은 room-entry `isRoomCode` 한 곳을 받는다) · `createRecentRooms(deps)` → `{ list(), record(code, title) }` · `createRecentRoomsUi(deps)` → `{ show(), hide() }`.
+**내놓는 것** — `parse(raw, isCode)` · `add(list, code, title, at, isCode)` · `agoText(ms)`(순수 — 방 코드 모양은 room-entry `isRoomCode` 한 곳을 받는다) · `createRecentRooms(deps)` → `{ list(), record(code, title, key?), recordJoined(code, title), dropKey(key) }` · `createRecentRoomsUi(deps)` → `{ show(), hide() }`.
 
-**함정** — 저장 키는 계정마다(`tw.recentRooms.<내 id>`) — 한 PC 를 둘이 써도 앞 사람의 방 코드가 안 보인다 · 내 id 가 없으면 기록 · 목록 없음. 서버에 올리지 않는다(읽기 · 쓰기 0). 방 제목은 남이 정한 값이라 textContent 로만 그리고, 기록할 때 방 안 제목 칸과 같이 금칙어를 거른다. 계정마다 3줄씩 이 PC 에 남는다(로그아웃 지움 목록에는 안 넣었다 — 키가 계정마다라 섞이지 않는다). 목록은 칸이 비었을 때만 — 글자를 치면 접힌다.
+**함정** — 저장 키는 계정마다(`tw.recentRooms.<내 id>`) — 한 PC 를 둘이 써도 앞 사람의 방 코드가 안 보인다 · 내 id 가 없으면 기록 · 목록 없음. 목록은 서버에 올리지 않는다(시크릿룸에 들어올 때 🔑 열쇠를 묻는 것 · 🔑 줄을 누를 때 코드를 받는 것만 서버에 간다). 방 제목은 남이 정한 값이라 textContent 로만 그리고, 기록할 때 방 안 제목 칸과 같이 금칙어를 거른다. 계정마다 3줄씩 이 PC 에 남는다(로그아웃 지움 목록에는 안 넣었다 — 키가 계정마다라 섞이지 않는다). 목록은 칸이 비었을 때만 — 글자를 치면 접힌다.
 검사: `checks/sim-recent-rooms.js`.
 
 ## room-lobby-model.js · room-lobby-provider.js · room-lobby-ui.js — 방 목록 로비
