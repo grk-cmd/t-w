@@ -133,3 +133,15 @@
   - [바꾸기]는 비밀번호(친구 코드 + 비밀번호)가 있는 계정만 — 서버도 `USER_NO_PASSWORD_LOGIN` 으로 막는다.
   - 이 PC 를 구글로 로그인했다면 표시 이메일(`tw.loginEmail`)도 새 구글로 — 친구 코드로 로그인했으면 그대로.
 - **검사**: `sim-google-confirm.js` 5절(고르기 · 묻는 창 · 바꾸기 흐름) · `sim-user-api.js`(경로 · 문구) · `sim-signup.js` 10절(구글 줄 그리기)
+
+## web-login-api.js · web-login.js — 🌐 웹에서 로그인 · 웹 로그인 기기(classic script `window.TwWebLoginApi` · `window.TwWebLogin`)
+- **책임**: [내 정보] [웹에서 로그인](`#miWebLogin` · 자리비움 그림 바로 아래) — 서버에서 한 번 쓰는 티켓(`POST /v2/me/web-login-tickets`)을 받아 기본 브라우저(`companion.openBrowser` → main `shell.openExternal`)로 `https://together-working.com/login#t=<ticket>` 을 연다. 계정 탭 «웹 로그인 기기»(`#acctWebSessions`) — 목록(`GET /v2/me/web-sessions` · 기기 이름 · 마지막 사용) · 줄마다 [로그아웃](`DELETE …/{id}`) · [모두 로그아웃](`DELETE /v2/me/web-sessions`).
+- **deps**: provider `authed`(`TwApi.authed`). 화면 `api`(provider) · `loginUrlOf` · `openUrl` · `el` · `make` · `notifyError`. app.js 가 내 정보보다 먼저 만들고, 내 정보가 계정 탭을 열 때 `onAcctTab` → `loadSessions()`.
+- **내놓는 것**: provider `createWebLoginApi(deps)` → `issueTicket` · `listSessions` · `revoke(id) → 'ok' | 'gone'` · `revokeAll` · 순수 `sessionsOf` · `loginUrlOf` · `PATHS` · `LOGIN_URL`. 화면 `createWebLogin(deps)` → `loadSessions` · `state()`(`load`: idle · loading · ready · failed).
+- **함정**
+  - 티켓은 주소의 `#` 뒤에만 싣는다(쿼리 아님 — `#` 뒤는 서버 · 앞단 접근 기록에 남지 않는다). 티켓 · 주소를 로그 · 오류 기록에 넘기지 않는다.
+  - 못 불러옴(`E-ACC-12` · [다시 시도])과 빈 목록(«웹에서 로그인한 기기가 없어요»)을 따로 그린다 — 실패를 빈 목록으로 바꾸지 않는다.
+  - 이미 없는 세션(`USER_WEB_SESSION_NOT_FOUND`)을 끊으면 번호 없이 목록에서 뺀다(서버에 없는 것이 바라던 끝 상태). 그 밖의 실패는 `E-ACC-13` · 목록 그대로.
+  - 이 PC 에 로그인이 없으면(익명 포함 · `signedIn` = `firebaseAPI.authUser`) 버튼 줄 · 기기 구획을 숨기고 요청하지 않는다 — 내 정보가 열 때 `onOpen` → `syncVisible()`.
+  - dev 앱(dev API)의 티켓은 운영 홈페이지에서 받지 않는다 — 홈페이지는 운영 한 벌뿐이라 주소는 하나다.
+- **검사**: `sim-web-login.js`(진짜 api-client 위에서 provider · 가짜 DOM 으로 화면 · mutation test)

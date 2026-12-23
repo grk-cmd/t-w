@@ -2,10 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
   apiBaseUrl,
+  apiErrorText,
+  CONFLICT_TEXT,
   createApi,
   isApiAuthError,
+  isApiConflict,
   PROD_API_BASE_URL,
   shouldFallback,
+  viaApiOr,
+  type Api,
 } from '@/shared/api';
 import { errorMessage } from '@/shared/lib';
 
@@ -22,7 +27,12 @@ function api(respond: (url: URL, init: RequestInit) => Promise<Response> | Respo
     return respond(url, init ?? {});
   }) as unknown as typeof globalThis.fetch;
   return {
-    client: createApi({ baseUrl: BASE, token: async () => token || null, fetch, timeoutMs: 50 }),
+    client: createApi({
+      baseUrl: BASE,
+      token: async () => token || null,
+      fetch,
+      timeoutMs: 50,
+    }),
     calls,
   };
 }
@@ -64,26 +74,20 @@ describe('API 통로', () => {
       ['s', 'a b'],
     ]);
     expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
-    // 읽기는 본문 · Content-Type 없이 GET 으로 — send 와 request 를 나눠 쓴 뒤에도
-    expect(calls[0].init.method).toBe('GET');
-    expect(calls[0].init.body).toBeUndefined();
-    expect((calls[0].init.headers as Record<string, string>)['Content-Type']).toBeUndefined();
   });
 
-  it('204 빈 본문은 성공 — undefined 로 끝난다(지우기 · 문제없음)', async () => {
-    const { client, calls } = api(() => new Response(null, { status: 204 }));
-    await expect(client.send('DELETE', '/v2/admin/xmas/reports/o-1-2')).resolves.toBeUndefined();
-    expect(calls[0].init.method).toBe('DELETE');
-  });
-  it('200 인데 봉투가 아니면 여전히 «닿지 못함»(204 만 빈 본문을 받는다)', async () => {
-    const { client } = api(() => new Response('<html>', { status: 200 }));
-    expect((await failure(client.get('/v1/x'))).kind).toBe('unavailable');
-  });
   it('로그인 전(토큰 없음)이면 부르지 않고 401 오류', async () => {
     const { client, calls } = api(() => json(200, { success: true, data: 1 }), '');
     const e = await failure(client.get('/v1/x'));
     expect([e.kind, e.status, e.code]).toEqual(['auth', 401, 'AUTH_REQUIRED']);
     expect(calls).toHaveLength(0);
+  });
+
+  it('공개 GET(anonymous)은 Authorization 머리 없이 — 서버 CORS 가 공개 경로에 그 머리를 받지 않는다 · 로그인 전에도 부른다', async () => {
+    const { client, calls } = api(() => json(200, { success: true, data: { ok: 1 } }), '');
+    await expect(client.get('/v2/notices', undefined, { anonymous: true })).resolves.toEqual({ ok: 1 });
+    expect(calls).toHaveLength(1);
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 
   it('401 · 403 은 권한 오류 — 폴백하지 않는다', async () => {
@@ -106,7 +110,7 @@ describe('API 통로', () => {
     expect(errorMessage(e403, '실패')).toContain('권한이 없어요');
   });
 
-  it('5xx · 404 · 봉투가 아닌 응답은 «닿지 못함» — 폴백한다', async () => {
+  it('5xx · 봉투가 아닌 응답은 «닿지 못함» — 폴백한다', async () => {
     const e500 = await failure(
       api(() => json(500, { success: false, code: 'INTERNAL_ERROR', message: '서버 오류' })).client.get(
         '/v1/x',
@@ -115,15 +119,51 @@ describe('API 통로', () => {
     const e502 = await failure(
       api(() => new Response('<html>Bad Gateway</html>', { status: 502 })).client.get('/v1/x'),
     );
-    const e404 = await failure(
-      api(() => json(404, { success: false, code: 'NOT_FOUND' })).client.get('/v1/x'),
-    );
     const weird = await failure(api(() => new Response('ok', { status: 200 })).client.get('/v1/x'));
-    for (const e of [e500, e502, e404, weird]) {
+    for (const e of [e500, e502, weird]) {
       expect(e.kind).toBe('unavailable');
       expect(shouldFallback(e)).toBe(true);
     }
     expect([e500.status, e500.code]).toEqual([500, 'INTERNAL_ERROR']);
+  });
+
+  it('404 — 서버가 모르는 주소(일반 코드 NOT_FOUND · 봉투 없음)는 «없음» 이 아니라 닿지 못함 — 옛 길로 넘어간다', async () => {
+    const route = await failure(
+      api(() =>
+        json(404, { success: false, code: 'NOT_FOUND', message: '요청한 주소가 없습니다.' }),
+      ).client.get('/v2/x'),
+    );
+    expect([route.kind, route.status, route.code]).toEqual(['unavailable', 404, 'NOT_FOUND']);
+    expect(shouldFallback(route)).toBe(true);
+    const bare = await failure(api(() => new Response('Not Found', { status: 404 })).client.get('/v2/x'));
+    expect([bare.kind, bare.status]).toEqual(['unavailable', 404]);
+    expect(
+      shouldFallback(
+        await failure(
+          api(() => json(409, { success: false, code: 'CONCURRENT_UPDATE' })).client.get('/v1/x'),
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  it('404 — 구체 코드(BUG_NOT_FOUND 등)가 실린 것만 그 자원의 «없음» — 옛 길로 넘어가지 않는다', async () => {
+    const e = await failure(
+      api(() => json(404, { success: false, code: 'BUG_NOT_FOUND', message: '없는 글' })).client.get(
+        '/v2/admin/x',
+      ),
+    );
+    expect([e.kind, e.status, e.code]).toEqual(['notFound', 404, 'BUG_NOT_FOUND']);
+    expect(errorMessage(e, '실패')).toBe('지워진 글이에요');
+    expect(shouldFallback(e)).toBe(false);
+  });
+
+  it('501 은 «서버가 아직 안 열었어요»(notReady)', async () => {
+    const e = await failure(
+      api(() => json(501, { success: false, code: 'NOT_IMPLEMENTED', message: 'x' })).client.get(
+        '/v2/admin/admins/me',
+      ),
+    );
+    expect([e.kind, e.status]).toEqual(['notReady', 501]);
   });
 
   it('네트워크(CORS 거절 포함) 실패 · 타임아웃도 폴백', async () => {
@@ -147,6 +187,20 @@ describe('API 통로', () => {
     expect(slow.message).toContain('늦어요');
   });
 
+  it('요청마다 대기 시간을 늘릴 수 있다 — get · send 모두(기본 50ms 를 넘겨도 끊지 않는다)', async () => {
+    // 120ms 뒤에 답하는 서버 — signal 이 먼저 끊기면 fetch 처럼 AbortError 로 끝난다
+    const late = (_url: URL, init: RequestInit) =>
+      new Promise<Response>((resolve, reject) => {
+        setTimeout(() => resolve(json(200, { success: true, data: 1 })), 120);
+        init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      });
+    const { client } = api(late);
+    expect(await client.get('/v1/x', undefined, { timeoutMs: 1000 })).toBe(1);
+    expect(await client.send('POST', '/v1/x', { body: {}, timeoutMs: 1000 })).toBe(1);
+    const e = await failure(client.get('/v1/x'));
+    expect(e.message).toContain('늦어요');
+  });
+
   it('그 밖의 4xx(보낸 값이 틀림)는 폴백하지 않는다', async () => {
     const e = await failure(
       api(() =>
@@ -163,68 +217,105 @@ describe('API 통로', () => {
   });
 });
 
-describe('API 쓰기(send)', () => {
-  it('메서드 · JSON 본문 · Content-Type · 토큰을 싣고 봉투의 data 만 돌려준다', async () => {
-    const { client, calls } = api(() => json(200, { success: true, data: { id: 'p1' } }));
-    await expect(client.send('POST', '/admin/x', { a: 1 })).resolves.toEqual({ id: 'p1' });
-    const init = calls[0].init;
-    expect(init.method).toBe('POST');
-    expect(init.body).toBe('{"a":1}');
-    const headers = init.headers as Record<string, string>;
-    expect(headers['Content-Type']).toBe('application/json');
-    expect(headers.Authorization).toBe('Bearer tok');
-  });
-
-  it('본문이 없으면(DELETE) 본문 · Content-Type 도 없다', async () => {
-    const { client, calls } = api(() => json(200, { success: true, data: null }));
-    await client.send('DELETE', '/admin/x/1');
-    expect(calls[0].init.method).toBe('DELETE');
-    expect(calls[0].init.body).toBeUndefined();
-    expect((calls[0].init.headers as Record<string, string>)['Content-Type']).toBeUndefined();
-  });
-
-  it('오류 규칙은 읽기와 같다 — 403 권한 · 400 요청 · 로그인 전엔 부르지 않음', async () => {
-    const e403 = await failure(
-      api(() => json(403, { success: false, code: 'ACCESS_DENIED' })).client.send('PATCH', '/x', {}),
-    );
-    const e400 = await failure(
-      api(() => json(400, { success: false, code: 'BAD', message: 'PNG 가 아니에요' })).client.send(
-        'POST',
-        '/x',
-        {},
+describe('옛 API 읽기 넘어가기 — Firebase 판만', () => {
+  const down = new ApiError('unavailable', 502, '', '');
+  it('API 판(allowed 거짓)은 못 닿아도 · 주소가 없어도 RTDB 로 넘어가지 않고 오류를 던진다', async () => {
+    const fallback = vi.fn(async () => 'rtdb');
+    expect(shouldFallback(down, false)).toBe(false);
+    await expect(
+      viaApiOr(
+        {} as Api,
+        async () => {
+          throw down;
+        },
+        fallback,
+        false,
       ),
-    );
-    expect([e403.kind, e403.code]).toEqual(['auth', 'ACCESS_DENIED']);
-    expect([e400.kind, e400.message]).toEqual(['request', 'PNG 가 아니에요']);
-    const anon = api(() => json(200, { success: true, data: 1 }), '');
-    expect((await failure(anon.client.send('POST', '/x', {}))).kind).toBe('auth');
-    expect(anon.calls).toHaveLength(0);
+    ).rejects.toBe(down);
+    await expect(viaApiOr(null, async () => 'x', fallback, false)).rejects.toBeInstanceOf(ApiError);
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it('Firebase 판(allowed 참)은 지금처럼 넘어간다', async () => {
+    const fallback = vi.fn(async () => 'rtdb');
+    await expect(
+      viaApiOr(
+        {} as Api,
+        async () => {
+          throw down;
+        },
+        fallback,
+        true,
+      ),
+    ).resolves.toBe('rtdb');
+    await expect(viaApiOr(null, async () => 'x', fallback, true)).resolves.toBe('rtdb');
   });
 });
 
-describe('API 파일 올리기(upload)', () => {
-  it('POST · 바이트 그대로 · 준 Content-Type · 토큰 — 봉투의 data 만', async () => {
-    const { client, calls } = api(() => json(200, { success: true, data: { hash: 'h2a' } }));
-    const bytes = new Uint8Array([1, 2, 3]);
-    await expect(client.upload('/v1/admin/assets', bytes, 'image/png')).resolves.toEqual({
-      hash: 'h2a',
-    });
-    const init = calls[0].init;
-    expect(init.method).toBe('POST');
-    expect(init.body).toBe(bytes); // JSON 으로 바꾸지 않는다
-    const headers = init.headers as Record<string, string>;
-    expect(headers['Content-Type']).toBe('image/png');
-    expect(headers.Authorization).toBe('Bearer tok');
+describe('쓰기(send)', () => {
+  it('본문은 JSON 으로, 쿼리는 빈 값 빼고 붙인다 — 봉투의 data 를 돌려준다', async () => {
+    const { client, calls } = api(() => json(200, { success: true, data: { version: 4 } }));
+
+    await expect(
+      client.send('PUT', '/v1/admin/config/x', { body: { version: 3, value: { a: 1 } }, query: { q: '' } }),
+    ).resolves.toEqual({ version: 4 });
+
+    expect(calls[0].init.method).toBe('PUT');
+    expect(calls[0].init.body).toBe(JSON.stringify({ version: 3, value: { a: 1 } }));
+    expect((calls[0].init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
+    expect(calls[0].url.search).toBe('');
   });
 
-  it('413 은 요청 오류 — 서버 글이 실린다', async () => {
+  it('DELETE 는 본문 없이 ?version= 만', async () => {
+    const { client, calls } = api(() => json(200, { success: true, data: null }));
+
+    await client.send('DELETE', '/v1/admin/todos/t1', { body: { ignored: true }, query: { version: 7 } });
+
+    expect(calls[0].init.method).toBe('DELETE');
+    expect(calls[0].init.body).toBeUndefined();
+    expect(calls[0].url.searchParams.get('version')).toBe('7');
+    expect((calls[0].init.headers as Record<string, string>)['Content-Type']).toBeUndefined();
+  });
+
+  it('upload 는 바이트 그대로 · Content-Type 은 준 것', async () => {
+    const { client, calls } = api(() => json(200, { success: true, data: { id: 'a' } }));
+    const bytes = new Uint8Array([1, 2, 3]);
+
+    await expect(client.upload('/v2/admin/x', bytes, 'image/png')).resolves.toEqual({ id: 'a' });
+
+    expect(calls[0].init.method).toBe('POST');
+    expect(calls[0].init.body).toBe(bytes);
+    expect((calls[0].init.headers as Record<string, string>)['Content-Type']).toBe('image/png');
+  });
+
+  it('204(본문 없음)는 성공', async () => {
+    const { client } = api(() => new Response(null, { status: 204 }));
+    await expect(client.send('DELETE', '/v1/x', { query: { version: 1 } })).resolves.toBeUndefined();
+  });
+
+  it('409 는 덮지 않은 것 — 그대로 던지고 isApiConflict 로 알아본다 · 실패 봉투의 items 를 싣는다', async () => {
     const e = await failure(
-      api(() => json(413, { success: false, code: 'TOO_LARGE', message: '512KB 까지예요' })).client.upload(
-        '/x',
-        new Uint8Array(1),
-        'image/png',
-      ),
+      api(() =>
+        json(409, { success: false, code: 'CONCURRENT_UPDATE', message: '다른 곳에서 바꿨어요', items: [1] }),
+      ).client.send('PATCH', '/v1/x/1', { body: { version: 1 } }),
     );
-    expect([e.kind, e.status, e.message]).toEqual(['request', 413, '512KB 까지예요']);
+    expect([e.kind, e.status]).toEqual(['request', 409]);
+    expect(isApiConflict(e)).toBe(true);
+    expect(e.items).toEqual([1]);
+    expect(shouldFallback(e)).toBe(false);
+    expect(errorMessage(e, '실패')).toBe(CONFLICT_TEXT);
+  });
+});
+
+describe('서버 오류 문구 표', () => {
+  it('표에 있는 code 는 그 문구, 없는 서버 오류는 서버 message, 닿지 못함 · 오류 아님은 fallback', () => {
+    const known = new ApiError('request', 400, 'OPS_VERSION_ABOVE_LATEST', '서버 문구');
+    const unknown = new ApiError('request', 400, 'SOMETHING_NEW', '서버가 준 문구');
+    const down = new ApiError('unavailable', 502, '', 'API 오류');
+    expect(apiErrorText(known, '실패')).toBe('공개된 최신 릴리스보다 높아요');
+    expect(apiErrorText(unknown, '실패')).toBe('서버가 준 문구');
+    expect(apiErrorText(down, '못 불러왔어요')).toBe('못 불러왔어요');
+    expect(apiErrorText(new Error('x'), '실패')).toBe('실패');
+    expect(errorMessage(unknown, '실패')).toBe('서버가 준 문구');
   });
 });

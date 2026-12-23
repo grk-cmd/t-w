@@ -22,6 +22,7 @@ const load = (src) => { const w = {}; new Function('window', 'module', src)(w, u
 const apiErr = (status, code) => Object.assign(new Error(code || String(status)), { status, code: code || '', kind: status >= 500 ? 'unavailable' : 'request' });
 const TODAY = { day: '2026-11-14', isoWeek: '2026-W46', dayEndsAt: '2026-11-14T21:00:00Z' };
 const prog = (o) => Object.assign({ totalSec: 7200, level: 2, cycle: 0, cycleLevel: 2, starColor: 'gold', today: TODAY }, o || {});
+const DS = (o) => Object.assign({ hour: 6, minHour: 0, maxHour: 8, cooldownDays: 7, nextHour: null, nextFrom: null, changeableAt: null }, o || {});
 const chal = (o) => Object.assign({
   isoWeek: '2026-W46', version: 3, weekdayGoal: { kind: 'TIME', hours: 2 }, weekendGoal: null, pendingGoal: null, pendingPhase: null, pendingFrom: null,
   autoNext: true, autoNextWeekend: false, skippedWeekday: false, skippedWeekend: false, weekdayStartedOn: '2026-11-10', weekendStartedOn: null,
@@ -53,6 +54,7 @@ const ROUTES = () => ({
   ['GET ' + W]: chal(), 'GET /v2/me/focus/challenges/current': chal({ todayFocusSec: 1200 }),
   'POST /v2/me/focus/challenges/today/accruals': chal({ version: 6, todayFocusSec: 1800, acceptedSec: 540 }), ['PUT ' + W]: chal({ version: 4 }), 'POST /v2/me/focus/challenges/today': chal({ version: 5 }),
   ['POST ' + W + '/rewards/WEEKDAY_EARLY']: { amount: 1 }, 'POST /v2/me/focus/mobile-link': { key: 'KEY123' }, 'DELETE /v2/me/focus/mobile-link': null,
+  'GET /v2/me/focus/day-start': DS(), 'PUT /v2/me/focus/day-start': (b) => DS({ nextHour: b.hour, nextFrom: '2026-11-15', changeableAt: '2026-11-21T21:00:00Z' }),
 });
 
 async function judge(S){
@@ -64,6 +66,12 @@ async function judge(S){
     chk(authed.log[0].path === '/v2/me/focus' && authed.log[0].method === 'GET' && authed.log[0].opts.auth === true, '진척 — GET /v2/me/focus · 로그인 통로로');
     chk(p.totalSec === 7200 && p.level === 2 && p.cycle === 0 && p.cycleLevel === 2 && p.starColor === 'gold', '  누적 · 레벨 · 회차 · 회차 안 레벨 · 별 색 — 서버 값 그대로');
     chk(p.today.day === '2026-11-14' && p.today.isoWeek === '2026-W46' && p.today.dayEndsAt === Date.parse('2026-11-14T21:00:00Z'), '  서버 «오늘» — 날 · 주 · 경계(ms · 한국 06:00 = 21:00Z)');
+    chk(p.today.endHour === null, '  끝나는 시각(endHour)을 서버가 안 주면 null(모름) — «오늘» 은 그대로 쓴다');
+    for(const [name, eh, want] of [['7', 7, 7], ['0', 0, 0], ['23', 23, 23], ['24', 24, null], ['-1', -1, null], ['6.5', 6.5, null], ['글자', '7', null]]){
+      const e = mk(LIB, { 'GET /v2/me/focus': prog({ today: Object.assign({}, TODAY, { endHour: eh }) }) });
+      const q = await e.m.fetchProgress('ME01');
+      chk(q.today.endHour === want, '  endHour ' + name + ' → ' + want);
+    }
     for(const [name, bad] of [['null', null], ['totalSec 음수', prog({ totalSec: -1 })], ['level 글자', prog({ level: 'x' })], ['today 없음', prog({ today: undefined })], ['경계 시각 틀림', prog({ today: Object.assign({}, TODAY, { dayEndsAt: 'x' }) })], ['starColor 없음', prog({ starColor: undefined })]]){
       const b = mk(LIB, { 'GET /v2/me/focus': bad });
       let t = null; try{ await b.m.fetchProgress('ME01'); }catch(x){ t = x; }
@@ -194,6 +202,35 @@ async function judge(S){
     ow.m.reset();
     chk((await mk(LIB, ROUTES()).m.setStarColor('ME01', 'x')).status === 'stale', 'reset 뒤에는 읽기 전까지 쓰지 않는다');
   }
+  say('── 2-1. 하루 시작 시각');
+  {
+    const { m, authed } = mk(LIB, ROUTES());
+    chk((await m.saveDayStart('ME01', 7)).status === 'stale' && authed.log.length === 0, '읽기 전에는 바꾸기를 보내지 않는다(stale · 요청 0)');
+    const v = await m.fetchDayStart('ME01');
+    chk(authed.log[0].method === 'GET' && authed.log[0].path === '/v2/me/focus/day-start' && authed.log[0].opts.auth === true, 'GET /v2/me/focus/day-start · 로그인 통로로');
+    chk(v.hour === 6 && v.minHour === 0 && v.maxHour === 8 && v.cooldownDays === 7 && v.nextHour === null && v.nextFrom === null && v.changeableAt === null, '  범위 · 쿨다운 날 수 · 적용 전 없음 — 서버 값 그대로');
+    const r = await m.saveDayStart('ME01', 7);
+    const g = authed.log[1];
+    chk(g.method === 'PUT' && g.path === '/v2/me/focus/day-start' && JSON.stringify(g.body) === JSON.stringify({ hour: 7 }) && g.opts.expectOwner === 'ME01', 'PUT { hour } 만 · 읽은 주인에 묶음');
+    chk(r.status === 'ok' && r.dayStart.nextHour === 7 && r.dayStart.nextFrom === '2026-11-15' && r.dayStart.changeableAt === Date.parse('2026-11-21T21:00:00Z'), '  답 — 적용 전 시각 · 날 · 다음에 바꿀 때(ms)');
+    for(const [name, bad] of [['hour 없음', DS({ hour: undefined })], ['hour 24', DS({ hour: 24 })], ['min > max', DS({ minHour: 9 })], ['cooldownDays 없음', DS({ cooldownDays: undefined })], ['cooldownDays 소수', DS({ cooldownDays: 1.5 })],
+      ['nextHour 만', DS({ nextHour: 7 })], ['nextFrom 만', DS({ nextFrom: '2026-11-15' })], ['changeableAt 틀림', DS({ changeableAt: 'x' })], ['null', null]]){
+      const b = mk(LIB, { 'GET /v2/me/focus/day-start': bad });
+      let t = null; try{ await b.m.fetchDayStart('ME01'); }catch(x){ t = x; }
+      chk(t && t.code === 'SHAPE', '  모양이 틀리면(' + name + ') 던진다');
+    }
+    const cd = mk(LIB, Object.assign(ROUTES(), { 'PUT /v2/me/focus/day-start': apiErr(409, 'FOCUS_DAY_START_COOLDOWN') }));
+    await cd.m.fetchDayStart('ME01');
+    const rc = await cd.m.saveDayStart('ME01', 7);
+    chk(rc.status === 'failed' && rc.err.code === 'FOCUS_DAY_START_COOLDOWN', '쿨다운 거절은 failed + err(코드 그대로)');
+    const bad = mk(LIB, Object.assign(ROUTES(), { 'PUT /v2/me/focus/day-start': { hour: 'x' } }));
+    await bad.m.fetchDayStart('ME01');
+    const rb = await bad.m.saveDayStart('ME01', 7);
+    chk(rb.status === 'failed' && rb.err.code === 'SHAPE', '바꾼 답 모양이 틀리면 failed(SHAPE)');
+    const pr = mk(LIB, ROUTES());
+    await pr.m.fetchProgress('ME01');
+    chk((await pr.m.saveDayStart('ME01', 7)).status === 'stale', '진척을 읽은 것으로는 하루 시작을 바꾸지 않는다(주인 기억이 따로)');
+  }
   say('── 3. 오류 번호');
   {
     const mod = { exports: {} }; new Function('window', 'module', S.EC)(undefined, mod);
@@ -208,7 +245,7 @@ async function runAll(){
   const breaks = [
     ['진척 경로 틀림', S.API.replace("progress: BASE,", "progress: BASE + '/x',"), '/v2/me/focus'],
     ['올리기 경로 틀림', S.API.replace("'/accruals'", "'/accrual'"), 'accruals'],
-    ['날 경계를 글자로 둠', S.API.replace("return { day, isoWeek, dayEndsAt: end };", "return { day, isoWeek, dayEndsAt: t.dayEndsAt };"), '경계(ms)'],
+    ['날 경계를 글자로 둠', S.API.replace("return { day, isoWeek, dayEndsAt: end, endHour:", "return { day, isoWeek, dayEndsAt: t.dayEndsAt, endHour:"), '경계(ms)'],
     ['쓰기가 주인을 안 묶음', S.API.replace("const data = await send({ expectOwner: owners.get(key) });", "const data = await send({});"), '읽은 주인'],
     ['읽기 전에도 보냄', S.API.replace("if(!uid || !owners.has(key)) return { status: 'stale' };", "if(!uid) return { status: 'stale' };"), '요청 0'],
     ['상한을 안 봄', S.API.replace("deltaSec > LIMITS.DELTA_MAX", "false"), '604800'],
@@ -228,6 +265,13 @@ async function runAll(){
     ['오늘 초 하루 상한을 안 봄', S.API.replace("deltaSec > LIMITS.TODAY_DELTA_MAX", "false"), '86400'],
     ['모르는 오늘 초를 0 으로', S.API.replace("nat(d.todayFocusSec) === undefined ? null :", "nat(d.todayFocusSec) === undefined ? 0 :"), 'null'],
     ['받은 몫이 없어도 통과', S.API.replace("return (c && accepted !== undefined) ?", "return c ?"), 'acceptedSec'],
+    ['endHour 를 안 읽음', S.API.replace("endHour: endHour === undefined ? null : endHour", "endHour: null"), 'endHour'],
+    ['endHour 범위를 안 봄', S.API.replace("(Number.isInteger(v) && v >= 0 && v <= 23)", "(typeof v === 'number')"), '0~23'],
+    ['하루 시작 경로 틀림', S.API.replace("BASE + '/day-start'", "BASE + '/daystart'"), 'day-start'],
+    ['하루 시작을 PATCH 로', S.API.replace("authed.put(PATHS.dayStart, { hour }, o)", "authed.patch(PATHS.dayStart, { hour }, o)"), 'PUT'],
+    ['쿨다운 날 수를 안 봄', S.API.replace("|| cooldownDays === undefined || !Number.isInteger(d.cooldownDays)", ""), 'cooldownDays'],
+    ['적용 전 한쪽만 와도 통과', S.API.replace("|| (!pending && d.nextFrom != null)", ""), '둘 다'],
+    ['하루 시작 답 모양을 안 봄', S.API.replace("return v ? { status: 'ok', dayStart: v } : failed(shapeError());", "return { status: 'ok', dayStart: v };"), 'SHAPE'],
     ['서버가 정할 칸을 본문에 실음', S.API.replace("    version,\n    weekdayGoal: g(o.weekdayGoal)", "    version, days: o.days,\n    weekdayGoal: g(o.weekdayGoal)"), '고치는 칸만'],
   ];
   for(const [name, src, what] of breaks){

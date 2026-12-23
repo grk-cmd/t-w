@@ -7,6 +7,7 @@
      2-2: 공용 투게더룸 메모리 — 방 · 탭마다 한 번만 받기 · 닫힌 동안 온 줄 · 나가면 버림 · 실패 뒤 다시 열면 받기 · 2-3: mutation test
    ・3절: 연결 · 배선 — firebase-init(ts 커서 · 지운 줄은 안 넘김) · app.js(직접 나갈 때만 지움) · 설정 버튼
    ・4절: 처리방침 문구 · 앱의 보관 값(3일 · 300줄)
+   ・5절: 다시 들어올 때 맞추기(구간 안 서버에 없는 줄 지움 · 구간 앞 · 실패 · 실시간 · 여유 · 쪽 상한) · 계정 칸 · 옛 칸 가져오기 · 5-2: mutation test
    (옛 Functions chat-expire.js · 규칙 config/chatKeepDays 를 보던 4절 줄은 #1221 에서 걷었다. 0.13 은 서버가 지운다) */
 'use strict';
 const { joinRenderer: _joinRenderer } = require('./sim-renderer-src.js');   // 앱 FSD 로 옮긴 모듈을 «옮기기 전 app.js 글» 로 되살려 읽는다
@@ -24,7 +25,7 @@ if (!MOD || !FI || !APP || !HTML || !PRIV) {
   process.exit(2);
 }
 const load = (src) => new Function(src.replace(/^export (function|const) /mg, '$1 ') +
-  '\nreturn { CHAT_SERVER_KEEP_MS, CHAT_CURSOR_MARGIN_MS, CHAT_FIRST_LIMIT, CHAT_KEEP_MAX, CLEAR_SYS, CLEAR_MARK, chatOrder, mergeMsgs, applyClear, capList, sinceOf, keepsLocal, tabsToDrop, createChatHistory };')();
+  '\nreturn { CHAT_SERVER_KEEP_MS, CHAT_CURSOR_MARGIN_MS, CHAT_FIRST_LIMIT, CHAT_KEEP_MAX, CHAT_STORE_GRACE_MS, CLEAR_SYS, CLEAR_MARK, chatOrder, mergeMsgs, applyClear, capList, sinceOf, keepsLocal, tabsToDrop, accountScope, staleLocal, createIdbChatStore, createChatHistory };')();
 const M = load(MOD);
 
 say('§1 순수 함수');
@@ -65,11 +66,12 @@ async function run(){
   const store = memStore();
   let chan = 'workingroom', subs = [], sent = [];
   const H = M.createChatHistory({
-    store, channel: () => chan,
+    storeFor: () => store, channel: () => chan,
     subscribeSince: (room, tab, since, onMsg, onReady, onFail) => { const s = { room, tab, since, onMsg, onReady, onFail, off: false }; subs.push(s); return () => { s.off = true; }; },
     clearLog: async (room, tab) => { sent.push({ room, tab }); return { ok: true }; },
     setTimeout: (f) => { Promise.resolve().then(f); return 1; },
   });
+  H.setAccount('u1test00001');
   let got = [];
   let close = H.open('WORK-AB12', 'general', l => got.push(l.map(x => x.id).join()));
   await tick();
@@ -168,11 +170,12 @@ async function memScenario(Mod){
   let chan = 'togetherroom';
   const subs = [];
   const H = Mod.createChatHistory({
-    store, channel: () => chan,
+    storeFor: () => store, channel: () => chan,
     subscribeSince: (room, tab, since, onMsg, onReady, onFail) => { const s = { room, tab, since, onMsg, onReady, onFail, off: false }; subs.push(s); return () => { s.off = true; }; },
     clearLog: async () => ({ ok: true }),
     setTimeout: (f) => { Promise.resolve().then(f); return 1; },
   });
+  H.setAccount('u1test00001');
   const R = 'PLAY-MM01';
   let got = [];
   let close = H.open(R, 'general', l => got.push(l.map(x => x.id).join()));
@@ -286,13 +289,218 @@ async function runMemory(){
   }
 }
 
-run().then(runMemory).then(() => {
+/* §5 다시 들어올 때 맞추기 · 계정 칸 · 옛 칸 가져오기 — 진짜 chat-history.js(저장소 createIdbChatStore 포함) + 진짜 chat-rt.js 를
+   가짜 IndexedDB(배열 키 · 범위) · 가짜 서버(ISO 마이크로초 ts · 쪽 넘김) 위에서 굴린다. 결과 { 이름: 참 } — 깬 모듈에도 굴린다. */
+const CR_SRC = read('chat-rt.js'), RT_SRC = read('room-rt.js');
+const loadCls = (src) => { const mo = { exports: {} }; new Function('module', 'window', src)(mo, undefined); return mo.exports; };
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+function cmpKey(a, b){
+  const rank = v => Array.isArray(v) ? 3 : typeof v === 'string' ? 2 : 1;
+  const ra = rank(a), rb = rank(b);
+  if (ra !== rb) return ra - rb;
+  if (ra === 3){ for (let i = 0; i < Math.min(a.length, b.length); i++){ const c = cmpKey(a[i], b[i]); if (c) return c; } return a.length - b.length; }
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+global.IDBKeyRange = { bound: (lo, hi) => ({ lo, hi, isRange: true }) };
+const inR = (k, q) => (q && q.isRange) ? cmpKey(k, q.lo) >= 0 && cmpKey(k, q.hi) <= 0 : cmpKey(k, q) === 0;
+function fakeIdb(){
+  const data = {}, kp = {};
+  let made = false;
+  const keyOf = (n, v) => kp[n].map(f => v[f]);
+  const db = { objectStoreNames: { contains: n => !!kp[n] }, createObjectStore(n, o){ kp[n] = o.keyPath; data[n] = new Map(); },
+    transaction(names, mode){
+      let pending = 0, done = false;
+      const t = {};
+      const finish = () => setImmediate(() => { if (!pending && !done){ done = true; if (t.oncomplete) t.oncomplete(); } });
+      const req = (fn) => { const r = {}; pending++; setImmediate(() => { r.result = fn(); pending--; if (r.onsuccess) r.onsuccess(); finish(); }); return r; };
+      const rw = () => { if (mode !== 'readwrite') throw new Error('readonly'); };
+      t.objectStore = (n) => { const m = data[n]; return {
+        get: (k) => req(() => { const v = m.get(JSON.stringify(k)); return v ? Object.assign({}, v) : undefined; }),
+        getAll: (q) => req(() => [...m.values()].filter(v => inR(keyOf(n, v), q)).map(v => Object.assign({}, v))),
+        count: (q) => req(() => [...m.values()].filter(v => inR(keyOf(n, v), q)).length),
+        put: (v) => { rw(); return req(() => { m.set(JSON.stringify(keyOf(n, v)), Object.assign({}, v)); }); },
+        delete: (q) => { rw(); return req(() => { for (const [k, v] of [...m]) if (inR(keyOf(n, v), q)) m.delete(k); }); },
+      }; };
+      finish();
+      return t;
+    } };
+  return { data, idb: { open(){ const r = {}; setImmediate(() => { r.result = db; if (!made){ made = true; if (r.onupgradeneeded) r.onupgradeneeded(); } r.onsuccess(); }); return r; } } };
+}
+const A = 'uAAAA00001', B = 'uBBBB00002', ROOM = 'SCRT-RC01', T0 = Date.parse('2026-12-19T15:00:00Z');
+function world(Mod, F, o){
+  o = o || {};
+  const CRm = loadCls(CR_SRC), RTm = loadCls(RT_SRC);
+  const w = { server: [], down: false, gate: null, clock: T0 + 3600000, pageCap: o.pageCap || 0 };
+  const fns = {};
+  const iso = (ms) => new Date(ms).toISOString().replace('Z', '') + '723Z';   // 서버는 마이크로초까지 준다
+  const hub = { onMessage(t, f){ (fns[t] = fns[t] || []).push(f); }, send: () => true, isReady: () => true };
+  const api = { get: async (path) => {
+    if (w.gate) await w.gate;
+    await sleep(1);
+    if (w.down) throw Object.assign(new Error('down'), { kind: 'unavailable' });
+    const u = new URL('http://x' + path), since = u.searchParams.get('since'), lim = w.pageCap || +u.searchParams.get('limit');
+    let ls = w.server.filter(l => l.tab === u.searchParams.get('tab')).sort((a, b) => a.ts - b.ts);
+    ls = since ? ls.filter(l => l.ts >= Date.parse(since)) : ls.slice(-lim);
+    return { lines: ls.slice(0, lim).map(l => Object.assign({}, l, { ts: iso(l.ts) })), hasMore: ls.length > lim };
+  } };
+  const rt = CRm.createChatRt({ hub, api, roomCode: () => ROOM, historyTabOf: RTm.historyTabOf, tabFromWire: RTm.tabFromWire, newRequestId: () => 'r', log: { warn(){} } });
+  w.hist = Mod.createChatHistory({ storeFor: code => Mod.createIdbChatStore(F.idb, Mod.accountScope('db', code)), legacyScope: 'db',
+    channel: () => 'togetherroom', subscribeSince: rt.subscribeSince, clearLog: async () => ({ ok: true }), setTimeout: (f) => setTimeout(f, 0), now: () => w.clock });
+  w.line = (id, ts) => ({ id, tab: 'GENERAL', kind: 'TEXT', userCode: 'u', name: 'a', text: id, ts });
+  w.live = (l, stored) => { (fns.chatLine || []).forEach(f => f({ t: 'chatLine', line: l })); if (stored) w.server.push(l); };
+  w.list = [];
+  w.open = async () => { const c = w.hist.open(ROOM, 'general', l => { w.list = l; }); await sleep(40); return c; };
+  w.idbIds = (scope) => [...F.data.msgs.values()].filter(v => v.s === scope).map(v => v.id);
+  w.ids = () => w.list.map(x => x.id);
+  return w;
+}
+async function reconcileScenario(Mod){
+  const out = {};
+  const F = fakeIdb(), SA = Mod.accountScope('db', A), SB = Mod.accountScope('db', B);
+  const w = world(Mod, F);
+  w.hist.setAccount(A);
+  let n = 0;
+  const next = () => w.line('L' + String(++n).padStart(3, '0'), T0 + n * 30000);
+  for (let i = 0; i < 5; i++){ const c = await w.open(); w.live(next(), true); w.live(next(), true); await sleep(20); c(); await sleep(10); }
+  let c = await w.open();
+  out.rejoinStable = w.list.length === w.server.length && new Set(w.ids()).size === w.list.length && w.idbIds(SA).length === w.server.length;
+  c(); await sleep(10);
+  // 서버에 없는 이 PC 줄 — 구간 안(지난 실행이 남긴 사본 · at 없음)은 지우고, 구간 앞은 둔다
+  const maxTs = T0 + n * 30000, stA = Mod.createIdbChatStore(F.idb, SA);
+  await stA.put(ROOM, 'general', [{ id: 'PH1', ts: maxTs - 10000, name: 'a', text: 'L' }, { id: 'OUT1', ts: maxTs - 200000, name: 'a', text: 'old' }]);
+  c = await w.open();
+  out.phantomRemoved = !w.ids().includes('PH1') && !w.idbIds(SA).includes('PH1');
+  out.outsideKept = w.ids().includes('OUT1') && w.idbIds(SA).includes('OUT1');
+  c(); await sleep(10);
+  // 서버를 못 받음 — 아무것도 지우지 않는다
+  await stA.put(ROOM, 'general', [{ id: 'PH2', ts: maxTs - 5000, name: 'a', text: 'x' }]);
+  w.down = true; c = await w.open();
+  out.failKeeps = w.ids().includes('PH2') && w.idbIds(SA).includes('PH2');
+  c(); await sleep(10); w.down = false;
+  await stA.del(ROOM, 'general', ['PH2']);
+  // 받는 동안 온 실시간 줄(서버 저장 전) — 지우지 않는다
+  let release; w.gate = new Promise(r => { release = r; });
+  const cl = w.hist.open(ROOM, 'general', l => { w.list = l; }); await sleep(10);
+  const lv = next(); w.live(lv, false);
+  w.gate = null; release(); await sleep(40);
+  out.liveDuringFetch = w.ids().includes(lv.id) && w.idbIds(SA).includes(lv.id);
+  cl(); await sleep(10);
+  // 나가기 직전 받은 줄이 서버에 아직 없음 — 바로 다시 들어오면 둔다 · 여유가 지나도 서버에 없으면 지운다
+  w.clock += 10000; c = await w.open();
+  out.graceKept = w.ids().includes(lv.id);
+  c(); await sleep(10);
+  w.clock += Mod.CHAT_STORE_GRACE_MS + 1000; c = await w.open();
+  out.graceExpiredRemoved = !w.ids().includes(lv.id) && !w.idbIds(SA).includes(lv.id);
+  c(); await sleep(10);
+  // 다른 계정 — A 의 저장분은 안 보이고(서버에서 처음 받기) · 계정 놓기는 그 계정 칸만
+  w.hist.setAccount(B); c = await w.open();
+  out.perAccount = w.list.length > 0 && !w.ids().includes('OUT1') && w.idbIds(SA).includes('OUT1') && w.idbIds(SB).length === w.list.length;
+  c(); await sleep(10);
+  await w.hist.wipeAccount(A); await sleep(10);
+  out.wipeOnlyThatAccount = w.idbIds(SA).length === 0 && w.idbIds(SB).length > 0;
+  // 쪽 상한에서 멈춤 — 마지막으로 받은 ts 까지만 맞춘다
+  {
+    const F2 = fakeIdb(), w2 = world(Mod, F2, { pageCap: 2 }), S2 = Mod.accountScope('db', A);
+    w2.hist.setAccount(A);
+    const T = T0 + 1000000;
+    w2.server.push(w2.line('R0', T));
+    for (let i = 1; i <= 15; i++) w2.server.push(w2.line('M' + String(i).padStart(2, '0'), T + i * 1000));
+    await Mod.createIdbChatStore(F2.idb, S2).put(ROOM, 'general', [{ id: 'R0', ts: T, name: 'a', text: 'R0' }, { id: 'PA', ts: T + 2500, name: 'a', text: 'a' }, { id: 'PB', ts: T + 10500, name: 'a', text: 'b' }, { id: 'PC', ts: T + 5000, name: 'a', text: 'c' }]);
+    const c2 = await w2.open();
+    out.pagingStopped = !w2.ids().includes('PA') && w2.ids().includes('PB') && w2.idbIds(S2).includes('PB');
+    out.pagingEdgeKept = w2.ids().includes('PC');   // 마지막으로 받은 ts(M05)와 같은 줄 — 다음 쪽에 더 있을 수 있다
+    c2();
+  }
+  // 옛 칸(계정 코드 없음) — 처음 여는 계정이 한 번 가져가고 옛 칸은 비운다 · 다음 계정은 못 받는다 · 표시가 있으면 다시 안 가져온다
+  {
+    const F3 = fakeIdb(), w3 = world(Mod, F3), S3A = Mod.accountScope('db', A);
+    w3.server.push(w3.line('G1', T0 + 1000));
+    const leg = Mod.createIdbChatStore(F3.idb, 'db');
+    await leg.put(ROOM, 'general', [{ id: 'G1', ts: T0 + 1000, name: 'a', text: 'g1' }, { id: 'G0', ts: T0 - 500000, name: 'a', text: 'g0' }]);
+    w3.hist.setAccount(A);
+    let c3 = await w3.open();
+    out.legacyAdopt = w3.ids().includes('G0') && w3.ids().includes('G1') && w3.idbIds('db').length === 0 && w3.idbIds(S3A).includes('G0');
+    c3(); await sleep(10);
+    const w4 = world(Mod, F3); w4.server = w3.server; w4.hist.setAccount(B);
+    c3 = await w4.open();
+    out.legacyOnce = !w4.ids().includes('G0') && w4.ids().includes('G1');
+    c3(); await sleep(10);
+    await leg.put(ROOM, 'general', [{ id: 'G9', ts: T0 - 400000, name: 'a', text: 'g9' }]);
+    const w5 = world(Mod, F3); w5.server = w3.server; w5.hist.setAccount(A);
+    c3 = await w5.open();
+    out.markerOnce = !w5.ids().includes('G9') && w5.idbIds('db').includes('G9');
+    c3();
+  }
+  // 옛 칸이 있는 PC 에서 A 가 대화를 안 열고 놓음 — 다음 계정 B 가 열어도 A 의 지난 줄이 없다(옛 칸도 같이 지움)
+  {
+    const F6 = fakeIdb(), w6 = world(Mod, F6);
+    w6.server.push(w6.line('K1', T0 + 1000));
+    await Mod.createIdbChatStore(F6.idb, 'db').put(ROOM, 'general', [{ id: 'K1', ts: T0 + 1000, name: 'a', text: 'K1' }, { id: 'KA', ts: T0 - 500000, name: 'a', text: 'A 의 옛 줄(구간 앞 — 맞추기로는 안 지워짐)' }]);
+    w6.hist.setAccount(A);
+    await w6.hist.wipeAccount(A); await sleep(10);
+    w6.hist.setAccount(B);
+    const c6 = await w6.open();
+    out.wipeTakesLegacy = !w6.ids().includes('KA') && w6.ids().includes('K1') && w6.idbIds('db').length === 0;
+    c6();
+  }
+  return out;
+}
+const REC_LABEL = {
+  rejoinStable: '★ 들어왔다 나가기 5번 — 줄 수가 서버와 같고 겹치는 id 가 없다(서버 ts 는 ISO 마이크로초)',
+  phantomRemoved: '★ 이어 받은 구간 안의 서버에 없는 이 PC 줄은 화면 · 저장에서 지운다(두 번 보이던 사본)',
+  outsideKept: '★ 구간 앞(서버 3일 지난 것 포함) 이 PC 줄은 그대로 둔다',
+  failKeeps: '★ 서버를 못 받으면 아무것도 지우지 않는다',
+  liveDuringFetch: '★ 받는 동안 실시간으로 온 줄(서버 저장 전)은 지우지 않는다',
+  graceKept: '★ 나가기 직전 받은 줄이 서버에 아직 없어도, 받은 지 ' + (M.CHAT_STORE_GRACE_MS / 60000) + '분 안이면 지우지 않는다',
+  graceExpiredRemoved: '  여유가 지나도 서버에 없으면(저장 거절 등) 지운다',
+  perAccount: '★ 계정마다 저장 칸이 따로 — 다른 계정은 앞 계정 저장분을 못 본다',
+  wipeOnlyThatAccount: '★ 계정 놓기(wipeAccount)는 그 계정 칸만 지운다',
+  pagingStopped: '★ 쪽 상한에서 멈추면 마지막으로 받은 ts 앞까지만 맞춘다(그 뒤 줄은 둔다)',
+  pagingEdgeKept: '  마지막으로 받은 ts 와 같은 줄도 둔다(다음 쪽에 더 있을 수 있다)',
+  legacyAdopt: '★ 옛 칸(계정 코드 없음) — 업데이트 뒤 처음 여는 계정이 가져가고 옛 칸은 비운다',
+  legacyOnce: '  다음 계정은 옛 칸에서 받을 것이 없다(서버 것만)',
+  markerOnce: '  가져오기 표시가 있으면 다시 가져오지 않는다',
+  wipeTakesLegacy: '★ 대화를 안 열고 계정을 놓아도 옛 칸을 같이 지운다 — 다음 계정이 앞 사람 대화를 못 가져간다',
+};
+async function runReconcile(){
+  say('§5 다시 들어올 때 맞추기 · 계정 칸 · 옛 칸 가져오기');
+  if (!CR_SRC || !RT_SRC){ chk(false, '원본 못 찾음 — chat-rt.js · room-rt.js'); return; }
+  const r = await reconcileScenario(M);
+  for (const k of Object.keys(REC_LABEL)) chk(r[k] === true, REC_LABEL[k]);
+  say('§5-2 mutation test — 아래를 되돌리면 §5 가 빨강이어야 한다');
+  const mutants = [
+    ['맞추기를 안 하면(0.14)', ['const gone = staleLocal(before, seen, since, cover, startedAt);', 'const gone = [];'], ['phantomRemoved', 'graceExpiredRemoved']],
+    ['받은 범위(쪽 상한)를 안 보면', ['const until = cover.complete ? Infinity : cover.until;', 'const until = Infinity;'], ['pagingStopped']],
+    ['받은 지 얼마 안 된 줄도 지우면', [" && !(typeof x.at === 'number' && startedAt - x.at < CHAT_STORE_GRACE_MS)", ''], ['graceKept']],
+    ['구간 앞 줄도 지우면', [' && x.ts >= since', ''], ['outsideKept']],
+    ['못 받았을 때도 맞추면', ["          seen = null;\n          if(closed) return;", "          const g0 = staleLocal(before, seen, since, { complete: true }, startedAt); list = list.filter(x => g0.indexOf(x.id) < 0); store.del(room, tab, g0);\n          seen = null;\n          if(closed) return;"], ['failKeeps']],
+    ['계정 칸을 안 가르면', ["return (typeof code === 'string' && code) ? String(base || '') + '#' + code : null;", "return String(base || '');"], ['perAccount']],
+    ['옛 칸을 안 가져오면', ['adopted.set(code, legacyScope ? st.adopt(legacyScope) : Promise.resolve(0));', 'adopted.set(code, Promise.resolve(0));'], ['legacyAdopt']],
+    ['가져오기 표시를 안 보면', ['if(mark.result) return;', ''], ['markerOnce']],
+    ['계정 놓기가 옛 칸을 남기면', ['storeReady(code).then(st => st.wipeAll())', 'storeOf(code).wipeAll()'], ['wipeTakesLegacy']],
+    ['마지막으로 받은 ts 와 같은 줄도 지우면', ['x.ts < until', 'x.ts <= until'], ['pagingEdgeKept']],
+  ];
+  for (const [name, [from, to], must] of mutants){
+    if (MOD.indexOf(from) < 0){ chk(false, 'mutation test — 원본에서 바꿀 글을 못 찾음: ' + name); continue; }
+    let mr = {};
+    try { mr = await reconcileScenario(load(MOD.replace(from, to))); } catch (_) { mr = {}; }
+    chk(must.every(k => mr[k] !== true), 'mutation test — ' + name + ' → ' + must.join(' · ') + ' 빨강');
+  }
+}
+
+run().then(runMemory).then(runReconcile).then(() => {
   say('§3 연결 · 배선');
-  chk(/import \{ createChatHistory, createIdbChatStore \} from "\.\/(?:(?:\.\.\/)?[\w-]+\/)?chat-history\.js"/.test(FI),
+  chk(/import \{ createChatHistory, createIdbChatStore, accountScope \} from "\.\/(?:(?:\.\.\/)?[\w-]+\/)?chat-history\.js"/.test(FI),
     'firebase-init 은 chat-history.js 를 연결만');
   chk(/subscribeSince: \(room, tab, since, onMsg, onReady, onFail\) => window\.TwChatRt\.store\.subscribeSince\(room, tab, since, onMsg, onReady, onFail\)/.test(FI) && /clearLog: \(room, tab\) => window\.TwChatRt\.store\.clear\(room, tab\)/.test(FI) && !/sendLog:/.test(FI),
     '★ 이어 받기 · 방장 지우기는 대화 포트(chat-rt.js — 시각 since · 서버 표시 줄) · 표시 줄을 앱이 따로 쓰지 않는다');
-  chk(/indexedDB/.test(FI) && /firebaseConfig\.databaseURL/.test(FI), '저장 DB 이름에 DB 주소 — 운영 · dev 가 섞이지 않는다');
+  chk(/indexedDB/.test(FI) && /storeFor: \(code\) => createIdbChatStore\([^\n]*accountScope\(\(firebaseConfig && firebaseConfig\.databaseURL\) \|\| '', code\)\)/.test(FI) && /legacyScope: \(firebaseConfig && firebaseConfig\.databaseURL\) \|\| ''/.test(FI),
+    '★ 저장 칸 = DB 주소 + 계정 코드(운영 · dev · 계정이 섞이지 않는다) · 옛 칸(DB 주소만)은 가져오기 대상');
+  chk(/firebaseAPI\.chatHistory\.setAccount\(code\);/.test(APP) && /firebaseAPI\.chatHistory\.dropMemory\(\); firebaseAPI\.chatHistory\.setAccount\(null\);/.test(APP),
+    '★ 계정 칸은 세션(서버가 확인한 계정)이 열 때 걸고 끝날 때 푼다');
+  const wipeFn = (APP.match(/function _wipeAccountLocal\(\)\{[\s\S]*?\n\}/) || [''])[0];
+  chk(wipeFn.indexOf("uid = localStorage.getItem(MY_USER_ID_KEY)") > 0 && wipeFn.indexOf("uid = localStorage.getItem(MY_USER_ID_KEY)") < wipeFn.indexOf('for(const k of ACCOUNT_LOCAL_KEYS())') && /firebaseAPI\.chatHistory\.wipeAccount\(uid\)/.test(wipeFn),
+    '★ 계정 놓기 — 계정 코드를 지우기 전에 읽어 그 계정 대화 칸을 지운다(코드를 지운 뒤에 부르면 칸을 못 찾는다)');
   chk(/bindSettings\(document/.test(FI) && /id="progChatHistWipe"/.test(HTML), '설정 › 시스템 [이 PC 에 저장된 대화 지우기]');
   const leave = (APP.match(/async function doLeaveRoom\(opt\)\{[\s\S]*?_clearHiddenSeats\(\);/) || [''])[0];
   chk(/const chatHist = window\.firebaseAPI && firebaseAPI\.chatHistory;\s*if\(chatHist\)\{\s*chatHist\.dropMemory\(\);/.test(leave), '★ 방을 나가면(튕김 포함) 공용 투게더룸 메모리 기록을 늘 버린다');
@@ -305,7 +513,7 @@ run().then(runMemory).then(() => {
   const noWipe = [/function _onDeviceSessionLost\(kind\)\{[\s\S]{0,400}?twNav\.go\(twNav\.NAV\.LEAVE_ROOM\)\)/,   /* 창 열기 통로로 나간다 — 걸린 함수가 인자 없는 doLeaveRoom(모듈 순환 끊기 6) */
     /TwErrorCodes\.notify\('E-ROOM-10', code\); \}\s*Promise\.resolve\(doLeaveRoom\(\)\)/];
   chk(noWipe.every(re => re.test(APP)), '★ 튕김(다른 기기 로그인 · 서버 끊김 · 관리자 종료)은 안 지운다 — 다시 들어오면 이어진다');
-  chk(/chatHistory\(\)\.open\(room, tab, _onList, histFail\)/.test(APP) && /const histFail = \(e\)=>\{\s*if\(_chatReadRoom !== key\) return;/.test(APP) && !/chatNet\.subscribeLog\(room, _onList/.test(APP) && /firebaseAPI\.chatHistory\.clear\(room, (?:chatUiMod\(\)\.)?_chatMyTabId\(\)\)/.test(APP) && /chatHistory(?:\(\))?\.syncTabs\(room, _chatTabMeta\(\)\)/.test(APP) && /chatHistory\.wipeAll\(\)/.test(APP),
+  chk(/chatHistory\(\)\.open\(room, tab, _onList, histFail\)/.test(APP) && /const histFail = \(e\)=>\{\s*if\(_chatReadRoom !== key\) return;/.test(APP) && !/chatNet\.subscribeLog\(room, _onList/.test(APP) && /firebaseAPI\.chatHistory\.clear\(room, (?:chatUiMod\(\)\.)?_chatMyTabId\(\)\)/.test(APP) && /chatHistory(?:\(\))?\.syncTabs\(room, _chatTabMeta\(\)\)/.test(APP) && /chatHistory\.wipeAccount\(uid\)/.test(APP),
     'app.js 배선 — 열기 · 방장 지우기 · 채널 정리 · 계정 놓기');
   /* 규칙 chatLog · _chatTab 색인은 0.13 앱이 안 쓴다(대화는 API · realtime) — 규칙을 걷는 묶음이 같이 걷는다 */
 

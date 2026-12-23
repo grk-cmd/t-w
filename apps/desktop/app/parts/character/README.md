@@ -596,3 +596,13 @@
 - **책임**: 예전엔 app.js 다음 `<script>` 로 실려 app.js 맨 위 이름을 그냥 불렀다(R7). 지금은 `TwAnimal.createAnimal(deps)` 로 받는다 — app.js 보다 먼저 싣고(html), app.js 끝의 «화면 모듈 둘(M23)» 줄에서 INIT 뒤에 만든다(옛 «app.js 다음 script» 와 같은 때 · 같은 차례).
 - **받는 deps**: 값 `lightToneMod` · `loader` · `focusLevelMod` · `accountStoreMod`(해금 기록 계정 칸) · `accountJsonStoreMod`(동물 프리셋 JSON 칸) · `ANIMAL_HAND_REST` · `partPaintMod` · `slots`(제자리 고침 — 다시 대입 안 됨) · `slotSaveMod` · `Presence` · `LIGHT_PRESET` · 함수 아홉(`normalizeModel` · `toast` · `bindHold` · `applyDesktopRunClass` · `renderLauncher` · `applyCharToSeat` · `layoutSeats` · `openCreator` · `saveCurSlot`) · 읽는 함수 넷(`isAdmin` · `curSlot` · `creatorMode` · `creatorOpen`) · 쓰는 함수 둘(`setCurSlot` · `setCreatorOpen`).
 - **함정**: `curSlot` · `creatorOpen` 은 이 모듈이 바꾸는 app.js 의 let 이라 쓰는 함수로만 바꾼다. 자료(`animal-glb.js` · `ears-glb.js`)는 이 모듈보다 먼저 싣는다. 검사: `checks/sim-global-deps.js`(deps 없이 app.js 이름을 부르는 곳 0 · deps 짝 · 연결).
+
+## char-code.js · code-crypto.js — 📦 복제 코드(비밀번호 DCC1 · 공개 코드 DCP1)
+- **책임**: [복제 코드 만들기](`#exportModal`) — «비밀번호 걸기» 칸(처음 꺼짐 · 비밀번호를 치면 저절로 켜짐 · 끄면 비밀번호를 비움 · 켜면 칸에 초점)으로 고른다. 꺼짐 + 빈 칸 → 공개 코드(`encodePublic`) + «공개 코드예요…» 줄, 비밀번호 있음 → DCC1(지금처럼), 켜짐 + 빈 칸 → 만들지 않고 칸 안에 빨간 «비밀번호를 입력해 주세요»(치면 풀림) — 갈래는 순수 `exportModeOf(locked, pass)`. [캐릭터 불러오기](`#codeOverlay`) — 붙여 넣거나 파일로 읽은 코드가 공개 코드면 비밀번호 칸을 숨기고 비밀번호 없이 불러온다 · 파일은 DCC1 · DCP1 머리를 받는다.
+- **deps(char-code)**: 기존 + `encodePublic` · `isPublicCode` · `isCloneCode`(code-crypto.js) · `notifyError`(`TwErrorCodes.notify`). **deps(code-crypto)**: 기존 + `storageBucket()`(firebase-config.js — 코어 불러오기 검사에 넘긴다).
+- **내놓는 것**: code-crypto `encodePublic(def)` · `isPublicCode(code)` · `isCloneCode(code)`(DCC1 · DCP1) — 커미션 코드 입력(creator/commission-import.js)도 같은 머리 판정을 쓴다.
+- **함정**
+  - 불러온 코드는 코어 `decodeCloneCode(code, pass, { bucket })` 가 서버와 같은 규칙(`validatePayload`)으로 본다 — 어기면 `invalid` → `E-CHAR-32` «코드에 이상한 값이 있어 불러오지 않았어요». 버킷을 넘기지 않으면 주소가 든 코드는 모두 거절된다.
+  - 공개 코드는 앱 0.15 이상만 읽는다(옛 앱은 'format' «복제 코드 형식이 아니에요»).
+  - 공개 코드를 못 만들면 `E-CHAR-33`. 비밀번호 코드 실패 안내(«암호화 실패»)는 그대로다.
+- **검사**: `checks/sim-char-code.js` 3절(가짜 DOM — 만들기 · 불러오기 · 표 · mutation test) · `checks/sim-code-crypto.js` 4절(진짜 코어 — 공개 코드 · 머리 · invalid) · `checks/sim-commission-import.js`(DCP1 갈래) · 코어 `packages/char-core/tests/clone-code.test.ts`

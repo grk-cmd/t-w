@@ -3,12 +3,12 @@
      · 새 글 배지: 마이홈을 열 때 «마지막으로 연 때 뒤 글 수» 숫자 하나만 받는다(글 목록을 상시 받지 않는다). 서버가 방명록이 바뀌었다고 알리면 숫자만 다시 받는다.
      · 열어 둔 방명록(창이 떠 있는 동안): 열 때 받고, 서버 알림(guestbook · 남의 방명록은 guestbookWatch 로 «보는 중» 을 알려야 온다)이 오면 다시 받는다.
        창을 닫으면 «보는 중» 을 떼고 받은 것을 비운다.
-     · 글 쓰기 가능 여부(canWrite) · 하루 박수 남은 수(todayLeft) · 글 30개 정리는 전부 서버가 정한 값이다.
+     · 글 쓰기 가능 여부(canWrite) · 하루 박수 남은 수(todayLeft) · 남은 수가 다시 차는 때(resetAt) · 글 30개 정리는 전부 서버가 정한 값이다.
      받기는 한 번에 하나(받는 중에 또 부르면 끝난 뒤 한 번 더). 못 받아도 혼자 다시 받지 않는다 — 다시 받는 길은 창을 여는 것 · 서버 알림 · «다시 시도» 뿐이다.
      받기 실패의 오류 번호는 사용자가 연 · 누른 받기(manual)에서만 띄운다(알림으로 자동 받다 실패하면 상태만 error).
      쓰기는 서버가 «됐다» 한 뒤에 화면을 고친다 — 글 쓰기 · 지우기 · 폭죽은 다시 받아 맞추고, 박수는 서버 답의 수를 쓴다.
    deps: api — createGuestbookApi 가 돌려준 것(guestbook-api.js)
-         rt — { on(kind, fn)→해제, onState(fn)→해제, send(msg) }(TwRtHub.store) · rtState — TwRtHub.STATE · rtDeviceOff — TwRtHub.isDeviceOff
+         rt — { on(kind, fn)→해제, onState(fn)→해제, send(msg), serverNow()→ms|null(서버 시계 · 박수 resetAt 과 견준다) }(TwRtHub.store) · rtState — TwRtHub.STATE · rtDeviceOff — TwRtHub.isDeviceOff
          pending — TwRequestId.createPending() (같은 일 다시 보내기는 같은 번호)
          lastRead — createLastReadStore 가 돌려준 것({ get(uid), set(uid, ts) } — «마지막으로 방명록을 연 때»)
          notifyError — 오류 번호로 알리는 함수(TwErrorCodes.notify) · translate(err, table) · ACTION — TwApiErrors
@@ -270,9 +270,18 @@ function createGuestbookFeed(deps){
     refreshBook();
     return { ok: true };
   }
+  /* 서버가 «오늘 남은 박수 0» 이라고 준 홈은 보내지 않는다 — 보내도 429 로 거절된다.
+     남은 수가 다시 차는 때(resetAt — 서버가 준 시각)가 지났는지는 서버 시계(realtime ready.now 로 맞춘 값)로 본다 — PC 시계가 빠르거나 느려도 서버와 같은 때 풀린다.
+     resetAt 이나 서버 시계를 모르면(옛 요청 기록 · 첫 ready 전 · 연결 끝) 막지 않고 보내서 서버에 묻는다 — 날 경계를 앱이 세지 않는다 */
+  function clapSpent(){
+    if(!view || view.clap.todayLeft !== 0 || view.clap.resetAt === null) return false;
+    const t = rt.serverNow();
+    return t !== null && t < view.clap.resetAt;
+  }
   async function clap(){
     if(!me || !owner) return { ok: false, reason: 'closed' };
     if(clapping) return { ok: false, reason: 'busy' };
+    if(clapSpent()) return { ok: false, reason: 'limit' };
     const who = me, ow = owner, key = 'c:' + ow;
     clapping = true;
     let r;
@@ -285,7 +294,7 @@ function createGuestbookFeed(deps){
       if(r.err && r.err.code === CLAP_LIMIT_CODE){ refreshBook(); return { ok: false, reason: 'limit' }; }   // 오늘 몫을 다 썼다 — 번호 없는 안내(오류가 아니다)
       return fail(r.err);
     }
-    if(view) view = Object.assign({}, view, { clap: Object.assign({}, view.clap, { count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax }) });
+    if(view) view = Object.assign({}, view, { clap: Object.assign({}, view.clap, { count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax, resetAt: r.resetAt }) });
     emit('book');
     return { ok: true, count: r.count, todayLeft: r.todayLeft, dailyMax: r.dailyMax };
   }

@@ -1,4 +1,4 @@
-/* @tw/char-core 0.6.0 — 생성 파일 · 고치지 말 것(packages/char-core 에서 npm run build) */
+/* @tw/char-core 0.8.0 — 생성 파일 · 고치지 말 것(packages/char-core 에서 npm run build) */
 "use strict";
 var TwCharCore = (() => {
   var __defProp = Object.defineProperty;
@@ -35,6 +35,7 @@ var TwCharCore = (() => {
     KEY_LIGHT_MUL: () => KEY_LIGHT_MUL,
     LIGHT_PRESET: () => LIGHT_PRESET,
     MAIN_LIGHT_INT: () => MAIN_LIGHT_INT,
+    PUBLIC_CODE_PREFIX: () => PUBLIC_CODE_PREFIX,
     SKIN_COLORS: () => SKIN_COLORS,
     THREE_REVISION: () => THREE_REVISION,
     TONE_FRONT_TOTAL: () => TONE_FRONT_TOTAL,
@@ -52,14 +53,18 @@ var TwCharCore = (() => {
     defFromPayload: () => defFromPayload,
     deriveKey: () => deriveKey,
     encodeCloneCode: () => encodeCloneCode,
+    encodePublicCode: () => encodePublicCode,
     encryptPayload: () => encryptPayload,
     fixMatLighting: () => fixMatLighting,
     flatEmissive: () => flatEmissive,
     frontMap: () => frontMap,
+    isPublicCode: () => isPublicCode,
     padTriangle: () => padTriangle,
     rasterFront: () => rasterFront,
+    readPublicPayload: () => readPublicPayload,
     unb64: () => unb64,
-    uvFill: () => uv_fill_exports
+    uvFill: () => uv_fill_exports,
+    validatePayload: () => validatePayload
   });
 
   // src/clone-code.ts
@@ -180,8 +185,109 @@ var TwCharCore = (() => {
     }
     return d;
   }
-  async function decodeCloneCode(code, pass) {
-    return defFromPayload(await decryptPayload(code, pass));
+  var PUBLIC_CODE_PREFIX = "DCP1.";
+  function isPublicCode(code) {
+    return typeof code === "string" && code.startsWith(PUBLIC_CODE_PREFIX);
+  }
+  async function encodePublicCode(def, opts) {
+    return PUBLIC_CODE_PREFIX + b64(new TextEncoder().encode(await clonePayload(def, opts)));
+  }
+  function readPublicPayload(code) {
+    if (!isPublicCode(code)) throw new Error("format");
+    let o;
+    try {
+      const body = code.slice(PUBLIC_CODE_PREFIX.length).replace(/\s+/g, "");
+      o = JSON.parse(new TextDecoder().decode(unb64(body)));
+    } catch {
+      throw new Error("format");
+    }
+    if (!o || typeof o !== "object" || o.t !== "creator") throw new Error("type");
+    return o;
+  }
+  var PAYLOAD_KEYS = /* @__PURE__ */ new Set([
+    "t",
+    "skin",
+    "top",
+    "bot",
+    "xf",
+    "decor",
+    "deskColor",
+    "deskItems",
+    "deskGlb",
+    "deskCatalogId",
+    "deskScale",
+    "deskPos",
+    "customItems",
+    "isCommission",
+    "commName",
+    "commGlb",
+    "animal",
+    "animalFace",
+    "animalScl",
+    "animalEarL",
+    "animalEarR",
+    "animalEarAdj",
+    "animalBody",
+    "animalEarPaintL",
+    "animalEarPaintR",
+    "animalBlink",
+    "animalEarBlinkL",
+    "animalEarBlinkR",
+    "earL",
+    "earR",
+    "earAdj",
+    "earPicL",
+    "earPicR",
+    "face",
+    "blink"
+  ]);
+  var IMAGE_KEYS = ["face", "blink", ...ANIMAL_TEX];
+  var URL_KEYS = ["earPicL", "earPicR"];
+  var GLB_KEYS = ["deskGlb", "commGlb"];
+  var PNG_DATA = "data:image/png;base64,";
+  var BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+  var STORAGE_HOST = "https://firebasestorage.googleapis.com/v0/b/";
+  var MAX_URL = 1e3;
+  var isPlain = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  var isPngDataOrNull = (v) => v === null || v === void 0 || typeof v === "string" && v.startsWith(PNG_DATA) && BASE64_RE.test(v.slice(PNG_DATA.length));
+  var isBase64OrNull = (v) => v === null || v === void 0 || typeof v === "string" && v.length > 0 && BASE64_RE.test(v);
+  function isOwnUrlOrNull(v, bucket) {
+    if (v === null || v === void 0) return true;
+    if (typeof v !== "string" || v.length > MAX_URL || !bucket) return false;
+    const prefix = STORAGE_HOST + bucket + "/o/";
+    if (!v.startsWith(prefix)) return false;
+    let path;
+    try {
+      path = decodeURIComponent(v.slice(prefix.length).split("?")[0]);
+    } catch {
+      return false;
+    }
+    return path.length > 0 && path.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
+  }
+  function partPicsOk(xf, bucket) {
+    if (xf === null || xf === void 0) return true;
+    if (!isPlain(xf)) return false;
+    return Object.values(xf).every((part) => !isPlain(part) || isPngDataOrNull(part.pic) || isOwnUrlOrNull(part.pic, bucket));
+  }
+  function customGlbsOk(items) {
+    if (items === null || items === void 0) return true;
+    const list = Array.isArray(items) ? items : isPlain(items) ? Object.values(items) : null;
+    if (!list) return false;
+    return list.every((it) => !isPlain(it) || isBase64OrNull(it.glb));
+  }
+  function validatePayload(o, bucket) {
+    if (!isPlain(o) || o.t !== "creator") return false;
+    if (!Object.keys(o).every((k) => PAYLOAD_KEYS.has(k))) return false;
+    if (!IMAGE_KEYS.every((k) => isPngDataOrNull(o[k]))) return false;
+    if (!URL_KEYS.every((k) => isOwnUrlOrNull(o[k], bucket))) return false;
+    if (!partPicsOk(o.xf, bucket)) return false;
+    if (!GLB_KEYS.every((k) => isBase64OrNull(o[k]))) return false;
+    return customGlbsOk(o.customItems);
+  }
+  async function decodeCloneCode(code, pass, opts) {
+    const o = isPublicCode(code) ? readPublicPayload(code) : await decryptPayload(code, pass);
+    if (!validatePayload(o, opts?.bucket)) throw new Error("invalid");
+    return defFromPayload(o);
   }
 
   // src/uv-fill.ts
@@ -1499,7 +1605,7 @@ vec3 twHueShift(vec3 rgb, float hue, float sat, float val, float rot){
 
   // src/index.ts
   var THREE_REVISION = "128";
-  var VERSION = "0.6.0";
+  var VERSION = "0.8.0";
   function createCharCore(deps) {
     const THREE = deps?.THREE;
     if (!THREE) throw new Error("char-core: deps.THREE 가 필요하다");

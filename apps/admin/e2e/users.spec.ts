@@ -428,7 +428,7 @@ test('상세 창에서 초대권을 지급하면 창과 목록이 함께 갱신�
   await expect(userRow(page, '김민수')).toContainText('초대권 3장');
 });
 
-test('버전 — 계정 요약의 ver 로 칸 · 최근 7일 버전별 사용자 · 누르면 그 버전만', async ({ page, seed }) => {
+test('버전 — 계정 요약의 ver 로 칸 · 버전별 사용자(기간 없음) · 누르면 그 버전만', async ({ page, seed }) => {
   const recent = Date.now() - 60 * 60 * 1000;
   await seed({
     ...DATA,
@@ -437,7 +437,7 @@ test('버전 — 계정 요약의 ver 로 칸 · 최근 7일 버전별 사용자
       ujiyoung00002: { ...DATA.accountSnap.ujiyoung00002, ts: recent - 1, ver: '0.10.3' },
       // 옛 앱 — 버전 기록 없음
       urevoked00003: { ...DATA.accountSnap.urevoked00003, ts: recent - 2 },
-      // 7일 넘게 안 켬 — 칸에는 보이지만 버전별 사용자에는 안 센다
+      // 7일 넘게 안 켬 — 버전별 사용자는 기간 없이 계정마다 가장 최근 값이라 이 사람도 센다
       uold000000006: { name: '오래전', friendCode: 'MATE-FFF6', ts: T0, ver: '0.10.4' },
     },
     users: {
@@ -452,8 +452,15 @@ test('버전 — 계정 요약의 ver 로 칸 · 최근 7일 버전별 사용자
   await expect(userRow(page, '이회수')).toContainText('0.10.2 이하');
   await expect(userRow(page, '오래전')).toContainText('0.10.4');
 
-  const summary = page.getByText('버전별 사용자 · 최근 7일').locator('..');
-  await expect(summary.getByRole('button')).toHaveText(['0.10.32명 · 67%', '0.10.2 이하1명 · 33%']);
+  // 계정이 있는 4명을 센다(계정 없는 사람은 버전을 몰라 뺀다) — 큰 버전부터, 기록 없음은 맨 뒤.
+  const summary = page.getByText('버전별 사용자', { exact: true }).locator('..');
+  await expect(summary.getByRole('button')).toHaveText([
+    '0.10.41명 · 25%',
+    '0.10.32명 · 50%',
+    '0.10.2 이하1명 · 25%',
+  ]);
+  // «최근 7일 접속 · 버전별» 줄은 API 판(서버가 센 recentVersions)에만 있다 — Firebase 판은 그리지 않는다.
+  await expect(page.getByText('최근 7일 접속 · 버전별')).toHaveCount(0);
 
   await summary.getByRole('button', { name: /^0\.10\.3/ }).click();
   await count(page, '2 / 5명');
@@ -472,5 +479,6 @@ test('버전 — 계정 요약의 ver 로 칸 · 최근 7일 버전별 사용자
   await expect(field(detail, '앱 버전')).toHaveText('0.10.3');
   await detail.getByRole('button', { name: '닫기' }).click();
   await userRow(page, '이회수').getByRole('button', { name: '이회수' }).click();
-  await expect(field(page.getByRole('dialog', { name: '이회수 상세' }), '앱 버전')).toHaveText('기록 없음');
+  // presence 도 계정 요약 버전도 없는 계정 — 버전을 안 남기는 옛 앱이다.
+  await expect(field(page.getByRole('dialog', { name: '이회수 상세' }), '앱 버전')).toHaveText('0.10.2 이하');
 });

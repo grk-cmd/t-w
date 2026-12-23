@@ -45,7 +45,7 @@ function mkEl(id, env){
 function mkEnv(opt){
   opt = opt || {};
   const env = {
-    total: 3600, load: 'ready', session: 65, today: 1800, fig: false, rollCalls: 0, retries: 0, fronts: [], escs: [], timers: [], winL: {}, store: {}, sets: [],
+    total: 3600, load: 'ready', session: 65, today: 1800, fig: false, endText: '오전 6시', rollCalls: 0, retries: 0, fronts: [], escs: [], timers: [], winL: {}, store: {}, sets: [],
     rect: { left: 300, top: 200 }, winH: 120,
   };
   if(opt.mini) env.store['tw.focusLogMini'] = '1';
@@ -78,6 +78,7 @@ function mkEnv(opt){
     progressLoad: () => env.load,
     focusSessionSec: () => env.session,
     figureMode: () => env.fig,
+    dayEndText: () => env.endText,
   }));
   env.tick = () => env.timers.forEach(t => t.fn());
   env.win = () => els.focusLogWin;
@@ -105,6 +106,12 @@ function behave(src){
     chk(e.els.focusLogCaption.textContent === '누적 기록' && e.els.focusLogTime.textContent === 'T3600' && e.els.focusLogOk.textContent === '현재기록', '누적기록 — 누적 기록 · 버튼은 «현재기록»');
     chk(e.els.focusLogCaption2.textContent === '오늘 기록' && e.els.focusLogTime2.textContent === 'T1800' && e.els.focusLogRow2.style.display === 'flex' && w.classList.contains('total') && e.rollCalls === 1,
       '  둘째 줄 오늘 기록(자정 넘김 판정을 거쳐 읽음) · .total');
+    chk(e.els.focusLogRow2.title === '오늘 기록은 오전 6시에 새로 시작해요', '  🌅 둘째 줄 풀이 — 하루 끝 시각 글을 받아 쓴다');
+    e.endText = '0시'; e.tick();
+    chk(e.els.focusLogRow2.title === '오늘 기록은 0시에 새로 시작해요', '  🌅 시각이 바뀌면 다음 틱에 풀이도 바뀐다');
+    e.endText = null; e.tick();
+    chk(e.els.focusLogRow2.title === '오늘 기록은 하루 시작 시각에 새로 시작해요', '  🌅 끝 시각을 모르면 시각 없는 풀이 · 6시로 짐작하지 않는다');
+    e.endText = '오전 6시'; e.tick();
     e.els.focusLogOk.onclick();
     chk(e.els.focusLogCaption.textContent === '현재 기록' && e.els.focusLogRow2.style.display === 'none' && !w.classList.contains('total'), '한 번 더 — 현재 기록으로');
     e.els.focusLogOk.onclick();

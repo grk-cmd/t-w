@@ -8,7 +8,7 @@
      row = { number, vis, cat, title, status, notice, byAdmin, anon, name, mine, likeN, ansN, createdAt, answeredAt, authorReplied, unseen }
      post = row 의 글 칸 + { body, env, canReply, canAttach, imageMax(canAttach 일 때 서버가 준 장 수 · 아니면 null), liked, version, comments:[{ id, byAuthor, text, kakao, vis, st, at, askImages, images, imageN, imagesGone }] }
        askImages = 운영자 답변의 «사진 요청» · images = 글쓴이 답글 사진 주소(글쓴이 · 운영자에게만 온다 — 남에게는 [] 와 imageN 만) · imagesGone = 보관 기간이 지나 지움
-     write(p) → { number } · reply(number, { text, status, images })(images = uploadImage 가 준 주소 — 그 글의 imageMax 개까지)
+     write(p) → { number }(p.anon = 공개 글을 게시판에 이름 없이 — 쓸 때만 · 나중에 못 바꾼다) · reply(number, { text, status, images })(images = uploadImage 가 준 주소 — 그 글의 imageMax 개까지)
      uploadImage(number, dataUrl) → 주소 — JPG · OUT_MAX 이하만(아니면 요청 없이 IMAGE_UPLOAD) · Storage 내 폴더(own-image.js bug) · 그 글을 읽을 때의 로그인 주인으로만 · setVis(number, version, vis) → { vis, version } · like(number) → { likeN, liked }(누른 뒤 서버의 수) · seen(number) → Promise<void>
      quota() → { dailyMax(관리자는 null), usedToday } · refreshBadge() → Promise<정수> · badgeCount() → 정수 | null(모름) · reset()
      failOf(err) → { kind, code } — 화면은 서버 code 를 모르고 갈래만 본다(KIND).
@@ -153,6 +153,10 @@ function writeBody(requestId, p){
   const env = str(p.env).trim();
   if(env) body.env = env;
   if(p.notice === true) body.notice = true;
+  if(p.anon === true){   // 공개 글을 게시판에 이름 없이 — 비공개는 원래 «익명» · 공지는 운영진 글이라 싣지 않는다(서버도 거절)
+    if(p.vis !== 'pub' || p.notice === true) throw invalid('익명은 공개 제보에만');
+    body.anonymous = true;
+  }
   return body;
 }
 /* 관리자 설정 목록의 한 줄(bug.report) → { version, notice, link }. 값이 비었으면 기본값 칸을 쓴다. 모양이 틀리면 null */

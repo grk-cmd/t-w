@@ -113,10 +113,12 @@ function boot(src) {
   tab.appendChild = (c) => tab.kids.push(c);
   tab.click = () => { tab.classList.add('on'); (tab._L.click || []).forEach(f => f()); };
   el('bbDetailView').querySelector = (s) => s === '.bb-rst.on' ? { dataset: { st: 'unfixed' } } : null;
+  const radios = ['pub', 'prv'].map(v => { const r = mkEl('vis-' + v); r.value = v; r.checked = v === 'pub'; return r; });
+  env.pickVis = (v) => { radios.forEach(r => { r.checked = r.value === v; }); radios.find(r => r.value === v)._L.change.forEach(f => f()); };
   const document = {
     readyState: 'complete', addEventListener() {}, getElementById: find, createElement: () => mkEl('new'),
-    querySelector: (s) => s === '#myHomeTabs .mh-tab[data-tab="bugreport"]' ? tab : s === 'input[name="bbWVis"]:checked' ? { value: 'pub' } : null,
-    querySelectorAll: (s) => s === '#bbListView .bb-flt' ? flts : [],
+    querySelector: (s) => s === '#myHomeTabs .mh-tab[data-tab="bugreport"]' ? tab : s === 'input[name="bbWVis"]:checked' ? (radios.find(r => r.checked) || null) : null,
+    querySelectorAll: (s) => s === '#bbListView .bb-flt' ? flts : s === 'input[name="bbWVis"]' ? radios : [],
   };
   const ctx = { document, console: { warn() {}, log() {} }, navigator: { userAgent: 'Windows' }, TwNetReady: { whenNetReady() {} },
     setTimeout: () => { env.timers++; return 0; }, setInterval: () => { env.timers++; return 0; },
@@ -147,7 +149,7 @@ function boot(src) {
     openViewer: (urls, i) => imgs.opened.push([urls, i]), closeViewer: () => { imgs.closed++; }, viewerOpen: () => false,
   };
   env.imgs = imgs;
-  const serverFeatures = { on: (name) => { if (name !== 'bugImages') throw new Error('모르는 기능 ' + name); return env.feat; } };
+  const serverFeatures = { on: (name) => { if (name === 'bugAnon') return !!env.anonFeat; if (name !== 'bugImages') throw new Error('모르는 기능 ' + name); return env.feat; } };
   const ui = ctx.TwBugBoardUi.createBugBoardUi({ bugApi: api, lib: M, apiErrors: { notify: (e) => env.common.push(e.code) }, notifyError: (c) => { env.codes.push(c); return true; },
     toast: (m) => env.toasts.push(m), escHtml: (s) => SH.text(s), safeHtml: SH, isAdmin: () => env.admin, bugReportLink: () => env.link || '', rtOn: (k, fn) => { env.rt.push([k, fn]); return () => {}; }, getMyUserId: () => env.me === undefined ? 'uA' : env.me,
     serverFeatures, bugImages });
@@ -275,6 +277,32 @@ async function judgeUi(src) {
     b.impl.write = () => { throw apiErr(400, 'BUG_INVALID'); };
     await submit(); await flush(20);
     chk(b.env.codes.join() === 'E-BUG-03' && b.el('bbWSubmit').disabled === false, '  그 밖 — E-BUG-03 한 번 · [등록] 다시 켬');
+  }
+  {
+    /* 🙈 공개 제보 익명 — 서버가 받고(bugAnon) · 공개 · 공지 아님일 때만 체크가 보이고, 고른 것만 싣는다 */
+    const b = boot(src); await b.ui.start();
+    const openW = async () => { b.el('bbWriteBtn')._L.click[0](); await flush(); b.el('bbWTitle').value = '익명 제목'; b.el('bbWBody').value = 'b'; b.el('bbWCat').value = 'bug'; b.el('bbWEnv').checked = false; };
+    const send = async () => { await b.el('bbWSubmit')._L.click[0]({ currentTarget: b.el('bbWSubmit') }); await flush(20); return b.calls.filter(c => c[0] === 'write').pop(); };
+    await openW();
+    chk(b.el('bbWAnonRow').hidden === true, '★ 서버 기능 표가 꺼져 있으면(bugAnon) 익명 체크가 안 보인다 — 지금 화면 그대로');
+    b.el('bbWAnon').checked = true;   // 숨은 체크가 켜져 있어도
+    const w0 = await send();
+    chk(!!w0 && !('anon' in w0[1]), '  꺼진 동안은 숨은 체크가 켜져 있어도 싣지 않는다');
+    b.env.anonFeat = true; await openW();
+    chk(b.el('bbWAnonRow').hidden === false && b.el('bbWAnon').checked === false, '켜지면 공개 글에 체크가 보이고 처음 값은 끔');
+    const w1 = await send();
+    chk(!!w1 && !('anon' in w1[1]), '  체크 안 하면 지금처럼 이름이 보이는 글(anon 없음)');
+    await openW(); b.el('bbWAnon').checked = true;
+    const w2 = await send();
+    chk(!!w2 && w2[1].anon === true && w2[1].vis === 'pub', '★ 체크하면 공개 글에 anon: true');
+    await openW(); b.el('bbWAnon').checked = true; b.env.pickVis('prv');
+    chk(b.el('bbWAnonRow').hidden === true && b.el('bbWAnon').checked === false, '★ 비공개를 고르면 체크가 숨고 꺼진다(비공개는 원래 «익명»)');
+    b.env.pickVis('pub');
+    chk(b.el('bbWAnonRow').hidden === false && b.el('bbWAnon').checked === false, '  다시 공개로 — 체크는 끈 채로 다시 보인다');
+    b.env.admin = true; await openW(); b.el('bbWAnon').checked = true; b.el('bbWNotice').checked = true; b.el('bbWNotice')._L.change.forEach(f => f({ target: b.el('bbWNotice') }));
+    const w3 = await send();
+    chk(b.el('bbWAnonRow').hidden === true && !!w3 && !('anon' in w3[1]) && w3[1].notice === true, '  공지를 고르면 체크가 숨고 싣지 않는다(공지는 운영진 글)');
+    b.env.admin = false;
   }
   {
     const b = boot(src); await b.ui.start();
@@ -575,7 +603,15 @@ say('§6-2 비슷한 제보 · 📝 임시저장 (bug-board.js 를 실제로 돌
     let l = []; for (const t of ['1', '2', '3']) l = X.draftsSave(l, { title: t }, Number(t), 'k' + t).list;
     return X.draftsRead(raw, 'CB').length !== 0 || X.draftsSave(l, { title: '4' }, 4, 'k4').ok !== false || X.draftDirty(Object.assign({}, ld), ld) !== false;
   };
+  const an = M.draftsRead(JSON.stringify({ owner: 'CA', items: [Object.assign(one('p', 1, '공개 익명'), { anon: true }), Object.assign(one('q', 2, '비공개'), { vis: 'prv', anon: true }), one('r', 3, '보통')] }), 'CA');
+  chk(an.find(d => d.id === 'p').anon === true && an.find(d => d.id === 'q').anon === false && an.find(d => d.id === 'r').anon === false,
+    '★ 임시저장에 익명 체크도 남긴다(다시 불러와도 이름이 보이는 채로 올라가지 않게) · 비공개 · 옛 저장본은 끔');
+  chk(M.draftDirty(Object.assign({}, ld, { anon: true }), Object.assign({}, ld, { anon: false })) === true && M.draftDirty(Object.assign({}, ld, { anon: false }), Object.assign({}, ld, { anon: false })) === false,
+    '  익명 체크만 바꿔도 «쓰던 글»');
   chk(!redD(M), '  (mutation test 기준) 지금 규칙은 통과');
+  const redA = (X) => !X || X.draftsRead(JSON.stringify({ owner: 'CA', items: [Object.assign(one('p', 1, 'x'), { anon: true })] }), 'CA')[0].anon !== true
+    || X.draftDirty(Object.assign({}, ld, { anon: true }), Object.assign({}, ld, { anon: false })) !== true;
+  chk(!redA(M) && redA(mut(", anon: d.vis !== 'prv' && d.anon === true });", ' });')), 'mutation: 임시저장이 익명을 안 남기면 빨강');
   chk(redD(mut('|| !owner || v.owner !== owner ', '')), 'mutation: 주인 코드를 안 보면(앞 사람 글이 보임) 빨강');
   chk(redD(mut('if(i < 0 && cur.length >= BUG_DRAFT_MAX) return', 'if(false) return')), 'mutation: 3개 상한을 빼면 빨강');
   chk(redD(mut('  if(!loaded) return true;\n', '  return true;\n')), 'mutation: 불러온 그대로도 «쓰던 글» 로 보면 빨강');
@@ -644,6 +680,10 @@ chk(/\.ext-link\{[^}]*cursor:pointer/.test(HTML), '  주소 칸 모양(.ext-link
     ['링크 저장에 열 때 받은 판을 안 넘김', UI.replace('bugApi.saveReportLink(linkCfg, link)', 'bugApi.saveReportLink({ version: 0, notice: linkCfg.notice }, link)'), '두 관리자가 덮어씀'],
     ['링크 폼 reset 이 안 닫음', UI.replace("{ const f = $('mhBugEditForm'); if(f) f.style.display = 'none'; }", ''), '다른 계정에 폼이 남음'],
     ['reset 이 provider 를 안 비움', UI.replace('    bugApi.reset();\n', ''), '앞 계정 배지 · 번호가 남음'],
+    ['🙈 익명 기능 표를 안 봄', UI.replace("const anonOn = () => serverFeatures.on('bugAnon');", 'const anonOn = () => true;'), '서버가 받기 전에 체크가 보임'],
+    ['🙈 숨긴 체크를 안 끔', UI.replace("    if(!on) $('bbWAnon').checked = false;\n", ''), '비공개로 바꿔도 체크가 남음'],
+    ['🙈 숨은 체크도 실음', UI.replace("const anonPicked = () => anonShown() && $('bbWAnon').checked;", "const anonPicked = () => $('bbWAnon').checked;"), '꺼진 동안 숨은 체크가 실림'],
+    ['🙈 체크를 안 실음', UI.replace('    if(anonPicked()) p.anon = true;\n', ''), '체크해도 이름이 보임'],
     ['📎 기능 표를 안 묻고 켬', UI.replace("const imagesOn = () => serverFeatures.on('bugImages');", 'const imagesOn = () => true;'), '서버가 받기 전에 칸이 열림'],
     ['📎 고르기 칸이 기능 표를 안 봄', UI.replace('((imagesOn() && it.canAttach) ?', '(it.canAttach ?'), '꺼져도 고르기 칸'],
     ['📎 사진 요청을 늘 켬', UI.replace('askImages: ask };', 'askImages: true };'), '체크 안 해도 요청'],

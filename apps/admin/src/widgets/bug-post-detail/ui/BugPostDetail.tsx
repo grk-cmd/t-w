@@ -28,7 +28,7 @@ function Body({ post, onClose }: { post: BugPost; onClose: () => void }) {
   const { item, content, answers } = post;
   const bugNo = useBugNo(item);
   // 비공개 글은 목록 칸 이름이 «익명» 이라 글쓴이 코드로 닉네임 한 칸만 읽는다
-  const nick = useUserName(item.code, needsAuthorLookup(item));
+  const nick = useUserName(item.code ?? '', needsAuthorLookup(item));
   // 작업 기록 · 확인 문구용 — 임시 번호면 «(임시)» 까지.
   const no = bugNoLabel(bugNo);
   const [editing, setEditing] = useState(false);
@@ -100,6 +100,7 @@ function Body({ post, onClose }: { post: BugPost; onClose: () => void }) {
                   {a.byAuthor ? '✍ 글쓴이 답글' : a.vis === 'pub' ? '공개' : '🔒 비공개'} ·{' '}
                   {formatDate(a.ts)}
                   {a.st && <> · 상태 → {BUG_STATUS[a.st]}</>}
+                  {a.askImages && <> · 📎 사진 요청</>}
                 </small>
                 {!a.byAuthor && editingAns !== key && (
                   <span className={styles.answerActions}>
@@ -120,6 +121,21 @@ function Body({ post, onClose }: { post: BugPost; onClose: () => void }) {
                       💬 {a.kakao}
                     </a>
                   )}
+                  {a.images && (
+                    <div className={styles.images}>
+                      {a.images.map((url, i) => (
+                        <a key={url} href={url} target="_blank" rel="noreferrer" title="새 탭에서 원본 보기">
+                          <img
+                            src={url}
+                            alt={`첨부 사진 ${i + 1}`}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  {a.imagesExpired && <p className="soft">📎 보관 기간이 지나 사진을 지웠어요</p>}
                 </>
               )}
             </div>

@@ -255,9 +255,9 @@ say('\n── 5-2. 📄 설정 파일이 없는 사람도 진단할 수 있는�
     bad('★ 설정 파일 자동 생성(_ensureSettingsFile)이 없다 — 모니터를 안 고른 사용자는 파일이 안 생겨 진단이 막힌다');
   else {
     ok('설정 파일 자동 생성이 있다');
-    /* 앵커는 파일명으로 잡는다 — `SETTINGS_PATH = ` 로 잡으면 위쪽의 `let SETTINGS_PATH = null;`
-       선언에 먼저 걸려서 부팅 구간을 못 본다(2026-08-26 에 실제로 그렇게 헛짚었다). */
-    const iAnchor = code.indexOf("'tw-settings.json'");
+    /* 앵커는 경로를 정하는 줄로 잡는다 — `SETTINGS_PATH = ` 만으로는 위쪽 `let SETTINGS_PATH = null;` 선언에 먼저 걸리고,
+       파일명만으로는 그보다 먼저 설정 파일을 읽는 호환 그리기 방식(gpu-compat — app ready 전)에 걸려 부팅 구간을 못 본다. */
+    const iAnchor = code.indexOf("SETTINGS_PATH = path.join(app.getPath('userData'), 'tw-settings.json')");
     const boot = iAnchor < 0 ? '' : code.slice(iAnchor, iAnchor + 600);
     const iLoad = boot.indexOf('loadSettings()'), iEnsure = boot.indexOf('_ensureSettingsFile()');
     if (iLoad < 0 || iEnsure < 0) huh('  부팅 순서를 확인할 수 없음');

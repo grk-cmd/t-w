@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   authorsPageOf,
-  bucketOf,
   canReturn,
   clockOf,
   getReportDetail,
@@ -27,6 +26,7 @@ const BUCKET = 'together-working.firebasestorage.app';
 function fakeApi(routes: Record<string, unknown>) {
   const gets: [string, ApiParams | undefined][] = [];
   const api: Api = {
+    baseUrl: 'https://api.example',
     get: async <T>(path: string, params?: ApiParams) => {
       gets.push([path, params]);
       const r = routes[path];
@@ -166,7 +166,6 @@ describe('신고', () => {
     expect(
       reportDetailOf({ ornament: { kind: 'star', version: 1, imageId: ID } }, BUCKET).ornament?.img,
     ).toBeNull();
-    expect(bucketOf('together-working')).toBe(BUCKET);
   });
   it('받은 편지 상세 — 쓴 사람 코드 · 대상이 이미 없으면 null(«없음» 과 못 읽음을 가른다)', () => {
     const d = reportDetailOf(

@@ -1,9 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
-import { saveAdBanner, useRefreshAdBanner, type AdSlide } from '@/entities/ad-banner';
-import { useDb } from '@/shared/api';
+import { useAdBannerPort, useRefreshAdBanner, type AdSlide } from '@/entities/ad-banner';
+import { refreshOnConflict, type Versioned } from '@/shared/api';
 
 export function useSaveAdBanner() {
-  const db = useDb();
+  const port = useAdBannerPort();
   const refresh = useRefreshAdBanner();
-  return useMutation({ mutationFn: (slides: AdSlide[]) => saveAdBanner(db, slides), onSuccess: refresh });
+  return useMutation({
+    mutationFn: ({ from, slides }: { from: Versioned<AdSlide[]>; slides: AdSlide[] }) =>
+      port.save(from, slides),
+    onSuccess: refresh,
+    onError: refreshOnConflict(refresh),
+  });
 }

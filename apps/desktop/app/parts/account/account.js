@@ -210,13 +210,14 @@ async function _acctPreflight(uid, opt){
      (게이트 주석 «로그아웃 직후 만들어진 임시 유저 코드»). 여기서 막지 않는다. */
 function _wipeAccountLocal(){
   setAcctDetached(true);
+  let uid = null; try{ uid = localStorage.getItem(MY_USER_ID_KEY); }catch(_){}   // 대화 저장 칸이 계정 코드로 갈린다 — 아래에서 코드를 지우기 전에 읽는다
   for(const k of ACCOUNT_LOCAL_KEYS()){ try{ localStorage.removeItem(k); }catch(_){} }
   /* 메모리 — 위 주석 참고. 각 값은 그 모듈의 «빈 기기» 초기값과 같다.
      한 칸이 던져도 나머지는 비우고, 못 비운 칸은 이름과 함께 한 번 알린다(E-ACC-08 — 조용히 삼키면 빠진 deps 같은 고장이 안 보인다). */
   const failed = [];
   const step = (name, fn) => { try{ fn(); }catch(e){ failed.push(name + ': ' + ((e && e.message) || e)); } };
   step('focusToday', () => setFocusTodaySec(0));
-  step('chatHistory', () => { if(window.firebaseAPI && firebaseAPI.chatHistory) firebaseAPI.chatHistory.wipeAll(); });   // 💬 이 PC 대화 저장(chat-history.js)
+  step('chatHistory', () => { if(uid && window.firebaseAPI && firebaseAPI.chatHistory) firebaseAPI.chatHistory.wipeAccount(uid); });   // 💬 이 계정의 PC 대화 저장(chat-history.js)
   step('gacha', () => gachaMod().resetMemory());   // 🎰 가챠 — 서버에서 받아 온 보유분 · 뽑기 수 · 구독 표시를 비운다(gacha.js)
   step('closet', () => { closetMod().resetCloset(); setExtraSeatSlots([]); });   // 🧬 옷장 — 메모리 · 받은 판 기억을 비우고 진행 중인 받기 · 쓰기의 답을 버린다(closet.js)
   step('playlist', () => { plMod.st.cur = 0; plMod.reset(); });   // 🎵 playlist.js — 목록 · 한마디 · 공개를 비우고 새 계정 것을 받기 전까지 안 올림

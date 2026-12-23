@@ -10,23 +10,27 @@
      방 · 탭마다 처음 한 번만 서버에서 받고, 그 뒤 줄은 대화창이 닫혀 있어도 받아 둔다(다시 열면 요청 없이 바로 그림). 방을 나가면 버린다(dropMemory)
  *   ・이어 받기 — 저장된 마지막 ts(서버 시각) 이후만 받는다. 순서 · 커서는 push key 가 아니라 ts 다
  *     (key 는 보낸 사람 시계로 만들어져 어긋난다 — firebase-init.js _chatOrder 주석). 그래서 규칙에 ts 색인이 있다.
- * [받은 것은 지우지 않는다] 서버에서 3일이 지나 지워져도(child_removed) 이미 받은 줄은 화면 · 저장에 그대로 둔다.
- *   화면 · 저장에서 지우는 것은 CHAT_KEEP_MAX 를 넘은 옛 줄과 넷뿐: ① 방장 [지우기] 표시 줄(CLEAR_SYS) ② 채널 삭제 · 같은 자리에 새 채널(syncTabs)
- *   ③ 내가 직접 방을 나감(wipeRoom — 연결 끊김 · 정원 초과 같은 «튕김» 은 아니다) ④ 설정 › 저장된 대화 지우기 · 계정 놓기(wipeAll)
+ * [받은 것은 지우지 않는다] 서버에서 3일이 지나 지워져도 이미 받은 줄은 화면 · 저장에 그대로 둔다(이어 받은 구간 앞 줄).
+ *   화면 · 저장에서 지우는 것은 CHAT_KEEP_MAX 를 넘은 옛 줄과 다섯뿐: ① 방장 [지우기] 표시 줄(CLEAR_SYS) ② 채널 삭제 · 같은 자리에 새 채널(syncTabs)
+ *   ③ 내가 직접 방을 나감(wipeRoom — 연결 끊김 · 정원 초과 같은 «튕김» 은 아니다) ④ 설정 › 저장된 대화 지우기(wipeAll) · 계정 놓기(wipeAccount)
+ *   ⑤ 이어 받은 구간 맞추기(staleLocal) — 서버가 그 구간을 다 돌려줬는데 없는 이 PC 줄(서버에 없는 id 로 남은 사본이 두 번 보이던 것)
  * [방장 지우기 표시] 서버 노드를 지우면 커서 구독으로는 «지워졌다» 를 알 수 없고, 꺼져 있던 사람은 아예 못 본다.
  *   그래서 지운 뒤 표시 줄 하나(sys: 'clr')를 남긴다 — 이 줄보다 앞은 모두 버린다. 서버 3일 정리는 이 줄을 남긴다.
  *   옛 앱에는 평범한 한 줄(«알림 : 🗑 …»)로 보인다.
- * ⚠️ 저장 DB 이름에 DB 주소(scope)를 넣는다 — 운영과 dev(start:dev)가 같은 PC 에서 돈다.
+ * ⚠️ 저장 칸(scope) = DB 주소 + 계정 코드(accountScope) — 운영과 dev(start:dev)가 같은 PC 에서 돌고, 한 PC 를 여러 계정이 쓴다.
+ *   계정 코드가 없던 옛 칸(DB 주소만)은 업데이트 뒤 대화를 처음 여는 계정이 한 번 가져간다(adopt — 옮기고 옛 칸은 지움).
  */
 
 export const CHAT_SERVER_KEEP_MS = 3 * 24 * 3600 * 1000;   // 서버 보관 — functions/chat-expire.js 와 같은 값(검사가 대조)
 export const CHAT_CURSOR_MARGIN_MS = 60 * 1000;            // 커서를 이만큼 앞에서 다시 받는다(같은 ts · 늦게 확정된 줄) — id 로 겹침을 거른다
 export const CHAT_FIRST_LIMIT = 100;                        // 저장된 것이 없을 때 처음 받는 줄 수 — 예전 본문 구독과 같다
 export const CHAT_KEEP_MAX = 300;                           // 채널마다 남기는 최근 줄 수 — 서버(functions/chat-expire.js) · 이 PC · 화면이 같은 값(검사가 대조)
+export const CHAT_STORE_GRACE_MS = 2 * 60 * 1000;           // 이 PC 가 받은 지 이만큼 안 된 줄은 맞추기에서 지우지 않는다 — 서버는 퍼뜨린 뒤 묶어서 저장한다(실패하면 다시). ⚠️ 서버 설정 room.chatStoreRetry 의 최대 재시도 시간보다 커야 맞다(policy-constants.allow b)
 export const CLEAR_SYS = 'clr';
 export const CLEAR_MARK = { name: '알림', text: '🗑 방장이 대화 기록을 지웠어요', sys: CLEAR_SYS };
 const SECRET_ROOM_PREFIX = 'SCRT-';                         // 시크릿룸도 채널은 togetherroom 이다 — 코드로 가른다
 const IDB_NAME = 'tw-chat-history';
+const ADOPT_MARK = 'adopted';                               // tabs 칸의 표시 줄 키 [scope, '', ADOPT_MARK] — 방 코드는 빈 글이 아니라 겹치지 않는다
 const FLUSH_MS = 30;                                        // 첫 구독의 child_added 수십 개를 한 번에 그린다
 
 /* 순서 — 서버 ts 가 먼저, 같거나 없으면 id. firebase-init.js 가 같은 함수를 쓴다(_chatOrder). */
@@ -73,6 +77,21 @@ export function sinceOf(list){
 export function keepsLocal(room, channel){
   if(!room) return false;
   return channel !== 'togetherroom' || String(room).indexOf(SECRET_ROOM_PREFIX) === 0;
+}
+/* 저장 칸 이름 — DB 주소 + 계정 코드. 계정 코드가 없으면 null(저장하지 않는다 — 공용 칸으로 돌려 쓰지 않는다) */
+export function accountScope(base, code){
+  return (typeof code === 'string' && code) ? String(base || '') + '#' + code : null;
+}
+/* 이어 받은 구간 맞추기 — 지울 이 PC 줄 id.
+   before = 받기 전 저장분 · seen = 받는 동안 온 id(지난 기록 + 실시간) · cover = subscribeSince 가 알려 준 받은 범위 { complete, until }
+   지우는 줄: ts 가 [since, 받은 끝) 안(쪽 상한에서 멈추면 마지막 ts 와 같은 줄은 다음 쪽에 더 있을 수 있어 뺀다) · 받는 동안 안 왔음 · 이 PC 가 받은 지 CHAT_STORE_GRACE_MS 가 지남(at 이 없으면 옛 판이 저장한 줄 — 지난 실행 것)
+   받은 범위를 모르면(cover 없음 · 모양 틀림) 하나도 지우지 않는다 — 모르는 것을 «없다» 로 치지 않는다. */
+export function staleLocal(before, seen, since, cover, startedAt){
+  if(typeof since !== 'number' || !seen || !cover || typeof cover.complete !== 'boolean') return [];
+  const until = cover.complete ? Infinity : cover.until;
+  if(typeof until !== 'number') return [];
+  return (before || []).filter(x => x && x.id && typeof x.ts === 'number' && x.ts > 0 && x.ts >= since && x.ts < until && !seen.has(x.id)
+    && !(typeof x.at === 'number' && startedAt - x.at < CHAT_STORE_GRACE_MS)).map(x => x.id);
 }
 /* 지울 채널 — 저장해 둔 채널(id → 만든 시각) 중 지금 방 메타에 없거나 만든 시각이 다른 것(같은 자리에 새 채널) */
 export function tabsToDrop(saved, metaTabs){
@@ -129,23 +148,65 @@ export function createIdbChatStore(idb, scope){
       const out = {}; (rows || []).forEach(x => { out[x.t] = x.ts; }); return out;
     },
     setTab(r, t, ts){ return tx(['tabs'], 'readwrite', x => { x.objectStore('tabs').put({ s, r, t, ts }); }); },
+    /* 옛 칸(from)의 줄 · 채널을 이 칸으로 옮기고 옛 칸을 지운다 — 한 트랜잭션(중간에 끊기면 아무것도 안 바뀐다).
+       이 칸에 표시 줄이 있으면 한 번 한 것이라 아무것도 안 한다. 반환: 옮긴 줄 수 · 이미 함 0 · 못 함 null */
+    adopt(from){
+      const f = String(from || '');
+      if(!s || f === s) return Promise.resolve(0);
+      return tx(['msgs', 'tabs'], 'readwrite', x => {
+        const out = { result: 0 };
+        const mark = x.objectStore('tabs').get([s, '', ADOPT_MARK]);
+        mark.onsuccess = () => {
+          if(mark.result) return;
+          ['msgs', 'tabs'].forEach(n => {
+            const o = x.objectStore(n), rq = o.getAll(range([f], [f, []]));
+            rq.onsuccess = () => {
+              const rows = rq.result || [];
+              rows.forEach(row => o.put(Object.assign({}, row, { s })));
+              if(n === 'msgs') out.result = rows.length;
+              o.delete(range([f], [f, []]));
+            };
+          });
+          x.objectStore('tabs').put({ s, r: '', t: ADOPT_MARK });
+        };
+        return out;
+      });
+    },
   };
 }
 
 /* deps:
    subscribeSince(room, tab, since, onMsg, onReady, onFail) → 해제 함수 — since 가 null 이면 마지막 CHAT_FIRST_LIMIT 줄,
-     숫자면 ts ≥ since 전부. 새 줄 · 고친 줄(ts 확정)마다 onMsg(한 줄), 처음 받기가 끝나면 onReady() 한 번 · 못 받으면 onReady 대신 onFail() 한 번
+     숫자면 ts ≥ since 전부. 새 줄 · 고친 줄(ts 확정)마다 onMsg(한 줄), 처음 받기가 끝나면 onReady(cover) 한 번 · 못 받으면 onReady 대신 onFail() 한 번
+     cover = { complete: 끝까지 받음, until: 끝까지 못 받았으면 마지막으로 받은 ts } — 맞추기(staleLocal)가 이 범위 안만 본다
    clearLog(room, tab) → Promise<{ok}>(서버가 지우기 표시 줄을 남긴다)
-   store(createIdbChatStore 모양 · 없으면 저장 없이) · channel() → 지금 방 채널('workingroom' | 'togetherroom')
+   storeFor(계정 코드) → 그 계정 칸 저장소(createIdbChatStore 모양) · 없으면 저장 없이 · legacyScope — 계정 코드가 없던 옛 칸 이름(null 이면 가져오기 없음)
+     계정은 setAccount(코드 | null) 로 건다(세션 시작 · 끝 — app.js). 걸기 전에는 저장하지 않는다(메모리 길)
+   channel() → 지금 방 채널('workingroom' | 'togetherroom')
      — firebase-init 은 채널을 모르므로 room-entry 가 bindChannel 로 firebase-ready 때 건다(걸기 전에는 이 PC 에 저장 쪽)
    setTimeout(검사용 · 없으면 전역)
    저장하지 않는 방의 메모리는 한 방 것만 든다 — 방을 나가거나 계정이 바뀌면 dropMemory() 를 부른다(room-entry doLeaveRoom · session.onReset). */
 export function createChatHistory(deps){
-  const store = deps.store || null;
+  const storeFor = deps.storeFor || null;
+  const legacyScope = deps.legacyScope || null;
   const later = deps.setTimeout || ((f, ms) => setTimeout(f, ms));
+  const now = deps.now || (() => Date.now());
   let channelOf = deps.channel || null;
-  const keep = (room) => !!store && keepsLocal(room, channelOf ? channelOf() : null);
+  let account = null;
+  const stores = new Map(), adopted = new Map();   // 계정 코드 → 저장소 · 옛 칸 가져오기(이번 실행에 한 번)
+  const keep = (room) => !!storeFor && !!account && keepsLocal(room, channelOf ? channelOf() : null);
   function bindChannel(fn){ channelOf = fn; }
+  function setAccount(code){ account = (typeof code === 'string' && code) ? code : null; }
+  function storeOf(code){
+    if(!stores.has(code)) stores.set(code, storeFor(code));
+    return stores.get(code);
+  }
+  /* 그 계정 저장소 — 옛 칸 가져오기가 끝난 뒤에 돌려준다(먼저 쓰면 옛 줄이 나중에 덮여 들어온다) */
+  function storeReady(code){
+    const st = storeOf(code);
+    if(!adopted.has(code)) adopted.set(code, legacyScope ? st.adopt(legacyScope) : Promise.resolve(0));
+    return adopted.get(code).then(() => st);
+  }
 
   /* ── 저장하지 않는 방(공용 투게더룸)의 메모리 ── 탭 → { list, ready, unsub, views, pend, timer }
      구독은 대화창을 닫아도 열어 둔다 — 닫힌 동안 온 줄도 메모리에 쌓여야 다시 열 때 요청 없이 그릴 수 있다.
@@ -199,7 +260,9 @@ export function createChatHistory(deps){
        «빈 방에 들어왔다» 로 찍혀 지난 대화가 보여 버린다(_noteChatJoin). */
   function open(room, tab, onList, onFail){
     if(!keep(room)) return openMemory(room, tab, onList, onFail);
-    let list = [], closed = false, ready = false, unsub = null, pend = [], timer = null;
+    const code = account;
+    let store = null, list = [], closed = false, ready = false, unsub = null, pend = [], timer = null;
+    let seen = null;   // 이어 받는 동안 온 id — 받기가 끝나면(onReady · onFail) null
     const emit = () => { if(!closed) onList(list); };
     function flush(){
       timer = null;
@@ -214,15 +277,28 @@ export function createChatHistory(deps){
     }
     const queue = () => { if(!timer) timer = later(flush, FLUSH_MS); };
     (async () => {
+      store = await storeReady(code);
       const r = tidy((await store.load(room, tab)).sort(chatOrder));
       list = r.list;
       if(r.dropped.length) store.del(room, tab, r.dropped);
       if(list.length && !closed){ ready = true; emit(); }
       if(closed) return;
-      unsub = deps.subscribeSince(room, tab, sinceOf(list),
-        m => { if(m && m.id){ pend.push(m); queue(); } },
-        () => { ready = true; flush(); },
-        () => {   // 서버 지난 기록을 못 받음 — 이 PC 에 있던 줄은 그대로 보이되 «다 받음» 으로 그리지 않고 알린다(빈 대화로 끝내지 않는다)
+      const before = list, since = sinceOf(list), startedAt = now();
+      seen = new Set();
+      unsub = deps.subscribeSince(room, tab, since,
+        m => { if(m && m.id){ if(seen) seen.add(m.id); pend.push(Object.assign({}, m, { at: now() })); queue(); } },   // at — 이 PC 가 받은 시각(맞추기의 여유)
+        (cover) => {
+          const gone = staleLocal(before, seen, since, cover, startedAt);
+          seen = null;
+          if(gone.length && !closed){
+            const g = new Set(gone);
+            list = list.filter(x => !g.has(x.id));
+            store.del(room, tab, gone);
+          }
+          ready = true; flush();
+        },
+        () => {   // 서버 지난 기록을 못 받음 — 이 PC 에 있던 줄은 그대로 보이되 «다 받음» 으로 그리지 않고 알린다(빈 대화로 끝내지 않는다) · 아무것도 지우지 않는다
+          seen = null;
           if(closed) return;
           if(list.length){ ready = true; emit(); }
           if(onFail) onFail();
@@ -246,14 +322,20 @@ export function createChatHistory(deps){
       for(const id of Object.keys(t)) if(t[id] && typeof t[id].ts === 'number') memTabs[id] = t[id].ts;
       return drop;
     }
+    const store = await storeReady(account);
     const drop = tabsToDrop(await store.getTabs(room), t);
     for(const id of drop) await store.wipeTab(room, id);
     for(const id of Object.keys(t)) if(t[id] && typeof t[id].ts === 'number') await store.setTab(room, id, t[id].ts);
     return drop;
   }
-  const wipeRoom = (room) => (store && room) ? store.wipeRoom(room) : Promise.resolve(null);
-  const wipeAll = () => store ? store.wipeAll() : Promise.resolve(null);
-  const count = () => store ? store.count() : Promise.resolve(0);
+  /* 아래는 지금 계정 칸 — 계정을 걸기 전이면 할 일이 없다(저장한 것이 없다) */
+  const mine = (fn, none) => (storeFor && account) ? storeReady(account).then(fn) : Promise.resolve(none);
+  const wipeRoom = (room) => room ? mine(st => st.wipeRoom(room), null) : Promise.resolve(null);
+  const wipeAll = () => mine(st => st.wipeAll(), null);
+  const count = () => mine(st => st.count(), 0);
+  /* 계정 놓기 — 그 계정 칸을 지운다. 놓는 길이 계정 코드를 먼저 지우므로 코드를 받는다(account.js _wipeAccountLocal)
+     ⚠️ 옛 칸을 먼저 이 계정으로 옮긴 뒤 지운다 — 안 열고 놓으면 옛 칸이 남아 다음 계정이 앞 사람 대화를 가져간다(0.14 는 놓을 때 공용 칸을 다 지웠다) */
+  const wipeAccount = (code) => (storeFor && typeof code === 'string' && code) ? storeReady(code).then(st => st.wipeAll()) : Promise.resolve(null);
 
   /* 설정 › 정보 [저장된 대화 지우기] — 첫 누름은 몇 줄인지 보여 주고, 한 번 더 눌러야 지운다(되돌릴 수 없다). */
   function bindSettings(doc, toast){
@@ -273,5 +355,5 @@ export function createChatHistory(deps){
       if(toast) toast('🗑 이 PC 에 저장된 대화를 지웠어요. 서버에 남은 최근 3일은 다시 받아요');
     });
   }
-  return { open, clear, syncTabs, wipeRoom, wipeAll, count, bindSettings, bindChannel, dropMemory };
+  return { open, clear, syncTabs, wipeRoom, wipeAll, wipeAccount, count, bindSettings, bindChannel, setAccount, dropMemory };
 }

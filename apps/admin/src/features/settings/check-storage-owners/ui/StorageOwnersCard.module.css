@@ -1,0 +1,25 @@
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+
+.memo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.memo input {
+  width: 14em;
+}
+
+.result {
+  margin-top: 10px;
+}
+
+.result p {
+  margin: 4px 0;
+}

@@ -14,13 +14,7 @@
 
 .field input {
   width: 5em;
-  padding: 6px 8px;
-  font: inherit;
   text-align: right;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
 }
 
 .hint {

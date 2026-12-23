@@ -29,7 +29,7 @@
     signOut as fbSignOut, setPersistence, browserLocalPersistence, onAuthStateChanged
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
   import { firebaseConfig } from "./firebase-config.js";
-  import { createChatHistory, createIdbChatStore } from "./chat/chat-history.js";
+  import { createChatHistory, createIdbChatStore, accountScope } from "./chat/chat-history.js";
   /* 로그인 수단 읽기 — authProviders · authChangePassword 가 같이 쓴다. 세션이 없으면 null. */
   function _providersOf(cu){
     if(!cu) return null;
@@ -252,7 +252,8 @@
     // 이 uid가 이미 등록된 사용자인지 (친구 시스템을 쓴 적 있으면 profile/home 등이 남아있음)
     /* 💬 대화 기록(서버 3일 · 이 PC 화면 캐시 · 시각으로 이어 받기) — 규칙은 chat-history.js · 서버 경로는 대화 포트(chat/chat-rt.js). 여기는 연결만. */
     chatHistory: createChatHistory({
-      store: createIdbChatStore(typeof indexedDB !== 'undefined' ? indexedDB : null, (firebaseConfig && firebaseConfig.databaseURL) || ''),
+      storeFor: (code) => createIdbChatStore(typeof indexedDB !== 'undefined' ? indexedDB : null, accountScope((firebaseConfig && firebaseConfig.databaseURL) || '', code)),
+      legacyScope: (firebaseConfig && firebaseConfig.databaseURL) || '',   // 계정 코드 없던 옛 칸 — 처음 여는 계정이 한 번 가져간다
       subscribeSince: (room, tab, since, onMsg, onReady, onFail) => window.TwChatRt.store.subscribeSince(room, tab, since, onMsg, onReady, onFail),
       clearLog: (room, tab) => window.TwChatRt.store.clear(room, tab) }),
     /* 🖼 내 그림 바이트를 그 경로에 올리고 다운로드 주소 — 경로 · 이름 · 시간 상한은 shared/own-image.js 가 정한다(users/{내 Storage 폴더}/…).

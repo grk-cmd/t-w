@@ -529,16 +529,17 @@ function deskTab(mod, dv){
       const html = made.map((e) => e.innerHTML).join('\n');
       const m = html.match(/<span class="wd-adj-lab">밝기<\/span><input type="range" min="(\d+)" max="(\d+)"/);
       t(!!m, '색조 모드에 밝기 슬라이더가 그려진다');
-      t(m && m[1] === '10', '★ 밝기 하한 10% — 검은색 가까이까지 내려간다' + (m ? ' (min=' + m[1] + ')' : ''));
+      t(m && m[1] === '5', '★ 밝기 하한 5% — 검은색 가까이까지 내려간다' + (m ? ' (min=' + m[1] + ')' : ''));
       t(m && m[2] === '160', '밝기 상한 160% 그대로' + (m ? ' (max=' + m[2] + ')' : ''));
-      t(out.WD_TONE_V_RANGE && out.WD_TONE_V_RANGE.min === 10 && out.WD_TONE_V_RANGE.max === 160 && Object.isFrozen(out.WD_TONE_V_RANGE), '내놓는 범위 { min: 10, max: 160 } · 고칠 수 없음');
+      t(out.WD_TONE_V_RANGE && out.WD_TONE_V_RANGE.min === 5 && out.WD_TONE_V_RANGE.max === 160 && Object.isFrozen(out.WD_TONE_V_RANGE), '내놓는 범위 { min: 5, max: 160 } · 고칠 수 없음');
     }catch(e){ t(false, '던짐 — ' + String(e && e.message || e).slice(0, 80)); }
     finally{ globalThis.TwSafeHtml = keep; }
     return r;
   };
   toneRows(MOD).forEach(([ok, msg]) => chk(ok, msg));
   for(const [nm, m2] of [
-    ['하한을 옛 40 으로', MOD.replace('Object.freeze({ min: 10, max: 160 })', 'Object.freeze({ min: 40, max: 160 })')],
+    ['하한을 옛 40 으로', MOD.replace('Object.freeze({ min: 5, max: 160 })', 'Object.freeze({ min: 40, max: 160 })')],
+    ['하한을 옛 10 으로', MOD.replace('Object.freeze({ min: 5, max: 160 })', 'Object.freeze({ min: 10, max: 160 })')],
     ['슬라이더가 상수를 안 씀', MOD.replace("mk('밝기', WD_TONE_V_RANGE.min, WD_TONE_V_RANGE.max,", "mk('밝기', 40, 160,")],
   ]){
     let r2; try{ r2 = toneRows(m2); }catch(_){ r2 = [[false, '던짐']]; }

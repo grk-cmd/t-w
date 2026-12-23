@@ -30,7 +30,7 @@ const FOCUS_CYCLE_SEC     = FOCUS_LEVEL_CAP_HOURS*3600;        // 999시간 = �
 const FOCUS_CYCLE_CAP     = 100;                               // 열어 둔 회차 수
 const FOCUS_TOTAL_CAP_SEC = FOCUS_CYCLE_SEC*FOCUS_CYCLE_CAP;   // 359,640,000초 = 99,900시간
 function _todayStr(){ const d=new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
-/* 오늘 시간의 날 — 서버가 준 날 글자(`today.day`)를 그대로 쓴다. 하루가 바뀌는 때도 서버가 준 `dayEndsAt` 이다(한국 06:00).
+/* 오늘 시간의 날 — 서버가 준 날 글자(`today.day`)를 그대로 쓴다. 하루가 바뀌는 때도 서버가 준 `dayEndsAt` 이다(그 사람의 하루 시작 시각 — day-start.js).
    앱이 날짜를 셈하지 않는다 — PC 시간대가 달라도 하루는 서버 날에 맞는다.
    · 서버 답 전: 계정 칸에 적어 둔 날 · 초를 그대로 보인다(날이 달라졌으면 답이 오는 순간 0 으로)
    · dayEndsAt 이 지남: 요청 없이 0 으로 돌리고 날 글자는 비운다 · 서버에 새 날을 한 번 묻는다(실패해도 되풀이하지 않는다 — 다음 올리기 답이 새 날을 준다) */
@@ -76,7 +76,7 @@ function addFocusToday(sec){
   _saveToday();
 }
 
-/* 서버 «오늘» — 진척 · 올리기 답이 준다(focus-progress.js). { day, isoWeek, dayEndsAt(ms) } · 받기 전 · 계정을 놓은 뒤에는 null */
+/* 서버 «오늘» — 진척 · 올리기 답이 준다(focus-progress.js). { day, isoWeek, dayEndsAt(ms), endHour(0~23 · 모르면 null) } · 받기 전 · 계정을 놓은 뒤에는 null */
 let _serverDay = null;
 function setServerDay(t){
   _serverDay = t;

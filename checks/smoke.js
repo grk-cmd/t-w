@@ -381,6 +381,7 @@ PRELOAD.push('purikura-rt.js');   // 📷 스티커사진 세션 포트 — app.
 PRELOAD.push('purikura-ui.js');
 /* focus-api.js · focus-progress.js — ⏱ 포커스 서버 경로 provider · 진척(서버 값 · 못 올린 초). app.js 가 로그인 통로를 넘겨 만든다. */
 PRELOAD.push('focus-api.js');
+PRELOAD.push('day-start.js');   // 🌅 하루 시작 시각(TwDayStart) — app.js 가 만든다
 PRELOAD.push('api-health.js');   // 🩺 API 가 닿는가(TwApiHealth) — api-client.js 가 만든다
 PRELOAD.push('load-state.js');   // 📦 서버 값 받는 틀(TwLoadState) — app.js 가 focus-progress 에 넘긴다
 PRELOAD.push('focus-progress.js');
@@ -473,6 +474,8 @@ PRELOAD.push('admin-mode.js');
 /* report-api.js · report.js · admin/admin-report.js — 🚩 신고 서버 경로 · 신고하기 · 관리자 신고 목록. 같은 까닭 — 만들 때 하는 일(관리자 버튼 연결)과 create. */
 PRELOAD.push('report-api.js', 'report.js', 'admin-report.js');
 /* my-info.js — 🪪 [내 정보] 화면 · 🏆 랭킹(앱 FSD 17번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createMyInfo 를 같이 굴린다. */
+/* web-login-api.js · web-login.js — 🌐 웹에서 로그인 · 웹 로그인 기기. app.js 가 내 정보보다 먼저 createWebLogin(만들 때 버튼을 건다) */
+PRELOAD.push('web-login-api.js', 'web-login.js');
 PRELOAD.push('my-info.js');
 /* slot-codec.js · closet-api.js · closet.js — 🧬 옷장(서버 원본). 같은 까닭 — 만들 때 하는 일(없음)과 app.js 가 원래 자리에서 부르는 create 셋을 같이 굴린다. */
 PRELOAD.push('slot-codec.js', 'closet-api.js', 'closet-snapshot.js', 'closet.js');
@@ -505,6 +508,8 @@ PRELOAD.push('nav.js');
 PRELOAD.push('device-toggle.js');
 /* chip-side.js — 📍 캐릭터 메뉴 버튼 자리 규칙 · 고른 값. app.js 가 상태칩 · 설정 창을 만들기 전에 createChipSide 를 부른다. */
 PRELOAD.push('chip-side.js');
+/* chip-drag.js — 📌 따로 둔 메뉴 끌기. app.js 가 상태칩을 만들기 전에 createChipDrag 를 부른다. */
+PRELOAD.push('chip-drag.js');
 /* popup-place.js — 😊 팔레트 자리 규칙(순수). app.js 가 상태칩을 만들 때 TwPopupPlace 를 넘긴다. */
 PRELOAD.push('popup-place.js');
 /* demoji-catalog.js — 😊 기본 이모티콘 목록(맨 아래 고정 표). chat-ui 를 만드는 줄이 TwDemojiCatalog 를 넘기므로 먼저 싣는다. */

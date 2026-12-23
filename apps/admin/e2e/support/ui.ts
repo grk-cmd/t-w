@@ -7,13 +7,11 @@ export type Menu =
   | 'reports'
   | 'notices'
   | 'settings'
-  | 'roomServer'
   | 'rooms'
   | 'catalog'
   | 'log'
   | 'metrics'
-  | 'usage'
-  | 'xmas';
+  | 'usage';
 
 /** 메뉴 화면을 바로 연다(#/<id>). 로그인 확인이 끝나 머리줄에 «로그아웃» 이 뜰 때까지 기다린다. */
 export async function openMenu(page: Page, menu: Menu) {

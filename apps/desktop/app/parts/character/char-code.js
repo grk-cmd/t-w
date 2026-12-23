@@ -6,10 +6,21 @@
      받을 이름 · 바꿀 자리는 파서(typescript)로 골랐다 — 주석 · 글자 · 속성 이름은 그대로.
    ★ app.js 함수 13개는 화살표로 받는다(나중에 선언된 함수도 부를 때 찾는다).
    ★ 밖에서 부르는 이름: downloadBlob · importCloneCode · loadEncryptedGlbAsSeat · openCodeModal — app.js 는 charCodeMod.이름 으로 부른다.
+   ★ 코드 두 가지 — 비밀번호를 건 DCC1 · 걸지 않은 공개 코드 DCP1(코드만 있으면 누구나 · 앱 0.15 이상). 만들기 창은 «비밀번호 걸기» 칸으로 고르고(exportModeOf),
+     불러오기 창은 붙여 넣은 코드가 공개 코드면 비밀번호 칸을 숨긴다. deps encodePublic · isPublicCode · isCloneCode 는 code-crypto.js, notifyError 는 TwErrorCodes.notify.
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwCharCode — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-char-code.js */
 (function(){
+
+const PASS_PLACEHOLDER = '비밀번호 입력';
+const PASS_NEED_PLACEHOLDER = '비밀번호를 입력해 주세요';
+const EXPORT_MODE = Object.freeze({ PUBLIC: 'public', LOCKED: 'locked', NEED_PASS: 'needPass' });
+/* 만들기 창 «비밀번호 걸기» · 비밀번호 칸 → 만들 코드. 비밀번호가 있으면 DCC1(입력하면 칸이 저절로 켜진다) · 칸을 켰는데 비었으면 만들지 않는다 · 끄고 비었으면 공개 코드 */
+function exportModeOf(locked, pass){
+  if(pass) return EXPORT_MODE.LOCKED;
+  return locked ? EXPORT_MODE.NEED_PASS : EXPORT_MODE.PUBLIC;
+}
 
 function createCharCode(deps){
 const CHAR_SLOT_MAX = deps.CHAR_SLOT_MAX;
@@ -19,6 +30,10 @@ const createSeat = deps.createSeat;
 const curSlot = deps.curSlot;   // 읽는 함수
 const decryptCode = deps.decryptCode;
 const encryptCode = deps.encryptCode;
+const encodePublic = deps.encodePublic;   // def → 공개 코드 DCP1(code-crypto.js)
+const isPublicCode = deps.isPublicCode;   // 코드 머리가 DCP1 인가
+const isCloneCode = deps.isCloneCode;     // 코드 머리가 DCC1 · DCP1 인가
+const notifyError = deps.notifyError;     // TwErrorCodes.notify
 const focusLevelMod = deps.focusLevelMod;   // 읽는 함수
 const lockedToast = deps.lockedToast;   // 🔒 잠긴 안내 한 벌(room/interaction-desk.js) — 해금 레벨을 모르면 «해금 정보를 받는 중»
 const gachaMod = deps.gachaMod;   // 읽는 함수
@@ -49,7 +64,14 @@ function loadEncryptedGlbAsSeat(buf,name){
   const seat=createSeat(); loadCharGLB(buf,name,seat); selectSeat(seat); renderSeatTabs(); layoutSeats();}
 
 /* --- 불러오기 (코드 + 암호) --- */
-function openCodeModal(){document.getElementById('codeText').value='';document.getElementById('codePass').value='';document.getElementById('codeOverlay').classList.add('on');}
+function openCodeModal(){document.getElementById('codeText').value='';document.getElementById('codePass').value='';syncCodePass();document.getElementById('codeOverlay').classList.add('on');}
+/* 붙여 넣은 코드가 공개 코드(DCP1)면 비밀번호 칸을 숨긴다 — 공개 코드는 비밀번호를 보지 않는다 */
+function syncCodePass(){
+  const pub = isPublicCode(document.getElementById('codeText').value.trim());
+  const pe = document.getElementById('codePass');
+  pe.style.display = pub ? 'none' : ''; pe.disabled = pub;
+}
+document.getElementById('codeText').addEventListener('input', syncCodePass);
 document.getElementById('codeCancel').onclick=()=>document.getElementById('codeOverlay').classList.remove('on');
 /* 🔴 [제보 1의 진짜 원인] 복제 코드(DCC1)를 슬롯에 앉히는 **단 하나의 구현**.
    입구가 둘이다 —
@@ -85,7 +107,8 @@ async function importCloneCode(v, p, forceSlot){
                  '· 코드길이=' + v.length, '· 머리=' + v.slice(0, 12),
                  '· 채워진 슬롯=' + slots.filter(Boolean).length + '/' + CHAR_SLOT_MAX,
                  _codeErr);
-    if(_m === 'format') toast('복제 코드 형식이 아니에요. 파일을 다시 확인해 주세요');
+    if(_m === 'invalid') notifyError('E-CHAR-32', _codeErr);   // 코어 검사(validatePayload)에 걸림 — 남의 주소 · PNG 아닌 그림 · 모르는 칸
+    else if(_m === 'format') toast('복제 코드 형식이 아니에요. 파일을 다시 확인해 주세요');
     else if(_m === 'type') toast('캐릭터 복제 코드가 아니에요 (책상·아이템 코드일 수 있어요)');
     else if(/이미지/.test(_m)) toast('코드는 열렸는데 얼굴 그림을 못 읽었어요. 콘솔의 [복제코드] 줄을 알려주세요');
     else toast('암호가 틀렸거나 코드가 손상됐어요');
@@ -147,7 +170,7 @@ async function importCloneCode(v, p, forceSlot){
 }
 document.getElementById('codeOk').onclick=async()=>{
   const v=document.getElementById('codeText').value.trim();const p=document.getElementById('codePass').value;
-  if(!v){toast('코드를 입력해 주세요');return;} if(!p){toast('암호를 입력해 주세요');return;}
+  if(!v){toast('코드를 입력해 주세요');return;} if(!p && !isPublicCode(v)){toast('암호를 입력해 주세요');return;}
   // 런처 입구는 칸을 확정하지 않는다(예전 규칙 그대로) → forceSlot 없음
   if(await importCloneCode(v,p,null)) document.getElementById('codeOverlay').classList.remove('on');
 };
@@ -158,11 +181,12 @@ document.getElementById('codeFileInput').addEventListener('change', e=>{
   reader.onload=()=>{
     const _txt = String(reader.result||'').trim();
     document.getElementById('codeText').value = _txt;
+    syncCodePass();
     /* 🔬 진단 — 파일이 잘려 오거나 다른 파일을 고른 경우를 여기서 가른다.
-       DCC1. 로 시작하지 않으면 암호 문제가 아니라 **파일 문제**다. */
+       DCC1. · DCP1. 로 시작하지 않으면 암호 문제가 아니라 **파일 문제**다. */
     console.log('[복제코드] 파일 읽음 — 이름='+f.name+' 크기='+f.size+
                 ' 글자수='+_txt.length+' 머리='+_txt.slice(0,12));
-    if(!/^DCC1\./.test(_txt)) toast('파일을 불러왔지만 복제 코드 형식이 아니에요. 파일이 맞는지 확인해 주세요');
+    if(!isCloneCode(_txt)) toast('파일을 불러왔지만 복제 코드 형식이 아니에요. 파일이 맞는지 확인해 주세요');
     else toast('파일을 불러왔어요');
   };
   reader.onerror=()=>toast('파일을 읽지 못했어요');
@@ -170,15 +194,37 @@ document.getElementById('codeFileInput').addEventListener('change', e=>{
   e.target.value='';
 });
 
-/* --- 내보내기 (암호 정하고 코드 생성) --- */
+/* --- 내보내기 (비밀번호를 걸면 DCC1 · 안 걸면 공개 코드 DCP1) --- */
 let exportDef=null;
+const _exEl = (id)=>document.getElementById(id);
+/* 비밀번호 칸의 «입력해 주세요» 빨간 표시 — 켜기 · 끄기 */
+function setPassNeed(on){
+  const pe = _exEl('exportPass');
+  pe.classList.toggle('need', on);
+  pe.placeholder = on ? PASS_NEED_PLACEHOLDER : PASS_PLACEHOLDER;
+}
+_exEl('exportPass').addEventListener('input', ()=>{
+  if(_exEl('exportPass').value) _exEl('exportLock').checked = true;   // 비밀번호를 치면 «비밀번호 걸기» 가 저절로 켜진다
+  setPassNeed(false);
+});
+_exEl('exportLock').addEventListener('change', ()=>{
+  if(_exEl('exportLock').checked){ _exEl('exportPass').focus(); return; }
+  _exEl('exportPass').value = ''; setPassNeed(false);   // 끄면 비밀번호를 비운다
+});
 document.getElementById('lcExport').onclick=()=>{closeGearMenu();exportDef=slots[curSlot()];if(!exportDef)return;
-  document.getElementById('exportPass').value='';document.getElementById('exportText').value='';document.getElementById('exportOverlay').classList.add('on');};
-document.getElementById('exportGen').onclick=async()=>{const p=document.getElementById('exportPass').value;
-  if(!p){toast('암호를 정해주세요');return;} if(!exportDef)return;
-  if(!(window.crypto&&crypto.subtle)){toast('이 환경에선 암호화를 쓸 수 없어요 (로컬/앱에서 열어주세요)');return;}
-  try{const code=await encryptCode(exportDef,p);document.getElementById('exportText').value=code;toast('코드가 생성됐어요');}
-  catch(e){toast('암호화 실패');}};
+  _exEl('exportLock').checked=false; _exEl('exportPass').value=''; setPassNeed(false); _exEl('exportNote').style.display='none';
+  _exEl('exportText').value=''; _exEl('exportOverlay').classList.add('on');};
+document.getElementById('exportGen').onclick=async()=>{const p=_exEl('exportPass').value;
+  if(!exportDef)return;
+  const mode = exportModeOf(_exEl('exportLock').checked, p);
+  if(mode === EXPORT_MODE.NEED_PASS){ setPassNeed(true); _exEl('exportPass').focus(); return; }   // 켜고 비었으면 만들지 않는다
+  if(mode === EXPORT_MODE.LOCKED && !(window.crypto&&crypto.subtle)){toast('이 환경에선 암호화를 쓸 수 없어요 (로컬/앱에서 열어주세요)');return;}
+  try{
+    const code = mode === EXPORT_MODE.PUBLIC ? await encodePublic(exportDef) : await encryptCode(exportDef,p);
+    _exEl('exportText').value=code; _exEl('exportNote').style.display = mode === EXPORT_MODE.PUBLIC ? '' : 'none';
+    toast('코드가 생성됐어요');
+  }
+  catch(e){ if(mode === EXPORT_MODE.PUBLIC) notifyError('E-CHAR-33', e); else toast('암호화 실패'); }};
 document.getElementById('exportCopy').onclick=async()=>{const v=document.getElementById('exportText').value;if(!v){toast('먼저 코드를 생성하세요');return;}
   try{await navigator.clipboard.writeText(v);toast('복사했어요');}catch(e){document.getElementById('exportText').select();toast('Ctrl+C로 복사해주세요');}};
 document.getElementById('exportSave').onclick=()=>{
@@ -200,7 +246,7 @@ return {
 };
 }
 
-const api = { createCharCode };
+const api = { createCharCode, exportModeOf, EXPORT_MODE };
 if(typeof window !== 'undefined') window.TwCharCode = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

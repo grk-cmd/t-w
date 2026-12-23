@@ -39,18 +39,6 @@
   gap: 6px;
 }
 
-.form textarea {
-  padding: 8px 10px;
-  font: inherit;
-  font-size: 14px;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  resize: vertical;
-  color-scheme: light dark;
-}
-
 .count {
   align-self: flex-end;
 }
@@ -64,7 +52,6 @@
 .mine textarea {
   width: 100%;
   margin-top: 6px;
-  box-sizing: border-box;
 }
 
 .foot {
