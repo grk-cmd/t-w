@@ -112,6 +112,31 @@ async function judge(S){
     lr.feed.markRead(); chk(lr.lastRead.ME === 9e12, '  다 읽음이 더 이른 시각으로 내리지 않는다(max)');
     const lo = mkEnv(F, { answers: { view: book({ entries: [{ id: 'a', ts: 9e12 }] }) } }); lo.feed.startBadge('ME'); await flush(); lo.feed.openBook('ME', 'uOWN'); await flush();
     chk(!lo.lastRead.ME, '  남의 방명록을 봐도 내 마지막 읽은 때는 안 바뀐다');
+    /* 받은 숫자가 있으면 다시 켜도(마이홈 다시 열기) 받지 않는다 — 숫자는 알림 · 다시 붙음이 맞춘다 */
+    const k = mkEnv(F, { answers: { count: 3 } });
+    k.feed.startBadge('ME'); await flush();
+    const evs0 = k.events.filter((x) => x === 'badge').length;
+    k.feed.startBadge('ME'); await flush();
+    chk(k.calls.length === 1 && k.feed.badgeCount() === 3 && k.events.filter((x) => x === 'badge').length === evs0 + 1, '받은 숫자가 있으면 다시 켜도 요청 0 · 화면만 다시 그린다(badge 알림)');
+    k.answers.count = 8; k.notify({ subject: 'ME' }); await flush();
+    k.feed.startBadge('ME'); await flush();
+    chk(k.calls.length === 2 && k.feed.badgeCount() === 8, '  알림으로 받은 숫자를 다시 켤 때 그대로 쓴다');
+    k.feed.markRead(); k.feed.startBadge('ME'); await flush();
+    chk(k.calls.length === 2 && k.feed.badgeCount() === 0, '  다 읽음 뒤 다시 켜도 요청 0 · 숫자 0(옛 숫자가 되살지 않는다)');
+    k.answers.count = 5; k.state(RT.READY); await flush();
+    chk(k.calls.length === 3 && k.feed.badgeCount() === 5, '  다시 붙으면(READY) 숫자를 받는다');
+    k.answers.count = apiErr(503, 'X'); k.notify({ subject: 'ME' }); await flush();
+    k.answers.count = 6; k.feed.startBadge('ME'); await flush();
+    chk(k.calls.length === 5 && k.feed.badgeCount() === 6, '  알림 받기가 실패했으면 다시 켤 때 받는다');
+    k.state(RT.SESSION_LOST); k.answers.count = 2; k.feed.startBadge('ME'); await flush();
+    chk(k.calls.length === 6 && k.feed.badgeCount() === 2, '  연결이 끊겨 거둔(release) 뒤엔 다시 켤 때 받는다');
+    k.feed.startBadge('YOU'); await flush();
+    chk(k.calls.length === 7 && k.calls[6].startsWith('count:YOU'), '  계정이 바뀌면 받는다(앞 계정 숫자를 쓰지 않는다)');
+    k.state(RT.OFF); k.feed.startBadge('YOU'); await flush();
+    chk(k.calls.length === 8, '  연결을 끈 뒤(로그아웃) 다시 켜면 받는다');
+    const kf = mkEnv(F, { answers: { count: apiErr(503, 'X') } });
+    kf.feed.startBadge('ME'); await flush(); kf.answers.count = 4; kf.feed.startBadge('ME'); await flush();
+    chk(kf.calls.length === 2 && kf.feed.badgeCount() === 4, '  처음 받기가 실패했으면 다시 켤 때 받는다');
   });
 
   await sec('── 2. 열어 둔 방명록', async () => {
@@ -400,7 +425,10 @@ async function runAll(){
     ['배지를 상시 받음(알림 없이 켤 때 목록)', S.FEED.replace("api.fetchNewCount(who, lastRead.get(who))", "api.fetchNewCount(who, 0)"), 'since'],
     ['남의 방명록 알림에도 배지를 다시 받음', S.FEED.replace("if(badgeOn && subject === me) refreshBadge();", "if(badgeOn) refreshBadge();"), '남의 방명록 알림'],
     ['다 읽음 뒤 옛 숫자를 버리지 않음', S.FEED.replace("badgeGen++; badgeNum = 0;\n    emit('badge');\n  }\n\n  /* ── 열어", "badgeNum = 0;\n    emit('badge');\n  }\n\n  /* ── 열어"), '옛 숫자'],
-    ['배지 끄기가 알림 걸기를 안 뗌', S.FEED.replace("    badgeOn = false; badgeNum = 0; badgeGen++;\n    unhookIfIdle();", "    badgeOn = false; badgeNum = 0; badgeGen++;"), '알림 걸기를 모두 뗀다'],
+    ['배지 끄기가 알림 걸기를 안 뗌', S.FEED.replace("    badgeOn = false; badgeNum = 0; badgeKnown = false; badgeGen++;\n    unhookIfIdle();", "    badgeOn = false; badgeNum = 0; badgeKnown = false; badgeGen++;"), '알림 걸기를 모두 뗀다'],
+    ['다시 켤 때마다 받음', S.FEED.replace("    if(badgeKnown){ emit('badge'); return; }", ""), '다시 켜도 요청 0'],
+    ['못 받아도 받은 것으로 침', S.FEED.replace("        if(gen === badgeGen && who === me) badgeKnown = false;   // 다음에", "        // 다음에"), '실패했으면 다시 켤 때'],
+    ['끊겨 거둔 뒤에도 받은 것으로 침', S.FEED.replace("watching = false; badgeNum = 0; badgeKnown = false;\n", "watching = false; badgeNum = 0;\n"), '거둔(release) 뒤'],
     ['남의 방명록 «보는 중» 을 안 알림', S.FEED.replace("if(owner && owner !== me){", "if(false){"), '보는 중'],
     ['내 방명록도 «보는 중» 을 알림', S.FEED.replace("if(owner && owner !== me){", "if(owner){"), '내 방명록은'],
     ['닫아도 «보는 중» 을 안 뗌', S.FEED.replace("    syncWatch();   // owner 가 없으니", "    // (떼기 빠짐)   // owner 가 없으니"), '뗀다'],

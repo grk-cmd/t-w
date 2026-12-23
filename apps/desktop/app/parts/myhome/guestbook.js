@@ -2,8 +2,9 @@
    화면만 맡는다 — 받기 · 쓰기 · 알림 걸기는 guestbook-feed.js(서버 /v2/guestbooks 는 guestbook-api.js)가 한다.
    앱 FSD 4번으로 app.js 에서 옮긴 모듈이고, 0.13 에서 Firebase 구독을 걷고 서버 원본으로 바꿨다.
 
-   ★ 밖으로 내놓는 이름은 예전처럼 window 고리다(_mhGbStartWatch · _mhGbStopWatch · _mhGbRefreshBadge · _mhGbMarkAllRead ·
-     _mhReSubscribeGuestbook · openMyGuestbook). 부르는 곳(마이홈 열기 · 닫기 · 친구 홈 관람 · 런처로 돌아가기)은 고치지 않았다.
+   ★ 밖으로 내놓는 이름은 예전처럼 window 고리다(_mhGbStartWatch · _mhGbRefreshBadge · _mhGbMarkAllRead ·
+     _mhReSubscribeGuestbook · openMyGuestbook). 부르는 곳은 마이홈 열기 · 친구 홈 관람이다.
+   ★ 배지 감시는 마이홈을 닫아도 끄지 않는다 — 켠 뒤로는 알림 · 다시 붙음이 숫자를 맞추고, 다시 열 때 받지 않는다(끄는 것은 연결을 끈 때 feed 가 한다).
      createGuestbook 은 같은 함수들을 반환값으로도 내놓는다(검사 · 앞으로 옮길 곳이 쓴다).
    ★ 💬 showChatBubble(머리 위 말풍선)은 방명록이 아니라 app.js 에 남겼다(일곱 구역이 쓴다).
    ★ createGuestbook 은 app.js 의 원래 자리에서 부른다. 만들 때 바로 도는 것(#mhGuestbookBtn 클릭 연결 · window 고리 등록)이
@@ -31,8 +32,8 @@ const feed = deps.feed;                                   // 📖 받기 · 쓰�
 const errorText = deps.errorText;                         // 오류 번호 → 사용자에게 보이는 글(TwErrorCodes.toastText) — 창 안 안내줄용
 
 /* ============================================================ 📖 방명록 새 글 뱃지 (자기 홈 관점)
-   ── 마이홈이 열려있을 때만 «마지막으로 방명록 창을 연 뒤 새 글 수» 를 서버에서 받아 방명록 버튼(#mhGuestbookBtn)
-      우측 상단에 빨간 뱃지(개수)를 표시. 글 목록은 받지 않는다 — 숫자 하나(열 때 · 서버 알림 때).
+   ── «마지막으로 방명록 창을 연 뒤 새 글 수» 를 서버에서 받아 방명록 버튼(#mhGuestbookBtn) 우측 상단에 빨간 뱃지(개수)를 표시.
+      글 목록은 받지 않는다 — 숫자 하나(세션에서 마이홈을 처음 열 때 · 서버 알림 때 · 다시 붙을 때).
    ── 관람 모드(_mhViewingUserId != null)에서는 자기 홈이 아니라 친구 홈을 보고 있으므로 뱃지 숨김.
       관람 전환 시 refresh만 호출해서 즉시 반영. */
 (function bindGuestbookBadge(){
@@ -46,14 +47,12 @@ const errorText = deps.errorText;                         // 오류 번호 → �
   }
   feed.onChange((e)=>{ if(e.kind === 'badge') _updateBadge(); });
   function start(){ feed.startBadge(getMyUserId()); }
-  function stop(){ feed.stopBadge(); }
   // 방명록 창을 열면 새 글을 모두 읽은 걸로 간주 — 뱃지 즉시 해제. 관람 중엔 스킵.
   function markAllRead(){
     if(_mhViewingUserId()) return;
     feed.markRead();
   }
   window._mhGbStartWatch    = start;
-  window._mhGbStopWatch     = stop;
   window._mhGbRefreshBadge  = _updateBadge;
   window._mhGbMarkAllRead   = markAllRead;
 })();
@@ -459,8 +458,7 @@ const errorText = deps.errorText;                         // 오류 번호 → �
 /* 위 두 IIFE 가 window 에 건 고리를 반환값으로도 내놓는다 — 같은 함수다(부르는 곳은 예전처럼 window 고리). */
 return {
   open: window.openMyGuestbook,                    // 📖 방명록 창 열기(마이홈 #mhGuestbookBtn)
-  startWatch: window._mhGbStartWatch,              // 🏠 마이홈 열기 — 새 글 수 받기 시작
-  stopWatch: window._mhGbStopWatch,                // 🏠 마이홈 닫기 · 런처로 — 알림 떼고 배지 숨김
+  startWatch: window._mhGbStartWatch,              // 🏠 마이홈 열기 — 처음이면 새 글 수 받기 시작 · 받은 숫자가 있으면 다시 그리기만
   refreshBadge: window._mhGbRefreshBadge,          // 👀 관람 시작 · 끝 — 배지만 다시 계산
   markAllRead: window._mhGbMarkAllRead,            // 창을 열면 새 글 다 읽음
   reSubscribe: window._mhReSubscribeGuestbook,     // 👀 홈 주인이 바뀌면 열린 창을 닫는다(새 주인 것은 창을 열 때 받는다)

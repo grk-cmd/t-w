@@ -172,7 +172,10 @@ async function judge(src, extra){
       kh.push(RAW); t(!pe.classList.contains('on'), '  같은 공지가 다시 와도 숨은 채로 있다');
       kh.push({ n3: { text: '셋째', ts: 200, pin: true, }, n1: { text: '첫 공지', ts: 100 } }); t(!pe.classList.contains('on'), '  다른 공지가 오더라도 고정된 그 공지가 같으면 숨은 채');
       kh.push({ n3: { text: '셋째 고침', ts: 200, pin: true } }); t(pe.classList.contains('on'), '  고쳐진 공지 · 새로 고정한 공지는 다시 뜬다');
-      kh.c.stop(); kh.c.start(); kh.push(RAW); t(kh.doc.els.chatPin.classList.contains('on'), '  채팅창을 닫았다 열면 다시 뜬다'); }
+      const ks0 = kh.counts().subs, ku0 = kh.counts().unsubs;
+      pe._l.click[0]({ stopPropagation(){} });
+      kh.c.closeView(); kh.c.start(); t(kh.doc.els.chatPin.classList.contains('on'), '  숨긴 고정 줄은 채팅창을 닫았다 열면 다시 뜬다');
+      t(kh.counts().subs === ks0 && kh.counts().unsubs === ku0, '  ★ 채팅창을 닫았다 열어도 공지 구독은 그대로 — 다시 받지 않는다(방에 있는 동안 하나)'); }
     { const kl = mkCtl(src); kl.c.start(); kl.c.open(); const h = () => kl.doc.els.chatNotices.innerHTML;
       t(/불러오는 중/.test(h()) && !/아직 공지가 없어요/.test(h()), '첫 응답 전에는 «불러오는 중» — «공지 없음» 으로 그리지 않는다(방장 안내도 안 나온다)');
       kl.push(null); kl.c.start();
@@ -204,7 +207,7 @@ async function judge(src, extra){
     /* 탭 · 방 · 창 상태 — 닫기 · 방이 바뀜 · 시크릿룸을 벗어남 */
     { const ks = mkCtl(src); ks.c.start(); ks.push(RAW); ks.c.open(); const n0 = ks.changes.n;
       ks.c.close(); t(!ks.c.isActive() && !ks.doc.els.chatWindow.classList.contains('notice-mode') && ks.changes.n > n0, '#공지 탭을 닫으면 보기에서 나오고 탭 줄 다시 그리기를 알린다');
-      ks.c.open(); ks.c.stop(); ks.c.start(); t(!ks.c.isActive() && !ks.doc.els.chatWindow.classList.contains('notice-mode'), '창을 닫았다 다시 열면 #공지 보기가 남지 않는다'); }
+      ks.c.open(); ks.c.closeView(); ks.c.start(); t(!ks.c.isActive() && !ks.doc.els.chatWindow.classList.contains('notice-mode') && ks.counts().subs === 1, '창을 닫았다 다시 열면 #공지 보기가 남지 않는다(구독은 하나 그대로)'); }
     { const kb = mkCtl(src); kb.c.start(); kb.push(RAW); kb.c.start();
       t(kb.counts().subs === 1 && kb.counts().unsubs === 0, '같은 방이면 다시 start() 해도 구독이 겹치지 않는다');
       kb.setRoom('SCRT-ZZ99'); kb.c.start();
@@ -362,7 +365,7 @@ function wire(S){
   const A = S.app;
   w(/const chatNoticeMod = TwChatNotice\.createChatNotice\(\{[\s\S]*?roomState: TwRoomState[\s\S]*?apiErrors: TwApiErrors\.store,[\s\S]*?provider: TwChatNoticeApi\.createChatNoticeApi\(\{ authed: TwApi\.authed, rtOn: \(kind, fn\)=>TwRtHub\.store\.on\(kind, fn\), pending: \(\)=>TwRequestId\.createPending\(\), errs: TwApiErrors, warn: [^\n]*\n\}\);[\s\S]*?const chatUiMod = TwChatUi\.createChatUi\(\{\n  chatNotice: chatNoticeMod,/.test(A), 'app.js — 공지 모듈을 채팅 모듈보다 먼저 만들어 값으로 넘긴다 · provider 는 서버(chat-notice-api.js · realtime 알림 · 요청 번호 — #1098)');
   const C = S.chatui;
-  w(/chatNotice\.onChange\(\(\) => \{ _chatTabsRender\(\); _chatOffRefreshUI\(\); \}\)/.test(C) && /if\(chatNotice\.submit\(inp\)\) return;/.test(C) && /chatNotice\.start\(\);/.test(C) && /chatNotice\.stop\(\);/.test(C) && /if\(t\.dataset\.tab === 'notice'\)\{ if\(chatFocus\.isActive\(\)\) chatFocus\.close\(\); chatNotice\.open\(\); return; \}/.test(C), '채팅 모듈 — 알림 걸기 · Enter 가 공지면 채팅 전송 건너뜀 · 창 열 때 구독 · 닫을 때 해제 · 탭 누르기');
+  w(/chatNotice\.onChange\(\(\) => \{ _chatTabsRender\(\); _chatOffRefreshUI\(\); \}\)/.test(C) && /if\(chatNotice\.submit\(inp\)\) return;/.test(C) && /chatNotice\.start\(\);/.test(C) && /chatNotice\.closeView\(\);/.test(C) && !/chatNotice\.stop\(\)/.test(C) && /if\(t\.dataset\.tab === 'notice'\)\{ if\(chatFocus\.isActive\(\)\) chatFocus\.close\(\); chatNotice\.open\(\); return; \}/.test(C), '채팅 모듈 — 알림 걸기 · Enter 가 공지면 채팅 전송 건너뜀 · 방에 있는 동안 구독(창을 닫으면 보기만 접음) · 탭 누르기');
   w(/if\(chatNotice\.isActive\(\)\) chatNotice\.close\(\);\s*\/\/ 다른 탭을 누르면 공지 · 집중 보기에서 나온다/.test(C) && /_chatTabMenu\(id\)\{[\s\S]*?if\(id === 'notice' \|\| id === 'focus'\) return;/.test(C), '  다른 탭을 누르면 공지 보기에서 나온다 · #공지 는 우클릭 메뉴가 없다');
   w(/chatUiMod\._chatViewHint\(\) \|\| \(off \?/.test(S.lock), '채팅 잠금 — #공지 탭이면 입력칸 안내문을 공지 쓰기로');
   w(!/chat-ui|chat-lock|Presence|firebaseAPI/.test(S.mod.replace(/\/\*[\s\S]*?\*\//g, '')), '공지 모듈은 채팅 · 잠금 모듈 · Presence · firebaseAPI 를 직접 부르지 않는다(한쪽으로만 — 순환 방지 · provider 로만)');
@@ -383,7 +386,8 @@ function wire(S){
     ['mod', "let p = (available() && !active) ? pinnedOf(items) : null;", "let p = pinnedOf(items);", '#공지 탭에서도 고정 줄이 겹쳐 보임'],
     ['mod', "if(!isHost()){ toast('방장만 공지를 쓸 수 있어요'); return true; }", '', '참여자도 공지를 쓸 수 있음'],
     ['mod', "const t = String(raw == null ? '' : raw).replace(/\\s+/g, ' ').trim();", "const t = String(raw == null ? '' : raw).trim();", '줄바꿈 · 연속 공백을 안 정리'],
-    ['mod', "    if(active){ active = false; changed(); }\n    paint();", "    paint();", '창을 닫아도 #공지 보기가 남음'],
+    ['mod', "    active = false; editId = null; delId = null; hiddenSig = null;\n    paint();", "    editId = null; delId = null; hiddenSig = null;\n    paint();", '창을 닫아도 #공지 보기가 남음'],
+    ['mod', "    active = false; editId = null; delId = null; hiddenSig = null;\n    paint();", "    active = false; editId = null; delId = null;\n    paint();", '창을 닫았다 열어도 숨긴 고정 줄이 안 돌아옴'],
     ['mod', "if(!available()){ if(unsub || active || items.length) stop(); return; }", "if(!available()) return;", '시크릿룸을 벗어나도 구독이 남음'],
     ['mod', "if(unsub && subRoom === room) { paint(); return; }", "if(unsub) { paint(); return; }", '방이 바뀌어도 옛 방을 계속 구독'],
     ['mod', "active = false; editId = null; delId = null;\n    paint(); changed();", "active = false; editId = null; delId = null;\n    paint();", '탭을 닫아도 탭 줄을 안 다시 그림'],
