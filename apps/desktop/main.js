@@ -47,7 +47,6 @@ if(FIREBASE_ENV === 'dev') app.setPath('userData', path.join(app.getPath('appDat
 /* 🖥️ 호환 그리기 방식 — 그리기 방식은 GPU 프로세스가 뜨기 전에만 정할 수 있어 설정 파일을 loadSettings 보다 먼저 여기서 읽는다(gpu-compat.js).
    ⚠️ userData 를 정한 줄 뒤여야 한다 — dev 는 다른 폴더의 설정 파일을 읽는다. */
 const { createGpuCompat } = require('./gpu-compat');
-const { bgmUserAgent } = require('./bgm-user-agent');   // 🎵 유튜브 창이 알리는 브라우저 정보
 const gpuCompat = createGpuCompat({
   platform: process.platform, readFile: fs.readFileSync, file: path.join(app.getPath('userData'), 'tw-settings.json'),
   hasSwitch: (s) => app.commandLine.hasSwitch(s), switchValue: (s) => app.commandLine.getSwitchValue(s),
@@ -3548,9 +3547,9 @@ function _setupMainOnce() {
         devTools: devtoolsGate.always,   // 보조 창은 관리자 예외 없이 설치본에서 막는다
       }
     });
-    const bgmUa = bgmUserAgent(bgmView.webContents.getUserAgent());   // 엔진의 진짜 버전 · OS 그대로(bgm-user-agent.js)
-    bgmView.webContents.setUserAgent(bgmUa);
-    _diagLog('[BGM] 유튜브 창 브라우저 정보 — ' + bgmUa);
+    /* ⚠️ 이 창의 User-Agent 는 바꾸지 않는다(setUserAgent · 요청 헤더 모두) — Electron · 앱 이름을 빼거나 버전을 고정하면
+       엔진이 함께 알리는 값과 어긋나고, 유튜브가 앞 60초 분량까지만 보내 곡이 끊긴다(검사 sim-bgm-user-agent). */
+    _diagLog('[BGM] 유튜브 창 브라우저 정보 — ' + bgmView.webContents.getUserAgent());
     // 🚫 유튜브 광고 차단 — ★보수적으로: 확실한 광고 전용 도메인/경로만 차단.
     //   (이전엔 'ad_type=' 'ad_break' 같은 넓은 문자열 패턴도 막았는데, 본 영상 스트림 URL(googlevideo.com)의
     //    쿼리 파라미터에 우연히 매칭돼서 영상 데이터 자체가 차단 → 광고 후 무음이 되는 버그가 있었음.
@@ -3576,7 +3575,6 @@ function _setupMainOnce() {
       if(/^https:\/\/(www\.)?youtube(-nocookie)?\.com/.test(details.url) || /googlevideo\.com/.test(details.url)){
         h['Referer'] = 'https://www.youtube.com/';
         h['Origin']  = 'https://www.youtube.com';
-        h['User-Agent'] = bgmUa;
       }
       cb({ requestHeaders: h });
     });
