@@ -358,7 +358,10 @@ TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRo
 - 🔑 는 지난번 서버가 준 값이다 — 그 사이 방장이 지웠으면 누를 때 «지워짐» 으로 알게 된다. 로비를 열 때마다 서버에 묻지 않는다(요청을 늘리지 않게).
 - 다시 들어간 줄은 앞 key 를 이어 받지 않는다(이번 입장에서 서버가 준 것만). 답을 기다리는 사이 계정이 바뀌면 붙이지 않는다.
 - room-info-ui 가 이 모듈을 deps 로 받으면 순환(`sim-dep-cycles`) — 칸 열림 · 닫힘은 `onPanel` 알림으로 받는다.
-- 이름은 남이 정한 값 — textContent 로만. «친구» 표시는 친구 목록을 받았을 때만(모르면 표시 없음 · [친구 아닌 사람 모두 체크] 흐림).
+- 이름은 남이 정한 값 — textContent 로만. 닉네임이 없는 사람(서버 `name: null`)은 `TwPersonName.shown` 으로 «이름 없음».
+- «친구» 표시는 서버가 준 `friend` 값 그대로 — 앱의 친구 목록과 맞대 보지 않는다(손님 userCode 를 받지 않는다).
+- 🔑 줄은 코드를 받는 동안(최대 5초)도 «입장 중» 이다 — room-entry `joinRoomWith` 안에서 받는다. 밖에서 받으면 그 사이 들어간 방에서 시크릿룸으로 끌려간다.
+- 목록 읽기는 가고 있는 저장이 끝난 뒤에 — 저장 중에 칸을 닫았다 열면 저장 전 값이 남는다.
 
 검사: `checks/sim-secret-remember.js` · 최근 방 쪽은 `checks/sim-recent-rooms.js`.
 
@@ -395,7 +398,7 @@ TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRo
 const recentRooms = TwRecentRooms.createRecentRooms({ storage: localStorage, getMyUserId, now, isRoomCode: roomEntryMod.isRoomCode, isSecretCode, learnKey, notifyError });
 roomEntryMod.onRoomJoined((code, meta)=>recentRooms.recordJoined(code, TwRoomSettings.displayTitle(meta && meta.title, meta && meta.hostName,
   TwBannedWords.cleanBannedList(acctStateMod._rcStore().bannedWords()), TwBannedWords).text));
-TwRecentRoomsUi.createRecentRoomsUi({ document, recent: recentRooms, agoText: TwRecentRooms.agoText, now, joinRoom: (code)=>roomEntryMod.joinRoom(code), …, openKey, notifyError });
+TwRecentRoomsUi.createRecentRoomsUi({ document, recent: recentRooms, agoText: TwRecentRooms.agoText, now, joinRoom: (code)=>roomEntryMod.joinRoom(code), joinRoomWith: (getCode)=>roomEntryMod.joinRoomWith(getCode), …, openKey, notifyError });
 ```
 
 room-entry 는 이 모듈을 모른다 — «방에 연결됨» 알림(`onRoomJoined`)에 위층이 건다(`onRoomChanged` 와 같은 방식).

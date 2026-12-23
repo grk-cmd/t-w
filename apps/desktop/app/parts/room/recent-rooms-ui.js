@@ -17,6 +17,7 @@
  *   agoText: (ms: number) => string,
  *   now: () => number,
  *   joinRoom: (code: string) => void,
+ *   joinRoomWith: (getCode: () => Promise<string|null>) => Promise<void>,   // 코드를 받는 동안도 «입장 중»(room-entry.js) — 이미 입장 중이면 getCode 를 부르지 않는다
  *   secretMask: string,
  *   secretCodeFrom: (typed: unknown) => string|null,
  *   askCode: (o: { title: string, message: string, placeholder: string, maxLength: number, validate: (v: string) => string|null }) => Promise<string|null>,
@@ -28,6 +29,7 @@ function createRecentRoomsUi(deps){
   const agoText = deps.agoText;
   const now = deps.now;
   const joinRoom = deps.joinRoom;
+  const joinRoomWith = deps.joinRoomWith;
   const secretMask = deps.secretMask;         // 시크릿룸 줄의 코드(recent-rooms.js SECRET_MASK)
   const secretCodeFrom = deps.secretCodeFrom; // 친 글 → SCRT-XXXX | null(room-entry secretCodeFrom — 시크릿룸 칸과 같은 한 규칙)
   const askCode = deps.askCode;               // 인앱 입력 창(shared/async-prompt.js)
@@ -43,12 +45,14 @@ function createRecentRoomsUi(deps){
       if(code) joinRoom(code);
     });
   }
-  /* 🔑 줄 — 서버에서 코드를 받아 들어간다 · 지워졌으면 key 를 버리고 코드를 묻는다 */
+  /* 🔑 줄 — 서버에서 코드를 받아 들어간다 · 지워졌으면 key 를 버리고 코드를 묻는다(묻는 창은 «입장 중» 이 풀린 뒤에 — 넣은 코드의 입장이 막히지 않게) */
   async function joinKey(key){
-    let code;
-    try{ code = await openKey(key); }
-    catch(e){ notifyError('E-ROOM-15', e); return; }
-    if(code){ joinRoom(code); return; }
+    let gone = false;
+    await joinRoomWith(async () => {
+      try{ const code = await openKey(key); gone = !code; return code; }
+      catch(e){ notifyError('E-ROOM-15', e); return null; }
+    });
+    if(!gone) return;
     recent.dropKey(key);
     await joinSecret(ASK.gone);
   }

@@ -183,11 +183,12 @@ async function judge(src){
 
     /* 3절 */
     const U = loadUi(src.ui);
-    const doc = mkDoc(), joined = [];
+    const doc = mkDoc(), joined = []; let joining = false;   // joining: room-entry 의 «입장 중» 깃발(진짜 막기는 sim-room-code-len)
     let list = [{ code: 'WORK-AB2C', title: '<b>조용</b>', at: 1000 - 2 * HOUR }, { code: M.SECRET_MASK, title: '비밀방', at: 1000 }];
     const asks = []; let answer = null;
     const dropped = [], uiErrs = [], opened = []; let openAns = null;
-    U.createRecentRoomsUi({ document: doc, recent: { list: () => list, dropKey: (k) => dropped.push(k) }, agoText: M.agoText, now: () => 1000, joinRoom: (c) => joined.push(c),
+    U.createRecentRoomsUi({ document: doc, recent: { list: () => list, dropKey: (k) => dropped.push(k) }, agoText: M.agoText, now: () => 1000, joinRoom: (c) => { if (!joining) joined.push(c); },
+      joinRoomWith: async (get) => { if (joining) return; joining = true; try { const c = await get(); if (c) joined.push(c); } finally { joining = false; } },
       secretMask: M.SECRET_MASK, secretCodeFrom: loadSecretCode(src.entry), askCode: async (o) => { asks.push(o); return answer; },
       openKey: (k) => { opened.push(k); return openAns instanceof Error ? Promise.reject(openAns) : Promise.resolve(openAns); }, notifyError: (c) => uiErrs.push(c) });
     const inp = doc.els.inviteCode, box = doc.els.lobbyRecent;
@@ -218,7 +219,7 @@ async function judge(src){
     list = []; inp.fire('focus');
     t(box.hidden && rows(box).length === 0, '  최근 방이 없으면 안 펼친다');
     /* 3-3절 — 🔑 줄 */
-    const tick = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+    const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
     list = [{ code: M.SECRET_MASK, title: '새벽 작업실', at: 1000, key: 'k1' }, { code: M.SECRET_MASK, title: '비밀방', at: 900 }];
     joined.length = 0; asks.length = 0;
     inp.fire('focus');
@@ -227,6 +228,11 @@ async function judge(src){
     t(opened.join() === 'k1' && joined.join() === 'SCRT-AB2C' && asks.length === 0, '★ 🔑 줄을 누르면 코드를 묻지 않고 서버가 준 코드로 들어간다');
     inp.fire('focus'); openAns = null; answer = null; rows(box)[0].fire('click'); await tick();
     t(dropped.join() === 'k1' && asks.length === 1 && /지워졌어요/.test(asks[0].message) && joined.length === 1, '★ 기억이 지워짐 — 열쇠를 버리고 «지워졌어요» 로 코드를 묻는다');
+    inp.fire('focus'); answer = 'zz99'; rows(box)[0].fire('click'); await tick();
+    t(joined.join() === 'SCRT-AB2C,SCRT-ZZ99' && dropped.length === 2, '★ «지워졌어요» 창에 넣은 코드로 들어간다(창은 «입장 중» 이 풀린 뒤에 뜬다)');
+    joined.length = 1; dropped.length = 1; asks.length = 1; opened.length = 2;
+    joining = true; inp.fire('focus'); rows(box)[0].fire('click'); await tick(); joining = false;
+    t(opened.length === 2 && dropped.length === 1 && asks.length === 1 && joined.length === 1, '★ 다른 방에 들어가는 중이면 🔑 를 눌러도 코드를 받지 · 버리지 · 묻지 않는다');
     inp.fire('focus'); openAns = new Error('down'); rows(box)[0].fire('click'); await tick();
     t(uiErrs.join() === 'E-ROOM-15' && asks.length === 1 && joined.length === 1 && dropped.length === 1, '★ 코드를 못 받음 — E-ROOM-15 · 묻지도 버리지도 않는다(다시 누르면 된다)');
     inp.fire('focus'); answer = null; rows(box)[1].fire('click'); await tick();
@@ -281,8 +287,9 @@ const BREAKS = [
   ['ui', "else if(r.key) joinKey(r.key);", "", '🔑 줄도 코드를 물음'],
   ['ui', "(r.key ? '🔑 ' : '') + r.code", "r.code", '🔑 를 안 그림'],
   ['ui', "recent.dropKey(key);\n", "", '지워진 열쇠를 안 버림'],
+  ['ui', "    if(!gone) return;\n", "", '막혔거나 못 받았는데도 열쇠를 버리고 물음'],
   ['ui', "await joinSecret(ASK.gone);", "await joinSecret();", '지워졌다는 말 없이 물음'],
-  ['ui', "catch(e){ notifyError('E-ROOM-15', e); return; }", "catch(e){ return; }", '코드를 못 받아도 안 알림'],
+  ['ui', "catch(e){ notifyError('E-ROOM-15', e); return null; }", "catch(e){ return null; }", '코드를 못 받아도 안 알림'],
   ['mod', "if(hasRealSecret(raw, isSecretCode)){ try{ storage.setItem(k, JSON.stringify(rows)); }catch(_){} }", '', '옛 저장본의 시크릿룸 코드를 이 PC 에서 안 지움'],
   ['ui', "else joinSecret();\n", "else joinRoom(r.code);\n", '시크릿룸 줄을 코드를 묻지 않고 들어감'],
   ['ui', "validate: (v) => (secretCodeFrom(v) ? null : ASK.bad) }", "validate: () => null }", '입력 창이 틀린 모양을 안 거름'],

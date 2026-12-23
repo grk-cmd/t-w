@@ -88,7 +88,7 @@ function paintView(v){
     const lab = document.createElement('label'); lab.className = 'ri-rem-item';
     const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = v.picked.has(m.id);
     cb.onchange = () => { if(cb.checked) v.picked.add(m.id); else v.picked.delete(m.id); paintPicked(v); };
-    const name = document.createElement('span'); name.className = 'ri-rem-name'; name.textContent = m.name;
+    const name = document.createElement('span'); name.className = 'ri-rem-name'; name.textContent = TwPersonName.shown(m.name);
     lab.appendChild(cb); lab.appendChild(name);
     if(m.friend){
       const tag = document.createElement('span'); tag.className = 'ri-rem-friend'; tag.textContent = TEXT.friend;
@@ -114,6 +114,8 @@ async function load(){
   paintAll();
   let next;
   try{
+    await saving;   // 가고 있는 저장이 끝난 뒤 읽는다 — 먼저 읽으면 저장 전 값이 남는다(저장 답은 gen 이 달라 버린다)
+    if(g !== gen) return;
     const mine = await mySecretRoom();
     if(g !== gen) return;
     if(!mine || mine.code !== roomCode()){ st = { status: 'idle', data: null }; paintAll(); return; }   // 내 시크릿룸이 아니다 — 줄째 없음
@@ -145,11 +147,12 @@ function close(p){
   if(!views.some((x) => x.open)){ gen++; st = { status: 'idle', data: null }; }
 }
 
-/* 저장 한 번 — 답으로 상태를 바꾼다. 실패는 E-ROOM-16 · 서버 값(앞 상태)으로 다시 그린다. */
+/* 저장 한 번 — 답으로 상태를 바꾼다. 실패는 E-ROOM-16 · 서버 값(앞 상태)으로 다시 그린다.
+   누를 수 있나 · 어느 읽기에서 눌렀나는 누른 때에 정한다 — 줄을 서 있는 사이 칸을 닫아도 누른 저장은 보낸다. */
 function save(v, run){
+  if(st.status !== 'ready') return saving;
+  const g = gen;
   const go = async () => {
-    if(st.status !== 'ready') return;
-    const g = gen;
     let d;
     try{ d = await run(); }
     catch(e){ notifyError('E-ROOM-16', e); paintAll(); return; }

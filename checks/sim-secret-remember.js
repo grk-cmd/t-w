@@ -24,6 +24,7 @@ const grabLine = (src, head) => { const i = src.indexOf(head); return i < 0 ? nu
 const isRoomCode = new Function([grabLine(SRC.entry, 'const ROOM_CODE_RE ='), grabLine(SRC.entry, 'const ROOM_CODE_BODY_RE ='), grabFn(SRC.entry, 'function isRoomCode(code){')].join('\n') + '\nreturn isRoomCode;')();
 const isSecretCode = classic(SRC.state, 'TwRoomState').isSecretCode;
 const CODES = { isRoomCode, isSecretCode };
+global.TwPersonName = classic(need('person-name.js'), 'TwPersonName');   // 이름 없음 표시 — 진짜 한 곳
 const settle = async () => { for(let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 /* 화면 처리기 · 비동기 그리기 안에서 던진 것 — 검사가 죽지 않고 빨강으로 세게 */
@@ -75,7 +76,7 @@ function mkUi(o){
   const log = { errors: [], flashed: [], set: [], forget: [], members: 0, mine: 0 };
   const remember = {
     members: async () => { log.members++; if(st.membersErr) throw st.membersErr; if(st.hold) return new Promise((res) => st.hold.push(res)); return st.data; },
-    setRemember: async (on) => { log.set.push(on); if(st.saveErr) throw st.saveErr; st.data = on ? { remember: true, members: st.data.members } : { remember: false, members: [] }; return st.data; },
+    setRemember: async (on) => { log.set.push(on); if(st.saveHold) await new Promise((res) => st.saveHold.push(res)); if(st.saveErr) throw st.saveErr; st.data = on ? { remember: true, members: st.data.members } : { remember: false, members: [] }; return st.data; },
     forget: async (who) => { log.forget.push(who); if(st.saveErr) throw st.saveErr; st.data = { remember: true, members: who === 'all' ? [] : st.data.members.filter((m) => !who.includes(m.id)) }; return st.data; },
   };
   const UI = classic(curUi || SRC.ui, 'TwSecretRememberUi');
@@ -243,6 +244,30 @@ async function judgeUi(src){
     u = mkUi({ data: { remember: true, members: [{ id: 'x', name: '<img src=x onerror=alert(1)>', at: null, friend: false }] } }); u.ui.open('ri'); await settle();
     t(items(u.el, 'ri')[0].children[1]._text === '<img src=x onerror=alert(1)>', '★ 남이 정한 이름은 글로만(innerHTML 을 쓰면 가짜 DOM 이 던진다)');
 
+    /* 이름 없는 사람 */
+    u = mkUi({ data: { remember: true, members: [{ id: 'n', name: '', at: null, friend: false }, { id: 'b', name: '  ', at: null, friend: false }] } }); u.ui.open('ri'); await settle();
+    t(items(u.el, 'ri').every((x) => x.children[1]._text === '이름 없음'), '★ 이름이 없으면(빈 글 · 공백뿐) «이름 없음» — 누구를 지우는지 빈칸으로 두지 않는다');
+
+    /* 저장 중에 닫았다 열기 */
+    u = mkUi({ saveHold: [] }); u.ui.open('ri'); await settle();
+    u.el('riRemOn').checked = false; u.el('riRemOn').onchange(); await settle();
+    u.ui.close('ri'); u.ui.open('ri'); await settle();
+    t(u.log.members === 1 && u.el('riRemState').textContent === '불러오는 중…', '★ 저장이 가는 중에 닫았다 열면 — 저장이 끝날 때까지 읽지 않는다');
+    u.st.saveHold.shift()(); await settle();
+    t(u.log.members === 2 && !u.el('riRemOn').checked && u.el('riRemList').hidden, '  끝나면 새로 읽어 저장된 값(끔)을 보인다');
+
+    /* 줄 서 있는 저장 — 칸을 닫아도 보낸다 */
+    u = mkUi({ saveHold: [] }); u.ui.open('ri'); await settle();
+    u.el('riRemOn').checked = true; u.el('riRemOn').onchange(); u.el('riRemForgetAll').onclick(); await settle();
+    u.ui.close('ri'); u.st.saveHold.shift()(); await settle();
+    t(u.log.forget.join() === 'all', '★ 앞 저장을 기다리던 [모두 지우기] 는 칸을 닫아도 보낸다');
+
+    /* 닫은 뒤 늦게 온 저장 답 */
+    u = mkUi({ saveHold: [] }); u.ui.open('ri'); await settle();
+    u.el('riRemOn').checked = false; u.el('riRemOn').onchange(); await settle();
+    u.ui.close('ri'); u.st.saveHold.shift()(); await settle();
+    t(u.el('riRemRow').hidden && !u.log.flashed.length, '  닫은 뒤 온 저장 답은 그리지 않는다(«✓ 저장됐어요» 도 없음)');
+
     /* 체크 하나 */
     u = mkUi(); u.ui.open('ri'); await settle();
     const cb = itemCb(items(u.el, 'ri')[1]); cb.checked = true; cb.onchange();
@@ -277,7 +302,11 @@ async function judgeUi(src){
     ['ui', "  if(g !== gen) return;\n  st = next;", "  st = next;", '닫은 뒤 늦게 온 답을 그림'],
     ['ui', "  return members.filter((m) => !m.friend).map((m) => m.id);", "  return members.map((m) => m.id);", '친구까지 «친구 아님» 으로 고름'],
     ['ui', "    if(m.friend){", "    if(true){", '모두에게 친구 표시'],
-    ['ui', "name.textContent = m.name;", "name.innerHTML = m.name;", '이름을 HTML 로 넣음'],
+    ['ui', "name.textContent = TwPersonName.shown(m.name);", "name.innerHTML = TwPersonName.shown(m.name);", '이름을 HTML 로 넣음'],
+    ['ui', "name.textContent = TwPersonName.shown(m.name);", "name.textContent = m.name;", '이름 없는 사람이 빈칸'],
+    ['ui', "    await saving;", "", '저장이 끝나기 전에 읽음'],
+    ['ui', "    if(g !== gen) return;\n    st = { status: 'ready', data: d };", "    st = { status: 'ready', data: d };", '닫은 뒤 온 저장 답을 그림'],
+    ['ui', "  const go = async () => {\n", "  const go = async () => {\n    if(st.status !== 'ready') return;\n", '줄 서 있던 저장을 조용히 버림'],
     ['ui', "  for(const id of Array.from(v.picked)) if(!d.members.some((m) => m.id === id)) v.picked.delete(id);\n", "", '지운 뒤에도 고름이 남음'],
     ['ui', "  v.el('RemRetry').hidden = st.status !== 'failed';", "  v.el('RemRetry').hidden = true;", '[다시 시도] 가 없음'],
     ['ui', "  list.hidden = !(d && d.remember);", "  list.hidden = !d;", '끈 뒤에도 목록이 보임'],
