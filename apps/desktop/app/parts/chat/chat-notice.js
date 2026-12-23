@@ -130,7 +130,7 @@ function createChatNotice(deps){
 
   /* 규칙으로 거절됐으면(꽉 참 · 방장 아님 · 이미 지워짐) 그 말을, 공통 code 는 공통 번호(TwApiErrors), 그 밖(닿지 못함 등)은 E-CHAT-06 */
   /* 내가 쓴 쓰기가 됐는데 구독이 끊겨 있으면(앞서 읽기 실패) 다시 건다 — 사용자가 누른 동작의 결과를 보이려는 것이다(몰래 다시 받기가 아니다) */
-  function afterWrite(){ if(loadFailed && !unsub) start(); }   // 창을 닫아 끊긴 것(stop)은 다시 걸지 않는다
+  function afterWrite(){ if(loadFailed && !unsub) start(); }   // 방을 나가 끊긴 것(stop)은 다시 걸지 않는다
   function failed(r){
     if(r && r.reason) toast(r.reason);
     else if(r && r.common) apiErrors.notify(r.err, {});
@@ -179,7 +179,7 @@ function createChatNotice(deps){
     paintPin();
   }
 
-  /* 채팅창을 열 때 · 방이 바뀔 때 — 시크릿룸이면 공지를 구독한다(창이 열려 있는 동안만). */
+  /* 방에 들어올 때 · 채팅창을 열 때 · 방 메타가 올 때 — 시크릿룸이면 공지를 구독한다(방에 있는 동안 · 이미 그 방 구독이 있으면 그대로). 못 받았으면 이 사건에 다시 건다. */
   function stop(){
     if(unsub){ try{ unsub(); }catch(_){} unsub = null; }
     subRoom = null; items = []; editId = null; delId = null; loadFailed = false; loaded = false; hiddenSig = null;
@@ -207,6 +207,13 @@ function createChatNotice(deps){
     paint();
   }
 
+  /* 채팅창을 닫을 때 — #공지 보기 · 고치기 · 숨긴 고정 줄만 접는다. 구독은 방에 있는 동안 둔다(다시 열 때 다시 받지 않는다 · 바뀜은 roomNotices 알림으로 온다). */
+  function closeView(){
+    const was = active;
+    active = false; editId = null; delId = null; hiddenSig = null;
+    paint();
+    if(was) changed();
+  }
   function open(){
     if(!available()) return;
     active = true; editId = null; delId = null;
@@ -308,7 +315,7 @@ function createChatNotice(deps){
   }
   bind();
 
-  return { start, stop, open, close, isActive, available, hint, count, submit, paint, onChange, act };
+  return { start, stop, closeView, open, close, isActive, available, hint, count, submit, paint, onChange, act };
 }
 
 const api = Object.freeze({ TEXT_MAX, NOTICE_TAB, NOTICE_TAB_NAME, list, pinnedOf, cleanText, timeText, pinHtml, itemHtml, listHtml, createChatNotice });

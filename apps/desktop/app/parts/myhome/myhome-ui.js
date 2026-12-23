@@ -141,7 +141,7 @@ function syncFriendsOpen(){
     setMyHomeOpen(true);
     _step('우편함 다시 받기', ()=>{ if(overlay.querySelector('.mh-tab.on')?.dataset.tab==='mail') inboxMod.retryIfFailed(); });   // 알림함 탭이 켜진 채 닫았다 다시 열면 탭 누르기를 안 거친다
     _step('창 크기', ()=>{ applyDesktopRunClass(); });   // 런처에서 열렸으면 창을 생성기처럼 넓게
-    _step('방명록 뱃지', ()=>{ _mhGbStartWatch(); });   // 방명록 새 글 뱃지 감시 시작
+    _step('방명록 뱃지', ()=>{ _mhGbStartWatch(); });   // 방명록 새 글 뱃지 — 세션 처음이면 받기 · 그 뒤로는 받은 숫자(닫아도 감시는 이어진다)
     // ★ 마이홈4 후속: 창이 화면에 렌더된 뒤 한 프레임 기다렸다가 BGM 창에 좌표 전달(마이홈이 열리자마자
     //   음악이 재생 중이면 BGM 창이 마이홈 뒤로 정확히 숨도록).
     requestAnimationFrame(()=>{ window._mhSyncBgmBounds(); });
@@ -169,7 +169,6 @@ function syncFriendsOpen(){
     _step('확인창 닫기', ()=>{ const a=document.getElementById('mhAskOv'); if(a) a.remove(); });   // 다시 열 때 남아 있지 않게
     // 🔍 검색줄도 접는다 — 다음에 열었을 때 필터만 남아 친구가 사라져 보이지 않게
     _step('검색줄', ()=>{ if(typeof inboxMod.friendSearchToggle==='function') inboxMod.friendSearchToggle(false); });
-    _step('방명록 뱃지', ()=>{ _mhGbStopWatch(); });   // 방명록 뱃지 감시 종료
     // ★ BGM 자식창은 마이홈에 종속된 창이므로 마이홈 닫힐 때 같이 파괴 (창 상태도 초기화)
     _step('BGM 창', ()=>{
       mhHooks.call(mhHooks.HOOK.BGM_DESTROY);
@@ -206,7 +205,7 @@ function syncFriendsOpen(){
   /* 📝 버그제보 탭에서 쓰던 글이 있으면 닫기 · 탭 옮기기 전에 «저장할까요?» 를 먼저(고른 뒤 이어 간다) */
   const leaveGuarded = (go)=>mhHooks.call(mhHooks.HOOK.LEAVE_GUARD, go);
   const closeAll = ()=>{
-    if(_mhViewingUserId()) closeFriendHomeView();   // 관람 중이었으면 우선 관람 종료 처리(내 데이터 복원)
+    if(_mhViewingUserId()) closeFriendHomeView({ closing: true });   // 관람 중이었으면 우선 관람 종료 처리(내 데이터 복원) — 곧 닫으니 내 말랑이는 다시 띄우지 않는다
     close();
   };
   if(closeBtn) closeBtn.addEventListener('click', ()=>{ if(!leaveGuarded(closeAll)) closeAll(); });

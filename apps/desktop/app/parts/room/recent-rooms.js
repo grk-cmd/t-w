@@ -1,12 +1,14 @@
 /* recent-rooms.js — 🕘 최근에 들어간 방(최대 3개) — 규칙 · 이 PC 저장.
-   app.js 가 room-entry 의 «방에 연결됨» 알림(onRoomJoined)에 record(코드, 제목) 를 걸고, 로비 코드 칸(recent-rooms-ui.js)이 list() 로 그린다.
+   app.js 가 room-entry 의 «방에 연결됨» 알림(onRoomJoined)에 recordJoined(코드, 제목) 를 걸고, 로비 코드 칸(recent-rooms-ui.js)이 list() 로 그린다.
    방 코드 모양 · 시크릿룸 코드인가는 여기서 다시 쓰지 않는다 — room-entry 의 isRoomCode · room-state 의 isSecretCode 를 deps 로 받는다(규칙 한 곳).
    ⚠️ 계정마다 따로 저장한다(tw.recentRooms.<내 id>) — 한 PC 를 둘이 쓸 때 앞 사람의 방 코드(시크릿룸 포함)가 보이지 않게.
      내 id 가 없으면(로그인 전) 기록도 목록도 없다.
    ⚠️ 시크릿룸은 코드를 남기지 않는다 — «SCRT-****» 와 제목 · 시각만 적는다(SECRET_MASK). 한 번 들어가 본 사람이 코드를 모르는 채 최근 방으로 다시 들어가지 못하게
      (친구 방 놀러가기처럼 코드를 모르고 들어가는 길이 있다). 다시 들어가려면 코드를 입력한다(recent-rooms-ui.js → room-entry secretCodeFrom) — 맞는지는 서버가 가른다.
      옛 판이 남긴 진짜 시크릿룸 코드는 읽을 때 가린 줄로 바꿔 다시 저장한다.
-   ⚠️ 서버에 올리지 않는다 — 이 PC 의 편의 기능이다(다른 기기에는 없다).
+     🔑 방장이 «들어온 사람이 코드를 기억» 을 켠 시크릿룸이면 줄에 key(서버 열쇠 id · 코드가 아님 — secret-remember.js)를 함께 적는다.
+       key 가 있는 줄은 코드를 묻지 않고 서버에 코드를 받아 들어간다 · 서버가 «지워짐» 이라 하면 dropKey 로 key 만 버린다.
+   ⚠️ 목록은 서버에 올리지 않는다 — 이 PC 의 편의 기능이다(다른 기기에는 없다).
    내보냄: window.TwRecentRooms = { MAX, KEY_PREFIX, SECRET_MASK, add, parse, agoText, createRecentRooms }.
    room-entry.js · recent-rooms-ui.js · app.js 보다 먼저 싣는 classic script. 검사: checks/sim-recent-rooms.js */
 (function(){
@@ -15,6 +17,12 @@ const MAX = 3;
 const KEY_PREFIX = 'tw.recentRooms.';
 const TITLE_MAX = 40;
 const SECRET_MASK = 'SCRT-****';   // 시크릿룸 줄에 적는 코드 — 진짜 코드는 저장하지 않는다
+/* 줄 하나 — key 는 시크릿룸(가린 줄)에만. 열쇠 모양은 여기서 보지 않는다(secret-remember.js isKey 한 곳 — open 이 틀린 열쇠를 «지워짐» 으로 거른다) */
+function rowOf(code, title, at, key){
+  const row = { code, title, at };
+  if(code === SECRET_MASK && typeof key === 'string' && key) row.key = key;
+  return row;
+}
 /* 같은 줄인가 — 공개 방은 코드로 · 시크릿룸(가린 줄)은 코드가 다 같으니 제목까지 */
 const sameRow = (a, b) => a.code === b.code && (a.code !== SECRET_MASK || a.title === b.title);
 
@@ -28,7 +36,7 @@ function parse(raw, isCode, isSecret){
   for(const r of arr){
     if(!r || !(r.code === SECRET_MASK || isCode(r.code))) continue;
     if(!Number.isFinite(r.at) || r.at <= 0) continue;
-    const row = { code: isSecret(r.code) ? SECRET_MASK : r.code, title: (typeof r.title === 'string') ? r.title.slice(0, TITLE_MAX) : '', at: r.at };
+    const row = rowOf(isSecret(r.code) ? SECRET_MASK : r.code, (typeof r.title === 'string') ? r.title.slice(0, TITLE_MAX) : '', r.at, r.key);
     if(out.some((x) => sameRow(x, row))) continue;
     out.push(row);
     if(out.length >= MAX) break;
@@ -37,11 +45,12 @@ function parse(raw, isCode, isSecret){
 }
 
 /** 방 하나를 맨 앞에 — 같은 줄이 있으면 그 줄을 빼고 앞으로. 모양이 틀린 코드면 목록 그대로. 시크릿룸은 코드 대신 SECRET_MASK 를 적는다.
- *  @param {(code: unknown) => boolean} isCode @param {(code: unknown) => boolean} isSecret */
-function add(list, code, title, at, isCode, isSecret){
+ *  key(🔑)는 시크릿룸에만 — 없으면 줄에 key 가 없다(앞 줄의 key 를 이어 받지 않는다: 이번 입장에서 서버가 준 것만).
+ *  @param {(code: unknown) => boolean} isCode @param {(code: unknown) => boolean} isSecret @param {string|null} [key] */
+function add(list, code, title, at, isCode, isSecret, key){
   if(!isCode(code)) return list.slice();
   const t = (typeof title === 'string') ? title.trim().slice(0, TITLE_MAX) : '';
-  const row = { code: isSecret(code) ? SECRET_MASK : code, title: t, at };
+  const row = rowOf(isSecret(code) ? SECRET_MASK : code, t, at, key);
   return [row].concat(list.filter((r) => !sameRow(r, row))).slice(0, MAX);
 }
 
@@ -69,6 +78,8 @@ function agoText(ms){
  *   now: () => number,
  *   isRoomCode: (code: unknown) => boolean,
  *   isSecretCode: (code: unknown) => boolean,
+ *   learnKey: (code: string) => Promise<string|null>,   // 🔑 시크릿룸에 들어온 뒤 서버 열쇠 id(기억 안 해 주면 null) · 실패는 던진다(secret-remember.js learn)
+ *   notifyError: (code: string, err?: unknown) => void,
  * }} deps
  */
 function createRecentRooms(deps){
@@ -77,10 +88,12 @@ function createRecentRooms(deps){
   const now = deps.now;
   const isRoomCode = deps.isRoomCode;
   const isSecretCode = deps.isSecretCode;   // 시크릿룸 코드인가(room-state.js TwRoomState.isSecretCode — 공용 판정)
+  const learnKey = deps.learnKey;
+  const notifyError = deps.notifyError;
 
   const keyOf = () => { const id = getMyUserId(); return id ? KEY_PREFIX + id : null; };
 
-  /** @returns {{ code: string, title: string, at: number }[]} */
+  /** @returns {{ code: string, title: string, at: number, key?: string }[]} */
   function list(){
     const k = keyOf();
     if(!k) return [];
@@ -93,15 +106,42 @@ function createRecentRooms(deps){
     return rows;
   }
 
-  /** @param {string} code @param {string} title */
-  function record(code, title){
+  function save(k, rows){ try{ storage.setItem(k, JSON.stringify(rows)); }catch(_){} }   // 저장소가 막혀도 입장은 그대로
+
+  /** @param {string} code @param {string} title @param {string|null} [key] 🔑 서버 열쇠 id(시크릿룸 · 기억해 줬을 때만) */
+  function record(code, title, key){
     const k = keyOf();
     if(!k) return;
-    const next = add(list(), code, title, now(), isRoomCode, isSecretCode);
-    try{ storage.setItem(k, JSON.stringify(next)); }catch(_){}   // 저장소가 막혀도 입장은 그대로
+    save(k, add(list(), code, title, now(), isRoomCode, isSecretCode, key));
   }
 
-  return { list, record };
+  /** 방에 들어왔다 — 바로 적고(순서는 들어간 차례), 시크릿룸이면 서버에 열쇠를 물어 그 줄에 붙인다.
+   *  열쇠를 못 받으면 E-ROOM-14 · 줄은 key 없이 남는다(다음엔 코드를 묻는다 — 모르는 것을 🔑 로 그리지 않는다). */
+  async function recordJoined(code, title){
+    const k = keyOf();
+    if(!k) return;
+    const at = now();
+    save(k, add(list(), code, title, at, isRoomCode, isSecretCode));
+    if(!isRoomCode(code) || !isSecretCode(code)) return;
+    let key;
+    try{ key = await learnKey(code); }
+    catch(e){ notifyError('E-ROOM-14', e); return; }
+    if(!key || keyOf() !== k) return;   // 기억 안 해 줌 · 그새 계정이 바뀜
+    const row = add([], code, title, at, isRoomCode, isSecretCode)[0];
+    const rows = list();   // 그새 다른 입장이 그 줄을 밀어냈으면 맞는 줄이 없어 아무 줄에도 안 붙는다(시크릿룸 줄은 코드가 다 같아 제목 · 시각까지 본다)
+    save(k, rows.map((r) => (r.code === row.code && r.title === row.title && r.at === at) ? rowOf(r.code, r.title, r.at, key) : r));
+  }
+
+  /** 서버가 «지워짐» 이라 한 열쇠 — 그 줄은 남기고 key 만 버린다(다음엔 코드를 묻는다) */
+  function dropKey(key){
+    const k = keyOf();
+    if(!k || !key) return;
+    const rows = list();
+    if(!rows.some((r) => r.key === key)) return;
+    save(k, rows.map((r) => (r.key === key ? rowOf(r.code, r.title, r.at) : r)));
+  }
+
+  return { list, record, recordJoined, dropKey };
 }
 
 const api = Object.freeze({ MAX, KEY_PREFIX, SECRET_MASK, add, parse, agoText, createRecentRooms });

@@ -7,12 +7,12 @@
    ・3절: 스티커 — w · h 정수 · 가득 참 · 지움 · 순서 · 올리는 사이 지움 · 얼린 page()
    ・4절: 디자인 · 배경 — PUT design(프리셋 3칸) · 바깥 배경 · 초기화는 PATCH 의 테마 지우기
    ・5절: 409 · 실패 — 글 칸만 얹어 한 번 더(Q1 · rebased) · 두 번째 409 는 받은 값 + 알림 · 디자인 409 · 다시 받는 사이 끝난 올리기는 conflict(F2a) · 그냥 받는 사이면 받은 판 + 내 것(F2b) ·
-        다시 받기 실패 → 잠금 → «다시 시도»(F3) · 디자인 성공 뒤 PATCH 409 는 디자인을 다시 안 보냄 · 실패 + 새 고침 = 한 요청 · 없어진 스티커 고침은 건너뜀 · 실패 한 번 · 혼자 다시 안 보냄 · flush
+        다시 받기 실패 → 잠금 → «다시 시도»(F3) · 디자인 성공 뒤 PATCH 409 는 디자인을 다시 안 보냄 · 실패 + 새 고침 = 한 요청 · 없어진 스티커 고침은 건너뜀 · 실패 한 번 · 혼자 다시 안 보냄 · flush · API 복귀에 한 번(또 실패면 번호 없이 남김)
            서버가 거절한 값(4xx)은 버림(다음 고침이 같이 거절되지 않게) · 디자인 거절이어도 같은 묶음 PATCH 는 감 · 배경 색 ↔ 디자인 바깥 배경 · 초기화 ↔ 디자인은 나중 것이 이김
    ・6절: 올리기 — 실패면 예전 값(E-MH-24) · 같은 칸 busy
    ・7절: 구경 · 계정 — gen · 없는 사람 · 집 실패(E-MH-21) · reset(저장 · 다시 받기 · 올리기 · 받기 도중) 뒤 답 버림 · 줄 새로 · 주인 바뀜은 조용히
    (8절 배선 글자 찾기는 #1221 에서 걷었다, html 순서는 sim-firebase-left · smoke 가 본다)
-   ・9절: mutation test — rebased 안 달기 · mergeOps 가 rebased 안 잇기 · adoptSeq 검사 빼기 · 본문을 화면 값에서 만들기 · 실패한 batch 안 되돌리기 · 409 에서 글 외 칸 남기기 · gen 검사 빼기 · 한 줄 우회 · 거절된 값 되돌리기 · 배경 «나중 것이 이김» 두 곳
+   ・9절: mutation test — rebased 안 달기 · mergeOps 가 rebased 안 잇기 · adoptSeq 검사 빼기 · 본문을 화면 값에서 만들기 · 실패한 batch 안 되돌리기 · 409 에서 글 외 칸 남기기 · gen 검사 빼기 · 한 줄 우회 · 거절된 값 되돌리기 · 배경 «나중 것이 이김» 두 곳 · API 복귀 보내기 빼기 · 복귀 때 번호 다시 띄우기
    [실행] 러너 스테이징(평면)에서. */
 'use strict';
 const fs = require('fs');
@@ -34,6 +34,9 @@ const stk = (img, o) => Object.assign({ img: 'https://s/' + img + '.png', x: 1, 
 
 function mk(srv0, opt){
   const log = [], waits = [];
+  let recoverFns = [];   // 가짜 API 복귀 알림(shared/api-health.js onRecover) — recover() 가 부른다
+  const health = { onRecover: (fn) => { recoverFns.push(fn); return () => { recoverFns = recoverFns.filter((x) => x !== fn); }; } };
+  const recover = async () => { recoverFns.slice().forEach((fn) => fn()); await flush(); };
   const srv = Object.assign({ page: { avatar: null, bio: 'b', postTitle: 't', post: 'p', bgm: null, bg: null, stickers: {}, theme: null, themePresets: [null, null, null], themePresetCur: 0 },
     pageVersion: 5, desktop: { bg: null, hideFolders: false, folderPos: {} }, desktopVersion: 2, auto: true }, srv0 || {});
   const answer = (fn) => new Promise((res, rej) => {
@@ -68,10 +71,10 @@ function mk(srv0, opt){
     for(const k of Object.keys(f)){ if(k === 'clearTheme') srv.page.theme = null; else srv.page[k] = k === 'stickers' ? f[k] : f[k]; }
     return ++srv.pageVersion;
   };
-  const st = loadMod(S.ST).createMyHomeStore({ api, lib, errs: loadMod(S.AE), apiErrors: { notify: (e) => log.push('common ' + (e && e.code)) },
+  const st = loadMod(S.ST).createMyHomeStore({ health, api, lib, errs: loadMod(S.AE), apiErrors: { notify: (e) => log.push('common ' + (e && e.code)) },
     notifyError: (c) => log.push('error ' + c), toast: (m) => log.push('toast ' + m), previewOn: () => !!(opt && opt.preview), rules: loadMod(S.RU) });
   const release = async (n) => { for(let i = 0; i < (n || 1); i++){ const go = waits.shift(); if(go) go(); await flush(); } };
-  return { st, log, srv, release, waits };
+  return { st, log, srv, release, waits, recover };
 }
 const count = (log, re) => log.filter((l) => re.test(l)).length;
 const tick = flush;
@@ -310,6 +313,23 @@ async function judge(withBreak){
     const h = await ready(mk({ designErr: apiErr(400, 'MYHOME_INVALID_THEME') }));
     await h.st.setDesign({ theme: { a: 'x' }, presets: [null, null, null], presetCur: 0 });
     chk(h.log.includes('error E-MH-23'), '디자인 거절 = E-MH-23');
+  }
+  {
+    /* API 복귀(0.14.7) — 못 보낸 고침을 한 번 보낸다. 또 실패하면 고침은 남고 번호는 다시 안 뜬다 · 혼자 되풀이하지 않는다 */
+    const e = await ready(mk({ patchErr: apiErr(503, 'X') }));
+    await e.st.setField('bio', 'r1');
+    const n = count(e.log, /^PATCH/);
+    await e.recover();
+    chk(count(e.log, /^PATCH/) === n + 1 && count(e.log, /^error E-MH-22$/) === 1 && e.st.page().bio === 'r1', 'API 복귀 → 못 보낸 고침 한 번 · 또 실패면 번호 다시 안 띄움 · 화면 그대로');
+    await flush(); await flush();
+    chk(count(e.log, /^PATCH/) === n + 1, '  또 실패한 뒤 혼자 다시 보내지 않음');
+    e.srv.patchErr = null; await e.recover();
+    chk(count(e.log, /^PATCH/) === n + 2 && e.srv.sent[e.srv.sent.length - 1].bio === 'r1', '  다음 복귀에 보냄(성공)');
+    await e.recover();
+    chk(count(e.log, /^PATCH/) === n + 2, '  보낼 게 없으면 복귀에도 요청 0');
+    const idle = mk();
+    await idle.recover();
+    chk(!idle.log.some((l) => /^PATCH|^GET/.test(l)), '  받기 전(idle)이면 복귀에도 요청 0');
   }
   {
     const e = await ready(mk({ patchErr: apiErr(503, 'X') }));
@@ -691,6 +711,8 @@ async function judge(withBreak){
     ['프리셋 409 를 그냥 실패로', (s) => s.replace('if(failOf(e).kind === KIND.CONFLICT){', 'if(false){')],
     ['스티커 w · h 를 정수로 안 만들면', (s) => s.replace('s.w = Math.max(1, Math.min(400, Math.round(Number(s.w) || 1)));', 's.w = Number(s.w);')],
   ];
+  breaks.push(['API 복귀에 못 보낸 고침을 안 보내면', (s) => s.replace('  health.onRecover(() => { if(load === LOAD.READY && hasWork(pending)) kick(); });', '')]);
+  breaks.push(['API 복귀 보내기가 번호를 다시 띄우면(failing 풀기)', (s) => s.replace('if(load === LOAD.READY && hasWork(pending)) kick();', 'if(load === LOAD.READY && hasWork(pending)){ failing = false; kick(); }')]);
   const origLoad = S.ST;
   for(const [name, ...fns] of breaks){
     let src = origLoad;

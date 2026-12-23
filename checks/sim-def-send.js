@@ -59,7 +59,7 @@ let sent = null;
 function mkHub(){
   const fns = {};
   const h = { onMessage(t, fn){ (fns[t] = fns[t] || []).push(fn); }, onState(){}, request: async () => null,
-    state: () => 'ready', isReady: () => true, userCode: () => 'u_test',
+    state: () => 'ready', isReady: () => true, waitingOnApi: () => false, userCode: () => 'u_test',
     send(m){
       if(m.t === 'join'){ sent = { how: 'join', payload: m.me }; realST(() => h.emit({ t: 'welcome', rid: m.rid, room: m.room, memberId: 'm_test', resume: 'R', resumed: false, members: {}, meta: null, music: null, musicSeq: -1, now: Date.now() }), 0); }
       else if(m.t === 'def'){ sent = { how: 'update', payload: { def: m.def } }; }

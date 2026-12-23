@@ -784,6 +784,7 @@ function createChalStore(deps){
     if(!quitBound){
       quitBound = true;
       addQuitListener(() => { if(!started) return; if(dirty) saveRec(); sendSoon(); });   // 기다리지 않는다 — 못 보낸 몫은 계정 칸에 남아 다음 켤 때 보낸다
+      health.onRecover(() => { if(started && load === 'ready') sendSoon(); });   // API 복귀(0~10초 흩은 뒤) — 못 올린 🎯집중 초가 있으면 한 번. 또 실패하면 초는 그대로 · 다음 올리는 때를 기다린다
     }
     if(premiumOn()) loadNow(false);
   }

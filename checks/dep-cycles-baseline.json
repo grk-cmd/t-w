@@ -307,7 +307,6 @@
   "launcher/app-mode.js > creator/creator-open.js",
   "launcher/app-mode.js > launcher/settings-panel.js",
   "launcher/app-mode.js > launcher/window-mode.js",
-  "launcher/app-mode.js > myhome/guestbook.js",
   "launcher/app-mode.js > room/overhead.js",
   "launcher/app-mode.js > room/presence.js",
   "launcher/app-mode.js > room/ride-bench.js",

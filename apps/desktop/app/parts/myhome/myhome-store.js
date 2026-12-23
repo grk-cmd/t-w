@@ -9,7 +9,7 @@
    바탕화면(D2-3): 페이지와 판이 따로다(desktopVersion) — pending.desktop 에 바꾼 칸만 모았다가 디자인 PUT 다음 · 페이지 PATCH 앞에서 PUT desktop 통째 한 번. 409 · 실패 · 거절은 디자인과 같은 규칙(409 는 받은 값 + 알림 · 거절은 버리고 같은 묶음 PATCH 는 감).
    저장: pending 을 batch 로 옮기고(pending 은 비운다) server 에 batch 를 얹은 값에서 요청 본문을 만든다 — server 와 같은 칸은 싣지 않고 바뀐 게 없으면 요청 0. 디자인(PUT design) 먼저 · 그다음 페이지 PATCH 한 번. 성공하면 server 가 그 값이 된다(서버가 글을 씻어도 다시 보내지 않는다).
      서버가 거절한 값(api-client 가 «그 밖의 4xx» 로 가른 것과 403 — 408 · 429 · 409 · 길 없음 404 제외)은 되돌리지 않는다 — 다시 보내도 같은 답이라 다음 고침까지 막기 때문. 거절 code 가 가리키는 칸만 버리고(INVALID_BGM → BGM · TEXT_TOO_LONG → 글 칸 · 그림 주소 · 링크 → 그림 · 스티커) 같은 묶음의 나머지는 한 번 더 보낸다(모르는 code 면 묶음 통째). 디자인 PUT 이 거절돼도 같은 묶음의 PATCH 는 따로 보내고 결과는 'failed'. 그 자리 번호(또는 안내)를 알린다.
-     그 밖의 실패(망 · 5xx · 로그인): batch 를 pending 에 되돌려 합치고 그 자리 번호를 한 번(이어지는 실패는 한 번 · 성공하면 풂). 혼자 다시 보내지 않는다 — 다음 고침 · save() · 창 닫기 올리기(flush) · 앱 끄기가 한 번.
+     그 밖의 실패(망 · 5xx · 로그인): batch 를 pending 에 되돌려 합치고 그 자리 번호를 한 번(이어지는 실패는 한 번 · 성공하면 풂). 혼자 다시 보내지 않는다 — 다음 고침 · save() · 창 닫기 올리기(flush) · 앱 끄기 · API 복귀(health.onRecover)가 한 번.
    409 CONCURRENT_UPDATE(디자인 PUT 이든 페이지 PATCH 든): 고치기를 잠그고 다시 받는다. 내 고침 가운데 글 칸(소개 · 게시글 · 제목)만 새 판에 얹어 한 번 더 보낸다(Q1) — 스티커 · 사진 · 배경 · BGM · 디자인은 받은 값(P6) + «다른 기기에서 바꾼 내용을 받아왔어요».
      그 «한 번» 은 pending 의 rebased 표시로 센다 — 얹은 글이 저장되거나 버려지면 표시도 같이 사라진다. 그 저장이 또 409 면 글도 버린다(받은 값 + 알림).
      다시 받는 사이(adoptSeq 가 오른 사이) 끝난 올리기는 그림을 쓰지 않고 'conflict' 로 돌려준다 — 받은 스티커 · 사진을 밀지 않게. 다시 받기가 실패하면 고치기는 잠긴 채 글 칸은 남고, [다시 시도] 받기가 풀고 남은 글을 한 번 보낸다.
@@ -18,7 +18,7 @@
    계정을 놓으면(reset) gen 이 올라 늦게 온 답은 모두 버린다 — 줄의 모든 일이 await 뒤마다 gen 을 다시 보고 'stale' 로 끝난다.
    deps: api — createMyHomeApi 가 돌려준 것(myhome-api.js — fetchMine · fetchOf · patchPage · putDesign · putPreset · applyPreset · uploadImage · reset)
          lib — TwMyHomeApi(failOf · KIND · LIMITS) · errs — TwApiErrors · apiErrors — TwApiErrors.store(공통 code 번호 알림)
-         notifyError — TwErrorCodes.notify · toast(msg) · previewOn() — 👁 방문자 시점 미리보기 중인가 · rules — TwMyHomeStickerRules(순서 규칙)
+         notifyError — TwErrorCodes.notify · toast(msg) · previewOn() — 👁 방문자 시점 미리보기 중인가 · rules — TwMyHomeStickerRules(순서 규칙) · health — TwApi.health(API 복귀 알림)
    내보냄: createMyHomeStore(deps) → {
      mine() → { load, page, pageVersion, desktop, desktopVersion, saving, uploading } · page() — 지금 화면에 그릴 페이지(구경 중이면 그 집 것) · canEdit() — 고칠 수 있는가 · avatar() — 내 사진
      view() → { owner, load, page, desktop, name } · viewing() — 구경 중인 코드(없으면 null) · viewName() · setViewName(n) · onChange(fn) → 해제 함수
@@ -107,6 +107,8 @@ function createMyHomeStore(deps){
   const toast = deps.toast;
   const previewOn = deps.previewOn;
   const rules = deps.rules;
+  const health = deps.health;   // API 복귀 알림(shared/api-health.js · TwApi.health) — 못 보낸 고침을 한 번 보낸다
+  if(!health) throw new Error('[마이홈] health 가 필요해요');   // 없으면 복귀 때 보내기가 소리 없이 빠진다
   const KIND = lib.KIND;
   const STICKER_MAX = lib.LIMITS.STICKERS;
 
@@ -754,6 +756,9 @@ function createMyHomeStore(deps){
     try{ api.reset(); }catch(_){}
     emit();
   }
+
+  /* API 복귀(0~10초 흩은 뒤) — 받은 채 못 보낸 고침이 있으면 줄에 서서 한 번 보낸다. 또 실패하면 고침은 pending 에 남고 번호는 다시 안 띄운다(failing) — 다음 고침 · 창 닫기 · 끄기를 기다린다 */
+  health.onRecover(() => { if(load === LOAD.READY && hasWork(pending)) kick(); });
 
   render();
   return {
