@@ -183,6 +183,7 @@ const crStampMod = TwCrStamp.createCrStamp({
   crState: crState,                // 값 — stampMode · stampImg · stampPlace · stampDirty · cBase · cCam · symmetry · crStep
   paintStrokeMod: paintStrokeMod,  // 값 — 같은 광선(_pray · _pndc)
   partPaintMod: partPaintMod,      // 값 — 리깅 맞히기 · 감아 칠하기(_stampWrapFill) · UV 배율
+  diagNote: …,                     // 진단 기록 한 줄(찍은 결과) — 브라우저 미리보기 · 검사엔 companion 이 없다
   // … _crDropEraser · actC · blit · isDrawStep · pushHistory · toast
 });
 ```
@@ -195,7 +196,8 @@ const crStampMod = TwCrStamp.createCrStamp({
 | `clearStampState()` | 생성기를 닫을 때 — 화면만 닫고 그림 · 배치는 남긴다(다음 캐릭터에서 바로 다시 쓰게) |
 | `loadStampFromFile(file)` | 그림 불러오기 — 처음이면 짧은 변 × 0.4 · 가운데, 크기 · 회전을 만진 뒤(dirty)면 배치 그대로 |
 | `resetStampPlacement(alsoPos)` | 크기 · 회전 처음대로(`true` 면 위치도 가운데로) |
-| `commitStamp()` | 찍기 — 90% 넘게 얼굴 밖이면 안 찍고 알림 · 20% 넘게 밖이면 «n%만 찍힘» |
+| `commitStamp()` | 찍기 — **보이는 그림** 의 90% 넘게 얼굴 밖이면 안 찍고 알림 · 20% 넘게 밖이면 «n%만 찍힘». 찍든 안 찍든 진단 기록 한 줄(`[도장] 보이는 점 · 얼굴 밖(뒷면 포함) · 감아 칠함 · 이음새로 버린 삼각형`) |
+| `TwCrStamp.stampCoverage(hits, N, src, imgW, imgH)` | 순수 — 그림이 보이는 격자점(점마다 둘레 반 칸 · 알파 `STAMP_ALPHA_MIN` 이상) 가운데 얼굴에 못 닿은 비율. 보이는 점이 없으면 0 |
 | `bindStampOverlay()` | 띄운 그림의 손잡이(이동 · Shift 가운데 맞춤 · 회전 Shift 15° · 모서리 최소 20 · Shift 비율 유지) — 부팅 때 한 번 |
 
 **확장할 때 고칠 자리** — 파일 위 상수: 격자 `STAMP_GRID`(28) · 처음 너비 `STAMP_FIRST_W` · 안내 비율 `STAMP_SKIP_RATIO` · `STAMP_WARN_RATIO` · 이음새 허용 `STAMP_SEAM_*`(외삽한 점은 `UV_EDGE_MAX`) · 회전 단위 `STAMP_ROT_SNAP_DEG` · 최소 크기 `STAMP_MIN_PX`. 외삽 칸은 `EXTRA_MAX`.
@@ -203,9 +205,11 @@ const crStampMod = TwCrStamp.createCrStamp({
 **함정**
 - 입구 전제 — 미리보기 캔버스(`#creatorPreview`) · 띄운 그림(`#stampOverlay` · `#stampOverlayImg`) · 찍기/취소 버튼이 없으면 아무것도 안 한다.
 - 삼각형을 clip + drawImage 로 그리지 말 것 — 겹친 띠에서 알파가 두 번 쌓이거나(진한 빗금) 이웃 픽셀을 지운다(밝은 빗금).
+- 찍힘 비율을 상자 전체 격자점으로 세지 말 것 — 투명한 둘레가 얼굴 밖에 걸친 만큼 «n%만 찍힘» 이 떠서, 보이는 그림이 다 찍혀도 덜 찍힌 것처럼 보인다.
+- 얼굴 안에서 빠지는 곳은 비율에 안 든다 — 이음새로 버린 삼각형(`_uvFar`)과 뒷면 판정(`_picIntersect` 는 앞면만)이다. 앞의 것은 진단 기록에 수로 남고, 뒷면은 «얼굴 밖» 수에 섞인다.
 - `character/animal.js` 의 `aCommitStamp` 에 찍기 코드가 한 벌 더 있다 — 한쪽을 고치면 다른 쪽도(묶기는 IMPROVEMENT_BACKLOG).
 
-검사: `checks/sim-cr-stamp.js` (모드 · 불러오기 · 초기화 · 찍기 진짜 래스터 · 90% / 20% · 대칭 · 손잡이 · 입구 전제 · 연결 · mutation test 14).
+검사: `checks/sim-cr-stamp.js` (모드 · 불러오기 · 초기화 · 찍기 진짜 래스터 · 90% / 20% · 투명한 둘레 · 진단 기록 · 대칭 · 손잡이 · 입구 전제 · stampCoverage · mutation test 20).
 
 ## `asset-import.js` — 📥 코드로 추가하기(책상 · 아이템 · 파츠)
 

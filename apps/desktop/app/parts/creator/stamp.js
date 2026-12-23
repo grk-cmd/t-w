@@ -2,21 +2,46 @@
    app.js «이미지 도장» 조각을 그대로 옮긴 모듈이다(C 구역 떼기 w4). 동작은 옮기기 전과 같다(바뀐 줄은 입구 가드 넷 · 옛 이야기형 주석 줄이기).
    ・책임: 도장 모드 켜기 · 끄기(setStampMode · clearStampState · cancelStamp) · 그림 불러오기(loadStampFromFile) · 배치 초기화(resetStampPlacement) ·
      찍기(commitStamp — 화면 격자 N×N 을 얼굴에 쏘아 UV 를 얻고 삼각형마다 픽셀로 래스터 · 대칭이면 거울 자리도) · 띄운 그림 손잡이(bindStampOverlay).
-   ・받는 deps 10 — 값 CANVAS_SZ · crState(stampMode · stampImg · stampPlace · stampDirty · cBase · cCam · symmetry · crStep …) ·
+   ・받는 deps 11 — 값 CANVAS_SZ · crState(stampMode · stampImg · stampPlace · stampDirty · cBase · cCam · symmetry · crStep …) ·
      paintStrokeMod(같은 광선 _pray · _pndc) · partPaintMod(리깅 맞히기 _picIntersect · 감아 칠하기 _stampWrapFill · UV 배율) ·
-     함수 6(_crDropEraser · actC · blit · isDrawStep · pushHistory · toast).
+     함수 7(_crDropEraser · actC · blit · diagNote · isDrawStep · pushHistory · toast).
    ・내놓는 것: setStampMode · clearStampState · cancelStamp · loadStampFromFile · resetStampPlacement · commitStamp · bindStampOverlay — app.js 는 crStampMod.이름.
+     순수 함수 stampCoverage(TwCrStamp.stampCoverage — 찍힘 비율 계산)는 만들기 전에도 쓸 수 있다(검사가 직접 부른다).
    ・입구 전제: 미리보기 캔버스(#creatorPreview)와 도장 요소(#stampOverlay · #stampOverlayImg · 버튼)가 화면에 있어야 한다 — 없으면 아무것도 안 한다.
    ⚠️ character/animal.js aCommitStamp 에 찍기 코드가 한 벌 더 있다 — 한쪽을 고치면 다른 쪽도(묶기는 IMPROVEMENT_BACKLOG).
    ⚠️ document · FileReader · Image · addEventListener 는 전역 이름 그대로. 전역 이름은 TwCrStamp(Tw 접두사 #103).
    검사: checks/sim-cr-stamp.js */
 (function(){
 
+/* 찍힘 비율 — 그림이 보이는 격자점 가운데 얼굴에 못 닿은 점의 비율.
+   [왜] 상자 전체로 세면 투명한 둘레가 얼굴 밖에 걸친 만큼 «n%만 찍힘» 이 떠서, 보이는 그림은 다 찍혀도 덜 찍힌 것처럼 보였다.
+   격자점 (i,j) 는 그림에서 둘레 반 칸 사각형을 맡고, 그 안에 알파 STAMP_ALPHA_MIN 이상인 픽셀이 하나라도 있으면 «보이는 점».
+   hits: (N+1)² 칸 · 맞으면 값 · 못 맞으면 null. src: RGBA 바이트(imgW×imgH). 보이는 점이 없으면 ratio 0(찍어도 남는 게 없다). */
+const STAMP_ALPHA_MIN = 8;   // 이 알파 밑은 «안 보임»(PNG 둘레의 거의 투명한 번짐)
+function stampCoverage(hits, N, src, imgW, imgH){
+  let visible = 0, missed = 0;
+  for(let j = 0; j <= N; j++){
+    const y0 = Math.max(0, Math.floor((j - 0.5) / N * imgH)), y1 = Math.min(imgH, Math.ceil((j + 0.5) / N * imgH));
+    for(let i = 0; i <= N; i++){
+      const x0 = Math.max(0, Math.floor((i - 0.5) / N * imgW)), x1 = Math.min(imgW, Math.ceil((i + 0.5) / N * imgW));
+      let seen = false;
+      for(let y = y0; y < y1 && !seen; y++){
+        for(let x = x0; x < x1; x++){ if(src[(y * imgW + x) * 4 + 3] >= STAMP_ALPHA_MIN){ seen = true; break; } }
+      }
+      if(!seen) continue;
+      visible++;
+      if(!hits[j * (N + 1) + i]) missed++;
+    }
+  }
+  return { visible, missed, ratio: visible ? missed / visible : 0 };
+}
+
 function createCrStamp(deps){
 const CANVAS_SZ = deps.CANVAS_SZ;
 const _crDropEraser = deps._crDropEraser;
 const actC = deps.actC;
 const blit = deps.blit;
+const diagNote = deps.diagNote;   // 진단 기록 한 줄 — 설치본은 콘솔을 못 봐서 찍은 결과를 제보 기록으로 가른다
 const crState = deps.crState;
 const isDrawStep = deps.isDrawStep;
 const paintStrokeMod = deps.paintStrokeMod;
@@ -162,7 +187,6 @@ function commitStamp(){
   // 감아 칠하기 — 턱 밑처럼 정면에서 못 맞힌 칸을 이웃에서부터 이어 채운다(part-paint _stampWrapFill)
   const _wrapCtr=partPaintMod._stampWrapCenter(crState.cBase.face);
   const _wrapN=partPaintMod._stampWrapFill(uvs, N, _wrapRays, [crState.cBase.face], _wrapCtr);
-  if(_wrapN) console.log('[도장] 감아 칠한 격자점', _wrapN);
   pushHistory();
   // 가장자리 폐기 셀의 UV를 인접 유효 셀에서 *바깥으로 외삽*해서 채움 — 도장이 얼굴을 더 꽉 채우게
   // 외삽한 UV가 0..1 약간 벗어나는 범위(-0.05..1.05)까지는 클램프해서 살리고, 그 밖은 폐기.
@@ -207,17 +231,19 @@ function commitStamp(){
     }
   }
   extrapolateUVs(uvs, N);
-  /* 얼굴 밖 격자점 비율 — 거의 다(90%) 놓쳤으면 찍지 않고, 20% 넘게 놓쳤으면 잘렸다고 알린다(화면에선 잘 올린 것처럼 보여 원인을 모른다). */
-  {
-    let miss=0; for(let k=0;k<uvs.length;k++) if(!uvs[k]) miss++;
-    const ratio = miss / Math.max(1, uvs.length);
-    if(ratio > 0.02) console.log('[도장] 얼굴 밖 격자점', miss, '/', uvs.length, '(', Math.round(ratio*100), '% )');
-    if(ratio >= STAMP_SKIP_RATIO){
-      toast('도장이 캐릭터 밖에 있어요. 얼굴 위로 옮겨주세요');
-      return;   // 거의 다 놓쳤으면 찍지 않는다(엉뚱한 자국만 남는 걸 방지)
-    }
-    if(ratio > STAMP_WARN_RATIO) toast('도장 일부가 얼굴을 벗어나 잘렸어요 ('+Math.round((1-ratio)*100)+'%만 찍힘)');
+  const imgW=crState.stampImg.naturalWidth, imgH=crState.stampImg.naturalHeight;
+  const _sc=document.createElement('canvas'); _sc.width=imgW; _sc.height=imgH;
+  _sc.getContext('2d').drawImage(crState.stampImg,0,0);
+  const srcD=_sc.getContext('2d').getImageData(0,0,imgW,imgH).data;
+  /* 보이는 그림의 얼굴 밖 비율 — 거의 다(90%) 놓쳤으면 찍지 않고, 20% 넘게 놓쳤으면 잘렸다고 알린다(화면에선 잘 올린 것처럼 보여 원인을 모른다). */
+  const cov = stampCoverage(uvs, N, srcD, imgW, imgH);
+  const _note = (tail) => diagNote('[도장] 보이는 점 ' + cov.visible + ' · 얼굴 밖(뒷면 포함) ' + cov.missed + ' (' + Math.round(cov.ratio*100) + '%) · 감아 칠함 ' + _wrapN + ' · ' + tail);
+  if(cov.ratio >= STAMP_SKIP_RATIO){
+    _note('안 찍음');
+    toast('도장이 캐릭터 밖에 있어요. 얼굴 위로 옮겨주세요');
+    return;   // 거의 다 놓쳤으면 찍지 않는다(엉뚱한 자국만 남는 걸 방지)
   }
+  if(cov.ratio > STAMP_WARN_RATIO) toast('도장 일부가 얼굴을 벗어나 잘렸어요 ('+Math.round((1-cov.ratio)*100)+'%만 찍힘)');
   const dstCtx=actC().getContext('2d');
   /* 도장은 오프스크린에 다 조립한 뒤 얼굴 캔버스에 source-over 로 딱 한 번 얹는다 — 삼각형마다 바로 그리면 겹친 띠에서 알파가 두 번 쌓여
      격자 · 빗금 자국이 생긴다. 거울(대칭) 도장도 같은 오프스크린에. */
@@ -225,7 +251,6 @@ function commitStamp(){
   stampOff.width=CANVAS_SZ; stampOff.height=CANVAS_SZ;
   const ctx=stampOff.getContext('2d');
   ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality='high';   // 부드러운 보간으로 셀 경계 시인성 ↓
-  const imgW=crState.stampImg.naturalWidth, imgH=crState.stampImg.naturalHeight;
   // 셀별로 삼각형 2개씩 그려서 매핑. 누락 셀은 폐기. 클립 영역을 셀 중심에서 외측으로 살짝 부풀려 인접 셀과 겹치게 → 흰선 제거.
   /* 실루엣 가장자리를 스치는 광선은 옆면 · 이음새에 맞아 UV 가 텍스처 반대편으로 벌어질 수 있다 — 그런 삼각형은 버린다(늘어난 그림이 엉뚱한 부위에 겹쳐 찍힘). */
   const UV_EDGE_MAX = 0.15;
@@ -238,9 +263,6 @@ function commitStamp(){
   }
   /* 삼각형을 픽셀 단위로 직접 래스터화한다 — clip 경계의 안티앨리어싱이 이음매(진한 · 밝은 빗금)를 만들어 합성 모드로는 못 고친다.
      목적지 픽셀마다 무게중심 좌표로 원본을 이중선형 샘플링해 «덮어쓴다». 경계는 EPS(0.5px)만큼 넓혀 이웃 삼각형이 같은 픽셀을 덮는다. */
-  const _sc=document.createElement('canvas'); _sc.width=imgW; _sc.height=imgH;
-  _sc.getContext('2d').drawImage(crState.stampImg,0,0);
-  const srcD=_sc.getContext('2d').getImageData(0,0,imgW,imgH).data;
   const dstImg=ctx.createImageData(CANVAS_SZ,CANVAS_SZ), dstD=dstImg.data;
   function sampleSrc(u,v,o){
     let x=Math.min(imgW-1,Math.max(0,u-0.5)), y=Math.min(imgH-1,Math.max(0,v-0.5));
@@ -253,8 +275,9 @@ function commitStamp(){
       dstD[o+k] = (p00*(1-fx)+p10*fx)*(1-fy) + (p01*(1-fx)+p11*fx)*fy;
     }
   }
+  let _seamDrop=0;   // 이음새로 버린 삼각형 — 얼굴 안에서 빠지는 곳은 여기에 센다(진단 기록)
   function drawTri(s0,s1,s2,d0,d1,d2){
-    if(_uvFar(d0,d1)||_uvFar(d1,d2)||_uvFar(d0,d2)) return;   // UV 점프 셀(이음새/옆면 랩) = 안 찍음
+    if(_uvFar(d0,d1)||_uvFar(d1,d2)||_uvFar(d0,d2)){ _seamDrop++; return; }   // UV 점프 셀(이음새/옆면 랩) = 안 찍음
     const ax=d0.x*CANVAS_SZ, ay=d0.y*CANVAS_SZ, bx=d1.x*CANVAS_SZ, by=d1.y*CANVAS_SZ;
     const cx2=d2.x*CANVAS_SZ, cy2=d2.y*CANVAS_SZ;
     const area=(bx-ax)*(cy2-ay)-(cx2-ax)*(by-ay);
@@ -331,6 +354,7 @@ function commitStamp(){
   dstCtx.restore();
   if(crState.crStep===3)crState.blinkEdited=true;
   blit();
+  _note('이음새로 버린 삼각형 ' + _seamDrop + '(대칭 포함) · 찍음');
   // 모드·이미지·위치 모두 유지 → 같은 이미지로 다른 위치에 연속 찍기 가능. 종료는 ESC/✕/다른 도구 선택/단계 이동으로.
 }
 function cancelStamp(){ setStampMode(false); }
@@ -429,7 +453,7 @@ return {
 };
 }
 
-const api = { createCrStamp };
+const api = { createCrStamp, stampCoverage };
 if(typeof window !== 'undefined') window.TwCrStamp = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
