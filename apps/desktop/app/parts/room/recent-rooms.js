@@ -1,5 +1,5 @@
 /* recent-rooms.js — 🕘 최근에 들어간 방(최대 3개) — 규칙 · 이 PC 저장.
-   app.js 가 room-entry 의 «방에 연결됨» 알림(onRoomJoined)에 record(코드, 제목) 를 걸고, 로비 코드 칸(recent-rooms-ui.js)이 list() 로 그린다.
+   app.js 가 room-entry 의 «방에 연결됨» 알림(onRoomJoined)에 recordJoined(코드, 제목) 를 걸고, 로비 코드 칸(recent-rooms-ui.js)이 list() 로 그린다.
    방 코드 모양 · 시크릿룸 코드인가는 여기서 다시 쓰지 않는다 — room-entry 의 isRoomCode · room-state 의 isSecretCode 를 deps 로 받는다(규칙 한 곳).
    ⚠️ 계정마다 따로 저장한다(tw.recentRooms.<내 id>) — 한 PC 를 둘이 쓸 때 앞 사람의 방 코드(시크릿룸 포함)가 보이지 않게.
      내 id 가 없으면(로그인 전) 기록도 목록도 없다.

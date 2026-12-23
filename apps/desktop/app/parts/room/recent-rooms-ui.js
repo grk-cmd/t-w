@@ -17,7 +17,7 @@
  *   agoText: (ms: number) => string,
  *   now: () => number,
  *   joinRoom: (code: string) => void,
- *   joinRoomWith: (getCode: () => Promise<string|null>) => Promise<void>,   // 코드를 받는 동안도 «입장 중»(room-entry.js) — 이미 입장 중이면 getCode 를 부르지 않는다
+ *   joinRoomWith: (getCode: () => Promise<string|null>) => Promise<boolean>,   // 코드를 받는 동안도 «입장 중»(room-entry.js) — 이미 입장 중이면 getCode 를 부르지 않는다 · 막혔거나 다른 입장에 밀리면 거짓
  *   secretMask: string,
  *   secretCodeFrom: (typed: unknown) => string|null,
  *   askCode: (o: { title: string, message: string, placeholder: string, maxLength: number, validate: (v: string) => string|null }) => Promise<string|null>,
@@ -48,13 +48,13 @@ function createRecentRoomsUi(deps){
   /* 🔑 줄 — 서버에서 코드를 받아 들어간다 · 지워졌으면 key 를 버리고 코드를 묻는다(묻는 창은 «입장 중» 이 풀린 뒤에 — 넣은 코드의 입장이 막히지 않게) */
   async function joinKey(key){
     let gone = false;
-    await joinRoomWith(async () => {
+    const current = await joinRoomWith(async () => {
       try{ const code = await openKey(key); gone = !code; return code; }
       catch(e){ notifyError('E-ROOM-15', e); return null; }
     });
     if(!gone) return;
     recent.dropKey(key);
-    await joinSecret(ASK.gone);
+    if(current) await joinSecret(ASK.gone);   // 그 사이 다른 방에 들어갔으면 묻지 않는다
   }
 
   const input = doc.getElementById('inviteCode');

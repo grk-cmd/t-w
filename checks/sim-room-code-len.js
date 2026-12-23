@@ -39,7 +39,7 @@ const grabLine = (src, head) => { const i = src.indexOf(head); return i < 0 ? nu
 /* 입장 함수들을 진짜 글로 싣는다 — startRoom · 랜덤 참여는 가짜(기다리게 할 수 있음) */
 function loadJoin(src, startRoom, o){
   o = o || {};
-  const parts = [grabLine(src, 'const ROOM_CODE_BODY_RE ='), grabLine(src, 'let _joiningRoom = false;'), grabLine(src, 'const JOINING_MSG ='), grabFn(src, 'function _joinBusy(){'), grabFn(src, 'async function _whileJoining(fn){'), grabLine(src, 'function joinRoom(code){'), grabLine(src, 'function joinRoomWith(getCode){'),
+  const parts = [grabLine(src, 'const ROOM_CODE_BODY_RE ='), grabLine(src, 'let _joiningRoom = false;'), grabLine(src, 'const JOINING_MSG ='), grabFn(src, 'function _joinBusy(){'), grabFn(src, 'async function _whileJoining(fn){'), grabLine(src, 'function joinRoom(code){'), grabLine(src, 'let _joinSeq = 0;'), grabFn(src, 'async function joinRoomWith(getCode){'),
     grabFn(src, 'async function doJoinRandomRoom(){'),
     grabFn(src, 'async function doJoinRoom(codeInputEl, opts){'), grabFn(src, 'function _secretBodyOf(typed){'), grabFn(src, 'function secretCodeFrom(typed){'), grabFn(src, 'async function doJoinSecretRoom(codeInputEl){')];
   if(parts.some(p => !p)) throw new Error('room-entry.js 에서 ROOM_CODE_BODY_RE · _joiningRoom · JOINING_MSG · _joinBusy · _whileJoining · joinRoom · joinRoomWith · doJoinRandomRoom · doJoinRoom · _secretBodyOf · secretCodeFrom · doJoinSecretRoom 을 못 찾음');
@@ -204,8 +204,8 @@ async function judge(src){
     ['코드 칸이 막기 밖에서 startRoom', "await _whileJoining(() => startRoom(_resolveRoomCode(c, _explicit || _myRoomPrefix())));", "startRoom(_resolveRoomCode(c, _explicit || _myRoomPrefix()));"],
     ['막힌 누름에 안내가 없음', '  toast(JOINING_MSG);\n', ''],
     ['joinRoom 이 막기를 안 거침', 'function joinRoom(code){ return _whileJoining(() => startRoom(code)); }', 'function joinRoom(code){ return startRoom(code); }'],
-    ['코드를 막기 밖에서 받음', 'return _whileJoining(async () => { const code = await getCode(); if(code) await startRoom(code); });', 'return getCode().then((code) => (code ? joinRoom(code) : undefined));'],
-    ['코드가 null 이어도 들어감', 'if(code) await startRoom(code); }', 'await startRoom(code); }'],
+    ['코드를 막기 밖에서 받음', '  await _whileJoining(async () => {\n    const seq', '  await (async (fn) => fn())(async () => {\n    const seq'],
+    ['코드가 null 이어도 들어감', 'if(code && current) await', 'if(current) await'],
     ['랜덤 참여가 연결을 안 기다림', '  await startRoom(cands[0]);', '  startRoom(cands[0]);'],
   ]){
     const m2 = MOD.replace(a, b);

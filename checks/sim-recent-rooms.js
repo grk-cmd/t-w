@@ -183,12 +183,12 @@ async function judge(src){
 
     /* 3절 */
     const U = loadUi(src.ui);
-    const doc = mkDoc(), joined = []; let joining = false;   // joining: room-entry 의 «입장 중» 깃발(진짜 막기는 sim-room-code-len)
+    const doc = mkDoc(), joined = []; let joining = false, overtaken = false;   // overtaken: 받는 사이 다른 입장이 시작됨 · joining: room-entry 의 «입장 중» 깃발(진짜 막기는 sim-room-code-len)
     let list = [{ code: 'WORK-AB2C', title: '<b>조용</b>', at: 1000 - 2 * HOUR }, { code: M.SECRET_MASK, title: '비밀방', at: 1000 }];
     const asks = []; let answer = null;
     const dropped = [], uiErrs = [], opened = []; let openAns = null;
     U.createRecentRoomsUi({ document: doc, recent: { list: () => list, dropKey: (k) => dropped.push(k) }, agoText: M.agoText, now: () => 1000, joinRoom: (c) => { if (!joining) joined.push(c); },
-      joinRoomWith: async (get) => { if (joining) return; joining = true; try { const c = await get(); if (c) joined.push(c); } finally { joining = false; } },
+      joinRoomWith: async (get) => { if (joining) return false; joining = true; try { const c = await get(); if (overtaken) return false; if (c) joined.push(c); return true; } finally { joining = false; } },
       secretMask: M.SECRET_MASK, secretCodeFrom: loadSecretCode(src.entry), askCode: async (o) => { asks.push(o); return answer; },
       openKey: (k) => { opened.push(k); return openAns instanceof Error ? Promise.reject(openAns) : Promise.resolve(openAns); }, notifyError: (c) => uiErrs.push(c) });
     const inp = doc.els.inviteCode, box = doc.els.lobbyRecent;
@@ -233,6 +233,9 @@ async function judge(src){
     joined.length = 1; dropped.length = 1; asks.length = 1; opened.length = 2;
     joining = true; inp.fire('focus'); rows(box)[0].fire('click'); await tick(); joining = false;
     t(opened.length === 2 && dropped.length === 1 && asks.length === 1 && joined.length === 1, '★ 다른 방에 들어가는 중이면 🔑 를 눌러도 코드를 받지 · 버리지 · 묻지 않는다');
+    overtaken = true; inp.fire('focus'); openAns = null; rows(box)[0].fire('click'); await tick(); overtaken = false;
+    t(dropped.length === 2 && asks.length === 1, '  지워짐을 받는 사이 다른 방에 들어갔으면 — 열쇠만 버리고 코드를 묻지 않는다');
+    dropped.length = 1; opened.length = 2;
     inp.fire('focus'); openAns = new Error('down'); rows(box)[0].fire('click'); await tick();
     t(uiErrs.join() === 'E-ROOM-15' && asks.length === 1 && joined.length === 1 && dropped.length === 1, '★ 코드를 못 받음 — E-ROOM-15 · 묻지도 버리지도 않는다(다시 누르면 된다)');
     inp.fire('focus'); answer = null; rows(box)[1].fire('click'); await tick();
@@ -287,6 +290,7 @@ const BREAKS = [
   ['ui', "else if(r.key) joinKey(r.key);", "", '🔑 줄도 코드를 물음'],
   ['ui', "(r.key ? '🔑 ' : '') + r.code", "r.code", '🔑 를 안 그림'],
   ['ui', "recent.dropKey(key);\n", "", '지워진 열쇠를 안 버림'],
+  ['ui', "if(current) await joinSecret(ASK.gone);", "await joinSecret(ASK.gone);", '다른 방에 들어갔는데도 코드를 물음'],
   ['ui', "    if(!gone) return;\n", "", '막혔거나 못 받았는데도 열쇠를 버리고 물음'],
   ['ui', "await joinSecret(ASK.gone);", "await joinSecret();", '지워졌다는 말 없이 물음'],
   ['ui', "catch(e){ notifyError('E-ROOM-15', e); return null; }", "catch(e){ return null; }", '코드를 못 받아도 안 알림'],
