@@ -47,6 +47,7 @@ if(FIREBASE_ENV === 'dev') app.setPath('userData', path.join(app.getPath('appDat
 /* 🖥️ 호환 그리기 방식 — 그리기 방식은 GPU 프로세스가 뜨기 전에만 정할 수 있어 설정 파일을 loadSettings 보다 먼저 여기서 읽는다(gpu-compat.js).
    ⚠️ userData 를 정한 줄 뒤여야 한다 — dev 는 다른 폴더의 설정 파일을 읽는다. */
 const { createGpuCompat } = require('./gpu-compat');
+const { bgmUserAgent } = require('./bgm-user-agent');   // 🎵 유튜브 창이 알리는 브라우저 정보
 const gpuCompat = createGpuCompat({
   platform: process.platform, readFile: fs.readFileSync, file: path.join(app.getPath('userData'), 'tw-settings.json'),
   hasSwitch: (s) => app.commandLine.hasSwitch(s), switchValue: (s) => app.commandLine.getSwitchValue(s),
@@ -3531,9 +3532,6 @@ function _setupMainOnce() {
     bgmWin.loadURL(bgmChromeHtml(title));
     bgmView = new BrowserView({
       webPreferences: {
-        // ★ Electron 기본 User-Agent에는 "Electron/xx.x.x"가 포함돼 있어서 유튜브가 임베드를 거부(Error 153).
-        //   순수 Chrome UA로 위장해 정상 임베더로 인식되게 함.
-        // (버전 문자열은 Chromium 최신 안정판을 흉내내는 값 — 너무 낮으면 오히려 차단됨)
         /* ⏱️ [2026-09-12] 이 창은 **일부러 숨긴다** — 플레이리스트 패널 뒤로 밀거나 setOpacity(0) 로
            투명하게 만든다(bgmPositionBehindPlaylist). 그래서 Chromium 이 이 페이지를 «보이지 않는
            페이지»로 보고 타이머를 늦출 수 있다(백그라운드 스로틀링: 1회/초, 5분 넘게 숨어 있으면 1회/분).
@@ -3550,8 +3548,9 @@ function _setupMainOnce() {
         devTools: devtoolsGate.always,   // 보조 창은 관리자 예외 없이 설치본에서 막는다
       }
     });
-    const fakeUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-    bgmView.webContents.setUserAgent(fakeUA);
+    const bgmUa = bgmUserAgent(bgmView.webContents.getUserAgent());   // 엔진의 진짜 버전 · OS 그대로(bgm-user-agent.js)
+    bgmView.webContents.setUserAgent(bgmUa);
+    _diagLog('[BGM] 유튜브 창 브라우저 정보 — ' + bgmUa);
     // 🚫 유튜브 광고 차단 — ★보수적으로: 확실한 광고 전용 도메인/경로만 차단.
     //   (이전엔 'ad_type=' 'ad_break' 같은 넓은 문자열 패턴도 막았는데, 본 영상 스트림 URL(googlevideo.com)의
     //    쿼리 파라미터에 우연히 매칭돼서 영상 데이터 자체가 차단 → 광고 후 무음이 되는 버그가 있었음.
@@ -3577,7 +3576,7 @@ function _setupMainOnce() {
       if(/^https:\/\/(www\.)?youtube(-nocookie)?\.com/.test(details.url) || /googlevideo\.com/.test(details.url)){
         h['Referer'] = 'https://www.youtube.com/';
         h['Origin']  = 'https://www.youtube.com';
-        h['User-Agent'] = fakeUA;
+        h['User-Agent'] = bgmUa;
       }
       cb({ requestHeaders: h });
     });
