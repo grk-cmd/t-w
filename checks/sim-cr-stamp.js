@@ -6,7 +6,7 @@
    ・2절: 불러오기 · 초기화 — 그림 아님 무시 · 처음 배치(짧은 변 × 0.4 · 가운데 · 회전 0) · 만진 뒤(dirty)면 비율만 · (true) 는 위치까지
    ・3절: 찍기 — 얼굴 위 픽셀만 칠함 · 되돌리기 한 칸 · 감은눈 표시 · 90% 밖이면 안 찍음 · 20% 넘게 밖이면 알림 · 대칭(치우치면 거울 · 가운데면 생략) ·
      투명한 둘레는 비율에 안 셈 · 진단 기록 한 줄
-   ・6절: stampCoverage(순수) — 보이는 점만 셈 · 알파 경계 7/8 · 다 투명하면 0 · 상자 반 칸 둘레
+   ・6절: stampCoverage(순수) — 보이는 점만 셈 · 알파 경계 7/8 · 다 투명하면 0 · 상자 반 칸 둘레 · 한쪽만 보이는 그림 · 가로 · 세로로 긴 그림 · 칸 안 어디든
    ・4절: 손잡이 — 끌기 이동 · Shift 가운데 맞춤 · 회전 Shift 15° · 모서리 최소 20 · dirty
    ・5절: 입구 전제 · 7절: mutation test */
 'use strict';
@@ -188,6 +188,15 @@ function behave(src) {
   const hitsMid = none.slice(); hitsMid[4] = { x: 0 };
   const c6 = cov(hitsMid, 2, src4((x, y) => (x >= 1 && x <= 2 && y >= 1 && y <= 2 ? 255 : 0)), 4, 4);
   t(c6.visible === 1 && c6.missed === 0, '가운데 2×2 만 보이면 가운데 점 하나만 «보임» — 점마다 둘레 반 칸 사각형만 맡는다(모서리 점은 모서리 픽셀만)');
+  const srcWH = (W, H, f) => { const d = new Uint8ClampedArray(W * H * 4); for (let q = 0; q < W * H; q++) d[q * 4 + 3] = f(q % W, Math.floor(q / W)); return d; };
+  const only = (ks) => { const h = none.slice(); ks.forEach((k) => { h[k] = { x: 0 }; }); return h; };
+  const rightCol = src4((x) => (x === 3 ? 255 : 0));
+  const c7 = cov(only([2, 5, 8]), 2, rightCol, 4, 4), c8 = cov(only([6, 7, 8]), 2, rightCol, 4, 4);
+  t(c7.visible === 3 && c7.missed === 0 && c8.missed === 2, '한쪽만 보이는 그림 — 오른쪽 열 점(2 · 5 · 8)만 맞히면 0 · 아래 줄 점(6 · 7 · 8)만 맞히면 2(가로 · 세로 칸 번호)');
+  const c9 = cov(none, 2, srcWH(8, 2, (x, y) => (y === 1 ? 255 : 0)), 8, 2), c10 = cov(none, 2, srcWH(2, 8, (x) => (x === 1 ? 255 : 0)), 2, 8);
+  t(c9.visible === 6 && c10.visible === 6, '가로로 긴 그림(8×2 아래 줄) · 세로로 긴 그림(2×8 오른쪽 열) — 가로 · 세로를 각자의 길이로 나눈다');
+  const c11 = cov(none, 2, src4((x, y) => (x === 2 && y === 2 ? 255 : 0)), 4, 4);
+  t(c11.visible === 1, '칸 안 어디든 보이는 픽셀이 하나라도 있으면 «보임» — 가운데 점 칸의 오른쪽 아래 픽셀 하나만 보여도 센다');
   return r;
 }
 
@@ -208,6 +217,9 @@ const breaks = [
   ['투명한 점도 셈', (m) => m.replace('      if(!seen) continue;\n', ''), null, null],
   ['알파 경계 8 → 1', (m) => m.replace('const STAMP_ALPHA_MIN = 8;', 'const STAMP_ALPHA_MIN = 1;'), null, null],
   ['맡는 둘레 반 칸 → 0', (m) => m.replace(/\(([ij]) - 0\.5\)/g, '($1)').replace(/\(([ij]) \+ 0\.5\)/g, '($1 + 1)'), null, null],
+  ['가로 · 세로 칸 번호 뒤바꿈', (m) => m.replace('if(!hits[j * (N + 1) + i]) missed++;', 'if(!hits[i * (N + 1) + j]) missed++;'), null, null],
+  ['세로 둘레를 가로 길이로', (m) => m.replace('Math.floor((j - 0.5) / N * imgH)), y1 = Math.min(imgH, Math.ceil((j + 0.5) / N * imgH))', 'Math.floor((j - 0.5) / N * imgW)), y1 = Math.min(imgH, Math.ceil((j + 0.5) / N * imgW))'), null, null],
+  ['줄마다 첫 픽셀만 봄', (m) => m.replace('{ if(src[(y * imgW + x) * 4 + 3] >= STAMP_ALPHA_MIN){ seen = true; break; } }', '{ if(src[(y * imgW + x) * 4 + 3] >= STAMP_ALPHA_MIN){ seen = true; } break; }'), null, null],
   ['다 투명하면 ratio 1', (m) => m.replace('ratio: visible ? missed / visible : 0', 'ratio: visible ? missed / visible : 1'), null, null],
   ['진단 기록 안 남김', (m) => m.replace("  _note('이음새로 버린 삼각형 ' + _seamDrop + '(대칭 포함) · 찍음');\n", ''), null, null],
   ['이음새 버림을 안 셈', (m) => m.replace('{ _seamDrop++; return; }', '{ return; }'), null, null],
