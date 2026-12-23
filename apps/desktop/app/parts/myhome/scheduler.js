@@ -1247,6 +1247,12 @@ function _applyAnnivHeight(px){
 const BELL_SEEN_KEY = deps.bellSeenKey;   // 'tw.bellSeenTs' — 값은 app.js 에 있다(계정 전환 지움 목록 ACCOUNT_LOCAL_KEYS 가 같이 쓴다)
 let _bellNotices = {};        // 친구가 태그해서 온 알림 { id: {fromId, fromName, text, date, ts} } — 서버 알림함의 🔔 칸
 let _bellTodayItems = [];     // 오늘 날짜인 내 일정 [{id, text, ts(만든 시각)}]
+let _bellMonth = null;        // _bellLoadToday 가 받은 달 { ym: 'YYYY-MM', days: { DD: { id: {...} } } } — 날이 바뀌어도 같은 달이면 여기서 오늘 것만 다시 고른다
+let _bellNext = null;         // 달 마지막 날 자정 앞에 미리 받은 다음 달 { ym, days } — 자정에 _bellMonth 로 올린다
+let _bellNextTried = null;    // 미리 받기에 실패한 달 'YYYY-MM' — 그 밤에는 다시 걸지 않는다(자정에 바로 한 번 받는다)
+let _bellNextTimer = null, _bellNextSeq = 0, _bellNextBusy = false;   // 미리 받기 타이머 · 버릴 때마다 오르는 번호(늦은 답 버림) · 받는 중
+let _bellSession = null;      // startSchedule 이 받은 세션 — 미리 받기 타이머를 건다
+const BELL_PREFETCH_WINDOW_MS = 5 * 60 * 1000;   // 달 마지막 날 자정 앞 이만큼(23:55~24:00) 안 아무 때에 다음 달을 미리 받는다 — 켜진 앱이 모두 00:00 같은 1분에 몰리지 않게
 
 function _bellSeenTs(){ try{ return Number(localStorage.getItem(BELL_SEEN_KEY)||0) || 0; }catch(e){ return 0; } }
 function _bellMarkSeen(){ try{ localStorage.setItem(BELL_SEEN_KEY, String(Date.now())); }catch(e){} refreshBellBadge(); }
@@ -1257,17 +1263,62 @@ async function _bellLoadToday(){
   if(!me) return;   // 내 코드가 없으면 오늘 일정을 받지 않는다
   const t = _todayParts();
   try{
-    const data = await scheduleApi.fetchMonth(me, _ymOf(t.y, t.m));
+    const ym = _ymOf(t.y, t.m);
+    const data = await scheduleApi.fetchMonth(me, ym);
     if(gen !== _gen) return;
-    const dayObj = data[_pad2(t.d)] || {};
-    _bellTodayItems = Object.keys(dayObj).map(id=>({ id, text: dayObj[id].text||'', ts: dayObj[id].ts }));
+    _bellMonth = { ym, days: data };
     _loadFailing = false;
   }catch(e){
     if(gen !== _gen) return;
     _loadFail(e);   // 있던 목록은 둔다
   }
+  _bellPickToday();
+}
+/* 받아 둔 달에서 오늘 것만 고른다 — 받아 둔 달이 이번 달이 아니면 있던 목록을 둔다 */
+function _bellPickToday(){
+  const t = _todayParts();
+  if(_bellMonth && _bellMonth.ym === _ymOf(t.y, t.m)){
+    const dayObj = _bellMonth.days[_pad2(t.d)] || {};
+    _bellTodayItems = Object.keys(dayObj).map(id=>({ id, text: dayObj[id].text||'', ts: dayObj[id].ts }));
+  }
   refreshBellBadge();
   if(_bellWinOpen()) renderBellList();
+}
+/* 날이 바뀜 — 같은 달을 받아 두었거나 다음 달을 미리 받아 두었으면 요청 없이 고른다.
+   아니면(자정 바로 앞에 켬 · 미리 받기 실패 · 아직 안 울림) 날짜 틀린 어제 일정을 비우고 바로 한 번 받는다 */
+function _bellRollover(){
+  const t = _todayParts(), ym = _ymOf(t.y, t.m), next = _bellNext;
+  _bellDropNext();
+  if(next && next.ym === ym && !(_bellMonth && _bellMonth.ym === ym)) _bellMonth = next;
+  if(_bellMonth && _bellMonth.ym === ym){ _bellPickToday(); return; }
+  _bellTodayItems = [];
+  _bellPickToday();
+  _bellLoadToday();
+}
+/* 내일이 새 달이고 자정까지 BELL_PREFETCH_WINDOW_MS 안이면 남은 시간 안 아무 때에 다음 달을 한 번 미리 받는다 */
+function _bellArmNext(){
+  if(!_bellSession || !getMyUserId()) return;
+  const t = _todayParts(), tm = new Date(t.y, t.m - 1, t.d + 1);
+  const left = tm.getTime() - Date.now(), ym = _ymOf(tm.getFullYear(), tm.getMonth() + 1);
+  if(tm.getMonth() + 1 === t.m || left <= 0 || left > BELL_PREFETCH_WINDOW_MS) return;
+  if(_bellNextTimer != null || _bellNextBusy || _bellNextTried === ym || (_bellNext && _bellNext.ym === ym)) return;
+  _bellNextTimer = _bellSession.setTimeout(()=>{ _bellNextTimer = null; _bellFetchNext(ym); }, Math.random() * left);
+}
+async function _bellFetchNext(ym){
+  const me = getMyUserId(), gen = _gen, seq = ++_bellNextSeq;
+  if(!me) return;
+  _bellNextBusy = true;
+  try{
+    const data = await scheduleApi.fetchMonth(me, ym);
+    if(gen === _gen && seq === _bellNextSeq) _bellNext = { ym, days: data };
+  }catch(_){ if(gen === _gen && seq === _bellNextSeq) _bellNextTried = ym; }   // 미리 받기는 조용히 — 못 받으면 그 밤엔 다시 걸지 않고 자정에 바로 받아 그때 실패를 알린다
+  finally{ if(seq === _bellNextSeq) _bellNextBusy = false; }
+}
+/* 미리 받은 다음 달 · 걸린 타이머 · 받는 중인 답을 버린다 */
+function _bellDropNext(){
+  _bellNextSeq++; _bellNextBusy = false; _bellNext = null;
+  if(_bellNextTimer != null && _bellSession) _bellSession.clearTimeout(_bellNextTimer);
+  _bellNextTimer = null;
 }
 
 /* 친구가 일정에 태그한 알림 받기. 새로 들어온 것만 토스트(앱을 켤 때 기존 알림이 우르르 뜨지 않게 «마지막으로 연 시각» 이후 것만) */
@@ -1589,6 +1640,7 @@ function startSchedule(session){
     _boardLoad(true);
     if(!viewingUserId() && _schedYM) loadMonth(true);
     _bellLoadToday();
+    _bellNextTried = null; _bellDropNext(); _bellArmNext();   // 미리 받은 다음 달은 낡았을 수 있다 — 버리고 남은 시간 안에서 다시(시간이 없으면 자정에 바로 받는다)
   }));
   /* 구경 중인 친구의 일정이 바뀌었다는 알림(내용 없음) — 지금 보는 친구일 때만 달력 · 보드를 다시 받는다.
      오래 끊겼다 붙을 때(resync)는 알림에 친구가 없다 — 지금 구경 중인 친구(없으면 요청 0)를 한 번 다시 받는다 */
@@ -1604,14 +1656,16 @@ function startSchedule(session){
   }));
   session.onReset(reset);   // 세션이 끝나면 일정 · 디데이 · 알림 메모리를 비운다
 
-  // 날짜가 바뀌면(자정 넘김) 오늘 일정을 새 날짜로 다시 받는다
+  // 날짜가 바뀌면(자정 넘김) 오늘 일정을 새 날짜로 다시 고른다 — 같은 달 · 미리 받은 다음 달이면 요청 없이(_bellRollover)
+  _bellSession = session;
   let _bellDay = _todayYMD();
   session.setInterval(()=>{
     const now = _todayYMD();
     if(now !== _bellDay){
       _bellDay = now;
-      _bellLoadToday();
+      _bellRollover();
     }
+    _bellArmNext();   // 달 마지막 날 23:55 가 지나면 다음 달 미리 받기를 건다
   }, 60 * 1000);
 }
 
@@ -1679,7 +1733,7 @@ function reset(){
   _schedMonthData = {}; _monthState = LOAD.IDLE;
   _schedDdays = {}; _boardState = LOAD.IDLE;
   _schedDdaysVisit = null; _visitBoardState = LOAD.IDLE;
-  _bellNotices = {}; _bellTodayItems = [];
+  _bellNotices = {}; _bellTodayItems = []; _bellMonth = null; _bellNextTried = null; _bellDropNext();
   _schedTagSel = []; _loadFailing = false; _schedAdding = false; _schedDrag = null; _schedEndSel = '';
   _syncPublicLock(document.getElementById('mhSchedPublic'), document.getElementById('mhSchedPublicHint'), 0);   // 앞 계정에서 태그하다 만 공개 잠금을 푼다
   scheduleApi.reset();
