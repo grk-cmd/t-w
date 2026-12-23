@@ -378,6 +378,8 @@ await sec('── 2-3. 자정 넘김 — 같은 달 · 미리 받은 다음 달�
       const F = await run(src, at(2026, 3, 31, 23, 56), { fail: { '2026-04': 1 } });
       await F.at(at(2026, 3, 31, 23, 57)); await F.fire();
       chk(F.month('2026-04') === 1 && F.errs.length === 0, '미리 받기 실패는 조용히(오류 번호 없음)');
+      await F.at(at(2026, 3, 31, 23, 58)); await F.at(at(2026, 3, 31, 23, 59));
+      chk(F.live().length === 0 && F.month('2026-04') === 1, '  실패한 달은 그 밤에 다시 걸지 않는다(23:58 · 23:59 틱에 타이머 0)');
       await F.at(MIDNIGHT);
       chk(F.month('2026-04') === 2 && F.list().includes('새 달 일'), '  자정에 바로 한 번 받는다');
       /* 미리 받은 뒤 신호 → 이번 달 다시 받고 · 다음 달은 버리고 남은 시간 안에서 다시 */
@@ -422,9 +424,10 @@ await sec('── 2-3. 자정 넘김 — 같은 달 · 미리 받은 다음 달�
   };
   await red('미리 받기를 안 한다', (x) => x.replace('    _bellArmNext();   // 달 마지막 날', '    // 달 마지막 날'));
   await red('자정에 또 받는다(미리 받은 달을 안 쓴다)', (x) => x.replace(' && !(_bellMonth && _bellMonth.ym === ym)) _bellMonth = next;', ' && false) _bellMonth = next;'));
-  await red('신호 뒤 미리 받은 다음 달을 안 버린다', (x) => x.replace('    _bellDropNext(); _bellArmNext();   // 미리 받은', '    // 미리 받은'));
+  await red('신호 뒤 미리 받은 다음 달을 안 버린다', (x) => x.replace('    _bellNextTried = null; _bellDropNext(); _bellArmNext();   // 미리 받은', '    // 미리 받은'));
   await red('자정에 받기 전 어제 일정을 안 비운다', (x) => x.replace('  _bellTodayItems = [];\n  _bellPickToday();\n  _bellLoadToday();', '  _bellPickToday();\n  _bellLoadToday();'));
-  await red('reset 이 미리 받은 달 · 타이머를 안 비운다', (x) => x.replace(' _bellMonth = null; _bellDropNext();\n', ' _bellMonth = null;\n'));
+  await red('미리 받기 실패한 달을 기억하지 않는다', (x) => x.replace(' _bellNextTried === ym ||', ''));
+  await red('reset 이 미리 받은 달 · 타이머를 안 비운다', (x) => x.replace(' _bellMonth = null; _bellNextTried = null; _bellDropNext();\n', ' _bellMonth = null; _bellNextTried = null;\n'));
 });
 
 await sec('── 3. 🔔 뱃지 · 알림 목록', async () => {
