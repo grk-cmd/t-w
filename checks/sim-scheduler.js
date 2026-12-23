@@ -4,7 +4,7 @@
    ・1절: 셈 — 날짜 차이 · «그날이 1일» · 카드 글자(D-3 · D-day · 100일) · 이정표(당일 · 50 · 100 단위)
    ・2절: 만들 때 — 오늘 일정 · 태그 알림 받기 · 서버 알림 두 종류 걸기 · 1분 타이머 · ESC 창 등록 · window._closeBellWin
    ・2-2절: 내 코드 없음 — 요청 0
-   ・2-3절: 자정 넘김 — 같은 달이면 요청 없이 오늘 것만 다시 고름 · 달이 바뀌거나 받아 둔 달이 없으면 0~5분 사이 한 번 받기
+   ・2-3절: 자정 넘김 — 같은 달이면 요청 없이 고름 · 달 마지막 날 23:55~24:00 에 다음 달을 미리 받아 자정엔 요청 0 · 못 받았으면 어제 것 비우고 바로 받기
    ・3절: 🔔 뱃지 · 알림 목록 — 오늘 일정 · 100일째 기념일 · 친구 태그(토스트) · 창을 열면 읽음 → 뱃지 · 알림 지우기 · 서버 알림이 오면 다시 받기
    ・4절: 달력 — 받는 중 · 못 받음(다시 시도) · 빈 달 ≠ 못 받음 · 받기 전 잠금 · 일정 쓰기 · 태그 · 지우기 · 409 · 늦게 온 앞 달 답 버림
    ・5절: 기념일 · D-day — 받는 상태 · 잠금 · 저장(통째, 새 장 · 태그) · 저장 줄 세우기 · 409 다시 받기 · 계정 바뀜 조용히 · 서버가 바뀌었다고 알리면 다시 받기
@@ -129,7 +129,7 @@ function mkEnv(opt){
   const errMod = {}; new Function('window', 'module', SRC['api-errors.js'])(errMod, undefined);
   const apiErrors = errMod.TwApiErrors.createApiErrors({ notifyError: (code) => { errs.push(code); return true; } });
   const outs = [];   // 세션 한 번 타이머(session.setTimeout) — 손으로 돌린다
-  const session = { subs: [], resets: [], setInterval, setTimeout(fn, ms){ outs.push({ fn, ms }); return outs.length; }, on(u){ this.subs.push(u); return u; }, onReset(fn){ this.resets.push(fn); },
+  const session = { subs: [], resets: [], setInterval, setTimeout(fn, ms){ outs.push({ fn, ms }); return outs.length; }, clearTimeout(h){ if(outs[h - 1]) outs[h - 1].off = true; }, on(u){ this.subs.push(u); return u; }, onReset(fn){ this.resets.push(fn); },
     dispose(){ this.subs.splice(0).reverse().forEach(u => u()); this.resets.splice(0).reverse().forEach(r => r()); } };   // 가짜 세션 — 타이머는 위 가짜로(손으로 돌린다) · 구독 해제 · 비우기 훅은 모아 두고 dispose 가 부른다
   const g = { viewing: null, friends: opt.friends || {} };
   const S = win.MhScheduler.createScheduler({
@@ -317,61 +317,98 @@ await sec('── 2-2. 내 코드 없음 — 요청 0', async () => {
   chk(m2 !== MOD && !(await noUid(m2)), '  mutation test — 내 코드 확인을 빼면 빨강');
 });
 
-await sec('── 2-3. 자정 넘김 — 같은 달이면 요청 없이', async () => {
+await sec('── 2-3. 자정 넘김 — 같은 달 · 미리 받은 다음 달이면 요청 없이', async () => {
   const RealDate = Date;
   let fake = null;
   class FakeDate extends RealDate {
     constructor(...a){ if(a.length) super(...a); else super(fake); }
     static now(){ return fake; }
   }
-  const at = (y, m, d, h, mi) => new RealDate(y, m - 1, d, h, mi).getTime();
-  const SPREAD = 5 * 60 * 1000;
-  /* 3월 14 · 15일 · 4월 1일에 일정 하나씩. 달마다 받은 횟수를 센다 */
-  const byMonth = { '2026-03': [item('a', '2026-03-14', '어제 일'), item('b', '2026-03-15', '오늘 일')], '2026-04': [item('c', '2026-04-01', '새 달 일')] };
-  const run = async (src, startAt, fail) => {
-    fake = startAt;
-    const E = mkEnv({ src, routes: { 'GET /v2/me/schedules': (b, path) => (fail && fail.n-- > 0 ? apiErr(503) : (byMonth[monthOfPath(path)] || [])) } });
+  const at = (y, m, d, h, mi, s) => new RealDate(y, m - 1, d, h, mi, s || 0).getTime();
+  const MIDNIGHT = at(2026, 4, 1, 0, 0);
+  /* 3월 14 · 15 · 31일 · 4월 1일에 일정 하나씩. 달마다 받은 횟수를 센다. hold[ym] 이 있으면 그 답을 손으로 푼다 · fail[ym] 번 실패 */
+  const byMonth = { '2026-03': [item('a', '2026-03-14', '어제 일'), item('b', '2026-03-15', '오늘 일'), item('z', '2026-03-31', '마지막 날 일')], '2026-04': [item('c', '2026-04-01', '새 달 일')] };
+  const run = async (src, startAt, o) => {
+    o = o || {}; fake = startAt;
+    const E = mkEnv({ src, routes: { 'GET /v2/me/schedules': (b, path) => { const ym = monthOfPath(path);
+      if(o.fail && o.fail[ym] > 0){ o.fail[ym]--; return apiErr(503); }
+      if(o.hold && o.hold[ym]) return o.hold[ym].p.then(() => byMonth[ym] || []);
+      return byMonth[ym] || []; } } });
     await tick();
     E.month = (ym) => E.calls('GET', new RegExp('^/v2/me/schedules\\?month=' + ym + '$')).length;
-    E.cross = async (t) => { fake = t; E.timers.forEach(x => { if(x.ms === 60 * 1000) x.fn(); }); await tick(); };
+    E.at = async (t) => { fake = t; E.timers.forEach(x => { if(x.ms === 60 * 1000) x.fn(); }); await tick(); };
+    E.live = () => E.outs.filter(x => !x.off && !x.done);
+    E.fire = async () => { const x = E.live()[0]; x.done = true; x.fn(); await tick(); };
     E.list = () => { E.S.renderBellList(); return E.el('bellList').textContent; };
+    E.signal = async () => { E.rt.schedule.forEach(fn => fn({ kind: 'schedule' })); await tick(); };
     return E;
   };
   const rollover = async (src) => {
     globalThis.Date = FakeDate;
     try{
-      /* ① 같은 달 · 이번 달 받아 둠 → 요청 0 · 오늘 것으로 바뀜 */
+      /* 같은 달 안에서 날이 바뀜 → 요청 0 · 오늘 것으로 */
       const A = await run(src, at(2026, 3, 14, 23, 59));
       chk(A.month('2026-03') === 1 && A.list().includes('어제 일'), '앱을 켤 때 — 이번 달을 바로 한 번 받는다(그대로)');
-      await A.cross(at(2026, 3, 15, 0, 0));
-      chk(A.month('2026-03') === 1 && A.outs.length === 0, '① 날이 바뀜 · 같은 달 · 받아 둔 달 있음 → 요청 0 · 기다림 0');
+      await A.at(at(2026, 3, 15, 0, 0));
+      chk(A.month('2026-03') === 1 && A.outs.length === 0, '같은 달 안에서 날이 바뀜 → 요청 0 · 미리 받기 0');
       chk(A.list().includes('오늘 일') && !A.list().includes('어제 일'), '  들고 있는 달에서 오늘 것만 다시 고른다');
-      A.rt.schedule.forEach(fn => fn({ kind: 'schedule' })); await tick();
+      await A.signal();
       chk(A.month('2026-03') === 2, '  서버 schedule 신호 → 바로 다시 받는다(그대로)');
-      /* ② 같은 달 · 받아 둔 달 없음(앞서 못 받음) → 0~5분 사이 한 번 받기 */
-      const B = await run(src, at(2026, 3, 14, 23, 59), { n: 1 });
-      chk(B.month('2026-03') === 1 && B.outs.length === 0, '앱을 켤 때 받기가 실패');
-      await B.cross(at(2026, 3, 15, 0, 0));
-      chk(B.month('2026-03') === 1 && B.outs.length === 1 && B.outs[0].ms >= 0 && B.outs[0].ms < SPREAD, '② 날이 바뀜 · 받아 둔 달 없음 → 바로 받지 않고 0~5분 사이로 미룬다');
-      B.outs[0].fn(); await tick();
-      chk(B.month('2026-03') === 2 && B.list().includes('오늘 일'), '  미룬 때가 오면 한 번 받아 오늘 것을 고른다');
-      /* ③ 달이 바뀜 → 0~5분 사이 한 번 받기 */
-      const C = await run(src, at(2026, 3, 31, 23, 59));
-      await C.cross(at(2026, 4, 1, 0, 0));
-      chk(C.month('2026-04') === 0 && C.outs.length === 1 && C.outs[0].ms >= 0 && C.outs[0].ms < SPREAD, '③ 달이 바뀜 → 바로 받지 않고 0~5분 사이로 미룬다');
-      C.outs[0].fn(); await tick();
-      chk(C.month('2026-04') === 1 && C.list().includes('새 달 일'), '  미룬 때가 오면 새 달을 한 번 받는다');
-      /* 미루는 사이 서버 신호로 새 달을 받았으면 → 때가 와도 요청 0 */
-      const D = await run(src, at(2026, 3, 31, 23, 59));
-      await D.cross(at(2026, 4, 1, 0, 0));
-      D.rt.schedule.forEach(fn => fn({ kind: 'schedule' })); await tick();
-      D.outs[0].fn(); await tick();
-      chk(D.month('2026-04') === 1, '  미루는 사이 신호로 이미 받았으면 때가 와도 요청 0');
-      /* ④ 계정을 놓으면(reset) 받아 둔 달도 비운다 → 다음 날은 0~5분 사이 받기 */
-      const R = await run(src, at(2026, 3, 14, 23, 59));
+      /* 달 마지막 날 23:55 를 지남 → 남은 시간 안 아무 때에 다음 달 한 번 → 자정엔 요청 0 */
+      const B = await run(src, at(2026, 3, 31, 23, 50));
+      await B.at(at(2026, 3, 31, 23, 54));
+      chk(B.outs.length === 0, '달 마지막 날 23:54 — 아직 미리 받기를 걸지 않는다');
+      await B.at(at(2026, 3, 31, 23, 56));
+      chk(B.outs.length === 1 && B.outs[0].ms >= 0 && B.outs[0].ms <= MIDNIGHT - at(2026, 3, 31, 23, 56) && B.month('2026-04') === 0, '23:55 지남 → 자정까지 남은 시간 안 아무 때로 미리 받기를 건다');
+      await B.at(at(2026, 3, 31, 23, 57));
+      chk(B.outs.length === 1, '  1분 뒤에 또 걸지 않는다');
+      await B.fire();
+      chk(B.month('2026-04') === 1 && B.list().includes('마지막 날 일'), '  때가 오면 다음 달을 한 번 받아 들고 있는다(오늘 목록은 그대로)');
+      await B.at(MIDNIGHT);
+      chk(B.month('2026-04') === 1 && B.list().includes('새 달 일') && !B.list().includes('마지막 날 일'), '자정 · 미리 받아 둠 → 요청 0 · 새 달에서 오늘 것을 고른다');
+      /* 자정 · 미리 받기 못 함(23:59 에 켬) → 어제 것 비우고 바로 한 번 */
+      const hold = { '2026-04': deferred() };
+      const C = await run(src, at(2026, 3, 31, 23, 59, 30), { hold });
+      await C.at(MIDNIGHT);
+      chk(C.month('2026-04') === 1 && C.live().length === 0, '자정 · 미리 받지 못함 → 흩지 않고 바로 한 번 받는다');
+      chk(!C.list().includes('마지막 날 일'), '  받기 전엔 어제 일정을 비운다(날짜 틀린 일정을 안 보인다)');
+      hold['2026-04'].res(); await tick();
+      chk(C.list().includes('새 달 일'), '  받으면 오늘 것을 보인다');
+      /* 미리 받기 실패 → 자정에 바로 */
+      const F = await run(src, at(2026, 3, 31, 23, 56), { fail: { '2026-04': 1 } });
+      await F.at(at(2026, 3, 31, 23, 57)); await F.fire();
+      chk(F.month('2026-04') === 1 && F.errs.length === 0, '미리 받기 실패는 조용히(오류 번호 없음)');
+      await F.at(MIDNIGHT);
+      chk(F.month('2026-04') === 2 && F.list().includes('새 달 일'), '  자정에 바로 한 번 받는다');
+      /* 미리 받은 뒤 신호 → 이번 달 다시 받고 · 다음 달은 버리고 남은 시간 안에서 다시 */
+      const D = await run(src, at(2026, 3, 31, 23, 56));
+      await D.at(at(2026, 3, 31, 23, 56, 30)); await D.fire();
+      fake = at(2026, 3, 31, 23, 58); await D.signal();
+      chk(D.month('2026-03') === 2 && D.live().length === 1 && D.live()[0].ms <= 2 * 60 * 1000, '미리 받은 뒤 신호 → 이번 달 다시 받기 · 다음 달은 남은 시간 안에서 다시 건다');
+      await D.fire();
+      chk(D.month('2026-04') === 2, '  때가 오면 다음 달을 다시 받는다');
+      await D.at(MIDNIGHT);
+      chk(D.month('2026-04') === 2 && D.list().includes('새 달 일'), '  자정엔 요청 0');
+      const D2 = await run(src, at(2026, 3, 31, 23, 56));
+      await D2.at(at(2026, 3, 31, 23, 56, 30)); await D2.fire();
+      fake = at(2026, 3, 31, 23, 59, 50); await D2.signal();
+      await D2.at(MIDNIGHT);
+      chk(D2.month('2026-04') === 2 && D2.live().length === 0, '  다시 받을 시간이 없으면 자정에 바로 받는다(버린 다음 달을 쓰지 않는다 · 걸린 타이머는 끈다)');
+      /* 리셋 → 둘 다 비우고 타이머 정리 */
+      const R = await run(src, at(2026, 3, 31, 23, 56));
+      await R.at(at(2026, 3, 31, 23, 56, 30)); await R.fire();
+      await R.at(at(2026, 3, 31, 23, 57));
       R.S.reset();
-      await R.cross(at(2026, 3, 15, 0, 0));
-      chk(R.month('2026-03') === 1 && R.outs.length === 1, '④ reset 뒤 — 앞 계정 달을 쓰지 않는다(받아 둔 달 없음과 같다)');
+      await R.at(MIDNIGHT);
+      chk(R.month('2026-04') === 2, '리셋 → 미리 받은 다음 달을 버린다(자정에 새로 받음)');
+      const R2 = await run(src, at(2026, 3, 31, 23, 56));
+      await R2.at(at(2026, 3, 31, 23, 57));
+      R2.S.reset();
+      chk(R2.outs.length === 1 && R2.outs[0].off === true, '  걸린 미리 받기 타이머도 끈다');
+      const R3 = await run(src, at(2026, 3, 14, 23, 59));
+      R3.S.reset();
+      await R3.at(at(2026, 3, 15, 0, 0));
+      chk(R3.month('2026-03') === 2, '  리셋 뒤 같은 달 자정 — 앞 계정 달을 쓰지 않고 받는다');
     }finally{ globalThis.Date = RealDate; }
   };
   await rollover(MOD);
@@ -383,9 +420,11 @@ await sec('── 2-3. 자정 넘김 — 같은 달이면 요청 없이', async 
     quiet = false;
     chk(qfail > 0, 'mutation test — ' + label + ' → 빨강');
   };
-  await red('자정에 바로 이번 달을 다시 받는다(예전)', (x) => x.replace('_bellRollover(session);', '_bellLoadToday();'));
-  await red('흩지 않고 바로 받는다', (x) => x.replace('session.setTimeout(()=>{ thisMonth() ? _bellPickToday() : _bellLoadToday(); }, Math.random() * BELL_ROLLOVER_SPREAD_MS);', '_bellLoadToday();'));
-  await red('reset 이 받아 둔 달을 안 비운다', (x) => x.replace(' _bellMonth = null;\n', '\n'));
+  await red('미리 받기를 안 한다', (x) => x.replace('    _bellArmNext();   // 달 마지막 날', '    // 달 마지막 날'));
+  await red('자정에 또 받는다(미리 받은 달을 안 쓴다)', (x) => x.replace(' && !(_bellMonth && _bellMonth.ym === ym)) _bellMonth = next;', ' && false) _bellMonth = next;'));
+  await red('신호 뒤 미리 받은 다음 달을 안 버린다', (x) => x.replace('    _bellDropNext(); _bellArmNext();   // 미리 받은', '    // 미리 받은'));
+  await red('자정에 받기 전 어제 일정을 안 비운다', (x) => x.replace('  _bellTodayItems = [];\n  _bellPickToday();\n  _bellLoadToday();', '  _bellPickToday();\n  _bellLoadToday();'));
+  await red('reset 이 미리 받은 달 · 타이머를 안 비운다', (x) => x.replace(' _bellMonth = null; _bellDropNext();\n', ' _bellMonth = null;\n'));
 });
 
 await sec('── 3. 🔔 뱃지 · 알림 목록', async () => {
