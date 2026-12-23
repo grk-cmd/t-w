@@ -4341,7 +4341,11 @@
   #mhPromptBtns button:active{border-color:var(--win-lo-2) var(--win-hi) var(--win-hi) var(--win-lo-2);
     box-shadow: inset 1px 1px 0 var(--win-lo), inset -1px -1px 0 var(--win-face-2);}
   /* ── 마이홈 탭: 좌(프로필) / 우(방 미리보기 + 게시글) — 목업 비율에 맞춤 ── */
-  #mhPageHome.on{display:flex;gap:36px;height:440px;}
+  #mhPageHome.on{display:flex;gap:36px;height:440px;position:relative;}
+  /* 🏠 내 홈 받은 상태 안내(myhome-page.js renderLoadState) — 다시 받기 실패는 위 띠, 받은 값이 없으면 본문 대신 한가운데(방명록 단추는 홈 자료와 따로라 남긴다) */
+  #mhLoadFail{position:absolute;top:0;left:0;right:0;z-index:4;padding:8px;text-align:center;font-size:12px;background:var(--win-face);border-bottom:1px solid rgba(0,0,0,.2);}   /* 띠가 사진 · 바탕화면 위에 겹쳐도 읽히게 */
+  #mhLoadFail.mh-load-blank{bottom:0;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;}
+  #mhPageHome.mh-blank #mhHomeLeft,#mhPageHome.mh-blank #mhHomeRight > :not(#mhHomeTopRow){display:none;}
   #mhHomeLeft{width:200px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;
     background:#e4e4e4;padding:20px;box-sizing:border-box;}
   #mhAvatarBig{width:160px;height:160px;border:1px solid;cursor:pointer;position:relative;overflow:hidden;flex-shrink:0;
@@ -4360,7 +4364,7 @@
     margin-top:5px;min-height:40px;height:auto;background:transparent;overflow-y:auto;flex:0 1 auto;box-sizing:border-box;line-height:1.5;
     outline:none;word-break:break-word;}
   #mhBioBox:focus{border-color:rgba(0,0,0,.12);}
-  #mhBioBox:empty:before{content:attr(data-placeholder);color:#aaa;}
+  #mhBioBox[contenteditable="true"]:empty:before{content:attr(data-placeholder);color:#aaa;}   /* «적어보세요» 는 쓸 수 있을 때만 — 못 받은 홈 · 남의 집에 빈 칸 안내를 띄우지 않는다 */
   #mhBioBox img{max-width:100%;height:auto;vertical-align:middle;}
   #mhStickerBar{display:flex;align-items:center;margin-top:6px;flex-shrink:0;}
   #mhStickerAddBtn{font-size:9.5px;padding:2px 8px;cursor:pointer;background:var(--win-face);border:1px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);border-radius:var(--win-radius-el) !important;}
@@ -4433,7 +4437,7 @@
     padding:8px 8px 8px 0;height:112px;flex-shrink:0;box-sizing:border-box;margin-bottom:10px;background:transparent;
     outline:none;overflow-y:auto;word-break:break-word;}
   #mhPostBox:focus{border-color:rgba(0,0,0,.12);}
-  #mhPostBox:empty:before{content:attr(data-placeholder);color:#aaa;}
+  #mhPostBox[contenteditable="true"]:empty:before{content:attr(data-placeholder);color:#aaa;}
   #mhPostBox img{max-width:100%;height:auto;vertical-align:middle;}
   /* 리치 텍스트 툴바 (bio/post 공통) */
   .mh-rt-toolbar{display:flex;gap:2px;align-items:center;flex-shrink:0;margin-top:5px;background:var(--win-face);

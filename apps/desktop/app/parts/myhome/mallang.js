@@ -838,10 +838,11 @@ function createMallang(deps){
   /* 그 집 칸을 받고 폴더를 다시 판정한 뒤 선물을 띄운다. 답을 기다리는 사이 집을 옮겼거나 닫았으면(늦은 답) 아무것도 하지 않는다 */
   async function showHouse(ownerId, seq){
     const owner = ownerId||myId();
-    if(!(await mallangStore.openView(owner, !visiting))) return;
+    const own = owner === myId();     // 내 집 · 👁 미리보기 — 받아 둔 내 칸 · 내 선물함을 쓴다(이미 받았으면 요청 0 · 남의 집 경로로 나를 묻지 않는다)
+    if(!(await mallangStore.openView(owner, own))) return;
     if(seq !== houseSeq) return;
     refreshFolder();                  // 칸을 받은 뒤 폴더 표시 여부 재판정 (방문 집 말랑이 유무 반영)
-    await loadGifts(owner, seq);      // 🎁 선물받은 말랑이 소환 (내 집: 선물함이 목록을 정함 · 방문: 그 집에 나온 선물)
+    await loadGifts(owner, seq, own); // 🎁 선물받은 말랑이 소환 (내 집: 선물함이 목록을 정함 · 방문: 그 집에 나온 선물)
   }
   async function onOpen(ownerId, isVisiting){
     visiting = !!isVisiting;
@@ -871,8 +872,17 @@ function createMallang(deps){
   /* ── 🎁 받은 선물 말랑이 띄우기 ──
      내 집: 어느 선물이 나와야 하는지는 선물함(gift-box onScreen)이 정한다 — 여기는 그 목록을 그리기만 하고 선물 id 를 들지 않는다(enterHome → 받기 성공 → emit → syncGifts).
      남의 집: 그 집에 나온 선물(GET /v2/gifts/{code})을 한 번 띄운다. 못 받으면 아무것도 띄우지 않는다(번호는 그쪽) */
-  async function loadGifts(ownerId, seq){
+  async function loadGifts(ownerId, seq, own){
     if(!ownerId) return;                // 내 코드가 없으면 선물을 안 읽는다
+    /* 👁 미리보기 — 방문자에게 보이는 내 선물을 받은 선물함에서(요청 0 · 방문자처럼 치울 수 없다). 선물함을 아직 못 받았으면 아래 그 집 선물 받기로 */
+    const mineShown = visiting && own ? giftBox.visibleMine() : null;
+    if(mineShown){
+      mineShown.forEach(it=>{
+        if(liveFull() || giftHere(it.id)) return;
+        spawn(it.imageUrl, { giftId: it.id, isOwner: false, msg: it.message || '', url: it.imageUrl });
+      });
+      return;
+    }
     if(visiting){
       const r = await giftBox.fetchVisible(ownerId, { notify: true });
       if(seq !== houseSeq || !r.ok) return;
@@ -1006,7 +1016,7 @@ function createMallang(deps){
     p.busy = false;
     if(r.ok){ toast('🎁 '+TwPersonName.shown(p.name)+'에게 말랑이를 보냈어요!'); closeGiftPopup(); return; }   // 토스트는 textContent — 씻으면 &lt; 가 글자로 보인다
     if(r.kind === 'guide' && r.message) toast(r.message);   // 서버 문구(숫자가 들어 있다) — 번호 없음
-    if(r.kind === 'changed') mallangStore.pullMine();   // 누른 그림이 서버 칸에 없다(저장 전 새 칸 · 다른 기기에서 바꿈) — 칸을 다시 받으면 구독이 격자를 다시 그린다. 안내는 gift-box 가 E-GIFT-08 로 냈다
+    if(r.kind === 'changed') mallangStore.pullMine({ force: true });   // 누른 그림이 서버 칸에 없다(저장 전 새 칸 · 다른 기기에서 바꿈) — 칸을 다시 받으면 구독이 격자를 다시 그린다. 안내는 gift-box 가 E-GIFT-08 로 냈다
     renderGiftGrid(p);   // 격자를 다시 켠다
   }
   /* 🎁 이미 보낸 그림 — 막지 않고 묻는다. [또 보내기] 를 누르면 이 창에서는 그 그림을 다시 묻지 않는다 */

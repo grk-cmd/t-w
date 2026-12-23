@@ -47,7 +47,7 @@
 ## etag-store.js — 🏷️ ETag 기억을 껐다 켜도 남게
 
 - **책임**: api-client 의 ETag 기억({ etag, data })을 IndexedDB `tw-etag-cache`(저장소 `etag`, keyPath `k`)에 남겨, 켤 때 첫 읽기에도 If-None-Match 를 싣는다. 값은 서버가 304 로 답할 때만 쓴다 — 서버에 묻기 전에 이 값으로 화면을 그리지 않는다.
-- **만드는 법**: api-client.js 가 앱 한 벌을 만들 때 `TwEtagStore.createEtagStore()` 한 벌을 두 통로에 `persist: { store, paths }` 로 넘긴다. 남기는 길은 api-client.js `PERSIST_PUBLIC`(설정 · 공지) · `PERSIST_AUTHED`(카탈로그 · 옷장 · 보유분 · 포커스 · 친구 · 플레이리스트).
+- **만드는 법**: api-client.js 가 앱 한 벌을 만들 때 `TwEtagStore.createEtagStore()` 한 벌을 두 통로에 `persist: { store, paths }` 로 넘긴다. 남기는 길은 api-client.js `PERSIST_PUBLIC`(설정 · 공지) · `PERSIST_AUTHED`(카탈로그 · 옷장 · 보유분 · 포커스 · 친구 · 플레이리스트 · 가챠 · 마이홈 · 이모티콘 · 크리스마스 — 서버가 ETag 를 주는 로그인 GET).
 - **내보내는 것**: `load(key)` → `Promise<{ etag, data } | null>` · `save(key, etag, data)` · `clear()` · 상한 `MAX`(64 — 넘으면 오래된 것부터).
 - **함정**
   - 열쇠는 api-client 의 «누구(토큰 sub) + 경로» — 다른 계정 값을 돌려주지 않는다. 계정을 놓으면(`forgetSession`) 통째로 지운다.
@@ -465,7 +465,8 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - **서버 쓰기는 읽은 토큰 주인과 묶는다**: 읽은 값을 고쳐 올리는 provider 는 읽을 때 `get(path, { auth: true, onOwner })` 로 토큰 주인을 기억하고, 쓸 때 `put(path, body, { expectOwner })` 를 싣는다. 보내기 직전 쓸 토큰의 주인이 다르면(그 사이 로그인한 사람이 바뀜) 통로가 보내지 않고 `OWNER_CHANGED`(요청 0)로 끝낸다 — 앞 계정 값이 새 계정 토큰으로 나가 덮어쓰는 길을 막는다. 다른 묶음의 «읽고 고쳐 쓰기» 도 이 규칙을 따른다.
 - **토큰**: `TwApi.authed` 의 토큰은 firebase-init.js 가 `TwApi.bindToken(_getIdToken)` 로 잇는다. 로그인 읽기는 토큰을 요청당 한 번만 받고(시간 제한과 겨룸 — 멈춰도 `TIMEOUT`) 그 토큰으로 보낸다. 401 `AUTH_REQUIRED` 면 새 토큰으로 한 번만 다시 — `USER_CODE_NOT_BOUND`(가입 전)는 다시 안 한다.
 - **길 없는 404 = 앱 버그**: 서버에 그 길 자체가 없는 404(`NOT_FOUND` · `DATA_ROUTE_NOT_FOUND` · code 없음)는 kind `noRoute` 다. 쉬기(30초 BACKOFF)에 넣지 않는다 — 같은 통로의 `GET /v2/config`(점검 판정)가 막히지 않게. 그 요청만 실패하고 `console.error` 가 남으며 `api-errors.js` 가 E-NET-09 로 알린다. 자원이 없다는 404(`USER_NOT_FOUND` 등)는 그대로 `request`. 앱이 부르는 길이 서버에 있는지는 `checks/sim-api-routes.js` 가 본다.
-- **멈춤 gate(로그인 통로만)**: `TwApi.authed` 는 서버가 답을 못 하면(5xx · 시간 초과 · 네트워크 · notReady · 봉투 아님) 다음 요청을 바로 보내지 않고 `GATE_MS`(1 · 2 · 4 · 8초 · 실제는 [base/2, base] 로 흩음(jitter) · 동시 실패는 한 번으로 셈)를 기다렸다 보낸다. 성공하면 풀린다. 429 + `Retry-After` 면 그 요청(method + path)만 그때까지 보내지 않고 곧장 429(`retryAfterMs` = 남은 시간 · 상한 `RETRY_AFTER_MAX_MS`)로 끝낸다 — 서버 요청 제한은 endpoint(method + path)마다라 다른 endpoint 는 막지 않는다. Retry-After 없는 429 는 1 · 2 · 4 · 8초 멈춤. 다시 묻는 쪽(로그인 흐름 `retryNow` · 기기 등록 등)은 따로 흩지 않는다(이 한 곳). 공용 읽기 `TwApi.client` 는 gate 없이 그대로 30초 쉬기. 남은 시간은 `gateLeftMs()`. 계정을 놓을 때 `forgetSession()` 이 멈춤 · 429 막힘도 비운다.
+- **멈춤 gate(로그인 통로만)**: `TwApi.authed` 는 서버가 답을 못 하면(5xx · 시간 초과 · 네트워크 · notReady · 봉투 아님) 다음 요청을 바로 보내지 않고 `GATE_MS`(1 · 2 · 4 · 8초 · 실제는 [base/2, base] 로 흩음(jitter) · 동시 실패는 한 번으로 셈)를 기다렸다 보낸다. 성공하면 풀린다. Retry-After 없는 429 도 1 · 2 · 4 · 8초 멈춤. 다시 묻는 쪽(로그인 흐름 `retryNow` · 기기 등록 등)은 따로 흩지 않는다(이 한 곳). 공용 읽기 `TwApi.client` 는 gate 없이 그대로 30초 쉬기. 남은 시간은 `gateLeftMs()`. 계정을 놓을 때 `forgetSession()` 이 멈춤 · Retry-After 막힘도 비운다.
+- **Retry-After(두 통로 모두)**: 429 · 503 에 `Retry-After` 가 있으면 그 요청(method + path)만 그때까지(상한 `RETRY_AFTER_MAX_MS`) 보내지 않고 곧장 끝낸다 — 429 는 kind `request` · code `TOO_MANY_REQUESTS`, 503 은 kind `unavailable` · code `BACKOFF`(`retryAfterMs` = 남은 시간 · 요청 0). 다른 endpoint 는 막지 않는다. 503 은 서버 전체가 바쁜 신호라 로그인 통로는 위 멈춤 gate 도 같이 건다(429 는 그 endpoint 의 요청 제한일 뿐이라 안 건다). 쓰기도 같다 — 막힌 쓰기는 `unavailable` 로 끝나니 부르는 쪽은 «닿지 못함» 처럼 고침을 들고 있다가 다음 때에 보낸다(통로는 쓰기를 다시 보내지 않는다).
 - **닿는가(health)**: 서버가 답하지 못한 실패(네트워크 · 시간 초과 · 봉투가 아닌 응답 — 앞단 Caddy 502/503 페이지)는 `health.down()`, 성공은 `health.ok()` 로 알린다. 4xx · notReady · 기억 없는 304 · **우리 API 가 봉투로 답한 5xx**(`err.answered`)는 알리지 않는다 — 서버는 답했고 그 기능의 실패일 뿐이다. 봉투 5xx 를 세면 그 endpoint 만 계속 500 일 때 «확인 성공 → 복귀 → 다시 받기 → 500» 으로 10초마다 끝없이 돈다(검증 실측 30분 182번). 앱 한 벌은 두 통로가 `TwApi.health`(아래 `api-health.js`) 하나를 쓰고, 확인(`probeOf`)은 로그인 통로로 토큰 받기(`checkToken` — 로그인 안 함이면 그냥 지나감)를 먼저 하고, 되면 `PROBE_PATH`(`GET /v2/config` — 이미 있는 공개 설정 읽기 · 새 endpoint 없음)를 보낸다. 토큰 갱신 실패도 «닿지 않음» 이라, 토큰만 막혔는데 공개 읽기로 «복귀» 하면 같은 모양으로 끝없이 돈다. 계정을 놓으면(`forgetSession`) `health.reset()`.
 - **함정**: 쓰기는 다시 보내지 않는다(통로가 알아서 재시도하지 않음) — 다시 보낼 일은 부르는 쪽이 같은 `requestId`(request-id.js)로. 읽기 시간 제한(`TIMEOUT_MS`)은 짧다 — 본문이 큰 읽기는 `timeoutMs` 를 넘긴다. 실패해도 다른 길로 넘어가지 않는다(부르는 쪽이 오류 번호로 드러낸다).
 - 검사: `checks/sim-api-client.js`.
@@ -480,12 +481,14 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 | 닿음 | 타이머 없음 · 성공은 아무것도 안 함 | — |
 | 닿지 않음이 됨(`down()` 첫 번 — 네트워크 · 시간 초과 · 봉투 아닌 응답 · 로그인 토큰 받기가 던지거나 멈춤(`TOKEN_UNREACHABLE` · `TIMEOUT` — 토큰 null 인 로그인 안 함은 아님)만 · 봉투 5xx 는 아님) | 확인 타이머 하나(여러 기능이 실패해도 하나) | `[api] 닿지 않음` |
 | 확인 n번째 | 간격 10초 · 30초 · 1분 · 2분 · 5분, 그 뒤 5분마다(상한 5분 · `DELAYS`) | `[api] 확인 n번째 · 간격 N초` |
-| 아무 요청 하나 성공(`ok()`) | 타이머 멈춤 · `onRecover` 구독자를 한 번씩 · 다음 닿지 않음은 간격을 처음부터 | `[api] 복귀` |
-| 계정을 놓음(`reset()`) | 타이머 멈춤 · 닿지 않음을 잊음(구독자는 남음) | — |
+| 아무 요청 하나 성공(`ok()`) | 타이머 멈춤 · `onRecover` 구독자를 [0, `RECOVER_SPREAD_MS` 10초) 안의 흩은 한 때에 한 번씩(서버가 돌아온 순간 모든 PC 가 한꺼번에 다시 받지 않게 — 그 사이 다시 닿지 않으면 거두고 다음 복귀가 새로 흩는다) · 다음 닿지 않음은 간격을 처음부터 | `[api] 복귀` |
+| 계정을 놓음(`reset()`) | 타이머(확인 · 흩은 복귀 알림) 멈춤 · 닿지 않음을 잊음(구독자는 남음) | — |
 
-- **만드는 법**: `TwApiHealth.createApiHealth({ probe, setTimeout, clearTimeout, note, delays? })` — DOM · 전역 타이머 · 요청을 모른다(주입). 앱 한 벌은 `api-client.js` 가 만들어 `TwApi.health` 로 내놓는다(html · smoke 에서 `api-client.js` 보다 먼저).
-- **내놓는 것**: `down()` · `ok()` · `onRecover(fn)` → 떼는 함수 · `isDown()` · `reset()` · `DELAYS`.
+- **만드는 법**: `TwApiHealth.createApiHealth({ probe, setTimeout, clearTimeout, note, delays?, random?, spreadMs? })` — DOM · 전역 타이머 · 요청을 모른다(주입). 앱 한 벌은 `api-client.js` 가 만들어 `TwApi.health` 로 내놓는다(html · smoke 에서 `api-client.js` 보다 먼저).
+- **내놓는 것**: `down()` · `ok()` · `onRecover(fn)` → 떼는 함수 · `isDown()` · `reset()` · `DELAYS` · `RECOVER_SPREAD_MS`.
+- **구독자**: 못 받은 값 다시 받기(`load-state.js` · 달성표 · 원격 설정) · 닿지 않는 동안 모아 둔 realtime 알림(`realtime/rt-hub.js`).
 - **함정**: 확인이 4xx 로 끝나면(복귀도 내려감도 아님) 닿지 않음이 남아 다음 간격으로 이어 간다. 복귀 알림은 다시 받기 계기일 뿐 — 받는 쪽은 자기 상태(못 받음)를 보고 거른다.
+- **못 보낸 쓰기(0.14.7)**: 데이터를 쥔 자동 쓰기 — 🎯 집중 진척(`focus/focus-progress.js`) · 👑 달성표 오늘 초(`focus/chal-store.js`) · 🏠 마이홈 고침(`myhome/myhome-store.js`) · 🧬 옷장 고침(`character/closet.js`) — 는 복귀 알림에 못 보낸 것을 한 번 보낸다. 또 실패하면 데이터는 그대로 두고 번호를 다시 띄우지 않으며, 다음 평소 때(칸 넘김 · 다음 고침 · 끄기)를 기다린다. 사용자가 누른 쓰기는 건드리지 않는다.
 - 검사: `checks/sim-api-health.js`(가짜 시계 · 간격 경계 · mutation test).
 
 ## `load-state.js` — 📦 서버 값 하나를 받는 틀

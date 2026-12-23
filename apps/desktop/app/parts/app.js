@@ -1538,14 +1538,14 @@ const myhomeStoreMod = TwMyHomeStore.createMyHomeStore({
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   toast: (...a)=>toast(...a),
   previewOn: ()=>!!window._mhPreviewMode,   // 👁 방문자 시점 미리보기 중엔 고치지 않는다
-  rules: TwMyHomeStickerRules,
+  rules: TwMyHomeStickerRules, health: TwApi.health,   // 🔁 health — API 복귀 때 못 보낸 고침을 한 번
 });
 window.addEventListener('beforeunload', ()=>{ myhomeStoreMod.flush(); });   // 앱을 끌 때 못 올린 고침 한 번(결과를 기다리지 않음)
 const socialNamesApi = TwSocialApi.createSocialApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) });   // 🌐 친구 홈 구경 때 이름을 모르는 사람의 이름 한 줄(명함) — 읽기만
 /* 📚 마이홈 북마크 서랍(myhome/bookmark.js) — 바탕화면이 준비되면(MYHOME_DESKTOP.onReady) 폴더로 붙는다. */
 TwBookmark.createBookmark({
   bookshelfStore: bookshelfStoreMod,
-  toast: (...a)=>toast(...a),
+  toast: (...a)=>toast(...a), getMyUserId: (...a)=>getMyUserId(...a),   // 👁 미리보기면 내 책장의 공개 책
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   buildFreeColorPicker: (...a)=>wardrobeMod.buildFreeColorPicker(...a),
 });
@@ -1684,6 +1684,7 @@ const mhVisitMod = TwMyHomeVisit.createMyHomeVisit({
   fetchCards: (...a)=>socialNamesApi.fetchCards(...a),
   refreshFriendProfile: (...a)=>friendsSubMod.refreshProfile(...a),   // 👥 친구면 이름 · 레벨을 새로(목록이 닫혀 있어도)
   friendReqBtn: friendReqBtnMod,   // 🙋 이름 옆 [친구 신청] — 관람 화면을 칠할 때 다시 본다
+  paintEditLock: (...a)=>mhPageMod.paintEditLock(...a),   // ✏️ 고치기 단추 잠금(구경 · 미리보기 · 내 홈 못 받음 — myhome-page.js)
 });
 
 /* ═══ 🔬 __mhClickDiag() — "보이는데 안 눌린다"를 한 줄로 가르는 진단 ═══════════
@@ -1727,7 +1728,6 @@ const asyncPromptMod = TwAsyncPrompt.createAsyncPrompt({
 /* 본문은 myhome-sticker-layout.js 로 옮겼다(앱 FSD 44번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const mhStLayoutMod = TwMyHomeStickerLayout.createMyHomeStickerLayout({
-  _mhViewingUserId: ()=>mhStateMod._mhViewingUserId(),
   _myHomeData: ()=>mhStateMod._myHomeData(),
   applyDesktopRunClass: (...a)=>applyDesktopRunClass(...a),
   renderMyHomeStickers: (...a)=>stickerRenderMod.renderMyHomeStickers(...a),
@@ -1800,7 +1800,7 @@ const myHomeEdit = TwMyHomeEdit.createMyHomeEdit({
   mhUpdateRTCount: (...a)=>richTextMod._mhUpdateRTCount(...a),
   mhClampStickerPos: (...a)=>mhStLayoutMod._mhClampStickerPos(...a),
   mhViewingDisplayName: (...a)=>mhStateMod._mhViewingDisplayName(...a),
-  mhApplyVisitUI: (...a)=>mhVisitMod._mhApplyVisitUI(...a),
+  mhPaintVisitUI: (...a)=>mhVisitMod._mhPaintVisitUI(...a),   // 닉네임 편집 끝 — 칠하기만(자료 다시 받기 없음)
   ytVideoId: (...a)=>plMod.ytVideoId(...a),
   applyThemeToChildDoc: (...a)=>themeUiMod.applyThemeToChildDoc(...a),
   watchMaintenanceInput: (...a)=>TwMaintenance.store.watchInput(...a),
@@ -1830,7 +1830,7 @@ const myHomeEdit = TwMyHomeEdit.createMyHomeEdit({
 /* 📖 방명록(새 글 배지 · 독립 팝업 창 — 웹박수 · 폭죽 · 글 목록 · 쓰기)은 parts/guestbook.js 로 옮겼다(앱 FSD 4번 · docs/APP_FSD_MAP.md).
    ★ 원래 자리인 여기서 만든다 — 모듈이 만들 때 바로 하는 일(#mhGuestbookBtn 클릭 연결 · window 고리 등록)이 예전과 같은 때 돈다.
    함수 deps 는 화살표로 감싼다(부를 때 찾게). _mhViewingUserId 는 다시 대입되는 let 이라 읽는 함수로 넘긴다.
-   부르는 곳은 예전처럼 window 고리(_mhGbStartWatch · _mhGbStopWatch · _mhGbRefreshBadge · _mhReSubscribeGuestbook · openMyGuestbook)를 typeof 로 보고 부른다 — 모듈이 없으면 고리가 없어 조용히 넘어간다.
+   부르는 곳은 예전처럼 window 고리(_mhGbStartWatch · _mhGbRefreshBadge · _mhReSubscribeGuestbook · openMyGuestbook)를 typeof 로 보고 부른다 — 모듈이 없으면 고리가 없어 조용히 넘어간다.
    💬 showChatBubble(머리 위 말풍선)은 방명록이 아니라 바로 아래에 남겼다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
 const guestbookFeed = TwGuestbookFeed.createGuestbookFeed({   // 🌐 방명록 · 웹박수 서버 endpoint(/v2/guestbooks · /v2/me/guestbook) — 원본은 서버. 받기 · 쓰기 · 알림은 feed 가 한다
@@ -3083,8 +3083,8 @@ const appVersionSyncMod = TwAppVersionSync.createAppVersionSync({
   block: (my, highest)=>updateFlowMod.forceAccount(highest),
   warn: (...a)=>console.warn(...a),
 });
-/* 🛰 realtime 끊김 화면(realtime/rt-status-ui.js) — 다시 연결 중 띠 · 로그인 풀림 · 계정 로그아웃 · 업데이트 강제 · 점검 · 모르는 닫힘 */
-TwRtStatusUi.createRtStatusUi({
+/* 🛰 realtime 끊김 화면(realtime/rt-status-ui.js) — 다시 연결 중 띠(방 안은 room-entry 가 roomReconnecting 으로 알림) · 로그인 풀림 · 계정 로그아웃 · 업데이트 강제 · 점검 · 모르는 닫힘 */
+const rtStatusUi = TwRtStatusUi.createRtStatusUi({
   rt: TwRtHub.store, inRoom: ()=>Presence.active(), band: TwRtStatusUi.createRtBandDom(document), noticeMs: TwRtHub.RECONNECT_NOTICE_MS,
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   toLogin: ()=>accountMod._loginDoLogout({ force:true }).then(()=>acctStateMod._acctRelaunchAfterDetach(null)),   // 다시 켜면 게이트가 로그인 화면
@@ -3711,6 +3711,7 @@ const roomEntryMod = TwRoomEntry.createRoomEntry({
   roomRt: TwRoomRt.store,
   runCost: runCost,   // 🩺 좌석 맞춤 시간(1분 [비용] 줄)
 });
+roomEntryMod.onRoomReconnecting((on)=>rtStatusUi.roomReconnecting(on));   // 🛰 방 안 «다시 연결 중» 띠(rt-status-ui — 방 밖 띠와 같은 #rtBand)
 roomEntryMod.onRoomChanged(()=>listenUi.sync());   // 🎧 같이 듣기가 방 입장 모듈을 몰라도 되게(위층이 건다)
 roomEntryMod.onRoomChanged(()=>{ chatFocusMod.migrateOptIn(); });   // 📊 옛 켬 표시(tw.roomFocus.*)를 그 방에 들어왔을 때 서버로 한 번
 const secretRemember = TwSecretRemember.createSecretRemember({ api: TwApi.authed, isRoomCode: roomEntryMod.isRoomCode, isSecretCode: TwRoomState.isSecretCode });   // 🔑 시크릿룸 코드 기억 — API endpoint(room/secret-remember.js) · 아래 [방 설정] 줄 · 최근 방 🔑 가 같이 쓴다
@@ -4146,7 +4147,7 @@ const closetMod = TwCloset.createCloset({
   renderLauncher: (...a)=>renderLauncher(...a),
   creatorOpen: ()=>creatorOpen,
   curSlot: ()=>curSlot,
-  storage: localStorage,
+  storage: localStorage, health: TwApi.health,   // 🔁 health — API 복귀 때 못 올린 고침을 한 번
 });
 closetMod.onChange(()=>{ myInfoMod._miBoxChanged(); launcherCtlMod.renderEmptyState(); closetSnapMod.sync(); });   // 옷장이 바뀌면 [내 정보] 보관함 줄 · 표시 전용 스냅샷(내리기 · 적기) — 내 정보가 옷장보다 먼저 만들어져 여기서 건다
 /* 앱을 끄기 전 — main 이 끄기를 붙잡고 물으면 못 올린 캐릭터 고침을 올리고 기다린 뒤 답한다(상한 8초 · 없으면 바로 · shared/leave-flush.js) */
