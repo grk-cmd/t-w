@@ -209,7 +209,7 @@ const crStampMod = TwCrStamp.createCrStamp({
 - 얼굴 안에서 빠지는 곳은 비율에 안 든다 — 이음새로 버린 삼각형(`_uvFar`)과 뒷면 판정(`_picIntersect` 는 앞면만)이다. 앞의 것은 진단 기록에 수로 남고, 뒷면은 «얼굴 밖» 수에 섞인다.
 - `character/animal.js` 의 `aCommitStamp` 에 찍기 코드가 한 벌 더 있다 — 한쪽을 고치면 다른 쪽도(묶기는 IMPROVEMENT_BACKLOG).
 
-검사: `checks/sim-cr-stamp.js` (모드 · 불러오기 · 초기화 · 찍기 진짜 래스터 · 90% / 20% · 투명한 둘레 · 진단 기록 · 대칭 · 손잡이 · 입구 전제 · stampCoverage · mutation test 20).
+검사: `checks/sim-cr-stamp.js` (모드 · 불러오기 · 초기화 · 찍기 진짜 래스터 · 90% / 20% · 투명한 둘레 · 진단 기록 · 대칭 · 손잡이 · 입구 전제 · 안내 · 기록 숫자 · stampCoverage · mutation test 24).
 
 ## `asset-import.js` — 📥 코드로 추가하기(책상 · 아이템 · 파츠)
 
