@@ -5,7 +5,7 @@
    ・1절: 모드 — 켜기(지우개 끄기 · 버튼 · 패널 · 띄운 그림 자리 · 커서) · 끄기 · clearStampState(그림 · 배치는 남김)
    ・2절: 불러오기 · 초기화 — 그림 아님 무시 · 처음 배치(짧은 변 × 0.4 · 가운데 · 회전 0) · 만진 뒤(dirty)면 비율만 · (true) 는 위치까지
    ・3절: 찍기 — 얼굴 위 픽셀만 칠함 · 되돌리기 한 칸 · 감은눈 표시 · 90% 밖이면 안 찍음 · 20% 넘게 밖이면 알림 · 대칭(치우치면 거울 · 가운데면 생략) ·
-     투명한 둘레는 비율에 안 셈 · 진단 기록 한 줄
+     투명한 둘레는 비율에 안 셈 · 진단 기록 한 줄 · 안내 · 기록 숫자(59% · 348 / 841 · 41%) · 감아 칠함 수
    ・6절: stampCoverage(순수) — 보이는 점만 셈 · 알파 경계 7/8 · 다 투명하면 0 · 상자 반 칸 둘레 · 한쪽만 보이는 그림 · 가로 · 세로로 긴 그림 · 칸 안 어디든
    ・4절: 손잡이 — 끌기 이동 · Shift 가운데 맞춤 · 회전 Shift 15° · 모서리 최소 20 · dirty
    ・5절: 입구 전제 · 7절: mutation test */
@@ -59,7 +59,7 @@ function world(src, o = {}) {
   const partPaintMod = {
     _picIntersect: (ray, ms) => { if (ms[0] !== face || !ndc) return null; const sx = (ndc.x + 1) * 100, sy = (1 - ndc.y) * 100; if (sx < faceL || sx > faceR) return null;
       return { uv: { x: sx / 200 + (o.seamAt !== undefined && sx > o.seamAt ? 0.5 : 0), y: sy / 200 }, point: new V3(sx / 100, sy / 100, 0) }; },   // seamAt: 그 오른쪽은 UV 가 0.5 건너뛴다(이음새)
-    _stampWrapCenter: () => null, _stampWrapFill: () => 0, _wdPicUvScale: () => 1,
+    _stampWrapCenter: () => null, _stampWrapFill: () => o.wrapN || 0, _wdPicUvScale: () => 1,   // wrapN: 감아 칠한 수를 그대로 돌려준다(진단 기록 시험)
   };
   const st = { stampMode: false, stampImg: null, stampDirty: !!o.dirty, stampPlace: { cx: 0, cy: 0, w: 120, h: 120, rot: 0, aspect: 1 },
     cBase: o.noBase ? null : { face }, cCam: {}, symmetry: !!o.symmetry, crStep: o.step || 2, blinkEdited: false };
@@ -131,6 +131,11 @@ function behave(src) {
   w = stamp({ faceL: 100 });
   t(/^도장 일부가 얼굴을 벗어나 잘렸어요 \(\d+%만 찍힘\)$/.test(w.log.toasts[0] || '') && w.px(36, 32)[1] === 255 && w.px(28, 32)[1] === 0, '20% 넘게 밖 — 찍고 «n%만 찍힘» 알림 · 얼굴 위만 칠함');
   t(/^\[도장\] 보이는 점 841 · 얼굴 밖\(뒷면 포함\) \d+ \(\d+%\) · 감아 칠함 0 · 이음새로 버린 삼각형 0\(대칭 포함\) · 찍음$/.test(w.log.notes[0] || '') && w.log.notes.length === 1, '찍으면 진단 기록 한 줄 — 보이는 점 · 얼굴 밖 · 감아 칠함 · 이음새로 버린 삼각형');
+  /* 숫자 고정 — 얼굴이 화면 100 부터면 격자 열 0~13(화면 80~98.6)이 빗나가고, 바깥 메우기가 12 · 13 열을 채워 0~11 열 × 29 줄 = 348 / 841 이 밖(41%) · 찍힘 59% */
+  w = stamp({ faceL: 100 });
+  t(w.log.toasts[0] === '도장 일부가 얼굴을 벗어나 잘렸어요 (59%만 찍힘)' && /^\[도장\] 보이는 점 841 · 얼굴 밖\(뒷면 포함\) 348 \(41%\) · /.test(w.log.notes[0] || ''), '숫자 — 안내는 찍힌 몫(59%) · 기록은 밖 몫(348 / 841 · 41%) · 바깥 메우기 뒤에 센다');
+  w = stamp({ wrapN: 5 });
+  t(/ · 감아 칠함 5 · /.test(w.log.notes[0] || ''), '진단 기록의 «감아 칠함» 은 감아 칠하기가 돌려준 수 그대로');
   w = stamp({ seamAt: 100 });
   const seamN = +(((w.log.notes[0] || '').match(/이음새로 버린 삼각형 (\d+)/) || [])[1] || 0);
   t(seamN > 0 && seamN <= 2 * 28, '이음새(UV 가 건너뜀)에 걸친 삼각형은 버리고 그 수를 진단 기록에 — 한 줄(세로 28칸 × 2) 안');
@@ -220,6 +225,10 @@ const breaks = [
   ['가로 · 세로 칸 번호 뒤바꿈', (m) => m.replace('if(!hits[j * (N + 1) + i]) missed++;', 'if(!hits[i * (N + 1) + j]) missed++;'), null, null],
   ['세로 둘레를 가로 길이로', (m) => m.replace('Math.floor((j - 0.5) / N * imgH)), y1 = Math.min(imgH, Math.ceil((j + 0.5) / N * imgH))', 'Math.floor((j - 0.5) / N * imgW)), y1 = Math.min(imgH, Math.ceil((j + 0.5) / N * imgW))'), null, null],
   ['줄마다 첫 픽셀만 봄', (m) => m.replace('{ if(src[(y * imgW + x) * 4 + 3] >= STAMP_ALPHA_MIN){ seen = true; break; } }', '{ if(src[(y * imgW + x) * 4 + 3] >= STAMP_ALPHA_MIN){ seen = true; } break; }'), null, null],
+  ['안내 숫자를 밖 몫으로', (m) => m.replace('Math.round((1-cov.ratio)*100)', 'Math.round(cov.ratio*100)'), null, null],
+  ['기록 % 를 밖 수로', (m) => m.replace("' (' + Math.round(cov.ratio*100) + '%)", "' (' + cov.missed + '%)"), null, null],
+  ['감아 칠함 수를 0 으로', (m) => m.replace("감아 칠함 ' + _wrapN", "감아 칠함 ' + 0"), null, null],
+  ['바깥 메우기 전에 셈', (m) => m.replace('  extrapolateUVs(uvs, N);\n  const imgW', '  const imgW').replace('  const cov = stampCoverage(uvs, N, srcD, imgW, imgH);', '  const cov = stampCoverage(uvs, N, srcD, imgW, imgH);\n  extrapolateUVs(uvs, N);'), null, null],
   ['다 투명하면 ratio 1', (m) => m.replace('ratio: visible ? missed / visible : 0', 'ratio: visible ? missed / visible : 1'), null, null],
   ['진단 기록 안 남김', (m) => m.replace("  _note('이음새로 버린 삼각형 ' + _seamDrop + '(대칭 포함) · 찍음');\n", ''), null, null],
   ['이음새 버림을 안 셈', (m) => m.replace('{ _seamDrop++; return; }', '{ return; }'), null, null],
