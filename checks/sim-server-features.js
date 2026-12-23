@@ -2,7 +2,7 @@
    실행:  node checks/run.js sim-server-features
    ★ 왜 이 검사가 있는가 — 0.14 의 몇 기능은 Firebase DB · Functions 에 직접 읽고 쓰게 만들어졌고, 0.13 은 Firebase DB 쓰기를 잠갔다.
      서버가 받을 때까지 입구만 닫아 두는데, 입구가 하나라도 열려 있으면 버튼을 눌렀을 때 조용히 실패하거나 오류 번호가 뜬다.
-   ・1절: 표 — 이름 일곱 · 서버가 받은 것(ON)만 true · 모르는 이름은 던진다 · 바꿀 수 없다
+   ・1절: 표 — 이름 여덟 · 서버가 받은 것(ON)만 true · 모르는 이름은 던진다 · 바꿀 수 없다
    ・2절: 입구 — 모듈을 실제로 불러 «꺼져 있으면 닫힌다» 를 본다(플레이리스트 👍 · #공지 · #집중 · 친구 신청 사유 · 내 색)
    ・3절: app.js 가 표에 묻는 줄 셋(크리스마스 창 · #공지 · #집중) 둠 · mutation(2절 끝 친구 신청 사유 · 내 색 · 구글 단추 글자 찾기와 그 밖 배선은 #1221 에서 걷었다 · playlistLike · friendReqMsg · themeCustomSave · 메일 지연 · accrualRoom 은 다른 실행 검사가 빨강을 낸다)
    ・4절: mutation test */
@@ -18,7 +18,7 @@ for (const f of ['shared/server-features.js', 'app.js', 'desk-companion-prototyp
   SRC[f] = read(f);
   if (SRC[f] == null) { say('  ? 원본 못 찾음 — ' + f); process.exit(2); }
 }
-const NAMES = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave'];
+const NAMES = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave', 'inviteHostOnly', 'bugImages', 'bugAnon', 'dayStart'];
 /* 서버가 받은 기능 — 켜 둔다 · xmas: api xmas 컨텍스트(xmas-api.js · t-w-server #342 · #344 · #346 · #347) · chatNotice: /v2/rooms/{code}/notices(t-w-server v0.3.6 · chat-notice-api.js) · chatFocus: /v2/rooms/{code}/focus(t-w-server v0.3.6 · room-focus-api.js · 쌓기는 focus-progress) · googleChange: PUT /v2/me/google(#1101) · friendReqMsg: POST · GET /v2/me/friend-requests 의 message(t-w-server #364) · themeCustomSave: GET · PUT /v2/me/theme-custom(t-w-server #363) */
 const ON = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave'];
 const loadSF = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwServerFeatures; };
@@ -38,7 +38,7 @@ function judgeTable(src) {
 
 say('── 1. 표');
 const T = judgeTable(SRC['shared/server-features.js']);
-chk(T.names, '이름 일곱(xmas · chatNotice · chatFocus · playlistLike · googleChange · friendReqMsg · themeCustomSave)');
+chk(T.names, '이름 열(xmas · chatNotice · chatFocus · playlistLike · googleChange · friendReqMsg · themeCustomSave · inviteHostOnly · bugImages · bugAnon · dayStart)');
 chk(T.allOff, '서버가 받은 것(' + ON.join(' · ') + ')만 켜짐 · 나머지는 꺼짐');
 chk(T.throws, '모르는 이름은 던진다(글자를 잘못 쓰면 조용히 꺼진 채 남지 않게)');
 chk(T.frozen, '표와 모듈은 바꿀 수 없다');

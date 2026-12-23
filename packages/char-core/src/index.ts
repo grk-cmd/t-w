@@ -9,6 +9,7 @@ export const VERSION: string = __CHAR_CORE_VERSION__;
 
 export {
   CLONE_CODE_PREFIX,
+  PUBLIC_CODE_PREFIX,
   CLONE_TEX_SIZE,
   b64,
   unb64,
@@ -19,8 +20,12 @@ export {
   defFromPayload,
   encodeCloneCode,
   decodeCloneCode,
+  isPublicCode,
+  encodePublicCode,
+  readPublicPayload,
+  validatePayload,
 } from './clone-code';
-export type { CloneDefIn, CloneDefOut, DataUrlSource, EncodeOptions } from './clone-code';
+export type { CloneDefIn, CloneDefOut, DataUrlSource, EncodeOptions, DecodeOptions } from './clone-code';
 export * as uvFill from './uv-fill';
 export { createBody, BASE_HEIGHT } from './body';
 export { createFace, CANVAS_SZ, FACE_SYM_SUM, SKIN_COLORS } from './face';

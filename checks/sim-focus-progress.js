@@ -2,7 +2,8 @@
    focus-progress.js 를 가짜 서버 경로(focusApi) · 가짜 계정 칸 · 가짜 세션 위에서 그대로 돌린다. 답은 손으로 풀어 줘서(deferred) «보내는 중» 의 모든 순간을 잡는다.
    ・1절: 시작 — GET 한 번 → loading → ready(레벨 · 회차 · 별은 서버 값) · 실패 → failed + E-FOCUS-10 한 번 · 다시 받기(창 열기) 실패 → E-FOCUS-01 한 번 · 두 번 시작해도 GET 한 번
    ・1-2절: 레벨 모름(B-1128-2) — idle · loading · failed 에서 getFocusLevel 은 null(1 이 아니다) · 진단 [집중] 줄(시작 · 받기 시작 · 받음 · 못 받음 — 오류 code · 이름만) · blockStart(켜는 차례가 멈춤 → failed · [다시 시도] 는 까닭을 다시 알림 · 요청 0)
-   ・2절: 보내는 때 — 599 → 0번 · 600 → 1번 · 레벨 경계(3600)를 넘기는 순간 1번 · 집중 끝남은 60초 이상일 때만 · 켤 때 남은 몫 · 받기 전에는 안 보냄
+   ・2절: 보내는 때 — 599 → 0번 · 600 → 1번 · 레벨 경계(3600)를 넘기는 순간 1번 · 켤 때 남은 몫 · 받기 전에는 안 보냄
+   ・2-2절: 잠깐 쉬며 일하는 1시간 — 진짜 window-mode.js _applyActiveAppState 가 쌓아 넘긴다(집중 90초 · 쉼 20초 되풀이) · 올리기는 7번 이하(600초 칸 6 + 레벨 경계 1) · 쉼마다 보내지 않는다
    ・3절: 한 줄 — 보내는 중 1초씩 쌓기 → 남은 몫 = 쌓인 것 − 보낸 것 · busy 면 again 한 번 · acceptedSec < sent 면 나머지를 버림
    ・4절: 실패 — 미전송분 그대로 · E-FOCUS-02 한 번(이어지는 실패 · 성공하면 풀림) · 타이머 0 · 혼자 다시 보내지 않음
    ・5절: 계정 바뀜 — reset 뒤 늦은 답(GET · 올리기 · 별 색)은 아무것도 안 바꾼다 · A 로 읽고 B 로 바뀐 뒤 쓰기 → 요청 0(진짜 focus-api)
@@ -10,7 +11,7 @@
    ・7절: 읽기 — 해금 레벨 = 서버 레벨 · 별 모양 · 레벨 막대용 합계(받기 전 null) · 로그아웃 올리기 · 앱 끄기 · 옛 누적 올리기
    ・7-2절: 쌓는 곳(#1099) — 시크릿룸 안이면 방 endpoint 한 곳 · 아니면 /v2/me · 한 요청은 한 곳(같은 초가 두 길로 안 감) · 곳이 바뀌면 앞 몫은 앞 곳으로 · 방 안은 60초 칸
    ・8절: 쌓는 곳 이음 — app.js 가 #집중 탭이 있는 방일 때만 방 코드를 넘긴다
-   ・9절: mutation test */
+   ・9절: mutation test(쉼마다 보내기를 되살리면 2-2절이 빨강) */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0, quiet = false, qfail = 0;
@@ -23,6 +24,7 @@ const SRC0 = {
   LS: pick(['load-state.js', 'parts/shared/load-state.js', 'app/parts/shared/load-state.js']),   // 받기 틀 — 진짜를 넘긴다(sim-load-state 가 틀 자체를 본다)
   API: pick(['focus-api.js', 'parts/focus/focus-api.js', 'app/parts/focus/focus-api.js']),
   APP: pick(['app.js', 'parts/app.js', 'app/parts/app.js']),
+  WM: pick(['window-mode.js', 'parts/launcher/window-mode.js', 'app/parts/launcher/window-mode.js']),   // 쌓는 쪽(2-2절) — 집중이 끊길 때 무엇을 부르나
 };
 for(const k of Object.keys(SRC0)) if(!SRC0[k]){ console.log('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 
@@ -70,6 +72,31 @@ function world(S, o){
   return W;
 }
 const okAcc = (total, accepted) => ({ status: 'ok', progress: prog(total), acceptedSec: accepted });
+
+/* 잠깐 쉬며 일하는 시간 — 진짜 window-mode.js _applyActiveAppState 를 1초마다 불러 쌓게 하고(집중 focusSec · 쉼 pauseSec 되풀이),
+   올리기 답은 오는 대로 바로 풀어 준다. 쉼 = 입력이 멈춰 집중 창(1.5초)이 지남 — 포커싱 어플은 그대로 앞 */
+async function workWithPauses(S, o){
+  const W = await world(S).up(o.base);
+  const t = { now: 0, last: 0 };
+  let focused = 0, done = 0, total = o.base;   // focused — window-mode 가 쌓아 넘긴 초(쉼 첫 1초는 집중 창 1.5초 안이라 쌓인다)
+  const w = {};
+  new Function('window', 'module', 'performance', S.WM)(w, undefined, { now: () => t.now });
+  const wm = w.TwWindowMode.createWindowMode({
+    focusGate: { selfFront: () => false, nextGateSleep: () => false }, setFocusGateSleep: () => {},
+    focusLevelMod: { _mobileOn: () => false, _mobileCountsHere: () => false, addFocusSeconds: (d) => { focused += d; W.mod.addSeconds(d); } },
+    focusWindowMs: () => 1500, officeModeMod: { figureMode: () => false },
+    seatStateMod: { lastActivity: () => t.last, setSelfAppActive: () => {}, setPenAppFocused: () => {} },
+    weeklyChal: { focusTick: () => {}, setKeyPlatform: () => {} },
+    focusProgressMod: () => W.mod,   // 진짜 모듈은 받지 않는다 — 쉼마다 보내기를 되살린 mutation(9절)이 부를 자리
+  });
+  const REG = { hasAnyRegistered: true, isFocusedAppRegistered: true };
+  while(focused < o.focusTotal){
+    for(let i = 0; i < o.focusSec; i++){ t.now += 1000; t.last = t.now; wm._applyActiveAppState(REG); }
+    for(let i = 0; i < o.pauseSec; i++){ t.now += 1000; wm._applyActiveAppState(REG); }
+    while(W.accrues.length > done){ total += W.accrues[done].n; await W.ok(W.accrues[done], okAcc(total, W.accrues[done].n)); done++; }
+  }
+  return { W, focused, sent: W.accrues.reduce((a, x) => a + x.n, 0) };
+}
 
 async function judge(S){
   let W, r;
@@ -176,22 +203,23 @@ async function judge(S){
   chk(W.accrues.length === 1 && W.accrues[0].n === 100, '★ 3600 을 넘기는 그 초 → 요청 1(레벨업 우편이 바로 오게)');
   await W.ok(W.accrues[0], okAcc(3600, 100)); W.add(5);
   chk(W.accrues.length === 1 && W.mod.getFocusLevel() === 2, '  올린 뒤 경계 안쪽 → 더 안 보낸다 · 레벨은 서버 답으로 2');
-  W = await world(S).up(0);
-  W.add(59); W.mod.focusEnded();
-  chk(W.accrues.length === 0, '집중 끝남 — 59초 남음 → 요청 0');
-  W.add(1); W.mod.focusEnded();
-  chk(W.accrues.length === 1 && W.accrues[0].n === 60, '★ 집중 끝남 — 60초 → 요청 1');
   W = world(S, { pending: 700 }); W.start();
   chk(W.mod.unsentSec() === 700 && W.accrues.length === 0, '켤 때 — 계정 칸에 남은 700초를 읽는다 · 받기 전에는 안 보낸다');
   await W.ok(W.gets[0], prog(0));
   chk(W.accrues.length === 1 && W.accrues[0].n === 700, '★ 받은 뒤 남은 몫을 한 번 올린다(켤 때 보내기)');
   W = world(S); W.start(); W.add(5);
-  W.gets[0].rej(new Error('z')); await flush(); W.add(700); W.mod.focusEnded();
+  W.gets[0].rej(new Error('z')); await flush(); W.add(700);
   chk(W.accrues.length === 0 && W.mod.unsentSec() === 705, '받기 못 한 상태 — 쌓기만 하고 보내지 않는다(올릴 길이 없다)');
   const fp0 = W.mod.flushPending(); await flush();
   chk(W.gets.length === 2, '  로그아웃 올리기는 먼저 받기를 한 번 더 해 본다');
   W.gets[1].rej(new Error('n')); await fp0;
   chk(W.accrues.length === 0, '  그래도 못 받으면 올릴 길이 없어 요청 0');
+
+  say('── 2-2. 잠깐 쉬며 일하는 1시간 — 쉼마다 보내지 않는다');
+  { const { W: Wh, focused, sent } = await workWithPauses(S, { base: 1000, focusSec: 90, pauseSec: 20, focusTotal: 3600 });
+    const n = Wh.accrues.length;
+    chk(n >= 5 && n <= 7, '★ 집중 90초 · 쉼 20초를 되풀이한 1시간 → 올리기 ' + n + '번(7번 이하 — 600초 칸 6 + 레벨 경계 1 · 쉼마다 보내지 않는다)');
+    chk(focused >= 3600 && sent + Wh.mod.unsentSec() === focused && Wh.store.get('tw.focusPendingSec') === String(Wh.mod.unsentSec()), '  보낸 초 + 못 올린 초 = 쌓은 초 — 못 올린 몫은 계정 칸에 남아 다음 때에 간다'); }
 
   say('── 3. 한 줄 · 남은 몫');
   W = await world(S).up(0);
@@ -202,11 +230,11 @@ async function judge(S){
   chk(W.mod.unsentSec() === 5 && W.storeWrites > 0 && W.store.get('tw.focusPendingSec') === '5', '★ 답 → 남은 몫 = 쌓은 605 − 보낸 600 = 5(계정 칸에도)');
   chk(W.mod.progress().totalSec === 600, '  진척은 답의 값');
   W = await world(S).up(0);
-  W.add(600); W.mod.focusEnded(); W.add(30);
-  chk(W.accrues.length === 1, '보내는 중에 또 보낼 일(집중 끝남) → again 만 켜고 요청은 그대로 1');
+  W.add(600); W.add(600);
+  chk(W.accrues.length === 1, '보내는 중에 또 보낼 일(다음 600초 칸) → again 만 켜고 요청은 그대로 1');
   await W.ok(W.accrues[0], okAcc(600, 600));
-  chk(W.accrues.length === 2 && W.accrues[1].n === 30, '★ 끝나면 쌓인 몫(30)을 한 번 더');
-  await W.ok(W.accrues[1], okAcc(630, 30));
+  chk(W.accrues.length === 2 && W.accrues[1].n === 600, '★ 끝나면 쌓인 몫(600)을 한 번 더');
+  await W.ok(W.accrues[1], okAcc(1200, 600));
   chk(W.mod.unsentSec() === 0 && W.accrues.length === 2, '  그 뒤 더 안 보낸다');
   W = await world(S).up(0);
   W.add(600); W.add(5);
@@ -410,7 +438,6 @@ async function judge(S){
   chk(sumSent(W) === 659 && W.accrues.every((a) => a.room === null || a.room === 'SCRT-AB12'), '  보낸 초의 합 = 쌓은 초(659) — 한 초도 두 길로 가지 않는다');
   W.add(30); W.room = null; W.add(1);
   chk(W.accrues.length === 2, '방을 나가도 따로 보내지 않는다(끝난 방 endpoint 로 보내지 않게)');
-  W.mod.focusEnded(); chk(W.accrues.length === 2, '  31초는 60초가 안 돼 집중 끝에도 안 보냄');
   W.mod.flushPending(); await flush(); await flush();
   chk(W.accrues.length === 3 && W.accrues[2].room === null && W.accrues[2].n === 31, '  로그아웃 올리기는 보내는 순간의 곳 — 방 밖이면 /v2/me');
   { const W2 = await world(S).up(0); W2.room = 'SCRT-AB12'; W2.add(30); W2.room = 'SCRT-ZZ99'; W2.add(60);
@@ -470,7 +497,6 @@ async function judge(S){
     ['MOD', "const SEND_STEP_SEC = 600; ", "const SEND_STEP_SEC = 500; ", '보내는 칸을 600 이 아닌 값으로'],
     ['MOD', "    if(crossStep || crossLevel) send();", "    if(crossStep) send();", '레벨 경계 보내기를 뺌'],
     ['MOD', "    if(crossStep || crossLevel) send();", "    if(crossLevel) send();", '600초 보내기를 뺌'],
-    ['MOD', "    if(started && loadOf() === 'ready' && unsent() >= END_MIN_SEC) send();", "    if(started && loadOf() === 'ready' && unsent() >= 1) send();", '집중 끝남을 60초 문턱 없이 보냄'],
     ['MOD', "            if(!failShown){ failShown = true; notifyError('E-FOCUS-02', r.err); }", "            notifyError('E-FOCUS-02', r.err);", '이어지는 실패도 번호를 또 띄움'],
     ['MOD', "            failShown = false;\n", "", '성공해도 실패 알림 표시를 안 풂'],
     ['MOD', "            return;   // 미전송분 그대로 · 혼자 다시 보내지 않는다", "            setTimeout(() => send(), 60000); return;", '실패하면 60초 재시도 타이머'],
@@ -508,10 +534,19 @@ async function judge(S){
     ['MOD', "    if(here && lastRoom && here !== lastRoom) outsideRaw = pendingRaw;", "", '방을 바로 옮기면 앞 방 몫이 새 방에 섞임'],
     ['MOD', "(draining || roomPart() >= ROOM_SEND_STEP_SEC)", "(roomPart() >= ROOM_SEND_STEP_SEC)", '로그아웃 때 남은 방 몫을 못 보냄'],
   ];
+  /* 여러 파일을 같이 고쳐야 되살아나는 옛 모양 — [[곳, 글, 바꿀 글] …, 무엇] */
+  BREAKS.push([[
+    ['MOD', "  /* 받는 중이면 끝나기를 기다리고", "  function focusEnded(){ if(started && loadOf() === 'ready' && unsent() >= 60) send(); }\n  /* 받는 중이면 끝나기를 기다리고"],
+    ['MOD', "unsentSec: unsent, addSeconds, flushPending,", "unsentSec: unsent, addSeconds, focusEnded, flushPending,"],
+    ['WM', "  if(accruing) focusLevelMod.addFocusSeconds(dt);\n", "  if(accruing) focusLevelMod.addFocusSeconds(dt);\n  else if(_focusWasActive) deps.focusProgressMod().focusEnded();\n"],
+  ], '★ 집중이 끊길 때 보내기를 되살림(옛 ③ — 쉼마다 POST)']);
   const caught = [];
-  for(const [where, from, to, what] of BREAKS){
-    if(SRC0[where].indexOf(from) < 0){ chk(false, '깨 볼 글을 못 찾음 — ' + what); continue; }
-    const S = Object.assign({}, SRC0); S[where] = S[where].split(from).join(to);
+  for(const b of BREAKS){
+    const edits = Array.isArray(b[0]) ? b[0] : [[b[0], b[1], b[2]]], what = b[b.length - 1];
+    const lost = edits.find(([where, from]) => SRC0[where].indexOf(from) < 0);
+    if(lost){ chk(false, '깨 볼 글을 못 찾음 — ' + what); continue; }
+    const S = Object.assign({}, SRC0);
+    for(const [where, from, to] of edits) S[where] = S[where].split(from).join(to);
     quiet = true; qfail = 0;
     try{ await judge(S); }catch(_){ qfail++; }
     quiet = false;

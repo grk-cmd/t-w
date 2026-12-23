@@ -1,19 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { ACTION_LABEL, LOG_GROUPS } from '@/entities/admin-log';
+import { LOG_GROUPS, SERVER_ACTION_LABEL, SERVER_LOG_GROUPS } from '@/entities/admin-log';
 import { NoApiError } from '@/entities/seasonal/xmas-event';
 import { dismissXmasReport, removeGotLetter, removeOrnament } from '@/features/xmas/moderate-report';
 import { isChangedLetter, returnLetter } from '@/features/xmas/return-letter';
-import { ApiError, AUDIT_ACTIONS, createApi, type Api } from '@/shared/api';
+import { ApiError, createApi, type Api } from '@/shared/api';
 
 /** 가짜 API — 보낸 것을 적고 정한 답을 낸다 */
 function fakeApi(reply: unknown = null, fail?: Error) {
   const calls: [string, string, unknown][] = [];
   const api: Api = {
+    baseUrl: 'https://api.example',
     get: async () => {
       throw new Error('get 은 쓰지 않는다');
     },
-    send: async <T>(method: string, path: string, body?: unknown) => {
-      calls.push([method, path, body]);
+    send: async <T>(
+      method: string,
+      path: string,
+      options?: { body?: unknown; query?: Record<string, unknown> },
+    ) => {
+      const q = options?.query
+        ? '?' + new URLSearchParams(Object.entries(options.query).map(([k, v]) => [k, String(v)])).toString()
+        : '';
+      calls.push([method, path + q, options?.body]);
       if (fail) throw fail;
       return reply as T;
     },
@@ -87,16 +95,11 @@ describe('신고 처리', () => {
       'DELETE /v2/admin/xmas/reports/o-3-12',
     ]);
   });
-  it('작업 기록 화면 이름 · 묶음은 남는다(서버 감사 기록의 동작 이름과 같다)', () => {
-    for (const a of [
-      'xmas.returnLetter',
-      'xmas.removeOrnament',
-      'xmas.removeLetter',
-      'xmas.dismiss',
-    ] as const) {
-      expect(AUDIT_ACTIONS).toContain(a);
-      expect(ACTION_LABEL[a]).toBeTruthy();
+  it('서버 감사 기록의 동작 이름 넷 · 묶음을 작업 기록 화면이 안다', () => {
+    for (const a of ['xmas.returnLetter', 'xmas.removeOrnament', 'xmas.removeLetter', 'xmas.dismiss']) {
+      expect(SERVER_ACTION_LABEL[a]).toBeTruthy();
     }
     expect(LOG_GROUPS.map((g) => g.id)).toContain('xmas');
+    expect(SERVER_LOG_GROUPS).toContain('xmas');
   });
 });

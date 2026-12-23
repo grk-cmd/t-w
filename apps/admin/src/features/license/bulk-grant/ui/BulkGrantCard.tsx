@@ -1,20 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLoadAllLicenses, useRefreshLicenses } from '@/entities/license';
-import { useDb, useEnv, withProdMark } from '@/shared/api';
-import { copyText, usePaging } from '@/shared/lib';
+import { useRefreshLicenses } from '@/entities/license';
+import { useEnv, withProdMark } from '@/shared/api';
+import { copyText, errorMessage, shownName, usePaging } from '@/shared/lib';
 import { Pager, useToast } from '@/shared/ui';
-import { downloadBytes, readSheetFile, writeXlsx, type Grid } from '../lib/sheet';
-import { lookupRows, runBulkGrant } from '../model/bulkGrant';
+import { useBulkGrantPort } from '../api';
+import { downloadBytes, readSheetFile, writeXlsx, type Grid } from '@/shared/sheet';
 import {
   isActionable,
-  issuedIndex,
   judge,
   mapRows,
   MAX_ROWS,
   normalizeCode,
   resultSheet,
   TEMPLATE,
-  type IssuedIndex,
+  type IssuedCheck,
   type JudgeOptions,
   type PlanRow,
   type RowResult,
@@ -44,7 +43,7 @@ interface Sheet {
   grid: Grid;
   map: SheetMap;
   cut: boolean;
-  issued: IssuedIndex | null;
+  issued: IssuedCheck | null;
 }
 
 type Phase = 'idle' | 'reading' | 'preview' | 'running' | 'done';
@@ -57,10 +56,9 @@ function Chip({ st, text }: { st: RowStatus | RowResult; text?: string }) {
 }
 
 export function BulkGrantCard() {
-  const db = useDb();
+  const port = useBulkGrantPort();
   const env = useEnv();
   const toast = useToast();
-  const loadAllLicenses = useLoadAllLicenses();
   const refreshLicenses = useRefreshLicenses();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -117,16 +115,18 @@ export function BulkGrantCard() {
       return;
     }
     const head = `${file.name} · ${data.length}행${cut ? ` (앞 ${MAX_ROWS}행만)` : ''}`;
-    // 발급 이력은 RTDB 통째 목록이 있어야 본다 — 화면을 열 때가 아니라 파일을 고른 뒤에만 받는다(받아 둔 게 있으면 그대로).
-    // 못 받으면 «발급한 적 있음» 판정만 빠진다.
-    let issued: IssuedIndex | null = null;
+    // 발급 이력은 파일을 고른 뒤에만 받는다(화면을 열 때가 아니라). 못 받으면 «발급한 적 있음» 판정만 빠진다.
+    let issued: IssuedCheck | null;
+    let planned: PlanRow[];
     try {
-      issued = issuedIndex(await loadAllLicenses());
-    } catch {
-      issued = null;
+      issued = await port.issued();
+      setInfo(`${head} · 확인 중…`);
+      planned = await port.lookup(data, (n, total) => setInfo(`${head} · 확인 중… ${n}/${total}`));
+    } catch (e) {
+      setPhase('idle');
+      setInfo(`⚠ ${errorMessage(e, '받는 사람을 확인하지 못했어요')}`);
+      return;
     }
-    setInfo(`${head} · 확인 중…`);
-    const planned = await lookupRows(db, data, (n, total) => setInfo(`${head} · 확인 중… ${n}/${total}`));
     setSheet({ fileName: file.name, grid, map: { ...map, data }, cut, issued });
     setLooked(planned);
     setInfo(head + (issued ? '' : ' · ⚠ 발급 이력 확인 못 함'));
@@ -148,7 +148,17 @@ export function BulkGrantCard() {
       return;
     setPhase('running');
     setProgress({ done: 0, total: todo.length });
-    const result = await runBulkGrant(db, rows, (n, total) => setProgress({ done: n, total }));
+    let result: PlanRow[];
+    try {
+      result = await port.run(rows, { reissue: options.reissue }, (n, total) =>
+        setProgress({ done: n, total }),
+      );
+    } catch (e) {
+      // 요청이 통째로 못 갔다(API 판) — 미리 보기로 돌아가 같은 내용으로 다시 보낼 수 있다.
+      setPhase('preview');
+      toast(errorMessage(e, '발급하지 못했어요'));
+      return;
+    }
     setDone(result);
     setPhase('done');
     refreshLicenses();
@@ -309,7 +319,7 @@ export function BulkGrantCard() {
                       {r.raw || <span className="soft">비어 있음</span>}
                       {r.code && r.code !== shown && <span className="soft"> → {r.code}</span>}
                     </td>
-                    <td>{r.name || '—'}</td>
+                    <td>{r.code ? shownName(r.name) : '—'}</td>
                     <td className={styles.memo} title={r.memo}>
                       {r.memo}
                     </td>

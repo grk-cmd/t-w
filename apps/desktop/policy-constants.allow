@@ -34,6 +34,7 @@ app/parts/chat/chat-focus.js:NAME_MAX | c | 글자 길이 · 크기 형식(입�
 app/parts/chat/chat-history.js:CHAT_SERVER_KEEP_MS | b | 이전 대상 #1285 · 제안 키 `chat.keepDays` · 서버 보관 3일 사본(설정을 받아 써야 함)
 app/parts/chat/chat-history.js:CHAT_FIRST_LIMIT | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/chat/chat-history.js:CHAT_KEEP_MAX | b | 이전 대상 #1285 · 제안 키 `chat.keepLines` · 채널마다 300줄(서버 KEEP_LINES 사본)
+app/parts/chat/chat-history.js:CHAT_STORE_GRACE_MS | b | 이전 대상 #1285 · 맞추기 여유 2분 — 서버 설정 `room.chatStoreRetry` 의 최대 재시도 시간(n 번째 intervalMs×n · 최대 27.5분)보다 커야 함(설정을 받아 계산해야 함)
 app/parts/chat/chat-history.js:FLUSH_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/chat/chat-notice-api.js:MAX_PER_ROOM | b | 이전 대상 #1285 · 제안 키 `chat.noticeMaxPerRoom` · 방마다 공지 20(서버 사본)
 app/parts/chat/chat-notice.js:TEXT_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
@@ -66,7 +67,6 @@ app/parts/focus/focus-level.js:MOBILE_TICK_MS | c | 앱 안 동작 타이밍(대
 app/parts/focus/focus-progress.js:SEND_STEP_SEC | b | 이전 대상 #1285 · 제안 키 `focus.sendStepSec` · 집중 시간 올리기 10분마다
 app/parts/focus/focus-progress.js:ROOM_SEND_STEP_SEC | b | 이전 대상 #1285 · 제안 키 `focus.sendStepSec` · 시크릿룸 #집중 1분마다
 app/parts/focus/focus-progress.js:LEVEL_SEC | c | 레벨 계산식 · 서버 FocusLevel.SECONDS_PER_LEVEL 과 같은 값(서버도 c)
-app/parts/focus/focus-progress.js:END_MIN_SEC | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/focus/focus-progress.js:DELTA_MAX | c | 서버 FocusProgress.MAX_DELTA_SEC 와 같은 요청 형식 상한(앱 고장 판정 · 서버도 c)
 app/parts/focus/focus-share.js:FOCUS_SHOW_MS | b | 이전 대상 #1285 · 제안 키 `focus.shareSec` · 집중 공유 1분마다
 app/parts/focus/focus-total.js:FOCUS_LEVEL_CAP_HOURS | c | 레벨 계산식 · 서버 FocusLevel.MAX_LEVEL 과 같은 데이터 모델 범위(바꾸면 저장된 누적의 해석이 바뀜 · 서버도 c)
@@ -228,6 +228,7 @@ app/parts/shared/blink-timing.js:SINGLES_MIN | c | 앱 안 화면 · 메모리 �
 app/parts/shared/blink-timing.js:SINGLES_SPAN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/blink-timing.js:TRIPLE_STEP_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/blink-timing.js:TRIPLE_TAIL_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/shared/chip-side.js:DRAG_MIN | c | 화면 배치 · 움직임 숫자(끌기 문턱 px · 서버 정책 아님)
 app/parts/shared/dot-render.js:SWEEP_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/shared/env-diag.js:KB_PER_MB | c | 단위 환산 불변값
 app/parts/shared/env-diag.js:STR_MAX | c | 진단 기록 글자 상한(앱 안)
@@ -328,6 +329,8 @@ app/parts/support/bug-api.js:LIMIT_MAX | c | 앱 안 화면 · 메모리 상한 
 app/parts/support/bug-board.js:BUG_TITLE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/support/bug-board.js:BUG_BODY_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/support/bug-board.js:BUG_ENV_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/support/bug-board.js:BUG_IMG_SRC_MAX | c | 📎 고르는 원본 파일 크기 상한(앱 안 입력 형식 — 줄이기 전 · 서버는 원본을 받지 않는다)
+app/parts/support/bug-board.js:BUG_IMG_OUT_MAX | c | 📎 줄인 사진 파일 크기 — Storage 규칙 bug_ jpg 크기와 짝인 형식 계약(규칙과 같이 바꾼다 · sim-bug-images 가 같은지 본다)
 app/parts/support/bug-board.js:BUG_ANS_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/support/bug-board.js:BUG_DRAFT_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/support/bug-board.js:BUG_SIMILAR_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)

@@ -43,7 +43,7 @@ async function exercise(core: any) {
   w.wrapper.userData.colorGroups = pr.colorGroups;
   parts.computeAuthorOffset(w.bb, w.center, bones.head, ch.root, 'hat', bones, {});
   parts.applyXfToWrapper(w.wrapper, { scale: 1, pos: [0, 0, 0], rot: [0, 0, 0], color: { col1: '#ff0000' } }, 'hat', { defaultXf: () => null, defaultOffsets: {} });
-  const code = await core.encodeCloneCode({ face: { toDataURL: () => 'F' }, blink: { toDataURL: () => 'B' }, top: 't', bot: 'b' }, 'pw', { shrinkDataUrl: async (u: unknown) => u });
+  const code = await core.encodeCloneCode({ face: { toDataURL: () => 'data:image/png;base64,Rg==' }, blink: { toDataURL: () => 'data:image/png;base64,Qg==' }, top: 't', bot: 'b' }, 'pw', { shrinkDataUrl: async (u: unknown) => u });
   await core.decodeCloneCode(code, 'pw');
   const geo = { attributes: { uv: { count: 3, getX: (i: number) => [0, 1, 0][i]!, getY: (i: number) => [0, 0, 1][i]! } }, index: null };
   core.uvFill.canvasLayout(8, [geo]);

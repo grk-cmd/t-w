@@ -50,6 +50,7 @@
 | `E-SYS-02` | 내 색을 계정에 저장하지 못했어요. 이 PC 에는 저장했어요 | `shared/theme-ui.js` — 👑 내 색 [저장] 의 서버 쓰기(`PUT /v2/me/theme-custom` · 닿지 못함 · 403 프리미엄 아님) |
 | `E-SYS-09` | 다른 PC 에서 내 색을 먼저 바꿨어요. 그 색으로 맞췄어요. 다시 고르면 저장돼요 | `shared/theme-ui.js` — 👑 내 색 서버 쓰기가 409 `CONCURRENT_UPDATE`(다른 PC 가 먼저 저장) → 계정 것을 다시 읽어 이 PC 를 맞춤 |
 | `E-SYS-10` | 설정을 저장하지 못했어요. 앱을 다시 켜면 이전 설정으로 돌아갈 수 있어요 | `shared/account-store.js` — 계정 칸 PC 쓰기(`localStorage` `setItem` · `removeItem`) 실패(저장 공간이 참 등) · 이어지는 실패는 다시 써질 때까지 한 번 · 계정 확인 전 · 계정을 놓은 틈의 거절은 알리지 않음 |
+| `E-SYS-11` | 설정을 저장하지 못했어요. 다시 눌러 주세요 | `launcher/program-settings.js` — 🖥️ 호환 그리기 방식 켜고 끄기(main 의 설정 파일 쓰기 실패 · 값은 그대로) |
 | `E-SYS-03` | 이 PC 의 글꼴 목록을 읽지 못했어요. 글꼴 이름을 직접 써서 고를 수 있어요 | `shared/font-ui.js` — 👑 내 PC 글꼴 고르기(`queryLocalFonts` 실패 · 막힘) |
 | `E-SYS-04` | 반응을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요 | `status/playlist-like-ui.js` — 플레이리스트 [노래가 좋아요 👍] 보내기(`POST /v2/playlists/likes`) |
 | `E-ACC-06` | 구글 계정을 바꾸지 못했어요. 원래 구글 그대로예요. 잠시 뒤 다시 해 주세요 | `account/account.js` — 🔁 [바꾸기] 서버 `PUT /v2/me/google` 실패(닿지 못함 · 사람이 고칠 수 없는 거절 — 지금 구글 그대로) |
@@ -64,6 +65,9 @@
 | `E-ACC-08` | 로그아웃하는 중에 문제가 있었어요. 앱이 다시 켜진 뒤 이상하면 한 번 더 로그아웃해 주세요 | `account/account.js` — `_wipeAccountLocal`(로그아웃 · 이 PC 에서 계정이 바뀜(`_enterAccount`) · 가입 화면(`license-gate.js`) · 탈퇴)이 메모리를 비우는 칸(가챠 · 옷장 · 플레이리스트 · 일정 · 마이홈 · 책장 · 선물함 · 말랑이 · 버그 제보 등) 중 던진 것이 있음 · 나머지 칸은 비움 · 기록에 칸 이름 · 까닭 |
 | `E-ACC-09` | 캐릭터가 다 저장됐는지 확인하지 못했어요. 잠시 뒤 다시 로그아웃해 주세요 | `account/account.js` — 로그아웃 검문(`_acctPreflight`)에서 옷장 `unsavedCount` 가 던짐 · 0 으로 치지 않고 «확인하지 못했어요»(unknown) 로 막음 — 두 번째 누름(강제)으로만 나간다 |
 | `E-ACC-10` | 구글 창을 열지 못했어요. 잠시 뒤 다시 해 주세요 | `account/google-confirm.js` — 구글 연결 · 바꾸기 · 가입 뒤 [구글도 연결하기] 의 구글 창(`signInWithGoogle` — main IPC)이 던짐 · 결과에 `notified` 를 실어 부르는 쪽(`account.js` · `license-gate.js`)이 문구를 또 띄우지 않음 |
+| `E-ACC-11` | 웹 로그인 창을 열지 못했어요. 잠시 뒤 다시 눌러 주세요 | `account/web-login.js` — [내 정보] [웹에서 로그인] 의 티켓 만들기(`POST /v2/me/web-login-tickets`)가 던짐 · 답에 ticket 이 없음 · 브라우저는 열지 않는다 |
+| `E-ACC-12` | 웹 로그인 기기를 불러오지 못했어요. [다시 시도] 를 눌러 주세요 | `account/web-login.js` — 계정 탭 «웹 로그인 기기» 목록(`GET /v2/me/web-sessions`)이 던짐 · 모양이 다름 · 빈 목록으로 그리지 않고 «불러오지 못했어요 [다시 시도]» |
+| `E-ACC-13` | 웹 로그인 기기를 로그아웃하지 못했어요. 잠시 뒤 다시 눌러 주세요 | `account/web-login.js` — 계정 탭 «웹 로그인 기기» [로그아웃](`DELETE /v2/me/web-sessions/{id}`) · [모두 로그아웃](`DELETE /v2/me/web-sessions`)이 던짐 · 목록은 그대로(이미 없는 세션 `USER_WEB_SESSION_NOT_FOUND` 는 번호 없이 목록에서 뺀다) |
 | `E-FR-06` | 친구 신청을 보내지 못했어요 | `myhome/friend-req-btn.js` — 남의 마이홈 [친구 신청] › [신청하기] |
 | `E-FR-07` | 보낸 친구 요청을 확인하지 못해 보내지 않았어요. 잠시 뒤 다시 해 주세요 | `myhome/seat-friend-req.js` — 좌석 우클릭 친구 신청 › 보낸 요청이 열려 있나(isFriendRequestAlive — GET 보낸 요청) 읽기 실패 · 빈 사유로 다시 보내면 마이홈에서 적은 사유가 지워지므로 보내지 않음 |
 | `E-FR-08` | 즐겨찾기를 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요 | `myhome/friends-sub.js` — 마이홈 친구 목록 ☆ · ⭐ 누르기(`PUT /v2/me/friends/favorite`) 실패 |
@@ -95,6 +99,7 @@
 | `E-CHAT-07` | 집중 기록을 지우지 못했어요. 잠시 뒤에 다시 해 주세요 | `chat/chat-focus.js` — 시크릿룸 #집중 탭에서 «내 기록 지우기» 가 서버에 안 닿음 |
 | `E-CHAT-08` | 집중 기록 설정을 바꾸지 못했어요. 잠시 뒤에 다시 해 주세요 | `chat/chat-focus.js` · 시크릿룸 #집중 탭에서 «이 방 기록에 올리기» 켜고 끄기(`PUT /v2/rooms/{방}/focus/me`)가 서버에 안 닿음 |
 | `E-BUG-08` | 임시저장하지 못했어요. 이 PC 의 저장 공간을 확인해 주세요 | `support/bug-board-ui.js` — 버그 제보 📝 임시저장(localStorage `tw.bugDrafts` 쓰기 실패) |
+| `E-BUG-09` | 사진을 올리지 못했어요. 다시 눌러 주세요 | `support/bug-board-ui.js` — 내 글 [답글 등록] 앞 📎 사진 올리기(Storage 내 폴더 `bug_` — `support/bug-api.js` uploadImage · 10초 넘음 · 형식 · 크기 거절(`IMAGE_UPLOAD`) — 답글은 보내지 않음 · 올린 사진은 기억해 다시 누르면 남은 것만) |
 | `E-ROOM-01` | 방 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요 | `room/room-entry.js` — 랜덤 참여 · 갈아타기(`findRandomRooms`) |
 | `E-ROOM-02` | 방을 옮기지 못했어요. 참여를 다시 눌러 주세요 | `room/room-entry.js` — 갈아타기 뒤 방 밖에 남음 |
 | `E-ROOM-03` | 방 목록을 불러오지 못했어요. 다시 불러오기를 눌러 주세요 | `room/room-lobby-ui.js` — 로비 목록 API(`GET /v2/rooms/lobby`) 읽기 실패(닿지 못함 · 답 모양이 틀림) |
@@ -146,6 +151,8 @@
 | `E-CHAR-29` | 캐릭터 변경을 저장하지 못했어요. 앱을 다시 켜면 이전 모습으로 돌아갈 수 있어요 | `character/gacha.js` — 미보유 가챠 파츠를 벗긴 뒤 `saveSlots` 가 던짐 |
 | `E-CHAR-30` | 3D 모델 일부(책상 · 아이템 · 커미션 몸)를 불러오지 못했어요. 안 보이는 것이 있을 수 있어요 | `character/desk-visual.js` · `character/char-apply.js`(좌석 책상 · 코드 아이템) · `character/wardrobe.js`(꾸미기 미리보기 커미션 몸) · `creator/creator-open.js`(생성기 책상 · 아이템) · `launcher/launcher-preview.js`(런처 미리보기 책상 · 아이템) — 받은 GLB 를 풀다 던짐(`parseGlbFull` · `parseGlbBytes` · `getCommissionScene`). 카탈로그 GLB 받기(`resolveCatalogGlb`) 실패는 던지지 않고 `null` 이라 좌석은 번호 없이 기본 책상 — 만들기 창만 받기가 실패해 비어 있는 GLB 를 이어서 풀다 던질 때 뜬다. 만들기 창 밖은 자산마다 한 번 — app.js 의 인스턴스 하나(`shared/fail-once.js`)를 같이 써서 화면이 달라도 같은 자산이면 그 자산이 풀릴 때까지 다시 안 뜬다 · 만들기 창은 창을 열 때마다 한 번 |
 | `E-CHAR-31` | 캐릭터 그림을 내 저장 공간으로 옮기지 못해 저장하지 못했어요. 인터넷을 확인해 주세요 | `character/closet.js` — 저장 직전 def 안의 남의 경로(`users/{다른 코드}/` — 불러온 캐릭터 코드 · 예전 코드) 그림 · GLB 를 내 경로로 다시 올리지 못함(`slot-codec.js` `_ownDefUrls` · `PIC_REHOST` — 받기 · 올리기 실패 · 이 앱 버킷의 받기 주소가 아님) · 이어지는 같은 실패는 한 번만 · 남의 그림을 빼고 보내지 않음 |
+| `E-CHAR-32` | 코드에 이상한 값이 있어 불러오지 않았어요 | `character/char-code.js` — `importCloneCode`(불러오기 창 · 빈 칸 [＋] 코드 입력) 에서 코어 `decodeCloneCode` 가 invalid 로 던짐(`validatePayload` — 모르는 칸 · PNG 가 아닌 그림 · 우리 Storage 버킷 밖 그림 주소 · GLB 자리에 주소) · DCC1 · DCP1 모두 · 칸에 앉히지 않는다 |
+| `E-CHAR-33` | 공개 코드를 만들지 못했어요. 다시 눌러 주세요 | `character/char-code.js` — 복제 코드 만들기 창에서 비밀번호 없이 [코드 생성](`encodePublic` — 공개 코드 DCP1)이 던짐 |
 | `E-PL-01` | 플레이리스트를 저장하지 못했어요. 고치거나 창을 다시 열면 다시 올려요 | `status/playlist.js` — 내 목록 서버 저장 실패(`_plPublishNow` · `saveMine` failed — 이어지는 동안 한 번만 알림 · 혼자 다시 올리지 않음 — 다음 고침 · 창 열기 · 끌 때 · 로그아웃 때 한 번) |
 | `E-PL-02` | 파도타기는 인터넷 연결이 필요해요 | `status/playlist.js` — 🌊 파도타기 무작위 · 친구 지목에서 목록을 못 불러옴(`_plPeek` · `_plPeekFriend` — `fetchRandom` · `fetchOf` 던짐) |
 | `E-PL-03` | 명함을 못 받았어요. 이름 · 사진이 비어 보일 수 있어요 | `status/playlist.js` — 명함(`fetchPlaylistCard` · 서버 사본) 받기 실패(내 명함 첫 읽기 · 파도타기로 건너간 순간 — Firebase 로 물러나지 않음) |
@@ -171,7 +178,7 @@
 | `E-GIFT-09` | 그 집 선물을 불러오지 못했어요 | `myhome/gift-box.js` — 친구 집을 구경할 때 그 집에 나온 선물 받기(`GET /v2/gifts/{code}`) 실패(그 사람이 없음은 번호 없이 «선물 없음») |
 | `E-GIFT-07` | 내 말랑이를 불러오지 못해 선물 창을 열지 못했어요 | `myhome/mallang-store.js` — 친구 줄 우클릭 선물 보내기 창(`mallang.js` `openGift`)을 열 때 내 칸 받기(`pullMine` site `sendOpen` — `GET /v2/me/mallangs`) 실패 · 창을 열지 않음 |
 | `E-FOCUS-01` | 포커스 기록을 불러오지 못했어요 | `focus/focus-progress.js` — 서버 진척 받기 실패(GET /v2/me/focus) · 내 정보 · 포커스 기록창을 열 때 · 레벨 문 [다시 시도] 에서 못 받은 상태면 다시 받다 실패한 때만 알림(켤 때의 실패는 `E-FOCUS-10`) |
-| `E-FOCUS-02` | 집중 시간을 서버에 올리지 못했어요. 다음에 같이 올릴게요 | `focus/focus-progress.js` — 집중 시간 올리기 실패(POST /v2/me/focus/accruals · 시크릿룸 안이면 POST /v2/rooms/{방}/focus/accruals — 끝난 방 LICENSE_SECRET_ROOM_NOT_FOUND 포함) · 이어지는 같은 실패는 한 번만(성공하면 풀림) · 혼자 다시 보내지 않고 다음 올리는 때(10분 · 레벨 경계 · 집중 끝 · 로그아웃 · 켤 때)에 |
+| `E-FOCUS-02` | 집중 시간을 서버에 올리지 못했어요. 다음에 같이 올릴게요 | `focus/focus-progress.js` — 집중 시간 올리기 실패(POST /v2/me/focus/accruals · 시크릿룸 안이면 POST /v2/rooms/{방}/focus/accruals — 끝난 방 LICENSE_SECRET_ROOM_NOT_FOUND 포함) · 이어지는 같은 실패는 한 번만(성공하면 풀림) · 혼자 다시 보내지 않고 다음 올리는 때(10분 · 레벨 경계 · 로그아웃 · 켤 때)에 |
 | `E-FOCUS-03` | 별 색을 저장하지 못했어요 | `focus/focus-progress.js` — 별 색 저장 실패(PATCH /v2/me/focus) · 서버가 아는 이전 색으로 되돌림 |
 | `E-FOCUS-04` | 달성표를 불러오지 못했어요 | `focus/chal-store.js` — 달성표 받기 실패(GET /v2/me/focus/challenges/current · 지난 주) · 사용자가 서랍을 열거나 [다시 시도] 할 때 · 못 불러온 채 서랍 단추를 눌렀을 때(`focus/weekly-challenge.js` _chalWhy)만 알림(시작 · 하루 경계의 실패는 조용히 «못 불러옴») |
 | `E-FOCUS-05` | 달성표를 저장하지 못했어요 | `focus/chal-store.js` — 달성표 시작 · 수정 · 자동 · 포기 저장 실패(PUT /v2/me/focus/challenges/{주} — 409 는 번호 없이 받아 와서 알림) |
@@ -181,10 +188,12 @@
 | `E-FOCUS-09` | 폰 연결을 끊지 못했어요 | `focus/focus-api.js` endpoint — 폰 연결 끊기(DELETE /v2/me/focus/mobile-link) |
 | `E-FOCUS-10` | 레벨을 불러오지 못했어요. 내 정보에서 [다시 시도] 를 눌러 주세요 | `focus/focus-progress.js` — 서버 진척 받기 첫 실패(GET /v2/me/focus · 켤 때 등 · `shared/load-state.js` notifyOnce) · 시작마다 한 번 · 그 뒤는 API 복귀(`shared/api-health.js`) 때 한 번 다시 받는다(번호 없음) · 사용자는 내 정보 · 포커스 기록창 · 레벨 문 [다시 시도](실패하면 `E-FOCUS-01`) · 그동안 레벨은 «모름»(레벨 1 로 치지 않는다 — B-1128-2) |
 | `E-FOCUS-11` | 달성표 오늘 시간을 서버에 올리지 못했어요. 다음에 같이 올릴게요 | `focus/chal-store.js` — 🎯집중 오늘 초 올리기 실패(POST /v2/me/focus/challenges/today/accruals) · 이어지는 같은 실패는 한 번만 · 혼자 다시 보내지 않고 다음 올리는 때에(못 올린 초는 계정 칸에 남는다) |
+| `E-FOCUS-12` | 하루 시작 시각을 불러오지 못했어요 | `focus/day-start.js` — 설정 › 포커싱 «하루 시작 시각» 읽기 실패(GET /v2/me/focus/day-start) · 탭을 열 때마다 한 번 · [다시 시도] |
+| `E-FOCUS-13` | 하루 시작 시각을 바꾸지 못했어요 | `focus/day-start.js` — 하루 시작 시각 바꾸기 실패(PUT /v2/me/focus/day-start) · 쿨다운 거절(`FOCUS_DAY_START_COOLDOWN`)은 번호 없이 서버 문구 · 실패 뒤 서버 값을 다시 읽는다 |
 | `E-BUG-01` | 제보 목록을 불러오지 못했어요 | `support/bug-board-ui.js` — 버그제보 탭 목록 · 필터 · [다음]/[이전] · [다시 시도](`GET /v2/bugs` — 기능 갈래도 공통 code(`api-errors.js`)도 아닌 실패 · «목록을 불러오지 못했어요 [다시 시도]» · 다시 보내지 않음 · 공지 받기 실패는 번호 없이 공지 칸만 비움) |
 | `E-BUG-02` | 제보를 불러오지 못했어요 | `support/bug-board-ui.js` — 글 열기 · 우편함 «가기» · [다시 시도](`GET /v2/bugs/{number}` — 없는 글 · 남의 비공개 글은 번호 없이 «없음» · «비공개» 화면) |
 | `E-BUG-03` | 제보를 올리지 못했어요 | `support/bug-board-ui.js` — 글쓰기 [등록](`POST /v2/bugs` — 하루 상한 · 공지 조건은 번호 없이 안내 · 입력은 그대로 · 다시 보내지 않음) |
-| `E-BUG-04` | 답글을 올리지 못했어요 | `support/bug-board-ui.js` — 내 글 [답글 등록](`POST /v2/bugs/{number}/replies` — 10초 간격 · 글쓴이 아님 · 공지는 번호 없이 안내) |
+| `E-BUG-04` | 답글을 올리지 못했어요 | `support/bug-board-ui.js` — 내 글 [답글 등록](`POST /v2/bugs/{number}/replies` — 10초 간격 · 글쓴이 아님 · 공지 · 사진 요청 없음(`BUG_IMAGES_NOT_ASKED`)은 번호 없이 안내 · 서버가 사진 주소를 거절(`BUG_IMAGE_INVALID`) 포함) |
 | `E-BUG-05` | 공감을 남기지 못했어요 | `support/bug-board-ui.js` — 👍 나도 겪었어요(`PUT /v2/bugs/{number}/like` — 버튼 다시 켬 · 다시 보내지 않음) |
 | `E-BUG-06` | 공개 범위를 바꾸지 못했어요 | `support/bug-board-ui.js` — 내 글 «🔒 비공개로 / 🌐 공개로 바꾸기»(`PATCH /v2/bugs/{number}/visibility` — 답변이 달림 · 글쓴이 아님은 번호 없이 안내 · 그사이 바뀜(`CONCURRENT_UPDATE`)은 글 다시 받기) |
 | `E-BUG-07` | 오늘 남은 제보 수를 불러오지 못했어요 | `support/bug-board-ui.js` — 글쓰기를 열 때 «오늘 N건 남음»(`GET /v2/me/bugs/quota` — [등록] 은 켜 둔다 · 상한은 서버가 [등록] 때 다시 본다) |

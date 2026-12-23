@@ -1507,7 +1507,7 @@ function _texAvgHex(meshes){
 }
 
 /* 무늬 파츠(색조 모드) 밝기 슬라이더 범위(%) — 원본 밝기에 곱한다. 하한이 높으면 검은색에 못 닿는다(짙은 회색에서 멈춤). */
-const WD_TONE_V_RANGE = Object.freeze({ min: 10, max: 160 });
+const WD_TONE_V_RANGE = Object.freeze({ min: 5, max: 160 });
 function buildColorRows(cat, xf, wrapper, syncFn){
   const rows=[];
   const colorGroups = wrapper && wrapper.userData && wrapper.userData.colorGroups;

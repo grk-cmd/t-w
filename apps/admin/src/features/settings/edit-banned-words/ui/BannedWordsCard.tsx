@@ -13,10 +13,11 @@ import styles from './BannedWordsCard.module.css';
 
 type Message = { text: string; error: boolean } | null;
 
-/** config/bannedWords — 앱이 방을 만들 · 바꿀 때 막고, 서버 함수가 방 목록에서 한 번 더 걸러 제목을 비운다. */
+/** 방 제목 금칙어(Firebase 판 config/bannedWords · API 판 room.bannedWords) — 앱이 방을 만들 · 바꿀 때 막고, 방 목록에서 한 번 더 걸러 제목을 비운다. */
 export function BannedWordsCard() {
   const env = useEnv();
-  const { data: saved = [], error, isPending } = useBannedWords();
+  const { data: from, error, isPending } = useBannedWords();
+  const saved = from?.value ?? [];
   const save = useSaveBannedWords();
   const [draft, setDraft] = useState<string | null>(null);
   const [message, setMessage] = useState<Message>(null);
@@ -25,6 +26,7 @@ export function BannedWordsCard() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (!from) return;
     if (parsed.tooLong.length) {
       setMessage({ text: `${BANNED_WORD_MAX_LEN}자를 넘는 낱말: ${parsed.tooLong.join(', ')}`, error: true });
       return;
@@ -53,7 +55,7 @@ export function BannedWordsCard() {
     )
       return;
     save.mutate(
-      { before: saved, words: parsed.words },
+      { from, words: parsed.words },
       {
         onSuccess: () => {
           setDraft(null);

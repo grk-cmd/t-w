@@ -4,6 +4,7 @@
    ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(_b64 · _deriveKey · _unb64 · decryptCode · encryptCode)
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
    ・4절: 진짜 코어(vendor/char-core 빌드 사본)로 만들고 되살려 본다 — 그림 주소 → 캔버스 · 커미션 이름 · 동물 그림만 줄이기 · format 오류
+     · 공개 코드(encodePublic → 비밀번호 없이 되살림) · 머리 가르기(isPublicCode · isCloneCode) · 불러오기 검사(이 앱 버킷 주소는 받고 남의 주소는 invalid)
      (DCC1 칸 · 옛 코드 읽기 호환은 코어 시험 packages/char-core/tests/clone-code.test.ts 가 옛 앱 표본으로 본다)
    [실행] code-crypto.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
 'use strict';
@@ -15,11 +16,11 @@ const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return 
 const MOD = ["code-crypto.js","parts/character/code-crypto.js","app/parts/character/code-crypto.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — code-crypto.js'); process.exit(2); }
 
-const FN_DEPS = ["charDef","loadImg","newCanvas"];
+const FN_DEPS = ["charDef","loadImg","newCanvas","storageBucket"];
 const VAL_DEPS = ["charCore"];
 const GET_DEPS = [];
 const SET_DEPS = [];
-const EXPORTS = ["_b64","_deriveKey","_unb64","decryptCode","encryptCode"];
+const EXPORTS = ["_b64","_deriveKey","_unb64","decryptCode","encryptCode","encodePublic","isPublicCode","isCloneCode"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -77,20 +78,28 @@ async function live(mod){
   const shrunk = [];
   const loadImg = async (u) => { shrunk.push(u); return { src: u }; };
   const newCanvas = () => { const c = { drawn: null }; c.getContext = () => ({ drawImage: (im) => { c.drawn = im.src; } }); return c; };
-  const m = win.TwCodeCrypto.createCodeCrypto({ charCore: g.TwCharCore, charDef: (skin, face, blink, top, bot) => ({ type: 'creator', skin, face, blink, top, bot }), loadImg, newCanvas });
+  const BUCKET = 'together-working.firebasestorage.app';
+  const m = win.TwCodeCrypto.createCodeCrypto({ charCore: g.TwCharCore, charDef: (skin, face, blink, top, bot) => ({ type: 'creator', skin, face, blink, top, bot }), loadImg, newCanvas, storageBucket: () => BUCKET });
   const cv = (u) => ({ toDataURL: () => u });
+  const F = 'data:image/png;base64,RkFDRQ==', B = 'data:image/png;base64,QkxJTks=', A = 'data:image/png;base64,QU5JTQ==';
+  const OWN = 'https://firebasestorage.googleapis.com/v0/b/' + BUCKET + '/o/users%2Fabc%2Fear.png?alt=media';
   const r = {};
-  const human = await m.decryptCode(await m.encryptCode({ skin: 2, face: cv('data:F'), blink: cv('data:B'), top: 't', bot: 'b', deskGlb: 'G', isCommission: true, commName: '' }, 'pw'), 'pw');
-  r.canvas = human.face.drawn === 'data:F' && human.blink.drawn === 'data:B' && human.skin === 2 && human.type === 'creator';
-  r.comm = human.isCommission === true && human.commName === '커미션' && human.deskGlb === 'G';
+  const human = await m.decryptCode(await m.encryptCode({ skin: 2, face: cv(F), blink: cv(B), top: 't', bot: 'b', deskGlb: 'Rw==', isCommission: true, commName: '' }, 'pw'), 'pw');
+  r.canvas = human.face.drawn === F && human.blink.drawn === B && human.skin === 2 && human.type === 'creator';
+  r.comm = human.isCommission === true && human.commName === '커미션' && human.deskGlb === 'Rw==';
   shrunk.length = 0;
-  await m.encryptCode({ face: cv('data:F'), blink: cv('data:B'), animal: true, animalBody: 'data:A', animalEarPaintL: 'https://u' }, 'pw');
-  r.shrink = shrunk.length === 1 && shrunk[0] === 'data:A';      // dataURL 동물 그림만 줄이러 간다 · 얼굴 · 깜빡임 · 주소는 안 간다
+  await m.encryptCode({ face: cv(F), blink: cv(B), animal: true, animalBody: A, animalEarPaintL: 'https://u' }, 'pw');
+  r.shrink = shrunk.length === 1 && shrunk[0] === A;      // dataURL 동물 그림만 줄이러 간다 · 얼굴 · 깜빡임 · 주소는 안 간다
   try{ await m.decryptCode('DCK1.desk.AAAA', 'pw'); r.format = false; }catch(e){ r.format = e.message === 'format'; }
   r.helpers = m._unb64(m._b64(new Uint8Array([0, 255, 7]).buffer)).join() === '0,255,7';
+  const pub = await m.encodePublic({ skin: 1, face: cv(F), blink: cv(B), top: 't', bot: 'b', earPicL: OWN });
+  const back = await m.decryptCode(pub, '');
+  r.pub = pub.startsWith('DCP1.') && back.face.drawn === F && back.earPicL === OWN;     // 공개 코드 · 이 앱 버킷 주소는 받는다
+  r.heads = m.isPublicCode(pub) && !m.isPublicCode('DCC1.x') && m.isCloneCode(pub) && m.isCloneCode('DCC1.x') && !m.isCloneCode('DCK1.x') && !m.isCloneCode(null);
+  try{ await m.decryptCode(await m.encodePublic({ face: cv(F), blink: cv(B), earPicL: 'https://x/track.png' }), ''); r.invalid = false; }catch(e){ r.invalid = e.message === 'invalid'; }
   return r;
 }
-const okLive = (r) => r.canvas && r.comm && r.shrink && r.format && r.helpers;
+const okLive = (r) => r.canvas && r.comm && r.shrink && r.format && r.helpers && r.pub && r.heads && r.invalid;
 (async () => {
   let r; try{ r = await live(MOD); }catch(e){ r = { err: e }; }
   if(r.err) say('  · 던진 것: ' + String(r.err && r.err.message || r.err).slice(0, 120));
@@ -99,9 +108,14 @@ const okLive = (r) => r.canvas && r.comm && r.shrink && r.format && r.helpers;
   chk(r.shrink, '동물 그림 중 dataURL 만 줄이러 간다(얼굴 · 깜빡임 · 주소는 안 줄인다)');
   chk(r.format, 'DCC1 이 아니면 format 오류(char-code.js 가 이 글로 안내를 가른다)');
   chk(r.helpers, '_b64 · _unb64 가 바이트를 그대로 오간다(DCK1 · 커미션 코드가 쓴다)');
+  chk(r.pub, '공개 코드(encodePublic) — DCP1 머리 · 비밀번호 없이 되살림 · 이 앱 버킷의 귀 그림 주소는 받는다');
+  chk(r.heads, '머리 가르기 — isPublicCode(DCP1) · isCloneCode(DCC1 · DCP1 · 그 밖은 아님)');
+  chk(r.invalid, '남의 주소가 든 코드는 invalid(char-code.js 가 E-CHAR-32 로 알린다)');
   for(const [name, f] of [
     ['커미션 이름 채우기 빠짐', m => m.replace("if(_d.isCommission && !_d.commName) _d.commName='커미션';", '')],
     ['줄이기를 안 넘김', m => m.replace('{ shrinkDataUrl: _shrinkDataUrl }', '{ shrinkDataUrl: async (u)=>u||null }')],
+    ['버킷을 안 넘김', m => m.replace('{ bucket: storageBucket() }', '{}')],
+    ['공개 코드를 비밀번호 코드로 만듦', m => m.replace("return charCore.encodePublicCode(def, { shrinkDataUrl: _shrinkDataUrl });", "return charCore.encodeCloneCode(def, '', { shrinkDataUrl: _shrinkDataUrl });")],
     ['얼굴을 주소 그대로 둠', m => m.replace('Object.assign(charDef(skin,fc,bc,top,bot),rest)', 'Object.assign(charDef(skin,_f,_b,top,bot),rest)')],
   ]){
     const m2 = f(MOD);

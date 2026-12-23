@@ -126,6 +126,7 @@ function metaFromWire(meta){
 function metaMatches(meta, want){
   return Object.keys(want).every((k) => {
     if(k === 'title') return (meta.title || '') === want.title;
+    if(k === 'inviteAll') return (meta.inviteAll === true) === want.inviteAll;   // 칸 없음 = false(방장만 · invite-perm.js)
     if(k !== 'tabs') return meta[k] === want[k];
     const cur = (meta && meta.tabs && typeof meta.tabs === 'object') ? meta.tabs : {};
     return Object.keys(want.tabs).every((id) => want.tabs[id] === null ? !cur[id] : !!(cur[id] && cur[id].name === want.tabs[id].name));
@@ -671,13 +672,14 @@ function createRoomRt(deps){
         if(canSend(P)) send({ t: 'poke', to: P.memberId, type: String(type) });
         else hold(P, 'poke', { t: 'poke', to: null, type: String(type) });
       },
-      /* 방장만 — chatOff · open · title · tabs({ s1: { name } | null }) · pw(숫자 4자리 = 걸기 · 바꾸기 / null = 풀기).
+      /* 방장만 — chatOff · open · inviteAll · title · tabs({ s1: { name } | null }) · pw(숫자 4자리 = 걸기 · 바꾸기 / null = 풀기).
          서버가 바뀐 meta 를 돌려주면 ok · 거절은 { ok:false, code }(title · forbidden · badRequest …).
          ⚠️ pw 는 meta 에 돌아오지 않는다(locked 만) — metaMatches 가 pw 칸을 늘 «다름» 으로 봐서 바꾸기는 늘 보낸다. */
       setMeta(fields){
         const want = {};
         if(fields && typeof fields.chatOff === 'boolean') want.chatOff = fields.chatOff;
         if(fields && typeof fields.open === 'boolean') want.open = fields.open;
+        if(fields && typeof fields.inviteAll === 'boolean') want.inviteAll = fields.inviteAll;   // 🙋 누구나 초대(투게더룸 · invite-perm.js)
         if(fields && typeof fields.title === 'string') want.title = fields.title;   // '' = 지움
         if(fields && (fields.pw === null || typeof fields.pw === 'string')) want.pw = fields.pw;   // 4자리 확인은 부르는 쪽(roomPw.isPw) · 서버(badRequest)
         if(fields && fields.tabs && typeof fields.tabs === 'object'){

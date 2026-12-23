@@ -1,12 +1,12 @@
 /* focus-api.js — ⏱ 포커스 · 👑 달성표 · 📱 폰 연결 api provider (검사 sim-focus-api.js)
    책임: 내 진척 읽기(GET /v2/me/focus) · 집중 시간 올리기(POST …/accruals — 시크릿룸 안이면 POST /v2/rooms/{방}/focus/accruals 한 곳으로) · 별 색(PATCH /v2/me/focus) ·
      달성표 한 주 읽기(GET …/challenges/{주} · 이번 주는 …/current) · 한 벌 저장(PUT) · 오늘 달성(POST …/challenges/today) · 보상 칸 받기(POST …/{주}/rewards/{칸}) ·
-     폰 키 만들기 · 끊기(POST · DELETE …/mobile-link). 서버 모양을 화면이 쓰는 모양으로 맞추는 곳은 여기뿐이다(날 경계 dayEndsAt 은 ms).
+     폰 키 만들기 · 끊기(POST · DELETE …/mobile-link) · 하루 시작 시각 읽기 · 바꾸기(GET · PUT …/day-start). 서버 모양을 화면이 쓰는 모양으로 맞추는 곳은 여기뿐이다(날 경계 dayEndsAt 은 ms).
    신원: 늘 토큰의 «나» — 본문에 내 코드 · 레벨 · 양을 싣지 않는다(레벨 · 회차 · 보상 양은 서버가 센다).
    deps: authed — 로그인 API 통로(TwApi.authed — get(path, { auth, onOwner }) · post · put · patch · del(…, { expectOwner }) → Promise<data>)
          warn(...a)(진단 로그)
    내보냄: createFocusApi(deps) → {
-     fetchProgress(uid) → Promise<{ totalSec, level, cycle, cycleLevel, starColor, today }> — 못 읽으면 던진다. today = { day, isoWeek, dayEndsAt(ms) }(서버 «오늘» · 06:00 한국 경계)
+     fetchProgress(uid) → Promise<{ totalSec, level, cycle, cycleLevel, starColor, today }> — 못 읽으면 던진다. today = { day, isoWeek, dayEndsAt(ms), endHour }(서버 «오늘» · 경계는 그 사람의 하루 시작 시각 · endHour 는 끝나는 시각 0~23 — 서버가 안 주면 null)
      accrue(uid, deltaSec, room?) → Promise<{ status, progress?, acceptedSec?, roomAcceptedSec?, err? }> — deltaSec 는 1 ~ 604800 정수(아니면 요청 없이 failed).
        room(시크릿룸 코드)이 있으면 그 방 endpoint 로 보낸다 — 서버가 내 집중을 쌓고 받아들인 초만 방 기록에 더한다(같은 초를 두 길로 보내지 않는다 · 답 모양은 같고 roomAcceptedSec 가 더 있다)
      setStarColor(uid, starColor) → Promise<{ status, progress?, err? }>
@@ -16,10 +16,12 @@
      accrueToday(uid, deltaSec, day) → Promise<{ status, challenge?, acceptedSec?, err? }> — 🎯집중 오늘 초(POST …/challenges/today/accruals · deltaSec 1 ~ 86400 정수, 아니면 요청 없이 failed)
      claimReward(uid, isoWeek, slot) → Promise<{ status, amount?, err? }>
      issueMobileKey(uid) → Promise<{ status, key?, err? }> · unlinkMobile(uid) → Promise<{ status, err? }>
+     fetchDayStart(uid) → Promise<하루 시작 한 벌> — 못 읽으면 던진다. saveDayStart(uid, hour) → Promise<{ status, dayStart?, err? }>
+       하루 시작 한 벌 = { hour, minHour, maxHour, cooldownDays, nextHour, nextFrom, changeableAt(ms|null) } — 범위 · 쿨다운은 서버 값(dayStartOf)
        status = 'ok' | 'stale'(읽은 뒤 로그인한 사람이 바뀌었거나 읽은 적이 없어 보내지 않았다) | 'failed'(err = 서버가 준 오류)
      reset() — 읽은 토큰 주인 기억을 비운다(계정을 놓을 때)
    }
-     순수: progressOf · challengeOf · editBody · failOf · KIND · PATHS · LIMITS (TwFocusApi 위)
+     순수: progressOf · challengeOf · dayStartOf · editBody · failOf · KIND · PATHS · LIMITS (TwFocusApi 위)
    ⚠️ 쓰기는 «읽은 토큰의 주인» 과 묶는다(expectOwner) — 진척 쓰기는 진척을 읽은 주인에, 달성표 쓰기는 달성표를 읽은 주인에. 읽은 적이 없으면 요청 0 · 'stale'.
    ⚠️ 보내는 줄 세우기(한 번에 하나 · 늦은 답 버림)는 부르는 쪽 몫이다 — 이 파일은 요청 하나를 보내고 답을 맞출 뿐이다.
    ⚠️ 보상 양 · 레벨 · 회차 · 오늘 판정은 서버가 센다 — 앱이 센 값을 보내지 않는다(P1).
@@ -38,6 +40,7 @@ const PATHS = Object.freeze({
   todayAccruals: BASE + '/challenges/today/accruals',
   reward: (week, slot) => BASE + '/challenges/' + enc(week) + '/rewards/' + enc(slot),
   mobileLink: BASE + '/mobile-link',
+  dayStart: BASE + '/day-start',
   roomAccruals: (room) => '/v2/rooms/' + enc(room) + '/focus/accruals',
 });
 /* 서버 상한과 같은 값 — 넘기면 서버가 FOCUS_INVALID_DELTA 로 거절한다 */
@@ -68,12 +71,30 @@ const nat = (v) => (typeof v === 'number' && isFinite(v) && v >= 0) ? Math.floor
 const str = (v) => (typeof v === 'string' && v) ? v : undefined;
 const shapeError = () => Object.assign(new Error('응답 모양이 달라요'), { code: 'SHAPE' });
 
-/* 서버 «오늘» → { day, isoWeek, dayEndsAt(ms) }. 모양이 틀리면 undefined */
+const hourOf = (v) => (Number.isInteger(v) && v >= 0 && v <= 23) ? v : undefined;
+
+/* 서버 «오늘» → { day, isoWeek, dayEndsAt(ms), endHour }. 모양이 틀리면 undefined · endHour 는 없거나 틀리면 null(모름 — 문구만 쓰는 값이라 «오늘» 을 버리지 않는다) */
 function todayOf(t){
   if(!isObj(t)) return undefined;
   const day = str(t.day), isoWeek = str(t.isoWeek), end = Date.parse(t.dayEndsAt);
   if(!day || !isoWeek || !isFinite(end)) return undefined;
-  return { day, isoWeek, dayEndsAt: end };
+  const endHour = hourOf(t.endHour);
+  return { day, isoWeek, dayEndsAt: end, endHour: endHour === undefined ? null : endHour };
+}
+
+/* 서버 하루 시작 → { hour, minHour, maxHour, cooldownDays, nextHour, nextFrom, changeableAt(ms|null) }. 모양이 틀리면 undefined.
+   nextHour · nextFrom 은 둘 다 있거나 둘 다 null(한쪽만 오면 틀림) */
+function dayStartOf(d){
+  if(!isObj(d)) return undefined;
+  const hour = hourOf(d.hour), minHour = hourOf(d.minHour), maxHour = hourOf(d.maxHour);
+  const cooldownDays = nat(d.cooldownDays);
+  if(hour === undefined || minHour === undefined || maxHour === undefined || minHour > maxHour || cooldownDays === undefined || !Number.isInteger(d.cooldownDays)) return undefined;
+  const pending = d.nextHour !== null && d.nextHour !== undefined;
+  const nextHour = pending ? hourOf(d.nextHour) : null, nextFrom = pending ? str(d.nextFrom) : null;
+  if(nextHour === undefined || nextFrom === undefined || (!pending && d.nextFrom != null)) return undefined;
+  let changeableAt = null;
+  if(d.changeableAt != null){ changeableAt = Date.parse(d.changeableAt); if(!isFinite(changeableAt)) return undefined; }
+  return { hour, minHour, maxHour, cooldownDays, nextHour, nextFrom, changeableAt };
 }
 
 /* 서버 진척 → 화면 진척. 모양이 틀리면 undefined */
@@ -125,7 +146,7 @@ function editBody(version, c){
 function createFocusApi(deps){
   const authed = deps.authed;
   const warn = deps.warn;
-  const owners = new Map();   // 'progress:uid' · 'challenge:uid' → 마지막으로 읽을 때 쓴 토큰의 주인
+  const owners = new Map();   // 'progress:uid' · 'challenge:uid' · 'dayStart:uid' → 마지막으로 읽을 때 쓴 토큰의 주인
 
   async function read(kind, uid, path){
     if(!uid){ const e = new Error('내 코드 없음'); e.code = 'NO_USER'; throw e; }
@@ -219,11 +240,22 @@ function createFocusApi(deps){
       const r = await write('progress', uid, '폰 연결 끊기', (o) => authed.del(PATHS.mobileLink, o));
       return r.status === 'failed' ? failed(r.err) : { status: r.status };
     },
+    async fetchDayStart(uid){
+      const v = dayStartOf(await read('dayStart', uid, PATHS.dayStart));
+      if(!v) throw shapeError();
+      return v;
+    },
+    async saveDayStart(uid, hour){
+      const r = await write('dayStart', uid, '하루 시작 시각 바꾸기', (o) => authed.put(PATHS.dayStart, { hour }, o));
+      if(r.status !== 'ok') return r;
+      const v = dayStartOf(r.data);
+      return v ? { status: 'ok', dayStart: v } : failed(shapeError());
+    },
     reset(){ owners.clear(); },
   };
 }
 
-const api = { createFocusApi, progressOf, challengeOf, editBody, failOf, KIND, PATHS, LIMITS };
+const api = { createFocusApi, progressOf, challengeOf, dayStartOf, editBody, failOf, KIND, PATHS, LIMITS };
 if(typeof window !== 'undefined') window.TwFocusApi = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

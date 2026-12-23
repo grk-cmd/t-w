@@ -241,11 +241,17 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - 검사: `sim-device-toggle.js`
 
 ## `chip-side.js` — 📍 캐릭터 메뉴 버튼 자리
-- 책임: 실행 화면 캐릭터의 메뉴 버튼 묶음(`#myStatusChip`)을 이름표 아래(가로)에 둘지 몸 오른쪽(세로)에 둘지 정하는 규칙과, 이 PC 에서 고른 값(`tw.chipSide` — `auto` 처음 값 · `under` · `right`).
-- `auto`: 이름표 아래에 놓으면 창 아래 끝(작업표시줄 위)을 넘을 때만 오른쪽. 돌아올 때는 `HYST` 만큼 여유가 더 있어야 한다(경계에서 깜빡이지 않게).
-- 오른쪽 자리(`placeSide`): 몸 오른쪽에 붙이고 화면 오른쪽 끝을 넘으면 몸 왼쪽으로 넘긴다. 세로는 캐릭터 클릭 원 가운데.
-- deps: `storage`. 내놓는 것: `mode()` · `set(m)`(모르는 값은 던짐 · 상태칩은 프레임마다 `mode()` 를 읽어 알림이 없다) · `wantRight` · `placeSide` · `EDGE`.
-- 쓰는 곳: 상태칩 배치(`status/status-chip.js` `updateMyStatusChipPosition`) · ⚙ 설정 › 화면 표시 «메뉴 버튼 자리»(`launcher/settings-panel.js`). 설정 창 → 상태칩 순환이 안 생기게 shared 에 둔다.
+- 책임: 실행 화면 캐릭터의 메뉴 버튼 묶음(`#myStatusChip`) 자리 규칙과, 이 PC 에서 고른 값.
+  - 모양 `tw.chipSide`: `auto`(처음 값) · `under`(가로메뉴 · 이름표 아래) · `right` · `left`(세로메뉴 · 몸 오른쪽 · 왼쪽).
+  - 따로 두기 `tw.chipFree`(`'1'`) · 둔 자리 `tw.chipFreePos`(창 크기에 대한 비율 `{x, y}`). 따로 두기는 가로 · 세로 모양과 같이 켜지고 `auto` 와는 같이 켜지지 않는다.
+- 설정 단추 넷을 누른 다음 값은 `pick` 한 곳: 자동(따로 두기 끔) · 가로메뉴 · 세로메뉴(이미 세로면 오른쪽 ↔ 왼쪽) · 따로 두기(켜고 끔 · `auto` 면 가로로).
+- `auto`: 이름표 아래에 놓으면 창 아래 끝(작업표시줄 위)을 넘을 때만 세로(오른쪽). 돌아올 때는 `HYST` 만큼 여유가 더 있어야 한다(경계에서 깜빡이지 않게).
+- 세로 자리(`placeSide`): 고른 쪽 몸 옆에 붙이고 그쪽 화면 끝을 넘으면 반대쪽으로 넘긴다. 세로는 캐릭터 클릭 원 가운데.
+- 따로 둔 자리(`placeFree`): 비율을 화면 좌표로 · 모니터가 바뀌어 화면 밖이면 안쪽으로 당겨 보인다(저장값은 그대로). 둔 자리가 없으면(처음 켬 · «처음 자리로» · 창 위치 초기화) 상태칩이 그 프레임의 캐릭터 곁 자리를 둔 자리로 삼는다.
+- 끌기 문턱 `DRAG_MIN`(`dragStarted`) — 이만큼 끌어야 옮긴다(누르다 살짝 밀린 것은 클릭).
+- ▾ 메뉴가 펼칠 쪽(`menuSide`): 메뉴 묶음이 캐릭터 가운데보다 통째로 왼쪽이면 왼쪽(캐릭터 반대편), 아니면 오른쪽. 상태칩이 칩을 놓을 때 정하고, ▾ 메뉴 · 메뉴가 연 창(🎵 · 🎧)이 그쪽부터 펼친다(벽에 닿으면 반대쪽).
+- deps: `storage`. 내놓는 것: `mode()` · `free()` · `freePos()` · `press(단추)`(모르는 단추 · 자리는 던짐) · `setFreePos(p, save)`(끄는 동안은 `save=false` 로 기억만) · `wantVertical` · `placeSide` · `placeFree` · `menuSide` · `toRatio` · `dragStarted` · `EDGE`. 상태칩은 프레임마다 읽어 알림이 없다.
+- 쓰는 곳: 상태칩 배치(`status/status-chip.js` `updateMyStatusChipPosition`) · 끌기(`status/chip-drag.js`) · ⚙ 설정 › 화면 표시 «메뉴 버튼 자리» · 창 위치 초기화(`launcher/settings-panel.js`). 설정 창 → 상태칩 순환이 안 생기게 shared 에 둔다.
 - 검사: `sim-chip-side.js`
 
 ## json-store.js — 💾 localStorage JSON 칸 읽기 · 쓰기 한 곳
@@ -429,7 +435,7 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 
 ## `own-image.js` — 🖼 내 그림을 Storage 내 폴더에 바로 올리기
 
-- **책임**: 마이홈(책장 책등 포함) · 디데이 카드 · 박수 · 말랑이 그림의 경로 이름(`users/{내 Storage 폴더}/{mh|dday|clap|mallang}_{무작위 id}.{png|webp|jpg}`)과 올리기 한 번. 폴더는 서버가 `GET /v2/me` 로 준 `storageFolder`(무작위 20자 — 그림 주소에 사용자 코드가 드러나지 않게). 이름 머리 · 형식 · 상한은 서버 URL 검사 · Storage 규칙(이름마다 형식 · 상한)과 같다.
+- **책임**: 마이홈(책장 책등 포함) · 디데이 카드 · 박수 · 말랑이 그림 · 버그제보 답글 사진(`bug_` · jpg 만)의 경로 이름(`users/{내 Storage 폴더}/{mh|dday|clap|mallang|bug}_{무작위 id}.{png|webp|jpg}`)과 올리기 한 번. 폴더는 서버가 `GET /v2/me` 로 준 `storageFolder`(무작위 20자 — 그림 주소에 사용자 코드가 드러나지 않게). 이름 머리 · 형식 · 상한은 서버 URL 검사 · Storage 규칙(이름마다 형식 · 상한)과 같다.
 - **deps**: `folder()`(내 Storage 폴더 — `firebaseAPI.storageFolder()` · app.js 가 `bindStorageFolder` 로 이은 로그인 세션의 `me.storageFolder`(`appBoot.storageFolder()`) · 모르면 null) · `newId()` · `put(path, bytes, contentType)` → `{ done: Promise<주소>, cancel() }`(firebase-init `putOwnFile`) · `later(fn, ms)` → 해제 함수 · `owner()` → 지금 로그인 uid(`firebaseAPI.authCurrentUid`).
 - **내놓는 것**: `window.TwOwnImage` — `KINDS` · `TIMEOUT_MS` · `pathOf` · `createOwnImage(deps).upload(kind, img, { expectOwner })`. 형식 · 크기 판정은 부르는 provider 가 `image-bytes.js` 로 먼저 한다.
 - **함정**: 읽은 토큰 주인(`expectOwner`)이 지금 로그인과 다르면 요청 없이 `OWNER_CHANGED`(경로의 폴더가 지금 계정 것이라 규칙은 계정 바뀜을 못 막는다). 폴더를 모르면 사용자 코드로 대신하지 않고 요청 없이 `IMAGE_UPLOAD`(`cause.code` `NO_FOLDER`) — 부르는 provider 의 «그림을 못 올림» 번호가 그대로 뜬다. Storage 거절(주인 아님 · 상한) · 닿지 못함 · 10초 넘음(`cancel()`) · 빈 주소는 `IMAGE_UPLOAD` 로 던진다(원인은 `cause`). 0.13 앱이 쓰는 서버 endpoint(`POST /v2/me/images`)는 서버에 남아 있다.
@@ -507,7 +513,7 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 
 - **책임**: 운영 값(방 상한 · 정원 · 방 연결 시간 · 앱 · 방 최소 버전 · 금칙어 · 초대 게이트 · 제보 · 박수 · 선물 하루 상한)을 서버 `GET /v2/config` 한 곳에서 받아 칸마다 씻어 둔다. 못 받으면 이 PC 저장값(2판) → 기본값. Firebase config 칸은 읽지 않는다. 저장값도 없으면 칸마다 다르다(CLAUDE.md «모르는 값을 그럴듯한 값으로 바꾸지 않는다»): 서버가 판정하는 값(방 상한 `roomLimits` · 정원 `roomMaxPeople` · 제보 · 박수 · 선물 하루 상한)은 `null`(«모름» — 쓰는 쪽은 숫자를 적지 않고 그 값으로 막거나 자르지 않는다), 앱 쪽만 다루는 값 · 설계된 게이트(초대 게이트 `true` · 최소 버전 `null` · 방 연결 시간 · 금칙어 `[]` · 제보 안내 빈 글)는 기본값 그대로. 까닭은 파일 머리말 [모름]. `start` 에 `health`(TwApi.health)와 `createRecoverOnce`(TwLoadState — 실패 한 묶음에 한 번 규칙 한 벌 · health 만 주면 던진다)를 넘기면 이번 실행에 받은 적이 없을 때 API 복귀 알림에 한 번 다시 묻는다.
 - **쓰는 법**: `TwRemoteConfig.store` — `maxPeople()` · `roomLimitOf(채널)` · `inviteGate()` · `roomServerTiming()` · `minAppVer()` · `minRoomVer()` · `bugDailyMax()` · `bannedWords()` · `clapDailyMax()` · `giftDailySendMax()` · `onChange(fn)` · `ready(_, ms)` · `refresh({ maxAgeMs })`.
-- **다시 읽기**: 5분마다 · 창이 다시 보일 때(1분 넘었으면) · realtime 알림 `config`(rt-hub.js — 서버가 바꿨다 · 오래 끊겼다 붙음). 같은 값이면 API 통로가 ETag 304 로 받는다.
+- **다시 읽기**: 켤 때 한 번 · realtime 알림 `config`(rt-hub.js — 서버가 바꿨다 · 오래 끊겼다 붙음) · API 복귀(받은 적이 없을 때) · 창이 다시 보일 때(`STALE_MS` 30분 넘었으면 — 알림을 놓쳤을 때의 안전망). 주기 다시 읽기는 없다. 같은 값이면 API 통로가 ETag 304 로 받는다.
 - **얇은 자리**: `existingSignup()` 은 0.13 설정에 칸이 없어 옛 기본값(켜짐)만 돌려준다 — 계정 묶음이 가입 흐름을 서버로 옮기며 걷는다.
 - **함정**: 최소 버전은 저장값을 쓰지 않는다(지난 값으로 막지 않게). 옛 판(평평한 칸)이 남긴 저장값은 판 표시가 없어 읽지 않는다. 칸 이름(`roomMaxPeople` 등)은 앱 안 이름이라 서버 이름과 다르다 — 풀기는 `fieldsOf` 한 곳.
 - 검사: `checks/sim-remote-config.js`.

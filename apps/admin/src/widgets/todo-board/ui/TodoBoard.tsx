@@ -22,11 +22,11 @@ import {
   type TodoType,
 } from '@/entities/admin/todo';
 import { BugNoText, useBugItem, useBugNo, useBugNos, type BugItem } from '@/entities/bug-board';
-import { useReleaseDownloads } from '@/entities/release';
+import { useLatestReleases } from '@/entities/release';
 import { ApplyReleaseButton, ReleaseTplPanel } from '@/features/admin-todo/apply-release';
 import { TodoNotePanel } from '@/features/admin-todo/edit-note';
 import { DeleteTodoButton, TodoForm } from '@/features/admin-todo/edit-todo';
-import { useDb } from '@/shared/api';
+import { useMyUid } from '@/shared/api';
 import { errorMessage, formatDate, useHashParam, useHashSub } from '@/shared/lib';
 import styles from './TodoBoard.module.css';
 
@@ -128,7 +128,7 @@ function TodoCard({
 
 /** 📋 할 일 — 진행 중 → 할 일 → 완료(접어 둠). 전체를 한 번 받아 화면에서 거른다. */
 export function TodoBoard() {
-  const me = useDb().uid();
+  const me = useMyUid();
   const todos = useTodos();
   const refreshTodos = useRefreshTodos();
   const refreshNote = useRefreshTodoNote();
@@ -136,7 +136,8 @@ export function TodoBoard() {
     void refreshTodos();
     void refreshNote();
   };
-  const names = useAdminNames().data ?? new Map<string, string>();
+  const namesQuery = useAdminNames();
+  const names = namesQuery.data ?? new Map<string, string>();
   const focusId = useHashSub();
   const [filter, setFilter] = useState<TodoFilter>(ALL_TODOS);
   const [adding, setAdding] = useState(false);
@@ -144,7 +145,7 @@ export function TodoBoard() {
   const [query, setQuery] = useHashParam('q');
   const searching = searchWords(query).length > 0;
   // 출시 여부 배지용 — 화면을 열 때 한 번(자동 재조회 없음 · 다운로드 화면과 같은 캐시). 실패하면 버전만.
-  const latest = useReleaseDownloads().data?.[0]?.version;
+  const latest = useLatestReleases().data?.[0]?.version;
   const versions = releasesOf(todos.data ?? []);
   // 고르고 있던 버전이 목록에서 사라져도(고쳐서) 칸에서 빠지지 않게.
   if (filter.release !== 'all' && filter.release !== 'none' && !versions.includes(filter.release))
@@ -250,6 +251,9 @@ export function TodoBoard() {
         <article className={styles.todo}>
           <TodoForm onDone={() => setAdding(false)} />
         </article>
+      )}
+      {namesQuery.isError && (
+        <p className="msg err">{errorMessage(namesQuery.error, '관리자 이름을 불러오지 못했어요')}</p>
       )}
       {todos.error && <p className="msg err">{errorMessage(todos.error, '할 일 불러오기 실패')}</p>}
       {!todos.error && !todos.data && <p className="soft">불러오는 중…</p>}

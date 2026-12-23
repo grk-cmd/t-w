@@ -1,7 +1,7 @@
 /* sim-chat-rt.js — 💬 대화 포트(chat/chat-rt.js) 검사 — 가짜 연결(hub) · 가짜 API 로 그대로 돌린다
    ・1절: 줄 모양 — 서버 줄 → 앱 줄(uid · ts ms · 탭 앱 id · CLEAR → sys clr) · 모양이 틀리면 버림
    ・2절: 보내기 — chatSay{ requestId · tab S1 · text } · chatSaid 로 끝남 · 자동 재전송 없음(시간 초과 = 실패) · 사용자가 같은 글을 다시 보내면 같은 requestId · 거절 code · 방 밖이면 안 보냄 · 게임(주사위 탭 · 날리기는 탭 없음)
-   ・3절: 지난 기록 — 시크릿룸도 서버에서 읽음(3일 · 사용자 결정 11-09) · since 없으면 최근 쪽 · 있으면 ISO 시각으로 쪽 넘김(hasMore) · 받는 동안 온 줄도 · 못 받으면 onFail(onReady 아님 — 빈 대화로 끝내지 않음) · 끊으면 안 부름
+   ・3절: 지난 기록 — 시크릿룸도 서버에서 읽음(3일 · 사용자 결정 11-09) · since 없으면 최근 쪽 · 있으면 ISO 시각으로 쪽 넘김(hasMore) · 받은 범위(cover) · 받는 동안 온 줄도 · 못 받으면 onFail(onReady 아님 — 빈 대화로 끝내지 않음) · 끊으면 안 부름
    ・4절: 방장 지우기 — chatClear{ tab } · 지우기 표시 줄이 오면 ok · CHAT_NOT_HOST 거절
    ・5절: 최근 줄 구독(안 읽은 수) · 내 이모티콘(slots → 칸 표 · PUT · DELETE · 못 받으면 던짐) · 계정이 바뀌면 reset
    ・7절: mutation test */
@@ -117,11 +117,23 @@ async function judge(S){
     chk(got.length === 3, '  끊으면 안 부른다');
     let n = 0;
     e = mk(S, { get: (path) => { n++; return n === 1 ? { lines: [LINE('b1', { ts: 5000 }), LINE('b2', { ts: 6000 })], hasMore: true } : { lines: [LINE('b3', { ts: 7000 })], hasMore: false }; } });
-    const got2 = [];
-    e.c.subscribeSince('PLAY-AB12', 'general', 4000, (m) => got2.push(m.id), () => {});
+    const got2 = []; let cov2 = null;
+    e.c.subscribeSince('PLAY-AB12', 'general', 4000, (m) => got2.push(m.id), (c) => { cov2 = c; });
     await tick();
     chk(e.gets.length === 2 && e.gets[0][0].indexOf('since=' + encodeURIComponent(new Date(4000).toISOString())) > 0 && e.gets[1][0].indexOf('since=' + encodeURIComponent(new Date(6000).toISOString())) > 0 && got2.join() === 'b1,b2,b3',
       '★ since → ISO 시각 · hasMore 면 마지막 줄 시각으로 다음 쪽');
+    chk(cov2 && cov2.complete === true, '★ 받은 범위 — «더 없음» 까지 받았으면 onReady({ complete: true })');
+    let k = 0, cov3 = null;
+    e = mk(S, { get: () => { k++; return { lines: [LINE('p' + k, { ts: '2026-12-19T15:02:3' + k + '.511723Z' })], hasMore: true }; } });
+    e.c.subscribeSince('PLAY-AB12', 'general', 1000, () => {}, (c) => { cov3 = c; });
+    await tick();
+    chk(e.gets.length === e.C.PAGE_MAX && cov3 && cov3.complete === false && cov3.until === Date.parse('2026-12-19T15:02:3' + e.C.PAGE_MAX + '.511Z'),
+      '★ 받은 범위 — 쪽 상한(PAGE_MAX)에서 멈추면 { complete: false, until: 마지막으로 받은 ts(서버 마이크로초는 ms 로) }');
+    let cov4;
+    e = mk(S, { get: { lines: [LINE('r1', { ts: 10 })], hasMore: false } });
+    e.c.subscribeSince('PLAY-AB12', 'general', null, () => {}, (c) => { cov4 = c; });
+    await tick();
+    chk(cov4 && cov4.complete === false && cov4.until === null, '  since 없이 최근 쪽만 받으면 범위가 아니다(complete: false · until: null) — 맞추기를 하지 않는다');
     e = mk(S);
     let r6 = 0, f6 = 0; const got3 = [];
     e.c.subscribeSince('PLAY-AB12', 'general', null, (m) => got3.push(m.id), () => r6++, () => f6++);
@@ -215,6 +227,8 @@ const BREAKS = [
   ['CR', "if(!closed && onFail){ try{ onFail(e); }catch(err){ warn('최근 줄 실패 처리 실패', err); } } });", "});", '최근 줄 못 받음을 알리지 않음(0 으로 보임)'],
   ['CR', "const d = await api.get(EMOJI_PATH, { auth: true });", "const d = await api.get(EMOJI_PATH, { auth: true }).catch(() => null);", '이모티콘 못 받음을 삼킴(빈 표)'],
   ['CR', "            at = p.lines[p.lines.length - 1].ts;", "            at = since;", '쪽 넘김이 같은 자리를 다시 받음'],
+  ['CR', "          cover = { complete, until: at };", "          cover = { complete: true, until: at };", '쪽 상한에서 멈춰도 «끝까지 받음» 으로 알림'],
+  ['CR', "          cover = { complete: false, until: null };", "          cover = { complete: true, until: null };", '최근 쪽만 받고 «범위를 다 받음» 으로 알림'],
   ['CR', "    const c = typeof msg.rid === 'string' ? pendingClear.get(msg.rid) : null;", "    const c = pendingClear.values().next().value;", '지우기 오류를 첫 대기자에게 붙임(rid 로 짝짓지 않음)'],
   ['CR', "  if(line.kind === 'CLEAR') m.sys = CLEAR_SYS;", "", '지우기 표시 줄을 모름'],
   ['CR', "    if(game && game.dice) body.tab = deps.historyTabOf(appTab);   // 날리기는 늘 #일반(서버)", "    body.tab = deps.historyTabOf(appTab);", '날리기에도 탭'],

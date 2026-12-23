@@ -15,18 +15,26 @@
 
 ## focus-api.js — ⏱ 포커스 · 👑 달성표 · 📱 폰 연결 서버 경로 provider
 
-**책임** — 서버 `/v2/me/focus*`(진척 · 집중 시간 올리기 · 별 색 · 달성표 한 주 · 오늘 달성 · 보상 칸 · 폰 키)를 요청 하나씩 보내고 답을 화면 모양으로 맞추는 한 곳(날 경계 `dayEndsAt` 은 ms). 줄 세우기 · 미전송분 · 상태 주인은 부르는 쪽(D5 다음 단계) 몫이다.
+**책임** — 서버 `/v2/me/focus*`(진척 · 집중 시간 올리기 · 별 색 · 달성표 한 주 · 오늘 달성 · 보상 칸 · 폰 키 · 하루 시작 시각)를 요청 하나씩 보내고 답을 화면 모양으로 맞추는 한 곳(날 경계 `dayEndsAt` 은 ms · `today.endHour` 는 끝나는 시각 0~23, 안 오면 null). 줄 세우기 · 미전송분 · 상태 주인은 부르는 쪽(D5 다음 단계) 몫이다.
 **deps** — `authed`(`TwApi.authed`) · `warn`.
-**내놓는 것** — `createFocusApi(deps)` → `fetchProgress` · `accrue` · `setStarColor` · `fetchChallenge` · `saveChallenge` · `markToday` · `claimReward` · `issueMobileKey` · `unlinkMobile` · `reset`. 순수: `progressOf` · `challengeOf` · `editBody` · `failOf`(`PREMIUM_REQUIRED` 등 갈래) · `PATHS` · `LIMITS`. 읽기는 못 읽으면 던지고, 쓰기는 `{ status: 'ok'|'stale'|'failed', err? }`.
+**내놓는 것** — `createFocusApi(deps)` → `fetchProgress` · `accrue` · `setStarColor` · `fetchChallenge` · `saveChallenge` · `markToday` · `claimReward` · `issueMobileKey` · `unlinkMobile` · `fetchDayStart` · `saveDayStart` · `reset`. 순수: `progressOf` · `challengeOf` · `dayStartOf` · `editBody` · `failOf`(`PREMIUM_REQUIRED` 등 갈래) · `PATHS` · `LIMITS`. 읽기는 못 읽으면 던지고, 쓰기는 `{ status: 'ok'|'stale'|'failed', err? }`.
 **함정** — 쓰기는 읽은 토큰의 주인(`expectOwner`)과 묶는다(읽은 적 없으면 요청 0). 레벨 · 보상 양은 서버가 센다 — 앱이 센 값을 보내지 않는다.
 검사: `checks/sim-focus-api.js`.
+
+## day-start.js — 🌅 하루 시작 시각(설정 › 포커싱)
+
+**책임** — 내 하루 시작 시각을 서버에서 읽어(`GET /v2/me/focus/day-start`) 설정 › 포커싱 탭 줄(📱 칸 위)에 [−] 시각 [+] · [바꾸기] 로 고르게 하고, 바꾸기 전에 한 번 묻고 보낸다(`PUT`). 범위(`minHour` · `maxHour`) · 쿨다운 날 수 · 다음에 바꿀 수 있는 때 · 적용 전 시각은 모두 서버 값이다. 하루 경계는 앱이 셈하지 않는다 — 바꾼 시각은 서버가 다음 날부터 «오늘»(`dayEndsAt` · `endHour`)에 반영한다.
+**deps** — `api`(`createFocusApi`) · `me` · `enabled`(서버 기능 표 `dayStart`) · `el` · `now` · `toast` · `notifyError`.
+**내놓는 것** — `createDayStart(deps)` → `tabShown(탭)`(app.js 가 `settingsMod.onTabShown` 구독으로 건다 — deps 로 받으면 설정 창 모듈과 순환) · `render` · `state`(검사용). 순수: `hourText(h)`(0 → «0시» · 오전 · 낮 12시 · 오후) · `endText(today, on)`(포커스 기록창 · 👑 달성표 문구 — 꺼짐이면 «오전 6시», 켜짐이면 `today.endHour`, 모르면 null → 시각 없는 문구) · `viewOf(st, now)`.
+**함정** — 늦은 답은 버린다(`gen` · 계정이 바뀌었으면 앞 계정 답도). 보내는 중엔 탭을 다시 열어도 읽지 않는다. 쿨다운 거절(`FOCUS_DAY_START_COOLDOWN`)은 서버 문구를 번호 없이, 그 밖의 실패는 `E-FOCUS-13` — 둘 다 서버 값을 다시 읽는다. 못 읽으면 `E-FOCUS-12` · [다시 시도](6시로 그리지 않는다).
+검사: `checks/sim-day-start.js`.
 
 ## focus-progress.js — ⏱ 포커스 진척(서버 값 · 못 올린 초)
 
 **책임** — 레벨 · 회차 · 별 색은 서버가 준 값 그대로 들고(`load`: idle · loading · ready · failed), 이 PC 는 «아직 못 올린 초»(`pendingSec` · 계정 칸 `tw.focusPendingSec`)만 쌓아 정해진 때 한 번에 올린다. 앱이 누적에서 레벨을 다시 세지 않는다 — 레벨 막대만 `shownTotalSec()`(서버 누적 + 못 올린 몫).
 **deps** — `focusApi`(`createFocusApi`) · `focusStore`(계정 칸) · `notifyError` · `setServerDay`(서버 «오늘» → `focus-total.js`) · `addQuitListener` · `health`(API 복귀 알림 `TwApi.health` — `shared/api-health.js`) · `createLoadState`(받기 틀 `shared/load-state.js`) · `note`(진단 한 줄 `[집중]` — 시작 · 받기 시작 · 받음 · 못 받음(오류 code · 이름만)).
-**내놓는 것** — `startFocus(code, me, session)`(app-boot `focusLevel` 차례 — `session.onReset` 으로 reset) · `blockStart(tell)`(app-boot 가 계정 기능을 못 시작함 — `failed` 로 두고 [다시 시도] 는 `tell()` 로 그 까닭(E-ACC-07)을 다시 알림 · 요청 0) · `progress()` · `isReady()` · `getFocusLevel()`(모르면 null) · `focusHours()`(서버가 받은 누적 시간 · 정수 시간 · 999 상한 없음 · 모르면 null — 가챠 다시 받기) · `myFocusShow()` · `getStarColor()` · `setStarColor(hex)` · `shownTotalSec()` · `unsentSec()` · `addSeconds(sec)` · `focusEnded()` · `flushPending()`(로그아웃 올리기) · `reload(userOpened)` · `whenReady()`(폰 키 만들기 · 끊기가 먼저 부른다 — 받는 중이면 기다리고 못 받았으면 한 번 더 받아 true/false) · `refreshDay()`(하루가 바뀐 때 새 날 한 번) · `legacyAccrue(sec)`(첫 실행의 옛 누적) · `onChange(fn)`.
-**올리는 때** — 주기 · 재시도 타이머 없음. ① 미전송분이 600초 칸을 넘을 때 ② 더해서 3600초(다음 레벨) 경계를 넘을 때 ③ 집중이 끝날 때(60초 이상) ④ 켤 때 · 로그아웃 올리기 · 앱 끄기. 실패하면 다음 때까지 기다린다.
+**내놓는 것** — `startFocus(code, me, session)`(app-boot `focusLevel` 차례 — `session.onReset` 으로 reset) · `blockStart(tell)`(app-boot 가 계정 기능을 못 시작함 — `failed` 로 두고 [다시 시도] 는 `tell()` 로 그 까닭(E-ACC-07)을 다시 알림 · 요청 0) · `progress()` · `isReady()` · `getFocusLevel()`(모르면 null) · `focusHours()`(서버가 받은 누적 시간 · 정수 시간 · 999 상한 없음 · 모르면 null — 가챠 다시 받기) · `myFocusShow()` · `getStarColor()` · `setStarColor(hex)` · `shownTotalSec()` · `unsentSec()` · `addSeconds(sec)` · `flushPending()`(로그아웃 올리기) · `reload(userOpened)` · `whenReady()`(폰 키 만들기 · 끊기가 먼저 부른다 — 받는 중이면 기다리고 못 받았으면 한 번 더 받아 true/false) · `refreshDay()`(하루가 바뀐 때 새 날 한 번) · `legacyAccrue(sec)`(첫 실행의 옛 누적) · `onChange(fn)`.
+**올리는 때** — 주기 · 재시도 타이머 없음. ① 미전송분이 600초 칸을 넘을 때 ② 더해서 3600초(다음 레벨) 경계를 넘을 때 ③ 켤 때 · 로그아웃 올리기 · 앱 끄기. 실패하면 다음 때까지 기다린다. 집중이 잠깐 끊길 때(입력이 멈춰 집중 자세를 벗어남)는 보내지 않는다(쉼마다 보내면 요청이 쉼 수만큼 는다). 못 올린 초는 계정 칸(`tw.focusPendingSec`)에 남아 위 때에 간다.
 **함정**
 - 한 줄: 올리는 중이면 `again` 만 켠다. `sent` 를 잡고 답이 오면 `pendingSec -= sent` — 서버가 덜 받아도(`acceptedSec < sent`) 보낸 만큼 뺀다(서버 상한이 원본). 보내는 동안 쌓인 몫은 남는다.
 - 늦은 답: `session.onReset` 이 `gen` 을 올려 옛 계정 답은 아무것도 못 바꾼다. 요청 순번(`reqSeq`)이 앞선 요청의 늦은 답이 진척을 덮는 것을 막는다 — 다만 늦게 온 답의 누적이 더 크면 그 몫은 받고(누적은 서버에서 줄지 않는다), 별 색 답의 색은 늘 받는다.
@@ -71,7 +79,7 @@
 ## focus-total.js — ⏱ 오늘 · 이번 실행 시간 · 서버 «오늘»
 
 **책임** — 오늘 시간(계정 칸 `tw.focusTodaySec` · `tw.focusTodayDate`) · 이번 실행 시간 · 진척 답이 준 서버 «오늘»(`serverDay()` — `{ day, isoWeek, dayEndsAt }`). 누적은 서버 값이라 여기 없다.
-**하루 경계** — 앱이 날짜를 셈하지 않는다. 날 글자는 서버 `today.day`, 오늘 시간이 0 으로 돌아가는 때는 서버 `dayEndsAt`(한국 06:00 — PC 시간대와 무관). 지나면 요청 없이 0 · 날 글자 비움 · `onDayEnd` 구독자에게 한 번 알림(app.js 가 `focus-progress.js` 의 새 날 받기에 잇는다 — 서로 deps 로 부르면 순환). 서버 답이 오면 날이 같을 때만 이어 쌓는다(0 채움 없는 옛 글자 `2026-11-4` 도 같은 날).
+**하루 경계** — 앱이 날짜를 셈하지 않는다. 날 글자는 서버 `today.day`, 오늘 시간이 0 으로 돌아가는 때는 서버 `dayEndsAt`(그 사람의 하루 시작 시각 · 처음 값 한국 06:00 — PC 시간대와 무관 · `day-start.js`). 지나면 요청 없이 0 · 날 글자 비움 · `onDayEnd` 구독자에게 한 번 알림(app.js 가 `focus-progress.js` 의 새 날 받기에 잇는다 — 서로 deps 로 부르면 순환). 서버 답이 오면 날이 같을 때만 이어 쌓는다(0 채움 없는 옛 글자 `2026-11-4` 도 같은 날).
 **함정** — 앱 날짜 셈(`_dayShifted` · `_focusDayStr` · `DAY_START_HOUR`)은 없다 — 오늘 시간 · 달성표 모두 서버 날(`serverDay()`)을 읽는다.
 검사: `checks/sim-focus-total.js`(모양) · `checks/sim-focus-day.js`(경계 동작).
 

@@ -66,8 +66,7 @@ say('── 1. 판정 합치기 (_applyActiveAppState 를 실제로 돌린다)')
       function addFocusSeconds(d){ env.added += d; }
       /* 👑 달성표는 weekly-challenge.js 모듈(앱 FSD 2번) — app.js 는 weeklyChal.focusTick · setKeyPlatform 으로 부른다 */
       const weeklyChal = { focusTick(s, d){ env.chal += d; env.chalPc = s; }, setKeyPlatform(v){ env.plat = v; } };
-      const focusProgressMod = { focusEnded(){} };   // 집중 끝남 알림(서버 올리기) — 이 검사는 보지 않는다(sim-figure-mode · sim-focus-progress)
-      let _focusLastTick = performance.now(), _focusWasActive = false, _focusAccruedLast = false, _selfAppActive = false;
+      let _focusLastTick = performance.now(), _focusWasActive = false, _selfAppActive = false;
       const focusGate = (function(){ const window = {}; ${GATE}\n; return window.TwFocusGate; })();
       ${parts.join('\n')}
       this.api = { apply: _applyActiveAppState, on: _mobileOn, label: _mobileRoomLabel,
@@ -343,7 +342,13 @@ say('── 6. 화면');
     chk(/location\.hash/.test(HOST) && !/location\.search/.test(HOST), '안내 페이지 — # 뒤에서 읽는다');
     chk(/method:'POST'/.test(HOST) && /'X-Mobile-Key': K/.test(HOST) && /API \+ '\/v2\/focus\/mobile-link\/state'/.test(HOST) && /https:\/\/api\.together-working\.com'/.test(HOST), '  서버 POST /v2/focus/mobile-link/state · 키는 머리(X-Mobile-Key)');
     chk(!/firebasedatabase|\.sv|method:'PUT'|mobileLink\/'/.test(HOST) && !/key: K/.test(HOST), '  Firebase REST endpoint · 본문 키가 없다');
-    chk(/신호 보내 보기/.test(HOST) && /✓ PC에 신호가 갔어요/.test(HOST) && /iPhone·iPad/.test(HOST) && /갤럭시/.test(HOST), '  시안 ④ 문구(탭 · 테스트 · 결과)');
+    chk(/신호 보내 보기/.test(HOST) && /iPhone·iPad/.test(HOST) && /갤럭시/.test(HOST), '  시안 ④ 문구(탭 · 테스트)');
+    /* 초록 = 끝 으로 읽히지 않게(B-1125-2 · B-1123-12) — 확인은 두 단계, 버튼 결과 글도 ②로 넘긴다 */
+    { const iBtn = HOST.indexOf('id="test"'), iMsg = HOST.indexOf('id="msg"'), i1 = HOST.indexOf('① PC 연결 확인'), i2 = HOST.indexOf('② 자동화 확인'), iWarn = HOST.indexOf('초록이어도 아직 끝이 아니에요');
+      chk(i1 > 0 && i1 < iWarn && iWarn < iBtn && iBtn < iMsg && iMsg < i2, '  확인 두 단계 — ① · «초록이어도 끝이 아니다» 가 버튼 앞, ② 자동화 확인이 결과 줄 뒤');
+      const okSay = /put\(true\)\.then\(function\(\)\{\s*say\('([^']*)', 'ok'\)/.exec(HOST);
+      chk(!!okSay && /①/.test(okSay[1]) && /②/.test(okSay[1]) && !/신호가 갔어요/.test(okSay[1]), '  버튼 성공 글이 «①은 됐고 ②를 하라» 고 말한다 (' + (okSay && okSay[1]) + ')'); }
+    chk(!/초록이면 끝/.test(HTML) && /그림 앱을 열어 «사용 중» 이 뜨면 끝/.test(HTML), '  앱 QR 창 안내가 «초록이면 끝» 이라고 하지 않는다');
   } else say('  · hosting/help/link.html 을 못 찾음 — 안내 페이지 판정 건너뜀');
 }
 

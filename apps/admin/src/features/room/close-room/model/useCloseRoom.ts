@@ -1,22 +1,21 @@
 import { useMutation } from '@tanstack/react-query';
-import { useRefreshRooms } from '@/entities/room';
-import { useDb } from '@/shared/api';
-import { closeAllRooms, closeRoom, closeSelectedRooms } from './closeRoom';
+import { useRefreshRooms, useRoomPort } from '@/entities/room';
 
 export function useCloseRoom() {
-  const db = useDb();
+  const port = useRoomPort();
   const refresh = useRefreshRooms();
-  return useMutation({ mutationFn: (code: string) => closeRoom(db, code), onSettled: refresh });
+  return useMutation({ mutationFn: (code: string) => port.close([code]), onSettled: refresh });
 }
 
 export function useCloseAllRooms() {
-  const db = useDb();
+  const port = useRoomPort();
   const refresh = useRefreshRooms();
-  return useMutation({ mutationFn: () => closeAllRooms(db), onSettled: refresh });
+  return useMutation({ mutationFn: () => port.closeAll(), onSettled: refresh });
 }
 
+/** 고른 방들을 닫는다 — 한 번에 닫을 수 있는 수(`closeMax`)를 넘으면 포트가 막는다. */
 export function useCloseSelectedRooms() {
-  const db = useDb();
+  const port = useRoomPort();
   const refresh = useRefreshRooms();
-  return useMutation({ mutationFn: (codes: string[]) => closeSelectedRooms(db, codes), onSettled: refresh });
+  return useMutation({ mutationFn: (codes: string[]) => port.close(codes), onSettled: refresh });
 }

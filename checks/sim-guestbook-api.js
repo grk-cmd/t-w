@@ -60,7 +60,7 @@ async function judge(S){
 
   say('── 1. 읽기');
   {
-    const { m, authed } = mk(LIB, { 'GET /v2/guestbooks/uOWN00001': bookOf({ clap: { count: 7, imageUrl: 'https://img/x.jpg', emoji: '🎉', todayLeft: 0, dailyMax: 5 } }) });
+    const { m, authed } = mk(LIB, { 'GET /v2/guestbooks/uOWN00001': bookOf({ clap: { count: 7, imageUrl: 'https://img/x.jpg', emoji: '🎉', todayLeft: 0, dailyMax: 5, resetAt: '2026-12-21T15:00:00Z' } }) });
     const v = await m.fetchView('ME01', 'uOWN00001');
     const g = authed.log[0];
     chk(g.path === '/v2/guestbooks/uOWN00001' && g.opts.auth === true, '경로 — 그 주인의 방명록 · 로그인 통로로');
@@ -72,6 +72,12 @@ async function judge(S){
     chk(ov.entries[0].canDelete === true && ov.entries[0].mine === false && ov.entries[1].canDelete === false, 'canDelete 가 오면 그 값 그대로 — 주인은 남의 글도 지운다(판정은 서버)');
     chk(v.clap.count === 7 && v.clap.img === 'https://img/x.jpg' && v.clap.emoji === '🎉' && v.clap.todayLeft === 0 && v.clap.dailyMax === 5, '박수 — 수 · 그림 · 폭죽 · 오늘 남은 수 · 하루 상한 (서버가 센 값)');
     chk(v.canWrite === true && v.version === 4, '쓸 수 있나(canWrite) · 판(version)');
+    chk(v.clap.resetAt === Date.UTC(2026, 11, 21, 15, 0, 0), '박수 resetAt — 서버 UTC ISO 시각을 ms 로(남은 수가 다시 차는 때 · 앱은 날 경계를 세지 않는다)');
+    for(const [name, raw] of [['없음', undefined], ['null', null], ['숫자', 1766329200000], ['못 읽는 글자', 'tomorrow'], ['빈 글자', '']]){
+      const r = mk(LIB, { 'GET /v2/guestbooks/uOWN00001': bookOf({ clap: { count: 7, imageUrl: null, emoji: null, todayLeft: 0, dailyMax: 5, resetAt: raw } }) });
+      const rv = await r.m.fetchView('ME01', 'uOWN00001');
+      chk(rv.clap.resetAt === null && rv.clap.todayLeft === 0, '  resetAt 이 ' + name + ' 이면 null(모름) — 지어내지 않고 방명록은 그대로 보인다');
+    }
     const none = mk(LIB, { 'GET /v2/guestbooks/uOWN00001': bookOf({ entries: [], canWrite: false }) });
     const e = await none.m.fetchView('ME01', 'uOWN00001');
     chk(Array.isArray(e.entries) && e.entries.length === 0 && e.canWrite === false && e.clap.img === null && e.clap.emoji === '', '글이 없으면 빈 목록 — «없음» 이지 실패가 아니다(그림 · 폭죽은 null · 빈 글)');
@@ -103,7 +109,7 @@ async function judge(S){
       'GET /v2/guestbooks/uOWN00001': bookOf(), 'GET /v2/me/guestbook/summary': { newCount: 0 },
       'POST /v2/guestbooks/uOWN00001/entries': (b) => ent('new1', { text: b.text, mine: true }),
       'DELETE /v2/guestbooks/uOWN00001/entries/e1': null,
-      'POST /v2/guestbooks/uOWN00001/claps': { count: 8, todayLeft: 2, dailyMax: 5 },
+      'POST /v2/guestbooks/uOWN00001/claps': { count: 8, todayLeft: 2, dailyMax: 5, resetAt: '2026-12-21T15:00:00.000Z' },
       'PATCH /v2/me/guestbook': null,
     };
     const { m, authed } = mk(LIB, routes);
@@ -122,6 +128,11 @@ async function judge(S){
     authed.log.length = 0;
     const c = await m.clap('ME01', 'uOWN00001', 'rid-87654321');
     chk(c.status === 'ok' && c.count === 8 && c.todayLeft === 2 && c.dailyMax === 5 && JSON.stringify(authed.log[0].body) === JSON.stringify({ requestId: 'rid-87654321' }) && authed.log[0].path === '/v2/guestbooks/uOWN00001/claps', '박수 — POST …/claps { requestId } · 서버가 센 수 · 남은 수 · 상한');
+    chk(c.resetAt === Date.UTC(2026, 11, 21, 15, 0, 0), '  박수 답의 resetAt 도 ms 로');
+    const replay = mk(LIB, { 'GET /v2/guestbooks/uOWN00001': bookOf(), 'POST /v2/guestbooks/uOWN00001/claps': { count: 8, todayLeft: 0, dailyMax: 5, resetAt: null } });
+    await replay.m.fetchView('ME01', 'uOWN00001');
+    const rc = await replay.m.clap('ME01', 'uOWN00001', 'rid-87654321');
+    chk(rc.status === 'ok' && rc.resetAt === null && rc.todayLeft === 0, '  옛 요청 기록을 다시 돌려준 답(resetAt null)은 ok · resetAt null(모름) — 실패로 치지 않는다');
     authed.log.length = 0;
     await m.changeLook('ME01', 4, { clapEmoji: '🎉' });
     chk(authed.log[0].method === 'PATCH' && authed.log[0].path === '/v2/me/guestbook' && JSON.stringify(authed.log[0].body) === JSON.stringify({ version: 4, clapEmoji: '🎉' }), '폭죽 바꾸기 — PATCH /v2/me/guestbook { version, clapEmoji } (내 것이라 경로에 코드 없음)');
@@ -209,6 +220,10 @@ async function runAll(){
     ['canDelete 가 없을 때 mine 으로 안 감', S.API.replace("typeof it.canDelete === 'boolean' ? it.canDelete : it.mine === true", "it.canDelete === true"), '옛 서버'],
     ['canWrite 를 안 읽음', S.API.replace("canWrite: d.canWrite, version", "canWrite: true, version"), 'canWrite'],
     ['오늘 남은 수를 안 읽음', S.API.replace("todayLeft: left,", "todayLeft: 99,"), '오늘 남은 수'],
+    ['보기의 resetAt 을 안 읽음', S.API.replace("resetAt: instantOf(d.clap.resetAt) }", "resetAt: null }"), '박수 resetAt'],
+    ['박수 답의 resetAt 을 안 읽음', S.API.replace("resetAt: instantOf(d.resetAt) }", "resetAt: null }"), '박수 답의 resetAt'],
+    ['못 읽는 resetAt 을 지어냄', S.API.replace("return isFinite(t) ? t : null; };", "return isFinite(t) ? t : 0; };"), 'null(모름)'],
+    ['숫자 resetAt 도 받음', S.API.replace("if(typeof v !== 'string') return null;", "if(typeof v === 'number') return v; if(typeof v !== 'string') return null;"), '숫자'],
     ['모양 틀림을 빈 방명록으로 숨김', S.API.replace("if(!v) throw shapeError();\n    return v;", "return v || { entries: [], clap: { count: 0, img: null, emoji: '', todayLeft: 0, dailyMax: 0 }, canWrite: false, version: 0 };"), '모양이 틀리면'],
     ['쓰기가 주인을 안 묶음', S.API.replace("const data = await send({ expectOwner: owners.get(uid) });", "const data = await send({});"), '주인에 묶는다'],
     ['읽기 전에도 보냄', S.API.replace("if(!uid || !owners.has(uid)) return { status: 'stale' };", "if(!uid) return { status: 'stale' };"), '읽은 적 없는 계정'],

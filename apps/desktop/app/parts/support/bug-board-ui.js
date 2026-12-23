@@ -14,6 +14,8 @@
    ★ 관리자(앱 창 그대로 · 속만 서버) — [답변 등록] 은 글을 열 때 받은 lastAnswerIso 를 seenLastAnswerAt 으로 실어 보낸다(겹치면 409 → 글 다시 받고 쓴 글은 칸에 둔다).
      [🔗 오픈카톡 링크] 는 설정 bug.report 를 열 때 받아(판 version) 저장 때 그 판 · 안내 글을 그대로 싣는다. 답변 칸 [💬 오픈카톡] 의 기본 주소는 원격 설정(deps.bugReportLink).
      관리자 판정은 서버 — isAdmin 은 화면을 가리는 깃발이고, 서버가 아니라고 하면 실패 번호가 난다.
+   ★ 📎 답글 사진 — 관리자 답변 칸 «사진 첨부 요청» → 서버가 글쓴이에게 canAttach 를 주면 답글 칸에 고르기 칸(bug-images.js).
+     [답글 등록] 은 사진을 먼저 올리고(E-BUG-09) 그 주소를 답글에 싣는다. 서버가 받기 전엔 server-features bugImages 가 꺼져 칸 · 사진 줄을 그리지 않는다.
    classic script — bug-board.js · bug-api.js 다음 · app.js 보다 먼저 싣는다(window.TwBugBoardUi). app.js 가 createBugBoardUi(deps) 로 만든다. */
 (function(){
 'use strict';
@@ -28,6 +30,8 @@
  *   bugReportLink: () => string,                                 // 답변 칸 [💬 오픈카톡] 기본 주소(원격 설정 bugReport.link — 없으면 '')
  *   rtOn: (kind: string, fn: Function) => Function,              // realtime 알림 걸기(TwRtHub.store.on)
  *   getMyUserId: () => string,                                   // 내 유저 코드 — 📝 임시저장 주인(계정마다 따로)
+ *   serverFeatures: { on: (name: string) => boolean },           // 서버가 받는 기능 표(TwServerFeatures) — 📎 bugImages · 🙈 bugAnon
+ *   bugImages: ReturnType<typeof window.TwBugImages.createBugImages>,   // 📎 고르기 칸 · 작은 그림 · 크게 보기(bug-images.js)
  * }} deps */
 function createBugBoardUi(deps){
 const bugApi = deps.bugApi;
@@ -41,6 +45,8 @@ const isAdmin = deps.isAdmin;
 const bugReportLink = deps.bugReportLink;
 const rtOn = deps.rtOn;
 const getMyUserId = deps.getMyUserId;
+const serverFeatures = deps.serverFeatures;
+const bugImages = deps.bugImages;
 const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 닫거나 탭을 옮길 때 쓰던 글을 묻는 LEAVE_GUARD 를 건다
 
   const $ = (id) => document.getElementById(id);
@@ -48,6 +54,9 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
   const linked = (s) => safeHtml.linkify(s);   // 본문 · 답변 · 답글 — 주소는 눌러서 기본 브라우저로(아래 openDetailLink)
   const admin = () => !!isAdmin();
   const KIND = bugApi.KIND;
+  const IMG = lib.BUG_IMG_TEXT;
+  const imagesOn = () => serverFeatures.on('bugImages');   // 서버가 사진 요청 · 사진 답글을 받는가 — 물을 때마다 표를 본다
+  const anonOn = () => serverFeatures.on('bugAnon');       // 서버가 공개 제보의 익명(anonymous)을 받는가
 
   /* 그 자리 번호 — 부르는 곳마다 하나(번호는 글자 그대로 — sim-error-codes 가 찾는다) */
   const SITE = Object.freeze({
@@ -55,6 +64,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     post: (e) => notifyError('E-BUG-02', e),     // 글 열기
     write: (e) => notifyError('E-BUG-03', e),    // [등록]
     reply: (e) => notifyError('E-BUG-04', e),    // [답글 등록]
+    image: (e) => notifyError('E-BUG-09', e),    // [답글 등록] 앞 📎 사진 올리기
     like: (e) => notifyError('E-BUG-05', e),     // 👍
     vis: (e) => notifyError('E-BUG-06', e),      // 공개 범위 바꾸기
     quota: (e) => notifyError('E-BUG-07', e),    // 글쓰기 «오늘 N건 남음»
@@ -79,6 +89,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
   let rows = [];              // 지금 목록에 그린 줄(봤음 뒤 «새 답변» 표시를 끄려고)
   let listGen = 0, postGen = 0, quotaGen = 0;
   let cur = null;             // 연 글 { number, post(받았으면) }
+  let pick = null;            // 📎 답글 사진 고르기 칸(그 글을 그릴 때 만든다 · 다시 그리면 버린다)
   let busy = false;           // [등록] · [답글] · [답변] · [바꾸기] · 👍 — 한 번에 하나
   let linkCfg = null;         // 관리자 링크 폼을 열 때 받은 bug.report { version, notice, link }
   let linkBusy = false, linkGen = 0;
@@ -104,7 +115,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     $('bbListView').style.display = view === 'list' ? '' : 'none';
     $('bbDetailView').style.display = view === 'detail' ? '' : 'none';
     $('bbWriteView').style.display = view === 'write' ? '' : 'none';
-    hideSimilar(); hideLeave();   // 화면을 바꾸면 덮는 칸(비슷한 제보 · 저장할까요?)도 닫는다
+    hideSimilar(); hideLeave(); bugImages.closeViewer();   // 화면을 바꾸면 덮는 칸(비슷한 제보 · 저장할까요? · 사진 크게 보기)도 닫는다
     const pg = $('mhPageBugreport'); if(pg) pg.scrollTop = 0;
   }
 
@@ -170,7 +181,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const box = $('bbDetailView'); if(!box) return;
     show('detail');
     const g = ++postGen;
-    cur = { number, post: null };
+    cur = { number, post: null }; pick = null;
     if(!ready){ box.innerHTML = backBtn + '<div class="bb-empty">로그인 뒤에 볼 수 있어요</div>'; return; }
     box.innerHTML = backBtn + '<div class="bb-empty">불러오는 중…</div>';
     let d;
@@ -201,17 +212,28 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
       if(a.byAuthor){
         const stName = a.st ? (lib.BUG_AUTHOR_STATUS.find(x => x[0] === a.st) || [])[1] : '';
         h.push('<div class="bb-ans mine"><div class="bb-ans-h">✍ 글쓴이 답글<span class="bb-ans-v">' + fmtDate(a.at, true) + '</span>' +
-          (stName ? '<span class="bb-ans-st">상태 → <b>' + esc(stName) + '</b></span>' : '') + '</div><div class="bb-ans-t">' + linked(a.text) + '</div></div>');
+          (stName ? '<span class="bb-ans-st">상태 → <b>' + esc(stName) + '</b></span>' : '') + '</div><div class="bb-ans-t">' + linked(a.text) + '</div>' +
+          imagesHtml(a) + '</div>');
         return;
       }
       h.push('<div class="bb-ans' + (a.vis === 'prv' ? ' prv' : '') + '"><div class="bb-ans-h">🛡 운영자 답변<span class="bb-ans-v">' +
         (a.vis === 'prv' ? '🔒 비공개' : '공개') + ' · ' + fmtDate(a.at, true) + '</span></div><div class="bb-ans-t">' + linked(a.text) + '</div>' +
         ((a.kakao && lib.KAKAO_RE.test(a.kakao)) ? '<div class="bb-kakao"><button type="button" data-kakao="' + esc(a.kakao) + '">💬 오픈카톡으로 이야기하기</button><small>' + esc(a.kakao) + '</small></div>' : '') +
+        ((a.askImages && imagesOn()) ? '<div class="bb-ask-note">' + esc(d.mine && d.canAttach ? IMG.askedMine(d.imageMax) : IMG.asked) + '</div>' : '') +
         '</div>');
     });
     if(admin()) h.push(adminForm(d));
     else if(d.canReply) h.push(visForm(d) + authorForm(d));
     box.innerHTML = h.join('');
+    pick = $('bbAtt') ? bugImages.picker($('bbAtt'), $('bbRErr'), d.imageMax) : null;
+  }
+  /* 글쓴이 답글의 사진 — 주소가 오면(글쓴이 · 운영자) 작은 그림 · 수만 오면(남) 잠금 한 줄 · 보관 기간이 지났으면 지움 한 줄 */
+  function imagesHtml(a){
+    if(!imagesOn()) return '';
+    if(a.images.length) return bugImages.thumbsHtml(a.id, a.images);
+    if(a.imagesGone) return '<div class="bb-img-note">' + esc(IMG.expired) + '</div>';
+    if(a.imageN > 0) return '<div class="bb-img-note">' + esc(IMG.hidden(a.imageN)) + '</div>';
+    return '';
   }
   /* 봤음 — 서버에 적은 뒤 배지를 다시 받고 그 줄의 «새 답변» 을 끈다. 실패는 조용히(다음에 열 때 다시) */
   function markSeen(number){
@@ -231,6 +253,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
       '<select id="bbAStatus">' + opts + '</select>' +
       '<button class="bb-btn" type="button" id="bbAKakaoBtn" data-act="kakao">💬 오픈카톡</button>' +
       '<span class="bb-sp"></span><button class="bb-btn" type="button" data-act="answer">답변 등록</button></div>' +
+      (imagesOn() ? '<label class="bb-row2 bb-ask"><input type="checkbox" id="bbAAsk"> ' + esc(IMG.askBox) + '</label>' : '') +
       (prvOnly ? '<div class="bb-hint">비공개 글이라 답변도 비공개로만 달려요.</div>' : '') +
       '<div class="bb-kk" id="bbAKk">💬 답변 아래에 오픈카톡 버튼이 붙어요 · 링크 <input id="bbAKakao" type="text" maxlength="300"><span class="bb-kk-x" data-act="kakaoX" title="취소">✕</span></div>' +
       '<div class="bb-err" id="bbAErr"></div><div class="bb-hint">등록하면 글쓴이 알림함에 알림이 가요.</div></div>';
@@ -279,6 +302,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
       '</div><div class="bb-row2">' +
       (it.vis === 'prv' ? '<span class="bb-hint">비공개 글이라 답글도 글쓴이 · 관리자만 봐요.</span>' : '<span class="bb-hint">공개 글이라 답글도 모두에게 보여요.</span>') +
       '<span class="bb-sp"></span><button class="bb-btn" type="button" data-act="reply">답글 등록</button></div>' +
+      ((imagesOn() && it.canAttach) ? '<div class="bb-att" id="bbAtt"></div>' : '') +
       '<div class="bb-err" id="bbRErr"></div></div>';
   }
   async function submitReply(btn){
@@ -287,17 +311,33 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const text = $('bbRText').value.trim();
     if(!text){ err.textContent = '답글을 적어 주세요'; return; }
     const on = box.querySelector('.bb-rst.on');
+    const p = pick;
+    if(p && p.busy()){ err.textContent = IMG.wait; return; }
     busy = true; btn.disabled = true; err.textContent = '';
     const at = epoch;
-    try{ await bugApi.reply(number, { text, status: on ? on.dataset.st : AUTHOR_DEFAULT_ST }); }
+    const label = btn.textContent;
+    const done = () => { busy = false; btn.disabled = false; btn.textContent = label; };
+    let images = [];
+    if(p && p.count()){   // 사진 먼저 — 하나라도 못 올리면 답글은 보내지 않는다(올린 것은 칸이 기억해 다시 누르면 남은 것만)
+      try{ images = await p.upload((u) => bugApi.uploadImage(number, u), (i, n) => { if(at === epoch) btn.textContent = IMG.uploading(i, n); }); }
+      catch(e){
+        if(at !== epoch) return;
+        done();
+        if(cur && cur.number === number) report(e, 'image', err);
+        return;
+      }
+      if(at !== epoch) return;
+      btn.textContent = label;
+    }
+    try{ await bugApi.reply(number, { text, status: on ? on.dataset.st : AUTHOR_DEFAULT_ST, images }); }
     catch(e){
       if(at !== epoch) return;
-      busy = false; btn.disabled = false;
+      done();
       if(cur && cur.number === number) report(e, 'reply', err);
       return;
     }
     if(at !== epoch) return;
-    busy = false; btn.disabled = false;
+    done();
     toast('답글을 등록했어요');
     if(cur && cur.number === number) openPost(number);
   }
@@ -311,8 +351,9 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const kakao = $('bbAKk').classList.contains('on') ? $('bbAKakao').value.trim() : '';
     if(kakao && !lib.KAKAO_RE.test(kakao)){ err.textContent = lib.KAKAO_LINK_RULE; return; }
     const box = $('bbDetailView'), picked = box.querySelector('input[name="bbAVis"]:checked');
+    const ask = imagesOn() && $('bbAAsk').checked;
     const a = { seenLastAnswerAt: post.lastAnswerIso, text, status: $('bbAStatus').value, kakaoLink: kakao,
-      vis: post.vis === 'prv' ? 'prv' : (picked ? picked.value : 'pub') };
+      vis: post.vis === 'prv' ? 'prv' : (picked ? picked.value : 'pub'), askImages: ask };
     busy = true; btn.disabled = true; err.textContent = '';
     const at = epoch;
     try{ await bugApi.answer(number, a); }
@@ -326,6 +367,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
         if(at === epoch && cur && cur.number === number && $('bbAText')){
           $('bbAText').value = text;
           if($('bbAKakao') && kakao){ $('bbAKakao').value = kakao; $('bbAKk').classList.add('on'); }
+          if(ask && $('bbAAsk')) $('bbAAsk').checked = true;
         }
         return;
       }
@@ -364,7 +406,8 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     if(!sel.options.length) sel.innerHTML = lib.BUG_CATS.map(c => '<option value="' + esc(c[0]) + '">' + esc(c[1]) + '</option>').join('');
     $('bbWTitle').value = ''; $('bbWBody').value = ''; $('bbWErr').textContent = '';
     document.querySelectorAll('input[name="bbWVis"]').forEach(r => { r.disabled = false; r.checked = r.value === 'pub'; });
-    $('bbWEnv').checked = true; $('bbWNotice').checked = false;
+    $('bbWEnv').checked = true; $('bbWNotice').checked = false; $('bbWAnon').checked = false;
+    paintAnon();
     loaded = null; writeSeq++;
     show('write');
     renderDrafts();
@@ -419,8 +462,17 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
   let loaded = null;
   let writeSeq = 0;   // 글쓰기를 새로 열 때마다 — 비슷한 제보를 찾는 동안 나갔다 다시 열면 늦게 온 결과를 버린다
   const draftOwner = () => getMyUserId() || '';
+  const pickedVis = () => ((document.querySelector('input[name="bbWVis"]:checked') || {}).value === 'prv' ? 'prv' : 'pub');
+  /* 🙈 익명 체크 — 서버가 받고(bugAnon) · 공개를 골랐고 · 공지가 아닐 때만 보인다. 숨으면 체크도 끈다(숨은 체크로 올라가지 않게) */
+  const anonShown = () => anonOn() && pickedVis() === 'pub' && !(admin() && $('bbWNotice').checked);
+  function paintAnon(){
+    const on = anonShown();
+    $('bbWAnonRow').hidden = !on;
+    if(!on) $('bbWAnon').checked = false;
+  }
+  const anonPicked = () => anonShown() && $('bbWAnon').checked;
   const formNow = () => ({ cat: $('bbWCat').value, title: $('bbWTitle').value, body: $('bbWBody').value,
-    vis: (document.querySelector('input[name="bbWVis"]:checked') || {}).value === 'prv' ? 'prv' : 'pub' });
+    vis: pickedVis(), anon: anonPicked() });
   const writing = () => $('bbWriteView').style.display !== 'none';
   const dirty = () => writing() && lib.draftDirty(formNow(), loaded);
   function draftsLoad(){ let raw = null; try{ raw = localStorage.getItem(lib.BUG_DRAFT_KEY); }catch(_){} return lib.draftsRead(raw, draftOwner()); }
@@ -460,6 +512,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const sel = $('bbWCat'); if([].some.call(sel.options, o => o.value === d.cat)) sel.value = d.cat;   // 없는 분류면 지금 값 그대로
     $('bbWTitle').value = d.title; $('bbWBody').value = d.body;
     document.querySelectorAll('input[name="bbWVis"]').forEach(r => { r.checked = r.value === d.vis; });
+    $('bbWAnon').checked = d.anon === true; paintAnon();
     loaded = d; $('bbWErr').textContent = '';
     renderDrafts();
   }
@@ -499,9 +552,10 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const notice = admin() && $('bbWNotice').checked;
     const p = {
       cat: $('bbWCat').value, title: $('bbWTitle').value, body: $('bbWBody').value,
-      vis: notice ? 'pub' : ((document.querySelector('input[name="bbWVis"]:checked') || {}).value || 'pub'),
+      vis: notice ? 'pub' : pickedVis(),
       notice,
     };
+    if(anonPicked()) p.anon = true;
     const bad = lib.checkPost(p); if(bad){ err.textContent = bad; return; }
     if(!notice && !skipSimilar){
       busy = true; btn.disabled = true; err.textContent = '';   // 찾는 동안도 busy — 연타가 두 번 올리지 않게
@@ -596,6 +650,8 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     $('bbPrev').addEventListener('click', () => { if(cursors.length > 1){ cursors.pop(); loadList(); } });
     $('bbNext').addEventListener('click', () => { if(nextCursor != null){ cursors.push(nextCursor); loadList(); } });
     $('bbWriteBtn').addEventListener('click', openWrite);
+    document.querySelectorAll('input[name="bbWVis"]').forEach(r => r.addEventListener('change', paintAnon));
+    $('bbWNotice').addEventListener('change', paintAnon);
     $('bbWCancel').addEventListener('click', () => askLeave(leaveLead(), () => show('list')));
     $('bbWDraft').addEventListener('click', () => saveDraft($('bbWErr')));
     $('bbDrafts').addEventListener('click', (e) => {
@@ -649,6 +705,10 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
       else if(act === 'answer') submitAnswer(el);
       else if(act === 'reply') submitReply(el);
       else if(act === 'vis') submitVis(el);
+      else if(act === 'img'){   // 📎 작은 그림 — 그 댓글의 주소로 크게 보기
+        const c = cur && cur.post ? cur.post.comments.find(x => x.id === el.dataset.cid) : null;
+        if(c) bugImages.openViewer(c.images, Number(el.dataset.i));
+      }
       else if(act === 'rst'){ el.parentNode.querySelectorAll('.bb-rst').forEach(b => b.classList.toggle('on', b === el)); }
       else if(act === 'kakao'){
         const kk = $('bbAKk'), on = !kk.classList.contains('on');
@@ -733,7 +793,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     epoch++; listGen++; postGen++; quotaGen++;
     linkGen++; linkBusy = false; linkCfg = null;
     { const f = $('mhBugEditForm'); if(f) f.style.display = 'none'; }
-    filter = 'all'; cursors = [null]; nextCursor = null; rows = []; cur = null;
+    filter = 'all'; cursors = [null]; nextCursor = null; rows = []; cur = null; pick = null;
     if($('bbBoard')){
       show('list');
       $('bbRows').innerHTML = '<div class="bb-empty">로그인 뒤에 볼 수 있어요</div>';

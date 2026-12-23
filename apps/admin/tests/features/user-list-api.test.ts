@@ -29,6 +29,7 @@ import {
 import { ApiError, type Api, type ApiParams } from '@/shared/api';
 import { fakeDb } from '../shared/fakeDb';
 import { accounts, friendCodes, licenses } from '../shared/userFixtures';
+import { unusedWrites } from '../shared/fakeApi';
 
 // 예전 방식(RTDB 통째 → 화면에서 거름)의 줄 — 같은 것을 API(서버 사본)가 돌려준다고 보고 두 길의 결과를 견준다.
 const ROWS = buildUserRows(
@@ -80,12 +81,7 @@ function fakeApi(respond: (path: string, params?: ApiParams) => unknown = (_, p)
       calls.push([path, params]);
       return respond(path, params) as T;
     },
-    send: async () => {
-      throw new Error('이 시험은 쓰기를 부르지 않는다');
-    },
-    upload: async () => {
-      throw new Error('이 시험은 쓰기를 부르지 않는다');
-    },
+    ...unusedWrites,
   };
   return { api, calls };
 }
@@ -94,12 +90,7 @@ const failing = (e: ApiError): Api => ({
   get: async () => {
     throw e;
   },
-  send: async () => {
-    throw e;
-  },
-  upload: async () => {
-    throw e;
-  },
+  ...unusedWrites,
 });
 
 const loadAllSpy = () => vi.fn(async () => ROWS);
@@ -335,7 +326,7 @@ describe('사용자 목록 — 예전 방식으로 넘어가기', () => {
     expect(loadAll).not.toHaveBeenCalled();
   });
 
-  it('통째 읽기는 세 노드를 한 번만 받아 캐시해 둔다(사용자 화면 · 방 서버 · 라이선스가 같은 키)', async () => {
+  it('통째 읽기는 세 노드를 한 번만 받아 캐시해 둔다(사용자 화면 · 라이선스가 같은 키)', async () => {
     const { db } = fakeDb({ accountSnap: accounts, friendCodes, licenses });
     const get = vi.spyOn(db, 'get');
     const client = new QueryClient();

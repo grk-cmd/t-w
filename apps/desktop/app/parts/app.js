@@ -806,6 +806,9 @@ const winStackMod = TwWinStack.createWinStack({
 /* ═══ 📐 상태칩 팝업 · 입력창 자리 계산 · 캐릭터 실측 ═══ */
 /* 본문은 status-chip.js — 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로. ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103) */
 const chipSideMod = TwChipSide.createChipSide({ storage: localStorage });   // 📍 메뉴 버튼 자리(이 PC 설정) — 설정 창 · 상태칩 배치가 같이 읽는다
+const chipDragMod = TwChipDrag.createChipDrag({
+  chipSide: chipSideMod, doc: document, win: window,
+});   // 📌 따로 두기 메뉴 끌기
 const statusChipMod = TwStatusChip.createStatusChip({
   chipSide: chipSideMod, popupPlace: TwPopupPlace,   // 📍 메뉴 버튼 자리 · 😊 팔레트 자리 규칙(status/popup-place.js)
   settingsPanel: ()=>settingsMod,   // ⚙ 머리 위 자리(placeAtHead) — 설정 창이 열려 있을 때만 부른다
@@ -1065,6 +1068,7 @@ const focusLog = TwFocusLog.createFocusLog({
   retryProgress: (...a)=>focusProgressMod.reload(true),   // 못 받았으면 열 때 다시 받는다(번호 알림 E-FOCUS-01)
   progressLoad: ()=>focusProgressMod.progress().load,
   focusSessionSec: ()=>focusTotalMod._focusSessionSec(),
+  dayEndText: ()=>TwDayStart.endText(focusTotalMod.serverDay(), TwServerFeatures.on('dayStart')),   // «오늘 기록은 오전 7시에 새로 시작해요»
   figureMode: ()=>officeModeMod.figureMode(),
 });
 
@@ -2685,6 +2689,7 @@ const crStampMod = TwCrStamp.createCrStamp({
   actC: (...a)=>actC(...a),
   blit: (...a)=>blit(...a),
   crState: crState,
+  diagNote: (...a)=>{ if(window.companion && companion.diagNote) companion.diagNote(...a); },   // 브라우저 미리보기 · 검사엔 companion 이 없다
   isDrawStep: (...a)=>isDrawStep(...a),
   paintStrokeMod: paintStrokeMod,
   partPaintMod: partPaintMod,
@@ -3445,7 +3450,7 @@ const racePickerMod = TwRacePicker.createRacePicker({
 const commImpMod = TwCommissionImport.createCommissionImport({
   CANVAS_SZ: CANVAS_SZ,
   charCodeMod: ()=>charCodeMod,
-  charDef: (...a)=>charDef(...a),
+  charDef: (...a)=>charDef(...a), isCloneCode: (...a)=>codeCryptoMod.isCloneCode(...a), isPublicCode: (...a)=>codeCryptoMod.isPublicCode(...a),   // 복제 · 공개 코드 머리(code-crypto.js)
   commissionMod: ()=>commissionMod,
   creatorSaveMod: creatorSaveMod,
   curSlot: ()=>curSlot,
@@ -3634,7 +3639,7 @@ const listenUi = TwListenUi.createListenUi({
   },
   djItems: ()=>plMod.mine().slice(),
   stopPersonal: ()=>plMod.stopIfPlaying(),
-  positionPopup: (el, btn)=>statusChipMod._positionCascade(el, btn, 'right'),
+  positionPopup: statusChipMod.positionMenuPopup,
   closeChipPopups: (id)=>chipPopupsMod._closeChipPopups(id),
   escRegisterWindow: (...a)=>winStackMod.escRegisterWindow(...a),
   notifyError: (...a)=>TwErrorCodes.notify(...a),
@@ -3645,7 +3650,7 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({
   bannedWords: TwBannedWords,
   rcStore: ()=>acctStateMod._rcStore(),
   isHost: ()=>TwRoomState.isHost(window._roomMetaCache, TwRoomRt.store.myCode()),   // 판정은 채팅 잠금과 같은 한 곳(room-state.js)
-  isSecretRoom: ()=>TwRoomState.isSecretCode(Presence.active() ? Presence.roomCode() : null),
+  isSecretRoom: ()=>TwRoomState.isSecretCode(Presence.active() ? Presence.roomCode() : null), invitePerm: TwInvitePerm, serverFeatures: TwServerFeatures, channel: ()=>window._activeChannel,   // 🙋 방장만 초대 줄(투게더룸 · 시크릿룸)
   roomCode: ()=>(Presence.active() ? Presence.roomCode() : null),
   meta: ()=>window._roomMetaCache, isLicensed: ()=>TwRoomState.isLicensed(isPremium, isAdmin), premiumKnown: ()=>acctStateMod.premiumKnown(), premiumBlocked: ()=>acctStateMod.premiumBlocked(), onPremiumChanged: acctStateMod.onPremiumChanged,
   saveInfo: (room, info)=>(Presence.serverProvider() ? Presence.serverProvider().setMeta(info) : Promise.resolve({ ok:false, code:'notInRoom' })),   // 방 포트 meta(방장만 · 서버가 판정)
@@ -3876,7 +3881,10 @@ const accountMod = TwAccount.createAccount({
    ⚠️ 이 페이지는 런처의 일부다 — 팝업 목록(OPEN_MODAL_SEL · 바깥 클릭 닫기 등)에 넣지 않는다. */
 /* 본문은 my-info.js 로 옮겼다(앱 FSD 17번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
+const webLoginMod = TwWebLogin.createWebLogin({ api: TwWebLoginApi.createWebLoginApi({ authed: TwApi.authed }), loginUrlOf: TwWebLoginApi.loginUrlOf, openUrl: (u)=>companion.openBrowser(u), el: (id)=>document.getElementById(id), make: (tag)=>document.createElement(tag), notifyError: (...a)=>TwErrorCodes.notify(...a), signedIn: ()=>{ const u = firebaseAPI.authUser(); return !!u && !u.anonymous; } });   // 🌐 웹에서 로그인 · 계정 탭 웹 로그인 기기(account/web-login.js) — 내 정보보다 먼저
 const myInfoMod = TwMyInfo.createMyInfo({
+  onOpen: ()=>webLoginMod.syncVisible(),   // 열 때 — 로그인이 없으면 [웹에서 로그인] 숨김
+  onAcctTab: ()=>webLoginMod.loadSessions(),   // 계정 탭을 열 때 웹 로그인 기기 목록을 받는다
   EXP_CELLS: ()=>expBarMod.EXP_CELLS,
   EXP_SEC_PER_CELL: ()=>expBarMod.EXP_SEC_PER_CELL,
   EXP_SEC_PER_LEVEL: ()=>expBarMod.EXP_SEC_PER_LEVEL,
@@ -4207,7 +4215,7 @@ const codeCryptoMod = TwCodeCrypto.createCodeCrypto({
   charCore: TwCharCore,
   charDef: (...a)=>charDef(...a),
   loadImg: (...a)=>loadImg(...a),
-  newCanvas: (...a)=>newCanvas(...a),
+  newCanvas: (...a)=>newCanvas(...a), storageBucket: ()=>firebaseAPI.storageBucket(),   // 불러오기 검사 — 귀 · 파츠 그림 주소는 이 버킷 것만
 });
 
 /* ===== 풀 GLB 파일 암호화 (.dcc) ===== */
@@ -4406,7 +4414,7 @@ const charCodeMod = TwCharCode.createCharCode({
   createSeat: (...a)=>createSeat(...a),
   curSlot: ()=>curSlot,
   decryptCode: (...a)=>codeCryptoMod.decryptCode(...a),
-  encryptCode: (...a)=>codeCryptoMod.encryptCode(...a),
+  encryptCode: (...a)=>codeCryptoMod.encryptCode(...a), encodePublic: (...a)=>codeCryptoMod.encodePublic(...a), isPublicCode: (...a)=>codeCryptoMod.isPublicCode(...a), isCloneCode: (...a)=>codeCryptoMod.isCloneCode(...a), notifyError: (...a)=>TwErrorCodes.notify(...a),
   focusLevelMod: ()=>focusLevelMod,
   lockedToast: (...a)=>iDeskMod.lockedToast(...a),
   gachaMod: ()=>gachaMod,
@@ -4602,25 +4610,13 @@ const _lsSet = lsSetMod._lsSet;   // 옛 전역 이름
    (피규어 모드면 초기값부터 false로 시작 — 첫 폴링 전까지 잠깐 잠든 것처럼 보이는 지연 방지) */
 let focusGateSleep = !officeModeMod.figureMode();
 /* ===== 포커스 시간 누적 + 레벨 시스템 =====
-   평생 누적 포커스 시간 1시간당 레벨 1 상승, 최대 999레벨(999시간 달성 시 더 안 늘어남).
-   오늘 하루 누적은 [기록 열기] 팝업에 hh:mm:ss로 표시(자정 지나면 0으로 리셋, 레벨엔 영향 없음 — 평생 누적 별도). */
-/* 본문은 focus-total.js 로 옮겼다(앱 FSD 45번). 
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
+   본문은 focus-total.js · 하루 시작 시각은 day-start.js */
 const focusTotalMod = TwFocusTotal.createFocusTotal({
   focusTotalStore: accountStoreMod,
 });
 
 /* ═══ 📊 오늘 기록 전시 (2026-09-23 · handoff-2026-09-21-features §3 · 사용자 확정: 🕒 를 눌러 켜고 끈다) ═══
-   포커스 기록창 첫 줄(현재/누적 기록) 옆 🕒(#focusLogShowClock)를 누르면 켜짐/꺼짐.
-   켜지면 방 사람들 화면의 내 머리 위에 «오늘 H:MM». **초는 보내지 않는다.** 1분에 한 번 갱신(2026-09-23 요청).
-   ★ 이모지 칸은 비운다 — 커스텀 상태 배관이라 이모지를 넣으면 캐릭터 앞(책상 위)에도 같이 떴다(제보).
-   ★ 배관은 커스텀 상태 그대로(Presence.setFocusShow → _statusOut) — 규칙 · 필드 변경 없음.
-   ★ 상태가 켜져 있으면 그것이 먼저 보이고, 상태를 끄면 기록이 보인다(_statusOut · statusConfFor).
-   ★ 회사원 모드에서는 안 보낸다(토글을 켜 둬도 null). 모드를 켜는 순간 거둔다(progOfficeModeToggle).
-   ★ 켜짐은 기억한다(tw.focusShow) — 설정 성격의 작은 값이라 _lsSet.
-   ⚠️ 값은 보내는 쪽이 정한다(setLevel 과 같은 수준). 랭킹을 붙일 거면 서버 값이 필요하다. */
-/* 본문은 focus-share.js 로 옮겼다(앱 FSD 45번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
+   방 머리 위에 «오늘 H:MM»(초는 안 보냄 · 회사원 모드면 안 보냄) · 본문은 focus-share.js. ⚠️ 이모지 칸은 비운다 — 커스텀 상태 배관이라 이모지를 넣으면 책상 위에도 떴다. 랭킹을 붙일 거면 서버 값이 필요하다. */
 const focusShareMod = TwFocusShare.createFocusShare({
   Presence: Presence,
   _lsSet: (...a)=>_lsSet(...a),
@@ -4696,8 +4692,8 @@ const adminReport = TwAdminReport.createAdminReport({
 });
 /* 🐞 버그제보 게시판 — 원본은 서버(support/bug-api.js — /v2/bugs*). 만들 때는 버튼만 잇고, 배지 받기는 app-boot STEPS 의 bugBadge(start) · 계정을 놓을 때 reset. */
 const bugBoardUi = TwBugBoardUi.createBugBoardUi({
-  bugApi: TwBugApi.createBugApi({ authed: TwApi.authed, errs: TwApiErrors, pending: ()=>TwRequestId.createPending() }),
-  lib: TwBugBoard,
+  bugApi: TwBugApi.createBugApi({ authed: TwApi.authed, errs: TwApiErrors, pending: ()=>TwRequestId.createPending(), imageBytes: TwImageBytes, ownImage: ownImageMod, lib: TwBugBoard }),
+  lib: TwBugBoard, serverFeatures: TwServerFeatures, bugImages: TwBugImages.createBugImages({ lib: TwBugBoard, safeHtml: TwSafeHtml, shrink: TwBugImages.shrink, warn: (...a)=>console.warn(...a) }),   // 📎 답글 사진
   apiErrors: TwApiErrors.store,
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   toast: (...a)=>toast(...a),
@@ -4714,6 +4710,9 @@ const bugBoardUi = TwBugBoardUi.createBugBoardUi({
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 /* ⏱ 포커스 진척 — 레벨 · 회차 · 별 색은 서버 값, 이 PC 는 못 올린 초만(focus/focus-progress.js). 시작은 계정 확인 뒤 app-boot 의 focusLevel 차례 */
 const focusApiMod = TwFocusApi.createFocusApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) });   // 진척 · 폰 키가 같은 하나 — 읽은 토큰 주인을 같이 쓴다
+/* 🌅 하루 시작 시각 — 설정 › 포커싱 탭 한 줄(focus/day-start.js · 서버 기능 표 dayStart) · 밖에서 부르는 이름 없음 */
+const dayStartMod = TwDayStart.createDayStart({ api: focusApiMod, me: ()=>TwRoomRt.store.myCode(), enabled: ()=>TwServerFeatures.on('dayStart'), el: (id)=>document.getElementById(id), now: ()=>Date.now(), toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) });
+settingsMod.onTabShown((tab)=>dayStartMod.tabShown(tab));   // 설정 탭 알림은 구독으로 건다(day-start 가 설정 창 모듈을 deps 로 받으면 순환)
 const focusProgressMod = TwFocusProgress.createFocusProgress({
   focusApi: focusApiMod,
   focusStore: accountStoreMod,
@@ -4907,6 +4906,7 @@ const chalStoreMod = TwChalStore.createChalStore({
 });
 const weeklyChal = TwWeeklyChallenge.createWeeklyChallenge({
   chalStore: chalStoreMod,
+  dayEndText: ()=>TwDayStart.endText(focusTotalMod.serverDay(), TwServerFeatures.on('dayStart')),   // 🎯집중 «다음 날 오전 7시가 되기 전까지»
   toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a),
   escHtml: (...a)=>escHtml(...a),
   formatHMS: (...a)=>focusLevelMod.formatHMS(...a),
@@ -4939,7 +4939,6 @@ const windowModeMod = TwWindowMode.createWindowMode({
   desktopMode: desktopMode,
   floor: floor,
   focusGate: TwFocusGate,
-  focusProgressMod: ()=>focusProgressMod,
   setFocusGateSleep: (v)=>{ focusGateSleep = v; },
   focusLevelMod: focusLevelMod,
   focusWindowMs: focusWindowMs,
@@ -4969,7 +4968,7 @@ const desktopRunMod = TwDesktopRun.createDesktopRun({
   camera: camera,
   clickPolicy: TwClickThroughPolicy,
   desktopMode: desktopMode,
-  drag: ()=>seatPointerMod.drag(),
+  drag: ()=>seatPointerMod.drag() || chipDragMod.active(),   // 캐릭터 · 따로 둔 메뉴를 끄는 동안 통과로 바꾸지 않는다
   focusGateSleep: ()=>focusGateSleep,
   hitShadow: hitShadow,
   lastActivity: ()=>seatStateMod.lastActivity(),
@@ -5043,8 +5042,8 @@ const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({
   friendsRetry: (...a)=>friendsSubMod.retryIfFailed(...a),
   friendsOpen: (...a)=>friendsSubMod.open(...a),
   friendsClose: (...a)=>friendsSubMod.close(...a),
-  presence: Presence,
-  inviteNotice: inviteNotice,
+  presence: Presence, onRoomChanged: (fn)=>roomEntryMod.onRoomChanged(fn), invitePerm: TwInvitePerm, serverFeatures: TwServerFeatures,
+  inviteNotice: inviteNotice, roomInvite: ()=>({ channel: window._activeChannel, meta: window._roomMetaCache, isHost: TwRoomState.isHost(window._roomMetaCache, TwRoomRt.store.myCode()) }),   // 🙋 방장만 초대 — 흐림 · 한 줄
 });
 
 /* 🗂️ 이 계정이 이 PC 에서 고른 것 — 모듈은 처음 값으로 만들고, 계정 칸이 열린 뒤(app-boot 의 userLocal 칸) 여기서 읽어 채운다. 세션이 끝나면 처음 값으로 되돌린다(launcher/user-local.js).
@@ -5103,9 +5102,9 @@ const appBoot = TwAppBoot.createAppBoot({
     pomodoro: (code, me, session)=>pomodoro.startPomodoro(code, me, session),
     gift: (code, me, session)=>{ session.on(giftBoxMod.listen()); session.onReset(()=>{ giftBoxMod.reset(); mallangStoreMod.reset(); mallangMod.reset(); }); },   // 🎁 서버 신호 `gifts` 만 건다(요청 0 — 받기는 마이홈을 열 때)
     roomInvite: (code, me, session)=>{
-      roomInviteUi.startReceive(session);
+      roomInviteUi.startReceive(session); firebaseAPI.chatHistory.setAccount(code);   // 💬 이 PC 대화 저장 칸 = 확인된 계정(chat-history.js)
       session.on(TwRtHub.store.on('license', ()=>roomLobbyProvider.reset()));
-      session.onReset(()=>{ TwChatRt.store.reset(); firebaseAPI.chatHistory.dropMemory(); roomLobbyProvider.reset(); if(_pkSession) _pkSession.reset(); });
+      session.onReset(()=>{ TwChatRt.store.reset(); firebaseAPI.chatHistory.dropMemory(); firebaseAPI.chatHistory.setAccount(null); roomLobbyProvider.reset(); if(_pkSession) _pkSession.reset(); });
     },
     awayPic: (code, me)=>awayPicMod.startAwayPic(me),   // 🫧 자리비움 그림 · 크기 — 서버(me.awayImage)가 기준
     desktopBg: (code)=>window.MYHOME_DESKTOP.startBgSync(code),

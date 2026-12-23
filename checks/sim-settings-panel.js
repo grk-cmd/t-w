@@ -21,7 +21,7 @@ const PF_SRC = ['panel-fit.js', 'parts/shared/panel-fit.js', 'app/parts/shared/p
 if(!MOD){ say('  ? 원본 못 찾음 — settings-panel.js'); process.exit(2); }
 
 const FN_DEPS = ["_chatEsc","adBannerSlides","allDeskItems","applyCharToSeat","applyClothVisibility","backToLauncher","bringWinToFront","createSeat","drawFaceThumb","equipDeskItem","escRegisterWindow","findMySeat","layoutSeats","refreshCharScaleForCurrentDisplay","refreshInviteUI","removeSeatLabels","saveCharScale","saveCurSlot","saveGap","saveSlots","toast","updateCameraOnly","isLauncherShown"];
-const VAL_DEPS = ["settingsAccountStore","GAP_MAX","GAP_MIN","GAP_STEPS","plMod","scene","seats","stickerLayer","mallangLayer","awayOthers"];
+const VAL_DEPS = ["settingsAccountStore","chipSide","GAP_MAX","GAP_MIN","GAP_STEPS","plMod","scene","seats","stickerLayer","mallangLayer","awayOthers"];
 const GET_DEPS = ["MULTIPLAYER_SPACING","Presence","SPACING","_moveModeJustToggled","curSlot","decoPartsVisible","dotRenderEnabled","emojiReactionsEnabled","focusCharScale","isPremium","moveMode","nameplateEnabled","roomSeatMode","seatEqualizeOn","slots","wardrobeMod","statusBubbleEnabled"];
 const SET_DEPS = ["MULTIPLAYER_SPACING","SPACING","_moveModeJustToggled","curSlot","decoPartsVisible","dotRenderEnabled","emojiReactionsEnabled","focusCharScale","moveMode","nameplateEnabled","roomSeatMode","seatEqualizeOn","statusBubbleEnabled"];
 const EXPORTS = ["EXTRA_SEAT_KEY","MY_AD_BANNER_KEY","_saveExtraSeatSlots","loadExtraSeatSlots","addExtraSeat","applyExtraSeatForMode","extraSeatSlots","setExtraSeatSlots","loadAdBannerSlides","refreshFsAdBanner","renderCharSlots","openSettings","closeSettings","placeAtHead","onTabShown","nameplateClamp","nameplatePct"];

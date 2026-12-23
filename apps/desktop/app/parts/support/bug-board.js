@@ -34,6 +34,7 @@ const GUIDE_TEXT = Object.freeze({
   BUG_NOTICE_ADMIN_ONLY: '공지는 관리자만 쓸 수 있어요',
   BUG_PRIVATE: '🔒 비공개 제보예요',
   BUG_PRIVATE_ANSWER_ONLY: '비공개 글이라 답변도 비공개로만 달 수 있어요',
+  BUG_IMAGES_NOT_ASKED: '사진은 운영자가 요청한 뒤 첫 답글에만 붙일 수 있어요',
 });
 const ANSWER_CONFLICT_TEXT = '다른 관리자가 먼저 답했어요. 새 답변을 확인해 주세요';
 const CONFIG_CONFLICT_TEXT = '다른 곳에서 바꾼 내용을 받아왔어요';
@@ -64,7 +65,7 @@ const BUG_DRAFT_KEY = 'tw.bugDrafts';
 const BUG_DRAFT_MAX = 3;
 const draftOf = (d) => ({ id: String(d.id), ts: Number(d.ts) || 0, cat: typeof d.cat === 'string' ? d.cat.slice(0, 20) : '',
   title: typeof d.title === 'string' ? d.title.slice(0, BUG_TITLE_MAX) : '', body: typeof d.body === 'string' ? d.body.slice(0, BUG_BODY_MAX) : '',
-  vis: d.vis === 'prv' ? 'prv' : 'pub' });
+  vis: d.vis === 'prv' ? 'prv' : 'pub', anon: d.vis !== 'prv' && d.anon === true });   // 익명은 공개 글에만 — 다시 불러와도 체크가 풀려 이름이 보이는 채로 올라가지 않게
 const draftIsEmpty = (d) => !d || (!String(d.title || '').trim() && !String(d.body || '').trim());
 /* 저장본(글자) → 목록. 깨졌거나 · 주인이 다르거나 · 모양이 틀린 줄은 버린다 · 최근 것부터 · 많아야 MAX */
 function draftsRead(raw, owner){
@@ -91,7 +92,45 @@ const draftsRemove = (list, id) => (list || []).filter(x => x.id !== String(id))
 function draftDirty(d, loaded){
   if(draftIsEmpty(d)) return false;
   if(!loaded) return true;
-  return ['cat', 'title', 'body', 'vis'].some(k => String(d[k] || '') !== String(loaded[k] || ''));
+  return ['cat', 'title', 'body', 'vis', 'anon'].some(k => String(d[k] || '') !== String(loaded[k] || ''));
+}
+
+/* 📎 답글 사진 — 운영자가 답변에 «사진 요청» 을 달면 글쓴이의 다음 답글 하나에 사진을 붙인다(붙여도 되는지 · 몇 장까지는 서버가 canAttachImages · imagesMax 로 준다 — 장 수는 정책 값이라 앱에 두지 않는다).
+   원본(5MB 까지)을 긴 변 1600px JPG 로 줄여 올린다. 올린 파일 상한 2MB 는 Storage 규칙(bug_ · jpg)과 짝인 형식 — 하나만 바꾸지 않는다(provider bug-api.js 도 이 값을 쓴다).
+   사진은 글쓴이 · 운영자만 본다(공개 글이어도 — 주소는 서버가 그 둘에게만 준다). */
+const BUG_IMG_SRC_MAX = 5 * 1024 * 1024;
+const BUG_IMG_OUT_MAX = 2 * 1024 * 1024;
+const BUG_IMG_SIDE = 1600;
+const BUG_IMG_QUALITY = Object.freeze([0.85, 0.7, 0.55]);   // 줄인 JPG 가 상한을 넘으면 차례로 낮춰 다시
+const BUG_IMG_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/webp']);
+const BUG_IMG_TEXT = Object.freeze({
+  asked: '📎 운영자가 사진을 요청했어요',
+  askedMine: (max) => '📎 운영자가 사진을 요청했어요 · 아래 답글에 사진을 ' + max + '장까지 붙일 수 있어요',
+  askBox: '📎 사진 첨부 요청 · 글쓴이가 다음 답글에 사진을 붙일 수 있어요',
+  pickHead: '📎 사진 첨부',
+  pickNote: (max) => max + '장까지 · JPG · PNG · WEBP · 한 장 5MB까지 · 글쓴이와 운영자만 봐요',
+  wait: '사진을 줄이는 중이에요. 잠시 뒤에 눌러 주세요',
+  hidden: (n) => '🔒 사진 ' + n + '장 · 글쓴이와 운영자만 볼 수 있어요',
+  expired: '사진은 보관 기간이 지나 지웠어요',
+  format: 'JPG · PNG · WEBP 사진만 붙일 수 있어요',
+  big: '사진 한 장은 5MB까지예요',
+  full: (max) => '사진은 ' + max + '장까지 붙일 수 있어요',
+  unreadable: '사진을 읽지 못했어요. 다른 사진을 골라 주세요',
+  uploading: (i, n) => '사진 올리는 중 ' + i + ' / ' + n,
+});
+/* 긴 변을 side 에 맞춘 크기 — 작으면 그대로(키우지 않는다). 모양이 틀리면 null */
+function fitSize(w, h, side){
+  if(!(w > 0) || !(h > 0) || !isFinite(w) || !isFinite(h) || !(side > 0)) return null;
+  const k = Math.min(1, side / Math.max(w, h));
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+}
+/* 고른 파일 하나를 받아도 되나 — have = 이미 붙인 수 · max = 서버가 준 장 수(post.imageMax). 되면 null · 아니면 BUG_IMG_TEXT 의 문구 */
+function checkPick(file, have, max){
+  if(!(have < max)) return BUG_IMG_TEXT.full(max);
+  if(!file || BUG_IMG_TYPES.indexOf(file.type) < 0) return BUG_IMG_TEXT.format;
+  if(!(file.size > 0)) return BUG_IMG_TEXT.unreadable;
+  if(file.size > BUG_IMG_SRC_MAX) return BUG_IMG_TEXT.big;
+  return null;
 }
 
 /* 🔎 비슷한 제보 — 새 제보를 올리기 전 «이미 제보되어 있어요» 창에 띄울 글을 고른다(순수 계산).
@@ -129,7 +168,8 @@ function similarPosts(title, items, max){
 const out = { BUG_PAGE, BUG_ANON, BUG_TITLE_MAX, BUG_BODY_MAX, BUG_ENV_MAX, BUG_ANS_MAX, BUG_CATS, BUG_STATUS, BUG_AUTHOR_STATUS, KAKAO_RE,
   BUG_VIS_NOTE, BUG_VIS_LOCKED, GUIDE_TEXT, ANSWER_CONFLICT_TEXT, CONFIG_CONFLICT_TEXT, KAKAO_LINK_RULE, checkPost, canChangeVis,
   BUG_DRAFT_KEY, BUG_DRAFT_MAX, draftIsEmpty, draftsRead, draftsWrite, draftsSave, draftsRemove, draftDirty,
-  BUG_SIMILAR_MAX, BUG_SIMILAR_MIN, BUG_SIMILAR_FETCH, titleWords, titleSimilarity, similarPosts };
+  BUG_SIMILAR_MAX, BUG_SIMILAR_MIN, BUG_SIMILAR_FETCH, titleWords, titleSimilarity, similarPosts,
+  BUG_IMG_SRC_MAX, BUG_IMG_OUT_MAX, BUG_IMG_SIDE, BUG_IMG_QUALITY, BUG_IMG_TYPES, BUG_IMG_TEXT, fitSize, checkPick };
 if(typeof window !== 'undefined') window.TwBugBoard = out;
 if(typeof module !== 'undefined' && module.exports) module.exports = out;
 })();

@@ -10,6 +10,7 @@
            가장 최근 초대를 🔔 일정 알림 줄로(팝업이 떠 있을 때도) ·
            작업표시줄 깜빡임은 팝업과 수명을 같이 · done 은 한 번만
    ・6절: app.js 배선 · 계정이 바뀌면 받기를 놓고 비우는 시작 줄
+   ・7절: 🙋 방장만 초대 — 막히면 두 버튼 흐림 · 아래 한 줄 · «모름» 은 안 잠금 · 방이 바뀌면 다시 그림 · 그새 막히면 열린 창을 닫음 · 서버 거절 안내
    [실행] room-invite-ui.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
 'use strict';
 globalThis.TwPersonName = require([__dirname, process.cwd()].flatMap(d => ['person-name.js', 'parts/shared/person-name.js', 'app/parts/shared/person-name.js'].map(p => require('path').join(d, p))).find(p => require('fs').existsSync(p)));   // 🏷️ 모듈이 부르는 이름 그리기(이름 없음 → «이름 없음») — 진짜 파일
@@ -21,7 +22,7 @@ let pass = 0, fail = 0, done = false;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['room-invite-ui.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js'];   // net-ready.js — 🛰 네트워크 준비 기다리기(모듈이 TwNetReady.whenNetReady 를 부른다)
+const need = ['room-invite-ui.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js', 'invite-perm.js'];   // net-ready.js — 🛰 네트워크 준비 기다리기(모듈이 TwNetReady.whenNetReady 를 부른다)
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['room-invite-ui.js'];
@@ -54,16 +55,16 @@ function mkEnv(opt, mod){
   const env = {
     errs: [], resets: 0, toasts: [], sent: [], cleared: [], left: [], started: [], flashes: [], subs: [], now: 1e12, timers: [], docL: {}, winL: {}, notes: [], outs: [],
     friends: opt.friends === undefined ? {} : opt.friends, notice: opt.notice === undefined ? null : opt.notice, room: opt.room === undefined ? 'ROOM1' : opt.room, active: opt.active !== false,
-    sendFail: false, sendHold: false, release: null, opens: [], closes: [], onUpdate: null, winW: 320, winH: 200, winX: 100, winY: 100,
+    sendFail: false, sendCode: 'x', sendHold: false, can: 'yes', feature: true, roomFns: [], release: null, opens: [], closes: [], onUpdate: null, winW: 320, winH: 200, winX: 100, winY: 100,
   };
   const els = {};
-  const ids = ['roomInvitePickOverlay', 'roomInvitePickList', 'roomInvitePickClose', 'roomInvitePickHead', 'roomInvitePickWin', 'inviteFriendBtn', 'fsInviteFriendBtn'];
+  const ids = ['roomInvitePickOverlay', 'roomInvitePickList', 'roomInvitePickClose', 'roomInvitePickHead', 'roomInvitePickWin', 'inviteFriendBtn', 'fsInviteFriendBtn', 'inviteHostOnly', 'fsInviteHostOnly'];
   if(!opt.noDom) ids.forEach(id => { els[id] = mkEl('div', id, env); });
   if(els.roomInvitePickClose) els.roomInvitePickClose.className = 'mh-x';
   const body = mkEl('body', 'body', env);
   /* 가짜 방 초대 포트(room-invite-rt.js 모양 — send · onInvites · clear) */
   const port = {
-    send: async (to) => { if(env.sendFail) return { ok: false, code: 'x' }; if(env.sendHold) await new Promise(r => { env.release = r; }); env.sent.push([to]); return { ok: true }; },
+    send: async (to) => { if(env.sendFail) return { ok: false, code: env.sendCode }; if(env.sendHold) await new Promise(r => { env.release = r; }); env.sent.push([to]); return { ok: true }; },
     onInvites: (cb) => { const sub = { id: 'ME', cb, off: false }; env.subs.push(sub); return () => { sub.off = true; }; },
     reset: () => { env.resets++; },
     clear: (from) => { env.cleared.push(['ME', from]); },
@@ -91,6 +92,7 @@ function mkEnv(opt, mod){
   ctx.window = ctx;
   ctx.TwSafeHtml = globalThis.TwSafeHtml; ctx.TwPersonName = globalThis.TwPersonName; vm.createContext(ctx);
   vm.runInContext(SRC['net-ready.js'], ctx, { filename: 'net-ready.js' });
+  vm.runInContext(SRC['invite-perm.js'], ctx, { filename: 'invite-perm.js' });
   vm.runInContext(mod || MOD, ctx, { filename: 'room-invite-ui.js' });
   env.ctx = ctx; env.els = els;
   env.mk = () => { env.api = ctx.TwRoomInviteUi.createRoomInviteUi({
@@ -107,6 +109,9 @@ function mkEnv(opt, mod){
     friendsClose: (key) => { env.closes.push(key); env.onUpdate = null; },
     presence: { active: () => env.active, roomCode: () => env.room },
     inviteNotice: { note: (id, inv) => { env.notes.push(id + ':' + (inv && inv.roomCode)); return true; } },
+    invitePerm: ctx.TwInvitePerm, onRoomChanged: (fn) => { env.roomFns.push(fn); },
+    serverFeatures: { on: (n) => { if(n !== 'inviteHostOnly') throw new Error('모르는 기능 ' + n); return env.feature; } },
+    roomInvite: () => ({ yes: { channel: 2, meta: { host: 'ME' }, isHost: true }, no: { channel: 2, meta: { host: 'H' }, isHost: false }, unknown: { channel: 2, meta: null, isHost: false }, work: { channel: 1, meta: { host: 'H' }, isHost: false } })[env.can],   // 지금 방 모양 — 판정은 진짜 invite-perm.js
   });
     if(!opt.noStart) env.api.startReceive(env.sess());   // 계정 확인 뒤 app-boot 가 한 번 부르는 시작(만들 때는 구독이 없다)
     return env.api; };
@@ -433,8 +438,45 @@ await sec('── 5. 방 초대 받기', async () => {
 
 await sec('── 6. app.js 배선', () => {
   /* 정의 위치 · deps 모양 · 원래 자리 · 옛 이름 · 빈 껍데기 같은 글자 고정은 걷었다(#1221 3단계) · 모듈 동작은 1~5절이 돌려 본다 */
-  chk(/roomInvite: \(code, me, session\)=>\{\s*roomInviteUi\.startReceive\(session\);/.test(APP) && /session\.onReset\(\(\)=>\{ TwChatRt\.store\.reset\(\); firebaseAPI\.chatHistory\.dropMemory\(\); roomLobbyProvider\.reset\(\); if\(_pkSession\) _pkSession\.reset\(\); \}\)/.test(APP) && /session\.on\(TwRtHub\.store\.on\('license', \(\)=>roomLobbyProvider\.reset\(\)\)\)/.test(APP),
+  chk(/roomInvite: \(code, me, session\)=>\{\s*roomInviteUi\.startReceive\(session\);/.test(APP) && /session\.onReset\(\(\)=>\{ TwChatRt\.store\.reset\(\); firebaseAPI\.chatHistory\.dropMemory\(\); firebaseAPI\.chatHistory\.setAccount\(null\); roomLobbyProvider\.reset\(\); if\(_pkSession\) _pkSession\.reset\(\); \}\)/.test(APP) && /session\.on\(TwRtHub\.store\.on\('license', \(\)=>roomLobbyProvider\.reset\(\)\)\)/.test(APP),
     '★ app.js 시작 — 로그인 세션을 받아 받기를 걸고, 계정이 바뀌면 대화(포트 · 메모리 기록) · 방 목록 · 사진 세션을 비운다 · license 알림이면 내 시크릿룸을 다시 읽게 한다');
+});
+
+await sec('── 7. 🙋 방장만 초대', async () => {
+  const TEXT = (() => { const w = {}; new Function('window', SRC['invite-perm.js'])(w); return w.TwInvitePerm.TEXT; })();
+  const both = (e, dis) => e.els.inviteFriendBtn.disabled === dis && e.els.fsInviteFriendBtn.disabled === dis;
+  const hint = (e, on) => [e.els.inviteHostOnly, e.els.fsInviteHostOnly].every(h => h.hidden === !on && h.textContent === (on ? TEXT.blocked : ''));
+  const a = mkEnv(); a.mk();
+  chk(both(a, false) && hint(a, false) && a.roomFns.length === 1, '초대할 수 있으면 두 버튼 그대로 · 한 줄 없음 · 방이 바뀔 때 다시 그리게 건다');
+  const b = mkEnv(); b.can = 'no'; b.mk();
+  chk(both(b, true) && hint(b, true), '★ 막힌 방 — 방 창 · F1 두 버튼 흐림 · 아래에 «' + TEXT.blocked + '»');
+  const c = mkEnv(); c.can = 'unknown'; c.mk();
+  chk(both(c, false) && hint(c, false), '★ 모름(meta 를 아직 못 받음) — 잠그지 않는다(서버가 판정)');
+  const w = mkEnv(); w.can = 'work'; w.mk();
+  chk(both(w, false) && hint(w, false), '★ 워킹룸 — 방장이 아니어도 그대로');
+  const f = mkEnv(); f.can = 'no'; f.feature = false; f.mk();
+  chk(both(f, false) && hint(f, false), '★ 서버가 아직 안 받음(기능 표 꺼짐) — 막힌 방 모양이어도 지금처럼 누구나');
+  a.open();
+  chk(a.els.roomInvitePickOverlay.style.display === 'flex', '  (친구 고르기 창을 연 채로)');
+  a.can = 'no'; a.roomFns.forEach(f => f());
+  chk(both(a, true) && hint(a, true) && a.els.roomInvitePickOverlay.style.display === 'none' && a.closes.includes('invite'), '★ 그새 방장이 «방장만» 을 켬 — 흐리고 열린 창을 닫는다');
+  a.can = 'yes'; a.roomFns.forEach(f => f());
+  chk(both(a, false) && hint(a, false), '  다시 풀리면 버튼 · 한 줄이 돌아온다');
+  const d = mkEnv({ friends: { f1: { name: '도토리', online: true } } }); d.mk(); d.open();
+  d.sendFail = true; d.sendCode = 'ROOM_INVITE_HOST_ONLY'; d.btnOf(0).onclick(); await flush(); await flush();
+  chk(d.toasts.includes(TEXT.blocked) && !d.errs.length, '★ 서버가 «방장만» 으로 거절 — 같은 글로 안내(오류 번호 아님)');
+  const BREAKS = [
+    ["const blocked = canInvite() === 'no';", "const blocked = canInvite() !== 'yes';", async (m) => { const e = mkEnv(null, m); e.can = 'unknown'; e.mk(); return both(e, false); }, '모름에 잠금'],
+    ["  onRoomChanged(paintInvitePerm);\n", "", async (m) => { const e = mkEnv(null, m); e.mk(); e.can = 'no'; e.roomFns.forEach(f => f()); return both(e, true); }, '방이 바뀌어도 안 다시 그림'],
+    ["Object.assign({ features: serverFeatures }, roomInvite())", "Object.assign({ features: { on: () => true } }, roomInvite())", async (m) => { const e = mkEnv(null, m); e.can = 'no'; e.feature = false; e.mk(); return both(e, false); }, '★ 서버 기능 표를 안 봄'],
+    ["    if(blocked && _pick) closePick();\n", "", async (m) => { const e = mkEnv(null, m); e.mk(); e.open(); e.can = 'no'; e.roomFns.forEach(f => f()); return e.els.roomInvitePickOverlay.style.display === 'none'; }, '막혀도 창이 열린 채'],
+    ["  ROOM_INVITE_HOST_ONLY: invitePerm.TEXT.blocked,", "", async (m) => { const e = mkEnv({ friends: { f1: { name: '도토리', online: true } } }, m); e.mk(); e.open(); e.sendFail = true; e.sendCode = 'ROOM_INVITE_HOST_ONLY'; e.btnOf(0).onclick(); await flush(); await flush(); return e.toasts.includes(TEXT.blocked) && !e.errs.length; }, '서버 거절이 오류 번호로'],
+  ];
+  for(const [from, to, ok, nm] of BREAKS){
+    const m = MOD.split(from).join(to);
+    let bad; try{ bad = !(await ok(m)); }catch(_){ bad = true; }
+    chk(m !== MOD && bad, '  mutation test — ' + nm + ' → 빨강');
+  }
 });
 
 say('');

@@ -1,9 +1,10 @@
-/* room-info-ui.js — 🏷️ 방 안 정보 칸의 방 제목 줄 · [⚙ 방 설정](현재 방장만 — 제목 · 공개 · 🔒 비밀번호 바꾸기 · 자동 저장).
+/* room-info-ui.js — 🏷️ 방 안 정보 칸의 방 제목 줄 · [⚙ 방 설정](현재 방장만 — 제목 · 공개 · 🙋 방장만 초대 · 🔒 비밀번호 바꾸기 · 자동 저장).
    같은 칸이 두 곳에 있다 — 방 창(#inviteActive · 칸 id 머리 ri) · F1 설정 › 방 연결 탭(#fsInviteActive · 칸 id 머리 fsRi).
    두 곳은 같은 meta 를 그리고, 한쪽에서 저장하면 meta 가 돌아와 다른 쪽도 다시 그린다(paint).
    제목은 meta.title — 비었거나 금칙어에 걸리면 «방장 닉네임 님의 방» 기본값으로 그린다(규칙은 room-settings.js displayTitle 한 곳).
    방장이 바뀌면(승계) 새 방장에게 버튼이 보이고 옛 방장의 열린 칸은 닫힌다 — 들어감 · 나감 · meta 가 바뀔 때 room-entry 가 paint() 를 부른다.
-   저장은 [저장] 단추 없이 바로 — 제목은 Enter · 칸을 벗어날 때(Esc 는 되돌림) · 공개는 누르면 · 비밀번호는 넷째 숫자를 치면 · 해제는 확인창에서.
+   저장은 [저장] 단추 없이 바로 — 제목은 Enter · 칸을 벗어날 때(Esc 는 되돌림) · 공개 · 방장만 초대는 누르면 · 비밀번호는 넷째 숫자를 치면 · 해제는 확인창에서.
+   🙋 방장만 초대: 투게더룸 · 시크릿룸에만 줄이 보인다(규칙 · 글 · 서버 스위치는 invite-perm.js ruleOn · 서버가 받기 전엔 줄째 없다).
      저장되면 «✓ 저장됐어요»(CSS 로 잠깐 보였다 사라짐) · 실패하면 칸을 서버 값으로 되돌린다(까닭 있는 거절은 칸 아래 글 · 그 밖은 E-ROOM-04).
    🔒 비밀번호(#962): 서버는 비밀번호를 내려보내지 않는다 — meta.locked 만 보고 «걸려 있음 / 없음» 을 그린다. 시크릿룸은 줄째 없다.
      거는 판정(지금 방장 · 라이선스)은 서버가 한다(forbidden) — 화면은 라이선스가 없다고 확인된 사람에게 단추를 흐리게 · 모르면 누를 때 «확인 중».
@@ -24,13 +25,16 @@ const VIEWS = Object.freeze(['ri', 'fsRi']);   // 칸 id 머리 — 방 창 · F
  *   rcStore: () => { bannedWords(): string[] },
  *   isHost: () => boolean,
  *   isSecretRoom: () => boolean,
+ *   invitePerm: typeof window.TwInvitePerm,
+ *   serverFeatures: typeof window.TwServerFeatures,
+ *   channel: () => unknown,
  *   isLicensed: () => boolean,
  *   premiumKnown: () => boolean,
  *   premiumBlocked: () => unknown,
  *   onPremiumChanged: (fn: () => void) => void,
  *   roomCode: () => string|null,
  *   meta: () => { host?: string, title?: string, hostName?: string, open?: boolean, locked?: boolean }|null,
- *   saveInfo: (room: string, info: { title?: string, open?: boolean, pw?: string|null }) => Promise<{ ok: boolean, code?: string }>,
+ *   saveInfo: (room: string, info: { title?: string, open?: boolean, inviteAll?: boolean, pw?: string|null }) => Promise<{ ok: boolean, code?: string }>,
  *   notifyError: (code: string, err?: unknown) => void,
  * }} deps
  */
@@ -42,6 +46,10 @@ const pwPins = deps.pwPins;
 const rcStore = deps.rcStore;
 const isHost = deps.isHost;               // 방장 · 시크릿룸 판정은 채팅 잠금과 같은 한 곳(room-state.js TwRoomState)
 const isSecretRoom = deps.isSecretRoom;
+const invitePerm = deps.invitePerm;       // 🙋 방장만 초대 규칙 · 글(invite-perm.js)
+const serverFeatures = deps.serverFeatures;   // 서버 기능 표 — 서버가 받기 전엔 줄째 없다(invite-perm.js ruleOn)
+const channel = deps.channel;             // window._activeChannel — 2 투게더룸(시크릿룸 포함)
+const inviteRuleOn = () => invitePerm.ruleOn(serverFeatures, channel());
 const isLicensed = deps.isLicensed;       // 라이선스(프리미엄 · 관리자) — 방 입장 모듈 _myRoomLicensed 와 같은 판정
 const premiumKnown = deps.premiumKnown;   // 서버가 프리미엄을 확인해 줬나(아니면 «아님» 이 아니라 «모름»)
 const premiumBlocked = deps.premiumBlocked;   // 모를 때 누르면 «라이선스 확인 중» 안내(account-state.js)
@@ -77,6 +85,7 @@ function banned(){ return bannedWords.cleanBannedList(rcStore().bannedWords()); 
 /* 칸 하나(방 창 · F1 탭) — id 머리 p 로 칸을 찾는다. 두 칸은 html 에 늘 있다(없으면 el() 이 던져 smoke · sim 에서 드러난다). */
 function makeView(p){
   const v = { p, el: (k) => $(p + k), pins: null };
+  v.el('InviteLbl').textContent = invitePerm.TEXT.hostOnly;
   v.pins = pwPins.attach(Array.from(document.querySelectorAll('#' + p + 'PwPins .room-pw-pin')), {
     onChange: (val) => { if(roomPw.isPw(val)) savePw(v, val); },
   });
@@ -120,6 +129,8 @@ function fillForm(v, m){
   if(document.activeElement !== v.el('TitleIn')) v.el('TitleIn').value = (typeof m.title === 'string') ? m.title : '';
   v.el('Open').checked = m.open === true;
   v.el('OpenRow').hidden = isSecretRoom();
+  v.el('InviteRow').hidden = !inviteRuleOn();
+  v.el('InviteHost').checked = invitePerm.hostOnly(m);
   paintCount(v);
   paintPw(v, m);
 }
@@ -210,6 +221,11 @@ async function saveOpen(v){
   const res = await send({ open: v.el('Open').checked });
   afterSave(v, res, (x) => showError(v, x.why));
 }
+async function saveInvite(v){
+  if(!inviteRuleOn()) return;
+  const res = await send({ inviteAll: !v.el('InviteHost').checked });
+  afterSave(v, res, (x) => showError(v, x.why));
+}
 async function savePw(v, val){
   showPwError(v, '');
   v.pins.setDisabled(true);
@@ -240,6 +256,7 @@ onPremiumChanged(() => {
 for(const v of views){
   v.el('Edit').onclick = () => { if(v.el('Panel').hidden) open(v); else close(v); };
   v.el('Open').onchange = () => { saveOpen(v); };
+  v.el('InviteHost').onchange = () => { saveInvite(v); };
   v.el('TitleIn').oninput = () => { showError(v, ''); paintCount(v); };
   v.el('TitleIn').onkeydown = (e) => {
     if(e.key === 'Enter'){ e.preventDefault(); v.el('TitleIn').blur(); }   // 저장은 blur 한 곳에서(두 번 보내지 않게)

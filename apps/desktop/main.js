@@ -44,6 +44,15 @@ ipcMain.on('companion:setAdminMode', (e, on) => {
 // dev 는 앱 데이터 폴더를 따로 쓴다. 같이 쓰면 localStorage(uid · 초대 통과 도장 · 슬롯 캐시 등)가 운영과 섞여
 // dev 에서 신규 가입 흐름을 재현할 수 없고, dev 에서 바꾼 로컬 상태가 운영 앱에 남는다. ready 전에 정해야 한다.
 if(FIREBASE_ENV === 'dev') app.setPath('userData', path.join(app.getPath('appData'), app.getName() + '-dev'));
+/* 🖥️ 호환 그리기 방식 — 그리기 방식은 GPU 프로세스가 뜨기 전에만 정할 수 있어 설정 파일을 loadSettings 보다 먼저 여기서 읽는다(gpu-compat.js).
+   ⚠️ userData 를 정한 줄 뒤여야 한다 — dev 는 다른 폴더의 설정 파일을 읽는다. */
+const { createGpuCompat } = require('./gpu-compat');
+const gpuCompat = createGpuCompat({
+  platform: process.platform, readFile: fs.readFileSync, file: path.join(app.getPath('userData'), 'tw-settings.json'),
+  hasSwitch: (s) => app.commandLine.hasSwitch(s), switchValue: (s) => app.commandLine.getSwitchValue(s),
+  appendSwitch: (s, v) => app.commandLine.appendSwitch(s, v),
+});
+gpuCompat.boot();
 
 // 투명 창 지원 활성화 (이건 가벼움 — GPU 합성은 유지해서 렉 없음)
 app.commandLine.appendSwitch('enable-transparent-visuals');
@@ -651,6 +660,7 @@ function saveSettings(){
       overlayGapVer: overlay.GAP_VER,          // 🚚 이 값을 적어야 승격이 두 번 일어나지 않는다
       overlayLayeredAlpha: overlay.alpha(),
       labVideoAsked: _labVideoAsked,          // 🎬 초기화로 꺼진 실험을 «다시 켤까요?» 로 이미 물었는가
+      gpuCompatGl: gpuCompat.saved(),         // 🖥️ 호환 그리기 방식 — 다음 실행부터(gpu-compat.js)
       macMoveAsked: _macMoveAsked,            // 맥: 응용 프로그램 폴더로 옮기기를 이미 물었는가(_offerMoveToApplications)
       launcherPos: savedPos.launcher,         // 🪟 런처 자리 — _rememberPos 가 몰아서 저장(_saveLauncherPosSoon)
       uiZoom }));                              // 🔍 전체 화면 크기 — applyUiZoom 만 바꾼다
@@ -2899,6 +2909,22 @@ function _setupMainOnce() {
     return '[BGM] 유튜브 오류 화면 → 다음 곡 · 모드=' + mode + ' · 영상=' + (vid || '(모름)') + ' · 위치 ' + num(p[0]) + '/' + num(p[1]) + '초'
       + ' · 광고=' + (p[2] === '1' ? '예' : '아니오') + ' · 문구=«' + (text || '(없음)') + '»';
   }
+  /* 화질 고정 진단 — bgmLowQuality 가 화질을 걸 때마다 보내는 한 줄(TWPL:q:횟수|그때 화질|건 화질).
+     감시 루프 신호가 아니라서 _twplHeard 를 올리지 않고 렌더러로도 넘기지 않는다(console-message 훅에서 먼저 끝낸다).
+     한 곡에서 여러 번 걸리면 유튜브가 되돌리고 있다는 뜻이다 — 10번까지 적고 그 뒤는 10번마다 적는다(기록이 넘치지 않게).
+     ⚠️ 화질 이름은 페이지가 준 값이다 — 영숫자만 적는다. */
+  const BGM_QINFO = 'TWPL:q:';
+  function bgmQualityLine(msg, url, mode){
+    const p = String(msg).slice(BGM_QINFO.length).split('|');
+    if(!/^\d{1,6}$/.test(p[0] || '')) return null;
+    const n = Number(p[0]);
+    if(n < 1 || (n > 10 && n % 10 !== 0)) return null;
+    const name = (x) => (/^[a-z0-9]{1,12}$/.test(String(x)) ? String(x) : '?');
+    let vid = '';
+    try{ vid = new URL(String(url)).searchParams.get('v') || ''; }catch(_){}
+    if(!/^[\w-]{1,20}$/.test(vid)) vid = '';
+    return '[BGM] 화질 고정 ' + n + '번째 · 모드=' + mode + ' · 영상=' + (vid || '(모름)') + ' · ' + name(p[1]) + ' → ' + name(p[2]);
+  }
   function bgmRelaySignal(ch, msg){
     if(msg.indexOf(BGM_ERRINFO) === 0){
       let url = '';
@@ -3264,29 +3290,40 @@ function _setupMainOnce() {
       bgmForcePlay();
     }, ms)));
   }
-  /* 🩹 [2026-10-02 제보 #2] «플레이리스트 음악이 뚝뚝 끊긴다 — 갤럭시북5 프로, 처음부터, 나만»
-     [가설] BGM 창은 사람이 안 보는 창인데도 유튜브가 **고화질 영상을 그대로 디코딩**한다(화질을 낮추는 코드가 0건).
-       같은 앱의 3D 오버레이와 GPU 를 나눠 쓰고, 저전력 코어(EcoQoS)로 밀리는 노트북에서는 영상 프레임이 밀려
-       재생 파이프라인이 버퍼링으로 들어가고 **소리까지 같이 끊긴다.** 오디오 향상·돌비를 꺼도 안 나은 것과 맞는다.
-     [대응] 화질을 144p(tiny)로 묶는다 — 안 보이는 창이라 잃는 것이 없다.
-       ① 플레이어 API(setPlaybackQualityRange·setPlaybackQuality) — 곡이 바뀌거나 광고 뒤 유튜브가 되돌리므로
-          3초마다 다시 건다(값이 이미 tiny 면 아무것도 안 한다).
-       ② 유튜브가 다음 로드에 읽는 저장값(yt-player-quality)도 144 로 둔다 — 첫 몇 초도 고화질로 시작하지 않게.
-     ⚠️ 이 BrowserView 세션 안의 저장값이다. 사용자의 실제 브라우저 유튜브 화질과는 무관하다.
-     ⚠️ 재생·음량·음소거는 건드리지 않는다 — 그 주인은 bgmForcePlay·광고 게이트다(위 규칙).
-     ⚠️ __twLowQ 로 한 번만 건다(dom-ready·did-finish-load 두 번 와도 interval 은 하나). */
+  /* 🩹 BGM 창은 사람이 안 보는 창이라 화질을 그 영상의 가장 낮은 단계로 묶는다 — 고화질 디코딩이
+       3D 오버레이와 GPU 를 나눠 쓰다 밀리면 버퍼링으로 소리까지 끊긴다(2026-10-02 제보).
+     ① 플레이어 API(setPlaybackQualityRange · setPlaybackQuality)로 건다. 광고 · 곡이 바뀐 뒤 유튜브가 되돌리므로 3초마다 본다.
+     ② 유튜브가 다음 로드에 읽는 저장값(yt-player-quality)도 144 로 둔다 — 첫 몇 초도 고화질로 시작하지 않게.
+     ⚠️ 다시 거는 것은 «건 화질이 한 번 자리 잡은 뒤 유튜브가 되돌렸을 때» 뿐이다. 자리 잡지 않았는데 3초마다 다시 걸면
+        걸 때마다 화질 전환이 일어나 3~4초마다 소리가 끊긴다(B-1129-1 — 옛 코드는 tiny 가 없는 영상에서 그렇게 돌았다).
+     ⚠️ 목표는 그 영상이 고를 수 있는 단계 중 가장 낮은 것이다 — 없는 단계(tiny)를 걸면 영영 자리 잡지 않는다.
+     ⚠️ 화질을 걸 때마다 TWPL:q: 한 줄로 알린다 — 진단 기록에만 적고 렌더러로는 넘기지 않는다(console-message 훅).
+     ⚠️ 재생 · 음량 · 음소거는 건드리지 않는다 — 그 주인은 bgmForcePlay · 광고 게이트다.
+     ⚠️ __twLowQ 로 한 번만 건다(dom-ready · did-finish-load 두 번 와도 interval 은 하나). */
   function bgmLowQuality(){
     if(!bgmView || !bgmView.webContents || bgmView.webContents.isDestroyed()) return;
     bgmExec(
       '(function(){'+
       '  try{ var now=Date.now(); localStorage.setItem("yt-player-quality", JSON.stringify({data:JSON.stringify({quality:144,previousQuality:144}),expiration:now+31536000000,creation:now})); }catch(e){}'+
       '  if(window.__twLowQ) return; window.__twLowQ=1;'+
+      // 낮은 순서. 목록에 없는 이름은 고르지 않는다.
+      '  var ORDER=["tiny","small","medium","large","hd720","hd1080","hd1440","hd2160","highres"];'+
+      // want: 지금 목표 단계 · tried: 그 목표로 한 번 걸었나 · held: 건 뒤 자리 잡은 것을 봤나 · sets: 이 페이지에서 건 횟수
+      '  var want="", tried=false, held=false, sets=0;'+
       '  var f=function(){ try{'+
       '    var p=document.querySelector("#movie_player,.html5-video-player"); if(!p) return;'+
-      '    var q=(typeof p.getPlaybackQuality==="function")?p.getPlaybackQuality():"";'+
-      '    if(q==="tiny") return;'+
-      '    if(typeof p.setPlaybackQualityRange==="function") p.setPlaybackQualityRange("tiny","tiny");'+
-      '    if(typeof p.setPlaybackQuality==="function") p.setPlaybackQuality("tiny");'+
+      '    if(typeof p.getAvailableQualityLevels!=="function" || typeof p.getPlaybackQuality!=="function") return;'+
+      '    var lv=p.getAvailableQualityLevels()||[], low="", best=ORDER.length;'+
+      '    for(var i=0;i<lv.length;i++){ var k=ORDER.indexOf(String(lv[i])); if(k>=0 && k<best){ best=k; low=ORDER[k]; } }'+
+      '    if(!low) return;'+   // 화질 목록이 아직 없다(불러오는 중) — 다음 tick 에 본다
+      '    if(low!==want){ want=low; tried=false; held=false; }'+   // 영상 · 광고가 바뀌어 고를 수 있는 단계가 달라졌다
+      '    var q=String(p.getPlaybackQuality()||"");'+
+      '    if(q===want){ held=true; return; }'+
+      '    if(tried && !held) return;'+   // 걸었는데 아직 자리 잡지 않았다 — 다시 걸지 않는다
+      '    tried=true; held=false; sets++;'+
+      '    if(typeof p.setPlaybackQualityRange==="function") p.setPlaybackQualityRange(want,want);'+
+      '    if(typeof p.setPlaybackQuality==="function") p.setPlaybackQuality(want);'+
+      '    console.log("TWPL:q:"+sets+"|"+q+"|"+want);'+
       '  }catch(e){} };'+
       '  f(); setInterval(f, 3000);'+
       '})();'
@@ -3571,12 +3608,20 @@ function _setupMainOnce() {
     /* 🎵 곡 종료·재생불가 신호 수신 — 주입 스크립트의 console.log('TWPL:…')를 renderer로 넘긴다.
        유튜브 자신도 콘솔에 로그를 잔뜩 찍으므로 접두어로 걸러낸다. */
     bgmView.webContents.on('console-message', (ev, level, message)=>{
-      const ch = bgmSignalChannel(bgmMode);
-      if(!ch) return;
       // Electron 31은 (event, level, message, …) 인자를 주지만 상위 버전은 event.message 로 옮겼다 — 둘 다 받는다.
       const msg = (typeof message === 'string') ? message
                 : (ev && typeof ev.message === 'string' ? ev.message : '');
       if(msg.indexOf('TWPL:') !== 0) return;
+      // 화질 고정 진단은 모든 모드에서 기록만 한다 — 감시 루프 신호가 아니다(bgmQualityLine)
+      if(msg.indexOf(BGM_QINFO) === 0){
+        let url = '';
+        try{ url = bgmView.webContents.getURL(); }catch(_){}
+        const line = bgmQualityLine(msg, url, bgmMode);
+        if(line) _diagLog(line);
+        return;
+      }
+      const ch = bgmSignalChannel(bgmMode);
+      if(!ch) return;
       _twplHeard = true;   // 🐕 신호가 오고 있다 — 아래 재주입 타이머의 근거
       bgmRelaySignal(ch, msg);
     });
@@ -3985,6 +4030,16 @@ function _setupMainOnce() {
     return { ok: true, on: overlay.alpha() > 0 && overlay.alpha() < 255, state: overlay.layeredState() };
   });
 
+  /* 🖥️ 호환 그리기 방식(설정 › 디스플레이) — 저장만 하고 다음 실행부터 적용된다(gpu-compat.js). 못 쓰면 저장값을 되돌리고 ok:false. */
+  ipcMain.handle('companion:getGpuCompat', () => gpuCompat.state());
+  ipcMain.handle('companion:setGpuCompat', (e, on) => {
+    const prev = gpuCompat.saved();
+    gpuCompat.setSaved(on === true);
+    if(!saveSettings()){ gpuCompat.setSaved(prev); return Object.assign({ ok: false }, gpuCompat.state()); }
+    _diagLog('[GPU] 호환 그리기 방식 설정 → ' + (gpuCompat.saved() ? '켜짐' : '꺼짐') + '(다음 실행부터)');
+    return Object.assign({ ok: true }, gpuCompat.state());
+  });
+
   /* 🩺 진단 기록 폴더 열기 — 제보를 받을 때 "이 경로의 파일을 보내주세요" 대신 버튼 하나로.
      ⚠️ 파일을 여는 게 아니라 **폴더를 열고 그 파일을 선택**한다(showItemInFolder). 로그를
        메모장으로 열어 버리면 유저가 내용을 복사해서 붙여넣게 되는데, 그러면 잘려서 온다. */
@@ -4261,6 +4316,7 @@ if (!gotLock) {
     await createHttpCacheReset({ fs, path, dir: app.getPath('userData'), version: app.getVersion(), session: session.defaultSession, log: _diagLog }).run();
     SETTINGS_PATH = path.join(app.getPath('userData'), 'tw-settings.json');
     loadSettings();   // ★ 이전에 선택해둔 모니터 등 복원
+    _diagLog(gpuCompat.bootLine());
     /* 📄 없으면 지금 만든다 — 반드시 loadSettings **뒤**에 부를 것. 앞에서 부르면 파일에 들어
        있던 값을 읽기 전에 기본값으로 덮어써 버린다. */
     _ensureSettingsFile();
