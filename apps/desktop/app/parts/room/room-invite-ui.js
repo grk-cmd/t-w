@@ -7,11 +7,12 @@
    ★ 함수(toast · escHtml · startRoom · doLeaveRoom · _friendInRoom)는 app.js 가 화살표로 넘긴다 · 초대 통신은 deps invites(room-invite-rt.js).
      본문의 typeof 가드(typeof startRoom · typeof _friendInRoom · typeof toast)는 예전처럼 늘 통과한다.
      Presence 는 app.js 에서 이 모듈을 만드는 줄보다 앞에 선언되고 다시 대입되지 않는 const 라 값으로 받는다.
+   👥 친구 고르기 창은 지금 온라인인 친구만 보인다. 접속 상태는 창을 연 뒤에 오므로 «확인하는 중 · 못 받음» 을 «온라인 친구 없음» 과 나눈다(onlineView).
    ★ 밖에서 부르는 이름은 없다 — 버튼(#inviteFriendBtn · #fsInviteFriendBtn) 연결과 초대 수신 구독을 전부 만들 때 건다.
    🙅 이 사람 초대 안 받기(B-1129-7): 서버 기능 표 receivePrefs 가 켜져 있으면 받은 초대 팝업 맨 아래에 작은 글자 — 누르면 서버에 막아 두고
      팝업은 거절처럼 닫힌다(초대도 지운다). 실패하면 E-ROOM-18(상한에 닿음 RECEIVE_BLOCK_FULL 은 서버 문구만) · 팝업은 그대로. 다시 받기는 ⚙ 설정 › 방 연결(receive-prefs-ui.js).
-   받기를 꺼 둔 친구(명함 acceptsRoomInvites 가 false · 보냈더니 ROOM_INVITE_OFF)는 친구 고르기 창의 [초대] 를 흐리게 잠그고 «지금은 받지 않아요» 로 보인다.
-     모르면(필드 없음) 잠그지 않는다. 나만 막은 사람은 서버가 보낸 것처럼 답하므로 화면도 다르게 보이지 않는다.
+   받기를 꺼 둔 친구(명함 acceptsRoomInvites 가 false · 보냈더니 ROOM_INVITE_OFF)는 친구 고르기 창에서 뺀다.
+     모르면(필드 없음) 빼지 않는다. 나만 막은 사람은 서버가 보낸 것처럼 답하므로 화면도 다르게 보이지 않는다.
    🙋 방장만 초대(투게더룸 · 시크릿룸): 초대할 수 없으면(canInvite 'no') 두 버튼을 흐리게 하고 아래 한 줄(#inviteHostOnly · #fsInviteHostOnly)을 보인다.
      들어감 · 나감 · meta 가 바뀔 때(onRoomChanged) 다시 그린다 · 그새 막혔으면 열린 친구 고르기 창을 닫는다. 규칙 · 글은 invite-perm.js, 막는 판정은 서버.
      반환값(showPopup · busy)은 검사용이다.
@@ -39,12 +40,19 @@ const _friendsNotice = deps.friendsNotice;     // 읽는 함수 — 친구 목�
 const _friendsRetry = deps.friendsRetry;       // 친구 목록을 못 불러왔으면 다시 건다(초대 목록을 열 때)
 const _friendsOpen = deps.friendsOpen;         // (key, onUpdate) — 목록을 열었다(이름 · 사진 다시 받기 · 바뀌면 onUpdate)
 const _friendsClose = deps.friendsClose;       // (key) — 목록을 닫았다
+const onlineView = deps.onlineView;             // ({ friendCount, rowCount }) → 'list' | 'empty' | 'loading' | 'failed' — 접속 상태를 아직 못 받은 것과 온라인 친구가 없는 것을 가른다(lobby-friends-ui.js viewOf)
 const invitePerm = deps.invitePerm;            // 🙋 방장만 초대 글(invite-perm.js)
 const serverFeatures = deps.serverFeatures;    // 서버 기능 표 — 서버가 받기 전엔 늘 누구나(invite-perm.js ruleOn)
 const roomInvite = deps.roomInvite;            // () => { channel, meta, isHost } — 지금 방(window._activeChannel · _roomMetaCache · 방장 판정)
 const canInvite = () => invitePerm.canInvite(Object.assign({ features: serverFeatures }, roomInvite()));   // 'yes' | 'no' | 'unknown'
 const onRoomChanged = deps.onRoomChanged;      // 들어감 · 나감 · meta 가 바뀜(room-entry.js)
 const blockInviter = deps.blockInviter;        // 🙅 (보낸 사람 userCode) => Promise — 이 사람 초대 안 받기(receive-prefs.js · 서버 기능 표 receivePrefs 가 켜졌을 때만 팝업에 보인다)
+const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
+  empty: '지금 온라인인 친구가 없어요',
+  loading: '친구의 접속 상태를 확인하는 중이에요',
+  failed: '친구의 접속 상태를 확인하지 못했어요',
+  noneOpen: '지금 초대할 수 있는 친구가 없어요',   // 온라인인 친구가 모두 방 초대를 꺼 둠
+};
 (function bindRoomInvite(){
   const pickOv   = document.getElementById('roomInvitePickOverlay');
   const pickList = document.getElementById('roomInvitePickList');
@@ -59,12 +67,26 @@ const blockInviter = deps.blockInviter;        // 🙅 (보낸 사람 userCode) 
     if(!code){ toast('먼저 방에 연결해 주세요'); return; }
     _pick = { code, sent: new Set(), sending: new Set(), warned: new Set(), off: new Set(), gen: 0 };
     _friendsRetry();   // 못 불러왔으면 지금 다시 건다(다시 시도는 목록을 열 때만)
-    _friendsOpen('invite', ()=>{ if(_pick && pickOv.style.display !== 'none') _renderPick(); });
+    _listen();
     _renderPick();
     pickOv.style.display = 'flex';
     /* 옮겨 둔 창은 목록 길이가 달라지면 높이도 달라진다 — 열 때마다 화면 안으로 다시 가둔다.
        (display 를 준 뒤에 재야 offsetHeight 가 실제 높이로 나온다) */
     if(_pickPos) _pickApplyPos();
+  }
+  function _listen(){ _friendsOpen('invite', ()=>{ if(_pick && pickOv.style.display !== 'none') _renderPick(); }); }
+  /* 목록 대신 한 줄 — retry 면 [다시 시도](닫았다 다시 걸면 못 받은 접속 상태를 다시 묻는다) */
+  function _notice(text, retry){
+    const box = document.createElement('div');
+    box.style.cssText = 'padding:16px;text-align:center;color:var(--ink-soft);font-size:11px;white-space:pre-line;';   // 안내 두 문장 사이 줄바꿈(friends-sub NOTICE)
+    box.textContent = text;
+    pickList.appendChild(box);
+    if(retry){
+      const again = document.createElement('button'); again.className = 'lc-btn ghost'; again.textContent = '다시 시도';
+      again.onclick = ()=>{ _friendsClose('invite'); _listen(); _renderPick(); };
+      pickList.appendChild(again);
+    }
+    pickList.style.maxHeight = '';
   }
   function _renderPick(){
     const st = _pick, code = st.code, gen = ++st.gen;
@@ -73,23 +95,23 @@ const blockInviter = deps.blockInviter;        // 🙅 (보낸 사람 userCode) 
     pickList.innerHTML = '';
     const friends = _myHomeFriends() || {};
     const ids = Object.keys(friends);
+    /* 지금 온라인인 친구만 · 이름순 — 오프라인으로 보이게 해 둔 친구도 서버가 오프라인으로 준다 */
+    const online = ids.filter(id=>friends[id].online)
+            .sort((a,b)=>String(friends[a].name||'').localeCompare(String(friends[b].name||''), 'ko'));
+    const view = onlineView({ friendCount: ids.length, rowCount: online.length });
+    const rows = online.filter(id=>friends[id].acceptsRoomInvites !== false && !st.off.has(id));
     const notice = _friendsNotice();
     if(notice){
-      const box = document.createElement('div');
-      box.style.cssText = 'padding:16px;text-align:center;color:var(--ink-soft);font-size:11px;white-space:pre-line;';   // 안내 두 문장 사이 줄바꿈(friends-sub NOTICE)
-      box.textContent = notice;
-      pickList.appendChild(box);
-      pickList.style.maxHeight = '';
+      _notice(notice);
     } else if(!ids.length){
       pickList.innerHTML = '<div style="padding:16px;text-align:center;color:var(--ink-soft);font-size:11px;">아직 친구가 없어요<br>마이홈 > 친구에서 친구를 추가해 보세요</div>';
       pickList.style.maxHeight = '';
+    } else if(view !== 'list'){
+      _notice(ONLINE_NOTICE[view], view === 'failed');
+    } else if(!rows.length){
+      _notice(ONLINE_NOTICE.noneOpen);
     } else {
-      /* 🙋 온라인 먼저, 그 안에서 이름순 — 마이홈 친구 목록과 같은 순서다.
-         예전엔 Object.keys 순서(사실상 무작위)라 매번 다른 자리에 떠서 눈이 헤맸다. */
-      const byName = (a,b)=>String(friends[a].name||'').localeCompare(String(friends[b].name||''), 'ko');
-      const sorted = ids.filter(id=>friends[id].online).sort(byName)
-              .concat(ids.filter(id=>!friends[id].online).sort(byName));
-      sorted.forEach(fid=>{
+      rows.forEach(fid=>{
         const f = friends[fid] || {};
         const row = document.createElement('div');
         row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--win-lo-2);font-size:12px;';
@@ -116,7 +138,7 @@ const blockInviter = deps.blockInviter;        // 🙅 (보낸 사람 userCode) 
         }
         const dot = document.createElement('span');
         dot.style.cssText = 'position:absolute;right:-1px;bottom:-1px;width:8px;height:8px;border-radius:50%;'
-          + 'border:2px solid var(--win-face);background:' + (f.online ? '#49c96d' : 'var(--win-lo-2)') + ';';
+          + 'border:2px solid var(--win-face);background:#49c96d;';
         ava.appendChild(img); ava.appendChild(dot);
 
         /* 🏠 는 `_friendInRoom` 이 판정한다 — 시크릿룸에 있는 친구에게도 붙는다(코드만 안 보인다).
@@ -132,11 +154,9 @@ const blockInviter = deps.blockInviter;        // 🙅 (보낸 사람 userCode) 
         nm.appendChild(meta);
 
         const btn = document.createElement('button'); btn.className='lc-btn'; btn.textContent='초대'; btn.style.cssText='width:56px;flex:none;font-size:11px;padding:4px 0;margin:0;';
-        const paintOff = ()=>{ btn.disabled = true; btn.textContent = INVITE_OFF_TEXT; btn.style.width = 'auto'; btn.style.padding = '4px 6px'; btn.title = ''; };
         let warned = st.warned.has(fid);
         if(st.sent.has(fid)){ btn.disabled = true; btn.textContent='완료'; }
         else if(st.sending.has(fid)){ btn.disabled = true; btn.textContent='...'; }
-        else if(f.acceptsRoomInvites === false || st.off.has(fid)) paintOff();
         else if(warned){ btn.textContent = '그래도'; btn.title = '한 번 더 누르면 초대를 보냅니다'; }
         const send = async ()=>{
           btn.disabled = true; btn.textContent='...';
@@ -148,11 +168,11 @@ const blockInviter = deps.blockInviter;        // 🙅 (보낸 사람 userCode) 
             st.sent.add(fid);
           }else{
             if(INVITE_REFUSED[r && r.code]) toast(INVITE_REFUSED[r.code]); else TwErrorCodes.notify('E-ROOM-09', r && r.code);
-            if(r && r.code === INVITE_OFF_CODE){ st.off.add(fid); paintOff(); }
-            else{ btn.disabled=false; btn.textContent='초대'; }
+            if(r && r.code === INVITE_OFF_CODE) st.off.add(fid);
+            btn.disabled=false; btn.textContent='초대';
           }
           st.sending.delete(fid);
-          if(_pick === st && st.gen !== gen && pickOv.style.display !== 'none') _renderPick();
+          if(_pick === st && (st.gen !== gen || st.off.has(fid)) && pickOv.style.display !== 'none') _renderPick();
         };
         btn.onclick = ()=>{
           /* 🏠 다른 방에 있는 친구 — 첫 클릭은 보내지 않고 알려만 준다.
@@ -175,7 +195,7 @@ const blockInviter = deps.blockInviter;        // 🙅 (보낸 사람 userCode) 
          경계선(1) = 41px 이라 여기서 계산한다 — 마크업에 41 을 박아두면 아바타 크기를 바꿀 때
          한쪽만 고쳐진다. 얇은 스크롤바(8px)는 HTML 의 #roomInvitePickList 규칙이 그린다. */
       const INVITE_ROW_H = 41, INVITE_MAX_ROWS = 10;
-      pickList.style.maxHeight = (sorted.length > INVITE_MAX_ROWS)
+      pickList.style.maxHeight = (rows.length > INVITE_MAX_ROWS)
         ? (INVITE_ROW_H * INVITE_MAX_ROWS) + 'px' : '';
     }
     pickList.scrollTop = top;   // 다시 그려도 보던 자리 그대로
@@ -269,7 +289,6 @@ const _inviteSeen = new Set();   // 이번 실행에서 본 초대(보낸 사람
      시계가 어긋나면 방금 온 초대를 버린다). 팝업이 떠 있는 10분은 팝업이 뜬 순간부터 잰다(아래). */
 const ROOM_INVITE_POPUP_MS = 10 * 60 * 1000;
 const INVITE_OFF_CODE = 'ROOM_INVITE_OFF';   // 받는 사람이 방 초대 받기를 꺼 둠
-const INVITE_OFF_TEXT = '지금은 받지 않아요';
 /* 보내기 거절 까닭(서버 code) → 안내 문구. 그 밖의 실패는 E-ROOM-09 */
 const INVITE_REFUSED = Object.freeze({
   ROOM_INVITE_NOT_FRIEND: '친구에게만 초대를 보낼 수 있어요',

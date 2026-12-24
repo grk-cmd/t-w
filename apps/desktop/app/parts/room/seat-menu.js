@@ -2,7 +2,7 @@
    app.js «DRAG / PET» 안의 메뉴 조각을 그대로 옮긴 모듈이다(C 구역 떼기 w4). 동작은 옮기기 전과 같다(바뀐 줄은 읽는 함수 자리 · 입구 가드 · 옛 이야기형 주석 줄이기).
    ・책임: 메뉴 그리기 — 남의 좌석(마이홈 구경 / 친구 신청 · 숨기기 / 다시 보이기 · 때리기 · 신고) · 내 좌석(캐릭터 편집 · 자리비움 토글 · 때리기) ·
      닫기(투명 뒷판 · 바깥 클릭 · 우클릭 · ESC — 캡처 단계에서 끊는다) · 화면 밖으로 넘치면 안쪽으로.
-   ・받는 deps 11 — 값 hiddenSeatsMod · mhVisitMod · seatFriendReqMod · tricksMod · 함수 4(_premiumOn · openCreator · setUserStatus · toast) · 읽는 함수 3(_myHomeFriends · reportMod · userStatus).
+   ・받는 deps 12 — 값 hiddenSeatsMod · mhVisitMod · seatFriendReqMod · tricksMod · 함수 5(_premiumOn · acceptsRequests · openCreator · setUserStatus · toast) · 읽는 함수 3(_myHomeFriends · reportMod · userStatus).
    ・내놓는 것: _seatCtxMenu(ev, seat) — 캔버스 우클릭(app.js)과 이름표 우클릭(overhead.js — app.js 가 setSeatMenu 로 잇는다)이 부른다.
    ・입구 전제: 이벤트(좌표) · 좌석 · 화면(document.body)이 있어야 연다 — 없으면 아무것도 안 한다.
    ⚠️ document · window._activeChannel · innerWidth · setTimeout 은 전역 이름 그대로. 전역 이름은 TwSeatMenu(Tw 접두사 #103).
@@ -12,6 +12,7 @@
 function createSeatMenu(deps){
 const _myHomeFriends = deps._myHomeFriends;   // 읽는 함수
 const _premiumOn = deps._premiumOn;
+const acceptsRequests = deps.acceptsRequests;   // (uid) → Promise<true | false | null(모름)> — 상대가 친구 요청을 받는지(던지지 않는다)
 const hiddenSeatsMod = deps.hiddenSeatsMod;
 const mhVisitMod = deps.mhVisitMod;
 const openCreator = deps.openCreator;
@@ -66,6 +67,7 @@ function _seatCtxMenu(ev, seat){
       it.onclick = ()=>{ close(); toast('오늘은 다 썼어요'); };
     }
     menu.appendChild(it);
+    return it;
   };
   /* 구분선 — '내 상태'와 '남에게 하는 것'을 가른다. 뒤따르는 줄이 있을 때만 부를 것
      (때리기는 프리미엄에서만 붙으므로, 조건 없이 넣으면 맨 아래에 선만 남는다). */
@@ -80,7 +82,10 @@ function _seatCtxMenu(ev, seat){
     if(uid && _myHomeFriends()[uid]){
       mk('🏠 마이홈 구경', ()=>{ mhVisitMod.openFriendHomeView(uid); });
     } else if(uid){
-      mk('👤 친구 신청', ()=>seatFriendReqMod._friendReqAsk(uid, seat));
+      /* 받지 않는 것이 확실할 때(false)만 흐리게 하고 누르면 안내만 — 답은 메뉴가 뜬 뒤에 온다. 모르면 그대로 두고 보낼 때 서버가 가른다 */
+      let off = false;
+      const it = mk('👤 친구 신청', ()=>(off ? seatFriendReqMod.refuseNotice(seat) : seatFriendReqMod._friendReqAsk(uid, seat)));
+      acceptsRequests(uid).then(v=>{ if(v === false){ off = true; it.style.opacity = '.5'; it.style.cursor = 'default'; } });
     } else {
       mk('👤 친구 신청', ()=>toast('이 유저의 정보가 아직 없어요 (버전 업데이트가 필요할 수 있어요)'));
     }

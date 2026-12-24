@@ -6,7 +6,7 @@
      friends()(읽는 함수 — 받은 친구 목록 · 못 받았으면 null(모름)) · friendsForCheck()(판정용 목록 — friends-sub.js · 못 읽으면 null · 토스트는 거기서) ·
      acceptsRequests(uid) → Promise<true | false | null(모름)>(상대가 친구 요청을 받는지 — 던지지 않는다) · getMyUserId · toast.
    ⚠️ 모르는 것을 «없음» 으로 치지 않는다 — 친구 목록 · 보낸 요청을 못 읽으면 단추를 «다시 확인» 으로 보인다(누르면 다시 묻는다 · 보내지 않는다).
-   ⚠️ 상대가 친구 요청을 받지 않으면(false 가 확실할 때만) 단추를 흐리게 잠근다. 모르면(null) 잠그지 않는다 — 보낼 때 서버가 가른다.
+   ⚠️ 상대가 친구 요청을 받지 않으면(false 가 확실할 때만) 단추를 흐리게 하고, 누르면 안내만 한다. 모르면(null) 흐리게 하지 않는다 — 보낼 때 서버가 가른다.
    ・내놓는 것: refresh(viewUid, name) — 관람 화면을 다시 칠할 때(myhome-visit.js _mhApplyVisitUI) 부른다. viewUid 가 없으면(내 홈 · 미리보기) 숨김.
    ⚠️ 요청이 살아 있는지 묻는 동안 다른 홈으로 넘어가면 결과를 버린다(늦은 답이 다음 화면 단추를 켜지 않게).
    ⚠️ 사유는 textContent 로만 넣는다(받는 쪽도 같다) — 남이 쓴 글이 HTML 로 읽히면 안 된다.
@@ -49,7 +49,6 @@ function _closeDialog(){
 function _btn(){ return document.getElementById(BTN_ID); }
 function _hide(){ const b = _btn(); if(b) b.hidden = true; _shownFor = null; }
 const BTN_TEXT = '＋ 친구 신청';
-const OFF_TEXT = '친구 신청 · 지금은 받지 않아요';   // 상대가 친구 요청 받기를 꺼 둠
 const RETRY_TEXT = '⟳ 친구 신청 다시 확인';   // 친구 목록 · 보낸 요청을 못 읽음 — 누르면 다시 묻는다
 const RETRY_TITLE = '친구인지 · 보낸 요청이 있는지 확인하지 못했어요. 눌러서 다시 확인';
 function _isFriend(uid){ const f = friends(); return !!(f && f[uid]); }   // 모르면(null) 아직 판정하지 않는다 — 아래 묻기에서 friendsForCheck 로
@@ -73,15 +72,15 @@ async function refresh(viewUid, name){
   if(fr && fr[viewUid]) return;   // 이미 친구
   const b = _btn(); if(!b) return;
   if(!fr || alive == null){   // 모름 — 숨기지도 «신청» 을 열지도 않고 다시 확인을 보인다
-    b.hidden = false; b.disabled = false; _shownFor = viewUid; b.textContent = RETRY_TEXT; b.title = RETRY_TITLE;
+    b.hidden = false; b.setAttribute('aria-disabled', 'false'); _shownFor = viewUid; b.textContent = RETRY_TEXT; b.title = RETRY_TITLE;
     b.onclick = () => { if(_askedFor === viewUid) _askedFor = null; refresh(viewUid, _name); };
     return;
   }
   if(alive) return;
   const off = (await acceptsP) === false;
   if(seq !== _seq) return;
-  b.hidden = false; b.disabled = off; _shownFor = viewUid; b.textContent = off ? OFF_TEXT : BTN_TEXT; b.title = '';
-  b.onclick = off ? null : () => openDialog(viewUid, _name || '이 사람');
+  b.hidden = false; b.setAttribute('aria-disabled', String(off)); _shownFor = viewUid; b.textContent = BTN_TEXT; b.title = '';
+  b.onclick = off ? () => toast(resultView({ ok:false, reason:'off' }, _name || '이 사람').text) : () => openDialog(viewUid, _name || '이 사람');
 }
 
 function openDialog(uid, name){

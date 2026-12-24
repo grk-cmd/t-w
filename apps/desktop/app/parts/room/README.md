@@ -236,7 +236,7 @@ if(Presence.active()) Presence.setNoise('pencil');   // 방에 있을 때만 보
 const seatMenuMod = TwSeatMenu.createSeatMenu({
   hiddenSeatsMod: hiddenSeatsMod, mhVisitMod: mhVisitMod, seatFriendReqMod: seatFriendReqMod, tricksMod: tricksMod,   // 값
   reportMod: ()=>reportMod, _myHomeFriends: ()=>_myHomeFriends, userStatus: ()=>userStatus,                      // 읽는 함수
-  // … 함수 4(_premiumOn · openCreator · setUserStatus · toast)
+  // … 함수 5(_premiumOn · acceptsRequests · openCreator · setUserStatus · toast)
 });
 overheadMod.setSeatMenu((...a)=>seatMenuMod._seatCtxMenu(...a));   // 이름표 우클릭
 ```
@@ -592,7 +592,7 @@ roomEntryMod.onRoomChanged(()=>listenUi.sync());
 
 - **책임**: `receive-prefs.js` — 받기 설정(방 초대 받기 · 친구 요청 받기) · 안 받는 사람 목록을 API 에서 읽고 쓰는 endpoint 호출 · 답 모양 · 지금 값 한 벌(`load`: idle · loading · ready · failed). `receive-prefs-ui.js` — ⚙ 설정 › 방 연결 탭 맨 아래 «받기» 묶음(켬 / 끔 · 안 받는 사람 n명 · 다시 받기). 받은 초대 팝업의 «이 사람 초대 안 받기» 는 `room-invite-ui.js` 가 deps `blockInviter` 로 부른다.
 - **주인**: API+DB(계정) — 이 PC 에 저장하지 않는다. 막는 일도 서버가 한다(앱은 받은 초대를 따로 거르지 않는다). 서버 작업 요청 #1385.
-- **보낸 사람에게 보이는 것**: 받기를 통째로 끈 사람은 서버가 거절한다(방 초대 `ROOM_INVITE_OFF` · 친구 요청 `SOCIAL_REQUEST_OFF`) · 명함의 `acceptsRoomInvites` · `acceptsFriendRequests` 가 `false` 면 친구 고르기 창의 [초대] · 남의 마이홈 [친구 신청] 을 흐리게 잠그고 «지금은 받지 않아요» 로 보인다. 필드가 없으면 «모름» 이라 잠그지 않는다. 한 사람만 막은 것은 보낸 사람에게 드러나지 않는다(서버가 `roomInviteSent` 로 답하고 전하지 않음 · 명함에도 없음).
+- **보낸 사람에게 보이는 것**: 받기를 통째로 끈 사람은 서버가 거절한다(방 초대 `ROOM_INVITE_OFF` · 친구 요청 `SOCIAL_REQUEST_OFF`) · 명함의 `acceptsRoomInvites` · `acceptsFriendRequests` 가 `false` 면 친구 고르기 창에서 그 친구를 빼고, [친구 신청](남의 마이홈 · 좌석 우클릭)은 흐리게 하고 누르면 «○○ 님은 친구 요청을 받지 않아요» 로 안내만 한다. 필드가 없으면 «모름» 이라 빼지도 흐리게 하지도 않는다. 한 사람만 막은 것은 보낸 사람에게 드러나지 않는다(서버가 `roomInviteSent` 로 답하고 전하지 않음 · 명함에도 없음).
 - **endpoint**: `GET /v2/me/receive-prefs` · `PATCH /v2/me/receive-prefs { roomInvites?, friendRequests? }` · `POST /v2/me/receive-prefs/blocked-inviters { userCode }`(막기) · `POST /v2/me/receive-prefs/blocked-inviters/remove { userCode }`(다시 받기) — 넷 다 `{ roomInvites, friendRequests, blockedInviters:[{ userCode, name, at }] }`.
 - **deps**: `receive-prefs.js` — `api`(TwApi.authed) · `isUserCode`(TwAccountStore.validCode — 친구 코드 모양 한 곳). `receive-prefs-ui.js` — `document` · `prefs` · `enabled`(서버 기능 표 `receivePrefs`) · `onTabShown`(settings-panel.js) · `safeHtml` · `personName`(TwPersonName — 빈 이름은 «이름 없음» 한 곳) · `toast` · `notifyError`. `room-invite-ui.js` 는 `blockInviter`(receivePrefs.block) 를 받는다.
 - **내놓는 것**: `TwReceivePrefs` — `PATH` · `BLOCK_PATH` · `UNBLOCK_PATH` · `prefsOf` · `createReceivePrefs(deps)` → `{ load, setPrefs, block, unblock, reset, onChange, state }`. `TwReceivePrefsUi` — `TEXT` · `createReceivePrefsUi(deps)` → `{ render, isBusy }`.

@@ -1651,13 +1651,14 @@ const mhStateMod = TwMyHomeState.createMyHomeState({
 });
 /* 🙋 남의 마이홈 [친구 신청] · 사유 창 — 보내기는 좌석 친구 신청과 같은 한 벌(seat-friend-req.js · 뒤에서 만든다 — 누를 때 찾는다) */
 const isFriendRequestAlive = async (toId, me)=>(await friendRequestsPortMod.sentIds(me)).includes(toId);   // 내가 보낸 요청이 살아 있나 — 마이홈 단추 · 좌석 신청이 같이 쓴다(GET 한 번 · 이름 안 받음)
+const acceptsRequests = (uid)=>(TwServerFeatures.on('receivePrefs') ? friendRequestsPortMod.acceptsRequests(uid) : Promise.resolve(null));   // 상대가 친구 요청을 받나 — 서버가 명함에 싣기 전엔 묻지 않는다
 const friendReqBtnMod = TwFriendReqBtn.createFriendReqBtn({
   sendFriendReq: (...a)=>seatFriendReqMod.sendFriendReq(...a),
   resultView: (...a)=>seatFriendReqMod.resultView(...a),
   friendNet: ()=>({ isFriendRequestAlive }),
   friends: ()=>(friendsSubMod.status() === 'ready' ? _myHomeFriends : null),   // 못 받았으면 null(모름) — 빈 {} 로 치지 않는다
   friendsForCheck: (...a)=>friendsSubMod.friendsForCheck(...a),
-  getMyUserId: (...a)=>getMyUserId(...a), acceptsRequests: (uid)=>(TwServerFeatures.on('receivePrefs') ? friendRequestsPortMod.acceptsRequests(uid) : Promise.resolve(null)),   // 서버가 명함에 싣기 전엔 묻지 않는다
+  getMyUserId: (...a)=>getMyUserId(...a), acceptsRequests,
   toast: (...a)=>toast(...a),
   reasonOn: ()=>TwServerFeatures.on('friendReqMsg'),   // 사유 칸 — 서버 POST /v2/me/friend-requests 의 message(UTF-16 100자)
 });
@@ -2320,7 +2321,7 @@ const seatFriendReqMod = TwSeatFriendReq.createSeatFriendReq({
 /* 본문은 room/seat-menu.js 로 옮겼다(C 구역 떼기 w4). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const seatMenuMod = TwSeatMenu.createSeatMenu({
-  _myHomeFriends: ()=>_myHomeFriends,
+  _myHomeFriends: ()=>_myHomeFriends, acceptsRequests,
   _premiumOn: (...a)=>_premiumOn(...a),
   hiddenSeatsMod: hiddenSeatsMod,
   mhVisitMod: mhVisitMod,
@@ -5023,8 +5024,7 @@ const runBoot = TwRunBoot.createRunBoot({
 });
 runBoot.begin();
 /* ═══════════════ 🙋 투게더룸 친구 초대 ═══════════════ */
-/* 원래 자리에서 만든다 — 만들 때 하는 일(창 버튼 · 초대 수신 구독)이 예전과 같은 때 돈다(parts/room/room-invite-ui.js).
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler). */
+/* 원래 자리에서 만든다 — 만들 때 하는 일(창 버튼 · 초대 수신 구독)이 예전과 같은 때 돈다(parts/room/room-invite-ui.js) */
 const receivePrefs = TwReceivePrefs.createReceivePrefs({ api: TwApi.authed, isUserCode: TwAccountStore.validCode });   // 🙅 방 초대 · 친구 요청 안 받기
 TwReceivePrefsUi.createReceivePrefsUi({
   document, prefs: receivePrefs, enabled: ()=>TwServerFeatures.on('receivePrefs'), onTabShown: (...a)=>settingsMod.onTabShown(...a),
@@ -5038,7 +5038,7 @@ const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({   // 🙋 친구 초대
   doLeaveRoom: (...a)=>roomEntryMod.doLeaveRoom(...a),
   friendInRoom: (...a)=>inboxMod.friendInRoom(...a),
   myHomeFriends: ()=>_myHomeFriends,
-  friendsNotice: (...a)=>friendsSubMod.notice(...a),
+  friendsNotice: (...a)=>friendsSubMod.notice(...a), onlineView: (n)=>TwLobbyFriendsUi.viewOf(Object.assign({ listStatus: friendsSubMod.status(), listLoading: friendsSubMod.notice() !== null, presence: friendsSubMod.presenceStatus() }, n)),
   friendsRetry: (...a)=>friendsSubMod.retryIfFailed(...a),
   friendsOpen: (...a)=>friendsSubMod.open(...a),
   friendsClose: (...a)=>friendsSubMod.close(...a),

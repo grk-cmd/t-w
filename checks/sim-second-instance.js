@@ -39,7 +39,7 @@ function wireText(src){
   return lines.length === 2 ? lines.join('\n') : null;
 }
 function sandbox(src){
-  const parts = ['_secondInstanceAction', '_mainWindowHealth', '_exitNow', '_destroyAllWindows', '_relaunchOrInstall', '_relaunchFresh'].map(n => fnText(src, n));
+  const parts = ['_secondInstanceAction', '_mainWindowHealth', '_flushStorage', '_exitNow', '_destroyAllWindows', '_relaunchOrInstall', '_relaunchFresh'].map(n => fnText(src, n));
   const h = handlerText(src);
   const hung = (src.match(/^const RELAUNCH_HUNG_MS = .*$/m) || [])[0];
   const wire = wireText(src);
@@ -58,11 +58,11 @@ function sandbox(src){
   // 재시작 판단(_relaunchOrInstall)은 받아 둔 판이 없는 윈도우 길로 — 맥 «설치하고 다시 켜기» 는 sim-update-recheck · sim-update-platform 이 본다
   const updater = { _updatePlatform: { relaunchAction: () => 'relaunch' }, UPDATE_RELAUNCH: { INSTALL: 'install', RELAUNCH: 'relaunch' },
     autoUpdater: { quitAndInstall: () => E.calls.push('install') }, _skipInstallOnQuit: () => {} };   // 끌 때 설치 끄기는 sim-update-recheck 가 본다 — 여기는 끄는 순서만
-  const api = new Function('app', 'BrowserWindow', 'sysinput', '_diagLog', '_unresponsiveSince', 'clearInterval', 'Date', '_updatePlatform', 'UPDATE_RELAUNCH', 'autoUpdater', '_skipInstallOnQuit',
+  const api = new Function('app', 'BrowserWindow', 'sysinput', '_diagLog', '_unresponsiveSince', 'clearInterval', 'Date', '_updatePlatform', 'UPDATE_RELAUNCH', 'autoUpdater', '_skipInstallOnQuit', 'session',
     'let mainWindow = null, _mainWindowCreated = false, _cursorWatchTimer = null, _pollTimer = null, _updateStaged = false;\n' + hung + '\n' + parts.join('\n') +
     '\nconst handler = ' + h + ';\nfunction wire(win){\n' + wire + '\n}\nreturn { act: _secondInstanceAction, health: _mainWindowHealth, handler, wire, HUNG: RELAUNCH_HUNG_MS,' +
     ' set(o){ if("mw" in o) mainWindow = o.mw; if("created" in o) _mainWindowCreated = o.created; if("cur" in o) _cursorWatchTimer = o.cur; if("poll" in o) _pollTimer = o.poll; },' +
-    ' timers(){ return [_cursorWatchTimer, _pollTimer]; } };')(app, BW, sysinput, (m) => E.log.push(m), unresp, (id) => E.calls.push('clear ' + id), FakeDate, updater._updatePlatform, updater.UPDATE_RELAUNCH, updater.autoUpdater, updater._skipInstallOnQuit);
+    ' timers(){ return [_cursorWatchTimer, _pollTimer]; } };')(app, BW, sysinput, (m) => E.log.push(m), unresp, (id) => E.calls.push('clear ' + id), FakeDate, updater._updatePlatform, updater.UPDATE_RELAUNCH, updater.autoUpdater, updater._skipInstallOnQuit, { defaultSession: { flushStorageData: () => E.calls.push('flush') } });
   return Object.assign(E, api, { unresp });
 }
 function fakeWin(E, o){
@@ -172,8 +172,8 @@ function judge(MAIN){
     const E = sandbox(MAIN); const w = fakeWin(E, { crashed: true }), other = fakeWin(E, {}), gone = fakeWin(E, { destroyed: true });
     E.set({ created: true, mw: w, cur: 11, poll: 22 }); E.wins = [w, other, gone];
     E.handler();
-    chk(E.calls.join() === 'relaunch,hooks,clear 11,clear 22,destroy,destroy,exit 0',
-      '쓸 수 없음 — relaunch 예약 → 전역 훅 · 타이머 정리 → 살아 있는 창 destroy → exit(0) (' + E.calls.join() + ')');
+    chk(E.calls.join() === 'relaunch,hooks,clear 11,clear 22,flush,destroy,destroy,exit 0',
+      '쓸 수 없음 — relaunch 예약 → 전역 훅 · 타이머 정리 → localStorage 내리기 → 살아 있는 창 destroy → exit(0) (' + E.calls.join() + ')');
     chk(!E.calls.includes('quit') && !E.calls.includes('show') && !E.calls.includes('focus'), '  quit 이 아니라 exit(0) · 죽은 창은 앞으로 올리지 않는다');
     chk(E.timers().join() === ',', '  타이머 변수도 비운다');
     chk(E.log.length === 1 && /정리하고 새로 띄움/.test(E.log[0]), '  진단 로그에 한 줄(왜 새로 띄웠는지)');

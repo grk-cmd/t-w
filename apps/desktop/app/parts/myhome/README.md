@@ -329,7 +329,7 @@ TwMyHomeStickerRules.orderedIds(data)          // app.js renderMyHomeStickers
 - **내놓는 것**: `refresh(viewUid, name)` — `myhome-visit.js` `_mhPaintVisitUI`(관람 화면 칠하기 — `_mhApplyVisitUI` 도 거쳐 부른다)가 부른다(내 홈 · 미리보기면 `null`) · `openDialog(uid, name)`. 순수 함수 `cleanReason` · `REASON_MAX` 도 내놓는다(검사용).
 - **함정**
   - «살아 있나» 를 묻는 동안 다른 홈으로 넘어가면 늦은 답을 버린다 — 안 버리면 다음 화면에 단추가 켜진다. 보낸 요청 · 친구 목록을 못 읽으면 숨기지도 «신청» 을 열지도 않고 «⟳ 친구 신청 다시 확인» 단추를 보인다(누르면 다시 묻는다 · 보내지 않는다 — 모름을 «있음» · «없음» 으로 치지 않는다). 보낼 때 친구 목록을 못 읽으면(`quiet`) 창 · 적은 사유를 그대로 둔다.
-  - 상대가 친구 요청 받기를 껐으면(`false`) 단추를 흐리게 잠그고 «친구 신청 · 지금은 받지 않아요» 로 보인다. 모르면(`null`) 잠그지 않는다 — 보내면 서버가 가르고(`off`) 안내 토스트가 뜬다.
+  - 상대가 친구 요청 받기를 껐으면(`false`) 단추를 흐리게 하고, 누르면 «○○ 님은 친구 요청을 받지 않아요» 안내만 한다. 모르면(`null`) 흐리게 하지 않는다 — 보내면 서버가 가르고(`off`) 안내 토스트가 뜬다.
   - 관람 화면 하나를 여는 동안 `_mhPaintVisitUI` 가 여러 번 불린다 — 같은 uid 면 다시 묻지 않는다. 내 홈으로 오면(`refresh(null)`) 기억을 비운다.
   - 사유 · 이름은 `textContent` 로만 넣는다. 받는 쪽(`friend-manage.js`)도 목록은 `textContent`, 👋 팝업은 `escHtml` 이다.
   - 사유 길이 100자는 서버(`POST /v2/me/friend-requests` 의 `message` · UTF-16 100자)와 규칙 `friendRequests/$toId/$fromId/msg` 와 같다 — 한쪽만 바꾸지 말 것. 사유 칸은 `TwServerFeatures.on('friendReqMsg')` 가 켠다.

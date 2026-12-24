@@ -72,7 +72,7 @@ function resultView(res, name){
   if(r === 'already') return { kind:'info', text:'이미 친구예요' };
   if(r === 'pending') return { kind:'info', text:'이미 ' + name + '님에게 친구 요청을 보냈어요. 상대가 수락하면 친구가 돼요' };
   if(r === 'full') return { kind:'info', text:'친구는 최대 '+FRIEND_MAX+'명까지만 추가할 수 있어요' };
-  if(r === 'off') return { kind:'info', text: name + '님은 지금 친구 요청을 받지 않아요' };
+  if(r === 'off') return { kind:'info', text: name + ' 님은 친구 요청을 받지 않아요' };
   if(r === 'error') return { kind:'fail', text:'요청 중 오류가 발생했어요' };
   return { kind:'fail', text:'요청에 실패했어요' };
 }
@@ -93,8 +93,12 @@ async function _friendReqSend(uid, name){
   toast(resultView(await _send(uid, ''), name).text);
 }
 
+/* 상대가 친구 요청을 받지 않는 것을 이미 알 때(우클릭 메뉴) — 보내지 않고 안내만 */
+function refuseNotice(seat){ toast(resultView({ ok:false, reason:'off' }, TwPersonName.shown(seat.friendName)).text); }
+
 return {
   _friendReqAsk,
+  refuseNotice,
   resultView,
   sendFriendReq,
 };

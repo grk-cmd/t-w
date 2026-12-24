@@ -3,7 +3,7 @@
    동작은 그대로여야 한다 — 여기서는 «옮긴 것» 을 가짜 DOM 위에서 통째로 굴린다.
    ・1절: 만들 때 — 싣기만 하면 window.TwRoomInviteUi 뿐 · 만들면 버튼 둘 · ✕ · 바깥 누름 · 끌기 · resize 연결 · 초대 수신 구독 ·
            방 초대 포트(room-invite-rt.js)를 바로 듣는다 · 창 DOM 이 없어도 수신은 건다
-   ・2절: 친구 고르기 창 — 방 없으면 안 열림(안내) · 친구 없음 안내 · 온라인 먼저 이름순 · 사진(data:image · http 만) · 🏠 · 10줄 넘으면 스크롤 · 닫기
+   ・2절: 친구 고르기 창 — 방 없으면 안 열림(안내) · 친구 없음 안내 · 지금 온라인인 친구만 이름순 · 접속 상태 모름 / 못 받음 / 없음 가르기 · 사진(data:image · http 만) · 🏠 · 10줄 넘으면 스크롤 · 닫기
    ・3절: 초대 보내기 — 보낸 값 · 완료 · 실패 · 연결 없음 · 🏠 다른 방 친구는 첫 클릭은 알리기만
    ・4절: 창 끌기 — 손떨림(3px 미만)은 무시 · 화면 안으로 가둠 · ✕ 위는 끌기 아님 · 더블클릭 가운데로 · 다시 열면 가둠
    ・5절: 받기 — 오래됨은 앱이 PC 시계로 가르지 않음(서버가 10분 보관) · 가장 최근 하나 · 수락이면 나간 뒤 그 방으로 · 거절 · 자동 거절 없음(10분 뒤 창만 닫힘 — 초대 지움 · 이동 안 함) · 떠 있는 동안 새 초대 안 띄움 ·
@@ -23,7 +23,7 @@ let pass = 0, fail = 0, done = false;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['room-invite-ui.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js', 'invite-perm.js'];   // net-ready.js — 🛰 네트워크 준비 기다리기(모듈이 TwNetReady.whenNetReady 를 부른다)
+const need = ['room-invite-ui.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js', 'invite-perm.js', 'lobby-friends-ui.js'];   // net-ready.js — 🛰 네트워크 준비 기다리기(모듈이 TwNetReady.whenNetReady 를 부른다)
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['room-invite-ui.js'];
@@ -55,7 +55,7 @@ function mkEnv(opt, mod){
   opt = opt || {};
   const env = {
     errs: [], resets: 0, toasts: [], sent: [], cleared: [], left: [], started: [], flashes: [], subs: [], now: 1e12, timers: [], docL: {}, winL: {}, notes: [], outs: [],
-    friends: opt.friends === undefined ? {} : opt.friends, notice: opt.notice === undefined ? null : opt.notice, room: opt.room === undefined ? 'ROOM1' : opt.room, active: opt.active !== false,
+    friends: opt.friends === undefined ? {} : opt.friends, notice: opt.notice === undefined ? null : opt.notice, pres: opt.pres || 'live', room: opt.room === undefined ? 'ROOM1' : opt.room, active: opt.active !== false,
     sendFail: false, sendCode: 'x', sendHold: false, can: 'yes', feature: true, recv: false, blocked: [], blockThrows: false, roomFns: [], release: null, opens: [], closes: [], onUpdate: null, winW: 320, winH: 200, winX: 100, winY: 100,
   };
   const els = {};
@@ -94,6 +94,7 @@ function mkEnv(opt, mod){
   ctx.TwSafeHtml = globalThis.TwSafeHtml; ctx.TwPersonName = globalThis.TwPersonName; vm.createContext(ctx);
   vm.runInContext(SRC['net-ready.js'], ctx, { filename: 'net-ready.js' });
   vm.runInContext(SRC['invite-perm.js'], ctx, { filename: 'invite-perm.js' });
+  vm.runInContext(SRC['lobby-friends-ui.js'], ctx, { filename: 'lobby-friends-ui.js' });   // 접속 상태 판단(viewOf) — 진짜 파일
   vm.runInContext(mod || MOD, ctx, { filename: 'room-invite-ui.js' });
   env.ctx = ctx; env.els = els;
   env.mk = () => { env.api = ctx.TwRoomInviteUi.createRoomInviteUi({
@@ -105,6 +106,7 @@ function mkEnv(opt, mod){
     friendInRoom: (f) => !!f.room,
     myHomeFriends: () => env.friends,
     friendsNotice: () => env.notice,
+    onlineView: (n) => ctx.TwLobbyFriendsUi.viewOf(Object.assign({ listStatus: 'ready', listLoading: env.notice !== null, presence: env.pres }, n)),
     friendsRetry: () => { env.retries = (env.retries || 0) + 1; },
     friendsOpen: (key, fn) => { env.opens.push(key); env.onUpdate = fn; },
     friendsClose: (key) => { env.closes.push(key); env.onUpdate = null; },
@@ -126,7 +128,7 @@ function mkEnv(opt, mod){
   env.rows = () => els.roomInvitePickList.children;
   env.btnOf = (i) => env.rows()[i].children[2];
   env.nameOf = (i) => env.rows()[i].children[1]._text;
-  env.btnBy = (nm) => env.rows().find(r => r.children[1]._text === nm).children[2];
+  env.btnBy = (nm) => env.rows().find(r => r.children[1]._text === nm)?.children[2];
   env.tick = () => env.timers.forEach(fn => fn && fn());
   env.popup = () => body.children[body.children.length - 1];
   return env;
@@ -193,16 +195,16 @@ await sec('── 2. 친구 고르기 창', () => {
   chk(!/<b>/.test(xs.els.roomInvitePickList.innerHTML) && xs.els.roomInvitePickList.textContent === '<b>x</b>', '  안내는 글자로(textContent) 넣는다');
   const g = mkEnv({ friends: {
     a: { name: '다람', online: false }, b: { name: '가나', online: true, avatar: 'data:image/png;base64,AA', level: 3 },
-    c: { name: '나비', online: true, avatar: 'javascript:alert(1)', room: 'R2' }, d: { name: '가람', online: false, avatar: 'https://x/y.png' },
+    c: { name: '나비', online: true, avatar: 'javascript:alert(1)', room: 'R2' }, d: { name: '가람', online: false }, h: { name: '하늘', online: true, avatar: 'https://x/y.png' },
   } });
   g.mk(); g.open();
-  chk([0, 1, 2, 3].map(g.nameOf).join() === '가나,나비,가람,다람', '온라인 먼저 · 그 안에서 이름순(가나 · 나비 | 가람 · 다람)');
+  chk(g.rows().length === 3 && [0, 1, 2].map(g.nameOf).join() === '가나,나비,하늘', '★ 지금 온라인인 친구만 · 이름순(오프라인 다람 · 가람은 없음)');
   const ava = (i) => g.rows()[i].children[0].children[0];
   chk(ava(0).children[0] && ava(0).children[0].src === 'data:image/png;base64,AA' && ava(0).children[0].draggable === false, '사진 — data:image 는 img 프로퍼티로');
   chk(!ava(1).children.length && ava(1)._text === '🙂', '  javascript: 같은 스킴은 버리고 🙂');
   chk(ava(2).children[0] && ava(2).children[0].src === 'https://x/y.png', '  http(s) 도 통과');
   const dot = (i) => g.rows()[i].children[0].children[1].style.cssText;
-  chk(/#49c96d/.test(dot(0)) && !/#49c96d/.test(dot(2)), '  온라인 점');
+  chk([0, 1, 2].every(i => /#49c96d/.test(dot(i))), '  온라인 점');
   const meta = (i) => g.rows()[i].children[1].children[0];
   chk(meta(1)._text === '🏠' && meta(1).title === '지금 다른 방에 있어요' && meta(0)._text === 'Lv.3' && !meta(0).title, '🏠 다른 방에 있는 친구(_friendInRoom) · 레벨 · 레벨을 모르면(null) 적지 않는다(Lv.1 아님)');
   {
@@ -213,7 +215,29 @@ await sec('── 2. 친구 고르기 창', () => {
     chk(red, '  mutation test — 모르는 레벨을 Lv.1 로 그리면(옛 `f.level || 1`) 빨강');
   }
   chk(g.els.roomInvitePickList.style.maxHeight === '', '10줄 이하면 높이 제한 없음');
-  const many = {}; for(let i = 0; i < 11; i++) many['f' + i] = { name: 'n' + String(i).padStart(2, '0') };
+  /* 접속 상태는 창을 연 뒤에 온다 — 모름을 «온라인 친구 없음» 으로 그리지 않는다 */
+  const off = { a: { name: '가나', online: false }, b: { name: '나비', online: false } };
+  const txt = (x) => x.els.roomInvitePickList.textContent;
+  const w = mkEnv({ friends: off, pres: 'waiting' }); w.mk(); w.open();
+  chk(txt(w) === '친구의 접속 상태를 확인하는 중이에요', '★ 접속 상태를 기다리는 중 — «확인하는 중»(«없어요» 아님)');
+  w.pres = 'live'; w.onUpdate();
+  chk(txt(w) === '지금 온라인인 친구가 없어요' && w.els.roomInvitePickList.style.maxHeight === '', '  받았는데 모두 오프라인 — «지금 온라인인 친구가 없어요»');
+  w.friends = { a: { name: '가나', online: true }, b: off.b }; w.onUpdate();
+  chk(w.rows().length === 1 && w.nameOf(0) === '가나', '  열어 둔 사이 온라인이 되면 나온다');
+  w.friends = off; w.onUpdate();
+  chk(txt(w) === '지금 온라인인 친구가 없어요', '  오프라인이 되면 빠진다');
+  w.pres = 'failed'; w.onUpdate();
+  chk(txt(w) === '친구의 접속 상태를 확인하지 못했어요다시 시도' && w.rows()[1].className === 'lc-btn ghost', '★ 못 받음 — 안내 · [다시 시도]');
+  const o0 = w.opens.length, c0 = w.closes.length; w.pres = 'waiting'; w.rows()[1].onclick();
+  chk(w.closes.length === c0 + 1 && w.opens.length === o0 + 1 && typeof w.onUpdate === 'function' && txt(w) === '친구의 접속 상태를 확인하는 중이에요', '  누르면 닫았다 다시 걸어 새로 묻는다');
+  for(const [from, to, why, bad] of [
+    ['ids.filter(id=>friends[id].online)', 'ids.filter(id=>friends[id])', '오프라인 친구도 보임', (x) => x.rows().length === 2],
+    ['_notice(ONLINE_NOTICE[view], ', "_notice(ONLINE_NOTICE.empty, ", '모름을 «없어요» 로 그림', (x) => txt(x) === '지금 온라인인 친구가 없어요'],
+  ]){
+    const m = MOD.replace(from, to), x = mkEnv({ friends: off, pres: bad.toString().includes('rows') ? 'live' : 'waiting' }, m); x.mk(); x.open();
+    chk(m !== MOD && bad(x), '  mutation test — ' + why + ' → 빨강');
+  }
+  const many = {}; for(let i = 0; i < 11; i++) many['f' + i] = { name: 'n' + String(i).padStart(2, '0'), online: true };
   const h = mkEnv({ friends: many }); h.mk(); h.open();
   chk(h.rows().length === 11 && h.els.roomInvitePickList.style.maxHeight === '410px', '11줄이면 10줄(41px × 10)까지만 보이고 스크롤');
   h.friends = {}; h.open();
@@ -251,7 +275,7 @@ await sec('── 3. 초대 보내기', async () => {
 });
 
 await sec('── 3-2. 열려 있는 동안 목록이 바뀌면 다시 그린다(이름 · 사진 도착) · 닫으면 그만', async () => {
-  const e = mkEnv({ friends: { a: { name: '...', online: false }, b: { name: '나비', online: true, room: 'R2' }, c: { name: '다람', online: true } } }); e.mk(); e.open();
+  const e = mkEnv({ friends: { a: { name: '...', online: true }, b: { name: '나비', online: true, room: 'R2' }, c: { name: '다람', online: true } } }); e.mk(); e.open();
   chk(e.opens.join() === 'invite' && typeof e.onUpdate === 'function', '열 때 friends-sub 에 «초대 목록 열림» (key invite · 다시 그리기 함수)');
   e.btnBy('다람').onclick(); await flush();
   e.btnBy('나비').onclick();
@@ -542,29 +566,32 @@ await sec('── 9. 받기를 꺼 둔 친구', async () => {
   const FR = () => ({ f1: { name: '가', online: true, acceptsRoomInvites: false }, f2: { name: '나', online: true, acceptsRoomInvites: true }, f3: { name: '다', online: true } });
   const run = async (mod) => {
     const r = {}, e = mkEnv({ friends: FR() }, mod); e.mk(); e.open();
-    const off = (b) => b.disabled === true && b.textContent === '지금은 받지 않아요';
-    r.locked = off(e.btnBy('가'));
-    r.open = [e.btnBy('나'), e.btnBy('다')].every(b => !b.disabled && b.textContent === '초대');
+    r.gone = !e.btnBy('가') && e.rows().length === 2;
+    r.open = [e.btnBy('나'), e.btnBy('다')].every(b => b && !b.disabled && b.textContent === '초대');
     /* 명함이 옛 값이라 눌렀는데 서버가 거절 — 안내 · 오류 번호 없음 · 다시 그려도 잠김 */
     e.sendFail = true; e.sendCode = 'ROOM_INVITE_OFF';
-    e.btnBy('나').onclick(); await flush(); await flush();
-    r.refused = off(e.btnBy('나')) && e.toasts.join() === '상대가 지금 방 초대를 받지 않아요' && e.errs.length === 0;
-    e.onUpdate(); r.kept = off(e.btnBy('나')) && !e.btnBy('다').disabled;
+    e.btnBy('나')?.onclick(); await flush(); await flush();
+    r.refused = !e.btnBy('나') && e.toasts.join() === '상대가 지금 방 초대를 받지 않아요' && e.errs.length === 0;
+    e.onUpdate(); r.kept = !e.btnBy('나') && e.btnBy('다')?.disabled === false;
+    e.friends = { f1: e.friends.f1, f2: e.friends.f2, f4: { name: '라', online: false } }; e.onUpdate();
+    r.none = e.rows().length === 1 && e.rows()[0].textContent === '지금 초대할 수 있는 친구가 없어요';
+    e.friends = { f4: e.friends.f4 }; e.onUpdate(); r.offline = e.rows()[0].textContent === '지금 온라인인 친구가 없어요'; e.friends = FR();
     /* 창을 다시 열면 명함 값으로 */
-    e.els.roomInvitePickClose.fire('click'); e.open(); r.reopened = !e.btnBy('나').disabled;
+    e.els.roomInvitePickClose.fire('click'); e.open(); r.reopened = e.btnBy('나')?.disabled === false;
     return r;
   };
   const R = await run();
-  chk(R.locked, '★ 받기를 끈 친구(false) — [초대] 가 흐리게 잠기고 «지금은 받지 않아요»');
-  chk(R.open, '★ 받는 친구 · 모르는 친구(필드 없음)는 그대로 누를 수 있다');
-  chk(R.refused, '보냈더니 ROOM_INVITE_OFF — 오류 번호 없이 안내하고 그 줄을 잠근다');
-  chk(R.kept, '  목록이 다시 그려져도 잠긴 채 · 다른 친구는 그대로');
+  chk(R.gone, '★ 받기를 끈 친구(false) — 목록에서 뺀다');
+  chk(R.none && R.offline, '  온라인인 친구가 모두 껐으면 «지금 초대할 수 있는 친구가 없어요» · 온라인이 아예 없으면 «지금 온라인인 친구가 없어요»');
+  chk(R.open, '★ 받는 친구 · 모르는 친구(필드 없음)는 그대로 보이고 누를 수 있다');
+  chk(R.refused, '보냈더니 ROOM_INVITE_OFF — 오류 번호 없이 안내하고 그 친구를 뺀다');
+  chk(R.kept, '  목록이 다시 그려져도 빠진 채 · 다른 친구는 그대로');
   chk(R.reopened, '  창을 다시 열면 명함 값으로 다시 본다');
   for(const [from, to, key, nm] of [
-    ['f.acceptsRoomInvites === false ||', '!f.acceptsRoomInvites ||', 'open', '모름을 안 받음으로 치면'],
-    ['f.acceptsRoomInvites === false ||', '', 'locked', '명함 값을 안 보면'],
+    ['friends[id].acceptsRoomInvites !== false', 'friends[id].acceptsRoomInvites', 'open', '모름을 안 받음으로 치면'],
+    ['friends[id].acceptsRoomInvites !== false &&', '', 'gone', '명함 값을 안 보면'],
     ["  [INVITE_OFF_CODE]: '상대가 지금 방 초대를 받지 않아요',\n", '', 'refused', '안내 문구가 없으면(오류 번호로 뜸)'],
-    ['st.off.add(fid); ', '', 'kept', '거절을 기억하지 않으면'],
+    [' st.off.add(fid);', ' ;', 'kept', '거절을 기억하지 않으면'],
   ]){ const m = MOD.replace(from, to); chk(m !== MOD && !(await run(m))[key], '  mutation test: ' + nm + ' 빨강'); }
   /* «이 사람 초대 안 받기» → 진짜 초대 포트가 서버에 roomInviteClear 를 보낸다(서버는 받아 둔 초대를 지우지 않는다) */
   const RT = { exports: {} }; new Function('window', 'module', read('room-invite-rt.js'))({ TwRtHub: { store: { onMessage(){} } } }, RT);

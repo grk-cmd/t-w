@@ -39,7 +39,8 @@ function world(src, o = {}) {
   const out = T.createSeatMenu({
     _myHomeFriends: () => o.friends || {}, _premiumOn: () => !!o.premium, hiddenSeatsMod: hidden,
     mhVisitMod: { openFriendHomeView: call('visit') }, openCreator: call('creator'), reportMod: () => ({ openDialog: call('report') }),
-    seatFriendReqMod: { _friendReqAsk: call('friendReq') }, setUserStatus: call('status'), toast: (m) => log.toasts.push(m),
+    acceptsRequests: (uid) => { log.calls.push(['accepts', uid]); return { then: (f) => f(o.accepts === undefined ? null : o.accepts) }; },
+    seatFriendReqMod: { _friendReqAsk: call('friendReq'), refuseNotice: call('refuse') }, setUserStatus: call('status'), toast: (m) => log.toasts.push(m),
     tricksMod: { _bonkLeft: () => (o.bonkLeft === undefined ? 3 : o.bonkLeft), BONK_DAILY_MAX: 5, BONK_CURSOR_IMG: 'bonk.png', bonkSeat: call('bonk') }, userStatus: () => o.status || null,
   });
   const open = (seat, ev) => { out._seatCtxMenu(ev || { clientX: 10, clientY: 20 }, seat); timers.splice(0).forEach((f) => f()); };
@@ -118,13 +119,22 @@ function behave(src) {
   try { const a = world(src); a.out._seatCtxMenu(null, friend); a.out._seatCtxMenu({ clientX: 1, clientY: 1 }, null); const b = world(src, { noBody: true }); b.out._seatCtxMenu({ clientX: 1, clientY: 1 }, friend);
     t(!a.menu() && !b.menu(), '입구 전제 — 이벤트 · 좌석 · 화면이 없으면 던지지 않고 열지 않는다'); } catch (_) { threw = true; }
   if (threw) t(false, '입구 전제 — 없을 때 던졌다');
+  const dim = (x) => x.item('👤 친구 신청').style.opacity === '.5';
+  w = world(src, { accepts: false }); w.open(friend); const d0 = dim(w); w.item('👤 친구 신청').onclick();
+  t(d0 && w.calls('refuse')[0][1] === friend && !w.calls('friendReq').length && !w.menu(), '친구 요청을 받지 않는 사람(false) — 흐리게 · 누르면 보내지 않고 안내만');
+  const known = [null, true].map((v) => { const x = world(src, { accepts: v }); x.open(friend); const d = dim(x); x.item('👤 친구 신청').onclick(); return !d && x.calls('friendReq').length === 1 && !x.calls('refuse').length; });
+  t(known.every(Boolean), '모름(null) · 받음(true) — 그대로 친구 신청');
+  const fr = world(src, { friends: { u1: {} }, accepts: false }); fr.open(friend); const nouid = world(src, { accepts: false }); nouid.open({ remote: true, friendId: 'm2' });
+  t(!fr.calls('accepts').length && !nouid.calls('accepts').length, '이미 친구 · 정보 없는 좌석은 묻지 않는다');
   return r;
 }
 
 const B = behave(MOD);
-B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 남의 좌석', 10: '── 2. 내 좌석', 13: '── 3. 때리기', 17: '── 4. 닫기', 23: '── 5. 입구 전제' }; if (s[i]) say(s[i]); chk(ok, msg); });
+B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 남의 좌석', 10: '── 2. 내 좌석', 13: '── 3. 때리기', 17: '── 4. 닫기', 23: '── 5. 입구 전제', 24: '── 6. 친구 요청을 받지 않는 사람' }; if (s[i]) say(s[i]); chk(ok, msg); });
 say('── 7. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
+  ['모름을 «안 받음» 으로', (m) => m.replace('if(v === false){ off', 'if(!v){ off'), null, null, null],
+  ['흐린데도 신청', (m) => m.replace('(off ? seatFriendReqMod.refuseNotice(seat) : ', '('), null, null, null],
   ['ESC 전파를 안 끊음', (m) => m.replace("if(e.key === 'Escape'){ e.stopPropagation(); close(); return; }", "if(e.key === 'Escape'){ close(); return; }"), null, null, null],
   ['뒷판을 안 지움', (m) => m.replace('    menu.remove();\n    backdrop.remove();', '    menu.remove();'), null, null, null],
   ['투게더룸에도 숨기기', (m) => m.replace('else if(window._activeChannel === 1 && seat.friendId){', 'else if(seat.friendId){'), null, null, null],
