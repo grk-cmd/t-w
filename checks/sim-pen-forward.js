@@ -19,7 +19,7 @@ function grab(src, name){
   for (; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return src.slice(i, k + 1); }
   return null;
 }
-const NAMES = ['_penWakeReady', '_forwardFor', '_reapplyIgnoreMouse', '_syncCursorWatcher', '_checkCursorNearChar', '_applyForwardOnly', '_ptOnOurUI', '_ptOnOtherSeat'];
+const NAMES = ['_penWakeReady', '_forwardFor', '_reapplyIgnoreMouse', '_syncCursorWatcher', '_checkCursorNearChar', '_applyForwardOnly', '_ptOnOurUI', '_ptOnOtherSeat', '_ptOnOverlayWindow', '_mainWinShown'];
 
 /* 무대 — 모듈 변수는 무대 안 let 으로, 바깥 것(화면 · 판정 · 찌르기)은 가짜로 */
 function stage(src){
@@ -31,7 +31,7 @@ function stage(src){
     + 'let _penRepokeAt = 0, _penRepokePt = null; const PEN_REPOKE_MS = 150, PEN_MOVE_MIN_PX = 3;\n'
     + fns.join('\n')
     + '\nreturn { get: (k) => eval(k), set: (k, v) => { eval(k + " = v"); }, reapply: _reapplyIgnoreMouse, tick: _checkCursorNearChar, fwd: _forwardFor };';
-  const mainWindow = { isDestroyed: () => false, setIgnoreMouseEvents: (ig, o) => S.calls.push({ ig, fwd: o && o.forward }) };
+  const mainWindow = { isDestroyed: () => false, isVisible: () => true, isMinimized: () => false, setIgnoreMouseEvents: (ig, o) => S.calls.push({ ig, fwd: o && o.forward }) };
   const screen = { getCursorScreenPoint: () => ({ x: S.cursor.x, y: S.cursor.y }) };
   const api = new Function('mainWindow', 'screen', 'setInterval', 'clearInterval', '_reportCursorActivity', '_sendHitTest', '_syncHoverWatcher', 'Date', body)(
     mainWindow, screen, (f) => { const i = ++S.id; S.timers.set(i, f); return i; }, (i) => { S.timers.delete(i); },
@@ -158,7 +158,7 @@ for (const [name, a, b] of OB) {
   let o = null; try { o = othersKept(m2); } catch (_) {}
   chk(m2 !== MAIN && !OK_OTHERS(o), 'main others 거르기 · ' + name + ' 이면 빨강' + (m2 !== MAIN ? '' : ' · 바꿀 글을 못 찾음'));
 }
-const noOther = behave(MAIN.replace('const near = _ptOnOurUI(cx, cy) || _ptOnOtherSeat(cx, cy);', 'const near = _ptOnOurUI(cx, cy);'));
+const noOther = behave(MAIN.replace('(_ptOnOurUI(cx, cy) || _ptOnOtherSeat(cx, cy))', '_ptOnOurUI(cx, cy)'));
 chk(!!noOther && noOther.other === false, '남의 좌석을 근처 판단에서 빼면 1절 «남의 좌석 원 안이면 깨운다» 가 빨강(검증에서 잡힌 회귀)');
 
 say(`\n결과: ${pass}·${fail}`);
