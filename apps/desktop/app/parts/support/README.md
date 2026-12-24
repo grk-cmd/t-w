@@ -46,7 +46,7 @@
   - 실패는 ApiError 를 그대로 던진다(빈 목록으로 돌리지 않는다). 다시 보내지 않는다. 응답 모양이 틀리면 code `SHAPE`, 보내기 전 틀린 값은 `INVALID`(요청 0).
   - 배지 수는 `reset` 마다 오르는 epoch 로 묶는다 — 계정을 놓기 전에 보낸 받기의 늦은 답이 새 계정 수를 덮지 않게.
   - 👍 는 응답의 `{ likeCount, liked }` 로 그린다(본 수 + 1 이 아니다 — 본 뒤 다른 사람이 누른 것까지 맞게). 모양이 틀리면 던진다.
-  - 📎 답글 사진(서버 작업 요청 #1382) — 관리자 답변 `askImages`(켤 때만 실음) · 글 `canAttachImages` → `canAttach` · `imagesMax` → `imageMax`(붙일 수 있는데 장 수가 없으면 SHAPE — 모르는 상한으로 칸을 열지 않는다 · 답글 사진 수도 이 값까지) · 글쓴이 답글 `images:[{url}]`(글쓴이 · 운영자에게만) · `imageCount`(남에게는 수만) · `imagesExpired`(고친 뒤 30일 지나 지움) → `images` · `imageN` · `imagesGone`. 답글 본문 `images` 는 있을 때만 싣는다.
+  - 📎 답글 사진(서버 작업 요청 #1382) — 관리자 답변 `askImages`(켤 때만 실음) · 글 `canAttachImages` → `canAttach` · `imagesMax` → `imageMax`(붙일 수 있는데 장 수가 없으면 SHAPE — 모르는 상한으로 칸을 열지 않는다 · 답글 사진 수도 이 값까지) · 글쓴이 답글 `images:[{url}]`(글쓴이 · 운영자에게만) · `imageCount`(남에게는 수만) · `imagesExpired`(해결 뒤 30일이면 글째 지우므로, 지우지 않는 공지 글에서만 온다) → `images` · `imageN` · `imagesGone`. 답글 본문 `images` 는 있을 때만 싣는다.
     `uploadImage(number, dataUrl)` 는 그 글을 읽을 때 쓴 토큰의 주인(`onOwner`)으로만 올린다(own-image.js `bug` — `users/{폴더}/bug_{id}.jpg`) — 글을 안 읽었으면 요청 없이 `NOT_RECEIVED`, JPG 2MB 가 아니면 요청 없이 `IMAGE_UPLOAD`.
     ⚠️ 사진을 올린 뒤 답글이 끝내 실패하면 그 파일은 Storage 에 남는다(글쓴이는 `bug_` 파일을 지울 수 없다 — 규칙이 만들기만 받는다). 서버가 답글에 달리지 않은 `bug_` 파일을 하루 뒤 지운다(서버 작업 요청 #1382).
 - 검사: `checks/sim-bug-api.js`.
