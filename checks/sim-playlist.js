@@ -1024,6 +1024,11 @@ async function behave(src){
     chk(last() === '[플레이리스트] 곡 끝 신호 · 영상=' + id(0) + ' · 1/3번 · 위치 8/200초 · 광고=아니오 · 연 지 7초 · 마지막 신호 2초 전 · 반복=목록 반복 · 연속 실패 0 → 2번', '★ 곡 끝 신호 — 넘어가기 전 곡 · 위치 · 시각과 넘어간 자리', last());
     e.cb.end('hb:14|15|0|1'); e.cb.end('err');
     chk(/재생 오류 신호 · .* · 위치 14\/15초 · 광고=예 · .* · 연속 실패 0 → 3번$/.test(last()), '  재생 오류 · 광고 중이면 위치가 광고 것임을 적는다', last());
+    e.cb.end('hb:14|15|0|1'); e.cb.end('hb:2|200|1|0'); e.byId.myPlNext.fire('click');
+    chk(/ · 위치 14\/15초 · 광고=예 · /.test(last()), '  광고 뒤 ▐▐ 하트비트 — 위치를 들은 때의 광고 표시를 지킨다', last());
+    m.playFrom(2); e.cb.end('hb:2|200|1|0'); e.byId.myPlNext.fire('click');
+    chk(/ · 위치 모름\/모름초 · 광고=모름 · /.test(last()), '  위치를 못 들었으면 광고도 «모름»', last());
+    m.playFrom(1); e.cb.end('err');
     e.byId.myPlNext.fire('click');
     chk(/⏭ 누름 · .* · 위치 모름\/모름초 · 광고=모름 · 연 지 0초 · 마지막 신호 모름 전 · .* · 연속 실패 1 → 1번$/.test(last()), '  ⏭ · 신호를 못 들었으면 «모름»(앞 곡 값이 남지 않는다)', last());
     await e.advance(35000);
@@ -1041,10 +1046,25 @@ async function behave(src){
     await why(() => e.cb.mode('home'), /재생 창을 다른 음악이 가져감 · .* → 멈춤$/, '  마이홈 음악이 가져감');
     await why(() => e.cb.closed(), /재생 창이 닫힘 · .* → 멈춤$/, '  재생 창이 닫힘');
     await why(() => { m.stopIfPlaying(); }, /같이 듣기 · .* → 멈춤$/, '  같이 듣기 방에 들어감');
+    e.byId.myPlBtn.fire('click');
+    const rows = () => e.byId.myPlList.children;
+    const nd = e.notes.length;
+    rows()[1].fire('dblclick');
+    chk(e.notes.length === nd && m.state().now === 1, '  멈춰 있을 때 직접 고름 — 적지 않는다(시작)');
+    rows()[0].fire('dblclick');
+    chk(e.notes.length === nd + 1 && /직접 고름 · .* · 2\/2번 · .* → 1번$/.test(last()), '  재생 중에 직접 고름', last());
+    m.st.sel = 1; e.doc.fire('keydown', { key: 'Delete', target: e.doc.body });
+    chk(e.notes.length === nd + 1 && m.state().now === 0 && rows().length === 1, '  다른 곡을 지우면 적지 않는다');
+    m.st.sel = 0; e.doc.fire('keydown', { key: 'Delete', target: e.doc.body });
+    chk(e.notes.length === nd + 2 && m.state().now === -1 && last().indexOf('듣던 곡 지움(소리는 곡 끝까지) · 영상=' + songs(2, 'b')[0].id + ' · 1/1번 · ') > 0 && / → 멈춤$/.test(last()), '★ 듣던 곡을 지움 — 지우기 전 곡 · 번호로 적는다', last());
+    m.switchSet(0); e.randomPl = { uid: 'U9', name: '하늘', items: songs(4, 'h'), setName: '' };
+    e.byId.myPlPeek.fire('click'); await flush(); await flush(); m.playFrom(0); e.cb.end('ended');
+    chk(/ · 1\/4번\(남의 목록\) · .* → 2번$/.test(last()) && last().indexOf('하늘') < 0, '  남의 목록 — 표시하고 이름은 적지 않는다', last());
+    m.stop(); e.byId.myPlBack.fire('click');
     const n0 = e.notes.length;
     e.cb.mode('home'); e.cb.closed(); e.cb.end('ended'); e.byId.myPlNext.fire('click');
     chk(e.notes.length === n0, '  멈춰 있을 때는 적지 않는다');
-    e.byId.myPlLoop.fire('click'); m.playFrom(1); e.cb.end('ended');
+    e.byId.myPlLoop.fire('click'); m.playFrom(2); e.cb.end('ended');
     chk(/반복=끔 · .* → 멈춤$/.test(last()), '  목록이 끝남 — 반복 끔과 멈춤이 보인다', last());
     chk(e.notes.every(l => l.length <= 170), '  200자에서 잘리지 않는다(숫자가 길어질 여유까지)');
   }
@@ -1233,6 +1253,12 @@ async function runAll(PL){
     ['PL', "  act();\n  diagNote(line", "  diagNote(line", '까닭만 적고 넘기지 않음'],
     ['PL', "  diagNote(line + ' → '", "  void (line + ' → '", '까닭을 안 적음'],
     ['PL', "_plWatchAd = p[3] === '1';", "", '광고 위치를 노래 위치로 적음'],
+    ['PL', "  _plWatchHbAt = now;\n", "  _plWatchHbAt = now; _plWatchAd = p[3] === '1';\n", '위치 없는 하트비트가 광고 표시를 바꿈'],
+    ['PL', "(_plWatchPos >= 0 ? (_plWatchAd", "(_plWatchHbAt ? (_plWatchAd", '위치를 못 들었는데 광고 여부를 적음'],
+    ['PL', "_plLogMove('직접 고름', ()=>_plPlayFrom(i));", "_plPlayFrom(i);", '직접 고른 것을 안 적음'],
+    ['PL', "(_plNowView ? '(남의 목록)' : '')", "''", '남의 목록 표시가 없음'],
+    ['PL', "_plLogMove('듣던 곡 지움(소리는 곡 끝까지)', ()=>{ mine.splice(_plSel, 1); _plNow = -1; });", "{ mine.splice(_plSel, 1); _plNow = -1; }", '듣던 곡을 지운 것을 안 적음'],
+    ['PL', "_plLogMove('듣던 곡 지움(소리는 곡 끝까지)', ()=>{ mine.splice(_plSel, 1); _plNow = -1; });", "{ mine.splice(_plSel, 1); _plLogMove('듣던 곡 지움(소리는 곡 끝까지)', ()=>{ _plNow = -1; }); }", '지운 뒤의 목록으로 적음'],
     ['PL', "(_plNowSet !== set ? '(프리셋 '", "(false ? '(프리셋 '", '프리셋이 바뀐 것을 안 적음'],
     ['PL', "()=>_plLogMove('■ 누름', _plStop)", "_plStop", '■ 로 멈춘 것을 안 적음'],
     ['PL', "  if(typeof _plPlaying !== 'undefined' && _plPlaying === false){ _plWatchMoveAt = now; return; }", '', '일시정지 중에도 감시견이 판정'],

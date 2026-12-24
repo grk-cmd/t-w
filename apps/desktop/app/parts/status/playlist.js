@@ -1165,11 +1165,12 @@ function _plDel(){
   if(!_plCanEdit() || _plSel < 0 || _plSel >= mine.length) return;
   // confirm() 은 쓰지 않는다 — Electron에서 포커스가 멈추는 함정이 있고(audit 검사 4)
   //   한 줄 삭제는 되돌리기 비용이 낮다.
-  mine.splice(_plSel, 1);
   /* ⚠️ 재생 중 번호 보정은 **같은 프리셋일 때만** 유효하다. 다른 프리셋을 보며 지우는 중이면
      _plNow 는 이 목록의 번호가 아니다 — 손대면 나오고 있는 곡의 표시가 어긋난다. */
-  if(_plNowHere()){
-    if(_plNow === _plSel) _plNow = -1; else if(_plNow > _plSel) _plNow -= 1;
+  if(_plNowHere() && _plNow === _plSel) _plLogMove('듣던 곡 지움(소리는 곡 끝까지)', ()=>{ mine.splice(_plSel, 1); _plNow = -1; });
+  else {
+    mine.splice(_plSel, 1);
+    if(_plNowHere() && _plNow > _plSel) _plNow -= 1;
   }
   if(_plSel >= mine.length) _plSel = mine.length - 1;
   _plSave(); _plRender();
@@ -1587,7 +1588,7 @@ let _plWatchPos = -1;      // 마지막으로 들은 재생 위치(초)
 let _plWatchDur = -1;      // 마지막으로 들은 곡 길이(초). 라이브·모름은 -1
 let _plWatchMoveAt = 0;    // 재생 위치가 마지막으로 **바뀐** 시각 (앞으로든 뒤로든)
 let _plWatchPlayed = false; // 이번에 연 뒤 위치가 **한 번이라도 바뀌었나** — 첫 하트비트는 안 친다(③)
-let _plWatchAd = false;    // 마지막 하트비트가 광고 중이었나 — 그때 위치 · 길이는 노래가 아니라 광고 것이다(진단 기록에만 쓴다)
+let _plWatchAd = false;    // _plWatchPos 를 들은 것이 광고 중이었나 — 그때 위치 · 길이는 노래가 아니라 광고 것이다(진단 기록에만 쓴다)
 let _plWatchTimer = null;
 
 function _plWatchReset(){
@@ -1606,7 +1607,7 @@ function _plLogMove(why, act){
   const now = Date.now(), items = _plNowItems(), was = _plNow, set = _plNowSet;
   const num = (v)=> v >= 0 ? v : '모름', ago = (t)=> t ? Math.round((now - t) / 1000) + '초' : '모름';
   const line = '[플레이리스트] ' + why + ' · 영상=' + (items[was] ? items[was].id : '모름') + ' · ' + (was + 1) + '/' + items.length + '번' + (_plNowView ? '(남의 목록)' : '')
-    + ' · 위치 ' + num(_plWatchPos) + '/' + num(_plWatchDur) + '초 · 광고=' + (_plWatchHbAt ? (_plWatchAd ? '예' : '아니오') : '모름')
+    + ' · 위치 ' + num(_plWatchPos) + '/' + num(_plWatchDur) + '초 · 광고=' + (_plWatchPos >= 0 ? (_plWatchAd ? '예' : '아니오') : '모름')
     + ' · 연 지 ' + ago(_plWatchAt) + ' · 마지막 신호 ' + ago(_plWatchHbAt) + ' 전 · 반복=' + (_plOn ? PL_KIND_LABEL[_plKind] : '끔') + ' · 연속 실패 ' + _plErrStreak;
   act();
   diagNote(line + ' → ' + (_plNow < 0 ? '멈춤' : (_plNow + 1) + '번') + (_plNowSet !== set ? '(프리셋 ' + (set + 1) + '→' + (_plNowSet + 1) + ')' : ''));
@@ -1618,9 +1619,10 @@ function _plWatchBeat(payload){
   const dur = parseInt(p[1], 10);
   const paused = p[2] === '1';
   const now = Date.now();
-  _plWatchHbAt = now; _plWatchAd = p[3] === '1';
+  _plWatchHbAt = now;
   if(paused){ _plWatchMoveAt = now; return; }   // 사람이 세운 것은 멈춤이 아니다
   if(!isFinite(pos)) return;
+  _plWatchAd = p[3] === '1';
   if(isFinite(dur)) _plWatchDur = dur;
   /* ② «바뀌었다»가 진행이다. ⚠️ `pos > _plWatchPos` 로 되돌리지 말 것 — 옛 페이지 하트비트가 섞이면
        새 곡이 25초에 잘리고, 한 곡 반복은 영원히 못 넘는다(위 [9/11]). */
