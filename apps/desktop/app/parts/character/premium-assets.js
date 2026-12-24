@@ -5,7 +5,7 @@
      DESK_SCALE_DEFAULT · DESK_SCALE_MAX · DESK_SCALE_MIN · Presence · cBase · isAdmin · isPremium · savedDesks · savedItems · slots 를 이름() 으로 읽는다(모듈을 만드는 줄보다 뒤에 선언되거나 app.js 가 다시 대입하는 값이라 읽는 함수로 받는다).
      받을 이름 · 바꿀 자리는 파서(typescript)로 골랐다 — 주석 · 글자 · 속성 이름은 그대로.
    ★ app.js 함수 16개는 화살표로 받는다(나중에 선언된 함수도 부를 때 찾는다).
-   ★ 밖에서 부르는 이름: loadLocal · resetLocal · DESK_LICENSE_HOLD · ITEM_LICENSE_HOLD · MAX_GACHA_PARTS_PER_CAT · MAX_PARTS_PER_CAT · PART_CATS · PART_GROUPS · WD_DESK_TAB · _licenseLockedDeskId · _normPartRec · _wdLicenseDesks · addEntryToCat · addPartEntryInstance · catEquippedIds · customPartCats · defaultPartXf · entriesForCat · findEntryById · firstEntryForCat · getRecHides · groupOfCat · isDeskPartCat · isGachaPart · loadSavedParts · partAttachTarget · partCatInfo · partCatLimit · partCatOverrides · partEntryId · partEntryInstanceCount · partEntryInstances · partEntryXf · partsInCat · partsInCatFor · partsInGroup · persistSavedParts · pruneUnownedLicenseAssets · rebuildPartCats · removeEntryFromCat · removePartEntryInstance · reorderSavedPart · restoreLicenseHeldAssets · savedParts · setPartEntryInstanceXf · toHidesForSave — app.js 는 premiumMod.이름 으로 부른다.
+   ★ 밖에서 부르는 이름: loadLocal · resetLocal · DESK_LICENSE_HOLD · ITEM_LICENSE_HOLD · MAX_GACHA_PARTS_PER_CAT · MAX_PARTS_PER_CAT · PART_CATS · PART_GROUPS · WD_DESK_TAB · _licenseLockedDeskId · _normPartRec · _wdLicenseDesks · addEntryToCat · addPartEntryInstance · catEquippedIds · customPartCats · defaultPartXf · entriesForCat · findEntryById · firstEntryForCat · getRecHides · groupOfCat · isDeskPartCat · isGachaPart · loadSavedParts · partAttachTarget · partCatInfo · partCatLimit · partCatOverrides · partEntryId · partEntryInstanceCount · partEntryInstances · partEntryXf · partRecFor · wornCatOf · partsInCat · partsInCatFor · partsInGroup · persistSavedParts · pruneUnownedLicenseAssets · rebuildPartCats · removeEntryFromCat · removePartEntryInstance · reorderSavedPart · restoreLicenseHeldAssets · savedParts · setPartEntryInstanceXf · toHidesForSave — app.js 는 premiumMod.이름 으로 부른다.
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwPremiumAssets — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-premium-assets.js */
@@ -343,6 +343,12 @@ function entriesForCat(def, cat){
 function firstEntryForCat(def, cat){ return entriesForCat(def, cat)[0] || null; }
 // id로 entry 찾기
 function findEntryById(def, cat, id){ return entriesForCat(def, cat).find(e => partEntryId(e) === id) || null; }
+/* 이 파츠를 입고 있는 카테고리 — 파츠의 카테고리(cat)를 먼저 보고, 없으면 다른 카테고리에서 찾는다. 안 입었으면 null.
+   입은 뒤에 카탈로그에서 카테고리가 바뀐 파츠는 def 에 예전 카테고리로 남아 있다. */
+function wornCatOf(def, id, cat){
+  if(findEntryById(def, cat, id)) return cat;
+  return Object.keys((def && def.equippedParts) || {}).find(c=>findEntryById(def, c, id)) || null;
+}
 // 카테고리에 착용 중인 id 목록
 function catEquippedIds(def, cat){ return entriesForCat(def, cat).map(e => partEntryId(e)).filter(Boolean); }
 
@@ -461,6 +467,9 @@ function persistSavedParts(){
   // 이 계정 몫(fromCatalog 아닌 것 — base64 glb 포함)만 계정 칸에 쓴다. 카탈로그 몫은 서버가 원본이고 catalog-api.js 가 서버 한 벌로 채운다.
   if(!accountStore.setQuiet(SAVED_PARTS_KEY, JSON.stringify(savedParts.filter(p=>!p.fromCatalog)))){ console.warn('[파츠] 계정 칸에 쓰지 못했어요'); notifyError('E-CHAR-24'); }
 }
+/* def 의 착용 항목(id · 카테고리)에 맞는 파츠 정보 — 카테고리까지 같은 것을 먼저, 없으면 id 로 찾는다(위 wornCatOf 와 같은 이유).
+   ⚠️ 붙이기 · 정리 · 카탈로그 도착이 모두 이것을 쓴다 — 따로 찾으면 한쪽은 «있다», 다른 쪽은 «없다» 로 갈려 def 에는 있는데 화면에 안 나온다. */
+function partRecFor(id, cat){ return savedParts.find(p=>p.id===id && p.cat===cat) || savedParts.find(p=>p.id===id) || null; }
 function partsInCat(cat){ return savedParts.filter(p=>p.cat===cat); }
 /* 🎰 카테고리 상한은 "꾸미기 창에 진열되는 파츠"의 상한이다.
    [증상] 가챠 파츠를 등록하려는데 "이 카테고리는 최대 12개까지예요"로 막힌다(제보).
@@ -538,6 +547,7 @@ return {
   partEntryInstanceCount,
   partEntryInstances,
   partEntryXf,
+  partRecFor,
   partsInCat,
   partsInCatFor,
   partsInGroup,
@@ -553,6 +563,7 @@ return {
   setPartEntryInstanceXf,
   withHeldAssets,
   toHidesForSave,
+  wornCatOf,
 };
 }
 

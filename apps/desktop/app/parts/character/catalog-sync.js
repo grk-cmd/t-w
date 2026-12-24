@@ -169,7 +169,7 @@ function mergeCatalogIntoSavedParts(catalogObj){
     for(const cat in s.charDef.equippedParts){
       premiumMod.entriesForCat(s.charDef, cat).forEach(entry=>{
         const id = premiumMod.partEntryId(entry);
-        const rec = premiumMod.savedParts().find(p=>p.id===id && p.cat===cat);
+        const rec = premiumMod.partRecFor(id, cat);
         if(!rec) return;
         const attached = rec.stackable
           ? !!(s.stackedPartObjs && s.stackedPartObjs[cat] && s.stackedPartObjs[cat][id])

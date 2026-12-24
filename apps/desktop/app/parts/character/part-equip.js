@@ -651,7 +651,7 @@ function pruneSeatPartsAgainstDef(seat, def){
         //   rec 조회가 실패할 수 있는데, 예전엔 그걸 "일반 파츠 없음"으로 취급해 wrapper를 지웠다 —
         //   착용 중이던 모자 등이 사라지던 경로. def에 entry가 "있는" 파츠는 정보를 못 찾았다고
         //   지우면 안 됨(prune의 목적은 def에서 "빠진" 파츠 제거) — 조회 실패 시 보수적으로 유지.
-        const rec = premiumMod.savedParts().find(p=>p.id===id && p.cat===cat) || premiumMod.savedParts().find(p=>p.id===id);
+        const rec = premiumMod.partRecFor(id, cat);
         if(!rec) return true;   // 조회 실패 = 장착 유지
         return !rec.stackable;
       });
@@ -699,19 +699,9 @@ async function applyEquippedPartsToSeat(seat, def){
     const entries = premiumMod.entriesForCat(def, cat);
     for(const entry of entries){
       const id = premiumMod.partEntryId(entry);
-      const rec = premiumMod.savedParts().find(p=>p.id===id && p.cat===cat);
+      const rec = premiumMod.partRecFor(id, cat);
       if(rec) await equipPartOnSeat(seat, cat, rec, { stackableXf: rec.stackable ? premiumMod.partEntryXf(entry) : null });
-      /* ⚠️ 조회 실패 = 조용한 누락. def 에는 있는데 화면에는 안 붙고, 흔적도 안 남는다.
-         ★ 여기 조회는 **(id, cat) 둘 다 일치**를 요구하는데, pruneSeatPartsAgainstDef 의 같은
-           조회는 `|| savedParts.find(p=>p.id===id)` 로 id 만으로도 한 번 더 찾는다(그쪽 주석 참고).
-           즉 **두 함수가 같은 파츠를 다르게 판정할 수 있다** — prune 은 "있다"고 보고 유지하는데
-           여기서는 "없다"고 보고 안 붙이면, 그 파츠는 def 에 남은 채 영영 화면에 안 나온다.
-           그게 지금 제보(적용 안 됨)의 모양과 정확히 같다.
-         🔴 폴백을 여기에도 넣는 것이 후보 수정이지만, 실제로 cat 불일치가 나는지 확인되기 전에는
-           넣지 않는다. 아래 경고가 한 번이라도 뜨면 그때 넣는다 — 그 판단 근거가 이 줄이다. */
-      else _equipWarnOnce('rec:'+cat+':'+id,
-        '[파츠] 파츠 정보를 못 찾아 장착을 건너뜁니다 — cat=' + cat + ' id=' + id
-        + ' / id 만으로 찾으면: ' + (premiumMod.savedParts().find(p=>p.id===id) ? ('있음(cat=' + premiumMod.savedParts().find(p=>p.id===id).cat + ')') : '없음'));
+      else _equipWarnOnce('rec:'+cat+':'+id, '[파츠] 파츠 정보를 못 찾아 장착을 건너뜁니다 — cat=' + cat + ' id=' + id);
     }
   }
   applyClothVisibility(seat);   // 모두 반영 후 가시성 최종 갱신

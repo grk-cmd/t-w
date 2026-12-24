@@ -97,7 +97,7 @@ say('── 4. 동작 — 구독 · 합치기 · 좌석 · 생성기 다시 반�
       seats: o.seats || [],
       customItems: o.customItems || {},
       commissionMod: { savedItems: () => st.items, setSavedItems: (v) => { st.items = v; L('setItems'); }, savedDesks: () => st.desks, setSavedDesks: (v) => { st.desks = v; L('setDesks'); }, persistSavedAssets: () => L('persistAssets') },
-      premiumMod: { savedParts: () => st.parts, setSavedParts: (v) => { st.parts = v; L('setParts'); }, persistSavedParts: () => L('persistParts'),
+      premiumMod: { savedParts: () => st.parts, partRecFor: (id, cat) => st.parts.find(p => p.id === id && p.cat === cat) || st.parts.find(p => p.id === id) || null, setSavedParts: (v) => { st.parts = v; L('setParts'); }, persistSavedParts: () => L('persistParts'),
         _normPartRec: (r) => Object.assign({ norm: true }, r), partEntryId: (e) => typeof e === 'string' ? e : (e && e.id),
         entriesForCat: (def, cat) => { const v = def.equippedParts[cat]; return Array.isArray(v) ? v : [v]; }, partEntryXf: (e) => e && e.xf,
         restoreLicenseHeldAssets: () => L('restoreHeld'),
@@ -236,6 +236,9 @@ say('── 4. 동작 — 구독 · 합치기 · 좌석 · 생성기 다시 반�
     chk(has(W.log, 'equipPart:P:hat:p1:-') && has(W.log, 'equipPart:P:deco:s1:XF') && !W.log.some(x => x.startsWith('equipPart:P:deco:s2')), '  안 붙은 파츠만 다시 붙인다(겹쳐 다는 파츠는 자기 xf 로 · 이미 붙은 것은 건너뜀)');
     chk(has(W.log, 'fit:P') && has(W.log, 'layout') && has(W.log, 'remeasure:P') && !has(W.log, 'remeasure:Q') && !has(W.log, 'fit:Q'), '  새로 붙은 좌석만 바닥 다시 맞춤 · 올라타기 머리 높이는 파츠를 단 좌석마다 다시 잰다(파츠 없는 좌석은 건너뜀)');
     chk(has(W.log, 'renderLauncher') && has(W.log, 'refreshWd') && has(W.log, 'renderWd') && has(W.log, 'gachaPrune'), '  런처 · 꾸미기 미리보기가 열려 있으면 다시 그리고 · 꾸미기 창 · 가챠 회수');
+    W = load({ seats: [{ __n: 'M', gltfRoot: {}, charDef: { equippedParts: { hat: 'mv' } }, equippedPartObjs: {} }] });
+    await W.subs.parts({ mv: { cat: 'hair' } }); await flush();
+    chk(has(W.log, 'equipPart:M:hat:mv:-'), '  ★ 입은 뒤 카테고리가 바뀐 파츠(def 모자 · 목록 머리)도 카탈로그가 오면 def 의 카테고리로 붙인다');
     W = load({ seats: [{ __n: 'S', gltfRoot: {}, charDef: { equippedParts: { hat: 'p1' } }, equippedPartObjs: { hat: {} } }] });
     await W.subs.parts({ p1: { cat: 'hat' } }); await flush();
     chk(!W.log.some(x => x.startsWith('equipPart') || x.startsWith('fit')) && !has(W.log, 'renderLauncher') && !has(W.log, 'refreshWd'), '  다 붙어 있으면 다시 붙이지도 바닥을 다시 맞추지도 않는다 · 닫힌 화면은 안 그림');

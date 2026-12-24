@@ -46,6 +46,7 @@ const entriesForCat = deps.entriesForCat;
 const equipPartOnSeat = deps.equipPartOnSeat;
 const escHtml = deps.escHtml;
 const findEntryById = deps.findEntryById;
+const wornCatOf = deps.wornCatOf;
 const findMySeat = deps.findMySeat;
 const firstEntryForCat = deps.firstEntryForCat;
 const floorClampWrapper = deps.floorClampWrapper;
@@ -1039,7 +1040,7 @@ function refreshWdPreviewColorSection(){
   if(gachaMod().isInvOpen()){
     const gRec = gachaMod().selId() ? savedParts().find(p=>p.id===gachaMod().selId()) : null;
     if(!gRec){ container.style.display='none'; _finish(); return; }
-    cat = gRec.cat;
+    cat = wornCatOf(def, gRec.id, gRec.cat) || gRec.cat;
     entry = findEntryById(def, cat, gRec.id);
     if(!entry){
       // 착용 중이 아니면 조정할 대상 자체가 없다 — 숨기지 말고 왜 없는지 적는다.
@@ -1056,7 +1057,7 @@ function refreshWdPreviewColorSection(){
     if(!currentWdTab){ container.style.display='none'; _finish(); return; }
     /* 🔒 라이선스가 없으면 카테고리 탭은 잠금 안내뿐이다 — 착용해 둔 꾸미기 파츠의 색 · 그리기를 여기서 열지 않는다 */
     if(!wdLicensed()){ container.style.display='none'; _finish(); return; }
-    cat = currentWdTab;
+    cat = (activeWdAdj && activeWdAdj.cat) || currentWdTab;   // 조정 중인 파츠는 다른 카테고리에 입혀 있을 수 있다(wornCatOf)
     /* 🎨 **어느 파츠를 만지는가를 id 하나로 먼저 정한다.** 아래에서 entry(저장 대상)와
          wrapper(색칠 대상)를 둘 다 이 id 로 되찾는다.
        [경위] 예전엔 entry 는 `activeWdAdj || firstEntryForCat`, wrapper 는 `activeWdAdj || 메인
@@ -1758,7 +1759,6 @@ function renderWardrobe(){
   // ★ 실제 캐릭터(mySeat.charDef)가 아니라 편집용 임시본(draft) 기준으로 화면을 그림 —
   //   저장 버튼을 누르기 전까지는 진짜 캐릭터에 반영 안 되므로, 카드 선택 표시도 draft를 따라야 함.
   const def=ensureWdDraft();
-  const equipped=(def&&def.equippedParts)||{};
 
   const panel=document.getElementById('wardrobePanel');
   if(panel) panel.classList.toggle('wd-album', currentWdTab === WD_ALBUM_TAB);
@@ -1912,11 +1912,8 @@ function renderWardrobe(){
   const commissionList = list.filter(r=>r.charType==='commission');
 
   const renderPartCard = (rec, grid)=>{
-    // 🔗 stackable: 카테고리가 배열(다중 착용)이면 원소 중 id 매칭, 단일이면 기존 방식
-    const equippedInCat = equipped[info.cat];
-    const isEquipped = Array.isArray(equippedInCat)
-      ? equippedInCat.some(e => partEntryId(e) === rec.id)
-      : partEntryId(equippedInCat) === rec.id;
+    const wornCat = wornCatOf(def, rec.id, info.cat);
+    const isEquipped = !!wornCat;
     const card=document.createElement('div'); card.className='wd-card'+(isEquipped?' on':'');
     // Phase 4: 도트 썸네일이 있으면 img로, 없으면 이모지 아이콘 사용
     const _thumbSrc = rec.thumbUrl || rec.thumbnail;   // Storage URL 우선, 구버전 base64도 지원
@@ -1949,7 +1946,7 @@ function renderWardrobe(){
       e.preventDefault();
       if(!isEquipped) { toast('먼저 파츠를 착용해 주세요'); return; }
       if(activeWdAdj && activeWdAdj.id===rec.id) { activeWdAdj = null; _clearMultiPanelRef(); }
-      else activeWdAdj = {cat: info.cat, id: rec.id};
+      else activeWdAdj = {cat: wornCat, id: rec.id};
       renderWardrobe();
     };
     /* 관리자 삭제 · 수정 · 순서는 꾸미기 파츠만 — 가챠 파츠는 «도감» 탭에서 관리한다. */
@@ -1966,7 +1963,7 @@ function renderWardrobe(){
     }
     grid.appendChild(card);
     if(activeWdAdj && activeWdAdj.id === rec.id) {
-      grid.appendChild(createWardrobeAdjPanel(info.cat, rec.id));
+      grid.appendChild(createWardrobeAdjPanel(wornCat || info.cat, rec.id));
     }
   };
 
@@ -2103,6 +2100,7 @@ async function toggleEquip(cat, id){
   } else {
     const rec=savedParts().find(p=>p.id===id&&p.cat===cat);
     if(!rec)return;
+    cat = wornCatOf(def, id, cat) || cat;   // 다른 카테고리에 입혀 있으면 거기서 벗긴다(두 겹으로 입지 않게)
     const alreadyEquipped = findEntryById(def, cat, id);
     if(alreadyEquipped){
       // 이미 착용 중이면 그 파츠만 해제 (stackable/non-stackable 동일)
