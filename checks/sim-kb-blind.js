@@ -19,10 +19,11 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^
 const grabFn = (name) => { const i = SRC.indexOf('function ' + name + '('); if(i < 0) return ''; let k = SRC.indexOf('{', i), d = 0; for(; k < SRC.length; k++){ if(SRC[k] === '{') d++; else if(SRC[k] === '}' && --d === 0) return SRC.slice(i, k + 1); } return ''; };
 const CODE = strip(SRC);
 const READ = grabFn('_kbReadHooks'), TICK = grabFn('_kbBlindTick');
+const UNEXP = grabFn('_kbUnexplainedNow');
 const CONSTS = ['KB_BLIND_MIN_UPTIME_MS', 'KB_BLIND_TICKS'].map((n) => (CODE.match(new RegExp('^const ' + n + ' = [^;\\n]+;', 'm')) || [''])[0]);
 
 say('── 1. 떼어 오기');
-chk(!!READ && !!TICK && CONSTS.every(Boolean), 'main.js 에서 _kbReadHooks · _kbBlindTick · 판정 기준 상수 둘을 찾았다');
+chk(!!READ && !!TICK && !!UNEXP && CONSTS.every(Boolean), 'main.js 에서 _kbReadHooks · _kbBlindTick · 판정 기준 상수 둘을 찾았다');
 
 say('── 1-2. main.js 배선');
 const wiredOk = (code) => {
@@ -47,7 +48,7 @@ say('── 2. 동작');
     ${CONSTS.join('\n    ')}
     let _kbBootAt = env.boot, _kbKeyTotal = 0, _kbClickTotal = 0, _kbLastHookAt = 0, _kbLastCursorAt = 0;
     let _kbUnexplained = 0, _kbGuideShown = false;
-    let _kbPrev = { click:0, wheel:0, key:0 };
+    let _kbPrev = { click:0, wheel:0, key:0 }, _kbKeyDelta = 0;
     const _inputDiag = env.diag;
     const powerMonitor = { getSystemIdleTime: () => env.idle };
     const process = { platform: 'darwin' };
@@ -58,6 +59,7 @@ say('── 2. 동작');
     let _kbRearm = 0;
     const sysinput = { restartGlobalHooks: () => { env.rearms++; if(env.reviveOnRearm) env.alive = true; return true; } };
     ${read}
+    ${UNEXP}
     ${TICK}
     return { read: _kbReadHooks, tick: _kbBlindTick, cursor: (t) => { _kbLastCursorAt = t; }, n: () => _kbUnexplained };
   `)(env);
