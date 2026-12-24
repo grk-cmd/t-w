@@ -303,6 +303,15 @@ const mkData = () => ({
       return okAll;
     };
     chk(await run(M), '원본은 핵심 동작을 다 지킨다');
+    /* 넘기는 차례 — 켤 때는 구독한 차례가 아니라 CATALOG_KINDS 차례로 온다 */
+    const order = async (Mod) => {
+      const got = [], cat = mkEnv().make(Mod);
+      cat.subscribe('parts', () => got.push('parts')); cat.subscribe('categories', () => got.push('categories')); await flush();
+      return got.join();
+    };
+    const FIRST = "['categories', 'parts', ", lateCats = SRC.replace(FIRST, "['parts', 'categories', ");
+    chk(await order(M) === 'categories,parts', '★ 카테고리를 파츠보다 먼저 넘긴다 — 파츠를 먼저 구독해도(운영이 더한 카테고리를 모르면 그 파츠를 붙이지도 옮기지도 못한다)');
+    chk(lateCats !== SRC && await order(load(lateCats)) === 'parts,categories', '  ↳ mutation test: 차례를 되돌리면 빨강');
     const BREAKS = [
       ["api.get(CATALOG_PATH, { auth: true,", "api.get(CATALOG_PATH + '/parts', { auth: true,", '옛 endpoint /v2/catalog/{종류} 를 부름'],
       ["api.get(CATALOG_PATH, { auth: true,", "api.get(CATALOG_PATH, {", '로그인 없이 받음(locked 가 사람마다 달라지지 않음)'],

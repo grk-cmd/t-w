@@ -15,7 +15,7 @@ if(!PA || !APP || !CODE || !SS || !CL){ say('  ? 원본 못 찾음'); process.ex
 const PARTS = () => [
   { id: 'mv', cat: 'hair' }, { id: 'wig', cat: 'hair' }, { id: 'pin', cat: 'hair', stackable: true }, { id: 'cap', cat: 'hat' },
   { id: 'mvPin', cat: 'hair', stackable: true, gacha: true },
-  { id: 'shirt', cat: 'top' }, { id: 'pants', cat: 'bottom' }, { id: 'dress', cat: 'onepiece' }, { id: 'coat', cat: 'cape', hides: ['__none__'] },
+  { id: 'shirt', cat: 'top' }, { id: 'pants', cat: 'bottom' }, { id: 'dress', cat: 'onepiece' }, { id: 'coat', cat: 'cape', hides: ['__none__'] }, { id: 'cloak', cat: 'cape' },
   { id: 'bag', cat: 'wing', defaultXf: { scale: 2, pos: [1, 1, 1] } }, { id: 'odd', cat: 'unknownCat' },
 ];
 function make(src, o){
@@ -54,6 +54,7 @@ function judge(src){
   t(align(src, { hat: { 0: E('cap'), 1: E('mv') } }).s === 'hair=mv hat=cap', '  숫자 키 맵으로 저장된 목록도');
   t(align(src, { hat: E('dress'), top: E('shirt') }).s === 'top=shirt', '★ 부위가 겹치는 옷이 이미 보이면 옮기지 않고 뺀다(장착이 보이던 옷을 벗기지 않게)');
   t(align(src, { hat: E('dress'), cape: E('coat') }).s === 'cape=coat onepiece=dress', '  안 겹치는 겉옷은 같이');
+  t(align(src, { hat: E('dress'), cape: E('cloak') }).s === 'cape=cloak onepiece=dress', '  차지하는 부위를 안 적은 옛 겉옷도 안 겹친다');
   a = align(src, { hat: E('bag', 7) }); const bx = a.def.equippedParts.wing && a.def.equippedParts.wing.xf;
   t(bx && bx.scale === 2 && bx.pos[0] === 1 && bx.color.a === '#123456' && bx.pic === 'https://x/pic.png', '★ 붙는 본이 다르면 등록된 기본 자리로 두고 색 · 그린 그림은 가져간다');
   a = align(src, { hat: E('mv', 3), hair: E('wig') });
@@ -80,15 +81,19 @@ async function judgeSave(src){
   const lax = (o) => new Proxy(o, { get: (x, k) => k in x ? x[k] : (() => {}) });
   const copy = (o) => JSON.parse(JSON.stringify(o));
   const flush = async () => { for(let i = 0; i < 30; i++) await new Promise(f => setImmediate(f)); };
+  const CASES = [];
   for(const catalogFirst of [true, false]){
-    const name = catalogFirst ? '카탈로그가 먼저' : '옷장이 먼저';
+    CASES.push([catalogFirst, '', { hat: E('mv', 3) }, 'hair=mv'], [catalogFirst, ' · 겹쳐서 뺄 때', { hat: E('mv', 3), hair: E('wig') }, 'hair=wig']);
+  }
+  for(const [catalogFirst, what, worn, want] of CASES){
+    const name = (catalogFirst ? '카탈로그가 먼저' : '옷장이 먼저') + what;
     const slots = [null, null, null, null, null], timers = [], ups = [];
     const pm = loadMod(src, 'TwPremiumAssets').createPremiumAssets(lax({ seats: [], slots: () => slots, cBase: () => null, findMySeat: () => null }));
     const cv = (s) => ({ s, toDataURL: () => 'data:' + s, getContext: () => ({ drawImage(){} }) });
     const ss = loadMod(SS, 'TwSlotSave').createSlotSave(lax({ CHAR_SLOT_MAX: 5, _blankFaceConfirmed: () => false, _blinkEverDrawn: [], _faceEverDrawn: [], _isBlankDraw: () => false, seats: [], slots,
       charDef: (skin, face, blink, top, bot) => ({ skin, face, blink, top, bot }), loadImg: async () => ({}), newCanvas: () => cv('F'), withHeldAssets: (o) => o }));
     ss.onLoaded(() => pm.alignPartCats());
-    const srv = { v: 1, def: { skin: 1, face: 'data:F', blink: 'data:F', equippedParts: { hat: E('mv', 3) } } };
+    const srv = { v: 1, def: { skin: 1, face: 'data:F', blink: 'data:F', equippedParts: worn, partXfMemory: {} } };
     const snap = () => copy({ slots: ['a', null, null, null, null], avatars: [{ avatarId: 'a', place: 'SLOT', slot: 0, version: srv.v, updatedAt: 1 }], defs: { a: srv.def } });
     const cl = loadMod(CL, 'TwCloset').createCloset(lax({ CHAR_SLOT_MAX: 5, health: { onRecover: () => () => {} }, creatorOpen: () => false, curSlot: () => 0,
       closetApi: { load: async () => snap(), failOf: () => ({ items: [] }), reset(){}, update: async (id, base, d) => { ups.push(base); srv.v++; srv.def = copy(d); return snap(); } },
@@ -98,11 +103,11 @@ async function judgeSave(src){
     const catalog = () => { pm.setCustomPartCats([{ cat: 'hair', label: '머리', group: 'head' }]); pm.rebuildPartCats(); pm.setSavedParts(PARTS()); pm.alignPartCats(); };
     if(catalogFirst){ catalog(); await cl.pullCloset(); } else { await cl.pullCloset(); catalog(); }
     await flush();
-    t(show(slots[0]) === 'hair=mv' && timers.length === 0 && cl.unsavedCount() === 0, '★ ' + name + ' — 화면만 맞추고 저장을 예약하지도 «못 올린 고침» 으로 남기지도 않는다');
+    t(show(slots[0]) === want && timers.length === 0 && cl.unsavedCount() === 0, '★ ' + name + ' — 화면만 맞추고 저장을 예약하지도 «못 올린 고침» 으로 남기지도 않는다');
     srv.v = 2; srv.def.skin = 99;
     await cl.pullCloset(); await flush();
     const out = cl.flushUnsaved(); if(out) await out;
-    t(slots[0].skin === 99 && srv.def.skin === 99 && ups.length === 0 && show(slots[0]) === 'hair=mv', '★ ' + name + ' — 다른 PC 에서 고친 캐릭터를 받고, 끌 때 옛 모습으로 덮지 않는다');
+    t(slots[0].skin === 99 && srv.def.skin === 99 && ups.length === 0 && show(slots[0]) === want, '★ ' + name + ' — 다른 PC 에서 고친 캐릭터를 받고, 끌 때 옛 모습으로 덮지 않는다');
     let changed = null; ss.onSaved((o, c) => { changed = c; }); ss.saveSlots();
     t(changed === true && ss.lastOut()[0].equippedParts.hair && !ss.lastOut()[0].equippedParts.hat, '  ' + name + ' — 다음에 저장할 때 새 카테고리로 실린다');
   }
@@ -127,6 +132,7 @@ say('── 4. mutation test');
   ['보이던 머리와 겹침', "|| (!rec.stackable && worn(rec.cat).some(r=>!r.stackable))", ''],
   ['겹쳐 입는 파츠까지 자리를 다툼', "worn(rec.cat).some(r=>!r.stackable)", 'worn(rec.cat).length'],
   ['보이던 옷과 겹침', "(info.group==='cloth' && ", '(false && '],
+  ['옛 겉옷도 자기 부위를 차지한다고 봄', "cat==='cape' ? []", "cat==='cape' ? ['top']"],
   ['본이 달라도 자리를 그대로', "(from && from.bone===info.bone)", 'true'],
   ['새 카테고리를 몰라도 옮김', "return rec && partCatInfo(rec.cat) ? rec : null;", "return rec;"],
   ['남의 좌석까지 고침', "seats.filter(s=>s && !s.remote)", 'seats.filter(s=>s)'],
@@ -141,6 +147,8 @@ say('── 4. mutation test');
 {
   const inPlace = PA.replace('  def.equippedParts = JSON.parse(JSON.stringify(def.equippedParts));\n', '');
   chk(inPlace !== PA && (await judgeSave(inPlace)).some(([ok]) => !ok), '사본을 안 만들어 직전 저장 모양까지 바뀜');
+  const memInPlace = PA.replace('def.partXfMemory = JSON.parse(JSON.stringify(def.partXfMemory || {}));', 'def.partXfMemory = def.partXfMemory || {};');
+  chk(memInPlace !== PA && (await judgeSave(memInPlace)).some(([ok]) => !ok), '자리 기억의 사본을 안 만들어 직전 저장 모양까지 바뀜');
   const noPic = PA.replace("Object.assign({}, partEntryXf(entry), { scale, pos, rot })", '{ scale, pos, rot, color: partEntryXf(entry).color }');
   chk(noPic !== PA && judge(noPic).some(([ok]) => !ok), '그린 그림을 잃음');
 }
