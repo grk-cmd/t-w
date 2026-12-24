@@ -9,8 +9,9 @@
      sentIds(myId) → Promise<받는이id[]>   보낸 요청의 상대 코드만(이름 · 명함을 받지 않는다 — GET 한 번) · 못 받으면 던진다
      accept(myId, fromId) · reject(myId, fromId) → Promise<void>   못 하면 던진다
      cancel(myId, toId) → Promise<{ ok, reason? }>     reason = 서버 코드
-     send(myId, toId, msg?) → Promise<{ ok, reason? }>   msg = 신청 사유(빈 글이면 서버에 싣지 않는다) · reason = 'already' | 'self' | 서버 코드(이름 · 코드는 서버가 채운다)
+     send(myId, toId, msg?) → Promise<{ ok, reason? }>   msg = 신청 사유(빈 글이면 서버에 싣지 않는다) · reason = 'already' | 'self' | 'off'(상대가 친구 요청을 받지 않음) | 서버 코드(이름 · 코드는 서버가 채운다)
      lookupName(uid) → Promise<string | null>
+     acceptsRequests(uid) → Promise<true | false | null>   그 사람이 친구 요청을 받는지(명함) · 못 받았거나 필드가 없으면 null(모름)
      lookupFriendCode(code) → Promise<userCode | null>
    }
    검사: checks/sim-friend-requests.js */
@@ -66,7 +67,7 @@ function createFriendRequestsApi(deps){
     try{ await fn(); return { ok: true }; }
     catch(e){ return { ok: false, reason: (e && e.code) || 'ERROR' }; }
   };
-  const REASON = { SOCIAL_ALREADY_FRIEND: 'already', SOCIAL_SELF: 'self' };
+  const REASON = { SOCIAL_ALREADY_FRIEND: 'already', SOCIAL_SELF: 'self', SOCIAL_REQUEST_OFF: 'off' };
 
   return {
     watchReceived, listSent,
@@ -80,6 +81,13 @@ function createFriendRequestsApi(deps){
       return r;
     },
     lookupName: async (uid) => { try{ return nameIn(await social.fetchCards([uid]), uid) || null; }catch(_){ return null; } },
+    /* 못 받아도 던지지 않는다 — 모름이면 단추를 잠그지 않고, 보낼 때 서버가 가른다(SOCIAL_REQUEST_OFF) */
+    acceptsRequests: async (uid) => {
+      try{
+        const card = (await social.fetchCards([uid]))[uid];
+        return (card && typeof card.acceptsFriendRequests === 'boolean') ? card.acceptsFriendRequests : null;
+      }catch(e){ warn('[친구 요청] 받는지 확인 못 함 — 모름으로 둬요', (e && (e.code || e.message)) || e); return null; }
+    },
     lookupFriendCode: (code) => social.findByFriendCode(code),
   };
 }

@@ -9,6 +9,10 @@
      Presence 는 app.js 에서 이 모듈을 만드는 줄보다 앞에 선언되고 다시 대입되지 않는 const 라 값으로 받는다.
    👥 친구 고르기 창은 지금 온라인인 친구만 보인다. 접속 상태는 창을 연 뒤에 오므로 «확인하는 중 · 못 받음» 을 «온라인 친구 없음» 과 나눈다(onlineView).
    ★ 밖에서 부르는 이름은 없다 — 버튼(#inviteFriendBtn · #fsInviteFriendBtn) 연결과 초대 수신 구독을 전부 만들 때 건다.
+   🙅 이 사람 초대 안 받기(B-1129-7): 서버 기능 표 receivePrefs 가 켜져 있으면 받은 초대 팝업 맨 아래에 작은 글자 — 누르면 서버에 막아 두고
+     팝업은 거절처럼 닫힌다(초대도 지운다). 실패하면 E-ROOM-18(상한에 닿음 RECEIVE_BLOCK_FULL 은 서버 문구만) · 팝업은 그대로. 다시 받기는 ⚙ 설정 › 방 연결(receive-prefs-ui.js).
+   받기를 꺼 둔 친구(명함 acceptsRoomInvites 가 false · 보냈더니 ROOM_INVITE_OFF)는 친구 고르기 창에서 뺀다.
+     모르면(필드 없음) 빼지 않는다. 나만 막은 사람은 서버가 보낸 것처럼 답하므로 화면도 다르게 보이지 않는다.
    🙋 방장만 초대(투게더룸 · 시크릿룸): 초대할 수 없으면(canInvite 'no') 두 버튼을 흐리게 하고 아래 한 줄(#inviteHostOnly · #fsInviteHostOnly)을 보인다.
      들어감 · 나감 · meta 가 바뀔 때(onRoomChanged) 다시 그린다 · 그새 막혔으면 열린 친구 고르기 창을 닫는다. 규칙 · 글은 invite-perm.js, 막는 판정은 서버.
      반환값(showPopup · busy)은 검사용이다.
@@ -42,10 +46,12 @@ const serverFeatures = deps.serverFeatures;    // 서버 기능 표 — 서버�
 const roomInvite = deps.roomInvite;            // () => { channel, meta, isHost } — 지금 방(window._activeChannel · _roomMetaCache · 방장 판정)
 const canInvite = () => invitePerm.canInvite(Object.assign({ features: serverFeatures }, roomInvite()));   // 'yes' | 'no' | 'unknown'
 const onRoomChanged = deps.onRoomChanged;      // 들어감 · 나감 · meta 가 바뀜(room-entry.js)
+const blockInviter = deps.blockInviter;        // 🙅 (보낸 사람 userCode) => Promise — 이 사람 초대 안 받기(receive-prefs.js · 서버 기능 표 receivePrefs 가 켜졌을 때만 팝업에 보인다)
 const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
   empty: '지금 온라인인 친구가 없어요',
   loading: '친구의 접속 상태를 확인하는 중이에요',
   failed: '친구의 접속 상태를 확인하지 못했어요',
+  noneOpen: '지금 초대할 수 있는 친구가 없어요',   // 온라인인 친구가 모두 방 초대를 꺼 둠
 };
 (function bindRoomInvite(){
   const pickOv   = document.getElementById('roomInvitePickOverlay');
@@ -55,11 +61,11 @@ const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
 
   /* 한 번 연 동안의 상태 — 열려 있는 사이 친구 목록이 바뀌면(이름 · 사진 도착) 다시 그리는데, 보낸 · 보내는 중 · 한 번 알린 버튼은 이어지게.
      gen = 그린 횟수 — 보내기가 끝났을 때 그 줄이 이미 다시 그려졌으면 한 번 더 그린다(새 버튼이 «...» 에 머물지 않게). */
-  let _pick = null;   // { code, sent, sending, warned, gen } | null(닫힘)
+  let _pick = null;   // { code, sent, sending, warned, off(보냈더니 안 받는다고 온 친구), gen } | null(닫힘)
   function openPick(){
     const code = (typeof Presence!=='undefined' && Presence.active()) ? Presence.roomCode() : null;
     if(!code){ toast('먼저 방에 연결해 주세요'); return; }
-    _pick = { code, sent: new Set(), sending: new Set(), warned: new Set(), gen: 0 };
+    _pick = { code, sent: new Set(), sending: new Set(), warned: new Set(), off: new Set(), gen: 0 };
     _friendsRetry();   // 못 불러왔으면 지금 다시 건다(다시 시도는 목록을 열 때만)
     _listen();
     pickOv.style.display = 'flex';   // 그리기보다 먼저 — 그린 뒤 화면 안으로 가둘 때 실제 높이를 재야 한다
@@ -90,6 +96,7 @@ const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
     const online = ids.filter(id=>friends[id].online)
             .sort((a,b)=>String(friends[a].name||'').localeCompare(String(friends[b].name||''), 'ko'));
     const view = onlineView({ friendCount: ids.length, rowCount: online.length });
+    const rows = online.filter(id=>friends[id].acceptsRoomInvites !== false && !st.off.has(id));
     const notice = _friendsNotice();
     if(notice){
       _notice(notice);
@@ -98,8 +105,10 @@ const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
       pickList.style.maxHeight = '';
     } else if(view !== 'list'){
       _notice(ONLINE_NOTICE[view], view === 'failed');
+    } else if(!rows.length){
+      _notice(ONLINE_NOTICE.noneOpen);
     } else {
-      online.forEach(fid=>{
+      rows.forEach(fid=>{
         const f = friends[fid] || {};
         const row = document.createElement('div');
         row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--win-lo-2);font-size:12px;';
@@ -156,10 +165,11 @@ const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
             st.sent.add(fid);
           }else{
             if(INVITE_REFUSED[r && r.code]) toast(INVITE_REFUSED[r.code]); else TwErrorCodes.notify('E-ROOM-09', r && r.code);
+            if(r && r.code === INVITE_OFF_CODE) st.off.add(fid);
             btn.disabled=false; btn.textContent='초대';
           }
           st.sending.delete(fid);
-          if(_pick === st && st.gen !== gen && pickOv.style.display !== 'none') _renderPick();
+          if(_pick === st && (st.gen !== gen || st.off.has(fid)) && pickOv.style.display !== 'none') _renderPick();
         };
         btn.onclick = ()=>{
           /* 🏠 다른 방에 있는 친구 — 첫 클릭은 보내지 않고 알려만 준다.
@@ -182,7 +192,7 @@ const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
          경계선(1) = 41px 이라 여기서 계산한다 — 마크업에 41 을 박아두면 아바타 크기를 바꿀 때
          한쪽만 고쳐진다. 얇은 스크롤바(8px)는 HTML 의 #roomInvitePickList 규칙이 그린다. */
       const INVITE_ROW_H = 41, INVITE_MAX_ROWS = 10;
-      pickList.style.maxHeight = (online.length > INVITE_MAX_ROWS)
+      pickList.style.maxHeight = (rows.length > INVITE_MAX_ROWS)
         ? (INVITE_ROW_H * INVITE_MAX_ROWS) + 'px' : '';
     }
     pickList.scrollTop = top;   // 다시 그려도 보던 자리 그대로
@@ -276,10 +286,12 @@ const _inviteSeen = new Set();   // 이번 실행에서 본 초대(보낸 사람
    ★ 오래된 초대는 서버가 걸러 준다 — 초대는 서버가 10분만 보관하고 남은 것만 다시 보낸다(앱이 PC 시계로 «오래됨» 을 가르지 않는다 —
      시계가 어긋나면 방금 온 초대를 버린다). 팝업이 떠 있는 10분은 팝업이 뜬 순간부터 잰다(아래). */
 const ROOM_INVITE_POPUP_MS = 10 * 60 * 1000;
+const INVITE_OFF_CODE = 'ROOM_INVITE_OFF';   // 받는 사람이 방 초대 받기를 꺼 둠
 /* 보내기 거절 까닭(서버 code) → 안내 문구. 그 밖의 실패는 E-ROOM-09 */
 const INVITE_REFUSED = Object.freeze({
   ROOM_INVITE_NOT_FRIEND: '친구에게만 초대를 보낼 수 있어요',
   ROOM_INVITE_HOST_ONLY: invitePerm.TEXT.blocked,   // 방장만 초대인 방에서 방장이 아니다(화면이 meta 를 받기 전에 눌렀을 때)
+  [INVITE_OFF_CODE]: '상대가 지금 방 초대를 받지 않아요',
   notReady: '서버에 연결된 뒤 보낼 수 있어요',
 });
 let _popupKill = null;      // 떠 있는 초대 팝업을 콜백 없이 치우는 함수
@@ -302,7 +314,7 @@ function _bindRoomInviteReceiver(session){
     ids.sort((a,b)=> (got[b].ts||0) - (got[a].ts||0));
     const fromId = ids[0];
     const inv = got[fromId];
-    showRoomInvitePopup(TwPersonName.shown(inv.fromName), inv.roomCode, async (accepted)=>{
+    showRoomInvitePopup(TwPersonName.shown(inv.fromName), inv.roomCode, fromId, async (accepted)=>{
       if(accepted === true && inv.roomCode){
         // 이미 다른 방이면 나간 뒤 이동
         /* 못 나가면 들어가지 않는다 — 나간 것이 확실하지 않은 채 들어가면 이전 방에 내 자리가 남을 수 있다.
@@ -331,7 +343,12 @@ function _bindRoomInviteReceiver(session){
 function _flashTaskbar(on){
   try{ if(window.companion && typeof companion.flashFrame==='function') companion.flashFrame(!!on); }catch(_){}
 }
-function showRoomInvitePopup(fromName, roomCode, cb){
+/* 🙅 «이 사람 초대 안 받기» 를 누른 뒤 안내 */
+const BLOCK_TEXT = Object.freeze({
+  link: '이 사람 초대 안 받기',
+  done: (name) => '앞으로 ' + name + ' 님의 초대는 받지 않아요. ⚙ 설정 › 방 연결에서 다시 받을 수 있어요',
+});
+function showRoomInvitePopup(fromName, roomCode, fromId, cb){
   const ov = document.createElement('div');
   ov.className = 'app-popup-ov';   // 마우스 통과 화이트리스트 매칭용
   /* ⏳ [2026-10-02] 배경 판을 뺐다 — 껍데기(ov)는 **pointer-events:none** 이고 상자만 클릭을 받는다.
@@ -347,7 +364,8 @@ function showRoomInvitePopup(fromName, roomCode, cb){
     '<div style="display:flex;gap:6px;padding:0 14px 14px;justify-content:flex-end;">' +
       '<button class="lc-btn" data-a="ok" style="min-width:70px;">수락</button>' +
       '<button class="lc-btn ghost" data-a="no" style="min-width:70px;">거절</button>' +
-    '</div>';
+    '</div>' +
+    (serverFeatures.on('receivePrefs') ? '<div style="padding:0 14px 10px;text-align:right;"><button type="button" class="invite-block-link" data-a="block">' + escHtml(BLOCK_TEXT.link) + '</button></div>' : '');
   ov.appendChild(box); document.body.appendChild(ov);
   _flashTaskbar(true);
   /* ⏳ 10분 — 팝업이 뜬 순간부터 잰다. 지나면 거절하지 않고 창만 닫는다(done('later')) — 🔔 일정 알림 줄에서 다시 연다.
@@ -360,8 +378,25 @@ function showRoomInvitePopup(fromName, roomCode, cb){
     _flashTaskbar(false); try{ ov.remove(); }catch(_){} cb(val);
   };
   timer = setTimeout(()=>{ done('later'); toast('🙋 초대 창을 닫았어요. 🔔 일정 알림에서 다시 볼 수 있어요'); }, ROOM_INVITE_POPUP_MS);
-  box.querySelector('[data-a="ok"]').onclick = ()=>done(true);
-  box.querySelector('[data-a="no"]').onclick = ()=>done(false);
+  const okBtn = box.querySelector('[data-a="ok"]'), noBtn = box.querySelector('[data-a="no"]');
+  const blockBtn = box.querySelector('[data-a="block"]');
+  const lock = (on)=>{ okBtn.disabled = noBtn.disabled = on; if(blockBtn) blockBtn.disabled = on; };
+  okBtn.onclick = ()=>{ if(!okBtn.disabled) done(true); };   // 막는 동안 잠김 — 수락해 방에 든 뒤 «안 받아요» 안내가 늦게 뜨지 않게
+  noBtn.onclick = ()=>{ if(!noBtn.disabled) done(false); };
+  if(blockBtn) blockBtn.onclick = async ()=>{
+    if(blockBtn.disabled) return;
+    lock(true);
+    try{ await blockInviter(fromId); }
+    catch(e){
+      /* 안 받는 사람이 상한에 닿음 — 고장이 아니라 서버 규칙이라 오류 번호 없이 서버 문구만(상한은 서버가 정한다) */
+      if(e && e.code === 'RECEIVE_BLOCK_FULL' && e.message) toast(e.message);
+      else TwErrorCodes.notify('E-ROOM-18', e);
+      lock(false); return;
+    }
+    if(finished) return;   // 그새 창이 닫힘(10분 · 로그아웃) — 닫힌 창의 안내는 띄우지 않는다
+    done(false);   // 거절과 같은 길 — 초대를 지운다(roomInviteClear). 서버는 막기만 하고 받아 둔 초대는 지우지 않는다
+    toast(BLOCK_TEXT.done(fromName));
+  };
 }
 /* 🚀 계정 확인 뒤 한 번(launcher/app-boot.js STEPS.roomInvite) — 받은 초대는 realtime 연결 하나로 온다(로그인 뒤 붙으면 남은 초대를 서버가 다시 보낸다) */
 function startReceive(session){
@@ -379,7 +414,7 @@ function stopReceive(){
 
 return {
   startReceive, stopReceive,
-  showPopup: showRoomInvitePopup,     // 받은 초대 팝업(검사용)
+  showPopup: showRoomInvitePopup,     // 받은 초대 팝업(검사용) — (보낸 이름, 방 코드, 보낸 사람 userCode, cb)
   busy: ()=>_roomInviteBusy,          // 팝업이 떠 있는 동안 true(검사용)
 };
 }

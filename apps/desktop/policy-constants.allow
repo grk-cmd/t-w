@@ -358,3 +358,4 @@ app/parts/xmas/xmas-tree.js:SHRINK_MIN | c | 앱 안 화면 · 메모리 상한 
 app/parts/xmas/xmas-window.js:IMG_DATA_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/xmas/xmas-window.js:FETCH_POOL | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/xmas/xmas-window.js:TIMER_MAX_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/room/receive-prefs.js:TIMEOUT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님

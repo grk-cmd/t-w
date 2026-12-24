@@ -1259,7 +1259,7 @@ function findMySeat(){ return seats.find(s=>s.isMe) || seats.find(s=>!s.remote) 
    ⚠️ 이 상한은 **클라이언트 판정**이다. 서버 규칙에는 상한이 없다. */
 const FRIEND_MAX = 100;
 let _myHomeFriends = {};   // 최근 구독 결과 캐시(렌더용)
-let _myFriendRequests = {};   // 👋 나에게 온 친구 요청 { [fromId]: {name, ts} }
+let _myFriendRequests = null;   // 👋 나에게 온 친구 요청 { [fromId]: {name, ts} } · null = 아직 못 받음(모름)
 
 /* 👑 디자인 스튜디오 이미지 업로드 — 실제 표시 영역에 맞춘 리사이즈 상한.
    큰 원본을 그대로 올리면 Storage/전송 용량이 폭증하므로 업로드 전에 캔버스로 축소한다.
@@ -1651,13 +1651,15 @@ const mhStateMod = TwMyHomeState.createMyHomeState({
 });
 /* 🙋 남의 마이홈 [친구 신청] · 사유 창 — 보내기는 좌석 친구 신청과 같은 한 벌(seat-friend-req.js · 뒤에서 만든다 — 누를 때 찾는다) */
 const isFriendRequestAlive = async (toId, me)=>(await friendRequestsPortMod.sentIds(me)).includes(toId);   // 내가 보낸 요청이 살아 있나 — 마이홈 단추 · 좌석 신청이 같이 쓴다(GET 한 번 · 이름 안 받음)
+const requestedMe = (uid)=>!!(_myFriendRequests && _myFriendRequests[uid]);   // 나에게 먼저 친구 요청을 보냈나
+const acceptsRequests = (uid)=>(TwServerFeatures.on('receivePrefs') && _myFriendRequests && !requestedMe(uid) ? friendRequestsPortMod.acceptsRequests(uid) : Promise.resolve(null));   // 상대가 친구 요청을 받나 — 서버가 명함에 싣기 전 · 나에게 먼저 요청한 사람(받기를 꺼도 서버가 받아 준다) · 받은 요청을 아직 모르면 묻지 않는다
 const friendReqBtnMod = TwFriendReqBtn.createFriendReqBtn({
   sendFriendReq: (...a)=>seatFriendReqMod.sendFriendReq(...a),
   resultView: (...a)=>seatFriendReqMod.resultView(...a),
   friendNet: ()=>({ isFriendRequestAlive }),
   friends: ()=>(friendsSubMod.status() === 'ready' ? _myHomeFriends : null),   // 못 받았으면 null(모름) — 빈 {} 로 치지 않는다
   friendsForCheck: (...a)=>friendsSubMod.friendsForCheck(...a),
-  getMyUserId: (...a)=>getMyUserId(...a),
+  getMyUserId: (...a)=>getMyUserId(...a), acceptsRequests, requestedMe,
   toast: (...a)=>toast(...a),
   reasonOn: ()=>TwServerFeatures.on('friendReqMsg'),   // 사유 칸 — 서버 POST /v2/me/friend-requests 의 message(UTF-16 100자)
 });
@@ -2317,10 +2319,9 @@ const seatFriendReqMod = TwSeatFriendReq.createSeatFriendReq({
   getMyUserId: (...a)=>getMyUserId(...a),
   toast: (...a)=>toast(...a),
 });
-/* 본문은 room/seat-menu.js 로 옮겼다(C 구역 떼기 w4). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
+/* 본문은 room/seat-menu.js 로 옮겼다(C 구역 떼기 w4). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다. */
 const seatMenuMod = TwSeatMenu.createSeatMenu({
-  _myHomeFriends: ()=>_myHomeFriends,
+  _myHomeFriends: ()=>_myHomeFriends, acceptsRequests, requestedMe,
   _premiumOn: (...a)=>_premiumOn(...a),
   hiddenSeatsMod: hiddenSeatsMod,
   mhVisitMod: mhVisitMod,
@@ -5023,15 +5024,14 @@ const runBoot = TwRunBoot.createRunBoot({
 });
 runBoot.begin();
 /* ═══════════════ 🙋 투게더룸 친구 초대 ═══════════════ */
-/* 🙋 친구 고르기 창 · 초대 보내기 · 🚪 방 초대 받기(수락 / 거절 팝업 · 3분 자동 거절 · 작업표시줄 깜빡임)는
-   parts/room-invite-ui.js 로 옮겼다(앱 FSD 10번 · docs/APP_FSD_MAP.md).
-   ★ 원래 자리인 여기서 만든다 — 모듈이 만들 때 바로 하는 일(창 버튼 · 끌기 · resize 연결, 초대 수신 구독 또는 firebase-ready 기다림)이
-     예전과 같은 때 돈다. 밖에서 부르는 이름은 없다.
-   함수 deps 는 화살표로 감싼다(부를 때 찾게). _myHomeFriends 는 다시 대입되는 let 이라 읽는 함수로,
-   Presence 는 이 줄보다 앞에 선언되고 다시 대입되지 않는 const 라 값으로 넘긴다.
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
-const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({
-  toast: (...a)=>toast(...a),
+/* 원래 자리에서 만든다 — 만들 때 하는 일(창 버튼 · 초대 수신 구독)이 예전과 같은 때 돈다(parts/room/room-invite-ui.js) */
+const receivePrefs = TwReceivePrefs.createReceivePrefs({ api: TwApi.authed, isUserCode: TwAccountStore.validCode });   // 🙅 방 초대 · 친구 요청 안 받기
+TwReceivePrefsUi.createReceivePrefsUi({
+  document, prefs: receivePrefs, enabled: ()=>TwServerFeatures.on('receivePrefs'), onTabShown: (...a)=>settingsMod.onTabShown(...a),
+  safeHtml: TwSafeHtml, personName: TwPersonName, toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a),
+});
+const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({   // 🙋 친구 초대 · 받은 초대
+  toast: (...a)=>toast(...a), blockInviter: (code)=>receivePrefs.block(code),
   escHtml: (...a)=>escHtml(...a),
   invites: TwRoomInviteRt.store,
   startRoom: (...a)=>roomEntryMod.startRoom(...a),
@@ -5103,6 +5103,7 @@ const appBoot = TwAppBoot.createAppBoot({
     gift: (code, me, session)=>{ session.on(giftBoxMod.listen()); session.onReset(()=>{ giftBoxMod.reset(); mallangStoreMod.reset(); mallangMod.reset(); }); },   // 🎁 서버 신호 `gifts` 만 건다(요청 0 — 받기는 마이홈을 열 때)
     roomInvite: (code, me, session)=>{
       roomInviteUi.startReceive(session); firebaseAPI.chatHistory.setAccount(code);   // 💬 이 PC 대화 저장 칸 = 확인된 계정(chat-history.js)
+      session.onReset(()=>receivePrefs.reset());   // 🙅 받기 설정은 계정 것 — 앞 계정 값을 버린다
       session.on(TwRtHub.store.on('license', ()=>roomLobbyProvider.reset()));
       session.onReset(()=>{ TwChatRt.store.reset(); firebaseAPI.chatHistory.dropMemory(); firebaseAPI.chatHistory.setAccount(null); roomLobbyProvider.reset(); if(_pkSession) _pkSession.reset(); });
     },

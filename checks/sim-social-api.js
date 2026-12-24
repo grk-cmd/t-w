@@ -106,6 +106,16 @@ async function judge(S){
     chk(d && d.path === '/v2/me/friends/F%2F1' && d.opts && 'expectOwner' in d.opts, '끊기 — DELETE /v2/me/friends/{code} · 읽은 주인과 묶음');
   }
 
+  say('── 2-0. 명함 — 받기 여부');
+  {
+    const a = G.cardOf(card('A', { acceptsFriendRequests: false, acceptsRoomInvites: true }));
+    chk(a.acceptsFriendRequests === false && a.acceptsRoomInvites === true, '참/거짓은 그대로');
+    const b = G.cardOf(card('B')), c = G.cardOf(card('C', { acceptsFriendRequests: null, acceptsRoomInvites: 'false' }));
+    chk(!('acceptsFriendRequests' in b) && !('acceptsRoomInvites' in b) && !('acceptsFriendRequests' in c) && !('acceptsRoomInvites' in c), '★ 없거나 다른 모양이면 싣지 않는다(모름)');
+    const M2 = load(LIB.replace("if(typeof c[k] === 'boolean') card[k] = c[k];", 'card[k] = !!c[k];'));
+    chk('acceptsRoomInvites' in M2.cardOf(card('B')) || !LIB.includes("if(typeof c[k] === 'boolean') card[k] = c[k];"), '  mutation test: 모름을 거짓으로 꾸미면 드러난다');
+  }
+
   say('── 2-1. ⭐ 즐겨찾기');
   {
     const fv = await mk(LIB, { 'GET /v2/me/friends': [fr('A', { favorite: true }), fr('B', { favorite: false }), fr('C'), fr('D', { favorite: 'yes' })] }).m.fetchFriends();
@@ -244,7 +254,7 @@ async function judge(S){
   {
     const AE = loadMod(S.AE);
     const k = (e) => G.failOf(e, AE).kind;
-    for(const [c, st] of [['SOCIAL_SELF', 400], ['SOCIAL_ALREADY_FRIEND', 409], ['SOCIAL_FRIEND_FULL', 409]]) chk(k(apiErr(st, c)) === 'guide', c + '(' + st + ') → guide(서버 문구 안내 · 번호 없음)');
+    for(const [c, st] of [['SOCIAL_SELF', 400], ['SOCIAL_ALREADY_FRIEND', 409], ['SOCIAL_FRIEND_FULL', 409], ['SOCIAL_REQUEST_OFF', 409]]) chk(k(apiErr(st, c)) === 'guide', c + '(' + st + ') → guide(서버 문구 안내 · 번호 없음)');
     chk(G.failOf(apiErr(409, 'SOCIAL_FRIEND_FULL', '친구가 100명이에요'), AE).message === '친구가 100명이에요', '  안내는 서버 문구를 그대로 돌려준다');
     for(const c of ['SOCIAL_REQUEST_NOT_FOUND', 'SOCIAL_NOT_FRIEND']) chk(k(apiErr(404, c)) === 'gone', c + ' → gone(이미 없음 — 안내 + 목록 다시 받기)');
     chk(k(apiErr(404, 'USER_NOT_FOUND')) === 'missing', 'USER_NOT_FOUND → missing(그 사람이 없음)');

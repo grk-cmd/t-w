@@ -40,13 +40,15 @@ async function behave(src) {
   const t = (ok, msg) => r.push([!!ok, msg]);
   let w = null, err = null;
   try { w = world(src); } catch (e) { err = e; }
-  t(!err && w && Object.keys(w.out).join() === '_friendReqAsk,resultView,sendFriendReq', '만들 때 던지지 않고 _friendReqAsk · resultView · sendFriendReq 를 내놓는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
+  t(!err && w && Object.keys(w.out).join() === '_friendReqAsk,refuseNotice,resultView,sendFriendReq', '만들 때 던지지 않고 _friendReqAsk · refuseNotice · resultView · sendFriendReq 를 내놓는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   if (!w) return r;
   { const V = w.out.resultView;
     t(V({ ok: true }, '민지').kind === 'ok' && V({ ok: false, reason: 'already' }, 'a').kind === 'info' && V({ ok: false, reason: 'self' }, 'a').kind === 'info'
       && V({ ok: false, reason: 'full' }, 'a').kind === 'info' && V({ ok: false, reason: 'full' }, 'a').text === '친구는 최대 ' + MAX + '명까지만 추가할 수 있어요' && V({ ok: false, reason: 'not_ready' }, 'a').kind === 'info'
       && V({ ok: false, reason: 'error' }, 'a').kind === 'fail' && V({ ok: false, reason: 'save_failed' }, 'a').kind === 'fail' && V(null, 'a').kind === 'fail',
       'resultView — 성공 · 안내(나 · 이미 친구 · 정원 · 준비 안 됨) · 실패(던짐 · 저장 실패 · 빈 답) 한 벌'); }
+  { const v = w.out.resultView({ ok: false, reason: 'off' }, '민지'); t(v.kind === 'info' && v.text === '민지 님은 친구 요청을 받지 않아요', '  상대가 받지 않음(off) — 실패가 아니라 안내');
+    w.out.refuseNotice({ friendName: '민지' }); t(lastT(w) === v.text && w.log.sends.length === 0, '  받지 않는 것을 이미 알 때 — 보내지 않고 같은 안내만'); w.log.toasts.length = 0; }
   const seat = { friendName: '민지' };
   w.out._friendReqAsk('u2', seat); await flush();
   t(w.log.sends.length === 0 && /^민지님은 아직 친구가 아니에요. 5초 안에 우클릭 › «👤 친구 신청»을 한 번 더 누르면 보내요$/.test(lastT(w)) && w.timers[0] && w.timers[0].ms === 5000, '첫 번째 — 안내만 · 5초 시계');
@@ -168,6 +170,7 @@ async function wire(app) {
     ['이미 친구 검사 없앰', (m) => m.replace("  if(fr[uid]) return { ok:false, reason:'already' };\n", ''), null, null],
     ['친구 목록 모름을 빈 {} 로(옛 `|| {}`)', (m) => m.replace("  const fr = await friendsForCheck();\n  if(!fr) return { ok:false, reason:'friends_unknown' };", "  const fr = (await friendsForCheck()) || {};"), null, null],
     ['정원 문구를 안내 아닌 실패로', (m) => m.replace("if(r === 'full') return { kind:'info',", "if(r === 'full') return { kind:'fail',"), null, null],
+    ['안 받음을 실패로', (m) => m.replace("  if(r === 'off') return", "  if(r === 'no') return"), null, null],
     ['열린 요청에도 보냄', (m) => m.replace("  if(pending === true){ toast(resultView({ ok:false, reason:'pending' }, name).text); return; }\n", ''), null, null],
     ['앞단 검사보다 먼저 열려 있나를 물음', (m) => m.replace("  const blocked = await _blocked(uid);\n  if(blocked){ const v = resultView(blocked, name); if(v.kind !== 'quiet') toast(v.text); return; }\n  const pending = await _sentPending(uid);", "  const pending = await _sentPending(uid);\n  const blocked = await _blocked(uid);\n  if(blocked){ const v = resultView(blocked, name); if(v.kind !== 'quiet') toast(v.text); return; }"), null, null],
     ['열려 있나를 못 읽으면 «없음» 으로 치고 보냄(옛 catch → false)', (m) => m.replace("}catch(e){ return { err: e }; }", "}catch(_){ return false; }"), null, null],

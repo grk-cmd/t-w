@@ -1,7 +1,7 @@
 /* ═══ 👋 sim-friend-requests.js — 친구 요청 포트 · 서버 provider (0.13 앱 묶음 D3 친구 요청) ═══
    [왜] 받은 요청 · 보낸 요청 · 수락 · 거절 · 취소 · 보내기 · 친구코드 찾기를 서버 경로(social-api.js)로 부른다. 서버 한 길이고(옛 Firebase 경로 provider · 받는 곳 고르기는 걷었다 — D13 E-2),
      못 하면 던진다. 알림(friendRequests)을 받으면 다시 받는다.
-   ・1절: 포트 — 아홉 가지 모두 서버 provider · 못 하면 던진다
+   ・1절: 포트 — 열 가지 모두 서버 provider · 못 하면 던진다
    ・2절: 서버 provider — 받은 요청 { 보낸이: { name, ts, msg? } }(신청 사유) · 이름 못 받아도 요청은 그림 · 알림 · 한 번에 하나 · 해제 · 보낸 요청 · 수락 · 거절 · 취소/보내기 결과(already · self) · 보내기에 사유
    ・4절: 친구코드 찾기(social-api) — 0/1명 · 모양 틀림 던짐
    ・5절: mutation test
@@ -31,7 +31,7 @@ async function judge(S){
 
   say('── 1. 포트 — 서버 provider 한 길');
   {
-    const names = ['watchReceived', 'listSent', 'sentIds', 'accept', 'reject', 'cancel', 'send', 'lookupName', 'lookupFriendCode'];
+    const names = ['watchReceived', 'listSent', 'sentIds', 'accept', 'reject', 'cancel', 'send', 'lookupName', 'acceptsRequests', 'lookupFriendCode'];
     const mk = (tag, log, fail) => Object.fromEntries(names.map((n) => [n, async (...a) => { log.push(tag + ':' + n); if(fail) throw new Error('x'); return tag; }]));
     const run = async (o) => {
       const log = [];
@@ -41,7 +41,7 @@ async function judge(S){
       return { log, res };
     };
     let r = await run({});
-    chk(r.log.every((x) => x.startsWith('api:')) && r.log.length === 9, '★ 서버면 아홉 가지 모두 서버 provider');
+    chk(r.log.every((x) => x.startsWith('api:')) && r.log.length === names.length, '★ 서버면 열 가지 모두 서버 provider');
     r = await run({ apiFail: true });
     chk(r.log.every((x) => x.startsWith('api:')) && r.res.every((x) => x === 'throw'), '★ 서버가 못 하면 던진다 — 옛 경로(Firebase)로 물러나지 않는다');
   }
@@ -53,7 +53,7 @@ async function judge(S){
     const social = {
       fetchRequests: async () => { L.reqs++; if(o.reqFail) throw new Error('못 받음'); await (o.gate || Promise.resolve());
         return { received: [{ userCode: 'a', requestedAt: 100, message: '같이 해요' }, { userCode: 'b', requestedAt: 200 }], sent: [{ userCode: 'c', requestedAt: 300 }] }; },
-      fetchCards: async (codes) => { L.cards.push(codes.join()); if(o.cardsFail) throw new Error('x'); const out = {}; for(const c of codes) if(c !== 'b') out[c] = { name: 'N-' + c }; return out; },
+      fetchCards: async (codes) => { L.cards.push(codes.join()); if(o.cardsFail) throw new Error('x'); const out = {}; for(const c of codes) if(c !== 'b') out[c] = Object.assign({ name: 'N-' + c }, o.card); return out; },
       acceptRequest: async (c) => { L.sent.push('accept ' + c); if(o.writeErr) throw o.writeErr; },
       rejectRequest: async (c) => { L.sent.push('reject ' + c); },
       cancelRequest: async (c) => { L.sent.push('cancel ' + c); if(o.writeErr) throw o.writeErr; },
@@ -120,6 +120,13 @@ async function judge(S){
     chk(ee && ee.code === 'SOCIAL_FRIEND_FULL', '  ↳ 수락 실패는 던진다(화면이 오류 번호)');
     k = mkSocial();
     chk((await k.api.lookupName('a')) === 'N-a' && (await k.api.lookupName('b')) === null, '이름 조회 — 명함 이름 · 없으면 null');
+    k = mkSocial({ writeErr: Object.assign(new Error('e'), { code: 'SOCIAL_REQUEST_OFF' }) });
+    r = await k.api.send('ME', 'z');
+    chk(!r.ok && r.reason === 'off', '★ 보내기 — 상대가 받기를 꺼 둠 → reason off');
+    const acc = async (o, c) => mkSocial(o).api.acceptsRequests(c || 'a');
+    chk((await acc({ card: { acceptsFriendRequests: false } })) === false && (await acc({ card: { acceptsFriendRequests: true } })) === true, '받는지 — 명함 값 그대로');
+    chk((await acc({})) === null && (await acc({}, 'b')) === null && (await acc({ cardsFail: true })) === null, '★ 필드 없음 · 명함 없음 · 못 받음 → null(모름) — 안 받는다로 치지 않는다');
+    k = mkSocial();
     chk((await k.api.lookupFriendCode('MATE-AAAA')) === 'uAAA' && (await k.api.lookupFriendCode('MATE-ZZZZ')) === null, '친구코드 찾기 — 서버 경로로');
   }
 
@@ -143,12 +150,14 @@ say('── 6. mutation test — 하나라도 못 잡으면 빨강');
 const BREAKS = [
   ['API', "    sentIds: async () => (await social.fetchRequests()).sent.map((x) => x.userCode),", "    sentIds: async (myId) => Object.keys(await listSent(myId)),", 'sentIds 가 이름까지 받음'],
   ['PORT', "    sentIds: (...a) => pick().sentIds(...a),\n", "", '포트에 sentIds 없음'],
-  ['PORT', "const pick = () => deps.api;", "const pick = () => ({ watchReceived(){}, listSent(){}, sentIds(){}, accept(){}, reject(){}, cancel(){}, send(){}, lookupName(){}, lookupFriendCode(){} });", '서버 provider 를 안 씀'],
+  ['PORT', "const pick = () => deps.api;", "const pick = () => ({ watchReceived(){}, listSent(){}, sentIds(){}, accept(){}, reject(){}, cancel(){}, send(){}, lookupName(){}, acceptsRequests(){}, lookupFriendCode(){} });", '서버 provider 를 안 씀'],
   ['API', "    const off = rt.on('friendRequests', () => { run(); });", "    const off = () => {};", '알림을 안 건다'],
   ['API', "      if(flying){ again = true; return; }", "      if(flying){ return; }", '받는 중 알림을 버림'],
   ['API', "    return () => { dead = true; off(); };", "    return () => { };", '풀어도 알림이 남음'],
   ['API', "catch(e){ warn('[친구 요청] 이름을 못 받음", "catch(e){ throw e; warn('[친구 요청] 이름을 못 받음", '이름 실패로 요청까지 못 그림'],
-  ['API', "const REASON = { SOCIAL_ALREADY_FRIEND: 'already', SOCIAL_SELF: 'self' };", "const REASON = {};", '이미 친구 · 나 구분 없음'],
+  ['API', "const REASON = { SOCIAL_ALREADY_FRIEND: 'already', SOCIAL_SELF: 'self', SOCIAL_REQUEST_OFF: 'off' };", "const REASON = {};", '이미 친구 · 나 구분 없음'],
+  ['API', ", SOCIAL_REQUEST_OFF: 'off' };", " };", '안 받음을 그냥 실패로'],
+  ['API', "? card.acceptsFriendRequests : null;", "? card.acceptsFriendRequests : false;", '모름을 안 받음으로'],
   ['API', "const v = { name: nameIn(cards, x.userCode), ts: x.requestedAt };", "const v = { name: nameIn(cards, x.userCode), ts: 0 };", '받은 시각을 버림'],
   ['API', "          if(x.message) v.msg = x.message;\n", "", '받은 사유를 버림'],
   ['API', "          if(x.message) v.msg = x.message;\n", "          v.msg = x.message;\n", '사유가 없어도 msg 필드'],

@@ -236,7 +236,7 @@ if(Presence.active()) Presence.setNoise('pencil');   // 방에 있을 때만 보
 const seatMenuMod = TwSeatMenu.createSeatMenu({
   hiddenSeatsMod: hiddenSeatsMod, mhVisitMod: mhVisitMod, seatFriendReqMod: seatFriendReqMod, tricksMod: tricksMod,   // 값
   reportMod: ()=>reportMod, _myHomeFriends: ()=>_myHomeFriends, userStatus: ()=>userStatus,                      // 읽는 함수
-  // … 함수 4(_premiumOn · openCreator · setUserStatus · toast)
+  // … 함수 6(_premiumOn · acceptsRequests · requestedMe · openCreator · setUserStatus · toast)
 });
 overheadMod.setSeatMenu((...a)=>seatMenuMod._seatCtxMenu(...a));   // 이름표 우클릭
 ```
@@ -587,3 +587,14 @@ roomEntryMod.onRoomChanged(()=>listenUi.sync());
 - **내놓는 것**: `get()` · `note(fromId, invite)`(같은 초대면 그대로) · `clear()` · `subscribe(fn)`(줄이 바뀌면 — 🔔 일정 알림이 만들 때 건다) · `isNew(seenTs)`(일정 알림 창을 마지막으로 연 뒤 받았나). 순수 규칙 `read` · `write` · `same` · `isNew`. «새로 온 초대» 를 고르는 일(이미 본 초대 거르기)은 받는 쪽 `room-invite-ui.js` 가 한다 — 보낸 쪽 시계끼리 견주지 않는다.
 - **함정**: «받은 시각» 은 이 PC 시계다(보낸 쪽 ts 와 섞지 않는다) — 같은 초대를 다시 받아도 그 시각을 안 바꿔야 알림콩이 되살아나지 않는다. 줄을 누르면 초대의 옛 방 코드가 아니라 친구가 **지금** 있는 방으로 묻는다(scheduler.js 가 창 열기 통로 `twNav.go(NAV.FRIEND_VISIT, fid, { code, name })` → friend-visit.js 가 만들 때 건 `askFresh` — 접속 상태를 한 번 읽고 `ask`) — 시크릿룸은 코드가 접속 상태에 안 올라와서, 친구가 방에 있으면 초대에 실린 SCRT- 코드로 묻는다. 친구가 아니면 «친구 목록에 없어요».
 - **부르는 곳**: 받기 `room-invite-ui.js`(초대가 올 때마다 `note` · 팝업은 10분 뒤 창만 닫힘) · 보이기 `myhome/scheduler.js`(`renderBellList` · `refreshBellBadge`). 검사 `sim-invite-notice.js` · `sim-scheduler.js` 3-2절 · `sim-room-invite-ui.js` 5절.
+
+## receive-prefs.js · receive-prefs-ui.js — 🙅 방 초대 · 친구 요청 안 받기(B-1129-7)
+
+- **책임**: `receive-prefs.js` — 받기 설정(방 초대 받기 · 친구 요청 받기) · 안 받는 사람 목록을 API 에서 읽고 쓰는 endpoint 호출 · 답 모양 · 지금 값 한 벌(`load`: idle · loading · ready · failed). `receive-prefs-ui.js` — ⚙ 설정 › 방 연결 탭 맨 아래 «받기» 묶음(켬 / 끔 · 안 받는 사람 n명 · 다시 받기). 받은 초대 팝업의 «이 사람 초대 안 받기» 는 `room-invite-ui.js` 가 deps `blockInviter` 로 부른다.
+- **주인**: API+DB(계정) — 이 PC 에 저장하지 않는다. 막는 일도 서버가 한다(앱은 받은 초대를 따로 거르지 않는다). 서버 작업 요청 #1385.
+- **보낸 사람에게 보이는 것**: 받기를 통째로 끈 사람은 서버가 거절한다(방 초대 `ROOM_INVITE_OFF` · 친구 요청 `SOCIAL_REQUEST_OFF`) · 명함의 `acceptsRoomInvites` · `acceptsFriendRequests` 가 `false` 면 친구 고르기 창에서 그 친구를 빼고, [친구 신청](남의 마이홈 · 좌석 우클릭)은 흐리게 하고 누르면 «○○ 님은 친구 요청을 받지 않아요» 로 안내만 한다(나에게 먼저 친구 요청을 보낸 사람은 서버가 받아 주므로 그대로 신청된다). 필드가 없으면 «모름» 이라 빼지도 흐리게 하지도 않는다. 한 사람만 막은 것은 보낸 사람에게 드러나지 않는다(서버가 `roomInviteSent` 로 답하고 전하지 않음 · 명함에도 없음).
+- **endpoint**: `GET /v2/me/receive-prefs` · `PATCH /v2/me/receive-prefs { roomInvites?, friendRequests? }` · `POST /v2/me/receive-prefs/blocked-inviters { userCode }`(막기) · `POST /v2/me/receive-prefs/blocked-inviters/remove { userCode }`(다시 받기) — 넷 다 `{ roomInvites, friendRequests, blockedInviters:[{ userCode, name, at }] }`.
+- **deps**: `receive-prefs.js` — `api`(TwApi.authed) · `isUserCode`(TwAccountStore.validCode — 친구 코드 모양 한 곳). `receive-prefs-ui.js` — `document` · `prefs` · `enabled`(서버 기능 표 `receivePrefs`) · `onTabShown`(settings-panel.js) · `safeHtml` · `personName`(TwPersonName — 빈 이름은 «이름 없음» 한 곳) · `toast` · `notifyError`. `room-invite-ui.js` 는 `blockInviter`(receivePrefs.block) 를 받는다.
+- **내놓는 것**: `TwReceivePrefs` — `PATH` · `BLOCK_PATH` · `UNBLOCK_PATH` · `prefsOf` · `createReceivePrefs(deps)` → `{ load, setPrefs, block, unblock, reset, onChange, state }`. `TwReceivePrefsUi` — `TEXT` · `createReceivePrefsUi(deps)` → `{ render, isBusy }`.
+- **함정**: 받기 전 · 못 받음은 «모름» — 켬 · 끔 · 빈 목록을 그리지 않고 «불러오는 중» · «불러오지 못했어요 [다시 시도]». 쓰기 실패는 E-ROOM-17(칸은 서버 값으로 되돌림) · 팝업 막기 실패는 E-ROOM-18(팝업 그대로) — 단 안 받는 사람이 상한에 닿은 `RECEIVE_BLOCK_FULL` 은 고장이 아니라 서버 규칙이라 오류 번호 없이 서버 문구만(상한은 앱에 박지 않는다). 서버 답에 틀린 줄이 하나라도 있으면 고쳐 읽지 않고 통째로 «불러오지 못했어요». 불러오는 사이 쓰기가 먼저 끝나면 늦게 온 불러오기 답은 버린다(`wseq`). 막은 뒤 받아 둔 초대는 서버가 지우지 않는다 — 팝업이 거절과 같은 경로로 `roomInviteClear` 를 보낸다. 팝업은 막는 동안 [수락] · [거절] 을 잠그고, 그새 창이 닫혔으면 안내를 띄우지 않는다. 계정이 바뀌면 `reset`(app-boot `roomInvite` 칸의 `session.onReset`) — 늦게 온 앞 계정 답은 gen 으로 버린다. 서버 기능 표 `receivePrefs` 가 꺼져 있으면 묶음 · 팝업 글자 모두 안 보이고 요청도 0.
+- 검사: `checks/sim-receive-prefs.js` · 팝업 몫은 `checks/sim-room-invite-ui.js` 8절.

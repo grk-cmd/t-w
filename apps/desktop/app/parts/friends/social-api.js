@@ -19,7 +19,7 @@
      sendRequest(to, message?) — 본문 { to, message } · message 는 앞뒤 공백을 떼고, 비면 필드째 뺀다(0.13 서버 모양 { to } 그대로)
      acceptRequest(from) · rejectRequest(from) · cancelRequest(to) → Promise<void>
      findByFriendCode(friendCode) → Promise<userCode | null>   친구코드로 찾기(GET /v2/users?friendCode=) · 없으면 null
-     fetchCards(codes) → Promise<{ userCode: 명함 }>   명함 = { name, avatar, bio, level, cyc, clv, starC } · 없는 코드는 빠진다 · 100개씩 나눠 묻는다 · 한 조각이라도 못 받으면 던진다
+     fetchCards(codes) → Promise<{ userCode: 명함 }>   명함 = { name, avatar, bio, level, cyc, clv, starC, acceptsFriendRequests?, acceptsRoomInvites? } · 없는 코드는 빠진다 · 100개씩 나눠 묻는다 · 한 조각이라도 못 받으면 던진다
      reset() — 읽은 토큰 주인 기억을 비운다(계정을 놓을 때)
    }
      순수: friendOf · friendsOf · requestsOf · cardOf · cardsOf · chunk · failOf · ERRORS · KIND · PATHS · LIMITS (TwSocialApi 위)
@@ -52,7 +52,7 @@ const NOT_FRIEND_CODE = 'SOCIAL_NOT_FRIEND';
 const KIND = Object.freeze({ GUIDE: 'guide', GONE: 'gone', MISSING: 'missing', SITE: 'site', STALE: 'stale', COMMON: 'common' });
 const row = (kind) => Object.freeze({ action: kind, notice: null });
 const ERRORS = Object.freeze({
-  SOCIAL_SELF: row(KIND.GUIDE), SOCIAL_ALREADY_FRIEND: row(KIND.GUIDE), SOCIAL_FRIEND_FULL: row(KIND.GUIDE),
+  SOCIAL_SELF: row(KIND.GUIDE), SOCIAL_ALREADY_FRIEND: row(KIND.GUIDE), SOCIAL_FRIEND_FULL: row(KIND.GUIDE), SOCIAL_REQUEST_OFF: row(KIND.GUIDE),
   SOCIAL_REQUEST_NOT_FOUND: row(KIND.GONE), [NOT_FRIEND_CODE]: row(KIND.GONE),
   USER_NOT_FOUND: row(KIND.MISSING),
   SHAPE: row(KIND.SITE), NO_USER: row(KIND.SITE),
@@ -132,16 +132,19 @@ function requestsOf(d){
   return { received: requestListOf(d.received), sent: requestListOf(d.sent) };
 }
 /* 명함 한 장 → 친구 칸 이름(name · level · cyc · clv · starC · bio · avatar). 레벨은 1 이상 숫자만(아니면 null = 배지 숨김).
-   회차 · 별 색은 날것 그대로 넘긴다(거르기는 app.js starFromRemote 한 곳). 코드가 없으면 undefined */
+   회차 · 별 색은 날것 그대로 넘긴다(거르기는 app.js starFromRemote 한 곳). 코드가 없으면 undefined.
+   받기 여부(acceptsFriendRequests · acceptsRoomInvites)는 참/거짓일 때만 싣는다 — 없으면 «모름»(받는다 · 안 받는다로 꾸미지 않는다) */
 function cardOf(c){
   if(!isObj(c) || !nonEmpty(c.userCode)) return undefined;
-  return {
+  const card = {
     name: str(c.displayName),
     avatar: str(c.avatarUrl) || null,
     bio: str(c.bio),
     level: (typeof c.level === 'number' && c.level >= 1) ? c.level : null,
     cyc: c.cycle, clv: c.cycleLevel, starC: c.starColor,
   };
+  for(const k of ['acceptsFriendRequests', 'acceptsRoomInvites']) if(typeof c[k] === 'boolean') card[k] = c[k];
+  return card;
 }
 /* { cards:[…] } → { userCode: 명함 }. 깨진 장은 뺀다 · cards 가 배열이 아니면 undefined */
 function cardsOf(d){

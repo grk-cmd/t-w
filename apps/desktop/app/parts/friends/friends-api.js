@@ -9,21 +9,21 @@
      readFriend(fid) → Promise<친구 | null>               친구가 아니거나 명함이 없으면 null
      watchList(myId, onChange, onError) → 해제 함수        처음 한 번 + friends 알림마다 다시 받아 onChange({ 친구id: { addedAt, favorite? } }) · 못 받으면 onError(e)
                                                           (⭐ favorite 은 목록 칸에만 싣는다 — 이름 받기(listFriends)에는 안 실어 값의 주인이 하나다)
-     watchProfile(myId, ids, onChange) → 해제 함수         처음 한 번 + card 알림(그 친구가 ids 안일 때)마다 onChange({ 친구id: { name, level, cyc, clv, starC } })
+     watchProfile(myId, ids, onChange) → 해제 함수         처음 한 번 + card 알림(그 친구가 ids 안일 때)마다 onChange({ 친구id: { name, level, cyc, clv, starC, acceptsRoomInvites? } })
      readProfile(fid) → Promise<프로필>                    한 번 새로 읽기 — 명함이 없으면 던진다
      removeFriend(fid) → Promise<void>                    끊기 — 이미 친구가 아니면 끝난 것으로 본다
      setFavorite(fid, favorite) → Promise<boolean>        ⭐ 켜고 끄기 — 서버가 저장한 값
    }
      순수: friendOf(card) · profileOf(card) (TwFriendsApi 위)
-   친구 하나: { addedAt, name, level, cyc, clv, starC, bio, avatar } — 접속 상태는 realtime(friends-presence-rt.js). «마지막 접속» 은 화면에 안 쓴다(설계 D3-Q1 안 넣음).
+   친구 하나: { addedAt, name, level, cyc, clv, starC, acceptsRoomInvites?, bio, avatar } — 접속 상태는 realtime(friends-presence-rt.js). «마지막 접속» 은 화면에 안 쓴다(설계 D3-Q1 안 넣음).
    이름: 명함의 이름 그대로(이름 없는 사람은 '') — «이름 없음» 은 그리는 곳이 정한다(shared/person-name.js). 명함 자체가 없는 친구는 name 필드를 덮지 않는다(friends-sub 의 '...' placeholder).
    검사: checks/sim-friends-port.js */
 (function(){
 'use strict';
 
-/* 명함 → 프로필(이름 · 레벨 · 회차) */
+/* 명함 → 프로필(이름 · 레벨 · 회차 · 방 초대를 받는지 — 모르면 undefined) */
 function profileOf(card){
-  return { name: card.name, level: card.level, cyc: card.cyc, clv: card.clv, starC: card.starC };
+  return { name: card.name, level: card.level, cyc: card.cyc, clv: card.clv, starC: card.starC, acceptsRoomInvites: card.acceptsRoomInvites };
 }
 /* 명함 → 친구 칸(프로필 + 소개 · 사진) */
 function friendOf(card){

@@ -21,7 +21,7 @@
   - `removeFriend(myId, fid)` → Promise — 친구 끊기(`DELETE /v2/me/friends/{code}`). 못 하면 던진다.
   - `watchPresence(myId, ids, onChange, onStatus)` → 해제 함수 — onChange({ 친구id: { online, lastSeen, room, inRoom, locked } }) · onStatus(`'waiting'` | `'live'` | `'failed'`) · `retryPresence()` → 듣기가 못 받음이면 한 번 다시. 목록이 열려 있는 동안만 건다(friends-sub.js).
   - `readPresence(ids)` → Promise<{ 친구id: 접속 상태 }> — 목록이 닫혀 있을 때 그 친구들만 요청 하나로(놀러 가기 · 파도타기 친구 고르기). 못 받으면 던진다.
-  - `watchProfile(myId, ids, onChange)` → 해제 함수 — onChange({ 친구id: { name, level, cyc, clv, starC } }). 접속 상태와 같은 조건 · 같은 수명(목록이 열려 있는 동안 · friends-sub.js).
+  - `watchProfile(myId, ids, onChange)` → 해제 함수 — onChange({ 친구id: { name, level, cyc, clv, starC, acceptsRoomInvites? } }). 접속 상태와 같은 조건 · 같은 수명(목록이 열려 있는 동안 · friends-sub.js).
   - `readProfile(fid)` → Promise<프로필> — 한 번 새로 읽기. 목록이 닫혀 있을 때 그 친구 마이홈 구경(friends-sub `refreshProfile`).
   - 친구 하나의 모양: `{ addedAt, name, level, cyc, clv, starC, bio, avatar, online, lastSeen, room, inRoom, locked }` — 없는 칸은 그 provider 가 모르는 값. `locked` 는 그 방에 🔒 비밀번호(방 코드를 보일 때만 · 친구 목록 방 코드 앞 🔒).
 - 쓰는 예: friends-sub.js deps — `subscribe: (...a)=>friendsPortMod.watchList(...a)` · `fetchOnce: (id)=>friendsPortMod.listFriends(id, { idsOnly:true })` · `readFriend: (...a)=>friendsPortMod.readFriend(...a)`.
@@ -39,7 +39,7 @@
   const socialApiMod = TwSocialApi.createSocialApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) });
   const friendsApiMod = TwFriendsApi.createFriendsApi({ social: socialApiMod, rt: TwRtHub.store, warn: (...a)=>console.warn(...a) });
   ```
-- 친구 하나: `{ addedAt, name, level, cyc, clv, starC, bio, avatar }`. 명함의 이름 그대로(이름 없는 사람은 `''` — 그릴 때 «이름 없음», `shared/person-name.js`) · 명함이 아예 없는 친구는 name 필드를 덮지 않는다(friends-sub 의 `'...'`). 접속 상태는 realtime(`friends-presence-rt.js`).
+- 친구 하나: `{ addedAt, name, level, cyc, clv, starC, acceptsRoomInvites?, bio, avatar }`(`acceptsRoomInvites` 가 없으면 모름). 명함의 이름 그대로(이름 없는 사람은 `''` — 그릴 때 «이름 없음», `shared/person-name.js`) · 명함이 아예 없는 친구는 name 필드를 덮지 않는다(friends-sub 의 `'...'`). 접속 상태는 realtime(`friends-presence-rt.js`).
   «마지막 접속»(`lastSeenAt`)은 화면에 안 쓴다(설계 D3-Q1 «안 넣음»).
 - 옛 provider(5초 제한 · 1초 · 3초 뒤 다시 묻기 · `X-User-Code` 머리 · 옛 응답 모양 `{ friends:[{ id }] }` · 공개 명함 `fetchUserCardApi`)는 걷었다.
 - 검사: `checks/sim-friends-port.js` 2-2절.
@@ -49,9 +49,9 @@
 - 만드는 법(app.js — `socialApiMod`): `TwSocialApi.createSocialApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) })`. 만들 때 요청 없음.
 - 내보내는 것: `fetchFriends()` → `[{ userCode, addedAt, lastSeenAt }]`(오래 사귄 순 · ms · 마지막 접속 기록 없음 `null`) · `fetchFriend(code)` → 한 줄 | `null`(친구가 아님) · `removeFriend(code)` ·
   `fetchRequests()` → `{ received, sent }`(`[{ userCode, requestedAt(ms), message? }]` — `message` 는 받은 요청의 신청 사유 · 서버가 `received` 에만 싣는다) · `sendRequest(to, message?)`(본문 `{ to, message }` — 앞뒤 공백을 떼고 비면 필드째 뺀다) · `acceptRequest(from)` · `rejectRequest(from)` · `cancelRequest(to)` ·
-  `fetchCards(codes)` → `{ userCode: 명함 }`(없는 코드는 빠짐 · 100개씩 나눠 묻고 합침 · 빈 목록이면 요청 0) · `reset()`.
+  `fetchCards(codes)` → `{ userCode: 명함 }`(명함의 `acceptsFriendRequests` · `acceptsRoomInvites` 는 참/거짓일 때만 — 없으면 모름 · 없는 코드는 빠짐 · 100개씩 나눠 묻고 합침 · 빈 목록이면 요청 0) · `reset()`.
 - 실패: 한 번에 던진다(다시 묻지 않는다 — 다시 받기는 목록을 다시 열거나 realtime 알림 `friends` · `friendRequests` · `card` 가 올 때). «없음»(빈 목록 · 친구 아님 `null`)과 «못 받음»(던짐)을 가른다.
-  `failOf(err, TwApiErrors)` → `{ kind, code, message }` — `guide`(나 · 이미 친구 · 친구 100명 — 서버 문구) · `gone`(요청 · 친구가 이미 없음) · `missing`(없는 사람) · `site`(그 자리 E-FR 번호 · 닿지 못함 · 모양 틀림) · `stale`(계정 바뀜 · 받기 전 — 조용히) · `common`(공통 code — `apiErrors.notify`).
+  `failOf(err, TwApiErrors)` → `{ kind, code, message }` — `guide`(나 · 이미 친구 · 친구 100명 · 상대가 요청을 받지 않음 `SOCIAL_REQUEST_OFF` — 서버 문구) · `gone`(요청 · 친구가 이미 없음) · `missing`(없는 사람) · `site`(그 자리 E-FR 번호 · 닿지 못함 · 모양 틀림) · `stale`(계정 바뀜 · 받기 전 — 조용히) · `common`(공통 code — `apiErrors.notify`).
 - 함정:
   - 쓰기는 **읽은 토큰의 주인**과 묶는다(`expectOwner`) — 내 친구 · 요청을 받기 전엔 `NOT_RECEIVED` 로 요청 0. 명함 · 친구 한 명 읽기는 주인을 남기지 않는다. 계정을 놓을 때 `reset()`.
   - 나는 토큰으로만 — 경로 · 본문에 내 코드 · 이름을 싣지 않는다(보내기 본문은 `{ to }` 만).
@@ -62,7 +62,7 @@
 ## friend-requests-port.js · friend-requests-api.js — 👋 친구 요청(0.13)
 - 층: 화면(friend-manage · myhome-ui · seat-friend-req · myhome-init) → **포트**(`friend-requests-port.js`) → 서버 provider(`friend-requests-api.js`). 화면은 API 를 모른다.
 - 서버 한 길 — 쓰기(수락 · 거절 · 취소 · 보내기)도 읽기도 못 하면 던진다(옛 Firebase 경로로 물러나지 않는다).
-- 포트가 내보내는 것: `watchReceived(myId, onChange, onError)`(→ 해제 함수 · `{ 보낸이id: { name, ts, msg? } }` — `msg` 는 신청 사유가 있을 때만) · `sentIds(myId)`(보낸 요청의 상대 코드만 · 이름 없이 GET 한 번 — «보낸 요청이 살아 있나» 용) · `listSent(myId)`(`{ 받는이id: { ts, toName? } }`) · `accept` · `reject`(못 하면 던짐) · `cancel` · `send(myId, toId, msg?)`(→ `{ ok, reason? }` · reason `already` · `self` · 서버 코드) · `lookupName(uid)` · `lookupFriendCode(code)`.
+- 포트가 내보내는 것: `watchReceived(myId, onChange, onError)`(→ 해제 함수 · `{ 보낸이id: { name, ts, msg? } }` — `msg` 는 신청 사유가 있을 때만) · `sentIds(myId)`(보낸 요청의 상대 코드만 · 이름 없이 GET 한 번 — «보낸 요청이 살아 있나» 용) · `listSent(myId)`(`{ 받는이id: { ts, toName? } }`) · `accept` · `reject`(못 하면 던짐) · `cancel` · `send(myId, toId, msg?)`(→ `{ ok, reason? }` · reason `already` · `self` · `off`(상대가 받지 않음) · 서버 코드) · `lookupName(uid)` · `acceptsRequests(uid)`(→ `true` · `false` · `null` 모름 — 던지지 않는다) · `lookupFriendCode(code)`.
 - 서버 provider: 받은 요청은 처음 한 번 + `friendRequests` 알림(· resync)마다 다시 받고 상대 이름은 명함(`fetchCards`)으로 얹는다. 받는 중 알림이 여럿 와도 요청은 하나. 이름을 못 받아도 요청은 그린다. 보낼 때 이름 · 코드는 안 싣는다(서버가 안다).
 - 만드는 법: app.js `friendRequestsApiMod`(`social: socialApiMod`, `rt: TwRtHub.store`) · `friendRequestsPortMod`. 화면 deps 는 `()=>friendRequestsPortMod`(읽는 함수) — 만드는 줄이 화면 모듈보다 뒤다.
 - 친구코드(MATE-XXXX)로 찾기: `GET /v2/users?friendCode=`(`social-api.js findByFriendCode`) — 없으면 `null`.

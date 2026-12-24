@@ -1886,6 +1886,15 @@
   .ri-box[hidden],.ri-box .ri-edit[hidden],.ri-box .ri-panel[hidden],.ri-box [hidden]{display:none;}
   /* 🙋 방장 아닌 사람의 [친구 초대하기] 아래 한 줄(room-invite-ui.js) */
   .invite-host-only{font-size:11px;color:var(--ink-soft);margin:-2px 0 6px;}
+  /* 🙅 받은 초대 팝업 «이 사람 초대 안 받기» · ⚙ 설정 › 방 연결 «받기» 묶음(room-invite-ui.js · receive-prefs-ui.js) */
+  .invite-block-link{background:none;border:0;padding:0;font-size:11px;color:var(--ink-soft);text-decoration:underline;cursor:pointer;}
+  .invite-block-link:disabled{opacity:.5;cursor:default;}
+  .recv-box{margin-top:14px;padding-top:10px;border-top:1px solid var(--win-lo);}
+  .recv-box .rc-pub{display:flex;margin:4px 0;}
+  .recv-box .ri-pw-btn{flex:none;width:auto;padding:3px 10px;margin:4px 0 0;font-size:11px;}
+  .recv-list{margin-top:6px;max-height:160px;overflow-y:auto;}
+  .recv-row{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:12px;}
+  .recv-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .ri-box .ri-head{display:flex;align-items:center;gap:8px;min-width:0;}
   .ri-box .ri-title{flex:1;min-width:0;font-size:13px;color:var(--tw-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .ri-box .ri-title.dim{color:var(--tw-ink-soft);font-weight:normal;}
@@ -3983,7 +3992,8 @@
   .mh-friend-req-btn{margin-left:6px;font-family:var(--tw-font-legacy);font-size:10px;padding:2px 7px;cursor:pointer;vertical-align:middle;
     background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);
     box-shadow:inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2);color:var(--ink);border-radius:var(--win-radius-el) !important;}
-  .mh-friend-req-btn:active{border-color:var(--win-lo-2) var(--win-hi) var(--win-hi) var(--win-lo-2);}
+  .mh-friend-req-btn[aria-disabled="true"]{opacity:.5;cursor:default;}
+  .mh-friend-req-btn:active:not([aria-disabled="true"]){border-color:var(--win-lo-2) var(--win-hi) var(--win-hi) var(--win-lo-2);}
   .friend-req-ask-ov{position:absolute;inset:0;z-index:60;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;pointer-events:auto;}
   .friend-req-ask{width:300px;background:var(--win-face);border-radius:var(--win-radius);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);
     box-shadow:inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2), 4px 4px 0 rgba(0,0,0,.35);font-family:var(--tw-font-legacy);}
@@ -6194,6 +6204,17 @@
       <button class="lc-btn ghost" id="fsInviteLeave" style="margin-bottom:6px;">연결 끊기</button>
       <!-- 🎲 방 갈아타기 (모달 inviteOverlay와 동일 동작) -->
       <button class="lc-btn ghost" id="fsInviteHopRandom" style="margin-bottom:6px;display:none;">🎲 다른 랜덤룸 참여하기</button>
+    </div>
+    <!-- 🙅 받기 — 방 초대 · 친구 요청 안 받기(receive-prefs-ui.js · 서버 기능 표 receivePrefs 가 켜졌을 때만) -->
+    <div id="fsRecvBox" class="recv-box" hidden>
+      <div class="fs-label" style="margin-top:0;">받기</div>
+      <div id="fsRecvState" class="rc-hint" aria-live="polite"></div>
+      <div id="fsRecvBody" hidden>
+        <label class="rc-pub"><input type="checkbox" id="fsRecvInvite"><span id="fsRecvInviteLbl"></span></label>
+        <label class="rc-pub"><input type="checkbox" id="fsRecvFriend"><span id="fsRecvFriendLbl"></span></label>
+        <button type="button" class="ri-pw-btn" id="fsRecvListBtn" aria-controls="fsRecvList"></button>
+        <div id="fsRecvList" class="recv-list" hidden></div>
+      </div>
     </div>
   </div>
 
@@ -9363,6 +9384,8 @@
 <script src="parts/myhome/myhome-preset.js"></script>   <!-- 👑 디자인 프리셋 규칙(지금 디자인 ↔ 칸 · 저장본 씻기 · 그림 키 — 순수 함수) — myhome-edit.js · app.js 보다 먼저 -->
 <script src="parts/myhome/myhome-edit.js"></script>   <!-- 🏠 마이홈 페이지 편집 묶음(자동저장 · 글 서식 · 닉네임 · BGM · 배경 · 테마) · 👑 디자인 스튜디오 · 프리셋 — myhome-sticker.js 뒤 · app.js 보다 먼저(app.js 가 원래 자리에서 TwMyHomeEdit.createMyHomeEdit 로 만든다) -->
 <script src="parts/room/invite-perm.js"></script>   <!-- 🙋 방장만 초대 규칙 · 글(window.TwInvitePerm) — room-invite-ui.js · room-info-ui.js · app.js 보다 먼저 -->
+<script src="parts/room/receive-prefs.js"></script>   <!-- 🙅 받기 설정 · 안 받는 사람 — API endpoint(window.TwReceivePrefs) · app.js 보다 먼저 -->
+<script src="parts/room/receive-prefs-ui.js"></script>   <!-- 🙅 ⚙ 설정 › 방 연결 «받기» 묶음(window.TwReceivePrefsUi) · app.js 보다 먼저 -->
 <script src="parts/room/room-invite-ui.js"></script>   <!-- 🙋 투게더룸 친구 초대(친구 고르기 창 · 초대 보내기) · 🚪 방 초대 받기 팝업 — app.js 보다 먼저(app.js 가 원래 자리에서 TwRoomInviteUi.createRoomInviteUi 로 만든다) -->
 <script src="parts/focus/focus-log.js"></script>   <!-- 🕒 포커스 기록 팝업(현재 / 누적 · 오늘 기록 · 미니미 · 끌기) — app.js 보다 먼저(app.js 가 원래 자리에서 TwFocusLog.createFocusLog 로 만든다) -->
 <script src="parts/chat/chat-window.js"></script>   <!-- 💬 대화창 배선(닫기 · 최소화 · 끌기 · 크기 · 메뉴 · 버튼 · 입력 · 이모티콘) — app.js 보다 먼저(app.js 가 원래 자리에서 TwChatWindow.createChatWindow 로 만든다) -->

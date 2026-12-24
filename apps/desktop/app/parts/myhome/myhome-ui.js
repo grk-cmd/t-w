@@ -315,6 +315,7 @@ function syncFriendsOpen(){
       if(res && res.ok){ toast('친구 요청을 보냈어요. 상대가 수락하면 친구가 돼요'); ai.value=''; }
       else if(res && res.reason==='already'){ toast('이미 친구예요'); }
       else if(res && res.reason==='self'){ toast('내 코드는 추가할 수 없어요'); }
+      else if(res && res.reason==='off'){ toast('상대가 친구 요청을 받지 않아요'); }
       else toast('요청에 실패했어요');
     }catch(e){ toast('요청 중 오류가 발생했어요'); }
   };
