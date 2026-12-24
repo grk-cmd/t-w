@@ -2,7 +2,7 @@
    방 통신은 room-rt.js 방 포트 하나(realtime 연결 위 · 서버 통신 규약 pv 4). 정원 · 채널 · 방 상한 · 시크릿룸 입장 · 승계 · 해산 · 버전은 서버가 판정한다 —
    여기서는 입장 결과({ ok, code })를 문구로 바꾸고, 빈 방 접두어 맞추기 · 시크릿룸 «내 방을 비어 있을 때 열기»(같이 듣기)만 가른다.
    ★ 밖에서 부르는 이름: CHANNEL_NAMES · ROOM_PREFIX · _mockRoomAllowed · _srFmtDate · doLeaveRoom · makeMockProvider · refreshInviteUI · startRoom · syncFriendSeats ·
-     doCreateRoomInChannel · _myRoomLicensed · onRoomChanged — app.js 는 roomEntryMod.이름 으로 부른다.
+     doCreateRoomInChannel · _myRoomLicensed · onRoomChanged · onRoomReconnecting — app.js 는 roomEntryMod.이름 으로 부른다.
    ⚠️ document · window · localStorage 등 브라우저 전역은 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwRoomEntry — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-room-entry.js */
@@ -62,6 +62,10 @@ function _roomChanged(){ paintRoomInfo(); _roomChangedFns.forEach(f => f()); }
 const _roomJoinedFns = [];
 function onRoomJoined(fn){ _roomJoinedFns.push(fn); }
 function _roomJoined(code){ const meta = window._roomMetaCache || null; _roomJoinedFns.forEach(f => f(code, meta)); }
+/* 🛰 방 안 «다시 연결 중» 켜고 끄기 — 위층(app.js)이 onRoomReconnecting 으로 rt-status-ui 띠(#rtBand)를 건다. 이 모듈은 띠를 모른다(순환 막기). */
+const _roomReconnectingFns = [];
+function onRoomReconnecting(fn){ _roomReconnectingFns.push(fn); }
+function roomReconnecting(on){ _roomReconnectingFns.forEach(f => f(on)); }
 const mySecretRoom = deps.mySecretRoom;   // 내 시크릿룸 판정(room-lobby-provider.js — 로비와 같은 한 곳)
 const roomSettings = deps.roomSettings;   // 방 설정 규칙(room-settings.js — 최대 인원 · 방장 닉네임)
 const listen = deps.listen;   // 🎧 같이 듣기 스위치 한 벌(listen-model.js — ENABLED · isBlockedRoom · BLOCKED_TEXT). 여기서 다시 판단하지 않는다
@@ -112,8 +116,11 @@ function makeRoomProvider(create, pw){
     },
     /* 🔒 시크릿룸은 오래 끊겨도(절전 · 인터넷 끊김) 방을 놓지 않는다 — 다시 붙으면 같은 방으로 들어간다. 지인끼리 쓰는 방이라 자리 선점 문제가 없다(자리비움 자동 퇴장 예외와 같은 까닭) */
     keepOnUnreachable: (room)=>roomState.isSecretCode(room),
-    // 끊긴 지 rt-hub RECONNECT_NOTICE_MS 가 넘었다(true) · 다시 붙었다(false)
-    onReconnecting: (on)=>{ toast(on ? '📡 서버 연결이 끊겨 다시 연결하는 중이에요…' : '서버에 다시 연결됐어요'); },
+    /* 끊긴 지 rt-hub RECONNECT_NOTICE_MS 가 넘었다 · 다시 입장을 기다린다(true) · 다시 붙었다(false).
+       켜진 동안 띠 «서버에 다시 연결하는 중…» 를 계속 둔다(토스트는 몇 초 뒤 사라져 «괜찮다» 로 읽혔다) — 다시 붙으면 걷고 토스트로 알린다 */
+    onReconnecting: (on)=>{ roomReconnecting(on); if(!on) toast('서버에 다시 연결됐어요'); },
+    /* 방을 놓음(나가기 · 방 잃음 · 다른 PC 가 이어받음 · 로그아웃) — 방 포트는 이때 onReconnecting(false) 를 부르지 않는다(«다시 붙음» 이 아니라서) · 띠만 걷는다 */
+    onLeft: ()=>{ roomReconnecting(false); },
   }, { create, pw });
 }
 const ROOM_CONNECTING_TOAST_MS = 1000;   // 이만큼 지나도 못 붙었으면 «연결 중» 을 보인다(바로 붙으면 안 띄운다)
@@ -570,6 +577,7 @@ function _warnSecretExpiry(expiresAt, nowMs){
   const left = Math.ceil((expiresAt - nowMs) / 86400000);
   if(left <= SECRET_EXPIRY_WARN_DAYS) toast('🔒 이 시크릿룸은 ' + left + '일 뒤 만료돼요 (' + _srFmtDate(expiresAt) + ')');
 }
+let _joinSeq = 0;   // 시작한 입장의 차례 번호 — 기다리는 사이 다른 입장이 시작됐는지 본다(joinRoomWith)
 /** @param {string} code  @param {string} [movedNotice] 빈 방을 옮겨 열 때 «연결됐어요» 대신 띄울 안내(새로 열었을 때만)
  *  @returns {Promise<{ pwCancelled: true } | undefined>} 비밀번호 창에서 멈췄으면(취소 · 닫기 · 다른 입장이 창을 가져감) 표시 — 초대 수락이 초대를 남긴다 */
 async function startRoom(code, movedNotice){
@@ -578,6 +586,7 @@ async function startRoom(code, movedNotice){
   if(!myDef){ toast('먼저 내 캐릭터를 만들어 주세요'); return; }
   /* 🔒 pwTurn 은 이 입장이 띄울 비밀번호 창의 주인 표. 새 입장이 시작되면 떠 있는 남의 창은 닫히고 그 입장은 멈춘다(새 입장이 이긴다) —
      초대 수락 · 놀러 가기는 입장 깃발을 거치지 않아 겹칠 수 있다 */
+  _joinSeq += 1;
   const pwTurn = {};
   roomPwUi.takeOver(pwTurn);
   /* 🔒 시크릿룸 — 발급 · 기간 · 정원(방장은 정원 밖) · 방장 고정은 서버가 판정한다(secretClosed · full).
@@ -788,6 +797,20 @@ async function _whileJoining(fn){
 }
 /** 사람이 누른 입장(로비 카드 · 최근 방) — 겹치면 뒤의 것은 그냥 넘긴다. @param {string} code */
 function joinRoom(code){ return _whileJoining(() => startRoom(code)); }
+/** 코드를 서버에서 받아 와 들어가는 입장(최근 방 🔑) — 받는 동안도 «입장 중» 이라, 그 사이 누른 다른 방과 겹치지 않는다.
+    초대 수락 · 놀러 가기는 깃발을 거치지 않으므로, 받는 사이 다른 입장이 시작됐으면(_joinSeq) 늦게 온 코드를 버린다 — 나중에 고른 방이 이긴다.
+    @param {() => Promise<string|null>} getCode null 이면 들어가지 않는다
+    @returns {Promise<boolean>} 거짓이면 이미 입장 중이라 막혔거나 다른 입장에 밀렸다 — 부른 쪽도 이어서 할 일을 멈춘다 */
+async function joinRoomWith(getCode){
+  let current = false;
+  await _whileJoining(async () => {
+    const seq = _joinSeq;
+    const code = await getCode();
+    current = seq === _joinSeq;
+    if(code && current) await startRoom(code);
+  });
+  return current;
+}
 /* 🏷️ 4자리 + 고른 접두어(WORK-/PLAY-/붙여 넣은 COZY-)로 갈 방을 정한다. WORK-1234 와 PLAY-1234 는 서로 다른 방으로 공존한다 —
    어느 쪽인지는 입력칸 앞 라벨을 눌러 사람이 고른다(_setupRoomCodeInput). 조회해서 추측하지 않는다(추측하면 같은 4자리의 한쪽이 가려진다). */
 function _resolveRoomCode(body, chosen){
@@ -1046,9 +1069,11 @@ return {
   syncFriendSeats: syncFriendSeatsTimed,
   onRoomChanged,   // 🔔 «방이 바뀜» 알림 걸기 — 🎧 같이 듣기
   onRoomJoined,    // 🔔 «방에 연결됨» 알림 걸기 — 🕘 최근 방
+  onRoomReconnecting,   // 🛰 방 안 «다시 연결 중» 알림 걸기 — rt-status-ui 띠
   isRoomCode,      // 방 코드 모양 판정(공개 방 · 시크릿룸) — 🕘 최근 방
   secretCodeFrom,  // 친 글 → 시크릿룸 코드 — 🕘 최근 방의 코드 입력 창
   joinRoom,        // 사람이 누른 입장(겹치면 안내하고 넘김 · _joiningRoom 한 깃발) — 로비 카드 · 🕘 최근 방
+  joinRoomWith,    // 코드를 받아 와 들어가는 입장(같은 깃발) — 🕘 최근 방의 🔑 줄
 };
 }
 

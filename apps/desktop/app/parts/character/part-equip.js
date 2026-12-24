@@ -114,22 +114,14 @@ async function equipPartOnSeat(seat, cat, rec, opts){
   //   예) 겉옷(hides:[]) 착용 → 아무것도 안 겹치므로 상의 유지.
   //   ★ getRecHides로 sentinel/Firebase 객체 정규화 (null 반환 시엔 옛 파츠 → 관례 fallback)
   if(rec && info.group==='cloth'){
-    const explicit = premiumMod.getRecHides(rec);
-    const newHides = (explicit !== null) ? explicit
-      : (cat==='onepiece' ? ['top','bottom','onepiece']
-        : cat==='cape' ? []
-        : [cat]);   // 하위호환
+    const newHides = premiumMod.clothHidesOf(rec, cat);
     ['top','bottom','onepiece','cape'].forEach(other=>{
       if(other===cat) return;
       const entry = premiumMod.firstEntryForCat(seat.charDef, other);
       if(!entry) return;
       const otherId = premiumMod.partEntryId(entry);
       const otherRec = premiumMod.savedParts().find(p=>p.id===otherId);
-      const otherExplicit = premiumMod.getRecHides(otherRec);
-      const otherHides = (otherExplicit !== null) ? otherExplicit
-        : (other==='onepiece' ? ['top','bottom','onepiece']
-          : other==='cape' ? []
-          : [other]);
+      const otherHides = premiumMod.clothHidesOf(otherRec, other);
       // 두 파츠가 hide하는 부위 중 겹치는 게 하나라도 있으면 충돌 → 기존 파츠 해제
       const overlap = newHides.some(h=>otherHides.includes(h));
       if(overlap) _unequipClothCat(seat, other);
@@ -701,14 +693,7 @@ async function applyEquippedPartsToSeat(seat, def){
       const id = premiumMod.partEntryId(entry);
       const rec = premiumMod.savedParts().find(p=>p.id===id && p.cat===cat);
       if(rec) await equipPartOnSeat(seat, cat, rec, { stackableXf: rec.stackable ? premiumMod.partEntryXf(entry) : null });
-      /* ⚠️ 조회 실패 = 조용한 누락. def 에는 있는데 화면에는 안 붙고, 흔적도 안 남는다.
-         ★ 여기 조회는 **(id, cat) 둘 다 일치**를 요구하는데, pruneSeatPartsAgainstDef 의 같은
-           조회는 `|| savedParts.find(p=>p.id===id)` 로 id 만으로도 한 번 더 찾는다(그쪽 주석 참고).
-           즉 **두 함수가 같은 파츠를 다르게 판정할 수 있다** — prune 은 "있다"고 보고 유지하는데
-           여기서는 "없다"고 보고 안 붙이면, 그 파츠는 def 에 남은 채 영영 화면에 안 나온다.
-           그게 지금 제보(적용 안 됨)의 모양과 정확히 같다.
-         🔴 폴백을 여기에도 넣는 것이 후보 수정이지만, 실제로 cat 불일치가 나는지 확인되기 전에는
-           넣지 않는다. 아래 경고가 한 번이라도 뜨면 그때 넣는다 — 그 판단 근거가 이 줄이다. */
+      // 카테고리가 바뀐 파츠를 여기서 id 로 찾아 붙이지 않는다 — def 가 들어올 때 premiumMod.alignPartCats 가 옮긴다. 이 경고는 카탈로그가 오기 전이거나 지워진 파츠다
       else _equipWarnOnce('rec:'+cat+':'+id,
         '[파츠] 파츠 정보를 못 찾아 장착을 건너뜁니다 — cat=' + cat + ' id=' + id
         + ' / id 만으로 찾으면: ' + (premiumMod.savedParts().find(p=>p.id===id) ? ('있음(cat=' + premiumMod.savedParts().find(p=>p.id===id).cat + ')') : '없음'));

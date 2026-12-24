@@ -1774,7 +1774,7 @@
   body.desktop.config:has(#inviteOverlay.on) #launcher::-webkit-scrollbar, body:has(#xmasOverlay.on) #launcher::-webkit-scrollbar{display:none;width:0;height:0;}
   body.desktop.config #inviteModal h2{-webkit-app-region:drag;cursor:move;}
   body.desktop.config #inviteModal h2 .lb-x{-webkit-app-region:no-drag;}
-  #lobbyMain{display:flex;gap:12px;align-items:stretch;}
+  #lobbyMain{position:relative;display:flex;gap:12px;align-items:stretch;}
   #lobbyMain[hidden]{display:none;}
   #lobbyMain .lb-main{flex:1;min-width:0;display:flex;flex-direction:column;}
   #lobbyMain .lb-side{flex:none;width:210px;display:flex;flex-direction:column;gap:8px;padding-left:12px;border-left:1px solid var(--win-lo-2);}
@@ -1840,6 +1840,22 @@
   #lobbyMain .lb-recent-ago{flex:none;font-size:11px;color:var(--ink-soft);}
   #lobbyMain .lb-code-in .room-code-in{padding:5px 6px;}
   #lobbyMain .lb-page{min-width:44px;text-align:center;font-size:12px;color:var(--ink);}
+  /* 👥 친구 목록 — 오른쪽 버튼 칸 바로 옆에 방 목록을 덮고 뜬다 */
+  #lobbyMain .lb-friends{position:absolute;top:0;right:222px;z-index:3;width:330px;max-width:calc(100% - 222px);height:100%;display:flex;flex-direction:column;background:var(--win-face);border:1px solid var(--tw-accent);border-radius:var(--win-radius-el);box-shadow:0 4px 14px rgba(0,0,0,.25);overflow:hidden;}
+  #lobbyMain .lb-friends[hidden]{display:none;}
+  #lobbyMain .lb-fr-head{flex:none;display:flex;align-items:center;gap:4px;padding:5px 8px;font-size:12px;color:var(--tw-title-ink);background:var(--tw-title-a);}
+  #lobbyMain .lb-fr-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;background:var(--win-face-2);}
+  #lobbyMain .lb-fr-list .lb-state-box{margin:auto;}
+  #lobbyMain .lb-fr-row{flex:none;display:flex;align-items:center;gap:7px;padding:6px 8px;border-bottom:1px solid var(--win-lo-2);font-size:12px;color:var(--ink);}
+  #lobbyMain .lb-fr-ava{flex:none;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;overflow:hidden;font-size:14px;background:var(--win-face);border:1px solid var(--win-lo-2);}
+  #lobbyMain .lb-fr-ava img{width:100%;height:100%;object-fit:cover;}
+  #lobbyMain .lb-fr-name{min-width:0;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #lobbyMain .lb-fr-lv{flex:none;font-size:10px;color:var(--ink-soft);}
+  #lobbyMain .lb-fr-go{flex:none;padding:4px 8px;font-family:var(--win-font-num);font-size:11px;font-weight:bold;letter-spacing:.5px;color:var(--tw-ink-accent);background:var(--tw-bg-select);border:1px solid var(--tw-accent);border-radius:var(--win-radius-el);cursor:pointer;}
+  #lobbyMain .lb-fr-go:hover{outline:1px solid var(--tw-accent);}
+  #lobbyMain .lb-fr-on{flex:none;padding:0 8px;font-size:11px;color:var(--ink-soft);}
+  #lobbyMain .lb-fr-hint{flex:none;padding:5px 8px;font-size:11px;color:var(--ink-soft);}
+  #lobbyMain .lb-fr-hint:empty{display:none;}
   /* 방 만들기 창(room-create-ui.js) · 방 안 [방 설정](room-info-ui.js) 공용 칸(.rc-form) — 입력칸 · 버튼은 .code-pass · .code-btns 를 쓰고, 여기는 배치와 글자만(베젤 없음 · audit 검사 12 대상 아님). */
   .rc-form .rc-row{margin-bottom:10px;}
   .rc-form .rc-lbl{display:block;font-size:12px;font-weight:bold;color:var(--ink);margin-bottom:5px;}
@@ -1897,6 +1913,19 @@
   .ri-box .ri-pw-entry{margin:8px 0 2px;}
   .ri-box .ri-pw-confirm{margin-top:8px;padding:8px;font-size:11.5px;border:1px solid var(--tw-line);border-radius:var(--win-radius-el);background:var(--tw-bg-face);}
   .ri-box .ri-pw-lic{color:var(--tw-ink-soft);}
+  /* 🔑 코드 기억 줄(secret-remember-ui.js) */
+  .ri-box .ri-rem{margin-top:10px;}
+  .ri-box .ri-rem-state{font-size:11.5px;color:var(--tw-ink-soft);}
+  .ri-box .ri-rem-list{margin-top:8px;}
+  .ri-box .ri-rem-head,.ri-box .ri-rem-foot{display:flex;align-items:center;gap:6px;font-size:12px;}
+  .ri-box .ri-rem-head b{flex:1;}
+  .ri-box .ri-rem-foot span{flex:1;color:var(--tw-ink-soft);}
+  .ri-box .ri-rem-rows{margin:6px 0;max-height:140px;overflow-y:auto;border:1px solid var(--tw-line);border-radius:var(--win-radius-el);background:var(--tw-bg-face);}
+  .ri-box .ri-rem-item{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:12px;}
+  .ri-box .ri-rem-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tw-ink);}
+  .ri-box .ri-rem-friend{flex:none;font-size:10.5px;padding:0 6px;border-radius:8px;background:var(--tw-bg-face-2);color:var(--tw-ink-soft);}
+  .ri-box .ri-rem-at{flex:none;font-size:11px;color:var(--tw-ink-soft);}
+  .ri-box .ri-rem-empty{padding:8px;font-size:11.5px;color:var(--tw-ink-soft);}
   .ri-box .ri-panel{margin-top:8px;padding:10px;border:1px solid var(--tw-line);border-radius:var(--win-radius-el);background:var(--tw-bg-face-2);}
 
     .race-card .race-underwork{position:absolute;left:-14%;right:-14%;top:46%;transform:rotate(-11deg);
@@ -4337,7 +4366,11 @@
   #mhPromptBtns button:active{border-color:var(--win-lo-2) var(--win-hi) var(--win-hi) var(--win-lo-2);
     box-shadow: inset 1px 1px 0 var(--win-lo), inset -1px -1px 0 var(--win-face-2);}
   /* ── 마이홈 탭: 좌(프로필) / 우(방 미리보기 + 게시글) — 목업 비율에 맞춤 ── */
-  #mhPageHome.on{display:flex;gap:36px;height:440px;}
+  #mhPageHome.on{display:flex;gap:36px;height:440px;position:relative;}
+  /* 🏠 내 홈 받은 상태 안내(myhome-page.js renderLoadState) — 다시 받기 실패는 위 띠, 받은 값이 없으면 본문 대신 한가운데(방명록 단추는 홈 자료와 따로라 남긴다) */
+  #mhLoadFail{position:absolute;top:0;left:0;right:0;z-index:4;padding:8px;text-align:center;font-size:12px;background:var(--win-face);border-bottom:1px solid rgba(0,0,0,.2);}   /* 띠가 사진 · 바탕화면 위에 겹쳐도 읽히게 */
+  #mhLoadFail.mh-load-blank{bottom:0;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;}
+  #mhPageHome.mh-blank #mhHomeLeft,#mhPageHome.mh-blank #mhHomeRight > :not(#mhHomeTopRow){display:none;}
   #mhHomeLeft{width:200px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;
     background:#e4e4e4;padding:20px;box-sizing:border-box;}
   #mhAvatarBig{width:160px;height:160px;border:1px solid;cursor:pointer;position:relative;overflow:hidden;flex-shrink:0;
@@ -4356,7 +4389,7 @@
     margin-top:5px;min-height:40px;height:auto;background:transparent;overflow-y:auto;flex:0 1 auto;box-sizing:border-box;line-height:1.5;
     outline:none;word-break:break-word;}
   #mhBioBox:focus{border-color:rgba(0,0,0,.12);}
-  #mhBioBox:empty:before{content:attr(data-placeholder);color:#aaa;}
+  #mhBioBox[contenteditable="true"]:empty:before{content:attr(data-placeholder);color:#aaa;}   /* «적어보세요» 는 쓸 수 있을 때만 — 못 받은 홈 · 남의 집에 빈 칸 안내를 띄우지 않는다 */
   #mhBioBox img{max-width:100%;height:auto;vertical-align:middle;}
   #mhStickerBar{display:flex;align-items:center;margin-top:6px;flex-shrink:0;}
   #mhStickerAddBtn{font-size:9.5px;padding:2px 8px;cursor:pointer;background:var(--win-face);border:1px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);border-radius:var(--win-radius-el) !important;}
@@ -4429,7 +4462,7 @@
     padding:8px 8px 8px 0;height:112px;flex-shrink:0;box-sizing:border-box;margin-bottom:10px;background:transparent;
     outline:none;overflow-y:auto;word-break:break-word;}
   #mhPostBox:focus{border-color:rgba(0,0,0,.12);}
-  #mhPostBox:empty:before{content:attr(data-placeholder);color:#aaa;}
+  #mhPostBox[contenteditable="true"]:empty:before{content:attr(data-placeholder);color:#aaa;}
   #mhPostBox img{max-width:100%;height:auto;vertical-align:middle;}
   /* 리치 텍스트 툴바 (bio/post 공통) */
   .mh-rt-toolbar{display:flex;gap:2px;align-items:center;flex-shrink:0;margin-top:5px;background:var(--win-face);
@@ -6150,6 +6183,17 @@
             <div id="fsRiPwHint" class="rc-hint"></div>
             <div id="fsRiPwLic" class="rc-hint ri-pw-lic" hidden></div>
             <div id="fsRiPwErr" class="rc-err" role="alert"></div>
+          </div>
+          <!-- 🔑 들어온 사람이 코드를 기억(내 시크릿룸만 · 자동 저장) — room/secret-remember-ui.js -->
+          <div id="fsRiRemRow" class="ri-rem" hidden>
+            <label class="rc-pub"><input type="checkbox" id="fsRiRemOn"><span>🔑 들어온 사람이 코드를 기억</span></label>
+            <div class="rc-hint">켜 두면 한 번 들어온 사람은 다음부터 코드를 안 넣어도 돼요. 끄면 모두 다시 넣어야 해요.</div>
+            <div class="ri-rem-state"><span id="fsRiRemState"></span> <button type="button" id="fsRiRemRetry" class="ri-pw-btn" hidden>다시 시도</button></div>
+            <div id="fsRiRemList" class="ri-rem-list" hidden>
+              <div class="ri-rem-head"><b id="fsRiRemCount"></b><button type="button" id="fsRiRemPickStrangers" class="ri-pw-btn">친구 아닌 사람 모두 체크</button></div>
+              <div id="fsRiRemRows" class="ri-rem-rows"></div>
+              <div class="ri-rem-foot"><span id="fsRiRemPicked"></span><button type="button" id="fsRiRemForgetSel" class="ri-pw-btn">선택 지우기</button><button type="button" id="fsRiRemForgetAll" class="ri-pw-btn">모두 지우기</button></div>
+            </div>
           </div>
         </div>
       </div>
@@ -8968,6 +9012,7 @@
           </div>
           <button type="button" class="lc-btn" id="lobbyCreate">＋ 방 만들기</button>
           <button type="button" class="lc-btn lb-quick" id="lobbyQuick">⚡ 빠른시작</button>
+          <button type="button" class="lc-btn" id="lobbyFriends" aria-expanded="false" aria-controls="lobbyFriendsWin">👥 친구 목록</button>
           <!-- 받은 방 코드로 입장 (로비 오른쪽 칸) — 비운 채 누르면 안내만(랜덤 입장은 [빠른시작] 하나) · 시크릿룸은 «1234*» 로 넣거나 맨 위 «내 시크릿룸» 줄로 -->
           <div class="lb-join">
             <div style="font-size:11px;color:var(--ink-soft);text-align:center;margin:0 0 8px;">받은 방 코드가 있다면 입력해서 바로 입장하세요.</div>
@@ -8983,6 +9028,16 @@
               <button type="button" class="lc-btn ghost" id="inviteJoin" style="width:auto;padding:10px 14px;">입장</button>
             </div>
           </div>
+        </div>
+        <!-- 👥 지금 방에 있는 친구(room/lobby-friends-ui.js) — 로비 안에 두어 방 만들기 · 방 안 화면에서는 같이 숨는다 -->
+        <div id="lobbyFriendsWin" class="lb-friends" role="dialog" aria-labelledby="lobbyFriendsTitle" hidden>
+          <div class="lb-fr-head">
+            <b id="lobbyFriendsTitle" class="lb-grow">친구 목록</b>
+            <button type="button" class="lb-x" id="lobbyFriendsRefresh" aria-label="새로 고침" title="새로 고침">↻</button>
+            <button type="button" class="lb-x" id="lobbyFriendsClose" aria-label="닫기" title="닫기">✕</button>
+          </div>
+          <div id="lobbyFriendsList" class="lb-fr-list"></div>
+          <div id="lobbyFriendsHint" class="lb-fr-hint"></div>
         </div>
       </div>
 
@@ -9073,6 +9128,17 @@
             <div id="riPwHint" class="rc-hint"></div>
             <div id="riPwLic" class="rc-hint ri-pw-lic" hidden></div>
             <div id="riPwErr" class="rc-err" role="alert"></div>
+          </div>
+          <!-- 🔑 들어온 사람이 코드를 기억(내 시크릿룸만 · 자동 저장) — room/secret-remember-ui.js -->
+          <div id="riRemRow" class="ri-rem" hidden>
+            <label class="rc-pub"><input type="checkbox" id="riRemOn"><span>🔑 들어온 사람이 코드를 기억</span></label>
+            <div class="rc-hint">켜 두면 한 번 들어온 사람은 다음부터 코드를 안 넣어도 돼요. 끄면 모두 다시 넣어야 해요.</div>
+            <div class="ri-rem-state"><span id="riRemState"></span> <button type="button" id="riRemRetry" class="ri-pw-btn" hidden>다시 시도</button></div>
+            <div id="riRemList" class="ri-rem-list" hidden>
+              <div class="ri-rem-head"><b id="riRemCount"></b><button type="button" id="riRemPickStrangers" class="ri-pw-btn">친구 아닌 사람 모두 체크</button></div>
+              <div id="riRemRows" class="ri-rem-rows"></div>
+              <div class="ri-rem-foot"><span id="riRemPicked"></span><button type="button" id="riRemForgetSel" class="ri-pw-btn">선택 지우기</button><button type="button" id="riRemForgetAll" class="ri-pw-btn">모두 지우기</button></div>
+            </div>
           </div>
         </div>
       </div>
@@ -9408,10 +9474,13 @@
 <script src="parts/room/room-pw.js"></script>   <!-- 🔒 잠긴 방 입장 규칙(window.TwRoomPw — 순수) — room-pw-ui.js · app.js 보다 먼저 -->
 <script src="parts/room/pw-pins.js"></script>   <!-- 🔢 비밀번호 숫자 네 칸 입력(window.TwPwPins) — room-pw.js 뒤 · 비밀번호 창 · 방 만들기 · 방 설정보다 먼저 -->
 <script src="parts/room/room-pw-ui.js"></script>   <!-- 🔒 비밀번호 창(window.TwRoomPwUi) — app.js 가 방 입장 모듈을 만들 때 같이 만든다 -->
+<script src="parts/room/secret-remember.js"></script>   <!-- 🔑 시크릿룸 코드 기억 — API endpoint · 답 모양(window.TwSecretRemember) -->
+<script src="parts/room/secret-remember-ui.js"></script>   <!-- 🔑 [방 설정] 안 코드 기억 줄(window.TwSecretRememberUi) — app.js 가 방 입장 모듈 뒤에서 만든다 -->
 <script src="parts/room/room-info-ui.js"></script>   <!-- 🏷️ 방 안 제목 줄 · [방 설정](window.TwRoomInfoUi) — app.js 가 방 입장 모듈보다 먼저 만든다 -->
 <script src="parts/room/room-lobby-model.js"></script>   <!-- 🗂️ 방 목록 로비 규칙(window.TwRoomLobbyModel — 카드 · 정렬 · 쪽 · 빠른시작) -->
 <script src="parts/room/room-lobby-provider.js"></script>   <!-- 🗂️ 로비가 읽는 것(window.TwRoomLobbyProvider — 서버 API 위) -->
 <script src="parts/room/room-lobby-ui.js"></script>   <!-- 🗂️ 방 목록 로비 화면(window.TwRoomLobbyUi) — app.js 가 방 만들기 창 뒤에서 만든다 -->
+<script src="parts/room/lobby-friends-ui.js"></script>   <!-- 👥 로비의 [친구 목록](window.TwLobbyFriendsUi) — app.js 가 로비 뒤에서 만든다 -->
 <script src="parts/room/recent-rooms.js"></script>   <!-- 🕘 최근 들어간 방 규칙 · 이 PC 저장(window.TwRecentRooms) — app.js 보다 먼저 -->
 <script src="parts/room/recent-rooms-ui.js"></script>   <!-- 🕘 로비 코드 칸의 최근 방 목록(window.TwRecentRoomsUi) — app.js 가 방 입장 모듈 뒤에서 만든다 -->
 <script src="parts/room/seat-sync-diff.js"></script>   <!-- 🪑 친구 좌석 맞추기의 «줄 배치를 다시 할지» 규칙(window.TwSeatSyncDiff) — room-entry.js 보다 먼저 -->

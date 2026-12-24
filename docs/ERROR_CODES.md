@@ -108,10 +108,13 @@
 | `E-ROOM-06` | 이 곡은 여기서 틀 수 없어요. 다음 곡을 기다려 주세요 | `room/listen-ui.js` — 재생 창이 곡을 못 틂(유튜브 재생 불가 · 지역 제한) |
 | `E-ROOM-08` | 방에 들어가지 못했어요. 잠시 후 다시 눌러 주세요 | `room/room-entry.js` — 입장 판정이 아닌 실패(unavailable · timeout · off · 모르는 code) · 시크릿룸 입장 때 내 방인지 읽기 실패(손님으로 들어가지 않고 멈춤) |
 | `E-ROOM-09` | 초대를 보내지 못했어요. 잠시 후 다시 눌러 주세요 | `room/room-invite-ui.js` — 초대 보내기 실패(친구 아님 같은 까닭 있는 거절은 안내 문구) |
-| `E-ROOM-10` | 서버 연결이 끊겨 방에서 나왔어요. 다시 들어와 주세요 | `room/room-entry.js` — 방 안에서 90초 넘게 못 붙어 방을 놓음(onLost unreachable) |
+| `E-ROOM-10` | 서버 연결이 끊겨 방에서 나왔어요. 다시 들어와 주세요 | `room/room-entry.js` — 방 안에서 90초 넘게 못 붙어 방을 놓음(onLost unreachable) · 못 붙는 까닭이 API 장애(4005)인 동안은 놓지 않음 |
 | `E-ROOM-11` | 지금 방에서 제대로 나가지 못했어요. 이상하면 앱을 다시 켜 주세요 | `room/room-invite-ui.js` · `room/friend-visit.js` — 방 초대 수락 · 친구 방 놀러 가기 전 `doLeaveRoom` 이 던짐(새 방에 들어가지 않고 멈춤 — 초대는 남겨 다시 누를 수 있음) · `account/device-lost.js` — 이 PC 연결이 끊겨 방 나가기(`NAV.LEAVE_ROOM`)가 던짐 |
 | `E-ROOM-12` | 내 캐릭터 그림을 올리지 못했어요. 같은 방 친구에게 그림이 안 보일 수 있어요 | `room/room-sync.js` — `ensureRoomFaceUrls`(방 입장 · 캐릭터 바뀜)의 얼굴 · 동물 그림 올리기가 던짐 · 이어지는 실패는 다시 올라갈 때까지 한 번만 |
 | `E-ROOM-13` | 방은 만들었지만 비밀번호를 걸지 못했어요. ⚙ 방 설정에서 다시 걸어 주세요 | `room/room-entry.js` — 방 만들기 창에서 고른 비밀번호를 join create 에 실었는데 들어온 답의 meta 에 `locked` 가 없음(서버가 라이선스 등으로 안 걸었다) |
+| `E-ROOM-14` | 시크릿룸 코드 기억을 확인하지 못했어요. 다음엔 코드를 넣어 들어와 주세요 | `room/recent-rooms.js` — 시크릿룸에 들어온 뒤 POST /v2/me/secret-keys(코드 기억 열쇠 받기)가 던짐 · 최근 방 줄은 🔑 없이 남는다 |
+| `E-ROOM-15` | 시크릿룸에 들어가지 못했어요. 잠시 뒤 다시 눌러 주세요 | `room/recent-rooms-ui.js` — 최근 방 🔑 줄을 눌러 POST /v2/me/secret-keys/open { key }(기억한 코드 받기)가 던짐(«지워짐» 404 SECRET_KEY_GONE 은 번호 없이 코드를 묻는다) |
+| `E-ROOM-16` | 코드 기억 설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요 | `room/secret-remember-ui.js` — [⚙ 방 설정] 🔑 코드 기억 켬 / 끔(PATCH /v2/me/secret-room) · 선택 지우기 · 모두 지우기(POST /v2/me/secret-room/remembered/forget)가 던짐 · 칸은 서버 값으로 되돌린다 |
 | `E-ROOM-17` | 받기 설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요 | `room/receive-prefs-ui.js` — ⚙ 설정 › 방 연결 «받기» 방 초대 받기 · 친구 요청 받기 켬 / 끔(`PATCH /v2/me/receive-prefs`) · 안 받는 사람 다시 받기(`DELETE …/blocked-inviters/<userCode>`)가 던짐 · 칸은 서버 값으로 되돌린다 |
 | `E-ROOM-18` | 이 사람의 초대를 막지 못했어요. 잠시 뒤 다시 눌러 주세요 | `room/room-invite-ui.js` — 받은 초대 팝업 «이 사람 초대 안 받기»(`PUT /v2/me/receive-prefs/blocked-inviters/<userCode>`)가 던짐 · 팝업 · 초대는 그대로 |
 | `E-CHAT-01` | 대화를 보내지 못했어요. 다시 보내 주세요 | `chat/chat-ui.js · room/dice-games.js · room/tricks.js` — chatSay 실패(거절 까닭이 있는 것은 안내 문구) |

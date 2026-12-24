@@ -941,7 +941,7 @@ const plMod = TwPlaylist.createPlaylist({
   bringWinToFront: (...a)=>winStackMod.bringWinToFront(...a),
   escRegisterWindow: (...a)=>winStackMod.escRegisterWindow(...a),
   escEditable: (...a)=>winStackMod._escEditable(...a),
-  playlistLikeUi: plLikeUi,
+  playlistLikeUi: plLikeUi, diagNote: (...a)=>{ if(window.companion && companion.diagNote) companion.diagNote(...a); },   // 브라우저 미리보기 · 검사엔 companion 이 없다
 });
 /* ═══ 🏅 레벨 티어 — 경계값이 사는 **유일한 곳** ═══════════════════════════════
    예전엔 같은 삼항 사슬(n<=20?'t1':…)이 세 군데(프로필 목록·친구창 배지·경험치 바)에 각각
@@ -1538,14 +1538,14 @@ const myhomeStoreMod = TwMyHomeStore.createMyHomeStore({
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   toast: (...a)=>toast(...a),
   previewOn: ()=>!!window._mhPreviewMode,   // 👁 방문자 시점 미리보기 중엔 고치지 않는다
-  rules: TwMyHomeStickerRules,
+  rules: TwMyHomeStickerRules, health: TwApi.health,   // 🔁 health — API 복귀 때 못 보낸 고침을 한 번
 });
 window.addEventListener('beforeunload', ()=>{ myhomeStoreMod.flush(); });   // 앱을 끌 때 못 올린 고침 한 번(결과를 기다리지 않음)
 const socialNamesApi = TwSocialApi.createSocialApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) });   // 🌐 친구 홈 구경 때 이름을 모르는 사람의 이름 한 줄(명함) — 읽기만
 /* 📚 마이홈 북마크 서랍(myhome/bookmark.js) — 바탕화면이 준비되면(MYHOME_DESKTOP.onReady) 폴더로 붙는다. */
 TwBookmark.createBookmark({
   bookshelfStore: bookshelfStoreMod,
-  toast: (...a)=>toast(...a),
+  toast: (...a)=>toast(...a), getMyUserId: (...a)=>getMyUserId(...a),   // 👁 미리보기면 내 책장의 공개 책
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   buildFreeColorPicker: (...a)=>wardrobeMod.buildFreeColorPicker(...a),
 });
@@ -1559,12 +1559,7 @@ const mallangMod = TwMallang.createMallang({
 });
 
 /* ═══ 👥 마이홈 친구 목록 · Ctrl+F 검색 ═══ */
-/* 👥 마이홈 친구 목록(Ctrl+F 검색) · 📩 수령함 · 💝 선물함 그리기 · 수령함 함수(안 읽은 수 · 배지 · 공지 읽음) · 친구 방 표시 둘은
-     parts/myhome-inbox.js 로 옮겼다(앱 FSD 15번 · docs/APP_FSD_MAP.md). ★ 원래 자리인 여기서 만든다 — 만들 때 바로 도는 일은 없다(상태 초기값뿐).
-   부르는 곳은 inboxMod.이름(전부 이 줄보다 늦게 돈다). 개인 우편 · 공용 소식은 mailFeed · noticeFeed(서버 원본)가 들고 있어
-     읽는 함수 대신 그 한 벌을 넘긴다. INBOX_BC_READ_KEY 는 로그아웃 지움 목록이 같이 써서
-     app.js 에 두고 값으로. isAdmin 은 이 줄보다 뒤에 선언되는 let 이라 읽는 함수로.
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
+/* 친구 목록 · 수령함 · 선물함 그리기는 parts/myhome/myhome-inbox.js. INBOX_BC_READ_KEY 는 로그아웃 지움 목록이 같이 써서 여기 두고, isAdmin 은 뒤에 선언되는 let 이라 읽는 함수로 넘긴다. */
 /* 🏠 친구 방에 놀러 가기 — 방 코드 누르기 · 묻는 창 · 이동은 friend-visit.js. 여기는 연결만. */
 const friendVisit = window.TwFriendVisit ? TwFriendVisit.createFriendVisit({ document, escHtml, toast, twNav, notifyError: (...a)=>TwErrorCodes.notify(...a),
   getFriend: fid => _myHomeFriends[fid], refreshFriend: fid => friendsSubMod.refreshPresence([fid]), roomTagOf: (...a)=>inboxMod.friendRoomTag(...a), friendInRoom: (...a)=>inboxMod.friendInRoom(...a), isSecretCode: c => TwRoomState.isSecretCode(c),
@@ -1684,6 +1679,7 @@ const mhVisitMod = TwMyHomeVisit.createMyHomeVisit({
   fetchCards: (...a)=>socialNamesApi.fetchCards(...a),
   refreshFriendProfile: (...a)=>friendsSubMod.refreshProfile(...a),   // 👥 친구면 이름 · 레벨을 새로(목록이 닫혀 있어도)
   friendReqBtn: friendReqBtnMod,   // 🙋 이름 옆 [친구 신청] — 관람 화면을 칠할 때 다시 본다
+  paintEditLock: (...a)=>mhPageMod.paintEditLock(...a),   // ✏️ 고치기 단추 잠금(구경 · 미리보기 · 내 홈 못 받음 — myhome-page.js)
 });
 
 /* ═══ 🔬 __mhClickDiag() — "보이는데 안 눌린다"를 한 줄로 가르는 진단 ═══════════
@@ -1727,7 +1723,6 @@ const asyncPromptMod = TwAsyncPrompt.createAsyncPrompt({
 /* 본문은 myhome-sticker-layout.js 로 옮겼다(앱 FSD 44번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const mhStLayoutMod = TwMyHomeStickerLayout.createMyHomeStickerLayout({
-  _mhViewingUserId: ()=>mhStateMod._mhViewingUserId(),
   _myHomeData: ()=>mhStateMod._myHomeData(),
   applyDesktopRunClass: (...a)=>applyDesktopRunClass(...a),
   renderMyHomeStickers: (...a)=>stickerRenderMod.renderMyHomeStickers(...a),
@@ -1800,7 +1795,7 @@ const myHomeEdit = TwMyHomeEdit.createMyHomeEdit({
   mhUpdateRTCount: (...a)=>richTextMod._mhUpdateRTCount(...a),
   mhClampStickerPos: (...a)=>mhStLayoutMod._mhClampStickerPos(...a),
   mhViewingDisplayName: (...a)=>mhStateMod._mhViewingDisplayName(...a),
-  mhApplyVisitUI: (...a)=>mhVisitMod._mhApplyVisitUI(...a),
+  mhPaintVisitUI: (...a)=>mhVisitMod._mhPaintVisitUI(...a),   // 닉네임 편집 끝 — 칠하기만(자료 다시 받기 없음)
   ytVideoId: (...a)=>plMod.ytVideoId(...a),
   applyThemeToChildDoc: (...a)=>themeUiMod.applyThemeToChildDoc(...a),
   watchMaintenanceInput: (...a)=>TwMaintenance.store.watchInput(...a),
@@ -1830,7 +1825,7 @@ const myHomeEdit = TwMyHomeEdit.createMyHomeEdit({
 /* 📖 방명록(새 글 배지 · 독립 팝업 창 — 웹박수 · 폭죽 · 글 목록 · 쓰기)은 parts/guestbook.js 로 옮겼다(앱 FSD 4번 · docs/APP_FSD_MAP.md).
    ★ 원래 자리인 여기서 만든다 — 모듈이 만들 때 바로 하는 일(#mhGuestbookBtn 클릭 연결 · window 고리 등록)이 예전과 같은 때 돈다.
    함수 deps 는 화살표로 감싼다(부를 때 찾게). _mhViewingUserId 는 다시 대입되는 let 이라 읽는 함수로 넘긴다.
-   부르는 곳은 예전처럼 window 고리(_mhGbStartWatch · _mhGbStopWatch · _mhGbRefreshBadge · _mhReSubscribeGuestbook · openMyGuestbook)를 typeof 로 보고 부른다 — 모듈이 없으면 고리가 없어 조용히 넘어간다.
+   부르는 곳은 예전처럼 window 고리(_mhGbStartWatch · _mhGbRefreshBadge · _mhReSubscribeGuestbook · openMyGuestbook)를 typeof 로 보고 부른다 — 모듈이 없으면 고리가 없어 조용히 넘어간다.
    💬 showChatBubble(머리 위 말풍선)은 방명록이 아니라 바로 아래에 남겼다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
 const guestbookFeed = TwGuestbookFeed.createGuestbookFeed({   // 🌐 방명록 · 웹박수 서버 endpoint(/v2/guestbooks · /v2/me/guestbook) — 원본은 서버. 받기 · 쓰기 · 알림은 feed 가 한다
@@ -3083,8 +3078,8 @@ const appVersionSyncMod = TwAppVersionSync.createAppVersionSync({
   block: (my, highest)=>updateFlowMod.forceAccount(highest),
   warn: (...a)=>console.warn(...a),
 });
-/* 🛰 realtime 끊김 화면(realtime/rt-status-ui.js) — 다시 연결 중 띠 · 로그인 풀림 · 계정 로그아웃 · 업데이트 강제 · 점검 · 모르는 닫힘 */
-TwRtStatusUi.createRtStatusUi({
+/* 🛰 realtime 끊김 화면(realtime/rt-status-ui.js) — 다시 연결 중 띠(방 안은 room-entry 가 roomReconnecting 으로 알림) · 로그인 풀림 · 계정 로그아웃 · 업데이트 강제 · 점검 · 모르는 닫힘 */
+const rtStatusUi = TwRtStatusUi.createRtStatusUi({
   rt: TwRtHub.store, inRoom: ()=>Presence.active(), band: TwRtStatusUi.createRtBandDom(document), noticeMs: TwRtHub.RECONNECT_NOTICE_MS,
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   toLogin: ()=>accountMod._loginDoLogout({ force:true }).then(()=>acctStateMod._acctRelaunchAfterDetach(null)),   // 다시 켜면 게이트가 로그인 화면
@@ -3711,13 +3706,14 @@ const roomEntryMod = TwRoomEntry.createRoomEntry({
   roomRt: TwRoomRt.store,
   runCost: runCost,   // 🩺 좌석 맞춤 시간(1분 [비용] 줄)
 });
+roomEntryMod.onRoomReconnecting((on)=>rtStatusUi.roomReconnecting(on));   // 🛰 방 안 «다시 연결 중» 띠(rt-status-ui — 방 밖 띠와 같은 #rtBand)
 roomEntryMod.onRoomChanged(()=>listenUi.sync());   // 🎧 같이 듣기가 방 입장 모듈을 몰라도 되게(위층이 건다)
 roomEntryMod.onRoomChanged(()=>{ chatFocusMod.migrateOptIn(); });   // 📊 옛 켬 표시(tw.roomFocus.*)를 그 방에 들어왔을 때 서버로 한 번
-// 🕘 최근 들어간 방 — 연결되면 기록하고, 로비 코드 칸을 누르면 펼친다(room/recent-rooms*.js)
-const recentRooms = TwRecentRooms.createRecentRooms({ storage: localStorage, getMyUserId: (...a)=>getMyUserId(...a), now: ()=>Date.now(), isRoomCode: roomEntryMod.isRoomCode, isSecretCode: TwRoomState.isSecretCode });
-roomEntryMod.onRoomJoined((code, meta)=>recentRooms.record(code, TwRoomSettings.displayTitle(meta && meta.title, meta && meta.hostName,
-  TwBannedWords.cleanBannedList(acctStateMod._rcStore().bannedWords()), TwBannedWords).text));   // 제목은 방 안 제목 칸과 같은 판단(금칙어면 «○○ 님의 방»)
-TwRecentRoomsUi.createRecentRoomsUi({ document, recent: recentRooms, agoText: TwRecentRooms.agoText, now: ()=>Date.now(), joinRoom: (code)=>roomEntryMod.joinRoom(code), secretMask: TwRecentRooms.SECRET_MASK, secretCodeFrom: (v)=>roomEntryMod.secretCodeFrom(v), askCode: (o)=>asyncPromptMod.asyncPrompt(o) });
+const secretRemember = TwSecretRemember.createSecretRemember({ api: TwApi.authed, isRoomCode: roomEntryMod.isRoomCode, isSecretCode: TwRoomState.isSecretCode });   // 🔑 시크릿룸 코드 기억 — API endpoint(room/secret-remember.js) · 아래 [방 설정] 줄 · 최근 방 🔑 가 같이 쓴다
+TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRoom: ()=>roomLobbyProvider.mySecretRoom(), roomCode: ()=>(Presence.active() ? Presence.roomCode() : null), isSecretCode: TwRoomState.isSecretCode, onPanel: roomInfoUi.onPanel, flashSaved: (p)=>roomInfoUi.flashSavedOf(p), notifyError: (...a)=>TwErrorCodes.notify(...a) });
+const recentRooms = TwRecentRooms.createRecentRooms({ storage: localStorage, getMyUserId: (...a)=>getMyUserId(...a), now: ()=>Date.now(), isRoomCode: roomEntryMod.isRoomCode, isSecretCode: TwRoomState.isSecretCode, learnKey: (code)=>secretRemember.learn(code).then(r=>r.key), notifyError: (...a)=>TwErrorCodes.notify(...a) });   // 🕘 최근 들어간 방 — 연결되면 기록(🔑 시크릿룸이면 서버 열쇠 id 도) · 로비 코드 칸을 누르면 펼친다(room/recent-rooms*.js)
+roomEntryMod.onRoomJoined((code, meta)=>recentRooms.recordJoined(code, TwRoomSettings.displayTitle(meta && meta.title, meta && meta.hostName, TwBannedWords.cleanBannedList(acctStateMod._rcStore().bannedWords()), TwBannedWords).text));   // 제목은 방 안 제목 칸과 같은 판단(금칙어면 «○○ 님의 방»)
+TwRecentRoomsUi.createRecentRoomsUi({ document, recent: recentRooms, agoText: TwRecentRooms.agoText, now: ()=>Date.now(), joinRoom: (code)=>roomEntryMod.joinRoom(code), joinRoomWith: (getCode)=>roomEntryMod.joinRoomWith(getCode), secretMask: TwRecentRooms.SECRET_MASK, secretCodeFrom: (v)=>roomEntryMod.secretCodeFrom(v), askCode: (o)=>asyncPromptMod.asyncPrompt(o), openKey: (key)=>secretRemember.open(key), notifyError: (...a)=>TwErrorCodes.notify(...a) });
 // 🏷️ 방 만들기 창 — 로비의 [방 만들기] 가 열고, 창의 [방 만들기] 가 방 입장 모듈의 만들기로 넘긴다(room/room-create-ui.js)
 const roomCreateUi = TwRoomCreateUi.createRoomCreateUi({
   roomSettings: TwRoomSettings,
@@ -3747,6 +3743,10 @@ TwRoomLobbyUi.createRoomLobbyUi({
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   now: ()=>Date.now(),
   random: ()=>Math.random(),
+});
+TwLobbyFriendsUi.createLobbyFriendsUi({   // 👥 로비의 [친구 목록] — 지금 방에 있는 친구
+  document, friends: ()=>_myHomeFriends, friendsSub: friendsSubMod, friendInRoom: inboxMod.friendInRoom, friendRoomTag: inboxMod.friendRoomTag,
+  shownName: TwPersonName.shown, askVisit: (fid)=>friendVisit.ask(fid), inRoom: ()=>Presence.active(), onRoomChanged: roomEntryMod.onRoomChanged, escRegisterWindow: winStackMod.escRegisterWindow,
 });
 const USER_NAME_KEY = 'tw.userName';
 
@@ -4102,8 +4102,8 @@ const slotSaveMod = TwSlotSave.createSlotSave({
 });
 /* 슬롯 저장 · 복원 뒤 할 일 — 이 모듈보다 먼저 만들어지는 위층(프리미엄 · 꾸미기 · 설정 화면)은 여기서 건다.
    서버 원본 옷장(closet.js)은 자기를 만들 때 스스로 건다(onSaved). */
-slotSaveMod.onLoaded(()=>premiumMod.pruneUnownedLicenseAssets());
-// 옷장은 보통 가챠보다 늦게 받아진다 — 가챠가 끝날 때의 회수는 빈 슬롯을 보고 지나가므로 받아 앉힌 뒤 한 번 더(보유분을 모르면 회수 쪽이 물러난다)
+slotSaveMod.onLoaded(()=>{ premiumMod.alignPartCats(); premiumMod.pruneUnownedLicenseAssets(); });
+// 옷장은 보통 가챠보다 늦게 받아진다 — 가챠가 끝날 때의 회수는 빈 슬롯을 보고 지나가므로 받아 앉힌 뒤 한 번 더(벗길 것이 있으면 회수 쪽이 보유분을 다시 받는다)
 slotSaveMod.onLoaded(()=>gachaMod.pruneUnownedGachaParts());
 slotSaveMod.onSeatRelinked((old, cur)=>wardrobeMod.relinkDraftSrc(old, cur));
 slotSaveMod.onSlotsReplaced(()=>settingsMod.renderCharSlots());
@@ -4146,7 +4146,7 @@ const closetMod = TwCloset.createCloset({
   renderLauncher: (...a)=>renderLauncher(...a),
   creatorOpen: ()=>creatorOpen,
   curSlot: ()=>curSlot,
-  storage: localStorage,
+  storage: localStorage, health: TwApi.health,   // 🔁 health — API 복귀 때 못 올린 고침을 한 번
 });
 closetMod.onChange(()=>{ myInfoMod._miBoxChanged(); launcherCtlMod.renderEmptyState(); closetSnapMod.sync(); });   // 옷장이 바뀌면 [내 정보] 보관함 줄 · 표시 전용 스냅샷(내리기 · 적기) — 내 정보가 옷장보다 먼저 만들어져 여기서 건다
 /* 앱을 끄기 전 — main 이 끄기를 붙잡고 물으면 못 올린 캐릭터 고침을 올리고 기다린 뒤 답한다(상한 8초 · 없으면 바로 · shared/leave-flush.js) */
@@ -4293,8 +4293,7 @@ const catalogGlbMod = TwCatalogGlb.createCatalogGlb({
 });
 
 /* ═══ 🔄 카탈로그 실시간 동기화 — 아이템 · 책상 · 파츠 · 카테고리 ═══ */
-/* 본문은 character/catalog-sync.js 로 옮겼다(구역 떼기 C · w2). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
+/* 본문은 character/catalog-sync.js 로 옮겼다(구역 떼기 C · w2). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다. */
 const catalogSyncMod = TwCatalogSync.createCatalogSync({
   applyInteractionUnlocks: (...a)=>iDeskMod.applyUnlocks(...a),
   setAnimalUnlockLevel: (...a)=>window._setAnimalUnlockLevel(...a),
@@ -4324,6 +4323,7 @@ const catalogSyncMod = TwCatalogSync.createCatalogSync({
   gachaMod: ()=>gachaMod,
   loadSavedItemsIntoSession: (...a)=>loadSavedItemsIntoSession(...a),
   premiumMod: premiumMod,
+  pruneSeatPartsAgainstDef: (...a)=>pruneSeatPartsAgainstDef(...a),
   refitSeatAfterParts: (...a)=>seatRefitMod.refitSeatAfterParts(...a),
   renderCrItems: (...a)=>deskSetupMod.renderCrItems(...a),
   renderLauncher: (...a)=>renderLauncher(...a),

@@ -44,6 +44,7 @@ const equipPartOnSeat = deps.equipPartOnSeat;
 const gachaMod = deps.gachaMod;   // 읽는 함수
 const loadSavedItemsIntoSession = deps.loadSavedItemsIntoSession;
 const premiumMod = deps.premiumMod;
+const pruneSeatPartsAgainstDef = deps.pruneSeatPartsAgainstDef;
 const refitSeatAfterParts = deps.refitSeatAfterParts;
 const renderCrItems = deps.renderCrItems;
 const renderLauncher = deps.renderLauncher;
@@ -160,6 +161,8 @@ function mergeCatalogIntoSavedParts(catalogObj){
     seats.forEach(s=>{ if(s.charDef&&s.charDef.equippedParts){ for(const c in s.charDef.equippedParts){ if(removedIds.includes(premiumMod.partEntryId(s.charDef.equippedParts[c]))){ delete s.charDef.equippedParts[c]; unequipPartFromSeat(s,c); } } } applyClothVisibility(s); });
   }
   premiumMod.setSavedParts(list);   // 카탈로그는 catalog-api.js 가 서버 한 벌로 채운다 — 카탈로그 몫을 이 계정 칸에 쓰지 않는다
+  // 다시 붙이기보다 먼저 — 카테고리가 바뀐 파츠를 옮기고, 켜 둔 동안 바뀌었으면 예전 카테고리에 붙은 것을 뗀다
+  if(premiumMod.alignPartCats([wardrobeMod.wdDraftDef()])) seats.forEach(s=>{ if(!s.remote) pruneSeatPartsAgainstDef(s, s.charDef); });
   // 시작 때 rec.glb 가 없어 못 붙인 파츠를 다시 붙인다 — entry 단위로 돈다.
   // ⚠️ 겹쳐 다는(stackable) 파츠는 stackedPartObjs 에 있다 — equippedPartObjs 만 보면 매번 xf 없이 다시 붙어 자리가 원점으로 간다.
   seats.forEach(s=>{
@@ -199,7 +202,7 @@ function mergeCatalogIntoSavedParts(catalogObj){
     wardrobeMod.refreshWdPreviewChar();
   }
   wardrobeMod.renderWardrobe();
-  /* 🎰 savedParts 가 찬 지금이 미보유 가챠 파츠를 회수할 첫 순간이다(부팅 회수는 카탈로그가 없어 거의 물러난다).
+  /* 🎰 savedParts 가 찬 지금이 미보유 가챠 파츠를 알아볼 첫 순간이다(부팅 회수는 카탈로그가 없어 거의 물러난다). 있으면 보유분을 다시 받아 벗긴다.
      ★ 서버를 아직 못 읽었으면 pruneUnownedGachaParts 가 스스로 물러난다. */
   try{ gachaMod().pruneUnownedGachaParts(); }
   catch(e){ console.warn('[가챠] 카탈로그 도착 후 정리 실패', e); }
@@ -262,8 +265,8 @@ async function fillGlb(){
 function start(session){
   session.on(subscribeCatalogItems());
   session.on(subscribeCatalogDesks());
+  session.on(subscribeCategories());   // 파츠보다 먼저 — 운영이 더한 카테고리를 알아야 그 카테고리 파츠를 붙인다
   session.on(subscribeCatalogParts());
-  session.on(subscribeCategories());
   session.on(subscribeUnlocks());
   session.onReset(clearCatalogShare);
   session.onReset(()=>{ lastObj.items = lastObj.desks = lastObj.parts = null; });

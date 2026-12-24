@@ -443,6 +443,25 @@ async function judge(S){
     chk(E.retries === 1, '  ↳ 받은 뒤(live)엔 열어도 다시 묻지 않는다');
   }
   {
+    /* 열린 목록이 «없음» · «받는 중» · «못 불러옴» 을 가를 수 있게 — 목록 상태 알림 · 접속 상태 듣기 상태 */
+    const E = mk(); E.start(); await flush();
+    let st = 0;
+    E.mod.open('lobby', () => {}, () => { st++; });
+    chk(E.mod.presenceStatus() === 'idle', '목록을 받기 전에는 접속 상태를 안 듣는다(idle)');
+    E.last().err(new Error('x'));
+    chk(st === 1 && E.mod.status() === 'error', '★ 열려 있는 동안 목록 받기가 실패하면 onStatus');
+    E.mod.close('lobby'); E.mod.open('lobby', () => {}, () => { st++; });
+    E.last().ok({ f1: {} }); await flush();
+    const w = E.pres[E.pres.length - 1];
+    w.st('waiting'); const a = E.mod.presenceStatus();
+    w.st('failed'); const b = E.mod.presenceStatus();
+    w.st('live');
+    chk(a === 'waiting' && b === 'failed' && E.mod.presenceStatus() === 'live', '★ presenceStatus — waiting · failed · live');
+    E.mod.close('lobby');
+    const n = st; E.last().err(new Error('x'));
+    chk(st === n && E.mod.presenceStatus() === 'idle', '  닫은 뒤에는 onStatus 를 안 부르고 접속 상태는 idle');
+  }
+  {
     /* 풀린 듣기의 늦은 상태는 버린다 — 지금 열린 목록을 다시 그리지 않는다 */
     const E = mk(); E.start(); await flush(); E.last().ok({ f1: {} });
     let draws = 0;
@@ -624,8 +643,11 @@ const BREAKS = [
   ['FS', '  _loadDetails();   // 켤 때 한 번', '  // 켤 때 안 받음', '켤 때 이름을 안 받음'],
   ['FS', "      if(run !== _run) return;\n      _detailsP = null;", "      _detailsP = null;", '지난 실행의 늦은 이름을 받아 씀'],
   ['FS', '  if(_status === STATUS.READY && _detailsP && !_detailsTried) return NOTICE.loading;\n', '', '첫 이름 받기 동안 이름 없는 목록을 보여 줌'],
-  ['FS', "function close(key){ delete _open[key]; _syncPresence(); }", "function close(key){ _syncPresence(); }", '닫아도 다시 그리기를 부름'],
-  ['FS', "function close(key){ delete _open[key]; _syncPresence(); }", "function close(key){ delete _open[key]; }", '닫아도 접속 상태 구독이 남음'],
+  ['FS', "function close(key){ delete _open[key]; delete _openStatus[key]; _syncPresence(); }", "function close(key){ delete _openStatus[key]; _syncPresence(); }", '닫아도 다시 그리기를 부름'],
+  ['FS', "delete _open[key]; delete _openStatus[key]; _syncPresence();", "delete _open[key]; _syncPresence();", '닫아도 목록 상태를 알림'],
+  ['FS', "    try{ _openStatus[k](); }catch", "    try{ }catch", '열린 목록에 못 불러옴을 안 알림'],
+  ['FS', "function presenceStatus(){ return _presState; }", "function presenceStatus(){ return 'live'; }", '접속 상태를 못 받아도 받았다고 함'],
+  ['FS', "function close(key){ delete _open[key]; delete _openStatus[key]; _syncPresence(); }", "function close(key){ delete _open[key]; delete _openStatus[key]; }", '닫아도 접속 상태 구독이 남음'],
   ['FS', "  const want = (Object.keys(_open).length && _status", "  const want = (_status", '목록이 닫혀 있어도 접속 상태를 들음(상시 1 + n)'],
   ['FS', "  if(want && want === _presKey && _presOff) return;\n", '', '친구가 그대로여도 다시 걺'],
   ['FS', "fid && watching.indexOf(fid) < 0", "fid", '듣고 있는 친구도 또 읽음'],

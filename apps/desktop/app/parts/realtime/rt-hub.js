@@ -15,6 +15,7 @@
    [4005 · 서버 바쁨] 서버가 API 로 토큰을 확인하지 못함(4005) · ready 기다림 시간 초과(번호 없이 앱이 끊음 — 같은 «서버가 느림»)는 1 · 2 · 4초로 다시 붙으면 몰림을 키운다. 첫 시도는 0~60초 흩고(jitter),
      그다음은 60 · 120초 기준 [base/2, base](상한 120초). 횟수는 ready 가 UNAVAILABLE_STABLE_MS 넘게 이어진 뒤 끊겼을 때만 놓는다(잠깐 ready 됐다 또 4005 면 계속 늘어난다).
      이 기다림 동안은 checkAlive(online · 깨어남)도 건너뛰지 않는다 — 네트워크가 돌아온 것이 서버가 한가해진 것은 아니다.
+     waitingOnApi() — 마지막 끊김 · 못 붙음이 이 서버 바쁨인가(방 포트가 90초 포기를 미룬다 — 방 서버는 살아 있다). 토큰 갱신 hello 의 unavailable 은 link 가 다시 보낸다(onApiRecover 로 API 복귀 때 바로).
    [작별] bye(why) — 로그아웃 · 탈퇴 · 계정 바꾸기: bye 를 보내고 서버의 닫힘(1000)을 BYE_WAIT_MS 기다린다(못 받으면 앱이 닫음). 방 leave 는 부르는 쪽이 먼저.
      quit() — 앱 끄기(beforeunload): bye{quit} 를 보내고 바로 닫는다. 작별 뒤 서버는 유예 없이 오프라인 · 자리 비움.
    [살아 있음] checkAlive() — 깨어남(main powerMonitor) · 네트워크 돌아옴(online) 때, 그리고 ready 인 채 KEEPALIVE_IDLE_MS 동안 아무 메시지도 못 받았을 때.
@@ -24,6 +25,9 @@
    [알림] on(종류, fn) — 묶음마다 자기 종류를 건다(KINDS 밖 이름은 던짐 — 오타가 조용히 안 오지 않게). 모르는 종류가 오면 버린다.
      fn({ kind, subject, section, resync:false }). **서버 유예(ready.graceMs)보다 오래 끊겼다 붙으면** 건 함수마다 한 번씩
      fn({ kind, resync:true }) — 끊긴 동안 놓친 알림을 메운다(서버가 ready 를 흩어 보내니 앱이 더 몰아 부르지 않는다).
+   [API 가 닿지 않는 동안] 알림을 받은 기능은 API 로 다시 GET 한다 — API 가 닿지 않는 동안(health.isDown() · shared/api-health.js) 부르면 실패할 요청만 쌓인다.
+     그래서 그 동안 온 알림은 부르지 않고 모아(같은 kind · subject · section 은 하나 · HELD_MAX 를 넘으면 «전부 다시 받기» 하나로) API 복귀(health.onRecover —
+     api-health 가 흩어 부른다) 때 한 번씩 부른다. 그 동안의 다시 붙기 메우기(resync)도 복귀 때 한 번. stop · bye · quit 이면 모은 것을 버린다(다음 로그인은 화면을 새로 받는다).
    [서버 시계] serverNow() — ready.now 로 맞춘 서버 시각(모르면 null · PC 시계로 대신하지 않음). onClock(fn) — 맞출 때(ready 마다) · 놓을 때 부른다(서버 시각으로 화면을 가르는 쪽이 첫 ready 를 기다리지 않게).
    [그 밖의 메시지] onMessage(t, fn) — presence · announce · roomInvited · mobileFocus 와 방(ROOM_TYPES — C 묶음 방 포트 자리)의 메시지.
      send(msg) · request(msg)(rid 답 짝짓기 — presenceGet · random · peek). 방 포트는 이 둘 위에 만든다(방 규칙은 여기 없음).
@@ -90,6 +94,7 @@ const PONG_WAIT_MS = 5000;       // checkAlive 가 보낸 ping 의 답 기다림
 // 끊긴 채 이만큼 지나야 사용자에게 «다시 연결하는 중» 을 알린다 — 방 안(room-rt.js) · 방 밖 런처 띠(rt-status-ui.js)가 이 값 하나를 받아 쓴다.
 // 서버 배포(다시 띄우기 · 방 되살리기)의 끊김(30~45초)이 이 안에 들어가게 · 방 포기(room-rt clientGiveUpMs 90초)보다 짧게
 const RECONNECT_NOTICE_MS = 60000;
+const HELD_MAX = 64;   // API 가 닿지 않는 동안 모아 두는 알림 수 — 넘으면 «전부 다시 받기»(resync) 하나로 바꾼다
 const KEEPALIVE_IDLE_MS = 15000;   // ready 인 채 이만큼 아무것도 못 받으면 checkAlive — 서버가 사라진 걸 늦어도 이 값 + PONG_WAIT_MS(약 20초) 안에 안다
 
 /* 붙을 주소 — 운영 · dev 앱. dev 서버는 이 PC 로컬(dev 용 공개 이름은 없다)이라 dev 기본은 로컬 8787 —
@@ -110,7 +115,9 @@ const sessionIdOf = (uuid) => String(uuid).replace(/[^A-Za-z0-9_-]/g, '').slice(
 
 /** @param {{ createLink: Function, WebSocket: Function | null, url: () => string | null, getToken: (force: boolean) => Promise<string | null>,
  *   getVersion: () => (string | Promise<string>), deviceId: () => string, newSession: () => string,   // newSession — 연결마다 새 세션 id 를 뽑는다(stop · bye · quit 뒤 처음 start 에서)
- *   now?: () => number, setTimeout?: Function, clearTimeout?: Function, random?: () => number, log?: { warn: Function } }} deps */
+ *   onApiRecover?: (fn: () => void) => unknown,   // API 복귀 알림(shared/api-health.js onRecover) — 갱신 hello 가 unavailable 이었으면 link 가 바로 한 번 다시 보낸다
+ *   now?: () => number, setTimeout?: Function, clearTimeout?: Function, random?: () => number, log?: { warn: Function },
+ *   health?: { isDown: () => boolean, onRecover: (fn: () => void) => unknown } | null }} deps   // health — API 가 닿는가(TwApi.health) · 없으면 알림을 늘 바로 부른다 */
 function createRtHub(deps){
   const now = deps.now || (() => Date.now());
   const log = deps.log || console;
@@ -122,6 +129,7 @@ function createRtHub(deps){
   let started = false, claimNext = false, authFails = 0, lostAt = null, sawSessionLost = false;
   let unavailFails = 0, readyAt = null;   // 서버 바쁨으로 다시 붙은 횟수 · 이 연결이 ready 된 때
   let busyUntil = 0;   // 서버 바쁨 기다림이 끝나는 때 — 그 전엔 checkAlive 가 기다림을 건너뛰지 않는다
+  let lastUnavailable = false;   // 마지막 끊김 · 못 붙음이 서버 바쁨(4005 · readyTimeout)인가 — ready · stop 이 놓는다. 방 포트가 «방 포기» 를 미룰지 본다
   let sessionId = null;   // 이 연결의 세션 id — start 가 비어 있을 때 뽑고, 연결을 끝낸 stop · bye · quit 이 비운다(다음 로그인은 새 id)
   let state = STATE.OFF, userCode = null, lastClose = null;
   let clockOff = null;   // 서버 시계 − PC 시계(ms) — ready.now 로 맞춘다(연결이 ready 될 때마다). 아직 못 맞췄으면 null(PC 시계로 대신하지 않는다)
@@ -131,6 +139,28 @@ function createRtHub(deps){
   const tSet = deps.setTimeout || ((f, ms) => setTimeout(f, ms));
   const tClear = deps.clearTimeout || ((h) => clearTimeout(h));
   const random = deps.random || Math.random;
+  const health = deps.health || null;
+  const held = new Map();   // API 가 닿지 않는 동안 온 알림 — kind|subject|section → 알림
+  let heldResync = false;   // 그 동안 다시 붙기 메우기가 있었거나 HELD_MAX 를 넘었다 — 복귀 때 전부 다시 받기 한 번
+  const holding = () => !!health && health.isDown();
+  function hold(p){
+    if(!started) return;   // 끈 뒤(bye 가 서버 닫힘을 기다리는 사이 등) 온 알림은 앞 계정 일 — 모으지 않는다
+    if(heldResync) return;
+    const k = p.kind + '|' + p.subject + '|' + p.section;
+    if(!held.has(k) && held.size >= HELD_MAX){ held.clear(); heldResync = true; return; }
+    held.set(k, p);
+  }
+  function dropHeld(){ held.clear(); heldResync = false; }
+  /* API 복귀 — 모아 둔 알림을 한 번씩. 멈춘 채(stopWith — 세션 잃음 · 다른 기기 등)면 다음 ready 에 전부 다시 받기 한 번으로 미룬다.
+     버리는 것은 stop · bye · quit(dropHeld)뿐 — 유예 안에 다시 붙으면 ready 가 다시 받지 않아, 버리면 그 사이 알림이 사라진다 */
+  function release(){
+    if(!started){ if(held.size){ held.clear(); heldResync = true; } return; }   // 모은 것이 없으면(켜기 전 · stop 뒤) 아무것도 안 남긴다
+    const all = heldResync, list = Array.from(held.values());
+    dropHeld();
+    if(all){ resync(); return; }
+    for(const p of list) emitKind(p.kind, p);
+  }
+  if(health) health.onRecover(release);
 
   const warn = (...a) => { log.warn('[realtime]', ...a); };
   function setState(s){
@@ -164,7 +194,8 @@ function createRtHub(deps){
     lastInAt = now();
     if(m.t === 'notify'){
       if(!kindFns.has(m.kind)) return;   // 모르는 종류는 버린다(서버가 종류를 더해도 옛 앱이 깨지지 않게)
-      emitKind(m.kind, { kind: m.kind, subject: (typeof m.subject === 'string') ? m.subject : null, section: (typeof m.section === 'string') ? m.section : null, resync: false });
+      const p = { kind: m.kind, subject: (typeof m.subject === 'string') ? m.subject : null, section: (typeof m.section === 'string') ? m.section : null, resync: false };
+      if(holding()) hold(p); else emitKind(m.kind, p);
       return;
     }
     if(m.t === 'pong'){ clearPong(); return; }
@@ -183,9 +214,14 @@ function createRtHub(deps){
     lostAt = null;
     lastInAt = now();
     readyAt = now();
+    lastUnavailable = false;
     armKeep(KEEPALIVE_IDLE_MS);   // setState 보다 먼저 — 상태 알림을 받은 쪽이 그 자리에서 끄면 setState(OFF) 가 이 타이머를 푼다
     setState(STATE.READY);
-    if(gap != null && gap > graceOf(m)) resync();
+    const owed = heldResync && !holding();   // 멈춘 채 API 가 돌아왔다(release) — 이번 ready 에 한 번
+    if(gap != null && gap > graceOf(m)){
+      if(holding()){ held.clear(); heldResync = true; }   // API 가 돌아오면 한 번
+      else { dropHeld(); resync(); }   // 다시 받기가 모은 알림까지 덮는다 — 흩는 사이 복귀가 또 부르지 않게
+    }else if(owed){ dropHeld(); resync(); }
   }
   function clearPong(){ if(pongTimer){ tClear(pongTimer); pongTimer = null; } }
   function clearKeep(){ if(keepTimer){ tClear(keepTimer); keepTimer = null; } }
@@ -217,6 +253,7 @@ function createRtHub(deps){
     busyUntil = 0;
     /* hello 뒤 ready 기다림 시간 초과(link fatal 'readyTimeout' · 번호 없음) — 서버가 느린 것이라 4005 와 같게. 소켓도 못 연 'timeout' 은 그대로 1~15초 */
     const act = (fatal === 'readyTimeout' && typeof closeCode !== 'number') ? ACTION.UNAVAILABLE : closeAction(closeCode, closeReason);
+    lastUnavailable = act === ACTION.UNAVAILABLE;
     if(sawSessionLost){ sawSessionLost = false; stopWith(act === ACTION.DEVICE_REMOVED || act === ACTION.OTHER_DEVICE ? STOP_STATES[act] : STATE.SESSION_LOST); return; }
     if(STOP_STATES[act]){ stopWith(STOP_STATES[act]); return; }
     if(act === ACTION.AUTH){
@@ -246,7 +283,7 @@ function createRtHub(deps){
         return o;
       },
       requestKinds: REQUEST_KINDS.slice(), answers: Object.assign({}, ANSWERS),
-      idleCloseMs: 0, busy: () => true, reconnectWanted: () => started,
+      idleCloseMs: 0, busy: () => true, reconnectWanted: () => started, onApiRecover: deps.onApiRecover,
       hooks: { onReady, onMessage: onServerMessage, onClosed },
       now: deps.now, setTimeout: deps.setTimeout, clearTimeout: deps.clearTimeout, random: deps.random, log: deps.log,
     });
@@ -269,7 +306,8 @@ function createRtHub(deps){
   }
   /* 끄기 — 로그아웃 · 계정을 놓을 때. 다시 켜면 처음부터(놓친 알림 메우기 없음 — 그때는 화면을 새로 받는다). */
   function stop(){
-    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null);
+    lastUnavailable = false;
+    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null); dropHeld();
     clearPong();
     if(link) link.close();
     setState(STATE.OFF);
@@ -278,7 +316,7 @@ function createRtHub(deps){
      ready 가 아니면(인증 전 · 끊긴 중) 보낼 곳이 없으니 바로 끈다. 돌려주는 것: 끝나면 풀리는 Promise(던지지 않는다). */
   function bye(why){
     if(!started || !link){ stop(); return Promise.resolve(); }
-    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null);
+    started = false; lostAt = null; userCode = null; sessionId = null; setClock(null); dropHeld();
     clearPong(); clearKeep();   // 서버 닫힘을 기다리는 동안 상태는 아직 ready — 조용함 확인은 여기서 푼다
     if(!link.send({ t: 'bye', why })){ link.close(); setState(STATE.OFF); return Promise.resolve(); }
     return new Promise((res) => {
@@ -288,7 +326,7 @@ function createRtHub(deps){
   /* 앱 끄기(beforeunload) — bye{quit} 를 보내고 기다리지 않고 닫는다(못 가면 서버는 1006 → 유예). */
   function quit(){
     if(!started || !link) return;
-    started = false; sessionId = null; setClock(null);
+    started = false; sessionId = null; setClock(null); dropHeld();
     clearPong();
     link.send({ t: 'bye', why: BYE_WHY.QUIT });
     link.close();
@@ -337,6 +375,8 @@ function createRtHub(deps){
     serverNow: () => (clockOff === null ? null : now() + clockOff),
     isReady: () => state === STATE.READY,
     lastCloseCode: () => lastClose,
+    /* 지금 끊긴 까닭이 서버 바쁨(API 가 토큰을 확인하지 못함 — 4005 · ready 기다림 시간 초과)인가 — 방 포트가 90초 포기를 미룬다(room-rt.js) */
+    waitingOnApi: () => lastUnavailable,
   };
 }
 
@@ -349,7 +389,7 @@ function bindWindowEvents(win, hub){
 }
 
 const api = { PV, KINDS, ROOM_TYPES, MESSAGE_TYPES, REQUEST_KINDS, ANSWERS, CLOSE_CODES, CLOSE_REASONS, ACTION, CLOSE_ACTIONS, closeAction, STATE, isDeviceOff, BYE_WHY,
-  START_WAIT_MS, RESTART_SPREAD_MS, RESTART_READY_WAIT_MS, UNAVAILABLE_SPREAD_MS, UNAVAILABLE_BACKOFF_MS, UNAVAILABLE_STABLE_MS, unavailableDelayMs, BYE_WAIT_MS, PONG_WAIT_MS, KEEPALIVE_IDLE_MS, RECONNECT_NOTICE_MS,
+  START_WAIT_MS, RESTART_SPREAD_MS, RESTART_READY_WAIT_MS, UNAVAILABLE_SPREAD_MS, UNAVAILABLE_BACKOFF_MS, UNAVAILABLE_STABLE_MS, unavailableDelayMs, BYE_WAIT_MS, PONG_WAIT_MS, KEEPALIVE_IDLE_MS, RECONNECT_NOTICE_MS, HELD_MAX,
   REALTIME_URLS, DEV_URL_KEY, DEV_URL_RE, realtimeUrlFor, sessionIdOf, createRtHub, bindWindowEvents };
 if(typeof window !== 'undefined'){
   /* 앱 한 벌 — 연결 공통부 · 토큰 · 버전은 rt-bind.js 가 bind 로 잇는다(ES 모듈이라 이 파일보다 늦게 돈다). */
@@ -365,6 +405,8 @@ if(typeof window !== 'undefined'){
     getVersion: () => need().getVersion(),
     deviceId: () => window.TwDeviceId.store.get(),
     newSession: () => window.TwRequestId.newId(),
+    health: window.TwApi.health,   // api-client.js 가 먼저 실린다 · 만들기에 실패했으면 null(알림을 늘 바로 부른다)
+    onApiRecover: (fn) => { if(window.TwApi.health) window.TwApi.health.onRecover(fn); },   // health 는 api-client.js 가 API 통로를 못 만들면 null — 그땐 갱신 다시 보내기가 흩은 시간 타이머만으로 돈다
   });
   /* rt-bind.js 가 한 번 — { createLink(realtime-link.js), getToken(force), getVersion() } */
   hub.bind = (o) => { bound = o; };

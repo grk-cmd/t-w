@@ -566,10 +566,13 @@ PRELOAD.push('listen-ui.js');   // 🎧 같이 듣기 창(TwListenUi)
 PRELOAD.push('room-pw.js');   // 🔒 잠긴 방 입장 규칙(TwRoomPw — 순수)
 PRELOAD.push('pw-pins.js');   // 🔢 비밀번호 숫자 네 칸(TwPwPins)
 PRELOAD.push('room-pw-ui.js');   // 🔒 비밀번호 창(TwRoomPwUi)
+PRELOAD.push('secret-remember.js');   // 🔑 시크릿룸 코드 기억(TwSecretRemember)
+PRELOAD.push('secret-remember-ui.js');   // 🔑 [방 설정] 코드 기억 줄(TwSecretRememberUi)
 PRELOAD.push('room-info-ui.js');   // 🏷️ 방 안 제목 줄 · [방 설정](TwRoomInfoUi)
 PRELOAD.push('room-lobby-model.js');   // 🗂️ 방 목록 로비 규칙(TwRoomLobbyModel)
 PRELOAD.push('room-lobby-provider.js');   // 🗂️ 로비가 읽는 것(TwRoomLobbyProvider)
 PRELOAD.push('room-lobby-ui.js');   // 🗂️ 방 목록 로비 화면(TwRoomLobbyUi)
+PRELOAD.push('lobby-friends-ui.js');   // 👥 로비의 [친구 목록](TwLobbyFriendsUi)
 PRELOAD.push('recent-rooms.js');      // 🕘 최근 방 규칙 · 저장(TwRecentRooms) — app.js 가 만든다
 PRELOAD.push('recent-rooms-ui.js');   // 🕘 로비 코드 칸 최근 방 목록(TwRecentRoomsUi)
 /* seat-sync-diff.js — 🪑 줄 배치를 다시 할지 규칙(순수). room-entry.js 가 만들 때 TwSeatSyncDiff 를 받으므로 그보다 먼저. */

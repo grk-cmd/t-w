@@ -42,6 +42,13 @@ function lastOut(){ return _lastOut; }
 function slotsReplaced(){ _replacedFns.forEach(fn=>{ try{ fn(); }catch(_){} }); }
 /* 직전 직렬화 결과(칸마다 저장 모양 | null) — 서버에서 받아 앉힐 때와 saveSlots 때 갱신한다. 이 PC 에 저장하지 않는다. */
 let _lastOut = new Array(CHAR_SLOT_MAX).fill(null);
+/* 화면 캐릭터와 _lastOut 은 객체를 나눠 갖지 않는다 — 나누면 화면을 고칠 때 _lastOut 도 바뀌어 «안 바뀜» 으로 보이고, 저장이 밀린 채 다른 PC 의 새 모습을 덮는다.
+   글자(그림 · GLB 는 수 MB)는 복사하지 않고 담는 객체 · 배열만 새로 만든다. */
+function _detach(v){
+  if(Array.isArray(v)) return v.map(_detach);
+  if(!v || Object.prototype.toString.call(v) !== '[object Object]') return v;
+  return Object.fromEntries(Object.entries(v).map(([k, x])=>[k, _detach(x)]));
+}
 /* 캔버스 → dataURL. 이미 dataURL 문자열이면 그대로 통과시킨다(네트워크에서 온 def 등).
    둘 다 아니면 던진다 — saveSlots 가 그 칸을 '직전 저장값 유지'로 처리한다. */
 function _slotImgToDataUrl(c, what){
@@ -121,7 +128,7 @@ function saveSlots(){
      수십 군데서 내용 변화 없이도 불린다. 비교 대상은 직전 직렬화(prevRaw) — 서버에서 받아 앉힌 직후(applySlotObjs)는 그것이 곧 서버 내용이라 달라짐이 아니다. */
   let _str = null;
   try{ _str = JSON.stringify(out); }catch(_){ _str = null; }
-  if(_str !== null) _lastOut = out;
+  if(_str !== null) _lastOut = _detach(out);
   /* 달라졌을 때만 옷장(closet.js)이 쓰기를 예약한다 — onSaved 의 changed 로 가른다. */
   const _changed = _str !== null && _str !== prevRaw;
   _savedFns.forEach(fn=>{ try{ fn(out, _changed); }catch(_){} });
@@ -145,7 +152,7 @@ async function applySlotObjs(arr, which){
   if(!Array.isArray(arr))return;
   let _brokenSlots=0;
   for(let i=0;i<CHAR_SLOT_MAX;i++){if(which && !which.has(i)) continue;   // which 가 있으면 그 칸만(나머지 칸의 캐릭터 객체는 그대로 둔다)
-    const o=arr[i];if(!o){ slots[i]=null; continue; }   // 🧍 옛 저장값(3칸)이면 arr[3]·arr[4] 가 없어 그 칸은 null 로 남는다(패딩)
+    const o=_detach(arr[i]);if(!o){ slots[i]=null; continue; }   // 🧍 옛 저장값(3칸)이면 arr[3]·arr[4] 가 없어 그 칸은 null 로 남는다(패딩)
     let f=null,b=null;const _bad=[];
     try{ f=await loadImg(o.face); }catch(e){ _bad.push('얼굴'); console.warn('[슬롯] '+(i+1)+'번 얼굴 이미지 복원 실패', e); }
     try{ b=await loadImg(o.blink); }catch(e){ _bad.push('감은눈'); console.warn('[슬롯] '+(i+1)+'번 감은눈 이미지 복원 실패', e); }

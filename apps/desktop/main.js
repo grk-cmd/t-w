@@ -118,6 +118,7 @@ const _runBand = RunRect.parseBand(process.argv);
 function _runRectOf(d){ return RunRect.runRect(d.workArea, overlay.runOverlayHeight(d.workArea.height, d), _runBand); }
 const InputDiag = require('./app/parts/shared/input-diag');   // 🩺 한글 씹힘 진단 — 메인 멈춤 · 활성 창 조회 시간(렌더러는 조합 끊김)
 const FrontDiag = require('./app/parts/shared/front-diag');   // 🩺 1분 [프레임] 줄 끝에 앞 창 · 전체화면 비율(게임 · 영상 버벅임 제보)
+const KeyCut = require('./key-cut');   // ⌨️ 등록한 프로그램 하나에서만 키가 안 잡힐 때 알릴지 판정
 const EnvDiag = require('./app/parts/shared/env-diag');   // 🩺 켤 때 [환경] · [GPU 상세] · 1분 [자원](CPU · 메모리를 어느 프로세스가 쓰나)
 const { isSystemPrompt } = require('./app/parts/shared/system-prompt');   // 🔐 앱스토어 · 암호 확인 창이 맨 앞이면 실행 화면을 내린다
 const HelpSite = require('./app/parts/shared/help-site');   // 📘 도움말 탭 틀이 옮겨 갈 수 있는 주소(렌더러와 같은 규칙)
@@ -1022,11 +1023,13 @@ function _kbGuideOffPath(){ try{ return require('path').join(app.getPath('userDa
    ⚠️ 반드시 _inputDiagTick **앞에서** 부른다 — 뒤에서 부르면 비워진 직후라 그 1분 몫을 놓친다.
      (판정 _kbBlindTick 은 커서 보고 뒤에 둔다 — 이번 표본의 커서 이동까지 본 다음 «설명 안 되는 입력» 을 센다) */
 let _kbPrev = { click:0, wheel:0, key:0 };
+let _kbKeyDelta = 0;   // 이번 표본에 들어온 키 수 — _kbCutTick 이 읽는다
 function _kbReadHooks(now){
   const c = _inputDiag;
   const d = (k)=> (c[k] >= _kbPrev[k]) ? (c[k] - _kbPrev[k]) : c[k];
   const dc = d('click'), dw = d('wheel'), dk = d('key');
   _kbPrev = { click:c.click, wheel:c.wheel, key:c.key };
+  _kbKeyDelta = dk;
   if(dk > 0){
     _kbKeyTotal += dk;
     _kbUnexplained = 0;
@@ -1035,12 +1038,16 @@ function _kbReadHooks(now){
   if(dc > 0) _kbClickTotal += dc;
   if(dc + dw + dk > 0) _kbLastHookAt = now;
 }
+/* OS 는 입력이 있었다는데 훅도 커서도 설명하지 못하는 표본인가 */
+function _kbUnexplainedNow(now){
+  let idle = null;
+  try{ idle = powerMonitor.getSystemIdleTime(); }catch(_){ return false; }
+  if(idle !== 0) return false;                             // 지난 1초 안에 OS 가 본 입력이 없다
+  return !(now - _kbLastHookAt < 1500 || now - _kbLastCursorAt < 1500);   // 훅·커서로 설명되는 입력
+}
 function _kbBlindTick(now){
   if(_kbGuideShown || _kbRearm === 2) return;
-  let idle = null;
-  try{ idle = powerMonitor.getSystemIdleTime(); }catch(_){ return; }
-  if(idle !== 0) return;                                   // 지난 1초 안에 OS 가 본 입력이 없다
-  if(now - _kbLastHookAt < 1500 || now - _kbLastCursorAt < 1500) return;   // 훅·커서로 설명되는 입력
+  if(!_kbUnexplainedNow(now)) return;
   _kbUnexplained++;
   if(now - _kbBootAt < KB_BLIND_MIN_UPTIME_MS || _kbUnexplained < KB_BLIND_TICKS) return;
   const n = _kbUnexplained;
@@ -1064,6 +1071,36 @@ function _kbBlindTick(now){
   try{ const f = _kbGuideOffPath(); if(f && require('fs').existsSync(f)) return; }catch(_){}
   _kbShowGuide();
 }
+/* 다른 데선 키가 들어오는데 등록한 프로그램 하나에서만 안 잡힌 때(key-cut.js) — 그 프로그램을 벗어난 뒤 한 번 알린다.
+   Windows 만: mac 은 키가 들어오던 실행이면 권한 문제가 아니라 이 안내로 풀리지 않는다.
+   이번 실행에 키가 한 번도 안 왔으면(_kbKeyTotal 0) 프로그램 탓이 아니다 — 그쪽은 _kbBlindTick 의 안내 몫. */
+function _kbCutTick(now){
+  if(process.platform !== 'win32' || _kbGuideShown) return;
+  const f = lastActiveState;
+  const name = _keyCut.tick({ now, front: f.key || '', name: f.exeName, registered: f.isFocusedAppRegistered, pen: f.isPenApp,
+    keys: _kbKeyDelta, blind: _kbUnexplainedNow(now), rearmed: _kbRearm > 0 && _kbKeyTotal > 0, humanAt: Math.max(_kbLastHookAt, _kbLastCursorAt) });
+  if(!name) return;
+  _kbGuideShown = true;
+  _diagLog('[입력] ⚠️ 이 프로그램에서만 키가 안 들어왔다 — ' + name);
+  try{ const g = _kbGuideOffPath(); if(g && require('fs').existsSync(g)) return; }catch(_){}
+  _kbShowCutGuide(name);
+}
+function _kbShowCutGuide(name){
+  const opts = {
+    type: 'warning', title: 'Together Working',
+    message: '«' + name + '» 에서 키보드 입력이 감지되지 않았어요',
+    detail: '다른 프로그램에서는 키보드가 잡히는데, 이 프로그램을 쓰는 동안에는 들어오지 않았어요.\n\n'
+      + '・이 프로그램이 관리자 권한으로 켜져 있을 수 있어요. 투게더워킹을 완전히 종료한 뒤 아이콘을 우클릭해 «관리자 권한으로 실행» 해 주세요. 켜 둔 채로 누르면 새로 켜지지 않아 바뀌지 않아요.\n'
+      + '・게임은 따로 설치한 보안 프로그램이 없어도 게임에 딸린 보안 기능이 키 입력을 막을 수 있어요. 이때는 투게더워킹에서 풀 수 없고, 마우스를 움직이거나 클릭하는 동안은 그대로 기록돼요.\n'
+      + '・관리자 권한으로 다시 켜도 그대로면 마이홈 › 버그제보 탭에 프로그램 이름을 알려 주세요.',
+    buttons: ['확인'], defaultId: 0, cancelId: 0,
+    checkboxLabel: '다시 보지 않기',
+  };
+  const parent = (mainWindow && !mainWindow.isDestroyed()) ? mainWindow : undefined;
+  Promise.resolve(parent ? dialog.showMessageBox(parent, opts) : dialog.showMessageBox(opts)).then(r=>{
+    if(r && r.checkboxChecked){ try{ const f = _kbGuideOffPath(); if(f) require('fs').writeFileSync(f, String(Date.now())); }catch(_){} }
+  }).catch((err)=>{ _diagLog('[입력] 키 안내창을 못 띄움: ' + (err && err.message || err)); });
+}
 function _kbShowGuide(){
   if(sysinput.nativeLoadFailed().length) return;   // 감지 부품을 못 불러온 판은 부팅 때 «다시 설치» 로 따로 알렸다 — 보안 프로그램 · 관리자 권한 안내는 맞지 않는다
   const mac = process.platform === 'darwin';
@@ -1083,7 +1120,7 @@ function _kbShowGuide(){
     message: '키보드 입력이 감지되지 않고 있어요',
     detail: '타이핑해도 캐릭터가 작업 중으로 인식하지 못해요.\n\n'
       + '・키보드 보안 프로그램(TouchEn nxKey · AhnLab Safe Transaction 등 은행·공공기관용)이 켜져 있으면 키 입력을 막을 수 있어요. 잠시 꺼 보거나 PC 를 다시 시작해 확인해 주세요.\n'
-      + '・작업 중인 프로그램을 «관리자 권한으로 실행» 했다면, Together Working 도 관리자 권한으로 실행해야 키를 볼 수 있어요. (관리자 권한으로 실행하면 컴퓨터 켤 때 자동 실행은 Windows 가 막아요)\n'
+      + '・작업 중인 프로그램을 «관리자 권한으로 실행» 했다면, Together Working 도 관리자 권한으로 실행해야 키를 볼 수 있어요. Together Working 을 완전히 종료한 뒤 실행해 주세요. 켜 둔 채로 누르면 새로 켜지지 않아 바뀌지 않아요. (관리자 권한으로 실행하면 컴퓨터 켤 때 자동 실행은 Windows 가 막아요)\n'
       + '・둘 다 아닌데도 계속 이 알림이 뜨면 마이홈 › 버그제보 탭에 알려 주세요. 설정 › 정보 › «진단 기록 폴더 열기» 의 tw-mouse-diag.log 를 함께 보내 주시면 빨리 볼 수 있어요.',
     buttons: ['확인'], defaultId: 0, cancelId: 0,
     checkboxLabel: '다시 보지 않기',
@@ -1228,8 +1265,11 @@ function _refreshMainWinBounds(){
    ⇒ 커서가 창 밖이면 moveAge 로 아무 판단도 하지 않는다. 창이 없는 곳의 클릭은 우리 창에
      들어갈 수 없으므로, 회수할 것도 없다.
    ⚠️ 좌표계는 스크린 DIP 다(screen.getCursorScreenPoint 와 같은 계). 클라이언트 좌표로
-     바꾸기 **전**의 값을 넣을 것. */
+     바꾸기 **전**의 값을 넣을 것.
+   ⚠️ 최소화한 창은 어디에도 없다 — 자리 캐시(_mainWinScreenBounds)와 UI 사각형은 최소화 전 값이 남아 있어,
+     안 가르면 안 보이는 마이홈 자리에 커서가 올 때마다 클릭 받기를 켰다 끈다. */
 function _ptOnOverlayWindow(pt){
+  if(!_mainWinShown()) return false;
   const b = _mainWinScreenBounds;
   if(!b || !pt) return true;          // 알 수 없으면 예전처럼 동작한다(막지 않는다)
   return pt.x >= b.x && pt.x < b.x + b.width && pt.y >= b.y && pt.y < b.y + b.height;
@@ -1295,7 +1335,7 @@ function _checkCursorNearChar(){
      ⚠️ 이게 없으면 **태블릿 펜으로 대화창 입력칸을 못 누른다.** 펜 앱이 앞이면 forward
        mousemove 가 끊겨서 렌더러가 스스로 판정할 기회가 이 penHitTest 뿐인데, 그 신호가
        캐릭터 반경 안에서만 왔기 때문이다. 실제 제보로 확인된 자리다. */
-  const near = _ptOnOurUI(cx, cy) || _ptOnOtherSeat(cx, cy);   // 남의 캐릭터 · 책상도 우리 창이다
+  const near = _ptOnOverlayWindow(pt) && (_ptOnOurUI(cx, cy) || _ptOnOtherSeat(cx, cy));   // 남의 캐릭터 · 책상도 우리 창이다
   /* 🩹 [2026-10-08 제보 #5] 펜 앱 — 근처(원 안)에 계속 있는데 아직 통과 중이면, 커서가 움직였을 때 150ms 간격으로 다시 묻는다.
      [왜] 아래 분기는 near 가 **바뀔 때만** 묻는다. 원 안에 들어왔지만 메시 위가 아니었다가 메시 위로 옮겨 가면
        near 는 계속 참이라 다시 묻지 않았다 — 펜 앱은 mousemove 가 끊겨 렌더러가 스스로 알 길이 없다.
@@ -1535,6 +1575,7 @@ let _activeWinFailStreak = 0;
    맥 전역 키 훅은 키마다 main 스레드에 묻고 기다리므로, 여기서 잰 멈춤이 곧 키가 밀린 시간이다. */
 const _lagWatch = InputDiag.createLagWatch({ now: () => Date.now(), log: (m) => _diagLog(m), front: () => lastActiveState.exeName });
 let _lagTimer = null;
+const _keyCut = KeyCut.createKeyCutWatch();   // ⌨️ 등록한 프로그램 하나에서만 키가 안 잡힘 — _kbCutTick 이 부른다
 const _frontWatch = FrontDiag.createFrontWatch();   // 🩺 앞 창 · 전체화면 비율 — 1분 [프레임] 줄 꼬리(shared/front-diag.js)
 function startActiveWinPolling(){
   if(_pollTimer) return;
@@ -1628,6 +1669,7 @@ function startActiveWinPolling(){
       try{ _reportCursorActivity(screen.getCursorScreenPoint(), CURSOR_MOVE_MIN_PX); }catch(_){}
       try{ _inputDiagTick(Date.now()); }catch(_){}   // 🩺 [입력] 1분에 한 줄 — 선언부 주석 참고
       try{ _kbBlindTick(Date.now()); }catch(_){}     // ⌨️ 키 훅 미수신 진단 — 선언부 주석 참고(활동으로 쓰지 않는다)
+      try{ _kbCutTick(Date.now()); }catch(e){ _diagLog('[입력] 키 끊김 판정 실패: ' + (e && e.message || e)); }   // ⌨️ 등록한 프로그램 하나에서만 키가 안 잡힘
       try{ _padActivity.poll(); }catch(_){}          // 🎮 게임패드 — _reportPadActivity 주석
     }
   }, 500);
@@ -1731,8 +1773,8 @@ function _guardGhostPassthrough(quietFor){
   }
   let pt; try{ pt = screen.getCursorScreenPoint(); }catch(_){ _ghostSince = 0; return; }
   // 📐 캐릭터뿐 아니라 대화창 등 우리 창 위에서도 유령을 풀어야 한다(_ptOnOurUI 주석).
-  if(!_ptOnOurUI(pt.x - _mainWinScreenBounds.x, pt.y - _mainWinScreenBounds.y)){
-    _ghostSince = 0; _ghostPokes = 0; return;   // 우리 UI 위가 아님 — 통과가 정상
+  if(!_ptOnOverlayWindow(pt) || !_ptOnOurUI(pt.x - _mainWinScreenBounds.x, pt.y - _mainWinScreenBounds.y)){
+    _ghostSince = 0; _ghostPokes = 0; return;   // 우리 UI 위가 아님 · 최소화 — 통과가 정상
   }
   const now = Date.now();
   if(!_ghostSince){ _ghostSince = now; return; }
@@ -3352,7 +3394,7 @@ function _setupMainOnce() {
          ★ 5초에 한 번만 보낸다. 매 tick(0.5초) 보내면 유튜브 자신의 콘솔 로그에 섞여 채널이 시끄러워진다.
          ★ 시각이 아니라 **재생 위치**를 보낸다 — 렌더러는 «시간이 얼마나 흘렀나»가 아니라
            «앞으로 나아가고 있나»로 판정해야 한다. 시간으로 자르면 40분짜리 믹스가 중간에 끊긴다. */
-      /* 🎧 넷째 칸은 광고 중(1) — 같이 듣기가 광고 위치를 노래 위치로 읽어 감아 버리지 않게. 플레이리스트는 앞 세 칸만 읽는다. */
+      /* 🎧 넷째 칸은 광고 중(1) — 같이 듣기가 광고 위치를 노래 위치로 읽어 감아 버리지 않게. 플레이리스트는 진단 기록에만 쓴다. */
       '  function twplBeat(v, paused, ad){ try{ console.log("TWPL:hb:" + Math.floor(v.currentTime||0)'+
       '    + "|" + (isFinite(v.duration) ? Math.floor(v.duration) : -1) + "|" + (paused?1:0) + "|" + (ad?1:0)); }catch(_){} }'+
       /* ⚠️ 첫 tick 을 500ms 기다리지 않는다 — 그 0.5초가 곡이 바뀔 때 "소리가 잠깐 커지는" 구간에
@@ -3531,9 +3573,6 @@ function _setupMainOnce() {
     bgmWin.loadURL(bgmChromeHtml(title));
     bgmView = new BrowserView({
       webPreferences: {
-        // ★ Electron 기본 User-Agent에는 "Electron/xx.x.x"가 포함돼 있어서 유튜브가 임베드를 거부(Error 153).
-        //   순수 Chrome UA로 위장해 정상 임베더로 인식되게 함.
-        // (버전 문자열은 Chromium 최신 안정판을 흉내내는 값 — 너무 낮으면 오히려 차단됨)
         /* ⏱️ [2026-09-12] 이 창은 **일부러 숨긴다** — 플레이리스트 패널 뒤로 밀거나 setOpacity(0) 로
            투명하게 만든다(bgmPositionBehindPlaylist). 그래서 Chromium 이 이 페이지를 «보이지 않는
            페이지»로 보고 타이머를 늦출 수 있다(백그라운드 스로틀링: 1회/초, 5분 넘게 숨어 있으면 1회/분).
@@ -3550,8 +3589,9 @@ function _setupMainOnce() {
         devTools: devtoolsGate.always,   // 보조 창은 관리자 예외 없이 설치본에서 막는다
       }
     });
-    const fakeUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-    bgmView.webContents.setUserAgent(fakeUA);
+    /* ⚠️ 이 창의 User-Agent 는 바꾸지 않는다(setUserAgent · 요청 헤더 모두) — Electron · 앱 이름을 빼거나 버전을 고정하면
+       엔진이 함께 알리는 값과 어긋나고, 유튜브가 앞 60초 분량까지만 보내 곡이 끊긴다(검사 sim-bgm-user-agent). */
+    _diagLog('[BGM] 유튜브 창 브라우저 정보 — ' + bgmView.webContents.getUserAgent());
     // 🚫 유튜브 광고 차단 — ★보수적으로: 확실한 광고 전용 도메인/경로만 차단.
     //   (이전엔 'ad_type=' 'ad_break' 같은 넓은 문자열 패턴도 막았는데, 본 영상 스트림 URL(googlevideo.com)의
     //    쿼리 파라미터에 우연히 매칭돼서 영상 데이터 자체가 차단 → 광고 후 무음이 되는 버그가 있었음.
@@ -3577,7 +3617,6 @@ function _setupMainOnce() {
       if(/^https:\/\/(www\.)?youtube(-nocookie)?\.com/.test(details.url) || /googlevideo\.com/.test(details.url)){
         h['Referer'] = 'https://www.youtube.com/';
         h['Origin']  = 'https://www.youtube.com';
-        h['User-Agent'] = fakeUA;
       }
       cb({ requestHeaders: h });
     });
@@ -4181,7 +4220,7 @@ function _setupMainOnce() {
      "mousemove 가 3초 이상 없음" 인데, 다른 모니터에서는 forward 가 원래 안 오므로
      **가만히 있어도 무조건 조건이 성립한다.** 실제로 제보 로그의 08:27:12~56 구간에서
      사다리 3단계(kick3)가 44초에 10번 발동했고, 그 커서 x 는 전부 3421~3642 —
-     오버레이(2560 폭) 밖이었다. 3단계는 0.8초간 클릭을 가로채므로, 그게 곧
+     오버레이(2560 폭) 밖이었다(최소화 중도 «오버레이 없음» 이다). 3단계는 0.8초간 클릭을 가로채므로, 그게 곧
      "다른 앱 쓰는데 투게더워킹이 튀어나온다" 가 된다.
      ⚠️ 전용 채널을 파지 않는다 — preload 의 onGlobalClick 은 payload 를 그대로 넘기므로
        필드 하나를 얹으면 구버전 preload 와도 짝이 맞는다(모르는 필드는 그냥 무시된다). */

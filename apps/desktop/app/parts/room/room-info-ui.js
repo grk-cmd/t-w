@@ -8,6 +8,8 @@
      저장되면 «✓ 저장됐어요»(CSS 로 잠깐 보였다 사라짐) · 실패하면 칸을 서버 값으로 되돌린다(까닭 있는 거절은 칸 아래 글 · 그 밖은 E-ROOM-04).
    🔒 비밀번호(#962): 서버는 비밀번호를 내려보내지 않는다 — meta.locked 만 보고 «걸려 있음 / 없음» 을 그린다. 시크릿룸은 줄째 없다.
      거는 판정(지금 방장 · 라이선스)은 서버가 한다(forbidden) — 화면은 라이선스가 없다고 확인된 사람에게 단추를 흐리게 · 모르면 누를 때 «확인 중».
+   🔑 내 시크릿룸이면 «들어온 사람이 코드를 기억» 줄이 더 있다 — secret-remember-ui.js 가 그린다. 여기는 칸을 열고 닫을 때 onPanel 알림만 낸다
+     (app.js 가 건다 — 이 모듈이 그 모듈을 몰라야 순환이 안 생긴다).
    classic script(window.TwRoomInfoUi) — app.js 가 방 입장 모듈보다 먼저 createRoomInfoUi(deps) · 부르는 곳은 roomInfoUi.paint().
    검사: checks/sim-room-info-ui.js */
 (function(){
@@ -57,6 +59,10 @@ const meta = deps.meta;
 const saveInfo = deps.saveInfo;
 const notifyError = deps.notifyError;
 
+/* 칸이 열림 · 닫힘 알림 — (칸 머리, 열렸나) */
+const panelFns = [];
+function onPanel(fn){ panelFns.push(fn); }
+
 const $ = (id) => document.getElementById(id);
 /* 방 서버가 거절한 까닭 → 칸 아래 글(사용자가 고칠 입력 · 바뀐 방장이라 오류 번호가 아니다). 그 밖의 실패는 E-ROOM-04. */
 const SERVER_REFUSED_TEXT = Object.freeze({
@@ -98,8 +104,9 @@ function flashSaved(v){
   s.classList.add('show');
 }
 function paintCount(v){
+  const m = meta();
   v.el('TitleCount').textContent = v.el('TitleIn').value.trim().length + '/' + roomSettings.TITLE_MAX;
-  v.el('OpenHint').textContent = v.el('Open').checked ? roomSettings.OPEN_HINT.on : roomSettings.OPEN_HINT.off;
+  v.el('OpenHint').textContent = roomSettings.openHint(v.el('Open').checked, !!(m && m.locked === true));   // 비밀번호를 걸어도 공개는 그대로 — 글로만 알린다
 }
 /* 라이선스가 없다고 확인됨 — 단추를 흐리게(모르면 잠그지 않는다 · 누를 때 «확인 중») */
 function noLicense(){ return !isLicensed() && premiumKnown(); }
@@ -135,6 +142,7 @@ function closePwEntry(v){
 }
 function close(v){
   v.el('Panel').hidden = true;
+  panelFns.forEach((f) => f(v.p, false));
   showError(v, '');
   showPwError(v, '');
   closePwEntry(v);
@@ -169,6 +177,7 @@ function open(v){
   v.el('Panel').hidden = false;
   v.el('TitleIn').value = (typeof m.title === 'string') ? m.title : '';
   fillForm(v, m);
+  panelFns.forEach((f) => f(v.p, true));
   v.el('TitleIn').focus();
 }
 
@@ -280,7 +289,10 @@ for(const v of views){
   v.el('PwConfirmYes').onclick = () => { clearPw(v); };
 }
 
-return { paint };
+/** «✓ 저장됐어요» — 칸 머리로(🔑 코드 기억 줄도 같은 표시를 쓴다) */
+function flashSavedOf(p){ const v = views.find((x) => x.p === p); if(v) flashSaved(v); }
+
+return { paint, flashSavedOf, onPanel };
 }
 
 window.TwRoomInfoUi = { createRoomInfoUi };

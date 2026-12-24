@@ -72,7 +72,7 @@ function pokeStep(f){
 function clickMayKick(state){ return !(state && state.wheel === true); }
 
 /* 고착 회복 사다리 한 칸 — { act, stage }
-   act: 'none'(할 일 없음) · 'skip-off'(다른 모니터) · 'skip-pen'(펜 앱) · 'rearm'(1·2단계) · 'probe'(3단계 — KICK_PROBE_MS 동안 받기)
+   act: 'none'(할 일 없음) · 'skip-off'(다른 모니터 · 최소화) · 'skip-pen'(펜 앱) · 'rearm'(1·2단계) · 'probe'(3단계 — KICK_PROBE_MS 동안 받기)
         · 'skip-offui'(3단계인데 우리 UI 밖 클릭 — 단계 · 연타 시각은 올리고 받기는 안 함)
    f: ignoreSent · offOverlay · penApp · now · lastKickAt · lastMoveSeen · lastPokePen · lastPokeAt · stage · onUI(main 이 실어 보냄 · 모르면 undefined)
    ★ 펜 앱이면 통째로 안 돈다 — 3단계가 그리는 도중 남의 창 포커스를 뺏는 유일한 자리다(펜 앱은 main 50ms 감시가 따로 있다).
@@ -114,7 +114,7 @@ function stallStep(f){
 function staleCaptureStep(f){
   if(!mainArmed(f)) return null;
   if(f.focused) return null;                                 // 우리 창을 쓰는 중
-  if(!f.onOverlay) return null;                              // 다른 모니터 — mousemove 없음이 정상
+  if(!f.onOverlay) return null;                              // 다른 모니터 · 최소화 — mousemove 없음이 정상
   if(f.moveAge < 0 || f.moveAge < FWD_STALE_MS) return null;
   if(!f.prev || !f.pt) return null;
   const dx = f.pt.x - f.prev.x, dy = f.pt.y - f.prev.y;
@@ -133,7 +133,7 @@ function foreignInputStep(f){
   if(!mainArmed(f) || f.focused) return NO;
   let why, poke = null;
   if(f.kind === 'key'){
-    if(f.onOverlay === false) return NO;                     // 다른 모니터 — moveAge 로 판단할 수 없다
+    if(f.onOverlay === false) return NO;                     // 다른 모니터 · 최소화 — moveAge 로 판단할 수 없다
     if(f.moveAge < 0 || f.moveAge < FWD_STALE_MS) return NO;  // mousemove 가 살아 있으면 렌더러가 스스로 고친다
     why = '다른 앱에 키 입력, mousemove ' + f.moveAge + 'ms 없음';
   } else {

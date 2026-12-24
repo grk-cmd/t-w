@@ -4,6 +4,7 @@
    ・1절: 셈 — 날짜 차이 · «그날이 1일» · 카드 글자(D-3 · D-day · 100일) · 이정표(당일 · 50 · 100 단위)
    ・2절: 만들 때 — 오늘 일정 · 태그 알림 받기 · 서버 알림 두 종류 걸기 · 1분 타이머 · ESC 창 등록 · window._closeBellWin
    ・2-2절: 내 코드 없음 — 요청 0
+   ・2-3절: 자정 넘김 — 같은 달이면 요청 없이 고름 · 달 마지막 날 23:55~24:00 에 다음 달을 미리 받아 자정엔 요청 0 · 못 받았으면 어제 것 비우고 바로 받기
    ・3절: 🔔 뱃지 · 알림 목록 — 오늘 일정 · 100일째 기념일 · 친구 태그(토스트) · 창을 열면 읽음 → 뱃지 · 알림 지우기 · 서버 알림이 오면 다시 받기
    ・4절: 달력 — 받는 중 · 못 받음(다시 시도) · 빈 달 ≠ 못 받음 · 받기 전 잠금 · 일정 쓰기 · 태그 · 지우기 · 409 · 늦게 온 앞 달 답 버림
    ・5절: 기념일 · D-day — 받는 상태 · 잠금 · 저장(통째, 새 장 · 태그) · 저장 줄 세우기 · 409 다시 받기 · 계정 바뀜 조용히 · 서버가 바뀌었다고 알리면 다시 받기
@@ -127,7 +128,8 @@ function mkEnv(opt){
   });
   const errMod = {}; new Function('window', 'module', SRC['api-errors.js'])(errMod, undefined);
   const apiErrors = errMod.TwApiErrors.createApiErrors({ notifyError: (code) => { errs.push(code); return true; } });
-  const session = { subs: [], resets: [], setInterval, on(u){ this.subs.push(u); return u; }, onReset(fn){ this.resets.push(fn); },
+  const outs = [];   // 세션 한 번 타이머(session.setTimeout) — 손으로 돌린다
+  const session = { subs: [], resets: [], setInterval, setTimeout(fn, ms){ outs.push({ fn, ms }); return outs.length; }, clearTimeout(h){ if(outs[h - 1]) outs[h - 1].off = true; }, on(u){ this.subs.push(u); return u; }, onReset(fn){ this.resets.push(fn); },
     dispose(){ this.subs.splice(0).reverse().forEach(u => u()); this.resets.splice(0).reverse().forEach(r => r()); } };   // 가짜 세션 — 타이머는 위 가짜로(손으로 돌린다) · 구독 해제 · 비우기 훅은 모아 두고 dispose 가 부른다
   const g = { viewing: null, friends: opt.friends || {} };
   const S = win.MhScheduler.createScheduler({
@@ -147,7 +149,7 @@ function mkEnv(opt){
   });
   if(!opt.noStart) S.startSchedule(session);   // 계정 확인 뒤 app-boot 가 한 번 부르는 시작(만들 때는 받기 · 신호 · 타이머가 없다)
   const calls = (m, re) => authed.log.filter(x => x.method === m && re.test(x.path));
-  return { S, session, scheduleApi, win, els, ls, timers, toasts, errs, escWins, winListeners, g, docUp: () => (docListeners.pointerup || []).forEach(fn => fn({})), st, routes, authed, rt, calls, el: id => document.getElementById(id) };
+  return { S, session, scheduleApi, win, els, ls, timers, outs, toasts, errs, escWins, winListeners, g, docUp: () => (docListeners.pointerup || []).forEach(fn => fn({})), st, routes, authed, rt, calls, el: id => document.getElementById(id) };
 }
 const gridCards = (E) => E.el('mhDdayGrid').children.filter(c => c.classList.contains('mh-dcard') && !c.classList.contains('add'));
 const dayCells = (E) => E.el('mhSchedGrid').children.filter(c => !c.classList.contains('out'));
@@ -313,6 +315,119 @@ await sec('── 2-2. 내 코드 없음 — 요청 0', async () => {
   chk(await noUid(), '내 코드 없음 → 달력 · 보드 · 오늘 일정 · 태그 알림 · 서버 알림 받기 모두 요청 0');
   const m2 = MOD.replace(/\n *if\(!me\) return;[^\n]*/g, '').replace(/\n *if\(!getMyUserId\(\)\) return;[^\n]*/g, '').replace(/\n *if\(!owner \|\| !_schedYM\) return;[^\n]*/, '');
   chk(m2 !== MOD && !(await noUid(m2)), '  mutation test — 내 코드 확인을 빼면 빨강');
+});
+
+await sec('── 2-3. 자정 넘김 — 같은 달 · 미리 받은 다음 달이면 요청 없이', async () => {
+  const RealDate = Date;
+  let fake = null;
+  class FakeDate extends RealDate {
+    constructor(...a){ if(a.length) super(...a); else super(fake); }
+    static now(){ return fake; }
+  }
+  const at = (y, m, d, h, mi, s) => new RealDate(y, m - 1, d, h, mi, s || 0).getTime();
+  const MIDNIGHT = at(2026, 4, 1, 0, 0);
+  /* 3월 14 · 15 · 31일 · 4월 1일에 일정 하나씩. 달마다 받은 횟수를 센다. hold[ym] 이 있으면 그 답을 손으로 푼다 · fail[ym] 번 실패 */
+  const byMonth = { '2026-03': [item('a', '2026-03-14', '어제 일'), item('b', '2026-03-15', '오늘 일'), item('z', '2026-03-31', '마지막 날 일')], '2026-04': [item('c', '2026-04-01', '새 달 일')] };
+  const run = async (src, startAt, o) => {
+    o = o || {}; fake = startAt;
+    const E = mkEnv({ src, routes: { 'GET /v2/me/schedules': (b, path) => { const ym = monthOfPath(path);
+      if(o.fail && o.fail[ym] > 0){ o.fail[ym]--; return apiErr(503); }
+      if(o.hold && o.hold[ym]) return o.hold[ym].p.then(() => byMonth[ym] || []);
+      return byMonth[ym] || []; } } });
+    await tick();
+    E.month = (ym) => E.calls('GET', new RegExp('^/v2/me/schedules\\?month=' + ym + '$')).length;
+    E.at = async (t) => { fake = t; E.timers.forEach(x => { if(x.ms === 60 * 1000) x.fn(); }); await tick(); };
+    E.live = () => E.outs.filter(x => !x.off && !x.done);
+    E.fire = async () => { const x = E.live()[0]; x.done = true; x.fn(); await tick(); };
+    E.list = () => { E.S.renderBellList(); return E.el('bellList').textContent; };
+    E.signal = async () => { E.rt.schedule.forEach(fn => fn({ kind: 'schedule' })); await tick(); };
+    return E;
+  };
+  const rollover = async (src) => {
+    globalThis.Date = FakeDate;
+    try{
+      /* 같은 달 안에서 날이 바뀜 → 요청 0 · 오늘 것으로 */
+      const A = await run(src, at(2026, 3, 14, 23, 59));
+      chk(A.month('2026-03') === 1 && A.list().includes('어제 일'), '앱을 켤 때 — 이번 달을 바로 한 번 받는다(그대로)');
+      await A.at(at(2026, 3, 15, 0, 0));
+      chk(A.month('2026-03') === 1 && A.outs.length === 0, '같은 달 안에서 날이 바뀜 → 요청 0 · 미리 받기 0');
+      chk(A.list().includes('오늘 일') && !A.list().includes('어제 일'), '  들고 있는 달에서 오늘 것만 다시 고른다');
+      await A.signal();
+      chk(A.month('2026-03') === 2, '  서버 schedule 신호 → 바로 다시 받는다(그대로)');
+      /* 달 마지막 날 23:55 를 지남 → 남은 시간 안 아무 때에 다음 달 한 번 → 자정엔 요청 0 */
+      const B = await run(src, at(2026, 3, 31, 23, 50));
+      await B.at(at(2026, 3, 31, 23, 54));
+      chk(B.outs.length === 0, '달 마지막 날 23:54 — 아직 미리 받기를 걸지 않는다');
+      await B.at(at(2026, 3, 31, 23, 56));
+      chk(B.outs.length === 1 && B.outs[0].ms >= 0 && B.outs[0].ms <= MIDNIGHT - at(2026, 3, 31, 23, 56) && B.month('2026-04') === 0, '23:55 지남 → 자정까지 남은 시간 안 아무 때로 미리 받기를 건다');
+      await B.at(at(2026, 3, 31, 23, 57));
+      chk(B.outs.length === 1, '  1분 뒤에 또 걸지 않는다');
+      await B.fire();
+      chk(B.month('2026-04') === 1 && B.list().includes('마지막 날 일'), '  때가 오면 다음 달을 한 번 받아 들고 있는다(오늘 목록은 그대로)');
+      await B.at(MIDNIGHT);
+      chk(B.month('2026-04') === 1 && B.list().includes('새 달 일') && !B.list().includes('마지막 날 일'), '자정 · 미리 받아 둠 → 요청 0 · 새 달에서 오늘 것을 고른다');
+      /* 자정 · 미리 받기 못 함(23:59 에 켬) → 어제 것 비우고 바로 한 번 */
+      const hold = { '2026-04': deferred() };
+      const C = await run(src, at(2026, 3, 31, 23, 59, 30), { hold });
+      await C.at(MIDNIGHT);
+      chk(C.month('2026-04') === 1 && C.live().length === 0, '자정 · 미리 받지 못함 → 흩지 않고 바로 한 번 받는다');
+      chk(!C.list().includes('마지막 날 일'), '  받기 전엔 어제 일정을 비운다(날짜 틀린 일정을 안 보인다)');
+      hold['2026-04'].res(); await tick();
+      chk(C.list().includes('새 달 일'), '  받으면 오늘 것을 보인다');
+      /* 미리 받기 실패 → 자정에 바로 */
+      const F = await run(src, at(2026, 3, 31, 23, 56), { fail: { '2026-04': 1 } });
+      await F.at(at(2026, 3, 31, 23, 57)); await F.fire();
+      chk(F.month('2026-04') === 1 && F.errs.length === 0, '미리 받기 실패는 조용히(오류 번호 없음)');
+      await F.at(at(2026, 3, 31, 23, 58)); await F.at(at(2026, 3, 31, 23, 59));
+      chk(F.live().length === 0 && F.month('2026-04') === 1, '  실패한 달은 그 밤에 다시 걸지 않는다(23:58 · 23:59 틱에 타이머 0)');
+      await F.at(MIDNIGHT);
+      chk(F.month('2026-04') === 2 && F.list().includes('새 달 일'), '  자정에 바로 한 번 받는다');
+      /* 미리 받은 뒤 신호 → 이번 달 다시 받고 · 다음 달은 버리고 남은 시간 안에서 다시 */
+      const D = await run(src, at(2026, 3, 31, 23, 56));
+      await D.at(at(2026, 3, 31, 23, 56, 30)); await D.fire();
+      fake = at(2026, 3, 31, 23, 58); await D.signal();
+      chk(D.month('2026-03') === 2 && D.live().length === 1 && D.live()[0].ms <= 2 * 60 * 1000, '미리 받은 뒤 신호 → 이번 달 다시 받기 · 다음 달은 남은 시간 안에서 다시 건다');
+      await D.fire();
+      chk(D.month('2026-04') === 2, '  때가 오면 다음 달을 다시 받는다');
+      await D.at(MIDNIGHT);
+      chk(D.month('2026-04') === 2 && D.list().includes('새 달 일'), '  자정엔 요청 0');
+      const D2 = await run(src, at(2026, 3, 31, 23, 56));
+      await D2.at(at(2026, 3, 31, 23, 56, 30)); await D2.fire();
+      fake = at(2026, 3, 31, 23, 59, 50); await D2.signal();
+      await D2.at(MIDNIGHT);
+      chk(D2.month('2026-04') === 2 && D2.live().length === 0, '  다시 받을 시간이 없으면 자정에 바로 받는다(버린 다음 달을 쓰지 않는다 · 걸린 타이머는 끈다)');
+      /* 리셋 → 둘 다 비우고 타이머 정리 */
+      const R = await run(src, at(2026, 3, 31, 23, 56));
+      await R.at(at(2026, 3, 31, 23, 56, 30)); await R.fire();
+      await R.at(at(2026, 3, 31, 23, 57));
+      R.S.reset();
+      await R.at(MIDNIGHT);
+      chk(R.month('2026-04') === 2, '리셋 → 미리 받은 다음 달을 버린다(자정에 새로 받음)');
+      const R2 = await run(src, at(2026, 3, 31, 23, 56));
+      await R2.at(at(2026, 3, 31, 23, 57));
+      R2.S.reset();
+      chk(R2.outs.length === 1 && R2.outs[0].off === true, '  걸린 미리 받기 타이머도 끈다');
+      const R3 = await run(src, at(2026, 3, 14, 23, 59));
+      R3.S.reset();
+      await R3.at(at(2026, 3, 15, 0, 0));
+      chk(R3.month('2026-03') === 2, '  리셋 뒤 같은 달 자정 — 앞 계정 달을 쓰지 않고 받는다');
+    }finally{ globalThis.Date = RealDate; }
+  };
+  await rollover(MOD);
+  const red = async (label, patch) => {
+    const src = patch(MOD);
+    if(src === MOD){ chk(false, 'mutation test — ' + label + ' (바뀐 곳이 없다)'); return; }
+    quiet = true; qfail = 0;
+    try{ await rollover(src); }catch(e){ qfail++; }
+    quiet = false;
+    chk(qfail > 0, 'mutation test — ' + label + ' → 빨강');
+  };
+  await red('미리 받기를 안 한다', (x) => x.replace('    _bellArmNext();   // 달 마지막 날', '    // 달 마지막 날'));
+  await red('자정에 또 받는다(미리 받은 달을 안 쓴다)', (x) => x.replace(' && !(_bellMonth && _bellMonth.ym === ym)) _bellMonth = next;', ' && false) _bellMonth = next;'));
+  await red('신호 뒤 미리 받은 다음 달을 안 버린다', (x) => x.replace('    _bellNextTried = null; _bellDropNext(); _bellArmNext();   // 미리 받은', '    // 미리 받은'));
+  await red('자정에 받기 전 어제 일정을 안 비운다', (x) => x.replace('  _bellTodayItems = [];\n  _bellPickToday();\n  _bellLoadToday();', '  _bellPickToday();\n  _bellLoadToday();'));
+  await red('미리 받기 실패한 달을 기억하지 않는다', (x) => x.replace(' _bellNextTried === ym ||', ''));
+  await red('reset 이 미리 받은 달 · 타이머를 안 비운다', (x) => x.replace(' _bellMonth = null; _bellNextTried = null; _bellDropNext();\n', ' _bellMonth = null; _bellNextTried = null;\n'));
 });
 
 await sec('── 3. 🔔 뱃지 · 알림 목록', async () => {
@@ -1052,7 +1167,7 @@ await sec('── 9. mutation test (빨강이 나야 한다)', async () => {
   await broken('태그를 빼도 원래 값으로 안 돌린다', (x) => x.replace("chk.checked = chk.dataset.orig === '1'; ", ""), async (src) => { await tagScenario(src, true); });
   await broken('까닭 글을 안 보인다', (x) => x.replace("if(hint) hint.textContent = PUBLIC_TAG_HINT;", ""), async (src) => { await tagScenario(src, false); });
   await broken('늦게 온 🔔 알림 답의 세대 확인을 뺀다', (x) => x.replace("  if(gen !== _gen) return;\n  _loadFailing = false;\n  const prevIds", "  _loadFailing = false;\n  const prevIds"), async (src) => { await staleBell(src); });
-  await broken('늦게 온 오늘 일정 답의 세대 확인을 뺀다', (x) => x.replace("    if(gen !== _gen) return;\n    const dayObj", "    const dayObj"), async (src) => { await staleBell(src); });
+  await broken('늦게 온 오늘 일정 답의 세대 확인을 뺀다', (x) => x.replace("    if(gen !== _gen) return;\n    _bellMonth = ", "    _bellMonth = "), async (src) => { await staleBell(src); });
   await broken('reset 이 서버 경로의 «받음» 기억을 안 비운다', (x) => x.replace("  scheduleApi.reset();\n", ""), async (src) => { await staleBell(src); });
   await broken('구경을 끝내도 늦게 온 친구 답을 받아 둔다', (x) => x.replace("function _visitStop(){ _visitSeq++; ", "function _visitStop(){ "), async (src) => {
     const dl = deferred();

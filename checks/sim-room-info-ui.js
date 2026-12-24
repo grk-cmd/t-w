@@ -60,7 +60,7 @@ function mkUi(o, src){
   global.document = doc;
   const st = Object.assign({ me: 'u1', code: 'COZY-AB12', meta: { host: 'u1', title: '마감방', hostName: '도토리', open: true }, banned: [], lic: true, known: true, channel: 2, feature: true,
     save: async () => ({ ok: true }) }, o || {});
-  const log = { saves: [], errors: [], asked: 0 };
+  const log = { saves: [], errors: [], asked: 0, rem: [] };
   const premFns = [];
   const UI = classic(src || UI_SRC, 'TwRoomInfoUi');
   const ui = UI.createRoomInfoUi({
@@ -72,6 +72,7 @@ function mkUi(o, src){
     saveInfo: async (room, info) => { log.saves.push([room, info]); return st.save(room, info); },
     notifyError: (c) => log.errors.push(c),
   });
+  ui.onPanel((p, open) => log.rem.push((open ? 'open:' : 'close:') + p));
   /* 서버가 바뀐 meta 를 돌려준 것처럼 — 저장이 성공하면 meta 를 고쳐 paint(room-entry 가 meta 때 부르는 것과 같다) */
   const echo = (info) => { st.meta = Object.assign({}, st.meta, info.title !== undefined ? { title: info.title } : {}, info.open !== undefined ? { open: info.open } : {}, info.inviteAll !== undefined ? { inviteAll: info.inviteAll } : {},
     'pw' in info ? { locked: info.pw !== null } : {}); if('pw' in info && info.pw === null) delete st.meta.locked; ui.paint(); };
@@ -240,6 +241,22 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
   chk(t.el('riPwEntry').hidden && t.pins.ri.every((p) => p.value === ''), '  칸을 닫으면 치다 만 숫자도 비운다');
   delete global.document;
 
+  {
+    const lockCase = async (src) => {
+      const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick();
+      u.el('riPwSet').onclick(); u.typePw('1234'); await settle(); u.echo({ pw: '1234' });
+      const on = u.el('riOpenHint').textContent, kept = u.el('riOpen').checked === true && u.log.saves.length === 1 && !('open' in u.log.saves[0][1]);
+      u.echo({ open: false }); const off = u.el('riOpenHint').textContent;
+      u.echo({ pw: null });
+      return { on, off, kept, plain: u.el('riOpenHint').textContent };
+    };
+    const r = await lockCase();
+    chk(r.kept, '★ 비밀번호를 걸어도 공개는 그대로 — 저장은 비밀번호만');
+    chk(r.on === RS.OPEN_HINT.onPw && r.off === RS.OPEN_HINT.offPw && r.plain === RS.OPEN_HINT.off, '★ 걸린 방의 공개 안내 — 켬 «🔒 로 보여요» · 끔 · 해제하면 원래 글');
+    const HB = "!!(m && m.locked === true));   // 비밀번호를 걸어도";
+    chk(UI_SRC.includes(HB) && (await lockCase(UI_SRC.replace(HB, "false);   // 비밀번호를 걸어도"))).on !== RS.OPEN_HINT.onPw, '  mutation test — 잠김을 안 보면 빨강');
+  }
+
   say('── 3-3. 🙋 방장만 초대');
   t = mkUi(); t.ui.paint(); t.el('riEdit').onclick();
   chk(!t.el('riInviteRow').hidden && t.el('riInviteLbl').textContent === IP.TEXT.hostOnly && t.el('fsRiInviteLbl').textContent === IP.TEXT.hostOnly, '투게더룸 — [방 설정]에 «방장만 친구를 초대할 수 있어요» 줄(두 곳 · 글은 invite-perm.js)');
@@ -263,6 +280,19 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
   t.el('riInviteHost').checked = false; t.el('riInviteHost').onchange(); await settle();
   chk(t.el('riInviteHost').checked === true && t.el('riTitleErr').textContent === '지금 방장만 바꿀 수 있어요' && !t.log.errors.length, '  그새 방장이 바뀜(forbidden) — 되돌리고 칸 아래 글');
   delete global.document;
+
+  say('── 3-4. 🔑 칸 열림 · 닫힘 알림(onPanel) · 저장 표시');
+  {
+    const u = mkUi({ code: 'SCRT-AB12' }); u.ui.paint();
+    u.el('fsRiEdit').onclick();
+    chk(u.log.rem.includes('open:fsRi') && !u.log.rem.includes('open:ri'), '★ [방 설정] 을 열면 그 칸 머리로 코드 기억 줄에 알린다(다른 칸은 아님)');
+    u.log.rem.length = 0; u.el('fsRiEdit').onclick();
+    chk(u.log.rem.join() === 'close:fsRi', '  다시 누르면(닫힘) 닫힘을 알린다');
+    u.el('riEdit').onclick(); u.log.rem.length = 0; u.st.meta = Object.assign({}, u.st.meta, { host: 'u2' }); u.ui.paint();
+    chk(u.log.rem.includes('close:ri'), '★ 그새 방장이 넘어가 칸이 닫히면 코드 기억 줄도 닫힌다');
+    u.ui.flashSavedOf('fsRi');
+    chk(u.el('fsRiSaved').classList.contains('show') && !u.el('riSaved').classList.contains('show'), '  flashSavedOf — 그 칸에만 «✓ 저장됐어요»');
+  }
 
   say('── 4. 방장 · 시크릿룸 판정 · 로비 카드 제목');
   {
@@ -307,6 +337,8 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
       ["  v.el('InviteHost').checked = invitePerm.hostOnly(m);", "  v.el('InviteHost').checked = m.inviteAll === true;", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); return u.el('riInviteHost').checked !== true; }, '★ 처음 값이 꺼짐으로 보임'],
       ["send({ inviteAll: !v.el('InviteHost').checked })", "send({ inviteAll: v.el('InviteHost').checked })", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riInviteHost').checked = false; u.el('riInviteHost').onchange(); await settle(); return !(u.log.saves[0] && u.log.saves[0][1].inviteAll === true); }, '★ 뜻이 거꾸로 저장됨'],
       ["    if(!v.el('Panel').hidden) fillForm(v, m);   // 다른 곳(다른 칸 · 서버)에서 바뀐 값", "", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.st.meta = Object.assign({}, u.st.meta, { open: false }); u.ui.paint(); return u.el('riOpen').checked === true; }, '★ 다른 곳에서 바뀐 값이 안 보임(두 곳이 어긋남)'],
+      ["  panelFns.forEach((f) => f(v.p, true));\n", "", async (src) => { const u = mkUi({ code: 'SCRT-AB12' }, src); u.ui.paint(); u.el('riEdit').onclick(); return !u.log.rem.includes('open:ri'); }, '★ 열어도 코드 기억 줄을 안 읽음'],
+      ["  panelFns.forEach((f) => f(v.p, false));", "", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riEdit').onclick(); return !u.log.rem.includes('close:ri'); }, '닫아도 코드 기억 줄이 안 닫힘'],
     ];
     const missed = [];
     for(const [from, to, broken, what] of BREAKS){

@@ -3,6 +3,7 @@
      슬롯 ↔ 보관함 · 휴지통 · 되살리기는 동작 하나에 서버 요청 하나로 한다. 보관함 목록 · 휴지통 목록은 서버가 준 머리(섬네일)로 그리고 def 는 올릴 때만 받는다.
    서버가 원본이다: 이 PC 에 캐릭터 저장본 · 보관함 사본 · 고친 시각 · 백업 · 충돌 판정이 없다(0.12 의 slot-sync.js · chars.js 의 맞추기 장치는 걷었다).
      올릴 칸 수 · 보관함 20 · 휴지통 기한 · 같이 고친 충돌(낡은 판이어도 받고 앞 모습은 서버 휴지통 «연동 교체» 10일)은 서버가 정한다.
+   API 복귀(health.onRecover — 0~10초 흩은 뒤): 못 올린 고침이 있으면 한 번 올린다. 또 실패하면 고침은 그대로 두고 다음 고침 · 끄기를 기다린다.
    받는 때: 시작할 때(startCloset — 계정 확인 뒤 app-boot) · 서버 신호 `avatars` · 사용자가 «다시 시도» 를 누를 때. 주기도 대기 타이머도 없고 실패 뒤 혼자 되풀이하지 않는다.
    쓰는 때: saveSlots 가 «달라졌다» 고 알린 뒤 3초 묶음 1회(바뀐 칸만 — 새 칸은 만들기 · 있는 칸은 고치기) · 슬롯 ↔ 보관함 · 휴지통 · 되살리기는 누른 즉시.
      받기 전(idle · loading · failed)에는 아무것도 쓰지 않는다. 지우는 것은 명시한 동작(휴지통 이동)뿐 — 화면에서 칸이 비었다고 서버 캐릭터를 지우지 않는다.
@@ -14,7 +15,7 @@
      이 모듈은 스냅샷을 모른다. 스냅샷은 slots[] 에 들어오지 않고, 이 모듈의 쓰기는 slots[] · lastOut 만 보며 받기 전에는 아무것도 쓰지 않으니 스냅샷이 서버로 갈 길이 없다.
    실패(저장 · 옮기기 · 받기)는 오류 번호로 한 번만 알린다(E-CHAR-16~19 · 남의 경로 그림을 못 옮김 E-CHAR-31) — 이어지는 같은 실패는 다시 안 띄운다.
    deps: closetApi · codec(slot-codec.js) · roomFaceCache{ load, save } · slots · CHAR_SLOT_MAX · slotSave{ applySlotObjs, lastOut, onSaved, pullForward, _relinkSeatsToSlots, slotsReplaced } ·
-         getMyUserId · rtOn · toast · notifyError · renderLauncher · creatorOpen · curSlot(읽는 함수) · migrate 에 쓰는 storage(localStorage)
+         getMyUserId · rtOn · toast · notifyError · renderLauncher · creatorOpen · curSlot(읽는 함수) · migrate 에 쓰는 storage(localStorage) · health(TwApi.health)
    내놓는 것: startCloset(session) · useSession(session) · pullCloset(notify) · state() · boxItems() · boxCount() · boxFull() · moveToBox(i) · boxToSlot(avatarId) · trashSlot(i) · trashBox(ids) ·
      trashRows() · restore(trashId) · onChange(fn) · resetCloset() · legacyStep() · unsavedCount() · flushSlots() · flushUnsaved() · waitFlush() · requireReady() · BOX_MAX · deleteWords() · reportFail(r) · serverSlots()
    ⚠️ 전역 이름은 TwCloset. 만들 때는 요청 · 구독 · 타이머를 하지 않는다 — 시작은 startCloset 한 번(app-boot — 구독 · 저장 모으기 타이머 · 비우기는 세션이 쥔다).
@@ -36,6 +37,8 @@ const renderLauncher = deps.renderLauncher;
 const creatorOpen = deps.creatorOpen;
 const curSlot = deps.curSlot;   // 읽는 함수 — 지금 런처에 보이는 칸(먼저 앉힌다)
 const storage = deps.storage;
+const health = deps.health;   // API 복귀 알림(shared/api-health.js · TwApi.health) — 못 올린 고침을 한 번 올린다
+if(!health) throw new Error('[closet] health 가 필요해요');   // 없으면 복귀 때 올리기가 소리 없이 빠진다
 
 const BOX_MAX = 20;                    // 서버 규격(슬롯 밖 캐릭터) — 화면 문구 «보관함 (n/20)»
 const SAVE_DEBOUNCE_MS = 3000;
@@ -50,6 +53,7 @@ const srvDefs = new Map();                               // known 칸 캐릭터�
 let load = 'idle';                                       // 'idle' | 'loading' | 'ready' | 'failed'
 const taken = new Set();   // 새 캐릭터를 올리려다 «그 칸에 이미 있다»(AVATAR_SLOT_TAKEN)고 거절당한 칸 — 다음 받기가 서버 캐릭터로 앉힌다
 let unsubRt = null;   // 서버 신호 구독 해제 함수 — 계정이 바뀌면 풀어 구독이 겹치지 않게
+let unsubRecover = null;   // API 복귀 알림 구독 해제 함수 — 위와 같다
 let sess = null;      // 이번 로그인의 세션 — 저장 모으기 타이머를 맡긴다(세션이 끝나면 세션이 끈다)
 let started = false, gen = 0;
 let saveTimer = null, saveFailShown = false, busy = false;
@@ -131,7 +135,7 @@ async function applyCloset(c, g){
       objs[p.i] = p.obj || null;
       if(!p.same) skipRelink.add(p.i);                                // 다른 캐릭터가 됐거나 비웠다 — 책상 위 좌석은 다음 실행에 바뀐다
       known[p.i] = p.id ? { avatarId: p.id, version: p.version, sig: sigOf(p.obj) } : null;
-      if(p.id) srvDefs.set(p.id, p.def);   // 받은 모양으로 적는다 — 앉히는 중 onLoaded(가챠 회수 등)가 고친 칸은 «고침» 으로 남아 올라간다
+      if(p.id) srvDefs.set(p.id, p.def);   // 받은 모양으로 적는다 — 앉히는 중 onLoaded 가 고친 칸은 «고침» 으로 남아 올라간다
       taken.delete(p.i);
     }
     const oldSlots = slots.slice();
@@ -508,6 +512,7 @@ function startCloset(session){
   started = true;
   useSession(session);
   unsubRt = session.on(rtOn('avatars', () => { pullCloset(false); }));
+  unsubRecover = session.on(health.onRecover(() => { if(unsavedCount()) flushSlots(); }));   // API 복귀(0~10초 흩은 뒤) — 못 올린 고침이 있으면 한 번. 또 실패하면 고침은 그대로 · 번호는 다시 안 띄운다(saveFailShown)
   session.onReset(resetCloset);
   pullCloset(false);
 }
@@ -518,6 +523,7 @@ function resetCloset(){
   saveFailShown = false; started = false; busy = false;
   laneTail = Promise.resolve(); queuedPull = null; queuedNotify = false; pullRunning = false; pullAgain = false; againNotify = false;   // 옛 계정 일은 gen 이 달라 스스로 끝난다 — 새 계정 일은 그것을 기다리지 않는다
   if(unsubRt){ unsubRt(); unsubRt = null; }
+  if(unsubRecover){ unsubRecover(); unsubRecover = null; }
   closetApi.reset();
   changed();
 }

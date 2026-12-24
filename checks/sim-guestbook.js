@@ -128,7 +128,7 @@ function mkEnv(opt){
   return env;
 }
 const sec = async (title, fn) => { say(title); try{ await fn(); }catch(e){ chk(false, '이 절을 못 돌았다 — ' + (e && e.stack || e)); } };
-const HOOKS = ['_mhGbStartWatch', '_mhGbStopWatch', '_mhGbRefreshBadge', '_mhGbMarkAllRead', '_mhReSubscribeGuestbook', 'openMyGuestbook'];
+const HOOKS = ['_mhGbStartWatch', '_mhGbRefreshBadge', '_mhGbMarkAllRead', '_mhReSubscribeGuestbook', 'openMyGuestbook'];
 const ent = (id, o) => { const e = Object.assign({ id, name: '이름' + id, text: '글' + id, ts: 1.7e12, mine: false }, o || {}); if(e.canDelete === undefined) e.canDelete = e.mine; return e; };
 const bookOf = (o) => Object.assign({ entries: [], clap: { count: 0, img: null, emoji: '', todayLeft: 5, dailyMax: 5 }, canWrite: true, version: 1 }, o || {});
 
@@ -138,8 +138,8 @@ async function judge(S){
   CUR_FEED = S.FEED || null;
   await sec('── 1. 만들 때 — 버튼 연결 · window 고리', () => {
     const e = mkEnv({ src: MOD }); const gb = e.mk();
-    chk(HOOKS.every(n => typeof e.ctx[n] === 'function') && !('_mhGbRefreshWriteUI' in e.ctx), 'window 고리 여섯 — 부르는 곳(마이홈 열기 · 닫기 · 관람 · 런처)이 부른다 · 친구 목록으로 쓰기를 판정하던 고리는 없다');
-    chk(gb.open === e.ctx.openMyGuestbook && gb.startWatch === e.ctx._mhGbStartWatch && gb.stopWatch === e.ctx._mhGbStopWatch
+    chk(HOOKS.every(n => typeof e.ctx[n] === 'function') && !('_mhGbRefreshWriteUI' in e.ctx) && !('_mhGbStopWatch' in e.ctx), 'window 고리 다섯 — 부르는 곳(마이홈 열기 · 관람)이 부른다 · 친구 목록으로 쓰기를 판정하던 고리 · 닫을 때 끄던 고리는 없다');
+    chk(gb.open === e.ctx.openMyGuestbook && gb.startWatch === e.ctx._mhGbStartWatch && !('stopWatch' in gb)
       && gb.refreshBadge === e.ctx._mhGbRefreshBadge && gb.markAllRead === e.ctx._mhGbMarkAllRead
       && gb.reSubscribe === e.ctx._mhReSubscribeGuestbook && !('refreshWriteUI' in gb), '반환값은 window 고리와 같은 함수');
     const btn = e.els.mhGuestbookBtn;
@@ -165,10 +165,10 @@ async function judge(S){
     chk(badge.textContent === '99+' && !badge.classList.contains('hidden'), '자기 홈으로 돌아오면 다시 계산');
     e.ctx._mhGbMarkAllRead();
     chk(+e.ls['tw.mhGbLastRead:uA'] > 1e12 && badge.classList.contains('hidden'), '다 읽음 — 지금 시각을 적고 배지를 내린다');
-    e.ctx._mhGbStopWatch();
-    chk((e.kinds.guestbook || []).length === 0 && badge.classList.contains('hidden'), '마이홈을 닫으면 알림 걸기를 떼고 숨긴다');
-    e.calls.length = 0; e.notify({ subject: 'uA' }); await flush();
-    chk(e.calls.length === 0 && badge.classList.contains('hidden'), '  뗀 뒤엔 알림이 와도 안 받는다');
+    e.calls.length = 0; e.ctx._mhGbStartWatch(); await flush();
+    chk(e.calls.length === 0 && badge.classList.contains('hidden'), '마이홈을 다시 열면 받은 숫자를 쓴다(요청 0)');
+    e.answers.count = 3; e.notify({ subject: 'uA' }); await flush();
+    chk(e.calls.length === 1 && badge.textContent === '3' && !badge.classList.contains('hidden'), '  마이홈을 닫아도 알림은 듣는다 — 다음에 열 때 그 숫자');
     const e3 = mkEnv({ src: MOD, me: null }); e3.mk(); e3.ctx._mhGbStartWatch(); await flush();
     chk(e3.calls.length === 0, '내 코드가 없으면 요청 0');
   });

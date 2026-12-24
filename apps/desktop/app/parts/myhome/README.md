@@ -64,7 +64,7 @@ mk('👤 친구 신청', ()=>seatFriendReqMod._friendReqAsk(uid, seat));   // �
   ```
 - 내보내는 것: `start(myId, onFriends, onStatus)`(myhome-init.js 가 부팅 때 한 번) · `stop()` · `status()`(`idle` · `loading` · `error` · `ready`) · `notice()`(문구 또는 null) ·
   `retryIfFailed()`(못 불러왔을 때만 다시 건다 — 목록을 여는 곳이 부른다) · `friendsForCheck()` → Promise<목록 | null> ·
-  `open(key, onUpdate)`(목록이 보이기 시작 — 다시 걸기 · 이름 · 사진 다시 받기 · 접속 상태 듣기 · 열려 있는 동안 바뀌면 onUpdate) · `close(key)`(마지막 목록이 닫히면 접속 상태 구독을 푼다) ·
+  `presenceStatus()`(접속 상태 듣기 — idle · waiting · live · failed) · `open(key, onUpdate, onStatus?)`(onStatus 는 목록 상태가 바뀔 때 · 목록이 보이기 시작 — 다시 걸기 · 이름 · 사진 다시 받기 · 접속 상태 듣기 · 열려 있는 동안 바뀌면 onUpdate) · `close(key)`(마지막 목록이 닫히면 접속 상태 구독을 푼다) ·
   `refreshPresence(ids)` → Promise(듣고 있지 않은 친구만 접속 상태 한 번 읽기) ·
   `refreshProfile(fid)` → Promise<bool>(친구면 이름 · 레벨을 새로 — 듣는 중이면 읽지 않고 true · 친구 아니면 false. myhome-visit.js 가 친구 홈을 열 때).
   `setFavorite(fid, on)` → Promise<bool>(⭐ 켜고 끄기 — 저장했으면 true · 친구 아님 · 그 친구 답 기다리는 중 · 실패면 false. 실패는 E-FR-08, 계정이 바뀌는 틈 · 멈춘 뒤 늦은 답은 조용히 버린다).
@@ -160,7 +160,7 @@ mailFeed.onChange((e)=>mhInitMod.onMailChanged(e));   // 받은 뒤 화면 · �
 `guestbook-feed.js` 는 받아 들고 있는 한 벌 — 새 글 배지(숫자 하나) · 열어 둔 방명록 · 글 쓰기 · 지우기 · 박수 · 폭죽. `guestbook.js` 는 화면(배지 · 독립 팝업 창)만.
 글 30개 정리 · 박수 하루 몫(`todayLeft`) · 남은 수가 다시 차는 때(`resetAt`) · 쓸 수 있는지(`canWrite` — 주인이거나 친구)는 전부 서버가 정한 값이다. 앱이 세지도 정리하지도 판정하지도 않는다. 다만 서버가 준 `todayLeft` 가 0 인 홈에서는 서버가 준 `resetAt`(보기 · 박수 답의 `clap.resetAt` — UTC ISO 시각, `guestbook-api.js` 가 ms 로 읽음 · 못 읽으면 null) 전까지 박수를 보내지 않고 바로 `limit` 을 돌려준다(보내도 429). 지금 시각은 PC 시계가 아니라 서버 시계(`rt.serverNow()` — realtime ready 로 맞춘 값)로 보고, `resetAt` 이 되면(같은 ms 포함) 보내서 서버에 묻는다. 날 경계(한국 자정)를 앱이 세지 않는다. `resetAt` 이 null(옛 요청 기록을 다시 돌려준 박수 답 · 틀린 모양)이거나 서버 시계를 모르면 막지 않고 보낸다. 박수 답의 `resetAt` 은 열어 둔 방명록의 값을 바꾼다(null 이면 null 로).
 
-**받는 때** — 배지: 마이홈을 열 때 `GET /v2/me/guestbook/summary?since=<마지막으로 연 때>` 한 번, 그 뒤 realtime `guestbook` 알림(`subject` = 내 코드) · 오래 끊겼다 붙을 때만. 방명록: 창을 열 때 `GET`, 열려 있는 동안 알림이 오면 다시 `GET`(ETag).
+**받는 때** — 배지: 세션에서 마이홈을 처음 열 때 `GET /v2/me/guestbook/summary?since=<마지막으로 연 때>` 한 번, 그 뒤 realtime `guestbook` 알림(`subject` = 내 코드) · 다시 붙을 때(READY)만. 켠 배지는 마이홈을 닫아도 알림을 듣고, 다시 열면 받은 숫자를 쓴다(요청 0 — 못 받았거나 연결이 끊겨 거둔 뒤면 열 때 다시 받는다). 방명록: 창을 열 때 `GET`, 열려 있는 동안 알림이 오면 다시 `GET`(ETag).
 남의 방명록은 열 때 realtime `guestbookWatch{ owner }` 로 «보는 중» 을 알려야 알림이 오고, 창을 닫으면 `guestbookUnwatch`. 혼자 되풀이해서 받지 않는다 — 못 받으면 창의 «다시 시도» 뿐.
 알림 걸기(`rt.on` · `rt.onState`)는 배지나 방명록이 켜져 있는 동안만이고 둘 다 꺼지면 뗀다. 연결 상태가 비우기를 맡는다 — 연결을 끈 것(OFF · 로그아웃)이면 모두 비우고(열린 창도 닫음), 인증 실패 · 이 PC 연결 끊김(지워짐 · 새 세션) · 업데이트로 끊긴 것은 받은 것만 거두고 걸기는 둔다(다시 붙으면 배지 · 열린 방명록을 한 번씩 다시 받는다).
 
@@ -169,7 +169,7 @@ mailFeed.onChange((e)=>mhInitMod.onMailChanged(e));   // 받은 뒤 화면 · �
 
 **내놓는 것** — feed: `startBadge(uid)` · `stopBadge()` · `refreshBadge()` · `badgeCount()` · `markRead()` · `openBook(uid, owner)` · `closeBook()` · `refreshBook({ manual }?)` · `view()` · `status()` · `owner()` · `write(text)` · `remove(id)` · `clap()` · `clapBusy()` · `setEmoji(v)` · `setImage(dataUrl)` · `onChange(fn)`.
 쓰기는 `{ ok, reason?, code? }` — `reason`: `closed` · `blocked`(`canWrite` 아님) · `empty` · `gone`(그 사이 창을 닫음) · `stale`(로그인이 바뀌는 중 — 조용히) · `busy` · `limit`(하루 몫을 다 씀 — 오류 번호 없는 안내) · `failed`(`code` = 띄운 오류 번호).
-화면의 window 고리(`_mhGbStartWatch` · `_mhGbStopWatch` · `_mhGbRefreshBadge` · `_mhGbMarkAllRead` · `_mhReSubscribeGuestbook` · `openMyGuestbook`)는 예전 이름 그대로.
+화면의 window 고리(`_mhGbStartWatch` · `_mhGbRefreshBadge` · `_mhGbMarkAllRead` · `_mhReSubscribeGuestbook` · `openMyGuestbook`)는 예전 이름 그대로.
 
 **오류 번호** — `E-GB-01`(방명록 받기 실패 — 연 · 누른 받기만) · `E-GB-02`~`05`(서버 거절) · `E-GB-06`(박수 그림을 쓸 수 없음) · `E-GB-07`(512KB 초과). 그 밖의 실패는 공통 `E-NET-*`.
 
@@ -326,10 +326,10 @@ TwMyHomeStickerRules.orderedIds(data)          // app.js renderMyHomeStickers
 
 - **책임**: 친구 홈 구경 화면에서 이름 옆 [＋ 친구 신청] 단추를 보이고 숨긴다. 남의 홈이고 친구가 아니고 내가 보낸 요청도 없을 때만 보인다. 누르면 사유(100자) 창을 띄우고 [신청하기]로 보낸다(네이버 이웃 신청처럼).
 - **deps**: `sendFriendReq(uid, name, msg)` → `{ok, reason}` · `resultView(res, name)` → `{kind, text}`(둘 다 좌석 친구 신청 `seat-friend-req.js` 와 같은 한 벌 — 앞단 검사 · 안내 문구) · `friendNet()`(데이터 provider — `isFriendRequestAlive(toId, myId)` 로 내가 보낸 요청이 살아 있나 · 좌석 친구 신청과 같은 모양) · `friends()`(읽는 함수 — 받은 목록 · 못 받았으면 null) · `friendsForCheck()`(판정용 목록 — friends-sub · 못 읽으면 null) · `getMyUserId` · `toast`.
-- **내놓는 것**: `refresh(viewUid, name)` — `myhome-visit.js` `_mhApplyVisitUI` 가 부른다(내 홈 · 미리보기면 `null`) · `openDialog(uid, name)`. 순수 함수 `cleanReason` · `REASON_MAX` 도 내놓는다(검사용).
+- **내놓는 것**: `refresh(viewUid, name)` — `myhome-visit.js` `_mhPaintVisitUI`(관람 화면 칠하기 — `_mhApplyVisitUI` 도 거쳐 부른다)가 부른다(내 홈 · 미리보기면 `null`) · `openDialog(uid, name)`. 순수 함수 `cleanReason` · `REASON_MAX` 도 내놓는다(검사용).
 - **함정**
   - «살아 있나» 를 묻는 동안 다른 홈으로 넘어가면 늦은 답을 버린다 — 안 버리면 다음 화면에 단추가 켜진다. 보낸 요청 · 친구 목록을 못 읽으면 숨기지도 «신청» 을 열지도 않고 «⟳ 친구 신청 다시 확인» 단추를 보인다(누르면 다시 묻는다 · 보내지 않는다 — 모름을 «있음» · «없음» 으로 치지 않는다). 보낼 때 친구 목록을 못 읽으면(`quiet`) 창 · 적은 사유를 그대로 둔다.
-  - 관람 화면 하나를 여는 동안 `_mhApplyVisitUI` 가 여러 번 불린다 — 같은 uid 면 다시 묻지 않는다. 내 홈으로 오면(`refresh(null)`) 기억을 비운다.
+  - 관람 화면 하나를 여는 동안 `_mhPaintVisitUI` 가 여러 번 불린다 — 같은 uid 면 다시 묻지 않는다. 내 홈으로 오면(`refresh(null)`) 기억을 비운다.
   - 사유 · 이름은 `textContent` 로만 넣는다. 받는 쪽(`friend-manage.js`)도 목록은 `textContent`, 👋 팝업은 `escHtml` 이다.
   - 사유 길이 100자는 서버(`POST /v2/me/friend-requests` 의 `message` · UTF-16 100자)와 규칙 `friendRequests/$toId/$fromId/msg` 와 같다 — 한쪽만 바꾸지 말 것. 사유 칸은 `TwServerFeatures.on('friendReqMsg')` 가 켠다.
   - 실패(저장 실패 · 던짐)는 `E-FR-06`, 이미 친구 · 정원 · 나 · 준비 안 됨은 안내 토스트(좌석 친구 신청과 같은 문구).
@@ -379,7 +379,16 @@ TwMyHomeStickerRules.orderedIds(data)          // app.js renderMyHomeStickers
 
 - **읽기**: 화면은 `mhStateMod._myHomeData()`(= `store.page()` — 얼린 값 · 구경 중이면 그 집 것)를 **그릴 때마다** 읽는다. 값을 직접 고치지 않는다(`_myHomeData().X = …` · `delete …stickers[…]` 없음). `myhome-state.js` 는 예전 이름 그대로 읽는 함수만 내놓는다(쓰는 함수 · `_mhHomeFromServer` · 계정 칸 걷음).
 - **쓰기**: 글 칸 `setFields`(칸에서 벗어남 · 탭 · 창 닫기) · 사진 `setAvatar` · 스티커 `addSticker` · `editSticker`(끌기 · 회전 · 크기는 **놓을 때** 한 번) · `removeSticker` · `moveSticker` · 디자인 `setDesign` · 👑 프리셋 `savePreset(i, 칸)`(못 보낸 고침을 먼저 보내고 PUT 한 칸 → 다시 받기 · E-MH-28) · `applyPreset(i)`(POST …/apply 응답 페이지를 그대로 · 누른 때부터 답이 올 때까지 고치기 잠금 «프리셋으로 바꾸는 중이에요» · 못 보낸 고침이 남으면 적용 안 함 · E-MH-29) · 배경 `setField('bg')` · 초기화 `resetBg` · 그림 올리기 `upload`(주소만 돌려줌). 저장 줄 · 409 · 실패 번호는 전부 상태 주인 몫이라 화면은 «저장했어요» 를 띄우지 않는다. `upload` · `addSticker` 가 `'conflict'`(다시 받는 사이 끝남)를 돌려주면 `'failed'` 처럼 조용히 넘어간다(안내는 상태 주인).
-- **받기**: `loadMyHomePage` = `store.pullMine()`(못 받으면 «마이홈을 못 불러왔어요 [다시 시도]»). 친구 홈 구경은 `store.openView(코드, 이름힌트)` · 돌아오기는 `closeView()` — 내 홈은 사본 없이 그대로라 백업 · 복원이 없다. 이름을 모르면 명함(`social-api.js fetchCards`)으로 한 줄.
+- **받기**: `loadMyHomePage` = `store.pullMine()`. 받은 상태 → 화면 모양은 `mhStateMod._mhLoadView()`(순수 판단 `TwMyHomeState.loadViewOf`) 한 곳이다.
+  - 받은 값(판 `pageVersion`)이 하나도 없으면(받는 중 · 실패 · 계정이 바뀌어 비움) 빈 페이지를 그리지 않는다 — 본문(`#mhHomeLeft` · `#mhHomeRight`)을 숨기고(`#mhPageHome.mh-blank`) 그 자리에 «마이홈을 불러오는 중이에요…» 또는 «마이홈을 못 불러왔어요 [다시 시도]». 방명록 단추는 홈 자료와 따로 받아 남긴다.
+  - 지난번에 받은 값이 있는데 다시 받기가 실패했으면 값은 그대로 보이고 위 띠에 [다시 시도].
+  - 고치기 단추(글 칸 · 툴바 · [+ 스티커] · BGM · 사진 · 제목 [수정] · [마이홈 수정] · 바탕화면 [환경 설정])는 `paintEditLock` 이 남의 집 · 미리보기 · 못 받음일 때 숨긴다(그리기마다 · `_mhPaintVisitUI` 가 부른다). 진입로(사진 · 스티커 관리 창 · 끌기 · 제목 · BGM · [마이홈 수정])도 `store.canEdit()` 을 본다. 닉네임 「수정」 · 일정 입력은 홈 자료와 따로라 구경 · 미리보기만 본다.
+  - «적어보세요» 안내(CSS `:empty:before`)는 글 칸이 열려 있을 때(`contenteditable="true"`)만 — 못 받은 홈 · 남의 빈 소개에는 안 뜬다.
+  - 스티커 편집(우클릭 편집 · × · ✨ · 핸들 · 끌기)은 `_mhCanEditStickers()` = `store.canEdit()` — 같은 한 판단.
+  - 바탕화면 폴더 자유배치는 시작할 때 `canEdit` 을 본다. 옮기는 도중에 받기가 실패하면 띠는 열린 채 남고 [완료]의 저장은 상태 주인이 막는다(요청 0).
+  - 검사: `checks/sim-myhome-load-fail.js`.
+- 친구 홈 구경은 `store.openView(코드, 이름힌트)` · 돌아오기는 `closeView()` — 내 홈은 사본 없이 그대로라 백업 · 복원이 없다. 이름을 모르면 명함(`social-api.js fetchCards`)으로 한 줄.
+- **한 방문에 자료는 한 번**: 집이 바뀔 때(구경 시작 · 끝 · 👁 미리보기 켜고 끄기)만 `_mhApplyVisitUI` — 바탕화면(책장 `onVisit`) · 말랑이(`applyVisit`)에 알려 그 집 자료를 맞춘다. 이름이 늦게 바뀐 때 · 닉네임 편집이 끝난 때는 `_mhPaintVisitUI`(제목줄 · 버튼 · 잠금만). 마이홈 창을 닫는 길의 돌아오기(`closeFriendHomeView({ closing: true })`)는 말랑이를 다시 띄우지 않는다.
 - **사진**: 채팅 · 내 정보 · 플레이리스트 명함은 `store.avatar()`(없으면 `ensureMine({ site:'quiet' })` 한 번). 옛 `firebaseAPI.getMyHome` · `saveMyHome` 은 걷었다(`firebase-init.js`).
 - **바뀐 것**: 스티커 움직임 속도 칸 이름 `animSpd` → `animSpeed`(서버 이름 하나로). 옛 프로필 사진 200,000자 JPEG 되돌리기는 걷었다(서버가 PNG 도 받는다).
 - **로그아웃 · 앱 끄기**: `account.js` 가 `flush()` 뒤 `reset()`, `beforeunload` 가 `flush()`. 마이홈을 닫을 때(`COMMIT` 고리) 글 칸을 넘기고 못 올린 고침을 한 번 보낸다.
@@ -432,10 +441,11 @@ const mallangMod = TwMallang.createMallang({
 
 - **책임**: 내 선물함(받기 · ⭐ · 치움 · 지우기 · 봤음 · 서버 신호 `gifts`)과 그 집에 나온 선물 받기. 받기 · 쓰기는 **한 줄(lane)** 로 하나씩 — 받는 사이 ⭐ 가 순서를 바꾸거나 쓰는 사이 받은 판이 바뀌는 엇갈림이 없다. 같은 선물에 일이 줄에 있으면 `busy`. 순서(⭐ 먼저 → 최신순)는 `order()` 순수 함수 한 곳.
 - **만드는 법**: app.js 가 말랑이 화면 · 수령함 · 마이홈 창보다 먼저 `TwGiftBox.createGiftBox({ api: giftApiMod, giftLib: TwGiftApi, errs, apiErrors, notifyError, toast, rtOn })`. app-boot STEPS `gift` 가 `session.on(giftBoxMod.listen())`(신호만 · 요청 0) · `session.onReset`. 로그아웃 때 `account.js` 가 `reset()`.
-- **내보내는 것**: `box()` → `{ load, items, unseenCount, starCount, boxKeep, starMax }`(받기 전 숫자는 null) · `get(id)` · `isBusy(id)` · `onChange(fn)` · `order(items)` · `pull(notify?)` · `openTab()`(받기 → 안 본 게 있으면 봤음) · `seen()` · `star(id, on)` · `hide(id)` · `show(id)` · `remove(id)` → `'ok' | 'busy' | 'gone' | 'already' | 'full' | 'starred' | 'guide' | 'failed' | 'stale'` · `attachScreen({ room(), has(id) })` · `enterHome()` · `leaveHome()` · `onScreen()` · `fetchVisible(code, { notify }?)` · `listen()` · `reset()`.
+- **내보내는 것**: `box()` → `{ load, items, unseenCount, starCount, boxKeep, starMax }`(받기 전 숫자는 null) · `get(id)` · `isBusy(id)` · `onChange(fn)` · `order(items)` · `pull(notify?)` · `openTab()`(받기 → 안 본 게 있으면 봤음) · `seen()` · `star(id, on)` · `hide(id)` · `show(id)` · `remove(id)` → `'ok' | 'busy' | 'gone' | 'already' | 'full' | 'starred' | 'guide' | 'failed' | 'stale'` · `attachScreen({ room(), has(id) })` · `enterHome()` · `leaveHome()` · `onScreen()` · `visibleMine()` · `fetchVisible(code, { notify }?)` · `listen()` · `reset()`.
 - **함정**
   - 상한(⭐ 20 · 보관 30)은 서버 응답(`starMax` · `boxKeep`)이다 — 앱에 다시 적지 않는다. 앱이 보관 한도를 넘겨 지우는 일도 없다(서버가 받을 때 정리).
   - 번호: 누른 받기(마이홈 열기 · 서브탭 · [다시 시도])만 `E-GIFT-04` · ⭐ · 치움 `E-GIFT-05` · 지우기 `E-GIFT-06` · 그 집 선물 `E-GIFT-09`. 신호로 받는 것 · 봤음 실패는 번호 없음(배지가 남고 다음 누름에 한 번). 안내 코드(`GIFT_STAR_FULL` · `GIFT_STARRED` · `GIFT_NOT_FOUND`)는 번호 없이 안내(없는 선물이면 받기 한 번).
+  - 받는 때: `enterHome()` 은 아직 못 받았을 때(idle · failed · 받는 중 · 줄에 선 받기가 있음 · ready 에서 신호 받기나 쓰기(⭐ · 치움 · 다시 부르기 · 삭제)가 번호를 내며 실패함 `missed`)만 받는다 — 이미 `ready` 면 요청 0 · 받은 줄이 곧 fresh(그 뒤 바뀜은 서버 신호 `gifts` · 오래 끊겼다 붙음 resync 가 받는다). 👁 미리보기는 `visibleMine()`(받은 줄에서 치우지 않은 것 · 요청 0 · ready 가 아니면 null → 그 집 선물 받기).
   - 화면 규칙: `onScreen()` 은 마이홈이 눈앞이고 들어온 뒤 받기가 한 번 성공했을 때만 목록이 있다. 낙관(요청 전에 화면을 바꿈)은 치움 하나뿐 — 다시 부르기 · ⭐ · 지우기는 서버가 받아야 바뀐다. 안 되는 답은 일(`pending`)만 지우면 서버 값으로 돌아간다. 화면이 가득이면 다시 부르기는 `'full'` 로 요청 0.
   - ⭐ 21번째 · ⭐ 지우기는 요청 없이 막는다. 쓰기가 성공하면 그 줄만 고쳐 그린다(서버 재조회 없음).
   - 계정을 놓으면(`reset`) gen 이 올라 늦게 온 답은 아무것도 적지 않는다. 이 PC 에 적는 키 없음 — 옛 `tw.mallangGiftHidden` 은 첫 실행 `mallang` 단계가 지운다.
@@ -445,10 +455,11 @@ const mallangMod = TwMallang.createMallang({
 
 - **책임**: 내 말랑이 칸(받기 · 등록 · 켜고 끄기 · 지우기 · 통째 저장)과 보고 있는 집 칸(내 집이면 내 칸을 가리킴 · 남의 집이면 그 집 칸). 저장은 한 번에 하나 — 저장 중 고침은 끝난 뒤 최신 칸 · 새 판으로 한 번 더. 저장이 끝나면 서버가 돌려준 칸(번호 0부터)을 그대로 받는다. 보내기는 번호가 아니라 그림 주소로 하므로 번호가 낡아도 상관없다(지운 뒤 남은 칸의 번호를 비우거나 저장 중 눌림을 막지 않는다).
 - **만드는 법**: app.js 가 말랑이 화면보다 먼저 `TwMallangStore.createMallangStore({ api: giftApiMod, giftLib: TwGiftApi, errs: TwApiErrors, apiErrors: TwApiErrors.store, notifyError, toast })`. 앱을 끌 때(`beforeunload`) · 로그아웃 올리기(`account.js`)가 `flush()`, 계정을 놓을 때 `reset()`.
-- **내보내는 것**: `mine()` → `{ load, slots, version, saving, uploading }` · `view()` → `{ owner, mine, load, slots }` · `onChange(fn)` · `pullMine({ site }?)` · `openView(code, isMine)` → 아직 그 집인가 · `closeView()` · `add(dataUrl)` · `toggle(i)` · `remove(i)` → `'ok' | 'failed' | 'conflict' | 'stale' | 'locked' | 'busy' | 'full' | 'uploadFailed'` · `flush()` · `reset()` · `LOAD` · `MSG` · `SLOTS`.
+- **내보내는 것**: `mine()` → `{ load, slots, version, saving, uploading }` · `view()` → `{ owner, mine, load, slots }` · `onChange(fn)` · `pullMine({ site, force }?)` · `openView(code, isMine)` → 아직 그 집인가 · `closeView()` · `add(dataUrl)` · `toggle(i)` · `remove(i)` → `'ok' | 'failed' | 'conflict' | 'stale' | 'locked' | 'busy' | 'full' | 'uploadFailed'` · `flush()` · `reset()` · `LOAD` · `MSG` · `SLOTS`.
 - **함정**
   - **보내기 계약**: 칸 번호(`slot`)는 서버가 저장 때마다 0부터 다시 매기므로 낡을 수 있다. 앱은 번호를 보내지 않고 누른 그림의 `imageUrl` 만 보낸다(`POST /v2/gifts/{userCode}` `{ requestId, imageUrl, message? }`). 서버가 칸에 없는 주소면 409 `GIFT_SLOT_CHANGED` → `E-GIFT-08` + 내 칸 다시 받기. 그래서 이 모듈은 지운 뒤 번호를 비우지 않고, 보내기 쪽도 저장 중 눌림을 막지 않는다.
   - 받기 전(`load !== 'ready'`)엔 고치지 못한다(`locked` · 요청 0). 저장 중이거나 못 올린 고침이 있으면 내 칸 받기는 요청하지 않는다(받은 판이 고친 칸을 덮지 않게).
+  - 이미 받았으면(`ready`) `pullMine` 은 요청 0 — 마이홈 다시 열기 · 집 옮기기 · 보내기 창 열기는 받은 칸을 쓴다. 다시 받는 길: 409(`merged`) · 보내기의 `GIFT_SLOT_CHANGED`(`force`) · 못 받음의 [다시 시도] · `reset` 뒤 처음 받기. 👁 미리보기도 `openView(내 코드, true)` 로 내 칸을 가리킨다(`GET /v2/mallangs/{내 코드}` 없음).
   - 409 `CONCURRENT_UPDATE` 는 내 고침을 버리고 서버 것을 받아 «다른 기기에서 바꾼 내용을 받아왔어요». 실패는 화면을 고친 대로 두고 `E-GIFT-03` 한 번 — 혼자 다시 보내지 않는다(타이머 없음). 다음 고침 · `flush()` 가 한 번 보낸다.
   - 올리기(Storage 내 폴더 — `ownImage` · 10초 상한) 실패는 칸을 그대로 두고 `E-GIFT-02`(PUT 없음). 올리는 중 또 등록은 `busy`. 409 로 다시 받는 사이 올리기가 끝나면 그 그림은 칸에 붙이지 않는다(파일은 남는다 — 탈퇴 때 서버가 지운다).
   - 오류: 받기 `E-GIFT-01`(보내기 창 열기는 `site: 'sendOpen'` → `E-GIFT-07`) · 공통 code(`PREMIUM_REQUIRED` 등)는 `TwApiErrors.store.notify` · 계정이 바뀌는 중(`OWNER_CHANGED` · `NOT_RECEIVED`)은 조용히 · 없는 사람(`USER_NOT_FOUND`)은 «말랑이 없음».
@@ -457,11 +468,12 @@ const mallangMod = TwMallang.createMallang({
 ## `bookshelf-store.js` · `bookmark.js` — 📚 책장 (서버가 원본)
 
 - **책임**: `bookshelf-store.js` — 내 책장(받기 · 통째 저장)과 보고 있는 집의 공개 책. 순서 = 배열 차례, 저장이 끝나면 서버가 돌려준 책(서버가 지금 시각을 넣은 `addedAt` 포함)으로 다시 그린다. 저장은 한 번에 하나 — 저장 중 고침은 끝난 뒤 최신 목록 · 새 판으로 한 번 더. `bookmark.js` — 서랍 · 책등 · 끌어서 순서 · 책 꽂기 창(그리기 · 누름만 — 값은 `put(책 목록)` 으로만 고친다).
-- **만드는 법**: app.js 가 `TwBookshelfStore.createBookshelfStore({ api: bookshelfApiMod, lib: TwMyHomeApi, errs, apiErrors, notifyError, toast })` → `TwBookmark.createBookmark({ bookshelfStore, toast, buildFreeColorPicker })`(`bookmark.js` 는 app.js 앞에 실리고 바탕화면에는 `MYHOME_DESKTOP.onReady` 로 붙는다). 앱을 끌 때 · 로그아웃 올리기(`account.js`)가 `flush()`, 계정을 놓을 때 `reset()`. 모듈을 싣기만 해서는 요청 · 타이머가 없다 — 서랍을 처음 열 때(내 집) · 구경을 시작할 때 받는다.
-- **내보내는 것(store)**: `mine()` → `{ load, books, version, saving }` · `view()` → `{ owner, load, books }`(`load`: `idle` · `loading` · `ready` · `failed` · `missing`) · `onChange(fn)` · `pullMine()` · `openView(code)` · `retryView()` · `closeView()` · `put(books)` → `'ok' | 'failed' | 'conflict' | 'stale' | 'locked' | 'full'` · `uploadImage(dataUrl)` → `{ ok, url }` · `flush()` · `reset()`.
+- **만드는 법**: app.js 가 `TwBookshelfStore.createBookshelfStore({ api: bookshelfApiMod, lib: TwMyHomeApi, errs, apiErrors, notifyError, toast })` → `TwBookmark.createBookmark({ bookshelfStore, toast, getMyUserId, buildFreeColorPicker })`(`bookmark.js` 는 app.js 앞에 실리고 바탕화면에는 `MYHOME_DESKTOP.onReady` 로 붙는다). 앱을 끌 때 · 로그아웃 올리기(`account.js`)가 `flush()`, 계정을 놓을 때 `reset()`. 모듈을 싣기만 해서는 요청 · 타이머가 없다 — 서랍을 처음 열 때(내 집) · 구경을 시작할 때 받는다.
+- **내보내는 것(store)**: `mine()` → `{ load, books, version, saving }` · `view()` → `{ owner, load, books }`(`load`: `idle` · `loading` · `ready` · `failed` · `missing`) · `onChange(fn)` · `pullMine()` · `openView(code, own?)` · `retryView()` · `closeView()` · `put(books)` → `'ok' | 'failed' | 'conflict' | 'stale' | 'locked' | 'full'` · `uploadImage(dataUrl)` → `{ ok, url }` · `flush()` · `reset()`.
 - **함정**
   - 받기 전(`load !== 'ready'`)엔 고치지 못한다(`locked` · 요청 0 · «불러오는 중이에요» 안내). 이미 받았으면 서랍을 다시 열어도 요청 0. 저장 중이거나 못 올린 고침이 있으면 내 책장 받기는 요청하지 않는다.
   - 409 `CONCURRENT_UPDATE` 는 내 고침을 버리고 서버 것을 받아 «다른 기기에서 바꾼 내용을 받아왔어요». 실패는 화면을 고친 대로 두고 `E-MH-27` 한 번 — 혼자 다시 보내지 않는다. 받기 실패는 서랍의 «못 불러왔어요 [다시 시도]» + `E-MH-26`.
+  - 👁 미리보기(내 집을 방문자 시점으로): `bookmark.js` 가 `openView(내 코드, true)` — 남의 집 경로(`…/{내 코드}/bookshelf`)를 부르지 않고 내 책장의 공개 책을 보여 준다(사본 없음 · 받았으면 요청 0 · 아직이면 내 책장을 한 번 받고 시작 실패는 번호 없음 · [다시 시도] 는 내 책장 받기).
   - 구경: 공개 책을 못 받아도 폴더는 보이고 서랍에 «다시 시도»(시작하며 받다 실패하면 번호 없음 · 누른 다시 시도가 또 실패하면 `E-MH-26`). 없는 사람(`USER_NOT_FOUND`)은 폴더를 숨긴다. 집을 빨리 옮겨도 앞 집 답은 버린다(`gen`).
   - 책등 그림 올리기 실패는 창 안 글(«그림을 올리지 못했어요.»)만 — 그 실패는 `bookmark.js` 가 `E-MH-24` 를 한 번 띄운다(공통 번호를 이미 알렸으면 건너뜀). 새 책은 `addedAt` 을 싣지 않고(서버가 넣는다) 색이 없는 옛 책은 색 칸을 싣지 않는다. 뗀 그림 지우기는 서버 몫이다.
   - 이 PC 사본(`tw.bookmarks`)은 읽지 않는다 — 첫 실행 `myhome` 단계(`first-run-013.js`)가 지운다(올리지 않음).

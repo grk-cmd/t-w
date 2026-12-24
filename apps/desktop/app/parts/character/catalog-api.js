@@ -41,7 +41,7 @@
 const CATALOG_PATH = '/v2/catalog';
 const CATALOG_ASSET_PATH = '/v2/catalog/assets/';
 const CATALOG_TIMEOUT_MS = 8000;   // 본문이 수백 KB 라 API 공통 시간 제한(2.5초)보다 길게
-const CATALOG_KINDS = Object.freeze(['parts', 'items', 'desks', 'categories', 'unlocks']);
+const CATALOG_KINDS = Object.freeze(['categories', 'parts', 'items', 'desks', 'unlocks']);   // 이 차례로 넘긴다 — 파츠를 붙이려면 카테고리를 먼저 알아야 한다
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v) => (typeof v === 'string' ? v : '');
