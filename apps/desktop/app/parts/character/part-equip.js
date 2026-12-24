@@ -651,7 +651,7 @@ function pruneSeatPartsAgainstDef(seat, def){
         //   rec 조회가 실패할 수 있는데, 예전엔 그걸 "일반 파츠 없음"으로 취급해 wrapper를 지웠다 —
         //   착용 중이던 모자 등이 사라지던 경로. def에 entry가 "있는" 파츠는 정보를 못 찾았다고
         //   지우면 안 됨(prune의 목적은 def에서 "빠진" 파츠 제거) — 조회 실패 시 보수적으로 유지.
-        const rec = premiumMod.partRecFor(id, cat);
+        const rec = premiumMod.partRecFor(def, cat, id);
         if(!rec) return true;   // 조회 실패 = 장착 유지
         return !rec.stackable;
       });
@@ -699,9 +699,9 @@ async function applyEquippedPartsToSeat(seat, def){
     const entries = premiumMod.entriesForCat(def, cat);
     for(const entry of entries){
       const id = premiumMod.partEntryId(entry);
-      const rec = premiumMod.partRecFor(id, cat);
+      const rec = premiumMod.partRecFor(def, cat, id);
       if(rec) await equipPartOnSeat(seat, cat, rec, { stackableXf: rec.stackable ? premiumMod.partEntryXf(entry) : null });
-      else _equipWarnOnce('rec:'+cat+':'+id, '[파츠] 파츠 정보를 못 찾아 장착을 건너뜁니다 — cat=' + cat + ' id=' + id);
+      else _equipWarnOnce('rec:'+cat+':'+id, '[파츠] 파츠 정보를 못 찾거나 새 카테고리에 이미 입고 있어 장착을 건너뜁니다 — cat=' + cat + ' id=' + id);
     }
   }
   applyClothVisibility(seat);   // 모두 반영 후 가시성 최종 갱신

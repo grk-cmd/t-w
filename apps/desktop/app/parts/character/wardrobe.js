@@ -2100,25 +2100,25 @@ async function toggleEquip(cat, id){
   } else {
     const rec=savedParts().find(p=>p.id===id&&p.cat===cat);
     if(!rec)return;
-    cat = wornCatOf(def, id, cat) || cat;   // 다른 카테고리에 입혀 있으면 거기서 벗긴다(두 겹으로 입지 않게)
-    const alreadyEquipped = findEntryById(def, cat, id);
-    if(alreadyEquipped){
-      // 이미 착용 중이면 그 파츠만 해제 (stackable/non-stackable 동일)
-      def.partXfMemory[cat+':'+id] = partEntryXf(alreadyEquipped);
-      removeEntryFromCat(def, cat, id);
-      if(previewSeat){
+    const wornCats = Object.keys(def.equippedParts).filter(c=>findEntryById(def, c, id));   // 카탈로그에서 카테고리가 바뀐 파츠는 예전 카테고리에(두 곳에) 남아 있을 수 있다
+    if(wornCats.length){
+      // 이미 착용 중이면 그 파츠만 해제 — 입고 있는 곳 모두 (stackable/non-stackable 동일)
+      wornCats.forEach(c=>{
+        def.partXfMemory[c+':'+id] = partEntryXf(findEntryById(def, c, id));
+        removeEntryFromCat(def, c, id);
+        if(!previewSeat) return;
         if(rec.stackable){
-          unequipStackablePart(previewSeat, cat, id);
+          unequipStackablePart(previewSeat, c, id);
         } else {
           // non-stackable 파츠만 제거, stackable 파츠는 유지
           // ★ 아래 가드는 wrapper가 있을 때만 도는데, 로딩 중이면 wrapper가 없다 — 무효화는 가드 밖에서.
-          _invalidatePendingEquip(previewSeat, cat, null, false);
-          if(previewSeat.equippedPartObjs && previewSeat.equippedPartObjs[cat]){
-            _disposeWrapperFromSeat(previewSeat, previewSeat.equippedPartObjs[cat]);
-            delete previewSeat.equippedPartObjs[cat];
+          _invalidatePendingEquip(previewSeat, c, null, false);
+          if(previewSeat.equippedPartObjs && previewSeat.equippedPartObjs[c]){
+            _disposeWrapperFromSeat(previewSeat, previewSeat.equippedPartObjs[c]);
+            delete previewSeat.equippedPartObjs[c];
           }
         }
-      }
+      });
       if(previewSeat) applyClothVisibility(previewSeat);
     } else {
       // 새로 착용 — xf 계산: partXfMemory 우선, 없으면 rec.defaultXf, 없으면 기본
@@ -2147,6 +2147,8 @@ async function toggleEquip(cat, id){
         if(previewSeat) await equipPartOnSeat(previewSeat, cat, rec);   // non-stackable 모드
       }
     }
+    // 조정 중인 파츠면 지금 입혀 있는 카테고리로 맞춘다 — 벗고 다시 입으면 카테고리가 바뀌어, 그대로 두면 색 · 손잡이가 다른 파츠를 고친다
+    if(activeWdAdj && activeWdAdj.id === id) activeWdAdj.cat = wornCatOf(def, id, cat) || cat;
   }
   renderWardrobe();
 }

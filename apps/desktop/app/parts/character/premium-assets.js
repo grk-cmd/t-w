@@ -468,8 +468,14 @@ function persistSavedParts(){
   if(!accountStore.setQuiet(SAVED_PARTS_KEY, JSON.stringify(savedParts.filter(p=>!p.fromCatalog)))){ console.warn('[파츠] 계정 칸에 쓰지 못했어요'); notifyError('E-CHAR-24'); }
 }
 /* def 의 착용 항목(id · 카테고리)에 맞는 파츠 정보 — 카테고리까지 같은 것을 먼저, 없으면 id 로 찾는다(위 wornCatOf 와 같은 이유).
+   그 파츠를 새 카테고리에도 입고 있으면 null — 안 보이던 동안 다시 입은 캐릭터가 두 겹으로 붙지 않게.
    ⚠️ 붙이기 · 정리 · 카탈로그 도착이 모두 이것을 쓴다 — 따로 찾으면 한쪽은 «있다», 다른 쪽은 «없다» 로 갈려 def 에는 있는데 화면에 안 나온다. */
-function partRecFor(id, cat){ return savedParts.find(p=>p.id===id && p.cat===cat) || savedParts.find(p=>p.id===id) || null; }
+function partRecFor(def, cat, id){
+  const rec = savedParts.find(p=>p.id===id && p.cat===cat);
+  if(rec) return rec;
+  const moved = savedParts.find(p=>p.id===id) || null;
+  return (moved && findEntryById(def, moved.cat, id)) ? null : moved;
+}
 function partsInCat(cat){ return savedParts.filter(p=>p.cat===cat); }
 /* 🎰 카테고리 상한은 "꾸미기 창에 진열되는 파츠"의 상한이다.
    [증상] 가챠 파츠를 등록하려는데 "이 카테고리는 최대 12개까지예요"로 막힌다(제보).
