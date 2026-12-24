@@ -75,7 +75,7 @@ function judge(src){
   return r;
 }
 /* 저장 — 진짜 slot-save · closet 을 가짜 서버(PC 두 대가 같이 쓰는 캐릭터 하나)에 이어 본다 */
-async function judgeSave(src){
+async function judgeSave(src, save){
   const r = []; const t = (ok, msg) => r.push([!!ok, msg]);
   const loadMod = (text, name) => { const w = {}; new Function('window', 'module', 'console', text)(w, undefined, { warn(){}, log(){} }); return w[name]; };
   const lax = (o) => new Proxy(o, { get: (x, k) => k in x ? x[k] : (() => {}) });
@@ -90,7 +90,7 @@ async function judgeSave(src){
     const slots = [null, null, null, null, null], timers = [], ups = [];
     const pm = loadMod(src, 'TwPremiumAssets').createPremiumAssets(lax({ seats: [], slots: () => slots, cBase: () => null, findMySeat: () => null }));
     const cv = (s) => ({ s, toDataURL: () => 'data:' + s, getContext: () => ({ drawImage(){} }) });
-    const ss = loadMod(SS, 'TwSlotSave').createSlotSave(lax({ CHAR_SLOT_MAX: 5, _blankFaceConfirmed: () => false, _blinkEverDrawn: [], _faceEverDrawn: [], _isBlankDraw: () => false, seats: [], slots,
+    const ss = loadMod(save || SS, 'TwSlotSave').createSlotSave(lax({ CHAR_SLOT_MAX: 5, _blankFaceConfirmed: () => false, _blinkEverDrawn: [], _faceEverDrawn: [], _isBlankDraw: () => false, seats: [], slots,
       charDef: (skin, face, blink, top, bot) => ({ skin, face, blink, top, bot }), loadImg: async () => ({}), newCanvas: () => cv('F'), withHeldAssets: (o) => o }));
     ss.onLoaded(() => pm.alignPartCats());
     const srv = { v: 1, def: { skin: 1, face: 'data:F', blink: 'data:F', equippedParts: worn, partXfMemory: {} } };
@@ -145,10 +145,8 @@ say('── 4. mutation test');
   chk(red, name);
 });
 {
-  const inPlace = PA.replace('  def.equippedParts = JSON.parse(JSON.stringify(def.equippedParts));\n', '');
-  chk(inPlace !== PA && (await judgeSave(inPlace)).some(([ok]) => !ok), '사본을 안 만들어 직전 저장 모양까지 바뀜');
-  const memInPlace = PA.replace('def.partXfMemory = JSON.parse(JSON.stringify(def.partXfMemory || {}));', 'def.partXfMemory = def.partXfMemory || {};');
-  chk(memInPlace !== PA && (await judgeSave(memInPlace)).some(([ok]) => !ok), '자리 기억의 사본을 안 만들어 직전 저장 모양까지 바뀜');
+  const shared = SS.replace('_detach(arr[i])', 'arr[i]');
+  chk(shared !== SS && (await judgeSave(PA, shared)).some(([ok]) => !ok), '화면 캐릭터와 직전 저장 모양이 객체를 나눠 가짐(slot-save.js)');
   const noPic = PA.replace("Object.assign({}, partEntryXf(entry), { scale, pos, rot })", '{ scale, pos, rot, color: partEntryXf(entry).color }');
   chk(noPic !== PA && judge(noPic).some(([ok]) => !ok), '그린 그림을 잃음');
 }

@@ -48,7 +48,7 @@ const STEPS = Object.freeze([
   ['bugBadge', PHASE.LATER],         // 🐞 버그제보 탭 «새 답변» 배지 한 번 받기
   ['scheduler', PHASE.LATER],        // 📅 일정 알림 받기
   ['ddays', PHASE.LATER],            // 📌 디데이 보드 받기 — 🔔 알림 배지 · 알림 창이 마이홈 밖에서도 디데이를 센다
-  ['gacha', PHASE.LATER],            // 🎰 가챠 보유분 서버 맞추기(못 가진 가챠 파츠 벗기기 pruneUnownedGachaParts 가 이 답을 쓴다)
+  ['gacha', PHASE.LATER],            // 🎰 가챠 보유분 서버 맞추기(못 가진 가챠 파츠 벗기기가 이 답을 쓴다)
   ['invites', PHASE.LATER],          // 🎟️ 런처 초대장 버튼의 남은 수 한 번 받기
   ['appVersion', PHASE.LATER],       // 🔄 이 PC 앱 판을 서버에 알리기 — 더 새 판을 쓰는 기기가 있으면 업데이트 창(account/app-version-sync.js)
   ['xmasDates', PHASE.LATER],        // 🎄 마감 앞뒤 하루에만 날짜 한 벌(trees/current) 한 번 — 0시 알림함 흩기가 서버 날짜를 쓴다(그 밖엔 요청 0)

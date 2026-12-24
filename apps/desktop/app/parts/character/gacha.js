@@ -93,7 +93,7 @@ let gachaOwned = {};                  // {partId: 뽑은 횟수} — 서버 값(
 let _gachaUnlocked = {};              // {partId: true} — 서버가 «색 변경 열림» 으로 센 파츠(관리자는 서버가 모두 열어 준다)
 let _srvState = null;                 // { earned, bonus, left, season } — 받기 전엔 null
 /* 보유분을 아는 정도 — 'idle'(시작 전) | 'loading' | 'ready' | 'failed'.
-   미보유 파츠 회수(pruneUnownedGachaParts)의 유일한 전제는 'ready' 다 — 모르는 채로 벗기면 멀쩡한 파츠가 사라진다. */
+   미보유 파츠 벗기기(_stripUnownedGachaParts)의 전제는 'ready' 다 — 모르는 채로 벗기면 멀쩡한 파츠가 사라진다. */
 let _gachaLoad = 'idle';
 let _gachaPulling = false;
 let _gachaPullAgain = false;          // 받는 중에 온 요청 — 끝난 뒤 한 번 더(서버가 그 사이 바뀌었을 수 있다)
@@ -226,27 +226,37 @@ async function gachaDraw(n){
      슬롯을 먼저 돌면 def 에서 이미 빠진 뒤라 좌석 순회가 아무것도 못 찾고 화면의 wrapper 만
      유령으로 남는다. 좌석을 먼저 돌아 def 와 wrapper 를 같이 정리하고, 슬롯 순회는 그때
      자리에 없던 캐릭터(자리추가 안 한 슬롯)만 줍는 뒷정리로 둔다.
-     removeEntryFromCat 은 이미 없는 id 에 다시 불러도 안전하다. */
+     removeEntryFromCat 은 이미 없는 id 에 다시 불러도 안전하다.
+   ⚠️ 이 함수는 벗기지 않는다 — 벗길 것이 있으면 보유분을 다시 받고, 벗기기(_stripUnownedGachaParts)는 그 답으로만 한다.
+     갖고 있던 보유분은 방금 온 캐릭터보다 옛것일 수 있다: 다른 PC 에서 뽑아 입은 파츠를 여기서 벗겨 서버까지 덮는다. */
+let _wornSeq = 0;   // 착용이 바뀌었을 수 있는 때마다 오른다 — 받기를 시작한 뒤 올랐으면 그 답은 지금 착용보다 옛것이다
 function pruneUnownedGachaParts(){
-  /* ★ 전제 검사는 **호출부가 아니라 여기** 있어야 한다. 호출 지점이 넷으로 늘었고(동기화 완료,
-     카탈로그 도착, 꾸미기 커밋, 삼켜진 요청 재시도), 그때마다 같은 조건을 복사하면 언젠가 하나를
-     빠뜨린다. 그 하나가 곧 "보유분을 모르는 채 벗김" 사고다. */
-  if(_gachaLoad !== 'ready') return 0;
-  if(!savedParts() || !savedParts().length) return 0;
-  if(isAdmin()) return 0;
-  const _unowned = id => {
+  _wornSeq++;
+  if(_wearsUnownedGacha()) pullGacha(false);
+}
+function _unownedWornIn(def){
+  if(!def || !def.equippedParts) return [];
+  return Object.keys(def.equippedParts).flatMap(cat => catEquippedIds(def, cat).filter(id => {
     const rec = savedParts().find(p => p.id === id);
     return !!(rec && isGachaPart(rec) && gachaCount(id) <= 0);
-  };
+  }).map(id => ({ cat, id })));
+}
+function _canJudgeUnowned(){
+  /* ★ 전제 검사는 **호출부가 아니라 여기** 있어야 한다. 호출 지점(옷장 받기 · 카탈로그 도착 · 꾸미기 저장 ·
+     보유분 받기 끝)마다 같은 조건을 복사하면 언젠가 하나를 빠뜨리고, 그 하나가 "보유분을 모르는 채 벗김" 사고다. */
+  return _gachaLoad === 'ready' && !!(savedParts() && savedParts().length) && !isAdmin();
+}
+function _wearsUnownedGacha(){
+  if(!_canJudgeUnowned()) return false;
+  const defs = seats.filter(s => s && !s.remote).map(s => s.charDef).concat(slots, wdDraftDef());
+  return defs.some(d => _unownedWornIn(d).length > 0);
+}
+function _stripUnownedGachaParts(){
+  if(!_canJudgeUnowned()) return 0;
   /* def 에서만 뺀다. 화면(wrapper) 정리는 좌석을 아는 호출부가 반환값을 받아서 한다. */
   const _pruneDef = def => {
-    const hit = [];
-    if(!def || !def.equippedParts) return hit;
-    Object.keys(def.equippedParts).forEach(cat => {
-      catEquippedIds(def, cat).forEach(id => {
-        if(_unowned(id)){ removeEntryFromCat(def, cat, id); hit.push({ cat, id }); }
-      });
-    });
+    const hit = _unownedWornIn(def);
+    hit.forEach(h => removeEntryFromCat(def, h.cat, h.id));
     return hit;
   };
   let n = 0;
@@ -292,6 +302,7 @@ async function pullGacha(notify){
   _gachaPulling = true;
   if(_gachaLoad !== 'ready'){ _gachaLoad = 'loading'; if(_gachaInvOpen()) renderGachaInv(); if(_gachaDrawOpen() && !_gachaDrawing) renderGachaDraw(null); }
   let res = 'failed';
+  const wornSeq = _wornSeq;
   try{
     const gen = _gachaPullGen;
     let st = null;
@@ -308,9 +319,12 @@ async function pullGacha(notify){
     return res;
   }finally{
     _gachaPulling = false;
-    if(res === 'ready'){
-      try{ pruneUnownedGachaParts(); }catch(e){ console.warn('[가챠] 미보유 파츠 정리 실패', e); }
-    }else{
+    if(res === 'ready' && wornSeq === _wornSeq){
+      try{ _stripUnownedGachaParts(); }catch(e){ console.warn('[가챠] 미보유 파츠 정리 실패', e); }
+    }else if(res !== 'failed'){
+      if(_wearsUnownedGacha()) _gachaPullAgain = true;   // 받는 사이 착용이 바뀌었거나 답을 버렸다 — 새 답으로 다시 본다
+    }
+    if(res !== 'ready'){
       if(_gachaInvOpen()) renderGachaInv();
       if(_gachaLoad !== 'ready' && _gachaDrawOpen() && !_gachaDrawing) renderGachaDraw(null);   // 뽑기 창도 «못 불러왔어요 · 다시 시도» 로
       if(_gachaLoad === 'failed') _redrawWardrobe();   // 꾸미기 창도 «불러오는 중» → «못 불러왔어요»

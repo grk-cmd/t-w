@@ -334,14 +334,16 @@ await sec('── 4. 받기 — 상태 · 실패 · 경합 · 신호 · 회수',
   const seat = { remote: false, charDef: { equippedParts: { hat: [{ id: 'g' }, { id: 'n' }] } }, stackedPartObjs: { hat: { g: {} } } };
   e.seats.push(seat); e.slots.push({ equippedParts: { hat: [{ id: 'g' }] } });
   e.gs = ST({}); M = e.mk();
-  chk(M.pruneUnownedGachaParts() === 0 && e.prunedDef.length === 0, '서버에서 받기 전에는 벗기지 않는다');
+  M.pruneUnownedGachaParts(); await flush();
+  chk(e.gsLoads === 0 && e.prunedDef.length === 0, '서버에서 받기 전에는 벗기지 않는다');
   e.gsLoadFail = true; await M.pullGacha(false);
   chk(!e.prunedDef.length && seat.charDef.equippedParts.hat.length === 2, '  못 받았으면 벗기지 않는다(보유분을 모른다)');
   e.gsLoadFail = false; await M.pullGacha(false);
   chk(e.prunedDef.join() === 'g,g' && !seat.stackedPartObjs.hat.g && seat.charDef.equippedParts.hat.length === 1 && e.saves === 1, '받은 뒤 — 좌석 · 슬롯의 미보유 가챠 파츠를 벗긴다(일반 파츠는 그대로) · 슬롯 저장');
   chk(e.toasts.some(t => /보유하지 않은 가챠 파츠 2개/.test(t)), '  조용히 벗기지 않는다(안내)');
   e.admin = true; seat.charDef.equippedParts.hat.push({ id: 'g' });
-  chk(M.pruneUnownedGachaParts() === 0, '  관리자는 건너뛴다(보유 없이 착용해 검수)'); e.admin = false;
+  { const n0 = e.gsLoads; M.pruneUnownedGachaParts(); await flush(); await M.pullGacha(false);
+    chk(e.gsLoads === n0 + 1 && seat.charDef.equippedParts.hat.length === 2, '  관리자는 건너뛴다(보유 없이 착용해 검수)'); } e.admin = false;
   /* 벗긴 뒤 저장이 던지면 — E-CHAR-29 한 번(벗긴 것 · 안내는 그대로) */
   const pruneSaveFail = async (src) => {
     const q = mkEnv({ saved: [G('g')], src }); q.saveThrows = true;
