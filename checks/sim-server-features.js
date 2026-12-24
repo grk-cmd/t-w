@@ -19,8 +19,8 @@ for (const f of ['shared/server-features.js', 'app.js', 'desk-companion-prototyp
   if (SRC[f] == null) { say('  ? 원본 못 찾음 — ' + f); process.exit(2); }
 }
 const NAMES = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave', 'inviteHostOnly', 'bugImages', 'receivePrefs', 'bugAnon', 'dayStart'];
-/* 서버가 받은 기능 — 켜 둔다 · xmas: api xmas 컨텍스트(xmas-api.js · t-w-server #342 · #344 · #346 · #347) · chatNotice: /v2/rooms/{code}/notices(t-w-server v0.3.6 · chat-notice-api.js) · chatFocus: /v2/rooms/{code}/focus(t-w-server v0.3.6 · room-focus-api.js · 쌓기는 focus-progress) · googleChange: PUT /v2/me/google(#1101) · friendReqMsg: POST · GET /v2/me/friend-requests 의 message(t-w-server #364) · themeCustomSave: GET · PUT /v2/me/theme-custom(t-w-server #363) */
-const ON = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave'];
+/* 서버가 받은 기능 — 켜 둔다 · xmas: api xmas 컨텍스트(xmas-api.js · t-w-server #342 · #344 · #346 · #347) · chatNotice: /v2/rooms/{code}/notices(t-w-server v0.3.6 · chat-notice-api.js) · chatFocus: /v2/rooms/{code}/focus(t-w-server v0.3.6 · room-focus-api.js · 쌓기는 focus-progress) · googleChange: PUT /v2/me/google(#1101) · friendReqMsg: POST · GET /v2/me/friend-requests 의 message(t-w-server #364) · themeCustomSave: GET · PUT /v2/me/theme-custom(t-w-server #363) · bugImages: 답변 askImages · 답글 images(#1382 · t-w-server #505 · v0.3.23) */
+const ON = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave', 'bugImages'];
 const loadSF = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwServerFeatures; };
 
 function judgeTable(src) {
@@ -111,6 +111,8 @@ say('── 4. mutation test');
     ['받은 기능을 끔', src.replace('googleChange: true,', 'googleChange: false,'), (r) => !r.allOff],
     ['서버가 받은 것을 끔', src.replace('friendReqMsg: true,', 'friendReqMsg: false,'), (r) => !r.allOff],
     ['내 색 저장을 끔', src.replace('themeCustomSave: true,', 'themeCustomSave: false,'), (r) => !r.allOff],
+    ['버그제보 사진을 끔', src.replace('bugImages: true,', 'bugImages: false,'), (r) => !r.allOff],
+    ['서버가 아직 안 받는 것을 켬', src.replace('bugAnon: false,', 'bugAnon: true,'), (r) => !r.allOff],
     ['모르는 이름을 던지지 않음', src.replace("throw new Error('[server-features] 모르는 기능 이름 — ' + name);", 'return false;'), (r) => !r.throws],
     ['표를 얼리지 않음', src.replace('const FEATURES = Object.freeze({', 'const FEATURES = ({'), (r) => !r.frozen],
     ['이름 하나 뺌', src.replace(/  themeCustomSave: true,[^\n]*\n/, ''), (r) => !r.names],

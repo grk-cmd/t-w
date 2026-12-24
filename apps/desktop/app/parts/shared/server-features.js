@@ -17,7 +17,7 @@ const FEATURES = Object.freeze({
   inviteHostOnly: false,            // 🙋 투게더룸 · 시크릿룸 «방장만 초대»(room/invite-perm.js) — realtime 방 meta.inviteAll · roomInvite 거절 ROOM_INVITE_HOST_ONLY(서버 작업 요청 이슈)
   bugAnon: false,                   // 🐞 공개 제보를 게시판에 익명으로(support/bug-board-ui.js 쓰기 칸 체크) — 새 글 anonymous(서버 작업 요청 #1389)
   dayStart: false,                  // 🌅 하루 시작 시각 고르기(focus/day-start.js — 설정 › 포커싱) · 서버 GET · PUT /v2/me/focus/day-start · today.endHour(서버 작업 요청 #1396)
-  bugImages: false,                 // 🐞 버그제보 사진 첨부(support/bug-images.js) — 운영자 «사진 요청» · 글쓴이 답글 사진 최대 4장(서버 작업 요청 #1382)
+  bugImages: true,                  // 🐞 버그제보 사진 첨부(support/bug-images.js) — 운영자 «사진 요청» · 글쓴이 답글 사진(장 수는 서버 imagesMax) · 서버 t-w-server #505
   receivePrefs: false,              // 🙅 방 초대 · 친구 요청 안 받기(room/receive-prefs*.js) — /v2/me/receive-prefs · 막기 · 명함 accepts* 는 서버가(서버 작업 요청 #1385)
 });
 
