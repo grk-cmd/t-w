@@ -4103,7 +4103,7 @@ const slotSaveMod = TwSlotSave.createSlotSave({
 });
 /* 슬롯 저장 · 복원 뒤 할 일 — 이 모듈보다 먼저 만들어지는 위층(프리미엄 · 꾸미기 · 설정 화면)은 여기서 건다.
    서버 원본 옷장(closet.js)은 자기를 만들 때 스스로 건다(onSaved). */
-slotSaveMod.onLoaded(()=>premiumMod.pruneUnownedLicenseAssets());
+slotSaveMod.onLoaded(()=>{ premiumMod.alignPartCats(); premiumMod.pruneUnownedLicenseAssets(); });
 // 옷장은 보통 가챠보다 늦게 받아진다 — 가챠가 끝날 때의 회수는 빈 슬롯을 보고 지나가므로 받아 앉힌 뒤 한 번 더(보유분을 모르면 회수 쪽이 물러난다)
 slotSaveMod.onLoaded(()=>gachaMod.pruneUnownedGachaParts());
 slotSaveMod.onSeatRelinked((old, cur)=>wardrobeMod.relinkDraftSrc(old, cur));
@@ -4294,8 +4294,7 @@ const catalogGlbMod = TwCatalogGlb.createCatalogGlb({
 });
 
 /* ═══ 🔄 카탈로그 실시간 동기화 — 아이템 · 책상 · 파츠 · 카테고리 ═══ */
-/* 본문은 character/catalog-sync.js 로 옮겼다(구역 떼기 C · w2). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
+/* 본문은 character/catalog-sync.js 로 옮겼다(구역 떼기 C · w2). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다. */
 const catalogSyncMod = TwCatalogSync.createCatalogSync({
   applyInteractionUnlocks: (...a)=>iDeskMod.applyUnlocks(...a),
   setAnimalUnlockLevel: (...a)=>window._setAnimalUnlockLevel(...a),
@@ -4325,6 +4324,7 @@ const catalogSyncMod = TwCatalogSync.createCatalogSync({
   gachaMod: ()=>gachaMod,
   loadSavedItemsIntoSession: (...a)=>loadSavedItemsIntoSession(...a),
   premiumMod: premiumMod,
+  pruneSeatPartsAgainstDef: (...a)=>pruneSeatPartsAgainstDef(...a),
   refitSeatAfterParts: (...a)=>seatRefitMod.refitSeatAfterParts(...a),
   renderCrItems: (...a)=>deskSetupMod.renderCrItems(...a),
   renderLauncher: (...a)=>renderLauncher(...a),
