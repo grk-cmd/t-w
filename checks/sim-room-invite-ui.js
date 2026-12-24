@@ -226,6 +226,8 @@ await sec('── 2. 친구 고르기 창', () => {
   chk(txt(w) === '지금 온라인인 친구가 없어요', '  오프라인이 되면 빠진다');
   w.pres = 'failed'; w.onUpdate();
   chk(txt(w) === '친구의 접속 상태를 확인하지 못했어요다시 시도' && w.rows()[1].className === 'lc-btn ghost', '★ 못 받음 — 안내 · [다시 시도]');
+  { const k = mkEnv({ friends: { a: { name: '가나', online: true } }, pres: 'failed' }); k.mk(); k.open();
+    chk(/^친구의 접속 상태를 확인하지 못했어요/.test(txt(k)), '  온라인으로 알던 친구가 있어도 못 받았으면 안내'); }
   const o0 = w.opens.length, c0 = w.closes.length; w.pres = 'waiting'; w.rows()[1].onclick();
   chk(w.closes.length === c0 + 1 && w.opens.length === o0 + 1 && typeof w.onUpdate === 'function' && txt(w) === '친구의 접속 상태를 확인하는 중이에요', '  누르면 닫았다 다시 걸어 새로 묻는다');
   for(const [from, to, why, bad] of [
@@ -320,6 +322,14 @@ await sec('── 4. 창 끌기', () => {
   chk(win.style.left === '280px', '  닫혀 있으면 건드리지 않는다');
   e.open();
   chk(win.style.left === '80px', '  다시 열 때 가둔다');
+  const grow = (mod) => { const g = mkEnv({ friends: {} }, mod); g.mk(); g.open();
+    g.els.roomInvitePickHead.fire('pointerdown', { clientX: 110, clientY: 105 }); g.fireDoc('pointermove', { clientX: 110, clientY: 5000 }); g.fireDoc('pointerup', {});
+    const y0 = parseInt(g.els.roomInvitePickWin.style.top, 10);
+    g.winH = 300; g.friends = { a: { name: '가나', online: true } }; g.onUpdate();
+    return y0 - parseInt(g.els.roomInvitePickWin.style.top, 10); };
+  chk(grow() === 100, '★ 아래로 옮겨 둔 채 열려 있는 동안 목록이 길어져도 화면 안으로 가둔다');
+  const noClamp = MOD.replace('    if(_pickPos) _pickApplyPos();   // 온라인', '    // 온라인');
+  chk(noClamp !== MOD && grow(noClamp) === 0, '  mutation test — 다시 그린 뒤 안 가두면 빨강');
   head.fire('dblclick', { target: e.els.roomInvitePickClose });
   chk(win.style.position === 'fixed', '✕ 더블클릭은 가운데로 돌리지 않는다');
   head.fire('dblclick', {});

@@ -62,11 +62,8 @@ const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
     _pick = { code, sent: new Set(), sending: new Set(), warned: new Set(), gen: 0 };
     _friendsRetry();   // 못 불러왔으면 지금 다시 건다(다시 시도는 목록을 열 때만)
     _listen();
+    pickOv.style.display = 'flex';   // 그리기보다 먼저 — 그린 뒤 화면 안으로 가둘 때 실제 높이를 재야 한다
     _renderPick();
-    pickOv.style.display = 'flex';
-    /* 옮겨 둔 창은 목록 길이가 달라지면 높이도 달라진다 — 열 때마다 화면 안으로 다시 가둔다.
-       (display 를 준 뒤에 재야 offsetHeight 가 실제 높이로 나온다) */
-    if(_pickPos) _pickApplyPos();
   }
   function _listen(){ _friendsOpen('invite', ()=>{ if(_pick && pickOv.style.display !== 'none') _renderPick(); }); }
   /* 목록 대신 한 줄 — retry 면 [다시 시도](닫았다 다시 걸면 못 받은 접속 상태를 다시 묻는다) */
@@ -189,6 +186,7 @@ const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
         ? (INVITE_ROW_H * INVITE_MAX_ROWS) + 'px' : '';
     }
     pickList.scrollTop = top;   // 다시 그려도 보던 자리 그대로
+    if(_pickPos) _pickApplyPos();   // 온라인 친구가 들고 나면 창 높이가 바뀐다 — 옮겨 둔 창을 화면 안으로 다시 가둔다
   }
   function closePick(){ pickOv.style.display='none'; _pick = null; _friendsClose('invite'); }
 
