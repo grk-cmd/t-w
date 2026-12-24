@@ -128,7 +128,7 @@ function mkEnv(opt, mod){
   env.rows = () => els.roomInvitePickList.children;
   env.btnOf = (i) => env.rows()[i].children[2];
   env.nameOf = (i) => env.rows()[i].children[1]._text;
-  env.btnBy = (nm) => env.rows().find(r => r.children[1]._text === nm)?.children[2];
+  env.btnBy = (nm) => env.rows().find(r => r.children[1]?._text === nm)?.children[2];
   env.tick = () => env.timers.forEach(fn => fn && fn());
   env.popup = () => body.children[body.children.length - 1];
   return env;
