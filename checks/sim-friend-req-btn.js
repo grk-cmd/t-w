@@ -70,7 +70,7 @@ function load(src, o = {}){
     resultView: seatResultView(o.seat || SEAT),
     friendNet: () => o.noNet ? null : { isFriendRequestAlive: (to, me) => { log.alive.push([to, me]); if (o.aliveThrows) return Promise.reject(new Error('x')); return o.alivePromise || Promise.resolve(!!o.alive); } },
     friends: () => (o.friendsUnknown ? null : (o.friends || {})), friendsForCheck: async (opts) => { log.checks = (log.checks || 0) + 1; log.quiet = !!(opts && opts.quiet); return o.friendsFail ? null : (o.friends || {}); },
-    getMyUserId: () => 'me', toast: (m) => log.toasts.push(m), acceptsRequests: async (uid) => { log.accepts = (log.accepts || []).concat(uid); if (o.acceptsWait) await o.acceptsWait; return o.accepts === undefined ? null : o.accepts; },
+    getMyUserId: () => 'me', toast: (m) => log.toasts.push(m), acceptsRequests: async (uid) => { log.accepts = (log.accepts || []).concat(uid); if (o.acceptsWait) await o.acceptsWait; return o.accepts === undefined ? null : o.accepts; }, requestedMe: (uid) => !!(o.reqs && o.reqs[uid]),
     reasonOn: () => !o.noReason,
   });
   return { T, mod, D, log };
@@ -176,6 +176,7 @@ async function behave(src, seat){
     { const o = { alive: false, accepts: false }; w = load(src, o); const dim = () => w.D.btn.attrs['aria-disabled'] === 'true'; await w.mod.refresh('u2', '민지');
       const locked = w.D.btn.hidden === false && dim() && w.D.btn.textContent === '＋ 친구 신청' && w.log.accepts.join() === 'u2';
       w.D.btn.onclick(); const told = w.log.toasts.join() === '민지 님은 친구 요청을 받지 않아요' && !find(w.D.win, 'friend-req-ask-ov') && w.log.sends.length === 0;
+      o.reqs = { u2: {} }; w.D.btn.onclick(); r.offThenAsked = !!find(w.D.win, 'friend-req-ask-ov') && w.log.toasts.length === 1; o.reqs = null;
       o.accepts = null; await w.mod.refresh('u3', '지수');
       const open = !dim() && w.D.btn.textContent === '＋ 친구 신청' && !!w.D.btn.onclick;
       o.accepts = false; await w.mod.refresh('u2', '민지'); o.aliveThrows = true; await w.mod.refresh('u3', '지수');
@@ -189,7 +190,7 @@ async function behave(src, seat){
   } catch (e) { r.err = e && e.message; }
   return r;
 }
-const KEYS = ['off', 'offStale', 'offSend', 'view', 'info', 'clean', 'show', 'hideOwn', 'hideSelf', 'hideFriend', 'hidePending', 'hideUnknown', 'retryAlive', 'retryFriends', 'unknownThenFriend', 'quietKeep', 'dedupe', 'rename', 'becameFriend', 'stale', 'dialog', 'send', 'fail', 'errRes', 'throwFail', 'close', 'escCapture', 'switchClose', 'noReason'];
+const KEYS = ['off', 'offThenAsked', 'offStale', 'offSend', 'view', 'info', 'clean', 'show', 'hideOwn', 'hideSelf', 'hideFriend', 'hidePending', 'hideUnknown', 'retryAlive', 'retryFriends', 'unknownThenFriend', 'quietKeep', 'dedupe', 'rename', 'becameFriend', 'stale', 'dialog', 'send', 'fail', 'errRes', 'throwFail', 'close', 'escCapture', 'switchClose', 'noReason'];
 const allOk = (r) => !r.err && KEYS.every(k => r[k]);
 
 function wire(app, html, visit, fm, fbi){
@@ -222,6 +223,7 @@ function wire(app, html, visit, fm, fbi){
   chk(R.retryFriends, '  ★ 친구 목록을 못 읽으면(friendsForCheck null) 같은 «다시 확인» 단추 · 빈 {} 로 치지 않는다 · 묻기는 quiet(홈을 열기만 해도 토스트가 뜨지 않게)');
   chk(R.unknownThenFriend, '  화면 친구 목록을 모르면(null) 판정용 목록으로 본다 — 친구면 숨김');
   chk(R.off, '  ★ 상대가 친구 요청 받기를 껐으면(false) 단추를 흐리게 하고 누르면 «○○ 님은 친구 요청을 받지 않아요» 만(창 · 보내기 없음) · 모르면(null) 그대로 · 다음 사람 · «다시 확인» 단추는 흐리지 않다');
+  chk(R.offThenAsked, '  ★ 흐려진 뒤 그 사람이 나에게 친구 요청을 보내면 — 누르면 신청 창이 열린다');
   chk(R.offStale, '  받는지 묻는 동안 다른 화면으로 넘어가면 늦은 답은 버린다');
   chk(R.offSend, '  보냈더니 받지 않음(off) — 오류 번호 없이 안내 · 창 닫힘');
   chk(R.quietKeep, '  보낼 때 친구 목록을 못 읽으면(quiet) 창 · 적은 사유를 그대로 두고 다시 누를 수 있다(오류 번호 · 토스트를 더 안 띄움)');
@@ -259,7 +261,7 @@ function wire(app, html, visit, fm, fbi){
   chk(b4 && !allOk(b4), '사유를 다듬지 않고 보내면 빨강');
   const b10 = await brk("  if(withReason) body.append(lead, ta, cnt); else body.append(lead);", "  body.append(lead, ta, cnt);");
   chk(b10 && !allOk(b10), '서버가 사유를 받기 전에도 사유 칸을 보이면 빨강');
-  const b8 = await brk("() => openDialog(viewUid, _name || '이 사람');", "() => openDialog(viewUid, name || '이 사람');");
+  const b8 = await brk("const nm = _name || '이 사람';", "const nm = name || '이 사람';");
   chk(b8 && !allOk(b8), '누를 때 처음 받은 이름을 쓰면(친구 님) 빨강');
   const b9 = await (async () => { const m = MOD.replace("if(!viewUid || !me || viewUid === me || _isFriend(viewUid)){", "if(!viewUid || !me || viewUid === me){"); return m === MOD ? null : await behave(m); })();
   chk(b9 && !allOk(b9), '친구 판정을 «같은 uid 면 끝» 뒤로 옮기면(다시 칠할 때 안 꺼짐) 빨강');
@@ -282,13 +284,18 @@ function wire(app, html, visit, fm, fbi){
     chk(c3, 'win-stack 양보 목록에서 사유 창을 빼면 빨강'); }
   { const d1 = await brk('(await acceptsP) === false', '!(await acceptsP)'); chk(d1 && !allOk(d1), '모름(null)을 «안 받음» 으로 치면 빨강'); }
   { const d2 = await brk("  const off = (await acceptsP) === false;\n  if(seq !== _seq) return;", "  const off = (await acceptsP) === false;"); chk(d2 && !allOk(d2), '받는지 늦은 답을 안 버리면 빨강'); }
+  { const d4 = await brk('off && !requestedMe(viewUid)', 'off'); chk(d4 && !d4.offThenAsked, '누를 때 먼저 온 요청을 다시 안 보면 빨강'); }
   { const d3 = await brk("b.setAttribute('aria-disabled', 'false'); ", ''); chk(d3 && !allOk(d3), '«다시 확인» 단추가 앞 사람의 흐림을 물려받으면 빨강'); }
   { const ask = async (app, on, reqs) => { const m = /const acceptsRequests = (\(uid\)=>\(.*?Promise\.resolve\(null\)\));/.exec(app); if (!m) return 'x'; const asked = [];
-      const f = new Function('TwServerFeatures', 'friendRequestsPortMod', '_myFriendRequests', 'return ' + m[1])({ on: (n) => n === 'receivePrefs' && on }, { acceptsRequests: async (u) => { asked.push(u); return false; } }, reqs);
+      const rq = /const requestedMe = (.*?);   \/\//.exec(app); if (!rq) return 'x';
+      const f = new Function('TwServerFeatures', 'friendRequestsPortMod', '_myFriendRequests', 'const requestedMe = ' + rq[1] + '; return ' + m[1])({ on: (n) => n === 'receivePrefs' && on }, { acceptsRequests: async (u) => { asked.push(u); return false; } }, reqs);
       const v = await f('u2'); return v + '|' + asked.join(); };
     chk(await ask(APP, false, {}) === 'null|' && await ask(APP, true, { u3: {} }) === 'false|u2', 'app.js — 서버 기능이 꺼져 있으면 묻지 않고 모름 · 켜지면 포트로 묻는다');
     chk(await ask(APP, true, { u2: { name: '민지' } }) === 'null|', '★ 나에게 먼저 친구 요청을 보낸 사람 — 묻지 않고 모름(흐리게 하지 않고 그대로 신청)');
-    chk(await ask(APP.replace(' && !_myFriendRequests[uid]', ''), true, { u2: {} }) !== 'null|', '  받은 요청을 안 보면 빨강'); }
+    const init = new Function('return ' + (/let _myFriendRequests = ([^;]*);/.exec(APP) || [])[1])();
+    chk(await ask(APP, true, init) === 'null|', '★ 받은 요청을 아직 못 받음(처음 값) — «요청 없음» 으로 치지 않고 모름');
+    chk(await ask(APP.replace("&& _myFriendRequests && !requestedMe", '&& !requestedMe'), true, init) !== 'null|', '  못 받음을 «요청 없음» 으로 치면 빨강');
+    chk(await ask(APP.replace(' && !requestedMe(uid)', ''), true, { u2: {} }) !== 'null|', '  받은 요청을 안 보면 빨강'); }
   const w2 = wire(APP, HTML, VISIT.replace('friendReqBtn.refresh(', 'void ('), FM, FBI);
   chk(!w2.visit, '관람 화면에서 refresh 를 안 부르면 빨강');
   const w3 = wire(APP, HTML, VISIT, FM.replace('msg.textContent = String(req.msg);', 'msg.innerHTML = String(req.msg);'), FBI);

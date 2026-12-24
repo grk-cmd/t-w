@@ -40,6 +40,7 @@ function world(src, o = {}) {
     _myHomeFriends: () => o.friends || {}, _premiumOn: () => !!o.premium, hiddenSeatsMod: hidden,
     mhVisitMod: { openFriendHomeView: call('visit') }, openCreator: call('creator'), reportMod: () => ({ openDialog: call('report') }),
     acceptsRequests: (uid) => { log.calls.push(['accepts', uid]); return { then: (f) => f(o.accepts === undefined ? null : o.accepts) }; },
+    requestedMe: (uid) => !!(o.reqs && o.reqs[uid]),
     seatFriendReqMod: { _friendReqAsk: call('friendReq'), refuseNotice: call('refuse') }, setUserStatus: call('status'), toast: (m) => log.toasts.push(m),
     tricksMod: { _bonkLeft: () => (o.bonkLeft === undefined ? 3 : o.bonkLeft), BONK_DAILY_MAX: 5, BONK_CURSOR_IMG: 'bonk.png', bonkSeat: call('bonk') }, userStatus: () => o.status || null,
   });
@@ -122,6 +123,8 @@ function behave(src) {
   const dim = (x) => x.item('👤 친구 신청').style.opacity === '.5';
   w = world(src, { accepts: false }); w.open(friend); const d0 = dim(w); w.item('👤 친구 신청').onclick();
   t(d0 && w.calls('refuse')[0][1] === friend && !w.calls('friendReq').length && !w.menu(), '친구 요청을 받지 않는 사람(false) — 흐리게 · 누르면 보내지 않고 안내만');
+  const late = { accepts: false }; w = world(src, late); w.open(friend); late.reqs = { u1: {} }; w.item('👤 친구 신청').onclick();
+  t(w.calls('friendReq').length === 1 && !w.calls('refuse').length, '메뉴가 열린 사이 그 사람의 요청이 오면 — 그대로 신청');
   const known = [null, true].map((v) => { const x = world(src, { accepts: v }); x.open(friend); const d = dim(x); x.item('👤 친구 신청').onclick(); return !d && x.calls('friendReq').length === 1 && !x.calls('refuse').length; });
   t(known.every(Boolean), '모름(null) · 받음(true) — 그대로 친구 신청');
   const fr = world(src, { friends: { u1: {} }, accepts: false }); fr.open(friend); const nouid = world(src, { accepts: false }); nouid.open({ remote: true, friendId: 'm2' });
@@ -134,7 +137,8 @@ B.forEach(([ok, msg], i) => { const s = { 0: '── 1. 남의 좌석', 10: '─
 say('── 7. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
   ['모름을 «안 받음» 으로', (m) => m.replace('if(v === false){ off', 'if(!v){ off'), null, null, null],
-  ['흐린데도 신청', (m) => m.replace('(off ? seatFriendReqMod.refuseNotice(seat) : ', '('), null, null, null],
+  ['흐린데도 신청', (m) => m.replace('(off && !requestedMe(uid) ? seatFriendReqMod.refuseNotice(seat) : ', '('), null, null, null],
+  ['누를 때 먼저 온 요청을 안 봄', (m) => m.replace('off && !requestedMe(uid)', 'off'), null, null, null],
   ['ESC 전파를 안 끊음', (m) => m.replace("if(e.key === 'Escape'){ e.stopPropagation(); close(); return; }", "if(e.key === 'Escape'){ close(); return; }"), null, null, null],
   ['뒷판을 안 지움', (m) => m.replace('    menu.remove();\n    backdrop.remove();', '    menu.remove();'), null, null, null],
   ['투게더룸에도 숨기기', (m) => m.replace('else if(window._activeChannel === 1 && seat.friendId){', 'else if(seat.friendId){'), null, null, null],

@@ -236,7 +236,7 @@ if(Presence.active()) Presence.setNoise('pencil');   // 방에 있을 때만 보
 const seatMenuMod = TwSeatMenu.createSeatMenu({
   hiddenSeatsMod: hiddenSeatsMod, mhVisitMod: mhVisitMod, seatFriendReqMod: seatFriendReqMod, tricksMod: tricksMod,   // 값
   reportMod: ()=>reportMod, _myHomeFriends: ()=>_myHomeFriends, userStatus: ()=>userStatus,                      // 읽는 함수
-  // … 함수 5(_premiumOn · acceptsRequests · openCreator · setUserStatus · toast)
+  // … 함수 6(_premiumOn · acceptsRequests · requestedMe · openCreator · setUserStatus · toast)
 });
 overheadMod.setSeatMenu((...a)=>seatMenuMod._seatCtxMenu(...a));   // 이름표 우클릭
 ```
