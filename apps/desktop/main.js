@@ -625,11 +625,23 @@ function _lockChildZoom(win){
   wc.on('zoom-changed', (event) => { event.preventDefault(); try{ wc.setZoomFactor(1); }catch(_){} });
   wc.on('before-input-event', (event, input) => { if(_zoomKeyOp(input)) event.preventDefault(); });
 }
+/* 이 PC 에만 두는 값(오늘 포커스 기록 · 뽀모도로 등 localStorage)을 디스크로 내린다. Chromium 은 localStorage 를 모았다가 나중에 쓰므로
+   정상 종료 없이 끝나면(Windows 끄기 · 강제 종료 · 정전) 아직 안 쓴 값이 사라진다 — 켜져 있는 동안 1분마다, _exitNow 는 창 destroy 전에 한 번 더.
+   flushStorageData() 는 저장 서비스에 쓰라고 알리고 바로 돌아온다(끝나기를 기다리지 않는다). */
+const STORAGE_FLUSH_MS = 60 * 1000;
+let _storageFlushTimer = null;
+function _flushStorage(){
+  try{ session.defaultSession.flushStorageData(); }catch(_){}
+}
+function _startStorageFlush(){
+  if(_storageFlushTimer) return;
+  _storageFlushTimer = setInterval(_flushStorage, STORAGE_FLUSH_MS);
+}
 /* 윈도우 세션 종료 · 중복 실행 정리가 부른다(세션 종료는 메인 창 'session-end' — createWindow).
    OS 종료 때 정리 도중 끊기면 0x80000003(STATUS_BREAKPOINT) 오류창과 «이 앱 때문에 종료할 수 없습니다» 가 떴다 — 훅이 살아 있는 채 뜯기고 창이 제때 안 닫혀서.
    그래서 기다리지 않고 바로 끝낸다 — 네이티브 훅 · 타이머를 먼저 내리고 → 창 destroy → app.exit(0). 끝내는 길은 이 함수 하나로 모은다(순서를 한 곳에서).
-   ⚠️ 저장하지 않는다(설정은 바뀔 때마다 이미 쓴다 · 쓰기를 넣으면 느려져 종료를 막는다) — 예외 하나: 몰아 두던 런처 자리(옮기고 400ms 안에 껐을 때만 ·
-     작은 파일 한 번). 훅 · 타이머를 내린 뒤에 쓴다. quit() 이 아니라 exit(0) — 창을 하나씩 닫는 시간이 곧 «종료를 막는 앱»이다. */
+   ⚠️ 저장하지 않는다(설정은 바뀔 때마다 이미 쓴다 · 쓰기를 넣으면 느려져 종료를 막는다) — 예외 둘: 몰아 두던 런처 자리(옮기고 400ms 안에 껐을 때만 ·
+     작은 파일 한 번), localStorage 내리기 알림(flushStorageData — 기다리지 않는다). 훅 · 타이머를 내린 뒤, 창 destroy 전에 한다. quit() 이 아니라 exit(0) — 창을 하나씩 닫는 시간이 곧 «종료를 막는 앱»이다. */
 function _exitNow(){
   try{ _skipInstallOnQuit(); _updateRecheck.stop(); }catch(_){}   // 사용자가 끈 것이 아니다 — 받은 판은 다음에 끌 때 설치
   try{ sysinput.stopGlobalHooks(); }catch(_){}
@@ -637,7 +649,9 @@ function _exitNow(){
   try{ if(_pollTimer){ clearInterval(_pollTimer); _pollTimer = null; } }catch(_){}
   try{ if(_lagTimer){ clearInterval(_lagTimer); _lagTimer = null; } }catch(_){}
   try{ if(_resTimer){ clearInterval(_resTimer); _resTimer = null; } }catch(_){}
+  try{ if(_storageFlushTimer){ clearInterval(_storageFlushTimer); _storageFlushTimer = null; } }catch(_){}
   try{ _flushLauncherPos(); }catch(_){}   // app.exit 는 before-quit 를 안 거친다 — 남은 런처 자리만
+  _flushStorage();   // 창을 없애기 전에 localStorage 를 디스크로 — 알리기만 하고 기다리지 않는다
   _destroyAllWindows();
   try{ app.exit(0); }catch(_){}
 }
@@ -2446,6 +2460,7 @@ function createWindow() {
   _watchRendererHealth(mainWindow);   // 🩺 렌더러 사망 · 로드 실패 · 무응답 기록(+ 사망 시 1회 재로드) — 제보 #1
   _logGpuOnce(mainWindow);            // 🩺 그래픽카드 · GPU 기능 상태 · 시험 스위치 한 줄 — 제보 #1-B
   _startResourceWatch();              // 🩺 1분 [자원] — 어느 프로세스가 CPU · 메모리를 쓰나
+  _startStorageFlush();               // 1분마다 localStorage 를 디스크로
   mainWindow.loadFile(path.join(__dirname, 'app', 'desk-companion-prototype.html'));
 
   /* 🔒 새 창은 앱이 직접 여는 자식 창(빈 문서 + 이름 머리 mhGuestbook · mhDesign)만 연다. 그 밖은 전부 막고,
@@ -4296,7 +4311,7 @@ function _setupMainOnce() {
     keydown:   (e) => { _inputDiag.key++;   _onGlobalKeyDown(e); },
   });
   if(sysinput.nativeLoadFailed().length) _nativeShowGuide();   // 로드 실패 기록은 바로 위 startGlobalHooks 가 흘렸다
-  app.on('before-quit', (e) => { if(_quitHold.beforeQuit(e)) return; try { sysinput.stopGlobalHooks(); } catch (_) {} if(_cursorWatchTimer){ clearInterval(_cursorWatchTimer); _cursorWatchTimer = null; } if(_resTimer){ clearInterval(_resTimer); _resTimer = null; } try { _updateRecheck.stop(); } catch (_) {} try { _flushLauncherPos(); } catch (_) {} });   // 끄는 순서는 _exitNow 와 같다 — 훅 · 타이머 먼저
+  app.on('before-quit', (e) => { if(_quitHold.beforeQuit(e)) return; try { sysinput.stopGlobalHooks(); } catch (_) {} if(_cursorWatchTimer){ clearInterval(_cursorWatchTimer); _cursorWatchTimer = null; } if(_resTimer){ clearInterval(_resTimer); _resTimer = null; } if(_storageFlushTimer){ clearInterval(_storageFlushTimer); _storageFlushTimer = null; } try { _updateRecheck.stop(); } catch (_) {} try { _flushLauncherPos(); } catch (_) {} });   // 끄는 순서는 _exitNow 와 같다 — 훅 · 타이머 먼저
 }
 
 /* 🔁 두 번째 실행 때 옛 인스턴스를 어떻게 할지 — 순수 판정(검사 sim-second-instance).
