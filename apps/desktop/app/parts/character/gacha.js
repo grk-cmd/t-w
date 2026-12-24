@@ -242,9 +242,8 @@ function _unownedWornIn(def){
   }).map(id => ({ cat, id })));
 }
 function _canJudgeUnowned(){
-  /* ★ 전제 검사는 **호출부가 아니라 여기** 있어야 한다. 호출 지점이 넷으로 늘었고(동기화 완료,
-     카탈로그 도착, 꾸미기 커밋, 삼켜진 요청 재시도), 그때마다 같은 조건을 복사하면 언젠가 하나를
-     빠뜨린다. 그 하나가 곧 "보유분을 모르는 채 벗김" 사고다. */
+  /* ★ 전제 검사는 **호출부가 아니라 여기** 있어야 한다. 호출 지점(옷장 받기 · 카탈로그 도착 · 꾸미기 저장 ·
+     보유분 받기 끝)마다 같은 조건을 복사하면 언젠가 하나를 빠뜨리고, 그 하나가 "보유분을 모르는 채 벗김" 사고다. */
   return _gachaLoad === 'ready' && !!(savedParts() && savedParts().length) && !isAdmin();
 }
 function _wearsUnownedGacha(){
@@ -257,9 +256,6 @@ function _stripUnownedGachaParts(){
   /* def 에서만 뺀다. 화면(wrapper) 정리는 좌석을 아는 호출부가 반환값을 받아서 한다. */
   const _pruneDef = def => {
     const hit = _unownedWornIn(def);
-    if(!hit.length) return hit;
-    // 목록의 사본에서 뺀다 — 직전 저장 모양(slot-save.js lastOut)이 같은 목록을 들고 있어, 그대로 빼면 «안 바뀜» 으로 보여 저장되지 않는다
-    def.equippedParts = Object.fromEntries(Object.entries(def.equippedParts).map(([c, v]) => [c, Array.isArray(v) ? v.slice() : v]));
     hit.forEach(h => removeEntryFromCat(def, h.cat, h.id));
     return hit;
   };

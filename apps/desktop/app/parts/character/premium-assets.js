@@ -429,9 +429,7 @@ function alignDefPartCats(def){
   const recIn = (id, cat)=>savedParts.find(p=>p.id===id && p.cat===cat);
   const movedRec = (id, cat)=>{ const rec = recIn(id, cat) ? null : savedParts.find(p=>p.id===id); return rec && partCatInfo(rec.cat) ? rec : null; };
   if(!Object.keys(def.equippedParts).some(cat=>catEquippedIds(def, cat).some(id=>movedRec(id, cat)))) return out;
-  // 사본을 고친다 — 직전 저장 모양(slot-save.js lastOut)이 같은 객체를 들고 있어, 그대로 고치면 «못 올린 고침» 으로 보여 다른 PC 의 새 캐릭터를 덮는다
-  def.equippedParts = JSON.parse(JSON.stringify(def.equippedParts));
-  def.partXfMemory = JSON.parse(JSON.stringify(def.partXfMemory || {}));
+  def.partXfMemory = def.partXfMemory || {};
   Object.keys(def.equippedParts).forEach(cat=>{
     entriesForCat(def, cat).slice().forEach(entry=>{
       const id = partEntryId(entry), rec = movedRec(id, cat);

@@ -139,6 +139,25 @@ async function behave(srcMod){
       '당기기 — 칸 · 직전 저장 모양 · 그림 기억을 같이 앞으로(뒤 칸은 비운다)');
   w.M.saveSlots();
   t(w.saved[1].changed === false, '  당긴 뒤 저장은 달라짐이 아니다(서버가 같은 규칙으로 당겼다)');
+  /* 화면 캐릭터와 직전 저장 모양은 객체를 나눠 갖지 않는다 */
+  w = mkWorld(srcMod);
+  const NEST = () => ({ equippedParts: { hat: [{ id: 'a', xf: { scale: 1 } }, { id: 'b' }, { id: 'c' }] }, partXfMemory: { 'hat:z': { scale: 2 } }, deskItems: { cup: true } });
+  const got = Object.assign(OBJ(1, 'F0', 'B0'), NEST()), kept = () => { const l = w.M.lastOut()[0]; return JSON.stringify({ equippedParts: l.equippedParts, partXfMemory: l.partXfMemory, deskItems: l.deskItems }); };
+  await w.M.applySlotObjs([got, null, null, null, null]);
+  const EDITS = [['목록에서 뺌', d => d.equippedParts.hat.splice(2, 1)], ['자리를 고침', d => { d.equippedParts.hat[0].xf.scale = 9; }], ['자리 기억을 더함', d => { d.partXfMemory['hat:c'] = {}; }],
+    ['책상 아이템을 뺌', d => { delete d.deskItems.cup; }], ['카테고리를 비움', d => { delete d.equippedParts.hat; }]];
+  t(w.slots[0].equippedParts !== got.equippedParts && kept() === JSON.stringify(NEST()), '받아 앉힌 화면 캐릭터는 받은 객체의 사본이다');
+  w.slots[0].face.src = FACE('F0'); w.M.saveSlots(); w.saved.length = 0;
+  EDITS.forEach(([name, edit], i) => {
+    const before = kept(); edit(w.slots[0]);
+    const still = kept() === before; w.M.saveSlots();
+    t(still && w.saved[i].changed === true && kept() !== before, '★ ' + name + ' — 화면만 바뀌고, 다음 저장이 «달라짐» 으로 알린다');
+  });
+  w.M.saveSlots(); t(w.saved[EDITS.length].changed === false, '  고친 것이 없으면 여전히 changed=false');
+  w = mkWorld(srcMod); await w.M.applySlotObjs([Object.assign(OBJ(1, 'F0', 'B0'), NEST()), null, null, null, null]);
+  w.slots[0].equippedParts.hat.pop();
+  t(w.M.lastOut()[0].equippedParts.hat.length === 3, '★ 받아 앉힌 직후에 고쳐도 직전 저장 모양은 받은 그대로');
+  w = mkWorld(srcMod); await w.M.applySlotObjs([OBJ(1, 'F0', 'B0'), OBJ(2, 'F1', 'B1'), OBJ(3, 'F2', 'B2'), null, null]); w.M.saveSlots(); w.M.pullForward(0);
   /* 알림 */
   w.M.slotsReplaced();
   t(w.replaced === 1, 'slotsReplaced — 거는 쪽(캐릭터 탭 다시 그리기)에 알린다');
@@ -149,7 +168,10 @@ async function behave(srcMod){
   say('── 5. mutation test (동작)');
   const bb = [
     ['고른 칸만 앉히기를 뺌', "if(which && !which.has(i)) continue;", ''],
-    ['직전 저장 모양을 안 갈아 끼움', "if(_str !== null) _lastOut = out;", ''],
+    ['직전 저장 모양을 안 갈아 끼움', "if(_str !== null) _lastOut = _detach(out);", ''],
+    ['저장할 때 객체를 나눠 가짐', '_lastOut = _detach(out);', '_lastOut = out;'],
+    ['받아 앉힐 때 객체를 나눠 가짐', '_detach(arr[i])', 'arr[i]'],
+    ['배열은 나눠 가짐', 'return v.map(_detach);', 'return v;'],
     ['빈 그림 방어를 뺌', "if(p && typeof p[key]==='string'){ o[key]=p[key]; _rescued.push((i+1)+'번 '+what); }", ''],
     ['_imgBroken 제외를 뺌', "if(d && d._imgBroken && prev && prev[i] !== undefined){", "if(false){"],
     ['당길 때 직전 저장 모양을 안 당김', "slots[k]=slots[k+1]; _lastOut[k]=_lastOut[k+1];", "slots[k]=slots[k+1];"],

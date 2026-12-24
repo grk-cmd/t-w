@@ -24,11 +24,11 @@ const PARTS = [{ id: 'bath', cat: 'hat', gacha: true, stackable: true }, { id: '
 const E = (id) => ({ id, xf: { scale: 1 } });
 const server = (hat, owned) => ({ v: 1, owned, def: { skin: 1, face: 'data:F', blink: 'data:F', equippedParts: hat ? { hat } : {}, partXfMemory: {} }, loads: 0, fail: false, hold: null });
 
-function makePc(srv, src){
+function makePc(srv, src, save){
   const slots = [null, null, null, null, null], timers = [], toasts = [];
   const pm = loadMod(PA, 'TwPremiumAssets').createPremiumAssets(lax({ seats: [], slots: () => slots, cBase: () => null, findMySeat: () => null }));
   const canvas = { toDataURL: () => 'data:F', getContext: () => ({ drawImage(){} }) };
-  const ss = loadMod(SS, 'TwSlotSave').createSlotSave(lax({ CHAR_SLOT_MAX: 5, _blankFaceConfirmed: () => false, _blinkEverDrawn: [], _faceEverDrawn: [], _isBlankDraw: () => false, seats: [], slots,
+  const ss = loadMod(save || SS, 'TwSlotSave').createSlotSave(lax({ CHAR_SLOT_MAX: 5, _blankFaceConfirmed: () => false, _blinkEverDrawn: [], _faceEverDrawn: [], _isBlankDraw: () => false, seats: [], slots,
     charDef: (skin, face, blink, top, bot) => ({ skin, face, blink, top, bot }), loadImg: async () => ({}), newCanvas: () => canvas, withHeldAssets: (o) => o }));
   srv.def = copy(ss.slotToObj(srv.def));   // 서버에도 앱이 올린 모양 그대로 있다
   const gm = loadMod(src, 'TwGacha').createGacha(lax({ catEquippedIds: pm.catEquippedIds, removeEntryFromCat: pm.removeEntryFromCat, isGachaPart: pm.isGachaPart, savedParts: () => pm.savedParts(),
@@ -52,11 +52,11 @@ function makePc(srv, src){
 }
 const worn = (def) => [].concat((def.equippedParts || {}).hat || []).map(e => e.id).join('+');
 
-async function judge(src){
+async function judge(src, save){
   const r = []; const t = (ok, msg) => r.push([!!ok, msg]);
   /* 1. 정말 없는 파츠 */
   for(const [what, hat, left] of [['하나만 입음', E('bath'), ''], ['다른 파츠와 같이', [E('cap'), E('bath'), E('duck')], 'cap'], ['둘 넘게 남음', [E('cap'), E('bath'), E('pin')], 'cap+pin']]){
-    const srv = server(hat, {}), b = makePc(srv, src);
+    const srv = server(hat, {}), b = makePc(srv, src, save);
     await b.gm.pullGacha(); await b.pull(); b.catalog(); await flush();
     t(worn(b.slots[0]) === left && b.toasts.length === 1, '1 ★ ' + what + ' — 벗기고 한 번 알린다');
     await b.save();
@@ -65,7 +65,7 @@ async function judge(src){
     t(b.slots[0].skin === 99 && srv.def.skin === 99, '1 ★ ' + what + ' — 그 뒤 다른 PC 에서 꾸민 모습을 받고, 끌 때 옛 모습으로 덮지 않는다');
   }
   /* 2. 다른 PC 에서 뽑아 입음 */
-  const ready = async () => { const srv = server(null, {}), b = makePc(srv, src); b.catalog(); await b.gm.pullGacha(); await b.pull(); return { srv, b }; };
+  const ready = async () => { const srv = server(null, {}), b = makePc(srv, src, save); b.catalog(); await b.gm.pullGacha(); await b.pull(); return { srv, b }; };
   const wearElsewhere = (srv) => { srv.owned = { bath: 1 }; srv.def.equippedParts = { hat: E('bath') }; srv.v++; };
   const kept = async (srv, b) => { await flush(); await b.save(); await b.quit(); return worn(b.slots[0]) === 'bath' && worn(srv.def) === 'bath' && !b.toasts.length; };
   { const { srv, b } = await ready(); wearElsewhere(srv); await b.pull();
@@ -76,17 +76,17 @@ async function judge(src){
     const p = b.gm.pullGacha(); await flush();                                  // 옛 보유분을 받는 중에
     wearElsewhere(srv); await b.pull(); srv.hold = null; go(); await p;
     t(await kept(srv, b), '2 ★ 받는 중에 옷장이 바뀌면 그 답으로 벗기지 않고 새로 받는다'); }
-  { const srv = server(E('bath'), { bath: 1 }), b = makePc(srv, src); srv.owned = {}; let go; srv.hold = new Promise(f => { go = f; });
+  { const srv = server(E('bath'), { bath: 1 }), b = makePc(srv, src, save); srv.owned = {}; let go; srv.hold = new Promise(f => { go = f; });
     const p = b.gm.pullGacha(); await flush(); await b.pull(); b.catalog(); srv.owned = { bath: 1 }; srv.hold = null; go(); await p;
     t(await kept(srv, b), '2 ★ 켤 때 처음 받는 중이어도 같다'); }
-  { const srv = server(null, {}), b = makePc(srv, src); b.catalog(); await b.gm.pullGacha(); await b.pull(); let go; srv.hold = new Promise(f => { go = f; });
+  { const srv = server(null, {}), b = makePc(srv, src, save); b.catalog(); await b.gm.pullGacha(); await b.pull(); let go; srv.hold = new Promise(f => { go = f; });
     srv.def.equippedParts = { hat: E('bath') }; srv.v++; await b.pull(); await b.gm.draw(1); srv.hold = null; go(); await flush();
     t(worn(b.slots[0]) === '' && b.toasts.length === 1, '2 확인하는 사이 뽑기를 해서 답을 버렸으면 다시 받아 끝낸다'); }
   /* 3. 요청 수 */
-  { const srv = server(E('bath'), { bath: 1 }), b = makePc(srv, src);
+  { const srv = server(E('bath'), { bath: 1 }), b = makePc(srv, src, save);
     b.catalog(); await b.gm.pullGacha(); await b.pull(); b.catalog(); await flush();
     t(srv.loads === 1, '3 ★ 벗길 것이 없으면 더 받지 않는다'); }
-  { const srv = server(E('bath'), {}), b = makePc(srv, src);
+  { const srv = server(E('bath'), {}), b = makePc(srv, src, save);
     b.catalog(); await b.gm.pullGacha(); await b.pull(); b.catalog(); await flush();
     t(srv.loads === 2 && worn(b.slots[0]) === '', '3 ★ 벗길 것이 있으면 한 번만 더 받는다'); }
   return r;
@@ -100,14 +100,14 @@ async function judge(src){
     ['벗길 것이 없어도 받음', '  if(_wearsUnownedGacha()) pullGacha(false);\n', '  pullGacha(false);\n'],
     ['받는 사이 바뀐 착용을 안 봄', "res === 'ready' && wornSeq === _wornSeq", "res === 'ready'"],
     ['옛 답이면 다시 받지 않음', '      if(_wearsUnownedGacha()) _gachaPullAgain = true;', '     '],
-    ['사본을 안 만듦', /    def\.equippedParts = Object\.fromEntries\([^\n]*\n/, ''],
-    ['배열은 사본을 안 만듦', 'Array.isArray(v) ? v.slice() : v', 'v'],
   ]){
     const src = GA.replace(a, () => b);
     if(src === GA){ chk(false, name + ' — 바꿀 글을 못 찾음'); continue; }
     let red; try{ red = (await judge(src)).some(([ok]) => !ok); }catch(_){ red = true; }
     chk(red, name);
   }
+  const shared = SS.replace('_detach(arr[i])', 'arr[i]');
+  chk(shared !== SS && (await judge(GA, shared)).some(([ok]) => !ok), '화면 캐릭터와 직전 저장 모양이 객체를 나눠 가짐(slot-save.js)');
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { say('  ✗ 검사가 던졌다: ' + (e && e.stack || e)); process.exit(1); });

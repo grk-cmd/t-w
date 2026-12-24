@@ -390,6 +390,7 @@
   - 뽑기가 시간 초과여도 같은 요청을 다시 보내지 않는다. 서버엔 들어갔을 수 있어 사용자가 보관함을 여는 때 다시 받는다.
   - 서버 신호 `collection`(본인)이 오면 `gacha.js` 가 다시 받는다 — 달성표 보상(`bonus`)도 이 길로 온다.
   - 레벨업에는 서버 신호가 없다. app.js 가 포커스 진척 `onChange` 에서 `gachaMod.onFocusHours(focusProgressMod.focusHours())` 를 부르고, 서버 누적 시간(정수 시간)이 늘면 `gacha.js` 가 다시 받는다(레벨은 999 에서 멈춰 2회차에 안 늘어서 시간을 본다 · 몇 시간마다 한 장인지는 서버만 안다 · 처음 본 값은 기준만 · 모름은 무시 · 세션이 끝나면 기준을 버림).
+  - 미보유 파츠 벗기기(`gacha.js`)는 착용을 받은 뒤에 새로 받은 보유분으로만 한다. 못 받으면 그대로 둔다 — 갖고 있던 보유분으로 벗기면 다른 PC 에서 뽑아 입은 파츠를 벗긴다(`checks/sim-gacha-prune-sync.js`).
   - 검사: `checks/sim-gacha-api.js`(요청 모양 · 응답 씻기 · 실패 · 계정 묶기 · mutation test) · `checks/sim-gacha.js`(받기 · 뽑기 · 보관함).
 
 ## closet-api.js — 🧬 옷장 api provider
@@ -444,6 +445,7 @@
 
 - **책임**: 서버에서 받은 칸을 화면 캐릭터로 앉히고(`applySlotObjs(arr, which)`), `saveSlots` 가 «지금 화면 → 저장 모양» 직렬화 결과(`lastOut`)와 달라졌는지를 알린다(`onSaved`). 이 PC 에 저장하지 않는다. 빈 그림 방어 · 이미지 복원 실패 칸(`_imgBroken`) 저장 제외는 직전 직렬화 결과 기준.
 - **함정**: `which` 로 고른 칸만 앉히면 나머지 칸의 캐릭터 객체는 그대로다(책상 위 좌석이 붙들고 있다). `pullForward(i)` 는 서버가 휴지통 · 보관함 이동 뒤 당기는 것과 같은 규칙. 검사: `checks/sim-slot-save.js`.
+  - `lastOut` 은 화면 캐릭터와 객체를 나눠 갖지 않는다(`_detach` — 받아 앉힐 때 · 저장할 때). 그래서 화면 캐릭터를 고치는 쪽은 사본을 만들지 않고 고친 뒤 `saveSlots` 만 부르면 된다.
 
 ## gacha-album.js — 📚 도감 규칙
 
