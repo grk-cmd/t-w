@@ -45,7 +45,7 @@ function mkEl(tag, id, env){
     querySelector(sel){ const m = /^\[data-a="(\w+)"\]$/.exec(sel); if(!m || el._html.indexOf('data-a="' + m[1] + '"') < 0) return null; return q[m[1]] || (q[m[1]] = mkEl('div', '', env)); },
     closest: (sel) => (sel === '.mh-x' && el.className === 'mh-x' ? el : null),
     get offsetWidth(){ return env && el.id === 'roomInvitePickWin' ? env.winW : 0; },
-    get offsetHeight(){ return env && el.id === 'roomInvitePickWin' ? env.winH : 0; },
+    get offsetHeight(){ return env && el.id === 'roomInvitePickWin' && env.els.roomInvitePickOverlay.style.display !== 'none' ? env.winH : 0; },
     getBoundingClientRect: () => ({ left: env ? env.winX : 0, top: env ? env.winY : 0, width: 320, height: 200 }),
   };
   return el;
@@ -324,14 +324,24 @@ await sec('── 4. 창 끌기', () => {
   chk(win.style.left === '280px', '  닫혀 있으면 건드리지 않는다');
   e.open();
   chk(win.style.left === '80px', '  다시 열 때 가둔다');
-  const grow = (mod) => { const g = mkEnv({ friends: {} }, mod); g.mk(); g.open();
-    g.els.roomInvitePickHead.fire('pointerdown', { clientX: 110, clientY: 105 }); g.fireDoc('pointermove', { clientX: 110, clientY: 5000 }); g.fireDoc('pointerup', {});
-    const y0 = parseInt(g.els.roomInvitePickWin.style.top, 10);
-    g.winH = 300; g.friends = { a: { name: '가나', online: true } }; g.onUpdate();
-    return y0 - parseInt(g.els.roomInvitePickWin.style.top, 10); };
-  chk(grow() === 100, '★ 아래로 옮겨 둔 채 열려 있는 동안 목록이 길어져도 화면 안으로 가둔다');
-  const noClamp = MOD.replace('    if(_pickPos) _pickApplyPos();   // 온라인', '    // 온라인');
-  chk(noClamp !== MOD && grow(noClamp) === 0, '  mutation test — 다시 그린 뒤 안 가두면 빨강');
+  /* 아래 끝으로 옮긴 창(높이 200) — 열린 채 길어짐 · 다시 짧아짐 · 닫고 길어진 채 다시 열기 */
+  const moved = (mod) => { const g = mkEnv({ friends: {} }, mod); g.mk(); g.open();
+    const top = () => parseInt(g.els.roomInvitePickWin.style.top, 10), H = g.ctx.innerHeight, set = (h, fr) => { g.winH = h; g.friends = fr; };
+    g.els.roomInvitePickHead.fire('pointerdown', { clientX: 110, clientY: 105 }); g.fireDoc('pointermove', { clientX: 110, clientY: 105 + H - 200 - 100 }); g.fireDoc('pointerup', {});
+    const on = { a: { name: '가나', online: true } }, y0 = top();
+    set(300, on); g.onUpdate(); const longer = top() === H - 300;
+    set(200, {}); g.onUpdate(); const back = top() === y0 && y0 === H - 200;
+    g.els.roomInvitePickClose.fire('click'); set(300, on); g.open();
+    return { longer, back, reopen: top() === H - 300 }; };
+  const mv = moved();
+  chk(mv.longer, '★ 아래로 옮겨 둔 채 열려 있는 동안 목록이 길어져도 화면 안으로 가둔다');
+  chk(mv.back, '  다시 짧아지면 원래 옮겨 둔 자리로 돌아온다');
+  chk(mv.reopen, '★ 닫은 사이 길어진 채 다시 열어도 화면 안에 있다');
+  for(const [from, to, key, nm] of [
+    ['    if(_pickPos) _pickApplyPos();   // 온라인', '    // 온라인', 'longer', '다시 그린 뒤 안 가두면'],
+    ["    win.style.top  = y + 'px';", "    win.style.top  = y + 'px'; _pickPos = { x, y };", 'back', '가둔 자리를 고른 자리로 덮어쓰면'],
+    [/(    pickOv\.style\.display = 'flex';[^\n]*\n)(    _renderPick\(\);\n)/, '$2$1', 'reopen', '보이게 하기 전에 그리면(높이를 못 잼)'],
+  ]){ const m = MOD.replace(from, to); chk(m !== MOD && moved(m)[key] === false, '  mutation test: ' + nm + ' 빨강'); }
   head.fire('dblclick', { target: e.els.roomInvitePickClose });
   chk(win.style.position === 'fixed', '✕ 더블클릭은 가운데로 돌리지 않는다');
   head.fire('dblclick', {});
@@ -476,6 +486,14 @@ await sec('── 6. app.js 배선', () => {
   /* 정의 위치 · deps 모양 · 원래 자리 · 옛 이름 · 빈 껍데기 같은 글자 고정은 걷었다(#1221 3단계) · 모듈 동작은 1~5절이 돌려 본다 */
   chk(/roomInvite: \(code, me, session\)=>\{\s*roomInviteUi\.startReceive\(session\);/.test(APP) && /session\.onReset\(\(\)=>\{ TwChatRt\.store\.reset\(\); firebaseAPI\.chatHistory\.dropMemory\(\); firebaseAPI\.chatHistory\.setAccount\(null\); roomLobbyProvider\.reset\(\); if\(_pkSession\) _pkSession\.reset\(\); \}\)/.test(APP) && /session\.on\(TwRtHub\.store\.on\('license', \(\)=>roomLobbyProvider\.reset\(\)\)\)/.test(APP),
     '★ app.js 시작 — 로그인 세션을 받아 받기를 걸고, 계정이 바뀌면 대화(포트 · 메모리 기록) · 방 목록 · 사진 세션을 비운다 · license 알림이면 내 시크릿룸을 다시 읽게 한다');
+  /* onlineView 는 app.js 의 진짜 식을 꺼내 돌린다 — 친구 접속 상태(friends-sub)가 그대로 전해지는가 */
+  const wire = (app) => { const x = /onlineView: (\(n\)=>TwLobbyFriendsUi\.viewOf\(Object\.assign\(\{.*?\}, n\)\)),/.exec(app); if(!x) return null;
+    return ['live', 'waiting', 'failed'].map(p => new Function('TwLobbyFriendsUi', 'friendsSubMod', 'return ' + x[1])(
+      { viewOf: (v) => [v.listStatus, v.listLoading, v.presence, v.friendCount, v.rowCount].join() },
+      { status: () => 'ready', notice: () => null, presenceStatus: () => p })({ friendCount: 2, rowCount: 1 })).join('|'); };
+  const APPJS = read('app.js'), WANT = 'ready,false,live,2,1|ready,false,waiting,2,1|ready,false,failed,2,1';
+  chk(wire(APPJS) === WANT, '★ onlineView — 목록 상태 · 접속 상태 · 사람 수를 그대로 넘긴다');
+  chk(wire(APPJS.replace("presence: friendsSubMod.presenceStatus() }, n)),", "presence: 'live' }, n)),")) !== WANT, '  mutation test: 접속 상태를 «받음» 으로 고정하면 빨강');
 });
 
 await sec('── 7. 🙋 방장만 초대', async () => {
