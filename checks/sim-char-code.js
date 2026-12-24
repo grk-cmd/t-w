@@ -107,7 +107,7 @@ async function codeRows(mod){
   GET_DEPS.forEach(n => { deps[n] = () => any; });
   Object.assign(deps, {
     slots: [{ skin: 1 }, null], curSlot: () => 0, setCurSlot: () => {}, CHAR_SLOT_MAX: 2, isPremium: () => true, isAdmin: () => false, premiumBlocked: () => 'locked',
-    premiumMod: { pruneUnownedLicenseAssets(){}, entriesForCat: () => [], savedParts: () => [] }, saveSlots(){}, saveCurSlot(){}, renderLauncher(){}, closeGearMenu(){},
+    premiumMod: { alignPartCats(){}, pruneUnownedLicenseAssets(){}, entriesForCat: () => [], savedParts: () => [] }, saveSlots(){}, saveCurSlot(){}, renderLauncher(){}, closeGearMenu(){},
     encodePublic: async () => { log.pub++; if(log.failPub) throw new Error('x'); return 'DCP1.PUB'; },
     encryptCode: async (d, p) => { log.enc.push(p); return 'DCC1.ENC'; },
     decryptCode: async (c, p) => { log.dec.push([c, p]); if(decResult instanceof Error) throw decResult; return decResult; },

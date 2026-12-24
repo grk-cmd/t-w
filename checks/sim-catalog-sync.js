@@ -16,7 +16,7 @@ if(!SRC){ say('  ? 원본 못 찾음 — app.js'); process.exit(2); }
 const MOD = ["catalog-sync.js","parts/character/catalog-sync.js","app/parts/character/catalog-sync.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — catalog-sync.js'); process.exit(2); }
 
-const FN_DEPS = ["applyInteractionUnlocks","setAnimalUnlockLevel","applyClothVisibility","applyDeskCatalogRefToSeat","applyDeskColorToCustom","applyDeskItemsTo","b64ToBuf","clearHolderDeskItems","equipDeskItem","equipPartOnSeat","loadSavedItemsIntoSession","refitSeatAfterParts","renderCrItems","renderLauncher","setCreatorDeskScale","swapDeskVisual","toast","unequipPartFromSeat"];
+const FN_DEPS = ["pruneSeatPartsAgainstDef","applyInteractionUnlocks","setAnimalUnlockLevel","applyClothVisibility","applyDeskCatalogRefToSeat","applyDeskColorToCustom","applyDeskItemsTo","b64ToBuf","clearHolderDeskItems","equipDeskItem","equipPartOnSeat","loadSavedItemsIntoSession","refitSeatAfterParts","renderCrItems","renderLauncher","setCreatorDeskScale","swapDeskVisual","toast","unequipPartFromSeat"];
 const VAL_DEPS = ["DEFAULT_DESK_OVERRIDE_ID","adminCategory","assetCodeMod","catalogApiMod","catalogGlbMod","commissionMod","premiumMod","rideBenchMod","seats","wardrobeMod"];
 const GET_DEPS = ["activeCustomDeskId","cBase","cDesk","cDeskColor","cDeskGlbB64","cDeskScale","cDeskTemplate","creatorOpen","customItems","gachaMod"];
 const SET_DEPS = ["cDeskGlbB64","cDeskTemplate"];
@@ -97,9 +97,10 @@ say('── 4. 동작 — 구독 · 합치기 · 좌석 · 생성기 다시 반�
       seats: o.seats || [],
       customItems: o.customItems || {},
       commissionMod: { savedItems: () => st.items, setSavedItems: (v) => { st.items = v; L('setItems'); }, savedDesks: () => st.desks, setSavedDesks: (v) => { st.desks = v; L('setDesks'); }, persistSavedAssets: () => L('persistAssets') },
-      premiumMod: { savedParts: () => st.parts, partRecFor: (def, cat, id) => { const L = st.parts, r = L.find(p => p.id === id && p.cat === cat), m = L.find(p => p.id === id) || null; return r || (m && [].concat((def.equippedParts || {})[m.cat] || []).some(e => (e.id || e) === id) ? null : m); }, setSavedParts: (v) => { st.parts = v; L('setParts'); }, persistSavedParts: () => L('persistParts'),
+      premiumMod: { savedParts: () => st.parts, setSavedParts: (v) => { st.parts = v; L('setParts'); }, persistSavedParts: () => L('persistParts'),
         _normPartRec: (r) => Object.assign({ norm: true }, r), partEntryId: (e) => typeof e === 'string' ? e : (e && e.id),
         entriesForCat: (def, cat) => { const v = def.equippedParts[cat]; return Array.isArray(v) ? v : [v]; }, partEntryXf: (e) => e && e.xf,
+        alignPartCats: (defs) => { L('align', defs[0].__n); if(!o.moved) return 0; st.parts.forEach(p => (o.seats || []).forEach(s => { const e = s.charDef && s.charDef.equippedParts; if(e && e.hat === p.id && p.cat !== 'hat'){ delete e.hat; e[p.cat] = p.id; } })); return 1; },
         restoreLicenseHeldAssets: () => L('restoreHeld'),
         pruneUnownedLicenseAssets: () => { L('licPrune'); if(o.licThrows) throw new Error('lic'); },
         setCustomPartCats: (v) => L('setCats', v), rebuildPartCats: () => L('rebuildCats'), setPartCatOverrides: (v) => L('setOver', v) },
@@ -116,6 +117,7 @@ say('── 4. 동작 — 구독 · 합치기 · 좌석 · 생성기 다시 반�
       setCreatorDeskScale: (s) => L('crDeskScale', s),
       applyDeskCatalogRefToSeat: (s, d) => L('deskRef', s, d),
       unequipPartFromSeat: (s, c) => L('unequip', s, c),
+      pruneSeatPartsAgainstDef: (s, d) => L('prune', s, d === s.charDef),
       applyClothVisibility: (s) => L('cloth', s),
       equipPartOnSeat: (s, cat, rec, opt) => { L('equipPart', s, cat, rec.id, opt.stackableXf || '-'); return Promise.resolve(); },
       fitModel: (s) => L('fit', s),
@@ -126,7 +128,7 @@ say('── 4. 동작 — 구독 · 합치기 · 좌석 · 생성기 다시 반�
       renderLauncher: () => L('renderLauncher'),
       toast: (m) => L('toast', m),
       rideBenchMod: { _remeasureRideHeadTop: (s) => L('remeasure', s) },
-      wardrobeMod: { renderWardrobe: () => L('renderWd'), refreshWdPreviewChar: () => L('refreshWd') },
+      wardrobeMod: { renderWardrobe: () => L('renderWd'), refreshWdPreviewChar: () => L('refreshWd'), wdDraftDef: () => ({ __n: 'draft' }) },
       gachaMod: { pruneUnownedGachaParts: () => L('gachaPrune') },
       adminCategory: { renderCategoryManager: () => L('catMgr') },
       creatorOpen: !!o.creatorOpen, cBase: o.cBase, cDesk: o.cDesk, cDeskColor: o.cDeskColor, cDeskGlbB64: o.cDeskGlbB64, cDeskScale: o.cDeskScale,
@@ -155,10 +157,10 @@ say('── 4. 동작 — 구독 · 합치기 · 좌석 · 생성기 다시 반�
     let W = load({ noStart: true });
     chk(!W.log.length && !Object.keys(W.subs).length && typeof W.mod.start === 'function', '★ 만들 때는 요청도 구독도 없다 — start(session) 가 불릴 때까지 기다린다(로그인 전에는 서버가 locked 를 못 정한다)');
     W.mod.start(W.session);
-    chk(W.log.filter(x => x.startsWith('sub')).join() === 'sub:items,sub:desks,sub:parts,sub:cats,sub:unlocks', '★ start 가 아이템 · 책상 · 파츠 · 카테고리 · 해금 레벨 구독 다섯을 건다');
+    chk(W.log.filter(x => x.startsWith('sub')).join() === 'sub:items,sub:desks,sub:cats,sub:parts,sub:unlocks', '★ start 가 구독 다섯을 건다 — 카테고리를 파츠보다 먼저(운영이 더한 카테고리의 파츠를 붙이려면 카테고리를 알아야 한다)');
     chk(W.sessionOn.length === 5 && W.sessionOn.every((u) => typeof u === 'function') && !W.offs.length, '★ 다섯 해제 함수를 모두 세션에 맡긴다(session.on) — 세션이 끝나면 풀리고 catalog-api 가 값을 비운다');
     W.sessionOn.forEach((u) => u());
-    chk(W.offs.join() === 'items,desks,parts,cats,unlocks', '  ↳ 맡긴 함수가 각자 제 구독을 푼다');
+    chk(W.offs.join() === 'items,desks,cats,parts,unlocks', '  ↳ 맡긴 함수가 각자 제 구독을 푼다');
     chk(W.resets.length === 2 && W.resets.every((f) => typeof f === 'function'), '★ 세션 reset 에 카탈로그 몫 비우기(clearCatalogShare) · 받은 한 벌 잊기를 건다');
 
     /* 계정 A(라이선스 있음 · 전용 책상 locked:false) → 세션 끝 → 계정 B 는 받기 전 · 받기 실패에도 A 의 전용 책상을 못 쓴다 */
@@ -229,6 +231,13 @@ say('── 4. 동작 — 구독 · 합치기 · 좌석 · 생성기 다시 반�
     /* 파츠 */
     const sP = { __n: 'P', gltfRoot: {}, charDef: { equippedParts: { hat: 'p1', bag: 'gone', deco: [{ id: 's1', xf: 'XF' }, { id: 's2' }] } }, equippedPartObjs: {}, stackedPartObjs: { deco: { s2: {} } } };
     const sQ = { __n: 'Q', charDef: {} };
+    {
+      const mine = { __n: 'M', gltfRoot: {}, charDef: { equippedParts: { hat: 'mv' } }, equippedPartObjs: {} }, other = { __n: 'R', remote: true, gltfRoot: {}, charDef: {} };
+      const M = load({ seats: [mine, other], moved: true });
+      await M.subs.parts({ mv: { cat: 'hair' } }); await flush();
+      const seq = M.log.filter(x => /^(setParts|align|prune|equipPart)/.test(x)).join();
+      chk(seq === 'setParts,align:draft,prune:M:true,equipPart:M:hair:mv:-', '★ 파츠 카탈로그가 오면 카테고리를 먼저 맞추고(열린 꾸미기 초안까지) 내 좌석의 예전 것을 뗀 뒤 새 카테고리에 붙인다 · 남의 좌석은 그대로 — ' + seq);
+    }
     W = load({ seats: [sP, sQ], parts: [{ id: 'gone', fromCatalog: true }, { id: 'loc', cat: 'hat' }], launcherOn: true, wdOn: true });
     await W.subs.parts({ p1: { cat: 'hat', order: 2 }, s1: { cat: 'deco', stackable: true, order: 1 }, s2: { cat: 'deco', stackable: true } }); await flush();
     chk(W.st.parts.map(r => r.id).join() === 's1,p1,s2,loc' && W.st.parts[0].norm && W.st.parts[0].fromCatalog, '파츠 — _normPartRec 로 다듬어 order 순 · 로컬 전용 남김');
@@ -236,12 +245,6 @@ say('── 4. 동작 — 구독 · 합치기 · 좌석 · 생성기 다시 반�
     chk(has(W.log, 'equipPart:P:hat:p1:-') && has(W.log, 'equipPart:P:deco:s1:XF') && !W.log.some(x => x.startsWith('equipPart:P:deco:s2')), '  안 붙은 파츠만 다시 붙인다(겹쳐 다는 파츠는 자기 xf 로 · 이미 붙은 것은 건너뜀)');
     chk(has(W.log, 'fit:P') && has(W.log, 'layout') && has(W.log, 'remeasure:P') && !has(W.log, 'remeasure:Q') && !has(W.log, 'fit:Q'), '  새로 붙은 좌석만 바닥 다시 맞춤 · 올라타기 머리 높이는 파츠를 단 좌석마다 다시 잰다(파츠 없는 좌석은 건너뜀)');
     chk(has(W.log, 'renderLauncher') && has(W.log, 'refreshWd') && has(W.log, 'renderWd') && has(W.log, 'gachaPrune'), '  런처 · 꾸미기 미리보기가 열려 있으면 다시 그리고 · 꾸미기 창 · 가챠 회수');
-    W = load({ seats: [{ __n: 'M', gltfRoot: {}, charDef: { equippedParts: { hat: 'mv' } }, equippedPartObjs: {} }] });
-    await W.subs.parts({ mv: { cat: 'hair' } }); await flush();
-    chk(has(W.log, 'equipPart:M:hat:mv:-'), '  ★ 입은 뒤 카테고리가 바뀐 파츠(def 모자 · 목록 머리)도 카탈로그가 오면 def 의 카테고리로 붙인다');
-    W = load({ seats: [{ __n: 'D', gltfRoot: {}, charDef: { equippedParts: { hat: 'mv', hair: 'mv' } }, equippedPartObjs: {} }] });
-    await W.subs.parts({ mv: { cat: 'hair' } }); await flush();
-    chk(W.log.filter(x => x.startsWith('equipPart')).join() === 'equipPart:D:hair:mv:-', '  ★ 예전 · 새 카테고리 두 곳에 저장된 파츠는 새 카테고리에서 한 번만 붙인다');
     W = load({ seats: [{ __n: 'S', gltfRoot: {}, charDef: { equippedParts: { hat: 'p1' } }, equippedPartObjs: { hat: {} } }] });
     await W.subs.parts({ p1: { cat: 'hat' } }); await flush();
     chk(!W.log.some(x => x.startsWith('equipPart') || x.startsWith('fit')) && !has(W.log, 'renderLauncher') && !has(W.log, 'refreshWd'), '  다 붙어 있으면 다시 붙이지도 바닥을 다시 맞추지도 않는다 · 닫힌 화면은 안 그림');

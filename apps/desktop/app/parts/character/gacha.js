@@ -19,7 +19,6 @@ const toast = deps.toast;
 const getMyUserId = deps.getMyUserId;
 const shownFocusLevel = deps.shownFocusLevel;                  // 화면에 적는 레벨 — 못 받았으면 null(«다음 뽑기 Lv» 를 적지 않는다)
 const levelCap = deps.levelCap;                                // ⭐ 레벨 상한 — 넘는 «다음 뽑기 레벨» 은 안 보인다
-const wornCatOf = deps.wornCatOf;   // 이 파츠를 입고 있는 카테고리(premium-assets.js)
 const catEquippedIds = deps.catEquippedIds;                    // 👕 착용 목록 도우미 — app.js(꾸미기)
 const removeEntryFromCat = deps.removeEntryFromCat;
 const unequipStackablePart = deps.unequipStackablePart;
@@ -373,9 +372,8 @@ function openGachaPartRegister(cat, rec){
   }
 }
 
-const _wornDef = ()=> wdDraftDef() || (findMySeat() && findMySeat().charDef);
 function _gachaWornIds(){
-  const def = _wornDef();
+  const def = wdDraftDef() || (findMySeat() && findMySeat().charDef);
   const out = [];
   if(def && def.equippedParts){
     for(const c in def.equippedParts){ (catEquippedIds(def, c)||[]).forEach(i=>out.push(i)); }
@@ -583,7 +581,7 @@ function _renderGachaAlbumGrid(host, list){
         e.preventDefault();
         if(!worn.includes(rec.id)){ toast('먼저 파츠를 착용해 주세요'); return; }
         if(activeWdAdj() && activeWdAdj().id===rec.id){ _setActiveWdAdj(null); _clearMultiPanelRef(); }
-        else { _setActiveWdAdj({cat:wornCatOf(_wornDef(), rec.id, rec.cat), id:rec.id}); _gachaSelId=rec.id; }
+        else { _setActiveWdAdj({cat:rec.cat, id:rec.id}); _gachaSelId=rec.id; }
         renderGachaInv();
         refreshWdPreviewColorSection();
       };
@@ -621,7 +619,7 @@ function _renderGachaAlbumGrid(host, list){
     grid.appendChild(cell);
     /* 상세조정 패널은 그 칸 **바로 뒤**에 한 줄을 통째로 써서 끼운다(4열에 그냥 넣으면 한 칸짜리로 찌그러진다). */
     if(activeWdAdj() && activeWdAdj().id === rec.id && worn.includes(rec.id)){
-      const panel = createWardrobeAdjPanel(activeWdAdj().cat, rec.id);
+      const panel = createWardrobeAdjPanel(rec.cat, rec.id);
       panel.style.gridColumn = '1 / -1';
       grid.appendChild(panel);
       requestAnimationFrame(()=>{ try{ panel.scrollIntoView({block:'nearest'}); }catch(_){} });

@@ -31,8 +31,9 @@ say('── 1. 🎰 가챠 = stackable · 숫자키 맵');
     'const renderLauncher = () => {}, refreshWdPreviewChar = () => {}, renderWardrobe = () => {}, _remeasureRideHeadTop = () => {};',
     'const gachaMod = { pruneUnownedGachaParts: () => {} }, partEntryXf = (e) => e && e.xf;',
     "const partEntryId = (e) => typeof e === 'string' ? e : (e && e.id), entriesForCat = (def, c) => [].concat(def.equippedParts[c]);",
+    "const alignPartCats = () => 0, wdDraftDef = () => null;",
     'const equipPartOnSeat = (s, cat, rec, opt) => { log.push([rec.id, opt.stackableXf]); };',
-    ['_normPartRec', 'partRecFor', 'mergeCatalogList', 'mergeCatalogIntoSavedParts'].map(n => grab(SRC, n)).join('\n') + '\n' + grab(PA, 'loadLocal'),
+    ['_normPartRec', 'mergeCatalogList', 'mergeCatalogIntoSavedParts'].map(n => grab(SRC, n)).join('\n') + '\n' + grab(PA, 'loadLocal'),
     'return { load: loadLocal, merge: mergeCatalogIntoSavedParts, parts: () => savedParts, seats, log };',
   ].join('\n'));
   const doc = { getElementById: () => null };

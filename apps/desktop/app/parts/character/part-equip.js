@@ -114,22 +114,14 @@ async function equipPartOnSeat(seat, cat, rec, opts){
   //   예) 겉옷(hides:[]) 착용 → 아무것도 안 겹치므로 상의 유지.
   //   ★ getRecHides로 sentinel/Firebase 객체 정규화 (null 반환 시엔 옛 파츠 → 관례 fallback)
   if(rec && info.group==='cloth'){
-    const explicit = premiumMod.getRecHides(rec);
-    const newHides = (explicit !== null) ? explicit
-      : (cat==='onepiece' ? ['top','bottom','onepiece']
-        : cat==='cape' ? []
-        : [cat]);   // 하위호환
+    const newHides = premiumMod.clothHidesOf(rec, cat);
     ['top','bottom','onepiece','cape'].forEach(other=>{
       if(other===cat) return;
       const entry = premiumMod.firstEntryForCat(seat.charDef, other);
       if(!entry) return;
       const otherId = premiumMod.partEntryId(entry);
       const otherRec = premiumMod.savedParts().find(p=>p.id===otherId);
-      const otherExplicit = premiumMod.getRecHides(otherRec);
-      const otherHides = (otherExplicit !== null) ? otherExplicit
-        : (other==='onepiece' ? ['top','bottom','onepiece']
-          : other==='cape' ? []
-          : [other]);
+      const otherHides = premiumMod.clothHidesOf(otherRec, other);
       // 두 파츠가 hide하는 부위 중 겹치는 게 하나라도 있으면 충돌 → 기존 파츠 해제
       const overlap = newHides.some(h=>otherHides.includes(h));
       if(overlap) _unequipClothCat(seat, other);
@@ -651,7 +643,7 @@ function pruneSeatPartsAgainstDef(seat, def){
         //   rec 조회가 실패할 수 있는데, 예전엔 그걸 "일반 파츠 없음"으로 취급해 wrapper를 지웠다 —
         //   착용 중이던 모자 등이 사라지던 경로. def에 entry가 "있는" 파츠는 정보를 못 찾았다고
         //   지우면 안 됨(prune의 목적은 def에서 "빠진" 파츠 제거) — 조회 실패 시 보수적으로 유지.
-        const rec = premiumMod.partRecFor(def, cat, id);
+        const rec = premiumMod.savedParts().find(p=>p.id===id && p.cat===cat) || premiumMod.savedParts().find(p=>p.id===id);
         if(!rec) return true;   // 조회 실패 = 장착 유지
         return !rec.stackable;
       });
@@ -699,9 +691,12 @@ async function applyEquippedPartsToSeat(seat, def){
     const entries = premiumMod.entriesForCat(def, cat);
     for(const entry of entries){
       const id = premiumMod.partEntryId(entry);
-      const rec = premiumMod.partRecFor(def, cat, id);
+      const rec = premiumMod.savedParts().find(p=>p.id===id && p.cat===cat);
       if(rec) await equipPartOnSeat(seat, cat, rec, { stackableXf: rec.stackable ? premiumMod.partEntryXf(entry) : null });
-      else _equipWarnOnce('rec:'+cat+':'+id, '[파츠] 파츠 정보를 못 찾거나 새 카테고리에 이미 입고 있어 장착을 건너뜁니다 — cat=' + cat + ' id=' + id);
+      // 카테고리가 바뀐 파츠를 여기서 id 로 찾아 붙이지 않는다 — def 가 들어올 때 premiumMod.alignPartCats 가 옮긴다. 이 경고는 카탈로그가 오기 전이거나 지워진 파츠다
+      else _equipWarnOnce('rec:'+cat+':'+id,
+        '[파츠] 파츠 정보를 못 찾아 장착을 건너뜁니다 — cat=' + cat + ' id=' + id
+        + ' / id 만으로 찾으면: ' + (premiumMod.savedParts().find(p=>p.id===id) ? ('있음(cat=' + premiumMod.savedParts().find(p=>p.id===id).cat + ')') : '없음'));
     }
   }
   applyClothVisibility(seat);   // 모두 반영 후 가시성 최종 갱신

@@ -32,7 +32,7 @@ const PAGING = _loadMod(PAGING_SRC, _loadMod(SHARED_PAGING_SRC));
 const GATE = (() => { const w = { MutationObserver: class { observe(){} disconnect(){} } }; new Function('window', 'module', GATE_SRC)(w, undefined); return w.TwIdleGate; })();
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
-const FN_DEPS = ["wornCatOf", "setDeskPos", "premiumKnown", "layoutSeats", "_attachHumanEars", "_disposeWrapperFromSeat", "_hsvToHex", "_invalidatePendingEquip", "_rgbHexToHsv", "_sweepOrphanPartWrappers", "_wdLicenseDesks", "addEntryToCat", "addPartEntryInstance", "applyClothVisibility", "applyEquippedPartsToSeat", "applyHueTint", "applyPartXf", "baseFlatOf", "bindReorderHandle", "boneSide", "charFootFix", "clampCharY", "defToBase", "defaultPartXf", "entriesForCat", "equipPartOnSeat", "escHtml", "findEntryById", "findMySeat", "firstEntryForCat", "floorClampWrapper", "getCommissionScene", "groupOfCat", "isDeskPartCat", "isHueTintMesh", "measureCharBox", "measurePreviewBox", "openAssetImport", "partCatInfo", "partEntryId", "partEntryInstanceCount", "partEntryInstances", "partEntryXf", "partsInCat", "partsInCatFor", "partsInGroup", "pruneSeatPartsAgainstDef", "refitSeatAfterParts", "removeEntryFromCat", "removePartEntryInstance", "reorderSavedPart", "saveSlots", "setPartEntryInstanceXf", "toast", "unequipStackablePart", "_humanEarMat", "_humanEarPic", "applyDeskCatalogRefToSeat", "applyDeskColor", "deskColorMats", "applyDeskDotThumb", "clampDeskScale", "resolveCatalogGlb", "glbFailWhy", "setDeskScale", "swThumb", "addRunLights", "hueShiftHex", "tintPartMesh"];
+const FN_DEPS = ["setDeskPos", "premiumKnown", "layoutSeats", "_attachHumanEars", "_disposeWrapperFromSeat", "_hsvToHex", "_invalidatePendingEquip", "_rgbHexToHsv", "_sweepOrphanPartWrappers", "_wdLicenseDesks", "addEntryToCat", "addPartEntryInstance", "applyClothVisibility", "applyEquippedPartsToSeat", "applyHueTint", "applyPartXf", "baseFlatOf", "bindReorderHandle", "boneSide", "charFootFix", "clampCharY", "defToBase", "defaultPartXf", "entriesForCat", "equipPartOnSeat", "escHtml", "findEntryById", "findMySeat", "firstEntryForCat", "floorClampWrapper", "getCommissionScene", "groupOfCat", "isDeskPartCat", "isHueTintMesh", "measureCharBox", "measurePreviewBox", "openAssetImport", "partCatInfo", "partEntryId", "partEntryInstanceCount", "partEntryInstances", "partEntryXf", "partsInCat", "partsInCatFor", "partsInGroup", "pruneSeatPartsAgainstDef", "refitSeatAfterParts", "removeEntryFromCat", "removePartEntryInstance", "reorderSavedPart", "saveSlots", "setPartEntryInstanceXf", "toast", "unequipStackablePart", "_humanEarMat", "_humanEarPic", "applyDeskCatalogRefToSeat", "applyDeskColor", "deskColorMats", "applyDeskDotThumb", "clampDeskScale", "resolveCatalogGlb", "glbFailWhy", "setDeskScale", "swThumb", "addRunLights", "hueShiftHex", "tintPartMesh"];
 const VAL_DEPS = ["glbFailOnce", "deskPreview", "accountStore", "NO_DESK_ID", "ANIMAL_RUN_SCALE", "CHAR_Z", "seats",  "humanEar", "twNav", "paging"];
 const GET_DEPS = ["PART_CATS", "PART_DEFAULT_OFFSET", "PART_GROUPS", "Presence", "WD_DESK_TAB", "gachaMod", "isAdmin", "isPremium", "partPaintMod", "savedParts", "slots", "DESK_LICENSE_HOLD", "DESK_SCALE_DEFAULT", "DESK_SCALE_MAX", "DESK_SCALE_MIN"];
 const SET_DEPS = [];
@@ -102,7 +102,6 @@ function behave(src, opt){
     PART_CATS: () => st.two ? [HAT, GLS] : [HAT], PART_GROUPS: () => [{ group: 'head', label: '머리', icon: '👤' }, { group: 'desk', label: '책상', icon: '🪑' }], WD_DESK_TAB: () => '__desk__',
     partsInGroup: g => g === 'head' ? (st.two ? [HAT, GLS] : [HAT]) : [], groupOfCat: () => 'head', partsInCat: c => parts.filter(p => p.cat === c), partsInCatFor: (c, g) => parts.filter(p => p.cat === c && !!p.gacha === !!g),
     savedParts: () => parts, isAdmin: () => st.admin, isPremium: () => st.premium, premiumKnown: () => st.known, _wdLicenseDesks: () => [], findMySeat: () => st.seat,
-    wornCatOf: (def, id, cat) => { const eq = (def && def.equippedParts) || {}, has = c => [].concat(eq[c] || []).some(e => e.id === id); return has(cat) ? cat : (Object.keys(eq).find(has) || null); },
     escHtml: x => String(x), entriesForCat: () => [], partEntryId: e => e && e.id, toast: m => log.push('toast:' + m),
     gachaMod: () => ({ isGachaPart: p => !!(p && p.gacha), gachaCount: id => st.gknown ? (owned[id] | 0) : 0, ownedKnown: () => st.gknown, ownedUnknownText: () => '뽑은 가챠 파츠를 불러오는 중…', onAlbumShow: () => log.push('albumShow'), renderGachaInv: () => log.push('renderAlbum'), isInvOpen: () => false }),
     twNav: { NAV: { PROGRAM_SETTINGS: 'programSettings' }, go: (n, tab) => log.push('nav:' + n + ':' + tab) },
@@ -209,16 +208,6 @@ function behave(src, opt){
     const findIn2 = wrap.children[0].children.find(c => c.className === 'wd-find').children[1];
     findIn2.value = '깃털'; findIn2.oninput();
     t(adjOn2 && M.activeWdAdj() === null && !adjs().length && cards().length === 15, '★ 상세조정 중 찾는 말로 그 파츠가 빠짐 — 조정을 닫는다');
-    /* 입은 뒤 카테고리가 바뀐 파츠 — def 엔 안경, 목록엔 모자 */
-    const worn0 = st.seat;
-    st.seat = { charDef: { equippedParts: { glasses: { id: 'm0' } } } };
-    findIn2.value = ''; findIn2.oninput(); M.renderWardrobe();
-    const mv = () => cards().find(x => /\bwd-card\b/.test(x.className) && /모자 0/.test(x.textContent));
-    if(!mv()) pagerOf().children[1].onclick();
-    const on = mv() && /\bon\b/.test(mv().className); openAdj();
-    t(on && M.activeWdAdj() && M.activeWdAdj().cat === 'glasses', '★ 카테고리가 바뀐 파츠 — 카드가 «입음» 이고 우클릭 조정은 입혀 있는 카테고리로 연다');
-    M.setActiveWdAdj(null); st.seat = worn0; M.renderWardrobe();
-    { const f = wrap.children[0].children.find(c => c.className === 'wd-find').children[1]; f.value = '깃털'; f.oninput(); }
     /* 🔍 분류를 바꾸면 찾는 말을 비운다 — 모자에서 «깃털» 을 찾던 채 하위 분류를 안경으로 */
     st.two = true;
     for(let i = 0; i < 3; i++) parts.push({ id: 'e' + i, cat: 'glasses', name: '둥근 안경 ' + i });
@@ -260,8 +249,6 @@ const behaveBreaks = [
   ['한 페이지여도 번호 줄', m => m.replace('if(view.pages > 1){', 'if(true){')],
   ['찾아도 페이지를 1로 안 돌림', m => m.replace("_wdFind.q = findIn.value; _wdFind.page = 0;", "_wdFind.q = findIn.value; _wdFind.page = 1;")],
   ['안 보이는 칸의 상세조정을 안 닫음', m => m.replace("if(activeWdAdj && !view.groups.some(g=>g.cells.some(c=>c.rec && c.rec.id === activeWdAdj.id))){ activeWdAdj = null; _clearMultiPanelRef(); }", '')],
-  ['카드 표시를 그 카테고리만 봄', m => m.replace('const wornCat = wornCatOf(def, rec.id, info.cat);', "const wornCat = [].concat(((def||{}).equippedParts||{})[info.cat] || []).some(e => e.id === rec.id) ? info.cat : null;")],
-  ['조정을 보던 탭의 카테고리로 엶', m => m.replace('activeWdAdj = {cat: wornCat, id: rec.id}', 'activeWdAdj = {cat: info.cat, id: rec.id}')],
   ['분류를 바꿔도 찾는 말을 안 비움', m => m.replace("if(_wdFind.cat !== info.cat) _wdFind = { cat:info.cat, q:'', page:0 };", '')],
 ];
 for(const [name, fm] of behaveBreaks){

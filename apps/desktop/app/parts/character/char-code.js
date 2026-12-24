@@ -159,6 +159,7 @@ async function importCloneCode(v, p, forceSlot){
   const target = (_forced!=null) ? _forced : (slots[curSlot()]?slots.findIndex(s=>!s):curSlot());
   if(target<0){toast('캐릭터가 모두 찼습니다');return false;}
   slots[target]=def;setCurSlot(target);
+  premiumMod.alignPartCats();   // 코드를 만든 뒤 카테고리가 바뀐 파츠
   /* 🪑 [제보 2] 공유 코드에 실려 온 전용 책상·아이템을 **저장 전에** 접는다. 받는 쪽(decryptCode)에는
      라이선스 검사가 없어서 deskCatalogId·deskItems 가 그대로 들어온다 — 친구에게 코드를 받은
      미보유자가 전용 책상을 «착용한 것으로 전파되던» 가장 유력한 경로였다.

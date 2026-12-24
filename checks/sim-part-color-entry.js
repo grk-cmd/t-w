@@ -137,15 +137,6 @@ say('\n=== 4. 모자를 먼저 쓰고 귀 파츠를 덧썼다 (entry 순서 [모
     '저장 대상(' + r.xfOwner + ') = 색칠 대상(' + r.wrapperOwner + ')');
 }
 
-say('\n=== 4-2. 입은 뒤 카테고리가 바뀐 파츠를 조정 중 — 보는 탭은 모자 · 입혀 있는 곳은 안경 ===');
-{
-  seen = null;
-  P.setPreview({ charDef: { equippedParts: { hat: entry('cap'), glasses: entry('ear') } }, equippedPartObjs: { hat: wrap('cap') }, stackedPartObjs: { glasses: { ear: wrap('ear') } } });
-  P.setTab('hat'); P.setGachaOpen(() => false); P.setAdj({ cat: 'glasses', id: 'ear' });
-  P.refresh(); P.setAdj(null);
-  chk(seen && seen.xfOwner === 'ear' && seen.wrapperOwner === 'ear' && seen.cat === 'glasses', '조정 중인 파츠의 색을 연다(탭에 입은 다른 모자가 아니라) — ' + JSON.stringify(seen));
-}
-
 say('\n=== 5. 🎰 📚 도감에서 귀 파츠를 고른 상태 — 모자도 같이 착용 중 ===');
 {
   seen = null;

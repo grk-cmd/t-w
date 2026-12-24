@@ -109,7 +109,6 @@ function mkEnv(opt){
     shownFocusLevel: () => env.level,
     levelCap: 999,
     catEquippedIds: (def, cat) => { const v = def.equippedParts[cat]; return (Array.isArray(v) ? v : [v]).filter(Boolean).map(e => e.id); },
-    wornCatOf: (def, id, cat) => { const has = c => [].concat(def.equippedParts[c] || []).some(e => e.id === id); return has(cat) ? cat : (Object.keys(def.equippedParts).find(has) || null); },
     removeEntryFromCat: (def, cat, id) => { const v = def.equippedParts[cat]; const a = (Array.isArray(v) ? v : [v]).filter(e => e && e.id !== id); if(a.length) def.equippedParts[cat] = a; else delete def.equippedParts[cat]; env.prunedDef.push(id); },
     unequipStackablePart: (s, cat, id) => { delete s.stackedPartObjs[cat][id]; },
     unequipPartFromSeat: (s, cat) => { s.unequipped = (s.unequipped || []).concat(cat); },
@@ -118,7 +117,7 @@ function mkEnv(opt){
     findMySeat: () => env.seats[0] || null,
     escHtml: (s) => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'),
     toggleEquip: async (cat, id) => { env.equips.push(cat + ':' + id); },
-    createWardrobeAdjPanel: (cat, id) => { const p = mkEl('div'); p.className = 'adj'; p.dataset.id = id; p.dataset.cat = cat; return p; },
+    createWardrobeAdjPanel: (cat, id) => { const p = mkEl('div'); p.className = 'adj'; p.dataset.id = id; return p; },
     clearMultiPanelRef: () => {},
     refreshWdPreviewColorSection: () => { env.colorRefresh++; },
     renderWardrobe: () => { env.wdRedraw = (env.wdRedraw | 0) + 1; },
@@ -434,12 +433,6 @@ await sec('── 5. 도감', async () => {
   const w0 = cells(grid()).find(c => c.textContent.includes('w0'));
   w0.oncontextmenu({ preventDefault(){} });
   chk(e.adj && e.adj.id === 'w0' && grid().children.some(c => c.className === 'adj'), '착용한 칸 우클릭 — 상세조정 패널이 그 칸 뒤에');
-  /* 입은 뒤 카테고리가 바뀐 파츠 — 조정은 입혀 있는 카테고리(모자)로 연다 */
-  e.saved.find(p => p.id === 'w0').cat = 'hair'; e.adj = null; M.renderGachaInv();
-  cells(grid()).find(c => c.textContent.includes('w0')).oncontextmenu({ preventDefault(){} });
-  const adjEl = grid().children.find(c => c.className === 'adj');
-  chk(e.adj && e.adj.cat === 'hat' && adjEl && adjEl.dataset.cat === 'hat', '★ 카테고리가 바뀐 파츠 우클릭 — 입혀 있는 카테고리로 조정을 연다');
-  e.saved.find(p => p.id === 'w0').cat = 'hat';
   host.children.find(c => c.className === 'gc-al-head').children[0].onclick();
   chk(e.adj === null, '  도감을 바꾸면 상세조정은 접는다');
   /* 관리자 — 삭제 · 빈 도감은 목록으로 */

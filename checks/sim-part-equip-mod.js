@@ -23,7 +23,7 @@ function build(src, o){
   const premiumMod = {
     partCatInfo: (cat) => (o.noInfo ? null : { group: 'misc' }),
     entriesForCat: (def, cat) => { const v = def && def.equippedParts && def.equippedParts[cat]; return v == null ? [] : (Array.isArray(v) ? v : [v]); },
-    partEntryId: (e) => e.id, savedParts: () => recs, partRecFor: (def, cat, id) => { const L = recs, r = L.find(p => p.id === id && p.cat === cat), m = L.find(p => p.id === id) || null; return r || (m && [].concat((def.equippedParts || {})[m.cat] || []).some(e => (e.id || e) === id) ? null : m); }, partEntryXf: (e) => e.xf, getRecHides: () => null, isDeskPartCat: () => false,
+    partEntryId: (e) => e.id, savedParts: () => recs, partEntryXf: (e) => e.xf, getRecHides: () => null, isDeskPartCat: () => false,
   };
   const fn = (name) => (...a) => { (log[name] = log[name] || []).push(a); };
   const win = {};
@@ -113,12 +113,7 @@ say('§4 장착 입구 · 일괄');
     const seat = { _lastOp: 5 };
     await t.mod.applyEquippedPartsToSeat(seat, { equippedParts: { hat: [{ id: 'nope' }] } });
     chk(t.log.vis[0] === seat && seat._lastOp === null, '모두 반영 뒤 가시성을 맞추고 _lastOp 를 다시 무장한다');
-    chk(t.log.warn.length === 1 && /파츠 정보를 못 찾거나/.test(t.log.warn[0]), '조회 실패는 조용히 넘기지 않고 1회 경고');
-    const tm = build(SRC, { noInfo: true, recs: [{ id: 'mv', cat: 'hair' }] });   // 장착 입구까지 갔는지는 카테고리 경고에 적힌 id 로 본다
-    await tm.mod.applyEquippedPartsToSeat({}, { equippedParts: { hat: [{ id: 'mv' }] } });
-    chk(tm.log.warn.length === 1 && /카테고리 정보를 못 찾아.*hat.*mv/.test(tm.log.warn[0]), '★ 카탈로그에서 카테고리가 바뀐 파츠(def 모자 · 목록 머리)도 def 의 카테고리로 붙인다');
-    tm.log.warn.length = 0; await tm.mod.applyEquippedPartsToSeat({}, { equippedParts: { hat: { id: 'mv' }, hair: { id: 'mv' } } });
-    chk(tm.log.warn.filter(m => /카테고리 정보를 못 찾아/.test(m)).join().match(/건너뜁니다: (\w+)/)[1] === 'hair' && tm.log.warn.length === 2, '★ 예전 · 새 카테고리 두 곳에 저장돼 있으면 새 카테고리에서만 붙인다'); tm.restore();
+    chk(t.log.warn.length === 1 && /파츠 정보를 못 찾아/.test(t.log.warn[0]), '조회 실패는 조용히 넘기지 않고 1회 경고');
     const s2 = { _lastOp: 3 }; await t.mod.applyEquippedPartsToSeat(s2, null);
     chk(s2._lastOp === null && t.log.vis[1] === s2, '꾸미기 파츠가 하나도 없어도 뒷정리는 한다(자리비움 풀림 사고)');
     chk((await t.mod.applyEquippedPartsToSeat(null, {})) === undefined, '좌석이 없으면 돌아간다');
