@@ -422,29 +422,33 @@ function removeEntryFromCat(def, cat, id){
 /* 카탈로그에서 카테고리가 바뀐 파츠를 def 의 새 카테고리로 옮긴다 — def 의 카테고리와 카탈로그가 어긋나면 장착 · 꾸미기 창 · 벗기가 저마다 다르게 판정한다.
    읽는 곳마다 맞추지 말고 def 가 들어오는 자리(옷장 받기 · 카탈로그 도착 · 캐릭터 코드)에서 이것을 부른다.
    이미 보이는 파츠가 이긴다 — 새 카테고리에 같은 파츠 · 다른 일반 파츠 · 부위가 겹치는 옷이 있으면 옮기지 않고 뺀다.
-   파츠나 새 카테고리 정보를 모르면 손대지 않는다. 저장은 하지 않는다(다음 saveSlots 에 실린다). @return {{moved:string[], dropped:string[]}} */
+   파츠나 새 카테고리 정보를 모르면 손대지 않는다. 저장은 하지 않는다 — 다음 saveSlots 가 달라진 것으로 보고 싣는다. @return {{moved:string[], dropped:string[]}} */
 function alignDefPartCats(def){
   const out = { moved:[], dropped:[] };
   if(!def || !def.equippedParts) return out;
   const recIn = (id, cat)=>savedParts.find(p=>p.id===id && p.cat===cat);
+  const movedRec = (id, cat)=>{ const rec = recIn(id, cat) ? null : savedParts.find(p=>p.id===id); return rec && partCatInfo(rec.cat) ? rec : null; };
+  if(!Object.keys(def.equippedParts).some(cat=>catEquippedIds(def, cat).some(id=>movedRec(id, cat)))) return out;
+  // 사본을 고친다 — 직전 저장 모양(slot-save.js lastOut)이 같은 객체를 들고 있어, 그대로 고치면 «못 올린 고침» 으로 보여 다른 PC 의 새 캐릭터를 덮는다
+  def.equippedParts = JSON.parse(JSON.stringify(def.equippedParts));
+  def.partXfMemory = JSON.parse(JSON.stringify(def.partXfMemory || {}));
   Object.keys(def.equippedParts).forEach(cat=>{
     entriesForCat(def, cat).slice().forEach(entry=>{
-      const id = partEntryId(entry);
-      if(recIn(id, cat)) return;
-      const rec = savedParts.find(p=>p.id===id);
-      const info = rec && partCatInfo(rec.cat);
-      if(!info) return;
+      const id = partEntryId(entry), rec = movedRec(id, cat);
+      if(!rec) return;
+      const info = partCatInfo(rec.cat);
       const worn = c=>entriesForCat(def, c).map(e=>recIn(partEntryId(e), c)).filter(Boolean);   // 그 카테고리에서 지금 보이는 파츠
       const clash = !!findEntryById(def, rec.cat, id)
         || (!rec.stackable && worn(rec.cat).some(r=>!r.stackable))
         || (info.group==='cloth' && CLOTH_CATS.some(c=>c!==rec.cat && worn(c).some(r=>clothHidesOf(r, c).some(h=>clothHidesOf(rec, rec.cat).includes(h)))));
       removeEntryFromCat(def, cat, id);
-      if(!clash){
-        const from = partCatInfo(cat);
-        // 붙는 본이 다르면 맞춰 둔 자리 · 크기가 맞지 않는다 — 등록된 기본값으로 두고 색만 가져간다
-        addEntryToCat(def, rec.cat, (from && from.bone===info.bone) ? entry
-          : { id, xf: Object.assign(defaultPartXf(), JSON.parse(JSON.stringify(rec.defaultXf || {})), { color: partEntryXf(entry).color || {} }) });
-      }
+      const from = partCatInfo(cat);
+      // 붙는 본이 다르면 맞춰 둔 자리 · 크기 · 각도는 맞지 않는다 — 등록된 기본값으로 두고 색 · 그림은 가져간다
+      const { scale, pos, rot } = Object.assign(defaultPartXf(), JSON.parse(JSON.stringify(rec.defaultXf || {})));
+      const kept = (from && from.bone===info.bone) ? entry : { id, xf: Object.assign({}, partEntryXf(entry), { scale, pos, rot }) };
+      const memKey = rec.cat + ':' + id;
+      if(!clash) addEntryToCat(def, rec.cat, kept);
+      else if(!def.partXfMemory[memKey]) def.partXfMemory[memKey] = partEntryXf(kept);   // 벗은 것과 같다 — 다시 입으면 맞춰 둔 그대로
       (clash ? out.dropped : out.moved).push(id + ' ' + cat + '→' + rec.cat);
     });
   });
@@ -453,13 +457,17 @@ function alignDefPartCats(def){
 /* 이 PC 의 캐릭터 전부(내 좌석 · 슬롯 · 생성기 · extraDefs = 열린 꾸미기 초안)를 맞춘다. 남의 좌석은 그 사람 앱이 정한다. 좌석에 붙은 것은 부르는 쪽이 다시 맞춘다. @return 바뀐 파츠 수 */
 function alignPartCats(extraDefs){
   const defs = new Set(seats.filter(s=>s && !s.remote).map(s=>s.charDef).concat(slots(), extraDefs || [], cBase() ? cBase().charDef : null));
-  const moved = [], dropped = [];
-  defs.forEach(def=>{ const r = alignDefPartCats(def); moved.push(...r.moved); dropped.push(...r.dropped); });
+  const moved = [], dropped = [], me = findMySeat();
+  let mine = false;   // 내 좌석 캐릭터가 바뀌었나
+  defs.forEach(def=>{
+    const r = alignDefPartCats(def);
+    moved.push(...r.moved); dropped.push(...r.dropped);
+    if(me && def===me.charDef && r.moved.length + r.dropped.length) mine = true;
+  });
   const n = moved.length + dropped.length;
   if(!n) return 0;
   console.warn('[파츠] 카탈로그에서 카테고리가 바뀐 파츠를 맞췄습니다 — 옮김: ' + ([...new Set(moved)].join(', ') || '없음') + ' / 뺌: ' + ([...new Set(dropped)].join(', ') || '없음'));
-  const me = findMySeat();
-  if(me && Presence() && Presence().active()) Presence().updateDef(me.charDef);   // 방에 있으면 친구 화면에도
+  if(mine && Presence() && Presence().active()) Presence().updateDef(me.charDef);   // 방에 있으면 친구 화면에도
   return n;
 }
 // 인덱스 idx의 xf를 새 값으로 치환 (idx 0 = entry.xf, idx>=1 = entry.instances[idx-1])
