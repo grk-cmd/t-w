@@ -60,7 +60,7 @@ function cutFn(src, name){
   }
   return null;
 }
-const NAMES = ['_plLogMove', '_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick'];
+const NAMES = ['_plNowItem', '_plErrMax', '_plLogMove', '_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick'];
 const cuts = NAMES.map(n => cutFn(APP, n));
 const missing = NAMES.filter((n, i) => !cuts[i]);
 
@@ -83,7 +83,7 @@ function makeStage(listLen){
     Date: { now: ()=> NOW }, Math, String, parseInt, isFinite,
     console: { warn: m => log.warns.push(String(m)), log(){} },
     setInterval: ()=> 1, clearInterval(){},
-    _plNow: 0, _plErrStreak: 0, _plNowSet: 0, _plNowView: null, _plOn: false, diagNote(){},
+    _plNow: 0, _plNowGone: null, _plErrStreak: 0, _plNowSet: 0, _plNowView: null, _plOn: false, diagNote(){},
     _plPlaying: true,   // ⏸ [2026-09-20] 감시견이 «사람이 세워 둔 동안» 을 이 값으로 본다 — 아래 §2 마지막 케이스
     _plNowItems: ()=> Array.from({ length: listLen }, (_, i)=>({ id:'v'+i })),
     _plNext: ()=>{ log.next++; },
@@ -183,7 +183,7 @@ chk(/_twplArmRearm/.test(M) && /신호 없음/.test(MAIN),
     '신호가 조용하면 main 이 감시를 다시 심는다');
 
 /* ═══ 5·6. 반복 모드 — 실물 함수로 ═══════════════════════════════════════════ */
-const REAL = ['_plLogMove', '_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick',
+const REAL = ['_plNowItem', '_plErrMax', '_plLogMove', '_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick',
               '_plNext', '_plSkipNext', '_plAdoptCurSet', '_plPlayNow', '_plOpenTrack',
               '_plShufPick', '_plStop', '_plNowItems', '_plNowHere'];
 const realCuts = REAL.map(n => cutFn(APP, n));
@@ -237,7 +237,7 @@ function makePlayer(len, mode){
     PL_KIND_LABEL: ['목록 반복', '한 곡 반복', '셔플'],
     _plSets: [{ items }, { items: [] }, { items: [] }],
     _plCur: 0, _plNowSet: 0, _plView: null, _plNowView: null,
-    _plNow: -1, _plSel: -1, _plPlaying: false, _plErrStreak: 0, _plShufBag: [],
+    _plNow: -1, _plNowGone: null, _plSel: -1, _plPlaying: false, _plErrStreak: 0, _plShufBag: [],
     _plOn: MODE[mode][1], _plKind: KIND[MODE[mode][2]],
     _plRender(){}, _plNowTitle: () => '', _plApplyVolSoon(){}, _plVolReCancel(){}, _plSetLabel: i => '프리셋 ' + (i + 1),
     _plSyncLoop: () => false,   // 폴백 — 원문에 있으면 아래에서 덮인다
