@@ -531,6 +531,25 @@ async function behave(src){
     ({ e, m } = await start(1, 4)); del(e, m, 1); del(e, m, 0);
     chk(m.state().now === 0 && m.state().gone.id === S[1].id, '  앞 곡을 지우면 이을 자리도 한 칸 당긴다');
     e.cb.end('ended'); chk(opened(e) === S[2].id, '  그래도 원래 다음 곡');
+    /* 끌어서 순서 바꾸기 — 행 높이는 21(offsetHeight 0 이면 21) */
+    const drag = (e, from, to) => { e.byId.myPlList.children[from].fire('pointerdown', { clientY: 0 }); e.doc.fire('pointermove', { clientY: (to - from) * 21 }); e.doc.fire('pointerup', {}); };
+    const rest = (e, m) => { const r = []; for(let k = 0; k < 5; k++){ e.cb.end('ended'); if(m.state().now < 0) break; r.push(S.findIndex(s => s.id === opened(e))); } return r.join(); };
+    for(const [from, to, want, name] of [[2, 1, '3,2', '뒤 곡을 다음 자리로'], [1, 2, '3,2', '다음 곡을 맨 아래로'], [1, 0, '3', '다음 곡을 맨 위로'], [0, 2, '2,3,0', '앞 곡을 맨 아래로'], [0, 1, '2,0,3', '앞 곡을 한 칸 아래로']]){
+      ({ e, m } = await start(1, 4)); del(e, m, 1); drag(e, from, to);
+      const got = rest(e, m);
+      chk(got === want, '  지운 뒤 순서 바꾸기 · ' + name + ' — 바뀐 목록의 그 자리부터 빠짐없이', got);
+    }
+    ({ e, m } = await start(1, 4)); drag(e, 1, 3);
+    chk(m.state().now === 3, '  지우지 않았으면 예전처럼 듣는 곡을 따라간다');
+    ({ e, m } = await start(0, 1)); del(e, m, 0);
+    chk(!e.byId.myPlPlay.disabled, '★ 하나뿐인 곡을 지워도 ▶ 가 눌린다');
+    e.byId.myPlPlay.fire('click'); e.byId.myPlPlay.fire('click');
+    chk(e.last('pause') && e.last('resume') && m.state().playing, '  세우고 다시 이을 수 있다');
+    chk(e.byId.myPlNow.title === S[0].title && !e.byId.myPlNow.classList.contains('idle'), '  접은 창에도 지운 곡 제목');
+    e.cb.end('ended');
+    chk(e.byId.myPlPlay.disabled && e.byId.myPlNow.classList.contains('idle'), '  끝나면 멈춘 모습');
+    ({ e, m } = await start(1, 4)); del(e, m, 1); m.reset();
+    chk(m.state().gone === null, '  계정을 놓으면 지운 곡도 잊는다');
     ({ e, m } = await start(2, 4)); del(e, m, 0);
     chk(m.state().now === 1 && m.state().gone === null, '  듣는 곡보다 앞 곡만 지움 — 번호만 당긴다');
     ({ e, m } = await start(1, 4)); m.switchSet(1); del(e, m, 1);
@@ -1318,6 +1337,10 @@ async function runAll(PL){
     ['PL', "{ _plNowGone = gone; _plSyncLoop(); }", "{ _plNowGone = gone; }", '한 곡 반복 중 지운 곡이 끝없이 나옴'],
     ['PL', "_plNow === _plSel && !_plNowGone", "_plNow === _plSel", '다음 곡을 지운 것을 듣던 곡으로 읽음'],
     ['PL', "PL_KIND_ONE && !_plNowGone); }", "PL_KIND_ONE); }", '지운 뒤에도 되풀이를 켜 둠'],
+    ['PL', "      if(_plNowGone){   // _plNow", "      if(false){   // _plNow", '지운 뒤 순서를 바꾸면 곡을 건너뜀'],
+    ['PL', "items.length > 0 || !!_plNowGone]", "items.length > 0]", '하나뿐인 곡을 지우면 ▶ 가 꺼짐'],
+    ['PL', "  const it = _plNowItem();\n", "  const it = _plNowItems()[_plNow];\n", '접은 창 제목이 다음 곡으로 보임'],
+    ['PL', "_plNowView = null; _plNowGone = null;\n  _plSetLikesSeq++", "_plNowView = null;\n  _plSetLikesSeq++", '계정을 놓아도 지운 곡이 남음'],
     ['PL', "  let n = _plNowGone ? _plNow : _plNow + 1;", "  let n = _plNow + 1;", '지운 뒤 한 곡을 건너뜀'],
     ['PL', "const cur = _plNowGone ? -1 : _plNow;", "const cur = _plNow;", '셔플이 올라온 곡을 안 뽑음'],
     ['PL', "    if(_plNow > _plSel) _plNow -= 1;\n", "", '앞 곡을 지워도 번호를 안 당김'],

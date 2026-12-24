@@ -925,7 +925,7 @@ function _plRender(){
   if(privBox){ privBox.checked = _plPrivate; privBox.disabled = !_plCanEdit(); }
   /* 📌 🗑 는 목록에서 빠졌다 — 버튼이 없어지고 Delete 키가 그 일을 한다(_plDel 이 스스로
      읽기전용·선택범위를 검사하므로 '비활성' 이라는 상태가 필요 없다). */
-  const dis = [['myPlPlay', items.length > 0],
+  const dis = [['myPlPlay', items.length > 0 || !!_plNowGone],   // 하나뿐인 곡을 듣다 지워도 세우고 이을 수 있게
                ['myPlStop', _plNow >= 0],
                /* ⏭ 는 ■ 와 같은 조건이다 — 넘길 '지금 곡'이 있어야 뜻이 있다.
                   (멈춘 상태에서 누르면 무엇을 기준으로 다음인지 정할 수 없다) */
@@ -1125,7 +1125,11 @@ function _plRowPointerDown(e, row, i){
        ⚠️ **같은 프리셋을 보고 있을 때만** 이다. 다른 프리셋을 정리하는 중이면 _plNow 는 이 목록의
          번호가 아니므로 손대면 재생 중인 곡의 번호를 망친다. */
     if(_plNowHere()){
-      if(_plNow === cur) _plNow = t;
+      if(_plNowGone){   // _plNow 는 줄이 아니라 «자리» 다 — 옮긴 곡을 따라가지 않고, 그 자리를 넘어간 때만 고친다
+        if(cur < _plNow && t >= _plNow) _plNow -= 1;
+        else if(cur >= _plNow && t < _plNow) _plNow += 1;
+      }
+      else if(_plNow === cur) _plNow = t;
       else if(_plNow > cur && _plNow <= t) _plNow -= 1;
       else if(_plNow < cur && _plNow >= t) _plNow += 1;
     }
@@ -1682,7 +1686,7 @@ function _plWatchTick(){
 /* 🔁 한 곡 반복을 main 에 알린다 — 켜져 있으면 재생 창이 <video>.loop 로 되풀이한다.
    [왜] 9/11 제보 「한 곡 반복이 안 넘어가다 멈춘다」. 옛 방식은 곡이 끝날 때마다 같은 주소를 다시 열었고,
      그때 페이지가 새로 뜨는지가 확인되지 않은 채였다(핸드오프 §1). loop 로 붙이면 다시 열 일이 없다.
-   ★ 부르는 자리는 셋이다: 곡을 여는 문(_plOpenTrack, **열기 직전**), 반복 켬/끔(좌클릭), 종류 바꾸기(우클릭).
+   ★ 부르는 자리는 넷이다: 곡을 여는 문(_plOpenTrack, **열기 직전**), 반복 켬/끔(좌클릭), 종류 바꾸기(우클릭), 듣던 곡 지우기.
      재생 중에 바꿔도 main 이 지금 페이지의 전역을 바로 고치고 감시 루프가 다음 tick 부터 따른다.
    ⚠️ 한 곡 반복일 때만 켠다. 1곡짜리 목록의 목록 반복·셔플도 같은 곡을 되풀이하지만, 목록이 늘어나는 순간
      다음 곡으로 가야 해서 편집마다 다시 알려야 한다 — 그 경로는 옛 방식(_plNext → 같은 주소)으로 둔다.
