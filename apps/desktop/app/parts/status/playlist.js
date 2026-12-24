@@ -102,6 +102,9 @@ let _plCur    = 0;          // 보고 있는 프리셋 0~2
 let _plNowSet = 0;          // 재생 중인 프리셋 0~2 (_plCur 과 다를 수 있다 — 그게 이 기능의 요지)
 let _plSel  = -1;           // 선택된 행. Delete·[▶]·📥 가 이 행에 작용한다
 let _plNow  = -1;           // 지금 재생 중인 행 (-1이면 정지). 번호의 기준은 **_plNowSet 의 목록**이다
+/* 듣는 중에 목록에서 지운 곡(없으면 null) — 소리는 그 곡 끝까지 난다. 그동안 _plNow 는 «지금 곡» 이 아니라 **다음에 틀 자리**다
+   (지운 자리에 올라온 곡 · 마지막을 지웠으면 목록 길이). 새 곡을 열거나 멈추면 비운다. */
+let _plNowGone = null;
 /* 🔁 반복 버튼 — 축이 둘이다.
      좌클릭 : 켬 / 끔
      우클릭 : 종류 바꾸기 (목록 반복 → 한 곡 반복 → 셔플 → 목록 반복 …)
@@ -223,6 +226,8 @@ function _plNowItems(){
   const s = _plSets[_plNowSet];
   return (s && s.items) || [];
 }
+/* 지금 소리가 나는 곡 — 듣는 중에 지운 곡이면 그 곡 · 멈췄으면 null */
+function _plNowItem(){ return _plNow < 0 ? null : _plNowGone || _plNowItems()[_plNow] || null; }
 /* 재생 중인 목록을 지금 화면에서 보고 있는가 — ▶ 마커와 행 번호 보정의 조건이다.
    아니면 ▶ 가 엉뚱한 목록의 같은 번호 행에 찍힌다. 보는 쪽·트는 쪽 **둘 다** 봐야 한다. */
 function _plNowHere(){
@@ -545,7 +550,7 @@ function _plReset(){
   _plGen++; _plPubBusy = false; _plPubAgain = false; _plSaveFailing = false;
   _plLoaded = false; _plPubSig = null; _plPullFailed = false; _plPullMerged = false; _plPullBusyUid = null;
   _plSets = _plBlankSets(); _plBio = ''; _plHomePublic = false; _plPrivate = false; _plLockable = false;
-  _plSel = -1; _plView = null; _plNowView = null;
+  _plSel = -1; _plView = null; _plNowView = null; _plNowGone = null;
   _plSetLikesSeq++; _plSetLikes = { mode: 'off' };   // 앞 계정으로 보낸 👍 수 읽기의 답이 새 계정 목록에 그려지지 않게
   _plRender();
 }
@@ -798,7 +803,7 @@ function _plRender(){
   if(_plSel >= items.length) _plSel = items.length - 1;
   /* ▶ 마커의 기준 — _plNow 는 **재생 중 프리셋**의 번호다. 다른 프리셋을 보고 있는 동안 그 번호를
      그대로 쓰면 엉뚱한 행에 ▶ 가 찍힌다(같은 번호의 다른 곡). 그래서 여기서 한 번 걸러 둔다. */
-  const nowRow = _plNowHere() ? _plNow : -1;
+  const nowRow = _plNowHere() && !_plNowGone ? _plNow : -1;
   const ttl = document.getElementById('myPlTitle');
   if(ttl){
     ttl.textContent = _plWindowTitle();
@@ -920,7 +925,7 @@ function _plRender(){
   if(privBox){ privBox.checked = _plPrivate; privBox.disabled = !_plCanEdit(); }
   /* 📌 🗑 는 목록에서 빠졌다 — 버튼이 없어지고 Delete 키가 그 일을 한다(_plDel 이 스스로
      읽기전용·선택범위를 검사하므로 '비활성' 이라는 상태가 필요 없다). */
-  const dis = [['myPlPlay', items.length > 0],
+  const dis = [['myPlPlay', items.length > 0 || !!_plNowGone],   // 하나뿐인 곡을 듣다 지워도 세우고 이을 수 있게
                ['myPlStop', _plNow >= 0],
                /* ⏭ 는 ■ 와 같은 조건이다 — 넘길 '지금 곡'이 있어야 뜻이 있다.
                   (멈춘 상태에서 누르면 무엇을 기준으로 다음인지 정할 수 없다) */
@@ -1078,8 +1083,7 @@ function _plRenderNow(){
   if(!box) return;
   /* ⚠️ 보고 있는 목록이 아니라 **재생 중 프리셋**의 목록에서 읽는다 — 프리셋을 바꿔 두고 접으면
      예전 식(_plItems)은 다른 목록의 같은 번호, 즉 안 나오는 곡의 제목을 보여준다. */
-  const items = _plNowItems();
-  const it = (_plNow >= 0) ? items[_plNow] : null;
+  const it = _plNowItem();
   const label = it ? (it.title || it.url || it.id) : '멈췄어요. ▶ 를 누르면 이어서 나와요';
   box.classList.toggle('idle', !it);
   const tt = box.querySelector('.tt');
@@ -1108,6 +1112,7 @@ function _plRowPointerDown(e, row, i){
   const y0 = e.clientY;
   const mine = _plMine();
   let cur = i, moved = false;
+  let from = i, slot = _plNow, gone = _plNowGone;   // 지운 곡이 나오는 동안의 기준 — 아래 onMove
   const onMove = ev=>{
     if(!moved && Math.abs(ev.clientY - y0) > 3) moved = true;
     if(!moved) return;
@@ -1121,7 +1126,11 @@ function _plRowPointerDown(e, row, i){
        ⚠️ **같은 프리셋을 보고 있을 때만** 이다. 다른 프리셋을 정리하는 중이면 _plNow 는 이 목록의
          번호가 아니므로 손대면 재생 중인 곡의 번호를 망친다. */
     if(_plNowHere()){
-      if(_plNow === cur) _plNow = t;
+      if(_plNowGone){   // _plNow 는 줄이 아니라 «자리» 다 — 옮긴 곡을 따라가지 않는다. 처음 기준에서 매번 새로 셈해야 제자리로 되돌렸을 때 그대로다
+        if(gone !== _plNowGone){ gone = _plNowGone; from = cur; slot = _plNow; }
+        _plNow = slot + (from < slot && t >= slot ? -1 : from >= slot && t < slot ? 1 : 0);
+      }
+      else if(_plNow === cur) _plNow = t;
       else if(_plNow > cur && _plNow <= t) _plNow -= 1;
       else if(_plNow < cur && _plNow >= t) _plNow += 1;
     }
@@ -1167,10 +1176,10 @@ function _plDel(){
   //   한 줄 삭제는 되돌리기 비용이 낮다.
   /* ⚠️ 재생 중 번호 보정은 **같은 프리셋일 때만** 유효하다. 다른 프리셋을 보며 지우는 중이면
      _plNow 는 이 목록의 번호가 아니다 — 손대면 나오고 있는 곡의 표시가 어긋난다. */
-  if(_plNowHere() && _plNow === _plSel) _plLogMove('듣던 곡 지움(소리는 곡 끝까지)', ()=>{ mine.splice(_plSel, 1); _plNow = -1; });
-  else {
-    mine.splice(_plSel, 1);
-    if(_plNowHere() && _plNow > _plSel) _plNow -= 1;
+  const gone = mine.splice(_plSel, 1)[0];
+  if(_plNowHere()){
+    if(_plNow > _plSel) _plNow -= 1;
+    else if(_plNow === _plSel && !_plNowGone){ _plNowGone = gone; _plSyncLoop(); }   // 한 곡 반복이면 되풀이를 꺼야 곡이 끝난다
   }
   if(_plSel >= mine.length) _plSel = mine.length - 1;
   _plSave(); _plRender();
@@ -1606,7 +1615,7 @@ function _plLogMove(why, act){
   if(_plNow < 0){ act(); return; }
   const now = Date.now(), items = _plNowItems(), was = _plNow, set = _plNowSet;
   const num = (v)=> v >= 0 ? v : '모름', ago = (t)=> t ? Math.round((now - t) / 1000) + '초' : '모름';
-  const line = '[플레이리스트] ' + why + ' · 영상=' + (items[was] ? items[was].id : '모름') + ' · ' + (was + 1) + '/' + items.length + '번' + (_plNowView ? '(남의 목록)' : '')
+  const line = '[플레이리스트] ' + why + ' · 영상=' + (_plNowItem() ? _plNowItem().id : '모름') + ' · ' + (_plNowGone ? '지운 곡/' + items.length + '곡' : (was + 1) + '/' + items.length + '번') + (_plNowView ? '(남의 목록)' : '')
     + ' · 위치 ' + num(_plWatchPos) + '/' + num(_plWatchDur) + '초 · 광고=' + (_plWatchPos >= 0 ? (_plWatchAd ? '예' : '아니오') : '모름')
     + ' · 연 지 ' + ago(_plWatchAt) + ' · 마지막 신호 ' + ago(_plWatchHbAt) + ' 전 · 반복=' + (_plOn ? PL_KIND_LABEL[_plKind] : '끔') + ' · 연속 실패 ' + _plErrStreak;
   act();
@@ -1631,6 +1640,11 @@ function _plWatchBeat(payload){
     _plWatchPos = pos; _plWatchMoveAt = now;
   }
   else if(!_plWatchMoveAt) _plWatchMoveAt = now;
+}
+/* 지금 곡의 실패를 세고, 남은 곡을 다 틀어 봤으면 true(멈춘다). 지운 곡은 목록에 없으니 세지 않는다 — 세면 남은 곡을 틀어 보지 않고 멈춘다 */
+function _plErrCount(){
+  if(!_plNowGone) _plErrStreak += 1;
+  return _plErrStreak >= _plNowItems().length;
 }
 function _plWatchTick(){
   if(_plNow < 0 || !_plWatchAt){ _plWatchStop(); return; }
@@ -1663,8 +1677,7 @@ function _plWatchTick(){
   try{ console.warn('[플레이리스트] 감시견 — ' + why + (atEnd ? '·끝에 선 채 재생 없음' : '')
     + ' (위치 ' + _plWatchPos + (_plWatchDur > 0 ? '/' + _plWatchDur : '') + 's) → 다음 곡'); }catch(_){}
   _plLogMove('감시견: ' + why + (atEnd ? '(끝에 선 채)' : ''), ()=>{
-    _plErrStreak += 1;
-    if(_plErrStreak >= Math.max(1, _plNowItems().length)){
+    if(_plErrCount()){
       _plStop(); _plWatchStop();
       toast('🎵 재생할 수 있는 곡이 없어요');
       return;
@@ -1676,14 +1689,14 @@ function _plWatchTick(){
 /* 🔁 한 곡 반복을 main 에 알린다 — 켜져 있으면 재생 창이 <video>.loop 로 되풀이한다.
    [왜] 9/11 제보 「한 곡 반복이 안 넘어가다 멈춘다」. 옛 방식은 곡이 끝날 때마다 같은 주소를 다시 열었고,
      그때 페이지가 새로 뜨는지가 확인되지 않은 채였다(핸드오프 §1). loop 로 붙이면 다시 열 일이 없다.
-   ★ 부르는 자리는 셋이다: 곡을 여는 문(_plOpenTrack, **열기 직전**), 반복 켬/끔(좌클릭), 종류 바꾸기(우클릭).
+   ★ 부르는 자리는 넷이다: 곡을 여는 문(_plOpenTrack, **열기 직전**), 반복 켬/끔(좌클릭), 종류 바꾸기(우클릭), 듣던 곡 지우기.
      재생 중에 바꿔도 main 이 지금 페이지의 전역을 바로 고치고 감시 루프가 다음 tick 부터 따른다.
    ⚠️ 한 곡 반복일 때만 켠다. 1곡짜리 목록의 목록 반복·셔플도 같은 곡을 되풀이하지만, 목록이 늘어나는 순간
      다음 곡으로 가야 해서 편집마다 다시 알려야 한다 — 그 경로는 옛 방식(_plNext → 같은 주소)으로 둔다.
    ⚠️ 구버전 앱(preload 에 setBgmLoop 없음)은 아무것도 안 하고 false 를 돌려준다. 그때 main 은 loop 을 모르고
      곡이 끝나면 TWPL:ended 를 보내므로, _plNext 의 한 곡 반복 분기(같은 주소 다시 열기)가 그대로 받는다.
      ⇒ 그 분기를 지우면 안 된다. 새 앱에서도 loop 가 어떤 이유로 안 돌 때 감시견이 그 길로 되살린다. */
-function _plWantLoop(){ return !!(_plOn && _plKind === PL_KIND_ONE); }
+function _plWantLoop(){ return !!(_plOn && _plKind === PL_KIND_ONE && !_plNowGone); }
 function _plSyncLoop(){
   if(!(window.companion && companion.setBgmLoop)) return false;
   try{ companion.setBgmLoop(_plWantLoop()); }catch(_){ return false; }
@@ -1699,6 +1712,7 @@ function _plOpenTrack(items, i){
     toast('이 기능은 앱을 재시작한 후에 사용할 수 있어요');
     return false;
   }
+  _plNowGone = null;
   _plSyncLoop();   // 🔁 반드시 열기 **전에** — main 이 새 페이지에 주입할 때 이 값을 심는다
   companion.openPlaylistTrack('https://www.youtube.com/watch?v=' + items[i].id, _plNowTitle());
   _plWatchReset();   // 🐕 곡이 바뀌는 문은 여기 하나뿐이라 감시견도 여기서만 되감는다
@@ -1745,7 +1759,7 @@ function _plTogglePlay(){
 function _plStop(){
   if(window.companion && companion.closeBgm) companion.closeBgm();
   _plVolReCancel();   // 🔊 창을 닫는데 예약된 음량 전송이 남아 있을 이유가 없다
-  _plNow = -1; _plPlaying = false; _plErrStreak = 0; _plNowView = null; _plRender();
+  _plNow = -1; _plNowGone = null; _plPlaying = false; _plErrStreak = 0; _plNowView = null; _plRender();
 }
 /* 다음 곡 — **자동 진행**(곡이 끝났을 때 main 이 보내는 신호)이 부른다.
    반복이 켜져 있으면 종류가 정한다.
@@ -1760,11 +1774,11 @@ function _plStop(){
      (곡 종료 신호를 받아야 하므로) 거기까지 같이 고쳐야 한다. 지금은 재생 경로를 하나로 유지한다. */
 function _plNext(){
   const items = _plNowItems();
-  if(_plNow < 0 || !items.length) return;
+  if(_plNow < 0 || (!items.length && !_plNowGone)) return;
   /* 🔁 한 곡 반복은 '다음 곡'이 없다 — 프리셋을 바꿔 뒀어도 이 곡을 계속 되풀이한다(갈아타지 않는다).
      ⚠️ _plPlayFrom 이 아니라 _plPlayNow 다. 다른 프리셋을 보고 있을 때 전자를 쓰면 그 목록의
        같은 번호, 즉 **엉뚱한 곡**이 열린다. */
-  if(_plOn && _plKind === PL_KIND_ONE){ _plPlayNow(_plNow); return; }
+  if(_plOn && _plKind === PL_KIND_ONE && !_plNowGone){ _plPlayNow(_plNow); return; }
   _plSkipNext();
 }
 /* ⏭ 다음 곡 — **사람이 눌렀을 때.** 자동 진행과 딱 한 곳만 다르다:
@@ -1781,11 +1795,11 @@ function _plSkipNext(){
      "다음 곡" 이다 — 그래서 새 프리셋이 여기서 효력을 갖는다. 자동 진행도 이 함수를 지난다. */
   if(_plAdoptCurSet()) return;
   const items = _plNowItems();
-  if(_plNow < 0 || !items.length) return;
-  if(_plOn && _plKind === PL_KIND_SHUF){ _plPlayNow(_plShufPick(items.length)); return; }
-  let n = _plNow + 1;
+  if(_plNow < 0 || (!items.length && !_plNowGone)) return;
+  if(items.length && _plOn && _plKind === PL_KIND_SHUF){ _plPlayNow(_plShufPick(items.length)); return; }
+  let n = _plNowGone ? _plNow : _plNow + 1;
   if(n >= items.length){
-    if(!_plOn){ _plStop(); toast('🎵 목록이 끝났어요'); return; }
+    if(!_plOn || !items.length){ _plStop(); toast('🎵 목록이 끝났어요'); return; }
     n = 0;   // 목록 반복
   }
   _plPlayNow(n);
@@ -1812,9 +1826,10 @@ function _plAdoptCurSet(){
 /* 셔플 — 매번 무작위로 뽑으면 같은 곡이 연달아 나오고 어떤 곡은 한참 안 나온다.
    안 나온 곡만 담은 '가방'에서 뽑고, 비면 다시 채운다. */
 function _plShufPick(len){
-  _plShufBag = _plShufBag.filter(i => i < len && i !== _plNow);
+  const cur = _plNowGone ? -1 : _plNow;   // 지운 곡이면 _plNow 는 아직 안 튼 곡의 번호다
+  _plShufBag = _plShufBag.filter(i => i < len && i !== cur);
   if(!_plShufBag.length){
-    for(let i = 0; i < len; i++) if(i !== _plNow) _plShufBag.push(i);
+    for(let i = 0; i < len; i++) if(i !== cur) _plShufBag.push(i);
     if(!_plShufBag.length) return _plNow;   // 곡이 하나뿐이면 그 곡을 다시
   }
   return _plShufBag.splice(Math.floor(Math.random() * _plShufBag.length), 1)[0];
@@ -1853,7 +1868,7 @@ function _plSyncQuickBtn(){
   if(!q) return;
   const on = _plPlaying && _plNow >= 0;
   q.style.display = on ? 'inline-flex' : 'none';
-  const it = on ? _plNowItems()[_plNow] : null;
+  const it = on ? _plNowItem() : null;
   q.title = it ? '🎵 ' + (it.title || it.url || it.id) : '플레이리스트';
 }
 
@@ -2033,8 +2048,7 @@ function _plSyncQuickBtn(){
     if(_plNow < 0) return;
     _plLogMove(kind === 'err' ? '재생 오류 신호' : '곡 끝 신호', ()=>{
       if(kind === 'err'){
-        _plErrStreak += 1;
-        if(_plErrStreak >= Math.max(1, _plNowItems().length)){
+        if(_plErrCount()){
           _plStop();
           toast('🎵 재생할 수 있는 곡이 없어요');
           return;
@@ -2048,11 +2062,11 @@ function _plSyncQuickBtn(){
   });
   // 창 소유권이 마이홈 BGM으로 넘어갔다 → 내 재생표시를 내린다(소리는 이미 저쪽 곡이다)
   if(window.companion && companion.onBgmMode) companion.onBgmMode(mode=>{
-    if(mode !== 'playlist' && _plNow >= 0) _plLogMove('재생 창을 다른 음악이 가져감', ()=>{ _plNow = -1; _plPlaying = false; _plNowView = null; _plWatchStop(); _plRender(); });
+    if(mode !== 'playlist' && _plNow >= 0) _plLogMove('재생 창을 다른 음악이 가져감', ()=>{ _plNow = -1; _plNowGone = null; _plPlaying = false; _plNowView = null; _plWatchStop(); _plRender(); });
   });
   // 창이 닫혔다 (유저가 ✕ 또는 마이홈 종료)
   if(window.companion && companion.onBgmClosed) companion.onBgmClosed(()=>{
-    if(_plNow >= 0) _plLogMove('재생 창이 닫힘', ()=>{ _plNow = -1; _plPlaying = false; _plNowView = null; _plWatchStop(); _plRender(); });
+    if(_plNow >= 0) _plLogMove('재생 창이 닫힘', ()=>{ _plNow = -1; _plNowGone = null; _plPlaying = false; _plNowView = null; _plWatchStop(); _plRender(); });
   });
   bind('myPlLoop',  ()=>{
     _plOn = !_plOn;
@@ -2168,7 +2182,7 @@ return {
   skipNext: _plSkipNext,
   watchBeat: _plWatchBeat,
   watchTick: _plWatchTick,
-  state: ()=>({ sets: _plSets, cur: _plCur, nowSet: _plNowSet, sel: _plSel, now: _plNow, view: _plView, nowView: _plNowView,
+  state: ()=>({ sets: _plSets, cur: _plCur, nowSet: _plNowSet, sel: _plSel, now: _plNow, gone: _plNowGone, view: _plView, nowView: _plNowView,
     on: _plOn, kind: _plKind, vol: _plVol, bio: _plBio, homePublic: _plHomePublic, private: _plPrivate, mini: _plMini,
     playing: _plPlaying, errStreak: _plErrStreak, pos: _plPos, pubSig: _plPubSig, loaded: _plLoaded }),
 };

@@ -492,6 +492,103 @@ async function behave(src){
     }
   }
 
+  say('── 4-4. 듣던 곡을 지움 — 소리는 끝까지 · 끝나면 그 자리의 다음 곡');
+  {
+    const S = songs(4), opened = (e) => (/v=([\w-]{11})/.exec(e.last('open') || '') || [])[1];
+    const del = (e, m, i) => { m.st.sel = i; e.doc.fire('keydown', { key: 'Delete', target: e.doc.body }); };
+    const start = async (i, n, kind, on) => { const e = E({ store: { 'tw.playlistSets': setsOf(songs(n), songs(2, 'b')), 'tw.playlistLoopKind': String(kind || 0), 'tw.playlistLoopOn': on ? '1' : '0' } }); const m = await e.mk();
+      e.byId.myPlBtn.fire('click'); m.playFrom(i); return { e, m, o: e.count('open') }; };
+    let { e, m, o } = await start(1, 4);
+    del(e, m, 1);
+    chk(e.count('open') === o && e.count('closeBgm') === 0 && m.state().playing && m.state().gone.id === S[1].id, '★ 듣던 곡을 지워도 창 · 소리는 그대로');
+    chk(!e.byId.myPlNext.disabled && !e.byId.myPlStop.disabled, '  ⏭ · ■ 가 눌린다');
+    chk(e.byId.myPlQuickBtn.title === '🎵 ' + S[1].title && e.byId.myPlQuickBtn.style.display === 'inline-flex', '  칩 줄 바로가기 — 지금 소리 나는(지운) 곡 제목');
+    chk(!e.byId.myPlList.children.some(r => r.classList.contains('now')), '  ▶ 표시는 어느 줄에도 없다(다음 곡이 나오는 척하지 않는다)');
+    e.byId.myPlPlay.fire('click'); e.byId.myPlPlay.fire('click');
+    chk(e.last('pause') && e.last('resume') && e.count('open') === o, '  ▶ · ▐▐ 는 지금 소리를 세우고 잇는다(다른 곡을 새로 열지 않는다)');
+    e.cb.end('ended');
+    chk(opened(e) === S[2].id && m.state().now === 1 && m.state().gone === null, '★ 끝나면 원래 다음 곡');
+    e.cb.end('ended');
+    chk(opened(e) === S[3].id && m.state().now === 2, '  그 뒤는 예전 순서 그대로');
+    del(e, m, 2); e.cb.end('ended');
+    chk(m.state().now === -1 && m.state().gone === null && e.toasts.slice(-1)[0] === '🎵 목록이 끝났어요', '  마지막 곡을 지웠고 반복이 꺼져 있으면 멈춘다');
+    ({ e, m } = await start(3, 4, 0, true)); del(e, m, 3); e.cb.end('ended');
+    chk(opened(e) === S[0].id && m.state().now === 0, '  마지막 곡을 지웠고 목록 반복이면 첫 곡');
+    ({ e, m } = await start(1, 4)); del(e, m, 1); e.byId.myPlNext.fire('click');
+    chk(opened(e) === S[2].id, '  ⏭ 도 같은 곡으로');
+    ({ e, m } = await start(1, 4, 1, true));
+    chk(e.last('loop') === 'loop true', '  (한 곡 반복 — 되풀이 켜짐)');
+    del(e, m, 1);
+    chk(e.last('loop') === 'loop false', '★ 한 곡 반복 — 지우는 순간 되풀이를 끈다(안 끄면 지운 곡이 끝없이 나온다)');
+    e.cb.end('ended');
+    chk(opened(e) === S[2].id && e.last('loop') === 'loop true', '  다음 곡으로 가고, 그 곡부터 다시 되풀이');
+    ({ e, m } = await start(0, 3, 2, true)); e.rand = 0; del(e, m, 0); e.cb.end('ended');
+    chk(opened(e) === S[1].id, '  셔플 — 남은 곡 가운데 하나(올라온 곡도 뽑힌다)');
+    ({ e, m } = await start(1, 4)); del(e, m, 1); del(e, m, 1);
+    chk(m.state().gone.id === S[1].id, '  다음 곡까지 이어서 지워도 지금 곡은 처음 지운 그 곡이다');
+    e.cb.end('ended');
+    chk(opened(e) === S[3].id, '  끝나면 그다음 곡');
+    ({ e, m } = await start(1, 4)); del(e, m, 1); del(e, m, 0);
+    chk(m.state().now === 0 && m.state().gone.id === S[1].id, '  앞 곡을 지우면 이을 자리도 한 칸 당긴다');
+    e.cb.end('ended'); chk(opened(e) === S[2].id, '  그래도 원래 다음 곡');
+    /* 끌어서 순서 바꾸기 — 행 높이는 21(offsetHeight 0 이면 21) */
+    const drag = (e, from, ...path) => { e.byId.myPlList.children[from].fire('pointerdown', { clientY: 0 }); path.forEach(to => typeof to === 'function' ? to() : e.doc.fire('pointermove', { clientY: (to - from) * 21 })); e.doc.fire('pointerup', {}); };
+    const rest = (e, m) => { const r = []; for(let k = 0; k < 5; k++){ e.cb.end('ended'); if(m.state().now < 0) break; r.push(S.findIndex(s => s.id === opened(e))); } return r.join(); };
+    for(const [from, to, want, name] of [[2, 1, '3,2', '뒤 곡을 다음 자리로'], [1, 2, '3,2', '다음 곡을 맨 아래로'], [1, 0, '3', '다음 곡을 맨 위로'], [0, 2, '2,3,0', '앞 곡을 맨 아래로'], [0, 1, '2,0,3', '앞 곡을 한 칸 아래로']]){
+      ({ e, m } = await start(1, 4)); del(e, m, 1); drag(e, from, to);
+      const got = rest(e, m);
+      chk(got === want, '  지운 뒤 순서 바꾸기 · ' + name + ' — 바뀐 목록의 그 자리부터 빠짐없이', got);
+    }
+    /* 한 번의 끌기에서 거친 길 — 놓은 자리가 같으면 목록도 다음 곡도 같아야 한다 */
+    const odd = [];
+    for(let del0 = 0; del0 < 4; del0++) for(let from = 0; from < 3; from++) for(let mid = 0; mid < 3; mid++) for(let to = 0; to < 3; to++){
+      const run = async path => { const r = await start(del0, 4); del(r.e, r.m, del0); drag(r.e, from, ...path); return r.m.state().now + ':' + r.m.state().sets[0].items.map(x => x.id).join(); };
+      const a = await run([mid, to]), b = await run([to]);
+      if(a !== b) odd.push([del0, from, mid, to].join('>'));
+      if(from === to && !a.startsWith(del0 + ':')) odd.push('제자리 ' + [del0, from, mid].join('>'));
+    }
+    chk(!odd.length, '★ 끌었다 되돌리면 다음 곡도 그대로 · 거쳐 간 길과 상관없이 같다', odd.slice(0, 6).join(' '));
+    /* 끄는 도중 곡이 끝나 다음 곡이 열리면 그 뒤로는 듣는 곡을 따라간다 */
+    ({ e, m } = await start(1, 4)); del(e, m, 1); drag(e, 0, 1, () => e.cb.end('ended'), 2);
+    chk(opened(e) === m.state().sets[0].items[m.state().now].id && !m.state().gone, '  끄는 도중 곡이 끝나도 ▶ 는 나오는 곡에', m.state().now);
+    /* 끄는 도중에 듣던 곡을 지우면 그때부터 기준을 새로 잡는다 */
+    ({ e, m } = await start(1, 4)); drag(e, 0, 1, () => del(e, m, 0), 0);
+    chk(m.state().gone.id === S[1].id && m.state().now === 0, '  끄는 도중에 지워도 지운 자리를 지킨다', m.state().now);
+    ({ e, m } = await start(1, 4)); drag(e, 1, 3);
+    chk(m.state().now === 3, '  지우지 않았으면 예전처럼 듣는 곡을 따라간다');
+    ({ e, m } = await start(0, 1)); del(e, m, 0);
+    chk(!e.byId.myPlPlay.disabled, '★ 하나뿐인 곡을 지워도 ▶ 가 눌린다');
+    e.byId.myPlPlay.fire('click'); e.byId.myPlPlay.fire('click');
+    chk(e.last('pause') && e.last('resume') && m.state().playing, '  세우고 다시 이을 수 있다');
+    chk(e.byId.myPlNow.title === S[0].title && !e.byId.myPlNow.classList.contains('idle'), '  접은 창에도 지운 곡 제목');
+    e.cb.end('ended');
+    chk(e.byId.myPlPlay.disabled && e.byId.myPlNow.classList.contains('idle'), '  끝나면 멈춘 모습');
+    ({ e, m } = await start(1, 4)); del(e, m, 1); m.reset();
+    chk(m.state().gone === null, '  계정을 놓으면 지운 곡도 잊는다');
+    ({ e, m } = await start(2, 4)); del(e, m, 0);
+    chk(m.state().now === 1 && m.state().gone === null, '  듣는 곡보다 앞 곡만 지움 — 번호만 당긴다');
+    ({ e, m } = await start(1, 4)); m.switchSet(1); del(e, m, 1);
+    chk(m.state().now === 1 && m.state().gone === null, '  다른 프리셋에서 같은 번호를 지움 — 재생과 무관');
+    ({ e, m } = await start(1, 4)); del(e, m, 1); m.switchSet(1); e.cb.end('ended');
+    chk(opened(e) === songs(1, 'b')[0].id && m.state().gone === null, '  지운 뒤 다른 프리셋으로 바꿈 — 새 프리셋의 첫 곡');
+    ({ e, m } = await start(0, 3)); del(e, m, 0); e.cb.end('err'); e.cb.end('err');
+    chk(opened(e) === S[2].id && m.state().now === 1, '★ 지운 곡과 다음 곡이 잇달아 실패해도 남은 곡은 틀어 본다', m.state().now);
+    e.cb.end('err');
+    chk(m.state().now === -1 && e.toasts.slice(-1)[0] === '🎵 재생할 수 있는 곡이 없어요', '  남은 곡이 다 실패하면 멈춘다', e.toasts.slice(-1)[0]);
+    ({ e, m } = await start(0, 1)); del(e, m, 0); e.cb.end('err');
+    chk(m.state().now === -1 && e.toasts.slice(-1)[0] === '🎵 재생할 수 있는 곡이 없어요', '  하나뿐인 곡을 지웠는데 실패하면 바로 멈춘다', e.toasts.slice(-1)[0]);
+    ({ e, m } = await start(0, 2)); del(e, m, 0); e.cb.end('err');
+    chk(opened(e) === S[1].id && m.state().now === 0, '  지운 곡이 못 트는 곡이었어도 남은 곡을 튼다');
+    ({ e, m } = await start(1, 4)); del(e, m, 1); m.playFrom(0);
+    chk(m.state().gone === null && m.state().now === 0, '  다른 곡을 직접 고르면 지운 곡은 잊는다');
+    ({ e, m } = await start(1, 4)); del(e, m, 1); e.byId.myPlStop.fire('click');
+    chk(m.state().gone === null && m.state().now === -1, '  ■ 면 멈추고 잊는다');
+    for(const [how, stop] of [['다른 음악', (x) => x.cb.mode('home')], ['창 닫힘', (x) => x.cb.closed()]]){
+      ({ e, m } = await start(1, 4)); del(e, m, 1); stop(e);
+      chk(m.state().gone === null && m.state().now === -1, '  ' + how + ' — 멈추고 잊는다');
+    }
+  }
+
   say('── 5. 파도타기 · 담기 · 비공개 · 서버 사본');
   {
     const e = E({ store: { 'tw.playlistSets': setsOf(songs(2)) }, friends: { F1: { name: '민서', online: true }, F2: { name: '가람' } } }); const m = await e.mk();
@@ -1056,7 +1153,9 @@ async function behave(src){
     m.st.sel = 1; e.doc.fire('keydown', { key: 'Delete', target: e.doc.body });
     chk(e.notes.length === nd + 1 && m.state().now === 0 && rows().length === 1, '  다른 곡을 지우면 적지 않는다');
     m.st.sel = 0; e.doc.fire('keydown', { key: 'Delete', target: e.doc.body });
-    chk(e.notes.length === nd + 2 && m.state().now === -1 && last().indexOf('듣던 곡 지움(소리는 곡 끝까지) · 영상=' + songs(2, 'b')[0].id + ' · 1/1번 · ') > 0 && / → 멈춤$/.test(last()), '★ 듣던 곡을 지움 — 지우기 전 곡 · 번호로 적는다', last());
+    chk(e.notes.length === nd + 1, '  듣던 곡을 지워도 적지 않는다(소리가 그대로 난다)');
+    e.cb.end('ended');
+    chk(last().indexOf('곡 끝 신호 · 영상=' + songs(2, 'b')[0].id + ' · 지운 곡/0곡 · ') > 0 && / → 멈춤$/.test(last()), '★ 지운 곡이 끝남 — 지운 곡의 영상으로 적는다', last());
     m.switchSet(0); e.randomPl = { uid: 'U9', name: '하늘', items: songs(4, 'h'), setName: '' };
     e.byId.myPlPeek.fire('click'); await flush(); await flush(); m.playFrom(0); e.cb.end('ended');
     chk(/ · 1\/4번\(남의 목록\) · .* → 2번$/.test(last()) && last().indexOf('하늘') < 0, '  남의 목록 — 표시하고 이름은 적지 않는다', last());
@@ -1176,12 +1275,12 @@ async function runAll(PL){
     ['PL', '    if(_escEditable(e.target)) return;\n', '', 'Delete 가 입력칸 글자 지우기를 가로챔'],
     ['PL', '  _plSyncLoop();   // 🔁 반드시 열기 **전에**', '  // 🔁 반드시 열기 **전에**', 'loop 여부를 곡 열기 전에 안 알림'],
     ['PL', "  [120, 300, 600, 1000, 1600, 2400].forEach(ms => _plVolReT.push(setTimeout(_plApplyVol, ms)));", '', '새 곡 음량 재전송이 빠짐'],
-    ['PL', "  if(_plOn && _plKind === PL_KIND_ONE){ _plPlayNow(_plNow); return; }\n  _plSkipNext();", '  _plSkipNext();', '자동 진행이 한 곡 반복을 안 봄'],
+    ['PL', "  if(_plOn && _plKind === PL_KIND_ONE && !_plNowGone){ _plPlayNow(_plNow); return; }\n  _plSkipNext();", '  _plSkipNext();', '자동 진행이 한 곡 반복을 안 봄'],
     ['PL', "               ['myPlNext', _plNow >= 0],", "               ['myPlNext', true],", '⏭ 가 멈춘 상태에서도 켜져 있음'],
     ['PL', "bind('myPlNext',  ()=>_plLogMove('⏭ 누름', ()=>{ _plErrStreak = 0; _plSkipNext(); }));", "bind('myPlNext',  ()=>_plLogMove('⏭ 누름', _plSkipNext));", '⏭ 이 실패 수를 안 지움'],
     ['PL', '    if(kind === \'loop\'){ _plErrStreak = 0; return; }', '', 'loop 신호마다 곡을 다시 엶'],
     ['PL', '  if(_plAdoptCurSet()) return;', '', '프리셋 갈아타기가 안 됨'],
-    ['PL', '  if(!_plOn){ _plStop();', '  if(false){ _plStop();', '반복 끔인데 마지막 곡에서 처음으로'],
+    ['PL', '  if(!_plOn || !items.length){ _plStop();', '  if(false){ _plStop();', '반복 끔인데 마지막 곡에서 처음으로'],
     ['PL', "    _plView = r; _plSel = -1;", '    _plView = r; _plSel = -1; _plNow = -1;', '파도타기가 듣던 곡을 끊음'],
     ['PL', '  if(!_plReadOnly()) return;                       // 내 목록에서는', '  // 내 목록에서는', '내 목록에서 담기가 됨'],
     ['PL', '  if(_plNow >= 0){ _plPullLater(PL_PLAYING_DEFER_MS); return; }', '', '듣는 중에 목록을 바꿈'],
@@ -1255,10 +1354,25 @@ async function runAll(PL){
     ['PL', "_plWatchAd = p[3] === '1';", "", '광고 위치를 노래 위치로 적음'],
     ['PL', "  _plWatchHbAt = now;\n", "  _plWatchHbAt = now; _plWatchAd = p[3] === '1';\n", '위치 없는 하트비트가 광고 표시를 바꿈'],
     ['PL', "(_plWatchPos >= 0 ? (_plWatchAd", "(_plWatchHbAt ? (_plWatchAd", '위치를 못 들었는데 광고 여부를 적음'],
+    ['PL', "{ _plNowGone = gone; _plSyncLoop(); }", "{ _plNow = -1; }", '듣던 곡을 지우면 이어지지 않음'],
+    ['PL', "{ _plNowGone = gone; _plSyncLoop(); }", "{ _plNowGone = gone; }", '한 곡 반복 중 지운 곡이 끝없이 나옴'],
+    ['PL', "_plNow === _plSel && !_plNowGone", "_plNow === _plSel", '다음 곡을 지운 것을 듣던 곡으로 읽음'],
+    ['PL', "PL_KIND_ONE && !_plNowGone); }", "PL_KIND_ONE); }", '지운 뒤에도 되풀이를 켜 둠'],
+    ['PL', "      if(_plNowGone){   // _plNow", "      if(false){   // _plNow", '지운 뒤 순서를 바꾸면 곡을 건너뜀'],
+    ['PL', "items.length > 0 || !!_plNowGone]", "items.length > 0]", '하나뿐인 곡을 지우면 ▶ 가 꺼짐'],
+    ['PL', "  const it = _plNowItem();\n", "  const it = _plNowItems()[_plNow];\n", '접은 창 제목이 다음 곡으로 보임'],
+    ['PL', "_plNowView = null; _plNowGone = null;\n  _plSetLikesSeq++", "_plNowView = null;\n  _plSetLikesSeq++", '계정을 놓아도 지운 곡이 남음'],
+    ['PL', "  let n = _plNowGone ? _plNow : _plNow + 1;", "  let n = _plNow + 1;", '지운 뒤 한 곡을 건너뜀'],
+    ['PL', "const cur = _plNowGone ? -1 : _plNow;", "const cur = _plNow;", '셔플이 올라온 곡을 안 뽑음'],
+    ['PL', "    if(_plNow > _plSel) _plNow -= 1;\n", "", '앞 곡을 지워도 번호를 안 당김'],
+    ['PL', "  if(!_plNowGone) _plErrStreak += 1;", "  _plErrStreak += 1;", '지운 곡이 실패하면 남은 곡을 안 틀고 멈춤'],
+    ['PL', "        _plNow = slot + (from", "        slot = _plNow; from = cur; _plNow = slot + (from", '끌었다 되돌리면 다음 곡이 바뀜'],
+    ['PL', "        if(gone !== _plNowGone){ gone = _plNowGone; from = cur; slot = _plNow; }\n", '', '끄는 도중에 지우면 옛 기준으로 셈함'],
+    ['PL', "_plNowHere() && !_plNowGone ? _plNow : -1", "_plNowHere() ? _plNow : -1", '다음 곡에 ▶ 가 찍힘'],
+    ['PL', "_plNow < 0 ? null : _plNowGone || ", "_plNow < 0 ? null : ", '지금 곡 제목이 다음 곡으로 보임'],
+    ['PL', "  _plNowGone = null;\n  _plSyncLoop();", "  _plSyncLoop();", '새 곡을 열어도 지운 곡이 남음'],
     ['PL', "_plLogMove('직접 고름', ()=>_plPlayFrom(i));", "_plPlayFrom(i);", '직접 고른 것을 안 적음'],
     ['PL', "(_plNowView ? '(남의 목록)' : '')", "''", '남의 목록 표시가 없음'],
-    ['PL', "_plLogMove('듣던 곡 지움(소리는 곡 끝까지)', ()=>{ mine.splice(_plSel, 1); _plNow = -1; });", "{ mine.splice(_plSel, 1); _plNow = -1; }", '듣던 곡을 지운 것을 안 적음'],
-    ['PL', "_plLogMove('듣던 곡 지움(소리는 곡 끝까지)', ()=>{ mine.splice(_plSel, 1); _plNow = -1; });", "{ mine.splice(_plSel, 1); _plLogMove('듣던 곡 지움(소리는 곡 끝까지)', ()=>{ _plNow = -1; }); }", '지운 뒤의 목록으로 적음'],
     ['PL', "(_plNowSet !== set ? '(프리셋 '", "(false ? '(프리셋 '", '프리셋이 바뀐 것을 안 적음'],
     ['PL', "()=>_plLogMove('■ 누름', _plStop)", "_plStop", '■ 로 멈춘 것을 안 적음'],
     ['PL', "  if(typeof _plPlaying !== 'undefined' && _plPlaying === false){ _plWatchMoveAt = now; return; }", '', '일시정지 중에도 감시견이 판정'],

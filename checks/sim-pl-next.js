@@ -73,10 +73,10 @@ function run(state){
   };
   const fn = new Function(
     '_plNowItems', '_plPlayNow', '_plAdoptCurSet', '_plStop', 'toast', 'PL_KIND_ONE', 'PL_KIND_SHUF',
-    '_plNow', '_plOn', '_plKind', '_plShufBag',
+    '_plNow', '_plOn', '_plKind', '_plShufBag', '_plNowGone',
     cut('_plShufPick') + '\n' + auto + '\n' + manual + '\n;return {_plNext, _plSkipNext};'
   )(env._plNowItems, env._plPlayNow, env._plAdoptCurSet, env._plStop, env.toast, 1, 2,
-    env._plNow, env._plOn, env._plKind, env._plShufBag);
+    env._plNow, env._plOn, env._plKind, env._plShufBag, state.gone || null);
   fn[state.via]();
   return log.join(',');
 }
@@ -126,6 +126,16 @@ chk(run({items:[],      now:0,  on:true, kind:0, via:'_plSkipNext'}) === '', '�
 
 // (ㅅ) 곡이 하나뿐 — 목록 반복이면 그 곡을 다시, 끔이면 정지
 chk(run({items:['a'], now:0, on:true,  kind:0, via:'_plSkipNext'}) === 'play:0', '곡이 하나 · 목록 반복: 다시 연다');
+/* 듣던 곡을 지웠다 — now 는 «다음에 틀 자리» */
+const G = { id: 'x' };
+for(const via of ['_plNext', '_plSkipNext']){
+  chk(run({items:items3, now:1, on:false, kind:0, gone:G, via}) === 'play:1', '지운 곡 · ' + via + ': 그 자리에 올라온 곡');
+  chk(run({items:items3, now:1, on:true,  kind:1, gone:G, via}) === 'play:1', '지운 곡 · 한 곡 반복 · ' + via + ': 되풀이할 곡이 없어 다음 곡');
+  chk(run({items:items3, now:3, on:true,  kind:0, gone:G, via}) === 'play:0', '지운 곡이 마지막 · 목록 반복 · ' + via + ': 처음으로');
+  chk(run({items:items3, now:3, on:false, kind:0, gone:G, via}) === 'stop',   '지운 곡이 마지막 · 반복 끔 · ' + via + ': 정지');
+  for(const kind of [0, 1, 2]) chk(run({items:[], now:0, on:true, kind, gone:G, via}) === 'stop', '지워서 목록이 비었음 · 반복 ' + kind + ' · ' + via + ': 정지');
+  chk(run({items:['a'], now:0, on:true, kind:2, gone:G, via}) === 'play:0', '지운 곡 · 셔플 · 남은 한 곡 · ' + via + ': 그 곡');
+}
 chk(run({items:['a'], now:0, on:false, kind:0, via:'_plSkipNext'}) === 'stop',   '곡이 하나 · 반복 끔: 정지');
 
 say('');
