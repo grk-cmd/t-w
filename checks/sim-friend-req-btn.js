@@ -283,9 +283,12 @@ function wire(app, html, visit, fm, fbi){
   { const d1 = await brk('(await acceptsP) === false', '!(await acceptsP)'); chk(d1 && !allOk(d1), '모름(null)을 «안 받음» 으로 치면 빨강'); }
   { const d2 = await brk("  const off = (await acceptsP) === false;\n  if(seq !== _seq) return;", "  const off = (await acceptsP) === false;"); chk(d2 && !allOk(d2), '받는지 늦은 답을 안 버리면 빨강'); }
   { const d3 = await brk("b.setAttribute('aria-disabled', 'false'); ", ''); chk(d3 && !allOk(d3), '«다시 확인» 단추가 앞 사람의 흐림을 물려받으면 빨강'); }
-  { const m = /const acceptsRequests = (\(uid\)=>\(.*?Promise\.resolve\(null\)\));/.exec(APP);
-    const run = async (on) => { const asked = []; const f = new Function('TwServerFeatures', 'friendRequestsPortMod', 'return ' + m[1])({ on: (n) => n === 'receivePrefs' && on }, { acceptsRequests: async (u) => { asked.push(u); return false; } }); return [await f('u2'), asked.join()]; };
-    chk(!!m && (await run(false)).join('|') === '|' && (await run(true)).join('|') === 'false|u2', 'app.js — 서버 기능이 꺼져 있으면 묻지 않고 모름 · 켜지면 포트로 묻는다'); }
+  { const ask = async (app, on, reqs) => { const m = /const acceptsRequests = (\(uid\)=>\(.*?Promise\.resolve\(null\)\));/.exec(app); if (!m) return 'x'; const asked = [];
+      const f = new Function('TwServerFeatures', 'friendRequestsPortMod', '_myFriendRequests', 'return ' + m[1])({ on: (n) => n === 'receivePrefs' && on }, { acceptsRequests: async (u) => { asked.push(u); return false; } }, reqs);
+      const v = await f('u2'); return v + '|' + asked.join(); };
+    chk(await ask(APP, false, {}) === 'null|' && await ask(APP, true, { u3: {} }) === 'false|u2', 'app.js — 서버 기능이 꺼져 있으면 묻지 않고 모름 · 켜지면 포트로 묻는다');
+    chk(await ask(APP, true, { u2: { name: '민지' } }) === 'null|', '★ 나에게 먼저 친구 요청을 보낸 사람 — 묻지 않고 모름(흐리게 하지 않고 그대로 신청)');
+    chk(await ask(APP.replace(' && !_myFriendRequests[uid]', ''), true, { u2: {} }) !== 'null|', '  받은 요청을 안 보면 빨강'); }
   const w2 = wire(APP, HTML, VISIT.replace('friendReqBtn.refresh(', 'void ('), FM, FBI);
   chk(!w2.visit, '관람 화면에서 refresh 를 안 부르면 빨강');
   const w3 = wire(APP, HTML, VISIT, FM.replace('msg.textContent = String(req.msg);', 'msg.innerHTML = String(req.msg);'), FBI);

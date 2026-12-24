@@ -1651,7 +1651,7 @@ const mhStateMod = TwMyHomeState.createMyHomeState({
 });
 /* 🙋 남의 마이홈 [친구 신청] · 사유 창 — 보내기는 좌석 친구 신청과 같은 한 벌(seat-friend-req.js · 뒤에서 만든다 — 누를 때 찾는다) */
 const isFriendRequestAlive = async (toId, me)=>(await friendRequestsPortMod.sentIds(me)).includes(toId);   // 내가 보낸 요청이 살아 있나 — 마이홈 단추 · 좌석 신청이 같이 쓴다(GET 한 번 · 이름 안 받음)
-const acceptsRequests = (uid)=>(TwServerFeatures.on('receivePrefs') ? friendRequestsPortMod.acceptsRequests(uid) : Promise.resolve(null));   // 상대가 친구 요청을 받나 — 서버가 명함에 싣기 전엔 묻지 않는다
+const acceptsRequests = (uid)=>(TwServerFeatures.on('receivePrefs') && !_myFriendRequests[uid] ? friendRequestsPortMod.acceptsRequests(uid) : Promise.resolve(null));   // 상대가 친구 요청을 받나 — 서버가 명함에 싣기 전 · 나에게 먼저 요청한 사람(받기를 꺼도 서버가 받아 준다)은 묻지 않는다
 const friendReqBtnMod = TwFriendReqBtn.createFriendReqBtn({
   sendFriendReq: (...a)=>seatFriendReqMod.sendFriendReq(...a),
   resultView: (...a)=>seatFriendReqMod.resultView(...a),
