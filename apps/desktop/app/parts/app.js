@@ -1657,7 +1657,7 @@ const friendReqBtnMod = TwFriendReqBtn.createFriendReqBtn({
   friendNet: ()=>({ isFriendRequestAlive }),
   friends: ()=>(friendsSubMod.status() === 'ready' ? _myHomeFriends : null),   // 못 받았으면 null(모름) — 빈 {} 로 치지 않는다
   friendsForCheck: (...a)=>friendsSubMod.friendsForCheck(...a),
-  getMyUserId: (...a)=>getMyUserId(...a),
+  getMyUserId: (...a)=>getMyUserId(...a), acceptsRequests: (uid)=>(TwServerFeatures.on('receivePrefs') ? friendRequestsPortMod.acceptsRequests(uid) : Promise.resolve(null)),   // 서버가 명함에 싣기 전엔 묻지 않는다
   toast: (...a)=>toast(...a),
   reasonOn: ()=>TwServerFeatures.on('friendReqMsg'),   // 사유 칸 — 서버 POST /v2/me/friend-requests 의 message(UTF-16 100자)
 });

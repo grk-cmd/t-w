@@ -10,6 +10,8 @@
    ★ 밖에서 부르는 이름은 없다 — 버튼(#inviteFriendBtn · #fsInviteFriendBtn) 연결과 초대 수신 구독을 전부 만들 때 건다.
    🙅 이 사람 초대 안 받기(B-1129-7): 서버 기능 표 receivePrefs 가 켜져 있으면 받은 초대 팝업 맨 아래에 작은 글자 — 누르면 서버에 막아 두고
      팝업은 거절처럼 닫힌다(초대도 지운다). 실패하면 E-ROOM-18(상한에 닿음 RECEIVE_BLOCK_FULL 은 서버 문구만) · 팝업은 그대로. 다시 받기는 ⚙ 설정 › 방 연결(receive-prefs-ui.js).
+   받기를 꺼 둔 친구(명함 acceptsRoomInvites 가 false · 보냈더니 ROOM_INVITE_OFF)는 친구 고르기 창의 [초대] 를 흐리게 잠그고 «지금은 받지 않아요» 로 보인다.
+     모르면(필드 없음) 잠그지 않는다. 나만 막은 사람은 서버가 보낸 것처럼 답하므로 화면도 다르게 보이지 않는다.
    🙋 방장만 초대(투게더룸 · 시크릿룸): 초대할 수 없으면(canInvite 'no') 두 버튼을 흐리게 하고 아래 한 줄(#inviteHostOnly · #fsInviteHostOnly)을 보인다.
      들어감 · 나감 · meta 가 바뀔 때(onRoomChanged) 다시 그린다 · 그새 막혔으면 열린 친구 고르기 창을 닫는다. 규칙 · 글은 invite-perm.js, 막는 판정은 서버.
      반환값(showPopup · busy)은 검사용이다.
@@ -51,11 +53,11 @@ const blockInviter = deps.blockInviter;        // 🙅 (보낸 사람 userCode) 
 
   /* 한 번 연 동안의 상태 — 열려 있는 사이 친구 목록이 바뀌면(이름 · 사진 도착) 다시 그리는데, 보낸 · 보내는 중 · 한 번 알린 버튼은 이어지게.
      gen = 그린 횟수 — 보내기가 끝났을 때 그 줄이 이미 다시 그려졌으면 한 번 더 그린다(새 버튼이 «...» 에 머물지 않게). */
-  let _pick = null;   // { code, sent, sending, warned, gen } | null(닫힘)
+  let _pick = null;   // { code, sent, sending, warned, off(보냈더니 안 받는다고 온 친구), gen } | null(닫힘)
   function openPick(){
     const code = (typeof Presence!=='undefined' && Presence.active()) ? Presence.roomCode() : null;
     if(!code){ toast('먼저 방에 연결해 주세요'); return; }
-    _pick = { code, sent: new Set(), sending: new Set(), warned: new Set(), gen: 0 };
+    _pick = { code, sent: new Set(), sending: new Set(), warned: new Set(), off: new Set(), gen: 0 };
     _friendsRetry();   // 못 불러왔으면 지금 다시 건다(다시 시도는 목록을 열 때만)
     _friendsOpen('invite', ()=>{ if(_pick && pickOv.style.display !== 'none') _renderPick(); });
     _renderPick();
@@ -130,9 +132,11 @@ const blockInviter = deps.blockInviter;        // 🙅 (보낸 사람 userCode) 
         nm.appendChild(meta);
 
         const btn = document.createElement('button'); btn.className='lc-btn'; btn.textContent='초대'; btn.style.cssText='width:56px;flex:none;font-size:11px;padding:4px 0;margin:0;';
+        const paintOff = ()=>{ btn.disabled = true; btn.textContent = INVITE_OFF_TEXT; btn.style.width = 'auto'; btn.style.padding = '4px 6px'; btn.title = ''; };
         let warned = st.warned.has(fid);
         if(st.sent.has(fid)){ btn.disabled = true; btn.textContent='완료'; }
         else if(st.sending.has(fid)){ btn.disabled = true; btn.textContent='...'; }
+        else if(f.acceptsRoomInvites === false || st.off.has(fid)) paintOff();
         else if(warned){ btn.textContent = '그래도'; btn.title = '한 번 더 누르면 초대를 보냅니다'; }
         const send = async ()=>{
           btn.disabled = true; btn.textContent='...';
@@ -144,7 +148,8 @@ const blockInviter = deps.blockInviter;        // 🙅 (보낸 사람 userCode) 
             st.sent.add(fid);
           }else{
             if(INVITE_REFUSED[r && r.code]) toast(INVITE_REFUSED[r.code]); else TwErrorCodes.notify('E-ROOM-09', r && r.code);
-            btn.disabled=false; btn.textContent='초대';
+            if(r && r.code === INVITE_OFF_CODE){ st.off.add(fid); paintOff(); }
+            else{ btn.disabled=false; btn.textContent='초대'; }
           }
           st.sending.delete(fid);
           if(_pick === st && st.gen !== gen && pickOv.style.display !== 'none') _renderPick();
@@ -263,10 +268,13 @@ const _inviteSeen = new Set();   // 이번 실행에서 본 초대(보낸 사람
    ★ 오래된 초대는 서버가 걸러 준다 — 초대는 서버가 10분만 보관하고 남은 것만 다시 보낸다(앱이 PC 시계로 «오래됨» 을 가르지 않는다 —
      시계가 어긋나면 방금 온 초대를 버린다). 팝업이 떠 있는 10분은 팝업이 뜬 순간부터 잰다(아래). */
 const ROOM_INVITE_POPUP_MS = 10 * 60 * 1000;
+const INVITE_OFF_CODE = 'ROOM_INVITE_OFF';   // 받는 사람이 방 초대 받기를 꺼 둠
+const INVITE_OFF_TEXT = '지금은 받지 않아요';
 /* 보내기 거절 까닭(서버 code) → 안내 문구. 그 밖의 실패는 E-ROOM-09 */
 const INVITE_REFUSED = Object.freeze({
   ROOM_INVITE_NOT_FRIEND: '친구에게만 초대를 보낼 수 있어요',
   ROOM_INVITE_HOST_ONLY: invitePerm.TEXT.blocked,   // 방장만 초대인 방에서 방장이 아니다(화면이 meta 를 받기 전에 눌렀을 때)
+  [INVITE_OFF_CODE]: '상대가 지금 방 초대를 받지 않아요',
   notReady: '서버에 연결된 뒤 보낼 수 있어요',
 });
 let _popupKill = null;      // 떠 있는 초대 팝업을 콜백 없이 치우는 함수
@@ -369,7 +377,7 @@ function showRoomInvitePopup(fromName, roomCode, fromId, cb){
       lock(false); return;
     }
     if(finished) return;   // 그새 창이 닫힘(10분 · 로그아웃) — 닫힌 창의 안내는 띄우지 않는다
-    done(false);   // 거절과 같은 길 — 초대를 지운다(서버도 막는 순간 지운다)
+    done(false);   // 거절과 같은 길 — 초대를 지운다(roomInviteClear). 서버는 막기만 하고 받아 둔 초대는 지우지 않는다
     toast(BLOCK_TEXT.done(fromName));
   };
 }

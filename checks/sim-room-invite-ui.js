@@ -538,6 +538,43 @@ await sec('── 8. 🙅 이 사람 초대 안 받기', async () => {
   chk(MOD.includes("    done(false);   // 거절과 같은 길") && m.cleared.length === 0, '  mutation test: 막은 뒤 닫지 않으면 «초대 지움» 이 빨강');
 });
 
+await sec('── 9. 받기를 꺼 둔 친구', async () => {
+  const FR = () => ({ f1: { name: '가', online: true, acceptsRoomInvites: false }, f2: { name: '나', online: true, acceptsRoomInvites: true }, f3: { name: '다', online: true } });
+  const run = async (mod) => {
+    const r = {}, e = mkEnv({ friends: FR() }, mod); e.mk(); e.open();
+    const off = (b) => b.disabled === true && b.textContent === '지금은 받지 않아요';
+    r.locked = off(e.btnBy('가'));
+    r.open = [e.btnBy('나'), e.btnBy('다')].every(b => !b.disabled && b.textContent === '초대');
+    /* 명함이 옛 값이라 눌렀는데 서버가 거절 — 안내 · 오류 번호 없음 · 다시 그려도 잠김 */
+    e.sendFail = true; e.sendCode = 'ROOM_INVITE_OFF';
+    e.btnBy('나').onclick(); await flush(); await flush();
+    r.refused = off(e.btnBy('나')) && e.toasts.join() === '상대가 지금 방 초대를 받지 않아요' && e.errs.length === 0;
+    e.onUpdate(); r.kept = off(e.btnBy('나')) && !e.btnBy('다').disabled;
+    /* 창을 다시 열면 명함 값으로 */
+    e.els.roomInvitePickClose.fire('click'); e.open(); r.reopened = !e.btnBy('나').disabled;
+    return r;
+  };
+  const R = await run();
+  chk(R.locked, '★ 받기를 끈 친구(false) — [초대] 가 흐리게 잠기고 «지금은 받지 않아요»');
+  chk(R.open, '★ 받는 친구 · 모르는 친구(필드 없음)는 그대로 누를 수 있다');
+  chk(R.refused, '보냈더니 ROOM_INVITE_OFF — 오류 번호 없이 안내하고 그 줄을 잠근다');
+  chk(R.kept, '  목록이 다시 그려져도 잠긴 채 · 다른 친구는 그대로');
+  chk(R.reopened, '  창을 다시 열면 명함 값으로 다시 본다');
+  for(const [from, to, key, nm] of [
+    ['f.acceptsRoomInvites === false ||', '!f.acceptsRoomInvites ||', 'open', '모름을 안 받음으로 치면'],
+    ['f.acceptsRoomInvites === false ||', '', 'locked', '명함 값을 안 보면'],
+    ["  [INVITE_OFF_CODE]: '상대가 지금 방 초대를 받지 않아요',\n", '', 'refused', '안내 문구가 없으면(오류 번호로 뜸)'],
+    ['st.off.add(fid); ', '', 'kept', '거절을 기억하지 않으면'],
+  ]){ const m = MOD.replace(from, to); chk(m !== MOD && !(await run(m))[key], '  mutation test: ' + nm + ' 빨강'); }
+  /* «이 사람 초대 안 받기» → 진짜 초대 포트가 서버에 roomInviteClear 를 보낸다(서버는 받아 둔 초대를 지우지 않는다) */
+  const RT = { exports: {} }; new Function('window', 'module', read('room-invite-rt.js'))({ TwRtHub: { store: { onMessage(){} } } }, RT);
+  const out = [], rt = RT.exports.createRoomInviteRt({ hub: { onMessage(){}, send: (m) => out.push(m), request: async () => null, isReady: () => true } });
+  const e = mkEnv(); e.recv = true; e.mk(); e.subs[0].cb({ uA0000001: { ts: e.now, fromName: '가', roomCode: 'RA' } });
+  await e.popup().children[0].querySelector('[data-a="block"]').onclick(); await flush();
+  e.cleared.forEach(c => rt.clear(c[1]));
+  chk(JSON.stringify(out) === JSON.stringify([{ t: 'roomInviteClear', from: 'uA0000001' }]), '★ 막으면 roomInviteClear { from } 를 한 번 보낸다');
+});
+
 say(fail ? ('✗ ' + fail + '건 어긋남 · 통과 ' + pass) : ('✅ 전부 통과 ' + pass));
 console.log(pass + ' · ' + fail);
 done = true;

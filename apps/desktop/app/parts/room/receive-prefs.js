@@ -1,7 +1,9 @@
 /* receive-prefs.js — 🙅 방 초대 · 친구 요청 안 받기(B-1129-7): 받기 설정 · 안 받는 사람 — API endpoint 호출 · 답 모양 · 지금 값 한 벌.
-   주인은 API+DB(계정) — 이 PC 에 저장하지 않는다. 자동 거절도 서버가 한다(앱이 받은 초대를 따로 거르지 않는다).
+   주인은 API+DB(계정) — 이 PC 에 저장하지 않는다. 막는 일도 서버가 한다(앱이 받은 초대를 따로 거르지 않는다).
+   받기를 통째로 끄면 보낸 사람이 안다(ROOM_INVITE_OFF · SOCIAL_REQUEST_OFF · 명함 acceptsRoomInvites · acceptsFriendRequests). 한 사람만 막은 것은 보낸 사람에게 보이지 않는다.
    [endpoint] GET /v2/me/receive-prefs · PATCH /v2/me/receive-prefs { roomInvites?, friendRequests? } ·
-     PUT · DELETE /v2/me/receive-prefs/blocked-inviters/<userCode> — 넷 다 같은 답
+     POST /v2/me/receive-prefs/blocked-inviters { userCode } · POST /v2/me/receive-prefs/blocked-inviters/remove { userCode } — 넷 다 같은 답
+     (상대 코드는 주소가 아니라 본문에 — 주소는 서버 · 프록시 로그에 남는다)
      { roomInvites, friendRequests, blockedInviters:[{ userCode, name, at }] }(서버 작업 요청 #1385).
    [지금 값] load: 'idle' | 'loading' | 'ready' | 'failed' — 받기 전 · 못 받음은 «모름» 이다(켬 · 끔 · 빈 목록으로 대신하지 않는다).
      쓰기가 성공하면 서버 답으로 바꾼다 · 실패하면 던지고 지금 값은 그대로(화면이 서버 값으로 되돌린다).
@@ -11,7 +13,8 @@
 (function(){
 
 const PATH = '/v2/me/receive-prefs';
-const BLOCK_PATH = '/v2/me/receive-prefs/blocked-inviters/';
+const BLOCK_PATH = '/v2/me/receive-prefs/blocked-inviters';
+const UNBLOCK_PATH = '/v2/me/receive-prefs/blocked-inviters/remove';
 const TIMEOUT_MS = 5000;
 
 const msOf = (v) => {
@@ -43,7 +46,7 @@ function shapeError(what){ return new Error('receive-prefs: ' + what + ' 답 모
 /**
  * @param {{
  *   api: { get(path: string, opts: object): Promise<any>, patch(path: string, body: object, opts: object): Promise<any>,
- *          put(path: string, body: object, opts: object): Promise<any>, del(path: string, opts: object): Promise<any> },   // 로그인 API 통로(TwApi.authed) — 실패는 ApiError 로 던진다
+ *          post(path: string, body: object, opts: object): Promise<any> },   // 로그인 API 통로(TwApi.authed) — 실패는 ApiError 로 던진다
  *   isUserCode: (code: unknown) => boolean,   // 친구 코드 모양(shared/account-store.js validCode — 한 곳)
  * }} deps
  */
@@ -93,23 +96,23 @@ function createReceivePrefs(deps){
     return take(g, await api.patch(PATH, body, opts), 'setPrefs');
   }
 
-  function blockPath(code){
+  function targetOf(code){
     if(!isUserCode(code)) throw new Error('receive-prefs: 친구 코드가 아니에요');
-    return BLOCK_PATH + encodeURIComponent(code);
+    return { userCode: code };
   }
 
   /** 이 사람 초대 안 받기 */
   async function block(code){
-    const path = blockPath(code);
+    const body = targetOf(code);
     const g = gen;
-    return take(g, await api.put(path, {}, opts), 'block');
+    return take(g, await api.post(BLOCK_PATH, body, opts), 'block');
   }
 
   /** 다시 받기 */
   async function unblock(code){
-    const path = blockPath(code);
+    const body = targetOf(code);
     const g = gen;
-    return take(g, await api.del(path, opts), 'unblock');
+    return take(g, await api.post(UNBLOCK_PATH, body, opts), 'unblock');
   }
 
   /** 계정이 바뀜 — 앞 계정 값을 버린다 */
@@ -124,7 +127,7 @@ function createReceivePrefs(deps){
   return { load, setPrefs, block, unblock, reset, onChange, state: () => st };
 }
 
-const api = Object.freeze({ PATH, BLOCK_PATH, prefsOf, createReceivePrefs });
+const api = Object.freeze({ PATH, BLOCK_PATH, UNBLOCK_PATH, prefsOf, createReceivePrefs });
 if(typeof window !== 'undefined') window.TwReceivePrefs = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 

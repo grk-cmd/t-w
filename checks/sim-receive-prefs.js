@@ -30,14 +30,14 @@ const ans = (o) => Object.assign({ roomInvites: true, friendRequests: true, bloc
 function mkApi(answers){
   const calls = [];
   const go = (method) => (p, body, opts) => {
-    if(method === 'GET' || method === 'DELETE'){ opts = body; body = undefined; }
+    if(method === 'GET'){ opts = body; body = undefined; }
     calls.push({ method, path: p, body, opts });
     const a = answers[method + ' ' + p];
     if(a === undefined) return Promise.reject(new Error('정하지 않은 endpoint ' + method + ' ' + p));
     try{ const v = (typeof a === 'function') ? a(body) : a; return (v instanceof Error) ? Promise.reject(v) : Promise.resolve(v); }
     catch(e){ return Promise.reject(e); }
   };
-  return { api: { get: go('GET'), patch: go('PATCH'), put: go('PUT'), del: go('DELETE') }, calls };
+  return { api: { get: go('GET'), patch: go('PATCH'), post: go('POST') }, calls };
 }
 
 function load(src){ return classic(src || SRC.mod, 'TwReceivePrefs'); }
@@ -98,8 +98,8 @@ await sec('── 2. API endpoint', async () => {
     const { p, A } = mkPrefs({
       'GET /v2/me/receive-prefs': ans(),
       'PATCH /v2/me/receive-prefs': (b) => ans(b),
-      ['PUT /v2/me/receive-prefs/blocked-inviters/' + ME.a]: ans({ blockedInviters: [{ userCode: ME.a, name: '가', at: '2026-12-01T00:00:00Z' }] }),
-      ['DELETE /v2/me/receive-prefs/blocked-inviters/' + ME.a]: ans(),
+      'POST /v2/me/receive-prefs/blocked-inviters': ans({ blockedInviters: [{ userCode: ME.a, name: '가', at: '2026-12-01T00:00:00Z' }] }),
+      'POST /v2/me/receive-prefs/blocked-inviters/remove': ans(),
     });
     await p.load();
     const r = await p.setPrefs({ roomInvites: false });
@@ -108,12 +108,12 @@ await sec('── 2. API endpoint', async () => {
     for(const bad of [{}, { roomInvites: 'no' }, { other: true }, null]){ try{ await p.setPrefs(bad); }catch(_){ threw++; } }
     chk(threw === 4 && A.calls.length === 2, '바꿀 칸이 없거나 참 / 거짓이 아니면 요청 없이 던진다');
     await p.block(ME.a);
-    chk(A.calls[2].method === 'PUT' && A.calls[2].path.endsWith(ME.a) && p.state().prefs.blocked.length === 1, '막기 — PUT · 목록이 서버 답으로');
+    chk(A.calls[2].path === '/v2/me/receive-prefs/blocked-inviters' && JSON.stringify(A.calls[2].body) === JSON.stringify({ userCode: ME.a }) && A.calls[2].opts.auth === true && p.state().prefs.blocked.length === 1, '★ 막기 — POST · 상대 코드는 주소가 아니라 본문에 · 목록이 서버 답으로');
     await p.unblock(ME.a);
-    chk(A.calls[3].method === 'DELETE' && p.state().prefs.blocked.length === 0, '다시 받기 — DELETE');
+    chk(A.calls[3].path === '/v2/me/receive-prefs/blocked-inviters/remove' && JSON.stringify(A.calls[3].body) === JSON.stringify({ userCode: ME.a }) && p.state().prefs.blocked.length === 0, '★ 다시 받기 — POST …/remove · 코드는 본문에');
     threw = 0;
     for(const bad of ['', 'u1', '../x', 'ROOM1', null, ME.a + '/x']){ try{ await p.block(bad); }catch(_){ threw++; } }
-    chk(threw === 6 && A.calls.length === 4, '친구 코드 모양이 아니면 요청 없이 던진다(경로에 이상한 글자가 안 실림)');
+    chk(threw === 6 && A.calls.length === 4, '친구 코드 모양이 아니면 요청 없이 던진다');
   }
   {
     const { p } = mkPrefs({ 'PATCH /v2/me/receive-prefs': new Error('x'), 'GET /v2/me/receive-prefs': ans() });
@@ -140,7 +140,7 @@ await sec('── 2. API endpoint', async () => {
   {
     let release, fail;
     const { p } = mkPrefs({ 'GET /v2/me/receive-prefs': () => new Promise((r, j) => { release = r; fail = j; }),
-      ['PUT /v2/me/receive-prefs/blocked-inviters/' + ME.a]: ans({ blockedInviters: [{ userCode: ME.a, name: '가', at: '2026-12-01T00:00:00Z' }] }) });
+      'POST /v2/me/receive-prefs/blocked-inviters': ans({ blockedInviters: [{ userCode: ME.a, name: '가', at: '2026-12-01T00:00:00Z' }] }) });
     const pend = p.load(true);
     await p.block(ME.a);
     release(ans());
@@ -226,7 +226,7 @@ await sec('── 3. 화면', async () => {
   {
     let patchFail = true;
     const t = mkUi({ 'GET /v2/me/receive-prefs': ans(), 'PATCH /v2/me/receive-prefs': (b) => (patchFail ? new Error('x') : ans(b)),
-      ['DELETE /v2/me/receive-prefs/blocked-inviters/' + ME.b]: ans() });
+      'POST /v2/me/receive-prefs/blocked-inviters/remove': ans() });
     await t.env.tab('room');
     t.els.fsRecvInvite.checked = false;
     const w = t.els.fsRecvInvite.fire('change');
@@ -241,18 +241,18 @@ await sec('── 3. 화면', async () => {
   }
   {
     const t = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.b, name: '나', at: '2026-12-02T00:00:00Z' }] }),
-      ['DELETE /v2/me/receive-prefs/blocked-inviters/' + ME.b]: ans() });
+      'POST /v2/me/receive-prefs/blocked-inviters/remove': ans() });
     await t.env.tab('room');
     await t.els.fsRecvListBtn.fire('click');
     await clickData(t.dom, 'unblock', ME.b); await settle();
     chk(t.env.toasts.join() === '나 님의 초대를 다시 받아요' && t.els.fsRecvListBtn.textContent === '안 받는 사람 0명' && t.els.fsRecvList.innerHTML.includes('없어요'), '다시 받기 — 안내 · 목록이 서버 답으로 · 빈 목록은 «없어요»');
-    const nn = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.b, name: '  ', at: '2026-12-01T00:00:00Z' }] }), ['DELETE /v2/me/receive-prefs/blocked-inviters/' + ME.b]: ans() });
+    const nn = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.b, name: '  ', at: '2026-12-01T00:00:00Z' }] }), 'POST /v2/me/receive-prefs/blocked-inviters/remove': ans() });
     await nn.env.tab('room'); await nn.els.fsRecvListBtn.fire('click');
     const shownEmpty = PERSON.shown('');
     chk(nn.els.fsRecvList.innerHTML.includes(SAFE.text(shownEmpty)), '빈 이름 — 이름 표시 한 곳(person-name.js)의 글로');
     await clickData(nn.dom, 'unblock', ME.b); await settle();
     chk(nn.env.toasts.join() === shownEmpty + ' 님의 초대를 다시 받아요', '빈 이름 다시 받기 안내도 같은 글로');
-    const u = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.b, name: '나', at: '2026-12-01T00:00:00Z' }] }), ['DELETE /v2/me/receive-prefs/blocked-inviters/' + ME.b]: new Error('x') });
+    const u = mkUi({ 'GET /v2/me/receive-prefs': ans({ blockedInviters: [{ userCode: ME.b, name: '나', at: '2026-12-01T00:00:00Z' }] }), 'POST /v2/me/receive-prefs/blocked-inviters/remove': new Error('x') });
     await u.env.tab('room');
     await clickData(u.dom, 'unblock', ME.b); await settle();
     chk(u.env.errs.join() === 'E-ROOM-17' && u.env.toasts.length === 0 && u.p.state().prefs.blocked.length === 1, '다시 받기 실패 — E-ROOM-17 · 목록 그대로');
@@ -269,14 +269,18 @@ await sec('── 4. mutation test', async () => {
       const A = mkApi({ 'GET /v2/me/receive-prefs': new Error('x') }); const p = M.createReceivePrefs({ api: A.api, isUserCode: validCode }); await p.load();
       return p.state().load === 'failed'; }, '실패를 «켬 · 빈 목록» 으로 바꾸면 빨강'],
     ["    else if(w !== wseq) return p;   // 불러오는 사이 쓰기가 먼저 끝남 — 지금 값이 더 새것\n", '', async (M) => {
-      let release; const A = mkApi({ 'GET /v2/me/receive-prefs': () => new Promise((r) => { release = r; }), ['PUT /v2/me/receive-prefs/blocked-inviters/' + ME.a]: ans({ blockedInviters: [{ userCode: ME.a, name: '가', at: '2026-12-01T00:00:00Z' }] }) });
+      let release; const A = mkApi({ 'GET /v2/me/receive-prefs': () => new Promise((r) => { release = r; }), 'POST /v2/me/receive-prefs/blocked-inviters': ans({ blockedInviters: [{ userCode: ME.a, name: '가', at: '2026-12-01T00:00:00Z' }] }) });
       const p = M.createReceivePrefs({ api: A.api, isUserCode: validCode }); const pend = p.load(); await p.block(ME.a); release(ans()); await pend;
       return p.state().prefs.blocked.length === 1; }, '쓰기 차례를 안 보면 늦은 옛 답이 막은 사람을 지워 빨강'],
     ["    if(blocked.some((x) => x.userCode === b.userCode)) return null;\n", '', async (M) => {
       return M.prefsOf(ans({ blockedInviters: [{ userCode: ME.a, name: '', at: '2026-12-01T00:00:00Z' }, { userCode: ME.a, name: '', at: '2026-12-01T00:00:00Z' }] })) === null; }, '같은 사람 두 번을 받아들이면 빨강'],
     ["    if(!isUserCode(code)) throw new Error('receive-prefs: 친구 코드가 아니에요');\n", '', async (M) => {
       const A = mkApi({}); const p = M.createReceivePrefs({ api: A.api, isUserCode: validCode }); try{ await p.block('../x'); }catch(_){}
-      return A.calls.length === 0; }, '코드 모양을 안 보면 이상한 경로로 요청이 나가 빨강'],
+      return A.calls.length === 0; }, '코드 모양을 안 보면 이상한 코드로 요청이 나가 빨강'],
+    ["await api.post(UNBLOCK_PATH, body, opts)", "await api.post(BLOCK_PATH, body, opts)", async (M) => {
+      const A = mkApi({ 'POST /v2/me/receive-prefs/blocked-inviters': ans(), 'POST /v2/me/receive-prefs/blocked-inviters/remove': ans() });
+      await M.createReceivePrefs({ api: A.api, isUserCode: validCode }).unblock(ME.a);
+      return A.calls[0].path.endsWith('/remove'); }, '다시 받기가 막기 주소로 나가면 빨강'],
   ];
   for(const [from, to, run, why] of mods){
     if(!SRC.mod.includes(from)){ chk(false, '  mutation 자리를 못 찾음 — ' + why); continue; }

@@ -126,6 +126,8 @@ async function judge(S){
     const p = FA.profileOf(CARD);
     chk(p.name === '라온' && p.level === 12 && p.starC === 'gold' && !('bio' in p) && !('avatar' in p), 'profileOf — 이름 · 레벨 · 회차만(소개 · 사진은 덮지 않는다)');
   }
+  { const f = (v) => FA.friendOf(Object.assign({ name: 'a' }, v)).acceptsRoomInvites;
+    chk(f({ acceptsRoomInvites: false }) === false && f({ acceptsRoomInvites: true }) === true && f({}) === undefined, 'friendOf — 방 초대를 받는지 그대로 · 없으면 undefined(모름)'); }
   const mkFake = (o) => {
     o = o || {};
     const L = { friends: 0, one: [], cards: [], removed: [], on: {}, offs: 0, warns: 0 };

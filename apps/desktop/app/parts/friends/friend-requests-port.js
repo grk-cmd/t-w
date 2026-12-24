@@ -7,7 +7,7 @@
      listSent(myId) → Promise<{ 받는이id: { ts, toName?, toCode? } }> · sentIds(myId) → Promise<받는이id[]>(이름 없이 · GET 한 번)
      accept(myId, fromId) · reject(myId, fromId) → Promise<void>(못 하면 던진다)
      cancel(myId, toId) · send(myId, toId, msg?) → Promise<{ ok, reason? }>
-     lookupName(uid) → Promise<string | null> · lookupFriendCode(code) → Promise<상대 id | null>
+     lookupName(uid) → Promise<string | null> · acceptsRequests(uid) → Promise<true | false | null(모름)> · lookupFriendCode(code) → Promise<상대 id | null>
    }
    검사: checks/sim-friend-requests.js */
 (function(){
@@ -24,6 +24,7 @@ function createFriendRequestsPort(deps){
     cancel: (...a) => pick().cancel(...a),
     send: (...a) => pick().send(...a),
     lookupName: (...a) => pick().lookupName(...a),
+    acceptsRequests: (...a) => pick().acceptsRequests(...a),
     lookupFriendCode: (...a) => pick().lookupFriendCode(...a),
   };
 }
