@@ -57,6 +57,7 @@ const bringWinToFront = deps.bringWinToFront;
 const escRegisterWindow = deps.escRegisterWindow;
 const _escEditable = deps.escEditable;
 const plApi = deps.playlistApi;                      // 🌐 서버 목록 provider(playlist-api.js) — 내 목록 읽기 · 저장 · 파도타기
+const diagNote = deps.diagNote;                      // 진단 기록(tw-mouse-diag.log) 한 줄 — 200자에서 잘린다
 const plLikeUi = deps.playlistLikeUi;                // 👍 반응 — [💬 반응] 서랍 · 내 목록의 👍 수(playlist-like-ui.js)
 /* ═══ 🎵 상태칩 플레이리스트 ═════════════════════════════════════════════
    유튜브 링크를 여러 개 담아 순서대로 듣는 목록 + 🌊 남의 목록으로 파도타기 + 재생.
@@ -868,7 +869,7 @@ function _plRender(){
         });
         row.appendChild(g);
       }
-      row.addEventListener('dblclick', e=>{ e.stopPropagation(); _plPlayFrom(i); });
+      row.addEventListener('dblclick', e=>{ e.stopPropagation(); _plLogMove('직접 고름', ()=>_plPlayFrom(i)); });
       row.addEventListener('pointerdown', e=>_plRowPointerDown(e, row, i));
       /* 🔗 우클릭 — 그 곡을 창 밖(브라우저)에서 연다. 목록 안 재생은 임베드라 광고·로그인이
          필요한 영상에서 막히는데, 그때 원본으로 건너갈 길이 없었다.
@@ -1586,6 +1587,7 @@ let _plWatchPos = -1;      // 마지막으로 들은 재생 위치(초)
 let _plWatchDur = -1;      // 마지막으로 들은 곡 길이(초). 라이브·모름은 -1
 let _plWatchMoveAt = 0;    // 재생 위치가 마지막으로 **바뀐** 시각 (앞으로든 뒤로든)
 let _plWatchPlayed = false; // 이번에 연 뒤 위치가 **한 번이라도 바뀌었나** — 첫 하트비트는 안 친다(③)
+let _plWatchAd = false;    // 마지막 하트비트가 광고 중이었나 — 그때 위치 · 길이는 노래가 아니라 광고 것이다(진단 기록에만 쓴다)
 let _plWatchTimer = null;
 
 function _plWatchReset(){
@@ -1597,14 +1599,26 @@ function _plWatchStop(){
   if(_plWatchTimer){ clearInterval(_plWatchTimer); _plWatchTimer = null; }
   _plWatchAt = 0; _plWatchHbAt = 0; _plWatchPos = -1; _plWatchDur = -1; _plWatchMoveAt = 0; _plWatchPlayed = false;
 }
-/* 하트비트 수신 — "TWPL:hb:<위치>|<길이>|<일시정지>" */
+/* 곡이 바뀌거나 멈춘 까닭을 진단 기록에 한 줄 — 새 곡을 열면 위치 · 시각이 비워져서, 하기 전 상태를 먼저 적어 둔다.
+   모르는 값은 «모름» 으로 적는다. 남의 이름 · 곡 제목은 적지 않는다. */
+function _plLogMove(why, act){
+  if(_plNow < 0){ act(); return; }
+  const now = Date.now(), items = _plNowItems(), was = _plNow, set = _plNowSet;
+  const num = (v)=> v >= 0 ? v : '모름', ago = (t)=> t ? Math.round((now - t) / 1000) + '초' : '모름';
+  const line = '[플레이리스트] ' + why + ' · 영상=' + (items[was] ? items[was].id : '모름') + ' · ' + (was + 1) + '/' + items.length + '번' + (_plNowView ? '(남의 목록)' : '')
+    + ' · 위치 ' + num(_plWatchPos) + '/' + num(_plWatchDur) + '초 · 광고=' + (_plWatchHbAt ? (_plWatchAd ? '예' : '아니오') : '모름')
+    + ' · 연 지 ' + ago(_plWatchAt) + ' · 마지막 신호 ' + ago(_plWatchHbAt) + ' 전 · 반복=' + (_plOn ? PL_KIND_LABEL[_plKind] : '끔') + ' · 연속 실패 ' + _plErrStreak;
+  act();
+  diagNote(line + ' → ' + (_plNow < 0 ? '멈춤' : (_plNow + 1) + '번') + (_plNowSet !== set ? '(프리셋 ' + (set + 1) + '→' + (_plNowSet + 1) + ')' : ''));
+}
+/* 하트비트 수신 — "TWPL:hb:<위치>|<길이>|<일시정지>|<광고>" */
 function _plWatchBeat(payload){
   const p = String(payload || '').split('|');
   const pos = parseInt(p[0], 10);
   const dur = parseInt(p[1], 10);
   const paused = p[2] === '1';
   const now = Date.now();
-  _plWatchHbAt = now;
+  _plWatchHbAt = now; _plWatchAd = p[3] === '1';
   if(paused){ _plWatchMoveAt = now; return; }   // 사람이 세운 것은 멈춤이 아니다
   if(!isFinite(pos)) return;
   if(isFinite(dur)) _plWatchDur = dur;
@@ -1639,21 +1653,22 @@ function _plWatchTick(){
   /* ① 끝까지 나온 뒤 종료 신호만 놓쳤다 — TWPL:ended 와 똑같이 처리한다(연속 실패 0, 반복 규칙대로 다음). */
   if(atEnd && _plWatchPlayed){
     try{ console.warn('[플레이리스트] 감시견 — 끝에서 종료 신호 놓침 (위치 ' + _plWatchPos + '/' + _plWatchDur + 's) → 정상 종료로 처리'); }catch(_){}
-    _plErrStreak = 0;
-    _plNext();
+    _plLogMove('감시견: 끝에서 종료 신호 놓침', ()=>{ _plErrStreak = 0; _plNext(); });
     return;
   }
   /* ③ 끝에 서 있는데 이번에 연 뒤 한 번도 안 움직였다 — 곡이 다시 시작되지 않았다. 실패로 센다.
      🔬 이 줄이 뜨면 «같은 주소를 다시 열어도 페이지가 새로 안 뜬다»(핸드오프 §1 갈래 ①)를 의심할 것. */
   try{ console.warn('[플레이리스트] 감시견 — ' + why + (atEnd ? '·끝에 선 채 재생 없음' : '')
     + ' (위치 ' + _plWatchPos + (_plWatchDur > 0 ? '/' + _plWatchDur : '') + 's) → 다음 곡'); }catch(_){}
-  _plErrStreak += 1;
-  if(_plErrStreak >= Math.max(1, _plNowItems().length)){
-    _plStop(); _plWatchStop();
-    toast('🎵 재생할 수 있는 곡이 없어요');
-    return;
-  }
-  _plNext();
+  _plLogMove('감시견: ' + why + (atEnd ? '(끝에 선 채)' : ''), ()=>{
+    _plErrStreak += 1;
+    if(_plErrStreak >= Math.max(1, _plNowItems().length)){
+      _plStop(); _plWatchStop();
+      toast('🎵 재생할 수 있는 곡이 없어요');
+      return;
+    }
+    _plNext();
+  });
 }
 
 /* 🔁 한 곡 반복을 main 에 알린다 — 켜져 있으면 재생 창이 <video>.loop 로 되풀이한다.
@@ -1992,10 +2007,10 @@ function _plSyncQuickBtn(){
     });
   })();
   bind('myPlPlay',  _plTogglePlay);
-  bind('myPlStop',  _plStop);
+  bind('myPlStop',  ()=>_plLogMove('■ 누름', _plStop));
   /* ⏭ — 사람이 넘긴 것이므로 자동 진행이 세던 연속 실패 수는 여기서 지운다.
      안 지우면 "못 트는 곡 몇 개를 손으로 넘겼다"는 것만으로 남은 정상 곡에서 재생이 멈춘다. */
-  bind('myPlNext',  ()=>{ _plErrStreak = 0; _plSkipNext(); });
+  bind('myPlNext',  ()=>_plLogMove('⏭ 누름', ()=>{ _plErrStreak = 0; _plSkipNext(); }));
   /* 곡이 끝났다 / 재생할 수 없다 — main.js 가 주입 스크립트의 신호를 넘겨준다.
      ⚠️ 못 트는 곡만 있는 목록에서 무한 루프가 되지 않게 연속 실패 수를 센다. */
   if(window.companion && companion.onBgmTrackEnd) companion.onBgmTrackEnd(kind=>{
@@ -2014,26 +2029,28 @@ function _plSyncQuickBtn(){
        ⚠️ 이 분기도 아래 일반 경로보다 **위**여야 한다. 내려가면 «곡 끝남»으로 읽혀 매 바퀴 곡을 다시 연다. */
     if(kind === 'loop'){ _plErrStreak = 0; return; }
     if(_plNow < 0) return;
-    if(kind === 'err'){
-      _plErrStreak += 1;
-      if(_plErrStreak >= Math.max(1, _plNowItems().length)){
-        _plStop();
-        toast('🎵 재생할 수 있는 곡이 없어요');
-        return;
+    _plLogMove(kind === 'err' ? '재생 오류 신호' : '곡 끝 신호', ()=>{
+      if(kind === 'err'){
+        _plErrStreak += 1;
+        if(_plErrStreak >= Math.max(1, _plNowItems().length)){
+          _plStop();
+          toast('🎵 재생할 수 있는 곡이 없어요');
+          return;
+        }
+        toast('⏭ 재생할 수 없는 영상이라 넘겼어요');
+      }else{
+        _plErrStreak = 0;
       }
-      toast('⏭ 재생할 수 없는 영상이라 넘겼어요');
-    }else{
-      _plErrStreak = 0;
-    }
-    _plNext();
+      _plNext();
+    });
   });
   // 창 소유권이 마이홈 BGM으로 넘어갔다 → 내 재생표시를 내린다(소리는 이미 저쪽 곡이다)
   if(window.companion && companion.onBgmMode) companion.onBgmMode(mode=>{
-    if(mode !== 'playlist' && _plNow >= 0){ _plNow = -1; _plPlaying = false; _plNowView = null; _plWatchStop(); _plRender(); }
+    if(mode !== 'playlist' && _plNow >= 0) _plLogMove('재생 창을 다른 음악이 가져감', ()=>{ _plNow = -1; _plPlaying = false; _plNowView = null; _plWatchStop(); _plRender(); });
   });
   // 창이 닫혔다 (유저가 ✕ 또는 마이홈 종료)
   if(window.companion && companion.onBgmClosed) companion.onBgmClosed(()=>{
-    if(_plNow >= 0){ _plNow = -1; _plPlaying = false; _plNowView = null; _plWatchStop(); _plRender(); }
+    if(_plNow >= 0) _plLogMove('재생 창이 닫힘', ()=>{ _plNow = -1; _plPlaying = false; _plNowView = null; _plWatchStop(); _plRender(); });
   });
   bind('myPlLoop',  ()=>{
     _plOn = !_plOn;
@@ -2128,7 +2145,7 @@ return {
   fillLv: _plFillLv,                               // 🏅 레벨 배지 — 👤 내 정보 머리
   ytVideoId: _ytVideoId,                           // 🔗 유튜브 주소 → 영상 id — 🏠 마이홈 BGM(파서 한 벌)
   syncBgmBounds: _plSyncBgmBounds,                 // 🪟 재생 창 사각형 — 화면 배율 바뀜
-  stopIfPlaying: ()=>{ if(_plNow < 0) return false; _plStop(); return true; },   // 🎧 같이 듣기 방에 들어올 때 — 멈췄으면 true(재생 창이 닫힌다)
+  stopIfPlaying: ()=>{ if(_plNow < 0) return false; _plLogMove('같이 듣기', _plStop); return true; },   // 🎧 같이 듣기 방에 들어올 때 — 멈췄으면 true(재생 창이 닫힌다)
   // 검사용
   PL_SETS,
   load: _plLoad,

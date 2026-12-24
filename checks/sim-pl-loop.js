@@ -306,7 +306,7 @@ say('\n── 2. preload ↔ main 채널');
 }
 
 say('\n── 3. 렌더러 (app.js)');
-const R_NAMES = ['_plWantLoop', '_plSyncLoop', '_plOpenTrack', '_plNext', '_plSkipNext', '_plAdoptCurSet',
+const R_NAMES = ['_plLogMove', '_plWantLoop', '_plSyncLoop', '_plOpenTrack', '_plNext', '_plSkipNext', '_plAdoptCurSet',
                  '_plPlayNow', '_plShufPick', '_plStop', '_plNowItems', '_plNowHere',
                  '_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick'];
 const rCuts = R_NAMES.map(n => cutFn(APP, n));
@@ -335,7 +335,7 @@ function makeRenderer({ on = true, kind = 1, len = 5, oldApp = false } = {}){
     _plSets: [{ items }, { items: [] }, { items: [] }], _plCur: 0, _plNowSet: 0, _plView: null, _plNowView: null,
     _plNow: -1, _plSel: -1, _plPlaying: false, _plErrStreak: 0, _plShufBag: [], _plOn: on, _plKind: KIND[kind],
     _plRender(){}, _plSave(){}, _plNowTitle: () => '', _plApplyVolSoon(){}, _plVolReCancel(){}, _plSetLabel: i => 'P' + i,
-    toast(){},
+    toast(){}, diagNote(){},
   });
   st.window = st;
   st.companion = { openPlaylistTrack: url => calls.push(['open', url]), closeBgm(){}, pauseBgm(){}, resumeBgm(){} };

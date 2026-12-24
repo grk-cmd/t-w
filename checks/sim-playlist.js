@@ -142,7 +142,7 @@ function mkEnv(o){
     setPlBounds: (r) => env.calls.push('bounds ' + (r ? [r.x, r.y, r.w, r.h].join(',') : 'null')), openBrowser: (u) => env.calls.push('browser ' + u),
     onBgmTrackEnd: (cb) => { env.cb.end = cb; }, onBgmMode: (cb) => { env.cb.mode = cb; }, onBgmClosed: (cb) => { env.cb.closed = cb; },
   };
-  env.winL = [];
+  env.winL = []; env.notes = [];
   const win = { companion: comp, addEventListener: (t, fn) => { if(t === 'beforeunload') env.winL.push(fn); } };
   const ls = { getItem: (k) => env.store.has(k) ? env.store.get(k) : null, setItem: (k, v) => env.store.set(k, String(v)), removeItem: (k) => env.store.delete(k) };
   const fetch_ = async (u) => { env.calls.push('fetch'); const m = /v%3D([\w-]{11})/.exec(u); const t = m && env.titles[m[1]]; if(t === 'throw') throw new Error('off'); return { ok: !!t, json: async () => ({ title: t }) }; };
@@ -166,6 +166,7 @@ function mkEnv(o){
       openFriendHomeView: (uid, nm) => env.home.push(uid + ' ' + nm),
       closeChipPopups: (id) => env.chipClosed.push(id), repositionOpenChipPopups: () => { env.reposition++; },
       bringWinToFront: (id) => env.front.push(id), escRegisterWindow: (w) => env.esc.push(w), escEditable: (t) => !!(t && t.tagName === 'INPUT'),
+      diagNote: (l) => env.notes.push(l),   // 진단 기록 한 줄
       playlistApi, fetchPlaylistCard, notifyError: (c, err) => { env.errors.push(c); env.errArgs.push(err); },
       /* 계정 칸 — 같은 store 위에(이 검사는 키 이름으로만 본다). 만들 때는 읽지 않고 확인 뒤 loadLocal 이 읽는다(아래) */
       playlistAccountStore: { get: (k) => { env.acctReads.push(k); return env.store.has(k) ? env.store.get(k) : null; }, set: (k, v) => { env.store.set(k, String(v)); return true; } },
@@ -1010,6 +1011,44 @@ async function behave(src){
     chk(e.timers.filter(t => t.every === 5000).length === 0, '  멈추면 감시견 타이머도 내린다');
   }
 
+  say('── 6-2. 🩺 곡이 바뀌거나 멈춘 까닭 — 진단 기록 한 줄');
+  {
+    const id = (i) => songs(3)[i].id;
+    const e = E({ store: { 'tw.playlistSets': setsOf(songs(3), songs(2, 'b')), 'tw.playlistLoopKind': '0', 'tw.playlistLoopOn': '1' } }); const m = await e.mk();
+    const last = () => e.notes[e.notes.length - 1] || '';
+    m.playFrom(0);
+    e.cb.end('hb:3|200|0|0'); await e.advance(5000); e.cb.end('hb:8|200|0|0'); e.cb.end('loop');
+    e.byId.myPlPlay.fire('click'); e.byId.myPlPlay.fire('click');
+    chk(e.notes.length === 0, '재생 시작 · 하트비트 · 한 바퀴 · ▐▐ 는 적지 않는다(곡이 바뀔 때만)');
+    await e.advance(2000); e.cb.end('ended');
+    chk(last() === '[플레이리스트] 곡 끝 신호 · 영상=' + id(0) + ' · 1/3번 · 위치 8/200초 · 광고=아니오 · 연 지 7초 · 마지막 신호 2초 전 · 반복=목록 반복 · 연속 실패 0 → 2번', '★ 곡 끝 신호 — 넘어가기 전 곡 · 위치 · 시각과 넘어간 자리', last());
+    e.cb.end('hb:14|15|0|1'); e.cb.end('err');
+    chk(/재생 오류 신호 · .* · 위치 14\/15초 · 광고=예 · .* · 연속 실패 0 → 3번$/.test(last()), '  재생 오류 · 광고 중이면 위치가 광고 것임을 적는다', last());
+    e.byId.myPlNext.fire('click');
+    chk(/⏭ 누름 · .* · 위치 모름\/모름초 · 광고=모름 · 연 지 0초 · 마지막 신호 모름 전 · .* · 연속 실패 1 → 1번$/.test(last()), '  ⏭ · 신호를 못 들었으면 «모름»(앞 곡 값이 남지 않는다)', last());
+    await e.advance(35000);
+    chk(/감시견: 신호없음 · .* · 연 지 3\d초 · .* → 2번$/.test(last()), '  감시견 — 신호 없음', last());
+    e.cb.end('hb:100|200|0|0'); await e.advance(5000); e.cb.end('hb:105|200|0|0'); await e.advance(31000);
+    chk(/감시견: 진행멈춤 · .* · 위치 105\/200초 · .* → 3번$/.test(last()), '  감시견 — 도중에 멈춤', last());
+    e.cb.end('hb:195|200|0|0'); await e.advance(5000); e.cb.end('hb:199|200|0|0'); await e.advance(31000);
+    chk(/감시견: 끝에서 종료 신호 놓침 · .* · 위치 199\/200초 · .* → 1번$/.test(last()), '  감시견 — 끝에서 신호를 놓침', last());
+    e.cb.end('hb:200|200|0|0'); await e.advance(31000);
+    chk(/감시견: 진행멈춤\(끝에 선 채\) · .* → 2번$/.test(last()), '  감시견 — 끝에 선 채', last());
+    m.switchSet(1); e.cb.end('ended');
+    chk(/곡 끝 신호 · .* · 2\/3번 · .* → 1번\(프리셋 1→2\)$/.test(last()), '★ 보던 프리셋으로 갈아탔으면 그것도 적는다', last());
+    const why = async (act, re, name) => { m.playFrom(0); const n = e.notes.length; await act(); chk(e.notes.length === n + 1 && re.test(last()), name, last()); };
+    await why(() => e.byId.myPlStop.fire('click'), /■ 누름 · .* → 멈춤$/, '  ■');
+    await why(() => e.cb.mode('home'), /재생 창을 다른 음악이 가져감 · .* → 멈춤$/, '  마이홈 음악이 가져감');
+    await why(() => e.cb.closed(), /재생 창이 닫힘 · .* → 멈춤$/, '  재생 창이 닫힘');
+    await why(() => { m.stopIfPlaying(); }, /같이 듣기 · .* → 멈춤$/, '  같이 듣기 방에 들어감');
+    const n0 = e.notes.length;
+    e.cb.mode('home'); e.cb.closed(); e.cb.end('ended'); e.byId.myPlNext.fire('click');
+    chk(e.notes.length === n0, '  멈춰 있을 때는 적지 않는다');
+    e.byId.myPlLoop.fire('click'); m.playFrom(1); e.cb.end('ended');
+    chk(/반복=끔 · .* → 멈춤$/.test(last()), '  목록이 끝남 — 반복 끔과 멈춤이 보인다', last());
+    chk(e.notes.every(l => l.length <= 170), '  200자에서 잘리지 않는다(숫자가 길어질 여유까지)');
+  }
+
   say('── 7. 상태 묶음 · window 고리');
   {
     const e = E({ store: { 'tw.playlistSets': setsOf(songs(2)) } }); const m = await e.mk();
@@ -1119,7 +1158,7 @@ async function runAll(PL){
     ['PL', "  [120, 300, 600, 1000, 1600, 2400].forEach(ms => _plVolReT.push(setTimeout(_plApplyVol, ms)));", '', '새 곡 음량 재전송이 빠짐'],
     ['PL', "  if(_plOn && _plKind === PL_KIND_ONE){ _plPlayNow(_plNow); return; }\n  _plSkipNext();", '  _plSkipNext();', '자동 진행이 한 곡 반복을 안 봄'],
     ['PL', "               ['myPlNext', _plNow >= 0],", "               ['myPlNext', true],", '⏭ 가 멈춘 상태에서도 켜져 있음'],
-    ['PL', "bind('myPlNext',  ()=>{ _plErrStreak = 0; _plSkipNext(); });", "bind('myPlNext',  ()=>{ _plSkipNext(); });", '⏭ 이 실패 수를 안 지움'],
+    ['PL', "bind('myPlNext',  ()=>_plLogMove('⏭ 누름', ()=>{ _plErrStreak = 0; _plSkipNext(); }));", "bind('myPlNext',  ()=>_plLogMove('⏭ 누름', _plSkipNext));", '⏭ 이 실패 수를 안 지움'],
     ['PL', '    if(kind === \'loop\'){ _plErrStreak = 0; return; }', '', 'loop 신호마다 곡을 다시 엶'],
     ['PL', '  if(_plAdoptCurSet()) return;', '', '프리셋 갈아타기가 안 됨'],
     ['PL', '  if(!_plOn){ _plStop();', '  if(false){ _plStop();', '반복 끔인데 마지막 곡에서 처음으로'],
@@ -1191,6 +1230,11 @@ async function runAll(PL){
     ['PL', "  if(gen !== _plGen) return;", "", '계정을 놓은 뒤 앞 계정 보내기 결과가 반영됨'],
     ['PL', "function _plPublish(){ _plPublishIn(3000); }", "function _plPublish(){ _plPublishIn(0); }", '서버 사본 debounce 가 없음'],
     ['PL', "  if(atEnd && _plWatchPlayed){", '  if(atEnd){', '끝에 선 채 재생 없음을 정상 종료로'],
+    ['PL', "  act();\n  diagNote(line", "  diagNote(line", '까닭만 적고 넘기지 않음'],
+    ['PL', "  diagNote(line + ' → '", "  void (line + ' → '", '까닭을 안 적음'],
+    ['PL', "_plWatchAd = p[3] === '1';", "", '광고 위치를 노래 위치로 적음'],
+    ['PL', "(_plNowSet !== set ? '(프리셋 '", "(false ? '(프리셋 '", '프리셋이 바뀐 것을 안 적음'],
+    ['PL', "()=>_plLogMove('■ 누름', _plStop)", "_plStop", '■ 로 멈춘 것을 안 적음'],
     ['PL', "  if(typeof _plPlaying !== 'undefined' && _plPlaying === false){ _plWatchMoveAt = now; return; }", '', '일시정지 중에도 감시견이 판정'],
     ['PL', "try{ (window.__winPosResetters = window.__winPosResetters || []).push(()=>{ _plPos = null; }); }catch(_){}", '', '창 위치 초기화에 등록 안 함'],
     ['PL', ' window._plSyncBgmBounds = _plSyncBgmBounds;', '', 'window 고리(noise.js)가 빠짐'],

@@ -60,7 +60,7 @@ function cutFn(src, name){
   }
   return null;
 }
-const NAMES = ['_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick'];
+const NAMES = ['_plLogMove', '_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick'];
 const cuts = NAMES.map(n => cutFn(APP, n));
 const missing = NAMES.filter((n, i) => !cuts[i]);
 
@@ -83,7 +83,7 @@ function makeStage(listLen){
     Date: { now: ()=> NOW }, Math, String, parseInt, isFinite,
     console: { warn: m => log.warns.push(String(m)), log(){} },
     setInterval: ()=> 1, clearInterval(){},
-    _plNow: 0, _plErrStreak: 0,
+    _plNow: 0, _plErrStreak: 0, _plNowSet: 0, _plNowView: null, _plOn: false, diagNote(){},
     _plPlaying: true,   // ⏸ [2026-09-20] 감시견이 «사람이 세워 둔 동안» 을 이 값으로 본다 — 아래 §2 마지막 케이스
     _plNowItems: ()=> Array.from({ length: listLen }, (_, i)=>({ id:'v'+i })),
     _plNext: ()=>{ log.next++; },
@@ -183,7 +183,7 @@ chk(/_twplArmRearm/.test(M) && /신호 없음/.test(MAIN),
     '신호가 조용하면 main 이 감시를 다시 심는다');
 
 /* ═══ 5·6. 반복 모드 — 실물 함수로 ═══════════════════════════════════════════ */
-const REAL = ['_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick',
+const REAL = ['_plLogMove', '_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick',
               '_plNext', '_plSkipNext', '_plAdoptCurSet', '_plPlayNow', '_plOpenTrack',
               '_plShufPick', '_plStop', '_plNowItems', '_plNowHere'];
 const realCuts = REAL.map(n => cutFn(APP, n));
@@ -241,7 +241,7 @@ function makePlayer(len, mode){
     _plOn: MODE[mode][1], _plKind: KIND[MODE[mode][2]],
     _plRender(){}, _plNowTitle: () => '', _plApplyVolSoon(){}, _plVolReCancel(){}, _plSetLabel: i => '프리셋 ' + (i + 1),
     _plSyncLoop: () => false,   // 폴백 — 원문에 있으면 아래에서 덮인다
-    toast: m => log.toasts.push(String(m)),
+    toast: m => log.toasts.push(String(m)), diagNote(){},
   });
   st.window = st;
   st.companion = { openPlaylistTrack: url => log.opened.push(url), closeBgm(){}, pauseBgm(){}, resumeBgm(){} };
