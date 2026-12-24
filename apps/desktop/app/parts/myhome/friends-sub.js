@@ -18,8 +18,8 @@
          setFavorite(fid, favorite) → Promise<boolean>(⭐ 서버가 저장한 값 · 못 하면 던짐) ·
          watchPresence(myId, ids, onChange, onStatus('waiting' | 'live' | 'failed')) → 해제 함수 · readPresence(ids) → Promise<{친구id: 접속 상태}>(못 받으면 던짐) · retryPresence() → bool(듣기가 못 받음이면 한 번 다시) · watchProfile(myId, ids, onChange) → 해제 함수 · readProfile(fid) → Promise<프로필> · current() → 지금 목록 ·
          setFriends(v) · getMyUserId() · toast(msg) · notifyError — 오류 번호로 알리는 함수(TwErrorCodes.notify) · setTimer(fn, ms) → id · clearTimer(id) · onUnload(fn)(앱 종료 · 로그아웃 뒤 재시작 때 정리)
-   내보냄: start(myId, onFriends, onStatus) · stop() · status() · notice() · retryIfFailed() · friendsForCheck({ quiet? }) ·
-         open(key, onUpdate)(목록을 열 때 — 다시 걸기 · 이름 받기 · 접속 상태 듣기 · 열려 있는 동안 바뀌면 onUpdate) · close(key) ·
+   내보냄: start(myId, onFriends, onStatus) · stop() · status() · presenceStatus()(PRES) · notice() · retryIfFailed() · friendsForCheck({ quiet? }) ·
+         open(key, onUpdate, onStatus?)(목록을 열 때 — 다시 걸기 · 이름 받기 · 접속 상태 듣기 · 열려 있는 동안 바뀌면 onUpdate) · close(key) ·
          refreshPresence(ids) → Promise(듣고 있지 않은 친구만 한 번 읽기) · refreshProfile(fid) → Promise<bool>(친구면 이름 · 레벨을 새로 — 듣는 중이면 그대로 true) ·
          setFavorite(fid, on) → Promise<bool>(⭐ 켜고 끄기 — 저장했으면 true · 친구가 아님 · 보내는 중 · 실패면 false)
      순수: noticeFor(status) · friendOf(entry, card, pres) · mergeFriends(ids, details, presence) · NOTICE · STATUS · PRES · SUB_WAIT_MS (TwFriendsSub 위)
@@ -99,6 +99,7 @@ let _run = 0;          // start · stop 마다 올린다 — 지난 실행의 �
 let _gotIds = false;   // 이번 실행에서 구독 값을 한 번이라도 받았나 — 그 뒤에 늘어난 id 만 «새 친구»
 let _asked = {};       // 이번 실행에서 한 명 받기를 이미 물은 친구 { 친구id: true } — 진행 중 · 실패도 다시 안 묻는다(다음 목록 받기가 채운다)
 let _open = {};        // 열려 있는 목록 { key: onUpdate | null }
+let _openStatus = {};  // 그중 목록 상태(불러오는 중 · 못 불러옴)도 듣는 목록 { key: onStatus }
 let _presence = {};    // 접속 상태 { 친구id: { online, lastSeen, room, inRoom, locked } } — 닫은 뒤에도 마지막 값은 남는다
 let _live = {};        // 듣는 동안 받은 프로필 { 친구id: { name, level, cyc, clv, starC } } — 닫으면 비운다(값은 _details 에 남는다)
 let _presOff = null;   // 지금 걸린 실시간 듣기(접속 상태 · 프로필)의 해제 함수(하나뿐 — 친구 n명을 한 벌로)
@@ -111,6 +112,9 @@ function _setStatus(s){
   if(_status === s) return;
   _status = s;
   try{ if(_onStatus) _onStatus(s); }catch(e){ console.warn('[친구 목록] 상태 그리기 실패', e); }
+  for(const k of Object.keys(_openStatus)){
+    try{ _openStatus[k](); }catch(e){ console.warn('[친구 목록] 열린 목록 상태 그리기 실패', k, e); }
+  }
 }
 function _wake(){ const w = _waiters; _waiters = []; w.forEach(fn => fn()); }
 function _detach(){
@@ -313,17 +317,19 @@ function friendsForCheck(opts){
   return mine;
 }
 /* 목록을 열 때(친구 탭 · 워킹룸 초대 목록) — 못 불러왔으면 다시 걸고, 이름 · 사진을 다시 받는다(서버부터).
-   onUpdate 는 열려 있는 동안 목록이 바뀌면 부른다(다시 그리기). 같은 key 로 또 열면 onUpdate 만 바꾼다(다시 받지 않음). */
-function open(key, onUpdate){
+   onUpdate 는 열려 있는 동안 목록이 바뀌면 부른다(다시 그리기). 같은 key 로 또 열면 onUpdate 만 바꾼다(다시 받지 않음).
+   onStatus(선택)는 목록 상태가 바뀌면 부른다 — onUpdate 는 받은 뒤에만 불려서 «못 불러옴» 을 모른다. */
+function open(key, onUpdate, onStatus){
   const first = !(key in _open);
   _open[key] = onUpdate || null;
+  if(onStatus) _openStatus[key] = onStatus; else delete _openStatus[key];
   if(!_myId) return;
   retryIfFailed();
   if(first) _loadDetails();
   _syncPresence();
   if(_presState === PRES.FAILED) retryPresence();   // 서버가 친구 목록을 못 받아 거절한 듣기 — 다시 열 때 한 번 다시 묻는다
 }
-function close(key){ delete _open[key]; _syncPresence(); }
+function close(key){ delete _open[key]; delete _openStatus[key]; _syncPresence(); }
 /* 듣고 있지 않은 친구의 접속 상태만 한 번 읽어 얹는다(놀러 가기 · 파도타기 친구 고르기) — 요청 하나(100명 넘으면 나눠서). 못 받으면 지난 값 그대로 + 오류 번호 한 번. */
 function refreshPresence(ids){
   const watching = _presKey ? _presKey.split(',') : [];
@@ -377,6 +383,8 @@ function setFavorite(fid, on){
     });
 }
 function status(){ return _status; }
+/* 접속 상태 듣기가 어디까지 왔나(PRES) — «방에 있는 친구가 없음» 과 «아직 못 받음» 을 가를 때 */
+function presenceStatus(){ return _presState; }
 /* 받은 뒤라도 첫 이름 받기가 끝나기 전에는 «불러오는 중» — 이름 없는 목록('...')을 잠깐 보여 주지 않게. */
 function notice(){
   if(_status === STATUS.READY && _detailsP && !_detailsTried) return NOTICE.loading;
@@ -389,6 +397,7 @@ return {
   start,
   stop,
   status,
+  presenceStatus,
   notice,
   retryIfFailed,
   friendsForCheck,
