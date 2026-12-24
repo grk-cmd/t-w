@@ -525,7 +525,7 @@ if(desktopMode){
       if(k.act === 'skip-off'){
         if(now - _offSkipLoggedAt > 10000){
           _offSkipLoggedAt = now;
-          console.warn('[클릭통과] 커서가 오버레이 밖(다른 모니터) — 고착 회복 사다리를 건너뛴다');
+          console.warn('[클릭통과] 커서가 오버레이 밖(다른 모니터 · 최소화) — 고착 회복 사다리를 건너뛴다');
         }
         return;
       }

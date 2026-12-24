@@ -1228,8 +1228,11 @@ function _refreshMainWinBounds(){
    ⇒ 커서가 창 밖이면 moveAge 로 아무 판단도 하지 않는다. 창이 없는 곳의 클릭은 우리 창에
      들어갈 수 없으므로, 회수할 것도 없다.
    ⚠️ 좌표계는 스크린 DIP 다(screen.getCursorScreenPoint 와 같은 계). 클라이언트 좌표로
-     바꾸기 **전**의 값을 넣을 것. */
+     바꾸기 **전**의 값을 넣을 것.
+   ⚠️ 최소화한 창은 어디에도 없다 — 자리 캐시(_mainWinScreenBounds)와 UI 사각형은 최소화 전 값이 남아 있어,
+     안 가르면 안 보이는 마이홈 자리에 커서가 올 때마다 클릭 받기를 켰다 끈다. */
 function _ptOnOverlayWindow(pt){
+  if(!_mainWinShown()) return false;
   const b = _mainWinScreenBounds;
   if(!b || !pt) return true;          // 알 수 없으면 예전처럼 동작한다(막지 않는다)
   return pt.x >= b.x && pt.x < b.x + b.width && pt.y >= b.y && pt.y < b.y + b.height;
@@ -1295,7 +1298,7 @@ function _checkCursorNearChar(){
      ⚠️ 이게 없으면 **태블릿 펜으로 대화창 입력칸을 못 누른다.** 펜 앱이 앞이면 forward
        mousemove 가 끊겨서 렌더러가 스스로 판정할 기회가 이 penHitTest 뿐인데, 그 신호가
        캐릭터 반경 안에서만 왔기 때문이다. 실제 제보로 확인된 자리다. */
-  const near = _ptOnOurUI(cx, cy) || _ptOnOtherSeat(cx, cy);   // 남의 캐릭터 · 책상도 우리 창이다
+  const near = _ptOnOverlayWindow(pt) && (_ptOnOurUI(cx, cy) || _ptOnOtherSeat(cx, cy));   // 남의 캐릭터 · 책상도 우리 창이다
   /* 🩹 [2026-10-08 제보 #5] 펜 앱 — 근처(원 안)에 계속 있는데 아직 통과 중이면, 커서가 움직였을 때 150ms 간격으로 다시 묻는다.
      [왜] 아래 분기는 near 가 **바뀔 때만** 묻는다. 원 안에 들어왔지만 메시 위가 아니었다가 메시 위로 옮겨 가면
        near 는 계속 참이라 다시 묻지 않았다 — 펜 앱은 mousemove 가 끊겨 렌더러가 스스로 알 길이 없다.
@@ -1731,8 +1734,8 @@ function _guardGhostPassthrough(quietFor){
   }
   let pt; try{ pt = screen.getCursorScreenPoint(); }catch(_){ _ghostSince = 0; return; }
   // 📐 캐릭터뿐 아니라 대화창 등 우리 창 위에서도 유령을 풀어야 한다(_ptOnOurUI 주석).
-  if(!_ptOnOurUI(pt.x - _mainWinScreenBounds.x, pt.y - _mainWinScreenBounds.y)){
-    _ghostSince = 0; _ghostPokes = 0; return;   // 우리 UI 위가 아님 — 통과가 정상
+  if(!_ptOnOverlayWindow(pt) || !_ptOnOurUI(pt.x - _mainWinScreenBounds.x, pt.y - _mainWinScreenBounds.y)){
+    _ghostSince = 0; _ghostPokes = 0; return;   // 우리 UI 위가 아님 · 최소화 — 통과가 정상
   }
   const now = Date.now();
   if(!_ghostSince){ _ghostSince = now; return; }
@@ -4178,7 +4181,7 @@ function _setupMainOnce() {
      "mousemove 가 3초 이상 없음" 인데, 다른 모니터에서는 forward 가 원래 안 오므로
      **가만히 있어도 무조건 조건이 성립한다.** 실제로 제보 로그의 08:27:12~56 구간에서
      사다리 3단계(kick3)가 44초에 10번 발동했고, 그 커서 x 는 전부 3421~3642 —
-     오버레이(2560 폭) 밖이었다. 3단계는 0.8초간 클릭을 가로채므로, 그게 곧
+     오버레이(2560 폭) 밖이었다(최소화 중도 «오버레이 없음» 이다). 3단계는 0.8초간 클릭을 가로채므로, 그게 곧
      "다른 앱 쓰는데 투게더워킹이 튀어나온다" 가 된다.
      ⚠️ 전용 채널을 파지 않는다 — preload 의 onGlobalClick 은 payload 를 그대로 넘기므로
        필드 하나를 얹으면 구버전 preload 와도 짝이 맞는다(모르는 필드는 그냥 무시된다). */
