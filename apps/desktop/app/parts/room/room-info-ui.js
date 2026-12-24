@@ -104,8 +104,9 @@ function flashSaved(v){
   s.classList.add('show');
 }
 function paintCount(v){
+  const m = meta();
   v.el('TitleCount').textContent = v.el('TitleIn').value.trim().length + '/' + roomSettings.TITLE_MAX;
-  v.el('OpenHint').textContent = v.el('Open').checked ? roomSettings.OPEN_HINT.on : roomSettings.OPEN_HINT.off;
+  v.el('OpenHint').textContent = roomSettings.openHint(v.el('Open').checked, !!(m && m.locked === true));   // 비밀번호를 걸어도 공개는 그대로 — 글로만 알린다
 }
 /* 라이선스가 없다고 확인됨 — 단추를 흐리게(모르면 잠그지 않는다 · 누를 때 «확인 중») */
 function noLicense(){ return !isLicensed() && premiumKnown(); }

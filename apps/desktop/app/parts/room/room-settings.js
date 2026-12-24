@@ -8,11 +8,15 @@ const TITLE_MAX = 20;
 const HOST_NAME_MAX = 20;
 const ROOM_MAX_MIN = 2;
 const ROOM_MAX_MAX = 50;
-/** «방 목록에 공개» 칸 아래 안내 — 방 만들기 창 · 방 안 [방 설정] 이 같은 글 */
+/** «방 목록에 공개» 칸 아래 안내 — 방 만들기 창 · 방 안 [방 설정] 이 같은 글(고르기는 openHint) · Pw 는 비밀번호를 건 방 */
 const OPEN_HINT = Object.freeze({
   on: '누구나 방 목록에서 보고 들어올 수 있어요',
   off: '방 목록에 안 보여요 · 방 코드를 아는 사람만 들어와요',
+  onPw: '방 목록에 🔒 로 보여요 · 비밀번호를 아는 사람만 들어와요',
+  offPw: '방 목록에 안 보여요 · 보이게 하려면 공개를 켜 주세요',
 });
+/** @param {boolean} open 목록에 공개  @param {boolean} hasPw 비밀번호가 걸렸나(만들기 창은 체크 · 방 안은 meta.locked) */
+function openHint(open, hasPw){ return hasPw ? (open ? OPEN_HINT.onPw : OPEN_HINT.offPw) : (open ? OPEN_HINT.on : OPEN_HINT.off); }
 
 /** 방 제목 확인 — { ok:true, title } · { ok:false, reason:'long'|'banned' }. 빈 제목은 통과(title:'') — 목록이 «○○ 님의 방» 으로 그린다.
  *  @param {unknown} raw 입력칸 값  @param {string[]} banned TwBannedWords.cleanBannedList 를 거친 목록
@@ -90,7 +94,7 @@ function serverJoinCreate(creating, channel, open, extra, secretOpen){
   return secretOpen ? { channel: SECRET_ROOM_CHANNEL, music: !!secretOpen.music } : null;
 }
 
-window.TwRoomSettings = { TITLE_MAX, HOST_NAME_MAX, ROOM_MAX_MIN, ROOM_MAX_MAX, TITLE_ERROR_TEXT, OPEN_HINT,
+window.TwRoomSettings = { TITLE_MAX, HOST_NAME_MAX, ROOM_MAX_MIN, ROOM_MAX_MAX, TITLE_ERROR_TEXT, OPEN_HINT, openHint,
   checkTitle, displayTitle, clampMax, roomCap, hostNameOf, serverCreateOf, serverJoinCreate };
 
 })();
