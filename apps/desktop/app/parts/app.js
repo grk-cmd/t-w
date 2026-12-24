@@ -5038,7 +5038,7 @@ const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({
   doLeaveRoom: (...a)=>roomEntryMod.doLeaveRoom(...a),
   friendInRoom: (...a)=>inboxMod.friendInRoom(...a),
   myHomeFriends: ()=>_myHomeFriends,
-  friendsNotice: (...a)=>friendsSubMod.notice(...a),
+  friendsNotice: (...a)=>friendsSubMod.notice(...a), onlineView: (n)=>TwLobbyFriendsUi.viewOf(Object.assign({ listStatus: friendsSubMod.status(), listLoading: friendsSubMod.notice() !== null, presence: friendsSubMod.presenceStatus() }, n)),
   friendsRetry: (...a)=>friendsSubMod.retryIfFailed(...a),
   friendsOpen: (...a)=>friendsSubMod.open(...a),
   friendsClose: (...a)=>friendsSubMod.close(...a),
