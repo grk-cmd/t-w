@@ -41,6 +41,7 @@
       "pad-xinput.js",
       "win-class.js",
       "win-class-worker.js",
+      "key-cut.js",
       "hover-poke.js",
       "devtools-gate.js",
       "google-oauth.js",

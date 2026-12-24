@@ -118,6 +118,7 @@ const _runBand = RunRect.parseBand(process.argv);
 function _runRectOf(d){ return RunRect.runRect(d.workArea, overlay.runOverlayHeight(d.workArea.height, d), _runBand); }
 const InputDiag = require('./app/parts/shared/input-diag');   // 🩺 한글 씹힘 진단 — 메인 멈춤 · 활성 창 조회 시간(렌더러는 조합 끊김)
 const FrontDiag = require('./app/parts/shared/front-diag');   // 🩺 1분 [프레임] 줄 끝에 앞 창 · 전체화면 비율(게임 · 영상 버벅임 제보)
+const KeyCut = require('./key-cut');   // ⌨️ 등록한 프로그램 하나에서만 키가 안 잡힐 때 알릴지 판정
 const EnvDiag = require('./app/parts/shared/env-diag');   // 🩺 켤 때 [환경] · [GPU 상세] · 1분 [자원](CPU · 메모리를 어느 프로세스가 쓰나)
 const { isSystemPrompt } = require('./app/parts/shared/system-prompt');   // 🔐 앱스토어 · 암호 확인 창이 맨 앞이면 실행 화면을 내린다
 const HelpSite = require('./app/parts/shared/help-site');   // 📘 도움말 탭 틀이 옮겨 갈 수 있는 주소(렌더러와 같은 규칙)
@@ -1022,11 +1023,13 @@ function _kbGuideOffPath(){ try{ return require('path').join(app.getPath('userDa
    ⚠️ 반드시 _inputDiagTick **앞에서** 부른다 — 뒤에서 부르면 비워진 직후라 그 1분 몫을 놓친다.
      (판정 _kbBlindTick 은 커서 보고 뒤에 둔다 — 이번 표본의 커서 이동까지 본 다음 «설명 안 되는 입력» 을 센다) */
 let _kbPrev = { click:0, wheel:0, key:0 };
+let _kbKeyDelta = 0;   // 이번 표본에 들어온 키 수 — _kbCutTick 이 읽는다
 function _kbReadHooks(now){
   const c = _inputDiag;
   const d = (k)=> (c[k] >= _kbPrev[k]) ? (c[k] - _kbPrev[k]) : c[k];
   const dc = d('click'), dw = d('wheel'), dk = d('key');
   _kbPrev = { click:c.click, wheel:c.wheel, key:c.key };
+  _kbKeyDelta = dk;
   if(dk > 0){
     _kbKeyTotal += dk;
     _kbUnexplained = 0;
@@ -1035,12 +1038,16 @@ function _kbReadHooks(now){
   if(dc > 0) _kbClickTotal += dc;
   if(dc + dw + dk > 0) _kbLastHookAt = now;
 }
+/* OS 는 입력이 있었다는데 훅도 커서도 설명하지 못하는 표본인가 */
+function _kbUnexplainedNow(now){
+  let idle = null;
+  try{ idle = powerMonitor.getSystemIdleTime(); }catch(_){ return false; }
+  if(idle !== 0) return false;                             // 지난 1초 안에 OS 가 본 입력이 없다
+  return !(now - _kbLastHookAt < 1500 || now - _kbLastCursorAt < 1500);   // 훅·커서로 설명되는 입력
+}
 function _kbBlindTick(now){
   if(_kbGuideShown || _kbRearm === 2) return;
-  let idle = null;
-  try{ idle = powerMonitor.getSystemIdleTime(); }catch(_){ return; }
-  if(idle !== 0) return;                                   // 지난 1초 안에 OS 가 본 입력이 없다
-  if(now - _kbLastHookAt < 1500 || now - _kbLastCursorAt < 1500) return;   // 훅·커서로 설명되는 입력
+  if(!_kbUnexplainedNow(now)) return;
   _kbUnexplained++;
   if(now - _kbBootAt < KB_BLIND_MIN_UPTIME_MS || _kbUnexplained < KB_BLIND_TICKS) return;
   const n = _kbUnexplained;
@@ -1064,6 +1071,36 @@ function _kbBlindTick(now){
   try{ const f = _kbGuideOffPath(); if(f && require('fs').existsSync(f)) return; }catch(_){}
   _kbShowGuide();
 }
+/* 다른 데선 키가 들어오는데 등록한 프로그램 하나에서만 안 잡힌 때(key-cut.js) — 그 프로그램을 벗어난 뒤 한 번 알린다.
+   Windows 만: mac 은 키가 들어오던 실행이면 권한 문제가 아니라 이 안내로 풀리지 않는다.
+   이번 실행에 키가 한 번도 안 왔으면(_kbKeyTotal 0) 프로그램 탓이 아니다 — 그쪽은 _kbBlindTick 의 안내 몫. */
+function _kbCutTick(now){
+  if(process.platform !== 'win32' || _kbGuideShown) return;
+  const f = lastActiveState;
+  const name = _keyCut.tick({ now, front: f.key || '', name: f.exeName, registered: f.isFocusedAppRegistered, pen: f.isPenApp,
+    keys: _kbKeyDelta, blind: _kbUnexplainedNow(now), rearmed: _kbRearm > 0 && _kbKeyTotal > 0, humanAt: Math.max(_kbLastHookAt, _kbLastCursorAt) });
+  if(!name) return;
+  _kbGuideShown = true;
+  _diagLog('[입력] ⚠️ 이 프로그램에서만 키가 안 들어왔다 — ' + name);
+  try{ const g = _kbGuideOffPath(); if(g && require('fs').existsSync(g)) return; }catch(_){}
+  _kbShowCutGuide(name);
+}
+function _kbShowCutGuide(name){
+  const opts = {
+    type: 'warning', title: 'Together Working',
+    message: '«' + name + '» 에서 키보드 입력이 감지되지 않았어요',
+    detail: '다른 프로그램에서는 키보드가 잡히는데, 이 프로그램을 쓰는 동안에는 들어오지 않았어요.\n\n'
+      + '・이 프로그램이 관리자 권한으로 켜져 있을 수 있어요. 투게더워킹을 완전히 종료한 뒤 아이콘을 우클릭해 «관리자 권한으로 실행» 해 주세요. 켜 둔 채로 누르면 새로 켜지지 않아 바뀌지 않아요.\n'
+      + '・게임은 따로 설치한 보안 프로그램이 없어도 게임에 딸린 보안 기능이 키 입력을 막을 수 있어요. 이때는 투게더워킹에서 풀 수 없고, 마우스를 움직이거나 클릭하는 동안은 그대로 기록돼요.\n'
+      + '・관리자 권한으로 다시 켜도 그대로면 마이홈 › 버그제보 탭에 프로그램 이름을 알려 주세요.',
+    buttons: ['확인'], defaultId: 0, cancelId: 0,
+    checkboxLabel: '다시 보지 않기',
+  };
+  const parent = (mainWindow && !mainWindow.isDestroyed()) ? mainWindow : undefined;
+  Promise.resolve(parent ? dialog.showMessageBox(parent, opts) : dialog.showMessageBox(opts)).then(r=>{
+    if(r && r.checkboxChecked){ try{ const f = _kbGuideOffPath(); if(f) require('fs').writeFileSync(f, String(Date.now())); }catch(_){} }
+  }).catch((err)=>{ _diagLog('[입력] 키 안내창을 못 띄움: ' + (err && err.message || err)); });
+}
 function _kbShowGuide(){
   if(sysinput.nativeLoadFailed().length) return;   // 감지 부품을 못 불러온 판은 부팅 때 «다시 설치» 로 따로 알렸다 — 보안 프로그램 · 관리자 권한 안내는 맞지 않는다
   const mac = process.platform === 'darwin';
@@ -1083,7 +1120,7 @@ function _kbShowGuide(){
     message: '키보드 입력이 감지되지 않고 있어요',
     detail: '타이핑해도 캐릭터가 작업 중으로 인식하지 못해요.\n\n'
       + '・키보드 보안 프로그램(TouchEn nxKey · AhnLab Safe Transaction 등 은행·공공기관용)이 켜져 있으면 키 입력을 막을 수 있어요. 잠시 꺼 보거나 PC 를 다시 시작해 확인해 주세요.\n'
-      + '・작업 중인 프로그램을 «관리자 권한으로 실행» 했다면, Together Working 도 관리자 권한으로 실행해야 키를 볼 수 있어요. (관리자 권한으로 실행하면 컴퓨터 켤 때 자동 실행은 Windows 가 막아요)\n'
+      + '・작업 중인 프로그램을 «관리자 권한으로 실행» 했다면, Together Working 도 관리자 권한으로 실행해야 키를 볼 수 있어요. Together Working 을 완전히 종료한 뒤 실행해 주세요. 켜 둔 채로 누르면 새로 켜지지 않아 바뀌지 않아요. (관리자 권한으로 실행하면 컴퓨터 켤 때 자동 실행은 Windows 가 막아요)\n'
       + '・둘 다 아닌데도 계속 이 알림이 뜨면 마이홈 › 버그제보 탭에 알려 주세요. 설정 › 정보 › «진단 기록 폴더 열기» 의 tw-mouse-diag.log 를 함께 보내 주시면 빨리 볼 수 있어요.',
     buttons: ['확인'], defaultId: 0, cancelId: 0,
     checkboxLabel: '다시 보지 않기',
@@ -1538,6 +1575,7 @@ let _activeWinFailStreak = 0;
    맥 전역 키 훅은 키마다 main 스레드에 묻고 기다리므로, 여기서 잰 멈춤이 곧 키가 밀린 시간이다. */
 const _lagWatch = InputDiag.createLagWatch({ now: () => Date.now(), log: (m) => _diagLog(m), front: () => lastActiveState.exeName });
 let _lagTimer = null;
+const _keyCut = KeyCut.createKeyCutWatch();   // ⌨️ 등록한 프로그램 하나에서만 키가 안 잡힘 — _kbCutTick 이 부른다
 const _frontWatch = FrontDiag.createFrontWatch();   // 🩺 앞 창 · 전체화면 비율 — 1분 [프레임] 줄 꼬리(shared/front-diag.js)
 function startActiveWinPolling(){
   if(_pollTimer) return;
@@ -1631,6 +1669,7 @@ function startActiveWinPolling(){
       try{ _reportCursorActivity(screen.getCursorScreenPoint(), CURSOR_MOVE_MIN_PX); }catch(_){}
       try{ _inputDiagTick(Date.now()); }catch(_){}   // 🩺 [입력] 1분에 한 줄 — 선언부 주석 참고
       try{ _kbBlindTick(Date.now()); }catch(_){}     // ⌨️ 키 훅 미수신 진단 — 선언부 주석 참고(활동으로 쓰지 않는다)
+      try{ _kbCutTick(Date.now()); }catch(e){ _diagLog('[입력] 키 끊김 판정 실패: ' + (e && e.message || e)); }   // ⌨️ 등록한 프로그램 하나에서만 키가 안 잡힘
       try{ _padActivity.poll(); }catch(_){}          // 🎮 게임패드 — _reportPadActivity 주석
     }
   }, 500);
