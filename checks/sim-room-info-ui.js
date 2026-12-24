@@ -241,6 +241,22 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
   chk(t.el('riPwEntry').hidden && t.pins.ri.every((p) => p.value === ''), '  칸을 닫으면 치다 만 숫자도 비운다');
   delete global.document;
 
+  {
+    const lockCase = async (src) => {
+      const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick();
+      u.el('riPwSet').onclick(); u.typePw('1234'); await settle(); u.echo({ pw: '1234' });
+      const on = u.el('riOpenHint').textContent, kept = u.el('riOpen').checked === true && u.log.saves.length === 1 && !('open' in u.log.saves[0][1]);
+      u.echo({ open: false }); const off = u.el('riOpenHint').textContent;
+      u.echo({ pw: null });
+      return { on, off, kept, plain: u.el('riOpenHint').textContent };
+    };
+    const r = await lockCase();
+    chk(r.kept, '★ 비밀번호를 걸어도 공개는 그대로 — 저장은 비밀번호만');
+    chk(r.on === RS.OPEN_HINT.onPw && r.off === RS.OPEN_HINT.offPw && r.plain === RS.OPEN_HINT.off, '★ 걸린 방의 공개 안내 — 켬 «🔒 로 보여요» · 끔 · 해제하면 원래 글');
+    const HB = "!!(m && m.locked === true));   // 비밀번호를 걸어도";
+    chk(UI_SRC.includes(HB) && (await lockCase(UI_SRC.replace(HB, "false);   // 비밀번호를 걸어도"))).on !== RS.OPEN_HINT.onPw, '  mutation test — 잠김을 안 보면 빨강');
+  }
+
   say('── 3-3. 🙋 방장만 초대');
   t = mkUi(); t.ui.paint(); t.el('riEdit').onclick();
   chk(!t.el('riInviteRow').hidden && t.el('riInviteLbl').textContent === IP.TEXT.hostOnly && t.el('fsRiInviteLbl').textContent === IP.TEXT.hostOnly, '투게더룸 — [방 설정]에 «방장만 친구를 초대할 수 있어요» 줄(두 곳 · 글은 invite-perm.js)');

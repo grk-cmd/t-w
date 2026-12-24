@@ -244,6 +244,67 @@ say('── 4. room-create-ui.js — 가짜 DOM');
     out.lateYes = u.el('rcPw').disabled === false && u.el('rcChTogether').disabled === false;
     return out;
   }
+  /* 비밀번호를 체크하면 «공개» 가 꺼진다 — 다시 켤 수 있고, 체크를 풀면 전 값으로 */
+  async function openCase(src){
+    const out = {};
+    const mkOpen = (o) => { const u = mk(Object.assign({ src, licensed: true }, o)); u.ui.open('workingroom'); return u; };
+    const set = (u, id, v) => { u.el(id).checked = v; u.el(id).onchange(); };
+    const isOpen = (u) => u.el('rcOpen').checked, hint = (u) => u.el('rcOpenHint').textContent;
+    let u = mkOpen();
+    set(u, 'rcPw', true);
+    out.hides = isOpen(u) === false && hint(u) === RS.OPEN_HINT.offPw;
+    u.type('1234'); u.el('rcTitle').oninput(); u.el('rcCreate').onclick();
+    out.sendsHidden = u.made.length === 1 && u.made[0][1].open === false && u.made[0][1].pw === '1234';
+    u.ui.open('workingroom');
+    out.reopen = isOpen(u) === true && hint(u) === RS.OPEN_HINT.on;
+    set(u, 'rcPw', true);
+    out.reopenHides = isOpen(u) === false;
+    set(u, 'rcPw', false);
+    out.restores = isOpen(u) === true && hint(u) === RS.OPEN_HINT.on;
+    u = mkOpen();
+    set(u, 'rcOpen', false); set(u, 'rcPw', true); set(u, 'rcPw', false);
+    out.keepsOff = isOpen(u) === false;
+    set(u, 'rcPw', true); u.ui.close(); u.ui.open('workingroom');   // 공개를 끈 채 체크하고 닫았다 — 앞 창의 «끔» 이 다음 창에 남으면 안 된다
+    out.reopen = out.reopen && isOpen(u) === true;
+    u = mkOpen();
+    set(u, 'rcPw', true); set(u, 'rcOpen', true); u.el('rcTitle').oninput();   // 다시 켠 뒤 다시 그려도 켜진 채
+    out.userOn = isOpen(u) === true && hint(u) === RS.OPEN_HINT.onPw;
+    u.type('1234'); u.el('rcCreate').onclick();
+    out.userOn = out.userOn && u.made[0][1].open === true && u.made[0][1].pw === '1234';
+    u = mkOpen();
+    set(u, 'rcPw', true); set(u, 'rcOpen', true); set(u, 'rcOpen', false); set(u, 'rcPw', false);
+    out.userOff = isOpen(u) === false;
+    u = mkOpen();
+    set(u, 'rcPw', true); u.setLic(false); u.premChanged();   // 창을 연 채 라이선스가 없어져 체크가 풀림
+    out.licLost = u.el('rcPw').checked === false && isOpen(u) === true && hint(u) === RS.OPEN_HINT.on;
+    u = mkOpen({ licensed: false, unknownLic: true });
+    set(u, 'rcPw', true);   // «확인 중» 이라 체크가 안 됨
+    out.unknownKeeps = isOpen(u) === true;
+    return out;
+  }
+  const oc = await openCase();
+  chk(oc.hides && oc.sendsHidden, '★ 비밀번호를 체크하면 «방 목록에 공개» 가 꺼지고 안내가 바뀐다 · 그대로 만들면 open:false');
+  chk(oc.userOn, '★ 다시 켜면 켜진 채 — 다시 그려도 안 꺼지고 open:true 로 만든다');
+  chk(oc.restores && oc.keepsOff, '★ 체크를 풀면 체크하기 전 값(켬 · 끔)으로 돌아간다');
+  chk(oc.userOff, '  비밀번호를 켠 뒤 공개를 직접 골랐으면 체크를 풀어도 고른 대로');
+  chk(oc.licLost && oc.unknownKeeps, '  라이선스가 없어져 체크가 풀려도 돌아간다 · «확인 중» 이면 공개를 안 건드린다');
+  chk(oc.reopen && oc.reopenHides, '  다시 열면 공개 켬 · 다시 체크하면 또 꺼진다');
+  const OPEN_BREAKS = [
+    ["openBeforePw = $('rcOpen').checked; $('rcOpen').checked = false; return;", "openBeforePw = $('rcOpen').checked; return;", 'hides', '★ 비밀번호를 켜도 공개가 남음'],
+    ["  if(on === pwOn) return;\n", "", 'userOn', '★ 그릴 때마다 꺼서 다시 켤 수 없음'],
+    ["  if(openBeforePw !== null) $('rcOpen').checked = openBeforePw;\n", "", 'restores', '★ 체크를 풀어도 안 돌아옴'],
+    ["  if(openBeforePw !== null) $('rcOpen').checked = openBeforePw;", "  $('rcOpen').checked = true;", 'keepsOff', '★ 꺼 둔 공개가 켜짐'],
+    ["() => { openBeforePw = null; paint(); }", "() => { paint(); }", 'userOff', '직접 고른 공개를 덮어씀'],
+    ["  pwOn = false;\n  openBeforePw = null;\n  pins", "  pins", 'reopen', '★ 다시 열 때 앞 상태가 남음'],
+    ["  paint();\n  if($('rcPw').checked) pins.focus();", "  paintPw();\n  if($('rcPw').checked) pins.focus();", 'hides', '안내 글이 안 바뀜'],
+  ];
+  const opMissed = [];
+  for(const [from, to, key, what] of OPEN_BREAKS){
+    if(UI_SRC.indexOf(from) < 0){ opMissed.push('글 못 찾음: ' + what); continue; }
+    let rr; try{ rr = await openCase(UI_SRC.split(from).join(to)); }catch(_){ rr = {}; }
+    if(rr[key]) opMissed.push(what);
+  }
+  chk(!opMissed.length, 'mutation test ' + OPEN_BREAKS.length + '가지를 다 잡는다' + (opMissed.length ? ' — 못 잡음: ' + opMissed.join(' · ') : ''));
   const pc = await pwCase();
   chk(pc.closed, '처음엔 꺼진 채 · 네 칸 숨김');
   chk(pc.opens, '★ 체크하면 네 칸이 열리고 «숫자 4자리 · 방이 빌 때까지 유지돼요»');
