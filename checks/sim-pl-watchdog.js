@@ -60,7 +60,7 @@ function cutFn(src, name){
   }
   return null;
 }
-const NAMES = ['_plNowItem', '_plErrMax', '_plLogMove', '_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick'];
+const NAMES = ['_plNowItem', '_plErrCount', '_plLogMove', '_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick'];
 const cuts = NAMES.map(n => cutFn(APP, n));
 const missing = NAMES.filter((n, i) => !cuts[i]);
 
@@ -183,7 +183,7 @@ chk(/_twplArmRearm/.test(M) && /신호 없음/.test(MAIN),
     '신호가 조용하면 main 이 감시를 다시 심는다');
 
 /* ═══ 5·6. 반복 모드 — 실물 함수로 ═══════════════════════════════════════════ */
-const REAL = ['_plNowItem', '_plErrMax', '_plLogMove', '_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick',
+const REAL = ['_plNowItem', '_plErrCount', '_plLogMove', '_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick',
               '_plNext', '_plSkipNext', '_plAdoptCurSet', '_plPlayNow', '_plOpenTrack',
               '_plShufPick', '_plStop', '_plNowItems', '_plNowHere'];
 const realCuts = REAL.map(n => cutFn(APP, n));

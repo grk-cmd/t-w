@@ -1112,6 +1112,7 @@ function _plRowPointerDown(e, row, i){
   const y0 = e.clientY;
   const mine = _plMine();
   let cur = i, moved = false;
+  let from = i, slot = _plNow, gone = _plNowGone;   // 지운 곡이 나오는 동안의 기준 — 아래 onMove
   const onMove = ev=>{
     if(!moved && Math.abs(ev.clientY - y0) > 3) moved = true;
     if(!moved) return;
@@ -1125,9 +1126,9 @@ function _plRowPointerDown(e, row, i){
        ⚠️ **같은 프리셋을 보고 있을 때만** 이다. 다른 프리셋을 정리하는 중이면 _plNow 는 이 목록의
          번호가 아니므로 손대면 재생 중인 곡의 번호를 망친다. */
     if(_plNowHere()){
-      if(_plNowGone){   // _plNow 는 줄이 아니라 «자리» 다 — 옮긴 곡을 따라가지 않고, 그 자리를 넘어간 때만 고친다
-        if(cur < _plNow && t >= _plNow) _plNow -= 1;
-        else if(cur >= _plNow && t < _plNow) _plNow += 1;
+      if(_plNowGone){   // _plNow 는 줄이 아니라 «자리» 다 — 옮긴 곡을 따라가지 않는다. 처음 기준에서 매번 새로 셈해야 제자리로 되돌렸을 때 그대로다
+        if(gone !== _plNowGone){ gone = _plNowGone; from = cur; slot = _plNow; }
+        _plNow = slot + (from < slot && t >= slot ? -1 : from >= slot && t < slot ? 1 : 0);
       }
       else if(_plNow === cur) _plNow = t;
       else if(_plNow > cur && _plNow <= t) _plNow -= 1;
@@ -1640,8 +1641,11 @@ function _plWatchBeat(payload){
   }
   else if(!_plWatchMoveAt) _plWatchMoveAt = now;
 }
-/* 연속 실패가 여기에 닿으면 멈춘다 — 듣는 중에 지운 곡도 한 번 튼 곡이라 센다(안 세면 남은 한 곡을 틀어 보지 않고 멈춘다) */
-function _plErrMax(){ return Math.max(1, _plNowItems().length + (_plNowGone ? 1 : 0)); }
+/* 지금 곡의 실패를 세고, 남은 곡을 다 틀어 봤으면 true(멈춘다). 지운 곡은 목록에 없으니 세지 않는다 — 세면 남은 곡을 틀어 보지 않고 멈춘다 */
+function _plErrCount(){
+  if(!_plNowGone) _plErrStreak += 1;
+  return _plErrStreak >= _plNowItems().length;
+}
 function _plWatchTick(){
   if(_plNow < 0 || !_plWatchAt){ _plWatchStop(); return; }
   const now = Date.now();
@@ -1673,8 +1677,7 @@ function _plWatchTick(){
   try{ console.warn('[플레이리스트] 감시견 — ' + why + (atEnd ? '·끝에 선 채 재생 없음' : '')
     + ' (위치 ' + _plWatchPos + (_plWatchDur > 0 ? '/' + _plWatchDur : '') + 's) → 다음 곡'); }catch(_){}
   _plLogMove('감시견: ' + why + (atEnd ? '(끝에 선 채)' : ''), ()=>{
-    _plErrStreak += 1;
-    if(_plErrStreak >= _plErrMax()){
+    if(_plErrCount()){
       _plStop(); _plWatchStop();
       toast('🎵 재생할 수 있는 곡이 없어요');
       return;
@@ -2045,8 +2048,7 @@ function _plSyncQuickBtn(){
     if(_plNow < 0) return;
     _plLogMove(kind === 'err' ? '재생 오류 신호' : '곡 끝 신호', ()=>{
       if(kind === 'err'){
-        _plErrStreak += 1;
-        if(_plErrStreak >= _plErrMax()){
+        if(_plErrCount()){
           _plStop();
           toast('🎵 재생할 수 있는 곡이 없어요');
           return;

@@ -306,7 +306,7 @@ say('\n── 2. preload ↔ main 채널');
 }
 
 say('\n── 3. 렌더러 (app.js)');
-const R_NAMES = ['_plNowItem', '_plErrMax', '_plLogMove', '_plWantLoop', '_plSyncLoop', '_plOpenTrack', '_plNext', '_plSkipNext', '_plAdoptCurSet',
+const R_NAMES = ['_plNowItem', '_plErrCount', '_plLogMove', '_plWantLoop', '_plSyncLoop', '_plOpenTrack', '_plNext', '_plSkipNext', '_plAdoptCurSet',
                  '_plPlayNow', '_plShufPick', '_plStop', '_plNowItems', '_plNowHere',
                  '_plWatchReset', '_plWatchStop', '_plWatchBeat', '_plWatchTick'];
 const rCuts = R_NAMES.map(n => cutFn(APP, n));
