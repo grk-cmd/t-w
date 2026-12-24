@@ -160,6 +160,7 @@ say('\n── 6-2. 옷장 받기가 가챠 받기보다 늦게 끝남 — 받아
   await new Promise(r=>realST(r, 30));
   const seat = freshWorld();   // 가챠는 이미 받았고, 이제서야 서버 옷장의 캐릭터가 앉는다
   await P.closetLoaded();
+  await new Promise(r=>realST(r, 30));   // 벗길 것이 보이면 보유분을 다시 받아 확인한 뒤 벗긴다
   chk(!wearing(seat), '옷장을 받아 앉힌 뒤 미보유 가챠 파츠를 벗긴다(가챠가 먼저 끝나 빈 슬롯을 보고 지나간 경우)');
 }
 

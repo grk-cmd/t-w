@@ -202,7 +202,7 @@ function mergeCatalogIntoSavedParts(catalogObj){
     wardrobeMod.refreshWdPreviewChar();
   }
   wardrobeMod.renderWardrobe();
-  /* 🎰 savedParts 가 찬 지금이 미보유 가챠 파츠를 회수할 첫 순간이다(부팅 회수는 카탈로그가 없어 거의 물러난다).
+  /* 🎰 savedParts 가 찬 지금이 미보유 가챠 파츠를 알아볼 첫 순간이다(부팅 회수는 카탈로그가 없어 거의 물러난다). 있으면 보유분을 다시 받아 벗긴다.
      ★ 서버를 아직 못 읽었으면 pruneUnownedGachaParts 가 스스로 물러난다. */
   try{ gachaMod().pruneUnownedGachaParts(); }
   catch(e){ console.warn('[가챠] 카탈로그 도착 후 정리 실패', e); }

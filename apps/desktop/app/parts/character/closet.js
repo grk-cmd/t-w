@@ -135,7 +135,7 @@ async function applyCloset(c, g){
       objs[p.i] = p.obj || null;
       if(!p.same) skipRelink.add(p.i);                                // 다른 캐릭터가 됐거나 비웠다 — 책상 위 좌석은 다음 실행에 바뀐다
       known[p.i] = p.id ? { avatarId: p.id, version: p.version, sig: sigOf(p.obj) } : null;
-      if(p.id) srvDefs.set(p.id, p.def);   // 받은 모양으로 적는다 — 앉히는 중 onLoaded(가챠 회수 등)가 고친 칸은 «고침» 으로 남아 올라간다
+      if(p.id) srvDefs.set(p.id, p.def);   // 받은 모양으로 적는다 — 앉히는 중 onLoaded 가 고친 칸은 «고침» 으로 남아 올라간다
       taken.delete(p.i);
     }
     const oldSlots = slots.slice();
