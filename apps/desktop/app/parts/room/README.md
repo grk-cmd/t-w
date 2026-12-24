@@ -443,6 +443,22 @@ TwRoomLobbyUi.createRoomLobbyUi({
 
 검사: `checks/sim-room-lobby-ui.js`.
 
+## lobby-friends-ui.js — 로비의 [친구 목록]
+
+**책임** — 로비의 [👥 친구 목록] 을 누르면 지금 방에 있는 친구만 보여 준다. 코드가 보이는 친구는 누르면 놀러 가기 창(friend-visit.js `ask`) · 비밀번호 방은 코드 앞에 🔒 · 시크릿룸은 코드 없이 «온라인»(누를 수 없다).
+
+**deps** — `document` · `friends()`(지금 친구 목록) · `friendsSub`(friends-sub.js — `open` · `close` · `status` · `notice` · `presenceStatus`) · `friendInRoom` · `friendRoomTag`(myhome-inbox.js 의 판단) · `shownName` · `askVisit(fid)` · `inRoom()` · `onRoomChanged(fn)` · `escRegisterWindow`.
+
+**내놓는 것** — `createLobbyFriendsUi(deps)` → `{ open, close }` · 순수 `rowsOf(friends, rules)`(고르기 · 순서) · `viewOf(state)`(목록 · 없음 · 불러오는 중 · 못 불러옴).
+
+**함정**
+- 접속 상태는 창이 열려 있는 동안만 듣는다. 로비가 안 보이게 되는 길(모달 닫기 · 방 만들기 · 방 입장)마다 `close` 가 불려야 한다 — 새 길을 만들면 여기에도 건다.
+- 접속 상태를 아직 못 받았으면 «방에 있는 친구가 없어요» 를 그리지 않는다(`viewOf`).
+- 시크릿룸 판정을 여기에 다시 쓰지 않는다 — `friendRoomTag` 가 빈 값이면 코드가 없는 것이다.
+- 놀러 가기 창이 떠 있는 동안 ESC 는 그 창의 것이다(`isOpen` 이 false).
+
+검사: `checks/sim-lobby-friends-ui.js`.
+
 ## listen-model.js · listen-provider.js · listen-ui.js — 🎧 같이 듣기
 
 > ⚠️ **지금은 꺼져 있다** — `listen-model.js` 의 `ENABLED = false` 한 줄(다시 켜려면 `true`). 꺼진 동안: 방 만들기 창 «같이 듣기 방» 칸 · 설정 «내 시크릿룸을 같이 듣기로 열기» 칸을 숨기고 `music` 을 싣지 않는다 · 로비는 같이 듣기 방을 뺀다 · 옛 판 앱이 만든 같이 듣기 방에 들어가면 바로 나온다(`isBlockedRoom` — 판단은 이 모델 한 곳 · room-create-ui · room-lobby-ui · room-entry 는 app.js 가 넘긴 것만 쓴다). 검사는 «켠 글» 로도 굴려 다시 켰을 때의 흐름을 지킨다.

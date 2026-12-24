@@ -1559,12 +1559,7 @@ const mallangMod = TwMallang.createMallang({
 });
 
 /* ═══ 👥 마이홈 친구 목록 · Ctrl+F 검색 ═══ */
-/* 👥 마이홈 친구 목록(Ctrl+F 검색) · 📩 수령함 · 💝 선물함 그리기 · 수령함 함수(안 읽은 수 · 배지 · 공지 읽음) · 친구 방 표시 둘은
-     parts/myhome-inbox.js 로 옮겼다(앱 FSD 15번 · docs/APP_FSD_MAP.md). ★ 원래 자리인 여기서 만든다 — 만들 때 바로 도는 일은 없다(상태 초기값뿐).
-   부르는 곳은 inboxMod.이름(전부 이 줄보다 늦게 돈다). 개인 우편 · 공용 소식은 mailFeed · noticeFeed(서버 원본)가 들고 있어
-     읽는 함수 대신 그 한 벌을 넘긴다. INBOX_BC_READ_KEY 는 로그아웃 지움 목록이 같이 써서
-     app.js 에 두고 값으로. isAdmin 은 이 줄보다 뒤에 선언되는 let 이라 읽는 함수로.
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
+/* 친구 목록 · 수령함 · 선물함 그리기는 parts/myhome/myhome-inbox.js. INBOX_BC_READ_KEY 는 로그아웃 지움 목록이 같이 써서 여기 두고, isAdmin 은 뒤에 선언되는 let 이라 읽는 함수로 넘긴다. */
 /* 🏠 친구 방에 놀러 가기 — 방 코드 누르기 · 묻는 창 · 이동은 friend-visit.js. 여기는 연결만. */
 const friendVisit = window.TwFriendVisit ? TwFriendVisit.createFriendVisit({ document, escHtml, toast, twNav, notifyError: (...a)=>TwErrorCodes.notify(...a),
   getFriend: fid => _myHomeFriends[fid], refreshFriend: fid => friendsSubMod.refreshPresence([fid]), roomTagOf: (...a)=>inboxMod.friendRoomTag(...a), friendInRoom: (...a)=>inboxMod.friendInRoom(...a), isSecretCode: c => TwRoomState.isSecretCode(c),
@@ -3748,6 +3743,10 @@ TwRoomLobbyUi.createRoomLobbyUi({
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   now: ()=>Date.now(),
   random: ()=>Math.random(),
+});
+TwLobbyFriendsUi.createLobbyFriendsUi({   // 👥 로비의 [친구 목록] — 지금 방에 있는 친구
+  document, friends: ()=>_myHomeFriends, friendsSub: friendsSubMod, friendInRoom: inboxMod.friendInRoom, friendRoomTag: inboxMod.friendRoomTag,
+  shownName: TwPersonName.shown, askVisit: (fid)=>friendVisit.ask(fid), inRoom: ()=>Presence.active(), onRoomChanged: roomEntryMod.onRoomChanged, escRegisterWindow: winStackMod.escRegisterWindow,
 });
 const USER_NAME_KEY = 'tw.userName';
 
