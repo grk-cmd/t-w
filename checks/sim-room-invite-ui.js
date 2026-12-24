@@ -3,7 +3,7 @@
    동작은 그대로여야 한다 — 여기서는 «옮긴 것» 을 가짜 DOM 위에서 통째로 굴린다.
    ・1절: 만들 때 — 싣기만 하면 window.TwRoomInviteUi 뿐 · 만들면 버튼 둘 · ✕ · 바깥 누름 · 끌기 · resize 연결 · 초대 수신 구독 ·
            방 초대 포트(room-invite-rt.js)를 바로 듣는다 · 창 DOM 이 없어도 수신은 건다
-   ・2절: 친구 고르기 창 — 방 없으면 안 열림(안내) · 친구 없음 안내 · 온라인 먼저 이름순 · 사진(data:image · http 만) · 🏠 · 10줄 넘으면 스크롤 · 닫기
+   ・2절: 친구 고르기 창 — 방 없으면 안 열림(안내) · 친구 없음 안내 · 지금 온라인인 친구만 이름순 · 접속 상태 모름 / 못 받음 / 없음 가르기 · 사진(data:image · http 만) · 🏠 · 10줄 넘으면 스크롤 · 닫기
    ・3절: 초대 보내기 — 보낸 값 · 완료 · 실패 · 연결 없음 · 🏠 다른 방 친구는 첫 클릭은 알리기만
    ・4절: 창 끌기 — 손떨림(3px 미만)은 무시 · 화면 안으로 가둠 · ✕ 위는 끌기 아님 · 더블클릭 가운데로 · 다시 열면 가둠
    ・5절: 받기 — 오래됨은 앱이 PC 시계로 가르지 않음(서버가 10분 보관) · 가장 최근 하나 · 수락이면 나간 뒤 그 방으로 · 거절 · 자동 거절 없음(10분 뒤 창만 닫힘 — 초대 지움 · 이동 안 함) · 떠 있는 동안 새 초대 안 띄움 ·
@@ -22,7 +22,7 @@ let pass = 0, fail = 0, done = false;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['room-invite-ui.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js', 'invite-perm.js'];   // net-ready.js — 🛰 네트워크 준비 기다리기(모듈이 TwNetReady.whenNetReady 를 부른다)
+const need = ['room-invite-ui.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js', 'invite-perm.js', 'lobby-friends-ui.js'];   // net-ready.js — 🛰 네트워크 준비 기다리기(모듈이 TwNetReady.whenNetReady 를 부른다)
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['room-invite-ui.js'];
@@ -44,7 +44,7 @@ function mkEl(tag, id, env){
     querySelector(sel){ const m = /^\[data-a="(\w+)"\]$/.exec(sel); if(!m || el._html.indexOf('data-a="' + m[1] + '"') < 0) return null; return q[m[1]] || (q[m[1]] = mkEl('div', '', env)); },
     closest: (sel) => (sel === '.mh-x' && el.className === 'mh-x' ? el : null),
     get offsetWidth(){ return env && el.id === 'roomInvitePickWin' ? env.winW : 0; },
-    get offsetHeight(){ return env && el.id === 'roomInvitePickWin' ? env.winH : 0; },
+    get offsetHeight(){ return env && el.id === 'roomInvitePickWin' && env.els.roomInvitePickOverlay.style.display !== 'none' ? env.winH : 0; },
     getBoundingClientRect: () => ({ left: env ? env.winX : 0, top: env ? env.winY : 0, width: 320, height: 200 }),
   };
   return el;
@@ -54,7 +54,7 @@ function mkEnv(opt, mod){
   opt = opt || {};
   const env = {
     errs: [], resets: 0, toasts: [], sent: [], cleared: [], left: [], started: [], flashes: [], subs: [], now: 1e12, timers: [], docL: {}, winL: {}, notes: [], outs: [],
-    friends: opt.friends === undefined ? {} : opt.friends, notice: opt.notice === undefined ? null : opt.notice, room: opt.room === undefined ? 'ROOM1' : opt.room, active: opt.active !== false,
+    friends: opt.friends === undefined ? {} : opt.friends, notice: opt.notice === undefined ? null : opt.notice, pres: opt.pres || 'live', room: opt.room === undefined ? 'ROOM1' : opt.room, active: opt.active !== false,
     sendFail: false, sendCode: 'x', sendHold: false, can: 'yes', feature: true, roomFns: [], release: null, opens: [], closes: [], onUpdate: null, winW: 320, winH: 200, winX: 100, winY: 100,
   };
   const els = {};
@@ -93,6 +93,7 @@ function mkEnv(opt, mod){
   ctx.TwSafeHtml = globalThis.TwSafeHtml; ctx.TwPersonName = globalThis.TwPersonName; vm.createContext(ctx);
   vm.runInContext(SRC['net-ready.js'], ctx, { filename: 'net-ready.js' });
   vm.runInContext(SRC['invite-perm.js'], ctx, { filename: 'invite-perm.js' });
+  vm.runInContext(SRC['lobby-friends-ui.js'], ctx, { filename: 'lobby-friends-ui.js' });   // 접속 상태 판단(viewOf) — 진짜 파일
   vm.runInContext(mod || MOD, ctx, { filename: 'room-invite-ui.js' });
   env.ctx = ctx; env.els = els;
   env.mk = () => { env.api = ctx.TwRoomInviteUi.createRoomInviteUi({
@@ -104,6 +105,7 @@ function mkEnv(opt, mod){
     friendInRoom: (f) => !!f.room,
     myHomeFriends: () => env.friends,
     friendsNotice: () => env.notice,
+    onlineView: (n) => ctx.TwLobbyFriendsUi.viewOf(Object.assign({ listStatus: 'ready', listLoading: env.notice !== null, presence: env.pres }, n)),
     friendsRetry: () => { env.retries = (env.retries || 0) + 1; },
     friendsOpen: (key, fn) => { env.opens.push(key); env.onUpdate = fn; },
     friendsClose: (key) => { env.closes.push(key); env.onUpdate = null; },
@@ -191,16 +193,16 @@ await sec('── 2. 친구 고르기 창', () => {
   chk(!/<b>/.test(xs.els.roomInvitePickList.innerHTML) && xs.els.roomInvitePickList.textContent === '<b>x</b>', '  안내는 글자로(textContent) 넣는다');
   const g = mkEnv({ friends: {
     a: { name: '다람', online: false }, b: { name: '가나', online: true, avatar: 'data:image/png;base64,AA', level: 3 },
-    c: { name: '나비', online: true, avatar: 'javascript:alert(1)', room: 'R2' }, d: { name: '가람', online: false, avatar: 'https://x/y.png' },
+    c: { name: '나비', online: true, avatar: 'javascript:alert(1)', room: 'R2' }, d: { name: '가람', online: false }, h: { name: '하늘', online: true, avatar: 'https://x/y.png' },
   } });
   g.mk(); g.open();
-  chk([0, 1, 2, 3].map(g.nameOf).join() === '가나,나비,가람,다람', '온라인 먼저 · 그 안에서 이름순(가나 · 나비 | 가람 · 다람)');
+  chk(g.rows().length === 3 && [0, 1, 2].map(g.nameOf).join() === '가나,나비,하늘', '★ 지금 온라인인 친구만 · 이름순(오프라인 다람 · 가람은 없음)');
   const ava = (i) => g.rows()[i].children[0].children[0];
   chk(ava(0).children[0] && ava(0).children[0].src === 'data:image/png;base64,AA' && ava(0).children[0].draggable === false, '사진 — data:image 는 img 프로퍼티로');
   chk(!ava(1).children.length && ava(1)._text === '🙂', '  javascript: 같은 스킴은 버리고 🙂');
   chk(ava(2).children[0] && ava(2).children[0].src === 'https://x/y.png', '  http(s) 도 통과');
   const dot = (i) => g.rows()[i].children[0].children[1].style.cssText;
-  chk(/#49c96d/.test(dot(0)) && !/#49c96d/.test(dot(2)), '  온라인 점');
+  chk([0, 1, 2].every(i => /#49c96d/.test(dot(i))), '  온라인 점');
   const meta = (i) => g.rows()[i].children[1].children[0];
   chk(meta(1)._text === '🏠' && meta(1).title === '지금 다른 방에 있어요' && meta(0)._text === 'Lv.3' && !meta(0).title, '🏠 다른 방에 있는 친구(_friendInRoom) · 레벨 · 레벨을 모르면(null) 적지 않는다(Lv.1 아님)');
   {
@@ -211,7 +213,31 @@ await sec('── 2. 친구 고르기 창', () => {
     chk(red, '  mutation test — 모르는 레벨을 Lv.1 로 그리면(옛 `f.level || 1`) 빨강');
   }
   chk(g.els.roomInvitePickList.style.maxHeight === '', '10줄 이하면 높이 제한 없음');
-  const many = {}; for(let i = 0; i < 11; i++) many['f' + i] = { name: 'n' + String(i).padStart(2, '0') };
+  /* 접속 상태는 창을 연 뒤에 온다 — 모름을 «온라인 친구 없음» 으로 그리지 않는다 */
+  const off = { a: { name: '가나', online: false }, b: { name: '나비', online: false } };
+  const txt = (x) => x.els.roomInvitePickList.textContent;
+  const w = mkEnv({ friends: off, pres: 'waiting' }); w.mk(); w.open();
+  chk(txt(w) === '친구의 접속 상태를 확인하는 중이에요', '★ 접속 상태를 기다리는 중 — «확인하는 중»(«없어요» 아님)');
+  w.pres = 'live'; w.onUpdate();
+  chk(txt(w) === '지금 온라인인 친구가 없어요' && w.els.roomInvitePickList.style.maxHeight === '', '  받았는데 모두 오프라인 — «지금 온라인인 친구가 없어요»');
+  w.friends = { a: { name: '가나', online: true }, b: off.b }; w.onUpdate();
+  chk(w.rows().length === 1 && w.nameOf(0) === '가나', '  열어 둔 사이 온라인이 되면 나온다');
+  w.friends = off; w.onUpdate();
+  chk(txt(w) === '지금 온라인인 친구가 없어요', '  오프라인이 되면 빠진다');
+  w.pres = 'failed'; w.onUpdate();
+  chk(txt(w) === '친구의 접속 상태를 확인하지 못했어요다시 시도' && w.rows()[1].className === 'lc-btn ghost', '★ 못 받음 — 안내 · [다시 시도]');
+  { const k = mkEnv({ friends: { a: { name: '가나', online: true } }, pres: 'failed' }); k.mk(); k.open();
+    chk(/^친구의 접속 상태를 확인하지 못했어요/.test(txt(k)), '  온라인으로 알던 친구가 있어도 못 받았으면 안내'); }
+  const o0 = w.opens.length, c0 = w.closes.length; w.pres = 'waiting'; w.rows()[1].onclick();
+  chk(w.closes.length === c0 + 1 && w.opens.length === o0 + 1 && typeof w.onUpdate === 'function' && txt(w) === '친구의 접속 상태를 확인하는 중이에요', '  누르면 닫았다 다시 걸어 새로 묻는다');
+  for(const [from, to, why, bad] of [
+    ['ids.filter(id=>friends[id].online)', 'ids.filter(id=>friends[id])', '오프라인 친구도 보임', (x) => x.rows().length === 2],
+    ['_notice(ONLINE_NOTICE[view], ', "_notice(ONLINE_NOTICE.empty, ", '모름을 «없어요» 로 그림', (x) => txt(x) === '지금 온라인인 친구가 없어요'],
+  ]){
+    const m = MOD.replace(from, to), x = mkEnv({ friends: off, pres: bad.toString().includes('rows') ? 'live' : 'waiting' }, m); x.mk(); x.open();
+    chk(m !== MOD && bad(x), '  mutation test — ' + why + ' → 빨강');
+  }
+  const many = {}; for(let i = 0; i < 11; i++) many['f' + i] = { name: 'n' + String(i).padStart(2, '0'), online: true };
   const h = mkEnv({ friends: many }); h.mk(); h.open();
   chk(h.rows().length === 11 && h.els.roomInvitePickList.style.maxHeight === '410px', '11줄이면 10줄(41px × 10)까지만 보이고 스크롤');
   h.friends = {}; h.open();
@@ -249,7 +275,7 @@ await sec('── 3. 초대 보내기', async () => {
 });
 
 await sec('── 3-2. 열려 있는 동안 목록이 바뀌면 다시 그린다(이름 · 사진 도착) · 닫으면 그만', async () => {
-  const e = mkEnv({ friends: { a: { name: '...', online: false }, b: { name: '나비', online: true, room: 'R2' }, c: { name: '다람', online: true } } }); e.mk(); e.open();
+  const e = mkEnv({ friends: { a: { name: '...', online: true }, b: { name: '나비', online: true, room: 'R2' }, c: { name: '다람', online: true } } }); e.mk(); e.open();
   chk(e.opens.join() === 'invite' && typeof e.onUpdate === 'function', '열 때 friends-sub 에 «초대 목록 열림» (key invite · 다시 그리기 함수)');
   e.btnBy('다람').onclick(); await flush();
   e.btnBy('나비').onclick();
@@ -296,6 +322,24 @@ await sec('── 4. 창 끌기', () => {
   chk(win.style.left === '280px', '  닫혀 있으면 건드리지 않는다');
   e.open();
   chk(win.style.left === '80px', '  다시 열 때 가둔다');
+  /* 아래 끝으로 옮긴 창(높이 200) — 열린 채 길어짐 · 다시 짧아짐 · 닫고 길어진 채 다시 열기 */
+  const moved = (mod) => { const g = mkEnv({ friends: {} }, mod); g.mk(); g.open();
+    const top = () => parseInt(g.els.roomInvitePickWin.style.top, 10), H = g.ctx.innerHeight, set = (h, fr) => { g.winH = h; g.friends = fr; };
+    g.els.roomInvitePickHead.fire('pointerdown', { clientX: 110, clientY: 105 }); g.fireDoc('pointermove', { clientX: 110, clientY: 105 + H - 200 - 100 }); g.fireDoc('pointerup', {});
+    const on = { a: { name: '가나', online: true } }, y0 = top();
+    set(300, on); g.onUpdate(); const longer = top() === H - 300;
+    set(200, {}); g.onUpdate(); const back = top() === y0 && y0 === H - 200;
+    g.els.roomInvitePickClose.fire('click'); set(300, on); g.open();
+    return { longer, back, reopen: top() === H - 300 }; };
+  const mv = moved();
+  chk(mv.longer, '★ 아래로 옮겨 둔 채 열려 있는 동안 목록이 길어져도 화면 안으로 가둔다');
+  chk(mv.back, '  다시 짧아지면 원래 옮겨 둔 자리로 돌아온다');
+  chk(mv.reopen, '★ 닫은 사이 길어진 채 다시 열어도 화면 안에 있다');
+  for(const [from, to, key, nm] of [
+    ['    if(_pickPos) _pickApplyPos();   // 온라인', '    // 온라인', 'longer', '다시 그린 뒤 안 가두면'],
+    ["    win.style.top  = y + 'px';", "    win.style.top  = y + 'px'; _pickPos = { x, y };", 'back', '가둔 자리를 고른 자리로 덮어쓰면'],
+    [/(    pickOv\.style\.display = 'flex';[^\n]*\n)(    _renderPick\(\);\n)/, '$2$1', 'reopen', '보이게 하기 전에 그리면(높이를 못 잼)'],
+  ]){ const m = MOD.replace(from, to); chk(m !== MOD && moved(m)[key] === false, '  mutation test: ' + nm + ' 빨강'); }
   head.fire('dblclick', { target: e.els.roomInvitePickClose });
   chk(win.style.position === 'fixed', '✕ 더블클릭은 가운데로 돌리지 않는다');
   head.fire('dblclick', {});
@@ -440,6 +484,14 @@ await sec('── 6. app.js 배선', () => {
   /* 정의 위치 · deps 모양 · 원래 자리 · 옛 이름 · 빈 껍데기 같은 글자 고정은 걷었다(#1221 3단계) · 모듈 동작은 1~5절이 돌려 본다 */
   chk(/roomInvite: \(code, me, session\)=>\{\s*roomInviteUi\.startReceive\(session\);/.test(APP) && /session\.onReset\(\(\)=>\{ TwChatRt\.store\.reset\(\); firebaseAPI\.chatHistory\.dropMemory\(\); firebaseAPI\.chatHistory\.setAccount\(null\); roomLobbyProvider\.reset\(\); if\(_pkSession\) _pkSession\.reset\(\); \}\)/.test(APP) && /session\.on\(TwRtHub\.store\.on\('license', \(\)=>roomLobbyProvider\.reset\(\)\)\)/.test(APP),
     '★ app.js 시작 — 로그인 세션을 받아 받기를 걸고, 계정이 바뀌면 대화(포트 · 메모리 기록) · 방 목록 · 사진 세션을 비운다 · license 알림이면 내 시크릿룸을 다시 읽게 한다');
+  /* onlineView 는 app.js 의 진짜 식을 꺼내 돌린다 — 친구 접속 상태(friends-sub)가 그대로 전해지는가 */
+  const wire = (app) => { const x = /onlineView: (\(n\)=>TwLobbyFriendsUi\.viewOf\(Object\.assign\(\{.*?\}, n\)\)),/.exec(app); if(!x) return null;
+    return ['live', 'waiting', 'failed'].map(p => new Function('TwLobbyFriendsUi', 'friendsSubMod', 'return ' + x[1])(
+      { viewOf: (v) => [v.listStatus, v.listLoading, v.presence, v.friendCount, v.rowCount].join() },
+      { status: () => 'ready', notice: () => null, presenceStatus: () => p })({ friendCount: 2, rowCount: 1 })).join('|'); };
+  const APPJS = read('app.js'), WANT = 'ready,false,live,2,1|ready,false,waiting,2,1|ready,false,failed,2,1';
+  chk(wire(APPJS) === WANT, '★ onlineView — 목록 상태 · 접속 상태 · 사람 수를 그대로 넘긴다');
+  chk(wire(APPJS.replace("presence: friendsSubMod.presenceStatus() }, n)),", "presence: 'live' }, n)),")) !== WANT, '  mutation test: 접속 상태를 «받음» 으로 고정하면 빨강');
 });
 
 await sec('── 7. 🙋 방장만 초대', async () => {
