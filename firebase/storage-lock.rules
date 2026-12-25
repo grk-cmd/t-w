@@ -89,5 +89,14 @@ service firebase.storage {
                    && (request.resource == null
                        || (request.resource.size <= 16 * 1024 && request.resource.contentType == 'image/png'));
     }
+
+    // 버그제보 로그 — 앱은 원래 못 쓴다. 봇은 storage.rules 와 같다(이름 · 상한 · 형식).
+    match /bug-logs/{file} {
+      allow get, list, delete: if isBot();
+      allow create, update: if isBot()
+                            && file.matches('[0-9a-f-]{36}[.]log[.]gz')
+                            && request.resource.size <= 2 * 1024 * 1024
+                            && request.resource.contentType == 'application/gzip';
+    }
   }
 }

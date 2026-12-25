@@ -8,6 +8,7 @@
      3절: 실제 판정 — Storage 에뮬레이터(firebase CLI + Java)가 있으면 두 규칙을 올려 REST 로 하나씩 보낸다. 봇 상한(마이홈 8MB · assets PNG · WebP 512KB · GLB 1MB)은 0.13 서버와 같다.
      legacy/ 는 서버 봇만 한 객체씩 받는다(get) — 목록 · 쓰기는 누구도 아니다(옛 계정 암호문 원본 · 올리기는 규칙 밖에서).
      xmas/ 는 누구나 한 객체씩 받고(get) · 목록 · 쓰기 · 지우기는 봇만 · PNG 16KB 까지(0.14 서버 xmas — tw-docs 11-xmas.md 11장).
+     bug-logs/ 는 봇만 올리고 · 받고 · 목록 · 지운다 — 앱 · 사람(주인 포함) · 로그인 없음은 전부 거절(로그에 프로그램 이름이 있다). {uuid}.log.gz · application/gzip · 2MB 까지 · 폴더 바로 아래만.
      사람 폴더(users · away · bookmarks · purikura)는 주인만 쓴다 — Firestore 에뮬레이터에 storageOwners/{코드} = { uid } 를 깔고
      storage 규칙의 firestore.get 이 실제로 풀리는지(주인 통과 · 남 · 로그인 없음 · 문서 없는 코드 거절)를 본다(tw-docs 12-storage-owner.md 4장 표).
      바로 올리는 그림 이름(mh · dday · clap · mallang · bug)은 이름마다 형식 · 상한(서버 판정과 같다)만 — 넓은 블록의 «2MB 미만 아무 형식» 으로는 주인이 못 쓴다.
@@ -44,6 +45,9 @@ const NOBODY = 'userZ';          // 로그인은 했지만 묶인 코드가 없�
 const ANON = null;               // 로그인 없음
 const OWNERS = { u1: USER, u2: OTHER };   // Firestore 에뮬레이터에 깔 storageOwners 문서
 const KB = 1024, MB = 1024 * 1024;
+const BL = (id) => 'bug-logs/' + id + '.log.gz';   // 버그제보 로그 이름(uuid)
+const BL_PEOPLE = [['주인(로그인한 사용자)', USER], ['남', OTHER], ['묶인 코드 없는 로그인', NOBODY], ['로그인 없음', ANON]];
+const BL_READ = BL('0193a3c4-5b6d-7e8f-9a0b-1c2d3e4f5a6b'), BL_DEL = BL('0193a3c4-5b6d-7e8f-9a0b-1c2d3e4f5a6c'), BL_NEW = BL('0193a3c4-5b6d-7e8f-9a0b-1c2d3e4f5a6d');
 
 const botUid = (src) => { const m = src.match(/function isBot\(\)\s*\{\s*return request\.auth != null && request\.auth\.uid == '([^']+)';/); return m && m[1]; };
 const BOT = botUid(MAIN_SRC);
@@ -75,7 +79,7 @@ function token(uid) {
   return b({ alg: 'none', typ: 'JWT' }) + '.' + b({ sub: uid, user_id: uid, iat: now, exp: now + 3600, aud: PROJECT, iss: 'https://securetoken.google.com/' + PROJECT, firebase: { sign_in_provider: 'password' } }) + '.';
 }
 
-/* 경우: [이름, 동작(up · del · get · list), 경로, 크기, contentType, 통과 기대, 사람]. 준비(OWNER)는 기대를 보지 않고 성공만 본다. */
+/* 경우: [이름, 동작(up · del · get · meta · list), 경로, 크기, contentType, 통과 기대, 사람]. 준비(OWNER)는 기대를 보지 않고 성공만 본다. */
 const seed = (p) => [`준비: ${p}`, 'up', p, 10, 'image/png', true, OWNER];
 const zeroTwelve = [   // 0.12 앱이 올리는 자리
   ['catalog/parts/p1.glb', 100 * KB, 'model/gltf-binary'],
@@ -89,7 +93,7 @@ function mainCases() {
   const own = (p, size, ct) => [`주인 — ${p}`, 'up', p, size, ct, true, USER];
   return [
     ...['users/u1/dday_del.png', 'users/u1/mh_old.png', 'users/u1/mallang_old.png', 'users/u1/clap_old.png', 'users/u1/bug_old.jpg', 'users/u1/del.png', 'users/u1/del2.png', 'users/u1/del3.png', 'users/u1/slotglb_del.glb', 'users/u1/giftimg/del.png', 'catalog/del.glb', 'catalog/read.glb', 'away/u1/del.webp', 'away/u1/del2.webp', 'bookmarks/u1/del.webp', 'bookmarks/u1/del2.webp',
-      'purikura/R/u1/del.webp', 'purikura/R/u1/del2.webp', 'assets/del.png', 'assets/read.png', 'xmas/del.png', 'xmas/read.png', 'users/u1/read.png', 'legacy/read.enc'].map(seed),
+      'purikura/R/u1/del.webp', 'purikura/R/u1/del2.webp', 'assets/del.png', 'assets/read.png', 'xmas/del.png', 'xmas/read.png', 'users/u1/read.png', 'legacy/read.enc', BL_READ, BL_DEL].map(seed),
     // 옛 앱(0.13.x)이 쓰는 자리 — 경로 · 이름 · 형식 그대로(firebase-init.js)
     own('users/u1/slotglb_desk_h2abc.glb', MB, 'model/gltf-binary'),
     own('users/u1/roomface_face_h2abc.png', 512 * KB, 'image/png'),
@@ -250,6 +254,25 @@ function mainCases() {
     ['legacy — 서버 봇 올리기 거절', 'up', 'legacy/u.enc', 10, 'application/octet-stream', false, BOT],
     ['legacy — 사용자 지우기 거절', 'del', 'legacy/read.enc', 0, '', false, USER],
     ['legacy — 서버 봇 지우기 거절', 'del', 'legacy/read.enc', 0, '', false, BOT],
+    // 버그제보 로그 — 봇만(올리기 · 받기 · 메타데이터 · 목록 · 지우기). 로그에 프로그램 이름이 있어 주인도 주소로 못 받는다
+    ['bug-logs — 서버 봇 올리기(gzip 2MB)', 'up', BL_NEW, 2 * MB, 'application/gzip', true, BOT],
+    ['bug-logs — 서버 봇 받기', 'get', BL_READ, 0, '', true, BOT],
+    ['bug-logs — 서버 봇 메타데이터 읽기', 'meta', BL_READ, 0, '', true, BOT],
+    ['bug-logs — 서버 봇 목록', 'list', 'bug-logs/', 0, '', true, BOT],
+    ['bug-logs — 서버 봇 지우기', 'del', BL_DEL, 0, '', true, BOT],
+    ...BL_PEOPLE.flatMap(([who, uid]) => [
+      [`bug-logs — ${who} 받기 거절`, 'get', BL_READ, 0, '', false, uid],
+      [`bug-logs — ${who} 메타데이터 거절`, 'meta', BL_READ, 0, '', false, uid],
+      [`bug-logs — ${who} 목록 거절`, 'list', 'bug-logs/', 0, '', false, uid],
+      [`bug-logs — ${who} 올리기 거절`, 'up', BL('0193a3c4-5b6d-7e8f-9a0b-1c2d3e4f5a70'), 10, 'application/gzip', false, uid],
+    ]),
+    // 지우기는 받기 뒤에 — 잘못 통과한 지우기가 파일을 없애면 뒤의 받기가 404 로 «거절» 처럼 보인다
+    ...BL_PEOPLE.map(([who, uid]) => [`bug-logs — ${who} 지우기 거절`, 'del', BL_READ, 0, '', false, uid]),
+    ['bug-logs — 서버 봇도 gzip 아니면 거절', 'up', BL('0193a3c4-5b6d-7e8f-9a0b-1c2d3e4f5a71'), 10, 'text/plain', false, BOT],
+    ['bug-logs — 서버 봇도 2MB 넘으면 거절', 'up', BL('0193a3c4-5b6d-7e8f-9a0b-1c2d3e4f5a72'), 2 * MB + 1, 'application/gzip', false, BOT],
+    ['bug-logs — 서버 봇도 uuid 아닌 이름은 거절', 'up', 'bug-logs/report.log.gz', 10, 'application/gzip', false, BOT],
+    ['bug-logs — 서버 봇도 .log.gz 아닌 이름은 거절', 'up', 'bug-logs/0193a3c4-5b6d-7e8f-9a0b-1c2d3e4f5a73.gz', 10, 'application/gzip', false, BOT],
+    ['bug-logs — 서버 봇도 폴더 아래로는 거절', 'up', 'bug-logs/u1/0193a3c4-5b6d-7e8f-9a0b-1c2d3e4f5a74.log.gz', 10, 'application/gzip', false, BOT],
     ['규칙 없는 경로 — 올리기 거절', 'up', 'other/a.png', 10, 'image/png', false, USER],
     ['규칙 없는 경로 — 읽기 거절', 'list', 'other/', 0, '', false, USER],
   ];
@@ -257,7 +280,7 @@ function mainCases() {
 function lockCases() {
   return [
     ...zeroTwelve.map(([p]) => seed(p.replace(/(\.\w+)$/, '_old$1'))),
-    seed('assets/read.png'), seed('xmas/read.png'), seed('xmas/del.png'), seed('legacy/read.enc'),
+    seed('assets/read.png'), seed('xmas/read.png'), seed('xmas/del.png'), seed('legacy/read.enc'), seed(BL_READ), seed(BL_DEL),
     ['legacy — 잠금 동안 사용자 받기 거절', 'get', 'legacy/read.enc', 0, '', false, USER],
     ['legacy — 잠금 동안 서버 봇 받기', 'get', 'legacy/read.enc', 0, '', true, BOT],
     ...zeroTwelve.flatMap(([p, size, ct]) => [
@@ -289,6 +312,13 @@ function lockCases() {
     ['xmas — 서버 봇도 16KB 넘으면 거절', 'up', 'xmas/b.png', 16 * KB + 1, 'image/png', false, BOT],
     ['xmas — 사용자 지우기 거절', 'del', 'xmas/del.png', 0, '', false, USER],
     ['xmas — 서버 봇 지우기', 'del', 'xmas/del.png', 0, '', true, BOT],
+    ['bug-logs — 잠금 중에도 서버 봇 올리기', 'up', BL_NEW, 2 * MB, 'application/gzip', true, BOT],
+    ['bug-logs — 잠금 중에도 서버 봇 받기', 'get', BL_READ, 0, '', true, BOT],
+    ['bug-logs — 잠금 중 서버 봇 목록', 'list', 'bug-logs/', 0, '', true, BOT],
+    ['bug-logs — 잠금 중 서버 봇 지우기', 'del', BL_DEL, 0, '', true, BOT],
+    ['bug-logs — 잠금 중 서버 봇도 2MB 넘으면 거절', 'up', BL('0193a3c4-5b6d-7e8f-9a0b-1c2d3e4f5a75'), 2 * MB + 1, 'application/gzip', false, BOT],
+    ['bug-logs — 잠금 중 사용자 받기 거절', 'get', BL_READ, 0, '', false, USER],
+    ['bug-logs — 잠금 중 로그인 없이 목록 거절', 'list', 'bug-logs/', 0, '', false, ANON],
   ];
 }
 /* 지우기 항을 뺀 규칙 — 지우기가 거절돼야 한다(콘솔 규칙에서 실제로 났던 함정) */
@@ -302,7 +332,8 @@ function openBotCases() {
   return [['봇 검사 없음 — 사용자가 users 에 3MB 를 올리면 통과해 버린다', 'up', 'users/u1/x.png', 3 * MB, 'image/png', true, USER],
     ['봇 검사 없음 — 사용자가 assets 에 GLB 를 올리면 통과해 버린다', 'up', 'assets/x.glb', MB, 'model/gltf-binary', true, USER],
     ['봇 검사 없음 — 사용자가 xmas 목록을 읽으면 통과해 버린다', 'list', 'xmas/', 0, '', true, USER],
-    ['봇 검사 없음 — 사용자가 xmas 에 PNG 를 올리면 통과해 버린다', 'up', 'xmas/x.png', 10, 'image/png', true, USER]];
+    ['봇 검사 없음 — 사용자가 xmas 에 PNG 를 올리면 통과해 버린다', 'up', 'xmas/x.png', 10, 'image/png', true, USER],
+    ['봇 검사 없음 — 사용자가 bug-logs 목록을 읽으면 통과해 버린다', 'list', 'bug-logs/', 0, '', true, USER]];
 }
 /* 봇 마이홈 상한을 뺀 규칙 — 봇의 8MB 가 거절돼야 한다 */
 function noBotCapCases() {
@@ -350,6 +381,7 @@ async function inner() {
     const r = op === 'up' ? await fetch(`${H}/v0/b/${BUCKET}/o?name=${encodeURIComponent(p)}`, { method: 'POST', headers: { 'Content-Type': ct, ...auth }, body: Buffer.alloc(size) })
       : op === 'del' ? await fetch(obj, { method: 'DELETE', headers: auth })
       : op === 'get' ? await fetch(obj + '?alt=media', { headers: auth })
+      : op === 'meta' ? await fetch(obj, { headers: auth })
       : await fetch(`${H}/v0/b/${BUCKET}/o?prefix=${encodeURIComponent(p)}&delimiter=/`, { headers: auth });
     const ok = r.status >= 200 && r.status < 300;
     if (ok !== want) fail++;
