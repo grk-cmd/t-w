@@ -145,5 +145,15 @@ service firebase.storage {
                    && (request.resource == null
                        || (request.resource.size <= 16 * 1024 && request.resource.contentType == 'image/png'));
     }
+
+    // 버그제보 로그(bug-logs/{uuid}.log.gz) — API 서버 봇만 올리고 · 받고 · 목록을 보고 · 지운다. 앱 · 사람(주인 포함)은 아무것도 못 한다.
+    // 로그에 사용자가 돌린 프로그램 이름이 들어 있어 users/ 그림처럼 주소로 받으면 안 된다 — get 도 봇만. 상한은 서버가 받는 요청 크기(2MB)와 같다.
+    match /bug-logs/{file} {
+      allow get, list, delete: if isBot();
+      allow create, update: if isBot()
+                            && file.matches('[0-9a-f-]{36}[.]log[.]gz')
+                            && request.resource.size <= 2 * 1024 * 1024
+                            && request.resource.contentType == 'application/gzip';
+    }
   }
 }
