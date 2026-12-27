@@ -36,7 +36,7 @@ function fakeFs(opt){
     statSync: (f) => ({ size: Buffer.byteLength(files[f] || '') }),
     unlinkSync: (f) => { if(io.unlinkFail) throw new Error('EBUSY'); delete files[f]; },
     readFileSync: (f) => { io.reads++; if(!(f in files)) throw new Error('ENOENT'); return files[f]; },
-    writeFileSync: (f, s) => { if(io.writeFail) throw new Error('EBUSY'); files[f] = s; },
+    writeFileSync: (f, s) => { if(io.writeFail){ files[f] = s.slice(0, s.length >> 1); throw new Error('ENOSPC'); } files[f] = s; },
     renameSync: (a, b) => { files[b] = files[a]; delete files[a]; },
     appendFileSync: (f, s) => { if(opt && opt.fail) throw new Error('EACCES'); files[f] = (files[f] || '') + s; },
   };
@@ -79,6 +79,7 @@ function behaveKeep(src){
     if(old != null) F.files[f + '.1'] = old;
     return { F, c, L: M.createErrorLog({ fs: F, path, dir: '/ud', version: '1', now: () => c.t }), body: () => F.files[f].split('\n').filter(Boolean) };
   };
+  r.limit = M.KEEP_MS === 14 * DAY && M.MAX_BYTES === 2 * 1024 * 1024;
   /* 날짜 경계 — 딱 14일은 남고 1ms 더 지난 줄은 지운다 */
   const a = mk([ln(T0 - 14 * DAY - 1, '지남'), ln(T0 - 14 * DAY, '경계'), ln(T0 - DAY, '어제')].join('\n') + '\n');
   a.L.write('ERROR', 'a', '새 줄');
@@ -215,6 +216,7 @@ chk(a.minute, '★ 매번 글이 다른 경고가 몰아쳐도 1분에 120줄까
 
 say('── 1-2. 오래된 줄 정리(14일 · 2MB)');
 const kp = behaveKeep(LOG);
+chk(kp.limit, '  보관 기간 14일 · 상한 2MB');
 chk(kp.days, '★ 최근 14일 줄은 남고 지난 줄은 지운다(경계 1ms)');
 chk(kp.old, '★ 옛 판이 남긴 .1 을 시간 차례로 이어 붙이고 지운다');
 chk(kp.twice, '★ .1 지우기만 실패해도 다음 정리에서 같은 줄이 두 번 붙지 않는다');
@@ -260,6 +262,7 @@ chk(!behaveKeep(LOG.replace("(last && !cur.includes(last) ? before + '\\n' : '')
 chk(!behaveKeep(LOG.replace('last && !cur.includes(last)', 'last')).twice, '이미 합쳤는지 안 보면 위 1-2절 «두 번» 이 빨강');
 chk(!behaveKeep(LOG.replace('nextDay = t + DAY_MS;', 'nextDay = Infinity;')).daily, '켤 때만 정리하면 위 1-2절 «하루» 가 빨강');
 chk(!behaveKeep(LOG.replace('> MAX_BYTES ? TRIM_BYTES : MAX_BYTES', '> MAX_BYTES ? MAX_BYTES : MAX_BYTES')).once, '상한에 딱 맞춰 줄이면 위 1-2절이 빨강');
+chk(!behaveKeep(LOG.replace("fs.writeFileSync(tmp, next, 'utf8'); fs.renameSync(tmp, f);", "fs.writeFileSync(f, next, 'utf8');")).fail, '임시 파일 없이 바로 쓰면(쓰다 실패하면 반만 남음) 위 1-2절이 빨강');
 chk(!behaveKeep(LOG.replace('if(t < retryAt) return;', '')).fail, '실패 뒤 쉬지 않으면 위 1-2절이 빨강');
 chk(!behaveRep(REP.replace("if(typeof args[0] === 'string' && args[0].indexOf(CODE_PREFIX) === 0) return;", '')).code, '에러코드 경고 건너뛰기를 빼면 위 2절이 빨강');
 chk(!behaveRep(REP.replace('if(busy) return;', '')).loop, '되돌아 들어오기 막기를 빼면 위 2절이 빨강');
