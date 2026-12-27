@@ -1,6 +1,6 @@
 /* ═══ 🧯 sim-error-log.js — 오류 기록 파일(tw-error.log · error-log.js · error-report.js · 배선) ═══════════════
    [왜] 오류가 진단 기록에 섞이거나(에러코드 알림) 아예 안 남아(화면의 잡히지 않은 오류 · console.error) 제보로 받을 길이 없었다.
-   ・1절: main 쪽 error-log.js — 한 줄 모양 · 홈 폴더 ~ · 줄바꿈 한 줄로 · 길이 상한 · 몰아치면 거르고 «n번 더» · 시간이 지나면 다시 · 파일 회전 · 쓰기 실패 삼킴
+   ・1절: main 쪽 error-log.js — 한 줄 모양 · 홈 폴더 ~ · 줄바꿈 한 줄로 · 길이 상한 · 몰아치면 거르고 «n번 더» · 시간이 지나면 다시 · 14일 · 2MB 정리 · 쓰기 실패 삼킴
    ・2절: 화면 쪽 error-report.js — 잡히지 않은 오류 · 처리 안 된 Promise · console.error / warn(원래 출력은 그대로) · 에러코드 알림은 다시 안 보냄 · 같은 줄 10초 · 보내다 난 오류로 되돌아 들어오지 않음
    ・3절: main 은 uncaughtExceptionMonitor 로 적기만 한다 · IPC 는 메인 창이 보낸 오류만 · 렌더러가 보낼 수 있는 종류(ERROR · WARN · CODE)만 받는다 · 3-2절: 설치 목록(package.json files)
    ・4절: mutation test
@@ -28,16 +28,19 @@ let HMOD = loadPlain(HM);
 const req = (m) => (m === './home-mask' ? HMOD : require(m));   // 모듈이 부르는 이웃 파일 — mutation test 에서 바꿔 끼운다
 const load = (src) => { const m = { exports: {} }; new Function('module', 'require', src)(m, req); return m.exports; };
 
-/* 가짜 파일 — appendFileSync · 크기 · 이름 바꾸기 */
+/* 가짜 파일 — 읽기 · 쓰기 · 덧붙이기 · 크기 · 이름 바꾸기(reads = 통째로 읽은 횟수) */
 function fakeFs(opt){
   const files = {};
-  return { files,
+  const io = { files, reads: 0, writeFail: false, unlinkFail: false,
     existsSync: (f) => f in files,
     statSync: (f) => ({ size: Buffer.byteLength(files[f] || '') }),
-    unlinkSync: (f) => { delete files[f]; },
+    unlinkSync: (f) => { if(io.unlinkFail) throw new Error('EBUSY'); delete files[f]; },
+    readFileSync: (f) => { io.reads++; if(!(f in files)) throw new Error('ENOENT'); return files[f]; },
+    writeFileSync: (f, s) => { if(io.writeFail){ files[f] = s.slice(0, s.length >> 1); throw new Error('ENOSPC'); } files[f] = s; },
     renameSync: (a, b) => { files[b] = files[a]; delete files[a]; },
     appendFileSync: (f, s) => { if(opt && opt.fail) throw new Error('EACCES'); files[f] = (files[f] || '') + s; },
   };
+  return io;
 }
 const HOME = 'C:\\Users\\홍길동';
 function behaveLog(src){
@@ -56,8 +59,6 @@ function behaveLog(src){
   r.storm = (F.files[f].match(/같은 경고/g) || []).length === M.REPEAT_MAX;
   t += M.REPEAT_WINDOW_MS + 1; L.write('WARN', 'spam', '같은 경고');
   r.more = /같은 경고 \(같은 오류 7번 더 — 적지 않음\)/.test(F.files[f]);
-  F.files[f] = 'x'.repeat(M.MAX_BYTES + 10); L.write('CRASH', '렌더러 종료', 'reason=crashed');
-  r.rotate = (F.files[f + '.1'] || '').length > M.MAX_BYTES && /^\[[^\]]+\] \[앱 0\.13\.0\] \[CRASH\]/.test(F.files[f]);
   const F3 = fakeFs(), f3 = path.join('/ud', M.FILE); let t3 = 0;
   const L3 = M.createErrorLog({ fs: F3, path, dir: '/ud', version: '1', now: () => t3 });
   for(let i = 0; i < M.MINUTE_MAX + 10; i++) L3.write('WARN', 'x', '좌표 ' + i);   // 매번 글이 다른 경고
@@ -67,6 +68,65 @@ function behaveLog(src){
   const L2 = M.createErrorLog({ fs: fakeFs({ fail: true }), path, dir: '/ud', version: '1', now: () => 0 });
   try{ r.swallow = L2.write('ERROR', 'a', 'b') === false; }catch(_){ r.swallow = false; }
   return r;
+}
+/* 오래된 줄 정리 — 14일 · 2MB */
+function behaveKeep(src){
+  const M = load(src), r = {}, DAY = 86400000, T0 = Date.UTC(2026, 11, 20);
+  const f = path.join('/ud', M.FILE), ln = (at, s) => '[' + new Date(at).toISOString() + '] [앱 1] [WARN] x · ' + s;
+  const mk = (cur, old) => {
+    const F = fakeFs(), c = { t: T0 };
+    if(cur != null) F.files[f] = cur;
+    if(old != null) F.files[f + '.1'] = old;
+    return { F, c, L: M.createErrorLog({ fs: F, path, dir: '/ud', version: '1', now: () => c.t }), body: () => F.files[f].split('\n').filter(Boolean) };
+  };
+  r.limit = M.KEEP_MS === 14 * DAY && M.MAX_BYTES === 2 * 1024 * 1024;
+  /* 날짜 경계 — 딱 14일은 남고 1ms 더 지난 줄은 지운다 */
+  const a = mk([ln(T0 - 14 * DAY - 1, '지남'), ln(T0 - 14 * DAY, '경계'), ln(T0 - DAY, '어제')].join('\n') + '\n');
+  a.L.write('ERROR', 'a', '새 줄');
+  r.days = a.body().length === 3 && /경계/.test(a.body()[0]) && /어제/.test(a.body()[1]) && /새 줄/.test(a.body()[2]);
+  /* 옛 판의 .1 은 앞에 이어 붙이고 지운다 */
+  const b = mk(ln(T0 - DAY, '둘째') + '\n', ln(T0 - 2 * DAY, '첫째') + '\n' + ln(T0 - 30 * DAY, '아주 옛') + '\n');
+  b.L.write('ERROR', 'a', '셋째');
+  r.old = !(f + '.1' in b.F.files) && b.body().map((l) => l.split(' · ')[1]).join() === '첫째,둘째,셋째';
+  /* 합친 뒤 .1 지우기만 실패 — 다음 정리(앱을 다시 켠 것 포함)에서 같은 줄이 또 붙지 않는다 */
+  const g = mk(ln(T0 - DAY, '둘째') + '\n', ln(T0 - 2 * DAY, '첫째') + '\n'); g.F.unlinkFail = true;
+  g.L.write('ERROR', 'a', '셋째'); g.F.unlinkFail = false;
+  M.createErrorLog({ fs: g.F, path, dir: '/ud', version: '1', now: () => T0 + 1000 }).write('ERROR', 'a', '넷째');
+  r.twice = !(f + '.1' in g.F.files) && g.body().map((l) => l.split(' · ')[1]).join() === '첫째,둘째,셋째,넷째';
+  /* 켜고 처음 적을 때 한 번 · 하루가 지나면 다시(며칠 켜 둔 PC) */
+  const n1 = b.F.reads; b.c.t += DAY - 1; b.L.write('ERROR', 'a', '넷째'); const n2 = b.F.reads;
+  b.c.t += 14 * DAY; b.L.write('ERROR', 'a', '다섯째');
+  r.daily = n1 === n2 && b.F.reads > n2 && b.body().map((l) => l.split(' · ')[1]).join() === '넷째,다섯째';
+  /* 크기 — 한글(3바이트)로 상한을 넘기면 오래된 줄부터, 줄이 잘리지 않게. 줄인 뒤 바로 다시 정리하지 않는다 */
+  const big = []; for(let i = 0; Buffer.byteLength('가'.repeat(200)) * i <= M.MAX_BYTES; i++) big.push(ln(T0 - DAY + i, i + '번 ' + '가'.repeat(200)));
+  const c = mk(null); c.L.write('ERROR', 'a', '켬'); c.F.files[f] = big.join('\n') + '\n';
+  c.c.t += 1000; c.L.write('ERROR', 'a', '마지막');
+  const cs = Buffer.byteLength(c.F.files[f]), cb = c.body(), rd = c.F.reads;
+  for(let i = 0; i < 20; i++){ c.c.t += 1000; c.L.write('ERROR', 'a', '그다음 ' + i + ' ' + '가'.repeat(300)); }
+  r.size = cs <= M.TRIM_BYTES + 200 && cs > M.TRIM_BYTES - 2000 && /마지막/.test(cb[cb.length - 1]) && cb[cb.length - 2] === big[big.length - 1] && cb.every((l) => l.startsWith('[2026-'));
+  r.once = c.F.reads === rd;
+  /* 정리에 실패해도 적기는 되고 원래 줄은 그대로 · 10분 뒤에야 다시 해 본다 */
+  const d = mk(ln(T0 - 20 * DAY, '지남') + '\n'); d.F.writeFail = true;
+  const w1 = d.L.write('ERROR', 'a', '하나'), k1 = d.body().length, q1 = d.F.reads;
+  d.c.t += M.PRUNE_RETRY_MS - 1; d.L.write('ERROR', 'a', '둘'); const q2 = d.F.reads;
+  d.F.writeFail = false; d.c.t += 1; d.L.write('ERROR', 'a', '셋');
+  r.fail = w1 === true && k1 === 2 && q1 === q2 && d.body().map((l) => l.split(' · ')[1]).join() === '하나,둘,셋';
+  /* 시각을 못 읽는 줄은 앞줄을 따른다 */
+  const e = mk([ln(T0 - 20 * DAY, '지남'), '지난 줄에 딸린 글', ln(T0 - DAY, '어제'), '어제 줄에 딸린 글'].join('\n') + '\n');
+  e.L.write('ERROR', 'a', '새 줄');
+  r.follow = e.body().length === 3 && e.body()[1] === '어제 줄에 딸린 글';
+  return r;
+}
+/* 진짜 파일로 한 번 — 임시 파일이 남지 않고 .1 이 합쳐진다 */
+function realKeep(src){
+  const M = load(src), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'tw-errlog-')), f = path.join(dir, M.FILE);
+  try{
+    const now = Date.now(), ln = (at, s) => '[' + new Date(at).toISOString() + '] [앱 1] [WARN] x · ' + s + '\n';
+    fs.writeFileSync(f + '.1', ln(now - 40 * 86400000, '지남') + ln(now - 3 * 86400000, '사흘 전'));
+    fs.writeFileSync(f, ln(now - 86400000, '어제'));
+    M.createErrorLog({ fs, path, dir, version: '1' }).write('ERROR', 'a', '지금');
+    return fs.readdirSync(dir).join() === M.FILE && fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => l.split(' · ')[1]).join() === '사흘 전,어제,지금';
+  }finally{ fs.rmSync(dir, { recursive: true, force: true }); }
 }
 /* 가짜 창 — addEventListener · console */
 function fakeWin(){
@@ -151,9 +211,21 @@ chk(a.kind, '  모르는 종류는 ERROR');
 chk(a.max, '  한 줄 길이 상한');
 chk(a.storm, '★ 같은 오류가 몰아치면 10분 안에 3번까지만');
 chk(a.more, '  10분이 지나 다시 적을 때 «같은 오류 n번 더» 를 붙인다');
-chk(a.rotate, '  256KB 를 넘으면 .1 로 밀고 새 파일');
 chk(a.swallow, '  쓰기 실패는 삼킨다(앱이 멈추지 않게)');
 chk(a.minute, '★ 매번 글이 다른 경고가 몰아쳐도 1분에 120줄까지 · 다음에 «n줄 건너뜀»');
+
+say('── 1-2. 오래된 줄 정리(14일 · 2MB)');
+const kp = behaveKeep(LOG);
+chk(kp.limit, '  보관 기간 14일 · 상한 2MB');
+chk(kp.days, '★ 최근 14일 줄은 남고 지난 줄은 지운다(경계 1ms)');
+chk(kp.old, '★ 옛 판이 남긴 .1 을 시간 차례로 이어 붙이고 지운다');
+chk(kp.twice, '★ .1 지우기만 실패해도 다음 정리에서 같은 줄이 두 번 붙지 않는다');
+chk(kp.daily, '  켜고 처음 적을 때 한 번 · 켜 둔 채 하루가 지나면 다시 정리');
+chk(kp.size, '★ 2MB 를 넘으면 오래된 줄부터 · 줄이 중간에 잘리지 않고 최근 줄이 남는다');
+chk(kp.once, '  줄인 뒤 이어지는 스무 줄에서 다시 정리하지 않는다');
+chk(kp.fail, '★ 정리에 실패해도 적기는 된다 · 원래 줄은 그대로 · 10분 뒤 다시');
+chk(kp.follow, '  시각을 못 읽는 줄은 앞줄을 따른다');
+chk(realKeep(LOG), '  진짜 파일 — .1 · 임시 파일이 남지 않는다');
 
 say('── 2. 화면 쪽 error-report.js');
 const b = behaveRep(REP);
@@ -185,6 +257,13 @@ chk(!behaveMask(HM.replace("+ SEG, 'gi');", "+ SEG, 'g');")).otherLower, 'Window
 chk(!behaveMask(HM.replace("new RegExp(esc(f) + AFTER, 'gi')", "new RegExp(esc(f), 'gi')")).prefix, '홈 글자 뒤 경계를 빼면 위 «홍길동2» 가 빨강');
 chk(!behaveMask(HM.replace("'(?<![\\\\w.\\\\-])/(?:Users|home)/' + SEG, 'g'", "'/(?:Users|home)/' + SEG, 'gi'")).notPath, '맥 · 리눅스 모양을 대소문자 무시 · 앞 글자 조건 없이 보면 위 0절 «그대로» 가 빨강');
 chk(!behaveLog(LOG.replace('if(r.n >= REPEAT_MAX){ r.skipped++; return false; }', '')).storm, '몰아칠 때 거르기를 빼면 위 1절 «3번까지만» 이 빨강');
+chk(!behaveKeep(LOG.replace('t - at <= KEEP_MS', 'true')).days, '날짜로 안 지우면 위 1-2절 «14일» 이 빨강');
+chk(!behaveKeep(LOG.replace("(last && !cur.includes(last) ? before + '\\n' : '') + cur", 'cur')).old, '옛 .1 을 안 읽으면 위 1-2절이 빨강');
+chk(!behaveKeep(LOG.replace('last && !cur.includes(last)', 'last')).twice, '이미 합쳤는지 안 보면 위 1-2절 «두 번» 이 빨강');
+chk(!behaveKeep(LOG.replace('nextDay = t + DAY_MS;', 'nextDay = Infinity;')).daily, '켤 때만 정리하면 위 1-2절 «하루» 가 빨강');
+chk(!behaveKeep(LOG.replace('> MAX_BYTES ? TRIM_BYTES : MAX_BYTES', '> MAX_BYTES ? MAX_BYTES : MAX_BYTES')).once, '상한에 딱 맞춰 줄이면 위 1-2절이 빨강');
+chk(!behaveKeep(LOG.replace("fs.writeFileSync(tmp, next, 'utf8'); fs.renameSync(tmp, f);", "fs.writeFileSync(f, next, 'utf8');")).fail, '임시 파일 없이 바로 쓰면(쓰다 실패하면 반만 남음) 위 1-2절이 빨강');
+chk(!behaveKeep(LOG.replace('if(t < retryAt) return;', '')).fail, '실패 뒤 쉬지 않으면 위 1-2절이 빨강');
 chk(!behaveRep(REP.replace("if(typeof args[0] === 'string' && args[0].indexOf(CODE_PREFIX) === 0) return;", '')).code, '에러코드 경고 건너뛰기를 빼면 위 2절이 빨강');
 chk(!behaveRep(REP.replace('if(busy) return;', '')).loop, '되돌아 들어오기 막기를 빼면 위 2절이 빨강');
 chk(!mainOk(MAIN.replace("process.on('uncaughtExceptionMonitor'", "process.on('uncaughtException'")), 'uncaughtException 을 걸면(원래 오류 창이 사라짐) 위 3절 ★ 가 빨강');
