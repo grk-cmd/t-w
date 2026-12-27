@@ -198,6 +198,7 @@ async function judgeUi(src) {
       '전체 1쪽 — 공지(따로 받음)가 위 · 내 글의 «새 답변» · list(all, 커서 없음, 8)');
     chk(/class="bb-row locked"[^>]*>[\s\S]*남의 비밀[\s\S]*익명/.test(h) && !/data-id="B-2"/.test(h), '  남의 비공개 글 — 제목 · «익명» 만 · 누를 수 없음');
     const line = (n) => h.slice(h.indexOf('data-id="' + n + '"')).split('<div class="bb-who">')[0];
+    chk(/<div class="bb-st"><span class="bb-chip[^>]*>[^<]*<\/span><span class="bb-new">새 답변<\/span><\/div>/.test(line('B-1')) && h.split('새 답변').length === 2, '★ «새 답변» 은 상태 표시 바로 아래 · 안 본 답변이 있는 내 글에만');
     chk(line('B-1').includes('<div class="bb-title mine">') && line('B-1').includes('제목B-1</span>' + star) && h.split('bb-star').length === 2 && !line('N-1').includes('bb-title mine'), '★ 내 글만 굵은 제목 · 제목 끝 별(칸 밖이라 긴 제목에도 남는다)');
     chk(b.el('bbNext').disabled === false && b.el('bbPrev').disabled === true && b.el('bbPageNo').textContent === '1', '  다음 쪽 있음 → [다음] 켜짐 · 1쪽이라 [이전] 꺼짐');
     b.el('bbNext')._L.click[0](); await flush();
@@ -351,6 +352,15 @@ async function judgeUi(src) {
     b.impl.detail = () => post('B-1', { mine: true, anon: true, name: '실명이' }); b.ctx._bugBoardOpen('B-1'); await flush(); const m1 = b.el('bbDetailView').innerHTML;
     b.impl.detail = () => post('B-1', { anon: true, name: '실명이' }); b.env.admin = true; b.ctx._bugBoardOpen('B-1'); await flush(); const m2 = b.el('bbDetailView').innerHTML; b.env.admin = false;
     chk(m1.includes('제목B-1' + star) && /<span>익명 · /.test(m1) && !m1.includes('실명이') && !m2.includes('bb-star') && m2.includes('익명 · ') && !m2.includes('실명이'), '★ 익명으로 올린 글 — 본인에게도 관리자에게도 «익명» · 별은 본인에게만');
+  }
+  {
+    /* 글을 열자마자 목록으로 — 목록 답이 «봤음» 보다 먼저 온 때 */
+    const b = boot(src), w = defer(); await b.ui.start();
+    b.impl.list = () => ({ items: [row('B-1', { mine: true, unseen: true }), row('B-5', { mine: true, unseen: true })], next: null });
+    b.impl.detail = () => post('B-1', { mine: true, answeredAt: 5 }); b.impl.seen = () => w.p;
+    b.ctx._bugBoardOpen('B-1'); await flush(); b.clickAct('back'); await flush();
+    const n0 = b.el('bbRows').innerHTML.split('새 답변').length - 1; w.res(); await flush(); const h1 = b.el('bbRows').innerHTML;
+    chk(n0 === 2 && h1.split('새 답변').length === 2 && h1.indexOf('새 답변') > h1.indexOf('data-id="B-5"'), '★ 본 글의 «새 답변» 은 서버에 적힌 순간 목록에서 지운다 · 다른 글 것은 그대로');
   }
   {
     /* 🙈 공개 제보 익명 — 서버가 받고(bugAnon) · 공개 · 공지 아님일 때만 체크가 보이고, 고른 것만 싣는다 */
@@ -764,6 +774,7 @@ chk(/\.ext-link\{[^}]*cursor:pointer/.test(HTML), '  주소 칸 모양(.ext-link
     ['🩺 동의를 안 실음', UI.replace('    if(agreed !== null) p.logsConsent = agreed;\n', ''), '고른 값이 안 감'],
     ['🩺 올리기 전에 보관', UI.replace('      r = await bugApi.write(p);\n      if(p.logsConsent && at === epoch) await bugLogs.keepFor(r.number);', "      if(p.logsConsent) await bugLogs.keepFor('B-9');\n      r = await bugApi.write(p);"), '안 올라간 글의 보관본'],
     ['🩺 쓰던 답글을 지움', UI.replace('const replying = () => {', 'const replying = () => { return false;'), '답글이 사라짐'],
+    ['봤음 뒤 목록을 안 고침', UI.replace("if(old.length) $('bbRows').innerHTML = rows.map(rowHtml).join('');", ''), '본 글에 표시가 남음'],
     ['남의 글에도 별', UI.replace("(d.mine ? MINE_STAR : '')", 'MINE_STAR'), '내 글을 구분 못 함'],
     ['목록의 내 글에 별이 없음', UI.replace("(it.mine ? MINE_STAR : '')", "''"), '익명 글 사이에서 못 찾음'],
     ['📎 고른 사진을 안 셈', UI.replace(' || (pick && pick.count())', ''), '고른 사진이 사라짐'],

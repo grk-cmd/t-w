@@ -141,9 +141,8 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     }
     const tag = it.notice ? '📌' : (it.vis === 'pub' ? '[공개]' : '[비공개]');
     const isNew = it.mine && it.unseen;
-    return '<div class="bb-row' + (it.notice ? ' notice' : '') + '" data-id="' + esc(it.number) + '">' + chip(it) +
+    return '<div class="bb-row' + (it.notice ? ' notice' : '') + '" data-id="' + esc(it.number) + '">' + (isNew ? '<div class="bb-st">' + chip(it) + '<span class="bb-new">새 답변</span></div>' : chip(it)) +
       '<div class="bb-main"><div class="bb-title' + (it.mine ? ' mine' : '') + '"><span class="bb-tag">' + tag + '</span><span class="bb-tt">' + esc(it.title || '(제목 없음)') + '</span>' + (it.mine ? MINE_STAR : '') +
-      (isNew ? '<span class="bb-new">새 답변</span>' : '') +
       ((admin() && it.authorReplied) ? '<span class="bb-new mine">✍ 글쓴이 답글</span>' : '') + '</div>' +
       (it.notice ? '' : '<div class="bb-sub">' + esc(catName(it.cat)) + ' · 👍' + Number(it.likeN || 0) + ' · 답변 ' + Number(it.ansN || 0) + '</div>') +
       '</div><div class="bb-who">' + whoName(it) + '<br>' + fmtDate(it.createdAt) + '</div></div>';
@@ -256,7 +255,9 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
   /* 봤음 — 서버에 적은 뒤 배지를 다시 받고 그 줄의 «새 답변» 을 끈다. 실패는 조용히(다음에 열 때 다시) */
   function markSeen(number){
     bugApi.seen(number).then(() => {
-      rows.forEach(r => { if(r.number === number) r.unseen = false; });
+      const old = rows.filter(r => r.number === number && r.unseen);
+      old.forEach(r => { r.unseen = false; });
+      if(old.length) $('bbRows').innerHTML = rows.map(rowHtml).join('');   // 서버에 적히기 전에 목록으로 돌아왔어도 «새 답변» 이 남지 않게
       refreshBadge();
     }).catch((e) => console.warn('[버그제보] 봤음 실패', e));
   }
