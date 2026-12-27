@@ -126,7 +126,7 @@ function imagesOf(v){
   if(!Array.isArray(v) || !v.every((x) => isObj(x) && nonEmpty(x.url))) return null;
   return v.map((x) => x.url);
 }
-/* 붙은 진단 기록 — 운영자에게만 온다. 칸이 없으면 [] · 있는데 모양이 틀리면 null. 기간은 없을 수 있다(0) */
+/* 붙은 진단 기록 — 운영자에게만 온다. field 가 없으면 [] · 있는데 모양이 틀리면 null. 기간은 없을 수 있다(0) */
 function logsOf(v){
   if(v === undefined) return [];
   if(!Array.isArray(v) || !v.every((x) => isObj(x) && nonEmpty(x.logId) && nonEmpty(x.kind) && cnt(x.size))) return null;

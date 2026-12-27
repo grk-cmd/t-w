@@ -317,8 +317,10 @@ async function judgeUi(src) {
     b.el('bbRText').value = ''; const dn = b.n('detail'); b.env.sent('B-2'); await flush(); const same = b.n('detail') === dn; b.env.sent('B-1'); await flush();
     const reopened = b.n('detail') === dn + 1; b.el('bbRText').value = '쓰던 답글'; b.env.sent('B-1'); await flush();
     chk(same && reopened && b.n('detail') === dn + 1, '★ 자동으로 보낸 뒤 보고 있는 글만 다시 받는다 · 답글을 쓰던 중이면 그대로 둔다');
+    b.el('bbRText').value = ''; b.env.kept.clear(); await open(full); b.env.logN = 1; const dn2 = b.n('detail'); b.env.sent('B-1'); await flush();
+    chk(b.n('detail') === dn2, '★ 파일만 고른 답글도 쓰던 답글 — 글을 다시 그려 고른 것을 지우지 않는다'); b.env.logN = 0; b.env.kept.add('B-1'); await open(full); b.env.toasts.length = 0; b.el('bbRText').value = '쓰던 답글'; const dn3 = b.n('detail');
     const x = b.clickAct('logsOff'); await flush();
-    chk(C('revoke').length === 1 && C('revoke')[0][1] === 'B-1' && b.env.toasts.includes('진단 기록 보내기를 그만뒀어요') && x.parentNode.gone === 1 && b.n('detail') === dn + 1, '[그만두기] — 거두고 그 줄을 걷는다(쓰던 답글은 그대로)');
+    chk(C('revoke').length === 1 && C('revoke')[0][1] === 'B-1' && b.env.toasts.includes('진단 기록 보내기를 그만뒀어요') && x.parentNode.gone === 1 && b.n('detail') === dn3, '[그만두기] — 거두고 그 줄을 걷는다(쓰던 답글은 그대로)');
     b.env.logImpl = { revoke: () => { throw apiErr(400, 'X'); } }; b.env.codes.length = 0; const y = b.clickAct('logsOff'); await flush();
     chk(b.env.codes.join() === 'E-BUG-11' && y.disabled === false, '  실패하면 E-BUG-11 · 다시 누를 수 있다'); b.env.logImpl = null;
     b.env.kept.clear(); await open(Object.assign({}, full, { status: 'fixed' })); const doneBox = box(); await open(Object.assign({}, full, { mine: false, canReply: false, canLog: false, logsConsent: null })); 
@@ -751,6 +753,7 @@ chk(/\.ext-link\{[^}]*cursor:pointer/.test(HTML), '  주소 칸 모양(.ext-link
     ['🩺 동의를 안 실음', UI.replace('    if(agreed !== null) p.logsConsent = agreed;\n', ''), '고른 값이 안 감'],
     ['🩺 올리기 전에 보관', UI.replace('      r = await bugApi.write(p);\n      if(p.logsConsent && at === epoch) await bugLogs.keepFor(r.number);', "      if(p.logsConsent) await bugLogs.keepFor('B-9');\n      r = await bugApi.write(p);"), '안 올라간 글의 보관본'],
     ['🩺 쓰던 답글을 지움', UI.replace('const replying = () => {', 'const replying = () => { return false;'), '답글이 사라짐'],
+    ['🩺 고른 파일을 안 셈', UI.replace(' || (logPick && logPick.count())', ''), '고른 파일이 사라짐'],
     ['🩺 기록 실패 뒤에도 답글을 보냄', UI.replace("        if(cur && cur.number === number) report(e, 'logs', err);\n        return;", "        if(cur && cur.number === number) report(e, 'logs', err);"), '기록 없는 답글'],
     ['🩺 알림이 와도 확인 안 함', UI.replace('    if(number && ready && logsOn()) bugLogs.checkOne(number);\n', ''), '다음에 켤 때까지 안 감'],
     ['📎 기능 표를 안 묻고 켬', UI.replace("const imagesOn = () => serverFeatures.on('bugImages');", 'const imagesOn = () => true;'), '서버가 받기 전에 칸이 열림'],

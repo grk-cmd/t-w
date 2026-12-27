@@ -390,9 +390,9 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     busy = false;
     toast(lib.BUG_LOG_TEXT.stopped);
     if(cur && cur.number === number && !replying()) openPost(number);
-    else btn.parentNode.remove();   // 답글을 쓰던 중이면 그 줄만 걷는다(글을 다시 그리면 쓰던 답글이 지워진다)
+    else btn.parentNode.remove();   // 답글을 쓰던 중이면 그 줄만 없앤다(글을 다시 그리면 쓰던 답글이 지워진다)
   }
-  const replying = () => { const t = $('bbRText'); return !!(t && t.value.trim()); };
+  const replying = () => { const t = $('bbRText'); return !!((t && t.value.trim()) || (pick && pick.count()) || (logPick && logPick.count())); };   // 고른 파일도 쓰던 답글이다
   /* 자동으로 보낸 뒤 — 그 글을 보고 있으면 다시 받는다(답글을 쓰던 중이면 그대로) */
   bugLogs.onSent((number) => {
     if(cur && cur.number === number && !busy && !replying() && $('bbDetailView').style.display !== 'none') openPost(number);

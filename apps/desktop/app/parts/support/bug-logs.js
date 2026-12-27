@@ -12,7 +12,7 @@
 
 /** @param {{
  *   api: { KIND: object, detail: (number: string) => Promise<any>, failOf: (e: any) => { kind: string }, uploadLog: Function, sendLogs: Function },   // bug-api.js
- *   consentApi: { revokeLogs: (number: string) => Promise<any> },   // 동의 거두기 — 서버 길이 생기기 전엔 TwServerFeatures.noServer('bugLogs')
+ *   consentApi: { revokeLogs: (number: string) => Promise<any> },   // 동의 거두기 — 서버 endpoint 가 생기기 전엔 TwServerFeatures.noServer('bugLogs')
  *   store: (op: string, a: object) => Promise<any>,                 // 이 PC 의 보관함(companion.bugLogs — main log-keep.js)
  *   lib: { BUG_RESOLVED: readonly string[], BUG_LOG_TEXT: object },  // bug-board.js
  *   toast: (msg: string) => void, keepFailed: (e: any) => void, note: (msg: string) => void,
@@ -98,7 +98,7 @@ function createBugLogs(deps){
 }
 
 /* app.js 가 게시판에 넘길 둘({ bugLogs, bugLogUi })을 만든다.
-   ⚠️ 동의 거두기 길(PATCH …/logs-consent)은 서버가 아직 없어(#1449) 빈 자리다 — 생기면 bug-api.js 에 만들어 넘긴다 */
+   ⚠️ 동의 거두기 endpoint(PATCH …/logs-consent)는 서버에 아직 없어(#1449) 빈 자리다 — 생기면 bug-api.js 에 만들어 넘긴다 */
 /** @param {{ bugApi: object, ui: { createBugLogUi: Function }, lib: object, features: { on: Function, noServer: Function },
  *   companion: () => { bugLogs: Function, diagNote: Function }, safeHtml: object, toast: Function, notifyError: Function }} d */
 function wireBugLogs(d){

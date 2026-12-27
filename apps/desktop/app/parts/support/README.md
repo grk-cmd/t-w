@@ -60,7 +60,7 @@
 
 ## bug-logs.js — 🩺 버그제보 진단 기록 보관 · 자동 보내기(classic script `window.TwBugLogs`)
 - 책임: 동의한 제보를 올린 직후 그 PC 에 기록을 보관하고(main `log-keep.js` — `userData/bug-logs/<내 코드>/` · 최근 5건 · 30일 · 사용자 이름 가림), 운영자가 요청하면 올려 자동 답글로 붙인다. 서버 기능 표 `bugLogs` 가 꺼져 있으면 보관도 확인도 하지 않는다.
-- deps: `api`(`bugApi`) · `consentApi`(동의 거두기 — 서버 길이 생기기 전엔 `noServer('bugLogs')` · #1449) · `store(op, a)`(`companion.bugLogs`) · `lib` · `toast` · `keepFailed` · `note`. app.js 는 `wireBugLogs(...)` 한 번으로 `{ bugLogs, bugLogUi }` 를 받는다.
+- deps: `api`(`bugApi`) · `consentApi`(동의 거두기 — 서버 endpoint 가 생기기 전엔 `noServer('bugLogs')` · #1449) · `store(op, a)`(`companion.bugLogs`) · `lib` · `toast` · `keepFailed` · `note`. app.js 는 `wireBugLogs(...)` 한 번으로 `{ bugLogs, bugLogUi }` 를 받는다.
 - 내놓는 것: `start(owner)` · `reset` · `keepFor(number)` · `checkOne(number)` · `checkAll` · `settle(number, post)` · `revoke(number)` · `has(number)` · `onSent(fn)`.
 - 실패: 자동으로 하는 일(확인 · 올리기 · 자동 답글)의 실패는 진단 기록에 한 줄 남기고 보관본을 둔 채 **다음 신호**(앱 켬 · realtime 다시 붙음 · 답변 알림 · 글 열기) 때 다시 본다. 같은 자리에서 되풀이하지 않고, 보관은 30일에 끝난다. 다시 보는 까닭 — 운영자가 요청했을 때 그 PC 의 인터넷이 끊겨 있을 수 있고, 사용자가 누른 일이 아니라 [다시 시도] 를 물을 자리가 없다. 보관 실패는 `E-BUG-12`.
 - 함정: 보내는 조건은 올리기 직전에 받은 글의 `canLog` · `logsConsent` 둘 다 true. `logsConsent` 가 null(모름)이면 보내지도 지우지도 않는다. 자동 답글은 손 답글과 요청 번호를 나눈다(`bug-api.js` `logsKey`).

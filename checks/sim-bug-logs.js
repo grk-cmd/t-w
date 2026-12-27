@@ -96,6 +96,7 @@ async function runUi(src){
   const ids = await p.upload(sendF); r.upload = threw && n === 3 && ids.slice().sort().join() === 'L-diag,L-error';
   root.kids[1].kids[1].kids[0]._L.click(); r.remove = p.count() === 1;
   r.place = /~\/Library\/Application Support\/Together Working/.test(root.textContent);
+  r.can = [[true, true], [true, false], [true, null], [false, true]].map(([k, c]) => !!U.canPick(post({ logsConsent: c }), k)).join() === 'false,true,true,true';
   const h = U.logsHtml([{ id: 'x', kind: 'diag', size: 10, from: 1, to: 2 }], () => '<b>'); r.html = !/<b>/.test(h) && /&lt;b&gt;/.test(h) && /1KB 미만/.test(h) && U.logsHtml([], () => '') === '';
   return r;
 }
@@ -120,6 +121,7 @@ async function runUi(src){
   chk(u.tail, '  큰 파일은 끝부분만 읽는다');
   chk(u.upload, '★ 끊긴 뒤 다시 누르면 남은 것만 올린다');
   chk(u.remove && u.place, '  × 로 뺀다 · 맥은 맥 경로');
+  chk(u.can, '★ 자동으로 보낼 글(보관본 + 동의)에서만 고르기 칸을 숨긴다 — 다른 PC 에서 거둔 글은 붙일 수 있다');
   chk(u.html, '★ 받은 기록 줄은 씻어 그린다');
   say('── 5. 연결');
   const idx = (f) => SRC.H.indexOf('<script src="parts/' + f + '"></script>');
@@ -127,7 +129,7 @@ async function runUi(src){
   chk(/bugApi: bugApiMod, \.\.\.TwBugLogs\.wireBugLogs\(\{ bugApi: bugApiMod, ui: TwBugLogUi, lib: TwBugBoard, features: TwServerFeatures, companion: \(\)=>window\.companion,/.test(SRC.A), 'app.js 가 게시판에 넘긴다');
   { const got = [], w = load(SRC.L).wireBugLogs({ bugApi: { KIND: {} }, ui: { createBugLogUi: (d) => d }, lib, features: SF, companion: () => ({ bugLogs: async (op, a) => { got.push([op, a.owner || a.maxBytes]); return []; }, diagNote(){} }), safeHtml: SH, toast(){}, notifyError(){} });
     await w.bugLogs.start('A'); await w.bugLogUi.packText('t', 9); let code = ''; try{ await w.bugLogs.revoke('B-1'); }catch(e){ code = e.code; }
-    chk(JSON.stringify(got) === '[["list","A"],["packText",9]]' && code === 'SERVER_PATH_MISSING', '★ 보관함 통로 · 동의 거두기는 서버 길이 생길 때까지 던진다(#1449)'); }
+    chk(JSON.stringify(got) === '[["list","A"],["packText",9]]' && code === 'SERVER_PATH_MISSING', '★ 보관함 통로 · 동의 거두기는 서버 endpoint 가 생길 때까지 던진다(#1449)'); }
   const text = SRC.H.slice(SRC.H.indexOf('id="bbWLogsBox"'), SRC.H.indexOf('id="bbWLogsAt"')).replace(/<[^>]+>/g, '');
   chk(['개인정보 수집 및 이용 동의 (투게더워킹 오류·진단 기록)', 'PC에 기록된 투게더워킹 진단 기록을 운영자가 요청하면 자동으로 전달됩니다.', '・ 수집 항목: 클릭 · 화면 상태, 투게더워킹 사용 기록, 사용 중인 프로그램 이름', '・ 이용 목적: 정확한 오류 진단을 위함', '・ 보유 기간: 해결 시 즉시 폐기',
     '동의하지 않아도 제보 가능 합니다. 다만 원인을 찾지 못할 시 수동으로 파일을 찾아 보내주셔야 합니다.'].every((t) => text.includes(t)), '★ 동의 문구는 정해진 글 그대로');
@@ -145,7 +147,7 @@ async function runUi(src){
   ];
   const red = await Promise.all(M.map(async ([, a, b, k]) => { if(SRC.L.split(a).length !== 2) return false; try{ return !(await run(SRC.L.replace(a, () => b)))[k]; }catch(_){ return true; } }));
   M.forEach((m, i) => chk(red[i], m[0] + ' → 빨강'));
-  for(const [name, a, b, k] of [['올린 것을 기억 안 함', 'if(!it.id) it.id = await send(it);', 'it.id = await send(it);', 'upload'], ['줄을 안 씻음', 'esc(T.row(l, fmt))', 'T.row(l, fmt)', 'html'], ['아무 파일이나 받음', 'if(!kind){ errEl.textContent = T.wrongFile; continue; }', '', 'pick']])
+  for(const [name, a, b, k] of [['거둔 글에서도 고르기 칸을 숨김', '!(kept && post.logsConsent === true)', '!kept', 'can'], ['올린 것을 기억 안 함', 'if(!it.id) it.id = await send(it);', 'it.id = await send(it);', 'upload'], ['줄을 안 씻음', 'esc(T.row(l, fmt))', 'T.row(l, fmt)', 'html'], ['아무 파일이나 받음', 'if(!kind){ errEl.textContent = T.wrongFile; continue; }', '', 'pick']])
     chk(SRC.U.split(a).length === 2 && !(await runUi(SRC.U.replace(a, () => b)))[k], name + ' → 빨강');
   say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);
   process.exit(fail ? 1 : 0);

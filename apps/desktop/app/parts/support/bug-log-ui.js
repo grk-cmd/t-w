@@ -105,7 +105,7 @@ function createBugLogUi(deps){
 
   /* ── 상세 화면 조각 ── */
   const askNote = (canPick) => '<div class="bb-ask-note">' + esc(canPick ? T.askedMine : T.asked) + '</div>';
-  const canPick = (post, kept) => enabled() && post.mine && post.canLog && !kept;
+  const canPick = (post, kept) => enabled() && post.mine && post.canLog && !(kept && post.logsConsent === true);   // 자동으로 보낼 글이 아니면 보관본이 있어도 손으로 붙인다
   /* 글쓴이 — 동의한 내 글(해결 전)에 지금 상태와 [그만두기] */
   function authorHtml(post, kept){
     if(!enabled() || !post.mine || post.notice || post.logsConsent !== true || lib.BUG_RESOLVED.indexOf(post.status) >= 0) return '';
