@@ -3920,11 +3920,17 @@
   .bb-row.locked:hover{background:transparent;}
   .bb-main{flex:1;min-width:0;}
   .bb-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .bb-title.mine{display:flex;align-items:baseline;}   /* 긴 제목은 제목만 줄여 끝의 ★ 이 잘리지 않게 */
+  .bb-title.mine .bb-tt{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:bold;}
+  .bb-title.mine > :not(.bb-tt){flex:none;}
+  .bb-star{margin-left:4px;color:var(--win-star);}
   .bb-sub{font-size:10px;color:var(--ink-soft);margin-top:1px;}
   .bb-who{font-size:10px;color:var(--ink-soft);text-align:right;white-space:nowrap;line-height:1.4;}
   .bb-tag{font-size:10px;color:var(--ink-soft);margin-right:3px;}
   .bb-new{margin-left:5px;font-size:9.5px;font-weight:bold;color:#fff;background:var(--win-error);padding:0 5px;border-radius:7px;}
   .bb-chip{flex-shrink:0;min-width:52px;text-align:center;font-size:10px;padding:1px 6px;border-radius:9px;color:#fff;background:var(--win-lo);}
+  .bb-st{flex:none;display:flex;flex-direction:column;gap:3px;}   /* 상태 아래에 «새 답변» */
+  .bb-st .bb-new{margin-left:0;text-align:center;}
   .bb-chip.new{background:var(--win-select);}
   .bb-chip.checking{background:var(--win-star);}
   .bb-chip.review{background:var(--win-private);}

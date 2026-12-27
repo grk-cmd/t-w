@@ -78,7 +78,7 @@ async function judge(S){
       : { items: [
         summary('B-1110-2', { mine: true, unseen: true, visibility: 'PRIVATE', author: author({ anonymous: true, name: '익명', userCode: null }), category: 'SUGGEST', status: 'REVIEW',
           lastAnswerAt: '2026-11-10T03:00:00Z', lastAuthorReplyAt: '2026-11-10T04:00:00Z' }),
-        summary('B-1110-1'),
+        summary('B-1110-1'), summary('B-1110-3', { mine: true, postedAnonymously: true }), summary('B-1110-4', { mine: true, postedAnonymously: false }),
       ], nextCursor: 'CUR/1' } });
     const r = await m.list('all', null, 8);
     chk(authed.log[0].method === 'GET' && authed.log[0].path === '/v2/bugs?filter=all&limit=8' && authed.log[0].opts && authed.log[0].opts.auth === true,
@@ -90,6 +90,7 @@ async function judge(S){
       '  글쓴이 답글이 운영자 마지막 답변보다 뒤면 authorReplied · 답변 없음은 answeredAt 0');
     chk(b.vis === 'pub' && b.cat === 'bug' && b.status === 'new' && b.mine === false && b.likeN === 2 && b.ansN === 1 && b.name === '에이' && b.createdAt === Date.parse('2026-11-10T01:02:03Z'),
       '  공개 글 — 이름 · 👍 수 · 답변 수 · 시각(ms)');
+    chk(b.anon === false && r.items[2].anon === true && r.items[3].anon === false, '★ 익명으로 올린 글은 본인 · 관리자에게 실명이 와도 anon(postedAnonymously)');
     chk(r.next === 'CUR/1', '  다음 쪽 커서는 서버 것 그대로');
     await m.list('mine', 'CUR/1', 8);
     chk(authed.log[1].path === '/v2/bugs?filter=mine&limit=8&cursor=CUR%2F1', '다음 쪽 — cursor 를 붙이고 인코딩한다');
@@ -429,6 +430,7 @@ async function runAll(){
   say('── 6. mutation test — 하나라도 못 잡으면 빨강');
   const breaks = [
     ['익명을 비공개 · 공지에도 실음', S.API.replace("    if(p.vis !== 'pub' || p.notice === true) throw invalid('익명은 공개 제보에만');\n", ''), '규칙 밖 요청'],
+    ['본인 · 관리자의 익명 글을 실명으로', S.API.replace(' || s.postedAnonymously === true', ''), '이름이 보임'],
     ['익명을 안 실음', S.API.replace('    body.anonymous = true;\n', ''), '체크해도 이름이 보임'],
     ['줄 맞춤에서 mine 을 뺌', S.API.replace("mine: s.mine === true,", 'mine: false,'), '«내 글» 표시'],
     ['못 받음을 빈 목록으로 돌림', S.API.replace("return pageOf(await get(PATHS.list + queryOf({ filter, limit: n, cursor: nonEmpty(cursor) ? cursor : null })));",

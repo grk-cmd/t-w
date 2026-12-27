@@ -97,6 +97,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
   let rtHooked = false;
   let filter = 'all', cursors = [null], nextCursor = null;
   let rows = [];              // 지금 목록에 그린 줄(봤음 뒤 «새 답변» 표시를 끄려고)
+  let seenWhile = new Set();  // 지금 목록 요청이 나간 뒤 «봤음» 이 끝난 글 — 요청마다 새로 만든다(다음 답의 진짜 새 답변을 숨기지 않게)
   let listGen = 0, postGen = 0, quotaGen = 0;
   let cur = null;             // 연 글 { number, post(받았으면) }
   let pick = null;            // 📎 답글 사진 고르기 칸(그 글을 그릴 때 만든다 · 다시 그리면 버린다)
@@ -130,6 +131,8 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     $('bbDetailView').scrollTop = 0; $('bbWriteView').scrollTop = 0;
   }
 
+  const MINE_STAR = '<span class="bb-star" title="내가 쓴 글">★</span>';   // 이름이 «익명» 이어도 내 글을 알아보게
+
   /* ── 목록 ───────────────────────────────────────────── */
   function rowHtml(it){
     if(it.vis === 'prv' && !canSeePrv(it)){
@@ -139,9 +142,8 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     }
     const tag = it.notice ? '📌' : (it.vis === 'pub' ? '[공개]' : '[비공개]');
     const isNew = it.mine && it.unseen;
-    return '<div class="bb-row' + (it.notice ? ' notice' : '') + '" data-id="' + esc(it.number) + '">' + chip(it) +
-      '<div class="bb-main"><div class="bb-title"><span class="bb-tag">' + tag + '</span><span class="bb-tt">' + esc(it.title || '(제목 없음)') + '</span>' +
-      (isNew ? '<span class="bb-new">새 답변</span>' : '') +
+    return '<div class="bb-row' + (it.notice ? ' notice' : '') + '" data-id="' + esc(it.number) + '">' + (isNew ? '<div class="bb-st">' + chip(it) + '<span class="bb-new">새 답변</span></div>' : chip(it)) +
+      '<div class="bb-main"><div class="bb-title' + (it.mine ? ' mine' : '') + '"><span class="bb-tag">' + tag + '</span><span class="bb-tt">' + esc(it.title || '(제목 없음)') + '</span>' + (it.mine ? MINE_STAR : '') +
       ((admin() && it.authorReplied) ? '<span class="bb-new mine">✍ 글쓴이 답글</span>' : '') + '</div>' +
       (it.notice ? '' : '<div class="bb-sub">' + esc(catName(it.cat)) + ' · 👍' + Number(it.likeN || 0) + ' · 답변 ' + Number(it.ansN || 0) + '</div>') +
       '</div><div class="bb-who">' + whoName(it) + '<br>' + fmtDate(it.createdAt) + '</div></div>';
@@ -161,8 +163,8 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const box = $('bbRows'); if(!box) return;
     document.querySelectorAll('#bbListView .bb-flt').forEach(b => b.classList.toggle('on', b.dataset.f === filter));
     const page = cursors.length;
-    const g = ++listGen;
-    nextCursor = null;
+    const g = ++listGen, seen = seenWhile = new Set();
+    nextCursor = null; rows = [];   // 받는 동안 앞 목록을 다시 그리지 않게
     if(!ready){ rows = []; box.innerHTML = '<div class="bb-empty">로그인 뒤에 볼 수 있어요</div>'; setPager(page); return; }
     box.innerHTML = '<div class="bb-empty">불러오는 중…</div>';
     setPager(page);
@@ -182,6 +184,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     if(g !== listGen) return;   // 그사이 필터 · 쪽이 바뀌었거나 reset — 늦은 답은 버린다
     nextCursor = res.next;
     rows = notes.concat(res.items);
+    rows.forEach(r => { if(seen.has(r.number)) r.unseen = false; });   // 봤음이 적히기 전에 만들어진 답일 수 있다
     box.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<div class="bb-empty">' + emptyText(f, page) + '</div>';
     box.scrollTop = 0;   // 목록은 #bbRows 안에서 스크롤한다(창 높이 고정) — 쪽을 넘기면 맨 위부터
     setPager(page);
@@ -212,7 +215,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const h = [], kept = bugLogs.has(number), canPickLog = bugLogUi.canPick(d, kept);
     h.push(backBtn);
     const vis = !admin() && d.canReply ? visForm(d) : { btn: '', note: '' };   // 공개 범위 바꾸기 — 버튼은 제목 줄 오른쪽 끝 · 까닭은 바로 아래
-    h.push('<div class="bb-dhead">' + chip(d) + '<span class="bb-tag">' + (d.notice ? '📌' : d.vis === 'pub' ? '[공개]' : '[비공개]') + '</span><span class="bb-dtitle">' + esc(d.title || '(제목 없음)') + '</span>' + vis.btn + '</div>');
+    h.push('<div class="bb-dhead">' + chip(d) + '<span class="bb-tag">' + (d.notice ? '📌' : d.vis === 'pub' ? '[공개]' : '[비공개]') + '</span><span class="bb-dtitle">' + esc(d.title || '(제목 없음)') + (d.mine ? MINE_STAR : '') + '</span>' + vis.btn + '</div>');
     // 글 번호(B-MMDD-n)는 관리자에게만 — 커밋 · PR 에서 제보를 가리키는 번호다.
     h.push('<div class="bb-dmeta"><span>' + (admin() ? '<span class="bb-no">' + esc(d.number) + '</span> · ' : '') +
       whoName(d) + ' · ' + fmtDate(d.createdAt, true) + (d.notice ? '' : ' · ' + esc(catName(d.cat))) + '</span>' + vis.note + '</div>');
@@ -251,10 +254,13 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     if(a.imageN > 0) return '<div class="bb-img-note">' + esc(IMG.hidden(a.imageN)) + '</div>';
     return '';
   }
-  /* 봤음 — 서버에 적은 뒤 배지를 다시 받고 그 줄의 «새 답변» 을 끈다. 실패는 조용히(다음에 열 때 다시) */
+  /* 봤음 — 서버에 적은 뒤 배지를 다시 받고 목록에서 «새 답변» 을 지운다(목록을 받는 중이면 그 답에 반영). 실패는 조용히(다음에 열 때 다시) */
   function markSeen(number){
     bugApi.seen(number).then(() => {
-      rows.forEach(r => { if(r.number === number) r.unseen = false; });
+      seenWhile.add(number);
+      const old = rows.filter(r => r.number === number && r.unseen);
+      old.forEach(r => { r.unseen = false; });
+      if(old.length) $('bbRows').innerHTML = rows.map(rowHtml).join('');   // 서버에 적히기 전에 목록으로 돌아왔어도 «새 답변» 이 남지 않게
       refreshBadge();
     }).catch((e) => console.warn('[버그제보] 봤음 실패', e));
   }

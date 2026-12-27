@@ -103,7 +103,8 @@ function headOf(s){
   return {
     number: s.number, vis: VIS_OF[s.visibility], cat: low(s.category), title: str(s.title), status: low(s.status),
     notice: s.notice === true, byAdmin: s.byAdmin === true,
-    anon: s.author.anonymous === true, name: str(s.author.name), mine: s.mine === true,
+    anon: s.author.anonymous === true || s.postedAnonymously === true,   // postedAnonymously 는 글쓴이 본인 · 관리자에게만 온다(이름이 실명으로 온다)
+    name: str(s.author.name), mine: s.mine === true,
     createdAt: msOf(s.createdAt), answeredAt: lastAnswer,
     authorReplied: lastReply > lastAnswer,   // 관리자 목록 «✍ 글쓴이 답글» — 글쓴이 답글이 운영자의 마지막 답변보다 뒤
   };

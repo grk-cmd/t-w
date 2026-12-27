@@ -168,6 +168,7 @@ function boot(src) {
   return { env, el, ui, api, impl, calls, n, ctx, flts, tab, clickAct, clickRow };
 }
 
+const star = '<span class="bb-star" title="내가 쓴 글">★</span>';
 async function judgeUi(src) {
   if (!quiet) say('§4 화면 굴리기');
   {
@@ -196,6 +197,9 @@ async function judgeUi(src) {
     chk(h.indexOf('공지글') >= 0 && h.indexOf('공지글') < h.indexOf('제목B-1') && /새 답변/.test(h) && b.calls.find(c => c[0] === 'list').slice(1).join() === 'all,,8',
       '전체 1쪽 — 공지(따로 받음)가 위 · 내 글의 «새 답변» · list(all, 커서 없음, 8)');
     chk(/class="bb-row locked"[^>]*>[\s\S]*남의 비밀[\s\S]*익명/.test(h) && !/data-id="B-2"/.test(h), '  남의 비공개 글 — 제목 · «익명» 만 · 누를 수 없음');
+    const line = (n) => h.slice(h.indexOf('data-id="' + n + '"')).split('<div class="bb-who">')[0];
+    chk(/<div class="bb-st"><span class="bb-chip[^>]*>[^<]*<\/span><span class="bb-new">새 답변<\/span><\/div>/.test(line('B-1')) && h.split('새 답변').length === 2, '★ «새 답변» 은 상태 표시 바로 아래 · 안 본 답변이 있는 내 글에만');
+    chk(line('B-1').includes('<div class="bb-title mine">') && line('B-1').includes('제목B-1</span>' + star) && h.split('bb-star').length === 2 && !line('N-1').includes('bb-title mine'), '★ 내 글만 굵은 제목 · 제목 끝 별(칸 밖이라 긴 제목에도 남는다)');
     chk(b.el('bbNext').disabled === false && b.el('bbPrev').disabled === true && b.el('bbPageNo').textContent === '1', '  다음 쪽 있음 → [다음] 켜짐 · 1쪽이라 [이전] 꺼짐');
     b.el('bbNext')._L.click[0](); await flush();
     chk(b.calls.filter(c => c[0] === 'list').pop()[2] === 'c1' && b.n('notices') === 1 && b.el('bbPageNo').textContent === '2', '  [다음] — 서버 커서로 · 2쪽엔 공지를 다시 받지 않는다');
@@ -344,6 +348,33 @@ async function judgeUi(src) {
     chk(C('checkOne').length === 1 && C('checkOne')[0][1] === 'B-7' && C('checkAll').length === 1 && C('reset').length === 1, '★ 답변 알림이 온 글 · 다시 붙었을 때 확인 · 계정을 놓으면 비운다');
   }
   {
+    const b = boot(src); await b.ui.start();
+    b.impl.detail = () => post('B-1', { mine: true, anon: true, name: '실명이' }); b.ctx._bugBoardOpen('B-1'); await flush(); const m1 = b.el('bbDetailView').innerHTML;
+    b.impl.detail = () => post('B-1', { anon: true, name: '실명이' }); b.env.admin = true; b.ctx._bugBoardOpen('B-1'); await flush(); const m2 = b.el('bbDetailView').innerHTML; b.env.admin = false;
+    chk(m1.includes('제목B-1' + star) && /<span>익명 · /.test(m1) && !m1.includes('실명이') && !m2.includes('bb-star') && m2.includes('익명 · ') && !m2.includes('실명이'), '★ 익명으로 올린 글 — 본인에게도 관리자에게도 «익명» · 별은 본인에게만');
+  }
+  {
+    /* 글을 열자마자 목록으로 — 목록 답이 «봤음» 보다 먼저 온 때 */
+    const b = boot(src), w = defer(); await b.ui.start();
+    b.impl.list = () => ({ items: [row('B-1', { mine: true, unseen: true }), row('B-5', { mine: true, unseen: true })], next: null });
+    b.impl.detail = () => post('B-1', { mine: true, answeredAt: 5 }); b.impl.seen = () => w.p;
+    b.ctx._bugBoardOpen('B-1'); await flush(); b.clickAct('back'); await flush();
+    const n0 = b.el('bbRows').innerHTML.split('새 답변').length - 1; w.res(); await flush(); const h1 = b.el('bbRows').innerHTML;
+    chk(n0 === 2 && h1.split('새 답변').length === 2 && h1.indexOf('새 답변') > h1.indexOf('data-id="B-5"'), '★ 본 글의 «새 답변» 은 서버에 적힌 순간 목록에서 지운다 · 다른 글 것은 그대로');
+  }
+  {
+    /* 목록을 받는 중에 «봤음» 이 끝난 때 — 옛 목록을 그리지 않고, 앞서 만들어진 답의 «새 답변» 도 붙이지 않는다 */
+    const b = boot(src), w = defer(), l = defer(), mineRows = () => ({ items: [row('B-1', { mine: true, unseen: true }), row('B-5', { mine: true, unseen: true })], next: null }); await b.ui.start();
+    b.impl.list = mineRows; b.tab.click(); await flush();
+    b.impl.detail = () => post('B-1', { mine: true, answeredAt: 5 }); b.impl.seen = () => w.p;
+    b.ctx._bugBoardOpen('B-1'); await flush(); b.impl.list = () => l.p; b.clickAct('back'); await flush();
+    w.res(); await flush(); const mid = b.el('bbRows').innerHTML; l.res(mineRows()); await flush(); const end = b.el('bbRows').innerHTML;
+    chk(/불러오는 중/.test(mid) && !/data-id=/.test(mid), '★ 목록을 받는 중에 봤음이 끝나도 «불러오는 중…» 그대로 · 앞 목록을 그리지 않는다');
+    chk(end.split('새 답변').length === 2 && end.indexOf('새 답변') > end.indexOf('data-id="B-5"'), '★ 봤음보다 먼저 만들어진 목록 답이 늦게 와도 본 글에는 붙지 않는다');
+    b.impl.list = mineRows; b.tab.click(); await flush();
+    chk(b.el('bbRows').innerHTML.split('새 답변').length === 3, '  그 뒤 새로 받은 목록의 새 답변은 다시 보인다');
+  }
+  {
     /* 🙈 공개 제보 익명 — 서버가 받고(bugAnon) · 공개 · 공지 아님일 때만 체크가 보이고, 고른 것만 싣는다 */
     const b = boot(src); await b.ui.start();
     const openW = async () => { b.el('bbWriteBtn')._L.click[0](); await flush(); b.el('bbWTitle').value = '익명 제목'; b.el('bbWBody').value = 'b'; b.el('bbWCat').value = 'bug'; b.el('bbWEnv').checked = false; };
@@ -401,7 +432,7 @@ async function judgeUi(src) {
       '  성공 — 눌린 모양 · 서버가 돌려준 수(본 수 3 + 1 이 아니라 9)');
     b.env.codes.length = 0;
     { const x = b.el('bbDetailView').innerHTML, head = x.slice(x.indexOf('bb-dhead'), x.indexOf('bb-dmeta'));
-      chk(/class="bb-dtitle">[^<]*<\/span><button class="bb-btn bb-vis"[^>]*data-act="vis"[^>]*>[^<]*<\/button><\/div>/.test(head) && x.split('data-act="vis"').length === 2 && x.indexOf('bb-vis-note') < x.indexOf('bb-body'), '공개 범위 버튼은 제목 줄 오른쪽 끝에 하나 · 안내는 바로 아래'); }
+      chk(/class="bb-dtitle">[^<]*(<span class="bb-star"[^>]*>★<\/span>)?<\/span><button class="bb-btn bb-vis"[^>]*data-act="vis"[^>]*>[^<]*<\/button><\/div>/.test(head) && x.split('data-act="vis"').length === 2 && x.indexOf('bb-vis-note') < x.indexOf('bb-body'), '공개 범위 버튼은 제목 줄 오른쪽 끝에 하나 · 안내는 바로 아래'); }
     b.impl.setVis = () => { throw apiErr(409, 'BUG_VIS_LOCKED'); };
     b.clickAct('vis', { vis: 'prv' }); await flush();
     chk(b.calls.find(c => c[0] === 'setVis').slice(1).join() === 'B-1,7,prv' && b.el('bbVErr').textContent === M.BUG_VIS_LOCKED && b.env.codes.length === 0,
@@ -755,6 +786,12 @@ chk(/\.ext-link\{[^}]*cursor:pointer/.test(HTML), '  주소 칸 모양(.ext-link
     ['🩺 동의를 안 실음', UI.replace('    if(agreed !== null) p.logsConsent = agreed;\n', ''), '고른 값이 안 감'],
     ['🩺 올리기 전에 보관', UI.replace('      r = await bugApi.write(p);\n      if(p.logsConsent && at === epoch) await bugLogs.keepFor(r.number);', "      if(p.logsConsent) await bugLogs.keepFor('B-9');\n      r = await bugApi.write(p);"), '안 올라간 글의 보관본'],
     ['🩺 쓰던 답글을 지움', UI.replace('const replying = () => {', 'const replying = () => { return false;'), '답글이 사라짐'],
+    ['받는 동안 앞 목록을 남김', UI.replace('nextCursor = null; rows = [];', 'nextCursor = null;'), '다른 필터에 옛 줄이 보임'],
+    ['받는 중에 본 글을 잊음', UI.replace('      seenWhile.add(number);\n', ''), '새 답변이 다시 붙음'],
+    ['본 글을 계속 기억', UI.replace('seen = seenWhile = new Set();', 'seen = seenWhile;'), '진짜 새 답변이 숨음'],
+    ['봤음 뒤 목록을 안 고침', UI.replace("if(old.length) $('bbRows').innerHTML = rows.map(rowHtml).join('');", ''), '본 글에 표시가 남음'],
+    ['남의 글에도 별', UI.replace("(d.mine ? MINE_STAR : '')", 'MINE_STAR'), '내 글을 구분 못 함'],
+    ['목록의 내 글에 별이 없음', UI.replace("(it.mine ? MINE_STAR : '')", "''"), '익명 글 사이에서 못 찾음'],
     ['📎 고른 사진을 안 셈', UI.replace(' || (pick && pick.count())', ''), '고른 사진이 사라짐'],
     ['🩺 고른 파일을 안 셈', UI.replace(' || (logPick && logPick.count())', ''), '고른 파일이 사라짐'],
     ['🩺 기록 실패 뒤에도 답글을 보냄', UI.replace("        if(cur && cur.number === number) report(e, 'logs', err);\n        return;", "        if(cur && cur.number === number) report(e, 'logs', err);"), '기록 없는 답글'],
