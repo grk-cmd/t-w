@@ -126,7 +126,7 @@ async function runUi(src){
   say('── 5. 연결');
   const idx = (f) => SRC.H.indexOf('<script src="parts/' + f + '"></script>');
   chk(idx('support/bug-logs.js') > idx('support/bug-api.js') && idx('support/bug-log-ui.js') > idx('support/bug-board.js') && idx('support/bug-board-ui.js') > idx('support/bug-log-ui.js') && idx('app.js') > idx('support/bug-board-ui.js'), 'html 차례');
-  chk(/bugApi: bugApiMod, \.\.\.TwBugLogs\.wireBugLogs\(\{ bugApi: bugApiMod, ui: TwBugLogUi, lib: TwBugBoard, features: TwServerFeatures, companion: \(\)=>window\.companion,/.test(SRC.A), 'app.js 가 게시판에 넘긴다');
+  chk(/const bugLogMods = TwBugLogs\.wireBugLogs\(\{ bugApi: bugApiMod, ui: TwBugLogUi, lib: TwBugBoard, features: TwServerFeatures, companion: \(\)=>window\.companion,/.test(SRC.A) && /bugApi: bugApiMod, bugLogs: bugLogMods\.bugLogs, bugLogUi: bugLogMods\.bugLogUi,/.test(SRC.A), 'app.js 가 게시판에 넘긴다');
   { const got = [], w = load(SRC.L).wireBugLogs({ bugApi: { KIND: {} }, ui: { createBugLogUi: (d) => d }, lib, features: SF, companion: () => ({ bugLogs: async (op, a) => { got.push([op, a.owner || a.maxBytes]); return []; }, diagNote(){} }), safeHtml: SH, toast(){}, notifyError(){} });
     await w.bugLogs.start('A'); await w.bugLogUi.packText('t', 9); let code = ''; try{ await w.bugLogs.revoke('B-1'); }catch(e){ code = e.code; }
     chk(JSON.stringify(got) === '[["list","A"],["packText",9]]' && code === 'SERVER_PATH_MISSING', '★ 보관함 통로 · 동의 거두기는 서버 endpoint 가 생길 때까지 던진다(#1449)'); }

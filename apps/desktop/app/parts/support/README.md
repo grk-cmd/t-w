@@ -67,7 +67,7 @@
 - 검사: `checks/sim-bug-logs.js` · `checks/sim-log-keep.js`.
 
 ## bug-log-ui.js — 🩺 진단 기록 화면 조각(classic script `window.TwBugLogUi`)
-- 책임: 글쓰기 동의 칸 · «오류 · 멈춤» 에서 끌 때 묻는 창 · 답글 [파일 고르기](이 PC 에 보관본이 없을 때) · 글쓴이 줄([그만두기]) · 운영자의 동의 표시 · 요청 칸 · 받은 기록 줄.
+- 책임: 글쓰기 동의 칸 · «오류 · 멈춤» 에서 끌 때 묻는 창 · 답글 [파일 고르기](자동으로 보낼 글 — 보관본 + 동의 — 이 아닐 때) · 글쓴이 줄([그만두기]) · 운영자의 동의 표시 · 요청 칸 · 받은 기록 줄.
 - deps: `lib` · `safeHtml` · `enabled()` · `packText(text, maxBytes)` · `warn`. 내놓는 것: `{ consent, picker, askNote, canPick, authorHtml, adminHtml, logsHtml }`.
 - 함정: 동의 문구는 html 에 있고 처리방침과 짝이다 — 하나만 바꾸지 않는다. 앱은 받은 기록의 크기 · 기간만 보이고 파일은 웹 관리자에서 받는다.
 - 검사: `checks/sim-bug-logs.js` · `checks/sim-bug-board.js`.

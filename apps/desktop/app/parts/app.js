@@ -4693,11 +4693,11 @@ const adminReport = TwAdminReport.createAdminReport({
 });
 /* 🐞 버그제보 게시판 — 원본은 서버(support/bug-api.js — /v2/bugs*). 만들 때는 버튼만 잇고, 배지 받기는 app-boot STEPS 의 bugBadge(start) · 계정을 놓을 때 reset. */
 const bugApiMod = TwBugApi.createBugApi({ authed: TwApi.authed, errs: TwApiErrors, pending: ()=>TwRequestId.createPending(), imageBytes: TwImageBytes, ownImage: ownImageMod, lib: TwBugBoard });
+const bugLogMods = TwBugLogs.wireBugLogs({ bugApi: bugApiMod, ui: TwBugLogUi, lib: TwBugBoard, features: TwServerFeatures, companion: ()=>window.companion, safeHtml: TwSafeHtml, toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) });   // 🩺 진단 기록 보관 · 자동 보내기 · 동의 칸
 const bugBoardUi = TwBugBoardUi.createBugBoardUi({
-  bugApi: bugApiMod, ...TwBugLogs.wireBugLogs({ bugApi: bugApiMod, ui: TwBugLogUi, lib: TwBugBoard, features: TwServerFeatures, companion: ()=>window.companion, safeHtml: TwSafeHtml, toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) }),   // 🩺 진단 기록 보관 · 자동 보내기 · 동의 칸(bugLogs · bugLogUi)
+  bugApi: bugApiMod, bugLogs: bugLogMods.bugLogs, bugLogUi: bugLogMods.bugLogUi,
   lib: TwBugBoard, serverFeatures: TwServerFeatures, bugImages: TwBugImages.createBugImages({ lib: TwBugBoard, safeHtml: TwSafeHtml, shrink: TwBugImages.shrink, warn: (...a)=>console.warn(...a) }),   // 📎 답글 사진
-  apiErrors: TwApiErrors.store,
-  notifyError: (...a)=>TwErrorCodes.notify(...a),
+  apiErrors: TwApiErrors.store, notifyError: (...a)=>TwErrorCodes.notify(...a),
   toast: (...a)=>toast(...a),
   escHtml: (...a)=>escHtml(...a), safeHtml: TwSafeHtml,
   isAdmin: ()=>isAdmin,
