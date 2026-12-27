@@ -5,7 +5,8 @@
    ・홈 폴더(사용자 이름)는 ~ 로 · 줄바꿈은 « ⏎ » 로 한 줄에 · 한 줄 MSG_MAX 자
    ・같은 오류가 몰아치면 REPEAT_WINDOW_MS 안에 REPEAT_MAX 번까지만 적고, 다음에 적을 때 «같은 오류 n번 더» 를 붙인다 · 전체는 1분에 MINUTE_MAX 줄
    ・사용자 이름 가리기는 home-mask.js 한 벌(update-diag.js 와 같은 규칙)
-   ・파일이 MAX_BYTES 를 넘으면 .1 로 밀고 새로 — 최근 기록은 늘 남고 디스크는 두 벌로 묶인다
+   ・최근 KEEP_MS(14일)만 남긴다 — 며칠 지나 제보해도 그때 줄이 있게. 켜고 처음 적을 때 · 하루마다 · MAX_BYTES 를 넘을 때 오래된 줄부터 지운다(prune).
+     파일은 한 벌이다. 크기로 둘을 돌려 쓰던 판이 남긴 .1 은 처음 정리할 때 앞에 이어 붙이고 지운다.
    ⚠️ 쓰기 실패는 삼킨다(오류 기록 때문에 앱이 멈추면 안 된다).
    createErrorLog({ fs, path, dir, version, home, now }) → { write(kind, src, msg), file }
    검사: checks/sim-error-log.js */
@@ -14,7 +15,11 @@
 const { maskHome } = require('./home-mask');
 
 const FILE = 'tw-error.log';
-const MAX_BYTES = 256 * 1024;
+const MAX_BYTES = 2 * 1024 * 1024;
+const TRIM_BYTES = 1.5 * 1024 * 1024;   // 상한에 닿으면 여기까지 줄인다 — 상한에 딱 맞추면 다음 줄마다 파일을 통째로 다시 쓴다
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KEEP_MS = 14 * DAY_MS;
+const PRUNE_RETRY_MS = 10 * 60 * 1000;   // 정리에 실패하면(파일이 잠김 등) 적을 때마다 되풀이하지 않는다
 const MSG_MAX = 600;
 const REPEAT_MAX = 3;
 const REPEAT_WINDOW_MS = 10 * 60 * 1000;
@@ -34,14 +39,42 @@ function createErrorLog(o){
     s = maskHome(s, home);
     return s.replace(/\r?\n\s*/g, ' ⏎ ').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, max);
   };
-  function rotate(f){
+  let nextDay = 0, retryAt = 0;   // 다음 날짜 정리 · 실패했을 때 다시 해 볼 시각
+
+  /* 남길 줄 — 시각이 KEEP_MS 안이고, 뒤(최근)에서부터 세어 max 바이트까지. 시각을 못 읽는 줄은 앞줄을 따른다 */
+  function keepLines(text, t, max){
+    const lines = text.split('\n').filter(Boolean);
+    let from = lines.length, size = 0;
+    for(let i = lines.length - 1; i >= 0; i--){
+      size += Buffer.byteLength(lines[i]) + 1;
+      if(size > max) break;
+      from = i;
+    }
+    let ok = false;
+    return lines.slice(from).filter((l) => {
+      const m = /^\[(\d{4}-[^\]]+)\]/.exec(l), at = m ? Date.parse(m[1]) : NaN;
+      if(!Number.isNaN(at)) ok = t - at <= KEEP_MS;
+      return ok;
+    });
+  }
+  /* 임시 파일에 쓴 뒤 이름을 바꾼다 — 쓰다가 꺼져도 원래 기록이 남는다 */
+  function prune(f, t){
+    const old = f + '.1', tmp = f + '.tmp';
+    const cur = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+    const hasOld = fs.existsSync(old);
+    const all = (hasOld ? fs.readFileSync(old, 'utf8') + '\n' : '') + cur;
+    const lines = keepLines(all, t, Buffer.byteLength(all) > MAX_BYTES ? TRIM_BYTES : MAX_BYTES);
+    const next = lines.length ? lines.join('\n') + '\n' : '';
+    if(next !== cur){ fs.writeFileSync(tmp, next, 'utf8'); fs.renameSync(tmp, f); }
+    if(hasOld) fs.unlinkSync(old);
+  }
+  function pruneIfDue(f, t){
+    if(t < retryAt) return;
     try{
-      if(fs.existsSync(f) && fs.statSync(f).size > MAX_BYTES){
-        const old = f + '.1';
-        try{ if(fs.existsSync(old)) fs.unlinkSync(old); }catch(_){}
-        fs.renameSync(f, old);
-      }
-    }catch(_){}
+      if(t < nextDay && !(fs.existsSync(f) && fs.statSync(f).size > MAX_BYTES)) return;
+      prune(f, t);
+      nextDay = t + DAY_MS;
+    }catch(_){ retryAt = t + PRUNE_RETRY_MS; }
   }
   /* 적었으면 true · 몰아쳐서 건너뛰었으면 false */
   function write(kind, src, msg){
@@ -61,7 +94,7 @@ function createErrorLog(o){
     if(seen.size > 500) seen.clear();   // 열쇠가 끝없이 쌓이지 않게
     try{
       const f = file();
-      rotate(f);
+      pruneIfDue(f, t);
       fs.appendFileSync(f, '[' + new Date(t).toISOString() + '] [앱 ' + (o.version || '?') + '] [' + k + '] ' + where + ' · ' + body + more + '\n', 'utf8');
       return true;
     }catch(_){ return false; }
@@ -69,4 +102,4 @@ function createErrorLog(o){
   return { write, file };
 }
 
-module.exports = { createErrorLog, FILE, MAX_BYTES, MSG_MAX, REPEAT_MAX, REPEAT_WINDOW_MS, MINUTE_MAX, KINDS };
+module.exports = { createErrorLog, FILE, MAX_BYTES, TRIM_BYTES, KEEP_MS, PRUNE_RETRY_MS, MSG_MAX, REPEAT_MAX, REPEAT_WINDOW_MS, MINUTE_MAX, KINDS };
