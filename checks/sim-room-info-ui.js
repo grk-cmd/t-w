@@ -2,7 +2,7 @@
  * 방 안 정보 칸 — 제목 줄 · [⚙ 방 설정](방장만 · 제목 · 공개 · 🔒 비밀번호 · 자동 저장) 검사 — 모듈을 그대로 불러 돌린다(가짜 DOM).
  * 1. room-settings.js 의 보일 제목(displayTitle) · 공개 안내  2. room-info-ui.js 그리기(방 밖 · 방장 / 손님 · 금칙어 · 글로만 · 방 창과 F1 탭 두 곳)
  * 3. 자동 저장(제목 Enter · 벗어남 · Esc 되돌림 · 금칙어 · 공개 · 시크릿룸 · 실패 되돌림 · 차례 · 그새 방장이 바뀜)
- * 3-2. 🔒 비밀번호(걸기 · 변경 · 해제 확인 · 라이선스 없음 · 모름 · 거절)  3-3. 🙋 방장만 초대(투게더룸만 · 처음 값 · 켜고 끄기 · 실패 되돌림)  4. room-state 판정 · 로비 카드  5. mutation test
+ * 3-2. 🔒 비밀번호(걸기 · 변경 · 해제 확인 · 라이선스 없음 · 모름 · 거절 · 공개와 하나만)  3-3. 🙋 방장만 초대(투게더룸만 · 처음 값 · 켜고 끄기 · 실패 되돌림)  4. room-state 판정 · 로비 카드  5. mutation test
  * (배선 글자 절은 #1221 3단계에서 걷었다 · 싣는 순서 · 만드는 줄은 smoke.js · 이름 실종은 sim-global-names 가 본다)
  * 설계: docs/ROOM_LOBBY.md 5.1 · 5.2
  */
@@ -32,7 +32,7 @@ function takeFn(src, head){
 }
 
 /* 가짜 DOM — 이 칸이 쓰는 만큼만. innerHTML 을 쓰면 던진다(남이 쓴 제목은 글로만). 두 칸(ri · fsRi)이 다 있다 */
-const HIDDEN0 = /^(ri|fsRi)(Box|Edit|Panel|PwEntry|PwConfirm|PwOff|PwLic)$/;
+const HIDDEN0 = /^(ri|fsRi)(Box|Edit|Panel|PwEntry|PwConfirm|OpenConfirm|PwOff|PwLic)$/;
 function mkDom(){
   const els = {};
   const doc = { activeElement: null };
@@ -194,11 +194,11 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
     '안 걸린 방 — «없음 [걸기]» · [해제] 없음 · 네 칸 숨김');
   chk(t.el('riPwHint').textContent === '변경하면 지금 방에 있는 사람만 다시 묻지 않아요', '  안내 «변경하면 지금 방에 있는 사람만 다시 묻지 않아요»');
   t.el('riPwSet').onclick();
-  chk(!t.el('riPwEntry').hidden && t.doc.activeElement === t.pins.ri[0] && t.el('riPwHint').textContent === '숫자 4자리를 넣으면 바로 저장돼요', '★ [걸기] → 네 칸이 열리고 첫 칸에 초점');
+  chk(!t.el('riPwEntry').hidden && t.doc.activeElement === t.pins.ri[0] && t.el('riPwHint').textContent === '숫자 4자리를 넣으면 바로 저장돼요 · 방 목록 공개는 꺼져요', '★ [걸기] → 네 칸이 열리고 첫 칸에 초점');
   t.typePw('123'); await settle();
   chk(t.log.saves.length === 0, '  세 자리까지는 보내지 않는다');
   t.typePw('1234'); await settle();
-  chk(t.log.saves.length === 1 && JSON.stringify(t.log.saves[0][1]) === '{"pw":"1234"}', '★ 넷째 숫자를 치면 바로 저장(그 칸만)');
+  chk(t.log.saves.length === 1 && JSON.stringify(t.log.saves[0][1]) === '{"pw":"1234","open":false}', '★ 넷째 숫자를 치면 바로 저장 — 공개도 한 번에 끈다');
   chk(t.el('riPwEntry').hidden && t.pins.ri.every((p) => p.value === '') && t.el('riSaved').classList.contains('show'), '★ 저장되면 칸을 닫고 숫자를 비운다 · «✓ 저장됐어요»');
   t.el('fsRiEdit').onclick();   // F1 탭 칸도 열어 둔다
   t.echo(t.log.saves[0][1]);
@@ -241,20 +241,91 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
   chk(t.el('riPwEntry').hidden && t.pins.ri.every((p) => p.value === ''), '  칸을 닫으면 치다 만 숫자도 비운다');
   delete global.document;
 
+  /* 비밀번호와 공개는 하나만 */
   {
-    const lockCase = async (src) => {
-      const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick();
-      u.el('riPwSet').onclick(); u.typePw('1234'); await settle(); u.echo({ pw: '1234' });
-      const on = u.el('riOpenHint').textContent, kept = u.el('riOpen').checked === true && u.log.saves.length === 1 && !('open' in u.log.saves[0][1]);
-      u.echo({ open: false }); const off = u.el('riOpenHint').textContent;
-      u.echo({ pw: null });
-      return { on, off, kept, plain: u.el('riOpenHint').textContent };
+    const LOCKED = () => ({ host: 'u1', title: '마감방', hostName: '도토리', open: false, locked: true });
+    const turnOn = async (u, p) => { u.el((p || 'ri') + 'Open').checked = true; u.el((p || 'ri') + 'Open').onchange(); await settle(); };
+    const eitherCase = async (src) => {
+      const out = {};
+      const mkL = (o) => { const u = mkUi(Object.assign({ meta: LOCKED() }, o), src); u.ui.paint(); u.el('riEdit').onclick(); return u; };
+      const asking = (u, p) => !u.el((p || 'ri') + 'OpenConfirm').hidden;
+      const back = (u) => !asking(u) && u.el('riOpen').checked === false && u.el('riOpenHint').textContent === RS.OPEN_HINT.offPw;
+      let u = mkL();
+      out.hint = u.el('riOpenHint').textContent === RS.OPEN_HINT.offPw;
+      u.el('riPwSet').onclick();
+      out.hint = out.hint && u.el('riPwHint').textContent === '숫자 4자리를 넣으면 바로 저장돼요';   // 이미 꺼진 공개를 «꺼져요» 라 하지 않는다
+      await turnOn(u);
+      out.asks = asking(u) && u.log.saves.length === 0 && u.el('riOpen').checked && u.el('riOpenHint').textContent === RS.OPEN_HINT.choose && u.el('riPwEntry').hidden;
+      u.ui.paint();
+      out.repaint = asking(u) && u.el('riOpen').checked === true;
+      u.el('riOpenConfirmNo').onclick();
+      out.no = back(u) && u.log.saves.length === 0;
+      await turnOn(u); u.el('riOpen').checked = false; u.el('riOpen').onchange(); await settle();
+      out.untick = back(u) && u.log.saves.length === 0;
+      await turnOn(u); u.el('riPwOff').onclick();
+      out.oneBox = back(u) && !u.el('riPwConfirm').hidden;
+      await turnOn(u);
+      out.oneBox = out.oneBox && asking(u) && u.el('riPwConfirm').hidden;
+      u.el('riOpenConfirmYes').onclick(); await settle();
+      out.yes = u.log.saves.length === 1 && JSON.stringify(u.log.saves[0][1]) === '{"open":true,"pw":null}' && !asking(u);
+      u.echo(u.log.saves[0][1]);
+      out.yes = out.yes && u.el('riOpen').checked && u.el('riPwState').textContent === '없음' && u.el('riOpenHint').textContent === RS.OPEN_HINT.on;
+      u = mkL(); await turnOn(u); u.st.meta = Object.assign(LOCKED(), { locked: false }); u.ui.paint();
+      out.gone = !asking(u) && u.el('riOpen').checked === false;
+      u = mkL(); await turnOn(u); u.el('riEdit').onclick(); u.el('riEdit').onclick();
+      out.gone = out.gone && back(u);
+      u = mkL({ save: async () => ({ ok: false, code: 'forbidden' }) }); await turnOn(u); u.el('riOpenConfirmYes').onclick(); await settle();
+      out.refused = back(u) && /라이선스/.test(u.el('riPwErr').textContent) && !u.log.errors.length;
+      u = mkL({ save: async () => ({ ok: false }) }); await turnOn(u); u.el('riOpenConfirmYes').onclick(); await settle();
+      out.refused = out.refused && back(u) && u.log.errors.join() === 'E-ROOM-04';
+      u = mkL({ lic: false }); await turnOn(u);
+      out.noLic = back(u) && u.log.saves.length === 0 && u.el('riPwErr').textContent === '비밀번호가 걸린 방은 공개할 수 없어요';
+      u = mkL({ lic: false, known: false }); await turnOn(u);
+      out.unknown = back(u) && u.log.saves.length === 0 && u.log.asked === 1;
+      u = mkL(); await turnOn(u); u.st.lic = false; u.premChanged();
+      out.licLost = back(u);
+      /* 비밀번호를 거는 저장이 가는 중에 공개를 켬 — 둘 다 켜지면 안 된다 */
+      let done = null;
+      u = mkUi({ meta: Object.assign(LOCKED(), { locked: false }), save: () => new Promise((r) => { done = r; }) }, src); u.ui.paint(); u.el('riEdit').onclick();
+      u.el('riPwSet').onclick(); u.typePw('1234'); await settle();
+      u.el('riOpen').checked = true; u.el('riOpen').onchange();
+      u.st.meta = LOCKED(); done({ ok: true }); await settle();
+      out.race = u.log.saves.length === 1 && asking(u);
+      /* 이미 둘 다 켜진 방 — 몰래 고치지 않는다 */
+      u = mkL({ meta: Object.assign(LOCKED(), { open: true }) });
+      out.both = u.el('riOpen').checked && !asking(u) && u.log.saves.length === 0 && u.el('riOpenHint').textContent === RS.OPEN_HINT.onPw;
+      return out;
     };
-    const r = await lockCase();
-    chk(r.kept, '★ 비밀번호를 걸어도 공개는 그대로 — 저장은 비밀번호만');
-    chk(r.on === RS.OPEN_HINT.onPw && r.off === RS.OPEN_HINT.offPw && r.plain === RS.OPEN_HINT.off, '★ 걸린 방의 공개 안내 — 켬 «🔒 로 보여요» · 끔 · 해제하면 원래 글');
-    const HB = "!!(m && m.locked === true));   // 비밀번호를 걸어도";
-    chk(UI_SRC.includes(HB) && (await lockCase(UI_SRC.replace(HB, "false);   // 비밀번호를 걸어도"))).on !== RS.OPEN_HINT.onPw, '  mutation test — 잠김을 안 보면 빨강');
+    const WHAT = {
+      hint: '걸린 방 — «같이 켤 수 없어요» 안내 · 공개가 꺼져 있으면 네 칸 안내에 «공개는 꺼져요» 가 없다',
+      asks: '★ 걸린 방의 공개를 켜면 저장하지 않고 «공개로 바꿀까요» 부터', repaint: '  묻는 동안 meta 가 다시 와도 확인창 · 체크가 그대로',
+      no: '★ [취소] → 공개 끔 그대로 · 보내지 않는다', untick: '  묻는 중에 체크를 풀어도 [취소] 와 같다', oneBox: '  해제 확인창과 공개 확인창은 하나만 뜬다',
+      yes: '★ [공개로 바꾸기] → 공개 켬 · 비밀번호 해제를 한 번에 보낸다', gone: '  묻는 사이 비밀번호가 풀렸거나 칸을 닫으면 확인창을 거둔다',
+      refused: '★ 거절 · 실패 → 공개를 도로 끄고 알린다', noLic: '★ 라이선스가 없어 못 푸는 방장 — 공개를 되돌리고 까닭 글', unknown: '  라이선스를 모르면 «확인 중» 만',
+      licLost: '  묻는 사이 라이선스가 없어지면 확인창을 거둔다', race: '★ 비밀번호를 거는 저장이 가는 중에 공개를 켜도 둘 다 켜지지 않는다(답을 보고 묻는다)', both: '★ 이미 둘 다 켜진 방은 있는 그대로 그린다',
+    };
+    const r = await eitherCase();
+    for(const k of Object.keys(WHAT)) chk(r[k] === true, WHAT[k]);
+    const EITHER_BREAKS = [
+      ["    if(isLocked(meta())){ askOpen(v); return; }\n", "", 'asks', '★ 묻지 않고 둘 다 켬'],
+      ["send({ open: true, pw: null })", "send({ open: true })", 'yes', '★ 공개로 바꿔도 비밀번호가 남음'],
+      ["    await saving;   // 비밀번호를 거는", "    // 비밀번호를 거는", 'race', '★ 앞 저장을 안 기다림'],
+      ["m.open === true || !v.el('OpenConfirm').hidden;", "m.open === true;", 'repaint', '묻는 중에 체크가 꺼짐'],
+      ["  if(!isLocked(m) || m.open === true) v.el('OpenConfirm').hidden = true;", "", 'gone', '풀린 뒤에도 확인창이 남음'],
+      ["  if(noLicense()){ back(); showPwError(v, PW_TEXT.openLocked); return; }\n", "", 'noLic', '못 푸는 까닭을 안 알림'],
+      ["  if(!licensedOrAsk()){ back(); return; }\n", "", 'unknown', '★ 모르는 라이선스로 확인창이 뜸'],
+      ["closePwEntry(v); closeOpenConfirm(v); }", "closePwEntry(v); }", 'licLost', '라이선스가 없어져도 확인창이 남음'],
+      ["  if(!v.el('Open').checked && !v.el('OpenConfirm').hidden){ closeOpenConfirm(v); return; }", "", 'untick', '묻는 중에 풀면 확인창이 남음'],
+      ["v.el('Open').checked ? PW_TEXT.enterOpen : PW_TEXT.enter", "PW_TEXT.enterOpen", 'hint', '꺼진 공개를 «꺼져요» 라 함'],
+    ];
+    const missed = [];
+    for(const [from, to, key, what] of EITHER_BREAKS){
+      if(UI_SRC.indexOf(from) < 0){ missed.push('글 못 찾음: ' + what); continue; }
+      let rr; try{ rr = await eitherCase(UI_SRC.split(from).join(to)); }catch(_){ rr = {}; }
+      if(rr[key]) missed.push(what);
+    }
+    chk(!missed.length, 'mutation test ' + EITHER_BREAKS.length + '가지를 다 잡는다' + (missed.length ? ' — 못 잡음: ' + missed.join(' · ') : ''));
+    delete global.document;
   }
 
   say('── 3-3. 🙋 방장만 초대');

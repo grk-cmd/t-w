@@ -244,7 +244,7 @@ say('── 4. room-create-ui.js — 가짜 DOM');
     out.lateYes = u.el('rcPw').disabled === false && u.el('rcChTogether').disabled === false;
     return out;
   }
-  /* 비밀번호를 체크하면 «공개» 가 꺼진다 — 다시 켤 수 있고, 체크를 풀면 전 값으로 */
+  /* 비밀번호와 공개는 하나만 — 비밀번호를 체크하면 공개가 꺼지고(풀면 전 값으로), 공개를 켜면 비밀번호가 풀린다 */
   async function openCase(src){
     const out = {};
     const mkOpen = (o) => { const u = mk(Object.assign({ src, licensed: true }, o)); u.ui.open('workingroom'); return u; };
@@ -267,13 +267,24 @@ say('── 4. room-create-ui.js — 가짜 DOM');
     set(u, 'rcPw', true); u.ui.close(); u.ui.open('workingroom');   // 공개를 끈 채 체크하고 닫았다 — 앞 창의 «끔» 이 다음 창에 남으면 안 된다
     out.reopen = out.reopen && isOpen(u) === true;
     u = mkOpen();
-    set(u, 'rcPw', true); set(u, 'rcOpen', true); u.el('rcTitle').oninput();   // 다시 켠 뒤 다시 그려도 켜진 채
-    out.userOn = isOpen(u) === true && hint(u) === RS.OPEN_HINT.onPw;
-    u.type('1234'); u.el('rcCreate').onclick();
-    out.userOn = out.userOn && u.made[0][1].open === true && u.made[0][1].pw === '1234';
+    const pwHint = (x) => x.el('rcPwHint').textContent, SWAP = '공개를 켜서 비밀번호는 꺼졌어요 · 둘은 같이 켤 수 없어요';
+    set(u, 'rcPw', true); u.el('rcTitle').oninput();   // 다시 그려도 비밀번호는 켜진 채
+    out.stays = u.el('rcPw').checked === true;
+    u.type('1234'); set(u, 'rcOpen', true); u.el('rcTitle').oninput();
+    out.swaps = isOpen(u) === true && hint(u) === RS.OPEN_HINT.on && u.el('rcPw').checked === false && u.el('rcPwEntry').hidden === true && u.pins.every((p) => p.value === '');
+    out.tells = pwHint(u) === SWAP;
+    set(u, 'rcOpen', false);
+    out.tells = out.tells && pwHint(u) === '';   // 공개를 도로 끄면 까닭 글도 없다
+    set(u, 'rcPw', true); set(u, 'rcOpen', true); u.el('rcCreate').onclick();
+    out.swaps = out.swaps && u.made[0][1].open === true && !('pw' in u.made[0][1]);
+    u.ui.open('workingroom');
+    out.fresh = pwHint(u) === '';
     u = mkOpen();
     set(u, 'rcPw', true); set(u, 'rcOpen', true); set(u, 'rcOpen', false); set(u, 'rcPw', false);
     out.userOff = isOpen(u) === false;
+    u = mkOpen();
+    set(u, 'rcOpen', false); set(u, 'rcPw', true); set(u, 'rcOpen', true);   // 꺼 두었던 공개를 켰다 — 체크하기 전 값(끔)으로 되돌리면 안 된다
+    out.userOff = out.userOff && isOpen(u) === true && u.el('rcPw').checked === false;
     u = mkOpen();
     set(u, 'rcPw', true); u.setLic(false); u.premChanged();   // 창을 연 채 라이선스가 없어져 체크가 풀림
     out.licLost = u.el('rcPw').checked === false && isOpen(u) === true && hint(u) === RS.OPEN_HINT.on;
@@ -284,18 +295,21 @@ say('── 4. room-create-ui.js — 가짜 DOM');
   }
   const oc = await openCase();
   chk(oc.hides && oc.sendsHidden, '★ 비밀번호를 체크하면 «방 목록에 공개» 가 꺼지고 안내가 바뀐다 · 그대로 만들면 open:false');
-  chk(oc.userOn, '★ 다시 켜면 켜진 채 — 다시 그려도 안 꺼지고 open:true 로 만든다');
+  chk(oc.swaps && oc.stays, '★ 비밀번호를 건 채 공개를 켜면 비밀번호가 풀리고 넣은 숫자를 지운다 · 만들면 open:true 에 pw 없음');
+  chk(oc.tells && oc.fresh, '★ 왜 꺼졌는지 칸 아래에 알린다 · 공개를 도로 끄거나 창을 다시 열면 글이 없다');
   chk(oc.restores && oc.keepsOff, '★ 체크를 풀면 체크하기 전 값(켬 · 끔)으로 돌아간다');
   chk(oc.userOff, '  비밀번호를 켠 뒤 공개를 직접 골랐으면 체크를 풀어도 고른 대로');
   chk(oc.licLost && oc.unknownKeeps, '  라이선스가 없어져 체크가 풀려도 돌아간다 · «확인 중» 이면 공개를 안 건드린다');
   chk(oc.reopen && oc.reopenHides, '  다시 열면 공개 켬 · 다시 체크하면 또 꺼진다');
   const OPEN_BREAKS = [
     ["openBeforePw = $('rcOpen').checked; $('rcOpen').checked = false; return;", "openBeforePw = $('rcOpen').checked; return;", 'hides', '★ 비밀번호를 켜도 공개가 남음'],
-    ["  if(on === pwOn) return;\n", "", 'userOn', '★ 그릴 때마다 꺼서 다시 켤 수 없음'],
+    ["  if(pwOffByOpen) $('rcPw').checked = false;\n", "", 'swaps', '★ 비밀번호와 공개가 같이 켜짐'],
+    ["(pwOffByOpen ? PW_TEXT.offByOpen : '')", "''", 'tells', '★ 왜 꺼졌는지 안 알림'],
+    ["  pwOffByOpen = false;\n  pins", "  pins", 'fresh', '다시 연 창에 앞 까닭 글이 남음'],
     ["  if(openBeforePw !== null) $('rcOpen').checked = openBeforePw;\n", "", 'restores', '★ 체크를 풀어도 안 돌아옴'],
     ["  if(openBeforePw !== null) $('rcOpen').checked = openBeforePw;", "  $('rcOpen').checked = true;", 'keepsOff', '★ 꺼 둔 공개가 켜짐'],
-    ["() => { openBeforePw = null; paint(); }", "() => { paint(); }", 'userOff', '직접 고른 공개를 덮어씀'],
-    ["  pwOn = false;\n  openBeforePw = null;\n  pins", "  pins", 'reopen', '★ 다시 열 때 앞 상태가 남음'],
+    ["() => {\n  openBeforePw = null;\n", "() => {\n", 'userOff', '직접 고른 공개를 덮어씀'],
+    ["  pwOn = false;\n  openBeforePw = null;\n", "", 'reopen', '★ 다시 열 때 앞 상태가 남음'],
     ["  paint();\n  if($('rcPw').checked) pins.focus();", "  paintPw();\n  if($('rcPw').checked) pins.focus();", 'hides', '안내 글이 안 바뀜'],
   ];
   const opMissed = [];
