@@ -363,6 +363,18 @@ async function judgeUi(src) {
     chk(n0 === 2 && h1.split('새 답변').length === 2 && h1.indexOf('새 답변') > h1.indexOf('data-id="B-5"'), '★ 본 글의 «새 답변» 은 서버에 적힌 순간 목록에서 지운다 · 다른 글 것은 그대로');
   }
   {
+    /* 목록을 받는 중에 «봤음» 이 끝난 때 — 옛 목록을 그리지 않고, 앞서 만들어진 답의 «새 답변» 도 붙이지 않는다 */
+    const b = boot(src), w = defer(), l = defer(), mineRows = () => ({ items: [row('B-1', { mine: true, unseen: true }), row('B-5', { mine: true, unseen: true })], next: null }); await b.ui.start();
+    b.impl.list = mineRows; b.tab.click(); await flush();
+    b.impl.detail = () => post('B-1', { mine: true, answeredAt: 5 }); b.impl.seen = () => w.p;
+    b.ctx._bugBoardOpen('B-1'); await flush(); b.impl.list = () => l.p; b.clickAct('back'); await flush();
+    w.res(); await flush(); const mid = b.el('bbRows').innerHTML; l.res(mineRows()); await flush(); const end = b.el('bbRows').innerHTML;
+    chk(/불러오는 중/.test(mid) && !/data-id=/.test(mid), '★ 목록을 받는 중에 봤음이 끝나도 «불러오는 중…» 그대로 · 앞 목록을 그리지 않는다');
+    chk(end.split('새 답변').length === 2 && end.indexOf('새 답변') > end.indexOf('data-id="B-5"'), '★ 봤음보다 먼저 만들어진 목록 답이 늦게 와도 본 글에는 붙지 않는다');
+    b.impl.list = mineRows; b.tab.click(); await flush();
+    chk(b.el('bbRows').innerHTML.split('새 답변').length === 3, '  그 뒤 새로 받은 목록의 새 답변은 다시 보인다');
+  }
+  {
     /* 🙈 공개 제보 익명 — 서버가 받고(bugAnon) · 공개 · 공지 아님일 때만 체크가 보이고, 고른 것만 싣는다 */
     const b = boot(src); await b.ui.start();
     const openW = async () => { b.el('bbWriteBtn')._L.click[0](); await flush(); b.el('bbWTitle').value = '익명 제목'; b.el('bbWBody').value = 'b'; b.el('bbWCat').value = 'bug'; b.el('bbWEnv').checked = false; };
@@ -774,6 +786,9 @@ chk(/\.ext-link\{[^}]*cursor:pointer/.test(HTML), '  주소 칸 모양(.ext-link
     ['🩺 동의를 안 실음', UI.replace('    if(agreed !== null) p.logsConsent = agreed;\n', ''), '고른 값이 안 감'],
     ['🩺 올리기 전에 보관', UI.replace('      r = await bugApi.write(p);\n      if(p.logsConsent && at === epoch) await bugLogs.keepFor(r.number);', "      if(p.logsConsent) await bugLogs.keepFor('B-9');\n      r = await bugApi.write(p);"), '안 올라간 글의 보관본'],
     ['🩺 쓰던 답글을 지움', UI.replace('const replying = () => {', 'const replying = () => { return false;'), '답글이 사라짐'],
+    ['받는 동안 앞 목록을 남김', UI.replace('nextCursor = null; rows = [];', 'nextCursor = null;'), '다른 필터에 옛 줄이 보임'],
+    ['받는 중에 본 글을 잊음', UI.replace('      seenWhile.add(number);\n', ''), '새 답변이 다시 붙음'],
+    ['본 글을 계속 기억', UI.replace('seen = seenWhile = new Set();', 'seen = seenWhile;'), '진짜 새 답변이 숨음'],
     ['봤음 뒤 목록을 안 고침', UI.replace("if(old.length) $('bbRows').innerHTML = rows.map(rowHtml).join('');", ''), '본 글에 표시가 남음'],
     ['남의 글에도 별', UI.replace("(d.mine ? MINE_STAR : '')", 'MINE_STAR'), '내 글을 구분 못 함'],
     ['목록의 내 글에 별이 없음', UI.replace("(it.mine ? MINE_STAR : '')", "''"), '익명 글 사이에서 못 찾음'],

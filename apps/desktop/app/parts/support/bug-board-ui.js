@@ -97,6 +97,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
   let rtHooked = false;
   let filter = 'all', cursors = [null], nextCursor = null;
   let rows = [];              // 지금 목록에 그린 줄(봤음 뒤 «새 답변» 표시를 끄려고)
+  let seenWhile = new Set();  // 지금 목록 요청이 나간 뒤 «봤음» 이 끝난 글 — 요청마다 새로 만든다(다음 답의 진짜 새 답변을 숨기지 않게)
   let listGen = 0, postGen = 0, quotaGen = 0;
   let cur = null;             // 연 글 { number, post(받았으면) }
   let pick = null;            // 📎 답글 사진 고르기 칸(그 글을 그릴 때 만든다 · 다시 그리면 버린다)
@@ -162,8 +163,8 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const box = $('bbRows'); if(!box) return;
     document.querySelectorAll('#bbListView .bb-flt').forEach(b => b.classList.toggle('on', b.dataset.f === filter));
     const page = cursors.length;
-    const g = ++listGen;
-    nextCursor = null;
+    const g = ++listGen, seen = seenWhile = new Set();
+    nextCursor = null; rows = [];   // 받는 동안 앞 목록을 다시 그리지 않게
     if(!ready){ rows = []; box.innerHTML = '<div class="bb-empty">로그인 뒤에 볼 수 있어요</div>'; setPager(page); return; }
     box.innerHTML = '<div class="bb-empty">불러오는 중…</div>';
     setPager(page);
@@ -183,6 +184,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     if(g !== listGen) return;   // 그사이 필터 · 쪽이 바뀌었거나 reset — 늦은 답은 버린다
     nextCursor = res.next;
     rows = notes.concat(res.items);
+    rows.forEach(r => { if(seen.has(r.number)) r.unseen = false; });   // 봤음이 적히기 전에 만들어진 답일 수 있다
     box.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<div class="bb-empty">' + emptyText(f, page) + '</div>';
     box.scrollTop = 0;   // 목록은 #bbRows 안에서 스크롤한다(창 높이 고정) — 쪽을 넘기면 맨 위부터
     setPager(page);
@@ -252,9 +254,10 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     if(a.imageN > 0) return '<div class="bb-img-note">' + esc(IMG.hidden(a.imageN)) + '</div>';
     return '';
   }
-  /* 봤음 — 서버에 적은 뒤 배지를 다시 받고 그 줄의 «새 답변» 을 끈다. 실패는 조용히(다음에 열 때 다시) */
+  /* 봤음 — 서버에 적은 뒤 배지를 다시 받고 목록에서 «새 답변» 을 지운다(목록을 받는 중이면 그 답에 반영). 실패는 조용히(다음에 열 때 다시) */
   function markSeen(number){
     bugApi.seen(number).then(() => {
+      seenWhile.add(number);
       const old = rows.filter(r => r.number === number && r.unseen);
       old.forEach(r => { r.unseen = false; });
       if(old.length) $('bbRows').innerHTML = rows.map(rowHtml).join('');   // 서버에 적히기 전에 목록으로 돌아왔어도 «새 답변» 이 남지 않게
