@@ -86,7 +86,7 @@ function viewOf(kind, my, min, latest, up, wantUpdate, account){
   return {
     kind,
     title: '새 버전 ' + latest,
-    body: '새 버전 ' + latest + '이 나왔어요. 지금 업데이트할까요? (지금 버전 ' + my + ')',
+    body: '새 버전 ' + latest + '이 나왔어요. 지금 업데이트할까요?\n(지금 버전 ' + my + ')',   // 지금 버전은 둘째 줄(white-space: pre-line)
     buttons: [main, { label: '나중에', action: ACT.LATER }],
     note: u.status === 'error' ? FAIL_NOTE : '',
     linkUrl: u.status === 'error' ? RELEASES_URL : null,   // 안내가 가리키는 링크를 같이 보인다
@@ -293,7 +293,7 @@ function createUpdateDom(doc){
     const inner = doc.createElement('div');
     inner.style.cssText = 'padding:14px;display:flex;flex-direction:column;gap:9px;';
     const body = doc.createElement('div');
-    body.style.cssText = 'font-size:12px;line-height:1.55;color:var(--ink,#222);';
+    body.style.cssText = 'font-size:12px;line-height:1.55;color:var(--ink,#222);white-space:pre-line;';
     const row = doc.createElement('div');
     row.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
     const note = doc.createElement('div');

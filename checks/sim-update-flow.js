@@ -95,6 +95,7 @@ async function suite(M, label){
   const v = t.ui.log[t.ui.log.length - 1];
   chk(v.title === '새 버전 0.13.1' && v.buttons.length === 2 && v.buttons[1].label === '나중에' && !/공지/.test(v.body), '  ↳ 버전만 보인다 · [업데이트] [나중에]');
   chk(/지금 업데이트할까요/.test(v.body) && v.buttons[0].label === '업데이트', '  ↳ 윈도우는 «지금 업데이트할까요?» · [업데이트]');
+  chk(/업데이트할까요\?\n\(지금 버전 /.test(v.body), '  ↳ «(지금 버전 …)» 은 둘째 줄');
   chk(!t.order.includes('notice'), '★ 업데이트 창이 떠 있는 동안은 공지를 안 띄운다 (로그인도 안 풀림)');
   t.f.press('later');
   r = await p;
