@@ -396,6 +396,8 @@ async function judgeUi(src) {
     chk(b.n('like') === 2 && lb.textContent === '👍 나도 겪었어요 9' && lb.classList.contains('on') && lb.disabled === true,
       '  성공 — 눌린 모양 · 서버가 돌려준 수(본 수 3 + 1 이 아니라 9)');
     b.env.codes.length = 0;
+    { const x = b.el('bbDetailView').innerHTML, head = x.slice(x.indexOf('bb-dhead'), x.indexOf('bb-dmeta'));
+      chk(/class="bb-dtitle">[^<]*<\/span><button class="bb-btn bb-vis"[^>]*data-act="vis"[^>]*>[^<]*<\/button><\/div>/.test(head) && x.split('data-act="vis"').length === 2 && x.indexOf('bb-vis-note') < x.indexOf('bb-body'), '공개 범위 버튼은 제목 줄 오른쪽 끝에 하나 · 안내는 바로 아래'); }
     b.impl.setVis = () => { throw apiErr(409, 'BUG_VIS_LOCKED'); };
     b.clickAct('vis', { vis: 'prv' }); await flush();
     chk(b.calls.find(c => c[0] === 'setVis').slice(1).join() === 'B-1,7,prv' && b.el('bbVErr').textContent === M.BUG_VIS_LOCKED && b.env.codes.length === 0,

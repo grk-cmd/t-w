@@ -211,10 +211,11 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     if(logsOn() && d.mine) bugLogs.settle(number, d);   // 요청이 열려 있고 보관본이 있으면 받은 글 그대로 보낸다
     const h = [], kept = bugLogs.has(number), canPickLog = bugLogUi.canPick(d, kept);
     h.push(backBtn);
-    h.push('<div class="bb-dhead">' + chip(d) + '<span class="bb-tag">' + (d.notice ? '📌' : d.vis === 'pub' ? '[공개]' : '[비공개]') + '</span>' + esc(d.title || '(제목 없음)') + '</div>');
+    const vis = !admin() && d.canReply ? visForm(d) : { btn: '', note: '' };   // 공개 범위 바꾸기 — 버튼은 제목 줄 오른쪽 끝 · 까닭은 바로 아래
+    h.push('<div class="bb-dhead">' + chip(d) + '<span class="bb-tag">' + (d.notice ? '📌' : d.vis === 'pub' ? '[공개]' : '[비공개]') + '</span><span class="bb-dtitle">' + esc(d.title || '(제목 없음)') + '</span>' + vis.btn + '</div>');
     // 글 번호(B-MMDD-n)는 관리자에게만 — 커밋 · PR 에서 제보를 가리키는 번호다.
-    h.push('<div class="bb-dmeta">' + (admin() ? '<span class="bb-no">' + esc(d.number) + '</span> · ' : '') +
-      whoName(d) + ' · ' + fmtDate(d.createdAt, true) + (d.notice ? '' : ' · ' + esc(catName(d.cat))) + '</div>');
+    h.push('<div class="bb-dmeta"><span>' + (admin() ? '<span class="bb-no">' + esc(d.number) + '</span> · ' : '') +
+      whoName(d) + ' · ' + fmtDate(d.createdAt, true) + (d.notice ? '' : ' · ' + esc(catName(d.cat))) + '</span>' + vis.note + '</div>');
     h.push('<div class="bb-body">' + linked(d.body) + '</div>');
     if(d.env) h.push('<div class="bb-env">🖥 ' + esc(d.env) + '</div>');
     if(d.vis === 'pub' && !d.notice){
@@ -237,7 +238,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     });
     h.push(bugLogUi.authorHtml(d, kept));
     if(admin()) h.push(adminForm(d));
-    else if(d.canReply) h.push(visForm(d) + authorForm(d, canPickLog));
+    else if(d.canReply) h.push(authorForm(d, canPickLog));
     box.innerHTML = h.join('');
     pick = $('bbAtt') ? bugImages.picker($('bbAtt'), $('bbRErr'), d.imageMax) : null;
     logPick = $('bbLogAtt') ? bugLogUi.picker($('bbLogAtt'), $('bbRErr'), d.logMax) : null;
@@ -278,9 +279,9 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
   function visForm(it){
     const to = it.vis === 'pub' ? 'prv' : 'pub';
     const can = lib.canChangeVis(it);
-    return '<div class="bb-row2 bb-vis"><button class="bb-btn" type="button" data-act="vis" data-vis="' + esc(to) + '"' + (can ? '' : ' disabled') + '>' +
-      (to === 'prv' ? '🔒 비공개로 바꾸기' : '🌐 공개로 바꾸기') + '</button>' +
-      '<span class="bb-hint">' + esc(can ? lib.BUG_VIS_NOTE : lib.BUG_VIS_LOCKED) + '</span></div><div class="bb-err" id="bbVErr"></div>';
+    return { btn: '<button class="bb-btn bb-vis" type="button" data-act="vis" data-vis="' + esc(to) + '"' + (can ? '' : ' disabled') + '>' +
+      (to === 'prv' ? '🔒 비공개로 바꾸기' : '🌐 공개로 바꾸기') + '</button>',
+      note: '<span class="bb-vis-note">' + esc(can ? lib.BUG_VIS_NOTE : lib.BUG_VIS_LOCKED) + '</span></div><div class="bb-err bb-vis-err" id="bbVErr">' };
   }
   async function submitVis(btn){
     if(busy || !cur || !cur.post) return;

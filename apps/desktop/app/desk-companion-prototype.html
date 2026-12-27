@@ -3923,7 +3923,12 @@
   /* 상세 */
   .bb-back{margin-bottom:8px;}
   .bb-dhead{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:bold;}
-  .bb-dmeta{font-size:10.5px;color:var(--ink-soft);margin:4px 0 8px;}
+  .bb-dtitle{flex:1;min-width:0;overflow-wrap:anywhere;}
+  .bb-dhead .bb-vis{flex:none;font-weight:normal;}
+  .bb-dmeta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;font-size:10.5px;color:var(--ink-soft);margin:4px 0 8px;}
+  .bb-vis-note{margin-left:auto;font-size:10px;}
+  .bb-vis-err{text-align:right;margin:-4px 0 6px;}
+  .bb-vis-err:empty{display:none;}
   .bb-no{font-family:ui-monospace,Menlo,Consolas,monospace;user-select:text;}
   .bb-adm{font-size:.9em;}
   .bb-body{white-space:pre-wrap;word-break:break-word;line-height:1.7;padding:10px;background:#fff;
