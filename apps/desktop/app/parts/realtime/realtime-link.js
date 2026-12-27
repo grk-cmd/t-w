@@ -11,6 +11,7 @@
  *       helloExtra(hello 선택 칸 객체 — 없으면 안 싣는다) · helloFields(phase: 'open' | 'refresh') → 객체(연결마다 · 갱신마다 달라지는 칸 — 있으면 helloExtra 대신),
  *       requestKinds(rid 로 묻는 요청 t 목록) · answers({ 답 t: 요청 t }),
  *       idleCloseMs(0 이면 쉬어도 안 닫음) · busy() → 쉬면 닫기를 미룰까 · reconnectWanted() → 다시 붙기 타이머가 울렸을 때 붙을까,
+ *       onApiRecover(fn) → API 가 돌아왔다는 알림에 건다(shared/api-health.js onRecover — 없으면 안 건다),
  *       hooks: { onReady(readyMsg), onMessage(m), onClosed(wasReady, fatal, closeCode, closeReason) } — fatal 'readyTimeout' 은 hello 뒤 ready 가 안 옴 · 'timeout' 은 소켓도 못 엶 · closeCode 는 웹소켓 닫힘 번호(4001 · 4004 …) | null · closeReason 은 서버가 실은 까닭(없으면 ''),
  *       now · setTimeout · clearTimeout · random · log 는 검사용(기본 전역).
  * 내보냄: createRealtimeLink(deps) → { enabled, ensureReady(ms, o), request(msg, map), send(o), close(), drop(), scheduleReconnect(o), reconnectNow(),
@@ -26,6 +27,10 @@ export const LINK_TIMING = Object.freeze({
   TOKEN_LEAD_MS: 5 * 60 * 1000,  // 만료 5분 전에 새 토큰으로 hello
   TOKEN_FALLBACK_MS: 50 * 60 * 1000,
   TOKEN_MIN_MS: 60 * 1000,
+  /* 갱신 hello 가 error unavailable(서버가 API 로 토큰을 확인하지 못함)이면 이 범위에서 흩어 다시 보낸다.
+     서버는 옛 토큰 만료 + 5분에 끊으니 만료 5분 전 첫 갱신부터 10분 안에 여러 번 닿는다 · 모든 앱이 같은 때 API 를 두드리지 않게 흩는다 */
+  REFRESH_RETRY_MS: Object.freeze([30 * 1000, 60 * 1000]),
+  REFRESH_REPLY_MS: 10 * 1000,   // 갱신 hello 의 답(ready · error)을 기다리는 시간 — 넘으면 unavailable 과 같게 다시
   FAIL_COOLDOWN_MS: 60 * 1000,
 });
 /* ready 전 error 뒤 서버가 닫을 번호(서버 PROTOCOL 7-1 «error 를 먼저 보내는 닫힘») — 앱이 먼저 끊어도 부르는 쪽이 같은 번호로 판단하게 */
@@ -56,6 +61,8 @@ export function createRealtimeLink(deps){
 
   let ws = null, gen = 0, opening = false, ready = false, fatal = null, closeCode = null, closeReason = '';
   let token = null, helloVer = null, forceToken = false, authRetried = false;
+  /* 갱신 hello 는 한 번에 하나 — refreshing: 토큰 받기부터 답(ready · error)까지 · refreshAgain: 지난 갱신이 unavailable(API 복귀 때 바로 한 번) */
+  let refreshing = false, refreshAgain = false, refreshReplyTimer = null;
   let tokenTimer = null, idleTimer = null, reconnectTimer = null, connectTimer = null, attempt = 0;
   let readyWaiters = [];
   let failAt = -Infinity, failCode = null, failUrl = null, curUrl = null;
@@ -140,6 +147,7 @@ export function createRealtimeLink(deps){
     if(connectTimer){ tClear(connectTimer); connectTimer = null; }
     if(tokenTimer){ tClear(tokenTimer); tokenTimer = null; }
     if(idleTimer){ tClear(idleTimer); idleTimer = null; }
+    clearRefresh();
     if(!wasReady){ failAt = now(); failCode = fatal || 'closed'; failUrl = curUrl; }
     settleReady({ ok: false, code: fatal || 'closed' });
     const pending = [...reqWaiters.values()]; reqWaiters.clear();
@@ -181,20 +189,48 @@ export function createRealtimeLink(deps){
     return true;
   }
 
-  function scheduleToken(){
+  function armToken(delay, force){
     if(tokenTimer){ tClear(tokenTimer); tokenTimer = null; }
-    const exp = jwtExpMs(token);
-    const delay = exp ? Math.max(T.TOKEN_MIN_MS, exp - now() - T.TOKEN_LEAD_MS) : T.TOKEN_FALLBACK_MS;
-    tokenTimer = tSet(async () => {
-      tokenTimer = null;
-      let tk = null;
-      try{ tk = await deps.getToken(true); }catch(_){ tk = null; }
-      if(!ready || !tk){ if(ready) scheduleToken(); return; }
-      token = tk;
-      send(hello(tk, 'refresh'));
-      scheduleToken();
-    }, delay);
+    tokenTimer = tSet(() => { tokenTimer = null; refresh(force); }, delay);
   }
+  function scheduleToken(){
+    const exp = jwtExpMs(token);
+    armToken(exp ? Math.max(T.TOKEN_MIN_MS, exp - now() - T.TOKEN_LEAD_MS) : T.TOKEN_FALLBACK_MS, true);
+  }
+  /* 다시 보낼 땐 방금 받은 새 토큰을 그대로 쓴다(getToken(false)) — 30~60초마다 토큰을 새로 받지 않게 */
+  function scheduleRefreshRetry(){
+    refreshAgain = true;
+    const [lo, hi] = T.REFRESH_RETRY_MS;
+    armToken(Math.round(lo + (hi - lo) * random()), false);
+  }
+  function clearRefresh(){
+    refreshing = false; refreshAgain = false;
+    if(refreshReplyTimer){ tClear(refreshReplyTimer); refreshReplyTimer = null; }
+  }
+  /* 갱신 hello 를 하나 보낸다 — 이미 하나가 답을 기다리면 아무 일 없음. 다음 갱신은 답이 정한다(onMsg ready · error). */
+  async function refresh(force){
+    if(refreshing || !ready) return;
+    refreshing = true;
+    const my = gen;
+    let tk = null;
+    try{ tk = await deps.getToken(force); }catch(_){ tk = null; }
+    if(my !== gen || !ready) return;   // 그 사이 연결이 바뀜 — closed · close 가 이미 풀었다
+    if(!tk){ refreshing = false; scheduleToken(); return; }
+    token = tk;
+    if(!send(hello(tk, 'refresh'))){ refreshing = false; return; }
+    refreshReplyTimer = tSet(() => {
+      refreshReplyTimer = null;
+      if(my !== gen || !refreshing) return;
+      refreshing = false;
+      scheduleRefreshRetry();
+    }, T.REFRESH_REPLY_MS);
+  }
+  function refreshAnswered(){
+    refreshing = false;
+    if(refreshReplyTimer){ tClear(refreshReplyTimer); refreshReplyTimer = null; }
+  }
+  /* API 가 돌아옴 — 지난 갱신이 unavailable 이면 다음 차례를 기다리지 않고 지금 한 번(서버가 끊기 전에 닿게) */
+  if(deps.onApiRecover) deps.onApiRecover(() => { if(refreshAgain) refresh(false); });
 
   function cancelIdle(){
     if(idleTimer){ tClear(idleTimer); idleTimer = null; }
@@ -219,6 +255,7 @@ export function createRealtimeLink(deps){
     if(connectTimer){ tClear(connectTimer); connectTimer = null; }
     if(tokenTimer){ tClear(tokenTimer); tokenTimer = null; }
     if(idleTimer){ tClear(idleTimer); idleTimer = null; }
+    clearRefresh();
   }
 
   /* ms: ready 를 기다릴 시간(기본 CONNECT_TIMEOUT_MS). o.retry: 방금 못 붙은 주소라도(FAIL_COOLDOWN_MS 안) 다시 붙어 본다. */
@@ -275,7 +312,8 @@ export function createRealtimeLink(deps){
         settleReady({ ok: true });
         scheduleIdle();
       }else{
-        scheduleToken();   // 토큰 갱신 hello 의 답
+        refreshAnswered(); refreshAgain = false;   // 토큰 갱신 hello 의 답
+        scheduleToken();
       }
       return;
     }
@@ -286,7 +324,17 @@ export function createRealtimeLink(deps){
         drop();
         return;
       }
-      if(m.code === 'auth' && m.ref === 'hello') return;   // 갱신 실패 — 만료 뒤 서버가 끊으면 재연결이 새 토큰을 받는다
+      if(m.code === 'auth' && m.ref === 'hello'){   // 갱신 실패 — 만료 뒤 서버가 끊으면 재연결이 새 토큰을 받는다
+        refreshAnswered(); refreshAgain = false;
+        scheduleToken();
+        return;
+      }
+      /* 서버가 API 로 새 토큰을 확인하지 못함 — 옛 토큰으로는 만료 + 5분에 끊긴다. 흩은 시간 뒤 다시 보내고, API 가 돌아오면 바로 한 번 */
+      if(ready && m.code === 'unavailable' && m.ref === 'hello'){
+        refreshAnswered();
+        scheduleRefreshRetry();
+        return;
+      }
       /* rid 를 실어 보낸 요청의 오류 — 그 rid 의 요청이 오류 메시지(t:'error' · code)를 받는다. 짝이 없는 rid 는 다른 모듈(방 · 대화)의 요청일 수 있어 훅으로 넘긴다.
          ★ 짝을 «추측» 하지 않는다(같은 종류의 먼저 보낸 요청에 붙이기 없음) — 서버가 모든 오류에 rid 를 돌려준다(PROTOCOL rid). */
       if(typeof m.rid === 'string'){

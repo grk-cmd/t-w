@@ -171,6 +171,24 @@ async function judge(S){
     const tw = mk(S, { of: { A: [book('p')] } });
     await tw.st.pullMine(); await tw.st.openView('A');
     chk(ids(tw.st.mine().books) === 'a,b' && ids(tw.st.view().books) === 'p', '내 책장과 보는 집 책은 따로 든다');
+    /* 👁 미리보기 — 내 집을 방문자 시점으로: 남의 집 경로(GET of 내 코드)를 부르지 않고 내 책장의 공개 책 */
+    const pv = mk(S, { books: [book('a', { pub: true }), book('b'), book('c', { pub: true })] });
+    await pv.st.pullMine();
+    chk(await pv.st.openView('ME', true) && pv.st.view().load === 'ready' && ids(pv.st.view().books) === 'a+,c+' && count(pv.log, /^GET/) === 1, '미리보기 — 받은 내 책장의 공개 책만 · 요청 0(GET of 없음)');
+    await pv.st.put([book('a', { pub: true }), book('b', { pub: true }), book('c', { pub: true })]);
+    chk(ids(pv.st.view().books) === 'a+,b+,c+', '  미리보기 중 내 책장이 바뀌면 같이 바뀐다(사본 없음)');
+    pv.st.closeView();
+    chk(pv.st.view().load === 'idle' && pv.st.view().books.length === 0, '  미리보기 끝 → 보는 집 비움');
+    const pi = mk(S, { books: [book('a', { pub: true })] });
+    chk(await pi.st.openView('ME', true) && ids(pi.st.view().books) === 'a+' && count(pi.log, /^GET mine$/) === 1 && count(pi.log, /^GET of/) === 0, '  아직 안 받았으면 내 책장을 한 번 받는다(GET of 없음)');
+    chk(await pi.st.openView('ME', true) && count(pi.log, /^GET/) === 1, '  두 번째 미리보기는 요청 0');
+    const pf = mk(S, { mineErr: apiErr(503, 'X') });
+    await pf.st.openView('ME', true);
+    chk(pf.st.view().load === 'failed' && !pf.log.some((l) => /^error/.test(l)), '  미리보기 시작 받기 실패 → failed · 번호 없음(남의 집 구경과 같다)');
+    await pf.st.retryView();
+    chk(count(pf.log, /^error E-MH-26$/) === 1 && count(pf.log, /^GET of/) === 0, '  [다시 시도] 가 또 실패하면 E-MH-26 · 내 책장을 받는다(GET of 없음)');
+    pf.st.reset();
+    chk(pf.st.view().load === 'idle' && pf.st.view().owner === null, '  계정을 놓으면 미리보기 상태도 비운다');
   }
 
   say('── 5. 계정 · 그림 올리기');
@@ -228,6 +246,9 @@ async function judge(S){
     ['ready 인데 또 받음(저장 중 받기 포함)', S.ST.replace("if(mineSt.load === LOAD.READY && !(opts && opts.merged)) return Promise.resolve(true);", ""), '다시 열기 0 · 덮지 않음'],
     ['없는 사람에 번호', S.ST.replace("if(f.kind === KIND.MISSING){ viewSt.load = LOAD.MISSING; viewSt.books = []; }", "if(false){}"), '없음'],
     ['구경 시작 실패에도 번호', S.ST.replace("if(numbered) report(e, 'load');", "report(e, 'load');"), '번호'],
+    ['미리보기가 남의 집 경로로 나를 받음', S.ST.replace("if(viewSt.own){ emit(); return pullMine({ quiet: true }).then(() => vg === viewSt.gen); }", ""), '미리보기'],
+    ['미리보기에 비공개 책도 보임', S.ST.replace("mineSt.books.filter((b) => b.pub)", "mineSt.books"), '공개 책만'],
+    ['미리보기 시작 실패에 번호', S.ST.replace("if(!quiet) report(e, 'load');", "report(e, 'load');"), '번호 없음'],
     ['50권 상한 빠짐', S.ST.replace("if(books.length > BOOKS && books.length > mineSt.books.length) return Promise.resolve('full');", ""), 'full'],
   ];
   for(const [name, src, what] of breaks){

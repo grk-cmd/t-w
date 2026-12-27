@@ -41,7 +41,7 @@ function lineFromWire(line, tabFromWire){
   return m;
 }
 
-/** @param {{ hub: { onMessage: Function, send: Function, isReady: () => boolean },
+/** @param {{ hub: { onMessage: Function, onState: Function, send: Function, isReady: () => boolean },
  *   api: { get: Function, put: Function, del: Function },   // 로그인 API 통로(TwApi.authed)
  *   roomCode: () => (string|null),   // 지금 들어가 있는 방(room-rt.js roomCode) — chatLine 에는 방 코드가 없다
  *   historyTabOf: (appTab: string) => string, tabFromWire: (w: string) => (string|null),   // room-rt.js 탭 바꾸기 한 벌
@@ -91,6 +91,24 @@ function createChatRt(deps){
       else warn('짝 없는 지우기 답의 rid 를 버립니다(줄은 반영) —', rid);
     }
   }
+
+  /* 🔌 다시 붙음 — 방 안에서 연결이 ready 를 벗어났다가 같은 방 welcome(resumed 든 다시 join 이든)이 오면 onReconnect 에 건 함수를 한 번씩 부른다.
+     서버는 끊긴 동안의 chatLine 을 다시 보내 주지 않는다 — 대화창(chat-ui.js)이 기록 · 안 읽은 수를 그 뒤만 다시 받는다. 첫 입장 welcome 은 다시 붙음이 아니다. */
+  const reconnectFns = [];
+  let lostRoom = null;   // ready 를 벗어날 때 들어가 있던 방
+  hub.onState((s) => { if(s !== 'ready'){ const r = deps.roomCode(); if(r) lostRoom = r; } });
+  hub.onMessage('welcome', (m) => {
+    const was = lostRoom;
+    lostRoom = null;
+    if(!was || !m || m.room !== was) return;
+    for(const fn of reconnectFns.slice()){ try{ fn(was); }catch(e){ warn('다시 붙음 처리 실패', e); } }
+  });
+  function onReconnect(fn){
+    reconnectFns.push(fn);
+    return () => { const i = reconnectFns.indexOf(fn); if(i >= 0) reconnectFns.splice(i, 1); };
+  }
+  /* 방을 나감(대화창이 알린다) — 끊긴 채 나갔으면 남은 lostRoom 이 나중에 같은 방에 새로 들어온 welcome 을 다시 붙음으로 세지 않게 */
+  function leftRoom(){ lostRoom = null; }
 
   hub.onMessage('chatLine', (msg) => { const m = fromWire(msg && msg.line); if(m) deliver(m, msg && msg.rid); });
   hub.onMessage('chatSaid', (msg) => {
@@ -242,10 +260,10 @@ function createChatRt(deps){
   function reset(){
     for(const w of Array.from(pendingSay.values())){ try{ w.done({ ok: false, code: 'reset' }); }catch(_){} }
     for(const c of Array.from(pendingClear.values())){ try{ c.done({ ok: false, code: 'reset' }); }catch(_){} }
-    live.clear(); liveRoom = null; subs.clear(); timedOut.clear();
+    live.clear(); liveRoom = null; subs.clear(); timedOut.clear(); lostRoom = null;
   }
 
-  return { sendText, sendGame, clear, subscribeSince, subscribeLog, getEmojis, putEmoji, deleteEmoji, reset,
+  return { sendText, sendGame, clear, subscribeSince, subscribeLog, getEmojis, putEmoji, deleteEmoji, onReconnect, leftRoom, reset,
     _debug: () => ({ live, subs, pendingSay, pendingClear, timedOut }) };
 }
 

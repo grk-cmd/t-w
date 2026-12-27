@@ -332,6 +332,17 @@ async function judge(S){
   W.mod.openDrawer(); await flush(); await W.ok(W.accs[2], okA(week({ version: 2, todayFocusSec: 1200 }), 1200));
   W.mod.addFocusSec(600); await flush(); W.accs[3].res({ status: 'failed', err: err('NETWORK') }); await flush();
   chk(W.codes() === 'E-FOCUS-11,E-FOCUS-11', '  ★ 실패 → 성공 → 다시 실패면 번호를 다시 띄운다(성공이 «한 번만» 을 푼다)');
+  /* API 복귀(0.14.7) — 못 올린 🎯집중 초를 한 번 올린다. 또 실패하면 초는 그대로 · 번호 다시 안 띄움 */
+  W = world(S); await W.up();
+  W.mod.addFocusSec(600); await flush();
+  W.accs[0].res({ status: 'failed', err: err('NETWORK') }); await flush();
+  await W.recover();
+  chk(W.accs.length === 2 && W.accs[1].deltaSec === 600, '★ API 복귀 → 못 올린 초를 한 번 올린다');
+  W.accs[1].res({ status: 'failed', err: err('NETWORK') }); await flush(); await W.tick(3);
+  chk(W.accs.length === 2 && W.codes() === 'E-FOCUS-11' && W.mod.view().rec.sec === 600 && W.timers.length === 0, '  또 실패하면 초 그대로 · 번호 다시 안 띄움 · 혼자 다시 안 보냄');
+  await W.recover(); await W.ok(W.accs[2], okA(week({ version: 2, todayFocusSec: 600 }), 600));
+  await W.recover();
+  chk(W.mod.view().rec.sec === 0 && W.accs.length === 3, '  다음 복귀에 올라가고 · 못 올린 초가 없으면 복귀에도 요청 0');
   W = world(S); W.store.set('tw.chalToday', JSON.stringify({ day: DAY, sec: 90000, done: 0, checks: {}, anchor: 0, fail: false, posted: false })); await W.up();
   chk(W.accs.length === 1 && W.accs[0].deltaSec === 86400, '★ 못 올린 초가 하루(86400)를 넘으면 86400 만 보낸다(서버 상한 · 넘으면 늘 거절돼 영영 못 줄인다)');
   await W.ok(W.accs[0], okA(week({ version: 2, todayFocusSec: 86400 }), 86400));
@@ -531,7 +542,7 @@ async function judge(S){
   chk(W.mod.view().load === 'failed' && W.codes() === '', '하루 경계 받기가 실패하면 failed · 번호 없음(사용자가 연 것이 아니다)');
   await W.tick(3);
   chk(W.gets.length === 2, '  틱은 failed 에서 혼자 다시 받지 않는다(타이머 없음)');
-  chk(W.recoverFns.length === 1, '  복귀 알림은 시작 때 한 번 건다');
+  chk(W.recoverFns.length === 2, '  복귀 알림은 시작 때 한 번씩 건다(다시 받기 · 못 올린 초 올리기)');
   await W.recover();
   chk(W.gets.length === 3 && W.diag.some((m) => m.includes('복귀')), '★ API 복귀 알림이 오면 한 번 다시 받는다 · 진단 한 줄(B-1209-5)');
   await W.ok(W.gets[2], week({ today: today('2026-11-14', '2026-W46', ENDS + 86400000) }));
@@ -641,6 +652,7 @@ async function judge(S){
     ["      if(sameGoal(next, cur)) return { when: 'same' };", "", '바뀐 요일이 없어도 «바로 적용» 이라 함'],
     ["const rows = i === todayIdx0 ? (cur.rules || {})[d] : (next.rules || {})[d];", "const rows = (next.rules || {})[d];", '📋 수정이 오늘 요일 줄까지 바꿈'],
     ["    recover.bind();   // 한 번만 건다", "    // 한 번만 건다", '복귀 알림을 안 걺(B-1209-5)'],
+    ["      health.onRecover(() => { if(started && load === 'ready') sendSoon(); });", "", '★ API 복귀에 못 올린 초를 안 올림(0.14.7)'],
     ["canRecover: () => started && load === 'failed',", "canRecover: () => started,", '받은 상태(ready)에서도 복귀 때 다시 받음'],
     ["      recover.failed(why);", "", '실패해도 복귀 다시 받기를 안 엶(B-1209-5)'],
     ["  function failed(why){ if(why !== 'recover') armed = true; }", "  function failed(why){ armed = true; }", '복귀로 다시 받다 실패해도 또 다시 받음(끝없이)', 'LS'],

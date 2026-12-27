@@ -7,12 +7,14 @@
      409 CONCURRENT_UPDATE 는 다른 기기가 먼저 고친 것 — 내 고침은 버리고, 고치기를 잠근 채 서버 것을 받아 그리고 알린다.
      실패는 고친 화면을 그대로 두고 E-GIFT-03 을 한 번(이어지는 실패는 한 번 · 성공하면 풂). 혼자 다시 보내지 않는다 — 다음 고침 · 로그아웃 올리기(flush) · 앱 끄기가 한 번.
      저장 중이거나 못 올린 고침이 있을 때 내 칸 받기는 요청하지 않는다(받은 판이 고친 칸을 덮지 않게).
+   받기: 이미 받았으면(ready) 다시 받지 않는다 — 마이홈 열기 · 집 옮기기 · 보내기 창 열기는 받은 칸을 쓴다. 다시 받는 길은 409(merged) · GIFT_SLOT_CHANGED(force) · 못 받음의 [다시 시도] · reset 뒤 처음 받기.
    deps: api — createGiftApi 가 돌려준 것(gift-api.js — fetchMine · fetchOf · uploadImage · saveMallangs · reset)
          giftLib — TwGiftApi(failOf · KIND · ERRORS · LIMITS) · errs — TwApiErrors(failOf 의 공통 code 표)
          apiErrors — TwApiErrors.store(공통 code 번호 알림 — notify(err, 표)) · notifyError — TwErrorCodes.notify · toast(msg)
    내보냄: createMallangStore(deps) → {
      mine() → { load, slots:[{ slot, imageUrl, enabled }], version, saving, uploading } (복사본) · view() → { owner, mine(내 집인가), load, slots }
-     onChange(fn) → 해제 함수 · pullMine({ site }?) → Promise<boolean>(지금 내 칸이 ready 인가 — 실패 번호 자리 site: 'load'(E-GIFT-01 · 기본) | 'sendOpen'(E-GIFT-07))
+     onChange(fn) → 해제 함수 · pullMine({ site, force }?) → Promise<boolean>(지금 내 칸이 ready 인가 — 실패 번호 자리 site: 'load'(E-GIFT-01 · 기본) | 'sendOpen'(E-GIFT-07) ·
+       ready 면 요청 0 — force 일 때만 다시 받는다)
      openView(code, isMine) → Promise<boolean>(답이 왔을 때 아직 그 집인가) · closeView()
      add(dataUrl) · toggle(i) · remove(i) → Promise<'ok'|'failed'|'conflict'|'stale'|'locked'|'busy'|'full'|'uploadFailed'>
      flush() → Promise — 저장 중이면 그 끝을, 못 올린 고침이 있으면 한 번 올린다(로그아웃 올리기 · 앱 끄기) · reset() — 계정을 놓을 때
@@ -73,6 +75,8 @@ function createMallangStore(deps){
   function pullMine(opts){
     const site = (opts && opts.site) || 'load';
     if(saving || again || failing) return Promise.resolve(mineSt.load === LOAD.READY);   // 고친 칸이 서버보다 새것이다 — 덮지 않는다
+    /* 이미 받았다(ready) — 마이홈을 다시 열어도 요청 0. 서버 칸이 바뀐 것을 안 때(409 merged · 보내기의 GIFT_SLOT_CHANGED force)만 다시 받는다 */
+    if(mineSt.load === LOAD.READY && !(opts && (opts.force || opts.merged))) return Promise.resolve(true);
     if(pullP) return pullP;
     pullP = runPull(site, !!(opts && opts.merged)).finally(() => { pullP = null; });
     return pullP;

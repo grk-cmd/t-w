@@ -2,8 +2,8 @@
 # 사람이 하던 «git pull → npm run check → npm run version:bump … → git push --follow-tags» 를 대신한다.
 #   ① 최신 main 받기 → ② 검사(빨강이면 멈춤) → ③ 버전 올림 커밋 + 태그 push(베타는 태그만) → ④ release.yml 을 그 태그로 실행
 #   그 뒤(Windows · Mac 빌드 · 설치 파일 검사 · 공개)는 release.yml 이 한다. «초안으로 대기» 를 고르면 공개만 사람이 누른다.
-# ★ ② 는 main 의 그 커밋에 checks.yml 이 이미 초록으로 끝났으면 건너뛴다 — 같은 커밋 · 같은 검사라 결과가 같다.
-#   못 찾거나(아직 도는 중 · 실패 · 취소) 조회가 실패하면 여기서 다시 돌린다.
+# ★ ② 는 main 머리(또는 그 뒤가 앱 검사가 안 보는 문서만인 가장 가까운 조상)에 «npm run check» 가 초록이면 건너뛴다 — 같은 검사라 결과가 같다.
+#   못 찾거나(아직 도는 중 · 실패 · 취소) 조회가 실패하면 여기서 다시 돌린다. 판단은 scripts/ci-check-skip.sh.
 # ★ ④ 를 따로 부르는 이유 — 워크플로가 GITHUB_TOKEN 으로 올린 태그는 다른 워크플로를 깨우지 않는다(GitHub 의
 #   무한 반복 방지). workflow_dispatch 는 예외라 gh workflow run 으로 직접 부른다.
 # ★ main 에 보호 규칙이 생기면 ③ 의 push 가 막힌다 — 그때는 이 워크플로가 push 할 수 있게 예외를 둘 것.
@@ -51,29 +51,20 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: 이 커밋의 checks 결과 찾기
+      - name: checks 통과 기록 찾기
         id: ci
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          SHA=$(git rev-parse HEAD)
+          # 머리에 통과 기록이 없으면 가장 가까운 통과 조상을 찾고, 그 뒤가 checks.yml 이 앱 검사를 건너뛰는 파일만일 때만 건너뛴다.
           # 조회가 실패해도 멈추지 않는다 — 그때는 아래에서 검사를 직접 돌린다.
-          # 실행이 success 여도 «npm run check» job 이 Skipped(문서만 바뀐 커밋)면 검사를 안 한 것이다 — job 결론까지 본다
-          RID=$(gh api "repos/${{ github.repository }}/actions/workflows/checks.yml/runs?head_sha=$SHA&status=success&per_page=1" \
-                  -q '.workflow_runs[0].id // empty' 2>/dev/null || true)
-          RUN=""
-          if [ -n "$RID" ]; then
-            JOB=$(gh api "repos/${{ github.repository }}/actions/runs/$RID/jobs" \
-                    -q '[.jobs[] | select(.name == "npm run check")][0].conclusion // empty' 2>/dev/null || true)
-            [ "$JOB" = success ] && RUN="https://github.com/${{ github.repository }}/actions/runs/$RID"
-          fi
-          if [ -n "$RUN" ]; then
+          if MSG=$(bash scripts/ci-check-skip.sh "${{ github.repository }}"); then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "이 커밋(${SHA::7})의 checks 가 이미 통과했다 — 검사를 건너뛴다: $RUN"
-            echo "검사: 건너뜀 — main ${SHA::7} 의 checks 통과 기록 $RUN" >> "$GITHUB_STEP_SUMMARY"
+            echo "$MSG"
+            echo "검사: 건너뜀 — $MSG" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
-            echo "이 커밋(${SHA::7})의 «npm run check» 통과 기록이 없다(도는 중 · 실패 · 건너뜀 · 조회 실패) — 여기서 검사를 돌린다"
+            echo "$MSG"
           fi
 
       # checks.yml 의 «npm run check» job 과 같은 준비 — sim-global-names · sim-dep-cycles 가 typescript 파서를 쓴다.

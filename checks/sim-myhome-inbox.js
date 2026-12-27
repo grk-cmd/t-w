@@ -466,7 +466,7 @@ async function behave(src){
     list.onclick({ target: tg('g-out', false), stopPropagation(){} }); await flush(); await flush();
     chk(e.calls.join() === 'PATCH g-out hidden=false' && e.toasts.includes('🎁 마이홈에 다시 불러왔어요') && e.onScreen.size === 0 && /data-gid="g-out"/.test(list.innerHTML) && !/gift-item out/.test(list.innerHTML), '  치운 칸 → 서버가 «나옴» 으로 받으면 안내(마이홈 밖이라 화면엔 안 뜸 · 돌아오면 뜬다) · 칸의 «치움» 표시가 풀림');
     /* 마이홈 안(들어옴 + 받기 성공) */
-    e.giftSrv.find(x => x.id === 'g-out').hidden = true; await e.giftBox.enterHome(); await flush(); e.calls = []; e.toasts.length = 0;
+    e.giftSrv.find(x => x.id === 'g-out').hidden = true; await e.giftBox.pull(false); await e.giftBox.enterHome(); await flush(); e.calls = []; e.toasts.length = 0;   // 서버가 바뀌면 신호(gifts)가 받는다 — 이미 받았으면 들어올 때는 받지 않는다
     chk([...e.onScreen].sort().join() === 'g1,g2' && e.giftBox.onScreen().length === 2, '마이홈에 들어와 받으면 치우지 않은 선물(g1 · g2)이 화면에 뜬다');
     list.onclick({ target: tg('g1', false), stopPropagation(){} }); await flush();
     chk(e.toasts.includes('이미 마이홈에 나와 있어요') && e.calls.length === 0, '  이미 화면에 있으면 요청 없이 안내');

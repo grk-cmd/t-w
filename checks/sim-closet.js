@@ -2,6 +2,7 @@
    가짜 서버 경로 · 가짜 slot-save 위에서 모듈을 통째로 굴린다.
    ・1절: 만들 때 — 요청 · 구독 · 타이머 · 저장소 접근 0 · startCloset 은 받기 한 번 + 서버 신호 한 번(두 번 불러도 한 번) · 주기 타이머 없음
    ・2절: 받기 — 슬롯 앉히기 · 칸 그림을 한꺼번에 받고 지금 보는 칸 먼저 · 칸마다 전부 아니면 없음 · 같은 판은 그대로 · 못 받음(혼자 다시 안 함 · 번호는 누른 받기만) · 받기 전 쓰기 0 · 다른 기기에서 바뀐 칸 · 내 고침이 있는 칸은 덮지 않음 · 생성기 중 건너뜀
+   ・3-3절: API 복귀 — 못 올린 고침 한 번 · 또 실패면 번호 없이 남김 · 되풀이 없음 · 계정을 놓으면 구독 풂
    ・3절: 쓰기 — 바뀐 칸만 3초 묶음(새 칸 만들기 · 있는 칸 고치기에 받은 판) · 빈 칸은 안 지움 · 이미지 복원 실패 칸 건너뜀 · 실패 번호(저장 · 크기 · 입을 수 없음) 한 번만 · 되풀이 없음 · 올리는 중 또 고침
    ・4절: 동작 — 보관함 이동(고침 먼저 올림 · 20 문턱 · 당기기) · 휴지통 · 슬롯에 올리기 · 여러 개 휴지통 · 휴지통 목록 · 되살리기 · 오류 이유
    ・5절: 계정 바뀜 — 비우면 진행 중인 받기 · 쓰기가 새 계정을 건드리지 않음
@@ -108,6 +109,9 @@ function mkEnv(opt){
   const env = { timers: [], errs: [], toasts: [], renders: 0, replaced: 0, rt: {}, uid: o.uid === null ? null : 'u1', creator: false, caches: 0, uploads: [], ls: new Map(o.ls || []), relinked: [] };
   const srv = o.srv || mkServer(o);
   env.srv = srv;
+  env.recoverFns = [];   // API 복귀 알림을 받는 함수들(가짜 health) — env.recover() 가 부른다
+  env.health = { onRecover: (fn) => { env.recoverFns.push(fn); return () => { env.recoverFns = env.recoverFns.filter((x) => x !== fn); }; } };
+  env.recover = () => { env.recoverFns.slice().forEach((fn) => fn()); };
   /* 가짜 slot-save — 계약 그대로: slots[] · lastOut · onSaved · applySlotObjs(arr, which) · pullForward · _relinkSeatsToSlots · slotsReplaced */
   const slots = [null, null, null, null, null];
   let last = new Array(5).fill(null);
@@ -132,7 +136,7 @@ function mkEnv(opt){
   };
   const Mod = loadMod(SRC, env);
   env.mk = () => withSession(env, Mod.createCloset({
-    CHAR_SLOT_MAX: 5, closetApi: srv.api, codec: env.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots, slotSave: env.slotSave,
+    CHAR_SLOT_MAX: 5, health: env.health, closetApi: srv.api, codec: env.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots, slotSave: env.slotSave,
     getMyUserId: () => env.uid, rtOn: (k, fn) => { (env.rt[k] = env.rt[k] || []).push(fn); env.subs = (env.subs || 0) + 1; return () => { env.rt[k] = env.rt[k].filter(x => x !== fn); env.unsubs = (env.unsubs || 0) + 1; }; }, toast: (m) => env.toasts.push(m),
     notifyError: (c, e) => env.errs.push(c), renderLauncher: () => { env.renders++; }, creatorOpen: () => env.creator, curSlot: () => env.cur || 0,
     storage: { getItem: (k) => env.ls.has(k) ? env.ls.get(k) : null, setItem: (k, v) => env.ls.set(k, String(v)), removeItem: (k) => env.ls.delete(k), key: (i) => [...env.ls.keys()][i] || null, get length(){ return env.ls.size; } },
@@ -342,6 +346,25 @@ await sec('── 3. 쓰기', async () => {
   chk(n.timers.filter(Boolean).length === 0 && n.srv.calls.length === 0, '받기 전(idle)에는 쓰기를 예약하지도 않는다');
   const fl = await CN.flushSlots();
   chk(fl === false && n.srv.calls.length === 0, '  flushSlots 를 직접 불러도 보내지 않는다');
+});
+
+await sec('── 3-3. API 복귀 — 못 올린 고침 한 번(0.14.7)', async () => {
+  const e = mkEnv({ slots: ['a'] }); const C = e.mk();
+  chk(e.recoverFns.length === 0, '만들 때는 복귀 알림도 구독하지 않는다');
+  C.startCloset(C.session); await flush(); await flush();
+  e.srv.fail.update = apiErr('unavailable', 'NETWORK'); e.edit(0, { skin: 'h1' }); await e.runTimers();
+  chk(e.errs.join() === 'E-CHAR-17' && C.unsavedCount() === 1, '저장 실패 → 고침 남음 · 번호 한 번');
+  e.srv.calls.length = 0; e.recover(); await flush(); await flush(); await flush();
+  chk(e.srv.calls.filter(c => c.startsWith('update')).length === 1 && e.errs.length === 1 && C.unsavedCount() === 1 && e.timers.filter(Boolean).length === 0,
+    '★ API 복귀 → 한 번 보낸다 · 또 실패면 번호 다시 안 띄움 · 고침 그대로 · 혼자 다시 안 보냄');
+  e.srv.fail.update = null; e.recover(); await flush(); await flush(); await flush();
+  chk(C.unsavedCount() === 0 && e.srv.defs.a.skin === 'h1', '  다음 복귀에 올라간다');
+  e.srv.calls.length = 0; e.recover(); await flush(); await flush();
+  chk(e.srv.calls.length === 0, '  못 올린 고침이 없으면 복귀에도 요청 0');
+  C.resetCloset();
+  chk(e.recoverFns.length === 0, '  계정을 놓으면 복귀 구독을 푼다');
+  C.startCloset(C.session); await flush(); await flush();
+  chk(e.recoverFns.length === 1, '  다시 시작하면 구독 한 번(겹치지 않음)');
 });
 
 await sec('── 3-1. 세션 없는 저장 예약', async () => {
@@ -586,9 +609,9 @@ await sec('── 5. 계정 바뀜', async () => {
   /* 세션 — 구독 · 저장 타이머 · 비우기는 세션이 쥔다(S-2): 세션이 끝나면 다 풀리고, 다음 로그인(새 세션)은 처음부터 한 번씩 */
   { const e3 = mkEnv({ slots: ['a'] }); const C3 = e3.mk(); const S1 = C3.session;
     C3.startCloset(S1); await flush(); await flush(); e3.edit(0, { skin: 'q' });
-    chk(S1.unsubs.length === 1 && S1.resets.length === 1 && e3.timers.filter(Boolean).length === 1, '★ 시작은 구독 · 비우기를 세션에 맡기고 저장 모으기 타이머도 세션 것이다');
+    chk(S1.unsubs.length === 2 && S1.resets.length === 1 && e3.timers.filter(Boolean).length === 1, '★ 시작은 구독(서버 신호 · API 복귀) · 비우기를 세션에 맡기고 저장 모으기 타이머도 세션 것이다');
     S1.dispose();
-    chk(e3.timers.filter(Boolean).length === 0 && !e3.rt.avatars.length && C3.state() === 'idle', '  세션이 끝나면 타이머 · 구독이 0 이고 메모리가 비었다');
+    chk(e3.timers.filter(Boolean).length === 0 && !e3.rt.avatars.length && e3.recoverFns.length === 0 && C3.state() === 'idle', '  세션이 끝나면 타이머 · 구독이 0 이고 메모리가 비었다');
     const S2 = fakeSession(e3); C3.startCloset(S2); await flush(); await flush();
     chk(e3.rt.avatars.length === 1 && e3.srv.calls.filter(c => c === 'load').length === 2 && C3.state() === 'ready', '  다음 로그인(새 세션)은 구독 한 번 · 받기 한 번으로 다시 시작한다'); }
 });
@@ -668,7 +691,7 @@ function mkSnapRig(opt){
   const snap = S.createClosetSnapshot({ accountStore: store, decode: async (def) => clone(def), closetState: () => C.state(), serverSlots: () => C.serverSlots(), curSlot: () => 0, slotFilled: (i) => !!e.slots[i],
     launcherPrevMod: () => ({ setLauncherChar: (d) => e.drawn.push(d) }), CHAR_SLOT_MAX: 5, note: () => {} });
   const M = loadMod(o.closetSrc || SRC, e);
-  C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave,
+  C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, health: e.health, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave,
     getMyUserId: () => 'u1', rtOn: () => () => {}, toast: (m) => e.toasts.push(m), notifyError: (c) => e.errs.push(c), renderLauncher: () => {}, creatorOpen: () => false, curSlot: () => 0,
     storage: { getItem: () => null, setItem(){}, removeItem(){}, key: () => null, length: 0 } }));
   C.onChange(snap.sync);
@@ -747,7 +770,7 @@ await sec('── 8-2. 표시 전용 스냅샷 — 보이는 동안 서버에 �
 
 await sec('── 7. mutation test', async () => {
   const broke = (from, to) => { const s = SRC.replace(from, to); return s === SRC ? null : s; };
-  const run = async (src, fn) => { const e = mkEnv({ slots: ['a', 'b'], box: ['x'] }); const M = loadMod(src, e); e.mk = () => withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave,
+  const run = async (src, fn) => { const e = mkEnv({ slots: ['a', 'b'], box: ['x'] }); const M = loadMod(src, e); e.mk = () => withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, health: e.health, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave,
     getMyUserId: () => e.uid, rtOn: (k, f) => { (e.rt[k] = e.rt[k] || []).push(f); return () => {}; }, toast: (m) => e.toasts.push(m), notifyError: (c) => e.errs.push(c), renderLauncher: () => {}, creatorOpen: () => e.creator, curSlot: () => e.cur || 0,
     storage: { getItem: (k) => e.ls.has(k) ? e.ls.get(k) : null, setItem: (k, v) => e.ls.set(k, String(v)), removeItem: (k) => e.ls.delete(k), key: (i) => [...e.ls.keys()][i] || null, get length(){ return e.ls.size; } } })); return fn(e); };
   let S = broke("async function flushNow(){\n  if(load !== 'ready') return false;", "async function flushNow(){");
@@ -758,7 +781,7 @@ await sec('── 7. mutation test', async () => {
   chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.edit(0, { skin: 'mine' }); e.srv.avatars.find(a => a.avatarId === 'a').version = 3; e.srv.defs.a = { skin: 'a3' }; await C.pullCloset(false); return e.slots[0].skin === 'a3'; }), '내 고침 보호를 빼면 2절이 빨강이 된다');
   S = broke("    if(boxCount() >= BOX_MAX) return Promise.resolve({ ok: false, why: 'full' });\n  }\n  const t = validSlot(i) ? targetOf(i) : null;", "  }\n  const t = validSlot(i) ? targetOf(i) : null;");
   chk(S && await run(S, async (e) => { const box20 = []; for(let i = 0; i < 20; i++) box20.push('bx' + i); const e2 = mkEnv({ slots: ['a'], box: box20 }); const M = loadMod(S, e2);
-    const C = withSession(e2, M.createCloset({ CHAR_SLOT_MAX: 5, closetApi: e2.srv.api, codec: e2.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e2.slots, slotSave: e2.slotSave, getMyUserId: () => 'u1', rtOn: () => () => {}, toast(){}, notifyError(){}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
+    const C = withSession(e2, M.createCloset({ CHAR_SLOT_MAX: 5, health: e2.health, closetApi: e2.srv.api, codec: e2.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e2.slots, slotSave: e2.slotSave, getMyUserId: () => 'u1', rtOn: () => () => {}, toast(){}, notifyError(){}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
       storage: { getItem: () => null, setItem(){}, removeItem(){}, key: () => null, length: 0 } }));
     await C.pullCloset(false); e2.srv.calls.length = 0; await C.moveToBox(0); return e2.srv.calls.some(c => c.startsWith('move:')); }), '20 문턱을 빼면(요청이 나가면) 4절이 빨강이 된다');
   S = SRC.split("if(g !== gen) return 'skipped';").join(""); if(S === SRC) S = null;
@@ -781,7 +804,7 @@ await sec('── 7. mutation test', async () => {
   S = broke("return inLane(() => legacyNow(uc, g, wipe, rawSlots, box, desk));", "return legacyNow(uc, g, wipe, rawSlots, box, desk);");
   chk(S && await run(S, async (e) => { e.ls.set('deskFriends.slots.v1', JSON.stringify([{ skin: 1 }])); const C = e.mk(); let rel; e.srv.loadHold = new Promise(r => { rel = r; }); C.startCloset(C.session); const p = C.legacyStep(); await flush(); e.srv.loadHold = null; rel(); const rr = await p; return rr.ok === false; }), '받기를 기다리지 않으면 첫 실행 올리기가 영영 멈춘다 — 6절이 빨강이 된다');
   const stripRun = async (src) => { const e = mkEnv({ slots: ['a'] }); e.srv.defs.a = { skin: 'a', gacha: 'g1' }; e.afterApply = () => { if(e.slots[0] && e.slots[0].gacha){ e.afterApply = null; e.edit(0, { skin: 'a' }); } };
-    const M = loadMod(src, e); const C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave, getMyUserId: () => 'u1', rtOn: () => () => {}, toast(){}, notifyError(){}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
+    const M = loadMod(src, e); const C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, health: e.health, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave, getMyUserId: () => 'u1', rtOn: () => () => {}, toast(){}, notifyError(){}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
       storage: { getItem: () => null, setItem(){}, removeItem(){}, key: () => null, length: 0 } }));
     await C.pullCloset(false); await e.runTimers(); await flush(); return !e.srv.calls.some(c => c.startsWith('update:a')); };
   S = broke("  await slotSave.applySlotObjs(objs, which);\n", "  await slotSave.applySlotObjs(objs, which);\n  for(const i of which) if(known[i]) known[i].sig = sigOf(slotSave.lastOut()[i]);\n");
@@ -798,12 +821,12 @@ await sec('── 7. mutation test', async () => {
   chk(S && await run(S, async (e) => { const C = e.mk(); let rl; e.fromHold = new Promise(r => { rl = r; }); const p = C.pullCloset(false); for(let n = 0; n < 20; n++) await flush(); const n0 = e.fromCalls; e.fromHold = null; rl(); await p; return n0 < 2; }), '칸을 하나씩 받으면 2-4절이 빨강이 된다');
   S = broke("    if(g !== gen || !ok.length) return false;                        // 그림을 받는 사이 계정을 놓았다", "    if(!ok.length) return false; //");
   chk(S && await (async () => { const e = mkEnv({ slots: ['a'] }); const M = loadMod(S, e);
-    const C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave, getMyUserId: () => 'u1', rtOn: () => () => {}, toast(){}, notifyError(){}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
+    const C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, health: e.health, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave, getMyUserId: () => 'u1', rtOn: () => () => {}, toast(){}, notifyError(){}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
       storage: { getItem: () => null, setItem(){}, removeItem(){}, key: () => null, length: 0 } }));
     let rel; e.fromHold = new Promise(r => { rel = r; }); const p = C.pullCloset(false); for(let n = 0; n < 20 && !e.fromEntered; n++) await flush(); C.resetCloset(); e.fromHold = null; rel(); await p; await flush(); return !!e.slots[0]; })(), '그림 받는 사이 계정 막이를 빼면 5-2절이 빨강이 된다');
   S = broke("    plan.push({ i, id, version: head.version,", "    taken.delete(i);\n    plan.push({ i, id, version: head.version,");
   chk(S && await (async () => { const e = mkEnv({ slots: ['a', 'b'] }); const M = loadMod(S, e);
-    const C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave, getMyUserId: () => 'u1', rtOn: () => () => {}, toast(){}, notifyError(){}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
+    const C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, health: e.health, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave, getMyUserId: () => 'u1', rtOn: () => () => {}, toast(){}, notifyError(){}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
       storage: { getItem: () => null, setItem(){}, removeItem(){}, key: () => null, length: 0 } }));
     await C.pullCloset(false); e.edit(2, { skin: 'mine' });
     e.srv.api.create = async (slot) => { e.srv.avatars.push(HEAD('other', 'SLOT', slot, 1)); e.srv.slots[slot] = 'other'; e.srv.defs.other = { skin: 'other' }; throw apiErr('request', 'AVATAR_SLOT_TAKEN'); };
@@ -813,13 +836,13 @@ await sec('── 7. mutation test', async () => {
   chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.edit(2, { skin: 'mine' }); await C.boxToSlot('x'); return !(e.slots[2] && e.slots[2].skin === 'mine'); }), '못 올린 새 캐릭터를 먼저 올리지 않으면 새 캐릭터가 덮인다 — 4-2절이 빨강이 된다');
   S = broke("  const moved = () => g !== gen || getMyUserId() !== uc;", "  const moved = () => false;");
   chk(S && await (async () => { const e = mkEnv({ slots: [], ls: [['deskFriends.slots.v1', JSON.stringify([{ skin: 1 }])]] }); const M = loadMod(S, e);
-    const C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave, getMyUserId: () => e.uid, rtOn: () => () => {}, toast(){}, notifyError(){}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
+    const C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, health: e.health, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave, getMyUserId: () => e.uid, rtOn: () => () => {}, toast(){}, notifyError(){}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
       storage: { getItem: (k) => e.ls.has(k) ? e.ls.get(k) : null, setItem: (k, v) => e.ls.set(k, String(v)), removeItem: (k) => e.ls.delete(k), key: (i) => [...e.ls.keys()][i] || null, get length(){ return e.ls.size; } } }));
     await C.pullCloset(false); let rl; e.toHold = new Promise(r => { rl = r; }); const lp = C.legacyStep(); for(let n = 0; n < 20 && !e.toEntered; n++) await flush();
     C.resetCloset(); e.uid = 'u2'; e.toHold = null; rl(); await lp; return e.srv.calls.some(c => c.startsWith('legacySync')); })(), '첫 실행 올리기의 계정 막이를 빼면 4-2절이 빨강이 된다');
   S = broke("function targetOf(i){ return known[i] ? { id: known[i].avatarId } : { obj: slots[i] }; }\nfunction findTarget(t){ return t.id ? known.findIndex(k => k && k.avatarId === t.id) : slots.indexOf(t.obj); }", "function targetOf(i){ return { i }; }\nfunction findTarget(t){ return t.i; }");
   chk(S && await (async () => { const e = mkEnv({ slots: ['a', 'b', 'c'] }); const M = loadMod(S, e);
-    const C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave, getMyUserId: () => 'u1', rtOn: () => () => {}, toast(){}, notifyError(){}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
+    const C = withSession(e, M.createCloset({ CHAR_SLOT_MAX: 5, health: e.health, closetApi: e.srv.api, codec: e.codec, roomFaceCache: { load: () => ({}), save: () => {} }, slots: e.slots, slotSave: e.slotSave, getMyUserId: () => 'u1', rtOn: () => () => {}, toast(){}, notifyError(){}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
       storage: { getItem: () => null, setItem(){}, removeItem(){}, key: () => null, length: 0 } }));
     await C.pullCloset(false); shiftA(e); let rl; e.srv.loadHold = new Promise(r => { rl = r; }); e.srv.calls.length = 0;
     const pp = C.pullCloset(false); await flush(); await flush(); const op1 = C.trashSlot(1); await flush(); e.srv.loadHold = null; rl(); await pp; await op1; await flush();
@@ -842,6 +865,12 @@ await sec('── 7. mutation test', async () => {
   chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); e.edit(0, { skin: 'q' }); await e.runTimers(); return e.snaps[e.snaps.length - 1].defs.a.skin !== 'q'; }), '쓰기 뒤 서버가 받은 def 를 안 적으면(옛 모습이 남음) 8절이 빨강이 된다');
   S = broke("      if(p.id) srvDefs.set(p.id, p.def);", "");
   chk(S && await run(S, async (e) => { const C = e.mk(); await C.pullCloset(false); const l = e.snaps[e.snaps.length - 1]; return !l.defs.a; }), '받은 칸의 서버 def 를 안 적으면 8절이 빨강이 된다');
+  S = broke("  unsubRecover = session.on(health.onRecover(() => { if(unsavedCount()) flushSlots(); }));", "");
+  chk(S && await run(S, async (e) => { const C = e.mk(); C.startCloset(C.session); await flush(); await flush(); e.srv.fail.update = apiErr('unavailable', 'NETWORK'); e.edit(0, { skin: 'q' }); await e.runTimers(); e.srv.fail.update = null; e.recover(); await flush(); await flush(); await flush(); return C.unsavedCount() !== 0; }), 'API 복귀에 못 올린 고침을 안 보내면 3-3절이 빨강이 된다');
+  S = broke("  if(unsubRecover){ unsubRecover(); unsubRecover = null; }\n", "");
+  chk(S && await run(S, async (e) => { const C = e.mk(); C.startCloset(C.session); await flush(); await flush(); C.resetCloset(); return e.recoverFns.length !== 0; }), '계정을 놓을 때 복귀 구독을 안 풀면 3-3절이 빨강이 된다');
+  S = broke("    else failNotice(e);", "    else { saveFailShown = false; failNotice(e); }");
+  chk(S && await run(S, async (e) => { const C = e.mk(); C.startCloset(C.session); await flush(); await flush(); e.srv.fail.update = apiErr('unavailable', 'NETWORK'); e.edit(0, { skin: 'q' }); await e.runTimers(); e.recover(); await flush(); await flush(); await flush(); return e.errs.length !== 1; }), '복귀 보내기가 또 실패할 때 번호를 다시 띄우면 3-3절이 빨강이 된다');
   {
     const SB = SNAP_SRC.replace("  if(SHOW_STATES.includes(closetState())) return true;", "  return true;");
     let red = SB === SNAP_SRC ? false : (await snapScenario(mkSnapRig({ snapSrc: SB }))).after.at0 !== null;

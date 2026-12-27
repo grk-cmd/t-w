@@ -48,6 +48,8 @@ function build(src){
   return api.createProgramSettings(deps);
 }
 
+/* 디스플레이 탭을 보이면 🖥️ 호환 그리기 방식이 main 에 묻는다 — 그 통로만 있는 가짜(풀리지 않는 약속). 동작은 sim-gpu-compat 이 본다 */
+const FAKE_COMPANION = { getGpuCompat: () => new Promise(() => {}) };
 /* 창은 settings-panel.js 하나 — 옛 탭 이름으로 여는 부탁이 새 탭으로 가는가 · 탭을 보일 때 이 모듈 칸을 다시 그리는가 */
 function behave(src){
   const r = [];
@@ -71,7 +73,7 @@ function behave(src){
   let api;
   try{
     api = new Function('window', 'document', 'localStorage', 'companion', 'setTimeout', 'FrameBudget', 'module',
-      src + '\nreturn window.TwProgramSettings;')({}, doc, any, undefined, () => 0, any, undefined).createProgramSettings(deps);
+      src + '\nreturn window.TwProgramSettings;')({}, doc, any, FAKE_COMPANION, () => 0, any, undefined).createProgramSettings(deps);
   }catch(e){ t(false, '가짜 DOM 위에서 만들기 — ' + String(e.message || e).slice(0, 80)); return r; }
   const last = () => calls[calls.length - 1] || [];
   api.openProgramSettings('license');

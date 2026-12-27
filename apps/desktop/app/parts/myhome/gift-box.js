@@ -7,6 +7,7 @@
      pending 은 id → 하는 일('hide' · 'show' · 'star' · 'remove') — 일이 끝나면(성공 · 실패 모두) 지운다.
    🎁 마이홈 화면(stage): «내 선물 중 무엇이 화면에 나와야 하나» 는 이 모듈 하나가 정한다(onScreen). mallang.js 는 그 목록을 그리기만 하고 선물 id 를 따로 들지 않는다.
      onScreen() = 받은 줄에서 치우지 않은 것 + 치우는 중(pending hide)이 아닌 것. 마이홈이 눈앞(enterHome)이고 그 뒤 받기가 한 번 성공(fresh)해야 목록이 있고, 아니면 빈 목록이다.
+     enterHome 은 아직 못 받았을 때(idle · failed · 받는 중) · ready 에서 받기나 쓰기가 실패했을 때(missed)만 받는다 — ready 면 받은 줄이 곧 fresh 다(그 뒤 바뀜은 서버 신호 `gifts` 가 받는다).
      낙관(요청 전에 화면을 바꿈)은 치움 하나뿐 — 다시 부르기 · ⭐ · 지우기는 성공해야 바꾼다. 안 되는 답(실패 · 안내)은 일을 지우기만 하면 목록이 서버 값으로 돌아간다(손으로 다시 띄우지 않는다).
      선물 PATCH · DELETE 에는 판(version)이 없다 — 409 길이 없다. GIFT_NOT_FOUND → 안내 + 받기 한 번.
      화면 자리(상한 MAX_LIVE)는 화면의 사실이다 — mallang.js 가 attachScreen({ room(), has(id) }) 로 한 번 알려 준다. 못 들어간 선물은 «나와야 함» 으로 남고 다음 emit 에 다시 시도한다(보정 요청 없음).
@@ -24,7 +25,8 @@
    내보냄: createGiftBox(deps) → {
      box() → { load, items:[{ id, senderName, imageUrl, message, starred, hidden, sentAt(ms) }], unseenCount, starCount, boxKeep, starMax } (복사본 · 숫자는 받기 전 null)
      get(id) → 한 줄 복사본 | null · isBusy(id) · onChange(fn) → 해제 함수 · order(items) — 순수(⭐ 먼저 → 최신순)
-     attachScreen({ room(), has(id) }) · enterHome() → Promise(받기) · leaveHome() · onScreen() → [{ id, imageUrl, message }]
+     attachScreen({ room(), has(id) }) · enterHome() → Promise(받기 — 이미 ready 면 요청 0) · leaveHome() · onScreen() → [{ id, imageUrl, message }]
+     visibleMine() → [{ id, imageUrl, message }] | null — 👁 미리보기에서 방문자에게 보이는 내 선물(받은 줄에서 · 요청 0 · ready 가 아니면 null)
      pull(notify?) → Promise<'ready'|'failed'|'stale'> · openTab() → 같은 값(받기 뒤 봤음) · seen() → 'ok'|'failed'|'stale'
      star(id, on) → 'ok'|'busy'|'gone'|'full'|'guide'|'failed'|'stale' · remove(id) → 'ok'|'busy'|'gone'|'starred'|'guide'|'failed'|'stale'
      hide(id) → 'ok'|'busy'|'gone'|'guide'|'failed'|'stale' · show(id) → 'ok'|'busy'|'gone'|'already'|'full'|'guide'|'failed'|'stale'
@@ -71,6 +73,7 @@ function createGiftBox(deps){
   let laneTail = Promise.resolve();
   const inLane = (job) => { const p = laneTail.then(job); laneTail = p.catch(() => {}); return p; };
   let queued = null, queuedNotify = false;   // 줄에 서서 아직 시작하지 않은 받기
+  let missed = false;   // ready 에서 받기(신호 · resync) 또는 쓰기가 번호를 내며 실패했다 — 받아 둔 줄은 그대로 보이고, 다음 enterHome 이 한 번 받는다
   let unsub = null;
 
   function emit(){
@@ -125,13 +128,14 @@ function createGiftBox(deps){
     catch(e){
       if(g !== gen) return 'stale';
       if(st.load === LOAD.LOADING) st.load = LOAD.FAILED;
+      else if(st.load === LOAD.READY) missed = true;
       if(notify) report(e, 'pull');
       emit();
       return 'failed';
     }
     if(g !== gen) return 'stale';
     st.items = got.items; st.unseenCount = got.unseenCount; st.starCount = got.starCount; st.boxKeep = got.boxKeep; st.starMax = got.starMax;
-    st.load = LOAD.READY;
+    st.load = LOAD.READY; missed = false;
     if(stage.on && hs === homeSeq) stage.fresh = true;
     emit();
     return 'ready';
@@ -184,6 +188,7 @@ function createGiftBox(deps){
       if(f.code === 'GIFT_STARRED' || f.code === 'GIFT_STAR_FULL') pull(false);   // 화면이 서버와 어긋났다 — 한 번 맞춘다
       return f.code === 'GIFT_STARRED' ? 'starred' : (f.code === 'GIFT_STAR_FULL' ? 'full' : 'guide');
     }
+    if(st.load === LOAD.READY) missed = true;   // 번호를 내는 실패 전부 — 결과를 모를 수 있고(시간 초과 · 5xx) 자기 쓰기엔 신호가 없다. 다음 enterHome 이 맞춘다
     report(e, site);
     return 'failed';
   }
@@ -256,6 +261,12 @@ function createGiftBox(deps){
   function attachScreen(s){ screen = { room: s.room, has: s.has }; }
   function enterHome(){
     homeSeq++;
+    /* 이미 받았고 줄에 선 받기도 없다 — 서버 신호(gifts)가 받은 줄을 맞춰 두므로 다시 받지 않는다(요청 0). 신호 받기나 쓰기가 실패했으면(missed) 받는다 */
+    if(st.load === LOAD.READY && !queued && !missed){
+      stage.on = true; stage.fresh = true;
+      emit();
+      return Promise.resolve('ready');
+    }
     stage.on = true; stage.fresh = false;
     emit();
     return pull(true);   // 이 받기가 성공해야 목록이 생긴다
@@ -268,6 +279,13 @@ function createGiftBox(deps){
   function onScreen(){
     if(!live()) return [];
     return st.items.filter((x) => !x.hidden && pending.get(x.id) !== 'hide').map((x) => ({ id: x.id, imageUrl: x.imageUrl, message: x.message }));
+  }
+
+  /* 👁 미리보기(내 집을 방문자 시점으로) — 방문자에게 보이는 내 선물 = 받은 줄에서 치우지 않은 것(서버의 «그 집에 나온 선물» 과 같은 규칙).
+     받은 줄이 없으면(ready 아님) null — 모른다. 부르는 쪽이 그 집 선물 받기(fetchVisible)로 묻는다 */
+  function visibleMine(){
+    if(st.load !== LOAD.READY) return null;
+    return st.items.filter((x) => !x.hidden).filter((x) => pending.get(x.id) !== 'hide').map((x) => ({ id: x.id, imageUrl: x.imageUrl, message: x.message }));
   }
 
   /* ── 그 집에 나온 선물 ── 저장하지 않는다(집을 옮기면 버린다). 못 받으면 번호는 부르는 쪽이 정한다(notify) */
@@ -336,7 +354,7 @@ function createGiftBox(deps){
     st.load = LOAD.IDLE; st.items = []; st.unseenCount = null; st.starCount = null; st.boxKeep = null; st.starMax = null;
     pending = new Map();   // 옛 계정 일의 finally 는 gen 이 달라 새 Map 을 건드리지 않는다
     stage.on = false; stage.fresh = false;
-    queued = null; queuedNotify = false;
+    queued = null; queuedNotify = false; missed = false;
     laneTail = Promise.resolve();   // 옛 계정 일은 gen 이 달라 스스로 끝난다 — 새 계정 일은 그것을 기다리지 않는다
     if(unsub) unsub();
     emit();
@@ -348,7 +366,7 @@ function createGiftBox(deps){
     isBusy: (id) => pending.has(id),
     onChange(fn){ subs.push(fn); return () => { const i = subs.indexOf(fn); if(i >= 0) subs.splice(i, 1); }; },
     order, pull, openTab, seen, star, hide, show, remove, fetchVisible, fetchSentToday, fetchSent, send, listen, reset,
-    attachScreen, enterHome, leaveHome, onScreen,
+    attachScreen, enterHome, leaveHome, onScreen, visibleMine,
     LOAD, MSG, MESSAGE_MAX: giftLib.LIMITS.MESSAGE,
   };
 }

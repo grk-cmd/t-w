@@ -312,7 +312,7 @@ process.on('unhandledRejection', () => { if(quiet) qfail++; else { fail++; conso
     const e = mkEnv(S); await open(e); await click(e, 1);
     chk(e.sendBodies[0].imageUrl === 'https://x.example/m2.png', '눌린 그림의 주소');
   });
-  await run('칸이 바뀌었다는 답에 칸을 안 다시 받으면', { ML: SRC0.ML.replace("if(r.kind === 'changed') mallangStore.pullMine();", "") }, async (S) => {
+  await run('칸이 바뀌었다는 답에 칸을 안 다시 받으면', { ML: SRC0.ML.replace("if(r.kind === 'changed') mallangStore.pullMine({ force: true });", "") }, async (S) => {
     const e = mkEnv(S, { srv: { sendErr: apiErr(409, 'GIFT_SLOT_CHANGED', 'x') } }); await open(e); const b = count(e.log, /^api fetchMine/); await click(e, 0);
     chk(count(e.log, /^api fetchMine/) === b + 1, '다시 받음');
   });

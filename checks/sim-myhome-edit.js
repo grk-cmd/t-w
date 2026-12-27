@@ -180,7 +180,7 @@ function mkEnv(opt){
     mhUpdateRTCount: (id) => env.rt.push(id),
     mhClampStickerPos: (s) => { s.x = Math.max(0, Math.min(500, s.x || 0)); s.y = Math.max(0, Math.min(300, s.y || 0)); env.clamped = (env.clamped || 0) + 1; return s; },
     mhViewingDisplayName: () => '친구이름',
-    mhApplyVisitUI: () => { env.visitUI = (env.visitUI || 0) + 1; },
+    mhPaintVisitUI: () => { env.visitUI = (env.visitUI || 0) + 1; },
     ytVideoId: (u) => { const m = /youtu\.?be[^/]*\/(?:watch\?v=)?([\w-]+)/.exec(u || ''); return m ? m[1] : null; },
     applyThemeToChildDoc: (d) => env.themeChild.push(d),
     watchMaintenanceInput: (d) => env.watchedChild.push(d),

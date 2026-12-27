@@ -129,7 +129,7 @@ async function judge(S){
     ['ls', "    if(!armed || !canRecover()) return;", "    if(!canRecover()) return;", '② 복귀 다시 받기를 실패 묶음마다 한 번으로 안 막음'],
     ['chal', "      recover.failed(why);", "      recover.failed('quiet');", '👑 복귀로 다시 받다 실패해도 다시 엶(끝없이 돎)'],
     ['health', "    const ms = delays[Math.min(sent, delays.length - 1)];", "    const ms = delays[0];", '확인 간격이 늘지 않음(10초마다 — 3절 확인 수가 늘어 빨강)'],
-    ['client', "    const q = health ? p.then((data) => { health.ok(); return data; }", "    const q = health ? p.then((data) => { return data; }", '성공을 health 에 안 알림(복귀가 안 옴)'],
+    ['client', "    const q = (health ? p.then((data) => { health.ok(); return data; }", "    const q = (health ? p.then((data) => { return data; }", '성공을 health 에 안 알림(복귀가 안 옴)'],
   ];
   const missed = [];
   for(const [where, from, to, what] of BREAKS){
