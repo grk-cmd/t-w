@@ -1,17 +1,19 @@
 /* remote-config.js — ⚙️ 원격 설정: 관리자가 웹 관리자 ⚙️ 설정에서 바꾸는 운영 값 (검사 sim-remote-config.js)
    [왜] 운영 값(방 상한 · 정원 · 방 연결 시간 · 최소 버전 · 금칙어 · 초대 게이트 · 제보 · 박수 · 선물 하루 상한)을 앱 릴리스 없이 바꾸려고.
    [읽는 곳] 서버 GET /v2/config 하나(로그인 없이 · 몇백 바이트) — data 모양
-     { room:{ limits:{workingroom, togetherroom}, maxPeople, timing:{joinWaitMs, clientGiveUpMs}, minVersion, bannedWords }, app:{ minVersion },
+     { room:{ limits:{workingroom, togetherroom}, maxPeople, timing:{joinWaitMs, clientGiveUpMs}, minVersion, bannedWords }, app:{ minVersion, notifyVersion },
        user:{ inviteGate }, bug:{ dailyMax, report:{ notice, link } }, guestbook:{ clapDailyMax }, gift:{ dailySendMax } }.
      못 받으면 이 PC 저장값(CACHE_KEY · 마지막으로 받은 값 — 출처가 서버라 «모름» 이 아니다) → 그것도 없으면 DEFAULTS. Firebase config 칸은 읽지 않는다(0.13 · 서버가 원본).
      ★ 최소 버전(minVersion)은 저장값을 쓰지 않는다 — 이번 실행에 받은 값으로만 막는다(못 받으면 막지 않는다).
+     ★ 알릴 버전(notifyVersion — 관리자가 «새 판이 나왔다» 고 켜져 있는 앱에 알리는 값 · update-flow.js 가 흩어 확인 한 번)도 저장값을 쓰지 않는다 — 지난 실행의 알림으로 다시 묻지 않게.
+       x.y.z 모양만 받고 그 밖은 null(모름 — 확인하지 않는다).
      범위 밖 · 타입이 다른 값은 그 칸만 기본값. 범위는 서버 설정 키 표와 같다.
    [모름 — CLAUDE.md «모르는 값을 그럴듯한 값으로 바꾸지 않는다»] DEFAULTS 는 칸마다 둘 중 하나다.
      · 서버가 판정하는 값 → 기본값이 null(«모름»): roomLimits(채널 방 상한 — channelFull) · roomMaxPeople(정원 — 방 서버 full) ·
        bugDailyMax · clapDailyMax · giftDailySendMax(하루 상한 — 서버가 센다). 쓰는 쪽은 null 이면 숫자를 적지 않고(«최대 10명» 같은 짐작 없음) ·
        그 값으로 막거나 자르지 않는다(방 만들기 창은 «정원을 불러오는 중» · 만들기 단추 꺼짐 · 친구 자리는 자르지 않음).
      · 앱 쪽만 다루는 값 · 설계된 게이트 → 기본값 그대로: inviteGate(true — 모르면 막는 쪽으로만 · 초대 게이트 «설계된 것») ·
-       minVersion(null — 모르면 막지 않음 · 업데이트 최소 버전) · roomServerTiming(앱이 기다리는 시간만 다룸 — 서버 판정 아님) ·
+       minVersion(null — 모르면 막지 않음 · 업데이트 최소 버전) · notifyVersion(null — 모르면 확인하지 않음 · 평소 확인 주기 그대로) · roomServerTiming(앱이 기다리는 시간만 다룸 — 서버 판정 아님) ·
        bannedWords([] — 앱이 미리 거르는 것뿐 · 제목 판정은 서버 forbidden/title) · bugReport(빈 글 — 안내 · 링크 미리 채우기만, 없으면 안 보임).
      못 받은 채 남지 않게 API 복귀 알림(shared/api-health.js onRecover)에 이번 실행에 받은 적이 없으면 한 번 다시 묻는다(health 를 넘겼을 때).
    [언제] 켤 때 한 번 · realtime 알림 config(rt-hub.js — 서버가 바꿨다고 알림 · 오래 끊겼다 붙음) · API 복귀(받은 적이 없을 때) · 창이 다시 보일 때(STALE_MS 30분 넘었으면).
@@ -39,7 +41,8 @@ const TIMING_RANGES = Object.freeze({
   joinWaitMs: Object.freeze([3000, 60000, 10000]),
   clientGiveUpMs: Object.freeze([15000, 600000, 90000]),
 });
-const KEYS = ['roomLimits', 'roomMaxPeople', 'inviteGate', 'roomServerTiming', 'minVersion', 'bugDailyMax', 'bannedWords', 'clapDailyMax', 'giftDailySendMax', 'bugReport'];
+const KEYS = ['roomLimits', 'roomMaxPeople', 'inviteGate', 'roomServerTiming', 'minVersion', 'notifyVersion', 'bugDailyMax', 'bannedWords', 'clapDailyMax', 'giftDailySendMax', 'bugReport'];
+const FRESH_ONLY = Object.freeze(['minVersion', 'notifyVersion']);   // 저장값으로 채우지 않는 칸 — 이번 실행에 받은 값만(위 ★)
 const BANNED_WORDS_MAX = 500;     // 금칙어 줄 수 상한(서버 room.bannedWords 500 · 판정 banned-words.js BANNED_MAX 와 같은 값)
 const BANNED_WORD_LEN_MAX = 20;   // 한 낱말 길이 상한(서버와 같은 값)
 const DEFAULTS = Object.freeze({
@@ -48,6 +51,7 @@ const DEFAULTS = Object.freeze({
   inviteGate: true,
   roomServerTiming: Object.freeze({ joinWaitMs: TIMING_RANGES.joinWaitMs[2], clientGiveUpMs: TIMING_RANGES.clientGiveUpMs[2] }),
   minVersion: Object.freeze({ app: null, room: null }),
+  notifyVersion: null,             // 관리자가 알린 새 판 — 모르면 null(확인하지 않는다)
   bugDailyMax: null,               // 제보 하루 상한 — 서버가 센다 · 모르면 null
   bannedWords: Object.freeze([]),  // 방 제목 금칙어 원문(웹 관리자) — 맞추기 · 판정은 shared/banned-words.js 한 곳
   clapDailyMax: null,              // 방명록 박수 하루 상한(한 홈마다) — 판정은 서버, 앱은 문구에만 · 모르면 null
@@ -74,6 +78,8 @@ function cleanBugReport(raw){
   return { notice: typeof o.notice === 'string' ? o.notice : '', link: typeof o.link === 'string' ? o.link : '' };
 }
 const cleanVer = (v) => (typeof v === 'string' && v.trim() && v.length <= VER_MAX) ? v.trim() : null;
+/* 알릴 버전 — 서버가 저장 때 x.y.z 만 받는다. 그 밖의 모양은 null(모름) */
+const cleanNotifyVersion = (raw) => (typeof raw === 'string' && raw.length <= VER_MAX && /^\d+\.\d+\.\d+$/.test(raw)) ? raw : DEFAULTS.notifyVersion;
 function cleanMinVersion(raw){
   return isObj(raw) ? { app: cleanVer(raw.app), room: cleanVer(raw.room) } : { app: null, room: null };
 }
@@ -93,7 +99,7 @@ function cleanBannedWords(raw){
 }
 const CLEAN = Object.freeze({
   roomLimits: cleanRoomLimits, roomMaxPeople: cleanMaxPeople, inviteGate: (raw) => cleanFlag(raw, DEFAULTS.inviteGate),
-  roomServerTiming: cleanTiming, minVersion: cleanMinVersion, bugDailyMax: cleanBugDailyMax, bannedWords: cleanBannedWords,
+  roomServerTiming: cleanTiming, minVersion: cleanMinVersion, notifyVersion: cleanNotifyVersion, bugDailyMax: cleanBugDailyMax, bannedWords: cleanBannedWords,
   clapDailyMax: cleanClapDailyMax, giftDailySendMax: cleanGiftDailySendMax, bugReport: cleanBugReport,
 });
 const clean = (key, raw) => CLEAN[key](raw);
@@ -105,7 +111,7 @@ function fieldsOf(data){
   const room = d.room;
   return {
     roomLimits: pick(room, 'limits'), roomMaxPeople: pick(room, 'maxPeople'), roomServerTiming: pick(room, 'timing'), bannedWords: pick(room, 'bannedWords'),
-    minVersion: { app: pick(d.app, 'minVersion'), room: pick(room, 'minVersion') },
+    minVersion: { app: pick(d.app, 'minVersion'), room: pick(room, 'minVersion') }, notifyVersion: pick(d.app, 'notifyVersion'),
     inviteGate: pick(d.user, 'inviteGate'), bugDailyMax: pick(d.bug, 'dailyMax'), bugReport: pick(d.bug, 'report'),
     clapDailyMax: pick(d.guestbook, 'clapDailyMax'), giftDailySendMax: pick(d.gift, 'dailySendMax'),
   };
@@ -139,10 +145,10 @@ function createRemoteConfig(){
     }
     return changed;
   }
-  /* 응답 한 벌(서버 묶음 모양)을 칸마다 반영. fromCache 면 최소 버전은 건너뛴다(지난 값으로 막지 않게). */
+  /* 응답 한 벌(서버 묶음 모양)을 칸마다 반영. fromCache 면 최소 버전 · 알릴 버전은 건너뛴다(지난 값으로 막거나 묻지 않게). */
   function apply(data, fromCache){
     const f = fieldsOf(data);
-    for(const k of KEYS){ if(fromCache && k === 'minVersion') continue; set(k, f[k]); }
+    for(const k of KEYS){ if(fromCache && FRESH_ONLY.indexOf(k) >= 0) continue; set(k, f[k]); }
   }
   function answer(){ answered = true; settle(); }
 
@@ -234,6 +240,7 @@ function createRemoteConfig(){
     roomServerTiming: () => cur.roomServerTiming,
     minAppVer: () => cur.minVersion.app,
     minRoomVer: () => cur.minVersion.room,
+    notifyAppVer: () => cur.notifyVersion,   // 관리자가 알린 새 판(x.y.z) — 이번 실행에 받은 값만 · 모르면 null
     bugDailyMax: () => cur.bugDailyMax,
     bannedWords: () => cur.bannedWords,   // 방 제목 금칙어 원문 — 판정은 banned-words.js
     clapDailyMax: () => cur.clapDailyMax,
@@ -245,7 +252,7 @@ function createRemoteConfig(){
 const api = { CONFIG_PATH, CACHE_KEY, CACHE_VERSION, STALE_MS,
   KEYS, CHANNELS, DEFAULTS, TIMING_RANGES, ROOM_LIMIT_MIN, ROOM_LIMIT_MAX, MAX_PEOPLE_MIN, MAX_PEOPLE_MAX, BUG_DAILY_MIN, BUG_DAILY_MAX,
   CLAP_DAILY_MIN, CLAP_DAILY_MAX, GIFT_DAILY_MIN, GIFT_DAILY_MAX,
-  cleanRoomLimits, cleanMaxPeople, cleanFlag, cleanBugDailyMax, cleanClapDailyMax, cleanGiftDailySendMax, cleanBugReport, cleanMinVersion, cleanTiming,
+  cleanRoomLimits, cleanMaxPeople, cleanFlag, cleanBugDailyMax, cleanClapDailyMax, cleanGiftDailySendMax, cleanBugReport, cleanMinVersion, cleanNotifyVersion, cleanTiming,
   cleanBannedWords, BANNED_WORDS_MAX, BANNED_WORD_LEN_MAX, fieldsOf, looksLikeConfig,
   createRemoteConfig, store: createRemoteConfig() };
 if(typeof window !== 'undefined') window.TwRemoteConfig = api;

@@ -6,9 +6,13 @@
    [켜 둔 동안] 새 판을 다 받으면 런처 작은 띠(desktop-run.js updateReadyBanner)가 그대로 — 이 모듈은 «나중에» 를 누른 사람에게도 띠가 보이도록 단계가 끝난 뒤(whenStageDone)에 건다.
      main 이 4~5시간마다 조용히 다시 확인하고(update-recheck.js — 창 없음), 받아 둔 판은 앱을 끌 때 설치한다(main.js autoInstallOnAppQuit · 윈도우 · 맥 같음).
      관리자가 최소 버전을 올리면 원격 설정 바뀜 알림(deps.onMinChange)에서 바로 강제 창 — 새 주기 요청 없음.
+     관리자가 새 판을 알리면(원격 설정 app.notifyVersion · deps.onNotifyChange) 그 판이 이 앱보다 높을 때 0~NOTIFY_SPREAD_MS 흩어 확인을 한 번 한다(창 없음 —
+       새 판이 있으면 받고 런처 띠). 같은 판은 이번 실행에 한 번 · 이미 받았거나(downloaded) 확인 · 받는 중이면 묻지 않는다 · 켤 때 이미 알려 둔 값도 버전을 읽은 뒤 같은 판단.
    [못 받으면] 최소 버전을 못 읽거나(오프라인 · 시간 초과) 버전을 모르면(웹 · 검사) 막지 않는다 — 잘못 막는 쪽이 못 막는 쪽보다 크다.
      새 판 확인은 버전 · 최소 버전을 읽는 일과 따로, 켤 때 한 번은 늘 묻는다. 답이 시간 안에 안 오면 «없음» 으로 보고 넘어간다. 실패 뒤 혼자 다시 묻지 않는다 — 강제 창의 [다시 시도] 를 누를 때만 다시 확인한다.
    deps: readMin() 최소 버전 문자열(또는 그 Promise) · 없으면 null / getMin() 지금 값(동기) / onMinChange(fn) → 해제 함수 / getVersion() 이 앱 버전(Promise 가능) /
+     getNotify() 관리자가 알린 새 판(remote-config notifyAppVer — 이번 실행에 받은 값만 · 모르면 null) / onNotifyChange(fn) → 해제 함수 /
+     random() 0~1(흩기) · setTimeout(fn, ms) /
      companion preload 의 window.companion(onUpdateStatus · installUpdate · checkUpdate · openBrowser) · 없으면 null / ui { show(view, press), update(view), hide() } (createUpdateDom) /
      noticeOnce(fn) 공지를 처음 받았을 때 fn(공지) 한 번 · showNotice(공지, done) 보여 주고 닫히면 done() — 보일 게 없어도 done() /
      timeoutMs 최소 버전 읽기 상한 · updateWaitMs 새 판 확인 답 상한 · noticeWaitMs 공지 받기 상한
@@ -20,6 +24,7 @@ const VER_MAX = 20;                                 // remote-config.js VER_MAX 
 const MIN_READ_TIMEOUT_MS = 8000;
 const UPDATE_WAIT_MS = 6000;
 const NOTICE_WAIT_MS = 4000;
+const NOTIFY_SPREAD_MS = 10 * 60 * 1000;           // 새 판 알림 뒤 확인을 0~10분에 흩는다 — 켜져 있는 앱이 한꺼번에 GitHub 에 묻지 않게(서버 README app.notifyVersion)
 // 저장소 이름이 바뀌면 package.json build.publish 와 같이 바꾼다
 const RELEASES_URL = 'https://github.com/grk-cmd/t-w/releases/latest';
 const OVERLAY_ID = 'appVerGateOverlay';             // app.js UI_HIT_SEL 에도 있어야 클릭을 받는다
@@ -102,7 +107,8 @@ function withTimeout(p, ms){
 
 /** @param {object} deps 머리말 참고 */
 function createUpdateFlow(deps){
-  const { readMin, getMin, onMinChange, getVersion, ui, noticeOnce, showNotice } = deps;
+  const { readMin, getMin, onMinChange, getVersion, ui, noticeOnce, showNotice, getNotify, onNotifyChange, random } = deps;
+  const setT = deps.setTimeout;
   const companion = deps.companion || null;
   const timeoutMs = deps.timeoutMs || MIN_READ_TIMEOUT_MS;
   const updateWaitMs = deps.updateWaitMs || UPDATE_WAIT_MS;
@@ -118,6 +124,8 @@ function createUpdateFlow(deps){
   let forced = false;       // 강제 창이 떴다 — 이후 선택 · 공지 단계로 가지 않는다
   let stageDone = false;
   const doneWaiters = [];
+  const notified = new Set();   // 이번 실행에 확인을 건 알림 판
+  let notifyTimer = null;       // 흩어 기다리는 확인 하나
 
   const viewNow = () => viewOf(shown.kind, my, shown.min, latest, up, wantUpdate, shown.account);
   const redraw = () => {
@@ -214,6 +222,18 @@ function createUpdateFlow(deps){
     askIfIdle();
   });
 
+  /* 관리자가 알린 새 판이 이 앱보다 높으면 흩어 한 번 확인한다. 버전을 읽기 전이면 runBeforeLogin 이 읽은 뒤 다시 부른다.
+     이미 받았으면(downloaded) 두고(받은 판은 끌 때 설치) · 걸린 확인이 있으면 그것이 같이 본다 · 때가 되면 askIfIdle 이 확인 · 받는 중인지 다시 본다 */
+  function onNotify(){
+    if(!my) return;
+    const v = getNotify();
+    if(!isBelow(my, v) || notified.has(v)) return;
+    notified.add(v);
+    if(notifyTimer || (up && up.status === 'downloaded')) return;
+    notifyTimer = setT(() => { notifyTimer = null; askIfIdle(); }, Math.floor(random() * NOTIFY_SPREAD_MS));
+  }
+  onNotifyChange(onNotify);
+
   /* 새 판 확인 — 켤 때 정확히 한 번 묻는다(버전 · 최소 버전을 읽는 일과 따로 — 못 읽어도 업데이트 받기는 막지 않는다).
      답(또는 시간 초과)을 기다리는 Promise 를 돌려준다. 판단 자리는 main 의 startUpdateCheck 한 곳. */
   function askUpdate(){
@@ -246,6 +266,7 @@ function createUpdateFlow(deps){
     const [ver, min] = await Promise.all([readOr(getVersion), readOr(readMin)]);
     my = ver;
     if(!parseVer(my)){ finish(); await waitNotice(); return end(STAGE.NONE); }   // 버전을 모르면(웹 · 검사) 업데이트 창 없이 공지부터 — 새 판 확인은 이미 물었다
+    onNotify();   // 버전을 읽기 전에 온 알림 판
     if(enforce(min)) return { proceed: false, stage: STAGE.FORCE };
     await answer;
     if(forced) return { proceed: false, stage: STAGE.FORCE };   // 기다리는 사이 최소 버전이 올랐다
@@ -339,7 +360,7 @@ function createUpdateDom(doc){
   };
 }
 
-const api = { VER_MAX, MIN_READ_TIMEOUT_MS, UPDATE_WAIT_MS, NOTICE_WAIT_MS, RELEASES_URL, OVERLAY_ID, STAGE, ACT,
+const api = { VER_MAX, MIN_READ_TIMEOUT_MS, UPDATE_WAIT_MS, NOTICE_WAIT_MS, NOTIFY_SPREAD_MS, RELEASES_URL, OVERLAY_ID, STAGE, ACT,
   parseVer, isBelow, stageOf, mainButton, viewOf, createUpdateFlow, createUpdateDom };
 if(typeof window !== 'undefined') window.TwUpdateFlow = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;

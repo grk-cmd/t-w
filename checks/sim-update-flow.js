@@ -4,6 +4,7 @@
  * 2. 켜는 흐름을 그대로 돌린다 — 강제(로그인으로 안 넘어감) · 선택([업데이트] [나중에]) · 없음 · 읽기 실패 · 시간 초과 · 버전 모름
  * 3. 순서 — 업데이트 창이 닫힌 뒤에야 공지 · 공지가 닫힌 뒤에야 로그인(proceed) · 공지 못 받으면 넘어감
  * 4. 켜 둔 동안 — 최소 버전이 올라가면 바로 강제 창 · 내 버전 이하면 아무 일 없음 · 새 요청(폴링)을 만들지 않는다
+ * 4-c. 관리자가 새 판을 알림(app.notifyVersion) — 이 앱보다 높으면 0~10분 흩어 확인 한 번 · 같은 판 두 번은 한 번 · 낮음/같음/모름은 없음 · 받았으면(downloaded) 없음 · 켤 때 이미 알린 값도
  * 5. 단추 — 받기 끝(재시작 설치) · 받는 중 · 실패(다시 시도 = 사용자가 누를 때만 확인) · 링크
  * 6. 화면 — 강제는 단추 하나·닫기 없음 · 선택은 둘 · textContent 만 · id 가 UI_HIT_SEL 에 있음
  * 6-2. 통신 판이 다름(realtime 4003) — forceProtocol: 최소 버전 없이 강제 창 · 한 번 묻기 · 선택 창을 강제로
@@ -67,6 +68,8 @@ async function suite(M, label){
     const comp = o.noComp ? null : fakeCompanion(), ui = fakeUi();
     let minNow = o.min === undefined ? null : o.min;
     const minSubs = [];
+    let notifyNow = o.notify === undefined ? null : o.notify;
+    const notifySubs = [], timers = [];
     const order = [];
     let noticeCb = null;
     const f = createUpdateFlow({
@@ -75,8 +78,11 @@ async function suite(M, label){
       noticeOnce: (fn) => { order.push('noticeWait'); noticeCb = fn; if(o.notice !== 'never') Promise.resolve().then(() => fn(o.notice === undefined ? { ts: 1 } : o.notice)); },
       showNotice: (n, done) => { order.push('notice'); if(o.noticeStays) { o.release = done; } else done(); },
       timeoutMs: o.timeoutMs || 200, updateWaitMs: o.updateWaitMs || 60, noticeWaitMs: o.noticeWaitMs || 60,
+      getNotify: () => notifyNow, onNotifyChange: (fn) => { notifySubs.push(fn); return () => {}; },
+      random: () => (o.random === undefined ? 0.5 : o.random), setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },   // 가짜 타이머 — 시험이 직접 돌린다
     });
-    return { f, comp, ui, order, setMin: (v) => { minNow = v; minSubs.forEach(fn => fn()); }, o };
+    const runTimers = () => { for(const t of timers.splice(0)) t.fn(); };
+    return { f, comp, ui, order, timers, runTimers, setMin: (v) => { minNow = v; minSubs.forEach(fn => fn()); }, setNotify: (v) => { notifyNow = v; notifySubs.forEach(fn => fn()); }, o };
   };
 
   say('── 2. 켜는 흐름');
@@ -226,6 +232,43 @@ async function suite(M, label){
     chk(vv.buttons.length === 1 && vv.buttons[0].action === 'wait' && /받는 중/.test(vv.buttons[0].label), '★ 강제 창은 «' + st + '» 에서 «받는 중…»(누를 수 없음) — 반응 없는 [업데이트] 를 안 그린다');
   }
   chk(viewOf(STAGE.OPTIONAL, '0.13.0', null, '0.13.1', { status: 'available', version: '0.13.1' }).buttons[0].action === 'update', '  ↳ 선택 창은 available 에서 [업데이트](누르면 받는 중)');
+
+  say('── 4-c. 관리자가 새 판을 알림(app.notifyVersion)');
+  {
+    const checks = (x) => x.comp.calls.filter(c => c[0] === 'check').length;
+    const booted = async (o) => { const x = make(Object.assign({ my: '0.15.0', min: null }, o)); const p = x.f.runBeforeLogin(); await sleep(5); x.comp.push({ status: 'none' }); await p; return x; };
+    let x = await booted({});
+    const n0 = checks(x);
+    x.setNotify('0.15.1');
+    chk(x.timers.length === 1 && checks(x) === n0, '★ 알린 판이 이 앱보다 높으면 바로 묻지 않고 확인을 하나 건다');
+    chk(x.timers[0].ms === M.NOTIFY_SPREAD_MS / 2 && M.NOTIFY_SPREAD_MS === 10 * 60 * 1000, '  ↳ 기다림 = random × 10분(0~10분에 흩는다)');
+    x.runTimers();
+    chk(checks(x) === n0 + 1, '  ↳ 때가 되면 확인 한 번(main startUpdateCheck 로)');
+    x.comp.push({ status: 'none' }); x.setNotify('0.15.1');
+    chk(x.timers.length === 0 && checks(x) === n0 + 1, '★ 같은 판을 다시 알려도(설정 다시 읽기 · 알림 두 번) 이번 실행에 한 번뿐');
+    x.setNotify('0.15.2'); x.runTimers();
+    chk(checks(x) === n0 + 2, '  ↳ 다른 판을 알리면 또 한 번');
+    for(const [name, v] of [['같음', '0.15.0'], ['낮음', '0.14.9'], ['모름(null)', null]]){
+      x = await booted({}); const n = checks(x); x.setNotify(v);
+      chk(x.timers.length === 0 && checks(x) === n, '알린 판이 ' + name + ' 이면 확인하지 않는다');
+    }
+    x = await booted({ random: 0 }); x.setNotify('0.15.1');
+    chk(x.timers.length === 1 && x.timers[0].ms === 0, '  ↳ random 0 이면 바로(0ms) — 흩기 아래 끝');
+    x = await booted({}); x.comp.push({ status: 'downloaded', version: '0.15.1' }); const nd = checks(x); x.setNotify('0.15.1'); x.runTimers();
+    chk(x.timers.length === 0 && checks(x) === nd, '★ 이미 받아 뒀으면(downloaded) 다시 확인하지 않는다(받은 판은 끌 때 설치)');
+    x = await booted({}); x.setNotify('0.15.1'); x.comp.push({ status: 'downloaded', version: '0.15.1' }); const nd2 = checks(x); x.runTimers();
+    chk(checks(x) === nd2, '  ↳ 기다리는 사이 받기가 끝났으면 때가 와도 묻지 않는다');
+    x = await booted({}); x.setNotify('0.15.1'); x.comp.push({ status: 'downloading', percent: 10 }); const nb = checks(x); x.runTimers();
+    chk(checks(x) === nb, '  ↳ 받는 중이면 때가 와도 묻지 않는다');
+    x = await booted({}); x.setNotify('0.15.1'); x.setNotify('0.15.2');
+    chk(x.timers.length === 1, '  ↳ 기다리는 확인이 있으면 새 판이 와도 하나만 건다(그 확인이 같이 본다)');
+    x = await booted({ notify: '0.15.1' });
+    chk(x.timers.length === 1, '★ 켤 때 이미 알린 값 — 버전을 읽은 뒤 같은 판단으로 하나 건다');
+    x = make({ my: '0.15.0', min: null }); x.setNotify('0.15.1');
+    chk(x.timers.length === 0, '  ↳ 버전을 읽기 전 알림은 걸지 않는다(읽은 뒤 다시 본다)');
+    const p2 = x.f.runBeforeLogin(); await sleep(5); x.comp.push({ status: 'none' }); await p2;
+    chk(x.timers.length === 1, '  ↳ 읽은 뒤 한 번 건다');
+  }
 
   say('── 5. 단추');
   t = make({ my: '0.12.0', min: '0.13.0' });
@@ -392,6 +435,7 @@ async function suite(M, label){
       '★ 로그인(checkInviteGate)은 흐름을 기다리지 않고 같이 돈다 — 계정 기능은 app-boot 가 흐름의 결과(updateGate)를 기다린다(강제면 0)');
     const blk = app.slice(i, j);
     chk(/readMin: \(\)=> _updRc \? _updRc\.ready\(null, MIN_APP_VER_WAIT_MS\)\.then\(\(\)=>_updRc\.minAppVer\(\)\) : null/.test(blk) && /key === 'minVersion'/.test(blk) && /const _updRc = (?:acctStateMod\.)?_rcStore\(\);/.test(app), '★ 최소 버전 = 원격 설정 첫 답(API 값만) · 바뀜은 minVersion 칸 알림 · 원격 설정 한 벌은 한 번만 받는다');
+    chk(/getNotify: \(\)=> _updRc \? _updRc\.notifyAppVer\(\) : null/.test(blk) && /key === 'notifyVersion'/.test(blk) && /random: \(\)=>Math\.random\(\)/.test(blk), '★ 알릴 버전 = 원격 설정 notifyAppVer(이번 실행에 받은 값) · 바뀜은 notifyVersion 칸 알림 · 흩기는 Math.random');
     const w = +(app.match(/const MIN_APP_VER_WAIT_MS = (\d+);/) || [])[1];
     chk(w > 0 && w < M.MIN_READ_TIMEOUT_MS, '  ↳ 첫 답 기다림은 읽기 상한(8초)보다 짧게');
     chk(/noticeOnce: \(fn\)=>noticeFeed\.onceReady\(fn\)/.test(blk) && !/noticeFeed\.onceReady\(_showUpdateNoticeOnce\)/.test(app), '★ 공지 창은 흐름 한 곳에서만 띄운다(따로 띄우지 않는다)');
@@ -423,9 +467,11 @@ async function suite(M, label){
     const flowOf = (src, o) => {
       const X = load(src), comp = fakeCompanion(), ui = fakeUi(), order = [], hold = {}; let minNow = o.min;
       const subs = [];
+      let notifyNow = o.notify === undefined ? null : o.notify; const nsubs = [], timers = [];
       const f = X.createUpdateFlow({ readMin: () => minNow, getMin: () => minNow, onMinChange: (fn) => { subs.push(fn); return () => {}; }, getVersion: () => o.my, companion: comp, ui,
-        noticeOnce: (fn) => fn({ ts: 1 }), showNotice: (n, d) => { order.push('notice'); if(o.stay) hold.d = d; else d(); }, updateWaitMs: 10, noticeWaitMs: 10, timeoutMs: 50 });
-      return { f, comp, ui, order, hold, setMin: (v) => { minNow = v; subs.forEach(g => g()); } };
+        noticeOnce: (fn) => fn({ ts: 1 }), showNotice: (n, d) => { order.push('notice'); if(o.stay) hold.d = d; else d(); }, updateWaitMs: 10, noticeWaitMs: 10, timeoutMs: 50,
+        getNotify: () => notifyNow, onNotifyChange: (fn) => { nsubs.push(fn); return () => {}; }, random: () => (o.random === undefined ? 0.5 : o.random), setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; } });
+      return { f, comp, ui, order, hold, timers, runTimers: () => { for(const t of timers.splice(0)) t.fn(); }, setMin: (v) => { minNow = v; subs.forEach(g => g()); }, setNotify: (v) => { notifyNow = v; nsubs.forEach(g => g()); } };
     };
     const mutate = (from, to) => { const m = SRC.split(from).join(to); return m === SRC ? null : m; };
     const redIf = (name, m, probe) => { if(!m){ chk(false, 'mutation test — ' + name + ' — 바꿀 자리를 못 찾음'); return; } let red = false; return probe(m).then(ok => { red = !ok; chk(red, 'mutation test — ' + name + ' → 빨강'); }, () => chk(true, 'mutation test — ' + name + ' → 빨강(던짐)')); };
@@ -457,7 +503,8 @@ async function suite(M, label){
       let n = -1;
       try{
         const X = load(m3); const c = fakeCompanion();
-        const f = X.createUpdateFlow({ readMin: () => '9.9.9', getMin: () => '9.9.9', onMinChange: () => () => {}, getVersion: () => null, companion: c, ui: fakeUi(), noticeOnce: (fn) => fn(null), showNotice: (n2, d) => d(), updateWaitMs: 10, noticeWaitMs: 10 });
+        const f = X.createUpdateFlow({ readMin: () => '9.9.9', getMin: () => '9.9.9', onMinChange: () => () => {}, getVersion: () => null, companion: c, ui: fakeUi(), noticeOnce: (fn) => fn(null), showNotice: (n2, d) => d(), updateWaitMs: 10, noticeWaitMs: 10,
+          getNotify: () => null, onNotifyChange: () => () => {}, random: () => 0, setTimeout: () => 0 });
         await f.runBeforeLogin(); n = c.calls.filter(x => x[0] === 'check').length;
       }catch(_){ n = -1; }
       chk(m3 !== SRC && n !== 1, 'mutation test — 버전을 모를 때 새 판 확인이 빠지면 빨강(checkUpdate ' + n + '번)');
@@ -476,6 +523,21 @@ async function suite(M, label){
       async (m) => { const x = flowOf(m, { my: '0.12.0', min: '0.13.0' }); await x.f.runBeforeLogin(); return x.f.forceAccount('0.13.1') === false; });
     await redIf('판 모양을 모르는데 막는다', mutate("    if(!parseVer(my) || !parseVer(highest)) return false;\n    forced = true;", "    forced = true;"),
       async (m) => { const x = await accFlow(m); return x.f.forceAccount('x') === false; });
+    // 관리자가 새 판을 알림 mutation test
+    const nflow = async (m, o) => { const x = flowOf(m, Object.assign({ my: '0.15.0', min: null }, o)); const p = x.f.runBeforeLogin(); await sleep(2); x.comp.push({ status: 'none' }); await p; return x; };
+    const ncount = (x) => x.comp.calls.filter(c => c[0] === 'check').length;
+    await redIf('알림에 확인을 안 건다', mutate('  onNotifyChange(onNotify);\n', ''),
+      async (m) => { const x = await nflow(m); x.setNotify('0.15.1'); return x.timers.length === 1; });
+    await redIf('같은 판을 두 번 확인', mutate('if(!isBelow(my, v) || notified.has(v)) return;', 'if(!isBelow(my, v)) return;'),
+      async (m) => { const x = await nflow(m); x.setNotify('0.15.1'); x.runTimers(); x.comp.push({ status: 'none' }); x.setNotify('0.15.1'); return x.timers.length === 0; });
+    await redIf('낮은 판에도 확인', mutate('if(!isBelow(my, v) || notified.has(v)) return;', 'if(v == null || notified.has(v)) return;'),
+      async (m) => { const x = await nflow(m); x.setNotify('0.14.9'); return x.timers.length === 0; });
+    await redIf('받아 뒀어도 확인', mutate("if(notifyTimer || (up && up.status === 'downloaded')) return;", 'if(notifyTimer) return;').split('if(companion && !BUSY_OR_READY.includes(st)) companion.checkUpdate();').join('if(companion) companion.checkUpdate();'),
+      async (m) => { const x = await nflow(m); x.comp.push({ status: 'downloaded', version: '0.15.1' }); const n = ncount(x); x.setNotify('0.15.1'); x.runTimers(); return ncount(x) === n && x.timers.length === 0; });
+    await redIf('흩지 않고 바로 묻는다', mutate('Math.floor(random() * NOTIFY_SPREAD_MS)', '0'),
+      async (m) => { const x = await nflow(m); x.setNotify('0.15.1'); return x.timers.length === 1 && x.timers[0].ms === 5 * 60 * 1000; });
+    await redIf('켤 때 알린 값을 안 본다', mutate('    onNotify();   // 버전을 읽기 전에 온 알림 판\n', ''),
+      async (m) => { const x = await nflow(m, { notify: '0.15.1' }); return x.timers.length === 1; });
     // 강제인데 로그인으로 넘기기
     {
       const m2 = SRC.split('return { proceed: false, stage: STAGE.FORCE };').join('return { proceed: true, stage: STAGE.FORCE };');
