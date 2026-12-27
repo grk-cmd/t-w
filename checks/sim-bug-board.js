@@ -168,6 +168,7 @@ function boot(src) {
   return { env, el, ui, api, impl, calls, n, ctx, flts, tab, clickAct, clickRow };
 }
 
+const star = '<span class="bb-star" title="내가 쓴 글">★</span>';
 async function judgeUi(src) {
   if (!quiet) say('§4 화면 굴리기');
   {
@@ -196,6 +197,8 @@ async function judgeUi(src) {
     chk(h.indexOf('공지글') >= 0 && h.indexOf('공지글') < h.indexOf('제목B-1') && /새 답변/.test(h) && b.calls.find(c => c[0] === 'list').slice(1).join() === 'all,,8',
       '전체 1쪽 — 공지(따로 받음)가 위 · 내 글의 «새 답변» · list(all, 커서 없음, 8)');
     chk(/class="bb-row locked"[^>]*>[\s\S]*남의 비밀[\s\S]*익명/.test(h) && !/data-id="B-2"/.test(h), '  남의 비공개 글 — 제목 · «익명» 만 · 누를 수 없음');
+    const line = (n) => h.slice(h.indexOf('data-id="' + n + '"')).split('<div class="bb-who">')[0];
+    chk(line('B-1').includes('<div class="bb-title mine">') && line('B-1').includes('제목B-1</span>' + star) && h.split('bb-star').length === 2 && !line('N-1').includes('bb-title mine'), '★ 내 글만 굵은 제목 · 제목 끝 별(칸 밖이라 긴 제목에도 남는다)');
     chk(b.el('bbNext').disabled === false && b.el('bbPrev').disabled === true && b.el('bbPageNo').textContent === '1', '  다음 쪽 있음 → [다음] 켜짐 · 1쪽이라 [이전] 꺼짐');
     b.el('bbNext')._L.click[0](); await flush();
     chk(b.calls.filter(c => c[0] === 'list').pop()[2] === 'c1' && b.n('notices') === 1 && b.el('bbPageNo').textContent === '2', '  [다음] — 서버 커서로 · 2쪽엔 공지를 다시 받지 않는다');
@@ -344,6 +347,12 @@ async function judgeUi(src) {
     chk(C('checkOne').length === 1 && C('checkOne')[0][1] === 'B-7' && C('checkAll').length === 1 && C('reset').length === 1, '★ 답변 알림이 온 글 · 다시 붙었을 때 확인 · 계정을 놓으면 비운다');
   }
   {
+    const b = boot(src); await b.ui.start();
+    b.impl.detail = () => post('B-1', { mine: true, anon: true, name: '실명이' }); b.ctx._bugBoardOpen('B-1'); await flush(); const m1 = b.el('bbDetailView').innerHTML;
+    b.impl.detail = () => post('B-1', { anon: true, name: '실명이' }); b.env.admin = true; b.ctx._bugBoardOpen('B-1'); await flush(); const m2 = b.el('bbDetailView').innerHTML; b.env.admin = false;
+    chk(m1.includes('제목B-1' + star) && /<span>익명 · /.test(m1) && !m1.includes('실명이') && !m2.includes('bb-star') && m2.includes('익명 · ') && !m2.includes('실명이'), '★ 익명으로 올린 글 — 본인에게도 관리자에게도 «익명» · 별은 본인에게만');
+  }
+  {
     /* 🙈 공개 제보 익명 — 서버가 받고(bugAnon) · 공개 · 공지 아님일 때만 체크가 보이고, 고른 것만 싣는다 */
     const b = boot(src); await b.ui.start();
     const openW = async () => { b.el('bbWriteBtn')._L.click[0](); await flush(); b.el('bbWTitle').value = '익명 제목'; b.el('bbWBody').value = 'b'; b.el('bbWCat').value = 'bug'; b.el('bbWEnv').checked = false; };
@@ -401,7 +410,7 @@ async function judgeUi(src) {
       '  성공 — 눌린 모양 · 서버가 돌려준 수(본 수 3 + 1 이 아니라 9)');
     b.env.codes.length = 0;
     { const x = b.el('bbDetailView').innerHTML, head = x.slice(x.indexOf('bb-dhead'), x.indexOf('bb-dmeta'));
-      chk(/class="bb-dtitle">[^<]*<\/span><button class="bb-btn bb-vis"[^>]*data-act="vis"[^>]*>[^<]*<\/button><\/div>/.test(head) && x.split('data-act="vis"').length === 2 && x.indexOf('bb-vis-note') < x.indexOf('bb-body'), '공개 범위 버튼은 제목 줄 오른쪽 끝에 하나 · 안내는 바로 아래'); }
+      chk(/class="bb-dtitle">[^<]*(<span class="bb-star"[^>]*>★<\/span>)?<\/span><button class="bb-btn bb-vis"[^>]*data-act="vis"[^>]*>[^<]*<\/button><\/div>/.test(head) && x.split('data-act="vis"').length === 2 && x.indexOf('bb-vis-note') < x.indexOf('bb-body'), '공개 범위 버튼은 제목 줄 오른쪽 끝에 하나 · 안내는 바로 아래'); }
     b.impl.setVis = () => { throw apiErr(409, 'BUG_VIS_LOCKED'); };
     b.clickAct('vis', { vis: 'prv' }); await flush();
     chk(b.calls.find(c => c[0] === 'setVis').slice(1).join() === 'B-1,7,prv' && b.el('bbVErr').textContent === M.BUG_VIS_LOCKED && b.env.codes.length === 0,
@@ -755,6 +764,8 @@ chk(/\.ext-link\{[^}]*cursor:pointer/.test(HTML), '  주소 칸 모양(.ext-link
     ['🩺 동의를 안 실음', UI.replace('    if(agreed !== null) p.logsConsent = agreed;\n', ''), '고른 값이 안 감'],
     ['🩺 올리기 전에 보관', UI.replace('      r = await bugApi.write(p);\n      if(p.logsConsent && at === epoch) await bugLogs.keepFor(r.number);', "      if(p.logsConsent) await bugLogs.keepFor('B-9');\n      r = await bugApi.write(p);"), '안 올라간 글의 보관본'],
     ['🩺 쓰던 답글을 지움', UI.replace('const replying = () => {', 'const replying = () => { return false;'), '답글이 사라짐'],
+    ['남의 글에도 별', UI.replace("(d.mine ? MINE_STAR : '')", 'MINE_STAR'), '내 글을 구분 못 함'],
+    ['목록의 내 글에 별이 없음', UI.replace("(it.mine ? MINE_STAR : '')", "''"), '익명 글 사이에서 못 찾음'],
     ['📎 고른 사진을 안 셈', UI.replace(' || (pick && pick.count())', ''), '고른 사진이 사라짐'],
     ['🩺 고른 파일을 안 셈', UI.replace(' || (logPick && logPick.count())', ''), '고른 파일이 사라짐'],
     ['🩺 기록 실패 뒤에도 답글을 보냄', UI.replace("        if(cur && cur.number === number) report(e, 'logs', err);\n        return;", "        if(cur && cur.number === number) report(e, 'logs', err);"), '기록 없는 답글'],

@@ -130,6 +130,8 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     $('bbDetailView').scrollTop = 0; $('bbWriteView').scrollTop = 0;
   }
 
+  const MINE_STAR = '<span class="bb-star" title="내가 쓴 글">★</span>';   // 이름이 «익명» 이어도 내 글을 알아보게
+
   /* ── 목록 ───────────────────────────────────────────── */
   function rowHtml(it){
     if(it.vis === 'prv' && !canSeePrv(it)){
@@ -140,7 +142,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const tag = it.notice ? '📌' : (it.vis === 'pub' ? '[공개]' : '[비공개]');
     const isNew = it.mine && it.unseen;
     return '<div class="bb-row' + (it.notice ? ' notice' : '') + '" data-id="' + esc(it.number) + '">' + chip(it) +
-      '<div class="bb-main"><div class="bb-title"><span class="bb-tag">' + tag + '</span><span class="bb-tt">' + esc(it.title || '(제목 없음)') + '</span>' +
+      '<div class="bb-main"><div class="bb-title' + (it.mine ? ' mine' : '') + '"><span class="bb-tag">' + tag + '</span><span class="bb-tt">' + esc(it.title || '(제목 없음)') + '</span>' + (it.mine ? MINE_STAR : '') +
       (isNew ? '<span class="bb-new">새 답변</span>' : '') +
       ((admin() && it.authorReplied) ? '<span class="bb-new mine">✍ 글쓴이 답글</span>' : '') + '</div>' +
       (it.notice ? '' : '<div class="bb-sub">' + esc(catName(it.cat)) + ' · 👍' + Number(it.likeN || 0) + ' · 답변 ' + Number(it.ansN || 0) + '</div>') +
@@ -212,7 +214,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const h = [], kept = bugLogs.has(number), canPickLog = bugLogUi.canPick(d, kept);
     h.push(backBtn);
     const vis = !admin() && d.canReply ? visForm(d) : { btn: '', note: '' };   // 공개 범위 바꾸기 — 버튼은 제목 줄 오른쪽 끝 · 까닭은 바로 아래
-    h.push('<div class="bb-dhead">' + chip(d) + '<span class="bb-tag">' + (d.notice ? '📌' : d.vis === 'pub' ? '[공개]' : '[비공개]') + '</span><span class="bb-dtitle">' + esc(d.title || '(제목 없음)') + '</span>' + vis.btn + '</div>');
+    h.push('<div class="bb-dhead">' + chip(d) + '<span class="bb-tag">' + (d.notice ? '📌' : d.vis === 'pub' ? '[공개]' : '[비공개]') + '</span><span class="bb-dtitle">' + esc(d.title || '(제목 없음)') + (d.mine ? MINE_STAR : '') + '</span>' + vis.btn + '</div>');
     // 글 번호(B-MMDD-n)는 관리자에게만 — 커밋 · PR 에서 제보를 가리키는 번호다.
     h.push('<div class="bb-dmeta"><span>' + (admin() ? '<span class="bb-no">' + esc(d.number) + '</span> · ' : '') +
       whoName(d) + ' · ' + fmtDate(d.createdAt, true) + (d.notice ? '' : ' · ' + esc(catName(d.cat))) + '</span>' + vis.note + '</div>');
