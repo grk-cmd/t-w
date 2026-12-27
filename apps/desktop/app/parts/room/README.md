@@ -335,14 +335,14 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 
 **책임** — 방장이 켜 두면 내 시크릿룸에 한 번 들어온 사람은 다음부터 최근 방 줄(🔑)을 눌러 코드 없이 들어간다. 값의 주인은 API+DB(시크릿룸 기록의 «기억 켬» 깃발 · 기억한 사람 목록) — 계정에 붙어 PC 를 바꿔도 같고, 방장이 지우면 모든 PC 에서 지워진다. 이 PC 는 여전히 진짜 코드를 저장하지 않는다(#1070).
 - `secret-remember.js` — API endpoint 호출 · 답 모양. 손님: `learn(code)`(`POST /v2/me/secret-keys { code }` → `{ remembered, key? }` · 방장 본인은 늘 `remembered:false` — 목록에 들지 않고 F1 시크릿룸 칸으로 들어간다) · `open(key)`(`POST /v2/me/secret-keys/open { key }` → `{ code }` · 열쇠는 경로에 넣지 않는다 — 접속 로그에 남는다 · 404 `SECRET_KEY_GONE` 은 «지워짐» `null` · 그 밖은 던짐). 방장: `members()`(`GET /v2/me/secret-room/remembered` → `{ remember, members:[{ id, name, at, friend }] }` — `id` 는 서버가 만든 기억 한 줄의 id(손님 userCode 를 받지 않는다) · `friend` 는 서버가 정한 «방장의 친구인가») · `setRemember(on)`(`PATCH /v2/me/secret-room { remember }` — 끄면 서버가 목록을 모두 지운다) · `forget(ids | 'all')`(`POST /v2/me/secret-room/remembered/forget { ids }` 또는 `{ all: true }`). 모양이 틀린 답은 던진다.
-- `secret-remember-ui.js` — [⚙ 방 설정] 안 줄(두 칸 `ri` · `fsRi`). 칸이 열리면(`onPanel`) 내 시크릿룸인가를 `mySecretRoom()`(로비 · 방 입장과 같은 한 곳)으로 보고, 맞으면 목록을 읽는다. «🔑 들어온 사람이 코드를 기억» 켬 / 끔 · «기억한 사람 (n)» · [친구 아닌 사람 모두 체크] · 줄(체크 · 이름 · «친구» · MM-DD) · «n명 골랐어요» · [선택 지우기] · [모두 지우기] — 모두 자동 저장.
+- `secret-remember-ui.js` — [⚙ 방 설정] 안 줄(두 칸 `ri` · `fsRi`). 칸이 열리면(`onPanel`) 내 시크릿룸인가를 `mySecretRoom()`(로비 · 방 입장과 같은 한 곳)으로 보고, 맞으면 목록을 읽는다. «🔑 들어온 사람이 코드를 기억» 켬 / 끔 옆에 켜져 있을 때만 [⚙ 관리] — 누르면 관리 창(`#secretRemOverlay` — 두 칸이 같이 쓰는 하나 · 연 칸이 닫히면 같이 닫힌다)이 뜬다. 창 안: «기억한 사람 (n)» · [친구 아닌 사람 모두 체크] · 줄(체크 · 이름 · «친구» · MM-DD — 스크롤바 없이 휠 · 끌기) · «n명 골랐어요» · [선택 지우기] · [모두 지우기](«기억한 n명을 모두 지울까요?» 확인 뒤) — 모두 자동 저장.
 - 최근 방(`recent-rooms.js`)은 시크릿룸 줄에 `key`(서버 열쇠 id — 코드가 아님)를 함께 적는다 — `recordJoined` 가 바로 적고 `learnKey` 답을 그 줄에 붙인다. `recent-rooms-ui.js` 는 key 가 있는 줄에 🔑 를 그리고 누르면 `openKey` 로 코드를 받아 들어간다.
 
 **만드는 법** — app.js 가 방 입장 모듈 뒤 · 최근 방 바로 앞에서(코드 판정 `roomEntryMod.isRoomCode` 를 받으려고):
 
 ```js
 const secretRemember = TwSecretRemember.createSecretRemember({ api: TwApi.authed, isRoomCode: roomEntryMod.isRoomCode, isSecretCode: TwRoomState.isSecretCode });
-TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRoom, roomCode, isSecretCode: TwRoomState.isSecretCode, onPanel: roomInfoUi.onPanel,
+TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRoom, roomCode, isSecretCode: TwRoomState.isSecretCode, onPanel: roomInfoUi.onPanel, attachDragScroll: TwDragScroll.attachDragScroll,
   flashSaved: (p)=>roomInfoUi.flashSavedOf(p), notifyError });
 ```
 
@@ -362,6 +362,7 @@ TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRo
 - 목록 답은 통째 모양이 틀리면 던지고, 한 사람 줄만 틀리면(id · friend 없음) 그 줄만 뺀다(`membersOf`).
 - «친구» 표시는 서버가 준 `friend` 값 그대로 — 앱의 친구 목록과 맞대 보지 않는다(손님 userCode 를 받지 않는다).
 - 🔑 줄은 코드를 받는 동안도 «입장 중» 이다 — room-entry `joinRoomWith` 안에서 받는다. 초대 수락 · 놀러 가기는 이 깃발을 거치지 않으므로, 받는 사이 다른 입장이 시작됐으면(`_joinSeq`) 늦게 온 코드를 버린다. 둘 중 하나라도 빠지면 그 사이 들어간 방에서 시크릿룸으로 끌려간다.
+- 관리 창 상자 `#secretRemModal` 은 클릭 받는 목록(`launcher/desktop-run.js` `UI_HIT_SEL`)에, 겉판 `#secretRemOverlay.on` 은 함수키 막기(`fn-keys.js` `OPEN_MODAL_SEL`)에 있어야 한다. html 자리는 방 창(`#inviteOverlay`) 뒤 — 앞이면 방 창 제목줄의 끌기 영역이 겹친 클릭을 가져간다.
 - 목록 읽기는 가고 있는 저장이 끝난 뒤에 — 저장 중에 칸을 닫았다 열면 저장 전 값이 남는다.
 
 검사: `checks/sim-secret-remember.js` · 최근 방 쪽은 `checks/sim-recent-rooms.js`.
