@@ -1,13 +1,13 @@
-/* day-start.js — 🌅 하루 시작 시각(설정 › 포커싱 탭 한 줄) · 하루가 끝나는 시각 문구 (검사 sim-day-start.js)
+/* day-start.js — 🌅 하루 시작 시각(설정 › 포커싱 탭 [⚙️ 관리] 가 여는 창) · 하루가 끝나는 시각 문구 (검사 sim-day-start.js)
    책임: 내 하루 시작 시각을 서버에서 읽어 [−] 시각 [+] · [바꾸기] 로 고르게 하고, 바꾸기 전에 한 번 묻는다.
      범위 · 쿨다운 날 수 · 다음에 바꿀 수 있는 때 · 적용 전 시각은 모두 서버 값이다(GET · PUT /v2/me/focus/day-start — focus-api.js).
      하루 경계를 앱이 셈하지 않는다 — 바꾼 시각은 서버가 다음 날부터 «오늘»(dayEndsAt · endHour)에 반영한다.
-   서버 기능 표 `dayStart` 가 꺼져 있으면 줄을 숨기고 요청하지 않는다 · 문구는 지금 서버 시각(오전 6시) 그대로.
+   서버 기능 표 `dayStart` 가 꺼져 있으면 [⚙️ 관리] 를 숨기고 요청하지 않는다 · 문구는 지금 서버 시각(오전 6시) 그대로.
    deps(createDayStart):
      api — { fetchDayStart(uid) → Promise<한 벌>(못 읽으면 던짐), saveDayStart(uid, hour) → Promise<{ status, dayStart?, err? }> }(focus-api.js)
      me() — 지금 로그인한 내 코드(없으면 null) · enabled() — 서버 기능 표 `dayStart`
      el(id) — 화면 칸 · now() — ms · toast(글) · notifyError — TwErrorCodes.notify
-   내놓는 것: tabShown(탭)(app.js 가 설정 창 탭 알림 settingsMod.onTabShown 에 건다 — 'focus' 면 읽는다) · render() · state()(검사용) — 순수: hourText(h) · endText(today, on) · viewOf(st, now)
+   내놓는 것: tabShown()(app.js 가 설정 창 탭 알림 settingsMod.onTabShown 에 건다 — 버튼을 그리고 열려 있던 창을 닫는다 · 읽기는 창을 열 때) · escWindow(app.js 가 ESC 스택 winStackMod.escRegisterWindow 에 건다) · render() · state()(검사용) — 순수: hourText(h) · endText(today, on) · viewOf(st, now)
    ⚠️ 늦은 답은 버린다(gen) — 읽는 중에 바꾸기를 눌렀거나 계정이 바뀌었으면 앞 답이 새 상태를 덮지 않게.
    ⚠️ 쿨다운 거절(FOCUS_DAY_START_COOLDOWN)은 고장이 아니라 안내 — 서버 문구를 번호 없이 보이고 다시 읽는다. */
 (function(){
@@ -123,9 +123,8 @@ function createDayStart(deps){
   }
 
   function render(){
-    const box = el('fsDay'); if(!box) return;
-    box.hidden = !enabled();
-    if(box.hidden) return;
+    el('fsDayManage').hidden = !enabled();
+    if(!enabled()) return;
     const mine = st.uid === me() ? st : { load: st.load === 'ready' ? 'idle' : st.load };
     const v = viewOf(mine, now());
     el('fsDayVal').textContent = v.val;
@@ -139,18 +138,27 @@ function createDayStart(deps){
   }
 
   const box = el('fsDay');
-  if(box){
-    el('fsDayMinus').onclick = () => step(-1);
-    el('fsDayPlus').onclick = () => step(1);
-    el('fsDayApply').onclick = () => { if(!viewOf(st, now()).applyOff){ st.asking = true; render(); } };
-    el('fsDayYes').onclick = () => save();
-    el('fsDayNo').onclick = () => { st.asking = false; render(); };
-    el('fsDayRetry').onclick = () => load();
+  /* 열 때마다 새로 읽는다(보내는 중이면 그리기만 · 답이 새 상태를 덮지 않게) */
+  function open(){
+    if(!enabled()) return;
+    box.classList.add('on');
+    if(st.busy) render(); else load();
   }
-  /* 설정 창 탭을 보일 때 — 포커싱 탭이면 읽는다(보내는 중이면 그리기만 · 답이 새 상태를 덮지 않게) */
-  function tabShown(tab){ if(tab === 'focus'){ if(st.busy) render(); else load(); } }
+  function close(){ st.asking = false; box.classList.remove('on'); render(); }
+  el('fsDayManage').onclick = () => open();
+  el('fsDayClose').onclick = () => close();
+  el('fsDayMinus').onclick = () => step(-1);
+  el('fsDayPlus').onclick = () => step(1);
+  el('fsDayApply').onclick = () => { if(!viewOf(st, now()).applyOff){ st.asking = true; render(); } };
+  el('fsDayYes').onclick = () => save();
+  el('fsDayNo').onclick = () => { st.asking = false; render(); };
+  el('fsDayRetry').onclick = () => load();
+  /* 설정 창이 닫히면 안에 있는 이 창도 안 보인다 — 그때 ESC 를 가로채지 않게 설정 창까지 본다 */
+  const escWindow = { key: 'fsDay', el: box, isOpen: () => box.classList.contains('on') && el('focusSettingsPanel').classList.contains('on'), close };
+  /* 설정 창을 열거나 탭을 바꿀 때 — 버튼을 그리고, 열려 있던 창은 닫는다 */
+  function tabShown(){ close(); }
 
-  return { tabShown, render, state: () => st };
+  return { tabShown, escWindow, render, state: () => st };
 }
 
 const api = { createDayStart, hourText, endText, viewOf, COOLDOWN_CODE };
