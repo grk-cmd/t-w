@@ -4711,9 +4711,8 @@ const bugBoardUi = TwBugBoardUi.createBugBoardUi({
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 /* ⏱ 포커스 진척 — 레벨 · 회차 · 별 색은 서버 값, 이 PC 는 못 올린 초만(focus/focus-progress.js). 시작은 계정 확인 뒤 app-boot 의 focusLevel 차례 */
 const focusApiMod = TwFocusApi.createFocusApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) });   // 진척 · 폰 키가 같은 하나 — 읽은 토큰 주인을 같이 쓴다
-/* 🌅 하루 시작 시각 — 설정 › 포커싱 탭 한 줄(focus/day-start.js · 서버 기능 표 dayStart) · 밖에서 부르는 이름 없음 */
 const dayStartMod = TwDayStart.createDayStart({ api: focusApiMod, me: ()=>TwRoomRt.store.myCode(), enabled: ()=>TwServerFeatures.on('dayStart'), el: (id)=>document.getElementById(id), now: ()=>Date.now(), toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) });
-settingsMod.onTabShown((tab)=>dayStartMod.tabShown(tab));   // 설정 탭 알림은 구독으로 건다(day-start 가 설정 창 모듈을 deps 로 받으면 순환)
+settingsMod.onTabShown(()=>dayStartMod.tabShown()); winStackMod.escRegisterWindow(dayStartMod.escWindow);   // 🌅 설정 › 포커싱 [⚙️ 관리] 창 · 설정 탭 알림 · ESC 스택은 여기서 건다(day-start 가 두 모듈을 deps 로 받으면 순환)
 const focusProgressMod = TwFocusProgress.createFocusProgress({
   focusApi: focusApiMod,
   focusStore: accountStoreMod,

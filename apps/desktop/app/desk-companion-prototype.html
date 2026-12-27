@@ -2820,9 +2820,19 @@
   .fs-mob-sub{font-size:10px;color:var(--ink-soft);}
   .fs-mob-btns{display:flex;gap:6px;margin-top:7px;}
   .fs-mob-btns .fs-toggle-btn{flex:1 1 0;white-space:nowrap;}
-  /* 🌅 하루 시작 시각 — 포커싱 탭 슬롯 안내 아래 · 📱 칸 위(같은 구분선) · 버튼은 한 줄에 둘까지 */
-  #focusSettingsPanel .fs-day{margin-top:10px;padding-top:8px;border-top:1px solid var(--win-lo);}
-  #focusSettingsPanel .fs-day .fs-label{margin-top:0;}
+  /* 🌅 하루 시작 시각 — 포커싱 탭 머리 오른쪽 [⚙️ 관리] · 설정 창 위에 겹쳐 뜨는 창(창 목록 #fsWinPicker 와 같은 자리) */
+  #focusSettingsPanel .fs-app-head{display:flex;align-items:center;justify-content:space-between;gap:6px;}
+  #focusSettingsPanel .fs-app-head .fs-toggle-btn{flex:none;padding:2px 6px;white-space:nowrap;}
+  #focusSettingsPanel .fs-day{position:absolute;left:10px;right:10px;top:34px;z-index:7;display:none;
+    background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);
+    box-shadow:var(--win-drop-el, 2px 2px 0 rgba(0,0,0,.35));border-radius:var(--win-radius-el) !important;}
+  #focusSettingsPanel .fs-day.on{display:block;}
+  #focusSettingsPanel .fs-day .fs-titlebar{cursor:default;margin-bottom:8px;}
+  #focusSettingsPanel .fs-day button.fs-titlebar-x{padding:0;font-family:inherit;}
+  #focusSettingsPanel .fs-day-body{padding:0 12px 12px;}
+  #focusSettingsPanel .fs-day .fs-label{margin:0;}
+  #focusSettingsPanel .fs-day .fs-label + .fs-hint{margin:2px 0 8px;}
+  #focusSettingsPanel .fs-day .fs-toggle-btn:disabled{opacity:.45;cursor:default;}
   .fs-day-row{display:flex;align-items:center;gap:6px;}
   .fs-day-step{flex:0 0 auto;min-width:26px;}
   .fs-day-val{flex:1 1 auto;text-align:center;font-size:12px;color:var(--ink);white-space:nowrap;}
@@ -5865,6 +5875,27 @@
      ⓘ 버튼(.fs-info)은 aria-controls 로 가리킨 설명(.fs-desc)을 열고 닫는다. -->
 <div id="focusSettingsPanel">
   <div class="fs-titlebar"><span>⚙️ 설정</span><span class="fs-titlebar-x" id="fsPanelClose">✕</span></div>
+  <!-- 🌅 하루 시작 시각 창 — 포커싱 탭 [⚙️ 관리] 가 연다(focus/day-start.js). 설정 창 안에 두어 같이 움직이고 같이 닫힌다 · 범위 · 쿨다운은 서버 값.
+       서버 기능 표 dayStart 가 꺼져 있으면 [⚙️ 관리] 버튼째 숨는다 -->
+  <div class="fs-day" id="fsDay" role="dialog" aria-labelledby="fsDayTitle">
+    <div class="fs-titlebar"><span id="fsDayTitle">⚙️ 기록 시간 관리</span><button class="fs-titlebar-x" id="fsDayClose" type="button" aria-label="닫기" title="닫기">✕</button></div>
+    <div class="fs-day-body">
+      <div class="fs-label">🌅 하루 시작 시각</div>
+      <div class="fs-hint">오늘 기록과 달성표가 이 시각에 새로 시작해요</div>
+      <div class="fs-day-row">
+        <button class="fs-toggle-btn fs-day-step" id="fsDayMinus" type="button" aria-label="한 시간 이르게">−</button>
+        <b class="fs-day-val" id="fsDayVal">불러오는 중</b>
+        <button class="fs-toggle-btn fs-day-step" id="fsDayPlus" type="button" aria-label="한 시간 늦게">+</button>
+      </div>
+      <div class="fs-mob-btns"><button class="fs-toggle-btn" id="fsDayApply" type="button">바꾸기</button></div>
+      <div class="fs-day-ask" id="fsDayAsk" hidden>
+        <span id="fsDayAskText"></span>
+        <div class="fs-mob-btns"><button class="fs-toggle-btn" id="fsDayYes" type="button">바꾸기</button><button class="fs-toggle-btn" id="fsDayNo" type="button">취소</button></div>
+      </div>
+      <div class="fs-hint" id="fsDayNote"></div>
+      <button class="fs-toggle-btn" id="fsDayRetry" type="button" hidden>다시 시도</button>
+    </div>
+  </div>
   <div class="fs-body">
   <div class="fs-adbanner-wrap fs-run-only">
     <img id="fsAdBannerImg" class="fs-adbanner" src="" draggable="false" style="display:none;">
@@ -6120,28 +6151,9 @@
 
   <!-- ── 탭 3 · 포커싱 ── -->
   <div class="fs-tabpage" id="fsTabApp" style="display:none;">
-    <div class="fs-label" style="margin-top:0;">포커싱 어플 <span style="font-weight:normal;color:var(--ink-soft);">· 등록된 앱을 쓸 때만 반응해요</span></div>
+    <div class="fs-label fs-app-head" style="margin-top:0;"><span>포커싱 어플</span><button class="fs-toggle-btn" id="fsDayManage" type="button" title="오늘 기록이 새로 시작하는 시각을 정해요" hidden>⚙️ 관리</button></div>
     <div class="fs-slots" id="fsSlots"></div>
-    <!-- 🎮 우클릭 경로 안내 — 이 줄이 없으면 아무도 못 찾는다.
-         게임은 자동 등록이 거의 항상 틀린다(게임에서 빠져나오는 사이에 바탕화면·런처가 한 번
-         활성이 되고, 그게 대신 등록된다). 그래서 목록에서 직접 고르는 길을 열어두고 여기서 알린다. -->
-    <div class="fs-hint" id="fsSlotHint">🎮 게임은 슬롯을 <b>우클릭</b>해서 목록에서 직접 고르세요</div>
-    <!-- 🌅 하루 시작 시각 — 범위 · 쿨다운은 서버 값(focus/day-start.js). 서버 기능 표 dayStart 가 꺼져 있으면 숨는다 -->
-    <div class="fs-day" id="fsDay" hidden>
-      <div class="fs-label">🌅 하루 시작 시각 <span style="font-weight:normal;color:var(--ink-soft);">· 오늘 기록과 달성표가 이 시각에 새로 시작해요</span></div>
-      <div class="fs-day-row">
-        <button class="fs-toggle-btn fs-day-step" id="fsDayMinus" type="button" aria-label="한 시간 이르게">−</button>
-        <b class="fs-day-val" id="fsDayVal">불러오는 중</b>
-        <button class="fs-toggle-btn fs-day-step" id="fsDayPlus" type="button" aria-label="한 시간 늦게">+</button>
-      </div>
-      <div class="fs-mob-btns"><button class="fs-toggle-btn" id="fsDayApply" type="button">바꾸기</button></div>
-      <div class="fs-day-ask" id="fsDayAsk" hidden>
-        <span id="fsDayAskText"></span>
-        <div class="fs-mob-btns"><button class="fs-toggle-btn" id="fsDayYes" type="button">바꾸기</button><button class="fs-toggle-btn" id="fsDayNo" type="button">취소</button></div>
-      </div>
-      <div class="fs-hint" id="fsDayNote"></div>
-      <button class="fs-toggle-btn" id="fsDayRetry" type="button" hidden>다시 시도</button>
-    </div>
+    <div class="fs-hint" id="fsSlotHint">캐릭터가 키보드·마우스를 감지하지 못하면 <b style="white-space:nowrap;">[관리자 권한 실행]</b>으로 투게더워킹을 실행해 주세요.</div>
     <!-- 📱 태블릿·폰 — 폰 자동화가 «앱 열림/닫힘» 을 보내면 PC 가 판정한다.
          상태 칸 넷: 초록(쓰는 중) · 노랑(연결됨 · 쉬는 중) · 회색(연결 안 됨 / 신호 기다림). 그리는 곳은 _mobRenderPanel 하나. -->
     <div class="fs-mob" id="fsMob">
