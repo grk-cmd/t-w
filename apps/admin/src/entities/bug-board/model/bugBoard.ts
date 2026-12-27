@@ -98,7 +98,7 @@ export interface BugItem {
   byAdmin?: boolean;
   /** API 판 — 서버가 준 줄이다. 비공개 글의 글쓴이 이름(`nick`) · 제목을 이미 주므로 따로 읽지 않는다. */
   server?: true;
-  /** API 판 비공개 글 — 서버가 관리자에게 주는 글쓴이 이름(목록 칸 이름은 «익명»). */
+  /** API 판 비공개 글 · 익명으로 올린 공개 글 — 서버가 관리자에게 주는 글쓴이 이름(목록 칸 이름은 «익명»). */
   nick?: string;
   /** API 판 — 상세가 준 글 번호. 고쳐 쓸 때 그대로 싣고, 그 사이 다른 곳이 고쳤으면 서버가 409. 목록 줄에는 없다. */
   version?: number;
@@ -183,7 +183,7 @@ export const needsAuthorLookup = (item: Pick<BugItem, 'vis' | 'code' | 'server'>
   item.vis === 'prv' && !!item.code && !item.server;
 
 /**
- * 관리자 화면의 글쓴이 이름 — 비공개 글은 «익명 (지금 닉네임)». 닉네임을 아직 못 읽었거나 없으면 목록 칸 이름 그대로.
+ * 관리자 화면의 글쓴이 이름 — 비공개 글 · 익명으로 올린 공개 글은 «익명 (지금 닉네임)». 닉네임을 아직 못 읽었거나 없으면 목록 칸 이름 그대로.
  * 닉네임은 글 쓸 때가 아니라 지금 이름이다(목록 칸에는 비공개 글 이름을 남기지 않는다).
  */
 export function bugAuthorName(
@@ -191,8 +191,9 @@ export function bugAuthorName(
   nickname: string | null | undefined,
 ): string {
   const base = shownName(item.name);
-  const nick = (typeof nickname === 'string' ? nickname : (item.nick ?? '')).trim();
-  return item.vis === 'prv' && nick ? `${base} (${nick})` : base;
+  // 따로 읽은 닉네임은 비공개 글에만 쓴다 — 공개 글은 서버가 익명이라고 준 줄에만 nick 이 있다.
+  const nick = ((item.vis === 'prv' ? nickname : null) ?? item.nick ?? '').trim();
+  return nick ? `${base} (${nick})` : base;
 }
 
 // 하루 제보 상한 — 앱이 config/bugDailyMax 를 읽는다(없으면 기본값). 규칙 .validate 와 같은 범위.
