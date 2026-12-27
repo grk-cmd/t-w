@@ -5,6 +5,7 @@
    ・2절: 닿지 않음 → 확인 간격 10 · 30 · 60 · 120 · 300 · 300초(끝 값에서 멈춤) · 여러 기능이 실패해도 확인은 하나 · 진단 줄
    ・3절: 다른 요청 성공 → 복귀 한 번 · 타이머 멈춤 · 이어지는 성공엔 안 알림 · 확인 요청이 성공해도 복귀 · 확인이 4xx 로 끝나도 다음 간격
    ・4절: reset(계정을 놓을 때) — 타이머 멈춤 · 닿지 않음을 잊음 · 떼면 안 옴 · 구독자가 던져도 다른 구독자는 받는다
+   ・4-2절: 복귀 알림은 [0, RECOVER_SPREAD_MS) 안의 흩은 한 때에 — 그 사이 다시 닿지 않으면 거두고 · reset 도 거둔다(모든 PC 가 한꺼번에 다시 받지 않게)
    ・5절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -29,8 +30,9 @@ function world(src, o){
   const clrT = (h) => { W.q = W.q.filter((x) => x !== h); };
   W.h = M.createApiHealth({
     probe: () => { W.probes++; const a = W.probeAns.shift() || 'down'; if(a === 'ok'){ W.h.ok(); return Promise.resolve(1); } if(a === '4xx') return Promise.reject(new Error('400')); W.h.down(); return Promise.reject(new Error('503')); },
-    setTimeout: setT, clearTimeout: clrT, note: (l) => W.notes.push(l),
+    setTimeout: setT, clearTimeout: clrT, note: (l) => W.notes.push(l), random: () => (o.r == null ? 0.5 : o.r),
   });
+  W.SPREAD = M.RECOVER_SPREAD_MS;
   W.run = async (ms) => { const end = W.t + ms; for(;;){ W.q.sort((a, b) => a.at - b.at); const n = W.q[0]; if(!n || n.at > end) break; W.q.shift(); W.t = n.at; n.fn(); await settle(); } W.t = end; await settle(); };
   W.next = () => (W.q.length ? W.q[0].ms : null);
   return W;
@@ -55,7 +57,9 @@ async function judge(src){
   t(gaps.join() === '10,30,60,120,300,300' && last === 6 && W.q.length === 1, '★ 계속 닿지 않으면 확인 간격 10 · 30 · 60 · 120 · 300 · 300초(5분에서 멈춤 · 그 뒤 5분마다) — ' + gaps.join());
   t(W.notes[1] === '[api] 확인 1번째 · 간격 10초' && W.notes[6] === '[api] 확인 6번째 · 간격 300초', '  진단 «확인 n번째 · 간격» — ' + W.notes.slice(1, 3).join(' | '));
   W.h.ok();
-  t(got.join() === 'r' && W.q.length === 0 && !W.h.isDown() && W.notes[W.notes.length - 1] === '[api] 복귀', '★ 다른 요청 하나가 성공 → 복귀 한 번 · 확인 타이머 멈춤 · 진단 «복귀»');
+  t(got.length === 0 && W.q.length === 1 && W.next() === W.SPREAD / 2 && !W.h.isDown() && W.notes[W.notes.length - 1] === '[api] 복귀', '★ 다른 요청 하나가 성공 → 확인 타이머 멈춤 · 진단 «복귀» · 복귀 알림은 흩은 한 때(random 0.5 → ' + (W.SPREAD / 2) + 'ms) — ' + W.next());
+  await W.run(W.SPREAD / 2);
+  t(got.join() === 'r' && W.q.length === 0, '★ 흩은 때가 되면 복귀를 한 번 알린다 · 타이머 0');
   W.h.ok(); await W.run(600000);
   t(got.length === 1 && W.probes === 6 && W.q.length === 0, '  이어지는 성공엔 다시 안 알린다 · 타이머 없음 — 더 확인하지 않는다');
   W.h.down();
@@ -63,7 +67,7 @@ async function judge(src){
 
   W = world(src, { probeAns: ['down', 'ok'] });
   const g2 = []; W.h.onRecover(() => g2.push(1));
-  W.h.down(); await W.run(10000); await W.run(30000);
+  W.h.down(); await W.run(10000); await W.run(30000 + W.SPREAD);
   t(W.probes === 2 && g2.length === 1 && W.q.length === 0, '★ 확인 요청이 성공해도 복귀 한 번 · 멈춤');
   W = world(src, { probeAns: ['4xx'] });
   W.h.down(); await W.run(10000);
@@ -80,9 +84,25 @@ async function judge(src){
   W = world(src);
   const g4 = []; W.h.onRecover(() => { throw new Error('x'); }); W.h.onRecover(() => g4.push(1));
   const w0 = console.warn; console.warn = () => {};
-  W.h.down(); W.h.ok();
+  W.h.down(); W.h.ok(); await W.run(W.SPREAD);
   console.warn = w0;
   t(g4.length === 1, '  구독자 하나가 던져도 다른 구독자는 받는다');
+
+  W = world(src, { r: 0.99 });
+  const g5 = []; W.h.onRecover(() => g5.push(W.t));
+  W.h.down(); W.h.ok();
+  const at = W.next();
+  t(at > 0 && at < W.SPREAD, '★ 흩는 폭은 [0, RECOVER_SPREAD_MS) — random 0.99 → ' + at + 'ms');
+  await W.run(at - 1); W.h.down();
+  t(g5.length === 0 && W.q.length === 1 && W.next() === 10000, '★ 흩는 사이 다시 닿지 않으면 복귀 알림을 거둔다(확인 타이머만 남음)');
+  await W.run(10000 + W.SPREAD);
+  t(g5.length === 0, '  거둔 알림은 늦게라도 안 온다');
+  W.h.ok(); await W.run(W.SPREAD);
+  t(g5.length === 1, '  다음 복귀가 새로 흩어 한 번 알린다');
+  W = world(src);
+  const g6 = []; W.h.onRecover(() => g6.push(1));
+  W.h.down(); W.h.ok(); W.h.reset(); await W.run(W.SPREAD);
+  t(g6.length === 0 && W.q.length === 0, '★ reset(계정을 놓을 때)은 흩은 복귀 알림도 거둔다');
   return r;
 }
 
@@ -102,6 +122,9 @@ async function judge(src){
     ["    if(timer != null){ tClear(timer); timer = null; }\n    say('복귀');", "    say('복귀');", '복귀해도 확인 타이머가 남음'],
     ["    if(!downNow) return;\n    downNow = false; sent = 0;", "    downNow = false; sent = 0;", '닿는 동안의 성공에도 복귀를 알림'],
     ["    fns.slice().forEach((fn) => { try{ fn(); }catch(e){ console.warn('[api] 복귀 알림 실패', e); } });", "", '복귀를 안 알림'],
+    ["    recoverTimer = tSet(fireRecover, Math.round(spreadMs * random()));", "    fireRecover();", '복귀 알림을 흩지 않음(옛 코드 — 모든 PC 가 한꺼번에)'],
+    ["    dropRecover();   // 흩는 사이", "    // 흩는 사이", '흩는 사이 다시 닿지 않아도 알림을 안 거둠'],
+    ["    if(timer != null){ tClear(timer); timer = null; }\n    dropRecover();\n  }", "    if(timer != null){ tClear(timer); timer = null; }\n  }", 'reset 이 흩은 복귀 알림을 안 거둠'],
     ["    downNow = false; sent = 0;\n    if(timer", "    downNow = false;\n    if(timer", '복귀 뒤 다시 닿지 않으면 간격을 처음부터 안 셈'],
     ["    p.catch(() => {}).then(() => arm());", "    p.catch(() => {});", '확인이 4xx 로 끝나면 멈춤(닿지 않음이 남은 채)'],
     ["function reset(){\n    downNow = false; sent = 0;\n    if(timer != null){ tClear(timer); timer = null; }", "function reset(){\n    downNow = false; sent = 0;", 'reset 이 타이머를 안 멈춤'],

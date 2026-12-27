@@ -94,7 +94,7 @@ say('── 3. 서버 기록 — 상태 주인(sim-myhome-store 5-2)이 통째 P
     const api = { fetchMine: () => new Promise((r) => { const go = () => r(lib.homeOf(JSON.parse(JSON.stringify(mine)))); if(hold) hold.push(go); else go(); }),
       fetchOf: async () => { const h = lib.homeOf(JSON.parse(JSON.stringify(friend))); return { page: h.page, desktop: h.desktop }; },
       patchPage: async (v) => v + 1, putDesign: async (v) => v + 1, putDesktop: async (v) => v + 1, uploadImage: async () => 'https://x/u.png', reset(){} };
-    const store = loadMod(rd('myhome-store.js')).createMyHomeStore({ api, lib, errs: loadMod(rd('api-errors.js')), apiErrors: { notify(){} }, notifyError: () => true, toast(){}, previewOn: () => false, rules: loadMod(rd('myhome-sticker-rules.js')) });
+    const store = loadMod(rd('myhome-store.js')).createMyHomeStore({ health: { onRecover: () => () => {} }, api, lib, errs: loadMod(rd('api-errors.js')), apiErrors: { notify(){} }, notifyError: () => true, toast(){}, previewOn: () => false, rules: loadMod(rd('myhome-sticker-rules.js')) });
     const shown = () => store.desktop(), seen = [];
     store.onChange(() => seen.push(JSON.stringify(shown().bg)));
     chk(shown().bg === null, '받기 전 — 기본(배경 없음 → 청록으로 칠함)');

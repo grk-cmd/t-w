@@ -48,6 +48,7 @@ const CODES = {
   'E-SYS-02': { msg: '내 색을 계정에 저장하지 못했어요. 이 PC 에는 저장했어요', where: 'shared/theme-ui.js — 👑 내 색 [저장] 의 서버 쓰기(PUT /v2/me/theme-custom · 닿지 못함 · 403 프리미엄 아님)' },
   'E-SYS-09': { msg: '다른 PC 에서 내 색을 먼저 바꿨어요. 그 색으로 맞췄어요. 다시 고르면 저장돼요', where: 'shared/theme-ui.js — 👑 내 색 서버 쓰기가 409 CONCURRENT_UPDATE(다른 PC 가 먼저 저장) → 계정 것을 다시 읽어 이 PC 를 맞춤' },
   'E-SYS-10': { msg: '설정을 저장하지 못했어요. 앱을 다시 켜면 이전 설정으로 돌아갈 수 있어요', where: 'shared/account-store.js — 계정 칸 PC 쓰기(localStorage setItem · removeItem) 실패(저장 공간이 참 등) · 이어지는 실패는 다시 써질 때까지 한 번 · 계정 확인 전 · 계정을 놓은 틈의 거절은 알리지 않음' },
+  'E-SYS-11': { msg: '설정을 저장하지 못했어요. 다시 눌러 주세요', where: 'launcher/program-settings.js — 🖥️ 호환 그리기 방식 켜고 끄기(main 의 설정 파일 쓰기 실패 · 값은 그대로)' },
   'E-SYS-03': { msg: '이 PC 의 글꼴 목록을 읽지 못했어요. 글꼴 이름을 직접 써서 고를 수 있어요', where: 'shared/font-ui.js — 👑 내 PC 글꼴 고르기(queryLocalFonts 실패 · 막힘)' },
   'E-SYS-04': { msg: '반응을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요', where: 'status/playlist-like-ui.js — 플레이리스트 [노래가 좋아요 👍] 보내기(POST /v2/playlists/likes)' },
   'E-ACC-06': { msg: '구글 계정을 바꾸지 못했어요. 원래 구글 그대로예요. 잠시 뒤 다시 해 주세요', where: 'account/account.js — 🔁 [바꾸기] 서버 PUT /v2/me/google 실패(닿지 못함 · 사람이 고칠 수 없는 거절 — 지금 구글 그대로)' },   // E-ACC-01~03 은 0.13.0-server 가 쓴다
@@ -93,7 +94,7 @@ const CODES = {
   'E-ROOM-06': { msg: '이 곡은 여기서 틀 수 없어요. 다음 곡을 기다려 주세요', where: 'room/listen-ui.js — 재생 창이 곡을 못 틂(유튜브 재생 불가 · 지역 제한)' },
   'E-ROOM-08': { msg: '방에 들어가지 못했어요. 잠시 후 다시 눌러 주세요', where: 'room/room-entry.js — 입장 판정이 아닌 실패(unavailable · timeout · off · 모르는 code) · 시크릿룸 입장 때 내 방인지 읽기 실패(손님으로 들어가지 않고 멈춤)' },
   'E-ROOM-09': { msg: '초대를 보내지 못했어요. 잠시 후 다시 눌러 주세요', where: 'room/room-invite-ui.js — 초대 보내기 실패(친구 아님 같은 까닭 있는 거절은 안내 문구)' },
-  'E-ROOM-10': { msg: '서버 연결이 끊겨 방에서 나왔어요. 다시 들어와 주세요', where: 'room/room-entry.js — 방 안에서 90초 넘게 못 붙어 방을 놓음(onLost unreachable)' },
+  'E-ROOM-10': { msg: '서버 연결이 끊겨 방에서 나왔어요. 다시 들어와 주세요', where: 'room/room-entry.js — 방 안에서 90초 넘게 못 붙어 방을 놓음(onLost unreachable) · 못 붙는 까닭이 API 장애(4005)인 동안은 놓지 않음' },
   'E-ROOM-11': { msg: '지금 방에서 제대로 나가지 못했어요. 이상하면 앱을 다시 켜 주세요', where: 'room/room-invite-ui.js · room/friend-visit.js — 방 초대 수락 · 친구 방 놀러 가기 전 doLeaveRoom 이 던짐(새 방에 들어가지 않고 멈춤 — 초대는 남겨 다시 누를 수 있음) · account/device-lost.js — 이 PC 연결이 끊겨 방 나가기(NAV.LEAVE_ROOM)가 던짐' },
   'E-ROOM-12': { msg: '내 캐릭터 그림을 올리지 못했어요. 같은 방 친구에게 그림이 안 보일 수 있어요', where: 'room/room-sync.js — ensureRoomFaceUrls(방 입장 · 캐릭터 바뀜)의 얼굴 · 동물 그림 올리기가 던짐 · 이어지는 실패는 다시 올라갈 때까지 한 번만' },
   'E-CHAT-01': { msg: '대화를 보내지 못했어요. 다시 보내 주세요', where: 'chat/chat-ui.js · room/dice-games.js · room/tricks.js — chatSay 실패(거절 까닭이 있는 것은 안내 문구)' },

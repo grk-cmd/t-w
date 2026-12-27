@@ -121,7 +121,7 @@ function mkCloset(clock, opt){
   const ctx = { window: {}, JSON, Object, Array, Number, String, Error, Promise, Math, Date, Set, isFinite, console: { warn(){}, log(){} }, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout };
   vm.createContext(ctx); vm.runInContext(o.closetSrc || CLOSET, ctx);
   const C = ctx.window.TwCloset.createCloset({
-    CHAR_SLOT_MAX: 5, closetApi: api, codec, roomFaceCache: { load: () => ({}), save(){} }, slots, slotSave,
+    CHAR_SLOT_MAX: 5, health: { onRecover: () => () => {} }, closetApi: api, codec, roomFaceCache: { load: () => ({}), save(){} }, slots, slotSave,
     getMyUserId: () => 'u1', rtOn: () => () => {}, toast(){}, notifyError: () => {}, renderLauncher(){}, creatorOpen: () => false, curSlot: () => 0,
     storage: { getItem: () => null, setItem(){}, removeItem(){}, key: () => null, length: 0 },
   });

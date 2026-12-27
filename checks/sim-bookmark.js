@@ -163,7 +163,7 @@ say('── 6. 진짜 모듈을 가짜 store · 가짜 바탕화면 위에서');
   const calls = [], subs = [];
   let mine = { load: 'idle', books: [], version: 0, saving: false }, view = { owner: null, load: 'idle', books: [] };
   const store = { BOOKS: 50, mine: () => ({ load: mine.load, books: mine.books.map((b) => Object.assign({}, b)), version: mine.version, saving: false }), view: () => ({ owner: view.owner, load: view.load, books: view.books.map((b) => Object.assign({}, b)) }),
-    onChange: (fn) => { subs.push(fn); }, pullMine: () => { calls.push('pullMine'); return Promise.resolve(true); }, openView: (c) => { calls.push('openView ' + c); }, retryView: () => { calls.push('retryView'); }, closeView: () => { calls.push('closeView'); },
+    onChange: (fn) => { subs.push(fn); }, pullMine: () => { calls.push('pullMine'); return Promise.resolve(true); }, openView: (c, own) => { calls.push('openView ' + c + (own ? ' own' : '')); }, retryView: () => { calls.push('retryView'); }, closeView: () => { calls.push('closeView'); },
     put: (books) => { calls.push('put ' + books.map((b) => b.id + (b.pub ? '+' : '')).join(',')); return Promise.resolve('ok'); }, uploadImage: () => Promise.resolve({ ok: false }) };
   const toasts = [];
   const emit = () => subs.forEach((f) => f());
@@ -173,7 +173,7 @@ say('── 6. 진짜 모듈을 가짜 store · 가짜 바탕화면 위에서');
     new Function('window', 'module', SAFE)(win, m); g.TwSafeHtml = win.TwSafeHtml || m.exports;
     const mod = { exports: {} };
     new Function('window', 'document', 'module', BM)(win, doc, mod);
-    mod.exports.createBookmark({ bookshelfStore: store, toast: (t) => toasts.push(t), notifyError: (c) => toasts.push('error ' + c), buildFreeColorPicker: () => mkEl('div') });
+    mod.exports.createBookmark({ bookshelfStore: store, toast: (t) => toasts.push(t), getMyUserId: () => 'ME', notifyError: (c) => toasts.push('error ' + c), buildFreeColorPicker: () => mkEl('div') });
     const folder = folders.bookmark;
     const rows = () => { const shelf = all(D._body).find((e) => e.id === 'bmShelf'); return shelf.querySelector('#bmRows'); };
     chk(!!folder && calls.length === 0, '만들기만 하면 요청 0(서랍 폴더만 붙는다)');
@@ -222,6 +222,9 @@ say('── 6. 진짜 모듈을 가짜 store · 가짜 바탕화면 위에서');
     chk(vis[vis.length - 1] === false, '없는 사람(missing) → 폴더 숨김');
     folder.onVisit(false);
     chk(calls[calls.length - 1] === 'closeView' && vis[vis.length - 1] === true, '구경 끝 → store.closeView · 폴더를 다시 보이게');
+    calls.length = 0; folder.onVisit(true, 'ME');
+    chk(calls.join() === 'openView ME own', '👁 미리보기(내 집을 방문자 시점으로) → store.openView(내 코드, own) — 내 책장의 공개 책(남의 집 경로 아님)');
+    folder.onVisit(false);
     /* 계정을 놓으면(idle) 서랍을 닫는다 */
     folder.onOpen(); winCalls.length = 0; mine = { load: 'idle', books: [], version: 0 }; emit();
     chk(winCalls.includes('close bmWin'), '계정을 놓으면(reset → idle) 열려 있던 서랍을 닫는다');

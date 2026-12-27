@@ -189,11 +189,8 @@ const GOLDEN = [
   'api fetchVisible f1',
   'state 남의 집 폴더=O 말랑이=1 배지=🎁1 선물창=X',
   'toast 관람 중에는 이미지를 등록할 수 없어요',
-  'api fetchMine',
-  'api fetchBox',
   'state 내 집으로 폴더=O 말랑이=2 배지=🎁1 선물창=X',
   'state 닫기 폴더=O 말랑이=0 배지=🎁1 선물창=X',
-  'api fetchMine',
   'api fetchSentToday',
   'api fetchVisible f1',
   'state 보내기 창 폴더=O 말랑이=0 배지=🎁1 선물창=O',
@@ -228,7 +225,8 @@ const GOLDEN = [
   chk(has('api fetchOf f1') && has('api fetchVisible f1') && has('state 남의 집 폴더=O 말랑이=1 배지=🎁1 선물창=X') && has('toast 관람 중에는 이미지를 등록할 수 없어요'),
     '남의 집 — 그 집 그림 · 그 집에 나온 선물 · 폴더(그 집에 그림이 있음) · 등록 창은 막음');
   chk(has('state 닫기 폴더=O 말랑이=0 배지=🎁1 선물창=X'), '닫기 — 말랑이 전부 치움');
-  chk(L.filter(l => l === 'api fetchMine').length === 3 && has('api fetchSentToday') && has('api fetchVisible f1') && has('state 보내기 창 폴더=O 말랑이=0 배지=🎁1 선물창=O'), '보내기 창 — 내 그림 · 오늘 보낸 수 · 그 집 선물 수를 서버 경로로 나란히 읽고 창을 연다');
+  chk(L.filter(l => l === 'api fetchMine').length === 1 && L.filter(l => l === 'api fetchBox').length === 3, '내 칸 · 내 선물함은 이미 받았으면 다시 받지 않는다 — 내 집으로 돌아오기 · 보내기 창 열기는 요청 0(선물함은 열기 · 서브탭 · 신호 때만)');
+  chk(has('api fetchSentToday') && has('api fetchVisible f1') && has('state 보내기 창 폴더=O 말랑이=0 배지=🎁1 선물창=O'), '보내기 창 — 받아 둔 내 그림 · 오늘 보낸 수 · 그 집 선물 수(서버 경로)로 창을 연다');
   chk(has('state 계정 놓음 폴더=O 말랑이=0 배지=- 선물창=X'), '계정을 놓으면(reset) 말랑이 · 열린 창 · 배지를 걷음');
   const GOLD = goldOf(L);
   chk(GOLD === GOLDEN, '★ 부른 순서 · 값 전체가 옮기기 전과 같은 줄이다(' + L.length + '줄)' + (GOLD === GOLDEN ? '' : ' — 처음 어긋난 줄: ' + firstDiff(GOLD, GOLDEN)));
@@ -247,6 +245,27 @@ const GOLDEN = [
     chk(unk.log.includes('told 확인 중') && !unk.log.includes('toast 👑 말랑이 선물은 라이선스 보유자 전용이에요') && !unk.log.includes('api fetchSentToday'), '  ★ 라이선스를 모르면 보내기 창이 «전용이에요» 대신 «확인 중» · 서버 요청 없음');
     const unkBroke = await drive(SRC.ML.replace("premiumBlocked(() => toast('👑 말랑이 선물은 라이선스 보유자 전용이에요'));", "toast('👑 말랑이 선물은 라이선스 보유자 전용이에요');"), { premium: false, unknown: true });
     chk(!unkBroke.log.includes('told 확인 중'), '  mutation test — «모름» 갈래를 빼면 모르는 사람에게 «전용이에요»(빨강)');
+  }
+
+  say('── 4-2. 👁 미리보기 — 받아 둔 내 칸 · 선물함(남의 집 경로로 나를 묻지 않음)');
+  {
+    const pv = async (src) => {
+      const e = mkEnv(src, { premium: true });
+      await e.m.onOpen('me', false); await flush(); e.loadAll();
+      const n = e.log.length;
+      await e.m.applyVisit(true, 'me'); await flush(); e.loadAll();
+      const inPv = e.log.slice(n);
+      const owners = e.byId.mlLayer.children.filter(c => c.className === 'ml-guy' && c.dataset.gid).map(c => c.dataset.gid + (c.dataset.own === '1' ? '*' : '')).sort().join();
+      const n2 = e.log.length;
+      await e.m.applyVisit(false, 'me'); await flush(); e.loadAll();
+      return { inPv, owners, back: e.log.slice(n2), folder: !!e.byId.mlFolder };
+    };
+    const r = await pv(SRC.ML);
+    chk(!r.inPv.some(l => /^api /.test(l)) && r.folder, '미리보기 켜기 — 요청 0(fetchOf · fetchVisible 없음) · 폴더는 내 칸으로 판정');
+    chk(r.owners === 'g1,g2', '  방문자에게 보이는 내 선물(치우지 않은 것)만 · 방문자처럼 치울 수 없다(내 것 표시 없음)');
+    chk(!r.back.some(l => /^api /.test(l)), '미리보기 끄기 — 요청 0(내 칸 · 선물함 이미 받음)');
+    const old = await pv(SRC.ML.replace("const own = owner === myId();", "const own = !visiting;"));
+    chk(old.inPv.some(l => l === 'api fetchOf me'), '  mutation test — 미리보기에 남의 집 경로로 나를 받으면 빨강');
   }
 
   say('── 5. mutation test');

@@ -1,7 +1,7 @@
 /* ═══ ⚙️ sim-remote-config.js — 원격 설정(GET /v2/config 하나 — 방 상한 · 정원 · 연결 시간 · 최소 버전 · 금칙어 · 초대 게이트 · 제보 · 박수 · 선물) ═══════════════
    [왜] 운영 값을 앱 릴리스 없이 바꾸려고. 0.13 은 서버가 원본 — 앱은 GET /v2/config 하나만 읽는다(Firebase config 칸은 안 읽음).
    1. remote-config.js 실행 — 기본값 · 범위 밖 · 타입이 다른 값 무시 · 서버 묶음 모양 풀기 · 바뀔 때만 알림 · ready 시간 초과
-   2. 읽는 차례 — API → 저장값(최소 버전 제외 · 옛 모양 저장값 무시) → 기본값 · ETag 304 · 다시 읽기 · realtime 알림 config · firebase-init 배선
+   2. 읽는 차례 — API → 저장값(최소 버전 제외 · 옛 모양 저장값 무시) → 기본값 · ETag 304 · 다시 읽기 · 창이 다시 보일 때는 30분 넘었을 때만 · realtime 알림 config · firebase-init 배선
    (옛 0.12 규칙 config 칸을 보던 3절은 #1221 에서 걷었다. 0.13 은 서버가 원본이다)
    4. app.js 배선 — 박힌 상수 없음 · 사용처가 설정값 · 부팅 스위치는 첫 답을 기다림 · 화면 숫자 다시 그리기
    5. 입장 거절 문구 — 서버가 판정한 channelFull · full 의 숫자가 설정값(만들기 · 빈 방 · 시크릿룸)
@@ -48,6 +48,19 @@ const RCM = require(path.resolve(where('remote-config.js')));
   const mkFetch = (fn) => { const calls = []; const f = async (url, init) => { calls.push({ url, init }); return fn(url, init, calls.length); }; f.calls = calls; return f; };
   const API = require(path.resolve(where('api-client.js')));
   const mkApi = (f) => API.createApiClient({ baseUrl: 'https://api.together-working.com', fetch: f, backoffMs: 0 });
+  /* 켜고 gapMs 뒤 창이 다시 보이면(visibilitychange · 창 focus) GET 이 몇 번 더 나가나 — 켤 때 한 번은 뺀다 */
+  const visRun = async (M, gapMs, kind) => {
+    let t = 1000; const ev = {};
+    const doc = { visibilityState: 'hidden', addEventListener: (k, fn) => { ev[k] = fn; } };
+    const win = { localStorage: memStore(), document: doc, addEventListener: (k, fn) => { ev['win:' + k] = fn; } };
+    const f = mkFetch(() => okRes(DATA));
+    const s = M.createRemoteConfig();
+    await s.start({ api: mkApi(f), win, now: () => t });
+    t += gapMs; doc.visibilityState = 'visible';
+    const fire = ev[kind || 'visibilitychange']; if(fire) fire();
+    await new Promise((res) => setTimeout(res, 10));
+    return f.calls.length - 1;
+  };
   const quiet = async (fn) => { const w = console.warn; console.warn = () => {}; try{ return await fn(); }finally{ console.warn = w; } };
 
   say('── 1. remote-config.js — 기본값 · 범위 · 타입 · 묶음 모양');
@@ -120,7 +133,7 @@ const RCM = require(path.resolve(where('remote-config.js')));
   {
     const BASE = 'https://api.together-working.com';
     chk(RCM.CONFIG_PATH === '/v2/config' && /^tw\./.test(RCM.CACHE_KEY) && RCM.CACHE_VERSION === 2, '경로 /v2/config · 저장 키 tw. 접두사 · 저장 모양 2판');
-    chk(RCM.STALE_MS === 60 * 1000 && API.TIMEOUT_MS <= 3000 && !('REFRESH_MS' in RCM), '입장 때 1분 넘었으면 다시 읽기 · API 3초 이하 · 주기 다시 읽기 없음');
+    chk(RCM.STALE_MS === 30 * 60 * 1000 && API.TIMEOUT_MS <= 3000 && !('REFRESH_MS' in RCM), '창이 다시 보일 때 30분 넘었으면 다시 읽기 · API 3초 이하 · 주기 다시 읽기 없음');
     { const oi = globalThis.setInterval; let n = 0; globalThis.setInterval = (...a) => { n++; return oi(...a); };
       try{ const sx = RCM.createRemoteConfig(); await sx.start({ api: mkApi(mkFetch(() => okRes(DATA))), win: { localStorage: memStore() } }); }finally{ globalThis.setInterval = oi; }
       chk(n === 0, '★ 켤 때 주기 타이머를 걸지 않는다(바뀌면 서버가 config 알림)'); }
@@ -178,21 +191,24 @@ const RCM = require(path.resolve(where('remote-config.js')));
     console.warn = w0;
     chk(hang.answered(), '  ↳ 멈춘 요청도 API 시간 제한(api-client TIMEOUT_MS) 뒤 끊고 «못 받음» 으로 끝낸다');
 
-    // ④ ETag · 다시 읽기 · 입장 때 STALE_MS
+    // ④ ETag · 다시 읽기 · refresh({ maxAgeMs: STALE_MS })
     let t = 1000;
     f = mkFetch((url, init) => (init.headers['If-None-Match'] === '"c1"' ? { ok: false, status: 304, headers: { get: () => null }, json: async () => { throw new Error('본문 없음'); } } : okRes(DATA, 200, { ETag: '"c1"' })));
     s = RCM.createRemoteConfig();
     await s.start({ api: mkApi(f), win: { localStorage: memStore() }, now: () => t });
     await s.refresh({ maxAgeMs: RCM.STALE_MS });
-    chk(f.calls.length === 1, '입장 때 refresh({ maxAgeMs }) — 1분 안이면 다시 묻지 않는다');
+    chk(f.calls.length === 1, 'refresh({ maxAgeMs }) — 30분 안이면 다시 묻지 않는다');
     t += RCM.STALE_MS + 1;
     await s.refresh({ maxAgeMs: RCM.STALE_MS });
-    chk(f.calls.length === 2 && f.calls[1].init.headers['If-None-Match'] === '"c1"' && s.maxPeople() === 12 && s.source() === 'api', '★ 1분이 지났으면 한 번 더 — 같은 값이면 ETag 304(본문 없이) · 값 그대로');
+    chk(f.calls.length === 2 && f.calls[1].init.headers['If-None-Match'] === '"c1"' && s.maxPeople() === 12 && s.source() === 'api', '★ 30분이 지났으면 한 번 더 — 같은 값이면 ETag 304(본문 없이) · 값 그대로');
     const ff = mkFetch(() => { throw new Error('down'); });
     const s3 = RCM.createRemoteConfig();
     await quiet(() => s3.start({ api: mkApi(ff), win: { localStorage: memStore() }, now: () => t }));
     await quiet(() => s3.refresh({ maxAgeMs: RCM.STALE_MS }));
-    chk(ff.calls.length === 1, '  ↳ API 가 멈췄을 때도 1분 안에는 다시 기다리지 않는다(입장마다 시간 초과를 겪지 않게)');
+    chk(ff.calls.length === 1, '  ↳ API 가 멈췄을 때도 30분 안에는 다시 기다리지 않는다(창을 오갈 때마다 시간 초과를 겪지 않게)');
+    // ④-2 창이 다시 보일 때 — 30분 안이면 안 읽고 넘었으면 한 번(바뀌면 서버가 config 알림 — 이건 안전망)
+    chk(await visRun(RCM, 29 * 60 * 1000) === 0 && await visRun(RCM, 29 * 60 * 1000, 'win:focus') === 0, '★ 켜고 29분 뒤 창이 다시 보여도(visibilitychange · 창 focus) GET 0');
+    chk(await visRun(RCM, 30 * 60 * 1000 + 1) === 1 && await visRun(RCM, 30 * 60 * 1000 + 1, 'win:focus') === 1, '★ 30분이 넘은 뒤 창이 다시 보이면 GET 한 번');
 
     // ⑤ realtime 알림 config
     const hooks = {};
@@ -204,7 +220,7 @@ const RCM = require(path.resolve(where('remote-config.js')));
     chk(typeof hooks.config === 'function' && Object.keys(hooks).join() === 'config', 'realtime 알림 — config 하나만 건다');
     await hooks.config({ kind: 'config', resync: false });
     await new Promise((res) => setTimeout(res, 0)); await s.refresh({ maxAgeMs: RCM.STALE_MS });
-    chk(fn.calls.length === 2 && s.maxPeople() === 12, '★ 알림이 오면 1분 안이어도 바로 다시 묻는다(서버가 바꿨다)');
+    chk(fn.calls.length === 2 && s.maxPeople() === 12, '★ 알림이 오면 30분 안이어도 바로 다시 묻는다(서버가 바꿨다)');
 
     // ⑤-2 storage 를 안 주면 win.localStorage 를 쓴다(app.js 가 안 준다)
     {
@@ -332,6 +348,7 @@ const RCM = require(path.resolve(where('remote-config.js')));
         const s5 = M.createRemoteConfig();
         await s5.start({ api: mkApi(mkFetch(() => { n++; return okRes(DATA); })), win: { localStorage: memStore() }, rt: { on: (k, fn) => { hooks[k] = fn; } } });        if(hooks.config) await hooks.config({}); await new Promise((r) => setTimeout(r, 0));
         ok(n === 2);
+        ok(await visRun(M, 29 * 60 * 1000) === 0 && await visRun(M, 30 * 60 * 1000 + 1) === 1);   // 창이 다시 보일 때 — 30분
         ok(M.cleanTiming({ joinWaitMs: 2999 }).joinWaitMs === 10000 && M.cleanClapDailyMax(101) === null);
         ok(M.createRemoteConfig().roomLimitOf('togetherroom') === null && M.cleanRoomLimits({ workingroom: 0 }).workingroom === null && M.cleanMaxPeople(51) === null);
         { const s7 = M.createRemoteConfig(); s7.set('roomLimits', { workingroom: 300 }); ok(s7.roomLimitOf('togetherroom') === null && s7.roomLimitOf('???') === 300); }
@@ -373,7 +390,9 @@ const RCM = require(path.resolve(where('remote-config.js')));
       ["      if(!isObj(c) || c.v !== CACHE_VERSION || !looksLikeConfig(c.data)) return false;", "      if(!isObj(c)) return false;", '옛 모양 저장값을 읽음'],
       ["        if(!looksLikeConfig(data)) throw new Error('설정 모양이 아님');", "", '엉뚱한 응답을 받은 값으로 봄'],
       ["    if(opts.rt) opts.rt.on('config', () => { refresh(); });", "", 'realtime 알림을 안 들음'],
-      ["    if(opts.rt) opts.rt.on('config', () => { refresh(); });", "    if(opts.rt) opts.rt.on('config', () => { refresh({ maxAgeMs: STALE_MS }); });", '알림이 와도 1분 안이면 안 물음'],
+      ["    if(opts.rt) opts.rt.on('config', () => { refresh(); });", "    if(opts.rt) opts.rt.on('config', () => { refresh({ maxAgeMs: STALE_MS }); });", '알림이 와도 30분 안이면 안 물음'],
+      ["const STALE_MS = 30 * 60 * 1000;", "const STALE_MS = 60 * 1000;", '★ 창이 다시 보일 때 1분 넘었으면 또 읽음(옛 모양 — 창을 오갈 때마다 GET)'],
+      ["if(w.document.visibilityState === 'visible') again();", "", '창이 다시 보여도 안 읽음(알림을 놓치면 끝까지 옛 값)'],
       ["    minVersion: { app: pick(d.app, 'minVersion'), room: pick(room, 'minVersion') },", "    minVersion: { app: pick(room, 'minVersion'), room: pick(room, 'minVersion') },", '앱 최소 버전을 방 칸에서 읽음'],
       ["    clapDailyMax: pick(d.guestbook, 'clapDailyMax'), giftDailySendMax: pick(d.gift, 'dailySendMax'),", "    clapDailyMax: pick(d.guestbook, 'dailyMax'), giftDailySendMax: pick(d.gift, 'dailyMax'),", '박수 · 선물 칸 이름이 틀림'],
       ["    inviteGate: pick(d.user, 'inviteGate'),", "    inviteGate: pick(d, 'inviteGate'),", '초대 게이트를 엉뚱한 자리에서 읽음'],

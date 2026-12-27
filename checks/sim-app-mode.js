@@ -41,10 +41,9 @@ function build(src, o){
     toast: (m) => log.push('toast:' + m),
   };
   const win = {};
-  const g = { _mhGbStopWatch: () => log.push('gbStop') };
-  const names = ['window', 'document', 'console', 'module', 'setTimeout', 'clearTimeout', '_mhGbStopWatch'];
+  const names = ['window', 'document', 'console', 'module', 'setTimeout', 'clearTimeout'];
   const fakeSet = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
-  new Function(...names, src)(win, document, { log(){}, warn(){}, error(){} }, undefined, fakeSet, () => {}, g._mhGbStopWatch);
+  new Function(...names, src)(win, document, { log(){}, warn(){}, error(){} }, undefined, fakeSet, () => {});
   const mod = win.TwAppMode.createAppMode(deps);
   return { mod, ls, log, els, st, seats, slots, timers, win, bodyCl };
 }
@@ -97,7 +96,7 @@ say('§3 backToLauncher');
   chk(b.ls.appMode() === 'run' && b.els.launcher.classList.contains('on'), '모드를 run 으로 되돌리고 런처를 켠다');
   chk(b.log.includes('closeSettings'), '⚙️ 실행 화면에서 연 설정 창(머리 위)을 닫는다 — 런처 위에 남지 않게');
   chk(b.log.includes('closeWardrobe') && !b.els.wardrobePanel.classList.contains('on') && !b.els.wdPreviewPanel.classList.contains('on'), '꾸미기 창이 켜져 있으면 closeWardrobe 로 닫아 저장하고 미리보기도 끈다');
-  chk(b.log.includes('commitMyHome:true') && b.log.indexOf('mhFlush') === b.log.indexOf('commitMyHome:true') + 1 && !b.els.myHomeOverlay.classList.contains('on') && b.ls.myHomeOpen() === false && b.log.includes('gbStop') && b.log.includes('bgmDestroy') && b.log.includes('dsClose'), '마이홈이 켜져 있으면 저장하고(못 올린 고침은 상태 주인 flush 한 번) 닫는다(방명록 감시 · BGM · 스튜디오 정리 포함)');
+  chk(b.log.includes('commitMyHome:true') && b.log.indexOf('mhFlush') === b.log.indexOf('commitMyHome:true') + 1 && !b.els.myHomeOverlay.classList.contains('on') && b.ls.myHomeOpen() === false && b.log.includes('bgmDestroy') && b.log.includes('dsClose'), '마이홈이 켜져 있으면 저장하고(못 올린 고침은 상태 주인 flush 한 번) 닫는다(BGM · 스튜디오 정리 포함 · 방명록 배지 감시는 이어진다)');
   chk(b.log.includes('resetIdesk') && b.log.includes('renderLauncher') && !b.log.some(l => /Sync:/.test(l)) && b.log[b.log.length - 1] === 'runClass', '런처를 다시 그린 뒤 창 크기를 맞춘다(포커스 · 달성표 · 가챠는 서버가 원본 — 런처 경계에서 맞추지 않는다)');
   b = build(SRC); b.mod.backToLauncher();
   chk(!b.log.some(l => l === 'closeWardrobe' || l.startsWith('commitMyHome') || l === 'mhFlush'), '꾸미기 · 마이홈이 안 켜져 있으면 닫기 부름이 없다');

@@ -132,7 +132,7 @@ say('\n── 5. 스냅샷 순서 보장 (방 포트 room-rt.js)');
   /* 진짜 방 포트를 가짜 연결 위에 — def 를 푸는 시간을 일부러 어긋나게 만든다(낡은 스냅샷이 **늦게** 끝나는 상황이 사고의 조건) */
   const fns = {};
   const hub = { onMessage(t, fn){ (fns[t] = fns[t] || []).push(fn); }, onState(){}, request: async () => null,
-    state: () => 'ready', isReady: () => true, userCode: () => 'u_me', send: (m) => { if(m && m.t === 'join') hub.lastJoinRid = m.rid; return true; } };
+    state: () => 'ready', isReady: () => true, waitingOnApi: () => false, userCode: () => 'u_me', send: (m) => { if(m && m.t === 'join') hub.lastJoinRid = m.rid; return true; } };
   const emit = (m) => (fns[m.t] || []).forEach((f) => f(m));
   const rt = globalThis.TwRoomRt.createRoomRt({ hub, STATE: globalThis.TwRtHub.STATE, isDeviceOff: globalThis.TwRtHub.isDeviceOff, noticeMs: globalThis.TwRtHub.RECONNECT_NOTICE_MS });
   const delivered = [];

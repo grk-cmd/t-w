@@ -80,6 +80,20 @@ async function judge(S){
     const p1 = hold.st.pullMine(), p2 = hold.st.pullMine();
     chk(p1 === p2 && count(hold.log, /^GET mine$/) === 1, '받는 중에 또 받기 → 같은 약속(요청 1)');
     await hold.release();
+    /* 이미 받았으면 다시 받지 않는다 — 마이홈 다시 열기 · 집 옮기기 · 보내기 창 열기(sendOpen) */
+    const again = mk(S);
+    await again.st.pullMine();
+    chk(await again.st.pullMine() === true && await again.st.pullMine({ site: 'sendOpen' }) === true && count(again.log, /^GET mine$/) === 1, 'ready 면 다시 받기 → 요청 0(마이홈 다시 열기 · 보내기 창 열기)');
+    chk(await again.st.openView('ME', true) && count(again.log, /^GET mine$/) === 1, '  내 집으로 돌아오기(openView 내 집)도 요청 0');
+    again.srv.slots = [slot(0, 'n')];   // 다른 기기가 바꿈 — 보내기가 GIFT_SLOT_CHANGED 를 받은 때
+    chk(await again.st.pullMine({ force: true }) && count(again.log, /^GET mine$/) === 2 && names(again.st) === 'n#0', '  force(보내기의 GIFT_SLOT_CHANGED)면 다시 받는다');
+    const fr = mk(S, { mineErr: apiErr(503, 'X') });
+    await fr.st.pullMine();
+    fr.srv.mineErr = null;
+    chk(await fr.st.pullMine() && count(fr.log, /^GET mine$/) === 2 && fr.st.mine().load === 'ready', '  못 받은 뒤엔([다시 시도] · 다시 열기) 다시 받는다');
+    const rs = mk(S);
+    await rs.st.pullMine(); rs.st.reset();
+    chk(await rs.st.pullMine() && count(rs.log, /^GET mine$/) === 2, '  계정을 놓은 뒤(reset)엔 다시 받는다 — 다음 계정이 앞 칸을 보지 않는다');
   }
 
   say('── 2. 저장');
@@ -124,7 +138,7 @@ async function judge(S){
     chk(fr === 'failed' && names(f.st) === 'a(꺼짐)#0,b#1' && count(f.log, /^PUT/) === 1 && count(f.log, /^error E-GIFT-03$/) === 1, '실패 → 화면은 고친 대로 · E-GIFT-03 한 번 · 혼자 다시 보내지 않음');
     await f.st.toggle(1);
     chk(count(f.log, /^PUT/) === 2 && count(f.log, /^error E-GIFT-03$/) === 1, '  이어지는 실패는 번호 한 번(다음 고침이 다시 보냄)');
-    chk(await f.st.pullMine() && count(f.log, /^GET mine$/) === 1, '  못 올린 고침이 있으면 받기가 화면을 덮지 않는다(요청 0)');
+    chk(await f.st.pullMine({ force: true }) && count(f.log, /^GET mine$/) === 1, '  못 올린 고침이 있으면 받기(force 라도)가 화면을 덮지 않는다(요청 0)');
     f.srv.putErr = null;
     chk(await f.st.flush() === 'ok' && count(f.log, /^PUT/) === 3, 'flush — 못 올린 고침을 한 번 올린다');
     chk(await f.st.flush() === 'none' && count(f.log, /^PUT/) === 3, '  올릴 것이 없으면 요청 0');
@@ -197,7 +211,7 @@ async function judge(S){
     const busy = mk(S, { auto: false });
     const bp = busy.st.pullMine(); await busy.release(); await bp;
     busy.st.toggle(0);
-    chk(await busy.st.pullMine() === true && count(busy.log, /^GET mine$/) === 1, '저장 중 내 칸 받기 → 받지 않고 지금 칸(요청 0)');
+    chk(await busy.st.pullMine({ force: true }) === true && count(busy.log, /^GET mine$/) === 1, '저장 중 내 칸 받기(force 라도) → 받지 않고 지금 칸(요청 0)');
     await busy.release();
   }
 
@@ -221,6 +235,8 @@ async function judge(S){
     ['집 gen 비교 빠짐', S.ST.replace("if(g !== gen || vg !== viewSt.gen) return false;\n      viewSt.slots", "if(g !== gen) return false;\n      viewSt.slots"), 'gen'],
     ['reset 뒤 답을 안 버림', S.ST.replace("      if(g !== gen) return 'stale';\n      mineSt.version = got.version;", "      mineSt.version = got.version;"), 'reset'],
     ['저장 중에도 받아 덮음', S.ST.replace("if(saving || again || failing) return Promise.resolve(mineSt.load === LOAD.READY);", ""), '덮지 않음'],
+    ['ready 인데 또 받음', S.ST.replace("if(mineSt.load === LOAD.READY && !(opts && (opts.force || opts.merged))) return Promise.resolve(true);", ""), 'ready 면 요청 0'],
+    ['force 에도 안 받음', S.ST.replace("if(mineSt.load === LOAD.READY && !(opts && (opts.force || opts.merged))) return Promise.resolve(true);", "if(mineSt.load === LOAD.READY && !(opts && opts.merged)) return Promise.resolve(true);"), 'force'],
     ['받기 전에도 고침', S.ST.replace("const editable = () => mineSt.load === LOAD.READY;", "const editable = () => true;"), '잠금'],
     ['올리기 busy 빠짐', S.ST.replace("if(uploading) return 'busy';", ""), 'busy'],
     ['없는 사람에 번호', S.ST.replace("if(f.kind === KIND.MISSING){ viewSt.slots = []; viewSt.load = LOAD.READY; }", "if(false){}"), '없음'],

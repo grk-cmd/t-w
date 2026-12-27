@@ -8,6 +8,8 @@
  * 5. 토큰 갱신 hello 에도 선택 칸 · 쉬면 닫기(idleCloseMs · busy) · 못 붙은 주소 1분 쉼 · retry · 주소 바뀜(switchOk)
  * (6절 걷음) rt-bind 연결 글자 대조 · sim-rt-hub 가 같은 줄을 본다 · firebase-init 이 연결을 모르는지는 옛 구현 세부
  * 7. 끊김 정책 몫 — ready 전 error auth · protocol 의 닫힘 번호(4001 · 4003) · scheduleReconnect({ delayMs, readyWaitMs }) · reconnectNow
+ * 8. 갱신 hello 가 error unavailable(서버가 API 로 토큰을 확인하지 못함) — 30~60초 흩어 다시(새로 받지 않은 토큰) · API 복귀(onApiRecover) 때 바로 한 번 · 한 번에 하나 ·
+ *    답이 없으면 다시 · auth 는 예전대로 · ready 전 unavailable 은 갱신으로 안 셈 · 끊기면 멈춤 · mutation test
  */
 'use strict';
 const fs = require('fs');
@@ -76,6 +78,7 @@ function mk(o = {}){
     idleCloseMs: o.idleCloseMs || 0,
     busy: () => st.busy,
     reconnectWanted: () => st.want,
+    onApiRecover: o.onApiRecover,
     hooks: {
       onReady: (m) => { log.ready++; log.readyMsg = m; },
       onMessage: (m) => { log.msgs.push(m); },
@@ -112,6 +115,86 @@ async function unavailableCase(Mod){
   ws.msg({ t: 'error', code: 'unavailable', ref: 'watch' });
   await tick();
   out.push([e.log.msgs.some((m) => m.t === 'error' && m.ref === 'watch'), '  ↳ 요청 종류가 아닌 ref(watch) 의 unavailable 은 onMessage 로(듣는 쪽이 받는다)']);
+  return out;
+}
+/* 갱신 hello 판정 — [ok, 글] 목록. 토큰은 만료를 못 읽는 값('tokN')이라 첫 갱신은 50분 뒤 · random 0.5 → 다시 보내기는 45초 뒤 */
+async function refreshCases(Mod){
+  const out = [];
+  const T = Mod.LINK_TIMING;
+  const first = async (o) => {
+    const fns = [];
+    const e = mk(Object.assign({ M: Mod, onApiRecover: (fn) => { fns.push(fn); } }, o || {}));
+    const { ws } = await up(e);
+    await e.clock.advance(50 * 60 * 1000); await tick();
+    const recover = async () => { fns.forEach((f) => f()); await tick(); };
+    return { e, ws, recover, hellos: () => ws.all('hello').length };
+  };
+  out.push([Array.isArray(T.REFRESH_RETRY_MS) && T.REFRESH_RETRY_MS[0] === 30000 && T.REFRESH_RETRY_MS[1] === 60000 && T.REFRESH_REPLY_MS === 10000, 'LINK_TIMING — 다시 보내기 30~60초 · 답 기다림 10초']);
+  { /* 성공 — 답 ready 뒤 다음 갱신은 새 토큰 만료 기준(못 읽는 토큰 → 50분) · API 복귀에도 더 안 보냄 */
+    const a = await first();
+    const n0 = a.hellos();
+    a.ws.msg({ t: 'ready' }); await tick();
+    await a.recover();
+    await a.e.clock.advance(10 * 60 * 1000);
+    out.push([n0 === 2 && a.hellos() === 2 && !a.ws.closed, '갱신 ok — 다음 갱신은 다음 차례(50분) · API 복귀 알림에도 더 안 보냄']);
+  }
+  { /* unavailable — 30~60초 흩어 다시 · 새로 받지 않은 토큰(getToken(false)) */
+    const b = await first();
+    b.ws.msg({ t: 'error', code: 'unavailable', ref: 'hello' }); await tick();
+    await b.e.clock.advance(44 * 1000);
+    const early = b.hellos();
+    await b.e.clock.advance(1000 + 10); await tick();
+    out.push([early === 2 && b.hellos() === 3 && b.e.log.tokens[b.e.log.tokens.length - 1] === false, '★ 갱신 unavailable → 흩은 시간(30~60초 · 여기선 45초) 뒤 다시 한 번 · 새로 받지 않은 토큰(getToken(false))']);
+    out.push([!b.e.log.msgs.some((m) => m.t === 'error'), '  ↳ 갱신의 unavailable 은 onMessage 로 안 넘긴다']);
+    /* 한 번에 하나 — 다시 보낸 것이 답을 기다리는 중 API 가 돌아와도 하나 더 안 보냄 */
+    await b.recover();
+    out.push([b.hellos() === 3, '★ 갱신 hello 가 답을 기다리는 중이면 API 복귀에도 하나 더 안 보낸다(한 번에 하나)']);
+    /* 답이 없으면 10초 뒤 unavailable 과 같게 다시 */
+    await b.e.clock.advance(10 * 1000 + 45 * 1000 + 10); await tick();
+    out.push([b.hellos() === 4, '  ↳ 답이 10초 없으면 다시 흩은 시간 뒤 한 번']);
+    b.ws.msg({ t: 'ready' }); await tick();
+    await b.recover();
+    await b.e.clock.advance(5 * 60 * 1000);
+    out.push([b.hellos() === 4, '  ↳ 다시 보낸 것이 ok 면 다음 차례까지 조용 · API 복귀에도 안 보냄']);
+  }
+  { /* API 가 서버가 끊기 전에 돌아옴 — 다음 차례를 기다리지 않고 지금 한 번 */
+    const c = await first();
+    c.ws.msg({ t: 'error', code: 'unavailable', ref: 'hello' }); await tick();
+    await c.e.clock.advance(5000);
+    await c.recover();
+    out.push([c.hellos() === 3, '★ unavailable 뒤 API 복귀 → 바로 갱신 hello 한 번']);
+    await c.recover();
+    out.push([c.hellos() === 3, '  ↳ 복귀가 또 와도 답을 기다리는 중이면 더 안 보냄']);
+    c.ws.msg({ t: 'ready' }); await tick();
+    await c.e.clock.advance(60 * 1000);
+    out.push([c.hellos() === 3, '  ↳ ok 면 걸어 둔 흩은 다시 보내기도 거둔다']);
+  }
+  { /* auth 거절 — 예전대로(다음 차례 · 서버가 끊으면 새 토큰으로 다시 붙기) */
+    const d = await first();
+    d.ws.msg({ t: 'error', code: 'auth', ref: 'hello' }); await tick();
+    await d.recover();
+    await d.e.clock.advance(5 * 60 * 1000);
+    out.push([d.hellos() === 2, '갱신 auth 거절 — 흩은 다시 보내기 · 복귀 때 보내기 없음(예전대로)']);
+  }
+  { /* 다시 보내기를 기다리는 중 연결이 끊김 — 옛 소켓에 안 보냄 · 새 연결에서 복귀 알림은 아무 일 없음 */
+    const f = await first();
+    f.ws.msg({ t: 'error', code: 'unavailable', ref: 'hello' }); await tick();
+    f.ws.close(); await tick();
+    await f.e.clock.advance(90 * 1000);
+    const p = f.e.link.ensureReady(undefined, { retry: true }); await tick();
+    const w2 = f.e.socks[f.e.socks.length - 1]; w2.open(); w2.msg({ t: 'ready' }); await p;
+    await f.recover();
+    out.push([f.hellos() === 2 && w2.all('hello').length === 1, '끊기면 다시 보내기 · 복귀 보내기를 거둔다(새 연결은 open hello 하나뿐)']);
+  }
+  { /* ready 전 unavailable — 갱신이 아니다(예전처럼 onMessage) */
+    const fns = [];
+    const g = mk({ M: Mod, onApiRecover: (fn) => { fns.push(fn); } });
+    g.link.ensureReady(); await tick();
+    const w = g.socks[0]; w.open();
+    w.msg({ t: 'error', code: 'unavailable', ref: 'hello' }); await tick();
+    await g.clock.advance(60 * 1000);
+    out.push([g.log.msgs.some((m) => m.t === 'error' && m.code === 'unavailable') && w.all('hello').length === 1, 'ready 전 unavailable 은 갱신으로 안 센다(onMessage · 다시 보내기 없음)']);
+  }
   return out;
 }
 async function up(env){
@@ -458,6 +541,34 @@ async function up(env){
     d.socks[d.socks.length - 1].open();
     await d.clock.advance(5001);
     chk(d.socks[d.socks.length - 1].closed, '  ↳ 다음 연결의 ready 기다림은 다시 기본 5초');
+  }
+
+  say('── 8. 갱신 hello 의 unavailable · API 복귀');
+  {
+    const R = await refreshCases(M);
+    for(const [ok, msg] of R) chk(ok, msg);
+    /* mutation test — 새 갈래를 하나씩 빼면 위 판정 중 하나가 빨강 */
+    const BREAKS = [
+      ["      if(ready && m.code === 'unavailable' && m.ref === 'hello'){", "      if(false){", 'unavailable 을 무시(예전 — 다음 갱신이 55분 뒤라 서버가 만료 + 5분에 끊음)'],
+      ["  if(deps.onApiRecover) deps.onApiRecover(() => { if(refreshAgain) refresh(false); });", "", 'API 복귀 때 바로 다시 보내지 않음'],
+      ["    if(refreshing || !ready) return;", "    if(!ready) return;", '갱신 hello 가 둘 이상 동시에 나감'],
+      ["      refreshing = false;\n      scheduleRefreshRetry();\n    }, T.REFRESH_REPLY_MS);", "      refreshing = false;\n    }, T.REFRESH_REPLY_MS);", '답이 없으면 다시 안 보냄'],
+      ["    armToken(Math.round(lo + (hi - lo) * random()), false);", "    armToken(1000, false);", '흩지 않고 1초 뒤 다시(API 몰림)'],
+      ["        refreshAnswered(); refreshAgain = false;\n        scheduleToken();\n        return;", "        refreshAnswered();\n        scheduleRefreshRetry();\n        return;", 'auth 거절도 30~60초마다 다시(예전과 다름)'],
+    ];
+    const missed = [];
+    for(const [from, to, what] of BREAKS){
+      if(SRC.indexOf(from) < 0){ missed.push('글을 못 찾음 — ' + what); continue; }
+      const src = SRC.split(from).join(to);
+      const names2 = [...src.matchAll(/^export (?:const|function|async function) (\w+)/gm)].map((m) => m[1]);
+      let bad = 0;
+      try{
+        const M2 = new Function('Buffer', src.replace(/^export (const|function|async function) /gm, '$1 ') + '\nreturn {' + names2.join(',') + '};')(Buffer);
+        bad = (await refreshCases(M2)).filter(([ok]) => !ok).length;
+      }catch(_){ bad = 1; }
+      if(!bad) missed.push(what);
+    }
+    chk(!missed.length, 'mutation test ' + BREAKS.length + '가지를 다 잡는다' + (missed.length ? ' — 못 잡음: ' + missed.join(' · ') : ''));
   }
 
   say(fail ? `\n✗ 실패 ${fail}건` : `\n전부 통과 ✅ (${pass}건)`);

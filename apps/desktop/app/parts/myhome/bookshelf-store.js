@@ -14,7 +14,7 @@
    내보냄: createBookshelfStore(deps) → {
      mine() → { load, books, version, saving } (복사본) · view() → { owner, load, books }
      onChange(fn) → 해제 함수 · pullMine() → Promise<boolean>(지금 내 책장이 ready 인가)
-     openView(code) → Promise<boolean>(답이 왔을 때 아직 그 집인가) · retryView() → Promise<boolean> · closeView()
+     openView(code, own?) → Promise<boolean>(답이 왔을 때 아직 그 집인가 — own: 내 집 미리보기 · 내 책장의 공개 책 · 남의 집 경로 요청 0) · retryView() → Promise<boolean> · closeView()
      put(books) → Promise<'ok'|'failed'|'conflict'|'stale'|'locked'|'full'>
      uploadImage(dataUrl) → Promise<{ ok:true, url } | { ok:false, stale?:true, notified?:true }> — 올리는 것만(저장은 put). 실패 번호(E-MH-24)는 부르는 화면 몫(notified 면 공통 번호를 이미 알림)
      flush() → Promise — 저장 중이면 그 끝을, 못 올린 고침이 있으면 한 번 올린다(로그아웃 올리기 · 앱 끄기) · reset() — 계정을 놓을 때
@@ -47,7 +47,7 @@ function createBookshelfStore(deps){
   const mineSt = { load: LOAD.IDLE, books: [], version: 0 };
   let saving = false, again = false, failing = false;
   let saveP = null, pullP = null;
-  const viewSt = { owner: null, load: LOAD.IDLE, books: [], gen: 0 };
+  const viewSt = { owner: null, own: false, load: LOAD.IDLE, books: [], gen: 0 };   // own = 내 집을 방문자 시점으로(미리보기) — 내 책장에서 공개 책만 보인다(사본 없음)
 
   function emit(){
     for(const fn of subs.slice()){ try{ fn(); }catch(err){ console.warn('[책장] 받는 쪽 처리 실패', err); } }
@@ -74,10 +74,10 @@ function createBookshelfStore(deps){
     /* 이미 받았다(ready) — 다시 열어도 요청 0. 저장 중이거나 못 올린 고침이 있을 때도 ready 라 받지 않는다(받은 책이 고친 책을 덮지 않게) */
     if(mineSt.load === LOAD.READY && !(opts && opts.merged)) return Promise.resolve(true);
     if(pullP) return pullP;
-    pullP = runPull(!!(opts && opts.merged)).finally(() => { pullP = null; });
+    pullP = runPull(!!(opts && opts.merged), !!(opts && opts.quiet)).finally(() => { pullP = null; });
     return pullP;
   }
-  async function runPull(merged){
+  async function runPull(merged, quiet){
     const g = gen;
     mineSt.load = LOAD.LOADING;
     emit();
@@ -86,7 +86,7 @@ function createBookshelfStore(deps){
     catch(e){
       if(g !== gen) return false;
       mineSt.load = LOAD.FAILED;
-      report(e, 'load');
+      if(!quiet) report(e, 'load');
       emit();
       return false;
     }
@@ -120,18 +120,25 @@ function createBookshelfStore(deps){
     emit();
     return true;
   }
-  function openView(code){
+  /* own — 내 집을 방문자 시점으로 볼 때(미리보기). 남의 집 경로(GET …/{내 코드}/bookshelf)를 부르지 않고 내 책장의 공개 책을 보여 준다.
+     내 책장을 이미 받았으면 요청 0, 아직이면 내 책장을 한 번 받는다(시작하며 받다 실패하면 번호 없음 — 남의 집 구경과 같다) */
+  function openView(code, own){
     const vg = ++viewSt.gen;
     viewSt.owner = code || null;
-    if(!code){ viewSt.load = LOAD.IDLE; viewSt.books = []; emit(); return Promise.resolve(false); }
+    viewSt.own = !!(code && own);
+    viewSt.load = LOAD.IDLE; viewSt.books = [];
+    if(!code){ emit(); return Promise.resolve(false); }
+    if(viewSt.own){ emit(); return pullMine({ quiet: true }).then(() => vg === viewSt.gen); }
     return runView(code, vg, false);
   }
   function retryView(){
-    if(!viewSt.owner || viewSt.load === LOAD.LOADING) return Promise.resolve(false);
+    if(!viewSt.owner) return Promise.resolve(false);
+    if(viewSt.own) return pullMine().then(() => true);   // 누른 다시 시도 — 실패하면 E-MH-26
+    if(viewSt.load === LOAD.LOADING) return Promise.resolve(false);
     const vg = ++viewSt.gen;
     return runView(viewSt.owner, vg, true);
   }
-  function closeView(){ viewSt.gen++; viewSt.owner = null; viewSt.load = LOAD.IDLE; viewSt.books = []; }
+  function closeView(){ viewSt.gen++; viewSt.owner = null; viewSt.own = false; viewSt.load = LOAD.IDLE; viewSt.books = []; }
 
   /* ── 고치기 ── 받은 뒤에만(받는 중 · 못 받음 · 409 뒤 다시 받는 중은 잠김) */
   const editable = () => mineSt.load === LOAD.READY;
@@ -218,13 +225,15 @@ function createBookshelfStore(deps){
     api.reset();
     mineSt.load = LOAD.IDLE; mineSt.books = []; mineSt.version = 0;
     saving = false; again = false; failing = false; saveP = null; pullP = null;
-    viewSt.owner = null; viewSt.load = LOAD.IDLE; viewSt.books = [];
+    viewSt.owner = null; viewSt.own = false; viewSt.load = LOAD.IDLE; viewSt.books = [];
     emit();
   }
 
   return {
     mine: () => ({ load: mineSt.load, books: copyBooks(mineSt.books), version: mineSt.version, saving: saving || again }),
-    view: () => ({ owner: viewSt.owner, load: viewSt.load, books: copyBooks(viewSt.books) }),
+    view: () => (viewSt.own
+      ? { owner: viewSt.owner, load: mineSt.load, books: copyBooks(mineSt.books.filter((b) => b.pub)) }
+      : { owner: viewSt.owner, load: viewSt.load, books: copyBooks(viewSt.books) }),
     onChange(fn){ subs.push(fn); return () => { const i = subs.indexOf(fn); if(i >= 0) subs.splice(i, 1); }; },
     pullMine, openView, retryView, closeView, put, uploadImage, flush, reset,
     LOAD, MSG, BOOKS,

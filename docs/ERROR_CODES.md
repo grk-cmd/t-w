@@ -50,6 +50,7 @@
 | `E-SYS-02` | 내 색을 계정에 저장하지 못했어요. 이 PC 에는 저장했어요 | `shared/theme-ui.js` — 👑 내 색 [저장] 의 서버 쓰기(`PUT /v2/me/theme-custom` · 닿지 못함 · 403 프리미엄 아님) |
 | `E-SYS-09` | 다른 PC 에서 내 색을 먼저 바꿨어요. 그 색으로 맞췄어요. 다시 고르면 저장돼요 | `shared/theme-ui.js` — 👑 내 색 서버 쓰기가 409 `CONCURRENT_UPDATE`(다른 PC 가 먼저 저장) → 계정 것을 다시 읽어 이 PC 를 맞춤 |
 | `E-SYS-10` | 설정을 저장하지 못했어요. 앱을 다시 켜면 이전 설정으로 돌아갈 수 있어요 | `shared/account-store.js` — 계정 칸 PC 쓰기(`localStorage` `setItem` · `removeItem`) 실패(저장 공간이 참 등) · 이어지는 실패는 다시 써질 때까지 한 번 · 계정 확인 전 · 계정을 놓은 틈의 거절은 알리지 않음 |
+| `E-SYS-11` | 설정을 저장하지 못했어요. 다시 눌러 주세요 | `launcher/program-settings.js` — 🖥️ 호환 그리기 방식 켜고 끄기(main 의 설정 파일 쓰기 실패 · 값은 그대로) |
 | `E-SYS-03` | 이 PC 의 글꼴 목록을 읽지 못했어요. 글꼴 이름을 직접 써서 고를 수 있어요 | `shared/font-ui.js` — 👑 내 PC 글꼴 고르기(`queryLocalFonts` 실패 · 막힘) |
 | `E-SYS-04` | 반응을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요 | `status/playlist-like-ui.js` — 플레이리스트 [노래가 좋아요 👍] 보내기(`POST /v2/playlists/likes`) |
 | `E-ACC-06` | 구글 계정을 바꾸지 못했어요. 원래 구글 그대로예요. 잠시 뒤 다시 해 주세요 | `account/account.js` — 🔁 [바꾸기] 서버 `PUT /v2/me/google` 실패(닿지 못함 · 사람이 고칠 수 없는 거절 — 지금 구글 그대로) |
@@ -103,7 +104,7 @@
 | `E-ROOM-06` | 이 곡은 여기서 틀 수 없어요. 다음 곡을 기다려 주세요 | `room/listen-ui.js` — 재생 창이 곡을 못 틂(유튜브 재생 불가 · 지역 제한) |
 | `E-ROOM-08` | 방에 들어가지 못했어요. 잠시 후 다시 눌러 주세요 | `room/room-entry.js` — 입장 판정이 아닌 실패(unavailable · timeout · off · 모르는 code) · 시크릿룸 입장 때 내 방인지 읽기 실패(손님으로 들어가지 않고 멈춤) |
 | `E-ROOM-09` | 초대를 보내지 못했어요. 잠시 후 다시 눌러 주세요 | `room/room-invite-ui.js` — 초대 보내기 실패(친구 아님 같은 까닭 있는 거절은 안내 문구) |
-| `E-ROOM-10` | 서버 연결이 끊겨 방에서 나왔어요. 다시 들어와 주세요 | `room/room-entry.js` — 방 안에서 90초 넘게 못 붙어 방을 놓음(onLost unreachable) |
+| `E-ROOM-10` | 서버 연결이 끊겨 방에서 나왔어요. 다시 들어와 주세요 | `room/room-entry.js` — 방 안에서 90초 넘게 못 붙어 방을 놓음(onLost unreachable) · 못 붙는 까닭이 API 장애(4005)인 동안은 놓지 않음 |
 | `E-ROOM-11` | 지금 방에서 제대로 나가지 못했어요. 이상하면 앱을 다시 켜 주세요 | `room/room-invite-ui.js` · `room/friend-visit.js` — 방 초대 수락 · 친구 방 놀러 가기 전 `doLeaveRoom` 이 던짐(새 방에 들어가지 않고 멈춤 — 초대는 남겨 다시 누를 수 있음) · `account/device-lost.js` — 이 PC 연결이 끊겨 방 나가기(`NAV.LEAVE_ROOM`)가 던짐 |
 | `E-ROOM-12` | 내 캐릭터 그림을 올리지 못했어요. 같은 방 친구에게 그림이 안 보일 수 있어요 | `room/room-sync.js` — `ensureRoomFaceUrls`(방 입장 · 캐릭터 바뀜)의 얼굴 · 동물 그림 올리기가 던짐 · 이어지는 실패는 다시 올라갈 때까지 한 번만 |
 | `E-CHAT-01` | 대화를 보내지 못했어요. 다시 보내 주세요 | `chat/chat-ui.js · room/dice-games.js · room/tricks.js` — chatSay 실패(거절 까닭이 있는 것은 안내 문구) |
@@ -167,7 +168,7 @@
 | `E-GIFT-09` | 그 집 선물을 불러오지 못했어요 | `myhome/gift-box.js` — 친구 집을 구경할 때 그 집에 나온 선물 받기(`GET /v2/gifts/{code}`) 실패(그 사람이 없음은 번호 없이 «선물 없음») |
 | `E-GIFT-07` | 내 말랑이를 불러오지 못해 선물 창을 열지 못했어요 | `myhome/mallang-store.js` — 친구 줄 우클릭 선물 보내기 창(`mallang.js` `openGift`)을 열 때 내 칸 받기(`pullMine` site `sendOpen` — `GET /v2/me/mallangs`) 실패 · 창을 열지 않음 |
 | `E-FOCUS-01` | 포커스 기록을 불러오지 못했어요 | `focus/focus-progress.js` — 서버 진척 받기 실패(GET /v2/me/focus) · 내 정보 · 포커스 기록창을 열 때 · 레벨 문 [다시 시도] 에서 못 받은 상태면 다시 받다 실패한 때만 알림(켤 때의 실패는 `E-FOCUS-10`) |
-| `E-FOCUS-02` | 집중 시간을 서버에 올리지 못했어요. 다음에 같이 올릴게요 | `focus/focus-progress.js` — 집중 시간 올리기 실패(POST /v2/me/focus/accruals · 시크릿룸 안이면 POST /v2/rooms/{방}/focus/accruals — 끝난 방 LICENSE_SECRET_ROOM_NOT_FOUND 포함) · 이어지는 같은 실패는 한 번만(성공하면 풀림) · 혼자 다시 보내지 않고 다음 올리는 때(10분 · 레벨 경계 · 집중 끝 · 로그아웃 · 켤 때)에 |
+| `E-FOCUS-02` | 집중 시간을 서버에 올리지 못했어요. 다음에 같이 올릴게요 | `focus/focus-progress.js` — 집중 시간 올리기 실패(POST /v2/me/focus/accruals · 시크릿룸 안이면 POST /v2/rooms/{방}/focus/accruals — 끝난 방 LICENSE_SECRET_ROOM_NOT_FOUND 포함) · 이어지는 같은 실패는 한 번만(성공하면 풀림) · 혼자 다시 보내지 않고 다음 올리는 때(10분 · 레벨 경계 · 로그아웃 · 켤 때)에 |
 | `E-FOCUS-03` | 별 색을 저장하지 못했어요 | `focus/focus-progress.js` — 별 색 저장 실패(PATCH /v2/me/focus) · 서버가 아는 이전 색으로 되돌림 |
 | `E-FOCUS-04` | 달성표를 불러오지 못했어요 | `focus/chal-store.js` — 달성표 받기 실패(GET /v2/me/focus/challenges/current · 지난 주) · 사용자가 서랍을 열거나 [다시 시도] 할 때 · 못 불러온 채 서랍 단추를 눌렀을 때(`focus/weekly-challenge.js` _chalWhy)만 알림(시작 · 하루 경계의 실패는 조용히 «못 불러옴») |
 | `E-FOCUS-05` | 달성표를 저장하지 못했어요 | `focus/chal-store.js` — 달성표 시작 · 수정 · 자동 · 포기 저장 실패(PUT /v2/me/focus/challenges/{주} — 409 는 번호 없이 받아 와서 알림) |

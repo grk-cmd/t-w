@@ -16,7 +16,7 @@ if(!MOD){ say('  ? 원본 못 찾음 — myhome-sticker-layout.js'); process.exi
 
 const FN_DEPS = ["applyDesktopRunClass","renderMyHomeStickers"];
 const VAL_DEPS = ["myhomeStore"];
-const GET_DEPS = ["_mhViewingUserId","_myHomeData"];
+const GET_DEPS = ["_myHomeData"];
 const SET_DEPS = [];
 const EXPORTS = ["STICKER_BASE","STICKER_IMG_MAX_W","STICKER_MAX","STICKER_ROT_SNAP","_mhCanEditStickers","_mhClampStickerPos","_mhCloseStickerAnim","_mhFitWindowSafe","_mhHomeWinSize","_mhOpenStickerAnim","_mhStickerDispSize","_mhStickerEditSid","setMhStickerEditSid","_mhStickerOutOfView","_mhStickerOverhang","_mhStickerTransform","_mhStickersData"];
 

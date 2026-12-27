@@ -23,8 +23,15 @@ const HELD_TTL_MS = 15 * 1000;
 /* 앱 쪽 두 시간 — 원격 설정 room.timing(remote-config.js roomServerTiming)이 없거나 틀리면 이 값.
    joinWaitMs     : 연결이 아직 안 붙었을 때 입장을 기다리는 시간.
    clientGiveUpMs : 방 안에서 끊긴 뒤 이만큼 못 돌아오면 그 방은 포기한다(onLost 'unreachable'). 서버 규약 1장 «방 안 90초».
-     hooks.keepOnUnreachable 이 참인 방(시크릿룸)은 포기하지 않고 다시 붙기를 기다린다. */
+     hooks.keepOnUnreachable 이 참인 방(시크릿룸)은 포기하지 않고 다시 붙기를 기다린다. 못 붙는 까닭이 API 장애(hub.waitingOnApi)인 동안도 포기하지 않는다. */
 const TIMING_DEFAULTS = Object.freeze({ joinWaitMs: 10 * 1000, clientGiveUpMs: 90 * 1000 });
+/* 방 안에서 다시 붙은 뒤 입장(resume · 전체)이 unavailable(서버가 API 에 묻지 못함)이면 방 화면을 둔 채 다시 묻는다.
+   n 번째(0부터) 기다림은 기준 × [1, 2) — 5~10 · 10~20 · 20~40 · 그 뒤 30~60초. API 가 내려간 동안 모든 앱이 같은 때 다시 묻지 않게 흩고 늘린다 */
+const REJOIN_BACKOFF_MS = Object.freeze([5000, 10000, 20000, 30000]);
+/** n 번째 다시 입장까지 기다림(ms) · r 은 0~1 난수 */
+function rejoinDelayMs(n, r){
+  return Math.round(REJOIN_BACKOFF_MS[Math.min(n, REJOIN_BACKOFF_MS.length - 1)] * (1 + r));
+}
 
 // 서버가 받는 멤버 칸(서버 규약 3장). 모르는 칸이 하나라도 있으면 patch 통째로 거절되므로 여기서 거른다.
 // name · level 은 서버가 계정에서 채운다(pv 4) — 실으면 badRequest 라 여기 넣지 않는다. 받는 멤버 · patch 의 name 은 문자열 | null(이름 없음).
@@ -157,7 +164,8 @@ function memberFrom(view){
  *   isDeviceOff: (s: string) => boolean,   // 서버가 이 PC 연결을 끝냄(rt-hub isDeviceOff — 판정 한 곳)
  *   noticeMs: number,   // 끊긴 채 이만큼 지나면 «다시 연결 중» 알림(rt-hub RECONNECT_NOTICE_MS — 런처 띠와 같은 값 한 곳)
  *   timing?: () => ({ joinWaitMs?: number, clientGiveUpMs?: number } | null),
- *   now?: () => number, setTimeout?: Function, clearTimeout?: Function, setInterval?: Function, clearInterval?: Function, log?: { warn: Function } }} deps */
+ *   now?: () => number, setTimeout?: Function, clearTimeout?: Function, setInterval?: Function, clearInterval?: Function, random?: () => number, log?: { warn: Function } }} deps
+ *   hub.waitingOnApi() — 지금 끊긴 까닭이 서버 바쁨(API 가 토큰을 확인하지 못함)인가(rt-hub) · 참이면 90초 포기를 미룬다 */
 function createRoomRt(deps){
   const hub = deps.hub;
   const S = deps.STATE;
@@ -168,6 +176,7 @@ function createRoomRt(deps){
   const iSet = deps.setInterval || ((f, ms) => setInterval(f, ms));
   const iClear = deps.clearInterval || ((h) => clearInterval(h));
   const now = deps.now || (() => Date.now());
+  const rand = deps.random || Math.random;   // 흩기 난수 — random 은 아래 «랜덤 방» 요청 이름
   const log = deps.log || console;
   function timing(){
     let t = null;
@@ -189,6 +198,7 @@ function createRoomRt(deps){
 
   const send = (o) => { try{ return !!hub.send(o); }catch(_){ return false; } };
   const ready_ = () => { try{ return !!hub.isReady(); }catch(_){ return false; } };
+  const waitingOnApi = () => !!hub.waitingOnApi();
   const warn = (...a) => { log.warn('[방]', ...a); };
 
   // ── 연결 상태 ───────────────────────────────────────────────────────
@@ -196,7 +206,11 @@ function createRoomRt(deps){
     const P = active;
     if(s === S.READY){
       downSince = null;
-      clearDown(P, true);
+      /* 방 안이면 알림 · 포기 시계만 푼다 — «다시 연결 중» 은 다시 입장(resume) 답 welcome 에서 거둔다(그 전엔 내 칸이 남에게 안 간다 ·
+         API 가 내려가 입장이 unavailable 이면 거짓 «다시 연결됐어요» 와 깜빡임이 났다). 방을 놓으면 detach 의 onLeft 가 걷는다 */
+      if(P && P.inRoom && P.joined && !P.leaving) clearDownTimers();
+      else clearDown(P, true);
+      if(P) clearRejoin(P);   // 아래에서 바로 다시 입장한다
       if(P && P.inRoom && !P.leaving){
         if(P.joined) sendJoin(P, !P.resume);   // 다시 붙음 — resume 먼저
         else if(P.joinWaiter) sendJoin(P, true);
@@ -204,6 +218,7 @@ function createRoomRt(deps){
       return;
     }
     if(!P || !P.inRoom || P.leaving) return;
+    clearRejoin(P);   // 끊겼다 — 다시 붙는 순간(READY) 입장을 보낸다
     if(deps.isDeviceOff(s)){   // 이 PC 의 연결이 서버에서 끊김(지워짐 · 새 세션) — 방 자리도 서버가 바로 뺐다 · 안내 화면은 로그인 흐름 몫
       if(P.joinWaiter && !P.joined){ finishJoin(P, { ok: false, code: 'sessionLost' }); return; }
       lost(P, 'sessionLost');
@@ -232,6 +247,9 @@ function createRoomRt(deps){
         /* 오래 끊겨도 놓지 않는 방(hooks.keepOnUnreachable — 시크릿룸) — 다시 붙을 때까지 방 안으로 둔다.
            붙으면 resume 먼저, 서버가 자리를 이미 뺐으면(resumeFailed) 전체 입장으로 다시 들어간다. 그 입장이 거절되면(정원 · 닫힘) 그때 놓는다(onError). */
         if(keepsOnUnreachable(P)) return;
+        /* 못 붙는 까닭이 서버 바쁨(API 가 토큰을 확인하지 못함)이면 방 서버는 살아 있다 — 놓지 않고 한 번 더 기다린 뒤 다시 본다.
+           그 사이 까닭이 바뀌면(네트워크 끊김 등) 다음 차례에 예전처럼 놓는다 */
+        if(waitingOnApi()){ downSince = now(); scheduleDown(P); return; }
         lost(P, 'unreachable');
       }, left);
     }
@@ -245,9 +263,12 @@ function createRoomRt(deps){
       }, left);
     }
   }
-  function clearDown(P, back){
+  function clearDownTimers(){
     if(noticeTimer){ tClear(noticeTimer); noticeTimer = null; }
     if(giveUpTimer){ tClear(giveUpTimer); giveUpTimer = null; }
+  }
+  function clearDown(P, back){
+    clearDownTimers();
     if(P && P.noticed){
       P.noticed = false;
       if(back){ try{ if(P.hooks.onReconnecting) P.hooks.onReconnecting(false); }catch(_){} }
@@ -315,6 +336,24 @@ function createRoomRt(deps){
     send(msg);
   }
 
+  function scheduleRejoin(P){
+    clearRejoin(P);
+    /* 입장 전이라 내 칸이 남에게 안 간다 — «다시 연결 중» 을 띄운다(이미 떠 있으면 그대로 · welcome 이 clearDown 으로 · 놓음이 onLeft 로 거둔다) */
+    if(!P.noticed && P.hooks.onReconnecting){
+      P.noticed = true;
+      try{ P.hooks.onReconnecting(true); }catch(_){}
+    }
+    const delay = rejoinDelayMs(P.rejoinTries++, rand());
+    P.rejoinTimer = tSet(() => {
+      P.rejoinTimer = null;
+      if(active !== P || !P.inRoom || P.leaving || !ready_()) return;   // 끊겼으면 다시 붙는 순간 onHubState 가 보낸다
+      sendJoin(P, !P.resume);
+    }, delay);
+  }
+  function clearRejoin(P){
+    if(P.rejoinTimer){ tClear(P.rejoinTimer); P.rejoinTimer = null; }
+  }
+
   function notifyLeft(P){
     if(P.joined && !P.leftNotified){
       P.leftNotified = true;
@@ -325,6 +364,7 @@ function createRoomRt(deps){
     P.inRoom = false;
     P.held = { chat: [], poke: [] };
     if(active === P){ downSince = null; clearDown(P, false); }
+    clearRejoin(P);
     stopTimers(P);
     notifyLeft(P);
     if(active === P) active = null;
@@ -349,6 +389,9 @@ function createRoomRt(deps){
     if(m.ref === 'join'){
       if(m.rid !== P.joinRid){ warn('낡은 입장 오류를 버립니다(rid 가 지금 입장 요청과 다름) —', m.code, m.rid === undefined ? '없음' : m.rid); return; }
       if(m.code === 'resumeFailed'){ sendJoin(P, true); return; }   // 자리가 없다 — 전체 상태로 다시
+      /* 이미 방 안에서 다시 붙은 뒤의 입장이 unavailable — 서버가 API 에 묻지 못한 것이라 방을 놓지 않고 흩은 시간 뒤 다시 묻는다.
+         awaitingWelcome 은 그대로 둔다(그 사이 바뀐 칸은 welcome 뒤 flush 가 보낸다). 첫 입장(joinWaiter)의 unavailable 은 아래 예전 그대로 */
+      if(m.code === 'unavailable' && P.joined && P.inRoom && !P.leaving){ scheduleRejoin(P); return; }
       P.awaitingWelcome = false;
       if(P.joinWaiter && !P.joined){ finishJoin(P, { ok: false, code: m.code }); return; }
       if(P.inRoom) lost(P, m.code);   // 다시 붙는 중에 정원 · 기간 등으로 막혔다
@@ -443,6 +486,9 @@ function createRoomRt(deps){
         P.memberId = m.memberId;
         P.resume = m.resume || null;
         P.awaitingWelcome = false;
+        P.rejoinTries = 0;
+        clearRejoin(P);
+        if(P.noticed && ready_()) clearDown(P, true);   // 다시 입장 기다림이 띄운 «다시 연결 중» 을 거둔다
         const old = P.members;
         P.members = {};
         const mem = m.members || {};
@@ -614,7 +660,7 @@ function createRoomRt(deps){
       current: {}, sent: {}, def: null, defDirty: false, held: { chat: [], poke: [] },
       members: {}, meta: null, defCache: {}, seq: 0,
       changeCb: null, onPoked: null, joinWaiter: null, joinRid: null, leaveWaiter: null, metaWaiters: [],
-      stateTimer: null, expTimer: null, lastStateAt: -Infinity, noticed: false,
+      stateTimer: null, expTimer: null, lastStateAt: -Infinity, noticed: false, rejoinTimer: null, rejoinTries: 0,
       music: undefined, musicSeq: -1, musicFns: [], musicWaiters: [], clockOff: null,
     };
     return {
@@ -754,7 +800,7 @@ function createRoomRt(deps){
   };
 }
 
-const api = { JOIN_TIMEOUT_MS, REQ_TIMEOUT_MS, LEAVE_WAIT_MS, TIMING_DEFAULTS, MEMBER_FIELDS, CHAT_FIELDS, CHANNELS,
+const api = { JOIN_TIMEOUT_MS, REQ_TIMEOUT_MS, LEAVE_WAIT_MS, TIMING_DEFAULTS, REJOIN_BACKOFF_MS, rejoinDelayMs, MEMBER_FIELDS, CHAT_FIELDS, CHANNELS,
   TAB_WIRE, GENERAL_WIRE, ROOM_MSGS, ROOM_REFS,
   tabToWire, tabFromWire, historyTabOf, isRoomWidePoke, splitRoomPayload, chatFromWire, metaFromWire, metaMatches, musicToWire, memberFrom,
   createRoomRt };

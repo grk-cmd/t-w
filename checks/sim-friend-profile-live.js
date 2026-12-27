@@ -147,7 +147,7 @@ async function judge(S){
     const run = async (friends, refresh, opts) => {
       const L = { renders: 0, titles: [], nameReads: 0 };
       const emptyP = { avatar: null, bio: '', postTitle: '', post: '', bgm: null, bg: null, stickers: {}, theme: null, themePresets: null, themePresetCur: null };
-      const store = load(S.MST, 'TwMyHomeStore').createMyHomeStore({   // 진짜 상태 주인 — 가짜 서버 경로 위에서(집 받기만 쓴다)
+      const store = load(S.MST, 'TwMyHomeStore').createMyHomeStore({ health: { onRecover: () => () => {} },   // 진짜 상태 주인 — 가짜 서버 경로 위에서(집 받기만 쓴다)
         api: { fetchMine: async () => ({ page: emptyP, pageVersion: 1, desktop: { bg: null, hideFolders: false, folderPos: {} }, desktopVersion: 1 }),
           fetchOf: async () => ({ page: emptyP, desktop: { bg: null, hideFolders: false, folderPos: {} } }), patchPage(){}, putDesign(){}, uploadImage(){}, reset(){} },
         lib: load(S.MA, 'TwMyHomeApi'), errs: load(S.AE, 'TwApiErrors'), apiErrors: { notify(){} }, notifyError: () => true, toast(){}, previewOn: () => false, rules: load(S.RU, 'TwMyHomeStickerRules') });
@@ -164,6 +164,7 @@ async function judge(S){
         myhomeStore: store, fetchCards: async (codes) => { L.nameReads++; return { [codes[0]]: { name: '서버이름' } }; },
         refreshFriendProfile: refresh,
         friendReqBtn: { refresh(){} },   // 🙋 이름 옆 [친구 신청] — 이 검사는 이름 · 다시 그리기만 본다(단추는 sim-friend-req-btn)
+        paintEditLock(){},   // ✏️ 고치기 단추 잠금(myhome-page.js) — 이 검사 밖(sim-myhome-load-fail)
       });
       await mod.openFriendHomeView((opts && opts.fid) || 'f1', opts && opts.hint);
       await flush(); await flush();
@@ -197,7 +198,7 @@ const BREAKS = [
   ['FS', "  if(_presKey && _presKey.split(',').indexOf(fid) >= 0) return Promise.resolve(true);\n", "", '듣는 중에도 다시 읽음'],
   ['FS', "  if(!fid || !_myId || !(fid in _ids)) return Promise.resolve(false);", "  if(!fid || !_myId) return Promise.resolve(false);", '친구 아닌 사람도 읽음'],
   ['MV', "    Promise.resolve(refreshFriendProfile ? refreshFriendProfile(friendId) : false)", "    Promise.resolve(false)", '마이홈 구경이 새 이름을 안 받음'],
-  ['MV', "        if(_mhViewingDisplayName() !== shownName){ _mhApplyVisitUI(); renderMyHomePage(); }", "", '새 이름이 와도 다시 안 그림'],
+  ['MV', "        if(_mhViewingDisplayName() !== shownName){ _mhPaintVisitUI(); renderMyHomePage(); }", "", '새 이름이 와도 다시 안 그림'],
 ];
 const caught = [];
 for(const [where, from, to, what] of BREAKS){
