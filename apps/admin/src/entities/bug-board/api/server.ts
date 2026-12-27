@@ -58,9 +58,9 @@ function named<T>(table: Record<string, T>, value: unknown, what: string): T {
   return table[key];
 }
 
-/** 비공개 글은 목록 칸 이름이 «익명», 서버가 준 이름은 닉네임 칸. */
-const names = (vis: BugVis, name: string | null) =>
-  vis === 'prv' ? { name: '익명', ...(name !== null ? { nick: name } : {}) } : { name };
+/** 비공개 글 · 익명으로 올린 공개 글은 목록 칸 이름이 «익명», 서버가 준 이름은 닉네임 칸. */
+const names = (hidden: boolean, name: string | null) =>
+  hidden ? { name: '익명', ...(name !== null ? { nick: name } : {}) } : { name };
 
 /** 글 한 줄 · 상세가 같이 가진 칸. `lastAnswerAt` · `lastAuthorReplyAt` 의 null 만 문서가 약속한 «없음». */
 function toBase(o: Record<string, unknown>): BugItem {
@@ -69,6 +69,7 @@ function toBase(o: Record<string, unknown>): BugItem {
   const author = wireObject(o.author, what('author'));
   const vis = named(VISIBILITY, o.visibility, what('visibility'));
   const code = wireNullableString(author.userCode, what('author.userCode'));
+  const anon = wireOmittable(o, 'postedAnonymously', (v) => wireBool(v, what('postedAnonymously'))) ?? false;
   const lastAnswerAt = wireNullableString(o.lastAnswerAt, what('lastAnswerAt'));
   const lastAuthorReplyAt = wireNullableString(o.lastAuthorReplyAt, what('lastAuthorReplyAt'));
   return {
@@ -77,8 +78,8 @@ function toBase(o: Record<string, unknown>): BugItem {
     vis,
     status: named(STATUS, o.status, what('status')),
     cat: named(CATEGORY, o.category, what('category')),
-    // 비공개 글은 «익명 (닉네임)» 으로 보인다 — 서버가 관리자에게 주는 이름은 닉네임 칸에.
-    ...names(vis, wireNullableString(author.name, what('author.name'))),
+    // 비공개 글 · 익명 공개 글은 «익명 (닉네임)» 으로 보인다 — 서버가 관리자에게 주는 이름은 닉네임 칸에.
+    ...names(vis === 'prv' || anon, wireNullableString(author.name, what('author.name'))),
     ...(code !== null ? { code } : {}),
     ts: wireTime(o.createdAt, what('createdAt')),
     notice: wireBool(o.notice, what('notice')),
