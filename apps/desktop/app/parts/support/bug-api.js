@@ -2,14 +2,16 @@
    [왜] 게시판의 원본은 서버다. 글쓴이 · 공감한 사람 · 읽은 사람은 서버가 로그인 토큰에서 정한다 — 앱은 내 이름 · 코드를 싣지 않는다.
      화면(bug-board-ui.js)은 경로 · 본문 모양 · 서버 이름(PUBLIC · BUG · NEW …)을 모르고 이 파일의 함수만 부른다.
      서버 모양(ISO 시각 · 대문자 이름) → 화면 모양(ms · 소문자 열쇠 'pub' · 'bug' · 'new')은 여기 한 곳(rowOf · postOf).
-   [관리자] answer(number, { seenLastAnswerAt, text, status, vis, kakaoLink, askImages }) · reportConfig() → { version, notice, link } · saveReportLink(cfg, link) → 새 { version, notice, link }
+   [관리자] answer(number, { seenLastAnswerAt, text, status, vis, kakaoLink, askImages, askLogs }) · reportConfig() → { version, notice, link } · saveReportLink(cfg, link) → 새 { version, notice, link }
      — 관리자 판정은 서버. 앱 isAdmin 은 화면을 가리는 깃발일 뿐이다. seenLastAnswerAt = 글을 열 때 받은 post.lastAnswerIso(서버 글자 그대로 — 다시 만들지 않는다).
    [모양] list(filter, cursor, limit) → { items:[row], next } · notices() → [row] · detail(number) → post
      row = { number, vis, cat, title, status, notice, byAdmin, anon, name, mine, likeN, ansN, createdAt, answeredAt, authorReplied, unseen }
      post = row 의 글 칸 + { body, env, canReply, canAttach, imageMax(canAttach 일 때 서버가 준 장 수 · 아니면 null), liked, version, comments:[{ id, byAuthor, text, kakao, vis, st, at, askImages, images, imageN, imagesGone }] }
        askImages = 운영자 답변의 «사진 요청» · images = 글쓴이 답글 사진 주소(글쓴이 · 운영자에게만 온다 — 남에게는 [] 와 imageN 만) · imagesGone = 보관 기간이 지나 지움
-     write(p) → { number }(p.anon = 공개 글을 게시판에 이름 없이 — 쓸 때만 · 나중에 못 바꾼다) · reply(number, { text, status, images })(images = uploadImage 가 준 주소 — 그 글의 imageMax 개까지)
+     write(p) → { number }(p.anon = 공개 글을 게시판에 이름 없이 — 쓸 때만 · 나중에 못 바꾼다) · reply(number, { text, status, images, logIds })(images = uploadImage 가 준 주소 — 그 글의 imageMax 개까지)
      uploadImage(number, dataUrl) → 주소 — JPG · OUT_MAX 이하만(아니면 요청 없이 IMAGE_UPLOAD) · Storage 내 폴더(own-image.js bug) · 그 글을 읽을 때의 로그인 주인으로만 · setVis(number, version, vis) → { vis, version } · like(number) → { likeN, liked }(누른 뒤 서버의 수) · seen(number) → Promise<void>
+     uploadLog(number, { kind, bytes(gzip), coversFrom, coversTo }) → logId · sendLogs(number, { text, logIds }) — 🩺 자동 답글(상태 없음)
+       post.canLog = 운영자의 기록 요청이 열림 · logMax = 압축 크기 상한 · logsConsent = 동의(true · false · null 모름) · comment.askLogs · comment.logs(운영자에게만)
      quota() → { dailyMax(관리자는 null), usedToday } · refreshBadge() → Promise<정수> · badgeCount() → 정수 | null(모름) · reset()
      failOf(err) → { kind, code } — 화면은 서버 code 를 모르고 갈래만 본다(KIND).
    [requestId] 글 · 답글은 한 일 한 번호(TwRequestId pending) — 닿지 못해 다시 누르면 같은 번호(서버가 처음 결과를 돌려준다 · 두 번 안 올라감),
@@ -30,6 +32,7 @@ const PATHS = Object.freeze({
   seen: (n) => '/v2/me/bugs/' + enc(n) + '/seen',
   unseenCount: '/v2/me/bugs/unseen-count',
   quota: '/v2/me/bugs/quota',
+  logs: (n) => '/v2/bugs/' + enc(n) + '/logs',
   answers: (n) => '/v2/admin/bugs/' + enc(n) + '/answers',
   adminConfig: '/v2/admin/config',
   reportConfig: '/v2/admin/config/bug.report',
@@ -41,9 +44,12 @@ const VIS = Object.freeze({ pub: 'PUBLIC', prv: 'PRIVATE' });
 const VIS_OF = Object.freeze({ PUBLIC: 'pub', PRIVATE: 'prv' });
 const WRITE_KEY = 'write';
 const replyKey = (n) => 'reply:' + n;
+const logsKey = (n) => 'logs:' + n;     // 자동 답글 — 손으로 쓰는 답글과 번호를 나눈다(닿지 못한 자동 답글의 번호를 다음 답글이 이어 쓰지 않게)
 const answerKey = (n) => 'answer:' + n;
 /* 답글 사진 — 장 수는 서버가 글마다 준다(imagesMax). 파일 크기 상한은 deps.lib.BUG_IMG_OUT_MAX(Storage 규칙과 짝 — bug-board.js 한 곳) */
 const IMAGE_TYPES = Object.freeze(['image/jpeg']);
+const LOG_KINDS = Object.freeze(['diag', 'error']);
+const LOG_TYPE = 'application/gzip';
 const IMAGE_UPLOAD_CODE = 'IMAGE_UPLOAD', NOT_READ_CODE = 'NOT_RECEIVED';
 
 /* 실패 갈래 — guide = 안내 문구(번호 없음 · 문구는 bug-board.js GUIDE_TEXT) · missing = 없는 글 · private = 남의 비공개 글
@@ -61,6 +67,8 @@ const ERRORS = Object.freeze({
   BUG_PRIVATE_ANSWER_ONLY: row(KIND.GUIDE),
   BUG_IMAGES_NOT_ASKED: row(KIND.GUIDE),   // 사진 요청이 없거나 이미 사진 답글을 달았다 — 글을 다시 받으면 첨부 칸이 사라진다
   BUG_IMAGE_INVALID: row(KIND.SITE),       // 서버가 주소를 거절(내 폴더 · bug_ 이름 · JPG · 크기) — 앱이 만든 주소라 그 자리 번호
+  BUG_LOGS_NOT_ASKED: row(KIND.GUIDE),     // 요청이 없거나 이미 기록 답글을 달았다
+  BUG_LOG_TOO_LARGE: row(KIND.SITE), BUG_LOG_INVALID: row(KIND.SITE), BUG_LOG_NOT_FOUND: row(KIND.SITE),   // 앱이 상한에 맞춰 싼 파일이라 그 자리 번호
   // 📎 uploadImage 가 요청 전 · Storage 에서 던지는 code — status 가 없어 공통 표에선 «닿지 못함» 으로 읽힌다. 사진 올리기 자리 번호로
   [IMAGE_UPLOAD_CODE]: row(KIND.SITE), [NOT_READ_CODE]: row(KIND.SITE), OWNER_CHANGED: row(KIND.SITE),
   [SHAPE_CODE]: row(KIND.SITE), [INVALID_CODE]: row(KIND.SITE),
@@ -118,15 +126,22 @@ function imagesOf(v){
   if(!Array.isArray(v) || !v.every((x) => isObj(x) && nonEmpty(x.url))) return null;
   return v.map((x) => x.url);
 }
+/* 붙은 진단 기록 — 운영자에게만 온다. 칸이 없으면 [] · 있는데 모양이 틀리면 null. 기간은 없을 수 있다(0) */
+function logsOf(v){
+  if(v === undefined) return [];
+  if(!Array.isArray(v) || !v.every((x) => isObj(x) && nonEmpty(x.logId) && nonEmpty(x.kind) && cnt(x.size))) return null;
+  return v.map((x) => ({ id: x.logId, kind: x.kind, size: x.size, from: msOf(x.coversFrom), to: msOf(x.coversTo) }));
+}
 /* 댓글 하나 → 화면 칸. 글쓴이 답글은 공개 범위 칸이 없어 글의 공개 범위를 따른다.
    imageN — 남에게는 주소 없이 수(imageCount)만 온다. 수가 없으면 받은 주소 수 */
 function commentOf(c, postVis){
   if(!isObj(c) || !nonEmpty(c.id) || (c.kind !== 'ADMIN_ANSWER' && c.kind !== 'AUTHOR_REPLY')) return null;
-  const images = imagesOf(c.images);
-  if(!images || (c.imageCount !== undefined && !(cnt(c.imageCount) && c.imageCount >= images.length))) return null;
+  const images = imagesOf(c.images), logs = logsOf(c.logs);
+  if(!logs || !images || (c.imageCount !== undefined && !(cnt(c.imageCount) && c.imageCount >= images.length))) return null;
   return { id: c.id, byAuthor: c.kind === 'AUTHOR_REPLY', text: str(c.text), kakao: nonEmpty(c.kakaoLink) ? c.kakaoLink : null,
     vis: own(VIS_OF, c.visibility) ? VIS_OF[c.visibility] : postVis, st: low(c.statusAfter), at: msOf(c.createdAt),
-    askImages: c.askImages === true, images, imageN: cnt(c.imageCount) ? c.imageCount : images.length, imagesGone: c.imagesExpired === true };
+    askImages: c.askImages === true, images, imageN: cnt(c.imageCount) ? c.imageCount : images.length, imagesGone: c.imagesExpired === true,
+    askLogs: c.askLogs === true, logs };
 }
 /* 글 하나(Detail) → post. 댓글은 시간순. 모양이 틀리면 던진다 */
 function postOf(d){
@@ -138,7 +153,10 @@ function postOf(d){
   /* 붙일 수 있다면 몇 장까지도 서버가 준다 — 없으면 모르는 채로 칸을 열지 않고 던진다 */
   const canAttach = d.canAttachImages === true;
   if(canAttach && !(cnt(d.imagesMax) && d.imagesMax >= 1)) throw shapeError('사진 장 수');
+  const canLog = d.canAttachLogs === true;
+  if(canLog && !(cnt(d.logMaxBytes) && d.logMaxBytes >= 1)) throw shapeError('기록 크기 상한');
   return Object.assign(h, { body: str(d.body), env: nonEmpty(d.env) ? d.env : null, canReply: d.canReply === true, canAttach, imageMax: canAttach ? d.imagesMax : null,
+    canLog, logMax: canLog ? d.logMaxBytes : null, logsConsent: typeof d.logsConsent === 'boolean' ? d.logsConsent : null,   // null = 모름(남의 글 · 서버가 안 줌)
     likeN: cnt(d.likeCount) ? d.likeCount : 0, liked: d.liked === true, version: d.version, comments,
     lastAnswerIso: nonEmpty(d.lastAnswerAt) ? d.lastAnswerAt : null });
 }
@@ -153,6 +171,7 @@ function writeBody(requestId, p){
   const env = str(p.env).trim();
   if(env) body.env = env;
   if(p.notice === true) body.notice = true;
+  if(typeof p.logsConsent === 'boolean') body.logsConsent = p.logsConsent;   // 🩺 동의 칸이 보였을 때만
   if(p.anon === true){   // 공개 글을 게시판에 이름 없이 — 비공개는 원래 «익명» · 공지는 운영진 글이라 싣지 않는다(서버도 거절)
     if(p.vis !== 'pub' || p.notice === true) throw invalid('익명은 공개 제보에만');
     body.anonymous = true;
@@ -234,11 +253,33 @@ function createBugApi(deps){
     const seen = owners.get(number);
     if(!Array.isArray(images) || !images.every(nonEmpty)) throw invalid('사진');
     if(images.length && !(seen && seen.max && images.length <= seen.max)) throw invalid('사진 장 수');
+    const logIds = logIdsOf(a);
     await once(replyKey(number), (id) => {
       const body = { requestId: id, text, status };
       if(images.length) body.images = images.slice();
+      if(logIds.length) body.logIds = logIds;
       return authed.post(PATHS.replies(number), body);
     });
+  }
+  function logIdsOf(a){
+    const v = a && a.logIds !== undefined ? a.logIds : [];
+    if(!Array.isArray(v) || v.length > LOG_KINDS.length || !v.every(nonEmpty)) throw invalid('기록 번호');
+    return v.slice();
+  }
+  /* 🩺 싼 진단 기록 하나 올리기 → logId. 그 글을 읽은 로그인 주인으로만 */
+  async function uploadLog(number, p){
+    if(!nonEmpty(number) || !owners.has(number)) throw codeError(NOT_READ_CODE, '글을 받기 전에는 기록을 올리지 않아요');
+    if(!isObj(p) || LOG_KINDS.indexOf(p.kind) < 0 || !(p.bytes && p.bytes.length) || !msOf(p.coversFrom) || !msOf(p.coversTo)) throw invalid('기록');
+    const d = await authed.post(PATHS.logs(number) + queryOf({ kind: p.kind, coversFrom: p.coversFrom, coversTo: p.coversTo }), p.bytes,
+      { rawType: LOG_TYPE, expectOwner: owners.get(number).who });
+    if(!isObj(d) || !nonEmpty(d.logId)) throw shapeError('기록 번호');
+    return d.logId;
+  }
+  /* 🩺 자동 답글 — 올린 기록을 붙이고 요청을 닫는다. 상태는 싣지 않는다(글 상태 그대로) */
+  async function sendLogs(number, a){
+    const text = str(a && a.text).trim(), logIds = logIdsOf(a);
+    if(!nonEmpty(number) || !owners.has(number) || !text || !logIds.length) throw invalid('자동 답글');
+    await once(logsKey(number), (id) => authed.post(PATHS.replies(number), { requestId: id, text, logIds }, { expectOwner: owners.get(number).who }));
   }
   /* 답글 사진 하나 올리기 → 주소. 글을 읽지 않았으면 · JPG 가 아니거나 크면 요청 없이 던진다 */
   async function uploadImage(number, dataUrl){
@@ -263,6 +304,7 @@ function createBugApi(deps){
       const body = { requestId: id, seenLastAnswerAt: a.seenLastAnswerAt == null ? null : a.seenLastAnswerAt, text, status, visibility: VIS[a.vis] };
       if(kakao) body.kakaoLink = kakao;
       if(a.askImages === true) body.askImages = true;   // 켤 때만 싣는다 — 서버가 받기 전(server-features bugImages 꺼짐)엔 화면이 켜지 못한다
+      if(a.askLogs === true) body.askLogs = true;
       return authed.post(PATHS.answers(number), body);
     });
   }
@@ -305,7 +347,7 @@ function createBugApi(deps){
 
   return {
     KIND, ERRORS,   // 화면이 갈래 · 기능 표를 이 인스턴스로 받는다(전역을 다시 읽지 않게)
-    list, notices, detail, write, reply, uploadImage, answer, reportConfig, saveReportLink, setVis, like, seen, quota, refreshBadge,
+    list, notices, detail, write, reply, uploadImage, uploadLog, sendLogs, answer, reportConfig, saveReportLink, setVis, like, seen, quota, refreshBadge,
     badgeCount: () => badge,
     failOf: (err) => failOf(err, errs),
     reset: () => { epoch++; badge = null; ids = newPending(); owners.clear(); },

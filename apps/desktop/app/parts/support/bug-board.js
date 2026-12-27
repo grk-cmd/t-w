@@ -16,6 +16,7 @@ const BUG_CATS = Object.freeze([
 ]);
 /* unfixed 는 글쓴이가 «해결 안 됨» 으로 되돌린 글 · review 는 관리자가 건의를 «검토중» 으로 둔 글(둘 다 미해결 목록에 낀다 — 서버가 거른다) */
 const BUG_STATUS = Object.freeze({ new: '접수', checking: '확인 중', review: '검토중', fixed: '수정 완료', norepro: '재현 안 됨', unfixed: '해결 안 됨' });
+const BUG_RESOLVED = Object.freeze(['fixed', 'norepro']);   // 해결된 글 — 서버가 진단 기록을 지운다
 /* 글쓴이가 답글과 함께 고르는 상태 — 서버가 글쓴이에게 받는 셋과 같다. 버튼 이름은 글쓴이 말투로 */
 const BUG_AUTHOR_STATUS = Object.freeze([['checking', '확인 중'], ['unfixed', '해결 안 됨'], ['fixed', '해결 완료']]);
 const KAKAO_RE = /^https:\/\/open\.kakao\.com\/.+/;   // 오픈카톡 주소 판정 한 곳(길이 300 은 입력칸 maxlength · 서버가 다시 본다)
@@ -34,6 +35,7 @@ const GUIDE_TEXT = Object.freeze({
   BUG_NOTICE_ADMIN_ONLY: '공지는 관리자만 쓸 수 있어요',
   BUG_PRIVATE: '🔒 비공개 제보예요',
   BUG_PRIVATE_ANSWER_ONLY: '비공개 글이라 답변도 비공개로만 달 수 있어요',
+  BUG_LOGS_NOT_ASKED: '진단 기록은 운영자가 요청한 뒤 한 번만 붙일 수 있어요',
   BUG_IMAGES_NOT_ASKED: '사진은 운영자가 요청한 뒤 첫 답글에만 붙일 수 있어요',
 });
 const ANSWER_CONFLICT_TEXT = '다른 관리자가 먼저 답했어요. 새 답변을 확인해 주세요';
@@ -65,7 +67,8 @@ const BUG_DRAFT_KEY = 'tw.bugDrafts';
 const BUG_DRAFT_MAX = 3;
 const draftOf = (d) => ({ id: String(d.id), ts: Number(d.ts) || 0, cat: typeof d.cat === 'string' ? d.cat.slice(0, 20) : '',
   title: typeof d.title === 'string' ? d.title.slice(0, BUG_TITLE_MAX) : '', body: typeof d.body === 'string' ? d.body.slice(0, BUG_BODY_MAX) : '',
-  vis: d.vis === 'prv' ? 'prv' : 'pub', anon: d.vis !== 'prv' && d.anon === true });   // 익명은 공개 글에만 — 다시 불러와도 체크가 풀려 이름이 보이는 채로 올라가지 않게
+  vis: d.vis === 'prv' ? 'prv' : 'pub', anon: d.vis !== 'prv' && d.anon === true,
+  logs: d.logs !== false });   // 익명은 공개 글에만 — 다시 불러와도 체크가 풀려 이름이 보이는 채로 올라가지 않게
 const draftIsEmpty = (d) => !d || (!String(d.title || '').trim() && !String(d.body || '').trim());
 /* 저장본(글자) → 목록. 깨졌거나 · 주인이 다르거나 · 모양이 틀린 줄은 버린다 · 최근 것부터 · 많아야 MAX */
 function draftsRead(raw, owner){
@@ -92,7 +95,7 @@ const draftsRemove = (list, id) => (list || []).filter(x => x.id !== String(id))
 function draftDirty(d, loaded){
   if(draftIsEmpty(d)) return false;
   if(!loaded) return true;
-  return ['cat', 'title', 'body', 'vis', 'anon'].some(k => String(d[k] || '') !== String(loaded[k] || ''));
+  return ['cat', 'title', 'body', 'vis', 'anon', 'logs'].some(k => String(d[k] || '') !== String(loaded[k] || ''));
 }
 
 /* 📎 답글 사진 — 운영자가 답변에 «사진 요청» 을 달면 글쓴이의 다음 답글 하나에 사진을 붙인다(붙여도 되는지 · 몇 장까지는 서버가 canAttachImages · imagesMax 로 준다 — 장 수는 정책 값이라 앱에 두지 않는다).
@@ -117,6 +120,35 @@ const BUG_IMG_TEXT = Object.freeze({
   full: (max) => '사진은 ' + max + '장까지 붙일 수 있어요',
   unreadable: '사진을 읽지 못했어요. 다른 사진을 골라 주세요',
   uploading: (i, n) => '사진 올리는 중 ' + i + ' / ' + n,
+});
+/* 🩺 진단 기록 — 동의 문구(글쓰기 칸)는 html 에 있다. 여기 문구를 바꾸면 처리방침 · 동의 문구와 같이 본다 */
+const BUG_LOG_ASK_CAT = 'bug';   // 이 분류에서 동의를 끄면 한 번 더 묻는다
+const logKindOf = (name) => { const n = String(name || '').toLowerCase(); return /mouse-diag/.test(n) ? 'diag' : /tw-error/.test(n) ? 'error' : null; };
+const logSize = (n) => (n < 1024 ? '1KB 미만' : Math.round(n / 1024) + 'KB');
+const BUG_LOG_TEXT = Object.freeze({
+  place: (mac) => '파일 위치: ' + (mac ? '~/Library/Application Support/Together Working' : '%APPDATA%\\Together Working') + ' (tw-mouse-diag.log · tw-error.log)',
+  autoReply: '(자동) 운영자가 요청해서 진단 기록을 보냈습니다.',
+  sent: '버그제보에 진단 기록을 보냈어요',
+  mineKept: '운영자가 요청하면 진단 기록을 자동으로 보냅니다.',
+  mineAgreed: '진단 기록 보내기에 동의한 제보예요.',
+  stop: '그만두기',
+  stopped: '진단 기록 보내기를 그만뒀어요',
+  asked: '운영자가 진단 기록을 요청했어요',
+  askedMine: '운영자가 진단 기록을 요청했어요 · 아래 답글에 파일을 붙일 수 있어요',
+  agreed: '진단 기록: 동의함',
+  notAgreed: '진단 기록: 동의 안 함',
+  askAuto: '진단 기록 요청 · 글쓴이 앱이 켜지면 자동으로 와요',
+  askPick: '진단 기록 요청 · 글쓴이가 다음 답글에 붙일 수 있어요',
+  pickHead: '진단 기록 첨부',
+  pickNote: '운영자만 봐요',
+  pick: '파일 고르기',
+  reading: '읽는 중…',
+  wait: '파일을 읽는 중이에요. 잠시 뒤에 눌러 주세요',
+  uploading: '기록 올리는 중',
+  wrongFile: 'tw-mouse-diag.log 이나 tw-error.log 만 붙일 수 있어요',
+  unreadable: '파일에서 기록을 찾지 못했어요. 다른 파일을 골라 주세요',
+  row: (l, fmt) => (l.kind === 'error' ? '오류 기록 ' : '진단 기록 ') + logSize(l.size) + (l.from && l.to ? ' · ' + fmt(l.from) + ' ~ ' + fmt(l.to) : ''),
+  download: '파일은 웹 관리자에서 받을 수 있어요',
 });
 /* 긴 변을 side 에 맞춘 크기 — 작으면 그대로(키우지 않는다). 모양이 틀리면 null */
 function fitSize(w, h, side){
@@ -165,11 +197,11 @@ function similarPosts(title, items, max){
     .sort((x, y) => (y.s - x.s) || ((y.it.ts || 0) - (x.it.ts || 0))).slice(0, lim).map(x => x.it);
 }
 
-const out = { BUG_PAGE, BUG_ANON, BUG_TITLE_MAX, BUG_BODY_MAX, BUG_ENV_MAX, BUG_ANS_MAX, BUG_CATS, BUG_STATUS, BUG_AUTHOR_STATUS, KAKAO_RE,
+const out = { BUG_PAGE, BUG_ANON, BUG_TITLE_MAX, BUG_BODY_MAX, BUG_ENV_MAX, BUG_ANS_MAX, BUG_CATS, BUG_STATUS, BUG_RESOLVED, BUG_AUTHOR_STATUS, KAKAO_RE,
   BUG_VIS_NOTE, BUG_VIS_LOCKED, GUIDE_TEXT, ANSWER_CONFLICT_TEXT, CONFIG_CONFLICT_TEXT, KAKAO_LINK_RULE, checkPost, canChangeVis,
   BUG_DRAFT_KEY, BUG_DRAFT_MAX, draftIsEmpty, draftsRead, draftsWrite, draftsSave, draftsRemove, draftDirty,
   BUG_SIMILAR_MAX, BUG_SIMILAR_MIN, BUG_SIMILAR_FETCH, titleWords, titleSimilarity, similarPosts,
-  BUG_IMG_SRC_MAX, BUG_IMG_OUT_MAX, BUG_IMG_SIDE, BUG_IMG_QUALITY, BUG_IMG_TYPES, BUG_IMG_TEXT, fitSize, checkPick };
+  BUG_IMG_SRC_MAX, BUG_IMG_OUT_MAX, BUG_IMG_SIDE, BUG_IMG_QUALITY, BUG_IMG_TYPES, BUG_IMG_TEXT, BUG_LOG_ASK_CAT, BUG_LOG_TEXT, logKindOf, fitSize, checkPick };
 if(typeof window !== 'undefined') window.TwBugBoard = out;
 if(typeof module !== 'undefined' && module.exports) module.exports = out;
 })();

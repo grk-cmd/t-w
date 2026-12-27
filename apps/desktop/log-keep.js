@@ -2,7 +2,7 @@
    [왜] 진단 기록(tw-mouse-diag.log)은 반나절이면 새 내용으로 바뀐다. 운영자가 며칠 뒤 요청하면 문제가 났던 때의 줄이 없어서,
      제보자가 동의했으면 올린 순간의 것을 따로 둔다. 요청 전에는 서버로 아무것도 보내지 않는다(보내는 일은 화면 쪽 support/bug-logs.js).
    ・자리: userData/bug-logs/<내 코드>/<보관한 때 ms>_<글 번호>/<kind>.log.gz — 계정마다 따로(같은 PC 의 다른 계정 글로 보내지 않게)
-   ・보관: 최근 KEEP_MAX 건 · KEEP_MS(30일)까지. 지난 것은 list · keep 때 지운다
+   ・보관: 최근 KEEP_MAX 건 · KEEP_MS(30일)까지. 지난 것은 list(다른 계정 것까지) · keep 때 지운다
    ・사용자 이름은 보관하기 전에 가린다(home-mask.js). 진단 기록은 막 돌려 쓴 뒤일 수 있어 .1 을 앞에 붙여 최근 RAW_MAX 까지
    ・pack 은 압축한 크기가 서버 상한(maxBytes)에 들 때까지 오래된 줄부터 자르고, 남은 줄의 처음 · 마지막 시각을 같이 준다
    createLogKeep({ fs(promises), zlib, path, dir, home, now }) → { keep(owner, number), list(owner), pack(owner, number, maxBytes), drop(owner, number), packText(text, maxBytes) }
@@ -104,7 +104,14 @@ function createLogKeep(o){
     await entries(owner);
     return true;
   }
-  const list = async (owner) => (await entries(owner)).map((x) => ({ number: x.number, at: x.at }));
+  /* 이 PC 의 다른 계정 것도 같이 청소한다 — 다시 로그인하지 않는 계정의 보관본이 30일을 넘겨 남지 않게 */
+  async function list(owner){
+    const mine = (await entries(owner)).map((x) => ({ number: x.number, at: x.at }));
+    let owners;
+    try{ owners = await fs.readdir(path.join(o.dir(), ROOT)); }catch(e){ if(e && e.code === 'ENOENT') return mine; throw e; }
+    for(const x of owners) if(x !== owner && OWNER_RE.test(x)) await entries(x);
+    return mine;
+  }
   async function pack(owner, number, maxBytes){
     checkNumber(number);
     const e = (await entries(owner)).find((x) => x.number === number);

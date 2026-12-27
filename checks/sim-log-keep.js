@@ -55,8 +55,9 @@ async function run(code){
     r.five = five === 'B-1227-7,B-1227-6,B-1227-5,B-1227-4,B-1227-3' && fs.readdirSync(path.join(dir, M.ROOT, 'ME1')).length === 5;
     await K.drop('ME1', 'B-1227-5');
     r.drop = (await K.list('ME1')).length === 4 && (await K.pack('ME1', 'B-1227-5', MAX)).length === 0;
-    const last = t; t = last + 30 * DAY; const edge = (await K.list('ME1')).length; t += 1;
+    const last = t; await K.keep('ME2', 'B-1227-1'); t = last + 30 * DAY; const edge = (await K.list('ME1')).length; t += 1;
     r.days = edge === 1 && (await K.list('ME1')).length === 0 && fs.readdirSync(path.join(dir, M.ROOT, 'ME1')).length === 0;
+    r.others = fs.readdirSync(path.join(dir, M.ROOT, 'ME2')).length === 0;
     /* 압축이 잘 안 되는 글로 상한을 넘긴다 */
     t = T0; let big = '', x = 7;
     for(let i = 0; Buffer.byteLength(big) < 1200 * 1024; i++){ let s = ''; for(let j = 0; j < 60; j++){ x = (x * 48271) % 2147483647; s += String.fromCharCode(0xAC00 + x % 11000); } big += ln(T0 - 1e7 + i, i + ' ' + s); }
@@ -92,6 +93,7 @@ const broke = async (a, b, key) => {
   chk(r.five, '  최근 5건만 · 쓰다 만 폴더는 지운다');
   chk(r.drop, '  지우면 그 글 것만 사라진다');
   chk(r.days, '  30일까지(경계 1ms)');
+  chk(r.others, '★ 로그인하지 않은 다른 계정의 지난 보관본도 지운다');
   say('── 2. 싸기');
   chk(r.fit, '★ 압축한 크기가 상한 안 · 오래된 줄부터 잘라 마지막 줄이 남는다 · 줄이 중간에 잘리지 않는다');
   chk(r.covers && r.fitCovers, '★ 기간은 자른 뒤 남은 줄의 처음 · 마지막 시각');
@@ -111,6 +113,7 @@ const broke = async (a, b, key) => {
     ['bytes.length <= maxBytes', 'true', 'fit', '상한을 안 봄'],
     ['.slice(0, KEEP_MAX)', '', 'five', '5건 상한을 뺌'],
     ['now() - x.at <= KEEP_MS', 'true', 'days', '30일을 안 봄'],
+    ['if(x !== owner && OWNER_RE.test(x)) await entries(x);', ';', 'others', '다른 계정 것을 청소하지 않음'],
     ['new Date(Math.min(to, now))', 'new Date(to)', 'clock', '미래 시각을 그대로 둠'],
   ];
   const got = await Promise.all(cases.map(([a, b, k]) => broke(a, b, k)));

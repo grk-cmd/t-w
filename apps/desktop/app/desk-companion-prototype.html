@@ -3848,6 +3848,13 @@
   .bb-ask-note{margin-top:5px;padding:3px 6px;font-size:10.5px;color:var(--ink);background:var(--win-face-2);border:1px dashed var(--win-lo);}
   .bb-att{margin-top:6px;padding:6px;border:1px dashed var(--win-lo);background:var(--win-face-2);}
   .bb-att.drop{border-color:var(--win-select);}
+  .bb-consent{line-height:1.6;}
+  .bb-consent-in{margin-left:18px;}
+  .bb-consent-red{color:var(--win-error);}
+  .bb-consent-li{padding-left:14px;text-indent:-14px;}
+  .bb-log-files{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .bb-log-mine{padding:3px 6px;font-size:10.5px;border:1px dashed var(--win-lo);background:var(--win-face-2);}
+  .bb-log-ask{margin-top:6px;}
   .bb-att-h{margin-bottom:4px;}
   .bb-att-h small{color:var(--ink-soft);}
   .bb-att-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;}
@@ -6967,6 +6974,18 @@
             <label><input type="checkbox" id="bbWEnv" checked> 앱 버전·OS 같이 보내기</label>
             <label class="admin-only"><input type="checkbox" id="bbWNotice"> 📌 공지로 등록</label>
           </div>
+          <!-- 🩺 진단 기록 동의 — 서버 기능 표 bugLogs 가 켜지면 보인다(bug-log-ui.js). 문구는 정해진 것이라 처리방침과 같이 본다 -->
+          <div id="bbWLogsBox" class="bb-att bb-consent" hidden>
+            <label><input type="checkbox" id="bbWLogs" checked> <b>개인정보 수집 및 이용 동의 (투게더워킹 오류·진단 기록)</b></label>
+            <div class="bb-consent-in">
+              <div class="bb-consent-red">PC에 기록된 투게더워킹 진단 기록을 운영자가 요청하면 자동으로 전달됩니다.</div>
+              <div class="bb-consent-li">・ <b>수집 항목</b>: 클릭 · 화면 상태, 투게더워킹 사용 기록, 사용 중인 프로그램 이름</div>
+              <div class="bb-consent-li">・ <b>이용 목적</b>: 정확한 오류 진단을 위함</div>
+              <div class="bb-consent-li">・ <b>보유 기간</b>: 해결 시 즉시 폐기</div>
+              <div>동의하지 않아도 제보 가능 합니다. 다만 원인을 찾지 못할 시 수동으로 파일을 찾아 보내주셔야 합니다.</div>
+              <div id="bbWLogsAt" class="bb-hint"></div>
+            </div>
+          </div>
           <div class="bb-err" id="bbWErr"></div>
           <div class="bb-foot">
             <button id="bbWCancel" class="bb-btn" type="button">취소</button>
@@ -6985,6 +7004,17 @@
               <button id="bbLeaveSave" class="bb-btn" type="button">임시저장하고 나가기</button>
               <button id="bbLeaveDrop" class="bb-btn" type="button">저장 안 하고 나가기</button>
               <button id="bbLeaveStay" class="bb-btn" type="button">계속 쓰기</button>
+            </div>
+          </div>
+        </div>
+        <!-- 🩺 «오류 · 멈춤» 제보에서 진단 기록 동의를 끌 때 한 번 더(bug-log-ui.js) -->
+        <div id="bbLogsAsk" class="bb-sim" role="dialog" aria-modal="true" aria-labelledby="bbLogsHead">
+          <div class="bb-sim-box">
+            <div class="bb-sim-head"><span id="bbLogsHead">진단 기록</span><button id="bbLogsX" class="bb-sim-x" type="button" aria-label="유지">×</button></div>
+            <div class="bb-sim-lead">기록이 없으면 원인을 찾지 못해 다시 요구할 수 있으며, 이 경우 수동으로 파일을 찾아 전달해주셔야 합니다.</div>
+            <div class="bb-foot">
+              <button id="bbLogsOff" class="bb-btn" type="button">끄기</button>
+              <button id="bbLogsKeep" class="bb-btn" type="button">유지</button>
             </div>
           </div>
         </div>
@@ -9423,6 +9453,8 @@
 <script src="parts/support/bug-board.js"></script>   <!-- 🐞 버그제보 규칙 · 상수 · 문구(window.TwBugBoard) — bug-api.js · bug-board-ui.js · app.js 보다 먼저 -->
 <script src="parts/support/bug-api.js"></script>   <!-- 🐞 버그제보 provider(window.TwBugApi — /v2/bugs* · 배지 수) — api-client.js · request-id.js 다음 · app.js 보다 먼저 -->
 <script src="parts/support/bug-images.js"></script>   <!-- 📎 버그제보 답글 사진 — 고르기 칸 · 줄이기 · 작은 그림 · 크게 보기(window.TwBugImages) — bug-board.js 다음 · bug-board-ui.js · app.js 보다 먼저 -->
+<script src="parts/support/bug-logs.js"></script>   <!-- 🩺 버그제보 진단 기록 — 이 PC 보관 · 요청받으면 자동 보내기(window.TwBugLogs) — bug-api.js 다음 · app.js 보다 먼저 -->
+<script src="parts/support/bug-log-ui.js"></script>   <!-- 🩺 진단 기록 동의 칸 · 파일 고르기(window.TwBugLogUi) — bug-board.js 다음 · bug-board-ui.js · app.js 보다 먼저 -->
 <script src="parts/support/bug-board-ui.js"></script>   <!-- 🐞 버그제보 게시판 화면(window.TwBugBoardUi — app.js 가 만든다) · 버그 제보 탭(오픈카톡 기본 링크) — net-ready.js 뒤 · app.js 보다 먼저 -->
 <script src="parts/shared/slot-thumb.js"></script>   <!-- 🖼️ 캐릭터 칸 섬네일 고르기 한 규칙(window.TwSlotThumb — 순수) — 설정 캐릭터 탭 · 내 정보가 쓴다 -->
 <script src="parts/account/web-login-api.js"></script>   <!-- 🌐 웹 로그인 provider(window.TwWebLoginApi — /v2/me/web-login-tickets · web-sessions) — api-client.js 다음 · app.js 보다 먼저 -->
