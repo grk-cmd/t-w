@@ -417,6 +417,7 @@
   html[data-theme="bubble"] #charCtx .ctx-head,
   html[data-theme="bubble"] #codeModal h2,
   html[data-theme="bubble"] #roomPwModal h2,
+  html[data-theme="bubble"] #secretRemModal h2,
   html[data-theme="bubble"] #exportModal h2,
   html[data-theme="bubble"] #focusLogTitle,
   html[data-theme="bubble"] #focusSettingsPanel .fs-titlebar,
@@ -1525,6 +1526,18 @@
     font-family:var(--tw-font-legacy);font-weight:bold;font-size:12px;color:#fff;margin:0 -18px 12px;padding:5px 8px;
     background:linear-gradient(90deg, var(--win-title-a), var(--win-title-b));}
   #roomPwModal .mh-x{cursor:pointer;}
+  /* 🔑 기억한 사람 관리 창(secret-remember-ui.js) — 방 창 · F1 설정 창 위 */
+  #secretRemOverlay{position:fixed;inset:0;z-index:var(--z-dialog-admin);display:none;align-items:center;justify-content:center;background:none;pointer-events:none;}
+  #secretRemOverlay.on{display:flex;}
+  #secretRemModal{pointer-events:auto;-webkit-app-region:no-drag;width:360px;box-sizing:border-box;max-width:92vw;padding:0 18px 18px;
+    background:var(--win-face); border:2px solid; border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);
+    box-shadow: inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2), 3px 3px 0 rgba(0,0,0,.35);border-radius:var(--win-radius-el) !important;}
+  #secretRemModal h2{display:flex;justify-content:space-between;align-items:center;
+    font-family:var(--tw-font-legacy);font-weight:bold;font-size:12px;color:#fff;margin:0 -18px 8px;padding:5px 8px;
+    background:linear-gradient(90deg, var(--win-title-a), var(--win-title-b));}
+  #secretRemModal p{font-size:11px;color:var(--ink-soft);margin:0 0 8px;}
+  #secretRemModal .ri-edit{font-size:11px;}
+  #secretRemRows{max-height:min(250px, calc(100vh - 230px));scrollbar-width:none;}   /* 스크롤바 숨김 — 휠 · 끌기로 움직인다(drag-scroll.js) */
   .room-pw-code{font-size:12px;font-weight:bold;color:var(--ink);margin-bottom:6px;}
   .room-pw-msg{font-size:11px;color:var(--ink-soft);margin-bottom:10px;}
   .room-pw-msg.err{color:var(--win-error);font-weight:bold;}
@@ -1761,7 +1774,7 @@
   #inviteModal.in-room{width:380px;}
   /* 닫기는 제목줄 ✕(설정 창과 같은 모양) */
   #inviteModal h2{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
-  #inviteModal .lb-x{width:16px;height:14px;padding:0;font-family:inherit;font-size:10px;line-height:1;cursor:pointer;color:var(--ink);
+  #inviteModal .lb-x, #secretRemModal .lb-x{width:16px;height:14px;padding:0;font-family:inherit;font-size:10px;line-height:1;cursor:pointer;color:var(--ink);
     display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
     background:var(--win-face);border:1px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);border-radius:var(--win-radius-el) !important;}
   /* 런처에서 열면 창이 마이홈 크기라 뒤 런처 카드(680 높이)가 모달 위아래로 비친다 — 카드만 숨긴다.
@@ -1916,7 +1929,8 @@
   /* 🔑 코드 기억 줄(secret-remember-ui.js) */
   .ri-box .ri-rem{margin-top:10px;}
   .ri-box .ri-rem-state{font-size:11.5px;color:var(--tw-ink-soft);}
-  .ri-box .ri-rem-list{margin-top:8px;}
+  .ri-box .ri-rem-line{display:flex;align-items:center;gap:8px;}
+  .ri-box .ri-rem-line .rc-pub{flex:1;}
   .ri-box .ri-rem-head,.ri-box .ri-rem-foot{display:flex;align-items:center;gap:6px;font-size:12px;}
   .ri-box .ri-rem-head b{flex:1;}
   .ri-box .ri-rem-foot span{flex:1;color:var(--tw-ink-soft);}
@@ -6204,14 +6218,9 @@
           </div>
           <!-- 🔑 들어온 사람이 코드를 기억(내 시크릿룸만 · 자동 저장) — room/secret-remember-ui.js -->
           <div id="fsRiRemRow" class="ri-rem" hidden>
-            <label class="rc-pub"><input type="checkbox" id="fsRiRemOn"><span>🔑 들어온 사람이 코드를 기억</span></label>
+            <div class="ri-rem-line"><label class="rc-pub"><input type="checkbox" id="fsRiRemOn"><span>🔑 들어온 사람이 코드를 기억</span></label><button type="button" id="fsRiRemManage" class="lc-btn ghost ri-edit" hidden>⚙ 관리</button></div>
             <div class="rc-hint">켜 두면 한 번 들어온 사람은 다음부터 코드를 안 넣어도 돼요. 끄면 모두 다시 넣어야 해요.</div>
             <div class="ri-rem-state"><span id="fsRiRemState"></span> <button type="button" id="fsRiRemRetry" class="ri-pw-btn" hidden>다시 시도</button></div>
-            <div id="fsRiRemList" class="ri-rem-list" hidden>
-              <div class="ri-rem-head"><b id="fsRiRemCount"></b><button type="button" id="fsRiRemPickStrangers" class="ri-pw-btn">친구 아닌 사람 모두 체크</button></div>
-              <div id="fsRiRemRows" class="ri-rem-rows"></div>
-              <div class="ri-rem-foot"><span id="fsRiRemPicked"></span><button type="button" id="fsRiRemForgetSel" class="ri-pw-btn">선택 지우기</button><button type="button" id="fsRiRemForgetAll" class="ri-pw-btn">모두 지우기</button></div>
-            </div>
           </div>
         </div>
       </div>
@@ -9176,14 +9185,9 @@
           </div>
           <!-- 🔑 들어온 사람이 코드를 기억(내 시크릿룸만 · 자동 저장) — room/secret-remember-ui.js -->
           <div id="riRemRow" class="ri-rem" hidden>
-            <label class="rc-pub"><input type="checkbox" id="riRemOn"><span>🔑 들어온 사람이 코드를 기억</span></label>
+            <div class="ri-rem-line"><label class="rc-pub"><input type="checkbox" id="riRemOn"><span>🔑 들어온 사람이 코드를 기억</span></label><button type="button" id="riRemManage" class="lc-btn ghost ri-edit" hidden>⚙ 관리</button></div>
             <div class="rc-hint">켜 두면 한 번 들어온 사람은 다음부터 코드를 안 넣어도 돼요. 끄면 모두 다시 넣어야 해요.</div>
             <div class="ri-rem-state"><span id="riRemState"></span> <button type="button" id="riRemRetry" class="ri-pw-btn" hidden>다시 시도</button></div>
-            <div id="riRemList" class="ri-rem-list" hidden>
-              <div class="ri-rem-head"><b id="riRemCount"></b><button type="button" id="riRemPickStrangers" class="ri-pw-btn">친구 아닌 사람 모두 체크</button></div>
-              <div id="riRemRows" class="ri-rem-rows"></div>
-              <div class="ri-rem-foot"><span id="riRemPicked"></span><button type="button" id="riRemForgetSel" class="ri-pw-btn">선택 지우기</button><button type="button" id="riRemForgetAll" class="ri-pw-btn">모두 지우기</button></div>
-            </div>
           </div>
         </div>
       </div>
@@ -9195,6 +9199,23 @@
            워킹룸에서만 보인다(refreshInviteUI가 _activeChannel로 판단). -->
       <button class="lc-btn ghost" id="inviteHopRandom" style="margin-bottom:6px;display:none;">🎲 다른 랜덤룸 참여하기</button>
       <button class="lc-btn ghost" id="inviteCloseBtn">닫기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 🔑 기억한 사람 관리 창 — room/secret-remember-ui.js([⚙ 방 설정] 의 [⚙ 관리]) · 방 창(#inviteOverlay) 뒤에 둔다(앞이면 방 창 제목줄의 끌기 영역이 이 창의 클릭을 가져간다) -->
+<div id="secretRemOverlay">
+  <div id="secretRemModal" role="dialog" aria-labelledby="secretRemTitle">
+    <h2 id="secretRemTitle"><span>🔑 기억한 사람 관리</span><button type="button" class="lb-x" id="secretRemClose" aria-label="닫기" title="닫기">✕</button></h2>
+    <div class="ri-box">
+      <p>여기 있는 사람은 코드를 안 넣고 이 방에 들어올 수 있어요. 지우면 다음에 코드를 다시 넣어야 해요.</p>
+      <div class="ri-rem-head"><b id="secretRemCount"></b><button type="button" id="secretRemPickStrangers" class="lc-btn ghost ri-edit">친구 아닌 사람 모두 체크</button></div>
+      <div id="secretRemRows" class="ri-rem-rows"></div>
+      <div class="ri-rem-foot"><span id="secretRemPicked"></span><button type="button" id="secretRemForgetSel" class="lc-btn ghost ri-edit">선택 지우기</button><button type="button" id="secretRemForgetAll" class="lc-btn ghost ri-edit">모두 지우기</button></div>
+      <div id="secretRemConfirm" class="ri-pw-confirm" hidden>
+        <div id="secretRemConfirmText"></div>
+        <div class="code-btns"><button type="button" id="secretRemConfirmNo">취소</button><button type="button" id="secretRemConfirmYes">모두 지우기</button></div>
+      </div>
     </div>
   </div>
 </div>
