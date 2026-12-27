@@ -62,7 +62,9 @@ function createErrorLog(o){
     const old = f + '.1', tmp = f + '.tmp';
     const cur = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
     const hasOld = fs.existsSync(old);
-    const all = (hasOld ? fs.readFileSync(old, 'utf8') + '\n' : '') + cur;
+    const before = hasOld ? fs.readFileSync(old, 'utf8') : '';
+    const last = before.trimEnd().split('\n').pop();   // 합친 뒤 .1 지우기만 실패했으면 이 줄이 이미 있다 — 두 번 붙이지 않는다
+    const all = (last && !cur.includes(last) ? before + '\n' : '') + cur;
     const lines = keepLines(all, t, Buffer.byteLength(all) > MAX_BYTES ? TRIM_BYTES : MAX_BYTES);
     const next = lines.length ? lines.join('\n') + '\n' : '';
     if(next !== cur){ fs.writeFileSync(tmp, next, 'utf8'); fs.renameSync(tmp, f); }

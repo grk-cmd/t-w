@@ -31,10 +31,10 @@ const load = (src) => { const m = { exports: {} }; new Function('module', 'requi
 /* 가짜 파일 — 읽기 · 쓰기 · 덧붙이기 · 크기 · 이름 바꾸기(reads = 통째로 읽은 횟수) */
 function fakeFs(opt){
   const files = {};
-  const io = { files, reads: 0, writeFail: false,
+  const io = { files, reads: 0, writeFail: false, unlinkFail: false,
     existsSync: (f) => f in files,
     statSync: (f) => ({ size: Buffer.byteLength(files[f] || '') }),
-    unlinkSync: (f) => { delete files[f]; },
+    unlinkSync: (f) => { if(io.unlinkFail) throw new Error('EBUSY'); delete files[f]; },
     readFileSync: (f) => { io.reads++; if(!(f in files)) throw new Error('ENOENT'); return files[f]; },
     writeFileSync: (f, s) => { if(io.writeFail) throw new Error('EBUSY'); files[f] = s; },
     renameSync: (a, b) => { files[b] = files[a]; delete files[a]; },
@@ -87,6 +87,11 @@ function behaveKeep(src){
   const b = mk(ln(T0 - DAY, '둘째') + '\n', ln(T0 - 2 * DAY, '첫째') + '\n' + ln(T0 - 30 * DAY, '아주 옛') + '\n');
   b.L.write('ERROR', 'a', '셋째');
   r.old = !(f + '.1' in b.F.files) && b.body().map((l) => l.split(' · ')[1]).join() === '첫째,둘째,셋째';
+  /* 합친 뒤 .1 지우기만 실패 — 다음 정리(앱을 다시 켠 것 포함)에서 같은 줄이 또 붙지 않는다 */
+  const g = mk(ln(T0 - DAY, '둘째') + '\n', ln(T0 - 2 * DAY, '첫째') + '\n'); g.F.unlinkFail = true;
+  g.L.write('ERROR', 'a', '셋째'); g.F.unlinkFail = false;
+  M.createErrorLog({ fs: g.F, path, dir: '/ud', version: '1', now: () => T0 + 1000 }).write('ERROR', 'a', '넷째');
+  r.twice = !(f + '.1' in g.F.files) && g.body().map((l) => l.split(' · ')[1]).join() === '첫째,둘째,셋째,넷째';
   /* 켜고 처음 적을 때 한 번 · 하루가 지나면 다시(며칠 켜 둔 PC) */
   const n1 = b.F.reads; b.c.t += DAY - 1; b.L.write('ERROR', 'a', '넷째'); const n2 = b.F.reads;
   b.c.t += 14 * DAY; b.L.write('ERROR', 'a', '다섯째');
@@ -212,6 +217,7 @@ say('── 1-2. 오래된 줄 정리(14일 · 2MB)');
 const kp = behaveKeep(LOG);
 chk(kp.days, '★ 최근 14일 줄은 남고 지난 줄은 지운다(경계 1ms)');
 chk(kp.old, '★ 옛 판이 남긴 .1 을 시간 차례로 이어 붙이고 지운다');
+chk(kp.twice, '★ .1 지우기만 실패해도 다음 정리에서 같은 줄이 두 번 붙지 않는다');
 chk(kp.daily, '  켜고 처음 적을 때 한 번 · 켜 둔 채 하루가 지나면 다시 정리');
 chk(kp.size, '★ 2MB 를 넘으면 오래된 줄부터 · 줄이 중간에 잘리지 않고 최근 줄이 남는다');
 chk(kp.once, '  줄인 뒤 이어지는 스무 줄에서 다시 정리하지 않는다');
@@ -250,7 +256,8 @@ chk(!behaveMask(HM.replace("new RegExp(esc(f) + AFTER, 'gi')", "new RegExp(esc(f
 chk(!behaveMask(HM.replace("'(?<![\\\\w.\\\\-])/(?:Users|home)/' + SEG, 'g'", "'/(?:Users|home)/' + SEG, 'gi'")).notPath, '맥 · 리눅스 모양을 대소문자 무시 · 앞 글자 조건 없이 보면 위 0절 «그대로» 가 빨강');
 chk(!behaveLog(LOG.replace('if(r.n >= REPEAT_MAX){ r.skipped++; return false; }', '')).storm, '몰아칠 때 거르기를 빼면 위 1절 «3번까지만» 이 빨강');
 chk(!behaveKeep(LOG.replace('t - at <= KEEP_MS', 'true')).days, '날짜로 안 지우면 위 1-2절 «14일» 이 빨강');
-chk(!behaveKeep(LOG.replace("(hasOld ? fs.readFileSync(old, 'utf8') + '\\n' : '') + cur", 'cur')).old, '옛 .1 을 안 읽으면 위 1-2절이 빨강');
+chk(!behaveKeep(LOG.replace("(last && !cur.includes(last) ? before + '\\n' : '') + cur", 'cur')).old, '옛 .1 을 안 읽으면 위 1-2절이 빨강');
+chk(!behaveKeep(LOG.replace('last && !cur.includes(last)', 'last')).twice, '이미 합쳤는지 안 보면 위 1-2절 «두 번» 이 빨강');
 chk(!behaveKeep(LOG.replace('nextDay = t + DAY_MS;', 'nextDay = Infinity;')).daily, '켤 때만 정리하면 위 1-2절 «하루» 가 빨강');
 chk(!behaveKeep(LOG.replace('> MAX_BYTES ? TRIM_BYTES : MAX_BYTES', '> MAX_BYTES ? MAX_BYTES : MAX_BYTES')).once, '상한에 딱 맞춰 줄이면 위 1-2절이 빨강');
 chk(!behaveKeep(LOG.replace('if(t < retryAt) return;', '')).fail, '실패 뒤 쉬지 않으면 위 1-2절이 빨강');
