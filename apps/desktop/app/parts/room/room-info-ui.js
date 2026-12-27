@@ -6,6 +6,7 @@
    저장은 [저장] 단추 없이 바로 — 제목은 Enter · 칸을 벗어날 때(Esc 는 되돌림) · 공개 · 방장만 초대는 누르면 · 비밀번호는 넷째 숫자를 치면 · 해제는 확인창에서.
    🙋 방장만 초대: 투게더룸 · 시크릿룸에만 줄이 보인다(규칙 · 글 · 서버 스위치는 invite-perm.js ruleOn · 서버가 받기 전엔 줄째 없다).
      저장되면 «✓ 저장됐어요»(CSS 로 잠깐 보였다 사라짐) · 실패하면 칸을 서버 값으로 되돌린다(까닭 있는 거절은 칸 아래 글 · 그 밖은 E-ROOM-04).
+   비밀번호와 공개는 하나만 — 비밀번호를 걸면 공개를 끄고(한 번에 보낸다), 걸린 방의 공개를 켜면 확인창을 거쳐 비밀번호를 해제하고 공개한다.
    🔒 비밀번호(#962): 서버는 비밀번호를 내려보내지 않는다 — meta.locked 만 보고 «걸려 있음 / 없음» 을 그린다. 시크릿룸은 줄째 없다.
      거는 판정(지금 방장 · 라이선스)은 서버가 한다(forbidden) — 화면은 라이선스가 없다고 확인된 사람에게 단추를 흐리게 · 모르면 누를 때 «확인 중».
    🔑 내 시크릿룸이면 «들어온 사람이 코드를 기억» 줄이 더 있다 — secret-remember-ui.js 가 그린다. 여기는 칸을 열고 닫을 때 onPanel 알림만 낸다
@@ -76,6 +77,8 @@ const PW_TEXT = Object.freeze({
   change: '변경',
   hint: '변경하면 지금 방에 있는 사람만 다시 묻지 않아요',
   enter: '숫자 4자리를 넣으면 바로 저장돼요',
+  enterOpen: '숫자 4자리를 넣으면 바로 저장돼요 · 방 목록 공개는 꺼져요',
+  openLocked: '비밀번호가 걸린 방은 공개할 수 없어요',
   noLicense: '👑 프리미엄 라이선스가 있어야 걸거나 변경할 수 있어요',
   forbidden: '지금 방장이고 👑 프리미엄 라이선스가 있어야 바꿀 수 있어요',
 });
@@ -103,15 +106,16 @@ function flashSaved(v){
   void s.offsetWidth;   // 같은 클래스를 다시 붙여도 CSS 애니메이션이 처음부터 돌게
   s.classList.add('show');
 }
+function isLocked(m){ return !!(m && m.locked === true); }
 function paintCount(v){
   const m = meta();
   v.el('TitleCount').textContent = v.el('TitleIn').value.trim().length + '/' + roomSettings.TITLE_MAX;
-  v.el('OpenHint').textContent = roomSettings.openHint(v.el('Open').checked, !!(m && m.locked === true));   // 비밀번호를 걸어도 공개는 그대로 — 글로만 알린다
+  v.el('OpenHint').textContent = v.el('OpenConfirm').hidden ? roomSettings.openHint(v.el('Open').checked, isLocked(m)) : roomSettings.OPEN_HINT.choose;
 }
 /* 라이선스가 없다고 확인됨 — 단추를 흐리게(모르면 잠그지 않는다 · 누를 때 «확인 중») */
 function noLicense(){ return !isLicensed() && premiumKnown(); }
 function paintPw(v, m){
-  const locked = !!(m && m.locked === true);
+  const locked = isLocked(m);
   v.el('PwRow').hidden = isSecretRoom();
   v.el('PwState').textContent = locked ? PW_TEXT.on : PW_TEXT.off;
   v.el('PwState').classList.toggle('on', locked);
@@ -123,12 +127,21 @@ function paintPw(v, m){
   v.el('PwLic').hidden = !dim;
   v.el('PwLic').textContent = dim ? PW_TEXT.noLicense : '';
   if(dim || !locked) v.el('PwConfirm').hidden = true;
-  if(dim) closePwEntry(v);
+  if(dim){ closePwEntry(v); closeOpenConfirm(v); }
+}
+/* «공개로 바꿀까요?» 를 거둔다 — 바꾸지 않았으니 공개 칸은 서버 값으로 */
+function closeOpenConfirm(v){
+  if(v.el('OpenConfirm').hidden) return;
+  v.el('OpenConfirm').hidden = true;
+  const m = meta();
+  v.el('Open').checked = !!(m && m.open === true);
+  paintCount(v);
 }
 /* 칸을 서버 값으로 다시 채운다 — 열 때 · 저장 실패 · 다른 곳에서 바뀜. 지금 치고 있는 제목 칸(초점)은 건드리지 않는다. */
 function fillForm(v, m){
   if(document.activeElement !== v.el('TitleIn')) v.el('TitleIn').value = (typeof m.title === 'string') ? m.title : '';
-  v.el('Open').checked = m.open === true;
+  if(!isLocked(m) || m.open === true) v.el('OpenConfirm').hidden = true;   // 묻는 사이 다른 칸에서 풀었거나 공개했다
+  v.el('Open').checked = m.open === true || !v.el('OpenConfirm').hidden;   // 묻는 동안은 켜 둔 채
   v.el('OpenRow').hidden = isSecretRoom();
   v.el('InviteRow').hidden = !inviteRuleOn();
   v.el('InviteHost').checked = invitePerm.hostOnly(m);
@@ -147,6 +160,7 @@ function close(v){
   showPwError(v, '');
   closePwEntry(v);
   v.el('PwConfirm').hidden = true;
+  v.el('OpenConfirm').hidden = true;
 }
 
 /** 방 안 정보 칸 다시 그리기 — 들어감 · 나감 · meta 가 바뀔 때. 방 밖 · meta 를 아직 못 받았으면 줄째 숨긴다. */
@@ -174,6 +188,7 @@ function open(v){
   showError(v, '');
   showPwError(v, '');
   closePwEntry(v);
+  v.el('OpenConfirm').hidden = true;
   v.el('Panel').hidden = false;
   v.el('TitleIn').value = (typeof m.title === 'string') ? m.title : '';
   fillForm(v, m);
@@ -217,10 +232,33 @@ async function saveTitle(v){
   afterSave(v, res, (x) => { showError(v, x.why); if(x.code === 'title'){ v.el('TitleIn').value = raw; paintCount(v); } });   // 금칙어 거절은 친 글을 두고 고치게
 }
 async function saveOpen(v){
+  if(!v.el('Open').checked && !v.el('OpenConfirm').hidden){ closeOpenConfirm(v); return; }   // 묻는 중에 다시 끔 — 바뀐 게 없다
   paintCount(v);
   if(isSecretRoom()) return;
+  if(v.el('Open').checked){
+    await saving;   // 비밀번호를 거는 저장이 가고 있으면 그 답(locked)을 보고 정한다
+    if(!v.el('Open').checked) return;
+    if(isLocked(meta())){ askOpen(v); return; }
+  }
   const res = await send({ open: v.el('Open').checked });
   afterSave(v, res, (x) => showError(v, x.why));
+}
+/* 비밀번호가 걸린 방의 공개를 켬 — 비밀번호가 풀리니 먼저 묻는다(풀 수 없는 사람이면 공개를 되돌린다) */
+function askOpen(v){
+  const back = () => { fillForm(v, meta()); };
+  showPwError(v, '');
+  if(noLicense()){ back(); showPwError(v, PW_TEXT.openLocked); return; }
+  if(!licensedOrAsk()){ back(); return; }
+  closePwEntry(v);
+  v.el('PwConfirm').hidden = true;
+  v.el('OpenConfirm').hidden = false;
+  paintCount(v);
+}
+async function openAndClearPw(v){
+  v.el('OpenConfirm').hidden = true;
+  showPwError(v, '');
+  const res = await send({ open: true, pw: null });
+  afterSave(v, res, (x) => showPwError(v, x.code === 'forbidden' ? PW_TEXT.forbidden : x.why));
 }
 async function saveInvite(v){
   if(!inviteRuleOn()) return;
@@ -230,7 +268,7 @@ async function saveInvite(v){
 async function savePw(v, val){
   showPwError(v, '');
   v.pins.setDisabled(true);
-  const res = await send({ pw: val });
+  const res = await send({ pw: val, open: false });
   v.pins.setDisabled(false);
   closePwEntry(v);
   afterSave(v, res, (x) => showPwError(v, x.code === 'forbidden' ? PW_TEXT.forbidden : x.why));
@@ -271,22 +309,26 @@ for(const v of views){
   v.el('TitleIn').onblur = () => { saveTitle(v); };
   v.el('PwSet').onclick = () => {
     if(!licensedOrAsk()) return;
+    closeOpenConfirm(v);
     v.el('PwConfirm').hidden = true;
     showPwError(v, '');
     if(!v.el('PwEntry').hidden){ closePwEntry(v); return; }   // 다시 누르면 접는다
     v.el('PwEntry').hidden = false;
-    v.el('PwHint').textContent = PW_TEXT.enter;
+    v.el('PwHint').textContent = v.el('Open').checked ? PW_TEXT.enterOpen : PW_TEXT.enter;
     v.pins.clear();
     v.pins.focus();
   };
   v.el('PwOff').onclick = () => {
     if(!licensedOrAsk()) return;
+    closeOpenConfirm(v);
     closePwEntry(v);
     showPwError(v, '');
     v.el('PwConfirm').hidden = false;
   };
   v.el('PwConfirmNo').onclick = () => { v.el('PwConfirm').hidden = true; };
   v.el('PwConfirmYes').onclick = () => { clearPw(v); };
+  v.el('OpenConfirmNo').onclick = () => { closeOpenConfirm(v); };
+  v.el('OpenConfirmYes').onclick = () => { openAndClearPw(v); };
 }
 
 /** «✓ 저장됐어요» — 칸 머리로(🔑 코드 기억 줄도 같은 표시를 쓴다) */
