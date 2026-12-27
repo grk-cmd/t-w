@@ -116,7 +116,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     $('bbDetailView').style.display = view === 'detail' ? '' : 'none';
     $('bbWriteView').style.display = view === 'write' ? '' : 'none';
     hideSimilar(); hideLeave(); bugImages.closeViewer();   // 화면을 바꾸면 덮는 칸(비슷한 제보 · 저장할까요? · 사진 크게 보기)도 닫는다
-    const pg = $('mhPageBugreport'); if(pg) pg.scrollTop = 0;
+    $('bbDetailView').scrollTop = 0; $('bbWriteView').scrollTop = 0;
   }
 
   /* ── 목록 ───────────────────────────────────────────── */

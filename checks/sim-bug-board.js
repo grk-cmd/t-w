@@ -85,6 +85,7 @@ say('§5 창이 안 늘어난다 (CSS)');
     '§5 목록 화면은 페이지 높이를 채우는 세로 flex');
   chk(/overflow-y:auto/.test(rows) && /flex:11(0|0px)/.test(rows), '§5 #bbRows 가 남은 높이를 받고 그 안에서 스크롤한다');
   chk(/flex-shrink:0/.test(pager) && /flex-shrink:0/.test(rule('.bb-bar')), '§5 [이전]/[다음] · 위 단추 줄은 줄어들지 않는다(늘 보인다)');
+  chk(/#bbDetailView, #bbWriteView\{height:100%;overflow-y:auto;/.test(HTML), '§5 상세 · 글쓰기도 칸 안에서 스크롤 — 덮는 창(비슷한 제보 · 저장할까요? · 진단 기록)이 밀려 잘리지 않는다');
   chk(/box\.scrollTop = 0/.test(UI), '§5 쪽을 넘기면 목록 스크롤을 맨 위로');
 }
 

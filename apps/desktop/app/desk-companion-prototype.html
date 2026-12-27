@@ -3806,7 +3806,7 @@
   /* 📏 높이를 못 박는다 — 친구 · 우편함 탭과 같은 440px. 목록은 #bbRows 안에서 스크롤하고 [이전]/[다음] 은 늘 아래에 보인다.
      [경위] min-height 만 있어서 [전체] 20줄 + 공지가 들어오면 페이지가 그만큼 늘고, 마이홈 창은 화면 중앙 기준(translate -50%)이라
        위아래로 화면 끝까지 늘어났다. 옛 공지 상자(#mhBugNotice)에 있던 높이 상한이 게시판으로 바뀔 때(#43) 같이 빠졌다.
-     상세 · 글쓰기는 길면 페이지(#mhPageBugreport)가 스크롤한다. */
+     상세 · 글쓰기도 그 칸 안에서 스크롤한다 — 페이지가 스크롤하면 게시판을 덮는 창(.bb-sim)이 같이 밀려 잘린다. */
   #mhPageBugreport{padding:12px 16px;overflow-y:auto;height:440px;}
   /* 📘 도움말 탭 — 왼쪽 목차(알림함 왼쪽 메뉴와 같은 모양 · 제목이 길어 150px) · 오른쪽 틀. 틀 안 페이지는 바탕을 비워 이 흰 칸이 비친다 */
   #mhPageHelp.on{display:flex;height:440px;}
@@ -3878,6 +3878,7 @@
   .bb-draft-ts{flex-shrink:0;font-size:10px;color:var(--ink-soft);}
   .bb-draft-x{flex-shrink:0;background:none;border:none;cursor:pointer;color:var(--ink-soft);font-size:12px;padding:0 2px;}
   #bbListView{display:flex;flex-direction:column;height:100%;}
+  #bbDetailView, #bbWriteView{height:100%;overflow-y:auto;box-sizing:border-box;padding-right:2px;}
   .bb-bar{display:flex;align-items:center;gap:4px;margin-bottom:6px;flex-shrink:0;}
   .bb-sp{flex:1;}
   .bb-btn, .bb-flt{font-family:var(--tw-font-legacy);font-size:11px;padding:3px 10px;cursor:pointer;color:var(--ink);
