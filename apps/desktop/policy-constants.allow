@@ -338,6 +338,7 @@ app/parts/support/bug-board.js:BUG_DRAFT_MAX | c | 앱 안 화면 · 메모리 �
 app/parts/support/bug-board.js:BUG_SIMILAR_MAX | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/support/bug-board.js:BUG_SIMILAR_MIN | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/support/report-api.js:NOTE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
+app/parts/support/bug-log-ui.js:READ_MAX | c | 고른 기록 파일을 메모리에 올리는 끝부분 — main log-keep.js 가 쓰는 2MB 보다 넉넉한 읽기 크기(보내는 상한은 서버 logMaxBytes)
 app/parts/xmas/xmas-api.js:IMAGE_BYTES_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/xmas/xmas-api.js:NOTE_MAX | c | 글자 길이 · 크기 형식(입력칸 크기 · DB 컬럼과 같은 형식 계약 · 정책 값 아님: docs/LINT.md)
 app/parts/xmas/xmas-rules.js:TREE_MAX | c | 트리 자리 수 · 서버 XmasPolicy.TREE_MAX 와 같은 자리 번호 형식(서버도 c)

@@ -30,6 +30,7 @@ const { createHttpCacheReset } = require('./http-cache-reset');   // 🧹 버전
 const { createUpdateDiag } = require('./update-diag');   // 🩺 업데이트 진행 · 실패를 진단 기록에
 const { createUpdateRecheck, installDirWritable } = require('./update-recheck');   // 켜 둔 동안 새 판 다시 확인 · 설치 폴더에 쓸 수 있나
 const { createUpdatePlatform, RELAUNCH: UPDATE_RELAUNCH } = require('./update-platform');   // 플랫폼마다 다시 확인 · 끌 때 설치 · 재시작 · 옮기기
+const { createLogKeep } = require('./log-keep');   // 🩺 버그 제보 때의 기록 보관 · 보낼 모양으로 싸기
 const { createErrorLog } = require('./error-log');   // 🧯 오류만 모으는 파일(tw-error.log)
 const { createQuitHold } = require('./quit-hold');   // 🚪 끄기 전 렌더러의 못 올린 저장을 기다린다(상한 있음)
 /* 오류 기록 — 경로는 적을 때 찾는다(ready 전에도 userData 는 읽힌다 · 실패는 error-log 가 삼킨다) */
@@ -4110,6 +4111,17 @@ function _setupMainOnce() {
     if(!mainWindow || mainWindow.isDestroyed() || e.sender !== mainWindow.webContents) return;
     if(!p || typeof p !== 'object' || !RENDERER_ERROR_KINDS.includes(p.kind)) return;
     _errorLog.write(p.kind, '렌더러 ' + String(p.src == null ? '' : p.src).slice(0, 60), String(p.msg == null ? '' : p.msg).slice(0, 4000));
+  });
+  /* 🩺 버그 제보 기록 — 할 일 이름은 아래 표에 있는 것만 받는다. 실패는 렌더러로 던진다(support/bug-logs.js 가 다룬다) */
+  const _logKeep = createLogKeep({ fs: fs.promises, zlib: require('zlib'), path, dir: () => app.getPath('userData'), home: require('os').homedir() });
+  const LOG_KEEP_OPS = {
+    keep: (a) => _logKeep.keep(a.owner, a.number), list: (a) => _logKeep.list(a.owner), drop: (a) => _logKeep.drop(a.owner, a.number),
+    pack: (a) => _logKeep.pack(a.owner, a.number, a.maxBytes), packText: (a) => _logKeep.packText(a.text, a.maxBytes),
+  };
+  ipcMain.handle('companion:bugLogs', (e, op, a) => {
+    if(!mainWindow || mainWindow.isDestroyed() || e.sender !== mainWindow.webContents) throw new Error('메인 창만 부를 수 있어요');
+    if(!Object.prototype.hasOwnProperty.call(LOG_KEEP_OPS, op) || !a || typeof a !== 'object') throw new Error('모르는 일 — ' + op);
+    return LOG_KEEP_OPS[op](a);
   });
   ipcMain.handle('companion:openDiagFolder', () => {
     try{

@@ -58,6 +58,20 @@
 - 함정: 서버 경로를 모른다(올리기는 부르는 쪽이 넘긴 `send` — `bugApi.uploadImage`). 크게 보기 `#bbImgView` 는 `.bb-sim` 칸이라 ESC 스택(`ESC_YIELD_SEL`)이 양보하고 이 파일의 캡처 키 처리가 닫는다. 작은 그림 · 크게 보기는 같은 `safeList` 번호를 쓴다. 올리는 동안은 칸을 잠근다(× · ＋ · 끌어 놓기) — 그새 뺀 사진이 실리거나 새로 고른 사진이 빠지지 않게. `max` 는 서버 값(`post.imageMax`).
 - 검사: `checks/sim-bug-images.js`.
 
+## bug-logs.js — 🩺 버그제보 진단 기록 보관 · 자동 보내기(classic script `window.TwBugLogs`)
+- 책임: 동의한 제보를 올린 직후 그 PC 에 기록을 보관하고(main `log-keep.js` — `userData/bug-logs/<내 코드>/` · 최근 5건 · 30일 · 사용자 이름 가림), 운영자가 요청하면 올려 자동 답글로 붙인다. 서버 기능 표 `bugLogs` 가 꺼져 있으면 보관도 확인도 하지 않는다.
+- deps: `api`(`bugApi`) · `consentApi`(동의 거두기 — 서버 endpoint 가 생기기 전엔 `noServer('bugLogs')` · #1449) · `store(op, a)`(`companion.bugLogs`) · `lib` · `toast` · `keepFailed` · `note`. app.js 는 `wireBugLogs(...)` 한 번으로 `{ bugLogs, bugLogUi }` 를 받는다.
+- 내놓는 것: `start(owner)` · `reset` · `keepFor(number)` · `checkOne(number)` · `checkAll` · `settle(number, post)` · `revoke(number)` · `has(number)` · `onSent(fn)`.
+- 실패: 자동으로 하는 일(확인 · 올리기 · 자동 답글)의 실패는 진단 기록에 한 줄 남기고 보관본을 둔 채 **다음 신호**(앱 켬 · realtime 다시 붙음 · 답변 알림 · 글 열기) 때 다시 본다. 같은 자리에서 되풀이하지 않고, 보관은 30일에 끝난다. 다시 보는 까닭 — 운영자가 요청했을 때 그 PC 의 인터넷이 끊겨 있을 수 있고, 사용자가 누른 일이 아니라 [다시 시도] 를 물을 자리가 없다. 보관 실패는 `E-BUG-12`.
+- 함정: 보내는 조건은 올리기 직전에 받은 글의 `canLog` · `logsConsent` 둘 다 true. `logsConsent` 가 null(모름)이면 보내지도 지우지도 않는다. 자동 답글은 손 답글과 요청 번호를 나눈다(`bug-api.js` `logsKey`).
+- 검사: `checks/sim-bug-logs.js` · `checks/sim-log-keep.js`.
+
+## bug-log-ui.js — 🩺 진단 기록 화면 조각(classic script `window.TwBugLogUi`)
+- 책임: 글쓰기 동의 칸 · «오류 · 멈춤» 에서 끌 때 묻는 창 · 답글 [파일 고르기](자동으로 보낼 글 — 보관본 + 동의 — 이 아닐 때) · 글쓴이 줄([그만두기]) · 운영자의 동의 표시 · 요청 칸 · 받은 기록 줄.
+- deps: `lib` · `safeHtml` · `enabled()` · `packText(text, maxBytes)` · `warn`. 내놓는 것: `{ consent, picker, askNote, canPick, authorHtml, adminHtml, logsHtml }`.
+- 함정: 동의 문구는 html 에 있고 처리방침과 짝이다 — 하나만 바꾸지 않는다. 앱은 받은 기록의 크기 · 기간만 보이고 파일은 웹 관리자에서 받는다.
+- 검사: `checks/sim-bug-logs.js` · `checks/sim-bug-board.js`.
+
 ## bug-board-ui.js — 🐞 버그제보 게시판 화면(classic script `window.TwBugBoardUi`)
 - 책임: 마이홈 «버그제보» 탭의 목록 → 상세 → 글쓰기 세 화면 · 탭 «새 답변» 배지. 관리자(앱 창 그대로 · 속만 서버)의 답변 칸 · 🔗 오픈카톡 기본 링크 폼도 이 파일 안이다.
 - deps: `bugApi`(`createBugApi` 인스턴스) · `bugReportLink`(원격 설정 `bugReport.link` 읽는 함수 — 답변 칸 [💬 오픈카톡] 기본 주소) · `lib`(`TwBugBoard`) · `apiErrors`(`TwApiErrors.store`) · `notifyError`(`TwErrorCodes.notify`) · `toast` · `escHtml` · `safeHtml`(`TwSafeHtml`) · `isAdmin`(읽는 함수) · `rtOn`(`TwRtHub.store.on`) · `serverFeatures`(`TwServerFeatures` — 📎 `bugImages` · 🙈 `bugAnon`) · `bugImages`(`createBugImages` 인스턴스).

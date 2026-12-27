@@ -363,6 +363,52 @@ async function judge(S){
     chk(G === lib.KIND.GUIDE && I === lib.KIND.SITE && typeof BB.GUIDE_TEXT.BUG_IMAGES_NOT_ASKED === 'string', '  사진 요청 없음 → 안내(문구는 bug-board.js) · 주소 거절 → 그 자리 번호');
   }
 
+  say('── 4-4. 🩺 진단 기록');
+  {
+    const bytes = new Uint8Array([0x1f, 0x8b, 1]);
+    const F = '2026-12-26T01:00:00.000Z', T = '2026-12-27T01:00:00.000Z', pk = { kind: 'diag', bytes, coversFrom: F, coversTo: T };
+    const mkL = (o, more) => mk(S.API, Object.assign({ owner: 'uid-A', 'GET /v2/bugs/B-1': detailRes(Object.assign({ number: 'B-1' }, o)),
+      'POST /v2/bugs/B-1/logs': { logId: 'L1', kind: 'diag', size: 3 }, 'POST /v2/bugs/B-1/replies': null, 'POST /v2/admin/bugs/B-1/answers': null, 'POST /v2/bugs': { number: 'B-9' } }, more || {}));
+    const { m, authed } = mkL({ canAttachLogs: true, logMaxBytes: 524288, logsConsent: true, comments: [
+      { id: 'a1', kind: 'ADMIN_ANSWER', text: '기록 주세요', visibility: 'PUBLIC', askLogs: true, createdAt: '2026-12-27T03:00:00Z' },
+      { id: 'r1', kind: 'AUTHOR_REPLY', text: '여기요', logs: [{ logId: 'L0', kind: 'error', size: 2048, coversFrom: F, coversTo: T, createdAt: T }], createdAt: '2026-12-27T04:00:00Z' }] });
+    const early = await throws(() => m.uploadLog('B-1', pk));
+    chk(!!early && early.code === 'NOT_RECEIVED' && authed.log.length === 0, 'uploadLog — 글을 읽기 전엔 요청 없이 NOT_RECEIVED');
+    const p = await m.detail('B-1');
+    chk(p.canLog === true && p.logMax === 524288 && p.logsConsent === true && p.comments[0].askLogs === true && p.comments[1].askLogs === false, '글 canAttachLogs → canLog · logMaxBytes → logMax · logsConsent · 답변 askLogs');
+    chk(JSON.stringify(p.comments[1].logs) === JSON.stringify([{ id: 'L0', kind: 'error', size: 2048, from: Date.parse(F), to: Date.parse(T) }]) && p.comments[0].logs.length === 0, '  붙은 기록 — 번호 · 종류 · 크기 · 기간(운영자에게만 온다 · 없으면 [])');
+    const q = await mkL({}).m.detail('B-1');
+    chk(q.canLog === false && q.logMax === null && q.logsConsent === null, '★ 칸이 없으면 못 붙임 · 동의는 null(모름 — 거절로 바꾸지 않는다)');
+    chk((await throws(() => mkL({ canAttachLogs: true }).m.detail('B-1')) || {}).code === 'SHAPE' && (await throws(() => mkL({ comments: [{ id: 'r', kind: 'AUTHOR_REPLY', logs: [{ kind: 'diag' }], createdAt: T }] }).m.detail('B-1')) || {}).code === 'SHAPE',
+      '  붙일 수 있는데 상한이 없음 · 기록 줄 모양이 틀림 → SHAPE');
+    const id = await m.uploadLog('B-1', pk), up = authed.log[authed.log.length - 1];
+    chk(id === 'L1' && up.path === '/v2/bugs/B-1/logs?kind=diag&coversFrom=' + encodeURIComponent(F) + '&coversTo=' + encodeURIComponent(T) && up.body === bytes && up.opts.rawType === 'application/gzip' && up.opts.expectOwner === 'uid-A',
+      '★ 올리기 — 바이트 그대로(gzip) · 종류 · 기간은 query · 그 글을 읽은 로그인 주인으로만');
+    const n0 = authed.log.length;
+    let bad = 0; for(const x of [{ kind: 'etc' }, { bytes: new Uint8Array(0) }, { coversFrom: '' }, { coversTo: '어제' }]) if((await throws(() => m.uploadLog('B-1', Object.assign({}, pk, x))) || {}).code === 'INVALID') bad++;
+    chk(bad === 4 && authed.log.length === n0, '  모르는 종류 · 빈 파일 · 기간 없음 → 요청 0');
+    await m.sendLogs('B-1', { text: '(자동) 보냄', logIds: ['L1', 'L2'] });
+    const s1 = authed.log[authed.log.length - 1];
+    chk(s1.path === '/v2/bugs/B-1/replies' && Object.keys(s1.body).sort().join() === 'logIds,requestId,text' && s1.body.logIds.join() === 'L1,L2' && s1.opts.expectOwner === 'uid-A', '★ 자동 답글 — 기록 번호만 · 상태는 싣지 않는다(글 상태 그대로)');
+    chk((await throws(() => m.sendLogs('B-1', { text: 'x', logIds: [] })) || {}).code === 'INVALID' && (await throws(() => m.sendLogs('B-1', { text: 'x', logIds: ['1', '2', '3'] })) || {}).code === 'INVALID', '  기록 없는 자동 답글 · 셋 이상은 요청 0');
+    /* 닿지 못한 자동 답글의 번호를 손으로 쓴 답글이 이어 쓰면 서버가 앞 결과를 돌려줘 답글이 사라진다 */
+    let off = true;
+    const K = mkL({ canAttachLogs: true, logMaxBytes: 9, logsConsent: true }, { 'POST /v2/bugs/B-1/replies': () => { if(off) throw offline(); return null; } });
+    await K.m.detail('B-1');
+    await throws(() => K.m.sendLogs('B-1', { text: 'a', logIds: ['L1'] })); off = false;
+    await K.m.reply('B-1', { text: '손으로', status: 'unfixed' });
+    const ids = K.authed.log.filter((x) => /replies$/.test(x.path)).map((x) => x.body.requestId);
+    chk(ids.length === 2 && ids[0] !== ids[1], '★ 자동 답글과 손으로 쓴 답글은 요청 번호가 다르다');
+    await m.reply('B-1', { text: '붙임', status: 'unfixed', logIds: ['L1'] });
+    const r1 = authed.log[authed.log.length - 1].body; await m.reply('B-1', { text: '글만', status: 'unfixed' });
+    chk(r1.logIds.join() === 'L1' && r1.status === 'UNFIXED' && !('logIds' in authed.log[authed.log.length - 1].body), '  손으로 붙인 답글 — logIds 는 있을 때만');
+    const ans = { text: 't', status: 'checking', vis: 'pub', seenLastAnswerAt: null };
+    await m.answer('B-1', Object.assign({ askLogs: true }, ans)); const a1 = authed.log[authed.log.length - 1].body; await m.answer('B-1', Object.assign({ askLogs: false }, ans));
+    chk(a1.askLogs === true && !('askLogs' in authed.log[authed.log.length - 1].body), '  관리자 기록 요청 — 켤 때만');
+    const w = { vis: 'pub', cat: 'bug', title: 't', body: 'b' }, W = async (o) => { await m.write(Object.assign({}, w, o)); return authed.log[authed.log.length - 1].body; };
+    chk((await W({ logsConsent: true })).logsConsent === true && (await W({ logsConsent: false })).logsConsent === false && !('logsConsent' in (await W({}))), '★ 새 글 — 고른 동의 그대로(끔도 싣는다) · 칸이 없었으면 싣지 않는다');
+  }
+
   say('── 5. 오류 갈래');
   {
     const { m } = mk(S.API, {});
@@ -393,8 +439,8 @@ async function runAll(){
     ['👍 응답 모양을 안 봄', S.API.replace("if(!isObj(d) || !cnt(d.likeCount) || typeof d.liked !== 'boolean') throw shapeError('공감 수');", ''), '모양 틀림 던짐'],
     ['답변에 본 시각을 안 실음', S.API.replace("seenLastAnswerAt: a.seenLastAnswerAt == null ? null : a.seenLastAnswerAt,", ''), '겹침을 서버가 못 가림'],
     ['링크 저장에 판을 안 실음', S.API.replace('{ version: cfg.version, value: { notice: cfg.notice, link: l } }', '{ value: { notice: cfg.notice, link: l } }'), '두 관리자가 덮어씀'],
-    ['📎 사진을 읽은 주인 없이 올림', S.API.replace("{ expectOwner: owners.get(number).who }", '{}'), '계정이 바뀌어도 올라감'],
-    ['📎 글을 안 읽어도 올림', S.API.replace("if(!nonEmpty(number) || !owners.has(number)) throw", 'if(!nonEmpty(number)) throw'), '읽기 전 올리기'],
+    ['📎 사진을 읽은 주인 없이 올림', S.API.replace("ownImage.upload('bug', img, { expectOwner: owners.get(number).who })", "ownImage.upload('bug', img, {})"), '계정이 바뀌어도 올라감'],
+    ['📎 글을 안 읽어도 올림', S.API.replace("if(!nonEmpty(number) || !owners.has(number)) throw codeError(NOT_READ_CODE, '글을 받기 전에는 사진", "if(!nonEmpty(number)) throw codeError(NOT_READ_CODE, '글을 받기 전에는 사진"), '읽기 전 올리기'],
     ['📎 reset 이 주인 기억을 안 비움', S.API.replace(' owners.clear(); },', ' },'), '앞 계정 글로 올림'],
     ['📎 서버 장 수를 안 봄', S.API.replace('images.length <= seen.max', 'true'), '서버 상한을 넘는 사진'],
     ['📎 장 수 없이도 칸을 엶', S.API.replace("if(canAttach && !(cnt(d.imagesMax) && d.imagesMax >= 1)) throw shapeError('사진 장 수');", ''), '모르는 상한'],
@@ -403,6 +449,12 @@ async function runAll(){
     ['📎 사진 요청을 늘 실음', S.API.replace('if(a.askImages === true) body.askImages = true;', 'body.askImages = a.askImages === true;'), '꺼도 칸이 감'],
     ['📎 올리기 실패를 공통 갈래로', S.API.replace('[IMAGE_UPLOAD_CODE]: row(KIND.SITE), ', ''), '«닿지 못함» 으로 잘못 알림'],
     ['📎 canAttach 를 늘 참', S.API.replace('const canAttach = d.canAttachImages === true;', 'const canAttach = true;'), '모르는데 칸을 엶'],
+    ['🩺 모르는 동의를 거절로', S.API.replace("typeof d.logsConsent === 'boolean' ? d.logsConsent : null", 'd.logsConsent === true'), '보관본을 지움'],
+    ['🩺 상한 없이도 붙이게 함', S.API.replace("  if(canLog && !(cnt(d.logMaxBytes) && d.logMaxBytes >= 1)) throw shapeError('기록 크기 상한');\n", ''), '모르는 상한'],
+    ['🩺 기록을 주인 없이 올림', S.API.replace('{ rawType: LOG_TYPE, expectOwner: owners.get(number).who }', '{ rawType: LOG_TYPE }'), '계정이 바뀌어도 올라감'],
+    ['🩺 자동 답글이 손 답글과 같은 번호', S.API.replace('await once(logsKey(number)', 'await once(replyKey(number)'), '다음 답글이 사라짐'],
+    ['🩺 기간을 안 실음', S.API.replace('queryOf({ kind: p.kind, coversFrom: p.coversFrom, coversTo: p.coversTo })', 'queryOf({ kind: p.kind })'), '서버가 400'],
+    ['🩺 끈 동의를 안 실음', S.API.replace("if(typeof p.logsConsent === 'boolean') body", 'if(p.logsConsent) body'), '고른 값이 안 감'],
     ['새 글에 내 코드를 실음', S.API.replace('const body = { requestId,', "const body = { code: 'ME', requestId,"), '신원은 토큰에서만'],
   ];
   for(const [name, src, what] of breaks){

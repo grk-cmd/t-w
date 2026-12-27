@@ -338,6 +338,11 @@ contextBridge.exposeInMainWorld('companion', {
     return ipcRenderer.invoke('companion:openDiagFolder');
   },
 
+  // 🩺 버그 제보 때의 기록 — op: 'keep' | 'list' | 'pack' | 'drop' | 'packText' (모양은 log-keep.js) · 실패는 거절된 Promise
+  bugLogs(op, a) {
+    return ipcRenderer.invoke('companion:bugLogs', String(op), a);
+  },
+
   // 🩺 렌더러 쪽 사건 한 줄을 진단 기록에 남긴다(WebGL 연결 끊김 등). 길이는 main 이 자른다.
   diagNote(msg) {
     ipcRenderer.send('companion:diagNote', String(msg == null ? '' : msg).slice(0, 200));

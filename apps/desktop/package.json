@@ -53,6 +53,7 @@
       "update-platform.js",
       "error-log.js",
       "home-mask.js",
+      "log-keep.js",
       "oauth-config.js",
       "app/**/*",
       "!node_modules/uiohook-napi/prebuilds/!(darwin|${os}*)-*${/*}"

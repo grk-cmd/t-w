@@ -22,6 +22,7 @@ const say = console.log;
 let fail = 0, quiet = false, qfail = 0;
 const chk = (ok, msg) => { if (quiet) { if (!ok) qfail++; return; } if (!ok) fail++; say((ok ? '  ✓ ' : '  ✗ ') + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, 'parts/support/' + f, 'parts/shared/' + f, 'parts/account/' + f]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
+const BLU = read('bug-log-ui.js'); if (!BLU) { console.log('  ? 원본 못 찾음 — bug-log-ui.js'); process.exit(2); }
 const BB = read('bug-board.js'), UI = read('bug-board-ui.js'), BAPI = read('bug-api.js');
 const AE = read('api-errors.js'), SHS = read('safe-html.js');
 /* 📩 수령함은 parts/myhome/myhome-inbox.js — 우편함에서 글 열기를 거기서 본다 */
@@ -60,7 +61,7 @@ say('§3 연결');
   chk(iB > 0 && iA > iB && iU > iA && iApp > iU && iAc > 0 && iAc < iA && iRid > 0 && iRid < iA && iNr > 0 && iNr < iU,
     'html — api-client · request-id → bug-board.js → bug-api.js → bug-board-ui.js(net-ready 뒤) → app.js');
   chk(!/bugBoard\s*:|createBugBoard|support\/bug-board\.js/.test(FB) && !/firebaseAPI\.bugBoard/.test(APP + UI), 'Firebase 경로 걷음 — firebase-init 에 bugBoard 연결 없음 · 부르는 곳 0');
-  chk(/const bugBoardUi = TwBugBoardUi\.createBugBoardUi\(\{/.test(APP) && /bugApi: TwBugApi\.createBugApi\(\{ authed: TwApi\.authed, errs: TwApiErrors, pending: \(\)=>TwRequestId\.createPending\(\), imageBytes: TwImageBytes, ownImage: ownImageMod, lib: TwBugBoard \}\)/.test(APP),
+  chk(/const bugBoardUi = TwBugBoardUi\.createBugBoardUi\(\{/.test(APP) && /const bugApiMod = TwBugApi\.createBugApi\(\{ authed: TwApi\.authed, errs: TwApiErrors, pending: \(\)=>TwRequestId\.createPending\(\), imageBytes: TwImageBytes, ownImage: ownImageMod, lib: TwBugBoard \}\)/.test(APP),
     'app.js 가 게시판을 만든다 — provider 는 로그인 통로 · 공통 표 · 요청 번호 기억 · 📎 사진 판정 · 내 폴더 올리기');
   chk(/bugBadge: \(code, me, session\)=>\{ session\.onReset\(\(\)=>bugBoardUi\.reset\(\)\); return bugBoardUi\.start\(\); \}/.test(APP) && /\['mhInit', PHASE\.LATER\],[^\n]*\n\s*\['bugBadge', PHASE\.LATER\],/.test(BOOT), '시작은 app-boot STEPS 의 bugBadge(mhInit 다음 · 첫 화면 뒤 LATER) 한 곳');
   chk(/bugBoardReset: \(\.\.\.a\)=>bugBoardUi\.reset\(\.\.\.a\)/.test(APP), '계정을 놓을 때 reset(account.js 가 부른다)');
@@ -85,6 +86,7 @@ say('§5 창이 안 늘어난다 (CSS)');
     '§5 목록 화면은 페이지 높이를 채우는 세로 flex');
   chk(/overflow-y:auto/.test(rows) && /flex:11(0|0px)/.test(rows), '§5 #bbRows 가 남은 높이를 받고 그 안에서 스크롤한다');
   chk(/flex-shrink:0/.test(pager) && /flex-shrink:0/.test(rule('.bb-bar')), '§5 [이전]/[다음] · 위 단추 줄은 줄어들지 않는다(늘 보인다)');
+  chk(/#bbDetailView, #bbWriteView\{height:100%;overflow-y:auto;/.test(HTML), '§5 상세 · 글쓰기도 칸 안에서 스크롤 — 덮는 창(비슷한 제보 · 저장할까요? · 진단 기록)이 밀려 잘리지 않는다');
   chk(/box\.scrollTop = 0/.test(UI), '§5 쪽을 넘기면 목록 스크롤을 맨 위로');
 }
 
@@ -99,13 +101,13 @@ function mkEl(id) {
   const cls = new Set();
   return { id, style: { display: '' }, dataset: {}, innerHTML: '', textContent: '', value: '', disabled: false, checked: false, options: [], scrollTop: 0, className: '',
     classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c), toggle: (c, f) => { const on = f === undefined ? !cls.has(c) : !!f; on ? cls.add(c) : cls.delete(c); return on; } },
-    _L: {}, addEventListener(t, fn) { (this._L[t] || (this._L[t] = [])).push(fn); }, focus() {}, querySelector() { return null; }, appendChild() {} };
+    _L: {}, addEventListener(t, fn) { (this._L[t] || (this._L[t] = [])).push(fn); }, focus() {}, querySelector() { return null; }, appendChild() {}, offsetParent: {}, parentNode: { gone: 0, remove() { this.gone++; } } };
 }
 function boot(src) {
   const env = { admin: false, timers: 0, toasts: [], codes: [], common: [], rt: [], feat: false, pickN: 0, pickBusy: false };
   const els = {}; const el = (id) => els[id] || (els[id] = mkEl(id));
   /* 글을 그릴 때만 생기는 칸 — 상세 화면 마크업에 그 id 가 있을 때만 찾힌다(📎 고르기 칸 · 사진 요청 칸) */
-  const DYN = { bbAtt: 'id="bbAtt"', bbAAsk: 'id="bbAAsk"' };
+  const DYN = { bbLogAtt: 'id="bbLogAtt"', bbALogs: 'id="bbALogs"', bbAtt: 'id="bbAtt"', bbAAsk: 'id="bbAAsk"' };
   const find = (id) => (DYN[id] && !(els.bbDetailView && els.bbDetailView.innerHTML.includes(DYN[id]))) ? null : el(id);
   const flts = ['all', 'mine', 'open'].map(f => { const b = mkEl('flt-' + f); b.dataset.f = f; return b; });
   const tab = mkEl('tab'); tab.kids = [];
@@ -136,7 +138,7 @@ function boot(src) {
   const api = { KIND: BLIB.KIND, ERRORS: BLIB.ERRORS, failOf: (e) => BLIB.failOf(e, ERRS), badge: null, resets: 0,
     badgeCount: () => api.badge, reset: () => { api.resets++; api.badge = null; },
     refreshBadge: () => { calls.push(['badge']); return Promise.resolve(impl.badge ? impl.badge() : 2).then(v => { api.badge = v; return v; }); } };
-  const DEF = { uploadImage: undefined, list: { items: [], next: null }, notices: [], detail: post('B-1'), write: { number: 'B-9' }, reply: undefined, answer: undefined, reportConfig: { version: 3, notice: '안내', link: 'https://open.kakao.com/o/a' }, saveReportLink: { version: 4, notice: '안내', link: 'https://open.kakao.com/o/new' }, setVis: { vis: 'prv', version: 2 }, like: { likeN: 9, liked: true }, seen: undefined, quota: { dailyMax: 5, usedToday: 0 } };
+  const DEF = { uploadImage: undefined, uploadLog: 'L1', list: { items: [], next: null }, notices: [], detail: post('B-1'), write: { number: 'B-9' }, reply: undefined, answer: undefined, reportConfig: { version: 3, notice: '안내', link: 'https://open.kakao.com/o/a' }, saveReportLink: { version: 4, notice: '안내', link: 'https://open.kakao.com/o/new' }, setVis: { vis: 'prv', version: 2 }, like: { likeN: 9, liked: true }, seen: undefined, quota: { dailyMax: 5, usedToday: 0 } };
   for (const k of Object.keys(DEF)) api[k] = (...a) => { calls.push([k, ...a]); return Promise.resolve().then(() => impl[k] ? impl[k](...a) : DEF[k]); };
   impl.uploadImage = (n, d) => 'https://img.example/' + n + '/' + d;
   /* 📎 bug-images.js 자리 — 고르기 칸은 env.pickN 장을 든 것처럼 · 올리기는 받은 send 를 차례로 부른다 */
@@ -149,10 +151,18 @@ function boot(src) {
     openViewer: (urls, i) => imgs.opened.push([urls, i]), closeViewer: () => { imgs.closed++; }, viewerOpen: () => false,
   };
   env.imgs = imgs;
-  const serverFeatures = { on: (name) => { if (name === 'bugAnon') return !!env.anonFeat; if (name !== 'bugImages') throw new Error('모르는 기능 ' + name); return env.feat; } };
+  const serverFeatures = { on: (name) => { if (name === 'bugAnon') return !!env.anonFeat; if (name === 'bugLogs') return !!env.logFeat; if (name !== 'bugImages') throw new Error('모르는 기능 ' + name); return env.feat; } };
+  /* 🩺 화면 조각은 진짜(bug-log-ui.js) — 고르기 칸만 env.logN 개 든 것처럼 · 보관함은 부른 것을 적는다 */
+  vm.runInContext(BLU, ctx, { filename: 'bug-log-ui.js' });
+  const logUi = ctx.TwBugLogUi.createBugLogUi({ lib: M, safeHtml: SH, enabled: () => !!env.logFeat, packText: async () => null, warn() {} });
+  env.logPickers = []; env.kept = new Set(); env.logCalls = [];
+  const bugLogUi = Object.assign({}, logUi, { picker: (root, errEl, max) => { const p = { max, count: () => env.logN || 0, busy: () => !!env.logBusy, async upload(send) { const o = []; for (let i = 0; i < env.logN; i++) o.push(await send({ kind: 'diag' })); return o; } }; env.logPickers.push(p); return p; } });
+  const lc = (k, r) => async (...a) => { env.logCalls.push([k, ...a]); if (env.logImpl && env.logImpl[k]) return env.logImpl[k](...a); return r; };
+  const bugLogs = { start: lc('start'), reset: () => { env.logCalls.push(['reset']); }, keepFor: lc('keepFor'), checkOne: lc('checkOne'), checkAll: lc('checkAll'), settle: lc('settle'), revoke: lc('revoke'),
+    has: (x) => env.kept.has(x), onSent: (fn) => { env.sent = fn; } };
   const ui = ctx.TwBugBoardUi.createBugBoardUi({ bugApi: api, lib: M, apiErrors: { notify: (e) => env.common.push(e.code) }, notifyError: (c) => { env.codes.push(c); return true; },
     toast: (m) => env.toasts.push(m), escHtml: (s) => SH.text(s), safeHtml: SH, isAdmin: () => env.admin, bugReportLink: () => env.link || '', rtOn: (k, fn) => { env.rt.push([k, fn]); return () => {}; }, getMyUserId: () => env.me === undefined ? 'uA' : env.me,
-    serverFeatures, bugImages });
+    serverFeatures, bugImages, bugLogs, bugLogUi });
   const clickAct = (act, ds, text) => { const b = mkEl('btn'); b.dataset = Object.assign({ act }, ds || {}); b.textContent = text || ''; els.bbDetailView._L.click[0]({ target: { closest: (s) => s === '[data-act]' ? b : null } }); return b; };
   const clickRow = (id) => els.bbRows._L.click[0]({ target: { closest: (s) => s === '.bb-row[data-id]' ? { dataset: { id } } : null } });
   return { env, el, ui, api, impl, calls, n, ctx, flts, tab, clickAct, clickRow };
@@ -279,6 +289,61 @@ async function judgeUi(src) {
     chk(b.env.codes.join() === 'E-BUG-03' && b.el('bbWSubmit').disabled === false, '  그 밖 — E-BUG-03 한 번 · [등록] 다시 켬');
   }
   {
+    /* 🩺 진단 기록 — 동의 · 보관 · 자동 보내기 신호 · 파일 붙이기 · 운영자 요청 */
+    const b = boot(src); const C = (k) => b.env.logCalls.filter(c => c[0] === k);
+    const openW = async () => { b.el('bbWriteBtn')._L.click[0](); await flush(); b.el('bbWTitle').value = '기록 제목'; b.el('bbWBody').value = 'b'; b.el('bbWCat').value = 'bug'; b.el('bbWEnv').checked = false; };
+    const send = async () => { await b.el('bbWSubmit')._L.click[0]({ currentTarget: b.el('bbWSubmit') }); await flush(20); return b.calls.filter(c => c[0] === 'write').pop()[1]; };
+    const box = () => b.el('bbDetailView').innerHTML, open = async (o) => { b.impl.detail = () => post('B-1', o); b.ctx._bugBoardOpen('B-1'); await flush(); };
+    const flip = (v) => { b.el('bbWLogs').checked = v; b.el('bbWLogs')._L.change[0](); };
+    const ask = { id: 'a1', byAuthor: false, text: 'q', vis: 'pub', at: 1, images: [], logs: [], askLogs: true };
+    const full = { mine: true, canReply: true, canLog: true, logMax: 77, logsConsent: true, comments: [ask] };
+    await b.ui.start(); await openW(); const p0 = await send(); await open(full); b.ctx._bugBoardRefreshBadge('B-1'); b.env.rt[0][1]({ resync: true }); await flush();
+    chk(b.el('bbWLogsBox').hidden === true && !('logsConsent' in p0) && b.env.logCalls.length === 0 && !/진단 기록|bbLogAtt|logsOff/.test(box()), '★ 기능 표가 꺼져 있으면(bugLogs) 칸 · 줄 · 보관 · 확인이 하나도 없다 — 지금 화면 그대로');
+    b.env.logFeat = true; b.env.logCalls.length = 0; await b.ui.start(); await openW();
+    chk(C('start').length === 1 && C('start')[0][1] === 'uA' && b.el('bbWLogsBox').hidden === false && b.el('bbWLogs').checked === true && /%APPDATA%\\Together Working \(tw-mouse-diag\.log · tw-error\.log\)/.test(b.el('bbWLogsAt').textContent), '켜지면 시작 때 보관본 확인 · 글쓰기에 동의 칸(처음 값 켬 · 파일 위치)');
+    chk((await send()).logsConsent === true && C('keepFor').length === 1 && C('keepFor')[0][1] === 'B-9', '★ 동의하고 올리면 그 글 번호로 바로 보관한다');
+    await openW(); flip(false);
+    chk(b.el('bbWLogs').checked === true && b.el('bbLogsAsk').classList.contains('on'), '★ «오류 · 멈춤» 에서 끄면 한 번 더 묻는다 — 고를 때까지 켜 둔다');
+    b.el('bbLogsKeep')._L.click[0](); chk(b.el('bbWLogs').checked === true && !b.el('bbLogsAsk').classList.contains('on'), '  [유지] 는 켠 채로 닫는다');
+    flip(false); b.el('bbLogsOff')._L.click[0]();
+    chk((await send()).logsConsent === false && C('keepFor').length === 1, '★ [끄기] 뒤 올리면 동의 안 함으로 싣고 보관하지 않는다');
+    await openW(); b.el('bbWCat').value = 'suggest'; flip(false);
+    chk(b.el('bbWLogs').checked === false && !b.el('bbLogsAsk').classList.contains('on'), '  다른 분류에서는 묻지 않고 꺼진다');
+    b.impl.write = () => { throw apiErr(500, 'X'); }; await openW(); await send(); chk(C('keepFor').length === 1, '  제보가 안 올라갔으면 보관하지 않는다'); delete b.impl.write;
+    b.env.admin = true; await openW(); b.el('bbWNotice').checked = true; b.el('bbWNotice')._L.change.forEach(f => f({ target: b.el('bbWNotice') }));
+    chk(b.el('bbWLogsBox').hidden === true && !('logsConsent' in (await send())), '  공지에는 동의 칸이 없고 싣지도 않는다'); b.env.admin = false;
+    b.env.kept.add('B-1'); b.env.logPickers.length = 0; await open(full);
+    chk(/운영자가 요청하면 진단 기록을 자동으로 보냅니다\./.test(box()) && /data-act="logsOff"/.test(box()) && !b.env.logPickers.length && C('settle').length && C('settle').pop()[2].canLog === true, '★ 보관본이 있는 내 글 — 받은 글로 바로 보내기를 부르고 · 파일 고르기 칸은 없다');
+    b.el('bbRText').value = ''; const dn = b.n('detail'); b.env.sent('B-2'); await flush(); const same = b.n('detail') === dn; b.env.sent('B-1'); await flush();
+    const reopened = b.n('detail') === dn + 1; b.el('bbRText').value = '쓰던 답글'; b.env.sent('B-1'); await flush();
+    chk(same && reopened && b.n('detail') === dn + 1, '★ 자동으로 보낸 뒤 보고 있는 글만 다시 받는다 · 답글을 쓰던 중이면 그대로 둔다');
+    b.el('bbRText').value = ''; b.env.kept.clear(); await open(full); b.env.logN = 1; const dn2 = b.n('detail'); b.env.sent('B-1'); await flush();
+    chk(b.n('detail') === dn2, '★ 파일만 고른 답글도 쓰던 답글 — 글을 다시 그려 고른 것을 지우지 않는다'); b.env.logN = 0;
+    b.env.feat = true; await open(Object.assign({}, full, { canAttach: true, imageMax: 2 })); b.env.pickN = 1; const dnP = b.n('detail'); b.env.sent('B-1'); await flush();
+    chk(b.n('detail') === dnP, '★ 사진만 고른 답글도 마찬가지'); b.env.pickN = 0; b.env.feat = false; b.env.kept.add('B-1'); await open(full); b.env.toasts.length = 0; b.el('bbRText').value = '쓰던 답글'; const dn3 = b.n('detail');
+    const x = b.clickAct('logsOff'); await flush();
+    chk(C('revoke').length === 1 && C('revoke')[0][1] === 'B-1' && b.env.toasts.includes('진단 기록 보내기를 그만뒀어요') && x.parentNode.gone === 1 && b.n('detail') === dn3, '[그만두기] — 거두고 그 줄을 걷는다(쓰던 답글은 그대로)');
+    b.env.logImpl = { revoke: () => { throw apiErr(400, 'X'); } }; b.env.codes.length = 0; const y = b.clickAct('logsOff'); await flush();
+    chk(b.env.codes.join() === 'E-BUG-11' && y.disabled === false, '  실패하면 E-BUG-11 · 다시 누를 수 있다'); b.env.logImpl = null;
+    b.env.kept.clear(); await open(Object.assign({}, full, { status: 'fixed' })); const doneBox = box(); await open(Object.assign({}, full, { mine: false, canReply: false, canLog: false, logsConsent: null })); 
+    chk(!/logsOff/.test(doneBox) && !/logsOff|bbLogAtt/.test(box()) && /운영자가 진단 기록을 요청했어요<\/div>/.test(box()), '  해결된 글 · 남의 글에는 동의 줄이 없다 · 남에게는 «요청했어요» 까지만');
+    await open(full); b.env.logN = 1;
+    chk(/진단 기록 보내기에 동의한 제보예요\./.test(box()) && /아래 답글에 파일을 붙일 수 있어요/.test(box()) && b.env.logPickers.pop().max === 77, '★ 이 PC 에 보관본이 없으면 파일 고르기 칸(서버 상한)');
+    b.el('bbRText').value = '붙임'; b.env.codes.length = 0; b.calls.length = 0; b.impl.uploadLog = () => { throw apiErr(400, 'BUG_LOG_INVALID'); }; b.clickAct('reply', {}, '답글 등록'); await flush(12);
+    chk(b.n('uploadLog') === 1 && b.n('reply') === 0 && b.env.codes.join() === 'E-BUG-10', '★ 기록을 못 올리면 답글을 보내지 않는다 · E-BUG-10'); delete b.impl.uploadLog;
+    b.clickAct('reply', {}, '답글 등록'); await flush(12);
+    chk(b.calls.find(c => c[0] === 'reply')[2].logIds.join() === 'L1', '  올렸으면 번호를 답글에 싣는다'); b.env.logN = 0;
+    b.env.admin = true;
+    await open({ logsConsent: true, comments: [Object.assign({}, ask, { byAuthor: true, askLogs: false, logs: [{ id: 'L', kind: 'error', size: 2048, from: 1, to: 2 }] })] }); const A1 = box();
+    await open({ logsConsent: false }); const A2 = box(); await open({ logsConsent: null }); const A3 = box();
+    chk(/진단 기록: 동의함/.test(A1) && /글쓴이 앱이 켜지면 자동으로 와요/.test(A1) && /오류 기록 2KB · /.test(A1) && /웹 관리자에서 받을 수 있어요/.test(A1) && /진단 기록: 동의 안 함/.test(A2) && /다음 답글에 붙일 수 있어요/.test(A2) && !/동의함|동의 안 함/.test(A3) && /id="bbALogs"/.test(A3),
+      '★ 운영자 — 동의 표시와 요청 칸 · 받은 기록의 종류 · 크기 · 모르면 동의 표시를 꾸미지 않는다');
+    b.el('bbAText').value = '주세요'; b.el('bbAStatus').value = 'checking'; b.el('bbAAsk').checked = false; b.el('bbALogs').checked = true; b.clickAct('answer'); await flush();
+    chk(b.calls.filter(c => c[0] === 'answer').pop()[2].askLogs === true, '  체크하면 답변에 기록 요청을 싣는다');
+    b.env.logCalls.length = 0; b.ctx._bugBoardRefreshBadge('B-7'); b.env.rt[0][1]({ resync: true }); await flush(); b.ui.reset();
+    chk(C('checkOne').length === 1 && C('checkOne')[0][1] === 'B-7' && C('checkAll').length === 1 && C('reset').length === 1, '★ 답변 알림이 온 글 · 다시 붙었을 때 확인 · 계정을 놓으면 비운다');
+  }
+  {
     /* 🙈 공개 제보 익명 — 서버가 받고(bugAnon) · 공개 · 공지 아님일 때만 체크가 보이고, 고른 것만 싣는다 */
     const b = boot(src); await b.ui.start();
     const openW = async () => { b.el('bbWriteBtn')._L.click[0](); await flush(); b.el('bbWTitle').value = '익명 제목'; b.el('bbWBody').value = 'b'; b.el('bbWCat').value = 'bug'; b.el('bbWEnv').checked = false; };
@@ -335,6 +400,8 @@ async function judgeUi(src) {
     chk(b.n('like') === 2 && lb.textContent === '👍 나도 겪었어요 9' && lb.classList.contains('on') && lb.disabled === true,
       '  성공 — 눌린 모양 · 서버가 돌려준 수(본 수 3 + 1 이 아니라 9)');
     b.env.codes.length = 0;
+    { const x = b.el('bbDetailView').innerHTML, head = x.slice(x.indexOf('bb-dhead'), x.indexOf('bb-dmeta'));
+      chk(/class="bb-dtitle">[^<]*<\/span><button class="bb-btn bb-vis"[^>]*data-act="vis"[^>]*>[^<]*<\/button><\/div>/.test(head) && x.split('data-act="vis"').length === 2 && x.indexOf('bb-vis-note') < x.indexOf('bb-body'), '공개 범위 버튼은 제목 줄 오른쪽 끝에 하나 · 안내는 바로 아래'); }
     b.impl.setVis = () => { throw apiErr(409, 'BUG_VIS_LOCKED'); };
     b.clickAct('vis', { vis: 'prv' }); await flush();
     chk(b.calls.find(c => c[0] === 'setVis').slice(1).join() === 'B-1,7,prv' && b.el('bbVErr').textContent === M.BUG_VIS_LOCKED && b.env.codes.length === 0,
@@ -469,7 +536,7 @@ async function judgeUi(src) {
     const slow = defer(); b.impl.answer = () => slow.p;
     b.clickAct('answer'); b.clickAct('answer'); await flush();
     const ac = b.calls.find(c => c[0] === 'answer');
-    chk(b.n('answer') === 1 && ac[1] === 'B-3' && JSON.stringify(ac[2]) === JSON.stringify({ seenLastAnswerAt: '2026-11-10T02:00:00Z', text: '고쳤어요', status: 'fixed', kakaoLink: '', vis: 'pub', askImages: false }),
+    chk(b.n('answer') === 1 && ac[1] === 'B-3' && JSON.stringify(ac[2]) === JSON.stringify({ seenLastAnswerAt: '2026-11-10T02:00:00Z', text: '고쳤어요', status: 'fixed', kakaoLink: '', vis: 'pub', askImages: false, askLogs: false }),
       '  연타 한 번 · answer(번호, { 글을 열 때 받은 시각 · 글 · 상태 · 링크 없음 · 공개 })');
     const d0 = b.n('detail'); slow.res(); await flush();
     chk(b.env.toasts.includes('답변을 등록했어요') && b.n('detail') === d0 + 1 && b.env.codes.length === 0, '  성공 — 토스트 · 글 다시 받기 · 알림은 서버 몫(앱이 우편을 쓰지 않는다)');
@@ -679,14 +746,22 @@ chk(/\.ext-link\{[^}]*cursor:pointer/.test(HTML), '  주소 칸 모양(.ext-link
     ['답변 쓰기가 관리자 깃발을 안 봄', UI.replace('!cur.post || !admin()) return;\n    const number = cur.number, post', '!cur.post) return;\n    const number = cur.number, post'), '일반 사용자 화면이 보냄'],
     ['링크 저장에 열 때 받은 판을 안 넘김', UI.replace('bugApi.saveReportLink(linkCfg, link)', 'bugApi.saveReportLink({ version: 0, notice: linkCfg.notice }, link)'), '두 관리자가 덮어씀'],
     ['링크 폼 reset 이 안 닫음', UI.replace("{ const f = $('mhBugEditForm'); if(f) f.style.display = 'none'; }", ''), '다른 계정에 폼이 남음'],
-    ['reset 이 provider 를 안 비움', UI.replace('    bugApi.reset();\n', ''), '앞 계정 배지 · 번호가 남음'],
+    ['reset 이 provider 를 안 비움', UI.replace('    bugApi.reset(); bugLogs.reset();\n', '    bugLogs.reset();\n'), '앞 계정 배지 · 번호가 남음'],
     ['🙈 익명 기능 표를 안 봄', UI.replace("const anonOn = () => serverFeatures.on('bugAnon');", 'const anonOn = () => true;'), '서버가 받기 전에 체크가 보임'],
     ['🙈 숨긴 체크를 안 끔', UI.replace("    if(!on) $('bbWAnon').checked = false;\n", ''), '비공개로 바꿔도 체크가 남음'],
     ['🙈 숨은 체크도 실음', UI.replace("const anonPicked = () => anonShown() && $('bbWAnon').checked;", "const anonPicked = () => $('bbWAnon').checked;"), '꺼진 동안 숨은 체크가 실림'],
     ['🙈 체크를 안 실음', UI.replace('    if(anonPicked()) p.anon = true;\n', ''), '체크해도 이름이 보임'],
+    ['🩺 기능 표를 안 물음', UI.replace("const logsOn = () => serverFeatures.on('bugLogs');", 'const logsOn = () => true;'), '꺼져도 확인 요청'],
+    ['🩺 동의를 안 실음', UI.replace('    if(agreed !== null) p.logsConsent = agreed;\n', ''), '고른 값이 안 감'],
+    ['🩺 올리기 전에 보관', UI.replace('      r = await bugApi.write(p);\n      if(p.logsConsent && at === epoch) await bugLogs.keepFor(r.number);', "      if(p.logsConsent) await bugLogs.keepFor('B-9');\n      r = await bugApi.write(p);"), '안 올라간 글의 보관본'],
+    ['🩺 쓰던 답글을 지움', UI.replace('const replying = () => {', 'const replying = () => { return false;'), '답글이 사라짐'],
+    ['📎 고른 사진을 안 셈', UI.replace(' || (pick && pick.count())', ''), '고른 사진이 사라짐'],
+    ['🩺 고른 파일을 안 셈', UI.replace(' || (logPick && logPick.count())', ''), '고른 파일이 사라짐'],
+    ['🩺 기록 실패 뒤에도 답글을 보냄', UI.replace("        if(cur && cur.number === number) report(e, 'logs', err);\n        return;", "        if(cur && cur.number === number) report(e, 'logs', err);"), '기록 없는 답글'],
+    ['🩺 알림이 와도 확인 안 함', UI.replace('    if(number && ready && logsOn()) bugLogs.checkOne(number);\n', ''), '다음에 켤 때까지 안 감'],
     ['📎 기능 표를 안 묻고 켬', UI.replace("const imagesOn = () => serverFeatures.on('bugImages');", 'const imagesOn = () => true;'), '서버가 받기 전에 칸이 열림'],
     ['📎 고르기 칸이 기능 표를 안 봄', UI.replace('((imagesOn() && it.canAttach) ?', '(it.canAttach ?'), '꺼져도 고르기 칸'],
-    ['📎 사진 요청을 늘 켬', UI.replace('askImages: ask };', 'askImages: true };'), '체크 안 해도 요청'],
+    ['📎 사진 요청을 늘 켬', UI.replace('askImages: ask, askLogs };', 'askImages: true, askLogs };'), '체크 안 해도 요청'],
     ['📎 사진을 안 올리고 답글', UI.replace('    if(p && p.count()){', '    if(false){'), '사진이 안 실림'],
     ['📎 사진 실패를 답글 번호로', UI.replace("report(e, 'image', err);", "report(e, 'reply', err);"), 'E-BUG-09 대신 04'],
     ['📎 사진 실패 뒤에도 답글을 보냄', UI.replace("        if(cur && cur.number === number) report(e, 'image', err);\n        return;", "        if(cur && cur.number === number) report(e, 'image', err);"), '사진 없는 답글이 올라감'],
