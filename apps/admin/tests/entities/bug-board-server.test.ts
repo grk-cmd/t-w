@@ -319,6 +319,31 @@ describe('글쓴이 이름 — API 판', () => {
     expect(needsAuthorLookup({ vis: 'prv', code: 'u1' })).toBe(true);
   });
 
+  it('익명으로 올린 공개 글도 «익명 (닉네임)» — 익명이 아니거나 칸이 없으면 이름 그대로', async () => {
+    const s = fakeApiOf({
+      [LIST]: () => ({
+        items: [
+          summary(1, { postedAnonymously: true }),
+          summary(2, { postedAnonymously: false }),
+          summary(3),
+          summary(4, { postedAnonymously: true, author: { userCode: 'u1', name: null, anonymous: false } }),
+        ],
+        nextCursor: null,
+        total: 4,
+      }),
+    });
+    const { items } = await createServerBugBoardPort(s.api).page('all', undefined, 100);
+    expect(items.map((x) => bugAuthorName(x, undefined))).toEqual(['익명 (철수)', '철수', '철수', '익명']);
+    expect(items.map((x) => x.vis)).toEqual(['pub', 'pub', 'pub', 'pub']);
+  });
+
+  it('postedAnonymously 가 참 · 거짓이 아니면 짐작하지 않고 실패로 알린다', async () => {
+    const s = fakeApiOf({
+      [LIST]: () => ({ items: [summary(1, { postedAnonymously: 'yes' })], nextCursor: null, total: 1 }),
+    });
+    await expect(createServerBugBoardPort(s.api).page('all', undefined, 100)).rejects.toThrow();
+  });
+
   it('운영진이 쓴 글은 사용자코드가 없다 — 빈 글자로 바꾸지 않는다', async () => {
     const s = fakeApiOf({
       [LIST]: () => ({
