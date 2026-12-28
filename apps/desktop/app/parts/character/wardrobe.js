@@ -631,7 +631,7 @@ let wdYaw=0, wdPitch=0, wdHeightOffset=0, wdZoomMul=1;
    ⚠️ 이 부호는 두 화면에 걸쳐 일곱 곳(드래그 2 · ←→ 키 4 · ◀▶ 버튼 2)에서 쓰인다. 하나라도 빼먹으면
       같은 창에서 드래그와 방향키가 서로 반대로 돈다. 그래서 상수 하나로 묶었다 — 되돌리려면 이 값만 1로. */
 const ORBIT_DRAG_DIR = -1;
-let wdCamCenter=new THREE.Vector3(), wdCamLookY=0, wdCamBaseDist=1;
+let wdCamCenter=new THREE.Vector3(), wdCamSize=new THREE.Vector3(), wdCamLookY=0, wdCamBaseDist=1;
 /* 🐾 귀 탭 — 기본 구도는 머리 꼭대기에서 잘려 귀가 화면 밖이다. 그 탭에서만 조금 올리고 물러선다.
    (사용자가 휠·방향키로 맞춘 값은 그대로 두고 그 위에 얹는다) */
 const WD_EAR_CAM_LIFT = 0.12, WD_EAR_CAM_ZOOM = 1.18;
@@ -815,25 +815,25 @@ async function refreshWdPreviewChar(){
      통째로 재면 카메라가 멀리 물러나 캐릭터가 점처럼 보였다(B-1109-9). 리깅 원본 · 숨은 메시는 빼고, 비면 통째로 잰다. */
   const box=measurePreviewBox(g);
   const size=box.getSize(new THREE.Vector3()), center=box.getCenter(new THREE.Vector3());
-  wdCamCenter.copy(center);
+  wdCamCenter.copy(center); wdCamSize.copy(size);
   wdCamLookY = center.y+size.y*0.12;
   wdCamBaseDist = Math.max(size.y,0.5)*1.5;
   updateWdCam();
   refreshWdPreviewColorSection();
 }
-/* 👗 옷장 카드 그림 — 사용자가 돌려 둔 각도 · 확대는 잠깐 접고 정면으로 찍는다. 미리보기를 못 띄운 PC 면 null */
+/* 👗 옷장 카드 그림 — 사용자가 돌려 둔 각도 · 확대와 상관없이 정면 전신으로 찍고 카메라를 되돌린다. 미리보기를 못 띄운 PC 면 null */
 const WD_SNAP = { w: 120, h: 150 };
 function snapWdPreview(){
   if(!wdRenderer || !wdPreviewBase) return null;
-  const keep = [wdYaw, wdPitch, wdHeightOffset, wdZoomMul];
-  wdYaw = wdPitch = wdHeightOffset = 0; wdZoomMul = 1;
+  const src = wdRenderer.domElement, c = wdCamCenter;
+  const f = TwWardrobePlace.snapFrame({ size: wdCamSize, fov: wdCam.fov, view: { w: src.width, h: src.height }, card: WD_SNAP });
   try{
-    updateWdCam(); wdPreviewLoop();
-    const src = wdRenderer.domElement, k = Math.min(src.width/WD_SNAP.w, src.height/WD_SNAP.h), sw = WD_SNAP.w*k, sh = WD_SNAP.h*k;
+    wdCam.position.set(c.x, c.y, c.z + f.dist); wdCam.lookAt(c.x, c.y, c.z);
+    wdPreviewLoop();
     const cv = document.createElement('canvas'); cv.width = WD_SNAP.w; cv.height = WD_SNAP.h;
-    cv.getContext('2d').drawImage(src, (src.width-sw)/2, (src.height-sh)/2, sw, sh, 0, 0, WD_SNAP.w, WD_SNAP.h);
+    cv.getContext('2d').drawImage(src, f.crop.x, f.crop.y, f.crop.w, f.crop.h, 0, 0, WD_SNAP.w, WD_SNAP.h);
     return cv.toDataURL('image/png');
-  }finally{ [wdYaw, wdPitch, wdHeightOffset, wdZoomMul] = keep; updateWdCam(); wdPreviewLoop(); }
+  }finally{ updateWdCam(); wdPreviewLoop(); }
 }
 function wdPreviewLoop(){
   if(wdRenderer) wdRenderer.render(wdScene, wdCam);

@@ -37,6 +37,21 @@ const api = load(SRC);
 runAll(api).forEach(([name, ok, r]) => chk(ok, name + (ok ? '' : ' (받은 값: ' + JSON.stringify(r) + ')')));
 chk(api.isPos({ x: 1, y: 2 }) && !api.isPos(null) && !api.isPos({ x: 1 }) && !api.isPos({ x: Infinity, y: 0 }), 'isPos — 유한한 x · y 둘 다 있을 때만');
 
+/* 카드 사진 — 몸 상자의 여덟 꼭짓점을 카메라로 비춰 잘라 낸 카드 안에 있는지 */
+const SNAPS = [['보통 몸', { x: 0.6, y: 1.2, z: 0.4 }, 640, 670], ['날개로 넓은 몸', { x: 2.4, y: 1.2, z: 0.6 }, 640, 670], ['두꺼운 몸', { x: 0.8, y: 1, z: 1.4 }, 640, 670], ['좁은 화면', { x: 0.6, y: 1.2, z: 0.4 }, 300, 700]];
+function snapOk(api, size, w, h){
+  const card = { w: 120, h: 150 }, f = api.snapFrame({ size, fov: 32, view: { w, h }, card }), t = Math.tan(16 * Math.PI / 180), c = f.crop;
+  if(Math.abs(c.w / c.h - 0.8) > 1e-6 || c.x < -1e-6 || c.y < -1e-6 || c.w > w + 1e-6 || c.h > h + 1e-6) return null;
+  let far = 0;
+  for(const sx of [-1, 1]) for(const sy of [-1, 1]) for(const sz of [-1, 1]){
+    const d = f.dist - sz * size.z / 2, px = w / 2 + (sx * size.x / 2) / (d * t) * h / 2, py = h / 2 - (sy * size.y / 2) / (d * t) * h / 2;
+    far = Math.max(far, Math.abs(px - w / 2) / (c.w / 2), Math.abs(py - h / 2) / (c.h / 2));
+  }
+  return far;   // 1 이하면 다 들어옴 · 너무 작으면 점처럼 보임
+}
+const snapAll = (api) => SNAPS.map(([name, size, w, h]) => { const r = snapOk(api, size, w, h); return [name, r !== null && r <= 0.9 && r >= 0.8, r]; });
+snapAll(api).forEach(([name, ok, r]) => chk(ok, '카드 사진 — ' + name + ': 머리부터 발까지 여백을 두고 들어온다 (' + r + ')'));
+
 console.log('\n=== 3. mutation test ===');
 const BREAKS = [
   ['가운데 계산을 왼쪽 끝으로', 'else { x = (o.vw - total) / 2 + vw + GAP;', 'else { x = 0;'],
@@ -48,6 +63,11 @@ BREAKS.forEach(([name, from, to]) => {
   if(broken === SRC){ chk(false, '  ' + name + ' — 바꿀 줄을 못 찾음(코드가 바뀌었다)'); return; }
   const allOk = runAll(load(broken)).every(([, ok]) => ok);
   chk(!allOk, '  ' + name + ' → 빨강');
+});
+
+[['넓이를 안 봄', 'o.size.x * o.card.h / o.card.w, ', ''], ['두께를 안 봄', ' + o.size.z / 2;', ';'], ['잘리는 만큼을 안 봄', ' * (o.view.h / h)', '']].forEach(([name, from, to]) => {
+  const broken = SRC.replace(from, to);
+  chk(broken !== SRC && snapAll(load(broken)).some(([, ok]) => !ok), '  카드 사진 — ' + name + ' → 빨강');
 });
 
 if(fail){ console.log('✗ 실패 ' + fail + '건'); process.exit(1); }
