@@ -530,7 +530,7 @@ PRELOAD.push('license-gate.js');
 /* account.js — 🔑 계정(앱 FSD 23번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createAccount 를 같이 굴린다. */
 PRELOAD.push('account.js');
 /* wardrobe.js — 🎨 꾸미기 창(앱 FSD 29번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createWardrobe 를 같이 굴린다. */
-PRELOAD.push('outfit.js', 'outfit-api.js', 'outfit-ui.js');   // 👗 옷 한 벌 규칙 · 내 옷장 서버 경로 · 화면 — app.js 가 만들 때 부른다
+PRELOAD.push('outfit.js', 'outfit-ui.js');   // 👗 옷 한 벌 규칙 · 전체 탈의 · 내 옷장 화면 — app.js 가 만들 때 부른다
 PRELOAD.push('wardrobe-place.js');   // 📐 꾸미기 · 미리보기 창 자리 규칙(순수) — wardrobe.js 가 TwWardrobePlace 를 읽는다
 PRELOAD.push('wardrobe-paging.js');   // 📄 꾸미기 창 파츠 칸 페이지 · 찾기 규칙(순수) — app.js 가 wardrobe.js 에 deps 로 넘긴다
 PRELOAD.push('wardrobe.js');

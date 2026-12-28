@@ -49,7 +49,7 @@ function mk(uiSrc, o){
   let n = 0;
   const wardrobe = { wdDraftDef: () => def, ensureWdDraft: () => def, setActiveWdAdj(){}, _clearMultiPanelRef(){}, detachWdGizmo(){}, refreshWdPreviewChar: async () => { log.draws++; }, renderWardrobe: () => drawn(),
     currentWdTab: () => tab, earTab: () => 'ear', selectWdTab: t => { tab = t; panel.classList.remove('wd-closet'); }, snapWdPreview: () => 'data:x', setOnDrawn: f => { drawn = f; } };
-  load(uiSrc).createOutfitUi({ doc: dom, wardrobe, rules, enabled: () => o.enabled !== false, nameMax: 12, fullCode: 'OUTFIT_FULL',
+  load(uiSrc).createOutfitUi({ doc: dom, wardrobe, rules, enabled: () => o.enabled !== false,
     api: { load: call('load', () => JSON.parse(JSON.stringify(st.server))), create: call('create', v => Object.assign({ id: 'n' + (++n) }, v)), update: call('update', (id, p) => Object.assign({}, st.server.items.find(i => i.id === id) || { id, name: '옷 1', parts: {} }, p)), remove: call('remove', () => {}) },
     savedParts: () => st.recs, isGachaPart: r => !!r.g, gachaOwned: () => st.owned, licensed: () => st.licensed, isAdmin: () => !!st.admin,
     isDeskTab: t => t === 'desk', firstTab: () => 'hat', alignParts(){}, putThumb: async () => { if(st.thumbFail) throw new Error('x'); return 'https://i/x.png'; }, ownParts: async p => p,

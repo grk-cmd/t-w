@@ -19,7 +19,7 @@ const FEATURES = Object.freeze({
   bugLogs: false,                   // 🩺 버그제보 진단 기록(support/bug-logs.js · bug-log-ui.js) — 새 글 logsConsent · 답변 askLogs · /v2/bugs/{글}/logs · 동의 거두기(서버 작업 요청 #1449 · 켜기 전에 처리방침)
   dayStart: false,                  // 🌅 하루 시작 시각 고르기(focus/day-start.js — 설정 › 포커싱) · 서버 GET · PUT /v2/me/focus/day-start · today.endHour(서버 작업 요청 #1396)
   bugImages: true,                  // 🐞 버그제보 사진 첨부(support/bug-images.js) — 운영자 «사진 요청» · 글쓴이 답글 사진(장 수는 서버 imagesMax) · 서버 t-w-server #505
-  outfits: false,                   // 👗 꾸미기 [내 옷장](character/outfit-ui.js) — 저장한 옷 GET · POST · PATCH · DELETE /v2/me/outfits · 벌 수는 서버가(B-1214-6 · 서버 작업 요청 이슈)
+  outfits: false,                   // 👗 꾸미기 [내 옷장](character/outfit-ui.js) — 저장한 옷 받기 · 등록 · 고치기 · 지우기 · 벌 수는 서버가(B-1214-6 · 서버 작업 요청 이슈)
   receivePrefs: true,               // 🙅 방 초대 · 친구 요청 안 받기(room/receive-prefs*.js) — /v2/me/receive-prefs · 막기 · 명함 accepts* 는 서버가(#1385)
 });
 

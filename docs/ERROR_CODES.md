@@ -158,9 +158,9 @@
 | `E-CHAR-31` | 캐릭터 그림을 내 저장 공간으로 옮기지 못해 저장하지 못했어요. 인터넷을 확인해 주세요 | `character/closet.js` — 저장 직전 def 안의 남의 경로(`users/{다른 코드}/` — 불러온 캐릭터 코드 · 예전 코드) 그림 · GLB 를 내 경로로 다시 올리지 못함(`slot-codec.js` `_ownDefUrls` · `PIC_REHOST` — 받기 · 올리기 실패 · 이 앱 버킷의 받기 주소가 아님) · 이어지는 같은 실패는 한 번만 · 남의 그림을 빼고 보내지 않음 |
 | `E-CHAR-32` | 코드에 이상한 값이 있어 불러오지 않았어요 | `character/char-code.js` — `importCloneCode`(불러오기 창 · 빈 칸 [＋] 코드 입력) 에서 코어 `decodeCloneCode` 가 invalid 로 던짐(`validatePayload` — 모르는 칸 · PNG 가 아닌 그림 · 우리 Storage 버킷 밖 그림 주소 · GLB 자리에 주소) · DCC1 · DCP1 모두 · 칸에 앉히지 않는다 |
 | `E-CHAR-33` | 공개 코드를 만들지 못했어요. 다시 눌러 주세요 | `character/char-code.js` — 복제 코드 만들기 창에서 비밀번호 없이 [코드 생성](`encodePublic` — 공개 코드 DCP1)이 던짐 |
-| `E-CHAR-34` | 내 옷장을 불러오지 못했어요. 인터넷을 확인하고 다시 시도해 주세요 | `character/outfit-ui.js` — 옷장 목록 받기(GET /v2/me/outfits) 실패 · 응답 모양이 다름 |
+| `E-CHAR-34` | 내 옷장을 불러오지 못했어요. 인터넷을 확인하고 다시 시도해 주세요 | `character/outfit-ui.js` — 옷장 목록 받기 실패 · 응답 모양이 다름 |
 | `E-CHAR-35` | 옷을 저장하지 못했어요. 잠시 후 다시 시도해 주세요 | `character/outfit-ui.js` — 옷 등록 · 이름 바꾸기 · 지금 옷으로 교체 실패(파츠 그림을 내 폴더로 못 옮긴 것 포함) |
-| `E-CHAR-36` | 옷을 지우지 못했어요. 잠시 후 다시 시도해 주세요 | `character/outfit-ui.js` — 옷 지우기(DELETE /v2/me/outfits/{id}) 실패 |
+| `E-CHAR-36` | 옷을 지우지 못했어요. 잠시 후 다시 시도해 주세요 | `character/outfit-ui.js` — 옷 지우기 실패 |
 | `E-CHAR-37` | 옷장이 가득 차서 저장하지 못했어요. 안 입는 옷을 지워 주세요 | `character/outfit-ui.js` — 서버가 벌 수를 넘었다고 거절(OUTFIT_FULL — 다른 PC 에서 먼저 채움) |
 | `E-PL-01` | 플레이리스트를 저장하지 못했어요. 고치거나 창을 다시 열면 다시 올려요 | `status/playlist.js` — 내 목록 서버 저장 실패(`_plPublishNow` · `saveMine` failed — 이어지는 동안 한 번만 알림 · 혼자 다시 올리지 않음 — 다음 고침 · 창 열기 · 끌 때 · 로그아웃 때 한 번) |
 | `E-PL-02` | 파도타기는 인터넷 연결이 필요해요 | `status/playlist.js` — 🌊 파도타기 무작위 · 친구 지목에서 목록을 못 불러옴(`_plPeek` · `_plPeekFriend` — `fetchRandom` · `fetchOf` 던짐) |

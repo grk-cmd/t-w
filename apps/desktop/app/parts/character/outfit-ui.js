@@ -3,13 +3,18 @@
    화면: 옷장은 꾸미기 창(#wardrobePanel) 안의 #wdCloset. 열림은 창의 클래스 wd-closet 하나로 정한다 — 창이 닫히거나 탭을 고르면(selectWdTab) 떨어진다.
      세부조정 줄은 옷장이 열린 동안, 두 버튼은 파츠에 그리는 동안 CSS 가 숨긴다.
    [내 옷장]은 enabled()(서버 기능 표 outfits)가 꺼져 있으면 버튼째 없다. [전체 탈의]는 서버와 상관없다.
+   api: load() → { items, max, premiumMax } · create({ name, parts, thumbUrl }) → item · update(id, { name?, parts?, thumbUrl? }) → item · remove(id). item = { id, name, parts, thumbUrl|null }.
+     실패하면 던진다. 벌 수 상한도 서버 값이다(앱에 3 · 12 를 박지 않는다). 서버 endpoint 가 생기기 전엔 TwServerFeatures.noServer('outfits').
    deps: 아래 @param. 만드는 줄은 wardrobeMod 뒤(app.js) — onDrawn · onClassChange 를 만들 때 건다.
    내보냄: window.TwOutfitUi = { createOutfitUi(deps) } → { sync } */
 (function(){
 'use strict';
 
+const NAME_MAX = 12;
+const FULL_CODE = 'OUTFIT_FULL';   // 서버가 정한 벌 수를 넘음
+
 /** @param {{
- *   doc: Document, wardrobe: any, rules: any, api: any, enabled: () => boolean, nameMax: number, fullCode: string,
+ *   doc: Document, wardrobe: any, rules: any, api: any, enabled: () => boolean,
  *   savedParts: () => any[], isGachaPart: (rec: any) => boolean, gachaOwned: (id: string) => (boolean|null), licensed: () => (boolean|null), isAdmin: () => boolean,
  *   isDeskTab: (tab: string) => boolean, firstTab: () => string, alignParts: (def: any) => void,
  *   putThumb: (dataUrl: string) => Promise<string|null>, ownParts: (parts: any) => Promise<any>,
@@ -85,7 +90,7 @@ closetBtn.onclick = () => {
   /* 귀 · 책상 탭은 미리보기에 손잡이 · 책상을 띄운다 — 옷장에서는 첫 탭으로 옮겨 둔다 */
   const tab = wardrobe.currentWdTab();
   if(tab === wardrobe.earTab() || deps.isDeskTab(tab)) wardrobe.selectWdTab(deps.firstTab());
-  wardrobe.setActiveWdAdj(null); wardrobe._clearMultiPanelRef();
+  wardrobe.setActiveWdAdj(null); wardrobe._clearMultiPanelRef(); wardrobe.detachWdGizmo();   // 손잡이가 카드 사진에 찍히지 않게
   wardrobe.renderWardrobe();
   panel.classList.add('wd-closet');
   selId = menuId = askId = nameId = null;
@@ -161,7 +166,7 @@ function newName(){
 const save = (fn) => once(async () => {
   try{ await fn(); }
   catch(e){
-    if(e && e.code === deps.fullCode){ notifyError('E-CHAR-37', e); await reload(); }
+    if(e && e.code === FULL_CODE){ notifyError('E-CHAR-37', e); await reload(); }
     else notifyError('E-CHAR-35', e);
   }
 });
@@ -178,7 +183,7 @@ const replace = (it) => save(async () => {
 });
 const rename = (it, raw) => {
   nameId = null;
-  const name = raw.trim().slice(0, deps.nameMax);
+  const name = raw.trim().slice(0, NAME_MAX);
   if(!name || name === it.name){ render(); return; }
   save(async () => { swap(await api.update(it.id, { name })); });
 };
@@ -201,7 +206,7 @@ function card(it, worn){
   if(url){ const im = mk('img'); im.src = url; im.alt = ''; pic.appendChild(im); }
   c.appendChild(pic);
   if(nameId === it.id){
-    const inp = mk('input', 'wd-of-name win98sunken'); inp.value = it.name; inp.maxLength = deps.nameMax; inp.setAttribute('aria-label', '옷 이름');
+    const inp = mk('input', 'wd-of-name win98sunken'); inp.value = it.name; inp.maxLength = NAME_MAX; inp.setAttribute('aria-label', '옷 이름');
     let done = false;
     const end = (v) => { if(done) return; done = true; rename(it, v); };
     inp.onclick = (ev) => ev.stopPropagation();

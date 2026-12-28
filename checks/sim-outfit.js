@@ -1,7 +1,6 @@
-/* ═══ 👗 sim-outfit.js — 옷 한 벌 규칙(character/outfit.js) · 서버 경로(outfit-api.js) ═══
+/* ═══ 👗 sim-outfit.js — 옷 한 벌 규칙(character/outfit.js) ═══
    ・1절: 벗기 · 갈아입기 · 견주기 — 책상 위 아이템 · 모르는 카테고리는 그대로 · 맞춘 값 기억 · 못 입는 파츠 돌려줌
-   ・2절: 서버 경로 — 요청 모양 · 읽은 주인과 묶음 · 틀린 응답은 던짐
-   ・3절: mutation test
+   ・2절: mutation test
    [실행] 저장소 루트에서 node checks/run.js sim-outfit */
 'use strict';
 const path = require('path'), fs = require('fs');
@@ -13,7 +12,7 @@ const src = (n) => {
   return fs.readFileSync(f, 'utf8');
 };
 const load = (s) => { const m = { exports: {} }; new Function('module', 'window', s)(m, undefined); return m.exports; };
-const RULE = src('outfit.js'), API = src('outfit-api.js');
+const RULE = src('outfit.js');
 
 const list = (def, cat) => { const e = def.equippedParts[cat]; return Array.isArray(e) ? e : [e]; };
 const INFO = { hat: { bone: 'head' }, top: { bone: 'spine' }, deskitem: { bone: 'desk' } };
@@ -41,32 +40,9 @@ function rules(s){
     && !R.same({ hat: [{ id: 'a' }] }, {}), '크기 · 색 · 파츠가 다르면 다른 옷');
   return r;
 }
-async function api(s){
-  const r = [], t = (ok, msg) => r.push([!!ok, msg]);
-  const A = load(s), calls = [], IT = { id: 'o/1', name: '옷 1', parts: { hat: [{ id: 'h' }] }, thumbUrl: '' };
-  let reply = () => ({ items: [IT], max: 3, premiumMax: 12 });
-  const f = k => async (p, b, o) => { if(k === 'get' || k === 'del') o = b; calls.push({ k, p, b, o }); const v = reply(k); if(o.onOwner) o.onOwner('uA'); return v; };
-  const mk = () => A.createOutfitApi({ authed: { get: f('get'), post: f('post'), patch: f('patch'), del: f('del') }, newRequestId: () => 'rid' });
-  const err = async p => { try{ await p; return null; }catch(e){ return e.code; } };
-  const a = mk();
-  t(await err(a.create({})) === 'OWNER_CHANGED' && !calls.length, '읽기 전에는 보내지 않는다');
-  const l = await a.load();
-  t(l.max === 3 && l.premiumMax === 12 && l.items[0].thumbUrl === null && calls[0].p === '/v2/me/outfits', '목록 · 벌 수는 서버 값');
-  reply = k => k === 'del' ? null : IT;
-  await a.create({ name: '옷 1', parts: IT.parts, thumbUrl: null }); await a.update('o/1', { name: '새' }); await a.remove('o/1');
-  const w = calls.slice(1);
-  t(w.map(c => c.k + ' ' + c.p).join() === 'post /v2/me/outfits,patch /v2/me/outfits/o%2F1,del /v2/me/outfits/o%2F1', '등록 · 고치기 · 지우기 경로');
-  t(w[0].b.requestId === 'rid' && w.every(c => c.o.expectOwner === 'uA'), '등록은 요청 번호 · 쓰기는 읽은 주인과 묶음');
-  for(const bad of [null, { items: [], max: 0, premiumMax: 12 }, { items: [], max: 3 }, { items: [IT, { id: 'x' }], max: 3, premiumMax: 12 }, { items: [Object.assign({}, IT, { parts: { hat: [] } })], max: 3, premiumMax: 12 }]){
-    reply = () => bad; t(await err(mk().load()) === 'BAD_SHAPE', '틀린 목록은 던진다 — ' + JSON.stringify(bad).slice(0, 50));
-  }
-  reply = () => ({}); t(await err(a.create({})) === 'BAD_SHAPE', '틀린 등록 답도 던진다');
-  return r;
-}
 (async () => {
   console.log('── 1. 규칙'); rules(RULE).forEach(x => chk(...x));
-  console.log('── 2. 서버 경로'); (await api(API)).forEach(x => chk(...x));
-  console.log('── 3. mutation test');
+  console.log('── 2. mutation test');
   const red = async (name, fn, s, a, b) => {
     const m = s.replace(a, b); let hit = m !== s;
     if(hit){ try{ hit = (await fn(m)).some(x => !x[0]); }catch(_){ hit = true; } }
@@ -78,8 +54,5 @@ async function api(s){
   await red('입던 옷을 안 벗고 입힘', rules, RULE, /takeOff\(def\);\r?\n    def\.equippedParts/, 'def.equippedParts');
   await red('저장본을 그대로 입힘', rules, RULE, 'return false; }).map(clone)', 'return false; })');
   await red('기본값을 안 채우고 견줌', rules, RULE, 'norm(Object.assign({ scale: 1, pos: [0, 0, 0], rot: [0, 0, 0] }, xf))', 'norm(xf || {})');
-  await red('주인과 안 묶음', api, API, 'expectOwner: owner', 'x: 1');
-  await red('틀린 줄을 빼고 보여 줌', api, API, 'return items.every(Boolean) ? { items,', 'return true ? { items: items.filter(Boolean),');
-  await red('id 를 그대로 주소에 넣음', api, API, 'encodeURIComponent(id)', 'id');
   console.log('\n통과 ' + pass + ' · 실패 ' + fail); process.exit(fail ? 1 : 0);
 })();
