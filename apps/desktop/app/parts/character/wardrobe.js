@@ -821,6 +821,20 @@ async function refreshWdPreviewChar(){
   updateWdCam();
   refreshWdPreviewColorSection();
 }
+/* 👗 옷장 카드 그림 — 사용자가 돌려 둔 각도 · 확대는 잠깐 접고 정면으로 찍는다. 미리보기를 못 띄운 PC 면 null */
+const WD_SNAP = { w: 120, h: 150 };
+function snapWdPreview(){
+  if(!wdRenderer || !wdPreviewBase) return null;
+  const keep = [wdYaw, wdPitch, wdHeightOffset, wdZoomMul];
+  wdYaw = wdPitch = wdHeightOffset = 0; wdZoomMul = 1;
+  try{
+    updateWdCam(); wdPreviewLoop();
+    const src = wdRenderer.domElement, k = Math.min(src.width/WD_SNAP.w, src.height/WD_SNAP.h), sw = WD_SNAP.w*k, sh = WD_SNAP.h*k;
+    const cv = document.createElement('canvas'); cv.width = WD_SNAP.w; cv.height = WD_SNAP.h;
+    cv.getContext('2d').drawImage(src, (src.width-sw)/2, (src.height-sh)/2, sw, sh, 0, 0, WD_SNAP.w, WD_SNAP.h);
+    return cv.toDataURL('image/png');
+  }finally{ [wdYaw, wdPitch, wdHeightOffset, wdZoomMul] = keep; updateWdCam(); wdPreviewLoop(); }
+}
 function wdPreviewLoop(){
   if(wdRenderer) wdRenderer.render(wdScene, wdCam);
 }
@@ -1727,6 +1741,7 @@ function wdLicensed(){ return wdLicenseState() === 'ok'; }
 /* ⚠️ «처음» 은 currentWdTab 이 비었는지로 보면 안 된다 — 카탈로그가 도착하면 창이 닫힌 채 renderWardrobe 가 돌아 기본 탭(모자)을 채워 둔다. */
 let _wdOpened = false;
 function selectWdTab(tab, opts){
+  const _wp = document.getElementById('wardrobePanel'); if(_wp) _wp.classList.remove('wd-closet');   // 👗 옷장이 열려 있었으면 꾸미기로 돌아온다(outfit-ui.js)
   if(tab && tab !== currentWdTab){ currentWdTab = tab; activeWdAdj = null; _clearMultiPanelRef(); }   // 다른 탭의 상세조정 패널이 남지 않게
   else if(!tab && !_wdOpened && wdLicenseState() === 'no') currentWdTab = WD_ALBUM_TAB;   // 모르면 옮기지 않는다 — 확인 뒤 «없음» 이면 그 탭이 잠금 안내를 그린다
   _wdOpened = true;
@@ -1751,7 +1766,9 @@ function renderWdLicenseUnknown(wrap){
   wrap.appendChild(box);
 }
 
-function renderWardrobe(){
+let _onDrawn = ()=>{};   // 다시 그린 뒤 부른다 — 미리보기 아래 버튼(outfit-ui.js)이 만들 때 건다
+function renderWardrobe(){ _drawWardrobe(); _onDrawn(); }
+function _drawWardrobe(){
   const wrap=document.getElementById('wardrobeContent');
   const tabsWrap=document.getElementById('wardrobeTabs');
   if(!wrap)return;
@@ -2184,6 +2201,8 @@ return {
   wdDraftDef: ()=>wdDraftDef,   // 읽는 함수
   wdEar,
   setAdminPartActions,
+  setOnDrawn: (v)=>{ _onDrawn = v; },   // 쓰는 함수
+  snapWdPreview,
   relinkDraftSrc,
   wdGizmo: ()=>wdGizmo,   // 읽는 함수
   wdGizmoMode: ()=>wdGizmoMode,   // 읽는 함수
