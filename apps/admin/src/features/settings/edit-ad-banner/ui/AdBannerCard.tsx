@@ -36,10 +36,11 @@ function AdBannerForm({ from, setMessage }: FormProps) {
   const saved = from.value;
   const save = useSaveAdBanner();
   const [slots, setSlots] = useState<AdSlide[]>(() =>
-    Array.from({ length: AD_SLOTS }, (_, i) => saved[i] ?? { img: '', link: '' }),
+    // 새 칸은 «광고» 로 시작한다 — 배너 대부분이 광고라, 빠뜨려도 AD 없이 광고가 나가지 않게. 자체 홍보면 끈다.
+    Array.from({ length: AD_SLOTS }, (_, i) => saved[i] ?? { img: '', link: '', ad: true }),
   );
 
-  const change = (i: number, field: keyof AdSlide, value: string) =>
+  const change = <K extends keyof AdSlide>(i: number, field: K, value: AdSlide[K]) =>
     setSlots((prev) => prev.map((s, j) => (j === i ? { ...s, [field]: value } : s)));
 
   const submit = async (e: FormEvent) => {
@@ -86,6 +87,10 @@ function AdBannerForm({ from, setMessage }: FormProps) {
               value={slot.link}
               onChange={(e) => change(i, 'link', e.target.value)}
             />
+            <label className={styles.adCheck}>
+              <input type="checkbox" checked={slot.ad} onChange={(e) => change(i, 'ad', e.target.checked)} />
+              광고
+            </label>
           </div>
           <Preview img={slot.img} />
         </div>

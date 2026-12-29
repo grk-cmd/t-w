@@ -63,7 +63,10 @@ function fakeServer() {
   const calls: string[] = [];
   const puts: { path: string; body: unknown; method: string; query?: unknown }[] = [];
   let conflictOnce = false;
-  let banner = { version: 4, slides: [{ imageUrl: 'https://a.test/1.png', linkUrl: null as string | null }] };
+  let banner = {
+    version: 4,
+    slides: [{ imageUrl: 'https://a.test/1.png', linkUrl: null as string | null, isAd: true }],
+  };
   let unlock = { kind: 'ANIMAL_CHARACTER', key: 'animal', level: 50, label: '동물 캐릭터', version: 2 };
 
   const api: Api = {
@@ -541,18 +544,18 @@ describe('런처 배너 · 동물 해금 레벨', () => {
     const s = fakeServer();
     const ad = createServerAdBannerPort(s.api);
     const read = await ad.get();
-    expect(read.value).toEqual([{ img: 'https://a.test/1.png', link: '' }]);
+    expect(read.value).toEqual([{ img: 'https://a.test/1.png', link: '', ad: true }]);
     await ad.save(read, [
-      { img: 'https://a.test/2.png', link: 'https://l.test' },
-      { img: 'https://a.test/3.png', link: '' },
+      { img: 'https://a.test/2.png', link: 'https://l.test', ad: true },
+      { img: 'https://a.test/3.png', link: '', ad: false },
     ]);
     expect(lastPut(s)).toMatchObject({
       path: '/v2/admin/notices/launcher-banner',
       body: {
         version: 4,
         slides: [
-          { imageUrl: 'https://a.test/2.png', linkUrl: 'https://l.test' },
-          { imageUrl: 'https://a.test/3.png', linkUrl: null },
+          { imageUrl: 'https://a.test/2.png', linkUrl: 'https://l.test', isAd: true },
+          { imageUrl: 'https://a.test/3.png', linkUrl: null, isAd: false },
         ],
       },
     });
@@ -570,11 +573,13 @@ describe('런처 배너 · 동물 해금 레벨', () => {
     expect(lastPut(s).body).toEqual({ version: 4, slides: [] });
   });
 
-  it('배너: version · 슬라이드 칸이 틀리면 0 이나 빈 값으로 덮지 않고 던진다', async () => {
+  it('배너: version · 슬라이드 칸(광고 여부 포함)이 없거나 틀리면 0 · 빈 값 · «광고 아님» 으로 덮지 않고 던진다', async () => {
     for (const bad of [
       { version: '4', slides: [] },
       { version: 4, slides: 'x' },
-      { version: 4, slides: [{ imageUrl: 3, linkUrl: null }] },
+      { version: 4, slides: [{ imageUrl: 3, linkUrl: null, isAd: true }] },
+      { version: 4, slides: [{ imageUrl: 'https://a.test/1.png', linkUrl: null }] },
+      { version: 4, slides: [{ imageUrl: 'https://a.test/1.png', linkUrl: null, isAd: 'true' }] },
     ]) {
       const s = fakeServer();
       Object.assign(s.api, {
