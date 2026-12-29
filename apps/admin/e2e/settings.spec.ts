@@ -31,11 +31,17 @@ test('광고 배너 — 이미지가 있는 칸만 배열로 통째로 저장한
   await imgs.nth(0).fill('https://ads.example/a.png');
   await links.nth(0).fill('https://a.example');
   await imgs.nth(2).fill('  https://ads.example/c.png  ');
+  // 광고 여부 — 저장된 값이 없던 장은 꺼져 있고, 새 칸은 «광고» 로 시작한다.
+  const ads = banner.getByRole('checkbox', { name: '광고' });
+  await expect(ads.nth(0)).not.toBeChecked();
+  await expect(ads.nth(2)).toBeChecked();
+  await ads.nth(0).check();
+  await ads.nth(2).uncheck();
   await banner.getByRole('button', { name: '게시' }).click();
   await expect(banner.getByText('게시했어요 · 2장')).toBeVisible();
   expect(await dbGet('catalog/adBanner')).toEqual([
-    { img: 'https://ads.example/a.png', link: 'https://a.example' },
-    { img: 'https://ads.example/c.png', link: '' },
+    { img: 'https://ads.example/a.png', link: 'https://a.example', ad: true },
+    { img: 'https://ads.example/c.png', link: '', ad: false },
   ]);
 });
 

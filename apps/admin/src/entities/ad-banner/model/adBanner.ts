@@ -2,6 +2,8 @@
 export interface AdSlide {
   img: string;
   link: string;
+  /** 광고인 장 — 앱이 오른쪽 위에 AD 를 붙인다. 우리 공지 · 이벤트 같은 자체 홍보는 false. */
+  ad: boolean;
 }
 
 export const AD_SLOTS = 3; // 앱 편집 창의 칸 수
@@ -13,13 +15,13 @@ export function toSlides(raw: unknown): AdSlide[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((s): s is Partial<AdSlide> => !!s && typeof s === 'object' && !!(s as AdSlide).img)
-    .map((s) => ({ img: String(s.img), link: s.link ? String(s.link) : '' }));
+    .map((s) => ({ img: String(s.img), link: s.link ? String(s.link) : '', ad: s.ad === true }));
 }
 
 /** 입력 칸들 → 쓸 배열. 앱 저장 버튼과 같게 앞뒤 공백을 자르고 이미지가 빈 칸은 건너뛴다. */
 export function buildSlides(inputs: AdSlide[]): AdSlide[] {
   return inputs
-    .map((s) => ({ img: s.img.trim(), link: s.link.trim() }))
+    .map((s) => ({ img: s.img.trim(), link: s.link.trim(), ad: s.ad }))
     .filter((s) => s.img)
     .slice(0, AD_SLOTS);
 }
