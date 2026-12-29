@@ -3133,7 +3133,11 @@
   #focusSettingsPanel .fs-chip-free[hidden]{display:none;}
   #focusSettingsPanel .fs-stepper-val{min-width:36px;text-align:center;font-weight:bold;}
   /* 광고 배너 — 관리자가 등록한 이미지 기본 표시. 라이선스 보유자는 우클릭으로 자기 이미지(로컬)로 교체 가능 */
-  .fs-adbanner-wrap{margin:10px 0 8px;}
+  .fs-adbanner-wrap{margin:10px 0 8px;position:relative;}
+  /* 광고 슬라이드 표시 — 서버가 광고라고 준 장(isAd)에만 오른쪽 위에 */
+  .tw-ad-badge{position:absolute;top:6px;right:6px;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:#fff;color:var(--tw-ink-soft);font-family:var(--tw-font-ui);font-size:11px;font-weight:700;box-sizing:border-box;line-height:1;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.25);pointer-events:none;}
+  .tw-ad-text{text-box:trim-both cap alphabetic;}
+  .tw-ad-badge[hidden]{display:none;}
   .fs-adbanner{width:100%;display:block;-webkit-user-drag:none;user-select:none;border:2px solid;border-color:var(--win-lo-2) var(--win-hi) var(--win-hi) var(--win-lo-2);
     box-shadow: inset 1px 1px 0 var(--win-lo), inset -1px -1px 0 var(--win-face-2);cursor:pointer;}
   /* 탭 — Win98 폴더탭 스타일 */
@@ -5899,6 +5903,7 @@
   <div class="fs-body">
   <div class="fs-adbanner-wrap fs-run-only">
     <img id="fsAdBannerImg" class="fs-adbanner" src="" draggable="false" style="display:none;">
+    <span id="fsAdBannerBadge" class="tw-ad-badge" hidden><span class="tw-ad-text">AD</span></span>
     <input type="file" id="fsAdBannerFileInput" accept="image/*" style="display:none;">
   </div>
   <div class="fs-tabs" role="tablist">
@@ -7482,8 +7487,9 @@
     <a id="lcAdBanner" href="#" target="_blank" style="display:none;margin-top:10px;width:100%;
       background:var(--win-face); border:2px solid; border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);
       box-shadow: inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2);
-      overflow:hidden;">
+      overflow:hidden;position:relative;">
       <img id="lcAdBannerImg" style="width:100%;display:block;" src="" draggable="false">
+      <span id="lcAdBannerBadge" class="tw-ad-badge" hidden><span class="tw-ad-text">AD</span></span>
     </a>
   </div>
 </div>
@@ -8198,7 +8204,7 @@
           background:#fff; border:2px solid; border-color:var(--win-lo) var(--win-hi) var(--win-hi) var(--win-lo);
           box-shadow: inset 1px 1px 0 var(--win-lo-2); font-size:11px;">
       </div>
-      <button id="adBannerSaveBtn" class="lc-btn" style="margin-top:0;">저장</button>
+      <button id="adBannerSaveBtn" class="lc-btn" style="margin-top:0;">웹 관리자에서 바꾸기</button>
       <button id="adBannerCloseBtn" class="lc-btn ghost">닫기</button>
     </div>
   </div>

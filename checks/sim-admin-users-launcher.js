@@ -148,26 +148,12 @@ async function judgeAll(m){
     await e.lcAdBannerEdit.onclick();
     t(e.adBannerOverlay.classList.contains('on') && e.adBannerImgInput0.value === 'https://a/old.png' && e.adBannerLinkInput0.value === 'https://a/old' && e.adBannerImgInput1.value === '',
       '배너 — 열 때 서버에서 받아 칸을 채운다(이 PC 사본이 아니라)');
-    e.adBannerImgInput0.value = ' https://a/x.png '; e.adBannerLinkInput0.value = 'https://a'; e.adBannerImgInput1.value = ''; e.adBannerImgInput2.value = '';
+    e.adBannerImgInput0.value = ' https://a/x.png '; e.adBannerLinkInput0.value = 'https://a';
+    const nT0 = Ln.toasts.length;
     await e.adBannerSaveBtn.onclick();
-    const pb = apiCalls.find(c => c[0] === 'replaceBanner');
-    t(pb && pb[1] === 4 && pb[2].length === 1 && pb[2][0].img === 'https://a/x.png' && pb[2][0].link === 'https://a' && !e.adBannerOverlay.classList.contains('on') && Ln.toasts.includes('배너가 저장됐어요 (1개)'),
-      '배너 저장 — 빈 칸 빼고 · 읽은 판(4)을 싣고 · 성공하면 창을 닫는다');
-    t(st.feed === 1, '  저장이 성공하면 관리자 본인 런처 배너를 한 번 받는다(서버 «모두에게» 알림은 0~60초 늦다)');
+    t(!apiCalls.some(c => c[0] === 'replaceBanner') && Ln.toasts.slice(nT0).join() === '광고 배너는 웹 관리자에서 바꿔 주세요' && st.feed === 0,
+      '배너 저장 — 이 창은 서버에 보내지 않고 «웹 관리자에서 바꿔 주세요»(광고 여부 없이 저장하지 않는다)');
     t(!Object.keys(Ln.store).length, '  이 PC(localStorage)에는 아무것도 남기지 않는다');
-    await e.lcAdBannerEdit.onclick(); e.adBannerImgInput0.value = ''; e.adBannerImgInput1.value = ''; e.adBannerImgInput2.value = '';
-    await e.adBannerSaveBtn.onclick();
-    t(apiCalls.filter(c => c[0] === 'replaceBanner').pop()[2].length === 0 && Ln.toasts.includes('배너가 숨겨졌어요'), '  전부 비우면 빈 목록으로 저장(배너 숨김)');
-    await e.lcAdBannerEdit.onclick(); st.putErr = Object.assign(new Error('c'), { code: 'NOTICE_INVALID_URL' }); st.shown.length = 0;
-    await e.adBannerSaveBtn.onclick();
-    t(e.adBannerOverlay.classList.contains('on') && st.shown.length === 1 && st.shown[0][0] === 'NOTICE_INVALID_URL' && apiCalls.filter(c => c[0] === 'fetchBanner').length === 4 && st.feed === 2, '저장 실패 → 창 · 쓴 글 유지 + 오류 번호(다시 받지 않는다 · 사용자 배너도 안 받는다)');
-    st.putErr = Object.assign(new Error('c'), { code: 'CONCURRENT_UPDATE' }); st.banner = { version: 9, slides: [{ img: 'https://b/new.png', link: 'https://b' }] }; st.shown.length = 0;
-    const nT = Ln.toasts.length;
-    await e.adBannerSaveBtn.onclick();
-    t(e.adBannerImgInput0.value === 'https://b/new.png' && apiCalls.filter(c => c[0] === 'fetchBanner').length === 5 && e.adBannerOverlay.classList.contains('on')
-      && st.shown.length === 0 && Ln.toasts.slice(nT).join() === '다른 곳에서 바꾼 내용을 받아왔어요', '409 — 덮어쓰지 않고 지금 서버 값으로 다시 채우고 번호 없이 «받아왔어요» 문구(Q10)');
-    st.putErr = null; await e.adBannerSaveBtn.onclick();
-    t(apiCalls.filter(c => c[0] === 'replaceBanner').pop()[1] === 9, '  다시 채운 뒤 저장은 새 판(9)을 싣는다');
   }
   return r;
 }
@@ -186,13 +172,10 @@ async function judgeAll(m){
     ['방 종료 연타 잠금 없음', { launcher: s => s.replace('if(closing) return;', '') }],
     ['방 종료 실패를 성공처럼', { launcher: s => s.replace('}catch(e){ fail(e); }\n      finally{ closing = false; }', '}catch(e){ toast(`방 0개를 종료했어요`); }\n      finally{ closing = false; }') }],
     ['게임 설정 저장이 서버를 안 부름', { launcher: s => s.replace('await catalogAdmin.saveUnlock(ANIMAL_UNLOCK_KIND', 'await Promise.resolve(ANIMAL_UNLOCK_KIND') }],
-    ['배너를 이 PC 에 남김', { launcher: s => s.replace("bannerVersion = b.version;", "bannerVersion = b.version; localStorage.setItem('tw.adBanner', '1');") }],
-    ['배너 저장에 판을 안 실음', { launcher: s => s.replace('adminApi.replaceBanner(bannerVersion, slides)', 'adminApi.replaceBanner(0, slides)') }],
+    ['배너를 이 PC 에 남김', { launcher: s => s.replace("const b = await adminApi.fetchBanner();", "const b = await adminApi.fetchBanner(); localStorage.setItem('tw.adBanner', '1');") }],
+    ['배너 창이 서버에 저장', { launcher: s => s.replace("$('adBannerSaveBtn').onclick=()=>{ toast(BANNER_EDIT_ELSEWHERE); };", "$('adBannerSaveBtn').onclick=async ()=>{ await adminApi.replaceBanner(0, []); };") }],
+    ['배너 창 안내 없음', { launcher: s => s.replace("toast(BANNER_EDIT_ELSEWHERE);", "") }],
     ['배너 못 받아도 창을 엶', { launcher: s => s.replace("    await loadBanner();\n    const o=$('adBannerOverlay');", "    try{ await loadBanner(); }catch(_){}\n    const o=$('adBannerOverlay');") }],
-    ['배너 저장 뒤 사용자 배너를 안 받음', { launcher: s => s.replace("Promise.resolve(refreshBanner()).catch(()=>{});", '') }],
-    ['배너 409 에 문구 없음', { launcher: s => s.replace("await loadBanner(); toast('다른 곳에서 바꾼 내용을 받아왔어요');", 'await loadBanner();') }],
-    ['배너 409 에 다시 안 받음', { launcher: s => s.replace("if(t.action === 'refetch'){", "if(false){") }],
-    ['배너 저장 실패해도 창을 닫음', { launcher: s => s.replace("  }catch(e){\n    const t = fail(e);", "  }catch(e){\n    closeBanner();\n    const t = fail(e);") }],
     ['배너 기능 표를 안 넘김', { launcher: s => s.replace("const fail = (e)=>apiErrors.notify(e, adminApi.ERRORS);", "const fail = (e)=>apiErrors.notify(e);") }],
   ];
   for(const [name, f] of breaks){

@@ -11,7 +11,7 @@
      me() → Promise<{ name, version }> — 서버가 이 계정을 관리자로 아는가(아니면 403 을 던진다).
      announce(text) · clearAnnouncement() → Promise<void> — 확성기(켜는 시간은 서버가 정한다).
      currentUpdateNotice() → Promise<{ id, title, body, ts }|null> · publishUpdateNotice(title, body) → Promise<string|null>(새 공지 id — 응답에 없으면 null) · withdrawUpdateNotice(id) → Promise<void>
-     fetchBanner() → Promise<{ version, slides:[{ img, link }] }> · replaceBanner(version, slides) → Promise<void> — 읽은 판(version)을 실어 보낸다(409 면 덮어쓰지 않는다).
+     fetchBanner() → Promise<{ version, slides:[{ img, link }] }>. 배너 저장은 웹 관리자만 한다(슬라이드마다 광고 여부를 함께 보내야 한다).
      closeAllRooms() → Promise<{ closed:number, missing:number }> — 열린 방 전부 종료.
      listLicenses({ q, cursor }) → { items:[{ id, key, status, used, note, ownerName, ownerCode, version }], next, total } — 검색 · 쪽 나누기는 서버(q = 키 앞부분 · 메모 · 주인 친구코드).
      issueLicenses(grants, reissue) → [{ friendCode, ok, code, id, key }] — 키는 서버가 만든다 · 친구코드가 있으면 받는 사람 우편도 서버가 보낸다(줄마다 ok · 까닭 code).
@@ -50,16 +50,14 @@ const PATHS = Object.freeze({
   inviteRevocations: '/v2/admin/invite-quotas/revocations',
 });
 /* 서버 상한과 같은 값 — 넘기면 서버가 400 으로 거절한다 */
-const LIMITS = Object.freeze({ ANNOUNCE: 140, UPDATE_TITLE: 60, UPDATE_BODY: 800, BANNER_SLIDES: 3, LICENSE_NOTE: 100, LICENSE_ITEMS: 500 });
+const LIMITS = Object.freeze({ ANNOUNCE: 140, UPDATE_TITLE: 60, UPDATE_BODY: 800, LICENSE_NOTE: 100, LICENSE_ITEMS: 500 });
 
 /* 이 기능의 서버 오류 → 할 일. 공통 표(TwApiErrors)보다 먼저 본다 */
 const ERRORS = Object.freeze({
   ACCESS_DENIED: { action: 'notice', notice: (notifyError, e) => notifyError('E-ADM-05', e) },
-  NOTICE_INVALID_URL: { action: 'notice', notice: (notifyError, e) => notifyError('E-ADM-01', e) },
-  NOTICE_TOO_MANY_SLIDES: { action: 'notice', notice: (notifyError, e) => notifyError('E-ADM-02', e) },
   NOTICE_NOT_FOUND: { action: 'notice', notice: (notifyError, e) => notifyError('E-ADM-03', e) },
   ROOM_REALTIME_UNAVAILABLE: { action: 'notice', notice: (notifyError, e) => notifyError('E-ADM-04', e) },
-  /* 배너 판이 달라졌다 — 번호 대신 부르는 쪽이 «받아왔어요» 문구를 띄운다(공통 Q10). 공통 표의 E-NET-05 를 덮는다 */
+  /* 판이 달라졌다 — 번호 대신 부르는 쪽이 다시 받아 알린다(공통 Q10). 공통 표의 E-NET-05 를 덮는다 */
   CONCURRENT_UPDATE: { action: 'refetch', notice: null },
   /* 키 · 요청이 그 사이 없어졌다(다른 관리자가 먼저 처리) — 목록을 다시 받아 보인다 */
   LICENSE_NOT_FOUND: { action: 'refetch', notice: null },
@@ -138,9 +136,6 @@ function createAdminApi(deps){
     const out = bannerOf(await adminGet(PATHS.banner));
     if(!out) throw shapeError();
     return out;
-  }
-  async function replaceBanner(version, slides){
-    await authed.put(PATHS.banner, { version, slides: slides.map((s) => ({ imageUrl: s.img, linkUrl: s.link })) });
   }
 
   async function closeAllRooms(){
@@ -237,7 +232,7 @@ function createAdminApi(deps){
   }
 
   return { me, announce, clearAnnouncement, currentUpdateNotice, publishUpdateNotice, withdrawUpdateNotice,
-    fetchBanner, replaceBanner, closeAllRooms,
+    fetchBanner, closeAllRooms,
     listLicenses, issueLicenses, previewLicenses, revokeLicense, deleteLicense, pendingRequests, approveRequest, rejectRequest, approveRequests,
     totals, grantInvites, revokeInvites, failOf, notifyFail, ERRORS };
 }

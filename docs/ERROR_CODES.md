@@ -161,8 +161,6 @@
 | `E-PL-01` | 플레이리스트를 저장하지 못했어요. 고치거나 창을 다시 열면 다시 올려요 | `status/playlist.js` — 내 목록 서버 저장 실패(`_plPublishNow` · `saveMine` failed — 이어지는 동안 한 번만 알림 · 혼자 다시 올리지 않음 — 다음 고침 · 창 열기 · 끌 때 · 로그아웃 때 한 번) |
 | `E-PL-02` | 파도타기는 인터넷 연결이 필요해요 | `status/playlist.js` — 🌊 파도타기 무작위 · 친구 지목에서 목록을 못 불러옴(`_plPeek` · `_plPeekFriend` — `fetchRandom` · `fetchOf` 던짐) |
 | `E-PL-03` | 명함을 못 받았어요. 이름 · 사진이 비어 보일 수 있어요 | `status/playlist.js` — 명함(`fetchPlaylistCard` · 서버 사본) 받기 실패(내 명함 첫 읽기 · 파도타기로 건너간 순간 — Firebase 로 물러나지 않음) |
-| `E-ADM-01` | 배너 주소가 올바르지 않아요. 그림은 https 주소, 링크는 http(s) 주소를 넣어 주세요 | `admin/admin-api.js` — 📢 런처 배너 저장 거절(`NOTICE_INVALID_URL` — 링크 칸은 비워도 된다(서버가 «링크 없는 장» 으로 받음). 채웠는데 http(s) 주소가 아닐 때 · 그림이 https 가 아닐 때) |
-| `E-ADM-02` | 배너는 3장까지 올릴 수 있어요 | `admin/admin-api.js` — 📢 런처 배너 저장 거절(`NOTICE_TOO_MANY_SLIDES`) |
 | `E-ADM-03` | 이미 내려갔거나 없는 공지예요. 창을 닫고 다시 열어 주세요 | `admin/admin-api.js` — 📰 업데이트 공지 내리기 거절(`NOTICE_NOT_FOUND`) |
 | `E-ADM-04` | 실시간 서버에서 방 정보를 받지 못했어요. 잠시 뒤 다시 눌러 주세요 | `admin/admin-api.js` — 🛑 전체 방 종료 거절(`ROOM_REALTIME_UNAVAILABLE`) |
 | `E-ADM-05` | 이 계정은 서버에 관리자로 등록돼 있지 않아요. 관리자 계정으로 로그인해 주세요 | `admin/admin-api.js` — 관리자 모드 켤 때 서버 확인 · 관리자 쓰기가 403(`ACCESS_DENIED`) |
@@ -261,6 +259,8 @@
 ## 걷은 번호
 | 번호 | 사용자 문구 | 언제 · 왜 |
 |---|---|---|
+| `E-ADM-01` | 배너 주소가 올바르지 않아요. 그림은 https 주소, 링크는 http(s) 주소를 넣어 주세요 | 0.15 · 런처 배너 저장을 웹 관리자로 옮김(장마다 광고 여부) — 앱 배너 창은 읽기 · 안내만 · 옛: `admin/admin-api.js` 배너 저장 거절 |
+| `E-ADM-02` | 배너는 3장까지 올릴 수 있어요 | 0.15 · 런처 배너 저장을 웹 관리자로 옮김(장마다 광고 여부) — 앱 배너 창은 읽기 · 안내만 · 옛: `admin/admin-api.js` 배너 저장 거절 |
 | `E-DATA-01` | 이 작업을 할 권한이 없어요 | 0.13 · 범용 데이터 통로(`data-gateway.js`)를 걷음 — 서버 오류는 `api-errors.js`(E-NET) · 옛: 서버 범용 통로 `ACCESS_DENIED` |
 | `E-DATA-02` | 요청 모양이 맞지 않아 처리하지 못했어요 | 0.13 · 범용 데이터 통로(`data-gateway.js`)를 걷음 — 서버 오류는 `api-errors.js`(E-NET) · 옛: 서버 범용 통로 `INVALID_REQUEST` |
 | `E-DATA-03` | 다른 곳에서 먼저 바뀌었어요 — 다시 시도해 주세요 | 0.13 · 범용 데이터 통로(`data-gateway.js`)를 걷음 — 서버 오류는 `api-errors.js`(E-NET) · 옛: 서버 범용 통로 `CONCURRENT_UPDATE` |

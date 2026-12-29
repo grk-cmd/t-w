@@ -25,7 +25,7 @@ const apiErr = (status, code) => Object.assign(new Error(code || String(status))
 const bc = (id, tag, o) => Object.assign({ id, tag, title: 'T' + id, body: 'B' + id, pinned: false, publishedAt: '2026-10-30T01:00:00Z', version: 3 }, o || {});
 const board = (o) => Object.assign({
   updateNotice: { id: 'u-1', title: '업데이트', body: '본문', publishedAt: '2026-10-29T00:00:00Z' },
-  launcherBanner: [{ imageUrl: 'https://x/a.png', linkUrl: 'https://x/l' }],
+  launcherBanner: [{ imageUrl: 'https://x/a.png', linkUrl: 'https://x/l', isAd: true }, { imageUrl: 'https://x/b.png', linkUrl: '', isAd: false }, { imageUrl: 'https://x/c.png', linkUrl: '' }, { imageUrl: 'https://x/d.png', linkUrl: '', isAd: 'true' }],
   broadcasts: { pinned: [bc('p1', 'NOTICE', { pinned: true })], latest: [bc('l1', 'UPDATE'), bc('l2', 'REWARD')], nextCursor: null },
 }, o || {});
 
@@ -56,7 +56,8 @@ async function judge(S){
     chk(r.broadcasts.p1.tag === 'notice' && r.broadcasts.l1.tag === 'update' && r.broadcasts.l2.tag === 'reward', '  대문자 tag → 소문자(notice · update · reward)');
     chk(r.broadcasts.p1.pinned === true && r.broadcasts.l1.pinned === false && r.broadcasts.l1.ts === Date.parse('2026-10-30T01:00:00Z') && r.broadcasts.l1.version === 3 && r.broadcasts.l1.title === 'Tl1' && r.broadcasts.l1.body === 'Bl1', '  고정 · 시각(ms) · 판(version) · 제목 · 본문');
     chk(r.updateNotice.id === 'u-1' && r.updateNotice.title === '업데이트' && r.updateNotice.body === '본문' && r.updateNotice.ts === Date.parse('2026-10-29T00:00:00Z'), '업데이트 공지 — id(관리자가 내릴 때 쓴다) · 시각은 ms(«다시 보지 않기» 가 같은 값으로 가른다)');
-    chk(r.banner.length === 1 && r.banner[0].img === 'https://x/a.png' && r.banner[0].link === 'https://x/l', '배너 — imageUrl → img · linkUrl → link');
+    chk(r.banner.length === 4 && r.banner[0].img === 'https://x/a.png' && r.banner[0].link === 'https://x/l', '배너 — imageUrl → img · linkUrl → link');
+    chk(r.banner.map((b) => b.ad).join() === 'true,false,false,false', '배너 — isAd 가 정확히 true 인 장만 ad · 없거나 다른 모양이면 광고 아님(AD 를 안 보인다)');
     chk(r.hasMore === false, '다음 쪽이 없으면 hasMore:false');
     const dup = mk(LIB, { get: board({ broadcasts: { pinned: [bc('same', 'NOTICE', { pinned: true })], latest: [bc('same', 'NOTICE', { pinned: true })], nextCursor: 'C' } }) });
     const d = await dup.m.fetchBoard();
@@ -122,6 +123,8 @@ async function runAll(){
     ['409 를 실패로', S.API.replace("if(e && e.status === CONFLICT_STATUS) return 'conflict';", ""), '409'],
     ['고정 실패를 올리기 성공으로', S.API.replace("return (await setPinned(made.id, m.version, true)) === 'ok' ? 'ok' : 'pinFailed';", "await setPinned(made.id, m.version, true); return 'ok';"), 'pinFailed'],
     ['거절돼도 번호 유지', S.API.replace("if(e && e.status) ids.settle(key);", ""), '번호는 버린다'],
+    ['모르는 광고 여부를 광고로', S.API.replace("ad: s.isAd === true", "ad: s.isAd !== false"), 'isAd'],
+    ['광고 여부를 그대로 넘김', S.API.replace("ad: s.isAd === true", "ad: s.isAd"), 'isAd'],
     ['닿지 못해도 번호 버림', S.API.replace("if(e && e.status) ids.settle(key);", "ids.settle(key);"), '번호를 남긴다'],
   ];
   for(const [name, src, what] of breaks){

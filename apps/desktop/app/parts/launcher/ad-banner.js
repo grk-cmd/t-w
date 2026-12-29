@@ -24,7 +24,8 @@ function refreshAdBanner(){
   if(_lcAdTimer){ clearInterval(_lcAdTimer); _lcAdTimer=null; }
   _lcAdSlides = slides(); _lcAdIdx=0;
   if(!_lcAdSlides.length){ a.style.display='none'; return; }
-  const show=()=>{ const s=_lcAdSlides[_lcAdIdx % _lcAdSlides.length]; img.src=TwSafeHtml.safeUrl(s.img, 'image'); a.href=TwSafeHtml.safeUrl(s.link, 'link')||'#'; };   // 서버 배너 — 허용된 그림 · 링크 주소만
+  const badge=document.getElementById('lcAdBannerBadge');
+  const show=()=>{ const s=_lcAdSlides[_lcAdIdx % _lcAdSlides.length]; img.src=TwSafeHtml.safeUrl(s.img, 'image'); a.href=TwSafeHtml.safeUrl(s.link, 'link')||'#'; if(badge) badge.hidden = s.ad !== true; };   // 서버 배너 — 허용된 그림 · 링크 주소만
   show(); a.style.display='block';
   if(_lcAdSlides.length>1) _lcAdTimer=setInterval(()=>{ _lcAdIdx=(_lcAdIdx+1)%_lcAdSlides.length; show(); }, 4000);
 }
