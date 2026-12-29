@@ -166,7 +166,7 @@ async function judge(S){
   say('── 3. 오류 표');
   {
     const api = load(S.API), AE = loadErrors(S.ERRS);
-    const want = { ACCESS_DENIED: 'E-ADM-05', NOTICE_INVALID_URL: 'E-ADM-01', NOTICE_TOO_MANY_SLIDES: 'E-ADM-02', NOTICE_NOT_FOUND: 'E-ADM-03', ROOM_REALTIME_UNAVAILABLE: 'E-ADM-04' };
+    const want = { ACCESS_DENIED: 'E-ADM-05', NOTICE_NOT_FOUND: 'E-ADM-03', ROOM_REALTIME_UNAVAILABLE: 'E-ADM-04' };
     const shown = [];
     const store = AE.createApiErrors({ notifyError: (c) => { shown.push(c); return true; } });
     for(const [code, num] of Object.entries(want)){

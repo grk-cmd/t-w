@@ -44,7 +44,7 @@ run('ad-banner', async (t) => {
   const undoBanner = t.undo('광고 배너 처음 값(' + slides0.length + '장)', async (ADM) => {
     const g = await ADM.call('GET', BANNER);
     if(g.status !== 200) return g;
-    return ADM.call('PUT', BANNER, { version: g.body.data.version, slides: slides0 });
+    return ADM.call('PUT', BANNER, { version: g.body.data.version, slides: slides0.map((s) => ({ imageUrl: s.imageUrl, linkUrl: s.linkUrl, isAd: s.isAd })) });
   });
   const undoLv = lv0 == null ? async () => {} : t.undo('동물 해금 레벨 ' + lv0, async (ADM) => {
     const r = await ADM.call('GET', '/v2/catalog');

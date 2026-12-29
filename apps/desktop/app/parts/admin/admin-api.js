@@ -50,16 +50,14 @@ const PATHS = Object.freeze({
   inviteRevocations: '/v2/admin/invite-quotas/revocations',
 });
 /* 서버 상한과 같은 값 — 넘기면 서버가 400 으로 거절한다 */
-const LIMITS = Object.freeze({ ANNOUNCE: 140, UPDATE_TITLE: 60, UPDATE_BODY: 800, BANNER_SLIDES: 3, LICENSE_NOTE: 100, LICENSE_ITEMS: 500 });
+const LIMITS = Object.freeze({ ANNOUNCE: 140, UPDATE_TITLE: 60, UPDATE_BODY: 800, LICENSE_NOTE: 100, LICENSE_ITEMS: 500 });
 
 /* 이 기능의 서버 오류 → 할 일. 공통 표(TwApiErrors)보다 먼저 본다 */
 const ERRORS = Object.freeze({
   ACCESS_DENIED: { action: 'notice', notice: (notifyError, e) => notifyError('E-ADM-05', e) },
-  NOTICE_INVALID_URL: { action: 'notice', notice: (notifyError, e) => notifyError('E-ADM-01', e) },
-  NOTICE_TOO_MANY_SLIDES: { action: 'notice', notice: (notifyError, e) => notifyError('E-ADM-02', e) },
   NOTICE_NOT_FOUND: { action: 'notice', notice: (notifyError, e) => notifyError('E-ADM-03', e) },
   ROOM_REALTIME_UNAVAILABLE: { action: 'notice', notice: (notifyError, e) => notifyError('E-ADM-04', e) },
-  /* 배너 판이 달라졌다 — 번호 대신 부르는 쪽이 «받아왔어요» 문구를 띄운다(공통 Q10). 공통 표의 E-NET-05 를 덮는다 */
+  /* 판이 달라졌다 — 번호 대신 부르는 쪽이 다시 받아 알린다(공통 Q10). 공통 표의 E-NET-05 를 덮는다 */
   CONCURRENT_UPDATE: { action: 'refetch', notice: null },
   /* 키 · 요청이 그 사이 없어졌다(다른 관리자가 먼저 처리) — 목록을 다시 받아 보인다 */
   LICENSE_NOT_FOUND: { action: 'refetch', notice: null },

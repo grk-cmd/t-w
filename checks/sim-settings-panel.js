@@ -196,6 +196,50 @@ function behave(src){
   return r;
 }
 
+/* 📢 설정 패널 배너의 AD — 서버가 광고라고 한 장(ad === true)에만 보이고, 장이 넘어가면 따라 바뀌고, 개인 이미지에는 없다 */
+function adBadge(src){
+  const r = [];
+  const t = (ok, msg) => r.push([!!ok, msg]);
+  const any = anything();
+  const { els, document } = fakeDom();
+  const deps = {};
+  FN_DEPS.forEach(n => { deps[n] = () => any; });
+  VAL_DEPS.forEach(n => { deps[n] = any; });
+  GET_DEPS.forEach(n => { deps[n] = () => any; });
+  SET_DEPS.forEach(n => { deps['set' + n.replace(/^_+/, '').replace(/^./, c => c.toUpperCase())] = () => {}; });
+  deps.isLauncherShown = () => true; deps.focusCharScale = () => 1;
+  deps.mallangLayer = { on: () => true, set(){} };
+  const slides = { v: [] }; deps.adBannerSlides = () => slides.v;
+  const mine = { v: null }; deps.settingsAccountStore = { get: (k) => (k === 'tw.myAdBannerImg' ? mine.v : null), set(){}, setQuiet: () => true };
+  const tick = { fn: null };
+  const pnl = document.getElementById('focusSettingsPanel'); pnl.offsetWidth = 300; pnl.offsetHeight = 400;
+  pnl.querySelector = () => ({ style: {}, addEventListener(){} });
+  const PF = (() => { const w = {}; new Function('window', 'module', PF_SRC)(w, undefined); return w.TwPanelFit; })();
+  let api;
+  try{
+    api = new Function('window', 'document', 'localStorage', 'companion', 'setTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'TwMyHomeHooks', 'TwSafeHtml', 'innerWidth', 'innerHeight', 'module', 'TwPanelFit', 'ResizeObserver',
+      src + '\nreturn window.TwSettingsPanel;')({ addEventListener(){} }, document, { getItem: () => null, setItem(){}, removeItem(){} }, undefined, () => 0, (fn) => { tick.fn = fn; return 1; }, () => { tick.fn = null; }, () => 0, any,
+      { safeUrl: (u) => u || '', text: (x) => String(x) }, 1000, 800, undefined, PF, function(){ return { observe(){} }; })
+      .createSettingsPanel(deps);
+  }catch(e){ t(false, 'AD — 가짜 DOM 위에서 만들기 — ' + String(e.message || e).slice(0, 80)); return r; }
+  try{
+    const img = els.fsAdBannerImg || document.getElementById('fsAdBannerImg');
+    const badge = document.getElementById('fsAdBannerBadge');
+    slides.v = [{ img: 'https://x/ad.png', link: '', ad: true }, { img: 'https://x/own.png', link: '', ad: false }];
+    api.refreshFsAdBanner();
+    t(img.src === 'https://x/ad.png' && badge.hidden === false, '📢 설정 배너 — 광고 장에는 AD 를 보인다');
+    mine.v = 'https://x/mine.png';
+    api.refreshFsAdBanner();
+    t(img.src === 'https://x/mine.png' && badge.hidden === true, '  개인 이미지로 바꾸면 AD 가 없다');
+    mine.v = null;
+    api.refreshFsAdBanner();
+    t(img.src === 'https://x/ad.png' && badge.hidden === false, '  개인 이미지를 지우면 광고 장 AD 가 다시 보인다');
+    tick.fn && tick.fn();
+    t(img.src === 'https://x/own.png' && badge.hidden === true, '  다음 장(광고 아님)으로 넘어가면 AD 를 숨긴다');
+  }catch(e){ t(false, 'AD 판정 중 던짐 — ' + String(e.message || e).slice(0, 80)); }
+  return r;
+}
+
 function judgeAll(mod, app, html){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
@@ -204,6 +248,7 @@ function judgeAll(mod, app, html){
   t(!err && out && typeof out === 'object', '만들 때 던지지 않는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   t(out && EXPORTS.every(n => n in out) && Object.keys(out).length === EXPORTS.length, '내놓는 이름 ' + EXPORTS.length + '개' + (EXPORTS.length ? ' — ' + EXPORTS.join(' · ') : ''));
   for(const row of behave(mod)) r.push(row);
+  for(const row of adBadge(mod)) r.push(row);
   return r;
 }
 
@@ -220,6 +265,8 @@ const breaks = [
   ['방 목록 창 예외 빠짐', m => m.replace(/\n[^\n]*'#inviteOverlay',[^\n]*/, ''), null, null],
   ['ⓘ 안 열림', m => m.replace('desc.hidden = !desc.hidden;', ''), null, null],
   ['말랑이 버튼이 값을 안 바꿈', m => m.replace('mallangLayer.set(!mallangLayer.on());', ''), null, null],
+  ['설정 배너 AD 를 광고 여부와 상관없이 보임', m => m.replace("if(badge) badge.hidden = cur.ad !== true;", "if(badge) badge.hidden = false;"), null, null],
+  ['개인 이미지에도 AD 를 남김', m => m.replace("  if(badge) badge.hidden=true;   // 개인 이미지", "  // 개인 이미지"), null, null],
   ['말랑이 버튼 글자를 안 맞춤', m => m.replace("if(mlBtn){ mlBtn.textContent = mallangLayer.on()?'켜짐':'꺼짐';", "if(mlBtn){ mlBtn.textContent = '켜짐';"), null, null],
 ];
 for(const [name, fm, fa, fh] of breaks){

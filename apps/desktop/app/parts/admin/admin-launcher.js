@@ -1,9 +1,9 @@
 /* admin-launcher.js — 🛑 전체 방 종료 · ⚙️ 게임 설정 · 📢 광고 배너 편집 (관리자 — 런처 관리자 줄의 단발 도구)
-   서버에 쓰는 일은 admin-api.js(adminApi)가 한다(방 종료 · 배너). 사용자 쪽(광고 배너 그리기 · 게임 설정 구독)은 launcher/ad-banner.js.
+   서버 요청은 admin-api.js(adminApi)가 한다(방 종료 · 배너 읽기). 사용자 쪽(광고 배너 그리기 · 게임 설정 구독)은 launcher/ad-banner.js.
    ★ 밖에서 부르는 이름은 없다 — 버튼 연결을 만들 때 건다.
    deps: toast · asyncPrompt · catalogAdmin — 카탈로그 쓰기(게임 설정) — 안내 · 입력 창 · isAdmin — 읽는 함수(app.js 의 let) · adminApi — 서버 경로(admin-api.js) · apiErrors — 서버 오류 → 오류 번호(TwApiErrors.store)
-   ⚠️ 배너의 원본은 서버다 — 열 때 서버에서 받아 채우고(받기 전에는 창을 안 연다), 저장은 읽은 판을 실어 보낸다. 다른 관리자가 먼저 고쳤으면(409)
-     덮어쓰지 않고 지금 서버 값으로 다시 채우고 알린다. 이 PC 에는 사본을 남기지 않는다.
+   ⚠️ 배너의 원본은 서버다 — 이 창은 읽기 · 미리보기만 한다. 열 때 서버에서 받아 채우고(받기 전에는 창을 안 연다), 저장은 웹 관리자에서 한다
+     (장마다 광고 여부를 함께 보내야 해서). 저장 버튼은 안내만 띄운다. 이 PC 에는 사본을 남기지 않는다.
    ⚙️ 게임 설정(동물 해금 레벨)은 서버 카탈로그의 해금 표에 쓴다(catalog-admin-api.js). 사용자 앱은 같은 표를 읽는다(character/catalog-sync.js).
    ⚠️ 🧹 유령 방 청소는 걷었다 — 0.13 방은 realtime 메모리라 끊긴 방이 남지 않는다.
    ⚠️ document · window · firebaseAPI 는 전역 이름으로 쓴다(이 파일은 app.js 앞에 싣는 classic script).
@@ -71,7 +71,7 @@ const ANIMAL_UNLOCK_KIND = 'ANIMAL_CHARACTER', ANIMAL_UNLOCK_KEY = 'animal';
   };
 }
 
-// 📢 광고 배너 편집 — 원본은 서버. 열 때 받아 채우고, 저장은 읽은 판으로
+// 📢 광고 배너 보기 — 원본은 서버. 열 때 받아 채우고(읽기 전용), 저장은 웹 관리자에서
 const BANNER_SLOTS = 3;
 const BANNER_EDIT_ELSEWHERE = '광고 배너는 웹 관리자에서 바꿔 주세요';
 let bannerBusy = false;     // 받는 중 — 한 번에 하나
@@ -82,6 +82,7 @@ async function loadBanner(){
   for(let i=0;i<BANNER_SLOTS;i++){
     $('adBannerImgInput'+i).value = (b.slides[i]&&b.slides[i].img)||'';
     $('adBannerLinkInput'+i).value = (b.slides[i]&&b.slides[i].link)||'';
+    $('adBannerImgInput'+i).readOnly = true; $('adBannerLinkInput'+i).readOnly = true;
   }
 }
 $('lcAdBannerEdit').onclick=async ()=>{
