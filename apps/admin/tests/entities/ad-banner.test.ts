@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildSlides, isPreviewable, slideProblem, toSlides } from '@/entities/ad-banner';
+import { isPortError } from '@/shared/api';
 import { getAdBanner, saveAdBanner } from '@/entities/ad-banner/api/firebase';
 import { fakeDb, withoutAudits } from '../shared/fakeDb';
 
@@ -8,13 +9,35 @@ describe('광고 배너', () => {
     expect(toSlides(null)).toEqual([]);
     expect(toSlides({ img: 'https://a' })).toEqual([]);
     expect(
-      toSlides([{ img: 'https://a' }, null, { link: 'https://b' }, { img: 'https://c', ad: true }]),
+      toSlides([
+        { img: 'https://a', ad: false },
+        null,
+        { link: 'https://b' },
+        { img: 'https://c', ad: true },
+      ]),
     ).toEqual([
       { img: 'https://a', link: '', ad: false },
       { img: 'https://c', link: '', ad: true },
     ]);
     const { db } = fakeDb({ 'catalog/adBanner': [{ img: 'https://a', link: 'https://l', ad: true }] });
     expect(await getAdBanner(db)).toEqual([{ img: 'https://a', link: 'https://l', ad: true }]);
+  });
+
+  it('DB 값: 광고 여부가 없거나 boolean 이 아니면 «광고 아님» 으로 짐작하지 않고 읽기 실패', async () => {
+    for (const ad of [undefined, null, 'true', 1]) {
+      const error = (() => {
+        try {
+          toSlides([{ img: 'https://a', ad }]);
+          return null;
+        } catch (e) {
+          return e;
+        }
+      })();
+      expect(isPortError(error, 'invalid')).toBe(true);
+    }
+    const { db } = fakeDb({ 'catalog/adBanner': [{ img: 'https://a', link: '' }] });
+    const error = await getAdBanner(db).catch((e: unknown) => e);
+    expect(isPortError(error, 'invalid')).toBe(true);
   });
 
   it('입력 → 배열: 공백 자르고 이미지 빈 칸은 건너뛰고 3장까지', () => {

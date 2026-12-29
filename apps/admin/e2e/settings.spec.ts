@@ -4,7 +4,7 @@ import { card, openMenu } from './support/ui';
 
 test('광고 배너 — 이미지가 있는 칸만 배열로 통째로 저장한다', async ({ page, seed }) => {
   await seed({
-    catalog: { adBanner: [{ img: 'https://ads.example/old.png', link: 'https://old.example' }] },
+    catalog: { adBanner: [{ img: 'https://ads.example/old.png', link: 'https://old.example', ad: false }] },
   });
   await openMenu(page, 'settings');
   // 광고 배너는 설정 화면의 따로 된 탭이다 — 처음엔 설정 탭이 열려 있다.
@@ -24,14 +24,14 @@ test('광고 배너 — 이미지가 있는 칸만 배열로 통째로 저장한
   await banner.getByRole('button', { name: '게시' }).click();
   await expect(banner.getByText('이미지 주소는 https:// 로 시작해야 해요')).toBeVisible();
   expect(await dbGet('catalog/adBanner')).toEqual([
-    { img: 'https://ads.example/old.png', link: 'https://old.example' },
+    { img: 'https://ads.example/old.png', link: 'https://old.example', ad: false },
   ]);
 
   // 가운데 칸을 비우면 빈 칸 없이 앞으로 당겨 쓴다.
   await imgs.nth(0).fill('https://ads.example/a.png');
   await links.nth(0).fill('https://a.example');
   await imgs.nth(2).fill('  https://ads.example/c.png  ');
-  // 광고 여부 — 저장된 값이 없던 장은 꺼져 있고, 새 칸은 «광고» 로 시작한다.
+  // 광고 여부 — 저장된 장은 그 값(광고 아님)대로, 새 칸은 «광고» 로 시작한다.
   const ads = banner.getByRole('checkbox', { name: '광고' });
   await expect(ads.nth(0)).not.toBeChecked();
   await expect(ads.nth(2)).toBeChecked();
@@ -188,4 +188,21 @@ test('설정 구역 — 기능별 순서 · 빈 구역은 숨김 · 목차를 �
   const ops = page.getByRole('region', { name: '🛠️ 서버 운영' });
   await toc.getByRole('button', { name: '🛠️ 서버 운영' }).click();
   await expect(ops.getByRole('heading', { name: '서버 운영 설정' })).toBeInViewport();
+});
+
+test('광고 배너 — 저장된 장에 광고 여부가 없으면 짐작해 채우지 않고 못 불러옴으로 둔다', async ({
+  page,
+  seed,
+}) => {
+  await seed({
+    catalog: { adBanner: [{ img: 'https://ads.example/old.png', link: 'https://old.example' }] },
+  });
+  await openMenu(page, 'settings');
+  await page.getByRole('tab', { name: '광고 배너' }).click();
+  const banner = card(page, '광고 배너');
+  await expect(banner.getByText('불러오지 못했어요')).toBeVisible();
+  await expect(banner.getByRole('button', { name: '게시' })).toHaveCount(0);
+  expect(await dbGet('catalog/adBanner')).toEqual([
+    { img: 'https://ads.example/old.png', link: 'https://old.example' },
+  ]);
 });
