@@ -11,7 +11,7 @@
      me() → Promise<{ name, version }> — 서버가 이 계정을 관리자로 아는가(아니면 403 을 던진다).
      announce(text) · clearAnnouncement() → Promise<void> — 확성기(켜는 시간은 서버가 정한다).
      currentUpdateNotice() → Promise<{ id, title, body, ts }|null> · publishUpdateNotice(title, body) → Promise<string|null>(새 공지 id — 응답에 없으면 null) · withdrawUpdateNotice(id) → Promise<void>
-     fetchBanner() → Promise<{ version, slides:[{ img, link }] }> · replaceBanner(version, slides) → Promise<void> — 읽은 판(version)을 실어 보낸다(409 면 덮어쓰지 않는다).
+     fetchBanner() → Promise<{ version, slides:[{ img, link }] }>. 배너 저장은 웹 관리자만 한다(슬라이드마다 광고 여부를 함께 보내야 한다).
      closeAllRooms() → Promise<{ closed:number, missing:number }> — 열린 방 전부 종료.
      listLicenses({ q, cursor }) → { items:[{ id, key, status, used, note, ownerName, ownerCode, version }], next, total } — 검색 · 쪽 나누기는 서버(q = 키 앞부분 · 메모 · 주인 친구코드).
      issueLicenses(grants, reissue) → [{ friendCode, ok, code, id, key }] — 키는 서버가 만든다 · 친구코드가 있으면 받는 사람 우편도 서버가 보낸다(줄마다 ok · 까닭 code).
@@ -139,9 +139,6 @@ function createAdminApi(deps){
     if(!out) throw shapeError();
     return out;
   }
-  async function replaceBanner(version, slides){
-    await authed.put(PATHS.banner, { version, slides: slides.map((s) => ({ imageUrl: s.img, linkUrl: s.link })) });
-  }
 
   async function closeAllRooms(){
     const d = await authed.post(PATHS.roomsClose, { all: true });
@@ -237,7 +234,7 @@ function createAdminApi(deps){
   }
 
   return { me, announce, clearAnnouncement, currentUpdateNotice, publishUpdateNotice, withdrawUpdateNotice,
-    fetchBanner, replaceBanner, closeAllRooms,
+    fetchBanner, closeAllRooms,
     listLicenses, issueLicenses, previewLicenses, revokeLicense, deleteLicense, pendingRequests, approveRequest, rejectRequest, approveRequests,
     totals, grantInvites, revokeInvites, failOf, notifyFail, ERRORS };
 }

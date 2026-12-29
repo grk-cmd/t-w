@@ -83,11 +83,7 @@ async function judge(S){
     const bn = await b.m.fetchBanner();
     chk(b.log[0][1] === '/v2/admin/notices/launcher-banner' && bn.version === 6 && bn.slides.length === 1 && bn.slides[0].img === 'https://x/a.png' && bn.slides[0].link === 'https://x/l',
       '배너 읽기 — GET …/launcher-banner → { version, slides:[{ img, link }] }');
-    await b.m.replaceBanner(6, [{ img: 'https://x/a.png', link: 'https://x/l' }]);
-    chk(b.log[1][0] === 'PUT' && b.log[1][1] === '/v2/admin/notices/launcher-banner' && JSON.stringify(b.log[1][2]) === '{"version":6,"slides":[{"imageUrl":"https://x/a.png","linkUrl":"https://x/l"}]}',
-      '배너 저장 — PUT { version(읽은 판), slides:[{ imageUrl, linkUrl }] }');
-    await b.m.replaceBanner(7, []);
-    chk(JSON.stringify(b.log[2][2]) === '{"version":7,"slides":[]}', '  빈 목록 = 배너 숨기기');
+    chk(!('replaceBanner' in b.m), '배너 저장은 내놓지 않는다 — 광고 여부를 함께 보내야 해서 웹 관리자만 저장');
 
     const r = mk(LIB, { post: { closed: ['A1', 'B2'], missing: ['C3'] } });
     const cr = await r.m.closeAllRooms();
@@ -208,8 +204,7 @@ async function runAll(){
     ['요청 번호 없이 올림', { API: S.API.replace("{ requestId, title: t, body: b }", "{ title: t, body: b }") }, 'requestId'],
     ['내리기를 «지금 것» 으로', { API: S.API.replace("encodeURIComponent(id)", "'current'") }, 'id 로'],
     ['공지 id 를 못 받음', { API: S.API.replace("return (u && u.id) ? { id: u.id, title: u.title, body: u.body, ts: u.ts } : null;", "return u ? { id: '', title: u.title, body: u.body, ts: u.ts } : null;") }, 'id 가 비면'],
-    ['배너 저장에 판 안 실음', { API: S.API.replace("{ version, slides: slides.map(", "{ slides: slides.map(") }, '읽은 판'],
-    ['배너 칸 이름이 옛 모양', { API: S.API.replace("({ imageUrl: s.img, linkUrl: s.link })", "({ img: s.img, link: s.link })") }, 'imageUrl'],
+    ['배너 읽기 칸 이름이 옛 모양', { API: S.API.replace("({ img: str(s.imageUrl), link: str(s.linkUrl) })", "({ img: str(s.img), link: str(s.link) })") }, 'imageUrl'],
     ['배너 읽기에서 칸 이름 안 맞춤', { API: S.API.replace("img: str(s.imageUrl), link: str(s.linkUrl)", "img: str(s.img), link: str(s.link)") }, '화면 모양'],
     ['방 종료가 전체가 아님', { API: S.API.replace("{ all: true }", "{ all: false }") }, 'all:true'],
     ['방 종료 수를 목록 그대로', { API: S.API.replace("closed: d.closed.length", "closed: d.closed") }, '닫은 방 수'],

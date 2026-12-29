@@ -3973,7 +3973,6 @@ const adminLauncher = TwAdminLauncher.createAdminLauncher({
   isAdmin: ()=>isAdmin,
   adminApi: adminApi,
   apiErrors: TwApiErrors.store,
-  refreshBanner: ()=>noticeFeed.refresh(),
 });
 /* (앱 FSD 43번) 이 자리의 본문도 ad-banner.js 로 옮겼다 — 만드는 줄은 첫 자리. */
 

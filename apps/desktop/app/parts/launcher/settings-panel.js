@@ -700,12 +700,14 @@ function loadAdBannerSlides(){
 let _fsAdSlides=[], _fsAdIdx=0, _fsAdTimer=null;
 function refreshFsAdBanner(){
   const img=document.getElementById('fsAdBannerImg'); if(!img) return;
+  const badge=document.getElementById('fsAdBannerBadge');
+  if(badge) badge.hidden=true;   // 개인 이미지 · 빈 배너는 광고 표시 없음 — 아래 show 가 광고 장에서만 켠다
   if(_fsAdTimer){ clearInterval(_fsAdTimer); _fsAdTimer=null; }
   const mineSrc = TwSafeHtml.safeUrl(settingsAccountStore.get(MY_AD_BANNER_KEY), 'image');
   if(mineSrc){ img.src=mineSrc; img.style.display='block'; return; }   // 개인 이미지는 고정 하나(슬라이드 아님)
   _fsAdSlides = loadAdBannerSlides(); _fsAdIdx=0;
   if(!_fsAdSlides.length){ img.style.display='none'; return; }
-  const show=()=>{ img.src=TwSafeHtml.safeUrl(_fsAdSlides[_fsAdIdx % _fsAdSlides.length].img, 'image'); };   // 서버 광고 그림 — 허용된 그림 주소만
+  const show=()=>{ const cur=_fsAdSlides[_fsAdIdx % _fsAdSlides.length]; img.src=TwSafeHtml.safeUrl(cur.img, 'image'); if(badge) badge.hidden = cur.ad !== true; };   // 서버 광고 그림 — 허용된 그림 주소만
   show(); img.style.display='block';
   if(_fsAdSlides.length>1) _fsAdTimer=setInterval(()=>{ _fsAdIdx=(_fsAdIdx+1)%_fsAdSlides.length; show(); }, 4000);
 }

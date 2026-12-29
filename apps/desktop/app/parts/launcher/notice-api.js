@@ -55,7 +55,7 @@ function boardOf(d){
   const u = d.updateNotice;
   const updateNotice = isObj(u) ? { id: str(u.id), title: str(u.title), body: str(u.body), ts: msOf(u.publishedAt) } : null;
   const banner = d.launcherBanner.filter((s) => isObj(s) && typeof s.imageUrl === 'string' && s.imageUrl)
-    .map((s) => ({ img: s.imageUrl, link: str(s.linkUrl) }));
+    .map((s) => ({ img: s.imageUrl, link: str(s.linkUrl), ad: s.isAd === true }));   // ad: 서버가 광고라고 한 장만 true(값이 없으면 표시 안 함)
   return { updateNotice, banner, broadcasts, hasMore: typeof d.broadcasts.nextCursor === 'string' && !!d.broadcasts.nextCursor };
 }
 
