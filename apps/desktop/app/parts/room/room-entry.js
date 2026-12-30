@@ -588,8 +588,9 @@ function _warnSecretExpiry(expiresAt, nowMs){
 }
 let _joinSeq = 0;   // 시작한 입장의 차례 번호 — 기다리는 사이 다른 입장이 시작됐는지 본다(joinRoomWith)
 /** @param {string} code  @param {string} [movedNotice] 빈 방을 옮겨 열 때 «연결됐어요» 대신 띄울 안내(새로 열었을 때만)
+ *  @param {{ code: string, expiresAt: number|null }} [knownMine] 서버가 방금 준 내 시크릿룸(코드 바꾸기 답) — 있으면 다시 읽지 않는다
  *  @returns {Promise<{ pwCancelled: true } | undefined>} 비밀번호 창에서 멈췄으면(취소 · 닫기 · 다른 입장이 창을 가져감) 표시 — 초대 수락이 초대를 남긴다 */
-async function startRoom(code, movedNotice){
+async function startRoom(code, movedNotice, knownMine){
   if(window._deviceSessionLost){ toast(DEVICE_BLOCKED_TEXT); return; }   // 🖥️ 이 PC 연결이 끊긴 동안(device-lost.js)
   const myDef=slots[curSlot()]||slots.find(Boolean);
   if(!myDef){ toast('먼저 내 캐릭터를 만들어 주세요'); return; }
@@ -605,7 +606,7 @@ async function startRoom(code, movedNotice){
   let srOpen, mineSecret = null;
   if(isSecret){
     let mine;
-    try{ mine = await _mySecretRoomOf(code); }
+    try{ mine = knownMine || await _mySecretRoomOf(code); }
     catch(e){   // 내 방인지 모른다 — 손님으로 들어가지 않고 멈춘다
       console.warn('[방] 내 시크릿룸을 읽지 못해 입장을 멈춥니다 —', code, e);
       TwErrorCodes.notify('E-ROOM-08', e);
@@ -787,24 +788,24 @@ async function doHopRandomRoom(){
    기다리는 사이 직접 나갔거나 다른 방에 들어가기 시작했으면 다시 들어가지 않는다. */
 const SECRET_SWITCHED_TEXT = '방 코드를 바꾸고 새 코드로 다시 들어왔어요';
 let _switching = null;   // 바꾸는 중 — { closed: 닫힘 알림을 받음, leaving: 나가는 중 }
-/** @param {() => Promise<string>} change 바꾸고 새 코드를 준다 — 실패는 던진다(방이 그대로면 여기서도 던진다)
+/** @param {() => Promise<{ code: string, expiresAt: number|null }>} change 바꾸고 새 상태를 준다 — 실패는 던진다(방이 그대로면 여기서도 던진다)
  *  @param {(to: string|null) => Promise<void>} settle 방에서 나온 뒤 · 들어가기 전에 할 일. null 은 답을 못 받았는데 방이 닫힘 */
 async function switchSecretRoom(change, settle){
   const from = Presence.roomCode(), seq = _joinSeq;
   const sw = _switching = { closed: false, leaving: null };
   _hoppingRoom = true;   // 잠깐 방 밖인 동안 로비를 읽지 않게(방 갈아타기와 같다)
   try{
-    let to = null;
-    try{ to = await change(); }
+    let next = null;
+    try{ next = await change(); }
     catch(e){ if(!sw.closed) throw e; console.warn('[방] 코드 바꾸기 답을 못 받았는데 방이 닫혔다', e); }
-    const here = Presence.roomCode() === from;
+    const to = next && next.code, here = Presence.roomCode() === from;
     if(here) sw.leaving = doLeaveRoom();
     await sw.leaving;
     _switching = null;
     await settle(to);
     if(!to){ toast(SECRET_CLOSED_TEXT); return; }
     if(!(here || sw.closed) || seq !== _joinSeq) return;
-    try{ await _whileJoining(() => startRoom(to)); }
+    try{ await _whileJoining(() => startRoom(to, undefined, next)); }   // 다시 읽지 않는다 — 바꾸면 오는 license 알림이 읽는 중인 내 시크릿룸을 버려 입장이 멈춘다
     catch(e){ TwErrorCodes.notify('E-ROOM-08', e); return; }   // 코드는 이미 바뀌었다 — «바꾸지 못했어요» 로 알리지 않게 여기서 끝낸다
     if(Presence.roomCode() === to) toast(SECRET_SWITCHED_TEXT);
   }finally{

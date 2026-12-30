@@ -200,7 +200,7 @@ function mkRoom(src, room){
     toast: (m) => st.log.push('알림:' + m), TwErrorCodes: { notify: (c) => st.log.push(c) }, roomState: classic(SRC.state, 'TwRoomState'),
     roomRt: { makeProvider: (h) => { st.hooks = h; return {}; } }, Presence: { roomCode: () => st.room }, refreshInviteUI: () => st.log.push('그림'), roomReconnecting(){},
     doLeaveRoom: async (o) => { st.log.push('나감' + (o && o.wipeChat ? '(지움)' : '')); st.room = null; await settle(); st.log.push('나감끝'); },
-    startRoom: async (c) => { st.log.push('입장:' + c); if(st.joinFail) throw new Error('x'); st.room = c; },
+    startRoom: async (c, _n, mine) => { st.log.push('입장:' + c + (mine && mine.code === c ? '' : '(내 방 모름)')); if(st.joinFail) throw new Error('x'); st.room = c; },
     serializeDefForNetwork: 0, deserializeDefFromNetwork: 0, retryDefAfter: 0, _onServerRoomMeta: 0, document: { getElementById: (id) => env.els[id] || (env.els[id] = { value: '' }) }, els: {},
   };
   const code = 'let _joinSeq = 0, _hoppingRoom = false, _joiningRoom = false; const JOINING_MSG = "";\n' + lostMsg + '\n' + line('const SECRET_SWITCHED_TEXT') + '\n' + line('let _switching = null;') + '\n'
@@ -216,7 +216,7 @@ async function judgeEntry(src){
   try{
     const go = async (o) => {
       const R = mkRoom(src, OLD); R.st.joinFail = !!o.joinFail;
-      let answer; const p = new Promise((res, rej) => { answer = () => o.fail ? rej(new Error('post')) : res(NEW); });
+      let answer; const p = new Promise((res, rej) => { answer = () => o.fail ? rej(new Error('post')) : res({ code: NEW, expiresAt: null }); });
       let err = null;
       const run = R.switchSecretRoom(() => p, async (to) => { R.st.log.push('맞춤:' + to); }).catch((e) => { err = e; });
       if(o.before) await o.before(R);
@@ -257,23 +257,23 @@ async function judgeWire(app, setup){
     const el = mkDom(), panels = [], R = mkRoom(SRC.entry, OLD), L = R.st.log;
     R.els.fsInviteSecretCode = { value: 'AB12' };
     const w = {}; [SRC.mod, SRC.ui, SRC.lobby, SRC.ids].forEach((s) => new Function('window', s)(w));
-    const pick = {}; let now = ANS(), moveFail = false;
+    const pick = {}, notes = []; let now = ANS(), moveFail = false;
     const env = { ...w, TwSecretRememberUi: { createSecretRememberUi(){} }, TwSecretRemember: { createSecretRemember: () => pick }, TwApi: {}, TwDragScroll: {}, TwErrorCodes: { notify: (c) => L.push(c) },
       TwServerFeatures: { on: () => true, noServer: () => ({ get: async () => now, change: async () => (now = ANS({ code: NEW, canChange: false, remembered: 0 })) }) },
-      TwRoomState: { isSecretCode }, window: {}, Presence: { active: () => !!R.st.room, roomCode: () => R.st.room },
+      TwRoomState: { isSecretCode }, window: { companion: true }, Presence: { active: () => !!R.st.room, roomCode: () => R.st.room },
       roomLobbyProvider: { mySecretRoom: async () => ({ code: now.code }), reset(){ L.push('다시읽기'); } }, roomEntryMod: { isRoomCode: () => true, switchSecretRoom: R.switchSecretRoom, dropFilledCode: R.dropFilledCode },
-      roomInfoUi: { onPanel: (f) => panels.push(f), flashSavedOf(){} }, firebaseAPI: { chatHistory: { moveRoom: async (a, b) => { L.push('옮김:' + a + '>' + b); await settle(); if(moveFail) throw new Error('idb'); L.push('옮김끝'); } } } };
+      roomInfoUi: { onPanel: (f) => panels.push(f), flashSavedOf(){} }, companion: { diagNote: (m) => notes.push(m) }, firebaseAPI: { chatHistory: { moveRoom: async (a, b) => { L.push('옮김:' + a + '>' + b); await settle(); if(moveFail) return null; L.push('옮김끝'); return true; } } } };
     new Function(...Object.keys(env), setup || SRC.setup)(...Object.values(env));
     const got = new Function(...Object.keys(env), 'TwSecretRoomSetup', lineOf('const secretRemember = ') + '\nreturn secretRemember;')(...Object.values(env), env.window.TwSecretRoomSetup);
     t(got === pick, '최근 방에 넘길 코드 기억을 돌려준다');
     const press = async () => { panels.forEach((f) => f('ri', true)); await settle(); el('riCodeBtn').onclick(); el('riCodeYes').onclick(); await settle(); await settle(); await settle(); await settle(); };
     await press();
-    t(L.filter((x) => x !== '그림').join(' ') === '나감 나감끝 다시읽기 옮김:' + OLD + '>' + NEW + ' 옮김끝 입장:' + NEW + ' 알림:' + DONE, '★ 누르면 나감 → 내 시크릿룸 다시 읽기 · 대화 저장 옮기기 → 새 코드로 들어감(' + L.filter((x) => x !== '그림').join(' ') + ')');
+    t(L.filter((x) => x !== '그림').join(' ') === '나감 나감끝 다시읽기 옮김:' + OLD + '>' + NEW + ' 옮김끝 입장:' + NEW + ' 알림:' + DONE && !notes.length, '★ 누르면 나감 → 내 시크릿룸 다시 읽기 · 대화 저장 옮기기 → 새 코드로 들어감(' + L.filter((x) => x !== '그림').join(' ') + ')');
     t(R.els.fsInviteSecretCode.value === '', '  코드 칸에 채워 둔 옛 코드를 비운다');
     R.els.fsInviteSecretCode.value = 'QQ11'; R.dropFilledCode(OLD);
     t(R.els.fsInviteSecretCode.value === 'QQ11', '  사람이 고친 글은 둔다');
     now = ANS(); R.st.room = OLD; L.length = 0; moveFail = true; await press();
-    t(R.st.room === NEW && !L.includes('E-ROOM-19'), '★ 대화 저장을 못 옮겨도 방에는 다시 들어간다');
+    t(R.st.room === NEW && !L.includes('E-ROOM-19') && notes.length === 1, '★ 대화 저장을 못 옮기면 진단 기록에 남기고 방에는 다시 들어간다');
   }catch(e){ t(false, '던짐 — ' + (e && e.message)); }
   return r;
 }
@@ -302,14 +302,14 @@ async function judgeWire(app, setup){
     ['ui', '나가게 된다는 줄을 붉게 안 함', "part.className = 'ri-code-warn'", 'part.id = 1'],
     ['setup', '코드 입력칸의 옛 코드를 안 비움', '    dropFilledCode(from);\n', ''],
     ['setup', '내 시크릿룸을 다시 안 읽음', '    lobbyProvider.reset();\n', ''],
-    ['setup', '옮기기가 끝나기 전에 들어감', 'await moveChat(from, to);', 'moveChat(from, to).catch(() => {});'],
+    ['setup', '옮기기가 끝나기 전에 들어감', 'if(await moveChat(from, to) === null)', 'if(moveChat(from, to) === null)'],
     ['app', '대화 저장을 안 옮김', 'firebaseAPI.chatHistory.moveRoom(from, to)', 'Promise.resolve()'],
     ['hist', '저장을 옮기지 않음', 'mine(st => st.moveRoom(from, to), null)', 'Promise.resolve(null)'],
     ['entry', '먼저 온 닫힘 알림을 관리자 종료로 봄', "if(code === 'closed' && _switching){", 'if(false){'],
     ['entry', '두 번 나감', 'if(!_switching.leaving) _switching.leaving', '_switching.leaving'],
     ['entry', '나가기가 끝나기 전에 들어감', '    await sw.leaving;\n', ''],
     ['entry', '직접 나가도 다시 들어감', 'if(!(here || sw.closed) || seq', 'if(seq'],
-    ['entry', '다른 방에서 끌고 옴', ' || seq !== _joinSeq) return;\n    try{ await _whileJoining(() => startRoom(to))', ') return;\n    try{ await _whileJoining(() => startRoom(to))'],
+    ['entry', '다른 방에서 끌고 옴', ' || seq !== _joinSeq) return;\n    try{ await _whileJoining(() => startRoom(to', ') return;\n    try{ await _whileJoining(() => startRoom(to'],
     ['entry', '실패를 삼킴', 'if(!sw.closed) throw e; ', ''],
     ['entry', '손님 안내가 예전 그대로', '? SECRET_CLOSED_TEXT : ROOM_LOST_MSG[code]', '? ROOM_LOST_MSG[code] : ROOM_LOST_MSG[code]'],
   ]){

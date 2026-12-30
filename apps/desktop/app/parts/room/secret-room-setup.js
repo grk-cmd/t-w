@@ -11,18 +11,19 @@
  *   codeChangeOn: () => boolean,                 // 서버 기능 표 secretCodeChange
  *   roomCode: () => string|null,                 // 지금 방 · 방 밖이면 null
  *   isRoomCode: (code: string) => boolean,       // 여기부터 셋은 방 입장 모듈(room-entry.js)
- *   switchSecretRoom: (change: () => Promise<string>, settle: (to: string|null) => Promise<void>) => Promise<void>,
+ *   switchSecretRoom: (change: () => Promise<{ code: string, expiresAt: number|null }>, settle: (to: string|null) => Promise<void>) => Promise<void>,
  *   dropFilledCode: (old: string) => void,
  *   roomInfoUi: object,                          // [⚙ 방 설정] 칸(room-info-ui.js)
  *   lobbyProvider: object,                       // 내 시크릿룸 읽기(room-lobby-provider.js)
  *   attachDragScroll: (el: Element) => void,
- *   moveChat: (from: string, to: string) => Promise<unknown>,   // 이 PC 대화 저장을 새 코드로(chat-history.js moveRoom)
+ *   moveChat: (from: string, to: string) => Promise<unknown>,   // 이 PC 대화 저장을 새 코드로(chat-history.js moveRoom) — 못 옮기면 null
+ *   diagNote: (line: string) => void,            // 진단 기록 한 줄
  *   notifyError: (code: string, err?: unknown) => void,
  * }} deps
  * @returns {object} 코드 기억(secret-remember.js) — 최근 방의 🔑 줄이 쓴다
  */
 function createSecretRoomSetup(deps){
-  const { api, codeApi, requestIds, codeChangeOn, roomCode, isRoomCode, switchSecretRoom, dropFilledCode, roomInfoUi, lobbyProvider, attachDragScroll, moveChat, notifyError } = deps;
+  const { api, codeApi, requestIds, codeChangeOn, roomCode, isRoomCode, switchSecretRoom, dropFilledCode, roomInfoUi, lobbyProvider, attachDragScroll, moveChat, diagNote, notifyError } = deps;
   const isSecretCode = TwRoomState.isSecretCode;
   const onPanel = roomInfoUi.onPanel;
 
@@ -36,12 +37,11 @@ function createSecretRoomSetup(deps){
     remember, mySecretRoom: () => lobbyProvider.mySecretRoom(), roomCode, isSecretCode,
     onPanel, flashSaved: (p) => roomInfoUi.flashSavedOf(p), attachDragScroll, notifyError,
   });
-  const changeCode = (from) => switchSecretRoom(async () => (await secretCode.change(from)).code, async (to) => {
+  const changeCode = (from) => switchSecretRoom(() => secretCode.change(from), async (to) => {
     lobbyProvider.reset();
     dropFilledCode(from);
     if(!to) return;
-    try{ await moveChat(from, to); }
-    catch(e){ console.warn('[방] 이 PC 대화 저장을 새 코드로 옮기지 못했어요', e); }   // 저장을 못 옮겨도 방에는 다시 들어간다
+    if(await moveChat(from, to) === null) diagNote('[시크릿룸] 코드가 바뀌었는데 이 PC 대화 저장을 못 옮김');   // 못 옮겨도 방에는 다시 들어간다
   });
   TwSecretCodeUi.createSecretCodeUi({ read: secretCode.read, mineHere: secretCode.mineHere, changeCode, codes: TwSecretCode, enabled: codeChangeOn, onPanel, notifyError });
   return remember;

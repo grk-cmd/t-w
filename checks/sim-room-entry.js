@@ -308,6 +308,8 @@ const flowRows = async (src) => {
     { const w0 = console.warn; let warned = 0; console.warn = () => { warned++; };
       f = await flow(src, { mySecretFail: true, run: (m) => m.startRoom('SCRT-AB12') }); console.warn = w0;
       t(f.log.starts.length === 0 && f.log.errs.join() === 'E-ROOM-08' && warned >= 1, '★ 내 시크릿룸 읽기가 실패하면 입장을 멈춘다(start 0) · E-ROOM-08 · console.warn — 손님으로 들어가지 않는다'); }
+    f = await flow(src, { mySecretFail: true, run: (m) => m.switchSecretRoom(async () => ({ code: 'SCRT-ZZ99', expiresAt: null }), async () => {}) });
+    t(f.log.errs.length === 0 && f.log.starts.length === 1 && f.log.starts[0].code === 'SCRT-ZZ99' && JSON.stringify(f.log.starts[0].create) === '{"channel":"togetherroom","music":false}', '★ 시크릿룸 코드를 바꾼 뒤엔 내 시크릿룸을 다시 읽지 않고 주인으로 들어간다(license 알림이 읽기를 버려도)');
     f = await flow(src, { mySecret: null, run: (m) => m.startRoom('SCRT-AB12') });
     t(f.log.starts.length === 1 && f.log.errs.length === 0, '  진짜 «내 방 없음»(null)은 그대로 손님으로 들어간다(입장 판정은 서버)');
     /* 🔒 잠긴 방 — 서버가 물으면 창에서 받아 pw 를 실어 다시 들어간다 · 창은 입장이 끝날 때 닫는다 */
@@ -412,6 +414,8 @@ globalThis.__rsCheck = (async () => {
   const brokePw7 = await flowRows(MOD.replace("return { pwCancelled: true }; }", "return; }"));
   chk(brokePw7.some(([ok]) => !ok), 'mutation test: 🔒 창에서 멈춘 것을 안 알리면 입장 흐름이 빨강');
   chk(brokePw5.some(([ok]) => !ok), 'mutation test: 🔒 입장마다 표를 새로 안 만들면 입장 흐름이 빨강');
+  const brokeS = await flowRows(MOD.replace("startRoom(to, undefined, next)", "startRoom(to)"));
+  chk(brokeS.some(x => !x[0]), '코드를 바꾼 뒤 내 시크릿룸을 다시 읽으면 — 재입장 판정이 빨강');
   const broke2 = await flowRows(MOD.replace("srOpen = _secretOpenFields(true);", "srOpen = undefined;"));
   chk(broke2.some(([ok]) => !ok), 'mutation test: 시크릿룸 «주인이 연다» 를 빼면 입장 흐름이 빨강');
   const broke3 = await flowRows(MOD.replace("  const s = await mySecretRoom();\n  return (s && s.code === code) ? s : null;", "  let s = null;\n  try{ s = await mySecretRoom(); }catch(_){ s = null; }\n  return (s && s.code === code) ? s : null;"));

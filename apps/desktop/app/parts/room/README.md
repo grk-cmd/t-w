@@ -375,7 +375,7 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 
 **deps** — 두 파일의 JSDoc.
 
-**바꾸는 순서** — `room-entry.js` 의 `switchSecretRoom(change, settle)`: `POST` → 방에서 나옴(대화 저장은 안 지움) → `settle`(내 시크릿룸 다시 읽기 · 코드 입력칸의 옛 코드 비우기 · 이 PC 대화 저장을 `chatHistory.moveRoom` 으로 옮기기) → 새 코드로 입장.
+**바꾸는 순서** — `room-entry.js` 의 `switchSecretRoom(change, settle)`: `POST` → 방에서 나옴(대화 저장은 안 지움) → `settle`(내 시크릿룸 다시 읽기 · 코드 입력칸의 옛 코드 비우기 · 이 PC 대화 저장을 `chatHistory.moveRoom` 으로 옮기기) → 새 코드로 입장(`POST` 답을 내 시크릿룸으로 넘겨 다시 읽지 않는다 — 같이 오는 `license` 알림이 읽기를 버려 입장이 멈추지 않게).
 
 **함정**
 - 서버의 닫힘 알림(`left` · `reason: closed`)은 `POST` 답보다 먼저도, 늦게도 온다. 바꾸는 동안 온 것은 `switchSecretRoom` 이 받아 안내 없이 나가기만 한다.
