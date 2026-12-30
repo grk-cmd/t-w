@@ -14,6 +14,7 @@
 
 function createSfx(deps){
 const officeMode = deps.officeMode;   // 읽는 함수
+const charSound = deps.charSound;   // 🔊 클릭 · 때리기 소리 켜짐(shared/device-toggle.js · 이 PC 설정) — 채팅 · 뽀모도로 알림음은 이 값과 상관없다
 /* 🔊 효과음 — 회사원 모드면 소리를 내지 않는다.
    ★ 게이트는 **보는 사람 기준**이다(사양 9번). 내가 회사원 모드면 남이 남을 때리는 것도 조용해야
      하므로, 때리는 쪽이 아니라 재생하는 쪽에서 본다.
@@ -39,7 +40,8 @@ const BONK_SND_POOL = 3;        // 연타 겹침 수. 스쿼시가 1.7초인데 
    ★ 게이트는 **보는 사람 기준**이다 — 회사원 모드면 어떤 소리도 내지 않는다(사양 9번).
    ⚠️ prime 은 앱 수명에 한 번이다. 만들어진 모든 벌이 같이 풀려야 하므로 등록도 여기서 한다. */
 const _sndPools = [];
-function _mkSndPool(tag, srcs, vol, size){
+/* on — 이 벌을 켤지 읽는 함수(없으면 늘 켜짐). 재생할 때 보므로 듣는 사람 기준이다: 꺼 두면 남이 때린 소리도 안 난다 */
+function _mkSndPool(tag, srcs, vol, size, on){
   const P = { tag, srcs, vol, size, list:null, turn:0, idx:0, primed:false };
   P.init = function(){
     if(P.list) return P.list;
@@ -85,6 +87,7 @@ function _mkSndPool(tag, srcs, vol, size){
   P.play = function(){
     try{
       if(typeof officeMode() !== 'undefined' && officeMode()) return;
+      if(on && !on()) return;
       const pool = P.init();
       if(!pool || !pool.length) return;
       const a = pool[P.turn % pool.length];
@@ -98,7 +101,7 @@ function _mkSndPool(tag, srcs, vol, size){
   _sndPools.push(P);
   return P;
 }
-const _bonkSnd  = _mkSndPool('bonk',  BONK_SND_SRC,  BONK_SND_VOL,  BONK_SND_POOL);
+const _bonkSnd  = _mkSndPool('bonk',  BONK_SND_SRC,  BONK_SND_VOL,  BONK_SND_POOL, charSound.on);
 /* 🖱 캐릭터 클릭음 — 쓰다듬(triggerPet)과 같은 자리에서 난다.
    ★ 풀이 때리기보다 크다(5). 클릭은 훨씬 빨리 연타되고, 하나짜리를 돌려 쓰면 두 번째 소리가
      아예 안 난다("연속으로 누르면 연속으로 들리게" 가 이 숫자에 걸려 있다).
@@ -111,7 +114,7 @@ const _bonkSnd  = _mkSndPool('bonk',  BONK_SND_SRC,  BONK_SND_VOL,  BONK_SND_POO
 const CLICK_SND_VOL  = 0.6;
 const CLICK_SND_SRC  = ['parts/click.mp3', 'click.mp3'];
 const CLICK_SND_POOL = 5;
-const _clickSnd = _mkSndPool('click', CLICK_SND_SRC, CLICK_SND_VOL, CLICK_SND_POOL);
+const _clickSnd = _mkSndPool('click', CLICK_SND_SRC, CLICK_SND_VOL, CLICK_SND_POOL, charSound.on);
 /* 🔔 채팅 알림음 (2026-09-17 · 시안 확정) — 대화창 [설정] › 알림음.
    ★ 소리는 셋 중 하나를 고른다. 풀은 **소리마다 하나씩, 여기서 미리** 만든다 — 바로 아래
      prime 등록이 once:true 라, 나중에 만든 풀은 자동재생 잠금 해제를 못 받아

@@ -44,6 +44,7 @@ const DEVICE_KEYS = Object.freeze([
   'tw.mhMallangLayer',
   /* 0.14 — 남의 자리비움 그림 보기(이 PC 의 화면 설정) */
   'tw.awayPicOthers',
+  'tw.charSound',
   /* 0.14 — 꾸미기 ✎ 그리기 줄의 단축키 안내 펼침(이 PC 의 화면 설정) */
   'tw.wdPicHelpOpen',
   /* 0.14 — 캐릭터 메뉴 버튼 자리(이 PC 의 화면 설정) */

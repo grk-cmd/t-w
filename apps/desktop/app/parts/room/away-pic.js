@@ -21,6 +21,7 @@ const getMyUserId = deps.getMyUserId;
 const measureBodyBox = deps.measureBodyBox;
 const measureHeadBoxNoParts = deps.measureHeadBoxNoParts;
 const officeMode = deps.officeMode;   // 읽는 함수
+const AWAY_GUIDE = '자리비움 스탠딩을 변경할 수 있습니다. 단, [회사원 모드]에서는 보이지 않습니다.';
 const renderer = deps.renderer;
 const seats = deps.seats;
 const toast = deps.toast;
@@ -227,9 +228,9 @@ function _awayRenderUI(msg, isErr){
     }else if(!prem){
       m.textContent = '👑 프리미엄 라이선스가 있어야 등록할 수 있어요.' + (has ? ' 지금 그림은 그대로 보여요.' : '');
     }else if(has){
-      m.textContent = '자리비움이면 캐릭터 대신 이 그림이 서요. 방 사람들에게도 보여요.';
+      m.textContent = AWAY_GUIDE;
     }else{
-      m.textContent = '투명 PNG · 500×500 · 300KB 이하. 자리비움이면 캐릭터 대신 이 그림이 서요.';
+      m.textContent = '투명 PNG · 500×500 · 300KB 이하. ' + AWAY_GUIDE;
     }
   }
 }
