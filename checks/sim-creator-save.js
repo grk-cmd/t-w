@@ -142,9 +142,9 @@ function rigS(o){
   chk(d.isCommission && d.commName === '커미션' && d.commGlb === 'G', '커미션으로 들어왔으면 GLB · 이름(없으면 «커미션») · 표식을 이어받는다');
   chk(d.equippedParts === src.equippedParts && d.partXfMemory === src.partXfMemory, '꾸미기 파츠 · 파츠 위치 기억을 이어받는다');
   chk(d.earL === 'e1' && d.earAdj === 0 && !('earR' in d), '사람 귀 — null 이 아닌 칸만(0 은 이어받음)'); }
-{ const src = { animal: true, animalFace: 'af', animalBlink: 0, earL: 'x', thumb: 'T' };
+{ const src = { animal: true, animalFace: 'af', animalBlink: 0, animalEarStill: true, earL: 'x', thumb: 'T' };
   const d = rigS({ src }).api._creatorBuildDef(false);
-  chk(d.animal === true && d.animalFace === 'af' && d.animalBlink === 0 && !('earL' in d), '🐾 동물 — 동물 칸을 이어받고 사람 귀 칸은 안 받는다');
+  chk(d.animal === true && d.animalFace === 'af' && d.animalBlink === 0 && d.animalEarStill === true && !('earL' in d), '🐾 동물 — 동물 칸을 이어받고 사람 귀 칸은 안 받는다');
   chk(d.thumb === 'T', '🐾 섬네일 캡처가 없으면 동물 창 섬네일을 유지'); }
 { const r = rigS({ deskScale: 1.3, deskPos: { x: 0, y: 0.1, z: 0 }, lenX: 1.5 }); const d = r.api._creatorBuildDef(false);
   chk(d.deskScale === 1.3 && JSON.stringify(d.deskPos) === '{"x":0,"y":0.1,"z":0}' && d.deskLenX === 1.5, '바꾼 책상 크기 · 위치(하나라도 0 이 아니면) · 길이는 저장'); }

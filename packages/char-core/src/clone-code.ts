@@ -84,6 +84,8 @@ export async function clonePayload(def: CloneDefIn, opts: EncodeOptions): Promis
     animal: or(def.animal, false), animalFace: or(def.animalFace, 0), animalScl: or(def.animalScl, null),
     animalEarL: or(def.animalEarL, null), animalEarR: or(def.animalEarR, null), animalEarAdj: or(def.animalEarAdj, null),
     animalBody: tex[0], animalEarPaintL: tex[1], animalEarPaintR: tex[2], animalBlink: tex[3], animalEarBlinkL: tex[4], animalEarBlinkR: tex[5],
+    // 켰을 때만 싣는다 — 안 켠 캐릭터의 코드는 예전과 글자까지 같다
+    ...(def.animal && def.animalEarStill === true ? { animalEarStill: true } : {}),
     earL: or(def.earL, null), earR: or(def.earR, null), earAdj: or(def.earAdj, null), earPicL: urlOnly(def.earPicL), earPicR: urlOnly(def.earPicR),
     face: def.face.toDataURL('image/png'), blink: def.blink.toDataURL('image/png'),
   });
@@ -137,6 +139,7 @@ export function defFromPayload(o: Record<string, unknown>): CloneDefOut {
     d.animal = true;
     d.animalFace = o.animalFace || 0;
     for (const k of ['animalScl', 'animalEarL', 'animalEarR', 'animalEarAdj', 'animalBody', 'animalEarPaintL', 'animalEarPaintR', 'animalBlink'] as const) d[k] = o[k] || null;
+    if (o.animalEarStill === true) d.animalEarStill = true;
     // 감은눈 귀는 옛 코드에 없다 — 표정 귀로 채워 예전과 같은 모양을 유지한다.
     d.animalEarBlinkL = o.animalEarBlinkL || o.animalEarPaintL || null;
     d.animalEarBlinkR = o.animalEarBlinkR || o.animalEarPaintR || null;
@@ -178,7 +181,7 @@ export function readPublicPayload(code: unknown): Record<string, unknown> {
 const PAYLOAD_KEYS: ReadonlySet<string> = new Set([
   't', 'skin', 'top', 'bot', 'xf', 'decor', 'deskColor', 'deskItems', 'deskGlb', 'deskCatalogId', 'deskScale', 'deskPos',
   'customItems', 'isCommission', 'commName', 'commGlb', 'animal', 'animalFace', 'animalScl', 'animalEarL', 'animalEarR',
-  'animalEarAdj', 'animalBody', 'animalEarPaintL', 'animalEarPaintR', 'animalBlink', 'animalEarBlinkL', 'animalEarBlinkR',
+  'animalEarAdj', 'animalBody', 'animalEarPaintL', 'animalEarPaintR', 'animalBlink', 'animalEarBlinkL', 'animalEarBlinkR', 'animalEarStill',
   'earL', 'earR', 'earAdj', 'earPicL', 'earPicR', 'face', 'blink',
 ]);
 const IMAGE_KEYS = ['face', 'blink', ...ANIMAL_TEX] as const;

@@ -290,7 +290,13 @@ function animateRig(seat,now,state){
 
   // 귀 까닥임 — ear 본이 하나 이상 있을 때만
   // 완전히 무관하게 독립적으로 랜덤 발동. 다른 애니메이션이 건드리는 뼈와 안 겹쳐서 서로 절대 간섭 안 함.
-  if(b.ear && b.ear.length){
+  // 동물 «움직임 멈추기»(def.animalEarStill) — 까닥이던 중이면 정지 상태로 한 번 되돌리고 그 뒤로는 안 건드린다
+  const earStill = !!(seat.charDef && seat.charDef.animal && seat.charDef.animalEarStill === true);
+  if(earStill && b.ear && seat.earTimers){
+    b.ear.forEach((bone,i)=>setBone(bone, r.ear[i], 0, 0, 0));
+    seat.earTimers = null;
+  }
+  if(!earStill && b.ear && b.ear.length){
     // ★ 예전엔 좌석 전체가 타이머 하나(seat.earFlickStart/earNextAt)를 공유해서, 귀 파츠가 여러 개면
     //   전부 똑같은 타이밍에 까닥여서 부자연스러웠음 — 귀 본(bone)마다 독립된 타이머를 갖도록 변경.
     //   배열 크기가 바뀌면(파츠 장착/해제) 새로 초기화하되, 처음부터 서로 다른 랜덤 대기시간을 줘서

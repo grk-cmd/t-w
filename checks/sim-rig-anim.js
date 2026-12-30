@@ -56,6 +56,22 @@ say('§3 animateRig');
   const expect = Math.sin(1.2) * (s2.pose.breAmp * 1.6) + s2.pose.leanX * 0.8 - 0.03;
   chk(s2.bones.spine.quaternion.last && Math.abs(s2.bones.spine.quaternion.last[0] - expect) < 1e-9, '평소엔 호흡이 더해진다(sin(phase) × breAmp × 1.6)');
 }
+say('§3-2 동물 귀 «움직임 멈추기»');
+/* 귀 하나 좌석을 시간 순서로 돌려 귀 회전(마지막 값)을 모은다 */
+function earRun(m, def, times, onStep){
+  const ear = { quaternion: new Quaternion() };
+  const s = { bones: { ear: [ear] }, boneRest: { ear: [{ id: 'e' }] }, pose: Object.assign({}, m.targetFor('idle')), breathePhase: 0, charDef: def };
+  const keep = Math.random; Math.random = () => 0;
+  try{ return times.map((t, i) => { if(onStep) onStep(s, i); m.animateRig(s, t, 'idle'); return ear.quaternion.last ? ear.quaternion.last[0] : null; }); } finally{ Math.random = keep; }
+}
+const EAR_CASES = [
+  ['동물 — 안 켜면 까닥인다', (m) => { const v = earRun(m, { animal: true }, [1000, 1110]); return v[1] > 0.1; }],
+  ['켜면 귀를 건드리지 않는다', (m) => earRun(m, { animal: true, animalEarStill: true }, [1000, 1110, 9000, 20000]).every(x => x === null)],
+  ['까닥이던 중에 켜면 정지 상태로 되돌린다', (m) => { const v = earRun(m, { animal: true }, [1000, 1110, 1120, 1130], (s, i) => { if(i === 2) s.charDef.animalEarStill = true; }); return v[1] > 0.1 && v[2] === 0 && v[3] === 0; }],
+  ['다시 끄면 또 까닥인다', (m) => { const v = earRun(m, { animal: true, animalEarStill: true }, [1000, 1100, 1210], (s, i) => { if(i === 1) delete s.charDef.animalEarStill; }); return v[2] > 0.1; }],
+  ['사람 · 참이 아닌 값 · charDef 없음은 예전 그대로', (m) => [{ animalEarStill: true }, { animal: true, animalEarStill: 'x' }, undefined].every(d => earRun(m, d, [1000, 1110])[1] > 0.1)],
+];
+for(const [what, f] of EAR_CASES){ let ok = false; try{ ok = f(mod); }catch(e){ say('    ' + e.message); } chk(ok, what); }
 say('§4 setClip');
 {
   const log = [];
@@ -75,6 +91,10 @@ say('§6 mutation test');
   const m2 = brk("if(!a||a===seat.current)return;", "if(!a)return;");
   chk(!!m2 && (() => { const m = build(m2); const log = []; const a = { reset(){ return this; }, fadeIn(){ return this; }, fadeOut(){ log.push('out'); }, play(){ log.push('play'); } }; const s = { mixer: {}, actions: { a, idle: a }, current: null }; m.setClip(s, 'a'); m.setClip(s, 'a'); return log.length > 2; })(), '같은 클립 건너뛰기를 빼면 빨강');
   const m3 = brk("case 'sleep':return{leanX:0.1,turnY:0.04,slumpY:-0.03,breSpd:0.9,breAmp:0.015,eyeOpen:0,", "case 'sleep':return{leanX:0.1,turnY:0.04,slumpY:-0.03,breSpd:0.9,breAmp:0.015,eyeOpen:1,");
+  for(const [a, c, what] of [['if(!earStill && b.ear && b.ear.length){', 'if(b.ear && b.ear.length){', '멈추기를 안 봄'], ['b.ear.forEach((bone,i)=>setBone(bone, r.ear[i], 0, 0, 0));', '', '기운 채로 멈춤'], ['seat.charDef.animal && seat.charDef.animalEarStill', 'seat.charDef.animalEarStill', '사람 귀까지 멈춤']]){
+    const s = brk(a, () => c);
+    chk(!!s && EAR_CASES.some(([, f]) => { try{ return !f(build(s)); }catch(_){ return true; } }), '귀 ' + what + ' → 빨강');
+  }
   chk(!!m3 && build(m3).targetFor('sleep').eyeOpen === 1, '잠든 눈을 뜨게 바꾸면 빨강(1절이 잡는다)');
 }
 say(''); say((fail ? '✗' : '✓') + ' 통과 ' + pass + ' · 실패 ' + fail); process.exit(fail ? 1 : 0);

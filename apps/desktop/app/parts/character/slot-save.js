@@ -58,7 +58,7 @@ function _slotImgToDataUrl(c, what){
 }
 function slotToObj(d){return d?{skin:d.skin||0,top:d.top,bot:d.bot,xf:d.xf||null,decor:d.decor||null,deskColor:d.deskColor||null,deskItems:d.deskItems||null,deskGlb:d.deskGlb||null,deskCatalogId:d.deskCatalogId||null,deskScale:d.deskScale||null,deskLenX:d.deskLenX||null,deskPos:d.deskPos||null,customItems:d.customItems||null,isCommission:d.isCommission||false,commName:d.commName||null,commGlb:d.commGlb||null,equippedParts:d.equippedParts||null,partXfMemory:d.partXfMemory||null,thumb:d.thumb||null,...(d.thumbUrl?{thumbUrl:d.thumbUrl}:{}),face:_slotImgToDataUrl(d.face,'얼굴'),blink:_slotImgToDataUrl(d.blink,'감은눈'),
   // 🐾 동물 캐릭터 확장 필드 — 구버전은 이 키들을 무시하고 기본 인간으로 폴백
-  animal:d.animal||false,animalFace:d.animalFace||0,animalScl:d.animalScl||null,animalEarL:d.animalEarL||null,animalEarR:d.animalEarR||null,animalEarAdj:d.animalEarAdj||null,animalBody:d.animalBody||null,animalEarPaintL:d.animalEarPaintL||null,animalEarPaintR:d.animalEarPaintR||null,animalEarBlinkL:d.animalEarBlinkL||null,animalEarBlinkR:d.animalEarBlinkR||null,animalBlink:d.animalBlink||null,
+  animal:d.animal||false,animalFace:d.animalFace||0,animalScl:d.animalScl||null,animalEarL:d.animalEarL||null,animalEarR:d.animalEarR||null,animalEarAdj:d.animalEarAdj||null,animalBody:d.animalBody||null,animalEarPaintL:d.animalEarPaintL||null,animalEarPaintR:d.animalEarPaintR||null,animalEarBlinkL:d.animalEarBlinkL||null,animalEarBlinkR:d.animalEarBlinkR||null,animalBlink:d.animalBlink||null,...(d.animalEarStill===true?{animalEarStill:true}:{}),
   // 👂 사람 귀(꾸미기 › 머리 › 귀 — wd-ear.js) — 이 다섯 칸이 빠져 있어서 귀를 고르고 껐다 켜면 사라졌다(제보). applySlotObjs 와 1:1
   //   ⚠️ thumbUrl 처럼 **있을 때만** 싣는다 — 늘 실으면 귀가 없는 옛 칸까지 첫 저장이 «달라짐» 이 되어 slots ts 가 일제히 오른다
   ...(d.earL?{earL:d.earL}:{}),...(d.earR?{earR:d.earR}:{}),...(d.earAdj?{earAdj:d.earAdj}:{}),
@@ -182,7 +182,7 @@ async function applySlotObjs(arr, which){
           _d.animalBody=o.animalBody||null; _d.animalEarPaintL=o.animalEarPaintL||null; _d.animalEarPaintR=o.animalEarPaintR||null;
           // 🐾 감은눈 귀 — 옛 저장본엔 없다. 그때는 귀가 한 장이라 두 상태에 같은 그림을 썼으므로 표정 귀로 채운다.
           _d.animalEarBlinkL=o.animalEarBlinkL||o.animalEarPaintL||null; _d.animalEarBlinkR=o.animalEarBlinkR||o.animalEarPaintR||null;
-          _d.animalBlink=o.animalBlink||null; }
+          _d.animalBlink=o.animalBlink||null; if(o.animalEarStill===true) _d.animalEarStill=true; }
         slots[i]=_d;}}catch(e){ console.warn('[슬롯] '+(i+1)+'번 복원 실패', e); }}
   _lastOut = Array.from({length:CHAR_SLOT_MAX}, (_,k)=>(!which || which.has(k)) ? (arr[k]||null) : _lastOut[k]);   // 방금 앉힌 모습이 «직전 저장» — 받은 것을 되받아 저장해도 «달라짐» 이 아니다
   if(_brokenSlots){ toast('얼굴 이미지를 못 불러온 캐릭터가 있어요. 저장된 원본은 그대로 지켜뒀어요'); }
