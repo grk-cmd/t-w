@@ -291,6 +291,7 @@ const INVITE_OFF_CODE = 'ROOM_INVITE_OFF';   // 받는 사람이 방 초대 받�
 const INVITE_REFUSED = Object.freeze({
   ROOM_INVITE_NOT_FRIEND: '친구에게만 초대를 보낼 수 있어요',
   ROOM_INVITE_HOST_ONLY: invitePerm.TEXT.blocked,   // 방장만 초대인 방에서 방장이 아니다(화면이 meta 를 받기 전에 눌렀을 때)
+  ROOM_CODE_CHANGED: '방 코드가 바뀌어서 이제 방장만 초대할 수 있어요',   // 방장이 시크릿룸 코드를 바꾼 뒤 옛 코드로 남아 있는 손님(secret-code.js)
   [INVITE_OFF_CODE]: '상대가 지금 방 초대를 받지 않아요',
   notReady: '서버에 연결된 뒤 보낼 수 있어요',
 });

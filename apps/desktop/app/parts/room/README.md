@@ -340,20 +340,20 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 
 **책임** — 방장이 켜 두면 내 시크릿룸에 한 번 들어온 사람은 다음부터 최근 방 줄(🔑)을 눌러 코드 없이 들어간다. 값의 주인은 API+DB(시크릿룸 기록의 «기억 켬» 깃발 · 기억한 사람 목록) — 계정에 붙어 PC 를 바꿔도 같고, 방장이 지우면 모든 PC 에서 지워진다. 이 PC 는 여전히 진짜 코드를 저장하지 않는다(#1070).
 - `secret-remember.js` — API endpoint 호출 · 답 모양. 손님: `learn(code)`(`POST /v2/me/secret-keys { code }` → `{ remembered, key? }` · 방장 본인은 늘 `remembered:false` — 목록에 들지 않고 F1 시크릿룸 칸으로 들어간다) · `open(key)`(`POST /v2/me/secret-keys/open { key }` → `{ code }` · 열쇠는 경로에 넣지 않는다 — 접속 로그에 남는다 · 404 `SECRET_KEY_GONE` 은 «지워짐» `null` · 그 밖은 던짐). 방장: `members()`(`GET /v2/me/secret-room/remembered` → `{ remember, members:[{ id, name, at, friend }] }` — `id` 는 서버가 만든 기억 한 줄의 id(손님 userCode 를 받지 않는다) · `friend` 는 서버가 정한 «방장의 친구인가») · `setRemember(on)`(`PATCH /v2/me/secret-room { remember }` — 끄면 서버가 목록을 모두 지운다) · `forget(ids | 'all')`(`POST /v2/me/secret-room/remembered/forget { ids }` 또는 `{ all: true }`). 모양이 틀린 답은 던진다.
-- `secret-remember-ui.js` — [⚙ 방 설정] 안 줄(두 칸 `ri` · `fsRi`). 칸이 열리면(`onPanel`) 내 시크릿룸인가를 `mySecretRoom()`(로비 · 방 입장과 같은 한 곳)으로 보고, 맞으면 목록을 읽는다. «🔑 들어온 사람이 코드를 기억» 켬 / 끔 옆에 켜져 있을 때만 [⚙ 관리] — 누르면 관리 창(`#secretRemOverlay` — 두 칸이 같이 쓰는 하나 · 연 칸이 닫히면 같이 닫힌다)이 뜬다. 창 안: «기억한 사람 (n)» · [친구 아닌 사람 모두 체크] · 줄(체크 · 이름 · «친구» · MM-DD — 스크롤바 없이 휠 · 끌기) · «n명 골랐어요» · [선택 지우기] · [모두 지우기](«기억한 n명을 모두 지울까요?» 확인 뒤) — 모두 자동 저장.
+- `secret-remember-ui.js` — [⚙ 방 설정] 안 줄(두 칸 `ri` · `fsRi`). 칸이 열리면(`onPanel`) 내 시크릿룸 안인가를 `secret-code.js` 의 `mineHere()` 로 보고, 맞으면 목록을 읽는다. «🔑 들어온 사람이 코드를 기억» 켬 / 끔 옆에 켜져 있을 때만 [⚙ 관리] — 누르면 관리 창(`#secretRemOverlay` — 두 칸이 같이 쓰는 하나 · 연 칸이 닫히면 같이 닫힌다)이 뜬다. 창 안: «기억한 사람 (n)» · [친구 아닌 사람 모두 체크] · 줄(체크 · 이름 · «친구» · MM-DD — 스크롤바 없이 휠 · 끌기) · «n명 골랐어요» · [선택 지우기] · [모두 지우기](«기억한 n명을 모두 지울까요?» 확인 뒤) — 모두 자동 저장.
 - 최근 방(`recent-rooms.js`)은 시크릿룸 줄에 `key`(서버 열쇠 id — 코드가 아님)를 함께 적는다 — `recordJoined` 가 바로 적고 `learnKey` 답을 그 줄에 붙인다. `recent-rooms-ui.js` 는 key 가 있는 줄에 🔑 를 그리고 누르면 `openKey` 로 코드를 받아 들어간다.
 
 **만드는 법** — app.js 가 방 입장 모듈 뒤 · 최근 방 바로 앞에서(코드 판정 `roomEntryMod.isRoomCode` 를 받으려고):
 
 ```js
 const secretRemember = TwSecretRemember.createSecretRemember({ api: TwApi.authed, isRoomCode: roomEntryMod.isRoomCode, isSecretCode: TwRoomState.isSecretCode });
-TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRoom, roomCode, isSecretCode: TwRoomState.isSecretCode, onPanel: roomInfoUi.onPanel, attachDragScroll: TwDragScroll.attachDragScroll,
+const secretRememberUi = TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRoom: ()=>secretCode.mineHere(), roomCode, isSecretCode: TwRoomState.isSecretCode, onPanel: roomInfoUi.onPanel, attachDragScroll: TwDragScroll.attachDragScroll,
   flashSaved: (p)=>roomInfoUi.flashSavedOf(p), notifyError });
 ```
 
 최근 방 deps 에 `learnKey: (code)=>secretRemember.learn(code).then(r=>r.key)` · UI deps 에 `openKey: (key)=>secretRemember.open(key)` · 둘 다 `notifyError`.
 
-**내놓는 것** — `TwSecretRemember`: endpoint 상수 · `isKey`(열쇠 id 모양 — 이 한 곳) · `learnOf` · `codeOf` · `membersOf` · `createSecretRemember(deps)` → `{ learn, open, members, setRemember, forget }`. `TwSecretRememberUi`: `mmdd` · `strangersOf` · `createSecretRememberUi(deps)`(밖에서 부르는 이름 없음 — `onPanel` 알림으로만 돈다).
+**내놓는 것** — `TwSecretRemember`: endpoint 상수 · `isKey`(열쇠 id 모양 — 이 한 곳) · `learnOf` · `codeOf` · `membersOf` · `createSecretRemember(deps)` → `{ learn, open, members, setRemember, forget }`. `TwSecretRememberUi`: `mmdd` · `strangersOf` · `createSecretRememberUi(deps)`→ `{ reload }`(시크릿룸 코드가 바뀌어 목록이 비었을 때 다시 읽기 · 그 밖은 `onPanel` 알림으로 돈다).
 
 **실패**
 - 시크릿룸 밖(공개 · 워킹룸)에서는 줄째 없고 아무것도 묻지 않는다. 시크릿룸 안에서 방장 목록을 못 읽으면(내 시크릿룸인지 못 읽은 것 포함) «불러오지 못했어요 [다시 시도]» — 켬 / 끔을 짐작해 그리지 않고 못 누른다. 저장 실패는 `E-ROOM-16` · 칸은 서버 값으로 되돌린다.
@@ -371,6 +371,23 @@ TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRo
 - 목록 읽기는 가고 있는 저장이 끝난 뒤에 — 저장 중에 칸을 닫았다 열면 저장 전 값이 남는다.
 
 검사: `checks/sim-secret-remember.js` · 최근 방 쪽은 `checks/sim-recent-rooms.js`.
+
+## secret-code.js · secret-code-ui.js — 🎲 시크릿룸 코드 바꾸기
+
+**책임** — 시크릿룸 방장이 [⚙ 방 설정]에서 방 코드를 한 달에 한 번 새 코드로 바꾼다. 새 코드는 서버가 뽑는다(원하는 코드는 이용 기간이 끝난 뒤 새로 후원할 때 정한다). 바꾸면 옛 코드로는 못 들어오고, 코드를 기억한 사람은 모두 지워지며, 이용 기간 · 대화 · 공지 · 집중 기록은 그대로다. 값의 주인은 API+DB. 서버가 받기 전이라 `shared/server-features.js` 의 `secretCodeChange` 가 꺼져 있고 줄째 없다(서버 작업 요청 #1475).
+
+- `secret-code.js` — `read()`(서버 `GET /v2/me/secret-room/code` 예정 · 404 `SECRET_ROOM_NOT_FOUND` 는 `null`) · `change(from)`(`POST` 같은 경로 `{ requestId, from }` — 답을 못 받고 다시 누르면 같은 `requestId`) → `{ code, expiresAt, canChange, nextAt, remembered }`. 모양이 틀린 답은 던진다. `mineHere()`(지금 내 시크릿룸 안인가 — 🔑 코드 기억 줄도 쓴다) · `shown()`(방장에게 보이고 복사될 코드) · `movedTo(room)`(앉은 채 바꾼 새 코드) · `paintShown(show)`(방 창이 그려질 때 — app.js 가 `roomEntryMod.onRoomChanged` 에 걸고 `showCode` 로 고친다. 방 입장 모듈은 이 모듈을 모른다 — 순환이 안 생기게).
+- `secret-code-ui.js` — [⚙ 방 설정] 맨 아래 줄(두 칸 `ri` · `fsRi`). [코드 바꾸기] → 확인 창 → [새 코드로 바꾸기]. 날짜는 서버의 `nextAt` 을 그대로 보인다(앱은 한 달을 세지 않는다).
+
+**deps** — 두 파일의 JSDoc. `secret-code.js` 의 `onMoved(from, to)`(이 PC 에서 바꿨거나, 읽어 보니 다른 PC 에서 바뀌었을 때 · 답을 못 받은 바꾸기도 다음 읽기에서) 는 app.js 가 잇는다: 내 시크릿룸 다시 읽기 · «연결된 방» 코드 · 🔑 기억한 사람 줄 · 코드 입력칸의 옛 코드 비우기 · 이 PC 대화 저장 옮기기(`chatHistory.moveRoom`).
+
+**함정**
+- 앉아 있는 사람은 들어올 때 쓴 코드를 나갈 때까지 쓴다. `Presence.roomCode()` 는 바꾼 뒤에도 옛 코드라 «내 시크릿룸 코드 === 지금 방 코드» 로 내 방인지 가르면 방장 줄이 사라진다 — `mineHere()` 를 쓴다. 사람에게 보이거나 복사되는 코드는 `shown()`.
+- 이 PC 대화 저장은 새 코드로 옮기고, 앉아 있는 동안 옛 코드로 오는 읽기 · 쓰기 · 지우기는 `chat-history.js` 가 새 코드 자리로 바꿔 보낸다.
+- 손님에게는 새 코드를 알리지 않는다. 옛 코드로 남은 손님의 초대는 서버가 `ROOM_CODE_CHANGED` 로 거절한다(`room-invite-ui.js` 안내 문구).
+- 켤 때 같은 PR 에서 `codeApi` 의 `noServer` 자리를 진짜 호출(`get()` · `change({ requestId, from })`)로 갈아 끼우고, 도움말 7-8 에 [코드 바꾸기]를 적고 `checks/server-routes.json` 에 endpoint 둘을 더한다.
+
+검사: `checks/sim-secret-code.js`(대화 저장 옮기기 포함).
 
 ## room-pw.js · room-pw-ui.js — 🔒 잠긴 방 입장(비밀번호)
 

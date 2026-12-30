@@ -1,12 +1,12 @@
 /* secret-remember-ui.js — 🔑 [⚙ 방 설정] 안 «들어온 사람이 코드를 기억» 줄(내 시크릿룸 안 · 방장만 · 자동 저장) — B-1129-5.
    방 설정 칸(room-info-ui.js)의 열림 · 닫힘 알림(onPanel)을 받아 줄을 읽고 그린다. 같은 칸이 방 창(ri) · F1 방 연결 탭(fsRi) 두 곳에 있다.
-   내 시크릿룸인가는 로비 · 방 입장과 같은 한 곳(room-lobby-provider.js mySecretRoom)으로 가른다 — 코드가 지금 방과 같을 때만 줄이 보인다.
+   내 시크릿룸 안인가는 secret-code.js mineHere 로 가른다 — 앉은 채 코드를 바꾼 뒤에도 줄이 남는다.
    값의 주인은 서버(secret-remember.js) — 못 읽으면 «불러오지 못했어요 · 다시 시도»(켬 / 끔을 짐작해 그리지 않는다) · 저장 실패는 E-ROOM-16 으로 알리고 서버 값으로 되돌린다.
    끄면 서버가 기억한 사람을 모두 지운다(다시 켜면 빈 목록부터) — 칸 아래 안내 글이 말한다.
    «친구» 표시 · [친구 아닌 사람 모두 체크] 는 서버가 준 줄마다의 friend 값으로(앱은 손님 userCode 를 받지 않는다).
    기억한 사람 목록 · 지우기는 줄 옆 [⚙ 관리] 가 여는 창(#secretRemOverlay) 하나에 있다 — 두 칸이 같이 쓰고, 연 칸이 닫히면 같이 닫힌다. 모두 지우기는 한 번 확인한다.
    이름은 남이 정한 값이라 textContent 로만 넣는다.
-   classic script(window.TwSecretRememberUi) — app.js 가 방 입장 모듈 뒤(최근 방 바로 앞)에서 createSecretRememberUi(deps) · 밖에서 부르는 이름 없음. 검사: checks/sim-secret-remember.js */
+   classic script(window.TwSecretRememberUi) — app.js 가 방 입장 모듈 뒤(최근 방 바로 앞)에서 createSecretRememberUi(deps) · 밖에서 부르는 이름은 reload(시크릿룸 코드가 바뀌어 목록이 비었을 때). 검사: checks/sim-secret-remember.js */
 (function(){
 
 const VIEWS = Object.freeze(['ri', 'fsRi']);   // 칸 id 머리 — room-info-ui.js VIEWS 와 같다
@@ -211,6 +211,8 @@ $('secretRemForgetAll').onclick = () => { $('secretRemConfirm').hidden = false; 
 $('secretRemConfirmNo').onclick = () => { $('secretRemConfirm').hidden = true; };
 $('secretRemConfirmYes').onclick = () => { $('secretRemConfirm').hidden = true; if(owner) save(owner, () => remember.forget('all')); };
 $('secretRemClose').onclick = closeManage;
+/** 서버가 목록을 바꿨다 — 열린 칸이 있으면 다시 읽는다 */
+function reload(){ if(views.some((v) => v.open)) load(); }
 attachDragScroll($('secretRemRows'));
 /* Esc 는 이 창만(확인 줄이 떠 있으면 그것부터) 닫는다 — window 캡처라 ESC 스택(win-stack.js)보다 먼저 받아 아래 방 창 · 설정 창이 같이 닫히지 않는다(room-pw-ui.js 와 같다) */
 window.addEventListener('keydown', (e) => {
@@ -219,6 +221,7 @@ window.addEventListener('keydown', (e) => {
   if(!$('secretRemConfirm').hidden) $('secretRemConfirm').hidden = true; else closeManage();
 }, true);
 
+return { reload };
 }
 
 window.TwSecretRememberUi = { mmdd, strangersOf, createSecretRememberUi };
