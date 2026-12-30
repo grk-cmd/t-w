@@ -95,6 +95,7 @@ const ROOM_LOST_MSG = Object.freeze({
   closed: '관리자가 방을 닫았어요',
   version: '최신 업데이트에서만 방을 이용할 수 있어요. 공지의 링크로 업데이트해 주세요.',
 });
+const SECRET_CLOSED_TEXT = '시크릿룸이 닫혔어요. 방장이 코드를 바꿨다면 새 코드로 들어와 주세요';   // 서버가 closed 하나로 알려 관리자 종료와 가르지 못한다
 const ROOM_LOST_QUIET = Object.freeze(['off', 'maintenance', 'accountGone', 'hubClosed', 'sessionLost']);   // sessionLost — 기기 안내 화면이 따로 뜬다(login-flow)
 const ROOM_REPLACED_TEXT = '다른 PC에서 이 방에 들어왔어요';
 const DEVICE_BLOCKED_TEXT = '이 PC가 지금 서버에 연결돼 있지 않아요. 안내 창의 버튼을 눌러 주세요';
@@ -111,7 +112,13 @@ function makeRoomProvider(create, pw){
     /* 방 안에서 이어 가지 못했다(오래 끊김 · 관리자 종료 · 판이 낮음 · 로그인 끊김) — 방에서 나온다. 다시 들어오면 서버가 같은 방으로 붙인다. */
     onLost: (code)=>{
       console.warn('[방] 방을 이어 가지 못했다 —', code);
-      if(ROOM_LOST_QUIET.indexOf(code) < 0){ if(ROOM_LOST_MSG[code]) toast(ROOM_LOST_MSG[code]); else TwErrorCodes.notify('E-ROOM-10', code); }
+      if(code === 'closed' && _switching){   // 내가 코드를 바꿔서 닫혔다 — 안내 · 다시 들어가기는 switchSecretRoom 이 한다
+        _switching.closed = true;
+        if(!_switching.leaving) _switching.leaving = doLeaveRoom();
+        return;
+      }
+      const msg = (code === 'closed' && roomState.isSecretCode(Presence.roomCode())) ? SECRET_CLOSED_TEXT : ROOM_LOST_MSG[code];
+      if(ROOM_LOST_QUIET.indexOf(code) < 0){ if(msg) toast(msg); else TwErrorCodes.notify('E-ROOM-10', code); }
       Promise.resolve(doLeaveRoom()).catch(()=>{});
     },
     /* 🔒 시크릿룸은 오래 끊겨도(절전 · 인터넷 끊김) 방을 놓지 않는다 — 다시 붙으면 같은 방으로 들어간다. 지인끼리 쓰는 방이라 자리 선점 문제가 없다(자리비움 자동 퇴장 예외와 같은 까닭) */
@@ -540,13 +547,6 @@ function _refreshSecretRoomUI(){
 }
 let _hoppingRoom = false;   // 🎲 방 갈아타기 중(아래 doHopRandomRoom) — refreshInviteUI 도 읽어서 여기 둔다
 let _wasInRoom = false;   // 방 안 → 밖으로 바뀐 순간을 잡는다(모달이 열린 채 나가면 로비가 다시 읽어야 한다)
-/* 방 안 «연결된 방» 에 보이고 [복사] 가 복사하는 코드 — 처음엔 들어온 코드. 시크릿룸 방장이 코드를 바꿨으면 위층(secret-code.js paintShown)이 새 코드로 고친다.
-   null 은 «지금 코드를 확인하지 못함» — 글은 두고 복사만 막는다(못 쓰는 코드를 건네지 않게). */
-let _shownCode = null;
-function showCode(code){
-  _shownCode = code;
-  if(code) ['inviteRoomLbl','fsInviteRoomLbl'].forEach(id=>{ const el=document.getElementById(id); if(el) el.textContent=code; });
-}
 function refreshInviteUI(){ const on=Presence.active();
   // 갈아타는 동안(나갔다 바로 들어감)은 «나온 순간» 이 아니다 — 끝에 finally 가 다시 부를 때 판정한다(실패해 밖에 남으면 그때 알림)
   const left = !_hoppingRoom && _wasInRoom && !on;
@@ -555,12 +555,13 @@ function refreshInviteUI(){ const on=Presence.active();
   document.getElementById('inviteIdle').style.display=on?'none':'';
   document.getElementById('inviteActive').style.display=on?'':'none';
   document.getElementById('inviteModal').classList.toggle('in-room', on);   // 방 안 화면은 버튼 몇 줄뿐 — 로비 폭 대신 좁게(CSS #inviteModal.in-room)
-  if(on) showCode(Presence.roomCode());
+  if(on) document.getElementById('inviteRoomLbl').textContent=Presence.roomCode();
   // ★ 설정 패널 "멀티모드" 탭 안에 인라인으로 넣어둔 동일한 UI도 같이 갱신 — 모달(inviteOverlay)이든
   //   설정 패널 탭이든 어느 쪽에서 방을 만들거나 나가도 둘 다 항상 일치된 상태를 보여줌.
   const fi=document.getElementById('fsInviteIdle'), fa=document.getElementById('fsInviteActive');
   if(fi) fi.style.display=on?'none':'';
   if(fa) fa.style.display=on?'':'none';
+  const flbl=document.getElementById('fsInviteRoomLbl'); if(on && flbl) flbl.textContent=Presence.roomCode();
   /* 🎲 방 갈아타기 버튼 — 워킹룸에 있을 때만 보인다.
      투게더룸·시크릿룸에서는 숨긴다: 라이선스로 연 방이나 후원 특전 방을 버리고 모르는 사람 방으로
      가는 건 이 버튼의 용도가 아니고, findRandomRooms 도 워킹룸만 후보로 준다. */
@@ -782,6 +783,36 @@ async function doHopRandomRoom(){
   }
 }
 
+/* 🎲 시크릿룸 코드 바꾸기 — 바꾸면 서버가 방을 닫는다. 닫힘 알림(left closed)은 답보다 먼저도, 늦게도 온다.
+   기다리는 사이 직접 나갔거나 다른 방에 들어가기 시작했으면 다시 들어가지 않는다. */
+const SECRET_SWITCHED_TEXT = '방 코드를 바꾸고 새 코드로 다시 들어왔어요';
+let _switching = null;   // 바꾸는 중 — { closed: 닫힘 알림을 받음, leaving: 나가는 중 }
+/** @param {() => Promise<string>} change 바꾸고 새 코드를 준다 — 실패는 던진다(방이 그대로면 여기서도 던진다)
+ *  @param {(to: string|null) => Promise<void>} settle 방에서 나온 뒤 · 들어가기 전에 할 일. null 은 답을 못 받았는데 방이 닫힘 */
+async function switchSecretRoom(change, settle){
+  const from = Presence.roomCode(), seq = _joinSeq;
+  const sw = _switching = { closed: false, leaving: null };
+  _hoppingRoom = true;   // 잠깐 방 밖인 동안 로비를 읽지 않게(방 갈아타기와 같다)
+  try{
+    let to = null;
+    try{ to = await change(); }
+    catch(e){ if(!sw.closed) throw e; console.warn('[방] 코드 바꾸기 답을 못 받았는데 방이 닫혔다', e); }
+    const here = Presence.roomCode() === from;
+    if(here) sw.leaving = doLeaveRoom();
+    await sw.leaving;
+    _switching = null;
+    await settle(to);
+    if(!to){ toast(SECRET_CLOSED_TEXT); return; }
+    if(!(here || sw.closed) || seq !== _joinSeq) return;
+    try{ await _whileJoining(() => startRoom(to)); }
+    catch(e){ TwErrorCodes.notify('E-ROOM-08', e); return; }   // 코드는 이미 바뀌었다 — «바꾸지 못했어요» 로 알리지 않게 여기서 끝낸다
+    if(Presence.roomCode() === to) toast(SECRET_SWITCHED_TEXT);
+  }finally{
+    _switching = null; _hoppingRoom = false;
+    refreshInviteUI();
+  }
+}
+
 /* 🔒 별표(*) 한 글자로 코드 공간을 가른다 — "1234"는 COZY, "1234*"는 SCRT.
    COZY와 SCRT가 둘 다 4자리라 숫자만 보고는 구분할 수 없었고, 조회로 추측하면
    같은 4자리를 쓰는 두 방이 공존할 때 한쪽이 가려진다. 별표는 입력에 명시적으로 담기므로
@@ -941,9 +972,7 @@ async function doLeaveRoom(opt){
   if(typeof settingsMod.applyExtraSeatForMode==='function') settingsMod.applyExtraSeatForMode();
 }
 async function doCopyRoomCode(){
-  if(!Presence.roomCode()) return;
-  const code=_shownCode;
-  if(!code){ toast('지금 방 코드를 확인하지 못했어요. 방 창을 다시 열어 주세요'); return; }
+  const code=Presence.roomCode(); if(!code) return;
   /* 🏷️ [2026-10-02 #9] **접두어까지 통째로 복사한다.** WORK-1234 와 PLAY-1234 가 따로 공존하므로 4자리만으로는
      어느 방인지 모른다. 받은 친구가 입력칸에 붙여 넣으면 정리기가 4자리만 남기고 라벨을 그 접두어로 바꾼다
      (_setupRoomCodeInput) — 따로 고를 필요가 없다. (예전: COZY- 를 떼고 4자리만 복사) */
@@ -1073,9 +1102,8 @@ return {
   _mockRoomAllowed,
   _srFmtDate,
   doLeaveRoom,
-  doCopyRoomCode,
+  switchSecretRoom,  // 시크릿룸 코드를 바꾸고 새 코드로 다시 들어가기 — 🎲 시크릿룸 코드 바꾸기
   dropFilledCode,  // 코드 칸에 채워 둔 옛 시크릿룸 코드 비우기 — 🎲 시크릿룸 코드 바꾸기
-  showCode,        // 보이고 복사될 방 코드 고치기 — 🎲 시크릿룸 코드 바꾸기
   makeMockProvider,
   refreshInviteUI,
   startRoom,

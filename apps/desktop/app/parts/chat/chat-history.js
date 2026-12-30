@@ -203,16 +203,8 @@ export function createChatHistory(deps){
   const keep = (room) => !!storeFor && !!account && keepsLocal(room, channelOf ? channelOf() : null);
   function bindChannel(fn){ channelOf = fn; }
   function setAccount(code){ account = (typeof code === 'string' && code) ? code : null; }
-  /* 앉은 채 시크릿룸 코드가 바뀌면 방 코드는 옛것 그대로인데 저장은 새 코드로 옮긴다 — 저장소에 닿는 방 코드를 모두 여기서 바꿔 읽고 쓴다(moveRoom) */
-  const movedRooms = new Map();   // 옛 코드 → 새 코드(이번 실행)
-  const savedAs = (room) => { let r = room; while(movedRooms.has(r)) r = movedRooms.get(r); return r; };
-  function byRoom(st){
-    const out = Object.assign({}, st);
-    for(const k of ['load', 'put', 'del', 'wipeTab', 'wipeRoom', 'getTabs', 'setTab']) out[k] = (room, ...a) => st[k](savedAs(room), ...a);
-    return out;
-  }
   function storeOf(code){
-    if(!stores.has(code)) stores.set(code, byRoom(storeFor(code)));
+    if(!stores.has(code)) stores.set(code, storeFor(code));
     return stores.get(code);
   }
   /* 그 계정 저장소 — 옛 칸 가져오기가 끝난 뒤에 돌려준다(먼저 쓰면 옛 줄이 나중에 덮여 들어온다) */
@@ -374,11 +366,8 @@ export function createChatHistory(deps){
   /* 아래는 지금 계정 칸 — 계정을 걸기 전이면 할 일이 없다(저장한 것이 없다) */
   const mine = (fn, none) => (storeFor && account) ? storeReady(account).then(fn) : Promise.resolve(none);
   const wipeRoom = (room) => room ? mine(st => st.wipeRoom(room), null) : Promise.resolve(null);
-  /* 시크릿룸 코드가 바뀜(secret-code.js) — 이 PC 저장을 새 코드로 옮겨, 다음에 새 코드로 들어와도 지난 대화가 이어진다 */
-  function moveRoom(from, to){
-    movedRooms.delete(to); movedRooms.set(from, to);
-    return mine(st => st.moveRoom(from, to), null);
-  }
+  /* 시크릿룸 코드가 바뀜(secret-code.js) — 이 PC 저장을 새 코드로 옮긴다. 옛 방에서 나온 뒤 · 새 코드로 들어가기 전에 부른다 */
+  const moveRoom = (from, to) => mine(st => st.moveRoom(from, to), null);
   const wipeAll = () => mine(st => st.wipeAll(), null);
   const count = () => mine(st => st.count(), 0);
   /* 계정 놓기 — 그 계정 칸을 지운다. 놓는 길이 계정 코드를 먼저 지우므로 코드를 받는다(account.js _wipeAccountLocal)

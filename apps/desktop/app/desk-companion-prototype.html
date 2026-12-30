@@ -1929,10 +1929,10 @@
   /* 🎲 방 코드 줄(secret-code-ui.js) */
   .ri-box .ri-edit:disabled{opacity:.45;cursor:default;}
   .ri-box .ri-code-now.on{font-weight:bold;letter-spacing:.5px;color:var(--tw-ink);}
-  .ri-box .ri-code-done{margin:8px 0 6px;padding:8px;font-size:11.5px;border:1px solid var(--tw-line);border-radius:var(--win-radius-el);background:var(--tw-bg-face);}
-  .ri-box .ri-code-done[hidden]{display:none;}
   .ri-box .ri-code-list{margin:6px 0 8px;padding-left:16px;line-height:1.65;}
   .ri-box .ri-code-want{display:flex;margin:0 0 8px;font-size:11px;font-weight:bold;color:#b0301f;}
+  .ri-box .ri-code-want span:last-child{white-space:pre-line;}
+  .ri-box .ri-code-warn{color:#b0301f;}
   .ri-box .ri-code-want span:first-child{flex:none;width:16px;}
   /* 🔑 코드 기억 줄(secret-remember-ui.js) */
   .ri-box .ri-rem{margin-top:10px;}
@@ -6306,14 +6306,13 @@
           </div>
           <!-- 🎲 방 코드 바꾸기(내 시크릿룸만 · 한 달에 한 번) — room/secret-code-ui.js -->
           <div id="fsRiCodeRow" class="ri-pw" hidden>
-            <div class="ri-pw-line"><span class="ri-pw-lbl">🎲 방 코드</span><span id="fsRiCodeNow" class="ri-pw-state ri-code-now"></span><button type="button" id="fsRiCodeRetry" class="lc-btn ghost ri-edit" hidden>다시 시도</button><button type="button" id="fsRiCodeCopy" class="lc-btn ghost ri-edit" hidden>복사</button><button type="button" id="fsRiCodeBtn" class="lc-btn ghost ri-edit" hidden>코드 바꾸기</button></div>
+            <div class="ri-pw-line"><span class="ri-pw-lbl">🎲 방 코드</span><span id="fsRiCodeNow" class="ri-pw-state ri-code-now"></span><button type="button" id="fsRiCodeRetry" class="lc-btn ghost ri-edit" hidden>다시 시도</button><button type="button" id="fsRiCodeBtn" class="lc-btn ghost ri-edit" hidden>코드 바꾸기</button></div>
             <div id="fsRiCodeConfirm" class="ri-pw-confirm" hidden>
               <b>새 코드로 바꿀까요?</b>
               <ul id="fsRiCodeList" class="ri-code-list"></ul>
               <div class="ri-code-want"><span>★</span><span id="fsRiCodeWant"></span></div>
               <div class="code-btns"><button type="button" id="fsRiCodeNo">취소</button><button type="button" id="fsRiCodeYes">새 코드로 바꾸기</button></div>
             </div>
-            <div id="fsRiCodeDone" class="ri-code-done" hidden><b>새 코드로 바꿨어요.</b><br>다시 부를 사람에게 새 코드를 알려 주거나 [친구 초대하기]로 불러 주세요.</div>
             <div id="fsRiCodeHint" class="rc-hint"></div>
           </div>
         </div>
@@ -9293,14 +9292,13 @@
           </div>
           <!-- 🎲 방 코드 바꾸기(내 시크릿룸만 · 한 달에 한 번) — room/secret-code-ui.js -->
           <div id="riCodeRow" class="ri-pw" hidden>
-            <div class="ri-pw-line"><span class="ri-pw-lbl">🎲 방 코드</span><span id="riCodeNow" class="ri-pw-state ri-code-now"></span><button type="button" id="riCodeRetry" class="lc-btn ghost ri-edit" hidden>다시 시도</button><button type="button" id="riCodeCopy" class="lc-btn ghost ri-edit" hidden>복사</button><button type="button" id="riCodeBtn" class="lc-btn ghost ri-edit" hidden>코드 바꾸기</button></div>
+            <div class="ri-pw-line"><span class="ri-pw-lbl">🎲 방 코드</span><span id="riCodeNow" class="ri-pw-state ri-code-now"></span><button type="button" id="riCodeRetry" class="lc-btn ghost ri-edit" hidden>다시 시도</button><button type="button" id="riCodeBtn" class="lc-btn ghost ri-edit" hidden>코드 바꾸기</button></div>
             <div id="riCodeConfirm" class="ri-pw-confirm" hidden>
               <b>새 코드로 바꿀까요?</b>
               <ul id="riCodeList" class="ri-code-list"></ul>
               <div class="ri-code-want"><span>★</span><span id="riCodeWant"></span></div>
               <div class="code-btns"><button type="button" id="riCodeNo">취소</button><button type="button" id="riCodeYes">새 코드로 바꾸기</button></div>
             </div>
-            <div id="riCodeDone" class="ri-code-done" hidden><b>새 코드로 바꿨어요.</b><br>다시 부를 사람에게 새 코드를 알려 주거나 [친구 초대하기]로 불러 주세요.</div>
             <div id="riCodeHint" class="rc-hint"></div>
           </div>
         </div>
