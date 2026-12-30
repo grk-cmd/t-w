@@ -450,13 +450,14 @@ function readPads(){
 /* ── 🔊 소리 확인(WASAPI) ─────────────────────────────────────────────────
    그 프로그램이 지금 소리를 내는가 — 등록한 강의 창이 앞일 때만 main 이 묻는다(규칙은 sound-wasapi.js).
    ⚠️ 읽기는 일꾼(sound-worker.js)에서 돈다 — soundOf 는 마지막 답을 돌려주고 다음 답을 부탁만 한다(기다리지 않는다).
-   답: 'on' · 'off' · 'wait'(아직 답이 없음) · 'fail'(일꾼을 못 씀 · 읽기 실패나 답 없음이 SOUND_FAIL_MS 넘게 이어짐). */
+   답: 'on' · 'off' · 'wait'(아직 답이 없음) · 'fail'(일꾼을 못 씀 · 읽기 실패나 답 없음이 SOUND_FAIL_MS 넘게 이어짐).
+   못 읽은 장치가 있을 때(complete 거짓) 소리가 안 보이면 'off' 가 아니라 모름이다 — 'wait' 로 두고 이어지면 'fail'. */
 const SOUND_WORKER_NAME = 'sound-worker.js';
 const SOUND_FAIL_MS = 10 * 1000;   // 장치를 바꾸는 순간의 실패는 넘기고, 이만큼 이어지면 고장으로 본다
 const SOUND_STALE_MS = 3 * 1000;   // 이보다 오래된 답은 지금 소리로 보지 않는다(강의에서 떠났다 돌아온 첫 물음)
 let _sndWorker = null, _sndWorkerDone = false;
 let _sndAsking = false;            // 부탁한 답이 아직 안 왔다 — 일꾼에 쌓지 않는다
-let _sndNames = null, _sndAt = 0;  // 마지막으로 읽힌 답과 그 시각
+let _snd = null, _sndAt = 0;       // 마지막으로 읽힌 답({ names, complete })과 그 시각
 let _sndBadSince = 0;              // 답을 못 받기 시작한 때(0 = 잘 받는 중)
 let _sndAskedAt = 0;               // 마지막으로 물은 때 — 오래 안 물었으면 고장 시계를 새로 센다
 
@@ -472,7 +473,7 @@ function _startSndWorker(){
     if(m && typeof m.log === 'string'){ _log(m.log); return; }
     if(m && m.off){ _sndWorkerGone(''); return; }   // 까닭은 log 로 왔다
     _sndAsking = false;
-    if(m && Array.isArray(m.names)){ _sndNames = m.names; _sndAt = Date.now(); _sndBadSince = 0; }
+    if(m && m.sound){ _snd = m.sound; _sndAt = Date.now(); }
   });
   _sndWorker.on('error', (err) => _sndWorkerGone(err && err.message || String(err)));
   _sndWorker.on('exit', (code) => { if(_sndWorker) _sndWorkerGone('종료 코드 ' + code); });
@@ -485,7 +486,9 @@ function soundOf(exeName){
   if(now - _sndAskedAt > SOUND_STALE_MS) _sndBadSince = 0;
   _sndAskedAt = now;
   if(!_sndAsking){ _sndAsking = true; _sndWorker.postMessage({ read: true }); }
-  if(_sndNames && now - _sndAt <= SOUND_STALE_MS) return _sndNames.includes(String(exeName).toLowerCase()) ? 'on' : 'off';
+  const fresh = !!_snd && now - _sndAt <= SOUND_STALE_MS;
+  const heard = fresh && _snd.names.includes(String(exeName).toLowerCase());
+  if(heard || (fresh && _snd.complete)){ _sndBadSince = 0; return heard ? 'on' : 'off'; }
   if(!_sndBadSince) _sndBadSince = now;
   return now - _sndBadSince > SOUND_FAIL_MS ? 'fail' : 'wait';
 }

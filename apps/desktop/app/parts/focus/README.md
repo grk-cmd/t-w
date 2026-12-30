@@ -44,7 +44,7 @@
 **내놓는 것** — `step(lec, { lastInput, figure })` · `on()`(좌석 자세 `status/seat-state.js` · 자동 자리비움 `room/presence.js`) · `tabShown()` · `escWindow` · 순수 `createListen` · `statusOf`.
 **판정** — 소리가 끊겨도 30초는 듣는 중(강의 중 조용한 구간) · 1시간 손을 안 대면 묻고(`#lecAsk`) 처음 물은 때부터 5분 안에 답이 없으면 멈춘다(묻는 5분은 쌓인다) · 멈춘 뒤에는 [이어서 듣기]를 눌러야 다시 쌓인다. 피규어 모드면 쌓지 않는다.
 **main 쪽** — 창 제목 견주기 · 등록할 말 확인은 `lecture-match.js`(순수) · 등록은 `lecture-store.js`(userData/focus-lectures.json · 이 PC 에만 · 창 제목은 저장하지 않음) · 소리는 `sound-wasapi.js` 를 일꾼 `sound-worker.js` 에서(등록한 강의 창이 앞일 때만 묻는다). Windows 만 — 맥은 창 제목 · 소리를 못 읽어 칸을 숨긴다(`soundSupported`).
-**함정** — 소리는 프로그램 단위로만 안다(강의를 멈춰도 같은 브라우저의 다른 탭에서 음악이 나오면 쌓인다). 창 제목 · 등록한 말은 진단 기록에 적지 않는다. `on()` 은 앞 창 소식이 5초 끊기면 거짓 — 자리비움이 막힌 채 남지 않게.
+**함정** — 소리는 프로그램 단위로만 안다(강의를 멈춰도 같은 브라우저의 다른 탭에서 음악이 나오면 쌓인다). 못 읽는 소리 장치가 있는 PC 에서는 강의 소리가 보이면 쌓고, 안 보이면 «멈춤» 이 아니라 «모름» 이라 10초 뒤 E-FOCUS-15 로 알린다. 창 제목 · 등록한 말은 진단 기록에 적지 않는다. `on()` 은 앞 창 소식이 5초 끊기면 거짓 — 자리비움이 막힌 채 남지 않게.
 검사: `checks/sim-lecture-focus.js` · `checks/sim-lecture-sound.js`.
 
 ## focus-progress.js — ⏱ 포커스 진척(서버 값 · 못 올린 초)
