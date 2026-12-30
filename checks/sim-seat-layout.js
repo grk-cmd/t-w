@@ -72,6 +72,7 @@ for(const [name, fm, fa, fh] of breaks){
 say('── 4. 동작 — 좌석 줄 자리 · 간격 · 올라탄 좌석 · 카메라 값');
 {
   const CAP = 1.1;
+  const REAL_PIN = (() => { const w = {}; new Function('window', 'module', ['seat-pin.js', 'parts/room/seat-pin.js', 'app/parts/room/seat-pin.js'].map(read).find(Boolean))(w, undefined); return w.TwSeatPin; })();   // 고정 판정은 진짜 모듈로
   function runLayout(seats, o){
     const log = [];
     const V = {
@@ -82,9 +83,9 @@ say('── 4. 동작 — 좌석 줄 자리 · 간격 · 올라탄 좌석 · 카
       clampDeskPan: (x, y) => { log.push('clamp'); return { x: Math.max(-0.2, Math.min(0.2, x)), y: Math.max(-0.1, Math.min(0.1, y)) }; },
       seatDeskHalfWidth: (s, forZoom) => { V._dc = (V._dc || 0) + 1; return forZoom ? Math.min(s.hw, CAP) : s.hw; },
       rideBenchMod: { _rideBottom: (s) => { let b = s; while(b.ridingOn) b = b.ridingOn; return b; } },
-      seatCameraMod: { applyCameraAndCanvas: (c, w) => log.push(['cam', +c.toFixed(6), +w.toFixed(6)]) },
+      seatCameraMod: { applyCameraAndCanvas: (c, w, pin) => { V.pin = pin; log.push(['cam', +c.toFixed(6), +w.toFixed(6)]); } },
     };
-    const W = { TwSeatPin: { pinFirst: (ss, mode) => { log.push('pin:' + mode); if(mode !== 'right') return false; const i = ss.findIndex(s => s.isMe); if(i <= 0) return false; const [m] = ss.splice(i, 1); ss.unshift(m); return true; } } };
+    const W = { TwSeatPin: { ROW: 'row', RIGHT: 'right', LEFT: 'left', activeMode: REAL_PIN.activeMode, pinFirst: (ss, mode) => { log.push('pin:' + mode); return REAL_PIN.pinFirst(ss, mode); } } };
     const st = {};
     let modApi = null;
     if(typeof MOD === 'string' && MOD){
@@ -109,7 +110,7 @@ say('── 4. 동작 — 좌석 줄 자리 · 간격 · 올라탄 좌석 · 카
       const f = new Function(...names, 'window', 'TwSeatPin', '__V', SRC.slice(a, b) + '\nlayoutSeats(); __V.deskPanX = deskPanX; __V.deskPanY = deskPanY; __V._cachedRowCenter = _cachedRowCenter; __V._cachedRowSpan = _cachedRowSpan;');
       f(...names.map(n => V[n]), W, W.TwSeatPin, V);
     }
-    return { api: modApi, deskCalls: () => V._dc || 0, log, xs: seats.map(s => +(s.targetX || 0).toFixed(6)), pan: [V.deskPanX, V.deskPanY], cache: [+V._cachedRowCenter.toFixed(6), +V._cachedRowSpan.toFixed(6)] };
+    return { api: modApi, pin: V.pin, deskCalls: () => V._dc || 0, log, xs: seats.map(s => +(s.targetX || 0).toFixed(6)), pan: [V.deskPanX, V.deskPanY], cache: [+V._cachedRowCenter.toFixed(6), +V._cachedRowSpan.toFixed(6)] };
   }
   const J = (x) => JSON.stringify(x);
   /* 혼자 — 0번은 맨 오른쪽(0) · 폭은 하한 1.2 */
@@ -139,6 +140,34 @@ say('── 4. 동작 — 좌석 줄 자리 · 간격 · 올라탄 좌석 · 카
   chk(ss[0] === me && r.log.includes('tabs') && J(r.xs) === J([0, -2.15]), '맨 오른쪽 고정 — 나를 0번으로 · 좌석 탭 다시 그림');
   r = runLayout([{ isMe: true, hw: 1 }], { mode: 'right' });
   chk(!r.log.includes('tabs'), '  이미 0번이면 탭을 안 그린다');
+  /* 📌 내 자리 고정(B-1213-1) — 고정한 자리의 x 가 사람 수와 상관없이 0 이라야 화면에서 안 미끄러진다 */
+  {
+    const crowd = (src, mode, n, hw) => { const me2 = { isMe: true, hw: 0.85 }; const ss2 = [me2]; for(let i = 1; i < n; i++) ss2.push({ remote: true, hw: hw || 0.85 }); const o = runLayout(ss2, { mode, src }); return { me: +me2.targetX.toFixed(6), xs: o.xs, pin: o.pin, api: o.api, ss: ss2 }; };
+    const pinRow = (src) => {
+      const c = [];
+      c.push(['right', 'left'].every(m => [1, 2, 3, 8].every(n => crowd(src, m, n).me === 0)));
+      const l3 = crowd(src, 'left', 3), r3 = crowd(src, 'right', 3);
+      c.push(J(l3.xs) === J([3.7, 1.85, 0]) && J(r3.xs) === J([0, -1.85, -3.7]));
+      c.push(J(l3.pin) === J({ mode: 'left', far: 4.55, near: -0.85 }) && J(r3.pin) === J({ mode: 'right', far: -4.55, near: 0.85 }));
+      c.push(crowd(src, 'row', 3).pin === null && crowd(src, 'left', 1).pin === null);
+      /* 맨 왼쪽 고정에서 남의 책상 끌기 — 보이는 자리에서 다시 부르면 제 번호 */
+      c.push(l3.api.slotIndexAt(3.7, l3.ss[0]) === 0 && l3.api.slotIndexAt(1.85, l3.ss[0]) === 1);
+      /* 큰 책상 — 끝은 줌 상한(1.1)이 아니라 실제 폭까지 */
+      c.push(Math.abs(crowd(src, 'right', 2, 2).pin.far - (-(0.85 + 0.15 + 1.1) - 2)) < 1e-9);
+      /* 내가 남의 머리에 올라타면 줄 끝 사람이 기준 */
+      const f1 = { remote: true, hw: 0.85 }, f2 = { remote: true, hw: 0.85 }, up = { isMe: true, hw: 0.85, ridingOn: f2 };
+      const o = runLayout([f1, f2, up], { mode: 'left', src });
+      c.push(f2.targetX === 0 && J(o.pin) === J({ mode: 'left', far: 2.7, near: -0.85 }));
+      return c;
+    };
+    const names = ['★ 1 · 2 · 3 · 8명 어느 쪽 고정이어도 내 자리는 x = 0', '  왼쪽 고정은 오른쪽으로 · 오른쪽 고정은 왼쪽으로만 늘어난다', '  카메라에 줄 양 끝(책상 폭까지)을 넘긴다', '  «줄 안에 함께» · 혼자면 고정 정보 없음(예전 그대로)', '  맨 왼쪽 고정에서 책상 끌기 칸도 같은 원점', '  끝 책상이 크면 실제 폭까지', '  올라타면 줄 끝에 앉은 사람이 기준'];
+    pinRow(undefined).forEach((ok, i) => chk(ok, names[i]));
+    for(const [name, from, to] of [
+      ['맨 왼쪽 고정의 원점을 안 옮김', 'out.forEach((x, s)=>out.set(s, x - prevX));', '{}'],
+      ['far · near 를 뒤집음', '{ mode, far: rightEnd, near: leftEnd }', '{ mode, far: leftEnd, near: rightEnd }'],
+      ['끝 폭에 줌 상한', 'minX - rowHalf(placed[placed.length - 1], 0)', 'minX - rowHalf(placed[placed.length - 1], 1)'],
+    ]){ const m = MOD.replace(from, to); chk(m !== MOD && pinRow(m).some(ok => !ok), '  mutation test — ' + name); }
+  }
   /* 이동 오프셋은 매번 안전 범위로 당긴다 */
   r = runLayout([{ isMe: true, hw: 1 }], { panX: 5, panY: -5 });
   chk(J(r.pan) === J([0.2, -0.1]), '이동 오프셋은 clampDeskPan 결과로 다시 쓴다');

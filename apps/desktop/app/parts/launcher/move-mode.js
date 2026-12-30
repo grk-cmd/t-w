@@ -64,12 +64,12 @@ let _moveModeJustToggled=false;   // 버튼 클릭 직후 신호 — bindMoveMod
    deskPanX/Y는 화면 비율(단위 없음) — 마우스 이동 픽셀 ÷ 창 크기. 실행 화면 캔버스 = 창 크기라 월드 환산 없이 1:1 로 따라온다. */
 (function bindMoveMode(){
   let startClientX=0, startClientY=0, startPanX=0, startPanY=0;
-  let _moveStarted=false;
+  let _moveStarted=false, _moved=false;
   window.addEventListener('mousemove', e=>{
     if(!moveMode) return;
     if(!_moveStarted || _moveModeJustToggled){
-      _moveStarted=true; _moveModeJustToggled=false;
-      startClientX=e.clientX; startClientY=e.clientY; startPanX=charPlaceMod.deskPanX(); startPanY=charPlaceMod.deskPanY();
+      _moveStarted=true; _moveModeJustToggled=false; _moved=false;
+      startClientX=e.clientX; startClientY=e.clientY; startPanX=charPlaceMod.shownPanX(); startPanY=charPlaceMod.deskPanY();
       return;
     }
     const dxPix = e.clientX - startClientX, dyPix = e.clientY - startClientY;
@@ -78,6 +78,7 @@ let _moveModeJustToggled=false;   // 버튼 클릭 직후 신호 — bindMoveMod
     let nx = startPanX - dxPix/Math.max(1, innerWidth);
     let ny = startPanY + dyPix/Math.max(1, innerHeight);
     const _clamped = clampDeskPan(nx, ny);
+    _moved=true;
     charPlaceMod.setDeskPanX(_clamped.x);
     charPlaceMod.setDeskPanY(_clamped.y);
     layoutSeats();
@@ -93,6 +94,7 @@ let _moveModeJustToggled=false;   // 버튼 클릭 직후 신호 — bindMoveMod
     // 우클릭으로 확정한 경우, 바로 뒤이어 뜨는 contextmenu 이벤트가 캐릭터 우클릭 동작(런처 이동 등)으로
     // 이어지지 않게 한 번 억제 — 안 그러면 확정 클릭이 그 자리의 캐릭터를 우클릭한 걸로도 처리돼버림.
     if(e.button===2) _suppressNextContextMenu = true;
+    if(_moved){ _moved=false; charPlaceMod.setDeskPanX(charPlaceMod.shownPanX()); }   // 옮겼으면 보이는 자리가 새 기준 — 화면 밖까지 끈 값이 남으면 사람이 나갈 때 엉뚱한 곳으로 간다
     saveCharPos();   // ★ 껐다 켜도 유지되게 위치 확정 시 저장
     statusChipMod.updateMyStatusChipPosition();   // 상태칩 즉시 재표시
     toast('위치가 확정됐어요');

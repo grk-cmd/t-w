@@ -153,6 +153,8 @@ async function refreshCharScaleForCurrentDisplay(){
 }
 /* 데스크톱 run 모드에서 사용자가 상태칩을 끌어 옮긴 만큼의 캐릭터 위치 오프셋 (뷰 비율 단위, 0~1 근사) */
 const _savedPos = _loadCharPos();
+/* 고정한 줄을 화면 안으로 민 양(seat-camera.js 가 쓴다) — 저장하지 않는다. 화면에 보이는 좌우 오프셋은 shownPanX */
+let pinShift=0;
 let deskPanX=_savedPos.x, deskPanY=_savedPos.y;   // "프로그램 이동"으로 사용자가 옮긴 위치 — 뷰 비율(fraction) 기준, 크기 변경에도 안 틀어짐 (localStorage에서 복원)
 // ★ "프로그램 이동" 안전 범위 계산 — 기본 오프셋(-0.34, 0.28) 기준. 멀티모드에서 인원이 늘어날수록
 //   책상 줄이 화면에서 차지하는 비중이 커져서, 같은 팬 값이라도 화면 밖으로 밀려나기 쉬워짐.
@@ -306,6 +308,8 @@ return {
   setSizeFactor: (v)=>{ sizeFactor = v; },
   deskPanX: ()=>deskPanX,
   setDeskPanX: (v)=>{ deskPanX = v; },
+  shownPanX: ()=>deskPanX - pinShift,
+  setPinShift: (v)=>{ pinShift = v; },
   deskPanY: ()=>deskPanY,
   setDeskPanY: (v)=>{ deskPanY = v; },
   focusCharScale: ()=>focusCharScale,

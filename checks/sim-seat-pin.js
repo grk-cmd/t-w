@@ -74,7 +74,32 @@ function leftCases(P, report){
 }
 leftCases(P, true);
 
+say('── 2-2. 줄을 밀 양(panShift) · 걸린 모드(activeMode)');
+function shiftCases(P, report){
+  const c = (ok, msg) => { if(report) chk(ok, msg); return ok; };
+  const near0 = (a, b) => Math.abs(a - b) < 1e-6;
+  const edges = (far, near) => (n, s) => (n === 'far' ? far : near) + s;   // 민 만큼 그대로 옮겨지는 줄
+  let ok = true;
+  ok = c(P.activeMode('left', [{ remote: true }, { isMe: true }]) === 'left' && P.activeMode('left', [{ isMe: true }]) === 'row' && P.activeMode('row', [{ remote: true }]) === 'row', '걸린 모드 — 혼자 · 줄 안에 함께면 row') && ok;
+  ok = c(P.panShift('right', edges(0, 0.9)) === 0 && P.panShift('left', edges(1, 0.1)) === 0, '★ 다 보이면(딱 맞아도) 안 민다') && ok;
+  ok = c(near0(P.panShift('right', edges(-0.2, 0.5)), 0.2) && near0(P.panShift('left', edges(1.3, 0.6)), -0.3), '★ 모자란 만큼만 — 오른쪽 고정은 오른쪽(+) · 왼쪽 고정은 왼쪽(−)으로') && ok;
+  ok = c(near0(P.panShift('right', edges(-0.5, 0.9)), 0.1) && near0(P.panShift('left', edges(1.5, 0.1)), -0.1), '★ 줄이 화면보다 넓으면 내 쪽 끝이 화면 끝에 닿는 데까지') && ok;
+  ok = c(P.panShift('right', edges(-0.5, 1.05)) === 0 && P.panShift('left', edges(1.5, -0.05)) === 0, '  내가 이미 화면 끝에 걸쳐 있으면 더 밀지 않는다') && ok;
+  return ok;
+}
+shiftCases(P, true);
+
 say('── 3. mutation test');
+for(const [name, from, to] of [
+  ['미는 방향이 한쪽', 'const sign = toRight ? 1 : -1;', 'const sign = 1;'],
+  ['내 쪽 끝을 안 봄', 'farOut(sign * n) && nearIn(sign * n)', 'farOut(sign * n)'],
+  ['늘 끝까지 밂', "edgeAt('far', s) < 0 :", "edgeAt('far', s) < 2 :"],
+  ['혼자여도 걸림', '(pinned(mode, seats) ? mode : ROW)', 'mode'],
+]){
+  const w = {}, m = MOD.replace(from, to);
+  new Function('window', 'module', m)(w, undefined);
+  chk(m !== MOD && !shiftCases(w.TwSeatPin, false), '빨강 — ' + name);
+}
 const MUT = [
   ['pinIndex 가 늘 0번', "(mode === LEFT ? seats.length - 1 : 0)", '0'],
   ['왼쪽 고정에서도 unshift', "if(mode === LEFT) seats.push(me); else seats.unshift(me);", 'seats.unshift(me);'],
