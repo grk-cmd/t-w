@@ -18,6 +18,7 @@ const FEATURES = Object.freeze({
   bugAnon: true,                    // 🐞 공개 제보를 게시판에 익명으로(support/bug-board-ui.js 쓰기 칸 체크) — 새 글 anonymous(#1389)
   bugLogs: false,                   // 🩺 버그제보 진단 기록(support/bug-logs.js · bug-log-ui.js) — 새 글 logsConsent · 답변 askLogs · /v2/bugs/{글}/logs · 동의 거두기(서버 작업 요청 #1449 · 켜기 전에 처리방침)
   dayStart: false,                  // 🌅 하루 시작 시각 고르기(focus/day-start.js — 설정 › 포커싱) · 서버 GET · PUT /v2/me/focus/day-start · today.endHour(서버 작업 요청 #1396)
+  mobileReject: false,              // 📱 폰 신호가 거절된 까닭 보이기(focus/mobile-reject.js — 설정 › 포커싱) · 서버 GET /v2/me/focus/mobile-link(서버 작업 요청 #1111)
   bugImages: true,                  // 🐞 버그제보 사진 첨부(support/bug-images.js) — 운영자 «사진 요청» · 글쓴이 답글 사진(장 수는 서버 imagesMax) · 서버 t-w-server #505
   outfits: false,                   // 👗 꾸미기 [내 옷장](character/outfit-ui.js) — 저장한 옷 받기 · 등록 · 고치기 · 지우기 · 벌 수는 서버가(B-1214-6 · 서버 작업 요청 이슈)
   secretCodeChange: false,          // 🎲 시크릿룸 방장이 코드 바꾸기(room/secret-code*.js) — GET · POST /v2/me/secret-room/code · 옛 코드로 앉아 있는 사람 받기 · roomInvite 거절 ROOM_CODE_CHANGED(서버 작업 요청 #1475)

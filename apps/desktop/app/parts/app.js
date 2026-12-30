@@ -4701,6 +4701,7 @@ const bugBoardUi = TwBugBoardUi.createBugBoardUi({
 const focusApiMod = TwFocusApi.createFocusApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) });   // 진척 · 폰 키가 같은 하나 — 읽은 토큰 주인을 같이 쓴다
 const dayStartMod = TwDayStart.createDayStart({ api: focusApiMod, me: ()=>TwRoomRt.store.myCode(), enabled: ()=>TwServerFeatures.on('dayStart'), el: (id)=>document.getElementById(id), now: ()=>Date.now(), toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) });
 settingsMod.onTabShown(()=>dayStartMod.tabShown()); winStackMod.escRegisterWindow(dayStartMod.escWindow);   // 🌅 설정 › 포커싱 [⚙️ 관리] 창 · 설정 탭 알림 · ESC 스택은 여기서 건다(day-start 가 두 모듈을 deps 로 받으면 순환)
+const mobileRejectMod = TwMobileReject.createMobileReject({ api: focusApiMod, enabled: ()=>TwServerFeatures.on('mobileReject'), el: (id)=>document.getElementById(id), now: ()=>TwRtHub.store.serverNow(), agoText: TwRecentRooms.agoText, notifyError: (...a)=>TwErrorCodes.notify(...a) });   // 📱 폰 신호가 거절된 까닭(설정 › 포커싱)
 const focusProgressMod = TwFocusProgress.createFocusProgress({
   focusApi: focusApiMod,
   focusStore: accountStoreMod,
@@ -4726,6 +4727,7 @@ const focusLevelMod = TwFocusLevel.createFocusLevel({
   getMyUserId: (...a)=>getMyUserId(...a),
   focusApi: focusApiMod,
   focusStore: accountStoreMod,
+  mobileReject: mobileRejectMod,
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   rtOnMessage: (...a)=>TwRtHub.store.onMessage(...a),
   serverNow: ()=>TwRtHub.store.serverNow(),   // 방 밖 서버 시계(ready.now) — 모르면 null
@@ -4733,6 +4735,7 @@ const focusLevelMod = TwFocusLevel.createFocusLevel({
   wdDraftDef: ()=>wardrobeMod.wdDraftDef(),
   setFocusSessionSec: (v)=>{ focusTotalMod.setFocusSessionSec(v); },
 });
+settingsMod.onTabShown((tab)=>{ if(tab === 'focus') focusLevelMod.mobileTabShown(); });
 
 focusTotalMod.onDayEnd(()=>{ focusProgressMod.refreshDay(); });   // 하루가 바뀐 때 서버에 새 날을 한 번 묻는다
 

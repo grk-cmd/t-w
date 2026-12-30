@@ -2826,6 +2826,11 @@
   .fs-mob-txt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .fs-mob-st.off .fs-mob-txt b{font-weight:normal;color:var(--ink-soft);}
   .fs-mob-sub{font-size:10px;color:var(--ink-soft);}
+  /* 📱 거절된 신호 알림(focus/mobile-reject.js) */
+  .fs-mob-rej{margin:6px 0;padding:6px 8px;font-size:10.5px;line-height:1.55;color:var(--ink);background:rgba(255,150,140,.32);border:1px solid rgba(138,26,14,.35);
+    border-radius:var(--win-radius-el) !important;word-break:keep-all;}
+  .fs-mob-rej b{display:block;margin-bottom:2px;color:#8a1a0e;}
+  #focusSettingsPanel .fs-mob-again{display:block;width:auto;margin-top:4px;padding:2px 8px;font-size:10.5px;}
   .fs-mob-btns{display:flex;gap:6px;margin-top:7px;}
   .fs-mob-btns .fs-toggle-btn{flex:1 1 0;white-space:nowrap;}
   /* 🌅 하루 시작 시각 — 포커싱 탭 머리 오른쪽 [⚙️ 관리] · 설정 창 위에 겹쳐 뜨는 창(창 목록 #fsWinPicker 와 같은 자리) */
@@ -6216,6 +6221,8 @@
     <div class="fs-mob" id="fsMob">
       <div class="fs-label">📱 태블릿·폰 <span style="font-weight:normal;color:var(--ink-soft);">· 폰에서 그릴 때도 반응해요</span></div>
       <div class="fs-mob-st off" id="fsMobSt"><span class="fs-mob-dot"></span><span class="fs-mob-txt"><b id="fsMobMain">연결 안 됨</b><span class="fs-mob-sub" id="fsMobSub" style="display:none;"></span></span></div>
+      <div class="fs-mob-rej" id="fsMobRej" hidden><b id="fsMobRejTitle"></b><div id="fsMobRejWhat"></div><div id="fsMobRejFix"></div><button class="fs-toggle-btn fs-mob-again" id="fsMobRejAgain" type="button">다시 확인</button></div>
+      <div class="fs-hint" id="fsMobRejFail" hidden>거절된 신호가 있는지 불러오지 못했어요.<button class="fs-toggle-btn fs-mob-again" id="fsMobRejRetry" type="button">다시 확인</button></div>
       <div class="fs-mob-btns">
         <button class="fs-toggle-btn" id="fsMobQr" type="button">QR로 연결하기</button>
         <button class="fs-toggle-btn" id="fsMobUnlink" type="button" style="display:none;">연결 끊기</button>
@@ -9615,6 +9622,7 @@
 <script src="parts/character/part-paint.js"></script>   <!-- 🖍️ 파츠에 직접 그리기 · 그림칸 — app.js 보다 먼저(app.js 가 원래 자리에서 TwPartPaint.createPartPaint 로 만든다) -->
 <script src="parts/focus/focus-api.js"></script>   <!-- ⏱ 포커스 · 👑 달성표 · 📱 폰 연결 서버 endpoint(/v2/me/focus*) provider — 포커스 모듈 · app.js 보다 먼저(app.js 가 로그인 통로를 넘겨 만든다) -->
 <script src="parts/focus/day-start.js"></script>   <!-- 🌅 하루 시작 시각(window.TwDayStart · 설정 › 포커싱 줄 · 하루 끝 시각 문구) — app.js 보다 먼저 -->
+<script src="parts/focus/mobile-reject.js"></script>   <!-- 📱 거절된 폰 신호 알림(window.TwMobileReject · 설정 › 포커싱) — app.js 보다 먼저 -->
 <script src="parts/shared/load-state.js"></script>   <!-- 📦 서버 값 하나를 받는 틀(window.TwLoadState — 받기 전 · 받는 중 · 받음 · 못 받음 · 복귀 때 다시) — focus-progress.js · app.js 보다 먼저 -->
 <script src="parts/focus/focus-progress.js"></script>   <!-- ⏱ 포커스 진척(서버 값 · 못 올린 초) — app.js 보다 먼저(app.js 가 TwFocusProgress.createFocusProgress 로 만든다) -->
 <script src="parts/focus/focus-level.js"></script>   <!-- ⭐ 포커스 레벨 · 공유 · 태블릿 — app.js 보다 먼저(app.js 가 원래 자리에서 TwFocusLevel.createFocusLevel 로 만든다) -->

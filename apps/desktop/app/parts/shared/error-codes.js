@@ -198,6 +198,7 @@ const CODES = {
   'E-FOCUS-11': { msg: '달성표 오늘 시간을 서버에 올리지 못했어요. 다음에 같이 올릴게요', where: 'focus/chal-store.js — 🎯집중 오늘 초 올리기 실패(POST /v2/me/focus/challenges/today/accruals) · 이어지는 같은 실패는 한 번만 · 혼자 다시 보내지 않고 다음 올리는 때에(못 올린 초는 계정 칸에 남는다)' },
   'E-FOCUS-12': { msg: '하루 시작 시각을 불러오지 못했어요', where: 'focus/day-start.js — 설정 › 포커싱 «하루 시작 시각» 읽기 실패(GET /v2/me/focus/day-start) · 탭을 열 때마다 한 번 · [다시 시도]' },
   'E-FOCUS-13': { msg: '하루 시작 시각을 바꾸지 못했어요', where: 'focus/day-start.js — 하루 시작 시각 바꾸기 실패(PUT /v2/me/focus/day-start) · 쿨다운 거절(FOCUS_DAY_START_COOLDOWN)은 번호 없이 서버 문구 · 실패 뒤 서버 값을 다시 읽는다' },
+  'E-FOCUS-14': { msg: '거절된 폰 신호가 있는지 불러오지 못했어요', where: 'focus/mobile-reject.js — 설정 › 포커싱 폰 칸 읽기 실패(GET /v2/me/focus/mobile-link) · 탭을 열 때 한 번 · [다시 확인]' },
   'E-BUG-01': { msg: '제보 목록을 불러오지 못했어요', where: 'support/bug-board-ui.js — 버그제보 탭 목록 · 필터 · [다음]/[이전] · [다시 시도](GET /v2/bugs — 기능 갈래도 공통 code(api-errors.js)도 아닌 실패 · «목록을 불러오지 못했어요 [다시 시도]» · 다시 보내지 않음 · 공지 받기 실패는 번호 없이 공지 칸만 비움)' },
   'E-BUG-02': { msg: '제보를 불러오지 못했어요', where: 'support/bug-board-ui.js — 글 열기 · 우편함 «가기» · [다시 시도](GET /v2/bugs/{number} — 없는 글 · 남의 비공개 글은 번호 없이 «없음» · «비공개» 화면)' },
   'E-BUG-03': { msg: '제보를 올리지 못했어요', where: 'support/bug-board-ui.js — 글쓰기 [등록](POST /v2/bugs — 하루 상한 · 공지 조건은 번호 없이 안내 · 입력은 그대로 · 다시 보내지 않음)' },

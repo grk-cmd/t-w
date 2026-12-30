@@ -4,7 +4,7 @@
    레벨 · 회차를 앱이 누적에서 세지 않는다 · 해금 안내 우편은 서버 알림이 한다 · 프로필(Firebase)에 레벨 · 별을 쓰지 않는다.
    ★ 📱 폰 연결은 서버 경로다 — 폰 상태는 realtime `mobileFocus`(on · app · at) 그대로, 키 만들기 · 끊기는 focus-api.js(POST · DELETE /v2/me/focus/mobile-link).
      키 원문은 만들 때 한 번만 오므로 계정 칸 tw.mobileKey 에 둔다(QR 다시 보기). 키 만들기 · 끊기는 «읽은 진척의 주인» 과 묶이므로(expectOwner) 먼저 진척을 받은 뒤에 부른다.
-   ★ 밖에서 부르는 이름: (모듈 위) lastSignalText(«마지막 신호» 한 줄 — 순수) · STAR_PALETTE · _mobileBubbleText · _mobileCleanApp · _mobileCountsHere · _mobileChalState · _mobileOn · _mobileRoomLabel · startMobile · _seatMobileApp · addFocusSeconds · focusCycleOf · formatHMS · getFocusLevel · shownFocusLevel · levelGate · tellLevelUnknown · getStarColor · lvStarStr · myFocusShow · myStarOut · setStarColor · starFromRemote — app.js 는 focusLevelMod.이름 으로 부른다.
+   ★ 밖에서 부르는 이름: (모듈 위) lastSignalText(«마지막 신호» 한 줄 — 순수) · STAR_PALETTE · _mobileBubbleText · _mobileCleanApp · _mobileCountsHere · _mobileChalState · _mobileOn · _mobileRoomLabel · startMobile · mobileTabShown · _seatMobileApp · addFocusSeconds · focusCycleOf · formatHMS · getFocusLevel · shownFocusLevel · levelGate · tellLevelUnknown · getStarColor · lvStarStr · myFocusShow · myStarOut · setStarColor · starFromRemote — app.js 는 focusLevelMod.이름 으로 부른다.
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwFocusLevel — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-focus-level.js · sim-focus-progress.js · sim-mobile-focus.js */
@@ -33,6 +33,7 @@ const findMySeat = deps.findMySeat;
 const getMyUserId = deps.getMyUserId;
 const focusApi = deps.focusApi;   // focus-api.js createFocusApi — 진척과 같은 하나(읽은 주인을 같이 쓴다)
 const focusStore = deps.focusStore;   // 계정 칸 get/set/remove(shared/account-store.js)
+const mobileReject = deps.mobileReject;   // «최근 신호가 거절됐어요» 알림(mobile-reject.js createMobileReject) — load · signal · clear · render
 const notifyError = deps.notifyError;   // TwErrorCodes.notify
 const serverNow = deps.serverNow;   // () => 서버 시각 ms | null(모름) — realtime 연결의 ready.now 로 맞춘 시계(rt-hub). PC 시계로 대신하지 않는다
 const rtOnMessage = deps.rtOnMessage;   // (type, fn) => 해제 함수 — realtime 허브 onMessage
@@ -194,6 +195,7 @@ function _mobileTick(){
 /* 계정이 바뀔 때(session.onReset) — 폰 상태 · 키 · 진행 중이던 요청을 비운다(타이머 · 구독은 세션이 푼다) */
 function _mobileReset(){
   mobGen++;
+  mobileReject.clear();
   mobCode = null; mobBusy = false; _mobileKey = null; _mobileWasOnTick = false;
   _mobCloseWindow();
   _mobSetBusy(false);
@@ -205,10 +207,12 @@ function startMobile(code, me, session){
   mobCode = code;
   session.onReset(_mobileReset);
   _mobileKey = _mobileLoadKey(code);
-  session.on(rtOnMessage('mobileFocus', (m)=>{ if(m && mobCode) _mobileApplyState({ on:m.on, app:m.app, at:m.at }); }));   // 계정이 바뀐 뒤(mobCode 없음)에 늦게 온 신호는 버린다
+  session.on(rtOnMessage('mobileFocus', (m)=>{ if(m && mobCode){ mobileReject.signal(m.at); _mobileApplyState({ on:m.on, app:m.app, at:m.at }); } }));   // 계정이 바뀐 뒤(mobCode 없음)에 늦게 온 신호는 버린다
   session.setInterval(_mobileTick, MOBILE_TICK_MS);
   try{ _mobRenderPanel(); }catch(_){}
 }
+/* 포커싱 탭을 열 때 — 이 PC 에 폰이 연결돼 있을 때만 거절된 신호가 있는지 묻는다 */
+function mobileTabShown(){ if(_mobileKey) mobileReject.load(mobCode); }
 /* ── 📱 설정 › 포커싱 칸 + QR 창 ─────────────────────────────
    ★ 그리는 곳은 _mobRenderPanel 하나. 상태가 바뀔 때 · 1분마다 · 창을 열 때 부른다.
    ⚠️ 확인은 2단계 누르기(이 파일 관례) — 네이티브 확인창은 투명 오버레이에서 안 보인다(audit 검사 4). */
@@ -234,6 +238,7 @@ function _mobRenderPanel(){
   if(qr) qr.textContent = paired ? 'QR 다시 보기' : 'QR로 연결하기';
   if(un && !un._armed){ un.style.display = paired ? '' : 'none'; un.textContent = '연결 끊기'; }
   if(note) note.style.display = paired ? '' : 'none';
+  mobileReject.render();   // «N분 전» 갱신
 }
 function _mobDrawQr(text){
   const cv = document.getElementById('mobLinkQr'); if(!cv || !window.TWQR) return false;
@@ -281,6 +286,7 @@ async function _mobMakeKey(){
   const r = await _mobServer((uid)=>focusApi.issueMobileKey(uid), (e)=>notifyError('E-FOCUS-08', e));
   if(!r) return false;
   _mobileKey = r.key;
+  mobileReject.clear();
   focusStore.set(MOBILE_KEY_CELL, r.key);
   _mobileApplyState(null);
   return true;
@@ -289,6 +295,7 @@ async function _mobUnlink(){
   const r = await _mobServer((uid)=>focusApi.unlinkMobile(uid), (e)=>notifyError('E-FOCUS-09', e));
   if(!r) return;
   _mobileKey = null;
+  mobileReject.clear();
   focusStore.remove(MOBILE_KEY_CELL);
   _mobileApplyState(null);
   _mobCloseWindow();
@@ -337,6 +344,7 @@ return {
   _mobileOn,
   _mobileRoomLabel,
   startMobile,
+  mobileTabShown,
   _seatMobileApp,
   addFocusSeconds,
   focusCycleOf,

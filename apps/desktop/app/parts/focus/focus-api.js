@@ -97,6 +97,15 @@ function dayStartOf(d){
   return { hour, minHour, maxHour, cooldownDays, nextHour, nextFrom, changeableAt };
 }
 
+/* 폰 연결 상태 → { linked, lastReject: { at(ms), reason } | null }. 모양이 틀리면 undefined */
+function mobileLinkOf(d){
+  if(!isObj(d) || typeof d.linked !== 'boolean') return undefined;
+  if(d.lastReject === null) return { linked: d.linked, lastReject: null };
+  if(!isObj(d.lastReject)) return undefined;
+  const at = Date.parse(d.lastReject.at), reason = str(d.lastReject.reason);
+  return isFinite(at) && reason ? { linked: d.linked, lastReject: { at, reason } } : undefined;
+}
+
 /* 서버 진척 → 화면 진척. 모양이 틀리면 undefined */
 function progressOf(d){
   if(!isObj(d)) return undefined;
@@ -146,7 +155,7 @@ function editBody(version, c){
 function createFocusApi(deps){
   const authed = deps.authed;
   const warn = deps.warn;
-  const owners = new Map();   // 'progress:uid' · 'challenge:uid' · 'dayStart:uid' → 마지막으로 읽을 때 쓴 토큰의 주인
+  const owners = new Map();   // 'progress:uid' · 'challenge:uid' · 'dayStart:uid' · 'mobileLink:uid' → 마지막으로 읽을 때 쓴 토큰의 주인
 
   async function read(kind, uid, path){
     if(!uid){ const e = new Error('내 코드 없음'); e.code = 'NO_USER'; throw e; }
@@ -230,6 +239,11 @@ function createFocusApi(deps){
       const amount = isObj(r.data) ? nat(r.data.amount) : undefined;
       return amount === undefined ? failed(shapeError()) : { status: 'ok', amount };
     },
+    async fetchMobileLink(uid){
+      const v = mobileLinkOf(await read('mobileLink', uid, PATHS.mobileLink));
+      if(!v) throw shapeError();
+      return v;
+    },
     async issueMobileKey(uid){
       const r = await write('progress', uid, '폰 키 만들기', (o) => authed.post(PATHS.mobileLink, undefined, o));
       if(r.status !== 'ok') return r;
@@ -255,7 +269,7 @@ function createFocusApi(deps){
   };
 }
 
-const api = { createFocusApi, progressOf, challengeOf, dayStartOf, editBody, failOf, KIND, PATHS, LIMITS };
+const api = { createFocusApi, progressOf, challengeOf, dayStartOf, mobileLinkOf, editBody, failOf, KIND, PATHS, LIMITS };
 if(typeof window !== 'undefined') window.TwFocusApi = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
