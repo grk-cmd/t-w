@@ -1,5 +1,7 @@
 /* sound-wasapi.js — 🔊 지금 소리를 내는 프로그램 이름 읽기(Windows WASAPI) — 일꾼(sound-worker.js)이 부른다
-   ・내놓는 것: createSoundReader({ requireKoffi, log }) → { usable(), read() } — read() 는 소리가 나는 실행 파일 이름(소문자) 배열 · 못 읽으면 null.
+   ・내놓는 것: createSoundReader({ requireKoffi, log }) → { usable(), read() } — read() 는 { names, complete } · 하나도 못 읽으면 null.
+     names — 소리가 나는 실행 파일 이름(소문자) 배열 · complete — 모든 장치 · 세션을 읽었는가. 거짓이면 names 에 없는 프로그램은 «무음» 이 아니라 «모름» 이다
+       (늘 실패하는 가상 오디오 장치 하나 때문에 다른 장치의 소리까지 버리지 않는다).
    [방법] 켜져 있는 출력 장치마다 오디오 세션을 돌며 세션 크기(IAudioMeterInformation 피크)를 읽고, 소리가 나는 세션의 pid 를 실행 파일 이름으로 바꾼다.
      크로미움 계열은 소리를 내는 프로세스가 창 프로세스와 달라 pid 가 아니라 이름으로 견준다 — 그래서 탭이 아니라 브라우저 전체로만 안다.
    ⚠️ 소리의 내용은 읽지 않는다(녹음 · 캡처 없음) — 크기 숫자 하나뿐이다.
@@ -49,6 +51,7 @@ function createSoundReader(deps){
   const log = deps.log;
   let lib;                         // undefined = 아직 안 불러옴 · null = 못 씀
   let told = false;                // 읽기 실패는 이어지는 동안 한 번만 적는다
+  let complete = true;
 
   function load(){
     if(lib !== undefined) return lib;
@@ -109,6 +112,14 @@ function createSoundReader(deps){
     }finally{ lib.closeHandle(h); }
   }
 
+  function failed(err){
+    complete = false;
+    if(!told) log('소리 확인 실패: ' + (err && err.message || err));
+    told = true;
+  }
+  /* 장치 · 세션 하나의 실패는 거기서 멈추고 나머지를 이어 읽는다 */
+  function attempt(fn){ try{ fn(); }catch(err){ failed(err); } }
+
   function sessionOf(ctl, names){
     const peak = using(call(ctl, VT.QueryInterface, lib.query, 'QI(Meter)', [IID_IAudioMeterInformation]),
       (m) => call(m, VT.GetPeakValue, lib.getFloat, 'GetPeakValue', []));
@@ -122,13 +133,14 @@ function createSoundReader(deps){
     using(call(dev, VT.Activate, lib.activate, 'Activate', [IID_IAudioSessionManager2, CLSCTX_ALL, null]), (mgr) =>
       using(call(mgr, VT.GetSessionEnumerator, lib.getObj, 'GetSessionEnumerator', []), (list) => {
         const n = call(list, VT.SessionsGetCount, lib.getInt, 'SessionCount', []);
-        for(let i = 0; i < n; i++) using(call(list, VT.GetSession, lib.getItem, 'GetSession', [i]), (ctl) => sessionOf(ctl, names));
+        for(let i = 0; i < n; i++) attempt(() => using(call(list, VT.GetSession, lib.getItem, 'GetSession', [i]), (ctl) => sessionOf(ctl, names)));
       }));
   }
 
   function read(){
     if(!load()) return null;
     const names = new Set();
+    complete = true;
     try{
       const made = [0];
       const hr = lib.create(CLSID_MMDeviceEnumerator, null, CLSCTX_ALL, IID_IMMDeviceEnumerator, made);
@@ -136,15 +148,11 @@ function createSoundReader(deps){
       using(made[0], (en) =>
         using(call(en, VT.EnumAudioEndpoints, lib.enumEp, 'EnumAudioEndpoints', [E_RENDER, DEVICE_STATE_ACTIVE]), (col) => {
           const n = call(col, VT.CollectionGetCount, lib.getInt, 'DeviceCount', []);
-          for(let i = 0; i < n; i++) using(call(col, VT.CollectionItem, lib.getItem, 'DeviceItem', [i]), (dev) => deviceOf(dev, names));
+          for(let i = 0; i < n; i++) attempt(() => using(call(col, VT.CollectionItem, lib.getItem, 'DeviceItem', [i]), (dev) => deviceOf(dev, names)));
         }));
-    }catch(err){
-      if(!told) log('소리 확인 실패: ' + (err && err.message || err));
-      told = true;
-      return null;
-    }
-    told = false;
-    return Array.from(names);
+    }catch(err){ failed(err); return null; }
+    if(complete) told = false;
+    return { names: Array.from(names), complete };
   }
 
   return { usable: () => !!load(), read };
