@@ -78,7 +78,7 @@ const BREAKS = [
   ['Math.max(0,Math.min(SV_W,e.clientX-rect.left))', '(e.clientX-rect.left)', '밖으로 나가면 색이 깨짐'],
   ["draw(); onPick(hsvToHex(h,s,v)); });\n  hue.addEventListener('change'", "onPick(hsvToHex(h,s,v)); });\n  hue.addEventListener('change'", '색조를 바꿔도 상자 색이 그대로'],
   ['if(h<0) h+=360;', '', '음수 색조'],
-  ['if(opts.keepFocus){', '{', '꾸미기 막대까지 직접 끌기'],
+  ['if(deps.keepFocus){', '{', '꾸미기 막대까지 직접 끌기'],
   ['if(hueDragging) hueFromEvent(e)', 'hueFromEvent(e)', '막대가 안 눌러도 따라옴'],
 ];
 for(const [a, b, what] of BREAKS){

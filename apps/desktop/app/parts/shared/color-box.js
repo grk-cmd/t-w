@@ -32,9 +32,9 @@ function hexToHsv(hex){
   return {h,s,v};
 }
 
-function createColorBox(opts){
-  const doc = opts.doc, onPick = opts.onPick, onDone = opts.onDone;
-  let {h,s,v} = hexToHsv(opts.hex);
+function createColorBox(deps){
+  const doc = deps.doc, onPick = deps.onPick, onDone = deps.onDone;
+  let {h,s,v} = hexToHsv(deps.hex);
   const canvas=doc.createElement('canvas'); canvas.width=SV_W; canvas.height=SV_H; canvas.className='wd-sv-canvas';
   const cursor=doc.createElement('div'); cursor.className='wd-sv-cursor';
   const sv=doc.createElement('div'); sv.className='wd-sv-wrap'; sv.appendChild(canvas); sv.appendChild(cursor);
@@ -71,7 +71,7 @@ function createColorBox(opts){
   canvas.addEventListener('pointerup', ()=>{ dragging=false; onDone(hsvToHex(h,s,v)); });
   hue.addEventListener('input', ()=>{ h=+hue.value; draw(); onPick(hsvToHex(h,s,v)); });
   hue.addEventListener('change', ()=>{ onDone(hsvToHex(h,s,v)); });
-  if(opts.keepFocus){
+  if(deps.keepFocus){
     /* 막대의 기본 끌기는 포커스를 가져가고, 끄는 동안 크로미움이 글 선택까지 늘린다 — 기본 동작을 막고 직접 끈다(키보드는 그대로) */
     let hueDragging=false;
     const hueFromEvent=(e)=>{

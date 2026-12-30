@@ -1196,7 +1196,7 @@ function _holdRepeat(btn, action){
 // anchorHex: 열 당시의 현재 색, onPick(hex): 값이 바뀔 때마다(드래그 중 계속) 호출
 function buildFreeColorPicker(anchorHex, onPick){
   const wrap=document.createElement('div'); wrap.className='wd-color-palette wd-free-picker';
-  const box=TwColorBox.createColorBox({ doc:document, hex:anchorHex, onPick, onDone:(c)=>saveRecent(c) });
+  const box=TwColorBox.createColorBox({ doc:document, hex:anchorHex, onPick, onDone:(c)=>saveRecent(c), keepFocus:false });
 
   // ★ 런처8: 최근 사용 색 5개 (생성기+꾸미기 공용, 마이홈 팔레트와는 별도) — 계정 칸에 저장.
   const CHAR_RECENT_KEY = 'tw.charColorHistory';
