@@ -656,6 +656,7 @@ const seatCameraMod = TwSeatCamera.createSeatCamera({
   canvas: canvas,
   deskPanX: ()=>charPlaceMod.deskPanX(),
   deskPanY: ()=>charPlaceMod.deskPanY(),
+  setPinShift: (v)=>{ charPlaceMod.setPinShift(v); },
   dotRenderEnabled: ()=>dotRenderEnabled,
   dotRenderMod: ()=>dotRenderMod,
   focusCharScale: ()=>charPlaceMod.focusCharScale(),

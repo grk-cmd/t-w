@@ -1,7 +1,7 @@
 /* seat-camera.js — 🎥 좌석 줄 카메라 · 캔버스 맞춤 — 좌석 줄 폭에 맞춰 카메라 거리 · 각도 · 화면 밀기 · 캔버스 크기
    책임: 좌석 줄(가운데 · 폭)을 받아 메인 카메라와 캔버스 크기를 맞춘다 — 실행 화면(전체 화면 · 이동 오프셋 · 도트 렌더)과 런처 미리보기 두 갈래.
-   받는 deps: camera · renderer · canvas · BASE_PXW · DOT_RENDER_SCALE(값) · sizeFactor · focusCharScale · deskPanX/Y · dotRenderEnabled · dotRenderMod · _cachedRowCenter/Span · renderQuality · runLowered(읽는 함수).
-   내보내는 것: applyCameraAndCanvas(rowCenter, rowSpan) · updateCameraOnly().
+   받는 deps: camera · renderer · canvas · BASE_PXW · DOT_RENDER_SCALE(값) · sizeFactor · focusCharScale · deskPanX/Y · dotRenderEnabled · dotRenderMod · _cachedRowCenter/Span · renderQuality · runLowered(읽는 함수) · setPinShift(쓰는 함수 — 고정한 줄을 민 양을 이동 오프셋의 주인 char-place.js 에 알린다).
+   내보내는 것: applyCameraAndCanvas(rowCenter, rowSpan, pin) · updateCameraOnly().
    app.js «🪑 좌석 배치(layoutSeats) · 카메라 · 도트 텍스처 필터» 구역의 카메라 몫을 그대로 옮겼다(구역 떼기 C · w1). 동작은 옮기기 전과 같다.
    ★ 아래 본문은 app.js 에 있던 글 그대로다(들여쓰기도 · 옛 이야기형 주석만 «왜 · 함정» 으로 줄임). 바뀐 코드 줄은 12줄 —
      _cachedRowCenter · _cachedRowSpan · deskPanX · deskPanY · dotRenderEnabled · dotRenderMod · focusCharScale · sizeFactor 를 이름() 으로 읽는다(모듈을 만드는 줄보다 뒤에 선언되거나 app.js 가 다시 대입하는 값이라 읽는 함수로 받는다).
@@ -21,6 +21,7 @@ const camera = deps.camera;
 const canvas = deps.canvas;
 const deskPanX = deps.deskPanX;   // 읽는 함수
 const deskPanY = deps.deskPanY;   // 읽는 함수
+const setPinShift = deps.setPinShift;   // 쓰는 함수
 const dotRenderEnabled = deps.dotRenderEnabled;   // 읽는 함수
 const dotRenderMod = deps.dotRenderMod;   // 읽는 함수
 const focusCharScale = deps.focusCharScale;   // 읽는 함수
@@ -42,18 +43,22 @@ const PITCH = 0.09;                 // 상하 각도(라디안) — 실행 화�
 const YAW = 5 * Math.PI / 180;      // 좌우 각도 — 오른쪽으로 5도
 const RUN_PAN_X_BASE = 0.34, RUN_PAN_Y_BASE = 0.28;   // 실행 화면 기본 자리 — 화면 왼쪽(−0.34) · 아래(+0.28) 비율
 const SIDE_PERSP = 0.4;             // 🔭 좌우 원근 강도(0~1) — ⚠️ 옆 이동 상한(SIDE_PERSP_CAP)이 같은 RUN_PAN_X_BASE 기준으로 짝
+let lastPin = null;   // 마지막 줄 배치가 넘긴 고정 정보(seat-layout.js rowPin) — updateCameraOnly 가 다시 쓴다
 // ★ 좌석 배치는 그대로고 카메라만 다시 맞출 때(캐릭터 크기 슬라이더) — layoutSeats 의 책상 실측(Box3)을 건너뛰고
 //   마지막 줄 값(_cachedRowCenter/_cachedRowSpan)만 쓴다. 슬라이더를 빠르게 움직여도 안 버벅이게.
 function updateCameraOnly(){
-  applyCameraAndCanvas(_cachedRowCenter(), _cachedRowSpan());
+  applyCameraAndCanvas(_cachedRowCenter(), _cachedRowSpan(), lastPin);
 }
-function applyCameraAndCanvas(rowCenter, rowSpan){
+/* pin — 내 자리 고정이 걸렸을 때 { mode, far, near }(고정한 자리 x = 0 기준 줄 양 끝) · 아니면 null */
+function applyCameraAndCanvas(rowCenter, rowSpan, pin){
+  lastPin = pin || null;
+  let pinShift = 0;     // 줄을 민 양(화면 폭 비율)
   // 카메라가 바라보는 중심(c.y)을 살짝 낮춰서 바닥이 화면 중앙에 오도록 유도
-  const c = new THREE.Vector3(rowCenter, LOOK_Y, 0); 
+  const _deskRun = document.body.classList.contains('desktop') && document.body.classList.contains('runmode');
+  const c = new THREE.Vector3(_deskRun && lastPin ? 0 : rowCenter, LOOK_Y, 0);   // 고정이면 고정한 자리(x = 0)를 본다 — 줄 가운데를 보면 사람이 오갈 때 내가 밀린다
   const sz = new THREE.Vector3(rowSpan, ROW_BOX_H, ROW_BOX_D);
   
   // 화면 상하좌우 여백(Padding)을 대폭 늘려서 카메라가 뒤로 물러나게 줌아웃
-  const _deskRun = document.body.classList.contains('desktop') && document.body.classList.contains('runmode');
   const contentW = sz.x + PAD_W;
   const contentH = Math.max(sz.y, MIN_CONTENT_H) + PAD_H;
 
@@ -105,13 +110,23 @@ function applyCameraAndCanvas(rowCenter, rowSpan){
     const viewH = 2 * dist * Math.tan(fov/2);
     const viewW = viewH * aspect;
     // deskPanX/Y는 "뷰 비율"(unitless fraction) — 캐릭터 크기(focusCharScale)가 바뀌어도 항상 같은 화면 비율 위치 유지.
-    const panX = viewW * (-RUN_PAN_X_BASE + deskPanX());   // 기본: 좌측 + 사용자 오프셋(비율)
     const panY = viewH * (RUN_PAN_Y_BASE + deskPanY());    // 기본: 하단 + 사용자 오프셋(비율)
     // 🔭 좌우(X)는 카메라 이동과 화면 밀기를 섞고(SIDE_PERSP = 원근 강도 0~1), 상하(Y)는 화면 밀기만(pitch 고정).
     /* 카메라가 옆으로 가는 양에는 상한(기본 위치 -0.34 의 각도)을 둔다 — 화면 끝으로 밀면 책상이 캐릭터를 가리던 것을 막는다.
        넘는 몫은 화면 밀기로 보내 목표 자리는 그대로. ⚠️ SIDE_PERSP 를 만지면 이 상한도 같이 본다(같은 0.34 기준). */
     const SIDE_PERSP_CAP = viewW * RUN_PAN_X_BASE * SIDE_PERSP;
-    const panXCam = Math.max(-SIDE_PERSP_CAP, Math.min(SIDE_PERSP_CAP, panX * SIDE_PERSP));
+    const panAt = (shift)=>viewW * (-RUN_PAN_X_BASE + deskPanX() - shift);   // 기본: 좌측 + 사용자 오프셋(비율) − 고정한 줄을 민 양
+    const camPanAt = (pan)=>Math.max(-SIDE_PERSP_CAP, Math.min(SIDE_PERSP_CAP, pan * SIDE_PERSP));
+    if(lastPin){
+      /* 줄 끝의 화면 자리(0 ~ 1) — 카메라가 비스듬해서(YAW) 오른쪽 끝은 가깝고 왼쪽 끝은 멀다. 폭을 그냥 나누면 오른쪽 끝이 화면 밖으로 나간다 */
+      pinShift = TwSeatPin.panShift(lastPin.mode, (end, shift)=>{
+        const x = lastPin[end], pan = panAt(shift), cam = camPanAt(pan);
+        const depth = dist - x * Math.sin(yaw) * Math.cos(pitch);
+        return 0.5 + (x * Math.cos(yaw) - cam) * dist / (depth * viewW) - (pan - cam) / viewW;
+      });
+    }
+    const panX = panAt(pinShift);
+    const panXCam = camPanAt(panX);
     const camPanX = panXCam * Math.cos(yaw);
     tx += camPanX; camera.position.x += camPanX;
     tz -= panXCam * Math.sin(yaw); camera.position.z -= panXCam * Math.sin(yaw);
@@ -122,6 +137,7 @@ function applyCameraAndCanvas(rowCenter, rowSpan){
   } else if(camera.view){
     camera.clearViewOffset();   // 실행 화면이 아니면 오프셋 잔존 방지 (미리보기 등)
   }
+  setPinShift(pinShift);
   camera.lookAt(tx, ty, tz);
   camera.updateProjectionMatrix();
   
