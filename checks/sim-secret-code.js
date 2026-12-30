@@ -12,7 +12,7 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
-const SRC = { app: need('app.js'), entry: need('room-entry.js'), mod: need('secret-code.js'), ui: need('secret-code-ui.js'), hist: need('chat-history.js'), state: need('room-state.js'), lobby: need('room-lobby-provider.js'), ids: need('request-id.js') };
+const SRC = { app: need('app.js'), entry: need('room-entry.js'), setup: need('secret-room-setup.js'), mod: need('secret-code.js'), ui: need('secret-code-ui.js'), hist: need('chat-history.js'), state: need('room-state.js'), lobby: need('room-lobby-provider.js'), ids: need('request-id.js') };
 const classic = (src, name) => { const w = {}; new Function('window', src)(w); return w[name]; };
 const isSecretCode = classic(SRC.state, 'TwRoomState').isSecretCode;
 const isSecretRoomCode = classic(SRC.lobby, 'TwRoomLobbyProvider').isSecretRoomCode;
@@ -226,7 +226,7 @@ function grab(src, head){
   const i = src.indexOf(head); if(i < 0) throw new Error('못 찾음 ' + head);
   for(let k = src.indexOf('){', i) + 1, d = 0; k < src.length; k++){ if(src[k] === '{') d++; else if(src[k] === '}' && --d === 0) return src.slice(i, k + 1); }
 }
-async function judgeWire(app){
+async function judgeWire(app, setup){
   const r = [], t = (ok, msg) => r.push([!!ok, msg]);
   try{
     const lineOf = (head) => { const i = app.indexOf(head); if(i < 0) throw new Error('조립 줄 없음 ' + head); return app.slice(i, app.indexOf('\n', i)); };
@@ -237,12 +237,15 @@ async function judgeWire(app){
       (m) => log.toast.push(m), { clipboard: { writeText: async (c) => { log.copied.push(c); } } }, { roomCode: () => OLD });
     const roomEntryMod = Object.assign({ onRoomChanged: (f) => fns.push(f), isRoomCode: () => true, refreshInviteUI(){ room.showCode(OLD); fns.forEach((f) => f()); } }, room);
     const w = {}; [SRC.mod, SRC.ui, SRC.lobby, SRC.ids].forEach((s) => new Function('window', s)(w));
+    const pick = {};
     let now = ANS();
-    const env = { ...w, TwSecretRememberUi: { createSecretRememberUi: () => ({ reload(){ log.reload++; } }) }, secretRemember: {}, TwDragScroll: {}, TwErrorCodes: { notify(){} }, TwServerFeatures: { on: () => true, noServer: () => ({ get: async () => now, change: async () => (now = ANS({ code: NEW, canChange: false, remembered: 0 })) }) },
+    const env = { ...w, TwSecretRememberUi: { createSecretRememberUi: () => ({ reload(){ log.reload++; } }) }, TwSecretRemember: { createSecretRemember: () => pick }, TwApi: {}, TwDragScroll: {}, TwErrorCodes: { notify(){} }, TwServerFeatures: { on: () => true, noServer: () => ({ get: async () => now, change: async () => (now = ANS({ code: NEW, canChange: false, remembered: 0 })) }) },
       TwRoomState: { isSecretCode, isHost: () => true }, TwRoomRt: { store: { myCode: () => 'me' } },
       window: {}, Presence: { active: () => true, roomCode: () => OLD }, roomLobbyProvider: { mySecretRoom: async () => ({ code: now.code }), reset(){ log.reset++; } }, roomEntryMod,
       roomInfoUi: { onPanel: (f) => panels.push(f), flashSavedOf(){} }, firebaseAPI: { chatHistory: { moveRoom: (a, b) => { log.moved.push(a + '>' + b); } } } };
-    new Function(...Object.keys(env), lineOf('const secretCode = TwSecretCode.') + '\n' + lineOf('const secretRememberUi = '))(...Object.values(env));
+    new Function(...Object.keys(env), setup || SRC.setup)(...Object.values(env));
+    const got = new Function(...Object.keys(env), 'TwSecretRoomSetup', lineOf('const secretRemember = ') + '\nreturn secretRemember;')(...Object.values(env), env.window.TwSecretRoomSetup);
+    t(got === pick, '최근 방에 넘길 코드 기억을 돌려준다');
     roomEntryMod.refreshInviteUI(); await settle();
     panels.forEach((f) => f('ri', true)); await settle();
     el('riCodeBtn').onclick(); el('riCodeYes').onclick(); await settle();
@@ -257,7 +260,7 @@ async function judgeWire(app){
 }
 
 (async () => {
-  const JUDGE = { mod: judgeMod, ui: judgeUi, hist: judgeHist, app: judgeWire };
+  const JUDGE = { mod: judgeMod, ui: judgeUi, hist: judgeHist, app: judgeWire, setup: (src) => judgeWire(SRC.app, src) };
   for(const [k, title] of [['mod', '── 1 · 2. 통신 · 보이는 코드'], ['ui', '── 3. [방 설정] 줄'], ['hist', '── 4. 이 PC 대화 저장'], ['app', '── 5. app.js 조립 줄']]){
     say(title);
     for(const [ok, msg] of await JUDGE[k](SRC[k])) chk(ok, msg);
@@ -281,8 +284,9 @@ async function judgeWire(app){
     ['ui', '바꾸는 중 다시 읽음', '    await changing;\n', ''],
     ['ui', '꺼져 있어도 줄이 나옴', 'if(!enabled()) return;', ''],
     ['ui', '끝나는 날 없는 방에도 후원 안내', "(s.expiresAt === null ? '' : TEXT.want)", 'TEXT.want'],
-    ['app', '보이는 코드 고치기가 주석 뒤로 감', ' roomEntryMod.onRoomChanged(()=>secretCode.paintShown', ' // roomEntryMod.onRoomChanged(()=>secretCode.paintShown'],
-    ['app', '바뀐 뒤 방 창을 다시 안 그림', 'roomEntryMod.dropFilledCode(from); roomEntryMod.refreshInviteUI();', ''],
+    ['setup', '보이는 코드 고치기가 주석 뒤로 감', '  onRoomChanged(() =>', '  // onRoomChanged(() =>'],
+    ['setup', '바뀐 뒤 방 창을 다시 안 그림', '    refreshInviteUI();\n', ''],
+    ['setup', '코드 입력칸의 옛 코드를 안 비움', '    dropFilledCode(from);\n', ''],
     ['app', '대화 저장을 안 옮김', 'firebaseAPI.chatHistory.moveRoom(from, to);', ''],
     ['hist', '옛 코드 자리에 계속 씀', 'movedRooms.delete(to); movedRooms.set(from, to);', ''],
     ['hist', '저장을 옮기지 않음', 'mine(st => st.moveRoom(from, to), null)', 'Promise.resolve(null)'],

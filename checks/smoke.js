@@ -571,6 +571,7 @@ PRELOAD.push('secret-code.js');   // 🎲 시크릿룸 코드 바꾸기(TwSecret
 PRELOAD.push('secret-code-ui.js');   // 🎲 [방 설정] 방 코드 줄(TwSecretCodeUi)
 PRELOAD.push('secret-remember.js');   // 🔑 시크릿룸 코드 기억(TwSecretRemember)
 PRELOAD.push('secret-remember-ui.js');   // 🔑 [방 설정] 코드 기억 줄(TwSecretRememberUi)
+PRELOAD.push('secret-room-setup.js');   // 🔒 시크릿룸 코드 기억 · 바꾸기 잇기(TwSecretRoomSetup)
 PRELOAD.push('room-info-ui.js');   // 🏷️ 방 안 제목 줄 · [방 설정](TwRoomInfoUi)
 PRELOAD.push('room-lobby-model.js');   // 🗂️ 방 목록 로비 규칙(TwRoomLobbyModel)
 PRELOAD.push('room-lobby-provider.js');   // 🗂️ 로비가 읽는 것(TwRoomLobbyProvider)
