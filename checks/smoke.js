@@ -382,6 +382,7 @@ PRELOAD.push('purikura-ui.js');
 /* focus-api.js · focus-progress.js — ⏱ 포커스 서버 경로 provider · 진척(서버 값 · 못 올린 초). app.js 가 로그인 통로를 넘겨 만든다. */
 PRELOAD.push('focus-api.js');
 PRELOAD.push('day-start.js');   // 🌅 하루 시작 시각(TwDayStart) — app.js 가 만든다
+PRELOAD.push('ago-text.js');   // 🕘 «n분 전» 글(TwAgoText) — app.js 가 deps 로 넘긴다
 PRELOAD.push('mobile-reject.js');   // 📱 거절된 폰 신호 알림(TwMobileReject) — app.js 가 만든다
 PRELOAD.push('api-health.js');   // 🩺 API 가 닿는가(TwApiHealth) — api-client.js 가 만든다
 PRELOAD.push('load-state.js');   // 📦 서버 값 받는 틀(TwLoadState) — app.js 가 focus-progress 에 넘긴다

@@ -10,10 +10,10 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const need = (...c) => { for(const f of c){ try{ return fs.readFileSync(f, 'utf8'); }catch(_){} } say('  ? 원본 못 찾음 — ' + c[0]); process.exit(2); };
-const SRC = need('mobile-reject.js'), APP = need('app.js'), HTML = need('desk-companion-prototype.html'), RECENT = need('recent-rooms.js');
+const SRC = need('mobile-reject.js'), APP = need('app.js'), HTML = need('desk-companion-prototype.html'), AGO = need('ago-text.js');
 const HELP = need(path.join('hosting', 'help', 'link.html'), path.join(__dirname, 'hosting', 'help', 'link.html'), path.join(__dirname, '..', 'firebase', 'hosting', 'help', 'link.html'));
 const classic = (src, name) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w[name]; };
-const agoText = classic(RECENT, 'TwRecentRooms').agoText;
+const agoText = classic(AGO, 'TwAgoText').agoText;
 const IDS = ['fsMobRej', 'fsMobRejTitle', 'fsMobRejWhat', 'fsMobRejFix', 'fsMobRejAgain', 'fsMobRejFail', 'fsMobRejRetry'];
 const tick = async () => { for(let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
 const NOW = 5e12, MIN = 60000;
@@ -88,7 +88,7 @@ async function judge(src){
   chk(HTML.indexOf('focus/mobile-reject.js') > 0 && HTML.indexOf('focus/mobile-reject.js') < HTML.indexOf('<script src="parts/app.js'), 'app.js 보다 먼저 싣는다');
   const line = (/^const mobileRejectMod = .*$/m.exec(APP) || [''])[0], tab = (/^settingsMod\.onTabShown\(\(tab\)=>.*mobileTabShown.*$/m.exec(APP) || [''])[0];
   const els = {}, calls = [], fns = [];
-  const mod = new Function('TwMobileReject', 'focusApiMod', 'TwServerFeatures', 'document', 'TwRtHub', 'TwRecentRooms', 'TwErrorCodes', line + '\nreturn mobileRejectMod;')(
+  const mod = new Function('TwMobileReject', 'focusApiMod', 'TwServerFeatures', 'document', 'TwRtHub', 'TwAgoText', 'TwErrorCodes', line + '\nreturn mobileRejectMod;')(
     classic(SRC, 'TwMobileReject'), { fetchMobileLink: async (u) => { calls.push(u); return REJ(); } }, { on: (n) => n === 'mobileReject' },
     { getElementById: (id) => (els[id] = els[id] || { hidden: true }) }, { store: { serverNow: () => NOW } }, { agoText }, { notify(){} });
   new Function('settingsMod', 'focusLevelMod', tab)({ onTabShown: (f) => fns.push(f) }, { mobileTabShown: () => mod.load('u1') });

@@ -32,7 +32,7 @@
 ## mobile-reject.js — 📱 거절된 폰 신호 알림(설정 › 포커싱)
 
 **책임** — 폰이 보낸 신호를 서버가 거절했을 때 까닭과 고칠 것을 폰 칸에 보인다. 마지막 거절 하나는 서버가 갖고(`GET /v2/me/focus/mobile-link` → `{ linked, lastReject: { at, reason } | null }`), 받아들인 신호가 오면 서버가 지운다. 서버 기능 표 `mobileReject` 가 꺼져 있으면 요청하지 않고 아무것도 안 보인다.
-**deps** — `api`(`createFocusApi`) · `enabled` · `el` · `now`(서버 시각 · 모르면 null → 시간 말을 뺀다) · `agoText`(`TwRecentRooms.agoText`) · `notifyError`.
+**deps** — `api`(`createFocusApi`) · `enabled` · `el` · `now`(서버 시각 · 모르면 null → 시간 말을 뺀다) · `agoText`(`TwAgoText.agoText`) · `notifyError`.
 **내놓는 것** — `createMobileReject(deps)` → `load(uid)` · `signal(at)` · `clear()` · `render()`. 부르는 쪽은 `focus-level.js` 하나다: 탭을 열 때(`mobileTabShown` — 이 PC 에 폰 키가 있을 때만) · realtime `mobileFocus` · 계정 · 키가 바뀔 때 · 폰 칸을 다시 그릴 때(1분마다). 순수: `viewOf(st, now, agoText)`.
 **함정** — 읽기는 포커싱 탭을 열 때와 [다시 확인] 뿐(반복 요청 없음). 못 읽으면 `E-FOCUS-14` 와 함께 «불러오지 못했어요» 를 따로 보인다(거절 없음으로 치지 않는다). 모르는 까닭 코드면 거절 사실만 보인다. 까닭 문구를 고치면 도움말 `firebase/hosting/help/link.html` 의 같은 문구도 고친다.
 검사: `checks/sim-mobile-reject.js`.

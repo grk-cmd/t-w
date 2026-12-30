@@ -17,7 +17,7 @@ let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, path.basename(f)]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const SRC = { mod: read('room/recent-rooms.js'), ui: read('room/recent-rooms-ui.js'), entry: read('room/room-entry.js'), app: read('app.js'),
+const SRC = { mod: read('room/recent-rooms.js'), ago: read('shared/ago-text.js'), ui: read('room/recent-rooms-ui.js'), entry: read('room/room-entry.js'), app: read('app.js'),
   settings: read('room/room-settings.js'), state: read('room/room-state.js'), banned: read('shared/banned-words.js') };
 for (const k of Object.keys(SRC)) if (SRC[k] == null) { say('  ? 원본 못 찾음 — ' + k); process.exit(2); }
 
@@ -70,6 +70,7 @@ async function judge(src){
   const t = (ok, msg) => r.push([!!ok, msg]);
   try {
     const M = loadMod(src.mod);
+    const agoText = loadMod(src.ago).agoText;
     const isC = loadIsCode(src.entry);
     t(isC('WORK-AB2C') && isC('PLAY-1234') && isC('COZY-ZZ99') && isC('SCRT-AB2C') && !isC('ABCD-1234') && !isC('SCRT-AB') && !isC('work-ab2c') && !isC(null) && !isC('WORK-AB2C*'), 'isRoomCode(room-entry) — 공개 방 · 시크릿룸만 · 모르는 접두어 · 짧음 · 소문자 · null · 별표는 아님');
     const isS = loadIsSecret(src.state);
@@ -100,7 +101,7 @@ async function judge(src){
     const raw = JSON.stringify([{ code: 'WORK-AB2C', title: 'a', at: 5 }, { code: 'bad' , at: 5 }, { code: 'WORK-AB2C', title: 'dup', at: 4 }, { code: 'PLAY-1234', at: 0 }, { code: 'PLAY-5678', title: 7, at: 3 }, { code: 'COZY-9999', at: 2 }, { code: 'SCRT-0000', at: 1 }, { code: 'ABCD-1111', at: 9 }]);
     const P = parse(raw);
     t(P.map(x => x.code).join() === 'WORK-AB2C,PLAY-5678,COZY-9999' && P[1].title === '', '  틀린 줄 · 중복 · 시각 0 은 버리고 · 제목이 글이 아니면 빈 글 · 3개까지');
-    t(M.agoText(0) === '방금' && M.agoText(59999) === '방금' && M.agoText(MIN) === '1분 전' && M.agoText(59 * MIN) === '59분 전' && M.agoText(HOUR) === '1시간 전' && M.agoText(23 * HOUR + 59 * MIN) === '23시간 전' && M.agoText(24 * HOUR) === '1일 전' && M.agoText(-5) === '방금', 'agoText — 경계값(1분 · 1시간 · 1일 · 음수)');
+    t(agoText(0) === '방금' && agoText(59999) === '방금' && agoText(MIN) === '1분 전' && agoText(59 * MIN) === '59분 전' && agoText(HOUR) === '1시간 전' && agoText(23 * HOUR + 59 * MIN) === '23시간 전' && agoText(24 * HOUR) === '1일 전' && agoText(-5) === '방금', 'agoText — 경계값(1분 · 1시간 · 1일 · 음수)');
 
     /* 2절 */
     const store = new Map();
@@ -187,7 +188,7 @@ async function judge(src){
     let list = [{ code: 'WORK-AB2C', title: '<b>조용</b>', at: 1000 - 2 * HOUR }, { code: M.SECRET_MASK, title: '비밀방', at: 1000 }];
     const asks = []; let answer = null;
     const dropped = [], uiErrs = [], opened = []; let openAns = null;
-    U.createRecentRoomsUi({ document: doc, recent: { list: () => list, dropKey: (k) => dropped.push(k) }, agoText: M.agoText, now: () => 1000, joinRoom: (c) => { if (!joining) joined.push(c); },
+    U.createRecentRoomsUi({ document: doc, recent: { list: () => list, dropKey: (k) => dropped.push(k) }, agoText: agoText, now: () => 1000, joinRoom: (c) => { if (!joining) joined.push(c); },
       joinRoomWith: async (get) => { if (joining) return false; joining = true; try { const c = await get(); if (overtaken) return false; if (c) joined.push(c); return true; } finally { joining = false; } },
       secretMask: M.SECRET_MASK, secretCodeFrom: loadSecretCode(src.entry), askCode: async (o) => { asks.push(o); return answer; },
       openKey: (k) => { opened.push(k); return openAns instanceof Error ? Promise.reject(openAns) : Promise.resolve(openAns); }, notifyError: (c) => uiErrs.push(c) });
