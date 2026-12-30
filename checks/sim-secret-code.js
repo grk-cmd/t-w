@@ -4,14 +4,15 @@
    2. 방 안에서 보이는 코드 · 내 시크릿룸 판정 — 앉아 있는 방 코드는 옛것이라도 방장에겐 새 코드
    3. [방 설정] 줄 — 날짜 · 확인 창 · 바꾼 뒤 · 이미 바꿈 · 실패
    4. 이 PC 대화 저장 — 새 코드로 옮기고, 옛 코드로 앉아 있는 동안의 읽기 · 쓰기 · 지우기도 새 자리로
-   5. mutation test */
+   5. app.js 조립 줄을 실제로 실행 — 바꾸면 «연결된 방» · [복사] 가 새 코드
+   6. mutation test */
 'use strict';
 const fs = require('fs');
 let pass = 0, fail = 0;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const need = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } };
-const SRC = { mod: need('secret-code.js'), ui: need('secret-code-ui.js'), hist: need('chat-history.js'), state: need('room-state.js'), lobby: need('room-lobby-provider.js'), ids: need('request-id.js') };
+const SRC = { app: need('app.js'), entry: need('room-entry.js'), mod: need('secret-code.js'), ui: need('secret-code-ui.js'), hist: need('chat-history.js'), state: need('room-state.js'), lobby: need('room-lobby-provider.js'), ids: need('request-id.js') };
 const classic = (src, name) => { const w = {}; new Function('window', src)(w); return w[name]; };
 const isSecretCode = classic(SRC.state, 'TwRoomState').isSecretCode;
 const isSecretRoomCode = classic(SRC.lobby, 'TwRoomLobbyProvider').isSecretRoomCode;
@@ -34,11 +35,12 @@ async function judgeMod(src){
       .every((d) => M.stateOf(d, isSR) === null), '★ 모양이 틀리면 null — 날짜 · 사람 수를 짐작하지 않는다');
     const mk = (o) => {
       const st = Object.assign({ on: true, room: OLD, host: true, mine: { code: OLD }, get: ANS(), post: ANS({ code: NEW, canChange: false, remembered: 0 }) }, o || {});
-      const calls = [];
+      const calls = [], told = [];
       const go = (m) => async (path, body) => { calls.push({ m, path, body }); const a = st[m]; if(a instanceof Error) throw a; return a; };
       const S = M.createSecretCode({ api: { get: go('get'), post: go('post') }, requestIds: classic(SRC.ids, 'TwRequestId').createPending(), enabled: () => st.on,
         isSecretRoomCode, isSecretCode, roomCode: () => st.room, isHost: () => st.host, mySecretRoom: async () => { if(st.mineErr) throw st.mineErr; return st.mine; } });
-      return { S, st, calls };
+      S.onMoved((x, y) => told.push(x + '>' + y));
+      return { S, st, calls, told };
     };
     const thrown = async (p) => { try{ await p; return null; }catch(e){ return e; } };
     let a = mk();
@@ -61,10 +63,19 @@ async function judgeMod(src){
     t(JSON.stringify(await a.S.mineHere()) === JSON.stringify({ code: OLD }), '★ 바꾼 뒤에도 내 시크릿룸 안(방장 줄이 사라지지 않는다)');
     a.st.post = ANS({ code: 'SCRT-CC33' }); await a.S.change(NEW);
     t(a.S.movedTo(OLD) === 'SCRT-CC33', '  앉은 채 또 바꿔도 앉아 있는 방 기준');
+    t(a.told.join() === OLD + '>' + NEW + ',' + NEW + '>SCRT-CC33', '  바뀔 때마다 한 번씩 알린다(알던 코드 → 새 코드)');
+    a.st.get = ANS({ code: 'SCRT-DD44' }); await a.S.read(); await a.S.read();
+    t(a.S.movedTo(OLD) === 'SCRT-DD44' && a.told.length === 3, '★ 읽어 보니 다른 PC 에서 또 바뀌었으면 그 코드로 · 같은 코드를 다시 읽으면 안 알림');
     a.st.room = 'PLAY-AB12';
     t(await a.S.shown() === 'PLAY-AB12' && await a.S.mineHere() === null, '  다른 방으로 가면 그 방 코드');
     a = mk({ room: 'PLAY-AB12' }); await a.S.change(OLD); 
     t(a.S.movedTo('PLAY-AB12') === null, '  시크릿룸 밖에서 바뀐 것은 앉은 방과 잇지 않는다');
+    a = mk({ post: apiErr('unavailable', 0, '') }); await thrown(a.S.change(OLD)); a.st.get = ANS({ code: NEW }); await a.S.read();
+    t(a.S.movedTo(OLD) === NEW && a.told.join() === OLD + '>' + NEW, '★ 답을 못 받았지만 서버에선 바뀐 것도 다음 읽기에서 맞춘다');
+    a = mk(); await a.S.read(); t(!a.told.length, '  그대로면 알리지 않는다');
+    a = mk({ post: ANS() });
+    t(await thrown(a.S.change(OLD)) && !a.told.length, '  새 코드가 옛 코드와 같은 답은 던진다');
+    a = mk({ host: false }); a.st.get = ANS({ code: NEW }); await a.S.read(); t(a.S.movedTo(OLD) === null, '  손님으로 앉은 방과는 잇지 않는다');
     a = mk({ mine: { code: NEW } });
     t(await a.S.shown() === NEW && !!(await a.S.mineHere()), '다른 PC 에서 바꿨으면 서버가 준 내 코드');
     a = mk({ mine: { code: NEW }, host: false });
@@ -101,9 +112,9 @@ async function judgeUi(src){
     const M = classic(SRC.mod, 'TwSecretCode'), U = classic(src, 'TwSecretCodeUi');
     const ST = (o) => Object.assign({ code: OLD, expiresAt: Date.parse(END), canChange: true, nextAt: Date.parse(NEXT), remembered: 12 }, o || {});
     const mk = (o) => {
-      const el = mkDom(), st = Object.assign({ on: true, mine: { code: OLD }, data: ST() }, o || {}), log = { from: [], changed: [], copy: 0, err: [] };
+      const el = mkDom(), st = Object.assign({ on: true, mine: { code: OLD }, data: ST() }, o || {}), log = { from: [], copy: 0, err: [] };
       let panel = null;
-      U.createSecretCodeUi({ codes: M, enabled: () => st.on, onPanel: (f) => { panel = f; }, onChanged: (a, b) => log.changed.push(a + '>' + b), copyCode: () => { log.copy++; }, notifyError: (c) => log.err.push(c),
+      U.createSecretCodeUi({ codes: M, enabled: () => st.on, onPanel: (f) => { panel = f; }, copyCode: () => { log.copy++; }, notifyError: (c) => log.err.push(c),
         secretCode: { mineHere: async () => st.mine, read: async () => { if(st.err) throw st.err; return st.data; },
           change: async (from) => { log.from.push(from); if(st.hold) await new Promise((res) => { st.hold = res; }); if(st.changeErr) throw st.changeErr; st.data = ST({ code: NEW, canChange: false, remembered: 0 }); return st.data; } } });
       return { el, st, log, open: async (p) => { panel(p || 'ri', true); await settle(); }, close: (p) => panel(p || 'ri', false), panel: () => panel };
@@ -128,7 +139,7 @@ async function judgeUi(src){
     t(v.log.from.length === 1 && v.log.from[0] === OLD && el('riCodeYes').disabled, '★ 두 번 눌러도 한 번만 · 보이던 코드를 보낸다');
     v.st.hold(); await settle();
     t(el('riCodeNow').textContent === NEW && !el('riCodeCopy').hidden && !el('riCodeDone').hidden && el('riCodeConfirm').hidden && el('riCodeBtn').disabled && el('riCodeHint').textContent === D(NEXT) + ' 부터 다시 바꿀 수 있어요.', '★ 바꾼 뒤 — 새 코드 · [복사] · 다시 못 바꿈 · 날짜');
-    t(v.log.changed.join() === OLD + '>' + NEW, '  바뀐 것을 알린다'); el('riCodeCopy').onclick(); t(v.log.copy === 1, '  [복사]');
+    el('riCodeCopy').onclick(); t(v.log.copy === 1, '  [복사]');
     v.close(); await v.open();
     t(el('riCodeDone').hidden && el('riCodeCopy').hidden && el('riCodeNow').textContent === NEW, '  닫았다 열면 보통 줄');
     v = mk({ data: ST({ expiresAt: null, remembered: 0 }) }); await v.open(); v.el('riCodeBtn').onclick();
@@ -138,14 +149,14 @@ async function judgeUi(src){
     v.st.err = null; v.el('riCodeRetry').onclick(); await settle();
     t(v.el('riCodeNow').textContent === OLD, '  다시 시도');
     v = mk({ changeErr: apiErr('unavailable', 0, '') }); await v.open(); v.el('riCodeBtn').onclick(); v.el('riCodeYes').onclick(); await settle();
-    t(v.log.err.join() === 'E-ROOM-19' && !v.el('riCodeConfirm').hidden && !v.el('riCodeYes').disabled && !v.log.changed.length, '★ 바꾸기 실패 — 번호 · 확인 창 그대로');
+    t(v.log.err.join() === 'E-ROOM-19' && !v.el('riCodeConfirm').hidden && !v.el('riCodeYes').disabled, '★ 바꾸기 실패 — 번호 · 확인 창 그대로');
     v = mk({ changeErr: apiErr('request', 409, 'SECRET_CODE_STALE') }); await v.open(); v.el('riCodeBtn').onclick(); v.st.data = ST({ code: NEW, canChange: false }); v.el('riCodeYes').onclick(); await settle();
-    t(!v.log.err.length && v.el('riCodeNow').textContent === NEW && v.el('riCodeHint').textContent.startsWith('다른 PC 에서 이미 바꿨어요. ') && v.log.changed.join() === OLD + '>' + NEW, '★ 다른 PC 에서 이미 바꿈 — 새 코드와 까닭 · 이 PC 도 맞춘다');
+    t(!v.log.err.length && v.el('riCodeNow').textContent === NEW && v.el('riCodeHint').textContent.startsWith('다른 PC 에서 이미 바꿨어요. '), '★ 다른 PC 에서 이미 바꿈 — 새 코드와 까닭');
     v = mk({ changeErr: apiErr('request', 409, 'SECRET_CODE_TOO_SOON') }); await v.open(); v.el('riCodeBtn').onclick(); v.st.data = ST({ canChange: false }); v.el('riCodeYes').onclick(); await settle();
-    t(!v.log.err.length && v.el('riCodeBtn').disabled && !v.log.changed.length && v.el('riCodeHint').textContent === D(NEXT) + ' 부터 다시 바꿀 수 있어요.', '  아직 한 달이 안 지남 — 다시 읽어 날짜');
+    t(!v.log.err.length && v.el('riCodeBtn').disabled && v.el('riCodeHint').textContent === D(NEXT) + ' 부터 다시 바꿀 수 있어요.', '  아직 한 달이 안 지남 — 다시 읽어 날짜');
     v = mk(); await v.open(); v.el('riCodeBtn').onclick(); v.st.hold = true; v.el('riCodeYes').onclick(); await settle(); v.close(); v.panel()('ri', true); await settle();
     const waiting = v.el('riCodeNow').textContent; v.st.hold(); await settle();
-    t(waiting === '불러오는 중…' && v.el('riCodeNow').textContent === NEW && v.log.changed.length === 1, '★ 바꾸는 중 닫았다 열어도 끝난 뒤 새 코드를 읽는다');
+    t(waiting === '불러오는 중…' && v.el('riCodeNow').textContent === NEW, '★ 바꾸는 중 닫았다 열어도 끝난 뒤 새 코드를 읽는다');
   }catch(e){ t(false, '던짐 — ' + (e && e.message)); }
   return r;
 }
@@ -207,20 +218,57 @@ async function judgeHist(src){
   return r;
 }
 
+/* app.js 의 조립 줄을 그대로 떼어 실행한다 — 주석 뒤에 붙거나 빠지면 바꾼 코드가 화면 · [복사] 에 안 간다.
+   방 창은 room-entry 의 진짜 showCode · doCopyRoomCode · dropFilledCode 로 굴린다 */
+function grab(src, head){
+  const i = src.indexOf(head); if(i < 0) throw new Error('못 찾음 ' + head);
+  for(let k = src.indexOf('){', i) + 1, d = 0; k < src.length; k++){ if(src[k] === '{') d++; else if(src[k] === '}' && --d === 0) return src.slice(i, k + 1); }
+}
+async function judgeWire(app){
+  const r = [], t = (ok, msg) => r.push([!!ok, msg]);
+  try{
+    const lineOf = (head) => { const i = app.indexOf(head); if(i < 0) throw new Error('조립 줄 없음 ' + head); return app.slice(i, app.indexOf('\n', i)); };
+    const el = mkDom(), log = { copied: [], moved: [], reset: 0, reload: 0, toast: [] };
+    el('fsInviteSecretCode').value = 'AB12';
+    const fns = [], panels = [];
+    const room = new Function('toast', 'navigator', 'Presence', SRC.entry.match(/^let _shownCode = null;$/m)[0] + '\n' + ['function showCode(code){', 'async function doCopyRoomCode(){', 'function dropFilledCode(old){'].map((h) => grab(SRC.entry, h)).join('\n') + '\nreturn { showCode, doCopyRoomCode, dropFilledCode };')(
+      (m) => log.toast.push(m), { clipboard: { writeText: async (c) => { log.copied.push(c); } } }, { roomCode: () => OLD });
+    const roomEntryMod = Object.assign({ onRoomChanged: (f) => fns.push(f), isRoomCode: () => true, refreshInviteUI(){ room.showCode(OLD); fns.forEach((f) => f()); } }, room);
+    const w = {}; [SRC.mod, SRC.ui, SRC.lobby, SRC.ids].forEach((s) => new Function('window', s)(w));
+    let now = ANS();
+    const env = { ...w, TwSecretRememberUi: { createSecretRememberUi: () => ({ reload(){ log.reload++; } }) }, secretRemember: {}, TwDragScroll: {}, TwErrorCodes: { notify(){} }, TwServerFeatures: { on: () => true },
+      TwApi: { authed: { get: async () => now, post: async () => (now = ANS({ code: NEW, canChange: false, remembered: 0 })) } }, TwRoomState: { isSecretCode, isHost: () => true }, TwRoomRt: { store: { myCode: () => 'me' } },
+      window: {}, Presence: { active: () => true, roomCode: () => OLD }, roomLobbyProvider: { mySecretRoom: async () => ({ code: now.code }), reset(){ log.reset++; } }, roomEntryMod,
+      roomInfoUi: { onPanel: (f) => panels.push(f), flashSavedOf(){} }, firebaseAPI: { chatHistory: { moveRoom: (a, b) => { log.moved.push(a + '>' + b); } } } };
+    new Function(...Object.keys(env), lineOf('const secretCode = TwSecretCode.') + '\n' + lineOf('const secretRememberUi = '))(...Object.values(env));
+    roomEntryMod.refreshInviteUI(); await settle();
+    panels.forEach((f) => f('ri', true)); await settle();
+    el('riCodeBtn').onclick(); el('riCodeYes').onclick(); await settle();
+    t(el('inviteRoomLbl').textContent === NEW && el('fsInviteRoomLbl').textContent === NEW, '★ 바꾸면 «연결된 방» 두 곳이 새 코드');
+    el('riCodeCopy').onclick(); await settle();
+    t(log.copied.join() === NEW, '★ [복사] 는 새 코드');
+    t(log.reset === 1 && log.reload === 1 && log.moved.join() === OLD + '>' + NEW && el('fsInviteSecretCode').value === '', '  내 시크릿룸 · 기억한 사람 줄 · 대화 저장 · 코드 칸도 맞춘다');
+    room.showCode(null); await room.doCopyRoomCode();
+    t(log.copied.length === 1 && log.toast.length === 2, '  지금 코드를 모르면 복사하지 않고 알린다');
+  }catch(e){ t(false, '던짐 — ' + (e && e.message)); }
+  return r;
+}
+
 (async () => {
-  const JUDGE = { mod: judgeMod, ui: judgeUi, hist: judgeHist };
-  for(const [k, title] of [['mod', '── 1 · 2. 통신 · 보이는 코드'], ['ui', '── 3. [방 설정] 줄'], ['hist', '── 4. 이 PC 대화 저장']]){
+  const JUDGE = { mod: judgeMod, ui: judgeUi, hist: judgeHist, app: judgeWire };
+  for(const [k, title] of [['mod', '── 1 · 2. 통신 · 보이는 코드'], ['ui', '── 3. [방 설정] 줄'], ['hist', '── 4. 이 PC 대화 저장'], ['app', '── 5. app.js 조립 줄']]){
     say(title);
     for(const [ok, msg] of await JUDGE[k](SRC[k])) chk(ok, msg);
   }
-  say('── 5. mutation test');
+  say('── 6. mutation test');
   for(const [k, name, a, b] of [
     ['mod', '거절돼도 번호를 안 버림', "if(e && e.kind === 'request') requestIds.settle(key); throw e;", 'throw e;'],
     ['mod', '답을 못 받아도 번호를 버림', "if(e && e.kind === 'request') requestIds", 'requestIds'],
     ['mod', '코드가 같을 때만 내 방', 's.code === room || (enabled() && isHost())', 's.code === room'],
     ['mod', '손님도 내 방으로 봄', '(enabled() && isHost())', 'enabled()'],
     ['mod', '손님에게도 새 코드', '|| !isHost()) return room', ') return room'],
-    ['mod', '앉은 방이 아니라 보낸 코드로 기억', 'moved = { room, to', 'moved = { room: from, to'],
+    ['mod', '읽어서 안 새 코드를 안 맞춤', 'note(room, s.code);\n    return s;\n  }\n\n  /** 새 코드로', 'return s;\n  }\n\n  /** 새 코드로'],
+    ['mod', '같은 코드를 새 코드로 받음', 'if(s.code === from) throw', 'if(false) throw'],
     ['mod', '방을 옮겨도 늦은 코드를 그림', 'roomCode() === room && code !== room', 'code !== room'],
     ['mod', '날짜가 없어도 받음', 'if(nextAt === null || ', 'if('],
     ['ui', '두 번 눌러 두 번 보냄', 'if(!st.ask || st.busy) return;', 'if(!st.ask) return;'],
@@ -230,6 +278,9 @@ async function judgeHist(src){
     ['ui', '바꾸는 중 다시 읽음', '    await changing;\n', ''],
     ['ui', '꺼져 있어도 줄이 나옴', 'if(!enabled()) return;', ''],
     ['ui', '끝나는 날 없는 방에도 후원 안내', "(s.expiresAt === null ? '' : TEXT.want)", 'TEXT.want'],
+    ['app', '보이는 코드 고치기가 주석 뒤로 감', ' roomEntryMod.onRoomChanged(()=>secretCode.paintShown', ' // roomEntryMod.onRoomChanged(()=>secretCode.paintShown'],
+    ['app', '바뀐 뒤 방 창을 다시 안 그림', 'roomEntryMod.dropFilledCode(from); roomEntryMod.refreshInviteUI();', ''],
+    ['app', '대화 저장을 안 옮김', 'firebaseAPI.chatHistory.moveRoom(from, to);', ''],
     ['hist', '옛 코드 자리에 계속 씀', 'movedRooms.delete(to); movedRooms.set(from, to);', ''],
     ['hist', '저장을 옮기지 않음', 'mine(st => st.moveRoom(from, to), null)', 'Promise.resolve(null)'],
     ['hist', '한 번만 따라감', 'while(movedRooms.has(r))', 'if(movedRooms.has(r))'],

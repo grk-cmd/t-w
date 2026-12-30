@@ -39,7 +39,11 @@ function stateOf(d, isSecretRoomCode){
 function createSecretCode(deps){
   const { api, requestIds, enabled, isSecretRoomCode, isSecretCode, roomCode, isHost, mySecretRoom } = deps;
   const opts = { auth: true, timeoutMs: TIMEOUT_MS };
-  let moved = null;   // { room: 앉아 있는 방의 옛 코드, to: 새 코드 } — 이 PC 가 방 안에서 바꿨을 때
+  let moved = null;   // { room: 앉아 있는 방의 옛 코드, to: 새 코드 } — 서버 답으로 안 것만
+
+  /** 앉아 있는 내 시크릿룸의 코드가 바뀐 것을 알았을 때(이 PC 에서 바꿈 · 읽어 보니 다른 PC 에서 바뀜) — fn(알던 코드, 새 코드). 위층(app.js)이 건다 */
+  const movedFns = [];
+  function onMoved(fn){ movedFns.push(fn); }
 
   function parse(d){
     const s = stateOf(d, isSecretRoomCode);
@@ -47,27 +51,41 @@ function createSecretCode(deps){
     return s;
   }
 
+  const seatedRoom = () => { const room = roomCode(); return (isSecretCode(room) && isHost()) ? room : null; };
+  /* 서버가 준 지금 코드를 앉아 있는 방에 맞춘다 — 알던 코드와 다를 때만 한 번 알린다 */
+  function note(room, code){
+    if(!room) return;
+    const known = movedTo(room) || room;
+    if(code === known) return;
+    moved = { room, to: code };
+    movedFns.forEach((f) => f(known, code));
+  }
+
   /** 지금 코드 · 바꿀 수 있는지 — 시크릿룸이 없거나 끝났으면 null. 그 밖의 실패는 던진다. */
   async function read(){
+    const room = seatedRoom();
     let d;
     try{ d = await api.get(PATH, opts); }
     catch(e){ if(e && e.status === 404 && e.code === NOT_FOUND) return null; throw e; }
-    return parse(d);
+    const s = parse(d);
+    note(room, s.code);
+    return s;
   }
 
   /** 새 코드로 바꾼다 → 새 상태. 실패는 던진다 — 답을 못 받았으면 번호를 남겨, 다시 누를 때 서버가 처음 결과를 돌려준다. */
   async function change(from){
-    const key = 'secret-code:' + from, room = roomCode(), seated = isSecretCode(room) && isHost();
+    const key = 'secret-code:' + from, room = seatedRoom();
     let d;
     try{ d = await api.post(PATH, { requestId: requestIds.idFor(key), from }, opts); }
     catch(e){ if(e && e.kind === 'request') requestIds.settle(key); throw e; }
     const s = parse(d);
+    if(s.code === from) throw new Error('secret-code: 새 코드가 옛 코드와 같아요');
     requestIds.settle(key);
-    if(seated) moved = { room, to: s.code };
+    note(room, s.code);
     return s;
   }
 
-  /** 이 방을 앉은 채 새 코드로 바꿨으면 그 새 코드 · 아니면 null */
+  /** 이 방을 앉은 채 코드가 바뀌었으면 그 새 코드 · 아니면 null */
   function movedTo(room){ return (moved && moved.room === room) ? moved.to : null; }
 
   /** 지금 내 시크릿룸 안인가 → { code: 앉아 있는 방 코드 } | null. 읽기 실패는 던진다. */
@@ -89,7 +107,7 @@ function createSecretCode(deps){
     return s ? s.code : room;
   }
 
-  /** 방 창이 그려질 때마다 — 들어온 코드와 다르면 show(새 코드) · 확인하지 못하면 show(null). 이 PC 에서 바꾼 것은 바로 고친다(옛 코드가 스치지 않게). */
+  /** 방 창이 그려질 때마다 — 들어온 코드와 다르면 show(새 코드) · 확인하지 못하면 show(null). 이미 아는 새 코드는 바로 고친다(옛 코드가 스치지 않게). */
   function paintShown(show){
     const room = roomCode();
     if(!room) return;
@@ -99,7 +117,7 @@ function createSecretCode(deps){
     shown().then(here, (e) => { console.warn('[방] 지금 방 코드를 확인하지 못했어요', e); here(null); });
   }
 
-  return { read, change, movedTo, mineHere, shown, paintShown };
+  return { read, change, movedTo, mineHere, shown, paintShown, onMoved };
 }
 
 window.TwSecretCode = Object.freeze({ PATH, NOT_FOUND, STALE, TOO_SOON, stateOf, createSecretCode });

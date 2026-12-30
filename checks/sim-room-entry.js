@@ -27,7 +27,7 @@ const FN_DEPS = ["_chatNotifyIncoming","_clearHiddenSeats","_demojiNotifyIncomin
 const VAL_DEPS = ["listen","roomEntryAccountStore","FLOATER_BURST","Presence","chatUiMod","rideBenchMod","roomRt","roomSettings","roomState","scene","seats","settingsMod","slots","tricksMod","twNav","runCost","roomPw","roomPwUi"];
 const GET_DEPS = ["EXP_CELLS","awayPicMod","curSlot","focusLevelMod","isAdmin","isPremium","officeMode","myCode"];
 const SET_DEPS = [];
-const EXPORTS = ["doCreateRoomInChannel","_myRoomLicensed","CHANNEL_NAMES","ROOM_PREFIX","_mockRoomAllowed","_srFmtDate","doLeaveRoom","doCopyRoomCode","showCode","makeMockProvider","refreshInviteUI","startRoom","syncFriendSeats","onRoomChanged","onRoomJoined","onRoomReconnecting","isRoomCode","secretCodeFrom","joinRoom","joinRoomWith"];
+const EXPORTS = ["doCreateRoomInChannel","_myRoomLicensed","CHANNEL_NAMES","ROOM_PREFIX","_mockRoomAllowed","_srFmtDate","doLeaveRoom","doCopyRoomCode","dropFilledCode","showCode","makeMockProvider","refreshInviteUI","startRoom","syncFriendSeats","onRoomChanged","onRoomJoined","onRoomReconnecting","isRoomCode","secretCodeFrom","joinRoom","joinRoomWith"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -169,6 +169,7 @@ function inRoomWindow(src){
   const out = [at(false), at(true), at(false)].join();
   inRoom = true; m.refreshInviteUI(); const lbl = [elOf('inviteRoomLbl').textContent];
   m.showCode('SCRT-ZZ99'); lbl.push(elOf('inviteRoomLbl').textContent, elOf('fsInviteRoomLbl').textContent); m.showCode(null); lbl.push(elOf('inviteRoomLbl').textContent);
+  const box = elOf('fsInviteSecretCode'); box.value = 'AB12'; m.dropFilledCode('SCRT-AB12'); lbl.push('[' + box.value + ']'); box.value = 'QQ11'; m.dropFilledCode('SCRT-AB12'); lbl.push(box.value);
   ov.cls.add('on');
   elOf('inviteCloseBtn').onclick();
   return out + '|' + (ov.cls.has('on') ? 'open' : 'closed') + '|' + elOf('inviteClose').clicks + '|' + lbl.join();
@@ -179,7 +180,7 @@ function inRoomWindow(src){
   say('── 2-1. 방 안 화면 — 좁은 창 · [닫기]');
   chk(got.split('|')[0] === 'false,true,false', '★ 방 안이면 모달에 in-room 표시(좁은 폭) · 방 밖(로비)이면 뗀다 — ' + got);
   chk(got.split('|')[1] === 'closed' && got.split('|')[2] === '1', '★ 맨 아래 [닫기] 는 제목줄 ✕ 와 같은 한 길로 모달을 닫는다');
-  chk(got.split('|')[3] === 'SCRT-AB12,SCRT-ZZ99,SCRT-ZZ99,SCRT-ZZ99', '★ «연결된 방» — 들어온 코드 · showCode 로 고치면 두 곳 모두 · null 이면 글은 그대로');
+  chk(got.split('|')[3] === 'SCRT-AB12,SCRT-ZZ99,SCRT-ZZ99,SCRT-ZZ99,[],QQ11', '★ «연결된 방» — 들어온 코드 · showCode 로 고치면 두 곳 모두 · null 이면 글은 그대로 · 코드 칸의 옛 코드만 비운다');
   let b1 = ''; try{ b1 = inRoomWindow(MOD.replace("document.getElementById('inviteModal').classList.toggle('in-room', on);", '')); }catch(_){ b1 = 'threw'; }
   chk(b1.split('|')[0] !== 'false,true,false', '  표시 줄을 빼면 위 판정이 빨강');
 }

@@ -525,7 +525,8 @@ function _secretMusicOn(){ return roomEntryAccountStore.get(SECRET_MUSIC_KEY) ==
    시크릿룸 music 은 주인이 연 때만 받는다 — 손님이 먼저 열면 같이 듣기가 아니고, 이미 열린 방의 듣던 곡은 지워지지 않는다). → { music } | undefined */
 function _secretOpenFields(isOwner){ return isOwner ? { music: listen.ENABLED && _secretMusicOn() } : undefined; }
 { const c=document.getElementById('fsSecretMusic'); if(c) c.addEventListener('change', ()=>{ roomEntryAccountStore.set(SECRET_MUSIC_KEY, c.checked ? '1' : '0'); }); }
-let _secretFilled = '';   // 코드 칸에 마지막으로 채운 내 코드 — 사람이 고치지 않았으면 새 코드로 바꾼다
+/* 내 시크릿룸 코드가 바뀜 — 코드 칸에 옛 코드가 채워져 있으면 비운다(다음 그리기가 새 코드로 채운다 · 사람이 고친 글은 둔다) */
+function dropFilledCode(old){ const inp=document.getElementById('fsInviteSecretCode'); if(inp && inp.value===old.replace(/^SCRT-/,'')) inp.value=''; }
 function _refreshSecretRoomUI(){
   const w=document.getElementById('fsInviteSecretWrap'); const inp=document.getElementById('fsInviteSecretCode');
   if(!w) return;
@@ -534,7 +535,7 @@ function _refreshSecretRoomUI(){
     const mr=document.getElementById('fsSecretMusicRow'), mc=document.getElementById('fsSecretMusic');
     if(mr) mr.style.display = (s && listen.ENABLED) ? '' : 'none';
     if(mc) mc.checked = _secretMusicOn();
-    if(s && inp && (!inp.value || inp.value===_secretFilled)) inp.value=_secretFilled=s.code.replace(/^SCRT-/,'');
+    if(s && inp && !inp.value) inp.value=s.code.replace(/^SCRT-/,'');
   }).catch(e=>{ console.warn('[방] 내 시크릿룸 칸을 그리지 못했어요', e); });
 }
 let _hoppingRoom = false;   // 🎲 방 갈아타기 중(아래 doHopRandomRoom) — refreshInviteUI 도 읽어서 여기 둔다
@@ -1073,6 +1074,7 @@ return {
   _srFmtDate,
   doLeaveRoom,
   doCopyRoomCode,
+  dropFilledCode,  // 코드 칸에 채워 둔 옛 시크릿룸 코드 비우기 — 🎲 시크릿룸 코드 바꾸기
   showCode,        // 보이고 복사될 방 코드 고치기 — 🎲 시크릿룸 코드 바꾸기
   makeMockProvider,
   refreshInviteUI,

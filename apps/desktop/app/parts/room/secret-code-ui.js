@@ -41,13 +41,12 @@ function confirmText(s){
  *   codes: { STALE: string, TOO_SOON: string, NOT_FOUND: string },
  *   enabled: () => boolean,                               // 서버 기능 표 secretCodeChange — 꺼져 있으면 줄째 없다
  *   onPanel: (fn: (prefix: string, open: boolean) => void) => void,   // room-info-ui.js
- *   onChanged: (from: string, to: string) => void,        // 바뀐 뒤(다른 PC 에서 바꾼 것을 알았을 때도) — 보이는 코드 · 기억한 사람 · 이 PC 대화 저장
  *   copyCode: () => void,                                 // «연결된 방 · 복사» 와 같은 복사(room-entry.js)
  *   notifyError: (code: string, err?: unknown) => void,
  * }} deps
  */
 function createSecretCodeUi(deps){
-const { secretCode, codes, enabled, onPanel, onChanged, copyCode, notifyError } = deps;
+const { secretCode, codes, enabled, onPanel, copyCode, notifyError } = deps;
 if(!enabled()) return;
 
 const $ = (id) => document.getElementById(id);
@@ -89,8 +88,8 @@ function paintView(v){
 }
 function set(patch){ st = Object.assign({}, st, patch); views.forEach(paintView); }
 
-/* staleFrom — 다른 PC 가 먼저 바꿔 거절된 코드(없으면 보통 읽기) */
-async function load(staleFrom){
+/* stale — 다른 PC 가 먼저 바꿔 거절됐다(까닭을 같이 보인다) */
+async function load(stale){
   const g = ++gen;
   st = REST;
   set({ status: 'loading' });
@@ -100,14 +99,12 @@ async function load(staleFrom){
     const mine = (g === gen) ? await secretCode.mineHere() : null;
     if(g !== gen) return;
     const data = mine ? await secretCode.read() : null;   // 내 시크릿룸이 아니거나 그새 끝났다 — 줄째 없음
-    next = data ? { status: 'ready', data, why: staleFrom ? TEXT.stale : '' } : { status: 'idle' };
+    next = data ? { status: 'ready', data, why: stale ? TEXT.stale : '' } : { status: 'idle' };
   }catch(e){
     console.warn('[방] 시크릿룸 코드 상태를 읽지 못했어요', e);
     next = { status: 'failed' };
   }
-  if(g !== gen) return;
-  set(next);
-  if(staleFrom && next.data && next.data.code !== staleFrom) onChanged(staleFrom, next.data.code);
+  if(g === gen) set(next);
 }
 
 function change(){
@@ -122,7 +119,6 @@ function change(){
       if(!known) notifyError('E-ROOM-19', e);
       return { known, stale: known && e.code === codes.STALE };
     }
-    onChanged(from, data.code);
     return { data };
   };
   const p = run();
@@ -130,7 +126,7 @@ function change(){
   p.then((r) => {
     if(g !== gen) return;
     if(r.data) set({ data: r.data, ask: false, busy: false, done: true, why: '' });
-    else if(r.known) load(r.stale ? from : '');
+    else if(r.known) load(r.stale);
     else set({ busy: false });   // 확인 창을 둔 채 — 다시 누르면 같은 요청 번호로 간다
   });
 }
