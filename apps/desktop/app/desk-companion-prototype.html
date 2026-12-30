@@ -8249,8 +8249,6 @@
     <div id="stMgrList" class="st-mgr-list"></div>
   </div>
 </div>
-<!-- 📱 태블릿·폰 연결 창 — 설정 › 포커싱 [QR로 연결하기]에서 연다.
-     QR 은 vendor/qrcode.js(로컬 · CSP) 로 canvas 에 그린다. 내용 = 안내 페이지 주소 · 키는 # 뒤(서버 로그에 안 남게). -->
 <!-- 🎧 «아직 듣고 있나요?» — 강의를 듣는 동안 1시간 손을 안 대면(focus/lecture-focus.js). 뒤를 막지 않는다 -->
 <div id="lecAsk" role="alertdialog" aria-labelledby="lecAskMain" hidden>
   <div class="ttl"><span>🎧 강의</span><button class="x" id="lecAskClose" type="button" aria-label="닫기" title="닫기">✕</button></div>
@@ -8258,6 +8256,8 @@
     <button class="ok" id="lecAskOk" type="button"></button>
     <div class="lec-ask-hint" id="lecAskHint">키보드나 마우스를 눌러도 계속 쌓여요.</div></div>
 </div>
+<!-- 📱 태블릿·폰 연결 창 — 설정 › 포커싱 [QR로 연결하기]에서 연다.
+     QR 은 vendor/qrcode.js(로컬 · CSP) 로 canvas 에 그린다. 내용 = 안내 페이지 주소 · 키는 # 뒤(서버 로그에 안 남게). -->
 <div id="mobLinkOverlay">
   <div class="box" role="dialog" aria-label="태블릿·폰 연결">
     <div class="ttl"><span>📱 태블릿·폰 연결</span><button id="mobLinkClose" type="button">&#10005;</button></div>

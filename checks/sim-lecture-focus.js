@@ -54,11 +54,11 @@ function judgeStore(src) {
     let F = mkFs(), s = createLectureStore({ fs: F, file: 'x', log });
     f.add = s.add(rec('인프런')).ok && s.list().length === 1 && !F.data.includes('비밀 제목') && createLectureStore({ fs: F, file: 'x', log }).list()[0].word === '인프런';
     f.same = s.add(rec('인프런')).reason === 'same' && s.add({ key: '', name: 'a', word: '가나' }).reason === 'bad';
-    for (let i = 0; i < 7; i++) s.add(rec('강의' + i));
-    f.full = s.list().length === 8 && s.add(rec('아홉째')).reason === 'full';
-    F.deny = true; f.write = s.remove(0).reason === 'write' && s.list().length === 8 && s.list()[0].word === '인프런'; F.deny = false;
-    f.remove = s.remove(0).ok && s.list()[0].word === '강의0' && s.remove(7).reason === 'bad' && s.remove('0').reason === 'bad';
-    F = mkFs('{깨짐'); s = createLectureStore({ fs: F, file: 'x', log });
+    for (let i = 0; i < 2; i++) s.add(rec('강의' + i));
+    f.full = s.list().length === 3 && s.add(rec('넷째')).reason === 'full';
+    F.deny = true; f.write = s.remove(0).reason === 'write' && s.list().length === 3 && s.list()[0].word === '인프런'; F.deny = false;
+    f.remove = s.remove(0).ok && s.list()[0].word === '강의0' && s.remove(2).reason === 'bad' && s.remove('0').reason === 'bad';
+    F = mkFs('[{"word":비밀강의}]'); s = createLectureStore({ fs: F, file: 'x', log });
     f.blocked = s.blocked() && s.add(rec('인프런')).reason === 'blocked' && s.remove(0).reason === 'blocked' && F.writes === 0;
     f.log = !logs.some(m => /인프런|강의0|비밀/.test(m));
   } catch (e) { f.err = e.message; }
@@ -85,6 +85,14 @@ function judgeListen(src) {
     f.held = at(L, on, H + 6 * MIN) === 'held' && at(L, null, H + 7 * MIN) === 'held';
     L.answer(H + 8 * MIN);
     f.answer = at(L, on, H + 8 * MIN + 1, -1e9) === 'on' && at(L, on, 2 * H + 8 * MIN, -1e9) === 'ask';
+    /* 60~65분 사이에 쉬는 시간이 끼어도 묻지 않고 멈추지 않는다 */
+    L = createListen(0); let seen = [];
+    for (let t = 0; t <= 72 * MIN; t += 500) { const s = at(L, t < 55 * MIN || t >= 66 * MIN ? on : off, t, 0); if (seen[seen.length - 1]?.[0] !== s) seen.push([s, t / MIN]); }
+    f.rest = JSON.stringify(seen.map(x => x[0])) === '["on","quiet","ask","held"]' && seen[2][1] === 66 && seen[3][1] === 71;
+    L = createListen(0); at(L, on, H, 0); at(L, null, H + MIN, 0); at(L, off, H + 2 * MIN, 0);
+    f.cont = at(L, on, H + 5 * MIN - 1, 0) === 'ask' && at(L, on, H + 5 * MIN, 0) === 'held';
+    L = createListen(0); at(L, on, H, 0); at(L, null, H + MIN, H + MIN);
+    f.again = at(L, on, 2 * H + 2 * MIN, H + MIN) === 'ask';
     L = createListen(0); at(L, on, H, -1e9);
     f.input = at(L, on, H + 1000, H + 900) === 'on';
   } catch (e) { f.err = e.message; }
@@ -105,7 +113,7 @@ function ui(src, o) {
   for (const id of IDS) E.els[id] = mkNode('div');
   E.els.lecAsk.hidden = true; E.els.focusSettingsPanel.classList.add('on');
   const c = {
-    getLectures: async () => ({ supported: E.supported, ok: E.ok, list: E.list.slice() }),
+    getLectures: async () => { if (E.reject) throw new Error('ipc'); return ({ supported: E.supported, ok: E.ok, list: E.list.slice() }); },
     listLectureWindows: async () => E.winList,
     addLecture: async (r) => { E.adds.push(r); if (E.addAns) return E.addAns; E.list.push({ label: 'Chrome', word: r.word }); return { ok: true }; },
     removeLecture: async (i) => { E.removes.push(i); if (E.rmAns) return E.rmAns; E.list.splice(i, 1); return { ok: true }; },
@@ -139,7 +147,7 @@ async function judgeUi(src) {
     E.t = 40000; f.quiet = E.step('off') === false && X.fsLecMain.textContent === '강의 멈춤' && !E.mod.on();
     E.t = 3700e3; f.ask = E.step('on', 0) === true && !X.lecAsk.hidden && X.lecAskMain.textContent === '아직 듣고 있나요?' && !X.lecAskHint.hidden && X.lecAskOk.textContent === '듣고 있어요';
     X.lecAskOk.onclick(); f.ok = X.lecAsk.hidden && E.step('on', 0) === true && X.lecAsk.hidden;
-    E.t += 65 * MIN; E.step('on', 0);
+    E.t += 60 * MIN; E.step('on', 0); E.t += 5 * MIN; E.step('on', 0);
     f.held = !E.mod.on() && !X.lecAsk.hidden && X.lecAskMain.textContent === '기록을 잠시 멈췄어요' && X.lecAskHint.hidden && X.lecAskOk.textContent === '이어서 듣기' && E.step(null) === false && !X.lecAsk.hidden;
     X.lecAskClose.onclick(); f.resume = X.lecAsk.hidden && !E.mod.on() && E.step('on', 0) === true;
     E.step('fail'); E.step('on'); E.step('fail'); f.sndFail = E.errs.filter(c => c === 'E-FOCUS-15').length === 1;
@@ -151,6 +159,7 @@ async function judgeUi(src) {
     const esc = E.mod.escWindow; const e1 = esc.isOpen(); X.focusSettingsPanel.classList.remove('on'); const e2 = esc.isOpen(); X.focusSettingsPanel.classList.add('on'); await E.mod.tabShown(); f.esc = e1 && !e2 && !esc.isOpen();
     X.fsLecAdd.onclick(); E.winList = { ok: true, list: [] }; X.fsLecAdd.onclick(); await flush(); f.winNone = /열린 창이 없어요/.test(X.fsLecNote.textContent);
     E = ui(src); E.ok = false; await E.mod.tabShown(); f.readFail = E.errs.join() === 'E-FOCUS-16' && !E.els.fsLecFail.hidden && E.els.fsLecAdd.disabled && E.els.fsLecSt.hidden;
+    E.reject = true; await E.mod.tabShown(); f.reject = E.errs.length === 2;
     E = ui(src); E.supported = false; await E.mod.tabShown(); f.mac = E.els.fsLec.hidden && !E.errs.length;
     E = ui(src, { none: true }); await E.mod.tabShown(); f.web = !E.errs.length;
   } catch (e) { f.err = e.stack; }
@@ -191,10 +200,10 @@ async function judgeAdd(src) {
   const all = (r, map) => { for (const k in map) chk(r[k] === true, map[k] + (r.err ? ' — ' + String(r.err).slice(0, 200) : '')); };
   say('── 1. 규칙 · 저장 · 판정');
   all(judgeMatch(LM), { title: '브라우저 이름 · 엣지 프로필 꼬리를 뗀다(프로필이 없으면 사이트 이름은 남긴다)', tail: '★ 브라우저 이름은 강의로 걸리지 않는다', fold: '대소문자 · 겹친 공백 · 한글 조합 방식 무시', word: '등록할 말 2~40자', match: '프로그램과 말이 둘 다 맞아야', guess: '미리 넣는 말 · 프로그램 이름', check: '등록할 말 — 글자 수 · 그 창 제목에 있는가', row: '등록 창 목록 한 줄' });
-  all(judgeStore(LS), { add: '저장하고 다시 읽는다 · 창 제목은 저장하지 않는다', same: '같은 등록 · 빈 값 거절', full: '8개까지', write: '저장 실패면 목록을 되돌린다', remove: '해제 · 없는 번호 거절', blocked: '★ 파일이 깨졌으면 덮어쓰지 않는다', log: '★ 기록에 등록한 말이 없다' });
-  all(judgeListen(LF), { start: '소리가 난 적 있어야 듣는 중', quiet: '조용한 구간 30초까지 · 30.001초부터 멈춤 · 다시 나면 바로', other: '다른 강의로 바뀌면 조용한 구간을 잇지 않는다', left: '  다른 창에 갔다 와도', fig: '피규어 모드 · 소리 고장은 안 쌓음', ask: '★ 1시간에 묻고(묻는 동안 쌓임) 5분 뒤 멈춘다', held: '멈춘 뒤에는 입력 · 창 바꿈으로 풀리지 않는다', answer: '[이어서 듣기] 뒤 1시간을 새로 센다', input: '묻는 중에 손을 대면 이어진다' });
+  all(judgeStore(LS), { add: '저장하고 다시 읽는다 · 창 제목은 저장하지 않는다', same: '같은 등록 · 빈 값 거절', full: '3개까지', write: '저장 실패면 목록을 되돌린다', remove: '해제 · 없는 번호 거절', blocked: '★ 파일이 깨졌으면 덮어쓰지 않는다', log: '★ 기록에 등록한 말이 없다' });
+  all(judgeListen(LF), { start: '소리가 난 적 있어야 듣는 중', quiet: '조용한 구간 30초까지 · 30.001초부터 멈춤 · 다시 나면 바로', other: '다른 강의로 바뀌면 조용한 구간을 잇지 않는다', left: '  다른 창에 갔다 와도', fig: '피규어 모드 · 소리 고장은 안 쌓음', ask: '★ 1시간에 묻고(묻는 동안 쌓임) 5분 뒤 멈춘다', held: '멈춘 뒤에는 입력 · 창 바꿈으로 풀리지 않는다', answer: '[이어서 듣기] 뒤 1시간을 새로 센다', rest: '★ 쉬는 시간이 끼어도 묻고 나서 5분 뒤에 멈춘다', cont: '묻는 중에 소리 · 창이 끊겨도 5분을 이어 센다', again: '물은 뒤 손을 댔으면 다음에 새로 묻는다', input: '묻는 중에 손을 대면 이어진다' });
   say('── 2. 화면');
-  all(await judgeUi(LF), { empty: '등록 전 — 안내만', open: '등록 창 — 열린 창 목록 · 고르기 전에는 등록 막힘', none: '  안 고르고 누르면 요청 없음', pick: '고르면 알아볼 말을 미리 넣는다', wrong: '제목에 없는 말 — 창 안에서 알림', short: '글자 수 — 창 안에서 알림', same: '이미 등록한 강의 — 창 안에서 알림', saveFail: '저장 실패 E-FOCUS-17', save: '등록 — 두 번 눌러도 한 번 · 창 닫힘 · 줄이 생김', live: '듣는 중 표시', fresh: '★ 소식이 5초 끊기면 듣는 중이 아니다', quiet: '강의 멈춤 표시', ask: '묻는 창', ok: '[듣고 있어요]', held: '멈춤 창 — 다른 창에 가도 남는다', resume: '[✕]도 이어서 듣기 — 다음 소식부터 쌓인다', sndFail: '소리 고장 알림은 한 번', rmFail: '해제 실패면 줄이 남는다', rm: '해제', winFail: '창 목록 실패 E-FOCUS-18', esc: 'ESC — 설정 창이 닫히면 가로채지 않는다 · 탭을 다시 열면 닫힘', winNone: '열린 창 없음 ≠ 실패', readFail: '못 불러옴 E-FOCUS-16 · 등록 막힘(빈 목록으로 안 보임)', mac: '지원 안 하는 PC 는 칸을 숨긴다', web: '앱 밖에서는 아무 일 없음' });
+  all(await judgeUi(LF), { empty: '등록 전 — 안내만', open: '등록 창 — 열린 창 목록 · 고르기 전에는 등록 막힘', none: '  안 고르고 누르면 요청 없음', pick: '고르면 알아볼 말을 미리 넣는다', wrong: '제목에 없는 말 — 창 안에서 알림', short: '글자 수 — 창 안에서 알림', same: '이미 등록한 강의 — 창 안에서 알림', saveFail: '저장 실패 E-FOCUS-17', save: '등록 — 두 번 눌러도 한 번 · 창 닫힘 · 줄이 생김', live: '듣는 중 표시', fresh: '★ 소식이 5초 끊기면 듣는 중이 아니다', quiet: '강의 멈춤 표시', ask: '묻는 창', ok: '[듣고 있어요]', held: '멈춤 창 — 다른 창에 가도 남는다', resume: '[✕]도 이어서 듣기 — 다음 소식부터 쌓인다', sndFail: '소리 고장 알림은 한 번', rmFail: '해제 실패면 줄이 남는다', rm: '해제', winFail: '창 목록 실패 E-FOCUS-18', esc: 'ESC — 설정 창이 닫히면 가로채지 않는다 · 탭을 다시 열면 닫힘', winNone: '열린 창 없음 ≠ 실패', readFail: '못 불러옴 E-FOCUS-16 · 등록 막힘(빈 목록으로 안 보임)', reject: '  읽기 요청이 실패해도 알린다', mac: '지원 안 하는 PC 는 칸을 숨긴다', web: '앱 밖에서는 아무 일 없음' });
   say('── 3. main.js · 잇기');
   all(judgeMain(MAIN), { hit: '앞 창이 강의면 말 · 소리만 보낸다(제목은 안 보냄)', self: '★ 투게더워킹 창이 앞이면 직전 강의를 잇고 그 프로그램의 소리를 본다', gone: '다른 창으로 가면 놓는다 · 강의가 아니면 소리를 묻지 않는다', removed: '등록을 해제하면 바로 놓는다', mac: '소리를 못 읽는 PC 는 늘 null' });
   all(await judgeAdd(MAIN), { miss: '등록 — 못 쓰는 말은 저장하지 않는다', saved: '  키는 렌더러가 준 이름이 아니라 경로에서 만든다' });
@@ -212,11 +221,14 @@ async function judgeAdd(src) {
   await mut('엣지에서 아무 토막이나 뗌', LM, '(개인|회사|Personal|Work|프로필 \\d+|Profile \\d+)', '[^-]+', judgeMatch, 'title');
   await mut('브라우저 이름을 안 뗌', LM, 't.replace(BROWSER_TAIL, \'\')', 't', judgeMatch, 'tail');
   await mut('프로그램을 안 견줌', LM, 'r.key === key && ', '', judgeMatch, 'match');
-  await mut('깨진 파일을 빈 목록으로', LS, 'bad = true; log', 'log', judgeStore, 'blocked');
+  await mut('깨진 파일을 빈 목록으로', LS, 'bad = true;', '', judgeStore, 'blocked');
+  await mut('읽기 오류 글을 그대로 적음', LS, 'err.code || err.name', 'err.message', judgeStore, 'log');
   await mut('기록에 말을 적음', LS, "items.length + '개'", "items.map(r => r.word)", judgeStore, 'log');
   await mut('조용한 구간 없음', LF, '> QUIET_MS', '> 0', judgeListen, 'quiet');
   await mut('강의가 바뀌어도 이음', LF, ' soundAt = null; }', ' }', judgeListen, 'other');
-  await mut('묻지 않음', LF, "if(idle < ASK_MS) return 'on';", "return 'on';", judgeListen, 'ask');
+  await mut('묻지 않음', LF, "if(idle < ASK_MS){ askedAt = null; return 'on'; }", "return 'on';", judgeListen, 'ask');
+  await mut('5분을 마지막 입력부터 셈', LF, 'o.now - askedAt < ANSWER_MS', 'idle < ASK_MS + ANSWER_MS', judgeListen, 'rest');
+  await mut('물은 때를 안 비움', LF, ' || Math.max(o.lastInput, answeredAt) > askedAt', '', judgeListen, 'again');
   await mut('멈춤이 안 남음', LF, 'held = true;\n', '\n', judgeListen, 'held');
   await mut('끊긴 소식을 그대로 믿음', LF, ' && now() - steppedAt <= FRESH_MS', '', judgeUi, 'fresh');
   await mut('제목에 없는 말도 등록', LM, 'return hasWord(title, w) ?', 'return true ?', judgeMatch, 'check');

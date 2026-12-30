@@ -20,6 +20,7 @@ const FRESH_MS = 5 * 1000;           // 앞 창 소식이 끊긴 것으로 보�
 /* 듣는 중 판정 — state: 'none'(강의 창이 앞이 아님) · 'on' · 'ask'(듣는 중 · 묻는 중) · 'quiet'(소리 없음) · 'fail'(소리를 못 읽음) · 'held'(답이 없어 멈춤) · 'figure'(피규어 모드) */
 function createListen(startedAt){
   let soundAt = null, word = null, answeredAt = startedAt, held = false;
+  let askedAt = null;   // 처음 물은 때 — 묻는 중에 소리가 끊기거나 창이 바뀌어도 이어 센다(새로 세면 영상이 이어지는 재생목록이 끝없이 쌓인다)
   function step(lec, o){
     if(!lec || lec.word !== word){ word = lec ? lec.word : null; soundAt = null; }   // 다른 강의로 바뀌면 앞 강의의 조용한 구간을 잇지 않는다
     if(held) return 'held';
@@ -29,12 +30,13 @@ function createListen(startedAt){
     if(lec.sound === 'on') soundAt = o.now;
     if(soundAt === null || o.now - soundAt > QUIET_MS) return 'quiet';
     const idle = o.now - Math.max(o.lastInput, answeredAt);
-    if(idle < ASK_MS) return 'on';
-    if(idle < ASK_MS + ANSWER_MS) return 'ask';
+    if(idle < ASK_MS){ askedAt = null; return 'on'; }
+    if(askedAt === null || Math.max(o.lastInput, answeredAt) > askedAt) askedAt = o.now;
+    if(o.now - askedAt < ANSWER_MS) return 'ask';
     held = true;
     return 'held';
   }
-  return { step, answer: (now) => { answeredAt = now; held = false; } };
+  return { step, answer: (now) => { answeredAt = now; askedAt = null; held = false; } };
 }
 const counts = (s) => s === 'on' || s === 'ask';
 
@@ -48,7 +50,7 @@ function statusOf(state, word){
   return { cls: 'off', main: '강의 창이 앞에 없어요', sub: '강의 창을 맨 앞에 두면 쌓여요' };
 }
 
-const ADD_FAIL = Object.freeze({ word: '강의를 알아볼 말을 2자에서 40자로 적어 주세요', title: '고른 창의 제목에 없는 말이에요. 제목에 보이는 말로 적어 주세요', same: '이미 등록한 강의예요', full: '강의는 8개까지 등록할 수 있어요' });
+const ADD_FAIL = Object.freeze({ word: '강의를 알아볼 말을 2자에서 40자로 적어 주세요', title: '고른 창의 제목에 없는 말이에요. 제목에 보이는 말로 적어 주세요', same: '이미 등록한 강의예요', full: '강의는 3개까지 등록할 수 있어요' });
 
 function createLectureFocus(deps){
   const companion = deps.companion;
@@ -114,9 +116,11 @@ function createLectureFocus(deps){
 
   async function refresh(){
     const c = companion();
-    if(!c || !c.getLectures) return;
+    if(!c) return;
     const g = ++listGen;
-    const r = await c.getLectures();
+    let r;
+    try{ r = await c.getLectures(); }
+    catch(e){ notifyError('E-FOCUS-16', e); return; }
     if(g !== listGen) return;
     el('fsLec').hidden = !r.supported;
     if(!r.supported) return;

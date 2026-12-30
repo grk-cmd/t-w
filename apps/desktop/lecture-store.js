@@ -6,7 +6,7 @@
    검사: checks/sim-lecture-focus.js */
 'use strict';
 
-const LECTURE_MAX = 8;   // 포커싱 어플 칸 수와 같다
+const LECTURE_MAX = 3;
 
 const isRec = (r) => !!r && ['key', 'name', 'word'].every(k => typeof r[k] === 'string' && r[k]);
 
@@ -18,7 +18,10 @@ function createLectureStore(deps){
     if(!Array.isArray(arr) || !arr.every(isRec)) throw new Error('모양이 다름');
     items = arr.slice(0, LECTURE_MAX);
   }catch(err){
-    if(!err || err.code !== 'ENOENT'){ bad = true; log('[강의] 등록한 강의를 읽지 못함: ' + (err && err.message || err)); }
+    if(!err || err.code !== 'ENOENT'){
+      bad = true;
+      log('[강의] 등록한 강의를 읽지 못함: ' + (err && (err.code || err.name)));   // message 는 적지 않는다 — JSON 오류 글에 파일 내용(등록한 말)이 들어간다
+    }
   }
 
   function commit(next){
