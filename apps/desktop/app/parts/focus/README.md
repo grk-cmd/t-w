@@ -29,6 +29,14 @@
 **함정** — 늦은 답은 버린다(`gen` · 계정이 바뀌었으면 앞 계정 답도). 읽기는 창을 열 때만(탭을 여는 것만으로는 요청 0) · 보내는 중엔 창을 다시 열어도 읽지 않는다. 창은 설정 창(`#focusSettingsPanel`) 안 · `.fs-body` 밖에 둔다 — 설정 창이 transform 이라 fixed 도 그 안에 갇히고, `.fs-body` 안이면 스크롤에 잘린다. 쿨다운 거절(`FOCUS_DAY_START_COOLDOWN`)은 서버 문구를 번호 없이, 그 밖의 실패는 `E-FOCUS-13` — 둘 다 서버 값을 다시 읽는다. 못 읽으면 `E-FOCUS-12` · [다시 시도](6시로 그리지 않는다).
 검사: `checks/sim-day-start.js`.
 
+## mobile-reject.js — 📱 거절된 폰 신호 알림(설정 › 포커싱)
+
+**책임** — 폰이 보낸 신호를 서버가 거절했을 때 까닭과 고칠 것을 폰 칸에 보인다. 마지막 거절 하나는 서버가 갖고(`GET /v2/me/focus/mobile-link` → `{ linked, lastReject: { at, reason } | null }`), 받아들인 신호가 오면 서버가 지운다. 서버 기능 표 `mobileReject` 가 꺼져 있으면 요청하지 않고 아무것도 안 보인다.
+**deps** — `api`(`createFocusApi`) · `enabled` · `el` · `now`(서버 시각 · 모르면 null → 시간 말을 뺀다) · `agoText`(`TwAgoText.agoText`) · `notifyError`.
+**내놓는 것** — `createMobileReject(deps)` → `load(uid)` · `signal(at)` · `clear()` · `render()`. 부르는 쪽은 `focus-level.js` 하나다: 탭을 열 때(`mobileTabShown` — 이 PC 에 폰 키가 있을 때만) · realtime `mobileFocus` · 계정 · 키가 바뀔 때 · 폰 칸을 다시 그릴 때(1분마다). 순수: `viewOf(st, now, agoText)`.
+**함정** — 읽기는 포커싱 탭을 열 때와 [다시 확인] 뿐(반복 요청 없음). 못 읽으면 `E-FOCUS-14` 와 함께 «불러오지 못했어요» 를 따로 보인다(거절 없음으로 치지 않는다). 모르는 까닭 코드면 거절 사실만 보인다. 까닭 문구를 고치면 도움말 `firebase/hosting/help/link.html` 의 같은 문구도 고친다.
+검사: `checks/sim-mobile-reject.js`.
+
 ## focus-progress.js — ⏱ 포커스 진척(서버 값 · 못 올린 초)
 
 **책임** — 레벨 · 회차 · 별 색은 서버가 준 값 그대로 들고(`load`: idle · loading · ready · failed), 이 PC 는 «아직 못 올린 초»(`pendingSec` · 계정 칸 `tw.focusPendingSec`)만 쌓아 정해진 때 한 번에 올린다. 앱이 누적에서 레벨을 다시 세지 않는다 — 레벨 막대만 `shownTotalSec()`(서버 누적 + 못 올린 몫).

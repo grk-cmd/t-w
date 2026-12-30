@@ -3706,7 +3706,7 @@ roomEntryMod.onRoomChanged(()=>listenUi.sync());   // 🎧 같이 듣기가 방 
 roomEntryMod.onRoomChanged(()=>{ chatFocusMod.migrateOptIn(); });   // 📊 옛 켬 표시(tw.roomFocus.*)를 그 방에 들어왔을 때 서버로 한 번
 const recentRooms = TwRecentRooms.createRecentRooms({ storage: localStorage, getMyUserId: (...a)=>getMyUserId(...a), now: ()=>Date.now(), isRoomCode: roomEntryMod.isRoomCode, isSecretCode: TwRoomState.isSecretCode, learnKey: (code)=>secretRemember.learn(code).then(r=>r.key), notifyError: (...a)=>TwErrorCodes.notify(...a) });   // 🕘 최근 들어간 방 — 연결되면 기록(🔑 시크릿룸이면 서버 열쇠 id 도) · 로비 코드 칸을 누르면 펼친다(room/recent-rooms*.js)
 roomEntryMod.onRoomJoined((code, meta)=>recentRooms.recordJoined(code, TwRoomSettings.displayTitle(meta && meta.title, meta && meta.hostName, TwBannedWords.cleanBannedList(acctStateMod._rcStore().bannedWords()), TwBannedWords).text));   // 제목은 방 안 제목 칸과 같은 판단(금칙어면 «○○ 님의 방»)
-TwRecentRoomsUi.createRecentRoomsUi({ document, recent: recentRooms, agoText: TwRecentRooms.agoText, now: ()=>Date.now(), joinRoom: (code)=>roomEntryMod.joinRoom(code), joinRoomWith: (getCode)=>roomEntryMod.joinRoomWith(getCode), secretMask: TwRecentRooms.SECRET_MASK, secretCodeFrom: (v)=>roomEntryMod.secretCodeFrom(v), askCode: (o)=>asyncPromptMod.asyncPrompt(o), openKey: (key)=>secretRemember.open(key), notifyError: (...a)=>TwErrorCodes.notify(...a) });
+TwRecentRoomsUi.createRecentRoomsUi({ document, recent: recentRooms, agoText: TwAgoText.agoText, now: ()=>Date.now(), joinRoom: (code)=>roomEntryMod.joinRoom(code), joinRoomWith: (getCode)=>roomEntryMod.joinRoomWith(getCode), secretMask: TwRecentRooms.SECRET_MASK, secretCodeFrom: (v)=>roomEntryMod.secretCodeFrom(v), askCode: (o)=>asyncPromptMod.asyncPrompt(o), openKey: (key)=>secretRemember.open(key), notifyError: (...a)=>TwErrorCodes.notify(...a) });
 // 🏷️ 방 만들기 창 — 로비의 [방 만들기] 가 열고, 창의 [방 만들기] 가 방 입장 모듈의 만들기로 넘긴다(room/room-create-ui.js)
 const roomCreateUi = TwRoomCreateUi.createRoomCreateUi({
   roomSettings: TwRoomSettings,
@@ -4701,6 +4701,7 @@ const bugBoardUi = TwBugBoardUi.createBugBoardUi({
 const focusApiMod = TwFocusApi.createFocusApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) });   // 진척 · 폰 키가 같은 하나 — 읽은 토큰 주인을 같이 쓴다
 const dayStartMod = TwDayStart.createDayStart({ api: focusApiMod, me: ()=>TwRoomRt.store.myCode(), enabled: ()=>TwServerFeatures.on('dayStart'), el: (id)=>document.getElementById(id), now: ()=>Date.now(), toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) });
 settingsMod.onTabShown(()=>dayStartMod.tabShown()); winStackMod.escRegisterWindow(dayStartMod.escWindow);   // 🌅 설정 › 포커싱 [⚙️ 관리] 창 · 설정 탭 알림 · ESC 스택은 여기서 건다(day-start 가 두 모듈을 deps 로 받으면 순환)
+const mobileRejectMod = TwMobileReject.createMobileReject({ api: focusApiMod, enabled: ()=>TwServerFeatures.on('mobileReject'), el: (id)=>document.getElementById(id), now: ()=>TwRtHub.store.serverNow(), agoText: TwAgoText.agoText, notifyError: (...a)=>TwErrorCodes.notify(...a) });   // 📱 폰 신호가 거절된 까닭(설정 › 포커싱)
 const focusProgressMod = TwFocusProgress.createFocusProgress({
   focusApi: focusApiMod,
   focusStore: accountStoreMod,
@@ -4726,6 +4727,7 @@ const focusLevelMod = TwFocusLevel.createFocusLevel({
   getMyUserId: (...a)=>getMyUserId(...a),
   focusApi: focusApiMod,
   focusStore: accountStoreMod,
+  mobileReject: mobileRejectMod,
   notifyError: (...a)=>TwErrorCodes.notify(...a),
   rtOnMessage: (...a)=>TwRtHub.store.onMessage(...a),
   serverNow: ()=>TwRtHub.store.serverNow(),   // 방 밖 서버 시계(ready.now) — 모르면 null
@@ -4733,6 +4735,7 @@ const focusLevelMod = TwFocusLevel.createFocusLevel({
   wdDraftDef: ()=>wardrobeMod.wdDraftDef(),
   setFocusSessionSec: (v)=>{ focusTotalMod.setFocusSessionSec(v); },
 });
+settingsMod.onTabShown((tab)=>{ if(tab === 'focus') focusLevelMod.mobileTabShown(); });
 
 focusTotalMod.onDayEnd(()=>{ focusProgressMod.refreshDay(); });   // 하루가 바뀐 때 서버에 새 날을 한 번 묻는다
 
