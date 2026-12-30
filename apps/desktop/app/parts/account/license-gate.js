@@ -371,9 +371,16 @@ async function refreshInviteBtn(){
   }
 }
 
-/* 초대장 발급 — 2단계 모달.
+/* 초대장 발급 — 2단계 모달 + 닫기 확인.
    1단계(확인): 아직 아무것도 차감 안 됨. [취소]나 창 닫기 → 그대로 종료.
-   2단계(완료): [발급]을 누른 그 순간에 서버가 차감 + 코드 생성을 함께 하고 코드가 표시됨. */
+   2단계(완료): [발급]을 누른 그 순간에 서버가 차감 + 코드 생성을 함께 하고 코드가 표시됨.
+   닫기 확인: 코드는 다시 볼 수 없어서 [닫기]를 누르면 한 번 더 묻는다. 확인하고 닫을 때까지 런처 버튼을 다시 눌러도 그 코드를 보인다(1단계로 되돌리면 코드가 사라진다). */
+let _codeShown = false;   // 아직 확인하고 닫지 않은 코드가 있는가
+function _askInviteClose(on){
+  const show = (id, v) => { document.getElementById(id).style.display = v ? '' : 'none'; };
+  show('inviteIssuedNote', !on); show('inviteIssuedActions', !on);
+  show('inviteCloseNote', on);   show('inviteCloseActions', on);
+}
 async function issueInviteAndShow(){
   const ov      = document.getElementById('inviteIssuedOverlay');
   const title   = document.getElementById('inviteIssuedTitle');
@@ -381,6 +388,7 @@ async function issueInviteAndShow(){
   const stepI   = document.getElementById('inviteIssuedStep');
   const cLeft   = document.getElementById('inviteConfirmLeft');
   if(!ov || !stepC || !stepI){ return; }
+  if(_codeShown){ ov.style.display = 'flex'; return; }
 
   // 1단계로 초기화
   if(title) title.textContent = '🎟️ 초대장 발급';
@@ -415,6 +423,8 @@ async function _inviteConfirmIssue(){
       refreshInviteBtn();
       return;
     }
+    _codeShown = true;
+    _askInviteClose(false);
     if(title) title.textContent = '🎟️ 초대장 발급 완료';
     if(codeEl) codeEl.textContent = r.code;
     if(leftEl){
@@ -423,6 +433,7 @@ async function _inviteConfirmIssue(){
     }
     if(stepC) stepC.style.display = 'none';
     if(stepI) stepI.style.display = '';
+    document.getElementById('inviteIssuedOverlay').style.display = 'flex';   // 답을 기다리는 동안 [취소]로 닫았어도 이미 차감된 코드는 보인다
     refreshInviteBtn();
   } finally {
     if(okBtn) okBtn.disabled = false;
@@ -436,7 +447,11 @@ async function _inviteConfirmIssue(){
   const ov = document.getElementById('inviteIssuedOverlay');
   const closeBtn = document.getElementById('inviteIssuedClose');
   const copyBtn  = document.getElementById('inviteIssuedCopy');
-  if(closeBtn && ov) closeBtn.addEventListener('click', ()=>{ ov.style.display='none'; });
+  if(closeBtn) closeBtn.addEventListener('click', ()=>_askInviteClose(true));
+  const closeBack = document.getElementById('inviteCloseBack');
+  const closeOk   = document.getElementById('inviteCloseOk');
+  if(closeBack) closeBack.addEventListener('click', ()=>_askInviteClose(false));
+  if(closeOk && ov) closeOk.addEventListener('click', ()=>{ _codeShown = false; ov.style.display='none'; });
   // 1단계(확인) 버튼 — [발급]을 눌러야 그때 차감+코드 생성. [취소]는 아무 일도 안 함.
   const confirmOk     = document.getElementById('inviteConfirmOk');
   const confirmCancel = document.getElementById('inviteConfirmCancel');

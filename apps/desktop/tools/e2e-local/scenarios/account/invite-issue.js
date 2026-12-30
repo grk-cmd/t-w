@@ -33,6 +33,9 @@ K.scenario('invite-issue', async (t) => {
     if(m.invitesLeft !== left0 - 1) throw new Error('서버 장수 ' + m.invitesLeft);
     if(!(m.invites || []).some((x) => x.code === code)) throw new Error('내 초대 목록에 코드 없음');
     await a.w.click('#inviteIssuedClose');
+    await K.waitShown(a.w, '#inviteCloseActions');
+    if((await K.text(a.w, '#inviteIssuedCode')) !== code) throw new Error('닫기를 묻는 동안 코드가 사라짐');
+    await a.w.click('#inviteCloseOk');
     await K.waitFor(async () => (await K.text(a.w, '#lcInviteIssueBtn')) === '🎟️ 초대장 (' + (left0 - 1) + ')', 10000, '버튼 장수 갱신');
     t.note('초대 코드 ' + code);
   });
