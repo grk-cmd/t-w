@@ -67,28 +67,32 @@ if (FN){
 }
 
 say('── 5절 신규 상태 초기화');
-const RESET = cutFn(SRC, '_resetAnimalState'), MARK = cutFn(SRC, 'markFaceBtns');
+const RESET = cutFn(SRC, '_resetAnimalState'), MARK = cutFn(SRC, 'markFaceBtns'), STILL = cutFn(SRC, '_setEarStill');
 /** 오려 낸 _resetAnimalState 를 돌린다 — overlay 가 null 이면 «처음 열기» */
 function reset(code, overlay){
   const mode = { kind: 'slot', edit: true, slot: 3 };
   const warns = [];
   const console = { warn: (...a) => warns.push(a.join(' ')) };
   const r = new Function('console', 'overlay', 'mode',
-    "let curFace = 2, curEarL = 'e', curEarR = 'e', earAdjSide = 'R', _blinkTouched = true; const scl = { x: 2, y: 2, all: 2 }, earAdj = {};\n" +
+    "let curFace = 2, curEarL = 'e', curEarR = 'e', earAdjSide = 'R', _blinkTouched = true, earStill = true; const scl = { x: 2, y: 2, all: 2 }, earAdj = {};\n" +
     'const _earAdjNew = () => ({}), pFaceC = null, pBlinkC = null, pEar = {}, P_SZ = 1, model = null, _clearPaintHistory = () => {};\n' +
     // creatorMode 는 판마다 모양이 다르다 — 읽는 함수(deps) 또는 app.js 의 공용 값. 원본이 쓰는 모양을 그대로 준다
-    (/creatorMode\(\)/.test(code) ? 'const creatorMode = () => mode;\n' : 'const creatorMode = mode;\n') + MARK + '\n' + code + '\n_resetAnimalState(); return curFace;')(console, overlay, mode);
-  return { mode, warns, curFace: r };
+    (/creatorMode\(\)/.test(code) ? 'const creatorMode = () => mode;\n' : 'const creatorMode = mode;\n') + MARK + '\n' + STILL + '\n' + code + '\n_resetAnimalState(); return { curFace, earStill };')(console, overlay, mode);
+  return { mode, warns, curFace: r.curFace, earStill: r.earStill };
 }
-if (!RESET || !MARK){ chk(false, 'animal.js 에 _resetAnimalState · markFaceBtns 가 없다'); }
+if (!RESET || !MARK || !STILL){ chk(false, 'animal.js 에 _resetAnimalState · markFaceBtns · _setEarStill 이 없다'); }
 else {
   const first = reset(RESET, null);
   chk(!first.warns.length && first.mode.edit === false && first.mode.slot === null, '처음 열기(창 없음) — 경고 없이 «고치던 칸» 표시를 지운다(새 동물이 그 칸을 덮어쓰지 않게)');
   chk(first.curFace === 0, '  ↳ 얼굴 · 귀 · 크기도 처음 값으로');
-  const btns = [{ on: null }, { on: null }];
-  const ov = { querySelectorAll: () => btns.map(b => ({ classList: { toggle: (c, v) => { b.on = v; } } })) };
+  chk(first.earStill === false, '  ↳ 귀 «움직임 멈추기» 도 끈다(앞 동물에서 켠 값이 새 동물에 남지 않게)');
+  const btns = [{ on: null }, { on: null }], stillBox = { checked: true };
+  const ov = { querySelector: (q) => (q === '#anpEarStill' ? stillBox : null), querySelectorAll: () => btns.map(b => ({ classList: { toggle: (c, v) => { b.on = v; } } })) };
   const again = reset(RESET, ov);
   chk(again.mode.edit === false && btns[0].on === true && btns[1].on === false, '다시 열기(창 있음) — 얼굴 단추 표시까지');
+  chk(again.earStill === false && stillBox.checked === false, '  ↳ «움직임 멈추기» 체크 표시도 지운다');
+  const noStill = RESET.replace('_setEarStill(false);', '');
+  chk(noStill !== RESET && reset(noStill, null).earStill === true, 'mutation test — 멈추기를 안 끄면 앞 동물 값이 남는다(위가 잡는 모양)');
   const broken = RESET.replace('if(overlay) markFaceBtns();', 'markFaceBtns();');
   const b = reset(broken, null);
   chk(broken !== RESET && b.mode.edit === true && b.warns.length === 1, 'mutation test — 창이 없을 때도 단추를 고치면 던져서 표시가 남는다(위가 잡는 모양)');

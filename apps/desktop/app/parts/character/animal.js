@@ -1869,16 +1869,17 @@ function saveAnimalSlot(opts){
   }catch(e){ console.warn('[동물] 책상·좌석 진입 실패',e); toast('동물 캐릭터를 저장했어요'); }
 }
 /* 책상·좌석에서 [이전] → 동물 창을 저장된 상태로 복원해 다시 편집 */
+/* 귀 «움직임 멈추기» 값과 체크 칸을 같이 맞춘다 — 창이 아직 없으면 값만 */
+function _setEarStill(on){
+  earStill = on;
+  const box = overlay && overlay.querySelector('#anpEarStill'); if(box) box.checked = on;
+}
 /* 🐾 신규 생성용 상태 초기화.
    동물 생성기의 편집 상태(얼굴형·크기·귀·페인트·되돌리기 이력)는 전부 모듈 전역이고,
    loadModel()은 모델이 이미 있으면 그대로 재사용한다. 그래서 초기화를 안 하면
    '생성하기 → 동물'로 새로 들어가도 직전에 만든 동물이 그대로 떠서 수정 화면처럼 보였다.
    ★ creatorMode도 같이 정리한다 — 직전 편집값({edit:true, slot:N})이 남아 있으면
      saveAnimalSlot이 그 슬롯을 덮어써서 기존 캐릭터가 사라진다. */
-function _setEarStill(on){
-  earStill = on;
-  const box = overlay && overlay.querySelector('#anpEarStill'); if(box) box.checked = on;
-}
 function _resetAnimalState(){
   try{
     _setEarStill(false);
