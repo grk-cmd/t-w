@@ -18,7 +18,7 @@ for (const f of ['shared/server-features.js', 'app.js', 'desk-companion-prototyp
   SRC[f] = read(f);
   if (SRC[f] == null) { say('  ? 원본 못 찾음 — ' + f); process.exit(2); }
 }
-const NAMES = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave', 'inviteHostOnly', 'bugImages', 'receivePrefs', 'bugAnon', 'dayStart', 'bugLogs'];
+const NAMES = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave', 'inviteHostOnly', 'bugImages', 'receivePrefs', 'bugAnon', 'dayStart', 'bugLogs', 'outfits'];
 /* 서버가 받은 기능 — 켜 둔다 · xmas: api xmas 컨텍스트(xmas-api.js · t-w-server #342 · #344 · #346 · #347) · chatNotice: /v2/rooms/{code}/notices(t-w-server v0.3.6 · chat-notice-api.js) · chatFocus: /v2/rooms/{code}/focus(t-w-server v0.3.6 · room-focus-api.js · 쌓기는 focus-progress) · googleChange: PUT /v2/me/google(#1101) · friendReqMsg: POST · GET /v2/me/friend-requests 의 message(t-w-server #364) · themeCustomSave: GET · PUT /v2/me/theme-custom(t-w-server #363) · bugImages: 답변 askImages · 답글 images(#1382 · t-w-server #505 · v0.3.23) · bugAnon: 새 글 anonymous(#1389 · v0.3.24) · receivePrefs: /v2/me/receive-prefs · 명함 accepts*(#1385 · v0.3.24) */
 const ON = ['xmas', 'chatNotice', 'chatFocus', 'playlistLike', 'googleChange', 'friendReqMsg', 'themeCustomSave', 'bugImages', 'bugAnon', 'receivePrefs'];
 const loadSF = (src) => { const w = {}; new Function('window', 'module', src)(w, undefined); return w.TwServerFeatures; };
@@ -38,7 +38,7 @@ function judgeTable(src) {
 
 say('── 1. 표');
 const T = judgeTable(SRC['shared/server-features.js']);
-chk(T.names, '이름 열셋(xmas · chatNotice · chatFocus · playlistLike · googleChange · friendReqMsg · themeCustomSave · inviteHostOnly · bugImages · receivePrefs · bugAnon · dayStart · bugLogs)');
+chk(T.names, '이름 열넷(xmas · chatNotice · chatFocus · playlistLike · googleChange · friendReqMsg · themeCustomSave · inviteHostOnly · bugImages · receivePrefs · bugAnon · dayStart · bugLogs · outfits)');
 chk(T.allOff, '서버가 받은 것(' + ON.join(' · ') + ')만 켜짐 · 나머지는 꺼짐');
 chk(T.throws, '모르는 이름은 던진다(글자를 잘못 쓰면 조용히 꺼진 채 남지 않게)');
 chk(T.frozen, '표와 모듈은 바꿀 수 없다');
@@ -115,6 +115,7 @@ say('── 4. mutation test');
     ['공개 제보 익명을 끔', src.replace('bugAnon: true,', 'bugAnon: false,'), (r) => !r.allOff],
     ['초대 · 친구 요청 안 받기를 끔', src.replace('receivePrefs: true,', 'receivePrefs: false,'), (r) => !r.allOff],
     ['서버가 아직 안 받는 것을 켬', src.replace('dayStart: false,', 'dayStart: true,'), (r) => !r.allOff],
+    ['내 옷장을 서버 없이 켬', src.replace('outfits: false,', 'outfits: true,'), (r) => !r.allOff],
     ['모르는 이름을 던지지 않음', src.replace("throw new Error('[server-features] 모르는 기능 이름 — ' + name);", 'return false;'), (r) => !r.throws],
     ['표를 얼리지 않음', src.replace('const FEATURES = Object.freeze({', 'const FEATURES = ({'), (r) => !r.frozen],
     ['이름 하나 뺌', src.replace(/  themeCustomSave: true,[^\n]*\n/, ''), (r) => !r.names],

@@ -464,7 +464,7 @@
 
 - **책임**: 🎨 꾸미기 창(`#wardrobePanel`)과 👀 미리보기 창(`#wdPreviewPanel`)을 어디에 둘지(순수 함수 · DOM · 저장 없음). 두 창은 한 몸 — 미리보기는 늘 꾸미기 창 왼쪽에 붙는다. 기억이 없으면 둘을 묶어 화면 가운데.
 - **만드는 법**: classic script(`window.TwWardrobePlace`) — html 이 `wardrobe.js` 앞에 싣고, `wardrobe.js` 가 `TwWardrobePlace.placeGroup` 을 부른다.
-- **내놓는 것**: `GAP`(8) · `MARGIN`(8) · `isPos(s)` · `placeGroup({ vw, vh, panel:{w,h}, preview:{w,h}, saved })` → `{ panel:{x,y}, preview:{x,y} }`.
+- **내놓는 것**: `GAP`(8) · `MARGIN`(8) · `isPos(s)` · `placeGroup({ vw, vh, panel:{w,h}, preview:{w,h}, saved })` → `{ panel:{x,y}, preview:{x,y} }` · `snapFrame({ size, fov, view, card })` → `{ dist, crop }`(👗 옷장 카드 사진 — 정면 전신이 들어오는 카메라 거리 · 잘라 낼 자리. `wardrobe.js` `snapWdPreview` 가 쓴다).
 - **함정**:
   - 자리 기억은 꾸미기 창 왼쪽 위 하나(`tw.wdWinPos` — `wardrobe.js` 가 읽고 쓴다). 어느 쪽 제목줄을 끌어도 같이 움직인다.
   - 화면이 좁아 둘이 다 안 들어가면 꾸미기 창을 먼저 화면 안으로 · 미리보기는 겹쳐도 화면 안으로만.
@@ -483,6 +483,19 @@
   - 열 수(4)는 html `.wd-grid` 와 같이 고친다.
   - 화면 쪽(`wardrobe.js` renderWardrobe): 찾는 말은 분류를 바꾸면 비운다 · 찾는 중의 페이지는 보던 페이지와 따로 둔다(비우면 보던 페이지로). 입력칸은 다시 만들지 않고 칸 목록(`.wd-cat-body`)만 다시 그린다 — 입력칸을 다시 만들면 한글 조합이 끊긴다. 상세조정 중인 칸이 안 보이는 페이지로 가거나 찾기에서 빠지면 조정을 닫는다.
   - 검사: `checks/sim-wardrobe-paging.js`(경계값 · 배선 · mutation test) · `checks/sim-wardrobe.js` 2-2절(실제 renderWardrobe 위에서 페이지 · 찾기 · 상세조정 닫기 · 분류를 바꾸면 찾는 말 비우기).
+
+## outfit.js · outfit-ui.js — 👗 전체 탈의 · 내 옷장
+- **책임**: 미리보기 아래 [전체 탈의] · [내 옷장]. 규칙(순수)은 `outfit.js`, 화면은 `outfit-ui.js`. 슬롯 보관함(`closet.js`)과 다른 기능이라 이름을 outfit 으로 나눴다.
+- **데이터의 주인**: 저장한 옷의 원본은 서버 하나다. endpoint 가 아직 없어 provider 자리에 `TwServerFeatures.noServer('outfits')` 를 넘긴다(생기면 `outfit-api.js` 를 만들어 갈아 끼우고 `outfits` 를 켠다 — 모양은 `outfit-ui.js` 머리말 `api`). 이 PC 에 사본을 두지 않고, 옷장을 열 때마다 새로 받는다. 벌 수 상한(`max` · `premiumMax`)도 서버가 준다. 입은 옷은 꾸미기 초안(`wdDraftDef`)이고 창을 닫을 때 `commitWdDraft` 가 저장한다.
+- **deps**: `outfit-ui.js` 의 `@param`. app.js 가 `gachaMod` 뒤에서 만든다.
+- **내놓는 것**: `TwOutfit.createOutfit` · `TwOutfitUi.createOutfitUi`(→ `sync`). `wardrobe.js` 는 `setOnDrawn` · `snapWdPreview` 를 내준다.
+- **함정**
+  - 서버 기능 표 `outfits` 가 `false` 인 동안 [내 옷장]은 없다. [전체 탈의]는 서버와 상관없이 보인다.
+  - 귀 · 책상 · 책상 위 아이템 · 모르는 카테고리는 옷이 아니다 — 벗기지도 담지도 않는다.
+  - 카탈로그 · 라이선스 · 가챠 보유분을 아직 모르면 갈아입지 않는다. «없음» 으로 보면 멀쩡한 파츠가 빠진다.
+  - 옷장 열림은 `#wardrobePanel` 의 클래스 `wd-closet` 하나다. `sync` 는 그 class 변화 알림에서 도므로 class 를 바꿀 때는 먼저 붙어 있는지 본다(없는 클래스를 떼도 알림이 온다).
+- **실패**: 받기 `E-CHAR-34` · 저장 `E-CHAR-35` · 지우기 `E-CHAR-36` · 가득 참 `E-CHAR-37`. 카드 그림만 못 올렸으면 그림 없이 저장한다.
+- **검사**: `checks/sim-outfit.js` · `checks/sim-outfit-ui.js`
 
 ## face-heal.js — 🛡️ 얼굴 · 좌석 그림 자동 복구
 

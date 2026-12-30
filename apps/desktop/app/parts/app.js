@@ -4121,10 +4121,7 @@ const slotCodecMod = TwSlotCodec.createSlotCodec({
   slotToObj: (...a)=>slotSaveMod.slotToObj(...a),
   uploadGlb: (key, b64)=>firebaseAPI.uploadSlotGlb(key, b64), storageBucket: ()=>firebaseAPI.storageBucket(), storageFolder: ()=>firebaseAPI.storageFolder(), diagNote: (...a)=>{ if(window.companion && companion.diagNote) companion.diagNote(...a); },   // 개인 GLB 는 아직 Storage 직접 올리기 — 주소만 서버 def 에 실린다
 });
-const closetApiMod = TwClosetApi.createClosetApi({
-  authed: TwApi.authed,
-  newRequestId: ()=>TwRequestId.newId(),
-});
+const closetApiMod = TwClosetApi.createClosetApi({ authed: TwApi.authed, newRequestId: ()=>TwRequestId.newId() });
 const closetMod = TwCloset.createCloset({
   CHAR_SLOT_MAX: CHAR_SLOT_MAX,
   closetApi: closetApiMod,
@@ -4756,10 +4753,7 @@ focusTotalMod.onDayEnd(()=>{ focusProgressMod.refreshDay(); });   // 하루가 �
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다.
    ⚠️ 이름을 gacha 로 짓지 않은 까닭 — partsInCatFor(cat, gacha) · 파츠 등록의 const gacha 가 가린다. */
 /* 🎰 가챠 서버 경로 — 서버가 뽑고 저장한다(character/gacha-api.js) · 로그인 통로는 TwApi.authed */
-const gachaApiMod = TwGachaApi.createGachaApi({
-  authed: TwApi.authed,
-  newRequestId: ()=>TwRequestId.newId(),
-});
+const gachaApiMod = TwGachaApi.createGachaApi({ authed: TwApi.authed, newRequestId: ()=>TwRequestId.newId() });
 const gachaMod = TwGacha.createGacha({
   toast: (...a)=>toast(...a),
   getMyUserId: (...a)=>getMyUserId(...a),
@@ -4794,6 +4788,13 @@ const gachaMod = TwGacha.createGacha({
   gachaApi: gachaApiMod,
   rtOn: (kind, fn)=>TwRtHub.store.on(kind, fn),
 });
+/* 👗 꾸미기 [전체 탈의] · [내 옷장](character/outfit*.js) — gachaOwned · licensed 의 null 은 «아직 모름» */
+TwOutfitUi.createOutfitUi({ doc: document, wardrobe: { wdDraftDef: ()=>wardrobeMod.wdDraftDef(), currentWdTab: ()=>wardrobeMod.currentWdTab(), earTab: ()=>wardrobeMod.wdEar.TAB, setActiveWdAdj: (v)=>{ wardrobeMod.setActiveWdAdj(v); }, setOnDrawn: (v)=>{ wardrobeMod.setOnDrawn(v); },
+    ensureWdDraft: (...a)=>wardrobeMod.ensureWdDraft(...a), selectWdTab: (...a)=>wardrobeMod.selectWdTab(...a), renderWardrobe: (...a)=>wardrobeMod.renderWardrobe(...a), refreshWdPreviewChar: (...a)=>wardrobeMod.refreshWdPreviewChar(...a), _clearMultiPanelRef: (...a)=>wardrobeMod._clearMultiPanelRef(...a), detachWdGizmo: (...a)=>wardrobeMod.detachWdGizmo(...a), snapWdPreview: (...a)=>wardrobeMod.snapWdPreview(...a) },
+  rules: TwOutfit.createOutfit({ entriesForCat: (...a)=>premiumMod.entriesForCat(...a), partEntryId: (...a)=>premiumMod.partEntryId(...a), partEntryXf: (...a)=>premiumMod.partEntryXf(...a), isDeskPartCat: (...a)=>premiumMod.isDeskPartCat(...a), partCatInfo: (...a)=>premiumMod.partCatInfo(...a) }),
+  enabled: ()=>TwServerFeatures.on('outfits'), api: TwServerFeatures.noServer('outfits'), savedParts: ()=>premiumMod.savedParts(), isAdmin: ()=>isAdmin, isGachaPart: (rec)=>gachaMod.isGachaPart(rec), gachaOwned: (id)=>gachaMod.ownedKnown() ? gachaMod.gachaCount(id) > 0 : null, licensed: ()=>isPremium ? true : acctStateMod.premiumKnown() ? false : null,
+  isDeskTab: (tab)=>tab===premiumMod.WD_DESK_TAB || premiumMod.groupOfCat(tab)==='desk', firstTab: ()=>premiumMod.PART_CATS()[0].cat, alignParts: (def)=>premiumMod.alignPartCats([def]), putThumb: (dataUrl)=>roomSyncMod._storageFaceUrlOne(getMyUserId(), {}, 'thumb', dataUrl), ownParts: (parts)=>slotCodecMod._ownDefUrls(getMyUserId(), parts, {}, {}),
+  onClassChange: TwIdleGate.onClassChange, toast: (...a)=>toast(...a), notifyError: TwErrorCodes.notify, goLicense: ()=>twNav.go(twNav.NAV.PROGRAM_SETTINGS, 'license') });
 focusProgressMod.onChange(()=>{ myInfoMod.onProgressChanged(); gachaMod.onFocusHours(focusProgressMod.focusHours()); });   // 진척이 바뀌면 내 정보 머리 · 별 색 구획을 다시 그리고, 서버 누적 시간이 늘면 뽑기 수를 다시 받는다(레벨업엔 서버 신호가 없다)
 /* 🛠 가챠 보관함의 관리자 등록 · 삭제 — 관리자 모듈이 가챠보다 먼저 만들어져 여기서 건다(가챠는 관리자 모듈을 부르지 않는다) */
 gachaMod.setPartEditor({
