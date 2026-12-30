@@ -387,13 +387,15 @@ void UiohookKey;
 
 /* 🎮 win 판은 XInput 을 직접 읽는다. mac 은 직접 읽는 길이 없어 빈 목록 — 렌더러 Gamepad API(앞에 있을 때)만 남는다. */
 function readPads(){ return []; }
+/* 🔊 소리 확인 — 맥은 아직 없다(창 제목도 읽지 못한다 — _titleOf 주석). main 이 soundSupported 를 보고 강의 칸을 숨긴다 */
+function soundOf(){ return 'fail'; }
 
 module.exports = {
   init,
   startGlobalHooks, stopGlobalHooks, restartGlobalHooks,
   getActiveWindow, listWindows,
   selfProcName, procNameOf, displayNameOf, legacyProcNameOf,
-  readPads,
+  readPads, soundOf, soundSupported: false,
   WINLIST_SKIP, isShellWindow,
   nativeLoadFailed: () => _nativeFailed.slice(),
 };

@@ -16,6 +16,7 @@ const setFocusGateSleep = deps.setFocusGateSleep;   // 쓰는 함수
 const focusLevelMod = deps.focusLevelMod;
 const focusWindowMs = deps.focusWindowMs;
 const key = deps.key;
+const lectureFocus = deps.lectureFocus;   // 🎧 강의 듣는 중(focus/lecture-focus.js) — 앞 창 소식마다 step
 const launcherState = deps.launcherState;   // 🧭 앱 모드 · 마이홈 열림(launcher-state.js) — 읽기만
 const mhStLayoutMod = deps.mhStLayoutMod;
 const officeModeMod = deps.officeModeMod;
@@ -36,7 +37,10 @@ function _applyActiveAppState(state){
   const mobOn = focusLevelMod._mobileOn();
   const mobHere = focusLevelMod._mobileCountsHere();
   const pcNotFocusing = (now - seatStateMod.lastActivity()) > focusWindowMs();
-  const notFocusingNow = mobHere ? false : pcNotFocusing;
+  /* 🎧 강의 창이 앞이고 소리가 나면 입력이 없어도 쓰는 중이다 */
+  const lecOn = lectureFocus.step(state.lecture || null, { lastInput: seatStateMod.lastAnyInput(), figure: officeModeMod.figureMode() });
+  const pcResting = pcNotFocusing && !lecOn;
+  const notFocusingNow = mobHere ? false : pcResting;
   /* 🧸 피규어 모드면 쌓지 않는다 — 직전 폴링 값(_focusWasActive)이 아니라 지금 값을 봐서, 켠 순간부터 멈춘다. */
   const accruing = !officeModeMod.figureMode() && _focusWasActive && !notFocusingNow && dt>0 && dt<30;
   if(accruing) focusLevelMod.addFocusSeconds(dt);
@@ -46,15 +50,15 @@ function _applyActiveAppState(state){
      ★ _focusWasActive(=등록된 포커스 앱이 활성)를 조건에 안 거는 이유: 그건 평생 누적치용 게이트다.
        달성표는 사용자가 고른 앱만 보므로, 그 앱이 포커싱 어플 슬롯에서 빠져도 계속 세야 한다.
      📱 폰 시간은 이 PC 가 폰 시간을 세는 때(mobHere)만 넘긴다: PC 를 안 쓰는 중이면 state 대신 null(폰 키만 맞춰 본다 · weekly-challenge.js _chalFocusCounts). */
-  if(!officeModeMod.figureMode() && dt>0 && dt<30 && (!pcNotFocusing || mobHere)) weeklyChal.focusTick(pcNotFocusing ? null : state, dt);
+  if(!officeModeMod.figureMode() && dt>0 && dt<30 && (!pcResting || mobHere)) weeklyChal.focusTick(pcResting ? null : state, dt);
   /* 이 기기의 플랫폼 접두사를 main 이 보낸 키에서 배운다 — 렌더러가 스스로 판단하지 않는다.
      구버전 main 은 key 를 안 보내므로 null 로 남고, 그때는 플랫폼 판정을 아예 안 한다. */
   if(state.key) weeklyChal.setKeyPlatform(String(state.key).split(':')[0] || null);
   seatStateMod.setSelfAppActive(focusGate.selfFront(state));
   seatStateMod.setPenAppFocused(!!state.isPenApp);   // 🖊️ 펜 앱이면 기록 창을 4초로 넓힘(focusWindowMs)
-  const nextGate = focusGate.nextGateSleep(state, { figureMode: officeModeMod.figureMode(), mobOn });   // null = 투게더워킹 창이 앞 — 직전 값을 둔다
+  const nextGate = focusGate.nextGateSleep(state, { figureMode: officeModeMod.figureMode(), mobOn: mobOn || lecOn });   // null = 투게더워킹 창이 앞 — 직전 값을 둔다
   if(nextGate !== null) setFocusGateSleep(nextGate);
-  _focusWasActive = !!(state.hasAnyRegistered && state.isFocusedAppRegistered) || mobHere;
+  _focusWasActive = !!(state.hasAnyRegistered && state.isFocusedAppRegistered) || mobHere || lecOn;
 }
 function applyDesktopRunClass(){ if(!desktopMode) return;
   const launcherOn = document.getElementById('launcher').classList.contains('on');

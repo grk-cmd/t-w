@@ -41,6 +41,10 @@
       "pad-xinput.js",
       "win-class.js",
       "win-class-worker.js",
+      "sound-wasapi.js",
+      "sound-worker.js",
+      "lecture-store.js",
+      "lecture-match.js",
       "key-cut.js",
       "hover-poke.js",
       "devtools-gate.js",
@@ -67,6 +71,8 @@
       "pad-xinput.js",
       "win-class.js",
       "win-class-worker.js",
+      "sound-wasapi.js",
+      "sound-worker.js",
       "**/*.node"
     ],
     "directories": {

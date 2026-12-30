@@ -128,6 +128,13 @@ contextBridge.exposeInMainWorld('companion', {
     return ipcRenderer.invoke('companion:getFocusApps');
   },
 
+  // 🎧 등록한 강의(이 PC 에만): getLectures → { supported, ok, list:[{word,label}] }(맥은 supported:false) ·
+  //   listLectureWindows → { ok, list:[{name,path,title,site,label,word}] } · addLecture({name,path,title,word}) · removeLecture(i) → { ok, reason }
+  getLectures() { return ipcRenderer.invoke('companion:getLectures'); },
+  listLectureWindows() { return ipcRenderer.invoke('companion:listLectureWindows'); },
+  addLecture(o) { return ipcRenderer.invoke('companion:addLecture', o); },
+  removeLecture(i) { return ipcRenderer.invoke('companion:removeLecture', i); },
+
   // 시스템 전체 유휴 시간(초) — 자동 자리비움 판정용. OS가 계산한 값이라 마우스 이동도 포함됨.
   // 실패 시 null.
   getIdleSeconds() {

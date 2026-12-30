@@ -31,8 +31,9 @@ function behave(fnSrc, gateSrc){
     const ctx = { env, performance: { now: () => env.now }, console };
     vm.createContext(ctx);
     vm.runInContext(`
-      let lastActivity = 0, figureMode = ${env.figure ? 'true' : 'false'}, focusGateSleep = true, _penAppFocused = false;
+      let lastActivity = 0, lastAnyInput = 0, figureMode = ${env.figure ? 'true' : 'false'}, focusGateSleep = true, _penAppFocused = false;
       function focusWindowMs(){ return 1500; }
+      const lectureFocus = { step: () => false };
       const focusLevelMod = { _mobileOn: () => env.mob, _mobileCountsHere: () => env.mob, addFocusSeconds: (d) => { env.added += d; } };
       const _mobileOn = focusLevelMod._mobileOn, _mobileCountsHere = focusLevelMod._mobileCountsHere, addFocusSeconds = focusLevelMod.addFocusSeconds;   // joinRenderer 는 옮기기 전 이름으로 되살린다
       const weeklyChal = { focusTick(){}, setKeyPlatform(){} };

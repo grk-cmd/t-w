@@ -27,7 +27,7 @@ function build(src, o){
   new Function(...names, src)(win, doc, perf, undefined);
   const mod = win.TwSeatState.createSeatState({
     desktopMode: () => st.desktop, figureMode: () => st.figure, focusGate: FOCUS_GATE, focusGateSleep: () => st.gate,
-    focusLevelMod: () => ({ _mobileOn: () => st.mobile }),
+    focusLevelMod: () => ({ _mobileOn: () => st.mobile }), lectureOn: () => !!st.lecture,
     userStatusMod: { userStatus: () => st.us },
   });
   return { mod, st, listeners, docListeners, win, doc };
@@ -89,6 +89,9 @@ say('§1-2 창 포커스 · 게이트 · 입력 간격');
   b.st.mobile = true;
   chk(m.seatState(seat(), now + m.SLEEP_MS + 1) === 'focus' && m.seatState(seat({ isMe: false }), now + m.SLEEP_MS + 1) === 'sleep', '폰으로 그리는 중이면 내 좌석만 집중');
   b.st.mobile = false;
+  b.st.lecture = true;
+  chk(m.seatState(seat(), now + m.SLEEP_MS + 1) === 'focus' && m.seatState(seat({ isMe: false }), now + m.SLEEP_MS + 1) === 'sleep', '강의를 듣는 중이면 내 좌석만 집중');
+  b.st.lecture = false;
   m.setPenAppFocused(true);
   chk(m.focusWindowMs() === m.PEN_FOCUS_MS && m.seatState(seat(), now + 3500) === 'focus', '펜 앱이면 집중 창이 4초');
   m.setPenAppFocused(false);

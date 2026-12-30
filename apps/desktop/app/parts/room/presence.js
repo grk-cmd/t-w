@@ -2,7 +2,7 @@
    app.js «🛰 방 접속 상태(Presence)» 구역 본문을 그대로 옮긴 모듈이다(C 구역 떼기 w4). 동작은 옮기기 전과 같다.
    ・책임: 지금 방(provider · room · friends)과 내가 방에 보내는 값(상태 · 레벨 · 자리비움 그림 · 소음 · 채팅 …)을 한 곳에서 들고 보낸다.
      20분 무반응 자동 자리비움 · 6시간 자동 퇴장 시계도 내 상태(myUserStatus)를 같이 써서 이 안에 있다.
-   ・받는 deps 16 — 함수 2(toast · triggerPet)는 화살표, 다시 대입되거나 뒤에서 선언되는 7개
+   ・받는 deps 17 — 함수 2(toast · triggerPet)는 화살표, 다시 대입되거나 뒤에서 선언되는 7개
      (awayPicMod · customStatusConf · expBarMod · focusLevelMod · focusShareMod · lastAnyInput · roomEntryMod)는 읽는 함수 — 이름() 으로 읽는다.
    ・방 통신은 start 가 받는 provider(room-rt.js 방 포트) 하나 — 신원(userId) · 프리미엄(lic)은 싣지 않는다(서버가 토큰 · 라이선스로 안다).
    ・내놓는 것: { Presence } — app.js 가 «const Presence = presenceMod.Presence;» 한 줄로 옛 전역 이름을 잇는다(app.js 의 54곳 · animal.js · noise.js 가 Presence.이름 으로 부른다).
@@ -23,6 +23,7 @@ const focusLevelMod = deps.focusLevelMod;   // 읽는 함수
 const focusShareMod = deps.focusShareMod;   // 읽는 함수
 const iDeskMod = deps.iDeskMod;
 const lastAnyInput = deps.lastAnyInput;   // 읽는 함수
+const lectureOn = deps.lectureOn;   // 🎧 강의 듣는 중인가(focus/lecture-focus.js)
 const roomEntryMod = deps.roomEntryMod;   // 읽는 함수
 const roomSyncMod = deps.roomSyncMod;
 const seats = deps.seats;
@@ -128,7 +129,7 @@ const Presence=(()=>{
   async function _autoAwayCheck(){
     /* 📱 폰에서 포커싱 어플을 쓰는 중이면 PC 입력이 없어도 자리에 있는 것이다 — 20분 자동 자리비움 · 6시간 퇴장을 건너뛴다.
        0 으로 두면 이미 자동 자리비움이었던 사람은 아래 «활동 재개» 갈래로 복원된다. */
-    const idle = focusLevelMod()._mobileOn() ? 0 : await _idleMs();
+    const idle = (focusLevelMod()._mobileOn() || lectureOn()) ? 0 : await _idleMs();   // 🎧 강의 듣는 중도 같다
     // 밥먹는중·게임중은 자리를 비운 게 아니라 의도적으로 둔 상태 — 자동 전환하지 않음
     const skipStatus = myUserStatus === 'meal' || myUserStatus === 'gaming';
     // 상태 변경은 전역 setUserStatus로 해야 UI(상태칩)+캐릭터 모션까지 함께 갱신됨.

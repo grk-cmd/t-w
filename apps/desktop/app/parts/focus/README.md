@@ -37,6 +37,16 @@
 **함정** — 읽기는 포커싱 탭을 열 때와 [다시 확인] 뿐(반복 요청 없음). 못 읽으면 `E-FOCUS-14` 와 함께 «불러오지 못했어요» 를 따로 보인다(거절 없음으로 치지 않는다). 모르는 까닭 코드면 거절 사실만 보인다. 까닭 문구를 고치면 도움말 `firebase/hosting/help/link.html` 의 같은 문구도 고친다.
 검사: `checks/sim-mobile-reject.js`.
 
+## lecture-focus.js — 🎧 강의 듣는 동안 포커스 기록(설정 › 포커싱)
+
+**책임** — 등록한 강의 창이 앞이고 그 프로그램에서 소리가 나는 동안 입력이 없어도 «집중 중» 으로 본다. 앞 창 · 소리는 main 이 500ms 마다 `activeAppState.lecture`(`{ word, sound }` · 강의가 아니면 null)로 보내고, `launcher/window-mode.js` 가 `step()` 을 불러 쌓을지 정한다.
+**deps** — `companion` · `el` · `doc` · `now`(performance.now) · `toast` · `notifyError`.
+**내놓는 것** — `step(lec, { lastInput, figure })` · `on()`(좌석 자세 `status/seat-state.js` · 자동 자리비움 `room/presence.js`) · `tabShown()` · `escWindow` · 순수 `createListen` · `statusOf`.
+**판정** — 소리가 끊겨도 30초는 듣는 중(강의 중 조용한 구간) · 1시간 손을 안 대면 묻고(`#lecAsk`) 5분 안에 답이 없으면 멈춘다(묻는 5분은 쌓인다) · 멈춘 뒤에는 [이어서 듣기]를 눌러야 다시 쌓인다. 피규어 모드면 쌓지 않는다.
+**main 쪽** — 창 제목 견주기 · 등록할 말 확인은 `lecture-match.js`(순수) · 등록은 `lecture-store.js`(userData/focus-lectures.json · 이 PC 에만 · 창 제목은 저장하지 않음) · 소리는 `sound-wasapi.js` 를 일꾼 `sound-worker.js` 에서(등록한 강의 창이 앞일 때만 묻는다). Windows 만 — 맥은 창 제목 · 소리를 못 읽어 칸을 숨긴다(`soundSupported`).
+**함정** — 소리는 프로그램 단위로만 안다(강의를 멈춰도 같은 브라우저의 다른 탭에서 음악이 나오면 쌓인다). 창 제목 · 등록한 말은 진단 기록에 적지 않는다. `on()` 은 앞 창 소식이 5초 끊기면 거짓 — 자리비움이 막힌 채 남지 않게.
+검사: `checks/sim-lecture-focus.js` · `checks/sim-lecture-sound.js`.
+
 ## focus-progress.js — ⏱ 포커스 진척(서버 값 · 못 올린 초)
 
 **책임** — 레벨 · 회차 · 별 색은 서버가 준 값 그대로 들고(`load`: idle · loading · ready · failed), 이 PC 는 «아직 못 올린 초»(`pendingSec` · 계정 칸 `tw.focusPendingSec`)만 쌓아 정해진 때 한 번에 올린다. 앱이 누적에서 레벨을 다시 세지 않는다 — 레벨 막대만 `shownTotalSec()`(서버 누적 + 못 올린 몫).

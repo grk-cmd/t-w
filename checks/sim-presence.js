@@ -19,7 +19,7 @@ if (!MOD || !APP || !HTML) { say('  ? 원본 못 찾음 — presence.js · app.j
 
 const FN_DEPS = ['toast', 'triggerPet'];
 const VAL_DEPS = ['USER_STATUSES', 'presenceAccountStore', 'chatUiMod', 'floatersMod', 'iDeskMod', 'roomSyncMod', 'seats', 'tricksMod'];
-const GET_DEPS = ['awayPicMod', 'customStatusConf', 'expBarMod', 'focusLevelMod', 'focusShareMod', 'lastAnyInput', 'roomEntryMod'];
+const GET_DEPS = ['awayPicMod', 'customStatusConf', 'expBarMod', 'focusLevelMod', 'focusShareMod', 'lastAnyInput', 'lectureOn', 'roomEntryMod'];
 const STATUSES = { meal: 1, gaming: 1, away: 1, custom: 1, busy: 1 };
 
 /* 가짜 세상 — 모듈을 만들고 무엇이 불렸는지 적는다. o 로 저장값 · 유휴 시간 등을 바꾼다 */
@@ -28,7 +28,7 @@ function world(src, o = {}) {
   const store = Object.assign({}, o.store || {});
   const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
   const timers = [];
-  const env = { idleSec: 0, now: 1000, mobile: false };
+  const env = { idleSec: 0, now: 1000, mobile: false, lecture: false };
   const me = { isMe: true };
   const deps = {
     toast: (m) => log.toasts.push(m), triggerPet: () => { log.pets++; },
@@ -47,6 +47,7 @@ function world(src, o = {}) {
     focusLevelMod: () => ({ getFocusLevel: () => 7, myStarOut: () => ({ cyc: 0, clv: 7, starC: '' }), _mobileOn: () => env.mobile, _mobileRoomLabel: () => null }),
     focusShareMod: () => ({ _focusShowConf: () => o.focusShow || null, _focusShowMarkSent: () => {} }),
     lastAnyInput: () => 0,
+    lectureOn: () => env.lecture,
     /* provider 를 안 넘긴 start 는 가짜 방(개발 표식)일 때만 — 여기서는 기본으로 허용해 같은 가짜 provider 를 쓴다(o.mockOk:false 로 막아 본다) */
     roomEntryMod: () => ({ _mockRoomAllowed: () => o.mockOk !== false, makeMockProvider: () => provider }),
   };
@@ -200,6 +201,8 @@ async function behave(src) {
   t(!('tw.awayKind' in w.store), 'away 가 아니면 종류 기록을 지운다');
   w = world(src); w.env.mobile = true; w.env.idleSec = 99 * 60; await w.tick();
   t(!w.log.winStatus.length, '폰 포커싱 중이면 무반응이어도 자리비움으로 안 바꾼다');
+  w = world(src); w.env.lecture = true; w.env.idleSec = 99 * 60; await w.tick();
+  t(!w.log.winStatus.length, '강의를 듣는 중이면 무반응이어도 자리비움으로 안 바꾼다');
   return r;
 }
 
