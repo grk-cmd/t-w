@@ -1329,7 +1329,7 @@ const friendManage = TwFriendManage.createFriendManage({
   myFriendRequests: ()=>_myFriendRequests,
   friendMax: FRIEND_MAX,
   friendsForCheck: (...a)=>friendsSubMod.friendsForCheck(...a),
-  requests: ()=>friendRequestsPortMod,
+  requests: ()=>friendRequestsPortMod, twNav: twNav,
 });
 let _myHomeReady = false;
 /* 포기하지 않는다 — SDK 를 실행 때 gstatic 에서 받아 느린 망이면 20초를 넘긴다(예전 20초 포기 → 친구 · 우편 구독이 영영 안 걸렸다). */
@@ -1678,7 +1678,7 @@ const mhVisitMod = TwMyHomeVisit.createMyHomeVisit({
   _mhViewingUserId: ()=>mhStateMod._mhViewingUserId(),
   _mhViewingName: ()=>mhStateMod._mhViewingName(),
   _mhViewingDisplayName: (...a)=>mhStateMod._mhViewingDisplayName(...a),
-  myhomeStore: myhomeStoreMod,
+  myhomeStore: myhomeStoreMod, twNav: twNav,
   fetchCards: (...a)=>socialNamesApi.fetchCards(...a),
   refreshFriendProfile: (...a)=>friendsSubMod.refreshProfile(...a),   // 👥 친구면 이름 · 레벨을 새로(목록이 닫혀 있어도)
   friendReqBtn: friendReqBtnMod,   // 🙋 이름 옆 [친구 신청] — 관람 화면을 칠할 때 다시 본다
@@ -1686,18 +1686,9 @@ const mhVisitMod = TwMyHomeVisit.createMyHomeVisit({
 });
 
 /* ═══ 🔬 __mhClickDiag() — "보이는데 안 눌린다"를 한 줄로 가르는 진단 ═══════════
-   [왜 필요한가] 마이홈에서 "버튼이 안 눌린다"는 제보가 두 건 왔는데(방명록 등록 · 닉네임 수정),
-     둘 다 코드로는 멀쩡하다 — 리스너도 붙어 있고 핸들러도 예외 없이 끝난다
-     (sim-mh-name-edit.js 가 그걸 실제로 눌러서 확인한다). 그러면 남는 원인은 **화면 가림**인데,
-     그건 레이아웃이 있어야만 보이는 것이라 소스를 아무리 읽어도 안 나온다.
-   [무엇을 하나] 각 버튼의 한가운데 좌표에서 elementFromPoint 를 찍어, **거기서 실제로 클릭을
-     받는 것이 누구인지** 이름으로 돌려준다. 가린 것이 있으면 그 정체가 그대로 찍힌다.
-   [쓰는 법] 마이홈을 연 상태에서 콘솔에 `__mhClickDiag()`.
-     · 보임:false            → 가려진 게 아니라 숨겨진 것이다(관람·미리보기 잠금 쪽을 본다)
-     · 가려짐:true + 가린것  → 그 요소가 범인이다
-     · 전부 정상             → DOM 은 결백하다. 그때는 클릭 통과(_pointHitsInteractive) 쪽을 본다
-   ⚠️ 실행 화면은 창이 투명해 콘솔을 열기 어렵다. 런처/생성기에서 마이홈을 열고 보는 것이 쉽다.
-   ⚠️ 이건 **진단이지 방어가 아니다.** 원인을 잡고 나면 지워도 되는 블록이다. */
+   [왜] 리스너 · 핸들러가 멀쩡한데 안 눌리면 남는 원인은 화면 가림이라 소스로는 안 보인다. 버튼 한가운데를 elementFromPoint 로 찍어 클릭을 받는 요소를 알려 준다.
+   [쓰는 법] 마이홈을 열고 콘솔에 `__mhClickDiag()` — 보임:false = 숨겨진 것(관람 · 미리보기 잠금) · 가려짐:true = 가린것이 원인 · 전부 정상 = 클릭 통과(_pointHitsInteractive) 쪽.
+   ⚠️ 실행 화면은 창이 투명해 콘솔을 열기 어렵다 — 런처 · 생성기에서 연다. */
 /* 본문은 myhome-diag.js 로 옮겼다(앱 FSD 44번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const mhDiagMod = TwMyHomeDiag.createMyHomeDiag({
@@ -5041,7 +5032,7 @@ const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({   // 🙋 친구 초대
   friendsRetry: (...a)=>friendsSubMod.retryIfFailed(...a),
   friendsOpen: (...a)=>friendsSubMod.open(...a),
   friendsClose: (...a)=>friendsSubMod.close(...a),
-  presence: Presence, onRoomChanged: (fn)=>roomEntryMod.onRoomChanged(fn), invitePerm: TwInvitePerm, serverFeatures: TwServerFeatures,
+  presence: Presence, friendGroups: TwFriendGroups, onRoomChanged: (fn)=>roomEntryMod.onRoomChanged(fn), invitePerm: TwInvitePerm, serverFeatures: TwServerFeatures,
   inviteNotice: inviteNotice, roomInvite: ()=>({ channel: window._activeChannel, meta: window._roomMetaCache, isHost: TwRoomState.isHost(window._roomMetaCache, TwRoomRt.store.myCode()) }),   // 🙋 방장만 초대 — 흐림 · 한 줄
 });
 

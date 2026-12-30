@@ -18,6 +18,7 @@ const NAV = Object.freeze({
   WARDROBE_ALBUM: 'wardrobeAlbum',                  // 📚 꾸미기 창을 «도감» 탭으로 열기 — 뽑기 창 [도감으로] · 거는 곳 character/wardrobe-panel.js
   FRIEND_VISIT: 'friendVisit',                      // 🏠 «○○ 님이 있는 룸에 놀러 갈까요?» — (fid, invite) · 🔔 받은 초대 줄 · 거는 곳 room/friend-visit.js
   MY_HOME_CLOSE: 'myHomeClose',                     // 🏠 마이홈 창 닫기 — (then) 쓰던 글 묻기를 거쳐 닫은 뒤 then() · 거는 곳 myhome-ui.js
+  FRIEND_HOME: 'friendHome',                        // 👀 그 사람 마이홈 구경 — (code, 이름) · 👋 친구 요청한 사람 이름 누르기 · 거는 곳 myhome/myhome-visit.js
   XMAS: 'xmas',                                     // 🎄 크리스마스 창 열기(일회성) — ('letter' 면 편지 창까지) · 📩 편지 알림 · 거는 곳 xmas/xmas-window.js
 });
 /* 문서 이벤트 이름 한 곳 — 세션이 끝나 관리자 모드를 끌 때 admin-mode 가 보내고, 관리자 창을 여는 모듈이 듣고 자기 닫기로 닫는다.

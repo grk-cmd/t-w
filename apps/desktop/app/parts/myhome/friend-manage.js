@@ -29,6 +29,7 @@ const myHomeOpen = deps.myHomeOpen;              // 🏠 마이홈이 열려 있
 const _myFriendRequests = deps.myFriendRequests; // 👋 나에게 온 친구 요청 — app.js 의 let(구독마다 다시 대입된다)
 const FRIEND_MAX = deps.friendMax;               // 👥 친구 상한 — app.js 한 곳(다섯 곳이 이 값 하나를 본다)
 const requests = deps.requests;                  // 👋 친구 요청 포트(friends/friend-requests-port.js) — 읽는 함수(app.js 가 이 모듈보다 뒤에 만든다)
+const twNav = deps.twNav;                        // 🧭 창 열기 통로(nav.js) — 요청한 사람의 마이홈 구경(친구가 아니어도 열린다)
 const friendsForCheck = deps.friendsForCheck;   // 👥 판정용 친구 목록(friends-sub.js) — 못 받았으면 한 번 읽고 · 실패면 null(토스트는 거기서)
 
 /* 👋 대기 중 친구 요청 팝업 — 요청이 여러 개면 한 번에 하나씩 순차로.
@@ -65,7 +66,7 @@ async function showFriendRequestPopup(onlyIds){
       box.innerHTML =
         '<div style="background:linear-gradient(90deg, var(--win-title-a), var(--win-title-b));color:#fff;padding:5px 8px;font-size:12px;font-weight:bold;">👋 친구 요청</div>' +
         '<div style="padding:16px 14px;color:var(--ink);font-size:12px;line-height:1.6;">' +
-          '<b>' + escHtml(nm) + '</b> 님이 친구 요청을 보냈어요.<br>수락하면 서로 친구가 돼요.' +
+          '<b data-a="home" title="누르면 마이홈을 볼 수 있어요" style="cursor:pointer;text-decoration:underline;">' + escHtml(nm) + '</b> 님이 친구 요청을 보냈어요.<br>수락하면 서로 친구가 돼요.' +
           (req.msg ? '<div class="friend-req-msg">' + escHtml(String(req.msg)) + '</div>' : '') +   // 🙋 신청 사유(마이홈 [친구 신청])
         '</div>' +
         '<div style="display:flex;gap:6px;padding:0 14px 14px;justify-content:flex-end;">' +
@@ -76,7 +77,10 @@ async function showFriendRequestPopup(onlyIds){
       const done = (val)=>{ try{ ov.remove(); }catch(_){} resolve(val); };
       box.querySelector('[data-a="ok"]').onclick = ()=>done('ok');
       box.querySelector('[data-a="no"]').onclick = ()=>done('no');
+      box.querySelector('[data-a="home"]').onclick = ()=>done('home');
     });
+    /* 마이홈을 보러 가면 답하지 않은 것 — 요청은 [받은 요청] 에 남고, 남은 팝업도 화면을 가리지 않게 여기서 멈춘다 */
+    if(answer === 'home'){ twNav.go(twNav.NAV.FRIEND_HOME, fromId, req.name); break; }
     if(answer === 'ok'){
       /* 👥 받은 목록으로 판정한다 — 못 받았으면 friends-sub 가 한 번 읽는다. 못 읽으면 이 요청은 남겨 둔다(아무것도 안 보냄). */
       const _fr = await friendsForCheck();
@@ -356,7 +360,9 @@ function renderFriendRequests(){
 
     const main = document.createElement('div'); main.className = 'mh-req-main';
     const nm = document.createElement('div'); nm.className = 'mh-req-nm';
-    nm.textContent = TwPersonName.shown(req.name); nm.title = nm.textContent;
+    nm.textContent = TwPersonName.shown(req.name); nm.title = '클릭 = ' + nm.textContent + ' 마이홈 관람';   // 이름이 같은 사람을 가르게(친구 목록의 사진 누르기와 같은 글)
+    nm.style.cssText = 'cursor:pointer;text-decoration:underline;width:fit-content;';
+    nm.onclick = ()=>twNav.go(twNav.NAV.FRIEND_HOME, fromId, req.name);
     const sub = document.createElement('div'); sub.className = 'mh-req-sub';
     sub.textContent = req.ts ? _inboxTimeStr(req.ts) : '';
     main.appendChild(nm); main.appendChild(sub);

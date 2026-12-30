@@ -23,7 +23,7 @@ let pass = 0, fail = 0, done = false;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['room-invite-ui.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js', 'invite-perm.js', 'lobby-friends-ui.js'];   // net-ready.js — 🛰 네트워크 준비 기다리기(모듈이 TwNetReady.whenNetReady 를 부른다)
+const need = ['room-invite-ui.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js', 'invite-perm.js', 'lobby-friends-ui.js', 'friend-groups.js'];   // net-ready.js — 🛰 네트워크 준비 기다리기(모듈이 TwNetReady.whenNetReady 를 부른다)
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['room-invite-ui.js'];
@@ -95,6 +95,7 @@ function mkEnv(opt, mod){
   vm.runInContext(SRC['net-ready.js'], ctx, { filename: 'net-ready.js' });
   vm.runInContext(SRC['invite-perm.js'], ctx, { filename: 'invite-perm.js' });
   vm.runInContext(SRC['lobby-friends-ui.js'], ctx, { filename: 'lobby-friends-ui.js' });   // 접속 상태 판단(viewOf) — 진짜 파일
+  vm.runInContext(SRC['friend-groups.js'], ctx, { filename: 'friend-groups.js' });   // 즐겨찾기 판정 — 진짜 파일
   vm.runInContext(mod || MOD, ctx, { filename: 'room-invite-ui.js' });
   env.ctx = ctx; env.els = els;
   env.mk = () => { env.api = ctx.TwRoomInviteUi.createRoomInviteUi({
@@ -112,7 +113,7 @@ function mkEnv(opt, mod){
     friendsClose: (key) => { env.closes.push(key); env.onUpdate = null; },
     presence: { active: () => env.active, roomCode: () => env.room },
     inviteNotice: { note: (id, inv) => { env.notes.push(id + ':' + (inv && inv.roomCode)); return true; } },
-    invitePerm: ctx.TwInvitePerm, onRoomChanged: (fn) => { env.roomFns.push(fn); },
+    friendGroups: ctx.TwFriendGroups, invitePerm: ctx.TwInvitePerm, onRoomChanged: (fn) => { env.roomFns.push(fn); },
     serverFeatures: { on: (n) => { if(n === 'receivePrefs') return env.recv; if(n !== 'inviteHostOnly') throw new Error('모르는 기능 ' + n); return env.feature; } },
     blockInviter: async (code) => { if(env.blockHold) await new Promise((r) => { env.releaseBlock = r; }); if(env.blockFull){ const er = new Error('안 받는 사람은 100명까지예요'); er.code = 'RECEIVE_BLOCK_FULL'; throw er; } if(env.blockThrows) throw new Error('block'); env.blocked.push(code); },
     roomInvite: () => ({ yes: { channel: 2, meta: { host: 'ME' }, isHost: true }, no: { channel: 2, meta: { host: 'H' }, isHost: false }, unknown: { channel: 2, meta: null, isHost: false }, work: { channel: 1, meta: { host: 'H' }, isHost: false } })[env.can],   // 지금 방 모양 — 판정은 진짜 invite-perm.js
@@ -199,6 +200,13 @@ await sec('── 2. 친구 고르기 창', () => {
   } });
   g.mk(); g.open();
   chk(g.rows().length === 3 && [0, 1, 2].map(g.nameOf).join() === '가나,나비,하늘', '★ 지금 온라인인 친구만 · 이름순(오프라인 다람 · 가람은 없음)');
+  {
+    const FV = { a: { name: '가나', online: true, favorite: false }, b: { name: '하늘', online: true, favorite: true }, c: { name: '나비', online: true }, d: { name: '다람', online: false, favorite: true }, f: { name: '바다', online: true, favorite: true } };
+    const order = (m) => { const v = mkEnv({ friends: FV }, m); v.mk(); v.open(); return v.rows().map((_, i) => v.nameOf(i)).join(); };
+    chk(order() === '바다,하늘,가나,나비', '★ 즐겨찾기가 먼저 · 그 안은 이름순 · 즐겨찾기여도 오프라인은 없음 · 모름은 즐겨찾기 아님');
+    const m = MOD.replace('(favs.has(b) - favs.has(a)) || ', '');
+    chk(m !== MOD && order(m) === '가나,나비,바다,하늘', '  mutation test — 이름순으로만 놓으면 빨강');
+  }
   const ava = (i) => g.rows()[i].children[0].children[0];
   chk(ava(0).children[0] && ava(0).children[0].src === 'data:image/png;base64,AA' && ava(0).children[0].draggable === false, '사진 — data:image 는 img 프로퍼티로');
   chk(!ava(1).children.length && ava(1)._text === '🙂', '  javascript: 같은 스킴은 버리고 🙂');

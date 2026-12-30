@@ -166,7 +166,7 @@ function buildVisit(env, src){
   deps._mhViewingUserId = () => env.viewing;
   /* 가짜 상태 주인 — 구경 받기 · 닫기만(진짜는 sim-myhome-store 가 본다) */
   deps.myhomeStore = { openView: async (code) => { env.viewing = code; return 'ok'; }, closeView: () => { env.viewing = null; }, mine: () => ({ load: 'ready' }), LOAD: { READY: 'ready' }, pullMine: () => Promise.resolve(true), setViewName: () => {} };
-  deps.setMyHomeOpen = () => {};
+  deps.setMyHomeOpen = () => {}; deps.twNav = { NAV: {}, on(){} };
   deps.friendReqBtn = { refresh(){} };   // 0.14 남의 마이홈 [친구 신청] 버튼 — 구경 열기 · 닫기가 다시 그린다
   deps.paintEditLock = () => {};   // ✏️ 고치기 단추 잠금(myhome-page.js) — 이 검사 밖(sim-myhome-load-fail)
   const win = new Proxy(env.ctx, { get: (t, k) => (k in t ? t[k] : any), set: (t, k, v) => { t[k] = v; return true; } });

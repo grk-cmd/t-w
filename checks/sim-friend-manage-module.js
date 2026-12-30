@@ -47,7 +47,7 @@ const texts = (el) => el.children.map(c => c.textContent || (c.children || []).m
 
 function mkEnv(opt){
   opt = opt || {};
-  const env = { toasts: [], reqs: {}, friends: {}, open: true, me: 'uA', accepted: [], rejected: [], pruned: [], canceled: [], lookups: [],
+  const env = { toasts: [], reqs: {}, friends: {}, open: true, me: 'uA', accepted: [], rejected: [], homes: [], pruned: [], canceled: [], lookups: [],
     gift: [], giftBox: 0, confirms: [], confirmAns: true, focus: 0, sent: {}, alive: {}, names: {}, failAccept: false, failReject: false };
   const els = {}, q = {};
   const byId = id => (opt.noDom ? null : (els[id] || (els[id] = mkEl('div', id))));
@@ -90,6 +90,7 @@ function mkEnv(opt){
     getMyUserId: () => env.me,
     toast: (m) => env.toasts.push(m),
     escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+    twNav: { NAV: { FRIEND_HOME: 'friendHome' }, go: (n, ...a) => { if(n !== 'friendHome') throw new Error('모르는 이름 ' + n); env.homes.push(a.join('|')); } },
     giftStat: (t) => env.gift.push(t),
     renderGiftBox: (el) => { env.giftBox++; },
     inboxTimeStr: (ts) => 'T' + ts,
@@ -133,6 +134,8 @@ await sec('── 2. 받은 요청 — 목록 · 배지 · 단건', async () => 
   chk(badge && badge.className === 'mh-tab-badge' && badge.textContent === '3' && badge.style.display === 'inline-block', '친구 탭 배지 3');
   chk(list.children.length === 3 && list.children.map(r => r.children[1].children[0].textContent).join() === '현우,<소라>,민지', '최신이 위 · 이름은 textContent(이스케이프 없이 글자 그대로)');
   chk(list.children[0].children[1].children[1].textContent === 'T3', '  시각은 _inboxTimeStr');
+  list.children[0].children[1].children[0].onclick();
+  chk(e.homes.join() === 'b|현우' && !e.accepted.length && !e.rejected.length && !fm.picked.size, '★ 이름을 누르면 그 사람(b) 마이홈 — 수락 · 거절 · 선택은 그대로');
   chk(/3개 요청/.test(e.els.mhFmBarSel.textContent) && e.els.mhFmAcceptSel.disabled === true, '일괄 바 — 선택 없음이면 버튼 잠금');
   const cb = list.children[0].children[0]; cb.checked = true; cb.onclick();
   chk(fm.picked.has('b') && list.children[0].classList.contains('picked') && /3개 중 1개 선택됨/.test(e.els.mhFmBarSel.textContent) && e.els.mhFmAll.indeterminate === true, '체크하면 선택 · 줄 표시 · 바 갱신');
@@ -201,9 +204,9 @@ await sec('── 5. 👋 팝업 · reqVisible', async () => {
   e.open = true; e.homeTab = 'mail'; chk(fm.reqVisible() === false, '  다른 탭이면 아니다');
   e.homeTab = 'friend'; fm.setTab('sent'); chk(fm.reqVisible() === false, '  다른 서브탭이면 아니다');
   /* 팝업 버튼은 innerHTML 안이라 이 가짜 DOM 에서 못 꺼낸다 — 만드는 칸마다 [data-a] 버튼을 미리 심어 둔다 */
-  const okBtn = mkEl('button'), noBtn = mkEl('button');
+  const okBtn = mkEl('button'), noBtn = mkEl('button'), homeBtn = mkEl('b');
   const realCreate = e.ctx.document.createElement;
-  e.ctx.document.createElement = (t) => { const el = realCreate(t); el._q = { '[data-a="ok"]': okBtn, '[data-a="no"]': noBtn }; return el; };
+  e.ctx.document.createElement = (t) => { const el = realCreate(t); el._q = { '[data-a="ok"]': okBtn, '[data-a="no"]': noBtn, '[data-a="home"]': homeBtn }; return el; };
   e.reqs = { a: { name: '<민지>', ts: 2 }, b: { name: '현우', ts: 1 } };
   const p1 = fm.showFriendRequestPopup(['a']); await flush();
   const ov = e.body.children[0];
@@ -223,6 +226,13 @@ await sec('── 5. 👋 팝업 · reqVisible', async () => {
   const p4 = fm.showFriendRequestPopup(); await flush(); okBtn.onclick(); await p4; await flush();
   chk(e.accepted.length === nAcc && e.checks > 0, '판정용 목록을 못 읽으면 수락을 안 보낸다(요청은 남김)');
   e.checkFail = false;
+  /* 이름을 눌러 마이홈으로 — 답하지 않은 것이라 요청은 남고, 남은 팝업도 멈춘다. 다음 요청엔 다시 뜬다 */
+  e.reqs = { h1: { name: '가람', ts: 1 }, h2: { name: '나래', ts: 2 } };
+  const nA = e.accepted.length, nR = e.rejected.length;
+  const p5 = fm.showFriendRequestPopup(); await flush(); homeBtn.onclick(); await p5; await flush();
+  chk(e.homes.join() === 'h1|가람' && e.accepted.length === nA && e.rejected.length === nR && e.body.children.length === 0, '★ 팝업에서 이름을 누르면 그 사람 마이홈 · 수락 · 거절 없음 · 다음 팝업이 화면을 가리지 않음');
+  const p6 = fm.showFriendRequestPopup(['h2']); await flush();
+  chk(e.body.children.length === 1, '  그 뒤 새 요청 팝업은 다시 뜬다'); noBtn.onclick(); await p6; await flush();
   e.reqs = {}; await fm.showFriendRequestPopup(['zz']);
   chk(e.body.children.length === 0, '물을 요청이 없으면 안 띄운다');
 });
