@@ -33,6 +33,7 @@ const myhomeStore = deps.myhomeStore;   // 🏠 상태 주인(myhome-store.js) �
 const fetchCards = deps.fetchCards;   // (codes) → Promise<{ code: 명함 }> — 이름을 모르는 사람 이름 한 줄(D3 social-api.js)
 const refreshFriendProfile = deps.refreshFriendProfile;   // (fid) → Promise<bool> — 친구면 이름 · 레벨을 새로 읽어 목록에 얹는다(friends-sub.js)
 const friendReqBtn = deps.friendReqBtn;   // 🙋 이름 옆 [친구 신청](friend-req-btn.js) — refresh(관람 uid, 이름)
+const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 친구 관리가 요청한 사람의 마이홈을 부탁한다
 const paintEditLock = deps.paintEditLock;   // ✏️ 고치기 단추 잠금(myhome-page.js) — 구경 · 미리보기 · 내 홈 못 받음을 한 판단(mhStateMod._mhLoadView)으로
 async function openFriendHomeView(friendId, nameHint){
   if(!friendId || friendId===getMyUserId()) return;
@@ -161,6 +162,7 @@ function _mhPaintVisitUI(){
   friendReqBtn.refresh(realVisit ? _mhViewingUserId() : null, realVisit ? _mhViewingDisplayName() : null);
 }
 window.openFriendHomeView = openFriendHomeView;
+twNav.on(twNav.NAV.FRIEND_HOME, openFriendHomeView);
 
 return {
   _mhApplyVisitUI,

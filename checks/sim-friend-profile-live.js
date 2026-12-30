@@ -162,7 +162,7 @@ async function judge(S){
         renderMyHomePage: () => { L.renders++; L.titles.push(label.textContent); }, toast(){}, setSchedDdaysVisitUnsub(){}, setMyHomeOpen(){},
         _mhViewingUserId: () => st._mhViewingUserId(), _mhViewingName: () => st._mhViewingName(), _mhViewingDisplayName: (...x) => st._mhViewingDisplayName(...x),
         myhomeStore: store, fetchCards: async (codes) => { L.nameReads++; return { [codes[0]]: { name: '서버이름' } }; },
-        refreshFriendProfile: refresh,
+        refreshFriendProfile: refresh, twNav: { NAV: {}, on(){} },
         friendReqBtn: { refresh(){} },   // 🙋 이름 옆 [친구 신청] — 이 검사는 이름 · 다시 그리기만 본다(단추는 sim-friend-req-btn)
         paintEditLock(){},   // ✏️ 고치기 단추 잠금(myhome-page.js) — 이 검사 밖(sim-myhome-load-fail)
       });

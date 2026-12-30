@@ -33,6 +33,7 @@ function build(src){
   const deps = {};
   FN_DEPS.forEach(n => { deps[n] = () => any; });
   VAL_DEPS.forEach(n => { deps[n] = any; });
+  deps.twNav = { NAV: {}, on(){} };
   GET_DEPS.forEach(n => { deps[n] = () => any; });
   SET_DEPS.forEach(n => { deps['set' + n.replace(/^_+/, '').replace(/^./, c => c.toUpperCase())] = () => {}; });
   const win = new Proxy({}, { get: (t, k) => k in t ? t[k] : any, set: (t, k, v) => { t[k] = v; return true; } });
@@ -66,13 +67,14 @@ async function judgeVisit(src){
     renderMyHomePage: () => { L.renders++; },
     _mhViewingUserId: () => env.viewing, _mhViewingName: () => env.name, _mhViewingDisplayName: () => env.name,
     myhomeStore: { openView: async (code) => { env.viewing = code; return 'ok'; }, closeView: () => { env.viewing = null; }, mine: () => ({ load: 'ready' }), LOAD: { READY: 'ready' }, pullMine: () => Promise.resolve(true), setViewName: (n) => { env.name = n; } },
-    fetchCards: async () => ({}), refreshFriendProfile: async () => { env.name = '새이름'; return true; }, friendReqBtn: { refresh(){} }, paintEditLock(){},
+    twNav: { NAV: { FRIEND_HOME: 'friendHome' }, on: (n, fn) => { L.nav = [n, fn]; } }, fetchCards: async () => ({}), refreshFriendProfile: async () => { env.name = '새이름'; return true; }, friendReqBtn: { refresh(){} }, paintEditLock(){},
   };
   const api = new Function('window', 'document', 'localStorage', 'navigator', 'firebaseAPI', 'companion', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'THREE', 'addEventListener', 'removeEventListener', 'module', 'TwMyHomeHooks',
     src + '\nreturn window.TwMyHomeVisit;')(win, any, any, any, any, any, () => 0, () => 0, () => {}, () => {}, () => 0, any, () => {}, () => {}, undefined, any);
   const mod = api.createMyHomeVisit(deps);
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
+  t(L.nav && L.nav[0] === 'friendHome' && L.nav[1] === mod.openFriendHomeView, '창 열기 통로(nav.js FRIEND_HOME)에 구경 열기를 건다');
   await mod.openFriendHomeView('f1', '옛이름'); await flush();
   t(L.ml.join() === 'true:f1' && L.adv.join() === 'true:f1' && L.renders === 2, '친구 홈 한 번 = 말랑이 · 바탕화면(책장) 알림 한 번씩 — 새 이름이 와도 칠하기만(다시 받지 않음)');
   L.ml.length = 0; L.adv.length = 0;

@@ -7,7 +7,7 @@
    ★ 함수(toast · escHtml · startRoom · doLeaveRoom · _friendInRoom)는 app.js 가 화살표로 넘긴다 · 초대 통신은 deps invites(room-invite-rt.js).
      본문의 typeof 가드(typeof startRoom · typeof _friendInRoom · typeof toast)는 예전처럼 늘 통과한다.
      Presence 는 app.js 에서 이 모듈을 만드는 줄보다 앞에 선언되고 다시 대입되지 않는 const 라 값으로 받는다.
-   👥 친구 고르기 창은 지금 온라인인 친구만 보인다. 접속 상태는 창을 연 뒤에 오므로 «확인하는 중 · 못 받음» 을 «온라인 친구 없음» 과 나눈다(onlineView).
+   👥 친구 고르기 창은 지금 온라인인 친구만 — ⭐ 즐겨찾기가 먼저 · 그 안은 이름순(즐겨찾기 판정은 myhome/friend-groups.js 한 곳 · deps friendGroups). 접속 상태는 창을 연 뒤에 오므로 «확인하는 중 · 못 받음» 을 «온라인 친구 없음» 과 나눈다(onlineView).
    ★ 밖에서 부르는 이름은 없다 — 버튼(#inviteFriendBtn · #fsInviteFriendBtn) 연결과 초대 수신 구독을 전부 만들 때 건다.
    🙅 이 사람 초대 안 받기(B-1129-7): 서버 기능 표 receivePrefs 가 켜져 있으면 받은 초대 팝업 맨 아래에 작은 글자 — 누르면 서버에 막아 두고
      팝업은 거절처럼 닫힌다(초대도 지운다). 실패하면 E-ROOM-18(상한에 닿음 RECEIVE_BLOCK_FULL 은 서버 문구만) · 팝업은 그대로. 다시 받기는 ⚙ 설정 › 방 연결(receive-prefs-ui.js).
@@ -41,6 +41,7 @@ const _friendsRetry = deps.friendsRetry;       // 친구 목록을 못 불러왔
 const _friendsOpen = deps.friendsOpen;         // (key, onUpdate) — 목록을 열었다(이름 · 사진 다시 받기 · 바뀌면 onUpdate)
 const _friendsClose = deps.friendsClose;       // (key) — 목록을 닫았다
 const onlineView = deps.onlineView;             // ({ friendCount, rowCount }) → 'list' | 'empty' | 'loading' | 'failed' — 접속 상태를 아직 못 받은 것과 온라인 친구가 없는 것을 가른다(lobby-friends-ui.js viewOf)
+const friendGroups = deps.friendGroups;        // 즐겨찾기 판정(myhome/friend-groups.js — 마이홈 친구 목록과 같은 규칙)
 const invitePerm = deps.invitePerm;            // 🙋 방장만 초대 글(invite-perm.js)
 const serverFeatures = deps.serverFeatures;    // 서버 기능 표 — 서버가 받기 전엔 늘 누구나(invite-perm.js ruleOn)
 const roomInvite = deps.roomInvite;            // () => { channel, meta, isHost } — 지금 방(window._activeChannel · _roomMetaCache · 방장 판정)
@@ -92,9 +93,10 @@ const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
     pickList.innerHTML = '';
     const friends = _myHomeFriends() || {};
     const ids = Object.keys(friends);
-    /* 지금 온라인인 친구만 · 이름순 — 오프라인으로 보이게 해 둔 친구도 서버가 오프라인으로 준다 */
+    const favs = new Set(friendGroups.groupsOf(ids, id=>friends[id]).find(g=>g.key === 'fav').ids);
+    /* 지금 온라인인 친구만 · 즐겨찾기 먼저 · 이름순 — 오프라인으로 보이게 해 둔 친구도 서버가 오프라인으로 준다 */
     const online = ids.filter(id=>friends[id].online)
-            .sort((a,b)=>String(friends[a].name||'').localeCompare(String(friends[b].name||''), 'ko'));
+            .sort((a,b)=>(favs.has(b) - favs.has(a)) || String(friends[a].name||'').localeCompare(String(friends[b].name||''), 'ko'));
     const view = onlineView({ friendCount: ids.length, rowCount: online.length });
     const rows = online.filter(id=>friends[id].acceptsRoomInvites !== false && !st.off.has(id));
     const notice = _friendsNotice();

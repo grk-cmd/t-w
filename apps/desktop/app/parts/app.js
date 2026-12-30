@@ -1328,7 +1328,7 @@ const friendManage = TwFriendManage.createFriendManage({
   myFriendRequests: ()=>_myFriendRequests,
   friendMax: FRIEND_MAX,
   friendsForCheck: (...a)=>friendsSubMod.friendsForCheck(...a),
-  requests: ()=>friendRequestsPortMod,
+  requests: ()=>friendRequestsPortMod, twNav: twNav,
 });
 let _myHomeReady = false;
 /* 포기하지 않는다 — SDK 를 실행 때 gstatic 에서 받아 느린 망이면 20초를 넘긴다(예전 20초 포기 → 친구 · 우편 구독이 영영 안 걸렸다). */
@@ -1677,7 +1677,7 @@ const mhVisitMod = TwMyHomeVisit.createMyHomeVisit({
   _mhViewingUserId: ()=>mhStateMod._mhViewingUserId(),
   _mhViewingName: ()=>mhStateMod._mhViewingName(),
   _mhViewingDisplayName: (...a)=>mhStateMod._mhViewingDisplayName(...a),
-  myhomeStore: myhomeStoreMod,
+  myhomeStore: myhomeStoreMod, twNav: twNav,
   fetchCards: (...a)=>socialNamesApi.fetchCards(...a),
   refreshFriendProfile: (...a)=>friendsSubMod.refreshProfile(...a),   // 👥 친구면 이름 · 레벨을 새로(목록이 닫혀 있어도)
   friendReqBtn: friendReqBtnMod,   // 🙋 이름 옆 [친구 신청] — 관람 화면을 칠할 때 다시 본다
@@ -5041,7 +5041,7 @@ const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({   // 🙋 친구 초대
   friendsRetry: (...a)=>friendsSubMod.retryIfFailed(...a),
   friendsOpen: (...a)=>friendsSubMod.open(...a),
   friendsClose: (...a)=>friendsSubMod.close(...a),
-  presence: Presence, onRoomChanged: (fn)=>roomEntryMod.onRoomChanged(fn), invitePerm: TwInvitePerm, serverFeatures: TwServerFeatures,
+  presence: Presence, friendGroups: TwFriendGroups, onRoomChanged: (fn)=>roomEntryMod.onRoomChanged(fn), invitePerm: TwInvitePerm, serverFeatures: TwServerFeatures,
   inviteNotice: inviteNotice, roomInvite: ()=>({ channel: window._activeChannel, meta: window._roomMetaCache, isHost: TwRoomState.isHost(window._roomMetaCache, TwRoomRt.store.myCode()) }),   // 🙋 방장만 초대 — 흐림 · 한 줄
 });
 
