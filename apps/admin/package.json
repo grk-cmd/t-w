@@ -20,12 +20,12 @@
   "dependencies": {
     "@tanstack/react-query": "^5.104.1",
     "fflate": "^0.8.3",
-    "firebase": "^12.19.0",
+    "firebase": "^13.5.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
-    "@feature-sliced/steiger-plugin": "^0.8.0",
+    "@feature-sliced/steiger-plugin": "^0.10.0",
     "@playwright/test": "^1.63.0",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
@@ -34,9 +34,9 @@
     "jsdom": "^29.1.1",
     "oxlint": "^1.81.0",
     "prettier": "^3.9.9",
-    "steiger": "^0.7.0",
+    "steiger": "^0.11.1",
     "typescript": "~6.0.2",
-    "vite": "^8.3.0",
+    "vite": "^8.4.6",
     "vitest": "^4.1.11"
   }
 }
