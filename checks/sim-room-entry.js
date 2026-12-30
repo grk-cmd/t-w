@@ -27,7 +27,7 @@ const FN_DEPS = ["_chatNotifyIncoming","_clearHiddenSeats","_demojiNotifyIncomin
 const VAL_DEPS = ["listen","roomEntryAccountStore","FLOATER_BURST","Presence","chatUiMod","rideBenchMod","roomRt","roomSettings","roomState","scene","seats","settingsMod","slots","tricksMod","twNav","runCost","roomPw","roomPwUi"];
 const GET_DEPS = ["EXP_CELLS","awayPicMod","curSlot","focusLevelMod","isAdmin","isPremium","officeMode","myCode"];
 const SET_DEPS = [];
-const EXPORTS = ["doCreateRoomInChannel","_myRoomLicensed","CHANNEL_NAMES","ROOM_PREFIX","_mockRoomAllowed","_srFmtDate","doLeaveRoom","doCopyRoomCode","dropFilledCode","showCode","makeMockProvider","refreshInviteUI","startRoom","syncFriendSeats","onRoomChanged","onRoomJoined","onRoomReconnecting","isRoomCode","secretCodeFrom","joinRoom","joinRoomWith"];
+const EXPORTS = ["doCreateRoomInChannel","_myRoomLicensed","CHANNEL_NAMES","ROOM_PREFIX","_mockRoomAllowed","_srFmtDate","doLeaveRoom","switchSecretRoom","dropFilledCode","makeMockProvider","refreshInviteUI","startRoom","syncFriendSeats","onRoomChanged","onRoomJoined","onRoomReconnecting","isRoomCode","secretCodeFrom","joinRoom","joinRoomWith"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -167,8 +167,7 @@ function inRoomWindow(src){
   const modal = elOf('inviteModal'), ov = elOf('inviteOverlay');
   const at = (room) => { inRoom = room; m.refreshInviteUI(); return modal.cls.has('in-room'); };
   const out = [at(false), at(true), at(false)].join();
-  inRoom = true; m.refreshInviteUI(); const lbl = [elOf('inviteRoomLbl').textContent];
-  m.showCode('SCRT-ZZ99'); lbl.push(elOf('inviteRoomLbl').textContent, elOf('fsInviteRoomLbl').textContent); m.showCode(null); lbl.push(elOf('inviteRoomLbl').textContent);
+  inRoom = true; m.refreshInviteUI(); const lbl = [elOf('inviteRoomLbl').textContent, elOf('fsInviteRoomLbl').textContent];
   const box = elOf('fsInviteSecretCode'); box.value = 'AB12'; m.dropFilledCode('SCRT-AB12'); lbl.push('[' + box.value + ']'); box.value = 'QQ11'; m.dropFilledCode('SCRT-AB12'); lbl.push(box.value);
   ov.cls.add('on');
   elOf('inviteCloseBtn').onclick();
@@ -180,7 +179,7 @@ function inRoomWindow(src){
   say('── 2-1. 방 안 화면 — 좁은 창 · [닫기]');
   chk(got.split('|')[0] === 'false,true,false', '★ 방 안이면 모달에 in-room 표시(좁은 폭) · 방 밖(로비)이면 뗀다 — ' + got);
   chk(got.split('|')[1] === 'closed' && got.split('|')[2] === '1', '★ 맨 아래 [닫기] 는 제목줄 ✕ 와 같은 한 길로 모달을 닫는다');
-  chk(got.split('|')[3] === 'SCRT-AB12,SCRT-ZZ99,SCRT-ZZ99,SCRT-ZZ99,[],QQ11', '★ «연결된 방» — 들어온 코드 · showCode 로 고치면 두 곳 모두 · null 이면 글은 그대로 · 코드 칸의 옛 코드만 비운다');
+  chk(got.split('|')[3] === 'SCRT-AB12,SCRT-AB12,[],QQ11', '★ «연결된 방» 두 곳에 들어온 코드 · 코드 칸의 옛 코드만 비운다');
   let b1 = ''; try{ b1 = inRoomWindow(MOD.replace("document.getElementById('inviteModal').classList.toggle('in-room', on);", '')); }catch(_){ b1 = 'threw'; }
   chk(b1.split('|')[0] !== 'false,true,false', '  표시 줄을 빼면 위 판정이 빨강');
 }
@@ -309,6 +308,8 @@ const flowRows = async (src) => {
     { const w0 = console.warn; let warned = 0; console.warn = () => { warned++; };
       f = await flow(src, { mySecretFail: true, run: (m) => m.startRoom('SCRT-AB12') }); console.warn = w0;
       t(f.log.starts.length === 0 && f.log.errs.join() === 'E-ROOM-08' && warned >= 1, '★ 내 시크릿룸 읽기가 실패하면 입장을 멈춘다(start 0) · E-ROOM-08 · console.warn — 손님으로 들어가지 않는다'); }
+    f = await flow(src, { mySecretFail: true, run: (m) => m.switchSecretRoom(async () => ({ code: 'SCRT-ZZ99', expiresAt: null }), async () => {}) });
+    t(f.log.errs.length === 0 && f.log.starts.length === 1 && f.log.starts[0].code === 'SCRT-ZZ99' && JSON.stringify(f.log.starts[0].create) === '{"channel":"togetherroom","music":false}', '★ 시크릿룸 코드를 바꾼 뒤엔 내 시크릿룸을 다시 읽지 않고 주인으로 들어간다(license 알림이 읽기를 버려도)');
     f = await flow(src, { mySecret: null, run: (m) => m.startRoom('SCRT-AB12') });
     t(f.log.starts.length === 1 && f.log.errs.length === 0, '  진짜 «내 방 없음»(null)은 그대로 손님으로 들어간다(입장 판정은 서버)');
     /* 🔒 잠긴 방 — 서버가 물으면 창에서 받아 pw 를 실어 다시 들어간다 · 창은 입장이 끝날 때 닫는다 */
@@ -413,6 +414,8 @@ globalThis.__rsCheck = (async () => {
   const brokePw7 = await flowRows(MOD.replace("return { pwCancelled: true }; }", "return; }"));
   chk(brokePw7.some(([ok]) => !ok), 'mutation test: 🔒 창에서 멈춘 것을 안 알리면 입장 흐름이 빨강');
   chk(brokePw5.some(([ok]) => !ok), 'mutation test: 🔒 입장마다 표를 새로 안 만들면 입장 흐름이 빨강');
+  const brokeS = await flowRows(MOD.replace("startRoom(to, undefined, next)", "startRoom(to)"));
+  chk(brokeS.some(x => !x[0]), '코드를 바꾼 뒤 내 시크릿룸을 다시 읽으면 — 재입장 판정이 빨강');
   const broke2 = await flowRows(MOD.replace("srOpen = _secretOpenFields(true);", "srOpen = undefined;"));
   chk(broke2.some(([ok]) => !ok), 'mutation test: 시크릿룸 «주인이 연다» 를 빼면 입장 흐름이 빨강');
   const broke3 = await flowRows(MOD.replace("  const s = await mySecretRoom();\n  return (s && s.code === code) ? s : null;", "  let s = null;\n  try{ s = await mySecretRoom(); }catch(_){ s = null; }\n  return (s && s.code === code) ? s : null;"));
