@@ -11,7 +11,12 @@
  *   codeChangeOn: () => boolean,                 // 서버 기능 표 secretCodeChange
  *   roomCode: () => string|null,                 // 지금 방 · 방 밖이면 null
  *   isHost: () => boolean,
- *   roomEntry: object,                           // 방 입장 모듈(room-entry.js)
+ *   isRoomCode: (code: string) => boolean,       // 여기부터 여섯은 방 입장 모듈(room-entry.js)
+ *   onRoomChanged: (fn: () => void) => void,
+ *   showCode: (code: string|null) => void,
+ *   dropFilledCode: (old: string) => void,
+ *   refreshInviteUI: () => void,
+ *   copyRoomCode: () => void,
  *   roomInfoUi: object,                          // [⚙ 방 설정] 칸(room-info-ui.js)
  *   lobbyProvider: object,                       // 내 시크릿룸 읽기(room-lobby-provider.js)
  *   attachDragScroll: (el: Element) => void,
@@ -21,7 +26,7 @@
  * @returns {object} 코드 기억(secret-remember.js) — 최근 방의 🔑 줄이 쓴다
  */
 function createSecretRoomSetup(deps){
-  const { api, codeApi, requestIds, codeChangeOn, roomCode, isHost, roomEntry, roomInfoUi, lobbyProvider, attachDragScroll, moveChat, notifyError } = deps;
+  const { api, codeApi, requestIds, codeChangeOn, roomCode, isHost, isRoomCode, onRoomChanged, showCode, dropFilledCode, refreshInviteUI, copyRoomCode, roomInfoUi, lobbyProvider, attachDragScroll, moveChat, notifyError } = deps;
   const isSecretCode = TwRoomState.isSecretCode;
   const onPanel = roomInfoUi.onPanel;
 
@@ -30,19 +35,19 @@ function createSecretRoomSetup(deps){
     isSecretRoomCode: TwRoomLobbyProvider.isSecretRoomCode, isSecretCode,
     roomCode, isHost, mySecretRoom: () => lobbyProvider.mySecretRoom(),
   });
-  roomEntry.onRoomChanged(() => secretCode.paintShown(roomEntry.showCode));
+  onRoomChanged(() => secretCode.paintShown(showCode));
 
-  const remember = TwSecretRemember.createSecretRemember({ api, isRoomCode: roomEntry.isRoomCode, isSecretCode });
+  const remember = TwSecretRemember.createSecretRemember({ api, isRoomCode, isSecretCode });
   const rememberUi = TwSecretRememberUi.createSecretRememberUi({
     remember, mySecretRoom: () => secretCode.mineHere(), roomCode, isSecretCode,
     onPanel, flashSaved: (p) => roomInfoUi.flashSavedOf(p), attachDragScroll, notifyError,
   });
-  TwSecretCodeUi.createSecretCodeUi({ secretCode, codes: TwSecretCode, enabled: codeChangeOn, onPanel, copyCode: () => roomEntry.doCopyRoomCode(), notifyError });
+  TwSecretCodeUi.createSecretCodeUi({ secretCode, codes: TwSecretCode, enabled: codeChangeOn, onPanel, copyCode: copyRoomCode, notifyError });
 
   secretCode.onMoved((from, to) => {
     lobbyProvider.reset();
-    roomEntry.dropFilledCode(from);
-    roomEntry.refreshInviteUI();
+    dropFilledCode(from);
+    refreshInviteUI();
     rememberUi.reload();
     moveChat(from, to);
   });
