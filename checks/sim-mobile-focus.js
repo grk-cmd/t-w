@@ -61,12 +61,13 @@ say('── 1. 판정 합치기 (_applyActiveAppState 를 실제로 돌린다)')
       const MOBILE_MAX_ON_MS = ${maxM[1]};
       let _mobileFocus = { on:false, app:'', since:0, seen:false };
       let _mobileKey = 'KEYKEYKEYKEYKEYKEYKEYKEY';   // 이 PC 가 폰을 연결했다(QR 키를 가짐)
-      let lastActivity = 0, figureMode = false, focusGateSleep = true, _penAppFocused = false;
+      let lastActivity = 0, lastAnyInput = 0, figureMode = false, focusGateSleep = true, _penAppFocused = false;
       function focusWindowMs(){ return 1500; }
       function addFocusSeconds(d){ env.added += d; }
       /* 👑 달성표는 weekly-challenge.js 모듈(앱 FSD 2번) — app.js 는 weeklyChal.focusTick · setKeyPlatform 으로 부른다 */
       const weeklyChal = { focusTick(s, d){ env.chal += d; env.chalPc = s; }, setKeyPlatform(v){ env.plat = v; } };
       let _focusLastTick = performance.now(), _focusWasActive = false, _selfAppActive = false;
+      const lectureFocus = { step: () => false };
       const focusGate = (function(){ const window = {}; ${GATE}\n; return window.TwFocusGate; })();
       ${parts.join('\n')}
       this.api = { apply: _applyActiveAppState, on: _mobileOn, label: _mobileRoomLabel,
@@ -115,7 +116,7 @@ say('── 1. 판정 합치기 (_applyActiveAppState 를 실제로 돌린다)')
     chk(A.get().gate === false, '피규어 모드 분기는 그대로'); }
   }
   const ap = strip(grabFn('_applyActiveAppState') || '');
-  chk(/weeklyChal\.focusTick\(pcNotFocusing \? null : state, dt\)/.test(ap) && /\(!pcNotFocusing \|\| mobHere\)\) weeklyChal\.focusTick/.test(ap), '달성표는 PC 입력 기준(pcNotFocusing) · 폰은 이 PC 가 셀 때(mobHere)만');
+  chk(/weeklyChal\.focusTick\(pcResting \? null : state, dt\)/.test(ap) && /\(!pcResting \|\| mobHere\)\) weeklyChal\.focusTick/.test(ap), '달성표는 PC 기준(pcResting — 입력도 강의도 없음) · 폰은 이 PC 가 셀 때(mobHere)만');
 }
 
 say('── 2. 곁가지');
@@ -125,7 +126,7 @@ say('── 2. 곁가지');
   chk(iGate > 0 && iMob > iGate && /seat\.isMe && _mobileOn\(\)\) return 'focus'/.test(ss), '집중 포즈 — 내 좌석 · 게이트 뒤 · 입력 판정(idle) 앞');
   chk(iMob < ss.indexOf('const idle=now-lastActivity'), '  입력 판정보다 앞이라 PC 입력이 없어도 집중 포즈');
   const aw = strip(grabFn('_autoAwayCheck') || '');
-  chk(/const idle = _mobileOn\(\) \? 0 : await _idleMs\(\);/.test(aw), '자동 자리비움 · 6시간 퇴장 — 폰 켜짐이면 유휴 0 (복원 갈래로 돌아온다)');
+  chk(/const idle = \(_mobileOn\(\) \|\| lectureOn\) \? 0 : await _idleMs\(\);/.test(aw), '자동 자리비움 · 6시간 퇴장 — 폰 켜짐이면 유휴 0 (복원 갈래로 돌아온다)');
   const mobFns = ['_mobileOn', '_mobileApplyState', 'startMobile', '_mobRenderPanel', '_mobMakeKey', '_applyActiveAppState'].map(n => strip(grabFn(n) || '')).join('\n');
   chk(!/lastActivity\s*=/.test(mobFns) && !/activity\(\)/.test(mobFns), 'lastActivity 를 인위로 갱신하지 않는다(펜 앱 판정·입력 진단과 섞이지 않게)');
   const MAIN = read('main.js');

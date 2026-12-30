@@ -83,9 +83,10 @@ async function workWithPauses(S, o){
   new Function('window', 'module', 'performance', S.WM)(w, undefined, { now: () => t.now });
   const wm = w.TwWindowMode.createWindowMode({
     focusGate: { selfFront: () => false, nextGateSleep: () => false }, setFocusGateSleep: () => {},
+    lectureFocus: { step: () => false },
     focusLevelMod: { _mobileOn: () => false, _mobileCountsHere: () => false, addFocusSeconds: (d) => { focused += d; W.mod.addSeconds(d); } },
     focusWindowMs: () => 1500, officeModeMod: { figureMode: () => false },
-    seatStateMod: { lastActivity: () => t.last, setSelfAppActive: () => {}, setPenAppFocused: () => {} },
+    seatStateMod: { lastActivity: () => t.last, lastAnyInput: () => t.last, setSelfAppActive: () => {}, setPenAppFocused: () => {} },
     weeklyChal: { focusTick: () => {}, setKeyPlatform: () => {} },
     focusProgressMod: () => W.mod,   // 진짜 모듈은 받지 않는다 — 쉼마다 보내기를 되살린 mutation(9절)이 부를 자리
   });

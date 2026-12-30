@@ -301,7 +301,9 @@ function _allWindows(){
   }
   return windowManager.getWindows() || [];
 }
-async function listWindows(){
+/* o.perWindow — 같은 프로그램의 창도 제목마다 한 줄(강의 등록 창 — 어느 창이 강의인지 제목으로 고른다). 제목 없는 창은 뺀다 */
+async function listWindows(o){
+  const perWindow = !!(o && o.perWindow);
   /* 로드 실패도 열거 실패다 — 빈 목록으로 내려보내면 "아무것도 안 떠 있음"과 구분이 안 된다. */
   if(!windowManager) return { ok:false, reason:'enum-failed', message:'node-window-manager 로드 실패' };
   const SELF_EXE = selfProcName();
@@ -326,6 +328,7 @@ async function listWindows(){
       /* 경로가 빈 창(관리자 권한 · 안티치트) — getActiveWindow 와 같은 보조 통로(tasklist)로 이름만 받는다. 못 받으면 건너뛴다.
          ⚠️ 이 창은 _allWindows 가 경로 필터 없이 열거할 때만 여기 온다(라이브러리 getWindows 는 미리 버린다). */
       let key = p;
+      const hasPath = !!p;
       if(!p){
         let n = '';
         const pid = Number(w.processId) || 0;
@@ -339,11 +342,12 @@ async function listWindows(){
       if(isShellWindow(name, await _explorerKindOf(name, w))){ skip.shell++; continue; }
       // 크기가 0에 가까운 창은 실제 화면에 없는 보조 창(트레이·메시지 전용)이다.
       if(bounds && ((bounds.width|0) < 80 || (bounds.height|0) < 60)){ skip.small++; continue; }
+      if(perWindow){ if(!title) continue; key += '\n' + title; }
       const prev = seen.get(key);
       // 같은 exe 가 여러 창이면 제목이 긴 쪽을 남긴다 — 보통 그쪽이 본 창이다. 제목 없는 창(표시 글만 있음)은 길이 0 으로 친다.
       if(prev && (prev.title === UNTITLED_LABEL ? 0 : prev.title.length) >= title.length) continue;
       /* path: 경로를 못 읽은 창은 '' — main.js 등록부가 `path || name` 으로 읽는다(getActiveWindow 와 같은 규약). */
-      const item = { name, path: key === p ? p : '', title: title ? title.slice(0, 80) : UNTITLED_LABEL };
+      const item = { name, path: hasPath ? p : '', title: title ? (perWindow ? title : title.slice(0, 80)) : UNTITLED_LABEL };
       if(prev){ Object.assign(prev, item); } else { seen.set(key, item); out.push(item); }
     }
   }catch(err){
@@ -443,12 +447,55 @@ function readPads(){
   return _lastPads;
 }
 
+/* ── 🔊 소리 확인(WASAPI) ─────────────────────────────────────────────────
+   그 프로그램이 지금 소리를 내는가 — 등록한 강의 창이 앞일 때만 main 이 묻는다(규칙은 sound-wasapi.js).
+   ⚠️ 읽기는 일꾼(sound-worker.js)에서 돈다 — soundOf 는 마지막 답을 돌려주고 다음 답을 부탁만 한다(기다리지 않는다).
+   답: 'on' · 'off' · 'wait'(아직 답이 없음) · 'fail'(일꾼을 못 씀 · 읽기 실패나 답 없음이 SOUND_FAIL_MS 넘게 이어짐). */
+const SOUND_WORKER_NAME = 'sound-worker.js';
+const SOUND_FAIL_MS = 10 * 1000;   // 장치를 바꾸는 순간의 실패는 넘기고, 이만큼 이어지면 고장으로 본다
+const SOUND_STALE_MS = 3 * 1000;   // 이보다 오래된 답은 지금 소리로 보지 않는다(강의에서 떠났다 돌아온 첫 물음)
+let _sndWorker = null, _sndWorkerDone = false;
+let _sndAsking = false;            // 부탁한 답이 아직 안 왔다 — 일꾼에 쌓지 않는다
+let _sndNames = null, _sndAt = 0;  // 마지막으로 읽힌 답과 그 시각
+let _sndBadSince = 0;              // 답을 못 받기 시작한 때(0 = 잘 받는 중)
+let _sndAskedAt = 0;               // 마지막으로 물은 때 — 오래 안 물었으면 고장 시계를 새로 센다
+
+function _sndWorkerGone(why){
+  _sndWorker = null;
+  if(why) _log('소리 확인 일꾼 멈춤 — 강의 시간이 쌓이지 않음: ' + why);
+}
+function _startSndWorker(){
+  _sndWorkerDone = true;
+  try{ _sndWorker = new (require('worker_threads').Worker)(_unpackedFile(SOUND_WORKER_NAME)); }
+  catch(err){ _sndWorkerGone(err && err.message || String(err)); return; }
+  _sndWorker.on('message', (m) => {
+    if(m && typeof m.log === 'string'){ _log(m.log); return; }
+    if(m && m.off){ _sndWorkerGone(''); return; }   // 까닭은 log 로 왔다
+    _sndAsking = false;
+    if(m && Array.isArray(m.names)){ _sndNames = m.names; _sndAt = Date.now(); _sndBadSince = 0; }
+  });
+  _sndWorker.on('error', (err) => _sndWorkerGone(err && err.message || String(err)));
+  _sndWorker.on('exit', (code) => { if(_sndWorker) _sndWorkerGone('종료 코드 ' + code); });
+  _sndWorker.unref();   // 일꾼이 앱 종료를 붙잡지 않게 — 리스너를 다 붙인 뒤에(게임패드 일꾼과 같은 까닭)
+}
+function soundOf(exeName){
+  if(!_sndWorkerDone) _startSndWorker();
+  if(!_sndWorker) return 'fail';
+  const now = Date.now();
+  if(now - _sndAskedAt > SOUND_STALE_MS) _sndBadSince = 0;
+  _sndAskedAt = now;
+  if(!_sndAsking){ _sndAsking = true; _sndWorker.postMessage({ read: true }); }
+  if(_sndNames && now - _sndAt <= SOUND_STALE_MS) return _sndNames.includes(String(exeName).toLowerCase()) ? 'on' : 'off';
+  if(!_sndBadSince) _sndBadSince = now;
+  return now - _sndBadSince > SOUND_FAIL_MS ? 'fail' : 'wait';
+}
+
 module.exports = {
   init,
   startGlobalHooks, stopGlobalHooks, restartGlobalHooks,
   getActiveWindow, listWindows,
   selfProcName, procNameOf, displayNameOf, legacyProcNameOf,
-  readPads,
+  readPads, soundOf, soundSupported: true,
   WINLIST_SKIP, isShellWindow,
   nativeLoadFailed: () => _nativeFailed.slice(),
 };

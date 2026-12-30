@@ -2256,17 +2256,18 @@ const overheadMod = TwOverhead.createOverhead({
   tricksMod: tricksMod,
 });
 /* ═══ 👻 캐릭터 투명도 · 활동 판정(seatState) · 쓰다듬기 ═══ */
-/* 본문은 room/seat-opacity.js · status/seat-state.js 로 옮겼다(앱 FSD · app.js 분리 M10). 원래 자리인 여기서 만든다 — 활동 시각 듣기(mousemove · keydown · wheel · blur · focus)가 예전과 같은 때 걸린다.
-   다시 대입되던 활동 시각 · 펜 앱 · 창 자신 깃발은 모듈 안에 있고 `seatStateMod.이름()` 으로 읽는다. */
+/* 본문은 room/seat-opacity.js · status/seat-state.js 로 옮겼다(앱 FSD · app.js 분리 M10). 원래 자리인 여기서 만든다 — 활동 시각 듣기(mousemove · keydown · wheel · blur · focus)가 예전과 같은 때 걸린다. 다시 대입되던 활동 시각 · 펜 앱 · 창 자신 깃발은 모듈 안에 있고 `seatStateMod.이름()` 으로 읽는다. */
 const seatOpacityMod = TwSeatOpacity.createSeatOpacity({
 });
 const setSeatOpacity = seatOpacityMod.setSeatOpacity;   // 옛 전역 이름
+const lectureMod = TwLectureFocus.createLectureFocus({ companion: ()=>window.companion, el: (id)=>document.getElementById(id), doc: document, now: ()=>performance.now(), toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) });   // 🎧 강의 듣는 동안 포커스 기록
 const seatStateMod = TwSeatState.createSeatState({
   desktopMode: ()=>desktopMode,
   figureMode: ()=>officeModeMod.figureMode(),
   focusGate: TwFocusGate,
   focusGateSleep: ()=>focusGateSleep,
   focusLevelMod: ()=>focusLevelMod,
+  lectureOn: ()=>lectureMod.on(),
   userStatusMod: userStatusMod,
 });
 const focusWindowMs = seatStateMod.focusWindowMs;   // 옛 전역 이름
@@ -3585,8 +3586,7 @@ const isLauncherShown = ()=>document.getElementById('launcher').classList.contai
    firebase-init.js(joinRoom 리스너)의 정원 초과 자기 퇴장도 같은 store 를 읽는다 — 숫자를 두 곳에 적지 않는다. */
 function maxPeople(){ const s = acctStateMod._rcStore(); return s ? s.maxPeople() : null; }
 /* ═══ 🛰 방 접속 상태(Presence) ═══ */
-/* 본문은 room/presence.js 로 옮겼다(C 구역 떼기 w4). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
-   ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
+/* 본문은 room/presence.js — 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다. ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const presenceMod = TwPresence.createPresence({
   presenceAccountStore: accountStoreMod,
   USER_STATUSES: userStatusTableMod.USER_STATUSES,
@@ -3599,6 +3599,7 @@ const presenceMod = TwPresence.createPresence({
   focusShareMod: ()=>focusShareMod,
   iDeskMod: iDeskMod,
   lastAnyInput: ()=>seatStateMod.lastAnyInput(),
+  lectureOn: ()=>lectureMod.on(),
   roomEntryMod: ()=>roomEntryMod,
   roomSyncMod: roomSyncMod,
   seats: seats,
@@ -4704,7 +4705,7 @@ const bugBoardUi = TwBugBoardUi.createBugBoardUi({
 /* ⏱ 포커스 진척 — 레벨 · 회차 · 별 색은 서버 값, 이 PC 는 못 올린 초만(focus/focus-progress.js). 시작은 계정 확인 뒤 app-boot 의 focusLevel 차례 */
 const focusApiMod = TwFocusApi.createFocusApi({ authed: TwApi.authed, warn: (...a)=>console.warn(...a) });   // 진척 · 폰 키가 같은 하나 — 읽은 토큰 주인을 같이 쓴다
 const dayStartMod = TwDayStart.createDayStart({ api: focusApiMod, me: ()=>TwRoomRt.store.myCode(), enabled: ()=>TwServerFeatures.on('dayStart'), el: (id)=>document.getElementById(id), now: ()=>Date.now(), toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a) });
-settingsMod.onTabShown(()=>dayStartMod.tabShown()); winStackMod.escRegisterWindow(dayStartMod.escWindow);   // 🌅 설정 › 포커싱 [⚙️ 관리] 창 · 설정 탭 알림 · ESC 스택은 여기서 건다(day-start 가 두 모듈을 deps 로 받으면 순환)
+settingsMod.onTabShown(()=>dayStartMod.tabShown()); winStackMod.escRegisterWindow(dayStartMod.escWindow); settingsMod.onTabShown(()=>lectureMod.tabShown()); winStackMod.escRegisterWindow(lectureMod.escWindow);   // 🌅 설정 › 포커싱 [⚙️ 관리] 창 · 설정 탭 알림 · ESC 스택은 여기서 건다(day-start 가 두 모듈을 deps 로 받으면 순환)
 const mobileRejectMod = TwMobileReject.createMobileReject({ api: focusApiMod, enabled: ()=>TwServerFeatures.on('mobileReject'), el: (id)=>document.getElementById(id), now: ()=>TwRtHub.store.serverNow(), agoText: TwAgoText.agoText, notifyError: (...a)=>TwErrorCodes.notify(...a) });   // 📱 폰 신호가 거절된 까닭(설정 › 포커싱)
 const focusProgressMod = TwFocusProgress.createFocusProgress({
   focusApi: focusApiMod,
@@ -4931,7 +4932,6 @@ const pomodoro = TwPomodoro.createPomodoro({
   pomoSnd: sfxMod._pomoSnd,
   pomoStore: accountStoreMod,
 });
-
 /* ═══ 🖥️ 데스크탑 실행 화면 — 창 크기 · 업데이트 배너 · 전역 입력 · 클릭 통과 · 하트비트 ═══ */
 /* 본문은 launcher/window-mode.js 로 옮겼다(앱 FSD · app.js 분리 M22). 활성 앱 판정 · 창 모드(applyDesktopRunClass)의 주인이다 — 마이홈 열림 · 앱 모드는 launcherStateMod 에서 읽기만 — 판단은 옛 그대로. 다시 대입되거나 뒤에서 선언되는 값은 읽는 · 쓰는 함수로 다룬다. */
 const windowModeMod = TwWindowMode.createWindowMode({
@@ -4943,6 +4943,7 @@ const windowModeMod = TwWindowMode.createWindowMode({
   focusLevelMod: focusLevelMod,
   focusWindowMs: focusWindowMs,
   key: key,
+  lectureFocus: lectureMod,
   launcherState: launcherStateMod,
   mhStLayoutMod: mhStLayoutMod,
   officeModeMod: officeModeMod,

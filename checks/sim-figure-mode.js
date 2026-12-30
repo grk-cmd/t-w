@@ -38,7 +38,7 @@ function seatEnv(fnSrc){
     function focusWindowMs(){ return FOCUS_MS; }
     const userStatusMod = { userStatus: () => userStatus };   // 내 상태는 status/user-status.js 가 갖는다(app.js 분리 M9) — 이 시험은 아래 지역 변수를 읽는 함수로 건다
     let manual = null;   // 손으로 고른 상태 — seat-state.js 안의 값(자동)
-    const focusLevelMod = () => ({ _mobileOn: () => false });
+    const focusLevelMod = () => ({ _mobileOn: () => false }), lectureOn = () => false;
     ${GATE_DECL}
     ${fnSrc}
     this.api = {
@@ -59,7 +59,8 @@ function applyEnv(fnSrc){
     const setFocusGateSleep = (v) => { focusGateSleep = v; };   // 게이트는 쓰는 함수로 바꾼다(window-mode.js)
     const officeModeMod = { figureMode: () => figureMode };   // 깃발은 launcher/office-mode.js 가 갖고 app.js 는 읽는 함수로 읽는다
     function focusWindowMs(){ return 1500; }
-    const seatStateMod = { lastActivity: () => lastActivity, setSelfAppActive: (v) => { _selfAppActive = v; }, setPenAppFocused: (v) => { _penAppFocused = v; } };   // 활동 시각 · 깃발은 status/seat-state.js 가 갖는다
+    const seatStateMod = { lastActivity: () => lastActivity, lastAnyInput: () => lastActivity, setSelfAppActive: (v) => { _selfAppActive = v; }, setPenAppFocused: (v) => { _penAppFocused = v; } };   // 활동 시각 · 깃발은 status/seat-state.js 가 갖는다
+    const lectureFocus = { step: () => false };
     const focusLevelMod = { _mobileOn: () => env.mob, _mobileCountsHere: () => env.mob, addFocusSeconds: (d) => { env.added += d; } };
     const _mobileOn = focusLevelMod._mobileOn, _mobileCountsHere = focusLevelMod._mobileCountsHere, addFocusSeconds = focusLevelMod.addFocusSeconds;
     const weeklyChal = { focusTick(s, d){ env.chal += d; }, setKeyPlatform(){} };
@@ -150,7 +151,7 @@ if(SS && AP && SLEEP_M){
   chk(ssOld !== SS && !sec1(ssOld, true), '피규어 모드 조건을 빼면(옛 모양) 1절이 빨강');
   const apOld = AP.replace(/const accruing = !officeModeMod\.figureMode\(\) && _focusWasActive/, 'const accruing = _focusWasActive');
   chk(apOld !== AP && !sec2(apOld, true), '쌓기 조건에서 피규어 모드를 빼면(옛 모양) 2절이 빨강');
-  const apChal = AP.replace(/if\(!officeModeMod\.figureMode\(\) && dt>0 && dt<30 && \(!pcNotFocusing \|\| mobHere\)\) weeklyChal/, 'if(dt>0 && dt<30 && (!pcNotFocusing || mobHere)) weeklyChal');
+  const apChal = AP.replace(/if\(!officeModeMod\.figureMode\(\) && dt>0 && dt<30 && \(!pcResting \|\| mobHere\)\) weeklyChal/, 'if(dt>0 && dt<30 && (!pcResting || mobHere)) weeklyChal');
   chk(apChal !== AP && !sec2(apChal, true), '달성표 조건에서 피규어 모드를 빼면(옛 모양) 2절이 빨강');
   const ssSelf = SS.replace('return focusGate.gatedPose(_selfAppActive, ', 'return focusGate.gatedPose(false, ');
   chk(ssSelf !== SS && !sec4(ssSelf, AP, true), '투게더워킹 창 줄을 빼면(옛 모양) 4절이 빨강');

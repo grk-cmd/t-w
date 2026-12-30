@@ -125,6 +125,8 @@ const { isSystemPrompt } = require('./app/parts/shared/system-prompt');   // �
 const HelpSite = require('./app/parts/shared/help-site');   // 📘 도움말 탭 틀이 옮겨 갈 수 있는 주소(렌더러와 같은 규칙)
 /* 🎮 패드 «바뀌었나» 판정 — 렌더러와 같은 파일. 읽기는 플랫폼 모듈(sysinput.readPads). */
 const GamepadActivity = require('./app/parts/focus/gamepad-activity');
+const LectureMatch = require('./lecture-match');   // 🎧 앞 창이 등록한 강의인가 · 등록할 말 확인
+const { createLectureStore } = require('./lecture-store');
 const { createWinDrag } = require('./win-drag');   // 🖱 수동 창 끌기 — 자리는 main 이 마우스 자리로 정한다(배율이 다른 모니터)
 const MhPadPos = require('./app/parts/myhome/mh-pad-pos');   // 🎨 마이홈 창 자리 — 스티커 여백을 뺀 자리로 기억
 /* 호출부 17곳의 이름·형태를 그대로 두기 위한 이음매 — 본문은 모듈에 있다.
@@ -1574,6 +1576,21 @@ function _noteForeignWindow(exeName, ownerPath, w){
   if(!sysinput.isShellWindow(exeName, w)) lastRegistrableWindow = lastForeignWindow;
 }
 
+/* 🎧 앞 창이 등록한 강의인가 + 그 프로그램에서 소리가 나는가 — 렌더러 focus/lecture-focus.js 가 듣는 중인지 정한다.
+   투게더워킹 창이 앞이면 직전 강의를 그대로 둔다 — 설정 창이나 «아직 듣고 있나요?» 를 눌러도 끊기지 않게.
+   ⚠️ 창 제목은 여기서 견주기만 한다 — 렌더러 · 진단 기록으로 보내지 않는다. */
+let _lectures = null;        // createLectureStore — app.whenReady 뒤
+let _frontLecture = null;    // { rec, exeName }
+function _lectureState(exeName, activeKey, title){
+  if(!_lectures || !sysinput.soundSupported) return null;
+  if(exeName !== SELF_EXE){
+    const rec = LectureMatch.matchLecture(_lectures.list(), activeKey, title);
+    _frontLecture = rec ? { rec, exeName } : null;
+  }
+  if(!_frontLecture || !_lectures.list().includes(_frontLecture.rec)) return null;   // 등록을 해제한 강의는 바로 놓는다
+  return { word: _frontLecture.rec.word, sound: sysinput.soundOf(_frontLecture.exeName) };
+}
+
 // uiohook 전역 클릭/키 이벤트에 실어 보낼, 매 순간의 "활성 프로세스 판정" 캐시.
 // (500ms 폴링에서 갱신 — uiohook 이벤트마다 activeWin()을 새로 부르면 느리므로 캐시 재사용)
 let lastActiveState = { exeName:'', isFocusedAppRegistered:false, hasAnyRegistered:false, isPenApp:false, isSelf:false };
@@ -1648,7 +1665,7 @@ function startActiveWinPolling(){
       /* ⚠️ 전용 채널을 파지 않는다 — 필드 하나를 얹는 방식이라 구버전 preload/렌더러와도 짝이 맞는다
          (모르는 필드는 그냥 무시된다). offOverlay 를 얹을 때와 같은 규약이다. */
       _onSysPromptFront(isSystemPrompt(activeKey));
-      lastActiveState = { exeName, key: activeKey, keyAlt: activeKeyAlt, isFocusedAppRegistered, hasAnyRegistered: focusApps.some(Boolean), isPenApp: penNow, isSelf: !!exeName && exeName === SELF_EXE, desktop: !!w.desktop };   // desktop: 바탕화면 · 작업표시줄(폴더 창과 키가 같다 — 달성표가 세지 않게) · isSelf: 투게더워킹 창이 맨 앞 — 렌더러가 잠들지 않게(seatState)
+      lastActiveState = { exeName, key: activeKey, keyAlt: activeKeyAlt, isFocusedAppRegistered, hasAnyRegistered: focusApps.some(Boolean), isPenApp: penNow, isSelf: !!exeName && exeName === SELF_EXE, desktop: !!w.desktop, lecture: _lectureState(exeName, activeKey, w.title) };   // desktop: 바탕화면 · 작업표시줄(폴더 창과 키가 같다 — 달성표가 세지 않게) · isSelf: 투게더워킹 창이 맨 앞 — 렌더러가 잠들지 않게(seatState)
       let frontFull = null;   // null = 크기를 못 읽음(맥 · 실패) — 비율 분모에서 뺀다
       /* 우리 창이 있는 모니터와 견준다(실행 화면이면 실행 모니터) — getRunDisplay 는 저장 · 로그가 딸려 있어 0.5초마다 부르지 않는다 */
       try{ if(w.bounds && mainWindow && !mainWindow.isDestroyed()) frontFull = FrontDiag.coversDisplay(w.bounds, screen.getDisplayMatching(mainWindow.getBounds()).bounds); }catch(_){}
@@ -3855,6 +3872,21 @@ function _setupMainOnce() {
   // 현재 슬롯 상태 조회 (설정 패널 열 때 등)
   ipcMain.handle('companion:getFocusApps', () => focusApps);
 
+  /* 🎧 등록한 강의 — 판정 키는 setFocusApp 과 같이 목록 항목의 경로에서 만든다(렌더러가 준 키를 믿지 않는다) */
+  ipcMain.handle('companion:getLectures', () => sysinput.soundSupported
+    ? { supported: true, ok: !_lectures.blocked(), list: _lectures.list().map(r => ({ word: r.word, label: LectureMatch.programLabel(r.name) })) } : { supported: false });
+  ipcMain.handle('companion:listLectureWindows', async () => {
+    const r = await sysinput.listWindows({ perWindow: true });
+    return r.ok ? { ok: true, list: r.list.map(LectureMatch.windowRow) } : r;
+  });
+  ipcMain.handle('companion:addLecture', (e, o) => {
+    const name = String((o && o.name) || ''), p = String((o && o.path) || '');
+    const v = LectureMatch.checkWord(o && o.title, o && o.word);
+    if(!v.word) return { ok: false, reason: v.reason };
+    return _lectures.add({ key: focusKeyOf(p ? sysinput.procNameOf(p) : name), name: p ? sysinput.displayNameOf(p) : name.toLowerCase(), word: v.word });
+  });
+  ipcMain.handle('companion:removeLecture', (e, i) => _lectures.remove(i));
+
   // ── 시스템 유휴 시간(초) — 자동 자리비움 판정용 ──
   //   powerMonitor는 OS가 알려주는 진짜 유휴 시간이라 마우스 "이동"까지 포함됨.
   //   (렌더러가 uiohook으로 잡는 건 클릭/키 입력뿐이라 마우스만 움직이는 경우를 놓침)
@@ -4340,6 +4372,7 @@ if (!gotLock) {
     _ensureSettingsFile();
     FOCUS_APPS_FILE = path.join(app.getPath('userData'), 'focus-apps.json');
     focusApps = loadFocusApps();   // ★ 이전에 등록해둔 포커싱 어플 복원
+    _lectures = createLectureStore({ fs, file: path.join(app.getPath('userData'), 'focus-lectures.json'), log: _diagLog });
     _applyAppMenu();   // 기본 메뉴 걷기 — 창보다 먼저(APP_MENU_TEMPLATE 주석)
     if(await _offerMoveToApplications()) return;   // 맥: 옮기면 새 자리에서 다시 켜진다 — 이 실행은 창을 띄우지 않는다
     _bootDone = true;

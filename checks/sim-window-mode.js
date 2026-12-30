@@ -26,10 +26,10 @@ function build(src, o){
   const t = { now: 0 }; const log = [];
   const ls = mkLauncherState(); if(o.appMode) ls.setAppMode(o.appMode);
   const st = { creator: !!o.creator, gate: null, fig: !!o.fig, mob: !!o.mob, mobHere: o.mobHere === undefined ? !!o.mob : !!o.mobHere, last: 0, self: null, pen: null, secs: 0, chal: [], plat: undefined };
-  const deps = { launcherState: ls, creatorOpen: () => st.creator, desktopMode: o.desktop !== false, floor: { visible: true }, focusGate: FOCUS_GATE, setFocusGateSleep: (v) => { st.gate = v; },
+  const deps = { lectureFocus: { step: (l, i) => { st.lecIn = [l, i]; return !!st.lec; } }, launcherState: ls, creatorOpen: () => st.creator, desktopMode: o.desktop !== false, floor: { visible: true }, focusGate: FOCUS_GATE, setFocusGateSleep: (v) => { st.gate = v; },
     focusLevelMod: { _mobileOn: () => st.mob, _mobileCountsHere: () => st.mobHere, addFocusSeconds: (d) => { st.secs += d; } }, focusWindowMs: () => 1500, key: { castShadow: null }, mhStLayoutMod: { _mhStickerOverhang: () => 'EXTRA' },
-    officeModeMod: { figureMode: () => st.fig }, seatStateMod: { lastActivity: () => st.last, setSelfAppActive: (v) => { st.self = v; }, setPenAppFocused: (v) => { st.pen = v; } },
-    weeklyChal: { focusTick: (s, d) => st.chal.push(d), setKeyPlatform: (p) => { st.plat = p; } } };
+    officeModeMod: { figureMode: () => st.fig }, seatStateMod: { lastActivity: () => st.last, lastAnyInput: () => st.last, setSelfAppActive: (v) => { st.self = v; }, setPenAppFocused: (v) => { st.pen = v; } },
+    weeklyChal: { focusTick: (s, d) => { st.chal.push(d); st.chalState = s; }, setKeyPlatform: (p) => { st.plat = p; } } };
   const win = { companion: o.noCompanion ? undefined : { setConfigMode: (c, m, e) => sent.push([c, m, e]) } };
   const g = { window: win, document: doc, performance: { now: () => t.now }, FrameBudget: { castShadowFor: (r) => 'shadow:' + r }, companion: win.companion, module: undefined };
   const names = Object.keys(g);
@@ -111,7 +111,28 @@ say('§3 _applyActiveAppState');
   b = build(SRC, {}); b.mod._applyActiveAppState({ hasAnyRegistered: true, isFocusedAppRegistered: true });
   chk(b.st.plat === undefined && b.st.self === false && b.st.pen === false, '구버전 main(key · isSelf 없음)은 플랫폼을 안 정하고 자기 창 false');
 }
+say('§4 강의 듣는 중');
+const lecRun = (src, o) => { const b = build(src, o); b.st.lec = true; const s = { hasAnyRegistered: false, lecture: { word: '인프런', sound: 'on' } }; b.t.now = 1000; b.st.last = -1e9; b.mod._applyActiveAppState(s); b.t.now = 2000; b.mod._applyActiveAppState(s); return b; };
+{
+  let b = lecRun(SRC, {});
+  chk(Math.abs(b.st.secs - 1) < 1e-9 && b.st.gate === false, '★ 등록한 어플도 입력도 없지만 강의를 듣는 중이면 쌓이고 잠들지 않는다');
+  chk(b.st.chal.length > 0 && b.st.chalState.lecture.word === '인프런', '  달성표도 센다 — 앞 창 상태를 그대로 넘긴다');
+  chk(b.st.lecIn[0].sound === 'on' && b.st.lecIn[1].lastInput === -1e9 && b.st.lecIn[1].figure === false, '  판정에 강의 소식 · 마지막 입력 · 피규어 모드를 넘긴다');
+  b.st.lec = false; b.t.now = 3000; b.mod._applyActiveAppState({ hasAnyRegistered: false }); b.t.now = 4000; b.mod._applyActiveAppState({ hasAnyRegistered: false });
+  chk(Math.abs(b.st.secs - 1) < 1e-9 && b.st.gate === true && b.st.lecIn[0] === null, '  그만 들으면 바로 예전 판정(안 쌓임 · 잠듦) · 강의 소식이 없으면 null');
+  b = lecRun(SRC, { mob: true });
+  chk(Math.abs(b.st.secs - 1) < 1e-9, '★ 폰과 겹쳐도 한 번만 쌓는다');
+}
 say('§5 mutation test');
+{
+  const cut = (a, c) => { const m = SRC.replace(a, c); return m === SRC ? null : lecRun(m, {}); };
+  const a = cut('const pcResting = pcNotFocusing && !lecOn;', 'const pcResting = pcNotFocusing;');
+  chk(!!a && a.st.secs === 0, '강의를 «쓰는 중» 으로 안 보면 빨강');
+  const c = cut('mobOn: mobOn || lecOn }', 'mobOn }');
+  chk(!!c && c.st.gate === true, '강의 중 게이트를 안 열면 빨강');
+  const d = cut('|| mobHere || lecOn;', '|| mobHere;');
+  chk(!!d && d.st.secs === 0, '직전 상태에 강의를 안 넣으면 빨강');
+}
 {
   const brk = (a, c) => { const m = SRC.replace(a, c); return m === SRC ? null : m; };
   const m1 = brk("const mode = creatorOpen() ? 'creator' : ((showMyHomeSized || xmasSized) ? 'myhome' : (launcherOn ? 'launcher' : 'run'));", "const mode = creatorOpen() ? 'creator' : (launcherOn ? 'launcher' : 'run');");
@@ -122,10 +143,10 @@ say('§5 mutation test');
   chk(!!m2 && (() => { const b = build(m2, {}); b.t.now = 1000; b.st.last = 900; b.mod._applyActiveAppState({ hasAnyRegistered: true, isFocusedAppRegistered: true }); b.t.now = 35000; b.st.last = 34900; b.mod._applyActiveAppState({ hasAnyRegistered: true, isFocusedAppRegistered: true }); return b.st.secs > 30; })(), 'dt 상한(30초)을 빼면 빨강');
   const m3 = brk("if(!desktopMode) return;", "");
   chk(!!m3 && (() => { const b = build(m3, { desktop: false, launcherOn: true }); b.mod.applyDesktopRunClass(); return b.sent.length === 1; })(), '데스크탑 확인을 빼면 빨강');
-  const m4 = brk("{ figureMode: officeModeMod.figureMode(), mobOn }", "{ figureMode: false, mobOn }");
+  const m4 = brk("{ figureMode: officeModeMod.figureMode(), mobOn: mobOn || lecOn }", "{ figureMode: false, mobOn: mobOn || lecOn }");
   chk(!!m4 && (() => { const b = build(m4, { fig: true }); b.mod._applyActiveAppState({ hasAnyRegistered: false }); return b.st.gate === true; })(), '피규어 모드 게이트를 빼면 빨강');
-  const m6 = brk("  _focusWasActive = !!(state.hasAnyRegistered && state.isFocusedAppRegistered) || mobHere;", "  _focusWasActive = !!(state.hasAnyRegistered && state.isFocusedAppRegistered) || mobOn;");
-  const m6b = m6 && m6.replace("  const notFocusingNow = mobHere ? false : pcNotFocusing;", "  const notFocusingNow = mobOn ? false : pcNotFocusing;");
+  const m6 = brk("  _focusWasActive = !!(state.hasAnyRegistered && state.isFocusedAppRegistered) || mobHere || lecOn;", "  _focusWasActive = !!(state.hasAnyRegistered && state.isFocusedAppRegistered) || mobOn;");
+  const m6b = m6 && m6.replace("  const notFocusingNow = mobHere ? false : pcResting;", "  const notFocusingNow = mobOn ? false : pcResting;");
   chk(!!m6b && m6b !== m6 && (() => { const b = build(m6b, { mob: true, mobHere: false }); b.t.now = 1000; b.st.last = 0; b.mod._applyActiveAppState({ hasAnyRegistered: false }); b.t.now = 2000; b.mod._applyActiveAppState({ hasAnyRegistered: false }); return b.st.secs > 0; })(), '폰 시간을 계정의 모든 PC 에서 쌓으면(mobOn) 빨강');
 }
 say(''); say((fail ? '✗' : '✓') + ' 통과 ' + pass + ' · 실패 ' + fail); process.exit(fail ? 1 : 0);

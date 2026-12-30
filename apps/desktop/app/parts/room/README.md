@@ -36,6 +36,7 @@
 const presenceMod = TwPresence.createPresence({
   USER_STATUSES: USER_STATUSES,          // 값 — 상태 목록(부팅 때 저장값 검사)
   roomSyncMod: roomSyncMod,              // 값 — 직렬화 · poke 신선도 · 자동 퇴장 안내
+  lectureOn: ()=>lectureMod.on(),        // 🎧 강의 듣는 중이면 자동 자리비움을 건너뛴다(focus/lecture-focus.js)
   focusLevelMod: ()=>focusLevelMod,      // 읽는 함수 — 만드는 줄보다 뒤에 선언되는 모듈
   lastAnyInput: ()=>seatStateMod.lastAnyInput(),   // 읽는 함수 — 활동 시각은 status/seat-state.js 가 갖는다
   toast: (...a)=>toast(...a),            // 함수

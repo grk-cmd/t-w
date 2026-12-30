@@ -415,6 +415,7 @@ const fsWin = (function bindFocusSettings(){
     '#chatOverlay',         // 💬 대화창
     '#wardrobePanel', '#wdPreviewPanel',   // 🎨 꾸미기·미리보기
     '#myHomeOverlay', '#bellWin', '#focusLogOverlay',
+    '#lecAsk',              // 🎧 «아직 듣고 있나요?» — 답해도 설정 창은 그대로
     '#mobLinkOverlay',      // 📱 태블릿·폰 연결 창 — 설정에서 열었으므로 눌러도 설정이 안 닫힌다
     '#ossLicensesOverlay',  // 📄 오픈소스 라이선스 창 — 정보 탭에서 열었으므로 같은 이유
     '#inviteOverlay',       // 🚪 방 목록 창 — 방 연결 탭 [방 만들기] 로 열었으므로 같은 이유
