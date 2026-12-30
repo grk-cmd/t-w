@@ -12,7 +12,7 @@
        그 통로는 uIOhook 커서 폴링과 한 몸이라 오버레이 축이 아니라 두 축의 접점이고,
        2026-09-12 듀얼 모니터 제보 대응으로 지금도 움직이는 중이다. 다음 커밋에서 가른다.
      ⚠️ setAlwaysOnTop · skipTaskbar · flashFrame 도 여기 없다. 한 덩어리가 아니라
-       구글 로그인 창·색 대화상자·did-create-window·setConfigMode 에 흩어져 있어서,
+       구글 로그인 창·did-create-window·setConfigMode 에 흩어져 있어서,
        옮기는 게 아니라 **감싸는** 작업이다. 성격이 달라 따로 간다.
 
    [이음매] main.js 의 모듈 스코프를 직접 잡던 자리가 셋 있어서 주입으로 바꿨다.

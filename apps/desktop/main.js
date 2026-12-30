@@ -2540,8 +2540,7 @@ function createWindow() {
     _lockChildZoom(win);   // 자식 창은 100% 고정(_lockChildZoom 주석)
     if(details && details.frameName && details.frameName.startsWith('mhGuestbook')){
       gbWin = win;
-      /* 메인 창과 같은 단계(overlay.TOP_LEVEL)로 — 단계가 낮으면 focus() 와 상관없이 메인 창 뒤에 깔린다(불투명한 마이홈 패널이 덮음).
-         ⚠️ 색 대화상자(companion:colorDialog)의 되돌리기도 같은 단계로 맞춘다. */
+      /* 메인 창과 같은 단계(overlay.TOP_LEVEL)로 — 단계가 낮으면 focus() 와 상관없이 메인 창 뒤에 깔린다(불투명한 마이홈 패널이 덮음). */
       try{ win.setAlwaysOnTop(true, overlay.TOP_LEVEL); }catch(_){}
       // 옮긴 위치 기억 — 다음에 열 때 같은 자리에 뜨게. ('moved'는 이동 완료 시 1회, 'move'는 연속 발생 —
       //  둘 다 걸어서 어느 환경에서든 확실히 기록)
@@ -2677,53 +2676,6 @@ function _setupMainOnce() {
   let dsHoldUntil = 0;   // 👑 디자인 스튜디오 blur-닫힘 유예 (컬러 팝업/기타 대화상자에서 사용)
   ipcMain.on('companion:dsHold', ()=>{ dsHoldUntil = Date.now() + 3000; });
 
-  /* 🎨 OS 색 선택 대화상자 동안 '항상 위'를 잠시 비켜준다 ─────────────────────────────
-     [증상] 👑 디자인 스튜디오에서 '직접 선택'을 누르면 색 선택 대화상자가 창 뒤로 깔려 안 보인다.
-     [원인] 창 순서 문제다. 스튜디오 창은 alwaysOnTop(=WS_EX_TOPMOST)이고 mainWindow는 run 모드에서
-            overlay.TOP_LEVEL 단계까지 올려둔다. 그런데 <input type="color">가 띄우는 대화상자는
-            평범한 창이라, Windows가 topmost 창들을 무조건 그 위에 유지한다.
-            말랑이 파일 다이얼로그와 같은 종류지만, 그건 부모 창을 넘겨 모달로 붙일 수 있었고
-            이건 렌더러가 만드는 대화상자라 부모를 지정할 방법이 없다.
-     [대응] 대화상자가 열려 있는 동안만 topmost를 내린다. 끄기 전 상태를 창마다 기억해서 그대로
-            되돌리므로, 런처 모드(원래 false)에서 켜져버리는 일은 없다.
-     [복귀 신호] ① 렌더러가 색을 고르거나 취소하면 open=false 를 보낸다
-                 ② 대화상자가 닫히면 포커스가 우리 창으로 돌아온다 → 'focus' 1회 구독
-                 ③ 메인 창이 닫히면(mac 은 앱이 남는다) — 남겨 두면 Dock 으로 다시 연 창의 요청을 90초 동안 무시한다
-                 ④ 위가 다 안 오는 경우(다른 앱으로 전환 등)를 위해 90초 안전망
-            어느 쪽이 먼저 오든 한 번만 복구되고(_colorDlgRestore=null) 나머지는 무시된다. */
-  let _colorDlgRestore = null;
-  ipcMain.on('companion:colorDialog', (e, open) => {
-    if(!open){ if(_colorDlgRestore) _colorDlgRestore(); return; }
-    if(_colorDlgRestore) return;                       // 이미 열려 있는 중 — 중복 진입 방지
-    const lowered = [];
-    [dsWin, mainWindow].forEach(w=>{
-      try{
-        if(w && !w.isDestroyed() && w.isAlwaysOnTop()){ w.setAlwaysOnTop(false); lowered.push(w); }
-      }catch(_){}
-    });
-    dsHoldUntil = Date.now() + 120000;                 // 그동안 스튜디오가 blur로 닫히지 않게
-    let done = false;
-    const mw = mainWindow;
-    const restore = ()=>{
-      if(done) return; done = true; _colorDlgRestore = null;
-      try{ if(mw && !mw.isDestroyed()) mw.removeListener('closed', restore); }catch(_){}
-      dsHoldUntil = Date.now() + 3000;                 // 평소 값으로 되돌림
-      lowered.forEach(w=>{
-        try{
-          if(!w || w.isDestroyed()) return;
-          // ★ 전부 overlay.TOP_LEVEL 로 되돌린다. 예전엔 mainWindow만 최고 단계로, 나머지는 기본 단계로
-          //   복원했는데, 그러면 색을 한 번 고른 뒤부터 스튜디오·방명록이 메인 뒤로 깔린다
-          //   (= 여기서 고친 것과 똑같은 증상이 대화상자를 쓴 뒤에만 재발한다).
-          if(w === mainWindow) _setRunTop(!_sysPromptFront);   // 🔐 그사이 시스템 확인 창이 맨 앞이면 덮지 않게 내려 둔다
-          else w.setAlwaysOnTop(true, overlay.TOP_LEVEL);
-        }catch(_){}
-      });
-    };
-    _colorDlgRestore = restore;
-    lowered.forEach(w=>{ try{ w.once('focus', restore); }catch(_){} });
-    try{ if(mw && !mw.isDestroyed()) mw.once('closed', restore); }catch(_){}
-    setTimeout(restore, 90000);
-  });
   // 👑 네이티브 이미지 파일 선택 — 별도 창(디자인 스튜디오 등)에서 <input type=file>.click()이
   //   사용자 제스처 문제로 무시되는 경우가 있어, OS 파일 대화상자를 직접 띄우고 dataURL로 돌려줌.
   ipcMain.handle('companion:pickImage', async ()=>{

@@ -764,3 +764,9 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - **쓰는 곳**: 설정 › 캐릭터 탭(`launcher/settings-panel.js` `makeCharThumbEl` — 없거나 못 받으면 합성 아이콘) · 내 정보(`account/my-info.js` `_miSlotThumb`). 전역 이름으로 바로 쓴다(safe-html.js 와 같다).
 - **함정**: 서버에서 받아 앉힌 칸은 `thumb` 이 비고 `thumbUrl` 만 있다(`character/slot-codec.js` `_slotFromServerObj`). `thumb` 만 보면 껐다 켠 뒤 섬네일이 사라진다(B-1128-4). 새 화면도 이 함수를 부른다 — 순서를 다시 쓰지 않는다.
 - 검사: `sim-slot-thumb.js`
+
+## `color-box.js` — 색 상자
+- **책임**: 채도 · 명도 상자와 색조 막대로 색 하나를 고르게 한다. 최근 색 · 팔레트 · 저장은 부르는 쪽 몫.
+- **내놓는 것**: `window.TwColorBox = { createColorBox({ doc, hex, onPick, onDone, keepFocus }) → { sv, hue, set(hex) }, hsvToHex, hexToHsv }`. `onPick` 은 끄는 동안 계속, `onDone` 은 손을 뗐을 때 한 번. `keepFocus` 는 글을 선택해 둔 채 고르는 화면(글자색 팝업)에서 포커스 · 선택을 안 뺏는다. deps 없음.
+- **쓰는 곳**: `character/wardrobe.js` `buildFreeColorPicker`(꾸미기 · 만들기 · 책갈피) · `myhome/myhome-edit.js` `_mhOpenColorPopup`(글자색 · 바탕색 · 디자인 창).
+- **함정**: `<input type="color">` 는 별도 창을 띄우는데, 앱 창이 «항상 위» 라 그 창이 뒤로 깔린다. 새 색 고르기는 이 상자를 쓴다. 디자인 창은 자식 창이라 `doc` 을 그 창 문서로 넘기고, 모양(`.wd-sv-*` · `.wd-hue-slider`)도 `myhome-edit.js` 의 자식 창 스타일에 한 벌 더 있다(본 화면 것은 html). 검사 `checks/sim-color-box.js`.

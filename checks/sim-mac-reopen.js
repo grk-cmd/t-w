@@ -174,10 +174,6 @@ async function judge(MAIN){
   const nHandle = Object.keys(S.ipcHandlers).length, ipcCounts = JSON.stringify(Object.keys(S.ipcOn.L).map(k => [k, S.ipcOn.count(k)]));
   const win1Close = win1.count('close');
 
-  /* 색 대화상자를 연 채로 창을 닫는다 — 닫힌 창 때문에 남은 대화상자 상태가 다시 연 창의 요청을 막으면 3절 colorDialog 가 빨강 */
-  win1.top = true;
-  S.ipcOn.emit('companion:colorDialog', {}, true);
-  chk(win1.top === false && win1.count('closed') >= 2, '색 대화상자를 열면 «항상 위» 를 내리고, 창이 닫힐 때 되돌릴 고리를 건다');
   /* 저장을 묻고 창만 닫는 mac 창 닫기(#1043) — 렌더러가 알리고 · 답한다 */
   S.ipcOn.emit(S.CH.READY, { sender: win1.webContents });
   win1.close();
@@ -212,16 +208,6 @@ async function judge(MAIN){
   chk(win2.flashes.join() === 'true' && win1.flashes.length === 0, 'flashFrame — 새 창이 깜빡인다');
   S.ipcOn.emit('companion:dragWindow', {}, 'start'); S.cursor.x += 5; S.cursor.y += 6; S.ipcOn.emit('companion:dragWindow', {}, 'move'); S.ipcOn.emit('companion:dragWindow', {}, 'end');
   chk(win2.bounds.length >= 1 && win2.bounds[0].x === 15 && win2.bounds[0].y === 26 && win1.bounds.length === 0, 'dragWindow — 새 창이 움직인다');
-  win2.top = true;
-  S.ipcOn.emit('companion:colorDialog', {}, true);
-  chk(win2.top === false, '★ colorDialog — 새 창의 «항상 위» 를 내린다(옛 창에서 연 대화상자 상태가 창 닫기로 풀렸다)');
-  const c0 = win2.count('closed');
-  S.ipcOn.emit('companion:colorDialog', {}, false);
-  chk(win2.count('closed') === c0 - 1, '  대화상자를 닫으면 창 닫힘 고리를 뗀다(열 때마다 쌓이지 않게)');
-  win2.top = true;
-  S.ipcOn.emit('companion:colorDialog', {}, true);
-  chk(win2.top === false && win2.count('closed') === c0, '  다시 열면 또 내린다 — 상태가 풀려 있다(고리는 하나)');
-  S.ipcOn.emit('companion:colorDialog', {}, false);
   chk(S.V._curMode === 'launcher' && S.V._isConfigMode === true && S.V._lastIgnoreRequested === false && S.calls.includes('ignore false'),
     '★ 새 창은 _applyConfigMode 로 런처 · 클릭 받기(닫힌 창의 실행 화면 값이 남지 않는다)');
   const child = withStub(Object.assign(mkEmitter(), { closed: 0, isDestroyed(){ return false; }, close(){ this.closed++; } }));
@@ -277,8 +263,6 @@ const BREAKS = [
     const m2 = m.slice(0, i + 1) + '  if(_firstW) ' + m.slice(i + 3);   // 등록 줄 앞에서 «첫 창인가» 를 따로 잡아 둔다(_mainWindowCreated 는 그 줄보다 먼저 참이 된다)
     return m2.replace(c, '  const _firstW = !_mainWindowCreated; _mainWindowCreated = true;\n'); },
     "webContents 'did-create-window' 를 첫 창에만 검"],
-  [(m) => m.replace("    try{ if(mw && !mw.isDestroyed()) mw.once('closed', restore); }catch(_){}\n", ''), '색 대화상자 상태를 창이 닫힐 때 안 풂 — 다시 연 창의 요청을 90초 무시'],
-  [(m) => m.replace("      try{ if(mw && !mw.isDestroyed()) mw.removeListener('closed', restore); }catch(_){}\n", ''), '색 대화상자를 닫아도 창 닫힘 고리를 안 뗌 — 열 때마다 쌓임'],
 ];
 
 (async () => {

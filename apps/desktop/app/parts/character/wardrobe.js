@@ -1192,37 +1192,11 @@ function _holdRepeat(btn, action){
 // ★ 완전히 자유로운 색상 선택(요청사항) — 프리셋 몇 개가 아니라 채도/명도 박스 + 색상환(hue) 슬라이더로
 //   어떤 색이든 고를 수 있게 함. 네이티브 <input type=color>는 이 앱(투명·항상위 Electron 창)에서 팝업이
 //   창 뒤로 숨는 문제가 있어서(위 설명 참고) 계속 우리 DOM/캔버스로 직접 그림.
-function hsvToHex(h,s,v){
-  const c=v*s, x=c*(1-Math.abs((h/60)%2-1)), m=v-c;
-  let r=0,g=0,b=0;
-  if(h<60){r=c;g=x;b=0;} else if(h<120){r=x;g=c;b=0;} else if(h<180){r=0;g=c;b=x;}
-  else if(h<240){r=0;g=x;b=c;} else if(h<300){r=x;g=0;b=c;} else {r=c;g=0;b=x;}
-  const R=Math.round((r+m)*255), G=Math.round((g+m)*255), B=Math.round((b+m)*255);
-  return '#'+[R,G,B].map(n=>Math.max(0,Math.min(255,n)).toString(16).padStart(2,'0')).join('');
-}
-function hexToHsv(hex){
-  hex = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : '#ffffff';
-  const r=parseInt(hex.slice(1,3),16)/255, g=parseInt(hex.slice(3,5),16)/255, b=parseInt(hex.slice(5,7),16)/255;
-  const max=Math.max(r,g,b), min=Math.min(r,g,b), d=max-min;
-  let h=0;
-  if(d!==0){
-    if(max===r) h=60*(((g-b)/d)%6);
-    else if(max===g) h=60*((b-r)/d+2);
-    else h=60*((r-g)/d+4);
-  }
-  if(h<0) h+=360;
-  const s=max===0?0:d/max, v=max;
-  return {h,s,v};
-}
+// 상자와 막대는 shared/color-box.js — 여기는 최근 색(캐릭터 몫)을 붙인다.
 // anchorHex: 열 당시의 현재 색, onPick(hex): 값이 바뀔 때마다(드래그 중 계속) 호출
 function buildFreeColorPicker(anchorHex, onPick){
   const wrap=document.createElement('div'); wrap.className='wd-color-palette wd-free-picker';
-  let {h,s,v} = hexToHsv(anchorHex);
-  const SV_W=140, SV_H=100;
-  const svCanvas=document.createElement('canvas'); svCanvas.width=SV_W; svCanvas.height=SV_H; svCanvas.className='wd-sv-canvas';
-  const cursor=document.createElement('div'); cursor.className='wd-sv-cursor';
-  const svWrap=document.createElement('div'); svWrap.className='wd-sv-wrap'; svWrap.appendChild(svCanvas); svWrap.appendChild(cursor);
-  const hueSlider=document.createElement('input'); hueSlider.type='range'; hueSlider.min=0; hueSlider.max=360; hueSlider.step=1; hueSlider.className='wd-hue-slider'; hueSlider.value=Math.round(h);
+  const box=TwColorBox.createColorBox({ doc:document, hex:anchorHex, onPick, onDone:(c)=>saveRecent(c) });
 
   // ★ 런처8: 최근 사용 색 5개 (생성기+꾸미기 공용, 마이홈 팔레트와는 별도) — 계정 칸에 저장.
   const CHAR_RECENT_KEY = 'tw.charColorHistory';
@@ -1247,44 +1221,17 @@ function buildFreeColorPicker(anchorHex, onPick){
         + (arr[i]? 'background:'+arr[i]+';' : 'background:#eee;opacity:.4;');
       b.title = arr[i] || '';
       if(arr[i]) b.addEventListener('click', ev=>{ ev.stopPropagation(); const c=arr[i];
-        const hsv=hexToHsv(c); h=hsv.h; s=hsv.s; v=hsv.v;
-        hueSlider.value=Math.round(h); drawSV(); updateCursor();
+        box.set(c);
         onPick(c); saveRecent(c);
       });
       recentRow.appendChild(b);
     }
   }
 
-  function drawSV(){
-    const ctx=svCanvas.getContext('2d');
-    ctx.fillStyle=hsvToHex(h,1,1); ctx.fillRect(0,0,SV_W,SV_H);
-    const satGrad=ctx.createLinearGradient(0,0,SV_W,0);
-    satGrad.addColorStop(0,'rgba(255,255,255,1)'); satGrad.addColorStop(1,'rgba(255,255,255,0)');
-    ctx.fillStyle=satGrad; ctx.fillRect(0,0,SV_W,SV_H);
-    const valGrad=ctx.createLinearGradient(0,0,0,SV_H);
-    valGrad.addColorStop(0,'rgba(0,0,0,0)'); valGrad.addColorStop(1,'rgba(0,0,0,1)');
-    ctx.fillStyle=valGrad; ctx.fillRect(0,0,SV_W,SV_H);
-  }
-  function updateCursor(){ cursor.style.left=(s*SV_W)+'px'; cursor.style.top=((1-v)*SV_H)+'px'; }
-  drawSV(); updateCursor(); renderRecent();
+  renderRecent();
 
-  let dragging=false;
-  function pickFromEvent(e){
-    const rect=svCanvas.getBoundingClientRect();
-    const x=Math.max(0,Math.min(SV_W,e.clientX-rect.left));
-    const y=Math.max(0,Math.min(SV_H,e.clientY-rect.top));
-    s=x/SV_W; v=1-y/SV_H;
-    updateCursor();
-    onPick(hsvToHex(h,s,v));
-  }
-  svCanvas.addEventListener('pointerdown', e=>{ dragging=true; svCanvas.setPointerCapture(e.pointerId); pickFromEvent(e); });
-  svCanvas.addEventListener('pointermove', e=>{ if(dragging) pickFromEvent(e); });
-  svCanvas.addEventListener('pointerup', ()=>{ dragging=false; saveRecent(hsvToHex(h,s,v)); });   // 마우스 뗄 때 최근색 저장
-  hueSlider.addEventListener('input', ()=>{ h=+hueSlider.value; drawSV(); onPick(hsvToHex(h,s,v)); });
-  hueSlider.addEventListener('change', ()=>{ saveRecent(hsvToHex(h,s,v)); });
-
-  wrap.appendChild(svWrap);
-  wrap.appendChild(hueSlider);
+  wrap.appendChild(box.sv);
+  wrap.appendChild(box.hue);
   wrap.appendChild(recentRow);
   return wrap;
 }
