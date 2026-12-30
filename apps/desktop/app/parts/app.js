@@ -503,8 +503,9 @@ const tricksMod = TwTricks.createTricks({
 /* ═══ 🔊 효과음 공장(_mkSndPool) — 때리기 · 클릭음 · 채팅 · 뽀모도로 알림음 풀 ═══ */
 /* 본문은 sfx.js 로 옮겼다(앱 FSD 42번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
+const charSound = TwDeviceToggle.createDeviceToggle({ storage: localStorage, key: 'tw.charSound' });   // 🔊 클릭 · 때리기 소리(이 PC 설정) — 설정 창 · 효과음이 같이 읽는다
 const sfxMod = TwSfx.createSfx({
-  officeMode: ()=>officeModeMod.officeMode(),
+  officeMode: ()=>officeModeMod.officeMode(), charSound: charSound,
 });
 /* ═══ 🗼 올라타기(탑) · 벤치 좌석 자리 잡기 ═══ */
 /* 탑 바닥 찾기는 room/ride-chain.js(순수) — 올라타기 · 좌석 줄 배치가 서로를 부르지 않고 같이 쓴다. */
@@ -1048,7 +1049,7 @@ const settingsMod = TwSettingsPanel.createSettingsPanel({
   isLauncherShown: (...a)=>isLauncherShown(...a),
   statusBubbleEnabled: ()=>overheadMod.statusBubbleEnabled(),
   setStatusBubbleEnabled: (v)=>{ overheadMod.setStatusBubbleEnabled(v); },
-  stickerLayer: stickerLayerMod, mallangLayer: mallangLayerMod,
+  stickerLayer: stickerLayerMod, mallangLayer: mallangLayerMod, charSound: charSound,
   chipSide: chipSideMod,
   awayOthers: awayOthersMod,
 });
