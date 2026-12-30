@@ -159,62 +159,51 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     '#c0392b','#e74c3c','#e67e22','#f39c12','#f1c40f','#27ae60','#2ecc71','#16a085',
     '#3498db','#2980b9','#1e3fa0','#8e44ad','#9b59b6','#d35400','#a04a2a','#7f6a4a',
   ];
-  function _mhOpenColorPopup(triggerBtn, kind, onPick, onReset, doc){
+  function _mhOpenColorPopup(triggerBtn, kind, onPick, onReset, doc, cur){   // cur: 지금 색(#RRGGBB) — 색 상자가 여기서 시작한다
     const d = doc || document;   // 👑 디자인 스튜디오(자식 창)에서 쓸 땐 그 문서 안에 렌더
     // 기존 팝업 닫기
     d.querySelectorAll('.mh-color-pop').forEach(p=>p.remove());
     const pop=d.createElement('div'); pop.className='mh-color-pop';
     const rect=triggerBtn.getBoundingClientRect();
     pop.style.left=rect.left+'px'; pop.style.top=(rect.bottom+2)+'px';
-    // 최근 색
-    const recent=_mhLoadRecentColors(kind);
     let html='<div class="row"><span class="lbl">최근</span><button type="button" class="reset">초기화</button></div>';
-    html+='<div class="grid">';
+    html+='<div class="grid recent"></div>';
+    const recentHtml=()=>{ const recent=_mhLoadRecentColors(kind); let cells='';
     for(let i=0;i<5;i++){
       const c=recent[i];
       const cc=TwSafeHtml.cssColor(c);   // 이 기기에 저장한 최근 색 — 색이 아니면 빈 칸
-      if(cc) html+='<div class="sw" data-c="'+cc+'" style="background:'+cc+';"></div>';
-      else html+='<div class="sw" style="background:#fff;border-style:dashed;"></div>';
+      if(cc) cells+='<div class="sw" data-c="'+cc+'" style="background:'+cc+';"></div>';
+      else cells+='<div class="sw" style="background:#fff;border-style:dashed;"></div>';
     }
-    html+='</div>';
+    return cells; };
     // 기본 팔레트
     html+='<div class="lbl">팔레트</div><div class="grid">';
     _MH_PALETTE.forEach(c=>{ html+='<div class="sw" data-c="'+TwSafeHtml.cssColor(c)+'" style="background:'+TwSafeHtml.cssColor(c)+';"></div>'; });
     html+='</div>';
-    // 자유 선택 — OS 색 선택 대화상자(스포이드·색 섞기 등 OS 기능 그대로) + HEX 직접 입력.
-    //   HEX 칸은 대화상자가 어떤 환경에서 안 뜨더라도 임의 색을 넣을 수 있는 우회로 겸용이다.
-    html+='<div class="row" style="margin-top:5px;"><span class="lbl">직접 선택</span><input type="color" class="custom" value="#888888"></div>';
+    // 직접 선택 — 앱 화면 안의 색 상자(shared/color-box.js). <input type="color"> 는 창이 뒤로 깔려 쓰지 않는다.
+    html+='<div class="lbl">직접 선택</div><div class="free"></div>';
     html+='<div class="row" style="margin-top:2px;"><span class="lbl">#</span><input type="text" class="hex" maxlength="7" placeholder="RRGGBB" spellcheck="false"></div>';
     pop.innerHTML=html;
+    const recentEl=pop.querySelector('.recent'); recentEl.innerHTML=recentHtml();
+    const hexIn=pop.querySelector('.hex');
+    const box=TwColorBox.createColorBox({ doc:d, hex:/^#[0-9a-f]{6}$/i.test(cur) ? cur : '#888888',
+      onPick:c=>{ hexIn.value=c.slice(1); hexIn.style.borderColor=''; onPick(c); },
+      keepFocus:true,   // 칠할 글자의 선택을 지킨다
+      onDone:c=>{ _mhPushRecentColor(kind, c); recentEl.innerHTML=recentHtml(); bindSwatches(recentEl); } });
+    const freeEl=pop.querySelector('.free'); freeEl.appendChild(box.sv); freeEl.appendChild(box.hue);
     d.body.appendChild(pop);
     // 화면 밖으로 나가면 좌측·상단으로 이동 조정
     const vw=d.defaultView || window;
     const pr=pop.getBoundingClientRect();
     if(pr.right>vw.innerWidth) pop.style.left=(vw.innerWidth-pr.width-6)+'px';
-    if(pr.bottom>vw.innerHeight) pop.style.top=(rect.top-pr.height-2)+'px';
+    if(pr.bottom>vw.innerHeight) pop.style.top=Math.max(4, Math.min(rect.top-pr.height-2, vw.innerHeight-pr.height-4))+'px';
     // 이벤트
-    pop.querySelectorAll('.sw[data-c]').forEach(sw=>{
+    function bindSwatches(root){ root.querySelectorAll('.sw[data-c]').forEach(sw=>{
       sw.addEventListener('mousedown', e=>e.preventDefault());
       sw.addEventListener('click', ()=>{ const c=sw.dataset.c; onPick(c); _mhPushRecentColor(kind, c); pop.remove(); });
-    });
-    /* 자유 선택 — OS 색 선택 대화상자.
-       ★ 열기 직전에 companion.colorDialog(true)로 '항상 위'를 잠시 비켜달라고 알린다.
-         스튜디오 창(alwaysOnTop)과 메인 오버레이(overlay.TOP_LEVEL 단계)가 topmost라, 그러지 않으면
-         대화상자가 그 뒤로 깔려 안 보인다(제보된 증상). 고르거나 취소한 뒤 false로 되돌린다.
-         못 보내는 경우까지 main이 포커스 복귀·안전망으로 스스로 복구한다 — 여기 실패가 고착이 되지 않는다.
-       ・input : 드래그하는 동안 실시간 미리보기
-       ・change: 확정 → 저장·닫기
-       ・click 뒤 취소하면 change가 안 오므로, 팝업이 닫힐 때도 한 번 더 false를 보낸다(아래 _dlgOff). */
-    const _dlgOn  = ()=>{ try{ if(window.companion && companion.colorDialog) companion.colorDialog(true); }catch(_){} };
-    const _dlgOff = ()=>{ try{ if(window.companion && companion.colorDialog) companion.colorDialog(false); }catch(_){} };
-    const cust=pop.querySelector('.custom');
-    cust.addEventListener('click', _dlgOn);
-    cust.addEventListener('input', e=>{ onPick(e.target.value); });
-    cust.addEventListener('change', e=>{
-      const c=e.target.value; onPick(c); _mhPushRecentColor(kind, c); _dlgOff(); pop.remove();
-    });
+    }); }
+    bindSwatches(pop);
     // HEX 직접 입력 — #RRGGBB / RRGGBB 둘 다 받는다. 형식이 틀리면 아무 일도 하지 않는다(조용히 무시하지 않고 테두리로 알림).
-    const hexIn=pop.querySelector('.hex');
     const applyHex=()=>{
       const v=(hexIn.value||'').trim().replace(/^#/,'');
       if(!/^[0-9a-fA-F]{6}$/.test(v)){ hexIn.style.borderColor='#c0392b'; return; }
@@ -230,7 +219,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     pop.addEventListener('mousedown', e=>{ if(e.target===pop || e.target.classList.contains('lbl') || e.target.classList.contains('row') || e.target.classList.contains('grid')) e.preventDefault(); });
     // 바깥 클릭 시 닫기
     setTimeout(()=>{
-      const closer=(ev)=>{ if(!pop.contains(ev.target) && ev.target!==triggerBtn){ _dlgOff(); pop.remove(); d.removeEventListener('mousedown', closer, true); } };
+      const closer=(ev)=>{ if(!pop.contains(ev.target) && ev.target!==triggerBtn){ pop.remove(); d.removeEventListener('mousedown', closer, true); } };
       d.addEventListener('mousedown', closer, true);
     },0);
   }
@@ -858,7 +847,11 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
     '.mh-color-pop .sw{width:14px;height:14px;cursor:pointer;border:1px solid #999;box-sizing:border-box;}'+
     '.mh-color-pop .sw:hover{outline:1px solid #000;outline-offset:-1px;}'+
     '.mh-color-pop .row{display:flex;gap:2px;align-items:center;}'+
-    '.mh-color-pop input[type=color]{width:22px;height:18px;padding:0;border:1px solid #999;cursor:pointer;background:none;}'+
+    '.wd-sv-wrap{position:relative;width:140px;height:100px;cursor:crosshair;}'+
+    '.wd-sv-canvas{display:block;box-sizing:border-box;width:140px;height:100px;border:1px solid #0003;touch-action:none;}'+
+    '.wd-sv-cursor{position:absolute;box-sizing:border-box;width:10px;height:10px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0007;transform:translate(-50%,-50%);pointer-events:none;}'+
+    '.wd-hue-slider{display:block;box-sizing:border-box;width:140px;height:14px;margin:6px 0 0;-webkit-appearance:none;appearance:none;cursor:pointer;background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);border:1px solid #0003;}'+
+    '.wd-hue-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:10px;height:16px;background:#fff;border:1px solid #333;cursor:pointer;}'+
     '.mh-color-pop .hex{flex:1;min-width:0;font-family:var(--win-font,Tahoma,"Malgun Gothic","Apple SD Gothic Neo",sans-serif);font-size:10px;padding:1px 3px;'+
     'border:1px solid #404040;background:#fff;color:var(--win-ink,#222);}'+
     '.mh-color-pop .reset{margin-left:auto;font-size:10px;padding:1px 6px;cursor:pointer;background:var(--win-btn-grad,none),var(--win-face,#c0c0c0);'+
@@ -1087,7 +1080,7 @@ const mhStickerRules = TwMyHomeStickerRules;             // 🔒 스티커 잠�
           if(isBg){ _mhDesignSet({ bg: null }); window._mhApplyBg(); }
           else if(_myHomeData().theme){ const t = Object.assign({}, _myHomeData().theme); delete t[row.key]; _mhDesignSet({ theme: t }); window._mhApplyTheme(); }
           _mhDsRender();
-        }, d);   // ★ 팝업을 child 문서 안에 렌더
+        }, d, cur);   // ★ 팝업을 child 문서 안에 렌더
       });
       const imgBtn=r.querySelector('[data-act="img"]');
       if(imgBtn) imgBtn.addEventListener('click', async ()=>{

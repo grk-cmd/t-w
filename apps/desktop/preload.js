@@ -276,12 +276,6 @@ contextBridge.exposeInMainWorld('companion', {
   dsHold() {
     ipcRenderer.send('companion:dsHold');
   },
-  // 🎨 OS 색 선택 대화상자를 여는 동안 '항상 위'를 잠시 비켜달라고 알림.
-  //   open=true 로 열기 직전에, open=false 로 색을 고르거나 취소한 직후에 호출.
-  //   (안 불러도 main이 포커스 복귀·90초 안전망으로 스스로 복구한다)
-  colorDialog(open) {
-    ipcRenderer.send('companion:colorDialog', !!open);
-  },
   // 👑 네이티브 이미지 파일 선택 — dataURL 반환 (취소 시 null)
   pickImage() {
     return ipcRenderer.invoke('companion:pickImage');

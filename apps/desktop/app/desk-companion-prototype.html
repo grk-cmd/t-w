@@ -4549,11 +4549,12 @@
   .mh-color-pop .sw{width:14px;height:14px;cursor:pointer;border:1px solid #999;box-sizing:border-box;}
   .mh-color-pop .sw:hover{outline:1px solid #000;outline-offset:-1px;}
   .mh-color-pop .row{display:flex;gap:2px;align-items:center;}
-  /* 자유 색 선택 — OS 색 선택 대화상자(<input type="color">) + HEX 직접 입력.
-     ★ 대화상자가 👑 디자인 스튜디오·메인 오버레이(둘 다 alwaysOnTop) 뒤로 깔려 안 보이던 문제는
-       CSS가 아니라 창 순서 문제였다 → 여는 동안만 topmost를 비켜준다(main.js companion:colorDialog).
-       HEX 칸은 그래도 안 뜨는 환경을 위한 우회로다. */
-  .mh-color-pop input[type=color]{width:22px;height:18px;padding:0;border:1px solid #999;cursor:pointer;background:none;}
+  /* 본 화면 공통 막대(input[type=range]) 모양이 .wd-hue-slider 보다 세서 팝업 안에서 다시 적는다 */
+  .mh-color-pop .wd-hue-slider{display:block;height:14px;margin:6px 0 0;
+    background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);}
+  .mh-color-pop .wd-hue-slider::-webkit-slider-runnable-track{height:auto;background:none;box-shadow:none;}
+  .mh-color-pop .wd-hue-slider::-webkit-slider-thumb{width:10px;height:16px;margin-top:0;background:#fff;border:1px solid #333;box-shadow:none;}
+  .mh-color-pop .wd-sv-cursor{border-radius:50% !important;}
   .mh-color-pop .hex{flex:1;min-width:0;font-family:var(--tw-font-legacy);font-size:10px;padding:1px 3px;
     background:#fff;color:var(--ink);border:1px solid;
     border-color:var(--win-lo-2) var(--win-hi) var(--win-hi) var(--win-lo-2);border-radius:var(--win-radius-el) !important;}
@@ -9646,6 +9647,7 @@
 <script src="parts/character/outfit-ui.js"></script>   <!-- 👗 전체 탈의 · 내 옷장 화면(window.TwOutfitUi) — app.js 가 gachaMod 뒤에서 만든다 -->
 <script src="parts/character/wardrobe-place.js"></script>   <!-- 📐 꾸미기 · 미리보기 창 자리 규칙(순수) — wardrobe.js 보다 먼저(wardrobe.js 가 TwWardrobePlace 를 읽는다) -->
 <script src="parts/character/wardrobe-paging.js"></script>   <!-- 📄 꾸미기 창 파츠 칸 페이지 · 이름 찾기 규칙(순수) — wardrobe.js 보다 먼저(app.js 가 TwWardrobePaging 을 deps 로 넘긴다) -->
+<script src="parts/shared/color-box.js"></script>   <!-- 색 상자(window.TwColorBox) — 꾸미기 · 마이홈 편집 · app.js 보다 먼저 -->
 <script src="parts/character/wardrobe.js"></script>   <!-- 🎨 꾸미기 창 — app.js 보다 먼저(app.js 가 원래 자리에서 TwWardrobe.createWardrobe 로 만든다) -->
 <script src="parts/shared/panel-fit.js"></script>   <!-- 📐 창을 화면 안으로(아래 기준 · 왼쪽 위 기준) — settings-panel.js · status-chip.js 보다 먼저 · 크리스마스 창은 app.js 가 deps 로 -->
 <script src="parts/shared/os-drag.js"></script>   <!-- 🪟 런처 화면에서 창을 앱 창째 끌기(window.TwOsDrag) — app.js 보다 먼저 · 크리스마스 창은 app.js 가 deps 로 -->

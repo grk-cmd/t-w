@@ -22,7 +22,7 @@ let pass = 0, fail = 0, done = false;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['myhome-edit.js', 'myhome-hooks.js', 'myhome-preset.js', 'myhome-sticker-rules.js', 'mh-bg-url.js'];
+const need = ['myhome-edit.js', 'myhome-hooks.js', 'myhome-preset.js', 'myhome-sticker-rules.js', 'mh-bg-url.js', 'color-box.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const MOD = SRC['myhome-edit.js'];
@@ -56,7 +56,7 @@ function mkEl(env, tag, id){
     querySelectorAll(sel){ return el._qsa[sel] || []; },
     closest(sel){ return el._closest ? el._closest(sel) : null; },
     getAttribute(k){ return k in el._attr ? el._attr[k] : null; }, setAttribute(k, v){ el._attr[k] = String(v); },
-    getContext: () => ({ drawImage(){}, getImageData: () => ({ data: env.alpha ? [0, 0, 0, 10] : [0, 0, 0, 255] }) }),
+    setPointerCapture(){}, getContext: () => ({ fillRect(){}, createLinearGradient: () => ({ addColorStop(){} }), drawImage(){}, getImageData: () => ({ data: env.alpha ? [0, 0, 0, 10] : [0, 0, 0, 255] }) }),
     toDataURL: (t) => 'data:' + t + ';' + (env.bigPng && t === 'image/png' ? 'x'.repeat(200001) : 'ok'),
   };
   return el;
@@ -162,6 +162,7 @@ function mkEnv(opt){
   ctx.TwSafeHtml = globalThis.TwSafeHtml;
   ctx.TwPersonName = globalThis.TwPersonName; vm.createContext(ctx);
   vm.runInContext(SRC['myhome-hooks.js'], ctx, { filename: 'myhome-hooks.js' });   // 🪝 마이홈 고리판 — 편집 묶음이 만들 때 건다(순환 끊기 8)
+  vm.runInContext(SRC['color-box.js'], ctx, { filename: 'color-box.js' });   // 색 상자 — 색 팝업이 열 때 부른다
   vm.runInContext(SRC['myhome-preset.js'], ctx, { filename: 'myhome-preset.js' });   // 👑 디자인 프리셋 규칙 — 편집 묶음이 만들 때 받는다
   vm.runInContext(SRC['mh-bg-url.js'], ctx, { filename: 'mh-bg-url.js' });   // 🖼️ 배경 그림 주소 규칙 — 편집 묶음이 만들 때 받는다
   vm.runInContext(SRC['myhome-sticker-rules.js'], ctx, { filename: 'myhome-sticker-rules.js' });   // 🔒 스티커 잠금 · 순서 규칙 — 편집 묶음이 만들 때 받는다
@@ -280,12 +281,20 @@ await sec('── 3. 프로필 사진 · 글 서식 · 색 팝업', async () => 
   chk(JSON.stringify(e.exec.slice(-1)) === '[["foreColor","#aabbcc"]]' && pop._removed && e.ls['tw.mhRecentColors.foreColor'] === '["#aabbcc"]', '  HEX → 칠하고 최근 색에 넣고 닫힌다');
   e.fore.fire('click'); await flush();
   const pop2 = e.body.children.find(c => c.className === 'mh-color-pop');
-  chk(/data-c="#aabbcc"/.test(pop2.innerHTML.split('팔레트')[0]), '  다음에 열면 최근 색 칸에 보인다');
+  chk(/data-c="#aabbcc"/.test(pop2.querySelector('.recent').innerHTML), '  다음에 열면 최근 색 칸에 보인다');
   pop2.querySelector('.reset').fire('click');
   chk(JSON.stringify(e.exec.slice(-1)) === '[["foreColor","#444444"]]' && pop2._removed, '  초기화 — 소개글은 #444444 로');
+  const got = [];
   const pop3 = M.openColorPopup(e.fore, 'theme', () => {}, () => {}) || e.body.children.find(c => c.className === 'mh-color-pop');
-  pop3.querySelector('.custom').fire('click');
-  chk(e.comp.some(c => c[0] === 'colorDialog' && c[1] === true), '  직접 선택 — OS 색 창 앞에 «항상 위» 를 비켜 달라고 알린다');
+  const cv3 = pop3.querySelector('.free').children[0].children[0];
+  chk(cv3.fire('mousedown')._pd === true && pop3.querySelector('.free').children[1].fire('mousedown')._pd === true, '  직접 선택 — 색 상자 · 막대를 눌러도 글 선택이 안 풀린다');
+  M.openColorPopup(e.fore, 'theme', c => got.push(c), () => {});
+  const pop4 = e.body.children.find(c => c.className === 'mh-color-pop'), cv4 = pop4.querySelector('.free').children[0].children[0];
+  const r0 = e.ls['tw.mhRecentColors.theme'];
+  cv4.fire('pointerdown', { clientX: 100, clientY: 100, pointerId: 1 });
+  chk(got.join() === '#ffffff' && pop4.querySelector('.hex').value === 'ffffff' && !pop4._removed && e.ls['tw.mhRecentColors.theme'] === r0, '  끄는 동안 — 바로 칠하고 색 코드 칸도 따라오고 최근 색엔 안 넣는다');
+  cv4.fire('pointerup');
+  chk(got.length === 1 && JSON.parse(e.ls['tw.mhRecentColors.theme'])[0] === '#ffffff' && /#ffffff/.test(pop4.querySelector('.recent').innerHTML) && !pop4._removed, '  손을 떼면 — 최근 색에 넣고 팝업은 열려 있다');
   e.runTimers();
   chk((e.docL.mousedown || []).length >= 1, '  바깥을 누르면 닫히게 문서에 건다(한 박자 뒤)');
 });
