@@ -525,6 +525,7 @@ function _secretMusicOn(){ return roomEntryAccountStore.get(SECRET_MUSIC_KEY) ==
    시크릿룸 music 은 주인이 연 때만 받는다 — 손님이 먼저 열면 같이 듣기가 아니고, 이미 열린 방의 듣던 곡은 지워지지 않는다). → { music } | undefined */
 function _secretOpenFields(isOwner){ return isOwner ? { music: listen.ENABLED && _secretMusicOn() } : undefined; }
 { const c=document.getElementById('fsSecretMusic'); if(c) c.addEventListener('change', ()=>{ roomEntryAccountStore.set(SECRET_MUSIC_KEY, c.checked ? '1' : '0'); }); }
+let _secretFilled = '';   // 코드 칸에 마지막으로 채운 내 코드 — 사람이 고치지 않았으면 새 코드로 바꾼다
 function _refreshSecretRoomUI(){
   const w=document.getElementById('fsInviteSecretWrap'); const inp=document.getElementById('fsInviteSecretCode');
   if(!w) return;
@@ -533,11 +534,18 @@ function _refreshSecretRoomUI(){
     const mr=document.getElementById('fsSecretMusicRow'), mc=document.getElementById('fsSecretMusic');
     if(mr) mr.style.display = (s && listen.ENABLED) ? '' : 'none';
     if(mc) mc.checked = _secretMusicOn();
-    if(s && inp && !inp.value) inp.value=s.code.replace(/^SCRT-/,'');
+    if(s && inp && (!inp.value || inp.value===_secretFilled)) inp.value=_secretFilled=s.code.replace(/^SCRT-/,'');
   }).catch(e=>{ console.warn('[방] 내 시크릿룸 칸을 그리지 못했어요', e); });
 }
 let _hoppingRoom = false;   // 🎲 방 갈아타기 중(아래 doHopRandomRoom) — refreshInviteUI 도 읽어서 여기 둔다
 let _wasInRoom = false;   // 방 안 → 밖으로 바뀐 순간을 잡는다(모달이 열린 채 나가면 로비가 다시 읽어야 한다)
+/* 방 안 «연결된 방» 에 보이고 [복사] 가 복사하는 코드 — 처음엔 들어온 코드. 시크릿룸 방장이 코드를 바꿨으면 위층(secret-code.js paintShown)이 새 코드로 고친다.
+   null 은 «지금 코드를 확인하지 못함» — 글은 두고 복사만 막는다(못 쓰는 코드를 건네지 않게). */
+let _shownCode = null;
+function showCode(code){
+  _shownCode = code;
+  if(code) ['inviteRoomLbl','fsInviteRoomLbl'].forEach(id=>{ const el=document.getElementById(id); if(el) el.textContent=code; });
+}
 function refreshInviteUI(){ const on=Presence.active();
   // 갈아타는 동안(나갔다 바로 들어감)은 «나온 순간» 이 아니다 — 끝에 finally 가 다시 부를 때 판정한다(실패해 밖에 남으면 그때 알림)
   const left = !_hoppingRoom && _wasInRoom && !on;
@@ -546,13 +554,12 @@ function refreshInviteUI(){ const on=Presence.active();
   document.getElementById('inviteIdle').style.display=on?'none':'';
   document.getElementById('inviteActive').style.display=on?'':'none';
   document.getElementById('inviteModal').classList.toggle('in-room', on);   // 방 안 화면은 버튼 몇 줄뿐 — 로비 폭 대신 좁게(CSS #inviteModal.in-room)
-  if(on) document.getElementById('inviteRoomLbl').textContent=Presence.roomCode();
+  if(on) showCode(Presence.roomCode());
   // ★ 설정 패널 "멀티모드" 탭 안에 인라인으로 넣어둔 동일한 UI도 같이 갱신 — 모달(inviteOverlay)이든
   //   설정 패널 탭이든 어느 쪽에서 방을 만들거나 나가도 둘 다 항상 일치된 상태를 보여줌.
   const fi=document.getElementById('fsInviteIdle'), fa=document.getElementById('fsInviteActive');
   if(fi) fi.style.display=on?'none':'';
   if(fa) fa.style.display=on?'':'none';
-  const flbl=document.getElementById('fsInviteRoomLbl'); if(on && flbl) flbl.textContent=Presence.roomCode();
   /* 🎲 방 갈아타기 버튼 — 워킹룸에 있을 때만 보인다.
      투게더룸·시크릿룸에서는 숨긴다: 라이선스로 연 방이나 후원 특전 방을 버리고 모르는 사람 방으로
      가는 건 이 버튼의 용도가 아니고, findRandomRooms 도 워킹룸만 후보로 준다. */
@@ -933,7 +940,9 @@ async function doLeaveRoom(opt){
   if(typeof settingsMod.applyExtraSeatForMode==='function') settingsMod.applyExtraSeatForMode();
 }
 async function doCopyRoomCode(){
-  const code=Presence.roomCode(); if(!code) return;
+  if(!Presence.roomCode()) return;
+  const code=_shownCode;
+  if(!code){ toast('지금 방 코드를 확인하지 못했어요. 방 창을 다시 열어 주세요'); return; }
   /* 🏷️ [2026-10-02 #9] **접두어까지 통째로 복사한다.** WORK-1234 와 PLAY-1234 가 따로 공존하므로 4자리만으로는
      어느 방인지 모른다. 받은 친구가 입력칸에 붙여 넣으면 정리기가 4자리만 남기고 라벨을 그 접두어로 바꾼다
      (_setupRoomCodeInput) — 따로 고를 필요가 없다. (예전: COZY- 를 떼고 4자리만 복사) */
@@ -1063,6 +1072,8 @@ return {
   _mockRoomAllowed,
   _srFmtDate,
   doLeaveRoom,
+  doCopyRoomCode,
+  showCode,        // 보이고 복사될 방 코드 고치기 — 🎲 시크릿룸 코드 바꾸기
   makeMockProvider,
   refreshInviteUI,
   startRoom,

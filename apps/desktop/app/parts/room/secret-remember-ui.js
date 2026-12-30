@@ -6,7 +6,7 @@
    «친구» 표시 · [친구 아닌 사람 모두 체크] 는 서버가 준 줄마다의 friend 값으로(앱은 손님 userCode 를 받지 않는다).
    기억한 사람 목록 · 지우기는 줄 옆 [⚙ 관리] 가 여는 창(#secretRemOverlay) 하나에 있다 — 두 칸이 같이 쓰고, 연 칸이 닫히면 같이 닫힌다. 모두 지우기는 한 번 확인한다.
    이름은 남이 정한 값이라 textContent 로만 넣는다.
-   classic script(window.TwSecretRememberUi) — app.js 가 방 입장 모듈 뒤(최근 방 바로 앞)에서 createSecretRememberUi(deps) · 밖에서 부르는 이름 없음. 검사: checks/sim-secret-remember.js */
+   classic script(window.TwSecretRememberUi) — app.js 가 방 입장 모듈 뒤(최근 방 바로 앞)에서 createSecretRememberUi(deps) · 밖에서 부르는 이름은 reload(시크릿룸 코드가 바뀌어 목록이 비었을 때). 검사: checks/sim-secret-remember.js */
 (function(){
 
 const VIEWS = Object.freeze(['ri', 'fsRi']);   // 칸 id 머리 — room-info-ui.js VIEWS 와 같다
@@ -211,6 +211,8 @@ $('secretRemForgetAll').onclick = () => { $('secretRemConfirm').hidden = false; 
 $('secretRemConfirmNo').onclick = () => { $('secretRemConfirm').hidden = true; };
 $('secretRemConfirmYes').onclick = () => { $('secretRemConfirm').hidden = true; if(owner) save(owner, () => remember.forget('all')); };
 $('secretRemClose').onclick = closeManage;
+/** 서버가 목록을 바꿨다 — 열린 칸이 있으면 다시 읽는다 */
+function reload(){ if(views.some((v) => v.open)) load(); }
 attachDragScroll($('secretRemRows'));
 /* Esc 는 이 창만(확인 줄이 떠 있으면 그것부터) 닫는다 — window 캡처라 ESC 스택(win-stack.js)보다 먼저 받아 아래 방 창 · 설정 창이 같이 닫히지 않는다(room-pw-ui.js 와 같다) */
 window.addEventListener('keydown', (e) => {
@@ -219,6 +221,7 @@ window.addEventListener('keydown', (e) => {
   if(!$('secretRemConfirm').hidden) $('secretRemConfirm').hidden = true; else closeManage();
 }, true);
 
+return { reload };
 }
 
 window.TwSecretRememberUi = { mmdd, strangersOf, createSecretRememberUi };

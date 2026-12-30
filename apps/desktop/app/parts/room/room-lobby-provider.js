@@ -46,9 +46,11 @@ function lobbyOf(d){
   }
   return { at, rooms };
 }
+/** 서버가 준 시크릿룸 코드의 모양 — 내 시크릿룸 답 · 코드 바꾸기 답(secret-code.js)이 같이 쓴다 */
+function isSecretRoomCode(code){ return typeof code === 'string' && /^SCRT-[A-Z0-9]{4}$/.test(code); }
 /** API 내 시크릿룸 답 { code, name, expiresAt } | null → { code, name, expiresAt(ms|null) } | null */
 function mySecretOf(d){
-  if(!d || typeof d !== 'object' || typeof d.code !== 'string' || !/^SCRT-[A-Z0-9]{4}$/.test(d.code)) return null;
+  if(!d || typeof d !== 'object' || !isSecretRoomCode(d.code)) return null;
   return { code: d.code, name: (typeof d.name === 'string' && d.name) ? d.name : SECRET_NAME_DEFAULT, expiresAt: msOf(d.expiresAt) };
 }
 
@@ -105,6 +107,6 @@ function reset(){ owned = null; gen++; }
 return { listRooms, mySecretRoom, secretGuests, reset };
 }
 
-window.TwRoomLobbyProvider = { LOBBY_PATH, MY_SECRET_PATH, lobbyOf, mySecretOf, createRoomLobbyProvider };
+window.TwRoomLobbyProvider = { LOBBY_PATH, MY_SECRET_PATH, lobbyOf, isSecretRoomCode, mySecretOf, createRoomLobbyProvider };
 
 })();

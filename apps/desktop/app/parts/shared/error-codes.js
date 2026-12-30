@@ -110,6 +110,7 @@ const CODES = {
   'E-ROOM-16': { msg: '코드 기억 설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요', where: 'room/secret-remember-ui.js — [⚙ 방 설정] 🔑 코드 기억 켬 / 끔(PATCH /v2/me/secret-room) · 선택 지우기 · 모두 지우기(POST /v2/me/secret-room/remembered/forget)가 던짐 · 칸은 서버 값으로 되돌린다' },
   'E-ROOM-17': { msg: '받기 설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요', where: 'room/receive-prefs-ui.js — ⚙ 설정 › 방 연결 «받기» 방 초대 받기 · 친구 요청 받기 켬 / 끔(PATCH /v2/me/receive-prefs) · 안 받는 사람 다시 받기(POST …/blocked-inviters/remove)가 던짐 · 칸은 서버 값으로 되돌린다' },
   'E-ROOM-18': { msg: '이 사람의 초대를 막지 못했어요. 잠시 뒤 다시 눌러 주세요', where: 'room/room-invite-ui.js — 받은 초대 팝업 «이 사람 초대 안 받기»(POST /v2/me/receive-prefs/blocked-inviters)가 던짐 · 팝업 · 초대는 그대로' },
+  'E-ROOM-19': { msg: '방 코드를 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요', where: 'room/secret-code-ui.js — [⚙ 방 설정] 🎲 [새 코드로 바꾸기](POST /v2/me/secret-room/code)가 던짐(한 달이 안 지남 · 다른 PC 에서 이미 바꿈은 번호 없이 다시 읽는다) · 확인 창은 그대로' },
   'E-CHAT-01': { msg: '대화를 보내지 못했어요. 다시 보내 주세요', where: 'chat/chat-ui.js · room/dice-games.js · room/tricks.js — chatSay 실패(거절 까닭이 있는 것은 안내 문구)' },
   'E-CHAT-02': { msg: '지난 대화를 불러오지 못했어요', where: 'chat/chat-ui.js — 지난 기록(chat-rt.js subscribeSince) GET 실패(대화창을 열 때 · 방 안 다시 연결 때만 알림 · 안 읽은 수 구독 실패는 방마다 한 번)' },
   'E-CHAT-03': { msg: '대화 기록을 지우지 못했어요', where: 'chat/chat-prefs.js — 방장 [지우기] 실패' },
