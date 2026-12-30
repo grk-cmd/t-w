@@ -80,7 +80,8 @@ function rowHalf(s, i){
   return v[i ? 1 : 0];
 }
 function rowSpacing(){ return seats.some(s=>s.remote) ? MULTIPLAYER_SPACING() : SPACING(); }   // 실제 친구가 있으면(멀티모드) 그쪽 간격
-/* row 순서대로 좌석 x — 0번(맨 오른쪽)이 0, 다음은 «앞 자리 − (앞 반폭 + 간격 + 내 반폭)». 올라탄 좌석은 자리가 없어 건너뛴다(Map 에 없음). */
+/* row 순서대로 좌석 x — 0번(맨 오른쪽)이 0, 다음은 «앞 자리 − (앞 반폭 + 간격 + 내 반폭)». 올라탄 좌석은 자리가 없어 건너뛴다(Map 에 없음).
+   «맨 왼쪽 고정» 이면 맨 왼쪽 자리가 0 — 고정한 자리의 x 가 바뀌면 사람이 오갈 때마다 내가 옆으로 미끄러져 보인다. */
 function rowTargets(row, spacing){
   const out = new Map();
   let prevX = 0, prevH = 0, first = true;
@@ -90,6 +91,7 @@ function rowTargets(row, spacing){
     const tx = first ? 0 : prevX - (prevH + spacing + h);
     out.set(s, tx); first = false; prevX = tx; prevH = h;
   });
+  if(TwSeatPin.activeMode(roomSeatMode(), row) === TwSeatPin.LEFT) out.forEach((x, s)=>out.set(s, x - prevX));
   return out;
 }
 /* 책상을 끌어 자리 바꾸기 — 끄는 좌석을 seats 몇 번에 넣을지(빼고 다시 넣는 splice 번호).
@@ -139,7 +141,14 @@ function layoutSeatRow(){
   const halfWidthsForZoom = placed.map(s=>rowHalf(s, 1));   // 카메라 줌은 상한선 적용된 값 사용(유난히 큰 책상 하나가 전체를 과하게 줌아웃시키지 않게)
   const rowSpan = Math.max(ROW_SPAN_MIN, (maxX-minX) + halfWidthsForZoom[leftIdx] + halfWidthsForZoom[rightIdx]);   // 카메라 줌 계산용 전체 폭(책상 폭까지 포함)
   setCachedRowCenter(rowCenter); setCachedRowSpan(rowSpan);   // 다음번 updateCameraOnly()가 재사용할 수 있게 캐시
-  seatCameraMod().applyCameraAndCanvas(rowCenter, rowSpan);
+  seatCameraMod().applyCameraAndCanvas(rowCenter, rowSpan, rowPin(placed, minX, maxX));
+}
+/* 고정이면 카메라에 줄 양 끝(고정한 자리 x = 0 기준 · 책상 폭까지) — far 늘어나는 쪽 · near 고정한 쪽. 고정이 아니면 null(줄 가운데를 본다) */
+function rowPin(placed, minX, maxX){
+  const mode = TwSeatPin.activeMode(roomSeatMode(), seats);
+  if(mode === TwSeatPin.ROW) return null;
+  const leftEnd = minX - rowHalf(placed[placed.length - 1], 0), rightEnd = maxX + rowHalf(placed[0], 0);
+  return mode === TwSeatPin.RIGHT ? { mode, far: leftEnd, near: rightEnd } : { mode, far: rightEnd, near: leftEnd };
 }
 
 /* 좌석을 배치한 뒤 위층이 할 일(데스크탑 창 크기 맞춤 등)은 알림으로 건다 — 옛 «layoutSeats 를 감싸 다시 대입» 을 갚는다(F4).

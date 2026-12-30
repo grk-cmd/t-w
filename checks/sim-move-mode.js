@@ -19,8 +19,8 @@ function build(src, o){
   const pan = { x: 0.1, y: 0.2 };
   const win = { addEventListener: (ev, fn, cap) => { L[ev] = { fn, cap }; } };
   const document = { getElementById: (i) => els[i] || null };
-  const deps = { charPlaceMod: { deskPanX: () => pan.x, deskPanY: () => pan.y, setDeskPanX: (v) => { pan.x = v; }, setDeskPanY: (v) => { pan.y = v; } },
-    clampDeskPan: (x, y) => ({ x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) }), layoutSeats: () => log.push('layout'), saveCharPos: () => log.push('save'),
+  const deps = { charPlaceMod: { deskPanX: () => pan.x, shownPanX: () => (o.shown ? o.shown(pan.x) : pan.x), deskPanY: () => pan.y, setDeskPanX: (v) => { pan.x = v; }, setDeskPanY: (v) => { pan.y = v; } },
+    clampDeskPan: (x, y) => ({ x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) }), layoutSeats: () => log.push('layout'), saveCharPos: () => { log.push('save'); pan.saved = pan.x; },
     statusChipMod: { updateMyStatusChipPosition: () => log.push('chip') }, toast: (m) => log.push('toast:' + m) };
   new Function('window', 'document', 'innerWidth', 'innerHeight', 'module', src)(win, document, o.w || 1000, o.h || 500, undefined);
   // 모듈은 window.TwMoveMode 를 거는 것이 아니라 new Function 안의 window 에 건다 — 위 win 이 같은 객체
@@ -53,6 +53,20 @@ say('§1 이동 모드');
   const b2 = build(SRC, { w: 0, h: 0 }); b2.mod.setMoveMode(true); b2.mod.setMoveModeJustToggled(true); mv(b2, 0, 0); mv(b2, 10, 10);
   chk(Number.isFinite(b2.pan.x) && Number.isFinite(b2.pan.y), '창 크기 0 이어도 나누기가 터지지 않는다(최소 1)');
 }
+say('§1-2 고정한 줄이 화면 안으로 밀려 있을 때(B-1213-1)');
+/* 보이는 오프셋은 0.3 을 넘지 못한다 — 줄이 화면 끝에 걸린 모습 */
+const pushed = (src) => {
+  const c = [], shown = (x) => Math.min(0.3, x);
+  let b = build(src, { shown }); b.pan.x = 0.5; b.mod.setMoveMode(true); b.mod.setMoveModeJustToggled(true);
+  mv(b, 100, 100); mv(b, 150, 100);
+  c.push(Math.abs(b.pan.x - 0.25) < 1e-12);
+  mv(b, -300, 100); b.L.pointerdown.fn({ button: 0 });
+  c.push(b.pan.x === 0.3 && b.pan.saved === 0.3);
+  b = build(src, { shown }); b.pan.x = 0.5; b.mod.setMoveMode(true); b.mod.setMoveModeJustToggled(true); mv(b, 100, 100); b.L.pointerdown.fn({ button: 0 });
+  c.push(b.pan.saved === 0.5);
+  return c;
+};
+pushed(SRC).forEach((ok, i) => chk(ok, ['★ 끌기는 보이는 자리에서 시작한다 — 바로 따라온다', '★ 화면 밖까지 끌고 확정하면 보이는 자리를 저장한다', '  안 옮기고 클릭만 하면 저장값은 그대로'][i]));
 say('§2 _charProjSane');
 {
   const b = build(SRC, { w: 1000, h: 500 }); const S = b.mod._charProjSane;
@@ -70,6 +84,9 @@ say('§3 읽는 · 쓰는 함수');
 }
 say('§5 mutation test');
 {
+  for(const [name, from, to] of [['저장값에서 끌기 시작', 'startPanX=charPlaceMod.shownPanX();', 'startPanX=charPlaceMod.deskPanX();'], ['화면 밖 값을 저장', 'charPlaceMod.setDeskPanX(charPlaceMod.shownPanX());', ''], ['안 옮겨도 기준을 바꿈', 'if(_moved){', 'if(true){']]){
+    const m = SRC.replace(from, to); chk(m !== SRC && pushed(m).some(ok => !ok), name + ' — 빨강');
+  }
   const brk = (a, c) => { const m = SRC.replace(a, c); return m === SRC ? null : m; };
   const m1 = brk("let nx = startPanX - dxPix/Math.max(1, innerWidth);", "let nx = startPanX + dxPix/Math.max(1, innerWidth);");
   chk(!!m1 && (() => { const b = build(m1); b.mod.setMoveMode(true); b.mod.setMoveModeJustToggled(true); mv(b, 100, 100); mv(b, 200, 150); return Math.abs(b.pan.x - 0.0) > 1e-9; })(), '가로 부호를 바꾸면 빨강');

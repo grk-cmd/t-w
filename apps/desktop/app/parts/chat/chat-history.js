@@ -142,6 +142,11 @@ export function createIdbChatStore(idb, scope){
     wipeTab(r, t){ return tx(['msgs', 'tabs'], 'readwrite', x => { x.objectStore('msgs').delete(range([s, r, t], [s, r, t, []])); x.objectStore('tabs').delete([s, r, t]); }); },
     wipeRoom(r){ return tx(['msgs', 'tabs'], 'readwrite', x => { ['msgs', 'tabs'].forEach(n => x.objectStore(n).delete(range([s, r], [s, r, []]))); }); },
     wipeAll(){ return tx(['msgs', 'tabs'], 'readwrite', x => { ['msgs', 'tabs'].forEach(n => x.objectStore(n).delete(range([s], [s, []]))); }); },
+    /* 방 하나(from)의 줄 · 채널을 다른 방 코드(to)로 옮긴다 — 한 트랜잭션. 못 하면 null */
+    moveRoom(from, to){ return tx(['msgs', 'tabs'], 'readwrite', x => { ['msgs', 'tabs'].forEach(n => {
+      const o = x.objectStore(n), rq = o.getAll(range([s, from], [s, from, []]));
+      rq.onsuccess = () => { (rq.result || []).forEach(row => o.put(Object.assign({}, row, { r: to }))); o.delete(range([s, from], [s, from, []])); };
+    }); }); },
     count(){ return tx(['msgs'], 'readonly', x => x.objectStore('msgs').count(range([s], [s, []]))).then(n => n || 0); },
     async getTabs(r){
       const rows = await tx(['tabs'], 'readonly', x => x.objectStore('tabs').getAll(range([s, r], [s, r, []])));
@@ -198,8 +203,16 @@ export function createChatHistory(deps){
   const keep = (room) => !!storeFor && !!account && keepsLocal(room, channelOf ? channelOf() : null);
   function bindChannel(fn){ channelOf = fn; }
   function setAccount(code){ account = (typeof code === 'string' && code) ? code : null; }
+  /* 앉은 채 시크릿룸 코드가 바뀌면 방 코드는 옛것 그대로인데 저장은 새 코드로 옮긴다 — 저장소에 닿는 방 코드를 모두 여기서 바꿔 읽고 쓴다(moveRoom) */
+  const movedRooms = new Map();   // 옛 코드 → 새 코드(이번 실행)
+  const savedAs = (room) => { let r = room; while(movedRooms.has(r)) r = movedRooms.get(r); return r; };
+  function byRoom(st){
+    const out = Object.assign({}, st);
+    for(const k of ['load', 'put', 'del', 'wipeTab', 'wipeRoom', 'getTabs', 'setTab']) out[k] = (room, ...a) => st[k](savedAs(room), ...a);
+    return out;
+  }
   function storeOf(code){
-    if(!stores.has(code)) stores.set(code, storeFor(code));
+    if(!stores.has(code)) stores.set(code, byRoom(storeFor(code)));
     return stores.get(code);
   }
   /* 그 계정 저장소 — 옛 칸 가져오기가 끝난 뒤에 돌려준다(먼저 쓰면 옛 줄이 나중에 덮여 들어온다) */
@@ -361,6 +374,11 @@ export function createChatHistory(deps){
   /* 아래는 지금 계정 칸 — 계정을 걸기 전이면 할 일이 없다(저장한 것이 없다) */
   const mine = (fn, none) => (storeFor && account) ? storeReady(account).then(fn) : Promise.resolve(none);
   const wipeRoom = (room) => room ? mine(st => st.wipeRoom(room), null) : Promise.resolve(null);
+  /* 시크릿룸 코드가 바뀜(secret-code.js) — 이 PC 저장을 새 코드로 옮겨, 다음에 새 코드로 들어와도 지난 대화가 이어진다 */
+  function moveRoom(from, to){
+    movedRooms.delete(to); movedRooms.set(from, to);
+    return mine(st => st.moveRoom(from, to), null);
+  }
   const wipeAll = () => mine(st => st.wipeAll(), null);
   const count = () => mine(st => st.count(), 0);
   /* 계정 놓기 — 그 계정 칸을 지운다. 놓는 길이 계정 코드를 먼저 지우므로 코드를 받는다(account.js _wipeAccountLocal)
@@ -385,5 +403,5 @@ export function createChatHistory(deps){
       if(toast) toast('🗑 이 PC 에 저장된 대화를 지웠어요. 서버에 남은 최근 3일은 다시 받아요');
     });
   }
-  return { open, clear, syncTabs, wipeRoom, wipeAll, wipeAccount, count, bindSettings, bindChannel, setAccount, dropMemory, reconnected };
+  return { open, clear, syncTabs, wipeRoom, moveRoom, wipeAll, wipeAccount, count, bindSettings, bindChannel, setAccount, dropMemory, reconnected };
 }

@@ -69,6 +69,7 @@ say('§2 저장 · 복원');
   chk(true, '깨진 크기 값(음수 · 문자 · 0)은 기본 1');
   b = build(SRC, { storeThrows: true });
   chk(b.mod.deskPanX() === 0 && b.mod.focusCharScale() === 1, '저장소를 못 읽어도 처음 값으로 계속');
+  b = build(SRC); b.mod.setDeskPanX(0.3); chk(b.mod.shownPanX() === 0.3, '민 양이 없으면 보이는 오프셋 = 저장할 오프셋'); b.mod.setPinShift(0.1); chk(Math.abs(b.mod.shownPanX() - 0.2) < 1e-12 && b.mod.deskPanX() === 0.3, '★ 고정한 줄을 민 만큼만 보이는 오프셋이 다르다 · 저장할 값은 그대로');
   b = build(SRC); b.mod.setDeskPanX(0.3); b.mod.setDeskPanY(-0.4); b.mod.saveCharPos();
   chk(JSON.parse(b.store['tw.deskPan']).x === 0.3 && JSON.parse(b.store['tw.deskPan']).y === -0.4, 'saveCharPos — 지금 위치를 {x, y} 로');
   b = build(SRC, { storeThrows: true }); let th = false; try{ b.mod.saveCharPos(); b.mod.saveCharScale(); }catch(_){ th = true; }

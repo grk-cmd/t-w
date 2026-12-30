@@ -16,7 +16,7 @@
   });
   ```
 - **내보내는 것**
-  - `applyCameraAndCanvas(rowCenter, rowSpan)` — `layoutSeats` 가 줄을 다시 잡은 뒤 부른다.
+  - `applyCameraAndCanvas(rowCenter, rowSpan, pin)` — `layoutSeats` 가 줄을 다시 잡은 뒤 부른다. `pin`(`{ mode, far, near }` · 고정이 아니면 `null`)이 있으면 실행 화면에서 줄 가운데 대신 고정한 자리(x = 0)를 보고, 늘어나는 쪽 끝이 화면 밖이면 `TwSeatPin.panShift` 만큼 줄을 밀고 그 양을 `setPinShift` 로 char-place.js 에 알린다(`charPlaceMod.shownPanX()` = 화면에 보이는 좌우 오프셋).
   - `updateCameraOnly()` — 줄은 그대로고 배율만 바뀔 때(캐릭터 크기 슬라이더) 마지막 줄 값으로 다시 맞춘다. 책상 실측을 건너뛰어 가볍다.
 - **확장할 때 고칠 자리**: 모듈 위 상수 표 — 화각 `RUN_FOV_DEG` · `PREVIEW_FOV_DEG` · 줌 `CAMERA_ZOOM` · 각도 `PITCH` · `YAW` · 좌우 원근 `SIDE_PERSP`(옆 이동 상한과 같은 `RUN_PAN_X_BASE` 기준으로 짝) · 기본 자리 `RUN_PAN_X_BASE` · `RUN_PAN_Y_BASE` · 여백 `PAD_*` · `PREVIEW_MARGIN_*`.
 - **함정**
@@ -91,6 +91,7 @@ if(Presence.active()) Presence.setNoise('pencil');   // 방에 있을 때만 보
 ## seat-layout.js — 🪑 좌석 줄 배치
 
 - **책임**: 좌석 줄 자리 계산 하나. 평준화 반영(`syncSeatEqualize`) → 맨 오른쪽 · 맨 왼쪽 고정(`TwSeatPin.pinFirst` — 나를 0번 · 마지막 번호로, 옮겼으면 좌석 탭 다시 그림) → 이동 오프셋을 안전 범위로 → 0번(맨 오른쪽 · x=0)부터 왼쪽으로 «앞 반폭 + 여백 + 내 반폭» 씩 `targetX`(반폭 = 책상 반폭과 «캐릭터 몸 반폭 + 여유 `BODY_ROOM` 0.15» 중 넓은 쪽 — 책상이 작거나 없는 캐릭터가 옆 책상과 안 겹치게 · 🚫 «책상 없음»(`desk.userData.noDesk`)이면 몸을 잰 뒤엔 책상 폭을 안 센다) → 올라탄 좌석은 탑 바닥 자리를 물려받음 → 줄 가운데 · 폭을 캐시하고 `seatCameraMod.applyCameraAndCanvas` 로.
+- **내 자리 고정의 원점**: «맨 왼쪽 고정» 이면 맨 왼쪽 자리가 x = 0(맨 오른쪽 고정 · 줄 안에 함께는 0번 자리가 0). 고정한 자리의 x 가 늘 0 이고 카메라가 그 자리를 봐서, 사람이 오가도 내 캐릭터가 화면에서 안 움직인다. 카메라에 넘기는 줄 양 끝은 `rowPin`. ⚠️ 내가 남의 머리에 올라타면 고정한 자리는 그 줄 끝에 앉은 사람이다.
 - **책상 끌기 자리** `slotIndexAt(x, seat)` — 끄는 좌석을 뺀 나머지 순서는 그대로 두고, 칸마다 «여기 넣으면 설 자리» 를 줄 배치와 같은 셈으로 내서 x 에서 가장 가까운 칸 번호(splice 번호). app.js 책상 끌기가 부르고 «맨 오른쪽 · 맨 왼쪽 고정» 은 그 뒤 `TwSeatPin.dragIndex`. ⚠️ 지금 자리(targetX) 중 가장 가까운 것을 고르면 폭이 섞일 때 두 칸을 오가며 떨린다 · 간격으로 나누면 음수 간격에서 방향이 뒤집힌다.
 - **좌석 반폭** `seatHalfWidth(s)` — 줄 배치와 같은 규칙(책상 · 🚫 책상 없음 · 몸 폭, 줌 상한 없음)을 좌석 하나에. 평준화 가두기(`character/seat-eq-clamp.js`)가 deps 로 받는다 — 두 곳이 자리 폭을 따로 재면 «책상 없음» 좌석의 파츠가 옆으로 넘어간다. 몸 폭은 마지막 줄 배치에서 잰 값.
 - **만드는 법**(app.js «🪑 좌석 배치» 구역 자리):
@@ -339,20 +340,20 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 
 **책임** — 방장이 켜 두면 내 시크릿룸에 한 번 들어온 사람은 다음부터 최근 방 줄(🔑)을 눌러 코드 없이 들어간다. 값의 주인은 API+DB(시크릿룸 기록의 «기억 켬» 깃발 · 기억한 사람 목록) — 계정에 붙어 PC 를 바꿔도 같고, 방장이 지우면 모든 PC 에서 지워진다. 이 PC 는 여전히 진짜 코드를 저장하지 않는다(#1070).
 - `secret-remember.js` — API endpoint 호출 · 답 모양. 손님: `learn(code)`(`POST /v2/me/secret-keys { code }` → `{ remembered, key? }` · 방장 본인은 늘 `remembered:false` — 목록에 들지 않고 F1 시크릿룸 칸으로 들어간다) · `open(key)`(`POST /v2/me/secret-keys/open { key }` → `{ code }` · 열쇠는 경로에 넣지 않는다 — 접속 로그에 남는다 · 404 `SECRET_KEY_GONE` 은 «지워짐» `null` · 그 밖은 던짐). 방장: `members()`(`GET /v2/me/secret-room/remembered` → `{ remember, members:[{ id, name, at, friend }] }` — `id` 는 서버가 만든 기억 한 줄의 id(손님 userCode 를 받지 않는다) · `friend` 는 서버가 정한 «방장의 친구인가») · `setRemember(on)`(`PATCH /v2/me/secret-room { remember }` — 끄면 서버가 목록을 모두 지운다) · `forget(ids | 'all')`(`POST /v2/me/secret-room/remembered/forget { ids }` 또는 `{ all: true }`). 모양이 틀린 답은 던진다.
-- `secret-remember-ui.js` — [⚙ 방 설정] 안 줄(두 칸 `ri` · `fsRi`). 칸이 열리면(`onPanel`) 내 시크릿룸인가를 `mySecretRoom()`(로비 · 방 입장과 같은 한 곳)으로 보고, 맞으면 목록을 읽는다. «🔑 들어온 사람이 코드를 기억» 켬 / 끔 옆에 켜져 있을 때만 [⚙ 관리] — 누르면 관리 창(`#secretRemOverlay` — 두 칸이 같이 쓰는 하나 · 연 칸이 닫히면 같이 닫힌다)이 뜬다. 창 안: «기억한 사람 (n)» · [친구 아닌 사람 모두 체크] · 줄(체크 · 이름 · «친구» · MM-DD — 스크롤바 없이 휠 · 끌기) · «n명 골랐어요» · [선택 지우기] · [모두 지우기](«기억한 n명을 모두 지울까요?» 확인 뒤) — 모두 자동 저장.
+- `secret-remember-ui.js` — [⚙ 방 설정] 안 줄(두 칸 `ri` · `fsRi`). 칸이 열리면(`onPanel`) 내 시크릿룸 안인가를 `secret-code.js` 의 `mineHere()` 로 보고, 맞으면 목록을 읽는다. «🔑 들어온 사람이 코드를 기억» 켬 / 끔 옆에 켜져 있을 때만 [⚙ 관리] — 누르면 관리 창(`#secretRemOverlay` — 두 칸이 같이 쓰는 하나 · 연 칸이 닫히면 같이 닫힌다)이 뜬다. 창 안: «기억한 사람 (n)» · [친구 아닌 사람 모두 체크] · 줄(체크 · 이름 · «친구» · MM-DD — 스크롤바 없이 휠 · 끌기) · «n명 골랐어요» · [선택 지우기] · [모두 지우기](«기억한 n명을 모두 지울까요?» 확인 뒤) — 모두 자동 저장.
 - 최근 방(`recent-rooms.js`)은 시크릿룸 줄에 `key`(서버 열쇠 id — 코드가 아님)를 함께 적는다 — `recordJoined` 가 바로 적고 `learnKey` 답을 그 줄에 붙인다. `recent-rooms-ui.js` 는 key 가 있는 줄에 🔑 를 그리고 누르면 `openKey` 로 코드를 받아 들어간다.
 
 **만드는 법** — app.js 가 방 입장 모듈 뒤 · 최근 방 바로 앞에서(코드 판정 `roomEntryMod.isRoomCode` 를 받으려고):
 
 ```js
 const secretRemember = TwSecretRemember.createSecretRemember({ api: TwApi.authed, isRoomCode: roomEntryMod.isRoomCode, isSecretCode: TwRoomState.isSecretCode });
-TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRoom, roomCode, isSecretCode: TwRoomState.isSecretCode, onPanel: roomInfoUi.onPanel, attachDragScroll: TwDragScroll.attachDragScroll,
+const secretRememberUi = TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRoom: ()=>secretCode.mineHere(), roomCode, isSecretCode: TwRoomState.isSecretCode, onPanel: roomInfoUi.onPanel, attachDragScroll: TwDragScroll.attachDragScroll,
   flashSaved: (p)=>roomInfoUi.flashSavedOf(p), notifyError });
 ```
 
 최근 방 deps 에 `learnKey: (code)=>secretRemember.learn(code).then(r=>r.key)` · UI deps 에 `openKey: (key)=>secretRemember.open(key)` · 둘 다 `notifyError`.
 
-**내놓는 것** — `TwSecretRemember`: endpoint 상수 · `isKey`(열쇠 id 모양 — 이 한 곳) · `learnOf` · `codeOf` · `membersOf` · `createSecretRemember(deps)` → `{ learn, open, members, setRemember, forget }`. `TwSecretRememberUi`: `mmdd` · `strangersOf` · `createSecretRememberUi(deps)`(밖에서 부르는 이름 없음 — `onPanel` 알림으로만 돈다).
+**내놓는 것** — `TwSecretRemember`: endpoint 상수 · `isKey`(열쇠 id 모양 — 이 한 곳) · `learnOf` · `codeOf` · `membersOf` · `createSecretRemember(deps)` → `{ learn, open, members, setRemember, forget }`. `TwSecretRememberUi`: `mmdd` · `strangersOf` · `createSecretRememberUi(deps)`→ `{ reload }`(시크릿룸 코드가 바뀌어 목록이 비었을 때 다시 읽기 · 그 밖은 `onPanel` 알림으로 돈다).
 
 **실패**
 - 시크릿룸 밖(공개 · 워킹룸)에서는 줄째 없고 아무것도 묻지 않는다. 시크릿룸 안에서 방장 목록을 못 읽으면(내 시크릿룸인지 못 읽은 것 포함) «불러오지 못했어요 [다시 시도]» — 켬 / 끔을 짐작해 그리지 않고 못 누른다. 저장 실패는 `E-ROOM-16` · 칸은 서버 값으로 되돌린다.
@@ -370,6 +371,23 @@ TwSecretRememberUi.createSecretRememberUi({ remember: secretRemember, mySecretRo
 - 목록 읽기는 가고 있는 저장이 끝난 뒤에 — 저장 중에 칸을 닫았다 열면 저장 전 값이 남는다.
 
 검사: `checks/sim-secret-remember.js` · 최근 방 쪽은 `checks/sim-recent-rooms.js`.
+
+## secret-code.js · secret-code-ui.js — 🎲 시크릿룸 코드 바꾸기
+
+**책임** — 시크릿룸 방장이 [⚙ 방 설정]에서 방 코드를 한 달에 한 번 새 코드로 바꾼다. 새 코드는 서버가 뽑는다(원하는 코드는 이용 기간이 끝난 뒤 새로 후원할 때 정한다). 바꾸면 옛 코드로는 못 들어오고, 코드를 기억한 사람은 모두 지워지며, 이용 기간 · 대화 · 공지 · 집중 기록은 그대로다. 값의 주인은 API+DB. 서버가 받기 전이라 `shared/server-features.js` 의 `secretCodeChange` 가 꺼져 있고 줄째 없다(서버 작업 요청 #1475).
+
+- `secret-code.js` — `read()`(서버 `GET /v2/me/secret-room/code` 예정 · 404 `SECRET_ROOM_NOT_FOUND` 는 `null`) · `change(from)`(`POST` 같은 경로 `{ requestId, from }` — 답을 못 받고 다시 누르면 같은 `requestId`) → `{ code, expiresAt, canChange, nextAt, remembered }`. 모양이 틀린 답은 던진다. `mineHere()`(지금 내 시크릿룸 안인가 — 🔑 코드 기억 줄도 쓴다) · `shown()`(방장에게 보이고 복사될 코드) · `movedTo(room)`(앉은 채 바꾼 새 코드) · `paintShown(show)`(방 창이 그려질 때 — app.js 가 `roomEntryMod.onRoomChanged` 에 걸고 `showCode` 로 고친다. 방 입장 모듈은 이 모듈을 모른다 — 순환이 안 생기게).
+- `secret-code-ui.js` — [⚙ 방 설정] 맨 아래 줄(두 칸 `ri` · `fsRi`). [코드 바꾸기] → 확인 창 → [새 코드로 바꾸기]. 날짜는 서버의 `nextAt` 을 그대로 보인다(앱은 한 달을 세지 않는다).
+
+**deps** — 두 파일의 JSDoc. `secret-code.js` 의 `onMoved(from, to)`(이 PC 에서 바꿨거나, 읽어 보니 다른 PC 에서 바뀌었을 때 · 답을 못 받은 바꾸기도 다음 읽기에서) 는 app.js 가 잇는다: 내 시크릿룸 다시 읽기 · «연결된 방» 코드 · 🔑 기억한 사람 줄 · 코드 입력칸의 옛 코드 비우기 · 이 PC 대화 저장 옮기기(`chatHistory.moveRoom`).
+
+**함정**
+- 앉아 있는 사람은 들어올 때 쓴 코드를 나갈 때까지 쓴다. `Presence.roomCode()` 는 바꾼 뒤에도 옛 코드라 «내 시크릿룸 코드 === 지금 방 코드» 로 내 방인지 가르면 방장 줄이 사라진다 — `mineHere()` 를 쓴다. 사람에게 보이거나 복사되는 코드는 `shown()`.
+- 이 PC 대화 저장은 새 코드로 옮기고, 앉아 있는 동안 옛 코드로 오는 읽기 · 쓰기 · 지우기는 `chat-history.js` 가 새 코드 자리로 바꿔 보낸다.
+- 손님에게는 새 코드를 알리지 않는다. 옛 코드로 남은 손님의 초대는 서버가 `ROOM_CODE_CHANGED` 로 거절한다(`room-invite-ui.js` 안내 문구).
+- 켤 때 같은 PR 에서 `codeApi` 의 `noServer` 자리를 진짜 호출(`get()` · `change({ requestId, from })`)로 갈아 끼우고, 도움말 7-8 에 [코드 바꾸기]를 적고 `checks/server-routes.json` 에 endpoint 둘을 더한다.
+
+검사: `checks/sim-secret-code.js`(대화 저장 옮기기 포함).
 
 ## room-pw.js · room-pw-ui.js — 🔒 잠긴 방 입장(비밀번호)
 
@@ -546,7 +564,7 @@ roomEntryMod.onRoomChanged(()=>listenUi.sync());
 
 - **책임**: 캐릭터 기본 앞뒤 자리 `CHAR_Z` · 높이 상한 `CHAR_Y_MAX` · `clampCharY` · `seatCharZ` / 프로그램 이동 위치(`deskPanX` · `deskPanY` — localStorage `tw.deskPan`)의 저장 · 복원 · 안전 범위 `clampDeskPan`(실측 여백 `_myPanHalfFrac` · 없으면 폴백 0.02) / 실행 화면 캐릭터 크기 `focusCharScale` 의 모니터별 저장 · 복원(`tw.focusCharScale` — 디스플레이 id → 해상도 지문 → default 세 겹) · `refreshCharScaleForCurrentDisplay` / 책상 반폭 실측 `seatDeskHalfWidth` / 동물 실행 크기 `ANIMAL_RUN_SCALE`. 앱 FSD 분리 M7 — app.js 에서 글 그대로 옮겼다.
 - **만드는 법**: `TwCharPlace.createCharPlace({ camera, bodyMeasureMod, seats })` 뒤 `charPlaceMod.attachLayout({ layoutSeats })` — `seats` 는 더 아래에서 만들어져 읽는 함수. 줄 배치는 위층(`seat-layout`)이라 deps 로 부르면 모듈 순환이 되므로 app.js 가 알림만 건다(`layoutSeats` 는 뒤에서 정의돼 부를 때 찾는다). app.js 는 옛 이름 열하나를 const 로 받고, `window.ANIMAL_RUN_SCALE`(animal.js 가 읽는 고리)도 app.js 가 건다.
-- **내보내는 것**: `CHAR_Z` · `CHAR_Y_MAX` · `clampCharY` · `seatCharZ` · `BASE_PXW` · `ANIMAL_RUN_SCALE` · `saveCharPos` · `saveCharScale` · `refreshCharScaleForCurrentDisplay` · `clampDeskPan` · `seatDeskHalfWidth` · `attachLayout` + 다시 대입되는 여섯(`sizeFactor` · `deskPanX` · `deskPanY` · `focusCharScale` · `_cachedRowCenter` · `_cachedRowSpan`)의 읽는 · 쓰는 함수(`이름()` / `set이름(v)`) — app.js 는 `charPlaceMod.deskPanX()` 로 읽는다.
+- **내보내는 것**: `CHAR_Z` · `CHAR_Y_MAX` · `clampCharY` · `seatCharZ` · `BASE_PXW` · `ANIMAL_RUN_SCALE` · `saveCharPos` · `saveCharScale` · `refreshCharScaleForCurrentDisplay` · `clampDeskPan` · `seatDeskHalfWidth` · `attachLayout` + 다시 대입되는 여섯(`sizeFactor` · `deskPanX` · `deskPanY` · `focusCharScale` · `_cachedRowCenter` · `_cachedRowSpan`)의 읽는 · 쓰는 함수(`이름()` / `set이름(v)`) — app.js 는 `charPlaceMod.deskPanX()` 로 읽는다 · `shownPanX()`(화면에 보이는 좌우 오프셋 = `deskPanX` − 고정한 줄을 민 양 · 저장 안 함) · `setPinShift(v)`(seat-camera.js 가 부른다).
 - **함정**
   - 크기는 id · 지문 · default 세 곳에 같이 쓴다 — id 하나만 쓰면 재부팅 · 드라이버 갱신으로 id 가 바뀌는 순간 저장값이 미아가 된다.
   - `ANIMAL_RUN_SCALE` 은 `_animalPanExtra` 가 부를 때 읽는다(값을 미리 굳히면 TDZ 로 앱이 죽었던 자리).
