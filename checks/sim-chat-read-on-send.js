@@ -71,7 +71,7 @@ function world(src, opts){
   const deps = new Proxy({
     chatAccountStore: { get: (k) => ls.getItem(k), set: (k, v) => { ls.setItem(k, v); return true; }, remove: (k) => { ls.removeItem(k); return true; } },   // 계정 칸(S-3d) — 읽음 · 입장 표시 · 탭 기억
     Presence: () => presence, _chatRoomCode: () => room, _chatOffOn: () => false, _parseDanceCmdChain: () => null,
-    officeMode: () => false, findMySeat: () => null, getMyUserId: () => ME, myCode: () => ME, chatNet, chatHistory: () => fb.chatHistory, getDisplayName: () => '나', toast(){},
+    chatNameColor: { paint(){} }, officeMode: () => false, findMySeat: () => null, getMyUserId: () => ME, myCode: () => ME, chatNet, chatHistory: () => fb.chatHistory, getDisplayName: () => '나', toast(){},
     _chatEsc: (s) => String(s), escHtml: (s) => String(s),
     _chatLogCache: () => cache, setChatLogCache: (v) => { cache = v; }, _chatLogUnsub: () => null, setChatLogUnsub(){},
     CHAT_WIN_POS_KEY: () => 'tw.chatWinPos', bringWinToFront(){}, demojiCatalog: { DIR: '', LIST: [], BY_ID: {}, BY_CMD: {} }, chatNotice: { onChange(){}, isActive: () => false, available: () => false, submit: () => false, start(){}, stop(){}, closeView(){}, count: () => 0, open(){}, close(){}, hint: () => '' }, chatFocus: { onChange(){}, isActive: () => false, available: () => false, submit: () => false, start(){}, stop(){}, open(){}, close(){}, hint: () => '' }, seats: [], _myHomeData: () => null, isAdmin: () => false,

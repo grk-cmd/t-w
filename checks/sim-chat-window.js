@@ -25,7 +25,7 @@ const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ console.log('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const MOD = SRC['chat-window.js'];
 
-const IDS = ['chatWindow', 'chatCloseBtn', 'chatMinBtn', 'chatFileMenu', 'chatViewMenu', 'chatFsMenu', 'chatFsSub', 'chatSfxToggle',
+const IDS = ['chatWindow', 'chatCloseBtn', 'chatMinBtn', 'chatFileMenu', 'chatViewMenu', 'chatFsMenu', 'chatFsSub', 'chatNcMenu', 'chatNcSub', 'chatSfxToggle',
   'chatClearMenu', 'chatClearNow', 'chatClearUndo', 'chatOpacity', 'chatEmojiWin', 'chatSaveLog', 'chatInput', 'chatMessages',
   'chatFlyChk', 'chatFlySizes', 'chatFlySwatches', 'chatOffToggle', 'chatDelLog', 'chatDelOv', 'chatDelWin', 'chatDelX', 'chatDelCancel', 'chatDelOk',
   'chatSendBtn', 'chatEmojiBtn', 'chatEmojiWinClose', 'chatDiceBtn', 'chatBombBtn', 'chatPhotoBtn', 'emojiGrid', 'emojiFileInput'];
@@ -47,7 +47,7 @@ function mkEl(id, env, extra){
     focus(){ env.focused = el.id; },
     get offsetWidth(){ return el.id === 'chatWindow' ? env.winW : 0; },
     get offsetHeight(){ return el.id === 'chatWindow' ? env.winH : 0; },
-    getBoundingClientRect: () => (el.id === 'chatFsSub' ? { width: 120, right: env.subRight } : { left: env.rect.left, top: env.rect.top, width: env.winW, height: env.winH }),
+    getBoundingClientRect: () => (el.id === 'chatFsSub' || el.id === 'chatNcSub' ? { width: 120, right: env.subRight } : { left: env.rect.left, top: env.rect.top, width: env.winW, height: env.winH }),
   }, extra || {});
   return el;
 }
@@ -75,6 +75,7 @@ function mkEnv(opt){
     els.handles = RZ.map(r => { const h = mkEl('rz-' + r, env); h._attr['data-rz'] = r; return h; });
     els.fsItems = [11, 12, 14, 16].map(n => { const it = mkEl('fs' + n, env); it.dataset.fs = String(n); return it; });
     els.sfxItems = [1, 2, 3].map(n => { const pv = mkEl('pv' + n, env); const it = mkEl('sfx' + n, env, { querySelector: (s) => (s === '.chat-sfx-pv' ? pv : null) }); it.dataset.sfx = String(n); it._pv = pv; return it; });
+    els.ncItems = ['me', 'level', 'each'].map(n => { const it = mkEl('nc-' + n, env); it.dataset.nc = n; return it; });
     els.fsSubItem = mkEl('fsSubItem', env);
     els.chatFsSub._kids = [els.fsSubItem].concat(els.fsItems);
     els.chatWindow.querySelectorAll = (s) => (s === '.chat-rz' ? els.handles : []);
@@ -89,7 +90,7 @@ function mkEnv(opt){
       getElementById: (id) => els[id] || null,
       querySelector: (s) => (s === '#chatWindow .chat-titlebar' ? (els.title || null) : null),
       querySelectorAll: (s) => (s === '#chatWindow .chat-menu-item.open' ? menus().filter(m => m.classList.contains('open'))
-        : s === '.chat-fs-item' ? (els.fsItems || []) : s === '.chat-sfx-item' ? (els.sfxItems || []) : []),
+        : s === '.chat-fs-item' ? (els.fsItems || []) : s === '.chat-nc-item' ? (els.ncItems || []) : s === '.chat-sfx-item' ? (els.sfxItems || []) : []),
       addEventListener: (t, fn) => { (env.docL[t] = env.docL[t] || []).push(fn); },
     },
     open: (u, w, f) => { env.opened.push(['window.open', u, w, f]); },
@@ -121,6 +122,7 @@ function mkEnv(opt){
       applyChatOpacity: L('applyChatOpacity'),
       setChatFontSize: L('setChatFontSize'),
       applyChatFontSize: L('applyChatFontSize'),
+      chatNameColor: { setMode: L('setNameColor'), applyMenu: L('applyNameColorMenu') },
       chatSfxOn: () => env.sfxOn,
       setChatSfxOn: L('setChatSfxOn'),
       setChatSfxId: L('setChatSfxId'),
@@ -275,6 +277,12 @@ async function behave(src){
     vm_.fire('click');
     ev = e.els.fsItems[2].fire('click');
     chk(JSON.stringify(e.log) === '[["setChatFontSize",14]]' && !vm_.classList.contains('open') && ev._sp === 1, '글자 크기 — 고르면 setChatFontSize(14) · 설정 메뉴 닫힘');
+    e.clear(); vm_.fire('click'); e.els.chatNcMenu.fire('click', { target: e.els.chatNcMenu });
+    chk(e.els.chatNcMenu.classList.contains('sub-open'), '이름 색 ▶ — 줄을 누르면 고정해서 연다');
+    ev = e.els.ncItems[1].fire('click');
+    chk(JSON.stringify(e.log) === '[["setNameColor","level"]]' && !vm_.classList.contains('open') && ev._sp === 1, '  고르면 setMode(level) · 설정 메뉴 닫힘');
+    e.docFire('click');
+    chk(!e.els.chatNcMenu.classList.contains('sub-open'), '  바깥을 누르면 고정이 풀린다');
     e.clear(); vm_.fire('click');
     ev = e.els.chatSfxToggle.fire('click');
     chk(JSON.stringify(e.log) === '[["setChatSfxOn",false]]' && vm_.classList.contains('open') && ev._sp === 1, '🔔 알림음 켬/끔 — 뒤집기 · 메뉴는 열린 채');
@@ -441,7 +449,7 @@ await sec('── 1. 만들 때', () => {
   chk(!e.log.length && !Object.keys(e.docL).length && !e.els.chatCloseBtn.onclick, '  싣기만 해서는 아무것도 안 건다');
   const api = e.mk();
   chk(api && typeof api === 'object' && !Object.keys(api).length, '만들면 빈 객체 — 밖에서 부르는 이름 없음');
-  chk(JSON.stringify(e.names()) === '["applyChatFontSize","applyChatSfxUI","applyChatOpacity","bindChatCopy","bindChatTabs"]',
+  chk(JSON.stringify(e.names()) === '["applyChatFontSize","applyChatSfxUI","applyNameColorMenu","applyChatOpacity","bindChatCopy","bindChatTabs"]',
     '  저장값 반영(글자 크기 → 알림음 → 투명도) 뒤 📋 복사 · 💬 탭 묶기 — 예전 순서');
   const oc = ['chatCloseBtn', 'chatMinBtn', 'chatSaveLog', 'chatOffToggle', 'chatDelLog', 'chatDelOv', 'chatDelWin', 'chatDelX', 'chatDelCancel', 'chatDelOk',
     'chatEmojiBtn', 'chatEmojiWinClose', 'chatDiceBtn', 'chatBombBtn', 'chatPhotoBtn'];
@@ -461,7 +469,7 @@ await sec('── 1. 만들 때', () => {
   chk(!e.toasts.length && !e.opened.length && e.els.chatWindow.style.left === undefined, '  만들기만 해서는 안 열고 · 안 옮기고 · 안내도 없다');
   const z = mkEnv({ noDom: true });
   let r = null, err = null; try{ r = z.mk(); }catch(x){ err = x; }
-  chk(!err && r && !Object.keys(r).length && JSON.stringify(z.names()) === '["applyChatFontSize","applyChatSfxUI","applyChatOpacity","bindChatCopy","bindChatTabs"]'
+  chk(!err && r && !Object.keys(r).length && JSON.stringify(z.names()) === '["applyChatFontSize","applyChatSfxUI","applyNameColorMenu","applyChatOpacity","bindChatCopy","bindChatTabs"]'
     && (z.docL.keydown || []).length === 1 && !z.docL.click, '창 DOM 이 없어도 안 선다(저장값 반영 · 묶기 · ESC 만 — 예전과 같음)');
 });
 
@@ -477,6 +485,7 @@ await sec('── 10. mutation test — 이 검사가 헛돌지 않는가', asyn
     ['최소 폭 바뀜', s => s.replace('const minW=300, minH=260;', 'const minW=200, minH=260;')],
     ['메뉴 하나만 열림 빠짐', s => s.replace("viewMenu.classList.contains('open') && _chatCloseMenus(viewMenu);", '')],
     ['글자 크기 고른 뒤 메뉴 안 닫음', s => s.replace("_setChatFontSize(parseInt(it.dataset.fs, 10));\n        viewMenu.classList.remove('open');", "_setChatFontSize(parseInt(it.dataset.fs, 10));")],
+    ['이름 색 고르기 연결 빠짐', s => s.replace('chatNameColor.setMode(it.dataset.nc);', '')],
     ['회사원 모드 잠금 빠짐', s => s.replace("if(_chatSfxOfficeLock()){ toast('회사원 모드에서는 알림음이 꺼져 있어요'); return; }", '')],
     ['▷ 가 소리를 고름', s => s.replace('_chatSfxPreview(id); });', '_chatSfxPreview(id); _setChatSfxId(id); });')],
     ['서브메뉴 뒤집기 빠짐', s => s.replace("if(r.width && r.right > window.innerWidth) fsSub.classList.add('flip');", '')],
@@ -512,7 +521,7 @@ await sec('── 10. mutation test — 이 검사가 헛돌지 않는가', asyn
     /* 1절(만들 때)의 순서 · 연결도 같이 본다 — 반영 순서 · 연결 빠짐은 거기서만 보인다 */
     try{
       const e = mkEnv({ src: bent }); e.mk();
-      if(JSON.stringify(e.names()) !== '["applyChatFontSize","applyChatSfxUI","applyChatOpacity","bindChatCopy","bindChatTabs"]') qfail++;
+      if(JSON.stringify(e.names()) !== '["applyChatFontSize","applyChatSfxUI","applyNameColorMenu","applyChatOpacity","bindChatCopy","bindChatTabs"]') qfail++;
     }catch(_){ qfail++; }
     quiet = false;
     chk(qfail > 0, name + ' → 잡힘(' + qfail + ')');

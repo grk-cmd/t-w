@@ -604,6 +604,8 @@ PRELOAD.push('program-settings.js');
 PRELOAD.push('oss-licenses.js');
 /* chat-prefs.js — 💬 채팅 투명도 · 알림음 · 기록 삭제(앱 FSD 41번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createChatPrefs 를 같이 굴린다. */
 PRELOAD.push('chat-prefs.js');
+/* chat-name-color.js — 채팅창 이름 색. app.js 가 채팅 설정 모듈 앞에서 부른다. */
+PRELOAD.push('chat-name-color.js');
 /* rich-text.js — 🛡️ 리치 텍스트 sanitize(앱 FSD 42번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createRichText 를 같이 굴린다. */
 PRELOAD.push('rich-text.js');
 /* win-stack.js — 🪟 창 겹침 · ESC 스택(앱 FSD 42번). 같은 까닭 — 만들 때 하는 일과 app.js 가 원래 자리에서 부르는 createWinStack 를 같이 굴린다. */

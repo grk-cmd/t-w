@@ -17,7 +17,7 @@ const FN_DEPS = [];
 const VAL_DEPS = [];
 const GET_DEPS = [];
 const SET_DEPS = [];
-const EXPORTS = ["_starPaint","npStarFill","lvBadgeClass","lvBarClass","lvStarBadgeClass","lvStarBarClass"];
+const EXPORTS = ["lvTierNum","_starPaint","npStarFill","lvBadgeClass","lvBarClass","lvStarBadgeClass","lvStarBarClass"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */

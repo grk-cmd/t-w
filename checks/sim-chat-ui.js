@@ -15,7 +15,7 @@ const MOD = ["chat-ui.js","parts/chat/chat-ui.js","app/parts/chat/chat-ui.js"].m
 if(!MOD){ say('  ? 원본 못 찾음 — chat-ui.js'); process.exit(2); }
 
 const FN_DEPS = ["ensureMyHome","_chatDelClose","_chatEsc","_chatIsHost","_chatOffOn","_chatOffRefreshUI","_chatRoomCode","_diceSvg","_officeDemojiHtml","_parseDanceCmdChain","_refreshChatMembers","_seatLabelName","asyncPrompt","bringWinToFront","escHtml","findMySeat","getDisplayName","getMyUserId","isDanceUnlocked","unlockGate","lockedToast","showChatBubble","startMyDance","toast"];
-const VAL_DEPS = ["chatFocus","chatNotice","chatAccountStore","chatNet","demojiCatalog","seats","twNav"];
+const VAL_DEPS = ["chatNameColor","chatFocus","chatNotice","chatAccountStore","chatNet","demojiCatalog","seats","twNav"];
 const GET_DEPS = ["chatHistory","myCode","CHAT_WIN_POS_KEY","Presence","_chatLogCache","_chatLogUnsub","_danceCmdCooldownAt","myhomeAvatar","focusLevelMod","isAdmin","officeMode"];
 const SET_DEPS = ["_chatLogCache","_chatLogUnsub","setDanceCmdCooldownAt"];
 const EXPORTS = ["DEMOJI_BY_CMD","DEMOJI_BY_ID","DEMOJI_DIR","DEMOJI_LIST","EMOJI_SLOTS","FLY_COLOR_LEVEL","_bindChatCopy","_bindChatTabs","_chatViewHint","_chatClearNow","_chatClearUndo","_chatFlyColor","setChatFlyColor","_chatFlyOn","setChatFlyOn","_chatFlyRefreshUI","_chatFlySize","setChatFlySize","_chatIsMinimized","_chatMyTabId","_chatTabName","_chatTabOut","_chatTabResolve","_chatTabsOnMeta","_chatTabsRender","_chatWindowIsOpen","_deleteEmoji","_emojiCache","_flyLaneFreeAt","setFlyLaneFreeAt","_flySizeOk","_onEmojiFilePicked","_onEmojiSlotClick","_renderChatLog","_saveChatLog","_saveChatWinPos","_sendChatWindowMsg","_setChatMinimized","_syncChatBadgeSub","_toggleEmojiPanel","closeChatWindow","openChatWindow","sendMyChat","showFlyText"];
