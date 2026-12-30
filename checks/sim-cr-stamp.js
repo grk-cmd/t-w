@@ -16,8 +16,9 @@ const say = (s) => process.stdout.write(s + '\n');
 console.log = () => {};   // 모듈이 남기는 진단 로그([도장] 얼굴 밖 격자점 …)는 판정과 무관 — 출력만 줄인다
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { for (const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if (fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
-const MOD = read('creator/stamp.js');
-if (!MOD) { say('  ? 원본 못 찾음 — stamp.js'); process.exit(2); }
+const MOD = read('creator/stamp.js'), PROJ = read('shared/stamp-project.js');
+if (!MOD || !PROJ) { say('  ? 원본 못 찾음 — stamp.js'); process.exit(2); }
+const projWin = {}; new Function('window', 'module', PROJ)(projWin, undefined);   // 칠하는 계산은 진짜(shared/stamp-project.js)
 const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
 const SZ = 64;   // 그림 층 한 변(작게 — 래스터를 빨리)
 
@@ -56,19 +57,25 @@ function world(src, o = {}) {
   let ndc = null;
   const paintStrokeMod = { _pndc: { x: 0, y: 0 }, _pray: { ray: { origin: new V3(0, 0, 5), direction: new V3(0, 0, -1) }, setFromCamera(n) { ndc = { x: n.x, y: n.y }; } } };
   const face = {};
+  /* 같은 얼굴의 메시 — 화면 점 넷을 3D 로(화면/100). seamAt 이면 두 조각이고 오른쪽 조각의 UV 가 0.25 건너뛴다 */
+  const faceMesh = (paint) => {
+    const pos = [], uv = [], idx = [], add = (x0, x1, du) => { const b = uv.length; [[x0, 0], [x1, 0], [x0, 200], [x1, 200]].forEach(([x, y]) => { pos.push(x / 100, y / 100, 0); uv.push([x / 200 + du, y / 200]); }); idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); };
+    if (faceL < faceR) { if (o.seamAt === undefined) add(faceL, faceR, 0); else { add(faceL, o.seamAt, 0); add(o.seamAt, faceR, 0.25); } }
+    return { pos, uv: { getX: (i) => uv[i][0], getY: (i) => uv[i][1] }, index: { count: idx.length, getX: (i) => idx[i] }, paint, both: false, flip: false };
+  };
   const partPaintMod = {
     _picIntersect: (ray, ms) => { if (ms[0] !== face || !ndc) return null; const sx = (ndc.x + 1) * 100, sy = (1 - ndc.y) * 100; if (sx < faceL || sx > faceR) return null;
-      return { uv: { x: sx / 200 + (o.seamAt !== undefined && sx > o.seamAt ? 0.5 : 0), y: sy / 200 }, point: new V3(sx / 100, sy / 100, 0) }; },   // seamAt: 그 오른쪽은 UV 가 0.5 건너뛴다(이음새)
-    _stampWrapCenter: () => null, _stampWrapFill: () => o.wrapN || 0, _wdPicUvScale: () => 1,   // wrapN: 감아 칠한 수를 그대로 돌려준다(진단 기록 시험)
+      return { uv: { x: sx / 200 + (o.seamAt !== undefined && sx > o.seamAt ? 0.25 : 0), y: sy / 200 }, point: new V3(sx / 100, sy / 100, 0) }; },   // seamAt: 그 오른쪽은 UV 가 0.25 건너뛴다(이음새)
+    _stampMesh: (m, paint) => faceMesh(paint), _stampWrapCenter: () => null, _stampWrapFill: () => o.wrapN || 0, _wdPicUvScale: () => 1,   // wrapN: 감아 칠한 수를 그대로 돌려준다(진단 기록 시험)
   };
   const st = { stampMode: false, stampImg: null, stampDirty: !!o.dirty, stampPlace: { cx: 0, cy: 0, w: 120, h: 120, rot: 0, aspect: 1 },
-    cBase: o.noBase ? null : { face }, cCam: {}, symmetry: !!o.symmetry, crStep: o.step || 2, blinkEdited: false };
+    cBase: o.noBase ? null : { face }, cCam: { matrixWorldInverse: { elements: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] }, projectionMatrix: { elements: [1,0,0,0, 0,-1,0,0, 0,0,1,0, -1,1,0,1] } }, symmetry: !!o.symmetry, crStep: o.step || 2, blinkEdited: false };
   /* 도장 그림 — 8×8 빨강(알파 255 · o.alpha(x, y) 가 있으면 그 알파) */
   const img = { naturalWidth: 8, naturalHeight: o.imgH || 8, srcData: (W, H) => { const d = new Uint8ClampedArray(W * H * 4); for (let k = 0; k < d.length; k += 4) { const q = k / 4; d[k] = 255; d[k + 3] = o.alpha ? o.alpha(q % W, Math.floor(q / W)) : 255; } return d; } };
   class FR { readAsDataURL(f) { this.onload({ target: { result: 'data:' + f.name } }); } }
   class Img { set src(v) { this._s = v; this.naturalWidth = o.loadW || 100; this.naturalHeight = o.loadH || 50; this.onload(); } get src() { return this._s; } }
   const winL = (t, f) => { (log.listeners[t] = log.listeners[t] || []).push(f); };
-  const T = new Function('window', 'document', 'FileReader', 'Image', 'addEventListener', 'module', src + '\nreturn window.TwCrStamp;')({}, doc, FR, Img, winL, undefined);
+  const T = new Function('window', 'document', 'FileReader', 'Image', 'addEventListener', 'module', 'TwStampProject', src + '\nreturn window.TwCrStamp;')({}, doc, FR, Img, winL, undefined, projWin.TwStampProject);
   const out = T.createCrStamp({
     CANVAS_SZ: SZ, crState: st, paintStrokeMod, partPaintMod,
     _crDropEraser: () => { log.drops++; }, actC: () => layer, blit: () => { log.blits++; }, isDrawStep: () => o.drawStep !== false,
@@ -130,15 +137,14 @@ function behave(src) {
   t(w.log.toasts[0] === '도장이 캐릭터 밖에 있어요. 얼굴 위로 옮겨주세요' && !w.layer.ctx.draws.length && w.log.blits === 0, '격자점 90% 넘게 얼굴 밖 — 안 찍고 알린다');
   w = stamp({ faceL: 100 });
   t(/^도장 일부가 얼굴을 벗어나 잘렸어요 \(\d+%만 찍힘\)$/.test(w.log.toasts[0] || '') && w.px(36, 32)[1] === 255 && w.px(28, 32)[1] === 0, '20% 넘게 밖 — 찍고 «n%만 찍힘» 알림 · 얼굴 위만 칠함');
-  t(/^\[도장\] 보이는 점 841 · 얼굴 밖\(뒷면 포함\) \d+ \(\d+%\) · 감아 칠함 0 · 이음새로 버린 삼각형 0\(대칭 포함\) · 찍음$/.test(w.log.notes[0] || '') && w.log.notes.length === 1, '찍으면 진단 기록 한 줄 — 보이는 점 · 얼굴 밖 · 감아 칠함 · 이음새로 버린 삼각형');
+  t(/^\[도장\] 보이는 점 841 · 얼굴 밖\(뒷면 포함\) \d+ \(\d+%\) · 감아 칠함 0 · 보이는 면에 칠한 점 \d+ · 둘레에서 버린 삼각형 0\(대칭 포함\) · 찍음$/.test(w.log.notes[0] || '') && w.log.notes.length === 1, '찍으면 진단 기록 한 줄 — 보이는 점 · 얼굴 밖 · 감아 칠함 · 이음새로 버린 삼각형');
   /* 숫자 고정 — 얼굴이 화면 100 부터면 격자 열 0~13(화면 80~98.6)이 빗나가고, 바깥 메우기가 12 · 13 열을 채워 0~11 열 × 29 줄 = 348 / 841 이 밖(41%) · 찍힘 59% */
   w = stamp({ faceL: 100 });
   t(w.log.toasts[0] === '도장 일부가 얼굴을 벗어나 잘렸어요 (59%만 찍힘)' && /^\[도장\] 보이는 점 841 · 얼굴 밖\(뒷면 포함\) 348 \(41%\) · /.test(w.log.notes[0] || ''), '숫자 — 안내는 찍힌 몫(59%) · 기록은 밖 몫(348 / 841 · 41%) · 바깥 메우기 뒤에 센다');
   w = stamp({ wrapN: 5 });
   t(/ · 감아 칠함 5 · /.test(w.log.notes[0] || ''), '진단 기록의 «감아 칠함» 은 감아 칠하기가 돌려준 수 그대로');
   w = stamp({ seamAt: 100 });
-  const seamN = +(((w.log.notes[0] || '').match(/이음새로 버린 삼각형 (\d+)/) || [])[1] || 0);
-  t(seamN > 0 && seamN <= 2 * 28, '이음새(UV 가 건너뜀)에 걸친 삼각형은 버리고 그 수를 진단 기록에 — 한 줄(세로 28칸 × 2) 안');
+  t([27, 30, 31, 48, 50, 53].every((x) => w.px(x, 32)[1] === 255) && w.px(40, 32)[1] === 0 && !w.log.toasts.length, 'UV 섬이 갈라진 자리(앞면 ↔ 옆면)에 걸쳐도 두 섬 모두 빈칸 없이 — B-1224-5');
   /* 둘레 2px 이 투명한 그림(가운데 4×4 만 보임) — 보이는 곳은 화면 약 89~111. 얼굴이 88~112 면 상자는 밖에 걸쳐도 보이는 그림은 다 얼굴 위 */
   const ring = (x, y) => (x >= 2 && x <= 5 && y >= 2 && y <= 5 ? 255 : 0);
   w = stamp({ faceL: 88, faceR: 112, alpha: ring });
@@ -214,11 +220,11 @@ const breaks = [
   ['초기화가 위치도 옮김', (m) => m.replace('  if(alsoPos){ crState.stampPlace.cx = r.width/2; crState.stampPlace.cy = r.height/2; }', '  { crState.stampPlace.cx = r.width/2; crState.stampPlace.cy = r.height/2; }'), null, null],
   ['clearStampState 가 그림을 지움', (m) => m.replace('function clearStampState(){\n  crState.stampMode=false;', 'function clearStampState(){\n  crState.stampMode=false; crState.stampImg=null;'), null, null],
   ['90% 밖이어도 찍음', (m) => m.replace('STAMP_SKIP_RATIO = 0.9,', 'STAMP_SKIP_RATIO = 9,'), null, null],
-  ['되돌리기 안 남김', (m) => m.replace('  pushHistory();\n  // 가장자리', '  // 가장자리'), null, null],
-  ['대칭 생략 조건 없앰', (m) => m.replace('if(crState.symmetry && Math.abs(crState.stampPlace.cx - r.width/2) >= crState.stampPlace.w*0.5){', 'if(crState.symmetry){'), null, null],
+  ['되돌리기 안 남김', (m) => m.replace('  pushHistory();\n  const imgW', '  const imgW'), null, null],
+  ['대칭 생략 조건 없앰', (m) => m.replace('if(crState.symmetry && Math.abs(place.cx - W/2) >= place.w*0.5){', 'if(crState.symmetry){'), null, null],
   ['회전 스냅 15° → 10°', (m) => m.replace('const STAMP_ROT_SNAP_DEG = 15;', 'const STAMP_ROT_SNAP_DEG = 10;'), null, null],
   ['모서리 최소 20 → 10', (m) => m.replace('const STAMP_MIN_PX = 20;', 'const STAMP_MIN_PX = 10;'), null, null],
-  ['입구 전제 없앰(찍기)', (m) => m.replace("  if(!document.getElementById('creatorPreview')) return;   // 입구 전제 — 미리보기 캔버스\n  const cv=document.getElementById('creatorPreview'), r=cv.getBoundingClientRect();\n  // 도장", "  const cv=document.getElementById('creatorPreview'), r=cv.getBoundingClientRect();\n  // 도장"), null, null],
+  ['입구 전제 없앰(찍기)', (m) => m.replace("  if(!document.getElementById('creatorPreview')) return;   // 입구 전제 — 미리보기 캔버스\n  const cv=document.getElementById('creatorPreview'), r=cv.getBoundingClientRect();\n  const face", "  const cv=document.getElementById('creatorPreview'), r=cv.getBoundingClientRect();\n  const face"), null, null],
   ['투명한 점도 셈', (m) => m.replace('      if(!seen) continue;\n', ''), null, null],
   ['알파 경계 8 → 1', (m) => m.replace('const STAMP_ALPHA_MIN = 8;', 'const STAMP_ALPHA_MIN = 1;'), null, null],
   ['맡는 둘레 반 칸 → 0', (m) => m.replace(/\(([ij]) - 0\.5\)/g, '($1)').replace(/\(([ij]) \+ 0\.5\)/g, '($1 + 1)'), null, null],
@@ -227,11 +233,11 @@ const breaks = [
   ['줄마다 첫 픽셀만 봄', (m) => m.replace('{ if(src[(y * imgW + x) * 4 + 3] >= STAMP_ALPHA_MIN){ seen = true; break; } }', '{ if(src[(y * imgW + x) * 4 + 3] >= STAMP_ALPHA_MIN){ seen = true; } break; }'), null, null],
   ['안내 숫자를 밖 몫으로', (m) => m.replace('Math.round((1-cov.ratio)*100)', 'Math.round(cov.ratio*100)'), null, null],
   ['기록 % 를 밖 수로', (m) => m.replace("' (' + Math.round(cov.ratio*100) + '%)", "' (' + cov.missed + '%)"), null, null],
-  ['감아 칠함 수를 0 으로', (m) => m.replace("감아 칠함 ' + _wrapN", "감아 칠함 ' + 0"), null, null],
-  ['바깥 메우기 전에 셈', (m) => m.replace('  extrapolateUVs(uvs, N);\n  const imgW', '  const imgW').replace('  const cov = stampCoverage(uvs, N, srcD, imgW, imgH);', '  const cov = stampCoverage(uvs, N, srcD, imgW, imgH);\n  extrapolateUVs(uvs, N);'), null, null],
+  ['감아 칠함 수를 0 으로', (m) => m.replace("감아 칠함 ' + grid.wrapN", "감아 칠함 ' + 0"), null, null],
   ['다 투명하면 ratio 1', (m) => m.replace('ratio: visible ? missed / visible : 0', 'ratio: visible ? missed / visible : 1'), null, null],
-  ['진단 기록 안 남김', (m) => m.replace("  _note('이음새로 버린 삼각형 ' + _seamDrop + '(대칭 포함) · 찍음');\n", ''), null, null],
-  ['이음새 버림을 안 셈', (m) => m.replace('{ _seamDrop++; return; }', '{ return; }'), null, null],
+  ['진단 기록 안 남김', (m) => m.replace("  _note('보이는 면에 칠한 점 ' + painted + ' · 둘레에서 버린 삼각형 ' + seamDrop + '(대칭 포함) · 찍음');\n", ''), null, null],
+  ['보이는 면을 안 칠함', (m) => m.replace('_stampMesh(face, true)', '_stampMesh(face, false)'), null, null],
+  ['거울 그림을 거울 자리에 안 찍음', (m) => m.replace('place:q.place, src:q.src, view', 'place, src:q.src, view'), null, null],
   ['만들 때 던짐', (m) => m.replace('function createCrStamp(deps){', 'function createCrStamp(deps){ throw new Error("mutation");'), null, null],
 ];
 for (const [name, fm] of breaks) {

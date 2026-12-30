@@ -765,6 +765,13 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - **함정**: 서버에서 받아 앉힌 칸은 `thumb` 이 비고 `thumbUrl` 만 있다(`character/slot-codec.js` `_slotFromServerObj`). `thumb` 만 보면 껐다 켠 뒤 섬네일이 사라진다(B-1128-4). 새 화면도 이 함수를 부른다 — 순서를 다시 쓰지 않는다.
 - 검사: `sim-slot-thumb.js`
 
+## `stamp-project.js` — 이미지 도장을 3D 면에 찍는 계산
+- **책임**: 화면에 띄운 도장 사각형을 텍스처 픽셀로 옮긴다. 광선 쏘기 · 그림판 · 안내는 부르는 쪽 몫. DOM · THREE 전역을 쓰지 않는다.
+- **내놓는 것**: `window.TwStampProject = { gridHits, mirrorImage, paintHidden, paintVisible }`. `paintVisible` 은 텍스처 픽셀마다 3D 점 → 화면 → 그림 자리를 거꾸로 구해 보이는 면을 빈칸 없이 칠한다. `paintHidden` 은 화면에 안 나오는 둘레(턱 밑 감아 칠하기 · 가장자리 두 칸)만 격자로 이어 붙인다. 부르는 순서는 `paintHidden` → `paintVisible`.
+- **쓰는 곳**: `creator/stamp.js` `commitStamp`(사람) · `character/animal.js` `aCommitStamp`(동물). 메시는 `character/part-paint.js` `_stampMesh` 가 지금 자세의 정점으로 만든다.
+- **함정**: 보이는 면을 격자로 칠하지 않는다 — UV 섬이 갈라지는 자리의 칸을 버리게 돼 얼굴 안에 빈 줄이 남는다(B-1224-5). 그림판이 다른 메시(동물 귀)는 `paint: false` 로 넘겨 가리기만 한다. 삼각형을 clip + drawImage 로 그리지 않는다 — 경계가 두 번 쌓이거나 이웃을 지워 빗금이 남는다.
+- 검사: `sim-stamp-project.js`
+
 ## `color-box.js` — 색 상자
 - **책임**: 채도 · 명도 상자와 색조 막대로 색 하나를 고르게 한다. 최근 색 · 팔레트 · 저장은 부르는 쪽 몫.
 - **내놓는 것**: `window.TwColorBox = { createColorBox({ doc, hex, onPick, onDone, keepFocus }) → { sv, hue, set(hex) }, hsvToHex, hexToHsv }`. `onPick` 은 끄는 동안 계속, `onDone` 은 손을 뗐을 때 한 번. `keepFocus` 는 글을 선택해 둔 채 고르는 화면(글자색 팝업)에서 포커스 · 선택을 안 뺏는다. deps 없음.
