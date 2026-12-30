@@ -112,6 +112,16 @@ describe('DCC1 만들기', () => {
     ]);
   });
 
+  it('동물 귀 «움직임 멈추기» — 켠 동물만 싣고 되살린다', async () => {
+    const base: CloneDefIn = { face: cv(PNG), blink: cv(PNG), top: 'a', bot: 'b' };
+    const round = async (def: CloneDefIn) => decodeCloneCode(await encodePublicCode(def, keep), '');
+    expect((await round({ ...base, animal: true, animalEarStill: true })).animalEarStill).toBe(true);
+    for (const def of [{ ...base, animal: true }, { ...base, animal: true, animalEarStill: false }, { ...base, animalEarStill: true }]) {
+      expect('animalEarStill' in JSON.parse(await clonePayload(def, keep))).toBe(false);
+      expect('animalEarStill' in (await round(def))).toBe(false);
+    }
+  });
+
   it('옛 모양(귀 · 감은눈 귀 칸이 없는) 코드도 읽는다', async () => {
     const L = 'data:image/png;base64,TEFU', R = 'data:image/png;base64,UkFU';
     const old = await encryptPayload(JSON.stringify({ t: 'creator', skin: 1, top: 'a', bot: 'b', face: PNG, blink: PNG, animal: true, animalEarPaintL: L, animalEarPaintR: R }), 'p');

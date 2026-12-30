@@ -129,6 +129,8 @@ var TwCharCore = (() => {
       animalBlink: tex[3],
       animalEarBlinkL: tex[4],
       animalEarBlinkR: tex[5],
+      // 켰을 때만 싣는다 — 안 켠 캐릭터의 코드는 예전과 글자까지 같다
+      ...def.animal && def.animalEarStill === true ? { animalEarStill: true } : {},
       earL: or(def.earL, null),
       earR: or(def.earR, null),
       earAdj: or(def.earAdj, null),
@@ -180,6 +182,7 @@ var TwCharCore = (() => {
       d.animal = true;
       d.animalFace = o.animalFace || 0;
       for (const k of ["animalScl", "animalEarL", "animalEarR", "animalEarAdj", "animalBody", "animalEarPaintL", "animalEarPaintR", "animalBlink"]) d[k] = o[k] || null;
+      if (o.animalEarStill === true) d.animalEarStill = true;
       d.animalEarBlinkL = o.animalEarBlinkL || o.animalEarPaintL || null;
       d.animalEarBlinkR = o.animalEarBlinkR || o.animalEarPaintR || null;
     }
@@ -233,6 +236,7 @@ var TwCharCore = (() => {
     "animalBlink",
     "animalEarBlinkL",
     "animalEarBlinkR",
+    "animalEarStill",
     "earL",
     "earR",
     "earAdj",

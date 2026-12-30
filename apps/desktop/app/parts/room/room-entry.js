@@ -224,7 +224,7 @@ function _charIdentityFingerprint(def){
        (_deskStateFingerprint 쪽에도 없다 — 두 지문 어디에도 없던 값들이다.)
        ⚠️ 페인트·감은눈은 dataURL 이라 _imgSig 로 가볍게 잡는다. URL 판(방에서 온 def)은
          짧은 문자열이라 그대로 넣는다 — 둘 중 하나만 오므로 양쪽 다 봐야 한다. */
-    animalScl: def.animalScl||null, animalEarAdj: def.animalEarAdj||null,
+    animalScl: def.animalScl||null, animalEarAdj: def.animalEarAdj||null, animalEarStill: def.animalEarStill===true,
     animalEarPaintL: _imgSig(def.animalEarPaintL), animalEarPaintLUrl: def.animalEarPaintLUrl||null,
     animalEarPaintR: _imgSig(def.animalEarPaintR), animalEarPaintRUrl: def.animalEarPaintRUrl||null,
     /* 🐾 감은눈 귀도 buildAnimalBase 가 읽어서 모양을 바꾸는 값이다 — 위 네 묶음과 같은 이유로

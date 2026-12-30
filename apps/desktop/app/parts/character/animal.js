@@ -38,6 +38,7 @@ const LIGHT_PRESET = deps.LIGHT_PRESET;
 const setCurSlot = deps.setCurSlot;   // 쓰는 함수
 const setCreatorOpen = deps.setCreatorOpen;   // 쓰는 함수
 const iDeskMod = deps.iDeskMod;   // 🔒 잠긴 안내 한 벌(room/interaction-desk.js lockedToast · lockedText) — 해금 레벨을 모르면 «해금 정보를 받는 중» · 이 파일은 deps 를 app.js 이름 그대로 받는다(sim-global-deps)
+const serverFeatures = deps.serverFeatures;   // 서버가 받는 기능 표 — 귀 «움직임 멈추기» 칸을 보일지
 const accountStoreMod = deps.accountStoreMod;   // 🗂️ 계정 칸(해금 기록 CHEAT_KEY · EVER_KEY)
 const accountJsonStoreMod = deps.accountJsonStoreMod;   // 🗂️ 계정 칸 위 JSON 칸(동물 프리셋)
 (function(){
@@ -332,6 +333,7 @@ function buildOverlay(){
             +'<button class="lc-btn" id="anpEarMirror" style="width:100%;margin-top:6px;font-size:11px;">⇆ 반대쪽 귀에 좌우대칭으로 복사</button>'
             +'<div style="font-size:10.5px;color:var(--ink-soft);margin-top:5px;">미리보기의 귀에 뜬 핸들을 드래그하세요. 이동/회전/크기 모드를 위에서 전환해요.</div>'
           +'</div>'
+          +'<label id="anpEarStillRow" style="display:none;align-items:center;gap:4px;margin-top:8px;font-size:11px;color:var(--ink);cursor:pointer;" title="귀가 가끔 까닥이지 않게 해요"><input type="checkbox" id="anpEarStill" style="width:auto;margin:0;">움직임 멈추기</label>'
           +'<div style="font-size:10.5px;color:var(--ink-soft);line-height:1.5;margin-top:4px;">좌·우 귀를 따로 골라요. 귀를 고르면 미리보기에 조정 핸들(기즈모)이 떠요.</div>'
         +'</div>'/* /anpPanelEar */
         +'<div id="anpPanelPaint" style="display:none;">'
@@ -479,6 +481,9 @@ function buildOverlay(){
     _applyEarAdj(earAdjSide);
     toast((earAdjSide==='L'?'왼쪽':'오른쪽')+' 귀 조정을 초기화했어요');
   };
+  const stillRow=overlay.querySelector('#anpEarStillRow'), stillIn=overlay.querySelector('#anpEarStill');
+  stillRow.style.display = serverFeatures.on('animalEarStill') ? 'flex' : 'none';
+  stillIn.addEventListener('change', ()=>{ earStill=stillIn.checked; });
   // ⇆ 현재 조정 중인 귀 → 반대쪽에 좌우대칭 복사 (x위치·회전 부호 반전, 나머지 동일)
   const earMirror=overlay.querySelector('#anpEarMirror');
   if(earMirror) earMirror.onclick=()=>{
@@ -647,6 +652,7 @@ function buildOverlay(){
   }
   return overlay;
 }
+let earStill=false;   // 귀 «움직임 멈추기»(def.animalEarStill)
 let curEarL=null, curEarR=null;   // 선택된 좌/우 귀 종류 key (null=없음)
 /* 내장 귀(window.ANIMAL_EARS + ANIMAL_EAR_TYPES)를 좌/우 그리드에 표시.
    3D 부착·기즈모는 다음 단계 — 지금은 선택 상태만 관리. */
@@ -1789,6 +1795,8 @@ function saveAnimalSlot(opts){
     animalEarBlinkR: _cvToDataURL(pEar.R.blink),
     animalBlink: _cvToDataURL(pBlinkC)
   });
+  // 켰을 때만 싣는다 — 안 켠 캐릭터의 저장 모양이 예전과 같게(원본 def 에 남은 값은 지운다)
+  if(earStill) def.animalEarStill = true; else delete def.animalEarStill;
   // 썸네일 — 현재 미리보기 렌더를 캡처 (인간 def.thumb과 같은 역할)
   try{ if(renderer && renderer.domElement){ renderer.render(scene,cam); def.thumb=renderer.domElement.toDataURL('image/png'); } }catch(_){}
   // 슬롯에 저장 — 인간과 동일 경로(slots/curSlot/slotSaveMod.saveSlots)
@@ -1861,6 +1869,11 @@ function saveAnimalSlot(opts){
   }catch(e){ console.warn('[동물] 책상·좌석 진입 실패',e); toast('동물 캐릭터를 저장했어요'); }
 }
 /* 책상·좌석에서 [이전] → 동물 창을 저장된 상태로 복원해 다시 편집 */
+/* 귀 «움직임 멈추기» 값과 체크 칸을 같이 맞춘다 — 창이 아직 없으면 값만 */
+function _setEarStill(on){
+  earStill = on;
+  const box = overlay && overlay.querySelector('#anpEarStill'); if(box) box.checked = on;
+}
 /* 🐾 신규 생성용 상태 초기화.
    동물 생성기의 편집 상태(얼굴형·크기·귀·페인트·되돌리기 이력)는 전부 모듈 전역이고,
    loadModel()은 모델이 이미 있으면 그대로 재사용한다. 그래서 초기화를 안 하면
@@ -1869,6 +1882,7 @@ function saveAnimalSlot(opts){
      saveAnimalSlot이 그 슬롯을 덮어써서 기존 캐릭터가 사라진다. */
 function _resetAnimalState(){
   try{
+    _setEarStill(false);
     curFace = 0;
     curEarL = null; curEarR = null;
     scl.x = 1; scl.y = 1; scl.all = 1;
@@ -1933,6 +1947,7 @@ window.reopenAnimalCreator=function(def, opts){
         curFace = def.animalFace||0;
         if(def.animalScl){ scl.x=def.animalScl.x||1; scl.y=def.animalScl.y||1; scl.all=def.animalScl.all||1; }
         curEarL = def.animalEarL||null; curEarR = def.animalEarR||null;
+        _setEarStill(def.animalEarStill===true);
         if(def.animalEarAdj){ ['L','R'].forEach(side=>{ if(def.animalEarAdj[side]) earAdj[side]=Object.assign(_earAdjNew(), def.animalEarAdj[side]); }); }
         // 페인트 복원 — 저장된 dataURL을 캔버스에 다시 그림
         ensurePaintTex();

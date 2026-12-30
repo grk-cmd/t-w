@@ -82,7 +82,7 @@ function _creatorBuildDef(forSize){
   // 🐾 동물 확장 필드도 그대로 이어받는다(빠지면 [완료] 순간 인간 def 로 덮인다). ⚠️ 필드 목록은 slotToObj/loadSlots 와 1:1.
   if(currentCreatorDef() && currentCreatorDef().animal){
     def.animal = true;
-    ['animalFace','animalScl','animalEarL','animalEarR','animalEarAdj',
+    ['animalFace','animalScl','animalEarL','animalEarR','animalEarAdj','animalEarStill',
      'animalBody','animalEarPaintL','animalEarPaintR','animalEarBlinkL','animalEarBlinkR','animalBlink'].forEach(k=>{
       if(currentCreatorDef()[k]!=null) def[k]=currentCreatorDef()[k];
     });

@@ -5198,7 +5198,7 @@ TwAnimal.createAnimal({
   layoutSeats: (...a)=>layoutSeats(...a),
   openCreator: (...a)=>openCreator(...a),
   saveCurSlot: (...a)=>saveCurSlot(...a),
-  LIGHT_PRESET: LIGHT_PRESET,
+  LIGHT_PRESET: LIGHT_PRESET, serverFeatures: TwServerFeatures,
   accountStoreMod: accountStoreMod,
   accountJsonStoreMod: accountJsonStoreMod,
 });

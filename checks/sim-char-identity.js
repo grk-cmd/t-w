@@ -82,6 +82,7 @@ say('· §1 모양을 바꾸는 값 — 하나씩 바꿔본다 (로컬 슬롯 �
 const CASES = [
   ['animalScl (머리 본 스케일)',      d => { d.animalScl = { x: 1.3, y: 1, all: 1 }; }],
   ['animalEarAdj (귀 위치·회전·크기)', d => { d.animalEarAdj.L.px = 0.05; }],
+  ['animalEarStill (귀 움직임 멈추기)', d => { d.animalEarStill = true; }],
   ['animalEarPaintL (왼쪽 귀 페인트)', d => { d.animalEarPaintL = D('NEWL'); }],
   ['animalEarPaintR (오른쪽 귀 페인트)', d => { d.animalEarPaintR = D('NEWR'); }],
   ['animalBlink (감은눈)',            d => { d.animalBlink = D('NEWBLINK'); }],

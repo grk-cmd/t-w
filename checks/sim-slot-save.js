@@ -158,6 +158,12 @@ async function behave(srcMod){
   w.slots[0].equippedParts.hat.pop();
   t(w.M.lastOut()[0].equippedParts.hat.length === 3, '★ 받아 앉힌 직후에 고쳐도 직전 저장 모양은 받은 그대로');
   w = mkWorld(srcMod); await w.M.applySlotObjs([OBJ(1, 'F0', 'B0'), OBJ(2, 'F1', 'B1'), OBJ(3, 'F2', 'B2'), null, null]); w.M.saveSlots(); w.M.pullForward(0);
+  /* 동물 귀 «움직임 멈추기» — 켠 동물만 저장 모양에 남고, 안 켠 캐릭터의 저장 모양에는 이름도 안 생긴다 */
+  const earOf = async (extra) => { const e = mkWorld(srcMod); await e.M.applySlotObjs([Object.assign(OBJ(1, 'F0', 'B0'), extra), null, null, null, null]); return [e.slots[0], e.M.slotToObj(e.slots[0])]; };
+  const [earOnD, earOnO] = await earOf({ animal: true, animalEarStill: true });
+  t(earOnD.animalEarStill === true && earOnO.animalEarStill === true, '★ 귀 «움직임 멈추기» — 받아 앉히고 다시 저장해도 남는다');
+  const offs = [await earOf({ animal: true }), await earOf({ animal: true, animalEarStill: false }), await earOf({ animal: true, animalEarStill: 'x' }), await earOf({ animalEarStill: true })];
+  t(offs.every(([d, o]) => !('animalEarStill' in d) && !('animalEarStill' in o)), '  안 켠 동물 · 참이 아닌 값 · 사람은 값을 싣지 않는다');
   /* 알림 */
   w.M.slotsReplaced();
   t(w.replaced === 1, 'slotsReplaced — 거는 쪽(캐릭터 탭 다시 그리기)에 알린다');
@@ -174,6 +180,8 @@ async function behave(srcMod){
     ['배열은 나눠 가짐', 'return v.map(_detach);', 'return v;'],
     ['빈 그림 방어를 뺌', "if(p && typeof p[key]==='string'){ o[key]=p[key]; _rescued.push((i+1)+'번 '+what); }", ''],
     ['_imgBroken 제외를 뺌', "if(d && d._imgBroken && prev && prev[i] !== undefined){", "if(false){"],
+    ['귀 «움직임 멈추기» 를 저장에서 빠뜨림', "...(d.animalEarStill===true?{animalEarStill:true}:{}),", ''],
+    ['귀 «움직임 멈추기» 를 되살리지 않음', "if(o.animalEarStill===true) _d.animalEarStill=true;", ''],
     ['당길 때 직전 저장 모양을 안 당김', "slots[k]=slots[k+1]; _lastOut[k]=_lastOut[k+1];", "slots[k]=slots[k+1];"],
     ['저장이 접은 모양을 그대로 씀(라이선스 없는 PC 가 공용 캐릭터를 덮음)', "    try{ o = withHeldAssets(slotToObj(d), d); }", "    try{ o = slotToObj(d); }"],
   ];
