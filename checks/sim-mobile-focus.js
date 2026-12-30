@@ -165,7 +165,7 @@ say('── 4. 서버 경로 (focus-level.js 를 돌린다)');
     /* 모듈을 가짜 deps 위에서 만든다. opt: ready(진척을 받았나) · issue · unlink(api 가 줄 답) · store(계정 칸 처음 값) · src(망가뜨린 글) */
     function mk(opt){
       opt = opt || {};
-      const env = { now: 5e12, calls: [], notes: [], toasts: [], bcast: 0, store: Object.assign({}, opt.store || {}), msgFns: [], subs: [], resets: [], ivs: [], ready: opt.ready !== false,
+      const env = { now: 5e12, calls: [], notes: [], toasts: [], rej: [], bcast: 0, store: Object.assign({}, opt.store || {}), msgFns: [], subs: [], resets: [], ivs: [], ready: opt.ready !== false,
         issue: opt.issue || { status: 'ok', key: KEY }, unlink: opt.unlink || { status: 'ok' }, gate: null };
       const els = {}; ids.forEach((id) => { els[id] = { textContent: '', style: {}, className: '', disabled: false, onclick: null, title: '', classList: { add(){}, remove(){} }, getContext: () => null, width: 132 }; });
       const document = { getElementById: (id) => els[id] || null };
@@ -176,6 +176,7 @@ say('── 4. 서버 경로 (focus-level.js 를 돌린다)');
         FOCUS_CYCLE_CAP: 1, FOCUS_CYCLE_SEC: 1, FOCUS_LEVEL_CAP_HOURS: 1,
         Presence: { broadcastNow: () => { env.bcast++; } },
         focusApi: { issueMobileKey: (u) => { env.calls.push('issue:' + u); return done(env.issue); }, unlinkMobile: (u) => { env.calls.push('unlink:' + u); return done(env.unlink); } },
+        mobileReject: { load: (u) => { env.rej.push('load:' + u); }, signal: (at) => { env.rej.push('signal:' + at); }, clear: () => { env.rej.push('clear'); }, render: () => {} },
         focusStore: { get: (k) => (k in env.store ? env.store[k] : null), set: (k, v) => { env.store[k] = String(v); return true; }, remove: (k) => { delete env.store[k]; return true; } },
         notifyError: (c) => { env.notes.push(c); },
         serverNow: () => (env.clockKnown === false ? null : env.now),
@@ -286,6 +287,20 @@ say('── 4. 서버 경로 (focus-level.js 를 돌린다)');
       wn.els.fsMobUnlink.onclick(); wn.els.fsMobUnlink.onclick(); await tick();
       chk(wn.env.notes.join() === 'E-FOCUS-09' && !wn.env.calls.some((c) => c.startsWith('unlink')) && wn.env.store['tw.mobileKey'] === KEY, '★ 진척을 못 받았으면 요청 0 · E-FOCUS-09'); }
 
+    /* (f) 거절된 신호 알림(mobile-reject.js)에 넘기는 때 */
+    { const w = mk({ store: { 'tw.mobileKey': KEY } }); w.api.startMobile('u1', {}, w.session);
+      w.api.mobileTabShown();
+      chk(w.env.rej.join() === 'load:u1', '포커싱 탭을 열면 거절된 신호가 있는지 묻는다');
+      fire(w, { on: true, app: 'A', at: w.env.now - 1000 });
+      chk(w.env.rej[1] === 'signal:' + (w.env.now - 1000), '  받아들여진 신호의 서버 시각을 넘긴다');
+      w.env.rej.length = 0; w.els.mobLinkRenew.onclick(); w.els.mobLinkRenew.onclick(); await tick();
+      chk(w.env.rej.join() === 'clear', '  새 키를 만들면 비운다');
+      w.env.rej.length = 0; w.els.fsMobUnlink.onclick(); w.els.fsMobUnlink.onclick(); await tick();
+      chk(w.env.rej.join() === 'clear', '  연결을 끊으면 비운다');
+      w.api.mobileTabShown();
+      chk(w.env.rej.length === 1, '★ 이 PC 에 폰이 연결돼 있지 않으면 묻지 않는다');
+      w.dispose(); chk(w.env.rej.join() === 'clear,clear', '  계정이 바뀌면 비운다'); }
+
     /* (g) «마지막 신호» 한 줄 — [신호 보내 보기] 는 초록인데 앱을 열면 «쉬는 중» 일 때(B-1125-2 · B-1123-12) 폰 자동화가 신호를 보냈는지 가르게 */
     { const T = (src) => new Function('window', 'module', src + '\nreturn window.TwFocusLevel;')({}, undefined).lastSignalText;
       const L = T(LEVEL), now = 5e12, m = (x) => now - x * 60000;
@@ -318,7 +333,8 @@ say('── 6. 화면');
   chk(iTab > 0 && iHint > iTab && iMob > iHint && iMob < iNext, '📱 칸 — #fsTabApp 안 · #fsSlotHint 뒤');
   const blk = HTMLC.slice(iMob, iNext);
   chk(/id="fsMobSt"/.test(blk) && /id="fsMobQr"/.test(blk) && /id="fsMobUnlink"/.test(blk) && /id="fsMobNote"/.test(blk), '  상태 칸 · 버튼 둘 · 안내 줄');
-  chk((blk.match(/<button/g) || []).length <= 2, '  버튼 한 줄 최대 2개(좁은 패널)');
+  const rows = blk.split('class="fs-mob-btns"').slice(1).map((x) => x.slice(0, x.indexOf('</div>')));
+  chk(rows.length === 1 && (rows[0].match(/<button/g) || []).length === 2, '  버튼 한 줄 최대 2개(좁은 패널)');
   chk(/#mobLinkOverlay \.box\{[^}]*border-color:var\(--win-hi\)[^}]*border-radius:var\(--win-radius-el\)/.test(HTML), 'QR 창 베젤 radius');
   chk(/html\[data-theme="bubble"\] #mobLinkOverlay \.ttl,/.test(HTML), '  제목줄이 버블 목록에');
   chk(/const UI_HIT_SEL = '[^']*#mobLinkOverlay/.test(CODE), '클릭 통과 목록(UI_HIT_SEL)에 QR 창');

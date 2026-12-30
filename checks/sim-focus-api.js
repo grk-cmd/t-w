@@ -202,6 +202,17 @@ async function judge(S){
     ow.m.reset();
     chk((await mk(LIB, ROUTES()).m.setStarColor('ME01', 'x')).status === 'stale', 'reset 뒤에는 읽기 전까지 쓰지 않는다');
   }
+  say('── 2-2. 폰 연결 상태');
+  {
+    const P = 'GET /v2/me/focus/mobile-link', AT = '2026-12-30T03:00:00Z';
+    const get = async (d) => { const b = mk(LIB, { [P]: d }); try{ return { v: await b.m.fetchMobileLink('ME01'), log: b.authed.log }; }catch(e){ return { e }; } };
+    const a = await get({ linked: true, lastReject: { at: AT, reason: 'CONTENT_TYPE' } });
+    chk(a.v && a.log[0].opts.auth === true && a.v.linked === true && a.v.lastReject.at === Date.parse(AT) && a.v.lastReject.reason === 'CONTENT_TYPE', P + ' — 시각은 ms');
+    const n = await get({ linked: true, lastReject: null });
+    chk(n.v && n.v.lastReject === null, '  거절 없음은 null');
+    for(const [name, bad] of [['linked 없음', { lastReject: null }], ['lastReject 칸 없음', { linked: true }], ['시각 틀림', { linked: true, lastReject: { at: 'x', reason: 'A' } }], ['까닭 없음', { linked: true, lastReject: { at: AT } }], ['null', null]])
+      chk(((await get(bad)).e || {}).code === 'SHAPE', '  모양이 틀리면(' + name + ') 던진다 — 거절 없음으로 치지 않는다');
+  }
   say('── 2-1. 하루 시작 시각');
   {
     const { m, authed } = mk(LIB, ROUTES());

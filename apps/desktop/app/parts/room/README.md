@@ -426,12 +426,12 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 const recentRooms = TwRecentRooms.createRecentRooms({ storage: localStorage, getMyUserId, now, isRoomCode: roomEntryMod.isRoomCode, isSecretCode, learnKey, notifyError });
 roomEntryMod.onRoomJoined((code, meta)=>recentRooms.recordJoined(code, TwRoomSettings.displayTitle(meta && meta.title, meta && meta.hostName,
   TwBannedWords.cleanBannedList(acctStateMod._rcStore().bannedWords()), TwBannedWords).text));
-TwRecentRoomsUi.createRecentRoomsUi({ document, recent: recentRooms, agoText: TwRecentRooms.agoText, now, joinRoom: (code)=>roomEntryMod.joinRoom(code), joinRoomWith: (getCode)=>roomEntryMod.joinRoomWith(getCode), …, openKey, notifyError });
+TwRecentRoomsUi.createRecentRoomsUi({ document, recent: recentRooms, agoText: TwAgoText.agoText, now, joinRoom: (code)=>roomEntryMod.joinRoom(code), joinRoomWith: (getCode)=>roomEntryMod.joinRoomWith(getCode), …, openKey, notifyError });
 ```
 
 room-entry 는 이 모듈을 모른다 — «방에 연결됨» 알림(`onRoomJoined`)에 위층이 건다(`onRoomChanged` 와 같은 방식).
 
-**내놓는 것** — `parse(raw, isCode)` · `add(list, code, title, at, isCode)` · `agoText(ms)`(순수 — 방 코드 모양은 room-entry `isRoomCode` 한 곳을 받는다) · `createRecentRooms(deps)` → `{ list(), record(code, title, key?), recordJoined(code, title), dropKey(key) }` · `createRecentRoomsUi(deps)` → `{ show(), hide() }`.
+**내놓는 것** — `parse(raw, isCode)` · `add(list, code, title, at, isCode)` (순수 — 방 코드 모양은 room-entry `isRoomCode` 한 곳을 받는다) · `createRecentRooms(deps)` → `{ list(), record(code, title, key?), recordJoined(code, title), dropKey(key) }` · `createRecentRoomsUi(deps)` → `{ show(), hide() }`.
 
 **함정** — 저장 키는 계정마다(`tw.recentRooms.<내 id>`) — 한 PC 를 둘이 써도 앞 사람의 방 코드가 안 보인다 · 내 id 가 없으면 기록 · 목록 없음. 목록은 서버에 올리지 않는다(시크릿룸에 들어올 때 🔑 열쇠를 묻는 것 · 🔑 줄을 누를 때 코드를 받는 것만 서버에 간다). 방 제목은 남이 정한 값이라 textContent 로만 그리고, 기록할 때 방 안 제목 칸과 같이 금칙어를 거른다. 계정마다 3줄씩 이 PC 에 남는다(로그아웃 지움 목록에는 안 넣었다 — 키가 계정마다라 섞이지 않는다). 목록은 칸이 비었을 때만 — 글자를 치면 접힌다.
 검사: `checks/sim-recent-rooms.js`.

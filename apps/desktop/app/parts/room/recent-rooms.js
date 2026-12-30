@@ -9,7 +9,7 @@
      🔑 방장이 «들어온 사람이 코드를 기억» 을 켠 시크릿룸이면 줄에 key(서버 열쇠 id · 코드가 아님 — secret-remember.js)를 함께 적는다.
        key 가 있는 줄은 코드를 묻지 않고 서버에 코드를 받아 들어간다 · 서버가 «지워짐» 이라 하면 dropKey 로 key 만 버린다.
    ⚠️ 목록은 서버에 올리지 않는다 — 이 PC 의 편의 기능이다(다른 기기에는 없다).
-   내보냄: window.TwRecentRooms = { MAX, KEY_PREFIX, SECRET_MASK, add, parse, agoText, createRecentRooms }.
+   내보냄: window.TwRecentRooms = { MAX, KEY_PREFIX, SECRET_MASK, add, parse, createRecentRooms }.
    room-entry.js · recent-rooms-ui.js · app.js 보다 먼저 싣는 classic script. 검사: checks/sim-recent-rooms.js */
 (function(){
 
@@ -59,16 +59,6 @@ function hasRealSecret(raw, isSecret){
   let arr;
   try{ arr = JSON.parse(raw); }catch(_){ return false; }
   return Array.isArray(arr) && arr.some((r) => !!r && r.code !== SECRET_MASK && isSecret(r.code));
-}
-
-/** 들어간 지 얼마나 됐나 — 방금 · n분 전 · n시간 전 · n일 전. */
-function agoText(ms){
-  const m = Math.floor(Math.max(0, ms) / 60000);
-  if(m < 1) return '방금';
-  if(m < 60) return m + '분 전';
-  const h = Math.floor(m / 60);
-  if(h < 24) return h + '시간 전';
-  return Math.floor(h / 24) + '일 전';
 }
 
 /**
@@ -144,7 +134,7 @@ function createRecentRooms(deps){
   return { list, record, recordJoined, dropKey };
 }
 
-const api = Object.freeze({ MAX, KEY_PREFIX, SECRET_MASK, add, parse, agoText, createRecentRooms });
+const api = Object.freeze({ MAX, KEY_PREFIX, SECRET_MASK, add, parse, createRecentRooms });
 if(typeof window !== 'undefined') window.TwRecentRooms = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

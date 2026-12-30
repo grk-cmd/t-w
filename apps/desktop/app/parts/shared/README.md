@@ -338,6 +338,11 @@ lightToneMod._setDeskMatColor(seat.deskMat, def.deskColor || null);   // 책상 
 - **함정**: 받는 쪽(`*-api.js` · `*-rt.js`)에서 «이름 없음» · «친구» 같은 placeholder 를 새로 만들지 않는다 — name 필드는 `''` 그대로 두고 그리는 곳이 이 함수를 부른다. 입력 필드(내 이름 고치기)에는 `getUserName()`(이름이 없으면 빈칸)을 넣는다 — «이름 없음» 을 넣으면 진짜 이름으로 저장된다.
 - 검사: `checks/sim-person-name.js`.
 
+## `ago-text.js` — 🕘 «얼마나 됐나» 글
+
+- `TwAgoText.agoText(ms)` → 방금 · n분 전 · n시간 전 · n일 전(순수). 최근 방 목록(room) · 거절된 폰 신호 알림(focus)에 app.js 가 deps 로 넘긴다 — 한 도메인에 두면 다른 도메인이 그 폴더를 바라봐 순환이 된다.
+- 검사: `checks/sim-recent-rooms.js`.
+
 ## `drag-scroll.js` — 🖱 목록을 마우스로 끌어 움직이기
 
 - **책임**: 스크롤바를 숨긴 목록을 왼쪽 버튼으로 끌어 위아래로 움직인다(휠은 브라우저가 그대로). 도메인을 모르는 DOM 도우미.
