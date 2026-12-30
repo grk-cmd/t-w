@@ -1,17 +1,15 @@
-/* secret-code.js — 🎲 시크릿룸 방장이 코드를 바꾸기: API endpoint 호출 · 답 모양 · «방 안에서 보이는 내 코드» 판정.
+/* secret-code.js — 🎲 시크릿룸 방장이 코드를 바꾸기: 읽기 · 바꾸기 · 답 모양 · «방 안에서 보이는 내 코드» 판정.
    주인은 API+DB — 새 코드 뽑기 · 한 달에 한 번 · 기억한 사람 지우기 · 이용 기간은 모두 서버가 정한다(서버 작업 요청 #1475).
-   GET /v2/me/secret-room/code · POST 같은 경로 { requestId, from } → { code, expiresAt, canChange, nextAt, remembered }
+   서버 endpoint 가 생기기 전엔 codeApi 자리에 TwServerFeatures.noServer('secretCodeChange') 를 받는다. 약속한 답: { code, expiresAt, canChange, nextAt, remembered }
      from 은 화면에 보이던 코드 — 다른 PC 에서 이미 바꿨으면 409 SECRET_CODE_STALE. nextAt 은 서버가 센 날이다(앱은 한 달을 세지 않는다).
    [방 안의 코드] 앉아 있는 사람은 들어올 때 쓴 코드를 나갈 때까지 쓴다 — Presence.roomCode() 는 바꾼 뒤에도 옛 코드 그대로다(대화 · 공지 · 집중 주소).
      방장에게 보이고 복사되는 코드만 shown() 이 새 코드로 준다. 내 시크릿룸 안인지도 코드가 아니라 «시크릿룸의 방장» 으로 본다(시크릿룸 방장은 주인으로 고정).
    classic script(window.TwSecretCode) — app.js 가 방 입장 모듈 뒤에서 createSecretCode(deps). 검사: checks/sim-secret-code.js */
 (function(){
 
-const PATH = '/v2/me/secret-room/code';
 const NOT_FOUND = 'SECRET_ROOM_NOT_FOUND';
 const STALE = 'SECRET_CODE_STALE';
 const TOO_SOON = 'SECRET_CODE_TOO_SOON';
-const TIMEOUT_MS = 5000;
 
 const msOf = (v) => { const t = (typeof v === 'string') ? Date.parse(v) : NaN; return isFinite(t) ? t : null; };
 
@@ -26,7 +24,7 @@ function stateOf(d, isSecretRoomCode){
 
 /**
  * @param {{
- *   api: { get(path: string, opts: object): Promise<any>, post(path: string, body: object, opts: object): Promise<any> },   // TwApi.authed — 실패는 ApiError 로 던진다
+ *   codeApi: { get(): Promise<any>, change(body: { requestId: string, from: string }): Promise<any> },   // 실패는 ApiError 로 던진다
  *   requestIds: { idFor(key: string): string, settle(key: string): void },   // 같은 바꾸기를 다시 보낼 때 같은 번호(request-id.js createPending)
  *   enabled: () => boolean,                      // 서버 기능 표 secretCodeChange
  *   isSecretRoomCode: (code: unknown) => boolean,   // 서버가 준 시크릿룸 코드의 모양(room-lobby-provider.js — 한 곳)
@@ -37,9 +35,9 @@ function stateOf(d, isSecretRoomCode){
  * }} deps
  */
 function createSecretCode(deps){
-  const { api, requestIds, enabled, isSecretRoomCode, isSecretCode, roomCode, isHost, mySecretRoom } = deps;
-  const opts = { auth: true, timeoutMs: TIMEOUT_MS };
+  const { codeApi, requestIds, enabled, isSecretRoomCode, isSecretCode, roomCode, isHost, mySecretRoom } = deps;
   let moved = null;   // { room: 앉아 있는 방의 옛 코드, to: 새 코드 } — 서버 답으로 안 것만
+  let changes = 0;    // 성공한 바꾸기 수 — 바꾸기 전에 보낸 읽기의 늦은 답이 옛 코드로 되돌리지 않게
 
   /** 앉아 있는 내 시크릿룸의 코드가 바뀐 것을 알았을 때(이 PC 에서 바꿈 · 읽어 보니 다른 PC 에서 바뀜) — fn(알던 코드, 새 코드). 위층(app.js)이 건다 */
   const movedFns = [];
@@ -63,12 +61,12 @@ function createSecretCode(deps){
 
   /** 지금 코드 · 바꿀 수 있는지 — 시크릿룸이 없거나 끝났으면 null. 그 밖의 실패는 던진다. */
   async function read(){
-    const room = seatedRoom();
+    const room = seatedRoom(), before = changes;
     let d;
-    try{ d = await api.get(PATH, opts); }
+    try{ d = await codeApi.get(); }
     catch(e){ if(e && e.status === 404 && e.code === NOT_FOUND) return null; throw e; }
     const s = parse(d);
-    note(room, s.code);
+    if(before === changes) note(room, s.code);
     return s;
   }
 
@@ -76,11 +74,12 @@ function createSecretCode(deps){
   async function change(from){
     const key = 'secret-code:' + from, room = seatedRoom();
     let d;
-    try{ d = await api.post(PATH, { requestId: requestIds.idFor(key), from }, opts); }
+    try{ d = await codeApi.change({ requestId: requestIds.idFor(key), from }); }
     catch(e){ if(e && e.kind === 'request') requestIds.settle(key); throw e; }
     const s = parse(d);
     if(s.code === from) throw new Error('secret-code: 새 코드가 옛 코드와 같아요');
     requestIds.settle(key);
+    changes++;
     note(room, s.code);
     return s;
   }
@@ -120,6 +119,6 @@ function createSecretCode(deps){
   return { read, change, movedTo, mineHere, shown, paintShown, onMoved };
 }
 
-window.TwSecretCode = Object.freeze({ PATH, NOT_FOUND, STALE, TOO_SOON, stateOf, createSecretCode });
+window.TwSecretCode = Object.freeze({ NOT_FOUND, STALE, TOO_SOON, stateOf, createSecretCode });
 
 })();
