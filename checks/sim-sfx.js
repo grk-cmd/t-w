@@ -16,7 +16,7 @@ const MOD = ["sfx.js","parts/shared/sfx.js","app/parts/shared/sfx.js"].map(read)
 if(!MOD){ say('  ? 원본 못 찾음 — sfx.js'); process.exit(2); }
 
 const FN_DEPS = [];
-const VAL_DEPS = [];
+const VAL_DEPS = ["charSound"];
 const GET_DEPS = ["officeMode"];
 const SET_DEPS = [];
 const EXPORTS = ["CHAT_SFX_DEFAULT_ID","CHAT_SFX_DEFAULT_ON","CHAT_SFX_GAP_MS","CHAT_SFX_ID_KEY","CHAT_SFX_LIST","CHAT_SFX_ON_KEY","_bonkSnd","_chatSfxPools","_clickSnd","_pomoSnd"];
@@ -43,6 +43,27 @@ function build(src){
   return api.createSfx(deps);
 }
 
+/* 진짜 모듈을 «재생 수를 세는 Audio» 위에서 — 소리 끄기는 클릭 · 때리기 두 벌만, 회사원 모드는 모두 */
+function judgeMute(mod){
+  const r = [];
+  const t = (ok, msg) => r.push([!!ok, msg]);
+  const env = { on: true, office: false, played: [] };
+  function Audio(src){ this.src = src; this.addEventListener = () => {}; this.load = () => {}; this.pause = () => {}; this.play = () => { env.played.push(src); return Promise.resolve(); }; }
+  const win = { addEventListener(){} };
+  new Function('window', 'Audio', 'module', mod)(win, Audio, undefined);
+  const S = win.TwSfx.createSfx({ officeMode: () => env.office, charSound: { on: () => env.on } });
+  const pools = { click: S._clickSnd, bonk: S._bonkSnd, chat: S._chatSfxPools[1], pomo: S._pomoSnd };
+  const heard = () => Object.keys(pools).filter((k) => { env.played = []; pools[k].play(); return env.played.length === 1; }).join();
+  t(heard() === 'click,bonk,chat,pomo', '켜 두면 네 소리가 다 난다 — ' + heard());
+  env.on = false;
+  t(heard() === 'chat,pomo', '끄면 클릭 · 때리기만 조용하고 채팅 · 뽀모도로 알림음은 난다 — ' + heard());
+  env.on = true;
+  t(heard() === 'click,bonk,chat,pomo', '다시 켜면 바로 난다(앱을 다시 켜지 않아도)');
+  env.office = true;
+  t(heard() === '', '회사원 모드면 켜 두어도 모두 조용하다');
+  return r;
+}
+
 function judgeAll(mod, app, html){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
@@ -50,6 +71,7 @@ function judgeAll(mod, app, html){
   try{ out = build(mod); }catch(e){ err = e; }
   t(!err && out && typeof out === 'object', '만들 때 던지지 않는다' + (err ? ' — ' + String(err.message || err).slice(0, 80) : ''));
   t(out && EXPORTS.every(n => n in out) && Object.keys(out).length === EXPORTS.length, '내놓는 이름 ' + EXPORTS.length + '개' + (EXPORTS.length ? ' — ' + EXPORTS.join(' · ') : ''));
+  for(const row of judgeMute(mod)) r.push(row);
   return r;
 }
 
@@ -58,6 +80,9 @@ rows.forEach(([ok, msg], i) => { if(i === 0) say('── 1. 만들 때'); chk(ok
 say('── 3. mutation test — 하나라도 못 잡으면 빨강');
 const breaks = [
   ['전역 이름 안 걺', m => m.replace('window.TwSfx = api;', ''), null, null],
+  ['소리 끄기를 안 봄', m => m.replace('if(on && !on()) return;', ''), null, null],
+  ['때리기에 끄기를 안 넘김', m => m.replace('BONK_SND_POOL, charSound.on);', 'BONK_SND_POOL);'), null, null],
+  ['뽀모도로 알림음까지 끔', m => m.replace("POMO_SND_SRC, 0.6, 1);", "POMO_SND_SRC, 0.6, 1, charSound.on);"), null, null],
   ['만들 때 던짐', m => m.replace('function createSfx(deps){', 'function createSfx(deps){ throw new Error("mutation");'), null, null],
 ];
 for(const [name, fm, fa, fh] of breaks){

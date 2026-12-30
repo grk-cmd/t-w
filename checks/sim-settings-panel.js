@@ -21,7 +21,7 @@ const PF_SRC = ['panel-fit.js', 'parts/shared/panel-fit.js', 'app/parts/shared/p
 if(!MOD){ say('  ? 원본 못 찾음 — settings-panel.js'); process.exit(2); }
 
 const FN_DEPS = ["_chatEsc","adBannerSlides","allDeskItems","applyCharToSeat","applyClothVisibility","backToLauncher","bringWinToFront","createSeat","drawFaceThumb","equipDeskItem","escRegisterWindow","findMySeat","layoutSeats","refreshCharScaleForCurrentDisplay","refreshInviteUI","removeSeatLabels","saveCharScale","saveCurSlot","saveGap","saveSlots","toast","updateCameraOnly","isLauncherShown"];
-const VAL_DEPS = ["settingsAccountStore","chipSide","GAP_MAX","GAP_MIN","GAP_STEPS","plMod","scene","seats","stickerLayer","mallangLayer","awayOthers"];
+const VAL_DEPS = ["settingsAccountStore","chipSide","GAP_MAX","GAP_MIN","GAP_STEPS","plMod","scene","seats","stickerLayer","mallangLayer","charSound","awayOthers"];
 const GET_DEPS = ["MULTIPLAYER_SPACING","Presence","SPACING","_moveModeJustToggled","curSlot","decoPartsVisible","dotRenderEnabled","emojiReactionsEnabled","focusCharScale","isPremium","moveMode","nameplateEnabled","roomSeatMode","seatEqualizeOn","slots","wardrobeMod","statusBubbleEnabled"];
 const SET_DEPS = ["MULTIPLAYER_SPACING","SPACING","_moveModeJustToggled","curSlot","decoPartsVisible","dotRenderEnabled","emojiReactionsEnabled","focusCharScale","moveMode","nameplateEnabled","roomSeatMode","seatEqualizeOn","statusBubbleEnabled"];
 const EXPORTS = ["EXTRA_SEAT_KEY","MY_AD_BANNER_KEY","_saveExtraSeatSlots","loadExtraSeatSlots","addExtraSeat","applyExtraSeatForMode","extraSeatSlots","setExtraSeatSlots","loadAdBannerSlides","refreshFsAdBanner","renderCharSlots","openSettings","closeSettings","placeAtHead","onTabShown","nameplateClamp","nameplatePct"];
@@ -81,6 +81,8 @@ function behave(src){
   deps.focusCharScale = () => 1;
   const ml = { v: true, on(){ return ml.v; }, set(x){ ml.v = !!x; } };   // 🧸 마이홈 말랑이 보이기 — 제목줄 숨기기 버튼과 같은 값(device-toggle 모양)
   deps.mallangLayer = ml;
+  const cs = { v: true, on(){ return cs.v; }, set(x){ cs.v = !!x; } };   // 🔊 클릭 · 때리기 소리
+  deps.charSound = cs;
   const win = { companion: undefined, TwSeatPin: undefined, addEventListener: (t, fn) => { if(t === 'resize') resizeFns.push(fn); } };
   const resizeFns = [], roFns = [];
   function ResizeObserver(fn){ return { observe(){ roFns.push(fn); } }; }
@@ -142,6 +144,9 @@ function behave(src){
     click({ path: [] });
     t(!panel.classList.contains('on'), '다음 바깥 클릭은 닫는다');
     api.openSettings('display');
+    const csBtn = els.fsCharSoundToggle;
+    const cs0 = [csBtn.textContent, csBtn.classList.contains('on')]; csBtn.onclick(); const cs1 = [cs.v, csBtn.textContent, csBtn.classList.contains('on')]; csBtn.onclick();
+    t(cs0.join() === '켜짐,true' && cs1.join() === 'false,꺼짐,false' && cs.v === true && csBtn.textContent === '켜짐', '🔊 클릭 · 때리기 소리 — 누르면 값과 글자가 같이 바뀐다');
     const mlBtn = els.fsMhMallangToggle;
     const ml0 = mlBtn && mlBtn.textContent;
     mlBtn.onclick();
@@ -264,6 +269,8 @@ const breaks = [
   ['이름표 끝 안 막음', m => m.replace('Math.max(NAMEPLATE_SIZE.min, Math.min(NAMEPLATE_SIZE.max, ', '(('), null, null],
   ['방 목록 창 예외 빠짐', m => m.replace(/\n[^\n]*'#inviteOverlay',[^\n]*/, ''), null, null],
   ['ⓘ 안 열림', m => m.replace('desc.hidden = !desc.hidden;', ''), null, null],
+  ['소리 버튼이 값을 안 바꿈', m => m.replace('charSound.set(!charSound.on());', ''), null, null],
+  ['소리 버튼 글자를 안 맞춤', m => m.replace("csBtn.textContent = charSound.on()?'켜짐':'꺼짐';", "csBtn.textContent = '켜짐';"), null, null],
   ['말랑이 버튼이 값을 안 바꿈', m => m.replace('mallangLayer.set(!mallangLayer.on());', ''), null, null],
   ['설정 배너 AD 를 광고 여부와 상관없이 보임', m => m.replace("if(badge) badge.hidden = cur.ad !== true;", "if(badge) badge.hidden = false;"), null, null],
   ['개인 이미지에도 AD 를 남김', m => m.replace("  if(badge) badge.hidden=true;   // 개인 이미지", "  // 개인 이미지"), null, null],

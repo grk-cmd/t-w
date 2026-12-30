@@ -73,6 +73,7 @@ const setNameplateEnabled = deps.setNameplateEnabled;   // 쓰는 함수
 const statusBubbleEnabled = deps.statusBubbleEnabled;   // 💭 머리 위 상태 말풍선 — 읽는 함수(overhead.js)
 const setStatusBubbleEnabled = deps.setStatusBubbleEnabled;   // 쓰는 함수 — 저장도 overhead.js 가 한다
 const stickerLayer = deps.stickerLayer;   // 🎨 마이홈 스티커 보이기(shared/device-toggle.js) — 저장도 그쪽이 한다
+const charSound = deps.charSound;   // 🔊 클릭 · 때리기 소리(shared/device-toggle.js) — 저장도 그쪽이 한다
 const mallangLayer = deps.mallangLayer;   // 🧸 마이홈 말랑이 보이기(shared/device-toggle.js) — 마이홈 제목줄 숨기기 버튼과 같은 값 · 저장도 그쪽이 한다
 const chipSide = deps.chipSide;   // 📍 메뉴 버튼 자리(shared/chip-side.js) — 저장도 그쪽이 한다
 const awayOthers = deps.awayOthers;   // 🫧 남의 자리비움 그림 보기(shared/device-toggle.js) — 저장도 그쪽이 한다
@@ -458,6 +459,8 @@ const fsWin = (function bindFocusSettings(){
     if(awBtn){ awBtn.textContent = awayOthers.on()?'켜짐':'꺼짐'; awBtn.classList.toggle('on', awayOthers.on()); }
     const sbBtn=document.getElementById('fsStatusBubbleToggle');
     if(sbBtn){ sbBtn.textContent = statusBubbleEnabled()?'켜짐':'꺼짐'; sbBtn.classList.toggle('on', statusBubbleEnabled()); }
+    const csBtn=document.getElementById('fsCharSoundToggle');
+    if(csBtn){ csBtn.textContent = charSound.on()?'켜짐':'꺼짐'; csBtn.classList.toggle('on', charSound.on()); }
     const stBtn=document.getElementById('fsMhStickerToggle');
     if(stBtn){ stBtn.textContent = stickerLayer.on()?'켜짐':'꺼짐'; stBtn.classList.toggle('on', stickerLayer.on()); }
     const mlBtn=document.getElementById('fsMhMallangToggle');
@@ -583,6 +586,8 @@ const fsWin = (function bindFocusSettings(){
   if(awBtn) awBtn.onclick=()=>{ awayOthers.set(!awayOthers.on()); refreshToggleBtns(); };
   const sbBtn=document.getElementById('fsStatusBubbleToggle');
   if(sbBtn) sbBtn.onclick=()=>{ setStatusBubbleEnabled(!statusBubbleEnabled()); refreshToggleBtns(); };
+  const csBtn=document.getElementById('fsCharSoundToggle');
+  if(csBtn) csBtn.onclick=()=>{ charSound.set(!charSound.on()); refreshToggleBtns(); };
   const stBtn=document.getElementById('fsMhStickerToggle');
   if(stBtn) stBtn.onclick=()=>{ stickerLayer.set(!stickerLayer.on()); refreshToggleBtns(); };
   const mlBtn=document.getElementById('fsMhMallangToggle');
