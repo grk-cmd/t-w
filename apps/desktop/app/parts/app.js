@@ -1477,7 +1477,9 @@ function escHtml(s){ return TwSafeHtml.text(s); }
 /* ═══ 💬 채팅창 투명도 · 글자 크기 ═══ */
 /* 본문은 chat-prefs.js 로 옮겼다(앱 FSD 41번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
+const chatNameColor = TwChatNameColor.createChatNameColor({ myCode: ()=>TwRoomRt.store.myCode(), lvTierNum: lvTierMod.lvTierNum });   // 채팅창 이름 색(chat/chat-name-color.js)
 const chatPrefsMod = TwChatPrefs.createChatPrefs({
+  chatNameColor,
   CHAT_SFX_DEFAULT_ID: sfxMod.CHAT_SFX_DEFAULT_ID,
   CHAT_SFX_DEFAULT_ON: sfxMod.CHAT_SFX_DEFAULT_ON,
   CHAT_SFX_GAP_MS: sfxMod.CHAT_SFX_GAP_MS,
@@ -1917,6 +1919,7 @@ const chatUiMod = TwChatUi.createChatUi({
   focusLevelMod: ()=>focusLevelMod,
   getDisplayName: (...a)=>getDisplayName(...a),
   getMyUserId: (...a)=>getMyUserId(...a),
+  chatNameColor,
   chatNet: TwChatRt.store,
   chatHistory: ()=>firebaseAPI.chatHistory,   // 💬 대화 기록(chat-history.js) — firebase-init 이 만든 것
   myCode: ()=>TwRoomRt.store.myCode(),
@@ -2093,6 +2096,7 @@ const chatWindowMod = TwChatWindow.createChatWindow({
   applyChatOpacity: (...a)=>chatPrefsMod._applyChatOpacity(...a),
   setChatFontSize: (...a)=>chatPrefsMod._setChatFontSize(...a),
   applyChatFontSize: (...a)=>chatPrefsMod._applyChatFontSize(...a),
+  chatNameColor,
   // 알림음
   chatSfxOn: (...a)=>chatPrefsMod._chatSfxOn(...a),
   setChatSfxOn: (...a)=>chatPrefsMod._setChatSfxOn(...a),
@@ -4713,6 +4717,7 @@ const focusProgressMod = TwFocusProgress.createFocusProgress({
   createLoadState: TwLoadState.createLoadState,
   accrualRoom: ()=>(chatFocusMod.available() ? Presence.roomCode() : null),   // 📊 #집중 탭이 있는 방(시크릿룸 · 기능 켜짐 — 판단은 chat-focus.js available 한 곳)이면 쌓기를 방 endpoint 로(#1099)
 });
+focusProgressMod.onChange(()=>chatNameColor.setMine(focusProgressMod.getFocusLevel(), focusProgressMod.myFocusShow()));
 const focusLevelMod = TwFocusLevel.createFocusLevel({
   progress: focusProgressMod,
   _focusTotalStarted: ()=>focusTotalMod._focusTotalStarted(),

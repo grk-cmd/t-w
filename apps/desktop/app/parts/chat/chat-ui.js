@@ -42,6 +42,7 @@ const findMySeat = deps.findMySeat;
 const focusLevelMod = deps.focusLevelMod;   // 읽는 함수
 const getDisplayName = deps.getDisplayName;
 const getMyUserId = deps.getMyUserId;
+const chatNameColor = deps.chatNameColor;   // 이름 색(chat-name-color.js)
 const chatNet = deps.chatNet;   // 💬 대화 포트(chat-rt.js — 보내기 · 지난 기록 · 이모티콘)
 const chatHistory = deps.chatHistory;   // 읽는 함수 — 💬 대화 기록(chat-history.js · 이 PC 화면 캐시 + 서버 지난 기록). 늘 있다 — 없으면 던져 «못 불러왔어요» 로 알린다
 const myCode = deps.myCode;   // 연결의 나(room-rt.js myCode) — 줄의 글쓴이(userCode)와 견준다
@@ -986,6 +987,7 @@ function _renderChatLog(list){
      이미 지난 안내가 대화처럼 보인다. 지금 상태는 토글 글자와 입력칸 안내가 이미 말한다. */
   if(_chatOffOn()) html.push('<div class="cm-row" style="text-align:center;color:#7a2718;">방장이 채팅을 껐어요</div>');
   box.innerHTML = html.join('');
+  chatNameColor.paint(box, rows, seats);
   if(_chatHistFail){ const rb = box.querySelector('[data-hist-retry]'); if(rb) rb.onclick = _chatRetryHistory; }
   // 연 직후 첫 렌더에서는 맨 아래가 아니라 구분선이 화면 위쪽에 오도록 맞춘다(안 읽은 것부터 읽게).
   const jump = _chatJumpToUnread && rows.length;

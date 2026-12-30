@@ -14,7 +14,7 @@ const MOD = ["chat-prefs.js","parts/chat/chat-prefs.js","app/parts/chat/chat-pre
 if(!MOD){ say('  ? 원본 못 찾음 — chat-prefs.js'); process.exit(2); }
 
 const FN_DEPS = ["_chatEsc","_chatIsHost","_chatIsSecretRoom","_chatOffOn","_chatOffRefreshUI","_chatRoomCode","getDisplayName","myCode","toast"];
-const VAL_DEPS = ["CHAT_SFX_DEFAULT_ID","CHAT_SFX_DEFAULT_ON","CHAT_SFX_GAP_MS","CHAT_SFX_ID_KEY","CHAT_SFX_LIST","CHAT_SFX_ON_KEY","_chatSfxPools","seats"];
+const VAL_DEPS = ["chatNameColor","CHAT_SFX_DEFAULT_ID","CHAT_SFX_DEFAULT_ON","CHAT_SFX_GAP_MS","CHAT_SFX_ID_KEY","CHAT_SFX_LIST","CHAT_SFX_ON_KEY","_chatSfxPools","seats"];
 const GET_DEPS = ["Presence","_chatLogCache","chatUiMod","officeMode"];
 const SET_DEPS = [];
 const EXPORTS = ["_applyChatFontSize","_applyChatOpacity","_applyChatSfxUI","_chatDelClose","_chatDelOpen","_chatDelRefreshUI","_chatDelRun","_chatNotifyIncoming","_chatOffToggleClick","_demojiNotifyIncoming","_demojiSfxOn","_chatSfxOfficeLock","_chatSfxOn","_chatSfxPreview","_clampChatOpacity","_refreshChatMembers","_setChatFontSize","_setChatOpacity","_setChatSfxId","_setChatSfxOn","_setDemojiSfxOn"];

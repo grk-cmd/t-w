@@ -98,13 +98,14 @@ function world(S, o){
   let cache = [], logUnsub = null, me = 'u-me';
   const notice = { starts: 0, stops: 0, closeViews: 0 };
   const errs = [];
+  const painted = [];   // 이름 색 칠하기에 넘긴 줄들
   globalThis.TwErrorCodes = { notify: (c) => errs.push(c) };
   const any = anything();
   const presence = { roomCode: () => room, active: () => false, sendChat(){}, serverProvider: () => null };
   const deps = new Proxy({
     chatAccountStore: { get: (k) => ls.getItem(me + ':' + k), set: (k, v) => { ls.setItem(me + ':' + k, v); return true; }, remove: (k) => { ls.removeItem(me + ':' + k); return true; } },
     Presence: () => presence, _chatRoomCode: () => room, _chatOffOn: () => false, _parseDanceCmdChain: () => null,
-    officeMode: () => false, findMySeat: () => null, getMyUserId: () => me, myCode: () => me, chatNet: chatRt, chatHistory: () => H, getDisplayName: () => '나', toast(){},
+    chatNameColor: { paint: (box, rows) => { painted.push(rows); } }, officeMode: () => false, findMySeat: () => null, getMyUserId: () => me, myCode: () => me, chatNet: chatRt, chatHistory: () => H, getDisplayName: () => '나', toast(){},
     _chatEsc: (s) => String(s), escHtml: (s) => String(s),
     _chatLogCache: () => cache, setChatLogCache: (v) => { cache = v; }, _chatLogUnsub: () => logUnsub, setChatLogUnsub: (v) => { logUnsub = v; },
     CHAT_WIN_POS_KEY: () => 'tw.chatWinPos', bringWinToFront(){}, demojiCatalog: { DIR: '', LIST: [], BY_ID: {}, BY_CMD: {} },
@@ -121,7 +122,7 @@ function world(S, o){
   const tabUnread = (id) => { const h = String(els.chatTabs ? els.chatTabs.innerHTML : ''); const m = new RegExp('data-tab="' + id + '"[^]*?</span></span>').exec(h); if(!m) return null; const u = /ct-unread[^>]*>([^<]*)</.exec(m[0]); return u ? u[1] : ''; };
   const open = async () => { ui.openChatWindow(); await tick(); };
   const close = async () => { ui.closeChatWindow(); await tick(); frame(); };
-  return { ui, srv, gets, chats, emojis, badge, tabUnread, frame, open, close, say: say_, lineWhileDown, reconnect, lose, back, errs, notice, els, cache: () => cache,
+  return { painted, ui, srv, gets, chats, emojis, badge, tabUnread, frame, open, close, say: say_, lineWhileDown, reconnect, lose, back, errs, notice, els, cache: () => cache,
     setMe: (v) => { me = v; }, setRoom: (v) => { room = v; }, H, M: HM };
 }
 
@@ -140,6 +141,7 @@ async function judgeAll(S){
     const g0 = w.gets.length;
     for(let i = 0; i < 5; i++){
       await w.open(); w.frame();
+    t(w.painted.length > 0 && w.painted[w.painted.length - 1].length > 0 && w.painted[w.painted.length - 1].every((m) => 'uid' in m), '1-3b 대화를 그릴 때마다 그 줄들로 이름 색을 칠한다(chat-name-color.js)');
       if(i === 0) t(w.badge() === '' && w.cache().length > 0, '1-4 창을 열면 뱃지 0 · 지금 탭 기록을 그린다');
       w.say('GENERAL'); await tick();   // 창이 열린 채 온 줄(기록 화면에 그려진 뒤 닫는다)
       await w.close();

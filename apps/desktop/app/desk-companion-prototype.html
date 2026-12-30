@@ -8835,6 +8835,14 @@
               <div class="chat-dropdown-item chat-fs-item" data-fs="16"><span class="chk"></span>아주 크게</div>
             </div>
           </div>
+          <!-- 이름 색 ▶ — 규칙 · 저장은 chat/chat-name-color.js. data-nc 는 그 파일의 고르기 이름과 같다. -->
+          <div class="chat-dropdown-item chat-has-sub" id="chatNcMenu"><span class="chk"></span>이름 색<span class="chat-sub-arrow">▶</span>
+            <div class="chat-submenu" id="chatNcSub">
+              <div class="chat-dropdown-item chat-nc-item" data-nc="me"><span class="chk"></span>나만 강조</div>
+              <div class="chat-dropdown-item chat-nc-item" data-nc="level"><span class="chk"></span>레벨 색</div>
+              <div class="chat-dropdown-item chat-nc-item" data-nc="each"><span class="chk"></span>사람마다 다른 색</div>
+            </div>
+          </div>
         </div>
       </div>
       <!-- 🧹 지우기 — 내 화면에서만 가린다(서버 기록·남의 화면은 그대로). 되돌리기를 같이 둔다.
@@ -9631,6 +9639,7 @@
 <script src="parts/chat/chat-notice.js"></script>   <!-- 📢 시크릿룸 공지(window.TwChatNotice — #공지 탭 · 고정 줄) — chat-ui.js · app.js 보다 먼저(app.js 가 채팅 모듈보다 먼저 만든다) -->
 <script src="parts/focus/room-focus-api.js"></script>   <!-- 📊 시크릿룸 #집중 서버 provider(window.TwRoomFocusApi · 기록판 GET · 켬 PUT · 지우기 DELETE) — app.js 보다 먼저 -->
 <script src="parts/chat/chat-focus.js"></script>   <!-- 📊 시크릿룸 #집중 탭(window.TwChatFocus) — app.js 가 채팅 모듈보다 먼저 만든다 -->
+<script src="parts/chat/chat-name-color.js"></script>   <!-- 채팅창 이름 색(window.TwChatNameColor) — app.js 보다 먼저 -->
 <script src="parts/chat/chat-ui.js"></script>   <!-- 💬 채팅 — 날리기 · 읽음 · 탭 · 복사 · 이모티콘 — app.js 보다 먼저(app.js 가 원래 자리에서 TwChatUi.createChatUi 로 만든다) -->
 <script src="parts/account/google-confirm.js"></script>   <!-- 🔑 구글을 계정에 처음 붙이기 전에 묻기 — 초대 게이트 · 계정보다 먼저 -->
 <script src="parts/account/license-gate.js"></script>   <!-- 🎟️ 초대장 · 라이선스 — app.js 보다 먼저(app.js 가 원래 자리에서 TwLicenseGate.createLicenseGate 로 만든다) -->

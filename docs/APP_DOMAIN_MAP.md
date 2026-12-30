@@ -59,6 +59,7 @@ app.js 안에 남은 구역(남기는 이유는 `docs/APP_FSD_MAP.md` «남기�
 |---|---|---|
 | `chat-ui.js` | 채팅 본체 — 날리기 · 여기까지 읽음 · 채팅 탭 · 드래그 복사 · 커스텀 이모티콘 | fb 28 |
 | `chat-window.js` | 대화창 배선(닫기 · 최소화 · 끌기 · 메뉴 · 입력) | — |
+| `chat-name-color.js` | 채팅창 이름 색(나만 강조 · 레벨 색 · 사람마다 다른 색) — 이 PC 에 저장 | — |
 | `chat-prefs.js` · `chat-lock.js` | 기록 삭제(방장) · 투명도 · 글자 크기 · 알림음 · 시크릿룸 잠금 | fb 5 |
 | `chat-tabs.js` · `chat-copy.js` · `demoji-palette.js` | 채팅 탭(채널) · 복사 형식 · 기본 이모티콘 팔레트 | — |
 | `chat-history.js` (ES) | 대화 기록 — 서버 3일 + 이 PC 저장 + ts 커서로 이어 받기 | (firebase-init 이 연결) |

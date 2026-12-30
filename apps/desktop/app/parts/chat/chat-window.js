@@ -41,6 +41,7 @@ const _setChatOpacity = deps.setChatOpacity;
 const _applyChatOpacity = deps.applyChatOpacity;
 const _setChatFontSize = deps.setChatFontSize;
 const _applyChatFontSize = deps.applyChatFontSize;
+const chatNameColor = deps.chatNameColor;
 // 🔔 알림음
 const _chatSfxOn = deps.chatSfxOn;
 const _setChatSfxOn = deps.setChatSfxOn;
@@ -173,12 +174,19 @@ const purikuraUi = deps.purikuraUi;                    // 📷 창 모듈(만드
     viewMenu.addEventListener('click', e=>{ e.stopPropagation(); viewMenu.classList.toggle('open'); viewMenu.classList.contains('open') && _chatCloseMenus(viewMenu); });
     document.addEventListener('click', ()=>{
       viewMenu.classList.remove('open');
-      const fm = document.getElementById('chatFsMenu'); if(fm) fm.classList.remove('sub-open');
+      ['chatFsMenu', 'chatNcMenu'].forEach(id=>{ const m = document.getElementById(id); if(m) m.classList.remove('sub-open'); });
     });
     document.querySelectorAll('.chat-fs-item').forEach(it=>{
       it.addEventListener('click', e=>{
         e.stopPropagation();
         _setChatFontSize(parseInt(it.dataset.fs, 10));
+        viewMenu.classList.remove('open');
+      });
+    });
+    document.querySelectorAll('.chat-nc-item').forEach(it=>{
+      it.addEventListener('click', e=>{
+        e.stopPropagation();
+        chatNameColor.setMode(it.dataset.nc);
         viewMenu.classList.remove('open');
       });
     });
@@ -197,24 +205,26 @@ const purikuraUi = deps.purikuraUi;                    // 📷 창 모듈(만드
       const pv = it.querySelector('.chat-sfx-pv');
       if(pv) pv.addEventListener('click', e=>{ e.stopPropagation(); _chatSfxPreview(id); });   // 듣기만 — 고르지 않는다
     });
-    /* 🔠 글자 크기 ▶ — 여는 것은 CSS :hover 다. 여기서는 (a) 화면 오른쪽 끝이면 왼쪽으로 뒤집고
+    /* 🔠 글자 크기 ▶ · 이름 색 ▶ — 여는 것은 CSS :hover 다. 여기서는 (a) 화면 오른쪽 끝이면 왼쪽으로 뒤집고
        (b) 눌러도 열리게(.sub-open) 한다. 재는 것은 들어올 때 한 번뿐 — 매번 재면 뒤집힘이 오가며 떨린다. */
-    const fsMenu = document.getElementById('chatFsMenu'), fsSub = document.getElementById('chatFsSub');
-    if(fsMenu && fsSub){
-      fsMenu.addEventListener('mouseenter', ()=>{
-        fsSub.classList.remove('flip');
-        requestAnimationFrame(()=>{
-          try{
-            const r = fsSub.getBoundingClientRect();
-            if(r.width && r.right > window.innerWidth) fsSub.classList.add('flip');
-          }catch(_){}
+    [['chatFsMenu', 'chatFsSub'], ['chatNcMenu', 'chatNcSub']].forEach(([menuId, subId])=>{
+      const fsMenu = document.getElementById(menuId), fsSub = document.getElementById(subId);
+      if(fsMenu && fsSub){
+        fsMenu.addEventListener('mouseenter', ()=>{
+          fsSub.classList.remove('flip');
+          requestAnimationFrame(()=>{
+            try{
+              const r = fsSub.getBoundingClientRect();
+              if(r.width && r.right > window.innerWidth) fsSub.classList.add('flip');
+            }catch(_){}
+          });
         });
-      });
-      fsMenu.addEventListener('click', e=>{
-        e.stopPropagation();
-        if(e.target === fsMenu || !fsSub.contains(e.target)) fsMenu.classList.toggle('sub-open');
-      });
-    }
+        fsMenu.addEventListener('click', e=>{
+          e.stopPropagation();
+          if(e.target === fsMenu || !fsSub.contains(e.target)) fsMenu.classList.toggle('sub-open');
+        });
+      }
+    });
   }
   /* 🧹 지우기 메뉴 — 설정 옆. 되돌리기(다시 보기)를 같이 둔다: 실제로 지우는 게 아니라
      가리는 것뿐이라 되돌릴 수 있고, 없으면 잘못 눌렀을 때 되돌릴 길이 없는 것처럼 보인다. */
@@ -228,6 +238,7 @@ const purikuraUi = deps.purikuraUi;                    // 📷 창 모듈(만드
   }
   _applyChatFontSize();   // 저장된 값 반영 + ✓ 표시
   _applyChatSfxUI();      // 🔔 알림음 켜짐/꺼짐 · 고른 소리 표시
+  chatNameColor.applyMenu();   // 이름 색 ✓ 표시
   /* 🌫️ 투명도 슬라이더 — input 으로 즉시 반영(끌면서 보인다), change 로 저장.
      매 픽셀마다 localStorage 에 쓰지 않기 위해 둘을 나눠 놨다. */
   const opa=document.getElementById('chatOpacity');

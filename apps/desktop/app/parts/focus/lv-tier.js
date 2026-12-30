@@ -5,7 +5,7 @@
      바꾼 이름 없음.
      받을 이름 · 바꿀 자리는 파서(typescript)로 골랐다 — 주석 · 글자 · 속성 이름은 그대로.
    ★ app.js 함수 0개는 화살표로 받는다(나중에 선언된 함수도 부를 때 찾는다).
-   ★ 밖에서 부르는 이름: _starPaint · npStarFill · lvBadgeClass · lvBarClass · lvStarBadgeClass · lvStarBarClass — app.js 는 lvTierMod.이름 으로 부른다.
+   ★ 밖에서 부르는 이름: lvTierNum(채팅 이름 색) · _starPaint · npStarFill · lvBadgeClass · lvBarClass · lvStarBadgeClass · lvStarBarClass — app.js 는 lvTierMod.이름 으로 부른다.
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwLvTier — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-lv-tier.js */
@@ -66,6 +66,7 @@ function npStarFill(el, str){
 }
 
 return {
+  lvTierNum,
   _starPaint,
   npStarFill,
   lvBadgeClass,

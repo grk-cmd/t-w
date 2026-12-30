@@ -18,6 +18,12 @@
 - 📢 공지 구독은 시크릿룸에 있는 동안 둔다 — 창을 닫으면 `chatNotice.closeView()`(#공지 보기 · 숨긴 고정 줄만 접음), 방을 나가면 `chatNotice.start()` 가 시크릿룸이 아님을 보고 끊는다. 📊 #집중 은 그대로(창을 닫으면 `stop` · 0.15 에서 서버 알림).
 - 검사: `checks/sim-chat-request-flow.js`(진짜 chat-ui · chat-history · chat-rt 를 잇고 GET 수를 센다).
 
+## `chat-name-color.js` — 채팅창 이름 색
+
+- 책임: [설정] › 이름 색 ▶ 의 고르기(`me` 나만 강조 · `level` 레벨 색 · `each` 사람마다 다른 색) 저장(`tw.chatNameColor` — 이 PC) · 색 표 · 대화 줄 이름 칠하기.
+- deps: `myCode()` · `lvTierNum`. 내놓는 것: `mode` · `setMode` · `applyMenu` · `paint(칸, 줄들, 좌석들)` · `seatsChanged` · `setMine(레벨, 별)`(내 진척이 바뀔 때 app.js 가 알려 준다 — 좌석 · 레벨 모듈을 deps 로 받으면 순환).
+- 함정: 대화 줄에는 레벨이 없다. 방을 나간 사람 · 못 받은 레벨은 «모름» 이라 칠하지 않는다. 새 색을 넣을 땐 흰 바탕 대비 4.5 이상(검사가 본다).
+
 ## `chat-notice.js` · `chat-notice-api.js` — 📢 시크릿룸 공지(#공지 탭 · 고정 한 줄)
 - deps `enabled` — `TwServerFeatures.on('chatNotice')` 가 꺼지면 `available()` false(탭 · 구독 없음). 0.14.2 부터 켜짐 — provider 는 서버 `chat-notice-api.js`(#1098).
 

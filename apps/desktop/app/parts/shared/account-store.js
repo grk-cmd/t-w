@@ -44,6 +44,8 @@ const DEVICE_KEYS = Object.freeze([
   'tw.mhMallangLayer',
   /* 0.14 — 남의 자리비움 그림 보기(이 PC 의 화면 설정) */
   'tw.awayPicOthers',
+  /* 0.15 — 채팅창 이름 색 고르기(이 PC 의 화면 설정) */
+  'tw.chatNameColor',
   'tw.charSound',
   /* 0.14 — 꾸미기 ✎ 그리기 줄의 단축키 안내 펼침(이 PC 의 화면 설정) */
   'tw.wdPicHelpOpen',

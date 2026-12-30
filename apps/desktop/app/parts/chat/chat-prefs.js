@@ -29,6 +29,7 @@ const _chatOffOn = deps._chatOffOn;
 const _chatOffRefreshUI = deps._chatOffRefreshUI;
 const _chatRoomCode = deps._chatRoomCode;
 const _chatSfxPools = deps._chatSfxPools;
+const chatNameColor = deps.chatNameColor;   // 이름 색(chat-name-color.js)
 const chatUiMod = deps.chatUiMod;   // 읽는 함수
 const getDisplayName = deps.getDisplayName;
 const myCode = deps.myCode;   // 방 서버의 내 코드 — 방장 · 내 좌석 · 내가 때린 것 판정은 이 값(TwRoomRt.store.myCode)
@@ -308,6 +309,7 @@ function _refreshChatMembers(){
   listEl.innerHTML = names.map(m =>
     m.isHost ? `<span class="host">👑 ${_chatEsc(m.name)}</span>` : _chatEsc(m.name)
   ).join(', ') || '-';
+  chatNameColor.seatsChanged();   // 좌석이 바뀌는 때와 같은 때 — 들어온 사람 · 나간 사람 · 오른 레벨
 }
 
 return {
