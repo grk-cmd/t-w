@@ -101,7 +101,7 @@ function world(opts){
     osDrag: { begin: () => { S.os = (S.os || []); if (!o.launcherOn) return false; S.os.push('start'); return true; }, move: () => (S.os = S.os || []).push('move'), end: () => (S.os = S.os || []).push('end') },
     notifyError: (c) => S.errs.push(c), toast: (m) => S.toasts.push(m), escRegisterWindow: (x) => S.escs.push(x),
     onSizeChange: () => { S.size++; }, onClock: (fn) => { S.clockFns.push(fn); return offOf(S.clockFns, fn); },
-    song, letterMod, storage: null, twNav: nav, random: () => (o.random == null ? 0.5 : o.random),
+    song, letterMod, readMarks: {}, ytVideoId: () => null, storage: null, twNav: nav, random: () => (o.random == null ? 0.5 : o.random),
     bgmMod, winBgmMod, creditMod, Audio: null, save: () => true, officeMode: () => false, warn: () => {}, bgmHush: { hush: () => null, unhush: () => {} } });
   Bg.data = bgmMod;
   /* 타이머 둘 — 받은 편지 기다림(무작위 · 30초 안)과 다음 바뀔 때(그보다 먼 때 — 이 검사는 30초 넘게 남은 때로만 본다) */

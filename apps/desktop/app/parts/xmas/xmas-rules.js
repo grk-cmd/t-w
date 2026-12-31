@@ -221,13 +221,17 @@ const hasUnread = (got, set) => (got || []).some(g => !set.has(g.n));
 const READ_KEY = 'tw.xmasGotRead.';
 function createReadMarks(deps){
   const storage = deps.storage, me = deps.me;
+  const fns = [];
   const key = () => READ_KEY + (me() || '');
   function get(){ try { return readSetOf(storage ? storage.getItem(key()) : ''); } catch (_) { return new Set(); } }
   function add(n){
     const set = get(); set.add(n);
     try { if (storage) storage.setItem(key(), readSetStr(set)); } catch (_) {}
+    fns.forEach(fn => fn());
   }
-  return { get, add };
+  /** 읽음이 늘면 fn() */
+  const onAdd = (fn) => { fns.push(fn); };
+  return { get, add, onAdd };
 }
 
 const api = Object.freeze({

@@ -40,10 +40,10 @@ function world(opts){
   const doc = { createElement: (t) => el(t) };
   const win = { requestAnimationFrame: (f) => f() };
   const api = S.createXmasSong({ doc, win, companion: () => (o.noApp ? undefined : comp), toast: (m) => toasts.push(m), songTitleMax: 40,
-    ytVideoId: (u) => { const m = String(u).match(/(?:youtu\.be\/|v=)([\w-]{11})/); return m ? m[1] : null; },
     asyncPrompt: async () => prompts.shift() });
   return { api, C, toasts, prompts };
 }
+const ytVideoId = (u) => { const m = String(u).match(/(?:youtu\.be\/|v=)([\w-]{11})/); return m ? m[1] : null; };
 const parts = (box) => ({ play: box.children[0], vp: box.children[1], lab: box.children[1].children[0], set: box.children[2] });
 const A = { id: 'aaaaaaaaaaa', title: '고요한 밤' }, B = { id: 'bbbbbbbbbbb', title: '' };
 
@@ -89,7 +89,7 @@ say('── 3절 ((o 링크 · 제목');
 {
   let changed = 'none';
   const w = world({ prompts: ['https://youtu.be/ccccccccccc?si=x', '  ' + '캐럴'.repeat(30) + ' '] });
-  const b = el(); const x = w.api.bar(b, { editable: true, onChange: (s) => { changed = s; } }); const p = parts(b);
+  const b = el(); const x = w.api.bar(b, { editable: true, ytVideoId, onChange: (s) => { changed = s; } }); const p = parts(b);
   chk(p.set && p.set.textContent === '((o', '쓰기 바에만 ((o');
   p.play.onclick(); chk(/\(\(o/.test(w.toasts.pop() || ''), '곡이 없을 때 ▶ — «((o 를 눌러 링크를 먼저»');
   await p.set.onclick();

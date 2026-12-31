@@ -11,7 +11,7 @@
 const WATCH_URL = 'https://www.youtube.com/watch?v=';
 
 /**
- * @param {{ doc?:Document, win?:Window, companion:()=>any, ytVideoId:(url:string)=>string|null,
+ * @param {{ doc?:Document, win?:Window, companion:()=>any,
  *           asyncPrompt:(o:object)=>Promise<string|null>, toast:(msg:string)=>void, songTitleMax:number }} deps
  */
 function createXmasSong(deps){
@@ -82,7 +82,7 @@ function createXmasSong(deps){
   }
 
   /**
-   * 바 하나 — el 안을 채운다. editable 이면 ((o 로 링크 · 제목을 넣고 onChange(song|null) 를 부른다.
+   * 바 하나 — el 안을 채운다. editable 이면 ((o 로 링크 · 제목을 넣고 onChange(song|null) 를 부른다(주소 읽기 ytVideoId 도 같이 넘긴다).
    * @returns {{ set:(song:{id:string,title:string}|null)=>void, get:()=>({id:string,title:string}|null), remove:()=>void }}
    */
   function bar(el, opts){
@@ -114,7 +114,7 @@ function createXmasSong(deps){
         const url = await deps.asyncPrompt({ title: '추천곡', message: '편지에 붙일 유튜브 링크를 넣어 주세요\n(비우고 확인 = 빼기)', defaultValue: song ? WATCH_URL + song.id : '', placeholder: 'https://youtu.be/…' });
         if (url === null) return;
         if (!url.trim()){ api.set(null); o.onChange(null); return; }
-        const id = deps.ytVideoId(url);
+        const id = o.ytVideoId(url);
         if (!id){ toast('유튜브 링크를 인식하지 못했어요'); return; }
         const title = await deps.asyncPrompt({ title: '곡 제목', message: '뮤직바에 보일 곡 제목 (선택)', defaultValue: (song && song.id === id && song.title) || '', maxLength: deps.songTitleMax });
         const next = { id, title: String(title || '').trim().slice(0, deps.songTitleMax) };

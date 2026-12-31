@@ -148,7 +148,7 @@ function mkEnv(o){
   /* 🧸 말랑이(mallang.js createMallang 의 반환값) 가짜 — 선물 보내기 창만 */
   /* 🎄 받은 편지 칸(letter-box.js) 가짜 — 부른 차례만 적는다(그 모듈은 sim-letter-box) */
   env.boxCalls = []; env.boxTab = false;
-  env.letterBox = { enter: () => env.boxCalls.push('enter'), select: () => env.boxCalls.push('select'), leave: () => env.boxCalls.push('leave'), render: () => env.boxCalls.push('render'), hasTab: () => env.boxTab };
+  env.letterBox = { setOnChange: (fn) => { env.boxChange = fn; }, enter: () => env.boxCalls.push('enter'), select: () => env.boxCalls.push('select'), leave: () => env.boxCalls.push('leave'), render: () => env.boxCalls.push('render'), hasTab: () => env.boxTab };
   env.mallangMod = {
     openGift: (fid, nm) => env.calls.push('openGift ' + fid + ' ' + nm),
   };
@@ -393,7 +393,7 @@ async function behave(src){
     { const btn = () => rail[2], keep = e.myInbox;
       e.boxCalls = []; e.boxTab = false; m.setInboxSec('mail'); m.renderInbox();
       chk(btn().hidden === true && e.boxCalls.join() === 'leave', '  받은 편지가 없으면 메뉴를 숨긴다 · 우편을 그릴 땐 추천곡을 멈춘다');
-      e.boxTab = true; m.renderInbox(); chk(btn().hidden === false, '  받은 편지가 있으면 메뉴에 보인다');
+      e.boxTab = true; e.boxChange(); chk(btn().hidden === false, '  편지를 받으면(상태 알림) 다시 그려 메뉴에 보인다');
       e.boxTab = false; e.boxCalls = []; m.setInboxSec('xmas'); m.renderInbox();
       chk(e.boxCalls.join() === 'select,render' && btn().hidden === false && btn().classList.contains('on'), '  칸을 고르면 봉투부터 그린다 · 보고 있는 동안은 메뉴를 숨기지 않는다');
       e.boxCalls = []; m.inboxLeave(); m.retryIfFailed(); chk(e.boxCalls.join() === 'leave,enter', '  벗어나면 멈추고 · 알림함에 들어오면 받는다');

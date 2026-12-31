@@ -793,6 +793,7 @@ async function markAllRead(){
 /* 📢 관리자 소식 올리기 — 서버가 받으면 true(실패는 오류 번호로 알렸다) */
 const sendBroadcast = (o)=>noticeFeed.sendBroadcast(o);
 
+letterBox.setOnChange(renderInbox);   // 🎄 받은 편지를 받거나 못 받으면 다시 그린다
 return {
   renderMyHomeFriendList,                          // 👥 친구 목록 그리기 — 친구 구독 · 마이홈 열기 · 검색 입력
   friendSearchToggle: _mhFriendSearchToggle,       // 🔍 검색줄 열고 닫기 — Ctrl+F · Esc · ✕ · 탭 바꾸기 · 마이홈 닫기

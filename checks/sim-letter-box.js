@@ -26,12 +26,15 @@ function world(o){
   const S = { els, reqs: [], songs: [], errs: [], reads: 0, changes: 0, store: {}, me: 'authMe00001', resets: [], hold: null, received: o.received || {}, fail: null, active: true };
   const authed = { get: async (p, opt) => { S.reqs.push(p); if (S.hold) await S.hold; if (S.fail) throw S.fail; if (opt.onOwner) opt.onOwner('u1'); return { received: S.received, letters: {}, returned: {}, ornament: null }; } };
   const api = lm(SRC.api).createXmasApi({ authed, rules: R, myCode: () => S.me, storageBucket: () => 'b', fetch: async () => { throw new Error('부르지 않는다'); }, warn(){} });
+  const marks = R.createReadMarks({ storage: { getItem: (k) => (k in S.store ? S.store[k] : null), setItem: (k, v) => { S.store[k] = v; } }, me: () => S.me });
+  marks.onAdd(() => { S.reads++; });
   const box = lm(o.src || SRC.box).createLetterBox({
     doc: { getElementById: (i) => els[i], createElement: mkEl },
     fetchLetters: () => api.received(), gotOf: R.gotOf,
-    readMarks: R.createReadMarks({ storage: { getItem: (k) => (k in S.store ? S.store[k] : null), setItem: (k, v) => { S.store[k] = v; } }, me: () => S.me }),
+    readMarks: marks,
     songBar: () => { let song = null; return { set: (s) => { song = s; S.songs.push(s ? s.id : null); }, get: () => song }; },
-    onChange: () => { S.changes++; if (S.active) box.render(); }, onRead: () => { S.reads++; }, notifyError: (c) => S.errs.push(c) });
+    notifyError: (c) => S.errs.push(c) });
+  box.setOnChange(() => { S.changes++; if (S.active) box.render(); });
   box.start({ onReset: (fn) => S.resets.push(fn) });
   return { S, els, box };
 }

@@ -21,7 +21,7 @@ const TIMER_MAX_MS = 2147483647;   // setTimeout 이 받는 가장 긴 기다림
  * @param {{ doc?:Document, win?:Window, THREE:any, ps1Dither:any, rules:any, treeMod:any, net:()=>any, serverNow:()=>number|null,
  *           onClock:(fn:()=>void)=>(()=>void), notifyError:(code:string, err?:any)=>void, toast:(msg:string)=>void, escRegisterWindow:Function,
  *           onSizeChange:()=>void, idbGet:(k:string)=>Promise<string|null>, idbPut:(k:string, v:string)=>any,
- *           song:any, letterMod:any,
+ *           song:any, letterMod:any, readMarks:any, ytVideoId:(url:string)=>string|null,
  *           storage:()=>Storage|null, twNav:{ NAV:any, on:Function }, random:()=>number,
  *           bgmMod:any, winBgmMod:any, creditMod:any, Audio:(Function|null), save:(k:string, v:string)=>any, officeMode:()=>boolean, warn:Function,
  *           bgmHush:{ hush:()=>any, unhush:(h:any)=>void }, panelFit:{ fitTopLeft:Function },
@@ -65,7 +65,7 @@ const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 맨 앞에 붙
   song.onPlay((on, taken) => { if (!on && taken) return; bgm.duck(on); });
   paintBgmBtn();
   const letter = deps.letterMod.createXmasLetter({ doc, rules, net, song, serverNow, schedule: () => sch(), toast, notifyError, escRegisterWindow: deps.escRegisterWindow,
-    storage: deps.storage, onDot: (on) => btn.classList.toggle('xm-dot', on) });
+    readMarks: deps.readMarks, ytVideoId: deps.ytVideoId, onDot: (on) => btn.classList.toggle('xm-dot', on) });
 
   let treeNo = 0, mine = null, ornList = [], chosen = { kind: 'star', img: null }, lastHangAt = NaN, busy = false, seq = 0;
 

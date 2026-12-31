@@ -895,11 +895,14 @@ const plLikeUi = TwPlaylistLikeUi.createPlaylistLikeUi({ likeRules: TwPlaylistLi
    서버는 xmas-api.js(/v2/xmas · /v2/me/xmas · 그림은 Storage). 서버 기능 표(shared/server-features.js)가 꺼져 있으면 만들지 않는다(런처 버튼은 html 에서 hidden 으로 시작해 그대로 숨는다 · NAV.XMAS 는 걸리지 않아 아무 일도 안 한다). */
 const xmasApiMod = TwXmasApi.createXmasApi({ authed: TwApi.authed, rules: TwXmasRules, myCode: ()=>getMyUserId(), storageBucket: ()=>firebaseAPI.storageBucket(),
   fetch: (...a)=>window.fetch(...a), warn: (...a)=>console.warn(...a) });   // 🌐 크리스마스 서버 endpoint
-const xmasSongMod = TwXmasSong.createXmasSong({ companion: ()=>window.companion, ytVideoId: (u)=>plMod.ytVideoId(u), asyncPrompt: (...a)=>asyncPromptMod.asyncPrompt(...a), toast: (...a)=>toast(...a), songTitleMax: TwXmasRules.SONG_TITLE_MAX });
+const xmasSongMod = TwXmasSong.createXmasSong({ companion: ()=>window.companion, asyncPrompt: (...a)=>asyncPromptMod.asyncPrompt(...a), toast: (...a)=>toast(...a), songTitleMax: TwXmasRules.SONG_TITLE_MAX });
+const xmasReadMarks = TwXmasRules.createReadMarks({ storage: localStorage, me: ()=>getMyUserId() });   // 받은 편지 읽음(이 PC) — 창과 알림함이 같이 쓴다
 const xmasWinMod = !TwServerFeatures.on('xmas') ? null : TwXmasWindow.createXmasWindow({ THREE, ps1Dither: TwPs1Dither, rules: TwXmasRules, treeMod: TwXmasTree, net: ()=>xmasApiMod, serverNow: ()=>TwRtHub.store.serverNow(),
   onClock: (fn)=>TwRtHub.store.onClock(fn), notifyError: (...a)=>TwErrorCodes.notify(...a), toast: (...a)=>toast(...a),
   escRegisterWindow: (...a)=>winStackMod.escRegisterWindow(...a), onSizeChange: ()=>applyDesktopRunClass(), osDrag: TwOsDrag.createOsDrag({ doc: document, companion: ()=>window.companion }),
   idbGet: (k)=>glbIdbMod._glbIdbGet(k), idbPut: (k, v)=>glbIdbMod._glbIdbPut(k, v), song: xmasSongMod, letterMod: TwXmasLetter, storage: localStorage,
+  readMarks: xmasReadMarks,
+  ytVideoId: (u)=>plMod.ytVideoId(u),
   twNav: twNav,
   random: ()=>Math.random(),
   panelFit: TwPanelFit,
@@ -1567,10 +1570,8 @@ const letterBoxMod = TwLetterBox.createLetterBox({
   doc: document,
   fetchLetters: ()=>xmasApiMod.received(),
   gotOf: TwXmasRules.gotOf,
-  readMarks: TwXmasRules.createReadMarks({ storage: localStorage, me: ()=>getMyUserId() }),
+  readMarks: xmasReadMarks,
   songBar: (el)=>xmasSongMod.bar(el),
-  onChange: ()=>inboxMod.renderInbox(),
-  onRead: ()=>{ if(xmasWinMod) xmasWinMod.letter.repaintDot(); },
   notifyError: (...a)=>TwErrorCodes.notify(...a),
 });
 const inboxMod = TwMyHomeInbox.createMyHomeInbox({

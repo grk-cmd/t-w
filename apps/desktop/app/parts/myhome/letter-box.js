@@ -14,9 +14,9 @@
  *           gotOf:(got:any)=>Array<{ n:number, text:string, song:{ id:string, title:string }|null }>,
  *           readMarks:{ get:()=>Set<number>, add:(n:number)=>void },
  *           songBar:(el:HTMLElement)=>{ set:(song:object|null)=>void, get:()=>object|null },
- *           onChange:()=>void, onRead:()=>void, notifyError:(code:string, err?:any)=>void }} deps
+ *           notifyError:(code:string, err?:any)=>void }} deps
  *   fetchLetters — 받은 편지 서버 읽기(xmas-api received) · readMarks — 이 PC 읽음 표시(크리스마스 창과 같은 것)
- *   songBar — 추천곡 바(xmas-song) · onChange — 상태가 바뀜(우편함 다시 그리기) · onRead — 편지를 읽음(런처 빨간 점 다시 보기)
+ *   songBar — 추천곡 바(xmas-song)
  */
 function createLetterBox(deps){
   const doc = deps.doc;
@@ -24,13 +24,11 @@ function createLetterBox(deps){
   const gotOf = deps.gotOf;
   const readMarks = deps.readMarks;
   const songBar = deps.songBar;
-  const onChange = deps.onChange;
-  const onRead = deps.onRead;
   const notifyError = deps.notifyError;
   const $ = (id) => doc.getElementById(id);
 
   let status = 'idle', letters = [], openedN = null, gen = 0;   // gen — 세션 reset 마다 올린다(앞 계정의 늦은 답을 버린다)
-  let bar = null;
+  let bar = null, onChange = () => {};
 
   /* manual — 사용자가 이 칸을 고르거나 «다시 시도» 를 눌렀다. 그때만 오류 번호를 띄운다 */
   async function load(manual){
@@ -84,7 +82,7 @@ function createLetterBox(deps){
     $('mhLtrCnt').textContent = letters.length + '통';
     $('mhLtrOpened').hidden = !g;
     $('mhLtrBack').hidden = letters.length < 2;
-    if (g && !readMarks.get().has(g.n)){ readMarks.add(g.n); onRead(); }
+    if (g && !readMarks.get().has(g.n))readMarks.add(g.n);
     $('mhLtrText').textContent = g ? g.text : '';
     $('mhLtrSongRow').hidden = !(g && g.song);
     setSong(g ? g.song : null);
@@ -101,7 +99,10 @@ function createLetterBox(deps){
     session.onReset(() => { gen++; status = 'idle'; letters = []; openedN = null; render(); onChange(); });   // render — 화면에 남은 글 · 곡도 비운다
   }
 
-  return { start, enter, select, leave, render, hasTab };
+  /** 상태가 바뀌면 부를 것 — 우편함이 만들 때 다시 그리기를 건다(이 모듈은 우편함을 모른다) */
+  const setOnChange = (fn) => { onChange = fn; };
+
+  return { start, setOnChange, enter, select, leave, render, hasTab };
 }
 
 const api = Object.freeze({ createLetterBox });
