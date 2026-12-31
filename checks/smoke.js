@@ -874,6 +874,7 @@ PRELOAD.push('creator-face.js');
 PRELOAD.push('bug-images.js');   // 📎 버그제보 답글 사진(window.TwBugImages) — app.js 가 bugBoardUi 에 넘긴다
 PRELOAD.push('bug-logs.js');   // 🩺 버그제보 진단 기록 보관 · 자동 보내기
 PRELOAD.push('bug-log-ui.js');
+PRELOAD.push('bug-status-board.js');   // 📋 버그 현황판
 PRELOAD.push('bug-board-ui.js');
 /* noise.js — 🌙 백색소음. app.js 가 INIT 뒤에서 createNoise 로 만든다(M23). */
 PRELOAD.push('noise.js');

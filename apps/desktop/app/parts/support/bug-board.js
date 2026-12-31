@@ -19,6 +19,8 @@ const BUG_STATUS = Object.freeze({ new: '접수', checking: '확인 중', review
 const BUG_RESOLVED = Object.freeze(['fixed', 'norepro']);   // 해결된 글 — 서버가 진단 기록을 지운다
 /* 글쓴이가 답글과 함께 고르는 상태 — 서버가 글쓴이에게 받는 셋과 같다. 버튼 이름은 글쓴이 말투로 */
 const BUG_AUTHOR_STATUS = Object.freeze([['checking', '확인 중'], ['unfixed', '해결 안 됨'], ['fixed', '해결 완료']]);
+/* 📋 현황판 신호 — [열쇠(서버 이름의 소문자), 줄에 보이는 이름, 맨 위 색 설명] */
+const BUG_SIGNALS = Object.freeze([['waiting', '대기 중', '대기 중'], ['working', '작업 중', '작업 중'], ['done', '작업 완료', '작업 완료 · 다음 업데이트 때 반영돼요']]);
 const KAKAO_RE = /^https:\/\/open\.kakao\.com\/.+/;   // 오픈카톡 주소 판정 한 곳(길이 300 은 입력칸 maxlength · 서버가 다시 본다)
 const BUG_VIS_NOTE = '공개 범위는 운영자 답변이나 내 답글이 달리기 전까지만 바꿀 수 있어요.';
 const BUG_VIS_LOCKED = '운영자 답변이나 내 답글이 달린 글은 공개 범위를 바꿀 수 없어요.';
@@ -197,7 +199,7 @@ function similarPosts(title, items, max){
     .sort((x, y) => (y.s - x.s) || ((y.it.ts || 0) - (x.it.ts || 0))).slice(0, lim).map(x => x.it);
 }
 
-const out = { BUG_PAGE, BUG_ANON, BUG_TITLE_MAX, BUG_BODY_MAX, BUG_ENV_MAX, BUG_ANS_MAX, BUG_CATS, BUG_STATUS, BUG_RESOLVED, BUG_AUTHOR_STATUS, KAKAO_RE,
+const out = { BUG_PAGE, BUG_ANON, BUG_TITLE_MAX, BUG_BODY_MAX, BUG_ENV_MAX, BUG_ANS_MAX, BUG_CATS, BUG_STATUS, BUG_RESOLVED, BUG_SIGNALS, BUG_AUTHOR_STATUS, KAKAO_RE,
   BUG_VIS_NOTE, BUG_VIS_LOCKED, GUIDE_TEXT, ANSWER_CONFLICT_TEXT, CONFIG_CONFLICT_TEXT, KAKAO_LINK_RULE, checkPost, canChangeVis,
   BUG_DRAFT_KEY, BUG_DRAFT_MAX, draftIsEmpty, draftsRead, draftsWrite, draftsSave, draftsRemove, draftDirty,
   BUG_SIMILAR_MAX, BUG_SIMILAR_MIN, BUG_SIMILAR_FETCH, titleWords, titleSimilarity, similarPosts,

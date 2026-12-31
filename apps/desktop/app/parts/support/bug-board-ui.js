@@ -18,6 +18,8 @@
      [답글 등록] 은 사진을 먼저 올리고(E-BUG-09) 그 주소를 답글에 싣는다. 서버가 받기 전엔 server-features bugImages 가 꺼져 칸 · 사진 줄을 그리지 않는다.
    ★ 🩺 진단 기록 — 글쓰기에 동의 칸 · 동의한 제보는 올린 직후 이 PC 에 보관했다가 요청받으면 자동으로(bug-logs.js) · 보관본이 없으면 답글에 파일을 붙인다(bug-log-ui.js).
      서버가 받기 전엔 server-features bugLogs 가 꺼져 칸 · 줄을 그리지 않고 보관도 하지 않는다.
+   ★ 📋 현황판 — [제보하기] 를 누르면 글쓰기보다 먼저(bug-status-board.js). 올라간 것이 없으면 바로 글쓰기 · 못 받으면 알리고(E-BUG-13) 글쓰기 — 현황판은 안내라 제보를 막지 않는다.
+     서버가 받기 전엔 server-features bugStatusBoard 가 꺼져 요청 없이 바로 글쓰기.
    classic script — bug-board.js · bug-api.js 다음 · app.js 보다 먼저 싣는다(window.TwBugBoardUi). app.js 가 createBugBoardUi(deps) 로 만든다. */
 (function(){
 'use strict';
@@ -36,6 +38,7 @@
  *   bugImages: ReturnType<typeof window.TwBugImages.createBugImages>,   // 📎 고르기 칸 · 작은 그림 · 크게 보기(bug-images.js)
  *   bugLogs: ReturnType<typeof window.TwBugLogs.createBugLogs>,         // 🩺 이 PC 보관 · 자동 보내기(bug-logs.js)
  *   bugLogUi: ReturnType<typeof window.TwBugLogUi.createBugLogUi>,      // 🩺 동의 칸 · 파일 고르기 · 줄(bug-log-ui.js)
+ *   statusBoard: ReturnType<typeof window.TwBugStatusBoard.createBugStatusBoard>,   // 📋 현황판 창(bug-status-board.js)
  * }} deps */
 function createBugBoardUi(deps){
 const bugApi = deps.bugApi;
@@ -53,6 +56,7 @@ const serverFeatures = deps.serverFeatures;
 const bugImages = deps.bugImages;
 const bugLogs = deps.bugLogs;
 const bugLogUi = deps.bugLogUi;
+const statusBoard = deps.statusBoard;
 const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 닫거나 탭을 옮길 때 쓰던 글을 묻는 LEAVE_GUARD 를 건다
 
   const $ = (id) => document.getElementById(id);
@@ -75,6 +79,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     image: (e) => notifyError('E-BUG-09', e),    // [답글 등록] 앞 📎 사진 올리기
     logs: (e) => notifyError('E-BUG-10', e),     // [답글 등록] 앞 🩺 기록 올리기
     logsOff: (e) => notifyError('E-BUG-11', e),  // 🩺 [그만두기]
+    board: (e) => notifyError('E-BUG-13', e),    // [제보하기] 앞 📋 현황판
     like: (e) => notifyError('E-BUG-05', e),     // 👍
     vis: (e) => notifyError('E-BUG-06', e),      // 공개 범위 바꾸기
     quota: (e) => notifyError('E-BUG-07', e),    // 글쓰기 «오늘 N건 남음»
@@ -98,7 +103,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
   let filter = 'all', cursors = [null], nextCursor = null;
   let rows = [];              // 지금 목록에 그린 줄(봤음 뒤 «새 답변» 표시를 끄려고)
   let seenWhile = new Set();  // 지금 목록 요청이 나간 뒤 «봤음» 이 끝난 글 — 요청마다 새로 만든다(다음 답의 진짜 새 답변을 숨기지 않게)
-  let listGen = 0, postGen = 0, quotaGen = 0;
+  let listGen = 0, postGen = 0, quotaGen = 0, boardGen = 0;
   let cur = null;             // 연 글 { number, post(받았으면) }
   let pick = null;            // 📎 답글 사진 고르기 칸(그 글을 그릴 때 만든다 · 다시 그리면 버린다)
   let logPick = null;         // 🩺 답글 기록 고르기 칸(pick 과 같다)
@@ -127,6 +132,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     $('bbListView').style.display = view === 'list' ? '' : 'none';
     $('bbDetailView').style.display = view === 'detail' ? '' : 'none';
     $('bbWriteView').style.display = view === 'write' ? '' : 'none';
+    boardGen++; $('bbWriteBtn').disabled = false; statusBoard.hide();
     hideSimilar(); hideLeave(); bugLogUi.consent.hideAsk(); bugImages.closeViewer();   // 화면을 바꾸면 덮는 칸(비슷한 제보 · 저장할까요? · 사진 크게 보기)도 닫는다
     $('bbDetailView').scrollTop = 0; $('bbWriteView').scrollTop = 0;
   }
@@ -462,6 +468,19 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     btn.classList.toggle('on', r.liked); btn.disabled = r.liked; btn.textContent = '👍 나도 겪었어요 ' + r.likeN;
   }
 
+  /* 📋 [제보하기] — 현황판을 먼저. 받는 동안 다른 화면으로 옮겼거나(boardGen) 탭 · 마이홈이 닫혔으면 아무것도 띄우지 않는다 */
+  async function startWrite(){
+    if(!ready || !serverFeatures.on('bugStatusBoard')){ openWrite(); return; }
+    const btn = $('bbWriteBtn'), g = ++boardGen;
+    const here = () => { if(g !== boardGen) return false; btn.disabled = false; return $('bbListView').offsetParent !== null; };
+    btn.disabled = true;
+    let items;
+    try{ items = await statusBoard.load(); }
+    catch(e){ if(here()){ report(e, 'board'); openWrite(); } return; }
+    if(!here()) return;
+    if(items.length) statusBoard.show(items, openWrite); else openWrite();
+  }
+
   /* ── 글쓰기 ─────────────────────────────────────────── */
   function openWrite(){
     if(!ready){ toast('로그인 뒤에 쓸 수 있어요'); return; }
@@ -720,7 +739,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     }));
     $('bbPrev').addEventListener('click', () => { if(cursors.length > 1){ cursors.pop(); loadList(); } });
     $('bbNext').addEventListener('click', () => { if(nextCursor != null){ cursors.push(nextCursor); loadList(); } });
-    $('bbWriteBtn').addEventListener('click', openWrite);
+    $('bbWriteBtn').addEventListener('click', startWrite);
     document.querySelectorAll('input[name="bbWVis"]').forEach(r => r.addEventListener('change', paintAnon));
     $('bbWNotice').addEventListener('change', () => { paintAnon(); paintLogs(); });
     $('bbWCancel').addEventListener('click', () => askLeave(leaveLead(), () => show('list')));
@@ -758,6 +777,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
       if(bugLogUi.consent.askOpen()){ e.preventDefault(); bugLogUi.consent.hideAsk(); }   // [유지]
       else if(leaveOpen()){ e.preventDefault(); hideLeave(); }   // «저장할까요?» 에서 Esc = 계속 쓰기
       else if(similarOpen()){ e.preventDefault(); hideSimilar(); }
+      else if(statusBoard.isOpen()){ e.preventDefault(); statusBoard.hide(); }
     }, true);
     $('bbWNotice').addEventListener('change', (e) => {
       // 공지는 공개 글이다 — 고르는 동안 공개 범위를 공개로 묶는다

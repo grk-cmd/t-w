@@ -72,11 +72,19 @@
 - 함정: 동의 문구는 html 에 있고 처리방침과 짝이다 — 하나만 바꾸지 않는다. 앱은 받은 기록의 크기 · 기간만 보이고 파일은 웹 관리자에서 받는다.
 - 검사: `checks/sim-bug-logs.js` · `checks/sim-bug-board.js`.
 
+## bug-status-board.js — 📋 버그 현황판 창(classic script `window.TwBugStatusBoard`)
+- 책임: [제보하기] 를 누르면 글쓰기보다 먼저 나오는 «이미 알고 있는 문제» 창(`#bbStatus`) — 신호 공(대기 중 · 작업 중 · 작업 완료) · 제목 · 올린 날, 제목을 누르면 내용. 글은 관리자가 웹 관리자에서 채택하며 적은 것이고 원본은 서버다.
+- deps: `api`(`{ board() }` 서버 답 그대로 — endpoint 가 생기기 전엔 `noServer('bugStatusBoard')` · #1498) · `lib`(`TwBugBoard` — `BUG_SIGNALS`) · `safeHtml`(`TwSafeHtml`).
+- 내놓는 것: `createBugStatusBoard(deps)` → `{ load, show(items, write), hide, isOpen }`. 순수: `itemsOf(답, signals)`(완료 → 작업 중 → 대기 · 최근 순).
+- 실패: 모양이 틀리면 `SHAPE` 로 던진다(빈 현황판으로 돌리지 않는다). 알림 · 다음 화면은 bug-board-ui.js `startWrite` — `E-BUG-13` 을 알리고 글쓰기로 간다(현황판은 안내라 제보를 막지 않는다).
+- 함정: 서버는 원래 제보의 번호 · 글쓴이 · 본문을 주지 않는다(비공개 · 익명 제보도 채택할 수 있다). 화면에 더하지 말 것. 올라간 것이 없으면 창 없이 바로 글쓰기.
+- 검사: `checks/sim-bug-status-board.js` · 흐름은 `checks/sim-bug-board.js` §4.
+
 ## bug-board-ui.js — 🐞 버그제보 게시판 화면(classic script `window.TwBugBoardUi`)
 - 책임: 마이홈 «버그제보» 탭의 목록 → 상세 → 글쓰기 세 화면 · 탭 «새 답변» 배지. 관리자(앱 창 그대로 · 속만 서버)의 답변 칸 · 🔗 오픈카톡 기본 링크 폼도 이 파일 안이다.
-- deps: `bugApi`(`createBugApi` 인스턴스) · `bugReportLink`(원격 설정 `bugReport.link` 읽는 함수 — 답변 칸 [💬 오픈카톡] 기본 주소) · `lib`(`TwBugBoard`) · `apiErrors`(`TwApiErrors.store`) · `notifyError`(`TwErrorCodes.notify`) · `toast` · `escHtml` · `safeHtml`(`TwSafeHtml`) · `isAdmin`(읽는 함수) · `rtOn`(`TwRtHub.store.on`) · `serverFeatures`(`TwServerFeatures` — 📎 `bugImages` · 🙈 `bugAnon`) · `bugImages`(`createBugImages` 인스턴스).
+- deps: `bugApi`(`createBugApi` 인스턴스) · `bugReportLink`(원격 설정 `bugReport.link` 읽는 함수 — 답변 칸 [💬 오픈카톡] 기본 주소) · `lib`(`TwBugBoard`) · `apiErrors`(`TwApiErrors.store`) · `notifyError`(`TwErrorCodes.notify`) · `toast` · `escHtml` · `safeHtml`(`TwSafeHtml`) · `isAdmin`(읽는 함수) · `rtOn`(`TwRtHub.store.on`) · `serverFeatures`(`TwServerFeatures` — 📎 `bugImages` · 🙈 `bugAnon`) · `bugImages`(`createBugImages` 인스턴스) · `statusBoard`(`createBugStatusBoard` 인스턴스).
 - 내놓는 것: `createBugBoardUi(deps)` → `{ start, reset, refreshBadge }` — `start` 는 app-boot STEPS 의 `bugBadge`(배지 한 번 · realtime resync 때 한 번 다시), `reset` 은 계정을 놓을 때(account.js). 우편함 고리 `window._bugBoardOpen(번호)` · `window._bugBoardRefreshBadge(번호)` 를 만들 때 건다.
-- 실패: 갈래로 — 안내는 그 칸 문구 · 공통은 공통 번호 · 그 밖은 `E-BUG-01`(목록) · `02`(글) · `03`(등록) · `04`(답글) · `05`(👍) · `06`(공개 범위) · `07`(오늘 남은 수) · `09`(답글 앞 📎 사진 올리기) · 관리자 `20`(답변) · `21`(링크 폼 열기) · `22`(링크 저장). 없는 글 · 남의 비공개 글은 번호 없이 그 화면.
+- 실패: 갈래로 — 안내는 그 칸 문구 · 공통은 공통 번호 · 그 밖은 `E-BUG-01`(목록) · `02`(글) · `03`(등록) · `04`(답글) · `05`(👍) · `06`(공개 범위) · `07`(오늘 남은 수) · `09`(답글 앞 📎 사진 올리기) · `13`([제보하기] 앞 📋 현황판) · 관리자 `20`(답변) · `21`(링크 폼 열기) · `22`(링크 저장). 없는 글 · 남의 비공개 글은 번호 없이 그 화면.
 - 함정:
   - 목록 · 글 · 남은 수 받기마다 번호(gen)를 쥔다 — 그사이 다른 필터 · 다른 글 · reset 이면 늦은 답을 버린다. 쓰기는 한 번에 하나(busy).
   - 시작 전 · reset 뒤엔 받지 않는다(«로그인 뒤에 볼 수 있어요»). 배지를 타이머로 되풀이하지 않는다.
