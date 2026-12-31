@@ -18,7 +18,7 @@ const chk = (ok, msg) => { if (ok){ pass++; say('  ✓ ' + msg); } else { fail++
 
 const GEN = path.join(ROOT, 'scripts', 'build-help-search.js');
 if (!fs.existsSync(GEN) || !fs.existsSync(path.join(DIR, 'search.js'))){ say('  ? 원본 못 찾음 — scripts/build-help-search.js · firebase/hosting/help/search.js'); process.exit(2); }
-const { build, withIds } = require(GEN);
+const { build, withIds, APP_COPY } = require(GEN);
 const SRC = fs.readFileSync(path.join(DIR, 'search.js'), 'utf8');
 /* search.js 를 화면 없이 불러 규칙(core)만 받는다 — 고친 글로도 불러 mutation test 에 쓴다 */
 const load = (src) => { const m = { exports: {} }; new Function('module', 'window', 'document', src)(m, undefined, undefined); return m.exports; };
@@ -29,7 +29,8 @@ const P = C.prepare(IX);
 say('── 1. 검색표가 최신');
 const files = build(ROOT);
 for (const [rel, content] of Object.entries(files)){
-  const p = path.join(ROOT, rel);
+  // 러너 무대는 apps/desktop/app 을 맨 위로 펼친다(run.js stage)
+  const p = [rel, rel.replace(/^apps\/desktop\/app\//, '')].map(r => path.join(ROOT, r)).find(f => fs.existsSync(f)) || path.join(ROOT, rel);
   const cur = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
   chk(cur === content, `${rel} — 원본에서 다시 만든 것과 같다 (다르면 npm run help:build)`);
 }
@@ -189,6 +190,12 @@ for (const q of ['캐릭터', '꾸미기 색', '방 만들기', '친구', '설�
 }
 chk(shapeOk, '결과 — 같은 자리 두 번 없음 · 목록 ' + C.LIST + '줄 · 한 편 ' + C.PER_PAGE + '개까지' + (why ? ' (' + why + ')' : ''));
 
+{
+  /* 앱 사본 — 버그 제보 앞 안내(support/bug-help.js)가 같은 규칙으로 찾는가 */
+  const w = {}; new Function('module', 'window', 'document', files[APP_COPY])(undefined, w, undefined);
+  const q = '태블릿 연결이 자꾸 풀려요', a = C.search(P, q), b = w.TwHelpSearch.search(w.TwHelpSearch.prepare(IX), q);
+  chk(!!a.answer && a.score > 0 && b.score === a.score && b.answer.h === a.answer.h && C.search(P, '').score === 0, '앱 사본 — 같은 질문에 같은 답 · 같은 점수(빈 질문은 0)');
+}
 say('── 5. mutation test — 하나라도 못 잡으면 빨강');
 const page1 = html['1-1'];
 chk(withIds(page1.replace(/ id="s\d+"/g, '')) === page1, '소제목 id 는 다시 매겨도 같다');
@@ -216,6 +223,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'help-search-'));
 try {
   const H = path.join(tmp, 'firebase', 'hosting', 'help'); fs.mkdirSync(H, { recursive: true });
   const D = path.join(tmp, 'docs', 'help-search'); fs.mkdirSync(D, { recursive: true });
+  fs.writeFileSync(path.join(H, 'search.js'), SRC);
   for (const f of ['toc.json', 'index.html'].concat(slugs.map(s => s + '.html'))) fs.copyFileSync(path.join(DIR, f), path.join(H, f));
   fs.copyFileSync(path.join(ROOT, 'docs', 'help-search', 'words.json'), path.join(D, 'words.json'));
   const faq = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'help-search', 'faq.json'), 'utf8'));

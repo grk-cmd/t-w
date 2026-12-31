@@ -72,6 +72,15 @@
 - 함정: 동의 문구는 html 에 있고 처리방침과 짝이다 — 하나만 바꾸지 않는다. 앱은 받은 기록의 크기 · 기간만 보이고 파일은 웹 관리자에서 받는다.
 - 검사: `checks/sim-bug-logs.js` · `checks/sim-bug-board.js`.
 
+## bug-help.js — 📘 올리기 전 도움말 안내(classic script `window.TwBugHelp`)
+- 책임: 제보 제목에 맞는 FAQ 하나 찾기 · 그 자리로 도움말 탭 열기. 창(`#bbSimilar` 안 `#bbHelp`)은 bug-board-ui.js 가 «비슷한 제보» 와 한 창으로 그린다.
+- 데이터: 도움말 사이트의 `search.json`(`TwHelpSite.SEARCH_URL`)을 [등록] 때 받아 앱을 켠 동안 기억한다. 찾기는 이 PC 안에서만 하고 제목은 보내지 않는다. 규칙은 `vendor/help-search/help-search.js` — `firebase/hosting/help/search.js` 의 사본(`npm run help:build` 가 만들고 `sim-help-search` 가 견준다).
+- deps: `search`(`TwHelpSearch`) · `fetchIndex(signal)` · `isMac` · `openAt(편, 자리)` · `note`(진단 기록). 앱에서는 `wireBugHelp({ twNav })` 가 잇는다(도움말 탭은 창 열기 통로 `NAV.HELP` 로 연다 — 직접 부르면 순환이 된다).
+- 내놓는 것: `find(제목)` → `{ title, text, page, anchor }` 또는 `null` · `open(찾은 것)`.
+- 실패: 안내라서 제보를 막지 않는다. 못 받거나 모양이 틀리면 진단 기록에 한 줄 남기고 `null`(창 없음) — 오류 번호는 없다. 기다림은 3초까지. 실패는 기억하지 않아 다음 [등록] 때 다시 받는다.
+- 함정: `search.json` 에 `Access-Control-Allow-Origin` 이 있어야 앱(file://)이 받는다(`firebase/firebase.json`) — **도움말 사이트를 앱보다 먼저 배포**한다. `HELP_MIN` 을 낮추면 진짜 버그 제목에 엉뚱한 답이 붙는다.
+- 검사: `checks/sim-bug-help.js` · 흐름은 `checks/sim-bug-board.js` §4.
+
 ## bug-status-board.js — 📋 버그 현황판 창(classic script `window.TwBugStatusBoard`)
 - 책임: [제보하기] 를 누르면 글쓰기보다 먼저 나오는 «이미 알고 있는 문제» 창(`#bbStatus`) — 신호 공(대기 중 · 작업 중 · 작업 완료) · 제목 · 올린 날, 제목을 누르면 내용. 글은 관리자가 웹 관리자에서 채택하며 적은 것이고 원본은 서버다.
 - deps: `api`(`{ board() }` 서버 답 그대로 — endpoint 가 생기기 전엔 `noServer('bugStatusBoard')` · #1498) · `lib`(`TwBugBoard` — `BUG_SIGNALS`) · `safeHtml`(`TwSafeHtml`).

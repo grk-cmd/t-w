@@ -11,16 +11,19 @@
 const HELP_ORIGIN = 'https://help.together-working.com';   // 우리 도메인 — 페이지를 다른 곳으로 옮겨도 앱을 다시 내지 않게(지금은 Firebase Hosting 맞춤 도메인)
 const HELP_PATH = '/';   // 도움말 전용 Hosting 사이트(together-working-help) — 맨 위가 목차
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,15}$/;               // 'index' · '3' · '4-1'
+const ANCHOR_RE = /^[a-z][0-9]{1,3}$/;                      // 소제목 's4' · FAQ 'f12'(scripts/build-help-search.js 가 단다)
 const isSlug = (s) => typeof s === 'string' && SLUG_RE.test(s);
 const THEMES = Object.freeze(['default', 'bubble']);        // 앱 테마 이름(shared/theme.js getTheme)
 const MSG_TYPE = 'tw-help', MSG_V = 1;
 const MAX_GROUPS = 20, MAX_PAGES = 60, MAX_TEXT = 60;
 
-/* 칸 안에서 열 주소 — 모르는 편은 목차(index), 모르는 테마는 기본 */
-function pageUrl(page, theme){
+/* 도움말 검색표 — 버그 제보를 올리기 전에 맞는 FAQ 를 찾는다(support/bug-help.js) */
+const SEARCH_URL = HELP_ORIGIN + HELP_PATH + 'search.json';
+/* 칸 안에서 열 주소 — 모르는 편은 목차(index), 모르는 테마는 기본 · anchor 는 그 편 안 자리(모르면 뺀다) */
+function pageUrl(page, theme, anchor){
   const p = isSlug(page) ? page : 'index';
   const t = THEMES.indexOf(theme) >= 0 ? theme : 'default';
-  return HELP_ORIGIN + HELP_PATH + (p === 'index' ? '' : p) + '?theme=' + t + '&embed=1';
+  return HELP_ORIGIN + HELP_PATH + (p === 'index' ? '' : p) + '?theme=' + t + '&embed=1' + (typeof anchor === 'string' && ANCHOR_RE.test(anchor) ? '#' + anchor : '');
 }
 /* 안쪽 틀이 옮겨 가도 되는 주소인가 — 도움말 전용 사이트(HELP_ORIGIN)만 */
 function isHelpUrl(u){
@@ -54,7 +57,7 @@ function readMessage(origin, data){
   return { page: data.page, toc: readToc(data.toc) };
 }
 
-const api = { HELP_ORIGIN, HELP_PATH, THEMES, pageUrl, isHelpUrl, readToc, readMessage };
+const api = { HELP_ORIGIN, HELP_PATH, SEARCH_URL, THEMES, pageUrl, isHelpUrl, readToc, readMessage };
 if(typeof window !== 'undefined') window.TwHelpSite = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

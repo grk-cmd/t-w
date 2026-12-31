@@ -191,6 +191,8 @@ mailFeed.onChange((e)=>mhInitMod.onMailChanged(e));   // 받은 뒤 화면 · �
 const helpTabMod = TwHelpTab.createHelpTab({ getTheme: ()=>themeMod.getTheme() });   // getTheme 은 탭에 들어올 때 읽는다
 ```
 
+**창 열기 통로** — `NAV.HELP`(편, 자리)를 건다: 다른 곳(🐞 제보 앞 안내)에서 그 편 · 그 자리로 열고 탭까지 누른다. 이미 그 편이면 자리만 옮긴다.
+
 **내놓는 것** — `enter()`(탭에 들어올 때 — 처음 · 테마가 바뀜 · 못 불러옴이면 연다) · `themeChanged()`(연 틀만 새 테마로) · `state()`(검사용).
 
 **함정** — 틀 안 HTTP 실패는 밖에서 안 보인다 → 연 뒤 `LOAD_MS` 안에 알림이 없으면 «못 불러옴»(오류 `E-MH-01`) · [다시 시도].
