@@ -151,7 +151,7 @@ function boot(src) {
     openViewer: (urls, i) => imgs.opened.push([urls, i]), closeViewer: () => { imgs.closed++; }, viewerOpen: () => false,
   };
   env.imgs = imgs;
-  const serverFeatures = { on: (name) => { if (name === 'bugAnon') return !!env.anonFeat; if (name === 'bugLogs') return !!env.logFeat; if (name !== 'bugImages') throw new Error('모르는 기능 ' + name); return env.feat; } };
+  const serverFeatures = { on: (name) => { if (name === 'bugAnon') return !!env.anonFeat; if (name === 'bugLogs') return !!env.logFeat; if (name === 'bugStatusBoard') return !!env.boardFeat; if (name !== 'bugImages') throw new Error('모르는 기능 ' + name); return env.feat; } };
   /* 🩺 화면 조각은 진짜(bug-log-ui.js) — 고르기 칸만 env.logN 개 든 것처럼 · 보관함은 부른 것을 적는다 */
   vm.runInContext(BLU, ctx, { filename: 'bug-log-ui.js' });
   const logUi = ctx.TwBugLogUi.createBugLogUi({ lib: M, safeHtml: SH, enabled: () => !!env.logFeat, packText: async () => null, warn() {} });
@@ -160,9 +160,12 @@ function boot(src) {
   const lc = (k, r) => async (...a) => { env.logCalls.push([k, ...a]); if (env.logImpl && env.logImpl[k]) return env.logImpl[k](...a); return r; };
   const bugLogs = { start: lc('start'), reset: () => { env.logCalls.push(['reset']); }, keepFor: lc('keepFor'), checkOne: lc('checkOne'), checkAll: lc('checkAll'), settle: lc('settle'), revoke: lc('revoke'),
     has: (x) => env.kept.has(x), onSent: (fn) => { env.sent = fn; } };
+  /* 📋 현황판 창 자리 — 받기는 env.board() · 연 것 · 닫은 수만 적는다(창은 sim-bug-status-board.js) */
+  env.boardLoads = 0; env.boardShown = [];
+  const statusBoard = { load: async () => { env.boardLoads++; return env.board(); }, show: (items, write) => { env.boardShown.push({ items, write }); env.boardOpen = true; }, hide: () => { env.boardOpen = false; }, isOpen: () => !!env.boardOpen };
   const ui = ctx.TwBugBoardUi.createBugBoardUi({ bugApi: api, lib: M, apiErrors: { notify: (e) => env.common.push(e.code) }, notifyError: (c) => { env.codes.push(c); return true; },
     toast: (m) => env.toasts.push(m), escHtml: (s) => SH.text(s), safeHtml: SH, isAdmin: () => env.admin, bugReportLink: () => env.link || '', rtOn: (k, fn) => { env.rt.push([k, fn]); return () => {}; }, getMyUserId: () => env.me === undefined ? 'uA' : env.me,
-    serverFeatures, bugImages, bugLogs, bugLogUi });
+    serverFeatures, bugImages, bugLogs, bugLogUi, statusBoard });
   const clickAct = (act, ds, text) => { const b = mkEl('btn'); b.dataset = Object.assign({ act }, ds || {}); b.textContent = text || ''; els.bbDetailView._L.click[0]({ target: { closest: (s) => s === '[data-act]' ? b : null } }); return b; };
   const clickRow = (id) => els.bbRows._L.click[0]({ target: { closest: (s) => s === '.bb-row[data-id]' ? { dataset: { id } } : null } });
   return { env, el, ui, api, impl, calls, n, ctx, flts, tab, clickAct, clickRow };
@@ -373,6 +376,29 @@ async function judgeUi(src) {
     chk(end.split('새 답변').length === 2 && end.indexOf('새 답변') > end.indexOf('data-id="B-5"'), '★ 봤음보다 먼저 만들어진 목록 답이 늦게 와도 본 글에는 붙지 않는다');
     b.impl.list = mineRows; b.tab.click(); await flush();
     chk(b.el('bbRows').innerHTML.split('새 답변').length === 3, '  그 뒤 새로 받은 목록의 새 답변은 다시 보인다');
+  }
+  {
+    /* 📋 [제보하기] → 현황판이 먼저 */
+    const mk = async () => { const b = boot(src); await b.ui.start(); b.env.boardFeat = true; b.el('bbWriteView').style.display = 'none'; b.write = async () => { b.el('bbWriteBtn')._L.click[0](); await flush(); }; b.wrote = () => b.el('bbWriteView').style.display !== 'none'; return b; };
+    let b = await mk(); b.env.boardFeat = false; b.env.board = () => [{}]; await b.write();
+    chk(b.env.boardLoads === 0 && b.wrote(), '★ 📋 기능 표가 꺼져 있으면(bugStatusBoard) 요청 없이 바로 글쓰기 — 지금 그대로');
+    b = await mk(); b.env.board = () => [{ id: 'a' }]; await b.write();
+    chk(b.env.boardShown.length === 1 && !b.wrote() && b.n('quota') === 0 && b.el('bbWriteBtn').disabled === false, '★ 📋 올라간 것이 있으면 글쓰기보다 현황판이 먼저');
+    b.env.boardShown[0].write(); await flush();
+    chk(b.wrote() && !b.env.boardOpen, '  [여기 없어요. 제보하기] → 글쓰기');
+    b = await mk(); b.env.board = () => []; await b.write();
+    chk(b.env.boardShown.length === 0 && b.wrote() && b.env.codes.length === 0, '★ 📋 비어 있으면 창 없이 바로 글쓰기');
+    b = await mk(); b.env.board = () => { throw Object.assign(new Error('x'), { code: 'SHAPE' }); }; await b.write();
+    chk(b.env.codes.join() === 'E-BUG-13' && b.wrote() && b.el('bbWriteBtn').disabled === false, '★ 📋 못 받으면 E-BUG-13 을 알리고 글쓰기(제보를 막지 않는다)');
+    b = await mk(); let d = defer(); b.env.board = () => d.p; await b.write();
+    const waiting = b.el('bbWriteBtn').disabled;
+    b.clickRow('B-1'); await flush(); d.res([{ id: 'a' }]); await flush();
+    chk(waiting && b.env.boardShown.length === 0 && b.el('bbWriteBtn').disabled === false, '  받는 동안 단추를 끄고, 그새 글을 열었으면 늦게 온 현황판을 버린다');
+    b = await mk(); d = defer(); b.env.board = () => d.p; await b.write();
+    b.el('bbListView').offsetParent = null; d.rej(new Error('x')); await flush();
+    chk(!b.wrote() && b.env.codes.length === 0 && b.env.common.length === 0 && b.el('bbWriteBtn').disabled === false, '  받는 동안 탭 · 마이홈을 닫았으면 알림도 글쓰기도 없다');
+    b = await mk(); d = defer(); b.env.board = () => d.p; await b.write(); b.ui.reset(); d.res([{ id: 'a' }]); await flush();
+    chk(b.env.boardShown.length === 0, '  계정을 놓은 뒤 온 답은 버린다');
   }
   {
     /* 🙈 공개 제보 익명 — 서버가 받고(bugAnon) · 공개 · 공지 아님일 때만 체크가 보이고, 고른 것만 싣는다 */
@@ -778,6 +804,10 @@ chk(/\.ext-link\{[^}]*cursor:pointer/.test(HTML), '  주소 칸 모양(.ext-link
     ['링크 저장에 열 때 받은 판을 안 넘김', UI.replace('bugApi.saveReportLink(linkCfg, link)', 'bugApi.saveReportLink({ version: 0, notice: linkCfg.notice }, link)'), '두 관리자가 덮어씀'],
     ['링크 폼 reset 이 안 닫음', UI.replace("{ const f = $('mhBugEditForm'); if(f) f.style.display = 'none'; }", ''), '다른 계정에 폼이 남음'],
     ['reset 이 provider 를 안 비움', UI.replace('    bugApi.reset(); bugLogs.reset();\n', '    bugLogs.reset();\n'), '앞 계정 배지 · 번호가 남음'],
+    ['📋 기능 표를 안 봄', UI.replace("if(!ready || !serverFeatures.on('bugStatusBoard'))", 'if(!ready)'), '서버가 받기 전에 요청'],
+    ['📋 비어도 창을 띄움', UI.replace('if(items.length) statusBoard.show(items, openWrite); else openWrite();', 'statusBoard.show(items, openWrite);'), '빈 현황판'],
+    ['📋 못 받으면 글쓰기를 막음', UI.replace("report(e, 'board'); openWrite();", "report(e, 'board');"), '제보를 못 함'],
+    ['📋 늦은 답을 안 버림', UI.replace('if(g !== boardGen) return false; ', ''), '글을 보는 중에 창이 뜸'],
     ['🙈 익명 기능 표를 안 봄', UI.replace("const anonOn = () => serverFeatures.on('bugAnon');", 'const anonOn = () => true;'), '서버가 받기 전에 체크가 보임'],
     ['🙈 숨긴 체크를 안 끔', UI.replace("    if(!on) $('bbWAnon').checked = false;\n", ''), '비공개로 바꿔도 체크가 남음'],
     ['🙈 숨은 체크도 실음', UI.replace("const anonPicked = () => anonShown() && $('bbWAnon').checked;", "const anonPicked = () => $('bbWAnon').checked;"), '꺼진 동안 숨은 체크가 실림'],

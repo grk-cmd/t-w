@@ -93,6 +93,7 @@ const CODES = {
   'E-BUG-10': { msg: '진단 기록을 올리지 못했어요. 다시 눌러 주세요', where: 'support/bug-board-ui.js · 내 글 [답글 등록] 앞 진단 기록 올리기(POST /v2/bugs/{글}/logs) 실패. 답글은 보내지 않고 고른 파일은 칸에 둔다' },
   'E-BUG-11': { msg: '진단 기록 보내기를 그만두지 못했어요. 다시 눌러 주세요', where: 'support/bug-board-ui.js · 내 글 [그만두기](동의 거두기 · 이 PC 보관본 지우기) 실패' },
   'E-BUG-12': { msg: '제보는 올렸지만 진단 기록을 이 PC 에 보관하지 못했어요', where: 'support/bug-logs.js · 동의한 제보를 올린 직후 보관(main log-keep.js keep) 실패. 운영자가 요청하면 답글에 파일을 붙이면 된다' },
+  'E-BUG-13': { msg: '버그 현황판을 불러오지 못했어요. 제보는 그대로 쓸 수 있어요', where: 'support/bug-board-ui.js · [제보하기] 를 누른 뒤 현황판 받기(GET /v2/bug-board) 실패. 바로 글쓰기로 간다' },
   'E-ROOM-01': { msg: '방 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요', where: 'room/room-entry.js — 랜덤 참여 · 갈아타기 (findRandomRooms)' },
   'E-ROOM-02': { msg: '방을 옮기지 못했어요. 참여를 다시 눌러 주세요', where: 'room/room-entry.js — 갈아타기 뒤 방 밖에 남음' },
   'E-ROOM-03': { msg: '방 목록을 불러오지 못했어요. 다시 불러오기를 눌러 주세요', where: 'room/room-lobby-ui.js — 로비 목록 API(GET /v2/rooms/lobby) 읽기 실패(닿지 못함 · 답 모양이 틀림)' },

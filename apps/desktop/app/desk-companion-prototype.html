@@ -3912,6 +3912,24 @@
   .bb-sim-x{background:none;border:none;cursor:pointer;font-size:14px;line-height:1;color:var(--ink);padding:0 2px;}
   .bb-sim-lead{margin-bottom:6px;}
   #bbSimRows{margin-bottom:6px;}
+  /* 📋 버그 현황판(bug-status-board.js) — 신호 공은 테마의 모서리 · 그림자 지움보다 우선해야 둥글고 은은하게 빛난다 */
+  #bbStatus .bb-sim-box{display:flex;flex-direction:column;overflow:hidden;}   /* 목록만 스크롤 — 첫 초점 [닫기] 가 긴 목록을 맨 아래로 내리지 않게 */
+  #bbStatusRows{flex:0 1 auto;min-height:0;overflow-y:auto;}
+  #bbStatusLegend{display:flex;flex-wrap:wrap;gap:4px 18px;padding:6px 10px;margin-bottom:4px;font-size:10.5px;background:var(--win-face-2);}
+  #bbStatusLegend > span{display:inline-flex;align-items:center;gap:7px;}
+  .bb-sb-dot{--sig:#ff3b30;flex:none;width:7px;height:7px;background:var(--sig);border-radius:50% !important;
+    box-shadow:0 0 3px color-mix(in srgb,var(--sig) 60%,transparent),0 0 6px 1px color-mix(in srgb,var(--sig) 22%,transparent) !important;}
+  .bb-sb-dot.working{--sig:#ffc400;}
+  .bb-sb-dot.done{--sig:#1fc552;}
+  #bbStatusLegend .bb-sb-dot{width:6px;height:6px;}
+  .bb-sb-item{border-bottom:1px solid var(--win-face-2);}
+  .bb-sb-h{display:flex;align-items:center;gap:8px;width:100%;padding:6px 4px 6px 10px;font:inherit;color:var(--ink);text-align:left;background:none;border:none;cursor:pointer;}
+  .bb-sb-h:hover{background:var(--win-select-bg);}
+  .bb-sb-sig{flex:none;width:50px;}
+  .bb-sb-t{flex:1;min-width:0;overflow-wrap:anywhere;}
+  .bb-sb-ar::before{content:'▸';}
+  .bb-sb-h[aria-expanded="true"] .bb-sb-ar::before{content:'▾';}
+  .bb-sb-b{padding:0 24px 8px 83px;line-height:1.6;color:var(--ink-soft);white-space:pre-wrap;overflow-wrap:anywhere;}
   /* 📎 답글 사진 — 관리자 «사진 첨부 요청» · 요청 표시 · 고르기 칸 · 작은 그림 · 크게 보기(bug-images.js) */
   .bb-ask{display:flex;align-items:center;gap:4px;margin-top:4px;cursor:pointer;}
   .bb-ask-note{margin-top:5px;padding:3px 6px;font-size:10.5px;color:var(--ink);background:var(--win-face-2);border:1px dashed var(--win-lo);}
@@ -7189,6 +7207,20 @@
             </div>
           </div>
         </div>
+        <!-- 📋 버그 현황판 — [제보하기] 를 누르면 글쓰기보다 먼저(bug-status-board.js) -->
+        <div id="bbStatus" class="bb-sim" role="dialog" aria-modal="true" aria-labelledby="bbStatusHead">
+          <div class="bb-sim-box">
+            <div class="bb-sim-head"><span id="bbStatusHead"></span><button id="bbStatusX" class="bb-sim-x" type="button" aria-label="닫기">×</button></div>
+            <div class="bb-sim-lead"><b>제보하기 전에 확인해 주세요.</b><br>아래에 있는 문제는 이미 알고 있어요. 다시 제보하지 않아도 돼요.</div>
+            <div id="bbStatusLegend"></div>
+            <div id="bbStatusRows"></div>
+            <div class="bb-hint">제목을 누르면 자세한 내용이 보여요.</div>
+            <div class="bb-foot">
+              <button id="bbStatusGo" class="bb-btn" type="button">여기 없어요. 제보하기</button>
+              <button id="bbStatusClose" class="bb-btn" type="button">닫기</button>
+            </div>
+          </div>
+        </div>
         <!-- 📎 답글 사진 크게 보기(bug-images.js openViewer) — 게시판 안을 덮는 칸 -->
         <div id="bbImgView" class="bb-sim bb-iv" role="dialog" aria-modal="true" aria-label="첨부 사진 크게 보기">
           <button id="bbImgPrev" class="bb-iv-nav" type="button" aria-label="이전 사진">◀</button>
@@ -9680,6 +9712,7 @@
 <script src="parts/support/bug-images.js"></script>   <!-- 📎 버그제보 답글 사진 — 고르기 칸 · 줄이기 · 작은 그림 · 크게 보기(window.TwBugImages) — bug-board.js 다음 · bug-board-ui.js · app.js 보다 먼저 -->
 <script src="parts/support/bug-logs.js"></script>   <!-- 🩺 버그제보 진단 기록 — 이 PC 보관 · 요청받으면 자동 보내기(window.TwBugLogs) — bug-api.js 다음 · app.js 보다 먼저 -->
 <script src="parts/support/bug-log-ui.js"></script>   <!-- 🩺 진단 기록 동의 칸 · 파일 고르기(window.TwBugLogUi) — bug-board.js 다음 · bug-board-ui.js · app.js 보다 먼저 -->
+<script src="parts/support/bug-status-board.js"></script>   <!-- 📋 [제보하기] 앞 버그 현황판 창(window.TwBugStatusBoard) — bug-board.js 다음 · bug-board-ui.js · app.js 보다 먼저 -->
 <script src="parts/support/bug-board-ui.js"></script>   <!-- 🐞 버그제보 게시판 화면(window.TwBugBoardUi — app.js 가 만든다) · 버그 제보 탭(오픈카톡 기본 링크) — net-ready.js 뒤 · app.js 보다 먼저 -->
 <script src="parts/shared/slot-thumb.js"></script>   <!-- 🖼️ 캐릭터 칸 섬네일 고르기 한 규칙(window.TwSlotThumb — 순수) — 설정 캐릭터 탭 · 내 정보가 쓴다 -->
 <script src="parts/account/web-login-api.js"></script>   <!-- 🌐 웹 로그인 provider(window.TwWebLoginApi — /v2/me/web-login-tickets · web-sessions) — api-client.js 다음 · app.js 보다 먼저 -->

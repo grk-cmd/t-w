@@ -4696,7 +4696,7 @@ const bugBoardUi = TwBugBoardUi.createBugBoardUi({
   isAdmin: ()=>isAdmin,
   getMyUserId: (...a)=>getMyUserId(...a),   // 📝 임시저장 주인(계정마다 따로)
   bugReportLink: ()=>{ const s = acctStateMod._rcStore(); return s ? s.bugReportLink() : ''; },   // 답변 칸 [💬 오픈카톡] 기본 주소
-  rtOn: (kind, fn)=>TwRtHub.store.on(kind, fn),
+  rtOn: (kind, fn)=>TwRtHub.store.on(kind, fn), statusBoard: TwBugStatusBoard.createBugStatusBoard({ api: TwServerFeatures.noServer('bugStatusBoard'), lib: TwBugBoard, safeHtml: TwSafeHtml }),   // 📋 현황판(#1498)
 });
 
 /* ═══ ⭐ 포커스 레벨 · 해금 안내 · 회차 별 색 ═══ */
