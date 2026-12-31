@@ -275,7 +275,7 @@ function syncFriendsOpen(){
   const copyBtn=document.getElementById('mhMyCodeCopy');
   if(copyBtn) copyBtn.addEventListener('click', ()=>{
     const code=document.getElementById('mhMyCode').textContent;
-    if(code && code!=='------'){ navigator.clipboard.writeText(code).then(()=>toast('코드를 복사했어요')).catch(()=>{}); }
+    if(code && code!=='------'){ navigator.clipboard.writeText(code).then(()=>toast('코드를 복사했어요'), ()=>toast('복사하지 못했어요')); }
   });
   /* ⚠️ 여기 있던 #mhMyNameEdit 바인딩은 지웠다. lcNameBtn 이 마이홈 열기로 바뀌던 시절 이름 설정을
      친구 탭에 임시로 두었던 자리인데, HTML 에서 이미 없어졌다(친구 탭에 남은 것은 친추 코드 복사뿐).

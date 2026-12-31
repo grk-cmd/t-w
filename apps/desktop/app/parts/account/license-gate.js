@@ -458,10 +458,10 @@ async function _inviteConfirmIssue(){
   if(confirmOk) confirmOk.addEventListener('click', _inviteConfirmIssue);
   if(confirmCancel && ov) confirmCancel.addEventListener('click', ()=>{ ov.style.display='none'; });
   if(copyBtn){
-    copyBtn.addEventListener('click', ()=>{
+    copyBtn.addEventListener('click', async ()=>{
       const code = (document.getElementById('inviteIssuedCode')||{}).textContent || '';
       if(!code || code==='-') return;
-      try{ navigator.clipboard.writeText(code); toast('초대 코드를 복사했어요'); }
+      try{ await navigator.clipboard.writeText(code); toast('초대 코드를 복사했어요'); }
       catch(e){ toast('복사에 실패했어요. 직접 선택해서 복사해 주세요'); }
     });
   }

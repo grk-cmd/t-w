@@ -783,7 +783,7 @@ function _plRenderHead(){
      앱 안에 뜨는 작은 창은 이것이 아니라 BGM 자식창(openBgm/openPlaylistTrack)이다. 헷갈리지 말 것.
      (preload.js 의 openBrowser 주석이 옛날 구현을 그대로 설명하고 있어 실제로 헷갈렸다 — 같이 고쳤다)
    ⚠️ 웹으로 열었을 때(companion 없음)는 새 탭 폴백. 둘 다 안 되면 주소를 복사해 준다. */
-function _plOpenExternal(i){
+async function _plOpenExternal(i){
   const items = _plItems();
   const it = items && items[i];
   if(!it || !it.id){ toast('열 수 있는 주소가 없어요'); return; }
@@ -792,7 +792,7 @@ function _plOpenExternal(i){
     if(window.companion && companion.openBrowser){ companion.openBrowser(url); return; }
     if(window.open){ window.open(url, '_blank'); return; }
   }catch(_){}
-  try{ navigator.clipboard.writeText(url); toast('주소를 복사했어요'); }
+  try{ await navigator.clipboard.writeText(url); toast('주소를 복사했어요'); }
   catch(_){ toast('열지 못했어요'); }
 }
 function _plRender(){

@@ -420,6 +420,7 @@ async function behave(src){
     chk(e.opened.join() === 'https://a.b/c' && ev._pd && ev._sp, '링크 누르면 외부 브라우저 · 항목이 접히지 않게 막는다');
     ev = { target: tgt('.lic-key', { key: 'ABCD-1234-WXYZ-0000' }) };
     root.fire('click', ev);
+    await new Promise((r) => setImmediate(r));   // 안내는 복사가 끝난 뒤에 뜬다
     chk(e.copied.join() === 'ABCD-1234-WXYZ-0000' && e.toasts.includes('라이선스 키를 복사했어요') && e.opened.length === 1, '키 누르면 클립보드 · 안내');
     ev = { target: tgt('.ext-link', { url: 'javascript:alert(1)' }) };
     root.fire('click', ev);

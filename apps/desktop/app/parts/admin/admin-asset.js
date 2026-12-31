@@ -37,7 +37,7 @@ document.getElementById('assetGenGo').onclick=async()=>{
   try{ const glb=await f.arrayBuffer(); const code=await encryptAssetCode(wrapAsset(name,icon,glb),pass,kind);
     const o=document.getElementById('assetGenOut'); o.value=code; o.style.display='block'; document.getElementById('assetGenCopy').style.display='block'; document.getElementById('assetGenSave').style.display='block'; toast('코드를 생성했어요');
   }catch(e){ toast('생성 실패: '+(e.message||e)); } };
-document.getElementById('assetGenCopy').onclick=()=>{ const o=document.getElementById('assetGenOut'); o.select(); try{document.execCommand('copy');toast('복사했어요');}catch(e){} };
+document.getElementById('assetGenCopy').onclick=async()=>{ const o=document.getElementById('assetGenOut'); o.select(); try{await navigator.clipboard.writeText(o.value);toast('복사했어요');}catch(e){toast('복사하지 못했어요');} };
 document.getElementById('assetGenSave').onclick=()=>{
   const v=document.getElementById('assetGenOut').value; if(!v){toast('먼저 코드를 생성하세요');return;}
   const kind=document.getElementById('assetGenKind').value;
@@ -80,7 +80,7 @@ document.getElementById('commGenGo').onclick=async()=>{
     toast('커미션 캐릭터 코드를 생성했어요 ('+Math.round(code.length/1024)+' KB)');
   }catch(e){ toast('생성 실패: '+(e.message||e)); }
 };
-document.getElementById('commGenCopy').onclick=()=>{ const o=document.getElementById('commGenOut'); o.select(); try{document.execCommand('copy');toast('복사했어요');}catch(e){} };
+document.getElementById('commGenCopy').onclick=async()=>{ const o=document.getElementById('commGenOut'); o.select(); try{await navigator.clipboard.writeText(o.value);toast('복사했어요');}catch(e){toast('복사하지 못했어요');} };
 document.getElementById('commGenSave').onclick=()=>{
   const v=document.getElementById('commGenOut').value; if(!v){toast('먼저 코드를 생성하세요');return;}
   const nm=(document.getElementById('commGenName').value.trim())||'커미션캐릭터';
