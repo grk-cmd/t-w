@@ -727,13 +727,13 @@ function _ensureSettingsFile(){
        (2026-08-27 에 "안 닫혀 있다"고 잘못 보고 여기에 저장을 한 번 넣었다가 되돌렸다.
         createWindow 쪽을 먼저 확인할 것 — 그쪽이 없어지면 sim 의 해당 검사가 ✗ 를 낸다) */
     _diagLog('[설정] 파일 있음 — 앱 ' + ver
-      + ' | 아래틈 ' + overlay.gap() + ' | 알파 ' + overlay.alpha()
+      + ' | 틈 ' + overlay.gap() + ' | 알파 ' + overlay.alpha()
       + (_gapMigratedFrom != null ? ' | 승격 대기 ' + _gapMigratedFrom : ''));
     return;
   }
   const okSave = saveSettings();
   _diagLog('[설정] 파일이 없어 새로 만듦 — ' + (okSave ? '성공' : '실패') + ' | 앱 ' + ver
-    + ' | 아래틈 ' + overlay.gap() + ' | 알파 ' + overlay.alpha());
+    + ' | 틈 ' + overlay.gap() + ' | 알파 ' + overlay.alpha());
 }
 
 /* ═══ ❌ [폐기 2026-08-26] '활성화되지 않는 창'(WS_EX_NOACTIVATE) — 다시 만들지 말 것 ═══
@@ -2459,7 +2459,7 @@ function createWindow() {
      바로 보여야 한다. loadSettings 시점에는 app 이 아직 ready 가 아니라 여기서 찍는다. */
   if(_settingsReset){
     _diagLog('[설정] 옛 빌드 파일 초기화 — 영상 겹침 실험이 켜진 채(alpha ' + _settingsReset.alpha + ') 남아 있었다'
-      + ' | 옛 값: 모니터 ' + _settingsReset.display + ' · 화면 크기 ' + _settingsReset.zoom + ' · 아래틈 ' + _settingsReset.gap
+      + ' | 옛 값: 모니터 ' + _settingsReset.display + ' · 화면 크기 ' + _settingsReset.zoom + ' · 틈 ' + _settingsReset.gap
       + ' | 원본은 tw-settings.before-reset.json');
     try{ saveSettings(); }catch(_){}
     _settingsReset = null;

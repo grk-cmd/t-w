@@ -58,7 +58,7 @@ const getRunDisplay = ()    => _getDisplay();
      가른 실측 위에 서 있다(overlay-win.js 상단). macOS 에서는
        ・가려짐 판정 주체가 다르다(`NSWindowOcclusionState`)
        ・제보가 **한 건도 없다**
-     ⇒ 증상이 있는지도 모르는 채로 화면 맨 아래 띠를 잘라내면, **대가만 먼저 치른다**
+     ⇒ 증상이 있는지도 모르는 채로 화면 끝의 띠를 잘라내면, **대가만 먼저 치른다**
        (그 띠에서 캐릭터 판정이 안 된다 — win 쪽 주석의 «유일한 대가»).
    ⇒ 그래서 기본은 0(=갭 갈래 끔)이고, 증상이 나오면 설정 파일로 값을 넣어 찾는다.
 
@@ -151,7 +151,7 @@ function _logOverlayGeometry(where){
     const d = getRunDisplay();
     const wa = d.workArea;
     const b  = mainWindow.getBounds();
-    const gap = (wa.y + wa.height) - (b.y + b.height);          // 실제로 벌어진 틈(DIP)
+    const gap = b.y - wa.y;
     const phys = Math.round(gap * (d.scaleFactor || 1));
     /* ★★ 경고 문구가 win 과 **다르다.** 여기가 이 함수에서 유일하게 갈리는 곳이다.
        win 은 `phys > 0` 이 아니면 «틈이 없다 — 이 상태면 영상이 검어진다» 를 붙인다.
@@ -168,7 +168,7 @@ function _logOverlayGeometry(where){
     _diagLog('[오버레이] ' + where
       + ' | 작업영역 ' + wa.width + 'x' + wa.height + '@' + wa.x + ',' + wa.y
       + ' | 창 ' + b.width + 'x' + b.height + '@' + b.x + ',' + b.y
-      + ' | 아래틈 DIP ' + gap + ' = 물리 ' + phys + 'px (목표 물리 ' + asked + ')'
+      + ' | 위틈 DIP ' + gap + ' = 물리 ' + phys + 'px (목표 물리 ' + asked + ')'
       + ' | 배율 ' + d.scaleFactor + ' | 해상도 ' + d.size.width + 'x' + d.size.height
       + ' | 레이어드 ' + _layeredState
       + note);
