@@ -41,6 +41,6 @@ export async function editAnswer(
 export function createFirebaseEditAnswerPort(db: Db): EditAnswerPort {
   return {
     check: (input) => checkAnswer(input),
-    edit: (postId, answer, input, label) => editAnswer(db, postId, answer, input, label),
+    edit: (post, answer, input, label) => editAnswer(db, post.id, answer, input, label),
   };
 }

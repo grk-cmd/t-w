@@ -224,8 +224,25 @@ describe('답변 고치기 · 지우기 · 제보 지우기 — API 판', () => 
     const s = fakeApiOf({ [`PATCH ${ADMIN}/answers/c1`]: () => null });
     const port = createServerEditAnswerPort(s.api);
     expect(port.check({ text: '', kakao: 'x' })).toBeNull();
-    await port.edit(NO, { id: 'c1', vis: 'pub' }, { text: ' 고침 ', kakao: '' }, NO);
-    expect(s.calls[0].body).toEqual({ text: '고침', kakaoLink: '' });
+    await port.edit(item(), { id: 'c1', vis: 'pub' }, { text: ' 고침 ', kakao: '' }, NO);
+    expect(s.calls[0].body).toEqual({ version: 7, text: '고침', kakaoLink: '' });
+  });
+
+  it('답변 고치기 — 그 사이 다른 곳이 고쳤으면(409 CONCURRENT_UPDATE) conflict · 번호 없는 글은 보내지 않는다', async () => {
+    const s = fakeApiOf({
+      [`PATCH ${ADMIN}/answers/c1`]: () => {
+        throw new ApiError('request', 409, 'CONCURRENT_UPDATE', '다른 곳에서 먼저 고쳤어요');
+      },
+    });
+    const port = createServerEditAnswerPort(s.api);
+    const e = await caught(port.edit(item(), { id: 'c1', vis: 'pub' }, { text: '고침' }, NO));
+    expect(isPortError(e, 'conflict') && e.code).toBe('CONCURRENT_UPDATE');
+    const n = s.calls.length;
+    const bad = await caught(
+      port.edit(item({ version: undefined }), { id: 'c1', vis: 'pub' }, { text: '고침' }, NO),
+    );
+    expect(isPortError(bad, 'invalid')).toBe(true);
+    expect(s.calls.length).toBe(n);
   });
 
   it('글쓴이 답글이어도 미리 막지 않고 서버가 거절한다(404 BUG_NOT_ADMIN_ANSWER)', async () => {
