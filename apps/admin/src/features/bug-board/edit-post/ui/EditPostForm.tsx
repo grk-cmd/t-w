@@ -12,7 +12,7 @@ import {
 import { useEnv, withProdMark } from '@/shared/api';
 import { errorMessage } from '@/shared/lib';
 import { useToast } from '@/shared/ui';
-import { editAsk } from '../model/editPost';
+import { editAsk, editedElsewhere } from '../model/editPost';
 import { useEditPost } from '../model/useEditPost';
 import styles from './EditPostForm.module.css';
 
@@ -31,6 +31,8 @@ export function EditPostForm({
   const env = useEnv();
   const toast = useToast();
   const edit = useEditPost(item, content, label);
+  const [base] = useState({ item, content });
+  const stale = editedElsewhere(base, { item, content });
   const [title, setTitle] = useState(content?.title ?? '');
   const [body, setBody] = useState(content?.body ?? '');
   const [cat, setCat] = useState(Object.hasOwn(BUG_CATS, item.cat) ? item.cat : 'etc');
@@ -105,11 +107,16 @@ export function EditPostForm({
         </label>
         {item.notice && <small className="soft">공지 — 공개 글만</small>}
       </div>
+      {stale && (
+        <p className="msg err">
+          그 사이 다른 곳에서 이 제보를 바꿨어요. 취소하면 바뀐 내용이 보여요. 적은 글은 먼저 복사해 두세요.
+        </p>
+      )}
       <div className={styles.actions}>
         <button type="button" className="btn" disabled={edit.isPending} onClick={onDone}>
           취소
         </button>
-        <button type="button" className="btn primary" disabled={edit.isPending} onClick={onSave}>
+        <button type="button" className="btn primary" disabled={edit.isPending || stale} onClick={onSave}>
           {edit.isPending ? '저장 중…' : '저장'}
         </button>
       </div>
