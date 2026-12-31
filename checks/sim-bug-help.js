@@ -23,7 +23,7 @@ function make(src, o) {
 /* 제목 → 나와야 하는 FAQ 제목의 한 토막 */
 const HIT = [['포커스 기록이 안 돼요', '포커스 기록이 어느 순간부터'], ['레벨이 안 올라요', '레벨은 어떻게'], ['태블릿 연결이 자꾸 풀려요', '연결이 풀려요'],
   ['영상 볼 때 캐릭터 주변이 까매요', '검게 보여요'], ['경험치바가 사라졌어요', '경험치 바가 안 보여요'], ['노래 추가가 안돼요', '노래 추가하는 법'], ['라이선스 등록이 안됩니다', '라이선스 등록하는 법']];
-/* 고쳐야 하는 버그 — 안내가 뜨면 안 된다 */
+/* 고쳐야 하는 버그 — 안내가 뜨면 안 된다. 알려진 오답: «친구 목록이 비어 보여요» 는 «친구가 있는 방» FAQ 가 뜬다(표에 넣지 않음) */
 const MISS = ['플레이리스트 다음 곡으로 안 넘어가요', '광고 버튼이 다른 버튼을 가려요', '색칠한 도장이 사라졌어요', '뽑은 파츠가 없어졌어요', '복사했다고 뜨는데 복사가 안 돼요', '동물 귀가 계속 움직여요',
   '말풍선이 화면 밖으로 잘려요', '레벨이 갑자기 1이 됐어요', '방에서 튕겼어요', '마이홈 스티커가 저장이 안돼요', '밝기가 너무 어두워요', '클릭이 안 먹혀요 게임 위에서', '안 돼요', 'ㅠㅠ'];
 
@@ -76,6 +76,12 @@ async function judge(src) {
   const help = JSON.parse(FB).hosting.find((h) => h.target === 'help');
   const cors = help.headers.find((h) => h.source === '/search.json');
   chk(!!cors && cors.headers.some((h) => h.key === 'Access-Control-Allow-Origin' && h.value === '*'), '★ Hosting — /search.json 을 앱(file://)이 받을 수 있게 연다(이 헤더가 없으면 안내가 영영 안 뜬다)');
+  {
+    const SITE = read('help-site.js'), at = (src) => { const S = loadMod(src); return IX.faq.filter((f) => f.a && !S.pageUrl(f.p, 'default', f.a).endsWith('#' + f.a)).map((f) => f.p + '#' + f.a); };
+    const lost = at(SITE), old = SITE.replace(/const ANCHOR_RE = [^;]+;/, 'const ANCHOR_RE = /^[a-z][0-9]{1,3}$/;');
+    chk(lost.length === 0 && IX.faq.some((f) => /-/.test(f.a)), '★ 실제 검색표의 모든 FAQ 자리가 주소에 남는다(작은 소제목 s1-1 포함)' + (lost.length ? ' — 잃음: ' + lost.join(' · ') : ''));
+    chk(old !== SITE && at(old).length > 0, '  mutation test — 소제목 번호 한 층만 받으면 자리를 잃는다');
+  }
   console.log('── 4. mutation test — 하나라도 못 잡으면 빨강');
   const mut = async (name, from, to, key) => { const s = SRC.replace(from, to); chk(s !== SRC && (await judge(s).then((x) => !x[key], () => true)), name); };
   await mut('«확실함» 점수를 낮춤', 'const HELP_MIN = 3;', 'const HELP_MIN = 0.5;', 'miss');

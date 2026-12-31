@@ -11,7 +11,7 @@
 const HELP_ORIGIN = 'https://help.together-working.com';   // 우리 도메인 — 페이지를 다른 곳으로 옮겨도 앱을 다시 내지 않게(지금은 Firebase Hosting 맞춤 도메인)
 const HELP_PATH = '/';   // 도움말 전용 Hosting 사이트(together-working-help) — 맨 위가 목차
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,15}$/;               // 'index' · '3' · '4-1'
-const ANCHOR_RE = /^[a-z][0-9]{1,3}$/;                      // 소제목 's4' · FAQ 'f12'(scripts/build-help-search.js 가 단다)
+const ANCHOR_RE = /^[a-z][a-z0-9-]{0,31}$/;                // 편 안 자리(id) — 소제목 's4' · 's1-1' · FAQ 'f12'
 const isSlug = (s) => typeof s === 'string' && SLUG_RE.test(s);
 const THEMES = Object.freeze(['default', 'bubble']);        // 앱 테마 이름(shared/theme.js getTheme)
 const MSG_TYPE = 'tw-help', MSG_V = 1;

@@ -30,7 +30,7 @@ function siteChecks(S){
   const r = {};
   r.url = S.pageUrl('3', 'bubble') === ORIGIN + '/3?theme=bubble&embed=1' && S.pageUrl('index', 'default') === ORIGIN + '/?theme=default&embed=1'
     && S.pageUrl('../x', 'bubble') === ORIGIN + '/?theme=bubble&embed=1' && S.pageUrl('4-1', 'dark') === ORIGIN + '/4-1?theme=default&embed=1'
-    && S.pageUrl('5-7', 'bubble', 's4') === ORIGIN + '/5-7?theme=bubble&embed=1#s4' && S.pageUrl('faq', 'default', 'f12') === ORIGIN + '/faq?theme=default&embed=1#f12'
+    && S.pageUrl('7-3', 'bubble', 's1-1') === ORIGIN + '/7-3?theme=bubble&embed=1#s1-1' && S.pageUrl('faq', 'default', 'f12') === ORIGIN + '/faq?theme=default&embed=1#f12'
     && ['', undefined, '#s4', 's4&x', 4].every(a => S.pageUrl('3', 'bubble', a) === ORIGIN + '/3?theme=bubble&embed=1') && S.SEARCH_URL === ORIGIN + '/search.json'
     && S.pageUrl(undefined, undefined) === ORIGIN + '/?theme=default&embed=1' && S.pageUrl(3, 'bubble') === ORIGIN + '/?theme=bubble&embed=1';
   r.isHelp = S.isHelpUrl(ORIGIN + '/3?embed=1') && S.isHelpUrl(ORIGIN + '/') && !S.isHelpUrl('https://evil.example/help/')
