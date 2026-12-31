@@ -7,7 +7,7 @@
      앱 문서(file://)와 출처가 달라 앱 쪽 window · companion 에 손대지 못한다. 틀이 옮겨 갈 수 있는 주소는
      main.js(will-frame-navigate)가 help-site.js 로 본다 · 앱 CSP frame-src 도 이 사이트 하나.
    ⚠️ 틀 안 HTTP 실패는 밖에서 안 보인다 — 연 뒤 LOAD_MS 안에 페이지 알림이 없으면 «못 불러옴» 으로 그린다.
-   deps: getTheme() — 지금 앱 테마('default' | 'bubble', shared/theme.js) · 부를 때 읽는다.
+   deps: getTheme() — 지금 앱 테마('default' | 'bubble', shared/theme.js) · 부를 때 읽는다. · twNav — 창 열기 통로(shared/nav.js · 도움말을 그 편 · 그 자리로 여는 HELP 를 여기서 건다)
    내놓음: enter(탭에 들어올 때) · themeChanged(테마를 바꾼 뒤) · state(검사용). */
 (function(){
 'use strict';
@@ -16,9 +16,10 @@ const LOAD_MS = 10000;
 const FAQ_PAGE = 'faq';     // 자주 묻는 질문 — 목차(toc.json)에 없는 편이라 목차 아래에 따로 단다
 const FAQ_LABEL = '❓ 자주 묻는 질문';
 
-/** @param {{ getTheme: () => string }} deps */
+/** @param {{ getTheme: () => string, twNav: { NAV: Record<string, string>, on: (name: string, fn: Function) => void } }} deps */
 function createHelpTab(deps){
 const getTheme = deps.getTheme;
+const twNav = deps.twNav;
 const helpSite = TwHelpSite;          // 📘 도움말 주소 · 알림 읽기(shared/help-site.js)
 
 let _page = 'index';        // 지금 보는 편 — 페이지 알림이 오면 그 값으로
@@ -38,7 +39,7 @@ function _setFailed(on){
   if(fail) fail.classList.toggle('on', on);
   if(_frame) _frame.style.visibility = on ? 'hidden' : '';
 }
-function _load(page){
+function _load(page, anchor){
   const view = $('mhHelpView');
   if(!view) return;
   if(!_frame){
@@ -56,7 +57,7 @@ function _load(page){
     _setFailed(true);
     TwErrorCodes.notify('E-MH-01');   // 번호는 글자 그대로(sim-error-codes 가 찾는다)
   }, LOAD_MS);
-  _frame.src = helpSite.pageUrl(page, _theme);
+  _frame.src = helpSite.pageUrl(page, _theme, anchor);
 }
 function _groupOf(page){
   if(!_toc) return -1;
@@ -121,6 +122,16 @@ function enter(){
   if(!_frame || _failed || _theme !== getTheme()) _load(_page);
   _renderRail();
 }
+/* 그 편 · 그 자리로 탭을 연다(버그 제보 앞 안내의 [도움말에서 자세히 보기]).
+   ⚠️ 이미 그 편이면 자리(#…)만 옮긴다 — 페이지가 다시 열리지 않아 알림도 안 오니, _load 로 열면 LOAD_MS 뒤 «못 불러옴» 이 된다 */
+function openAt(page, anchor){
+  const same = _frame && !_failed && page === _page && _theme === getTheme() && !!anchor;
+  if(same) _frame.src = helpSite.pageUrl(page, _theme, anchor);
+  else { _page = page; _load(page, anchor); }
+  const tab = document.querySelector('#myHomeTabs .mh-tab[data-tab="help"]');
+  if(tab) tab.click();   // 탭 바인딩(myhome-ui.js)이 enter() 를 부른다 — 틀이 이미 있어 다시 열지 않는다
+}
+twNav.on(twNav.NAV.HELP, openAt);
 /* 앱 테마를 바꾼 뒤 — 이미 연 틀만 새 테마로 다시 연다(안 연 탭은 들어올 때 연다) */
 function themeChanged(){
   if(_frame && _theme !== getTheme()) _load(_page);

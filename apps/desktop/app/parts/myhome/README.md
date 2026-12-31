@@ -188,8 +188,10 @@ mailFeed.onChange((e)=>mhInitMod.onMailChanged(e));   // 받은 뒤 화면 · �
 **만드는 법** — app.js 가 마이홈 창(`createMyHomeUi`) 바로 앞에서 만들고 deps `helpTab` 으로 넘긴다. 테마를 바꾸면 `themeMod.onApplied` 로 `themeChanged`:
 
 ```js
-const helpTabMod = TwHelpTab.createHelpTab({ getTheme: ()=>themeMod.getTheme() });   // getTheme 은 탭에 들어올 때 읽는다
+const helpTabMod = TwHelpTab.createHelpTab({ getTheme: ()=>themeMod.getTheme(), twNav: twNav });   // getTheme 은 탭에 들어올 때 읽는다
 ```
+
+**창 열기 통로** — `NAV.HELP`(편, 자리)를 건다: 다른 곳(🐞 제보 앞 안내)에서 그 편 · 그 자리로 열고 탭까지 누른다. 이미 그 편이면 자리만 옮긴다.
 
 **내놓는 것** — `enter()`(탭에 들어올 때 — 처음 · 테마가 바뀜 · 못 불러옴이면 연다) · `themeChanged()`(연 틀만 새 테마로) · `state()`(검사용).
 

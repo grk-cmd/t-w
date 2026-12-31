@@ -370,3 +370,5 @@ app/parts/focus/lecture-focus.js:QUIET_MS | b | 이전 대상 #1285 · 제안 �
 app/parts/focus/lecture-focus.js:ASK_MS | b | 이전 대상 #1285 · 제안 키 `focus.lectureAskMin` · 강의를 듣다 1시간 무입력이면 묻기(앱 상수로 두기로 사용자 결정)
 app/parts/focus/lecture-focus.js:ANSWER_MS | b | 이전 대상 #1285 · 제안 키 `focus.lectureAnswerMin` · 물은 뒤 5분 안에 답이 없으면 멈춤(앱 상수로 두기로 사용자 결정)
 app/parts/focus/lecture-focus.js:FRESH_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
+app/parts/support/bug-help.js:HELP_MIN | c | 도움말 검색 점수의 «확실함» 기준(검색 규칙과 한 벌 · sim-bug-help 제목 표로 맞춤 · 서버 정책 아님)
+app/parts/support/bug-help.js:FETCH_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님

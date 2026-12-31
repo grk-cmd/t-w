@@ -137,17 +137,17 @@
     return { docs: docs, graph: graphOf(index.words) };
   }
 
-  /* 질문 → { terms, answer, list } — answer 는 가장 잘 맞는 하나(없으면 null), list 는 같은 자리를 겹치지 않은 나머지 */
+  /* 질문 → { terms, answer, score, list } — answer 는 가장 잘 맞는 하나(없으면 null), score 는 그 점수(앱의 제보 앞 안내가 «확실한가» 를 이것으로 본다), list 는 같은 자리를 겹치지 않은 나머지 */
   function search(prep, q){
     var ts = terms(q);
-    if(!ts.length) return { terms: ts, words: [], answer: null, list: [] };
+    if(!ts.length) return { terms: ts, words: [], answer: null, score: 0, list: [] };
     ts = joinSpaced(prep.graph, ts);
     // 다른 낱말이 있으면 거미줄에 없는 한 글자(치는 중인 «버전 정» 의 정)는 뺀다 — 설정 · 정해 같은 데 다 걸려 앞 낱말을 덮는다
     if(ts.length > 1) ts = ts.filter(function(t){ return t.length > 1 || prep.graph[t]; });
     // 영문 · 숫자 한 글자(a · 1)는 다른 낱말 속(macOS · v0.12)에 걸리기만 해서 늘 뺀다
     ts = ts.filter(function(t){ return !(t.length === 1 && /[0-9a-z]/.test(t)); });
-    if(!ts.length) return { terms: ts, words: [], answer: null, list: [] };
-    var res = { terms: ts, words: [], answer: null, list: [] };
+    if(!ts.length) return { terms: ts, words: [], answer: null, score: 0, list: [] };
+    var res = { terms: ts, words: [], answer: null, score: 0, list: [] };
     var exs = ts.map(function(t){ return expand(prep.graph, t); });
     exs.forEach(function(ex){ ex.forEach(function(e){ if(res.words.indexOf(e.w) < 0) res.words.push(e.w); }); });
     var scored = [];
@@ -164,7 +164,7 @@
     scored.forEach(function(s){
       var key = s.d.p + '#' + s.d.a;
       if(seen[key]) return;
-      if(!res.answer){ seen[key] = 1; perPage[s.d.p] = 1; res.answer = s.d; top = s.score; return; }
+      if(!res.answer){ seen[key] = 1; perPage[s.d.p] = 1; res.answer = s.d; res.score = top = s.score; return; }
       if(res.list.length >= LIST || (perPage[s.d.p] || 0) >= PER_PAGE || s.score < top * NEAR_ANSWER) return;
       seen[key] = 1;
       perPage[s.d.p] = (perPage[s.d.p] || 0) + 1;
@@ -217,6 +217,7 @@
 
   var core = { terms: terms, stem: stem, graphOf: graphOf, expand: expand, joinSpaced: joinSpaced, prepare: prepare, search: search,
     snippet: snippet, href: href, where: where, MAX_Q: MAX_Q, LIST: LIST, PER_PAGE: PER_PAGE };
+  // 이 줄까지를 scripts/build-help-search.js 가 앱 사본(apps/desktop/app/vendor/help-search)으로 옮긴다
   if(typeof module === 'object' && module.exports) module.exports = core;
   if(typeof window === 'undefined' || typeof document === 'undefined') return;
 

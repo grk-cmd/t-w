@@ -1605,7 +1605,7 @@ const inboxMod = TwMyHomeInbox.createMyHomeInbox({
 /* 본문은 myhome-ui.js 로 옮겼다(앱 FSD 22번). 다시 대입되거나 뒤에서 선언되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 /* 📘 도움말 탭 — 테마는 탭에 들어올 때 읽는다(themeMod 는 아래에서 만든다) · 테마를 바꾸면 아래 onApplied 로 다시 연다 */
-const helpTabMod = TwHelpTab.createHelpTab({ getTheme: ()=>themeMod.getTheme() });
+const helpTabMod = TwHelpTab.createHelpTab({ getTheme: ()=>themeMod.getTheme(), twNav: twNav });
 const myHomeUiMod = TwMyHomeUi.createMyHomeUi({
   FRIEND_MAX: FRIEND_MAX,
   MY_FRIEND_CODE_KEY: MY_FRIEND_CODE_KEY,
@@ -4691,8 +4691,8 @@ const bugBoardUi = TwBugBoardUi.createBugBoardUi({
   bugApi: bugApiMod, bugLogs: bugLogMods.bugLogs, bugLogUi: bugLogMods.bugLogUi,
   lib: TwBugBoard, serverFeatures: TwServerFeatures, bugImages: TwBugImages.createBugImages({ lib: TwBugBoard, safeHtml: TwSafeHtml, shrink: TwBugImages.shrink, warn: (...a)=>console.warn(...a) }),   // 📎 답글 사진
   apiErrors: TwApiErrors.store, notifyError: (...a)=>TwErrorCodes.notify(...a),
-  toast: (...a)=>toast(...a),
-  escHtml: (...a)=>escHtml(...a), safeHtml: TwSafeHtml,
+  toast: (...a)=>toast(...a), escHtml: (...a)=>escHtml(...a), safeHtml: TwSafeHtml,
+  bugHelp: TwBugHelp.wireBugHelp({ twNav: twNav }),   // 📘 올리기 전 도움말 안내
   isAdmin: ()=>isAdmin,
   getMyUserId: (...a)=>getMyUserId(...a),   // 📝 임시저장 주인(계정마다 따로)
   bugReportLink: ()=>{ const s = acctStateMod._rcStore(); return s ? s.bugReportLink() : ''; },   // 답변 칸 [💬 오픈카톡] 기본 주소

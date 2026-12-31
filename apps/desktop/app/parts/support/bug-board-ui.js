@@ -18,6 +18,8 @@
      [답글 등록] 은 사진을 먼저 올리고(E-BUG-09) 그 주소를 답글에 싣는다. 서버가 받기 전엔 server-features bugImages 가 꺼져 칸 · 사진 줄을 그리지 않는다.
    ★ 🩺 진단 기록 — 글쓰기에 동의 칸 · 동의한 제보는 올린 직후 이 PC 에 보관했다가 요청받으면 자동으로(bug-logs.js) · 보관본이 없으면 답글에 파일을 붙인다(bug-log-ui.js).
      서버가 받기 전엔 server-features bugLogs 가 꺼져 칸 · 줄을 그리지 않고 보관도 하지 않는다.
+   ★ 📘 도움말 안내 — [등록] 전에 제목에 맞는 FAQ 를 찾아(bug-help.js) «비슷한 제보» 와 한 창에 보인다. 못 받으면 진단 기록에 남기고 안내 없이 올린다.
+     [도움말에서 자세히 보기] 로 탭을 옮길 때는 «저장할까요?» 를 묻지 않고, 돌아오면 쓰던 글 그대로(keepWrite).
    ★ 📋 현황판 — [제보하기] 를 누르면 글쓰기보다 먼저(bug-status-board.js). 올라간 것이 없으면 바로 글쓰기 · 못 받으면 알리고(E-BUG-13) 글쓰기 — 현황판은 안내라 제보를 막지 않는다.
      서버가 받기 전엔 server-features bugStatusBoard 가 꺼져 요청 없이 바로 글쓰기.
    classic script — bug-board.js · bug-api.js 다음 · app.js 보다 먼저 싣는다(window.TwBugBoardUi). app.js 가 createBugBoardUi(deps) 로 만든다. */
@@ -38,6 +40,7 @@
  *   bugImages: ReturnType<typeof window.TwBugImages.createBugImages>,   // 📎 고르기 칸 · 작은 그림 · 크게 보기(bug-images.js)
  *   bugLogs: ReturnType<typeof window.TwBugLogs.createBugLogs>,         // 🩺 이 PC 보관 · 자동 보내기(bug-logs.js)
  *   bugLogUi: ReturnType<typeof window.TwBugLogUi.createBugLogUi>,      // 🩺 동의 칸 · 파일 고르기 · 줄(bug-log-ui.js)
+ *   bugHelp: ReturnType<typeof window.TwBugHelp.createBugHelp>,         // 📘 제목에 맞는 FAQ 찾기 · 도움말 열기(bug-help.js)
  *   statusBoard: ReturnType<typeof window.TwBugStatusBoard.createBugStatusBoard>,   // 📋 현황판 창(bug-status-board.js)
  * }} deps */
 function createBugBoardUi(deps){
@@ -56,6 +59,7 @@ const serverFeatures = deps.serverFeatures;
 const bugImages = deps.bugImages;
 const bugLogs = deps.bugLogs;
 const bugLogUi = deps.bugLogUi;
+const bugHelp = deps.bugHelp;
 const statusBoard = deps.statusBoard;
 const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 닫거나 탭을 옮길 때 쓰던 글을 묻는 LEAVE_GUARD 를 건다
 
@@ -129,6 +133,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
   const retryHtml = (text, act) => '<div class="bb-empty">' + esc(text) + ' <button class="bb-btn" type="button" data-act="' + esc(act) + '">다시 시도</button></div>';
 
   function show(view){
+    keepWrite = false;
     $('bbListView').style.display = view === 'list' ? '' : 'none';
     $('bbDetailView').style.display = view === 'detail' ? '' : 'none';
     $('bbWriteView').style.display = view === 'write' ? '' : 'none';
@@ -521,16 +526,32 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     const os = /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '기타 OS';
     return (ver ? 'v' + ver + ' · ' : '') + os;
   }
-  /* 🔎 비슷한 제보 창 — 제목이 비슷한 글(bug-board.js similarPosts)을 목록 줄 모양 그대로 보여 준다.
+  /* 🔎 올리기 전 안내 창 — 제목에 맞는 도움말(help, 없으면 null) · 제목이 비슷한 글(items, bug-board.js similarPosts)을 목록 줄 모양 그대로 보여 준다.
      [그래도 제보하기] 는 비교 없이 다시 올리기 · [취소] · × · Esc 는 쓰던 글을 그대로 두고 창만 닫는다.
      ⚠️ 여닫힘은 .on — ESC 스택(shared/win-stack.js ESC_YIELD_SEL)이 이 칸이 «보이는 동안» 마이홈을 닫지 않고 양보한다. */
-  function showSimilar(title, items){
-    $('bbSimLead').textContent = '쓰신 제목 «' + title + '» 와 비슷한 제보가 이미 올라와 있어요.';
+  let helpShown = null;      // 창에 보인 도움말 — [도움말에서 자세히 보기] 가 연다
+  let peeking = false;       // 도움말 탭으로 옮기는 동안 — LEAVE_GUARD 가 묻지 않는다
+  let keepWrite = false;     // 도움말을 보러 갔다 — 돌아오면 목록 대신 쓰던 글 그대로
+  function showBefore(title, help, items){
+    helpShown = help;
+    $('bbSimHead').textContent = help ? '📘 도움말에 이런 내용이 있어요' : '🐞 비슷한 제보가 이미 있어요';
+    $('bbSimLead').textContent = help ? '등록하기 전에 한번 확인해 주세요.' : '쓰신 제목 «' + title + '» 와 비슷한 제보가 이미 올라와 있어요.';
+    $('bbHelp').hidden = !help;
+    $('bbHelpT').textContent = help ? help.title : ''; $('bbHelpA').textContent = help ? help.text : '';
+    $('bbSimSub').hidden = !(help && items.length);
+    $('bbSimHint').hidden = !items.length;
+    $('bbSimGo').textContent = items.length ? '그래도 제보하기' : '해결 안 됐어요. 제보하기';
     $('bbSimRows').innerHTML = items.map(rowHtml).join('');
     $('bbSimilar').classList.add('on');
     $('bbSimCancel').focus();
   }
   function hideSimilar(){ $('bbSimilar').classList.remove('on'); }
+  function openHelp(){
+    const h = helpShown; hideSimilar(); if(!h) return;
+    peeking = true;
+    try{ bugHelp.open(h); }finally{ peeking = false; }
+    keepWrite = !$('mhPageBugreport').classList.contains('on');
+  }
   // 보이는 동안만 «열림» — 마이홈을 닫거나 다른 탭으로 옮기면 숨은 채 남은 칸이 Esc 를 가로채지 않게
   const similarOpen = () => $('bbSimilar').classList.contains('on') && $('bbSimilar').offsetParent !== null;
   /* 미해결 · 최근 글을 한 쪽씩(각 BUG_SIMILAR_FETCH) 받아 제목이 비슷한 것. 한쪽만 받아도 그것으로 본다 · 둘 다 못 받으면 던진다 */
@@ -625,7 +646,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
      고른 뒤엔 목록으로 바꾸고 이어 가므로, 이어 가는 길(탭 옮기기)이 고리를 다시 불러도 쓰던 글이 없어 묻지 않는다 */
   mhHooks.on(mhHooks.HOOK.LEAVE_GUARD, (next) => {
     const pg = $('mhPageBugreport');
-    if(!pg || !pg.classList.contains('on') || !dirty()) return false;
+    if(peeking || !pg || !pg.classList.contains('on') || !dirty()) return false;
     askLeave(leaveLead(), () => { show('list'); next(); });   // 고른 뒤 게시판은 목록으로 — 돌아왔을 때 버린 글이 남아 있지 않게
     return true;
   });
@@ -646,11 +667,12 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     if(!notice && !skipSimilar){
       busy = true; btn.disabled = true; err.textContent = '';   // 찾는 동안도 busy — 연타가 두 번 올리지 않게
       const seq = writeSeq;
-      let sim = [];
-      try{ sim = await similarTo(p.title); }catch(e){ console.warn('[버그제보] 비슷한 제보 받기 실패', e); sim = []; }   // 못 받으면 창 없이 올린다 — 비교는 안내라 올리기를 막지 않는다
+      // 못 받으면 창 없이 올린다 — 비교 · 도움말은 안내라 올리기를 막지 않는다(도움말 실패는 bugHelp 가 진단 기록에 남기고 null)
+      const similar = similarTo(p.title).catch((e) => { console.warn('[버그제보] 비슷한 제보 받기 실패', e); return []; });
+      const [sim, help] = await Promise.all([similar, bugHelp.find(p.title)]);
       busy = false; btn.disabled = false;
       if(!writing() || seq !== writeSeq) return;   // 찾는 동안 떠났거나 글쓰기를 새로 열었으면 올리지도 띄우지도 않는다
-      if(sim.length){ showSimilar(p.title.trim(), sim); return; }
+      if(help || sim.length){ showBefore(p.title.trim(), help, sim); return; }
     }
     busy = true; btn.disabled = true; err.textContent = '';
     if($('bbWEnv').checked) p.env = (await envString()).slice(0, lib.BUG_ENV_MAX);
@@ -696,6 +718,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
 
   /* ── 탭 들어올 때 · 우편함에서 열 때 · 새 답변 우편 ───────── */
   function enter(){
+    if(keepWrite && writing()){ keepWrite = false; refreshBadge(); return; }   // 도움말을 보고 돌아왔다
     if(dirty()){ askLeave(leaveLead(), () => { show('list'); enter(); }); return; }   // 쓰던 중에 탭을 다시 누르면 먼저 묻는다
     show('list');
     refreshBadge();
@@ -765,6 +788,7 @@ const mhHooks = TwMyHomeHooks;   // 🪝 마이홈 고리판 — 마이홈을 �
     $('bbLeaveX').addEventListener('click', hideLeave);
     $('bbWSubmit').addEventListener('click', (e) => submitWrite(e.currentTarget));
     $('bbSimGo').addEventListener('click', () => { hideSimilar(); submitWrite($('bbWSubmit'), true); });
+    $('bbHelpGo').addEventListener('click', openHelp);
     $('bbSimCancel').addEventListener('click', hideSimilar);
     $('bbSimX').addEventListener('click', hideSimilar);
     $('bbSimRows').addEventListener('click', (e) => {

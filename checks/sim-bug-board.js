@@ -163,9 +163,12 @@ function boot(src) {
   /* 📋 현황판 창 자리 — 받기는 env.board() · 연 것 · 닫은 수만 적는다(창은 sim-bug-status-board.js) */
   env.boardLoads = 0; env.boardShown = [];
   const statusBoard = { load: async () => { env.boardLoads++; return env.board(); }, show: (items, write) => { env.boardShown.push({ items, write }); env.boardOpen = true; }, hide: () => { env.boardOpen = false; }, isOpen: () => !!env.boardOpen };
+  /* 📘 도움말 찾기 자리 — 찾은 제목 · 연 것만 적는다(찾기는 sim-bug-help.js). 열면 도움말 탭으로 옮긴다 */
+  env.helpAsked = []; env.helpOpened = [];
+  const bugHelp = { find: async (t) => { env.helpAsked.push(t); return env.help ? env.help() : null; }, open: (h) => { env.helpOpened.push(h); env.leaveAsked = env.hooks.call('leaveGuard', () => {}); if (!env.leaveAsked) el('mhPageBugreport').classList.remove('on'); } };
   const ui = ctx.TwBugBoardUi.createBugBoardUi({ bugApi: api, lib: M, apiErrors: { notify: (e) => env.common.push(e.code) }, notifyError: (c) => { env.codes.push(c); return true; },
     toast: (m) => env.toasts.push(m), escHtml: (s) => SH.text(s), safeHtml: SH, isAdmin: () => env.admin, bugReportLink: () => env.link || '', rtOn: (k, fn) => { env.rt.push([k, fn]); return () => {}; }, getMyUserId: () => env.me === undefined ? 'uA' : env.me,
-    serverFeatures, bugImages, bugLogs, bugLogUi, statusBoard });
+    serverFeatures, bugImages, bugLogs, bugLogUi, bugHelp, statusBoard });
   const clickAct = (act, ds, text) => { const b = mkEl('btn'); b.dataset = Object.assign({ act }, ds || {}); b.textContent = text || ''; els.bbDetailView._L.click[0]({ target: { closest: (s) => s === '[data-act]' ? b : null } }); return b; };
   const clickRow = (id) => els.bbRows._L.click[0]({ target: { closest: (s) => s === '.bb-row[data-id]' ? { dataset: { id } } : null } });
   return { env, el, ui, api, impl, calls, n, ctx, flts, tab, clickAct, clickRow };
@@ -294,6 +297,36 @@ async function judgeUi(src) {
     b.impl.write = () => { throw apiErr(400, 'BUG_INVALID'); };
     await submit(); await flush(20);
     chk(b.env.codes.join() === 'E-BUG-03' && b.el('bbWSubmit').disabled === false, '  그 밖 — E-BUG-03 한 번 · [등록] 다시 켬');
+  }
+  {
+    /* 📘 올리기 전 도움말 안내 */
+    const H = { title: '연결이 풀려요 <b>', text: '답 <i>', page: '5-7', anchor: 's4' };
+    const mk = async () => { const b = boot(src); await b.ui.start(); b.el('mhPageBugreport').classList.add('on'); b.el('bbWriteBtn')._L.click[0](); await flush();
+      b.el('bbWTitle').value = '레벨이 안 올라가요'; b.el('bbWBody').value = '본문'; b.el('bbWCat').value = 'bug'; b.env.help = () => H;
+      b.submit = async () => { b.el('bbWSubmit')._L.click[0]({ currentTarget: b.el('bbWSubmit') }); await flush(20); }; b.on = () => b.el('bbSimilar').classList.contains('on'); return b; };
+    let b = await mk(); await b.submit();
+    chk(b.on() && b.n('write') === 0 && b.el('bbHelp').hidden === false && b.el('bbHelpT').textContent === H.title && b.el('bbHelpA').textContent === H.text && b.el('bbHelpT').innerHTML === '' && b.el('bbHelpA').innerHTML === ''
+      && b.el('bbSimSub').hidden === true && b.el('bbSimHint').hidden === true && /도움말/.test(b.el('bbSimHead').textContent), '★ 📘 맞는 도움말이 있으면 올리기 전에 답을 보인다(글자로만) · 비슷한 제보 줄은 숨김');
+    b.el('bbSimGo')._L.click[0](); await flush(20);
+    chk(b.n('write') === 1 && b.env.helpAsked.length === 1, '  [해결 안 됐어요. 제보하기] → 다시 찾지 않고 바로 올린다');
+    b = await mk(); b.impl.list = () => ({ items: [row('B-1', { title: '레벨이 안 올라가요' })], next: null }); await b.submit();
+    chk(b.on() && b.el('bbHelp').hidden === false && b.el('bbSimSub').hidden === false && b.el('bbSimHint').hidden === false && /data-id="B-1"/.test(b.el('bbSimRows').innerHTML), '★ 📘 비슷한 제보도 있으면 한 창에 같이');
+    b = await mk(); b.env.help = null; b.impl.list = () => ({ items: [row('B-1', { title: '레벨이 안 올라가요' })], next: null }); await b.submit();
+    chk(b.on() && b.el('bbHelp').hidden === true && b.el('bbSimSub').hidden === true && b.el('bbSimHead').textContent === '🐞 비슷한 제보가 이미 있어요' && b.el('bbSimGo').textContent === '그래도 제보하기', '  비슷한 제보만 있으면 예전 창 그대로');
+    b = await mk(); b.env.help = null; await b.submit();
+    chk(!b.on() && b.n('write') === 1, '  둘 다 없으면 창 없이 올린다');
+    b = await mk(); b.env.admin = true; b.el('bbWNotice').checked = true; await b.submit();
+    chk(b.env.helpAsked.length === 0 && b.n('write') === 1, '  공지는 찾지 않고 올린다');
+    b = await mk(); await b.submit(); b.el('bbHelpGo')._L.click[0]();
+    const gone = b.env.helpOpened[0] === H && b.env.leaveAsked === false && !b.on();
+    b.el('mhPageBugreport').classList.add('on'); const lists = b.n('list'); b.tab.click(); await flush();
+    chk(gone && b.el('bbWriteView').style.display !== 'none' && b.el('bbWTitle').value === '레벨이 안 올라가요' && b.n('list') === lists && !b.el('bbLeave').classList.contains('on'), '★ 📘 [도움말에서 자세히 보기] — «저장할까요?» 를 묻지 않고 옮기고, 돌아오면 쓰던 글 그대로');
+    b.tab.click(); await flush();
+    chk(b.el('bbLeave').classList.contains('on') && b.env.hooks.call('leaveGuard', () => {}) === true, '  돌아온 뒤로는 예전처럼 묻는다(한 번만 그냥 돌아온다)');
+    b = await mk(); await b.submit(); b.el('bbHelpGo')._L.click[0](); b.ui.reset(); await b.ui.start(); b.tab.click(); await flush();
+    chk(b.el('bbWriteView').style.display === 'none', '  그사이 계정을 놓았으면 쓰던 글로 돌아가지 않는다');
+    b = await mk(); { const d = defer(); b.env.help = () => d.p; await b.submit(); b.el('bbWCancel')._L.click[0](); d.res(H); await flush(20); }
+    chk(!b.on() && b.n('write') === 0, '  찾는 동안 취소를 눌렀으면 늦게 온 도움말을 띄우지도 올리지도 않는다');
   }
   {
     /* 🩺 진단 기록 — 동의 · 보관 · 자동 보내기 신호 · 파일 붙이기 · 운영자 요청 */
@@ -749,7 +782,7 @@ say('§6-2 비슷한 제보 · 📝 임시저장 (bug-board.js 를 실제로 돌
   const sw = fnSrc('submitWrite');
   chk(/if\(!notice && !skipSimilar\)\{/.test(sw) && sw.indexOf('similarTo(p.title)') > sw.indexOf('lib.checkPost(p)') && sw.indexOf('similarTo(p.title)') < sw.indexOf('bugApi.write(p)'),
     '★ [등록] — 입력 확인 뒤 · 올리기 전에 비슷한 제보를 찾는다(공지 · [그래도 제보하기] 는 건너뜀)');
-  chk(/sim = \[\]; \}/.test(sw) && /if\(sim\.length\)\{ showSimilar\(p\.title\.trim\(\), sim\); return; \}/.test(sw) && sw.indexOf('if(!writing() || seq !== writeSeq) return;') < sw.indexOf('if(sim.length)'),
+  chk(/return \[\]; \}\)/.test(sw) && /if\(help \|\| sim\.length\)\{ showBefore\(p\.title\.trim\(\), help, sim\); return; \}/.test(sw) && sw.indexOf('if(!writing() || seq !== writeSeq) return;') < sw.indexOf('if(help || sim.length)'),
     '  못 받으면 창 없이 올리고 · 찾는 동안 떠났으면 버리고 · 있으면 창을 띄우고 멈춘다');
   chk(/bugApi\.list\(f, null, lib\.BUG_SIMILAR_FETCH\)/.test(fnSrc('similarTo')) && /lib\.similarPosts\(title, items\)/.test(fnSrc('similarTo')), '  비교할 글은 서버 목록(미해결 · 전체) 한 쪽씩 — 규칙은 bug-board.js');
   chk(/notifyError\('E-BUG-08', e\)/.test(fnSrc('draftsStore')) && /lib\.draftsRead\(raw, draftOwner\(\)\)/.test(fnSrc('draftsLoad')), '  임시저장 읽기는 계정 코드로 거름 · 쓰기 실패는 E-BUG-08');
@@ -808,6 +841,10 @@ chk(/\.ext-link\{[^}]*cursor:pointer/.test(HTML), '  주소 칸 모양(.ext-link
     ['링크 저장에 열 때 받은 판을 안 넘김', UI.replace('bugApi.saveReportLink(linkCfg, link)', 'bugApi.saveReportLink({ version: 0, notice: linkCfg.notice }, link)'), '두 관리자가 덮어씀'],
     ['링크 폼 reset 이 안 닫음', UI.replace("{ const f = $('mhBugEditForm'); if(f) f.style.display = 'none'; }", ''), '다른 계정에 폼이 남음'],
     ['reset 이 provider 를 안 비움', UI.replace('    bugApi.reset(); bugLogs.reset();\n', '    bugLogs.reset();\n'), '앞 계정 배지 · 번호가 남음'],
+    ['📘 도움말로 옮길 때도 물음', UI.replace('if(peeking || !pg', 'if(!pg'), '도움말을 보려면 저장부터 해야 함'],
+    ['📘 돌아오면 목록으로', UI.replace('    if(keepWrite && writing()){ keepWrite = false; refreshBadge(); return; }', '    '), '쓰던 글이 안 보임'],
+    ['📘 돌아온 표시를 안 지움', UI.replace('if(keepWrite && writing()){ keepWrite = false; ', 'if(keepWrite && writing()){ '), '다시 눌러도 안 물음'],
+    ['📘 도움말만 있으면 안 띄움', UI.replace('if(help || sim.length)', 'if(sim.length)'), '도움말이 안 보임'],
     ['📋 기능 표를 안 봄', UI.replace("if(!ready || !serverFeatures.on('bugStatusBoard'))", 'if(!ready)'), '서버가 받기 전에 요청'],
     ['📋 비어도 창을 띄움', UI.replace('if(items.length) statusBoard.show(items, openWrite); else openWrite();', 'statusBoard.show(items, openWrite);'), '빈 현황판'],
     ['📋 못 받으면 글쓰기를 막음', UI.replace("report(e, 'board'); openWrite();", "report(e, 'board');"), '제보를 못 함'],

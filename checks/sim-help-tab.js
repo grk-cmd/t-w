@@ -30,6 +30,8 @@ function siteChecks(S){
   const r = {};
   r.url = S.pageUrl('3', 'bubble') === ORIGIN + '/3?theme=bubble&embed=1' && S.pageUrl('index', 'default') === ORIGIN + '/?theme=default&embed=1'
     && S.pageUrl('../x', 'bubble') === ORIGIN + '/?theme=bubble&embed=1' && S.pageUrl('4-1', 'dark') === ORIGIN + '/4-1?theme=default&embed=1'
+    && S.pageUrl('7-3', 'bubble', 's1-1') === ORIGIN + '/7-3?theme=bubble&embed=1#s1-1' && S.pageUrl('faq', 'default', 'f12') === ORIGIN + '/faq?theme=default&embed=1#f12'
+    && ['', undefined, '#s4', 's4&x', 4].every(a => S.pageUrl('3', 'bubble', a) === ORIGIN + '/3?theme=bubble&embed=1') && S.SEARCH_URL === ORIGIN + '/search.json'
     && S.pageUrl(undefined, undefined) === ORIGIN + '/?theme=default&embed=1' && S.pageUrl(3, 'bubble') === ORIGIN + '/?theme=bubble&embed=1';
   r.isHelp = S.isHelpUrl(ORIGIN + '/3?embed=1') && S.isHelpUrl(ORIGIN + '/') && !S.isHelpUrl('https://evil.example/help/')
     && !S.isHelpUrl('https://help.together-working.com.evil.example/help/') && !S.isHelpUrl('http://help.together-working.com/help/') && !S.isHelpUrl('https://together-working.web.app/help/') && !S.isHelpUrl('') && !S.isHelpUrl('file:///x');
@@ -88,7 +90,7 @@ function mkEnv(theme){
 function loadTab(src, siteSrc, env){
   new Function('window', 'document', 'setTimeout', 'clearTimeout', 'TwHelpSite', 'TwErrorCodes', src)(
     env.window, env.document, env.setTimeout, env.clearTimeout, loadSite(siteSrc), env.TwErrorCodes);
-  return env.window.TwHelpTab.createHelpTab({ getTheme: () => env.theme });
+  return env.window.TwHelpTab.createHelpTab({ getTheme: () => env.theme, twNav: { NAV: { HELP: 'help' }, on: (n, f) => { if(n === 'help') env.openAt = f; } } });
 }
 function railText(env){ return env.els.mhHelpRail.children.map(c => c.textContent); }
 
@@ -150,6 +152,17 @@ function tabChecks(tabSrc, siteSrc){
   const e3 = mkEnv('default'); const t3 = loadTab(tabSrc, siteSrc, e3);
   t3.themeChanged();
   r.themeLazy = !e3.frame();
+  /* NAV.HELP — 다른 곳(버그 제보 앞 안내)에서 그 편 · 그 자리로 */
+  const e4 = mkEnv('bubble'); let clicks = 0; const t4 = loadTab(tabSrc, siteSrc, e4);
+  e4.document.querySelector = (s) => s === '#myHomeTabs .mh-tab[data-tab="help"]' ? { click(){ clicks++; t4.enter(); } } : null;
+  const on4 = () => e4.timers.filter(x => x.on).length;
+  e4.openAt('5-7', 's4');
+  const first = e4.frame().src === ORIGIN + '/5-7?theme=bubble&embed=1#s4' && clicks === 1 && e4.timers.length === 1 && on4() === 1;
+  e4.post({ type: 'tw-help', v: 1, page: '5-7', toc: TOC });
+  e4.openAt('5-7', 's2');
+  const samePage = e4.frame().src === ORIGIN + '/5-7?theme=bubble&embed=1#s2' && on4() === 0 && clicks === 2;
+  e4.openAt('5-3', 's1');
+  r.openAt = first && samePage && e4.frame().src === ORIGIN + '/5-3?theme=bubble&embed=1#s1' && on4() === 1;
   return r;
 }
 say('── 2. help-tab — 가짜 화면에서 돌린다');
@@ -170,6 +183,8 @@ chk(t2.retry, '  [다시 시도] → 같은 편을 다시 열고 시간을 다�
 chk(t2.tocFail, '  페이지는 왔는데 목차가 어긋나면 «목차를 불러오지 못했어요»(빈 메뉴와 구분)');
 chk(t2.noReload, '탭에 다시 들어와도 같은 테마면 다시 안 연다(요청 수 그대로)');
 chk(t2.theme && t2.themeLazy, '앱 테마를 바꾸면 연 틀만 새 테마로 다시 연다(안 연 탭은 그대로)');
+
+chk(t2.openAt, '★ 창 열기 통로(NAV.HELP) — 그 편 · 그 자리로 열고 탭을 누른다 · 이미 그 편이면 자리만 옮기고 시간을 재지 않는다(알림이 안 와서 «못 불러옴» 이 된다)');
 
 /* ── 3. 배선 ── */
 say('── 3. 배선');
@@ -202,6 +217,7 @@ new Function('window', 'document', 'location', 'fetch', EMBED)(ewin, { documentE
   brk('help-tab 이 시간 재기를 안 하면(빈 틀이 그대로)', !tabChecks(TAB.replace(/_timer = setTimeout\(\(\)=>\{[\s\S]*?\}, LOAD_MS\);/, ''), SS).fail);
   brk('help-tab 이 목차 글을 HTML 로 넣으면', !tabChecks(TAB.replace('gb.textContent = (open ? ', 'gb.innerHTML = (open ? '), SS).text);
   brk('help-tab 이 탭에 들어올 때마다 다시 열면', !tabChecks(TAB.replace("if(!_frame || _failed || _theme !== getTheme()) _load(_page);", '_load(_page);'), SS).noReload);
+  brk('help-tab 이 같은 편에서도 다시 열기로 재면', !tabChecks(TAB.replace('if(same) _frame.src', 'if(false) _frame.src'), SS).openAt);
   brk('help-tab 이 FAQ 줄을 안 달면', !tabChecks(TAB.replace('  rail.appendChild(fb);\n', ''), SS).faq);
   brk('help-tab 이 FAQ 줄을 눌러도 다른 편을 열면', !tabChecks(TAB.replace('_page = FAQ_PAGE; _renderRail(); _load(FAQ_PAGE);', '_renderRail(); _load(_page);'), SS).faq);
   brk('help-tab 이 목차 어긋남을 «없음» 처럼 비워 두면', !tabChecks(TAB.replace("    if(!_tocFailed) return;", '    return;'), SS).tocFail);

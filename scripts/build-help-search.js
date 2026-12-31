@@ -4,7 +4,7 @@
    FAQ(docs/help-search/faq.json)를 함께 묶어 한 파일로 낸다. 페이지의 search.js 가 이것 하나만 받아 브라우저 안에서 찾는다.
    소제목에는 id(s1 · s2 …)를 붙여 다시 쓴다 — 검색 결과가 그 자리로 바로 가게. 편 안 순서가 바뀌면 번호도 바뀌니
    글을 고친 뒤에는 늘 다시 돌린다(sim-help-search.js 가 커밋된 것과 다시 만든 것을 비교한다).
-   함께 만드는 것: 모든 편 · 목차의 위 띠(헤더 — [도움말] [FAQ] 탭 · 검색창 자리)를 한 모양으로 · FAQ 페이지(faq.html).
+   함께 만드는 것: 앱 사본(APP_COPY — search.js 의 규칙만) · 모든 편 · 목차의 위 띠(헤더 — [도움말] [FAQ] 탭 · 검색창 자리)를 한 모양으로 · FAQ 페이지(faq.html).
    같은 입력이면 늘 같은 출력 — 시각 · 난수를 넣지 않는다.
 
    실행(저장소 루트):
@@ -17,6 +17,8 @@ const path = require('path');
 const HELP = 'firebase/hosting/help';
 const OUT = HELP + '/search.json';
 const FAQ_PAGE = HELP + '/faq.html';
+const APP_COPY = 'apps/desktop/app/vendor/help-search/help-search.js';
+const CORE_END = "  if(typeof module === 'object' && module.exports) module.exports = core;\n";
 const WORDS = 'docs/help-search/words.json';
 const FAQ = 'docs/help-search/faq.json';
 // FAQ 질문 앞 꼬리표 — 어느 컴퓨터 이야기인지(«[mac] 맥에서 안 열려요») · 연동은 태블릿 · 폰 연결. 새 꼬리표는 여기에 더한다 · 없거나 모르는 값이면 만들 때 멈춘다
@@ -93,6 +95,14 @@ function chunksOf(slug, html){
   return out;
 }
 
+/* 앱 사본 — search.js 의 규칙(core)만. 앱은 버그 제보를 올리기 전에 같은 규칙으로 FAQ 를 찾는다(support/bug-help.js) */
+function appCopy(src){
+  const at = src.indexOf(CORE_END);
+  if (at < 0) throw new Error(HELP + '/search.js — 규칙(core)이 끝나는 줄을 못 찾았다');
+  return '/* ⚠️ 만들어진 파일 — 손으로 고치지 않는다. 원본 firebase/hosting/help/search.js · 만들기 npm run help:build */\n' +
+    src.slice(0, at) + CORE_END + "  if(typeof window !== 'undefined') window.TwHelpSearch = core;\n})();\n";
+}
+
 function build(root = process.cwd()){
   const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
   const toc = JSON.parse(read(HELP + '/toc.json'));
@@ -127,11 +137,12 @@ function build(root = process.cwd()){
   files[HELP + '/index.html'] = withHeader(read(HELP + '/index.html'), 'help');
   files[FAQ_PAGE] = faqPage(faq, pages, chunks);
   pages.push({ s: 'faq', t: '자주 묻는 질문', g: '' });
+  files[APP_COPY] = appCopy(read(HELP + '/search.js'));
   files[OUT] = JSON.stringify({ v: 1, pages, chunks, faq, words }) + '\n';
   return files;
 }
 
-module.exports = { build, withIds, withHeader, chunksOf, OUT, FAQ_PAGE, FAQ_TAGS };
+module.exports = { build, withIds, withHeader, chunksOf, appCopy, APP_COPY, OUT, FAQ_PAGE, FAQ_TAGS };
 
 if (require.main === module){
   const root = path.resolve(__dirname, '..');
@@ -144,6 +155,7 @@ if (require.main === module){
     if (cur === content) continue;
     stale++;
     if (check){ console.log(`✗ ${rel} — 최신이 아니다 (npm run help:build)`); continue; }
+    fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, content);
     console.log(`  써 넣음: ${rel} (${Buffer.byteLength(content)} 바이트)`);
   }
