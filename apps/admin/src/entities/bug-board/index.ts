@@ -24,6 +24,13 @@ export { changeBugStatus } from './api/changeStatus';
 export { createServerBugBoardPort } from './api/server';
 export { useBugBoardPort, type BugBoardPort, type BugListQuery, type BugPost } from './api/index';
 export {
+  BOARD_BODY_MAX,
+  BUG_SIGNAL,
+  BUG_SIGNALS,
+  serverSignal,
+  type BoardEntry,
+  type BoardInput,
+  type BugSignal,
   answerDeleteWrite,
   answerEditChanges,
   answerEditWrite,

@@ -1,5 +1,13 @@
 import type { KeysetPage } from '@/shared/lib';
-import type { BugAnswer, BugContent, BugItem, BugListView, BugFilter, BugCursor } from '../model/bugBoard';
+import type {
+  BoardEntry,
+  BugAnswer,
+  BugContent,
+  BugItem,
+  BugListView,
+  BugFilter,
+  BugCursor,
+} from '../model/bugBoard';
 
 export interface BugListQuery {
   filter: BugFilter;
@@ -14,6 +22,8 @@ export interface BugPost {
   item: BugItem;
   content: BugContent | null;
   answers: BugAnswer[];
+  /** 📋 현황판 — null 은 아직 안 올림. 칸이 없으면 현황판이 없는 서버 · 판이라 화면이 숨긴다. */
+  board?: BoardEntry | null;
 }
 
 interface BugBoardReads {

@@ -307,6 +307,39 @@ describe('제보 상세 — API 판', () => {
   });
 });
 
+describe('📋 현황판 칸 — API 판', () => {
+  const read = (extra: Record<string, unknown>) =>
+    createServerBugBoardPort(fakeApiOf({ 'GET /v2/bugs/B-1101-1': () => detail(extra) }).api).post(
+      'B-1101-1',
+    );
+  const board = {
+    title: '넘어가지 않음',
+    body: '고치는 중',
+    signal: 'WORKING',
+    postedAt: '2026-12-30T03:00:00Z',
+    version: 2,
+  };
+
+  it('올라간 글 · 안 올림(null) · 칸 없음(현황판이 없는 서버)을 구분한다', async () => {
+    expect((await read({ board }))?.board).toEqual({
+      title: '넘어가지 않음',
+      body: '고치는 중',
+      signal: 'working',
+      postedAt: Date.parse('2026-12-30T03:00:00Z'),
+      version: 2,
+    });
+    expect((await read({ board: null }))?.board).toBeNull();
+    expect(await read({})).not.toHaveProperty('board');
+  });
+
+  it('모르는 신호 · 빠진 칸은 짐작하지 않고 던진다', async () => {
+    for (const bad of [{ ...board, signal: 'BLUE' }, { ...board, version: undefined }, 'x']) {
+      const e = await caught(read({ board: bad }));
+      expect(isPortError(e) && e.code).toBe(WIRE_SHAPE_CODE);
+    }
+  });
+});
+
 describe('글쓴이 이름 — API 판', () => {
   it('비공개 글은 «익명 (닉네임)» — 서버 이름을 닉네임으로 두고 따로 읽지 않는다', async () => {
     const s = fakeApiOf({

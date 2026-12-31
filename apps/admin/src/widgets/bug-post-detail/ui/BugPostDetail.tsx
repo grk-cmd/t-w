@@ -20,12 +20,13 @@ import { DeleteAnswerButton } from '@/features/bug-board/delete-answer';
 import { DeletePostButton } from '@/features/bug-board/delete-post';
 import { EditAnswerForm } from '@/features/bug-board/edit-answer';
 import { EditPostForm } from '@/features/bug-board/edit-post';
+import { StatusBoard } from '@/features/bug-board/status-board';
 import { errorMessage, formatDate } from '@/shared/lib';
 import { useModalDialog } from '@/shared/ui';
 import styles from './BugPostDetail.module.css';
 
 function Body({ post, onClose }: { post: BugPost; onClose: () => void }) {
-  const { item, content, answers } = post;
+  const { item, content, answers, board } = post;
   const bugNo = useBugNo(item);
   // 비공개 글은 목록 칸 이름이 «익명» 이라 글쓴이 코드로 닉네임 한 칸만 읽는다
   const nick = useUserName(item.code ?? '', needsAuthorLookup(item));
@@ -82,6 +83,13 @@ function Body({ post, onClose }: { post: BugPost; onClose: () => void }) {
         <h3>상태 변경</h3>
         <StatusButtons item={item} label={no} />
       </section>
+
+      {board !== undefined && !item.notice && (
+        <section className={styles.section}>
+          <h3>📋 현황판</h3>
+          <StatusBoard item={item} content={content} board={board} label={no} />
+        </section>
+      )}
 
       <section className={styles.section}>
         <h3>할 일</h3>
