@@ -308,7 +308,7 @@ contextBridge.exposeInMainWorld('companion', {
   // ---- 🎬 영상 겹침 실험 (설정 → 디스플레이) ----
   // 화면공유 영상이 검어지거나 깜빡이는 증상 대응. 오버레이 창에 반투명(알파 252)을 걸어
   // 크로미움의 '가리는 창' 판정에서 영구히 빠지게 한다 — main.js 의 OVERLAY_LAYERED_ALPHA 주석 참조.
-  //   ⚠️ **알파만** 바꾼다. 아래틈(overlayBottomGap)은 안 건드린다 — 그건 최대화 창을 쓰는
+  //   ⚠️ **알파만** 바꾼다. 틈(overlayBottomGap)은 안 건드린다 — 그건 최대화 창을 쓰는
   //     사용자의 방어라, 실험 때문에 뺏으면 안 된다.
   //   ⚠️ 구버전 앱에는 이 채널이 없다 — 부르는 쪽은 존재 여부를 확인하고, 없으면 토글을 숨길 것.
   // 현재 상태 조회: Promise<{on:boolean, alpha:number}>
