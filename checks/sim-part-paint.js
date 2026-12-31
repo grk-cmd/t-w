@@ -1,7 +1,7 @@
 /* ═══ 🖍️ sim-part-paint.js — 🖍️ 파츠에 직접 그리기 · 파츠 그림칸(_pic) · UV 구제 · 그림 올리기 모듈 구조 (2026-10-14 신설 · 앱 FSD 21번) ═══════════════
    app.js 의 «🖍️ 파츠에 직접 그리기» · «🖍️ 파츠 그림칸» 두 구역 본문 을 parts/character/part-paint.js 로 옮겼다(글자 그대로 · 바뀐 줄 24 — 읽는 · 쓰는 함수로 바꾼 자리). 동작 판정은 원래 검사들이 맡는다(파츠 칠하기 · UV 검사들).
    여기서는 모듈을 만들어 본다.
-   ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(_picIntersect · _picRepairUV · _stampWrapCenter · _stampWrapFill · _wdActivePartRef · setWdActivePartRef · _wdPic · _wdPicUvScale · applyPartPic · enterWdPicMode · exitWdPicMode · g_uvLooksBroken · meshIsPic · refreshWdPicUI · wrapperHasPic)
+   ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(_picIntersect · _picRepairUV · _stampMesh · _stampWrapCenter · _stampWrapFill · _wdActivePartRef · setWdActivePartRef · _wdPic · _wdPicUvScale · applyPartPic · enterWdPicMode · exitWdPicMode · g_uvLooksBroken · meshIsPic · refreshWdPicUI · wrapperHasPic)
    ・(옛 2절 app.js 연결 · html 순서 글자 검사는 걷었다 · #1221 3단계 · smoke.js · sim-global-names · sim-dep-cycles 가 본다)
    ・3절: mutation test · 모듈을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
    [실행] app.js · desk-companion-prototype.html · part-paint.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
@@ -20,7 +20,7 @@ const FN_DEPS = ["_applyPartMatTone","_loadImgCors","_quickHash","_roomFaceCache
 const VAL_DEPS = ["humanEar"];
 const GET_DEPS = ["CANVAS_SZ","activeWdAdj","currentWdTab","savedParts","wdCam","wdEar","wdGizmo","wdPreviewBase"];
 const SET_DEPS = [];
-const EXPORTS = ["_picIntersect","_picRepairUV","_stampWrapCenter","_stampWrapFill","_wdActivePartRef","setWdActivePartRef","_wdPic","_wdPicUvScale","applyPartPic","enterWdPicMode","exitWdPicMode","g_uvLooksBroken","meshIsPic","refreshWdPicUI","wrapperHasPic"];
+const EXPORTS = ["_picIntersect","_picRepairUV","_stampMesh","_stampWrapCenter","_stampWrapFill","_wdActivePartRef","setWdActivePartRef","_wdPic","_wdPicUvScale","applyPartPic","enterWdPicMode","exitWdPicMode","g_uvLooksBroken","meshIsPic","refreshWdPicUI","wrapperHasPic"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */

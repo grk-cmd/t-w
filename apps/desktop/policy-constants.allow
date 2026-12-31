@@ -292,6 +292,11 @@ app/parts/shared/request-id.js:PENDING_MAX | c | 앱 안 화면 · 메모리 상
 app/parts/shared/run-cost-diag.js:LINE_MAX | c | 진단 줄 글자 상한(main.js 가 자르는 길이와 같음)
 app/parts/shared/safe-html.js:LINK_MAX | c | 링크 주소 길이 상한(입력 방어 형식)
 app/parts/shared/safe-html.js:CSS_MAX | c | CSS 색 글자 길이(서버 CssColor.MAX 와 같은 형식)
+app/parts/shared/stamp-project.js:EXTRA_MAX | c | 도장 그림 계산의 여유값(텍스처 좌표 거리 · 칸 수 — 서버 정책 아님)
+app/parts/shared/stamp-project.js:UV_EDGE_MAX | c | 도장 그림 계산의 여유값(텍스처 좌표 거리 · 칸 수 — 서버 정책 아님)
+app/parts/shared/stamp-project.js:SEAM_CAP | c | 도장 그림 계산의 여유값(텍스처 좌표 거리 · 칸 수 — 서버 정책 아님)
+app/parts/shared/stamp-project.js:SEAM_MUL | c | 도장 그림 계산의 여유값(텍스처 좌표 거리 · 칸 수 — 서버 정책 아님)
+app/parts/shared/stamp-project.js:SEAM_BASE | c | 도장 그림 계산의 여유값(텍스처 좌표 거리 · 칸 수 — 서버 정책 아님)
 app/parts/shared/theme-custom.js:DEFAULT_MAX_LUM | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/theme-custom.js:BUBBLE_MIN_LUM | c | 앱 안 화면 · 메모리 상한 또는 프로토콜 형식(서버 정책 아님)
 app/parts/shared/toast.js:TOAST_DEFAULT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님

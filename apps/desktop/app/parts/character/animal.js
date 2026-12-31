@@ -1186,128 +1186,37 @@ function aLoadStampFromFile(file){
   }; im.src=ev.target.result; };
   r.readAsDataURL(file);
 }
-/* 격자 투영 찍기 — 인간 commitStamp와 동일 알고리즘 (대상만 동물 face+body) */
+/* 찍기 — 칠하는 계산은 사람 생성기와 같은 shared/stamp-project.js. 여기는 칠할 메시(얼굴 · 몸)와 그림판을 고른다 */
+const A_STAMP_GRID=18;   // 안 보이는 둘레를 재는 화면 격자(보이는 면은 격자로 칠하지 않는다)
 function aCommitStamp(){
   if(!aStampImg||!model)return;
-  const cv=overlay.querySelector('#anpCv'), r=cv.getBoundingClientRect();
+  const cv=overlay.querySelector('#anpCv'), r=cv.getBoundingClientRect(), W=r.width, H=r.height, N=A_STAMP_GRID;
   // ★ 원본과 미러가 '같은' 오프스크린을 공유한다. 따로 그리면 둘이 겹치는 부분에서 알파가 두 번 쌓인다.
   const off=document.createElement('canvas'); off.width=P_SZ; off.height=P_SZ;
   const ctx=off.getContext('2d');
-  ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality='high';
+  const imgW=aStampImg.naturalWidth, imgH=aStampImg.naturalHeight;
+  const _sc=document.createElement('canvas'); _sc.width=imgW; _sc.height=imgH;
+  _sc.getContext('2d').drawImage(aStampImg,0,0);
+  const src={data:_sc.getContext('2d').getImageData(0,0,imgW,imgH).data, w:imgW, h:imgH};
+  const targets=_pTargets(), draw=pActC();
+  /* 귀는 그림판이 따로다 — 몸 그림판에 귀의 UV 로 칠하면 몸 엉뚱한 곳에 찍힌다. 가리기만 하고 칠하지 않는다 */
+  const paints=new Set(targets.filter(o=>_canvasForMesh(o).draw===draw));
+  const faceMesh=targets.find(o=>_isFaceMesh(o));
+  const cast=(x,y)=>{
+    _pN.x=(x/W)*2-1; _pN.y=-(y/H)*2+1; _pRay.setFromCamera(_pN,cam);
+    const hit=_aCast(_pRay.ray, targets);   // 지금 자세로 맞힌다(_aCast 주석) — 키운 얼굴의 바깥 볼도 찍힌다
+    if(!hit) return null;
+    return paints.has(hit.object) ? {x:hit.uv.x, y:hit.uv.y, p:hit.point.clone(), m:hit.object} : {x:0, y:0, m:hit.object, other:true};
+  };
+  // 감아 칠하기는 얼굴 메시에만
+  const wrap=(hits,n,missed)=>partPaintMod._stampWrapFill(hits, n, missed, [faceMesh], partPaintMod._stampWrapCenter(faceMesh));
+  const meshes=targets.map(o=>partPaintMod._stampMesh(o, paints.has(o)));
   const doOnce=(cx)=>{
-    const cy=aStampPlace.cy, w=aStampPlace.w, h=aStampPlace.h, rot=aStampPlace.rot;
-    const cs=Math.cos(rot), sn=Math.sin(rot);
-    const N=18, uvs=[], targets=_pTargets(), wrapRays=[];
-    for(let j=0;j<=N;j++) for(let i=0;i<=N;i++){
-      const lx=(i/N-0.5)*w, ly=(j/N-0.5)*h;
-      const sx=cx+lx*cs-ly*sn, sy=cy+lx*sn+ly*cs;
-      _pN.x=(sx/r.width)*2-1; _pN.y=-(sy/r.height)*2+1;
-      _pRay.setFromCamera(_pN,cam);
-      const hit=_aCast(_pRay.ray, targets);   // 지금 자세로 맞힌다(_aCast 주석) — 키운 얼굴의 바깥 볼도 찍힌다
-      uvs.push(hit?{x:hit.uv.x,y:hit.uv.y,p:hit.point.clone()}:null);
-      if(!hit) wrapRays[uvs.length-1]={o:_pRay.ray.origin.clone(), d:_pRay.ray.direction.clone()};
-    }
-    /* 🩹 #3 감아 칠하기 — 사람 도장과 같은 함수(part-paint.js _stampWrapFill). 중심은 보이는 얼굴 메시 기준. */
-    // 얼굴 메시에만 감는다 — 몸에 맞은 점이 섞이면 지금 칠하는 캔버스(pActC)와 다른 메시의 UV 가 된다
-    const faceMesh=targets.find(o=>_isFaceMesh(o));
-    if(faceMesh) partPaintMod._stampWrapFill(uvs, N, wrapRays, [faceMesh], partPaintMod._stampWrapCenter(faceMesh));
-    /* 가장자리 외삽.
-       ★ 예전엔 (-0.05~1.05) 안이기만 하면 무제한으로 채우고 0~1로 잘랐다. 잘린 값들이
-         '텍스처 가장자리의 같은 좌표'로 뭉쳐서, 여러 칸이 이미지를 같은 자리에 겹쳐 그리며
-         띠처럼 번지는 자국을 남긴다(= 제보된 빗금). 투명 PNG는 그 부분이 투명이라 잘 안 보이고
-         배경이 있는 PNG로 찍으면 그대로 드러난다.
-       → 인간판(app.js commitStamp)과 동일하게, 방향당 EXTRA_MAX칸까지만 채우고
-         범위를 벗어난 값은 아예 채우지 않는다(잘라서 살리지 않는다). */
-    const EXTRA_MAX = 2;
-    function tryE(arr,i,j,uv){
-      if(uv.x<0||uv.x>1||uv.y<0||uv.y>1) return false;   // 메시 밖 = 뭉개짐의 원인 → 폐기
-      arr[j*(N+1)+i]={x:uv.x,y:uv.y}; return true; }
-    for(let j=0;j<=N;j++){
-      let i1=-1,i2=-1;
-      for(let i=0;i<=N;i++){ if(uvs[j*(N+1)+i]){ if(i1<0)i1=i; else if(i2<0){i2=i;break;} } }
-      if(i1>=0&&i2>=0){ const u1=uvs[j*(N+1)+i1],u2=uvs[j*(N+1)+i2],dx=(u2.x-u1.x)/(i2-i1),dy=(u2.y-u1.y)/(i2-i1);
-        for(let i=i1-1;i>=0&&i>i1-1-EXTRA_MAX;i--){ if(!tryE(uvs,i,j,{x:u1.x+dx*(i-i1),y:u1.y+dy*(i-i1)})) break; } }
-      let k1=-1,k2=-1;
-      for(let i=N;i>=0;i--){ if(uvs[j*(N+1)+i]){ if(k1<0)k1=i; else if(k2<0){k2=i;break;} } }
-      if(k1>=0&&k2>=0){ const u1=uvs[j*(N+1)+k1],u2=uvs[j*(N+1)+k2],dx=(u1.x-u2.x)/(k1-k2),dy=(u1.y-u2.y)/(k1-k2);
-        for(let i=k1+1;i<=N&&i<k1+1+EXTRA_MAX;i++){ if(!tryE(uvs,i,j,{x:u1.x+dx*(i-k1),y:u1.y+dy*(i-k1)})) break; } }
-    }
-    for(let i=0;i<=N;i++){
-      let j1=-1,j2=-1;
-      for(let j=0;j<=N;j++){ if(uvs[j*(N+1)+i]){ if(j1<0)j1=j; else if(j2<0){j2=j;break;} } }
-      if(j1>=0&&j2>=0){ const u1=uvs[j1*(N+1)+i],u2=uvs[j2*(N+1)+i],dx=(u2.x-u1.x)/(j2-j1),dy=(u2.y-u1.y)/(j2-j1);
-        for(let j=j1-1;j>=0&&j>j1-1-EXTRA_MAX;j--){ if(!tryE(uvs,i,j,{x:u1.x+dx*(j-j1),y:u1.y+dy*(j-j1)})) break; } }
-      let m1=-1,m2=-1;
-      for(let j=N;j>=0;j--){ if(uvs[j*(N+1)+i]){ if(m1<0)m1=j; else if(m2<0){m2=j;break;} } }
-      if(m1>=0&&m2>=0){ const u1=uvs[m1*(N+1)+i],u2=uvs[m2*(N+1)+i],dx=(u1.x-u2.x)/(m1-m2),dy=(u1.y-u2.y)/(m1-m2);
-        for(let j=m1+1;j<=N&&j<m1+1+EXTRA_MAX;j++){ if(!tryE(uvs,i,j,{x:u1.x+dx*(j-m1),y:u1.y+dy*(j-m1)})) break; } }
-    }
-    /* ★ 삼각형을 픽셀 단위로 직접 래스터화한다 (clip + drawImage 사용 안 함).
-       [왜] 캔버스의 clip 경계는 안티앨리어싱된다. 그래서 어떤 합성 모드를 써도 이음매가 남는다.
-         · source-over + 부풀리기 → 겹침 띠에서 알파가 두 번 쌓임 → '진한' 빗금
-                                    (투명 PNG는 0.5→0.75로 확 진해짐)
-         · copy + 부풀리기        → 나중 삼각형의 AA 경계가 이웃이 그려둔 픽셀을 지움 → '밝은' 빗금
-       둘 다 실패했다. 원인이 AA 경계라 합성 모드로는 못 고친다.
-       [해결] 목적지 픽셀마다 삼각형 내부인지 직접 판정하고, 역아핀으로 원본 좌표를 구해
-         이중선형 샘플링한 값을 '덮어쓴다'. 겹쳐도 같은 값이라 이음매가 원리적으로 안 생기고,
-         알파도 원본 그대로다. 경계는 0.5px 여유를 줘서 인접 삼각형이 같은 픽셀을 덮게 한다.
-       [비용] 512² 한 번 = 최대 26만 픽셀. 도장 찍을 때 1회뿐이라 체감되지 않는다. */
-    const imgW=aStampImg.naturalWidth, imgH=aStampImg.naturalHeight;
-    const _sc=document.createElement('canvas'); _sc.width=imgW; _sc.height=imgH;
-    _sc.getContext('2d').drawImage(aStampImg,0,0);
-    const srcD=_sc.getContext('2d').getImageData(0,0,imgW,imgH).data;
-    const dstImg=ctx.createImageData(P_SZ,P_SZ), dstD=dstImg.data;
-    function sampleSrc(u,v,o){
-      // 이중선형 — 격자가 성겨도 부드럽게. 범위 밖은 가장자리로 클램프.
-      let x=Math.min(imgW-1,Math.max(0,u-0.5)), y=Math.min(imgH-1,Math.max(0,v-0.5));
-      const x0=Math.floor(x), y0=Math.floor(y);
-      const x1=Math.min(imgW-1,x0+1), y1=Math.min(imgH-1,y0+1);
-      const fx=x-x0, fy=y-y0;
-      for(let k=0;k<4;k++){
-        const p00=srcD[(y0*imgW+x0)*4+k], p10=srcD[(y0*imgW+x1)*4+k];
-        const p01=srcD[(y1*imgW+x0)*4+k], p11=srcD[(y1*imgW+x1)*4+k];
-        dstD[o+k] = (p00*(1-fx)+p10*fx)*(1-fy) + (p01*(1-fx)+p11*fx)*fy;
-      }
-    }
-    /* UV 점프 가드 — 도장이 실루엣 가장자리를 벗어나면 스치는 레이가 옆면·이음새에 맞아
-       인접 격자점 UV가 텍스처 반대편으로 벌어진다. 그대로 그리면 엉뚱한 부위에 늘어나 겹쳐 찍힌다. */
-    const UV_EDGE_MAX=0.15;
-    function _uvFar(p,q){ const dx=p.x-q.x, dy=p.y-q.y; return (dx*dx+dy*dy) > UV_EDGE_MAX*UV_EDGE_MAX; }
-    function drawTri(s0,s1,s2,d0,d1,d2){
-      if(_uvFar(d0,d1)||_uvFar(d1,d2)||_uvFar(d0,d2)) return;
-      const ax=d0.x*P_SZ, ay=d0.y*P_SZ, bx=d1.x*P_SZ, by=d1.y*P_SZ, cx2=d2.x*P_SZ, cy2=d2.y*P_SZ;
-      const area=(bx-ax)*(cy2-ay)-(cx2-ax)*(by-ay);
-      if(Math.abs(area)<1e-6) return;
-      const inv=1/area;
-      // 0.5px 여유 — 인접 삼각형이 경계 픽셀을 같이 덮어 틈이 안 생기게
-      const EPS=0.5/Math.max(1e-6,Math.sqrt(Math.abs(area)));
-      const x0=Math.max(0,Math.floor(Math.min(ax,bx,cx2)-1)), x1=Math.min(P_SZ-1,Math.ceil(Math.max(ax,bx,cx2)+1));
-      const y0=Math.max(0,Math.floor(Math.min(ay,by,cy2)-1)), y1=Math.min(P_SZ-1,Math.ceil(Math.max(ay,by,cy2)+1));
-      for(let y=y0;y<=y1;y++){
-        const py=y+0.5;
-        for(let x=x0;x<=x1;x++){
-          const px=x+0.5;
-          // 무게중심 좌표
-          const w1=((px-ax)*(cy2-ay)-(cx2-ax)*(py-ay))*inv;
-          const w2=((bx-ax)*(py-ay)-(px-ax)*(by-ay))*inv;
-          const w0=1-w1-w2;
-          if(w0<-EPS||w1<-EPS||w2<-EPS) continue;
-          // 같은 무게로 원본(이미지) 좌표를 보간 → 역행렬 계산 불필요
-          const u=w0*s0.x+w1*s1.x+w2*s2.x, v=w0*s0.y+w1*s1.y+w2*s2.y;
-          sampleSrc(u,v,(y*P_SZ+x)*4);
-        }
-      }
-    }
-    for(let j=0;j<N;j++) for(let i=0;i<N;i++){
-      const A=uvs[j*(N+1)+i],B=uvs[j*(N+1)+(i+1)],C=uvs[(j+1)*(N+1)+i],D=uvs[(j+1)*(N+1)+(i+1)];
-      const s0={x:(i/N)*imgW,y:(j/N)*imgH}, s1={x:((i+1)/N)*imgW,y:(j/N)*imgH};
-      const s2={x:(i/N)*imgW,y:((j+1)/N)*imgH}, s3={x:((i+1)/N)*imgW,y:((j+1)/N)*imgH};
-      if(A&&B&&C) drawTri(s0,s1,s2,A,B,C);
-      if(B&&C&&D) drawTri(s1,s2,s3,B,C,D);
-    }
-    /* 이번 패스 결과를 공유 오프스크린에 얹는다.
-       putImageData는 '덮어쓰기'라 미러 패스가 원본 패스를 지워버린다 → 임시 캔버스를 거쳐
-       drawImage(source-over)로 합친다. 원본·미러는 겹치지 않게 위에서 걸러지므로 알파는 안 쌓인다. */
+    const place=Object.assign({}, aStampPlace, {cx});
+    const dstImg=ctx.createImageData(P_SZ,P_SZ), dst=dstImg.data;
+    TwStampProject.paintHidden({dst, size:P_SZ, hits:TwStampProject.gridHits({N, place, cast, wrap, wrapMesh:faceMesh}).hits, N, src, uvScale:partPaintMod._wdPicUvScale});
+    TwStampProject.paintVisible({dst, size:P_SZ, place, src, view:cam.matrixWorldInverse.elements, proj:cam.projectionMatrix.elements, W, H, meshes});
+    /* putImageData는 '덮어쓰기'라 미러 패스가 원본 패스를 지워버린다 → 임시 캔버스를 거쳐 drawImage(source-over)로 합친다. */
     const _tc=document.createElement('canvas'); _tc.width=P_SZ; _tc.height=P_SZ;
     _tc.getContext('2d').putImageData(dstImg,0,0);
     ctx.drawImage(_tc,0,0);

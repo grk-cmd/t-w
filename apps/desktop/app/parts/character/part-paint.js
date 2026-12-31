@@ -607,6 +607,18 @@ function _stampWrapFill(arr, N, rays, meshes, ctr){
   }
   return filled;
 }
+/* 도장이 보이는 면을 칠할 때 쓰는 메시 한 벌(shared/stamp-project.js StampMesh) — 정점은 _picIntersect 와 같은 지금 자세의 월드 좌표 */
+function _stampMesh(mesh, paint){
+  const g=mesh.geometry, n=g.attributes.position.count;
+  let pos;
+  if(_picIsSkinned(mesh)) pos=_picSkinnedPositions(mesh);
+  else{
+    pos=new Float32Array(n*3); const v=new THREE.Vector3();
+    for(let i=0;i<n;i++) v.fromBufferAttribute(g.attributes.position,i).applyMatrix4(mesh.matrixWorld).toArray(pos,i*3);
+  }
+  const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+  return { pos, uv:g.attributes.uv, index:g.index, paint:!!(paint && g.attributes.uv), both:mats.some(m=>m && m.side===THREE.DoubleSide), flip:mesh.matrixWorld.determinant()<0 };
+}
 function _wdPicHit(e){
   const cv=document.getElementById('wdPreviewCanvas'); if(!cv || !_wdPic.meshes.length) return null;
   const r=cv.getBoundingClientRect();
@@ -1029,6 +1041,7 @@ async function uploadPartPic(dataUrl){
 return {
   _picIntersect,
   _picRepairUV,
+  _stampMesh,
   _stampWrapCenter,
   _stampWrapFill,
   _wdActivePartRef: ()=>_wdActivePartRef,   // 읽는 함수
