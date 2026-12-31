@@ -175,6 +175,9 @@ async function judge(S){
     chk(authed.log.slice(-1)[0].method === 'DELETE' && authed.log.slice(-1)[0].path === '/v2/me/xmas/returned/l2', '반송 표시 지우기 — DELETE returned/{lid}');
     const g = await m.got();
     chk(g.ok && g.got[1].text === '고마워' && g.matched === false, '받은 편지 · 짝 지었나(matched)');
+    { const n0 = authed.log.length, x = await m.received(), log = authed.log.slice(n0);
+      chk(x.ok && x.got[1].text === '고마워' && log.length === 1 && log[0].path === '/v2/me/xmas', '받은 편지만(received) — 내 몫 하나만 읽는다(트리 날짜는 안 읽음)');
+      chk(!(await mk(LIB, { 'GET /v2/me/xmas': apiErr(500, 'X') }).m.received()).ok && (await mk(LIB, { 'GET /v2/me/xmas': apiErr(409, 'USER_CODE_NOT_BOUND') }).m.received()).code === 'auth', '  ↳ 실패는 ok:false · 가입 전은 auth'); }
     for (const [code, want] of [['XMAS_LETTER_CLOSED', 'closed'], ['XMAS_LETTER_INVALID', 'write'], ['CONCURRENT_UPDATE', 'conflict']]){
       const x = mk(LIB, base({ 'PUT /v2/me/xmas/letters/l1': apiErr(409, code) }));
       chk((await x.m.saveLetter('l1', 'x', null, null)).code === want, '맡기기 실패 ' + code + ' → ' + want);

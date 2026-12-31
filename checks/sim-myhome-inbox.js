@@ -146,13 +146,16 @@ function mkEnv(o){
     for(const x of want){ if(env.room - env.onScreen.size <= 0) break; env.onScreen.add(x.id); }
   });
   /* 🧸 말랑이(mallang.js createMallang 의 반환값) 가짜 — 선물 보내기 창만 */
+  /* 🎄 받은 편지 칸(letter-box.js) 가짜 — 부른 차례만 적는다(그 모듈은 sim-letter-box) */
+  env.boxCalls = []; env.boxTab = false;
+  env.letterBox = { enter: () => env.boxCalls.push('enter'), select: () => env.boxCalls.push('select'), leave: () => env.boxCalls.push('leave'), render: () => env.boxCalls.push('render'), hasTab: () => env.boxTab };
   env.mallangMod = {
     openGift: (fid, nm) => env.calls.push('openGift ' + fid + ' ' + nm),
   };
   env.mk = (extra) => win.TwMyHomeInbox.createMyHomeInbox(Object.assign({
     escHtml, toast: (m) => env.toasts.push(m), getMyUserId: () => 'ME01',
     giftSave: { save: (g) => { env.saved.push(g.fromName + '|' + g.imgUrl); return Promise.resolve('ok'); } },
-    mailFeed: env.mailFeed, noticeFeed: env.noticeFeed, INBOX_BC_READ_KEY: 'tw.inboxBcRead', isAdmin: () => env.admin,
+    letterBox: env.letterBox, twNav: { NAV: { MY_HOME_CLOSE: 'myHomeClose', XMAS: 'xmas' }, go: (n) => { (env.navGo = env.navGo || []).push(n); } }, mailFeed: env.mailFeed, noticeFeed: env.noticeFeed, INBOX_BC_READ_KEY: 'tw.inboxBcRead', isAdmin: () => env.admin,
     mhScheduler: { refreshBellBadge: () => { env.bell++; } },
     myHomeFriends: () => env.friends, friendsNotice: () => env.notice, FRIEND_MAX: 100, friendVisit: o.noVisit ? null : { ask: (fid) => env.calls.push('visit ' + fid) },
     mhStripHtml: (h) => String(h || '').replace(/<[^>]*>/g, ''),
@@ -214,7 +217,7 @@ async function behave(src){
     const ids3 = ['mhInboxList', 'mhNewsList', 'mhNewsView', 'mhInboxPane-mail', 'mhInboxPane-news', 'myHomeWin'];
     const R = {}; ids3.forEach(id => { R[id] = e.reg(id); });
     const list = R.mhInboxList, nList = R.mhNewsList, view = R.mhNewsView;
-    const rail = ['mail', 'news'].map(sec => { const b = mkEl('button', e); b.dataset.sec = sec; const n = mkEl('span', e); n.className = 'mh-ibx-secn'; b.appendChild(n); return b; });
+    const rail = ['mail', 'news', 'xmas'].map(sec => { const b = mkEl('button', e); b.dataset.sec = sec; const n = mkEl('span', e); n.className = 'mh-ibx-secn'; b.appendChild(n); return b; });
     const tabs = ['all', 'notice', 'update'].map(t => { const x = mkEl('span', e); x.dataset.tag = t; return x; });
     e.qa = { '#mhInboxRail .mh-ibx-sec': rail, '#mhInboxTabs .mh-ibx-tab': tabs };
     e.myInbox = {
@@ -386,6 +389,20 @@ async function behave(src){
     chk(e.refreshed.length === 0, '  칸 고르기(inboxEnter)는 다시 받기와 별개 — error 여도 부르지 않는다');
     e.mailStatus = 'ready'; e.noticeStatus = 'ready';
 
+    say('── 3-2-1. 🎄 받은 편지 칸');
+    { const btn = () => rail[2], keep = e.myInbox;
+      e.boxCalls = []; e.boxTab = false; m.setInboxSec('mail'); m.renderInbox();
+      chk(btn().hidden === true && e.boxCalls.join() === 'leave', '  받은 편지가 없으면 메뉴를 숨긴다 · 우편을 그릴 땐 추천곡을 멈춘다');
+      e.boxTab = true; m.renderInbox(); chk(btn().hidden === false, '  받은 편지가 있으면 메뉴에 보인다');
+      e.boxTab = false; e.boxCalls = []; m.setInboxSec('xmas'); m.renderInbox();
+      chk(e.boxCalls.join() === 'select,render' && btn().hidden === false && btn().classList.contains('on'), '  칸을 고르면 봉투부터 그린다 · 보고 있는 동안은 메뉴를 숨기지 않는다');
+      e.boxCalls = []; m.inboxLeave(); m.retryIfFailed(); chk(e.boxCalls.join() === 'leave,enter', '  벗어나면 멈추고 · 알림함에 들어오면 받는다');
+      e.myInbox = { x1: { tag: 'xmas', kind: 'XMAS_LETTER', title: '편지가 왔어요', ts: 9, read: false }, x2: { tag: 'xmas', kind: 'XMAS_RETURNED', title: '반송됐어요', ts: 8, read: true } };
+      e.navGo = []; e.boxCalls = []; m.setInboxSec('mail'); m.renderInbox(); e.byId.mhInboxList.children[0].onclick();
+      chk(m.state().inboxSec === 'xmas' && e.boxCalls.join() === 'leave,select,render' && e.navGo.length === 0, '  편지 도착 알림을 누르면 받은 편지 칸으로(마이홈을 닫지 않는다)');
+      m.setInboxSec('mail'); m.renderInbox(); e.byId.mhInboxList.children[1].onclick();
+      chk(e.navGo.join() === 'myHomeClose' && m.state().inboxSec === 'mail', '  반송 알림은 예전처럼 크리스마스 편지 창으로');
+      e.myInbox = keep; }
     say('── 3-3. 처음 칸');
     m.setInboxSec('help'); m.renderInbox();
     chk(m.state().inboxSec === 'mail' && R['mhInboxPane-mail'].classList.contains('on'), '옛 «help» 칸 값(도움말은 따로 탭으로 나감)은 우편으로');
@@ -761,6 +778,9 @@ async function runAll(MI){
     ['MI', "${typeof f.favorite === 'boolean' ? `", '${true ? `', '모르는 favorite 에도 ☆ 단추'],
     ['MI', 'setFavorite(fid, !f.favorite);', 'setFavorite(fid, f.favorite);', '⭐ 누르면 반대값이 아니라 같은 값'],
     ['MI', "e=>{ e.stopPropagation(); setFavorite(fid, !f.favorite); }", "e=>{ setFavorite(fid, !f.favorite); }", '⭐ 누름이 줄 선택으로 번짐'],
+    ['MI', "if(m.kind === 'XMAS_LETTER')", 'if(false)', '편지 도착 알림이 닫힐 크리스마스 창으로 감'],
+    ['MI', "letterBox.hasTab() || _inboxSec === 'xmas'", 'letterBox.hasTab()', '보고 있는 받은 편지 칸의 메뉴가 사라짐'],
+    ['MI', '  letterBox.leave();   // 다른 칸이면', '  // 다른 칸이면', '다른 칸으로 가도 추천곡이 계속 남'],
     ['MI', 'setInboxFilter: (v)=>{ _inboxFilter = v; },', '', 'setInboxFilter 를 안 내놓음'],
     ['MI', "(f.locked?'🔒 ':'')+escHtml(roomTag)", "escHtml(roomTag)", '친구 방 코드 앞 🔒 가 빠짐'],
     ['MI', "if(typeof window !== 'undefined') window.TwMyHomeInbox = api;", "if(typeof window !== 'undefined') window.MyHomeInbox = api;", '전역 이름에 Tw 가 없음'],

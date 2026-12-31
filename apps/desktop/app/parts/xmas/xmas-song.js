@@ -4,7 +4,7 @@
      마이홈 · 플레이리스트 · 같이 듣기가 창을 가져가면(onBgmMode) · 창이 닫히면(onBgmClosed) 재생 표시를 내린다.
    ★ 바가 여럿(쓰는 편지 · 받은 편지)이어도 재생은 한 곡 — 컨트롤러 하나가 «지금 나는 곡» 을 들고 모든 바를 다시 그린다.
    ★ 곡 제목은 남이 쓴 값일 수 있다 — textContent 로만.
-   classic script(window.TwXmasSong) — xmas-letter.js 보다 먼저 싣는다. xmas-window.js 가 `createXmasSong(deps)` 한 번. */
+   classic script(window.TwXmasSong) — xmas-letter.js 보다 먼저 싣는다. app.js 가 `createXmasSong(deps)` 한 번 — 크리스마스 창과 알림함 받은 편지 칸이 같은 컨트롤러를 쓴다. */
 (function(){
 'use strict';
 

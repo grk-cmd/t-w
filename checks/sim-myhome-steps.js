@@ -54,7 +54,7 @@ function mkEnv(o){
     document: doc, window: win, overlay,
     console: { error: (m) => errs.push(String(m)), warn: (m) => errs.push(String(m)), log(){} },
     requestAnimationFrame: () => 0,
-    inboxMod: { renderMyHomeFriendList: () => boom('friendList'), retryIfFailed: () => boom('retry'), friendSearchToggle: () => boom('search') },
+    inboxMod: { renderMyHomeFriendList: () => boom('friendList'), retryIfFailed: () => boom('retry'), friendSearchToggle: () => boom('search'), inboxLeave: () => boom('inboxLeave') },
     loadMyHomePage: () => boom('loadPage'),
     setMyHomeOpen: (v) => log.push('open=' + v),
     applyDesktopRunClass: () => boom('runClass'),

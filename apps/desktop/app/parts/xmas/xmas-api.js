@@ -262,6 +262,15 @@ function createXmasApi(deps){
     } catch (e) { return failOf(e, 'read'); }
   }
 
+  /** 받은 편지만 — { ok, got } · 알림함 받은 편지 칸이 쓴다. 트리(날짜 · 짝 짓기)를 읽지 않아 이벤트가 끝난 뒤에도 된다 */
+  async function received(){
+    try {
+      const me = await readMe();
+      if (!me) return { ok: false, code: 'auth', msg: '', err: null };
+      return { ok: true, got: me.received };
+    } catch (e) { return failOf(e, 'read'); }
+  }
+
   /** 날짜 한 벌만 한 번 읽기(trees/current — 모두에게 같은 응답 · 캐시) — 켤 때 마감 앞뒤 하루에만(app.js) */
   async function refreshSchedule(){
     try { await readCurrent(); return { ok: true }; }
@@ -270,7 +279,7 @@ function createXmasApi(deps){
   /** 세션이 끝나면(로그아웃 · 계정 바뀜) — 앞 계정의 판 기억 · 날짜를 버린다 */
   function reset(){ gen++; known = null; sched = null; }
 
-  return { me: () => myCode(), where, tree, img, hang, reportOrnament, reportLetter, myLetters, saveLetter, removeLetter, clearReturned, got,
+  return { me: () => myCode(), where, tree, img, hang, reportOrnament, reportLetter, myLetters, saveLetter, removeLetter, clearReturned, got, received,
     refreshSchedule, reset,
     /** 서버가 준 날짜 한 벌이 바뀌면 fn() — 돌려주는 것: 풀기 */
     onSchedule: (fn) => { schedFns.push(fn); return () => { const i = schedFns.indexOf(fn); if (i >= 0) schedFns.splice(i, 1); }; },

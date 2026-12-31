@@ -168,6 +168,7 @@ function syncFriendsOpen(){
     _step('말랑이 정리', ()=>{ mallangMod.onClose(); });   // 🧸 말랑이 전부 제거
     _step('확인창 닫기', ()=>{ const a=document.getElementById('mhAskOv'); if(a) a.remove(); });   // 다시 열 때 남아 있지 않게
     // 🔍 검색줄도 접는다 — 다음에 열었을 때 필터만 남아 친구가 사라져 보이지 않게
+    _step('편지 추천곡', ()=>{ inboxMod.inboxLeave(); });
     _step('검색줄', ()=>{ if(typeof inboxMod.friendSearchToggle==='function') inboxMod.friendSearchToggle(false); });
     // ★ BGM 자식창은 마이홈에 종속된 창이므로 마이홈 닫힐 때 같이 파괴 (창 상태도 초기화)
     _step('BGM 창', ()=>{
@@ -256,6 +257,7 @@ function syncFriendsOpen(){
       // 📩 우편함 탭에 들어올 때 수령함을 그림 — 예전엔 친구 탭 옆에 늘 떠 있어서
       //   renderMhChat 이 대신 그려주고 있었다. 이제 자기 탭이 생겼으니 여기서 그린다.
       if(tab.dataset.tab==='mail'){ inboxMod.inboxEnter(); inboxMod.retryIfFailed(); inboxMod.renderInbox(); }   // 안 읽은 우편이 있으면 우편, 없으면 소식부터
+      else inboxMod.inboxLeave();
       if(tab.dataset.tab==='help') helpTab.enter();   // 📘 처음이면 틀을 열고, 테마가 바뀌었거나 못 불러왔으면 다시 연다
       // 👥 친구 탭에 들어올 때 오른쪽 '친구 관리' 칸을 그림 (받은 요청 / 선물함)
       if(tab.dataset.tab==='friend') friendManage.renderFriendManage();

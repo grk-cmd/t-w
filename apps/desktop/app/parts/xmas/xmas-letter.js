@@ -11,8 +11,6 @@
 (function(){
 'use strict';
 
-const READ_KEY = 'tw.xmasGotRead.';
-
 /**
  * @param {{ doc?:Document, rules:any, net:()=>any, song:any, serverNow:()=>number, schedule:()=>any,
  *           toast:(msg:string)=>void, notifyError:(code:string, err?:any)=>void, escRegisterWindow:Function,
@@ -36,15 +34,11 @@ function createXmasLetter(deps){
   let gotTrying = false, gen = 0;   // gen — 세션 reset 마다 올린다(앞 계정의 늦은 답을 버린다)
 
   /* ── 읽음 표시(이 PC) ── */
-  const readKey = () => READ_KEY + (net().me() || '');
-  function readSet(){
-    try { const st = deps.storage; return rules.readSetOf(st ? st.getItem(readKey()) : ''); } catch (_) { return new Set(); }
-  }
-  function markRead(n){
-    const set = readSet(); set.add(n);
-    try { const st = deps.storage; if (st) st.setItem(readKey(), rules.readSetStr(set)); } catch (_) {}
-    deps.onDot(rules.hasUnread(got, set));
-  }
+  const readMarks = rules.createReadMarks({ storage: deps.storage, me: () => net().me() });
+  const readSet = readMarks.get;
+  /** 빨간 점(런처 · 단추) 다시 보기 — 알림함 받은 편지 칸에서 읽었을 때도 부른다 */
+  function repaintDot(){ deps.onDot(rules.hasUnread(got, readSet())); paintBtn(); }
+  function markRead(n){ readMarks.add(n); deps.onDot(rules.hasUnread(got, readSet())); }
 
   /* ── 단추(트리 창 아래) ── */
   function paintBtn(){
@@ -312,7 +306,7 @@ function createXmasLetter(deps){
     paintBtn();
   }
 
-  return { open, close, isOpen, refresh, checkGot, paintBtn, reset };
+  return { open, close, isOpen, refresh, checkGot, paintBtn, repaintDot, reset };
 }
 
 const api = Object.freeze({ createXmasLetter });
