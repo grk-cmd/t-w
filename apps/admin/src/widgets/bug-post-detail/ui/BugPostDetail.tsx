@@ -120,7 +120,7 @@ function Body({ post, onClose }: { post: BugPost; onClose: () => void }) {
                 )}
               </div>
               {editingAns === key ? (
-                <EditAnswerForm postId={item.id} answer={a} label={no} onDone={() => setEditingAns(null)} />
+                <EditAnswerForm post={item} answer={a} label={no} onDone={() => setEditingAns(null)} />
               ) : (
                 <>
                   <p className={styles.text}>{a.text}</p>
