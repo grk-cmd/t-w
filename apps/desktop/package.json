@@ -115,6 +115,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
+      "include": "scripts/installer.nsh",
       "artifactName": "${productName}-Setup-${version}.exe"
     }
   }
