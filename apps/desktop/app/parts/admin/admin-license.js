@@ -214,9 +214,9 @@ document.addEventListener(TwNav.ADMIN_EXIT_EVENT, ()=>{ $('licenseGenClose').onc
     finally{ busy = false; btn.disabled = false; btn.textContent = '새 키 발급'; }
   };
 }
-$('licenseGenCopyBtn').onclick = () => {
+$('licenseGenCopyBtn').onclick = async () => {
   const text = $('licenseGenKeyText').textContent;
-  try{ navigator.clipboard.writeText(text); toast('복사됐어요'); }
+  try{ await navigator.clipboard.writeText(text); toast('복사됐어요'); }
   catch(e){ toast('복사 실패: 직접 드래그해서 복사해 주세요'); }
 };
 

@@ -362,15 +362,15 @@ function _linkifyText(text){
 function _bindExtLinks(root){
   if(!root || root._extLinkBound) return;
   root._extLinkBound = true;
-  root.addEventListener('click', e=>{
+  root.addEventListener('click', async e=>{
     // 라이선스 키 클릭 → 클립보드 복사
     const keyEl = e.target && e.target.closest ? e.target.closest('.lic-key') : null;
     if(keyEl && keyEl.dataset.key){
       e.preventDefault(); e.stopPropagation();
       const key = keyEl.dataset.key;
       try{
-        if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(key); }
-        else { const ta=document.createElement('textarea'); ta.value=key; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); }
+        if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(key); }
+        else { const ta=document.createElement('textarea'); ta.value=key; document.body.appendChild(ta); ta.select(); const ok=document.execCommand('copy'); document.body.removeChild(ta); if(!ok) throw new Error('copy'); }
         toast('라이선스 키를 복사했어요');
       }catch(_){ toast('복사 실패: 직접 선택해 복사해 주세요'); }
       return;
