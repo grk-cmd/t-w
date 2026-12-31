@@ -20,7 +20,16 @@ import {
   type Api,
 } from '@/shared/api';
 import type { KeysetPage } from '@/shared/lib';
-import type { BugAnswer, BugContent, BugFilter, BugItem, BugStatus, BugVis } from '../model/bugBoard';
+import type {
+  BoardEntry,
+  BugAnswer,
+  BugContent,
+  BugFilter,
+  BugItem,
+  BugSignal,
+  BugStatus,
+  BugVis,
+} from '../model/bugBoard';
 import type { BugBoardKeysetPort, BugPost } from './port';
 
 const BUGS = '/v2/bugs';
@@ -41,6 +50,7 @@ const STATUS: Record<string, BugStatus> = {
   NOREPRO: 'norepro',
   UNFIXED: 'unfixed',
 };
+const SIGNAL: Record<string, BugSignal> = { WAITING: 'waiting', WORKING: 'working', DONE: 'done' };
 const CATEGORY: Record<string, string> = {
   BUG: 'bug',
   UI: 'ui',
@@ -162,6 +172,20 @@ function toAnswer(w: unknown, post: string, vis: BugVis): BugAnswer {
   throw wireError(what('kind'), 'ADMIN_ANSWER · AUTHOR_REPLY');
 }
 
+/** 📋 현황판 칸 — null 은 아직 안 올린 제보. */
+function toBoard(w: unknown, post: string): BoardEntry | null {
+  if (w === null) return null;
+  const what = (field: string) => `제보 ${post} 현황판의 ${field}`;
+  const o = wireObject(w, `제보 ${post} 의 현황판`);
+  return {
+    title: wireString(o.title, what('title')),
+    body: wireString(o.body, what('body')),
+    signal: named(SIGNAL, o.signal, what('signal')),
+    postedAt: wireTime(o.postedAt, what('postedAt')),
+    version: wireNumber(o.version, what('version')),
+  };
+}
+
 /** 상세 — 글 줄 + 내용 + 댓글. 글 번호(`version`)를 줄에 싣는다. */
 export function toBugPost(w: unknown): BugPost {
   const o = wireObject(w, '제보 상세');
@@ -182,6 +206,8 @@ export function toBugPost(w: unknown): BugPost {
     },
     content,
     answers,
+    // 서버가 아직 board 를 보내지 않는다(#1498) — 칸이 없으면 «안 올림»(null)과 섞지 않고 비워 둔다
+    ...('board' in o ? { board: toBoard(o.board, base.id) } : {}),
   };
 }
 

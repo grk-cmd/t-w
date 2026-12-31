@@ -39,6 +39,17 @@ export const BUG_STATUS: Record<BugStatus, string> = {
 };
 export const BUG_STATUSES = Object.keys(BUG_STATUS) as BugStatus[];
 
+/** 📋 현황판 신호 — 앱 bug-board.js BUG_SIGNALS 의 열쇠 · 이름과 같다. */
+export type BugSignal = 'waiting' | 'working' | 'done';
+export const BUG_SIGNAL: Record<BugSignal, string> = {
+  waiting: '대기 중',
+  working: '작업 중',
+  done: '작업 완료',
+};
+export const BUG_SIGNALS = Object.keys(BUG_SIGNAL) as BugSignal[];
+export const BOARD_BODY_MAX = 500;
+export const serverSignal = (signal: BugSignal) => signal.toUpperCase();
+
 /** API 판 서버가 쓰는 이름 — 상태 · 분류는 대문자, 공개 범위는 PUBLIC · PRIVATE. */
 export const serverStatus = (status: BugStatus) => status.toUpperCase();
 export const serverCategory = (cat: string) => cat.toUpperCase();
@@ -110,6 +121,19 @@ export interface BugContent {
   title: string;
   body: string;
   env?: string;
+}
+
+/** 📋 현황판에 적는 것 — 앱을 쓰는 모두가 본다. */
+export interface BoardInput {
+  title: string;
+  body: string;
+  signal: BugSignal;
+}
+
+/** 현황판에 올라가 있는 글 — `version` 은 제보와 따로 센다. */
+export interface BoardEntry extends BoardInput {
+  postedAt: number;
+  version: number;
 }
 
 export interface BugAnswer {
