@@ -26,29 +26,30 @@ function itemsOf(d, signals){
 /** @param {{
  *   api: { board: () => Promise<any> },                         // 현황판 받기 — 서버 답 그대로
  *   lib: { BUG_SIGNALS: ReadonlyArray<[string, string, string]> },   // [열쇠, 이름, 색 설명] (bug-board.js)
- *   safeHtml: { text: (s: string) => string, attr: (s: string) => string },   // TwSafeHtml
+ *   safeHtml: { attr: (s: string) => string },   // TwSafeHtml
  * }} deps */
 function createBugStatusBoard(deps){
   const api = deps.api;
   const lib = deps.lib;
   const safeHtml = deps.safeHtml;
+  const esc = safeHtml.attr;   // 속성 · 글 자리 모두(다섯 글자를 엔티티로)
 
   const $ = (id) => document.getElementById(id);
-  const dot = (signal) => '<i class="bb-sb-dot ' + safeHtml.attr(signal) + '"></i>';
+  const dot = (signal) => '<i class="bb-sb-dot ' + esc(signal) + '"></i>';
   const nameOf = (signal) => lib.BUG_SIGNALS.find((s) => s[0] === signal)[1];
   const day = (ms) => { const d = new Date(ms), p = (n) => String(n).padStart(2, '0'); return p(d.getMonth() + 1) + '.' + p(d.getDate()); };
   let onWrite = null;
 
   const itemHtml = (it) => '<div class="bb-sb-item"><button class="bb-sb-h" type="button" aria-expanded="false">' + dot(it.signal) +
-    '<span class="bb-sb-sig">' + safeHtml.text(nameOf(it.signal)) + '</span><b class="bb-sb-t">' + safeHtml.text(it.title) + '</b>' +
+    '<span class="bb-sb-sig">' + esc(nameOf(it.signal)) + '</span><b class="bb-sb-t">' + esc(it.title) + '</b>' +
     '<span class="bb-who">' + day(it.at) + '</span><span class="bb-sb-ar" aria-hidden="true"></span></button>' +
-    '<div class="bb-sb-b" hidden>' + safeHtml.text(it.body) + '</div></div>';
+    '<div class="bb-sb-b" hidden>' + esc(it.body) + '</div></div>';
 
   /* write = [여기 없어요. 제보하기] 를 눌렀을 때 이어 갈 일 */
   function show(items, write){
     onWrite = write;
     $('bbStatusHead').textContent = '📋 버그 현황판 ' + items.length;
-    $('bbStatusLegend').innerHTML = lib.BUG_SIGNALS.map((s) => '<span>' + dot(s[0]) + safeHtml.text(s[2]) + '</span>').join('');
+    $('bbStatusLegend').innerHTML = lib.BUG_SIGNALS.map((s) => '<span>' + dot(s[0]) + esc(s[2]) + '</span>').join('');
     $('bbStatusRows').innerHTML = items.map(itemHtml).join('');
     $('bbStatus').classList.add('on');
     $('bbStatusClose').focus();

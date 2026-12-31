@@ -82,8 +82,8 @@ async function ui(src) {
   const mut = async (name, from, to, bad) => { const s = SRC.replace(from, to); chk(s !== SRC && await bad(s).catch(() => true), name); };
   await mut('차례를 안 세움 → 빨강', 'order.indexOf(b.signal) - order.indexOf(a.signal) || ', '', async (s) => !items(s).order);
   await mut('틀린 답을 빈 목록으로 → 빨강', "throw shapeError('items 없음')", 'return []', async (s) => !items(s).bad);
-  await mut('제목을 그대로 넣음 → 빨강', 'safeHtml.text(it.title)', 'it.title', async (s) => !(await ui(s)).safe);
-  await mut('내용을 그대로 넣음 → 빨강', 'safeHtml.text(it.body)', 'it.body', async (s) => !(await ui(s)).safe);
+  await mut('제목을 그대로 넣음 → 빨강', 'esc(it.title)', 'it.title', async (s) => !(await ui(s)).safe);
+  await mut('내용을 그대로 넣음 → 빨강', 'esc(it.body)', 'it.body', async (s) => !(await ui(s)).safe);
   await mut('[닫기] 가 글쓰기로 → 빨강', "$('bbStatusClose').addEventListener('click', hide)", "$('bbStatusClose').addEventListener('click', () => onWrite())", async (s) => !(await ui(s)).close);
   await mut('안 보여도 열림 → 빨강', " && $('bbStatus').offsetParent !== null", '', async (s) => !(await ui(s)).hiddenTab);
   console.log((fail ? '✗ ' : '✓ ') + '통과 ' + pass + ' · 실패 ' + fail);
