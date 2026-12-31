@@ -12,6 +12,8 @@ const read = (n, dir) => [n, 'parts/' + dir + '/' + n, 'app/parts/' + dir + '/' 
 const COPIES = [
   { name: '초대 코드', file: ['license-gate.js', 'account'], from: "copyBtn.addEventListener('click', ", to: '\n    });', run: '', ok: '초대 코드를 복사했어요', bad: '복사에 실패했어요. 직접 선택해서 복사해 주세요', await: 'await ' },
   { name: '라이선스 키 발급(관리자)', file: ['admin-license.js', 'admin'], from: "$('licenseGenCopyBtn').onclick = ", to: '\n};', run: '; copyBtn.onclick();', ok: '복사됐어요', bad: '복사 실패: 직접 드래그해서 복사해 주세요', await: 'await ' },
+  { name: '책상 · 아이템 코드(관리자)', file: ['admin-asset.js', 'admin'], from: "document.getElementById('assetGenCopy').onclick=", to: '\n', run: '; copyBtn.onclick();', ok: '복사했어요', bad: '복사하지 못했어요', await: 'await ' },
+  { name: '커미션 캐릭터 코드(관리자)', file: ['admin-asset.js', 'admin'], from: "document.getElementById('commGenCopy').onclick=", to: '\n', run: '; copyBtn.onclick();', ok: '복사했어요', bad: '복사하지 못했어요', await: 'await ' },
   { name: '우편의 라이선스 키', file: ['myhome-inbox.js', 'myhome'], from: 'function _bindExtLinks(root){', to: '\n}', run: '; _bindExtLinks(copyBtn);', ok: '라이선스 키를 복사했어요', bad: '복사 실패: 직접 선택해 복사해 주세요', await: 'await ' },
   { name: '친구 탭 내 코드', file: ['myhome-ui.js', 'myhome'], from: "if(copyBtn) copyBtn.addEventListener('click', ", to: '\n  });', run: '', ok: '코드를 복사했어요', bad: '복사하지 못했어요', then: true },
   { name: '플레이리스트 주소', file: ['playlist.js', 'status'], from: 'async function _plOpenExternal(i){', to: '\n}', run: '; _plOpenExternal(0);', ok: '주소를 복사했어요', bad: '열지 못했어요', await: 'await ' },
@@ -28,7 +30,7 @@ async function press(body, c, how) {
   const keyEl = { dataset: { key: 'K-1' } };
   const ev = { target: { closest: (s) => s === '.lic-key' ? keyEl : null }, preventDefault() {}, stopPropagation() {} };
   const copyBtn = { onclick: null, addEventListener: (t, fn) => { fn(ev); } };
-  const document = { getElementById: () => ({ textContent: 'K-1' }) };
+  const document = { getElementById: (id) => /Copy$/.test(id) ? copyBtn : { textContent: 'K-1', value: 'K-1', select() {} } };
   const nav = { clipboard: { writeText: (t) => { copied.push(t); return new Promise((ok, no) => { end = how === 'ok' ? ok : () => no(new Error('NotAllowedError')); }); } } };
   new Function('copyBtn', '$', 'document', 'navigator', 'window', 'toast', '_plItems', body + c.run)(
     copyBtn, () => Object.assign(copyBtn, { textContent: 'K-1' }), document, nav, {}, (m) => toasts.push(m), () => [{ id: 'v', url: 'K-1' }]);
