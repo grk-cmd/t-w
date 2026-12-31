@@ -17,5 +17,9 @@ export function firstInput(
   return { title: item.vis === 'pub' ? (content?.title ?? '') : '', body: '', signal: 'waiting' };
 }
 
+/** 고치기 시작한 뒤 다른 곳이 올리거나 · 고치거나 · 내렸는가 — 그러면 저장하지 않고 새 글부터 보게 한다. */
+export const isStale = (base: BoardEntry | null, now: BoardEntry | null): boolean =>
+  base?.version !== now?.version;
+
 /** 새로 올릴 수 있는 제보인가 — 닫힌 제보는 서버도 거절한다. */
 export const canPost = (item: BugItem): boolean => item.status !== 'fixed' && item.status !== 'norepro';

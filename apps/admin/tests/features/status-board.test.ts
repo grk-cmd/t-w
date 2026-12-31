@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardEntry, BugItem } from '@/entities/bug-board';
 import { canPost, checkBoard, firstInput, StatusBoard } from '@/features/bug-board/status-board';
 import { createServerStatusBoardPort } from '@/features/bug-board/status-board/api/server';
-import { ApiError, isPortError } from '@/shared/api';
+import { ApiError, isPortError, PortError } from '@/shared/api';
 import { fakeApiOf } from '../shared/fakeApi';
 
 const port = { put: vi.fn(), remove: vi.fn() };
@@ -92,12 +92,13 @@ describe('폼 규칙', () => {
 describe('화면', () => {
   let root: Root;
   let host: HTMLElement;
+  let client: QueryClient;
   const show = (at: BoardEntry | null, it = item()) =>
     act(async () =>
       root.render(
         createElement(
           QueryClientProvider,
-          { client: new QueryClient() },
+          { client },
           createElement(StatusBoard, { item: it, content, board: at, label: NO }),
         ),
       ),
@@ -114,6 +115,7 @@ describe('화면', () => {
     port.put.mockReset().mockResolvedValue(undefined);
     port.remove.mockReset().mockResolvedValue(undefined);
     toasts.length = 0;
+    client = new QueryClient();
     host = document.createElement('div');
     root = createRoot(host);
   });
@@ -154,6 +156,37 @@ describe('화면', () => {
     expect(port.remove).toHaveBeenCalledTimes(1);
     expect(toasts).toHaveLength(1);
     ask.mockRestore();
+  });
+
+  it('수정 중 다른 곳이 고치거나 내리면 저장을 막고 알린다 — 받은 새 version 으로 덮지 않는다', async () => {
+    await show(board);
+    await click('수정');
+    await type(host.querySelector('textarea')!, '내 글');
+    for (const now of [{ ...board, body: '남의 글', version: 4 }, null]) {
+      await show(now);
+      expect(host.textContent).toContain('다른 곳에서 현황판을 바꿨어요');
+      expect(host.querySelector('textarea')!.value).toBe('내 글');
+      await click('저장');
+    }
+    expect(port.put).not.toHaveBeenCalled();
+    await show({ ...board, body: '남의 글', version: 4 });
+    await click('취소');
+    expect(host.textContent).toContain('남의 글');
+  });
+
+  it('저장은 폼을 열 때 본 글로 보내고, 성공 · 겹침(409) 뒤에 글을 다시 받는다', async () => {
+    const again = vi.spyOn(client, 'invalidateQueries');
+    await show(board);
+    await click('수정');
+    port.put.mockRejectedValueOnce(new PortError('conflict', '겹침', 'CONCURRENT_UPDATE'));
+    await click('저장');
+    expect(port.put.mock.calls[0][1]).toEqual(board);
+    expect(host.querySelector('textarea')).not.toBeNull();
+    const conflicts = again.mock.calls.length;
+    expect(conflicts).toBeGreaterThan(0);
+    await click('저장');
+    expect(again.mock.calls.length).toBeGreaterThan(conflicts);
+    expect(host.querySelector('textarea')).toBeNull();
   });
 
   it('닫힌 제보는 채택 단추가 없고, 비공개 제보는 적기 전에 알린다', async () => {

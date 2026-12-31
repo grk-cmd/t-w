@@ -9,7 +9,7 @@ import {
 import { useEnv, withProdMark } from '@/shared/api';
 import { errorMessage, formatDate } from '@/shared/lib';
 import { useToast } from '@/shared/ui';
-import { canPost, firstInput } from '../model/statusBoard';
+import { canPost, firstInput, isStale } from '../model/statusBoard';
 import { useStatusBoard } from '../model/useStatusBoard';
 import { BoardForm } from './BoardForm';
 import { SignalButtons } from './SignalButtons';
@@ -29,18 +29,22 @@ export function StatusBoard({
 }) {
   const env = useEnv();
   const toast = useToast();
-  const { put, remove } = useStatusBoard(item, board, label);
-  const [editing, setEditing] = useState(false);
+  const { put, remove } = useStatusBoard(item, label);
+  // 적는 중이면 폼을 열 때 본 글
+  const [editing, setEditing] = useState<{ base: BoardEntry | null } | null>(null);
   const busy = put.isPending || remove.isPending;
 
-  const save = (input: BoardInput, done: string) =>
-    put.mutate(input, {
-      onSuccess: () => {
-        toast(done);
-        setEditing(false);
+  const save = (base: BoardEntry | null, input: BoardInput, done: string) =>
+    put.mutate(
+      { base, input },
+      {
+        onSuccess: () => {
+          toast(done);
+          setEditing(null);
+        },
+        onError: (e) => toast(errorMessage(e, '현황판 저장 실패')),
       },
-      onError: (e) => toast(errorMessage(e, '현황판 저장 실패')),
-    });
+    );
 
   const onRemove = () => {
     if (!confirm(withProdMark(env, `${label} 제보를 현황판에서 내릴까요? 적은 제목 · 내용은 지워져요.`)))
@@ -52,14 +56,16 @@ export function StatusBoard({
   };
 
   if (editing) {
+    const { base } = editing;
     return (
       <BoardForm
-        first={firstInput(item, content, board)}
+        first={firstInput(item, content, base)}
         isPrivate={item.vis === 'prv'}
-        isNew={!board}
+        isNew={!base}
         busy={busy}
-        onSave={(input) => save(input, board ? '현황판 글을 고쳤어요' : '현황판에 올렸어요')}
-        onCancel={() => setEditing(false)}
+        stale={isStale(base, board)}
+        onSave={(input) => save(base, input, base ? '현황판 글을 고쳤어요' : '현황판에 올렸어요')}
+        onCancel={() => setEditing(null)}
       />
     );
   }
@@ -67,7 +73,7 @@ export function StatusBoard({
     return canPost(item) ? (
       <>
         <p className="soft">아직 현황판에 없는 제보</p>
-        <button type="button" className="btn primary" onClick={() => setEditing(true)}>
+        <button type="button" className="btn primary" onClick={() => setEditing({ base: null })}>
           채택
         </button>
       </>
@@ -85,11 +91,11 @@ export function StatusBoard({
         value={board.signal}
         disabled={busy}
         onPick={(signal) =>
-          save({ title: board.title, body: board.body, signal }, `신호 변경: ${BUG_SIGNAL[signal]}`)
+          save(board, { title: board.title, body: board.body, signal }, `신호 변경: ${BUG_SIGNAL[signal]}`)
         }
       />
       <div className={styles.buttons}>
-        <button type="button" className="btn" disabled={busy} onClick={() => setEditing(true)}>
+        <button type="button" className="btn" disabled={busy} onClick={() => setEditing({ base: board })}>
           수정
         </button>
         <button type="button" className="btn" disabled={busy} onClick={onRemove}>

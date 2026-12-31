@@ -11,6 +11,7 @@ export function BoardForm({
   isPrivate,
   isNew,
   busy,
+  stale,
   onSave,
   onCancel,
 }: {
@@ -18,6 +19,7 @@ export function BoardForm({
   isPrivate: boolean;
   isNew: boolean;
   busy: boolean;
+  stale: boolean;
   onSave: (input: BoardInput) => void;
   onCancel: () => void;
 }) {
@@ -59,8 +61,13 @@ export function BoardForm({
         disabled={busy}
         onPick={(signal) => setInput({ ...input, signal })}
       />
+      {stale && (
+        <p className="msg err">
+          그 사이 다른 곳에서 현황판을 바꿨어요. 취소하면 바뀐 내용이 보여요. 적은 글은 먼저 복사해 두세요.
+        </p>
+      )}
       <div className={styles.buttons}>
-        <button type="button" className="btn primary" disabled={busy} onClick={save}>
+        <button type="button" className="btn primary" disabled={busy || stale} onClick={save}>
           {busy ? '저장 중…' : isNew ? '현황판에 올리기' : '저장'}
         </button>
         <button type="button" className="btn" disabled={busy} onClick={onCancel}>
