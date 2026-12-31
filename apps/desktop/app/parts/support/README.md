@@ -78,7 +78,7 @@
 - deps: `search`(`TwHelpSearch`) · `fetchIndex(signal)` · `isMac` · `openAt(편, 자리)` · `note`(진단 기록). 앱에서는 `wireBugHelp({ twNav })` 가 잇는다(도움말 탭은 창 열기 통로 `NAV.HELP` 로 연다 — 직접 부르면 순환이 된다).
 - 내놓는 것: `find(제목)` → `{ title, text, page, anchor }` 또는 `null` · `open(찾은 것)`.
 - 실패: 안내라서 제보를 막지 않는다. 못 받거나 모양이 틀리면 진단 기록에 한 줄 남기고 `null`(창 없음) — 오류 번호는 없다. 기다림은 3초까지. 실패는 기억하지 않아 다음 [등록] 때 다시 받는다.
-- 함정: `search.json` 에 `Access-Control-Allow-Origin` 이 있어야 앱(file://)이 받는다(`firebase/firebase.json`) — **도움말 사이트를 앱보다 먼저 배포**한다. `HELP_MIN` 을 낮추면 진짜 버그 제목에 엉뚱한 답이 붙는다.
+- 함정: `search.json` 에 `Access-Control-Allow-Origin` 이 있어야 앱(file://)이 받는다(`firebase/firebase.json`) — 이 헤더는 앱 공개 뒤 도움말 사이트를 배포할 때 올라간다(`docs/RELEASE.md` 0-2). 그때까지는 안내가 안 뜨고 제보는 그대로 된다. `HELP_MIN` 을 낮추면 진짜 버그 제목에 엉뚱한 답이 붙는다.
 - 검사: `checks/sim-bug-help.js` · 흐름은 `checks/sim-bug-board.js` §4.
 
 ## bug-status-board.js — 📋 버그 현황판 창(classic script `window.TwBugStatusBoard`)
