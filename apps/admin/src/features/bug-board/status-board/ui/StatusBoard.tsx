@@ -63,7 +63,8 @@ export function StatusBoard({
         isPrivate={item.vis === 'prv'}
         isNew={!base}
         busy={busy}
-        stale={isStale(base, board)}
+        // 내 저장 결과가 먼저 다시 와도 «다른 곳에서 바꿈» 으로 보지 않게 — 저장 중 겹침은 서버가 409 로 알린다
+        stale={!busy && isStale(base, board)}
         onSave={(input) => save(base, input, base ? '현황판 글을 고쳤어요' : '현황판에 올렸어요')}
         onCancel={() => setEditing(null)}
       />

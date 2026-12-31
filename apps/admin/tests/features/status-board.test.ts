@@ -174,6 +174,16 @@ describe('화면', () => {
     expect(host.textContent).toContain('남의 글');
   });
 
+  it('저장하는 동안 내가 저장한 글이 먼저 다시 와도 «다른 곳에서 바꿈» 으로 알리지 않는다', async () => {
+    await show(board);
+    await click('수정');
+    port.put.mockReturnValue(new Promise(() => {}));
+    await click('저장');
+    await show({ ...board, version: 4 });
+    expect(host.textContent).toContain('저장 중…');
+    expect(host.textContent).not.toContain('다른 곳에서');
+  });
+
   it('저장은 폼을 열 때 본 글로 보내고, 성공 · 겹침(409) 뒤에 글을 다시 받는다', async () => {
     const again = vi.spyOn(client, 'invalidateQueries');
     await show(board);
