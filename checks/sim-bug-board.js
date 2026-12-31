@@ -104,7 +104,7 @@ function mkEl(id) {
     _L: {}, addEventListener(t, fn) { (this._L[t] || (this._L[t] = [])).push(fn); }, focus() {}, querySelector() { return null; }, appendChild() {}, offsetParent: {}, parentNode: { gone: 0, remove() { this.gone++; } } };
 }
 function boot(src) {
-  const env = { admin: false, timers: 0, toasts: [], codes: [], common: [], rt: [], feat: false, pickN: 0, pickBusy: false };
+  const env = { admin: false, timers: 0, toasts: [], codes: [], common: [], rt: [], feat: false, pickN: 0, pickBusy: false, keys: [] };
   const els = {}; const el = (id) => els[id] || (els[id] = mkEl(id));
   /* 글을 그릴 때만 생기는 칸 — 상세 화면 마크업에 그 id 가 있을 때만 찾힌다(📎 고르기 칸 · 사진 요청 칸) */
   const DYN = { bbLogAtt: 'id="bbLogAtt"', bbALogs: 'id="bbALogs"', bbAtt: 'id="bbAtt"', bbAAsk: 'id="bbAAsk"' };
@@ -118,7 +118,7 @@ function boot(src) {
   const radios = ['pub', 'prv'].map(v => { const r = mkEl('vis-' + v); r.value = v; r.checked = v === 'pub'; return r; });
   env.pickVis = (v) => { radios.forEach(r => { r.checked = r.value === v; }); radios.find(r => r.value === v)._L.change.forEach(f => f()); };
   const document = {
-    readyState: 'complete', addEventListener() {}, getElementById: find, createElement: () => mkEl('new'),
+    readyState: 'complete', addEventListener(t, fn) { if (t === 'keydown') env.keys.push(fn); }, getElementById: find, createElement: () => mkEl('new'),
     querySelector: (s) => s === '#myHomeTabs .mh-tab[data-tab="bugreport"]' ? tab : s === 'input[name="bbWVis"]:checked' ? (radios.find(r => r.checked) || null) : null,
     querySelectorAll: (s) => s === '#bbListView .bb-flt' ? flts : s === 'input[name="bbWVis"]' ? radios : [],
   };
@@ -384,7 +384,11 @@ async function judgeUi(src) {
     chk(b.env.boardLoads === 0 && b.wrote(), '★ 📋 기능 표가 꺼져 있으면(bugStatusBoard) 요청 없이 바로 글쓰기 — 지금 그대로');
     b = await mk(); b.env.board = () => [{ id: 'a' }]; await b.write();
     chk(b.env.boardShown.length === 1 && !b.wrote() && b.n('quota') === 0 && b.el('bbWriteBtn').disabled === false, '★ 📋 올라간 것이 있으면 글쓰기보다 현황판이 먼저');
-    b.env.boardShown[0].write(); await flush();
+    const esc = () => { const ev = { key: 'Escape', defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }; b.env.keys.forEach(f => f(ev)); return ev.defaultPrevented; };
+    const first = esc(), closed = !b.env.boardOpen, second = esc();
+    chk(first && closed && !second && !b.wrote(), '  Esc — 현황판만 닫고, 닫힌 뒤 Esc 는 건드리지 않는다(마이홈 닫기로)');
+    await b.write();
+    b.env.boardShown[1].write(); await flush();
     chk(b.wrote() && !b.env.boardOpen, '  [여기 없어요. 제보하기] → 글쓰기');
     b = await mk(); b.env.board = () => []; await b.write();
     chk(b.env.boardShown.length === 0 && b.wrote() && b.env.codes.length === 0, '★ 📋 비어 있으면 창 없이 바로 글쓰기');
@@ -807,6 +811,7 @@ chk(/\.ext-link\{[^}]*cursor:pointer/.test(HTML), '  주소 칸 모양(.ext-link
     ['📋 기능 표를 안 봄', UI.replace("if(!ready || !serverFeatures.on('bugStatusBoard'))", 'if(!ready)'), '서버가 받기 전에 요청'],
     ['📋 비어도 창을 띄움', UI.replace('if(items.length) statusBoard.show(items, openWrite); else openWrite();', 'statusBoard.show(items, openWrite);'), '빈 현황판'],
     ['📋 못 받으면 글쓰기를 막음', UI.replace("report(e, 'board'); openWrite();", "report(e, 'board');"), '제보를 못 함'],
+    ['📋 Esc 를 안 받음', UI.replace("      else if(statusBoard.isOpen()){ e.preventDefault(); statusBoard.hide(); }\n", ''), '현황판에서 Esc 가 아무것도 안 닫음'],
     ['📋 늦은 답을 안 버림', UI.replace('if(g !== boardGen) return false; ', ''), '글을 보는 중에 창이 뜸'],
     ['🙈 익명 기능 표를 안 봄', UI.replace("const anonOn = () => serverFeatures.on('bugAnon');", 'const anonOn = () => true;'), '서버가 받기 전에 체크가 보임'],
     ['🙈 숨긴 체크를 안 끔', UI.replace("    if(!on) $('bbWAnon').checked = false;\n", ''), '비공개로 바꿔도 체크가 남음'],
