@@ -52,7 +52,9 @@ function createBugHelp(deps){
 }
 
 /* 앱에서 잇기 — 받기 · OS · 진단 기록은 여기서, 도움말 탭은 app.js 가 준다 */
-function wireBugHelp(o){
+/** @param {{ twNav: { NAV: Record<string, string>, go: Function } }} deps */
+function wireBugHelp(deps){
+  const twNav = deps.twNav;
   const w = window;
   return createBugHelp({
     search: w.TwHelpSearch,
@@ -62,7 +64,7 @@ function wireBugHelp(o){
       return r.json();
     },
     isMac: () => /Mac/.test(navigator.userAgent),
-    openAt: (page, anchor) => o.twNav.go(o.twNav.NAV.HELP, page, anchor),
+    openAt: (page, anchor) => twNav.go(twNav.NAV.HELP, page, anchor),
     note: (line) => { if(w.companion && w.companion.diagNote) w.companion.diagNote(line); },   // 브라우저 미리보기 · 검사엔 companion 이 없다
   });
 }
