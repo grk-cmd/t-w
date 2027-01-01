@@ -377,7 +377,7 @@ async function judge(S){
     chk(!!early && early.code === 'NOT_RECEIVED' && authed.log.length === 0, 'uploadLog — 글을 읽기 전엔 요청 없이 NOT_RECEIVED');
     const p = await m.detail('B-1');
     chk(p.canLog === true && p.logMax === 524288 && p.logsConsent === true && p.comments[0].askLogs === true && p.comments[1].askLogs === false, '글 canAttachLogs → canLog · logMaxBytes → logMax · logsConsent · 답변 askLogs');
-    chk(JSON.stringify(p.comments[1].logs) === JSON.stringify([{ id: 'L0', kind: 'error', size: 2048, from: Date.parse(F), to: Date.parse(T) }]) && p.comments[0].logs.length === 0, '  붙은 기록 — 번호 · 종류 · 크기 · 기간(운영자에게만 온다 · 없으면 [])');
+    chk(JSON.stringify(p.comments[1].logs) === JSON.stringify([{ id: 'L0', kind: 'error', size: 2048, from: Date.parse(F), to: Date.parse(T), at: Date.parse(T) }]) && p.comments[0].logs.length === 0, '  붙은 기록 — 번호 · 종류 · 크기 · 기간 · 올린 때(운영자에게만 온다 · 없으면 [])');
     const q = await mkL({}).m.detail('B-1');
     chk(q.canLog === false && q.logMax === null && q.logsConsent === null, '★ 칸이 없으면 못 붙임 · 동의는 null(모름 — 거절로 바꾸지 않는다)');
     chk((await throws(() => mkL({ canAttachLogs: true }).m.detail('B-1')) || {}).code === 'SHAPE' && (await throws(() => mkL({ comments: [{ id: 'r', kind: 'AUTHOR_REPLY', logs: [{ kind: 'diag' }], createdAt: T }] }).m.detail('B-1')) || {}).code === 'SHAPE',

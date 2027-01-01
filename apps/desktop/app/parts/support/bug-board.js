@@ -149,7 +149,7 @@ const BUG_LOG_TEXT = Object.freeze({
   uploading: '기록 올리는 중',
   wrongFile: 'tw-mouse-diag.log 이나 tw-error.log 만 붙일 수 있어요',
   unreadable: '파일에서 기록을 찾지 못했어요. 다른 파일을 골라 주세요',
-  row: (l, fmt) => (l.kind === 'error' ? '오류 기록 ' : '진단 기록 ') + logSize(l.size) + (l.from && l.to ? ' · ' + fmt(l.from) + ' ~ ' + fmt(l.to) : ''),
+  row: (l, fmt) => (l.kind === 'error' ? '오류 기록 ' : '진단 기록 ') + logSize(l.size) + (l.from && l.to ? ' · ' + fmt(l.from) + ' ~ ' + fmt(l.to) : '') + (l.at ? ' · 올린 때 ' + fmt(l.at) : ''),
   download: '파일은 웹 관리자에서 받을 수 있어요',
 });
 /* 긴 변을 side 에 맞춘 크기 — 작으면 그대로(키우지 않는다). 모양이 틀리면 null */

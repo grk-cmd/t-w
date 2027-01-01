@@ -106,7 +106,7 @@ async function runUi(src){
   root.kids[1].kids[1].kids[0]._L.click(); r.remove = p.count() === 1;
   r.place = /~\/Library\/Application Support\/Together Working/.test(root.textContent);
   r.can = [[true, true], [true, false], [true, null], [false, true]].map(([k, c]) => !!U.canPick(post({ logsConsent: c }), k)).join() === 'false,true,true,true';
-  const h = U.logsHtml([{ id: 'x', kind: 'diag', size: 10, from: 1, to: 2 }], () => '<b>'); r.html = !/<b>/.test(h) && /&lt;b&gt;/.test(h) && /1KB 미만/.test(h) && U.logsHtml([], () => '') === '';
+  const h = U.logsHtml([{ id: 'x', kind: 'diag', size: 10, from: 1, to: 2, at: 3 }], () => '<b>'); r.html = / · 올린 때 /.test(h) && !/올린 때/.test(U.logsHtml([{ id: 'x', kind: 'diag', size: 10, from: 1, to: 2, at: null }], () => 't')) && !/<b>/.test(h) && /&lt;b&gt;/.test(h) && /1KB 미만/.test(h) && U.logsHtml([], () => '') === '';
   return r;
 }
 (async () => {
@@ -141,7 +141,7 @@ async function runUi(src){
     await w.bugLogs.start('A'); await w.bugLogUi.packText('t', 9); await w.bugLogs.revoke('B-1');
     chk(JSON.stringify(got) === '[["list","A"],["packText",9],["revoke","B-1"],["drop","A"]]', '★ 보관함 통로 · 동의 거두기는 서버가 먼저, 그다음 보관본'); }
   const text = SRC.H.slice(SRC.H.indexOf('id="bbWLogsBox"'), SRC.H.indexOf('id="bbWLogsAt"')).replace(/<[^>]+>/g, '');
-  chk(['개인정보 수집 및 이용 동의 (투게더워킹 오류·진단 기록)', 'PC에 기록된 투게더워킹 진단 기록을 운영자가 요청하면 자동으로 전달됩니다.', '・ 수집 항목: 클릭 · 화면 상태, 투게더워킹 사용 기록, 사용 중인 프로그램 이름', '・ 이용 목적: 정확한 오류 진단을 위함', '・ 보유 기간: 해결 시 즉시 폐기',
+  chk(['개인정보 수집 및 이용 동의 (투게더워킹 오류·진단 기록)', 'PC에 기록된 투게더워킹 진단 기록을 운영자가 요청하면 자동으로 전달됩니다.', '・ 수집 항목: 클릭 · 화면 상태, 투게더워킹 사용 기록, 사용 중인 프로그램 이름, PC 사양', '・ 이용 목적: 정확한 오류 진단을 위함', '・ 보유 기간: 해결 시 즉시 폐기',
     '동의하지 않아도 제보 가능 합니다. 다만 원인을 찾지 못할 시 수동으로 파일을 찾아 보내주셔야 합니다.'].every((t) => text.includes(t)), '★ 동의 문구는 정해진 글 그대로');
   say('── 6. mutation test');
   const M = [
