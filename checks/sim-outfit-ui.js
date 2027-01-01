@@ -1,7 +1,7 @@
 /* ═══ 👗 sim-outfit-ui.js — 꾸미기 [전체 탈의] · [내 옷장] 화면(character/outfit-ui.js) ═══
    가짜 DOM · 가짜 서버 위에서 버튼을 실제로 눌러 본다. 옷 규칙은 진짜 outfit.js.
    ・1절: 전체 탈의 · 다시 입기 · 서버 기능이 꺼져 있으면 [내 옷장] 없음
-   ・2절: 옷장 — 불러오는 중 · 실패 · 등록 · 갈아입기 · 모름이면 기다림 · 못 입는 파츠 · 가득 참
+   ・2절: 옷장 — 불러오는 중 · 실패 · 등록 · 갈아입기 · 모름이면 기다림 · 못 입는 파츠(갈아입기 · 저장 · 견주기) · 가득 참
    ・3절: 이름 바꾸기 · 교체 · 지우기(메뉴 · Delete · ESC)
    ・4절: mutation test
    [실행] 저장소 루트에서 node checks/run.js sim-outfit-ui */
@@ -36,7 +36,7 @@ function mkDom(){
   return dom;
 }
 const tick = async () => { for(let i = 0; i < 80; i++) await null; };
-const RECS = [{ id: 'h', name: '모자' }, { id: 't', name: '상의' }, { id: 'g', name: '왕관', g: 1 }];
+const RECS = [{ id: 'h', name: '모자' }, { id: 't', name: '상의' }, { id: 't2', name: '겉옷' }, { id: 'g', name: '왕관', g: 1 }];
 
 function mk(uiSrc, o){
   o = o || {};
@@ -103,6 +103,26 @@ async function judge(s){
   await m.press('＋지금 옷 등록하기');
   let c = m.log.calls.find(x => x[0] === 'create')[1];
   t(c.name === '옷 1' && Object.keys(c.parts).join() === 'hat,top' && c.thumbUrl && m.cards().length === 1 && m.box.querySelector('input'), '등록 — 옷만 · 자동 이름 · 그림 · 바로 이름 고치기');
+  /* 쓸 수 없는 파츠 — 'x' 는 카탈로그에 없다 */
+  const ghost = (o) => { const g = mk(s, o); g.def().equippedParts.cape = { id: 'x', xf: { pic: 'data:x' } }; return g; };
+  const sent = () => m.log.calls.find(x => x[0] === 'create' || x[0] === 'update');
+  m = ghost(); await m.press(m.closet); await m.press('＋지금 옷 등록하기');
+  t(Object.keys(sent()[1].parts).join() === 'hat,top' && !m.log.calls.some(x => x[0] === 'pic') && m.def().equippedParts.cape, '등록 — 쓸 수 없는 파츠는 담지 않고 그 그림도 안 올린다 · 캐릭터는 그대로');
+  t(m.cards()[0].textContent.includes('입는 중') && m.cards()[0].textContent.includes('파츠 2개'), '등록하자마자 «입는 중» · 개수는 담은 것만');
+  await m.press(m.cards()[0]); t(!m.log.toast.length && m.cards()[0].textContent.includes('입는 중'), '그 옷을 입어도 «빼고 입었어요» 가 안 뜬다');
+  m = ghost(srv([A])); await m.press(m.closet); await m.press('⋯'); await m.press('지금 옷으로 교체');
+  t(Object.keys(sent()[2].parts).join() === 'hat,top', '교체도 쓸 수 없는 파츠를 담지 않는다');
+  m = mk(s, Object.assign(srv([B]), { owned: false })); await m.press(m.closet); await m.press(m.cards()[0]);
+  t(m.cards()[0].textContent.includes('입는 중'), '못 입는 파츠가 섞인 옷도 입으면 «입는 중»');
+  m = mk(s, { licensed: false }); await m.press(m.closet); await m.press('＋지금 옷 등록하기');
+  t(!sent() && m.log.toast.length === 1, '쓸 수 있는 파츠가 하나도 없으면 보내지 않는다');
+  m = mk(s, Object.assign(srv([{ id: 'z', name: '옛옷', parts: { cape: [{ id: 'x' }] } }]), {})); await m.press(m.undress); await m.press(m.closet);
+  t(!m.cards()[0].textContent.includes('입는 중'), '맨몸은 쓸 수 없는 파츠뿐인 옷과 같지 않다');
+  for(const [name, o] of [['카탈로그', { recs: [] }], ['라이선스', { licensed: null }]]){
+    m = mk(s, Object.assign(srv([{ id: 'w', name: '그대로', parts: { hat: [{ id: 'h' }], top: [{ id: 't' }] } }]), o)); await m.press(m.closet);
+    t(m.cards()[0].textContent.includes('입는 중'), name + '를 아직 몰라도 똑같은 옷은 «입는 중»');
+    await m.press('＋지금 옷 등록하기'); t(!sent() && m.log.toast.length === 1 && m.log.toast[0].includes('확인하는 중'), name + '를 아직 모르면 저장하지 않고 기다려 달라고 한다');
+  }
   m = mk(s, { thumbFail: true }); await m.press(m.closet); await m.press('＋지금 옷 등록하기');
   t(m.cards().length === 1 && m.log.calls[1][1].thumbUrl === null, '그림을 못 올려도 옷은 저장된다');
   m = mk(s); await m.press(m.undress); await m.press(m.closet); await m.press('＋지금 옷 등록하기');
@@ -155,6 +175,11 @@ async function judge(s){
     ['모르는 것을 없음으로 봄', 'if(ok === null) return { wait: true };', ''],
     ['카탈로그가 비어도 입힘', 'if(!recs.length) return { wait: true };', ''],
     ['실패를 빈 옷장으로 보임', "load = 'failed'; notifyError", "load = 'ready'; list = { items: [], max: 3, premiumMax: 12 }; notifyError"],
+    ['쓸 수 없는 파츠도 저장함', 'const parts = usable(all);', 'const parts = all;'],
+    ['모르는데 그대로 저장함', 'if(rules.countOf(all) && j.wait){', 'if(false){'],
+    ['입은 옷만 걸러서 견줌', 'rules.same(usable(it.parts), now)', 'rules.same(it.parts, now)'],
+    ['저장한 옷만 걸러서 견줌', 'const now = usable(rules.partsOf(def));', 'const now = rules.partsOf(def);'],
+    ['맨몸도 입는 중으로 봄', ' if(!rules.countOf(now)) return null;', ''],
     ['그림 실패로 등록을 멈춤', "catch(e){ console.warn('[내 옷장] 그림 올리기', e); }", 'finally{}'],
     ['안 올라간 그림을 그대로 보냄', '  await putPics(parts);\n', ''],
     ['그림을 못 올려도 보냄', "if(!url) throw new Error('파츠 그림을 올리지 못했어요');", ''],
