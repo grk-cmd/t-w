@@ -4,21 +4,21 @@
    ★ 확인하는 때 — 앱을 켤 때(보관 중인 글마다 한 번 · 많아야 5) · realtime 이 오래 끊겼다 붙을 때 · 답변 알림이 온 글 · 그 글을 열 때(받은 글을 그대로 씀). 타이머로 묻지 않는다.
    ★ 보관본을 지우는 때 — 보냄 · 동의를 거둠(다른 PC 포함) · 해결 · 지워진 글 · 30일(main).
    ★ 모든 일은 한 줄로(tail) — 두 신호가 겹쳐도 두 번 보내지 않고, [그만두기] 는 보내는 중이면 끝난 뒤에 서버에서 지운다.
-   ★ 자동으로 하는 일의 실패는 진단 기록에 적고(note) 다음 신호 때 다시 본다 — 같은 자리에서 다시 보내지 않는다. 보관 실패는 사용자에게 알린다(keepFailed).
+   ★ 자동으로 하는 일의 실패는 진단 기록에 적고(note) 다음 신호 때 다시 본다 — 같은 자리에서 다시 보내지 않는다(서버의 답글 간격에 걸린 BUG_REPLY_TOO_SOON 도 같다). 보관 실패는 사용자에게 알린다(keepFailed).
    ⚠️ 계정이 바뀌면(reset) epoch 로 앞 계정의 일을 멈춘다. 올리기 · 답글은 그 글을 읽은 로그인 주인으로만 간다(bug-api.js expectOwner).
    classic script — bug-board.js · bug-api.js 다음 · app.js 보다 먼저 싣는다(window.TwBugLogs). */
 (function(){
 'use strict';
 
 /** @param {{
- *   api: { KIND: object, detail: (number: string) => Promise<any>, failOf: (e: any) => { kind: string }, uploadLog: Function, sendLogs: Function },   // bug-api.js
- *   consentApi: { revokeLogs: (number: string) => Promise<any> },   // 동의 거두기 — 서버 endpoint 가 생기기 전엔 TwServerFeatures.noServer('bugLogs')
+ *   api: { KIND: object, detail: (number: string) => Promise<any>, failOf: (e: any) => { kind: string }, uploadLog: Function, sendLogs: Function,
+ *     revokeLogs: (number: string) => Promise<any> },   // bug-api.js
  *   store: (op: string, a: object) => Promise<any>,                 // 이 PC 의 보관함(companion.bugLogs — main log-keep.js)
  *   lib: { BUG_RESOLVED: readonly string[], BUG_LOG_TEXT: object },  // bug-board.js
  *   toast: (msg: string) => void, keepFailed: (e: any) => void, note: (msg: string) => void,
  * }} deps */
 function createBugLogs(deps){
-  const api = deps.api, consentApi = deps.consentApi, store = deps.store, lib = deps.lib;
+  const api = deps.api, store = deps.store, lib = deps.lib;
   const toast = deps.toast, keepFailed = deps.keepFailed, note = deps.note;
   let me = null;            // 시작한 계정(null = 시작 전 · reset 뒤)
   let kept = new Set();     // 이 PC 에 보관본이 있는 내 글 번호
@@ -85,7 +85,7 @@ function createBugLogs(deps){
   }
   /* [그만두기] — 서버가 먼저(이미 보낸 것도 지운다), 되면 보관본. 실패는 던진다 */
   function revoke(number){
-    return queue(async (live) => { await consentApi.revokeLogs(number); if(live()) await forget(number, live); });
+    return queue(async (live) => { await api.revokeLogs(number); if(live()) await forget(number, live); });
   }
   async function start(owner){
     me = owner;
@@ -97,14 +97,13 @@ function createBugLogs(deps){
   return { start, reset, keepFor, checkOne, checkAll, settle, revoke, has: (number) => kept.has(number), onSent: (fn) => { sentFn = fn; } };
 }
 
-/* app.js 가 게시판에 넘길 둘({ bugLogs, bugLogUi })을 만든다.
-   ⚠️ 동의 거두기 endpoint(PATCH …/logs-consent)는 서버에 아직 없어(#1449) 빈 자리다 — 생기면 bug-api.js 에 만들어 넘긴다 */
-/** @param {{ bugApi: object, ui: { createBugLogUi: Function }, lib: object, features: { on: Function, noServer: Function },
+/* app.js 가 게시판에 넘길 둘({ bugLogs, bugLogUi })을 만든다 */
+/** @param {{ bugApi: object, ui: { createBugLogUi: Function }, lib: object, features: { on: Function },
  *   companion: () => { bugLogs: Function, diagNote: Function }, safeHtml: object, toast: Function, notifyError: Function }} d */
 function wireBugLogs(d){
   const store = (op, a) => d.companion().bugLogs(op, a);
   return {
-    bugLogs: createBugLogs({ api: d.bugApi, consentApi: d.features.noServer('bugLogs'), store, lib: d.lib, toast: d.toast,
+    bugLogs: createBugLogs({ api: d.bugApi, store, lib: d.lib, toast: d.toast,
       keepFailed: (e) => d.notifyError('E-BUG-12', e), note: (m) => d.companion().diagNote(m) }),
     bugLogUi: d.ui.createBugLogUi({ lib: d.lib, safeHtml: d.safeHtml, enabled: () => d.features.on('bugLogs'),
       packText: (text, maxBytes) => store('packText', { text, maxBytes }), warn: (...a) => console.warn(...a) }),

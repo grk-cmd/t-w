@@ -369,7 +369,7 @@ async function judge(S){
     const bytes = new Uint8Array([0x1f, 0x8b, 1]);
     const F = '2026-12-26T01:00:00.000Z', T = '2026-12-27T01:00:00.000Z', pk = { kind: 'diag', bytes, coversFrom: F, coversTo: T };
     const mkL = (o, more) => mk(S.API, Object.assign({ owner: 'uid-A', 'GET /v2/bugs/B-1': detailRes(Object.assign({ number: 'B-1' }, o)),
-      'POST /v2/bugs/B-1/logs': { logId: 'L1', kind: 'diag', size: 3 }, 'POST /v2/bugs/B-1/replies': null, 'POST /v2/admin/bugs/B-1/answers': null, 'POST /v2/bugs': { number: 'B-9' } }, more || {}));
+      'POST /v2/bugs/B-1/logs': { logId: 'L1', kind: 'diag', size: 3 }, 'POST /v2/bugs/B-1/replies': null, 'PATCH /v2/bugs/B-1/logs-consent': null, 'POST /v2/admin/bugs/B-1/answers': null, 'POST /v2/bugs': { number: 'B-9' } }, more || {}));
     const { m, authed } = mkL({ canAttachLogs: true, logMaxBytes: 524288, logsConsent: true, comments: [
       { id: 'a1', kind: 'ADMIN_ANSWER', text: '기록 주세요', visibility: 'PUBLIC', askLogs: true, createdAt: '2026-12-27T03:00:00Z' },
       { id: 'r1', kind: 'AUTHOR_REPLY', text: '여기요', logs: [{ logId: 'L0', kind: 'error', size: 2048, coversFrom: F, coversTo: T, createdAt: T }], createdAt: '2026-12-27T04:00:00Z' }] });
@@ -392,6 +392,9 @@ async function judge(S){
     const s1 = authed.log[authed.log.length - 1];
     chk(s1.path === '/v2/bugs/B-1/replies' && Object.keys(s1.body).sort().join() === 'logIds,requestId,text' && s1.body.logIds.join() === 'L1,L2' && s1.opts.expectOwner === 'uid-A', '★ 자동 답글 — 기록 번호만 · 상태는 싣지 않는다(글 상태 그대로)');
     chk((await throws(() => m.sendLogs('B-1', { text: 'x', logIds: [] })) || {}).code === 'INVALID' && (await throws(() => m.sendLogs('B-1', { text: 'x', logIds: ['1', '2', '3'] })) || {}).code === 'INVALID', '  기록 없는 자동 답글 · 셋 이상은 요청 0');
+    await m.revokeLogs('B-1'); const rv = authed.log[authed.log.length - 1];
+    chk(rv.method === 'PATCH' && rv.path === '/v2/bugs/B-1/logs-consent' && JSON.stringify(rv.body) === '{"logsConsent":false}' && rv.opts.expectOwner === 'uid-A', '★ 동의 거두기 — 끄기만 · 그 글을 읽은 로그인 주인으로만');
+    { const z = mkL({}); chk((await throws(() => z.m.revokeLogs('B-1')) || {}).code === 'NOT_RECEIVED' && z.authed.log.length === 0, '  글을 읽기 전엔 거두기 요청 0'); }
     /* 닿지 못한 자동 답글의 번호를 손으로 쓴 답글이 이어 쓰면 서버가 앞 결과를 돌려줘 답글이 사라진다 */
     let off = true;
     const K = mkL({ canAttachLogs: true, logMaxBytes: 9, logsConsent: true }, { 'POST /v2/bugs/B-1/replies': () => { if(off) throw offline(); return null; } });
@@ -456,6 +459,7 @@ async function runAll(){
     ['🩺 기록을 주인 없이 올림', S.API.replace('{ rawType: LOG_TYPE, expectOwner: owners.get(number).who }', '{ rawType: LOG_TYPE }'), '계정이 바뀌어도 올라감'],
     ['🩺 자동 답글이 손 답글과 같은 번호', S.API.replace('await once(logsKey(number)', 'await once(replyKey(number)'), '다음 답글이 사라짐'],
     ['🩺 기간을 안 실음', S.API.replace('queryOf({ kind: p.kind, coversFrom: p.coversFrom, coversTo: p.coversTo })', 'queryOf({ kind: p.kind })'), '서버가 400'],
+    ['🩺 거두기를 읽은 주인에 안 묶음', S.API.replace('{ logsConsent: false }, { expectOwner: owners.get(number).who }', '{ logsConsent: false }, {}'), '다른 계정으로 감'],
     ['🩺 끈 동의를 안 실음', S.API.replace("if(typeof p.logsConsent === 'boolean') body", 'if(p.logsConsent) body'), '고른 값이 안 감'],
     ['새 글에 내 코드를 실음', S.API.replace('const body = { requestId,', "const body = { code: 'ME', requestId,"), '신원은 토큰에서만'],
   ];
