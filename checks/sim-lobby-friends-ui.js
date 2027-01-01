@@ -11,7 +11,7 @@ const need = (f) => { try{ return fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\
 const SRC = need('lobby-friends-ui.js'), FS_SRC = need('friends-sub.js'), INBOX_SRC = need('myhome-inbox.js'), HTML = need('desk-companion-prototype.html');
 const SH = (() => { const w = {}; new Function('window', 'module', need('safe-html.js'))(w, undefined); return w.TwSafeHtml; })();
 const load = (src) => { const w = {}; new Function('window', 'TwSafeHtml', src)(w, SH); return w.TwLobbyFriendsUi; };
-const TIER = (doc) => { const w = {}; new Function('window', 'module', 'document', need('lv-tier.js'))(w, undefined, doc); return w.TwLvTier.createLvTier({ starFromRemote: (f) => (f.cyc >= 1 ? { cyc: f.cyc, lv: f.clv, color: '#abc' } : null), lvStarStr: (n) => '★' + n }); };   // 배지는 진짜 모듈
+const TIER = (doc) => { const w = {}; new Function('window', 'module', 'document', need('lv-tier.js'))(w, undefined, doc); const T = w.TwLvTier.createLvTier({}); return (f) => T.lvBadgeEl(f.level, f.cyc >= 1 ? { cyc: f.cyc, lv: f.clv, color: '#abc' } : null); };   // 배지는 진짜 모듈
 const FS = (() => { const w = {}; new Function('window', 'module', 'console', FS_SRC)(w, undefined, { warn(){}, log(){} }); return w.TwFriendsSub; })();
 
 /* 방 판단은 앱이 넘기는 진짜 함수 둘을 그대로 쓴다 */
@@ -66,7 +66,7 @@ async function mk(src, o){
   fsub.start('ME', (f) => { E.friends = f; }, () => {});
   await flush();
   E.ui = load(src).createLobbyFriendsUi({ document: doc, friends: () => E.friends, friendsSub: fsub, friendInRoom: inRoomOf, friendRoomTag: tagOf,
-    shownName: (n) => String(n || '이름 없음'), friendLvBadgeEl: TIER(doc).friendLvBadgeEl, askVisit: (fid) => E.asked.push(fid),
+    shownName: (n) => String(n || '이름 없음'), friendLvBadgeEl: TIER(doc), askVisit: (fid) => E.asked.push(fid),
     inRoom: () => E.inRoom, onRoomChanged: (fn) => E.roomFns.push(fn), escRegisterWindow: (w) => { E.esc = w; } });
   E.text = () => $('lobbyFriendsList').textContent;
   E.live = () => { E.pres.onChange(PRESENCE); E.pres.onStatus('live'); };
@@ -104,7 +104,7 @@ async function judge(src, quiet){
   t(E.$('lobbyFriendsTitle').textContent === '친구 목록 · 4명' && E.text().includes('나비<b>') && E.text().includes('하늘Lv12') && E.text().includes('가람온라인'), '제목에 인원 · 이름은 글로만 · 모르는 레벨은 안 적음');
   {
     const b = E.$('lobbyFriendsList').all('mh-flv')[2];
-    t(b.textContent === '★15' && b.style['--pre-c'] === '#abc' && !E.text().includes('999'), '★ 회차 친구는 별 + 이번 바퀴 레벨 · 고른 색(누적 999 아님)');
+    t(b.textContent === '☆5' && b.style['--pre-c'] === '#abc' && !E.text().includes('999'), '★ 회차 친구는 별 + 이번 바퀴 레벨 · 고른 색(누적 999 아님)');
   }
   {
     const ava = E.$('lobbyFriendsList').all('lb-fr-ava');

@@ -2,7 +2,7 @@
    app.js «💬 머리 위 말풍선 · 회사원 모드 라벨» · «🏷️ 머리 위 이름표 · 상태칩 방향 · 공지 배너» 두 구역 본문을 그대로 옮긴 모듈이다(앱 FSD 34번 — docs/APP_FSD_MAP.md).
    동작은 옮기기 전과 같다.
    ★ 아래 본문은 app.js 에 있던 글 그대로다(들여쓰기도 · 덩이 2개를 원래 차례로 · 사이에 빈 줄 하나). 바뀐 줄은 3줄 —
-     focusLevelMod · officeMode 를 이름() 으로 읽는다(모듈을 만드는 줄보다 뒤에 선언되거나 app.js 가 다시 대입하는 값이라 읽는 함수로 받는다).
+     officeMode 를 이름() 으로 읽는다(모듈을 만드는 줄보다 뒤에 선언되거나 app.js 가 다시 대입하는 값이라 읽는 함수로 받는다).
      받을 이름 · 바꿀 자리는 파서(typescript)로 골랐다 — 주석 · 글자 · 속성 이름은 그대로.
    ★ app.js 함수 6개는 화살표로 받는다(나중에 선언된 함수도 부를 때 찾는다).
    ★ 밖에서 부르는 이름: setSeatMenu · setLabelDrag · bindLabelDrag · NAMEPLATE_BELOW_EXPBAR · _officeDemojiHtml · _seatLabelName · dismissSeatHeadBubble · ensureSeatLabelsLayer · nameplateEnabled · projectWorldToScreenPx · removeSeatLabels · setSeatHeadBubble · setSeatNamePlate — app.js 는 overheadMod.이름 으로 부른다.
@@ -28,10 +28,10 @@ function bindLabelDrag(el, seat){
 }
 const _starPaint = deps._starPaint;
 const npStarFill = deps.npStarFill;
+const lvStarStr = deps.lvStarStr;   // 회차 별 글자(focus/lv-tier.js)
 const _wpTmp3 = deps._wpTmp3;
 const camera = deps.camera;
 const chatUiMod = deps.chatUiMod;
-const focusLevelMod = deps.focusLevelMod;   // 읽는 함수
 const getDisplayName = deps.getDisplayName;
 const officeMode = deps.officeMode;   // 읽는 함수
 const renderer = deps.renderer;
@@ -201,7 +201,7 @@ function setSeatNamePlate(seat, level, name, star, dj){
     el._npKey = key;
     if(star){
       el.textContent = '';
-      const sp = document.createElement('span'); sp.className = 'np-star'; npStarFill(sp, focusLevelMod().lvStarStr(star.cyc));
+      const sp = document.createElement('span'); sp.className = 'np-star'; npStarFill(sp, lvStarStr(star.cyc));
       el.appendChild(sp);
       el.appendChild(document.createTextNode(level + '  ' + name));
     } else el.textContent = lvText + name;

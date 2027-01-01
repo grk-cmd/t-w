@@ -108,7 +108,7 @@ function mkEnv(opt, mod){
     startRoom: async (c) => { env.started.push(c); if(env.startHold) await new Promise((r) => { env.startDone = r; }); if(env.startThrows) throw new Error('start'); return env.startRet; },
     doLeaveRoom: async (o) => { env.left.push(o); if(env.leaveThrows) throw new Error('leave'); env.active = false; },
     friendInRoom: (f) => !!f.room,
-    friendLvBadgeEl: ctx.TwLvTier.createLvTier({ starFromRemote: (f) => (f.cyc >= 1 ? { cyc: f.cyc, lv: f.clv, color: '#abc' } : null), lvStarStr: (n) => '★' + n }).friendLvBadgeEl,
+    friendLvBadgeEl: ((T) => (f) => T.lvBadgeEl(f.level, f.cyc >= 1 ? { cyc: f.cyc, lv: f.clv, color: '#abc' } : null))(ctx.TwLvTier.createLvTier({})),
     myHomeFriends: () => env.friends,
     friendsNotice: () => env.notice,
     onlineView: (n) => ctx.TwLobbyFriendsUi.viewOf(Object.assign({ listStatus: 'ready', listLoading: env.notice !== null, presence: env.pres }, n)),
@@ -222,7 +222,7 @@ await sec('── 2. 친구 고르기 창', () => {
   const badges = (v, i) => v.rows()[i].children[1].children.filter(c => /^mh-flv /.test(c.className));
   chk(badges(g, 0).length === 1 && badges(g, 0)[0].textContent === 'Lv3' && !badges(g, 1).length && !badges(g, 2).length, '레벨 배지 · 레벨을 모르면 배지 없음(Lv1 아님)');
   {
-    const star = (m) => { const v = mkEnv({ friends: { a: { name: '회귀', online: true, level: 999, cyc: 1, clv: 5 } } }, m); v.mk(); v.open(); const b = badges(v, 0)[0]; return !!b && b.textContent === '★15' && b.style['--pre-c'] === '#abc'; };
+    const star = (m) => { const v = mkEnv({ friends: { a: { name: '회귀', online: true, level: 999, cyc: 1, clv: 5 } } }, m); v.mk(); v.open(); const b = badges(v, 0)[0]; return !!b && b.textContent === '☆5' && b.style['--pre-c'] === '#abc'; };
     chk(star(), '★ 회차 친구는 별 + 이번 바퀴 레벨 · 고른 색(누적 999 아님)');
     const m = MOD.replace('friendLvBadgeEl(f);', 'friendLvBadgeEl({ level: f.level });');
     chk(m !== MOD && !star(m), '  mutation test — 누적 레벨만 넘기면 빨강');

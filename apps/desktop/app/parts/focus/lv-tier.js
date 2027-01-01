@@ -5,21 +5,13 @@
      바꾼 이름 없음.
      받을 이름 · 바꿀 자리는 파서(typescript)로 골랐다 — 주석 · 글자 · 속성 이름은 그대로.
    ★ app.js 함수 0개는 화살표로 받는다(나중에 선언된 함수도 부를 때 찾는다).
-   ★ 밖에서 부르는 이름: lvBadgeParts · fillLvBadge · friendLvBadgeEl(레벨 배지 — 레벨을 적는 목록은 모두 이것으로 그린다) · lvTierNum(채팅 이름 색) · _starPaint · npStarFill · lvBadgeClass · lvBarClass · lvStarBadgeClass · lvStarBarClass — app.js 는 lvTierMod.이름 으로 부른다.
+   ★ 밖에서 부르는 이름: lvBadgeParts · fillLvBadge · lvBadgeEl(레벨 배지 — 레벨을 적는 목록은 모두 이것으로 그린다) · lvStarStr(회차 별 글자) · lvTierNum(채팅 이름 색) · _starPaint · npStarFill · lvBadgeClass · lvBarClass · lvStarBadgeClass · lvStarBarClass — app.js 는 lvTierMod.이름 으로 부른다.
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwLvTier — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-lv-tier.js */
 (function(){
 
-/**
- * @param {{
- *   lvStarStr: (cyc: number) => string,
- *   starFromRemote: (f: any) => ({ cyc: number, lv: number, color: string } | null),
- * }} deps 둘 다 focus-level.js
- */
 function createLvTier(deps){
-const lvStarStr = deps.lvStarStr;
-const starFromRemote = deps.starFromRemote;
 
 const LV_TIERS = [[20,1],[40,2],[60,3],[80,4],[100,5],[130,6],
                   [200,7],[300,8],[400,9],[600,10],[998,11],[Infinity,12]];
@@ -58,6 +50,15 @@ function _starPaint(el, star){
   else el.style.removeProperty('--pre-c');
 }
 
+/* 회차 → 별 문자열. ☆ = 1회 · ★ = 2회(반 칸 둘이 한 칸). 1:☆ 2:★ 3:☆★ 4:★★ …
+   ☆ 는 홀수일 때만 맨 앞에 하나 — 앞머리만 보면 홀짝이 읽힌다. 6글자를 넘으면(13회차부터) «★×13» 으로 접는다
+   (안 접으면 이름표가 옆 캐릭터와 겹친다). 0 이하는 빈 문자열. */
+function lvStarStr(n){
+  n = Math.max(0, Math.floor(Number(n) || 0));
+  if(!n) return '';
+  const s = '\u2606'.repeat(n % 2) + '\u2605'.repeat(Math.floor(n / 2));
+  return s.length > 6 ? '\u2605\u00d7' + n : s;
+}
 /* 레벨 배지에 적을 것 — 회차면 별 + 이번 바퀴 레벨(누적 레벨은 999 에서 멈춘다), 아니면 Lv + 레벨.
    레벨을 모르면(없음 · 0 · 글자) null — 배지를 그리지 않는다(Lv.1 로 오해되지 않게). */
 function lvBadgeParts(lv, star){
@@ -79,12 +80,11 @@ function fillLvBadge(el, lv, star){
   el.appendChild(pre);
   el.appendChild(document.createTextNode(String(p.num)));
 }
-/* 친구 한 명의 배지 — 레벨을 모르면 null */
-function friendLvBadgeEl(f){
-  const star = starFromRemote(f);
-  if(!lvBadgeParts(f.level, star)) return null;
+/* 새 배지 요소 — 레벨을 모르면 null. star 는 부르는 쪽이 넘긴다(이 파일이 focus-level.js 를 부르면 모듈 순환이 생긴다) */
+function lvBadgeEl(lv, star){
+  if(!lvBadgeParts(lv, star)) return null;
   const el = document.createElement('span');
-  fillLvBadge(el, f.level, star);
+  fillLvBadge(el, lv, star);
   return el;
 }
 
@@ -106,7 +106,8 @@ function npStarFill(el, str){
 return {
   lvBadgeParts,
   fillLvBadge,
-  friendLvBadgeEl,
+  lvBadgeEl,
+  lvStarStr,
   lvTierNum,
   _starPaint,
   npStarFill,

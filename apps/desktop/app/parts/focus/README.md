@@ -88,7 +88,7 @@
 
 ## focus-level.js — ⭐ 레벨 표시 이름 · 오늘치 쌓기 · 태블릿
 
-**책임** — `addFocusSeconds`(오늘 시간 · 이번 실행 시간에 더하고 올릴 몫으로 넘김) · 서버 값을 읽는 이름(`getFocusLevel` · `shownFocusLevel` — 같은 값 · 받기 전 · 받는 중 · 못 받으면 null · `myFocusShow` · `myStarOut` · `getStarColor` · `setStarColor` — 값의 주인은 `focus-progress.js`) · 남의 별 모양(`starFromRemote`) · 별 문자열(`lvStarStr`) · 📱 폰 연결(서버 경로 — 아래).
+**책임** — `addFocusSeconds`(오늘 시간 · 이번 실행 시간에 더하고 올릴 몫으로 넘김) · 서버 값을 읽는 이름(`getFocusLevel` · `shownFocusLevel` — 같은 값 · 받기 전 · 받는 중 · 못 받으면 null · `myFocusShow` · `myStarOut` · `getStarColor` · `setStarColor` — 값의 주인은 `focus-progress.js`) · 남의 별 모양(`starFromRemote`) · 📱 폰 연결(서버 경로 — 아래).
 **🔓 레벨 문** — 레벨로 여는 기능(💣 날리기 · 날리기 색 · 춤 · 상호작용 책상 · 동물 캐릭터)은 `levelGate(min)` → `'ok'` · `'low'`(모자람 — 원래 «Lv.N 필요» 안내) · `'unknown'`(서버 레벨을 모름) 으로 가른다. `'unknown'` 이면 `tellLevelUnknown()` — 못 받았으면 «레벨을 불러오지 못했어요 [다시 시도]»(`reload(true)`), 받기 전 · 받는 중이면 «레벨을 불러오는 중이에요». 받은 뒤의 동작은 그대로다. 춤 · 책상은 `room/interaction-desk.js` `unlockGate(def)` 가 같은 세 값을 돌려준다.
 **📱 폰 연결** — 폰 상태는 realtime `mobileFocus{ on, app, at }` 그대로(`startMobile(code, me, session)` 이 `onMessage` 를 걸고 1분 표시 틱을 세션 타이머로 둔다 · `ready` 뒤 서버가 4시간 안의 마지막을 다시 보내 주므로 따로 묻지 않는다). 4시간 상한은 `at`(서버 시각) 기준. 키는 서버가 만들고(`POST /v2/me/focus/mobile-link` · 원문은 그 답에만) 계정 칸 `tw.mobileKey` 에 둔다(QR 다시 보기 · 0.12 의 `{ u, k }` 도 읽음). 만들기 · 끊기(`DELETE`)는 읽은 진척의 주인과 묶이므로 `progress.whenReady()` 뒤에 부르고, 못 받았으면 요청 없이 `E-FOCUS-08` · `-09`. 단추는 끝날 때까지 잠근다.
 **함정** — Firebase 프로필 · 마크 · 해금 안내 우편은 걷었다(해금 안내는 서버 알림). 계정 확인 전에는 쌓지 않는다(`_focusTotalStarted`).
@@ -97,8 +97,8 @@
 ## lv-tier.js — 레벨 티어 · 레벨 배지
 
 **책임** — 레벨 → 티어 표(`LV_TIERS`) · 배지 · 경험치 바 클래스 · 레벨 배지에 적을 것.
-**배지** — `lvBadgeParts(lv, star)`(순수 — 모르는 레벨은 null) · `fillLvBadge(el, lv, star)` · `friendLvBadgeEl(f)`(친구 한 명 → 요소 | null). 마이홈 친구 목록 · 플레이리스트 명함 · 내 정보 · 친구 초대 창 · 로비 친구 목록이 모두 이것을 쓴다.
-**deps** — `lvStarStr` · `starFromRemote`(focus-level.js).
+**배지** — `lvBadgeParts(lv, star)`(순수 — 모르는 레벨은 null) · `fillLvBadge(el, lv, star)` · `lvBadgeEl(lv, star)`(새 요소 | null) · `lvStarStr(cyc)`(회차 별 글자). 마이홈 친구 목록 · 플레이리스트 명함 · 내 정보 · 친구 초대 창 · 로비 친구 목록이 모두 이것을 쓴다.
+**deps** — 없음. 남의 회차(`star`)는 부르는 쪽이 `starFromRemote`(focus-level.js)로 만들어 넘긴다 — 이 파일이 focus-level.js 를 부르면 모듈 순환이 생긴다(`sim-dep-cycles.js`).
 **함정** — 남의 `level` 은 누적 레벨이라 999 에서 멈춘다. 그대로 적지 말고 이 배지로 그린다(회차면 별 + 이번 바퀴 레벨).
 검사: `checks/sim-lv-tier.js`.
 

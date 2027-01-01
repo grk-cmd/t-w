@@ -477,7 +477,7 @@ TwRoomLobbyUi.createRoomLobbyUi({
 
 **책임** — 로비의 [👥 친구 목록] 을 누르면 지금 방에 있는 친구만 보여 준다. 코드가 보이는 친구는 누르면 놀러 가기 창(friend-visit.js `ask`) · 비밀번호 방은 코드 앞에 🔒 · 시크릿룸은 코드 없이 «온라인»(누를 수 없다).
 
-**deps** — `document` · `friends()`(지금 친구 목록) · `friendsSub`(friends-sub.js — `open` · `close` · `status` · `notice` · `presenceStatus`) · `friendInRoom` · `friendRoomTag`(myhome-inbox.js 의 판단) · `shownName` · `friendLvBadgeEl`(focus/lv-tier.js) · `askVisit(fid)` · `inRoom()` · `onRoomChanged(fn)` · `escRegisterWindow`.
+**deps** — `document` · `friends()`(지금 친구 목록) · `friendsSub`(friends-sub.js — `open` · `close` · `status` · `notice` · `presenceStatus`) · `friendInRoom` · `friendRoomTag`(myhome-inbox.js 의 판단) · `shownName` · `friendLvBadgeEl(f)`(친구 → 레벨 배지 요소 | null · focus/lv-tier.js) · `askVisit(fid)` · `inRoom()` · `onRoomChanged(fn)` · `escRegisterWindow`.
 
 **내놓는 것** — `createLobbyFriendsUi(deps)` → `{ open, close }` · 순수 `rowsOf(friends, rules)`(고르기 · 순서) · `viewOf(state)`(목록 · 없음 · 불러오는 중 · 못 불러옴).
 

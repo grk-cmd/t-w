@@ -493,7 +493,6 @@
   "room/listen-ui.js > status/status-chip.js",
   "room/overhead.js > character/seat-equalize.js",
   "room/overhead.js > chat/chat-ui.js",
-  "room/overhead.js > focus/focus-level.js",
   "room/overhead.js > launcher/office-mode.js",
   "room/overhead.js > room/char-place.js",
   "room/overhead.js > room/dice-games.js",

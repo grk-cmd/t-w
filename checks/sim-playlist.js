@@ -159,7 +159,7 @@ function mkEnv(o){
       toast: (m) => env.toasts.push(String(m)), getMyUserId: () => 'ME01', getDisplayName: () => '나나',
       asyncPrompt: async (p) => { env.calls.push('prompt ' + p.title); return env.prompts.length ? env.prompts.shift() : null; },
       shownFocusLevel: () => 42, myFocusShow: () => null, starFromRemote: (c) => (c && c.star) ? { cyc: 2, lv: 7, color: c.star } : null,
-      fillLvBadge: (() => { const w = {}; new Function('window', 'module', 'document', SRC['lv-tier.js'])(w, undefined, env.doc); return w.TwLvTier.createLvTier({ lvStarStr: (n) => '★' + n }); })().fillLvBadge,   // 진짜 모듈
+      fillLvBadge: (() => { const w = {}; new Function('window', 'module', 'document', SRC['lv-tier.js'])(w, undefined, env.doc); return w.TwLvTier.createLvTier({}); })().fillLvBadge,   // 진짜 모듈
       myhomeAvatar: () => (env.homeLoaded && env.homeData && env.homeData.avatar) || null, myHomeFriends: () => env.friends,
       friendsNotice: () => (env.friendsNoticeV || null),
       friendsRefreshPresence: (ids) => { env.refreshed.push(ids.slice().sort().join()); return Promise.resolve().then(() => { if(env.onRefresh) env.onRefresh(); }); },

@@ -159,7 +159,7 @@ function mkEnv(o){
     mhScheduler: { refreshBellBadge: () => { env.bell++; } },
     myHomeFriends: () => env.friends, friendsNotice: () => env.notice, FRIEND_MAX: 100, friendVisit: o.noVisit ? null : { ask: (fid) => env.calls.push('visit ' + fid) },
     mhStripHtml: (h) => String(h || '').replace(/<[^>]*>/g, ''),
-    starFromRemote: (f) => (f && f.star) ? { color: f.star, cyc: 2, lv: 7 } : null, lvBadgeParts: (() => { const w = {}; new Function('window', 'module', 'document', SRC['lv-tier.js'])(w, undefined, undefined); return w.TwLvTier.createLvTier({ lvStarStr: (n) => '★' + n }); })().lvBadgeParts,   // 진짜 모듈
+    starFromRemote: (f) => (f && f.star) ? { color: f.star, cyc: 2, lv: 7 } : null, lvBadgeParts: (() => { const w = {}; new Function('window', 'module', 'document', SRC['lv-tier.js'])(w, undefined, undefined); return w.TwLvTier.createLvTier({}); })().lvBadgeParts,   // 진짜 모듈
     openFriendHomeView: (fid) => env.homeView.push(fid), renderMhProfileRail: () => { env.profileRail++; },
     mallangMod: env.mallangMod, giftBox: env.giftBox,
     removeFriend: async (u, f) => { env.calls.push('removeFriend ' + u + ' ' + f); },
@@ -631,7 +631,7 @@ async function behave(src){
       chk(rows().length === 2 && rows().every(r => !/mh-flv/.test(r.innerHTML)), '  잘못된 레벨(0 · 글자)도 배지 없음 — Lv.1 로 그리지 않는다');
       e.friends = keep; m.renderMyHomeFriendList(); }
     chk(/ 🏠/.test(rBob.innerHTML) && / 🏠/.test(rAli.innerHTML) && !/🏠/.test(rZed.innerHTML), '🏠 — 시크릿룸이어도 붙는다(코드만 안 보인다)');
-    chk(/<i class="lvp">Lv<\/i>12/.test(rBob.innerHTML) && !/mh-flv/.test(rAli.innerHTML) && /mh-flv lv-star lvx" style="--pre-c:#ff0"><i class="pre">★2<\/i>7/.test(rCarl.innerHTML), '레벨 배지 — 레벨 없으면 안 붙음 · 회차 친구는 별');
+    chk(/<i class="lvp">Lv<\/i>12/.test(rBob.innerHTML) && !/mh-flv/.test(rAli.innerHTML) && /mh-flv lv-star lvx" style="--pre-c:#ff0"><i class="pre">★<\/i>7/.test(rCarl.innerHTML), '레벨 배지 — 레벨 없으면 안 붙음 · 회차 친구는 별');
     chk(/mh-fsub">안녕</.test(rBob.innerHTML) && /mh-fsub">온라인</.test(rAli.innerHTML) && /mh-fsub">오프라인</.test(rZed.innerHTML), '한 줄 요약 — 소개글은 태그를 걷어 낸 글자 · 없으면 온라인 / 오프라인');
     const avZ = rZed.querySelector('.mh-favatar'), avC = rCarl.querySelector('.mh-favatar');
     chk(avZ.children.length === 0 && avC.children.length === 1 && avC.children[0].src === 'data:image/png;base64,AA' && avC.title === '클릭 = Carl 마이홈 관람' && !/title="[^"]*\$/.test(rCarl.innerHTML), '아바타 — data:image · http(s) 만 · title 은 프로퍼티로');

@@ -958,7 +958,6 @@ const plMod = TwPlaylist.createPlaylist({
 /* 본문은 lv-tier.js 로 옮겼다(앱 FSD 48번). 
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — 이름이 겹치면 모듈 대신 내장 전역을 부른다. */
 const lvTierMod = TwLvTier.createLvTier({
-  lvStarStr: (...a)=>focusLevelMod.lvStarStr(...a), starFromRemote: (...a)=>focusLevelMod.starFromRemote(...a),
 });
 /* 본문은 launcher/move-mode.js 로 옮겼다(앱 FSD · app.js 분리 M19). 이동 모드 깃발 · 캐릭터 화면 좌표 값의 주인이다 — 듣기가 예전과 같은 때 걸린다. 다시 대입되는 값은 읽는 · 쓰는 함수로 다룬다. */
 const moveModeMod = TwMoveMode.createMoveMode({
@@ -2238,9 +2237,8 @@ const overheadMod = TwOverhead.createOverhead({
   _wpTmp3: statusChipMod._wpTmp3,
   camera: camera,
   chatUiMod: chatUiMod,
-  focusLevelMod: ()=>focusLevelMod,
   getDisplayName: (...a)=>getDisplayName(...a),
-  npStarFill: (...a)=>lvTierMod.npStarFill(...a),
+  npStarFill: (...a)=>lvTierMod.npStarFill(...a), lvStarStr: lvTierMod.lvStarStr,
   officeMode: ()=>officeModeMod.officeMode(),
   renderer: renderer,
   rtHub: TwRtHub,
@@ -3737,7 +3735,7 @@ TwRoomLobbyUi.createRoomLobbyUi({
 });
 TwLobbyFriendsUi.createLobbyFriendsUi({   // 👥 로비의 [친구 목록] — 지금 방에 있는 친구
   document, friends: ()=>_myHomeFriends, friendsSub: friendsSubMod, friendInRoom: inboxMod.friendInRoom, friendRoomTag: inboxMod.friendRoomTag,
-  shownName: TwPersonName.shown, friendLvBadgeEl: lvTierMod.friendLvBadgeEl, askVisit: (fid)=>friendVisit.ask(fid), inRoom: ()=>Presence.active(), onRoomChanged: roomEntryMod.onRoomChanged, escRegisterWindow: winStackMod.escRegisterWindow,
+  shownName: TwPersonName.shown, friendLvBadgeEl: (f)=>lvTierMod.lvBadgeEl(f.level, focusLevelMod.starFromRemote(f)), askVisit: (fid)=>friendVisit.ask(fid), inRoom: ()=>Presence.active(), onRoomChanged: roomEntryMod.onRoomChanged, escRegisterWindow: winStackMod.escRegisterWindow,
 });
 const USER_NAME_KEY = 'tw.userName';
 
@@ -3902,7 +3900,7 @@ const myInfoMod = TwMyInfo.createMyInfo({
   getMyUserId: (...a)=>getMyUserId(...a),
   getStarColor: (...a)=>focusLevelMod.getStarColor(...a),
   getUserName: (...a)=>getUserName(...a),
-  lvStarStr: (...a)=>focusLevelMod.lvStarStr(...a),
+  lvStarStr: (...a)=>lvTierMod.lvStarStr(...a),
   myFocusShow: (...a)=>focusLevelMod.myFocusShow(...a),
   npStarFill: (...a)=>lvTierMod.npStarFill(...a),
   openCodeModal: (...a)=>charCodeMod.openCodeModal(...a),
@@ -5029,7 +5027,7 @@ const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({   // 🙋 친구 초대
   invites: TwRoomInviteRt.store,
   startRoom: (...a)=>roomEntryMod.startRoom(...a),
   doLeaveRoom: (...a)=>roomEntryMod.doLeaveRoom(...a),
-  friendInRoom: (...a)=>inboxMod.friendInRoom(...a), friendLvBadgeEl: lvTierMod.friendLvBadgeEl,
+  friendInRoom: (...a)=>inboxMod.friendInRoom(...a), friendLvBadgeEl: (f)=>lvTierMod.lvBadgeEl(f.level, focusLevelMod.starFromRemote(f)),
   myHomeFriends: ()=>_myHomeFriends,
   friendsNotice: (...a)=>friendsSubMod.notice(...a), onlineView: (n)=>TwLobbyFriendsUi.viewOf(Object.assign({ listStatus: friendsSubMod.status(), listLoading: friendsSubMod.notice() !== null, presence: friendsSubMod.presenceStatus() }, n)),
   friendsRetry: (...a)=>friendsSubMod.retryIfFailed(...a),
