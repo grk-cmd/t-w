@@ -26,6 +26,8 @@ import type {
   BugContent,
   BugFilter,
   BugItem,
+  BugLog,
+  BugLogKind,
   BugSignal,
   BugStatus,
   BugVis,
@@ -50,6 +52,7 @@ const STATUS: Record<string, BugStatus> = {
   NOREPRO: 'norepro',
   UNFIXED: 'unfixed',
 };
+const LOG_KIND: Record<string, BugLogKind> = { diag: 'diag', error: 'error' };
 const SIGNAL: Record<string, BugSignal> = { WAITING: 'waiting', WORKING: 'working', DONE: 'done' };
 const CATEGORY: Record<string, string> = {
   BUG: 'bug',
@@ -140,6 +143,23 @@ function toReplyImages(o: Record<string, unknown>, what: (field: string) => stri
   };
 }
 
+/** 글쓴이 답글의 기록 — 운영자에게만 온다. 없으면 칸이 없거나 빈 배열. */
+function toReplyLogs(o: Record<string, unknown>, what: (field: string) => string) {
+  const logs = (wireOmittable(o, 'logs', (v) => wireArray(v, what('logs'))) ?? []).map((v, i): BugLog => {
+    const at = (field: string) => what(`logs[${i}].${field}`);
+    const log = wireObject(v, what(`logs[${i}]`));
+    return {
+      id: wireString(log.logId, at('logId')),
+      kind: named(LOG_KIND, log.kind, at('kind')),
+      size: wireNumber(log.size, at('size')),
+      ts: wireTime(log.createdAt, at('createdAt')),
+      from: wireTime(log.coversFrom, at('coversFrom')),
+      to: wireTime(log.coversTo, at('coversTo')),
+    };
+  });
+  return logs.length ? { logs } : {};
+}
+
 /** 댓글 한 줄 — 운영자 답변은 공개 범위가 있고, 글쓴이 답글은 글의 공개 범위를 따라 칸이 없다. */
 function toAnswer(w: unknown, post: string, vis: BugVis): BugAnswer {
   const o = wireObject(w, `제보 ${post} 의 댓글`);
@@ -158,6 +178,9 @@ function toAnswer(w: unknown, post: string, vis: BugVis): BugAnswer {
       ...((wireOmittable(o, 'askImages', (v) => wireBool(v, what('askImages'))) ?? false)
         ? { askImages: true as const }
         : {}),
+      ...((wireOmittable(o, 'askLogs', (v) => wireBool(v, what('askLogs'))) ?? false)
+        ? { askLogs: true as const }
+        : {}),
     };
   }
   if (kind === 'AUTHOR_REPLY') {
@@ -167,6 +190,7 @@ function toAnswer(w: unknown, post: string, vis: BugVis): BugAnswer {
       byAuthor: true,
       ...(after !== null ? { st: named(STATUS, after, what('statusAfter')) } : {}),
       ...toReplyImages(o, what),
+      ...toReplyLogs(o, what),
     };
   }
   throw wireError(what('kind'), 'ADMIN_ANSWER · AUTHOR_REPLY');
@@ -193,6 +217,7 @@ export function toBugPost(w: unknown): BugPost {
   const what = (field: string) => `제보 ${base.id} 의 ${field}`;
   const answers = wireArray(o.comments, what('comments')).map((c) => toAnswer(c, base.id, base.vis));
   const env = wireNullableString(o.env, what('env'));
+  const logsConsent = wireOmittable(o, 'logsConsent', (v) => wireBool(v, what('logsConsent')));
   const content: BugContent = {
     title: base.title ?? '',
     body: wireString(o.body, what('body')),
@@ -203,6 +228,7 @@ export function toBugPost(w: unknown): BugPost {
       ...base,
       version: wireNumber(o.version, what('version')),
       ansN: wireNumber(o.answerCount, what('answerCount')),
+      ...(logsConsent !== null ? { logsConsent } : {}),
     },
     content,
     answers,

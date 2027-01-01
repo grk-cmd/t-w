@@ -47,6 +47,8 @@ export const API_ERROR_TEXT: Readonly<Record<string, string>> = {
   REPORT_IMAGE_CHANGED: '그 사이 그림이 바뀌었어요',
   BUG_NOT_FOUND: '지워진 글이에요',
   BUG_ANSWER_CONFLICT: '다른 관리자가 먼저 답했어요',
+  BUG_LOG_NOT_FOUND: '이미 지워진 기록이에요. 해결된 글이거나 글쓴이가 동의를 거뒀어요',
+  STORAGE_UNAVAILABLE: '파일 저장소에 닿지 못했어요. 잠시 뒤 다시 해 주세요',
   // 카탈로그
   CATALOG_INVALID_ITEM: '항목 값이 올바르지 않아요',
   CATALOG_ITEM_NOT_FOUND: '없는 물건이에요',

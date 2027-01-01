@@ -2,6 +2,8 @@
 // zip 은 fflate — 이 화면에서만 쓰므로 파일을 고를 때 따로 받는다(첫 화면 번들에 안 들어간다).
 // 옛 .xls(이진 형식)는 읽지 못한다.
 
+import { saveFile } from '../lib/format';
+
 export type Grid = string[][];
 
 const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -240,10 +242,5 @@ export function downloadBytes(bytes: Uint8Array, fileName: string): void {
   const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  saveFile(blob, fileName);
 }

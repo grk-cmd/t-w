@@ -5,6 +5,7 @@ import { createServerUpdateNoticePort } from '@/entities/notice/update-notice/ap
 import { createServerRoomPort } from '@/entities/room/api/server';
 import { ApiError, isPortError, type Api, type ApiParams, type ApiSendOptions } from '@/shared/api';
 import { createPayloadRequestId } from '@/shared/lib';
+import { unusedWrites } from '../shared/fakeApi';
 
 interface Call {
   method: string;
@@ -30,6 +31,7 @@ function fake(handlers: Record<string, (call: Call) => unknown>) {
     async send<T>(method: string, path: string, options?: ApiSendOptions) {
       return answer({ method, path, body: options?.body, query: options?.query }) as T;
     },
+    download: unusedWrites.download,
     async upload() {
       throw new Error('upload 안 씀');
     },

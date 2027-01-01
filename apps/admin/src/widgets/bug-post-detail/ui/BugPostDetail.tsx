@@ -18,6 +18,7 @@ import { AnswerForm } from '@/features/bug-board/answer-post';
 import { StatusButtons } from '@/features/bug-board/change-status';
 import { DeleteAnswerButton } from '@/features/bug-board/delete-answer';
 import { DeletePostButton } from '@/features/bug-board/delete-post';
+import { LogRow } from '@/features/bug-board/download-log';
 import { EditAnswerForm } from '@/features/bug-board/edit-answer';
 import { EditPostForm } from '@/features/bug-board/edit-post';
 import { StatusBoard } from '@/features/bug-board/status-board';
@@ -56,6 +57,9 @@ function Body({ post, onClose }: { post: BugPost; onClose: () => void }) {
         </span>
         {item.vis === 'pub' && <span className={styles.badge}>👍 {item.likeN ?? 0}</span>}
         <span className={styles.badge}>답변 {item.ansN ?? 0}</span>
+        {item.logsConsent !== undefined && !item.notice && (
+          <span className={styles.badge}>🩺 진단 기록 {item.logsConsent ? '동의함' : '동의 안 함'}</span>
+        )}
       </div>
 
       <section className={styles.section}>
@@ -109,6 +113,7 @@ function Body({ post, onClose }: { post: BugPost; onClose: () => void }) {
                   {formatDate(a.ts)}
                   {a.st && <> · 상태 → {BUG_STATUS[a.st]}</>}
                   {a.askImages && <> · 📎 사진 요청</>}
+                  {a.askLogs && <> · 🩺 진단 기록 요청</>}
                 </small>
                 {!a.byAuthor && editingAns !== key && (
                   <span className={styles.answerActions}>
@@ -144,6 +149,13 @@ function Body({ post, onClose }: { post: BugPost; onClose: () => void }) {
                     </div>
                   )}
                   {a.imagesExpired && <p className="soft">📎 보관 기간이 지나 사진을 지웠어요</p>}
+                  {a.logs && (
+                    <div className={styles.logs}>
+                      {a.logs.map((log) => (
+                        <LogRow key={log.id} postId={item.id} log={log} />
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
             </div>

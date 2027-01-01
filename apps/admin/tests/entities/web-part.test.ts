@@ -23,6 +23,7 @@ import {
   type WebPartDraft,
 } from '@/entities/web-creator/part';
 import { ApiError, type Api, type ApiSendMethod, type ApiSendOptions } from '@/shared/api';
+import { unusedWrites } from '../shared/fakeApi';
 
 /** PNG 머리(IHDR)까지 있는 바이트 — 가로 · 세로를 정한다 */
 function png(width = 32, height = 32, extra = 0): Uint8Array {
@@ -58,6 +59,7 @@ function fakeApi(data: unknown = null) {
       calls.push({ method, path, body });
       return data as T;
     },
+    download: unusedWrites.download,
     upload: async <T>(path: string, body: Uint8Array, type: string) => {
       calls.push({ method: 'UPLOAD', path, body, type });
       return data as T;

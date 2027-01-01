@@ -25,6 +25,9 @@ export { createServerBugBoardPort } from './api/server';
 export { useBugBoardPort, type BugBoardPort, type BugListQuery, type BugPost } from './api/index';
 export {
   BOARD_BODY_MAX,
+  BUG_LOG_KIND,
+  logSizeText,
+  type BugLog,
   BUG_SIGNAL,
   BUG_SIGNALS,
   serverSignal,

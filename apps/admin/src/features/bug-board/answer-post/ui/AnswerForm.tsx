@@ -4,6 +4,7 @@ import {
   BUG_KAKAO_MAX,
   BUG_STATUS,
   BUG_STATUSES,
+  isOpen,
   type AnswerInput,
   type BugItem,
   type BugStatus,
@@ -11,6 +12,7 @@ import {
 } from '@/entities/bug-board';
 import { errorMessage } from '@/shared/lib';
 import { useToast } from '@/shared/ui';
+import { askLogsHint } from '../model/answerPost';
 import { useAnswerPost } from '../model/useAnswerPost';
 import styles from './AnswerForm.module.css';
 
@@ -23,6 +25,8 @@ export function AnswerForm({ item, label }: { item: BugItem; label: string }) {
   const [vis, setVis] = useState<BugVis>(item.vis);
   const [status, setStatus] = useState<BugStatus | ''>('');
   const [askImages, setAskImages] = useState(false);
+  const [askLogs, setAskLogs] = useState(false);
+  const resolved = !isOpen(status || item.status);
   const prvOnly = item.vis === 'prv';
 
   const onSubmit = () => {
@@ -32,6 +36,7 @@ export function AnswerForm({ item, label }: { item: BugItem; label: string }) {
       vis: prvOnly ? 'prv' : vis,
       ...(status ? { status } : {}),
       ...(answer.canAskImages && askImages ? { askImages: true } : {}),
+      ...(answer.canAskLogs && askLogs && !resolved ? { askLogs: true } : {}),
     };
     const bad = answer.check(input);
     if (bad) return toast(bad);
@@ -42,6 +47,7 @@ export function AnswerForm({ item, label }: { item: BugItem; label: string }) {
         setKakao('');
         setStatus('');
         setAskImages(false);
+        setAskLogs(false);
         toast('답변 등록 · 알림 발송');
       },
       onError: (e) => toast(errorMessage(e, '답변 등록 실패')),
@@ -69,6 +75,17 @@ export function AnswerForm({ item, label }: { item: BugItem; label: string }) {
         <label className={styles.ask}>
           <input type="checkbox" checked={askImages} onChange={(e) => setAskImages(e.target.checked)} />
           📎 사진 첨부 요청 <small className="soft">글쓴이가 다음 답글에 사진을 붙일 수 있어요</small>
+        </label>
+      )}
+      {answer.canAskLogs && !item.notice && (
+        <label className={styles.ask}>
+          <input
+            type="checkbox"
+            checked={askLogs && !resolved}
+            disabled={resolved}
+            onChange={(e) => setAskLogs(e.target.checked)}
+          />
+          🩺 진단 기록 요청 <small className="soft">{askLogsHint(resolved, item.logsConsent)}</small>
         </label>
       )}
       <div className={styles.row}>

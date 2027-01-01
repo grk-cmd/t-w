@@ -7,6 +7,7 @@ import { createServerUsagePort } from '@/entities/metrics/usage/api/server';
 import { createServerUserCountPort } from '@/entities/user-count/api/server';
 import { isPortError, type Api, type ApiParams, type ApiSendOptions } from '@/shared/api';
 import { kstDateKey } from '@/shared/lib';
+import { unusedWrites } from '../shared/fakeApi';
 
 interface Call {
   method: string;
@@ -31,6 +32,7 @@ function fake(handlers: Record<string, (call: Call) => unknown>) {
     async send<T>(method: string, path: string, options?: ApiSendOptions) {
       return answer({ method, path, body: options?.body, query: options?.query }) as T;
     },
+    download: unusedWrites.download,
     async upload() {
       throw new Error('upload 안 씀');
     },

@@ -25,6 +25,7 @@ function fakeApi(me: () => unknown) {
       sent.push({ method, path, body: options.body });
       return undefined as T;
     },
+    download: unusedWrites.download,
     upload: unusedWrites.upload,
     baseUrl: 'https://api.test',
   };
@@ -147,6 +148,7 @@ describe('관리자 확인 — 판마다 다른 것', () => {
       send: async () => {
         throw new ApiError('request', 409, 'CONCURRENT_UPDATE', '');
       },
+      download: unusedWrites.download,
       upload: unusedWrites.upload,
       baseUrl: 'https://api.test',
     };

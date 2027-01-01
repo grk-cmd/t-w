@@ -76,6 +76,16 @@ describe('운영자 답변 등록 — API 판', () => {
     expect(s.calls[2].body).not.toHaveProperty('askImages');
   });
 
+  it('🩺 진단 기록 요청 — 켰을 때만 askLogs: true 를 싣고, 끄면 칸을 싣지 않는다', async () => {
+    const s = fakeApiOf({ [POST]: () => null });
+    const port = createServerAnswerPostPort(s.api);
+    expect(port.canAskLogs).toBe(true);
+    await port.answer(item(), { text: 'a', vis: 'pub', askLogs: true }, NO);
+    expect(s.calls[0].body).toMatchObject({ askLogs: true });
+    await port.answer(item(), { text: 'b', vis: 'pub', askLogs: false }, NO);
+    expect(s.calls[1].body).not.toHaveProperty('askLogs');
+  });
+
   it('글자 수 · 링크 모양은 미리 판정하지 않고 그대로 보낸다 — 400 은 서버 문구로', async () => {
     const port = createServerAnswerPostPort(
       fakeApiOf({

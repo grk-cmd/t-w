@@ -139,3 +139,10 @@
   border: 1px solid var(--line);
   border-radius: 6px;
 }
+
+/* 글쓴이가 보낸 기록 줄 묶음 */
+.logs {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

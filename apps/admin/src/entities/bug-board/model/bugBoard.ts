@@ -113,6 +113,8 @@ export interface BugItem {
   nick?: string;
   /** API 판 — 상세가 준 글 번호. 고쳐 쓸 때 그대로 싣고, 그 사이 다른 곳이 고쳤으면 서버가 409. 목록 줄에는 없다. */
   version?: number;
+  /** API 판 상세 — 글쓴이가 진단 기록을 자동으로 보내는 데 동의했는지. 칸이 없으면 모름. */
+  logsConsent?: boolean;
   /** API 판 — 운영자 마지막 답변 시각을 서버가 준 글자 그대로(마이크로초까지 같아야 «겹친 답변» 을 가른다). */
   lastReplyAt?: string;
 }
@@ -136,6 +138,25 @@ export interface BoardEntry extends BoardInput {
   version: number;
 }
 
+/** 🩺 글쓴이가 보낸 기록의 종류 — 진단 기록(클릭 · 화면 상태) · 오류 기록. */
+export type BugLogKind = 'diag' | 'error';
+export const BUG_LOG_KIND: Record<BugLogKind, string> = { diag: '진단 기록', error: '오류 기록' };
+
+export interface BugLog {
+  id: string;
+  kind: BugLogKind;
+  /** 바이트. */
+  size: number;
+  /** 서버가 받은 시각. */
+  ts: number;
+  /** 기록에 담긴 기간 — 글쓴이 PC 시계 기준이라 `ts` 와 어긋날 수 있다. */
+  from: number;
+  to: number;
+}
+
+/** 바이트 → «312KB» — 1KB 가 안 되면 1KB. */
+export const logSizeText = (size: number) => `${Math.max(1, Math.round(size / 1024)).toLocaleString()}KB`;
+
 export interface BugAnswer {
   id: string;
   vis: BugVis;
@@ -152,6 +173,10 @@ export interface BugAnswer {
   images?: string[];
   /** 글쓴이 답글 — 보관 기간이 끝나 서버가 사진을 지웠다(API 판). */
   imagesExpired?: true;
+  /** 운영자 답변 — 글쓴이에게 진단 기록을 요청했다(API 판). */
+  askLogs?: true;
+  /** 글쓴이 답글에 붙은 기록(API 판 · 운영자에게만 온다). 해결되거나 동의를 거두면 서버가 지워 없다. */
+  logs?: BugLog[];
 }
 
 export const isOpen = (st: BugStatus) =>
@@ -328,6 +353,8 @@ export interface AnswerInput {
   status?: BugStatus;
   /** 글쓴이에게 다음 답글에 사진을 붙여 달라고 한다 — API 판만. */
   askImages?: boolean;
+  /** 글쓴이에게 진단 기록을 요청한다 — API 판만. */
+  askLogs?: boolean;
 }
 
 /** 답변 입력 확인 — 문제없으면 null. */

@@ -250,6 +250,62 @@ describe('제보 상세 — API 판', () => {
     }
   });
 
+  const LOG = {
+    logId: 'l1',
+    kind: 'diag',
+    size: 319000,
+    createdAt: '2027-01-02T04:40:00Z',
+    coversFrom: '2027-01-01T06:05:00Z',
+    coversTo: '2027-01-02T00:58:00Z',
+  };
+
+  it('🩺 진단 기록 — 동의 · 운영자 답변의 요청 · 답글의 기록 줄', async () => {
+    const [ans, rep] = detail().comments;
+    const s = fakeApiOf({
+      'GET /v2/bugs/B-1101-1': () =>
+        detail({
+          logsConsent: false,
+          comments: [
+            { ...ans, askLogs: true },
+            { ...rep, logs: [LOG] },
+            { ...rep, id: 'c3', logs: [] },
+          ],
+        }),
+      'GET /v2/bugs/B-1101-2': () => detail(),
+    });
+    const port = createServerBugBoardPort(s.api);
+    const post = await port.post('B-1101-1');
+    expect(post?.item.logsConsent).toBe(false);
+    expect(post?.answers[0].askLogs).toBe(true);
+    expect(post?.answers[1].logs).toEqual([
+      {
+        id: 'l1',
+        kind: 'diag',
+        size: 319000,
+        ts: Date.parse(LOG.createdAt),
+        from: Date.parse(LOG.coversFrom),
+        to: Date.parse(LOG.coversTo),
+      },
+    ]);
+    expect(post?.answers[2]).not.toHaveProperty('logs');
+    // 칸이 없는 글은 «모름» — 동의 안 함으로 바꾸지 않는다
+    expect((await port.post('B-1101-2'))?.item).not.toHaveProperty('logsConsent');
+  });
+
+  it('🩺 기록 줄의 종류 · 시각 · 동의가 약속과 다르면 던진다', async () => {
+    const rep = detail().comments[1];
+    for (const extra of [
+      { logsConsent: 'yes' },
+      { comments: [{ ...rep, logs: [{ ...LOG, kind: 'etc' }] }] },
+      { comments: [{ ...rep, logs: [{ ...LOG, createdAt: null }] }] },
+      { comments: [{ ...rep, logs: [{ ...LOG, logId: undefined }] }] },
+    ]) {
+      const s = fakeApiOf({ 'GET /v2/bugs/B-1101-1': () => detail(extra) });
+      const e = await caught(createServerBugBoardPort(s.api).post('B-1101-1'));
+      expect(isPortError(e) && e.code).toBe(WIRE_SHAPE_CODE);
+    }
+  });
+
   it('환경 칸이 있으면 content.env 로', async () => {
     const s = fakeApiOf({ 'GET /v2/bugs/B-1101-1': () => detail({ env: 'Win11' }) });
     expect((await createServerBugBoardPort(s.api).post('B-1101-1'))?.content?.env).toBe('Win11');

@@ -17,6 +17,7 @@ import {
   returnArgs,
 } from '@/entities/seasonal/xmas-event';
 import type { Api, ApiParams } from '@/shared/api';
+import { unusedWrites } from '../shared/fakeApi';
 
 const SONG = { id: 'abcdefghijk', title: '캐럴' };
 const ID = 'a'.repeat(32);
@@ -35,6 +36,7 @@ function fakeApi(routes: Record<string, unknown>) {
     send: async () => {
       throw new Error('send 는 쓰지 않는다');
     },
+    download: unusedWrites.download,
     upload: async () => {
       throw new Error('upload 는 쓰지 않는다');
     },

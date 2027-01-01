@@ -288,6 +288,34 @@ describe('쓰기(send)', () => {
     expect((calls[0].init.headers as Record<string, string>)['Content-Type']).toBe('image/png');
   });
 
+  it('download 는 text/plain 본문 그대로 — 실패 봉투 · 다른 종류의 2xx · 본문이 안 끝남은 던진다', async () => {
+    const plain = () => new Response('[a] 줄\n', { headers: { 'Content-Type': 'text/plain;charset=UTF-8' } });
+    const { client, calls } = api(plain);
+    expect(await (await client.download('/v2/admin/x')).text()).toBe('[a] 줄\n');
+    expect(calls[0].init.method).toBe('GET');
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+
+    const gone = await failure(
+      api(() => json(404, { success: false, code: 'BUG_LOG_NOT_FOUND', message: '없음' })).client.download(
+        '/x',
+      ),
+    );
+    expect([gone.kind, gone.code]).toEqual(['notFound', 'BUG_LOG_NOT_FOUND']);
+    const page = await failure(
+      api(() => new Response('<html>', { headers: { 'Content-Type': 'text/html' } })).client.download('/x'),
+    );
+    expect(page.kind).toBe('unavailable');
+    const cut = await failure(
+      api(
+        () =>
+          new Response(new ReadableStream({ start: (c) => c.error(new Error('끊김')) }), {
+            headers: { 'Content-Type': 'text/plain' },
+          }),
+      ).client.download('/x'),
+    );
+    expect(cut.kind).toBe('unavailable');
+  });
+
   it('204(본문 없음)는 성공', async () => {
     const { client } = api(() => new Response(null, { status: 204 }));
     await expect(client.send('DELETE', '/v1/x', { query: { version: 1 } })).resolves.toBeUndefined();

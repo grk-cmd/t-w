@@ -3,7 +3,7 @@ import { createServerDeleteAccountPort } from '@/features/user/delete-account/ap
 import { createServerResetPasswordPort } from '@/features/user/reset-password/api/server';
 import { acceptedText, contextLabel, filesText, providersLabel } from '@/features/user/delete-account';
 import { accountErrorMessage, ApiError, isPortError, WIRE_SHAPE_CODE, type Api } from '@/shared/api';
-import { fakeApiOf } from '../shared/fakeApi';
+import { fakeApiOf, unusedWrites } from '../shared/fakeApi';
 
 const preview = (over: Record<string, unknown> = {}) => ({
   userCode: 'u1',
@@ -92,6 +92,7 @@ describe('계정 일 오류 문구 — API 판', () => {
       send: async () => {
         throw new ApiError(status >= 500 ? 'unavailable' : 'notFound', status, code, '서버 원문');
       },
+      download: unusedWrites.download,
       upload: async () => {
         throw new Error('upload 안 씀');
       },
