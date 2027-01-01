@@ -35,7 +35,7 @@ function mkDom(){
   ['wardrobePanel', 'wdUndress', 'wdClosetBtn', 'wdTitle', 'wdCloset'].forEach(i => { new El('div').id = i; });
   return dom;
 }
-const tick = async () => { for(let i = 0; i < 12; i++) await null; };
+const tick = async () => { for(let i = 0; i < 80; i++) await null; };
 const RECS = [{ id: 'h', name: '모자' }, { id: 't', name: '상의' }, { id: 'g', name: '왕관', g: 1 }];
 
 function mk(uiSrc, o){
@@ -50,9 +50,9 @@ function mk(uiSrc, o){
   const wardrobe = { wdDraftDef: () => def, ensureWdDraft: () => def, setActiveWdAdj(){}, _clearMultiPanelRef(){}, detachWdGizmo(){}, refreshWdPreviewChar: async () => { log.draws++; }, renderWardrobe: () => drawn(),
     currentWdTab: () => tab, earTab: () => 'ear', selectWdTab: t => { tab = t; panel.classList.remove('wd-closet'); }, snapWdPreview: () => 'data:x', setOnDrawn: f => { drawn = f; } };
   load(uiSrc).createOutfitUi({ doc: dom, wardrobe, rules, enabled: () => o.enabled !== false,
-    api: { load: call('load', () => JSON.parse(JSON.stringify(st.server))), create: call('create', v => Object.assign({ id: 'n' + (++n) }, v)), update: call('update', (id, p) => Object.assign({}, st.server.items.find(i => i.id === id) || { id, name: '옷 1', parts: {} }, p)), remove: call('remove', () => {}) },
+    api: { load: call('load', () => JSON.parse(JSON.stringify(st.server))), create: call('create', v => Object.assign({ id: 'n' + (++n) }, v)), update: call('update', ({ id }, p) => Object.assign({}, st.server.items.find(i => i.id === id) || { id, name: '옷 1', parts: {} }, p)), remove: call('remove', () => {}) },
     savedParts: () => st.recs, isGachaPart: r => !!r.g, gachaOwned: () => st.owned, licensed: () => st.licensed, isAdmin: () => !!st.admin,
-    isDeskTab: t => t === 'desk', firstTab: () => 'hat', alignParts(){}, putThumb: async () => { if(st.thumbFail) throw new Error('x'); return 'https://i/x.png'; }, ownParts: async p => p,
+    isDeskTab: t => t === 'desk', firstTab: () => 'hat', alignParts(){}, putPic: async d => { log.calls.push(['pic', d]); return st.picFail ? null : 'https://i/pic.png'; }, putThumb: async () => { if(st.thumbFail) throw new Error('x'); return 'https://i/x.png'; }, ownParts: async p => p,
     onClassChange: (el, fn) => { el.on = fn; }, toast: m => log.toast.push(m), notifyError: c => log.err.push(c), goLicense: () => { log.lic++; } });
   panel.classList.add('on');
   const box = dom.getElementById('wdCloset');
@@ -109,6 +109,20 @@ async function judge(s){
   t(m.log.calls.length === 1 && m.log.toast.length === 1, '입은 것이 없으면 보내지 않는다');
   m = mk(s); await m.press(m.closet); m.st.failNext = Object.assign(new Error('x'), { code: 'OUTFIT_FULL' }); await m.press('＋지금 옷 등록하기');
   t(m.log.err.join() === 'E-CHAR-37' && m.log.calls.filter(x => x[0] === 'load').length === 2, '서버가 가득 찼다고 하면 알리고 목록을 다시 받는다');
+  for(const picFail of [false, true]){
+    m = mk(s, { picFail }); m.def().equippedParts.top = [{ id: 't', xf: { pic: 'data:그림' } }, { id: 't2', xf: { pic: 'https://i/old.png' } }];
+    await m.press(m.closet); await m.press('＋지금 옷 등록하기');
+    const cr = m.log.calls.find(x => x[0] === 'create'), pics = m.log.calls.filter(x => x[0] === 'pic').length;
+    if(picFail) t(!cr && m.log.err.join() === 'E-CHAR-35', '파츠 그림을 못 올리면 옷을 보내지 않고 실패로 알린다');
+    else t(cr && pics === 1 && cr[1].parts.top[0].xf.pic === 'https://i/pic.png' && cr[1].parts.top[1].xf.pic === 'https://i/old.png' && m.def().equippedParts.top[0].xf.pic === 'data:그림', '아직 안 올라간 파츠 그림만 먼저 올리고 · 초안은 그대로');
+  }
+  for(const code of ['CONCURRENT_UPDATE', 'OUTFIT_NOT_FOUND']){
+    const loads = () => m.log.calls.filter(x => x[0] === 'load').length, stale = () => { m.st.failNext = Object.assign(new Error('x'), { code }); m.st.server.items = [B]; };
+    m = mk(s, srv([A, B])); await m.press(m.closet); await m.press('⋯'); stale(); await m.press('지금 옷으로 교체');
+    t(!m.log.err.length && m.log.toast.length === 1 && loads() === 2 && m.cards().length === 1, code + ' 로 교체가 막히면 오류 대신 목록을 다시 받는다');
+    m = mk(s, srv([A, B])); await m.press(m.closet); await m.press('⋯'); await m.press('지우기'); stale(); await m.press('지우기');
+    t(!m.log.err.length && loads() === 2 && m.cards().length === 1 && !m.box.textContent.includes('지울까요'), code + ' 로 지우기가 막혀도 목록을 다시 받는다');
+  }
   m = mk(s, srv([A, B], 2)); await m.press(m.closet);
   t(!m.find('＋지금 옷 등록하기') && m.box.textContent.includes('프리미엄은 12벌까지'), '가득 차면 프리미엄 안내'); await m.press('라이선스 등록하러 가기'); t(m.log.lic === 1, '라이선스 등록으로 간다');
   m = mk(s, srv([A, B], 12)); m.st.server.items = Array.from({ length: 12 }, (_, i) => Object.assign({}, A, { id: 'x' + i })); await m.press(m.closet);
@@ -120,7 +134,7 @@ async function judge(s){
   t(!m.dom.key('Delete', { tagName: 'INPUT' }), '글자를 고치는 중의 Delete 는 건드리지 않는다');
   m.dom.key('Backspace', {}); m.st.failNext = new Error('x'); await m.press('지우기');
   t(m.log.err.join() === 'E-CHAR-36' && m.cards().length === 2, '못 지우면 알리고 카드가 남는다');
-  await m.press('지우기'); t(m.cards().length === 1 && m.log.calls.filter(x => x[0] === 'remove')[1][1] === 'a' && !m.dom.key('Delete', {}), '지우면 그 카드만 사라지고 고른 것도 풀린다');
+  await m.press('지우기'); t(m.cards().length === 1 && m.log.calls.filter(x => x[0] === 'remove')[1][1].id === 'a' && !m.dom.key('Delete', {}), '지우면 그 카드만 사라지고 고른 것도 풀린다');
   await m.press('⋯'); await m.press('이름 바꾸기'); let inp = m.box.querySelector('input'); inp.value = '  파티  '; inp.onkeydown({ key: 'Enter', stopPropagation(){} }); inp.onblur(); await tick();
   let ups = m.log.calls.filter(x => x[0] === 'update'); t(ups.length === 1 && ups[0][2].name === '파티' && m.box.textContent.includes('파티'), '이름 바꾸기 — 앞뒤 빈칸을 떼고 한 번만 보낸다');
   await m.press('⋯'); await m.press('이름 바꾸기'); inp = m.box.querySelector('input'); inp.value = '딴것'; inp.onkeydown({ key: 'Escape', stopPropagation(){} }); inp.onblur(); await tick();
@@ -142,6 +156,10 @@ async function judge(s){
     ['카탈로그가 비어도 입힘', 'if(!recs.length) return { wait: true };', ''],
     ['실패를 빈 옷장으로 보임', "load = 'failed'; notifyError", "load = 'ready'; list = { items: [], max: 3, premiumMax: 12 }; notifyError"],
     ['그림 실패로 등록을 멈춤', "catch(e){ console.warn('[내 옷장] 그림 올리기', e); }", 'finally{}'],
+    ['안 올라간 그림을 그대로 보냄', '  await putPics(parts);\n', ''],
+    ['그림을 못 올려도 보냄', "if(!url) throw new Error('파츠 그림을 올리지 못했어요');", ''],
+    ['겹친 고치기를 오류로 알림', 'if(isStale(e)) await refetch();\n    else if', 'if'],
+    ['겹친 지우기를 오류로 알림', 'if(isStale(e)){ askId = null; await refetch(); } else', ''],
     ['묻지 않고 지움', 'list.items.some(it => it.id === selId)) ask(selId);', 'list.items.some(it => it.id === selId)) remove(list.items.find(it => it.id === selId));'],
     ['글자 칸의 Delete 도 가로챔', "t.tagName === 'INPUT' || ", ''],
     ['ESC 로 그만둔 이름을 포커스가 빠질 때 보냄', 'if(done) return; done = true;', ''],

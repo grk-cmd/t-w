@@ -3,8 +3,8 @@
    화면: 옷장은 꾸미기 창(#wardrobePanel) 안의 #wdCloset. 열림은 창의 클래스 wd-closet 하나로 정한다 — 창이 닫히거나 탭을 고르면(selectWdTab) 떨어진다.
      세부조정 줄은 옷장이 열린 동안, 두 버튼은 파츠에 그리는 동안 CSS 가 숨긴다.
    [내 옷장]은 enabled()(서버 기능 표 outfits)가 꺼져 있으면 버튼째 없다. [전체 탈의]는 서버와 상관없다.
-   api: load() → { items, max, premiumMax } · create({ name, parts, thumbUrl }) → item · update(id, { name?, parts?, thumbUrl? }) → item · remove(id). item = { id, name, parts, thumbUrl|null }.
-     실패하면 던진다. 벌 수 상한도 서버 값이다(앱에 3 · 12 를 박지 않는다). 서버 endpoint 가 생기기 전엔 TwServerFeatures.noServer('outfits').
+   api: outfit-api.js — 실패하면 던진다. 벌 수 상한도 서버 값이다(앱에 3 · 12 를 박지 않는다).
+   다른 PC 에서 먼저 바뀌었거나 지워진 옷(STALE_CODES)은 오류 번호 대신 목록을 다시 받는다 — 덮어쓰지 않는다.
    deps: 아래 @param. 만드는 줄은 wardrobeMod 뒤(app.js) — onDrawn · onClassChange 를 만들 때 건다.
    내보냄: window.TwOutfitUi = { createOutfitUi(deps) } → { sync } */
 (function(){
@@ -12,12 +12,13 @@
 
 const NAME_MAX = 12;
 const FULL_CODE = 'OUTFIT_FULL';   // 서버가 정한 벌 수를 넘음
+const STALE_CODES = ['CONCURRENT_UPDATE', 'OUTFIT_NOT_FOUND'];
 
 /** @param {{
  *   doc: Document, wardrobe: any, rules: any, api: any, enabled: () => boolean,
  *   savedParts: () => any[], isGachaPart: (rec: any) => boolean, gachaOwned: (id: string) => (boolean|null), licensed: () => (boolean|null), isAdmin: () => boolean,
  *   isDeskTab: (tab: string) => boolean, firstTab: () => string, alignParts: (def: any) => void,
- *   putThumb: (dataUrl: string) => Promise<string|null>, ownParts: (parts: any) => Promise<any>,
+ *   putThumb: (dataUrl: string) => Promise<string|null>, putPic: (dataUrl: string) => Promise<string|null>, ownParts: (parts: any) => Promise<any>,
  *   onClassChange: (el: Element, fn: () => void) => any, toast: (msg: string) => void, notifyError: (code: string, err: any) => void, goLicense: () => void }} deps
  *   gachaOwned · licensed 의 null 은 «아직 모름» */
 function createOutfitUi(deps){
@@ -148,7 +149,18 @@ const wear = (it) => once(async () => {
   }
 });
 
-/* 지금 옷 → 서버에 보낼 모양. 그림을 못 올려도 옷은 저장한다(그림 없는 카드) · 남의 경로 그림을 못 옮기면 던진다 */
+/* 아직 안 올라간 파츠 그림(data:)을 올려 주소로 바꾼다 — parts 는 partsOf 의 사본이라 초안은 그대로다. 못 올리면 던진다(빼고 저장하면 그린 그림이 사라진다) */
+async function putPics(v){
+  if(!v || typeof v !== 'object') return;
+  for(const k of Object.keys(v)){
+    if(k === 'pic' && typeof v.pic === 'string' && v.pic.startsWith('data:')){
+      const url = await deps.putPic(v.pic);
+      if(!url) throw new Error('파츠 그림을 올리지 못했어요');
+      v.pic = url;
+    } else await putPics(v[k]);
+  }
+}
+/* 지금 옷 → 서버에 보낼 모양. 카드 그림을 못 올려도 옷은 저장한다(그림 없는 카드) · 파츠 그림을 못 올리거나 남의 경로 그림을 못 옮기면 던진다 */
 async function current(){
   const def = draft(); if(!def) return null;
   const parts = rules.partsOf(def);
@@ -156,6 +168,7 @@ async function current(){
   const shot = wardrobe.snapWdPreview();
   let thumbUrl = null;
   if(shot){ try{ thumbUrl = await deps.putThumb(shot); }catch(e){ console.warn('[내 옷장] 그림 올리기', e); } }
+  await putPics(parts);
   return { parts: await deps.ownParts(parts), thumbUrl };
 }
 function newName(){
@@ -163,10 +176,13 @@ function newName(){
   let n = 1; while(used.has('옷 ' + n)) n++;
   return '옷 ' + n;
 }
+const isStale = (e) => !!e && STALE_CODES.includes(e.code);
+async function refetch(){ toast('다른 곳에서 바뀐 옷이라 옷장을 다시 불러왔어요'); await reload(); }
 const save = (fn) => once(async () => {
   try{ await fn(); }
   catch(e){
-    if(e && e.code === FULL_CODE){ notifyError('E-CHAR-37', e); await reload(); }
+    if(isStale(e)) await refetch();
+    else if(e && e.code === FULL_CODE){ notifyError('E-CHAR-37', e); await reload(); }
     else notifyError('E-CHAR-35', e);
   }
 });
@@ -179,16 +195,20 @@ const register = () => save(async () => {
 const replace = (it) => save(async () => {
   menuId = null;
   const now = await current(); if(!now) return;
-  swap(await api.update(it.id, now)); selId = it.id;
+  swap(await api.update(it, now)); selId = it.id;
 });
 const rename = (it, raw) => {
   nameId = null;
   const name = raw.trim().slice(0, NAME_MAX);
   if(!name || name === it.name){ render(); return; }
-  save(async () => { swap(await api.update(it.id, { name })); });
+  save(async () => { swap(await api.update(it, { name })); });
 };
 const remove = (it) => once(async () => {
-  try{ await api.remove(it.id); }catch(e){ notifyError('E-CHAR-36', e); return; }
+  try{ await api.remove(it); }
+  catch(e){
+    if(isStale(e)){ askId = null; await refetch(); } else notifyError('E-CHAR-36', e);
+    return;
+  }
   list.items = list.items.filter(x => x.id !== it.id);
   askId = null; if(selId === it.id) selId = null;
 });
