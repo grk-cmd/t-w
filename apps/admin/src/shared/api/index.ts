@@ -39,6 +39,7 @@ export {
   portCall,
   refreshOnConflict,
   resetPortState,
+  rowError,
   toPortError,
   type PortErrorKind,
 } from './backend';

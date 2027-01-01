@@ -6,9 +6,8 @@ import {
   adminPath,
   isPortError,
   perApi,
-  PortError,
   portCall,
-  rowCodeText,
+  rowError,
   wireArray,
   wireBool,
   wireError,
@@ -22,6 +21,7 @@ import type { ModerateReportPort } from './port';
 
 const BASE = adminPath('/reports');
 const IMAGE_CHANGED = 'REPORT_IMAGE_CHANGED';
+const DISMISS_FAIL = '비우지 못했어요';
 
 /** 줄 하나 — 안 된 줄은 까닭 `code` 가 있고, 된 줄에는 없다. */
 function toRow(w: unknown): { id: string; ok: boolean; code: string | null } {
@@ -41,7 +41,7 @@ function build(api: Api | null): ModerateReportPort {
       await portCall(
         api,
         (a) => a.send<unknown>('POST', `${BASE}/dismissals`, { body: { targets } }),
-        '비우지 못했어요',
+        DISMISS_FAIL,
       ),
       '신고 처리 결과',
     ).map(toRow);
@@ -71,7 +71,7 @@ function build(api: Api | null): ModerateReportPort {
 
     async dismiss(target) {
       const [row] = await dismissals([target]);
-      if (!row.ok) throw new PortError('invalid', rowCodeText(row.code ?? ''), row.code ?? '');
+      if (!row.ok) throw rowError(row.code ?? '', DISMISS_FAIL);
     },
 
     async dismissMany(targets) {

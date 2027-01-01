@@ -1,6 +1,6 @@
 // API 판 — `POST /v2/admin/licenses { requestId, grants: [{ note }] }` — 주인 없는 키 한 장. 키 원문은 답으로 온다.
 import { NOTE_MAX, postGrants } from '@/entities/license';
-import { perApi, PortError, rowCodeText, type Api } from '@/shared/api';
+import { perApi, rowError, type Api } from '@/shared/api';
 import { createPayloadRequestId } from '@/shared/lib';
 import type { IssueKeyPort } from './port';
 
@@ -11,7 +11,7 @@ function build(api: Api | null): IssueKeyPort {
       const memo = note.slice(0, NOTE_MAX);
       const grants = [memo ? { note: memo } : {}];
       const [row] = await once(grants, (requestId) => postGrants(api, requestId, grants, false));
-      if (!row.ok) throw new PortError('invalid', rowCodeText(row.code), row.code);
+      if (!row.ok) throw rowError(row.code, '발급하지 못했어요');
       return row.key;
     },
   };
