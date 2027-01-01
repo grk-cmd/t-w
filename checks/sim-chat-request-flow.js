@@ -9,6 +9,7 @@
    ・3절: api 다운 — 입장 «?» · 타이머로 다시 묻지 않음 · 창 열기에 못 받은 탭만 한 번 · 기록 실패 알림은 방 · 탭마다 한 번([다시 시도]는 다시)
    ・4절: 내 이모티콘 — 계정마다 한 번 · 실패하면 ↻ 누를 때만 · 계정이 바뀌면 다시
    ・5절: 시크릿룸 — 기록을 창마다 다시 받지 않음 · 공지 구독을 창을 닫아도 둔다
+   ・5-4~: 시크릿룸 코드가 바뀜 — 표식을 옮기면 새 코드에서도 지난 대화가 그려진다
    ・6절: mutation test — 고친 줄을 되돌리면 빨강
    [실행] 러너 스테이징(파일이 한 폴더) 또는 저장소 루트에서. */
 'use strict';
@@ -260,6 +261,38 @@ async function judgeAll(S){
     w.setRoom(null); w.ui._syncChatBadgeSub(false);
     t(w.notice.starts >= 2, '5-3 방을 나가면 공지 모듈에 알린다(시크릿룸이 아니면 구독을 끊는다)');
   }
+  {
+    const OLD = 'SCRT-AB12', NEW = 'SCRT-CD34';
+    const drawn = (w) => { w.ui._renderChatLog(w.cache()); return (w.painted[w.painted.length - 1] || []).length; };
+    /* 옛 코드 방에서 대화하고 새 코드로 다시 들어간다 — 서버는 #일반 줄을 새 코드로 준다 */
+    const go = async (empty, move) => {
+      const w = world(S, { room: OLD });
+      if(empty) w.srv.lines.GENERAL.splice(0);
+      w.frame(); await tick(); await w.open();
+      for(let i = 0; i < 4; i++) w.say('GENERAL');
+      await tick(); const before = drawn(w); await w.close(); w.say('GENERAL');   // 창을 닫은 뒤 한 줄 — 안 읽음
+      w.H.dropMemory(); w.setRoom(null); w.ui._syncChatBadgeSub(false);
+      if(move) w.ui.moveRoomMarks(OLD, NEW);
+      w.setRoom(NEW); w.frame(); await tick(); const badge = w.badge(); await w.open();
+      const after = drawn(w); w.setRoom(OLD);
+      return { before, after, badge };
+    };
+    let a = await go(true, true);
+    t(a.before === 4 && a.after === 5, '5-4 ★ 빈 방부터 쓴 방장 — 코드를 바꿔도 지난 대화가 그대로 그려진다 — ' + a.before + ' → ' + a.after);
+    t(a.badge === '1', '5-5 읽던 자리도 이어진다 — 안 읽은 한 줄만 센다 — ' + a.badge);
+    a = await go(false, true);
+    t(a.before === 4 && a.after === 5, '5-6 대화가 있던 방에 들어온 사람 — 입장 전 줄은 계속 가리고 그 뒤는 그린다 — ' + a.before + ' → ' + a.after);
+    a = await go(true, false);
+    t(a.after === 0, '5-7 표식을 안 옮기면 가려진다(이 검사가 볼 수 있는가)');
+    {
+      const q = world(S, { room: OLD }); q.srv.lines.GENERAL.splice(0); q.frame(); await tick();
+      q.H.dropMemory(); q.setRoom(null); q.ui._syncChatBadgeSub(false); q.ui.moveRoomMarks(OLD, NEW);
+      q.lineWhileDown('GENERAL'); q.setRoom(NEW); q.frame(); await tick(); await q.open();
+      t(drawn(q) === 1, '5-8 대화가 없던 방(안 가림 표식만 있음) — 바꾼 직후 다시 붙기 전에 온 줄도 보인다');
+    }
+    const w = world(S, { room: OLD }); w.ui.moveRoomMarks('SCRT-NONE', NEW); w.setRoom(NEW); w.frame(); await tick(); await w.open();
+    t(drawn(w) === 0, '5-9 옮길 표식이 없으면 새 방 그대로(입장 전 대화를 가린다)');
+  }
   return r;
 }
 
@@ -278,6 +311,9 @@ async function judgeAll(S){
     ['기록 실패를 열 때마다 알림', 'UI', "const loud = byUser === true || !_chatHistNotified.has(key);", "const loud = true;"],
     ['창을 닫으면 공지 구독을 끊음(예전)', 'UI', "  chatNotice.closeView(); // 📢", "  chatNotice.stop(); // 📢"],
     ['시크릿룸 기록을 열 때마다 받음(예전)', 'HIST', "    return openMemory(room, tab, onList, onFail);\n  }", "    dropTab(tab); return openMemory(room, tab, onList, onFail);\n  }"],
+    ['코드가 바뀔 때 «안 가림»(빈 글) 표식을 버림', 'UI', "  if(join !== null){", "  if(join){"],
+    ['입장 표식을 안 옮김', 'UI', "  if(join !== null){", "  if(false){"],
+    ['읽음 표식을 안 옮김', 'UI', "  if(read !== null){", "  if(false){"],
     ['방에 다시 들어와도 기록 실패 알림 기억', 'UI', "    _chatHistNotified.clear();   // 방에 들어옴", "    // 방에 들어옴"],
     ['방을 나가도 끊긴 방 기억', 'UI', "      chatNet.leftRoom();   // 끊긴 채", "      // 끊긴 채"],
     ['다시 붙음을 알리지 않음', 'CR', "    for(const fn of reconnectFns.slice()){ try{ fn(was); }", "    for(const fn of [].slice()){ try{ fn(was); }"],

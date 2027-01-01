@@ -376,11 +376,12 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 
 **deps** — 두 파일의 JSDoc.
 
-**바꾸는 순서** — `room-entry.js` 의 `switchSecretRoom(change, settle)`: `POST` → 방에서 나옴(대화 저장은 안 지움) → `settle`(내 시크릿룸 다시 읽기 · 코드 입력칸의 옛 코드 비우기 · 이 PC 대화 저장을 `chatHistory.moveRoom` 으로 옮기기) → 새 코드로 입장(`POST` 답을 내 시크릿룸으로 넘겨 다시 읽지 않는다 — 같이 오는 `license` 알림이 읽기를 버려 입장이 멈추지 않게).
+**바꾸는 순서** — `room-entry.js` 의 `switchSecretRoom(change, settle)`: `POST` → 방에서 나옴(대화 저장은 안 지움) → `settle`(내 시크릿룸 다시 읽기 · 코드 입력칸의 옛 코드 비우기 · #일반의 입장 · 읽음 표식을 `chatUiMod.moveRoomMarks` 로, 이 PC 대화 저장을 `chatHistory.moveRoom` 으로 옮기기) → 새 코드로 입장(`POST` 답을 내 시크릿룸으로 넘겨 다시 읽지 않는다 — 같이 오는 `license` 알림이 읽기를 버려 입장이 멈추지 않게).
 
 **함정**
 - 서버의 닫힘 알림(`left` · `reason: closed`)은 `POST` 답보다 먼저도, 늦게도 온다. 바꾸는 동안 온 것은 `switchSecretRoom` 이 받아 안내 없이 나가기만 한다.
 - 답을 못 받았는데 방이 닫혔으면 바뀌었는지 모른다 — «바꾸지 못했어요» 가 아니라 방이 닫혔다고 알리고, 로비가 내 시크릿룸을 다시 읽는다. 이때와 방장의 다른 PC 에서는 이 PC 에만 있던 지난 대화가 옛 코드 자리에 남는다(최근 것은 서버가 새 코드로 준다).
+- 입장 표식(«처음 온 방은 입장 전 대화를 가린다»)은 방 코드마다 이 PC 에 적힌다. 바꾼 PC 만 표식을 옮기므로, 방장의 다른 PC 와 다시 초대받은 손님에게는 새 코드가 «처음 온 방» 이라 바꾸기 전 대화가 안 보인다.
 - 서버는 관리자 종료와 코드 바꾸기를 같은 `closed` 로 알린다 — 시크릿룸 손님에게는 둘 다에 맞는 문구(`SECRET_CLOSED_TEXT`)를 보인다.
 
 검사: `checks/sim-secret-code.js`(다시 들어가기 · 대화 저장 옮기기 포함).

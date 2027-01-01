@@ -259,7 +259,7 @@ async function judgeWire(app, setup){
     R.els.fsInviteSecretCode = { value: 'AB12' };
     const w = {}; [SRC.mod, SRC.ui, SRC.lobby, SRC.ids].forEach((s) => new Function('window', s)(w));
     const pick = {}, notes = []; let now = ANS(), moveFail = false;
-    const env = { ...w, TwSecretRememberUi: { createSecretRememberUi(){} }, TwSecretRemember: { createSecretRemember: () => pick }, TwApi: { authed: { get: async () => now, post: async () => (now = ANS({ code: NEW, canChange: false, remembered: 0 })) } }, TwDragScroll: {}, TwErrorCodes: { notify: (c) => L.push(c) },
+    const env = { ...w, TwSecretRememberUi: { createSecretRememberUi(){} }, TwSecretRemember: { createSecretRemember: () => pick }, TwApi: { authed: { get: async () => now, post: async () => (now = ANS({ code: NEW, canChange: false, remembered: 0 })) } }, TwDragScroll: {}, chatUiMod: { moveRoomMarks: (a, b) => { L.push('표식:' + a + '>' + b); } }, TwErrorCodes: { notify: (c) => L.push(c) },
       TwServerFeatures: { on: () => true },
       TwRoomState: { isSecretCode }, window: { companion: true }, Presence: { active: () => !!R.st.room, roomCode: () => R.st.room },
       roomLobbyProvider: { mySecretRoom: async () => ({ code: now.code }), reset(){ L.push('다시읽기'); } }, roomEntryMod: { isRoomCode: () => true, switchSecretRoom: R.switchSecretRoom, dropFilledCode: R.dropFilledCode },
@@ -269,12 +269,12 @@ async function judgeWire(app, setup){
     t(got === pick, '최근 방에 넘길 코드 기억을 돌려준다');
     const press = async () => { panels.forEach((f) => f('ri', true)); await settle(); el('riCodeBtn').onclick(); el('riCodeYes').onclick(); await settle(); await settle(); await settle(); await settle(); };
     await press();
-    t(L.filter((x) => x !== '그림').join(' ') === '나감 나감끝 다시읽기 옮김:' + OLD + '>' + NEW + ' 옮김끝 입장:' + NEW + ' 알림:' + DONE && !notes.length, '★ 누르면 나감 → 내 시크릿룸 다시 읽기 · 대화 저장 옮기기 → 새 코드로 들어감(' + L.filter((x) => x !== '그림').join(' ') + ')');
+    t(L.filter((x) => x !== '그림').join(' ') === '나감 나감끝 다시읽기 표식:' + OLD + '>' + NEW + ' 옮김:' + OLD + '>' + NEW + ' 옮김끝 입장:' + NEW + ' 알림:' + DONE && !notes.length, '★ 누르면 나감 → 내 시크릿룸 다시 읽기 · 대화 표식 · 저장 옮기기 → 새 코드로 들어감(' + L.filter((x) => x !== '그림').join(' ') + ')');
     t(R.els.fsInviteSecretCode.value === '', '  코드 칸에 채워 둔 옛 코드를 비운다');
     R.els.fsInviteSecretCode.value = 'QQ11'; R.dropFilledCode(OLD);
     t(R.els.fsInviteSecretCode.value === 'QQ11', '  사람이 고친 글은 둔다');
     now = ANS(); R.st.room = OLD; L.length = 0; moveFail = true; await press();
-    t(R.st.room === NEW && !L.includes('E-ROOM-19') && notes.length === 1, '★ 대화 저장을 못 옮기면 진단 기록에 남기고 방에는 다시 들어간다');
+    t(R.st.room === NEW && L.includes('표식:' + OLD + '>' + NEW) && !L.includes('E-ROOM-19') && notes.length === 1, '★ 대화 저장을 못 옮기면 진단 기록에 남기고 방에는 다시 들어간다');
   }catch(e){ t(false, '던짐 — ' + (e && e.message)); }
   return r;
 }
@@ -306,6 +306,7 @@ async function judgeWire(app, setup){
     ['ui', '나가게 된다는 줄을 붉게 안 함', "part.className = 'ri-code-warn'", 'part.id = 1'],
     ['setup', '코드 입력칸의 옛 코드를 안 비움', '    dropFilledCode(from);\n', ''],
     ['setup', '내 시크릿룸을 다시 안 읽음', '    lobbyProvider.reset();\n', ''],
+    ['setup', '대화 표식을 안 옮김', '    moveChatMarks(from, to);', ''],
     ['setup', '옮기기가 끝나기 전에 들어감', 'if(await moveChat(from, to) === null)', 'if(moveChat(from, to) === null)'],
     ['app', '대화 저장을 안 옮김', 'firebaseAPI.chatHistory.moveRoom(from, to)', 'Promise.resolve()'],
     ['hist', '저장을 옮기지 않음', 'mine(st => st.moveRoom(from, to), null)', 'Promise.resolve(null)'],
