@@ -2,7 +2,7 @@
    실행:  node checks/run.js sim-invite-perm
    ・1절: 규칙 — 투게더룸(채널 2)만 · 처음 값은 방장만 · inviteAll:true 면 누구나 · 방장은 늘 · meta 모름은 'unknown' · 기능 표가 꺼지면 늘 'yes'
    ・2절: 모양 — 글 두 줄 · 바꿀 수 없음 · 칸 이름
-   ・3절: 진짜 기능 표(shared/server-features.js)와 묶어 — 지금 꺼져 있으니 늘 누구나 · 표를 켜면 막힌다
+   ・3절: 진짜 기능 표(shared/server-features.js)와 묶어 — 켜져 있으니 손님은 막힌다 · 표를 끄면 누구나
    ・4절: mutation test */
 'use strict';
 const fs = require('fs');
@@ -31,7 +31,7 @@ function judge(P){
   r.hostOnly = P.hostOnly(null) && P.hostOnly({}) && P.hostOnly({ inviteAll: false }) && !P.hostOnly({ inviteAll: true });
   r.applies = P.applies(2) && !P.applies(1) && !P.applies(null);
   r.ruleOn = P.ruleOn(feat(true), 2) && !P.ruleOn(feat(false), 2) && !P.ruleOn(feat(true), 1);
-  r.real = P.canInvite({ features: SF, channel: 2, meta: { host: 'h' }, isHost: false }) === 'yes' && !P.ruleOn(SF, 2);   // 진짜 표(꺼짐)
+  r.real = P.canInvite({ features: SF, channel: 2, meta: { host: 'h' }, isHost: false }) === 'no' && P.ruleOn(SF, 2);   // 진짜 표(켜짐)
   return r;
 }
 const ok = (r) => Object.values(r).every(Boolean);
@@ -59,11 +59,12 @@ chk(!/[—–]/.test(P.TEXT.hostOnly + P.TEXT.blocked), '  화면 글에 줄표 
 
 say('── 3. 진짜 기능 표와 묶어');
 const realGuest = P.canInvite({ features: SF, channel: 2, meta: { host: 'h' }, isHost: false });
-chk(SF.on('inviteHostOnly') === false && realGuest === 'yes' && !P.ruleOn(SF, 2), '★ 서버가 아직 안 받음 — 진짜 표는 inviteHostOnly 꺼짐 · 투게더룸 손님도 초대할 수 있다(줄도 없음)');
-const SF_ON = (() => { const w = {}; new Function('window', 'module', SF_SRC.replace('inviteHostOnly: false,', 'inviteHostOnly: true,'))(w, undefined); return w.TwServerFeatures; })();
-chk(P.canInvite({ features: SF_ON, channel: 2, meta: { host: 'h' }, isHost: false }) === 'no' && P.ruleOn(SF_ON, 2), '  표를 켜면 막힌다 — 스위치가 이 표 한 곳에 걸려 있다');
+chk(SF.on('inviteHostOnly') === true && realGuest === 'no' && P.ruleOn(SF, 2), '★ 진짜 표는 inviteHostOnly 켜짐 — 투게더룸 손님은 막히고 방 설정 줄이 있다');
+const SF_OFF = (() => { const w = {}; new Function('window', 'module', SF_SRC.replace('inviteHostOnly: true,', 'inviteHostOnly: false,'))(w, undefined); return w.TwServerFeatures; })();
+chk(P.canInvite({ features: SF_OFF, channel: 2, meta: { host: 'h' }, isHost: false }) === 'yes' && !P.ruleOn(SF_OFF, 2), '  표를 끄면 누구나 — 스위치가 이 표 한 곳에 걸려 있다');
 
 say('── 4. mutation test');
+chk(ok(R), '원본은 모두 통과(아니면 아래가 무엇이든 «잡았다» 로 센다)');
 const BREAKS = [
   ["function ruleOn(features, channel){ return features.on(FEATURE) && applies(channel); }", "function ruleOn(features, channel){ return applies(channel); }", '★ 기능 표가 꺼져도 막음'],
   ["function ruleOn(features, channel){ return features.on(FEATURE) && applies(channel); }", "function ruleOn(features, channel){ return features.on(FEATURE); }", '워킹룸도 막음'],

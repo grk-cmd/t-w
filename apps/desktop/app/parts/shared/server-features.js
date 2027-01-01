@@ -14,7 +14,7 @@ const FEATURES = Object.freeze({
   googleChange: true,               // 내 정보 › 구글 계정 [바꾸기](account/account.js _acctChangeGoogle — 서버 PUT /v2/me/google · #1101)
   friendReqMsg: true,               // 남의 마이홈 [친구 신청] 사유 칸(myhome/friend-req-btn.js) — 서버 POST · GET /v2/me/friend-requests 의 message(t-w-server #364)
   themeCustomSave: true,            // 👑 테마 «내 색» 계정 저장(이 PC 저장은 늘 한다 — shared/theme-ui.js) · 서버 GET · PUT /v2/me/theme-custom
-  inviteHostOnly: false,            // 🙋 투게더룸 · 시크릿룸 «방장만 초대»(room/invite-perm.js) — realtime 방 meta.inviteAll · roomInvite 거절 ROOM_INVITE_HOST_ONLY(서버 작업 요청 이슈)
+  inviteHostOnly: true,             // 🙋 투게더룸 · 시크릿룸 «방장만 초대»(room/invite-perm.js) — realtime 방 meta.inviteAll(서버 v0.3.24 · #1380) · 거절 ROOM_INVITE_HOST_ONLY 는 서버 운영 설정 room.inviteHostOnly 가 켜진 뒤부터
   bugAnon: true,                    // 🐞 공개 제보를 게시판에 익명으로(support/bug-board-ui.js 쓰기 칸 체크) — 새 글 anonymous(#1389)
   bugLogs: true,                    // 🩺 버그제보 진단 기록(support/bug-logs.js · bug-log-ui.js) — 새 글 logsConsent · 답변 askLogs · /v2/bugs/{글}/logs · 동의 거두기(서버 v0.3.26 · #1449 · 동의 문구는 처리방침과 짝)
   bugStatusBoard: false,            // 📋 [제보하기] 앞 버그 현황판(support/bug-status-board.js) — GET /v2/bug-board(서버 작업 요청 #1498)

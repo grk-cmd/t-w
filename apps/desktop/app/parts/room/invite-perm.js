@@ -1,10 +1,10 @@
 /* invite-perm.js — 🙋 방 초대 권한 규칙 한 곳(순수 함수 · DOM · 서버 통신 없음) · 검사 checks/sim-invite-perm.js
    [규칙] 투게더룸(시크릿룸 포함 · 채널 2)은 처음엔 방장만 친구를 초대한다. 방장이 [⚙ 방 설정]에서 «방장만» 을 끄면
      방 meta.inviteAll = true 가 되어 누구나 초대한다(칸이 없거나 false = 방장만). 워킹룸(채널 1)은 이 규칙 밖 — 늘 누구나.
-   ★ 막는 판정은 realtime 방 서버가 한다(방장이 아닌 사람의 roomInvite 를 ROOM_INVITE_HOST_ONLY 로 거절). 이 파일은 화면을 그릴 때만 쓴다.
+   ★ 막는 판정은 realtime 방 서버가 한다(방장이 아닌 사람의 roomInvite 를 ROOM_INVITE_HOST_ONLY 로 거절 — 서버 운영 설정 room.inviteHostOnly 가
+     켜진 뒤부터 · 그 전에는 0.14 앱의 초대가 막히지 않는다). 이 파일은 화면을 그릴 때만 쓴다.
    ★ 방 meta 를 아직 못 받았으면 «모름»(unknown) — 단추를 잠그지 않는다(서버가 판정 · 짐작으로 잠그지 않는다).
-   ★ 서버가 이 칸을 받기 전에는 기능 표(shared/server-features.js inviteHostOnly)가 꺼 두고, 그동안은 지금처럼 누구나.
-     스위치는 이 파일이 기능 표에 직접 묻는다(features 를 받음) — 부르는 쪽이 켬 / 끔을 따로 조합하지 않게.
+   ★ 스위치는 이 파일이 기능 표(shared/server-features.js inviteHostOnly)에 직접 묻는다(features 를 받음) — 부르는 쪽이 켬 / 끔을 따로 조합하지 않게.
    classic script(window.TwInvitePerm) — room-info-ui.js · room-invite-ui.js · app.js 보다 먼저 싣는다. */
 (function(){
 'use strict';
