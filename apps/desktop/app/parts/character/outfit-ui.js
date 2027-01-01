@@ -115,7 +115,8 @@ async function reload(){
 }
 function wornId(){
   const def = wardrobe.wdDraftDef(); if(!def || !list) return null;
-  const now = rules.partsOf(def), hit = list.items.find(it => rules.same(it.parts, now));
+  const now = usable(rules.partsOf(def)); if(!rules.countOf(now)) return null;
+  const hit = list.items.find(it => rules.same(usable(it.parts), now));
   return hit ? hit.id : null;
 }
 
@@ -133,6 +134,11 @@ function judge(parts){
     if(!ok) no.add(id);
   }
   return { wait: false, no };
+}
+/* 견줄 때 쓰는 모양 — 쓸 수 없는 파츠는 갈아입을 때 빠지므로 견줄 때도 뺀다. 아직 모르면 있는 그대로 */
+function usable(parts){
+  const j = judge(parts);
+  return j.wait ? parts : rules.keep(parts, (id) => !j.no.has(id)).parts;
 }
 const wear = (it) => once(async () => {
   selId = it.id; menuId = askId = null;
@@ -163,7 +169,9 @@ async function putPics(v){
 /* 지금 옷 → 서버에 보낼 모양. 카드 그림을 못 올려도 옷은 저장한다(그림 없는 카드) · 파츠 그림을 못 올리거나 남의 경로 그림을 못 옮기면 던진다 */
 async function current(){
   const def = draft(); if(!def) return null;
-  const parts = rules.partsOf(def);
+  const all = rules.partsOf(def), j = judge(all);
+  if(rules.countOf(all) && j.wait){ toast('저장할 수 있는 파츠를 확인하는 중이에요. 잠시 후 다시 눌러 주세요'); return null; }
+  const parts = usable(all);   // 캐릭터에 기록만 남고 보이지 않는 파츠(카탈로그에서 빠짐 등)는 담지 않는다
   if(!rules.countOf(parts)){ toast('입고 있는 파츠가 없어요. 먼저 파츠를 입어 주세요'); return null; }
   const shot = wardrobe.snapWdPreview();
   let thumbUrl = null;

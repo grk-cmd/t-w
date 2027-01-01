@@ -2,7 +2,7 @@
    한 벌 = 캐릭터가 입은 꾸미기 파츠 { 카테고리: [entry…] }. entry 는 def.equippedParts 의 것 그대로(id · xf(크기 · 위치 · 색 · 그림) · instances).
    귀 · 책상 · 책상 위 아이템은 옷이 아니다 — 벗기지도 담지도 않는다. 모르는 카테고리도 손대지 않는다.
    deps: entriesForCat · partEntryId · partEntryXf · isDeskPartCat · partCatInfo(premium-assets.js)
-   내보냄: window.TwOutfit = { createOutfit(deps) } → { partsOf(def) · countOf(parts) · takeOff(def) · putOn(def, parts, canWear) · same(a, b) } */
+   내보냄: window.TwOutfit = { createOutfit(deps) } → { partsOf(def) · countOf(parts) · keep(parts, canWear) · takeOff(def) · putOn(def, parts, canWear) · same(a, b) } */
 (function(){
 'use strict';
 
@@ -38,6 +38,16 @@ function createOutfit(deps){
   }
   const countOf = (parts) => Object.keys(parts || {}).reduce((n, cat) => n + parts[cat].length, 0);
 
+  /* canWear(id) 인 파츠만 남긴 사본과 빠진 id — 저장 · 견주기 · 입기가 같은 것을 쓴다 */
+  function keep(parts, canWear){
+    const kept = {}, left = [];
+    Object.keys(parts).forEach(cat => {
+      const list = parts[cat].filter(e => { if(canWear(e.id)) return true; left.push(e.id); return false; }).map(clone);
+      if(list.length) kept[cat] = list;
+    });
+    return { parts: kept, left };
+  }
+
   /* 전부 벗는다 — 맞춰 둔 값은 partXfMemory 에 남겨 낱개로 다시 입어도 그대로다. @return 벗은 옷 */
   function takeOff(def){
     const off = partsOf(def);
@@ -52,19 +62,16 @@ function createOutfit(deps){
   function putOn(def, parts, canWear){
     takeOff(def);
     def.equippedParts = def.equippedParts || {};
-    const left = [];
-    Object.keys(parts).forEach(cat => {
-      const list = parts[cat].filter(e => { if(canWear(e.id)) return true; left.push(e.id); return false; }).map(clone);
-      if(list.length) def.equippedParts[cat] = list.length === 1 ? list[0] : list;
-    });
-    return left;
+    const k = keep(parts, canWear);
+    Object.keys(k.parts).forEach(cat => { const list = k.parts[cat]; def.equippedParts[cat] = list.length === 1 ? list[0] : list; });
+    return k.left;
   }
 
   const keyOf = (parts) => JSON.stringify(Object.keys(parts).sort().map(cat => [cat, parts[cat]
     .map(e => [e.id, xfKey(e.xf), (e.instances || []).map(xfKey)]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)]));
   const same = (a, b) => keyOf(a) === keyOf(b);
 
-  return { partsOf, countOf, takeOff, putOn, same };
+  return { partsOf, countOf, keep, takeOff, putOn, same };
 }
 
 const api = { createOutfit };

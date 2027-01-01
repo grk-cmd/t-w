@@ -34,6 +34,9 @@ function rules(s){
   off.hat[0].xf.scale = 7; t(def.equippedParts.hat[0].xf.scale === 2, '입은 옷은 저장본과 객체를 나눠 갖지 않는다');
   const d2 = { equippedParts: { top: { id: 'old' } } }, l2 = R.putOn(d2, { hat: [{ id: 'h1' }, { id: 'h2' }], top: [{ id: 't1' }] }, id => id === 'h2');
   t(l2.join() === 'h1,t1' && d2.equippedParts.hat.id === 'h2' && !d2.equippedParts.top, '못 입는 파츠는 빼고 id 를 돌려준다 · 입던 옷은 남지 않는다');
+  const src = { hat: [{ id: 'h1', xf: { scale: 2 } }, { id: 'h2' }], top: [{ id: 't1' }] }, k = R.keep(src, id => id === 'h1');
+  k.parts.hat[0].xf.scale = 9;
+  t(Object.keys(k.parts).join() === 'hat' && k.parts.hat.length === 1 && k.left.join() === 'h2,t1' && src.hat.length === 2 && src.hat[0].xf.scale === 2, '쓸 수 있는 파츠만 남긴다 — 빈 카테고리는 없앤다 · 사본이라 원본은 그대로');
   t(R.same({ hat: [{ id: 'a', xf: { scale: 1, color: {} } }, { id: 'b' }] }, { hat: [{ id: 'b', xf: { rot: [0, 0, 0] } }, { id: 'a', xf: { pos: [0, 0, 0] } }] }), '차례 · 안 적힌 기본값이 달라도 같은 옷');
   t(!R.same({ hat: [{ id: 'a' }] }, { hat: [{ id: 'a', xf: { scale: 2 } }] })
     && !R.same({ hat: [{ id: 'a', xf: { color: { x: '#000' } } }] }, { hat: [{ id: 'a', xf: { color: { x: '#fff' } } }] })
