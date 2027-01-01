@@ -101,6 +101,7 @@
   "POST /v2/bugs",
   "GET /v2/bugs/{number}",
   "PUT /v2/bugs/{number}/like",
+  "PATCH /v2/bugs/{number}/logs-consent",
   "POST /v2/bugs/{number}/replies",
   "PATCH /v2/bugs/{number}/visibility",
   "GET /v2/catalog",

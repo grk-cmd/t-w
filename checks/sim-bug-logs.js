@@ -16,8 +16,9 @@ const flush = async (n = 30) => { for(let i = 0; i < n; i++) await new Promise((
 const defer = () => { let res, rej; const p = new Promise((a, b) => { res = a; rej = b; }); return { p, res, rej }; };
 const post = (o) => Object.assign({ mine: true, status: 'checking', canLog: true, logMax: 500, logsConsent: true }, o || {});
 
+const soon = () => Object.assign(new Error('10초'), { k: 'soon' });
 function boot(src, o){
-  const X = Object.assign({ disk: { A: ['B-1'] }, post: post(), log: [], toasts: [], notes: [], failed: [], sent: [] }, o || {});
+  const X = Object.assign({ disk: { A: ['B-1'] }, post: post(), log: [], toasts: [], notes: [], failed: [], sent: [], clock: 1e9, lastReply: 0 }, o || {});
   const step = async (k, a, v) => { X.log.push([k].concat(a)); if(X.wait && X.wait[k]) await X.wait[k]; if(X.err && X.err[k]) throw X.err[k]; return v; };
   const store = async (op, a) => { await step(op, [a.owner, a.number]); const d = X.disk[a.owner] || (X.disk[a.owner] = []);
     if(op === 'list') return d.map((number) => ({ number, at: 1 }));
@@ -27,8 +28,11 @@ function boot(src, o){
     throw new Error('모르는 일 ' + op); };
   const api = { KIND: { MISSING: 'missing', PRIVATE: 'private' }, failOf: (e) => ({ kind: e.k || 'common' }),
     detail: (n) => step('detail', [n]).then(() => X.post), uploadLog: (n, p) => step('up', [n, p.kind], 'id-' + p.kind),
-    sendLogs: (n, a) => step('send', [n, a.text, a.logIds.join()]).then(() => { X.post = Object.assign({}, X.post, { canLog: false }); }) };
-  const L = load(src).createBugLogs({ api, consentApi: { revokeLogs: (n) => step('revoke', [n]) }, store, lib, toast: (m) => X.toasts.push(m), keepFailed: (e) => X.failed.push(e), note: (m) => X.notes.push(m) });
+    revokeLogs: (n) => step('revoke', [n]), isTooSoon: (e) => e.k === 'soon',
+    sendLogs: (n, a) => step('send', [n, a.text, a.logIds.join()]).then(() => {
+      if(X.clock - X.lastReply < 10000) throw soon();   // 서버의 답글 간격
+      X.lastReply = X.clock; if(!X.open) X.post = Object.assign({}, X.post, { canLog: false }); }) };
+  const L = load(src).createBugLogs({ api, wait: (ms) => step('wait', [ms]).then(() => { X.clock += ms; }), store, lib, toast: (m) => X.toasts.push(m), keepFailed: (e) => X.failed.push(e), note: (m) => X.notes.push(m) });
   L.onSent((n) => X.sent.push(n));
   const n = (k) => X.log.filter((c) => c[0] === k).length;
   return { L, X, n };
@@ -56,6 +60,12 @@ async function run(src){
     for(const k of ['detail', 'up', 'send', 'pack']){ const { L, X, n } = boot(src, { err: { [k]: new Error('안 됨') } }); await L.start('A'); await flush();
       const before = X.log.length; await flush(); const ok = X.disk.A.length === 1 && X.notes.length === 1 && X.toasts.length === 0 && X.log.length === before && n(k) === 1; X.err = null; await L.checkAll(); got.push(ok && n('send') === (k === 'send' ? 2 : 1)); }
     r.fail = got.every(Boolean); }
+  /* 답글 간격 — 켤 때 세 글을 잇달아 · 기다려도 걸리면 한 번만 더 · 기다리는 사이 계정이 바뀜 */
+  { const a = boot(src, { disk: { A: ['B-3', 'B-2', 'B-1'] }, open: true }); await a.L.start('A'); await flush();
+    const b = boot(src, { err: { send: soon() } }); await b.L.start('A'); await flush();
+    const w = defer(), c = boot(src, { err: { send: soon() }, wait: { wait: w.p }, disk: { A: ['B-1'], B: [] } }); c.L.start('A'); await flush(); c.L.reset(); c.L.start('B'); w.res(); await flush();
+    r.soon = a.X.sent.join() === 'B-3,B-2,B-1' && a.X.disk.A.length === 0 && a.n('wait') === 2 && a.X.notes.length === 0
+      && b.n('send') === 2 && b.n('wait') === 1 && b.X.disk.A.length === 1 && b.X.notes.length === 1 && c.n('send') === 1 && c.n('drop') === 0; }
   { const got = [];
     for(const k of ['detail', 'pack', 'up']){ const w = defer(); const { L, X, n } = boot(src, { wait: { [k]: w.p }, disk: { A: ['B-1'], B: [] } }); L.start('A'); await flush(); L.reset(); L.start('B'); w.res(); await flush();
       got.push(n('send') === 0 && n('drop') === 0 && n('up') === (k === 'up' ? 1 : 0) && X.toasts.length === 0 && !L.has('B-1')); }
@@ -111,6 +121,7 @@ async function runUi(src){
   say('── 2. 겹침 · 실패 · 계정 바뀜');
   chk(r.once, '★ 신호 셋이 겹쳐도 한 번만 보낸다');
   chk(r.fail, '★ 받기 · 싸기 · 올리기 · 답글 실패 — 보관본은 그대로 · 진단 기록에 한 줄 · 스스로 다시 하지 않고 다음 신호 때 보낸다');
+  chk(r.soon, '★ 답글 간격(10초)에 걸리면 잠시 뒤 한 번만 더 — 켤 때 세 글이 모두 간다 · 또 걸리면 다음 신호로 · 그새 계정이 바뀌면 안 보낸다');
   chk(r.epoch, '★ 중간에 계정이 바뀌면 멈춘다 — 답글 0 · 앞 계정 보관본을 건드리지 않는다');
   say('── 3. 그만두기 · 보관');
   chk(r.revoke, '★ 그만두기 — 서버가 되면 보관본을 지운다 · 실패하면 던지고 그대로 · 보내는 중이면 끝난 뒤에 거둔다');
@@ -127,9 +138,9 @@ async function runUi(src){
   const idx = (f) => SRC.H.indexOf('<script src="parts/' + f + '"></script>');
   chk(idx('support/bug-logs.js') > idx('support/bug-api.js') && idx('support/bug-log-ui.js') > idx('support/bug-board.js') && idx('support/bug-board-ui.js') > idx('support/bug-log-ui.js') && idx('app.js') > idx('support/bug-board-ui.js'), 'html 차례');
   chk(/const bugLogMods = TwBugLogs\.wireBugLogs\(\{ bugApi: bugApiMod, ui: TwBugLogUi, lib: TwBugBoard, features: TwServerFeatures, companion: \(\)=>window\.companion,/.test(SRC.A) && /bugApi: bugApiMod, bugLogs: bugLogMods\.bugLogs, bugLogUi: bugLogMods\.bugLogUi,/.test(SRC.A), 'app.js 가 게시판에 넘긴다');
-  { const got = [], w = load(SRC.L).wireBugLogs({ bugApi: { KIND: {} }, ui: { createBugLogUi: (d) => d }, lib, features: SF, companion: () => ({ bugLogs: async (op, a) => { got.push([op, a.owner || a.maxBytes]); return []; }, diagNote(){} }), safeHtml: SH, toast(){}, notifyError(){} });
-    await w.bugLogs.start('A'); await w.bugLogUi.packText('t', 9); let code = ''; try{ await w.bugLogs.revoke('B-1'); }catch(e){ code = e.code; }
-    chk(JSON.stringify(got) === '[["list","A"],["packText",9]]' && code === 'SERVER_PATH_MISSING', '★ 보관함 통로 · 동의 거두기는 서버 endpoint 가 생길 때까지 던진다(#1449)'); }
+  { const got = [], w = load(SRC.L).wireBugLogs({ bugApi: { KIND: {}, revokeLogs: async (n) => { got.push(['revoke', n]); } }, ui: { createBugLogUi: (d) => d }, lib, features: SF, companion: () => ({ bugLogs: async (op, a) => { got.push([op, a.owner || a.maxBytes]); return []; }, diagNote(){} }), safeHtml: SH, toast(){}, notifyError(){} });
+    await w.bugLogs.start('A'); await w.bugLogUi.packText('t', 9); await w.bugLogs.revoke('B-1');
+    chk(JSON.stringify(got) === '[["list","A"],["packText",9],["revoke","B-1"],["drop","A"]]', '★ 보관함 통로 · 동의 거두기는 서버가 먼저, 그다음 보관본'); }
   const text = SRC.H.slice(SRC.H.indexOf('id="bbWLogsBox"'), SRC.H.indexOf('id="bbWLogsAt"')).replace(/<[^>]+>/g, '');
   chk(['개인정보 수집 및 이용 동의 (투게더워킹 오류·진단 기록)', 'PC에 기록된 투게더워킹 진단 기록을 운영자가 요청하면 자동으로 전달됩니다.', '・ 수집 항목: 클릭 · 화면 상태, 투게더워킹 사용 기록, 사용 중인 프로그램 이름', '・ 이용 목적: 정확한 오류 진단을 위함', '・ 보유 기간: 해결 시 즉시 폐기',
     '동의하지 않아도 제보 가능 합니다. 다만 원인을 찾지 못할 시 수동으로 파일을 찾아 보내주셔야 합니다.'].every((t) => text.includes(t)), '★ 동의 문구는 정해진 글 그대로');
@@ -142,7 +153,11 @@ async function runUi(src){
     ['한 줄로 안 세움', 'const run = tail.then(() => (at === epoch ? fn(() => at === epoch) : undefined));', 'const run = Promise.resolve().then(() => fn(() => at === epoch));', 'once'],
     ['올린 뒤 계정을 안 봄', "logIds.push(await api.uploadLog(number, p));\n      if(!live()) return;", 'logIds.push(await api.uploadLog(number, p));', 'epoch'],
     ['보낸 뒤 안 지움', "    if(!live()) return;\n    await forget(number, live);\n    if(!live()) return;\n    toast(", '    toast(', 'send'],
-    ['거두기 실패를 삼킴', 'await consentApi.revokeLogs(number);', 'try{ await consentApi.revokeLogs(number); }catch(_){}', 'revoke'],
+    ['거두기 실패를 삼킴', 'await api.revokeLogs(number);', 'try{ await api.revokeLogs(number); }catch(_){}', 'revoke'],
+    ['간격에 걸려도 다시 안 보냄', 'if(!live() || !api.isTooSoon(e)) throw e;', 'throw e;', 'soon'],
+    ['아무 실패나 다시 보냄', 'if(!live() || !api.isTooSoon(e)) throw e;', '', 'fail'],
+    ['덜 기다림', 'const REPLY_GAP_MS = 11000;', 'const REPLY_GAP_MS = 9000;', 'soon'],
+    ['기다린 뒤 계정을 안 봄', "await wait(REPLY_GAP_MS);\n      if(!live()) return;", 'await wait(REPLY_GAP_MS);', 'soon'],
     ['보관 뒤 목록을 다시 안 읽음', 'await relist(live); })', 'kept.add(number); })', 'keep'],
   ];
   const red = await Promise.all(M.map(async ([, a, b, k]) => { if(SRC.L.split(a).length !== 2) return false; try{ return !(await run(SRC.L.replace(a, () => b)))[k]; }catch(_){ return true; } }));

@@ -16,7 +16,7 @@ const FEATURES = Object.freeze({
   themeCustomSave: true,            // 👑 테마 «내 색» 계정 저장(이 PC 저장은 늘 한다 — shared/theme-ui.js) · 서버 GET · PUT /v2/me/theme-custom
   inviteHostOnly: false,            // 🙋 투게더룸 · 시크릿룸 «방장만 초대»(room/invite-perm.js) — realtime 방 meta.inviteAll · roomInvite 거절 ROOM_INVITE_HOST_ONLY(서버 작업 요청 이슈)
   bugAnon: true,                    // 🐞 공개 제보를 게시판에 익명으로(support/bug-board-ui.js 쓰기 칸 체크) — 새 글 anonymous(#1389)
-  bugLogs: false,                   // 🩺 버그제보 진단 기록(support/bug-logs.js · bug-log-ui.js) — 새 글 logsConsent · 답변 askLogs · /v2/bugs/{글}/logs · 동의 거두기(서버 작업 요청 #1449 · 켜기 전에 처리방침)
+  bugLogs: true,                    // 🩺 버그제보 진단 기록(support/bug-logs.js · bug-log-ui.js) — 새 글 logsConsent · 답변 askLogs · /v2/bugs/{글}/logs · 동의 거두기(서버 v0.3.26 · #1449 · 동의 문구는 처리방침과 짝)
   bugStatusBoard: false,            // 📋 [제보하기] 앞 버그 현황판(support/bug-status-board.js) — GET /v2/bug-board(서버 작업 요청 #1498)
   dayStart: false,                  // 🌅 하루 시작 시각 고르기(focus/day-start.js — 설정 › 포커싱) · 서버 GET · PUT /v2/me/focus/day-start · today.endHour(서버 작업 요청 #1396)
   mobileReject: true,               // 📱 폰 신호가 거절된 까닭 보이기(focus/mobile-reject.js — 설정 › 포커싱) · 서버 GET /v2/me/focus/mobile-link(서버 v0.3.26 · #1111)
