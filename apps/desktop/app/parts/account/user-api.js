@@ -55,6 +55,9 @@ function reasonOf(err){
   return UNKNOWN_REASON;
 }
 
+/* 초대장 발급이 «신규 가입 상한이 다 참» 으로 거절됐는가 — 남은 초대장이 없는 것(INVITE_NO_QUOTA)과 다르다 */
+function isSignupClosed(err){ return !!err && err.code === 'INVITE_SIGNUP_CLOSED'; }
+
 /* 초대 확인 까닭(서버 InviteUsability — USABLE 이 아닐 때만 실려 온다) → 한 줄 */
 const INVITE_UNUSABLE = Object.freeze({
   FULL: '이미 다 쓴 초대 코드예요',
@@ -158,11 +161,11 @@ function createUserApi(deps){
     const d = await api().get('/v2/invites/' + encodeURIComponent(c), { auth: false });
     return { usable: !!(isObj(d) && d.usable === true), reason: isObj(d) ? str(d.reason) || null : null, code: c };
   }
-  /* 내 초대 → { invitesLeft(null = 무제한), invites:[{code, used, createdAt}] } · 새 초대장 → { code } */
+  /* 내 초대 → { invitesLeft(null = 무제한), signupOpen(false = 신규 가입 상한이 다 차 발급이 막힘 · null = 모름), invites:[{code, used, createdAt}] } · 새 초대장 → { code } */
   async function myInvites(){
     const d = await api().get('/v2/me/invites', { auth: true });
     if(!isObj(d)) return null;
-    return { invitesLeft: (typeof d.invitesLeft === 'number') ? d.invitesLeft : null, invites: Array.isArray(d.invites) ? d.invites.filter(isObj) : [] };
+    return { invitesLeft: (typeof d.invitesLeft === 'number') ? d.invitesLeft : null, signupOpen: (typeof d.signupOpen === 'boolean') ? d.signupOpen : null, invites: Array.isArray(d.invites) ? d.invites.filter(isObj) : [] };
   }
   async function createInvite(requestId){
     const d = await api().post('/v2/me/invites', { requestId: requestId || newId() });
@@ -208,7 +211,7 @@ function createUserApi(deps){
 
   return { me, joinWithPassword, joinWithGoogle, updateMe, setAwayImage, setAwaySize, clearAwayImage, attachPasswordLogin, linkGoogle, changeGoogle, changePassword,
     withdrawalPreview, withdraw, checkInvite, myInvites, createInvite, registerDevice, myDevices, findByFriendCode, getTheme, putTheme, visit,
-    reasonOf, inviteReasonOf };   // 화면 문구 표도 같이 — 부르는 쪽이 통로 하나만 받게
+    reasonOf, inviteReasonOf, isSignupClosed };   // 화면 문구 표도 같이 — 부르는 쪽이 통로 하나만 받게
 }
 
 function themeFrom(d){

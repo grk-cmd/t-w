@@ -147,10 +147,11 @@ async function judge(S){
 
   say('── 4. 초대 · 찾기');
   {
+    let more = {};
     const e = mkEnv(S, (r) => {
       if(r.path === '/v2/invites/INVT-AAAA-BBBB') return ok({ usable: true });
       if(r.path === '/v2/invites/INVT-FULL-0000') return ok({ usable: false, reason: 'FULL' });
-      if(r.path === '/v2/me/invites' && r.method === 'GET') return ok({ invitesLeft: 2, invites: [{ code: 'INVT-X', used: false, createdAt: 'x' }] });
+      if(r.path === '/v2/me/invites' && r.method === 'GET') return ok(Object.assign({ invitesLeft: 2, invites: [{ code: 'INVT-X', used: false, createdAt: 'x' }] }, more));
       if(r.path === '/v2/me/invites' && r.method === 'POST') return ok({ code: 'INVT-NEW1-0000' });
       if(r.path.indexOf('/v2/users?friendCode=') === 0) return ok([{ userCode: 'u9999999999', displayName: '친구' }]);
       return null;
@@ -164,6 +165,10 @@ async function judge(S){
     chk(c.usable === false && e.sent.length === before, '  ↳ 모양이 틀린 입력은 서버에 묻지 않는다(경로에 싣지 않음)');
     const mi = await e.ua.myInvites();
     chk(mi && mi.invitesLeft === 2 && mi.invites.length === 1, '내 초대 { invitesLeft · invites }');
+    const open = [];
+    for(const v of [undefined, true, false, 'false']){ more = { signupOpen: v }; open.push((await e.ua.myInvites()).signupOpen); }
+    chk(JSON.stringify(open) === '[null,true,false,null]', '★ signupOpen — 필드가 없거나 참 · 거짓이 아니면 null(모름 · 막힘으로 바꾸지 않는다)');
+    chk(e.ua.isSignupClosed({ code: 'INVITE_SIGNUP_CLOSED' }) && !e.ua.isSignupClosed({ code: 'INVITE_NO_QUOTA' }) && !e.ua.isSignupClosed(null), '  가입 막힘 거절은 남은 장수 없음과 다르다');
     const ni = await e.ua.createInvite('req-inv-00001');
     const last = e.sent[e.sent.length - 1];
     chk(ni.code === 'INVT-NEW1-0000' && last.body.requestId === 'req-inv-00001', '새 초대장 { requestId } → { code }');
