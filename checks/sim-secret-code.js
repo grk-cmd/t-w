@@ -36,20 +36,20 @@ async function judgeMod(src){
     const mk = (o) => {
       const st = Object.assign({ room: OLD, mine: { code: OLD }, get: ANS(), post: ANS({ code: NEW, canChange: false, remembered: 0 }) }, o || {});
       const calls = [];
-      const go = (m) => async (body) => { calls.push({ m, body }); const a = st[m]; if(a instanceof Error) throw a; return a; };
-      const S = M.createSecretCode({ codeApi: { get: go('get'), change: go('post') }, requestIds: classic(SRC.ids, 'TwRequestId').createPending(),
+      const go = (m) => async (path, ...rest) => { const opts = rest.pop(); calls.push({ m, path, opts, body: rest[0] }); const a = st[m]; if(a instanceof Error) throw a; return a; };
+      const S = M.createSecretCode({ api: { get: go('get'), post: go('post') }, requestIds: classic(SRC.ids, 'TwRequestId').createPending(),
         isSecretRoomCode, roomCode: () => st.room, mySecretRoom: async () => { if(st.mineErr) throw st.mineErr; return st.mine; } });
       return { S, st, calls };
     };
     const thrown = async (p) => { try{ await p; return null; }catch(e){ return e; } };
     let a = mk();
-    t((await a.S.read()).code === OLD && a.calls.length === 1, '읽기');
+    t((await a.S.read()).code === OLD && a.calls.length === 1 && a.calls[0].path === '/v2/me/secret-room/code' && a.calls[0].opts.auth === true, '★ 읽기 — GET /v2/me/secret-room/code · 로그인');
     a = mk({ get: apiErr('request', 404, 'LICENSE_SECRET_ROOM_NOT_FOUND') });
     t(await a.S.read() === null, '  시크릿룸이 없음(404) 은 null');
     a = mk({ get: apiErr('noRoute', 404, 'NOT_FOUND') });
     t(await thrown(a.S.read()), '  다른 404 는 던진다');
     a = mk();
-    t((await a.S.change(OLD)).code === NEW && a.calls[0].m === 'post' && a.calls[0].body.from === OLD && /^[\w-]{8,64}$/.test(a.calls[0].body.requestId), '★ 바꾸기 { requestId, from }');
+    t((await a.S.change(OLD)).code === NEW && a.calls[0].m === 'post' && a.calls[0].path === '/v2/me/secret-room/code' && a.calls[0].opts.auth === true && Object.keys(a.calls[0].body).sort().join() === 'from,requestId' && a.calls[0].body.from === OLD && /^[\w-]{8,64}$/.test(a.calls[0].body.requestId), '★ 바꾸기 — POST 같은 경로 { requestId, from }');
     a = mk({ post: apiErr('unavailable', 0, '') });
     await thrown(a.S.change(OLD)); a.st.post = ANS({ code: NEW }); await a.S.change(OLD);
     t(a.calls[0].body.requestId === a.calls[1].body.requestId, '★ 답을 못 받고 다시 누르면 같은 번호(두 번 바뀌지 않게)');
@@ -258,8 +258,8 @@ async function judgeWire(app, setup){
     R.els.fsInviteSecretCode = { value: 'AB12' };
     const w = {}; [SRC.mod, SRC.ui, SRC.lobby, SRC.ids].forEach((s) => new Function('window', s)(w));
     const pick = {}, notes = []; let now = ANS(), moveFail = false;
-    const env = { ...w, TwSecretRememberUi: { createSecretRememberUi(){} }, TwSecretRemember: { createSecretRemember: () => pick }, TwApi: {}, TwDragScroll: {}, TwErrorCodes: { notify: (c) => L.push(c) },
-      TwServerFeatures: { on: () => true, noServer: () => ({ get: async () => now, change: async () => (now = ANS({ code: NEW, canChange: false, remembered: 0 })) }) },
+    const env = { ...w, TwSecretRememberUi: { createSecretRememberUi(){} }, TwSecretRemember: { createSecretRemember: () => pick }, TwApi: { authed: { get: async () => now, post: async () => (now = ANS({ code: NEW, canChange: false, remembered: 0 })) } }, TwDragScroll: {}, TwErrorCodes: { notify: (c) => L.push(c) },
+      TwServerFeatures: { on: () => true },
       TwRoomState: { isSecretCode }, window: { companion: true }, Presence: { active: () => !!R.st.room, roomCode: () => R.st.room },
       roomLobbyProvider: { mySecretRoom: async () => ({ code: now.code }), reset(){ L.push('다시읽기'); } }, roomEntryMod: { isRoomCode: () => true, switchSecretRoom: R.switchSecretRoom, dropFilledCode: R.dropFilledCode },
       roomInfoUi: { onPanel: (f) => panels.push(f), flashSavedOf(){} }, companion: { diagNote: (m) => notes.push(m) }, firebaseAPI: { chatHistory: { moveRoom: async (a, b) => { L.push('옮김:' + a + '>' + b); await settle(); if(moveFail) return null; L.push('옮김끝'); return true; } } } };
@@ -286,6 +286,8 @@ async function judgeWire(app, setup){
   }
   say('── 6. mutation test');
   for(const [k, name, a, b] of [
+    ['mod', '다른 경로로 보냄', "'/v2/me/secret-room/code'", "'/v2/me/secret-room'"],
+    ['mod', '로그인 없이 부름', 'auth: true', 'auth: false'],
     ['mod', '거절돼도 번호를 안 버림', "if(e && e.kind === 'request') requestIds.settle(key); throw e;", 'throw e;'],
     ['mod', '답을 못 받아도 번호를 버림', "if(e && e.kind === 'request') requestIds", 'requestIds'],
     ['mod', '남의 시크릿룸도 내 방으로 봄', '!!s && s.code === room', '!!s'],

@@ -6,7 +6,6 @@
 /**
  * @param {{
  *   api: object,                                 // TwApi.authed
- *   codeApi: { get(): Promise<any>, change(body: object): Promise<any> },   // 서버 endpoint 가 생기기 전엔 noServer 자리(secret-code.js)
  *   requestIds: { idFor(key: string): string, settle(key: string): void },
  *   codeChangeOn: () => boolean,                 // 서버 기능 표 secretCodeChange
  *   roomCode: () => string|null,                 // 지금 방 · 방 밖이면 null
@@ -23,12 +22,12 @@
  * @returns {object} 코드 기억(secret-remember.js) — 최근 방의 🔑 줄이 쓴다
  */
 function createSecretRoomSetup(deps){
-  const { api, codeApi, requestIds, codeChangeOn, roomCode, isRoomCode, switchSecretRoom, dropFilledCode, roomInfoUi, lobbyProvider, attachDragScroll, moveChat, diagNote, notifyError } = deps;
+  const { api, requestIds, codeChangeOn, roomCode, isRoomCode, switchSecretRoom, dropFilledCode, roomInfoUi, lobbyProvider, attachDragScroll, moveChat, diagNote, notifyError } = deps;
   const isSecretCode = TwRoomState.isSecretCode;
   const onPanel = roomInfoUi.onPanel;
 
   const secretCode = TwSecretCode.createSecretCode({
-    codeApi, requestIds, isSecretRoomCode: TwRoomLobbyProvider.isSecretRoomCode,
+    api, requestIds, isSecretRoomCode: TwRoomLobbyProvider.isSecretRoomCode,
     roomCode, mySecretRoom: () => lobbyProvider.mySecretRoom(),
   });
 
