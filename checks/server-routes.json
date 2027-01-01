@@ -214,6 +214,8 @@
   "POST /v2/me/secret-keys/open",
   "GET /v2/me/secret-room",
   "PATCH /v2/me/secret-room",
+  "GET /v2/me/secret-room/code",
+  "POST /v2/me/secret-room/code",
   "GET /v2/me/secret-room/remembered",
   "POST /v2/me/secret-room/remembered/forget",
   "GET /v2/me/theme-custom",

@@ -369,20 +369,20 @@ const roomInfoUi = TwRoomInfoUi.createRoomInfoUi({ roomSettings: TwRoomSettings,
 
 ## secret-code.js · secret-code-ui.js — 🎲 시크릿룸 코드 바꾸기
 
-**책임** — 시크릿룸 방장이 [⚙ 방 설정]에서 방 코드를 한 달에 한 번 새 코드로 바꾼다. 새 코드는 서버가 뽑는다(원하는 코드는 이용 기간이 끝난 뒤 새로 후원할 때 정한다). 바꾸면 서버가 방을 닫아 모두 나가고(방장은 새 코드로 바로 다시 들어간다), 옛 코드로는 못 들어오고, 코드를 기억한 사람은 모두 지워지며, 이용 기간 · 대화 · 공지 · 집중 기록은 그대로다. 값의 주인은 API+DB. 서버가 받기 전이라 `shared/server-features.js` 의 `secretCodeChange` 가 꺼져 있고 줄째 없다(서버 작업 요청 #1475).
+**책임** — 시크릿룸 방장이 [⚙ 방 설정]에서 방 코드를 한 달에 한 번 새 코드로 바꾼다. 새 코드는 서버가 뽑는다(원하는 코드는 이용 기간이 끝난 뒤 새로 후원할 때 정한다). 바꾸면 서버가 방을 닫아 모두 나가고(방장은 새 코드로 바로 다시 들어간다), 옛 코드로는 못 들어오고, 코드를 기억한 사람은 모두 지워지며, 이용 기간 · #일반 대화 · 공지 · 집중 기록은 그대로다. 방장이 만든 채널(S1 · S2)의 대화는 방이 비었을 때처럼 서버에서 지워진다. 값의 주인은 API+DB(서버 v0.3.26 · #1475). 입구는 `shared/server-features.js` 의 `secretCodeChange`.
 
-- `secret-code.js` — `read()`(서버 `GET /v2/me/secret-room/code` 예정 · 404 `LICENSE_SECRET_ROOM_NOT_FOUND` 는 `null`) · `change(from)`(`POST` 같은 경로 `{ requestId, from }` — 답을 못 받고 다시 누르면 같은 `requestId`) → `{ code, expiresAt, canChange, nextAt, remembered }`. 모양이 틀린 답은 던진다. `mineHere()`(지금 내 시크릿룸 안인가).
+- `secret-code.js` — `read()`(`GET /v2/me/secret-room/code` · 404 `LICENSE_SECRET_ROOM_NOT_FOUND` 는 `null`) · `change(from)`(`POST` 같은 경로 `{ requestId, from }` — 답을 못 받고 다시 누르면 같은 `requestId`) → `{ code, expiresAt, canChange, nextAt, remembered }`. 모양이 틀린 답은 던진다. `mineHere()`(지금 내 시크릿룸 안인가).
 - `secret-code-ui.js` — [⚙ 방 설정] 맨 아래 줄(두 칸 `ri` · `fsRi`). [코드 바꾸기] → 확인 창 → [새 코드로 바꾸기]. 날짜는 서버의 `nextAt` 을 그대로 보인다(앱은 한 달을 세지 않는다).
 
 **deps** — 두 파일의 JSDoc.
 
-**바꾸는 순서** — `room-entry.js` 의 `switchSecretRoom(change, settle)`: `POST` → 방에서 나옴(대화 저장은 안 지움) → `settle`(내 시크릿룸 다시 읽기 · 코드 입력칸의 옛 코드 비우기 · 이 PC 대화 저장을 `chatHistory.moveRoom` 으로 옮기기) → 새 코드로 입장(`POST` 답을 내 시크릿룸으로 넘겨 다시 읽지 않는다 — 같이 오는 `license` 알림이 읽기를 버려 입장이 멈추지 않게).
+**바꾸는 순서** — `room-entry.js` 의 `switchSecretRoom(change, settle)`: `POST` → 방에서 나옴(대화 저장은 안 지움) → `settle`(내 시크릿룸 다시 읽기 · 코드 입력칸의 옛 코드 비우기 · #일반의 입장 · 읽음 표식을 `chatUiMod.moveRoomMarks` 로, 이 PC 대화 저장을 `chatHistory.moveRoom` 으로 옮기기) → 새 코드로 입장(`POST` 답을 내 시크릿룸으로 넘겨 다시 읽지 않는다 — 같이 오는 `license` 알림이 읽기를 버려 입장이 멈추지 않게).
 
 **함정**
 - 서버의 닫힘 알림(`left` · `reason: closed`)은 `POST` 답보다 먼저도, 늦게도 온다. 바꾸는 동안 온 것은 `switchSecretRoom` 이 받아 안내 없이 나가기만 한다.
 - 답을 못 받았는데 방이 닫혔으면 바뀌었는지 모른다 — «바꾸지 못했어요» 가 아니라 방이 닫혔다고 알리고, 로비가 내 시크릿룸을 다시 읽는다. 이때와 방장의 다른 PC 에서는 이 PC 에만 있던 지난 대화가 옛 코드 자리에 남는다(최근 것은 서버가 새 코드로 준다).
+- 입장 표식(«처음 온 방은 입장 전 대화를 가린다»)은 방 코드마다 이 PC 에 적힌다. 바꾼 PC 만 표식을 옮기므로, 방장의 다른 PC 와 다시 초대받은 손님에게는 새 코드가 «처음 온 방» 이라 바꾸기 전 대화가 안 보인다.
 - 서버는 관리자 종료와 코드 바꾸기를 같은 `closed` 로 알린다 — 시크릿룸 손님에게는 둘 다에 맞는 문구(`SECRET_CLOSED_TEXT`)를 보인다.
-- 켤 때 같은 PR 에서 `codeApi` 의 `noServer` 자리를 진짜 호출(`get()` · `change({ requestId, from })`)로 갈아 끼우고, 도움말 7-8 에 [코드 바꾸기]를 적고 `checks/server-routes.json` 에 endpoint 둘을 더한다.
 
 검사: `checks/sim-secret-code.js`(다시 들어가기 · 대화 저장 옮기기 포함).
 
