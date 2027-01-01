@@ -15,7 +15,6 @@ import {
   SITE_LANGS,
   SITE_TITLE_MAX,
   siteDownloadFromWire,
-  siteErrorMessage,
   siteNewsFromWire,
   siteNewsListFromWire,
   updateSiteNews,
@@ -23,6 +22,7 @@ import {
   type SiteDownload,
 } from '@/entities/homepage/site';
 import { ApiError, isPortError, NO_API_TEXT, PortError } from '@/shared/api';
+import { errorMessage } from '@/shared/lib';
 import { fakeApiOf } from '../shared/fakeApi';
 
 const t = (ko: string, en = '', ja = '') => ({ ko, en, ja });
@@ -165,7 +165,7 @@ describe('홈페이지 소식 · 내려받기 — 서버 길', () => {
   it('API 가 없는 환경이면 «주소 없음» 포트 실패 · 화면 글은 그 까닭', async () => {
     const e = await listSiteNews(null).catch((x: unknown) => x);
     expect(isPortError(e, 'unreachable')).toBe(true);
-    expect(siteErrorMessage(e, '실패')).toBe(NO_API_TEXT);
+    expect(errorMessage(e, '실패')).toBe(NO_API_TEXT);
     await expect(getSiteDownload(null)).rejects.toBeInstanceOf(PortError);
   });
 

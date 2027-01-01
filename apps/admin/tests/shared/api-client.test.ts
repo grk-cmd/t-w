@@ -9,6 +9,7 @@ import {
   isApiConflict,
   PROD_API_BASE_URL,
   shouldFallback,
+  toPortError,
   viaApiOr,
   type Api,
 } from '@/shared/api';
@@ -345,5 +346,14 @@ describe('서버 오류 문구 표', () => {
     expect(apiErrorText(down, '못 불러왔어요')).toBe('못 불러왔어요');
     expect(apiErrorText(new Error('x'), '실패')).toBe('실패');
     expect(errorMessage(unknown, '실패')).toBe('서버가 준 문구');
+  });
+
+  it('포트 실패는 화면의 기본 문구로 덮지 않고 실린 까닭을 보인다 — 닿지 못하면 포트가 고른 문구', () => {
+    const shown = (e: unknown) => errorMessage(toPortError(e, '제보를 지우지 못했어요'), '실패');
+    expect(shown(new ApiError('request', 409, 'CONCURRENT_UPDATE', '서버 문구'))).toBe(CONFLICT_TEXT);
+    expect(shown(new ApiError('notFound', 404, 'BUG_NOT_FOUND', '서버 문구'))).toBe('지워진 글이에요');
+    expect(shown(new ApiError('auth', 401, 'AUTH_REQUIRED', '서버 문구'))).toContain('다시 로그인');
+    expect(shown(new ApiError('unavailable', 502, '', 'API 오류'))).toBe('제보를 지우지 못했어요');
+    expect(shown(new TypeError('Failed to fetch'))).toBe('제보를 지우지 못했어요');
   });
 });

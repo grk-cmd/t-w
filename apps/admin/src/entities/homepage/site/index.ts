@@ -6,7 +6,6 @@ export {
   listSiteNews,
   putSiteDownload,
   siteDownloadFromWire,
-  siteErrorMessage,
   siteNewsFromWire,
   siteNewsListFromWire,
   updateSiteNews,

@@ -4,11 +4,11 @@ import {
   checkDownload,
   downloadConfirmText,
   isSiteConflict,
-  siteErrorMessage,
   useSiteDownload,
   versionChoices,
 } from '@/entities/homepage/site';
 import { useEnv, withProdMark } from '@/shared/api';
+import { errorMessage } from '@/shared/lib';
 import { ErrorLine } from '@/shared/ui';
 import { useSaveWebDownload } from '../model/useSaveWebDownload';
 import styles from './WebDownloadCard.module.css';
@@ -45,7 +45,7 @@ export function WebDownloadCard() {
         setMessage({
           text: isSiteConflict(err)
             ? '다른 곳에서 먼저 고쳤어요 — 지금 값을 다시 불러왔어요'
-            : siteErrorMessage(err, '저장 실패'),
+            : errorMessage(err, '저장 실패'),
           error: true,
         });
       },
@@ -62,7 +62,7 @@ export function WebDownloadCard() {
         누구나 받을 수 있어요. 닫으면 «준비 중» 으로 돌아가요.
       </p>
       {error ? (
-        <ErrorLine>{siteErrorMessage(error, '불러오기 실패')}</ErrorLine>
+        <ErrorLine>{errorMessage(error, '불러오기 실패')}</ErrorLine>
       ) : (
         <form onSubmit={submit}>
           <div className={styles.row}>

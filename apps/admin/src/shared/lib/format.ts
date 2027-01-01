@@ -1,5 +1,6 @@
 import { ApiError, isApiAuthError } from '../api/api';
 import { apiErrorText } from '../api/errorText';
+import { isPortError } from '../api/backend';
 import { isPermissionDenied } from '../api/db';
 
 export function formatDate(ts: number | undefined): string {
@@ -20,6 +21,8 @@ export function errorMessage(error: unknown, fallback: string): string {
   // API 401 은 토큰이 없거나 만료 — 권한 문제와 달리 다시 로그인하면 풀린다
   if (isApiAuthError(error))
     return error.status === 401 ? '로그인이 풀렸어요 — 다시 로그인해 주세요' : DENIED;
+  // 포트 실패는 만들 때 이미 까닭을 문구로 골라 싣는다(toPortError · 포트의 판정)
+  if (isPortError(error)) return error.message;
   // 서버 `code` 문구 표(errorText) — 표에 없는 서버 오류는 서버 message
   if (error instanceof ApiError && (error.kind === 'request' || error.kind === 'notFound'))
     return apiErrorText(error, fallback);
