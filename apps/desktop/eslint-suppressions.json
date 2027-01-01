@@ -408,11 +408,6 @@
       "count": 8
     }
   },
-  "app/parts/support/bug-logs.js": {
-    "tw/no-timer": {
-      "count": 1
-    }
-  },
   "main.js": {
     "tw/no-main-require-renderer": {
       "count": 10

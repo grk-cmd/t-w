@@ -10,7 +10,7 @@
        askImages = 운영자 답변의 «사진 요청» · images = 글쓴이 답글 사진 주소(글쓴이 · 운영자에게만 온다 — 남에게는 [] 와 imageN 만) · imagesGone = 보관 기간이 지나 지움
      write(p) → { number }(p.anon = 공개 글을 게시판에 이름 없이 — 쓸 때만 · 나중에 못 바꾼다) · reply(number, { text, status, images, logIds })(images = uploadImage 가 준 주소 — 그 글의 imageMax 개까지)
      uploadImage(number, dataUrl) → 주소 — JPG · OUT_MAX 이하만(아니면 요청 없이 IMAGE_UPLOAD) · Storage 내 폴더(own-image.js bug) · 그 글을 읽을 때의 로그인 주인으로만 · setVis(number, version, vis) → { vis, version } · like(number) → { likeN, liked }(누른 뒤 서버의 수) · seen(number) → Promise<void>
-     uploadLog(number, { kind, bytes(gzip), coversFrom, coversTo }) → logId · sendLogs(number, { text, logIds }) — 🩺 자동 답글(상태 없음) · revokeLogs(number) — 동의 거두기(끄기만 · 그 글에 올라간 기록도 서버가 지운다) · isTooSoon(err) — 답글을 너무 빨리 이어 보냄
+     uploadLog(number, { kind, bytes(gzip), coversFrom, coversTo }) → logId · sendLogs(number, { text, logIds }) — 🩺 자동 답글(상태 없음) · revokeLogs(number) — 동의 거두기(끄기만 · 그 글에 올라간 기록도 서버가 지운다)
        post.canLog = 운영자의 기록 요청이 열림 · logMax = 압축 크기 상한 · logsConsent = 동의(true · false · null 모름) · comment.askLogs · comment.logs(운영자에게만)
      quota() → { dailyMax(관리자는 null), usedToday } · refreshBadge() → Promise<정수> · badgeCount() → 정수 | null(모름) · reset()
      failOf(err) → { kind, code } — 화면은 서버 code 를 모르고 갈래만 본다(KIND).
@@ -51,7 +51,6 @@ const answerKey = (n) => 'answer:' + n;
 const IMAGE_TYPES = Object.freeze(['image/jpeg']);
 const LOG_KINDS = Object.freeze(['diag', 'error']);
 const LOG_TYPE = 'application/gzip';
-const TOO_SOON = 'BUG_REPLY_TOO_SOON';
 const IMAGE_UPLOAD_CODE = 'IMAGE_UPLOAD', NOT_READ_CODE = 'NOT_RECEIVED';
 
 /* 실패 갈래 — guide = 안내 문구(번호 없음 · 문구는 bug-board.js GUIDE_TEXT) · missing = 없는 글 · private = 남의 비공개 글
@@ -61,7 +60,7 @@ const row = (kind) => Object.freeze({ action: kind, notice: null });
 const SHAPE_CODE = 'SHAPE', INVALID_CODE = 'INVALID';
 /* 서버 code(계약) → 갈래. TwApiErrors.translate 에 넘기는 기능 표 — 공통 표보다 먼저 본다 */
 const ERRORS = Object.freeze({
-  BUG_DAILY_LIMIT: row(KIND.GUIDE), [TOO_SOON]: row(KIND.GUIDE), BUG_NOT_AUTHOR: row(KIND.GUIDE), BUG_NOTICE_NO_REPLY: row(KIND.GUIDE),
+  BUG_DAILY_LIMIT: row(KIND.GUIDE), BUG_REPLY_TOO_SOON: row(KIND.GUIDE), BUG_NOT_AUTHOR: row(KIND.GUIDE), BUG_NOTICE_NO_REPLY: row(KIND.GUIDE),
   BUG_VIS_NOT_AUTHOR: row(KIND.GUIDE), BUG_VIS_LOCKED: row(KIND.GUIDE), BUG_NOTICE_MUST_BE_PUBLIC: row(KIND.GUIDE), BUG_NOTICE_ADMIN_ONLY: row(KIND.GUIDE),
   BUG_NOT_FOUND: row(KIND.MISSING),
   BUG_PRIVATE: row(KIND.PRIVATE),
@@ -358,7 +357,6 @@ function createBugApi(deps){
     list, notices, detail, write, reply, uploadImage, uploadLog, sendLogs, revokeLogs, answer, reportConfig, saveReportLink, setVis, like, seen, quota, refreshBadge,
     badgeCount: () => badge,
     failOf: (err) => failOf(err, errs),
-    isTooSoon: (err) => failOf(err, errs).code === TOO_SOON,
     reset: () => { epoch++; badge = null; ids = newPending(); owners.clear(); },
   };
 }

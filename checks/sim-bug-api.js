@@ -395,7 +395,6 @@ async function judge(S){
     await m.revokeLogs('B-1'); const rv = authed.log[authed.log.length - 1];
     chk(rv.method === 'PATCH' && rv.path === '/v2/bugs/B-1/logs-consent' && JSON.stringify(rv.body) === '{"logsConsent":false}' && rv.opts.expectOwner === 'uid-A', '★ 동의 거두기 — 끄기만 · 그 글을 읽은 로그인 주인으로만');
     { const z = mkL({}); chk((await throws(() => z.m.revokeLogs('B-1')) || {}).code === 'NOT_RECEIVED' && z.authed.log.length === 0, '  글을 읽기 전엔 거두기 요청 0'); }
-    chk(m.isTooSoon({ status: 429, code: 'BUG_REPLY_TOO_SOON' }) && !m.isTooSoon({ status: 400, code: 'BUG_LOGS_NOT_ASKED' }) && !m.isTooSoon(offline()), '  답글 간격 거절만 isTooSoon');
     /* 닿지 못한 자동 답글의 번호를 손으로 쓴 답글이 이어 쓰면 서버가 앞 결과를 돌려줘 답글이 사라진다 */
     let off = true;
     const K = mkL({ canAttachLogs: true, logMaxBytes: 9, logsConsent: true }, { 'POST /v2/bugs/B-1/replies': () => { if(off) throw offline(); return null; } });

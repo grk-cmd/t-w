@@ -28,11 +28,11 @@ function boot(src, o){
     throw new Error('모르는 일 ' + op); };
   const api = { KIND: { MISSING: 'missing', PRIVATE: 'private' }, failOf: (e) => ({ kind: e.k || 'common' }),
     detail: (n) => step('detail', [n]).then(() => X.post), uploadLog: (n, p) => step('up', [n, p.kind], 'id-' + p.kind),
-    revokeLogs: (n) => step('revoke', [n]), isTooSoon: (e) => e.k === 'soon',
+    revokeLogs: (n) => step('revoke', [n]),
     sendLogs: (n, a) => step('send', [n, a.text, a.logIds.join()]).then(() => {
       if(X.clock - X.lastReply < 10000) throw soon();   // 서버의 답글 간격
       X.lastReply = X.clock; if(!X.open) X.post = Object.assign({}, X.post, { canLog: false }); }) };
-  const L = load(src).createBugLogs({ api, wait: (ms) => step('wait', [ms]).then(() => { X.clock += ms; }), store, lib, toast: (m) => X.toasts.push(m), keepFailed: (e) => X.failed.push(e), note: (m) => X.notes.push(m) });
+  const L = load(src).createBugLogs({ api, store, lib, toast: (m) => X.toasts.push(m), keepFailed: (e) => X.failed.push(e), note: (m) => X.notes.push(m) });
   L.onSent((n) => X.sent.push(n));
   const n = (k) => X.log.filter((c) => c[0] === k).length;
   return { L, X, n };
@@ -60,12 +60,11 @@ async function run(src){
     for(const k of ['detail', 'up', 'send', 'pack']){ const { L, X, n } = boot(src, { err: { [k]: new Error('안 됨') } }); await L.start('A'); await flush();
       const before = X.log.length; await flush(); const ok = X.disk.A.length === 1 && X.notes.length === 1 && X.toasts.length === 0 && X.log.length === before && n(k) === 1; X.err = null; await L.checkAll(); got.push(ok && n('send') === (k === 'send' ? 2 : 1)); }
     r.fail = got.every(Boolean); }
-  /* 답글 간격 — 켤 때 세 글을 잇달아 · 기다려도 걸리면 한 번만 더 · 기다리는 사이 계정이 바뀜 */
-  { const a = boot(src, { disk: { A: ['B-3', 'B-2', 'B-1'] }, open: true }); await a.L.start('A'); await flush();
-    const b = boot(src, { err: { send: soon() } }); await b.L.start('A'); await flush();
-    const w = defer(), c = boot(src, { err: { send: soon() }, wait: { wait: w.p }, disk: { A: ['B-1'], B: [] } }); c.L.start('A'); await flush(); c.L.reset(); c.L.start('B'); w.res(); await flush();
-    r.soon = a.X.sent.join() === 'B-3,B-2,B-1' && a.X.disk.A.length === 0 && a.n('wait') === 2 && a.X.notes.length === 0
-      && b.n('send') === 2 && b.n('wait') === 1 && b.X.disk.A.length === 1 && b.X.notes.length === 1 && c.n('send') === 1 && c.n('drop') === 0; }
+  /* 답글 간격 — 켤 때 두 글을 잇달아: 뒤의 글은 걸리고 보관본이 남아 다음에 켤 때 간다 */
+  { const a = boot(src, { disk: { A: ['B-2', 'B-1'] }, open: true }); await a.L.start('A'); await flush();
+    const first = a.X.sent.join() === 'B-2' && a.X.disk.A.join() === 'B-1' && a.n('send') === 2 && a.X.notes.length === 1;
+    a.X.clock += 10000; await a.L.checkAll(); await flush();
+    r.soon = first && a.X.sent.join() === 'B-2,B-1' && a.X.disk.A.length === 0; }
   { const got = [];
     for(const k of ['detail', 'pack', 'up']){ const w = defer(); const { L, X, n } = boot(src, { wait: { [k]: w.p }, disk: { A: ['B-1'], B: [] } }); L.start('A'); await flush(); L.reset(); L.start('B'); w.res(); await flush();
       got.push(n('send') === 0 && n('drop') === 0 && n('up') === (k === 'up' ? 1 : 0) && X.toasts.length === 0 && !L.has('B-1')); }
@@ -121,7 +120,7 @@ async function runUi(src){
   say('── 2. 겹침 · 실패 · 계정 바뀜');
   chk(r.once, '★ 신호 셋이 겹쳐도 한 번만 보낸다');
   chk(r.fail, '★ 받기 · 싸기 · 올리기 · 답글 실패 — 보관본은 그대로 · 진단 기록에 한 줄 · 스스로 다시 하지 않고 다음 신호 때 보낸다');
-  chk(r.soon, '★ 답글 간격(10초)에 걸리면 잠시 뒤 한 번만 더 — 켤 때 세 글이 모두 간다 · 또 걸리면 다음 신호로 · 그새 계정이 바뀌면 안 보낸다');
+  chk(r.soon, '★ 답글 간격(10초)에 걸린 글은 그 자리에서 다시 보내지 않고 보관본을 남겨 다음 신호에 보낸다');
   chk(r.epoch, '★ 중간에 계정이 바뀌면 멈춘다 — 답글 0 · 앞 계정 보관본을 건드리지 않는다');
   say('── 3. 그만두기 · 보관');
   chk(r.revoke, '★ 그만두기 — 서버가 되면 보관본을 지운다 · 실패하면 던지고 그대로 · 보내는 중이면 끝난 뒤에 거둔다');
@@ -154,10 +153,6 @@ async function runUi(src){
     ['올린 뒤 계정을 안 봄', "logIds.push(await api.uploadLog(number, p));\n      if(!live()) return;", 'logIds.push(await api.uploadLog(number, p));', 'epoch'],
     ['보낸 뒤 안 지움', "    if(!live()) return;\n    await forget(number, live);\n    if(!live()) return;\n    toast(", '    toast(', 'send'],
     ['거두기 실패를 삼킴', 'await api.revokeLogs(number);', 'try{ await api.revokeLogs(number); }catch(_){}', 'revoke'],
-    ['간격에 걸려도 다시 안 보냄', 'if(!live() || !api.isTooSoon(e)) throw e;', 'throw e;', 'soon'],
-    ['아무 실패나 다시 보냄', 'if(!live() || !api.isTooSoon(e)) throw e;', '', 'fail'],
-    ['덜 기다림', 'const REPLY_GAP_MS = 11000;', 'const REPLY_GAP_MS = 9000;', 'soon'],
-    ['기다린 뒤 계정을 안 봄', "await wait(REPLY_GAP_MS);\n      if(!live()) return;", 'await wait(REPLY_GAP_MS);', 'soon'],
     ['보관 뒤 목록을 다시 안 읽음', 'await relist(live); })', 'kept.add(number); })', 'keep'],
   ];
   const red = await Promise.all(M.map(async ([, a, b, k]) => { if(SRC.L.split(a).length !== 2) return false; try{ return !(await run(SRC.L.replace(a, () => b)))[k]; }catch(_){ return true; } }));
