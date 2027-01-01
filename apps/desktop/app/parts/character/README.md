@@ -611,7 +611,7 @@
 
 ## animal.js — 🐾 동물 생성기 · 동물 카드
 
-- **귀 «움직임 멈추기»**(B-1221-51): 귀 탭 체크 칸 → `def.animalEarStill === true`(켰을 때만 싣는다). 멈추는 일은 `rig-anim.js` 가 좌석의 `charDef` 를 보고 한다 — 내 화면 · 친구 화면이 같은 규칙. 저장 `slot-save.js` · 이어받기 `creator/creator-save.js` · 친구 화면 새로 그리기 판정 `room/room-entry.js` · 복제 코드 `packages/char-core`. 서버가 이 값을 받을 때까지 칸을 숨긴다(`TwServerFeatures` `animalEarStill`).
+- **귀 «움직임 멈추기»**(B-1221-51): 귀 탭 체크 칸 → `def.animalEarStill === true`(켰을 때만 싣는다). 멈추는 일은 `rig-anim.js` 가 좌석의 `charDef` 를 보고 한다 — 내 화면 · 친구 화면이 같은 규칙. 저장 `slot-save.js` · 이어받기 `creator/creator-save.js` · 친구 화면 새로 그리기 판정 `room/room-entry.js` · 복제 코드 `packages/char-core`. 서버는 캐릭터 저장과 방 전달에서 def 를 그대로 다룬다(#1490). 갤러리에 올리는 공개 코드(DCP1)는 서버 검사가 허용 이름에 이 값을 더한 뒤에 받는다 — 앱 안의 복제 코드 만들기 · 불러오기는 서버를 거치지 않는다.
 
 - **책임**: 예전엔 app.js 다음 `<script>` 로 실려 app.js 맨 위 이름을 그냥 불렀다(R7). 지금은 `TwAnimal.createAnimal(deps)` 로 받는다 — app.js 보다 먼저 싣고(html), app.js 끝의 «화면 모듈 둘(M23)» 줄에서 INIT 뒤에 만든다(옛 «app.js 다음 script» 와 같은 때 · 같은 차례).
 - **받는 deps**: 값 `lightToneMod` · `loader` · `focusLevelMod` · `accountStoreMod`(해금 기록 계정 칸) · `accountJsonStoreMod`(동물 프리셋 JSON 칸) · `ANIMAL_HAND_REST` · `partPaintMod` · `slots`(제자리 고침 — 다시 대입 안 됨) · `slotSaveMod` · `Presence` · `LIGHT_PRESET` · `serverFeatures`(서버가 받는 기능 표) · 함수 아홉(`normalizeModel` · `toast` · `bindHold` · `applyDesktopRunClass` · `renderLauncher` · `applyCharToSeat` · `layoutSeats` · `openCreator` · `saveCurSlot`) · 읽는 함수 넷(`isAdmin` · `curSlot` · `creatorMode` · `creatorOpen`) · 쓰는 함수 둘(`setCurSlot` · `setCreatorOpen`).
