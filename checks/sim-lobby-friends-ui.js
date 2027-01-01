@@ -11,6 +11,7 @@ const need = (f) => { try{ return fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\
 const SRC = need('lobby-friends-ui.js'), FS_SRC = need('friends-sub.js'), INBOX_SRC = need('myhome-inbox.js'), HTML = need('desk-companion-prototype.html');
 const SH = (() => { const w = {}; new Function('window', 'module', need('safe-html.js'))(w, undefined); return w.TwSafeHtml; })();
 const load = (src) => { const w = {}; new Function('window', 'TwSafeHtml', src)(w, SH); return w.TwLobbyFriendsUi; };
+const TIER = (doc) => { const w = {}; new Function('window', 'module', 'document', need('lv-tier.js'))(w, undefined, doc); const T = w.TwLvTier.createLvTier({}); return (f) => T.lvBadgeEl(f.level, f.cyc >= 1 ? { cyc: f.cyc, lv: f.clv, color: '#abc' } : null); };   // 배지는 진짜 모듈
 const FS = (() => { const w = {}; new Function('window', 'module', 'console', FS_SRC)(w, undefined, { warn(){}, log(){} }); return w.TwFriendsSub; })();
 
 /* 방 판단은 앱이 넘기는 진짜 함수 둘을 그대로 쓴다 */
@@ -19,7 +20,7 @@ const tagOf = fnOf('_friendRoomTag'), inRoomOf = fnOf('_friendInRoom');
 const RULES = { inRoom: inRoomOf, tagOf, nameOf: (f) => String(f.name || '이름 없음') };
 
 const IDS = { a: {}, b: {}, c: {}, d: {}, e: {}, f: {} };
-const NAMES = { a: { name: '하늘', level: 12, avatar: 'https://example.test/a.png' }, b: { name: '가람', level: null }, c: { name: '나비<b>', level: 3, avatar: 'javascript:alert(1)' }, d: { name: '바다', level: 5 }, e: { name: '다솜', level: 7 }, f: { name: '라온', level: 1 } };
+const NAMES = { a: { name: '하늘', level: 12, avatar: 'https://example.test/a.png' }, b: { name: '가람', level: null }, c: { name: '나비<b>', level: 3, avatar: 'javascript:alert(1)' }, d: { name: '바다', level: 5 }, e: { name: '다솜', level: 7 }, f: { name: '라온', level: 999, cyc: 1, clv: 5 } };
 const PRESENCE = {
   a: { online: true, room: 'PLAY-MFEG', inRoom: true, locked: false },
   b: { online: true, room: null, inRoom: true, locked: false },          // 시크릿룸 — 코드가 안 온다
@@ -32,7 +33,7 @@ const PRESENCE = {
 function mkDom(){
   const byId = {};
   const node = (tag, id) => {
-    const n = { tag, id, children: [], hidden: false, className: '', attrs: {}, listeners: {}, scrollTop: 0, _text: '',
+    const n = { tag, id, children: [], hidden: false, className: '', attrs: {}, style: { setProperty(k, v){ this[k] = v; }, removeProperty(k){ delete this[k]; } }, listeners: {}, scrollTop: 0, _text: '',
       get textContent(){ return this._text + this.children.map((c) => c.textContent).join(''); },
       set textContent(v){ this._text = String(v); this.children = []; },
       set innerHTML(_v){ throw new Error('innerHTML 을 쓰면 안 된다'); },
@@ -43,7 +44,7 @@ function mkDom(){
     };
     return n;
   };
-  const doc = { popup: null, getElementById: (id) => byId[id] || (byId[id] = node('div', id)), createElement: (t) => node(t), querySelector: (s) => (s === '.app-popup-ov' ? doc.popup : null) };
+  const doc = { popup: null, getElementById: (id) => byId[id] || (byId[id] = node('div', id)), createElement: (t) => node(t), createTextNode: (s) => { const n = node('#text'); n.textContent = s; return n; }, querySelector: (s) => (s === '.app-popup-ov' ? doc.popup : null) };
   doc.getElementById('lobbyFriendsWin').hidden = true;
   return doc;
 }
@@ -65,7 +66,7 @@ async function mk(src, o){
   fsub.start('ME', (f) => { E.friends = f; }, () => {});
   await flush();
   E.ui = load(src).createLobbyFriendsUi({ document: doc, friends: () => E.friends, friendsSub: fsub, friendInRoom: inRoomOf, friendRoomTag: tagOf,
-    shownName: (n) => String(n || '이름 없음'), askVisit: (fid) => E.asked.push(fid),
+    shownName: (n) => String(n || '이름 없음'), friendLvBadgeEl: TIER(doc), askVisit: (fid) => E.asked.push(fid),
     inRoom: () => E.inRoom, onRoomChanged: (fn) => E.roomFns.push(fn), escRegisterWindow: (w) => { E.esc = w; } });
   E.text = () => $('lobbyFriendsList').textContent;
   E.live = () => { E.pres.onChange(PRESENCE); E.pres.onStatus('live'); };
@@ -100,7 +101,11 @@ async function judge(src, quiet){
   const go = E.$('lobbyFriendsList').all('lb-fr-go');
   t(go.map((b) => b.textContent).join('|') === '🔒 PLAY-9XRA ›|PLAY-MFEG ›', '★ 비밀번호 방은 🔒 코드 · 아니면 코드만');
   t(E.$('lobbyFriendsList').all('lb-fr-on').length === 2 && E.$('lobbyFriendsList').all('lb-fr-on').every((n) => n.textContent === '온라인' && !n.onclick) && !E.text().includes('SCRT'), '★ 시크릿룸은 «온라인» 글자뿐 — 코드가 없고 누를 수 없다');
-  t(E.$('lobbyFriendsTitle').textContent === '친구 목록 · 4명' && E.text().includes('나비<b>') && E.text().includes('Lv.12') && !E.text().includes('Lv.null'), '제목에 인원 · 이름은 글로만 · 모르는 레벨은 안 적음');
+  t(E.$('lobbyFriendsTitle').textContent === '친구 목록 · 4명' && E.text().includes('나비<b>') && E.text().includes('하늘Lv12') && E.text().includes('가람온라인'), '제목에 인원 · 이름은 글로만 · 모르는 레벨은 안 적음');
+  {
+    const b = E.$('lobbyFriendsList').all('mh-flv')[2];
+    t(b.textContent === '☆5' && b.style['--pre-c'] === '#abc' && !E.text().includes('999'), '★ 회차 친구는 별 + 이번 바퀴 레벨 · 고른 색(누적 999 아님)');
+  }
   {
     const ava = E.$('lobbyFriendsList').all('lb-fr-ava');
     t(ava[0].children.length === 0 && ava[0].textContent === '🙂' && ava[1].children.length === 1 && ava[1].children[0].src === 'https://example.test/a.png', '★ 사진은 허용된 그림 주소만 · 아니면 🙂');

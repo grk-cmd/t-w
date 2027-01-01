@@ -129,7 +129,7 @@ function build(ovSrc, expSrc, lmSrc){
   const wp = new V3();
   const ov = win.TwOverhead.createOverhead({
     ANIMAL_RUN_SCALE: 0.4, _chatEsc: (s) => s, _diceSvg: () => '', _starPaint: () => {}, _wpTmp3: wp,
-    camera: {}, chatUiMod: {}, rtHub: { store: { onMessage: (t, fn) => { if(t === 'announce') env.ann = fn; } } }, focusLevelMod: () => ({ lvStarStr: () => '' }), getDisplayName: () => '나',
+    camera: {}, chatUiMod: {}, rtHub: { store: { onMessage: (t, fn) => { if(t === 'announce') env.ann = fn; } } }, lvStarStr: () => '', getDisplayName: () => '나',
     officeMode: () => () => false, renderer: { domElement: env.canvas }, seatScale: () => 1, seats: [], tricksMod: { BONK_BUBBLE_MARK: '[bonk]' },
   });
   const exp = win.TwExpBar.createExpBar({ _focusTotalSec: () => 1234, _starPaint: () => {}, lvBarClass: () => 'lv1', lvStarBarClass: () => 'lvs', overheadMod: ov, bindLabelDrag: () => {} });

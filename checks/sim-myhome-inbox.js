@@ -24,7 +24,7 @@ let pass = 0, fail = 0, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['myhome-inbox.js', 'myhome-hooks.js', 'inbox-sections.js', 'friend-groups.js', 'gift-box.js', 'gift-api.js', 'api-errors.js'];
+const need = ['lv-tier.js', 'myhome-inbox.js', 'myhome-hooks.js', 'inbox-sections.js', 'friend-groups.js', 'gift-box.js', 'gift-api.js', 'api-errors.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ console.log('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -159,8 +159,8 @@ function mkEnv(o){
     mhScheduler: { refreshBellBadge: () => { env.bell++; } },
     myHomeFriends: () => env.friends, friendsNotice: () => env.notice, FRIEND_MAX: 100, friendVisit: o.noVisit ? null : { ask: (fid) => env.calls.push('visit ' + fid) },
     mhStripHtml: (h) => String(h || '').replace(/<[^>]*>/g, ''),
-    starFromRemote: (f) => (f && f.star) ? { color: f.star, cyc: 2, lv: 7 } : null, lvStarBadgeClass: () => 'lv-star lvx', lvStarStr: (n) => '★' + n,
-    lvBadgeClass: (n) => 'lv' + n, openFriendHomeView: (fid) => env.homeView.push(fid), renderMhProfileRail: () => { env.profileRail++; },
+    starFromRemote: (f) => (f && f.star) ? { color: f.star, cyc: 2, lv: 7 } : null, lvBadgeParts: (() => { const w = {}; new Function('window', 'module', 'document', SRC['lv-tier.js'])(w, undefined, undefined); return w.TwLvTier.createLvTier({}); })().lvBadgeParts,   // 진짜 모듈
+    openFriendHomeView: (fid) => env.homeView.push(fid), renderMhProfileRail: () => { env.profileRail++; },
     mallangMod: env.mallangMod, giftBox: env.giftBox,
     removeFriend: async (u, f) => { env.calls.push('removeFriend ' + u + ' ' + f); },
     setFavorite: (fid, on) => { env.calls.push('fav ' + fid + ' ' + on); return Promise.resolve(true); },
@@ -631,7 +631,7 @@ async function behave(src){
       chk(rows().length === 2 && rows().every(r => !/mh-flv/.test(r.innerHTML)), '  잘못된 레벨(0 · 글자)도 배지 없음 — Lv.1 로 그리지 않는다');
       e.friends = keep; m.renderMyHomeFriendList(); }
     chk(/ 🏠/.test(rBob.innerHTML) && / 🏠/.test(rAli.innerHTML) && !/🏠/.test(rZed.innerHTML), '🏠 — 시크릿룸이어도 붙는다(코드만 안 보인다)');
-    chk(/<i class="lvp">Lv<\/i>12/.test(rBob.innerHTML) && !/mh-flv/.test(rAli.innerHTML) && /mh-flv lv-star lvx" style="--pre-c:#ff0"><i class="pre">★2<\/i>7/.test(rCarl.innerHTML), '레벨 배지 — 레벨 없으면 안 붙음 · 회차 친구는 별');
+    chk(/<i class="lvp">Lv<\/i>12/.test(rBob.innerHTML) && !/mh-flv/.test(rAli.innerHTML) && /mh-flv lv-star lvx" style="--pre-c:#ff0"><i class="pre">★<\/i>7/.test(rCarl.innerHTML), '레벨 배지 — 레벨 없으면 안 붙음 · 회차 친구는 별');
     chk(/mh-fsub">안녕</.test(rBob.innerHTML) && /mh-fsub">온라인</.test(rAli.innerHTML) && /mh-fsub">오프라인</.test(rZed.innerHTML), '한 줄 요약 — 소개글은 태그를 걷어 낸 글자 · 없으면 온라인 / 오프라인');
     const avZ = rZed.querySelector('.mh-favatar'), avC = rCarl.querySelector('.mh-favatar');
     chk(avZ.children.length === 0 && avC.children.length === 1 && avC.children[0].src === 'data:image/png;base64,AA' && avC.title === '클릭 = Carl 마이홈 관람' && !/title="[^"]*\$/.test(rCarl.innerHTML), '아바타 — data:image · http(s) 만 · title 은 프로퍼티로');
@@ -716,7 +716,7 @@ async function runAll(MI){
 
   say('── 8. mutation test');
   const BREAKS = [
-    ['MI', "    const n = parseInt(lv,10);\n    if(!(n >= 1)) return '';", "    if(lv == null) return '';\n    const n = Math.max(1, parseInt(lv,10) || 1);", '잘못된 레벨(0 · 글자)을 Lv.1 배지로(옛 `|| 1`)'],
+    ['MI', 'lvBadgeParts(f.level, starFromRemote(f))', 'lvBadgeParts(f.level, null)', '회차 친구를 누적 레벨로 그림'],
     ['MI', '_inboxFilter = inboxSec.normCat(_inboxFilter);', '', "옛 'gift' 필터를 안 되돌림"],
     ['MI', "[saveBtn, { label:'취소' }]);", "[saveBtn, { label:'삭제', danger:true }, { label:'취소' }]);", '⭐ 선물 우클릭에 삭제 단추가 붙음'],
     ['MI', "const saveBtn = { label:'저장', run: ()=>giftSave.save({ imgUrl: g.imageUrl, fromName: g.senderName, ts: g.sentAt }) };", "const saveBtn = { label:'저장' };", '[저장] 이 아무것도 안 함'],

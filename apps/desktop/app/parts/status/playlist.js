@@ -40,10 +40,7 @@ const asyncPrompt = deps.asyncPrompt;                // 🎵 링크 추가 · �
 const shownFocusLevel = deps.shownFocusLevel;   // 내 레벨 — 서버 진척을 못 받았으면 null(배지를 비운다)
 const myFocusShow = deps.myFocusShow;
 const starFromRemote = deps.starFromRemote;
-const lvBadgeClass = deps.lvBadgeClass;
-const lvStarBadgeClass = deps.lvStarBadgeClass;
-const lvStarStr = deps.lvStarStr;
-const _starPaint = deps.starPaint;
+const _plFillLv = deps.fillLvBadge;   // 레벨 배지(focus/lv-tier.js)
 // 🏠 마이홈 — app.js 의 let(다시 대입)과 구경 가기
 const myhomeAvatar = deps.myhomeAvatar;             // 읽는 함수 — 내 사진(상태 주인 myhome-store.js · 아직 못 받았으면 null)
 const _myHomeFriends = deps.myHomeFriends;           // 읽는 함수 — 친구 목록 캐시(구독마다 다시 대입 · 이 줄보다 뒤에 선언)
@@ -639,22 +636,6 @@ function _plSyncSel(){
 }
 
 /* ═══ 🎵 플레이리스트 화면 — 명함 · 목록 · 흐르는 제목 · 미니미 · 파도타기 ═══ */
-/* 레벨 배지 — 친구 목록(_lvBadge)과 **같은 함수**를 쓴다.
-   ★ 레벨을 모르는 상대(구버전 접속)는 배지를 아예 숨긴다 — Lv.1 로 오해되지 않게. */
-function _plFillLv(el, lv, star){
-  if(!el) return;
-  el.textContent = '';
-  /* 🌟 회차면 'Lv' 자리에 별이 선다(★342) — 숫자는 **이번 바퀴** 레벨(star.lv). 배지 별은 흰색 고정(CSS .mh-flv .pre). */
-  const n = star ? star.lv : parseInt(lv, 10);
-  if(!star && !(n >= 1)){ el.className = ''; _starPaint(el, null); return; }   // 레벨을 모름(없음 · 0 · 글자) — Lv.1 로 그리지 않는다
-  el.className = 'mh-flv ' + (star ? lvStarBadgeClass() : lvBadgeClass(n));
-  const p = document.createElement('i');
-  if(star){ p.className = 'pre'; p.textContent = lvStarStr(star.cyc); }
-  else { p.className = 'lvp'; p.textContent = 'Lv'; }
-  el.appendChild(p);
-  el.appendChild(document.createTextNode(String(n)));
-  _starPaint(el, star);
-}
 /* 사진 칸 채우기 — 사진이 없으면 실루엣 글자로 떨어진다(칸이 비면 줄이 무너져 보인다). */
 function _plFillAva(el, url){
   if(!el) return;

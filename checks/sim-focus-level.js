@@ -1,7 +1,7 @@
 /* ═══ ⭐ sim-focus-level.js — ⭐ 포커스 레벨 · 공유 · 태블릿 모듈 구조 (2026-10-14 신설 · 앱 FSD 26번) ═══════════════
-   focus-level.js — 오늘치 쌓기 · 서버 레벨을 읽는 이름 · 별 문자열 · 태블릿. 레벨 · 회차 · 별 색의 값은 서버 진척(focus-progress.js — sim-focus-progress.js)이 맡는다.
+   focus-level.js — 오늘치 쌓기 · 서버 레벨을 읽는 이름 · 태블릿. 레벨 · 회차 · 별 색의 값은 서버 진척(focus-progress.js — sim-focus-progress.js)이 맡는다.
    여기서는 모듈 모양 · 서버 밖으로 아무것도 안 보내는 것을 본다.
-   ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름 23개(STAR_PALETTE · _mobile… · addFocusSeconds · focusCycleOf · formatHMS · getFocusLevel · shownFocusLevel · levelGate · tellLevelUnknown · LEVEL_FAILED_TEXT · LEVEL_LOADING_TEXT · getStarColor · lvStarStr · myFocusShow · myStarOut · setStarColor · starFromRemote)
+   ・1절: 만들 때 — 아무 이름이나 받아 주는 가짜 DOM · deps 위에서 던지지 않고 만들어진다 · 내놓는 이름(STAR_PALETTE · _mobile… · addFocusSeconds · focusCycleOf · formatHMS · getFocusLevel · shownFocusLevel · levelGate · tellLevelUnknown · LEVEL_FAILED_TEXT · LEVEL_LOADING_TEXT · getStarColor · myFocusShow · myStarOut · setStarColor · starFromRemote)
    ・2-3절: 레벨 모름(B-1128-2) — getFocusLevel · shownFocusLevel 은 못 받았으면 null · levelGate 는 'ok' · 'low' · 'unknown' · tellLevelUnknown 은 못 받았으면 «불러오지 못했어요 [다시 시도]»(reload(true)) · 받는 중이면 «불러오는 중»
    ・3절: mutation test — 글을 망가뜨려 위 판정이 빨강이 되는지 스스로 굴려 본다
    [실행] app.js · desk-companion-prototype.html · focus-level.js 가 있는 폴더에서(러너 스테이징이면 깊은 자리에서 끌어올린다). */
@@ -21,7 +21,7 @@ const FN_DEPS = ["addFocusToday","findMySeat","getMyUserId","notifyError","rtOnM
 const VAL_DEPS = ["progress","FOCUS_CYCLE_CAP","FOCUS_CYCLE_SEC","FOCUS_LEVEL_CAP_HOURS","Presence","focusApi","focusStore"];
 const GET_DEPS = ["_focusTotalStarted","_acctDetached","_focusSessionSec","wdDraftDef"];
 const SET_DEPS = ["setFocusSessionSec"];
-const EXPORTS = ["STAR_PALETTE","_mobileBubbleText","_mobileCleanApp","_mobileCountsHere","_mobileChalState","_mobileOn","_mobileRoomLabel","startMobile","mobileTabShown","_seatMobileApp","addFocusSeconds","focusCycleOf","formatHMS","getFocusLevel","shownFocusLevel","levelGate","tellLevelUnknown","LEVEL_FAILED_TEXT","LEVEL_LOADING_TEXT","getStarColor","lvStarStr","myFocusShow","myStarOut","setStarColor","starFromRemote"];
+const EXPORTS = ["STAR_PALETTE","_mobileBubbleText","_mobileCleanApp","_mobileCountsHere","_mobileChalState","_mobileOn","_mobileRoomLabel","startMobile","mobileTabShown","_seatMobileApp","addFocusSeconds","focusCycleOf","formatHMS","getFocusLevel","shownFocusLevel","levelGate","tellLevelUnknown","LEVEL_FAILED_TEXT","LEVEL_LOADING_TEXT","getStarColor","myFocusShow","myStarOut","setStarColor","starFromRemote"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */

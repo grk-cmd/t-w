@@ -17,7 +17,7 @@ const FN_DEPS = [];
 const VAL_DEPS = [];
 const GET_DEPS = [];
 const SET_DEPS = [];
-const EXPORTS = ["lvTierNum","_starPaint","npStarFill","lvBadgeClass","lvBarClass","lvStarBadgeClass","lvStarBarClass"];
+const EXPORTS = ["lvBadgeParts","fillLvBadge","lvBadgeEl","lvStarStr","lvTierNum","_starPaint","npStarFill","lvBadgeClass","lvBarClass","lvStarBadgeClass","lvStarBarClass"];
 
 /* 아무 이름 · 아무 부름이나 받아 주는 가짜 — 만들 때 하는 일(버튼 연결 · 저장값 읽기)이 던지지 않는지만 본다.
    then 도 받는다 — 만들 때 부르는 서버 요청(.then 잇기)이 던지지 않게(풀리지는 않는다) */
@@ -51,18 +51,48 @@ function judgeAll(mod){
   return r;
 }
 
-const rows = judgeAll(MOD);
+/* 배지 — 입력 → 출력. 별 글자 규칙은 sim-signup 이 본다 */
+function judgeBadge(mod){
+  const r = [];
+  const t = (ok, msg) => r.push([!!ok, msg]);
+  const mk = (tag) => ({ tag, className: '', kids: [], own: '', vars: {},
+    style: { setProperty(k, v){ this[k] = v; }, removeProperty(k){ delete this[k]; } },
+    get textContent(){ return this.own + this.kids.map(k => k.textContent).join(''); }, set textContent(v){ this.own = String(v); this.kids = []; },
+    appendChild(c){ this.kids.push(c); return c; } });
+  const doc = { createElement: mk, createTextNode: (s) => { const n = mk('#text'); n.textContent = s; return n; } };
+  const win = {};
+  new Function('window', 'document', 'module', mod)(win, doc, undefined);
+  const M = win.TwLvTier.createLvTier({});
+  const badge = (f) => M.lvBadgeEl(f.level, f.cyc ? { cyc: f.cyc, lv: f.clv, color: '#abc' } : null);
+  t([null, undefined, 0, -1, 'x'].every(v => M.lvBadgeParts(v, null) === null && badge({ level: v }) === null), '모르는 레벨(없음 · 0 · 음수 · 글자)은 배지 없음');
+  const one = badge({ level: 1 }), top = badge({ level: 999 });
+  t(one.textContent === 'Lv1' && one.className === 'mh-flv t1' && top.textContent === 'Lv999' && /^mh-flv t12\b/.test(top.className), '레벨 1 · 999 — Lv + 숫자 · 티어 클래스');
+  const star = badge({ level: 999, cyc: 1, clv: 5 });
+  t(star.textContent === '☆5' && star.className === 'mh-flv lv-star lvx' && star.kids[0].className === 'pre' && star.style['--pre-c'] === '#abc', '회차 — 별 + 이번 바퀴 레벨 · 고른 색(누적 999 아님)');
+  const noLv = badge({ level: null, cyc: 2, clv: 1 });
+  t(noLv && noLv.textContent === '★1', '누적 레벨이 없어도 회차를 알면 그린다');
+  M.fillLvBadge(star, 7, null);
+  t(star.textContent === 'Lv7' && !('--pre-c' in star.style), '같은 요소를 다시 채우면 별 · 색이 남지 않는다');
+  M.fillLvBadge(star, null, null);
+  t(star.textContent === '' && star.className === '', '모르는 레벨로 다시 채우면 비운다');
+  return r;
+}
+
+const rows = judgeAll(MOD).concat(judgeBadge(MOD));
 say('── 1. 만들 때');
 rows.forEach(([ok, msg]) => chk(ok, msg));
 say('── 2. mutation test: 하나라도 못 잡으면 빨강');
 const breaks = [
   ['전역 이름 안 걺', m => m.replace('window.TwLvTier = api;', '')],
-  ['내놓는 이름이 늘어남', m => m.replace(/return \{/, 'return { _mutated: 1,')],
+  ['내놓는 이름이 늘어남', m => m.replace(/return \{(?=\s+lvBadgeParts)/, 'return { _mutated: 1,')],
+  ['회차에 누적 레벨을 적음', m => m.replace('num: star.lv,', 'num: lv,')],
+  ['모르는 레벨을 1 로', m => m.replace('if(!(n >= 1)) return null;\n  return { cls', 'if(!(n >= 1)) return { cls: "mh-flv", preCls: "lvp", pre: "Lv", num: 1, color: null };\n  return { cls')],
+  ['별 색을 안 걷음', m => m.replace("else el.style.removeProperty('--pre-c');", '')],
   ['만들 때 던짐', m => m.replace('function createLvTier(deps){', 'function createLvTier(deps){ throw new Error("mutation");')],
 ];
 for(const [name, fm] of breaks){
   const m2 = fm(MOD), changed = m2 !== MOD;
-  let rows2; try{ rows2 = judgeAll(m2); }catch(_){ rows2 = [[false, '던짐']]; }
+  let rows2; try{ rows2 = judgeAll(m2).concat(judgeBadge(m2)); }catch(_){ rows2 = [[false, '던짐']]; }
   chk(changed && rows2.some(([ok]) => !ok), name + (changed ? '' : ' — 바꿀 글을 못 찾음'));
 }
 say(`\n${fail ? '✗' : '✓'} 통과 ${pass} · 실패 ${fail}`);

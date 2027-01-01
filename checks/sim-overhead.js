@@ -21,9 +21,9 @@ const LMS = ["label-measure.js","parts/room/label-measure.js","app/parts/room/la
 if(!LMS){ say('  ? 원본 못 찾음 — label-measure.js'); process.exit(2); }
 const NET_PRE = NET + '\n' + LMS + '\nvar TwNetReady = window.TwNetReady, TwLabelMeasure = window.TwLabelMeasure;\n';
 
-const FN_DEPS = ["_chatEsc","_diceSvg","_starPaint","getDisplayName","seatScale","npStarFill"];
+const FN_DEPS = ["_chatEsc","_diceSvg","_starPaint","getDisplayName","seatScale","npStarFill","lvStarStr"];
 const VAL_DEPS = ["ANIMAL_RUN_SCALE","_wpTmp3","camera","chatUiMod","renderer","rtHub","seats","tricksMod"];
-const GET_DEPS = ["focusLevelMod","officeMode"];
+const GET_DEPS = ["officeMode"];
 const SET_DEPS = [];
 const EXPORTS = ["NAMEPLATE_BELOW_EXPBAR","beginLabelFrame","canvasRect","labelSize","nameplateHeight","_officeDemojiHtml","_seatLabelName","setSeatMenu","setLabelDrag","bindLabelDrag","dismissSeatHeadBubble","ensureSeatLabelsLayer","nameplateEnabled","setNameplateEnabled","projectWorldToScreenPx","removeSeatLabels","setSeatHeadBubble","setSeatNamePlate","statusBubbleEnabled","setStatusBubbleEnabled"];
 
@@ -146,7 +146,7 @@ say('── 4. 💭 머리 위 상태 말풍선 — 설정으로 끄기 · 눌�
     const api = new Function('window', 'document', 'localStorage', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'getComputedStyle', 'THREE', 'module', NET_PRE + src + '\nreturn window.TwOverhead;')(
       { devicePixelRatio: 1, addEventListener(){}, getComputedStyle: () => ({}) }, doc, ls, () => 0, () => {}, () => 0, () => ({}), { Vector3: function(){ return V3(); } }, undefined);
     const m = api.createOverhead({ ANIMAL_RUN_SCALE: 1, _chatEsc: (x) => x, _diceSvg: () => '', _starPaint: () => '', getDisplayName: () => '나', seatScale: () => 1, _wpTmp3: V3(), camera: {}, chatUiMod: {},
-      renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) } }, seats: [], tricksMod: { BONK_BUBBLE_MARK: '[bonk]' }, focusLevelMod: () => ({}), officeMode: () => false,
+      renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) } }, seats: [], tricksMod: { BONK_BUBBLE_MARK: '[bonk]' }, officeMode: () => false,
       npStarFill: () => '', rtHub: { store: { onMessage(){} } }, ...(extra || {}) });
     return { m, store, api };
   };

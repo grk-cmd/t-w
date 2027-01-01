@@ -925,10 +925,7 @@ const plMod = TwPlaylist.createPlaylist({
   shownFocusLevel: (...a)=>focusLevelMod.shownFocusLevel(...a),
   myFocusShow: (...a)=>focusLevelMod.myFocusShow(...a),
   starFromRemote: (...a)=>focusLevelMod.starFromRemote(...a),
-  lvBadgeClass: (...a)=>lvTierMod.lvBadgeClass(...a),
-  lvStarBadgeClass: (...a)=>lvTierMod.lvStarBadgeClass(...a),
-  lvStarStr: (...a)=>focusLevelMod.lvStarStr(...a),
-  starPaint: (...a)=>lvTierMod._starPaint(...a),
+  fillLvBadge: (...a)=>lvTierMod.fillLvBadge(...a),
   // 🏠 마이홈
   myhomeAvatar: ()=>myhomeStoreMod.avatar(),
   myHomeFriends: ()=>_myHomeFriends,
@@ -1593,9 +1590,7 @@ const inboxMod = TwMyHomeInbox.createMyHomeInbox({
   friendVisit: friendVisit,
   mhStripHtml: (...a)=>richTextMod._mhStripHtml(...a),
   starFromRemote: (...a)=>focusLevelMod.starFromRemote(...a),
-  lvStarBadgeClass: (...a)=>lvTierMod.lvStarBadgeClass(...a),
-  lvStarStr: (...a)=>focusLevelMod.lvStarStr(...a),
-  lvBadgeClass: (...a)=>lvTierMod.lvBadgeClass(...a),
+  lvBadgeParts: (...a)=>lvTierMod.lvBadgeParts(...a),
   openFriendHomeView: (...a)=>mhVisitMod.openFriendHomeView(...a),
   renderMhProfileRail: (...a)=>myHomeUiMod.renderMhProfileRail(...a),
   twNav: twNav,
@@ -2242,9 +2237,8 @@ const overheadMod = TwOverhead.createOverhead({
   _wpTmp3: statusChipMod._wpTmp3,
   camera: camera,
   chatUiMod: chatUiMod,
-  focusLevelMod: ()=>focusLevelMod,
   getDisplayName: (...a)=>getDisplayName(...a),
-  npStarFill: (...a)=>lvTierMod.npStarFill(...a),
+  npStarFill: (...a)=>lvTierMod.npStarFill(...a), lvStarStr: lvTierMod.lvStarStr,
   officeMode: ()=>officeModeMod.officeMode(),
   renderer: renderer,
   rtHub: TwRtHub,
@@ -3741,7 +3735,7 @@ TwRoomLobbyUi.createRoomLobbyUi({
 });
 TwLobbyFriendsUi.createLobbyFriendsUi({   // 👥 로비의 [친구 목록] — 지금 방에 있는 친구
   document, friends: ()=>_myHomeFriends, friendsSub: friendsSubMod, friendInRoom: inboxMod.friendInRoom, friendRoomTag: inboxMod.friendRoomTag,
-  shownName: TwPersonName.shown, askVisit: (fid)=>friendVisit.ask(fid), inRoom: ()=>Presence.active(), onRoomChanged: roomEntryMod.onRoomChanged, escRegisterWindow: winStackMod.escRegisterWindow,
+  shownName: TwPersonName.shown, friendLvBadgeEl: (f)=>lvTierMod.lvBadgeEl(f.level, focusLevelMod.starFromRemote(f)), askVisit: (fid)=>friendVisit.ask(fid), inRoom: ()=>Presence.active(), onRoomChanged: roomEntryMod.onRoomChanged, escRegisterWindow: winStackMod.escRegisterWindow,
 });
 const USER_NAME_KEY = 'tw.userName';
 
@@ -3906,7 +3900,7 @@ const myInfoMod = TwMyInfo.createMyInfo({
   getMyUserId: (...a)=>getMyUserId(...a),
   getStarColor: (...a)=>focusLevelMod.getStarColor(...a),
   getUserName: (...a)=>getUserName(...a),
-  lvStarStr: (...a)=>focusLevelMod.lvStarStr(...a),
+  lvStarStr: (...a)=>lvTierMod.lvStarStr(...a),
   myFocusShow: (...a)=>focusLevelMod.myFocusShow(...a),
   npStarFill: (...a)=>lvTierMod.npStarFill(...a),
   openCodeModal: (...a)=>charCodeMod.openCodeModal(...a),
@@ -5033,7 +5027,7 @@ const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({   // 🙋 친구 초대
   invites: TwRoomInviteRt.store,
   startRoom: (...a)=>roomEntryMod.startRoom(...a),
   doLeaveRoom: (...a)=>roomEntryMod.doLeaveRoom(...a),
-  friendInRoom: (...a)=>inboxMod.friendInRoom(...a),
+  friendInRoom: (...a)=>inboxMod.friendInRoom(...a), friendLvBadgeEl: (f)=>lvTierMod.lvBadgeEl(f.level, focusLevelMod.starFromRemote(f)),
   myHomeFriends: ()=>_myHomeFriends,
   friendsNotice: (...a)=>friendsSubMod.notice(...a), onlineView: (n)=>TwLobbyFriendsUi.viewOf(Object.assign({ listStatus: friendsSubMod.status(), listLoading: friendsSubMod.notice() !== null, presence: friendsSubMod.presenceStatus() }, n)),
   friendsRetry: (...a)=>friendsSubMod.retryIfFailed(...a),
