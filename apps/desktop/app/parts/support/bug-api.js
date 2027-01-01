@@ -132,7 +132,7 @@ function imagesOf(v){
 function logsOf(v){
   if(v === undefined) return [];
   if(!Array.isArray(v) || !v.every((x) => isObj(x) && nonEmpty(x.logId) && nonEmpty(x.kind) && cnt(x.size))) return null;
-  return v.map((x) => ({ id: x.logId, kind: x.kind, size: x.size, from: msOf(x.coversFrom), to: msOf(x.coversTo) }));
+  return v.map((x) => ({ id: x.logId, kind: x.kind, size: x.size, from: msOf(x.coversFrom), to: msOf(x.coversTo), at: msOf(x.createdAt) }));
 }
 /* 댓글 하나 → 화면 칸. 글쓴이 답글은 공개 범위 칸이 없어 글의 공개 범위를 따른다.
    imageN — 남에게는 주소 없이 수(imageCount)만 온다. 수가 없으면 받은 주소 수 */
