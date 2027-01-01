@@ -100,10 +100,11 @@ async function judgeUi(src){
     t(!el('riCodeBtn').disabled && el('riCodeHint').textContent === '지금 바꾸면 ' + D(NEXT) + ' 부터 다시 바꿀 수 있어요.', '★ 바꿀 수 있을 때 — 다음 날짜');
     el('riCodeBtn').onclick();
     const li = el('riCodeList').children;
-    t(!el('riCodeConfirm').hidden && li.length === 5 && li[2].textContent === '코드를 기억한 12명이 모두 지워져요. 다시 초대하거나 새 코드를 알려 주세요.' && li[3].textContent === '이용 기간은 그대로예요 (' + D(END) + ' 까지).' && li[4].textContent === D(NEXT) + ' 부터 다시 바꿀 수 있어요.', '★ 확인 창 다섯 줄(지워질 사람 수 · 이용 기간 · 다음 날짜)');
+    t(!el('riCodeConfirm').hidden && li.length === 6 && li[3].textContent === '코드를 기억한 12명이 모두 지워져요. 다시 초대하거나 새 코드를 알려 주세요.' && li[4].textContent === '이용 기간은 그대로예요 (' + D(END) + ' 까지).' && li[5].textContent === D(NEXT) + ' 부터 다시 바꿀 수 있어요.', '★ 확인 창 여섯 줄(지워질 사람 수 · 이용 기간 · 다음 날짜)');
     const bold = li.map((x) => x.children.filter((c) => c.tag === 'b').map((c) => c.textContent + (c.className ? '(' + c.className + ')' : '')).join());
     t(li[1].textContent === '방에 있는 사람이 모두 나가게 돼요. 나는 새 코드로 다시 들어가요.' && bold[1] === '방에 있는 사람이 모두 나가게 돼요.(ri-code-warn)', '★ 모두 나가게 된다는 줄은 굵고 붉게');
-    t(bold[2] === '12명' && bold[3] === D(END) && bold[4] === D(NEXT), '★ 사람 수 · 날짜는 굵게');
+    t(li[2].textContent === '방장이 만든 채널의 대화는 지워져요. #일반 대화와 공지는 그대로예요.' && li[2].children[1].tag === 'b', '★ 채널 대화가 지워진다고 알린다');
+    t(bold[3] === '12명' && bold[4] === D(END) && bold[5] === D(NEXT), '★ 사람 수 · 날짜는 굵게');
     t(el('riCodeWant').textContent === '새 코드는 자동 지정입니다.\n원하는 코드를 사용하려면 이용 기간이 끝난 뒤 새로 후원하면서 정해 주세요.', '  ★ 줄');
     t(v.log.from.length === 0, '  확인 전에는 바꾸지 않는다');
     el('riCodeNo').onclick();
@@ -301,6 +302,7 @@ async function judgeWire(app, setup){
     ['ui', '꺼져 있어도 줄이 나옴', 'if(!enabled()) return;', ''],
     ['ui', '끝나는 날 없는 방에도 후원 안내', "(s.expiresAt === null ? '' : TEXT.want)", 'TEXT.want'],
     ['ui', '날짜를 굵게 안 함', '[{ b: dayText(s.nextAt) }, ', '[dayText(s.nextAt), '],
+    ['ui', '채널 대화가 지워진다는 줄을 뺌', 'TEXT.close, TEXT.chat, ', 'TEXT.close, '],
     ['ui', '나가게 된다는 줄을 붉게 안 함', "part.className = 'ri-code-warn'", 'part.id = 1'],
     ['setup', '코드 입력칸의 옛 코드를 안 비움', '    dropFilledCode(from);\n', ''],
     ['setup', '내 시크릿룸을 다시 안 읽음', '    lobbyProvider.reset();\n', ''],
