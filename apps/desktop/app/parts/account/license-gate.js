@@ -348,7 +348,7 @@ function _showInviteGate(){
 }
 
 /* 런처의 🎟️ 초대장 버튼 — 남은 장수 표시, 클릭 시 발급(서버 /v2/me/invites — 남은 장수 · 관리자 무제한은 서버가 정한다) */
-/* 초대장 버튼 한 벌 — 남은 장수를 읽어 1장 이상일 때만 켠다. 못 읽었으면(서버 준비 전 · 내 코드 없음 · 읽기 실패) 끈다 */
+/* 초대장 버튼 한 벌 — 남은 장수를 읽어 1장 이상일 때만 켠다. 가입이 막혔으면 0장이어도 켠다(눌러야 까닭을 볼 수 있다). 못 읽었으면(서버 준비 전 · 내 코드 없음 · 읽기 실패) 끈다 */
 function _setInviteBtn(btn, text, on, title){
   btn.textContent = text;
   btn.disabled = !on;
@@ -363,15 +363,17 @@ async function refreshInviteBtn(){
   try{
     const m = await userApiMod.myInvites();
     if(!m) throw new Error('모양이 다름');
-    const on = m.invitesLeft === null || m.invitesLeft > 0;
-    _setInviteBtn(btn, '🎟️ 초대장 (' + (m.invitesLeft === null ? '무제한' : Math.max(0, m.invitesLeft)) + ')', on, on ? '초대장을 발급해 친구를 초대할 수 있어요' : '남은 초대장이 없어요');
+    const closed = m.signupOpen === false;
+    const on = closed || m.invitesLeft === null || m.invitesLeft > 0;
+    _setInviteBtn(btn, '🎟️ 초대장 (' + (m.invitesLeft === null ? '무제한' : Math.max(0, m.invitesLeft)) + ')', on,
+      closed ? '지금은 가입이 막혀 있어요' : on ? '초대장을 발급해 친구를 초대할 수 있어요' : '남은 초대장이 없어요');
   }catch(e){
     console.warn('[invite] 초대장 버튼 갱신 실패', e);
     _setInviteBtn(btn, '🎟️ 초대장', false, '초대장 수를 불러오지 못했어요');
   }
 }
 
-/* 초대장 발급 — 2단계 모달 + 닫기 확인.
+/* 초대장 발급 — 2단계 모달 + 닫기 확인. 가입이 막혔으면 단계 대신 막힘 안내([닫기]만).
    1단계(확인): 아직 아무것도 차감 안 됨. [취소]나 창 닫기 → 그대로 종료.
    2단계(완료): [발급]을 누른 그 순간에 서버가 차감 + 코드 생성을 함께 하고 코드가 표시됨.
    닫기 확인: 코드는 다시 볼 수 없어서 [닫기]를 누르면 한 번 더 묻는다. 확인하고 닫을 때까지 런처 버튼을 다시 눌러도 그 코드를 보인다(1단계로 되돌리면 코드가 사라진다). */
@@ -381,21 +383,25 @@ function _askInviteClose(on){
   show('inviteIssuedNote', !on); show('inviteIssuedActions', !on);
   show('inviteCloseNote', on);   show('inviteCloseActions', on);
 }
+function _showInviteStep(id){
+  for(const s of ['inviteConfirmStep', 'inviteIssuedStep', 'inviteClosedStep']) document.getElementById(s).style.display = s === id ? '' : 'none';
+}
 async function issueInviteAndShow(){
   const ov      = document.getElementById('inviteIssuedOverlay');
   const title   = document.getElementById('inviteIssuedTitle');
-  const stepC   = document.getElementById('inviteConfirmStep');
-  const stepI   = document.getElementById('inviteIssuedStep');
   const cLeft   = document.getElementById('inviteConfirmLeft');
-  if(!ov || !stepC || !stepI){ return; }
+  if(!ov){ return; }
   if(_codeShown){ ov.style.display = 'flex'; return; }
 
   // 1단계로 초기화
   if(title) title.textContent = '🎟️ 초대장 발급';
-  stepC.style.display = '';
-  stepI.style.display = 'none';
+  _showInviteStep('inviteConfirmStep');
   if(cLeft){
-    try{ const m = await userApiMod.myInvites(); cLeft.textContent = m ? '남은 초대장: ' + _leftText(m.invitesLeft) : ''; }
+    try{
+      const m = await userApiMod.myInvites();
+      cLeft.textContent = m ? '남은 초대장: ' + _leftText(m.invitesLeft) : '';
+      if(m && m.signupOpen === false) _showInviteStep('inviteClosedStep');
+    }
     catch(e){ cLeft.textContent = ''; }
   }
   ov.style.display = 'flex';
@@ -406,8 +412,6 @@ const _inviteIds = deps.inviteIds;   // 요청 번호 기억(request-id.js creat
 const INVITE_ISSUE_KEY = 'invite';
 async function _inviteConfirmIssue(){
   const title  = document.getElementById('inviteIssuedTitle');
-  const stepC  = document.getElementById('inviteConfirmStep');
-  const stepI  = document.getElementById('inviteIssuedStep');
   const codeEl = document.getElementById('inviteIssuedCode');
   const leftEl = document.getElementById('inviteIssuedLeft');
   const okBtn  = document.getElementById('inviteConfirmOk');
@@ -417,9 +421,12 @@ async function _inviteConfirmIssue(){
     try{ r = await userApiMod.createInvite(_inviteIds.idFor(INVITE_ISSUE_KEY)); _inviteIds.settle(INVITE_ISSUE_KEY); }
     catch(e){
       if(!(e && e.kind === 'unavailable')) _inviteIds.settle(INVITE_ISSUE_KEY);
-      toast(userApiMod.reasonOf(e));
       const ov = document.getElementById('inviteIssuedOverlay');
-      if(ov) ov.style.display = 'none';
+      if(userApiMod.isSignupClosed(e)){ _showInviteStep('inviteClosedStep'); if(ov) ov.style.display = 'flex'; }   // 창을 연 뒤에 상한이 찼다
+      else{
+        toast(userApiMod.reasonOf(e));
+        if(ov) ov.style.display = 'none';
+      }
       refreshInviteBtn();
       return;
     }
@@ -431,8 +438,7 @@ async function _inviteConfirmIssue(){
       try{ const m = await userApiMod.myInvites(); leftEl.textContent = m ? '남은 초대장: ' + _leftText(m.invitesLeft) : ''; }
       catch(e){ leftEl.textContent = ''; }
     }
-    if(stepC) stepC.style.display = 'none';
-    if(stepI) stepI.style.display = '';
+    _showInviteStep('inviteIssuedStep');
     document.getElementById('inviteIssuedOverlay').style.display = 'flex';   // 답을 기다리는 동안 [취소]로 닫았어도 이미 차감된 코드는 보인다
     refreshInviteBtn();
   } finally {
@@ -457,6 +463,8 @@ async function _inviteConfirmIssue(){
   const confirmCancel = document.getElementById('inviteConfirmCancel');
   if(confirmOk) confirmOk.addEventListener('click', _inviteConfirmIssue);
   if(confirmCancel && ov) confirmCancel.addEventListener('click', ()=>{ ov.style.display='none'; });
+  const closedOk = document.getElementById('inviteClosedOk');
+  if(closedOk && ov) closedOk.addEventListener('click', ()=>{ ov.style.display='none'; });
   if(copyBtn){
     copyBtn.addEventListener('click', async ()=>{
       const code = (document.getElementById('inviteIssuedCode')||{}).textContent || '';

@@ -7766,6 +7766,11 @@
         <button id="inviteConfirmOk" class="lc-btn" style="margin-top:0;">발급</button>
         <button id="inviteConfirmCancel" class="lc-btn ghost">취소</button>
       </div>
+      <!-- 신규 가입 상한이 다 참 — 만들어도 쓸 수 없는 코드라 서버가 발급을 막는다 -->
+      <div id="inviteClosedStep" style="display:none;">
+        <div style="font-size:11.5px;color:var(--ink-soft);line-height:1.7;margin-bottom:10px;text-align:center;">지금은 가입이 막혀 있어서<br>초대장을 발급할 수 없어요.</div>
+        <button id="inviteClosedOk" class="lc-btn" style="margin-top:0;">닫기</button>
+      </div>
       <!-- 2단계: 발급 완료 — [발급]을 누른 순간 차감되고 이 화면으로 전환 -->
       <div id="inviteIssuedStep" style="display:none;">
         <div id="inviteIssuedNote" style="font-size:11.5px;color:var(--ink-soft);line-height:1.6;margin-bottom:8px;">

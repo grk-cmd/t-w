@@ -356,12 +356,14 @@ async function inviteBtnAfter(src, o){
 async function judgeInviteBtn(src, html){
   const r = [];
   const t = (ok, msg) => r.push([!!ok, msg]);
-  const left = (n) => ({ myInvites: async () => ({ invitesLeft: n, invites: [] }) });
+  const left = (n, signupOpen = null) => ({ myInvites: async () => ({ invitesLeft: n, signupOpen, invites: [] }) });
   try{
     const b3 = await inviteBtnAfter(src, { uid: 'ME', api: left(3) });
     t(!b3.disabled && b3.text === '🎟️ 초대장 (3)', '3장 남음 — 켜짐 «🎟️ 초대장 (3)»');
     const b0 = await inviteBtnAfter(src, { uid: 'ME', api: left(0) });
     t(b0.disabled, '0장 — 꺼짐');
+    const bShut = await inviteBtnAfter(src, { uid: 'ME', api: left(0, false) }), bOpen = await inviteBtnAfter(src, { uid: 'ME', api: left(0, true) });
+    t(!bShut.disabled && bOpen.disabled, '★ 0장이어도 가입이 막혔으면 켜짐(눌러서 까닭을 본다) · 열려 있으면 꺼짐');
     const bNeg = await inviteBtnAfter(src, { uid: 'ME', api: left(-1) });
     t(bNeg.disabled && bNeg.text === '🎟️ 초대장 (0)', '회수로 음수 — 0 으로 보이고 꺼짐');
     const bErr = await inviteBtnAfter(src, { uid: 'ME', api: { myInvites: async () => { throw Object.assign(new Error('x'), { kind: 'unavailable' }); } } });
