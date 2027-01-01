@@ -19,11 +19,11 @@ const FEATURES = Object.freeze({
   bugLogs: false,                   // 🩺 버그제보 진단 기록(support/bug-logs.js · bug-log-ui.js) — 새 글 logsConsent · 답변 askLogs · /v2/bugs/{글}/logs · 동의 거두기(서버 작업 요청 #1449 · 켜기 전에 처리방침)
   bugStatusBoard: false,            // 📋 [제보하기] 앞 버그 현황판(support/bug-status-board.js) — GET /v2/bug-board(서버 작업 요청 #1498)
   dayStart: false,                  // 🌅 하루 시작 시각 고르기(focus/day-start.js — 설정 › 포커싱) · 서버 GET · PUT /v2/me/focus/day-start · today.endHour(서버 작업 요청 #1396)
-  mobileReject: false,              // 📱 폰 신호가 거절된 까닭 보이기(focus/mobile-reject.js — 설정 › 포커싱) · 서버 GET /v2/me/focus/mobile-link(서버 작업 요청 #1111)
+  mobileReject: true,               // 📱 폰 신호가 거절된 까닭 보이기(focus/mobile-reject.js — 설정 › 포커싱) · 서버 GET /v2/me/focus/mobile-link(서버 v0.3.26 · #1111)
   bugImages: true,                  // 🐞 버그제보 사진 첨부(support/bug-images.js) — 운영자 «사진 요청» · 글쓴이 답글 사진(장 수는 서버 imagesMax) · 서버 t-w-server #505
   outfits: true,                    // 👗 꾸미기 [내 옷장](character/outfit-ui.js) — 저장한 옷 받기 · 등록 · 고치기 · 지우기 · 벌 수는 서버가(B-1214-6 · #1471 · 서버 v0.3.26)
   animalEarStill: false,            // 🐾 동물 귀 «움직임 멈추기»(character/animal.js 귀 탭) — 캐릭터 def 의 animalEarStill 을 서버가 저장 · 방에서 받아야 한다(B-1221-51 · 서버 작업 요청 #1490)
-  secretCodeChange: false,          // 🎲 시크릿룸 방장이 코드 바꾸기(room/secret-code*.js) — GET · POST /v2/me/secret-room/code · 바꾸면 서버가 방을 닫는다(left closed) (서버 작업 요청 #1475)
+  secretCodeChange: true,           // 🎲 시크릿룸 방장이 코드 바꾸기(room/secret-code*.js) — GET · POST /v2/me/secret-room/code · 바꾸면 서버가 방을 닫는다(left closed) (서버 v0.3.26 · #1475)
   receivePrefs: true,               // 🙅 방 초대 · 친구 요청 안 받기(room/receive-prefs*.js) — /v2/me/receive-prefs · 막기 · 명함 accepts* 는 서버가(#1385)
 });
 

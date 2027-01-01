@@ -36,20 +36,20 @@ async function judgeMod(src){
     const mk = (o) => {
       const st = Object.assign({ room: OLD, mine: { code: OLD }, get: ANS(), post: ANS({ code: NEW, canChange: false, remembered: 0 }) }, o || {});
       const calls = [];
-      const go = (m) => async (body) => { calls.push({ m, body }); const a = st[m]; if(a instanceof Error) throw a; return a; };
-      const S = M.createSecretCode({ codeApi: { get: go('get'), change: go('post') }, requestIds: classic(SRC.ids, 'TwRequestId').createPending(),
+      const go = (m) => async (path, ...rest) => { const opts = rest.pop(); calls.push({ m, path, opts, body: rest[0] }); const a = st[m]; if(a instanceof Error) throw a; return a; };
+      const S = M.createSecretCode({ api: { get: go('get'), post: go('post') }, requestIds: classic(SRC.ids, 'TwRequestId').createPending(),
         isSecretRoomCode, roomCode: () => st.room, mySecretRoom: async () => { if(st.mineErr) throw st.mineErr; return st.mine; } });
       return { S, st, calls };
     };
     const thrown = async (p) => { try{ await p; return null; }catch(e){ return e; } };
     let a = mk();
-    t((await a.S.read()).code === OLD && a.calls.length === 1, '읽기');
+    t((await a.S.read()).code === OLD && a.calls.length === 1 && a.calls[0].path === '/v2/me/secret-room/code' && a.calls[0].opts.auth === true, '★ 읽기 — GET /v2/me/secret-room/code · 로그인');
     a = mk({ get: apiErr('request', 404, 'LICENSE_SECRET_ROOM_NOT_FOUND') });
     t(await a.S.read() === null, '  시크릿룸이 없음(404) 은 null');
     a = mk({ get: apiErr('noRoute', 404, 'NOT_FOUND') });
     t(await thrown(a.S.read()), '  다른 404 는 던진다');
     a = mk();
-    t((await a.S.change(OLD)).code === NEW && a.calls[0].m === 'post' && a.calls[0].body.from === OLD && /^[\w-]{8,64}$/.test(a.calls[0].body.requestId), '★ 바꾸기 { requestId, from }');
+    t((await a.S.change(OLD)).code === NEW && a.calls[0].m === 'post' && a.calls[0].path === '/v2/me/secret-room/code' && a.calls[0].opts.auth === true && Object.keys(a.calls[0].body).sort().join() === 'from,requestId' && a.calls[0].body.from === OLD && /^[\w-]{8,64}$/.test(a.calls[0].body.requestId), '★ 바꾸기 — POST 같은 경로 { requestId, from }');
     a = mk({ post: apiErr('unavailable', 0, '') });
     await thrown(a.S.change(OLD)); a.st.post = ANS({ code: NEW }); await a.S.change(OLD);
     t(a.calls[0].body.requestId === a.calls[1].body.requestId, '★ 답을 못 받고 다시 누르면 같은 번호(두 번 바뀌지 않게)');
@@ -100,10 +100,11 @@ async function judgeUi(src){
     t(!el('riCodeBtn').disabled && el('riCodeHint').textContent === '지금 바꾸면 ' + D(NEXT) + ' 부터 다시 바꿀 수 있어요.', '★ 바꿀 수 있을 때 — 다음 날짜');
     el('riCodeBtn').onclick();
     const li = el('riCodeList').children;
-    t(!el('riCodeConfirm').hidden && li.length === 5 && li[2].textContent === '코드를 기억한 12명이 모두 지워져요. 다시 초대하거나 새 코드를 알려 주세요.' && li[3].textContent === '이용 기간은 그대로예요 (' + D(END) + ' 까지).' && li[4].textContent === D(NEXT) + ' 부터 다시 바꿀 수 있어요.', '★ 확인 창 다섯 줄(지워질 사람 수 · 이용 기간 · 다음 날짜)');
+    t(!el('riCodeConfirm').hidden && li.length === 6 && li[3].textContent === '코드를 기억한 12명이 모두 지워져요. 다시 초대하거나 새 코드를 알려 주세요.' && li[4].textContent === '이용 기간은 그대로예요 (' + D(END) + ' 까지).' && li[5].textContent === D(NEXT) + ' 부터 다시 바꿀 수 있어요.', '★ 확인 창 여섯 줄(지워질 사람 수 · 이용 기간 · 다음 날짜)');
     const bold = li.map((x) => x.children.filter((c) => c.tag === 'b').map((c) => c.textContent + (c.className ? '(' + c.className + ')' : '')).join());
     t(li[1].textContent === '방에 있는 사람이 모두 나가게 돼요. 나는 새 코드로 다시 들어가요.' && bold[1] === '방에 있는 사람이 모두 나가게 돼요.(ri-code-warn)', '★ 모두 나가게 된다는 줄은 굵고 붉게');
-    t(bold[2] === '12명' && bold[3] === D(END) && bold[4] === D(NEXT), '★ 사람 수 · 날짜는 굵게');
+    t(li[2].textContent === '방장이 만든 채널의 대화는 지워져요. #일반 대화와 공지는 그대로예요.' && li[2].children[1].tag === 'b', '★ 채널 대화가 지워진다고 알린다');
+    t(bold[3] === '12명' && bold[4] === D(END) && bold[5] === D(NEXT), '★ 사람 수 · 날짜는 굵게');
     t(el('riCodeWant').textContent === '새 코드는 자동 지정입니다.\n원하는 코드를 사용하려면 이용 기간이 끝난 뒤 새로 후원하면서 정해 주세요.', '  ★ 줄');
     t(v.log.from.length === 0, '  확인 전에는 바꾸지 않는다');
     el('riCodeNo').onclick();
@@ -258,8 +259,8 @@ async function judgeWire(app, setup){
     R.els.fsInviteSecretCode = { value: 'AB12' };
     const w = {}; [SRC.mod, SRC.ui, SRC.lobby, SRC.ids].forEach((s) => new Function('window', s)(w));
     const pick = {}, notes = []; let now = ANS(), moveFail = false;
-    const env = { ...w, TwSecretRememberUi: { createSecretRememberUi(){} }, TwSecretRemember: { createSecretRemember: () => pick }, TwApi: {}, TwDragScroll: {}, TwErrorCodes: { notify: (c) => L.push(c) },
-      TwServerFeatures: { on: () => true, noServer: () => ({ get: async () => now, change: async () => (now = ANS({ code: NEW, canChange: false, remembered: 0 })) }) },
+    const env = { ...w, TwSecretRememberUi: { createSecretRememberUi(){} }, TwSecretRemember: { createSecretRemember: () => pick }, TwApi: { authed: { get: async () => now, post: async () => (now = ANS({ code: NEW, canChange: false, remembered: 0 })) } }, TwDragScroll: {}, chatUiMod: { moveRoomMarks: (a, b) => { L.push('표식:' + a + '>' + b); } }, TwErrorCodes: { notify: (c) => L.push(c) },
+      TwServerFeatures: { on: () => true },
       TwRoomState: { isSecretCode }, window: { companion: true }, Presence: { active: () => !!R.st.room, roomCode: () => R.st.room },
       roomLobbyProvider: { mySecretRoom: async () => ({ code: now.code }), reset(){ L.push('다시읽기'); } }, roomEntryMod: { isRoomCode: () => true, switchSecretRoom: R.switchSecretRoom, dropFilledCode: R.dropFilledCode },
       roomInfoUi: { onPanel: (f) => panels.push(f), flashSavedOf(){} }, companion: { diagNote: (m) => notes.push(m) }, firebaseAPI: { chatHistory: { moveRoom: async (a, b) => { L.push('옮김:' + a + '>' + b); await settle(); if(moveFail) return null; L.push('옮김끝'); return true; } } } };
@@ -268,12 +269,12 @@ async function judgeWire(app, setup){
     t(got === pick, '최근 방에 넘길 코드 기억을 돌려준다');
     const press = async () => { panels.forEach((f) => f('ri', true)); await settle(); el('riCodeBtn').onclick(); el('riCodeYes').onclick(); await settle(); await settle(); await settle(); await settle(); };
     await press();
-    t(L.filter((x) => x !== '그림').join(' ') === '나감 나감끝 다시읽기 옮김:' + OLD + '>' + NEW + ' 옮김끝 입장:' + NEW + ' 알림:' + DONE && !notes.length, '★ 누르면 나감 → 내 시크릿룸 다시 읽기 · 대화 저장 옮기기 → 새 코드로 들어감(' + L.filter((x) => x !== '그림').join(' ') + ')');
+    t(L.filter((x) => x !== '그림').join(' ') === '나감 나감끝 다시읽기 표식:' + OLD + '>' + NEW + ' 옮김:' + OLD + '>' + NEW + ' 옮김끝 입장:' + NEW + ' 알림:' + DONE && !notes.length, '★ 누르면 나감 → 내 시크릿룸 다시 읽기 · 대화 표식 · 저장 옮기기 → 새 코드로 들어감(' + L.filter((x) => x !== '그림').join(' ') + ')');
     t(R.els.fsInviteSecretCode.value === '', '  코드 칸에 채워 둔 옛 코드를 비운다');
     R.els.fsInviteSecretCode.value = 'QQ11'; R.dropFilledCode(OLD);
     t(R.els.fsInviteSecretCode.value === 'QQ11', '  사람이 고친 글은 둔다');
     now = ANS(); R.st.room = OLD; L.length = 0; moveFail = true; await press();
-    t(R.st.room === NEW && !L.includes('E-ROOM-19') && notes.length === 1, '★ 대화 저장을 못 옮기면 진단 기록에 남기고 방에는 다시 들어간다');
+    t(R.st.room === NEW && L.includes('표식:' + OLD + '>' + NEW) && !L.includes('E-ROOM-19') && notes.length === 1, '★ 대화 저장을 못 옮기면 진단 기록에 남기고 방에는 다시 들어간다');
   }catch(e){ t(false, '던짐 — ' + (e && e.message)); }
   return r;
 }
@@ -286,6 +287,8 @@ async function judgeWire(app, setup){
   }
   say('── 6. mutation test');
   for(const [k, name, a, b] of [
+    ['mod', '다른 경로로 보냄', "'/v2/me/secret-room/code'", "'/v2/me/secret-room'"],
+    ['mod', '로그인 없이 부름', 'auth: true', 'auth: false'],
     ['mod', '거절돼도 번호를 안 버림', "if(e && e.kind === 'request') requestIds.settle(key); throw e;", 'throw e;'],
     ['mod', '답을 못 받아도 번호를 버림', "if(e && e.kind === 'request') requestIds", 'requestIds'],
     ['mod', '남의 시크릿룸도 내 방으로 봄', '!!s && s.code === room', '!!s'],
@@ -299,9 +302,11 @@ async function judgeWire(app, setup){
     ['ui', '꺼져 있어도 줄이 나옴', 'if(!enabled()) return;', ''],
     ['ui', '끝나는 날 없는 방에도 후원 안내', "(s.expiresAt === null ? '' : TEXT.want)", 'TEXT.want'],
     ['ui', '날짜를 굵게 안 함', '[{ b: dayText(s.nextAt) }, ', '[dayText(s.nextAt), '],
+    ['ui', '채널 대화가 지워진다는 줄을 뺌', 'TEXT.close, TEXT.chat, ', 'TEXT.close, '],
     ['ui', '나가게 된다는 줄을 붉게 안 함', "part.className = 'ri-code-warn'", 'part.id = 1'],
     ['setup', '코드 입력칸의 옛 코드를 안 비움', '    dropFilledCode(from);\n', ''],
     ['setup', '내 시크릿룸을 다시 안 읽음', '    lobbyProvider.reset();\n', ''],
+    ['setup', '대화 표식을 안 옮김', '    moveChatMarks(from, to);', ''],
     ['setup', '옮기기가 끝나기 전에 들어감', 'if(await moveChat(from, to) === null)', 'if(moveChat(from, to) === null)'],
     ['app', '대화 저장을 안 옮김', 'firebaseAPI.chatHistory.moveRoom(from, to)', 'Promise.resolve()'],
     ['hist', '저장을 옮기지 않음', 'mine(st => st.moveRoom(from, to), null)', 'Promise.resolve(null)'],

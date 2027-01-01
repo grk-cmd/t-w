@@ -356,6 +356,13 @@ function _saveChatReadMarker(room, key){
   if(!room || !key) return;
   chatAccountStore.set(_chatReadKeyOf(room), key);
 }
+/* 시크릿룸 코드가 바뀜 — #일반의 입장 · 읽음 표식을 새 코드로 옮긴다(안 옮기면 새 코드가 «처음 온 방» 이 되어 지난 대화가 가려진다).
+   ''(안 가림)도 값이다 — null(없음)일 때만 건너뛴다. 방장이 만든 채널은 바꿀 때 없어져 옮기지 않는다 */
+function moveRoomMarks(from, to){
+  const join = _chatJoinCut(from), read = _loadChatReadMarker(from);
+  if(join !== null){ chatAccountStore.set(_chatJoinKeyOf(to), join); chatAccountStore.remove(_chatJoinKeyOf(from)); }
+  if(read !== null){ chatAccountStore.set(_chatReadKeyOf(to), read); chatAccountStore.remove(_chatReadKeyOf(from)); }
+}
 /* 🔖 읽음 표시 — «T<서버 시각>:<id>». 순서를 대화 기록과 같은 기준(ts → id, chat-history.js chatOrder)으로 잰다.
    예전엔 «마지막 메시지 id» 를 저장하고 «id > 표시» 로 셌다. 목록은 ts 순인데 push id 는 보낸 사람 PC 시계로 만들어져
    시계가 어긋난 사람의 메시지가 늘 «안 읽음» 으로 남았다(알림콩이 새 글 없이 뜨고 열어도 안 꺼짐).
@@ -1500,6 +1507,7 @@ return {
   _syncChatBadgeSub,
   _toggleEmojiPanel,
   closeChatWindow,
+  moveRoomMarks,   // 시크릿룸 코드가 바뀜 — 🎲 시크릿룸 코드 바꾸기
   openChatWindow,
   sendMyChat,
   showFlyText,

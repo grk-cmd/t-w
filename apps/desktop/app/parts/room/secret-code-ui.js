@@ -13,6 +13,7 @@ const TEXT = Object.freeze({
   stale: '다른 PC 에서 이미 바꿨어요.',
   oldCode: '지금 코드로는 더 이상 들어올 수 없어요.',
   close: [{ b: '방에 있는 사람이 모두 나가게 돼요.', warn: true }, ' 나는 새 코드로 다시 들어가요.'],
+  chat: ['방장이 만든 채널의 대화는 ', { b: '지워져요.' }, ' #일반 대화와 공지는 그대로예요.'],
   forget: (n) => ['코드를 기억한 ', { b: n + '명' }, '이 모두 지워져요. 다시 초대하거나 새 코드를 알려 주세요.'],
   forgetNone: '다시 부를 사람에게 새 코드를 알려 주세요.',
   term: (day) => day ? ['이용 기간은 그대로예요 (', { b: day }, ' 까지).'] : '이용 기간은 그대로예요.',
@@ -29,7 +30,7 @@ function dayText(ms){
 /** 확인 창 글 → { lines: 목록 줄들(글 | 조각들 — { b: 굵게, warn: 붉게 }), want: ★ 줄 } — 끝나는 날이 없는 방엔 «기간이 끝난 뒤» 를 적지 않는다 */
 function confirmText(s){
   return {
-    lines: [TEXT.oldCode, TEXT.close, s.remembered ? TEXT.forget(s.remembered) : TEXT.forgetNone,
+    lines: [TEXT.oldCode, TEXT.close, TEXT.chat, s.remembered ? TEXT.forget(s.remembered) : TEXT.forgetNone,
       TEXT.term(s.expiresAt === null ? '' : dayText(s.expiresAt)), [{ b: dayText(s.nextAt) }, TEXT.againTail]],
     want: TEXT.auto + (s.expiresAt === null ? '' : TEXT.want),
   };
