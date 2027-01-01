@@ -59,9 +59,9 @@ chk(!/[—–]/.test(P.TEXT.hostOnly + P.TEXT.blocked), '  화면 글에 줄표 
 
 say('── 3. 진짜 기능 표와 묶어');
 const realGuest = P.canInvite({ features: SF, channel: 2, meta: { host: 'h' }, isHost: false });
-chk(SF.on('inviteHostOnly') === false && realGuest === 'yes' && !P.ruleOn(SF, 2), '★ 서버가 아직 안 받음 — 진짜 표는 inviteHostOnly 꺼짐 · 투게더룸 손님도 초대할 수 있다(줄도 없음)');
-const SF_ON = (() => { const w = {}; new Function('window', 'module', SF_SRC.replace('inviteHostOnly: false,', 'inviteHostOnly: true,'))(w, undefined); return w.TwServerFeatures; })();
-chk(P.canInvite({ features: SF_ON, channel: 2, meta: { host: 'h' }, isHost: false }) === 'no' && P.ruleOn(SF_ON, 2), '  표를 켜면 막힌다 — 스위치가 이 표 한 곳에 걸려 있다');
+chk(SF.on('inviteHostOnly') === true && realGuest === 'no' && P.ruleOn(SF, 2), '★ 진짜 표는 inviteHostOnly 켜짐 — 투게더룸 손님은 막히고 방 설정 줄이 있다');
+const SF_OFF = (() => { const w = {}; new Function('window', 'module', SF_SRC.replace('inviteHostOnly: true,', 'inviteHostOnly: false,'))(w, undefined); return w.TwServerFeatures; })();
+chk(P.canInvite({ features: SF_OFF, channel: 2, meta: { host: 'h' }, isHost: false }) === 'yes' && !P.ruleOn(SF_OFF, 2), '  표를 끄면 누구나 — 스위치가 이 표 한 곳에 걸려 있다');
 
 say('── 4. mutation test');
 const BREAKS = [

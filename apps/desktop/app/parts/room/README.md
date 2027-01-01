@@ -608,8 +608,8 @@ roomEntryMod.onRoomChanged(()=>listenUi.sync());
 - **책임**: 규칙 한 곳(순수 함수 · DOM · 서버 통신 없음). 투게더룸(채널 2 · 시크릿룸 포함)은 처음엔 방장만 친구를 초대한다 — 방 meta `inviteAll` 이 `true` 면 누구나(칸이 없거나 false = 방장만). 워킹룸은 규칙 밖(늘 누구나). 화면 글 두 줄 `TEXT.hostOnly`(방 설정 칸) · `TEXT.blocked`(막힌 버튼 아래 · 서버 거절 안내).
 - **만드는 법**: classic script(`window.TwInvitePerm`) — `room-invite-ui.js` · `room-info-ui.js` · app.js 보다 먼저. 만들 것 없이 그대로 쓴다.
 - **내놓는 것**: `canInvite({ features, channel, meta, isHost })` → `'yes' | 'no' | 'unknown'` · `ruleOn(features, channel)` · `hostOnly(meta)` · `applies(channel)` · `FIELD` · `FEATURE` · `TEXT`.
-- **부르는 곳**: `room-invite-ui.js`(버튼 흐림 · 한 줄 — deps `serverFeatures` · `roomInvite`) · `room-info-ui.js`(체크 줄 — deps `serverFeatures` · `channel`). 서버 스위치는 이 파일이 기능 표 `inviteHostOnly`(shared/server-features.js)에 직접 묻는다 — 부르는 쪽이 켬 / 끔을 조합하지 않는다. 서버가 받기 전에는 꺼 두고, 그동안은 지금처럼 누구나.
-- **함정**: 막는 판정은 realtime 방 서버가 한다(방장 아닌 사람의 `roomInvite` → `ROOM_INVITE_HOST_ONLY`). 이 판정은 화면만 그린다. meta 를 아직 못 받았으면 `unknown` — 잠그지 않는다(방장인지도 모른다 · 짐작으로 잠그지 않는다). 검사 `checks/sim-invite-perm.js` · `sim-room-invite-ui.js` 7절 · `sim-room-info-ui.js` 3-3절 · `sim-room-rt.js`(inviteAll 싣기 · 칸 없음 = false).
+- **부르는 곳**: `room-invite-ui.js`(버튼 흐림 · 한 줄 — deps `serverFeatures` · `roomInvite`) · `room-info-ui.js`(체크 줄 — deps `serverFeatures` · `channel`). 서버 스위치는 이 파일이 기능 표 `inviteHostOnly`(shared/server-features.js)에 직접 묻는다 — 부르는 쪽이 켬 / 끔을 조합하지 않는다.
+- **함정**: 막는 판정은 realtime 방 서버가 한다(방장 아닌 사람의 `roomInvite` → `ROOM_INVITE_HOST_ONLY` — 서버 운영 설정 `room.inviteHostOnly` 가 켜진 뒤부터 · 0.15 가 퍼지기 전에는 꺼 두어 0.14 앱의 초대는 막히지 않는다 · #1380). 이 판정은 화면만 그린다. meta 를 아직 못 받았으면 `unknown` — 잠그지 않는다(방장인지도 모른다 · 짐작으로 잠그지 않는다). 검사 `checks/sim-invite-perm.js` · `sim-room-invite-ui.js` 7절 · `sim-room-info-ui.js` 3-3절 · `sim-room-rt.js`(inviteAll 싣기 · 칸 없음 = false).
 
 ## room-invite-ui.js — 🙋 친구 고르기 창 · 받은 초대 팝업
 
