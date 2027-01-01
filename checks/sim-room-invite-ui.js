@@ -11,6 +11,7 @@
            작업표시줄 깜빡임은 팝업과 수명을 같이 · done 은 한 번만
    ・6절: app.js 배선 · 계정이 바뀌면 받기를 놓고 비우는 시작 줄
    ・8절: 🙅 이 사람 초대 안 받기 — 기능이 꺼지면 글자 없음 · 누르면 그 사람을 막고 거절처럼 닫힘(초대 지움) · 실패면 E-ROOM-18(상한은 서버 문구만) · 팝업 그대로 · 막는 동안 수락 / 거절 잠김 · 닫힌 창엔 늦은 안내 없음
+   ・10절: 창 닫기 — Esc · 런처 방 창 제목줄의 끌기 영역이 ✕ 클릭을 가져가지 않음(html 차례 · no-drag)
    ・7절: 🙋 방장만 초대 — 막히면 두 버튼 흐림 · 아래 한 줄 · «모름» 은 안 잠금 · 방이 바뀌면 다시 그림 · 그새 막히면 열린 창을 닫음 · 서버 거절 안내
    [실행] room-invite-ui.js · app.js · desk-companion-prototype.html 이 있는 폴더에서. */
 'use strict';
@@ -54,7 +55,7 @@ function mkEl(tag, id, env){
 function mkEnv(opt, mod){
   opt = opt || {};
   const env = {
-    errs: [], resets: 0, toasts: [], sent: [], cleared: [], left: [], started: [], flashes: [], subs: [], now: 1e12, timers: [], docL: {}, winL: {}, notes: [], outs: [],
+    errs: [], esc: [], resets: 0, toasts: [], sent: [], cleared: [], left: [], started: [], flashes: [], subs: [], now: 1e12, timers: [], docL: {}, winL: {}, notes: [], outs: [],
     friends: opt.friends === undefined ? {} : opt.friends, notice: opt.notice === undefined ? null : opt.notice, pres: opt.pres || 'live', room: opt.room === undefined ? 'ROOM1' : opt.room, active: opt.active !== false,
     sendFail: false, sendCode: 'x', sendHold: false, can: 'yes', feature: true, recv: false, blocked: [], blockThrows: false, roomFns: [], release: null, opens: [], closes: [], onUpdate: null, winW: 320, winH: 200, winX: 100, winY: 100,
   };
@@ -99,7 +100,7 @@ function mkEnv(opt, mod){
   vm.runInContext(mod || MOD, ctx, { filename: 'room-invite-ui.js' });
   env.ctx = ctx; env.els = els;
   env.mk = () => { env.api = ctx.TwRoomInviteUi.createRoomInviteUi({
-    toast: (m) => env.toasts.push(m),
+    toast: (m) => env.toasts.push(m), escRegisterWindow: (w) => env.esc.push(w),
     escHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     invites: port,
     startRoom: async (c) => { env.started.push(c); if(env.startHold) await new Promise((r) => { env.startDone = r; }); if(env.startThrows) throw new Error('start'); return env.startRet; },
@@ -636,6 +637,30 @@ await sec('── 9. 받기를 꺼 둔 친구', async () => {
   await e.popup().children[0].querySelector('[data-a="block"]').onclick(); await flush();
   e.cleared.forEach(c => rt.clear(c[1]));
   chk(JSON.stringify(out) === JSON.stringify([{ t: 'roomInviteClear', from: 'uA0000001' }]), '★ 막으면 roomInviteClear { from } 를 한 번 보낸다');
+});
+
+await sec('── 10. 창 닫기 — Esc · 뒤 창의 끌기 영역', async () => {
+  const esc = (mod) => {
+    const e = mkEnv({ friends: { f1: { name: '가', online: true } } }, mod); e.mk();
+    const w = e.esc[0]; if(!w || e.esc.length !== 1) return false;
+    const before = w.isOpen(); e.open(); const opened = w.isOpen(); w.close();
+    return w.el === e.els.roomInvitePickOverlay && !before && opened && !w.isOpen() && e.closes.join() === 'invite';
+  };
+  chk(esc(), '★ Esc 스택에 한 번 태운다 — 열렸을 때만 열림 · 닫으면 ✕ 와 같은 닫기(친구 목록 놓기)');
+  const noEsc = MOD.replace("  escRegisterWindow({ key: 'roomInvitePick'", "  void ({ key: 'roomInvitePick'");
+  chk(noEsc !== MOD && !esc(noEsc), '  mutation test: 태우지 않으면 빨강');
+  /* 끌기 영역은 z-index 가 아니라 html 차례로 쌓인다 — 뒤에 오는 no-drag 만 앞의 drag 를 덮는다 */
+  const clickable = (html) => {
+    const css = (sel) => { const m = new RegExp('^\\s*' + sel.replace(/[.#]/g, '\\$&') + '\\{([^}]*)\\}', 'm').exec(html); return m ? m[1] : ''; };
+    const at = (id) => html.indexOf('<div id="' + id + '"');
+    const over = ['launcher', 'inviteOverlay'].every((id) => at(id) > 0 && at('roomInvitePickOverlay') > at(id));
+    return /-webkit-app-region:drag/.test(css('body.desktop.config #inviteModal h2')) && /-webkit-app-region:no-drag/.test(css('#roomInvitePickWin')) && over;
+  };
+  chk(clickable(HTML), '★ 친구 초대 창은 no-drag 이고 런처 · 방 창보다 html 뒤에 있다 — 방 창 제목줄과 겹쳐도 ✕ 가 눌린다');
+  const noRule = HTML.replace('#roomInvitePickWin{-webkit-app-region:no-drag;}', '');
+  chk(noRule !== HTML && !clickable(noRule), '  mutation test: no-drag 를 빼면 빨강');
+  const a = HTML.indexOf('<div id="roomInvitePickOverlay"'), b = HTML.indexOf('<div id="secretRemOverlay"'), i = HTML.indexOf('<div id="inviteOverlay"');
+  chk(a > i && b > a && !clickable(HTML.slice(0, i) + HTML.slice(a, b) + HTML.slice(i, a) + HTML.slice(b)), '  mutation test: 방 창 앞으로 옮기면 빨강');
 });
 
 say(fail ? ('✗ ' + fail + '건 어긋남 · 통과 ' + pass) : ('✅ 전부 통과 ' + pass));
