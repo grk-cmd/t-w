@@ -153,6 +153,7 @@
   "PUT /v2/me/focus/challenges/{isoWeek}",
   "POST /v2/me/focus/challenges/{isoWeek}/rewards/{slot}",
   "DELETE /v2/me/focus/mobile-link",
+  "GET /v2/me/focus/mobile-link",
   "POST /v2/me/focus/mobile-link",
   "GET /v2/me/friend-requests",
   "POST /v2/me/friend-requests",
