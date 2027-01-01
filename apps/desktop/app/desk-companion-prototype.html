@@ -5447,6 +5447,7 @@
        높이 상한(10줄)은 JS 가 준다 — 한 줄 높이가 아바타 크기에 걸려 있어서, 마크업이 아니라
        행을 만드는 쪽이 계산하는 게 맞다(app.js 의 INVITE_ROW_H).
      ⚠️ 상한이 걸리는 순간 OS 기본 스크롤바는 15~17px 을 먹는다 — 320px 창에서 눈에 띈다. */
+  #roomInvitePickWin{-webkit-app-region:no-drag;}   /* 뒤 창 제목줄 · 런처 막대의 끌기 영역이 ✕ 클릭을 가져가지 않게 */
   #roomInvitePickList{scrollbar-width:thin;scrollbar-color:var(--win-face) var(--win-face-2, #efefef);}
   #roomInvitePickList::-webkit-scrollbar{width:8px;}
   #roomInvitePickList::-webkit-scrollbar-track{background:var(--win-face-2, #efefef);margin:2px 0;}
@@ -8915,18 +8916,6 @@
   </div>
 </div>
 
-<!-- 🙋 친구 초대 — 친구 목록에서 골라 현재 방으로 초대 -->
-<div id="roomInvitePickOverlay" style="display:none;position:fixed;inset:0;z-index:var(--z-dialog-admin);align-items:center;justify-content:center;background:none;pointer-events:none;">
-  <div id="roomInvitePickWin" style="width:320px;max-height:70vh;display:flex;flex-direction:column;pointer-events:auto;background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);box-shadow:inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2), 4px 4px 0 rgba(0,0,0,.35);font-family:var(--tw-font-legacy);">
-    <div id="roomInvitePickHead" style="background:linear-gradient(90deg, var(--win-title-a), var(--win-title-b));color:#fff;padding:5px 8px;font-size:12px;font-weight:bold;display:flex;justify-content:space-between;align-items:center;cursor:move;user-select:none;">
-      <span>🙋 친구 초대</span>
-      <span id="roomInvitePickClose" class="mh-x" style="cursor:pointer;">✕</span>
-    </div>
-    <div style="padding:8px 12px;font-size:11px;color:var(--ink-soft);">초대할 친구를 선택하세요. 상대에게 수락 알림이 떠요.</div>
-    <div id="roomInvitePickList" style="overflow-y:auto;padding:0 8px 8px;"></div>
-  </div>
-</div>
-
 <!-- 🌊 날리기 자막이 흐르는 층 — 화면 상단 40%. 캐릭터·책상은 아래 60% 에 있어 안 가린다.
      ⚠️ `#chatOverlay` **밖**에 둔다. 안에 넣으면 클릭 통과 화이트리스트가 조상으로 #chatOverlay 를
        보게 되는데, 이 층은 전체 폭이라 그 순간 «화면 위쪽 어디나 우리 UI» 가 되어 회수 로직이 망가진다.
@@ -9459,6 +9448,18 @@
       <button class="lc-btn ghost" id="inviteHopRandom" style="margin-bottom:6px;display:none;">🎲 다른 랜덤룸 참여하기</button>
       <button class="lc-btn ghost" id="inviteCloseBtn">닫기</button>
     </div>
+  </div>
+</div>
+
+<!-- 🙋 친구 초대 — 친구 목록에서 골라 현재 방으로 초대 · 방 창(#inviteOverlay) 뒤에 둔다(앞이면 방 창 제목줄의 끌기 영역이 이 창의 ✕ 클릭을 가져간다) -->
+<div id="roomInvitePickOverlay" style="display:none;position:fixed;inset:0;z-index:var(--z-dialog-admin);align-items:center;justify-content:center;background:none;pointer-events:none;">
+  <div id="roomInvitePickWin" style="width:320px;max-height:70vh;display:flex;flex-direction:column;pointer-events:auto;background:var(--win-face);border:2px solid;border-color:var(--win-hi) var(--win-lo-2) var(--win-lo-2) var(--win-hi);box-shadow:inset -1px -1px 0 var(--win-lo), inset 1px 1px 0 var(--win-face-2), 4px 4px 0 rgba(0,0,0,.35);font-family:var(--tw-font-legacy);">
+    <div id="roomInvitePickHead" style="background:linear-gradient(90deg, var(--win-title-a), var(--win-title-b));color:#fff;padding:5px 8px;font-size:12px;font-weight:bold;display:flex;justify-content:space-between;align-items:center;cursor:move;user-select:none;">
+      <span>🙋 친구 초대</span>
+      <span id="roomInvitePickClose" class="mh-x" style="cursor:pointer;">✕</span>
+    </div>
+    <div style="padding:8px 12px;font-size:11px;color:var(--ink-soft);">초대할 친구를 선택하세요. 상대에게 수락 알림이 떠요.</div>
+    <div id="roomInvitePickList" style="overflow-y:auto;padding:0 8px 8px;"></div>
   </div>
 </div>
 

@@ -46,6 +46,7 @@ const invitePerm = deps.invitePerm;            // 🙋 방장만 초대 글(invi
 const serverFeatures = deps.serverFeatures;    // 서버 기능 표 — 서버가 받기 전엔 늘 누구나(invite-perm.js ruleOn)
 const roomInvite = deps.roomInvite;            // () => { channel, meta, isHost } — 지금 방(window._activeChannel · _roomMetaCache · 방장 판정)
 const canInvite = () => invitePerm.canInvite(Object.assign({ features: serverFeatures }, roomInvite()));   // 'yes' | 'no' | 'unknown'
+const escRegisterWindow = deps.escRegisterWindow;   // Esc 로 친구 고르기 창 닫기(shared/win-stack.js)
 const onRoomChanged = deps.onRoomChanged;      // 들어감 · 나감 · meta 가 바뀜(room-entry.js)
 const blockInviter = deps.blockInviter;        // 🙅 (보낸 사람 userCode) => Promise — 이 사람 초대 안 받기(receive-prefs.js · 서버 기능 표 receivePrefs 가 켜졌을 때만 팝업에 보인다)
 const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
@@ -278,6 +279,7 @@ const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
   paintInvitePerm();
   if(pickClose) pickClose.addEventListener('click', closePick);
   pickOv.addEventListener('mousedown', e=>{ if(e.target===pickOv) closePick(); });
+  escRegisterWindow({ key: 'roomInvitePick', el: pickOv, isOpen: ()=>!!_pick, close: closePick });
 })();
 
 /* 🚪 방 초대 수신 — 어디에 있든 팝업으로 수락/거절. 수락하면 그 방으로 이동. */

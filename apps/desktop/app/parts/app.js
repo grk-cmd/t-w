@@ -5028,7 +5028,7 @@ TwReceivePrefsUi.createReceivePrefsUi({
   safeHtml: TwSafeHtml, personName: TwPersonName, toast: (...a)=>toast(...a), notifyError: (...a)=>TwErrorCodes.notify(...a),
 });
 const roomInviteUi = TwRoomInviteUi.createRoomInviteUi({   // 🙋 친구 초대 · 받은 초대
-  toast: (...a)=>toast(...a), blockInviter: (code)=>receivePrefs.block(code),
+  toast: (...a)=>toast(...a), blockInviter: (code)=>receivePrefs.block(code), escRegisterWindow: (...a)=>winStackMod.escRegisterWindow(...a),
   escHtml: (...a)=>escHtml(...a),
   invites: TwRoomInviteRt.store,
   startRoom: (...a)=>roomEntryMod.startRoom(...a),

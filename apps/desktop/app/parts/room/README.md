@@ -611,6 +611,10 @@ roomEntryMod.onRoomChanged(()=>listenUi.sync());
 - **부르는 곳**: `room-invite-ui.js`(버튼 흐림 · 한 줄 — deps `serverFeatures` · `roomInvite`) · `room-info-ui.js`(체크 줄 — deps `serverFeatures` · `channel`). 서버 스위치는 이 파일이 기능 표 `inviteHostOnly`(shared/server-features.js)에 직접 묻는다 — 부르는 쪽이 켬 / 끔을 조합하지 않는다. 서버가 받기 전에는 꺼 두고, 그동안은 지금처럼 누구나.
 - **함정**: 막는 판정은 realtime 방 서버가 한다(방장 아닌 사람의 `roomInvite` → `ROOM_INVITE_HOST_ONLY`). 이 판정은 화면만 그린다. meta 를 아직 못 받았으면 `unknown` — 잠그지 않는다(방장인지도 모른다 · 짐작으로 잠그지 않는다). 검사 `checks/sim-invite-perm.js` · `sim-room-invite-ui.js` 7절 · `sim-room-info-ui.js` 3-3절 · `sim-room-rt.js`(inviteAll 싣기 · 칸 없음 = false).
 
+## room-invite-ui.js — 🙋 친구 고르기 창 · 받은 초대 팝업
+
+- **함정**: 친구 고르기 창(`#roomInvitePickOverlay`)의 html 자리는 방 창(`#inviteOverlay`) 뒤이고 `#roomInvitePickWin` 은 `-webkit-app-region:no-drag` 여야 한다. 끌기 영역은 z-index 가 아니라 html 차례로 쌓여, 앞에 있거나 no-drag 가 없으면 런처에서 방 창 제목줄과 겹칠 때 ✕ 클릭이 창 끌기로 바뀐다(창 높이가 온라인 친구 수를 따라가 어떤 수에서만 겹친다). Esc 로도 닫힌다(deps `escRegisterWindow`). 검사 `checks/sim-room-invite-ui.js` 10절.
+
 ## invite-notice.js — 🙋 마지막으로 받은 방 초대 한 줄
 - **책임**: 받은 방 초대 중 가장 최근 것 하나를 이 PC 에 계정마다 남긴다(`tw.roomInviteLast` — 쌓지 않고 덮는다). 🔔 일정 알림 창 맨 아래 줄과 알림콩(뱃지)이 이것을 본다.
 - **deps**: `storage`(localStorage) · `getMyUserId` · `now`. 일정 알림을 모른다 — 줄이 바뀐 것은 듣는 쪽이 `subscribe` 로 받는다(순환 없음 · `sim-dep-cycles`).
