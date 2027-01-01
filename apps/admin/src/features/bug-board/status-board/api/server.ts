@@ -1,4 +1,4 @@
-// API 판 — `PUT /v2/admin/bugs/{number}/board { title, body, signal, version }`(처음 올릴 때 version 0) · `DELETE …/board`(서버 작업 요청 grk-cmd/t-w#1498).
+// API 판 — `PUT /v2/admin/bugs/{number}/board { title, body, signal, version }`(처음 올릴 때 version 0) · `DELETE …/board?version=`(서버 작업 요청 grk-cmd/t-w#1498).
 // 그 사이 다른 곳이 고쳤으면 409 → `conflict`. 글자 수 · 올릴 수 있는 제보인지는 서버가 판정한다 — 값은 그대로 보내고 400 은 서버 문구로 띄운다.
 import { serverSignal } from '@/entities/bug-board';
 import { adminPath, perApi, portCall, type Api } from '@/shared/api';
@@ -23,8 +23,12 @@ function build(api: Api | null): StatusBoardPort {
       );
     },
 
-    async remove(item, label) {
-      await portCall(api, (a) => a.send('DELETE', boardPath(item.id)), `${label} 현황판에서 내리지 못했어요`);
+    async remove(item, current, label) {
+      await portCall(
+        api,
+        (a) => a.send('DELETE', boardPath(item.id), { query: { version: current.version } }),
+        `${label} 현황판에서 내리지 못했어요`,
+      );
     },
   };
 }
