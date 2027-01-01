@@ -7,7 +7,8 @@ import { createServerGrantByCodePort } from '@/features/license/grant-by-code/ap
 import { createServerGrantSecretRoomPort } from '@/features/license/grant-secret-room/api/server';
 import { createServerIssueKeyPort } from '@/features/license/issue-key/api/server';
 import { createServerRevokeKeyPort } from '@/features/license/revoke-key/api/server';
-import { ApiError, isPortError, PortError, WIRE_SHAPE_CODE } from '@/shared/api';
+import { ApiError, isPortError, PortError, WIRE_SHAPE_CODE, type Api } from '@/shared/api';
+import { errorMessage } from '@/shared/lib';
 import { fakeApiOf } from '../shared/fakeApi';
 
 const caught = (promise: Promise<unknown>) => promise.catch((e: unknown) => e);
@@ -56,6 +57,18 @@ describe('키 한 장 발급 — API 판', () => {
     const e = await caught(createServerIssueKeyPort(s.api).issue('x'));
     expect(isPortError(e) && e.code).toBe(WIRE_SHAPE_CODE);
   });
+});
+
+it('표에 없는 줄 실패 code 는 화면에 영어로 새지 않고 한국어 기본 문구로 — code 는 그대로 남는다', async () => {
+  const row = { friendCode: 'COZY-AB12', ok: false, code: 'SOMETHING_NEW', licenseId: null, key: null };
+  for (const run of [
+    (a: Api) => createServerIssueKeyPort(a).issue('x'),
+    (a: Api) => createServerGrantByCodePort(a).grant('COZY-AB12'),
+  ]) {
+    const e = await caught(run(fakeApiOf({ 'POST /v2/admin/licenses': () => [row] }).api));
+    expect(errorMessage(e, '화면')).toBe('발급하지 못했어요');
+    expect(isPortError(e, 'invalid') && e.code).toBe('SOMETHING_NEW');
+  }
 });
 
 describe('친구코드로 발급 — API 판', () => {

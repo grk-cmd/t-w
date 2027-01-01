@@ -16,7 +16,6 @@ import {
   wireTime,
   type Api,
 } from '@/shared/api';
-import { errorMessage } from '@/shared/lib';
 import {
   SITE_LANGS,
   type SiteDownload,
@@ -31,9 +30,6 @@ const NEWS = adminPath('/site/news');
 const DOWNLOAD = adminPath('/site/download');
 const enc = encodeURIComponent;
 
-/** 화면 실패 글 — 포트 실패(주소 없음 · 응답 모양 · 서버 글)는 그 까닭을, 그 밖은 공용 글 */
-export const siteErrorMessage = (error: unknown, fallback: string) =>
-  isPortError(error) ? error.message : errorMessage(error, fallback);
 /** 다른 곳에서 먼저 고쳤다(409) — 덮지 않고 다시 받는다 */
 export const isSiteConflict = (error: unknown) => isPortError(error, 'conflict');
 

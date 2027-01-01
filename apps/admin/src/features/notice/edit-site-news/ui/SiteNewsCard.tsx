@@ -8,13 +8,12 @@ import {
   SITE_LANG_LABEL,
   SITE_LANGS,
   SITE_TITLE_MAX,
-  siteErrorMessage,
   useSiteNews,
   type SiteNews,
   type SiteNewsDraft,
 } from '@/entities/homepage/site';
 import { useEnv, withProdMark } from '@/shared/api';
-import { formatDate } from '@/shared/lib';
+import { errorMessage, formatDate } from '@/shared/lib';
 import { EmptyLine, ErrorLine } from '@/shared/ui';
 import { endsEdit, isStaleNewsError, staleNewsText, useSiteNewsEdit } from '../model/useSiteNewsEdit';
 import styles from './SiteNewsCard.module.css';
@@ -41,7 +40,7 @@ export function SiteNewsCard() {
     const ended = failedId !== null && endsEdit(editing?.id ?? null, failedId, err);
     if (ended) reset();
     setMessage({
-      text: isStaleNewsError(err) ? staleNewsText(ended) : siteErrorMessage(err, fallback),
+      text: isStaleNewsError(err) ? staleNewsText(ended) : errorMessage(err, fallback),
       error: true,
     });
   };
@@ -92,7 +91,7 @@ export function SiteNewsCard() {
         보이고, 언어마다 📌 고정 글 전부와 최신 5개까지 보여요.
       </p>
       {error ? (
-        <ErrorLine>{siteErrorMessage(error, '불러오기 실패')}</ErrorLine>
+        <ErrorLine>{errorMessage(error, '불러오기 실패')}</ErrorLine>
       ) : isPending ? (
         <EmptyLine>불러오는 중…</EmptyLine>
       ) : list && list.length === 0 ? (

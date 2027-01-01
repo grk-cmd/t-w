@@ -6,7 +6,7 @@ import {
   type IntKeySection,
   type IntSetting,
 } from '@/entities/server/ops-config';
-import { isPortError, useEnv, withProdMark } from '@/shared/api';
+import { useEnv, withProdMark } from '@/shared/api';
 import { errorMessage } from '@/shared/lib';
 import {
   checkIntSetting,
@@ -18,10 +18,6 @@ import {
 import styles from './OpsConfig.module.css';
 
 type Message = { text: string; error: boolean } | null;
-
-/** 서버 오류는 포트가 고른 글(범위가 틀리면 서버 message · 409 는 «다른 곳에서 바꾼 내용을 받아왔어요»). */
-const failText = (err: unknown, fallback: string) =>
-  isPortError(err) ? err.message : errorMessage(err, fallback);
 
 /** 키 하나: field 마다 입력 · 기본값, 저장은 값 통째로, 되돌리기는 저장한 값을 비운다. */
 function IntSettingForm({ setting }: { setting: IntSetting }) {
@@ -46,7 +42,7 @@ function IntSettingForm({ setting }: { setting: IntSetting }) {
           setDrafts({});
           setMessage({ text: setting.restart ? '저장 · 다음 재시작부터' : '저장', error: false });
         },
-        onError: (err) => setMessage({ text: failText(err, '저장 실패'), error: true }),
+        onError: (err) => setMessage({ text: errorMessage(err, '저장 실패'), error: true }),
       },
     );
   };
@@ -58,7 +54,7 @@ function IntSettingForm({ setting }: { setting: IntSetting }) {
         setDrafts({});
         setMessage({ text: '기본값으로 되돌림', error: false });
       },
-      onError: (err) => setMessage({ text: failText(err, '되돌리기 실패'), error: true }),
+      onError: (err) => setMessage({ text: errorMessage(err, '되돌리기 실패'), error: true }),
     });
   };
 
@@ -122,7 +118,7 @@ export function IntSettingsCard({ section }: { section: IntKeySection }) {
           : '서버가 정한 상한 · 시간 값이에요. 배포 없이 바꿔요.'}
       </p>
       {error ? (
-        <p className="msg err">{failText(error, '불러오기 실패')}</p>
+        <p className="msg err">{errorMessage(error, '불러오기 실패')}</p>
       ) : isPending ? (
         <p className="soft">불러오는 중…</p>
       ) : (

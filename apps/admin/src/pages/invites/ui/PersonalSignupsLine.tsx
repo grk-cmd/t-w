@@ -5,7 +5,6 @@ import {
   usePersonalSignups,
   usePersonalSignupsReadable,
 } from '@/entities/invite';
-import { isPortError } from '@/shared/api';
 import { errorMessage } from '@/shared/lib';
 
 // 신규 가입 N / 상한 — 서버 값만 보인다. 받는 중 · 못 받음에는 짐작한 숫자를 그리지 않는다.
@@ -19,9 +18,7 @@ function Line() {
   const query = usePersonalSignups();
   if (query.isPending) return <p className="soft">신규 가입 · 불러오는 중</p>;
   if (query.isError) {
-    const why = isPortError(query.error)
-      ? query.error.message
-      : errorMessage(query.error, '신규 가입 수를 불러오지 못했어요');
+    const why = errorMessage(query.error, '신규 가입 수를 불러오지 못했어요');
     return (
       <p className="msg err">
         신규 가입 · 불러오지 못했어요 ({why}) ·{' '}

@@ -176,7 +176,7 @@ export function RoomList() {
           사람은 빠져 있어요
         </p>
       )}
-      {codes.error && (
+      {codes.error && !index.error && (
         <p className="msg err">
           {errorMessage(codes.error, 'rooms 의 방 코드를 받지 못해 roomIndex 의 방만 보여요')}
         </p>

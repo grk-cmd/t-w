@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createServerModerateReportPort } from '@/features/user/moderate-report/api/server';
 import { ApiError, isPortError, WIRE_SHAPE_CODE } from '@/shared/api';
+import { errorMessage } from '@/shared/lib';
 import { fakeApiOf } from '../shared/fakeApi';
 
 const caught = (promise: Promise<unknown>) => promise.catch((e: unknown) => e);
@@ -43,6 +44,7 @@ describe('신고 문제없음 — API 판', () => {
     const s = fakeApiOf({ [DISMISS]: () => [{ id: 'u1', ok: false, code: 'INVALID_REQUEST' }] });
     const e = await caught(createServerModerateReportPort(s.api).dismiss('u1'));
     expect(isPortError(e, 'invalid') && e.code).toBe('INVALID_REQUEST');
+    expect(errorMessage(e, '화면')).toBe('비우지 못했어요');
   });
 
   it('줄이 어긋나면(순서 · 수 · 까닭 없는 실패) 약속과 다른 응답', async () => {

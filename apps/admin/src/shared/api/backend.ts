@@ -1,7 +1,7 @@
 // 포트 하나 · 구현 둘(Firebase 판 · API 판) 을 고르는 도우미. 화면은 포트만 부르고 판을 모른다.
 import { BACKEND, type Backend } from '@/shared/config';
 import { ApiError, type Api } from './api';
-import { apiErrorText } from './errorText';
+import { API_ERROR_TEXT, apiErrorText } from './errorText';
 
 /**
  * 포트가 돌려주는 실패의 갈래 — 판이 달라도 화면은 이 다섯으로만 가른다.
@@ -29,6 +29,10 @@ export class PortError extends Error {
 
 export const isPortError = (error: unknown, kind?: PortErrorKind): error is PortError =>
   error instanceof PortError && (kind === undefined || error.kind === kind);
+
+/** 줄마다 결과가 오는 요청의 줄 실패 → 포트 실패. 줄에는 서버 `message` 가 없어, 표에 없는 `code` 는 영어 코드 대신 `fallback` 을 싣는다. */
+export const rowError = (code: string, fallback: string): PortError =>
+  new PortError('invalid', API_ERROR_TEXT[code] ?? fallback, code);
 
 /** API 판의 서버 오류 → 포트 실패. 그 밖의 오류는 닿지 못한 것으로 본다. */
 export function toPortError(error: unknown, fallback = '서버에 연결하지 못했어요'): PortError {
