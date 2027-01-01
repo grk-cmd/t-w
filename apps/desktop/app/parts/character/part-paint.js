@@ -1054,6 +1054,7 @@ return {
   g_uvLooksBroken,
   meshIsPic,
   refreshWdPicUI,
+  uploadPartPic,
   wrapperHasPic,
 };
 }
