@@ -62,9 +62,10 @@ function world(opts){
   const song = { stops: 0, bar: (box, op) => { const b = { box, op, sets: [], set: (s) => b.sets.push(s), get: () => b.sets[b.sets.length - 1] || null }; bars.push(b); return b; }, stop(){ this.stops++; } };
   const storage = o.badStore ? { getItem(){ throw new Error('x'); }, setItem(){ throw new Error('x'); } }
     : { getItem: (k) => (k in S.store ? S.store[k] : null), setItem: (k, v) => { S.store[k] = String(v); } };   // 값으로 넘긴다(app.js 가 localStorage 를 그대로)
+  const readMarks = R.createReadMarks({ storage, me: () => net.me() });
   const api = (o.mod || L).createXmasLetter({ doc, rules: R, net: () => net, song, serverNow: () => S.now, schedule: () => S.sched || R.SCHEDULE, toast: (m) => S.toasts.push(m), notifyError: (c) => S.errs.push(c),
-    escRegisterWindow: (x) => S.escs.push(x), storage, onDot: (on) => S.dots.push(on) });
-  return { api, els, S, D, N, song, bars };
+    escRegisterWindow: (x) => S.escs.push(x), readMarks, ytVideoId: () => null, onDot: (on) => S.dots.push(on) });
+  return { api, els, S, D, N, song, bars, readMarks };
 }
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 0)); };
 const btn = (row, label) => row.children.find(c => c.tagName === 'BUTTON' && c.textContent === label);
@@ -235,6 +236,8 @@ say('── 5절 열람');
   chk(w.els.xmasLwGotText.textContent === '<b>메리</b> 크리스마스' && !w.els.xmasLwOpened.hidden && w.els.xmasLwEnvBox.hidden, '열기 — 남이 쓴 글은 글자 그대로(textContent)');
   chk(w.bars[1].sets.slice(-1)[0].id === SONG.id && !w.els.xmasLwGotSongRow.hidden && w.bars[1].op.editable !== true, '추천곡 바(((o 없음)');
   chk(w.S.store['tw.xmasGotRead.authMe00001'] === '1' && w.S.dots.slice(-1)[0] === true, '읽음은 이 PC 에(계정마다) · 한 통 남아 점은 그대로');
+  { const w2 = world({ now: R.LETTER_DEADLINE_MS + 1000, got: { 1: { text: 'x' } } }); await w2.api.checkGot(); const on = w2.S.dots.slice(-1)[0]; w2.readMarks.add(1);
+    chk(on === true && w2.S.dots.slice(-1)[0] === false, '알림함 받은 편지 칸에서 읽어도 런처 빨간 점이 꺼진다'); }
   w.els.xmasLwBack.onclick();
   chk(!w.els.xmasLwEnvBox.hidden && w.els.xmasLwOpened.hidden && w.bars[1].sets.slice(-1)[0] === null && /읽음/.test(rows(w.els.xmasLwEnvs)[0].textContent), '← 다른 편지 — 봉투로 · 곡 내림 · «읽음»');
   rows(w.els.xmasLwEnvs)[1].onclick();

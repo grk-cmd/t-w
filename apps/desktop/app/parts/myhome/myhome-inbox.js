@@ -23,7 +23,7 @@
    ⚠️ firebaseAPI · companion · document · window · navigator · confirm · localStorage · queueMicrotask 는 예전처럼 전역 이름으로 쓴다
      (이 파일은 app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwMyHomeInbox — 크로미움 내장 전역과 겹치는 이름(Scheduler 같은)을 쓰면 typeof 가드가 늘 통과한다(#103).
-   ★ 우편함 탭은 왼쪽 세로 메뉴 📩 우편(카드) · 📢 소식(종류 고르기 · 제목 목록 · 오른쪽 본문) 두 칸이다(📘 도움말은 따로 탭 — help-tab.js).
+   ★ 우편함 탭은 왼쪽 세로 메뉴 📩 우편(카드) · 📢 소식(종류 고르기 · 제목 목록 · 오른쪽 본문) · 🎄 받은 편지(letter-box.js — 받은 사람만) 세 칸이다(📘 도움말은 따로 탭 — help-tab.js).
      어느 우편이 어느 칸에 드는지 · 순서 · 안 읽은 수 · 처음 보일 칸은 inbox-sections.js 한 곳에서 정한다(여기서 다시 쓰지 않는다).
    검사: checks/sim-myhome-inbox.js — 수령함 합치기 · 안 읽은 수 · 배지 · 공용 공지 읽음 · 칸(우편 카드 · 소식 목록 · 본문 · 고정 · 펼침 · 읽음 · 삭제 · 📌) ·
          링크 · 키 복사 · 선물함(격자 · ⭐ · 다시 불러오기 · 삭제 확인) · 친구 목록(정렬 · 검색 · 방 표시 · 선택 · 삭제) · app.js 배선 · html 순서. */
@@ -37,6 +37,7 @@ const twNav = deps.twNav;                            // 🧭 창 열기 통로(n
 const giftSave = deps.giftSave;                     // 💾 선물 그림 저장(gift-save.js) — 우클릭 [저장]
 // 📩 수령함 — app.js 의 let(구독이 다시 대입)과 저장 키
 const mailFeed = deps.mailFeed;                      // 📩 내 우편 한 벌 — 받는 중 · 못 받음 · 읽음 · 지우기(mail-feed.js)
+const letterBox = deps.letterBox;                    // 🎄 받은 편지 칸(letter-box.js) — 받기 · 그리기 · 추천곡
 const noticeFeed = deps.noticeFeed;                  // 📢 공지 한 판 — 소식 · 관리자 올리기 · 고정 · 내리기(notice-feed.js)
 const _myInbox = () => mailFeed.items();             // 개인 우편 { id: {tag, title, body, ts, read, bugId?} } — 원본은 서버
 const _inboxBroadcast = () => noticeFeed.broadcasts();   // 공용 소식 { id: {tag, title, body, ts, pinned, version} } — 읽음만 이 PC(INBOX_BC_READ_KEY)
@@ -97,10 +98,12 @@ function _refreshFriendTabBadge(){
     badge.style.display='none';
   }
 }
-let _inboxSec = 'mail';         // 왼쪽 세로 메뉴: 'mail' | 'news' — 탭에 들어올 때 inboxEnter 가 고른다
+let _inboxSec = 'mail';         // 왼쪽 세로 메뉴: 'mail' | 'news' | 'xmas' — 탭에 들어올 때 inboxEnter 가 고른다
 let _inboxFilter = 'all';       // 📢 소식 종류: 'all' | 'notice' | 'update'
 let _inboxOpenId = null;        // 📩 우편 칸에서 펼친 카드 id
 let _newsOpenId = null;         // 📢 소식 칸에서 고른 글 id
+/* 칸 고르기 — 🎄 받은 편지는 고를 때 봉투부터 다시 보인다 */
+function _setInboxSec(v){ _inboxSec = v; if(v === 'xmas') letterBox.select(); }
 /* 우편함 탭에 들어올 때 — 안 읽은 우편이 있으면 우편, 없으면 소식부터(펼침은 접는다) */
 function _inboxEnter(){
   _inboxSec = inboxSec.firstSec(_inboxMerged(), mailFeed.unread());
@@ -112,6 +115,7 @@ function retryIfFailed(){
   for(const feed of [mailFeed, noticeFeed]){
     if(feed.status() === feed.STATUS.ERROR && !feed.busy()) feed.refresh({ manual: true });
   }
+  letterBox.enter();   // 🎄 받은 편지 — 처음이거나 못 받았을 때만 읽는다
 }
 /* 🔒 친구 목록에 보여줄 방 표시 — 시크릿룸이면 빈 문자열(= 표시 없음).
    presence 의 room 값은 친구라면 누구나 읽으므로, 시크릿룸 코드는 애초에 올리지 않는다
@@ -593,7 +597,7 @@ function _inboxBodyEl(cls, m){
 const _INBOX_ICON = { reward:'🎁', bug:'🛠️', update:'🆕', notice:'📢', xmas:'🎄' };
 const _INBOX_CAT_NAME = { notice:'공지', update:'업데이트', reward:'우편', bug:'버그제보 답변', xmas:'크리스마스 편지' };
 
-/* 📩 우편함 — 왼쪽 세로 메뉴(📩 우편 · 📢 소식)와 고른 칸을 그린다. 칸 나누기 · 순서 · 안 읽은 수는 inbox-sections.js. */
+/* 📩 우편함 — 왼쪽 세로 메뉴(📩 우편 · 📢 소식 · 🎄 받은 편지)와 고른 칸을 그린다. 칸 나누기 · 순서 · 안 읽은 수는 inbox-sections.js. */
 function renderInbox(){
   const bodyEl = document.getElementById('mhInboxBody');
   if(!bodyEl) return;
@@ -604,6 +608,7 @@ function renderInbox(){
 
   document.querySelectorAll('#mhInboxRail .mh-ibx-sec').forEach(b=>{
     b.classList.toggle('on', b.dataset.sec === _inboxSec);
+    if(b.dataset.sec === 'xmas') b.hidden = !(letterBox.hasTab() || _inboxSec === 'xmas');   // 편지를 받은 사람에게만(보고 있는 동안은 숨기지 않는다)
     const nEl = b.querySelector('.mh-ibx-secn'); if(!nEl) return;
     const n = un[b.dataset.sec] || 0;
     nEl.textContent = n > 9 ? '9+' : String(n);
@@ -614,8 +619,10 @@ function renderInbox(){
     if(pane) pane.classList.toggle('on', sec === _inboxSec);
   });
 
+  if(_inboxSec === 'xmas'){ letterBox.render(); return; }
+  letterBox.leave();   // 다른 칸이면 추천곡을 멈춘다
   if(_inboxSec === 'mail') _renderInboxMail(merged);
-  else if(_inboxSec === 'news') _renderInboxNews(merged, un);
+  else _renderInboxNews(merged, un);
 }
 
 /* 받는 중 · 못 받음 안내 — 받기 전에는 «없다» 로 그리지 않는다(빈 우편 ≠ 못 받음). 안내를 그렸으면 true.
@@ -677,7 +684,8 @@ function _renderInboxMail(merged){
       if(m.tag === 'bug' && m.bugId){
         _inboxOpenId = null; window._bugBoardOpen(m.bugId); return;
       }
-      // 🎄 편지 알림(받은 편지 · 반송) — 마이홈을 닫고 크리스마스 편지 창으로(일회성 · 다음 업데이트에서 걷는다)
+      if(m.kind === 'XMAS_LETTER'){ _inboxOpenId = null; _setInboxSec('xmas'); renderInbox(); return; }   // 🎄 편지 도착 — 왼쪽 «받은 편지» 칸으로
+      // 🎄 편지 반송 — 마이홈을 닫고 크리스마스 편지 창으로(일회성 · 크리스마스 창과 함께 걷는다)
       if(tag === 'xmas'){
         _inboxOpenId = null; twNav.go(twNav.NAV.MY_HOME_CLOSE, ()=>twNav.go(twNav.NAV.XMAS, 'letter')); return;
       }
@@ -785,6 +793,7 @@ async function markAllRead(){
 /* 📢 관리자 소식 올리기 — 서버가 받으면 true(실패는 오류 번호로 알렸다) */
 const sendBroadcast = (o)=>noticeFeed.sendBroadcast(o);
 
+letterBox.setOnChange(renderInbox);   // 🎄 받은 편지를 받거나 못 받으면 다시 그린다
 return {
   renderMyHomeFriendList,                          // 👥 친구 목록 그리기 — 친구 구독 · 마이홈 열기 · 검색 입력
   friendSearchToggle: _mhFriendSearchToggle,       // 🔍 검색줄 열고 닫기 — Ctrl+F · Esc · ✕ · 탭 바꾸기 · 마이홈 닫기
@@ -794,7 +803,8 @@ return {
   renderInbox,                                     // 📩 우편함 그리기 — 수령함 · 공지 구독 · 우편함 탭 · 왼쪽 메뉴 · 종류 · 모두 읽음
   retryIfFailed,                                   // 📩 닫힌 동안 못 받은 피드를 다시 받는다 — 우편함 탭 누르기 · 마이홈 열기
   inboxEnter: _inboxEnter,                         // 📩 우편함 탭에 들어올 때 처음 보일 칸 고르기 — 마이홈 탭 바꾸기
-  setInboxSec: (v)=>{ _inboxSec = v; },            // 📩 왼쪽 세로 메뉴 — 우편 · 소식
+  setInboxSec: _setInboxSec,                       // 📩 왼쪽 세로 메뉴 — 우편 · 소식 · 받은 편지
+  inboxLeave: ()=>letterBox.leave(),               // 🎄 우편함을 벗어날 때 추천곡 멈춤 — 다른 탭 · 마이홈 닫기
   setInboxFilter: (v)=>{ _inboxFilter = v; },      // 📢 소식 종류 — 소식 목록 위 줄
   setInboxOpenId: (v)=>{ _inboxOpenId = v; },      // 📩 펼친 우편 — 칸 · 종류 바꾸면 비운다
   markAllRead,                                     // 📩 모두 읽음 — [모두 읽음] 버튼

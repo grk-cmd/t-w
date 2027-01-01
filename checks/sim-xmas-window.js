@@ -86,7 +86,7 @@ function world(opts){
   const Lt = { calls: [], deps: null };
   const letterMod = { createXmasLetter: (d) => { Lt.deps = d; d.escRegisterWindow({ key: 'xmasLetter' }); const c = (n) => () => { Lt.calls.push(n); };
     return { open: c('open'), close: c('close'), refresh: c('refresh'), checkGot: () => { Lt.calls.push('checkGot'); return Promise.resolve(Lt.gotOk !== false); }, paintBtn: c('paintBtn'), reset: c('reset'), isOpen: () => false }; } };
-  const songMod = { createXmasSong: (d) => { Lt.songDeps = d; return { bar: () => ({}), stop: () => {}, onPlay: (fn) => { Lt.onPlay = fn; } }; } };
+  const song = { bar: () => ({}), stop: () => { Bg.calls.push('song.stop'); }, onPlay: (fn) => { Lt.onPlay = fn; } };
   /* 🎵 배경음악 · 출처 — 부른 것은 Bg.calls 에(편지 모듈 Lt.calls 와 따로). 멈출 때 편지 창이 이미 닫혔는지도 적는다 */
   const Bg = { muted: !!o.muted, deps: null, calls: [], letterClosedAtStop: null };
   const bgmMod = { CREDIT: ['머리', '곡'], TRACKS: ['a.mp3'], DIRS: ['x/'], VOLUME: 0.3, MUTE_KEY: 'tw.xmasBgmMuted', TAG: '크리스마스' };
@@ -101,7 +101,7 @@ function world(opts){
     osDrag: { begin: () => { S.os = (S.os || []); if (!o.launcherOn) return false; S.os.push('start'); return true; }, move: () => (S.os = S.os || []).push('move'), end: () => (S.os = S.os || []).push('end') },
     notifyError: (c) => S.errs.push(c), toast: (m) => S.toasts.push(m), escRegisterWindow: (x) => S.escs.push(x),
     onSizeChange: () => { S.size++; }, onClock: (fn) => { S.clockFns.push(fn); return offOf(S.clockFns, fn); },
-    songMod, letterMod, companion: () => null, ytVideoId: () => null, asyncPrompt: async () => null, storage: null, twNav: nav, random: () => (o.random == null ? 0.5 : o.random),
+    song, letterMod, readMarks: {}, ytVideoId: () => null, storage: null, twNav: nav, random: () => (o.random == null ? 0.5 : o.random),
     bgmMod, winBgmMod, creditMod, Audio: null, save: () => true, officeMode: () => false, warn: () => {}, bgmHush: { hush: () => null, unhush: () => {} } });
   Bg.data = bgmMod;
   /* 타이머 둘 — 받은 편지 기다림(무작위 · 30초 안)과 다음 바뀔 때(그보다 먼 때 — 이 검사는 30초 넘게 남은 때로만 본다) */
@@ -528,7 +528,7 @@ say('── 7절 편지 창 잇기');
   chk(w.Lt.calls.join() === 'refresh', '  ↳ 이름 없이 부르면 트리 창만');
   const we = world({ now: R.LETTERS_VIEW_UNTIL_MS }); we.S.ready(); we.Lt.calls.length = 0; we.nav.fns.xmas('letter');
   chk(!we.Lt.calls.includes('open') && !we.els.xmasOverlay.classList.contains('on'), '  ↳ 끝난 뒤엔 편지 창도 안 연다');
-  chk(w.Lt.songDeps.songTitleMax === R.SONG_TITLE_MAX && w.Lt.deps.rules === R, '뮤직바 · 편지 모듈은 같은 규칙 한 벌로 만든다');
+  chk(!!w.Lt.deps.song && w.Lt.deps.rules === R, '편지 모듈은 넘겨받은 추천곡 컨트롤러 · 같은 규칙 한 벌로 만든다');
 }
 
 say('── 8절 📩 받은 편지 알림');

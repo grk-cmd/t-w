@@ -9,13 +9,13 @@
    myhome-inbox.js · app.js 보다 먼저 싣는 classic script. */
 (function(){
 
-const SECS = Object.freeze(['mail', 'news']);               // 왼쪽 세로 메뉴 — 📩 우편 · 📢 소식(📘 도움말은 따로 탭 — help-tab.js)
+const SECS = Object.freeze(['mail', 'news', 'xmas']);       // 왼쪽 세로 메뉴 — 📩 우편 · 📢 소식 · 🎄 받은 편지(우편이 드는 칸이 아니다 — letter-box.js)(📘 도움말은 따로 탭 — help-tab.js)
 const CATS = Object.freeze(['all', 'notice', 'update']);    // 소식 목록 위 종류 고르기
 
 /* 태그 한 벌 — 모르는 값은 공지 */
 function tagOf(m){
   const t = m && m.tag;
-  return (t === 'update' || t === 'reward' || t === 'bug' || t === 'xmas') ? t : 'notice';   // xmas — 🎄 크리스마스 편지 알림(일회성 · 다음 업데이트에서 걷는다)
+  return (t === 'update' || t === 'reward' || t === 'bug' || t === 'xmas') ? t : 'notice';   // xmas — 🎄 크리스마스 편지 알림(받은 편지 · 반송)
 }
 /* 우편 한 통이 드는 칸 — 'news' | 'mail' */
 function sectionOf(m){

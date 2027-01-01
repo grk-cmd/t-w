@@ -1,6 +1,6 @@
 {
  "note": "sim-silent-catch.js 기준선 — 파일별 «deps 에서 받은 이름을 부르고 오류를 버리는 catch» 개수. 줄기만 한다: 고쳤으면 같은 PR 에서 --write-baseline 으로 내리고, 새로 넣지 말 것(실패는 TwErrorCodes.notify · 진단 기록으로).",
- "total": 255,
+ "total": 254,
  "counts": {
   "account/account.js": 4,
   "account/first-run-013.js": 1,
@@ -89,7 +89,6 @@
   "status/noise.js": 5,
   "status/playlist.js": 1,
   "status/status-chip.js": 1,
-  "status/user-status.js": 1,
-  "xmas/xmas-letter.js": 1
+  "status/user-status.js": 1
  }
 }

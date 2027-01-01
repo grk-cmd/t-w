@@ -882,13 +882,8 @@ const demojiPalMod = TwDemojiPalette.createDemojiPalette({
   sfxOfficeLock: (...a)=>chatPrefsMod._chatSfxOfficeLock(...a),
 });
 /* ═══ 🎵 상태칩 플레이리스트 ═══ */
-/* 🎵 플레이리스트(데이터 · 화면 · 프리셋 고르기 · 🐕 재생 감시견 · 재생 제어 · 버튼 연결)는 parts/playlist.js 로 옮겼다(앱 FSD 16번 · docs/APP_FSD_MAP.md).
-   ★ 원래 자리인 여기서 만든다 — 만들 때 예전처럼 돈다(🪟 창 위치 초기화 등록 · 저장값 읽기 · 버튼 · ESC · 끌기 연결 · 미니미 · 300ms 폴링 ·
-     BGM 신호 구독 · 음량 한 번). 예전엔 «🐕 재생 감시견» 구역 끝에서 돌았지만 그 사이(👤 · 🏅)는 선언뿐이라 순서는 같다.
-   부르는 곳은 plMod.이름(전부 이 줄보다 늦게 돈다). 상태는 모듈 안에 있고 밖(계정 이어받기 복원 · 로그아웃 · 📷 재생 재우기 · 화면 배율)은
-     상태 묶음 plMod.st 로 읽고 쓴다. 상태칩 팝업 자리(_repositionOpenChipPopups — 이 줄보다 위) · noise.js 가 typeof 를 걸고 부르는
-     _plHasSavedPos · _plApplyPos · _plSyncBgmBounds 는 모듈이 window 고리로도 건다.
-   함수 deps 는 화살표로 감싼다(부를 때 찾게). _myHomeLoaded · _myHomeData · _myHomeFriends 는 이 줄보다 뒤에 선언되고 다시 대입되는 let 이라 읽는 함수로.
+/* 🎵 플레이리스트는 parts/status/playlist.js — 만들 때 창 위치 초기화 등록 · 저장값 읽기 · 버튼 연결 · BGM 신호 구독이 돌아서 이 자리에서 만든다.
+   상태(재생 중 등)는 모듈 안에 있고 밖은 plMod.st 로 읽고 쓴다. 뒤에서 선언되거나 다시 대입되는 값은 읽는 함수로 넘긴다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
 const playlistApiMod = TwPlaylistApi.createPlaylistApi({ authed: TwApi.authed, random: ()=>Math.random(), warn: (...a)=>console.warn(...a) });   // 🌐 플레이리스트 서버 endpoint(/v2/me/playlist · /v2/playlists/…)
 /* 👍 플레이리스트 반응 — 플레이리스트보다 먼저 만든다(만들 때 소개칸을 그리며 부른다) */
@@ -900,11 +895,14 @@ const plLikeUi = TwPlaylistLikeUi.createPlaylistLikeUi({ likeRules: TwPlaylistLi
    서버는 xmas-api.js(/v2/xmas · /v2/me/xmas · 그림은 Storage). 서버 기능 표(shared/server-features.js)가 꺼져 있으면 만들지 않는다(런처 버튼은 html 에서 hidden 으로 시작해 그대로 숨는다 · NAV.XMAS 는 걸리지 않아 아무 일도 안 한다). */
 const xmasApiMod = TwXmasApi.createXmasApi({ authed: TwApi.authed, rules: TwXmasRules, myCode: ()=>getMyUserId(), storageBucket: ()=>firebaseAPI.storageBucket(),
   fetch: (...a)=>window.fetch(...a), warn: (...a)=>console.warn(...a) });   // 🌐 크리스마스 서버 endpoint
+const xmasSongMod = TwXmasSong.createXmasSong({ companion: ()=>window.companion, asyncPrompt: (...a)=>asyncPromptMod.asyncPrompt(...a), toast: (...a)=>toast(...a), songTitleMax: TwXmasRules.SONG_TITLE_MAX });
+const xmasReadMarks = TwXmasRules.createReadMarks({ storage: localStorage, me: ()=>getMyUserId() });   // 받은 편지 읽음(이 PC) — 창과 알림함이 같이 쓴다
 const xmasWinMod = !TwServerFeatures.on('xmas') ? null : TwXmasWindow.createXmasWindow({ THREE, ps1Dither: TwPs1Dither, rules: TwXmasRules, treeMod: TwXmasTree, net: ()=>xmasApiMod, serverNow: ()=>TwRtHub.store.serverNow(),
   onClock: (fn)=>TwRtHub.store.onClock(fn), notifyError: (...a)=>TwErrorCodes.notify(...a), toast: (...a)=>toast(...a),
   escRegisterWindow: (...a)=>winStackMod.escRegisterWindow(...a), onSizeChange: ()=>applyDesktopRunClass(), osDrag: TwOsDrag.createOsDrag({ doc: document, companion: ()=>window.companion }),
-  idbGet: (k)=>glbIdbMod._glbIdbGet(k), idbPut: (k, v)=>glbIdbMod._glbIdbPut(k, v), songMod: TwXmasSong, letterMod: TwXmasLetter, companion: ()=>window.companion,
-  ytVideoId: (u)=>plMod.ytVideoId(u), asyncPrompt: (...a)=>asyncPromptMod.asyncPrompt(...a), storage: localStorage,
+  idbGet: (k)=>glbIdbMod._glbIdbGet(k), idbPut: (k, v)=>glbIdbMod._glbIdbPut(k, v), song: xmasSongMod, letterMod: TwXmasLetter, storage: localStorage,
+  readMarks: xmasReadMarks,
+  ytVideoId: (u)=>plMod.ytVideoId(u),
   twNav: twNav,
   random: ()=>Math.random(),
   panelFit: TwPanelFit,
@@ -1313,11 +1311,7 @@ const mhScheduler = MhScheduler.createScheduler({
   roomInvite: inviteNotice,
 });
 
-/* 🐞 버그 제보 탭(오픈카톡 기본 링크 폼 포함)은 parts/support/bug-board-ui.js 다 — 게시판은 🚩 신고 다음에서 만든다.
-   👥 친구 관리(받은 요청 · 📤 보낸 요청 · 선물함 서브탭) · 👋 새 친구 요청 팝업 · 친구 탭 배지는 parts/friend-manage.js 로 옮겼다
-     (앱 FSD 5번 · docs/APP_FSD_MAP.md). ★ 원래 자리인 여기서 만든다(만들 때 바로 도는 일은 없다 — 상태 초기값뿐).
-   함수 deps 는 화살표로 감싼다(부를 때 찾게). _myFriendRequests · _myHomeFriends · myHomeOpen 은 다시 대입되는 값이라
-     읽는 함수로 넘긴다(myHomeOpen 의 주인은 launcher-state.js). 부르는 곳은 friendManage.이름.
+/* 👥 친구 관리 · 새 친구 요청 팝업 · 친구 탭 배지는 parts/myhome/friend-manage.js — 다시 대입되는 값은 읽는 함수로 넘긴다(myHomeOpen 의 주인은 launcher-state.js).
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
 const friendManage = TwFriendManage.createFriendManage({
   getMyUserId: ()=>getMyUserId(),
@@ -1571,7 +1565,17 @@ const friendVisit = window.TwFriendVisit ? TwFriendVisit.createFriendVisit({ doc
   inRoom: () => typeof Presence !== 'undefined' && Presence.active(),
   leaveRoom: () => roomEntryMod.doLeaveRoom({ wipeChat: true }), startRoom: c => roomEntryMod.startRoom(c),
   channelName: c => { const ch = Object.keys(roomEntryMod.ROOM_PREFIX).find(k => String(c).indexOf(roomEntryMod.ROOM_PREFIX[k]) === 0); return ch ? roomEntryMod.CHANNEL_NAMES[ch] : ''; } }) : null;
+/* 🎄 알림함 받은 편지 칸 — 크리스마스 창이 없어져도 남는다 */
+const letterBoxMod = TwLetterBox.createLetterBox({
+  doc: document,
+  fetchLetters: ()=>xmasApiMod.received(),
+  gotOf: TwXmasRules.gotOf,
+  readMarks: xmasReadMarks,
+  songBar: (el)=>xmasSongMod.bar(el),
+  notifyError: (...a)=>TwErrorCodes.notify(...a),
+});
 const inboxMod = TwMyHomeInbox.createMyHomeInbox({
+  letterBox: letterBoxMod,
   escHtml: (...a)=>escHtml(...a),
   toast: (...a)=>toast(...a),
   getMyUserId: (...a)=>getMyUserId(...a),
@@ -1772,15 +1776,8 @@ const mhLinksMod = TwMyHomeLinks.createMyHomeLinks({
 });
 
 /* ═══ 🏠 마이홈 페이지 편집 묶음 · 📖 방명록 모듈 연결 ═══ */
-/* 🏠 마이홈 페이지 편집 묶음(자동저장 · 프로필 사진 · 글 서식 · 새 스티커 붙이기 · 스티커 끌기 · 닉네임 · 게시글 제목 · 🎵 BGM ·
-   바깥 배경 · 테마 · 👑 디자인 스튜디오 · 프리셋 — 옛 bindMyHomePage)은 parts/myhome-edit.js 로 옮겼다(앱 FSD 7-2 · docs/APP_FSD_MAP.md).
-   ★ 원래 자리인 여기서 만든다 — 만들 때 바로 도는 일(버튼 · 입력칸 연결 · window 고리 · companion.onBgmClosed · onBgmMode 구독)이
-     예전과 같은 때 돈다. 바깥에서 부르는 이름은 예전처럼 window 에 걸린다(commitMyHomePage · _mhApplyBg · _mhApplyTheme · _bgmDestroy 등).
-   함수 deps 는 화살표로 감싼다(부를 때 찾게). _myHomeData · _mhViewingUserId · _mhStickerDragDist · isPremium · isAdmin 은
-   다시 대입되거나 마이홈 상태 주인이 들고 있는 값이라 읽는 함수로, _mhStickerDragDist 를 바꾸는 것은 쓰는 함수로 넘긴다.
-   USER_NAME_MAX 는 이 줄보다 뒤에 선언되는 const 라(TDZ) 읽는 함수로. 마이홈 페이지 값은 myhomeStore(상태 주인)의 동작 함수로만 고친다 —
-   스티커 삭제 저장도 그쪽(removeSticker)이 하므로 renderMyHomeStickers 를 감싸 다시 대입하지 않는다.
-   myHomeSticker · STICKER_* · DS_IMG_* 는 이 줄보다 앞에 선언되고 다시 대입되지 않는 const 라 값으로.
+/* 🏠 마이홈 페이지 편집 묶음(자동저장 · 꾸미기 · BGM · 디자인 스튜디오 · 프리셋)은 parts/myhome/myhome-edit.js — 만들 때 버튼 연결 · companion 구독이 돌아서 이 자리에서 만든다.
+   다시 대입되거나 뒤에서 선언되는 값(USER_NAME_MAX 는 TDZ)은 읽는 함수로 넘긴다. 마이홈 페이지 값은 myhomeStore(상태 주인)의 동작 함수로만 고친다.
    ⚠️ 전역 이름을 크로미움 내장 전역과 겹치게 짓지 말 것(#103 Scheduler) — typeof 가드가 늘 통과해 모듈이 없을 때 app.js 가 선다. */
 const myHomeEdit = TwMyHomeEdit.createMyHomeEdit({
   myhomeEditAccountStore: accountStoreMod,
@@ -5110,7 +5107,7 @@ const appBoot = TwAppBoot.createAppBoot({
     awayPic: (code, me)=>awayPicMod.startAwayPic(me),   // 🫧 자리비움 그림 · 크기 — 서버(me.awayImage)가 기준
     desktopBg: (code)=>window.MYHOME_DESKTOP.startBgSync(code),
     licensePremium: (code, me, session)=>{ session.onReset(()=>licensePremiumMod.reset()); return licensePremiumMod.start(me); },   // 알림 구독 해제 함수는 모듈이 쥐고 reset 이 푼다 — 세션이 끝나면 reset 을 부른다
-    xmas: (code, me, session)=>TwXmasWindow.startXmas({ api: xmasApiMod, win: xmasWinMod }, session),   // 🎄 세션이 끝나면 창 · 판 기억 · 빨간 점 비우기(요청 0)
+    xmas: (code, me, session)=>{ letterBoxMod.start(session); TwXmasWindow.startXmas({ api: xmasApiMod, win: xmasWinMod }, session); },   // 🎄 세션이 끝나면 창 · 판 기억 · 빨간 점 비우기(요청 0)
     adminMode: (code, me, session)=>{ session.onReset(()=>twNav.go(twNav.NAV.ADMIN_EXIT)); },   // 🔐 세션이 끝나면 관리자 모드를 조용히 끈다(요청 0 · 창 열기 통로로 — 모듈끼리 순환 없이)
     focusLevel: (code, me, session)=>{ focusProgressMod.startFocus(code, me, session); focusLevelMod.startMobile(code, me, session); },
     weeklyChal: (code, me, session)=>weeklyChal.startChallenge(code, me, session),

@@ -21,7 +21,7 @@ const TIMER_MAX_MS = 2147483647;   // setTimeout 이 받는 가장 긴 기다림
  * @param {{ doc?:Document, win?:Window, THREE:any, ps1Dither:any, rules:any, treeMod:any, net:()=>any, serverNow:()=>number|null,
  *           onClock:(fn:()=>void)=>(()=>void), notifyError:(code:string, err?:any)=>void, toast:(msg:string)=>void, escRegisterWindow:Function,
  *           onSizeChange:()=>void, idbGet:(k:string)=>Promise<string|null>, idbPut:(k:string, v:string)=>any,
- *           songMod:any, letterMod:any, companion:()=>any, ytVideoId:(url:string)=>string|null, asyncPrompt:Function,
+ *           song:any, letterMod:any, readMarks:any, ytVideoId:(url:string)=>string|null,
  *           storage:()=>Storage|null, twNav:{ NAV:any, on:Function }, random:()=>number,
  *           bgmMod:any, winBgmMod:any, creditMod:any, Audio:(Function|null), save:(k:string, v:string)=>any, officeMode:()=>boolean, warn:Function,
  *           bgmHush:{ hush:()=>any, unhush:(h:any)=>void }, panelFit:{ fitTopLeft:Function },
@@ -50,7 +50,7 @@ const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 맨 앞에 붙
   deps.escRegisterWindow({ key: 'xmas', el: ov, isOpen: () => ov.classList.contains('on'), close });
   /** 날짜 한 벌 — 서버 값을 읽었으면 그것, 아니면 처음 값 */
   const sch = () => net().scheduleNow();
-  const song = deps.songMod.createXmasSong({ doc, win, companion: deps.companion, ytVideoId: deps.ytVideoId, asyncPrompt: deps.asyncPrompt, toast, songTitleMax: rules.SONG_TITLE_MAX });
+  const song = deps.song;   // 추천곡 컨트롤러 — 알림함 받은 편지 칸과 같은 것(재생은 한 곡)
   /* 🎵 배경음악 · 음악 출처 — 제목줄 [음악 끄기] [음악 출처]. 추천곡이 나는 동안 배경음악은 물러난다 */
   const B = deps.bgmMod;
   const bgm = deps.winBgmMod.createWinBgm({ Audio: deps.Audio, tracks: B.TRACKS, dirs: B.DIRS, volume: B.VOLUME, muteKey: B.MUTE_KEY, tag: B.TAG,
@@ -65,7 +65,7 @@ const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 맨 앞에 붙
   song.onPlay((on, taken) => { if (!on && taken) return; bgm.duck(on); });
   paintBgmBtn();
   const letter = deps.letterMod.createXmasLetter({ doc, rules, net, song, serverNow, schedule: () => sch(), toast, notifyError, escRegisterWindow: deps.escRegisterWindow,
-    storage: deps.storage, onDot: (on) => btn.classList.toggle('xm-dot', on) });
+    readMarks: deps.readMarks, ytVideoId: deps.ytVideoId, onDot: (on) => btn.classList.toggle('xm-dot', on) });
 
   let treeNo = 0, mine = null, ornList = [], chosen = { kind: 'star', img: null }, lastHangAt = NaN, busy = false, seq = 0;
 
@@ -327,6 +327,7 @@ const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 맨 앞에 붙
     ov.classList.add('on');
     deps.onSizeChange();
     fitWin();   // 끌어 둔 자리가 지금 창 크기에서 화면 밖이면 안으로
+    song.stop();   // 알림함 받은 편지 칸에서 듣던 추천곡과 창 배경음악이 겹치지 않게
     tree.open($('xmasCanvas'));
     load(false);
     letter.refresh();

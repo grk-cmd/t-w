@@ -4244,6 +4244,12 @@
   .mh-ibx-pane{display:none;flex:1;min-width:0;min-height:0;}
   #mhInboxPane-mail.on{display:flex;flex-direction:column;}
   #mhInboxPane-news.on{display:flex;}
+  /* 🎄 받은 편지 칸 */
+  .mh-ibx-sec[hidden]{display:none;}
+  #mhInboxPane-xmas.on{display:block;overflow:auto;padding:12px 14px;font-size:12px;line-height:18px;}
+  #mhLtrBody,#mhLtrOpened{display:flex;flex-direction:column;gap:8px;}
+  #mhLtrBack{align-self:flex-start;}
+  #mhLtrBack[hidden],#mhLtrRetry[hidden],#mhLtrBody[hidden],#mhLtrOpened[hidden],#mhLtrEnvs[hidden]{display:none;}
   /* 우편 · 소식 목록 아래 버튼 줄 — 띠 없이 버튼만 오른쪽에 */
   .mh-ibx-foot{display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:6px 10px 8px;flex-shrink:0;}
   .mh-ibx-foot button{white-space:nowrap;font-family:var(--tw-font-legacy);font-size:11px;padding:4px 12px;cursor:pointer;color:var(--ink);
@@ -6949,6 +6955,7 @@
       <div id="mhInboxRail">
         <button class="mh-ibx-sec on" data-sec="mail" type="button">📩 우편<span class="mh-ibx-secn"></span></button>
         <button class="mh-ibx-sec"    data-sec="news" type="button">📢 소식<span class="mh-ibx-secn"></span></button>
+        <button class="mh-ibx-sec"    data-sec="xmas" type="button" hidden>🎄 받은 편지</button>
       </div>
       <div id="mhInboxInline">
         <!-- 디자인 스튜디오 «목록 칸» 은 이 칸 하나에 칠한다 — 소식의 목록 · 본문에 따로 깔면 그림이 둘로 잘린다 -->
@@ -6975,6 +6982,24 @@
               </div>
             </div>
             <div id="mhNewsView"></div>
+          </div>
+          <!-- 🎄 크리스마스에 받은 편지 — letter-box.js 가 채운다 · 편지지 · 봉투 · 추천곡 바 모양(.xm-*)은 크리스마스 편지 창과 같이 쓴다 -->
+          <div id="mhInboxPane-xmas" class="mh-ibx-pane">
+            <div id="mhLtrState" class="mh-ibx-empty"><span id="mhLtrStateText"></span><br><button type="button" class="mh-ibx-go" id="mhLtrRetry" hidden>다시 시도</button></div>
+            <div id="mhLtrBody" hidden>
+              <div class="xm-lead"><b>🎄 2026 크리스마스에 받은 편지</b><span class="xm-cap" id="mhLtrCnt"></span></div>
+              <div class="xm-envs" id="mhLtrEnvs"></div>
+              <div id="mhLtrOpened" hidden>
+                <div class="xm-paper">
+                  <div class="xm-to">To. 당신에게</div>
+                  <div class="xm-text" id="mhLtrText"></div>
+                  <div class="xm-from">From. 익명의 산타</div>
+                </div>
+                <div class="xm-songrow" id="mhLtrSongRow"><span class="xm-cap">🎵 보낸 사람의 추천곡</span><div id="mhLtrSong"></div></div>
+                <button type="button" class="mh-ibx-go" id="mhLtrBack">← 다른 편지</button>
+              </div>
+              <div class="xm-cap">편지는 지워지지 않고 여기에 계속 남아 있어요.</div>
+            </div>
           </div>
         </div>
       </div>
@@ -9693,6 +9718,7 @@
 <script src="parts/myhome/mallang-sent.js"></script>   <!-- 🎁 보낸 말랑이 기록 규칙(순수) — mallang.js · myhome-inbox.js 보다 먼저 -->
 <script src="parts/myhome/gift-save.js"></script>   <!-- 💾 받은 말랑이 선물 그림 저장(window.TwGiftSave) — myhome-inbox.js · app.js 보다 먼저 -->
 <script src="parts/myhome/friend-groups.js"></script>   <!-- 👥 친구 목록 묶음 나누기 규칙(⭐ 즐겨찾기 · 온라인 · 오프라인 — 순수 함수) — myhome-inbox.js · app.js 보다 먼저 -->
+<script src="parts/myhome/letter-box.js"></script>   <!-- 🎄 알림함 받은 편지 칸(window.TwLetterBox) — myhome-inbox.js · app.js 보다 먼저 -->
 <script src="parts/myhome/myhome-inbox.js"></script>   <!-- 📩 수령함 · 💝 선물함 · 👥 마이홈 친구 목록(Ctrl+F 검색) — app.js 보다 먼저(app.js 가 원래 자리에서 TwMyHomeInbox.createMyHomeInbox 로 만든다) -->
 <script src="parts/myhome/inbox-api.js"></script>   <!-- 📩 우편 서버 endpoint(/v2/me/notifications — 읽기 · 읽음 · 지우기) provider — mail-feed.js · app.js 보다 먼저(app.js 가 로그인 통로를 넘겨 만든다) -->
 <script src="parts/myhome/mail-feed.js"></script>   <!-- 📩 내 우편 한 벌(받는 중 · 못 받음 · 새 우편 알림 · 읽음 · 지우기) — app.js 보다 먼저(app.js 가 inbox-api 와 realtime 알림을 넘겨 만든다) -->
@@ -9884,7 +9910,7 @@
 <script src="parts/xmas/xmas-tree.js"></script>   <!-- 🎄 3D 트리(window.TwXmasTree) — xmas-window 가 만든다 -->
 <script src="parts/xmas/xmas-bgm.js"></script>   <!-- 🎄 크리스마스 창 배경음악 · 출처 글(window.TwXmasBgm) — xmas-window 가 만든다 -->
 <script src="parts/xmas/xmas-credit.js"></script>   <!-- 🎄 음악 출처 올라가기(window.TwXmasCredit) — xmas-window 가 만든다 -->
-<script src="parts/xmas/xmas-song.js"></script>   <!-- 🎄 편지 추천곡 뮤직바(window.TwXmasSong) — xmas-window 가 만든다 -->
+<script src="parts/xmas/xmas-song.js"></script>   <!-- 🎄 편지 추천곡 뮤직바(window.TwXmasSong) — app.js 가 만든다(크리스마스 창 · 알림함 받은 편지 칸) -->
 <script src="parts/xmas/xmas-letter.js"></script>   <!-- 🎄 마니또 편지 창(window.TwXmasLetter) — xmas-window 가 만든다 -->
 <script src="parts/xmas/xmas-window.js"></script>   <!-- 🎄 크리스마스 창 · 런처 버튼(window.TwXmasWindow) — app.js 가 만든다 -->
 <script src="parts/character/catalog-api.js"></script>   <!-- 🧩 카탈로그 서버 한 벌 받기(window.TwCatalogApi — GET /v2/catalog · 로그인 뒤 · GLB 받기) — api-client.js · rt-hub.js 다음 · app.js 가 만든다 -->

@@ -11,12 +11,10 @@
 (function(){
 'use strict';
 
-const READ_KEY = 'tw.xmasGotRead.';
-
 /**
  * @param {{ doc?:Document, rules:any, net:()=>any, song:any, serverNow:()=>number, schedule:()=>any,
  *           toast:(msg:string)=>void, notifyError:(code:string, err?:any)=>void, escRegisterWindow:Function,
- *           storage:Storage|null, onDot:(on:boolean)=>void }} deps
+ *           readMarks:{ get:()=>Set<number>, add:(n:number)=>void, onAdd:(fn:()=>void)=>void }, ytVideoId:(url:string)=>string|null, onDot:(on:boolean)=>void }} deps
  */
 function createXmasLetter(deps){
   const doc = deps.doc || document;
@@ -36,15 +34,10 @@ function createXmasLetter(deps){
   let gotTrying = false, gen = 0;   // gen — 세션 reset 마다 올린다(앞 계정의 늦은 답을 버린다)
 
   /* ── 읽음 표시(이 PC) ── */
-  const readKey = () => READ_KEY + (net().me() || '');
-  function readSet(){
-    try { const st = deps.storage; return rules.readSetOf(st ? st.getItem(readKey()) : ''); } catch (_) { return new Set(); }
-  }
-  function markRead(n){
-    const set = readSet(); set.add(n);
-    try { const st = deps.storage; if (st) st.setItem(readKey(), rules.readSetStr(set)); } catch (_) {}
-    deps.onDot(rules.hasUnread(got, set));
-  }
+  const readMarks = deps.readMarks;   // 알림함 받은 편지 칸과 같은 것
+  const readSet = readMarks.get;
+  /* 어느 쪽에서 읽었든 빨간 점(런처 · 단추)을 다시 본다 */
+  readMarks.onAdd(() => { deps.onDot(rules.hasUnread(got, readSet())); paintBtn(); });
 
   /* ── 단추(트리 창 아래) ── */
   function paintBtn(){
@@ -83,7 +76,7 @@ function createXmasLetter(deps){
   }
 
   /* ── 편지 창 ── */
-  const songW = deps.song.bar($('xmasLwSong'), { editable: true, onChange: (s) => { draftSong = s; } });
+  const songW = deps.song.bar($('xmasLwSong'), { editable: true, ytVideoId: deps.ytVideoId, onChange: (s) => { draftSong = s; } });
   const songG = deps.song.bar($('xmasLwGotSong'), {});
   const isOpen = () => lw.classList.contains('on');
   function setState(text){ const el = $('xmasLwState'); el.textContent = text || ''; el.hidden = !text; }
@@ -230,7 +223,7 @@ function createXmasLetter(deps){
     $('xmasLwGotText').textContent = g.text;
     $('xmasLwGotSongRow').hidden = !g.song;
     songG.set(g.song);
-    markRead(g.n);
+    readMarks.add(g.n);
     renderGot();
   }
   $('xmasLwBack').onclick = () => { openedN = null; songG.set(null); renderGot(); };

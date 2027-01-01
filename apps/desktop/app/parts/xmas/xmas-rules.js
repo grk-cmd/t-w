@@ -217,13 +217,29 @@ function ddayLeft(now, s = SCHEDULE){
 const readSetOf = (s) => new Set(String(s || '').split(',').filter(x => /^[1-9][0-9]?$/.test(x)).map(Number));
 const readSetStr = (set) => [...set].sort((a, b) => a - b).join(',');
 const hasUnread = (got, set) => (got || []).some(g => !set.has(g.n));
+/** 읽음 표시 한 벌 — 'tw.xmasGotRead.{사람 코드}'. 크리스마스 편지 창과 알림함 받은 편지 칸이 같이 쓴다 */
+const READ_KEY = 'tw.xmasGotRead.';
+function createReadMarks(deps){
+  const storage = deps.storage, me = deps.me;
+  const fns = [];
+  const key = () => READ_KEY + (me() || '');
+  function get(){ try { return readSetOf(storage ? storage.getItem(key()) : ''); } catch (_) { return new Set(); } }
+  function add(n){
+    const set = get(); set.add(n);
+    try { if (storage) storage.setItem(key(), readSetStr(set)); } catch (_) {}
+    fns.forEach(fn => fn());
+  }
+  /** 읽음이 늘면 fn() */
+  const onAdd = (fn) => { fns.push(fn); };
+  return { get, add, onAdd };
+}
 
 const api = Object.freeze({
   TREE_MAX, KINDS, WORD_MAX, IMG_PX, LETTER_DEADLINE_MS, EVENT_END_MS, LETTERS_VIEW_UNTIL_MS, DELIVERY_WINDOW_MS, READ_JITTER_MS, SCHEDULE, HANG_COOLDOWN_MS, BLINK_COUNT, BLINK_HALF_MS,
   TAPS_TO_DROP, TAP_GAP_MS, SHAKE_PX, SHAKE_GAP_MS, SHAKE_RESET_MS, TIERS,
   scheduleOf, eventOn, letterOpen, lettersArrived, buttonOn, nextChange, inDeliveryWindow, nearDeadline, NEAR_DEADLINE_MS, jitterMs, mailDelayMs, letterMailIds, cleanWord, slotPositions, countOf, changedImgSlots, cooldownLeft, blinkOpacity, createTaps, createShake,
   LETTER_MAX, LETTER_TEXT_MAX, SONG_TITLE_MAX, LETTER_IDS, RETURN_REASONS,
-  songOf, cleanLetter, myLettersOf, returnedOf, freeLetterId, gotOf, ddayLeft, readSetOf, readSetStr, hasUnread,
+  songOf, cleanLetter, myLettersOf, returnedOf, freeLetterId, gotOf, ddayLeft, readSetOf, readSetStr, hasUnread, createReadMarks,
 });
 if (typeof window !== 'undefined') window.TwXmasRules = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;

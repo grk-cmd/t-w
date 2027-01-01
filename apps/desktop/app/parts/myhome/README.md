@@ -97,6 +97,18 @@ mk('👤 친구 신청', ()=>seatFriendReqMod._friendReqAsk(uid, seat));   // �
 - 쓰는 곳: `myhome-inbox.js` 친구 목록 그리기(전역 `TwFriendGroups` 를 모듈 위에서 받는다 — `inboxSec` 와 같은 모양). ⭐ 단추는 친구 칸에 `favorite` 이 true/false 로 있을 때만 그린다 — 모름(필드 없음)이면 단추가 없다.
 - 함정: `favorite === true` 만 즐겨찾기다 — 모름을 false 로 채우지 않는다(서버 값의 주인은 `friends-sub.js` 목록 칸). 검사: `checks/sim-friend-groups.js`.
 
+## `letter-box.js` — 🎄 알림함 «받은 편지» 칸
+
+**책임** — 크리스마스에 받은 편지 한 벌(받는 중 · 못 받음 · 받음)과 칸 그리기. 한 통이면 바로 편지, 여러 통이면 봉투를 고른다. 크리스마스 창(`xmas/`)이 없어져도 남는다.
+
+**만드는 법** — app.js 가 우편함(`createMyHomeInbox`)보다 먼저 `TwLetterBox.createLetterBox(deps)` 한 번, 우편함이 deps `letterBox` 로 받는다. 세션 시작은 app-boot 차례 `xmas` 의 `start(session)`(버튼 연결 · 세션이 끝나면 비우기).
+
+**내놓는 것** — `setOnChange(fn)`(상태가 바뀌면 부를 것 — 우편함이 만들 때 다시 그리기를 건다 · 순환을 만들지 않으려고 deps 로 받지 않는다) · `enter()`(알림함에 들어옴 — 아직 안 받았거나 못 받았을 때만 요청 1) · `select()`(칸을 고름 — 봉투부터 · 가진 편지가 없으면 다시 받기) · `render()` · `leave()`(추천곡 멈춤) · `hasTab()`(왼쪽 메뉴에 보이는가).
+
+**함정** — 못 받은 것은 «없음» 이 아니다: 실패하면 메뉴를 숨기지 않고 «다시 시도» 를 그린다(오류 번호 `E-MH-31` 은 칸을 고르거나 «다시 시도» 를 눌렀을 때만). 편지 글 · 곡 제목은 남이 쓴 값이라 `textContent` 로만. 추천곡은 크리스마스 창과 컨트롤러 하나를 같이 써서 한 곡만 난다.
+
+- 검사: `sim-letter-box.js`
+
 ## `inbox-sections.js` — 📩 우편함 칸 나누기 규칙
 
 **책임** — 알림함(옛 우편함) 탭 안 왼쪽 세로 메뉴(📩 우편 · 📢 소식)의 판단 한 벌: 어느 우편이 어느 칸에 드는지 · 칸마다 순서 · 안 읽은 수 · 탭에 들어올 때 처음 보일 칸.
