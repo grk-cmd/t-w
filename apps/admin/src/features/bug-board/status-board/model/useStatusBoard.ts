@@ -16,7 +16,7 @@ export function useStatusBoard(item: BugItem, label: string) {
     onError,
   });
   const remove = useMutation({
-    mutationFn: () => port.remove(item, label),
+    mutationFn: (base: BoardEntry) => port.remove(item, base, label),
     onSuccess: refresh,
     onError,
   });

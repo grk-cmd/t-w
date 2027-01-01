@@ -51,7 +51,7 @@ describe('요청 — API 판', () => {
     expect(s.calls[1].body).toMatchObject({ signal: 'DONE', version: 3 });
   });
 
-  it('내리기는 DELETE, 겹치면 conflict', async () => {
+  it('내리기는 본 version 을 실은 DELETE, 겹치면 conflict', async () => {
     const s = fakeApiOf({
       [`DELETE /v2/admin/bugs/${NO}/board`]: () => null,
       [PUT]: () => {
@@ -59,8 +59,9 @@ describe('요청 — API 판', () => {
       },
     });
     const p = createServerStatusBoardPort(s.api);
-    await p.remove(item(), NO);
+    await p.remove(item(), board, NO);
     expect(s.calls).toHaveLength(1);
+    expect(s.calls[0].query).toEqual({ version: 3 });
     const e = await p.put(item(), board, board, NO).catch((x: unknown) => x);
     expect(isPortError(e, 'conflict')).toBe(true);
   });
@@ -154,7 +155,13 @@ describe('화면', () => {
     port.remove.mockRejectedValue(new Error('끊김'));
     await click('내리기');
     expect(port.remove).toHaveBeenCalledTimes(1);
+    expect(port.remove.mock.calls[0][1]).toEqual(board);
     expect(toasts).toHaveLength(1);
+    const again = vi.spyOn(client, 'invalidateQueries');
+    port.remove.mockRejectedValue(new PortError('conflict', '겹침', 'CONCURRENT_UPDATE'));
+    await click('내리기');
+    expect(toasts).toHaveLength(2);
+    expect(again).toHaveBeenCalled();
     ask.mockRestore();
   });
 

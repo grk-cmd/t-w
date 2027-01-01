@@ -46,10 +46,10 @@ export function StatusBoard({
       },
     );
 
-  const onRemove = () => {
+  const onRemove = (base: BoardEntry) => {
     if (!confirm(withProdMark(env, `${label} 제보를 현황판에서 내릴까요? 적은 제목 · 내용은 지워져요.`)))
       return;
-    remove.mutate(undefined, {
+    remove.mutate(base, {
       onSuccess: () => toast('현황판에서 내렸어요'),
       onError: (e) => toast(errorMessage(e, '현황판에서 내리기 실패')),
     });
@@ -99,7 +99,7 @@ export function StatusBoard({
         <button type="button" className="btn" disabled={busy} onClick={() => setEditing({ base: board })}>
           수정
         </button>
-        <button type="button" className="btn" disabled={busy} onClick={onRemove}>
+        <button type="button" className="btn" disabled={busy} onClick={() => onRemove(board)}>
           내리기
         </button>
       </div>
