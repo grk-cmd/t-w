@@ -65,5 +65,5 @@ export function apiErrorText(error: unknown, fallback: string): string {
   return API_ERROR_TEXT[error.code] ?? (error.kind === 'unavailable' ? fallback : error.message || fallback);
 }
 
-/** 줄마다 결과가 오는 묶음 · 발급의 줄 실패 `code` → 화면 문구. 표에 없으면 `code` 그대로. */
-export const rowCodeText = (code: string): string => API_ERROR_TEXT[code] ?? code;
+/** 줄마다 결과가 오는 묶음 · 발급의 줄 실패 `code` → 화면 문구. 줄에는 서버 `message` 가 없어, 표에 없으면 모르는 까닭이라고 알리고 문의에 쓸 `code` 를 붙인다. */
+export const rowCodeText = (code: string): string => API_ERROR_TEXT[code] ?? `알 수 없는 까닭: ${code}`;

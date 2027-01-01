@@ -383,15 +383,17 @@ describe('삭제 · 단종 · 단종 해제 — API 판', () => {
         { kind: 'part', id: 'd1', ok: true },
         { kind: 'part', id: 'a', ok: false, code: 'CATALOG_ITEM_OWNED' },
         { kind: 'part', id: 'z', ok: false, code: 'CATALOG_NOT_DRAFT' },
+        { kind: 'part', id: 'y', ok: false, code: 'SOMETHING_NEW' },
       ],
     });
-    const picked = [draft('d1'), active('a'), archived('z')];
+    const picked = [draft('d1'), active('a'), archived('z'), active('y')];
     const r = await createServerDeleteEntriesPort(s.api).remove(picked, picked);
     expect(s.calls).toHaveLength(1);
     expect(r.deleted).toBe(1);
     expect(r.failed).toEqual([
       { id: 'a', reason: '가진 사람이 있어서 지울 수 없어요. 단종을 쓰세요' },
       { id: 'z', reason: '초안이 아니라서 지우지 않았어요. 서버를 먼저 올려야 해요' },
+      { id: 'y', reason: '알 수 없는 까닭: SOMETHING_NEW' },
     ]);
   });
 

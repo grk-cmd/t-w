@@ -272,6 +272,21 @@ describe('엑셀 일괄 발급 — API 판', () => {
     }
   });
 
+  it('표에 없는 줄 실패 code 는 모르는 까닭이라고 알리고 code 를 붙인다 — 아는 code 는 표 문구만', async () => {
+    const planRow: PlanRow = {
+      ...{ line: 2, cells: [], raw: '', memo: '', uid: null, name: '' },
+      ...{ code: 'MATE-AAAA', base: 'send', st: 'send' },
+    };
+    const reasonOf = async (code: string) => {
+      const row = { friendCode: 'MATE-AAAA', ok: false, code, licenseId: null, key: null };
+      const port = createServerBulkGrantPort(fakeApiOf({ 'POST /v2/admin/licenses': () => [row] }).api);
+      const [out] = await port.run([planRow], { reissue: false });
+      return out.why;
+    };
+    expect(await reasonOf('SOMETHING_NEW')).toBe('알 수 없는 까닭: SOMETHING_NEW');
+    expect(await reasonOf('LICENSE_ALREADY_HAVE')).toBe('이미 유효한 키가 있어요');
+  });
+
   it('발급 — 줄마다 한 요청으로 보내고 결과를 행에 싣는다(재발급 체크는 reissue)', async () => {
     const s = fakeApiOf({
       'POST /v2/admin/licenses': () => [
