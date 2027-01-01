@@ -24,7 +24,7 @@ let pass = 0, fail = 0, done = false;
 const say = (s) => console.log(s);
 const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['room-invite-ui.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js', 'invite-perm.js', 'lobby-friends-ui.js', 'friend-groups.js'];   // net-ready.js — 🛰 네트워크 준비 기다리기(모듈이 TwNetReady.whenNetReady 를 부른다)
+const need = ['lv-tier.js', 'room-invite-ui.js', 'app.js', 'desk-companion-prototype.html', 'net-ready.js', 'invite-perm.js', 'lobby-friends-ui.js', 'friend-groups.js'];   // net-ready.js — 🛰 네트워크 준비 기다리기(모듈이 TwNetReady.whenNetReady 를 부른다)
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ say('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.html'], MOD = SRC['room-invite-ui.js'];
@@ -33,7 +33,7 @@ const APP = _joinRenderer(SRC['app.js']), HTML = SRC['desk-companion-prototype.h
 function mkEl(tag, id, env){
   const L = {}, q = {};
   const el = {
-    tagName: String(tag || 'div').toUpperCase(), id: id || '', style: {}, title: '', disabled: false, onclick: null, className: '',
+    tagName: String(tag || 'div').toUpperCase(), id: id || '', style: { setProperty(k, v){ this[k] = v; }, removeProperty(k){ delete this[k]; } }, title: '', disabled: false, onclick: null, className: '',
     children: [], parentElement: null, _text: '', _html: '', draggable: true, src: '',
     get textContent(){ return this._text + this.children.map(c => c.textContent).join(''); },
     set textContent(v){ this._text = String(v); this.children = []; },
@@ -80,6 +80,7 @@ function mkEnv(opt, mod){
       body,
       getElementById: (id) => els[id] || null,
       createElement: (t) => mkEl(t, '', env),
+      createTextNode: (s) => { const n = mkEl('#text', '', env); n.textContent = s; return n; },
       addEventListener: (t, fn) => { (env.docL[t] = env.docL[t] || []).push(fn); },
       removeEventListener: (t, fn) => { env.docL[t] = (env.docL[t] || []).filter(f => f !== fn); },
     },
@@ -97,6 +98,7 @@ function mkEnv(opt, mod){
   vm.runInContext(SRC['invite-perm.js'], ctx, { filename: 'invite-perm.js' });
   vm.runInContext(SRC['lobby-friends-ui.js'], ctx, { filename: 'lobby-friends-ui.js' });   // 접속 상태 판단(viewOf) — 진짜 파일
   vm.runInContext(SRC['friend-groups.js'], ctx, { filename: 'friend-groups.js' });   // 즐겨찾기 판정 — 진짜 파일
+  vm.runInContext(SRC['lv-tier.js'], ctx, { filename: 'lv-tier.js' });   // 레벨 배지 — 진짜 파일
   vm.runInContext(mod || MOD, ctx, { filename: 'room-invite-ui.js' });
   env.ctx = ctx; env.els = els;
   env.mk = () => { env.api = ctx.TwRoomInviteUi.createRoomInviteUi({
@@ -106,6 +108,7 @@ function mkEnv(opt, mod){
     startRoom: async (c) => { env.started.push(c); if(env.startHold) await new Promise((r) => { env.startDone = r; }); if(env.startThrows) throw new Error('start'); return env.startRet; },
     doLeaveRoom: async (o) => { env.left.push(o); if(env.leaveThrows) throw new Error('leave'); env.active = false; },
     friendInRoom: (f) => !!f.room,
+    friendLvBadgeEl: ctx.TwLvTier.createLvTier({ starFromRemote: (f) => (f.cyc >= 1 ? { cyc: f.cyc, lv: f.clv, color: '#abc' } : null), lvStarStr: (n) => '★' + n }).friendLvBadgeEl,
     myHomeFriends: () => env.friends,
     friendsNotice: () => env.notice,
     onlineView: (n) => ctx.TwLobbyFriendsUi.viewOf(Object.assign({ listStatus: 'ready', listLoading: env.notice !== null, presence: env.pres }, n)),
@@ -215,13 +218,14 @@ await sec('── 2. 친구 고르기 창', () => {
   const dot = (i) => g.rows()[i].children[0].children[1].style.cssText;
   chk([0, 1, 2].every(i => /#49c96d/.test(dot(i))), '  온라인 점');
   const meta = (i) => g.rows()[i].children[1].children[0];
-  chk(meta(1)._text === '🏠' && meta(1).title === '지금 다른 방에 있어요' && meta(0)._text === 'Lv.3' && !meta(0).title, '🏠 다른 방에 있는 친구(_friendInRoom) · 레벨 · 레벨을 모르면(null) 적지 않는다(Lv.1 아님)');
+  chk(meta(1)._text === '🏠' && meta(1).title === '지금 다른 방에 있어요' && !meta(0)._text && !meta(0).title, '🏠 다른 방에 있는 친구(_friendInRoom)');
+  const badges = (v, i) => v.rows()[i].children[1].children.filter(c => /^mh-flv /.test(c.className));
+  chk(badges(g, 0).length === 1 && badges(g, 0)[0].textContent === 'Lv3' && !badges(g, 1).length && !badges(g, 2).length, '레벨 배지 · 레벨을 모르면 배지 없음(Lv1 아님)');
   {
-    const lvSrc = "meta.textContent = [f.level == null ? null : 'Lv.' + f.level, inRoom ? '🏠' : null].filter(Boolean).join(' ');";
-    const old = MOD.replace(lvSrc, "meta.textContent = 'Lv.' + (f.level || 1) + (inRoom ? ' 🏠' : '');");
-    let red = false;
-    if(old !== MOD){ const gm = mkEnv({ friends: { c: { name: '나비', online: true, room: 'R2' } } }, old); gm.mk(); gm.open(); red = gm.rows()[0].children[1].children[0]._text !== '🏠'; }
-    chk(red, '  mutation test — 모르는 레벨을 Lv.1 로 그리면(옛 `f.level || 1`) 빨강');
+    const star = (m) => { const v = mkEnv({ friends: { a: { name: '회귀', online: true, level: 999, cyc: 1, clv: 5 } } }, m); v.mk(); v.open(); const b = badges(v, 0)[0]; return !!b && b.textContent === '★15' && b.style['--pre-c'] === '#abc'; };
+    chk(star(), '★ 회차 친구는 별 + 이번 바퀴 레벨 · 고른 색(누적 999 아님)');
+    const m = MOD.replace('friendLvBadgeEl(f);', 'friendLvBadgeEl({ level: f.level });');
+    chk(m !== MOD && !star(m), '  mutation test — 누적 레벨만 넘기면 빨강');
   }
   chk(g.els.roomInvitePickList.style.maxHeight === '', '10줄 이하면 높이 제한 없음');
   /* 접속 상태는 창을 연 뒤에 온다 — 모름을 «온라인 친구 없음» 으로 그리지 않는다 */

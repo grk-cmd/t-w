@@ -25,7 +25,7 @@ function rowsOf(friends, rules){
     .map((fid) => {
       const f = friends[fid];
       const code = rules.tagOf(f);
-      return { fid, name: rules.nameOf(f), level: f.level == null ? null : f.level, avatar: f.avatar, code, locked: !!code && f.locked === true };
+      return { fid, name: rules.nameOf(f), friend: f, avatar: f.avatar, code, locked: !!code && f.locked === true };
     })
     .sort((a, b) => (!a.code - !b.code) || a.name.localeCompare(b.name, 'ko'));
 }
@@ -48,6 +48,7 @@ function viewOf(s){
  *   friendInRoom: (f: any) => boolean,
  *   friendRoomTag: (f: any) => string,
  *   shownName: (name: any) => string,
+ *   friendLvBadgeEl: (f: any) => (HTMLElement | null),
  *   askVisit: (fid: string) => void,
  *   inRoom: () => boolean,
  *   onRoomChanged: (fn: () => void) => void,
@@ -60,6 +61,7 @@ const friends = deps.friends;   // 읽는 함수 — app.js 가 다시 대입하
 const friendsSub = deps.friendsSub;
 const rules = { inRoom: deps.friendInRoom, tagOf: deps.friendRoomTag, nameOf: (f) => deps.shownName(f.name) };
 const askVisit = deps.askVisit;
+const friendLvBadgeEl = deps.friendLvBadgeEl;   // focus/lv-tier.js
 const inRoom = deps.inRoom;
 
 const $ = (id) => doc.getElementById(id);
@@ -88,7 +90,8 @@ function rowEl(r){
   const name = el('span', 'lb-fr-name', r.name);
   name.title = r.name;
   row.appendChild(name);
-  if(r.level != null) row.appendChild(el('span', 'lb-fr-lv', 'Lv.' + r.level));   // 레벨을 모르면 적지 않는다
+  const lvBadge = friendLvBadgeEl(r.friend);   // 레벨을 모르면 null
+  if(lvBadge) row.appendChild(lvBadge);
   row.appendChild(el('span', 'lb-grow'));
   if(!r.code){ row.appendChild(el('span', 'lb-fr-on', TEXT.secret)); return row; }
   const go = el('button', 'lb-fr-go', (r.locked ? '🔒 ' : '') + r.code + ' ›');

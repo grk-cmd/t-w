@@ -22,7 +22,7 @@ let pass = 0, fail = 0, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['playlist.js'];
+const need = ['lv-tier.js', 'playlist.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ console.log('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 /* 😴 shared/idle-gate.js 진짜 파일 — 가짜 MutationObserver 는 위 가짜 DOM 의 _mo 에 건다 */
@@ -159,7 +159,7 @@ function mkEnv(o){
       toast: (m) => env.toasts.push(String(m)), getMyUserId: () => 'ME01', getDisplayName: () => '나나',
       asyncPrompt: async (p) => { env.calls.push('prompt ' + p.title); return env.prompts.length ? env.prompts.shift() : null; },
       shownFocusLevel: () => 42, myFocusShow: () => null, starFromRemote: (c) => (c && c.star) ? { cyc: 2, lv: 7, color: c.star } : null,
-      lvBadgeClass: (n) => 'lv' + n, lvStarBadgeClass: () => 'lv-star lvx', lvStarStr: (n) => '★' + n, starPaint: () => {},
+      fillLvBadge: (() => { const w = {}; new Function('window', 'module', 'document', SRC['lv-tier.js'])(w, undefined, env.doc); return w.TwLvTier.createLvTier({ lvStarStr: (n) => '★' + n }); })().fillLvBadge,   // 진짜 모듈
       myhomeAvatar: () => (env.homeLoaded && env.homeData && env.homeData.avatar) || null, myHomeFriends: () => env.friends,
       friendsNotice: () => (env.friendsNoticeV || null),
       friendsRefreshPresence: (ids) => { env.refreshed.push(ids.slice().sort().join()); return Promise.resolve().then(() => { if(env.onRefresh) env.onRefresh(); }); },
@@ -1189,7 +1189,7 @@ async function behave(src){
     m.st.lastBoundsKey = 'x'; m.syncBgmBounds();
     chk(m.st.lastBoundsKey === 'off', '  화면 배율 바뀜 — 지문을 비우면 사각형을 다시 보낸다');
     const lv = mkEl('span', e); m.fillLv(lv, 34, null);
-    chk(lv.className === 'mh-flv lv34' && lv.textContent === 'Lv34', '🏅 레벨 배지(plMod.fillLv) — 친구 목록과 같은 함수');
+    chk(lv.className === 'mh-flv t2' && lv.textContent === 'Lv34', '🏅 레벨 배지(plMod.fillLv) — 친구 목록과 같은 함수');
     m.fillLv(lv, null, null);
     chk(lv.className === '' && lv.textContent === '', '  레벨을 모르면 숨긴다');
     { const bad = [0, 'x', -3].map(v => { m.fillLv(lv, v, null); return lv.className === '' && lv.textContent === ''; });
@@ -1267,7 +1267,6 @@ async function runAll(PL){
     ['PL', "  const on = _plPlaying && _plNow >= 0;\n  q.style.display", "  const on = _plNow >= 0;\n  q.style.display", '[🎵] 가 일시정지에도 남음'],
     ['PL', "  _plSyncQuickBtn();\n", "", '[🎵] 가 재생 상태를 안 따라감'],
     ['PL', "    if(box.classList.contains('hidden')) openOrClose(e);\n    else bringWinToFront('myStatusChip');", "    openOrClose(e);", '열린 창에서 [🎵] 를 누르면 창이 닫힘'],
-    ['PL', "  const n = star ? star.lv : parseInt(lv, 10);\n  if(!star && !(n >= 1)){", "  const n = star ? star.lv : Math.max(1, parseInt(lv, 10) || 1);\n  if(lv == null && !star){", '잘못된 레벨(0 · 글자)을 Lv.1 배지로(옛 `|| 1`)'],
     ['PL', "  if(notice){   // 못 받음 · 받는 중", "  if(false){   // 못 받음 · 받는 중", '못 받은 친구 목록을 «아직 친구가 없어요» · 옛 목록으로 그림'],
     ['PL', "? s.items.filter(x => x && x.id).slice(0, PL_MAX).map(", "? s.items.filter(x => x && x.id).map(", '관문이 20곡으로 안 깎음'],
     ['PL', "out[i].name  = (typeof s.name === 'string') ? s.name.slice(0, PL_TITLE_MAX) : '';", 'out[i].name  = String(s.name || \'\').slice(0, PL_TITLE_MAX);', '깨진 이름을 «[object Object]» 로'],

@@ -24,7 +24,7 @@ let pass = 0, fail = 0, quiet = false, qfail = 0;
 const say = (s) => { if(!quiet) console.log(s); };
 const chk = (ok, msg) => { if(quiet){ if(!ok) qfail++; return; } ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗') + ' ' + msg); };
 const read = (f) => { try{ return fs.readFileSync(f, 'utf8'); }catch(_){ return null; } };
-const need = ['myhome-inbox.js', 'myhome-hooks.js', 'inbox-sections.js', 'friend-groups.js', 'gift-box.js', 'gift-api.js', 'api-errors.js'];
+const need = ['lv-tier.js', 'myhome-inbox.js', 'myhome-hooks.js', 'inbox-sections.js', 'friend-groups.js', 'gift-box.js', 'gift-api.js', 'api-errors.js'];
 const SRC = {};
 for(const f of need){ SRC[f] = read(f); if(SRC[f] == null){ console.log('  ? 원본 못 찾음 — ' + f); process.exit(2); } }
 const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -159,8 +159,8 @@ function mkEnv(o){
     mhScheduler: { refreshBellBadge: () => { env.bell++; } },
     myHomeFriends: () => env.friends, friendsNotice: () => env.notice, FRIEND_MAX: 100, friendVisit: o.noVisit ? null : { ask: (fid) => env.calls.push('visit ' + fid) },
     mhStripHtml: (h) => String(h || '').replace(/<[^>]*>/g, ''),
-    starFromRemote: (f) => (f && f.star) ? { color: f.star, cyc: 2, lv: 7 } : null, lvStarBadgeClass: () => 'lv-star lvx', lvStarStr: (n) => '★' + n,
-    lvBadgeClass: (n) => 'lv' + n, openFriendHomeView: (fid) => env.homeView.push(fid), renderMhProfileRail: () => { env.profileRail++; },
+    starFromRemote: (f) => (f && f.star) ? { color: f.star, cyc: 2, lv: 7 } : null, lvBadgeParts: (() => { const w = {}; new Function('window', 'module', 'document', SRC['lv-tier.js'])(w, undefined, undefined); return w.TwLvTier.createLvTier({ lvStarStr: (n) => '★' + n }); })().lvBadgeParts,   // 진짜 모듈
+    openFriendHomeView: (fid) => env.homeView.push(fid), renderMhProfileRail: () => { env.profileRail++; },
     mallangMod: env.mallangMod, giftBox: env.giftBox,
     removeFriend: async (u, f) => { env.calls.push('removeFriend ' + u + ' ' + f); },
     setFavorite: (fid, on) => { env.calls.push('fav ' + fid + ' ' + on); return Promise.resolve(true); },
@@ -716,7 +716,7 @@ async function runAll(MI){
 
   say('── 8. mutation test');
   const BREAKS = [
-    ['MI', "    const n = parseInt(lv,10);\n    if(!(n >= 1)) return '';", "    if(lv == null) return '';\n    const n = Math.max(1, parseInt(lv,10) || 1);", '잘못된 레벨(0 · 글자)을 Lv.1 배지로(옛 `|| 1`)'],
+    ['MI', 'lvBadgeParts(f.level, starFromRemote(f))', 'lvBadgeParts(f.level, null)', '회차 친구를 누적 레벨로 그림'],
     ['MI', '_inboxFilter = inboxSec.normCat(_inboxFilter);', '', "옛 'gift' 필터를 안 되돌림"],
     ['MI', "[saveBtn, { label:'취소' }]);", "[saveBtn, { label:'삭제', danger:true }, { label:'취소' }]);", '⭐ 선물 우클릭에 삭제 단추가 붙음'],
     ['MI', "const saveBtn = { label:'저장', run: ()=>giftSave.save({ imgUrl: g.imageUrl, fromName: g.senderName, ts: g.sentAt }) };", "const saveBtn = { label:'저장' };", '[저장] 이 아무것도 안 함'],

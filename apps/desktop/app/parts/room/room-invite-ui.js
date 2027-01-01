@@ -33,6 +33,7 @@ const invites = deps.invites;                  // 🙋 방 초대 포트(room-in
 const startRoom = deps.startRoom;              // 수락 — 그 방으로
 const doLeaveRoom = deps.doLeaveRoom;          // 수락 — 이미 방에 있으면 먼저 나간다
 const _friendInRoom = deps.friendInRoom;       // 🏠 다른 방에 있는 친구 판정 — app.js(마이홈 친구 목록)
+const friendLvBadgeEl = deps.friendLvBadgeEl;  // (친구) → 레벨 배지 요소 | null(focus/lv-tier.js)
 const Presence = deps.presence;
 const inviteNotice = deps.inviteNotice;       // 🙋 마지막 초대 한 줄(invite-notice.js) — 🔔 일정 알림 창 줄 · 알림콩
 const _myHomeFriends = deps.myHomeFriends;     // 읽는 함수 — app.js 가 다시 대입하는 let
@@ -149,8 +150,10 @@ const ONLINE_NOTICE = {   // 온라인 친구 줄 대신 보일 한 줄
         nm.textContent = TwPersonName.shown(f.name);
         const meta = document.createElement('span');
         meta.style.cssText = 'font-size:10px;color:var(--ink-soft);margin-left:4px;';
-        meta.textContent = [f.level == null ? null : 'Lv.' + f.level, inRoom ? '🏠' : null].filter(Boolean).join(' ');   // 레벨을 모르면(null) 적지 않는다 — Lv.1 로 오해되지 않게(myhome-inbox 와 같이)
+        meta.textContent = inRoom ? '🏠' : '';
         if(inRoom) meta.title = '지금 다른 방에 있어요';
+        const lvBadge = friendLvBadgeEl(f);   // 레벨을 모르면 null
+        if(lvBadge) nm.appendChild(lvBadge);
         nm.appendChild(meta);
 
         const btn = document.createElement('button'); btn.className='lc-btn'; btn.textContent='초대'; btn.style.cssText='width:56px;flex:none;font-size:11px;padding:4px 0;margin:0;';

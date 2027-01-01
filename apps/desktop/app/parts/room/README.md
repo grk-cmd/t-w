@@ -477,7 +477,7 @@ TwRoomLobbyUi.createRoomLobbyUi({
 
 **책임** — 로비의 [👥 친구 목록] 을 누르면 지금 방에 있는 친구만 보여 준다. 코드가 보이는 친구는 누르면 놀러 가기 창(friend-visit.js `ask`) · 비밀번호 방은 코드 앞에 🔒 · 시크릿룸은 코드 없이 «온라인»(누를 수 없다).
 
-**deps** — `document` · `friends()`(지금 친구 목록) · `friendsSub`(friends-sub.js — `open` · `close` · `status` · `notice` · `presenceStatus`) · `friendInRoom` · `friendRoomTag`(myhome-inbox.js 의 판단) · `shownName` · `askVisit(fid)` · `inRoom()` · `onRoomChanged(fn)` · `escRegisterWindow`.
+**deps** — `document` · `friends()`(지금 친구 목록) · `friendsSub`(friends-sub.js — `open` · `close` · `status` · `notice` · `presenceStatus`) · `friendInRoom` · `friendRoomTag`(myhome-inbox.js 의 판단) · `shownName` · `friendLvBadgeEl`(focus/lv-tier.js) · `askVisit(fid)` · `inRoom()` · `onRoomChanged(fn)` · `escRegisterWindow`.
 
 **내놓는 것** — `createLobbyFriendsUi(deps)` → `{ open, close }` · 순수 `rowsOf(friends, rules)`(고르기 · 순서) · `viewOf(state)`(목록 · 없음 · 불러오는 중 · 못 불러옴).
 
@@ -613,7 +613,7 @@ roomEntryMod.onRoomChanged(()=>listenUi.sync());
 
 ## room-invite-ui.js — 🙋 친구 고르기 창 · 받은 초대 팝업
 
-- **함정**: 친구 고르기 창(`#roomInvitePickOverlay`)의 html 자리는 방 창(`#inviteOverlay`) 뒤이고 `#roomInvitePickWin` 은 `-webkit-app-region:no-drag` 여야 한다. 끌기 영역은 z-index 가 아니라 html 차례로 쌓여, 앞에 있거나 no-drag 가 없으면 런처에서 방 창 제목줄과 겹칠 때 ✕ 클릭이 창 끌기로 바뀐다(창 높이가 온라인 친구 수를 따라가 어떤 수에서만 겹친다). Esc 로도 닫힌다(deps `escRegisterWindow`). 검사 `checks/sim-room-invite-ui.js` 10절.
+- **함정**: 친구 고르기 창(`#roomInvitePickOverlay`)의 html 자리는 방 창(`#inviteOverlay`) 뒤이고 `#roomInvitePickWin` 은 `-webkit-app-region:no-drag` 여야 한다. 끌기 영역은 z-index 가 아니라 html 차례로 쌓여, 앞에 있거나 no-drag 가 없으면 런처에서 방 창 제목줄과 겹칠 때 ✕ 클릭이 창 끌기로 바뀐다(창 높이가 온라인 친구 수를 따라가 어떤 수에서만 겹친다). Esc 로도 닫힌다(deps `escRegisterWindow`). 친구 레벨은 deps `friendLvBadgeEl`(focus/lv-tier.js)로만 그린다 — `f.level` 은 누적 레벨이라 회차 친구는 999 에 멈춰 있다. 검사 `checks/sim-room-invite-ui.js` 10절.
 
 ## invite-notice.js — 🙋 마지막으로 받은 방 초대 한 줄
 - **책임**: 받은 방 초대 중 가장 최근 것 하나를 이 PC 에 계정마다 남긴다(`tw.roomInviteLast` — 쌓지 않고 덮는다). 🔔 일정 알림 창 맨 아래 줄과 알림콩(뱃지)이 이것을 본다.

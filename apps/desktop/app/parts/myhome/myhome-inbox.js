@@ -53,9 +53,7 @@ const FRIEND_MAX = deps.FRIEND_MAX;                  // 👥 친구 상한(상�
 const friendVisit = deps.friendVisit;                // 🏠 친구 방 놀러 가기(friend-visit.js — 없으면 null)
 const _mhStripHtml = deps.mhStripHtml;               // 소개글 한 줄 요약 — 태그를 걷어낸 글자(sanitize 구역)
 const starFromRemote = deps.starFromRemote;          // 🌟 회차 친구 배지
-const lvStarBadgeClass = deps.lvStarBadgeClass;
-const lvStarStr = deps.lvStarStr;
-const lvBadgeClass = deps.lvBadgeClass;              // 🏅 레벨 배지 구간
+const lvBadgeParts = deps.lvBadgeParts;              // 레벨 배지에 적을 것(focus/lv-tier.js)
 const openFriendHomeView = deps.openFriendHomeView;  // 아바타 클릭 → 친구 마이홈 관람
 const renderMhProfileRail = deps.renderMhProfileRail;   // (제거된 프로필 레일 — 빈 함수)
 const mallangMod = deps.mallangMod;                        // 🧸 말랑이(mallang.js) — 선물 보내기 창
@@ -223,21 +221,11 @@ function renderMyHomeFriendList(){
     renderMhChat();
     return;
   }
-  /* 🏅 레벨 배지 — 구간·표식 클래스는 lvBadgeClass() 한 곳에서 나온다.
-     ⚠️ 여기에 경계값을 다시 적지 말 것. 예전에는 같은 삼항 사슬이 이 자리와 _plFillLv,
-       경험치 바 세 군데에 복사돼 있어서 한 곳만 고치면 색이 어긋났다. */
-  const _lvBadge = (lv, f)=>{
-    /* 🌟 회차 친구 — 흰 별 + 이번 바퀴 레벨 · 몸통은 그 사람이 고른 색(개정 70).
-       ★ 색은 starFromRemote 가 **팔레트 안의 값으로만** 돌려준다. 그래도 속성값이라 escHtml 을 한 겹 더 건다(audit 검사 19). */
-    const st = starFromRemote(f);
-    if(st) return '<span class="mh-flv ' + escHtml(lvStarBadgeClass()) + '" style="--pre-c:' + escHtml(st.color) + '"><i class="pre">' + escHtml(lvStarStr(st.cyc)) + '</i>' + escHtml(st.lv) + '</span>';
-    // 레벨을 모르는 친구(없음 · 0 · 글자 — 구버전 접속 상태 등)는 배지를 표시하지 않는다 — Lv.1로 오해되지 않게.
-    const n = parseInt(lv,10);
-    if(!(n >= 1)) return '';
-    /* ★ 접두사를 <i class="lvp"> 로 분리한다 — 숫자만 Consolas(등폭)로 찍고 'Lv' 는 본문 폰트로
-       두어서, 3/8 을 갈라내면서도 배지 폭은 예전과 같게 유지한다(.mh-flv 주석 참고).
-       마침표도 뺐다 — 등폭에서 점 하나가 숫자 한 칸을 통째로 먹는다. */
-    return '<span class="mh-flv '+escHtml(lvBadgeClass(n))+'"><i class="lvp">Lv</i>'+escHtml(n)+'</span>';
+  /* 레벨 배지 — 적을 것은 lv-tier.js 가 정한다. 여기서는 줄을 글로 만들어서 같은 모양의 HTML 로만 옮긴다 */
+  const _lvBadge = (f)=>{
+    const p = lvBadgeParts(f.level, starFromRemote(f));
+    if(!p) return '';
+    return '<span class="' + escHtml(p.cls) + '"' + (p.color ? ' style="--pre-c:' + escHtml(p.color) + '"' : '') + '><i class="' + escHtml(p.preCls) + '">' + escHtml(p.pre) + '</i>' + escHtml(p.num) + '</span>';
   };
   list.innerHTML='';
   // ⭐ 즐겨찾기 · 온라인 · 오프라인 묶음(friend-groups.js) — 묶음마다 «이름 · N»
@@ -272,7 +260,7 @@ function renderMyHomeFriendList(){
       row.innerHTML = `<span class="mh-fdot ${f.online?'on':'off'}"></span>
         <span class="mh-favatar" style="cursor:pointer;"></span>
         <span class="mh-fmain">
-          <span class="mh-fname">${_mhHl(TwPersonName.shown(f.name), _q)}${_lvBadge(f.level, f)}${inRoom?' 🏠':''}</span>
+          <span class="mh-fname">${_mhHl(TwPersonName.shown(f.name), _q)}${_lvBadge(f)}${inRoom?' 🏠':''}</span>
           <span class="mh-fsub">${escHtml(sub)}</span>
         </span>${pill}
         ${typeof f.favorite === 'boolean' ? `<span class="mh-ffav${f.favorite ? ' on' : ''}" title="${f.favorite ? '즐겨찾기 빼기' : '즐겨찾기'}">${f.favorite ? '⭐' : '☆'}</span>` : ''}

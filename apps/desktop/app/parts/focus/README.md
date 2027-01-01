@@ -94,6 +94,14 @@
 **함정** — Firebase 프로필 · 마크 · 해금 안내 우편은 걷었다(해금 안내는 서버 알림). 계정 확인 전에는 쌓지 않는다(`_focusTotalStarted`).
 검사: `checks/sim-focus-level.js`(모양) · `checks/sim-mobile-focus.js`(폰 연결 동작).
 
+## lv-tier.js — 레벨 티어 · 레벨 배지
+
+**책임** — 레벨 → 티어 표(`LV_TIERS`) · 배지 · 경험치 바 클래스 · 레벨 배지에 적을 것.
+**배지** — `lvBadgeParts(lv, star)`(순수 — 모르는 레벨은 null) · `fillLvBadge(el, lv, star)` · `friendLvBadgeEl(f)`(친구 한 명 → 요소 | null). 마이홈 친구 목록 · 플레이리스트 명함 · 내 정보 · 친구 초대 창 · 로비 친구 목록이 모두 이것을 쓴다.
+**deps** — `lvStarStr` · `starFromRemote`(focus-level.js).
+**함정** — 남의 `level` 은 누적 레벨이라 999 에서 멈춘다. 그대로 적지 말고 이 배지로 그린다(회차면 별 + 이번 바퀴 레벨).
+검사: `checks/sim-lv-tier.js`.
+
 ## focus-total.js — ⏱ 오늘 · 이번 실행 시간 · 서버 «오늘»
 
 **책임** — 오늘 시간(계정 칸 `tw.focusTodaySec` · `tw.focusTodayDate`) · 이번 실행 시간 · 진척 답이 준 서버 «오늘»(`serverDay()` — `{ day, isoWeek, dayEndsAt }`). 누적은 서버 값이라 여기 없다.

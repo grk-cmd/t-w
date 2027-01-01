@@ -5,13 +5,21 @@
      바꾼 이름 없음.
      받을 이름 · 바꿀 자리는 파서(typescript)로 골랐다 — 주석 · 글자 · 속성 이름은 그대로.
    ★ app.js 함수 0개는 화살표로 받는다(나중에 선언된 함수도 부를 때 찾는다).
-   ★ 밖에서 부르는 이름: lvTierNum(채팅 이름 색) · _starPaint · npStarFill · lvBadgeClass · lvBarClass · lvStarBadgeClass · lvStarBarClass — app.js 는 lvTierMod.이름 으로 부른다.
+   ★ 밖에서 부르는 이름: lvBadgeParts · fillLvBadge · friendLvBadgeEl(레벨 배지 — 레벨을 적는 목록은 모두 이것으로 그린다) · lvTierNum(채팅 이름 색) · _starPaint · npStarFill · lvBadgeClass · lvBarClass · lvStarBadgeClass · lvStarBarClass — app.js 는 lvTierMod.이름 으로 부른다.
    ⚠️ document · window · firebaseAPI · localStorage 등 브라우저 · 다른 모듈 전역은 예전처럼 전역 이름으로 쓴다(app.js 앞에 싣는 classic script).
    ⚠️ 전역 이름은 TwLvTier — 크로미움 내장 전역과 겹치지 않게 Tw 접두사(#103).
    검사: checks/sim-lv-tier.js */
 (function(){
 
+/**
+ * @param {{
+ *   lvStarStr: (cyc: number) => string,
+ *   starFromRemote: (f: any) => ({ cyc: number, lv: number, color: string } | null),
+ * }} deps 둘 다 focus-level.js
+ */
 function createLvTier(deps){
+const lvStarStr = deps.lvStarStr;
+const starFromRemote = deps.starFromRemote;
 
 const LV_TIERS = [[20,1],[40,2],[60,3],[80,4],[100,5],[130,6],
                   [200,7],[300,8],[400,9],[600,10],[998,11],[Infinity,12]];
@@ -50,6 +58,36 @@ function _starPaint(el, star){
   else el.style.removeProperty('--pre-c');
 }
 
+/* 레벨 배지에 적을 것 — 회차면 별 + 이번 바퀴 레벨(누적 레벨은 999 에서 멈춘다), 아니면 Lv + 레벨.
+   레벨을 모르면(없음 · 0 · 글자) null — 배지를 그리지 않는다(Lv.1 로 오해되지 않게). */
+function lvBadgeParts(lv, star){
+  if(star) return { cls: 'mh-flv ' + lvStarBadgeClass(), preCls: 'pre', pre: lvStarStr(star.cyc), num: star.lv, color: star.color };
+  const n = parseInt(lv, 10);
+  if(!(n >= 1)) return null;
+  return { cls: 'mh-flv ' + lvBadgeClass(n), preCls: 'lvp', pre: 'Lv', num: n, color: null };
+}
+function fillLvBadge(el, lv, star){
+  if(!el) return;
+  const p = lvBadgeParts(lv, star);
+  el.textContent = '';
+  el.className = p ? p.cls : '';
+  _starPaint(el, star);
+  if(!p) return;
+  const pre = document.createElement('i');
+  pre.className = p.preCls;
+  pre.textContent = p.pre;
+  el.appendChild(pre);
+  el.appendChild(document.createTextNode(String(p.num)));
+}
+/* 친구 한 명의 배지 — 레벨을 모르면 null */
+function friendLvBadgeEl(f){
+  const star = starFromRemote(f);
+  if(!lvBadgeParts(f.level, star)) return null;
+  const el = document.createElement('span');
+  fillLvBadge(el, f.level, star);
+  return el;
+}
+
 /* 이름표 회차 별 칸 채우기 — 좌석 이름표 · [내 정보] 미리보기가 같이 부른다.
    반짝임을 다시 칠하기 없이 움직이려고 같은 별 글자를 겹으로 그린다(CSS .np-star 머리말). 겹은 data-s(::before 글자)와
    빈 창 하나(.np-sw)라 글(textContent)은 별 문자열 그대로다. */
@@ -66,6 +104,9 @@ function npStarFill(el, str){
 }
 
 return {
+  lvBadgeParts,
+  fillLvBadge,
+  friendLvBadgeEl,
   lvTierNum,
   _starPaint,
   npStarFill,
