@@ -8,6 +8,7 @@ import {
 } from '@/features/web-creator/manage-parts';
 import { bytesFromDataUrl, parseManifest } from '@/features/web-creator/manage-parts/model/builtinParts';
 import type { Api, ApiParams, ApiSendMethod, ApiSendOptions } from '@/shared/api';
+import { unusedWrites } from '../shared/fakeApi';
 
 // 그림을 data 주소로 받아 바이트로 — 앱이 쓰는 것과 같은 파일
 const PNGS = import.meta.glob<string>('../../src/features/web-creator/manage-parts/builtin/*.png', {
@@ -73,6 +74,7 @@ function fakeApi(live: unknown[], archived: unknown[] = [], failKo?: string) {
       }
       return null as T;
     },
+    download: unusedWrites.download,
     upload: async <T>() => {
       calls.push('UPLOAD');
       return { hash: `h2up${++n}` } as T;

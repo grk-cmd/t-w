@@ -4,6 +4,7 @@ import { NoApiError } from '@/entities/seasonal/xmas-event';
 import { dismissXmasReport, removeGotLetter, removeOrnament } from '@/features/xmas/moderate-report';
 import { isChangedLetter, returnLetter } from '@/features/xmas/return-letter';
 import { ApiError, createApi, type Api } from '@/shared/api';
+import { unusedWrites } from '../shared/fakeApi';
 
 /** 가짜 API — 보낸 것을 적고 정한 답을 낸다 */
 function fakeApi(reply: unknown = null, fail?: Error) {
@@ -25,6 +26,7 @@ function fakeApi(reply: unknown = null, fail?: Error) {
       if (fail) throw fail;
       return reply as T;
     },
+    download: unusedWrites.download,
     upload: async () => {
       throw new Error('upload 는 쓰지 않는다');
     },

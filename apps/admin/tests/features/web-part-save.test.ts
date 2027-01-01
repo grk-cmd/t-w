@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseAdminParts, type WebPart, type WebPartDraft } from '@/entities/web-creator/part';
 import { savePart } from '@/features/web-creator/manage-parts';
 import type { Api, ApiSendMethod, ApiSendOptions } from '@/shared/api';
+import { unusedWrites } from '../shared/fakeApi';
 
 const draft: WebPartDraft = { slot: 'mouth', name: { ko: '입', en: 'Mouth', ja: 'くち' }, w: 20, h: 10 };
 const IMG = new Uint8Array([1]);
@@ -19,6 +20,7 @@ function fakeApi(failUpload = false) {
       calls.push({ method, body });
       return null as T;
     },
+    download: unusedWrites.download,
     upload: async <T>(_path: string, bytes: Uint8Array) => {
       calls.push({ method: 'UPLOAD', body: bytes[0] });
       if (failUpload) throw new Error('올리기 실패');

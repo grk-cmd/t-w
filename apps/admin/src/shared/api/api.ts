@@ -7,6 +7,9 @@ const PROD_PROJECT_ID = 'together-working';
 /** 이 시간 안에 답이 없으면 끊고 «연결 안 됨» 으로 본다. */
 export const API_TIMEOUT_MS = 8000;
 
+/** 파일 받기(`download`)는 본문을 다 받을 때까지 세므로 더 길게 기다린다. */
+export const DOWNLOAD_TIMEOUT_MS = 30_000;
+
 /** API 판 서버 길의 기준 경로 — 서버가 새 길을 /v2 로 옮겼다. 바뀌면 이 한 줄만 고친다. */
 export const ADMIN_API_BASE = '/v2/admin';
 
@@ -92,6 +95,8 @@ export interface Api {
   send<T>(method: ApiSendMethod, path: string, options?: ApiSendOptions): Promise<T>;
   /** 파일 올리기(POST) — 본문은 바이트 그대로 · Content-Type 은 contentType. 실패 규칙은 send 와 같다. */
   upload<T>(path: string, bytes: Uint8Array, contentType: string): Promise<T>;
+  /** 글 파일 받기(GET · 응답이 봉투가 아니라 `text/plain` 본문). 실패는 봉투로 와서 규칙이 get 과 같다. */
+  download(path: string): Promise<Blob>;
 }
 
 /**
@@ -143,6 +148,7 @@ export function createApi({
     raw?: { bytes: Uint8Array; contentType: string },
     anonymous = false,
     waitMs = timeoutMs,
+    asFile = false,
   ): Promise<T> {
     const headers: Record<string, string> = {};
     if (!anonymous) {
@@ -166,6 +172,9 @@ export function createApi({
     let parsed: Envelope | null = null;
     try {
       res = await fetch(url(path, params), { ...init, signal: abort.signal });
+      // 앞단의 오류 페이지(text/html)를 파일로 내주지 않게 약속한 종류일 때만 — 아니면 아래 봉투 판정으로 간다
+      if (asFile && res.ok && /^text\/plain\b/i.test(res.headers.get('Content-Type') ?? ''))
+        return (await res.blob()) as T;
       try {
         parsed = (await res.json()) as Envelope;
       } catch {
@@ -232,5 +241,7 @@ export function createApi({
     send: (method, path, options = {}) =>
       request(method, path, options.query, options.body, undefined, false, options.timeoutMs),
     upload: (path, bytes, contentType) => request('POST', path, undefined, undefined, { bytes, contentType }),
+    download: (path) =>
+      request('GET', path, undefined, undefined, undefined, false, DOWNLOAD_TIMEOUT_MS, true),
   };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUG_PRV_NOTICE_BODY } from '@/entities/bug-board';
 import { ANSWER_BUSY } from '@/features/bug-board/answer-post';
-import { ASK_IMAGES_API_ONLY } from '@/features/bug-board/answer-post/model/answerPost';
+import { ASK_IMAGES_API_ONLY, ASK_LOGS_API_ONLY } from '@/features/bug-board/answer-post/model/answerPost';
 import { answerPost, createFirebaseAnswerPostPort } from '@/features/bug-board/answer-post/api/firebase';
 import { changeStatus } from '@/features/bug-board/change-status/api/firebase';
 import { deleteAsk } from '@/features/bug-board/delete-post';
@@ -69,6 +69,8 @@ describe('답변 등록', () => {
     const { db, writes } = fakeDb({ 'bugBoard/list/p1': entry() });
     const port = createFirebaseAnswerPostPort(db);
     expect(port.canAskImages).toBe(false);
+    expect(port.canAskLogs).toBe(false);
+    expect(port.check({ text: 'a', vis: 'pub', askLogs: true })).toBe(ASK_LOGS_API_ONLY);
     const input = { text: 'a', vis: 'pub' as const, askImages: true };
     expect(port.check(input)).toBe(ASK_IMAGES_API_ONLY);
     expect(port.check({ ...input, askImages: false })).toBeNull();

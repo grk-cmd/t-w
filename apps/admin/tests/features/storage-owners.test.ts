@@ -16,6 +16,7 @@ import {
   type ApiParams,
   type ApiSendOptions,
 } from '@/shared/api';
+import { unusedWrites } from '../shared/fakeApi';
 
 const READY: StorageOwnersResult = {
   users: 3,
@@ -48,6 +49,7 @@ function fakeServer(answer: (call: Call) => unknown) {
       calls.push(call);
       return answer(call) as T;
     },
+    download: unusedWrites.download,
     async upload() {
       throw new Error('upload 안 씀');
     },

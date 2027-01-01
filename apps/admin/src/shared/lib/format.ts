@@ -34,3 +34,13 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   }
 }
+
+/** 받은 파일을 그 이름으로 이 PC 에 내려받게 한다. */
+export function saveFile(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}

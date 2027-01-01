@@ -7,6 +7,8 @@ export interface AnswerPostPort {
   check(input: AnswerInput): string | null;
   /** «📎 사진 첨부 요청» 을 보낼 수 있는 판인가 — API 판만(Firebase 판에는 사진 칸이 없다). */
   canAskImages: boolean;
+  /** «🩺 진단 기록 요청» 을 보낼 수 있는 판인가 — API 판만. */
+  canAskLogs: boolean;
   /** `item` 은 답변 칸이 지금 보고 있는 글 — 그 뒤 다른 관리자가 먼저 답했으면 `busy`. */
   answer(item: BugItem, input: AnswerInput, label: string): Promise<AnswerResult>;
 }
