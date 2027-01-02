@@ -365,6 +365,15 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
     chk(u.el('fsRiSaved').classList.contains('show') && !u.el('riSaved').classList.contains('show'), '  flashSavedOf — 그 칸에만 «✓ 저장됐어요»');
   }
 
+  say('── 3-4. 맨 아래 안내 — 방이 닫히는 때 · 자동 퇴장');
+  t = mkUi(); t.ui.paint(); t.el('riEdit').onclick();
+  chk(!t.el('riNotes').hidden && /라이선스.*방이 닫혀요/.test(t.el('riNoteDisband').textContent) && /6시간/.test(t.el('riNoteAway').textContent), '투게더룸 — 방이 닫히는 때 · 6시간 자동 퇴장 둘 다');
+  t = mkUi({ channel: 1 }); t.ui.paint(); t.el('fsRiEdit').onclick();
+  chk(!t.el('fsRiNotes').hidden && t.el('fsRiNoteDisband').textContent === '' && /6시간/.test(t.el('fsRiNoteAway').textContent), '★ 워킹룸 — 자동 퇴장만(누구나 이어받아 닫히지 않는다) · F1 탭에도');
+  t = mkUi({ code: 'SCRT-AB12' }); t.ui.paint(); t.el('riEdit').onclick();
+  chk(t.el('riNotes').hidden && t.el('riNoteAway').textContent === '', '★ 시크릿룸 — 해산도 자동 퇴장도 없어 안내가 없다');
+  chk(RS.roomNotes(undefined, false).away === '' && RS.roomNotes(1, false).away.includes((RS.AUTO_EXIT_AFTER_AWAY_MS / 3600000) + '시간'), '  채널을 모르면 안내 없음 · 시간은 내보내는 기준값 그대로');
+
   say('── 4. 방장 · 시크릿룸 판정 · 로비 카드 제목');
   {
     const RSt = classic(need('room-state.js'), 'TwRoomState');
@@ -405,6 +414,8 @@ const settle = async () => { for(let i = 0; i < 5; i++) await tick(); };
       ["  if(!inviteRuleOn()) return;\n  const res = await send({ inviteAll", "  const res = await send({ inviteAll", async (src) => { const u = mkUi({ channel: 1 }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riInviteHost').onchange(); await settle(); return u.log.saves.length > 0; }, '★ 워킹룸에서도 초대 권한을 씀'],
       ["const inviteRuleOn = () => invitePerm.ruleOn(serverFeatures, channel());", "const inviteRuleOn = () => invitePerm.applies(channel());", async (src) => { const u = mkUi({ feature: false }, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riInviteHost').onchange(); await settle(); return !u.el('riInviteRow').hidden || u.log.saves.length > 0; }, '★ 서버 기능 표를 안 봄(서버가 안 받는데 줄 · 저장)'],
       ["  v.el('InviteRow').hidden = !inviteRuleOn();", "  v.el('InviteRow').hidden = false;", async (src) => { const u = mkUi({ feature: false }, src); u.ui.paint(); u.el('riEdit').onclick(); return !u.el('riInviteRow').hidden; }, '★ 서버가 안 받는데 줄이 보임'],
+      ["roomSettings.roomNotes(channel(), isSecretRoom())", "roomSettings.roomNotes(channel(), false)", async (src) => { const u = mkUi({ code: 'SCRT-AB12' }, src); u.ui.paint(); u.el('riEdit').onclick(); return !u.el('riNotes').hidden; }, '★ 시크릿룸에 틀린 안내가 보임'],
+      ["  paintNotes(v);\n", "", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); return !u.el('riNoteAway').textContent; }, '안내를 안 그림'],
       ["  v.el('InviteHost').checked = invitePerm.hostOnly(m);", "  v.el('InviteHost').checked = m.inviteAll === true;", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); return u.el('riInviteHost').checked !== true; }, '★ 처음 값이 꺼짐으로 보임'],
       ["send({ inviteAll: !v.el('InviteHost').checked })", "send({ inviteAll: v.el('InviteHost').checked })", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.el('riInviteHost').checked = false; u.el('riInviteHost').onchange(); await settle(); return !(u.log.saves[0] && u.log.saves[0][1].inviteAll === true); }, '★ 뜻이 거꾸로 저장됨'],
       ["    if(!v.el('Panel').hidden) fillForm(v, m);   // 다른 곳(다른 칸 · 서버)에서 바뀐 값", "", async (src) => { const u = mkUi(null, src); u.ui.paint(); u.el('riEdit').onclick(); u.st.meta = Object.assign({}, u.st.meta, { open: false }); u.ui.paint(); return u.el('riOpen').checked === true; }, '★ 다른 곳에서 바뀐 값이 안 보임(두 곳이 어긋남)'],
