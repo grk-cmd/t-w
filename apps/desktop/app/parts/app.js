@@ -4244,6 +4244,7 @@ const partSceneMod = TwPartScene.createPartScene({
   b64ToBuf: (...a)=>b64ToBuf(...a),
   resolveCatalogGlb: (...a)=>catalogGlbMod.resolveCatalogGlb(...a),
   runLightAt1: (...a)=>lightToneMod.runLightAt1(...a),
+  visibleBox: (...a)=>partsCore.visibleBox(...a),
 });
 /* 카탈로그 서버 한 벌(GET /v2/catalog — 로그인 뒤 · 서버가 정한 locked 를 그대로 · 못 받으면 E-CHAR-26) — catalog-sync · catalog-glb · 관리자 쓰기가 같이 쓴다 */
 const catalogApiMod = TwCatalogApi.createCatalogApi({

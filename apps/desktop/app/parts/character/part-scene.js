@@ -1,6 +1,6 @@
 /* part-scene.js — 🧊 파츠 GLB 파싱 캐시 · 도트 썸네일 굽기
    책임: 카탈로그 파츠 레코드(rec)의 GLB 를 한 번만 파싱해 id 별로 들고 있고(getPartScene), 그 씬으로 32×32 도트 썸네일을 굽는다(generatePartThumbnail).
-   받는 deps: 톤 예산 상수(TONE_FRONT_TOTAL · FLAT_EMISSIVE) · 조명(addRunLights · runLightAt1) · _applyPartMatTone · GLB 해결(resolveCatalogGlb · b64ToBuf · assetCodeMod).
+   받는 deps: 톤 예산 상수(TONE_FRONT_TOTAL · FLAT_EMISSIVE) · 조명(addRunLights · runLightAt1) · _applyPartMatTone · GLB 해결(resolveCatalogGlb · b64ToBuf · assetCodeMod) · 보이는 상자(visibleBox).
    내보내는 것: getPartScene(rec) · generatePartThumbnail(rec) · partSceneCache · _forceOpaqueAlphaOutput(빈 함수 — 부르는 자리 호환).
    app.js «🧊 파츠 GLB 파싱 캐시 · 썸네일» 구역을 그대로 옮겼다(구역 떼기 C · w2 — 관리자 콘솔 다시 굽기는 admin/admin-thumbs.js). 동작은 옮기기 전과 같다.
    ★ 아래 코드는 app.js 에 있던 글 그대로다(들여쓰기도 · 옛 이야기형 주석만 «왜 · 함정» 으로 줄였다). 바뀐 코드 줄은 0줄.
@@ -20,6 +20,7 @@ const addRunLights = deps.addRunLights;   // 💡 실행 화면 조명 한 벌(s
 const assetCodeMod = deps.assetCodeMod;
 const b64ToBuf = deps.b64ToBuf;
 const resolveCatalogGlb = deps.resolveCatalogGlb;
+const visibleBox = deps.visibleBox;       // 화면에 보이는 모양의 상자(코어 parts.ts — 뼈대가 옮긴 자리까지)
 const runLightAt1 = deps.runLightAt1;     // 배율 1 일 때 앰비언트 + 키 세기 합
 /* 파츠 GLB 파싱 캐시: id → THREE.Object3D(원본 씬) */
 function _forceOpaqueAlphaOutput(mat){
@@ -84,9 +85,9 @@ async function generatePartThumbnail(rec){
       o.material = m;
       _applyPartMatTone(m);
     });
-    // 바운딩 박스 재서 프레이밍
+    // 바운딩 박스 재서 프레이밍 — setFromObject 로 재면 뼈대에 이동값이 있는 옷이 그림 밖으로 나가 빈 썸네일이 된다
     obj.updateMatrixWorld(true);
-    const bb = new THREE.Box3().setFromObject(obj);
+    const bb = visibleBox(obj);
     const size = bb.getSize(new THREE.Vector3());
     const center = bb.getCenter(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z, 0.01);

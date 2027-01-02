@@ -8,7 +8,7 @@
 - **책임**: 카탈로그 파츠 레코드(`rec`)의 GLB 를 id 마다 한 번만 파싱해 들고 있고, 그 씬으로 32×32 도트 썸네일을 굽는다. 관리자 콘솔 다시 굽기는 `admin/admin-thumbs.js`.
 - **만드는 법**: app.js «🧊 파츠 GLB 파싱 캐시 · 썸네일» 자리에서 `const partSceneMod = TwPartScene.createPartScene({ … });`
   - 톤 예산 상수 `TONE_FRONT_TOTAL` · `FLAT_EMISSIVE` (값)
-  - `_applyPartMatTone` · `addRunLights` · `runLightAt1`(조명 — shared/light-tone.js) · `b64ToBuf` · `resolveCatalogGlb` (함수) · `assetCodeMod` (값)
+  - `_applyPartMatTone` · `addRunLights` · `runLightAt1`(조명 — shared/light-tone.js) · `b64ToBuf` · `resolveCatalogGlb` · `visibleBox`(보이는 모양의 상자 — 캐릭터 코어) (함수) · `assetCodeMod` (값)
 - **내보내는 것**
   - `getPartScene(rec)` → `Promise<{ scene, animations }>` — 캐시에 없으면 `rec.glb`(없고 `glbUrl` 만 있으면 먼저 받음)를 파싱. GLB 를 못 찾으면 `파츠 GLB를 찾을 수 없어요: <id>` 로 던진다.
   - `partSceneCache` — `Map(id → { scene, animations })`. 관리자가 GLB 를 바꾸면 `partSceneMod.partSceneCache.delete(id)` 로 비운다.
@@ -20,6 +20,7 @@
   ```
 - **확장할 때 고칠 자리**: 썸네일 크기 `THUMB_SIZE` · 여백 `maxDim * 0.55` · 키 라이트 자리 `(1, 2.5, 2)` · 광량은 `THUMB_FRONT_TOTAL`(지금은 장착 화면과 같은 `TONE_FRONT_TOTAL`).
 - **함정**
+  - 상자를 `Box3.setFromObject` 로 재지 말 것 — r128 은 뼈대가 옮긴 자리를 안 봐서, 뼈대(Armature)에 이동값이 있는 옷은 그림 밖으로 나가 빈 썸네일이 된다.
   - 캐시 원본 씬을 직접 물들이지 말 것 — 썸네일 · 장착은 복제본 머티리얼에만 톤을 먹인다.
   - 썸네일은 등록 때 구워 둔 것이다. 톤 · 조명 값을 바꾸면 `generateAllPartThumbnails(true)` 로 다시 구워야 보인다.
   - 관리자 모듈(`adminPartReg`)을 deps 로 받지 말 것 — 등록 모듈이 이 모듈을 부르므로 서로 부르는 순환이 된다(`sim-dep-cycles`). 관리자 몫은 `admin/` 에.
