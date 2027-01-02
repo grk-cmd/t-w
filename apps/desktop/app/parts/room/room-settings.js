@@ -8,6 +8,7 @@ const TITLE_MAX = 20;
 const HOST_NAME_MAX = 20;
 const ROOM_MAX_MIN = 2;
 const ROOM_MAX_MAX = 50;
+const AUTO_EXIT_AFTER_AWAY_MS = 6 * 60 * 60 * 1000;   // 자동 자리비움 진입 후 이만큼 지나면 퇴장 — 내보내기(room-sync.js)와 [방 설정] 안내가 같은 값을 본다
 /** «방 목록에 공개» 칸 아래 안내 — 방 만들기 창 · 방 안 [방 설정] 이 같은 글(고르기는 openHint) · Pw 는 비밀번호를 건 방 */
 const OPEN_HINT = Object.freeze({
   on: '누구나 방 목록에서 보고 들어올 수 있어요',
@@ -18,6 +19,17 @@ const OPEN_HINT = Object.freeze({
 });
 /** @param {boolean} open 목록에 공개  @param {boolean} hasPw 비밀번호가 걸렸나(만들기 창은 체크 · 방 안은 meta.locked) */
 function openHint(open, hasPw){ return hasPw ? (open ? OPEN_HINT.onPw : OPEN_HINT.offPw) : (open ? OPEN_HINT.on : OPEN_HINT.off); }
+
+/** [방 설정] 아래 «방이 닫히거나 나가지는 때» 안내 — { disband, away } · 해당 없는 줄은 ''. 채널을 모르면 둘 다 ''.
+ *  투게더룸: 방장이 나갈 때 이어받을 라이선스 보유자가 없으면 서버가 해산한다 · 워킹룸은 누구나 이어받는다. 시크릿룸은 해산도 자동 퇴장도 없다.
+ *  @param {unknown} channel window._activeChannel(1 워킹룸 · 2 투게더룸)  @param {boolean} secret 시크릿룸 */
+function roomNotes(channel, secret){
+  if(secret || (channel !== 1 && channel !== 2)) return { disband: '', away: '' };
+  return {
+    disband: channel === 2 ? '방장이 나갈 때 라이선스가 있는 사람이 방에 없으면 방이 닫혀요' : '',
+    away: '자동 자리비움 상태로 ' + (AUTO_EXIT_AFTER_AWAY_MS / 3600000) + '시간이 지나면 방에서 자동으로 나가요',
+  };
+}
 
 /** 방 제목 확인 — { ok:true, title } · { ok:false, reason:'long'|'banned' }. 빈 제목은 통과(title:'') — 목록이 «○○ 님의 방» 으로 그린다.
  *  @param {unknown} raw 입력칸 값  @param {string[]} banned TwBannedWords.cleanBannedList 를 거친 목록
@@ -95,7 +107,7 @@ function serverJoinCreate(creating, channel, open, extra, secretOpen){
   return secretOpen ? { channel: SECRET_ROOM_CHANNEL, music: !!secretOpen.music } : null;
 }
 
-window.TwRoomSettings = { TITLE_MAX, HOST_NAME_MAX, ROOM_MAX_MIN, ROOM_MAX_MAX, TITLE_ERROR_TEXT, OPEN_HINT, openHint,
+window.TwRoomSettings = { TITLE_MAX, HOST_NAME_MAX, ROOM_MAX_MIN, ROOM_MAX_MAX, AUTO_EXIT_AFTER_AWAY_MS, TITLE_ERROR_TEXT, OPEN_HINT, openHint, roomNotes,
   checkTitle, displayTitle, clampMax, roomCap, hostNameOf, serverCreateOf, serverJoinCreate };
 
 })();

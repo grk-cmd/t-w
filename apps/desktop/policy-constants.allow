@@ -198,7 +198,7 @@ app/parts/room/room-settings.js:ROOM_MAX_MIN | a | `room.maxPeople` 범위(서�
 app/parts/room/room-settings.js:ROOM_MAX_MAX | a | `room.maxPeople` 범위(서버 키 표와 같은 값)
 app/parts/room/room-sync.js:POKE_FRESH_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/room-sync.js:POKE_SKEW_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
-app/parts/room/room-sync.js:AUTO_EXIT_AFTER_AWAY_MS | b | 이전 대상 #1285 · 제안 키 `room.autoExitHours` · 자동 자리비움 6시간 뒤 퇴장
+app/parts/room/room-settings.js:AUTO_EXIT_AFTER_AWAY_MS | b | 이전 대상 #1285 · 제안 키 `room.autoExitHours` · 자동 자리비움 6시간 뒤 퇴장
 app/parts/room/room-sync.js:AUTO_EXIT_WARN_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/room-sync.js:FIRST_WAIT_MS | c | 앱 안 동작 타이밍(대기 · 타임아웃 · 화면 주기 · 진단) · 서버 정책 아님
 app/parts/room/room-sync.js:RETRY_GAP_MS | c | 앱 안 요청 다시 보내기 간격(서버 부하 정책 아님 · 사용자 규칙 아님)

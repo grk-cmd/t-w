@@ -19,7 +19,7 @@ if(!NET){ say('  ? 원본 못 찾음 — net-ready.js'); process.exit(2); }
 const NET_PRE = NET + '\nvar TwNetReady = window.TwNetReady;\n';
 
 const FN_DEPS = ["_autoAwayResetClock","_chatIsSecretRoom","getMyUserId","loadImg","newCanvas","toast","notifyError","diagNote"];
-const VAL_DEPS = ["faceUploadCache","twNav"];
+const VAL_DEPS = ["faceUploadCache","twNav","autoExitAfterAwayMs"];
 const GET_DEPS = ["DESK_LICENSE_HOLD","ITEM_LICENSE_HOLD","Presence","savedDesks"];
 const SET_DEPS = [];
 const EXPORTS = ["AUTO_EXIT_AFTER_AWAY_MS","AUTO_EXIT_WARN_MS","POKE_SKEW_MS","_autoExitCancel","_autoExitWarn","_defSizeNames","_loadImgCors","_pokeFresh","_quickHash","_roomFaceCacheLoad","_roomFaceCacheSave","_srvNow","_storageFaceUrlOne","defWireForSize","deserializeDefFromNetwork","ensureRoomFaceUrls","retryDefAfter","serializeDefForNetwork"];

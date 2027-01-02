@@ -312,6 +312,8 @@ TwRoomCreateUi.createRoomCreateUi({
 
 🙋 방장만 초대: 투게더룸 · 시크릿룸에만 «방장만 친구를 초대할 수 있어요» 체크 줄(`riInviteRow` · `fsRiInviteRow`)이 있다 — 켜져 있음 = `meta.inviteAll` 이 참이 아님(처음 값). 누르면 `{ inviteAll: !켬 }` 하나만 저장. 줄을 보일지 · 규칙 · 글은 `invite-perm.js`(`ruleOn` — 서버 기능 표 `inviteHostOnly` · 채널 2).
 
+맨 아래 안내(`riNotes` · `fsRiNotes`): 투게더룸은 «방이 닫히는 때» 와 «자동 퇴장», 워킹룸은 «자동 퇴장» 만, 시크릿룸은 없음. 글은 `room-settings.js` `roomNotes`, 시간은 같은 파일의 `AUTO_EXIT_AFTER_AWAY_MS` — 실제로 내보내는 `room-sync.js` 도 이 값을 deps 로 받는다.
+
 **만드는 법** — app.js 에서 방 입장 모듈보다 먼저:
 
 ```js

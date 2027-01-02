@@ -11,6 +11,7 @@
      거는 판정(지금 방장 · 라이선스)은 서버가 한다(forbidden) — 화면은 라이선스가 없다고 확인된 사람에게 단추를 흐리게 · 모르면 누를 때 «확인 중».
    🔑 내 시크릿룸이면 «들어온 사람이 코드를 기억» 줄이 더 있다 — secret-remember-ui.js 가 그린다. 여기는 칸을 열고 닫을 때 onPanel 알림만 낸다
      (app.js 가 건다 — 이 모듈이 그 모듈을 몰라야 순환이 안 생긴다).
+   맨 아래 안내(방이 닫히는 때 · 자동 퇴장)는 room-settings.js roomNotes — 시크릿룸에는 없다.
    classic script(window.TwRoomInfoUi) — app.js 가 방 입장 모듈보다 먼저 createRoomInfoUi(deps) · 부르는 곳은 roomInfoUi.paint().
    검사: checks/sim-room-info-ui.js */
 (function(){
@@ -147,6 +148,13 @@ function fillForm(v, m){
   v.el('InviteHost').checked = invitePerm.hostOnly(m);
   paintCount(v);
   paintPw(v, m);
+  paintNotes(v);
+}
+function paintNotes(v){
+  const n = roomSettings.roomNotes(channel(), isSecretRoom());
+  v.el('NoteDisband').textContent = n.disband;
+  v.el('NoteAway').textContent = n.away;
+  v.el('Notes').hidden = !n.disband && !n.away;
 }
 function closePwEntry(v){
   v.el('PwEntry').hidden = true;

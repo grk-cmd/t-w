@@ -1949,6 +1949,11 @@
   .ri-box .ri-rem-friend{flex:none;font-size:10.5px;padding:0 6px;border-radius:8px;background:var(--tw-bg-face-2);color:var(--tw-ink-soft);}
   .ri-box .ri-rem-at{flex:none;font-size:11px;color:var(--tw-ink-soft);}
   .ri-box .ri-rem-empty{padding:8px;font-size:11.5px;color:var(--tw-ink-soft);}
+  .ri-box .ri-notes{margin-top:10px;padding-top:8px;border-top:1px solid var(--tw-line);line-height:1.45;word-break:keep-all;}
+  .ri-box .ri-notes div{padding-left:10px;text-indent:-10px;}
+  .ri-box .ri-notes div:empty{display:none;}
+  .ri-box .ri-notes div::before{content:'· ';display:inline-block;width:10px;text-indent:0;}
+  .ri-box .ri-notes div + div{margin-top:4px;}
   .ri-box .ri-panel{margin-top:8px;padding:10px;border:1px solid var(--tw-line);border-radius:var(--win-radius-el);background:var(--tw-bg-face-2);}
 
     .race-card .race-underwork{position:absolute;left:-14%;right:-14%;top:46%;transform:rotate(-11deg);
@@ -6398,6 +6403,7 @@
             </div>
             <div id="fsRiCodeHint" class="rc-hint"></div>
           </div>
+          <div id="fsRiNotes" class="rc-hint ri-notes" hidden><div id="fsRiNoteDisband"></div><div id="fsRiNoteAway"></div></div>
         </div>
       </div>
       <p style="margin-bottom:6px;">연결된 방: <b id="fsInviteRoomLbl">-</b> <a href="#" id="fsInviteRoomCopy" style="color:var(--win-select);text-decoration:underline;font-size:11px;">복사</a> <span id="fsInviteFriendCnt" style="color:var(--ink-soft);"></span></p>
@@ -9442,6 +9448,7 @@
             </div>
             <div id="riCodeHint" class="rc-hint"></div>
           </div>
+          <div id="riNotes" class="rc-hint ri-notes" hidden><div id="riNoteDisband"></div><div id="riNoteAway"></div></div>
         </div>
       </div>
       <p style="margin-bottom:6px;">연결된 방: <b id="inviteRoomLbl">-</b> <a href="#" id="inviteRoomCopy" style="color:var(--win-select);text-decoration:underline;font-size:11px;">복사</a> <span id="inviteFriendCnt" style="color:var(--ink-soft);"></span></p>
