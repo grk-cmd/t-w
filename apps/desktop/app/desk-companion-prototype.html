@@ -1889,6 +1889,7 @@
   .rc-form .rc-pub{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:bold;color:var(--ink);cursor:pointer;}
   .rc-form .rc-pub input{margin:0;cursor:pointer;}
   .rc-form .rc-pub-hint{margin:3px 0 0 20px;}
+  .rc-form .rc-gap{margin-bottom:10px;}   /* 설명 줄이 다음 체크 칸의 글처럼 보이지 않게 */
   .rc-form [hidden]{display:none;}
   .rc-form .rc-pw-entry{margin:6px 0 2px 20px;}
   .rc-form .rc-pw-entry .room-pw-pins{justify-content:flex-start;}
@@ -6350,7 +6351,7 @@
             </div>
             <div id="fsRiTitleErr" class="rc-err" role="alert"></div>
           </div>
-          <div id="fsRiOpenRow">
+          <div id="fsRiOpenRow" class="rc-gap">
             <label class="rc-pub"><input type="checkbox" id="fsRiOpen"><span>방 목록에 공개</span></label>
             <div id="fsRiOpenHint" class="rc-hint rc-pub-hint"></div>
           </div>
@@ -9360,7 +9361,7 @@
           </div>
         </div>
         <label class="rc-pub"><input type="checkbox" id="rcOpen" checked><span>방 목록에 공개</span></label>
-        <div id="rcOpenHint" class="rc-hint rc-pub-hint"></div>
+        <div id="rcOpenHint" class="rc-hint rc-pub-hint rc-gap"></div>
         <div id="rcPwRow">
           <label class="rc-pub"><input type="checkbox" id="rcPw"><span>🔒 비밀번호 걸기 👑</span></label>
           <div id="rcPwEntry" class="rc-pw-entry" hidden>
@@ -9394,7 +9395,7 @@
             </div>
             <div id="riTitleErr" class="rc-err" role="alert"></div>
           </div>
-          <div id="riOpenRow">
+          <div id="riOpenRow" class="rc-gap">
             <label class="rc-pub"><input type="checkbox" id="riOpen"><span>방 목록에 공개</span></label>
             <div id="riOpenHint" class="rc-hint rc-pub-hint"></div>
           </div>
