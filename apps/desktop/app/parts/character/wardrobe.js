@@ -61,6 +61,7 @@ const twNav = deps.twNav;   // 🧭 창 열기 통로(nav.js) — 라이선스 �
 const isDeskPartCat = deps.isDeskPartCat;
 const isHueTintMesh = deps.isHueTintMesh;
 const measureCharBox = deps.measureCharBox;
+const visibleBox = deps.visibleBox;   // 화면에 보이는 모양의 상자(코어 parts.ts — 리깅 파츠는 뼈대가 옮긴 자리로 잰다)
 const measurePreviewBox = deps.measurePreviewBox;   // 👀 카메라 구도(리깅 파츠 원본 박스 · 숨은 메시 뺌 — char-measure.js)
 const openAssetImport = deps.openAssetImport;
 const partCatInfo = deps.partCatInfo;
@@ -638,13 +639,14 @@ let wdCamCenter=new THREE.Vector3(), wdCamSize=new THREE.Vector3(), wdCamLookY=0
 const WD_EAR_CAM_LIFT = 0.12, WD_EAR_CAM_ZOOM = 1.18;
 function _wdEarCamOn(){ try{ return wdEar.isActive(); }catch(_){ return false; } }
 const WD_DESK_CAM_ZOOM = 1.6, WD_DESK_CAM_LIFT = -0.12;   // 책상 묶음 탭 구도 — 거리 배율 · 보는 높이(기준 거리의 몫 · 음수 = 아래)
+const WD_ZOOM_MIN = 0.4, WD_ZOOM_MAX = 3;
+/* 🪑 책상 묶음 탭 — 캐릭터 기준 구도로는 발밑의 책상이 화면 밖이다. 물러나고 조금 내려서 책상까지 담는다 */
+function _wdDeskCamOn(){ return !_wdEarCamOn() && currentWdGroup === 'desk'; }
+function wdCamDist(){ return wdCamBaseDist * wdZoomMul * (_wdEarCamOn() ? WD_EAR_CAM_ZOOM : _wdDeskCamOn() ? WD_DESK_CAM_ZOOM : 1); }
 function updateWdCam(){
   if(!wdCam) return;
-  const _ear = _wdEarCamOn();
-  /* 🪑 책상 묶음 탭 — 캐릭터 기준 구도로는 발밑의 책상이 화면 밖이다. 물러나고 조금 내려서 책상까지 담는다 */
-  const _desk = !_ear && currentWdGroup === 'desk';
-  const dist = wdCamBaseDist * wdZoomMul * (_ear ? WD_EAR_CAM_ZOOM : _desk ? WD_DESK_CAM_ZOOM : 1);
-  const _lift = _ear ? wdCamBaseDist * WD_EAR_CAM_LIFT : _desk ? wdCamBaseDist * WD_DESK_CAM_LIFT : 0;
+  const dist = wdCamDist();
+  const _lift = _wdEarCamOn() ? wdCamBaseDist * WD_EAR_CAM_LIFT : _wdDeskCamOn() ? wdCamBaseDist * WD_DESK_CAM_LIFT : 0;
   // ★ 위/아래 방향키 — 예전엔 카메라 "각도"(하이앵글/로우앵글)를 바꿔서 일정 범위 이상 넘어가면
   //   더 이상 안 움직이는 것처럼 보였음. 요청대로 각도는 고정하고 카메라 자체의 "높이"만 위아래로
   //   옮기는 방식으로 변경 — 카메라와 보는 지점(lookAt)을 같이 옮겨서 각도는 그대로 유지됨.
@@ -822,6 +824,30 @@ async function refreshWdPreviewChar(){
   updateWdCam();
   refreshWdPreviewColorSection();
 }
+/* 👀 방금 입은 파츠가 미리보기 밖이면 보이는 데까지 물러난다 — 기본 구도는 얼굴 쪽이라 수염 · 상의 · 하의는 입어도 그대로로 보였다 */
+const PART_BOX_SAMPLES = 400;   // 리깅 파츠 정점은 이만큼만 훑는다
+function showWornPart(cat, rec){
+  const seat = wdPreviewBase; if(!wdCam || !seat) return;
+  const main = rec.stackable ? (seat.stackedPartObjs && seat.stackedPartObjs[cat] && seat.stackedPartObjs[cat][rec.id])
+    : (seat.equippedPartObjs && seat.equippedPartObjs[cat]);
+  if(!main) return;
+  wdScene.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  [main].concat((main.userData && main.userData.multiExtras) || []).forEach(w=>box.union(visibleBox(w, PART_BOX_SAMPLES)));
+  if(box.isEmpty()) return;
+  sizeWdPreview();   // 색상 칸이 생겨 그림 칸 크기가 바뀌었을 수 있다
+  wdCam.updateMatrixWorld();
+  const dist = wdCamDist(), pts = [], v = new THREE.Vector3();
+  for(const x of [box.min.x, box.max.x]) for(const y of [box.min.y, box.max.y]) for(const z of [box.min.z, box.max.z]){
+    v.set(x, y, z).applyMatrix4(wdCam.matrixWorldInverse);
+    pts.push({ r:v.x, u:v.y, d:v.z + dist });
+  }
+  const f = TwWardrobePlace.partFrame({ pts, dist, maxDist: dist * WD_ZOOM_MAX / wdZoomMul, fov: wdCam.fov, aspect: wdCam.aspect, pitch: wdPitch });
+  if(!f) return;
+  wdZoomMul *= f.dist / dist;
+  wdHeightOffset += f.lift;
+  updateWdCam();
+}
 /* 👗 옷장 카드 그림 — 사용자가 돌려 둔 각도 · 확대와 상관없이 정면 전신으로 찍고 카메라를 되돌린다. 미리보기를 못 띄운 PC 면 null */
 const WD_SNAP = { w: 120, h: 150 };
 function snapWdPreview(){
@@ -857,7 +883,7 @@ function wdPreviewLoop(){
   const canvas=document.getElementById('wdPreviewCanvas'); if(!canvas) return;
   canvas.addEventListener('wheel', e=>{
     e.preventDefault();
-    wdZoomMul = Math.max(0.4, Math.min(3, wdZoomMul + (e.deltaY>0?0.08:-0.08)));
+    wdZoomMul = Math.max(WD_ZOOM_MIN, Math.min(WD_ZOOM_MAX, wdZoomMul + (e.deltaY>0?0.08:-0.08)));
     updateWdCam();
   }, {passive:false});
   // 🖱️ 생성기와 동일한 우클릭 드래그 오빗 — 드래그하면 앵글 회전(yaw+pitch), 움직임 없이 떼면 아무 일 없음.
@@ -2056,6 +2082,7 @@ async function toggleEquip(cat, id){
   ensureWdPreview();
   if(!wdPreviewBase || wdPreviewBase.charDef!==def){ await refreshWdPreviewChar(); }   // 미리보기가 아직 없으면 먼저 만들어둠(장착 대상 좌석 필요)
   const previewSeat = wdPreviewBase;
+  let worn = null;   // 이번에 새로 입은 파츠
   let failed;   // 파일은 받았는데 못 붙인 이유
   if(!id){
     /* [안 함] — 이 카테고리의 **꾸미기 파츠만** 정리한다. 🎰 가챠 파츠는 남긴다.
@@ -2115,6 +2142,7 @@ async function toggleEquip(cat, id){
       }
       if(previewSeat) applyClothVisibility(previewSeat);
     } else {
+      worn = rec;
       // 새로 착용 — xf 계산: partXfMemory 우선, 없으면 rec.defaultXf, 없으면 기본
       const remembered = def.partXfMemory[cat+':'+id];
       const partDefault = rec.defaultXf ? JSON.parse(JSON.stringify(rec.defaultXf)) : null;
@@ -2147,6 +2175,7 @@ async function toggleEquip(cat, id){
     TwErrorCodes.notify('E-CHAR-38', failed);
   }
   renderWardrobe();
+  if(worn && !failed) showWornPart(cat, worn);
 }
 
 return {

@@ -1,4 +1,4 @@
-/* wardrobe-place.js — 🎨 꾸미기 창 · 👀 미리보기 창의 자리 규칙 · 옷장 카드 사진 구도(순수 함수 · DOM · 저장 없음)
+/* wardrobe-place.js — 🎨 꾸미기 창 · 👀 미리보기 창의 자리 규칙 · 옷장 카드 사진 구도 · 방금 입은 파츠가 보이는 구도(순수 함수 · DOM · 저장 없음)
    두 창은 한 몸이다 — 미리보기는 늘 꾸미기 창 왼쪽에 붙고, 자리 기억은 꾸미기 창 왼쪽 위 하나뿐이다.
    처음(기억 없음)에는 두 창을 묶어 화면 가운데에 둔다. 화면이 좁아 둘이 다 안 들어가면 꾸미기 창을 먼저 살리고
    미리보기는 화면 안으로만 당긴다(겹쳐도 둘 다 보이게).
@@ -47,7 +47,43 @@ function snapFrame(o){
   return { dist, crop: { x: (o.view.w - w) / 2, y: (o.view.h - h) / 2, w, h } };
 }
 
-const api = { GAP, MARGIN, isPos, placeGroup, snapFrame };
+/**
+ * 👀 방금 입은 파츠가 미리보기에 다 들어오는 구도 — 이미 다 보이면 null(사용자가 맞춘 구도를 안 건드린다).
+ * 보이던 세로 범위는 남기고 파츠 쪽으로 넓힌다. 거리 상한에 걸리면 파츠를 가운데에 둔다. 각도(pitch)는 안 바꾼다.
+ * 꼭짓점은 카메라가 보는 지점 기준 { r: 오른쪽, u: 위, d: 카메라 쪽 } — 모두 카메라 축.
+ * @param {{pts:{r:number,u:number,d:number}[], dist:number, maxDist:number, fov:number, aspect:number, pitch:number}} o  dist = 보는 지점까지 · fov = 세로 화각(도)
+ * @returns {{dist:number, lift:number}|null}  lift = 보는 지점을 올릴 월드 높이(음수 = 아래)
+ */
+const PART_PAD = 1.06;   // 파츠 둘레 여백
+function partFrame(o){
+  const t = Math.tan(o.fov * Math.PI / 360), cp = Math.cos(o.pitch), sp = Math.sin(o.pitch);
+  let dist = o.dist, lift = 0;
+  /* 파츠가 보는 지점의 평면에서 차지하는 범위 — 카메라에 가까운 점일수록 크게 보인다 */
+  const span = () => {
+    let lo = Infinity, hi = -Infinity, side = 0;
+    o.pts.forEach(p => {
+      const k = dist / Math.max(dist - (p.d - lift * sp), dist * 0.05), u = (p.u - lift * cp) * k;
+      lo = Math.min(lo, u); hi = Math.max(hi, u); side = Math.max(side, Math.abs(p.r) * k);
+    });
+    return { lo, hi, side: side / o.aspect };
+  };
+  const fits = (s) => { const h = dist * t; return s.lo >= -h && s.hi <= h && s.side <= h; };
+  let s = span();
+  if(!o.pts.length || fits(s)) return null;
+  for(let i = 0; i < 12 && !fits(s); i++){   // 물러나면 원근이 달라져 몇 번 다시 잰다
+    const h = dist * t, pad = (s.hi - s.lo) * (PART_PAD - 1);
+    const top = Math.max(h, s.hi + pad), bottom = Math.min(-h, s.lo - pad);
+    const want = Math.max((top - bottom) / 2, s.side * PART_PAD) / t;
+    const over = want > o.maxDist;
+    lift += (over ? (s.lo + s.hi) / 2 : (top + bottom) / 2) / cp;
+    dist = Math.min(want, o.maxDist);
+    if(over) break;
+    s = span();
+  }
+  return { dist, lift };
+}
+
+const api = { GAP, MARGIN, isPos, placeGroup, snapFrame, partFrame };
 if(typeof window !== 'undefined') window.TwWardrobePlace = api;
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

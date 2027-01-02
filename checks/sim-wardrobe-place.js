@@ -1,6 +1,7 @@
 /* 📐 sim-wardrobe-place.js — 꾸미기 창 · 미리보기 창 자리(wardrobe-place.js) — node checks/run.js wardrobe-place
    ・1절: 기억 없음 → 두 창을 묶어 가운데 · 미리보기는 꾸미기 창 왼쪽에 붙음 · 같은 높이
    ・2절: 기억한 자리 · 화면 밖이면 안으로 · 좁은 화면 · 이상한 저장값
+   ・방금 입은 파츠 구도(partFrame) — 진짜 원근 계산으로 되비춰 다 들어오는지 · 이미 보이면 안 건드리는지
    ・3절: mutation test — 가운데 계산 · 붙이기 · 화면 안 당기기를 하나씩 깨면 빨강 */
 
 const fs = require('fs');
@@ -52,6 +53,32 @@ function snapOk(api, size, w, h){
 const snapAll = (api) => SNAPS.map(([name, size, w, h]) => { const r = snapOk(api, size, w, h); return [name, r !== null && r <= 0.9 && r >= 0.8, r]; });
 snapAll(api).forEach(([name, ok, r]) => chk(ok, '카드 사진 — ' + name + ': 머리부터 발까지 여백을 두고 들어온다 (' + r + ')'));
 
+/* 방금 입은 파츠 — 기본 구도(키 1.45 · 거리 1.5배)에서 상자 꼭짓점을 카메라로 비춰 본다. 상자는 보는 지점 기준 월드 좌표 */
+const corners = (b, pitch, lift) => { const c = Math.cos(pitch), s = Math.sin(pitch), out = []; for(const x of b.x) for(const y0 of b.y) for(const z of b.z){ const y = y0 - lift; out.push({ r: x, u: y * c - z * s, d: y * s + z * c }); } return out; };
+const T16 = Math.tan(16 * Math.PI / 180), DIST = 2.2;
+const reach = (b, dist, aspect, pitch, lift) => Math.max(...corners(b, pitch, lift).map((p) => Math.max(Math.abs(p.u), Math.abs(p.r) / aspect) / ((dist - p.d) * T16)));   // 1 이하면 다 보인다
+const HAT = { x: [-0.3, 0.3], y: [0.1, 0.5], z: [-0.3, 0.3] }, BEARD = { x: [-0.25, 0.25], y: [-0.65, -0.4], z: [0.1, 0.35] }, PANTS = { x: [-0.2, 0.2], y: [-0.95, -0.7], z: [-0.15, 0.15] };
+const WIDE = { x: [0.3, 1.1], y: [-0.5, 0.3], z: [-0.3, 0.3] }, TALL = { x: [-0.2, 0.2], y: [0.5, 1.1], z: [-0.2, 0.2] }, FAR = { x: [-0.2, 0.2], y: [-9, -8.6], z: [-0.2, 0.2] };
+const frame = (api, b, o) => { const a = Object.assign({ dist: DIST, maxDist: DIST * 3, fov: 32, aspect: 0.8, pitch: 0 }, o); return api.partFrame(Object.assign(a, { pts: corners(b, a.pitch, 0) })); };
+const shown = (b, o = {}) => (api) => { const f = frame(api, b, o); return !!f && reach(b, f.dist, o.aspect || 0.8, o.pitch || 0, f.lift) <= 1; };
+const FRAMES = [
+  ['이미 다 보이는 모자 → 구도를 안 건드린다', (api) => frame(api, HAT) === null],
+  ['얼굴 아래로 잘린 수염 → 다 들어온다', shown(BEARD)],
+  ['하의 → 다 들어온다', shown(PANTS)],
+  ['  보이던 위쪽은 그대로 보인다', (api) => { const f = frame(api, PANTS); return Math.abs(f.lift + f.dist * T16 - DIST * T16) < 1e-6; }],
+  ['  점처럼 작아지지 않는다(거리 두 배 안)', (api) => frame(api, PANTS).dist < DIST * 2],
+  ['옆으로 벗어난 책상 위 파츠 → 다 들어온다', shown(WIDE)],
+  ['  좁은 미리보기 칸에서도', shown(WIDE, { aspect: 0.5, maxDist: DIST * 9 })],
+  ['위로 벗어난 파츠 → 다 들어온다', shown(TALL)],
+  ['내려다보는 각도에서도 하의가 다 들어온다', shown(PANTS, { pitch: 0.5 })],
+  ['  많이 내려다봐 이미 다 보이면 그대로', (api) => frame(api, PANTS, { pitch: 0.8 }) === null],
+  ['올려다보는 각도에서도 하의가 다 들어온다', shown(PANTS, { pitch: -0.5 })],
+  ['너무 먼 파츠 → 거리 상한을 안 넘고 파츠를 비춘다', (api) => { const f = frame(api, FAR); return f.dist === DIST * 3 && reach(FAR, f.dist, 0.8, 0, f.lift) <= 1; }],
+  ['잰 점이 없으면 안 건드린다', (api) => api.partFrame({ pts: [], dist: 2, maxDist: 6, fov: 32, aspect: 1, pitch: 0 }) === null],
+];
+const frameAll = (api) => FRAMES.map(([name, ok]) => { try{ return [name, ok(api)]; }catch(_){ return [name, false]; } });
+frameAll(api).forEach(([name, ok]) => chk(ok, '입은 파츠 — ' + name));
+
 console.log('\n=== 3. mutation test ===');
 const BREAKS = [
   ['가운데 계산을 왼쪽 끝으로', 'else { x = (o.vw - total) / 2 + vw + GAP;', 'else { x = 0;'],
@@ -68,6 +95,12 @@ BREAKS.forEach(([name, from, to]) => {
 [['넓이를 안 봄', 'o.size.x * o.card.h / o.card.w, ', ''], ['두께를 안 봄', ' + o.size.z / 2;', ';'], ['잘리는 만큼을 안 봄', ' * (o.view.h / h)', '']].forEach(([name, from, to]) => {
   const broken = SRC.replace(from, to);
   chk(broken !== SRC && snapAll(load(broken)).some(([, ok]) => !ok), '  카드 사진 — ' + name + ' → 빨강');
+});
+
+[['이미 보여도 움직임', "if(!o.pts.length || fits(s)) return null;", 'if(!o.pts.length) return null;\n  return { dist, lift };'], ['아래로 안 넓힘', 'Math.min(-h, s.lo - pad)', '-h'], ['위로 안 넓힘', 'Math.max(h, s.hi + pad)', 'h'], ['옆을 안 봄', 'side: side / o.aspect', 'side: 0'], ['칸 비율을 안 봄', 'side: side / o.aspect', 'side'],
+  ['보던 위쪽을 놓침', 'const top = Math.max(h, s.hi + pad)', 'const top = s.hi + pad'], ['거리 상한을 안 지킴', 'dist = Math.min(want, o.maxDist);', 'dist = want;'], ['멀면 파츠를 안 비춤', 'over ? (s.lo + s.hi) / 2 : ', ''], ['각도를 안 봄', 'const t = Math.tan(o.fov * Math.PI / 360), cp = Math.cos(o.pitch), sp = Math.sin(o.pitch);', 'const t = Math.tan(o.fov * Math.PI / 360), cp = -1, sp = 0;']].forEach(([name, from, to]) => {
+  const broken = SRC.replace(from, () => to);
+  chk(broken !== SRC && frameAll(load(broken)).some(([, ok]) => !ok), '  입은 파츠 — ' + name + ' → 빨강');
 });
 
 if(fail){ console.log('✗ 실패 ' + fail + '건'); process.exit(1); }
