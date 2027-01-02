@@ -154,6 +154,7 @@ const CODES = {
   'E-CHAR-35': { msg: '옷을 저장하지 못했어요. 잠시 후 다시 시도해 주세요', where: 'character/outfit-ui.js — 옷 등록 · 이름 바꾸기 · 지금 옷으로 교체 실패(파츠 그림을 내 폴더로 못 옮긴 것 포함)' },
   'E-CHAR-36': { msg: '옷을 지우지 못했어요. 잠시 후 다시 시도해 주세요', where: 'character/outfit-ui.js — 옷 지우기 실패' },
   'E-CHAR-37': { msg: '옷장이 가득 차서 저장하지 못했어요. 안 입는 옷을 지워 주세요', where: 'character/outfit-ui.js — 서버가 벌 수를 넘었다고 거절(OUTFIT_FULL — 다른 PC 에서 먼저 채움)' },
+  'E-CHAR-38': { msg: '파츠를 입히지 못했어요. 인터넷을 확인하고 다시 눌러 주세요', where: 'character/wardrobe.js — 꾸미기 · 도감에서 누른 파츠의 파일을 못 받음(입던 옷은 그대로) · 받았는데 못 붙임' },
   'E-MH-04': { msg: '일정을 불러오지 못했어요. 인터넷 연결을 확인하고 안내 글자를 눌러 다시 시도해 주세요', where: 'myhome/scheduler.js — 달력 · 기념일 · D-day · 오늘 일정 · 친구 태그 알림 받기 실패(이어지는 동안 한 번만)' },
   'E-MH-05': { msg: '카드 그림을 올리지 못해 저장하지 않았어요. 다시 눌러 주세요', where: 'myhome/scheduler.js — 기념일 카드 그림 올리기 실패 · 서버가 그림 주소를 거절(IMAGE_UPLOAD · SCHEDULE_INVALID_IMAGE_URL)' },
   'E-MH-06': { msg: '친구만 태그할 수 있어요. 친구 목록을 확인해 주세요', where: 'myhome/scheduler.js — 일정 · 기념일 저장의 그 밖의 태그 거절(SCHEDULE_TAG_SELF 등 — 아무것도 저장되지 않음). 친구가 아닌 사람 태그(SCHEDULE_TAG_NOT_FRIEND)는 번호 없이 안내 토스트' },

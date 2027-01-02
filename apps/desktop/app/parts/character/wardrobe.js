@@ -44,6 +44,7 @@ const defToBase = deps.defToBase;
 const defaultPartXf = deps.defaultPartXf;
 const entriesForCat = deps.entriesForCat;
 const equipPartOnSeat = deps.equipPartOnSeat;
+const loadPartFile = deps.loadPartFile;   // 파츠 파일 먼저 받기(part-equip.js) — 못 받으면 던진다
 const escHtml = deps.escHtml;
 const findEntryById = deps.findEntryById;
 const findMySeat = deps.findMySeat;
@@ -2015,6 +2016,25 @@ function _drawWardrobe(){
   updateWdGizmoForActivePanel();
 }
 
+/* 입히기 전에 파츠 파일부터 받는다 — 못 받으면 입던 옷을 그대로 두고 번호로 알린다.
+   받는 동안 같은 칸에서 다른 파츠를 누르거나 벗으면 나중에 누른 것이 이긴다. 같은 파츠를 또 누르면 받던 것을 계속 기다린다.
+   칸 이름: 겹쳐 입는 파츠(stackable)는 파츠마다, 나머지는 카테고리마다 하나 */
+const _wearing = new Map();   // 칸 이름 → { def, cat, rec }
+async function _partReadyToWear(def, cat, rec){
+  const key = rec.stackable ? cat+':'+rec.id : cat;
+  const now = _wearing.get(key);
+  if(now && now.rec === rec && now.def === def) return false;
+  const turn = { def, cat, rec };
+  _wearing.set(key, turn);
+  let err = null;
+  try{ await loadPartFile(rec); }catch(e){ err = e || 'load'; }
+  if(_wearing.get(key) !== turn) return false;
+  _wearing.delete(key);
+  if(wdDraftDef !== def) return false;   // 받는 사이 창을 닫았거나 캐릭터를 바꿨다
+  if(err) TwErrorCodes.notify('E-CHAR-38', glbFailWhy(rec.glbUrl) || err);
+  return !err;
+}
+
 /* 파츠 착용/해제 — 즉시 def 갱신 + 좌석 반영 + 저장
    ★ def.partXfMemory: 카테고리별로 하나만 남는 equippedParts와 별개로, "파츠 id별 마지막 조정값"을 따로 기억.
    안함으로 껐다가 같은 파츠를 다시 켜도 예전에 맞춰둔 크기/회전/위치가 그대로 돌아오게 하기 위함
@@ -2026,9 +2046,17 @@ async function toggleEquip(cat, id){
   if(!def){ toast('먼저 캐릭터를 만들어 주세요'); return; }
   def.equippedParts = def.equippedParts || {};
   def.partXfMemory = def.partXfMemory || {};
+  if(id){
+    const want = savedParts().find(p=>p.id===id&&p.cat===cat);
+    if(want && !findEntryById(def, cat, id) && !(await _partReadyToWear(def, cat, want))) return;
+  } else {
+    // [안 함] — 받는 중인 꾸미기 파츠도 그만둔다(가챠 파츠는 아래와 같이 남긴다)
+    _wearing.forEach((t, key)=>{ if(t.cat===cat && !gachaMod().isGachaPart(t.rec)) _wearing.delete(key); });
+  }
   ensureWdPreview();
   if(!wdPreviewBase || wdPreviewBase.charDef!==def){ await refreshWdPreviewChar(); }   // 미리보기가 아직 없으면 먼저 만들어둠(장착 대상 좌석 필요)
   const previewSeat = wdPreviewBase;
+  let failed;   // 파일은 받았는데 못 붙인 이유
   if(!id){
     /* [안 함] — 이 카테고리의 **꾸미기 파츠만** 정리한다. 🎰 가챠 파츠는 남긴다.
        [경위] 예전엔 delete def.equippedParts[cat] + unequipPartFromSeat(.., true) 로 카테고리를
@@ -2094,7 +2122,7 @@ async function toggleEquip(cat, id){
       if(rec.stackable){
         // 🔗 stackable: 배열에 추가 (기존 파츠들 그대로)
         addEntryToCat(def, cat, {id, xf});
-        if(previewSeat) await equipPartOnSeat(previewSeat, cat, rec, { stackableXf: xf });
+        if(previewSeat) failed = await equipPartOnSeat(previewSeat, cat, rec, { stackableXf: xf });
       } else {
         // non-stackable: 이 카테고리의 기존 non-stackable 파츠 하나만 교체.
         //   stackable 파츠들은 유지. def에서도 non-stackable만 찾아서 제거.
@@ -2110,9 +2138,13 @@ async function toggleEquip(cat, id){
           removeEntryFromCat(def, cat, oldId);
         }
         addEntryToCat(def, cat, {id, xf});
-        if(previewSeat) await equipPartOnSeat(previewSeat, cat, rec);   // non-stackable 모드
+        if(previewSeat) failed = await equipPartOnSeat(previewSeat, cat, rec);   // non-stackable 모드
       }
     }
+  }
+  if(failed){
+    removeEntryFromCat(def, cat, id);   // 안 보이는 파츠를 «착용 중» 으로 남기지 않는다
+    TwErrorCodes.notify('E-CHAR-38', failed);
   }
   renderWardrobe();
 }

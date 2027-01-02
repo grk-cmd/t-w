@@ -607,8 +607,9 @@
 ## part-equip.js — 🎀 파츠 붙이기 · 떼기 · def 대조
 
 - **책임**: 꾸미기 파츠를 좌석 본에 붙이는 일의 좌석 몫 — `equipPartOnSeat`(옷 겹침 정리 · GLB 받기 · 리깅 판정 · 장착 차례 · 귀 까닥임 · 애니메이션 · 진단) · 떼기(`unequipPartFromSeat` · `unequipStackablePart` · 비동기 장착 무효화 `_invalidatePendingEquip` · 유령 wrapper 청소 `_sweepOrphanPartWrappers` · 다시 맞추기 요청) · 좌석과 def 대조(`pruneSeatPartsAgainstDef`) · 저장된 파츠 한꺼번에 입히기(`applyEquippedPartsToSeat`) · 본 찾기(`extractBonesInto`). 앱 FSD 분리 T6 — 0.13 app.js 글 그대로(복제 · 재질 · _col · _pic · 리깅 다시 묶기 · wrapper 는 코어 `createParts` 호출).
-- **만드는 법**: `TwPartEquip.createPartEquip({ … })` — 21개(값 5 · 옛 이름으로 받은 part-xf · cloth-visibility · part-anim 함수 · 함수 2 · 읽는 함수 `partSceneMod`). app.js 가 `part-xf.js` 와 옷 겹침 뒤에서 만들고 밖에서 부르는 아홉 이름을 const 로 받는다.
+- **만드는 법**: `TwPartEquip.createPartEquip({ … })` — 21개(값 5 · 옛 이름으로 받은 part-xf · cloth-visibility · part-anim 함수 · 함수 2 · 읽는 함수 `partSceneMod`). app.js 가 `part-xf.js` 와 옷 겹침 뒤에서 만들고 밖에서 부르는 아홉 이름을 const 로 받는다(`loadPartFile` 은 꾸미기 창 deps 로만).
 - **함정**: 해제는 먼저 `_invalidatePendingEquip` 으로 번호를 올려야 늦게 도착한 장착이 스스로 멈춘다(유령 파츠 방어). `pruneSeatPartsAgainstDef` 의 파츠 정보 조회 실패는 «없음» 이 아니라 «유지» 다(착용 파츠 증발 사고). 카탈로그에서 카테고리가 바뀐 파츠를 장착 · 꾸미기 창에서 따로 맞추지 않는다 — def 가 들어오는 자리(옷장 받기 `slotSaveMod.onLoaded` · 파츠 카탈로그 도착 · 캐릭터 코드)에서 `premiumMod.alignPartCats()` 가 새 카테고리로 옮긴다(이미 보이는 파츠가 이긴다 · 사본을 고쳐 저장하지 않고 다음 저장 때 실린다 · 검사 `checks/sim-part-cat-align.js`). def 를 새로 들여오는 자리를 만들면 거기서도 부른다. `skelShare.shareSkeletons` 두 줄(#830 — 본체 · 다중 파츠 사본)을 지우지 말 것(`sim-skeleton-share`). 검사: `checks/sim-part-equip-mod.js`.
+- **못 붙였을 때**: `equipPartOnSeat` 은 던지지 않고 이유를 돌려준다(붙였으면 `undefined`). 방 · 카탈로그 동기화는 로그만 남기고, 꾸미기 · 도감에서 누른 파츠만 `wardrobe.js` `toggleEquip` 이 `E-CHAR-38` 로 알린다. `toggleEquip` 은 파일을 먼저 받은(`loadPartFile`) 뒤에 갈아입힌다 — 겹치는 옷 벗기기가 장착 안에서 먼저 일어나서, 순서를 바꾸면 못 받았을 때 입던 옷까지 사라진다.
 
 ## animal.js — 🐾 동물 생성기 · 동물 카드
 

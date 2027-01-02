@@ -165,6 +165,7 @@
 | `E-CHAR-35` | 옷을 저장하지 못했어요. 잠시 후 다시 시도해 주세요 | `character/outfit-ui.js` — 옷 등록 · 이름 바꾸기 · 지금 옷으로 교체 실패(파츠 그림을 내 폴더로 못 옮긴 것 포함) |
 | `E-CHAR-36` | 옷을 지우지 못했어요. 잠시 후 다시 시도해 주세요 | `character/outfit-ui.js` — 옷 지우기 실패 |
 | `E-CHAR-37` | 옷장이 가득 차서 저장하지 못했어요. 안 입는 옷을 지워 주세요 | `character/outfit-ui.js` — 서버가 벌 수를 넘었다고 거절(OUTFIT_FULL — 다른 PC 에서 먼저 채움) |
+| `E-CHAR-38` | 파츠를 입히지 못했어요. 인터넷을 확인하고 다시 눌러 주세요 | `character/wardrobe.js` — 꾸미기 · 도감에서 누른 파츠의 파일을 못 받음(입던 옷은 그대로) · 받았는데 못 붙임 |
 | `E-PL-01` | 플레이리스트를 저장하지 못했어요. 고치거나 창을 다시 열면 다시 올려요 | `status/playlist.js` — 내 목록 서버 저장 실패(`_plPublishNow` · `saveMine` failed — 이어지는 동안 한 번만 알림 · 혼자 다시 올리지 않음 — 다음 고침 · 창 열기 · 끌 때 · 로그아웃 때 한 번) |
 | `E-PL-02` | 파도타기는 인터넷 연결이 필요해요 | `status/playlist.js` — 🌊 파도타기 무작위 · 친구 지목에서 목록을 못 불러옴(`_plPeek` · `_plPeekFriend` — `fetchRandom` · `fetchOf` 던짐) |
 | `E-PL-03` | 명함을 못 받았어요. 이름 · 사진이 비어 보일 수 있어요 | `status/playlist.js` — 명함(`fetchPlaylistCard` · 서버 사본) 받기 실패(내 명함 첫 읽기 · 파도타기로 건너간 순간 — Firebase 로 물러나지 않음) |
