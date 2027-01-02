@@ -170,6 +170,36 @@ describe('리깅 기준점 · 다중 파츠', () => {
     expect(c.y).toBeGreaterThan(0);
     expect(parts.riggedBaseCenter(w, [], inst.root)).toBe(null);
   });
+  /* 뼈대(Armature)가 옮겨진 채 저장된 옷 — 본 역행렬이 그 이동을 이미 상쇄해서 보이는 자리는 정점 좌표 그대로다 */
+  const offsetRig = () => {
+    const root = new THREE.Group(), arm = new THREE.Group(), bone = new THREE.Bone();
+    arm.position.set(0, 2.17, 0.32); bone.name = 'spine';
+    const geo = new THREE.BoxGeometry(1, 1, 1), n = geo.attributes.position!.count;
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4), 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4));
+    const sm = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial());
+    arm.add(bone, sm); root.add(arm); root.updateMatrixWorld(true);
+    sm.bind(new THREE.Skeleton([bone]), new THREE.Matrix4());
+    root.updateMatrixWorld(true);
+    return { root, sm };
+  };
+  it('visibleBox — 뼈대에 이동값이 있어도 화면에 보이는 자리로 잰다(setFromObject 는 그만큼 어긋난다)', () => {
+    const { root } = offsetRig();
+    expect(new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3()).y).toBeCloseTo(2.17);
+    const b = parts.visibleBox(root), c = b.getCenter(new THREE.Vector3());
+    expect([c.x, c.y, c.z].map((x) => +x.toFixed(5) + 0)).toEqual([0, 0, 0]);
+    expect(b.max.y - b.min.y).toBeCloseTo(1);
+  });
+  it('visibleBox — 뼈 없는 메쉬는 setFromObject 와 같다 · 비면 빈 상자', () => {
+    const g = new THREE.Group(), m = mesh('a'); m.position.set(1, 2, 3); m.rotation.set(0.4, 0.7, 0.2); g.add(m); g.updateMatrixWorld(true);
+    expect(parts.visibleBox(g).equals(new THREE.Box3().setFromObject(g))).toBe(true);
+    expect(parts.visibleBox(new THREE.Group()).isEmpty()).toBe(true);
+  });
+  it('riggedBaseCenter — 뼈대에 이동값이 있는 옷도 기즈모는 옷 가운데', () => {
+    const { root, sm } = offsetRig();
+    const w = new THREE.Group(); root.add(w);
+    expect(Math.abs(parts.riggedBaseCenter(w, [sm], root).y)).toBeLessThan(1e-5);
+  });
   it('prepareExtra — 이름 · 자기 _col 묶음(재질 이름도) · 가운데 · 그림칸 규칙은 안 탄다', () => {
     calls.length = 0;
     const g = new THREE.Group(); const m = mesh('', 'w_col2'); m.position.set(0, 1, 0); g.add(m); g.add(mesh('x_pic'));

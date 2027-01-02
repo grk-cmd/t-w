@@ -1,4 +1,4 @@
-/* @tw/char-core 0.8.0 — 생성 파일 · 고치지 말 것(packages/char-core 에서 npm run build) */
+/* @tw/char-core 0.8.1 — 생성 파일 · 고치지 말 것(packages/char-core 에서 npm run build) */
 "use strict";
 var TwCharCore = (() => {
   var __defProp = Object.defineProperty;
@@ -1289,6 +1289,7 @@ vec3 twHueShift(vec3 rgb, float hue, float sat, float val, float rot){
 
   // src/parts.ts
   var COL_RE = /_col(\d*)/i;
+  var CENTER_SAMPLES = 400;
   function createParts(deps) {
     const { THREE } = deps;
     if (!THREE) throw new Error("char-core: deps.THREE 가 필요하다");
@@ -1406,6 +1407,24 @@ vec3 twHueShift(vec3 rgb, float hue, float sat, float val, float rot){
       if (bcCount) bindCenter.multiplyScalar(1 / bcCount);
       return { bindCenter, adoptedBones };
     }
+    function visibleBox(root, maxSamples = Infinity) {
+      const box = new THREE.Box3(), one = new THREE.Box3(), v = new THREE.Vector3();
+      root.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return;
+        if (!o.isSkinnedMesh || !o.skeleton) {
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          box.union(one.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
+          return;
+        }
+        const p = o.geometry.attributes.position;
+        const step = Math.max(1, Math.floor(p.count / maxSamples));
+        for (let i = 0; i < p.count; i += step) {
+          o.boneTransform(i, v.fromBufferAttribute(p, i));
+          box.expandByPoint(v.applyMatrix4(o.matrixWorld));
+        }
+      });
+      return box;
+    }
     function wrapPart(obj, cat, isRigged) {
       const bb = new THREE.Box3().setFromObject(obj);
       const center = isRigged ? new THREE.Vector3() : bb.getCenter(new THREE.Vector3());
@@ -1509,15 +1528,10 @@ vec3 twHueShift(vec3 rgb, float hue, float sat, float val, float rot){
       }
     }
     function riggedBaseCenter(wrapper, skinnedMeshes, charRoot) {
+      charRoot.updateWorldMatrix(true, true);
       wrapper.updateMatrixWorld(true);
       const skinBB = new THREE.Box3();
-      skinnedMeshes.forEach((sm) => {
-        sm.updateMatrixWorld(true);
-        const bb = new THREE.Box3().setFromObject(sm);
-        if (bb.isEmpty()) return;
-        if (skinBB.isEmpty()) skinBB.copy(bb);
-        else skinBB.union(bb);
-      });
+      skinnedMeshes.forEach((sm) => skinBB.union(visibleBox(sm, CENTER_SAMPLES)));
       if (skinBB.isEmpty()) return null;
       const local = skinBB.getCenter(new THREE.Vector3()).clone();
       charRoot.worldToLocal(local);
@@ -1598,6 +1612,7 @@ vec3 twHueShift(vec3 rgb, float hue, float sat, float val, float rot){
       skinnedMeshesOf,
       isRiggedPart,
       rebindRigged,
+      visibleBox,
       wrapPart,
       charBoneBindInverses,
       isLegacyAuthorCompensation,
@@ -1609,7 +1624,7 @@ vec3 twHueShift(vec3 rgb, float hue, float sat, float val, float rot){
 
   // src/index.ts
   var THREE_REVISION = "128";
-  var VERSION = "0.8.0";
+  var VERSION = "0.8.1";
   function createCharCore(deps) {
     const THREE = deps?.THREE;
     if (!THREE) throw new Error("char-core: deps.THREE 가 필요하다");

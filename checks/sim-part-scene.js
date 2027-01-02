@@ -18,7 +18,7 @@ const LT_SRC = ["light-tone.js","parts/shared/light-tone.js","app/parts/shared/l
 const CORE_SRC = ["char-core.iife.js","vendor/char-core/char-core.iife.js","app/vendor/char-core/char-core.iife.js"].map(read).find(Boolean);
 if(!MOD){ say('  ? 원본 못 찾음 — part-scene.js'); process.exit(2); }
 
-const FN_DEPS = ["_applyPartMatTone","addRunLights","b64ToBuf","resolveCatalogGlb","runLightAt1"];
+const FN_DEPS = ["_applyPartMatTone","addRunLights","b64ToBuf","resolveCatalogGlb","runLightAt1","visibleBox"];
 const VAL_DEPS = ["FLAT_EMISSIVE","TONE_FRONT_TOTAL","assetCodeMod"];
 const GET_DEPS = [];
 const SET_DEPS = [];
@@ -118,7 +118,7 @@ say('── 4. 동작 — 파싱 캐시 · 썸네일');
       const charCore = new Function(CORE_SRC + '\nreturn TwCharCore;')();
       const lw = {}; new Function('window', 'module', 'THREE', LT_SRC)(lw, undefined, Object.assign({ Color: class {} }, THREE_));
       const lt = lw.TwLightTone.createLightTone({ _MAIN_LIGHT_COL: raw._MAIN_LIGHT_COL, _MAIN_LIGHT_INT: raw._MAIN_LIGHT_INT, _KEY_LIGHT_MUL: raw._KEY_LIGHT_MUL, _FILL_LIGHT_MUL: 0.3, _fixGlbMatLighting: () => {}, charCore });
-      const deps = Object.assign({}, raw, { isAdmin: () => raw.isAdmin, gachaMod: () => raw.gachaMod, addRunLights: lt.addRunLights, runLightAt1: lt.runLightAt1 });
+      const deps = Object.assign({}, raw, { isAdmin: () => raw.isAdmin, gachaMod: () => raw.gachaMod, addRunLights: lt.addRunLights, runLightAt1: lt.runLightAt1, visibleBox: (o) => { log.boxed = o; return new THREE_.Box3().setFromObject(o); } });
       const w = {}; new Function('window', 'module', 'THREE', 'document', 'TwGlContext', MOD)(w, undefined, THREE_, doc, { make: (cv, o) => new THREE_.WebGLRenderer(o) });
       api = w.TwPartScene.createPartScene(deps);
       w.firebaseAPI = win.firebaseAPI;
@@ -161,6 +161,7 @@ say('── 4. 동작 — 파싱 캐시 · 썸네일');
     chk(typeof url === 'string' && url.startsWith('data:image/png'), 'generatePartThumbnail — 32px 렌더 결과를 PNG dataURL 로 준다');
     chk(Math.abs(log.amb.intensity - 0.95 * C._MAIN_LIGHT_INT * MUL) < 1e-9 && Math.abs(log.key.intensity - C._MAIN_LIGHT_INT * C._KEY_LIGHT_MUL * MUL) < 1e-9 && log.key.pos.join() === '1,2.5,2', '  광량 배율 = (TONE_FRONT_TOTAL − FLAT_EMISSIVE) ÷ (0.95·I + I·K) · 키 라이트는 비스듬히 (1, 2.5, 2)');
     chk(log.proj && Math.abs(log.proj.r - 4 * 0.55) < 1e-9 && log.proj.l === -log.proj.r && log.proj.t === log.proj.r, '  가장 긴 변(4) × 0.55 로 정사각 프레이밍');
+    chk(log.boxed && log.boxed !== tpl && log.boxed.position.y === -2, '  상자는 넘겨받은 visibleBox(보이는 모양)로 재고 그 중심을 원점으로 옮긴다');
     chk(tpl.mat.toned === 0 && log.tone.length === 1 && log.tone[0].cloned, '  원본 머티리얼은 안 건드리고 복제본에만 장착 톤을 먹인다(캐시 원본 보호)');
     chk(log.inScene === 3 && log.clear.join() === '0,0', '  씬에 조명 둘 + 파츠 하나 · 투명 배경');
     await api.generatePartThumbnail({ id: 't1', glb: 'T' });

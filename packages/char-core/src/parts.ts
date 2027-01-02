@@ -60,6 +60,8 @@ export interface XfOptions {
 }
 
 const COL_RE = /_col(\d*)/i;
+/** 기즈모 자리는 중심만 맞으면 된다 — 좌석마다 도는 길이라 메쉬마다 정점을 이 수까지만 본다 */
+const CENTER_SAMPLES = 400;
 
 export function createParts(deps: PartsDeps) {
   const { THREE } = deps;
@@ -177,6 +179,28 @@ export function createParts(deps: PartsDeps) {
     return { bindCenter, adoptedBones };
   }
 
+  /** 화면에 보이는 모양의 상자(월드). 스킨드 메쉬는 본이 옮긴 정점으로, 나머지는 setFromObject 와 같은 규칙으로 잰다.
+      ⚠️ r128 의 setFromObject 는 본을 안 본다 — 뼈대(Armature)에 이동값이 있는 GLB 는 그만큼 어긋난 상자가 나온다.
+      행렬은 부르는 쪽이 먼저 갱신한다. maxSamples 를 주면 스킨드 메쉬마다 정점을 그 수 안팎으로 건너뛰며 잰다. */
+  function visibleBox(root: Obj, maxSamples = Infinity): Obj {
+    const box = new THREE.Box3(), one = new THREE.Box3(), v = new THREE.Vector3();
+    root.traverse((o: Obj) => {
+      if (!o.isMesh || !o.geometry) return;
+      if (!o.isSkinnedMesh || !o.skeleton) {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        box.union(one.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
+        return;
+      }
+      const p = o.geometry.attributes.position;
+      const step = Math.max(1, Math.floor(p.count / maxSamples));
+      for (let i = 0; i < p.count; i += step) {
+        o.boneTransform(i, v.fromBufferAttribute(p, i));
+        box.expandByPoint(v.applyMatrix4(o.matrixWorld));
+      }
+    });
+    return box;
+  }
+
   /** 메쉬 중심을 피봇으로 감싼다(회전 · 크기가 중심 기준). 리깅 파츠는 본이 자리를 정하므로 옮기지 않는다. */
   function wrapPart(obj: Obj, cat: string, isRigged: boolean) {
     const bb = new THREE.Box3().setFromObject(obj);
@@ -290,15 +314,10 @@ export function createParts(deps: PartsDeps) {
 
   /** 리깅 파츠 wrapper 를 캐릭터 루트에 단 뒤 — 기즈모가 옷 위에 붙게 스킨 메쉬의 실제(자세 반영) 중심을 부모 로컬로 */
   function riggedBaseCenter(wrapper: Obj, skinnedMeshes: Obj[], charRoot: Obj): Obj {
+    charRoot.updateWorldMatrix(true, true); // 본도 charRoot 아래 — 같이 갱신한다
     wrapper.updateMatrixWorld(true);
     const skinBB = new THREE.Box3();
-    skinnedMeshes.forEach((sm) => {
-      sm.updateMatrixWorld(true);
-      const bb = new THREE.Box3().setFromObject(sm);
-      if (bb.isEmpty()) return;
-      if (skinBB.isEmpty()) skinBB.copy(bb);
-      else skinBB.union(bb);
-    });
+    skinnedMeshes.forEach((sm) => skinBB.union(visibleBox(sm, CENTER_SAMPLES)));
     if (skinBB.isEmpty()) return null;
     const local = skinBB.getCenter(new THREE.Vector3()).clone();
     charRoot.worldToLocal(local);
@@ -386,6 +405,7 @@ export function createParts(deps: PartsDeps) {
     skinnedMeshesOf,
     isRiggedPart,
     rebindRigged,
+    visibleBox,
     wrapPart,
     charBoneBindInverses,
     isLegacyAuthorCompensation,
