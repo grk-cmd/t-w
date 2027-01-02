@@ -1,6 +1,6 @@
 /* ═══ 🎀 sim-part-equip-mod.js — 파츠 붙이기 · 떼기 · def 대조(character/part-equip.js · app.js 분리 T6) ═══════════════
    [왜] app.js «WARDROBE PARTS» 의 장착 · 해제 · 대조를 0.13 글 그대로 모듈로 옮겼다. 복제 · 재질 · 리깅 판정은 코어 호출이고 좌석 몫이 여기 남는다.
-   ・1절: 만들 때 던지지 않고 아홉 이름을 내놓는다 · extractBonesInto(본 찾기 · 좌우 · 귀)
+   ・1절: 만들 때 던지지 않고 열 이름을 내놓는다 · extractBonesInto(본 찾기 · 좌우 · 귀)
    ・2절: 떼기 — 비동기 장착 무효화(번호 올리기) · 해제 순서(무효화 → 지우기 → 유령 청소 → 다시 맞추기) · stackable 한 개만 · 다시 맞추기가 던져도 삼킴
    ・3절: 유령 wrapper 청소 · def 대조(pruneSeatPartsAgainstDef — 조회 실패는 유지, stackable 은 id 단위)
    ・4절: 장착 입구 — 카테고리 정보 없으면 세션당 1회 경고 · applyEquippedPartsToSeat 뒷정리(가시성 · _lastOp) · 조회 실패 경고
@@ -14,7 +14,7 @@ const chk = (ok, msg) => { ok ? pass++ : fail++; say('  ' + (ok ? '✓' : '✗')
 const read = (f) => { for(const c of [f, 'parts/' + f, 'app/parts/' + f, 'app/' + f, f.split('/').pop()]) if(fs.existsSync(c)) return fs.readFileSync(c, 'utf8'); return null; };
 const SRC = read('character/part-equip.js');
 if(!SRC){ say('  ? 원본 못 찾음 · part-equip.js'); process.exit(2); }
-const EXPORTS = ['extractBonesInto', 'equipPartOnSeat', 'unequipPartFromSeat', 'unequipStackablePart', 'pruneSeatPartsAgainstDef', 'applyEquippedPartsToSeat', '_invalidatePendingEquip', '_disposeWrapperFromSeat', '_sweepOrphanPartWrappers'];
+const EXPORTS = ['extractBonesInto', 'equipPartOnSeat', 'loadPartFile', 'unequipPartFromSeat', 'unequipStackablePart', 'pruneSeatPartsAgainstDef', 'applyEquippedPartsToSeat', '_invalidatePendingEquip', '_disposeWrapperFromSeat', '_sweepOrphanPartWrappers'];
 
 function build(src, o){
   o = o || {};
@@ -24,14 +24,15 @@ function build(src, o){
     partCatInfo: (cat) => (o.noInfo ? null : { group: 'misc' }),
     entriesForCat: (def, cat) => { const v = def && def.equippedParts && def.equippedParts[cat]; return v == null ? [] : (Array.isArray(v) ? v : [v]); },
     partEntryId: (e) => e.id, savedParts: () => recs, partEntryXf: (e) => e.xf, getRecHides: () => null, isDeskPartCat: () => false,
+    partAttachTarget: () => (o.noBone ? null : {}),
   };
   const fn = (name) => (...a) => { (log[name] = log[name] || []).push(a); };
   const win = {};
   const w = console.warn; console.warn = (m) => log.warn.push(m);
   new Function('window', 'module', src)(win, undefined);
   const mod = win.TwPartEquip.createPartEquip({
-    premiumMod, rideBenchMod: {}, seatRefitMod: { requestRefit: (s) => { if(o.refitThrows) throw new Error('x'); log.refit.push(s); } }, skelShare: {}, partsCore: {},
-    partSceneMod: () => ({}), boneSide: (n) => (/_l|left/.test(n) ? 'l' : /_r|right/.test(n) ? 'r' : ''), _diagRiggedPartAlignment: () => {},
+    premiumMod, rideBenchMod: { _remeasureRideHeadTop: () => {} }, seatRefitMod: { requestRefit: (s) => { if(o.refitThrows) throw new Error('x'); log.refit.push(s); } }, skelShare: {}, partsCore: {},
+    partSceneMod: () => ({ getPartScene: async () => { if(o.onLoad) o.onLoad(); throw o.loadErr || new Error('받기 실패'); } }), boneSide: (n) => (/_l|left/.test(n) ? 'l' : /_r|right/.test(n) ? 'r' : ''), _diagRiggedPartAlignment: () => {},
     _applyXfToWrapper: () => {}, _computeAnimalHeadDy: () => 0, _computePartAuthorOffset: () => null, _diagPartHeadSpace: () => {}, applyPartXf: () => {},
     _unequipClothCat: () => {}, applyClothVisibility: (s) => log.vis.push(s),
     _clipHasMotion: () => false, _partAnimNotice: () => {}, _pickPartClip: () => null, _setupPartIdleAnim: () => {}, _stripPartClipOwnedTracks: () => {},
@@ -44,7 +45,7 @@ const node = (name, kids, ud) => { const n = { name, children: kids || [], userD
 say('§1 만들기 · 본 찾기');
 {
   const t = build(SRC);
-  chk(EXPORTS.every((n) => typeof t.mod[n] === 'function') && Object.keys(t.mod).length === EXPORTS.length, '아홉 이름을 내놓는다');
+  chk(EXPORTS.every((n) => typeof t.mod[n] === 'function') && Object.keys(t.mod).length === EXPORTS.length, '열 이름을 내놓는다');
   const bones = [{ isBone: true, name: 'Spine1' }, { isBone: true, name: 'Head' }, { isBone: true, name: 'arm_L' }, { isBone: true, name: 'arm_R' }, { isBone: true, name: 'leg_l' }, { isBone: true, name: 'ear_L' }, { isBone: false, name: 'x' }];
   const target = {}; t.mod.extractBonesInto(target, { traverse: (f) => bones.forEach(f) });
   chk(target.bones.spine === bones[0] && target.bones.head === bones[1] && target.bones.handL === bones[2] && target.bones.handR === bones[3] && target.bones.legL === bones[4] && target.bones.ear.length === 1 && target.equippedPartObjs, '본 — 등뼈 · 머리 · 좌우 손 · 다리 · 귀 · 장착 칸을 만든다');
@@ -107,6 +108,14 @@ say('§4 장착 입구 · 일괄');
     chk(seat.equippedPartObjs && t.log.warn.length === 1 && /카테고리 정보를 못 찾아/.test(t.log.warn[0]), '카테고리 정보가 없으면 아무것도 안 붙이고 경고는 세션당 1회');
     chk((await t.mod.equipPartOnSeat(null, 'zz', {})) === undefined, '좌석이 없으면 돌아간다');
     t.restore();
+  }
+  for(const [src, want] of [[SRC, true], [SRC.replace("failed = e || 'equip'; ", ''), false], [SRC.replace("return 'no-cat';", 'return;'), false], [SRC.replace("return 'no-bone'; }", 'return; }'), false]]){
+    const err = new Error('받기 실패'), rec = { id: 'q' };
+    const run = async (o) => { const t = build(src, o); try{ return await t.mod.equipPartOnSeat({}, 'hat', rec); } finally { t.restore(); } };
+    const pre = build(src, { loadErr: err }); let thrown = null; try{ await pre.mod.loadPartFile(rec); }catch(e){ thrown = e; } pre.restore();
+    const ok = thrown === err && await run({ loadErr: err }) === err && await run({ noInfo: true }) === 'no-cat' && await run({ noBone: true }) === 'no-bone' && await (async () => {
+      const t = build(src), r = await t.mod.equipPartOnSeat({}, 'hat', null); t.restore(); return r === undefined; })();
+    chk(ok === want && (want || src !== SRC), want ? '먼저 받기(loadPartFile)는 못 받으면 던지고, 못 붙이면 이유를 돌려준다(받기 실패 · 카테고리 없음 · 붙일 자리 없음) · 떼기만 하면 undefined' : '  mutation test: 이유를 안 돌려주면 빨강');
   }
   {
     const t = build(SRC, { recs: [] });

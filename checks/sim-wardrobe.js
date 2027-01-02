@@ -32,7 +32,7 @@ const PAGING = _loadMod(PAGING_SRC, _loadMod(SHARED_PAGING_SRC));
 const GATE = (() => { const w = { MutationObserver: class { observe(){} disconnect(){} } }; new Function('window', 'module', GATE_SRC)(w, undefined); return w.TwIdleGate; })();
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
 
-const FN_DEPS = ["setDeskPos", "premiumKnown", "layoutSeats", "_attachHumanEars", "_disposeWrapperFromSeat", "_hsvToHex", "_invalidatePendingEquip", "_rgbHexToHsv", "_sweepOrphanPartWrappers", "_wdLicenseDesks", "addEntryToCat", "addPartEntryInstance", "applyClothVisibility", "applyEquippedPartsToSeat", "applyHueTint", "applyPartXf", "baseFlatOf", "bindReorderHandle", "boneSide", "charFootFix", "clampCharY", "defToBase", "defaultPartXf", "entriesForCat", "equipPartOnSeat", "escHtml", "findEntryById", "findMySeat", "firstEntryForCat", "floorClampWrapper", "getCommissionScene", "groupOfCat", "isDeskPartCat", "isHueTintMesh", "measureCharBox", "measurePreviewBox", "openAssetImport", "partCatInfo", "partEntryId", "partEntryInstanceCount", "partEntryInstances", "partEntryXf", "partsInCat", "partsInCatFor", "partsInGroup", "pruneSeatPartsAgainstDef", "refitSeatAfterParts", "removeEntryFromCat", "removePartEntryInstance", "reorderSavedPart", "saveSlots", "setPartEntryInstanceXf", "toast", "unequipStackablePart", "_humanEarMat", "_humanEarPic", "applyDeskCatalogRefToSeat", "applyDeskColor", "deskColorMats", "applyDeskDotThumb", "clampDeskScale", "resolveCatalogGlb", "glbFailWhy", "setDeskScale", "swThumb", "addRunLights", "hueShiftHex", "tintPartMesh"];
+const FN_DEPS = ["setDeskPos", "premiumKnown", "layoutSeats", "_attachHumanEars", "_disposeWrapperFromSeat", "_hsvToHex", "_invalidatePendingEquip", "_rgbHexToHsv", "_sweepOrphanPartWrappers", "_wdLicenseDesks", "addEntryToCat", "addPartEntryInstance", "applyClothVisibility", "applyEquippedPartsToSeat", "applyHueTint", "applyPartXf", "baseFlatOf", "bindReorderHandle", "boneSide", "charFootFix", "clampCharY", "defToBase", "defaultPartXf", "entriesForCat", "equipPartOnSeat", "loadPartFile", "escHtml", "findEntryById", "findMySeat", "firstEntryForCat", "floorClampWrapper", "getCommissionScene", "groupOfCat", "isDeskPartCat", "isHueTintMesh", "measureCharBox", "measurePreviewBox", "openAssetImport", "partCatInfo", "partEntryId", "partEntryInstanceCount", "partEntryInstances", "partEntryXf", "partsInCat", "partsInCatFor", "partsInGroup", "pruneSeatPartsAgainstDef", "refitSeatAfterParts", "removeEntryFromCat", "removePartEntryInstance", "reorderSavedPart", "saveSlots", "setPartEntryInstanceXf", "toast", "unequipStackablePart", "_humanEarMat", "_humanEarPic", "applyDeskCatalogRefToSeat", "applyDeskColor", "deskColorMats", "applyDeskDotThumb", "clampDeskScale", "resolveCatalogGlb", "glbFailWhy", "setDeskScale", "swThumb", "addRunLights", "hueShiftHex", "tintPartMesh"];
 const VAL_DEPS = ["glbFailOnce", "deskPreview", "accountStore", "NO_DESK_ID", "ANIMAL_RUN_SCALE", "CHAR_Z", "seats",  "humanEar", "twNav", "paging"];
 const GET_DEPS = ["PART_CATS", "PART_DEFAULT_OFFSET", "PART_GROUPS", "Presence", "WD_DESK_TAB", "gachaMod", "isAdmin", "isPremium", "partPaintMod", "savedParts", "slots", "DESK_LICENSE_HOLD", "DESK_SCALE_DEFAULT", "DESK_SCALE_MAX", "DESK_SCALE_MIN"];
 const SET_DEPS = [];
@@ -292,6 +292,76 @@ const _part4 = (async () => {
   }
 })();
 
+/* ── 4-2. 파츠 누름 — 파일을 먼저 받고 갈아입힌다 · 못 받으면 E-CHAR-38 · 입던 옷 그대로 */
+const wearBox = (src) => {
+  const i = src.indexOf('const _wearing = new Map();'), j = src.indexOf('\nreturn {\n  ORBIT_DRAG_DIR', i);
+  if(i < 0 || j < 0) return null;
+  const recs = [{ id: 'old', cat: 'top' }, { id: 'a', cat: 'top', glbUrl: 'ua' }, { id: 'b', cat: 'top' }, { id: 's', cat: 'top', stackable: true }, { id: 'g', cat: 'top', stackable: true, gacha: true }];
+  const S = { notes: [], equips: [], renders: 0, wait: {}, why: '', equipFail: undefined, def: { equippedParts: { top: [{ id: 'old' }] } } };
+  const list = (d, c) => d.equippedParts[c] || [];
+  const env = {
+    ensureWdDraft: () => S.def, toast: () => {}, ensureWdPreview: () => {}, refreshWdPreviewChar: async () => {},
+    entriesForCat: list, partEntryId: (e) => e.id, partEntryXf: (e) => e.xf, savedParts: () => recs, findEntryById: (d, c, id) => list(d, c).find((e) => e.id === id) || null,
+    addEntryToCat: (d, c, e) => { d.equippedParts[c] = list(d, c).concat(e); }, removeEntryFromCat: (d, c, id) => { d.equippedParts[c] = list(d, c).filter((e) => e.id !== id); },
+    gachaMod: () => ({ isGachaPart: (r) => !!r.gacha }), unequipStackablePart: () => {}, _invalidatePendingEquip: () => {}, _disposeWrapperFromSeat: () => {}, _sweepOrphanPartWrappers: () => {}, applyClothVisibility: () => {},
+    defaultPartXf: () => ({}), renderWardrobe: () => { S.renders++; }, glbFailWhy: () => S.why,
+    loadPartFile: (r) => new Promise((ok, no) => { S.wait[r.id] = { ok, no }; }),
+    equipPartOnSeat: async (s, c, r) => { S.equips.push(r.id); return S.equipFail; },
+    TwErrorCodes: { notify: (...a) => S.notes.push(a) },
+  };
+  const names = Object.keys(env);
+  const made = new Function(...names, 'S', 'let wdDraftDef = S.def, wdPreviewBase = { charDef: S.def };\n' + src.slice(i, j) + '\nreturn { toggleEquip, close(){ wdDraftDef = null; } };')(...names.map((n) => env[n]), S);
+  return Object.assign(S, made, { worn: () => list(S.def, 'top').map((e) => e.id).join() });
+};
+const flush = () => new Promise((r) => setImmediate(r));
+const wearRows = async (src) => {
+  const r = [], t = (ok, msg) => r.push([!!ok, msg]);
+  const go = async (o, steps) => { const B = Object.assign(wearBox(src), o); await steps(B); await flush(); return B; };
+  let B = await go({}, async (b) => { b.toggleEquip('top', 'a'); await flush(); b.before = b.worn(); b.wait.a.ok(); });
+  t(B.before === 'old' && B.worn() === 'a' && B.equips.join() === 'a' && !B.notes.length && B.renders === 1, '받은 뒤에 갈아입힌다 — 받는 동안은 입던 옷 그대로');
+  B = await go({ why: 'net-fail x 9ms' }, async (b) => { b.toggleEquip('top', 'a'); await flush(); b.wait.a.no(new Error('e')); });
+  t(B.worn() === 'old' && !B.equips.length && JSON.stringify(B.notes) === '[["E-CHAR-38","net-fail x 9ms"]]', '★ 못 받으면 입던 옷 그대로 · E-CHAR-38 에 받기 실패 이유');
+  B = await go({}, async (b) => { b.toggleEquip('top', 'b'); await flush(); b.wait.b.no(new Error('깨진 파일')); });
+  t(B.notes.length === 1 && B.notes[0][1].message === '깨진 파일', '  받기 실패 이유가 없으면(파일이 깨짐) 던진 것을 싣는다');
+  B = await go({ equipFail: 'no-bone' }, async (b) => { b.toggleEquip('top', 'a'); await flush(); b.wait.a.ok(); });
+  t(B.worn() === '' && JSON.stringify(B.notes) === '[["E-CHAR-38","no-bone"]]' && B.renders === 1, '★ 받았는데 못 붙이면 «착용 중» 으로 안 남기고 알린다');
+  B = await go({}, async (b) => { b.toggleEquip('top', 'a'); b.toggleEquip('top', 'b'); await flush(); b.wait.b.ok(); await flush(); b.wait.a.ok(); });
+  t(B.worn() === 'b' && B.equips.join() === 'b', '★ 늦게 도착한 앞 파츠가 나중에 누른 것을 덮지 않는다');
+  B = await go({}, async (b) => { b.toggleEquip('top', 'a'); b.toggleEquip('top', 'b'); await flush(); b.wait.b.ok(); await flush(); b.wait.a.no(new Error('e')); });
+  t(!B.notes.length, '  밀려난 파츠의 실패는 알리지 않는다');
+  B = await go({}, async (b) => { b.toggleEquip('top', 'a'); await flush(); const w = b.wait.a; b.toggleEquip('top', 'a'); await flush(); w.ok(); });
+  t(B.worn() === 'a' && B.equips.join() === 'a', '  받는 중에 같은 파츠를 또 눌러도 한 번 입는다');
+  B = await go({}, async (b) => { b.toggleEquip('top', 's'); b.toggleEquip('top', 'g'); b.toggleEquip('top', 'a'); await flush(); b.wait.s.ok(); b.wait.g.ok(); b.wait.a.ok(); });
+  t(B.worn().split(',').sort().join() === 'a,g,s', '  겹쳐 입는 파츠는 서로 밀어내지 않는다');
+  B = await go({}, async (b) => { b.toggleEquip('top', 's'); b.toggleEquip('top', 'g'); b.toggleEquip('top', 'a'); await flush(); await b.toggleEquip('top', null); b.wait.s.ok(); b.wait.g.ok(); b.wait.a.ok(); });
+  t(B.worn() === 'g', '★ [안 함] 은 받는 중인 꾸미기 파츠도 그만두고 가챠 파츠는 남긴다');
+  B = await go({}, async (b) => { b.toggleEquip('top', 'a'); await flush(); b.close(); b.wait.a.no(new Error('e')); });
+  t(B.worn() === 'old' && !B.notes.length && !B.renders, '  받는 사이 창을 닫으면 그만둔다(알림 · 창 다시 그리기 없음)');
+  B = await go({}, async (b) => { await b.toggleEquip('top', 'old'); });
+  t(B.worn() === '' && !Object.keys(B.wait).length, '  벗을 때는 파일을 받지 않는다');
+  return r;
+};
+const _part42 = (async () => {
+  await _part4;
+  say('── 4-2. 파츠 누름 — 먼저 받고 갈아입힌다');
+  chk(!!wearBox(MOD), '파츠 누름 함수를 모듈 글에서 떼어 왔다');
+  (await wearRows(MOD)).forEach(([ok, msg]) => chk(ok, msg));
+  for(const [nm, a, b] of [
+    ['받기 실패를 삼킴', "if(err) TwErrorCodes.notify('E-CHAR-38', glbFailWhy(rec.glbUrl) || err);", ''],
+    ['못 받아도 입힘', 'return !err;', 'return true;'],
+    ['늦게 온 앞 파츠도 입힘', 'if(_wearing.get(key) !== turn) return false;', ''],
+    ['겹쳐 입는 파츠도 칸 하나', "const key = rec.stackable ? cat+':'+rec.id : cat;", 'const key = cat;'],
+    ['[안 함] 이 받는 중인 것을 그냥 둠', 'if(t.cat===cat && !gachaMod().isGachaPart(t.rec)) _wearing.delete(key);', ''],
+    ['[안 함] 이 가챠까지 그만둠', 'if(t.cat===cat && !gachaMod().isGachaPart(t.rec))', 'if(t.cat===cat)'],
+    ['창을 닫아도 이어서 입힘', 'if(wdDraftDef !== def) return false;', ''],
+    ['못 붙인 파츠를 «착용 중» 으로 남김', "    removeEntryFromCat(def, cat, id);   // 안 보이는", '    // 안 보이는'],
+    ['못 붙인 것을 안 알림', "TwErrorCodes.notify('E-CHAR-38', failed);", ''],
+  ]){
+    const m2 = MOD.replace(a, () => b); let r2; try{ r2 = await wearRows(m2); }catch(_){ r2 = [[false, '던짐']]; }
+    chk(m2 !== MOD && r2.some(([ok]) => !ok), '  mutation test: ' + nm + (m2 !== MOD ? '' : ' — 바꿀 글을 못 찾음'));
+  }
+})();
+
 /* ── 5. 동작 — 🪑 꾸미기 › 책상 탭의 «🚫 책상 없음» 칸(책상 탭 두 함수만 떼어 가짜 위에서 누른다)
    책상 그리기(applyDeskCatalogRefToSeat)는 GLB 를 풀어야 끝나는 일이라 가짜도 «나중에 끝나는» Promise — 좌석 줄은 그 뒤에 잡아야 한다 */
 say('── 5. 동작 — 책상 탭 «책상 없음» · 좌석 줄 다시 잡기');
@@ -331,7 +401,7 @@ function deskTab(mod, dv){
   return { render, seat, log, cards, el, settle, byId, made, prev, fns, again(){ cards.length = 0; render(el()); } };
 }
 (async () => {
-  await _part4;   // 4절(책상 카드 진단 줄)이 끝난 뒤
+  await _part42;   // 4절이 끝난 뒤
   const T = deskTab(MOD);
   chk(!!T, '책상 탭 함수를 떼어 냈다(_wdApplyDeskChange · renderWdDeskSection)');
   if(T){

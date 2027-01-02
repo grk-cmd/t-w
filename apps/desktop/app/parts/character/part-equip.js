@@ -4,7 +4,7 @@
    0.12.4 에만 있는 #830(같은 뼈대 한 벌)의 skelShare.shareSkeletons 두 줄(본체 · 다중 파츠 사본)은 그대로 있다(0.13 글에도 있다 — sim-skeleton-share 가 지킨다).
    ・책임: extractBonesInto · equipPartOnSeat · _invalidatePendingEquip · _disposeWrapperFromSeat · _sweepOrphanPartWrappers · _refitAfterUnequip · unequipPartFromSeat · unequipStackablePart · pruneSeatPartsAgainstDef · _equipWarnOnce · applyEquippedPartsToSeat(+ 귀 이름 판별 둘).
    ・받는 deps 21 — 값 premiumMod · rideBenchMod · seatRefitMod · skelShare · partsCore · 옛 이름으로 받은 part-xf · cloth-visibility · part-anim 함수들 · 함수 boneSide · _diagRiggedPartAlignment · 읽는 함수 partSceneMod(뒤에서 만들어진다).
-   ・내놓는 것: 밖에서 부르는 아홉(extractBonesInto · equipPartOnSeat · unequipPartFromSeat · unequipStackablePart · pruneSeatPartsAgainstDef · applyEquippedPartsToSeat · _invalidatePendingEquip · _disposeWrapperFromSeat · _sweepOrphanPartWrappers) — app.js 는 같은 이름 const 로 받는다.
+   ・내놓는 것: 밖에서 부르는 열(extractBonesInto · equipPartOnSeat · loadPartFile · unequipPartFromSeat · unequipStackablePart · pruneSeatPartsAgainstDef · applyEquippedPartsToSeat · _invalidatePendingEquip · _disposeWrapperFromSeat · _sweepOrphanPartWrappers) — app.js 는 같은 이름 const 로 받는다.
    ⚠️ 진행 중이던 비동기 장착은 _invalidatePendingEquip 의 번호로 무효화한다(파츠 GLB 가 늦게 와도 떼인 파츠가 되살아나지 않게). 순서를 바꾸지 말 것.
    검사: checks/sim-part-equip-mod.js */
 (function(){
@@ -88,6 +88,9 @@ function _collectPartEarObjs(obj, cat){
   }catch(_){}
   return out;
 }
+/** 붙이기 전에 파일만 먼저 받아 푼다(받은 것은 part-scene.js 가 들고 있다). 못 받으면 던진다 */
+async function loadPartFile(rec){ await partSceneMod().getPartScene(rec); }
+/** @return {Promise<*>} 못 붙였으면 이유(글 · Error), 붙였거나 · 떼기만 했거나 · 더 늦은 장착에 밀렸으면 undefined — 누른 사람에게 알릴지는 부르는 쪽이 정한다 */
 async function equipPartOnSeat(seat, cat, rec, opts){
   if(!seat) return;
   seat.equippedPartObjs = seat.equippedPartObjs || {};
@@ -107,7 +110,7 @@ async function equipPartOnSeat(seat, cat, rec, opts){
   if(!info){
     _equipWarnOnce('cat:'+cat, '[파츠] 카테고리 정보를 못 찾아 장착을 건너뜁니다: '+cat
       + ' — PART_CATS 에 없습니다(커스텀 카테고리 구독 미도착/실패일 수 있음). 파츠 id: '+(rec&&rec.id));
-    return;
+    return 'no-cat';
   }
   // ★ Phase 5: 옷 카테고리 충돌 정리 — 새로 착용할 파츠의 rec.hides와 겹치는 부위를 요구하는 기존 파츠는 해제.
   //   예) 원피스(hides:['top','bottom']) 착용 → 티셔츠(hides:['top'])는 상의 겹침 → 티셔츠 해제.
@@ -148,7 +151,7 @@ async function equipPartOnSeat(seat, cat, rec, opts){
   if(!rec){ applyClothVisibility(seat); return; }   // rec 없으면 해제만 + 기본 메시 가시성 갱신
   const bone = premiumMod.partAttachTarget(seat, info);
   if(!bone){ console.warn('부착할 자리 없음:', info.bone,
-    premiumMod.isDeskPartCat(info) ? '(책상 카테고리인데 이 좌석에 deskAnchor 가 없음)' : ''); return; }
+    premiumMod.isDeskPartCat(info) ? '(책상 카테고리인데 이 좌석에 deskAnchor 가 없음)' : ''); return 'no-bone'; }
   // ★ 이중 장착 레이스 가드 — 캐릭터 로드 시 applyEquippedPartsToSeat가 두 경로(초기 로드 + 카탈로그
   //   구독 재시도)에서 거의 동시에 호출될 수 있음. GLB 파싱이 비동기라 늦게 끝난 쪽이 equippedPartObjs를
   //   덮어쓰고 먼저 끝난 쪽 wrapper는 씬에 유령으로 남는 문제(같은 파츠 두 개 + 해제해도 하나 남음).
@@ -156,6 +159,7 @@ async function equipPartOnSeat(seat, cat, rec, opts){
   seat._equipSeq = seat._equipSeq || {};
   const seqKey = stackable ? (cat + ':' + rec.id) : cat;
   const mySeq = (seat._equipSeq[seqKey] = (seat._equipSeq[seqKey] || 0) + 1);
+  let failed;
   try{
     const {scene, animations} = await partSceneMod().getPartScene(rec);
     // ★ 파싱 대기 중에 같은 카테고리에 새 장착이 시작됐다면 이건 낡은 호출 — 부착하지 않고 중단.
@@ -468,7 +472,7 @@ async function equipPartOnSeat(seat, cat, rec, opts){
         applyPartXf(seat, cat);   // instances 반영해 다시 적용
       }
     }
-  }catch(e){ console.warn('파츠 부착 실패', e); }
+  }catch(e){ failed = e || 'equip'; console.warn('파츠 부착 실패', e); }
   _sweepOrphanPartWrappers(seat);   // 🧹 이번 장착으로 밀려난 유령 wrapper가 있으면 여기서 제거
   applyClothVisibility(seat);   // 옷 착용 상태에 따라 기본 상/하의 메시 숨김 갱신
   // ★ 자리비움 등으로 캐릭터가 숨겨져 있을 때 새 파츠가 나타나는 문제 대응 —
@@ -486,6 +490,7 @@ async function equipPartOnSeat(seat, cat, rec, opts){
      ★ 파츠 종류를 가리지 않고 부른다. 머리 파츠가 아니면 측정값이 그대로일 뿐이고,
        올라탄 좌석이 없으면 _remeasureRideHeadTop 이 즉시 빠져나온다(비용이 없다). */
   rideBenchMod._remeasureRideHeadTop(seat);
+  return failed;
 }
 
 /* ★ 진행 중이던 비동기 장착을 무효화한다.
@@ -706,6 +711,7 @@ async function applyEquippedPartsToSeat(seat, def){
 return {
   extractBonesInto,
   equipPartOnSeat,
+  loadPartFile,
   unequipPartFromSeat,
   unequipStackablePart,
   pruneSeatPartsAgainstDef,

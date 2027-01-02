@@ -1135,6 +1135,7 @@ const wardrobeMod = TwWardrobe.createWardrobe({
   defaultPartXf: (...a)=>premiumMod.defaultPartXf(...a),
   entriesForCat: (...a)=>premiumMod.entriesForCat(...a),
   equipPartOnSeat: (...a)=>equipPartOnSeat(...a),
+  loadPartFile: (...a)=>partEquipMod.loadPartFile(...a),
   escHtml: (...a)=>escHtml(...a),
   findEntryById: (...a)=>premiumMod.findEntryById(...a),
   findMySeat: (...a)=>findMySeat(...a),
